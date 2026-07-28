@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "ioc_scaling_enforcement_proxy",
+  "project_id": "2508b67b-d63b-4693-a710-fe6c13358772"
+}
