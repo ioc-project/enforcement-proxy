@@ -48,6 +48,21 @@ core — **L9**, **OXP**, and the **Cognition Fabric** (our shared-area partner)
 flow. The **P2** epics mature Cognition Engine guardrails and scale the proxy (control plane,
 UI, deployments).
 
+## First up
+
+The first roadmap element — the concrete step that turns the README-only skeleton into a
+compiling foundation — is:
+
+| Task | Under epic | Beads ID |
+|------|-----------|----------|
+| Bootstrap backend Go module & Envoy L7 filter skeleton (allow/block stub + local `403`) | Enforcement proxy core | `ioc-scaling-enforcement-proxy-qmp.1` |
+
+Run `bd ready` to confirm it is unblocked, then `bd show ioc-scaling-enforcement-proxy-qmp.1`
+for detail. Everything else (L9 enforcement, OXP signals, CE guardrails, fabric context) rides
+on this L7 decision point (see the enforcement flow in [`../.tome/wiki.md`](../.tome/wiki.md)).
+The project structure this builds into is recorded in
+[`decisions/0006-initial-project-structure.md`](decisions/0006-initial-project-structure.md).
+
 ## Open questions (under discussion)
 
 Tracked as Beads issues labeled `discussion` (`bd list --label=discussion`) — full detail in
