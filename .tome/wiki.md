@@ -6,6 +6,34 @@ This project provides an enforcement proxy for a multi-agent system (MAS). It
 observes and can block in-scope application communication before that
 communication reaches its destination.
 
+## IoC positioning
+
+This is the **Enforcement Proxy** T3 (Jean, Corentin, Rafa), the **Enforcement**
+node of the **Cognition Fabric for Scaling** Area, under the **Internet of
+Cognition (IoC)** BHAG. IoC's core is the **L9 protocol** (semantic alignment and
+coordination of a MAS on a shared intent) working with **OXP** (cognitive
+observability, integration & enrichment). This proxy is where the fabric observes
+MAS communication (via L9 semantics and OXP) and enforces alignment and governance
+on it — with **Cognition Engine** guardrails (CASA / Security CEs) enforcing
+compliance, safety, and constraints. See `docs/charter.md` and
+`docs/decisions/0005-enforcement-node-of-the-ioc-cognition-fabric.md`.
+
+We **share the Cognition Fabric for Scaling Area** with the **CF** T3 (the
+Cognition Fabric itself — Cognition Store, COGS CE, interaction plane) and the
+**OXP** T3. The Cognition Fabric is therefore part of our flow, not a downstream
+consumer: the proxy reads the fabric's shared context and applies fabric-governed
+decisions.
+
+## Enforcement flow
+
+For an in-scope MAS request the proxy: (1) intercepts at the L7 boundary;
+(2) preserves/creates the `traceparent` and correlates the request; (3) draws on
+**L9** semantics and the **Cognition Fabric** shared context (Cognition Store /
+COGS CE) plus **Cognition Engine** guardrails to reach an alignment/governance
+decision; (4) allows or blocks (Envoy local `403`); and (5) logs the outcome and
+emits cognitive-observability signals to **OXP**. The L7 filter remains the sole
+allow/block decision point; L9, the fabric, and CE decisions ride on top of it.
+
 The initial release covers four traffic paths:
 
 - client to agent;
@@ -116,11 +144,13 @@ bd list --label=discussion  # open questions still under discussion
 bd stats                    # open/closed/blocked counts
 ```
 
-The seven epics (`Enforcement proxy core`, `Request logging & audit`, `Trace
-correlation`, `Control plane / operator`, `Cognition Engine integration`,
-`Explorer UI`, `Deployments`) are the roadmap. Four `discussion`-labeled issues
-track open integration questions (proxy tracing capability, Cognition Fabric fit,
-OXP fit, integration use cases/demos).
+The epics are the roadmap. **P1** (the IoC core + enforcement foundation):
+`Enforcement proxy core`, `Request logging & audit`, `Trace correlation`,
+`L9 semantic enforcement`, `OXP integration — cognitive observability & enrichment`,
+and `Cognition Fabric integration (Enforcement node)`. **P2** (mature & scale):
+`Cognition Engine integration`, `Control plane / operator`, `Explorer UI`,
+`Deployments`. One `discussion`-labeled issue remains open (integration use
+cases/demos); see `docs/roadmap.md` and `docs/decisions/open-questions.md`.
 
 ## What to emphasize in the wiki
 
