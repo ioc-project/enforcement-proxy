@@ -13,6 +13,7 @@ implementation lands. The **active roadmap lives in Beads**, not in Markdown —
 | [`charter.md`](charter.md) | Mission, scope, non-goals, and maturity of the project. |
 | [`team.md`](team.md) | Who is on the team and their roles. |
 | [`roadmap.md`](roadmap.md) | How the Beads-backed roadmap works and the current epics. |
+| [`glossary.md`](glossary.md) | Definitions of the main terms (IoC, L9, OXP, Cognition Fabric, CE, Envoy/L7, traceparent, proxy vocabulary). |
 | [`decisions/`](decisions/README.md) | Tracked decisions (ADRs) — the "why". Includes [open questions](decisions/open-questions.md) still under discussion. |
 | [`specs/`](specs/README.md) | Specifications for the initial behavior (traffic paths, request log, enforcement rules, CE contract). |
 

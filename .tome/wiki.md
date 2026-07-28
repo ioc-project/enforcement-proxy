@@ -128,6 +128,9 @@ no source or build manifests yet.
 - `docs/decisions/` — tracked decisions (ADRs) — the "why"; open, still-under-
   discussion topics are in `docs/decisions/open-questions.md`.
 - `docs/roadmap.md` — human-readable roadmap narrative that points at Beads.
+- `docs/glossary.md` — definitions of the main terms (IoC, L9, OXP, Cognition
+  Fabric, CE, Envoy/L7, traceparent, and the proxy vocabulary). Start here if a
+  term is unfamiliar.
 
 ## How to read the roadmap (Beads)
 
