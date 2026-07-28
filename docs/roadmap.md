@@ -50,17 +50,28 @@ UI, deployments).
 
 ## Open questions (under discussion)
 
-Tracked as Beads issues labeled `discussion` — see
+Tracked as Beads issues labeled `discussion` (`bd list --label=discussion`) — full detail in
 [`decisions/open-questions.md`](decisions/open-questions.md). The strategic direction (L9 and
-OXP as the IoC core the proxy builds on) is set and now lives in the epics above; what remains
-open:
+OXP as the IoC core the proxy builds on) is set and lives in the epics above; these are the
+open questions drawn from the IoC TOME T3 deck that still need resolution:
 
-- **Use cases / demos of integration** (`ioc-scaling-enforcement-proxy-are`) — which
-  end-to-end demos to build (tied to Design Partner use cases / enterprise ref impls) to prove
-  the T3's KPIs.
+- **Use cases / demos of integration** (`are`) — which end-to-end demos to build (DP use cases
+  / enterprise ref impls) to prove the T3's KPIs. _(slides 4, 8)_
+- **Real-time detection of cognitive challenges** (`7zk`) — what the proxy detects and how it
+  drives enforcement. _(slide 5)_
+- **Consuming fabric collective context for enforcement** (`ezb`) — how the proxy reads the
+  fabric's knowledge graphs / memories / beliefs. _(slide 6)_
+- **Cognition Engine guardrail prioritization** (`pon`) — which guardrail CEs first; accelerator
+  vs guardrail scope; CASA SLM. _(slide 7)_
+- **Validation environments: Mycelium playground & MAS-Lab** (`40p`) — target playground and
+  validation path. _(slides 4, 8, 9)_
+- **Cross-vendor / cross-org enforcement & trust boundaries** (`4fo`) — gray-box, non-bypassable
+  enforcement across org/vendor boundaries. _(slide 4)_
+- **Confirm charter DRAFT items & OXP/OXB naming** (`j5d`, P2) — settle with Area leads.
+  _(slides 24, 25)_
 
 Earlier open questions on OXP fit, proxy tracing capability, and Cognition Fabric fit have been
-**promoted into epics** (OXP integration, L9 semantic enforcement / OXP, Cognition Fabric
+**promoted into epics** (OXP integration, L9 semantic enforcement, Cognition Fabric
 integration) — their `bd` issues are superseded and closed.
 
 ## Not yet a near-term epic
