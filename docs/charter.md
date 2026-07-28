@@ -62,9 +62,10 @@ Area leads):_
   _(target: confirm)_
 
 Roadmap to the metrics: the P1 epics (enforcement core, request logging, trace correlation,
-L9 semantic enforcement, OXP integration) establish coverage, auditability, and observability;
-the P2 epics (CE integration, Cognition Fabric integration, control plane, explorer UI,
-deployments) mature guardrails and scale. See [`roadmap.md`](roadmap.md).
+L9 semantic enforcement, OXP integration, and Cognition Fabric integration) establish coverage,
+auditability, cognitive observability, and the shared-area fabric flow; the P2 epics (CE
+integration, control plane, explorer UI, deployments) mature guardrails and scale. See
+[`roadmap.md`](roadmap.md).
 
 ## Assumptions & Boundaries
 
