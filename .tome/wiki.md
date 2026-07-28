@@ -58,9 +58,69 @@ design before they can be claimed as covered.
 
 - `README.md` — concise project overview and maturity.
 - This file — product scope and Tome ingestion guidance.
+- `docs/` — charter, team, specs, and tracked decisions; start at `docs/README.md`.
 - `AGENTS.md` and `CLAUDE.md` — contributor and agent workflow rules.
-- Beads (`bd`) — active work and decisions; its local Dolt database is the
+- Beads (`bd`) — active work and the roadmap; its local Dolt database is the
   source of truth, not the JSONL export.
+
+## Where to start (for an ingesting agent)
+
+Read in this order, then act from Beads:
+
+1. This file (`.tome/wiki.md`) — product scope and the enforcement invariant.
+2. `README.md` — one-paragraph overview and current maturity.
+3. `docs/README.md` — charter, team, specs, decisions (the "why").
+4. `bd prime` then `bd ready` — the live roadmap and what is workable now.
+
+## Repository map (main software components)
+
+Each folder holds a high-level `README.md`; open it first. Structure only today —
+no source or build manifests yet.
+
+| Path | Role | Start here |
+|------|------|-----------|
+| `backend/` | CE-agnostic sidecar proxy + control plane (Go) — the enforcement core. | `backend/README.md` |
+| `backend/api/` | Proto/gRPC + REST contracts and generated stubs. | `backend/api/README.md` |
+| `backend/cmd/` | Binary entry points (proxy, operator, propagator, sidecar filter). | `backend/cmd/README.md` |
+| `backend/internal/` | CE chain, filter adapter, standalone data plane, operator, BFF. | `backend/internal/README.md` |
+| `backend/pkg/` | Public CE author API, `ioc.ce.v1` adapter, eBPF loader, infra. | `backend/pkg/README.md` |
+| `backend/bpf/` | eBPF C for trace propagation / process discovery (correlation only). | `backend/bpf/README.md` |
+| `frontend/` | React explorer UI — records and cross-hop traces. | `frontend/README.md` |
+| `wasm/` | Rust proxy-wasm `traceparent` injector (correlation only). | `wasm/README.md` |
+| `sdk/` | Generated client SDK stubs for the proxy/CE contracts. | `sdk/README.md` |
+| `deployments/` | Helm/Docker/minikube manifests. | `deployments/README.md` |
+| `scripts/` | Proto codegen and minikube helpers. | `scripts/README.md` |
+
+## Project documents
+
+- `docs/charter.md` — mission, scope, non-goals, maturity.
+- `docs/team.md` — team and roles.
+- `docs/specs/` — initial behavior: traffic paths, request log, enforcement
+  rules, CE gRPC contract.
+- `docs/decisions/` — tracked decisions (ADRs) — the "why"; open, still-under-
+  discussion topics are in `docs/decisions/open-questions.md`.
+- `docs/roadmap.md` — human-readable roadmap narrative that points at Beads.
+
+## How to read the roadmap (Beads)
+
+The roadmap lives in **Beads (`bd`)**, not in Markdown. The local Dolt DB is the
+source of truth; `docs/roadmap.md` is the human-readable narrative that points
+here.
+
+```bash
+bd prime                    # load workflow context (run first / after compaction)
+bd ready                    # issues ready to work (no blockers)
+bd list --status=open       # everything open, incl. the epics that form the roadmap
+bd show <id>                # full detail for one epic/issue
+bd list --label=discussion  # open questions still under discussion
+bd stats                    # open/closed/blocked counts
+```
+
+The seven epics (`Enforcement proxy core`, `Request logging & audit`, `Trace
+correlation`, `Control plane / operator`, `Cognition Engine integration`,
+`Explorer UI`, `Deployments`) are the roadmap. Four `discussion`-labeled issues
+track open integration questions (proxy tracing capability, Cognition Fabric fit,
+OXP fit, integration use cases/demos).
 
 ## What to emphasize in the wiki
 

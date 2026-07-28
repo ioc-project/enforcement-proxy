@@ -7,9 +7,18 @@ destination.
 
 ## Current status
 
-The repository currently contains architecture and development-setup
-documentation only. It has no proxy implementation, API contract, tests, or
-deployment manifests yet.
+Pre-implementation. The repository now contains the high-level component
+structure (skeleton folders with READMEs mirrored from the legacy project), a
+`docs/` set (charter, team, specs, decisions), and a Beads-backed roadmap. It has
+no proxy implementation, API contract, tests, or deployment manifests yet.
+
+## Repository layout
+
+- `backend/`, `frontend/`, `wasm/`, `sdk/`, `deployments/`, `scripts/` — the main
+  software components; each has a README describing its role (start with
+  [`backend/README.md`](backend/README.md)).
+- [`docs/`](docs/README.md) — charter, team, roadmap, specs, and tracked decisions.
+- The roadmap lives in Beads; see [`docs/roadmap.md`](docs/roadmap.md).
 
 ## Architecture direction
 

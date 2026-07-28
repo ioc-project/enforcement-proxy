@@ -70,8 +70,12 @@ _Add your build and test commands here_
 
 ## Architecture Overview
 
-_Add a brief overview of your project architecture_
+An enforcement proxy for a multi-agent system (MAS): an L7 Envoy HTTP filter/proxy is the
+sole allow/block decision point (local `403` on block); eBPF and Wasm are correlation-only.
+For scope, the four protected traffic paths, and navigation, read
+[`.tome/wiki.md`](.tome/wiki.md) and [`docs/README.md`](docs/README.md). The roadmap lives
+in Beads — `bd ready` / [`docs/roadmap.md`](docs/roadmap.md).
 
 ## Conventions & Patterns
 
-_Add your project-specific conventions here_
+_Add your project-specific conventions here (no build system exists yet — pre-implementation)._
