@@ -99,10 +99,14 @@ ingests this repo. The roadmap lives in Beads — `bd ready` / [`docs/roadmap.md
 - **`.beads/issues.jsonl` is what TOME reads** — it has no `bd` CLI. Run `bd export` after changing
   issues, or the wiki syncs a stale roadmap.
 - **Committing `.beads/issues.jsonl` to `main` triggers the Beads → GitHub Issues sync**
-  (`.github/workflows/beads-github-sync.yml`). It stays dry-run until repo variable
-  `BEADS_GITHUB_SYNC_ENABLED=true` is set. CI bootstraps its database with `bd bootstrap` (never
-  `bd init --from-jsonl` — bd refuses that when the remote has Dolt history) and pushes state back
-  with `bd dolt push`, which is what keeps the sync from opening duplicate issues.
+  (`.github/workflows/beads-github-sync.yml`). Repo variable `BEADS_GITHUB_SYNC_ENABLED` is now
+  `true`, so pushes to `main` sync live; a `workflow_dispatch` run still defaults to `dry_run=true`.
+  CI bootstraps its database with `bd bootstrap` (never `bd init --from-jsonl` — bd refuses that when
+  the remote has Dolt history) and pushes state back with `bd dolt push`, which is what keeps the
+  sync from opening duplicate issues.
+- **`bd export` is not enough — run `bd dolt push` too.** The JSONL is a passive export; CI reads the
+  **Dolt** history. Committing a JSONL whose beads are not in `refs/dolt/data` makes CI see fewer
+  beads than the file holds, bd refuse to auto-export, and those beads never reach GitHub Issues.
 
 ## Build & Test
 

@@ -31,6 +31,22 @@ name: Beads → GitHub Issues sync
 #     refs/dolt/data actually moved. Verify with `git log refs/dolt/data` — the
 #     tip should be authored by github-actions[bot] after a live run.
 #
+#     That movement check is conditional, and must stay that way. Once every
+#     bead carries an external_ref, a live run assigns nothing and correctly
+#     leaves refs/dolt/data alone; requiring it to move made every push to main
+#     fail while the sync was working. So the sync step fingerprints the
+#     id -> external_ref mapping before and after, and only a change obliges the
+#     ref to advance. Do not "simplify" this back into an unconditional check.
+#     Note `bd dolt commit` exits 0 on "Nothing to commit", so it cannot serve
+#     as that signal.
+#
+#   * A divergence to recognise: `.beads/issues.jsonl` can reach `main` while the
+#     Dolt history behind it has not been pushed (`bd export` without
+#     `bd dolt push`). CI bootstraps from Dolt, so it then sees FEWER beads than
+#     the JSONL holds, bd refuses to auto-export ("JSONL-only issue records"),
+#     and the missing beads never get issues. Fix it from a machine with the
+#     beads: `bd dolt push`, then re-run this workflow.
+#
 #   * `main` is branch-protected ("changes must be made through a pull
 #     request"), so this workflow must NOT commit a refreshed `issues.jsonl`.
 #     It pushes only `refs/dolt/data`, which protection does not cover. The
@@ -180,6 +196,20 @@ jobs:
           # Remember where refs/dolt/data starts, so the push step can prove it moved.
           echo "dolt_before=$(git ls-remote origin refs/dolt/data | cut -f1)" >> "$GITHUB_OUTPUT"
 
+          # Fingerprint the id -> external_ref mapping, so the push step can tell
+          # "this run assigned links and we failed to persist them" (real data
+          # loss, worth failing the job over) from "this run had nothing to
+          # assign" (a no-op, and the NORMAL case once the whole backlog is
+          # published). Nothing else available here answers that question:
+          #   - the `linked` count misses a re-link, which changes a value
+          #     without changing the count;
+          #   - `bd dolt commit` prints "Nothing to commit" and still exits 0,
+          #     and bd commits its own writes as it goes — so a no-op commit
+          #     does NOT imply a no-op push, and vice versa.
+          echo "linkmap=$(bd list --all --json \
+            | jq -S -c '[.[] | {id, external_ref}] | sort_by(.id)' \
+            | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
       - name: Show GitHub sync configuration
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -230,6 +260,7 @@ jobs:
         id: sync
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BEFORE_MAP: ${{ steps.census.outputs.linkmap }}
         run: |
           set -euo pipefail
 
@@ -264,7 +295,27 @@ jobs:
           # On a genuine conflict prefer the local bead: this repo treats Beads
           # as the source of truth and GitHub Issues as the published view.
           bd github sync $dir $only --prefer-local
+          # "changed" means "this run was live", so the push step still runs and
+          # carries any incidental state. Whether the run actually assigned links
+          # is a different question, answered next.
           echo "changed=true" >> "$GITHUB_OUTPUT"
+
+          # Re-fingerprint the id -> external_ref mapping and compare with the
+          # census. Only a change here obliges refs/dolt/data to move; without
+          # this, a live run that found nothing to link would report the
+          # "state was LOST" error even though it had no state to lose. That
+          # false failure is what made every push-triggered run red once the
+          # backlog was fully published.
+          after_map=$(bd list --all --json \
+            | jq -S -c '[.[] | {id, external_ref}] | sort_by(.id)' \
+            | sha256sum | cut -d' ' -f1)
+          if [ "$after_map" = "${BEFORE_MAP:-}" ]; then
+            echo "No external_ref changed — this run has no sync state to persist."
+            echo "refs_changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "external_ref values changed — this run's state MUST reach refs/dolt/data."
+            echo "refs_changed=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Push sync state back to refs/dolt/data
         # Without this, the external_ref values bd just assigned are discarded
@@ -272,6 +323,7 @@ jobs:
         if: steps.sync.outputs.changed == 'true'
         env:
           BEFORE: ${{ steps.census.outputs.dolt_before }}
+          REFS_CHANGED: ${{ steps.sync.outputs.refs_changed }}
         run: |
           set -euo pipefail
 
@@ -297,8 +349,22 @@ jobs:
           # Prove it landed. A silent no-op here is the duplicate-issue bug, and
           # it is far cheaper to fail this job than to discover it as 58 new
           # issues on the next run.
+          #
+          # But only when there was something to land. Once every bead carries an
+          # external_ref, the steady state is a live run that assigns nothing,
+          # commits nothing, and legitimately leaves refs/dolt/data where it was.
+          # Demanding movement unconditionally turned that healthy no-op into a
+          # red build on every push to main, while the sync itself was working
+          # fine — so gate the check on the fingerprint comparison in the sync
+          # step. A real lost write still fails the job, loudly.
           after=$(git ls-remote origin refs/dolt/data | cut -f1)
           echo "refs/dolt/data: ${BEFORE:-<none>} -> ${after:-<none>}"
+          if [ "${REFS_CHANGED:-}" != "true" ]; then
+            echo "No external_ref changed this run, so refs/dolt/data is expected to" \
+                 "stand still. Not a failure."
+            echo "Sync ran live with no new links to persist." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           if [ -z "$after" ] || [ "$after" = "${BEFORE:-}" ]; then
             echo "::error::bd dolt push did not advance refs/dolt/data, so the" \
                  "external_ref values from this run are LOST. The next run will" \
