@@ -160,7 +160,8 @@ no source, build manifests, or manifests yet. Component skeletons under `backend
 `wasm/`, `sdk/`, `deployments/`, and `scripts/` each carry a README describing intended role.
 
 Live progress is not maintained in this architecture page. Generate roadmap state from Beads in
-[`roadmap.md`](roadmap.md), and use [`status.md`](status.md) for the weekly narrative.
+[`roadmap.md`](roadmap.md), summarize current health in [`status.md`](status.md), and track current
+commitments in [`actions.md`](actions.md).
 
 ## Architectural decision records
 

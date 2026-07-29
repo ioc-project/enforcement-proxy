@@ -25,7 +25,7 @@ from `.beads/issues.jsonl`.
 | [`team-assignments.md`](team-assignments.md) | stable | Roster, leadership and decision responsibility, advisors, partner engagement owners. |
 | [`dependencies.md`](dependencies.md) | source + generated | Project-level dependency edges live here; roadmap/issue dependency views come from Beads. |
 | [`issues.md`](issues.md) | generated | How to render issues, risks, and **disagreements** from Beads labels. |
-| [`status.md`](status.md) | source | Weekly curated status for async updates. |
+| [`status.md`](status.md) | generated | How to render current health, risks, open decisions, and ready work from Beads. |
 | [`actions.md`](actions.md) | source | Open and closed actions, each with a named owner and a due date. |
 | [`decision-log.md`](decision-log.md) | generated | How to render every decision, pending and decided, from ADRs plus Beads discussions. |
 

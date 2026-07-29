@@ -27,7 +27,7 @@ issue and is closed here with a pointer.
 | # | Action | Owner | Closed | Outcome |
 |---|---|---|---|---|
 | C1 | Realign every project document to the GATS instantiation architecture | Jean | 2026-07-29 | Done — charter, architecture, specs, ADRs, roadmap, and `.tome/wiki.md` rewritten. `ioc-scaling-enforcement-proxy-4cp` |
-| C2 | Add the 8 missing `docs/` templates required by the org template spec | Jean | 2026-07-29 | Done — all 10 present. `-4cp.2` |
+| C2 | Add the missing `docs/` templates required by the org template spec | Jean | 2026-07-29 | Done — template set seeded, then generated/source boundaries were simplified. `-4cp.2` |
 | C3 | Make the roadmap retrievable by an agent with GitHub-only tools | Jean | 2026-07-29 | Done — `.tome/wiki.md` now derives the roadmap from `.beads/issues.jsonl` instead of the unavailable `bd` CLI. `-4cp.6` |
 | C4 | Give the Cilium flavor and the interceptor SDK first-class roadmap standing | Jean | 2026-07-29 | Done — dedicated epics created; the SDK epic supersedes hackathon epic `-j3c` and discussion `-fse`. `-4cp.7` |
 | C5 | Fix the broken `docs/hackathon.md` reference cited by two Beads epics | Jean | 2026-07-29 | Done — [`hackathon.md`](hackathon.md) added. `-4cp.8` |
@@ -39,5 +39,5 @@ issue and is closed here with a pointer.
 - When an action becomes engineering work, file it in Beads and close the row here with the Beads
   ID as the outcome — do not track the same work in both places.
 - Actions on people outside this T3 are legitimate and expected; that is largely what this file is
-  for. Mirror them in [`status.md`](status.md) under *Asks*.
+  for.
 - Move rows to **Closed** rather than deleting them.

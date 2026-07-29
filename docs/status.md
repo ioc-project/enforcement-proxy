@@ -1,98 +1,61 @@
 # Status
 
-<!-- kind: source · source of truth: GitHub (this file); refreshed weekly -->
+<!-- kind: generated · source of truth: Beads (.beads/issues.jsonl) -->
 
-Curated weekly status for async updates. **Newest period first.** Keep each period to the five
-`###` sections below and a few lines each — this is a report card, not a changelog. The
-authoritative issue state is always `bd`.
+This page is a generated view over Beads. Do not maintain weekly status by hand here; update Beads,
+then regenerate the project status summary from `.beads/issues.jsonl`.
 
----
+## Source Records
 
-## Week of 2026-07-27
+Use `.beads/issues.jsonl` as the GitHub-readable Beads export. Read every row and derive status
+from:
 
-**Period:** 2026-07-27 → 2026-08-02 · **Health:** 🟡 At risk · **Next milestone:** Enforcing CF
-API contract specified (Sep 2026)
+- `status`
+- `priority`
+- `due_at`
+- `labels`
+- `close_reason`
+- `dependencies`
+- `updated_at`
 
-### Headline
+## Generation Rules
 
-The project's documentation has been realigned to the GATS instantiation architecture. The proxy
-is now correctly described as mediating all L9 conversations and tool calling and applying a
-`Disposition` (block / modify / inject) obtained through the Enforcing Cognition Fabric APIs —
-replacing the previous, narrower "Envoy is the sole allow/block point" framing. Still
-pre-implementation: no source code exists.
+- **Overall health** comes from open P1/P2 items:
+  - `blocked` if any critical-path P1 item is blocked by an unmet dependency past or near its
+    target date
+  - `at risk` if high-severity risks are open, due dates are close, or the next milestone lacks its
+    required prerequisites
+  - `on track` only when current P1 work has no unmet blockers and no high-severity open risks
+- **Current milestone** is the earliest open P1/P2 item with `due_at`.
+- **Recently completed** comes from closed rows ordered by `closed_at` / `updated_at`.
+- **At risk** comes from open rows labeled `risk`, especially `severity:high` and
+  `severity:medium`.
+- **Open decisions / asks** come from rows labeled `discussion`, `open-question`, or
+  `disagreement`.
+- **Ready next work** comes from open rows with no unmet `blocks` dependencies.
 
-### Shipped
-
-- [`charter.md`](charter.md) rewritten as a pitch-oriented charter against the merged org
-  template, leading with the argument that the Enforcing tier cannot exist without this proxy.
-- All 10 required `docs/` templates now present, including new
-  [`architecture.md`](architecture.md), [`dependencies.md`](dependencies.md),
-  [`issues.md`](issues.md), and [`decision-log.md`](decision-log.md).
-- ADRs 0001 and 0002 rewritten in place; 0007 (deployment flavors) and 0008 (white-box /
-  black-box operating models) added.
-- [`../.tome/wiki.md`](../.tome/wiki.md) rewritten so the TOME ingest agent can rebuild the whole
-  wiki — including the roadmap — from GitHub alone.
-- Roadmap re-sequenced in Beads toward a working prototype and demo on **2026-12-04**, with
-  dedicated epics for the **Cilium flavor** and the **interceptor SDK data path**.
-
-### On track
-
-- Kubernetes-first delivery shape: sidecar + Envoy filter as the default flavor, with eBPF trace
-  propagation.
-- The white-box / black-box split is settled and documented, so adoption no longer assumes the
-  team owns the MAS.
-
-### At risk / slipped
-
-- **The Enforcing CF API contract is still unspecified** (`ioc-scaling-enforcement-proxy-2my`). It is
-  implemented four times over — sidecar+Envoy, eBPF, Cilium, SDK — so this is the highest-leverage
-  open item on the roadmap and the reason health is amber rather than green.
-- **No agreed reference MAS or demo venue** (`ioc-scaling-enforcement-proxy-are`). Every charter KPI is measured "in the reference
-  MAS"; there isn't one yet.
-- **Charter KPI targets unconfirmed** (`ioc-scaling-enforcement-proxy-j5d`) — notably the added-latency budget, which bounds the
-  design.
-
-### Asks
-
-- Area leads: confirm the KPI target values (`ioc-scaling-enforcement-proxy-j5d`).
-- CF and OXP T3s: review the Enforcing CF API contract once drafted, and settle whether the
-  Cognition Store contract is theirs or OXP's (`ioc-scaling-enforcement-proxy-ezb`).
-- CASA / Detective Investigations: confirm which team is the first Enforcing-tier consumer for the
-  December prototype (`ioc-scaling-enforcement-proxy-pon`).
-
----
-
-## Template for a new period
-
-Copy this block to the top, above the most recent period.
+Suggested page shape:
 
 ```markdown
-## Week of YYYY-MM-DD
+## Summary
+Health: <on track | at risk | blocked>
+Next milestone: <title> (<due date>)
 
-**Period:** YYYY-MM-DD → YYYY-MM-DD · **Health:** 🟢 On track | 🟡 At risk | 🔴 Blocked · **Next milestone:** <name> (<date>)
+## Recently Completed
+| Item | Outcome | Beads ID |
 
-### Headline
-_One or two sentences: the single most important thing a reader should take away._
+## At Risk
+| Risk | Severity | Owner | Beads ID |
 
-### Shipped
-_What completed this period. Link the Beads ID or the file._
+## Open Decisions And Asks
+| Topic | Owner | Beads ID |
 
-### On track
-_What is progressing as planned. Brief._
-
-### At risk / slipped
-_What moved, why, and the new date. Link the issue in `issues.md`._
-
-### Asks
-_What this team needs from someone else, named._
+## Ready Next
+| Work | Priority | Due | Beads ID |
 ```
 
-## Conventions
+## Notes
 
-- **Health** is one of 🟢 On track · 🟡 At risk · 🔴 Blocked, and must be justified by a row in
-  *At risk / slipped* whenever it is not green.
-- Reference issues by Beads ID (`ioc-scaling-enforcement-proxy-xxx`) so the status is traceable.
-- Risks belong in [`issues.md`](issues.md); this page reports on them, it does not replace them.
-- Progress against the roadmap belongs in [`roadmap.md`](roadmap.md)'s *Progress Summary*; this
-  page is the weekly cadence, that page is the roadmap-level view.
-- Retain past periods. Trim to the last ~8 weeks and archive older ones if the file gets long.
+The generated status should be short and current. Long-term plan belongs in
+[`roadmap.md`](roadmap.md), risks in [`issues.md`](issues.md), decisions in
+[`decision-log.md`](decision-log.md), and named human commitments in [`actions.md`](actions.md).
