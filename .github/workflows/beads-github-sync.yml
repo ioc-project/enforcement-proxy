@@ -282,7 +282,17 @@ jobs:
           bd dolt commit -m "github sync: link beads to GitHub issues [skip ci]" || \
             echo "note: bd dolt commit reported nothing to commit"
 
-          bd dolt push
+          # A push can be rejected non-fast-forward because the remote moved
+          # between this job's bootstrap and now — most often somebody's laptop,
+          # since bd auto-pushes Dolt state on a ~5-minute debounce. `concurrency`
+          # cannot help: it serialises CI against CI, not against a developer.
+          # This is what actually broke run 30443271290 and cost 58 duplicate
+          # issues, so integrate the remote state and retry rather than dying.
+          if ! bd dolt push; then
+            echo "::warning::bd dolt push was rejected; pulling remote Dolt state and retrying"
+            bd dolt pull
+            bd dolt push
+          fi
 
           # Prove it landed. A silent no-op here is the duplicate-issue bug, and
           # it is far cheaper to fail this job than to discover it as 58 new
