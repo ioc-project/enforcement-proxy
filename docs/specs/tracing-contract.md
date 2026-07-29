@@ -1,0 +1,92 @@
+# Spec — The Tracing contract and `ioc.cf.tracing.v1`
+
+Pointer-spec for how the proxy gets traces into the fabric. The byte-level contract is committed
+with the proto sources when the API lands.
+
+## Two contracts, one counterparty
+
+The proxy has exactly two outbound obligations to the Cognition Fabric, and every deployment flavor
+implements both:
+
+| Contract | Wire form | Direction | Carries | Spec |
+|---|---|---|---|---|
+| **Enforcement** | `ioc.ce.v1` | request/response — the proxy waits for an answer before the item takes effect | the mediated L9 message or tool call, and the returned `Disposition` | [`ce-grpc-contract.md`](ce-grpc-contract.md) |
+| **Tracing** | `ioc.cf.tracing.v1` | **emit-only** — nothing comes back but an acknowledgement | correlated trace items for every mediated interaction, in both operating models | this page |
+
+They are deliberately symmetric in shape so both are learned once, and they go to the same place:
+**CF**. The proxy does **not** emit to OXP — see
+[decision 0009](../decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md), which
+supersedes [0002](../decisions/0002-ebpf-and-envoy-filters-propagate-traces-to-oxp.md) on that
+point.
+
+## The exchange
+
+```
+proxy  ──  TraceItem stream  ──▶  CF ingestion  ──▶  trajectory reconstruction  ──▶  CEs
+proxy  ◀──────  IngestAck  ──────┘
+```
+
+**CF owns ingestion and trajectory reconstruction.** We emit; we do not reconstruct, store, or query
+traces. What comes back is an acknowledgement, not context.
+
+## Why the proxy emits at all
+
+Trace propagation is not a side feature — it is an input to enforcement quality. A
+[trajectory](../glossary.md#trajectory) is the semantic unit above a single trace, and it is what
+lets a `Disposition` be about a conversation rather than an isolated message. Gaps in propagation
+mean a partial trajectory and thinner context for the deciding CE.
+
+Both operating models terminate at this contract
+([decision 0008](../decisions/0008-white-box-and-black-box-operating-models.md)):
+
+| Operating model | Who produces the trace | How it reaches CF ingestion |
+|---|---|---|
+| **White-box** | the instrumented MAS application, via an OpenTelemetry-based SDK | OTel spans mapped onto `TraceItem` — the mapping point is open (`ioc-scaling-enforcement-proxy-4hf`) |
+| **Black-box** | the proxy itself, via the eBPF propagator, the Envoy HTTP filter, the Wasm `traceparent` injector, or Cilium | emitted natively as `TraceItem` |
+
+Neither path carries a disposition. These components propagate and observe; the decision comes over
+the Enforcement contract ([decision 0001](../decisions/0001-mediation-and-disposition-at-the-mas-boundary.md)).
+
+## `ioc.cf.tracing.v1` at a glance
+
+- Versioned proto package **`ioc.cf.tracing.v1`**, committed so every flavor and any future emitter
+  generates or vendors the same contract.
+- Core calls, mirroring `ioc.ce.v1`'s shape:
+  - **`Ingest(stream TraceItem) → IngestAck`** — the hot path.
+  - **`GetInfo() → IngestCapabilities`** — capability and metadata discovery, including which trace
+    classes and item kinds an ingestion endpoint accepts.
+- **Emit-only by design.** No trajectory read, no query, no notify. Reading context back is not this
+  contract's job (see *Not yet specified* below).
+- Covers the four trace classes the fabric collects — **LLM traces, tool calls, user interactions,
+  and L9 interactions** — across all five [mediated paths](traffic-paths.md).
+- **Transport-clean**, like `ioc.ce.v1`: no Envoy types on the wire, so the same contract serves
+  sidecar+Envoy, eBPF, Cilium, and the interceptor SDK
+  ([decision 0007](../decisions/0007-deployment-flavors.md)).
+
+A `TraceItem` is expected to carry, at minimum, the W3C trace and span IDs, the item kind
+(`L9 message` or `tool call`), source and destination, the trace class, the operating model, and the
+`Disposition` that was applied — the same correlating spine as the
+[request log](request-log.md), which is the local record of the same event.
+
+## Not yet specified
+
+- **The `TraceItem` message shape**, including how much submitted-item content travels with it and
+  what must be redacted before it leaves the workload.
+- **Streaming, batching, acknowledgement, and backpressure semantics.**
+- **Behavior when ingestion is unavailable.** Emission must never block the enforcement path, so the
+  choice is between buffering, dropping with a counter, or degrading — and whichever is chosen has
+  to be visible in the trace-completeness KPI rather than hidden by it.
+- **Where OTel spans are mapped** onto the contract in the white-box model
+  (`ioc-scaling-enforcement-proxy-4hf`).
+- **Where trajectory context enters the enforcement path**, now that this contract is emit-only
+  (`ioc-scaling-enforcement-proxy-m5z`). This has to be answered inside the Enforcement contract.
+
+Tracked as `ioc-scaling-enforcement-proxy-3dz.2`. Like the Enforcement contract, this one is
+implemented **four times** — specifying it late means fourfold rework.
+
+## Where it lives
+
+The proto and generated adapter live with the backend API surface — see
+[`../../backend/api/README.md`](../../backend/api/README.md). Emitters live with the components that
+produce traces: [`../../backend/bpf/`](../../backend/bpf/README.md),
+[`../../wasm/`](../../wasm/README.md), and [`../../sdk/`](../../sdk/README.md).

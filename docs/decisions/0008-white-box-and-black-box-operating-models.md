@@ -1,11 +1,13 @@
 # 0008 — White-box and black-box operating models are both supported
 
-**Status:** Accepted
+**Status:** Accepted · **Amended** 2026-07-29 by
+[0009](0009-traces-are-ingested-through-the-cf-tracing-contract.md) — both models emit to **CF
+ingestion**, not OXP
 
 ## Context
 
 Enforcement quality depends on the context available when a `Disposition` is requested, and that
-context comes from OXP's reconstructed trajectories. So the question of *who instruments the MAS*
+context comes from reconstructed trajectories. So the question of *who instruments the MAS*
 determines both how good enforcement can be and how hard it is to adopt.
 
 Two situations occur, and they pull in opposite directions:
@@ -29,16 +31,22 @@ Support both, as named operating models, and make the distinction explicit in ev
 | | **White-box** | **Black-box** |
 |---|---|---|
 | MAS application is | owned and instrumented | neither owned nor instrumented |
-| Trace path to OXP | the application emits directly, via an **OpenTelemetry-based SDK** | **the proxy propagates traces**, through **eBPF or Envoy filters** |
-| Semantic richness | high — tool names, arguments, intent visible in-process | boundary-level, enriched by OXP trajectory reconstruction |
+| Trace path to CF ingestion | the application emits directly, via an **OpenTelemetry-based SDK** | **the proxy propagates traces**, through **eBPF or Envoy filters** |
+| Semantic richness | high — tool names, arguments, intent visible in-process | boundary-level, enriched by CF trajectory reconstruction |
 | Integration effort | a code change in every agent | a deployment change; no application change |
 | Fits | first-party agents, product teams, development and test | gray-box and cross-vendor MAS — IoC's target |
 
-- **White-box** instrumentation is **OpenTelemetry-based**. We do not invent a telemetry protocol;
-  OXP ingests OTel, and an OTel-based SDK is what MAS applications adopt.
+- **White-box** instrumentation is **OpenTelemetry-based**. We do not invent a telemetry protocol at
+  the application boundary; an OTel-based SDK is what MAS applications adopt. Since
+  [0009](0009-traces-are-ingested-through-the-cf-tracing-contract.md) made ingestion a CF-native
+  contract, those spans have to be mapped onto `ioc.cf.tracing.v1` somewhere —
+  `ioc-scaling-enforcement-proxy-4hf`.
 - **Black-box** trace propagation is **the proxy's own responsibility**, carried by eBPF or Envoy
   filters ([0002](0002-ebpf-and-envoy-filters-propagate-traces-to-oxp.md)). Instrumentation is
   never a precondition on the workload.
+- **Both models terminate at the same contract** — CF ingestion over `ioc.cf.tracing.v1`
+  ([0009](0009-traces-are-ingested-through-the-cf-tracing-contract.md)). The models differ in who
+  produces the trace, not in where it goes.
 - The mediation and `Disposition` semantics are **identical** in both models
   ([0001](0001-mediation-and-disposition-at-the-mas-boundary.md)). The models differ in how
   observability arrives, not in how enforcement works.
@@ -53,9 +61,9 @@ degraded mode would invert the priority: it is the case IoC actually targets.
   targets — 100% white-box, ≥95% black-box — because a single blended number would hide a failing
   black-box path behind well-instrumented first-party agents.
 - **Two ingest paths to build and keep working**: an OTel-based SDK integration, and eBPF/Envoy
-  propagation. Both land under the OXP integration and trace-correlation epics.
+  propagation. Both land under the CF trace-ingestion and trace-correlation epics.
 - **Disposition context differs by model**, so a CE may see thinner input in black-box mode. How
-  much OXP trajectory reconstruction closes that gap is an open question
+  much CF trajectory reconstruction closes that gap is an open question
   (`ioc-scaling-enforcement-proxy-7zk`).
 - **The white-box OTel SDK and the interceptor SDK are different things** and must not be conflated:
   the OTel SDK is instrumentation for observability, while the interceptor SDK is a **mediation

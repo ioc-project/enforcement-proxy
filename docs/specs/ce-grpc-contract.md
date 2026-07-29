@@ -1,7 +1,10 @@
-# Spec — Cognition Fabric API tiers and the `ioc.ce.v1` contract
+# Spec — The Enforcement contract: Cognition Fabric API tiers and `ioc.ce.v1`
 
 Pointer-spec for how the proxy reaches a Cognition Engine. The byte-level contract is committed with
 the proto sources when the API lands.
+
+This is the **Enforcement** contract — one of the proxy's two contracts against CF. The other is the
+emit-only **Tracing** contract, [`tracing-contract.md`](tracing-contract.md).
 
 ## The three tiers
 
@@ -17,7 +20,8 @@ one of them involves this proxy:
 The Enforcing tier *"need[s] the enforcement proxy to be in-the-middle of the agent interaction and
 have the ability to determine what to do (block/modify)."* **That tier is this project's surface.**
 The Analytics and Active tiers do not require an in-path component and are not ours to build — though
-the proxy's trace propagation feeds what Analytics exposes.
+the traces the proxy emits over the [Tracing contract](tracing-contract.md) feed what Analytics
+exposes.
 
 ## The Enforcing-tier exchange
 
@@ -60,6 +64,9 @@ The submitted-item and `Disposition` **message shapes are open**:
 - How is an injected message attributed, so it is distinguishable from something an agent said?
 - Is the call synchronous on the request path, and what is the latency budget?
 - What is the **fail-open versus fail-closed default** when a CE is unreachable?
+- **Does the submitted item carry trajectory context, and who attaches it?** The Tracing contract is
+  emit-only, so there is no trace-read API to pull it from
+  (`ioc-scaling-enforcement-proxy-m5z`).
 - May the proxy apply a local fast-path rule alongside CE dispositions
   (`ioc-scaling-enforcement-proxy-x3h`)?
 

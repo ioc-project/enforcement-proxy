@@ -17,7 +17,7 @@ two **interaction classes**; the HTTP paths below are how they appear on the wir
 
 | # | Path | Description |
 |---|------|-------------|
-| 1 | client → agent | A caller reaching an agent. Includes user interactions, which OXP also traces. |
+| 1 | client → agent | A caller reaching an agent. Includes user interactions, which are one of the four trace classes the fabric collects. |
 | 2 | agent → external LLM | An agent calling an external model provider. |
 | 3 | agent → agent (A2A) | Agent-to-agent communication; carries L9 messages. |
 | 4 | agent → MCP server | An agent calling an MCP server or tool. |
@@ -44,11 +44,12 @@ The mediated set is identical across all four deployment flavors; only the mecha
 
 ## Trace propagation alongside mediation
 
-Every mediated path also carries W3C `traceparent` so OXP can reconstruct the trajectory. Which
+Every mediated path also carries W3C `traceparent` so CF can reconstruct the trajectory. Which
 component does that depends on the operating model — the application's OpenTelemetry SDK in
 [white-box](../glossary.md#white-box), or the proxy's eBPF/Envoy filters in
-[black-box](../glossary.md#black-box). See
-[decision 0002](../decisions/0002-ebpf-and-envoy-filters-propagate-traces-to-oxp.md) and
+[black-box](../glossary.md#black-box). Both emit into CF ingestion over the
+[Tracing contract](tracing-contract.md). See
+[decision 0009](../decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md) and
 [decision 0008](../decisions/0008-white-box-and-black-box-operating-models.md).
 
 ## Boundaries / needs design

@@ -10,6 +10,11 @@ fabric's only in-path component: it mediates L9 conversations and tool calls, su
 the **Enforcing Cognition Fabric APIs**, and applies the returned `Disposition`: `allow`, `block`,
 `modify`, or `inject`.
 
+It has **two contracts, both with CF**: **Enforcement** (`ioc.ce.v1` — submit, wait for a
+`Disposition`) and **Tracing** (`ioc.cf.tracing.v1` — emit correlated traces into CF ingestion,
+emit-only). It does **not** send traces to OXP, and OXP is **not** a dependency of this T3
+(ADR 0009).
+
 Keep the central argument sharp: without this proxy, CASA and Detective Investigations can observe a
 MAS but cannot change what it does. Status is **pre-implementation**: documentation and structure
 only, no shipping code.
@@ -54,9 +59,9 @@ Ignore `.beads/embeddeddolt/`, `.beads/backup/`, and `.beads/interactions.jsonl`
 Generate `roadmap.md` from Beads epic rows only: active epics, critical path, completed/retired
 epics, and delivery shape. Keep the fixed delivery target: **prototype + demo on 2026-12-15**
 (Q2 FY27; fiscal year is Aug-Jul). Individual epic targets may land earlier to leave
-integration buffer. The bottleneck is the Enforcing CF API contract, implemented by sidecar+Envoy,
-eBPF, Cilium, and the interceptor SDK. Derive owner by area: Architecture Proxy = Jean, L9 =
-Corentin, OXP = Rafael.
+integration buffer. The bottlenecks are the two CF contracts — Enforcement (`ioc.ce.v1`) and Tracing
+(`ioc.cf.tracing.v1`) — each implemented by sidecar+Envoy, eBPF, Cilium, and the interceptor SDK. Derive owner by area: Architecture Proxy = Jean, L9 =
+Corentin, tracing and observability = Rafael.
 
 ### Issues
 
@@ -75,7 +80,10 @@ Pending decisions come from open Beads rows with `discussion`, `open-question`, 
 accepted ADR already settles the topic.
 
 ADRs 0001 and 0002 were rewritten in place on 2026-07-29; do not carry forward earlier claims that
-Envoy is the sole allow/block decision point or that eBPF/Wasm are correlation-only.
+Envoy is the sole allow/block decision point or that eBPF/Wasm are correlation-only. **ADR 0002 was
+then superseded by ADR 0009** the same day: its propagation-mechanism claim stands, but traces go to
+**CF ingestion** over `ioc.cf.tracing.v1`, not to OXP. Do not generate a page that says the proxy
+emits to OXP or that OXP is a dependency.
 
 ### Edges
 
@@ -91,7 +99,7 @@ Use relation vocabulary: `blocks`, `depends on`, `supersedes`, `duplicates`, `co
 `activity.md` summarizes current direction, next work, recent outcomes, and asks from
 `docs/actions.md` plus linked Beads records. Treat `docs/actions.md` as a Beads-derived next-task
 snapshot, not a second tracker. Use the same owner rule: Architecture Proxy = Jean, L9 = Corentin,
-OXP = Rafael.
+tracing and observability = Rafael.
 
 ### Status
 
@@ -110,8 +118,11 @@ industry-standard terms unless project-specific.
 - The proxy applies `block`, `modify`, and `inject`; it is not just a gate.
 - The proxy enforces and consumes fabric signals; Cognition Engines decide.
 - White-box and black-box are both first-class; black-box is the adoption story.
-- Four flavors, one contract: sidecar+Envoy, eBPF, Cilium, interceptor SDK.
-- Honest gaps: `Disposition` contract, reference MAS, KPI targets.
+- Four flavors, two contracts: sidecar+Envoy, eBPF, Cilium, and the interceptor SDK each implement
+  both Enforcement (`ioc.ce.v1`) and Tracing (`ioc.cf.tracing.v1`).
+- CF is the only contract counterparty; OXP is an area peer with no interface to us.
+- Honest gaps: both contracts unspecified, the OTel→`ioc.cf.tracing.v1` mapping, where trajectory
+  context enters the enforcement path, reference MAS, KPI targets.
 
 ## Ignore
 

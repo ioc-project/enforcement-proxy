@@ -1,7 +1,15 @@
 # 0002 — eBPF and Envoy filters are the black-box trace-propagation path to OXP
 
-**Status:** Accepted · **Amended in place** 2026-07-29 (previously "eBPF and Wasm are
-correlation-only, not enforcement")
+**Status:** **Superseded by [0009](0009-traces-are-ingested-through-the-cf-tracing-contract.md)**
+2026-07-29 · previously **Amended in place** 2026-07-29 (from "eBPF and Wasm are correlation-only,
+not enforcement")
+
+> **The mechanism below still holds; the destination does not.** eBPF and Envoy filters remain the
+> black-box trace-propagation path, but traces are emitted into **Cognition Fabric ingestion** over
+> the `ioc.cf.tracing.v1` Tracing contract, not to OXP. Read every "into OXP" below as "into CF
+> ingestion", and see [0009](0009-traces-are-ingested-through-the-cf-tracing-contract.md) and
+> [`../specs/tracing-contract.md`](../specs/tracing-contract.md). The text is left as written so the
+> record survives.
 
 ## Context
 

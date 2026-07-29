@@ -19,7 +19,7 @@ the proxy changed.
 | Injected messages | Present on `inject`: each added message, marked as fabric-origin. |
 | Reason | The reason returned with the disposition. Required on `block` and `modify`. |
 | Deciding CE | Which Cognition Engine the disposition came from. |
-| Operating model | `white-box` or `black-box` — how the trace reached OXP. |
+| Operating model | `white-box` or `black-box` — how the trace reached CF ingestion. |
 
 ## Requirements
 
@@ -32,8 +32,10 @@ the proxy changed.
   apart from something an agent said.
 - Records are **queryable** — per-pod via the sidecar admin API, cluster-wide via the operator
   aggregator.
-- Records are a primary signal source for **OXP** cognitive observability, and must be emitted in
-  both operating models.
+- Records are a primary signal source for **cognitive observability**, and must be emitted in both
+  operating models. The record is the *local* form; the same event reaches the fabric as a
+  `TraceItem` over the [Tracing contract](tracing-contract.md), sharing the trace ID. The two must
+  not disagree.
 
 ## Coverage boundary
 
@@ -42,5 +44,6 @@ that did not: a workload able to bypass the proxy is unenforced and produces no 
 (`ioc-scaling-enforcement-proxy-4fo`). Any coverage metric
 derived from this log has to state that boundary.
 
-See [decision 0003](../decisions/0003-traceparent-propagation-in-scope.md) for the trace-ID source
-and [`enforcement-rules.md`](enforcement-rules.md) for how the disposition is produced and applied.
+See [decision 0003](../decisions/0003-traceparent-propagation-in-scope.md) for the trace-ID source,
+[`enforcement-rules.md`](enforcement-rules.md) for how the disposition is produced and applied, and
+[`tracing-contract.md`](tracing-contract.md) for how the same event reaches CF ingestion.

@@ -57,7 +57,7 @@ not the source of the decision.
   currently unspecified and is the highest-leverage open item on the roadmap
   (`ioc-scaling-enforcement-proxy-2my`).
 - **Amendment introduces a new failure mode.** A faulty `modify` or `inject` silently puts content
-  into an agent conversation that no participant said, corrupting the trajectory OXP reconstructs
+  into an agent conversation that no participant said, corrupting the trajectory CF reconstructs
   and any CE finding built on it. The audit record must carry both submitted and applied forms so
   every amendment is reconstructable (`ioc-scaling-enforcement-proxy-9fx`).
 - **Latency is a first-order constraint.** Mediation plus a CE round-trip sits on a live

@@ -31,12 +31,17 @@ on 2026-12-15** — see [`docs/roadmap.md`](docs/roadmap.md).
   deployments run on Kubernetes. Also **eBPF**, a dedicated **Cilium** flavor, and an in-process
   **interceptor SDK** for development and testing — the adoption accelerator, because it reduces a
   first encounter with enforcement to an import. All four implement the same `Disposition` contract.
-- **White-box and black-box.** White-box MAS are instrumented and emit to **OXP** through an
-  **OpenTelemetry-based SDK**. Black-box MAS are neither owned nor instrumented, so **the proxy
-  propagates traces itself** through eBPF or Envoy filters — enforcement from a deployment change
-  alone. Black-box is the adoption story, not a fallback.
-- **Enforce, and consume signals.** The proxy reads **OXP** trajectories and **Cognition Store**
-  findings to enrich what it submits, rather than re-deriving context the fabric already holds.
+- **Two contracts, both with CF.** **Enforcement** (`ioc.ce.v1`) submits a mediated item and waits
+  for a `Disposition`. **Tracing** (`ioc.cf.tracing.v1`) emits the correlated trace into **CF
+  ingestion** and expects nothing back. The proxy does not talk to OXP — see
+  [ADR 0009](docs/decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md).
+- **White-box and black-box.** White-box MAS are instrumented with an **OpenTelemetry-based SDK**.
+  Black-box MAS are neither owned nor instrumented, so **the proxy propagates and emits traces
+  itself** through eBPF or Envoy filters — enforcement from a deployment change alone. Black-box is
+  the adoption story, not a fallback. Both models emit to CF ingestion.
+- **Enforce, and consume signals.** The proxy reads the **trajectories** CF reconstructs from what it
+  emitted, and **Cognition Store** findings, to enrich what it submits — rather than re-deriving
+  context the fabric already holds.
 - **Evidence.** One auditable record per mediated item, carrying the submitted form, the disposition,
   and the applied form — so any amendment is reconstructable.
 

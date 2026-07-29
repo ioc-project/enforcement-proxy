@@ -12,10 +12,12 @@ For every mediated item:
 1. **Mediate** — be in the path, so the L9 message or tool call is available before it takes
    effect.
 2. **Submit** the item (`L9 messages / tool calls`) through the Enforcing CF APIs, enriched where
-   available with OXP trajectory context and Cognition Store findings.
+   available with CF trajectory context and Cognition Store findings.
 3. **Receive a `Disposition`.**
 4. **Apply** it, exactly as returned.
-5. **Record** the outcome in the [request log](request-log.md).
+5. **Record** the outcome in the [request log](request-log.md), and **emit** the correlated trace to
+   CF ingestion over the [Tracing contract](tracing-contract.md). The emit is asynchronous and must
+   never gate step 4.
 
 ## Dispositions
 
@@ -34,7 +36,7 @@ Enforcing tier asks of an in-path component.
 - **Apply, do not reinterpret.** The proxy enacts the disposition it received. It does not upgrade
   a `modify` to a `block`, or silently drop an `inject` it cannot place.
 - **Amendments must be reconstructable.** A faulty `modify` or `inject` silently puts content into
-  an agent conversation that no participant said, corrupting the trajectory OXP reconstructs and
+  an agent conversation that no participant said, corrupting the trajectory CF reconstructs and
   any CE finding built on it. Carrying both forms in the record is what makes this detectable
   (`ioc-scaling-enforcement-proxy-9fx`).
 - **One disposition per mediated item.** Exactly one place applies it, so the path stays auditable.
@@ -42,7 +44,9 @@ Enforcing tier asks of an in-path component.
   interceptor SDK all implement this same loop
   ([decision 0007](../decisions/0007-deployment-flavors.md)).
 - **eBPF, Envoy filters, and the Wasm injector do not decide.** They carry mediation and trace
-  propagation ([decision 0002](../decisions/0002-ebpf-and-envoy-filters-propagate-traces-to-oxp.md)).
+  propagation into CF ingestion
+  ([decision 0009](../decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md),
+  superseding [0002](../decisions/0002-ebpf-and-envoy-filters-propagate-traces-to-oxp.md)).
 
 ## Not yet specified
 
@@ -55,4 +59,5 @@ Enforcing tier asks of an in-path component.
   latency. Tracked by `ioc-scaling-enforcement-proxy-x3h`.
 
 Until the contract lands, implementations should treat the loop above as its shape and stub the
-message types. See [`ce-grpc-contract.md`](ce-grpc-contract.md).
+message types. See [`ce-grpc-contract.md`](ce-grpc-contract.md) for the Enforcement contract and
+[`tracing-contract.md`](tracing-contract.md) for the Tracing contract behind step 5.

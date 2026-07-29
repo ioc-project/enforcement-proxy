@@ -1,6 +1,8 @@
 # 0005 — The proxy is the Enforcement node of the IoC Cognition Fabric (L9 + OXP core)
 
-**Status:** Accepted
+**Status:** Accepted · **Amended** 2026-07-29 by
+[0009](0009-traces-are-ingested-through-the-cf-tracing-contract.md) — the *OXP integration* objective
+below is now the **CF Tracing contract**; the positioning claim is unchanged
 
 ## Context
 
@@ -15,9 +17,11 @@ is the **L9 protocol** (semantic alignment and coordination on a shared intent) 
 Position and scope this project as the **Enforcement node of the Cognition Fabric**:
 
 - The proxy is the point where the fabric **observes** MAS communication (via L9 semantics and
-  OXP cognitive observability) and **enforces** alignment and governance on it.
+  cognitive observability) and **enforces** alignment and governance on it.
 - **L9** and **OXP** are treated as the IoC core the proxy builds on — L9 semantic enforcement
-  and OXP integration are first-class (P1) objectives, not afterthoughts.
+  and cognitive observability are first-class (P1) objectives, not afterthoughts. *Amended:* the
+  proxy's observability obligation is discharged against **CF ingestion**, not against OXP directly
+  ([0009](0009-traces-are-ingested-through-the-cf-tracing-contract.md)).
 - Enforcement of compliance/safety/constraints is delivered through **Cognition Engine
   guardrails** (CASA CEs, Security CEs), reached through the **Enforcing Cognition Fabric APIs**
   ([0004](0004-cognition-engine-is-an-out-of-process-grpc-service.md)).
@@ -29,12 +33,14 @@ Position and scope this project as the **Enforcement node of the Cognition Fabri
 
 ## Consequences
 
-- The charter, epics, and roadmap are framed around IoC objectives (L9, OXP, Cognition Fabric,
-  guardrails), not just a generic proxy.
-- L9 semantic enforcement, OXP integration, and Cognition Fabric integration are all **P1**
+- The charter, epics, and roadmap are framed around IoC objectives (L9, cognitive observability,
+  Cognition Fabric, guardrails), not just a generic proxy.
+- L9 semantic enforcement, CF trace ingestion, and Cognition Fabric integration are all **P1**
   epics.
 - Being the fabric's in-path component makes this T3 a **blocking dependency** for the Enforcing
   tier's consumers: CASA and the Detective Investigations enforcement layer cannot act on a MAS
   until the proxy is in the path (see [`../dependencies.md`](../dependencies.md)).
-- The precise contracts/boundaries between the proxy and L9, OXP, and the rest of the fabric
-  are still being defined — tracked in [`../discussions.md`](../discussions.md).
+- The precise contracts/boundaries between the proxy and L9 and the rest of the fabric are still
+  being defined — tracked in [`../discussions.md`](../discussions.md). The two contracts the proxy
+  owns are named: **Enforcement** (`ioc.ce.v1`) and **Tracing** (`ioc.cf.tracing.v1`), both against
+  CF ([0009](0009-traces-are-ingested-through-the-cf-tracing-contract.md)).

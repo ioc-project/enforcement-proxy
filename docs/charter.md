@@ -17,7 +17,7 @@ it. The people who carry the risk are platform and SRE owners running enterprise
 production: they are accountable for what a fleet of agents does, while holding neither the code
 of every agent nor a way to intervene in an agent conversation that has begun to go wrong.
 
-What is missing is not visibility. Traces exist, and OXP is being built to reconstruct
+What is missing is not visibility. Traces exist, and the fabric is being built to reconstruct
 trajectories from them. What is missing is a **point of control**: somewhere in the path of a
 live L9 interaction that can see the message or tool call about to take effect and change the
 outcome — deny it, correct it, or add to it — before it does. Absent that point, misalignment is
@@ -53,8 +53,11 @@ ready and the mechanism is boring.
 
 - **BHAG:** Internet of Cognition (IoC).
 - **Area:** Cognition Fabric for Scaling — shared with the **CF** T3 (the fabric itself:
-  Cognition Store, COGS CE, interaction plane) and the **OXP** T3 (cognitive observability,
-  integration & enrichment). Both are part of our flow, not downstream consumers of it.
+  Cognition Store, COGS CE, trace ingestion, interaction plane) and the **OXP** T3 (cognitive
+  observability, integration & enrichment). Both are part of our flow, not downstream consumers of
+  it. Our contracts, however, are **only with CF** — see
+  [`dependencies.md`](dependencies.md) and
+  [ADR 0009](decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md).
 - **T3:** Enforcement Proxy — Jean, Corentin, Rafa. See
   [`team-assignments.md`](team-assignments.md).
 - **Window:** **Market Making (9+ months).** This is foundational fabric infrastructure whose
@@ -69,10 +72,16 @@ the whole contract, and it is what makes **GATS** — the Cognitive Governance a
 instantiation on the fabric is the architecture we implement against — able to enforce rather
 than merely observe.
 
-The proxy **primarily enforces**. It consumes signals rather than producing judgments: traces and
-reconstructed trajectories from **OXP**, and prior findings from the **Cognition Store**
-(potentially part of OXP) that Cognition Engines publish and retrieve. Deciding *what* is
-acceptable belongs to the CEs; being the place where that decision takes effect belongs to us.
+The proxy **primarily enforces**. It consumes signals rather than producing judgments: reconstructed
+trajectories built from the traces it emits into **CF ingestion**, and prior findings from the
+**Cognition Store** that Cognition Engines publish and retrieve. Deciding *what* is acceptable
+belongs to the CEs; being the place where that decision takes effect belongs to us.
+
+Concretely, the proxy owns **two contracts against CF** and every deployment flavor implements both:
+**Enforcement** (`ioc.ce.v1` — submit an item, wait for a `Disposition`) and **Tracing**
+(`ioc.cf.tracing.v1` — emit correlated traces, expect nothing back). See
+[`specs/ce-grpc-contract.md`](specs/ce-grpc-contract.md) and
+[`specs/tracing-contract.md`](specs/tracing-contract.md).
 
 ## Scope, Assumptions & Boundaries
 
@@ -87,12 +96,15 @@ acceptable belongs to the CEs; being the place where that decision takes effect 
 - **Kubernetes as the primary target,** because that is where production MAS deployments run.
   The default flavor is a sidecar with an Envoy filter, with eBPF for trace propagation, plus a
   **dedicated Cilium flavor** as a target for clusters standardized on Cilium's eBPF data plane.
+- **The CF Tracing contract.** Emit correlated traces for every mediated interaction into
+  **Cognition Fabric ingestion** over `ioc.cf.tracing.v1`, emit-only, in both operating models. CF
+  owns ingestion and trajectory reconstruction; we do not.
 - **Two operating models,** so that adoption does not require owning the MAS:
-  - **White-box** — the MAS application is instrumented with OXP through an
-    **OpenTelemetry-based SDK**. Richest semantics: the SDK sees tool names, arguments, and
-    intent.
-  - **Black-box** — the MAS application is neither owned nor instrumented. The proxy propagates
-    traces to OXP itself through **eBPF or Envoy filters**. This is the gray-box case IoC
+  - **White-box** — the MAS application is instrumented through an **OpenTelemetry-based SDK**,
+    whose spans are mapped onto the Tracing contract. Richest semantics: the SDK sees tool names,
+    arguments, and intent.
+  - **Black-box** — the MAS application is neither owned nor instrumented. The proxy propagates and
+    emits traces itself through **eBPF or Envoy filters**. This is the gray-box case IoC
     targets, and it collapses integration effort to a deployment change, which is the single
     biggest lever on adoption.
 - **An SDK-based alternative for development and testing,** where interceptor SDKs stand in for
@@ -118,9 +130,15 @@ acceptable belongs to the CEs; being the place where that decision takes effect 
 
 - The Enforcing Cognition Fabric API contract — the shape of the submitted item and of the
   returned `Disposition` — is not yet specified. We assume we are the team that specifies it,
-  with the CF and CE teams as reviewers. This is the largest open item in the charter.
-- OXP owns trace ingestion and trajectory reconstruction; we emit into it and read from it. The
-  Cognition Store owns CE findings; we read them. We do not duplicate either.
+  with the CF and CE teams as reviewers. This is the largest open item in the charter. The same is
+  true of the Tracing contract, `ioc.cf.tracing.v1`.
+- **CF owns trace ingestion and trajectory reconstruction; we emit into it.** The Tracing contract is
+  emit-only, so how trajectory context comes back to the enforcement path is open
+  (`ioc-scaling-enforcement-proxy-m5z`). The Cognition Store owns CE findings; we read them. We do
+  not duplicate either.
+- **OXP is not a dependency of this T3.** It is a peer team in the Area, but the proxy's
+  observability obligation is discharged against CF
+  ([ADR 0009](decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md)).
 - L9 message semantics come from the L9 T3. We mediate L9 interactions without owning their
   schema.
 - "All communication" means all configured, in-scope application traffic. The proxy's guarantees
@@ -175,15 +193,16 @@ The state of the world that means this effort has won:
 2. **Mediation is complete for in-scope traffic.** All configured L9 conversations and tool
    calling for a MAS traverse the proxy and are subject to a disposition.
 3. **Enforcement does not require owning the MAS.** A black-box, uninstrumented MAS on
-   Kubernetes gets mediation and trace propagation into OXP from a deployment change alone.
+   Kubernetes gets mediation and trace propagation into CF ingestion from a deployment change alone.
 4. **Getting to first enforcement is cheap.** A developer reaches a working mediated interaction
    through the interceptor SDK without a cluster, and the same `Disposition` contract carries
    over unchanged when they move to Kubernetes.
 5. **Every disposition is auditable.** For any mediated interaction, the record shows what was
    submitted, what came back, what was applied, and — for a block — that the upstream call never
    happened.
-6. **The proxy is a fabric citizen.** It consumes OXP trajectories and Cognition Store findings
-   to enrich what it submits, rather than re-deriving context the fabric already holds.
+6. **The proxy is a fabric citizen.** It feeds CF ingestion, and consumes the trajectories and
+   Cognition Store findings the fabric builds from it, rather than re-deriving context the fabric
+   already holds.
 
 ## KPIs
 
@@ -192,7 +211,7 @@ The state of the world that means this effort has won:
 | **Mediation coverage** — % of configured in-scope L9 conversations and tool calls that traverse the proxy and receive a disposition | 0% (no implementation) | 100% of configured in-scope traffic in the reference MAS | Dec 2026 (prototype) |
 | **Disposition fidelity** — % of returned dispositions correctly applied, including `modify` and `inject`, verified against the audit record | 0% | 100% on the demo scenario; no silent failures | Dec 2026 |
 | **Added latency on the enforcement path** — p95 overhead of mediation plus one CE disposition | 0 (nothing in path) | _(confirm with Area leads)_ | Dec 2026 |
-| **Trace completeness in OXP** — % of mediated interactions that arrive in OXP correlated end-to-end, reported separately for white-box and black-box | 0% | ≥95% black-box, 100% white-box, in the reference MAS | Dec 2026 |
+| **Trace completeness in CF** — % of mediated interactions that arrive at CF ingestion correlated end-to-end, reported separately for white-box and black-box | 0% | ≥95% black-box, 100% white-box, in the reference MAS | Dec 2026 |
 | **Time to first enforcement** — elapsed time for a new adopter to reach a mediated interaction with a disposition applied, via the SDK path | n/a | under 30 minutes from a clean checkout | Dec 2026 |
 | **Enforcing-tier consumers** — distinct CEs exercising block / modify / inject in an integration environment | 0 | ≥1 (target: CASA or Detective Investigations) | Dec 2026 |
 
@@ -215,7 +234,7 @@ gray-box, cross-vendor settings by organizations that could not otherwise accept
 
 1. **A wrong modification.** Amendment and injection mean a bug can put words into an agent
    conversation that no participant said. This is qualitatively worse than a wrong block: it is
-   silent, it corrupts the trajectory OXP reconstructs, and it can be laundered into the
+   silent, it corrupts the trajectory CF reconstructs, and it can be laundered into the
    Cognition Store as a finding built on falsified input.
 2. **A false block** breaks legitimate coordination, and a MAS that stalls under enforcement will
    have enforcement switched off.
@@ -261,7 +280,7 @@ developer-experience problem with per-language cost.
 
 **Succeed** when a Cognition Engine blocks, modifies, or injects into a live L9 interaction in a
 production MAS the team does not own, the change takes effect, and the whole exchange is
-reconstructable end-to-end in OXP.
+reconstructable end-to-end from what we emitted into CF.
 
 **Stop** if enforcement is better absorbed by another IoC component — most plausibly the L9
 runtime or CF itself — or if the Enforcing tier is dropped from the fabric's design.

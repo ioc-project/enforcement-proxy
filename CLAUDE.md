@@ -65,21 +65,27 @@ conversations and tool calling in a multi-agent system (MAS), submits each item 
 Cognition Fabric APIs**, and **applies the returned `Disposition`** — `allow`, `block`, `modify`, or
 `inject`. It is mechanism, not policy: a Cognition Engine decides.
 
-Four deployment flavors, all implementing that one contract — sidecar + Envoy filter (the Kubernetes
-default), eBPF, Cilium, and an in-process interceptor SDK for dev/test. Two operating models:
-white-box (the MAS emits to OXP via an OpenTelemetry SDK) and black-box (the proxy propagates traces
-itself via eBPF or Envoy filters).
+The proxy has **two contracts, both with CF**: **Enforcement** (`ioc.ce.v1` — submit, wait for a
+`Disposition`) and **Tracing** (`ioc.cf.tracing.v1` — emit correlated traces into CF ingestion,
+emit-only). Four deployment flavors implement both — sidecar + Envoy filter (the Kubernetes default),
+eBPF, Cilium, and an in-process interceptor SDK for dev/test. Two operating models: white-box (the
+MAS is instrumented with an OpenTelemetry SDK) and black-box (the proxy propagates traces itself via
+eBPF or Envoy filters). Both emit to CF ingestion.
 
 Read [`docs/charter.md`](docs/charter.md) and [`docs/architecture.md`](docs/architecture.md) first;
 [`docs/glossary.md`](docs/glossary.md) for vocabulary; [`.tome/wiki.md`](.tome/wiki.md) for how TOME
 ingests this repo. The roadmap lives in Beads — `bd ready` / [`docs/roadmap.md`](docs/roadmap.md).
 
-**Do not reintroduce these retired claims** — ADRs 0001 and 0002 were rewritten in place on
-2026-07-29 and both are now false:
+**Do not reintroduce these retired claims** — all three are now false:
 
 - ~~"the L7 Envoy filter is the sole allow/block decision point"~~ → the proxy applies a
-  `Disposition` that also covers `modify` and `inject`; Envoy is a data-path mechanism.
-- ~~"eBPF and Wasm are correlation-only"~~ → they are the black-box trace-propagation path into OXP.
+  `Disposition` that also covers `modify` and `inject`; Envoy is a data-path mechanism. (ADR 0001,
+  rewritten in place 2026-07-29.)
+- ~~"eBPF and Wasm are correlation-only"~~ → they are the black-box trace-propagation path. (ADR
+  0002, rewritten in place 2026-07-29.)
+- ~~"the proxy sends traces to OXP"~~ → traces are emitted into **CF ingestion** over the Tracing
+  contract `ioc.cf.tracing.v1`, and **OXP is not a dependency of this T3**. (ADR 0009 supersedes 0002
+  on the destination, 2026-07-29.)
 
 ## Conventions & Patterns
 

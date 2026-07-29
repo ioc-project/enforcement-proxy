@@ -33,8 +33,7 @@ flowchart LR
   EP["Enforcement Proxy T3"]:::ours
 
   L9["L9 T3<br/>message semantics"]:::peer
-  CF["CF T3<br/>Cognition Store"]:::peer
-  OXP["OXP T3<br/>traces, trajectories"]:::peer
+  CF["CF T3<br/>Cognition Store,<br/>trace ingestion"]:::peer
   LAB["MAS-Lab / Mycelium<br/>validation envs"]:::peer
 
   CASA["CASA CE"]:::consumer
@@ -45,8 +44,9 @@ flowchart LR
   BHAG["BHAG: Internet of Cognition"]
 
   L9 -->|depends on: L9 message schema| EP
+  CF -->|depends on: Enforcement contract ioc.ce.v1| EP
+  CF -->|depends on: Tracing contract ioc.cf.tracing.v1| EP
   CF -->|depends on: Cognition Store contract| EP
-  OXP -->|depends on: trace ingest + trajectory API| EP
   LAB -->|relates to: validation target| EP
 
   EP -->|blocks: Enforcing tier| CASA
@@ -61,18 +61,34 @@ Read the arrows as *"the tail is needed by / affects the head."* The two `blocks
 proxy are the reason this T3 is on the critical path: **CASA and the Detective Investigations
 enforcement layer cannot act on a MAS until the proxy is in-path.**
 
+**CF is our only fabric counterparty.** Since
+[ADR 0009](decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md), both outbound
+contracts — Enforcement (`ioc.ce.v1`) and Tracing (`ioc.cf.tracing.v1`) — terminate at CF, so the
+former `depends on OXP` edge is retired. **OXP is no longer a dependency of this T3.** It remains a
+peer T3 in the Area with no direct interface to us.
+
 ## Project-level dependencies
 
 | # | Relation | Dependency | Owner (their side) | Target date | Progress |
 |---|---|---|---|---|---|
 | P1 | **Enforcement Proxy `depends on` L9** for message and interaction semantics | L9 main protocol & CEs T3 | Ongoing | **At risk** — L9 schema still evolving; we mediate without owning it, so churn hits our submit contract |
-| P2 | **Enforcement Proxy `depends on` OXP** for trace ingest and trajectory reconstruction | OXP (integration & enrichment) T3 | Oct 2026 | **Not started** — interface not yet agreed; blocks the enrichment half of the submit path |
-| P3 | **Enforcement Proxy `depends on` CF** for the Cognition Store contract (`Publish` / `Retrieve/Notify`) | CF T3 | Nov 2026 | **Not started** — also unresolved whether the Store is part of OXP (see `-ezb`) |
+| P2 | **Enforcement Proxy `depends on` CF** for **trace ingestion** — the Tracing contract `ioc.cf.tracing.v1` ([ADR 0009](decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md)) | CF T3 | Oct 2026 | **Not started** — contract not yet written (`-3dz.2`), and it gates black-box propagation (`-9xf.1`). Replaces the retired OXP edge |
+| P3 | **Enforcement Proxy `depends on` CF** for the Cognition Store contract (`Publish` / `Retrieve/Notify`) | CF T3 | Nov 2026 | **Not started** — which CF surface exposes it is open (`-ezb`) |
 | P4 | **CASA `blocks on` Enforcement Proxy** — needs the Enforcing tier to act rather than report | CASA CE T3 | Dec 2026 | **Not started** — target: CASA exercising block/modify/inject in the Dec prototype |
 | P5 | **Detective Investigations `blocks on` Enforcement Proxy** — its enforcement layer is defined against the Enforcing CF APIs | Detective Active Investigations CE T3 | Dec 2026 | **Not started** |
 | P6 | **Security Detections `relates to` Enforcement Proxy** — consumes the Analytics tier only, so it is not gated on us; our trace propagation improves its input | Security Detections CE T3 | — | **Not started** |
 | P7 | **Enforcement Proxy `relates to` MAS-Lab and Mycelium** as validation environments | MAS-Lab T3 / Mycelium T3 | — | **Open** — target environment undecided (`-40p`) |
 | P8 | **Enforcement Proxy `part of` Cognition Fabric for Scaling**, which is `part of` the IoC BHAG | Area Context Leads | — | **Done** — positioning settled in [ADR 0005](decisions/0005-enforcement-node-of-the-ioc-cognition-fabric.md) |
+
+## Retired dependencies
+
+| # | Former dependency | Retired | Why |
+|---|---|---|---|
+| P2 *(old)* | **Enforcement Proxy `depends on` OXP** for trace ingest and trajectory reconstruction | 2026-07-29 | `supersedes` — [ADR 0009](decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md) moved trace ingestion to the CF Tracing contract (`ioc.cf.tracing.v1`). CF now owns ingestion *and* trajectory reconstruction, so this T3 has no direct OXP interface. Replaced by the current P2. |
+
+OXP is still a **peer T3 in the Area** — see
+[`team-assignments.md`](team-assignments.md) — just not a dependency. Anything we once expected to
+negotiate with OXP is now negotiated with CF.
 
 ## Roadmap and Feature Dependencies
 
@@ -89,14 +105,18 @@ bd list --status=open    # everything open, including the epics
 or `supersedes`.
 
 Generate roadmap-level dependency views from open epics and their `blocks` / `supersedes`
-dependencies. Generate feature-level dependency views from task rows. The one dependency to
-preserve in prose is the Enforcing CF API contract bottleneck: every data path implements the same
-submit / `Disposition` contract.
+dependencies. Generate feature-level dependency views from task rows. The dependencies to preserve in
+prose are the **two contract bottlenecks**: every data path implements the same submit /
+`Disposition` contract (`ioc.ce.v1`) *and* the same trace-emit contract (`ioc.cf.tracing.v1`), so
+both are fourfold rework if specified late.
 
 ## Open Questions
 
 Open questions are generated from Beads discussion rows and summarized in
-[`discussions.md`](discussions.md). Dependency-relevant topics today include Cognition Store
-ownership (`ioc-scaling-enforcement-proxy-ezb`), the latency budget
+[`discussions.md`](discussions.md). Dependency-relevant topics today include which CF surface exposes
+the Cognition Store (`ioc-scaling-enforcement-proxy-ezb`), where trajectory context enters the
+enforcement path now that the Tracing contract is emit-only
+(`ioc-scaling-enforcement-proxy-m5z`), how white-box OTel spans map onto `ioc.cf.tracing.v1`
+(`ioc-scaling-enforcement-proxy-4hf`), the latency budget
 (`ioc-scaling-enforcement-proxy-j5d`), and the first Enforcing-tier consumer
 (`ioc-scaling-enforcement-proxy-pon`).

@@ -36,7 +36,8 @@ The operator's cluster-wide API exposing captured audit records across workloads
 
 The read-only tier of the fabric's API ladder. *"These APIs are exposing the observability data but
 do not allow to interfere with the MAS. CEs consume them for a pure analytics purpose."* Named
-consumers: Security Detections and CASA. Exchanges `Query` / `Notify` with OXP.
+consumers: Security Detections and CASA. Exchanges `Query` / `Notify` with
+[CF ingestion](#cf-ingestion), which is where the observability data the tier exposes comes from.
 
 ## Area
 
@@ -66,8 +67,9 @@ is the *only* Beads artifact a GitHub-only consumer such as the TOME ingest agen
 ## Black-box
 
 An operating model in which the MAS application is **neither owned nor instrumented**. The proxy
-propagates traces to [OXP](#oxp) itself, through [eBPF](#ebpf-propagator) or
-[Envoy](#envoy) filters, so enforcement needs only a deployment change. This is IoC's target case
+propagates and emits traces to [CF ingestion](#cf-ingestion) itself, through
+[eBPF](#ebpf-propagator) or [Envoy](#envoy) filters, so enforcement needs only a deployment change.
+This is IoC's target case
 and the project's main adoption lever. See
 [ADR 0008](decisions/0008-white-box-and-black-box-operating-models.md). Contrast
 [white-box](#white-box).
@@ -106,7 +108,20 @@ Cognition Fabric. Two distinct uses, worth keeping straight:
 2. **The CF T3** — the peer team that builds the fabric itself, sharing our Area. The proxy
    **consumes signals** from CF.
 
-Also appears as the `CF` in "Enforcing/Active/Analytics **CF** APIs".
+Also appears as the `CF` in "Enforcing/Active/Analytics **CF** APIs". CF is the proxy's **only
+contract counterparty**: both the [Enforcement contract](#enforcement-contract) and the
+[Tracing contract](#tracing-contract) terminate there
+([ADR 0009](decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md)).
+
+## CF ingestion
+
+Where the proxy sends traces. The Cognition Fabric surface that **ingests** all MAS traces — LLM
+traces, tool calls, user interactions, L9 interactions — and **reconstructs
+[trajectories](#trajectory)** from them. The proxy emits here over the
+[Tracing contract](#tracing-contract) in both operating models and does not reconstruct, store, or
+query traces itself. It replaced [OXP](#oxp) as the destination on 2026-07-29 — see
+[ADR 0009](decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md) and
+[`specs/tracing-contract.md`](specs/tracing-contract.md).
 
 ## Cilium
 
@@ -122,8 +137,10 @@ A Cognition Engine associated with the Cognition Store and the fabric.
 ## Cognition Store
 
 Where all CE results are stored. Offers APIs for CEs to `Publish` findings and to
-`Retrieve/Notify` on other CEs' findings, so insights compound. The architecture notes it is
-*"potentially part of OXP"* — the split is unresolved (`ioc-scaling-enforcement-proxy-ezb`).
+`Retrieve/Notify` on other CEs' findings, so insights compound. The architecture once described it as
+*"potentially part of OXP"*; since [ADR 0009](decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md)
+made CF the owner of ingestion and trajectory reconstruction, the open question is which **CF**
+surface exposes it (`ioc-scaling-enforcement-proxy-ezb`).
 
 ## Cognitive Governance
 
@@ -133,8 +150,8 @@ Known internally as [GATS](#gats).
 
 ## Cognitive observability
 
-Observing a MAS's cognitive communication — fed by trace correlation and the audit record, consumed
-by OXP and L9.
+Observing a MAS's cognitive communication — fed by trace correlation and the audit record, emitted to
+[CF ingestion](#cf-ingestion), and consumed by the fabric and L9.
 
 ## Delegation vs transparent interception
 
@@ -168,8 +185,19 @@ the **[interceptor SDK](#interceptor-sdk)**. See [ADR 0007](decisions/0007-deplo
 ## eBPF propagator
 
 A host component that propagates W3C trace context and discovers participating processes across MAS
-workloads. In the [black-box](#black-box) model it is part of the proxy's path into OXP. It does not
-apply a disposition. See [ADR 0002](decisions/0002-ebpf-and-envoy-filters-propagate-traces-to-oxp.md).
+workloads. In the [black-box](#black-box) model it is part of the proxy's path into
+[CF ingestion](#cf-ingestion). It does not apply a disposition. See
+[ADR 0009](decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md) and
+[ADR 0002](decisions/0002-ebpf-and-envoy-filters-propagate-traces-to-oxp.md) (superseded on the
+destination).
+
+## Enforcement contract
+
+One of the proxy's two contracts against [CF](#cf): the proxy submits a mediated L9 message or tool
+call to the [Enforcing CF APIs](#enforcing-cognition-fabric-apis) and waits for a
+[`Disposition`](#disposition). Request/response, on the live path. Wire form
+[`ioc.ce.v1`](#ioccev1). Contrast the [Tracing contract](#tracing-contract). See
+[`specs/ce-grpc-contract.md`](specs/ce-grpc-contract.md).
 
 ## Enforcement Proxy
 
@@ -285,7 +313,9 @@ The IoC reference implementation and playground; a candidate demo environment fo
 ## OpenTelemetry-based SDK
 
 The instrumentation a MAS application adopts in the [white-box](#white-box) model to emit traces
-directly to OXP. Observability instrumentation — **not** the
+directly, without the proxy in the trace path. Its spans have to be mapped onto the
+[Tracing contract](#tracing-contract) to reach [CF ingestion](#cf-ingestion); where that mapping
+lives is open (`ioc-scaling-enforcement-proxy-4hf`). Observability instrumentation — **not** the
 [interceptor SDK](#interceptor-sdk), which is a mediation data path.
 
 ## Operator
@@ -302,8 +332,12 @@ A charter section: the plausible graduation paths that may emerge from the work.
 The observability stack: **cognitive observability, integration & enrichment**. It *"collects all
 traces from the MAS, including LLM traces, tool calls, user interactions, L9 interactions,
 reconstructs [trajectories](#trajectory), builds basic (possibly semantic) metrics"* and *"makes
-everything available to the CEs."* The proxy emits into OXP and consumes its trajectories. Also a
-peer T3 sharing our Area.
+everything available to the CEs."* A peer T3 sharing our Area.
+
+**The proxy does not emit to OXP.** Until 2026-07-29 it was the destination for propagated traces;
+[ADR 0009](decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md) moved ingestion and
+trajectory reconstruction to [CF ingestion](#cf-ingestion), so OXP is an area peer with **no direct
+interface to this T3** and is no longer one of its dependencies.
 
 ## Request log
 
@@ -334,35 +368,55 @@ GitHub only.
 
 ## Trace correlation
 
-Following one request end-to-end across the four MAS paths by trace ID. The input OXP needs to
-reconstruct trajectories.
+Following one request end-to-end across the four MAS paths by trace ID. The input
+[CF ingestion](#cf-ingestion) needs to reconstruct trajectories.
 
 ## traceparent
 
 The W3C Trace Context header carrying the trace ID used to correlate a request across MAS hops. See
 [ADR 0003](decisions/0003-traceparent-propagation-in-scope.md).
 
+## Tracing contract
+
+One of the proxy's two contracts against [CF](#cf): the proxy **emits** correlated trace items for
+every mediated interaction into [CF ingestion](#cf-ingestion) and expects nothing back but an
+acknowledgement. **Emit-only**, off the live path, and identical in both operating models. Wire form
+[`ioc.cf.tracing.v1`](#ioccftracingv1). Contrast the [Enforcement contract](#enforcement-contract).
+See [`specs/tracing-contract.md`](specs/tracing-contract.md) and
+[ADR 0009](decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md).
+
 ## Trajectory
 
-OXP's reconstruction of a full interaction from individual traces — the semantic unit above a single
-trace. Trajectories are what let a `Disposition` be about a conversation rather than an isolated
-message.
+The fabric's reconstruction of a full interaction from individual traces — the semantic unit above a
+single trace. Trajectories are what let a `Disposition` be about a conversation rather than an
+isolated message. Built by [CF ingestion](#cf-ingestion) from what the proxy emits; how that context
+returns to the enforcement path is open (`ioc-scaling-enforcement-proxy-m5z`).
 
 ## Wasm injector
 
 A Rust `proxy-wasm` Envoy plugin that injects a missing `traceparent` at the AUTHN phase. Part of
-the black-box trace path; it does not apply a disposition.
+the black-box trace path into [CF ingestion](#cf-ingestion); it does not apply a disposition.
 
 ## White-box
 
-An operating model in which the MAS application is **owned and instrumented**, emitting to
-[OXP](#oxp) through an [OpenTelemetry-based SDK](#opentelemetry-based-sdk). Richest semantics —
-tool names, arguments, intent — at the cost of a code change in every agent. See
+An operating model in which the MAS application is **owned and instrumented**, emitting through an
+[OpenTelemetry-based SDK](#opentelemetry-based-sdk) whose spans reach
+[CF ingestion](#cf-ingestion). Richest semantics — tool names, arguments, intent — at the cost of a
+code change in every agent. See
 [ADR 0008](decisions/0008-white-box-and-black-box-operating-models.md). Contrast
 [black-box](#black-box).
 
 ## `ioc.ce.v1`
 
 The versioned gRPC contract a CE implements — `Evaluate` (the decision) and `GetInfo`
-(capabilities) — the wire form beneath the Enforcing tier. See
+(capabilities) — the wire form beneath the Enforcing tier and of the
+[Enforcement contract](#enforcement-contract). See
 [`specs/ce-grpc-contract.md`](specs/ce-grpc-contract.md).
+
+## `ioc.cf.tracing.v1`
+
+The versioned gRPC contract the proxy emits over — `Ingest(stream TraceItem)` returning `IngestAck`,
+plus `GetInfo` for ingestion capabilities — the wire form of the
+[Tracing contract](#tracing-contract) into [CF ingestion](#cf-ingestion). Deliberately shaped like
+[`ioc.ce.v1`](#ioccev1) so both are learned once. Not OTLP. See
+[`specs/tracing-contract.md`](specs/tracing-contract.md).

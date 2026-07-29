@@ -12,6 +12,12 @@ The API contracts and generated code for the proxy.
   from `spec/` via `scripts/`.
 - **`client/`** — generated REST client SDK (its own Go module).
 
-The `ioc.ce.v1` Cognition Engine contract also lives with the API surface; see
-[`../pkg/README.md`](../pkg/README.md) and
-[`../../docs/specs/ce-grpc-contract.md`](../../docs/specs/ce-grpc-contract.md).
+Both Cognition Fabric contracts live with the API surface:
+
+- **`ioc.ce.v1`** — the Enforcement contract (`Evaluate` / `GetInfo`); see
+  [`../pkg/README.md`](../pkg/README.md) and
+  [`../../docs/specs/ce-grpc-contract.md`](../../docs/specs/ce-grpc-contract.md).
+- **`ioc.cf.tracing.v1`** — the Tracing contract (`Ingest` / `GetInfo`), the emit-only path into CF
+  ingestion; see
+  [`../../docs/specs/tracing-contract.md`](../../docs/specs/tracing-contract.md) and
+  [ADR 0009](../../docs/decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md).

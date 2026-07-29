@@ -13,8 +13,9 @@ project's central claim: CASA and Detective Investigations cannot enforce on a M
 is in path.
 
 The proxy mediates L9 conversations and tool calls, submits each item to the Enforcing Cognition
-Fabric APIs, receives a `Disposition` (`allow`, `block`, `modify`, `inject`), applies it, and records
-what happened.
+Fabric APIs, receives a `Disposition` (`allow`, `block`, `modify`, `inject`), applies it, records
+what happened, and emits the correlated trace into CF ingestion. Two contracts, both against CF:
+**Enforcement** (`ioc.ce.v1`) and **Tracing** (`ioc.cf.tracing.v1`).
 
 ## Generation Rules
 
@@ -25,7 +26,8 @@ Read `.beads/issues.jsonl` and select only rows with `issue_type: epic`.
 - Ignore child tasks and issue-log rows completely.
 - Use Beads for title, priority, status, due date, labels, and close reason.
 - Use each epic description for the role and done condition.
-- Derive area owner from the epic domain: Architecture Proxy = Jean, L9 = Corentin, OXP = Rafael.
+- Derive area owner from the epic domain: Architecture Proxy = Jean, L9 = Corentin, tracing and
+  observability = Rafael.
 - The integrated delivery target is **2026-12-15**, with earlier epic dates preserving integration
   and demo-hardening buffer.
 
@@ -33,9 +35,9 @@ Read `.beads/issues.jsonl` and select only rows with `issue_type: epic`.
 
 | Window | Epic focus | Delivery intent |
 |---|---|---|
-| Sep 2026 | Cognition Engine integration | Specify the Enforcing CF API contract. This is the highest-leverage dependency because every data path implements it. |
-| Oct 2026 | Trace correlation; Control plane / operator; Request logging & audit | Make mediated traffic traceable, deployable, and reconstructable. |
-| Nov 2026 | Enforcement proxy core; OXP integration; Interceptor SDK; Cilium flavor | Prove the core mediate-submit-apply loop across the main deployment flavors and observability path. |
+| Sep 2026 | Cognition Engine integration | Specify the Enforcing CF API contract (`ioc.ce.v1`). This is the highest-leverage dependency because every data path implements it. |
+| Oct 2026 | Trace correlation; CF Tracing contract; Control plane / operator; Request logging & audit | Make mediated traffic traceable, deployable, and reconstructable. The Tracing contract (`ioc.cf.tracing.v1`) lands here because black-box propagation has no emit target until it does. |
+| Nov 2026 | Enforcement proxy core; CF trace ingestion; Interceptor SDK; Cilium flavor | Prove the core mediate-submit-apply loop across the main deployment flavors and the ingestion path. |
 | Early Dec 2026 | Integration and demo hardening | Stabilize the end-to-end prototype pieces against the epic acceptance conditions. |
 | **2026-12-15** | Integrated prototype + demo | Run the Kubernetes MAS demo with at least one CE exercising block, modify, and inject. |
 
@@ -43,12 +45,12 @@ Read `.beads/issues.jsonl` and select only rows with `issue_type: epic`.
 
 | Pri | Epic | Owner | Beads ID | Target | Status | Role |
 |---|---|---|---|---|---|---|
-| P1 | Cognition Engine integration | Jean | `ioc-scaling-enforcement-proxy-2my` | 2026-09-11 | Open | Specify and serve the Enforcing CF API contract: submitted item plus `Disposition`. |
+| P1 | Cognition Engine integration | Jean | `ioc-scaling-enforcement-proxy-2my` | 2026-09-11 | Open | Specify and serve the Enforcement contract (`ioc.ce.v1`): submitted item plus `Disposition`. |
 | P1 | Trace correlation - traceparent propagation | Rafael | `ioc-scaling-enforcement-proxy-15c` | 2026-10-16 | Open | Preserve/create/forward/log W3C trace context so MAS interactions are followable end to end. |
 | P1 | Control plane / operator | Jean | `ioc-scaling-enforcement-proxy-9xf` | 2026-10-16 | Open | Bring Kubernetes MAS workloads under mediation through discovery, sidecar injection, and aggregation. |
 | P1 | Request logging & audit | Jean | `ioc-scaling-enforcement-proxy-06w` | 2026-10-30 | Open | Record submitted form, disposition, applied form, injected messages, reason, CE, and trace ID. |
 | P1 | Enforcement proxy core | Jean | `ioc-scaling-enforcement-proxy-qmp` | 2026-11-13 | Open | Implement the shared mediation mechanism and apply `allow` / `block` / `modify` / `inject`. |
-| P1 | OXP integration - cognitive observability & enrichment | Rafael | `ioc-scaling-enforcement-proxy-3dz` | 2026-11-20 | Open | Emit correlated traces to OXP and consume OXP trajectories to enrich enforcement submissions. |
+| P1 | CF trace ingestion - the Tracing contract (`ioc.cf.tracing.v1`) | Rafael | `ioc-scaling-enforcement-proxy-3dz` | 2026-11-20 | Open | Specify the emit-only Tracing contract and emit correlated traces into CF ingestion in both operating models. Replaces the retired *OXP integration* framing ([ADR 0009](decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md)). |
 | P1 | Interceptor SDK data path | Jean | `ioc-scaling-enforcement-proxy-ifh` | 2026-11-20 | Open | Provide the cooperative dev/test path and adoption accelerator with the same `Disposition` contract. |
 | P1 | Cilium flavor | Jean | `ioc-scaling-enforcement-proxy-edg` | 2026-11-27 | Open | Scope and prove the Cilium-based deployment flavor for clusters standardized on Cilium. |
 | P1 | Cognition Fabric integration (Enforcement node) | Jean | `ioc-scaling-enforcement-proxy-hck` | 2026-12-15 | Open | Consume Cognition Store and CF collective context as signals for enforcement. |
@@ -59,10 +61,11 @@ Read `.beads/issues.jsonl` and select only rows with `issue_type: epic`.
 
 ## Critical Path
 
-1. Specify the Enforcing CF API contract (`2my`).
+1. Specify the two CF contracts: Enforcement (`2my`) and Tracing (`3dz.2`, under `3dz`).
 2. Build the shared enforcement proxy core (`qmp`) and audit trail (`06w`).
-3. Bring Kubernetes workloads under mediation (`9xf`) while preserving trace context (`15c`).
-4. Integrate OXP trajectories and CF/Cognition Store context (`3dz`, `hck`).
+3. Bring Kubernetes workloads under mediation (`9xf`) while preserving trace context (`15c`) and
+   emitting it into CF ingestion (`3dz`).
+4. Integrate CF trajectory and Cognition Store context on the enforcement path (`3dz`, `hck`).
 5. Demonstrate L9-level block, modify, and inject with UI evidence (`fm0`, `3sm`, `58t`).
 6. Package and harden for a mid-December prototype demo (`vpf`).
 

@@ -26,30 +26,39 @@ flowchart TB
     enforcing["Enforcing CF APIs"]
     ces["Cognition Engines<br/>Security Detections · Security Investigations · CASA"]
     analytics["Analytics CF APIs"]
-    oxp["Observability / OXP"]
+    ingest["CF ingestion<br/>traces → trajectories"]
     store[("Cognition<br/>Store")]
   end
 
   user <--> agents
   agents <--> proxy
   tools <--> proxy
-  agents -->|MAS telemetry| oxp
+  agents -.->|white-box only:<br/>MAS telemetry via OTel SDK| ingest
 
   proxy <-->|L9 messages| agents
-  proxy -->|L9 messages / tool calls| enforcing
+  proxy -->|<b>Enforcement</b><br/>L9 messages / tool calls| enforcing
   enforcing -->|Disposition| proxy
+  proxy -->|<b>Tracing</b> ioc.cf.tracing.v1<br/>emit-only| ingest
   active <-->|Messages to/from MAS<br/>(Read-only) Tool Calling| agents
 
   ces --> analytics
   ces --> active
   ces --> enforcing
-  analytics <-->|Query / Notify| oxp
+  analytics <-->|Query / Notify| ingest
   ces <-->|Publish / Retrieve-Notify| store
 ```
 
 The proxy is the fabric's **topmost band** — everything crossing from the MAS into the fabric
 passes through it. `Cognition Store` is drawn as a spine because it serves the whole Cognition
 Engine layer rather than any single band.
+
+The proxy has exactly **two outbound contracts**, both to CF: **Enforcement** (`ioc.ce.v1`,
+request/response — it waits for a `Disposition`) and **Tracing** (`ioc.cf.tracing.v1`, emit-only —
+correlated traces into CF ingestion). It does not talk to OXP; ingestion and trajectory
+reconstruction are CF surfaces. See
+[ADR 0009](decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md),
+[`specs/ce-grpc-contract.md`](specs/ce-grpc-contract.md), and
+[`specs/tracing-contract.md`](specs/tracing-contract.md).
 
 ## The three API tiers are a capability ladder
 
@@ -84,7 +93,8 @@ For every mediated L9 message or tool call:
 4. **Apply.** The proxy enacts the disposition. It does not second-guess it.
 5. **Record.** One audit record per mediated interaction: what was submitted, what came back,
    what was applied, and the correlating trace ID. For a block, the record must show the upstream
-   was never called.
+   was never called. The same event is **emitted to CF ingestion** as a `TraceItem` over the Tracing
+   contract, sharing that trace ID — asynchronously, so it never gates step 4.
 
 **The proxy enforces; it does not judge.** Deciding *what* is acceptable belongs to the Cognition
 Engines. Being the place where that decision takes effect belongs to us. See
@@ -96,21 +106,22 @@ The proxy is a consumer of fabric signals, not a source of truth:
 
 | Source | What it provides | How the proxy uses it |
 |---|---|---|
-| **Observability / OXP** | Collects all traces from the MAS — LLM traces, tool calls, user interactions, L9 interactions — **reconstructs trajectories**, and builds basic (possibly semantic) metrics | Enriches what the proxy submits to the Enforcing tier with trajectory context, so a disposition can be about a conversation rather than a lone message |
-| **Cognition Store** *(potentially part of OXP)* | Where all CE results are stored; CEs `Publish` findings and `Retrieve/Notify` on others' findings, so insights compound | Prior findings are context for the current interaction |
+| **CF ingestion / trajectory reconstruction** | Ingests all traces from the MAS — LLM traces, tool calls, user interactions, L9 interactions — **reconstructs trajectories**, and builds basic (possibly semantic) metrics | Trajectory context makes a disposition about a conversation rather than a lone message. The proxy **emits** here over the Tracing contract; because that contract is emit-only, how the context comes *back* is open (`ioc-scaling-enforcement-proxy-m5z`) |
+| **Cognition Store** | Where all CE results are stored; CEs `Publish` findings and `Retrieve/Notify` on others' findings, so insights compound | Prior findings are context for the current interaction |
 | **CF** (Cognition Fabric — the peer T3) | Collective context: knowledge graphs, memories, ontologies, beliefs | Fabric-governed context behind a disposition |
 | **L9** | Message and interaction semantics | Defines what the proxy is mediating |
 
 ## Data paths (deployment flavors)
 
-The `Disposition` contract is identical across every flavor. What differs is how the proxy gets
-into the path and how traces reach OXP.
+Both contracts are identical across every flavor — same `Disposition` semantics, same
+`ioc.cf.tracing.v1` emit. What differs is how the proxy gets into the path and which component
+carries trace context.
 
 | Flavor | Mediation mechanism | Trace propagation | Target |
 |---|---|---|---|
 | **Sidecar + Envoy filter** *(default)* | Injected per-workload sidecar running an Envoy HTTP filter | Envoy filter preserves/creates/forwards `traceparent` | Kubernetes — the primary production target |
 | **eBPF** | Host-level interception and process discovery | eBPF propagates W3C trace context across workloads | Kubernetes, where sidecar injection is unwanted |
-| **Cilium** | Cilium's eBPF data plane as the interception point | Cilium-native flow visibility into OXP | Clusters standardized on Cilium |
+| **Cilium** | Cilium's eBPF data plane as the interception point | Cilium-native flow visibility into CF ingestion | Clusters standardized on Cilium |
 | **Interceptor SDK** | In-process interception of outbound calls | In-process `traceparent` propagation | Development, testing, notebooks, demos |
 
 **Kubernetes is the primary target** because that is where production MAS deployments run. The
@@ -128,8 +139,8 @@ instrumented:
 | | **White-box** | **Black-box** |
 |---|---|---|
 | MAS application is | owned and instrumented | neither owned nor instrumented |
-| Trace path to OXP | the application emits directly, via an **OpenTelemetry-based SDK** | **the proxy propagates traces**, through **eBPF or Envoy filters** |
-| Semantic richness | high — tool names, arguments, intent are visible in-process | boundary-level, enriched by OXP trajectory reconstruction |
+| Trace path to CF ingestion | the application emits directly, via an **OpenTelemetry-based SDK**, mapped onto `ioc.cf.tracing.v1` (`-4hf`) | **the proxy propagates traces**, through **eBPF or Envoy filters**, emitting `TraceItem` natively |
+| Semantic richness | high — tool names, arguments, intent are visible in-process | boundary-level, enriched by CF trajectory reconstruction |
 | Integration effort | code change in every agent | a deployment change; no application change |
 | Fits | first-party agents, product teams, dev and test | gray-box and cross-vendor MAS — IoC's stated target |
 
@@ -150,8 +161,11 @@ IoC **Cognitive Governance** area — worked through the **Detective-Agent** use
   and constraints."*
 - **Shared Intent** (the L9 core's theme) — the L9 interaction is the unit we mediate.
 
-We share the area with the **CF** T3 and the **OXP** T3, so both are inside our flow. The proxy is
-not downstream of them; it consumes their signals while sitting in the MAS path.
+We share the area with the **CF** T3 and the **OXP** T3. Our contracts are with **CF** — both the
+Enforcement and Tracing contracts terminate there
+([ADR 0009](decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md)) — so OXP is an
+area peer without a direct interface to us. The proxy is not downstream of either; it consumes
+fabric signals while sitting in the MAS path.
 
 ## Progress against architecture
 
@@ -172,9 +186,10 @@ generated in [`decision-log.md`](decision-log.md). Do not duplicate ADR tables h
 ## Technical risks and blockers
 
 Risks and blockers are generated from Beads in [`issues.md`](issues.md). This architecture page only
-names the enduring risk themes: the submit / `Disposition` contract, correctness of `modify` and
-`inject`, live-path latency, non-bypassability in gray-box MAS, Cilium mediation scope, and the OXP /
-Cognition Store boundary.
+names the enduring risk themes: the submit / `Disposition` contract, the `ioc.cf.tracing.v1`
+ingestion contract, correctness of `modify` and `inject`, live-path latency, non-bypassability in
+gray-box MAS, Cilium mediation scope, and where trajectory context enters the enforcement path now
+that Tracing is emit-only.
 
 ## Repository map
 

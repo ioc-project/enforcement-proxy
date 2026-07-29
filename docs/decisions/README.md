@@ -19,19 +19,32 @@ ones they replace rather than editing history.
 | # | Decision | Status |
 |---|----------|--------|
 | [0001](0001-mediation-and-disposition-at-the-mas-boundary.md) | The proxy mediates L9 conversations and tool calling and applies a `Disposition` | Accepted (amended in place 2026-07-29) |
-| [0002](0002-ebpf-and-envoy-filters-propagate-traces-to-oxp.md) | eBPF and Envoy filters are the black-box trace-propagation path to OXP | Accepted (amended in place 2026-07-29) |
-| [0003](0003-traceparent-propagation-in-scope.md) | W3C `traceparent` propagation is in scope | Accepted |
+| [0002](0002-ebpf-and-envoy-filters-propagate-traces-to-oxp.md) | eBPF and Envoy filters are the black-box trace-propagation path to OXP | **Superseded by [0009](0009-traces-are-ingested-through-the-cf-tracing-contract.md)** (2026-07-29) |
+| [0003](0003-traceparent-propagation-in-scope.md) | W3C `traceparent` propagation is in scope | Accepted (amended 2026-07-29) |
 | [0004](0004-cognition-engine-is-an-out-of-process-grpc-service.md) | The Cognition Engine is an out-of-process gRPC service reached through the Enforcing tier | Accepted |
-| [0005](0005-enforcement-node-of-the-ioc-cognition-fabric.md) | The proxy is the Enforcement node of the IoC Cognition Fabric (L9 + OXP core) | Accepted |
+| [0005](0005-enforcement-node-of-the-ioc-cognition-fabric.md) | The proxy is the Enforcement node of the IoC Cognition Fabric (L9 + OXP core) | Accepted (amended 2026-07-29) |
 | [0006](0006-initial-project-structure.md) | Initial project structure mirrors the legacy layout as a README-first skeleton | Accepted |
 | [0007](0007-deployment-flavors.md) | Four deployment flavors — sidecar+Envoy, eBPF, Cilium, interceptor SDK — one `Disposition` contract | Accepted |
-| [0008](0008-white-box-and-black-box-operating-models.md) | White-box (OTel SDK) and black-box (eBPF/Envoy propagation) operating models are both supported | Accepted |
+| [0008](0008-white-box-and-black-box-operating-models.md) | White-box (OTel SDK) and black-box (eBPF/Envoy propagation) operating models are both supported | Accepted (amended 2026-07-29) |
+| [0009](0009-traces-are-ingested-through-the-cf-tracing-contract.md) | Traces are ingested through the CF Tracing contract (`ioc.cf.tracing.v1`), not sent to OXP | Accepted — supersedes 0002 |
+
+## Superseded
+
+**0002** is superseded by **[0009](0009-traces-are-ingested-through-the-cf-tracing-contract.md)**
+(2026-07-29). 0002's *mechanism* claim survives — eBPF and Envoy filters are still the black-box
+trace-propagation path — but its *destination* claim does not: traces are emitted into Cognition
+Fabric ingestion over the `ioc.cf.tracing.v1` Tracing contract, not to OXP. Because the destination
+sat in 0002's title and decision text, it was superseded rather than amended again. Its file is left
+unedited apart from a status pointer, and its filename is unchanged so existing references resolve.
+
+**0003**, **0005**, and **0008** were amended on 2026-07-29 to point at CF ingestion instead of OXP.
+Each carries a pointer to 0009 in its `Status` line; the claims they exist to make are unchanged.
 
 ## Amended in place
 
 **0001** and **0002** were rewritten in place on 2026-07-29 rather than superseded by new files.
 Their earlier form asserted that the L7 Envoy filter was "the sole allow/block decision point" and
 that "eBPF and Wasm are correlation-only" — both contradicted by the current architecture, in which
-the proxy also amends and injects, and eBPF/Envoy filters carry black-box trace propagation into
-OXP. The numbers are stable so existing references still resolve; the filenames changed to match
+the proxy also amends and injects, and eBPF/Envoy filters carry black-box trace propagation into the
+fabric. The numbers are stable so existing references still resolve; the filenames changed to match
 the new titles.

@@ -21,7 +21,8 @@ bd blocked --json
 - Exclude documentation-maintenance rows and closed rows.
 - Group implementation work separately from decisions, risks, and project hygiene.
 - Use Beads for title, priority, status, due date, parent epic, and blocker state.
-- Derive area owner from the work domain: Architecture Proxy = Jean, L9 = Corentin, OXP = Rafael.
+- Derive area owner from the work domain: Architecture Proxy = Jean, L9 = Corentin, tracing and
+  observability = Rafael.
 - If this page drifts, update Beads first, then regenerate the snapshot.
 
 ## Ready Implementation Tasks
@@ -32,7 +33,7 @@ bd blocked --json
 | P2 | Demo MAS scenario with a shared intent and an intentional misalignment | Jean | `ioc-scaling-enforcement-proxy-58t.1` | `58t` Reference demo | - | Gives the December demo a deterministic story and violation to enforce. |
 | P2 | Minimal enforcement data-path: intercept, allow/block, traceparent | Jean | `ioc-scaling-enforcement-proxy-58t.2` | `58t` Reference demo | - | Provides the standalone demo path before the full Kubernetes stack exists. |
 | P2 | SDK core: outbound-call interception + in-process traceparent propagation | Jean | `ioc-scaling-enforcement-proxy-j3c.1` | `ifh` Interceptor SDK data path | - | Starts the no-cluster adoption path promised by the roadmap. |
-| P2 | Cognitive-observability emit from the SDK | Rafael | `ioc-scaling-enforcement-proxy-j3c.3` | `ifh` Interceptor SDK data path | - | Makes SDK-mediated calls visible to the same observability surface as the proxy. |
+| P2 | Cognitive-observability emit from the SDK | Rafael | `ioc-scaling-enforcement-proxy-j3c.3` | `ifh` Interceptor SDK data path | - | Makes SDK-mediated calls visible to the same observability surface as the proxy — the SDK is the fourth implementation of the Tracing contract. |
 
 ## Decisions And Risks To Resolve
 
@@ -43,16 +44,19 @@ bd blocked --json
 | P1 | Define audit requirements for modify/inject correctness | `ioc-scaling-enforcement-proxy-9fx` | Jean | Prevents silent corruption when the proxy amends an L9 interaction. |
 | P2 | Version the submit contract independently from the evolving L9 schema | `ioc-scaling-enforcement-proxy-ses` | Corentin | Keeps L9 schema churn from breaking every data path. |
 | P2 | Draw the shared mediation abstraction before Envoy and Cilium diverge | `ioc-scaling-enforcement-proxy-8pu` | Jean | Avoids duplicate submit/apply logic across deployment flavors. |
+| P2 | Decide where white-box OTel spans map onto `ioc.cf.tracing.v1` | `ioc-scaling-enforcement-proxy-4hf` | Rafael | Determines whether white-box adopters keep their existing OTel pipeline, and whether the two operating models share one emit implementation. |
+| P2 | Decide where trajectory context enters the enforcement path, now that Tracing is emit-only | `ioc-scaling-enforcement-proxy-m5z` | Jean | Must be settled inside the Enforcement contract: it decides whether the submitted item carries trajectory context at all. |
 
 ## Near-Term Blocked Work
 
 | Pri | Blocked task | Owner | Beads ID | Waiting on |
 |---|---|---|---|---|
-| P1 | Specify the Enforcing CF API contract | Jean | `ioc-scaling-enforcement-proxy-2my.1` | `qmp.1` |
-| P1 | Sidecar injection + black-box trace propagation into OXP | Jean | `ioc-scaling-enforcement-proxy-9xf.1` | `qmp.1` |
+| P1 | Specify the Enforcing CF API contract (Enforcement, `ioc.ce.v1`) | Jean | `ioc-scaling-enforcement-proxy-2my.1` | `qmp.1` |
+| P1 | Specify the CF Tracing contract (`ioc.cf.tracing.v1`) | Jean | `ioc-scaling-enforcement-proxy-3dz.2` | `qmp.1` |
+| P1 | Sidecar injection + black-box trace propagation into CF ingestion | Jean | `ioc-scaling-enforcement-proxy-9xf.1` | `qmp.1`, `3dz.2` |
 | P1 | Apply block, modify, and inject on a live L9 interaction | Jean | `ioc-scaling-enforcement-proxy-qmp.2` | `2my.1` |
 | P1 | Interceptor SDK mediated interaction with no cluster | Jean | `ioc-scaling-enforcement-proxy-ifh.1` | `2my.1` |
-| P1 | White-box OpenTelemetry SDK trace path | Rafael | `ioc-scaling-enforcement-proxy-3dz.1` | `9xf.1` |
+| P1 | White-box OpenTelemetry SDK trace path | Rafael | `ioc-scaling-enforcement-proxy-3dz.1` | `9xf.1`, `3dz.2` |
 
 ## Project Hygiene
 

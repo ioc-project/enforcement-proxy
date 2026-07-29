@@ -24,7 +24,7 @@ Ship **four deployment flavors**, all implementing the **same submit/`Dispositio
 |---|---|---|---|
 | **Sidecar + Envoy filter** *(default)* | Injected per-workload sidecar running an Envoy HTTP filter | Envoy filter preserves/creates/forwards `traceparent` | **Kubernetes — the primary production target** |
 | **eBPF** | Host-level interception and process discovery | eBPF propagates W3C trace context | Kubernetes clusters where sidecar injection is unwanted |
-| **Cilium** | Cilium's eBPF data plane as the interception point | Cilium-native flow visibility into OXP | Clusters standardized on Cilium |
+| **Cilium** | Cilium's eBPF data plane as the interception point | Cilium-native flow visibility into CF ingestion | Clusters standardized on Cilium |
 | **Interceptor SDK** | In-process interception of outbound calls | In-process `traceparent` propagation | **Development and testing**; demos, notebooks, design-partner trials |
 
 Three consequences of "one contract" are load-bearing and deliberate:

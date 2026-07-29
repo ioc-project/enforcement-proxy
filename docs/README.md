@@ -35,7 +35,7 @@ from `.beads/issues.jsonl`.
 |----------|------------|
 | [`glossary.md`](glossary.md) | Source definitions, one `##` heading per term. **Start here if a term is unfamiliar.** |
 | [`decisions/`](decisions/README.md) | Numbered ADRs — the full record behind each decided item in `decision-log.md`. |
-| [`specs/`](specs/README.md) | Behavioural specs: mediated paths, the disposition loop, the audit record, the API tiers. |
+| [`specs/`](specs/README.md) | Behavioural specs: mediated paths, the disposition loop, the audit record, the API tiers, and the two CF contracts — Enforcement (`ioc.ce.v1`) and Tracing (`ioc.cf.tracing.v1`). |
 
 ## Related sources of truth
 
