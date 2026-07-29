@@ -64,6 +64,59 @@ bottleneck is **M2, the Enforcing CF API contract** — unspecified, and impleme
 
 Not sources: `.beads/embeddeddolt/`, `.beads/backup/`, `.beads/interactions.jsonl`.
 
+## Edges — how to build them
+
+`docs/dependencies.md` is dynamic. Use it to build `edges/<slug>.md` pages for confirmed
+cross-project relationships only: T3-to-T3, T3-to-Area, T3-to-BHAG, or T3-to-consumer.
+
+1. Read `docs/dependencies.md` first. Its **Project-level dependencies** table is the source for
+   wiki edge pages. Use **Roadmap-level** and **Feature-level** dependencies only as supporting
+   context in `roadmap.md` or `architecture.md`; do not make cross-project edge pages from internal
+   Beads issue edges alone.
+2. Resolve each external endpoint with `list_project_pages` / `read_project_page` before writing.
+   Never invent a page slug for L9, CF, OXP, CASA, Detective Investigations, Security Detections,
+   MAS-Lab, Mycelium, the Area, or the BHAG. If the target project page cannot be found, keep the
+   relationship in `architecture.md` prose and skip the edge page.
+3. Create one page per stable relationship in `edges/<source-slug>--<relation>--<target-slug>.md`.
+   Use the graph direction from `docs/dependencies.md`: the source is the provider / blocker /
+   broader container, and the target is the project affected by it. Normalize the relation in the
+   slug (`depends-on`, `blocks`, `relates-to`, `part-of`, `supersedes`, `duplicates`,
+   `contradicts`), but keep the display relation exactly from the table.
+4. Frontmatter: `type: edge`, `kind: dynamic`, `title`, `source`, `target`, `relation`, `status`,
+   `owner`, `target_date` when present. Use `status: open` for *Open*, *Not started*, *At risk*, or
+   unresolved rows; `status: resolved` only for rows marked *Done*.
+5. Body: one short paragraph explaining the operational dependency, then a `### Evidence` section
+   citing the `docs/dependencies.md` row and any confirming project pages. Preserve the direction:
+   for `depends on`, the source provides something the target needs; for `blocks`, the target cannot
+   act until the source exists.
+
+The critical edge is Enforcement Proxy `blocks` CASA / Detective Investigations for Enforcing-tier
+behavior. Do not soften this to "relates to"; it is the strategic dependency argument.
+
+## activity.md — how to build it
+
+`docs/actions.md` is dynamic. Build `activity.md` as current direction and commitment state, not as
+a chronological event log.
+
+1. Read `docs/actions.md` and `docs/status.md`. Use `docs/actions.md` for named commitments and
+   `docs/status.md` for the latest narrative, health, and asks.
+2. Open actions are live commitments. Each must have an owner and due date; if either is missing,
+   describe it as an untriaged ask rather than a committed action.
+3. Closed actions are recent outcomes. Summarize only the outcome and link the source or Beads ID;
+   do not preserve every old row as a timeline.
+4. If an action points to a Beads ID, look it up in `.beads/issues.jsonl` when available and prefer
+   the JSONL for current status. If the action conflicts with `docs/status.md`, prefer the newer
+   dated source and mention the conflict briefly.
+5. Frontmatter: `type: activity`, `kind: dynamic`, `title: Activity`, `status: current`,
+   `updated_from` with `docs/actions.md` and `docs/status.md`.
+6. Body shape: `## Current Direction`, `## Open Commitments`, `## Recent Outcomes`, `## Asks`.
+   Keep prose compact and name owners/dates explicitly. Promote anything that has become
+   engineering implementation work to the roadmap/issue narrative instead of duplicating it here.
+
+Actions can come from agents or conversations, but they only become wiki content after they appear
+in `docs/actions.md`, `docs/status.md`, or `.beads/issues.jsonl`. Never infer a commitment from
+general prose.
+
 ## decision-log.md — how to build it
 
 `docs/decision-log.md` is an index over two sets. Project each entry into `decisions/<slug>.md`:
