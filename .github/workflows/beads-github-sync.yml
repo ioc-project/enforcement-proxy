@@ -58,6 +58,10 @@ on:
         description: "Allow a live run to CREATE issues when NO bead is linked yet (first publish only)"
         type: boolean
         default: false
+      only_issues:
+        description: "Limit the sync to these bead IDs (comma-separated). Use ONE id to smoke-test state persistence."
+        type: string
+        default: ""
   push:
     branches: [main]
     paths:
@@ -211,10 +215,11 @@ jobs:
             echo "dry=true" >> "$GITHUB_OUTPUT"
           elif [ "${LINKED:-0}" = "0" ] && [ "${{ inputs.allow_initial_create }}" != "true" ]; then
             echo "::error::No bead carries an external_ref, so a live push would CREATE" \
-                 "all ${TOTAL:-?} issues. Either this is the first publish — re-run with" \
-                 "allow_initial_create = true — or the previous run failed to persist state" \
-                 "to refs/dolt/data, in which case fix that first instead of duplicating" \
-                 "the backlog. Forcing dry run."
+                 "all ${TOTAL:-?} issues — a second copy of the backlog if the repo already" \
+                 "has synced issues. Do NOT reach for allow_initial_create yet. First prove" \
+                 "state survives a run: dispatch with only_issues = <one bead id> and" \
+                 "allow_initial_create = true, then re-run dry and confirm this census reports" \
+                 "1 linked bead. Once it does, a full run is safe. Forcing dry run."
             echo "dry=true" >> "$GITHUB_OUTPUT"
           else
             echo "Live sync enabled ($LINKED of $TOTAL beads already linked)."
@@ -238,16 +243,27 @@ jobs:
             *) echo "::error::unknown direction"; exit 1 ;;
           esac
 
+          # Scoped runs exist so that "can this workflow persist its state at
+          # all?" can be answered by creating ONE issue rather than 58. Pass a
+          # single bead id, let the run finish, then re-run with no scope: the
+          # census should report 1 bead already linked. If it reports 0, state is
+          # still not surviving and a full run would duplicate the backlog.
+          only=""
+          if [ -n "${{ inputs.only_issues }}" ]; then
+            only="--issues=${{ inputs.only_issues }}"
+            echo "Scoped to: ${{ inputs.only_issues }}"
+          fi
+
           if [ "${{ steps.gate.outputs.dry }}" = "true" ]; then
             echo "DRY RUN — nothing will be written to GitHub."
-            bd github sync $dir --dry-run
+            bd github sync $dir $only --dry-run
             echo "changed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
           # On a genuine conflict prefer the local bead: this repo treats Beads
           # as the source of truth and GitHub Issues as the published view.
-          bd github sync $dir --prefer-local
+          bd github sync $dir $only --prefer-local
           echo "changed=true" >> "$GITHUB_OUTPUT"
 
       - name: Push sync state back to refs/dolt/data
