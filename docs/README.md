@@ -26,7 +26,7 @@ from `.beads/issues.jsonl`.
 | [`dependencies.md`](dependencies.md) | source + generated | Project-level dependency edges live here; roadmap/issue dependency views come from Beads. |
 | [`issues.md`](issues.md) | generated | How to render issues, risks, and **disagreements** from Beads labels. |
 | [`status.md`](status.md) | generated | How to render current health, risks, open decisions, and ready work from Beads. |
-| [`actions.md`](actions.md) | source | Open and closed actions, each with a named owner and a due date. |
+| [`actions.md`](actions.md) | generated | Clean next-task snapshot from Beads, aligned with the roadmap. |
 | [`decision-log.md`](decision-log.md) | generated | How to render every decision, pending and decided, from ADRs plus Beads discussions. |
 
 ## Supporting documents
@@ -56,6 +56,5 @@ from `.beads/issues.jsonl`.
   and `bd show <id>` carry current state.
 - **A settled discussion becomes an ADR.** Write `decisions/NNNN-title.md`, then close the Beads
   issue with the ADR or successor in `close_reason`.
-- **Actions are the exception.** [`actions.md`](actions.md) is a lightweight commitment ledger for
-  named human asks; when an action becomes engineering work, move it into Beads and close the action
-  row with the Beads ID.
+- **Actions are generated from Beads.** [`actions.md`](actions.md) is a compact next-task view, not a
+  second tracker. Update Beads first, then regenerate the page.

@@ -87,8 +87,9 @@ Use relation vocabulary: `blocks`, `depends on`, `supersedes`, `duplicates`, `co
 
 ### Activity
 
-`activity.md` summarizes current direction, open commitments, recent outcomes, and asks from
-`docs/actions.md` plus linked Beads records. An action needs one owner and one due date.
+`activity.md` summarizes current direction, next work, recent outcomes, and asks from
+`docs/actions.md` plus linked Beads records. Treat `docs/actions.md` as a Beads-derived next-task
+snapshot, not a second tracker.
 
 ### Status
 

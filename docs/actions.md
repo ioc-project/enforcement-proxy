@@ -1,43 +1,62 @@
 # Actions
 
-<!-- kind: source · source of truth: GitHub (this file); action capture may also come from agents -->
+<!-- kind: generated · source of truth: Beads ready/open tasks -->
 
-Open and closed **actions** — a named person doing a specific thing by a specific date. Actions
-are lighter than Beads issues: they capture commitments made in a conversation, especially ones
-whose owner sits outside this T3. Anything that becomes engineering work graduates to a Beads
-issue and is closed here with a pointer.
+This page is a static snapshot of the next work to do, generated from Beads. It is intentionally
+short: epics live in [`roadmap.md`](roadmap.md), status lives in [`status.md`](status.md), and durable
+task state lives in Beads.
 
-## Open
+Snapshot date: **2026-07-29**.
 
-| # | Action | Owner | Raised | Due | Status | Context |
-|---|---|---|---|---|---|---|
-| A1 | Draft the Enforcing Cognition Fabric API contract — submitted-item and `Disposition` shapes, sync/async, fail-open vs fail-closed default | Jean | 2026-07-29 | 2026-09-11 | Open | The highest-leverage open item; four data paths implement it. `ioc-scaling-enforcement-proxy-2my` |
-| A2 | Circulate [`charter.md`](charter.md) with Area leads and close out the `_(confirm)_` KPI targets | Jean | 2026-07-28 | 2026-08-14 | Open | `ioc-scaling-enforcement-proxy-j5d` |
-| A3 | Settle with CF and OXP whether the Cognition Store contract is CF's or OXP's | Jean | 2026-07-29 | 2026-09-30 | Open | Changes who [`dependencies.md`](dependencies.md) P3 is with. `-ezb` |
-| A4 | Confirm the first Enforcing-tier consumer for the December prototype — CASA or Detective Investigations | Jean | 2026-07-29 | 2026-09-30 | Open | Determines whether dependency P4 or P5 is on the critical path. `-pon` |
-| A5 | Choose the validation environment and the demo scenario — Mycelium playground vs MAS-Lab | Rafa | 2026-07-29 | 2026-09-30 | Open | Every charter KPI is measured "in the reference MAS", and there isn't one. `-40p`, `-are` |
-| A6 | Decide the shared mediation abstraction between the Envoy-filter and Cilium data paths, before the Cilium spike | Corentin | 2026-07-29 | 2026-10-30 | Open | Cheapest to draw before either exists. `ioc-scaling-enforcement-proxy-edg`, `ioc-scaling-enforcement-proxy-8pu` |
-| A7 | Scope bypass prevention explicitly, or state the coverage boundary in every deliverable | Corentin | 2026-07-29 | 2026-10-30 | Open | Currently out of charter scope while other teams build on our coverage. `-4fo` |
-| A8 | Install the Beads git hooks into `.git/hooks/` so the JSONL export is not manual | Rafa | 2026-07-29 | 2026-08-21 | Open | TOME reads only `.beads/issues.jsonl`; a stale export means a stale wiki. `ioc-scaling-enforcement-proxy-11l` |
-| A9 | Resolve whether the proxy may ever decide locally, or only apply | Jean | 2026-07-29 | 2026-09-11 | Open | Bears on the latency risk. Resolve with A1. `ioc-scaling-enforcement-proxy-x3h` |
-| A10 | Dry-run the Beads → GitHub Issues workflow, then enable it by setting repo variable `BEADS_GITHUB_SYNC_ENABLED=true` | Rafa | 2026-07-29 | 2026-08-14 | Open | The workflow ships **inert** — every run is a dry run until the variable is set, because a live first run opens ~40 issues in a shared org repo. Run it manually from the Actions tab with `dry_run: true`, read the log, then flip the variable. `ioc-scaling-enforcement-proxy-5uh` |
+## Generation Rules
 
-## Closed
+Use Beads as the source of truth:
 
-| # | Action | Owner | Closed | Outcome |
+```bash
+bd ready --json
+bd blocked --json
+```
+
+- Include non-epic Beads rows that are ready now or directly unblock the roadmap.
+- Exclude documentation-maintenance rows and closed rows.
+- Group implementation work separately from decisions, risks, and project hygiene.
+- Use Beads for title, priority, status, due date, parent epic, and blocker state.
+- If this page drifts, update Beads first, then regenerate the snapshot.
+
+## Ready Implementation Tasks
+
+| Pri | Task | Beads ID | Parent epic | Due | Why next |
+|---|---|---|---|---|---|
+| P1 | Bootstrap backend Go module & Envoy L7 filter skeleton | `ioc-scaling-enforcement-proxy-qmp.1` | `qmp` Enforcement proxy core | 2026-09-04 | First runnable mediation path; unblocks the API contract milestone and Kubernetes path. |
+| P2 | Demo MAS scenario with a shared intent and an intentional misalignment | `ioc-scaling-enforcement-proxy-58t.1` | `58t` Reference demo | - | Gives the December demo a deterministic story and violation to enforce. |
+| P2 | Minimal enforcement data-path: intercept, allow/block, traceparent | `ioc-scaling-enforcement-proxy-58t.2` | `58t` Reference demo | - | Provides the standalone demo path before the full Kubernetes stack exists. |
+| P2 | SDK core: outbound-call interception + in-process traceparent propagation | `ioc-scaling-enforcement-proxy-j3c.1` | `ifh` Interceptor SDK data path | - | Starts the no-cluster adoption path promised by the roadmap. |
+| P2 | Cognitive-observability emit from the SDK | `ioc-scaling-enforcement-proxy-j3c.3` | `ifh` Interceptor SDK data path | - | Makes SDK-mediated calls visible to the same observability surface as the proxy. |
+
+## Decisions And Risks To Resolve
+
+| Pri | Item | Beads ID | Owner | Why next |
 |---|---|---|---|---|
-| C1 | Realign every project document to the GATS instantiation architecture | Jean | 2026-07-29 | Done — charter, architecture, specs, ADRs, roadmap, and `.tome/wiki.md` rewritten. `ioc-scaling-enforcement-proxy-4cp` |
-| C2 | Add the missing `docs/` templates required by the org template spec | Jean | 2026-07-29 | Done — template set seeded, then generated/source boundaries were simplified. `-4cp.2` |
-| C3 | Make the roadmap retrievable by an agent with GitHub-only tools | Jean | 2026-07-29 | Done — `.tome/wiki.md` now derives the roadmap from `.beads/issues.jsonl` instead of the unavailable `bd` CLI. `-4cp.6` |
-| C4 | Give the Cilium flavor and the interceptor SDK first-class roadmap standing | Jean | 2026-07-29 | Done — dedicated epics created; the SDK epic supersedes discussion `-fse`. `-4cp.7` |
-| C5 | Align the root `README.md` and `CLAUDE.md` with the current architecture | Jean | 2026-07-29 | Done — no root file asserts the retired one-line architecture. `-4cp.8` |
+| P1 | Confirm the p95 latency budget for live mediation | `ioc-scaling-enforcement-proxy-bpj` | Jean | Bounds synchronous CE calls and fail-open/fail-closed behavior. |
+| P1 | Decide whether the proxy may ever decide locally, or only apply CE dispositions | `ioc-scaling-enforcement-proxy-x3h` | Jean | Must be settled with the Enforcing CF API contract. |
+| P1 | Define audit requirements for modify/inject correctness | `ioc-scaling-enforcement-proxy-9fx` | Jean | Prevents silent corruption when the proxy amends an L9 interaction. |
+| P2 | Version the submit contract independently from the evolving L9 schema | `ioc-scaling-enforcement-proxy-ses` | Jean | Keeps L9 schema churn from breaking every data path. |
+| P2 | Draw the shared mediation abstraction before Envoy and Cilium diverge | `ioc-scaling-enforcement-proxy-8pu` | Corentin | Avoids duplicate submit/apply logic across deployment flavors. |
 
-## Conventions
+## Near-Term Blocked Work
 
-- Every action has **one named owner** and **one due date**. An action without both is a wish.
-- Status is one of `Open` · `In progress` · `Blocked` · `Done`.
-- When an action becomes engineering work, file it in Beads and close the row here with the Beads
-  ID as the outcome — do not track the same work in both places.
-- Actions on people outside this T3 are legitimate and expected; that is largely what this file is
-  for.
-- Move rows to **Closed** rather than deleting them.
+| Pri | Blocked task | Beads ID | Waiting on |
+|---|---|---|---|
+| P1 | Specify the Enforcing CF API contract | `ioc-scaling-enforcement-proxy-2my.1` | `qmp.1` |
+| P1 | Sidecar injection + black-box trace propagation into OXP | `ioc-scaling-enforcement-proxy-9xf.1` | `qmp.1` |
+| P1 | Apply block, modify, and inject on a live L9 interaction | `ioc-scaling-enforcement-proxy-qmp.2` | `2my.1` |
+| P1 | Interceptor SDK mediated interaction with no cluster | `ioc-scaling-enforcement-proxy-ifh.1` | `2my.1` |
+| P1 | White-box OpenTelemetry SDK trace path | `ioc-scaling-enforcement-proxy-3dz.1` | `9xf.1` |
+
+## Project Hygiene
+
+| Pri | Task | Beads ID | State |
+|---|---|---|---|
+| P2 | GitHub Action: sync Beads issues to GitHub Issues | `ioc-scaling-enforcement-proxy-5uh` | Ready to confirm or close; notes say the done condition is met. |
+| P3 | Install Beads git hooks so `.beads/issues.jsonl` is refreshed automatically | `ioc-scaling-enforcement-proxy-11l` | Ready; prevents stale generated docs. |
+| P3 | Add docs/Beads consistency checks once implementation begins | `ioc-scaling-enforcement-proxy-our` | Ready; protects generated views from drift. |
