@@ -19,16 +19,22 @@ Position and scope this project as the **Enforcement node of the Cognition Fabri
 - **L9** and **OXP** are treated as the IoC core the proxy builds on — L9 semantic enforcement
   and OXP integration are first-class (P1) objectives, not afterthoughts.
 - Enforcement of compliance/safety/constraints is delivered through **Cognition Engine
-  guardrails** (CASA CEs, Security CEs) over the `ioc.ce.v1` contract
+  guardrails** (CASA CEs, Security CEs), reached through the **Enforcing Cognition Fabric APIs**
   ([0004](0004-cognition-engine-is-an-out-of-process-grpc-service.md)).
-- The transport-level mechanism remains the L7 Envoy filter as the sole allow/block point
-  ([0001](0001-l7-envoy-sole-enforcement-point.md)); L9 and CE decisions ride on top of it.
+- The proxy **mediates** L9 conversations and tool calling and **applies the returned
+  `Disposition`** — block, modify, or inject
+  ([0001](0001-mediation-and-disposition-at-the-mas-boundary.md)). The Envoy filter is the default
+  Kubernetes mechanism for getting in-path, not the source of the decision
+  ([0007](0007-deployment-flavors.md)).
 
 ## Consequences
 
 - The charter, epics, and roadmap are framed around IoC objectives (L9, OXP, Cognition Fabric,
   guardrails), not just a generic proxy.
-- L9 semantic enforcement and OXP integration become P1 epics; Cognition Fabric integration is
-  a P2 epic.
+- L9 semantic enforcement, OXP integration, and Cognition Fabric integration are all **P1**
+  epics.
+- Being the fabric's in-path component makes this T3 a **blocking dependency** for the Enforcing
+  tier's consumers: CASA and the Detective Investigations enforcement layer cannot act on a MAS
+  until the proxy is in the path (see [`../dependencies.md`](../dependencies.md)).
 - The precise contracts/boundaries between the proxy and L9, OXP, and the rest of the fabric
-  are still being defined — tracked in [`open-questions.md`](open-questions.md).
+  are still being defined — tracked in [`../discussions.md`](../discussions.md).

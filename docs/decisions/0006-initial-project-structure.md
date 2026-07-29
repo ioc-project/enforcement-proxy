@@ -18,6 +18,9 @@ yet):
   `wasm/`, `sdk/`, `deployments/`, `scripts/`.
 - **Docs:** `docs/` holds `charter.md`, `team.md`, `roadmap.md`, `specs/`, and `decisions/`
   (these ADRs, plus `open-questions.md`).
+  _Since superseded by the org's 10-template `docs/` set: `team.md` became
+  [`team-assignments.md`](../team-assignments.md) and `open-questions.md` became
+  [`discussions.md`](../discussions.md). Current index: [`docs/README.md`](../README.md)._
 - **Roadmap & tasks:** tracked in **Beads** (Dolt-backed); `docs/roadmap.md` is the
   human-readable narrative. Task tracking uses `bd`, not TodoWrite or Markdown TODOs.
 - **Agent guide:** `.tome/wiki.md` is the navigation entry point (repository map, project

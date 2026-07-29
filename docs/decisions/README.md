@@ -10,16 +10,28 @@ ones they replace rather than editing history.
   **Decision**, and **Consequences**.
 - Active work and the discussion trail live in **Beads** (`bd`); an accepted decision is
   distilled here.
-- Topics still **under discussion** live in [`open-questions.md`](open-questions.md) and are
+- Topics still **under discussion** live in [`../discussions.md`](../discussions.md) and are
   tracked as Beads issues labeled `discussion` until resolved into an ADR.
+- The combined pending-and-decided view is [`../decision-log.md`](../decision-log.md).
 
 ## Index
 
 | # | Decision | Status |
 |---|----------|--------|
-| [0001](0001-l7-envoy-sole-enforcement-point.md) | L7 Envoy filter/proxy is the sole allow/block decision point | Accepted |
-| [0002](0002-ebpf-and-wasm-are-correlation-only.md) | eBPF and Wasm are correlation-only, not enforcement | Accepted |
+| [0001](0001-mediation-and-disposition-at-the-mas-boundary.md) | The proxy mediates L9 conversations and tool calling and applies a `Disposition` | Accepted (amended in place 2026-07-29) |
+| [0002](0002-ebpf-and-envoy-filters-propagate-traces-to-oxp.md) | eBPF and Envoy filters are the black-box trace-propagation path to OXP | Accepted (amended in place 2026-07-29) |
 | [0003](0003-traceparent-propagation-in-scope.md) | W3C `traceparent` propagation is in scope | Accepted |
-| [0004](0004-cognition-engine-is-an-out-of-process-grpc-service.md) | The Cognition Engine is an out-of-process gRPC service | Accepted |
+| [0004](0004-cognition-engine-is-an-out-of-process-grpc-service.md) | The Cognition Engine is an out-of-process gRPC service reached through the Enforcing tier | Accepted |
 | [0005](0005-enforcement-node-of-the-ioc-cognition-fabric.md) | The proxy is the Enforcement node of the IoC Cognition Fabric (L9 + OXP core) | Accepted |
 | [0006](0006-initial-project-structure.md) | Initial project structure mirrors the legacy layout as a README-first skeleton | Accepted |
+| [0007](0007-deployment-flavors.md) | Four deployment flavors — sidecar+Envoy, eBPF, Cilium, interceptor SDK — one `Disposition` contract | Accepted |
+| [0008](0008-white-box-and-black-box-operating-models.md) | White-box (OTel SDK) and black-box (eBPF/Envoy propagation) operating models are both supported | Accepted |
+
+## Amended in place
+
+**0001** and **0002** were rewritten in place on 2026-07-29 rather than superseded by new files.
+Their earlier form asserted that the L7 Envoy filter was "the sole allow/block decision point" and
+that "eBPF and Wasm are correlation-only" — both contradicted by the current architecture, in which
+the proxy also amends and injects, and eBPF/Envoy filters carry black-box trace propagation into
+OXP. The numbers are stable so existing references still resolve; the filenames changed to match
+the new titles.

@@ -1,25 +1,58 @@
 # Spec — Enforcement Rules
 
-The initial release applies a **simple local allow/block rule** at the L7 Envoy
-filter/proxy. Advanced policy (via the Cognition Engine) follows later.
+The proxy **mediates** in-scope L9 conversations and tool calling, submits each item to the
+**Enforcing Cognition Fabric APIs**, and **applies the returned `Disposition`**. The proxy is
+mechanism; the decision belongs to a Cognition Engine
+([decision 0001](../decisions/0001-mediation-and-disposition-at-the-mas-boundary.md)).
 
-## Behavior
+## The loop
 
-- Evaluate each intercepted in-scope request against a simple local rule.
-- On **allow**: forward to the upstream as normal.
-- On **block**: stop the request synchronously and return an Envoy **local `403`** — the
-  upstream call must not happen. The caller receives a clear denial.
-- Record the outcome (and block reason) in the [request log](request-log.md).
+For every mediated item:
 
-## Decision point
+1. **Mediate** — be in the path, so the L9 message or tool call is available before it takes
+   effect.
+2. **Submit** the item (`L9 messages / tool calls`) through the Enforcing CF APIs, enriched where
+   available with OXP trajectory context and Cognition Store findings.
+3. **Receive a `Disposition`.**
+4. **Apply** it, exactly as returned.
+5. **Record** the outcome in the [request log](request-log.md).
 
-The L7 Envoy filter/proxy is the **sole** allow/block decision point
-([decision 0001](../decisions/0001-l7-envoy-sole-enforcement-point.md)). eBPF and Wasm do
-not participate in the decision
-([decision 0002](../decisions/0002-ebpf-and-wasm-are-correlation-only.md)).
+## Dispositions
 
-## Evolution
+| Disposition | Behavior | Evidence required |
+|---|---|---|
+| **allow** | Forward the item unchanged to its destination. | Record shows `allow` and that the original form was forwarded. |
+| **block** | Stop the item synchronously. The upstream call or message delivery **must not happen**, and the caller receives a clear denial — on HTTP paths, an Envoy **local `403`**. | Record must reflect that the upstream was never called, plus the block reason. |
+| **modify** | The item is **amended**; the amended form is what takes effect. | Record must carry **both** the submitted and the applied form, so the amendment is reconstructable. |
+| **inject** | One or more **additional messages** are added to the L9 interaction, alongside the original item. | Record must identify every injected message and mark its origin as the fabric rather than an agent. |
 
-Policy beyond the local rule is delegated to the Cognition Engine chain over the
-`ioc.ce.v1` gRPC contract — see [`ce-grpc-contract.md`](ce-grpc-contract.md) and
-[decision 0004](../decisions/0004-cognition-engine-is-an-out-of-process-grpc-service.md).
+`modify` and `inject` are first-class outcomes, not extensions — they are what the fabric's
+Enforcing tier asks of an in-path component.
+
+## Correctness requirements
+
+- **Apply, do not reinterpret.** The proxy enacts the disposition it received. It does not upgrade
+  a `modify` to a `block`, or silently drop an `inject` it cannot place.
+- **Amendments must be reconstructable.** A faulty `modify` or `inject` silently puts content into
+  an agent conversation that no participant said, corrupting the trajectory OXP reconstructs and
+  any CE finding built on it. Carrying both forms in the record is what makes this detectable
+  ([`../issues.md`](../issues.md) I2).
+- **One disposition per mediated item.** Exactly one place applies it, so the path stays auditable.
+- **Identical semantics across every deployment flavor.** Sidecar + Envoy, eBPF, Cilium, and the
+  interceptor SDK all implement this same loop
+  ([decision 0007](../decisions/0007-deployment-flavors.md)).
+- **eBPF, Envoy filters, and the Wasm injector do not decide.** They carry mediation and trace
+  propagation ([decision 0002](../decisions/0002-ebpf-and-envoy-filters-propagate-traces-to-oxp.md)).
+
+## Not yet specified
+
+- The **submitted-item and `Disposition` message shapes**. Whether `modify` returns a replacement
+  or a patch, how an `inject` is attributed, whether the call is synchronous on the request path,
+  and the **fail-open versus fail-closed default** are all open. This is the highest-leverage open
+  item on the roadmap — see [`../discussions.md`](../discussions.md) and
+  [`../issues.md`](../issues.md) I1.
+- Whether the proxy may apply a **local fast-path rule** alongside CE dispositions, to bound
+  latency. Disagreement D2 in [`../issues.md`](../issues.md).
+
+Until the contract lands, implementations should treat the loop above as its shape and stub the
+message types. See [`ce-grpc-contract.md`](ce-grpc-contract.md).

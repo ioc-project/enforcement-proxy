@@ -4,14 +4,21 @@
 
 ## Context
 
-Policy evaluation beyond the simple local allow/block rule needs to evolve independently of
-the proxy, potentially in other languages, without risking the proxy's stability.
+Policy evaluation needs to evolve independently of the proxy, potentially in other languages,
+without risking the proxy's stability. The proxy applies dispositions; Cognition Engines decide
+them ([0001](0001-mediation-and-disposition-at-the-mas-boundary.md)), so the boundary between the
+two has to be a process boundary rather than a code boundary.
 
 ## Decision
 
-A **Cognition Engine (CE) is a standalone gRPC service** the proxy dials over the versioned
-`ioc.ce.v1` contract (`Evaluate` for allow/deny, `GetInfo` for capabilities) — not code that
-runs inside the proxy. The proto contract is committed so any CE can generate or vendor it.
+A **Cognition Engine (CE) is a standalone gRPC service**, not code that runs inside the proxy. It
+is reached **through the Enforcing Cognition Fabric APIs** — the proxy submits an
+`L9 messages / tool calls` item and receives a `Disposition`; it does not host CE logic. The
+versioned `ioc.ce.v1` contract (`Evaluate`, `GetInfo`) is the wire form beneath that tier, and the
+proto is committed so any CE can generate or vendor it.
+
+The full submitted-item and `Disposition` message shapes are **not yet specified** — see
+[`../discussions.md`](../discussions.md) and [`../issues.md`](../issues.md) I1.
 
 ## Consequences
 
