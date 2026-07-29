@@ -27,7 +27,7 @@ the proxy changed.
 - On **`block`**, the record must reflect that the upstream call did **not** happen.
 - On **`modify`**, the record must carry **both** the submitted and the applied form. This is the
   only mechanism that makes a faulty amendment detectable after the fact
-  ([`../issues.md`](../issues.md) I2), so it is a hard requirement rather than a nice-to-have.
+  (`ioc-scaling-enforcement-proxy-9fx`), so it is a hard requirement rather than a nice-to-have.
 - On **`inject`**, every added message must be attributable to the fabric, so a reader can tell it
   apart from something an agent said.
 - Records are **queryable** — per-pod via the sidecar admin API, cluster-wide via the operator
@@ -39,7 +39,7 @@ the proxy changed.
 
 The log describes items that **traversed the proxy**. It must not be read as a claim about traffic
 that did not: a workload able to bypass the proxy is unenforced and produces no record
-(`ioc-scaling-enforcement-proxy-4fo`, [`../issues.md`](../issues.md) I4). Any coverage metric
+(`ioc-scaling-enforcement-proxy-4fo`). Any coverage metric
 derived from this log has to state that boundary.
 
 See [decision 0003](../decisions/0003-traceparent-propagation-in-scope.md) for the trace-ID source

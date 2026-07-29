@@ -1,6 +1,6 @@
 # Glossary
 
-<!-- kind: dynamic · source of truth: GitHub (this file) -->
+<!-- kind: source · source of truth: GitHub (this file) -->
 
 Terms a new teammate on **this** project needs. **One `##` heading per term** — TOME maps each
 heading to its own `glossary/<slug>.md` wiki entry, so the structure matters. Acronyms carry their
@@ -185,7 +185,7 @@ enforcement proxy to be in-the-middle** of the agent interaction and have the ab
 what to do (block/modify)."* The only tier that can change what a MAS does, and the only one that
 cannot exist without an in-path component. Named consumers: the Detective Investigations
 enforcement layer and CASA. The message shapes are **not yet specified**
-([`issues.md`](issues.md) I1).
+(`ioc-scaling-enforcement-proxy-2my`).
 
 ## Envoy
 
@@ -275,7 +275,7 @@ available before it takes effect, submitting it to the Enforcing tier, and apply
 
 A [`Disposition`](#disposition) outcome: the submitted item is amended, and the amended form is what
 takes effect. Also called *amendment*. Its correctness is a first-order risk
-([`issues.md`](issues.md) I2).
+(`ioc-scaling-enforcement-proxy-9fx`).
 
 ## Mycelium
 

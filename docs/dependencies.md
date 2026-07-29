@@ -1,10 +1,12 @@
 # Dependencies
 
-<!-- kind: dynamic · source of truth: GitHub (this file) + Beads dependency graph -->
+<!-- kind: source+generated · source of truth: this file for project edges; Beads for roadmap/issue edges -->
 
-What this T3 depends on, what depends on it, and where each relationship stands. Tracked at three
-levels: **project** (T3-to-T3 and T3-to-Area), **roadmap** (epic-to-epic), and **feature**
-(issue-to-issue in Beads).
+What this T3 depends on, what depends on it, and where each relationship stands.
+
+This file owns **project-level** relationships: T3-to-T3, T3-to-Area, T3-to-BHAG, and named
+consumer dependencies. Roadmap and feature dependency graphs live in Beads and should be generated
+from `.beads/issues.jsonl`; do not duplicate them by hand here.
 
 ## Relationship taxonomy
 
@@ -72,22 +74,7 @@ enforcement layer cannot act on a MAS until the proxy is in-path.**
 | P7 | **Enforcement Proxy `relates to` MAS-Lab and Mycelium** as validation environments | MAS-Lab T3 / Mycelium T3 | — | **Open** — target environment undecided (`-40p`) |
 | P8 | **Enforcement Proxy `part of` Cognition Fabric for Scaling**, which is `part of` the IoC BHAG | Area Context Leads | — | **Done** — positioning settled in [ADR 0005](decisions/0005-enforcement-node-of-the-ioc-cognition-fabric.md) |
 
-## Roadmap-level dependencies
-
-Epic-to-epic ordering. `bd` is authoritative — run `bd ready` for the live build order.
-
-| # | Relation | Detail |
-|---|---|---|
-| R1 | **Everything `blocks on` the Enforcing CF API contract** (`-2my`) | The submit/`Disposition` shape is implemented four times over — sidecar+Envoy, eBPF, Cilium, SDK. Specifying it late means rework in all four. **This is the single highest-leverage dependency on the roadmap.** |
-| R2 | Enforcement proxy core (`-qmp`) `blocks` Control plane / operator (`-9xf`) | Sidecar injection needs something to inject |
-| R3 | Trace correlation (`-15c`) `blocks` OXP integration (`-3dz`) | Traces must be correlated before trajectories can be reconstructed from them |
-| R4 | Request logging & audit (`-06w`) `depends on` Enforcement proxy core (`-qmp`) | The record describes an applied disposition |
-| R5 | Cilium flavor `depends on` the mediation abstraction in `-qmp` | Unresolved whether Cilium shares that abstraction or reimplements it (see `discussions.md` topic 8) |
-| R6 | Interceptor SDK data path **`supersedes`** hackathon epic `-j3c` and discussion `-fse` | The SDK is now a first-class roadmap item, not an exploration |
-| R7 | Explorer UI (`-3sm`) `depends on` Request logging & audit (`-06w`) | Nothing to browse without records |
-| R8 | Deployments (`-vpf`) `depends on` `-qmp`, `-9xf`, and the Cilium flavor | Charts package what those produce |
-
-## Feature-level dependencies
+## Roadmap and Feature Dependencies
 
 Issue-to-issue edges live in Beads and are the authoritative source:
 
@@ -101,11 +88,15 @@ bd list --status=open    # everything open, including the epics
 `dependencies` array gives `depends_on_id` plus a `type` of `blocks`, `parent-child`, `related`,
 or `supersedes`.
 
-## Open questions
+Generate roadmap-level dependency views from open epics and their `blocks` / `supersedes`
+dependencies. Generate feature-level dependency views from task rows. The one dependency to
+preserve in prose is the Enforcing CF API contract bottleneck: every data path implements the same
+submit / `Disposition` contract.
 
-- Does the Cognition Store contract come from CF or from OXP? Unresolved
-  (`ioc-scaling-enforcement-proxy-ezb`), and it changes who P3 is with.
-- Is the added-latency budget a dependency on OXP's query path, or purely ours? Pending the
-  charter KPI confirmation (`ioc-scaling-enforcement-proxy-j5d`).
-- Which CE is the first Enforcing-tier consumer — CASA or Detective Investigations? Determines
-  whether P4 or P5 is on the December critical path (`ioc-scaling-enforcement-proxy-pon`).
+## Open Questions
+
+Open questions are generated from Beads discussion rows and summarized in
+[`discussions.md`](discussions.md). Dependency-relevant topics today include Cognition Store
+ownership (`ioc-scaling-enforcement-proxy-ezb`), the latency budget
+(`ioc-scaling-enforcement-proxy-j5d`), and the first Enforcing-tier consumer
+(`ioc-scaling-enforcement-proxy-pon`).

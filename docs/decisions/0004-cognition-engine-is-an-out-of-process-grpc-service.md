@@ -18,7 +18,7 @@ versioned `ioc.ce.v1` contract (`Evaluate`, `GetInfo`) is the wire form beneath 
 proto is committed so any CE can generate or vendor it.
 
 The full submitted-item and `Disposition` message shapes are **not yet specified** — see
-[`../discussions.md`](../discussions.md) and [`../issues.md`](../issues.md) I1.
+[`../discussions.md`](../discussions.md) and `ioc-scaling-enforcement-proxy-2my`.
 
 ## Consequences
 

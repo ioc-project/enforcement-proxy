@@ -1,6 +1,6 @@
 # Architecture
 
-<!-- kind: dynamic · source of truth: GitHub (this file), derived from the GATS instantiation architecture -->
+<!-- kind: source · source of truth: GitHub (this file), derived from the GATS instantiation architecture -->
 
 The Enforcement Proxy is the **in-path component of the IoC Cognition Fabric**. It sits on the MAS
 boundary, mediates all L9 conversations and tool calling, and applies the `Disposition` returned
@@ -159,48 +159,21 @@ not downstream of them; it consumes their signals while sitting in the MAS path.
 no source, build manifests, or manifests yet. Component skeletons under `backend/`, `frontend/`,
 `wasm/`, `sdk/`, `deployments/`, and `scripts/` each carry a README describing intended role.
 
-| Architecture element | State |
-|---|---|
-| Mediation of L9 conversations + tool calling | Not started — `ioc-scaling-enforcement-proxy-qmp` |
-| Enforcing CF API contract (`submit` → `Disposition`) | **Not yet specified** — the largest open item |
-| Trace propagation to OXP (black-box) | Not started — `-15c`, `-3dz` |
-| White-box OTel SDK path | Not started — `-3dz` |
-| Sidecar + Envoy filter flavor | Not started — `-qmp`, `-9xf` |
-| Cilium flavor | Not started — dedicated epic |
-| Interceptor SDK flavor | Not started — dedicated epic |
-| Cognition Store / CF signal consumption | Not started — `-hck` |
-| Audit record | Not started — `-06w` |
-
-See [`roadmap.md`](roadmap.md) for sequencing and [`status.md`](status.md) for the current
-reporting period.
+Live progress is not maintained in this architecture page. Generate roadmap state from Beads in
+[`roadmap.md`](roadmap.md), and use [`status.md`](status.md) for the weekly narrative.
 
 ## Architectural decision records
 
-Decisions are tracked as numbered ADRs in [`decisions/`](decisions/README.md); pending ones live
-in [`discussions.md`](discussions.md), and both are indexed by
-[`decision-log.md`](decision-log.md).
-
-| ADR | Decision |
-|---|---|
-| [0001](decisions/0001-mediation-and-disposition-at-the-mas-boundary.md) | The proxy mediates L9 conversations and tool calling and applies a `Disposition` |
-| [0002](decisions/0002-ebpf-and-envoy-filters-propagate-traces-to-oxp.md) | eBPF and Envoy filters are the black-box trace-propagation path to OXP |
-| [0003](decisions/0003-traceparent-propagation-in-scope.md) | W3C `traceparent` propagation is in scope |
-| [0004](decisions/0004-cognition-engine-is-an-out-of-process-grpc-service.md) | A Cognition Engine is an out-of-process gRPC service |
-| [0005](decisions/0005-enforcement-node-of-the-ioc-cognition-fabric.md) | The proxy is the Enforcement node of the IoC Cognition Fabric |
-| [0006](decisions/0006-initial-project-structure.md) | Initial project structure is a README-first skeleton |
-| [0007](decisions/0007-deployment-flavors.md) | Four deployment flavors: sidecar+Envoy, eBPF, Cilium, interceptor SDK |
-| [0008](decisions/0008-white-box-and-black-box-operating-models.md) | White-box and black-box operating models are both supported |
+Decisions are tracked as numbered ADRs in [`decisions/`](decisions/README.md). Pending decisions are
+generated from Beads discussion rows in [`discussions.md`](discussions.md), and the combined index is
+generated in [`decision-log.md`](decision-log.md). Do not duplicate ADR tables here.
 
 ## Technical risks and blockers
 
-| # | Risk / blocker | Why it matters | Tracked as |
-|---|---|---|---|
-| 1 | **The Enforcing CF API contract is unspecified.** No agreed shape for the submitted item or the returned `Disposition`. | Blocks the proxy core, every CE integration, and the SDK path — all four implement the same contract. | [`issues.md`](issues.md), epic `-2my` |
-| 2 | **`modify` and `inject` correctness.** A wrong amendment silently falsifies an agent conversation and corrupts the trajectory OXP reconstructs. | New failure mode with no analogue in a pure allow/block design; worse than a false block because it is invisible. | [`issues.md`](issues.md) |
-| 3 | **Latency on a live conversation.** Mediation plus a CE round-trip sits on the critical path. | An enforcement layer that slows agents down gets switched off. | [`issues.md`](issues.md) |
-| 4 | **Non-bypassability in gray-box MAS.** A workload that routes around the proxy is unenforced. | Undermines guarantees other teams have promised on top of ours. | `-4fo`, [`discussions.md`](discussions.md) |
-| 5 | **Cilium and Envoy-filter duplication.** Two eBPF-adjacent data paths risk two implementations of the same mediation logic. | Doubles maintenance if the abstraction boundary is drawn late. | [`issues.md`](issues.md) |
-| 6 | **OXP / Cognition Store boundaries are moving.** The Cognition Store is "potentially part of OXP"; the split is not settled. | Determines where the proxy reads fabric context from. | `-ezb`, [`discussions.md`](discussions.md) |
+Risks and blockers are generated from Beads in [`issues.md`](issues.md). This architecture page only
+names the enduring risk themes: the submit / `Disposition` contract, correctness of `modify` and
+`inject`, live-path latency, non-bypassability in gray-box MAS, Cilium mediation scope, and the OXP /
+Cognition Store boundary.
 
 ## Repository map
 

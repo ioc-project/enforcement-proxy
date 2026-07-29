@@ -36,7 +36,7 @@ becomes observable to the fabric without a line of application code changing.
 **They are not the disposition authority.** A `Disposition` comes from the Enforcing Cognition
 Fabric APIs and is applied by the mediating component ([0001](0001-mediation-and-disposition-at-the-mas-boundary.md));
 these components do not decide, and whether Cilium may also *apply* a disposition is open (see
-[`../discussions.md`](../discussions.md) #8).
+`ioc-scaling-enforcement-proxy-gxf`).
 
 ## Consequences
 

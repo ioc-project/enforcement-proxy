@@ -1,6 +1,6 @@
 # Status
 
-<!-- kind: dynamic · source of truth: GitHub (this file); refreshed weekly -->
+<!-- kind: source · source of truth: GitHub (this file); refreshed weekly -->
 
 Curated weekly status for async updates. **Newest period first.** Keep each period to the five
 `###` sections below and a few lines each — this is a report card, not a changelog. The
@@ -44,12 +44,12 @@ pre-implementation: no source code exists.
 
 ### At risk / slipped
 
-- **The Enforcing CF API contract is still unspecified** ([`issues.md`](issues.md) I1). It is
+- **The Enforcing CF API contract is still unspecified** (`ioc-scaling-enforcement-proxy-2my`). It is
   implemented four times over — sidecar+Envoy, eBPF, Cilium, SDK — so this is the highest-leverage
   open item on the roadmap and the reason health is amber rather than green.
-- **No agreed reference MAS or demo venue** (I6). Every charter KPI is measured "in the reference
+- **No agreed reference MAS or demo venue** (`ioc-scaling-enforcement-proxy-are`). Every charter KPI is measured "in the reference
   MAS"; there isn't one yet.
-- **Charter KPI targets unconfirmed** (I8) — notably the added-latency budget, which bounds the
+- **Charter KPI targets unconfirmed** (`ioc-scaling-enforcement-proxy-j5d`) — notably the added-latency budget, which bounds the
   design.
 
 ### Asks

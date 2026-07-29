@@ -23,14 +23,14 @@ anything ships today.
 | Repo file | Wiki target | Notes |
 |---|---|---|
 | `docs/charter.md` | `charter.md` | `kind: stable` — its `##` headings already match the charter template. Preserve after founding. |
-| `docs/roadmap.md` + `.beads/issues.jsonl` | `roadmap.md` | `kind: stable`. Headings already match the roadmap template. See *Roadmap* below. |
+| `docs/roadmap.md` + `.beads/issues.jsonl` | `roadmap.md` | Generated from Beads. See *Roadmap* below. |
 | `docs/team-assignments.md` | `team-assignments.md` | `kind: stable`. Headings already match. |
-| `docs/architecture.md` | `architecture.md` | The architecture of record. Richest page — synthesize, don't transcribe. |
+| `docs/architecture.md` | `architecture.md` | The architecture of record. Synthesize durable design; get live state from Beads-generated pages. |
 | `docs/status.md` | `standup.md` | Newest period first; keep `standup.md`'s own `##` structure. |
 | `docs/actions.md`, `docs/status.md` | `activity.md` | Current direction as prose, not a log. |
 | `docs/glossary.md` | `glossary/<slug>.md` | One file per term — see *Glossary* below. |
-| `docs/decisions/NNNN-*.md` + `docs/discussions.md` + `docs/decision-log.md` | `decisions/<slug>.md` | See *decision-log.md* below. |
-| `docs/issues.md` | `issues/<slug>.md` | Open rows → `status: open`; Resolved rows → `status: resolved`. The *Disagreements* table also belongs here. |
+| `docs/decisions/NNNN-*.md` + `.beads/issues.jsonl` + `docs/discussions.md` + `docs/decision-log.md` | `decisions/<slug>.md` | ADR files are records; pending decisions are generated from Beads. |
+| `.beads/issues.jsonl` + `docs/issues.md` | `issues/<slug>.md` | See *Issues* below. Risks and disagreements are generated from Beads labels. |
 | `docs/dependencies.md` | `edges/<slug>.md` | Only for cross-project edges you can confirm with `list_project_pages` / `read_project_page`. Never guess a slug. |
 | `docs/specs/*.md` | `repos/<slug>/architecture.md` | Behavioural detail — keep it in the repo subtree, synthesize up top. |
 | `README.md`, `docs/README.md` | `repos/<slug>/overview.md` | Orientation only. |
@@ -117,6 +117,64 @@ Actions can come from agents or conversations, but they only become wiki content
 in `docs/actions.md`, `docs/status.md`, or `.beads/issues.jsonl`. Never infer a commitment from
 general prose.
 
+## Issues — how to build them
+
+`docs/issues.md` is a generated-view contract. Build `issues/<slug>.md` from
+`.beads/issues.jsonl`, using `docs/issues.md` for the generation rules.
+
+1. Read `.beads/issues.jsonl` first. Include Beads rows that are explicitly issue-log material:
+   labels containing `risk`, labels containing `disagreement`, `issue_type: decision`, or rows whose
+   `notes` / `description` starts with a migrated marker such as `RISK (was docs/issues.md ...)` or
+   `Was D... in the retired docs/issues.md`.
+2. Do not generate issue pages for every engineering task or epic. Roadmap epics belong in
+   `roadmap.md`; only include them here when the Beads row carries issue-log labels or contains a
+   clearly named risk / disagreement.
+3. Use a stable slug derived from the Beads ID, not from the title:
+   `issues/<short-beads-id>.md` (`ioc-scaling-enforcement-proxy-bpj` → `issues/bpj.md`). This avoids
+   duplicates when a risk is renamed.
+4. Frontmatter: `type: issue`, `kind: dynamic`, `title`, `status`, `beads_id`, `issue_kind`,
+   `severity`, `owner`, `priority`, `labels`, `due_at` when present, and `superseded_by` when a
+   `supersedes` dependency exists.
+5. Status mapping: Beads `status: open` → wiki `status: open`; Beads `status: closed` → wiki
+   `status: resolved`. Use `close_reason` as the resolution summary for closed items.
+6. Kind and severity mapping: label `risk` → `issue_kind: risk`; label `disagreement` or
+   `issue_type: decision` → `issue_kind: disagreement`; otherwise use `issue_kind: issue`.
+   Prefer `severity:*` labels; fall back to priority (`1` high, `2` medium, `3` low) only when no
+   severity label exists.
+7. Body shape: `## What Is At Stake`, `## Mitigation / Next Step`, `## Evidence`. Extract the
+   stakes and mitigation from `description` / `notes` first. Cite the Beads ID and any linked
+   source documents named by the row.
+
+Do not use `docs/issues.md` as a second state source. It exists to describe generation; Beads is
+the state source.
+
+## Discussions — how to build them
+
+`docs/discussions.md` is a generated-view contract. Build pending decision pages from Beads, then
+use `docs/discussions.md` and `docs/decision-log.md` for generation rules.
+
+1. Read `.beads/issues.jsonl` and select rows with label `discussion` or `open-question`. Also
+   include open `issue_type: decision` rows with label `disagreement` because they are pending
+   decisions even when they are tracked through `docs/issues.md`.
+2. Open Beads rows become proposed decision pages under `decisions/<slug>.md`. Use a stable slug
+   from the Beads ID unless an ADR already exists for the topic. Frontmatter: `type: decision`,
+   `kind: dynamic`, `status: proposed`, `title`, `owner`, `beads_id`, `labels`, and `due_at` when
+   present.
+3. Closed discussion rows belong in `decision-log.md`'s decided / resolved narrative, not as open
+   proposed pages. If a closed row has a `supersedes` dependency, name the successor Beads issue or
+   epic. If `close_reason` names an ADR, link that ADR as the decision record.
+4. Strip prefixes such as `[Discussion]` and `UNDER DISCUSSION` from titles/body prose, but keep
+   the substance of what is unresolved: options, tradeoffs, owner, and why the decision matters.
+5. Use Beads as authoritative for `status`, `labels`, `owner`, `priority`, dependencies, and
+   closure. Use `docs/decision-log.md` to avoid creating duplicate pending pages for topics already
+   converted into ADRs.
+6. Special case: if an open epic contains an explicit `OPEN:` paragraph and project docs reference
+   that question, treat it as a discussion source even without a `discussion` label. The current
+   example is the Cilium flavor scope question.
+
+Do not infer a discussion from ordinary roadmap uncertainty. A wiki proposed-decision page needs a
+Beads discussion/disagreement marker or an explicit `OPEN:` marker.
+
 ## decision-log.md — how to build it
 
 `docs/decision-log.md` is an index over two sets. Project each entry into `decisions/<slug>.md`:
@@ -125,8 +183,9 @@ general prose.
   `Consequences`. Frontmatter: `type: decision`, `title`, `status: accepted`, `kind: dynamic`. Body:
   what was decided and why, in prose, citing the ADR file. Slug from the filename minus the number
   (`0007-deployment-flavors.md` → `decisions/deployment-flavors.md`).
-- **Pending** → the *Open topics* table in `docs/discussions.md`. Frontmatter: `type: decision`,
-  `status: proposed`, plus `owner` from the table. Body: what must be decided and why it matters.
+- **Pending** → Beads rows selected by the *Discussions* rules above, cross-checked against
+  existing ADRs so settled topics are not duplicated. Frontmatter: `type: decision`,
+  `status: proposed`, plus `owner` and `beads_id`. Body: what must be decided and why it matters.
 
 Rules: update an existing entry's `status` in place rather than creating a duplicate; never delete a
 decided entry. **ADRs 0001 and 0002 were rewritten in place** on 2026-07-29 — the numbers are stable
@@ -151,10 +210,10 @@ SDK** (white-box instrumentation) is *not* the **interceptor SDK** (a mediation 
 
 | File | Feeds | Contract |
 |---|---|---|
-| `docs/architecture.md` | `architecture.md` | Sections: the diagram, the three API tiers, the submit/`Disposition` loop, signals consumed, data paths, operating models, alignment, progress, ADR index, risks. |
-| `docs/dependencies.md` | `edges/`, `architecture.md` | Relation vocabulary: `blocks`, `depends on`, `supersedes`, `duplicates`, `contradicts`, `relates to`, `part of`. |
-| `docs/issues.md` | `issues/` | Open / Disagreements / Resolved. Disagreements are first-class — surface them. |
-| `docs/discussions.md` | `decisions/` (proposed) | Open topics + *Resolved into decisions*. |
+| `docs/architecture.md` | `architecture.md` | Sections: the diagram, the three API tiers, the submit/`Disposition` loop, signals consumed, data paths, operating models, alignment, repository map. |
+| `docs/dependencies.md` | `edges/`, `architecture.md` | Project-level edge source + relation vocabulary; generate roadmap/feature edges from Beads. |
+| `.beads/issues.jsonl` + `docs/issues.md` | `issues/` | Risks, issues, and disagreements from Beads labels; `docs/issues.md` is the generation contract. |
+| `.beads/issues.jsonl` + `docs/discussions.md` | `decisions/` (proposed) | Beads `discussion` / `open-question` rows; `docs/discussions.md` is the generation contract. |
 | `docs/status.md` | `standup.md` | Per period: Headline, Shipped, On track, At risk / slipped, Asks. |
 | `docs/actions.md` | `activity.md` | Open / Closed, each with a named owner and due date. |
 | `docs/specs/` | `repos/<slug>/architecture.md` | Mediated paths, the disposition loop, the audit record, the API tiers. |

@@ -34,7 +34,7 @@ Three consequences of "one contract" are load-bearing and deliberate:
 2. **Cilium is a first-class flavor, not a variant of the eBPF path.** It trades a per-workload
    sidecar for enforcement as a property of the cluster data plane, and it gets a dedicated epic.
    Whether it can mediate L7 L9 messages or only propagate traces is open
-   ([`../discussions.md`](../discussions.md) #8).
+   (`ioc-scaling-enforcement-proxy-gxf`).
 3. **The interceptor SDK replaces the sidecar, Envoy filter, and eBPF entirely** for development
    and testing, and is positioned as the project's **adoption accelerator**. It reduces a first
    encounter with enforcement from a cluster build to an import, which is why it is a supported
@@ -48,9 +48,9 @@ cannot replace the Kubernetes flavors for the gray-box MAS that IoC targets.
 
 - **The `Disposition` contract must be specified before any flavor is built.** It is implemented
   four times; a late specification means fourfold rework. This raises the contract from "a task
-  under an epic" to the roadmap's highest-leverage item ([`../issues.md`](../issues.md) I1).
+  under an epic" to the roadmap's highest-leverage item (`ioc-scaling-enforcement-proxy-2my`).
 - **A shared mediation abstraction is needed early**, or the Envoy-filter and Cilium paths will
-  grow two copies of the same submit-and-apply logic ([`../issues.md`](../issues.md) I5). Cheapest
+  grow two copies of the same submit-and-apply logic (`ioc-scaling-enforcement-proxy-8pu`). Cheapest
   to draw before either exists.
 - **Cilium and the interceptor SDK each get a dedicated P1 epic.** The SDK epic supersedes
   hackathon epic `ioc-scaling-enforcement-proxy-j3c` and discussion
@@ -59,5 +59,5 @@ cannot replace the Kubernetes flavors for the gray-box MAS that IoC targets.
   investment decision, not a given.
 - `deployments/` carries Helm charts and manifests for the cluster flavors including Cilium;
   `sdk/` carries the interceptor SDKs.
-- The SDK's standing as tooling versus product is an open disagreement, recorded as D1 in
-  [`../issues.md`](../issues.md); this ADR settles only its status as a supported data path.
+- The SDK's standing as tooling versus product is tracked by
+  `ioc-scaling-enforcement-proxy-p6g`; this ADR settles only its status as a supported data path.

@@ -60,11 +60,12 @@ The submitted-item and `Disposition` **message shapes are open**:
 - How is an injected message attributed, so it is distinguishable from something an agent said?
 - Is the call synchronous on the request path, and what is the latency budget?
 - What is the **fail-open versus fail-closed default** when a CE is unreachable?
-- May the proxy apply a local fast-path rule alongside CE dispositions (disagreement D2)?
+- May the proxy apply a local fast-path rule alongside CE dispositions
+  (`ioc-scaling-enforcement-proxy-x3h`)?
 
 This contract is implemented **four times** — sidecar+Envoy, eBPF, Cilium, and the interceptor SDK —
 so specifying it late means fourfold rework. Tracked as `ioc-scaling-enforcement-proxy-2my`,
-[`../issues.md`](../issues.md) I1, and [`../discussions.md`](../discussions.md) #1.
+`ioc-scaling-enforcement-proxy-2my`.
 
 ## Where it lives
 

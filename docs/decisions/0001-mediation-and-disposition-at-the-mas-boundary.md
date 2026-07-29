@@ -41,8 +41,8 @@ For each mediated item:
 
 **The proxy is mechanism, not policy.** Deciding what is acceptable belongs to the Cognition
 Engines. Whether the proxy may additionally apply a *local* fast-path rule to bound latency is
-deliberately left open — see [`../discussions.md`](../discussions.md) and disagreement D2 in
-[`../issues.md`](../issues.md).
+deliberately left open — see [`../discussions.md`](../discussions.md) and
+`ioc-scaling-enforcement-proxy-x3h`.
 
 The Envoy HTTP filter remains the **default Kubernetes mechanism** for getting in-path, and a
 block is still enacted as a synchronous local `403` on the HTTP paths. It is a data-path choice,
@@ -55,11 +55,11 @@ not the source of the decision.
 - **The submit/`Disposition` contract is the central artifact.** It is implemented once per data
   path — sidecar+Envoy, eBPF, Cilium, SDK — so specifying it late means fourfold rework. It is
   currently unspecified and is the highest-leverage open item on the roadmap
-  ([`../issues.md`](../issues.md) I1).
+  (`ioc-scaling-enforcement-proxy-2my`).
 - **Amendment introduces a new failure mode.** A faulty `modify` or `inject` silently puts content
   into an agent conversation that no participant said, corrupting the trajectory OXP reconstructs
   and any CE finding built on it. The audit record must carry both submitted and applied forms so
-  every amendment is reconstructable ([`../issues.md`](../issues.md) I2).
+  every amendment is reconstructable (`ioc-scaling-enforcement-proxy-9fx`).
 - **Latency is a first-order constraint.** Mediation plus a CE round-trip sits on a live
   conversation. The fail-open versus fail-closed default must be chosen explicitly.
 - Enforcement remains HTTP/L7-scoped for now. TLS interception, HTTP `CONNECT`, and non-HTTP

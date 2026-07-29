@@ -140,7 +140,7 @@ Conclusion: **complementary**, not a replacement. Because it is cooperative, the
 gray-box MAS IoC targets — but it makes cognition-level guardrails adoptable in minutes, which is why
 it is the project's adoption accelerator. Settled in
 [ADR 0007](decisions/0007-deployment-flavors.md); the open question of whether it is *also* a product
-in its own right is disagreement D1 in [`issues.md`](issues.md).
+in its own right is tracked by `ioc-scaling-enforcement-proxy-p6g`.
 
 ---
 

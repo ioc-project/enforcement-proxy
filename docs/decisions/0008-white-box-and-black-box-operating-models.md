@@ -63,4 +63,4 @@ degraded mode would invert the priority: it is the case IoC actually targets.
   either, both, or neither.
 - The black-box guarantee is bounded by non-bypassability: traffic that never reaches the proxy is
   unenforced, and the audit record must not imply otherwise
-  (`ioc-scaling-enforcement-proxy-4fo`, [`../issues.md`](../issues.md) I4).
+  (`ioc-scaling-enforcement-proxy-4fo`).

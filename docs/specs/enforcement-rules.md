@@ -36,7 +36,7 @@ Enforcing tier asks of an in-path component.
 - **Amendments must be reconstructable.** A faulty `modify` or `inject` silently puts content into
   an agent conversation that no participant said, corrupting the trajectory OXP reconstructs and
   any CE finding built on it. Carrying both forms in the record is what makes this detectable
-  ([`../issues.md`](../issues.md) I2).
+  (`ioc-scaling-enforcement-proxy-9fx`).
 - **One disposition per mediated item.** Exactly one place applies it, so the path stays auditable.
 - **Identical semantics across every deployment flavor.** Sidecar + Envoy, eBPF, Cilium, and the
   interceptor SDK all implement this same loop
@@ -50,9 +50,9 @@ Enforcing tier asks of an in-path component.
   or a patch, how an `inject` is attributed, whether the call is synchronous on the request path,
   and the **fail-open versus fail-closed default** are all open. This is the highest-leverage open
   item on the roadmap — see [`../discussions.md`](../discussions.md) and
-  [`../issues.md`](../issues.md) I1.
+  `ioc-scaling-enforcement-proxy-2my`.
 - Whether the proxy may apply a **local fast-path rule** alongside CE dispositions, to bound
-  latency. Disagreement D2 in [`../issues.md`](../issues.md).
+  latency. Tracked by `ioc-scaling-enforcement-proxy-x3h`.
 
 Until the contract lands, implementations should treat the loop above as its shape and stub the
 message types. See [`ce-grpc-contract.md`](ce-grpc-contract.md).
