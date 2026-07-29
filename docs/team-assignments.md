@@ -30,7 +30,7 @@ Ownership above is directional for a three-person team — every member works ac
 - Decisions that cross the Area boundary — the Enforcing CF API contract, the OXP/Cognition Store
   split, guardrail CE prioritization — are **shared with the CF and OXP T3s** and are not this
   T3's to make alone. Open ones are in [`discussions.md`](discussions.md).
-- Charter items awaiting Area-lead confirmation (KPI targets, OXP/OXB naming) are tracked as
+- Charter items awaiting Area-lead confirmation (the KPI target values) are tracked as
   `ioc-scaling-enforcement-proxy-j5d`.
 
 ## Advisors

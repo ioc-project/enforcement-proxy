@@ -135,7 +135,7 @@ See [`status.md`](status.md) for the weekly view and [`issues.md`](issues.md) fo
 | Which end-to-end demos prove the KPIs? | **M8 has no venue until this is answered** | `are` |
 | Mycelium playground vs MAS-Lab as the reference MAS | Same — M8 needs a target environment | `40p` |
 | Can Cilium mediate, or only observe? | Determines whether `edg` is an enforcement or observability epic | `edg` |
-| KPI targets and OXP/OXB naming | The charter cannot be presented as final | `j5d` |
+| Charter KPI targets | The charter cannot be presented as final | `j5d` |
 
 ## How to read the roadmap
 

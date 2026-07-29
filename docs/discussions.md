@@ -26,7 +26,7 @@ operating models ([0008](decisions/0008-white-box-and-black-box-operating-models
 | 6 | **Use cases / demos of integration** | Which end-to-end demos to build — tied to Design Partner use cases and enterprise reference implementations — to prove the charter's KPIs. The T3's largest evidence gap. | Jean | `ioc-scaling-enforcement-proxy-are` |
 | 7 | **Validation environments: Mycelium playground & MAS-Lab** | Whether Mycelium is the target playground for exercising the proxy end-to-end, and what role MAS-Lab plays in validating enforcement against representative MAS. Feeds topic 6. | Rafa | `ioc-scaling-enforcement-proxy-40p` |
 | 8 | **Cilium flavor scope and boundary with the Envoy filter** | Whether the Cilium flavor shares a mediation abstraction with the sidecar + Envoy path or is an independent implementation, and whether Cilium can mediate L7 L9 messages or only propagate traces. Drawing this boundary late risks two implementations of the same logic. | Corentin | Cilium flavor epic |
-| 9 | **Confirm charter KPI targets & OXP/OXB naming** | Area-lead confirmation of the KPI target values marked `_(confirm)_` in [`charter.md`](charter.md) — notably the added-latency budget — plus whether "OXB" as used by the team is the same component as "OXP". | Jean | `ioc-scaling-enforcement-proxy-j5d` |
+| 9 | **Confirm charter KPI targets** | Area-lead confirmation of the KPI target values marked `_(confirm)_` in [`charter.md`](charter.md) — notably the added-latency budget that bounds every design decision. | Jean | `ioc-scaling-enforcement-proxy-j5d` |
 
 ## Resolved into decisions
 

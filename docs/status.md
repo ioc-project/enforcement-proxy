@@ -54,8 +54,7 @@ pre-implementation: no source code exists.
 
 ### Asks
 
-- Area leads: confirm the KPI target values and the OXP/OXB naming
-  (`ioc-scaling-enforcement-proxy-j5d`).
+- Area leads: confirm the KPI target values (`ioc-scaling-enforcement-proxy-j5d`).
 - CF and OXP T3s: review the Enforcing CF API contract once drafted, and settle whether the
   Cognition Store contract is theirs or OXP's (`ioc-scaling-enforcement-proxy-ezb`).
 - CASA / Detective Investigations: confirm which team is the first Enforcing-tier consumer for the

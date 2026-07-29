@@ -303,8 +303,7 @@ The observability stack: **cognitive observability, integration & enrichment**. 
 traces from the MAS, including LLM traces, tool calls, user interactions, L9 interactions,
 reconstructs [trajectories](#trajectory), builds basic (possibly semantic) metrics"* and *"makes
 everything available to the CEs."* The proxy emits into OXP and consumes its trajectories. Also a
-peer T3 sharing our Area. _(The team has also written "OXB"; naming is being confirmed —
-`ioc-scaling-enforcement-proxy-j5d`.)_
+peer T3 sharing our Area.
 
 ## Request log
 

@@ -50,7 +50,7 @@ Open decisions, from [`discussions.md`](discussions.md). Each becomes an ADR whe
 | **Cilium: mediate or observe only?** | Whether the Cilium flavor applies dispositions or only propagates traces (disagreement D3) | Corentin | Cilium flavor epic |
 | **Validation environments** | Mycelium playground vs MAS-Lab as the reference MAS | Rafa | `-40p` |
 | **Integration use cases / demos** | Which end-to-end demos prove the charter KPIs | Jean | `-are` |
-| **Charter KPI targets & OXP/OXB naming** | Area-lead confirmation of target values, notably the latency budget | Jean | `-j5d` |
+| **Charter KPI targets** | Area-lead confirmation of target values, notably the added-latency budget | Jean | `-j5d` |
 
 ## How this log is maintained
 
