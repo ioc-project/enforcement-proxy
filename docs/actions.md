@@ -21,17 +21,18 @@ bd blocked --json
 - Exclude documentation-maintenance rows and closed rows.
 - Group implementation work separately from decisions, risks, and project hygiene.
 - Use Beads for title, priority, status, due date, parent epic, and blocker state.
+- Derive area owner from the work domain: Architecture Proxy = Jean, L9 = Corentin, OXP = Rafael.
 - If this page drifts, update Beads first, then regenerate the snapshot.
 
 ## Ready Implementation Tasks
 
-| Pri | Task | Beads ID | Parent epic | Due | Why next |
-|---|---|---|---|---|---|
-| P1 | Bootstrap backend Go module & Envoy L7 filter skeleton | `ioc-scaling-enforcement-proxy-qmp.1` | `qmp` Enforcement proxy core | 2026-09-04 | First runnable mediation path; unblocks the API contract milestone and Kubernetes path. |
-| P2 | Demo MAS scenario with a shared intent and an intentional misalignment | `ioc-scaling-enforcement-proxy-58t.1` | `58t` Reference demo | - | Gives the December demo a deterministic story and violation to enforce. |
-| P2 | Minimal enforcement data-path: intercept, allow/block, traceparent | `ioc-scaling-enforcement-proxy-58t.2` | `58t` Reference demo | - | Provides the standalone demo path before the full Kubernetes stack exists. |
-| P2 | SDK core: outbound-call interception + in-process traceparent propagation | `ioc-scaling-enforcement-proxy-j3c.1` | `ifh` Interceptor SDK data path | - | Starts the no-cluster adoption path promised by the roadmap. |
-| P2 | Cognitive-observability emit from the SDK | `ioc-scaling-enforcement-proxy-j3c.3` | `ifh` Interceptor SDK data path | - | Makes SDK-mediated calls visible to the same observability surface as the proxy. |
+| Pri | Task | Owner | Beads ID | Parent epic | Due | Why next |
+|---|---|---|---|---|---|---|
+| P1 | Bootstrap backend Go module & Envoy L7 filter skeleton | Jean | `ioc-scaling-enforcement-proxy-qmp.1` | `qmp` Enforcement proxy core | 2026-09-04 | First runnable mediation path; unblocks the API contract milestone and Kubernetes path. |
+| P2 | Demo MAS scenario with a shared intent and an intentional misalignment | Jean | `ioc-scaling-enforcement-proxy-58t.1` | `58t` Reference demo | - | Gives the December demo a deterministic story and violation to enforce. |
+| P2 | Minimal enforcement data-path: intercept, allow/block, traceparent | Jean | `ioc-scaling-enforcement-proxy-58t.2` | `58t` Reference demo | - | Provides the standalone demo path before the full Kubernetes stack exists. |
+| P2 | SDK core: outbound-call interception + in-process traceparent propagation | Jean | `ioc-scaling-enforcement-proxy-j3c.1` | `ifh` Interceptor SDK data path | - | Starts the no-cluster adoption path promised by the roadmap. |
+| P2 | Cognitive-observability emit from the SDK | Rafael | `ioc-scaling-enforcement-proxy-j3c.3` | `ifh` Interceptor SDK data path | - | Makes SDK-mediated calls visible to the same observability surface as the proxy. |
 
 ## Decisions And Risks To Resolve
 
@@ -40,23 +41,23 @@ bd blocked --json
 | P1 | Confirm the p95 latency budget for live mediation | `ioc-scaling-enforcement-proxy-bpj` | Jean | Bounds synchronous CE calls and fail-open/fail-closed behavior. |
 | P1 | Decide whether the proxy may ever decide locally, or only apply CE dispositions | `ioc-scaling-enforcement-proxy-x3h` | Jean | Must be settled with the Enforcing CF API contract. |
 | P1 | Define audit requirements for modify/inject correctness | `ioc-scaling-enforcement-proxy-9fx` | Jean | Prevents silent corruption when the proxy amends an L9 interaction. |
-| P2 | Version the submit contract independently from the evolving L9 schema | `ioc-scaling-enforcement-proxy-ses` | Jean | Keeps L9 schema churn from breaking every data path. |
-| P2 | Draw the shared mediation abstraction before Envoy and Cilium diverge | `ioc-scaling-enforcement-proxy-8pu` | Corentin | Avoids duplicate submit/apply logic across deployment flavors. |
+| P2 | Version the submit contract independently from the evolving L9 schema | `ioc-scaling-enforcement-proxy-ses` | Corentin | Keeps L9 schema churn from breaking every data path. |
+| P2 | Draw the shared mediation abstraction before Envoy and Cilium diverge | `ioc-scaling-enforcement-proxy-8pu` | Jean | Avoids duplicate submit/apply logic across deployment flavors. |
 
 ## Near-Term Blocked Work
 
-| Pri | Blocked task | Beads ID | Waiting on |
-|---|---|---|---|
-| P1 | Specify the Enforcing CF API contract | `ioc-scaling-enforcement-proxy-2my.1` | `qmp.1` |
-| P1 | Sidecar injection + black-box trace propagation into OXP | `ioc-scaling-enforcement-proxy-9xf.1` | `qmp.1` |
-| P1 | Apply block, modify, and inject on a live L9 interaction | `ioc-scaling-enforcement-proxy-qmp.2` | `2my.1` |
-| P1 | Interceptor SDK mediated interaction with no cluster | `ioc-scaling-enforcement-proxy-ifh.1` | `2my.1` |
-| P1 | White-box OpenTelemetry SDK trace path | `ioc-scaling-enforcement-proxy-3dz.1` | `9xf.1` |
+| Pri | Blocked task | Owner | Beads ID | Waiting on |
+|---|---|---|---|---|
+| P1 | Specify the Enforcing CF API contract | Jean | `ioc-scaling-enforcement-proxy-2my.1` | `qmp.1` |
+| P1 | Sidecar injection + black-box trace propagation into OXP | Jean | `ioc-scaling-enforcement-proxy-9xf.1` | `qmp.1` |
+| P1 | Apply block, modify, and inject on a live L9 interaction | Jean | `ioc-scaling-enforcement-proxy-qmp.2` | `2my.1` |
+| P1 | Interceptor SDK mediated interaction with no cluster | Jean | `ioc-scaling-enforcement-proxy-ifh.1` | `2my.1` |
+| P1 | White-box OpenTelemetry SDK trace path | Rafael | `ioc-scaling-enforcement-proxy-3dz.1` | `9xf.1` |
 
 ## Project Hygiene
 
-| Pri | Task | Beads ID | State |
-|---|---|---|---|
-| P2 | GitHub Action: sync Beads issues to GitHub Issues | `ioc-scaling-enforcement-proxy-5uh` | Ready to confirm or close; notes say the done condition is met. |
-| P3 | Install Beads git hooks so `.beads/issues.jsonl` is refreshed automatically | `ioc-scaling-enforcement-proxy-11l` | Ready; prevents stale generated docs. |
-| P3 | Add docs/Beads consistency checks once implementation begins | `ioc-scaling-enforcement-proxy-our` | Ready; protects generated views from drift. |
+| Pri | Task | Owner | Beads ID | State |
+|---|---|---|---|---|
+| P2 | GitHub Action: sync Beads issues to GitHub Issues | Rafael | `ioc-scaling-enforcement-proxy-5uh` | Ready to confirm or close; notes say the done condition is met. |
+| P3 | Install Beads git hooks so `.beads/issues.jsonl` is refreshed automatically | Rafael | `ioc-scaling-enforcement-proxy-11l` | Ready; prevents stale generated docs. |
+| P3 | Add docs/Beads consistency checks once implementation begins | Rafael | `ioc-scaling-enforcement-proxy-our` | Ready; protects generated views from drift. |

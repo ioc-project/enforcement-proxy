@@ -55,7 +55,8 @@ Generate `roadmap.md` from Beads epic rows only: active epics, critical path, co
 epics, and delivery shape. Keep the fixed delivery target: **prototype + demo on 2026-12-15**
 (Q2 FY27; fiscal year is Aug-Jul). Individual epic targets may land earlier to leave
 integration buffer. The bottleneck is the Enforcing CF API contract, implemented by sidecar+Envoy,
-eBPF, Cilium, and the interceptor SDK.
+eBPF, Cilium, and the interceptor SDK. Derive owner by area: Architecture Proxy = Jean, L9 =
+Corentin, OXP = Rafael.
 
 ### Issues
 
@@ -89,7 +90,8 @@ Use relation vocabulary: `blocks`, `depends on`, `supersedes`, `duplicates`, `co
 
 `activity.md` summarizes current direction, next work, recent outcomes, and asks from
 `docs/actions.md` plus linked Beads records. Treat `docs/actions.md` as a Beads-derived next-task
-snapshot, not a second tracker.
+snapshot, not a second tracker. Use the same owner rule: Architecture Proxy = Jean, L9 = Corentin,
+OXP = Rafael.
 
 ### Status
 
