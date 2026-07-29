@@ -1,0 +1,193 @@
+name: Beads → GitHub Issues sync
+
+# Publishes the Beads roadmap as GitHub Issues so people outside the `bd`
+# workflow can see and comment on the work. See docs/roadmap.md for the roadmap
+# itself and .beads/README.md for how Beads is wired up here.
+#
+# HOW THIS WORKS, AND WHY IT LOOKS LIKE THIS
+#
+#   * `.beads/embeddeddolt/` is gitignored, so a CI checkout has NO database —
+#     only the passive `.beads/issues.jsonl` export. `bd bootstrap` is what
+#     fixes that: it adopts the Dolt history from `refs/dolt/data` on this same
+#     remote. (`bd init --from-jsonl` is deliberately REFUSED by bd when the
+#     remote already has Dolt history, so don't reach for it.)
+#
+#   * Idempotency comes from `external_ref` on each bead, which bd sets to the
+#     GitHub issue it created. That field lives in Dolt and survives into the
+#     JSONL export, so a later run updates an existing issue instead of opening
+#     a duplicate. This is ONLY true if the run pushes its state back — hence
+#     the `bd dolt push` step. `.beads/sync-state.json` is gitignored and does
+#     not travel; never rely on it here.
+#
+#   * `main` is branch-protected ("changes must be made through a pull
+#     request"), so this workflow must NOT commit a refreshed `issues.jsonl`.
+#     It pushes only `refs/dolt/data`, which protection does not cover. The
+#     JSONL is refreshed the next time someone runs `bd export` locally.
+#
+#   * `concurrency` is not optional. Two overlapping syncs can both decide a
+#     bead has no `external_ref` yet and open two GitHub issues for it.
+#
+# FIRST RUN: trigger manually with dry_run = true (the default) and read the
+# log before letting it write anything.
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Show what would sync, without writing to GitHub"
+        type: boolean
+        default: true
+      direction:
+        description: "Sync direction"
+        type: choice
+        default: push
+        options: [push, pull, both]
+  push:
+    branches: [main]
+    paths:
+      - ".beads/issues.jsonl"
+
+# One sync at a time, repo-wide. Queue rather than cancel: a half-finished sync
+# that gets cancelled mid-write is how duplicates get created.
+concurrency:
+  group: beads-github-sync
+  cancel-in-progress: false
+
+permissions:
+  contents: write # bd dolt push -> refs/dolt/data
+  issues: write # create and update GitHub Issues
+
+env:
+  # Pin for reproducibility. Must be >= the version that created the database
+  # (see .beads/.local_version) — an older bd hitting a newer schema fails.
+  BD_VERSION: "1.1.2"
+  CI: "true"
+  BEADS_ACTOR: github-actions
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          # Full history: bd bootstrap reads refs/dolt/data from this remote.
+          fetch-depth: 0
+          # Keep the token in .git/config so bd's HTTPS clone and `bd dolt
+          # push` authenticate without extra wiring.
+          persist-credentials: true
+
+      - name: Install bd ${{ env.BD_VERSION }}
+        run: |
+          set -euo pipefail
+          case "$(uname -m)" in
+            x86_64)  arch=amd64 ;;
+            aarch64) arch=arm64 ;;
+            *) echo "::error::unsupported runner arch $(uname -m)"; exit 1 ;;
+          esac
+          url="https://github.com/gastownhall/beads/releases/download/v${BD_VERSION}/beads_${BD_VERSION}_linux_${arch}.tar.gz"
+          echo "Downloading $url"
+          curl -fsSL --retry 3 "$url" -o /tmp/beads.tgz
+          # `bd` sits at the tarball root.
+          tar -xzf /tmp/beads.tgz -C /tmp bd
+          install -m 0755 /tmp/bd /usr/local/bin/bd
+          bd version
+
+      - name: Bootstrap the Beads database from refs/dolt/data
+        run: |
+          set -euo pipefail
+          # bd warns (harmlessly) if .beads is group-readable; checkout makes it 0755.
+          chmod 700 .beads || true
+          echo "--- plan ---"
+          bd bootstrap --dry-run
+          echo "--- executing ---"
+          bd bootstrap --yes
+          echo "--- result ---"
+          bd stats
+
+      - name: Show GitHub sync configuration
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # bd reads GITHUB_REPOSITORY ("owner/repo"), which Actions sets for us.
+        run: bd github status
+
+      - name: Decide whether this run may write
+        id: gate
+        env:
+          ENABLED: ${{ vars.BEADS_GITHUB_SYNC_ENABLED }}
+        run: |
+          set -euo pipefail
+          # Two independent brakes, because a live first run would open ~40
+          # issues in a shared org repo:
+          #
+          #   1. Repo variable BEADS_GITHUB_SYNC_ENABLED must be "true".
+          #      Until someone sets it, every run is a dry run — including the
+          #      automatic `push` trigger. Set it in
+          #      Settings → Secrets and variables → Actions → Variables.
+          #   2. Manual runs additionally honour the dry_run input.
+          if [ "${ENABLED:-}" != "true" ]; then
+            echo "Repo variable BEADS_GITHUB_SYNC_ENABLED is not 'true' — forcing dry run."
+            echo "dry=true" >> "$GITHUB_OUTPUT"
+          elif [ "${{ inputs.dry_run }}" = "true" ]; then
+            echo "dry_run input set — dry run."
+            echo "dry=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Live sync enabled."
+            echo "dry=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Sync
+        id: sync
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          # push-only by default: this workflow's job is to publish beads
+          # outward. Pulling means CI inventing beads from GitHub issues, which
+          # wants a human in the loop — hence opt-in via the direction input.
+          case "${{ inputs.direction || 'push' }}" in
+            push) dir=--push-only ;;
+            pull) dir=--pull-only ;;
+            both) dir="" ;;
+            *) echo "::error::unknown direction"; exit 1 ;;
+          esac
+
+          if [ "${{ steps.gate.outputs.dry }}" = "true" ]; then
+            echo "DRY RUN — nothing will be written to GitHub."
+            bd github sync $dir --dry-run
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # On a genuine conflict prefer the local bead: this repo treats Beads
+          # as the source of truth and GitHub Issues as the published view.
+          bd github sync $dir --prefer-local
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Push sync state back to refs/dolt/data
+        # Without this, the external_ref values bd just assigned are discarded
+        # with the runner and the next run opens duplicate issues.
+        if: steps.sync.outputs.changed == 'true'
+        run: |
+          set -euo pipefail
+          bd dolt push
+          echo "Pushed Dolt state; refresh the JSONL locally with 'bd export'." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Summarize
+        if: always()
+        run: |
+          {
+            echo "### Beads → GitHub Issues"
+            echo
+            echo "- direction: \`${{ inputs.direction || 'push' }}\`"
+            echo "- dry run: \`${{ steps.gate.outputs.dry }}\`"
+            echo "- bd: \`${BD_VERSION}\`"
+            if [ "${{ steps.gate.outputs.dry }}" = "true" ]; then
+              echo "- to enable live syncing, set repo variable \`BEADS_GITHUB_SYNC_ENABLED=true\`"
+            fi
+            echo
+            bd stats 2>/dev/null || true
+          } >> "$GITHUB_STEP_SUMMARY"

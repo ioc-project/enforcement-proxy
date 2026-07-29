@@ -92,6 +92,11 @@ ingests this repo. The roadmap lives in Beads — `bd ready` / [`docs/roadmap.md
   `docs/decision-log.md`, with its Beads issue closed.
 - **`.beads/issues.jsonl` is what TOME reads** — it has no `bd` CLI. Run `bd export` after changing
   issues, or the wiki syncs a stale roadmap.
+- **Committing `.beads/issues.jsonl` to `main` triggers the Beads → GitHub Issues sync**
+  (`.github/workflows/beads-github-sync.yml`). It stays dry-run until repo variable
+  `BEADS_GITHUB_SYNC_ENABLED=true` is set. CI bootstraps its database with `bd bootstrap` (never
+  `bd init --from-jsonl` — bd refuses that when the remote has Dolt history) and pushes state back
+  with `bd dolt push`, which is what keeps the sync from opening duplicate issues.
 
 ## Build & Test
 

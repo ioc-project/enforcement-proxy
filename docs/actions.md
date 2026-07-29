@@ -21,6 +21,7 @@ issue and is closed here with a pointer.
 | A8 | Scope bypass prevention explicitly, or state the coverage boundary in every deliverable | Corentin | 2026-07-29 | 2026-10-30 | Open | Currently out of charter scope while other teams build on our coverage. `-4fo` |
 | A9 | Install the Beads git hooks into `.git/hooks/` so the JSONL export is not manual | Rafa | 2026-07-29 | 2026-08-21 | Open | TOME reads only `.beads/issues.jsonl`; a stale export means a stale wiki. `issues.md` I12 |
 | A10 | Resolve disagreement D2 — may the proxy ever decide locally, or only apply? | Jean | 2026-07-29 | 2026-09-11 | Open | Bears on the latency risk. Resolve with A1. `issues.md` D2 |
+| A11 | Dry-run the Beads → GitHub Issues workflow, then enable it by setting repo variable `BEADS_GITHUB_SYNC_ENABLED=true` | Rafa | 2026-07-29 | 2026-08-14 | Open | The workflow ships **inert** — every run is a dry run until the variable is set, because a live first run opens ~40 issues in a shared org repo. Run it manually from the Actions tab with `dry_run: true`, read the log, then flip the variable. `issues.md` I13, `-5uh` |
 
 ## Closed
 
