@@ -19,7 +19,7 @@ from `.beads/issues.jsonl`.
 | Document | Category | What it is |
 |----------|----------|------------|
 | [`charter.md`](charter.md) | stable | The problem, why now, alignment, scope, ICP, goals, and KPIs. **The highest-value document here.** |
-| [`roadmap.md`](roadmap.md) | generated | How to render milestones, delivery plan, epics, progress, and open questions from Beads. |
+| [`roadmap.md`](roadmap.md) | generated | Epic-only roadmap snapshot generated from Beads, targeting 2026-12-15 delivery. |
 | [`architecture.md`](architecture.md) | source | The architecture of record: the three Cognition Fabric API tiers, the `Disposition` loop, the four deployment flavors, and white-box vs black-box. |
 | [`discussions.md`](discussions.md) | generated | How to render open questions from Beads `discussion` / `open-question` rows. |
 | [`team-assignments.md`](team-assignments.md) | stable | Roster, leadership and decision responsibility, advisors, partner engagement owners. |
@@ -36,7 +36,6 @@ from `.beads/issues.jsonl`.
 | [`glossary.md`](glossary.md) | Source definitions, one `##` heading per term. **Start here if a term is unfamiliar.** |
 | [`decisions/`](decisions/README.md) | Numbered ADRs — the full record behind each decided item in `decision-log.md`. |
 | [`specs/`](specs/README.md) | Behavioural specs: mediated paths, the disposition loop, the audit record, the API tiers. |
-| [`hackathon.md`](hackathon.md) | The two hackathon entries built on this proxy, and how they feed the real epics. |
 
 ## Related sources of truth
 

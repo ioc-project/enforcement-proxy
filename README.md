@@ -16,7 +16,7 @@ READMEs), the full [`docs/`](docs/README.md) set, and a Beads-backed roadmap. Th
 implementation, API contract, test suite, or deployment manifest yet.
 
 The dated commitment is a **working prototype and demo of end-to-end enforcement on a Kubernetes MAS
-on 2026-12-04** — see [`docs/roadmap.md`](docs/roadmap.md).
+on 2026-12-15** — see [`docs/roadmap.md`](docs/roadmap.md).
 
 ## Architecture direction
 

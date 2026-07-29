@@ -20,7 +20,7 @@ only, no shipping code.
 |---|---|---|
 | `docs/charter.md` | `charter.md` | Stable record; preserve heading shape. |
 | `docs/architecture.md` | `architecture.md` | Architecture of record; synthesize durable design, not live status. |
-| `.beads/issues.jsonl` + `docs/roadmap.md` | `roadmap.md` | Generate from Beads; `docs/roadmap.md` is the recipe and framing. |
+| `.beads/issues.jsonl` + `docs/roadmap.md` | `roadmap.md` | Generate from Beads epics only; `docs/roadmap.md` is the snapshot and recipe. |
 | `.beads/issues.jsonl` + `docs/issues.md` | `issues/<id>.md` | Generate risk/issue/disagreement pages from Beads labels. |
 | `.beads/issues.jsonl` + `docs/discussions.md` + `docs/decisions/` | `decisions/<slug>.md` | ADRs are accepted decisions; Beads discussion rows are proposed decisions. |
 | `docs/dependencies.md` | `edges/<slug>.md`, `architecture.md` | Use only confirmed project-level edges; generate internal build edges from Beads. |
@@ -36,13 +36,13 @@ only, no shipping code.
 Read `.beads/issues.jsonl` as JSON Lines. Useful fields: `id`, `title`, `description`, `notes`,
 `issue_type`, `status`, `priority`, `due_at`, `labels`, `close_reason`, `dependencies`.
 
-- `issue_type: epic` rows are roadmap workstreams.
+- `issue_type: epic` rows are the roadmap. Ignore non-epic rows when building `roadmap.md`.
 - `dependencies[].type: parent-child` groups tasks under epics.
 - `dependencies[].type: blocks` means `issue_id` is blocked by `depends_on_id`.
 - `dependencies[].type: supersedes` means `issue_id` retired in favor of `depends_on_id`; use
   `close_reason` for why.
 - Priority maps to roadmap tier: `1` current / critical path, `2` next, `3` discussion or stretch.
-- Labels matter: `discussion`, `open-question`, `risk`, `disagreement`, `severity:*`, `hackathon`.
+- Labels matter: `discussion`, `open-question`, `risk`, `disagreement`, `severity:*`.
 - Beads wins for status, owner, priority, due date, dependencies, and closure.
 
 Ignore `.beads/embeddeddolt/`, `.beads/backup/`, and `.beads/interactions.jsonl`.
@@ -51,10 +51,11 @@ Ignore `.beads/embeddeddolt/`, `.beads/backup/`, and `.beads/interactions.jsonl`
 
 ### Roadmap
 
-Generate milestones, delivery plan, epics, progress, dependencies, and open questions from Beads.
-Keep the fixed outcome: **prototype + demo on 2026-12-04** (Q2 FY27; fiscal year is Aug-Jul). The
-bottleneck is the Enforcing CF API contract, implemented by sidecar+Envoy, eBPF, Cilium, and the
-interceptor SDK.
+Generate `roadmap.md` from Beads epic rows only: active epics, critical path, completed/retired
+epics, and delivery shape. Keep the fixed delivery target: **prototype + demo on 2026-12-15**
+(Q2 FY27; fiscal year is Aug-Jul). Individual epic targets may land earlier to leave
+integration buffer. The bottleneck is the Enforcing CF API contract, implemented by sidecar+Envoy,
+eBPF, Cilium, and the interceptor SDK.
 
 ### Issues
 

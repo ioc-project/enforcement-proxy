@@ -53,8 +53,7 @@ cannot replace the Kubernetes flavors for the gray-box MAS that IoC targets.
   grow two copies of the same submit-and-apply logic (`ioc-scaling-enforcement-proxy-8pu`). Cheapest
   to draw before either exists.
 - **Cilium and the interceptor SDK each get a dedicated P1 epic.** The SDK epic supersedes
-  hackathon epic `ioc-scaling-enforcement-proxy-j3c` and discussion
-  `ioc-scaling-enforcement-proxy-fse`, which explored the idea.
+  discussion `ioc-scaling-enforcement-proxy-fse`, which explored the idea.
 - Per-language SDK cost is real and recurring. Python first; a second language is a deliberate
   investment decision, not a given.
 - `deployments/` carries Helm charts and manifests for the cluster flavors including Cilium;
