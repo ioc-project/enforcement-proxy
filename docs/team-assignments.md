@@ -1,0 +1,62 @@
+# Team Assignment
+
+<!-- kind: stable · source of truth: Confluence (org records); mirrored here for GitHub/TOME ingest -->
+
+**T3:** Enforcement Proxy · **Area:** Cognition Fabric for Scaling · **BHAG:** Internet of
+Cognition (IoC). This T3 owns the **Enforcement** node of the Cognition Fabric — the in-path
+component that makes the fabric's Enforcing tier possible. See [`charter.md`](charter.md).
+
+Assignment to this T3 is a venture role, not a reporting line. People keep their functional homes
+for people leadership, coaching, and development.
+
+## Roster
+
+| Name | Function | Assignment | Responsibilities |
+| --- | --- | --- | --- |
+| Jean Diaconu | Engineering | Lead | Architecture direction; the Enforcing Cognition Fabric API contract (`submit` → `Disposition`); tracked decisions in [`decisions/`](decisions/README.md); the [charter](charter.md); alignment with the CF, OXP, and L9 T3s. |
+| Corentin Passeron | Engineering | Member | Enforcement core and data paths: sidecar + Envoy filter, eBPF trace propagation, the Cilium flavor, and deployment tooling. |
+| Rafael Silva (Rafa) | Engineering | Member | Interceptor SDK path, audit record and evidence surface, explorer UI, and the white-box OpenTelemetry integration. |
+
+Ownership above is directional for a three-person team — every member works across the stack, and
+`bd` is authoritative for who holds a given issue (`bd list --json` carries `owner`).
+
+## Leadership & Decision Responsibility
+
+- **Jean Diaconu — Engineering lead — decides on** architecture, the Enforcing CF API contract,
+  scope boundaries, and what becomes a tracked ADR.
+- This T3 is **single-function (Engineering)**. It has no embedded Product, Ops, Marketing, Biz
+  Dev, or Design member; those functions are engaged through the Area's Context Leader pod, where
+  the Product–Engineering pair holds decision responsibility at the Area layer.
+- Decisions that cross the Area boundary — the Enforcing CF API contract, the OXP/Cognition Store
+  split, guardrail CE prioritization — are **shared with the CF and OXP T3s** and are not this
+  T3's to make alone. Open ones are in [`discussions.md`](discussions.md).
+- Charter items awaiting Area-lead confirmation (KPI targets, OXP/OXB naming) are tracked as
+  `ioc-scaling-enforcement-proxy-j5d`.
+
+## Advisors
+
+None assigned. Advisors are not accountable members and are not counted in the team's core size —
+if one is added, record the name and the area they advise on here.
+
+## External / Partner Engagement Owners
+
+| Partner / External Entity | Owner | Nature of Engagement |
+| --- | --- | --- |
+| — | — | None — no external engagements yet. |
+
+Design-partner engagement is the T3's largest evidence gap: which end-to-end demos and which
+partner use cases prove the charter's KPIs is an open discussion
+(`ioc-scaling-enforcement-proxy-are`). Design Partner Engineering and Enterprise Reference
+Implementations are separate portfolio teams; when an engagement lands, name its owner here.
+
+## Peer T3s in the Area
+
+Not team members, but the teams whose contracts this T3 depends on — see
+[`dependencies.md`](dependencies.md).
+
+| T3 | What they own | Our dependency |
+| --- | --- | --- |
+| **CF** | The Cognition Fabric itself — Cognition Store, COGS CE, interaction plane | We consume fabric signals and Cognition Store findings |
+| **OXP** | Cognitive observability, integration & enrichment; trajectory reconstruction | We emit traces into OXP and read trajectories back |
+| **L9 main protocol & CEs** | L9 message and interaction semantics | We mediate L9 interactions without owning their schema |
+| **CASA CE**, **Security Detections CE**, **Detective Active Investigations CE** | Guardrail Cognition Engines | They are the consumers of the Enforcing tier we serve |

@@ -58,24 +58,42 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 <!-- END BEADS INTEGRATION -->
 
 
-## Build & Test
-
-_Add your build and test commands here_
-
-```bash
-# Example:
-# npm install
-# npm test
-```
-
 ## Architecture Overview
 
-An enforcement proxy for a multi-agent system (MAS): an L7 Envoy HTTP filter/proxy is the
-sole allow/block decision point (local `403` on block); eBPF and Wasm are correlation-only.
-For scope, the four protected traffic paths, and navigation, read
-[`.tome/wiki.md`](.tome/wiki.md) and [`docs/README.md`](docs/README.md). The roadmap lives
-in Beads — `bd ready` / [`docs/roadmap.md`](docs/roadmap.md).
+The **Enforcement node of the IoC Cognition Fabric**. The proxy **mediates** all in-scope L9
+conversations and tool calling in a multi-agent system (MAS), submits each item to the **Enforcing
+Cognition Fabric APIs**, and **applies the returned `Disposition`** — `allow`, `block`, `modify`, or
+`inject`. It is mechanism, not policy: a Cognition Engine decides.
+
+Four deployment flavors, all implementing that one contract — sidecar + Envoy filter (the Kubernetes
+default), eBPF, Cilium, and an in-process interceptor SDK for dev/test. Two operating models:
+white-box (the MAS emits to OXP via an OpenTelemetry SDK) and black-box (the proxy propagates traces
+itself via eBPF or Envoy filters).
+
+Read [`docs/charter.md`](docs/charter.md) and [`docs/architecture.md`](docs/architecture.md) first;
+[`docs/glossary.md`](docs/glossary.md) for vocabulary; [`.tome/wiki.md`](.tome/wiki.md) for how TOME
+ingests this repo. The roadmap lives in Beads — `bd ready` / [`docs/roadmap.md`](docs/roadmap.md).
+
+**Do not reintroduce these retired claims** — ADRs 0001 and 0002 were rewritten in place on
+2026-07-29 and both are now false:
+
+- ~~"the L7 Envoy filter is the sole allow/block decision point"~~ → the proxy applies a
+  `Disposition` that also covers `modify` and `inject`; Envoy is a data-path mechanism.
+- ~~"eBPF and Wasm are correlation-only"~~ → they are the black-box trace-propagation path into OXP.
 
 ## Conventions & Patterns
 
-_Add your project-specific conventions here (no build system exists yet — pre-implementation)._
+- **Documentation is the deliverable** until implementation starts. `docs/` follows a fixed
+  10-template set — see [`docs/README.md`](docs/README.md); don't add ad-hoc top-level docs.
+- **Retire, don't delete.** Move rows to a *Resolved* / *Closed* section so the record survives.
+- **`##` headings in `charter.md`, `roadmap.md`, and `team-assignments.md` are a contract** with
+  TOME's structured surfaces. Don't rename or reorder them.
+- **A settled discussion becomes a numbered ADR** in `docs/decisions/`, indexed in
+  `docs/decision-log.md`, with its Beads issue closed.
+- **`.beads/issues.jsonl` is what TOME reads** — it has no `bd` CLI. Run `bd export` after changing
+  issues, or the wiki syncs a stale roadmap.
+
+## Build & Test
+
+No build system exists yet — pre-implementation. The first step is
+`ioc-scaling-enforcement-proxy-qmp.1` (bootstrap the backend Go module and Envoy filter skeleton).

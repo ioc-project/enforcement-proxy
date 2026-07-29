@@ -1,172 +1,130 @@
-# ioc-scaling-enforcement-proxy — Tome Guide
+# Ingest steering — ioc-scaling-enforcement-proxy
+
+Instructions for the TOME ingest agent. Follow the file links with `github_get_file` /
+`github_list_dir` and ground everything you write in them.
 
 ## What this project is
 
-This project provides an enforcement proxy for a multi-agent system (MAS). It
-observes and can block in-scope application communication before that
-communication reaches its destination.
+The **Enforcement Proxy** T3 — the **Enforcement** node of the IoC **Cognition Fabric**, in the
+*Cognition Fabric for Scaling* Area, shared with the **CF** and **OXP** T3s. It is the fabric's only
+**in-path** component: it mediates all L9 conversations and tool calling, submits each item to the
+**Enforcing Cognition Fabric APIs**, and applies the returned **`Disposition`** — *allow*, *block*,
+*modify*, or *inject*.
 
-## IoC positioning
+The one argument to keep central: the Enforcing tier *"need[s] the enforcement proxy to be
+in-the-middle."* **Without this proxy, CASA and Detective Investigations can observe a MAS but never
+change what it does.** Canonical: [`docs/charter.md`](../docs/charter.md).
 
-This is the **Enforcement Proxy** T3 (Jean, Corentin, Rafa), the **Enforcement**
-node of the **Cognition Fabric for Scaling** Area, under the **Internet of
-Cognition (IoC)** BHAG. IoC's core is the **L9 protocol** (semantic alignment and
-coordination of a MAS on a shared intent) working with **OXP** (cognitive
-observability, integration & enrichment). This proxy is where the fabric observes
-MAS communication (via L9 semantics and OXP) and enforces alignment and governance
-on it — with **Cognition Engine** guardrails (CASA / Security CEs) enforcing
-compliance, safety, and constraints. See `docs/charter.md` and
-`docs/decisions/0005-enforcement-node-of-the-ioc-cognition-fabric.md`.
+Status: **pre-implementation** — documentation and structure only, no source code. Don't write as if
+anything ships today.
 
-We **share the Cognition Fabric for Scaling Area** with the **CF** T3 (the
-Cognition Fabric itself — Cognition Store, COGS CE, interaction plane) and the
-**OXP** T3. The Cognition Fabric is therefore part of our flow, not a downstream
-consumer: the proxy reads the fabric's shared context and applies fabric-governed
-decisions.
+## Canonical sources → wiki pages
 
-## Enforcement flow
+| Repo file | Wiki target | Notes |
+|---|---|---|
+| `docs/charter.md` | `charter.md` | `kind: stable` — its `##` headings already match the charter template. Preserve after founding. |
+| `docs/roadmap.md` + `.beads/issues.jsonl` | `roadmap.md` | `kind: stable`. Headings already match the roadmap template. See *Roadmap* below. |
+| `docs/team-assignments.md` | `team-assignments.md` | `kind: stable`. Headings already match. |
+| `docs/architecture.md` | `architecture.md` | The architecture of record. Richest page — synthesize, don't transcribe. |
+| `docs/status.md` | `standup.md` | Newest period first; keep `standup.md`'s own `##` structure. |
+| `docs/actions.md`, `docs/status.md` | `activity.md` | Current direction as prose, not a log. |
+| `docs/glossary.md` | `glossary/<slug>.md` | One file per term — see *Glossary* below. |
+| `docs/decisions/NNNN-*.md` + `docs/discussions.md` + `docs/decision-log.md` | `decisions/<slug>.md` | See *decision-log.md* below. |
+| `docs/issues.md` | `issues/<slug>.md` | Open rows → `status: open`; Resolved rows → `status: resolved`. The *Disagreements* table also belongs here. |
+| `docs/dependencies.md` | `edges/<slug>.md` | Only for cross-project edges you can confirm with `list_project_pages` / `read_project_page`. Never guess a slug. |
+| `docs/specs/*.md` | `repos/<slug>/architecture.md` | Behavioural detail — keep it in the repo subtree, synthesize up top. |
+| `README.md`, `docs/README.md` | `repos/<slug>/overview.md` | Orientation only. |
 
-For an in-scope MAS request the proxy: (1) intercepts at the L7 boundary;
-(2) preserves/creates the `traceparent` and correlates the request; (3) draws on
-**L9** semantics and the **Cognition Fabric** shared context (Cognition Store /
-COGS CE) plus **Cognition Engine** guardrails to reach an alignment/governance
-decision; (4) allows or blocks (Envoy local `403`); and (5) logs the outcome and
-emits cognitive-observability signals to **OXP**. The L7 filter remains the sole
-allow/block decision point; L9, the fabric, and CE decisions ride on top of it.
+## Roadmap — how to retrieve it
 
-The initial release covers four traffic paths:
+**You have no `bd` CLI.** Ignore any `bd …` command you see in the repo's docs; those are for
+humans. Read **`.beads/issues.jsonl`** with `github_get_file` — it is a committed, passive export and
+your only Beads source. One JSON object per line.
 
-- client to agent;
-- agent to external LLM;
-- agent to agent (A2A); and
-- agent to MCP server.
+Fields you need: `id`, `title`, `description`, `issue_type`, `status`, `priority`, `due_at`,
+`labels`, `close_reason`, `dependencies`.
 
-Traffic may be routed explicitly through the proxy by delegation, or captured
-transparently by placing the proxy beside the workload. “All communication”
-means all configured, in-scope application traffic: a workload that can bypass
-the proxy is not enforced.
+1. **Rows with `"issue_type":"epic"` are the roadmap.** Their `description` states the objective and
+   its *Done:* condition — that is your source for what each workstream is for.
+2. **Parent is in `dependencies`, not a top-level field.** A dep with `"type":"parent-child"` has
+   `issue_id` = the child and `depends_on_id` = the parent. Group tasks under epics this way.
+3. **Build order:** a dep with `"type":"blocks"` means `issue_id` is **blocked by**
+   `depends_on_id`. An open issue with no unsatisfied `blocks` dep is workable now.
+4. **`"type":"supersedes"`** means `issue_id` was retired in favour of `depends_on_id`. Read
+   `close_reason` for why, and describe the successor — not the retired issue.
+5. **`priority`**: 1 = current, 2 = next, 3 = discussion/stretch. **`due_at`** is the dated
+   commitment. **`status`** is `open` or `closed`.
+6. **`labels`** may be `null`. `"discussion"` marks an open question; `"hackathon"` marks demo work.
+7. Cross-check against `docs/roadmap.md`'s **Milestones** and **Delivery Plan** tables for the
+   narrative, owners, and MM/MS. **Prefer the JSONL for status and dates** — the tables can lag.
 
-## Initial behavior
+The headline commitment: a **working prototype + demo of end-to-end enforcement on a Kubernetes MAS
+on 2026-12-04** (Q2 FY27 — the fiscal year runs Aug–Jul). Milestones M1–M8 chain to it. The
+bottleneck is **M2, the Enforcing CF API contract** — unspecified, and implemented four times over.
 
-- Log every intercepted request with its `traceparent` trace ID, source,
-  destination, protocol or route, outcome, and block reason when applicable.
-- Apply a simple local allow-or-block rule. A block must prevent the upstream
-  call and return a clear denial to the caller.
-- Establish a concise, auditable request log and a clear blocked-call outcome.
-  Advanced policy evaluation follows after the initial release.
+Not sources: `.beads/embeddeddolt/`, `.beads/backup/`, `.beads/interactions.jsonl`.
 
-## Enforcement mechanism
+## decision-log.md — how to build it
 
-The initial architecture uses an L7 Envoy HTTP filter/proxy. It can
-synchronously stop a request by returning an Envoy local `403` reply instead
-of forwarding to the upstream.
+`docs/decision-log.md` is an index over two sets. Project each entry into `decisions/<slug>.md`:
 
-Do **not** use eBPF or Wasm to enforce blocks in the initial release. Retain
-them as trace-correlation components: eBPF propagates trace context and
-discovers participating processes, while the Wasm filter injects a missing
-`traceparent`. The Envoy L7 filter/proxy is the sole allow/block decision
-point.
+- **Decided** → `docs/decisions/NNNN-*.md`. Each has `Status` / `Context` / `Decision` /
+  `Consequences`. Frontmatter: `type: decision`, `title`, `status: accepted`, `kind: dynamic`. Body:
+  what was decided and why, in prose, citing the ADR file. Slug from the filename minus the number
+  (`0007-deployment-flavors.md` → `decisions/deployment-flavors.md`).
+- **Pending** → the *Open topics* table in `docs/discussions.md`. Frontmatter: `type: decision`,
+  `status: proposed`, plus `owner` from the table. Body: what must be decided and why it matters.
 
-## Trace correlation is in scope
+Rules: update an existing entry's `status` in place rather than creating a duplicate; never delete a
+decided entry. **ADRs 0001 and 0002 were rewritten in place** on 2026-07-29 — the numbers are stable
+but their content reversed, so don't carry forward any earlier claim that "Envoy is the sole
+allow/block decision point" or that "eBPF and Wasm are correlation-only". Both are now false.
 
-Keep W3C `traceparent` propagation across every supported MAS path. The L7
-proxy must preserve a valid incoming `traceparent`, create one at the ingress
-boundary when it is absent, forward it on the subsequent in-scope call, and
-write its trace ID to the request log. This lets one request be followed from
-client through agents, LLMs, A2A calls, and MCP calls.
+## Glossary
 
-Retain eBPF propagation and the Wasm injector alongside the L7 proxy/filter:
-they provide continuous correlation across MAS workloads, while the filter
-preserves the request header and owns the enforcement decision. Neither is a
-blocking or policy component.
-TLS, CONNECT, non-HTTP protocols, and bypass prevention require explicit
-design before they can be claimed as covered.
+`docs/glossary.md` has **one `##` heading per term**, so map each heading to its own
+`glossary/<slug>.md`. Frontmatter: `type: glossary`, `title`, `term`, `kind: dynamic`,
+`expansion` (acronyms only), `aliases`, `term_kind`, `status: current`.
 
-## Canonical sources of truth
+Highest-value terms for a newcomer: **GATS**, **Disposition**, **Enforcing / Active / Analytics
+Cognition Fabric APIs**, **L9**, **OXP**, **CF**, **CE**, **Cognition Store**, **trajectory**,
+**white-box**, **black-box**, **mediation**, **Cilium**, **interceptor SDK**, **MAS**, **T3**,
+**gray-box**. Skip industry-standard terms (REST, gRPC, JSON, Kubernetes).
 
-- `README.md` — concise project overview and maturity.
-- This file — product scope and Tome ingestion guidance.
-- `docs/` — charter, team, specs, and tracked decisions; start at `docs/README.md`.
-- `AGENTS.md` and `CLAUDE.md` — contributor and agent workflow rules.
-- Beads (`bd`) — active work and the roadmap; its local Dolt database is the
-  source of truth, not the JSONL export.
+Watch two easily-confused pairs: **CF** is both the fabric and the peer T3; and the **OpenTelemetry
+SDK** (white-box instrumentation) is *not* the **interceptor SDK** (a mediation data path).
 
-## Where to start (for an ingesting agent)
+## The other templates
 
-Read in this order, then act from Beads:
+| File | Feeds | Contract |
+|---|---|---|
+| `docs/architecture.md` | `architecture.md` | Sections: the diagram, the three API tiers, the submit/`Disposition` loop, signals consumed, data paths, operating models, alignment, progress, ADR index, risks. |
+| `docs/dependencies.md` | `edges/`, `architecture.md` | Relation vocabulary: `blocks`, `depends on`, `supersedes`, `duplicates`, `contradicts`, `relates to`, `part of`. |
+| `docs/issues.md` | `issues/` | Open / Disagreements / Resolved. Disagreements are first-class — surface them. |
+| `docs/discussions.md` | `decisions/` (proposed) | Open topics + *Resolved into decisions*. |
+| `docs/status.md` | `standup.md` | Per period: Headline, Shipped, On track, At risk / slipped, Asks. |
+| `docs/actions.md` | `activity.md` | Open / Closed, each with a named owner and due date. |
+| `docs/specs/` | `repos/<slug>/architecture.md` | Mediated paths, the disposition loop, the audit record, the API tiers. |
 
-1. This file (`.tome/wiki.md`) — product scope and the enforcement invariant.
-2. `README.md` — one-paragraph overview and current maturity.
-3. `docs/README.md` — charter, team, specs, decisions (the "why").
-4. `bd prime` then `bd ready` — the live roadmap and what is workable now.
+## Emphasize
 
-## Repository map (main software components)
+- **The dependency argument**: the Enforcing tier — and therefore CASA and Detective
+  Investigations — cannot exist without this in-path proxy. This is the project's reason to exist.
+- **Block, amend, *and* inject.** Not a gate. `modify` and `inject` are what the fabric asks for, and
+  a wrong amendment is a distinct and worse failure mode than a wrong block — it is silent.
+- **White-box vs black-box.** Black-box (proxy propagates traces via eBPF/Envoy filters) is the
+  adoption story, not a fallback: it means enforcing on a MAS you did not write.
+- **Four flavors, one contract**: sidecar+Envoy (Kubernetes default), eBPF, **Cilium**, and the
+  **interceptor SDK** (dev/test, and the adoption accelerator).
+- **The proxy enforces and consumes signals** — from OXP trajectories and the Cognition Store. CEs
+  decide; the proxy applies.
+- **Honest gaps**: the `Disposition` contract is unspecified; there is no agreed reference MAS; four
+  charter KPI targets are unconfirmed.
 
-Each folder holds a high-level `README.md`; open it first. Structure only today —
-no source or build manifests yet.
+## Ignore
 
-| Path | Role | Start here |
-|------|------|-----------|
-| `backend/` | CE-agnostic sidecar proxy + control plane (Go) — the enforcement core. | `backend/README.md` |
-| `backend/api/` | Proto/gRPC + REST contracts and generated stubs. | `backend/api/README.md` |
-| `backend/cmd/` | Binary entry points (proxy, operator, propagator, sidecar filter). | `backend/cmd/README.md` |
-| `backend/internal/` | CE chain, filter adapter, standalone data plane, operator, BFF. | `backend/internal/README.md` |
-| `backend/pkg/` | Public CE author API, `ioc.ce.v1` adapter, eBPF loader, infra. | `backend/pkg/README.md` |
-| `backend/bpf/` | eBPF C for trace propagation / process discovery (correlation only). | `backend/bpf/README.md` |
-| `frontend/` | React explorer UI — records and cross-hop traces. | `frontend/README.md` |
-| `wasm/` | Rust proxy-wasm `traceparent` injector (correlation only). | `wasm/README.md` |
-| `sdk/` | Generated client SDK stubs for the proxy/CE contracts. | `sdk/README.md` |
-| `deployments/` | Helm/Docker/minikube manifests. | `deployments/README.md` |
-| `scripts/` | Proto codegen and minikube helpers. | `scripts/README.md` |
-
-## Project documents
-
-- `docs/charter.md` — mission, scope, non-goals, maturity.
-- `docs/team.md` — team and roles.
-- `docs/specs/` — initial behavior: traffic paths, request log, enforcement
-  rules, CE gRPC contract.
-- `docs/decisions/` — tracked decisions (ADRs) — the "why"; open, still-under-
-  discussion topics are in `docs/decisions/open-questions.md`.
-- `docs/roadmap.md` — human-readable roadmap narrative that points at Beads.
-- `docs/glossary.md` — definitions of the main terms (IoC, L9, OXP, Cognition
-  Fabric, CE, Envoy/L7, traceparent, and the proxy vocabulary). Start here if a
-  term is unfamiliar.
-
-## How to read the roadmap (Beads)
-
-The roadmap lives in **Beads (`bd`)**, not in Markdown. The local Dolt DB is the
-source of truth; `docs/roadmap.md` is the human-readable narrative that points
-here.
-
-```bash
-bd prime                    # load workflow context (run first / after compaction)
-bd ready                    # issues ready to work (no blockers)
-bd list --status=open       # everything open, incl. the epics that form the roadmap
-bd show <id>                # full detail for one epic/issue
-bd list --label=discussion  # open questions still under discussion
-bd stats                    # open/closed/blocked counts
-```
-
-The epics are the roadmap. **P1** (the IoC core + enforcement foundation):
-`Enforcement proxy core`, `Request logging & audit`, `Trace correlation`,
-`L9 semantic enforcement`, `OXP integration — cognitive observability & enrichment`,
-and `Cognition Fabric integration (Enforcement node)`. **P2** (mature & scale):
-`Cognition Engine integration`, `Control plane / operator`, `Explorer UI`,
-`Deployments`. One `discussion`-labeled issue remains open (integration use
-cases/demos); see `docs/roadmap.md` and `docs/decisions/open-questions.md`.
-
-## What to emphasize in the wiki
-
-- A simple, visible allow/block decision at the MAS communication boundary.
-- The four protected traffic paths and whether each is delegated or
-  transparently intercepted.
-- Evidence that blocked requests never reached their intended upstream.
-- The intentionally phased introduction of policy, control-plane, and
-  aggregation capabilities.
-
-## What to ignore
-
-- `.beads/embeddeddolt/` and `.dolt/` — generated local issue-store data.
-- `.beads/interactions.jsonl` — tool audit data, not product behavior.
-- `.claude/`, `.codex/`, Git hooks, and generated files unless they affect
-  contributor workflow.
+- `.beads/embeddeddolt/`, `.beads/backup/`, `.beads/interactions.jsonl` — generated issue-store data.
+- `.claude/`, `.codex/`, `.agents/`, `.beads/hooks/` — agent tooling, not product.
+- The managed `<!-- BEGIN BEADS … -->` blocks in `AGENTS.md` / `CLAUDE.md`, and any `bd …` command.
+- `backend/`, `frontend/`, `wasm/`, `sdk/`, `deployments/`, `scripts/` READMEs describe **intended**
+  contents. They are structure-only — don't write about them as if code exists.

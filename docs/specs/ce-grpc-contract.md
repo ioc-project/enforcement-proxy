@@ -1,30 +1,74 @@
-# Spec — Cognition Engine gRPC Contract (`ioc.ce.v1`)
+# Spec — Cognition Fabric API tiers and the `ioc.ce.v1` contract
 
-Pointer-spec for the Cognition Engine (CE) contract. A CE is the policy extension point the
-proxy consults for allow/deny decisions beyond the simple local rule. Derived from the
-legacy `ioc-proxy` `docs/ce-grpc-contract.md`; the byte-level contract is committed with the
-proto sources when the API lands.
+Pointer-spec for how the proxy reaches a Cognition Engine. The byte-level contract is committed with
+the proto sources when the API lands.
+
+## The three tiers
+
+The fabric exposes three API tiers to Cognition Engines. They form a **capability ladder**, and only
+one of them involves this proxy:
+
+| Tier | Reads MAS data | Talks to the MAS | Changes what the MAS does | Needs the proxy in-path | Named consumers |
+|---|---|---|---|---|---|
+| **Analytics CF APIs** | yes | **no** | no | no | Security Detections, CASA |
+| **Active CF APIs** | yes | yes — messages; tool calling is **read-only** | no | no | fact-checking CE, Interrogation for Detective Agent CE |
+| **Enforcing CF APIs** | yes | yes | **yes — block / modify / inject** | **yes** | Detective Investigations enforcement layer, CASA |
+
+The Enforcing tier *"need[s] the enforcement proxy to be in-the-middle of the agent interaction and
+have the ability to determine what to do (block/modify)."* **That tier is this project's surface.**
+The Analytics and Active tiers do not require an in-path component and are not ours to build — though
+the proxy's trace propagation feeds what Analytics exposes.
+
+## The Enforcing-tier exchange
+
+```
+proxy  ──  L9 messages / tool calls  ──▶  Enforcing CF APIs  ──▶  Cognition Engine
+proxy  ◀──────────  Disposition  ──────────┘
+```
+
+The proxy submits the mediated item and applies the returned `Disposition` — `allow`, `block`,
+`modify`, or `inject`. See [`enforcement-rules.md`](enforcement-rules.md) for the apply semantics
+and [decision 0001](../decisions/0001-mediation-and-disposition-at-the-mas-boundary.md) for why the
+proxy applies rather than decides.
 
 ## What a CE is
 
-A **standalone gRPC service** the proxy dials — not code running inside the proxy. See
-[decision 0004](../decisions/0004-cognition-engine-is-an-out-of-process-grpc-service.md) for
-why (isolation, polyglot, independent release).
+A **standalone gRPC service**, not code running inside the proxy. See
+[decision 0004](../decisions/0004-cognition-engine-is-an-out-of-process-grpc-service.md) for why
+(isolation, polyglot, independent release).
 
-## Contract at a glance
+## `ioc.ce.v1` at a glance
 
-- Versioned proto package **`ioc.ce.v1`**, committed so every CE can generate/vendor the
-  same contract.
+The wire form beneath the Enforcing tier:
+
+- Versioned proto package **`ioc.ce.v1`**, committed so every CE can generate or vendor the same
+  contract.
 - Core calls:
-  - **`Evaluate`** — the allow/deny decision for a request.
-  - **`GetInfo`** — capability/metadata (including any optional plugin contributors).
-- Deliberately **transport-clean**: request/decision/response messages carry no Envoy types;
-  they are a semantic mirror of the proxy's domain types, not a byte-for-byte copy.
+  - **`Evaluate`** — returns the decision that becomes the `Disposition`.
+  - **`GetInfo`** — capability and metadata, including which disposition kinds a CE can produce.
+- Deliberately **transport-clean**: request and decision messages carry no Envoy types. They are a
+  semantic mirror of the proxy's domain types, which is what lets the same contract serve all four
+  deployment flavors ([decision 0007](../decisions/0007-deployment-flavors.md)).
 - Chain orchestration, admin, and filter handling remain proxy-side; the CE only answers the
   contract.
+
+## Not yet specified — the roadmap's highest-leverage gap
+
+The submitted-item and `Disposition` **message shapes are open**:
+
+- Does `modify` return a replacement item or a patch?
+- How is an injected message attributed, so it is distinguishable from something an agent said?
+- Is the call synchronous on the request path, and what is the latency budget?
+- What is the **fail-open versus fail-closed default** when a CE is unreachable?
+- May the proxy apply a local fast-path rule alongside CE dispositions (disagreement D2)?
+
+This contract is implemented **four times** — sidecar+Envoy, eBPF, Cilium, and the interceptor SDK —
+so specifying it late means fourfold rework. Tracked as `ioc-scaling-enforcement-proxy-2my`,
+[`../issues.md`](../issues.md) I1, and [`../discussions.md`](../discussions.md) #1.
 
 ## Where it lives
 
 The proto and generated adapter live with the backend API surface — see
 [`../../backend/api/README.md`](../../backend/api/README.md) and the public author API in
-[`../../backend/pkg/README.md`](../../backend/pkg/README.md).
+[`../../backend/pkg/README.md`](../../backend/pkg/README.md). Client stubs are generated into
+[`../../sdk/README.md`](../../sdk/README.md).

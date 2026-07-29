@@ -21,7 +21,12 @@ This applies across all four MAS paths (client→agent, agent→LLM, A2A, agent�
 ## Consequences
 
 - A single request is followable end-to-end by trace ID, through agents, LLMs, A2A, and MCP.
-- The Wasm injector and eBPF propagator support this correlation without making enforcement
-  decisions (see [0002](0002-ebpf-and-wasm-are-correlation-only.md)).
-- How much tracing the proxy itself should emit, and how it feeds an external observability
-  stack, is an [open question](open-questions.md).
+- Correlated traces are what OXP needs to **reconstruct trajectories**, which in turn is what lets
+  a `Disposition` be about a conversation rather than an isolated message
+  (see [0001](0001-mediation-and-disposition-at-the-mas-boundary.md)).
+- The Wasm injector and eBPF propagator carry this correlation and, in the black-box operating
+  model, are the proxy's path into OXP — see
+  [0002](0002-ebpf-and-envoy-filters-propagate-traces-to-oxp.md) and
+  [0008](0008-white-box-and-black-box-operating-models.md). Neither applies a disposition.
+- Trace completeness is a measured KPI, reported separately for the white-box and black-box models
+  (see [`../charter.md`](../charter.md)).

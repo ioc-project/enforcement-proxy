@@ -1,24 +1,58 @@
-# Spec — Traffic Paths
+# Spec — Mediated Paths
 
-The initial release protects **four** in-scope MAS traffic paths. "All communication" means
-all configured, in-scope application traffic — a workload that can bypass the proxy is not
-enforced.
+What the proxy sits in the path of. "All communication" means all configured, in-scope application
+traffic — a workload that can bypass the proxy is not enforced.
+
+## What is mediated
+
+The architecture states the proxy *"mediates all L9 conversations and tool calling."* Those are the
+two **interaction classes**; the HTTP paths below are how they appear on the wire.
+
+| Class | What it is | Why it is mediated |
+|---|---|---|
+| **L9 conversations** | Semantic alignment and coordination messages between agents on a shared intent. The **L9 interaction is the unit of governance** — an `inject` disposition adds messages *into* one. | This is where misalignment happens, and where a disposition can change the outcome. |
+| **Tool calling** | An agent invoking a tool or MCP server. | Where an off-intent or unsafe action takes effect irreversibly. |
+
+## In-scope HTTP paths
 
 | # | Path | Description |
 |---|------|-------------|
-| 1 | client → agent | A caller reaching an agent. |
+| 1 | client → agent | A caller reaching an agent. Includes user interactions, which OXP also traces. |
 | 2 | agent → external LLM | An agent calling an external model provider. |
-| 3 | agent → agent (A2A) | Agent-to-agent communication. |
-| 4 | agent → MCP server | An agent calling an MCP server/tool. |
+| 3 | agent → agent (A2A) | Agent-to-agent communication; carries L9 messages. |
+| 4 | agent → MCP server | An agent calling an MCP server or tool. |
+| 5 | agent → TOOLS | Tool calling within the MAS boundary. |
 
 ## Interception modes
 
 - **Delegation (explicit)** — traffic is routed through the proxy on purpose.
-- **Transparent** — the proxy is placed beside the workload and captures traffic without the
-  caller targeting it explicitly.
+- **Transparent** — the proxy is placed beside the workload and captures traffic without the caller
+  targeting it explicitly. Required for [black-box](../glossary.md#black-box) MAS, where agents
+  cannot be reconfigured.
+
+## How the proxy gets in-path
+
+The mediated set is identical across all four deployment flavors; only the mechanism differs. See
+[decision 0007](../decisions/0007-deployment-flavors.md).
+
+| Flavor | Mechanism | Target |
+|---|---|---|
+| Sidecar + Envoy filter | Injected per-workload sidecar | Kubernetes (default) |
+| eBPF | Host-level interception | Kubernetes without sidecar injection |
+| Cilium | Cilium eBPF data plane | Cilium-standardized clusters |
+| Interceptor SDK | In-process interception of outbound calls | Development and testing |
+
+## Trace propagation alongside mediation
+
+Every mediated path also carries W3C `traceparent` so OXP can reconstruct the trajectory. Which
+component does that depends on the operating model — the application's OpenTelemetry SDK in
+[white-box](../glossary.md#white-box), or the proxy's eBPF/Envoy filters in
+[black-box](../glossary.md#black-box). See
+[decision 0002](../decisions/0002-ebpf-and-envoy-filters-propagate-traces-to-oxp.md) and
+[decision 0008](../decisions/0008-white-box-and-black-box-operating-models.md).
 
 ## Boundaries / needs design
 
-TLS interception, HTTP `CONNECT`, non-HTTP protocols, and bypass prevention are **not** yet
-covered and require explicit design before they can be claimed. See the
-[charter](../charter.md) non-goals.
+TLS interception, HTTP `CONNECT`, non-HTTP protocols, and bypass prevention are **not** covered and
+require explicit design before they can be claimed. See the
+[charter's out-of-scope list](../charter.md) and `ioc-scaling-enforcement-proxy-4fo`.

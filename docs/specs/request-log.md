@@ -1,26 +1,46 @@
 # Spec — Request Log
 
-Every intercepted in-scope request produces exactly one concise, auditable record. The log
-is the evidence that a decision was made and, for a block, that the upstream was never
-called.
+Every mediated in-scope item produces exactly one concise, auditable record. The log is the evidence
+that a `Disposition` was obtained and applied — and, for anything other than `allow`, exactly what
+the proxy changed.
 
 ## Record fields
 
 | Field | Description |
 |-------|-------------|
-| Trace ID | From the W3C `traceparent` (preserved or created at ingress). Ties hops together. |
-| Source | Where the request came from. |
+| Trace ID | From the W3C `traceparent` (preserved or created at ingress). Ties hops together into a trajectory. |
+| Source | Where the item came from. |
 | Destination | The intended upstream. |
 | Protocol / route | The protocol or route classification of the call. |
-| Outcome | `allowed` or `blocked`. |
-| Block reason | Present when the outcome is `blocked`; the reason the call was denied. |
+| Item kind | `L9 message` or `tool call`. |
+| Submitted form | The item as submitted to the Enforcing CF APIs. |
+| Disposition | `allow`, `block`, `modify`, or `inject`. |
+| Applied form | What actually took effect. Equals the submitted form on `allow`; the amended item on `modify`; absent on `block`. |
+| Injected messages | Present on `inject`: each added message, marked as fabric-origin. |
+| Reason | The reason returned with the disposition. Required on `block` and `modify`. |
+| Deciding CE | Which Cognition Engine the disposition came from. |
+| Operating model | `white-box` or `black-box` — how the trace reached OXP. |
 
 ## Requirements
 
-- One record per intercepted request.
-- For a blocked request, the record must reflect that the upstream call did **not** happen.
-- Records are queryable (per-pod via the sidecar admin API; cluster-wide via the operator
-  aggregator).
+- **One record per mediated item.**
+- On **`block`**, the record must reflect that the upstream call did **not** happen.
+- On **`modify`**, the record must carry **both** the submitted and the applied form. This is the
+  only mechanism that makes a faulty amendment detectable after the fact
+  ([`../issues.md`](../issues.md) I2), so it is a hard requirement rather than a nice-to-have.
+- On **`inject`**, every added message must be attributable to the fabric, so a reader can tell it
+  apart from something an agent said.
+- Records are **queryable** — per-pod via the sidecar admin API, cluster-wide via the operator
+  aggregator.
+- Records are a primary signal source for **OXP** cognitive observability, and must be emitted in
+  both operating models.
 
-See [decision 0003](../decisions/0003-traceparent-propagation-in-scope.md) for the trace-ID
-source and [`enforcement-rules.md`](enforcement-rules.md) for how the outcome is produced.
+## Coverage boundary
+
+The log describes items that **traversed the proxy**. It must not be read as a claim about traffic
+that did not: a workload able to bypass the proxy is unenforced and produces no record
+(`ioc-scaling-enforcement-proxy-4fo`, [`../issues.md`](../issues.md) I4). Any coverage metric
+derived from this log has to state that boundary.
+
+See [decision 0003](../decisions/0003-traceparent-propagation-in-scope.md) for the trace-ID source
+and [`enforcement-rules.md`](enforcement-rules.md) for how the disposition is produced and applied.

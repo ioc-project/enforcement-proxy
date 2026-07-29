@@ -1,0 +1,67 @@
+# 0001 — The proxy mediates L9 conversations and tool calling and applies a `Disposition`
+
+**Status:** Accepted · **Amended in place** 2026-07-29 (previously "L7 Envoy filter/proxy is the
+sole allow/block decision point")
+
+## Context
+
+The Cognition Fabric exposes three API tiers to Cognition Engines. The **Enforcing Cognition
+Fabric APIs** *"allow to block or modify tool calls, L9 messages or inject more messages in an L9
+interaction"* and — critically — *"need the enforcement proxy to be in-the-middle of the agent
+interaction and have the ability to determine what to do (block/modify)."*
+
+That is a stronger requirement than the one this ADR originally recorded. The earlier decision
+scoped the proxy to a binary allow-or-block at an Envoy L7 filter. Three things are wrong with
+that framing under the current architecture:
+
+1. **Blocking is not enough.** The fabric asks for `modify` and `inject` as well.
+2. **The proxy is not the decider.** It is in-the-middle so that *a Cognition Engine* can decide;
+   naming Envoy "the decision point" confuses mechanism with authority.
+3. **Envoy is one mechanism among several.** Mediation also has to work through eBPF, Cilium, and
+   an in-process interceptor SDK (see [0007](0007-deployment-flavors.md)).
+
+## Decision
+
+The proxy **mediates all in-scope L9 conversations and tool calling** and **applies the
+`Disposition`** it receives from the Enforcing Cognition Fabric APIs.
+
+For each mediated item:
+
+1. **Mediate** — be in the path, so the item is available before it takes effect.
+2. **Submit** the `L9 messages / tool calls` item through the Enforcing CF APIs.
+3. **Receive a `Disposition`**, one of:
+   - **allow** — forward unchanged;
+   - **block** — the upstream call or message delivery does not happen; the caller receives a
+     clear denial;
+   - **modify** — the item is amended, and the amended form is what takes effect;
+   - **inject** — one or more additional messages are added to the L9 interaction.
+4. **Apply** it. The proxy enacts the disposition and does not override it.
+5. **Record** one audit record carrying the submitted form, the disposition, the applied form, and
+   the correlating trace ID.
+
+**The proxy is mechanism, not policy.** Deciding what is acceptable belongs to the Cognition
+Engines. Whether the proxy may additionally apply a *local* fast-path rule to bound latency is
+deliberately left open — see [`../discussions.md`](../discussions.md) and disagreement D2 in
+[`../issues.md`](../issues.md).
+
+The Envoy HTTP filter remains the **default Kubernetes mechanism** for getting in-path, and a
+block is still enacted as a synchronous local `403` on the HTTP paths. It is a data-path choice,
+not the source of the decision.
+
+## Consequences
+
+- **The Enforcing tier becomes possible.** CASA and the Detective Investigations enforcement layer
+  can act on a MAS rather than only report on it. This is the project's reason to exist.
+- **The submit/`Disposition` contract is the central artifact.** It is implemented once per data
+  path — sidecar+Envoy, eBPF, Cilium, SDK — so specifying it late means fourfold rework. It is
+  currently unspecified and is the highest-leverage open item on the roadmap
+  ([`../issues.md`](../issues.md) I1).
+- **Amendment introduces a new failure mode.** A faulty `modify` or `inject` silently puts content
+  into an agent conversation that no participant said, corrupting the trajectory OXP reconstructs
+  and any CE finding built on it. The audit record must carry both submitted and applied forms so
+  every amendment is reconstructable ([`../issues.md`](../issues.md) I2).
+- **Latency is a first-order constraint.** Mediation plus a CE round-trip sits on a live
+  conversation. The fail-open versus fail-closed default must be chosen explicitly.
+- Enforcement remains HTTP/L7-scoped for now. TLS interception, HTTP `CONNECT`, and non-HTTP
+  protocols need explicit design; bypass prevention is out of scope
+  (see [`../charter.md`](../charter.md)).
