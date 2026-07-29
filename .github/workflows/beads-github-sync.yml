@@ -95,6 +95,25 @@ jobs:
           install -m 0755 /tmp/bd /usr/local/bin/bd
           bd version
 
+      - name: Authenticate git for Dolt's HTTPS remote
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          # bd's Dolt remote is `git+https://github.com/...`, cloned by a `git`
+          # subprocess into `.beads/embeddeddolt/`. actions/checkout only writes
+          # its credentials into the *repo-local* .git/config, which does not
+          # apply there — so the clone hits an interactive username prompt and
+          # dies with "could not read Username for 'https://github.com'".
+          #
+          # A --global insteadOf rewrite authenticates any git invocation from
+          # any directory, which covers both `bd bootstrap` and `bd dolt push`.
+          git config --global \
+            url."https://x-access-token:${GH_TOKEN}@github.com/".insteadOf \
+            "https://github.com/"
+          # Confirm it took, with the token redacted (Actions also masks it).
+          git config --global --get-regexp '^url\.' | sed 's#//[^@]*@#//***@#'
+
       - name: Bootstrap the Beads database from refs/dolt/data
         run: |
           set -euo pipefail
