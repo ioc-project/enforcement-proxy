@@ -16,8 +16,20 @@ name: Beads → GitHub Issues sync
 #     GitHub issue it created. That field lives in Dolt and survives into the
 #     JSONL export, so a later run updates an existing issue instead of opening
 #     a duplicate. This is ONLY true if the run pushes its state back — hence
-#     the `bd dolt push` step. `.beads/sync-state.json` is gitignored and does
-#     not travel; never rely on it here.
+#     the `bd dolt commit` + `bd dolt push` steps. `.beads/sync-state.json` is
+#     gitignored and does not travel; never rely on it here.
+#
+#     Persisting that state is the whole ballgame, and it is fragile in three
+#     ways that have each been hit or nearly hit:
+#       - `bd dolt push` writes ORDINARY GIT COMMITS to refs/dolt/data, so the
+#         runner needs a git author identity. actions/checkout does not set one.
+#       - dolt.auto-commit defaults to `off`, so writes can sit in the working
+#         set and push silently sends nothing.
+#       - both failures are invisible in the moment; you learn about them on the
+#         NEXT run, as a second copy of the entire backlog.
+#     Hence: the identity step, the explicit commit, and the check that
+#     refs/dolt/data actually moved. Verify with `git log refs/dolt/data` — the
+#     tip should be authored by github-actions[bot] after a live run.
 #
 #   * `main` is branch-protected ("changes must be made through a pull
 #     request"), so this workflow must NOT commit a refreshed `issues.jsonl`.
@@ -42,6 +54,10 @@ on:
         type: choice
         default: push
         options: [push, pull, both]
+      allow_initial_create:
+        description: "Allow a live run to CREATE issues when NO bead is linked yet (first publish only)"
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -95,6 +111,23 @@ jobs:
           install -m 0755 /tmp/bd /usr/local/bin/bd
           bd version
 
+      - name: Give git an author identity for Dolt's commits
+        run: |
+          set -euo pipefail
+          # bd stores the Dolt database in git as a blobstore, and `bd dolt push`
+          # creates REAL git commits on refs/dolt/data — inspect them with
+          # `git log refs/dolt/data` and you'll see ordinary git authors.
+          #
+          # Those commits need an identity. actions/checkout does NOT set one,
+          # and BEADS_ACTOR is a beads audit-trail actor, not a git identity —
+          # it does not substitute. Without this, `bd dolt push` cannot commit,
+          # the external_ref values assigned by this run die with the runner, and
+          # the NEXT run re-creates every GitHub issue from scratch. That is the
+          # duplicate-issue bug; do not remove this step.
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email \
+            "41898282+github-actions[bot]@users.noreply.github.com"
+
       - name: Authenticate git for Dolt's HTTPS remote
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -126,6 +159,23 @@ jobs:
           echo "--- result ---"
           bd stats
 
+      - name: Census the bootstrapped database
+        id: census
+        run: |
+          set -euo pipefail
+          # How much of the backlog does this snapshot believe is already
+          # published? `linked` counts beads carrying an external_ref. If the
+          # previous run's state persisted, this is non-zero; if it is 0 on a
+          # repo that already has synced issues, the state did NOT persist and a
+          # live run would duplicate the entire backlog.
+          total=$(bd list --all --json | jq 'length')
+          linked=$(bd list --all --json | jq '[.[] | select(.external_ref != null and .external_ref != "")] | length')
+          echo "total=$total"   >> "$GITHUB_OUTPUT"
+          echo "linked=$linked" >> "$GITHUB_OUTPUT"
+          echo "beads: $total total, $linked already linked to a GitHub issue"
+          # Remember where refs/dolt/data starts, so the push step can prove it moved.
+          echo "dolt_before=$(git ls-remote origin refs/dolt/data | cut -f1)" >> "$GITHUB_OUTPUT"
+
       - name: Show GitHub sync configuration
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -136,24 +186,38 @@ jobs:
         id: gate
         env:
           ENABLED: ${{ vars.BEADS_GITHUB_SYNC_ENABLED }}
+          LINKED: ${{ steps.census.outputs.linked }}
+          TOTAL: ${{ steps.census.outputs.total }}
         run: |
           set -euo pipefail
-          # Two independent brakes, because a live first run would open ~40
-          # issues in a shared org repo:
+          # Three independent brakes, because a live run that has lost its state
+          # opens one issue per bead (~58) in a shared org repo:
           #
           #   1. Repo variable BEADS_GITHUB_SYNC_ENABLED must be "true".
           #      Until someone sets it, every run is a dry run — including the
           #      automatic `push` trigger. Set it in
           #      Settings → Secrets and variables → Actions → Variables.
           #   2. Manual runs additionally honour the dry_run input.
+          #   3. If NO bead is linked yet, this run can only create — never
+          #      update. That is indistinguishable from "the previous run's
+          #      external_ref values were lost", which is precisely how the
+          #      backlog gets duplicated. So refuse unless a human says this
+          #      really is the first publish, via allow_initial_create.
           if [ "${ENABLED:-}" != "true" ]; then
             echo "Repo variable BEADS_GITHUB_SYNC_ENABLED is not 'true' — forcing dry run."
             echo "dry=true" >> "$GITHUB_OUTPUT"
           elif [ "${{ inputs.dry_run }}" = "true" ]; then
             echo "dry_run input set — dry run."
             echo "dry=true" >> "$GITHUB_OUTPUT"
+          elif [ "${LINKED:-0}" = "0" ] && [ "${{ inputs.allow_initial_create }}" != "true" ]; then
+            echo "::error::No bead carries an external_ref, so a live push would CREATE" \
+                 "all ${TOTAL:-?} issues. Either this is the first publish — re-run with" \
+                 "allow_initial_create = true — or the previous run failed to persist state" \
+                 "to refs/dolt/data, in which case fix that first instead of duplicating" \
+                 "the backlog. Forcing dry run."
+            echo "dry=true" >> "$GITHUB_OUTPUT"
           else
-            echo "Live sync enabled."
+            echo "Live sync enabled ($LINKED of $TOTAL beads already linked)."
             echo "dry=false" >> "$GITHUB_OUTPUT"
           fi
 
@@ -190,10 +254,34 @@ jobs:
         # Without this, the external_ref values bd just assigned are discarded
         # with the runner and the next run opens duplicate issues.
         if: steps.sync.outputs.changed == 'true'
+        env:
+          BEFORE: ${{ steps.census.outputs.dolt_before }}
         run: |
           set -euo pipefail
+
+          # `bd dolt push` pushes COMMITS. dolt.auto-commit defaults to `off`, so
+          # the external_ref writes may still be sitting in the working set — in
+          # which case push has nothing to send and exits 0, silently losing the
+          # state. Commit explicitly first. Tolerate "nothing to commit".
+          bd dolt commit -m "github sync: link beads to GitHub issues [skip ci]" || \
+            echo "note: bd dolt commit reported nothing to commit"
+
           bd dolt push
-          echo "Pushed Dolt state; refresh the JSONL locally with 'bd export'." >> "$GITHUB_STEP_SUMMARY"
+
+          # Prove it landed. A silent no-op here is the duplicate-issue bug, and
+          # it is far cheaper to fail this job than to discover it as 58 new
+          # issues on the next run.
+          after=$(git ls-remote origin refs/dolt/data | cut -f1)
+          echo "refs/dolt/data: ${BEFORE:-<none>} -> ${after:-<none>}"
+          if [ -z "$after" ] || [ "$after" = "${BEFORE:-}" ]; then
+            echo "::error::bd dolt push did not advance refs/dolt/data, so the" \
+                 "external_ref values from this run are LOST. The next run will" \
+                 "re-create every issue it just created. Check the git identity and" \
+                 "Dolt remote configuration before re-running."
+            exit 1
+          fi
+          echo "Pushed Dolt state ($after); refresh the JSONL locally with 'bd export'." \
+            >> "$GITHUB_STEP_SUMMARY"
 
       - name: Summarize
         if: always()
@@ -204,6 +292,7 @@ jobs:
             echo "- direction: \`${{ inputs.direction || 'push' }}\`"
             echo "- dry run: \`${{ steps.gate.outputs.dry }}\`"
             echo "- bd: \`${BD_VERSION}\`"
+            echo "- beads linked to an issue on entry: \`${{ steps.census.outputs.linked }}\` of \`${{ steps.census.outputs.total }}\`"
             if [ "${{ steps.gate.outputs.dry }}" = "true" ]; then
               echo "- to enable live syncing, set repo variable \`BEADS_GITHUB_SYNC_ENABLED=true\`"
             fi
