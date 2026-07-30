@@ -52,7 +52,7 @@ The wire form beneath the Enforcing tier:
   - **`Evaluate`** — returns the decision that becomes the `Disposition`.
   - **`GetInfo`** — capability and metadata, including which disposition kinds a CE can produce.
 - Deliberately **transport-clean**: request and decision messages carry no Envoy types. They are a
-  semantic mirror of the proxy's domain types, which is what lets the same contract serve all four
+  semantic mirror of the proxy's domain types, which is what lets the same contract serve all five
   deployment flavors ([decision 0007](../decisions/0007-deployment-flavors.md)).
 - Chain orchestration, admin, and filter handling remain proxy-side; the CE only answers the
   contract.
@@ -75,8 +75,8 @@ populating it before a CE is invoked. Decided 2026-07-30 against `specs/architec
 `ioc-scaling-enforcement-proxy-m5z`, and is a hard input to
 `ioc-scaling-enforcement-proxy-2my.1`.
 
-This contract is implemented **four times** — sidecar+Envoy, eBPF, Cilium, and the interceptor SDK —
-so specifying it late means fourfold rework. Tracked as `ioc-scaling-enforcement-proxy-2my`,
+This contract is implemented **five times** — sidecar+Envoy, eBPF, Cilium, the container supervisor,
+and the interceptor SDK — so specifying it late means fivefold rework. Tracked as `ioc-scaling-enforcement-proxy-2my`,
 `ioc-scaling-enforcement-proxy-2my`.
 
 ## Where it lives

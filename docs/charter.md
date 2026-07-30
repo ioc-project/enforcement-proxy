@@ -77,6 +77,11 @@ contract and no fabric read path. Detail in [`architecture.md`](architecture.md)
 - **Kubernetes as the primary target.** Default flavor: sidecar + Envoy Go HTTP filter; also eBPF and
   a **dedicated Cilium flavor**. Traffic arrives **transparently or by delegation**; transparent is
   required for black-box MAS.
+- **A container-supervisor flavor for MAS that run without Kubernetes** — compose on a single host,
+  edge, air-gapped, design-partner evaluation. A supervisor runs as PID 1 inside the agent's
+  container, owns the agent process, and mediates it. It costs an **image change rather than a code
+  change**, which keeps the workload black-box while asking only that the image be rebuildable, and
+  it is one binary for a MAS of any language mix.
 - **The CF Tracing contract** — emit correlated traces per mediated interaction into CF ingestion over
   `ioc.cf.tracing.v1`, emit-only, in both operating models. CF owns ingestion and trajectory
   reconstruction; we do not.
@@ -227,7 +232,9 @@ first-order engineering concerns, and the evidence record is what makes all thre
   work would then serve observability rather than control.
 - **Split** if the data paths diverge enough to warrant separate teams: the Kubernetes flavors
   (sidecar, Envoy, eBPF, Cilium) are an infrastructure problem; the interceptor SDK is a
-  developer-experience problem with per-language cost.
+  developer-experience problem with per-language cost. The container supervisor sits with the
+  infrastructure group — it is the same mediation core packaged as an entrypoint rather than a
+  sidecar.
 - **Succeed** when a CE blocks, modifies, or injects into a live L9 interaction in a production MAS
   the team does not own, the change takes effect, and the exchange is reconstructable end-to-end
   from what we emitted into CF.

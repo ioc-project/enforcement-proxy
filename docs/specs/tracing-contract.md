@@ -87,7 +87,7 @@ contract; emit-only stands, and the proxy gains no read surface here. See
 [`ce-grpc-contract.md`](ce-grpc-contract.md).
 
 Tracked as `ioc-scaling-enforcement-proxy-3dz.2`. Like the Enforcement contract, this one is
-implemented **four times** — specifying it late means fourfold rework.
+implemented **five times** — specifying it late means fivefold rework.
 
 ## Where it lives
 

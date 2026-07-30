@@ -39,7 +39,7 @@ it: the whole L9 message or tool call has to be in hand for `modify` to be possi
 
 ## How the proxy gets in-path
 
-The mediated set is identical across all four deployment flavors; only the mechanism differs. See
+The mediated set is identical across all five deployment flavors; only the mechanism differs. See
 [decision 0007](../decisions/0007-deployment-flavors.md).
 
 | Flavor | Mechanism | Target |
@@ -47,7 +47,14 @@ The mediated set is identical across all four deployment flavors; only the mecha
 | Sidecar + Envoy filter | Injected per-workload sidecar | Kubernetes (default) |
 | eBPF | Host-level interception | Kubernetes without sidecar injection |
 | Cilium | Cilium eBPF data plane | Cilium-standardized clusters |
+| Container supervisor | PID 1 inside the agent's container, owning and mediating the agent process | Containerized MAS without Kubernetes |
 | Interceptor SDK | In-process interception of outbound calls | Development and testing |
+
+The container-supervisor flavor is the one place where **which interception mode applies is still
+open**: setting proxy environment variables for the child is delegation and a client library may
+ignore it, while redirecting inside the container's network namespace is transparent and cannot be
+bypassed. Since a workload that can bypass the proxy is not enforced, this is a shipping question,
+not a tuning one — `ioc-scaling-enforcement-proxy-df5.1`.
 
 ## Trace propagation alongside mediation
 

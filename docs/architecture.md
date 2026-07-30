@@ -120,7 +120,7 @@ Two independent questions: *how traffic reaches the proxy*, and *what mechanism 
   targeting it. **Required for black-box MAS**, where agents cannot be reconfigured, which makes it
   the default rather than the exotic case.
 
-**What mechanism it is** — four deployment flavors. Both contracts are identical across every one:
+**What mechanism it is** — five deployment flavors. Both contracts are identical across every one:
 same `Disposition` semantics, same `ioc.cf.tracing.v1` emit.
 
 | Flavor | Mediation mechanism | Trace propagation | Target |
@@ -128,13 +128,18 @@ same `Disposition` semantics, same `ioc.cf.tracing.v1` emit.
 | **Sidecar + Envoy filter** *(default)* | Injected per-workload sidecar running an Envoy Go HTTP filter | Envoy filter preserves/creates/forwards `traceparent`; Wasm injector adds a missing one | Kubernetes — the primary production target |
 | **eBPF** | Host-level interception and process discovery | eBPF propagates W3C trace context across workloads | Kubernetes, where sidecar injection is unwanted |
 | **Cilium** | Cilium's eBPF data plane as the interception point | Cilium-native flow visibility into CF ingestion | Clusters standardized on Cilium |
+| **Container supervisor** | A supervisor running as PID 1 inside the agent's container, spawning and owning the agent process and mediating its traffic | Supervisor creates/forwards `traceparent` at the container boundary | Containerized MAS **without** Kubernetes — compose, single host, edge |
 | **Interceptor SDK** | In-process interception of outbound calls | In-process `traceparent` propagation | Development, testing, notebooks, demos |
 
 **Kubernetes is the primary target** because that is where production MAS deployments run. The
 **Cilium flavor** is a first-class target, not a variant of the eBPF path — it trades a per-workload
-sidecar for enforcement as a property of the cluster data plane. The **interceptor SDK** replaces
-the sidecar, Envoy filter, and eBPF entirely for development and testing; because it collapses
-first-time setup to an import, it is also the project's **adoption accelerator**. See
+sidecar for enforcement as a property of the cluster data plane. The **container supervisor** is the
+no-Kubernetes production path: it costs an **image change rather than a code change**, so the
+workload stays black-box, and because it owns PID 1 it owns the child's environment, lifetime, and
+network namespace — the strongest non-bypass position short of a cluster data plane. Its price is
+that the image must be rebuildable or rebaseable. The **interceptor SDK** replaces the sidecar, Envoy
+filter, and eBPF entirely for development and testing; because it collapses first-time setup to an
+import, it is also the project's **adoption accelerator**. See
 [ADR 0007](decisions/0007-deployment-flavors.md) and
 [`specs/traffic-paths.md`](specs/traffic-paths.md) for the five in-scope HTTP paths.
 
@@ -237,7 +242,7 @@ non-bypassability in gray-box MAS, and Cilium mediation scope.
 | `frontend/` | React explorer UI — evidence records and cross-hop traces |
 | `wasm/` | Rust proxy-wasm `traceparent` injector |
 | `sdk/` | The interceptor SDK data path, plus generated client stubs |
-| `deployments/` | Helm, Docker, minikube manifests; the Cilium flavor |
+| `deployments/` | Helm, Docker, minikube manifests; the Cilium flavor; container-supervisor base images and compose examples |
 | `scripts/` | Proto codegen and cluster helpers |
 
 Each folder holds a README describing its intended contents. All are structure-only today.

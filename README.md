@@ -29,12 +29,13 @@ on 2026-12-15** — see [`docs/roadmap.md`](docs/roadmap.md).
   into **CF ingestion** and gets back only an `IngestAck`. Both are outbound; the proxy has no
   inbound contract and no fabric read path. It does not talk to OXP — see
   [ADR 0009](docs/decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md).
-- **Kubernetes first, four flavors.** Sidecar + Envoy filter is the default, since most production MAS
-  deployments run on Kubernetes. Also **eBPF**, a dedicated **Cilium** flavor, and an in-process
-  **interceptor SDK** for development and testing — the adoption accelerator, because it reduces a
-  first encounter with enforcement to an import. All four implement the same `Disposition` contract.
-  Traffic reaches the proxy **transparently or by delegation**; transparent is what black-box MAS
-  requires.
+- **Kubernetes first, five flavors.** Sidecar + Envoy filter is the default, since most production MAS
+  deployments run on Kubernetes. Also **eBPF**, a dedicated **Cilium** flavor, a **container
+  supervisor** that runs as PID 1 inside the agent's container for MAS deployed without Kubernetes,
+  and an in-process **interceptor SDK** for development and testing — the adoption accelerator,
+  because it reduces a first encounter with enforcement to an import. All five implement the same
+  `Disposition` contract. Traffic reaches the proxy **transparently or by delegation**; transparent is
+  what black-box MAS requires.
 - **One tier of three needs us.** *Analytics* is read-only and *Active* can talk to the MAS but not
   change it; **Enforcing** can block, modify, and inject, and is the only tier requiring an in-path
   component. That is the whole reason this project exists — the other two are not ours to build.
@@ -54,7 +55,7 @@ on 2026-12-15** — see [`docs/roadmap.md`](docs/roadmap.md).
 ## Repository layout
 
 - `backend/`, `frontend/`, `wasm/`, `sdk/` (the interceptor SDK data path), `deployments/` (including
-  the Cilium flavor), `scripts/` — the main software components.
+  the Cilium flavor and the container-supervisor images), `scripts/` — the main software components.
   Each has a README describing its intended role; all are structure-only today. Start with
   [`backend/README.md`](backend/README.md).
 - [`docs/`](docs/README.md) — charter, architecture, roadmap, specs, decisions, and the rest of the

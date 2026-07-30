@@ -8,7 +8,7 @@ generated client stubs for the proxy and Cognition Fabric contracts.
 
 ## Role
 
-### The interceptor SDK — the fourth deployment flavor
+### The interceptor SDK — the fifth deployment flavor
 
 An in-process data path that **replaces the sidecar, Envoy filter, and eBPF entirely**: it
 intercepts the workload's outbound calls, submits each mediated L9 message or tool call over
@@ -24,7 +24,9 @@ how design partners and demos will meet the proxy first.
 Its limits are stated plainly rather than hidden:
 
 - **Cooperative, not gray-box.** It requires the workload to adopt it, so it cannot serve the
-  black-box MAS IoC targets. That is what the cluster flavors are for.
+  black-box MAS IoC targets. That is what the cluster flavors are for — and, where there is no
+  cluster, the **container supervisor**, which gets the same no-Kubernetes reach for an image change
+  instead of a code change ([ADR 0007](../docs/decisions/0007-deployment-flavors.md)).
 - **One implementation per language.** Python first; a second language is a deliberate investment
   decision. Its standing as tooling versus product is tracked by
   `ioc-scaling-enforcement-proxy-p6g`.

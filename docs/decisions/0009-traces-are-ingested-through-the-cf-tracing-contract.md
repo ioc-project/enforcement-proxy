@@ -83,9 +83,11 @@ from a status pointer, so existing references still resolve.
 - **The `3dz` epic is rescoped** from *OXP integration* to *CF trace ingestion*, and specifying
   `ioc.cf.tracing.v1` becomes a deliverable that gates black-box propagation
   (`ioc-scaling-enforcement-proxy-3dz.2` blocks `ioc-scaling-enforcement-proxy-9xf.1`).
-- **Two contracts implemented four times each.** The fourfold-rework argument that makes the
+- **Two contracts implemented once per deployment flavor.** The rework argument that makes the
   Enforcement contract urgent applies to the Tracing contract as well: sidecar+Envoy, eBPF, Cilium,
-  and the interceptor SDK all emit.
+  the container supervisor, and the interceptor SDK all emit. **Amended 2026-07-30** — this read
+  *"four times each"* until ADR 0007 gained a fifth flavor; the count is now five, and the argument is
+  unchanged and stronger.
 - **The Cognition Store ownership question narrows.** It was framed as "CF or OXP?"
   (`ioc-scaling-enforcement-proxy-ezb`); with ingestion and trajectory reconstruction now CF
   surfaces, the remaining question is which CF surface, not which team.

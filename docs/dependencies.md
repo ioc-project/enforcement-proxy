@@ -114,7 +114,7 @@ Generate roadmap-level dependency views from open epics and their `blocks` / `su
 dependencies. Generate feature-level dependency views from task rows. The dependencies to preserve in
 prose are the **two contract bottlenecks**: every data path implements the same submit /
 `Disposition` contract (`ioc.ce.v1`) *and* the same trace-emit contract (`ioc.cf.tracing.v1`), so
-both are fourfold rework if specified late.
+both are fivefold rework if specified late — one per deployment flavor.
 
 ## Open Questions
 

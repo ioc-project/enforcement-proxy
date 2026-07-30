@@ -39,7 +39,7 @@ Read `.beads/issues.jsonl` and select only rows with `issue_type: epic`.
 |---|---|---|
 | Sep 2026 | Cognition Engine integration | Specify the Enforcing CF API contract (`ioc.ce.v1`). This is the highest-leverage dependency because every data path implements it. |
 | Oct 2026 | Trace correlation; CF Tracing contract; Control plane / operator; Request logging & audit | Make mediated traffic traceable, deployable, and reconstructable. The Tracing contract (`ioc.cf.tracing.v1`) lands here because black-box propagation has no emit target until it does. |
-| Nov 2026 | Enforcement proxy core; CF trace ingestion; Interceptor SDK; Cilium flavor | Prove the core mediate-submit-apply loop across the main deployment flavors and the ingestion path. |
+| Nov 2026 | Enforcement proxy core; CF trace ingestion; Interceptor SDK; Cilium flavor; Container supervisor flavor | Prove the core mediate-submit-apply loop across the main deployment flavors and the ingestion path. |
 | Early Dec 2026 | Integration and demo hardening | Stabilize the end-to-end prototype pieces against the epic acceptance conditions. |
 | **2026-12-15** | Integrated prototype + demo | Run the Kubernetes MAS demo with at least one CE exercising block, modify, and inject. |
 
@@ -55,10 +55,11 @@ Read `.beads/issues.jsonl` and select only rows with `issue_type: epic`.
 | P1 | CF trace ingestion - the Tracing contract (`ioc.cf.tracing.v1`) | Rafael | `ioc-scaling-enforcement-proxy-3dz` | 2026-11-20 | Open | Specify the emit-only Tracing contract and emit correlated traces into CF ingestion in both operating models. Replaces the retired *OXP integration* framing ([ADR 0009](decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md)). |
 | P1 | Interceptor SDK data path | Jean | `ioc-scaling-enforcement-proxy-ifh` | 2026-11-20 | Open | Provide the cooperative dev/test path and adoption accelerator with the same `Disposition` contract. |
 | P1 | Cilium flavor | Jean | `ioc-scaling-enforcement-proxy-edg` | 2026-11-27 | Open | Scope and prove the Cilium-based deployment flavor for clusters standardized on Cilium. |
+| P1 | Container supervisor flavor | Jean | `ioc-scaling-enforcement-proxy-df5` | 2026-11-27 | Open | Bring a containerized MAS running without Kubernetes under the same `Disposition` contract, via a supervisor owning PID 1 in the agent's container. Interception mode (delegated vs transparent) is open — `df5.1`. |
 | P1 | Cognition Fabric integration (Enforcement node) | Jean | `ioc-scaling-enforcement-proxy-hck` | 2026-12-15 | Open | Be a fabric citizen: both CF contracts accepted by the CF T3, evidence reconstructable end-to-end, and no fabric read path. Rescoped 2026-07-30 from "consume Cognition Store and CF collective context". |
 | P1 | L9 semantic enforcement | Corentin | `ioc-scaling-enforcement-proxy-fm0` | 2026-12-15 | Open | Carry dispositions over whole L9 interactions, not only isolated messages. |
 | P2 | Explorer UI (frontend) | Jean | `ioc-scaling-enforcement-proxy-3sm` | 2026-12-15 | Open | Show mediated items, traces, and exactly what each disposition changed. |
-| P2 | Deployments | Jean | `ioc-scaling-enforcement-proxy-vpf` | 2026-12-15 | Open | Package sidecar+Envoy, Cilium, eBPF, explorer, and SDK distribution paths. |
+| P2 | Deployments | Jean | `ioc-scaling-enforcement-proxy-vpf` | 2026-12-15 | Open | Package sidecar+Envoy, Cilium, eBPF, explorer, the container-supervisor base image, and SDK distribution paths. |
 | P2 | Reference demo - cognition-level guardrails on a MAS | Jean | `ioc-scaling-enforcement-proxy-58t` | 2026-12-15 | Open | Provide the small MAS demo vehicle for cognition-level guardrails. |
 
 ## Critical Path

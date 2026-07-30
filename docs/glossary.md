@@ -163,6 +163,19 @@ Known internally as [GATS](#gats).
 Observing a MAS's cognitive communication — fed by trace correlation and the audit record, emitted to
 [CF ingestion](#cf-ingestion), and consumed by the fabric and L9.
 
+## Container supervisor
+
+A [deployment flavor](#deployment-flavor) for MAS components packaged as Docker/OCI containers and
+run **without Kubernetes**. A supervisor process runs as **PID 1 inside the agent's container**,
+spawns and owns the agent process, and mediates its traffic. It costs an **image change rather than a
+code change**, so the workload stays [black-box](#black-box) — unlike the
+[interceptor SDK](#interceptor-sdk), which needs the application to import it — but it does require
+the adopter to control the image. Owning PID 1 means owning the child's environment, lifetime, and
+network namespace, which is what makes non-bypass enforceable rather than merely configured. One
+binary regardless of the agent's language, so it carries none of the SDK's per-language cost. Whether
+it intercepts by delegation or transparently is open — see
+[ADR 0007](decisions/0007-deployment-flavors.md) and `ioc-scaling-enforcement-proxy-df5.1`.
+
 ## Delegation vs transparent interception
 
 The two ways traffic reaches the proxy, and a first-class architecture dimension independent of the
@@ -181,7 +194,7 @@ consumes the Active tier.
 
 **The core enforcement contract.** The verdict the [Enforcing Cognition Fabric APIs](#enforcing-cognition-fabric-apis)
 return to the proxy for a submitted L9 message or tool call. One of **allow**, **block**,
-**modify**, or **inject**. The proxy applies it and does not override it. Identical across all four
+**modify**, or **inject**. The proxy applies it and does not override it. Identical across all five
 [deployment flavors](#deployment-flavor). See
 [ADR 0001](decisions/0001-mediation-and-disposition-at-the-mas-boundary.md).
 
@@ -191,9 +204,10 @@ The versioned SQL database backing [Beads](#beads) (`bd dolt push` / `pull`).
 
 ## Deployment flavor
 
-One of the four ways the proxy gets into the path, all implementing the same `Disposition`
-contract: **sidecar + Envoy filter** (the Kubernetes default), **eBPF**, **[Cilium](#cilium)**, and
-the **[interceptor SDK](#interceptor-sdk)**. See [ADR 0007](decisions/0007-deployment-flavors.md).
+One of the five ways the proxy gets into the path, all implementing the same `Disposition`
+contract: **sidecar + Envoy filter** (the Kubernetes default), **eBPF**, **[Cilium](#cilium)**, the
+**[container supervisor](#container-supervisor)**, and the
+**[interceptor SDK](#interceptor-sdk)**. See [ADR 0007](decisions/0007-deployment-flavors.md).
 
 ## eBPF propagator
 
@@ -369,7 +383,9 @@ The default Kubernetes deployment flavor.
 
 ## Standalone proxy
 
-A plain Go HTTP reverse-proxy data plane for local development, without Envoy.
+A plain Go HTTP reverse-proxy data plane without Envoy. Originally a local-development convenience;
+since ADR 0007 gained the [container supervisor](#container-supervisor) flavor it is also the
+mediation core that flavor packages as a container entrypoint.
 
 ## T3
 

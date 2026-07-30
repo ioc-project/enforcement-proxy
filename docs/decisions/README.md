@@ -24,7 +24,7 @@ ones they replace rather than editing history.
 | [0004](0004-cognition-engine-is-an-out-of-process-grpc-service.md) | The Cognition Engine is an out-of-process gRPC service reached through the Enforcing tier | Accepted |
 | [0005](0005-enforcement-node-of-the-ioc-cognition-fabric.md) | The proxy is the Enforcement node of the IoC Cognition Fabric (L9 + OXP core) | Accepted (amended 2026-07-29) |
 | [0006](0006-initial-project-structure.md) | Initial project structure mirrors the legacy layout as a README-first skeleton | Accepted |
-| [0007](0007-deployment-flavors.md) | Four deployment flavors — sidecar+Envoy, eBPF, Cilium, interceptor SDK — one `Disposition` contract | Accepted |
+| [0007](0007-deployment-flavors.md) | Five deployment flavors — sidecar+Envoy, eBPF, Cilium, container supervisor, interceptor SDK — one `Disposition` contract | Accepted |
 | [0008](0008-white-box-and-black-box-operating-models.md) | White-box (OTel SDK) and black-box (eBPF/Envoy propagation) operating models are both supported | Accepted (amended 2026-07-29) |
 | [0009](0009-traces-are-ingested-through-the-cf-tracing-contract.md) | Traces are ingested through the CF Tracing contract (`ioc.cf.tracing.v1`), not sent to OXP | Accepted — supersedes 0002 (consequences amended 2026-07-30) |
 

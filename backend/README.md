@@ -13,8 +13,9 @@ correlation, and Kubernetes integration live.
 - **Data plane** — **mediate** in-scope MAS traffic: buffer each L9 message or tool
   call, submit it to the Enforcing CF APIs, and **apply the returned `Disposition`**
   (`allow` / `block` / `modify` / `inject`). Runs as an Envoy Go HTTP filter (`.so`) or
-  as a standalone Go reverse proxy for local development, and shares one mediation
-  abstraction with the eBPF, Cilium, and interceptor-SDK flavors
+  as a standalone Go reverse proxy — the latter both for local development and, wrapped in
+  a PID-1 process supervisor, as the **container-supervisor flavor**'s entrypoint. Shares one
+  mediation abstraction with the eBPF, Cilium, container-supervisor, and interceptor-SDK flavors
   ([ADR 0007](../docs/decisions/0007-deployment-flavors.md)).
 - **Control plane** — a Kubernetes operator that discovers MAS application ports,
   injects the sidecar/EnvoyFilter, and serves an aggregator API for captured records.

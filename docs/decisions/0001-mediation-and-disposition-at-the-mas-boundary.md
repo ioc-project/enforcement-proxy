@@ -53,7 +53,8 @@ not the source of the decision.
 - **The Enforcing tier becomes possible.** CASA and the Detective Investigations enforcement layer
   can act on a MAS rather than only report on it. This is the project's reason to exist.
 - **The submit/`Disposition` contract is the central artifact.** It is implemented once per data
-  path — sidecar+Envoy, eBPF, Cilium, SDK — so specifying it late means fourfold rework. It is
+  path — sidecar+Envoy, eBPF, Cilium, container supervisor, SDK — so specifying it late means
+  fivefold rework (*"fourfold" until ADR 0007 gained a fifth flavor, amended 2026-07-30*). It is
   currently unspecified and is the highest-leverage open item on the roadmap
   (`ioc-scaling-enforcement-proxy-2my`).
 - **Amendment introduces a new failure mode.** A faulty `modify` or `inject` silently puts content
