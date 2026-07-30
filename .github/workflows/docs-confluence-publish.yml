@@ -1,0 +1,80 @@
+name: Docs → Confluence publish
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Plan the Confluence sync without creating or updating pages"
+        type: boolean
+        default: true
+      skip_generated_kind:
+        description: "Skip docs marked '<!-- kind: generated ... -->'"
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths:
+      - "docs/**/*.md"
+      - "scripts/publish_docs_to_confluence.py"
+      - ".github/workflows/docs-confluence-publish.yml"
+
+concurrency:
+  group: docs-confluence-publish
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Check Confluence configuration
+        id: config
+        env:
+          CONFLUENCE_SPACE_URL: ${{ vars.CONFLUENCE_SPACE_URL }}
+          # Prefer an Actions secret. vars.CONFLUENCE_API_KEY is supported only
+          # for the "user-crafted key" flow where the value is already scoped.
+          CONFLUENCE_API_KEY: ${{ secrets.CONFLUENCE_API_KEY || vars.CONFLUENCE_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CONFLUENCE_SPACE_URL:-}" ]; then
+            echo "::notice::Repository variable CONFLUENCE_SPACE_URL is not set; skipping publish."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ -z "${CONFLUENCE_API_KEY:-}" ]; then
+            echo "::notice::Repository secret or variable CONFLUENCE_API_KEY is not set; skipping publish."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+
+      - name: Publish docs to Confluence
+        if: steps.config.outputs.configured == 'true'
+        env:
+          CONFLUENCE_SPACE_URL: ${{ vars.CONFLUENCE_SPACE_URL }}
+          CONFLUENCE_API_KEY: ${{ secrets.CONFLUENCE_API_KEY || vars.CONFLUENCE_API_KEY }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
+          SKIP_GENERATED_KIND: ${{ github.event_name == 'workflow_dispatch' && inputs.skip_generated_kind || 'false' }}
+          SOURCE_BASE: ${{ github.server_url }}/${{ github.repository }}/blob/${{ github.sha }}
+        run: |
+          set -euo pipefail
+          args=()
+          if [ "${DRY_RUN}" = "true" ]; then
+            args+=(--dry-run)
+          fi
+          if [ "${SKIP_GENERATED_KIND}" = "true" ]; then
+            args+=(--skip-generated-kind)
+          fi
+
+          python3 scripts/publish_docs_to_confluence.py \
+            --space-url "$CONFLUENCE_SPACE_URL" \
+            --api-key "$CONFLUENCE_API_KEY" \
+            --source-base "$SOURCE_BASE" \
+            "${args[@]}"
