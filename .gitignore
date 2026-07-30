@@ -2,5 +2,6 @@
 # Beads / Dolt files (added by bd init)
 .dolt/
 *.db
+__pycache__/
 .beads-credential-key
 .beads/proxieddb/
