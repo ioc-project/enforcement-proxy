@@ -82,9 +82,27 @@ def authorization_header(api_key: str) -> str:
     if re.match(r"^(basic|bearer)\s+", token, flags=re.IGNORECASE):
         return token
     if ":" in token:
-        encoded = base64.b64encode(token.encode("utf-8")).decode("ascii")
-        return f"Basic {encoded}"
+        return basic_auth_header(token.encode("utf-8"))
+    decoded = maybe_base64_decode(token)
+    if decoded and b":" in decoded:
+        return basic_auth_header(decoded)
     return f"Bearer {token}"
+
+
+def basic_auth_header(value: bytes) -> str:
+    encoded = base64.b64encode(value).decode("ascii")
+    return f"Basic {encoded}"
+
+
+def maybe_base64_decode(value: str) -> bytes | None:
+    compact = re.sub(r"\s+", "", value)
+    if not compact:
+        return None
+    padded = compact + ("=" * (-len(compact) % 4))
+    try:
+        return base64.b64decode(padded, validate=True)
+    except ValueError:
+        return None
 
 
 class ConfluenceClient:
@@ -157,7 +175,20 @@ class ConfluenceClient:
             )
 
         quoted_key = urllib.parse.quote(self.target.key, safe="")
-        self.legacy_get_json(f"/space/{quoted_key}", {"expand": "homepage"})
+        try:
+            self.legacy_get_json(f"/space/{quoted_key}", {"expand": "homepage"})
+        except ConfluenceHTTPError as exc:
+            if exc.status in {401, 403}:
+                raise RuntimeError(
+                    "Confluence rejected the configured credentials. "
+                    "Set CONFLUENCE_API_KEY to one of: "
+                    "'email@example.com:atlassian_api_token', "
+                    "'Basic <base64(email@example.com:atlassian_api_token)>', "
+                    "a raw base64-encoded 'email@example.com:atlassian_api_token', "
+                    "or 'Bearer <oauth_access_token>'. The publishing user must also "
+                    f"have access to the {self.target.key!r} Confluence space."
+                ) from exc
+            raise
         return "v1", self.target.key
 
     def get_v2_space_id(self) -> str:
