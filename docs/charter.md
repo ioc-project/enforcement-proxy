@@ -103,6 +103,12 @@ contract and no fabric read path. Detail in [`architecture.md`](architecture.md)
 - **Evidence** — one auditable, trace-correlated record per mediated interaction: submitted form,
   disposition, applied form.
 
+**In scope is not the same as in December.** Everything above is committed scope, but the flavors are
+sequenced. The **December 2026 prototype carries two**: Kubernetes (sidecar + Envoy) and the container
+supervisor. **SLIM and Cilium are January 2027.** The **interceptor SDK path is planned but
+unscheduled.** Read [`roadmap.md`](roadmap.md) for the dated version; nothing here is descoped
+(2026-07-30 rebaseline).
+
 **Out of scope**
 
 - **Authoring Cognition Engines** — CASA, Security Detections, Security Investigations, and the
@@ -192,7 +198,7 @@ demos and partner use cases prove these KPIs is an open discussion
 | **Disposition fidelity** — % of returned dispositions correctly applied, including `modify` and `inject`, verified against the audit record | 0% | 100% on the demo scenario; no silent failures | Dec 2026 |
 | **Added latency on the enforcement path** — p95 overhead of buffering, mediation, and one CE disposition | 0 (nothing in path) | _(confirm with Area leads)_ | Dec 2026 |
 | **Trace completeness in CF** — % of mediated interactions arriving at CF ingestion correlated end-to-end, reported separately per operating model | 0% | ≥95% black-box, 100% white-box, in the reference MAS | Dec 2026 |
-| **Time to first enforcement** — elapsed time for a new adopter to reach a mediated interaction with a disposition applied, via the SDK path | n/a | under 30 minutes from a clean checkout | Dec 2026 |
+| **Time to first enforcement** — elapsed time for a new adopter to reach a mediated interaction with a disposition applied, via the SDK path | n/a | under 30 minutes from a clean checkout | **Not Dec 2026** — this metric rides the interceptor SDK (`ifh`), unscheduled since 2026-07-30. Until it has a date, the fastest December path is rebasing an agent image onto the container supervisor (`df5`), which is not measured against the 30-minute target |
 | **Enforcing-tier consumers** — distinct CEs exercising block / modify / inject in an integration environment | 0 | ≥1 (target: CASA or Detective Investigations) | Dec 2026 |
 
 Targets marked _(confirm)_ are owned by Area leads (`ioc-scaling-enforcement-proxy-j5d`). The route

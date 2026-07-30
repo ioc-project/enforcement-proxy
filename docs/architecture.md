@@ -132,6 +132,13 @@ same `Disposition` semantics, same `ioc.cf.tracing.v1` emit.
 | **Interceptor SDK** | In-process interception of outbound calls | In-process `traceparent` propagation | Development, testing, notebooks, demos |
 | **SLIM mediation endpoint** | A first-class SLIM application that terminates sessions on both sides and relays, moderating the governed channels | `traceparent` in SLIM message metadata, plus the L9 episode URN | MAS communicating over SLIM — L9 group episodes, A2A over SLIMRPC, MCP over SLIM |
 
+All six are architecture of record; they are not all December. **Sidecar + Envoy** and the **container
+supervisor** are the two flavors in the December 2026 prototype, **Cilium** and the **SLIM mediation
+endpoint** are dated January 2027, and the **interceptor SDK** is unscheduled — see
+[`roadmap.md`](roadmap.md). What makes that sequencing safe is the shared mediation abstraction
+(`ioc-scaling-enforcement-proxy-8pu`): the later flavors must reuse the core's submit-and-apply rather
+than reimplement it, which means the abstraction has to be right by the supervisor, not by Cilium.
+
 **Kubernetes is the primary target** because that is where production MAS deployments run. The
 **Cilium flavor** is a first-class target, not a variant of the eBPF path — it trades a per-workload
 sidecar for enforcement as a property of the cluster data plane. The **container supervisor** is the

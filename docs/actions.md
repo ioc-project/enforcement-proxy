@@ -33,8 +33,12 @@ bd blocked --json
 | P1 | Specify the CF Tracing contract (`ioc.cf.tracing.v1`) | Jean | `ioc-scaling-enforcement-proxy-3dz.2` | `3dz` CF trace ingestion | 2026-11-20 | Now unblocked: no longer waits on `qmp.1`. Gates black-box propagation (`9xf.1`), and is implemented six times over. |
 | P2 | Demo MAS scenario with a shared intent and an intentional misalignment | Jean | `ioc-scaling-enforcement-proxy-58t.1` | `58t` Reference demo | - | Gives the December demo a deterministic story and violation to enforce. |
 | P2 | Minimal enforcement data-path: intercept, allow/block, traceparent | Jean | `ioc-scaling-enforcement-proxy-58t.2` | `58t` Reference demo | - | Provides the standalone demo path before the full Kubernetes stack exists. |
-| P2 | SDK core: outbound-call interception + in-process traceparent propagation | Jean | `ioc-scaling-enforcement-proxy-j3c.1` | `ifh` Interceptor SDK data path | - | Starts the no-cluster adoption path promised by the roadmap. |
-| P2 | Cognitive-observability emit from the SDK | Rafael | `ioc-scaling-enforcement-proxy-j3c.3` | `ifh` Interceptor SDK data path | - | Makes SDK-mediated calls visible to the same observability surface as the proxy — the SDK is the fifth implementation of the Tracing contract. |
+
+**Not listed here on purpose:** the **interceptor SDK** track (`ifh.1`, `j3c.1`–`j3c.6`) is ready but
+unscheduled at P3 since the 2026-07-30 rebaseline — see *Planned (Unscheduled)* in
+[`roadmap.md`](roadmap.md). It stays out of this snapshot until it gets a date. The **SLIM** (`02j`)
+and **Cilium** (`edg`) flavors are dated **2027-01-29**, so their children are January work, not next
+work.
 
 ## Decisions And Risks To Resolve
 
@@ -44,7 +48,7 @@ bd blocked --json
 | P1 | Decide whether the proxy may ever decide locally, or only apply CE dispositions | `ioc-scaling-enforcement-proxy-x3h` | Jean | **Now the head of the critical path** — it blocks `2my.1`, which blocks `qmp.1`. Nothing gets built until this is settled. |
 | P1 | Define audit requirements for modify/inject correctness | `ioc-scaling-enforcement-proxy-9fx` | Jean | Prevents silent corruption when the proxy amends an L9 interaction. |
 | P2 | Version the submit contract independently from the evolving L9 schema | `ioc-scaling-enforcement-proxy-ses` | Corentin | Keeps L9 schema churn from breaking every data path. |
-| P2 | Draw the shared mediation abstraction before Envoy, Cilium, and the supervisor diverge | `ioc-scaling-enforcement-proxy-8pu` | Jean | Avoids duplicate submit/apply logic across deployment flavors — now three non-SDK data paths, not two. |
+| P2 | Draw the shared mediation abstraction before Envoy, Cilium, the supervisor, and SLIM diverge | `ioc-scaling-enforcement-proxy-8pu` | Jean | Avoids duplicate submit/apply logic across deployment flavors — four non-SDK data paths now. **The rebaseline raises its value:** December builds two flavors and January reuses them, so the abstraction must be right by `df5`, not by `edg`. |
 | P2 | Decide where white-box OTel spans map onto `ioc.cf.tracing.v1` | `ioc-scaling-enforcement-proxy-4hf` | Rafael | Determines whether white-box adopters keep their existing OTel pipeline, and whether the two operating models share one emit implementation. |
 
 ## Near-Term Blocked Work
@@ -55,8 +59,8 @@ bd blocked --json
 | P1 | Bootstrap backend Go module & Envoy L7 filter skeleton | Jean | `ioc-scaling-enforcement-proxy-qmp.1` | `2my.1` |
 | P1 | Sidecar injection + black-box trace propagation into CF ingestion | Jean | `ioc-scaling-enforcement-proxy-9xf.1` | `qmp.1`, `3dz.2` |
 | P1 | Apply block, modify, and inject on a live L9 interaction | Jean | `ioc-scaling-enforcement-proxy-qmp.2` | `2my.1` |
-| P1 | Interceptor SDK mediated interaction with no cluster | Jean | `ioc-scaling-enforcement-proxy-ifh.1` | `2my.1` |
 | P1 | White-box OpenTelemetry SDK trace path | Rafael | `ioc-scaling-enforcement-proxy-3dz.1` | `9xf.1`, `3dz.2` |
+| P3 | Interceptor SDK mediated interaction with no cluster | Jean | `ioc-scaling-enforcement-proxy-ifh.1` | `2my.1` — and a schedule; `ifh` is unscheduled |
 
 ## Project Hygiene
 
