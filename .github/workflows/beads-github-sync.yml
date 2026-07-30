@@ -82,6 +82,11 @@ on:
     branches: [main]
     paths:
       - ".beads/issues.jsonl"
+      # Changes to this workflow exercise it too. The sync is a no-op when
+      # nothing is dirty and the reconcile step is idempotent, so the cost is a
+      # ~40s run; the benefit is that a broken edit surfaces here rather than on
+      # whichever unrelated commit next touches the JSONL.
+      - ".github/workflows/beads-github-sync.yml"
 
 # One sync at a time, repo-wide. Queue rather than cancel: a half-finished sync
 # that gets cancelled mid-write is how duplicates get created.
@@ -374,6 +379,97 @@ jobs:
           fi
           echo "Pushed Dolt state ($after); refresh the JSONL locally with 'bd export'." \
             >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Reconcile closed beads whose issue is still open
+        id: reconcile
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DRY: ${{ steps.gate.outputs.dry }}
+        # `bd github sync` decides what to push by comparing the bead's
+        # `updated_at` against the GitHub issue's. That comparison has a hole,
+        # and it is not self-healing:
+        #
+        #   Close a bead BEFORE its issue exists — the normal rhythm here, since
+        #   work gets closed locally and published on the next sync — and bd
+        #   creates the issue OPEN, without carrying the closed state over. It
+        #   then stamps the bead's `updated_at` with the creation time, so bead
+        #   and issue timestamps end up IDENTICAL. The bead now reads as clean
+        #   forever and no later run ever revisits it. The issue stays open for
+        #   work that is done.
+        #
+        # This bit us on #209, #243 and #255 (beads -4cp.5, -7q6, -42l); 23 other
+        # closed beads only escaped because an unrelated edit happened to dirty
+        # them before the freeze set in.
+        #
+        # So reconcile the end state directly instead of trusting the delta.
+        # Close-only is deliberate and not merely cautious: the freeze can only
+        # produce open-issue-for-closed-bead, because it happens at CREATE time
+        # and creates are always open. The reverse (bead reopened after its issue
+        # closed) goes through `bd update`, which advances `updated_at` past the
+        # issue and leaves the bead genuinely dirty for bd to handle. Reopening
+        # here would instead risk resurrecting issues a human closed on purpose,
+        # so that case is reported and left alone.
+        run: |
+          set -euo pipefail
+
+          bd list --all --json > "$RUNNER_TEMP/beads.json"
+          # --state all: an issue we need to close is open, but the reverse-drift
+          # report needs the closed ones too.
+          gh issue list --state all --limit 1000 --json number,state \
+            > "$RUNNER_TEMP/issues.json"
+
+          # Match external_ref against this repo's exact issue-URL prefix. A bead
+          # may legitimately point at another repository; those are not ours to
+          # touch, and a loose match would close someone else's issue number.
+          drift() {
+            jq -r \
+              --slurpfile gh "$RUNNER_TEMP/issues.json" \
+              --arg base "https://github.com/${GITHUB_REPOSITORY}/issues/" \
+              --arg want_bead "$1" --arg want_gh "$2" '
+              ($gh[0] | map({key: (.number|tostring), value: .state}) | from_entries) as $state
+              | .[]
+              | select(.external_ref != null and (.external_ref | startswith($base)))
+              | (.external_ref | split("/") | last) as $n
+              | select($state[$n] != null)
+              | select((if .status == "closed" then "closed" else "open" end) == $want_bead)
+              | select($state[$n] == $want_gh)
+              | "\($n)\t\(.id)\t\(.title)"
+            ' "$RUNNER_TEMP/beads.json"
+          }
+
+          drift closed OPEN   > "$RUNNER_TEMP/to-close.tsv"
+          drift open   CLOSED > "$RUNNER_TEMP/reopened.tsv"
+
+          while IFS=$'\t' read -r n id title; do
+            [ -n "${n:-}" ] || continue
+            echo "::warning::bead $id is open but issue #$n is closed ($title)." \
+                 "Not reopening automatically — close the bead or reopen the issue by hand."
+          done < "$RUNNER_TEMP/reopened.tsv"
+
+          closed=0
+          while IFS=$'\t' read -r n id title; do
+            [ -n "${n:-}" ] || continue
+            if [ "${DRY:-true}" = "true" ]; then
+              echo "[dry-run] would close #$n ($id) — $title"
+            else
+              echo "Closing #$n to match closed bead $id — $title"
+              gh issue close "$n" \
+                --comment "Closed to match bead \`$id\`, which is closed in Beads. (Automated reconcile: the issue was created after the bead was already closed, so the initial sync published it open.)"
+            fi
+            closed=$((closed + 1))
+          done < "$RUNNER_TEMP/to-close.tsv"
+
+          echo "closed=$closed" >> "$GITHUB_OUTPUT"
+          if [ "$closed" -eq 0 ]; then
+            echo "No closed-bead/open-issue drift."
+            echo "- state reconcile: nothing to do" >> "$GITHUB_STEP_SUMMARY"
+          elif [ "${DRY:-true}" = "true" ]; then
+            echo "- state reconcile: \`$closed\` issue(s) would be closed (dry run)" \
+              >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "- state reconcile: closed \`$closed\` issue(s) to match their beads" \
+              >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Summarize
         if: always()
