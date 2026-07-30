@@ -65,12 +65,17 @@ conversations and tool calling in a multi-agent system (MAS), submits each item 
 Cognition Fabric APIs**, and **applies the returned `Disposition`** — `allow`, `block`, `modify`, or
 `inject`. It is mechanism, not policy: a Cognition Engine decides.
 
-The proxy has **two contracts, both with CF**: **Enforcement** (`ioc.ce.v1` — submit, wait for a
-`Disposition`) and **Tracing** (`ioc.cf.tracing.v1` — emit correlated traces into CF ingestion,
-emit-only). Four deployment flavors implement both — sidecar + Envoy filter (the Kubernetes default),
-eBPF, Cilium, and an in-process interceptor SDK for dev/test. Two operating models: white-box (the
-MAS is instrumented with an OpenTelemetry SDK) and black-box (the proxy propagates traces itself via
-eBPF or Envoy filters). Both emit to CF ingestion.
+The proxy has **two contracts, both with CF, both outbound, and there is no third**: **Enforcement**
+(`ioc.ce.v1` — submit, wait for a `Disposition`) and **Tracing** (`ioc.cf.tracing.v1` — emit
+correlated traces into CF ingestion, emit-only, returns an `IngestAck`). Four deployment flavors
+implement both — sidecar + Envoy filter (the Kubernetes default), eBPF, Cilium, and an in-process
+interceptor SDK for dev/test. Two operating models: white-box (the MAS is instrumented with an
+OpenTelemetry SDK) and black-box (the proxy propagates traces itself via eBPF or Envoy filters). Both
+emit to CF ingestion.
+
+Three bands, per `specs/architecture.pptx`: **MAS** (black-box, not owned) → **AI Agent Pod** (the
+agent workload plus our sidecar; traffic arrives transparently or by delegation) → **CF** (a peer T3
+that owns ingestion, trajectories, and decisions). The proxy is in the pod, **not** inside the fabric.
 
 Read [`docs/charter.md`](docs/charter.md) and [`docs/architecture.md`](docs/architecture.md) first;
 [`docs/glossary.md`](docs/glossary.md) for vocabulary; [`.tome/wiki.md`](.tome/wiki.md) for how TOME
@@ -86,6 +91,15 @@ ingests this repo. The roadmap lives in Beads — `bd ready` / [`docs/roadmap.md
 - ~~"the proxy sends traces to OXP"~~ → traces are emitted into **CF ingestion** over the Tracing
   contract `ioc.cf.tracing.v1`, and **OXP is not a dependency of this T3**. (ADR 0009 supersedes 0002
   on the destination, 2026-07-29.)
+- ~~"the proxy reads trajectories and Cognition Store findings to enrich what it submits"~~ → the
+  proxy has **no fabric read path**. CF attaches trajectory context to the submitted item
+  server-side, and the **Cognition Engines** — not the proxy — `Publish` / `Retrieve-Notify` on the
+  Cognition Store. Two outbound contracts, nothing inbound but the `Disposition` and the `IngestAck`.
+  (`specs/architecture.pptx`; ADR 0009 consequences amended 2026-07-30; closed Beads `-m5z`, `-ezb`,
+  retired dependency P3.)
+- ~~"the three API tiers are the load-bearing idea"~~ → the load-bearing idea is **one in-path node,
+  two outbound contracts to CF**. The tier ladder is background: Enforcing is simply the only tier
+  needing us. Its canonical table lives in `docs/specs/ce-grpc-contract.md`. (2026-07-30.)
 
 ## Conventions & Patterns
 

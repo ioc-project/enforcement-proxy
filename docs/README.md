@@ -31,7 +31,7 @@ roadmap, and team assignments. It runs on pull requests and `main` whenever thos
 |----------|----------|------------|
 | [`charter.md`](charter.md) | stable | The problem, why now, alignment, scope, ICP, goals, and KPIs. **The highest-value document here.** |
 | [`roadmap.md`](roadmap.md) | generated | Epic-only roadmap snapshot generated from Beads, targeting 2026-12-15 delivery. |
-| [`architecture.md`](architecture.md) | source | The architecture of record: the three Cognition Fabric API tiers, the `Disposition` loop, the four deployment flavors, and white-box vs black-box. |
+| [`architecture.md`](architecture.md) | source | The architecture of record: the three bands, the **two outbound contracts to CF**, the `Disposition` loop, how the proxy gets in path, white-box vs black-box, and evidence. |
 | [`discussions.md`](discussions.md) | generated | How to render open questions from Beads `discussion` / `open-question` rows. |
 | [`team-assignments.md`](team-assignments.md) | stable | Roster, leadership and decision responsibility, advisors, partner engagement owners. |
 | [`dependencies.md`](dependencies.md) | source + generated | Project-level dependency edges live here; roadmap/issue dependency views come from Beads. |

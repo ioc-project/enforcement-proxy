@@ -10,9 +10,16 @@ fabric's only in-path component: it mediates L9 conversations and tool calls, su
 the **Enforcing Cognition Fabric APIs**, and applies the returned `Disposition`: `allow`, `block`,
 `modify`, or `inject`.
 
-It has **two contracts, both with CF**: **Enforcement** (`ioc.ce.v1` — submit, wait for a
-`Disposition`) and **Tracing** (`ioc.cf.tracing.v1` — emit correlated traces into CF ingestion,
-emit-only). It does **not** send traces to OXP, and OXP is **not** a dependency of this T3
+Three bands (`specs/architecture.pptx`): **MAS** (black-box, not owned) → **AI Agent Pod** (the agent
+workload — with an SDK or unchanged — plus our sidecar; traffic arrives transparently or by
+delegation) → **CF**, a peer T3 owning ingestion, trajectories, and decisions. The proxy lives in the
+pod, **not** inside the fabric.
+
+It has **two contracts, both with CF, both outbound**: **Enforcement** (`ioc.ce.v1` — submit, wait for
+a `Disposition`) and **Tracing** (`ioc.cf.tracing.v1` — emit correlated traces into CF ingestion,
+emit-only, returns an `IngestAck`). **There is no third contract and no fabric read path:** CF
+attaches trajectory context to the submitted item, and the Cognition Engines — not the proxy — read
+the Cognition Store. It does **not** send traces to OXP, and OXP is **not** a dependency of this T3
 (ADR 0009).
 
 Keep the central argument sharp: without this proxy, CASA and Detective Investigations can observe a
@@ -85,6 +92,11 @@ then superseded by ADR 0009** the same day: its propagation-mechanism claim stan
 **CF ingestion** over `ioc.cf.tracing.v1`, not to OXP. Do not generate a page that says the proxy
 emits to OXP or that OXP is a dependency.
 
+**ADR 0009's consequences were amended on 2026-07-30** against `specs/architecture.pptx`: the proxy
+has no fabric read path. Do not generate a pending-decision page for `-m5z` (where trajectory context
+enters the enforcement path) or `-ezb` (which CF surface exposes the Cognition Store) — both are
+closed, and neither is an open question for this T3.
+
 ### Edges
 
 Create edge pages only for confirmed cross-project relationships in `docs/dependencies.md`.
@@ -116,13 +128,20 @@ industry-standard terms unless project-specific.
 
 - Enforcing tier depends on this in-path proxy.
 - The proxy applies `block`, `modify`, and `inject`; it is not just a gate.
-- The proxy enforces and consumes fabric signals; Cognition Engines decide.
-- White-box and black-box are both first-class; black-box is the adoption story.
+- **Two outbound contracts and nothing else.** The proxy enforces and emits; CF and the Cognition
+  Engines hold the context and make the decisions. Do not describe the proxy as reading trajectories
+  or the Cognition Store — it has no read path.
+- The load-bearing idea is *one in-path node, two outbound contracts to CF* — **not** the three-tier
+  ladder, which is background (Enforcing is simply the only tier that needs us).
+- White-box and black-box are both first-class; black-box is the adoption story and the depicted case.
 - Four flavors, two contracts: sidecar+Envoy, eBPF, Cilium, and the interceptor SDK each implement
-  both Enforcement (`ioc.ce.v1`) and Tracing (`ioc.cf.tracing.v1`).
+  both Enforcement (`ioc.ce.v1`) and Tracing (`ioc.cf.tracing.v1`). Orthogonal to the flavor: traffic
+  arrives **transparently or by delegation**.
+- Evidence is a pillar, not a footnote: one record per mediated item with submitted form, disposition,
+  applied form, and trace ID.
 - CF is the only contract counterparty; OXP is an area peer with no interface to us.
-- Honest gaps: both contracts unspecified, the OTel→`ioc.cf.tracing.v1` mapping, where trajectory
-  context enters the enforcement path, reference MAS, KPI targets.
+- Honest gaps: both contracts unspecified, the OTel→`ioc.cf.tracing.v1` mapping, reference MAS, KPI
+  targets, latency budget.
 
 ## Ignore
 

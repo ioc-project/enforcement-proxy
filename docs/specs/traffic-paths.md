@@ -25,10 +25,17 @@ two **interaction classes**; the HTTP paths below are how they appear on the wir
 
 ## Interception modes
 
-- **Delegation (explicit)** — traffic is routed through the proxy on purpose.
+A first-class architecture dimension, independent of the deployment flavor below:
+
+- **Delegation (explicit)** — traffic is routed through the proxy on purpose. Requires a configurable
+  caller.
 - **Transparent** — the proxy is placed beside the workload and captures traffic without the caller
   targeting it explicitly. Required for [black-box](../glossary.md#black-box) MAS, where agents
-  cannot be reconfigured.
+  cannot be reconfigured — so it is the default case, not the exotic one.
+
+Whichever mode delivers the traffic, the mediating component **buffers** the item before submitting
+it: the whole L9 message or tool call has to be in hand for `modify` to be possible at all. See
+[`enforcement-rules.md`](enforcement-rules.md).
 
 ## How the proxy gets in-path
 

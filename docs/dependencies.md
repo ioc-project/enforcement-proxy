@@ -33,7 +33,7 @@ flowchart LR
   EP["Enforcement Proxy T3"]:::ours
 
   L9["L9 T3<br/>message semantics"]:::peer
-  CF["CF T3<br/>Cognition Store,<br/>trace ingestion"]:::peer
+  CF["CF T3<br/>trace ingestion,<br/>trajectories, decisions"]:::peer
   LAB["MAS-Lab / Mycelium<br/>validation envs"]:::peer
 
   CASA["CASA CE"]:::consumer
@@ -46,7 +46,6 @@ flowchart LR
   L9 -->|depends on: L9 message schema| EP
   CF -->|depends on: Enforcement contract ioc.ce.v1| EP
   CF -->|depends on: Tracing contract ioc.cf.tracing.v1| EP
-  CF -->|depends on: Cognition Store contract| EP
   LAB -->|relates to: validation target| EP
 
   EP -->|blocks: Enforcing tier| CASA
@@ -73,7 +72,6 @@ peer T3 in the Area with no direct interface to us.
 |---|---|---|---|---|---|
 | P1 | **Enforcement Proxy `depends on` L9** for message and interaction semantics | L9 main protocol & CEs T3 | Ongoing | **At risk** — L9 schema still evolving; we mediate without owning it, so churn hits our submit contract |
 | P2 | **Enforcement Proxy `depends on` CF** for **trace ingestion** — the Tracing contract `ioc.cf.tracing.v1` ([ADR 0009](decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md)) | CF T3 | Oct 2026 | **Not started** — contract not yet written (`-3dz.2`), and it gates black-box propagation (`-9xf.1`). Replaces the retired OXP edge |
-| P3 | **Enforcement Proxy `depends on` CF** for the Cognition Store contract (`Publish` / `Retrieve/Notify`) | CF T3 | Nov 2026 | **Not started** — which CF surface exposes it is open (`-ezb`) |
 | P4 | **CASA `blocks on` Enforcement Proxy** — needs the Enforcing tier to act rather than report | CASA CE T3 | Dec 2026 | **Not started** — target: CASA exercising block/modify/inject in the Dec prototype |
 | P5 | **Detective Investigations `blocks on` Enforcement Proxy** — its enforcement layer is defined against the Enforcing CF APIs | Detective Active Investigations CE T3 | Dec 2026 | **Not started** |
 | P6 | **Security Detections `relates to` Enforcement Proxy** — consumes the Analytics tier only, so it is not gated on us; our trace propagation improves its input | Security Detections CE T3 | — | **Not started** |
@@ -85,10 +83,14 @@ peer T3 in the Area with no direct interface to us.
 | # | Former dependency | Retired | Why |
 |---|---|---|---|
 | P2 *(old)* | **Enforcement Proxy `depends on` OXP** for trace ingest and trajectory reconstruction | 2026-07-29 | `supersedes` — [ADR 0009](decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md) moved trace ingestion to the CF Tracing contract (`ioc.cf.tracing.v1`). CF now owns ingestion *and* trajectory reconstruction, so this T3 has no direct OXP interface. Replaced by the current P2. |
+| P3 *(old)* | **Enforcement Proxy `depends on` CF** for the Cognition Store contract (`Publish` / `Retrieve/Notify`) | 2026-07-30 | The proxy has **no fabric read path**: `specs/architecture.pptx` puts `Publish` / `Retrieve-Notify` on the **Cognition Engines**, and gives the proxy only its two outbound contracts. We never dial the Store, so there is no contract for us to negotiate. Closed `-ezb`. |
 
 OXP is still a **peer T3 in the Area** — see
 [`team-assignments.md`](team-assignments.md) — just not a dependency. Anything we once expected to
 negotiate with OXP is now negotiated with CF.
+
+Retiring P3 removes the proxy's last inbound edge. **The only things that flow toward us are the
+`Disposition` and the `IngestAck`** — both replies on contracts we initiate.
 
 ## Roadmap and Feature Dependencies
 
@@ -113,10 +115,11 @@ both are fourfold rework if specified late.
 ## Open Questions
 
 Open questions are generated from Beads discussion rows and summarized in
-[`discussions.md`](discussions.md). Dependency-relevant topics today include which CF surface exposes
-the Cognition Store (`ioc-scaling-enforcement-proxy-ezb`), where trajectory context enters the
-enforcement path now that the Tracing contract is emit-only
-(`ioc-scaling-enforcement-proxy-m5z`), how white-box OTel spans map onto `ioc.cf.tracing.v1`
-(`ioc-scaling-enforcement-proxy-4hf`), the latency budget
-(`ioc-scaling-enforcement-proxy-j5d`), and the first Enforcing-tier consumer
-(`ioc-scaling-enforcement-proxy-pon`).
+[`discussions.md`](discussions.md). Dependency-relevant topics today: how white-box OTel spans map
+onto `ioc.cf.tracing.v1` (`ioc-scaling-enforcement-proxy-4hf`), the latency budget
+(`ioc-scaling-enforcement-proxy-j5d`, `ioc-scaling-enforcement-proxy-bpj`), and the first
+Enforcing-tier consumer (`ioc-scaling-enforcement-proxy-pon`).
+
+Two former topics closed on 2026-07-30 against `specs/architecture.pptx`: which CF surface exposes
+the Cognition Store (`-ezb`) and where trajectory context enters the enforcement path (`-m5z`).
+Neither is ours — CF attaches trajectory context server-side and the CEs read the Store.

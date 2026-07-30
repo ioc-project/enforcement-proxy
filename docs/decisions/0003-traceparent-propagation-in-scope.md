@@ -18,7 +18,8 @@ W3C `traceparent` propagation is **in scope** for the initial release. The L7 pr
 3. **Forward** it on the subsequent in-scope call.
 4. **Write** its trace ID to the request log.
 
-This applies across all four MAS paths (client→agent, agent→LLM, A2A, agent→MCP).
+This applies across all five MAS paths (client→agent, agent→LLM, A2A, agent→MCP, agent→TOOLS) —
+see [`../specs/traffic-paths.md`](../specs/traffic-paths.md).
 
 ## Consequences
 

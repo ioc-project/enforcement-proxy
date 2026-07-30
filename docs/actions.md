@@ -6,7 +6,7 @@ This page is a static snapshot of the next work to do, generated from Beads. It 
 short: epics live in [`roadmap.md`](roadmap.md), status lives in [`status.md`](status.md), and durable
 task state lives in Beads.
 
-Snapshot date: **2026-07-29**.
+Snapshot date: **2026-07-30**.
 
 ## Generation Rules
 
@@ -45,7 +45,6 @@ bd blocked --json
 | P2 | Version the submit contract independently from the evolving L9 schema | `ioc-scaling-enforcement-proxy-ses` | Corentin | Keeps L9 schema churn from breaking every data path. |
 | P2 | Draw the shared mediation abstraction before Envoy and Cilium diverge | `ioc-scaling-enforcement-proxy-8pu` | Jean | Avoids duplicate submit/apply logic across deployment flavors. |
 | P2 | Decide where white-box OTel spans map onto `ioc.cf.tracing.v1` | `ioc-scaling-enforcement-proxy-4hf` | Rafael | Determines whether white-box adopters keep their existing OTel pipeline, and whether the two operating models share one emit implementation. |
-| P2 | Decide where trajectory context enters the enforcement path, now that Tracing is emit-only | `ioc-scaling-enforcement-proxy-m5z` | Jean | Must be settled inside the Enforcement contract: it decides whether the submitted item carries trajectory context at all. |
 
 ## Near-Term Blocked Work
 

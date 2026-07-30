@@ -1,17 +1,43 @@
 # sdk/
 
-Client SDKs for the proxy and Cognition Engine contracts, generated from the backend
-proto definitions.
+Two things live here: the **interceptor SDK** — a first-class mediation data path — and the
+generated client stubs for the proxy and Cognition Fabric contracts.
 
 > **Status:** structure only. High-level README mirrored from the legacy `ioc-proxy`
 > project (which shipped generated Python gRPC stubs). No source yet.
 
 ## Role
 
-- Give external services and CE authors typed clients for the proxy/propagator and the
-  `ioc.ce.v1` CE contract, without depending on the proxy's build.
-- Language stubs are **generated** from `backend/api` — treat generated code as
-  do-not-edit.
+### The interceptor SDK — the fourth deployment flavor
+
+An in-process data path that **replaces the sidecar, Envoy filter, and eBPF entirely**: it
+intercepts the workload's outbound calls, submits each mediated L9 message or tool call over
+`ioc.ce.v1`, applies the returned `Disposition`, and emits the correlated trace over
+`ioc.cf.tracing.v1`. Same mediation, same disposition semantics, same two contracts as every cluster
+flavor — in-process, with no Kubernetes
+([ADR 0007](../docs/decisions/0007-deployment-flavors.md)).
+
+It is the project's **adoption accelerator**: it reduces a first encounter with enforcement from a
+cluster build to an import, which is why it is a supported data path rather than a demo artifact, and
+how design partners and demos will meet the proxy first.
+
+Its limits are stated plainly rather than hidden:
+
+- **Cooperative, not gray-box.** It requires the workload to adopt it, so it cannot serve the
+  black-box MAS IoC targets. That is what the cluster flavors are for.
+- **One implementation per language.** Python first; a second language is a deliberate investment
+  decision. Its standing as tooling versus product is tracked by
+  `ioc-scaling-enforcement-proxy-p6g`.
+- **Distinct from the white-box OpenTelemetry SDK.** That one is instrumentation for observability;
+  this one is a mediation data path. A workload may use either, both, or neither
+  ([ADR 0008](../docs/decisions/0008-white-box-and-black-box-operating-models.md)).
+
+### Generated client stubs
+
+- Typed clients for the proxy/propagator and for both fabric contracts — `ioc.ce.v1` (the
+  Enforcement contract, for CE authors) and `ioc.cf.tracing.v1` (the emit-only Tracing contract) —
+  without depending on the proxy's build.
+- Language stubs are **generated** from `backend/api`; treat generated code as do-not-edit.
 
 ## Tech direction (from legacy)
 

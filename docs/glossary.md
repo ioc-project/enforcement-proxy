@@ -11,7 +11,15 @@ expansion on the first line. Terms still under discussion link to
 
 ## A2A
 
-Agent-to-agent communication. One of the four in-scope MAS traffic paths.
+Agent-to-agent communication. One of the five in-scope MAS traffic paths.
+
+## AI Agent Pod
+
+The deployment unit the proxy lives in: an agent workload — **with an SDK or entirely unchanged** —
+plus the [Enforcement Proxy sidecar](#enforcement-proxy) beside it, carrying the Envoy Go HTTP
+filter, the [Wasm injector](#wasm-injector), and eBPF/Envoy trace propagation. The proxy is *in the
+pod*, not inside the fabric: [CF](#cf) is a peer T3 reached over the proxy's two outbound contracts.
+Traffic reaches it [transparently or by delegation](#delegation-vs-transparent-interception).
 
 ## ADR
 
@@ -136,11 +144,13 @@ A Cognition Engine associated with the Cognition Store and the fabric.
 
 ## Cognition Store
 
-Where all CE results are stored. Offers APIs for CEs to `Publish` findings and to
-`Retrieve/Notify` on other CEs' findings, so insights compound. The architecture once described it as
-*"potentially part of OXP"*; since [ADR 0009](decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md)
-made CF the owner of ingestion and trajectory reconstruction, the open question is which **CF**
-surface exposes it (`ioc-scaling-enforcement-proxy-ezb`).
+Where all CE results are stored. Offers APIs for CEs to `Publish` findings and to `Retrieve/Notify`
+on other CEs' findings, so insights compound and *prior findings enrich the next submission*.
+
+**The proxy does not read it.** `Publish` / `Retrieve-Notify` is a CE-side exchange inside
+[CF](#cf); the proxy has only its two outbound contracts and no fabric read path. The former
+question of which CF surface exposes the Store (`ioc-scaling-enforcement-proxy-ezb`) is therefore
+not this T3's to answer — retired 2026-07-30.
 
 ## Cognitive Governance
 
@@ -155,8 +165,11 @@ Observing a MAS's cognitive communication — fed by trace correlation and the a
 
 ## Delegation vs transparent interception
 
-Two ways traffic reaches the proxy: **delegation** routes through it on purpose; **transparent**
-interception captures it beside the workload without the caller targeting it.
+The two ways traffic reaches the proxy, and a first-class architecture dimension independent of the
+[deployment flavor](#deployment-flavor): **delegation** routes through it on purpose, which requires a
+configurable caller; **transparent** interception captures traffic beside the workload without the
+caller targeting it, and is **required for [black-box](#black-box) MAS** whose agents cannot be
+reconfigured.
 
 ## Detective Agent
 
@@ -203,7 +216,10 @@ call to the [Enforcing CF APIs](#enforcing-cognition-fabric-apis) and waits for 
 
 This project. The **Enforcement** node of the Cognition Fabric, and the fabric's only in-path
 component: it *"mediates all L9 conversations and tool calling, enable[s] blocking/amendment of L9
-messages and tool calling through the Enforcing Cognition Fabric APIs."*
+messages and tool calling through the Enforcing Cognition Fabric APIs."* It runs as a sidecar in the
+[AI Agent Pod](#ai-agent-pod) and holds exactly two outbound contracts, both to [CF](#cf) — the
+[Enforcement contract](#enforcement-contract) and the [Tracing contract](#tracing-contract) — with no
+inbound contract and no fabric read path.
 
 ## Enforcing Cognition Fabric APIs
 
@@ -286,7 +302,7 @@ this proxy (`ioc-scaling-enforcement-proxy-40p`).
 ## MCP
 
 Model Context Protocol. The protocol for agent↔tool/server calls; agent→MCP-server is one of the
-four in-scope paths.
+five in-scope paths.
 
 ## Market Making / Market Serving
 
@@ -368,7 +384,7 @@ GitHub only.
 
 ## Trace correlation
 
-Following one request end-to-end across the four MAS paths by trace ID. The input
+Following one request end-to-end across the five MAS paths by trace ID. The input
 [CF ingestion](#cf-ingestion) needs to reconstruct trajectories.
 
 ## traceparent
@@ -380,7 +396,8 @@ The W3C Trace Context header carrying the trace ID used to correlate a request a
 
 One of the proxy's two contracts against [CF](#cf): the proxy **emits** correlated trace items for
 every mediated interaction into [CF ingestion](#cf-ingestion) and expects nothing back but an
-acknowledgement. **Emit-only**, off the live path, and identical in both operating models. Wire form
+[`IngestAck`](#ioccftracingv1). **Emit-only**, off the live path, and identical in both operating
+models. Wire form
 [`ioc.cf.tracing.v1`](#ioccftracingv1). Contrast the [Enforcement contract](#enforcement-contract).
 See [`specs/tracing-contract.md`](specs/tracing-contract.md) and
 [ADR 0009](decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md).
@@ -389,8 +406,10 @@ See [`specs/tracing-contract.md`](specs/tracing-contract.md) and
 
 The fabric's reconstruction of a full interaction from individual traces — the semantic unit above a
 single trace. Trajectories are what let a `Disposition` be about a conversation rather than an
-isolated message. Built by [CF ingestion](#cf-ingestion) from what the proxy emits; how that context
-returns to the enforcement path is open (`ioc-scaling-enforcement-proxy-m5z`).
+isolated message. Built by [CF ingestion](#cf-ingestion) from what the proxy emits, and **consumed by
+the [CEs](#ce), not by the proxy**: CF attaches trajectory context to the submitted item before a CE
+sees it, which is why the proxy needs no read path and pays no trajectory-lookup latency on the live
+path (settles `ioc-scaling-enforcement-proxy-m5z`, 2026-07-30).
 
 ## Wasm injector
 

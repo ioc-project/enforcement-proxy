@@ -9,10 +9,13 @@ mechanism; the decision belongs to a Cognition Engine
 
 For every mediated item:
 
-1. **Mediate** — be in the path, so the L9 message or tool call is available before it takes
-   effect.
-2. **Submit** the item (`L9 messages / tool calls`) through the Enforcing CF APIs, enriched where
-   available with CF trajectory context and Cognition Store findings.
+1. **Mediate** — be in the path and **buffer** the L9 message or tool call, so the whole item is
+   available before it takes effect. On the default flavor this is the Envoy Go HTTP filter
+   buffering the body; buffering is what makes `modify` possible, and it is where the live-path
+   latency budget is spent.
+2. **Submit** the item (`L9 messages / tool calls`) through the Enforcing CF APIs, **as mediated**.
+   The proxy does not enrich it from fabric state: CF attaches trajectory context server-side before
+   a CE sees it, and Cognition Store findings reach the decision through the CEs.
 3. **Receive a `Disposition`.**
 4. **Apply** it, exactly as returned.
 5. **Record** the outcome in the [request log](request-log.md), and **emit** the correlated trace to
@@ -40,6 +43,10 @@ Enforcing tier asks of an in-path component.
   any CE finding built on it. Carrying both forms in the record is what makes this detectable
   (`ioc-scaling-enforcement-proxy-9fx`).
 - **One disposition per mediated item.** Exactly one place applies it, so the path stays auditable.
+- **No fabric read on the live path.** The loop above contains no fabric lookup: the proxy's only
+  outbound calls are the submit and the (asynchronous) trace emit. Adding a trajectory or
+  Cognition Store read would reintroduce latency the architecture deliberately removed
+  ([`../architecture.md`](../architecture.md), `ioc-scaling-enforcement-proxy-bpj`).
 - **Identical semantics across every deployment flavor.** Sidecar + Envoy, eBPF, Cilium, and the
   interceptor SDK all implement this same loop
   ([decision 0007](../decisions/0007-deployment-flavors.md)).
