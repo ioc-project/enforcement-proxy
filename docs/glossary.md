@@ -36,6 +36,14 @@ Interrogation for Detective Agent CE. Does **not** require the proxy in-path. Co
 [Enforcing Cognition Fabric APIs](#enforcing-cognition-fabric-apis) and
 [Analytics Cognition Fabric APIs](#analytics-cognition-fabric-apis).
 
+## Actor
+
+An [L9](#l9) group participant with a **transport-level identity** — one of the four things L9
+requires of any transport it runs on. On [SLIM](#slim) the identity is the app's
+[hierarchical name](#hierarchical-name), authenticated by SPIRE workload identity in production. The
+L9 `actor` field is also what marks an [injected](#inject) message as fabric-origin rather than
+something an agent said.
+
 ## Aggregator
 
 The operator's cluster-wide API exposing captured audit records across workloads.
@@ -90,7 +98,10 @@ widened by `modify` and `inject`, which can silently alter an agent conversation
 ## Bypass / non-bypassability
 
 A workload that can route around the proxy is **not enforced**. Ensuring it cannot is a first-order
-concern and currently out of charter scope — see `ioc-scaling-enforcement-proxy-4fo`.
+concern and currently out of charter scope — see `ioc-scaling-enforcement-proxy-4fo`. The
+[SLIM mediation endpoint](#slim-mediation-endpoint) is the partial exception: there, reaching a
+governed channel requires an invitation from the channel manager and a route from the controller,
+both operator-run, so bypass is an admission decision rather than a network question.
 
 ## CASA CE
 
@@ -194,8 +205,9 @@ consumes the Active tier.
 
 **The core enforcement contract.** The verdict the [Enforcing Cognition Fabric APIs](#enforcing-cognition-fabric-apis)
 return to the proxy for a submitted L9 message or tool call. One of **allow**, **block**,
-**modify**, or **inject**. The proxy applies it and does not override it. Identical across all five
-[deployment flavors](#deployment-flavor). See
+**modify**, or **inject**. The proxy applies it and does not override it. Identical across all six
+[deployment flavors](#deployment-flavor) — where a transport has no direct analogue of an HTTP
+behaviour, the transport-native form is specified rather than improvised. See
 [ADR 0001](decisions/0001-mediation-and-disposition-at-the-mas-boundary.md).
 
 ## Dolt
@@ -204,10 +216,12 @@ The versioned SQL database backing [Beads](#beads) (`bd dolt push` / `pull`).
 
 ## Deployment flavor
 
-One of the five ways the proxy gets into the path, all implementing the same `Disposition`
+One of the six ways the proxy gets into the path, all implementing the same `Disposition`
 contract: **sidecar + Envoy filter** (the Kubernetes default), **eBPF**, **[Cilium](#cilium)**, the
-**[container supervisor](#container-supervisor)**, and the
-**[interceptor SDK](#interceptor-sdk)**. See [ADR 0007](decisions/0007-deployment-flavors.md).
+**[container supervisor](#container-supervisor)**, the **[interceptor SDK](#interceptor-sdk)**, and
+the **[SLIM mediation endpoint](#slim-mediation-endpoint)**. The first five all mediate HTTP and
+differ only in where they stand; the sixth mediates a different transport. See
+[ADR 0007](decisions/0007-deployment-flavors.md).
 
 ## eBPF propagator
 
@@ -266,6 +280,13 @@ A MAS whose agents cannot be fully designed or modified from scratch — e.g. co
 and organizations. IoC's stated target. Enforcement relies on interception rather than agent
 cooperation, which is why the [black-box](#black-box) model matters.
 
+## Hierarchical name
+
+[SLIM](#slim)'s addressing scheme — an `organization / namespace / application` triple that the data
+plane routes on without inspecting content. It is both the address and, once authenticated, the
+[actor](#actor) identity. The proxy registers under one of its own, and steering traffic to that name
+is what puts it in path.
+
 ## Inject
 
 A [`Disposition`](#disposition) outcome: add one or more additional messages into an L9
@@ -297,10 +318,27 @@ cognitive challenges."* Used adjectivally throughout the architecture: **L9 mess
 conversations**, **L9 interactions**. The **L9 interaction is the unit of governance** — you can
 inject messages *into* one.
 
+L9 is **transport-agnostic**, and names *"A2A over [SLIM](#slim)"* as its exemplar transport. It
+requires four things of whatever carries it: reliable delivery to a group with per-participant
+acknowledgement, causal ordering, groups whose mid-episode membership change aborts the episode, and
+[actors](#actor) with a transport-level identity. That list is why SLIM is in scope and why an HTTP
+path alone cannot express an L9 episode.
+
 ## Local 403
 
 An Envoy-generated `403` reply returned when a `block` disposition is applied on an HTTP path, so
-the upstream call never happens.
+the upstream call never happens. It is the *HTTP* form of a denial; on [SLIM](#slim) the equivalent
+is a structured SLIMRPC denial, a fabric-origin denial control message, or an L9 `commit` with
+`subkind: abort`. What generalizes across transports is that a denial must be **explicit** — silent
+non-delivery is not a `block`. See [`specs/slim-mediation.md`](specs/slim-mediation.md).
+
+## MLS
+
+Messaging Layer Security (RFC 9420). The group-key protocol [SLIM](#slim) uses to encrypt payloads
+end-to-end at the session layer, independently of transport TLS. Its consequence for this project is
+decisive: a proxy in a *network* position sees only metadata and ciphertext, which is why SLIM is
+mediated by a terminating endpoint rather than an interception point
+([ADR 0010](decisions/0010-slim-mediation-endpoint-flavor.md)).
 
 ## MAS
 
@@ -328,6 +366,13 @@ Serving** (~6 months out, the How/When). This T3 is Market Making.
 The proxy's core function: being in the path of an L9 conversation or tool call so the item is
 available before it takes effect, submitting it to the Enforcing tier, and applying the returned
 [`Disposition`](#disposition). Mediation is mechanism; the decision is the CE's.
+
+## Moderator
+
+The creator of a [SLIM channel](#slim-channel), and the only party able to invite or remove its
+participants. A moderator may take part in the conversation or moderate without participating. The
+[SLIM mediation endpoint](#slim-mediation-endpoint) moderates every governed channel, which is what
+turns membership into admission control.
 
 ## Modify
 
@@ -380,6 +425,38 @@ applicable. For a block it must show the upstream was never called. See
 
 The injected per-workload proxy, configured through Envoy `EnvoyFilter` and `WasmPlugin` resources.
 The default Kubernetes deployment flavor.
+
+## SLIM
+
+Secure Low-Latency Interactive Messaging. An AGNTCY (Linux Foundation) messaging framework
+positioned as the transport layer for agent protocols, and the project's first non-HTTP mediated
+transport. Three parts: a **data plane** routing on [hierarchical names](#hierarchical-name), a
+**session layer** offering point-to-point and group sessions with [MLS](#mls) end-to-end encryption,
+and a **control plane** — a controller owning routes and subscriptions, and a channel manager owning
+group creation and moderation. [L9](#l9) names *"A2A over SLIM"* as its exemplar transport, which is
+why it is in scope. See [`specs/slim-mediation.md`](specs/slim-mediation.md).
+
+## SLIM channel
+
+A named SLIM group session. Every current participant receives every message published to it — which
+is why joining a channel yields observation but **not** control, and why the proxy splits a governed
+channel into per-agent sessions plus a republishing hub.
+
+## SLIM mediation endpoint
+
+The sixth [deployment flavor](#deployment-flavor): the proxy as a first-class SLIM application that
+**terminates sessions on both sides** of a governed interaction and relays between them, running the
+same mediate → submit → apply loop. It moderates the governed channels, so admission is decided by
+SLIM's own control plane rather than by packet capture — the strongest
+[non-bypass](#bypass--non-bypassability) position of any flavor. Its cost is that governed traffic is
+end-to-end encrypted between each agent and the enforcement domain rather than between the agents
+themselves ([ADR 0010](decisions/0010-slim-mediation-endpoint-flavor.md)).
+
+## SLIMRPC
+
+SLIM's request/response transport, used by [A2A](#a2a) over SLIM and by [MCP](#mcp) over SLIM.
+Because it carries a response, it is the one SLIM shape where `block` has a direct
+[local 403](#local-403) analogue.
 
 ## Standalone proxy
 

@@ -67,10 +67,12 @@ Cognition Fabric APIs**, and **applies the returned `Disposition`** — `allow`,
 
 The proxy has **two contracts, both with CF, both outbound, and there is no third**: **Enforcement**
 (`ioc.ce.v1` — submit, wait for a `Disposition`) and **Tracing** (`ioc.cf.tracing.v1` — emit
-correlated traces into CF ingestion, emit-only, returns an `IngestAck`). Five deployment flavors
+correlated traces into CF ingestion, emit-only, returns an `IngestAck`). Six deployment flavors
 implement both — sidecar + Envoy filter (the Kubernetes default), eBPF, Cilium, a container
-supervisor running as PID 1 in the agent's container for MAS deployed without Kubernetes, and an
-in-process interceptor SDK for dev/test. Two operating models: white-box (the MAS is instrumented with an
+supervisor running as PID 1 in the agent's container for MAS deployed without Kubernetes, an
+in-process interceptor SDK for dev/test, and a **SLIM mediation endpoint** — the only flavor not on
+HTTP, which terminates SLIM sessions on both sides and relays, because SLIM's end-to-end MLS
+encryption makes every network position payload-blind (ADR 0010). Two operating models: white-box (the MAS is instrumented with an
 OpenTelemetry SDK) and black-box (the proxy propagates traces itself via eBPF or Envoy filters). Both
 emit to CF ingestion.
 

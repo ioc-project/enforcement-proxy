@@ -135,11 +135,17 @@ industry-standard terms unless project-specific.
 - The load-bearing idea is *one in-path node, two outbound contracts to CF* — **not** the three-tier
   ladder, which is background (Enforcing is simply the only tier that needs us).
 - White-box and black-box are both first-class; black-box is the adoption story and the depicted case.
-- Five flavors, two contracts: sidecar+Envoy, eBPF, Cilium, the container supervisor, and the
-  interceptor SDK each implement both Enforcement (`ioc.ce.v1`) and Tracing (`ioc.cf.tracing.v1`).
+- Six flavors, two contracts: sidecar+Envoy, eBPF, Cilium, the container supervisor, the
+  interceptor SDK, and the SLIM mediation endpoint each implement both Enforcement (`ioc.ce.v1`) and
+  Tracing (`ioc.cf.tracing.v1`).
   Orthogonal to the flavor: traffic arrives **transparently or by delegation**. The container
   supervisor is the no-Kubernetes path — PID 1 in the agent's container, an image change rather than a
   code change, so the workload stays black-box.
+- The SLIM flavor is the only one **not on HTTP**, and the claim to state carefully: it *terminates*
+  SLIM sessions on both sides and relays. It does not intercept them, because SLIM's end-to-end MLS
+  encryption leaves every network position with metadata and ciphertext only. Its cost, which must
+  not be omitted, is that governed traffic is encrypted between each agent and the enforcement domain
+  rather than between the agents themselves (ADR 0010).
 - Evidence is a pillar, not a footnote: one record per mediated item with submitted form, disposition,
   applied form, and trace ID.
 - CF is the only contract counterparty; OXP is an area peer with no interface to us.

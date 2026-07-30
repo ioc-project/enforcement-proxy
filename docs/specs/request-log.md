@@ -8,10 +8,11 @@ the proxy changed.
 
 | Field | Description |
 |-------|-------------|
-| Trace ID | From the W3C `traceparent` (preserved or created at ingress). Ties hops together into a trajectory. |
-| Source | Where the item came from. |
-| Destination | The intended upstream. |
-| Protocol / route | The protocol or route classification of the call. |
+| Trace ID | From the W3C `traceparent` (preserved or created at ingress, from HTTP headers or SLIM message metadata). Ties hops together into a trajectory. |
+| Episode URN | Present on L9 traffic: the L9 `message.episode`. Ties the messages of one episode together, across participants, where a per-hop trace ID cannot. |
+| Source | Where the item came from. On SLIM, the source name triple. |
+| Destination | The intended upstream. On SLIM, the destination name triple, plus the channel name for group traffic. |
+| Protocol / route | The protocol or route classification of the call — an HTTP path, or a SLIM session type (point-to-point, SLIMRPC, group) with the carried protocol (L9, A2A, MCP). |
 | Item kind | `L9 message` or `tool call`. |
 | Submitted form | The item as submitted to the Enforcing CF APIs. |
 | Disposition | `allow`, `block`, `modify`, or `inject`. |
@@ -29,7 +30,8 @@ the proxy changed.
   only mechanism that makes a faulty amendment detectable after the fact
   (`ioc-scaling-enforcement-proxy-9fx`), so it is a hard requirement rather than a nice-to-have.
 - On **`inject`**, every added message must be attributable to the fabric, so a reader can tell it
-  apart from something an agent said.
+  apart from something an agent said. On L9 the carrier already exists — `actor.id` and
+  `actor.attestation` — see [`slim-mediation.md`](slim-mediation.md).
 - Records are **queryable** — per-pod via the sidecar admin API, cluster-wide via the operator
   aggregator.
 - Records are a primary signal source for **cognitive observability**, and must be emitted in both

@@ -29,12 +29,14 @@ flowchart LR
   classDef ours fill:#02C8FF,stroke:#333,color:#000
   classDef peer fill:#D6D6D6,stroke:#333,color:#000
   classDef consumer fill:#FF9000,stroke:#333,color:#000
+  classDef external fill:#FFFFFF,stroke:#333,stroke-dasharray: 4 3,color:#000
 
   EP["Enforcement Proxy T3"]:::ours
 
   L9["L9 T3<br/>message semantics"]:::peer
   CF["CF T3<br/>trace ingestion,<br/>trajectories, decisions"]:::peer
   LAB["MAS-Lab / Mycelium<br/>validation envs"]:::peer
+  SLIM["AGNTCY SLIM<br/>external — protocol, bindings,<br/>controller, channel manager"]:::external
 
   CASA["CASA CE"]:::consumer
   DET["Detective Investigations<br/>enforcement layer"]:::consumer
@@ -47,6 +49,7 @@ flowchart LR
   CF -->|depends on: Enforcement contract ioc.ce.v1| EP
   CF -->|depends on: Tracing contract ioc.cf.tracing.v1| EP
   LAB -->|relates to: validation target| EP
+  SLIM -->|depends on: SLIM transport & control plane| EP
 
   EP -->|blocks: Enforcing tier| CASA
   EP -->|blocks: Enforcing tier| DET
@@ -77,10 +80,27 @@ peer T3 in the Area with no direct interface to us.
 | P6 | **Security Detections `relates to` Enforcement Proxy** — consumes the Analytics tier only, so it is not gated on us; our trace propagation improves its input | Security Detections CE T3 | Rafael | — | **Not started** |
 | P7 | **Enforcement Proxy `relates to` MAS-Lab and Mycelium** as validation environments | MAS-Lab T3 / Mycelium T3 | Jean | — | **Open** — target environment undecided (`-40p`) |
 | P8 | **Enforcement Proxy `part of` Cognition Fabric for Scaling**, which is `part of` the IoC BHAG | Area Context Leads | Jean | — | **Done** — positioning settled in [ADR 0005](decisions/0005-enforcement-node-of-the-ioc-cognition-fabric.md) |
+| P9 | **Enforcement Proxy `depends on` AGNTCY SLIM** — the protocol, its language bindings, and the controller and channel-manager APIs that the SLIM mediation endpoint uses for admission control ([ADR 0010](decisions/0010-slim-mediation-endpoint-flavor.md)) | AGNTCY (Linux Foundation) — **external, not an IoC T3** | Jean | — | **Not started** — no engagement yet. Two things to establish first: which runtime hosts the mediator, and security review of terminating MLS at the enforcement domain |
 
 *Owner (ours)* is the person who carries the relationship, not just the code —
 see [`team-assignments.md`](team-assignments.md). The header previously declared a `Dependency`
 column that no row filled; it is replaced by `Owner (ours)`.
+
+**P9 is different in kind from every other row**, and worth reading twice. It is the project's first
+dependency on a component **outside the IoC portfolio**: there is no sibling T3 to negotiate with,
+no shared roadmap, and no ability to have a contract changed for our convenience. It is also **not a
+fabric contract** — SLIM is a transport we mediate, not a counterparty we call. The invariant below
+is untouched: still two outbound contracts, both to CF, and nothing inbound but the `Disposition`
+and the `IngestAck`.
+
+One piece of prior art before this edge is committed to. CAIPE
+(`cisco-eti/ai-platform-engineering-mirror`) adopted `agntcy-app-sdk` to reach SLIM and later removed
+it under a commit titled *"security: remove agntcy slim sdk usage"*. Read accurately, that commit
+names no vulnerability, bundles unrelated CodeQL fixes, and mostly shrinks transitive lockfiles
+across ten agents — it reads as **dependency-surface reduction, not a SLIM defect**, and what was
+dropped was the fat `agntcy-app-sdk` wrapper rather than `slim-bindings` or the protocol. It is still
+the closest thing to organizational experience with this dependency, and someone should confirm that
+reading with its author before P9 is treated as settled.
 
 ## Retired dependencies
 
@@ -114,7 +134,7 @@ Generate roadmap-level dependency views from open epics and their `blocks` / `su
 dependencies. Generate feature-level dependency views from task rows. The dependencies to preserve in
 prose are the **two contract bottlenecks**: every data path implements the same submit /
 `Disposition` contract (`ioc.ce.v1`) *and* the same trace-emit contract (`ioc.cf.tracing.v1`), so
-both are fivefold rework if specified late — one per deployment flavor.
+both are sixfold rework if specified late — one per deployment flavor.
 
 ## Open Questions
 

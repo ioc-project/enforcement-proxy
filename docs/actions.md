@@ -30,7 +30,7 @@ bd blocked --json
 
 | Pri | Task | Owner | Beads ID | Parent epic | Due | Why next |
 |---|---|---|---|---|---|---|
-| P1 | Specify the CF Tracing contract (`ioc.cf.tracing.v1`) | Jean | `ioc-scaling-enforcement-proxy-3dz.2` | `3dz` CF trace ingestion | 2026-11-20 | Now unblocked: no longer waits on `qmp.1`. Gates black-box propagation (`9xf.1`), and is implemented five times over. |
+| P1 | Specify the CF Tracing contract (`ioc.cf.tracing.v1`) | Jean | `ioc-scaling-enforcement-proxy-3dz.2` | `3dz` CF trace ingestion | 2026-11-20 | Now unblocked: no longer waits on `qmp.1`. Gates black-box propagation (`9xf.1`), and is implemented six times over. |
 | P2 | Demo MAS scenario with a shared intent and an intentional misalignment | Jean | `ioc-scaling-enforcement-proxy-58t.1` | `58t` Reference demo | - | Gives the December demo a deterministic story and violation to enforce. |
 | P2 | Minimal enforcement data-path: intercept, allow/block, traceparent | Jean | `ioc-scaling-enforcement-proxy-58t.2` | `58t` Reference demo | - | Provides the standalone demo path before the full Kubernetes stack exists. |
 | P2 | SDK core: outbound-call interception + in-process traceparent propagation | Jean | `ioc-scaling-enforcement-proxy-j3c.1` | `ifh` Interceptor SDK data path | - | Starts the no-cluster adoption path promised by the roadmap. |

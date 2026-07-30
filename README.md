@@ -29,11 +29,14 @@ on 2026-12-15** — see [`docs/roadmap.md`](docs/roadmap.md).
   into **CF ingestion** and gets back only an `IngestAck`. Both are outbound; the proxy has no
   inbound contract and no fabric read path. It does not talk to OXP — see
   [ADR 0009](docs/decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md).
-- **Kubernetes first, five flavors.** Sidecar + Envoy filter is the default, since most production MAS
+- **Kubernetes first, six flavors.** Sidecar + Envoy filter is the default, since most production MAS
   deployments run on Kubernetes. Also **eBPF**, a dedicated **Cilium** flavor, a **container
   supervisor** that runs as PID 1 inside the agent's container for MAS deployed without Kubernetes,
   and an in-process **interceptor SDK** for development and testing — the adoption accelerator,
-  because it reduces a first encounter with enforcement to an import. All five implement the same
+  because it reduces a first encounter with enforcement to an import. The sixth is the **SLIM
+  mediation endpoint**, the only one not on HTTP: SLIM encrypts payloads end-to-end with MLS, so
+  mediating it means *being* a SLIM endpoint rather than intercepting one
+  ([ADR 0010](docs/decisions/0010-slim-mediation-endpoint-flavor.md)). All six implement the same
   `Disposition` contract. Traffic reaches the proxy **transparently or by delegation**; transparent is
   what black-box MAS requires.
 - **One tier of three needs us.** *Analytics* is read-only and *Active* can talk to the MAS but not

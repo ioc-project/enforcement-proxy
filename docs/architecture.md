@@ -120,7 +120,7 @@ Two independent questions: *how traffic reaches the proxy*, and *what mechanism 
   targeting it. **Required for black-box MAS**, where agents cannot be reconfigured, which makes it
   the default rather than the exotic case.
 
-**What mechanism it is** — five deployment flavors. Both contracts are identical across every one:
+**What mechanism it is** — six deployment flavors. Both contracts are identical across every one:
 same `Disposition` semantics, same `ioc.cf.tracing.v1` emit.
 
 | Flavor | Mediation mechanism | Trace propagation | Target |
@@ -130,6 +130,7 @@ same `Disposition` semantics, same `ioc.cf.tracing.v1` emit.
 | **Cilium** | Cilium's eBPF data plane as the interception point | Cilium-native flow visibility into CF ingestion | Clusters standardized on Cilium |
 | **Container supervisor** | A supervisor running as PID 1 inside the agent's container, spawning and owning the agent process and mediating its traffic | Supervisor creates/forwards `traceparent` at the container boundary | Containerized MAS **without** Kubernetes — compose, single host, edge |
 | **Interceptor SDK** | In-process interception of outbound calls | In-process `traceparent` propagation | Development, testing, notebooks, demos |
+| **SLIM mediation endpoint** | A first-class SLIM application that terminates sessions on both sides and relays, moderating the governed channels | `traceparent` in SLIM message metadata, plus the L9 episode URN | MAS communicating over SLIM — L9 group episodes, A2A over SLIMRPC, MCP over SLIM |
 
 **Kubernetes is the primary target** because that is where production MAS deployments run. The
 **Cilium flavor** is a first-class target, not a variant of the eBPF path — it trades a per-workload
@@ -139,9 +140,15 @@ workload stays black-box, and because it owns PID 1 it owns the child's environm
 network namespace — the strongest non-bypass position short of a cluster data plane. Its price is
 that the image must be rebuildable or rebaseable. The **interceptor SDK** replaces the sidecar, Envoy
 filter, and eBPF entirely for development and testing; because it collapses first-time setup to an
-import, it is also the project's **adoption accelerator**. See
+import, it is also the project's **adoption accelerator**. The **SLIM mediation endpoint** is the
+only flavor that is not on HTTP: SLIM encrypts payloads end-to-end with MLS, so no network position
+can read them, and mediation means *being a SLIM endpoint* rather than intercepting one. It is also
+the flavor with the strongest non-bypass story, because admission is decided by SLIM's own channel
+manager and controller rather than by packet capture. See
 [ADR 0007](decisions/0007-deployment-flavors.md) and
-[`specs/traffic-paths.md`](specs/traffic-paths.md) for the five in-scope HTTP paths.
+[ADR 0010](decisions/0010-slim-mediation-endpoint-flavor.md);
+[`specs/traffic-paths.md`](specs/traffic-paths.md) for the five in-scope HTTP paths and
+[`specs/slim-mediation.md`](specs/slim-mediation.md) for the SLIM ones.
 
 ## Operating models: white-box and black-box
 
@@ -242,7 +249,7 @@ non-bypassability in gray-box MAS, and Cilium mediation scope.
 | `frontend/` | React explorer UI — evidence records and cross-hop traces |
 | `wasm/` | Rust proxy-wasm `traceparent` injector |
 | `sdk/` | The interceptor SDK data path, plus generated client stubs |
-| `deployments/` | Helm, Docker, minikube manifests; the Cilium flavor; container-supervisor base images and compose examples |
+| `deployments/` | Helm, Docker, minikube manifests; the Cilium flavor; container-supervisor base images and compose examples; the SLIM endpoint's deployment and control-plane configuration |
 | `scripts/` | Proto codegen and cluster helpers |
 
 Each folder holds a README describing its intended contents. All are structure-only today.

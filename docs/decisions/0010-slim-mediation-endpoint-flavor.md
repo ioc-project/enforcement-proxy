@@ -1,0 +1,126 @@
+# 0010 — SLIM is mediated by a terminating endpoint, not by network interception
+
+**Status:** Accepted — 2026-07-30
+
+## Context
+
+Every flavor in [0007](0007-deployment-flavors.md) is HTTP-shaped, and the
+[charter](../charter.md) places non-HTTP protocols out of scope *"pending explicit design."* This
+ADR is that design, for one protocol.
+
+The reason to do it now is that **the thing we govern is moving off HTTP**. L9 is specified as
+transport-agnostic and names **"A2A over SLIM"** as its exemplar transport, alongside a set of
+transport requirements: reliable delivery to a group with per-participant acknowledgement, causal
+delivery semantics, groups whose membership change mid-episode aborts the episode, and actors
+carrying a transport-level identity. None of that is expressible as an HTTP path. AGNTCY ships
+production transports for **both** of our interaction classes — `slim-a2a-python` (SLIMRPC for A2A)
+and `slim-mcp-python` (MCP over SLIM) — so a MAS assembled from them is invisible to us today.
+
+SLIM (Secure Low-Latency Interactive Messaging) is an AGNTCY / Linux Foundation project: a
+data plane that routes on hierarchical names, a session layer providing point-to-point and group
+sessions with **MLS (RFC 9420) end-to-end encryption**, and a control plane of a controller (routes,
+subscriptions, node registration) and a channel manager (group creation and moderation).
+
+Three properties of SLIM decide the shape of this ADR:
+
+1. **Payloads are opaque in the network.** MLS encrypts at the session layer, independently of
+   transport TLS, so — in the IETF draft's words — *"terminating a TLS connection at an intermediate
+   routing node does not compromise confidentiality: routing nodes see only metadata and an opaque
+   encrypted blob."* A proxy in a network position sees metadata and nothing else.
+2. **A group fans out to every participant.** Every member of a SLIM channel receives every publish.
+   A proxy that merely joins a governed channel gains visibility but **no** ability to stop a peer's
+   message from reaching the other members.
+3. **A moderator need not participate.** The session creator is the moderator, is alone able to
+   invite and remove participants, and may *"serve solely as a channel moderator"* rather than take
+   part. Together with the controller's route and subscription tables, this is an operator-held
+   admission-control point.
+
+(1) and (2) together are fatal to the obvious approach. Our dispositions are not allow/block —
+`modify` and `inject` are first-class ([0001](0001-mediation-and-disposition-at-the-mas-boundary.md))
+— and neither is reachable from a position that cannot read the payload or withhold delivery.
+
+## Decision
+
+**Add a sixth deployment flavor: the SLIM mediation endpoint.** The proxy registers as a
+first-class SLIM application under its own hierarchical name and **terminates sessions on both
+sides** of every governed interaction, relaying between them. It is a legitimate MLS member of each
+session it terminates; it never attempts to read a session it is not in.
+
+Two topologies, one per SLIM session type:
+
+- **Point-to-point / SLIMRPC** — for A2A and MCP over SLIM. The caller's destination name resolves
+  to the proxy, which holds a second session to the real peer. This is structurally the same move
+  AGNTCY already makes in `slim-mcp-proxy`, which terminates SLIM and bridges to SSE; ours is
+  SLIM-to-SLIM with the mediate → submit → apply loop in between.
+- **Group channels** — for L9 episodes. A hub: each agent holds a session with the proxy, and the
+  proxy is the member that republishes into the governed fan-out channel. The proxy moderates that
+  channel, so the channel manager never admits an agent to it directly.
+
+**Non-bypassability is delegated to SLIM's control plane rather than to packet capture.** An agent
+reaches a governed channel only if the channel manager invites it and the controller routes it.
+This is a stronger position than the HTTP flavors hold — there, bypass is a network question the
+charter leaves open (`ioc-scaling-enforcement-proxy-4fo`); here it is an admission decision by an
+operator-run service.
+
+The behavioural detail — naming, the disposition mapping onto SLIM and L9, correlation, and
+admission control — is specified in [`../specs/slim-mediation.md`](../specs/slim-mediation.md).
+
+### Rejected alternatives
+
+- **Mediate SLIM from the transparent flavors** (sidecar+Envoy, eBPF, Cilium). Defeated by MLS: the
+  payload is ciphertext at every network position. Would reduce us to metadata-only enforcement and
+  silently drop `modify` and `inject`, which
+  [`../specs/enforcement-rules.md`](../specs/enforcement-rules.md) forbids — the proxy may not
+  quietly narrow a disposition it cannot apply.
+- **Join every governed channel as an in-group observer.** Yields the plaintext but not the control:
+  a group member cannot prevent a peer's publish from reaching the other members. Observation is the
+  Analytics tier, and the Analytics tier does not need us.
+- **Require MLS to be disabled on governed sessions.** MLS is optional per session, so this would
+  work. It is rejected: buying enforcement by turning off the protocol's confidentiality guarantee
+  is a worse trade than the one taken below, and it would make our presence a downgrade attack that
+  an operator could not distinguish from an attacker's.
+- **An enforcement hook inside the SLIM data-plane node.** Non-bypassable and topology-neutral, but
+  MLS still leaves the payload opaque, so it buys only metadata enforcement — who may talk to whom,
+  channel admission, rate. Kept on the table as a *complement* for admission control, not as the
+  mediation path; it is already largely expressible through the controller.
+
+## Consequences
+
+- **Confidentiality changes shape, and this must be said plainly.** Governed traffic is no longer
+  end-to-end encrypted *between agents*; it is end-to-end encrypted **between each agent and the
+  enforcement domain**. This is the same trade an organization already accepts when a sidecar
+  terminates TLS, but on SLIM it is louder, because end-to-end MLS is one of the protocol's headline
+  properties. Anyone deploying this flavor is choosing enforcement over agent-to-agent opacity, and
+  the choice should be explicit rather than a side effect. Tracked for security review as a
+  discussion bead.
+- **This is the first flavor that changes *what* is mediated, not just *where* the proxy sits.** The
+  other five differ in mechanism while all speaking HTTP. That makes the **shared mediation
+  abstraction non-negotiable** rather than merely advisable: the submit-and-apply core must be
+  transport-neutral, because it now has a consumer that is neither an Envoy filter nor a cluster
+  data plane and cannot be made into one (`ioc-scaling-enforcement-proxy-8pu`).
+- **The Enforcement contract is now implemented six times.** `ioc.ce.v1`'s deliberate
+  transport-cleanliness stops being a stylistic preference and becomes load-bearing: the
+  submitted-item message needs a **transport discriminator** and room for SLIM addressing — the name
+  triple, the session identity, and the L9 episode URN. Hard input to
+  `ioc-scaling-enforcement-proxy-2my.1`.
+- **`block` needs a bus-native definition.** [`../specs/enforcement-rules.md`](../specs/enforcement-rules.md)
+  defined it as an Envoy local `403`, which does not exist here. The mappings are specified in
+  [`../specs/slim-mediation.md`](../specs/slim-mediation.md); the load-bearing rule is that a blocked
+  message must produce an explicit denial, never silent non-delivery — silence is indistinguishable
+  from a network fault and would violate L9's requirement that the sender learn which participants
+  did not acknowledge.
+- **Correlation moves off HTTP headers.** `traceparent` rides in SLIM message metadata, and for a
+  group episode the L9 `message.episode` URN is the better correlation key. Amends
+  [0003](0003-traceparent-propagation-in-scope.md).
+- **A new external dependency.** This is the project's first dependency on a component outside the
+  IoC portfolio — the SLIM protocol, its bindings, and the controller and channel-manager APIs. See
+  `dependencies.md` row P9.
+- **The runtime that hosts the mediator is deliberately not decided here.** Go through the
+  UniFFI-generated bindings keeps one core but puts an FFI dependency inside the Go binary; Rust is
+  native to SLIM but forks the mediation core; Python is fastest and matches where the A2A and MCP
+  transports already live. Left as an open discussion bead.
+- **Latency is better here than on HTTP, not worse.** A SLIM message is already a discrete unit, so
+  the buffering that dominates the HTTP path's budget has no streaming penalty. This partially
+  answers `ioc-scaling-enforcement-proxy-bpj`.
+- **Nothing else about the proxy changes.** Still two outbound contracts, still no fabric read path,
+  still applies rather than decides.

@@ -1,7 +1,8 @@
-# 0007 — Five deployment flavors, one `Disposition` contract
+# 0007 — Six deployment flavors, one `Disposition` contract
 
 **Status:** Accepted — *four flavors when first accepted; the container-supervisor flavor was added
-and this ADR rewritten in place on 2026-07-30.*
+and this ADR rewritten in place on 2026-07-30, and the SLIM mediation endpoint added the same day
+(see [0010](0010-slim-mediation-endpoint-flavor.md)).*
 
 ## Context
 
@@ -24,9 +25,15 @@ adoption: if the only way to see enforcement work is to stand up Kubernetes, Ist
 most people never see it work. Meanwhile the mediation *semantics* — submit an item, get a
 `Disposition`, apply it — are identical regardless of how the component got into the path.
 
+There is finally a shape that none of the above reaches, because it is not on HTTP at all: a MAS
+whose agents talk over **SLIM**. L9 names *"A2A over SLIM"* as its exemplar transport, and AGNTCY
+ships transports for both A2A and MCP over it. Since SLIM encrypts payloads end-to-end with MLS, no
+amount of network position helps — mediating it means being a SLIM endpoint. That reasoning is
+[0010](0010-slim-mediation-endpoint-flavor.md); this ADR records only that it is a flavor.
+
 ## Decision
 
-Ship **five deployment flavors**, all implementing the **same submit/`Disposition` contract**
+Ship **six deployment flavors**, all implementing the **same submit/`Disposition` contract**
 ([0001](0001-mediation-and-disposition-at-the-mas-boundary.md)):
 
 | Flavor | Mediation mechanism | Trace propagation | Primary use |
@@ -36,8 +43,9 @@ Ship **five deployment flavors**, all implementing the **same submit/`Dispositio
 | **Cilium** | Cilium's eBPF data plane as the interception point | Cilium-native flow visibility into CF ingestion | Clusters standardized on Cilium |
 | **Container supervisor** | A supervisor process running as PID 1 **inside the agent's container**, which spawns and owns the agent process and mediates its traffic | Supervisor creates/forwards `traceparent` at the container boundary, as Envoy does | **Containerized MAS without Kubernetes** — compose, single host, edge, design-partner trials |
 | **Interceptor SDK** | In-process interception of outbound calls | In-process `traceparent` propagation | **Development and testing**; demos, notebooks |
+| **SLIM mediation endpoint** | A first-class SLIM application that **terminates sessions on both sides** and relays, moderating the governed channels | `traceparent` in SLIM message metadata, plus the L9 episode URN | **MAS communicating over SLIM** — L9 group episodes, A2A over SLIMRPC, MCP over SLIM |
 
-Four consequences of "one contract" are load-bearing and deliberate:
+Five consequences of "one contract" are load-bearing and deliberate:
 
 1. **Kubernetes is the primary target.** The sidecar + Envoy flavor is the default and the one the
    roadmap treats as production.
@@ -56,14 +64,22 @@ Four consequences of "one contract" are load-bearing and deliberate:
    testing, and is positioned as the project's **adoption accelerator**. It reduces a first encounter
    with enforcement from a cluster build to an import, which is why it is a supported data path rather
    than a demo artifact.
+5. **The SLIM endpoint is the first flavor that changes the mediated transport**, not just the
+   mechanism. The other five all speak HTTP and differ in where they stand; this one speaks a
+   different protocol, and its non-bypassability comes from SLIM's own control plane — the channel
+   manager admits participants and the controller owns the routes — rather than from packet capture.
 
-Two limitations are stated plainly rather than hidden:
+Three limitations are stated plainly rather than hidden:
 
 - The SDK requires the workload to adopt it, so it is **cooperative, not gray-box**, and it costs one
   implementation per language. It therefore cannot replace the Kubernetes flavors for the gray-box MAS
   that IoC targets.
 - The container supervisor requires the image to be rebuilt or rebased, so it cannot mediate a MAS
   delivered as an opaque running container that the adopter may not repackage.
+- The SLIM endpoint terminates MLS, so governed traffic is end-to-end encrypted between each agent
+  and the **enforcement domain** rather than between the agents themselves. That is the price of
+  `modify` and `inject` on a protocol designed to be opaque in the middle, and it is stated in
+  [0010](0010-slim-mediation-endpoint-flavor.md) rather than buried.
 
 **How the supervisor gets the child's traffic is not settled by this ADR.** Two sub-modes are on the
 table and they differ in strength, not just in mechanism: **delegated**, where the supervisor sets
@@ -77,13 +93,17 @@ all given the project's non-bypassability claim, is tracked as
 ## Consequences
 
 - **The `Disposition` contract must be specified before any flavor is built.** It is now implemented
-  five times; a late specification means fivefold rework. This raises the contract from "a task under
-  an epic" to the roadmap's highest-leverage item (`ioc-scaling-enforcement-proxy-2my`).
-- **A shared mediation abstraction is needed early**, or the Envoy-filter, Cilium, and supervisor
-  paths will grow three copies of the same submit-and-apply logic
-  (`ioc-scaling-enforcement-proxy-8pu`). Cheapest to draw before any of them exists — and the
-  supervisor is the strongest argument for drawing it, since it is the first flavor that is neither an
-  Envoy filter nor a cluster data plane and must reuse the core or duplicate it wholesale.
+  **six** times; a late specification means sixfold rework. This raises the contract from "a task
+  under an epic" to the roadmap's highest-leverage item (`ioc-scaling-enforcement-proxy-2my`). The
+  SLIM flavor adds a requirement to it: the submitted item needs a **transport discriminator** and
+  room for SLIM addressing, so `ioc.ce.v1`'s transport-cleanliness becomes load-bearing rather than
+  stylistic.
+- **A shared mediation abstraction is needed early**, or the Envoy-filter, Cilium, supervisor, and
+  SLIM paths will grow four copies of the same submit-and-apply logic
+  (`ioc-scaling-enforcement-proxy-8pu`). Cheapest to draw before any of them exists — and the SLIM
+  endpoint is now the strongest argument for drawing it, because it is not merely a different place
+  to stand but a different protocol, so it **cannot** be made into an Envoy filter and must reuse a
+  transport-neutral core or duplicate it wholesale.
 - **Cilium, the container supervisor, and the interceptor SDK each get a dedicated epic.** The SDK
   epic supersedes discussion `ioc-scaling-enforcement-proxy-fse`, which explored the idea; the
   supervisor epic is `ioc-scaling-enforcement-proxy-df5`.
@@ -93,7 +113,10 @@ all given the project's non-bypassability claim, is tracked as
   polyglot MAS that the SDK would charge per runtime.
 - The supervisor makes the **standalone Go proxy data plane** load-bearing rather than a dev
   convenience: it is the same mediation core without Envoy, packaged as an entrypoint.
-- `deployments/` carries Helm charts and manifests for the cluster flavors including Cilium, and the
-  base images and entrypoint guidance for the supervisor flavor; `sdk/` carries the interceptor SDKs.
+- `deployments/` carries Helm charts and manifests for the cluster flavors including Cilium, the
+  base images and entrypoint guidance for the supervisor flavor, and the SLIM endpoint's deployment
+  and control-plane configuration; `sdk/` carries the interceptor SDKs.
+- **SLIM is the project's first dependency outside the IoC portfolio** — the protocol, its bindings,
+  and the controller and channel-manager APIs are owned by AGNTCY. See `dependencies.md` row P9.
 - The SDK's standing as tooling versus product is tracked by
   `ioc-scaling-enforcement-proxy-p6g`; this ADR settles only its status as a supported data path.

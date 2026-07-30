@@ -2,7 +2,8 @@
 
 **Status:** Accepted · **Amended** 2026-07-29 by
 [0009](0009-traces-are-ingested-through-the-cf-tracing-contract.md) — correlated traces are ingested
-by **CF**, not OXP
+by **CF**, not OXP · **Amended** 2026-07-30 by
+[0010](0010-slim-mediation-endpoint-flavor.md) — the carrier is transport-specific
 
 ## Context
 
@@ -20,6 +21,13 @@ W3C `traceparent` propagation is **in scope** for the initial release. The L7 pr
 
 This applies across all five MAS paths (client→agent, agent→LLM, A2A, agent→MCP, agent→TOOLS) —
 see [`../specs/traffic-paths.md`](../specs/traffic-paths.md).
+
+**The obligations are the carrier's, not HTTP's.** On HTTP the carrier is the request header; on
+SLIM it is **message metadata**. Preserve, create at ingress, forward, and record are unchanged in
+either case. On L9 traffic the `message.episode` URN is carried **alongside** the trace ID, because
+an episode spans several messages and participants and a per-hop trace ID cannot express that. See
+[0010](0010-slim-mediation-endpoint-flavor.md) and
+[`../specs/slim-mediation.md`](../specs/slim-mediation.md).
 
 ## Consequences
 

@@ -52,8 +52,10 @@ The wire form beneath the Enforcing tier:
   - **`Evaluate`** — returns the decision that becomes the `Disposition`.
   - **`GetInfo`** — capability and metadata, including which disposition kinds a CE can produce.
 - Deliberately **transport-clean**: request and decision messages carry no Envoy types. They are a
-  semantic mirror of the proxy's domain types, which is what lets the same contract serve all five
-  deployment flavors ([decision 0007](../decisions/0007-deployment-flavors.md)).
+  semantic mirror of the proxy's domain types, which is what lets the same contract serve all six
+  deployment flavors ([decision 0007](../decisions/0007-deployment-flavors.md)). Since
+  [decision 0010](../decisions/0010-slim-mediation-endpoint-flavor.md) added a flavor that is not on
+  HTTP at all, this is now a hard requirement rather than a stylistic one.
 - Chain orchestration, admin, and filter handling remain proxy-side; the CE only answers the
   contract.
 
@@ -67,6 +69,11 @@ The submitted-item and `Disposition` **message shapes are open**:
 - What is the **fail-open versus fail-closed default** when a CE is unreachable?
 - May the proxy apply a local fast-path rule alongside CE dispositions
   (`ioc-scaling-enforcement-proxy-x3h`)?
+- **How is the transport identified?** The submitted item now arrives from HTTP *or* from SLIM, so
+  it needs a **transport discriminator** and room for SLIM addressing — the source and destination
+  name triples, the session identity, the channel name for group traffic, and the L9 `message.episode`
+  URN. A CE that reasons about an L9 episode needs the last of these; a CE that reasons about reach
+  needs the first. See [`slim-mediation.md`](slim-mediation.md).
 
 **One requirement is already settled and must be honored here:** the submitted-item message
 **carries trajectory context, attached CF-side** — the proxy submits what it mediated and never
@@ -75,9 +82,9 @@ populating it before a CE is invoked. Decided 2026-07-30 against `specs/architec
 `ioc-scaling-enforcement-proxy-m5z`, and is a hard input to
 `ioc-scaling-enforcement-proxy-2my.1`.
 
-This contract is implemented **five times** — sidecar+Envoy, eBPF, Cilium, the container supervisor,
-and the interceptor SDK — so specifying it late means fivefold rework. Tracked as `ioc-scaling-enforcement-proxy-2my`,
-`ioc-scaling-enforcement-proxy-2my`.
+This contract is implemented **six times** — sidecar+Envoy, eBPF, Cilium, the container supervisor,
+the interceptor SDK, and the SLIM mediation endpoint — so specifying it late means sixfold rework.
+Tracked as `ioc-scaling-enforcement-proxy-2my`.
 
 ## Where it lives
 

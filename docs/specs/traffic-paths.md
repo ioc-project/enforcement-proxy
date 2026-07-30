@@ -6,7 +6,9 @@ traffic — a workload that can bypass the proxy is not enforced.
 ## What is mediated
 
 The architecture states the proxy *"mediates all L9 conversations and tool calling."* Those are the
-two **interaction classes**; the HTTP paths below are how they appear on the wire.
+two **interaction classes**; the HTTP paths below are how they appear on the wire. The same two
+classes carried over SLIM are specified in [`slim-mediation.md`](slim-mediation.md) — same classes,
+same loop, a different transport.
 
 | Class | What it is | Why it is mediated |
 |---|---|---|
@@ -39,8 +41,9 @@ it: the whole L9 message or tool call has to be in hand for `modify` to be possi
 
 ## How the proxy gets in-path
 
-The mediated set is identical across all five deployment flavors; only the mechanism differs. See
-[decision 0007](../decisions/0007-deployment-flavors.md).
+Across the five HTTP flavors the mediated set is identical and only the mechanism differs. The sixth
+flavor is the exception that proves the split: it mediates a different transport, so it has its own
+spec. See [decision 0007](../decisions/0007-deployment-flavors.md).
 
 | Flavor | Mechanism | Target |
 |---|---|---|
@@ -49,6 +52,7 @@ The mediated set is identical across all five deployment flavors; only the mecha
 | Cilium | Cilium eBPF data plane | Cilium-standardized clusters |
 | Container supervisor | PID 1 inside the agent's container, owning and mediating the agent process | Containerized MAS without Kubernetes |
 | Interceptor SDK | In-process interception of outbound calls | Development and testing |
+| SLIM mediation endpoint | A SLIM application terminating sessions on both sides — see [`slim-mediation.md`](slim-mediation.md) | MAS communicating over SLIM |
 
 The container-supervisor flavor is the one place where **which interception mode applies is still
 open**: setting proxy environment variables for the child is delegation and a client library may
@@ -68,6 +72,11 @@ component does that depends on the operating model — the application's OpenTel
 
 ## Boundaries / needs design
 
-TLS interception, HTTP `CONNECT`, non-HTTP protocols, and bypass prevention are **not** covered and
-require explicit design before they can be claimed. See the
+TLS interception, HTTP `CONNECT`, non-HTTP protocols **other than SLIM**, and bypass prevention are
+**not** covered and require explicit design before they can be claimed. See the
 [charter's out-of-scope list](../charter.md) and `ioc-scaling-enforcement-proxy-4fo`.
+
+**SLIM is designed and no longer a boundary.** It is mediated by a terminating endpoint rather than
+an interception point, so it does not appear as a row in the HTTP table above; its paths, topologies,
+and disposition semantics live in [`slim-mediation.md`](slim-mediation.md), and the reasoning is
+[decision 0010](../decisions/0010-slim-mediation-endpoint-flavor.md).

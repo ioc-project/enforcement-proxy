@@ -20,13 +20,14 @@ ones they replace rather than editing history.
 |---|----------|--------|
 | [0001](0001-mediation-and-disposition-at-the-mas-boundary.md) | The proxy mediates L9 conversations and tool calling and applies a `Disposition` | Accepted (amended in place 2026-07-29) |
 | [0002](0002-ebpf-and-envoy-filters-propagate-traces-to-oxp.md) | eBPF and Envoy filters are the black-box trace-propagation path to OXP | **Superseded by [0009](0009-traces-are-ingested-through-the-cf-tracing-contract.md)** (2026-07-29) |
-| [0003](0003-traceparent-propagation-in-scope.md) | W3C `traceparent` propagation is in scope | Accepted (amended 2026-07-29) |
+| [0003](0003-traceparent-propagation-in-scope.md) | W3C `traceparent` propagation is in scope | Accepted (amended 2026-07-29 and 2026-07-30) |
 | [0004](0004-cognition-engine-is-an-out-of-process-grpc-service.md) | The Cognition Engine is an out-of-process gRPC service reached through the Enforcing tier | Accepted |
 | [0005](0005-enforcement-node-of-the-ioc-cognition-fabric.md) | The proxy is the Enforcement node of the IoC Cognition Fabric (L9 + OXP core) | Accepted (amended 2026-07-29) |
 | [0006](0006-initial-project-structure.md) | Initial project structure mirrors the legacy layout as a README-first skeleton | Accepted |
-| [0007](0007-deployment-flavors.md) | Five deployment flavors — sidecar+Envoy, eBPF, Cilium, container supervisor, interceptor SDK — one `Disposition` contract | Accepted |
+| [0007](0007-deployment-flavors.md) | Six deployment flavors — sidecar+Envoy, eBPF, Cilium, container supervisor, interceptor SDK, SLIM mediation endpoint — one `Disposition` contract | Accepted (rewritten in place 2026-07-30) |
 | [0008](0008-white-box-and-black-box-operating-models.md) | White-box (OTel SDK) and black-box (eBPF/Envoy propagation) operating models are both supported | Accepted (amended 2026-07-29) |
 | [0009](0009-traces-are-ingested-through-the-cf-tracing-contract.md) | Traces are ingested through the CF Tracing contract (`ioc.cf.tracing.v1`), not sent to OXP | Accepted — supersedes 0002 (consequences amended 2026-07-30) |
+| [0010](0010-slim-mediation-endpoint-flavor.md) | SLIM is mediated by a terminating endpoint, not by network interception | Accepted |
 
 ## Superseded
 
@@ -40,6 +41,11 @@ unedited apart from a status pointer, and its filename is unchanged so existing 
 **0003**, **0005**, and **0008** were amended on 2026-07-29 to point at CF ingestion instead of OXP.
 Each carries a pointer to 0009 in its `Status` line; the claims they exist to make are unchanged.
 
+**0003** was amended again on 2026-07-30 by **[0010](0010-slim-mediation-endpoint-flavor.md)**: the
+`traceparent` obligations are unchanged, but the carrier is transport-specific — HTTP headers on the
+HTTP paths, SLIM message metadata on SLIM — and L9 traffic carries the episode URN alongside the
+trace ID.
+
 **0009's consequences** were amended on 2026-07-30 against the new architecture deck
 (`specs/architecture.pptx`): the proxy has **no fabric read path**. CF attaches trajectory context to
 the submitted item server-side, and the Cognition Engines — not the proxy — read the Cognition Store.
@@ -47,6 +53,13 @@ the submitted item server-side, and the Cognition Engines — not the proxy — 
 `-m5z` and `-ezb`.
 
 ## Amended in place
+
+**0007** was rewritten in place twice on 2026-07-30 — once to add the container-supervisor flavor and
+once to add the SLIM mediation endpoint — taking it from four flavors to six. The number is stable
+and the decision it records ("one `Disposition` contract, many mechanisms") is unchanged; only the
+enumeration grew. The reasoning for the SLIM flavor is its own ADR,
+**[0010](0010-slim-mediation-endpoint-flavor.md)**, because it rests on protocol properties that 0007
+has no business explaining.
 
 **0001** and **0002** were rewritten in place on 2026-07-29 rather than superseded by new files.
 Their earlier form asserted that the L7 Envoy filter was "the sole allow/block decision point" and

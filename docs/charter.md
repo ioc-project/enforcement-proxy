@@ -82,6 +82,12 @@ contract and no fabric read path. Detail in [`architecture.md`](architecture.md)
   container, owns the agent process, and mediates it. It costs an **image change rather than a code
   change**, which keeps the workload black-box while asking only that the image be rebuildable, and
   it is one binary for a MAS of any language mix.
+- **Mediation of MAS traffic carried over SLIM** — L9 group episodes, A2A over SLIMRPC, and MCP over
+  SLIM. The proxy is a first-class SLIM endpoint that terminates sessions on both sides and relays,
+  because SLIM's end-to-end MLS encryption makes every network position payload-blind. This is the
+  first non-HTTP transport we mediate, and it is in scope because **L9 names "A2A over SLIM" as its
+  exemplar transport** ([ADR 0010](decisions/0010-slim-mediation-endpoint-flavor.md),
+  [`specs/slim-mediation.md`](specs/slim-mediation.md)).
 - **The CF Tracing contract** — emit correlated traces per mediated interaction into CF ingestion over
   `ioc.cf.tracing.v1`, emit-only, in both operating models. CF owns ingestion and trajectory
   reconstruction; we do not.
@@ -103,7 +109,11 @@ contract and no fabric read path. Detail in [`architecture.md`](architecture.md)
   Detective Agent CEs are built by their own teams; we serve the tier.
 - **The Analytics and Active tiers** — neither needs an in-path component, though our trace
   propagation feeds what Analytics exposes.
-- **TLS interception, HTTP `CONNECT`, non-HTTP protocols** — each needs explicit design first.
+- **TLS interception, HTTP `CONNECT`, and non-HTTP protocols other than SLIM** — each needs explicit
+  design first. **SLIM is no longer among them**: its design is
+  [ADR 0010](decisions/0010-slim-mediation-endpoint-flavor.md) and
+  [`specs/slim-mediation.md`](specs/slim-mediation.md). Every other non-HTTP transport stays deferred
+  on the same terms as before.
 - **Bypass prevention** — a workload that can route around the proxy is not enforced; making that
   impossible is a distinct problem from mediating traffic that arrives.
 
@@ -118,6 +128,11 @@ contract and no fabric read path. Detail in [`architecture.md`](architecture.md)
 - **OXP is not a dependency** — an Area peer only; our observability obligation is discharged against
   CF ([ADR 0009](decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md)).
 - **L9 semantics come from the L9 T3.** We mediate L9 interactions without owning their schema.
+- **SLIM is an external dependency**, owned by AGNTCY rather than by an IoC T3 — the first such
+  dependency this project carries. It brings a trade we take deliberately: terminating MLS means
+  governed traffic is end-to-end encrypted between each agent and the **enforcement domain** rather
+  than between agents. Pending security review
+  ([`dependencies.md`](dependencies.md) P9, [ADR 0010](decisions/0010-slim-mediation-endpoint-flavor.md)).
 - **"All communication" means all configured, in-scope traffic.** Our guarantees are silent about
   traffic that does not traverse the proxy.
 - **Latency is a design constraint, not an afterthought** — buffering plus a CE round-trip sits on a
