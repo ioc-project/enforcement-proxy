@@ -24,30 +24,37 @@ on 2026-12-15** — see [`docs/roadmap.md`](docs/roadmap.md).
   item it submits to the Enforcing CF APIs and applies the `Disposition` — including **modify**
   (amend the item) and **inject** (add messages into an L9 interaction), not just block. The proxy is
   mechanism; a Cognition Engine decides.
-- **Three API tiers, one of which needs us.** *Analytics* is read-only, *Active* can talk to the MAS
-  but not change it, and **Enforcing** can block, modify, and inject — and is the only tier that
-  requires an in-path component.
+- **Two contracts, both with CF — and no third.** **Enforcement** (`ioc.ce.v1`) submits a mediated
+  item and waits for a `Disposition`. **Tracing** (`ioc.cf.tracing.v1`) emits the correlated trace
+  into **CF ingestion** and gets back only an `IngestAck`. Both are outbound; the proxy has no
+  inbound contract and no fabric read path. It does not talk to OXP — see
+  [ADR 0009](docs/decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md).
 - **Kubernetes first, four flavors.** Sidecar + Envoy filter is the default, since most production MAS
   deployments run on Kubernetes. Also **eBPF**, a dedicated **Cilium** flavor, and an in-process
   **interceptor SDK** for development and testing — the adoption accelerator, because it reduces a
   first encounter with enforcement to an import. All four implement the same `Disposition` contract.
-- **Two contracts, both with CF.** **Enforcement** (`ioc.ce.v1`) submits a mediated item and waits
-  for a `Disposition`. **Tracing** (`ioc.cf.tracing.v1`) emits the correlated trace into **CF
-  ingestion** and expects nothing back. The proxy does not talk to OXP — see
-  [ADR 0009](docs/decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md).
+  Traffic reaches the proxy **transparently or by delegation**; transparent is what black-box MAS
+  requires.
+- **One tier of three needs us.** *Analytics* is read-only and *Active* can talk to the MAS but not
+  change it; **Enforcing** can block, modify, and inject, and is the only tier requiring an in-path
+  component. That is the whole reason this project exists — the other two are not ours to build.
 - **White-box and black-box.** White-box MAS are instrumented with an **OpenTelemetry-based SDK**.
   Black-box MAS are neither owned nor instrumented, so **the proxy propagates and emits traces
   itself** through eBPF or Envoy filters — enforcement from a deployment change alone. Black-box is
   the adoption story, not a fallback. Both models emit to CF ingestion.
-- **Enforce, and consume signals.** The proxy reads the **trajectories** CF reconstructs from what it
-  emitted, and **Cognition Store** findings, to enrich what it submits — rather than re-deriving
-  context the fabric already holds.
+- **Enforce; don't reach back into the fabric.** CF owns ingestion, trajectories, and decisions. The
+  **Cognition Engines** consume the trajectories CF reconstructs and `Publish` / `Retrieve-Notify` on
+  the **Cognition Store**; CF attaches trajectory context to the submitted item before a CE sees it.
+  The proxy submits what it mediated and emits what it applied — which keeps it thin and keeps
+  fabric-lookup latency off a live agent conversation.
 - **Evidence.** One auditable record per mediated item, carrying the submitted form, the disposition,
-  and the applied form — so any amendment is reconstructable.
+  and the applied form — so any amendment is reconstructable, and a block proves the upstream was
+  never called.
 
 ## Repository layout
 
-- `backend/`, `frontend/`, `wasm/`, `sdk/`, `deployments/`, `scripts/` — the main software components.
+- `backend/`, `frontend/`, `wasm/`, `sdk/` (the interceptor SDK data path), `deployments/` (including
+  the Cilium flavor), `scripts/` — the main software components.
   Each has a README describing its intended role; all are structure-only today. Start with
   [`backend/README.md`](backend/README.md).
 - [`docs/`](docs/README.md) — charter, architecture, roadmap, specs, decisions, and the rest of the

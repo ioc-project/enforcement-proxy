@@ -1,6 +1,8 @@
 # 0009 — Traces are ingested through the CF Tracing contract, not sent to OXP
 
-**Status:** Accepted · **Supersedes** [0002](0002-ebpf-and-envoy-filters-propagate-traces-to-oxp.md) · 2026-07-29
+**Status:** Accepted · **Supersedes** [0002](0002-ebpf-and-envoy-filters-propagate-traces-to-oxp.md) ·
+2026-07-29 · **Consequences amended in place** 2026-07-30 against `specs/architecture.pptx` (the
+proxy has no fabric read path: CF attaches trajectory context, the CEs read the Cognition Store)
 
 ## Context
 
@@ -72,6 +74,10 @@ from a status pointer, so existing references still resolve.
   that context has to arrive through the Enforcing tier rather than through a trace-read API, and
   the submitted-item message must say so (`ioc-scaling-enforcement-proxy-2my.1`,
   `ioc-scaling-enforcement-proxy-m5z`).
+  **Amended 2026-07-30:** `specs/architecture.pptx` closes this seam the way this ADR anticipated —
+  **CF attaches trajectory context server-side** before a CE sees the submitted item. The proxy gains
+  no read surface, `-m5z` is closed, and the requirement moves into
+  [`../specs/ce-grpc-contract.md`](../specs/ce-grpc-contract.md).
 - **Trace completeness stays a measured KPI, retargeted at CF** and still reported separately per
   operating model — see [`../charter.md`](../charter.md).
 - **The `3dz` epic is rescoped** from *OXP integration* to *CF trace ingestion*, and specifying
@@ -83,3 +89,8 @@ from a status pointer, so existing references still resolve.
 - **The Cognition Store ownership question narrows.** It was framed as "CF or OXP?"
   (`ioc-scaling-enforcement-proxy-ezb`); with ingestion and trajectory reconstruction now CF
   surfaces, the remaining question is which CF surface, not which team.
+  **Amended 2026-07-30 — question retired, not answered.** `specs/architecture.pptx` puts
+  `Publish` / `Retrieve-Notify` on the **Cognition Engines**: they read the Store, the proxy does not.
+  Since we never dial it, which CF surface exposes it is not this T3's concern. `-ezb` is closed and
+  the `depends on Cognition Store contract` edge (P3) is retired in
+  [`../dependencies.md`](../dependencies.md).

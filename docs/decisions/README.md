@@ -26,7 +26,7 @@ ones they replace rather than editing history.
 | [0006](0006-initial-project-structure.md) | Initial project structure mirrors the legacy layout as a README-first skeleton | Accepted |
 | [0007](0007-deployment-flavors.md) | Four deployment flavors — sidecar+Envoy, eBPF, Cilium, interceptor SDK — one `Disposition` contract | Accepted |
 | [0008](0008-white-box-and-black-box-operating-models.md) | White-box (OTel SDK) and black-box (eBPF/Envoy propagation) operating models are both supported | Accepted (amended 2026-07-29) |
-| [0009](0009-traces-are-ingested-through-the-cf-tracing-contract.md) | Traces are ingested through the CF Tracing contract (`ioc.cf.tracing.v1`), not sent to OXP | Accepted — supersedes 0002 |
+| [0009](0009-traces-are-ingested-through-the-cf-tracing-contract.md) | Traces are ingested through the CF Tracing contract (`ioc.cf.tracing.v1`), not sent to OXP | Accepted — supersedes 0002 (consequences amended 2026-07-30) |
 
 ## Superseded
 
@@ -39,6 +39,12 @@ unedited apart from a status pointer, and its filename is unchanged so existing 
 
 **0003**, **0005**, and **0008** were amended on 2026-07-29 to point at CF ingestion instead of OXP.
 Each carries a pointer to 0009 in its `Status` line; the claims they exist to make are unchanged.
+
+**0009's consequences** were amended on 2026-07-30 against the new architecture deck
+(`specs/architecture.pptx`): the proxy has **no fabric read path**. CF attaches trajectory context to
+the submitted item server-side, and the Cognition Engines — not the proxy — read the Cognition Store.
+0009's decision is unchanged; two of its open consequences are now settled, closing Beads
+`-m5z` and `-ezb`.
 
 ## Amended in place
 

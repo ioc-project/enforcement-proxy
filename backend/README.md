@@ -1,8 +1,8 @@
 # backend/
 
 The core of the enforcement proxy: a CE-agnostic sidecar proxy plus its control
-plane. This is where the allow/block decision, request logging, trace correlation,
-and Kubernetes integration live.
+plane. This is where mediation, applying the `Disposition`, request logging, trace
+correlation, and Kubernetes integration live.
 
 > **Status:** structure only. This folder currently holds high-level READMEs that
 > describe the intended layout mirrored from the legacy `ioc-proxy` project. No Go
@@ -10,22 +10,38 @@ and Kubernetes integration live.
 
 ## Role
 
-- **Data plane** — intercept in-scope MAS traffic and enforce a decision on it,
-  either as an Envoy Go HTTP filter (`.so`) or as a standalone Go reverse proxy for
-  local development.
+- **Data plane** — **mediate** in-scope MAS traffic: buffer each L9 message or tool
+  call, submit it to the Enforcing CF APIs, and **apply the returned `Disposition`**
+  (`allow` / `block` / `modify` / `inject`). Runs as an Envoy Go HTTP filter (`.so`) or
+  as a standalone Go reverse proxy for local development, and shares one mediation
+  abstraction with the eBPF, Cilium, and interceptor-SDK flavors
+  ([ADR 0007](../docs/decisions/0007-deployment-flavors.md)).
 - **Control plane** — a Kubernetes operator that discovers MAS application ports,
   injects the sidecar/EnvoyFilter, and serves an aggregator API for captured records.
-- **Cognition Engine (CE) chain** — the policy extension point the proxy consults for
-  allow/deny decisions, dialed over the `ioc.ce.v1` gRPC contract.
+- **Cognition Engine (CE) chain** — the extension point the proxy submits to, dialed
+  over the `ioc.ce.v1` gRPC contract. The CE returns the `Disposition`; the proxy
+  applies it.
+- **Trace emit** — the `ioc.cf.tracing.v1` emitter that pushes a correlated `TraceItem`
+  into CF ingestion, asynchronously, off the enforcement path.
 - **BFF** — a backend-for-frontend that adapts captured records/metrics/traces for the
   explorer UI.
 
 ## Enforcement invariant
 
-The **L7 Envoy filter/proxy is the sole allow/block decision point** — a block returns
-an Envoy local `403`. eBPF and Wasm are **correlation-only** and never make enforcement
-decisions. See [`../.tome/wiki.md`](../.tome/wiki.md) and
-[`../docs/decisions/`](../docs/decisions/).
+**The proxy applies; it does not judge.** Exactly one component applies exactly one
+`Disposition` per mediated item, and that disposition comes from a Cognition Engine over
+the Enforcing CF APIs — never from the proxy itself. `modify` and `inject` are
+first-class outcomes alongside `allow` and `block`; on HTTP paths a `block` is enacted as
+an Envoy local `403`.
+
+eBPF, the Envoy filters, and the Wasm injector carry **black-box trace propagation into
+CF ingestion**. They do not apply a disposition. See
+[ADR 0001](../docs/decisions/0001-mediation-and-disposition-at-the-mas-boundary.md),
+[ADR 0009](../docs/decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md),
+and [`../docs/specs/enforcement-rules.md`](../docs/specs/enforcement-rules.md).
+
+The proxy has **two outbound contracts and no fabric read path** — see
+[`../docs/architecture.md`](../docs/architecture.md).
 
 ## Internal layout
 
@@ -35,7 +51,7 @@ decisions. See [`../.tome/wiki.md`](../.tome/wiki.md) and
 | [`cmd/`](cmd/README.md) | Binary entry points (standalone proxy, operator/aggregator, eBPF propagator, Envoy sidecar filter, debug sidecar). |
 | [`internal/`](internal/README.md) | Private packages: CE chain, filter adapter, standalone data plane, operator controllers, BFF, domain/config/utils. |
 | [`pkg/`](pkg/README.md) | Public/reusable packages: CE author API, `ioc.ce.v1` gRPC adapter, eBPF loader, shared infra. |
-| [`bpf/`](bpf/README.md) | eBPF C sources for trace-context propagation and process discovery (read-only, correlation-only). |
+| [`bpf/`](bpf/README.md) | eBPF C sources for trace-context propagation and process discovery — the black-box trace path (read-only tree; applies no disposition). |
 
 ## Tech direction (from legacy)
 

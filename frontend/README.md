@@ -1,16 +1,22 @@
 # frontend/
 
 The explorer UI: a React/TypeScript single-page app that surfaces what the proxy
-captured — intercepted request records, allow/block outcomes, and cross-hop traces.
+captured — the evidence record for every mediated item, the `Disposition` applied to it, and
+cross-hop traces. **Evidence & explorer** is one of the architecture's three pillars, so this is
+not a convenience surface: it is where a disposition becomes falsifiable.
 
 > **Status:** structure only. High-level README that describes the intended UI mirrored
 > from the legacy `ioc-proxy` project. No source yet.
 
 ## Role
 
-- Render intercepted request records (source, destination, protocol/route, outcome,
-  block reason) so an operator can see what was allowed or blocked.
-- Follow a single request across MAS hops by trace ID (client → agent → LLM → A2A → MCP).
+- Render the evidence record for each mediated item — source, destination, protocol/route,
+  the `Disposition` (`allow` / `block` / `modify` / `inject`), the deciding CE, and the reason.
+- **Show the submitted form beside the applied form.** On `modify` the diff is the point; on
+  `inject` every added message must be visibly fabric-origin rather than something an agent said;
+  on `block` the record must show the upstream was never called. See
+  [`../docs/specs/request-log.md`](../docs/specs/request-log.md).
+- Follow a single request across MAS hops by trace ID (client → agent → LLM → A2A → MCP → TOOLS).
 - Show CE configuration and live metrics.
 - Connect to the **sidecar admin API** (per-pod) or the **operator aggregator API**
   (cluster-wide).

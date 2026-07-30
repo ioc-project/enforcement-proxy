@@ -27,7 +27,9 @@ proxy  ◀──────  IngestAck  ──────┘
 ```
 
 **CF owns ingestion and trajectory reconstruction.** We emit; we do not reconstruct, store, or query
-traces. What comes back is an acknowledgement, not context.
+traces. The `IngestAck` is the **only** value this contract returns — an acknowledgement, not
+context. Reconstructed trajectories go to the **CEs**, and reach a decision because CF attaches them
+to the submitted item on the Enforcement contract.
 
 ## Why the proxy emits at all
 
@@ -78,8 +80,11 @@ A `TraceItem` is expected to carry, at minimum, the W3C trace and span IDs, the 
   to be visible in the trace-completeness KPI rather than hidden by it.
 - **Where OTel spans are mapped** onto the contract in the white-box model
   (`ioc-scaling-enforcement-proxy-4hf`).
-- **Where trajectory context enters the enforcement path**, now that this contract is emit-only
-  (`ioc-scaling-enforcement-proxy-m5z`). This has to be answered inside the Enforcement contract.
+
+*Settled 2026-07-30:* where trajectory context enters the enforcement path
+(`ioc-scaling-enforcement-proxy-m5z`). CF attaches it to the submitted item on the Enforcement
+contract; emit-only stands, and the proxy gains no read surface here. See
+[`ce-grpc-contract.md`](ce-grpc-contract.md).
 
 Tracked as `ioc-scaling-enforcement-proxy-3dz.2`. Like the Enforcement contract, this one is
 implemented **four times** — specifying it late means fourfold rework.

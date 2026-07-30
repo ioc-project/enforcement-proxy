@@ -9,7 +9,8 @@ emit-only **Tracing** contract, [`tracing-contract.md`](tracing-contract.md).
 ## The three tiers
 
 The fabric exposes three API tiers to Cognition Engines. They form a **capability ladder**, and only
-one of them involves this proxy:
+one of them involves this proxy. This table is the canonical form of the ladder — the architecture
+page keeps only a summary of it ([`../architecture.md`](../architecture.md)):
 
 | Tier | Reads MAS data | Talks to the MAS | Changes what the MAS does | Needs the proxy in-path | Named consumers |
 |---|---|---|---|---|---|
@@ -64,11 +65,15 @@ The submitted-item and `Disposition` **message shapes are open**:
 - How is an injected message attributed, so it is distinguishable from something an agent said?
 - Is the call synchronous on the request path, and what is the latency budget?
 - What is the **fail-open versus fail-closed default** when a CE is unreachable?
-- **Does the submitted item carry trajectory context, and who attaches it?** The Tracing contract is
-  emit-only, so there is no trace-read API to pull it from
-  (`ioc-scaling-enforcement-proxy-m5z`).
 - May the proxy apply a local fast-path rule alongside CE dispositions
   (`ioc-scaling-enforcement-proxy-x3h`)?
+
+**One requirement is already settled and must be honored here:** the submitted-item message
+**carries trajectory context, attached CF-side** — the proxy submits what it mediated and never
+fetches context itself. The message shape has to make room for it, and the Enforcing tier owns
+populating it before a CE is invoked. Decided 2026-07-30 against `specs/architecture.pptx`; closes
+`ioc-scaling-enforcement-proxy-m5z`, and is a hard input to
+`ioc-scaling-enforcement-proxy-2my.1`.
 
 This contract is implemented **four times** — sidecar+Envoy, eBPF, Cilium, and the interceptor SDK —
 so specifying it late means fourfold rework. Tracked as `ioc-scaling-enforcement-proxy-2my`,
