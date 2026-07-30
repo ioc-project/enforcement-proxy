@@ -68,15 +68,19 @@ peer T3 in the Area with no direct interface to us.
 
 ## Project-level dependencies
 
-| # | Relation | Dependency | Owner (their side) | Target date | Progress |
+| # | Relation | Owner (their side) | Owner (ours) | Target date | Progress |
 |---|---|---|---|---|---|
-| P1 | **Enforcement Proxy `depends on` L9** for message and interaction semantics | L9 main protocol & CEs T3 | Ongoing | **At risk** — L9 schema still evolving; we mediate without owning it, so churn hits our submit contract |
-| P2 | **Enforcement Proxy `depends on` CF** for **trace ingestion** — the Tracing contract `ioc.cf.tracing.v1` ([ADR 0009](decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md)) | CF T3 | Oct 2026 | **Not started** — contract not yet written (`-3dz.2`), and it gates black-box propagation (`-9xf.1`). Replaces the retired OXP edge |
-| P4 | **CASA `blocks on` Enforcement Proxy** — needs the Enforcing tier to act rather than report | CASA CE T3 | Dec 2026 | **Not started** — target: CASA exercising block/modify/inject in the Dec prototype |
-| P5 | **Detective Investigations `blocks on` Enforcement Proxy** — its enforcement layer is defined against the Enforcing CF APIs | Detective Active Investigations CE T3 | Dec 2026 | **Not started** |
-| P6 | **Security Detections `relates to` Enforcement Proxy** — consumes the Analytics tier only, so it is not gated on us; our trace propagation improves its input | Security Detections CE T3 | — | **Not started** |
-| P7 | **Enforcement Proxy `relates to` MAS-Lab and Mycelium** as validation environments | MAS-Lab T3 / Mycelium T3 | — | **Open** — target environment undecided (`-40p`) |
-| P8 | **Enforcement Proxy `part of` Cognition Fabric for Scaling**, which is `part of` the IoC BHAG | Area Context Leads | — | **Done** — positioning settled in [ADR 0005](decisions/0005-enforcement-node-of-the-ioc-cognition-fabric.md) |
+| P1 | **Enforcement Proxy `depends on` L9** for message and interaction semantics | L9 main protocol & CEs T3 | **Corentin** | Ongoing | **At risk** — L9 schema still evolving; we mediate without owning it, so churn hits our submit contract |
+| P2 | **Enforcement Proxy `depends on` CF** for **trace ingestion** — the Tracing contract `ioc.cf.tracing.v1` ([ADR 0009](decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md)) | CF T3 | Jean | Oct 2026 | **Not started** — contract not yet written (`-3dz.2`), and it gates black-box propagation (`-9xf.1`). Replaces the retired OXP edge |
+| P4 | **CASA `blocks on` Enforcement Proxy** — needs the Enforcing tier to act rather than report | CASA CE T3 | Jean | Dec 2026 | **Not started** — target: CASA exercising block/modify/inject in the Dec prototype |
+| P5 | **Detective Investigations `blocks on` Enforcement Proxy** — its enforcement layer is defined against the Enforcing CF APIs | Detective Active Investigations CE T3 | Jean | Dec 2026 | **Not started** |
+| P6 | **Security Detections `relates to` Enforcement Proxy** — consumes the Analytics tier only, so it is not gated on us; our trace propagation improves its input | Security Detections CE T3 | Rafael | — | **Not started** |
+| P7 | **Enforcement Proxy `relates to` MAS-Lab and Mycelium** as validation environments | MAS-Lab T3 / Mycelium T3 | Jean | — | **Open** — target environment undecided (`-40p`) |
+| P8 | **Enforcement Proxy `part of` Cognition Fabric for Scaling**, which is `part of` the IoC BHAG | Area Context Leads | Jean | — | **Done** — positioning settled in [ADR 0005](decisions/0005-enforcement-node-of-the-ioc-cognition-fabric.md) |
+
+*Owner (ours)* is the person who carries the relationship, not just the code —
+see [`team-assignments.md`](team-assignments.md). The header previously declared a `Dependency`
+column that no row filled; it is replaced by `Owner (ours)`.
 
 ## Retired dependencies
 

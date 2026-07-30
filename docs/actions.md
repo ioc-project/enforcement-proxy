@@ -21,8 +21,9 @@ bd blocked --json
 - Exclude documentation-maintenance rows and closed rows.
 - Group implementation work separately from decisions, risks, and project hygiene.
 - Use Beads for title, priority, status, due date, parent epic, and blocker state.
-- Derive area owner from the work domain: Architecture Proxy = Jean, L9 = Corentin, tracing and
-  observability = Rafael.
+- **Prefer the Beads `assignee` when one is set.** Fall back to the work domain only when it is
+  empty: Architecture Proxy = Jean, L9 = Corentin, tracing and observability = Rafael. All L9 rows
+  now carry an explicit assignee — see `ioc-scaling-enforcement-proxy-1jo`.
 - If this page drifts, update Beads first, then regenerate the snapshot.
 
 ## Ready Implementation Tasks

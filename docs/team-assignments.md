@@ -13,8 +13,8 @@ for people leadership, coaching, and development.
 
 | Name | Function | Assignment | Responsibilities |
 | --- | --- | --- | --- |
-| Jean Diaconu | Engineering | Lead | Architecture direction; both CF contracts — Enforcement (`submit` → `Disposition`) and Tracing (`ioc.cf.tracing.v1`); tracked decisions in [`decisions/`](decisions/README.md); the [charter](charter.md); alignment with the CF and L9 T3s. |
-| Corentin Passeron | Engineering | Member | Enforcement core and data paths: sidecar + Envoy filter, eBPF trace propagation, the Cilium flavor, and deployment tooling. |
+| Jean Diaconu | Engineering | Lead | Architecture direction; both CF contracts — Enforcement (`submit` → `Disposition`) and Tracing (`ioc.cf.tracing.v1`); tracked decisions in [`decisions/`](decisions/README.md); the [charter](charter.md); alignment with the **CF** T3. |
+| Corentin Passeron | Engineering | Member | Enforcement core and data paths: sidecar + Envoy filter, eBPF trace propagation, the Cilium flavor, and deployment tooling. **All L9 work and the L9 relationship**: L9 semantic enforcement, what L9 semantics we enforce, schema-churn containment, and alignment with the **L9** T3. |
 | Rafael Silva (Rafa) | Engineering | Member | Interceptor SDK path, audit record and evidence surface, explorer UI, and the white-box OpenTelemetry integration. |
 
 Ownership above is directional for a three-person team — every member works across the stack, and
@@ -24,6 +24,12 @@ Ownership above is directional for a three-person team — every member works ac
 
 - **Jean Diaconu — Engineering lead — decides on** architecture, the Enforcing CF API contract,
   scope boundaries, and what becomes a tracked ADR.
+- **Corentin Passeron — decides on L9-facing matters:** which L9 semantics the proxy enforces, and
+  how we insulate ourselves from L9 schema churn (`ioc-scaling-enforcement-proxy-ses`). He is the
+  T3's counterpart to the **L9 main protocol & CEs** T3; L9 questions do not route through the lead.
+  **Shared boundary:** where the L9 schema meets the submit contract, `-ses` and
+  `-2my.1` are the same decision seen from two sides — Corentin owns the L9 half, Jean the contract
+  half, and neither should be settled alone.
 - This T3 is **single-function (Engineering)**. It has no embedded Product, Ops, Marketing, Biz
   Dev, or Design member; those functions are engaged through the Area's Context Leader pod, where
   the Product–Engineering pair holds decision responsibility at the Area layer.
@@ -58,5 +64,5 @@ Not team members, but the teams whose contracts this T3 depends on — see
 | --- | --- | --- |
 | **CF** | The Cognition Fabric itself — Cognition Store, COGS CE, trace ingestion, trajectory reconstruction, interaction plane | **Our only contract counterparty:** the Enforcement contract (`ioc.ce.v1`), the Tracing contract (`ioc.cf.tracing.v1`), and Cognition Store findings |
 | **OXP** | Cognitive observability, integration & enrichment | **None — no direct interface.** Trace ingestion moved to CF on 2026-07-29 ([ADR 0009](decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md)); OXP is an area peer, not a dependency |
-| **L9 main protocol & CEs** | L9 message and interaction semantics | We mediate L9 interactions without owning their schema |
+| **L9 main protocol & CEs** | L9 message and interaction semantics | We mediate L9 interactions without owning their schema. **Owned on our side by Corentin** — the whole relationship, not just the code |
 | **CASA CE**, **Security Detections CE**, **Detective Active Investigations CE** | Guardrail Cognition Engines | They are the consumers of the Enforcing tier we serve |

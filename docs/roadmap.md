@@ -26,8 +26,10 @@ Read `.beads/issues.jsonl` and select only rows with `issue_type: epic`.
 - Ignore child tasks and issue-log rows completely.
 - Use Beads for title, priority, status, due date, labels, and close reason.
 - Use each epic description for the role and done condition.
-- Derive area owner from the epic domain: Architecture Proxy = Jean, L9 = Corentin, tracing and
-  observability = Rafael.
+- **Prefer the Beads `assignee` when one is set.** Fall back to the epic domain only when it is
+  empty: Architecture Proxy = Jean, L9 = Corentin, tracing and observability = Rafael. The L9 rows
+  (`fm0`, `ses`, `7zk`) now carry `assignee: copasseron`, so they no longer rely on the fallback —
+  see `ioc-scaling-enforcement-proxy-1jo`.
 - The integrated delivery target is **2026-12-15**, with earlier epic dates preserving integration
   and demo-hardening buffer.
 

@@ -110,7 +110,8 @@ Use relation vocabulary: `blocks`, `depends on`, `supersedes`, `duplicates`, `co
 
 `activity.md` summarizes current direction, next work, recent outcomes, and asks from
 `docs/actions.md` plus linked Beads records. Treat `docs/actions.md` as a Beads-derived next-task
-snapshot, not a second tracker. Use the same owner rule: Architecture Proxy = Jean, L9 = Corentin,
+snapshot, not a second tracker. Owner rule: prefer the Beads `assignee` when set, else derive from
+domain — Architecture Proxy = Jean, L9 = Corentin,
 tracing and observability = Rafael.
 
 ### Status
