@@ -14,6 +14,17 @@ This set follows the org TOME template list. Each file notes its category:
 The **active roadmap lives in Beads**. Generated docs explain how to render GitHub-readable views
 from `.beads/issues.jsonl`.
 
+## Checkout setup and CI
+
+After installing Beads, run `scripts/install-beads-hooks.sh` once per checkout. It first verifies
+that local Dolt and the tracked export agree, then configures the versioned `.beads-hooks/`
+directory so commits, merges, checkouts, and pushes run the Beads hook chain. If it refuses, recover
+the local database from `refs/dolt/data` (a fresh clone is safest) before enabling hooks.
+
+The **Docs and Beads consistency** GitHub Action validates JSONL shape and unique IDs, generated
+document markers, Markdown links and anchors, and the TOME heading contracts in the charter,
+roadmap, and team assignments. It runs on pull requests and `main` whenever those inputs change.
+
 ## Required templates
 
 | Document | Category | What it is |

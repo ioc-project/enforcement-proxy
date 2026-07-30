@@ -96,8 +96,9 @@ ingests this repo. The roadmap lives in Beads — `bd ready` / [`docs/roadmap.md
   TOME's structured surfaces. Don't rename or reorder them.
 - **A settled discussion becomes a numbered ADR** in `docs/decisions/`, indexed in
   `docs/decision-log.md`, with its Beads issue closed.
-- **`.beads/issues.jsonl` is what TOME reads** — it has no `bd` CLI. Run `bd export` after changing
-  issues, or the wiki syncs a stale roadmap.
+- **`.beads/issues.jsonl` is what TOME reads** — it has no `bd` CLI. Run
+  `scripts/install-beads-hooks.sh` once per checkout, then run `bd export` after changing issues
+  whenever the hook chain did not already refresh the export.
 - **Committing `.beads/issues.jsonl` to `main` triggers the Beads → GitHub Issues sync**
   (`.github/workflows/beads-github-sync.yml`). Repo variable `BEADS_GITHUB_SYNC_ENABLED` is now
   `true`, so pushes to `main` sync live; a `workflow_dispatch` run still defaults to `dry_run=true`.

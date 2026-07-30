@@ -1,0 +1,31 @@
+name: Docs and Beads consistency
+
+on:
+  pull_request:
+    paths:
+      - ".beads/issues.jsonl"
+      - ".beads-hooks/**"
+      - "docs/**/*.md"
+      - "scripts/check_docs_beads_consistency.py"
+      - "scripts/install-beads-hooks.sh"
+      - ".github/workflows/docs-beads-consistency.yml"
+  push:
+    branches: [main]
+    paths:
+      - ".beads/issues.jsonl"
+      - ".beads-hooks/**"
+      - "docs/**/*.md"
+      - "scripts/check_docs_beads_consistency.py"
+      - "scripts/install-beads-hooks.sh"
+      - ".github/workflows/docs-beads-consistency.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Beads export and documentation contracts
+        run: python3 scripts/check_docs_beads_consistency.py
