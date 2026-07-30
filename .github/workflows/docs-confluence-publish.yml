@@ -76,5 +76,6 @@ jobs:
           python3 scripts/publish_docs_to_confluence.py \
             --space-url "$CONFLUENCE_SPACE_URL" \
             --api-key "$CONFLUENCE_API_KEY" \
+            --root-title "Enforcement Proxy" \
             --source-base "$SOURCE_BASE" \
             "${args[@]}"

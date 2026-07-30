@@ -714,10 +714,62 @@ def existing_storage(page: dict[str, Any]) -> str:
     return page.get("body", {}).get("storage", {}).get("value", "")
 
 
+def existing_parent_id(page: dict[str, Any]) -> str | None:
+    parent_id = page.get("parentId")
+    if parent_id:
+        return str(parent_id)
+
+    ancestors = page.get("ancestors") or []
+    if ancestors:
+        return str(ancestors[-1].get("id"))
+    return None
+
+
+def root_page_storage(title: str, source_base: str) -> str:
+    escaped_title = html.escape(title)
+    blocks = [
+        f"<h1>{escaped_title}</h1>",
+        "<p>Repository documentation published from GitHub.</p>",
+    ]
+    if source_base:
+        source = html.escape(source_base.rstrip("/"), quote=True)
+        blocks.append(f'<p><em>Source: <a href="{source}">{source}</a></em></p>')
+    return "\n".join(blocks)
+
+
+def ensure_root_page(
+    client: ConfluenceClient,
+    api_mode: str,
+    space_ref: str,
+    title: str,
+    dry_run: bool,
+    source_base: str,
+) -> str:
+    existing = client.find_page(api_mode, space_ref, title)
+    if existing is not None:
+        print(f"Using existing root page {title!r}.")
+        return str(existing["id"])
+    if dry_run:
+        print(f"[dry-run] create root page {title!r}")
+        return f"dry-run:{title}"
+
+    created = client.create_page(
+        api_mode,
+        space_ref,
+        title,
+        root_page_storage(title, source_base),
+        parent_id=None,
+        message="docs sync root page",
+    )
+    print(f"created root page {title!r}")
+    return str(created["id"])
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--space-url", required=True)
     parser.add_argument("--api-key", required=True)
+    parser.add_argument("--root-title", default="Enforcement Proxy")
     parser.add_argument("--docs-root", default="docs")
     parser.add_argument("--include-glob", default="**/*.md")
     parser.add_argument("--exclude", action="append", default=["generated/**", "**/*.generated.md"])
@@ -742,9 +794,10 @@ def main() -> int:
     target = parse_space_url(args.space_url)
 
     print(f"Confluence space: {target.web_space_url}")
+    print(f"Confluence root page: {args.root_title!r}")
     print(f"Markdown pages: {len(pages)}")
     for page in pages:
-        parent = page.parent_rel.as_posix() if page.parent_rel else "<space root>"
+        parent = page.parent_rel.as_posix() if page.parent_rel else args.root_title
         print(f"- {page.rel.as_posix()} -> {page.title!r} (parent: {parent})")
 
     if args.offline:
@@ -754,11 +807,14 @@ def main() -> int:
     client = ConfluenceClient(target, args.api_key)
     api_mode, space_ref = client.resolve_space()
     print(f"Confluence API mode: {api_mode}")
+    root_page_id = ensure_root_page(
+        client, api_mode, space_ref, args.root_title, args.dry_run, args.source_base
+    )
     page_ids: dict[Path, str] = {}
     created = updated = unchanged = 0
 
     for page in pages:
-        parent_id = page_ids.get(page.parent_rel) if page.parent_rel else None
+        parent_id = page_ids.get(page.parent_rel) if page.parent_rel else root_page_id
         existing = client.find_page(api_mode, space_ref, page.title)
         message = f"docs sync {page.sha256[:12]}"
 
@@ -776,7 +832,8 @@ def main() -> int:
             continue
 
         page_ids[page.rel] = str(existing["id"])
-        if existing_storage(existing).strip() == page.storage.strip():
+        parent_matches = existing_parent_id(existing) == str(parent_id)
+        if existing_storage(existing).strip() == page.storage.strip() and parent_matches:
             unchanged += 1
             print(f"unchanged {page.title!r}")
             continue
