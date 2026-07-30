@@ -59,8 +59,12 @@ bd blocked --json
 
 ## Project Hygiene
 
-| Pri | Task | Owner | Beads ID | State |
+No open hygiene work. All three items closed on 2026-07-30 — see *Resolved* below.
+
+## Resolved
+
+| Pri | Task | Owner | Beads ID | Outcome |
 |---|---|---|---|---|
-| P2 | GitHub Action: sync Beads issues to GitHub Issues | Rafael | `ioc-scaling-enforcement-proxy-5uh` | Ready to confirm or close; notes say the done condition is met. |
-| P3 | Install Beads git hooks so `.beads/issues.jsonl` is refreshed automatically | Rafael | `ioc-scaling-enforcement-proxy-11l` | Ready; prevents stale generated docs. |
-| P3 | Add docs/Beads consistency checks once implementation begins | Rafael | `ioc-scaling-enforcement-proxy-our` | Ready; protects generated views from drift. |
+| P2 | GitHub Action: sync Beads issues to GitHub Issues | Rafael | `ioc-scaling-enforcement-proxy-5uh` | Closed — curated Beads→GitHub workflow, sync helper, and link reconciliation implemented and validated. |
+| P3 | Install Beads git hooks so `.beads/issues.jsonl` is refreshed automatically | Rafael | `ioc-scaling-enforcement-proxy-11l` | Closed — `scripts/install-beads-hooks.sh` plus the versioned `.beads-hooks/` chain, verified from a fresh bootstrap. |
+| P3 | Add docs/Beads consistency checks once implementation begins | Rafael | `ioc-scaling-enforcement-proxy-our` | Closed — the **Docs and Beads consistency** workflow now validates JSONL shape, generated-doc markers, links/anchors, and the TOME heading contracts. |
