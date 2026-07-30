@@ -31,6 +31,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 @dataclasses.dataclass(frozen=True)
 class SpaceTarget:
     api_base: str
+    rest_base: str
     web_space_url: str
     key: str
 
@@ -68,6 +69,7 @@ def parse_space_url(value: str) -> SpaceTarget:
     ).rstrip("/")
     return SpaceTarget(
         api_base=f"{wiki_base}/api/v2",
+        rest_base=f"{wiki_base}/rest/api",
         web_space_url=f"{wiki_base}/spaces/{space_key}",
         key=space_key,
     )
@@ -99,15 +101,25 @@ class ConfluenceClient:
     def put_json(self, path: str, body: dict[str, Any]) -> Any:
         return self.request_json("PUT", path, body=body)
 
+    def legacy_get_json(self, path: str, params: dict[str, str] | None = None) -> Any:
+        return self.request_json("GET", path, params=params, base_url=self.target.rest_base)
+
+    def legacy_post_json(self, path: str, body: dict[str, Any]) -> Any:
+        return self.request_json("POST", path, body=body, base_url=self.target.rest_base)
+
+    def legacy_put_json(self, path: str, body: dict[str, Any]) -> Any:
+        return self.request_json("PUT", path, body=body, base_url=self.target.rest_base)
+
     def request_json(
         self,
         method: str,
         path: str,
         params: dict[str, str] | None = None,
         body: dict[str, Any] | None = None,
+        base_url: str | None = None,
     ) -> Any:
         query = urllib.parse.urlencode(params or {})
-        url = f"{self.target.api_base}{path}"
+        url = f"{base_url or self.target.api_base}{path}"
         if query:
             url = f"{url}?{query}"
         data = None
@@ -125,7 +137,7 @@ class ConfluenceClient:
                 payload = response.read().decode("utf-8")
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode("utf-8", errors="replace")
-            raise RuntimeError(f"{method} {url} failed: HTTP {exc.code}: {detail}") from exc
+            raise ConfluenceHTTPError(method, url, exc.code, detail) from exc
         except urllib.error.URLError as exc:
             raise RuntimeError(f"{method} {url} failed: {exc.reason}") from exc
 
@@ -133,7 +145,22 @@ class ConfluenceClient:
             return {}
         return json.loads(payload)
 
-    def get_space_id(self) -> str:
+    def resolve_space(self) -> tuple[str, str]:
+        try:
+            space_id = self.get_v2_space_id()
+            return "v2", space_id
+        except ConfluenceHTTPError as exc:
+            if exc.status != 404:
+                raise
+            print(
+                f"V2 space lookup returned 404; falling back to /rest/api/content for {self.target.key}."
+            )
+
+        quoted_key = urllib.parse.quote(self.target.key, safe="")
+        self.legacy_get_json(f"/space/{quoted_key}", {"expand": "homepage"})
+        return "v1", self.target.key
+
+    def get_v2_space_id(self) -> str:
         payload = self.get_json("/spaces", {"keys": self.target.key, "limit": "1"})
         results = payload.get("results", [])
         for space in results:
@@ -141,7 +168,12 @@ class ConfluenceClient:
                 return str(space["id"])
         raise RuntimeError(f"Could not find Confluence space {self.target.key!r}")
 
-    def find_page(self, space_id: str, title: str) -> dict[str, Any] | None:
+    def find_page(self, mode: str, space_ref: str, title: str) -> dict[str, Any] | None:
+        if mode == "v1":
+            return self.find_page_v1(space_ref, title)
+        return self.find_page_v2(space_ref, title)
+
+    def find_page_v2(self, space_id: str, title: str) -> dict[str, Any] | None:
         payload = self.get_json(
             "/pages",
             {
@@ -157,7 +189,37 @@ class ConfluenceClient:
                 return page
         return None
 
+    def find_page_v1(self, space_key: str, title: str) -> dict[str, Any] | None:
+        payload = self.legacy_get_json(
+            "/content",
+            {
+                "spaceKey": space_key,
+                "title": title,
+                "type": "page",
+                "status": "current",
+                "expand": "version,body.storage,ancestors",
+                "limit": "25",
+            },
+        )
+        for page in payload.get("results", []):
+            if page.get("title") == title:
+                return page
+        return None
+
     def create_page(
+        self,
+        mode: str,
+        space_ref: str,
+        title: str,
+        storage: str,
+        parent_id: str | None,
+        message: str,
+    ) -> dict[str, Any]:
+        if mode == "v1":
+            return self.create_page_v1(space_ref, title, storage, parent_id)
+        return self.create_page_v2(space_ref, title, storage, parent_id, message)
+
+    def create_page_v2(
         self,
         space_id: str,
         title: str,
@@ -177,7 +239,38 @@ class ConfluenceClient:
             body["version"] = {"message": message}
         return self.post_json("/pages", body)
 
+    def create_page_v1(
+        self,
+        space_key: str,
+        title: str,
+        storage: str,
+        parent_id: str | None,
+    ) -> dict[str, Any]:
+        body: dict[str, Any] = {
+            "type": "page",
+            "title": title,
+            "space": {"key": space_key},
+            "body": {"storage": {"representation": "storage", "value": storage}},
+        }
+        if parent_id:
+            body["ancestors"] = [{"id": parent_id}]
+        return self.legacy_post_json("/content", body)
+
     def update_page(
+        self,
+        mode: str,
+        page: dict[str, Any],
+        space_ref: str,
+        title: str,
+        storage: str,
+        parent_id: str | None,
+        message: str,
+    ) -> dict[str, Any]:
+        if mode == "v1":
+            return self.update_page_v1(page, space_ref, title, storage, parent_id, message)
+        return self.update_page_v2(page, space_ref, title, storage, parent_id, message)
+
+    def update_page_v2(
         self,
         page: dict[str, Any],
         space_id: str,
@@ -203,6 +296,42 @@ class ConfluenceClient:
         if parent_id:
             body["parentId"] = parent_id
         return self.put_json(f"/pages/{page_id}", body)
+
+    def update_page_v1(
+        self,
+        page: dict[str, Any],
+        space_key: str,
+        title: str,
+        storage: str,
+        parent_id: str | None,
+        message: str,
+    ) -> dict[str, Any]:
+        page_id = str(page["id"])
+        version_number = int(page.get("version", {}).get("number", 1)) + 1
+        body: dict[str, Any] = {
+            "id": page_id,
+            "type": "page",
+            "title": title,
+            "space": {"key": space_key},
+            "body": {"storage": {"representation": "storage", "value": storage}},
+            "version": {
+                "number": version_number,
+                "minorEdit": True,
+                "message": message,
+            },
+        }
+        if parent_id:
+            body["ancestors"] = [{"id": parent_id}]
+        return self.legacy_put_json(f"/content/{page_id}", body)
+
+
+class ConfluenceHTTPError(RuntimeError):
+    def __init__(self, method: str, url: str, status: int, detail: str) -> None:
+        self.method = method
+        self.url = url
+        self.status = status
+        self.detail = detail
+        super().__init__(f"{method} {url} failed: HTTP {status}: {detail}")
 
 
 def discover_pages(
@@ -592,13 +721,14 @@ def main() -> int:
         return 0
 
     client = ConfluenceClient(target, args.api_key)
-    space_id = client.get_space_id()
+    api_mode, space_ref = client.resolve_space()
+    print(f"Confluence API mode: {api_mode}")
     page_ids: dict[Path, str] = {}
     created = updated = unchanged = 0
 
     for page in pages:
         parent_id = page_ids.get(page.parent_rel) if page.parent_rel else None
-        existing = client.find_page(space_id, page.title)
+        existing = client.find_page(api_mode, space_ref, page.title)
         message = f"docs sync {page.sha256[:12]}"
 
         if existing is None:
@@ -606,7 +736,9 @@ def main() -> int:
                 print(f"[dry-run] create {page.title!r}")
                 page_ids[page.rel] = f"dry-run:{page.title}"
             else:
-                created_page = client.create_page(space_id, page.title, page.storage, parent_id, message)
+                created_page = client.create_page(
+                    api_mode, space_ref, page.title, page.storage, parent_id, message
+                )
                 page_ids[page.rel] = str(created_page["id"])
                 created += 1
                 print(f"created {page.title!r}")
@@ -621,7 +753,9 @@ def main() -> int:
         if args.dry_run:
             print(f"[dry-run] update {page.title!r}")
         else:
-            client.update_page(existing, space_id, page.title, page.storage, parent_id, message)
+            client.update_page(
+                api_mode, existing, space_ref, page.title, page.storage, parent_id, message
+            )
             updated += 1
             print(f"updated {page.title!r}")
 
