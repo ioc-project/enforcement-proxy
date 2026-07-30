@@ -61,7 +61,9 @@ Read `.beads/issues.jsonl` and select only rows with `issue_type: epic`.
 
 ## Critical Path
 
-1. Specify the two CF contracts: Enforcement (`2my`) and Tracing (`3dz.2`, under `3dz`).
+1. Settle whether the proxy may ever decide locally (`x3h`), then specify the two CF contracts:
+   Enforcement (`2my.1`, under `2my`) and Tracing (`3dz.2`, under `3dz`). Since the 2026-07-30
+   rebaseline these **gate** the code: `x3h` → `2my.1` → `qmp.1`.
 2. Build the shared enforcement proxy core (`qmp`) and audit trail (`06w`).
 3. Bring Kubernetes workloads under mediation (`9xf`) while preserving trace context (`15c`) and
    emitting it into CF ingestion (`3dz`).

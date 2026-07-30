@@ -125,5 +125,8 @@ ingests this repo. The roadmap lives in Beads — `bd ready` / [`docs/roadmap.md
 
 ## Build & Test
 
-No build system exists yet — pre-implementation. The first step is
-`ioc-scaling-enforcement-proxy-qmp.1` (bootstrap the backend Go module and Envoy filter skeleton).
+No build system exists yet — pre-implementation. Since the 2026-07-30 backlog rebaseline the
+contract gates the code: settle `ioc-scaling-enforcement-proxy-x3h` (may the proxy ever decide
+locally?), then specify the Enforcement contract (`-2my.1`), and only then bootstrap the backend Go
+module and Envoy filter skeleton (`-qmp.1`). Run `bd ready` rather than assuming this order is
+current.

@@ -29,7 +29,7 @@ bd blocked --json
 
 | Pri | Task | Owner | Beads ID | Parent epic | Due | Why next |
 |---|---|---|---|---|---|---|
-| P1 | Bootstrap backend Go module & Envoy L7 filter skeleton | Jean | `ioc-scaling-enforcement-proxy-qmp.1` | `qmp` Enforcement proxy core | 2026-09-04 | First runnable mediation path; unblocks the API contract milestone and Kubernetes path. |
+| P1 | Specify the CF Tracing contract (`ioc.cf.tracing.v1`) | Jean | `ioc-scaling-enforcement-proxy-3dz.2` | `3dz` CF trace ingestion | 2026-11-20 | Now unblocked: no longer waits on `qmp.1`. Gates black-box propagation (`9xf.1`), and is implemented four times over. |
 | P2 | Demo MAS scenario with a shared intent and an intentional misalignment | Jean | `ioc-scaling-enforcement-proxy-58t.1` | `58t` Reference demo | - | Gives the December demo a deterministic story and violation to enforce. |
 | P2 | Minimal enforcement data-path: intercept, allow/block, traceparent | Jean | `ioc-scaling-enforcement-proxy-58t.2` | `58t` Reference demo | - | Provides the standalone demo path before the full Kubernetes stack exists. |
 | P2 | SDK core: outbound-call interception + in-process traceparent propagation | Jean | `ioc-scaling-enforcement-proxy-j3c.1` | `ifh` Interceptor SDK data path | - | Starts the no-cluster adoption path promised by the roadmap. |
@@ -40,7 +40,7 @@ bd blocked --json
 | Pri | Item | Beads ID | Owner | Why next |
 |---|---|---|---|---|
 | P1 | Confirm the p95 latency budget for live mediation | `ioc-scaling-enforcement-proxy-bpj` | Jean | Bounds synchronous CE calls and fail-open/fail-closed behavior. |
-| P1 | Decide whether the proxy may ever decide locally, or only apply CE dispositions | `ioc-scaling-enforcement-proxy-x3h` | Jean | Must be settled with the Enforcing CF API contract. |
+| P1 | Decide whether the proxy may ever decide locally, or only apply CE dispositions | `ioc-scaling-enforcement-proxy-x3h` | Jean | **Now the head of the critical path** — it blocks `2my.1`, which blocks `qmp.1`. Nothing gets built until this is settled. |
 | P1 | Define audit requirements for modify/inject correctness | `ioc-scaling-enforcement-proxy-9fx` | Jean | Prevents silent corruption when the proxy amends an L9 interaction. |
 | P2 | Version the submit contract independently from the evolving L9 schema | `ioc-scaling-enforcement-proxy-ses` | Corentin | Keeps L9 schema churn from breaking every data path. |
 | P2 | Draw the shared mediation abstraction before Envoy and Cilium diverge | `ioc-scaling-enforcement-proxy-8pu` | Jean | Avoids duplicate submit/apply logic across deployment flavors. |
@@ -50,8 +50,8 @@ bd blocked --json
 
 | Pri | Blocked task | Owner | Beads ID | Waiting on |
 |---|---|---|---|---|
-| P1 | Specify the Enforcing CF API contract (Enforcement, `ioc.ce.v1`) | Jean | `ioc-scaling-enforcement-proxy-2my.1` | `qmp.1` |
-| P1 | Specify the CF Tracing contract (`ioc.cf.tracing.v1`) | Jean | `ioc-scaling-enforcement-proxy-3dz.2` | `qmp.1` |
+| P1 | Specify the Enforcing CF API contract (Enforcement, `ioc.ce.v1`) | Jean | `ioc-scaling-enforcement-proxy-2my.1` | `x3h` |
+| P1 | Bootstrap backend Go module & Envoy L7 filter skeleton | Jean | `ioc-scaling-enforcement-proxy-qmp.1` | `2my.1` |
 | P1 | Sidecar injection + black-box trace propagation into CF ingestion | Jean | `ioc-scaling-enforcement-proxy-9xf.1` | `qmp.1`, `3dz.2` |
 | P1 | Apply block, modify, and inject on a live L9 interaction | Jean | `ioc-scaling-enforcement-proxy-qmp.2` | `2my.1` |
 | P1 | Interceptor SDK mediated interaction with no cluster | Jean | `ioc-scaling-enforcement-proxy-ifh.1` | `2my.1` |
