@@ -60,6 +60,11 @@ ignore it, while redirecting inside the container's network namespace is transpa
 bypassed. Since a workload that can bypass the proxy is not enforced, this is a shipping question,
 not a tuning one — `ioc-scaling-enforcement-proxy-df5.1`.
 
+For the constraints, degradation modes, and non-bypassability posture of each of these flavors —
+including why eBPF is additive rather than an independent alternative to the sidecar, and the
+Cilium flavor's mediate-vs-observe-only open question — see
+[`../architecture.md`](../architecture.md#deployment-environments-constraints-and-degradation-modes).
+
 ## Trace propagation alongside mediation
 
 Every mediated path also carries W3C `traceparent` so CF can reconstruct the trajectory. Which

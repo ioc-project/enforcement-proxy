@@ -77,6 +77,15 @@ contract and no fabric read path. Detail in [`architecture.md`](architecture.md)
 - **Kubernetes as the primary target.** Default flavor: sidecar + Envoy Go HTTP filter; also eBPF and
   a **dedicated Cilium flavor**. Traffic arrives **transparently or by delegation**; transparent is
   required for black-box MAS.
+- **eBPF is additive, never a required or alternative mediation mechanism.** On the sidecar flavor
+  above, the Envoy Go HTTP filter plus the Wasm `traceparent` injector already satisfy mediation and
+  black-box trace propagation on their own; an optional eBPF add-on may deepen process discovery or
+  autoinstrument agents the filter alone misses, but the proxy must never fail to start or refuse to
+  mediate for lack of it. The dedicated Cilium flavor's ability to mediate — rather than only
+  propagate traces — is a **target** design, not yet confirmed (`ioc-scaling-enforcement-proxy-gxf`);
+  if it cannot, Kubernetes + Cilium clusters still require the per-workload sidecar for enforcement.
+  See [`architecture.md`](architecture.md#deployment-environments-constraints-and-degradation-modes)
+  for the full breakdown.
 - **A container-supervisor flavor for MAS that run without Kubernetes** — compose on a single host,
   edge, air-gapped, design-partner evaluation. A supervisor runs as PID 1 inside the agent's
   container, owns the agent process, and mediates it. It costs an **image change rather than a code

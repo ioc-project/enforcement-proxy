@@ -226,9 +226,21 @@ differ only in where they stand; the sixth mediates a different transport. See
 ## eBPF propagator
 
 A host component that propagates W3C trace context and discovers participating processes across MAS
-workloads. In the [black-box](#black-box) model it is part of the proxy's path into
-[CF ingestion](#cf-ingestion). It does not apply a disposition. See
-[ADR 0009](decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md) and
+workloads. Its role differs by [deployment flavor](#deployment-flavor): on the [sidecar](#sidecar)
+flavor it is strictly **additive and optional** — the Envoy Go HTTP filter plus the
+[Wasm injector](#wasm-injector) already satisfy mediation and black-box trace propagation on their
+own, so an eBPF add-on there only deepens process discovery or autoinstruments agents the HTTP
+filter alone misses, and the proxy must never fail to start or refuse to mediate for its absence, an
+unsupported kernel, or insufficient privilege. On the [Cilium](#cilium) flavor an eBPF-based data
+plane is the intended **load-bearing** interception mechanism in place of a per-workload sidecar —
+but only as a **target**: whether it can also apply a [`Disposition`](#disposition), or only
+propagate traces, is open (`ioc-scaling-enforcement-proxy-gxf`, spike
+`ioc-scaling-enforcement-proxy-edg.1`). In neither role does it decide: where confirmed, applying a
+disposition belongs to the mediating component itself — the Envoy filter, or Cilium's data plane if
+`gxf` resolves that way — never to the eBPF propagator in isolation. See
+[`architecture.md`](architecture.md#deployment-environments-constraints-and-degradation-modes) for
+the full per-flavor breakdown,
+[ADR 0009](decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md), and
 [ADR 0002](decisions/0002-ebpf-and-envoy-filters-propagate-traces-to-oxp.md) (superseded on the
 destination).
 

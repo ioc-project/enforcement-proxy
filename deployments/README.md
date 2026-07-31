@@ -27,6 +27,12 @@ Every flavor packaged here implements the **same two contracts** — Enforcement
 Tracing (`ioc.cf.tracing.v1`). The in-process interceptor SDK is the one flavor that needs nothing
 from this directory; it lives in [`../sdk/`](../sdk/README.md).
 
+Constraints, degradation modes, and the today-vs-target distinction for each flavor packaged here —
+including why eBPF ships as an optional add-on rather than a standalone flavor, and the fallback if
+the Cilium spike (`ioc-scaling-enforcement-proxy-edg.1`) concludes observe-only — are detailed in
+[`../docs/architecture.md`](../docs/architecture.md#deployment-environments-constraints-and-degradation-modes),
+not restated here.
+
 ## Tech direction (from legacy)
 
 Helm, Docker, Kubernetes CRDs, Istio/Envoy, Cilium, minikube for local runs.
