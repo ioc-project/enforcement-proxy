@@ -46,6 +46,15 @@ first-class SLIM application under its own hierarchical name and **terminates se
 sides** of every governed interaction, relaying between them. It is a legitimate MLS member of each
 session it terminates; it never attempts to read a session it is not in.
 
+This is the **best-fit integration approach for the proxy as it exists today**. The proxy's current
+value is not transport visibility alone; it is the ability to apply the full `Disposition` surface
+returned by CF — `allow`, `block`, `modify`, and `inject` — and to record the submitted and applied
+forms. SLIM's data plane is intentionally a routing layer, while its session layer makes payloads
+opaque to network positions. Therefore any integration that only observes packets, joins a channel,
+or hooks a router would either lose `modify` / `inject`, turn `block` into silent non-delivery, or
+collapse into metadata-only enforcement. Terminating as an endpoint is the one shape that preserves
+the proxy's current features while respecting SLIM's security model.
+
 Two topologies, one per SLIM session type:
 
 - **Point-to-point / SLIMRPC** — for A2A and MCP over SLIM. The caller's destination name resolves
