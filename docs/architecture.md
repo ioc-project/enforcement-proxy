@@ -14,12 +14,18 @@ return. This page is the architecture of record; the "why" behind each choice li
 
 ```mermaid
 flowchart LR
-  classDef optional stroke-dasharray:4 3,color:#777
+  %% --- Neutral palette (no yellow): slate for the pod, teal-grey for CF, muted grey for optional ---
+  classDef pod fill:#eef2f6,stroke:#51637a,stroke-width:1px,color:#1f2933
+  classDef cf fill:#e9f0ee,stroke:#4a6b60,stroke-width:1px,color:#1f2933
+  classDef optional fill:#f4f5f6,stroke:#9aa5b1,stroke-width:1px,color:#6b7280,stroke-dasharray:4 3
+  classDef c1 fill:#e4ecf5,stroke:#3f6096,stroke-width:1.5px,color:#22304a
+  classDef c2 fill:#e6eeec,stroke:#3f7a68,stroke-width:1.5px,color:#22463c
 
+  %% Agent Runtime kept leftmost (first subgraph in an LR flow ranks left)
   subgraph POD["AI Agent Runtime (Pod / Container) — proxy in path: transparent or delegated"]
     direction TB
-    workload["Agent workload<br/><i>unchanged (black-box) / with SDK (white-box)</i>"]
-    proxy["<b>Enforcement Proxy</b><br/>in-path node — buffers the item,<br/>applies the Disposition<br/><i>default flavor: Envoy sidecar</i>"]
+    workload["Agent workload<br/><i>unchanged (black-box) / with SDK (white-box)</i>"]:::pod
+    proxy["<b>Enforcement Proxy</b><br/>in-path node — buffers the item,<br/>applies the Disposition<br/><i>default flavor: Envoy sidecar</i>"]:::pod
     trace["Trace propagation<br/><i>black-box · flavor-specific</i><br/>Envoy / Wasm; eBPF optional"]:::optional
     workload ==>|<b>MEDIATE</b><br/>L9 conversations · tool/MCP/LLM calls<br/>in-scope paths| proxy
     proxy -.- trace
@@ -27,19 +33,21 @@ flowchart LR
 
   subgraph CF["IoC Cognition Fabric (CF) — peer T3: owns ingestion, trajectories, decisions"]
     direction TB
-    enforcing["<b>Enforcing CF APIs</b><br/>Enforcement · ioc.ce.v1 · req/resp<br/>allow · block · modify · inject"]
-    ingest["<b>CF ingestion</b> · ioc.cf.tracing.v1<br/>TraceItem stream → trajectory reconstruction"]
-    ces["Cognition Engines<br/>out-of-process gRPC · decide the Disposition"]
+    enforcing["<b>Enforcing CF APIs</b><br/>Enforcement · ioc.ce.v1 · req/resp<br/>allow · block · modify · inject"]:::c1
+    ingest["<b>CF ingestion</b> · ioc.cf.tracing.v1<br/>TraceItem stream → trajectory reconstruction"]:::c2
+    ces["Cognition Engines<br/>out-of-process gRPC · decide the Disposition"]:::cf
     store[("Cognition Store")]:::optional
     enforcing --- ces
     ingest -->|trajectories| ces
     ces <-.->|Publish / Retrieve-Notify| store
   end
 
-  proxy ==>|<b>submit</b> · SUBMIT → DISPOSITION| enforcing
-  enforcing -.->|<b>apply</b>| proxy
-  proxy ==>|<b>trace</b> · EMIT-ONLY| ingest
-  ingest -.->|IngestAck| proxy
+  %% Contract ① Enforcement — request/response on the live path
+  proxy ==>|"<b>① Enforcement</b> · ioc.ce.v1<br/>SUBMIT ▶"| enforcing
+  enforcing -.->|"<b>①</b> ◀ DISPOSITION<br/><i>allow · block · modify · inject</i>"| proxy
+  %% Contract ② Tracing — emit-only, off the live path
+  proxy ==>|"<b>② Tracing</b> · ioc.cf.tracing.v1<br/>EMIT ▶ <i>(emit-only)</i>"| ingest
+  ingest -.->|"<b>②</b> ◀ IngestAck"| proxy
 ```
 
 Two bands, read left to right. The **AI Agent Runtime** is where we live: the proxy sits in path next
@@ -52,10 +60,10 @@ reconstruction, and — through the Cognition Engines — the decisions.
 
 This is the load-bearing idea. The proxy has exactly **two** contracts, both outbound, both to CF:
 
-| Contract | Wire form | Direction | Carries | Inbound value |
-|---|---|---|---|---|
-| **Enforcement** | `ioc.ce.v1` | request/response — on the live path | the mediated L9 message or tool call | the `Disposition` |
-| **Tracing** | `ioc.cf.tracing.v1` | **emit-only** — off the live path | a correlated `TraceItem` per mediated interaction | an `IngestAck` |
+| # | Contract | Wire form | Direction | Carries | Inbound value |
+|---|---|---|---|---|---|
+| **①** | **Enforcement** | `ioc.ce.v1` | request/response — on the live path | the mediated L9 message or tool call | the `Disposition` |
+| **②** | **Tracing** | `ioc.cf.tracing.v1` | **emit-only** — off the live path | a correlated `TraceItem` per mediated interaction | an `IngestAck` |
 
 **There is no third contract, and neither of these two is inbound.** The `Disposition` and the
 `IngestAck` are the only values that come back. Concretely:
