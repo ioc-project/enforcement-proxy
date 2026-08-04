@@ -42,6 +42,10 @@ flowchart LR
     ces <-.->|Publish / Retrieve-Notify| store
   end
 
+  %% Neutral subgraph container backgrounds (override mermaid's default pale-yellow #ffffde)
+  style POD fill:#f5f7fa,stroke:#51637a,color:#1f2933
+  style CF fill:#f2f6f4,stroke:#4a6b60,color:#1f2933
+
   %% Contract ① Enforcement — request/response on the live path
   proxy ==>|"<b>① Enforcement</b> · ioc.ce.v1<br/>SUBMIT ▶"| enforcing
   enforcing -.->|"<b>①</b> ◀ DISPOSITION<br/><i>allow · block · modify · inject</i>"| proxy
