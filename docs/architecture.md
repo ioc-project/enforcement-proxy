@@ -14,49 +14,39 @@ return. This page is the architecture of record; the "why" behind each choice li
 
 ```mermaid
 flowchart LR
-  subgraph MAS["MAS — Multi-Agent System · black-box · not owned"]
-    direction TB
-    user(["User / client"])
-    agents["Agent cluster<br/>A2A mesh · L9 conversations"]
-    tools(["Tools · MCP · LLM<br/>tool calling within / out of MAS"])
-    user --- agents
-    agents --- tools
-  end
+  classDef optional stroke-dasharray:4 3,color:#777
 
-  subgraph POD["AI Agent Pod — proxy in path: transparent or delegated"]
+  subgraph POD["AI Agent Runtime (Pod / Container) — proxy in path: transparent or delegated"]
     direction TB
-    workload["Agent workload<br/><i>with SDK / unchanged</i>"]
-    proxy["<b>Enforcement Proxy sidecar</b><br/>Envoy Go HTTP filter — buffers the L9 message,<br/>agent or tool call, applies the returned Disposition"]
-    wasm["Wasm traceparent injector<br/>Rust proxy-wasm"]
-    prop["eBPF / Envoy trace propagation"]
-    workload --- proxy
-    proxy --- wasm
-    proxy --- prop
+    workload["Agent workload<br/><i>unchanged (black-box) / with SDK (white-box)</i>"]
+    proxy["<b>Enforcement Proxy</b><br/>in-path node — buffers the item,<br/>applies the Disposition<br/><i>default flavor: Envoy sidecar</i>"]
+    trace["Trace propagation<br/><i>black-box · flavor-specific</i><br/>Envoy / Wasm; eBPF optional"]:::optional
+    workload ==>|<b>MEDIATE</b><br/>L9 conversations · tool/MCP/LLM calls<br/>in-scope paths| proxy
+    proxy -.- trace
   end
 
   subgraph CF["IoC Cognition Fabric (CF) — peer T3: owns ingestion, trajectories, decisions"]
     direction TB
     enforcing["<b>Enforcing CF APIs</b><br/>Enforcement · ioc.ce.v1 · req/resp<br/>allow · block · modify · inject"]
     ingest["<b>CF ingestion</b> · ioc.cf.tracing.v1<br/>TraceItem stream → trajectory reconstruction"]
-    ces["Cognition Engines<br/>out-of-process gRPC services<br/>Security Detections · Detective<br/>Investigations · CASA"]
-    store[("Cognition Store")]
+    ces["Cognition Engines<br/>out-of-process gRPC · decide the Disposition"]
+    store[("Cognition Store")]:::optional
     enforcing --- ces
     ingest -->|trajectories| ces
-    ces <-->|Publish / Retrieve-Notify| store
+    ces <-.->|Publish / Retrieve-Notify| store
   end
 
-  MAS ==>|<b>MEDIATE</b><br/>in-scope HTTP paths| POD
   proxy ==>|<b>submit</b> · SUBMIT → DISPOSITION| enforcing
   enforcing -.->|<b>apply</b>| proxy
   proxy ==>|<b>trace</b> · EMIT-ONLY| ingest
   ingest -.->|IngestAck| proxy
 ```
 
-Three bands, read left to right. The **MAS** is the system being governed — and the depicted case is
-the one IoC actually targets: black-box, not owned. The **AI Agent Pod** is where we live: the proxy
-sits next to the agent workload, whether that workload adopted an SDK or is entirely unchanged.
-**CF** is a peer T3 and everything to the right of us; it owns ingestion, trajectory reconstruction,
-and — through the Cognition Engines — the decisions.
+Two bands, read left to right. The **AI Agent Runtime** is where we live: the proxy sits in path next
+to the agent workload — whether that workload is entirely unchanged (black-box, the case IoC actually
+targets) or adopted an SDK (white-box) — and mediates the L9 conversations and tool calls it takes
+part in. **CF** is a peer T3 and everything to the right of us; it owns ingestion, trajectory
+reconstruction, and — through the Cognition Engines — the decisions.
 
 ## Two outbound contracts
 
