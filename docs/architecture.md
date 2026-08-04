@@ -139,8 +139,8 @@ that the image must be rebuildable or rebaseable. The **interceptor SDK** replac
 filter, and eBPF entirely for development and testing; because it collapses first-time setup to an
 import, it is also the project's **adoption accelerator**. The **SLIM mediation endpoint** is the
 only flavor that is not on HTTP: SLIM encrypts payloads end-to-end with MLS, so no network position
-can read them, and mediation means *being a SLIM endpoint* rather than intercepting one. It is also
-the flavor with the strongest non-bypass story, because admission is decided by SLIM's own channel
+can read them, and mediation means *being a SLIM endpoint* rather than intercepting one. It also has
+a strong non-bypass story, because admission is decided by SLIM's own channel
 manager and controller rather than by packet capture. See
 [ADR 0007](decisions/0007-deployment-flavors.md) and
 [ADR 0010](decisions/0010-slim-mediation-endpoint-flavor.md);
@@ -431,7 +431,7 @@ into.
 | Security review on MLS termination concludes the confidentiality trade is unacceptable as designed | This flavor's terminate-and-relay design would need revisiting; the rejected alternatives (join-as-observer, disable MLS, data-plane hook) are each explicitly weaker per ADR 0010. | Open — pending security review (`ioc-scaling-enforcement-proxy-02j.4`) |
 | Runtime-hosting choice unresolved | No effect on `Disposition` semantics; affects only implementation cost/fidelity (FFI dependency vs. a second mediation core vs. a third data-path language). | Open (`ioc-scaling-enforcement-proxy-02j.3`) |
 
-**Non-bypassability:** Strongest of any flavor. Admission to a governed channel requires an
+**Non-bypassability:** Strong. Admission to a governed channel requires an
 invitation from the channel manager and a route from the controller, both operator-run — bypass is
 an admission decision, not a network question, unlike the HTTP flavors where bypass is explicitly
 left open (`ioc-scaling-enforcement-proxy-4fo`). An agent reaching a *different* SLIM instance or an
@@ -492,7 +492,7 @@ not a production non-bypass claim.
 | **Kubernetes — sidecar + Envoy filter** *(default, + optional eBPF add-on)* | Kubernetes — primary production target | Injected per-workload Envoy Go HTTP filter; eBPF add-on is additive only (process discovery, autoinstrumentation) | Envoy filter + Wasm injector (`traceparent`); eBPF add-on additive | allow / block / modify / inject | allow / block / modify / inject | Strong if transparent interception + injection succeed; charter's non-bypassability question (`4fo`) is unresolved in general | `2my` (Disposition contract), `8pu` (shared mediation core), `4fo` (bypass) | Deployment-only (no code/image change) |
 | **Kubernetes + Cilium** | Clusters standardized on Cilium | **Target (unconfirmed):** Cilium's per-node eBPF data plane as the interception/mediation point. **Fallback:** trace/flow-visibility only, sidecar still required | Cilium-native flow visibility into CF ingestion (settled regardless of mediate-vs-observe outcome) | none | allow / block / modify / inject **if** `gxf` resolves to Position A; otherwise none via Cilium (sidecar carries enforcement) | Target: strong (property of the cluster data plane); today: unestablished | `gxf` (mediate vs. observe-only), gated on spike `edg.1` | Deployment-only (cluster already runs Cilium) |
 | **Container Runtime + Supervisor** (non-Kubernetes) | Compose / single host / edge / air-gapped / design-partner trials | Supervisor as PID 1 in the agent's container, owns and mediates the child process (standalone Go proxy, no Envoy) | Supervisor creates/forwards `traceparent` at the container boundary | allow / block / modify / inject | allow / block / modify / inject | Strong if transparent (target default); weak/bypassable if delegated, and whether delegated ships at all is unresolved | `df5.1` (whether delegated may ship at all) | **Image change** (rebuild/rebase), not a code change |
-| **SLIM mediation endpoint** | MAS communicating over SLIM — L9 group episodes, A2A/MCP over SLIM | Proxy is a first-class SLIM application terminating sessions on both sides / moderating group channels | `traceparent` in SLIM message metadata, plus the L9 episode URN | allow / block / modify / inject (transport-native forms) | allow / block / modify / inject | **Strongest of all flavors** — admission is a SLIM control-plane decision, not a network position | `02j.3` (runtime), `02j.4` (MLS termination, security review) | Deployment/operator-config only from the workload's perspective; requires operator-run SLIM control plane |
+| **SLIM mediation endpoint** | MAS communicating over SLIM — L9 group episodes, A2A/MCP over SLIM | Proxy is a first-class SLIM application terminating sessions on both sides / moderating group channels | `traceparent` in SLIM message metadata, plus the L9 episode URN | allow / block / modify / inject (transport-native forms) | allow / block / modify / inject | **Strong** — admission is a SLIM control-plane decision, not a network position | `02j.3` (runtime), `02j.4` (MLS termination, security review) | Deployment/operator-config only from the workload's perspective; requires operator-run SLIM control plane |
 | **In-process Interceptor SDK** (dev/test only) | Development, testing, notebooks, demos — no cluster | In-process interception of outbound calls | In-process `traceparent` propagation | allow / block / modify / inject | allow / block / modify / inject | **None, by design** — purely cooperative | `p6g` (SDK as product vs. tooling), per-language cost | **Code change** (cooperative import) |
 
 ¹ "Today" = specified in the architecture of record, not implemented anywhere yet (the repository is
