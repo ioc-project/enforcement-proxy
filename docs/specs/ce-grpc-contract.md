@@ -69,6 +69,15 @@ The submitted-item and `Disposition` **message shapes are open**:
 - What is the **fail-open versus fail-closed default** when a CE is unreachable?
 - May the proxy apply a local fast-path rule alongside CE dispositions
   (`ioc-scaling-enforcement-proxy-x3h`)?
+- **What does the submitted item actually carry — content, or a reference to content?** Payload
+  (message body, tool name and arguments) versus identifiers only (`agent_id`, `mas_id`, `trace_id` /
+  `span_id`, session identity, the L9 `message.episode` URN), with CF resolving content from what it
+  has already ingested. A reference-only submit is what an event-driven fabric invites — OXP
+  publishes observability events, CF subscribes, applies policy, and calls the CE — but it makes the
+  synchronous decision depend on content already being ingested and indexed, while the proxy holds
+  the conversation open. A payload-carrying submit removes that race and puts full conversational
+  content on this contract instead. Tracked as `ioc-scaling-enforcement-proxy-2my.2`, which gates
+  `-2my.1`.
 - **How is the transport identified?** The submitted item now arrives from HTTP *or* from SLIM, so
   it needs a **transport discriminator** and room for SLIM addressing — the source and destination
   name triples, the session identity, the channel name for group traffic, and the L9 `message.episode`
