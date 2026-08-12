@@ -114,16 +114,17 @@ form stays gRPC `ioc.ce.v1` `Evaluate` returning a `Disposition`.
   [`enforcement-rules.md`](enforcement-rules.md) step 5 makes the trace emit asynchronous and forbids
   it from gating the apply. One of the two has to give, or CF must define what a CE returns when the
   reference does not resolve yet.
-- **`inject` is not in the agreed response surface**, though it is first-class in
-  [decision 0001](../decisions/0001-mediation-and-disposition-at-the-mas-boundary.md) and in
-  [`enforcement-rules.md`](enforcement-rules.md). Not retired — unanswered.
-- **`modify` carries no content.** An action plus a boolean gives nothing to apply and nothing to
-  record as the applied form. Replacement versus patch is still open, as is attribution for an
-  injected message.
+- **Reserved room for `modify` and `inject`.** Both are **deferred out of the initial delivery**
+  ([decision 0013](../decisions/0013-allow-block-first-modify-and-inject-deferred.md)), so their
+  semantics — replacement versus patch, attribution for an injected message — are deferred too. What
+  is **not** deferred is reserving the action-enum values and a content slot in the response, so that
+  adding them later is not a breaking change across six implementations. `-2my.5`.
 - **The `extra` envelope** — headers and metadata — is unspecified.
-- **Fail-open versus fail-closed** when CF is unreachable, the timeout expires, or the reference does
-  not resolve. This is where the contract meets `ioc-scaling-enforcement-proxy-x3h`: a default the
-  proxy applies on its own is the proxy deciding.
+- **The fail-open versus fail-closed default** when CF is unreachable, the timeout expires, or the
+  reference does not resolve. [Decision 0012](../decisions/0012-the-proxy-only-applies-it-never-decides-locally.md)
+  settled that the proxy never decides, which constrains the *shape* of the answer — a static,
+  deployment-configured, item-blind posture, recorded as applied *without* a disposition — but the
+  value itself is still open.
 - **Transport discriminator and SLIM addressing** (`ioc-scaling-enforcement-proxy-02j.5`). The agreed
   payload is HTTP-shaped — two agent IDs and a trace ID — with no way to tell an HTTP mediation from
   a SLIM one, no room for name triples or session identity, and no field distinguishing a tool call
