@@ -13,7 +13,8 @@ project's central claim: CASA and Detective Investigations cannot enforce on a M
 is in path.
 
 The proxy mediates L9 conversations and tool calls, submits each item to the Enforcing Cognition
-Fabric APIs, receives a `Disposition` (`allow`, `block`, `modify`, `inject`), applies it, records
+Fabric APIs, receives a `Disposition` (`allow` and `block` in the initial delivery; `modify` and
+`inject` deferred to a later review, [ADR 0013](decisions/0013-allow-block-first-modify-and-inject-deferred.md)), applies it, records
 what happened, and emits the correlated trace into CF ingestion. Two contracts, both against CF:
 **Enforcement** (`ioc.ce.v1`) and **Tracing** (`ioc.cf.tracing.v1`).
 
@@ -53,7 +54,7 @@ Read `.beads/issues.jsonl` and select only rows with `issue_type: epic`.
 | Oct 2026 | Trace correlation; CF Tracing contract; Control plane / operator; Request logging & audit | Make mediated traffic traceable, deployable, and reconstructable. The Tracing contract (`ioc.cf.tracing.v1`) lands here because black-box propagation has no emit target until it does. |
 | Nov 2026 | Enforcement proxy core; CF trace ingestion; Container supervisor flavor | Prove the core mediate-submit-apply loop on the **two December flavors** — Kubernetes (sidecar + Envoy) and the container supervisor — plus the ingestion path. The shared mediation abstraction (`8pu`) is drawn here, because January's flavors reuse it. |
 | Early Dec 2026 | Integration and demo hardening | Stabilize the end-to-end prototype pieces against the epic acceptance conditions. |
-| **2026-12-15** | Integrated prototype + demo | Run the Kubernetes MAS demo with at least one CE exercising block, modify, and inject. Two flavors in scope, not six. |
+| **2026-12-15** | Integrated prototype + demo | Run the Kubernetes MAS demo with at least one CE exercising **block**. Two flavors in scope, not six. *(Re-targeted 2026-08-12 by [ADR 0013](decisions/0013-allow-block-first-modify-and-inject-deferred.md); previously "block, modify, and inject".)* |
 | Jan 2027 | SLIM mediation endpoint flavor; Cilium flavor | Extend proven mediation to the two follow-on flavors, both due **2027-01-29**. Each is a distinct position rather than a variant: SLIM must terminate MLS sessions on both sides because every network position is payload-blind (ADR 0010), and Cilium makes mediation a property of the cluster data plane instead of a per-workload sidecar. |
 
 ## Active Epics
@@ -64,7 +65,7 @@ Read `.beads/issues.jsonl` and select only rows with `issue_type: epic`.
 | P1 | Trace correlation - traceparent propagation | Rafael | `ioc-scaling-enforcement-proxy-15c` | 2026-10-16 | Open | Preserve/create/forward/log W3C trace context so MAS interactions are followable end to end. |
 | P1 | Control plane / operator | Jean | `ioc-scaling-enforcement-proxy-9xf` | 2026-10-16 | Open | Bring Kubernetes MAS workloads under mediation through discovery, sidecar injection, and aggregation. |
 | P1 | Request logging & audit | Jean | `ioc-scaling-enforcement-proxy-06w` | 2026-10-30 | Open | Record submitted form, disposition, applied form, injected messages, reason, CE, and trace ID. |
-| P1 | Enforcement proxy core | Jean | `ioc-scaling-enforcement-proxy-qmp` | 2026-11-13 | Open | Implement the shared mediation mechanism and apply `allow` / `block` / `modify` / `inject`. |
+| P1 | Enforcement proxy core | Jean | `ioc-scaling-enforcement-proxy-qmp` | 2026-11-13 | Open | Implement the shared mediation mechanism and apply `allow` / `block`. `modify` / `inject` deferred ([ADR 0013](decisions/0013-allow-block-first-modify-and-inject-deferred.md)). |
 | P1 | CF trace ingestion - the Tracing contract (`ioc.cf.tracing.v1`) | Rafael | `ioc-scaling-enforcement-proxy-3dz` | 2026-11-20 | Open | Specify the emit-only Tracing contract and emit correlated traces into CF ingestion in both operating models. Replaces the retired *OXP integration* framing ([ADR 0009](decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md)). |
 | P1 | Container supervisor flavor | Jean | `ioc-scaling-enforcement-proxy-df5` | 2026-11-27 | Open | **December flavor 2 of 2.** Bring a containerized MAS running without Kubernetes under the same `Disposition` contract, via a supervisor owning PID 1 in the agent's container. Interception mode (delegated vs transparent) is open — `df5.1`. |
 | P1 | Cognition Fabric integration (Enforcement node) | Jean | `ioc-scaling-enforcement-proxy-hck` | 2026-12-15 | Open | Be a fabric citizen: both CF contracts accepted by the CF T3, evidence reconstructable end-to-end, and no fabric read path. Rescoped 2026-07-30 from "consume Cognition Store and CF collective context". |
@@ -98,7 +99,8 @@ it into **Active Epics** — do not delete it.
    what lets January's flavors reuse the core instead of reimplementing submit-and-apply.
 5. Get both CF contracts accepted by the CF T3, with trajectory context attached CF-side to the
    submitted item (`3dz`, `hck`, `2my.1`).
-6. Demonstrate L9-level block, modify, and inject with UI evidence (`fm0`, `3sm`, `58t`).
+6. Demonstrate L9-level **block** with UI evidence (`fm0`, `3sm`, `58t`). *`modify` and `inject`
+   deferred out of this step by [ADR 0013](decisions/0013-allow-block-first-modify-and-inject-deferred.md).*
 7. Package and harden for a mid-December prototype demo (`vpf`) — the two December flavors only.
 8. **After December:** extend to SLIM (`02j`) and Cilium (`edg`) in January, each on the abstraction
    proven in step 4. Neither is on the critical path to the December demo.

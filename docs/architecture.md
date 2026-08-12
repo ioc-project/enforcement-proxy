@@ -104,7 +104,18 @@ For every mediated L9 message or tool call:
      denial;
    - **modify** — the item is amended, and the amended form is what takes effect;
    - **inject** — one or more additional messages are added to the L9 interaction.
-4. **Apply.** The proxy enacts the disposition. It does not second-guess it.
+
+   **`allow` and `block` are the initial delivery across every flavor; `modify` and `inject` are
+   deferred to a later review**
+   ([ADR 0013](decisions/0013-allow-block-first-modify-and-inject-deferred.md), 2026-08-12). The
+   per-flavor *Dispositions* sections below describe the **target** set, which is unchanged — the
+   deferral is a delivery-order decision, not a narrowing of the architecture. A build that receives
+   a disposition it does not implement must fail explicitly rather than downgrade.
+4. **Apply.** The proxy enacts the disposition. It does not second-guess it, and it never substitutes
+   one of its own: the proxy only applies
+   ([ADR 0012](decisions/0012-the-proxy-only-applies-it-never-decides-locally.md)). When nothing comes
+   back, it falls to a static, deployment-configured posture that does not inspect the item, and the
+   record shows the outcome was applied *without* a disposition.
 5. **Record.** One evidence record per mediated interaction, and the same event emitted to CF
    ingestion as a `TraceItem` sharing that trace ID — asynchronously, so it never gates step 4.
 

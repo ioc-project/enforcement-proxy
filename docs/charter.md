@@ -72,8 +72,12 @@ contract and no fabric read path. Detail in [`architecture.md`](architecture.md)
 
 - **Mediation** across five HTTP paths: client→agent, agent→LLM, agent→agent (A2A), agent→MCP-server,
   agent→TOOLS within the MAS.
-- **Serving the Enforcing CF APIs** and applying the `Disposition`. **`modify` and `inject` are
-  first-class outcomes, not stretch goals** — they are what the fabric's design asks of us.
+- **Serving the Enforcing CF APIs** and applying the `Disposition`. `modify` and `inject` remain
+  **first-class outcomes of the target architecture** — they are what the fabric's design asks of us
+  — but they are **deferred out of the initial delivery**, which targets `allow` and `block` and
+  revisits the other two once those milestones are reached
+  ([decision 0013](decisions/0013-allow-block-first-modify-and-inject-deferred.md), 2026-08-12).
+  *Superseded wording: "`modify` and `inject` are first-class outcomes, not stretch goals."*
 - **Kubernetes as the primary target.** Default flavor: sidecar + Envoy Go HTTP filter; also eBPF and
   a **dedicated Cilium flavor**. Traffic arrives **transparently or by delegation**; transparent is
   required for black-box MAS.
@@ -185,8 +189,10 @@ demos and partner use cases prove these KPIs is an open discussion
 
 ## Goals
 
-1. **The Enforcing tier is real.** A CE blocks, modifies, or injects into a live L9 interaction
-   through the Enforcing CF APIs and the change takes effect. GATS enforces instead of reporting.
+1. **The Enforcing tier is real.** A CE **blocks** a live L9 interaction through the Enforcing CF
+   APIs and the block takes effect. GATS enforces instead of reporting. *Modifying and injecting are
+   deferred to a later review, not abandoned
+   ([decision 0013](decisions/0013-allow-block-first-modify-and-inject-deferred.md)).*
 2. **Mediation is complete for in-scope traffic.** Every configured L9 conversation and tool call
    traverses the proxy and receives a disposition.
 3. **Enforcement does not require owning the MAS.** A black-box, uninstrumented MAS on Kubernetes
@@ -204,11 +210,27 @@ demos and partner use cases prove these KPIs is an open discussion
 | Metric | Baseline | Target | Time frame |
 | --- | --- | --- | --- |
 | **Mediation coverage** — % of configured in-scope L9 conversations and tool calls that traverse the proxy and receive a disposition | 0% (no implementation) | 100% of configured in-scope traffic in the reference MAS | Dec 2026 (prototype) |
-| **Disposition fidelity** — % of returned dispositions correctly applied, including `modify` and `inject`, verified against the audit record | 0% | 100% on the demo scenario; no silent failures | Dec 2026 |
+| **Disposition fidelity** — % of returned dispositions correctly applied, verified against the audit record. Scope for Dec 2026 is `allow` and `block`; a disposition the build cannot apply must fail explicitly rather than downgrade | 0% | 100% on the demo scenario; no silent failures | Dec 2026 |
 | **Added latency on the enforcement path** — p95 overhead of buffering, mediation, and one CE disposition | 0 (nothing in path) | _(confirm with Area leads)_ | Dec 2026 |
 | **Trace completeness in CF** — % of mediated interactions arriving at CF ingestion correlated end-to-end, reported separately per operating model | 0% | ≥95% black-box, 100% white-box, in the reference MAS | Dec 2026 |
 | **Time to first enforcement** — elapsed time for a new adopter to reach a mediated interaction with a disposition applied, via the SDK path | n/a | under 30 minutes from a clean checkout | **Not Dec 2026** — this metric rides the interceptor SDK (`ifh`), unscheduled since 2026-07-30. Until it has a date, the fastest December path is rebasing an agent image onto the container supervisor (`df5`), which is not measured against the 30-minute target |
-| **Enforcing-tier consumers** — distinct CEs exercising block / modify / inject in an integration environment | 0 | ≥1 (target: CASA or Detective Investigations) | Dec 2026 |
+| **Enforcing-tier consumers** — distinct CEs exercising `block` in an integration environment | 0 | ≥1 (target: CASA or Detective Investigations) | Dec 2026 |
+
+### Retired targets
+
+Kept per *retire, don't delete*, so the reduction in commitment is visible rather than quietly
+edited away. Retired 2026-08-12 by
+[decision 0013](decisions/0013-allow-block-first-modify-and-inject-deferred.md), which defers
+`modify` and `inject` out of the initial delivery.
+
+| Retired metric wording | Retired target | Why |
+| --- | --- | --- |
+| **Disposition fidelity** — "…including `modify` and `inject`, verified against the audit record" | 100% on the demo scenario, Dec 2026 | The December build applies `allow` and `block` only, so fidelity cannot be measured against dispositions it does not implement. |
+| **Enforcing-tier consumers** — "distinct CEs exercising block / **modify** / **inject**" | ≥1 CE exercising all three, Dec 2026 | Same deferral. A CE exercising `block` satisfies the re-targeted metric. |
+
+Both return to the table when the deferral is lifted. **This is a real reduction in what the T3
+commits to by December** and is owned by whoever owns these targets
+(`ioc-scaling-enforcement-proxy-j5d`).
 
 Targets marked _(confirm)_ are owned by Area leads (`ioc-scaling-enforcement-proxy-j5d`). The route
 to these numbers is the roadmap: P1 epics establish mediation, both CF contracts, and trace
@@ -218,7 +240,10 @@ propagation in both operating models, landing a prototype and demo in mid-Decemb
 ## Blast Radius
 
 The proxy sits in the path of live agent conversations and is allowed to *change* them — a wider
-blast radius than a pure allow/block component carries.
+blast radius than a pure allow/block component carries. **Until the `modify` / `inject` deferral is
+lifted ([decision 0013](decisions/0013-allow-block-first-modify-and-inject-deferred.md)) it is a pure
+allow/block component**, so the wider radius below describes the target state rather than the initial
+delivery. The narrower interim is a smaller early risk, not a change of direction.
 
 **If it succeeds:** IoC gains the control point its entire governance tier is designed against.
 Guardrails become deployable rather than developer-dependent, and MAS can run in gray-box,
@@ -265,8 +290,9 @@ first-order engineering concerns, and the evidence record is what makes all thre
   developer-experience problem with per-language cost. The container supervisor sits with the
   infrastructure group — it is the same mediation core packaged as an entrypoint rather than a
   sidecar.
-- **Succeed** when a CE blocks, modifies, or injects into a live L9 interaction in a production MAS
-  the team does not own, the change takes effect, and the exchange is reconstructable end-to-end
-  from what we emitted into CF.
+- **Succeed** when a CE **blocks** a live L9 interaction in a production MAS the team does not own,
+  the block takes effect, and the exchange is reconstructable end-to-end from what we emitted into
+  CF. *Retired 2026-08-12 by [decision 0013](decisions/0013-allow-block-first-modify-and-inject-deferred.md):
+  the earlier criterion read "blocks, modifies, or injects" and returns when the deferral is lifted.*
 - **Stop** if enforcement is better absorbed by another IoC component — most plausibly the L9 runtime
   or CF itself — or if the Enforcing tier is dropped from the fabric's design.

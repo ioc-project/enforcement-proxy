@@ -29,6 +29,8 @@ ones they replace rather than editing history.
 | [0009](0009-traces-are-ingested-through-the-cf-tracing-contract.md) | Traces are ingested through the CF Tracing contract (`ioc.cf.tracing.v1`), not sent to OXP | Accepted — supersedes 0002 (consequences amended 2026-07-30) |
 | [0010](0010-slim-mediation-endpoint-flavor.md) | SLIM is mediated by a terminating endpoint, not by network interception | Accepted |
 | [0011](0011-enforcement-submit-is-reference-only-blocking-and-proto-first.md) | The Enforcement submit is reference-only, blocking, and proto-first | Accepted — 2026-08-12, agreed with CF; several fields TBD |
+| [0012](0012-the-proxy-only-applies-it-never-decides-locally.md) | The proxy only applies; it never decides locally | Accepted — 2026-08-12, resolves disagreement `x3h` |
+| [0013](0013-allow-block-first-modify-and-inject-deferred.md) | `allow` and `block` first; `modify` and `inject` are deferred, not dropped | Accepted — 2026-08-12, re-targets 0001 and the charter |
 
 ## Superseded
 
