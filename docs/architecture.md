@@ -47,7 +47,7 @@ flowchart LR
   style CF fill:#f2f6f4,stroke:#4a6b60,color:#1f2933
 
   %% Contract ① Enforcement — request/response on the live path
-  proxy ==>|"<b>① Enforcement</b> · ioc.ce.v1<br/>SUBMIT ▶"| enforcing
+  proxy ==>|"<b>① Enforcement</b> · ioc.ce.v1<br/>SUBMIT ▶ <i>reference, blocking</i>"| enforcing
   enforcing -.->|"<b>①</b> ◀ DISPOSITION<br/><i>allow · block · modify · inject</i>"| proxy
   %% Contract ② Tracing — emit-only, off the live path
   proxy ==>|"<b>② Tracing</b> · ioc.cf.tracing.v1<br/>EMIT ▶ <i>(emit-only)</i>"| ingest
@@ -66,7 +66,7 @@ This is the load-bearing idea. The proxy has exactly **two** contracts, both out
 
 | # | Contract | Wire form | Direction | Carries | Inbound value |
 |---|---|---|---|---|---|
-| **①** | **Enforcement** | `ioc.ce.v1` | request/response — on the live path | the mediated L9 message or tool call | the `Disposition` |
+| **①** | **Enforcement** | `ioc.ce.v1` | request/response — **blocking**, on the live path | a **reference** to the mediated L9 message or tool call — identifiers, not content ([ADR 0011](decisions/0011-enforcement-submit-is-reference-only-blocking-and-proto-first.md)) | the `Disposition` |
 | **②** | **Tracing** | `ioc.cf.tracing.v1` | **emit-only** — off the live path | a correlated `TraceItem` per mediated interaction | an `IngestAck` |
 
 **There is no third contract, and neither of these two is inbound.** The `Disposition` and the
@@ -93,8 +93,11 @@ For every mediated L9 message or tool call:
 1. **Mediate.** The proxy is in the path, and the Envoy Go HTTP filter **buffers** the item, so it
    is fully available before it takes effect. Buffering is what makes `modify` possible at all — and
    it is also where the latency budget is spent.
-2. **Submit.** The proxy sends the item through the Enforcing Cognition Fabric APIs. It submits what
-   it mediated; it does not enrich the item from fabric state.
+2. **Submit.** The proxy sends a **reference** to the item through the Enforcing Cognition Fabric
+   APIs — workspace, MAS, source and destination agent, trace ID — and blocks. It does not enrich
+   the item from fabric state, and since
+   [ADR 0011](decisions/0011-enforcement-submit-is-reference-only-blocking-and-proto-first.md) it
+   does not send the content either: CF resolves that from what it has ingested.
 3. **Disposition.** The tier returns a `Disposition`, one of:
    - **allow** — forward unchanged;
    - **block** — the upstream call or message delivery does not happen, and the caller gets a clear
@@ -258,8 +261,11 @@ alone does not capture well.
 - *Today (specified, not yet implemented):* `allow`, `block` (Envoy local `403`), `modify`,
   `inject` — all four are the Envoy Go HTTP filter's job per `enforcement-rules.md` / ADR 0001.
 - *Target:* unchanged — no disposition-specific open question narrows this set for this flavor. (The
-  submitted-item/`Disposition` message shape is unspecified project-wide —
-  `ioc-scaling-enforcement-proxy-2my` — but that is a cross-flavor gap, not one specific to the
+  submit is now specified as reference-only and blocking
+  ([ADR 0011](decisions/0011-enforcement-submit-is-reference-only-blocking-and-proto-first.md)), but
+  the `Disposition` message shape is still open project-wide: `modify` carries no content to apply
+  and `inject` is absent from the agreed response surface —
+  `ioc-scaling-enforcement-proxy-2my.5`. That is a cross-flavor gap, not one specific to the
   sidecar.)
 
 **Degradation modes**

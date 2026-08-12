@@ -59,32 +59,77 @@ The wire form beneath the Enforcing tier:
 - Chain orchestration, admin, and filter handling remain proxy-side; the CE only answers the
   contract.
 
-## Not yet specified — the roadmap's highest-leverage gap
+## The agreed shape — settled 2026-08-12 with the CF team lead
 
-The submitted-item and `Disposition` **message shapes are open**:
+The load-bearing question — **does the submit carry content, or a reference to content?** — is
+answered: **a reference.** The call is **proto, not REST** (one IDL across the teams), and
+**blocking** — the proxy submits and waits on the live path. Recorded as
+[decision 0011](../decisions/0011-enforcement-submit-is-reference-only-blocking-and-proto-first.md),
+which closes `ioc-scaling-enforcement-proxy-2my.2`.
 
-- Does `modify` return a replacement item or a patch?
-- How is an injected message attributed, so it is distinguishable from something an agent said?
-- Is the call synchronous on the request path, and what is the latency budget?
-- What is the **fail-open versus fail-closed default** when a CE is unreachable?
-- May the proxy apply a local fast-path rule alongside CE dispositions
-  (`ioc-scaling-enforcement-proxy-x3h`)?
-- **What does the submitted item actually carry — content, or a reference to content?** Payload
-  (message body, tool name and arguments) versus identifiers only (`agent_id`, `mas_id`, `trace_id` /
-  `span_id`, session identity, the L9 `message.episode` URN), with CF resolving content from what it
-  has already ingested. A reference-only submit is what an event-driven fabric invites — OXP
-  publishes observability events, CF subscribes, applies policy, and calls the CE — but it makes the
-  synchronous decision depend on content already being ingested and indexed, while the proxy holds
-  the conversation open. A payload-carrying submit removes that race and puts full conversational
-  content on this contract instead. Tracked as `ioc-scaling-enforcement-proxy-2my.2`, which gates
-  `-2my.1`.
-- **How is the transport identified?** The submitted item now arrives from HTTP *or* from SLIM, so
-  it needs a **transport discriminator** and room for SLIM addressing — the source and destination
-  name triples, the session identity, the channel name for group traffic, and the L9 `message.episode`
-  URN. A CE that reasons about an L9 episode needs the last of these; a CE that reasons about reach
-  needs the first. See [`slim-mediation.md`](slim-mediation.md).
+**Request:**
 
-**One requirement is already settled and must be honored here:** the submitted-item message
+```
+{
+  "extra":   TBD,          // headers / metadata envelope
+  "payload": {
+    "workspace_id":         UUID4,
+    "mas_id":               UUID4,
+    "source_agent_id":      str,
+    "destination_agent_id": str,
+    "trace_id":             UUID4 | str
+  }
+}
+```
+
+**Response:**
+
+```
+{
+  "action": "allow" | "block",   // "modify" TBD
+  "modify": bool                 // optional
+}
+```
+
+No message body, no tool name, no arguments: **CF resolves content from what it has already
+ingested** and attaches trajectory context server-side before a CE is invoked. `workspace_id` and
+`mas_id` are agreed as fields, but their **definition is an IoC-portfolio question** — they must mean
+the same thing across T3s, not only when calling CF. `trace_id` is the join key, and the proxy must
+be able to **observe** it in order to coordinate spans, which couples this contract to
+[`tracing-contract.md`](tracing-contract.md).
+
+**Timeout: TBD, and derived from the CASA CE** — the budget is whatever the slowest in-scope CE can
+answer within (`ioc-scaling-enforcement-proxy-bpj`).
+
+The `/disposition` name heard in discussion is spec vocabulary, not a second HTTP surface: the wire
+form stays gRPC `ioc.ce.v1` `Evaluate` returning a `Disposition`.
+
+## Still open after 0011
+
+- **Item-level correlation.** `trace_id` names a trace; the proxy blocks on **one** message or tool
+  call within it. Without a `span_id`, a message identifier, or the L9 `message.episode` URN, the
+  reference identifies a conversation rather than the item awaiting a verdict.
+- **The ingestion race, now on the critical path.** A reference-only submit on a blocking call
+  requires the content to have reached CF ingestion *first*, while
+  [`enforcement-rules.md`](enforcement-rules.md) step 5 makes the trace emit asynchronous and forbids
+  it from gating the apply. One of the two has to give, or CF must define what a CE returns when the
+  reference does not resolve yet.
+- **`inject` is not in the agreed response surface**, though it is first-class in
+  [decision 0001](../decisions/0001-mediation-and-disposition-at-the-mas-boundary.md) and in
+  [`enforcement-rules.md`](enforcement-rules.md). Not retired — unanswered.
+- **`modify` carries no content.** An action plus a boolean gives nothing to apply and nothing to
+  record as the applied form. Replacement versus patch is still open, as is attribution for an
+  injected message.
+- **The `extra` envelope** — headers and metadata — is unspecified.
+- **Fail-open versus fail-closed** when CF is unreachable, the timeout expires, or the reference does
+  not resolve. This is where the contract meets `ioc-scaling-enforcement-proxy-x3h`: a default the
+  proxy applies on its own is the proxy deciding.
+- **Transport discriminator and SLIM addressing** (`ioc-scaling-enforcement-proxy-02j.5`). The agreed
+  payload is HTTP-shaped — two agent IDs and a trace ID — with no way to tell an HTTP mediation from
+  a SLIM one, no room for name triples or session identity, and no field distinguishing a tool call
+  from an agent-to-agent message. See [`slim-mediation.md`](slim-mediation.md).
+
+**One requirement was already settled and must be honored here:** the submitted-item message
 **carries trajectory context, attached CF-side** — the proxy submits what it mediated and never
 fetches context itself. The message shape has to make room for it, and the Enforcing tier owns
 populating it before a CE is invoked. Decided 2026-07-30 against `specs/architecture.pptx`; closes

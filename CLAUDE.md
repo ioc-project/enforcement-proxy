@@ -66,7 +66,9 @@ Cognition Fabric APIs**, and **applies the returned `Disposition`** — `allow`,
 `inject`. It is mechanism, not policy: a Cognition Engine decides.
 
 The proxy has **two contracts, both with CF, both outbound, and there is no third**: **Enforcement**
-(`ioc.ce.v1` — submit, wait for a `Disposition`) and **Tracing** (`ioc.cf.tracing.v1` — emit
+(`ioc.ce.v1` — submit, wait for a `Disposition`; since ADR 0011 the submit is **reference-only**,
+carrying `workspace_id` / `mas_id` / source and destination agent / `trace_id` rather than content,
+and the call is proto and blocking) and **Tracing** (`ioc.cf.tracing.v1` — emit
 correlated traces into CF ingestion, emit-only, returns an `IngestAck`). Six deployment flavors
 implement both — sidecar + Envoy filter (the Kubernetes default), eBPF, Cilium, a container
 supervisor running as PID 1 in the agent's container for MAS deployed without Kubernetes, an
