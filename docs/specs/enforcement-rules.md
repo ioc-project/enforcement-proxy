@@ -13,10 +13,14 @@ For every mediated item:
    available before it takes effect. On the default flavor this is the Envoy Go HTTP filter
    buffering the body; buffering is what makes `modify` possible, and it is where the live-path
    latency budget is spent.
-2. **Submit** the item (`L9 messages / tool calls`) through the Enforcing CF APIs, **as mediated**.
-   The proxy does not enrich it from fabric state: CF attaches trajectory context server-side before
-   a CE sees it, and Cognition Store findings reach the decision through the CEs.
-3. **Receive a `Disposition`.**
+2. **Submit** through the Enforcing CF APIs. Since
+   [decision 0011](../decisions/0011-enforcement-submit-is-reference-only-blocking-and-proto-first.md)
+   the submit is **reference-only** — workspace, MAS, source and destination agent, and trace ID —
+   so it identifies the mediated item rather than carrying it. The proxy does not enrich it from
+   fabric state: CF resolves content from what it has ingested, attaches trajectory context
+   server-side before a CE sees it, and Cognition Store findings reach the decision through the CEs.
+3. **Receive a `Disposition`.** The call is **blocking**, on a timeout derived from the slowest
+   in-scope CE (0011).
 4. **Apply** it, exactly as returned.
 5. **Record** the outcome in the [request log](request-log.md), and **emit** the correlated trace to
    CF ingestion over the [Tracing contract](tracing-contract.md). The emit is asynchronous and must
@@ -64,11 +68,16 @@ Enforcing tier asks of an in-path component.
 
 ## Not yet specified
 
-- The **submitted-item and `Disposition` message shapes**. Whether `modify` returns a replacement
-  or a patch, how an `inject` is attributed, whether the call is synchronous on the request path,
-  and the **fail-open versus fail-closed default** are all open. This is the highest-leverage open
-  item on the roadmap — see [`../discussions.md`](../discussions.md) and
-  `ioc-scaling-enforcement-proxy-2my`.
+- The **`Disposition` message shape**. [Decision 0011](../decisions/0011-enforcement-submit-is-reference-only-blocking-and-proto-first.md)
+  settled the submit (reference-only, proto, blocking) and settled `allow` and `block`, but whether
+  `modify` returns a replacement or a patch is still open, `modify` as agreed carries no content to
+  apply, **`inject` is not in the agreed response surface at all**, and the **fail-open versus
+  fail-closed default** is unspecified. Until that closes, this page's `modify` and `inject` rows
+  describe intended semantics with no wire form behind them. See
+  [`ce-grpc-contract.md`](ce-grpc-contract.md) and `ioc-scaling-enforcement-proxy-2my`.
+- **Whether step 5's emit can stay asynchronous for mediated items.** A reference-only submit means
+  CF can only resolve the item if its content has already been ingested, which points at an ordering
+  requirement this loop currently forbids.
 - Whether the proxy may apply a **local fast-path rule** alongside CE dispositions, to bound
   latency. Tracked by `ioc-scaling-enforcement-proxy-x3h`.
 
