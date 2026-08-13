@@ -1,7 +1,9 @@
-# Spec — The Enforcement contract: Cognition Fabric API tiers and `ioc.ce.v1`
+# Spec — The Enforcement contract: Cognition Fabric API tiers and `ioc.cf.enforcement.v1`
 
-Pointer-spec for how the proxy reaches a Cognition Engine. The byte-level contract is committed with
-the proto sources when the API lands.
+Pointer-spec for how the proxy reaches **CF**. The proxy's peer on this contract is the Enforcing
+Cognition Fabric APIs; **CF** calls the Cognition Engines behind them
+([decision 0015](../decisions/0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md)). The
+byte-level contract is committed with the proto sources when the API lands.
 
 This is the **Enforcement** contract — one of the proxy's two contracts against CF. The other is the
 emit-only **Tracing** contract, [`tracing-contract.md`](tracing-contract.md).
@@ -38,26 +40,33 @@ proxy applies rather than decides.
 
 ## What a CE is
 
-A **standalone gRPC service**, not code running inside the proxy. See
-[decision 0004](../decisions/0004-cognition-engine-is-an-out-of-process-grpc-service.md) for why
-(isolation, polyglot, independent release).
+A **standalone gRPC service**, not code running inside the proxy — and **not something the proxy
+dials.** See [decision 0004](../decisions/0004-cognition-engine-is-an-out-of-process-grpc-service.md)
+for why it is out-of-process (isolation, polyglot, independent release), and
+[decision 0015](../decisions/0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md) for why
+reaching it is CF's job: CE selection, fan-out, ordering, and aggregation into a single `Disposition`
+all happen CF-side. The proxy holds no CE connection, no CE registry, and no CE chain.
 
-## `ioc.ce.v1` at a glance
+## `ioc.cf.enforcement.v1` at a glance
 
 The wire form beneath the Enforcing tier:
 
-- Versioned proto package **`ioc.ce.v1`**, committed so every CE can generate or vendor the same
-  contract.
+- Versioned proto package **`ioc.cf.enforcement.v1`**, service **`Enforcement`**, committed so every
+  implementation generates or vendors the same contract. Named for CF, the party the proxy calls —
+  see [decision 0014](../decisions/0014-the-enforcement-contract-is-named-for-cf-not-the-cognition-engine.md),
+  which renamed it from `ioc.ce.v1`.
 - Core calls:
-  - **`Evaluate`** — returns the decision that becomes the `Disposition`.
-  - **`GetInfo`** — capability and metadata, including which disposition kinds a CE can produce.
+  - **`GetDisposition`** — submits the mediated item by reference and returns the `Disposition`.
+  - **`GetInfo`** — capability and metadata. **Open:** on a CF-facing contract this has to describe
+    CF's *aggregate* enforcement capability across the CEs behind it, not one CE's. Semantics are a
+    question for CF (0014).
 - Deliberately **transport-clean**: request and decision messages carry no Envoy types. They are a
   semantic mirror of the proxy's domain types, which is what lets the same contract serve all six
   deployment flavors ([decision 0007](../decisions/0007-deployment-flavors.md)). Since
   [decision 0010](../decisions/0010-slim-mediation-endpoint-flavor.md) added a flavor that is not on
   HTTP at all, this is now a hard requirement rather than a stylistic one.
-- Chain orchestration, admin, and filter handling remain proxy-side; the CE only answers the
-  contract.
+- Admin and filter handling remain proxy-side. **Chain orchestration does not** — it moved to CF with
+  [decision 0015](../decisions/0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md).
 
 ## The agreed shape — settled 2026-08-12 with the CF team lead
 
@@ -101,8 +110,10 @@ be able to **observe** it in order to coordinate spans, which couples this contr
 **Timeout: TBD, and derived from the CASA CE** — the budget is whatever the slowest in-scope CE can
 answer within (`ioc-scaling-enforcement-proxy-bpj`).
 
-The `/disposition` name heard in discussion is spec vocabulary, not a second HTTP surface: the wire
-form stays gRPC `ioc.ce.v1` `Evaluate` returning a `Disposition`.
+The `/disposition` name heard in discussion is **not** a second HTTP surface — but it is no longer mere
+vocabulary either: it became the **RPC name**. The wire form is gRPC `ioc.cf.enforcement.v1`
+`Enforcement.GetDisposition` returning a `Disposition`
+([decision 0014](../decisions/0014-the-enforcement-contract-is-named-for-cf-not-the-cognition-engine.md)).
 
 ## Still open after 0011
 
@@ -119,6 +130,15 @@ form stays gRPC `ioc.ce.v1` `Evaluate` returning a `Disposition`.
   semantics — replacement versus patch, attribution for an injected message — are deferred too. What
   is **not** deferred is reserving the action-enum values and a content slot in the response, so that
   adding them later is not a breaking change across six implementations. `-2my.5`.
+- **The deciding CE's identity has no field.** The agreed response is `{action, modify}`, but
+  [decision 0012](../decisions/0012-the-proxy-only-applies-it-never-decides-locally.md) requires the
+  audit record to answer "why did this happen?" with *"either a CE identity and a disposition, or an
+  explicit degradation event"*, [`request-log.md`](request-log.md) has a **Deciding CE** column, and the
+  console renders it. Since
+  [decision 0015](../decisions/0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md) leaves
+  the proxy no CE-side visibility at all, CF must return it. **Required field on `-2my.1`.**
+- **`GetInfo`'s aggregate semantics.** It has to describe CF's combined enforcement capability across
+  the CEs behind it, not a single CE's disposition kinds. A question for CF (0014).
 - **The `extra` envelope** — headers and metadata — is unspecified.
 - **The fail-open versus fail-closed default** when CF is unreachable, the timeout expires, or the
   reference does not resolve. [Decision 0012](../decisions/0012-the-proxy-only-applies-it-never-decides-locally.md)
@@ -143,7 +163,12 @@ Tracked as `ioc-scaling-enforcement-proxy-2my`.
 
 ## Where it lives
 
-The proto and generated adapter live with the backend API surface — see
-[`../../backend/api/README.md`](../../backend/api/README.md) and the public author API in
-[`../../backend/pkg/README.md`](../../backend/pkg/README.md). Client stubs are generated into
-[`../../sdk/README.md`](../../sdk/README.md).
+The proto and generated client live with the backend API surface — see
+[`../../backend/api/README.md`](../../backend/api/README.md). Client stubs are generated into
+[`../../sdk/README.md`](../../sdk/README.md). There is no CE-author API here: a CE author generates
+against **CF's** contract, not ours
+([decision 0015](../decisions/0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md)).
+
+Note the agreed request and response above are written as **JSON** for readability; the contract of
+record is proto ([decision 0011](../decisions/0011-enforcement-submit-is-reference-only-blocking-and-proto-first.md)),
+and translating them into IDL is part of `ioc-scaling-enforcement-proxy-2my.1`.

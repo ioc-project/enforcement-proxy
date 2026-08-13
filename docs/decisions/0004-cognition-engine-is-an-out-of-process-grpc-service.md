@@ -1,6 +1,12 @@
 # 0004 — The Cognition Engine is an out-of-process gRPC service
 
-**Status:** Accepted
+**Status:** Accepted · **Naming superseded** 2026-08-13 by
+[0014](0014-the-enforcement-contract-is-named-for-cf-not-the-cognition-engine.md) — the contract below
+is now `ioc.cf.enforcement.v1` and its submit RPC is `GetDisposition`; `ioc.ce.v1` and `Evaluate` are
+kept here as the historical record · **Chain orchestration and the CE fail-mode superseded** 2026-08-13
+by [0015](0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md) — **CF** dials the CEs, so
+the proxy holds no CE connection, no registry and no chain. The process-boundary and polyglot rationale
+below stands.
 
 ## Context
 
@@ -24,7 +30,13 @@ The full submitted-item and `Disposition` message shapes are **not yet specified
 
 - **Process & crash isolation** — a CE failure is a gRPC error the proxy's fail-mode logic
   resolves, never a proxy crash.
+  *(Superseded by [0015](0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md): the proxy
+  holds no CE connection, so what it sees is a **CF** error — which is what
+  [0012](0012-the-proxy-only-applies-it-never-decides-locally.md)'s degraded-path rules already assume.)*
 - **Independent build & release** and **polyglot** CEs (any language with a gRPC stack).
 - **Clean repo boundary** — a CE depends only on the generated contract package.
 - Chain orchestration, admin, and filter handling stay proxy-side. See
-  [`../specs/ce-grpc-contract.md`](../specs/ce-grpc-contract.md).
+  [`../specs/enforcement-contract.md`](../specs/enforcement-contract.md).
+  *(**Chain orchestration** superseded by
+  [0015](0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md) — it is CF's, not ours.
+  Admin and filter handling remain proxy-side.)*

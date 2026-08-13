@@ -45,8 +45,8 @@ roadmap, and team assignments. It runs on pull requests and `main` whenever thos
 | Document | What it is |
 |----------|------------|
 | [`glossary.md`](glossary.md) | Source definitions, one `##` heading per term. **Start here if a term is unfamiliar.** |
-| [`decisions/`](decisions/README.md) | Numbered ADRs — the full record behind each decided item in `decision-log.md`. |
-| [`specs/`](specs/README.md) | Behavioural specs: mediated paths, the disposition loop, the audit record, the API tiers, and the two CF contracts — Enforcement (`ioc.ce.v1`) and Tracing (`ioc.cf.tracing.v1`). |
+| [`decisions/`](decisions/README.md) | Numbered ADRs, **and the hand-maintained index of them** — the authoritative decision record. `decision-log.md` is a generated view over this plus Beads. |
+| [`specs/`](specs/README.md) | Behavioural specs: mediated paths, the disposition loop, the audit record, the API tiers, and the two CF contracts — Enforcement (`ioc.cf.enforcement.v1`) and Tracing (`ioc.cf.tracing.v1`). |
 
 ## Related sources of truth
 

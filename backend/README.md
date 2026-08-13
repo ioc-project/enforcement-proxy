@@ -12,16 +12,20 @@ correlation, and Kubernetes integration live.
 
 - **Data plane** — **mediate** in-scope MAS traffic: buffer each L9 message or tool
   call, submit it to the Enforcing CF APIs, and **apply the returned `Disposition`**
-  (`allow` / `block` / `modify` / `inject`). Runs as an Envoy Go HTTP filter (`.so`) or
+  (`allow` / `block`; `modify` / `inject` deferred by
+  [ADR 0013](../docs/decisions/0013-allow-block-first-modify-and-inject-deferred.md)). Runs as an
+  Envoy Go HTTP filter (`.so`) or
   as a standalone Go reverse proxy — the latter both for local development and, wrapped in
   a PID-1 process supervisor, as the **container-supervisor flavor**'s entrypoint. Shares one
   mediation abstraction with the eBPF, Cilium, container-supervisor, and interceptor-SDK flavors
   ([ADR 0007](../docs/decisions/0007-deployment-flavors.md)).
 - **Control plane** — a Kubernetes operator that discovers MAS application ports,
   injects the sidecar/EnvoyFilter, and serves an aggregator API for captured records.
-- **Cognition Engine (CE) chain** — the extension point the proxy submits to, dialed
-  over the `ioc.ce.v1` gRPC contract. The CE returns the `Disposition`; the proxy
-  applies it.
+- **Enforcement client** — submits each mediated item **to CF** over the
+  `ioc.cf.enforcement.v1` gRPC contract (`Enforcement.GetDisposition`) and applies the returned
+  `Disposition`. There is no CE chain here: **CF** selects, invokes and aggregates the Cognition
+  Engines ([ADR 0015](../docs/decisions/0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md)),
+  and the proxy holds no CE connection, registry or chain.
 - **Trace emit** — the `ioc.cf.tracing.v1` emitter that pushes a correlated `TraceItem`
   into CF ingestion, asynchronously, off the enforcement path.
 - **BFF** — a backend-for-frontend that adapts captured records/metrics/traces for the
@@ -51,7 +55,7 @@ The proxy has **two outbound contracts and no fabric read path** — see
 | [`api/`](api/README.md) | Protobuf/gRPC + grpc-gateway (REST) contracts and generated stubs; REST client SDK. |
 | [`cmd/`](cmd/README.md) | Binary entry points (standalone proxy, operator/aggregator, eBPF propagator, Envoy sidecar filter, debug sidecar). |
 | [`internal/`](internal/README.md) | Private packages: CE chain, filter adapter, standalone data plane, operator controllers, BFF, domain/config/utils. |
-| [`pkg/`](pkg/README.md) | Public/reusable packages: CE author API, `ioc.ce.v1` gRPC adapter, eBPF loader, shared infra. |
+| [`pkg/`](pkg/README.md) | Public/reusable packages: the `ioc.cf.enforcement.v1` gRPC client, eBPF loader, shared infra. |
 | [`bpf/`](bpf/README.md) | eBPF C sources for trace-context propagation and process discovery — the black-box trace path (read-only tree; applies no disposition). |
 
 ## Tech direction (from legacy)

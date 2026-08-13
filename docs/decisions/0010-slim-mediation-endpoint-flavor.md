@@ -1,6 +1,6 @@
 # 0010 — SLIM is mediated by a terminating endpoint, not by network interception
 
-**Status:** Accepted — 2026-07-30
+**Status:** Accepted — 2026-07-30 · **Delivery scope re-targeted** 2026-08-12 by [0013](0013-allow-block-first-modify-and-inject-deferred.md) — `modify` and `inject` are deferred out of the initial delivery, so the "full `Disposition` surface" argument below is a **target-state** argument. 0013 explicitly says **not** to re-open this ADR on that basis: the trade stands, and [0011](0011-enforcement-submit-is-reference-only-blocking-and-proto-first.md) moved its justification to the **Tracing** contract · **Naming superseded** 2026-08-13 by [0014](0014-the-enforcement-contract-is-named-for-cf-not-the-cognition-engine.md) — the Enforcement contract is now `ioc.cf.enforcement.v1`; `ioc.ce.v1` is kept below as the historical record
 
 ## Context
 

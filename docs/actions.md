@@ -45,7 +45,7 @@ work.
 | Pri | Item | Beads ID | Owner | Why next |
 |---|---|---|---|---|
 | P1 | Confirm the p95 latency budget for live mediation | `ioc-scaling-enforcement-proxy-bpj` | Jean | Bounds synchronous CE calls and fail-open/fail-closed behavior. |
-| P1 | Decide whether the proxy may ever decide locally, or only apply CE dispositions | `ioc-scaling-enforcement-proxy-x3h` | Jean | **Now the head of the critical path** — it blocks `2my.1`, which blocks `qmp.1`. Nothing gets built until this is settled. |
+| ~~P1~~ | ~~Decide whether the proxy may ever decide locally, or only apply CE dispositions~~ | `ioc-scaling-enforcement-proxy-x3h` | Jean | **Settled 2026-08-12** by [ADR 0012](decisions/0012-the-proxy-only-applies-it-never-decides-locally.md) — the proxy only applies, it never decides. Bead closed. The head of the critical path is now `2my.1`. |
 | P1 | Define audit requirements for modify/inject correctness | `ioc-scaling-enforcement-proxy-9fx` | Jean | Prevents silent corruption when the proxy amends an L9 interaction. |
 | P2 | Version the submit contract independently from the evolving L9 schema | `ioc-scaling-enforcement-proxy-ses` | Corentin | Keeps L9 schema churn from breaking every data path. |
 | P2 | Draw the shared mediation abstraction before Envoy, Cilium, the supervisor, and SLIM diverge | `ioc-scaling-enforcement-proxy-8pu` | Jean | Avoids duplicate submit/apply logic across deployment flavors — four non-SDK data paths now. **The rebaseline raises its value:** December builds two flavors and January reuses them, so the abstraction must be right by `df5`, not by `edg`. |
@@ -55,7 +55,7 @@ work.
 
 | Pri | Blocked task | Owner | Beads ID | Waiting on |
 |---|---|---|---|---|
-| P1 | Specify the Enforcing CF API contract (Enforcement, `ioc.ce.v1`) | Jean | `ioc-scaling-enforcement-proxy-2my.1` | `x3h` |
+| P1 | Specify the Enforcing CF API contract (Enforcement, `ioc.cf.enforcement.v1`) | Jean | `ioc-scaling-enforcement-proxy-2my.1` | — (**now the head of the critical path**; `x3h` settled by ADR 0012) |
 | P1 | Bootstrap backend Go module & Envoy L7 filter skeleton | Jean | `ioc-scaling-enforcement-proxy-qmp.1` | `2my.1` |
 | P1 | Sidecar injection + black-box trace propagation into CF ingestion | Jean | `ioc-scaling-enforcement-proxy-9xf.1` | `qmp.1`, `3dz.2` |
 | P1 | Apply block, modify, and inject on a live L9 interaction | Jean | `ioc-scaling-enforcement-proxy-qmp.2` | `2my.1` |

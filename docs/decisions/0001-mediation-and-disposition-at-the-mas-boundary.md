@@ -1,7 +1,14 @@
 # 0001 — The proxy mediates L9 conversations and tool calling and applies a `Disposition`
 
 **Status:** Accepted · **Amended in place** 2026-07-29 (previously "L7 Envoy filter/proxy is the
-sole allow/block decision point")
+sole allow/block decision point") · **The open fast-path question below was settled** 2026-08-12 by
+[0012](0012-the-proxy-only-applies-it-never-decides-locally.md) — the proxy never decides ·
+**Delivery scope re-targeted** 2026-08-12 by
+[0013](0013-allow-block-first-modify-and-inject-deferred.md) — `allow` and `block` first, `modify` and
+`inject` deferred but not dropped; the four-disposition set below remains the target ·
+**Naming superseded** 2026-08-13 by
+[0014](0014-the-enforcement-contract-is-named-for-cf-not-the-cognition-engine.md) — the contract is
+`ioc.cf.enforcement.v1` and its submit RPC is `GetDisposition`
 
 ## Context
 
@@ -40,9 +47,10 @@ For each mediated item:
    the correlating trace ID.
 
 **The proxy is mechanism, not policy.** Deciding what is acceptable belongs to the Cognition
-Engines. Whether the proxy may additionally apply a *local* fast-path rule to bound latency is
-deliberately left open — see [`../discussions.md`](../discussions.md) and
-`ioc-scaling-enforcement-proxy-x3h`.
+Engines. Whether the proxy may additionally apply a *local* fast-path rule to bound latency was
+deliberately left open here — and **settled 2026-08-12 by
+[0012](0012-the-proxy-only-applies-it-never-decides-locally.md): it may not.** The proxy only applies.
+(`ioc-scaling-enforcement-proxy-x3h`, closed.)
 
 The Envoy HTTP filter remains the **default Kubernetes mechanism** for getting in-path, and a
 block is still enacted as a synchronous local `403` on the HTTP paths. It is a data-path choice,

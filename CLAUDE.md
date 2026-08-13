@@ -62,11 +62,12 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 
 The **Enforcement node of the IoC Cognition Fabric**. The proxy **mediates** all in-scope L9
 conversations and tool calling in a multi-agent system (MAS), submits each item to the **Enforcing
-Cognition Fabric APIs**, and **applies the returned `Disposition`** — `allow`, `block`, `modify`, or
-`inject`. It is mechanism, not policy: a Cognition Engine decides.
+Cognition Fabric APIs**, and **applies the returned `Disposition`**. `allow` and `block` are the
+initial target; `modify` and `inject` are **deferred, not dropped** (ADR 0013). It is mechanism, not
+policy: a Cognition Engine decides — and **CF, not the proxy, calls the CEs** (ADR 0015).
 
 The proxy has **two contracts, both with CF, both outbound, and there is no third**: **Enforcement**
-(`ioc.ce.v1` — submit, wait for a `Disposition`; since ADR 0011 the submit is **reference-only**,
+(`ioc.cf.enforcement.v1` — submit, wait for a `Disposition`; since ADR 0011 the submit is **reference-only**,
 carrying `workspace_id` / `mas_id` / source and destination agent / `trace_id` rather than content,
 and the call is proto and blocking) and **Tracing** (`ioc.cf.tracing.v1` — emit
 correlated traces into CF ingestion, emit-only, returns an `IngestAck`). Six deployment flavors
@@ -86,11 +87,12 @@ Read [`docs/charter.md`](docs/charter.md) and [`docs/architecture.md`](docs/arch
 [`docs/glossary.md`](docs/glossary.md) for vocabulary; [`.tome/wiki.md`](.tome/wiki.md) for how TOME
 ingests this repo. The roadmap lives in Beads — `bd ready` / [`docs/roadmap.md`](docs/roadmap.md).
 
-**Do not reintroduce these retired claims** — all three are now false:
+**Do not reintroduce these retired claims** — every one of them is now false:
 
 - ~~"the L7 Envoy filter is the sole allow/block decision point"~~ → the proxy applies a
-  `Disposition` that also covers `modify` and `inject`; Envoy is a data-path mechanism. (ADR 0001,
-  rewritten in place 2026-07-29.)
+  `Disposition`, and the target set also covers `modify` and `inject`; Envoy is a data-path mechanism.
+  (ADR 0001, rewritten in place 2026-07-29.) *Note the delivery order: `allow`/`block` first, the other
+  two deferred — ADR 0013.*
 - ~~"eBPF and Wasm are correlation-only"~~ → they are the black-box trace-propagation path. (ADR
   0002, rewritten in place 2026-07-29.)
 - ~~"the proxy sends traces to OXP"~~ → traces are emitted into **CF ingestion** over the Tracing
@@ -101,10 +103,19 @@ ingests this repo. The roadmap lives in Beads — `bd ready` / [`docs/roadmap.md
   server-side, and the **Cognition Engines** — not the proxy — `Publish` / `Retrieve-Notify` on the
   Cognition Store. Two outbound contracts, nothing inbound but the `Disposition` and the `IngestAck`.
   (`specs/architecture.pptx`; ADR 0009 consequences amended 2026-07-30; closed Beads `-m5z`, `-ezb`,
-  retired dependency P3.)
+  retired the **old** dependency P3 — the P3 slot now carries the Enforcement-contract dependency.)
 - ~~"the three API tiers are the load-bearing idea"~~ → the load-bearing idea is **one in-path node,
   two outbound contracts to CF**. The tier ladder is background: Enforcing is simply the only tier
-  needing us. Its canonical table lives in `docs/specs/ce-grpc-contract.md`. (2026-07-30.)
+  needing us. Its canonical table lives in `docs/specs/enforcement-contract.md`. (2026-07-30.)
+- ~~"the Enforcement contract is `ioc.ce.v1`"~~ / ~~"its RPC is `Evaluate`"~~ / ~~"`/disposition` is
+  just spec vocabulary"~~ → the contract is **`ioc.cf.enforcement.v1`**, service **`Enforcement`**,
+  and `/disposition` became the **RPC name `GetDisposition`**. Named for CF because CF is the party
+  the proxy calls. (ADR 0014, 2026-08-13; supersedes the naming in 0004, 0005, 0009, 0011.)
+- ~~"the proxy dials a Cognition Engine"~~ / ~~"chain orchestration stays proxy-side"~~ → the proxy
+  holds **no CE connection, no CE registry, and no CE chain**. It calls one CF endpoint and applies one
+  `Disposition`; **CF** selects, invokes and aggregates the CEs. A CE author generates against CF's
+  contract, not ours. (ADR 0015, 2026-08-13; supersedes ADR 0004 on orchestration — and note 0015 is
+  **decided pending CF confirmation**.)
 
 ## Conventions & Patterns
 
@@ -113,10 +124,14 @@ ingests this repo. The roadmap lives in Beads — `bd ready` / [`docs/roadmap.md
 - **Retire, don't delete.** Move rows to a *Resolved* / *Closed* section so the record survives.
 - **`##` headings in `charter.md`, `roadmap.md`, and `team-assignments.md` are a contract** with
   TOME's structured surfaces. Don't rename or reorder them.
-- **A settled discussion becomes a numbered ADR** in `docs/decisions/`, indexed in
-  `docs/decision-log.md`, with its Beads issue closed.
+- **A settled discussion becomes a numbered ADR** in `docs/decisions/`, indexed by hand in
+  [`docs/decisions/README.md`](docs/decisions/README.md), with its Beads issue closed. Add the index
+  row, and a `Status:` pointer on any earlier ADR the new one supersedes or amends — that pointer
+  chain is the record. **Not** `docs/decision-log.md`: that file, like `status.md`, `issues.md` and
+  `discussions.md`, is a *generated* view whose own header forbids hand-maintained tables.
 - **`.beads/issues.jsonl` is what TOME reads** — it has no `bd` CLI. Run
-  `scripts/install-beads-hooks.sh` once per checkout, then run `bd export` after changing issues
+  `scripts/install-beads-hooks.sh` once per checkout, then run `bd export -o .beads/issues.jsonl` after changing issues (**bare `bd export` writes to
+  stdout and leaves the file untouched**)
   whenever the hook chain did not already refresh the export.
 - **Committing `.beads/issues.jsonl` to `main` triggers the Beads → GitHub Issues sync**
   (`.github/workflows/beads-github-sync.yml`). Repo variable `BEADS_GITHUB_SYNC_ENABLED` is now
@@ -130,8 +145,8 @@ ingests this repo. The roadmap lives in Beads — `bd ready` / [`docs/roadmap.md
 
 ## Build & Test
 
-No build system exists yet — pre-implementation. Since the 2026-07-30 backlog rebaseline the
-contract gates the code: settle `ioc-scaling-enforcement-proxy-x3h` (may the proxy ever decide
-locally?), then specify the Enforcement contract (`-2my.1`), and only then bootstrap the backend Go
-module and Envoy filter skeleton (`-qmp.1`). Run `bd ready` rather than assuming this order is
-current.
+No build system exists yet — pre-implementation. The contract gates the code: specify the
+Enforcement contract (`-2my.1`), then bootstrap the backend Go module and Envoy filter skeleton
+(`-qmp.1`). `-x3h` (may the proxy ever decide locally?) was **settled 2026-08-12** by ADR 0012 — it
+may not — so `-2my.1` is now the head of the critical path. Run `bd ready` rather than assuming this
+order is current.
