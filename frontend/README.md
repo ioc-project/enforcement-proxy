@@ -11,13 +11,17 @@ not a convenience surface: it is where a disposition becomes falsifiable.
 ## Role
 
 - Render the evidence record for each mediated item — source, destination, protocol/route,
-  the `Disposition` (`allow` / `block` / `modify` / `inject`), the deciding CE, and the reason.
+  the `Disposition` (`allow` / `block`; `modify` / `inject` deferred by
+  [ADR 0013](../docs/decisions/0013-allow-block-first-modify-and-inject-deferred.md)), the deciding CE
+  as reported by CF, and the reason.
 - **Show the submitted form beside the applied form.** On `modify` the diff is the point; on
   `inject` every added message must be visibly fabric-origin rather than something an agent said;
   on `block` the record must show the upstream was never called. See
   [`../docs/specs/request-log.md`](../docs/specs/request-log.md).
 - Follow a single request across MAS hops by trace ID (client → agent → LLM → A2A → MCP → TOOLS).
-- Show CE configuration and live metrics.
+- Show live metrics and the proxy's own configuration. **Not CE configuration** — the proxy holds no
+  CE registry or chain to configure; CE selection is CF's
+  ([ADR 0015](../docs/decisions/0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md)).
 - Connect to the **sidecar admin API** (per-pod) or the **operator aggregator API**
   (cluster-wide).
 

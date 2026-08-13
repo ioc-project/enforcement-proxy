@@ -2,8 +2,10 @@
 
 The **Enforcement node of the IoC Cognition Fabric** — the fabric's only in-path component. It
 mediates all L9 conversations and tool calling in a multi-agent system (MAS), submits each message or
-tool call to the **Enforcing Cognition Fabric APIs**, and applies the returned **`Disposition`**:
-*allow*, *block*, *modify*, or *inject*.
+tool call to the **Enforcing Cognition Fabric APIs**, and applies the returned **`Disposition`**.
+*allow* and *block* are the initial delivery; *modify* and *inject* remain the target architecture but
+are **deferred, not dropped**
+([ADR 0013](docs/decisions/0013-allow-block-first-modify-and-inject-deferred.md)).
 
 The Enforcing tier of the fabric *"need[s] the enforcement proxy to be in-the-middle."* Without it,
 governance engines like CASA and Detective Investigations can observe a MAS but never change what it
@@ -21,10 +23,14 @@ on 2026-12-15** — see [`docs/roadmap.md`](docs/roadmap.md).
 ## Architecture direction
 
 - **Mediate, then apply.** The proxy sits in the path of L9 conversations and tool calling. For each
-  item it submits to the Enforcing CF APIs and applies the `Disposition` — including **modify**
-  (amend the item) and **inject** (add messages into an L9 interaction), not just block. The proxy is
-  mechanism; a Cognition Engine decides.
-- **Two contracts, both with CF — and no third.** **Enforcement** (`ioc.ce.v1`) submits a mediated
+  item it submits to the Enforcing CF APIs and applies the `Disposition`. The target architecture is
+  wider than a gate — **modify** (amend the item) and **inject** (add messages into an L9 interaction)
+  are first-class in it — but the initial delivery is `allow` and `block`, and a build that receives a
+  disposition it does not implement must fail explicitly rather than downgrade
+  ([ADR 0013](docs/decisions/0013-allow-block-first-modify-and-inject-deferred.md)). The proxy is
+  mechanism; a Cognition Engine decides — and **CF, not the proxy, calls the CEs**
+  ([ADR 0015](docs/decisions/0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md)).
+- **Two contracts, both with CF — and no third.** **Enforcement** (`ioc.cf.enforcement.v1`) submits a mediated
   item and waits for a `Disposition`. **Tracing** (`ioc.cf.tracing.v1`) emits the correlated trace
   into **CF ingestion** and gets back only an `IngestAck`. Both are outbound; the proxy has no
   inbound contract and no fabric read path. It does not talk to OXP — see

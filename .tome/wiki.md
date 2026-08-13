@@ -7,15 +7,16 @@ export at `.beads/issues.jsonl`.
 
 The **Enforcement Proxy** is the **Enforcement** node of the IoC **Cognition Fabric**. It is the
 fabric's only in-path component: it mediates L9 conversations and tool calls, submits each item to
-the **Enforcing Cognition Fabric APIs**, and applies the returned `Disposition`: `allow`, `block`,
-`modify`, or `inject`.
+the **Enforcing Cognition Fabric APIs**, and applies the returned `Disposition`. `allow` and `block`
+are the initial delivery; `modify` and `inject` remain the target but are **deferred, not dropped**
+(ADR 0013, 2026-08-12).
 
 Three bands (`specs/architecture.pptx`): **MAS** (black-box, not owned) → **AI Agent Pod** (the agent
 workload — with an SDK or unchanged — plus our sidecar; traffic arrives transparently or by
 delegation) → **CF**, a peer T3 owning ingestion, trajectories, and decisions. The proxy lives in the
 pod, **not** inside the fabric.
 
-It has **two contracts, both with CF, both outbound**: **Enforcement** (`ioc.ce.v1` — submit, wait for
+It has **two contracts, both with CF, both outbound**: **Enforcement** (`ioc.cf.enforcement.v1` — submit, wait for
 a `Disposition`) and **Tracing** (`ioc.cf.tracing.v1` — emit correlated traces into CF ingestion,
 emit-only, returns an `IngestAck`). **There is no third contract and no fabric read path:** CF
 attaches trajectory context to the submitted item, and the Cognition Engines — not the proxy — read
@@ -66,8 +67,9 @@ Ignore `.beads/embeddeddolt/`, `.beads/backup/`, and `.beads/interactions.jsonl`
 Generate `roadmap.md` from Beads epic rows only: active epics, critical path, completed/retired
 epics, and delivery shape. Keep the fixed delivery target: **prototype + demo on 2026-12-15**
 (Q2 FY27; fiscal year is Aug-Jul). Individual epic targets may land earlier to leave
-integration buffer. The bottlenecks are the two CF contracts — Enforcement (`ioc.ce.v1`) and Tracing
-(`ioc.cf.tracing.v1`) — each implemented by sidecar+Envoy, eBPF, Cilium, and the interceptor SDK. Derive owner by area: Architecture Proxy = Jean, L9 =
+integration buffer. The bottlenecks are the two CF contracts — Enforcement (`ioc.cf.enforcement.v1`) and Tracing
+(`ioc.cf.tracing.v1`) — each implemented six times: sidecar+Envoy, eBPF, Cilium, the container
+supervisor, the interceptor SDK, and the SLIM mediation endpoint. Derive owner by area: Architecture Proxy = Jean, L9 =
 Corentin, tracing and observability = Rafael.
 
 ### Issues
@@ -128,7 +130,12 @@ industry-standard terms unless project-specific.
 ## Emphasize
 
 - Enforcing tier depends on this in-path proxy.
-- The proxy applies `block`, `modify`, and `inject`; it is not just a gate.
+- The proxy applies a `Disposition`, not just a gate — but say **`allow` and `block` for the initial
+  delivery**, with `modify` and `inject` as the **deferred target** (ADR 0013). Do not generate a page
+  claiming the proxy amends or injects today.
+- **CF, not the proxy, calls the Cognition Engines.** The proxy holds no CE connection, no CE registry
+  and no CE chain (ADR 0015). Do not generate a page saying the proxy dials a CE or orchestrates a CE
+  chain.
 - **Two outbound contracts and nothing else.** The proxy enforces and emits; CF and the Cognition
   Engines hold the context and make the decisions. Do not describe the proxy as reading trajectories
   or the Cognition Store — it has no read path.
@@ -136,7 +143,7 @@ industry-standard terms unless project-specific.
   ladder, which is background (Enforcing is simply the only tier that needs us).
 - White-box and black-box are both first-class; black-box is the adoption story and the depicted case.
 - Six flavors, two contracts: sidecar+Envoy, eBPF, Cilium, the container supervisor, the
-  interceptor SDK, and the SLIM mediation endpoint each implement both Enforcement (`ioc.ce.v1`) and
+  interceptor SDK, and the SLIM mediation endpoint each implement both Enforcement (`ioc.cf.enforcement.v1`) and
   Tracing (`ioc.cf.tracing.v1`).
   Orthogonal to the flavor: traffic arrives **transparently or by delegation**. The container
   supervisor is the no-Kubernetes path — PID 1 in the agent's container, an image change rather than a

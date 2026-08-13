@@ -60,10 +60,10 @@ boundary, mediates all in-scope L9 conversations and tool calling, submits each 
 CF APIs, and applies the returned **`Disposition`**. That one request-and-disposition loop is the
 whole contract, and it is what lets **GATS** enforce rather than merely observe.
 
-The proxy owns exactly **two outbound contracts, both against CF** — **Enforcement** (`ioc.ce.v1`:
+The proxy owns exactly **two outbound contracts, both against CF** — **Enforcement** (`ioc.cf.enforcement.v1`:
 submit, wait for a `Disposition`) and **Tracing** (`ioc.cf.tracing.v1`: emit-only). It has no inbound
 contract and no fabric read path. Detail in [`architecture.md`](architecture.md),
-[`specs/ce-grpc-contract.md`](specs/ce-grpc-contract.md),
+[`specs/enforcement-contract.md`](specs/enforcement-contract.md),
 [`specs/tracing-contract.md`](specs/tracing-contract.md).
 
 ## Scope, Assumptions & Boundaries

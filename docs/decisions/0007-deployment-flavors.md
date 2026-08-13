@@ -2,7 +2,7 @@
 
 **Status:** Accepted — *four flavors when first accepted; the container-supervisor flavor was added
 and this ADR rewritten in place on 2026-07-30, and the SLIM mediation endpoint added the same day
-(see [0010](0010-slim-mediation-endpoint-flavor.md)).*
+(see [0010](0010-slim-mediation-endpoint-flavor.md)).* · **Naming superseded** 2026-08-13 by [0014](0014-the-enforcement-contract-is-named-for-cf-not-the-cognition-engine.md) — the Enforcement contract is now `ioc.cf.enforcement.v1`; `ioc.ce.v1` is kept below as the historical record
 
 ## Context
 

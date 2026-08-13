@@ -2,7 +2,7 @@
 
 **Status:** Accepted · **Amended** 2026-07-29 by
 [0009](0009-traces-are-ingested-through-the-cf-tracing-contract.md) — the *OXP integration* objective
-below is now the **CF Tracing contract**; the positioning claim is unchanged
+below is now the **CF Tracing contract**; the positioning claim is unchanged · **Naming superseded** 2026-08-13 by [0014](0014-the-enforcement-contract-is-named-for-cf-not-the-cognition-engine.md) — the Enforcement contract is now `ioc.cf.enforcement.v1`; `ioc.ce.v1` is kept below as the historical record
 
 ## Context
 

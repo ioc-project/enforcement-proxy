@@ -116,6 +116,12 @@ collective problem-solving) or a **guardrail** (enforces compliance, safety, con
 *"can use any set of the available fabric APIs to achieve their goal."* See
 [ADR 0004](decisions/0004-cognition-engine-is-an-out-of-process-grpc-service.md).
 
+**The proxy never dials a CE.** It calls CF over the
+[Enforcement contract](#enforcement-contract); CF selects, invokes and aggregates the CEs and
+returns one [`Disposition`](#disposition)
+([ADR 0015](decisions/0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md)). A CE
+author generates against CF's contract, not this repo's.
+
 ## CF
 
 Cognition Fabric. Two distinct uses, worth keeping straight:
@@ -151,7 +157,10 @@ per-workload sidecar. Whether it can mediate L7 L9 messages or only propagate tr
 
 ## COGS CE
 
-A Cognition Engine associated with the Cognition Store and the fabric.
+A Cognition Engine associated with the Cognition Store and the fabric. Like every other
+[CE](#ce) it is reached by **CF**, not by the proxy — its placement inside the fabric changes nothing
+about the proxy's single outbound
+[Enforcement contract](#enforcement-contract).
 
 ## Cognition Store
 
@@ -249,8 +258,8 @@ destination).
 One of the proxy's two contracts against [CF](#cf): the proxy submits a mediated L9 message or tool
 call to the [Enforcing CF APIs](#enforcing-cognition-fabric-apis) and waits for a
 [`Disposition`](#disposition). Request/response, on the live path. Wire form
-[`ioc.ce.v1`](#ioccev1). Contrast the [Tracing contract](#tracing-contract). See
-[`specs/ce-grpc-contract.md`](specs/ce-grpc-contract.md).
+[`ioc.cf.enforcement.v1`](#ioccfenforcementv1). Contrast the [Tracing contract](#tracing-contract). See
+[`specs/enforcement-contract.md`](specs/enforcement-contract.md).
 
 ## Enforcement Proxy
 
@@ -530,17 +539,22 @@ code change in every agent. See
 [ADR 0008](decisions/0008-white-box-and-black-box-operating-models.md). Contrast
 [black-box](#black-box).
 
-## `ioc.ce.v1`
+## `ioc.cf.enforcement.v1`
 
-The versioned gRPC contract a CE implements — `Evaluate` (the decision) and `GetInfo`
-(capabilities) — the wire form beneath the Enforcing tier and of the
-[Enforcement contract](#enforcement-contract). See
-[`specs/ce-grpc-contract.md`](specs/ce-grpc-contract.md).
+The versioned gRPC contract **the proxy calls CF over** — service `Enforcement`, with
+`GetDisposition` (submit by reference, returns the `Disposition`) and `GetInfo` (capabilities) — the
+wire form beneath the Enforcing tier and of the
+[Enforcement contract](#enforcement-contract). **CF**, not the proxy, calls the
+[Cognition Engines](#ce) behind it
+([ADR 0015](decisions/0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md)). Renamed from
+`ioc.ce.v1` by
+[ADR 0014](decisions/0014-the-enforcement-contract-is-named-for-cf-not-the-cognition-engine.md). See
+[`specs/enforcement-contract.md`](specs/enforcement-contract.md).
 
 ## `ioc.cf.tracing.v1`
 
 The versioned gRPC contract the proxy emits over — `Ingest(stream TraceItem)` returning `IngestAck`,
 plus `GetInfo` for ingestion capabilities — the wire form of the
 [Tracing contract](#tracing-contract) into [CF ingestion](#cf-ingestion). Deliberately shaped like
-[`ioc.ce.v1`](#ioccev1) so both are learned once. Not OTLP. See
+[`ioc.cf.enforcement.v1`](#ioccfenforcementv1) so both are learned once. Not OTLP. See
 [`specs/tracing-contract.md`](specs/tracing-contract.md).

@@ -12,7 +12,7 @@ generated client stubs for the proxy and Cognition Fabric contracts.
 
 An in-process data path that **replaces the sidecar, Envoy filter, and eBPF entirely**: it
 intercepts the workload's outbound calls, submits each mediated L9 message or tool call over
-`ioc.ce.v1`, applies the returned `Disposition`, and emits the correlated trace over
+`ioc.cf.enforcement.v1`, applies the returned `Disposition`, and emits the correlated trace over
 `ioc.cf.tracing.v1`. Same mediation, same disposition semantics, same two contracts as every cluster
 flavor — in-process, with no Kubernetes
 ([ADR 0007](../docs/decisions/0007-deployment-flavors.md)).
@@ -36,8 +36,8 @@ Its limits are stated plainly rather than hidden:
 
 ### Generated client stubs
 
-- Typed clients for the proxy/propagator and for both fabric contracts — `ioc.ce.v1` (the
-  Enforcement contract, for CE authors) and `ioc.cf.tracing.v1` (the emit-only Tracing contract) —
+- Typed clients for the proxy/propagator and for both fabric contracts — `ioc.cf.enforcement.v1` (the
+  Enforcement contract the proxy calls CF with) and `ioc.cf.tracing.v1` (the emit-only Tracing contract) —
   without depending on the proxy's build.
 - Language stubs are **generated** from `backend/api`; treat generated code as do-not-edit.
 

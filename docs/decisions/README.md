@@ -18,10 +18,10 @@ ones they replace rather than editing history.
 
 | # | Decision | Status |
 |---|----------|--------|
-| [0001](0001-mediation-and-disposition-at-the-mas-boundary.md) | The proxy mediates L9 conversations and tool calling and applies a `Disposition` | Accepted (amended in place 2026-07-29) |
+| [0001](0001-mediation-and-disposition-at-the-mas-boundary.md) | The proxy mediates L9 conversations and tool calling and applies a `Disposition` | Accepted (amended in place 2026-07-29; fast-path question settled by [0012](0012-the-proxy-only-applies-it-never-decides-locally.md), scope re-targeted by [0013](0013-allow-block-first-modify-and-inject-deferred.md), naming by [0014](0014-the-enforcement-contract-is-named-for-cf-not-the-cognition-engine.md)) |
 | [0002](0002-ebpf-and-envoy-filters-propagate-traces-to-oxp.md) | eBPF and Envoy filters are the black-box trace-propagation path to OXP | **Superseded by [0009](0009-traces-are-ingested-through-the-cf-tracing-contract.md)** (2026-07-29) |
 | [0003](0003-traceparent-propagation-in-scope.md) | W3C `traceparent` propagation is in scope | Accepted (amended 2026-07-29 and 2026-07-30) |
-| [0004](0004-cognition-engine-is-an-out-of-process-grpc-service.md) | The Cognition Engine is an out-of-process gRPC service reached through the Enforcing tier | Accepted |
+| [0004](0004-cognition-engine-is-an-out-of-process-grpc-service.md) | The Cognition Engine is an out-of-process gRPC service reached through the Enforcing tier | Accepted — naming superseded by [0014](0014-the-enforcement-contract-is-named-for-cf-not-the-cognition-engine.md), chain orchestration and CE fail-mode by [0015](0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md) (2026-08-13) |
 | [0005](0005-enforcement-node-of-the-ioc-cognition-fabric.md) | The proxy is the Enforcement node of the IoC Cognition Fabric (L9 + OXP core) | Accepted (amended 2026-07-29) |
 | [0006](0006-initial-project-structure.md) | Initial project structure mirrors the legacy layout as a README-first skeleton | Accepted |
 | [0007](0007-deployment-flavors.md) | Six deployment flavors — sidecar+Envoy, eBPF, Cilium, container supervisor, interceptor SDK, SLIM mediation endpoint — one `Disposition` contract | Accepted (rewritten in place 2026-07-30) |
@@ -31,6 +31,8 @@ ones they replace rather than editing history.
 | [0011](0011-enforcement-submit-is-reference-only-blocking-and-proto-first.md) | The Enforcement submit is reference-only, blocking, and proto-first | Accepted — 2026-08-12, agreed with CF; several fields TBD |
 | [0012](0012-the-proxy-only-applies-it-never-decides-locally.md) | The proxy only applies; it never decides locally | Accepted — 2026-08-12, resolves disagreement `x3h` |
 | [0013](0013-allow-block-first-modify-and-inject-deferred.md) | `allow` and `block` first; `modify` and `inject` are deferred, not dropped | Accepted — 2026-08-12, re-targets 0001 and the charter |
+| [0014](0014-the-enforcement-contract-is-named-for-cf-not-the-cognition-engine.md) | The Enforcement contract is named for CF, not the Cognition Engine — `ioc.ce.v1` → `ioc.cf.enforcement.v1`, `Evaluate` → `GetDisposition` | Accepted — 2026-08-13, supersedes the naming in 0004, 0005, 0009, 0011 |
+| [0015](0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md) | CF orchestrates the Cognition Engine chain, not the proxy | Accepted — 2026-08-13, supersedes 0004 on orchestration; **pending CF confirmation** |
 
 ## Superseded
 
@@ -54,6 +56,26 @@ trace ID.
 the submitted item server-side, and the Cognition Engines — not the proxy — read the Cognition Store.
 0009's decision is unchanged; two of its open consequences are now settled, closing Beads
 `-m5z` and `-ezb`.
+
+**0014** and **0015** (2026-08-13) both act on **0004**, and both leave its file unedited apart from
+status pointers and two inline markers, per the 0002 precedent.
+[**0014**](0014-the-enforcement-contract-is-named-for-cf-not-the-cognition-engine.md) supersedes only
+*naming*: the Enforcement contract is `ioc.cf.enforcement.v1` on service `Enforcement`, its submit RPC
+is `GetDisposition`, and `/disposition` — which 0011 had demoted to "spec vocabulary" — is that RPC's
+name. `ioc.ce.v1` and `Evaluate` survive in 0004, 0005, 0007, 0010, 0011 and 0013 as the historical
+record; 0009's contract table was amended in place instead, because it is cited elsewhere as canonical.
+[**0015**](0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md) supersedes 0004's *"chain
+orchestration … stay proxy-side"* and its CE fail-mode consequence: CF dials the Cognition Engines, so
+the proxy holds no CE connection, registry or chain. 0015 is **decided pending CF confirmation** — if CF
+answers differently it is superseded, not amended.
+
+**0001** gained status pointers on 2026-08-13. It is the ADR most people read first, and three later
+decisions act on it: [0012](0012-the-proxy-only-applies-it-never-decides-locally.md) settled the local
+fast-path question 0001 had explicitly left open, [0013](0013-allow-block-first-modify-and-inject-deferred.md)
+re-targeted its four-disposition delivery scope (0013's own status already said it "re-targets scope set
+in 0001" — the back-pointer was missing), and
+[0014](0014-the-enforcement-contract-is-named-for-cf-not-the-cognition-engine.md) renamed the contract.
+The four-disposition set in 0001 remains the **target**; only the delivery order changed.
 
 ## Amended in place
 

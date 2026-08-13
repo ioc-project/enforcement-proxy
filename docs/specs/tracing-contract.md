@@ -10,7 +10,7 @@ implements both:
 
 | Contract | Wire form | Direction | Carries | Spec |
 |---|---|---|---|---|
-| **Enforcement** | `ioc.ce.v1` | request/response — the proxy waits for an answer before the item takes effect | the mediated L9 message or tool call, and the returned `Disposition` | [`ce-grpc-contract.md`](ce-grpc-contract.md) |
+| **Enforcement** | `ioc.cf.enforcement.v1` | request/response — the proxy waits for an answer before the item takes effect | a **reference** to the mediated L9 message or tool call — identifiers, not content ([decision 0011](../decisions/0011-enforcement-submit-is-reference-only-blocking-and-proto-first.md)) — and the returned `Disposition` | [`enforcement-contract.md`](enforcement-contract.md) |
 | **Tracing** | `ioc.cf.tracing.v1` | **emit-only** — nothing comes back but an acknowledgement | correlated trace items for every mediated interaction, in both operating models | this page |
 
 They are deliberately symmetric in shape so both are learned once, and they go to the same place:
@@ -53,7 +53,7 @@ the Enforcement contract ([decision 0001](../decisions/0001-mediation-and-dispos
 
 - Versioned proto package **`ioc.cf.tracing.v1`**, committed so every flavor and any future emitter
   generates or vendors the same contract.
-- Core calls, mirroring `ioc.ce.v1`'s shape:
+- Core calls, mirroring `ioc.cf.enforcement.v1`'s shape:
   - **`Ingest(stream TraceItem) → IngestAck`** — the hot path.
   - **`GetInfo() → IngestCapabilities`** — capability and metadata discovery, including which trace
     classes and item kinds an ingestion endpoint accepts.
@@ -62,7 +62,7 @@ the Enforcement contract ([decision 0001](../decisions/0001-mediation-and-dispos
 - Covers the four trace classes the fabric collects — **LLM traces, tool calls, user interactions,
   and L9 interactions** — across the five HTTP [mediated paths](traffic-paths.md) and the
   [SLIM paths](slim-mediation.md).
-- **Transport-clean**, like `ioc.ce.v1`: no Envoy types on the wire, so the same contract serves
+- **Transport-clean**, like `ioc.cf.enforcement.v1`: no Envoy types on the wire, so the same contract serves
   sidecar+Envoy, eBPF, Cilium, the container supervisor, the interceptor SDK, and the SLIM mediation
   endpoint ([decision 0007](../decisions/0007-deployment-flavors.md)). The SLIM flavor is what makes
   this load-bearing rather than stylistic — it is not on HTTP at all.
@@ -90,7 +90,7 @@ A `TraceItem` is expected to carry, at minimum, the W3C trace and span IDs, the 
 *Settled 2026-07-30:* where trajectory context enters the enforcement path
 (`ioc-scaling-enforcement-proxy-m5z`). CF attaches it to the submitted item on the Enforcement
 contract; emit-only stands, and the proxy gains no read surface here. See
-[`ce-grpc-contract.md`](ce-grpc-contract.md).
+[`enforcement-contract.md`](enforcement-contract.md).
 
 Tracked as `ioc-scaling-enforcement-proxy-3dz.2`. Like the Enforcement contract, this one is
 implemented **six times** — specifying it late means sixfold rework.

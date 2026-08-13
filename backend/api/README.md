@@ -7,16 +7,21 @@ The API contracts and generated code for the proxy.
 ## Role
 
 - **`spec/`** — Protocol Buffer sources (`ioc/proxy/v1alpha1`) defining the proxy and
-  propagator services; the contract of record.
+  propagator services; the contract of record. **This is not a third fabric contract.** It is the
+  proxy's own inbound admin/propagator surface — the "two contracts, both with CF, and no third"
+  claim counts *outbound fabric* contracts, of which there are exactly two, below.
 - **`server/`** — generated gRPC + grpc-gateway (REST) stubs. **Do not edit** — regenerate
   from `spec/` via `scripts/`.
 - **`client/`** — generated REST client SDK (its own Go module).
 
 Both Cognition Fabric contracts live with the API surface:
 
-- **`ioc.ce.v1`** — the Enforcement contract (`Evaluate` / `GetInfo`); see
-  [`../pkg/README.md`](../pkg/README.md) and
-  [`../../docs/specs/ce-grpc-contract.md`](../../docs/specs/ce-grpc-contract.md).
+- **`ioc.cf.enforcement.v1`** — the Enforcement contract, service `Enforcement`
+  (`GetDisposition` / `GetInfo`) — the contract the proxy **calls CF** with; CF calls the Cognition
+  Engines behind it
+  ([ADR 0015](../../docs/decisions/0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md)).
+  See [`../pkg/README.md`](../pkg/README.md) and
+  [`../../docs/specs/enforcement-contract.md`](../../docs/specs/enforcement-contract.md).
 - **`ioc.cf.tracing.v1`** — the Tracing contract (`Ingest` / `GetInfo`), the emit-only path into CF
   ingestion; see
   [`../../docs/specs/tracing-contract.md`](../../docs/specs/tracing-contract.md) and

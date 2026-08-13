@@ -1,7 +1,12 @@
 # 0011 — The Enforcement submit is reference-only, blocking, and proto-first
 
 **Status:** Accepted — 2026-08-12. Agreed with the **CF team lead**. The *shape* is settled; several
-fields inside it are explicitly TBD and are listed below rather than invented here.
+fields inside it are explicitly TBD and are listed below rather than invented here. ·
+**Naming superseded** 2026-08-13 by
+[0014](0014-the-enforcement-contract-is-named-for-cf-not-the-cognition-engine.md): the contract is now
+`ioc.cf.enforcement.v1`, and `/disposition` — demoted below to "spec vocabulary" — became the **RPC
+name** `GetDisposition`. Everything this ADR decided about the submit (reference-only, blocking, proto)
+is unchanged.
 
 ## Context
 

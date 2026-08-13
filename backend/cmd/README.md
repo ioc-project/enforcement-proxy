@@ -15,7 +15,9 @@ Binary entry points. Each subdirectory is a `main` package / deployable command.
 | `ioc-sidecar-debug` | Dev-only ext_proc debug sidecar. |
 
 The sidecar filter is the **mediating component**: it applies the `Disposition` a Cognition
-Engine returned over the Enforcing CF APIs, including `modify` and `inject`. It is not the
+Engine decided and CF returned over the Enforcing CF APIs — `allow` and `block` in the initial
+delivery, with `modify` and `inject` deferred
+([ADR 0013](../../docs/decisions/0013-allow-block-first-modify-and-inject-deferred.md)). It is not the
 source of the decision. The propagator carries trace context and applies nothing. See
 [ADR 0001](../../docs/decisions/0001-mediation-and-disposition-at-the-mas-boundary.md) and
 [ADR 0009](../../docs/decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md).

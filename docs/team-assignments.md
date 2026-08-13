@@ -62,7 +62,7 @@ Not team members, but the teams whose contracts this T3 depends on — see
 
 | T3 | What they own | Our dependency |
 | --- | --- | --- |
-| **CF** | The Cognition Fabric itself — Cognition Store, COGS CE, trace ingestion, trajectory reconstruction, interaction plane | **Our only contract counterparty:** the Enforcement contract (`ioc.ce.v1`), the Tracing contract (`ioc.cf.tracing.v1`), and Cognition Store findings |
+| **CF** | The Cognition Fabric itself — Cognition Store, COGS CE, trace ingestion, trajectory reconstruction, interaction plane | **Our only contract counterparty:** the Enforcement contract (`ioc.cf.enforcement.v1`), the Tracing contract (`ioc.cf.tracing.v1`), and Cognition Store findings |
 | **OXP** | Cognitive observability, integration & enrichment | **None — no direct interface.** Trace ingestion moved to CF on 2026-07-29 ([ADR 0009](decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md)); OXP is an area peer, not a dependency |
 | **L9 main protocol & CEs** | L9 message and interaction semantics | We mediate L9 interactions without owning their schema. **Owned on our side by Corentin** — the whole relationship, not just the code |
 | **CASA CE**, **Security Detections CE**, **Detective Active Investigations CE** | Guardrail Cognition Engines | They are the consumers of the Enforcing tier we serve |

@@ -100,5 +100,5 @@ component, and the contract must reserve room so adding them later is not a brea
 not ([0012](../decisions/0012-the-proxy-only-applies-it-never-decides-locally.md), closing `x3h`).
 
 Until the contract lands, implementations should treat the loop above as its shape and stub the
-message types. See [`ce-grpc-contract.md`](ce-grpc-contract.md) for the Enforcement contract and
+message types. See [`enforcement-contract.md`](enforcement-contract.md) for the Enforcement contract and
 [`tracing-contract.md`](tracing-contract.md) for the Tracing contract behind step 5.

@@ -46,7 +46,7 @@ flowchart LR
   BHAG["BHAG: Internet of Cognition"]
 
   L9 -->|depends on: L9 message schema| EP
-  CF -->|depends on: Enforcement contract ioc.ce.v1| EP
+  CF -->|depends on: Enforcement contract ioc.cf.enforcement.v1| EP
   CF -->|depends on: Tracing contract ioc.cf.tracing.v1| EP
   LAB -->|relates to: validation target| EP
   SLIM -->|depends on: SLIM transport & control plane| EP
@@ -65,7 +65,7 @@ enforcement layer cannot act on a MAS until the proxy is in-path.**
 
 **CF is our only fabric counterparty.** Since
 [ADR 0009](decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md), both outbound
-contracts — Enforcement (`ioc.ce.v1`) and Tracing (`ioc.cf.tracing.v1`) — terminate at CF, so the
+contracts — Enforcement (`ioc.cf.enforcement.v1`) and Tracing (`ioc.cf.tracing.v1`) — terminate at CF, so the
 former `depends on OXP` edge is retired. **OXP is no longer a dependency of this T3.** It remains a
 peer T3 in the Area with no direct interface to us.
 
@@ -75,7 +75,8 @@ peer T3 in the Area with no direct interface to us.
 |---|---|---|---|---|---|
 | P1 | **Enforcement Proxy `depends on` L9** for message and interaction semantics | L9 main protocol & CEs T3 | **Corentin** | Ongoing | **At risk** — L9 schema still evolving; we mediate without owning it, so churn hits our submit contract |
 | P2 | **Enforcement Proxy `depends on` CF** for **trace ingestion** — the Tracing contract `ioc.cf.tracing.v1` ([ADR 0009](decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md)) | CF T3 | Jean | Oct 2026 | **Not started** — contract not yet written (`-3dz.2`), and it gates black-box propagation (`-9xf.1`). Replaces the retired OXP edge |
-| P4 | **CASA `blocks on` Enforcement Proxy** — needs the Enforcing tier to act rather than report | CASA CE T3 | Jean | Dec 2026 | **Not started** — target: CASA exercising block/modify/inject in the Dec prototype |
+| P3 | **Enforcement Proxy `depends on` CF** for the **Enforcement contract** `ioc.cf.enforcement.v1` — submit a mediated item by reference, receive a `Disposition` ([ADR 0011](decisions/0011-enforcement-submit-is-reference-only-blocking-and-proto-first.md), [ADR 0014](decisions/0014-the-enforcement-contract-is-named-for-cf-not-the-cognition-engine.md)) | CF T3 | Jean | Sep 2026 | **In negotiation** — the shape was agreed with the CF team lead on 2026-08-12 (reference-only, blocking, proto), but the contract is unwritten (`-2my.1`) and several fields are TBD: item-level correlation (`-2my.3`), the deciding CE's identity, the `extra` envelope (`-2my.7`), and the CASA-derived timeout (`-2my.6`). **This is the critical path** — it gates the Envoy filter skeleton (`-qmp.1`), the apply path (`-qmp.2`), SLIM addressing (`-02j.5`) and the SDK (`-ifh.1`). Also pending: CF confirmation that it owns CE chain orchestration (`-4mm`, [ADR 0015](decisions/0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md)) |
+| P4 | **CASA `blocks on` Enforcement Proxy** — needs the Enforcing tier to act rather than report | CASA CE T3 | Jean | Dec 2026 | **Not started** — target: CASA exercising **block** in the Dec prototype. Re-targeted 2026-08-12 by [ADR 0013](decisions/0013-allow-block-first-modify-and-inject-deferred.md); the earlier target read "block/modify/inject" and returns when the deferral is lifted (see the charter's *Retired targets*) |
 | P5 | **Detective Investigations `blocks on` Enforcement Proxy** — its enforcement layer is defined against the Enforcing CF APIs | Detective Active Investigations CE T3 | Jean | Dec 2026 | **Not started** |
 | P6 | **Security Detections `relates to` Enforcement Proxy** — consumes the Analytics tier only, so it is not gated on us; our trace propagation improves its input | Security Detections CE T3 | Rafael | — | **Not started** |
 | P7 | **Enforcement Proxy `relates to` MAS-Lab and Mycelium** as validation environments | MAS-Lab T3 / Mycelium T3 | Jean | — | **Open** — target environment undecided (`-40p`) |
@@ -113,7 +114,7 @@ OXP is still a **peer T3 in the Area** — see
 [`team-assignments.md`](team-assignments.md) — just not a dependency. Anything we once expected to
 negotiate with OXP is now negotiated with CF.
 
-Retiring P3 removes the proxy's last inbound edge. **The only things that flow toward us are the
+Retiring the **old P3** removed the proxy's last inbound edge (the number is reused above by the Enforcement-contract dependency, which is outbound like every other contract we hold). **The only things that flow toward us are the
 `Disposition` and the `IngestAck`** — both replies on contracts we initiate.
 
 ## Roadmap and Feature Dependencies
@@ -133,7 +134,7 @@ or `supersedes`.
 Generate roadmap-level dependency views from open epics and their `blocks` / `supersedes`
 dependencies. Generate feature-level dependency views from task rows. The dependencies to preserve in
 prose are the **two contract bottlenecks**: every data path implements the same submit /
-`Disposition` contract (`ioc.ce.v1`) *and* the same trace-emit contract (`ioc.cf.tracing.v1`), so
+`Disposition` contract (`ioc.cf.enforcement.v1`) *and* the same trace-emit contract (`ioc.cf.tracing.v1`), so
 both are sixfold rework if specified late — one per deployment flavor.
 
 ## Open Questions

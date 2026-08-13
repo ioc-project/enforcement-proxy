@@ -100,7 +100,7 @@ fabric-origin marker or the `inject` cannot be applied.
 ### Buffering and latency
 
 A SLIM message is already a discrete unit, so "buffer the whole item before submitting it" costs
-nothing here — there is no body to stream. The live-path budget on SLIM is the CE round trip alone,
+nothing here — there is no body to stream. The live-path budget on SLIM is the **CF** round trip alone,
 which is the smaller half of the HTTP path's cost (`ioc-scaling-enforcement-proxy-bpj`).
 
 ## Correlation
@@ -117,7 +117,7 @@ emitted over [`tracing-contract.md`](tracing-contract.md) and in the
 
 ## What the submitted item must carry
 
-Consequences for [`ce-grpc-contract.md`](ce-grpc-contract.md), since `ioc.ce.v1` is now implemented
+Consequences for [`enforcement-contract.md`](enforcement-contract.md), since `ioc.cf.enforcement.v1` is now implemented
 six times:
 
 - A **transport discriminator**, so a CE can tell an HTTP-borne item from a SLIM-borne one.

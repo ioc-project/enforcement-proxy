@@ -1,6 +1,9 @@
 # Architecture
 
 <!-- kind: source · source of truth: GitHub (this file), derived from specs/architecture.pptx -->
+<!-- NOTE: specs/architecture.pptx is an EXTERNAL artifact — it has never been committed to this
+     repo and is not in git history. Several ADR amendments cite it as their source. Locating it
+     or committing it is tracked in Beads; do not treat the path as resolvable. -->
 
 > **The Cognition Fabric's only in-path node. Two outbound contracts, both to CF. The proxy
 > applies — it does not judge.**
@@ -33,7 +36,7 @@ flowchart LR
 
   subgraph CF["IoC Cognition Fabric (CF) — peer T3: owns ingestion, trajectories, decisions"]
     direction TB
-    enforcing["<b>Enforcing CF APIs</b><br/>Enforcement · ioc.ce.v1 · req/resp<br/>allow · block · modify · inject"]:::c1
+    enforcing["<b>Enforcing CF APIs</b><br/>Enforcement · ioc.cf.enforcement.v1 · req/resp<br/>allow · block<br/><i>modify · inject deferred</i>"]:::c1
     ingest["<b>CF ingestion</b> · ioc.cf.tracing.v1<br/>TraceItem stream → trajectory reconstruction"]:::c2
     ces["Cognition Engines<br/>out-of-process gRPC · decide the Disposition"]:::cf
     store[("Cognition Store")]:::optional
@@ -47,8 +50,8 @@ flowchart LR
   style CF fill:#f2f6f4,stroke:#4a6b60,color:#1f2933
 
   %% Contract ① Enforcement — request/response on the live path
-  proxy ==>|"<b>① Enforcement</b> · ioc.ce.v1<br/>SUBMIT ▶ <i>reference, blocking</i>"| enforcing
-  enforcing -.->|"<b>①</b> ◀ DISPOSITION<br/><i>allow · block · modify · inject</i>"| proxy
+  proxy ==>|"<b>① Enforcement</b> · ioc.cf.enforcement.v1<br/>SUBMIT ▶ <i>reference, blocking</i>"| enforcing
+  enforcing -.->|"<b>①</b> ◀ DISPOSITION<br/><i>allow · block</i><br/><i>modify · inject deferred</i>"| proxy
   %% Contract ② Tracing — emit-only, off the live path
   proxy ==>|"<b>② Tracing</b> · ioc.cf.tracing.v1<br/>EMIT ▶ <i>(emit-only)</i>"| ingest
   ingest -.->|"<b>②</b> ◀ IngestAck"| proxy
@@ -66,7 +69,7 @@ This is the load-bearing idea. The proxy has exactly **two** contracts, both out
 
 | # | Contract | Wire form | Direction | Carries | Inbound value |
 |---|---|---|---|---|---|
-| **①** | **Enforcement** | `ioc.ce.v1` | request/response — **blocking**, on the live path | a **reference** to the mediated L9 message or tool call — identifiers, not content ([ADR 0011](decisions/0011-enforcement-submit-is-reference-only-blocking-and-proto-first.md)) | the `Disposition` |
+| **①** | **Enforcement** | `ioc.cf.enforcement.v1` | request/response — **blocking**, on the live path | a **reference** to the mediated L9 message or tool call — identifiers, not content ([ADR 0011](decisions/0011-enforcement-submit-is-reference-only-blocking-and-proto-first.md)) | the `Disposition` |
 | **②** | **Tracing** | `ioc.cf.tracing.v1` | **emit-only** — off the live path | a correlated `TraceItem` per mediated interaction | an `IngestAck` |
 
 **There is no third contract, and neither of these two is inbound.** The `Disposition` and the
@@ -83,7 +86,7 @@ This is the load-bearing idea. The proxy has exactly **two** contracts, both out
 
 The proxy does not talk to OXP. See
 [ADR 0009](decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md),
-[`specs/ce-grpc-contract.md`](specs/ce-grpc-contract.md), and
+[`specs/enforcement-contract.md`](specs/enforcement-contract.md), and
 [`specs/tracing-contract.md`](specs/tracing-contract.md).
 
 ## The disposition loop
@@ -269,8 +272,10 @@ alone does not capture well.
 
 **Dispositions**
 
-- *Today (specified, not yet implemented):* `allow`, `block` (Envoy local `403`), `modify`,
-  `inject` — all four are the Envoy Go HTTP filter's job per `enforcement-rules.md` / ADR 0001.
+- *Initial delivery:* `allow` and `block` (Envoy local `403`) — the deferral in
+  [ADR 0013](decisions/0013-allow-block-first-modify-and-inject-deferred.md) applies to every flavor,
+  and `enforcement-rules.md` marks the `modify` / `inject` rows as target-state with nothing on the
+  wire behind them.
 - *Target:* unchanged — no disposition-specific open question narrows this set for this flavor. (The
   submit is now specified as reference-only and blocking
   ([ADR 0011](decisions/0011-enforcement-submit-is-reference-only-blocking-and-proto-first.md)), but
@@ -391,9 +396,10 @@ adopting transparent as the stated default.
 
 **Dispositions**
 
-- *Today:* `allow`, `block`, `modify`, `inject` — all four specified as this flavor's job
-  (ADR 0007, `enforcement-rules.md`), with a transport-native `block` form via the standalone proxy
-  analogous to Envoy's local `403`.
+- *Initial delivery:* `allow` and `block`, with a transport-native `block` form via the standalone
+  proxy analogous to Envoy's local `403`. All four are this flavor's job in the target
+  (ADR 0007, `enforcement-rules.md`); `modify` and `inject` are deferred
+  ([ADR 0013](decisions/0013-allow-block-first-modify-and-inject-deferred.md)).
 - *Target:* unchanged — the open question here is *interception mode*, not which `Disposition`s are
   reachable.
 
@@ -443,11 +449,13 @@ into.
 
 **Dispositions**
 
-- *Today:* `allow`, `block`, `modify`, `inject` — all four specified with transport-native forms in
-  `specs/slim-mediation.md`: `allow`/`modify` republish (unchanged/amended); `block` is a structured
+- *Initial delivery:* `allow` and `block`. All four have transport-native forms specified in
+  `specs/slim-mediation.md` — `allow`/`modify` republish (unchanged/amended); `block` is a structured
   SLIMRPC denial, a publish-suppression plus fabric-origin denial control message, or an L9
-  `commit`/`abort`, depending on shape; `inject` publishes fabric-marked additional messages. A
-  payload that is neither L9 nor a recognized tool-call protocol is mediated at metadata level only.
+  `commit`/`abort`, depending on shape; `inject` publishes fabric-marked additional messages — but
+  `modify` and `inject` are deferred
+  ([ADR 0013](decisions/0013-allow-block-first-modify-and-inject-deferred.md)). A payload that is
+  neither L9 nor a recognized tool-call protocol is mediated at metadata level only.
 - *Target:* unchanged for L9/MCP/A2A-over-SLIMRPC payloads — the open items (runtime, MLS trade) are
   implementation and policy questions, not gaps in which `Disposition`s are reachable.
 
@@ -498,7 +506,9 @@ eBPF to hook.
 
 **Dispositions**
 
-- *Today:* `allow`, `block`, `modify`, `inject` — same contract, in-process, per ADR 0007.
+- *Initial delivery:* `allow` and `block` — same contract, in-process, per ADR 0007; `modify` and
+  `inject` deferred with every other flavor
+  ([ADR 0013](decisions/0013-allow-block-first-modify-and-inject-deferred.md)).
 - *Target:* unchanged; no open disposition-specific gap.
 
 **Degradation modes**
@@ -516,16 +526,19 @@ not a production non-bypass claim.
 
 ### Summary: flavor comparison
 
-| Flavor | Substrate / Target | Mediation mechanism | Trace propagation mechanism | Dispositions supported (today)¹ | Dispositions supported (target) | Non-bypassability strength | Key open question(s) | Adopter requirement |
+| Flavor | Substrate / Target | Mediation mechanism | Trace propagation mechanism | Dispositions in initial delivery¹ | Dispositions supported (target) | Non-bypassability strength | Key open question(s) | Adopter requirement |
 |---|---|---|---|---|---|---|---|---|
-| **Kubernetes — sidecar + Envoy filter** *(default, + optional eBPF add-on)* | Kubernetes — primary production target | Injected per-workload Envoy Go HTTP filter; eBPF add-on is additive only (process discovery, autoinstrumentation) | Envoy filter + Wasm injector (`traceparent`); eBPF add-on additive | allow / block / modify / inject | allow / block / modify / inject | Strong if transparent interception + injection succeed; charter's non-bypassability question (`4fo`) is unresolved in general | `2my` (Disposition contract), `8pu` (shared mediation core), `4fo` (bypass) | Deployment-only (no code/image change) |
+| **Kubernetes — sidecar + Envoy filter** *(default, + optional eBPF add-on)* | Kubernetes — primary production target | Injected per-workload Envoy Go HTTP filter; eBPF add-on is additive only (process discovery, autoinstrumentation) | Envoy filter + Wasm injector (`traceparent`); eBPF add-on additive | allow / block *(modify / inject deferred — ADR 0013)* | allow / block / modify / inject | Strong if transparent interception + injection succeed; charter's non-bypassability question (`4fo`) is unresolved in general | `2my` (Disposition contract), `8pu` (shared mediation core), `4fo` (bypass) | Deployment-only (no code/image change) |
 | **Kubernetes + Cilium** | Clusters standardized on Cilium | **Target (unconfirmed):** Cilium's per-node eBPF data plane as the interception/mediation point. **Fallback:** trace/flow-visibility only, sidecar still required | Cilium-native flow visibility into CF ingestion (settled regardless of mediate-vs-observe outcome) | none | allow / block / modify / inject **if** `gxf` resolves to Position A; otherwise none via Cilium (sidecar carries enforcement) | Target: strong (property of the cluster data plane); today: unestablished | `gxf` (mediate vs. observe-only), gated on spike `edg.1` | Deployment-only (cluster already runs Cilium) |
-| **Container Runtime + Supervisor** (non-Kubernetes) | Compose / single host / edge / air-gapped / design-partner trials | Supervisor as PID 1 in the agent's container, owns and mediates the child process (standalone Go proxy, no Envoy) | Supervisor creates/forwards `traceparent` at the container boundary | allow / block / modify / inject | allow / block / modify / inject | Strong if transparent (target default); weak/bypassable if delegated, and whether delegated ships at all is unresolved | `df5.1` (whether delegated may ship at all) | **Image change** (rebuild/rebase), not a code change |
-| **SLIM mediation endpoint** | MAS communicating over SLIM — L9 group episodes, A2A/MCP over SLIM | Proxy is a first-class SLIM application terminating sessions on both sides / moderating group channels | `traceparent` in SLIM message metadata, plus the L9 episode URN | allow / block / modify / inject (transport-native forms) | allow / block / modify / inject | **Strong** — admission is a SLIM control-plane decision, not a network position | `02j.3` (runtime), `02j.4` (MLS termination, security review) | Deployment/operator-config only from the workload's perspective; requires operator-run SLIM control plane |
-| **In-process Interceptor SDK** (dev/test only) | Development, testing, notebooks, demos — no cluster | In-process interception of outbound calls | In-process `traceparent` propagation | allow / block / modify / inject | allow / block / modify / inject | **None, by design** — purely cooperative | `p6g` (SDK as product vs. tooling), per-language cost | **Code change** (cooperative import) |
+| **Container Runtime + Supervisor** (non-Kubernetes) | Compose / single host / edge / air-gapped / design-partner trials | Supervisor as PID 1 in the agent's container, owns and mediates the child process (standalone Go proxy, no Envoy) | Supervisor creates/forwards `traceparent` at the container boundary | allow / block *(modify / inject deferred — ADR 0013)* | allow / block / modify / inject | Strong if transparent (target default); weak/bypassable if delegated, and whether delegated ships at all is unresolved | `df5.1` (whether delegated may ship at all) | **Image change** (rebuild/rebase), not a code change |
+| **SLIM mediation endpoint** | MAS communicating over SLIM — L9 group episodes, A2A/MCP over SLIM | Proxy is a first-class SLIM application terminating sessions on both sides / moderating group channels | `traceparent` in SLIM message metadata, plus the L9 episode URN | allow / block *(transport-native forms; modify / inject deferred — ADR 0013)* | allow / block / modify / inject (transport-native forms) | **Strong** — admission is a SLIM control-plane decision, not a network position | `02j.3` (runtime), `02j.4` (MLS termination, security review) | Deployment/operator-config only from the workload's perspective; requires operator-run SLIM control plane |
+| **In-process Interceptor SDK** (dev/test only) | Development, testing, notebooks, demos — no cluster | In-process interception of outbound calls | In-process `traceparent` propagation | allow / block *(modify / inject deferred — ADR 0013)* | allow / block / modify / inject | **None, by design** — purely cooperative | `p6g` (SDK as product vs. tooling), per-language cost | **Code change** (cooperative import) |
 
-¹ "Today" = specified in the architecture of record, not implemented anywhere yet (the repository is
-pre-implementation everywhere). See the convention note at the top of this section.
+¹ **Initial delivery** = the `Disposition`s the first build implements, per
+[ADR 0013](decisions/0013-allow-block-first-modify-and-inject-deferred.md) — `allow` and `block`, with
+`modify` and `inject` deferred, not dropped. The **target** column is the architecture of record and is
+unchanged by that deferral. Nothing in either column is implemented yet: the repository is
+pre-implementation everywhere. See the convention note at the top of this section.
 
 ADR 0007's literal deployment-flavor table lists a standalone sixth-of-six "eBPF" row on its own
 ("Kubernetes clusters where sidecar injection is unwanted"). It is not given a separate row above:
@@ -568,7 +581,7 @@ Only **Enforcing** requires an in-path component, and that is the whole reason t
 it is the only tier that can act on a MAS, and the only one that cannot be built without us. The
 other two are fabric surfaces we neither serve nor build, though the traces we emit feed what
 Analytics exposes. The full comparison lives with the contract it belongs to, in
-[`specs/ce-grpc-contract.md`](specs/ce-grpc-contract.md).
+[`specs/enforcement-contract.md`](specs/enforcement-contract.md).
 
 ## Alignment to the BHAG architecture
 
@@ -618,7 +631,7 @@ non-bypassability in gray-box MAS, and Cilium mediation scope.
 | Path | Role |
 |---|---|
 | `backend/` | Go enforcement core: sidecar proxy, filter adapter, control plane |
-| `backend/api/` | Proto/gRPC + REST contracts and generated stubs — both `ioc.ce.v1` and `ioc.cf.tracing.v1` |
+| `backend/api/` | Proto/gRPC + REST contracts and generated stubs — both `ioc.cf.enforcement.v1` and `ioc.cf.tracing.v1` |
 | `backend/bpf/` | eBPF C for trace propagation and process discovery |
 | `frontend/` | React explorer UI — evidence records and cross-hop traces |
 | `wasm/` | Rust proxy-wasm `traceparent` injector |

@@ -1,7 +1,7 @@
 # 0013 — `allow` and `block` first; `modify` and `inject` are deferred, not dropped
 
 **Status:** Accepted — 2026-08-12. Re-targets scope set in
-[0001](0001-mediation-and-disposition-at-the-mas-boundary.md) and the [charter](../charter.md).
+[0001](0001-mediation-and-disposition-at-the-mas-boundary.md) and the [charter](../charter.md). · **Naming superseded** 2026-08-13 by [0014](0014-the-enforcement-contract-is-named-for-cf-not-the-cognition-engine.md) — the Enforcement contract is now `ioc.cf.enforcement.v1`; `ioc.ce.v1` is kept below as the historical record
 
 ## Context
 

@@ -15,11 +15,11 @@ the proxy changed.
 | Protocol / route | The protocol or route classification of the call — an HTTP path, or a SLIM session type (point-to-point, SLIMRPC, group) with the carried protocol (L9, A2A, MCP). |
 | Item kind | `L9 message` or `tool call`. |
 | Submitted form | The item as submitted to the Enforcing CF APIs. |
-| Disposition | `allow`, `block`, `modify`, or `inject`. |
+| Disposition | `allow` or `block` in the initial delivery; `modify` / `inject` are the deferred target ([ADR 0013](../decisions/0013-allow-block-first-modify-and-inject-deferred.md)). |
 | Applied form | What actually took effect. Equals the submitted form on `allow`; the amended item on `modify`; absent on `block`. |
 | Injected messages | Present on `inject`: each added message, marked as fabric-origin. |
 | Reason | The reason returned with the disposition. Required on `block` and `modify`. |
-| Deciding CE | Which Cognition Engine the disposition came from. |
+| Deciding CE | Which Cognition Engine the disposition came from, **as reported by CF** — the proxy has no CE-side visibility ([ADR 0015](../decisions/0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md)). The agreed response carries no such field yet; required on `-2my.1`. |
 | Operating model | `white-box` or `black-box` — how the trace reached CF ingestion. |
 
 ## Requirements
