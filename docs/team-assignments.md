@@ -13,17 +13,32 @@ for people leadership, coaching, and development.
 
 | Name | Function | Assignment | Responsibilities |
 | --- | --- | --- | --- |
-| Jean Diaconu | Engineering | Lead | Architecture direction; both CF contracts — Enforcement (`submit` → `Disposition`) and Tracing (`ioc.cf.tracing.v1`); tracked decisions in [`decisions/`](decisions/README.md); the [charter](charter.md); alignment with the **CF** T3. |
-| Corentin Passeron | Engineering | Member | Enforcement core and data paths: sidecar + Envoy filter, eBPF trace propagation, the Cilium flavor, and deployment tooling. **All L9 work and the L9 relationship**: L9 semantic enforcement, what L9 semantics we enforce, schema-churn containment, and alignment with the **L9** T3. |
-| Rafael Silva (Rafa) | Engineering | Member | Interceptor SDK path, audit record and evidence surface, explorer UI, and the white-box OpenTelemetry integration. |
+| Jean Diaconu | Engineering | Lead | **All global architecture decisions** and what becomes a tracked ADR in [`decisions/`](decisions/README.md); the [charter](charter.md); alignment with the **CF** T3. **Two of the three December flavors:** the **sidecar + Envoy filter** — the default Kubernetes flavor, its core and control plane — and the **SLIM mediation endpoint**, including terminating MLS at the enforcement domain and the **AGNTCY** relationship (`P9`, our only counterparty outside the IoC portfolio). Also the **eBPF black-box trace path**. Both CF contracts as **architecture reviewer**, co-owned with Rafael. |
+| Corentin Passeron | Engineering | Member | **The container supervisor flavor** — December flavor 2 of 3, the no-Kubernetes production path — plus the **Cilium flavor** (January follow-on) and **deployment tooling and packaging across every flavor**. **All L9 work and the L9 relationship**: L9 semantic enforcement, what L9 semantics we enforce, schema-churn containment, and alignment with the **L9** T3. |
+| Rafael Silva (Rafa) | Engineering | Member | **All API contracts** — the Enforcement (`ioc.cf.enforcement.v1`) and Tracing (`ioc.cf.tracing.v1`) specs, co-owned with Jean. **The UIs** — the explorer UI, the proxy admin and configuration surface, and the observability console. Audit record and evidence surface; the white-box OpenTelemetry integration; the interceptor SDK path (unscheduled). |
 
 Ownership above is directional for a three-person team — every member works across the stack, and
-`bd` is authoritative for who holds a given issue (`bd list --json` carries `owner`).
+`bd` is authoritative for who holds a given issue (`bd list --json` carries `owner`). The flavor
+assignments follow the December set in
+[decision 0016](decisions/0016-december-carries-three-flavors-and-the-ebpf-trace-path.md); rebalanced
+2026-08-14, and again later the same day when the sidecar + Envoy flavor and the eBPF trace path moved
+from Corentin to Jean — the `qmp` and `9xf` epics with their children. Corentin's flavor ownership is
+now the container supervisor and Cilium.
 
 ## Leadership & Decision Responsibility
 
-- **Jean Diaconu — Engineering lead — decides on** architecture, the Enforcing CF API contract,
-  scope boundaries, and what becomes a tracked ADR.
+- **Jean Diaconu — Engineering lead — decides on** all global architecture, scope boundaries, and
+  what becomes a tracked ADR. **The SLIM flavor's architecture is his directly**, not delegated: the
+  terminating-endpoint design, the MLS confidentiality trade (`-02j.4`), and which runtime hosts the
+  mediator (`-02j.3`). He also carries **AGNTCY** — an external counterparty, so the relationship is
+  the deliverable, not the code (`P9` in [`dependencies.md`](dependencies.md)).
+- **Rafael Silva — decides on the contract surfaces and the UIs:** the shape of
+  `ioc.cf.enforcement.v1` and `ioc.cf.tracing.v1`, and what the explorer, admin/config and
+  observability surfaces expose. **Shared boundary:** the contracts are co-owned — Rafael holds the
+  specification, Jean holds the architecture behind it and the CF-facing negotiation, and neither
+  half is settled alone. Where a contract field encodes a flavor's semantics — SLIM addressing and
+  the transport discriminator (`-02j.5`) is the live example — Rafael owns the field and Jean owns
+  what it must mean.
 - **Corentin Passeron — decides on L9-facing matters:** which L9 semantics the proxy enforces, and
   how we insulate ourselves from L9 schema churn (`ioc-scaling-enforcement-proxy-ses`). He is the
   T3's counterpart to the **L9 main protocol & CEs** T3; L9 questions do not route through the lead.

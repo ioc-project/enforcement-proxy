@@ -69,8 +69,11 @@ epics, and delivery shape. Keep the fixed delivery target: **prototype + demo on
 (Q2 FY27; fiscal year is Aug-Jul). Individual epic targets may land earlier to leave
 integration buffer. The bottlenecks are the two CF contracts — Enforcement (`ioc.cf.enforcement.v1`) and Tracing
 (`ioc.cf.tracing.v1`) — each implemented six times: sidecar+Envoy, eBPF, Cilium, the container
-supervisor, the interceptor SDK, and the SLIM mediation endpoint. Derive owner by area: Architecture Proxy = Jean, L9 =
-Corentin, tracing and observability = Rafael.
+supervisor, the interceptor SDK, and the SLIM mediation endpoint. Derive owner from the Beads `assignee`
+field, which is set on every open issue since the 2026-08-14 rebalance; fall back to
+`docs/team-assignments.md`, not to an area heuristic — Jean holds global architecture, the sidecar+Envoy
+and SLIM flavors and the eBPF trace path, Corentin the container-supervisor and Cilium flavors plus
+deployment tooling and L9, Rafael the two contracts, the UIs and tracing/observability.
 
 ### Issues
 

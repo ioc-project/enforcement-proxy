@@ -117,10 +117,23 @@ contract and no fabric read path. Detail in [`architecture.md`](architecture.md)
   disposition, applied form.
 
 **In scope is not the same as in December.** Everything above is committed scope, but the flavors are
-sequenced. The **December 2026 prototype carries two**: Kubernetes (sidecar + Envoy) and the container
-supervisor. **SLIM and Cilium are January 2027.** The **interceptor SDK path is planned but
-unscheduled.** Read [`roadmap.md`](roadmap.md) for the dated version; nothing here is descoped
-(2026-07-30 rebaseline).
+sequenced. The **December 2026 prototype carries three**: Kubernetes (sidecar + Envoy), the container
+supervisor, and the **SLIM mediation endpoint** — plus the **eBPF black-box trace path**, which is a
+December deliverable without being a flavor. **Cilium is January 2027.** The **interceptor SDK path is
+planned but unscheduled.** Each of the three carries a **narrowed December bar** rather than its full
+target scope — SLIM in particular is point-to-point and SLIMRPC only, with group channels deferred —
+and that bar, not the flavor count, is what holds the 2026-12-15 date. Read
+[`roadmap.md`](roadmap.md) for the dated version and
+[decision 0016](decisions/0016-december-carries-three-flavors-and-the-ebpf-trace-path.md) for the bar;
+nothing here is descoped (2026-08-14).
+
+*Retired 2026-07-30 wording, kept per* retire, don't delete *— superseded 2026-08-14 by
+[decision 0016](decisions/0016-december-carries-three-flavors-and-the-ebpf-trace-path.md):* "The
+**December 2026 prototype carries two**: Kubernetes (sidecar + Envoy) and the container supervisor.
+**SLIM and Cilium are January 2027.**" *Pulling SLIM forward is a real increase in what the T3 commits
+to by December, against an external dependency (AGNTCY, `P9`) with no engagement opened — the mirror
+of the reduction [decision 0013](decisions/0013-allow-block-first-modify-and-inject-deferred.md) made,
+and it should be read as deliberately.*
 
 **Out of scope**
 
@@ -211,7 +224,7 @@ demos and partner use cases prove these KPIs is an open discussion
 
 | Metric | Baseline | Target | Time frame |
 | --- | --- | --- | --- |
-| **Mediation coverage** — % of configured in-scope L9 conversations and tool calls that traverse the proxy and receive a disposition | 0% (no implementation) | 100% of configured in-scope traffic in the reference MAS | Dec 2026 (prototype) |
+| **Mediation coverage** — % of configured in-scope L9 conversations and tool calls that traverse the proxy and receive a disposition | 0% (no implementation) | 100% of configured in-scope traffic in the reference MAS, **measured against the December bar** — the three December flavors at the scope [decision 0016](decisions/0016-december-carries-three-flavors-and-the-ebpf-trace-path.md) sets, which **excludes L9 group episodes over SLIM** (`-02j.2`, deferred) | Dec 2026 (prototype) |
 | **Disposition fidelity** — % of returned dispositions correctly applied, verified against the audit record. Scope for Dec 2026 is `allow` and `block`; a disposition the build cannot apply must fail explicitly rather than downgrade | 0% | 100% on the demo scenario; no silent failures | Dec 2026 |
 | **Added latency on the enforcement path** — p95 overhead of buffering, mediation, and one **CF** round-trip returning a `Disposition`. Since [ADR 0015](decisions/0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md) this is a CF-side **aggregate** — CF selects, invokes and aggregates the CEs, so the measure is not one CE's verdict latency and is not ours to decompose | 0 (nothing in path) | _(confirm with Area leads — `ioc-scaling-enforcement-proxy-j5d`, sized by `-2my.6`)_ | Dec 2026 |
 | **Trace completeness in CF** — % of mediated interactions arriving at CF ingestion correlated end-to-end, reported separately per operating model | 0% | ≥95% black-box, 100% white-box, in the reference MAS | Dec 2026 |
@@ -233,6 +246,13 @@ edited away. Retired 2026-08-12 by
 Both return to the table when the deferral is lifted. **This is a real reduction in what the T3
 commits to by December** and is owned by whoever owns these targets
 (`ioc-scaling-enforcement-proxy-j5d`).
+
+**The commitment has since moved the other way too.** This section records only reductions, so read it
+with [decision 0016](decisions/0016-december-carries-three-flavors-and-the-ebpf-trace-path.md)
+(2026-08-14), which **increased** what December carries — from two deployment flavors to three, adding
+the SLIM mediation endpoint, plus the eBPF trace path — against the same 2026-12-15 date, held by
+narrowing each flavor's bar. Nothing above is retired by it, but no KPI in the table above was sized
+for three flavors, and the same owner (`ioc-scaling-enforcement-proxy-j5d`) carries both directions.
 
 Targets marked _(confirm)_ are owned by Area leads (`ioc-scaling-enforcement-proxy-j5d`). The route
 to these numbers is the roadmap: P1 epics establish mediation, both CF contracts, and trace

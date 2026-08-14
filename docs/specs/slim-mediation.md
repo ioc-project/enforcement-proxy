@@ -35,7 +35,16 @@ puts the proxy in path.
 
 ## Topologies
 
-### Point-to-point and SLIMRPC — A2A, MCP
+Both topologies are specified here and both are the target. **They are not the same milestone.**
+[Decision 0016](../decisions/0016-december-carries-three-flavors-and-the-ebpf-trace-path.md) puts the
+SLIM flavor in the December 2026 prototype narrowed to **point-to-point and SLIMRPC** (`-02j.1`);
+**group channels and moderator-based admission control are deferred past December** (`-02j.2`) —
+deferred, not dropped, on the terms
+[decision 0013](../decisions/0013-allow-block-first-modify-and-inject-deferred.md) set. The practical
+consequence is that the December prototype does not enforce **L9 group episodes** over SLIM, and the
+demo should not be written as though it does.
+
+### Point-to-point and SLIMRPC — A2A, MCP *(December bar)*
 
 The caller's destination name resolves to the proxy rather than to the real peer. The proxy holds a
 second session onward to that peer, and relays between the two, running the loop on every item.
@@ -44,7 +53,7 @@ This mirrors AGNTCY's own `slim-mcp-proxy`, which terminates SLIM and bridges to
 is only that both of our sides are SLIM and there is a disposition in the middle. Because SLIMRPC
 carries a response, all four dispositions have a natural form here.
 
-### Group channels — L9 episodes
+### Group channels — L9 episodes *(deferred past December)*
 
 A hub, not a bus:
 
