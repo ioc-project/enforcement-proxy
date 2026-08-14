@@ -18,7 +18,7 @@ ones they replace rather than editing history.
 
 | # | Decision | Status |
 |---|----------|--------|
-| [0001](0001-mediation-and-disposition-at-the-mas-boundary.md) | The proxy mediates L9 conversations and tool calling and applies a `Disposition` | Accepted (amended in place 2026-07-29; fast-path question settled by [0012](0012-the-proxy-only-applies-it-never-decides-locally.md), scope re-targeted by [0013](0013-allow-block-first-modify-and-inject-deferred.md), naming by [0014](0014-the-enforcement-contract-is-named-for-cf-not-the-cognition-engine.md)) |
+| [0001](0001-mediation-and-disposition-at-the-mas-boundary.md) | The proxy mediates L9 conversations and tool calling and applies a `Disposition` | Accepted (amended in place 2026-07-29; fast-path question settled by [0012](0012-the-proxy-only-applies-it-never-decides-locally.md), scope re-targeted by [0013](0013-allow-block-first-modify-and-inject-deferred.md), naming by [0014](0014-the-enforcement-contract-is-named-for-cf-not-the-cognition-engine.md), latency framing amended by [0015](0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md) 2026-08-14) |
 | [0002](0002-ebpf-and-envoy-filters-propagate-traces-to-oxp.md) | eBPF and Envoy filters are the black-box trace-propagation path to OXP | **Superseded by [0009](0009-traces-are-ingested-through-the-cf-tracing-contract.md)** (2026-07-29) |
 | [0003](0003-traceparent-propagation-in-scope.md) | W3C `traceparent` propagation is in scope | Accepted (amended 2026-07-29 and 2026-07-30) |
 | [0004](0004-cognition-engine-is-an-out-of-process-grpc-service.md) | The Cognition Engine is an out-of-process gRPC service reached through the Enforcing tier | Accepted — naming superseded by [0014](0014-the-enforcement-contract-is-named-for-cf-not-the-cognition-engine.md), chain orchestration and CE fail-mode by [0015](0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md) (2026-08-13) |
@@ -29,10 +29,10 @@ ones they replace rather than editing history.
 | [0009](0009-traces-are-ingested-through-the-cf-tracing-contract.md) | Traces are ingested through the CF Tracing contract (`ioc.cf.tracing.v1`), not sent to OXP | Accepted — supersedes 0002 (consequences amended 2026-07-30) |
 | [0010](0010-slim-mediation-endpoint-flavor.md) | SLIM is mediated by a terminating endpoint, not by network interception | Accepted |
 | [0011](0011-enforcement-submit-is-reference-only-blocking-and-proto-first.md) | The Enforcement submit is reference-only, blocking, and proto-first | Accepted — 2026-08-12, agreed with CF; several fields TBD |
-| [0012](0012-the-proxy-only-applies-it-never-decides-locally.md) | The proxy only applies; it never decides locally | Accepted — 2026-08-12, resolves disagreement `x3h` |
+| [0012](0012-the-proxy-only-applies-it-never-decides-locally.md) | The proxy only applies; it never decides locally | Accepted — 2026-08-12, resolves disagreement `x3h`; latency framing amended by [0015](0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md) 2026-08-14 |
 | [0013](0013-allow-block-first-modify-and-inject-deferred.md) | `allow` and `block` first; `modify` and `inject` are deferred, not dropped | Accepted — 2026-08-12, re-targets 0001 and the charter |
 | [0014](0014-the-enforcement-contract-is-named-for-cf-not-the-cognition-engine.md) | The Enforcement contract is named for CF, not the Cognition Engine — `ioc.ce.v1` → `ioc.cf.enforcement.v1`, `Evaluate` → `GetDisposition` | Accepted — 2026-08-13, supersedes the naming in 0004, 0005, 0009, 0011 |
-| [0015](0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md) | CF orchestrates the Cognition Engine chain, not the proxy | Accepted — 2026-08-13, supersedes 0004 on orchestration; **pending CF confirmation** |
+| [0015](0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md) | CF orchestrates the Cognition Engine chain, not the proxy | Accepted — 2026-08-13, supersedes 0004 on orchestration, amends the latency framing in 0001 and 0012 (2026-08-14); **pending CF confirmation** (`-4mm`) |
 
 ## Superseded
 
@@ -76,6 +76,17 @@ re-targeted its four-disposition delivery scope (0013's own status already said 
 in 0001" — the back-pointer was missing), and
 [0014](0014-the-enforcement-contract-is-named-for-cf-not-the-cognition-engine.md) renamed the contract.
 The four-disposition set in 0001 remains the **target**; only the delivery order changed.
+
+**0015's latency consequence was carried through on 2026-08-14.** 0015's *Consequences* named only
+[`../specs/slim-mediation.md`](../specs/slim-mediation.md) as budgeting the live path wrongly, but the
+same single-CE framing sat in four other live places: the charter's latency design constraint and its
+added-latency KPI, [`../specs/enforcement-rules.md`](../specs/enforcement-rules.md) step 3, and
+[`../specs/enforcement-contract.md`](../specs/enforcement-contract.md). All now say **CF round-trip
+aggregate**. The distinction is load-bearing rather than cosmetic: if CF fans out to the CEs
+sequentially, *max over CEs* and *CF's aggregate* are different numbers, and the aggregate is the one
+that lands on a live agent conversation. **0001** and **0012** keep the old wording in their bodies as
+historical record, with status pointers here and in each file; beads `-2my.6`, `-bpj` and `-j5d` were
+re-framed to ask CF for an end-to-end figure with CASA's verdict latency as an input to it.
 
 ## Amended in place
 

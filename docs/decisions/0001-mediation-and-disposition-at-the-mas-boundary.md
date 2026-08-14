@@ -8,7 +8,10 @@ sole allow/block decision point") · **The open fast-path question below was set
 `inject` deferred but not dropped; the four-disposition set below remains the target ·
 **Naming superseded** 2026-08-13 by
 [0014](0014-the-enforcement-contract-is-named-for-cf-not-the-cognition-engine.md) — the contract is
-`ioc.cf.enforcement.v1` and its submit RPC is `GetDisposition`
+`ioc.cf.enforcement.v1` and its submit RPC is `GetDisposition` · **Latency framing amended** 2026-08-14
+by [0015](0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md) — the "CE round-trip" in
+*Consequences* below is a **CF** round-trip whose CE fan-out happens CF-side; the constraint it states
+is unchanged and stronger
 
 ## Context
 

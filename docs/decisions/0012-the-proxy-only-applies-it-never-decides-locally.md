@@ -1,7 +1,11 @@
 # 0012 — The proxy only applies; it never decides locally
 
 **Status:** Accepted — 2026-08-12. Resolves the disagreement
-`ioc-scaling-enforcement-proxy-x3h`, open since 2026-07-29.
+`ioc-scaling-enforcement-proxy-x3h`, open since 2026-07-29. · **Latency framing amended** 2026-08-14 by
+[0015](0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md) — the "CE round trip" in
+*Context* below is a **CF** round trip whose CE fan-out happens CF-side; since the proxy has no local
+fast path, that budget is entirely outside its control, which makes the decision below more binding
+rather than less.
 
 ## Context
 

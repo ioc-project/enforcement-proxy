@@ -107,8 +107,12 @@ the same thing across T3s, not only when calling CF. `trace_id` is the join key,
 be able to **observe** it in order to coordinate spans, which couples this contract to
 [`tracing-contract.md`](tracing-contract.md).
 
-**Timeout: TBD, and derived from the CASA CE** — the budget is whatever the slowest in-scope CE can
-answer within (`ioc-scaling-enforcement-proxy-bpj`).
+**Timeout: TBD, and it budgets the whole CF round-trip.** CASA's verdict latency is the input we can
+get a number for, but since
+[decision 0015](../decisions/0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md) the
+budget is a CF-side **aggregate** — CF selects, invokes, orders and aggregates the CEs inside this one
+call, so the figure to agree is CF's end-to-end p95, not the slowest single CE's
+(`ioc-scaling-enforcement-proxy-2my.6`, `ioc-scaling-enforcement-proxy-bpj`).
 
 The `/disposition` name heard in discussion is **not** a second HTTP surface — but it is no longer mere
 vocabulary either: it became the **RPC name**. The wire form is gRPC `ioc.cf.enforcement.v1`

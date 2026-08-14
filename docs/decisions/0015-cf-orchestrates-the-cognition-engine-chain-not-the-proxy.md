@@ -4,6 +4,11 @@
 [0004](0004-cognition-engine-is-an-out-of-process-grpc-service.md) on chain orchestration and on the CE
 fail-mode; 0004's process-boundary and polyglot rationale stands.
 **Decided pending CF confirmation** — see *The caveat* below.
+· **Consequences carried through** 2026-08-14: the latency-framing bullet below named only
+`slim-mediation.md`, but the single-CE framing it corrects also sat in the charter (design constraint
+and the latency KPI), [`../specs/enforcement-rules.md`](../specs/enforcement-rules.md) step 3,
+[`../specs/enforcement-contract.md`](../specs/enforcement-contract.md), and beads `-2my.6` / `-bpj`.
+All are now CF-aggregate. The decision is unchanged.
 
 ## Context
 
@@ -89,6 +94,11 @@ patched.
 - **Latency framing shifts.** [`../specs/slim-mediation.md`](../specs/slim-mediation.md) budgets the SLIM
   live path as "the CE round trip alone"; it is the **CF** round trip, and CF's internal fan-out to
   however many CEs sits inside a budget we do not control. That makes the CASA-derived timeout in
-  `-2my.6` a CF-side aggregate, not a single-CE measurement.
+  `-2my.6` a CF-side aggregate, not a single-CE measurement. *(Carried through 2026-08-14 to the four
+  other places that still read as one CE: the charter's latency design constraint and latency KPI,
+  [`../specs/enforcement-rules.md`](../specs/enforcement-rules.md) step 3,
+  [`../specs/enforcement-contract.md`](../specs/enforcement-contract.md), and beads `-2my.6` and `-bpj`.
+  The distinction is load-bearing: max-over-CEs and CF's aggregate are different numbers if CF fans out
+  sequentially, and `-2my.6` is what the charter KPI target will be set from.)*
 - **Nothing about the proxy's position changes.** Still two outbound contracts, still no fabric read
   path, still applies rather than decides — this ADR removes machinery that implied otherwise.

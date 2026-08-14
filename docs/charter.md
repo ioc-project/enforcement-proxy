@@ -154,8 +154,10 @@ unscheduled.** Read [`roadmap.md`](roadmap.md) for the dated version; nothing he
   ([`dependencies.md`](dependencies.md) P9, [ADR 0010](decisions/0010-slim-mediation-endpoint-flavor.md)).
 - **"All communication" means all configured, in-scope traffic.** Our guarantees are silent about
   traffic that does not traverse the proxy.
-- **Latency is a design constraint, not an afterthought** — buffering plus a CE round-trip sits on a
-  live agent conversation.
+- **Latency is a design constraint, not an afterthought** — buffering plus a **CF** round-trip sits on
+  a live agent conversation, and CF's internal fan-out to however many Cognition Engines sits inside
+  that round-trip, in a budget we do not control
+  ([ADR 0015](decisions/0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md)).
 
 ## Ideal Customer Profile (ICP)
 
@@ -211,7 +213,7 @@ demos and partner use cases prove these KPIs is an open discussion
 | --- | --- | --- | --- |
 | **Mediation coverage** — % of configured in-scope L9 conversations and tool calls that traverse the proxy and receive a disposition | 0% (no implementation) | 100% of configured in-scope traffic in the reference MAS | Dec 2026 (prototype) |
 | **Disposition fidelity** — % of returned dispositions correctly applied, verified against the audit record. Scope for Dec 2026 is `allow` and `block`; a disposition the build cannot apply must fail explicitly rather than downgrade | 0% | 100% on the demo scenario; no silent failures | Dec 2026 |
-| **Added latency on the enforcement path** — p95 overhead of buffering, mediation, and one CE disposition | 0 (nothing in path) | _(confirm with Area leads)_ | Dec 2026 |
+| **Added latency on the enforcement path** — p95 overhead of buffering, mediation, and one **CF** round-trip returning a `Disposition`. Since [ADR 0015](decisions/0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md) this is a CF-side **aggregate** — CF selects, invokes and aggregates the CEs, so the measure is not one CE's verdict latency and is not ours to decompose | 0 (nothing in path) | _(confirm with Area leads — `ioc-scaling-enforcement-proxy-j5d`, sized by `-2my.6`)_ | Dec 2026 |
 | **Trace completeness in CF** — % of mediated interactions arriving at CF ingestion correlated end-to-end, reported separately per operating model | 0% | ≥95% black-box, 100% white-box, in the reference MAS | Dec 2026 |
 | **Time to first enforcement** — elapsed time for a new adopter to reach a mediated interaction with a disposition applied, via the SDK path | n/a | under 30 minutes from a clean checkout | **Not Dec 2026** — this metric rides the interceptor SDK (`ifh`), unscheduled since 2026-07-30. Until it has a date, the fastest December path is rebasing an agent image onto the container supervisor (`df5`), which is not measured against the 30-minute target |
 | **Enforcing-tier consumers** — distinct CEs exercising `block` in an integration environment | 0 | ≥1 (target: CASA or Detective Investigations) | Dec 2026 |

@@ -19,8 +19,12 @@ For every mediated item:
    so it identifies the mediated item rather than carrying it. The proxy does not enrich it from
    fabric state: CF resolves content from what it has ingested, attaches trajectory context
    server-side before a CE sees it, and Cognition Store findings reach the decision through the CEs.
-3. **Receive a `Disposition`.** The call is **blocking**, on a timeout derived from the slowest
-   in-scope CE (0011).
+3. **Receive a `Disposition`.** The call is **blocking**, on a timeout that budgets the whole **CF**
+   round-trip (0011). Since
+   [decision 0015](../decisions/0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md) that
+   budget is a CF-side **aggregate**: CF selects, invokes, orders and aggregates the CEs inside it, so
+   the timeout is not the slowest single CE's verdict latency and its internal composition is not ours
+   to control (`ioc-scaling-enforcement-proxy-2my.6`).
 4. **Apply** it, exactly as returned.
 5. **Record** the outcome in the [request log](request-log.md), and **emit** the correlated trace to
    CF ingestion over the [Tracing contract](tracing-contract.md). The emit is asynchronous and must
