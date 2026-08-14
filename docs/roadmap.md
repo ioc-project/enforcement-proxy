@@ -54,8 +54,9 @@ Read `.beads/issues.jsonl` and select only rows with `issue_type: epic`.
 - **Prefer the Beads `assignee` when one is set.** Since the 2026-08-14 ownership rebalance every
   epic in **Active Epics** carries one, so the fallback should no longer fire — see
   [`team-assignments.md`](team-assignments.md) for the authoritative split: Jean holds global
-  architecture and the SLIM flavor, Corentin the sidecar + Envoy, container supervisor and Cilium
-  flavors plus the eBPF trace propagator and L9, Rafael the contracts, the UIs and tracing/observability. Usernames in `bd` are
+  architecture, the **sidecar + Envoy** and **SLIM** flavors and the eBPF trace path, Corentin the
+  **container supervisor** and **Cilium** flavors plus deployment tooling and L9, Rafael the
+  contracts, the UIs and tracing/observability. Usernames in `bd` are
   `jdiaconu`, `copasseron`, `rafaelsi` (`ioc-scaling-enforcement-proxy-1jo`).
 - The integrated delivery target is **2026-12-15**, with earlier epic dates preserving integration
   and demo-hardening buffer. Epics dated **2027-01-29** are the January follow-on and are
@@ -80,9 +81,9 @@ Read `.beads/issues.jsonl` and select only rows with `issue_type: epic`.
 |---|---|---|---|---|---|---|
 | P1 | Cognition Engine integration | Jean | `ioc-scaling-enforcement-proxy-2my` | 2026-09-11 | Open | Specify and serve the Enforcement contract (`ioc.cf.enforcement.v1`): submitted item plus `Disposition`. |
 | P1 | Trace correlation - traceparent propagation | Rafael | `ioc-scaling-enforcement-proxy-15c` | 2026-10-16 | Open | Preserve/create/forward/log W3C trace context so MAS interactions are followable end to end. |
-| P1 | Control plane / operator | Corentin | `ioc-scaling-enforcement-proxy-9xf` | 2026-10-16 | Open | Bring Kubernetes MAS workloads under mediation through discovery, sidecar injection, and aggregation. |
+| P1 | Control plane / operator | Jean | `ioc-scaling-enforcement-proxy-9xf` | 2026-10-16 | Open | Bring Kubernetes MAS workloads under mediation through discovery, sidecar injection, and aggregation. |
 | P1 | Request logging & audit | Rafael | `ioc-scaling-enforcement-proxy-06w` | 2026-10-30 | Open | Record submitted form, disposition, applied form, injected messages, reason, CE, and trace ID. |
-| P1 | Enforcement proxy core | Corentin | `ioc-scaling-enforcement-proxy-qmp` | 2026-11-13 | Open | Implement the shared mediation mechanism and apply `allow` / `block`. `modify` / `inject` deferred ([ADR 0013](decisions/0013-allow-block-first-modify-and-inject-deferred.md)). |
+| P1 | Enforcement proxy core | Jean | `ioc-scaling-enforcement-proxy-qmp` | 2026-11-13 | Open | Implement the shared mediation mechanism and apply `allow` / `block`. `modify` / `inject` deferred ([ADR 0013](decisions/0013-allow-block-first-modify-and-inject-deferred.md)). |
 | P1 | CF trace ingestion - the Tracing contract (`ioc.cf.tracing.v1`) | Rafael | `ioc-scaling-enforcement-proxy-3dz` | 2026-11-20 | Open | Specify the emit-only Tracing contract and emit correlated traces into CF ingestion in both operating models. Replaces the retired *OXP integration* framing ([ADR 0009](decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md)). |
 | P1 | Container supervisor flavor | Corentin | `ioc-scaling-enforcement-proxy-df5` | 2026-11-27 | Open | **December flavor 2 of 3.** Bring a containerized MAS running without Kubernetes under the same `Disposition` contract, via a supervisor owning PID 1 in the agent's container. Interception mode (delegated vs transparent) is open — `df5.1`. |
 | P1 | Cognition Fabric integration (Enforcement node) | Jean | `ioc-scaling-enforcement-proxy-hck` | 2026-12-15 | Open | Be a fabric citizen: both CF contracts accepted by the CF T3, evidence reconstructable end-to-end, and no fabric read path. Rescoped 2026-07-30 from "consume Cognition Store and CF collective context". |

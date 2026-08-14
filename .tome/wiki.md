@@ -71,9 +71,9 @@ integration buffer. The bottlenecks are the two CF contracts — Enforcement (`i
 (`ioc.cf.tracing.v1`) — each implemented six times: sidecar+Envoy, eBPF, Cilium, the container
 supervisor, the interceptor SDK, and the SLIM mediation endpoint. Derive owner from the Beads `assignee`
 field, which is set on every open issue since the 2026-08-14 rebalance; fall back to
-`docs/team-assignments.md`, not to an area heuristic — Jean holds global architecture and the SLIM
-flavor, Corentin the sidecar+Envoy, container-supervisor and Cilium flavors plus the eBPF trace
-propagator and L9, Rafael the two contracts, the UIs and tracing/observability.
+`docs/team-assignments.md`, not to an area heuristic — Jean holds global architecture, the sidecar+Envoy
+and SLIM flavors and the eBPF trace path, Corentin the container-supervisor and Cilium flavors plus
+deployment tooling and L9, Rafael the two contracts, the UIs and tracing/observability.
 
 ### Issues
 

@@ -66,9 +66,9 @@ appear above.
 | Pri | Blocked task | Owner | Beads ID | Waiting on |
 |---|---|---|---|---|
 | P1 | Specify the Enforcing CF API contract (Enforcement, `ioc.cf.enforcement.v1`) | Rafael | `ioc-scaling-enforcement-proxy-2my.1` | Ten open deps — `2my.3`–`2my.7`, `2ex`, `4mm`, `4t7`, `xw9`, `02j.5`. *Not* ready despite `x3h` being settled; the actionable head is its blocker set (`ioc-scaling-enforcement-proxy-c8w`). |
-| P1 | Bootstrap backend Go module & Envoy L7 filter skeleton | Corentin | `ioc-scaling-enforcement-proxy-qmp.1` | `2my.1` |
-| P1 | Sidecar injection + black-box trace propagation into CF ingestion **(carries the December eBPF trace path)** | Corentin | `ioc-scaling-enforcement-proxy-9xf.1` | `qmp.1`, `3dz.2` |
-| P1 | Apply allow and block on a live L9 interaction | Corentin | `ioc-scaling-enforcement-proxy-qmp.2` | `2my.1` |
+| P1 | Bootstrap backend Go module & Envoy L7 filter skeleton | Jean | `ioc-scaling-enforcement-proxy-qmp.1` | `2my.1` |
+| P1 | Sidecar injection + black-box trace propagation into CF ingestion **(carries the December eBPF trace path)** | Jean | `ioc-scaling-enforcement-proxy-9xf.1` | `qmp.1`, `3dz.2` |
+| P1 | Apply allow and block on a live L9 interaction | Jean | `ioc-scaling-enforcement-proxy-qmp.2` | `2my.1` |
 | P1 | White-box OpenTelemetry SDK trace path | Rafael | `ioc-scaling-enforcement-proxy-3dz.1` | `9xf.1`, `3dz.2` |
 | P3 | Interceptor SDK mediated interaction with no cluster | Rafael | `ioc-scaling-enforcement-proxy-ifh.1` | `2my.1` — and a schedule; `ifh` is unscheduled |
 | P1 | SLIMRPC relay: A2A and MCP over SLIM **(December flavor 3 of 3)** | Jean | `ioc-scaling-enforcement-proxy-02j.1` | `02j.3`, `02j.4`, `02j.5` |
