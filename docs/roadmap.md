@@ -23,7 +23,8 @@ what happened, and emits the correlated trace into CF ingestion. Two contracts, 
 prototype carries the **Kubernetes flavor** (sidecar + Envoy filter, brought under mediation by the
 control plane — `qmp`, `9xf`), the **container supervisor flavor** (`df5`), and the **SLIM mediation
 endpoint** (`02j`), pulled in from January. The **eBPF black-box trace path** is a December
-deliverable without being a flavor — it lands in `9xf.1`. Only the **Cilium flavor** (`edg`) remains
+deliverable without being a flavor — it is built in `15c.1` and integrated into the sidecar-injected
+Kubernetes flavor by `9xf.1`. Only the **Cilium flavor** (`edg`) remains
 in **January 2027**; the **interceptor SDK** (`ifh`) is planned but unscheduled — see *Planned
 (Unscheduled)*.
 
@@ -81,7 +82,7 @@ Read `.beads/issues.jsonl` and select only rows with `issue_type: epic`.
 |---|---|---|---|---|---|---|
 | P1 | Cognition Engine integration | Jean | `ioc-scaling-enforcement-proxy-2my` | 2026-09-11 | Open | Specify and serve the Enforcement contract (`ioc.cf.enforcement.v1`): submitted item plus `Disposition`. |
 | P1 | Trace correlation - traceparent propagation | Rafael | `ioc-scaling-enforcement-proxy-15c` | 2026-10-16 | Open | Preserve/create/forward/log W3C trace context so MAS interactions are followable end to end. |
-| P1 | Control plane / operator | Jean | `ioc-scaling-enforcement-proxy-9xf` | 2026-10-16 | Open | Bring Kubernetes MAS workloads under mediation through discovery, sidecar injection, and aggregation. |
+| P1 | Control plane / operator | Corentin | `ioc-scaling-enforcement-proxy-9xf` | 2026-10-16 | Open | Bring Kubernetes MAS workloads under mediation through discovery, sidecar injection, and aggregation. **Split-owned at the child level** (2026-08-14): Corentin holds the operator and injection (`9xf.2`); Jean holds the black-box trace emit and the December eBPF path (`9xf.1`). |
 | P1 | Request logging & audit | Rafael | `ioc-scaling-enforcement-proxy-06w` | 2026-10-30 | Open | Record submitted form, disposition, applied form, injected messages, reason, CE, and trace ID. |
 | P1 | Enforcement proxy core | Jean | `ioc-scaling-enforcement-proxy-qmp` | 2026-11-13 | Open | Implement the shared mediation mechanism and apply `allow` / `block`. `modify` / `inject` deferred ([ADR 0013](decisions/0013-allow-block-first-modify-and-inject-deferred.md)). |
 | P1 | CF trace ingestion - the Tracing contract (`ioc.cf.tracing.v1`) | Rafael | `ioc-scaling-enforcement-proxy-3dz` | 2026-11-20 | Open | Specify the emit-only Tracing contract and emit correlated traces into CF ingestion in both operating models. Replaces the retired *OXP integration* framing ([ADR 0009](decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md)). |
@@ -111,9 +112,9 @@ it into **Active Epics** — do not delete it.
    Enforcement (`2my.1`, under `2my`) and Tracing (`3dz.2`, under `3dz`). Since the 2026-07-30
    rebaseline these **gate** the code: `2my.1` → `qmp.1` (`x3h` settled, ADR 0012).
 2. Build the shared enforcement proxy core (`qmp`) and audit trail (`06w`).
-3. Bring Kubernetes workloads under mediation (`9xf`) while preserving trace context (`15c`) and
-   emitting it into CF ingestion (`3dz`), including the **eBPF black-box propagator** (`9xf.1`). This
-   is **December flavor 1 of 3**.
+3. Bring Kubernetes workloads under mediation (`9xf.2`) while preserving trace context (`15c`) and
+   emitting it into CF ingestion (`3dz`), including the **eBPF black-box propagator** (`15c.1`,
+   integrated by `9xf.1`). This is **December flavor 1 of 3**.
 4. Draw the shared mediation abstraction (`8pu`) before the supervisor is built, then bring a
    no-Kubernetes MAS under the same contract (`df5`) — **December flavor 2 of 3**. Since 2026-08-14
    the abstraction must be **transport-neutral by SLIM rather than by Cilium** (`8pu`), because the

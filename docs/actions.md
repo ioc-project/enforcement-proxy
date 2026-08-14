@@ -34,7 +34,7 @@ bd blocked --json
 | P1 | Security review: terminating MLS at the enforcement domain | Jean | `ioc-scaling-enforcement-proxy-02j.4` | `02j` SLIM mediation endpoint | 2026-09-25 | **Newly December work** ([ADR 0016](decisions/0016-december-carries-three-flavors-and-the-ebpf-trace-path.md)). Gates the SLIMRPC relay (`02j.1`) and must land early enough that the answer can still change the build. |
 | P1 | Open the AGNTCY engagement for the SLIM flavor | Jean | `ioc-scaling-enforcement-proxy-8gt` | — (risk) | 2026-09-25 | The project's only counterparty outside the IoC portfolio, now on the December critical path with no engagement opened. Highest-probability cause of a December slip. |
 | P1 | Decide which runtime hosts the SLIM mediator | Jean | `ioc-scaling-enforcement-proxy-02j.3` | `02j` SLIM mediation endpoint | 2026-10-09 | **Newly December work.** Second gate on `02j.1`. |
-| P1 | Specify the CF Tracing contract (`ioc.cf.tracing.v1`) | Rafael | `ioc-scaling-enforcement-proxy-3dz.2` | `3dz` CF trace ingestion | 2026-11-20 | Now unblocked: no longer waits on `qmp.1`. Gates black-box propagation (`9xf.1`), and is implemented six times over. |
+| P1 | Specify the CF Tracing contract (`ioc.cf.tracing.v1`) | Rafael | `ioc-scaling-enforcement-proxy-3dz.2` | `3dz` CF trace ingestion | 2026-10-02 | Now unblocked: no longer waits on `qmp.1`. Gates black-box propagation (`9xf.1`), and is implemented six times over. *(Date corrected 2026-08-14: this row had carried the parent epic's 2026-11-20, which would have made it a blocker due after the `9xf.1` it gates.)* |
 | P2 | Demo MAS scenario with a shared intent and an intentional misalignment | Jean | `ioc-scaling-enforcement-proxy-58t.1` | `58t` Reference demo | - | Gives the December demo a deterministic story and violation to enforce. |
 | P2 | Minimal enforcement data-path: intercept, allow/block, traceparent | Jean | `ioc-scaling-enforcement-proxy-58t.2` | `58t` Reference demo | - | Provides the standalone demo path before the full Kubernetes stack exists. |
 
@@ -67,7 +67,8 @@ appear above.
 |---|---|---|---|---|
 | P1 | Specify the Enforcing CF API contract (Enforcement, `ioc.cf.enforcement.v1`) | Rafael | `ioc-scaling-enforcement-proxy-2my.1` | Ten open deps — `2my.3`–`2my.7`, `2ex`, `4mm`, `4t7`, `xw9`, `02j.5`. *Not* ready despite `x3h` being settled; the actionable head is its blocker set (`ioc-scaling-enforcement-proxy-c8w`). |
 | P1 | Bootstrap backend Go module & Envoy L7 filter skeleton | Jean | `ioc-scaling-enforcement-proxy-qmp.1` | `2my.1` |
-| P1 | Sidecar injection + black-box trace propagation into CF ingestion **(carries the December eBPF trace path)** | Jean | `ioc-scaling-enforcement-proxy-9xf.1` | `qmp.1`, `3dz.2` |
+| P1 | Operator discovery + sidecar injection | Corentin | `ioc-scaling-enforcement-proxy-9xf.2` | `qmp.1` |
+| P1 | Black-box trace propagation into CF ingestion **(carries the December eBPF trace path)** | Jean | `ioc-scaling-enforcement-proxy-9xf.1` | `qmp.1`, `3dz.2`, `9xf.2`, `15c.1` |
 | P1 | Apply allow and block on a live L9 interaction | Jean | `ioc-scaling-enforcement-proxy-qmp.2` | `2my.1` |
 | P1 | White-box OpenTelemetry SDK trace path | Rafael | `ioc-scaling-enforcement-proxy-3dz.1` | `9xf.1`, `3dz.2` |
 | P3 | Interceptor SDK mediated interaction with no cluster | Rafael | `ioc-scaling-enforcement-proxy-ifh.1` | `2my.1` — and a schedule; `ifh` is unscheduled |
