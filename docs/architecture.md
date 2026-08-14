@@ -151,12 +151,16 @@ same `Disposition` semantics, same `ioc.cf.tracing.v1` emit.
 | **Interceptor SDK** | In-process interception of outbound calls | In-process `traceparent` propagation | Development, testing, notebooks, demos |
 | **SLIM mediation endpoint** | A first-class SLIM application that terminates sessions on both sides and relays, moderating the governed channels | `traceparent` in SLIM message metadata, plus the L9 episode URN | MAS communicating over SLIM — L9 group episodes, A2A over SLIMRPC, MCP over SLIM |
 
-All six are architecture of record; they are not all December. **Sidecar + Envoy** and the **container
-supervisor** are the two flavors in the December 2026 prototype, **Cilium** and the **SLIM mediation
-endpoint** are dated January 2027, and the **interceptor SDK** is unscheduled — see
-[`roadmap.md`](roadmap.md). What makes that sequencing safe is the shared mediation abstraction
-(`ioc-scaling-enforcement-proxy-8pu`): the later flavors must reuse the core's submit-and-apply rather
-than reimplement it, which means the abstraction has to be right by the supervisor, not by Cilium.
+All six are architecture of record; they are not all December. **Sidecar + Envoy**, the **container
+supervisor** and the **SLIM mediation endpoint** are the three flavors in the December 2026 prototype
+— each to a narrowed bar, SLIM to point-to-point and SLIMRPC only — with the **eBPF** black-box trace
+path a December deliverable that is not itself a flavor. **Cilium** is dated January 2027 and the
+**interceptor SDK** is unscheduled — see [`roadmap.md`](roadmap.md) and
+[ADR 0016](decisions/0016-december-carries-three-flavors-and-the-ebpf-trace-path.md). What makes that
+sequencing safe is the shared mediation abstraction (`ioc-scaling-enforcement-proxy-8pu`): the later
+flavors must reuse the core's submit-and-apply rather than reimplement it. Since 2026-08-14 that is a
+stronger requirement on an earlier date — the abstraction has to be right **by SLIM**, which means it
+has to cross the HTTP/non-HTTP boundary inside the December milestone rather than after it.
 
 **Kubernetes is the primary target** because that is where production MAS deployments run. The
 **Cilium flavor** is a first-class target, not a variant of the eBPF path — it trades a per-workload
@@ -217,7 +221,9 @@ DaemonSet among its Helm charts) — to autoinstrument uninstrumented agents whe
 and/or it may opportunistically consume eBPF-derived signal that already exists on the host or
 cluster, for example from Cilium or another agent. Whether the proxy should own and ship a
 privileged eBPF loader itself, versus staying a strictly passive consumer of signal produced by
-someone else's tooling, is an open discussion item pending in Beads. **eBPF is never a precondition
+someone else's tooling, is tracked as `ioc-scaling-enforcement-proxy-15c.2`. It sits on the December
+path since [ADR 0016](decisions/0016-december-carries-three-flavors-and-the-ebpf-trace-path.md) named
+the eBPF trace path a December deliverable (`15c.1`). **eBPF is never a precondition
 for mediation to start or continue.** If eBPF is absent, the kernel is too old, or the proxy lacks
 the privilege to load it, mediation must still work exactly as it would otherwise.
 
@@ -238,8 +244,12 @@ independent path: pure host-level eBPF interception has no established mechanism
 `Disposition` — there is no analogue to Envoy's local `403` for a bare eBPF program — so "sidecar
 injection unwanted, no Cilium in the cluster" is treated here as a degradation case under the
 sidecar flavor, not as a sixth destination. This is this document's elaboration of ADR 0007's table,
-not a revision of it — the ADR's own text is unchanged, and whether it should be formally amended to
-match is an open discussion item pending in Beads.
+not a revision of it — the ADR's own text is unchanged. Whether 0007 should be formally amended to
+match was settled on 2026-08-14 by
+[ADR 0016](decisions/0016-december-carries-three-flavors-and-the-ebpf-trace-path.md): **it should
+not.** 0016 names the eBPF trace path a December deliverable while deliberately declining to promote
+eBPF to a flavor, because promoting it would make the black-box trace path look like a mediation
+position it is not. The six-flavor enumeration and this five-heading grouping both stand.
 
 ### 1. Kubernetes — sidecar + Envoy filter, with optional eBPF autoinstrumentation add-on
 
@@ -288,7 +298,7 @@ alone does not capture well.
 
 | Trigger | Effect | Status |
 |---|---|---|
-| eBPF unavailable — no privilege, kernel too old, or the add-on simply isn't deployed | Proxy still mediates and applies all four `Disposition`s via the Envoy filter, and still propagates `traceparent` via Envoy + Wasm. Only the add-on's process-discovery/autoinstrumentation benefit is lost — not enforcement power, not black-box trace propagation. | Decided (this document's reading of the ADR 0002/0007 combination above) |
+| eBPF unavailable — no privilege, kernel too old, or the add-on simply isn't deployed | Proxy still mediates and applies the full target `Disposition` set via the Envoy filter — `allow` and `block` in the initial delivery, `modify` and `inject` when their deferral is lifted ([ADR 0013](decisions/0013-allow-block-first-modify-and-inject-deferred.md)) — and still propagates `traceparent` via Envoy + Wasm. Only the add-on's process-discovery/autoinstrumentation benefit is lost — not enforcement power, not black-box trace propagation. | Decided (this document's reading of the ADR 0002/0007 combination above) |
 | Sidecar injection blocked (cluster policy refuses injection) and the cluster has no Cilium | The proxy cannot get in path for this workload via this flavor at all. The workload is unmediated; if it happens to be instrumented it may still feed the Analytics tier on its own, but the Enforcing tier's guarantees do not apply — this is a concrete instance of the charter's stated non-goal that "a workload that can bypass the proxy is not enforced." | No confirmed enforcement fallback |
 | Sidecar injection blocked but the cluster runs Cilium | See flavor 2 below — Cilium *may* stand in for the per-workload sidecar | Open — gated on `ioc-scaling-enforcement-proxy-gxf` / `edg.1` |
 | Kernel too old or insufficient privilege specifically for the eBPF add-on | Same effect as "eBPF unavailable" above | Decided |

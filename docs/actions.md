@@ -6,7 +6,7 @@ This page is a static snapshot of the next work to do, generated from Beads. It 
 short: epics live in [`roadmap.md`](roadmap.md), status lives in [`status.md`](status.md), and durable
 task state lives in Beads.
 
-Snapshot date: **2026-07-30**.
+Snapshot date: **2026-08-14**.
 
 ## Generation Rules
 
@@ -21,24 +21,33 @@ bd blocked --json
 - Exclude documentation-maintenance rows and closed rows.
 - Group implementation work separately from decisions, risks, and project hygiene.
 - Use Beads for title, priority, status, due date, parent epic, and blocker state.
-- **Prefer the Beads `assignee` when one is set.** Fall back to the work domain only when it is
-  empty: Architecture Proxy = Jean, L9 = Corentin, tracing and observability = Rafael. All L9 rows
-  now carry an explicit assignee — see `ioc-scaling-enforcement-proxy-1jo`.
+- **Prefer the Beads `assignee` when one is set.** After the 2026-08-14 ownership rebalance the
+  fallback should rarely fire — see [`team-assignments.md`](team-assignments.md). `bd` usernames are
+  `jdiaconu`, `copasseron`, `rafaelsi` (`ioc-scaling-enforcement-proxy-1jo`).
 - If this page drifts, update Beads first, then regenerate the snapshot.
 
 ## Ready Implementation Tasks
 
 | Pri | Task | Owner | Beads ID | Parent epic | Due | Why next |
 |---|---|---|---|---|---|---|
-| P1 | Specify the CF Tracing contract (`ioc.cf.tracing.v1`) | Jean | `ioc-scaling-enforcement-proxy-3dz.2` | `3dz` CF trace ingestion | 2026-11-20 | Now unblocked: no longer waits on `qmp.1`. Gates black-box propagation (`9xf.1`), and is implemented six times over. |
+| P1 | Carry transport discriminator + SLIM addressing in the Enforcement contract | Rafael | `ioc-scaling-enforcement-proxy-02j.5` | `02j` SLIM mediation endpoint | 2026-09-11 | **Newly December work** ([ADR 0016](decisions/0016-december-carries-three-flavors-and-the-ebpf-trace-path.md)) and the earliest-dated SLIM item. Blocks both the relay (`02j.1`) and the Enforcement contract (`2my.1`), so it is where the SLIM pull-in touches the critical path. |
+| P1 | Security review: terminating MLS at the enforcement domain | Jean | `ioc-scaling-enforcement-proxy-02j.4` | `02j` SLIM mediation endpoint | 2026-09-25 | **Newly December work** ([ADR 0016](decisions/0016-december-carries-three-flavors-and-the-ebpf-trace-path.md)). Gates the SLIMRPC relay (`02j.1`) and must land early enough that the answer can still change the build. |
+| P1 | Open the AGNTCY engagement for the SLIM flavor | Jean | `ioc-scaling-enforcement-proxy-8gt` | — (risk) | 2026-09-25 | The project's only counterparty outside the IoC portfolio, now on the December critical path with no engagement opened. Highest-probability cause of a December slip. |
+| P1 | Decide which runtime hosts the SLIM mediator | Jean | `ioc-scaling-enforcement-proxy-02j.3` | `02j` SLIM mediation endpoint | 2026-10-09 | **Newly December work.** Second gate on `02j.1`. |
+| P1 | Specify the CF Tracing contract (`ioc.cf.tracing.v1`) | Rafael | `ioc-scaling-enforcement-proxy-3dz.2` | `3dz` CF trace ingestion | 2026-11-20 | Now unblocked: no longer waits on `qmp.1`. Gates black-box propagation (`9xf.1`), and is implemented six times over. |
 | P2 | Demo MAS scenario with a shared intent and an intentional misalignment | Jean | `ioc-scaling-enforcement-proxy-58t.1` | `58t` Reference demo | - | Gives the December demo a deterministic story and violation to enforce. |
 | P2 | Minimal enforcement data-path: intercept, allow/block, traceparent | Jean | `ioc-scaling-enforcement-proxy-58t.2` | `58t` Reference demo | - | Provides the standalone demo path before the full Kubernetes stack exists. |
 
 **Not listed here on purpose:** the **interceptor SDK** track (`ifh.1`, `j3c.1`–`j3c.6`) is ready but
 unscheduled at P3 since the 2026-07-30 rebaseline — see *Planned (Unscheduled)* in
-[`roadmap.md`](roadmap.md). It stays out of this snapshot until it gets a date. The **SLIM** (`02j`)
-and **Cilium** (`edg`) flavors are dated **2027-01-29**, so their children are January work, not next
-work.
+[`roadmap.md`](roadmap.md). It stays out of this snapshot until it gets a date. The **Cilium** flavor
+(`edg`) is dated **2027-01-29**, so its children are January work, not next work — as is SLIM's
+group-channel child (`02j.2`), deferred out of December by
+[ADR 0016](decisions/0016-december-carries-three-flavors-and-the-ebpf-trace-path.md).
+
+**Changed on 2026-08-14:** SLIM's other children are no longer January work. `02j` moved into the
+December prototype, so `02j.4`, `02j.3` and `02j.5` are dated ahead of the `02j.1` relay build and
+appear above.
 
 ## Decisions And Risks To Resolve
 
@@ -47,20 +56,22 @@ work.
 | P1 | Confirm the p95 latency budget for live mediation | `ioc-scaling-enforcement-proxy-bpj` | Jean | Bounds synchronous CE calls and fail-open/fail-closed behavior. |
 | ~~P1~~ | ~~Decide whether the proxy may ever decide locally, or only apply CE dispositions~~ | `ioc-scaling-enforcement-proxy-x3h` | Jean | **Settled 2026-08-12** by [ADR 0012](decisions/0012-the-proxy-only-applies-it-never-decides-locally.md) — the proxy only applies, it never decides. Bead closed. The head of the critical path is now `2my.1`. |
 | P1 | Define audit requirements for modify/inject correctness | `ioc-scaling-enforcement-proxy-9fx` | Jean | Prevents silent corruption when the proxy amends an L9 interaction. |
+| P1 | Choose the supervisor interception mode (delegated env-var proxy vs transparent in-netns redirect) | `ioc-scaling-enforcement-proxy-df5.1` | Corentin | **Determines the container supervisor's December bar** — [ADR 0016](decisions/0016-december-carries-three-flavors-and-the-ebpf-trace-path.md) ships **one** mode, whichever this selects. Open, P1, and undated against a 2026-11-27 flavor date. |
 | P2 | Version the submit contract independently from the evolving L9 schema | `ioc-scaling-enforcement-proxy-ses` | Corentin | Keeps L9 schema churn from breaking every data path. |
-| P2 | Draw the shared mediation abstraction before Envoy, Cilium, the supervisor, and SLIM diverge | `ioc-scaling-enforcement-proxy-8pu` | Jean | Avoids duplicate submit/apply logic across deployment flavors — four non-SDK data paths now. **The rebaseline raises its value:** December builds two flavors and January reuses them, so the abstraction must be right by `df5`, not by `edg`. |
+| P2 | Draw the shared mediation abstraction before Envoy, Cilium, the supervisor, and SLIM diverge | `ioc-scaling-enforcement-proxy-8pu` | Jean | Avoids duplicate submit/apply logic across deployment flavors — four non-SDK data paths now. **ADR 0016 raises it again:** December now builds three flavors, one of them not on HTTP, so the abstraction must be **transport-neutral by `02j`**, not merely right by `df5`. |
 | P2 | Decide where white-box OTel spans map onto `ioc.cf.tracing.v1` | `ioc-scaling-enforcement-proxy-4hf` | Rafael | Determines whether white-box adopters keep their existing OTel pipeline, and whether the two operating models share one emit implementation. |
 
 ## Near-Term Blocked Work
 
 | Pri | Blocked task | Owner | Beads ID | Waiting on |
 |---|---|---|---|---|
-| P1 | Specify the Enforcing CF API contract (Enforcement, `ioc.cf.enforcement.v1`) | Jean | `ioc-scaling-enforcement-proxy-2my.1` | — (**now the head of the critical path**; `x3h` settled by ADR 0012) |
-| P1 | Bootstrap backend Go module & Envoy L7 filter skeleton | Jean | `ioc-scaling-enforcement-proxy-qmp.1` | `2my.1` |
-| P1 | Sidecar injection + black-box trace propagation into CF ingestion | Jean | `ioc-scaling-enforcement-proxy-9xf.1` | `qmp.1`, `3dz.2` |
-| P1 | Apply block, modify, and inject on a live L9 interaction | Jean | `ioc-scaling-enforcement-proxy-qmp.2` | `2my.1` |
+| P1 | Specify the Enforcing CF API contract (Enforcement, `ioc.cf.enforcement.v1`) | Rafael | `ioc-scaling-enforcement-proxy-2my.1` | Ten open deps — `2my.3`–`2my.7`, `2ex`, `4mm`, `4t7`, `xw9`, `02j.5`. *Not* ready despite `x3h` being settled; the actionable head is its blocker set (`ioc-scaling-enforcement-proxy-c8w`). |
+| P1 | Bootstrap backend Go module & Envoy L7 filter skeleton | Corentin | `ioc-scaling-enforcement-proxy-qmp.1` | `2my.1` |
+| P1 | Sidecar injection + black-box trace propagation into CF ingestion **(carries the December eBPF trace path)** | Corentin | `ioc-scaling-enforcement-proxy-9xf.1` | `qmp.1`, `3dz.2` |
+| P1 | Apply allow and block on a live L9 interaction | Corentin | `ioc-scaling-enforcement-proxy-qmp.2` | `2my.1` |
 | P1 | White-box OpenTelemetry SDK trace path | Rafael | `ioc-scaling-enforcement-proxy-3dz.1` | `9xf.1`, `3dz.2` |
-| P3 | Interceptor SDK mediated interaction with no cluster | Jean | `ioc-scaling-enforcement-proxy-ifh.1` | `2my.1` — and a schedule; `ifh` is unscheduled |
+| P3 | Interceptor SDK mediated interaction with no cluster | Rafael | `ioc-scaling-enforcement-proxy-ifh.1` | `2my.1` — and a schedule; `ifh` is unscheduled |
+| P1 | SLIMRPC relay: A2A and MCP over SLIM **(December flavor 3 of 3)** | Jean | `ioc-scaling-enforcement-proxy-02j.1` | `02j.3`, `02j.4`, `02j.5` |
 
 ## Project Hygiene
 

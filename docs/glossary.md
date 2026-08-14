@@ -468,8 +468,9 @@ channel into per-agent sessions plus a republishing hub.
 The sixth [deployment flavor](#deployment-flavor): the proxy as a first-class SLIM application that
 **terminates sessions on both sides** of a governed interaction and relays between them, running the
 same mediate → submit → apply loop. It moderates the governed channels, so admission is decided by
-SLIM's own control plane rather than by packet capture — the strongest
-[non-bypass](#bypass--non-bypassability) position of any flavor. Its cost is that governed traffic is
+SLIM's own control plane rather than by packet capture — a **strong**
+[non-bypass](#bypass--non-bypassability) position, rated alongside the container supervisor rather
+than above it (see [`architecture.md`](architecture.md#deployment-environments-constraints-and-degradation-modes)). Its cost is that governed traffic is
 end-to-end encrypted between each agent and the enforcement domain rather than between the agents
 themselves ([ADR 0010](decisions/0010-slim-mediation-endpoint-flavor.md)).
 

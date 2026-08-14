@@ -24,15 +24,16 @@ ones they replace rather than editing history.
 | [0004](0004-cognition-engine-is-an-out-of-process-grpc-service.md) | The Cognition Engine is an out-of-process gRPC service reached through the Enforcing tier | Accepted — naming superseded by [0014](0014-the-enforcement-contract-is-named-for-cf-not-the-cognition-engine.md), chain orchestration and CE fail-mode by [0015](0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md) (2026-08-13) |
 | [0005](0005-enforcement-node-of-the-ioc-cognition-fabric.md) | The proxy is the Enforcement node of the IoC Cognition Fabric (L9 + OXP core) | Accepted (amended 2026-07-29) |
 | [0006](0006-initial-project-structure.md) | Initial project structure mirrors the legacy layout as a README-first skeleton | Accepted |
-| [0007](0007-deployment-flavors.md) | Six deployment flavors — sidecar+Envoy, eBPF, Cilium, container supervisor, interceptor SDK, SLIM mediation endpoint — one `Disposition` contract | Accepted (rewritten in place 2026-07-30) |
+| [0007](0007-deployment-flavors.md) | Six deployment flavors — sidecar+Envoy, eBPF, Cilium, container supervisor, interceptor SDK, SLIM mediation endpoint — one `Disposition` contract | Accepted (rewritten in place 2026-07-30) · **Delivery scope re-targeted** 2026-08-14 by [0016](0016-december-carries-three-flavors-and-the-ebpf-trace-path.md) — the six-flavor set is unchanged; only which of them December carries |
 | [0008](0008-white-box-and-black-box-operating-models.md) | White-box (OTel SDK) and black-box (eBPF/Envoy propagation) operating models are both supported | Accepted (amended 2026-07-29) |
 | [0009](0009-traces-are-ingested-through-the-cf-tracing-contract.md) | Traces are ingested through the CF Tracing contract (`ioc.cf.tracing.v1`), not sent to OXP | Accepted — supersedes 0002 (consequences amended 2026-07-30) |
-| [0010](0010-slim-mediation-endpoint-flavor.md) | SLIM is mediated by a terminating endpoint, not by network interception | Accepted |
+| [0010](0010-slim-mediation-endpoint-flavor.md) | SLIM is mediated by a terminating endpoint, not by network interception | Accepted · **Delivery scope re-targeted** 2026-08-14 by [0016](0016-december-carries-three-flavors-and-the-ebpf-trace-path.md) — the SLIM flavor moves into the December prototype, narrowed to point-to-point/SLIMRPC; the mediation argument is untouched |
 | [0011](0011-enforcement-submit-is-reference-only-blocking-and-proto-first.md) | The Enforcement submit is reference-only, blocking, and proto-first | Accepted — 2026-08-12, agreed with CF; several fields TBD |
 | [0012](0012-the-proxy-only-applies-it-never-decides-locally.md) | The proxy only applies; it never decides locally | Accepted — 2026-08-12, resolves disagreement `x3h`; latency framing amended by [0015](0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md) 2026-08-14 |
 | [0013](0013-allow-block-first-modify-and-inject-deferred.md) | `allow` and `block` first; `modify` and `inject` are deferred, not dropped | Accepted — 2026-08-12, re-targets 0001 and the charter |
 | [0014](0014-the-enforcement-contract-is-named-for-cf-not-the-cognition-engine.md) | The Enforcement contract is named for CF, not the Cognition Engine — `ioc.ce.v1` → `ioc.cf.enforcement.v1`, `Evaluate` → `GetDisposition` | Accepted — 2026-08-13, supersedes the naming in 0004, 0005, 0009, 0011 |
 | [0015](0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md) | CF orchestrates the Cognition Engine chain, not the proxy | Accepted — 2026-08-13, supersedes 0004 on orchestration, amends the latency framing in 0001 and 0012 (2026-08-14); **pending CF confirmation** (`-4mm`) |
+| [0016](0016-december-carries-three-flavors-and-the-ebpf-trace-path.md) | December carries three flavors — sidecar+Envoy, container supervisor, SLIM — plus the eBPF trace path; Cilium holds January, the interceptor SDK unscheduled | Accepted — 2026-08-14, re-targets the flavor sequencing in the charter, roadmap and architecture; settles `-98p` |
 
 ## Superseded
 
@@ -87,6 +88,16 @@ sequentially, *max over CEs* and *CF's aggregate* are different numbers, and the
 that lands on a live agent conversation. **0001** and **0012** keep the old wording in their bodies as
 historical record, with status pointers here and in each file; beads `-2my.6`, `-bpj` and `-j5d` were
 re-framed to ask CF for an end-to-end figure with CASA's verdict latency as an input to it.
+
+**0016** (2026-08-14) re-targets **delivery scope**, and acts on no ADR's substance. The 2026-07-30
+sequencing it supersedes never lived in an ADR at all — it sat in the charter, `roadmap.md` and
+`architecture.md` — which is why 0016 exists: three documents agreeing with each other is not a
+tracked decision, and the one that changed them was not recorded anywhere. **0007** and **0010** gain
+status pointers and nothing else. 0007's six-flavor enumeration is unchanged; only which three of the
+six December carries. 0010's argument for terminating SLIM sessions is unchanged; only its date, and
+the narrowing of the December bar to point-to-point/SLIMRPC with group channels deferred. The
+`-02j` epic moves from 2027-01-29 into December with its point-to-point children; its group-channel
+child `-02j.2` stays on 2027-01-29, `-edg` (Cilium) keeps January, and `-ifh` stays unscheduled.
 
 ## Amended in place
 
