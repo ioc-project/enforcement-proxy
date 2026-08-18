@@ -118,11 +118,11 @@ W3C `traceparent` rides in **SLIM message metadata** rather than HTTP headers; t
 [decision 0003](../decisions/0003-traceparent-propagation-in-scope.md) — preserve, create at
 ingress, forward, write to the record — are otherwise unchanged.
 
-For each relayed SLIM message or RPC, the mediator also mints one transport-neutral
-**`mediation_item_id`**. It is carried in the Enforcement submit and the matching `TraceItem`, just
-as on HTTP, and identifies that exact item for CF's reference-only lookup. It is distinct from the
-SLIM session, channel, trace, and episode identifiers: each of those can cover more than one
-mediated item.
+The proposed `mediation_item_id` contract extension would have the mediator mint one
+transport-neutral ID for each relayed SLIM message or RPC. It would travel in the Enforcement submit
+and matching `TraceItem`, as on HTTP, and identify that exact item for CF's reference-only lookup.
+It remains pending CF acceptance. A SLIM session, channel, trace, or episode can each cover more than
+one mediated item, so none can substitute for this proposed item key.
 
 For group L9 traffic the **`message.episode` URN is the better correlation key**, because an episode
 spans several messages and several participants. Carry both: the trace ID ties hops together across
@@ -130,10 +130,10 @@ transports, the episode URN ties an L9 episode together within one. Both belong 
 emitted over [`tracing-contract.md`](tracing-contract.md) and in the
 [request log](request-log.md).
 
-## What the submitted item must carry
+## Proposed contract inputs
 
-Consequences for [`enforcement-contract.md`](enforcement-contract.md), since `ioc.cf.enforcement.v1` is now implemented
-six times:
+Proposed inputs to [`enforcement-contract.md`](enforcement-contract.md). They still require CF
+acceptance before `ioc.cf.enforcement.v1` carries them across the six implementations:
 
 - A **transport discriminator**, so a CE can tell an HTTP-borne item from a SLIM-borne one.
 - **SLIM addressing** — the source and destination name triples, the session identity, and the

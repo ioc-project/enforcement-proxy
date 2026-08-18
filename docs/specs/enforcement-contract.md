@@ -76,7 +76,9 @@ answered: **a reference.** The call is **proto, not REST** (one IDL across the t
 [decision 0011](../decisions/0011-enforcement-submit-is-reference-only-blocking-and-proto-first.md),
 which closes `ioc-scaling-enforcement-proxy-2my.2`.
 
-**Request:**
+**Request:** The fields settled on 2026-08-12 are the original identity fields through
+`trace_id`. `mediation_item_id` and the transport context below are **proposed extensions under
+review**; they must not be read as accepted CF contract fields until CF confirms them.
 
 ```
 {
@@ -87,9 +89,9 @@ which closes `ioc-scaling-enforcement-proxy-2my.2`.
     "source_agent_id":      str,
     "destination_agent_id": str,
     "trace_id":             UUID4 | str,
-    "mediation_item_id":    UUID7,
-    "transport":            "http" | "slim",
-    "slim": {               // present iff transport == "slim"
+    "mediation_item_id":    UUID7,          // proposed
+    "transport":            "http" | "slim", // proposed
+    "slim": {               // proposed; present iff transport == "slim"
       "source": {
         "organization":     str,
         "namespace":        str,
@@ -103,7 +105,7 @@ which closes `ioc-scaling-enforcement-proxy-2my.2`.
       "session_id":         str,
       "channel_name":       str | null
     },
-    "l9": {                 // present when the payload is an L9 message
+    "l9": {                 // proposed; present when the payload is an L9 message
       "episode_urn":        str
     }
   }
@@ -129,26 +131,26 @@ be able to **observe** it in order to coordinate spans, which couples this contr
 ### Item-level correlation *(proposed resolution for `-2my.3`; requires CF acceptance)*
 
 `trace_id` identifies a conversation, not the one message or tool call whose delivery the proxy is
-holding open. The contract therefore carries a transport-neutral **`mediation_item_id`** for every
-mediated item. The mediating component mints it **once**, after it has identified the complete item,
-and uses that same value in both the blocking `GetDisposition` request and the corresponding
-`TraceItem` sent to CF ingestion.
+holding open. The proposal is to add a transport-neutral **`mediation_item_id`** for every mediated
+item. If CF accepts it, the mediating component would mint it **once**, after identifying the
+complete item, and use that same value in both the blocking `GetDisposition` request and the
+corresponding `TraceItem` sent to CF ingestion.
 
-- `mediation_item_id` is an opaque, globally unique **UUIDv7**. It is not derived from an HTTP
+- The proposed `mediation_item_id` is an opaque, globally unique **UUIDv7**. It is not derived from an HTTP
   request ID, SLIM session ID, L9 episode, trace ID, or payload content. A retry for the same
   mediated item reuses its ID; a different item receives a new one.
-- CF indexes the ingested item by this value and resolves the reference in `GetDisposition` against
-  it. The ID is the authoritative answer to *which item is awaiting a disposition*.
+- CF would need to index the ingested item by this value and resolve the reference in
+  `GetDisposition` against it. That is the acceptance condition, not an implemented behavior.
 - `trace_id` and `span_id` remain tracing correlation: they answer *which trace and operation* the
   item belongs to. `l9.episode_urn`, when present, answers *which L9 episode*. Neither replaces
   `mediation_item_id`.
 - The rule applies identically to HTTP and SLIM. In particular, a SLIM session or group channel can
   contain several mediated messages, so neither `session_id` nor `channel_name` is an item key.
 
-This removes ambiguity in a multi-span turn without making the Enforcement contract depend on a
-particular tracing implementation or transport. It does **not** solve the separate ingestion-order
-problem: CF still needs the `TraceItem` indexed before it can resolve a reference-only submit
-(`-2my.4`).
+If accepted, this would remove ambiguity in a multi-span turn without making the Enforcement
+contract depend on a particular tracing implementation or transport. It would **not** solve the
+separate ingestion-order problem: CF would still need the `TraceItem` indexed before it could resolve
+a reference-only submit (`-2my.4`).
 
 **Timeout: TBD, and it budgets the whole CF round-trip.** CASA's verdict latency is the input we can
 get a number for, but since
@@ -162,11 +164,11 @@ vocabulary either: it became the **RPC name**. The wire form is gRPC `ioc.cf.enf
 `Enforcement.GetDisposition` returning a `Disposition`
 ([decision 0014](../decisions/0014-the-enforcement-contract-is-named-for-cf-not-the-cognition-engine.md)).
 
-### Transport context *(required input to `-2my.1`)*
+### Transport context *(proposed input to `-2my.1`; requires CF acceptance)*
 
-The proto must model the JSON above as a **transport discriminator plus typed transport
-context**, not as HTTP-shaped strings with SLIM data packed into them. The contract owns the
-following rules:
+The proposal for `-2my.1` is to model the JSON above as a **transport discriminator plus typed
+transport context**, not as HTTP-shaped strings with SLIM data packed into them. These are proposed
+contract rules, pending CF acceptance:
 
 - `transport` is a closed, versioned enum with at least `HTTP` and `SLIM` (and an
   `UNSPECIFIED` zero value rejected by `GetDisposition`). It lets CF and a CE distinguish the
