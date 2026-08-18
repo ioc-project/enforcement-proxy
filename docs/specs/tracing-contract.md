@@ -73,9 +73,9 @@ the Enforcement contract ([decision 0001](../decisions/0001-mediation-and-dispos
 
 A `TraceItem` is expected to carry, at minimum, the W3C trace and span IDs, the item kind (`L9
 message` or `tool call`), source and destination, the trace class, the operating model, and the
-`Disposition` that was applied. The proposed `mediation_item_id` extension would add a
-transport-neutral item key minted once by the mediating component, which CF could use to resolve the
-reference-only Enforcement submit if it accepts the proposal. Trace/span IDs remain the trajectory
+`Disposition` that was applied. The Enforcement Proxy's chosen `mediation_item_id` proposal would
+add a transport-neutral item key minted once by the mediating component, which CF could use to
+resolve the reference-only Enforcement submit if it agrees. Trace/span IDs remain the trajectory
 correlation keys. This is the same correlating spine as the
 [request log](request-log.md), which is the local record of the same event.
 

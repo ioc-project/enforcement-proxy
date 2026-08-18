@@ -128,13 +128,13 @@ the same thing across T3s, not only when calling CF. `trace_id` is the join key,
 be able to **observe** it in order to coordinate spans, which couples this contract to
 [`tracing-contract.md`](tracing-contract.md).
 
-### Item-level correlation *(proposed resolution for `-2my.3`; requires CF acceptance)*
+### Item-level correlation *(the proxy's chosen proposal for `-2my.3`; pending CF agreement)*
 
 `trace_id` identifies a conversation, not the one message or tool call whose delivery the proxy is
-holding open. The proposal is to add a transport-neutral **`mediation_item_id`** for every mediated
-item. If CF accepts it, the mediating component would mint it **once**, after identifying the
-complete item, and use that same value in both the blocking `GetDisposition` request and the
-corresponding `TraceItem` sent to CF ingestion.
+holding open. The Enforcement Proxy's chosen proposal is to add a transport-neutral
+**`mediation_item_id`** for every mediated item. If CF agrees, the mediating component would mint it
+**once**, after identifying the complete item, and use that same value in both the blocking
+`GetDisposition` request and the corresponding `TraceItem` sent to CF ingestion.
 
 - The proposed `mediation_item_id` is an opaque, globally unique **UUIDv7**. It is not derived from an HTTP
   request ID, SLIM session ID, L9 episode, trace ID, or payload content. A retry for the same

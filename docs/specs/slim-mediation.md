@@ -118,16 +118,16 @@ W3C `traceparent` rides in **SLIM message metadata** rather than HTTP headers; t
 [decision 0003](../decisions/0003-traceparent-propagation-in-scope.md) — preserve, create at
 ingress, forward, write to the record — are otherwise unchanged.
 
-The proposed `mediation_item_id` contract extension would have the mediator mint one
+The Enforcement Proxy's chosen `mediation_item_id` proposal would have the mediator mint one
 transport-neutral ID for each relayed SLIM message or RPC. It would travel in the Enforcement submit
 and matching `TraceItem`, as on HTTP, and identify that exact item for CF's reference-only lookup.
-It remains pending CF acceptance. A SLIM session, channel, trace, or episode can each cover more than
+It remains pending CF agreement. A SLIM session, channel, trace, or episode can each cover more than
 one mediated item, so none can substitute for this proposed item key.
 
-For group L9 traffic the **`message.episode` URN is the better correlation key**, because an episode
-spans several messages and several participants. Carry both: the trace ID ties hops together across
-transports, the episode URN ties an L9 episode together within one. Both belong on the `TraceItem`
-emitted over [`tracing-contract.md`](tracing-contract.md) and in the
+For group L9 traffic the **`message.episode` URN is complementary correlation context**, because an
+episode spans several messages and several participants; it is not an item key. Carry both: the
+trace ID ties hops together across transports, the episode URN ties an L9 episode together within
+one. Both belong on the `TraceItem` emitted over [`tracing-contract.md`](tracing-contract.md) and in the
 [request log](request-log.md).
 
 ## Proposed contract inputs
