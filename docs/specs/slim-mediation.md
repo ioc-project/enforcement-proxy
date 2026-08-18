@@ -118,6 +118,12 @@ W3C `traceparent` rides in **SLIM message metadata** rather than HTTP headers; t
 [decision 0003](../decisions/0003-traceparent-propagation-in-scope.md) — preserve, create at
 ingress, forward, write to the record — are otherwise unchanged.
 
+For each relayed SLIM message or RPC, the mediator also mints one transport-neutral
+**`mediation_item_id`**. It is carried in the Enforcement submit and the matching `TraceItem`, just
+as on HTTP, and identifies that exact item for CF's reference-only lookup. It is distinct from the
+SLIM session, channel, trace, and episode identifiers: each of those can cover more than one
+mediated item.
+
 For group L9 traffic the **`message.episode` URN is the better correlation key**, because an episode
 spans several messages and several participants. Carry both: the trace ID ties hops together across
 transports, the episode URN ties an L9 episode together within one. Both belong on the `TraceItem`

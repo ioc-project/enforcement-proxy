@@ -86,7 +86,26 @@ which closes `ioc-scaling-enforcement-proxy-2my.2`.
     "mas_id":               UUID4,
     "source_agent_id":      str,
     "destination_agent_id": str,
-    "trace_id":             UUID4 | str
+    "trace_id":             UUID4 | str,
+    "mediation_item_id":    UUID7,
+    "transport":            "http" | "slim",
+    "slim": {               // present iff transport == "slim"
+      "source": {
+        "organization":     str,
+        "namespace":        str,
+        "application":      str
+      },
+      "destination": {
+        "organization":     str,
+        "namespace":        str,
+        "application":      str
+      },
+      "session_id":         str,
+      "channel_name":       str | null
+    },
+    "l9": {                 // present when the payload is an L9 message
+      "episode_urn":        str
+    }
   }
 }
 ```
@@ -107,6 +126,30 @@ the same thing across T3s, not only when calling CF. `trace_id` is the join key,
 be able to **observe** it in order to coordinate spans, which couples this contract to
 [`tracing-contract.md`](tracing-contract.md).
 
+### Item-level correlation *(proposed resolution for `-2my.3`; requires CF acceptance)*
+
+`trace_id` identifies a conversation, not the one message or tool call whose delivery the proxy is
+holding open. The contract therefore carries a transport-neutral **`mediation_item_id`** for every
+mediated item. The mediating component mints it **once**, after it has identified the complete item,
+and uses that same value in both the blocking `GetDisposition` request and the corresponding
+`TraceItem` sent to CF ingestion.
+
+- `mediation_item_id` is an opaque, globally unique **UUIDv7**. It is not derived from an HTTP
+  request ID, SLIM session ID, L9 episode, trace ID, or payload content. A retry for the same
+  mediated item reuses its ID; a different item receives a new one.
+- CF indexes the ingested item by this value and resolves the reference in `GetDisposition` against
+  it. The ID is the authoritative answer to *which item is awaiting a disposition*.
+- `trace_id` and `span_id` remain tracing correlation: they answer *which trace and operation* the
+  item belongs to. `l9.episode_urn`, when present, answers *which L9 episode*. Neither replaces
+  `mediation_item_id`.
+- The rule applies identically to HTTP and SLIM. In particular, a SLIM session or group channel can
+  contain several mediated messages, so neither `session_id` nor `channel_name` is an item key.
+
+This removes ambiguity in a multi-span turn without making the Enforcement contract depend on a
+particular tracing implementation or transport. It does **not** solve the separate ingestion-order
+problem: CF still needs the `TraceItem` indexed before it can resolve a reference-only submit
+(`-2my.4`).
+
 **Timeout: TBD, and it budgets the whole CF round-trip.** CASA's verdict latency is the input we can
 get a number for, but since
 [decision 0015](../decisions/0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md) the
@@ -119,11 +162,38 @@ vocabulary either: it became the **RPC name**. The wire form is gRPC `ioc.cf.enf
 `Enforcement.GetDisposition` returning a `Disposition`
 ([decision 0014](../decisions/0014-the-enforcement-contract-is-named-for-cf-not-the-cognition-engine.md)).
 
+### Transport context *(required input to `-2my.1`)*
+
+The proto must model the JSON above as a **transport discriminator plus typed transport
+context**, not as HTTP-shaped strings with SLIM data packed into them. The contract owns the
+following rules:
+
+- `transport` is a closed, versioned enum with at least `HTTP` and `SLIM` (and an
+  `UNSPECIFIED` zero value rejected by `GetDisposition`). It lets CF and a CE distinguish the
+  mediation boundary without inferring it from an address or header.
+- For `SLIM`, `slim.source` and `slim.destination` are separate `SlimName` messages, each with
+  `organization`, `namespace`, and `application`. They are SLIM routing identities; they do not
+  replace `source_agent_id` or `destination_agent_id`, which remain the workload's semantic agent
+  identities.
+- `slim.session_id` identifies the terminated SLIM session. `slim.channel_name` is set for group
+  traffic and omitted for point-to-point or SLIMRPC traffic. A group-capable field belongs in the
+  first contract even though group-channel mediation is deferred past the December prototype.
+- `l9.episode_urn` is present only for an L9 payload. It is the L9 `message.episode` URN, not a
+  substitute for `trace_id`: the trace ID correlates hops, while the episode URN lets a CE reason
+  about the governed L9 episode across those hops.
+- `SLIM` requires a complete `slim` context; `HTTP` must not carry one. Future transports add a
+  new enum value and typed context rather than reusing a SLIM or HTTP field.
+
+This is the contract-level form of the SLIM endpoint's addressing requirements in
+[`slim-mediation.md`](slim-mediation.md). It is intentionally included before any of the six
+implementations generate clients, avoiding a later wire change across every flavor.
+
 ## Still open after 0011
 
-- **Item-level correlation.** `trace_id` names a trace; the proxy blocks on **one** message or tool
-  call within it. Without a `span_id`, a message identifier, or the L9 `message.episode` URN, the
-  reference identifies a conversation rather than the item awaiting a verdict.
+- **CF acceptance and indexing of `mediation_item_id`.** The proposed key above removes the
+  contract ambiguity, but CF must confirm that it indexes the ingested item by this value before
+  `GetDisposition` resolves a reference. That review is the remaining acceptance condition for
+  `-2my.3`.
 - **The ingestion race, now on the critical path.** A reference-only submit on a blocking call
   requires the content to have reached CF ingestion *first*, while
   [`enforcement-rules.md`](enforcement-rules.md) step 5 makes the trace emit asynchronous and forbids
@@ -149,10 +219,10 @@ vocabulary either: it became the **RPC name**. The wire form is gRPC `ioc.cf.enf
   settled that the proxy never decides, which constrains the *shape* of the answer — a static,
   deployment-configured, item-blind posture, recorded as applied *without* a disposition — but the
   value itself is still open.
-- **Transport discriminator and SLIM addressing** (`ioc-scaling-enforcement-proxy-02j.5`). The agreed
-  payload is HTTP-shaped — two agent IDs and a trace ID — with no way to tell an HTTP mediation from
-  a SLIM one, no room for name triples or session identity, and no field distinguishing a tool call
-  from an agent-to-agent message. See [`slim-mediation.md`](slim-mediation.md).
+- **Payload-kind classification.** The contract now distinguishes its mediation **transport** and
+  carries SLIM addressing (`ioc-scaling-enforcement-proxy-02j.5`), but it still needs an explicit
+  classification for a tool call versus an agent-to-agent message. That is separate from transport:
+  either kind can ride over HTTP or SLIM. See [`slim-mediation.md`](slim-mediation.md).
 
 **One requirement was already settled and must be honored here:** the submitted-item message
 **carries trajectory context, attached CF-side** — the proxy submits what it mediated and never
