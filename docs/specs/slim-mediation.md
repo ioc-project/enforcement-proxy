@@ -118,22 +118,16 @@ W3C `traceparent` rides in **SLIM message metadata** rather than HTTP headers; t
 [decision 0003](../decisions/0003-traceparent-propagation-in-scope.md) — preserve, create at
 ingress, forward, write to the record — are otherwise unchanged.
 
-The Enforcement Proxy's chosen `mediation_item_id` proposal would have the mediator mint one
-transport-neutral ID for each relayed SLIM message or RPC. It would travel in the Enforcement submit
-and matching `TraceItem`, as on HTTP, and identify that exact item for CF's reference-only lookup.
-It remains pending CF agreement. A SLIM session, channel, trace, or episode can each cover more than
-one mediated item, so none can substitute for this proposed item key.
-
-For group L9 traffic the **`message.episode` URN is complementary correlation context**, because an
-episode spans several messages and several participants; it is not an item key. Carry both: the
-trace ID ties hops together across transports, the episode URN ties an L9 episode together within
-one. Both belong on the `TraceItem` emitted over [`tracing-contract.md`](tracing-contract.md) and in the
+For group L9 traffic the **`message.episode` URN is the better correlation key**, because an episode
+spans several messages and several participants. Carry both: the trace ID ties hops together across
+transports, the episode URN ties an L9 episode together within one. Both belong on the `TraceItem`
+emitted over [`tracing-contract.md`](tracing-contract.md) and in the
 [request log](request-log.md).
 
-## Proposed contract inputs
+## What the submitted item must carry
 
-Proposed inputs to [`enforcement-contract.md`](enforcement-contract.md). They still require CF
-acceptance before `ioc.cf.enforcement.v1` carries them across the six implementations:
+Consequences for [`enforcement-contract.md`](enforcement-contract.md), since `ioc.cf.enforcement.v1` is now implemented
+six times:
 
 - A **transport discriminator**, so a CE can tell an HTTP-borne item from a SLIM-borne one.
 - **SLIM addressing** — the source and destination name triples, the session identity, and the
