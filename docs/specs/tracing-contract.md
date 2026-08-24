@@ -71,9 +71,12 @@ the Enforcement contract ([decision 0001](../decisions/0001-mediation-and-dispos
   ([decision 0003](../decisions/0003-traceparent-propagation-in-scope.md), amended by
   [0010](../decisions/0010-slim-mediation-endpoint-flavor.md)).
 
-A `TraceItem` is expected to carry, at minimum, the W3C trace and span IDs, the item kind
-(`L9 message` or `tool call`), source and destination, the trace class, the operating model, and the
-`Disposition` that was applied — the same correlating spine as the
+A `TraceItem` is expected to carry, at minimum, the W3C trace and span IDs, the item kind (`L9
+message` or `tool call`), source and destination, the trace class, the operating model, and the
+`Disposition` that was applied. The Enforcement Proxy's chosen `mediation_item_id` proposal would
+add an item key minted once by the mediating component, which CF could use to resolve the
+reference-only Enforcement submit if it agrees. Trace/span IDs remain the trajectory correlation
+keys. This is the same correlating spine as the
 [request log](request-log.md), which is the local record of the same event.
 
 ## Not yet specified

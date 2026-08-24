@@ -9,6 +9,7 @@ the proxy changed.
 | Field | Description |
 |-------|-------------|
 | Trace ID | From the W3C `traceparent` (preserved or created at ingress, from HTTP headers or SLIM message metadata). Ties hops together into a trajectory. |
+| Mediation item ID *(proposed)* | Opaque, globally unique ID that the mediating component would mint once for this exact message or tool call if CF accepts `mediation_item_id`. The same value would appear in the CF submit and `TraceItem`; it would identify the item awaiting a disposition, rather than the wider trace. |
 | Episode URN | Present on L9 traffic: the L9 `message.episode`. Ties the messages of one episode together, across participants, where a per-hop trace ID cannot. |
 | Source | Where the item came from. On SLIM, the source name triple. |
 | Destination | The intended upstream. On SLIM, the destination name triple, plus the channel name for group traffic. |

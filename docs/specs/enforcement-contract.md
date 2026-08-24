@@ -76,7 +76,9 @@ answered: **a reference.** The call is **proto, not REST** (one IDL across the t
 [decision 0011](../decisions/0011-enforcement-submit-is-reference-only-blocking-and-proto-first.md),
 which closes `ioc-scaling-enforcement-proxy-2my.2`.
 
-**Request:**
+**Request:** The fields settled on 2026-08-12 are the original identity fields through
+`trace_id`. `mediation_item_id` is the Enforcement Proxy's proposed extension under review; it must
+not be read as an accepted CF contract field until CF agrees to it.
 
 ```
 {
@@ -86,7 +88,8 @@ which closes `ioc-scaling-enforcement-proxy-2my.2`.
     "mas_id":               UUID4,
     "source_agent_id":      str,
     "destination_agent_id": str,
-    "trace_id":             UUID4 | str
+    "trace_id":             UUID4 | str,
+    "mediation_item_id":    UUID7           // proposed
   }
 }
 ```
@@ -107,6 +110,26 @@ the same thing across T3s, not only when calling CF. `trace_id` is the join key,
 be able to **observe** it in order to coordinate spans, which couples this contract to
 [`tracing-contract.md`](tracing-contract.md).
 
+### Item-level correlation *(the proxy's chosen proposal for `-2my.3`; pending CF agreement)*
+
+`trace_id` identifies a conversation, not the one message or tool call whose delivery the proxy is
+holding open. The Enforcement Proxy's chosen proposal is to add an opaque **`mediation_item_id`**
+for every mediated item. If CF agrees, the mediating component would mint it **once**, after
+identifying the complete item, and use that same value in both the blocking `GetDisposition` request
+and the corresponding `TraceItem` sent to CF ingestion.
+
+- The proposed `mediation_item_id` is an opaque, globally unique **UUIDv7**. It is not derived from
+  a trace ID or payload content. A retry for the same mediated item reuses its ID; a different item
+  receives a new one.
+- CF would need to index the ingested item by this value and resolve the reference in
+  `GetDisposition` against it. That is the acceptance condition, not an implemented behavior.
+- `trace_id` and `span_id` remain tracing correlation: they answer *which trace and operation* the
+  item belongs to. Neither replaces `mediation_item_id`.
+
+If accepted, this would remove ambiguity in a multi-span turn without depending on a particular
+tracing implementation. It would **not** solve the separate ingestion-order problem: CF would still
+need the `TraceItem` indexed before it could resolve a reference-only submit (`-2my.4`).
+
 **Timeout: TBD, and it budgets the whole CF round-trip.** CASA's verdict latency is the input we can
 get a number for, but since
 [decision 0015](../decisions/0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md) the
@@ -121,9 +144,9 @@ vocabulary either: it became the **RPC name**. The wire form is gRPC `ioc.cf.enf
 
 ## Still open after 0011
 
-- **Item-level correlation.** `trace_id` names a trace; the proxy blocks on **one** message or tool
-  call within it. Without a `span_id`, a message identifier, or the L9 `message.episode` URN, the
-  reference identifies a conversation rather than the item awaiting a verdict.
+- **CF agreement on `mediation_item_id`.** The proxy has selected the proposed key above, but CF
+  must agree that it identifies the exact submitted item before `GetDisposition` uses it. That
+  review is the remaining acceptance condition for `-2my.3`.
 - **The ingestion race, now on the critical path.** A reference-only submit on a blocking call
   requires the content to have reached CF ingestion *first*, while
   [`enforcement-rules.md`](enforcement-rules.md) step 5 makes the trace emit asynchronous and forbids

@@ -16,7 +16,8 @@ For every mediated item:
 2. **Submit** through the Enforcing CF APIs. Since
    [decision 0011](../decisions/0011-enforcement-submit-is-reference-only-blocking-and-proto-first.md)
    the submit is **reference-only** — workspace, MAS, source and destination agent, and trace ID —
-   so it identifies the mediated item rather than carrying it. The proxy does not enrich it from
+   so it identifies the mediated item rather than carrying it. The proposed `mediation_item_id`
+   extension would identify one exact item within that trace once CF accepts it. The proxy does not enrich it from
    fabric state: CF resolves content from what it has ingested, attaches trajectory context
    server-side before a CE sees it, and Cognition Store findings reach the decision through the CEs.
 3. **Receive a `Disposition`.** The call is **blocking**, on a timeout that budgets the whole **CF**
