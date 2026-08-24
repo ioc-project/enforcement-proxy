@@ -100,6 +100,12 @@ separate decision.
 
 ## Still open
 
+- **How CF obtains decision content for a reference-only enforcement request.** `TraceItem` is
+  intentionally metadata-only: it carries no request body, tool arguments, or other decision
+  content. Sending it earlier, concurrently, or waiting for its acknowledgement cannot make that
+  content available to `GetDisposition`. CF must identify a distinct protected content source, or
+  the Enforcement contract must change; that decision belongs to
+  `ioc-scaling-enforcement-proxy-2my.2` / `ioc-scaling-enforcement-proxy-2my.4`, not this contract.
 - **Where OTel spans are mapped** onto the contract in the white-box model
   (`ioc-scaling-enforcement-proxy-4hf`).
 

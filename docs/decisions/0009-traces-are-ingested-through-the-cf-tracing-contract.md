@@ -86,6 +86,12 @@ from a status pointer, so existing references still resolve.
   **CF attaches trajectory context server-side** before a CE sees the submitted item. The proxy gains
   no read surface, `-m5z` is closed, and the requirement moves into
   [`../specs/enforcement-contract.md`](../specs/enforcement-contract.md).
+- **Tracing is not a decision-content plane.** `TraceItem` intentionally excludes request bodies,
+  tool arguments, and other content a Cognition Engine would judge. A reference-only
+  `GetDisposition` cannot resolve that content merely by waiting for a `TraceItem`; CF must name a
+  distinct protected content source or the Enforcement contract must carry the required envelope.
+  This is an Enforcement-contract decision (`ioc-scaling-enforcement-proxy-2my.2` /
+  `ioc-scaling-enforcement-proxy-2my.4`), not a reason to make tracing synchronous or content-bearing.
 - **Trace completeness stays a measured KPI, retargeted at CF** and still reported separately per
   operating model — see [`../charter.md`](../charter.md).
 - **The `3dz` epic is rescoped** from *OXP integration* to *CF trace ingestion*, and specifying
