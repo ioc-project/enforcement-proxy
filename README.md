@@ -14,8 +14,8 @@ does. Read [`docs/charter.md`](docs/charter.md) for the full argument.
 ## Current status
 
 **Pre-implementation.** The repository holds the high-level component structure (skeleton folders with
-READMEs), the full [`docs/`](docs/README.md) set, and a Beads-backed roadmap. There is no proxy
-implementation, API contract, test suite, or deployment manifest yet.
+READMEs), the full [`docs/`](docs/README.md) set, a Beads-backed roadmap, and the versioned
+`ioc.cf.tracing.v1` outbound contract. There is no proxy implementation or deployment manifest yet.
 
 The dated commitment is a **working prototype and demo of end-to-end enforcement on a Kubernetes MAS
 on 2026-12-15** — see [`docs/roadmap.md`](docs/roadmap.md).

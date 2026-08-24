@@ -1,7 +1,8 @@
 # Spec — The Tracing contract and `ioc.cf.tracing.v1`
 
-Pointer-spec for how the proxy gets traces into the fabric. The byte-level contract is committed
-with the proto sources when the API lands.
+Pointer-spec for how the proxy gets traces into the fabric. The byte-level contract is
+[`tracing.proto`](../../backend/api/spec/proto/ioc/cf/tracing/v1/tracing.proto); this page defines
+its delivery and privacy semantics.
 
 ## Two contracts, one counterparty
 
@@ -46,14 +47,15 @@ Both operating models terminate at this contract
 | **White-box** | the instrumented MAS application, via an OpenTelemetry-based SDK | OTel spans mapped onto `TraceItem` — the mapping point is open (`ioc-scaling-enforcement-proxy-4hf`) |
 | **Black-box** | the proxy itself, via the eBPF propagator, the Envoy HTTP filter, the Wasm `traceparent` injector, or Cilium | emitted natively as `TraceItem` |
 
-Neither path carries a disposition. These components propagate and observe; the decision comes over
-the Enforcement contract ([decision 0001](../decisions/0001-mediation-and-disposition-at-the-mas-boundary.md)).
+Neither path carries a **Disposition message** or decides. A trace may record the final applied
+outcome after mediation; the decision itself comes over the Enforcement contract
+([decision 0001](../decisions/0001-mediation-and-disposition-at-the-mas-boundary.md)).
 
 ## `ioc.cf.tracing.v1` at a glance
 
 - Versioned proto package **`ioc.cf.tracing.v1`**, committed so every flavor and any future emitter
   generates or vendors the same contract.
-- Core calls, mirroring `ioc.cf.enforcement.v1`'s shape:
+- Service **`Tracing`**, with core calls mirroring `ioc.cf.enforcement.v1`'s shape:
   - **`Ingest(stream TraceItem) → IngestAck`** — the hot path.
   - **`GetInfo() → IngestCapabilities`** — capability and metadata discovery, including which trace
     classes and item kinds an ingestion endpoint accepts.
@@ -71,22 +73,33 @@ the Enforcement contract ([decision 0001](../decisions/0001-mediation-and-dispos
   ([decision 0003](../decisions/0003-traceparent-propagation-in-scope.md), amended by
   [0010](../decisions/0010-slim-mediation-endpoint-flavor.md)).
 
-A `TraceItem` is expected to carry, at minimum, the W3C trace and span IDs, the item kind (`L9
-message` or `tool call`), source and destination, the trace class, the operating model, and the
-`Disposition` that was applied. The Enforcement Proxy's chosen `mediation_item_id` proposal would
-add an item key minted once by the mediating component, which CF could use to resolve the
-reference-only Enforcement submit if it agrees. Trace/span IDs remain the trajectory correlation
-keys. This is the same correlating spine as the
+A `TraceItem` contains a stable `trace_item_id` (UUIDv7) for deduplicating a retry, W3C trace/span
+context, timestamp, trace class, item kind, opaque source and destination references, transport and
+route, optional L9 episode and proposed mediation-item IDs, operating model, and optional
+`applied_outcome`. The outcome records the action that actually took effect, the upstream effect,
+an optional machine-readable reason code, and whether it came from CF or a configured degradation.
+It is evidence, not a second decision channel.
+
+`mediation_item_id` remains absent until CF accepts that separate Enforcement-contract proposal.
+Trace/span IDs remain trajectory correlation keys. This is the same correlating spine as the
 [request log](request-log.md), which is the local record of the same event.
 
-## Not yet specified
+No `TraceItem` may carry a request body, headers, tool arguments, raw reason text, CE-chain detail,
+or arbitrary OTel attributes. Those are local/audit concerns; the OTel-to-item mapping remains a
+separate decision.
 
-- **The `TraceItem` message shape**, including how much submitted-item content travels with it and
-  what must be redacted before it leaves the workload.
-- **Streaming, batching, acknowledgement, and backpressure semantics.**
-- **Behavior when ingestion is unavailable.** Emission must never block the enforcement path, so the
-  choice is between buffering, dropping with a counter, or degrading — and whichever is chosen has
-  to be visible in the trace-completeness KPI rather than hidden by it.
+## Delivery semantics
+
+- An `Ingest` call is a **finite client stream**: the emitter sends a bounded batch, closes the send
+  stream, then receives one `IngestAck`.
+- `IngestAck` lists accepted item IDs and typed rejections. A retry reuses the same `trace_item_id`;
+  only a `temporary_failure` rejection is retryable.
+- Emission is asynchronous and never gates enforcement. Queue capacity, retention, and backoff are
+  implementation concerns, but any permanent loss must contribute to the per-operating-model trace
+  completeness KPI.
+
+## Still open
+
 - **Where OTel spans are mapped** onto the contract in the white-box model
   (`ioc-scaling-enforcement-proxy-4hf`).
 
@@ -100,7 +113,7 @@ implemented **six times** — specifying it late means sixfold rework.
 
 ## Where it lives
 
-The proto and generated adapter live with the backend API surface — see
+The proto and generated Go/Python stubs live with the backend API surface — see
 [`../../backend/api/README.md`](../../backend/api/README.md). Emitters live with the components that
 produce traces: [`../../backend/bpf/`](../../backend/bpf/README.md),
 [`../../wasm/`](../../wasm/README.md), and [`../../sdk/`](../../sdk/README.md).

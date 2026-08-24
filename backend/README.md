@@ -4,9 +4,9 @@ The core of the enforcement proxy: a CE-agnostic sidecar proxy plus its control
 plane. This is where mediation, applying the `Disposition`, request logging, trace
 correlation, and Kubernetes integration live.
 
-> **Status:** structure only. This folder currently holds high-level READMEs that
-> describe the intended layout mirrored from the legacy `ioc-proxy` project. No Go
-> source or build manifests exist yet.
+> **Status:** the versioned `ioc.cf.tracing.v1` contract, generated stubs, and Go
+> module exist. The enforcement core, BFF, persistence and deployment code remain
+> structure only.
 
 ## Role
 

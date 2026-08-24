@@ -2,17 +2,15 @@
 
 The API contracts and generated code for the proxy.
 
-> **Status:** structure only. Mirrored from legacy `ioc-proxy`; no source yet.
+> **Status:** the outbound CF Tracing contract is versioned here. The proxy-owned
+> admin, aggregator, and Explorer API surface is still structure only.
 
 ## Role
 
-- **`spec/`** — Protocol Buffer sources (`ioc/proxy/v1alpha1`) defining the proxy and
-  propagator services; the contract of record. **This is not a third fabric contract.** It is the
-  proxy's own inbound admin/propagator surface — the "two contracts, both with CF, and no third"
-  claim counts *outbound fabric* contracts, of which there are exactly two, below.
-- **`server/`** — generated gRPC + grpc-gateway (REST) stubs. **Do not edit** — regenerate
-  from `spec/` via `scripts/`.
-- **`client/`** — generated REST client SDK (its own Go module).
+- **`spec/`** — Protocol Buffer sources. The `ioc.cf.*` packages are outbound fabric contracts;
+  `ioc.proxy.*` will later define the proxy's own inbound admin and Explorer surface.
+- **`server/`** — generated Go protobuf and gRPC stubs. **Do not edit** — regenerate from `spec/`.
+- **`client/`** — reserved for the future generated REST client SDK, once the proxy-owned API exists.
 
 Both Cognition Fabric contracts live with the API surface:
 
@@ -22,7 +20,18 @@ Both Cognition Fabric contracts live with the API surface:
   ([ADR 0015](../../docs/decisions/0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md)).
   See [`../pkg/README.md`](../pkg/README.md) and
   [`../../docs/specs/enforcement-contract.md`](../../docs/specs/enforcement-contract.md).
-- **`ioc.cf.tracing.v1`** — the Tracing contract (`Ingest` / `GetInfo`), the emit-only path into CF
+- **`ioc.cf.tracing.v1`** — the `Tracing` contract (`Ingest` / `GetInfo`), the emit-only path into CF
   ingestion; see
   [`../../docs/specs/tracing-contract.md`](../../docs/specs/tracing-contract.md) and
   [ADR 0009](../../docs/decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md).
+
+## Generation
+
+From the repository root, run:
+
+```bash
+make proto
+```
+
+The Docker generator pins Buf and the Go code generators, writes Go stubs to `backend/api/server/`,
+and writes Python stubs to `sdk/python/`. Run `make proto-lint` before changing a contract.

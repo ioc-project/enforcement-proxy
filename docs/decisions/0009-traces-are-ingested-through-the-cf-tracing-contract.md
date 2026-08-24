@@ -55,9 +55,9 @@ both:
   the Wasm injector, and Cilium — the mechanism 0002 established, unchanged — and white-box
   instrumentation through the OpenTelemetry-based SDK both land at CF ingestion
   ([0008](0008-white-box-and-black-box-operating-models.md)).
-- **The Tracing contract never carries a disposition.** The one-decision-point property from
-  [0001](0001-mediation-and-disposition-at-the-mas-boundary.md) and 0002 is unaffected: these
-  components still do not decide.
+- **The Tracing contract never carries a `Disposition` message or decides.** It may record the
+  final applied outcome as evidence after mediation; the one-decision-point property from
+  [0001](0001-mediation-and-disposition-at-the-mas-boundary.md) and 0002 is unaffected.
 
 0002 is **superseded rather than amended in place** because its destination claim is in its title
 and in its decision text. Its mechanism claim survives here intact; its file is kept unedited apart

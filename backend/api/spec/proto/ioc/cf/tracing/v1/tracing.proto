@@ -1,0 +1,159 @@
+// Copyright 2026 Cisco Systems, Inc. and its affiliates
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+syntax = "proto3";
+
+package ioc.cf.tracing.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/api/server/ioc/cf/tracing/v1;tracingv1";
+
+// Tracing receives correlated observations for CF ingestion. It is emit-only:
+// callers receive acknowledgement but never trajectory data or decisions.
+service Tracing {
+  // Ingest accepts one finite batch of trace items. The caller closes its send
+  // stream before CF returns an acknowledgement for that batch.
+  rpc Ingest(stream TraceItem) returns (IngestAck);
+
+  // GetInfo reports the trace classes and item kinds an ingestion endpoint
+  // accepts. It does not expose trajectories or other fabric state.
+  rpc GetInfo(GetInfoRequest) returns (IngestCapabilities);
+}
+
+message GetInfoRequest {}
+
+// TraceItem is one emitted observation. It carries correlation and applied
+// outcome metadata only; it never carries a request body, headers, tool
+// arguments, CE-chain detail, or a decision request.
+message TraceItem {
+  // Stable UUIDv7 used to deduplicate retries of this exact emitted item.
+  string trace_item_id = 1;
+  TraceContext trace_context = 2;
+  google.protobuf.Timestamp observed_at = 3;
+  TraceClass trace_class = 4;
+  ItemKind item_kind = 5;
+  EndpointRef source = 6;
+  EndpointRef destination = 7;
+  TransportContext transport = 8;
+  optional string episode_urn = 9;
+  OperatingModel operating_model = 10;
+  // Proposed correlation key. It is absent until CF accepts mediation-item
+  // correlation on the separate Enforcement contract.
+  optional string mediation_item_id = 11;
+  AppliedOutcome applied_outcome = 12;
+}
+
+// TraceContext preserves the correlation fields from W3C traceparent.
+message TraceContext {
+  // Lowercase 32-hex-character W3C trace ID.
+  string trace_id = 1;
+  // Lowercase 16-hex-character W3C span ID for this observation.
+  string span_id = 2;
+  optional string parent_span_id = 3;
+  bool sampled = 4;
+}
+
+// EndpointRef is intentionally opaque. Its referenced identity is interpreted
+// by the stated transport and can represent either HTTP or SLIM addressing.
+message EndpointRef {
+  string reference = 1;
+}
+
+message TransportContext {
+  TransportKind kind = 1;
+  optional string protocol = 2;
+  optional string route = 3;
+}
+
+enum TraceClass {
+  TRACE_CLASS_UNSPECIFIED = 0;
+  TRACE_CLASS_LLM = 1;
+  TRACE_CLASS_TOOL_CALL = 2;
+  TRACE_CLASS_USER_INTERACTION = 3;
+  TRACE_CLASS_L9_INTERACTION = 4;
+}
+
+enum ItemKind {
+  ITEM_KIND_UNSPECIFIED = 0;
+  ITEM_KIND_LLM_CALL = 1;
+  ITEM_KIND_TOOL_CALL = 2;
+  ITEM_KIND_USER_INTERACTION = 3;
+  ITEM_KIND_L9_MESSAGE = 4;
+}
+
+enum TransportKind {
+  TRANSPORT_KIND_UNSPECIFIED = 0;
+  TRANSPORT_KIND_HTTP = 1;
+  TRANSPORT_KIND_SLIM = 2;
+}
+
+enum OperatingModel {
+  OPERATING_MODEL_UNSPECIFIED = 0;
+  OPERATING_MODEL_WHITE_BOX = 1;
+  OPERATING_MODEL_BLACK_BOX = 2;
+}
+
+// AppliedOutcome records the observed effect after mediation. It does not ask
+// CF for a decision and must not be used as a decision channel.
+message AppliedOutcome {
+  OutcomeAction action = 1;
+  UpstreamEffect upstream_effect = 2;
+  optional string reason_code = 3;
+  OutcomeSource source = 4;
+}
+
+enum OutcomeAction {
+  OUTCOME_ACTION_UNSPECIFIED = 0;
+  OUTCOME_ACTION_ALLOW = 1;
+  OUTCOME_ACTION_BLOCK = 2;
+  // Deferred in the initial delivery but reserved for a compatible future.
+  OUTCOME_ACTION_MODIFY = 3;
+  OUTCOME_ACTION_INJECT = 4;
+}
+
+enum UpstreamEffect {
+  UPSTREAM_EFFECT_UNSPECIFIED = 0;
+  UPSTREAM_EFFECT_FORWARDED = 1;
+  UPSTREAM_EFFECT_NOT_FORWARDED = 2;
+}
+
+enum OutcomeSource {
+  OUTCOME_SOURCE_UNSPECIFIED = 0;
+  OUTCOME_SOURCE_CF_DISPOSITION = 1;
+  OUTCOME_SOURCE_CONFIGURED_DEGRADATION = 2;
+}
+
+message IngestAck {
+  repeated string accepted_trace_item_ids = 1;
+  repeated IngestRejection rejected = 2;
+}
+
+message IngestRejection {
+  string trace_item_id = 1;
+  IngestRejectionCode code = 2;
+}
+
+enum IngestRejectionCode {
+  INGEST_REJECTION_CODE_UNSPECIFIED = 0;
+  INGEST_REJECTION_CODE_INVALID_ARGUMENT = 1;
+  INGEST_REJECTION_CODE_UNSUPPORTED = 2;
+  INGEST_REJECTION_CODE_TEMPORARY_FAILURE = 3;
+}
+
+message IngestCapabilities {
+  repeated TraceClass accepted_trace_classes = 1;
+  repeated ItemKind accepted_item_kinds = 2;
+  uint32 max_items_per_stream = 3;
+}

@@ -3,8 +3,8 @@
 Two things live here: the **interceptor SDK** — a first-class mediation data path — and the
 generated client stubs for the proxy and Cognition Fabric contracts.
 
-> **Status:** structure only. High-level README mirrored from the legacy `ioc-proxy`
-> project (which shipped generated Python gRPC stubs). No source yet.
+> **Status:** the interceptor implementation remains structure only, but generated Python gRPC
+> stubs for `ioc.cf.tracing.v1` are versioned here.
 
 ## Role
 
@@ -39,7 +39,9 @@ Its limits are stated plainly rather than hidden:
 - Typed clients for the proxy/propagator and for both fabric contracts — `ioc.cf.enforcement.v1` (the
   Enforcement contract the proxy calls CF with) and `ioc.cf.tracing.v1` (the emit-only Tracing contract) —
   without depending on the proxy's build.
-- Language stubs are **generated** from `backend/api`; treat generated code as do-not-edit.
+- Language stubs are **generated** from `backend/api`; treat generated code as do-not-edit. The
+  current generated output is the Go/Python client surface for `ioc.cf.tracing.v1`; the proxy's own
+  Explorer client follows when its admin API is specified.
 
 ## Tech direction (from legacy)
 

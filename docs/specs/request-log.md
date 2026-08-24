@@ -37,8 +37,8 @@ the proxy changed.
   aggregator.
 - Records are a primary signal source for **cognitive observability**, and must be emitted in both
   operating models. The record is the *local* form; the same event reaches the fabric as a
-  `TraceItem` over the [Tracing contract](tracing-contract.md), sharing the trace ID. The two must
-  not disagree.
+  `TraceItem` over the [Tracing contract](tracing-contract.md), sharing the trace ID and matching
+  applied outcome. The trace carries no submitted/applied forms or other sensitive local evidence.
 
 ## Coverage boundary
 

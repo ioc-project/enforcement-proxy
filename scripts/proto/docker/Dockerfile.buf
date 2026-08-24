@@ -1,0 +1,23 @@
+FROM golang:1.25-alpine3.22 AS golang
+
+FROM python:3.13-alpine
+
+ARG BUF_VERSION="1.71.0"
+
+RUN apk add --no-cache ca-certificates curl git
+
+COPY --from=golang /go /go
+COPY --from=golang /usr/local/go /usr/local/go
+
+ENV GOPATH=/go
+ENV PATH=/go/bin:/usr/local/go/bin:$PATH
+
+RUN curl -sSL \
+    "https://github.com/bufbuild/buf/releases/download/v${BUF_VERSION}/buf-$(uname -s)-$(uname -m)" \
+    -o /usr/local/bin/buf && \
+    chmod +x /usr/local/bin/buf
+
+RUN go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.11 && \
+    go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.5.1
+
+WORKDIR /workspace
