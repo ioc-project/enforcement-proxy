@@ -32,7 +32,7 @@ ones they replace rather than editing history.
 | [0012](0012-the-proxy-only-applies-it-never-decides-locally.md) | The proxy only applies; it never decides locally | Accepted — 2026-08-12, resolves disagreement `x3h`; latency framing amended by [0015](0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md) 2026-08-14 |
 | [0013](0013-allow-block-first-modify-and-inject-deferred.md) | `allow` and `block` first; `modify` and `inject` are deferred, not dropped | Accepted — 2026-08-12, re-targets 0001 and the charter |
 | [0014](0014-the-enforcement-contract-is-named-for-cf-not-the-cognition-engine.md) | The Enforcement contract is named for CF, not the Cognition Engine — `ioc.ce.v1` → `ioc.cf.enforcement.v1`, `Evaluate` → `GetDisposition` | Accepted — 2026-08-13, supersedes the naming in 0004, 0005, 0009, 0011 |
-| [0015](0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md) | CF orchestrates the Cognition Engine chain, not the proxy | Accepted — 2026-08-13, supersedes 0004 on orchestration, amends the latency framing in 0001 and 0012 (2026-08-14); **pending CF confirmation** (`-4mm`) |
+| [0015](0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md) | CF orchestrates the Cognition Engine chain, not the proxy | Accepted — 2026-08-13, supersedes 0004 on orchestration, amends the latency framing in 0001 and 0012 (2026-08-14); **confirmed by CF 2026-08-24** (`-4mm` closed) |
 | [0016](0016-december-carries-three-flavors-and-the-ebpf-trace-path.md) | December carries three flavors — sidecar+Envoy, container supervisor, SLIM — plus the eBPF trace path; Cilium holds January, the interceptor SDK unscheduled | Accepted — 2026-08-14, re-targets the flavor sequencing in the charter, roadmap and architecture; settles `-98p` |
 
 ## Superseded
@@ -67,8 +67,11 @@ name. `ioc.ce.v1` and `Evaluate` survive in 0004, 0005, 0007, 0010, 0011 and 001
 record; 0009's contract table was amended in place instead, because it is cited elsewhere as canonical.
 [**0015**](0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md) supersedes 0004's *"chain
 orchestration … stay proxy-side"* and its CE fail-mode consequence: CF dials the Cognition Engines, so
-the proxy holds no CE connection, registry or chain. 0015 is **decided pending CF confirmation** — if CF
-answers differently it is superseded, not amended.
+the proxy holds no CE connection, registry or chain. 0015 was **decided pending CF confirmation**, and
+**CF confirmed it on 2026-08-24**: the Cognition Fabric Node owns CE orchestration, including sequencing
+when a workflow calls for it. The superseding branch is closed — the retirements stand, and the
+proxy-side chain does not come back. Beads `-4mm` closed; two things CF did not settle stay open on
+their own beads (the deciding CE's identity on `-2my.1`, `GetInfo`'s aggregate semantics on `-4t7`).
 
 **0001** gained status pointers on 2026-08-13. It is the ADR most people read first, and three later
 decisions act on it: [0012](0012-the-proxy-only-applies-it-never-decides-locally.md) settled the local

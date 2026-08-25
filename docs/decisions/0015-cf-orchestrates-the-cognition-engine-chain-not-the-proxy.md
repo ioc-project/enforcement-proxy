@@ -3,7 +3,8 @@
 **Status:** Accepted — 2026-08-13. **Supersedes**
 [0004](0004-cognition-engine-is-an-out-of-process-grpc-service.md) on chain orchestration and on the CE
 fail-mode; 0004's process-boundary and polyglot rationale stands.
-**Decided pending CF confirmation** — see *The caveat* below.
+**Confirmed by CF 2026-08-24** — the caveat below is discharged, and this ADR stands as Accepted
+outright. See *The caveat, and CF's answer*.
 · **Consequences carried through** 2026-08-14: the latency-framing bullet below named only
 `slim-mediation.md`, but the single-CE framing it corrects also sat in the charter (design constraint
 and the latency KPI), [`../specs/enforcement-rules.md`](../specs/enforcement-rules.md) step 3,
@@ -58,18 +59,39 @@ contract; nothing in this repo is their extension point.
 What 0004 keeps: a **CE is still a standalone out-of-process gRPC service**, still polyglot, still
 independently released. That was never the disputed part — only who dials it.
 
-## The caveat
+## The caveat, and CF's answer
 
-This resolves the contradiction in favour of 0011 because 0011 is newer, more specific, and was agreed
-with the CF team lead — but **CF has not confirmed that it owns chain orchestration.** The inference is
-strong (a reference-only submit leaves the proxy nothing to orchestrate with) and it is still an
-inference. It is recorded here rather than left open because every downstream artifact — the proto, the
-apply path, the six flavors, the Helm charts — needs one answer to build against, and a proxy-side chain
-is the more expensive thing to build speculatively.
+*Recorded as written on 2026-08-13, and kept because it is the record of what this ADR was inferred
+from:* this resolves the contradiction in favour of 0011 because 0011 is newer, more specific, and was
+agreed with the CF team lead — but **CF has not confirmed that it owns chain orchestration.** The
+inference is strong (a reference-only submit leaves the proxy nothing to orchestrate with) and it is
+still an inference. It is recorded here rather than left open because every downstream artifact — the
+proto, the apply path, the six flavors, the Helm charts — needs one answer to build against, and a
+proxy-side chain is the more expensive thing to build speculatively. Tracked as a P1 follow-up
+(`-4mm`). **If CF answers differently, this ADR is superseded, not amended** — the proxy-side machinery
+would have to come back, and the reasoning above should be re-read rather than patched.
 
-Tracked as a P1 follow-up. **If CF answers differently, this ADR is superseded, not amended** — the
-proxy-side machinery would have to come back, and the reasoning above should be re-read rather than
-patched.
+**CF answered yes on 2026-08-24, and the caveat is discharged** (`-4mm` closed). In CF's words: the
+**Cognition Fabric Node (CFN) owns the orchestration of Cognition Engines** — when a request from the
+MAS arrives at CFN and the workflow entails invoking one or more Cognition Engines **in a specific
+order (sequencing)**, that workflow is handled by CFN. That is the *Decision* section above, including
+the ordering half of it, which was the part the proxy-side chain existed to do. The superseding branch
+is closed: the retirements stand, and nothing comes back.
+
+Two things CF's answer did **not** settle, both already carried as separate open work rather than as
+caveats on this ADR:
+
+- the **deciding CE's identity** on the `Disposition` — the first *Consequence* below. CF owning the
+  fan-out is what makes CF the only party that can supply it, so the answer sharpens the requirement
+  instead of removing it; it lands as a required field on `-2my.1`.
+- **`GetInfo`'s aggregate semantics** (`-4t7`). "CFN owns orchestration" implies `GetInfo` describes
+  CF's aggregate capability across the CEs behind it, but not what that response actually says.
+
+CF's phrasing also notes that orchestration is **workflow-dependent** — sequencing happens when the
+workflow calls for it. Nothing in the proxy turns on that: the proxy sees one `GetDisposition` call and
+one `Disposition` whether CF consulted one CE or ordered five. It matters only to the latency framing in
+the *Consequences* below, where CF's internal fan-out is a budget we do not control and cannot bound
+from our side.
 
 ## Consequences
 
