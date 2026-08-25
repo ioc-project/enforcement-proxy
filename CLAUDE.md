@@ -113,9 +113,10 @@ ingests this repo. The roadmap lives in Beads — `bd ready` / [`docs/roadmap.md
   the proxy calls. (ADR 0014, 2026-08-13; supersedes the naming in 0004, 0005, 0009, 0011.)
 - ~~"the proxy dials a Cognition Engine"~~ / ~~"chain orchestration stays proxy-side"~~ → the proxy
   holds **no CE connection, no CE registry, and no CE chain**. It calls one CF endpoint and applies one
-  `Disposition`; **CF** selects, invokes and aggregates the CEs. A CE author generates against CF's
-  contract, not ours. (ADR 0015, 2026-08-13; supersedes ADR 0004 on orchestration — and note 0015 is
-  **decided pending CF confirmation**.)
+  `Disposition`; **CF** selects, invokes, orders and aggregates the CEs. A CE author generates against
+  CF's contract, not ours. (ADR 0015, 2026-08-13; supersedes ADR 0004 on orchestration. **CF confirmed
+  this on 2026-08-24** — the Cognition Fabric Node owns CE orchestration, sequencing included; 0015 is
+  no longer provisional and `-4mm` is closed.)
 
 ## Conventions & Patterns
 
