@@ -1,0 +1,82 @@
+// Package request holds the transport-neutral audit record domain model.
+package request
+
+import "time"
+
+type Action string
+
+// ActionModify and ActionInject remain explicit so a future CF enum expansion
+// cannot be silently treated as allow or block. Modify requires a versioned
+// replacement body or patch; inject requires messages, ordering/causality and
+// fabric-origin attribution. The proxy never infers or invents those fields.
+const (
+	ActionUnspecified Action = "unspecified"
+	ActionAllow       Action = "allow"
+	ActionBlock       Action = "block"
+	ActionModify      Action = "modify"
+	ActionInject      Action = "inject"
+)
+
+type Outcome string
+
+const (
+	OutcomeUnspecified Outcome = "unspecified"
+	OutcomeAllowed     Outcome = "allowed"
+	OutcomeBlocked     Outcome = "blocked"
+	OutcomeDegraded    Outcome = "degraded"
+	OutcomeUnsupported Outcome = "unsupported"
+)
+
+type UpstreamState string
+
+const (
+	UpstreamNotCalled UpstreamState = "not_called"
+	UpstreamAttempted UpstreamState = "attempted"
+	UpstreamCompleted UpstreamState = "completed"
+)
+
+type CapturedForm struct {
+	ContentType       string
+	Body              []byte
+	Truncated         bool
+	Redacted          bool
+	OriginalBodyBytes int64
+}
+type Record struct {
+	ID                  string
+	RecordedAt          time.Time
+	TraceID             string
+	MediationItemID     string
+	EpisodeURN          string
+	MASID               string
+	SourceAgentID       string
+	DestinationAgentID  string
+	Protocol            string
+	Route               string
+	ItemKind            string
+	OperatingModel      string
+	SubmittedForm       CapturedForm
+	ReturnedDisposition Action
+	AppliedOutcome      Outcome
+	DispositionReason   string
+	DecidingCFIdentity  string
+	DegradationReason   string
+	UpstreamInvocation  UpstreamState
+}
+type Query struct {
+	TraceID, SourceAgentID, DestinationAgentID string
+	Disposition                                Action
+	Outcome                                    Outcome
+	PageSize                                   int
+	Offset                                     int
+}
+type Page struct {
+	Records    []Record
+	NextOffset int
+	Total      int64
+}
+type FilterOption struct {
+	Value string
+	Count int64
+}
+type Filters struct{ SourceAgents, DestinationAgents, Dispositions, Outcomes []FilterOption }
