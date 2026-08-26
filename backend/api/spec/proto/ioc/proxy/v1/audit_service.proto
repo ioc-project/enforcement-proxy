@@ -1,0 +1,105 @@
+syntax = "proto3";
+
+package ioc.proxy.v1;
+
+import "google/api/annotations.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/api/server/ioc/proxy/v1;proxyv1";
+
+// AuditService is proxy-owned and read-only. It is not a CF contract.
+service AuditService {
+  rpc ListAuditRecords(ListAuditRecordsRequest) returns (AuditRecordPage) {
+    option (google.api.http) = {get: "/v1/audit-records"};
+  }
+  rpc GetAuditRecord(GetAuditRecordRequest) returns (AuditRecord) {
+    option (google.api.http) = {get: "/v1/audit-records/{audit_record_id}"};
+  }
+  rpc ListAuditFilters(ListAuditFiltersRequest) returns (AuditFilters) {
+    option (google.api.http) = {get: "/v1/audit-records/filters"};
+  }
+}
+
+enum DispositionAction {
+  DISPOSITION_ACTION_UNSPECIFIED = 0;
+  DISPOSITION_ACTION_ALLOW = 1;
+  DISPOSITION_ACTION_BLOCK = 2;
+  DISPOSITION_ACTION_MODIFY = 3;
+  DISPOSITION_ACTION_INJECT = 4;
+}
+
+enum AppliedOutcome {
+  APPLIED_OUTCOME_UNSPECIFIED = 0;
+  APPLIED_OUTCOME_ALLOWED = 1;
+  APPLIED_OUTCOME_BLOCKED = 2;
+  APPLIED_OUTCOME_DEGRADED = 3;
+  APPLIED_OUTCOME_UNSUPPORTED = 4;
+}
+
+enum UpstreamInvocationState {
+  UPSTREAM_INVOCATION_STATE_UNSPECIFIED = 0;
+  UPSTREAM_INVOCATION_STATE_NOT_CALLED = 1;
+  UPSTREAM_INVOCATION_STATE_ATTEMPTED = 2;
+  UPSTREAM_INVOCATION_STATE_COMPLETED = 3;
+}
+
+message CapturedForm {
+  string content_type = 1;
+  bytes body = 2;
+  bool truncated = 3;
+  bool redacted = 4;
+  int64 original_body_bytes = 5;
+}
+
+// AuditRecord is the canonical proxy-local evidence record for one mediated item.
+message AuditRecord {
+  string audit_record_id = 1;
+  google.protobuf.Timestamp recorded_at = 2;
+  string trace_id = 3;
+  string mediation_item_id = 4;
+  string episode_urn = 5;
+  string mas_id = 6;
+  string source_agent_id = 7;
+  string destination_agent_id = 8;
+  string protocol = 9;
+  string route = 10;
+  string item_kind = 11;
+  string operating_model = 12;
+  CapturedForm submitted_form = 13;
+  DispositionAction returned_disposition = 14;
+  AppliedOutcome applied_outcome = 15;
+  string disposition_reason = 16;
+  string deciding_cf_identity = 17;
+  string degradation_reason = 18;
+  UpstreamInvocationState upstream_invocation = 19;
+  // Reserved, optional extension slots. Current CF replies carry no content contract.
+  optional CapturedForm modified_form = 20;
+  repeated CapturedForm injected_forms = 21;
+}
+
+message ListAuditRecordsRequest {
+  int32 page_size = 1;
+  string page_token = 2;
+  string trace_id = 3;
+  string source_agent_id = 4;
+  string destination_agent_id = 5;
+  DispositionAction disposition = 6;
+  AppliedOutcome outcome = 7;
+}
+
+message AuditRecordPage {
+  repeated AuditRecord records = 1;
+  string next_page_token = 2;
+  int64 total_size = 3;
+}
+
+message GetAuditRecordRequest { string audit_record_id = 1; }
+message ListAuditFiltersRequest {}
+
+message AuditFilterOption { string value = 1; int64 count = 2; }
+message AuditFilters {
+  repeated AuditFilterOption source_agents = 1;
+  repeated AuditFilterOption destination_agents = 2;
+  repeated AuditFilterOption dispositions = 3;
+  repeated AuditFilterOption outcomes = 4;
+}

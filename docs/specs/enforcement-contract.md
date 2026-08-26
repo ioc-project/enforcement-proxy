@@ -199,3 +199,12 @@ against **CF's** contract, not ours
 Note the agreed request and response above are written as **JSON** for readability; the contract of
 record is proto ([decision 0011](../decisions/0011-enforcement-submit-is-reference-only-blocking-and-proto-first.md)),
 and translating them into IDL is part of `ioc-scaling-enforcement-proxy-2my.1`.
+
+## Current proxy integration boundary
+
+The proxy consumes the published CF Go stub at its resolved pseudo-version and sends only the fields
+that stub currently publishes: `mas_id`, source and destination agent IDs, and `trace_id`. It sends no
+`workspace_id`, `mediation_item_id`, `extra`, headers, body or tool arguments. A CF failure, timeout,
+or pre-application audit persistence failure is fail-closed in this implementation. This establishes
+the local enforcement/audit path without claiming that the still-open reference-resolution and item
+correlation work has been solved.

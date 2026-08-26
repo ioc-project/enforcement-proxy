@@ -2,7 +2,8 @@
 
 Private packages (not importable outside this module). The bulk of the proxy's behavior.
 
-> **Status:** structure only. Mirrored from legacy `ioc-proxy`; no source yet.
+> **Status:** mediation, audit persistence, standalone, filter boundary and read-only BFF packages
+> are implemented. The L9/tool metadata provider is deliberately an extension point, not a parser.
 
 ## Packages (from legacy)
 

@@ -2,7 +2,8 @@
 
 Public / reusable packages — the parts other services and CE authors may import.
 
-> **Status:** structure only. Mirrored from legacy `ioc-proxy`; no source yet.
+> **Status:** `cfenforcement` and `db` are implemented. CF stubs are consumed from CF's pinned
+> module rather than copied into this repository.
 
 ## Packages (from legacy)
 

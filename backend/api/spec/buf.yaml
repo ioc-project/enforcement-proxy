@@ -1,0 +1,18 @@
+version: v2
+modules:
+  - path: proto
+    name: buf.build/cisco-eti/ioc-scaling-enforcement-proxy
+deps:
+  - buf.build/googleapis/googleapis
+lint:
+  use:
+    - STANDARD
+  ignore_only:
+    # AuditRecord and its page/filter projections are shared read models, not
+    # RPC-specific wrappers; the proxy BFF deliberately exposes the canonical
+    # AuditRecord generated type at its boundary.
+    RPC_RESPONSE_STANDARD_NAME:
+      - proto/ioc/proxy/v1/audit_service.proto
+breaking:
+  use:
+    - FILE

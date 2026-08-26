@@ -4,9 +4,9 @@ The core of the enforcement proxy: a CE-agnostic sidecar proxy plus its control
 plane. This is where mediation, applying the `Disposition`, request logging, trace
 correlation, and Kubernetes integration live.
 
-> **Status:** structure only. This folder currently holds high-level READMEs that
-> describe the intended layout mirrored from the legacy `ioc-proxy` project. No Go
-> source or build manifests exist yet.
+> **Status:** enforcement foundation. The Go module contains the CF client, audit store,
+> BFF and a configured HTTP harness. L9/tool-call classification, tracing emit and the
+> remaining deployment flavors are intentionally pending their specifications.
 
 ## Role
 
@@ -15,7 +15,8 @@ correlation, and Kubernetes integration live.
   (`allow` / `block`; `modify` / `inject` deferred by
   [ADR 0013](../docs/decisions/0013-allow-block-first-modify-and-inject-deferred.md)). Runs as an
   Envoy Go HTTP filter (`.so`) or
-  as a standalone Go reverse proxy — the latter both for local development and, wrapped in
+  as a standalone Go reverse proxy — currently an explicitly configured HTTP development harness,
+  not a claim that arbitrary HTTP is L9/tool traffic — and, wrapped in
   a PID-1 process supervisor, as the **container-supervisor flavor**'s entrypoint. Shares one
   mediation abstraction with the eBPF, Cilium, container-supervisor, and interceptor-SDK flavors
   ([ADR 0007](../docs/decisions/0007-deployment-flavors.md)).
@@ -26,8 +27,8 @@ correlation, and Kubernetes integration live.
   `Disposition`. There is no CE chain here: **CF** selects, invokes and aggregates the Cognition
   Engines ([ADR 0015](../docs/decisions/0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md)),
   and the proxy holds no CE connection, registry or chain.
-- **Trace emit** — the `ioc.cf.tracing.v1` emitter that pushes a correlated `TraceItem`
-  into CF ingestion, asynchronously, off the enforcement path.
+- **Trace emit (target, not in this foundation)** — a future `ioc.cf.tracing.v1` emitter will
+  push correlated `TraceItem`s into CF ingestion asynchronously, off the enforcement path.
 - **BFF** — a backend-for-frontend that adapts captured records/metrics/traces for the
   explorer UI.
 

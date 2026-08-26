@@ -107,3 +107,10 @@ not ([0012](../decisions/0012-the-proxy-only-applies-it-never-decides-locally.md
 Until the contract lands, implementations should treat the loop above as its shape and stub the
 message types. See [`enforcement-contract.md`](enforcement-contract.md) for the Enforcement contract and
 [`tracing-contract.md`](tracing-contract.md) for the Tracing contract behind step 5.
+
+## HTTP harness boundary
+
+Until the L9/tool-call schema exists, the standalone HTTP adapter only mediates explicitly configured
+paths with caller-supplied `MediationMetadata`. Unconfigured HTTP passes through and no generic HTTP
+request is named an L9 message or tool call. This preserves the data-plane loop without inventing a
+classification contract; a future official adapter supplies that metadata.

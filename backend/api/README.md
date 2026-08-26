@@ -2,11 +2,12 @@
 
 The API contracts and generated code for the proxy.
 
-> **Status:** structure only. Mirrored from legacy `ioc-proxy`; no source yet.
+> **Status:** `AuditRecord v1` source proto, Buf configuration and generated Go/gRPC/gateway stubs
+> are present. The proxy-owned API remains separate from CF's outbound enforcement contract.
 
 ## Role
 
-- **`spec/`** — Protocol Buffer sources (`ioc/proxy/v1alpha1`) defining the proxy and
+- **`spec/`** — Protocol Buffer sources (`ioc/proxy/v1`) defining the proxy and
   propagator services; the contract of record. **This is not a third fabric contract.** It is the
   proxy's own inbound admin/propagator surface — the "two contracts, both with CF, and no third"
   claim counts *outbound fabric* contracts, of which there are exactly two, below.

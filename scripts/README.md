@@ -2,8 +2,8 @@
 
 Developer tooling and automation helpers.
 
-> **Status:** structure only. High-level README mirrored from the legacy `ioc-proxy`
-> project. No scripts yet.
+> **Status:** the Docker-backed Buf generation script and documentation/Beads validation scripts are
+> present. Deployment and flavor-specific automation remains future work.
 
 ## Role
 

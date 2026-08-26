@@ -24,8 +24,10 @@ the Cognition Store. It does **not** send traces to OXP, and OXP is **not** a de
 (ADR 0009).
 
 Keep the central argument sharp: without this proxy, CASA and Detective Investigations can observe a
-MAS but cannot change what it does. Status is **pre-implementation**: documentation and structure
-only, no shipping code.
+MAS but cannot change what it does. Status is **enforcement foundation in progress**: the
+proxy-owned AuditRecord API, PostgreSQL audit store, CF enforcement client, read-only BFF, and an
+explicitly configured HTTP development harness exist. Do not claim L9/tool-call classification,
+tracing emit, real Envoy ABI integration, or the remaining deployment flavors.
 
 ## Sources
 
@@ -166,5 +168,6 @@ industry-standard terms unless project-specific.
 
 - Agent/tooling folders: `.claude/`, `.codex/`, `.agents/`, `.beads/hooks/`.
 - Managed Beads blocks in `AGENTS.md` / `CLAUDE.md`.
-- Structure-only component READMEs under `backend/`, `frontend/`, `wasm/`, `sdk/`, `deployments/`,
-  and `scripts/`; do not describe them as implemented code.
+- Target-only component READMEs under `frontend/`, `wasm/`, `sdk/`, and `backend/bpf/`; do not
+  describe their target roles as implemented code. Treat `backend/`, `deployments/`, and `scripts/`
+  as the enforcement-foundation implementation and preserve its explicit scope boundaries.

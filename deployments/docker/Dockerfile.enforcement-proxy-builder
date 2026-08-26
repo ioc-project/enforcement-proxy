@@ -1,0 +1,28 @@
+# syntax=docker/dockerfile:1.7
+FROM golang:1.25-alpine3.22 AS build
+RUN apk add --no-cache git
+ENV GOPRIVATE=github.com/cisco-eti/* GONOSUMDB=github.com/cisco-eti/*
+RUN git config --global url."git@github.com:".insteadOf "https://github.com/"
+WORKDIR /src
+COPY backend/go.mod backend/go.sum* ./backend/
+WORKDIR /src/backend
+# Private CF dependency access is forwarded ephemerally by BuildKit. No token
+# or private key is copied into the image layers.
+RUN --mount=type=ssh go mod download
+WORKDIR /src
+COPY backend ./backend
+WORKDIR /src/backend
+RUN mkdir -p /out && \
+    CGO_ENABLED=0 GOOS=linux go build -o /out/ioc-proxy-standalone ./cmd/ioc-proxy-standalone && \
+    CGO_ENABLED=0 GOOS=linux go build -o /out/ioc-proxy-operator ./cmd/ioc-proxy-operator && \
+    go test ./...
+
+FROM gcr.io/distroless/static-debian12:nonroot AS operator
+COPY --from=build /out/ioc-proxy-operator /ioc-proxy-operator
+USER nonroot:nonroot
+ENTRYPOINT ["/ioc-proxy-operator"]
+
+FROM gcr.io/distroless/static-debian12:nonroot AS standalone
+COPY --from=build /out/ioc-proxy-standalone /ioc-proxy-standalone
+USER nonroot:nonroot
+ENTRYPOINT ["/ioc-proxy-standalone"]

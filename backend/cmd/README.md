@@ -2,7 +2,9 @@
 
 Binary entry points. Each subdirectory is a `main` package / deployable command.
 
-> **Status:** structure only. Mirrored from legacy `ioc-proxy`; no source yet.
+> **Status:** standalone, operator/BFF and sidecar-core module entrypoints exist. The HTTP harness
+> is configured metadata-only until the L9/tool adapter is specified; the concrete Envoy ABI binding
+> remains dependent on the Envoy development environment.
 
 ## Commands (from legacy)
 

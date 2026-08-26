@@ -40,6 +40,19 @@ the proxy changed.
   `TraceItem` over the [Tracing contract](tracing-contract.md), sharing the trace ID. The two must
   not disagree.
 
+## First enforcement foundation
+
+`AuditRecord` is the proxy-owned, versioned API record under `backend/api/spec`; its generated
+gRPC/gateway types are the BFF boundary. `RequestRecord` is only the matching domain and PostgreSQL
+representation, not another wire contract. The first implementation persists bounded, redacted local
+submitted content, never sends that content to CF, and exposes read-only list, filter and detail
+queries through the operator BFF. It applies only `allow` and `block`; `modify` and `inject` are
+recorded as recognized-but-unsupported until CF publishes a versioned content-bearing disposition.
+
+The current CF response cannot supply a reason, deciding-CE identity, modified body or injected
+messages, so those fields remain present and empty rather than inferred. Tracing emit and the
+reference-only ingestion/correlation gaps remain outside this foundation.
+
 ## Coverage boundary
 
 The log describes items that **traversed the proxy**. It must not be read as a claim about traffic

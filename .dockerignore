@@ -1,0 +1,5 @@
+.git
+.beads
+**/.DS_Store
+backend/cmd/ioc-sidecar-core/*.so
+backend/cmd/ioc-sidecar-core/*.h

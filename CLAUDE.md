@@ -146,8 +146,13 @@ ingests this repo. The roadmap lives in Beads — `bd ready` / [`docs/roadmap.md
 
 ## Build & Test
 
-No build system exists yet — pre-implementation. The contract gates the code: specify the
-Enforcement contract (`-2my.1`), then bootstrap the backend Go module and Envoy filter skeleton
-(`-qmp.1`). `-x3h` (may the proxy ever decide locally?) was **settled 2026-08-12** by ADR 0012 — it
-may not — so `-2my.1` is now the head of the critical path. Run `bd ready` rather than assuming this
-order is current.
+```bash
+make build          # go build ./... across all backend packages
+make test           # go test ./... (postgres integration needs TEST_POSTGRES_DSN)
+make proto-generate # regenerate Go stubs + gateway from proto; run before committing API changes
+make proto-lint     # buf lint (requires ioc-enforcement-proxy-buf:dev image built by proto-generate)
+make sidecar-build  # CGO c-shared .so for the Envoy filter; artifact is gitignored
+make run-dev        # postgres + BFF operator only (no --profile proxy); needs SSH agent for Docker build
+```
+
+Run `bd ready` for current task order.

@@ -1,0 +1,76 @@
+# Local foundation only. CF remains an external, read-only dependency.
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ioc_enforcement_proxy
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${IOC_DEV_POSTGRES_PASSWORD:?set IOC_DEV_POSTGRES_PASSWORD before starting the local stack}
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ioc_enforcement_proxy"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+    volumes:
+      - enforcement-postgres:/var/lib/postgresql/data
+
+  operator:
+    build:
+      context: ../..
+      dockerfile: deployments/docker/Dockerfile.enforcement-proxy-builder
+      target: operator
+      ssh: [default]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_USERNAME: postgres
+      DB_PASSWORD: ${IOC_DEV_POSTGRES_PASSWORD:?set IOC_DEV_POSTGRES_PASSWORD before starting the local stack}
+      DB_NAME: ioc_enforcement_proxy
+      BFF_GRPC_ADDRESS: :8081
+      BFF_HTTP_ADDRESS: :8082
+    ports:
+      - "8081:8081"
+      - "8082:8082"
+
+  standalone:
+    profiles: [proxy]
+    build:
+      context: ../..
+      dockerfile: deployments/docker/Dockerfile.enforcement-proxy-builder
+      target: standalone
+      ssh: [default]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_USERNAME: postgres
+      DB_PASSWORD: ${IOC_DEV_POSTGRES_PASSWORD:?set IOC_DEV_POSTGRES_PASSWORD before starting the local stack}
+      DB_NAME: ioc_enforcement_proxy
+      STANDALONE_LISTEN_ADDRESS: :8080
+      UPSTREAM_URL: ${UPSTREAM_URL:-http://host.docker.internal:8088}
+      CF_ENFORCEMENT_ADDRESS: ${CF_ENFORCEMENT_ADDRESS:-host.docker.internal:9003}
+      CF_ENFORCEMENT_ALLOW_PLAINTEXT: ${CF_ENFORCEMENT_ALLOW_PLAINTEXT:-true}
+      CF_ENFORCEMENT_TIMEOUT: ${CF_ENFORCEMENT_TIMEOUT:-2s}
+      MAS_ID: ${MAS_ID:-00000000-0000-0000-0000-000000000000}
+      SOURCE_AGENT_ID: ${SOURCE_AGENT_ID:-dev-source-agent}
+      DESTINATION_AGENT_ID: ${DESTINATION_AGENT_ID:-dev-destination-agent}
+      OPERATING_MODEL: ${OPERATING_MODEL:-black-box}
+      MEDIATED_HTTP_PATHS: ${MEDIATED_HTTP_PATHS:-/enforcement-harness}
+      MEDIATION_ITEM_KIND: ${MEDIATION_ITEM_KIND:-http-harness}
+      ENFORCEMENT_FAILURE_POSTURE: ${ENFORCEMENT_FAILURE_POSTURE:-fail-closed}
+      MAX_MEDIATED_BODY_BYTES: ${MAX_MEDIATED_BODY_BYTES:-10485760}
+      AUDIT_CAPTURE_MAX_BYTES: ${AUDIT_CAPTURE_MAX_BYTES:-65536}
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    ports:
+      - "8080:8080"
+
+volumes:
+  enforcement-postgres:

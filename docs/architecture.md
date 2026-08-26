@@ -207,11 +207,12 @@ topology, its constraints, how white-box and black-box behave *within* it specif
 non-bypassability claim is. It groups the six ADR-0007 flavors into **five** headings, because eBPF
 is not treated here as a standalone sixth path — see the callout immediately below.
 
-**Convention used below.** The repository is pre-implementation everywhere (see
-[Progress against architecture](#progress-against-architecture)), so "today" cannot mean "running
-in production." Here, **today** means what the architecture of record — the ADRs and specs —
-currently specifies as the mechanism; **target** means specified but contingent on an unresolved
-spike, disagreement, or undecided design choice. Neither word implies code exists yet.
+**Convention used below.** The repository has a narrow enforcement foundation — an explicitly
+configured HTTP harness, CF enforcement client, audit persistence, and read-only BFF — but not
+production-ready implementations of the six flavors. Here, **today** means what the architecture of
+record — the ADRs and specs — currently specifies as the mechanism; **target** means specified but
+contingent on an unresolved spike, disagreement, or undecided design choice. Neither word claims that
+the corresponding flavor is implemented.
 
 ### eBPF: an addition, never a requirement
 
@@ -614,10 +615,11 @@ MAS path and feeds the fabric.
 
 ## Progress against architecture
 
-**Status: pre-implementation.** The repository holds component structure and documentation only —
-no source, build manifests, or deployment manifests yet. Component skeletons under `backend/`,
-`frontend/`, `wasm/`, `sdk/`, `deployments/`, and `scripts/` each carry a README describing intended
-role.
+**Status: enforcement foundation in progress.** The repository contains a Go module, proxy-owned
+AuditRecord API, PostgreSQL audit store, CF enforcement client, read-only BFF, Docker builder and
+Compose foundation, and an explicitly configured HTTP development harness. It does not yet claim
+L9/tool-call classification, tracing emit, a concrete Envoy ABI integration, or the remaining
+deployment flavors.
 
 Live progress is not maintained in this architecture page. Generate roadmap state from Beads in
 [`roadmap.md`](roadmap.md), summarize current health in [`status.md`](status.md), and track current
@@ -649,4 +651,5 @@ non-bypassability in gray-box MAS, and Cilium mediation scope.
 | `deployments/` | Helm, Docker, minikube manifests; the Cilium flavor; container-supervisor base images and compose examples; the SLIM endpoint's deployment and control-plane configuration |
 | `scripts/` | Proto codegen and cluster helpers |
 
-Each folder holds a README describing its intended contents. All are structure-only today.
+The enforcement foundation is implemented under `backend/`, `deployments/`, and `scripts/`; the
+remaining folders describe target components and deployment flavors.

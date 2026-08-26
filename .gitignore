@@ -5,3 +5,10 @@
 __pycache__/
 .beads-credential-key
 .beads/proxieddb/
+
+# Local runtime configuration
+.env
+
+# Sidecar build artifacts (make sidecar-build)
+*.so
+*.h

@@ -2,8 +2,16 @@
 
 Everything needed to deploy the enforcement proxy stack to a cluster.
 
-> **Status:** structure only. High-level README mirrored from the legacy `ioc-proxy`
-> project. No charts or manifests yet.
+> **Status:** the reproducible backend builder Dockerfile is present. Cluster charts, manifests and
+> flavor-specific packaging remain outside the enforcement foundation.
+
+## Local enforcement foundation
+
+[`compose/enforcement-foundation.yaml`](compose/enforcement-foundation.yaml) starts only PostgreSQL
+and the proxy-owned operator/BFF. `make run-dev` exposes gRPC on `8081` and the read-only gateway on
+`8082`. `make run-dev-proxy` additionally starts the standalone HTTP harness on `8080`; CF and the
+upstream remain external addresses supplied through environment variables. The compose file never
+builds, configures or simulates CFN.
 
 ## Role
 

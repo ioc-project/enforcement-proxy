@@ -13,12 +13,107 @@ does. Read [`docs/charter.md`](docs/charter.md) for the full argument.
 
 ## Current status
 
-**Pre-implementation.** The repository holds the high-level component structure (skeleton folders with
-READMEs), the full [`docs/`](docs/README.md) set, and a Beads-backed roadmap. There is no proxy
-implementation, API contract, test suite, or deployment manifest yet.
+**Enforcement foundation in progress.** The repository now contains the proxy-owned AuditRecord API,
+PostgreSQL audit store, CF enforcement client, read-only BFF, and an explicitly configured HTTP
+development harness. It does **not** yet claim L9/tool-call classification, tracing emit, or the
+other deployment flavors; those require their respective contracts and adapters.
 
 The dated commitment is a **working prototype and demo of end-to-end enforcement on a Kubernetes MAS
 on 2026-12-15** — see [`docs/roadmap.md`](docs/roadmap.md).
+
+## Run it
+
+The current runnable surface is the **enforcement foundation**: PostgreSQL, the
+operator/audit BFF, and an explicitly configured HTTP standalone harness. CFN and
+the mediated MAS/upstream are external dependencies; this repository does not start
+or simulate them.
+
+### Development: local Go process
+
+Prerequisites: Go `1.25.9`, PostgreSQL, and a reachable CFN enforcement endpoint.
+Create your local configuration from the tracked example; never commit the copied
+file.
+
+```bash
+cp backend/.env.sample backend/.env
+set -a
+source backend/.env
+set +a
+cd backend
+go run ./cmd/ioc-proxy-standalone
+```
+
+For this mode, set a unique `DB_PASSWORD` in the copied `backend/.env`, set
+`CF_ENFORCEMENT_ADDRESS` to the CFN gRPC address, and set `UPSTREAM_URL` to the MAS
+service. The sample intentionally permits plaintext CF traffic for local development
+only.
+
+### Development: Docker Compose
+
+The operator plus PostgreSQL:
+
+Set `IOC_DEV_POSTGRES_PASSWORD` in your shell or in an ignored `.env` file at the repository root; Docker Compose loads that file automatically.
+
+```bash
+read -rs IOC_DEV_POSTGRES_PASSWORD
+export IOC_DEV_POSTGRES_PASSWORD
+make run-dev
+```
+
+The same stack plus the standalone HTTP harness on `:8080`:
+
+```bash
+read -rs IOC_DEV_POSTGRES_PASSWORD
+export IOC_DEV_POSTGRES_PASSWORD
+CF_ENFORCEMENT_ADDRESS=host.docker.internal:9003 \
+UPSTREAM_URL=http://host.docker.internal:8088 \
+make run-dev-proxy
+```
+
+The Compose development defaults use plaintext CF traffic. Stop the local stack with:
+
+```bash
+make run-dev-down
+```
+
+If you created the local PostgreSQL volume before changing its password, reset that development-only volume before restarting. This deletes its local audit records:
+
+```bash
+docker compose -f deployments/compose/enforcement-foundation.yaml down -v
+```
+
+### Build and production configuration
+
+Production deployment manifests are not shipped yet. Build the current images with
+BuildKit SSH forwarding, which is required only to download the private CFN Go
+module:
+
+```bash
+docker build --ssh default \
+  --target standalone \
+  -f deployments/docker/Dockerfile.enforcement-proxy-builder \
+  -t ioc-enforcement-proxy-standalone:dev .
+
+docker build --ssh default \
+  --target operator \
+  -f deployments/docker/Dockerfile.enforcement-proxy-builder \
+  -t ioc-enforcement-proxy-operator:dev .
+```
+
+Before deploying either image, provide `IOC_REQUEST_STORE_DSN`,
+`CF_ENFORCEMENT_ADDRESS`, `MAS_ID`, `SOURCE_AGENT_ID`,
+`DESTINATION_AGENT_ID`, `MEDIATED_HTTP_PATHS`, and `UPSTREAM_URL` through your
+deployment configuration. Set `CF_ENFORCEMENT_ALLOW_PLAINTEXT=false`; the current
+client then uses TLS with the workload's system trust store. Custom CA and mTLS
+configuration are not exposed through environment variables yet, so do not claim
+those production modes are configured until they are implemented.
+
+Run the available checks before building or opening a PR:
+
+```bash
+make test
+make build
+```
 
 ## Architecture direction
 
@@ -65,7 +160,8 @@ on 2026-12-15** — see [`docs/roadmap.md`](docs/roadmap.md).
 
 - `backend/`, `frontend/`, `wasm/`, `sdk/` (the interceptor SDK data path), `deployments/` (including
   the Cilium flavor and the container-supervisor images), `scripts/` — the main software components.
-  Each has a README describing its intended role; all are structure-only today. Start with
+  The enforcement foundation is implemented under `backend/`, `deployments/`, and `scripts/`;
+  the remaining component READMEs describe target work. Start with
   [`backend/README.md`](backend/README.md).
 - [`docs/`](docs/README.md) — charter, architecture, roadmap, specs, decisions, and the rest of the
   required template set.
