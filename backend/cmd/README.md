@@ -2,14 +2,14 @@
 
 Binary entry points. Each subdirectory is a `main` package / deployable command.
 
-> **Status:** structure only. Mirrored from legacy `ioc-proxy`; no source yet.
+> **Status:** `ioc-proxy-controller` exists as the read-only audit service. CF client modules are exercised
+> from tests until a mediating component owns their runtime lifecycle. The remaining entries are target architecture.
 
 ## Commands (from legacy)
 
 | Command | Role |
 |---------|------|
-| `ioc-proxy-standalone` | Plain Go HTTP reverse-proxy data plane for local dev (no Envoy). |
-| `ioc-proxy-operator` | Kubernetes operator + aggregation server (composition root); watches CRDs, discovers MAS ports, serves the aggregator API. |
+| `ioc-proxy-controller` | AuditRecord BFF composition root: PostgreSQL-backed gRPC and read-only HTTP gateway. |
 | `ioc-ebpf-propagator` | Host eBPF W3C `traceparent` propagator — the black-box trace path into CF ingestion; applies no disposition (requires a recent kernel). |
 | `ioc-sidecar-core` | Envoy Go HTTP filter shared library (`ioc_sidecar_core.so`) — buffers the mediated item, submits it, and applies the `Disposition`. |
 | `ioc-sidecar-debug` | Dev-only ext_proc debug sidecar. |

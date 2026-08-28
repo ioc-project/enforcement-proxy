@@ -2,8 +2,9 @@
 
 Developer tooling and automation helpers.
 
-> **Status:** structure only. High-level README mirrored from the legacy `ioc-proxy`
-> project. No scripts yet.
+> **Status:** Buf generation plus documentation consistency scripts are present. They generate the
+> AuditRecord contracts and preserve the external CF client boundary; deployment and flavor-specific
+> automation remains target work.
 
 ## Role
 

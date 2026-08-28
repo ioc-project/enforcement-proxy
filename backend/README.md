@@ -4,13 +4,17 @@ The core of the enforcement proxy: a CE-agnostic sidecar proxy plus its control
 plane. This is where mediation, applying the `Disposition`, request logging, trace
 correlation, and Kubernetes integration live.
 
-> **Status:** structure only. This folder currently holds high-level READMEs that
-> describe the intended layout mirrored from the legacy `ioc-proxy` project. No Go
-> source or build manifests exist yet.
+> **Status:** the initial implementation contains the AuditRecord domain/store/BFF and a minimal CF
+> enforcement client service. The data-plane, tracing, eBPF and Kubernetes-controller descriptions below
+> remain target architecture mirrored from `ioc-proxy`; they are not runnable in this branch.
+
+The implemented runtime is `ioc-proxy-controller`, which owns PostgreSQL-backed AuditRecord queries.
+`cfenforcement` and `core/enforcement` are reusable modules for a future mediating component to
+connect to CF; neither is currently composed into a runtime process.
 
 ## Role
 
-- **Data plane** — **mediate** in-scope MAS traffic: buffer each L9 message or tool
+- **Data plane (target)** — **mediate** in-scope MAS traffic: buffer each L9 message or tool
   call, submit it to the Enforcing CF APIs, and **apply the returned `Disposition`**
   (`allow` / `block`; `modify` / `inject` deferred by
   [ADR 0013](../docs/decisions/0013-allow-block-first-modify-and-inject-deferred.md)). Runs as an
@@ -19,17 +23,16 @@ correlation, and Kubernetes integration live.
   a PID-1 process supervisor, as the **container-supervisor flavor**'s entrypoint. Shares one
   mediation abstraction with the eBPF, Cilium, container-supervisor, and interceptor-SDK flavors
   ([ADR 0007](../docs/decisions/0007-deployment-flavors.md)).
-- **Control plane** — a Kubernetes operator that discovers MAS application ports,
+- **Control plane (target)** — a Kubernetes operator that discovers MAS application ports,
   injects the sidecar/EnvoyFilter, and serves an aggregator API for captured records.
-- **Enforcement client** — submits each mediated item **to CF** over the
-  `ioc.cf.enforcement.v1` gRPC contract (`Enforcement.GetDisposition`) and applies the returned
-  `Disposition`. There is no CE chain here: **CF** selects, invokes and aggregates the Cognition
+- **Enforcement client (implemented)** — submits a reference-only request **to CF** over the
+  `ioc.cf.enforcement.v1` gRPC contract (`Enforcement.GetDisposition`) and returns only `allow` or
+  `block`. It does not mediate or apply traffic. There is no CE chain here: **CF** selects, invokes and aggregates the Cognition
   Engines ([ADR 0015](../docs/decisions/0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md)),
   and the proxy holds no CE connection, registry or chain.
-- **Trace emit** — the `ioc.cf.tracing.v1` emitter that pushes a correlated `TraceItem`
+- **Trace emit (target)** — the `ioc.cf.tracing.v1` emitter that pushes a correlated `TraceItem`
   into CF ingestion, asynchronously, off the enforcement path.
-- **BFF** — a backend-for-frontend that adapts captured records/metrics/traces for the
-  explorer UI.
+- **BFF (implemented)** — read-only AuditRecord queries over gRPC and grpc-gateway HTTP.
 
 ## Enforcement invariant
 
@@ -53,8 +56,8 @@ The proxy has **two outbound contracts and no fabric read path** — see
 | Subdir | Role |
 |--------|------|
 | [`api/`](api/README.md) | Protobuf/gRPC + grpc-gateway (REST) contracts and generated stubs; REST client SDK. |
-| [`cmd/`](cmd/README.md) | Binary entry points (standalone proxy, operator/aggregator, eBPF propagator, Envoy sidecar filter, debug sidecar). |
-| [`internal/`](internal/README.md) | Private packages: CE chain, filter adapter, standalone data plane, operator controllers, BFF, domain/config/utils. |
+| [`cmd/`](cmd/README.md) | Implemented audit BFF; proxy/sidecar commands remain target architecture. |
+| [`internal/`](internal/README.md) | Implemented audit/BFF/enforcement modules; filter, standalone data plane and Kubernetes controllers remain target architecture. |
 | [`pkg/`](pkg/README.md) | Public/reusable packages: the `ioc.cf.enforcement.v1` gRPC client, eBPF loader, shared infra. |
 | [`bpf/`](bpf/README.md) | eBPF C sources for trace-context propagation and process discovery — the black-box trace path (read-only tree; applies no disposition). |
 

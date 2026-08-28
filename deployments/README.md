@@ -2,8 +2,16 @@
 
 Everything needed to deploy the enforcement proxy stack to a cluster.
 
-> **Status:** structure only. High-level README mirrored from the legacy `ioc-proxy`
-> project. No charts or manifests yet.
+> **Status:** the reproducible backend builder and local Compose foundation are present. Cluster
+> charts, mediation/data-plane packaging and flavor-specific manifests remain target architecture.
+
+## Local foundation
+
+[`compose/enforcement-foundation.yaml`](compose/enforcement-foundation.yaml) starts only PostgreSQL
+and `ioc-proxy-controller`, exposing audit gRPC on `8081` and its read-only gateway on `8082`.
+It never starts, configures or simulates CF; the reusable CF client is exercised by tests until a
+mediating component owns its runtime connection. Building the local image needs an SSH agent authorised for the private
+CF Go module (`SSH_AUTH_SOCK` must be available to Docker BuildKit).
 
 ## Role
 
@@ -16,7 +24,7 @@ Everything needed to deploy the enforcement proxy stack to a cluster.
   epic, not a variant of the eBPF path; whether it can mediate L7 L9 messages or only propagate
   traces is the open question its spike exists to answer
   (`ioc-scaling-enforcement-proxy-gxf`, [ADR 0007](../docs/decisions/0007-deployment-flavors.md)).
-- **Docker images** for the operator, explorer UI (nginx), and supporting services.
+- **Docker images** for BFF, explorer UI (nginx), and supporting services.
 - **The container-supervisor flavor** — the supervisor base image and the entrypoint guidance for
   rebasing an agent image onto it, plus compose examples for a MAS running **without Kubernetes**.
   The supervisor runs as PID 1, spawns the original container command as its child, and mediates it;

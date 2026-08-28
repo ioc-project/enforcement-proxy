@@ -2,11 +2,16 @@
 
 The API contracts and generated code for the proxy.
 
-> **Status:** structure only. Mirrored from legacy `ioc-proxy`; no source yet.
+> **Status:** `AuditRecord v1` source proto, Buf configuration and generated Go/gRPC/gateway stubs
+> are present. `EnforcementService` stays reserved in the proto but has no registered server in this
+> foundation; the HTTP gateway remains audit read-only.
+
+`ioc-proxy-controller` serves `AuditService`. CF enforcement remains an external contract consumed through
+the reusable client module; a future mediating component may implement the reserved proxy boundary.
 
 ## Role
 
-- **`spec/`** — Protocol Buffer sources (`ioc/proxy/v1alpha1`) defining the proxy and
+- **`spec/`** — Protocol Buffer sources (`ioc/proxy/v1`) defining the proxy and
   propagator services; the contract of record. **This is not a third fabric contract.** It is the
   proxy's own inbound admin/propagator surface — the "two contracts, both with CF, and no third"
   claim counts *outbound fabric* contracts, of which there are exactly two, below.
@@ -14,7 +19,7 @@ The API contracts and generated code for the proxy.
   from `spec/` via `scripts/`.
 - **`client/`** — generated REST client SDK (its own Go module).
 
-Both Cognition Fabric contracts live with the API surface:
+The proxy consumes the following Cognition Fabric contracts as external dependencies:
 
 - **`ioc.cf.enforcement.v1`** — the Enforcement contract, service `Enforcement`
   (`GetDisposition` / `GetInfo`) — the contract the proxy **calls CF** with; CF calls the Cognition

@@ -13,12 +13,21 @@ does. Read [`docs/charter.md`](docs/charter.md) for the full argument.
 
 ## Current status
 
-**Pre-implementation.** The repository holds the high-level component structure (skeleton folders with
-READMEs), the full [`docs/`](docs/README.md) set, and a Beads-backed roadmap. There is no proxy
-implementation, API contract, test suite, or deployment manifest yet.
+**Initial client and audit foundation.** The runnable implementation is intentionally narrow: a
+proxy-owned `AuditRecord` API with PostgreSQL persistence and read-only BFF, plus reusable Go modules
+that call CF's published Enforcement API. They support only the reference-only
+`allow` / `block` decision lookup. It does not mediate traffic, apply a disposition, emit tracing, or
+claim an L9/tool-call adapter.
 
 The dated commitment is a **working prototype and demo of end-to-end enforcement on a Kubernetes MAS
 on 2026-12-15** — see [`docs/roadmap.md`](docs/roadmap.md).
+
+## Current local services
+
+- `ioc-proxy-controller` is the audit BFF: gRPC on `:8081` and read-only HTTP gateway on `:8082`, backed by PostgreSQL.
+- `pkg/cfenforcement` and `core/enforcement` are reusable CF client/service modules. A future
+  mediating component owns their runtime configuration and connection.
+- The Compose foundation starts only PostgreSQL and the audit BFF. CF remains external.
 
 ## Architecture direction
 
@@ -30,10 +39,11 @@ on 2026-12-15** — see [`docs/roadmap.md`](docs/roadmap.md).
   ([ADR 0013](docs/decisions/0013-allow-block-first-modify-and-inject-deferred.md)). The proxy is
   mechanism; a Cognition Engine decides — and **CF, not the proxy, calls the CEs**
   ([ADR 0015](docs/decisions/0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md)).
-- **Two contracts, both with CF — and no third.** **Enforcement** (`ioc.cf.enforcement.v1`) submits a mediated
+- **Two outbound fabric contracts, both with CF — and no third.** **Enforcement** (`ioc.cf.enforcement.v1`) submits a mediated
   item and waits for a `Disposition`. **Tracing** (`ioc.cf.tracing.v1`) emits the correlated trace
   into **CF ingestion** and gets back only an `IngestAck`. Both are outbound; the proxy has no
-  inbound contract and no fabric read path. It does not talk to OXP — see
+  inbound **fabric** contract and no fabric read path. Its current internal gRPC boundaries are
+  proxy-owned, not fabric contracts. It does not talk to OXP — see
   [ADR 0009](docs/decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md).
 - **Kubernetes first, six flavors.** Sidecar + Envoy filter is the default, since most production MAS
   deployments run on Kubernetes. Also **eBPF**, a dedicated **Cilium** flavor, a **container
@@ -65,7 +75,8 @@ on 2026-12-15** — see [`docs/roadmap.md`](docs/roadmap.md).
 
 - `backend/`, `frontend/`, `wasm/`, `sdk/` (the interceptor SDK data path), `deployments/` (including
   the Cilium flavor and the container-supervisor images), `scripts/` — the main software components.
-  Each has a README describing its intended role; all are structure-only today. Start with
+  Their READMEs preserve the target architecture; the audit/client foundation described above is
+  implemented, while the remaining components are structure-only today. Start with
   [`backend/README.md`](backend/README.md).
 - [`docs/`](docs/README.md) — charter, architecture, roadmap, specs, decisions, and the rest of the
   required template set.

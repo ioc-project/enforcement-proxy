@@ -1,0 +1,4 @@
+.git
+.env
+backend/.env
+backend/bin
