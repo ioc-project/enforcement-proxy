@@ -22,15 +22,25 @@ what happened, and emits the correlated trace into CF ingestion. Two contracts, 
 [ADR 0016](decisions/0016-december-carries-three-flavors-and-the-ebpf-trace-path.md): the December
 prototype carries the **Kubernetes flavor** (sidecar + Envoy filter, brought under mediation by the
 control plane — `qmp`, `9xf`), the **container supervisor flavor** (`df5`), and the **SLIM mediation
-endpoint** (`02j`), pulled in from January. The **eBPF black-box trace path** is a December
-deliverable without being a flavor — it is built in `15c.1` and integrated into the sidecar-injected
-Kubernetes flavor by `9xf.1`. Only the **Cilium flavor** (`edg`) remains
+endpoint** (`02j`), pulled in from January. Only the **Cilium flavor** (`edg`) remains
 in **January 2027**; the **interceptor SDK** (`ifh`) is planned but unscheduled — see *Planned
 (Unscheduled)*.
 
+**The eBPF black-box trace path is no longer a December deliverable.** Amended 2026-08-28 by
+[ADR 0018](decisions/0018-the-proxy-is-a-passive-consumer-of-ebpf-signal.md): the proxy ships no
+privileged eBPF loader, propagation has no passive form, and so `15c.1` loses its date rather than
+being rescoped into a deliverable contingent on cluster tooling the project neither ships nor
+requires. December's black-box correlation is carried by the **Envoy filter and Wasm injector**
+alone, which `architecture.md` already held sufficient on the sidecar flavor. `9xf.1` (M3) survives
+and still integrates black-box propagation into CF ingestion — without the eBPF component its title
+still names. The three-flavor claim above is untouched.
+
 What keeps the mid-December date credible is no longer the flavor count but the **narrowed bar per
-flavor**: the supervisor ships one interception mode, SLIM ships point-to-point and SLIMRPC only with
-group channels deferred (`02j.2`), and eBPF propagates traces without mediating. The trade is
+flavor**: the supervisor ships **transparent interception only** — the delegated mode does not ship
+at all ([ADR 0017](decisions/0017-the-container-supervisor-mediates-transparently-only.md)) — and
+SLIM ships point-to-point and SLIMRPC only, with group channels deferred (`02j.2`) and agent-to-LLM
+HTTPS explicitly outside its coverage boundary
+([ADR 0019](decisions/0019-agent-to-llm-http-is-outside-the-slim-coverage-boundary.md)). The trade is
 deliberate — pulling SLIM forward proves the enforcement loop on the transport L9 names as its
 exemplar, at the cost of putting an **external dependency (AGNTCY, `P9`) on the December critical
 path** with no engagement yet opened (`8gt`).
@@ -55,7 +65,8 @@ Read `.beads/issues.jsonl` and select only rows with `issue_type: epic`.
 - **Prefer the Beads `assignee` when one is set.** Since the 2026-08-14 ownership rebalance every
   epic in **Active Epics** carries one, so the fallback should no longer fire — see
   [`team-assignments.md`](team-assignments.md) for the authoritative split: Jean holds global
-  architecture, the **sidecar + Envoy** and **SLIM** flavors and the eBPF trace path, Corentin the
+  architecture, the **sidecar + Envoy** and **SLIM** flavors and the black-box trace path (no longer
+eBPF-based — [ADR 0018](decisions/0018-the-proxy-is-a-passive-consumer-of-ebpf-signal.md)), Corentin the
   **container supervisor** and **Cilium** flavors plus deployment tooling and L9, Rafael the
   contracts, the UIs and tracing/observability. Usernames in `bd` are
   `jdiaconu`, `copasseron`, `rafaelsi` (`ioc-scaling-enforcement-proxy-1jo`).
@@ -73,7 +84,7 @@ Read `.beads/issues.jsonl` and select only rows with `issue_type: epic`.
 | Oct 2026 | Trace correlation; CF Tracing contract; Control plane / operator; Request logging & audit | Make mediated traffic traceable, deployable, and reconstructable. The Tracing contract (`ioc.cf.tracing.v1`) lands here because black-box propagation has no emit target until it does. |
 | Nov 2026 | Enforcement proxy core; CF trace ingestion; Container supervisor flavor; SLIMRPC relay (`02j.1`) | Prove the core mediate-submit-apply loop on the **three December flavors** — Kubernetes (sidecar + Envoy), the container supervisor, and the SLIM mediation endpoint — plus the ingestion path. The shared mediation abstraction (`8pu`) is drawn here and must now be **transport-neutral by SLIM, not by Cilium**: it has to cross the HTTP/non-HTTP boundary inside December rather than after it. |
 | Early Dec 2026 | Integration and demo hardening | Stabilize the end-to-end prototype pieces against the epic acceptance conditions. |
-| **2026-12-15** | Integrated prototype + demo | Run the Kubernetes MAS demo with at least one CE exercising **block**. **Three flavors in scope, not six**, each to a narrowed bar, plus the eBPF trace path. *(Re-targeted 2026-08-12 by [ADR 0013](decisions/0013-allow-block-first-modify-and-inject-deferred.md), previously "block, modify, and inject"; flavor set re-targeted 2026-08-14 by [ADR 0016](decisions/0016-december-carries-three-flavors-and-the-ebpf-trace-path.md), previously two flavors.)* |
+| **2026-12-15** | Integrated prototype + demo | Run the Kubernetes MAS demo with at least one CE exercising **block**. **Three flavors in scope, not six**, each to a narrowed bar. *(Re-targeted 2026-08-12 by [ADR 0013](decisions/0013-allow-block-first-modify-and-inject-deferred.md), previously "block, modify, and inject"; flavor set re-targeted 2026-08-14 by [ADR 0016](decisions/0016-december-carries-three-flavors-and-the-ebpf-trace-path.md), previously two flavors; **the eBPF trace path removed 2026-08-28** by [ADR 0018](decisions/0018-the-proxy-is-a-passive-consumer-of-ebpf-signal.md).)* The SLIM scenario's demo narrative must state its coverage boundary — agent-to-LLM HTTPS is not enforced ([ADR 0019](decisions/0019-agent-to-llm-http-is-outside-the-slim-coverage-boundary.md)). |
 | Jan 2027 | Cilium flavor; SLIM group channels | Extend proven mediation to the last flavor, due **2027-01-29**: Cilium makes mediation a property of the cluster data plane instead of a per-workload sidecar, and is still gated on whether it can mediate or only observe (`gxf`). SLIM's **group-channel hub and moderator admission control** (`02j.2`) land here too — deferred out of December by ADR 0016, so L9 group episodes over SLIM are January, not December. |
 
 ## Active Epics
@@ -82,17 +93,17 @@ Read `.beads/issues.jsonl` and select only rows with `issue_type: epic`.
 |---|---|---|---|---|---|---|
 | P1 | Cognition Engine integration | Jean | `ioc-scaling-enforcement-proxy-2my` | 2026-09-11 | Open | Specify and serve the Enforcement contract (`ioc.cf.enforcement.v1`): submitted item plus `Disposition`. |
 | P1 | Trace correlation - traceparent propagation | Rafael | `ioc-scaling-enforcement-proxy-15c` | 2026-10-16 | Open | Preserve/create/forward/log W3C trace context so MAS interactions are followable end to end. |
-| P1 | Control plane / operator | Corentin | `ioc-scaling-enforcement-proxy-9xf` | 2026-10-16 | Open | Bring Kubernetes MAS workloads under mediation through discovery, sidecar injection, and aggregation. **Split-owned at the child level** (2026-08-14): Corentin holds the operator and injection (`9xf.2`); Jean holds the black-box trace emit and the December eBPF path (`9xf.1`). |
+| P1 | Control plane / operator | Corentin | `ioc-scaling-enforcement-proxy-9xf` | 2026-10-16 | Open | Bring Kubernetes MAS workloads under mediation through discovery, sidecar injection, and aggregation. **Split-owned at the child level** (2026-08-14): Corentin holds the operator and injection (`9xf.2`); Jean holds the black-box trace emit (`9xf.1`) — which since [ADR 0018](decisions/0018-the-proxy-is-a-passive-consumer-of-ebpf-signal.md) is the **Envoy + Wasm** path, the eBPF component having left December with `15c.1`'s date. |
 | P1 | Request logging & audit | Rafael | `ioc-scaling-enforcement-proxy-06w` | 2026-10-30 | Open | Record submitted form, disposition, applied form, injected messages, reason, CE, and trace ID. |
 | P1 | Enforcement proxy core | Jean | `ioc-scaling-enforcement-proxy-qmp` | 2026-11-13 | Open | Implement the shared mediation mechanism and apply `allow` / `block`. `modify` / `inject` deferred ([ADR 0013](decisions/0013-allow-block-first-modify-and-inject-deferred.md)). |
 | P1 | CF trace ingestion - the Tracing contract (`ioc.cf.tracing.v1`) | Rafael | `ioc-scaling-enforcement-proxy-3dz` | 2026-11-20 | Open | Specify the emit-only Tracing contract and emit correlated traces into CF ingestion in both operating models. Replaces the retired *OXP integration* framing ([ADR 0009](decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md)). |
-| P1 | Container supervisor flavor | Corentin | `ioc-scaling-enforcement-proxy-df5` | 2026-11-27 | Open | **December flavor 2 of 3.** Bring a containerized MAS running without Kubernetes under the same `Disposition` contract, via a supervisor owning PID 1 in the agent's container. Interception mode (delegated vs transparent) is open — `df5.1`. |
+| P1 | Container supervisor flavor | Corentin | `ioc-scaling-enforcement-proxy-df5` | 2026-11-27 | Open | **December flavor 2 of 3.** Bring a containerized MAS running without Kubernetes under the same `Disposition` contract, via a supervisor owning PID 1 in the agent's container. **Interception mode settled 2026-08-28** ([ADR 0017](decisions/0017-the-container-supervisor-mediates-transparently-only.md), closing `df5.1`): **transparent netns redirect only**, the delegated env-var mode does not ship, and the flavor is unavailable where a host refuses the added capability. |
 | P1 | Cognition Fabric integration (Enforcement node) | Jean | `ioc-scaling-enforcement-proxy-hck` | 2026-12-15 | Open | Be a fabric citizen: both CF contracts accepted by the CF T3, evidence reconstructable end-to-end, and no fabric read path. Rescoped 2026-07-30 from "consume Cognition Store and CF collective context". |
 | P1 | L9 semantic enforcement | Corentin | `ioc-scaling-enforcement-proxy-fm0` | 2026-12-15 | Open | Carry dispositions over whole L9 interactions, not only isolated messages. |
-| P1 | SLIM mediation endpoint flavor | Jean | `ioc-scaling-enforcement-proxy-02j` | 2026-12-15 | Open | **December flavor 3 of 3**, pulled in from January on 2026-08-14 ([ADR 0016](decisions/0016-december-carries-three-flavors-and-the-ebpf-trace-path.md)). Mediate MAS traffic carried over SLIM as a first-class SLIM application that terminates sessions on both sides and relays — MLS makes every network position payload-blind ([ADR 0010](decisions/0010-slim-mediation-endpoint-flavor.md)). **December bar: point-to-point and SLIMRPC only** (`02j.1`); group channels deferred (`02j.2`, 2027-01-29). Three things now gate a December deliverable: the transport discriminator and SLIM addressing in the Enforcement contract (`02j.5`, 2026-09-11, which also blocks `2my.1`), the confidentiality trade of terminating MLS (`02j.4`, 2026-09-25), and which runtime hosts the mediator (`02j.3`, 2026-10-09). Rests on **AGNTCY**, external and not yet engaged (`8gt`, `P9`). |
+| P1 | SLIM mediation endpoint flavor | Jean | `ioc-scaling-enforcement-proxy-02j` | 2026-12-15 | Open | **December flavor 3 of 3**, pulled in from January on 2026-08-14 ([ADR 0016](decisions/0016-december-carries-three-flavors-and-the-ebpf-trace-path.md)). Mediate MAS traffic carried over SLIM as a first-class SLIM application that terminates sessions on both sides and relays — MLS makes every network position payload-blind ([ADR 0010](decisions/0010-slim-mediation-endpoint-flavor.md)). **December bar: point-to-point and SLIMRPC only** (`02j.1`); group channels deferred (`02j.2`, 2027-01-29). **Coverage boundary settled 2026-08-28** ([ADR 0019](decisions/0019-agent-to-llm-http-is-outside-the-slim-coverage-boundary.md), closing `02j.6`): agent-to-LLM HTTPS is **not** mediated by this flavor and no composed HTTP position is supported alongside it, so complete configured-path coverage for a SLIM MAS is not claimed. Three things now gate a December deliverable: the transport discriminator and SLIM addressing in the Enforcement contract (`02j.5`, 2026-09-11, which also blocks `2my.1`), the confidentiality trade of terminating MLS (`02j.4`, 2026-09-25), and which runtime hosts the mediator (`02j.3`, 2026-10-09). Rests on **AGNTCY**, external and not yet engaged (`8gt`, `P9`). |
 | P1 | Cilium flavor | Corentin | `ioc-scaling-enforcement-proxy-edg` | 2027-01-29 | Open | **The only January follow-on**, unchanged by ADR 0016. Scope and prove the Cilium-based deployment flavor for clusters standardized on Cilium. Still gated on whether Cilium can mediate or only observe (`gxf`). |
 | P2 | Explorer UI (frontend) | Rafael | `ioc-scaling-enforcement-proxy-3sm` | 2026-12-15 | Open | Show mediated items, traces, and exactly what each disposition changed. |
-| P2 | Deployments | Corentin | `ioc-scaling-enforcement-proxy-vpf` | 2026-12-15 | Open | Package the December deliverables — the **three flavors** (sidecar+Envoy, the container-supervisor base image, and the SLIM endpoint's deployment and control-plane configuration) plus the **eBPF trace path** and the explorer UI, neither of which is a flavor. Only Cilium manifests follow into January; SDK distribution is unscheduled. |
+| P2 | Deployments | Corentin | `ioc-scaling-enforcement-proxy-vpf` | 2026-12-15 | Open | Package the December deliverables — the **three flavors** (sidecar+Envoy, the container-supervisor base image, and the SLIM endpoint's deployment and control-plane configuration) plus the explorer UI, which is not a flavor. **The host eBPF propagator DaemonSet chart is not a December artifact** ([ADR 0018](decisions/0018-the-proxy-is-a-passive-consumer-of-ebpf-signal.md) — the proxy ships no eBPF loader). Only Cilium manifests follow into January; SDK distribution is unscheduled. |
 | P2 | Reference demo - cognition-level guardrails on a MAS | Jean | `ioc-scaling-enforcement-proxy-58t` | 2026-12-15 | Open | Provide the small MAS demo vehicle for cognition-level guardrails. |
 
 ## Planned (Unscheduled)

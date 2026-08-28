@@ -54,11 +54,18 @@ spec. See [decision 0007](../decisions/0007-deployment-flavors.md).
 | Interceptor SDK | In-process interception of outbound calls | Development and testing |
 | SLIM mediation endpoint | A SLIM application terminating sessions on both sides — see [`slim-mediation.md`](slim-mediation.md) | MAS communicating over SLIM |
 
-The container-supervisor flavor is the one place where **which interception mode applies is still
-open**: setting proxy environment variables for the child is delegation and a client library may
-ignore it, while redirecting inside the container's network namespace is transparent and cannot be
-bypassed. Since a workload that can bypass the proxy is not enforced, this is a shipping question,
-not a tuning one — `ioc-scaling-enforcement-proxy-df5.1`.
+**The container supervisor is transparent-only.** It redirects inside the container's own network
+namespace and cannot be bypassed by its child; the delegated environment-variable mode — where a
+client library that ignores proxy configuration would bypass enforcement silently — **does not
+ship**. Because a workload that can bypass the proxy is not enforced, this was a shipping question
+rather than a tuning one, and it is settled that way: where a host refuses the added capability the
+supervisor requires, the flavor is **unavailable** rather than degraded to a weaker mode
+([decision 0017](../decisions/0017-the-container-supervisor-mediates-transparently-only.md),
+2026-08-28, closing `ioc-scaling-enforcement-proxy-df5.1`).
+
+Delegation remains a legitimate way for traffic to reach the **sidecar** flavor, where the pod — not
+a client library — decides the routing. What 0017 forbids is the supervisor depending on its child's
+cooperation to be in the path at all.
 
 For the constraints, degradation modes, and non-bypassability posture of each of these flavors —
 including why eBPF is additive rather than an independent alternative to the sidecar, and the
@@ -69,11 +76,17 @@ Cilium flavor's mediate-vs-observe-only open question — see
 
 Every mediated path also carries W3C `traceparent` so CF can reconstruct the trajectory. Which
 component does that depends on the operating model — the application's OpenTelemetry SDK in
-[white-box](../glossary.md#white-box), or the proxy's eBPF/Envoy filters in
+[white-box](../glossary.md#white-box), or the proxy's Envoy filter and Wasm injector in
 [black-box](../glossary.md#black-box). Both emit into CF ingestion over the
 [Tracing contract](tracing-contract.md). See
 [decision 0009](../decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md) and
 [decision 0008](../decisions/0008-white-box-and-black-box-operating-models.md).
+
+**eBPF does not propagate here.** Since
+[decision 0018](../decisions/0018-the-proxy-is-a-passive-consumer-of-ebpf-signal.md) (2026-08-28) the
+proxy ships no privileged eBPF loader and only *consumes* eBPF-derived signal produced by tooling it
+does not own. Black-box propagation is carried by the Envoy filter and the Wasm injector alone, which
+[`../architecture.md`](../architecture.md) already held sufficient on the sidecar flavor.
 
 ## Boundaries / needs design
 
@@ -85,3 +98,13 @@ TLS interception, HTTP `CONNECT`, non-HTTP protocols **other than SLIM**, and by
 an interception point, so it does not appear as a row in the HTTP table above; its paths, topologies,
 and disposition semantics live in [`slim-mediation.md`](slim-mediation.md), and the reasoning is
 [decision 0010](../decisions/0010-slim-mediation-endpoint-flavor.md).
+
+**But the SLIM flavor's coverage stops at SLIM.** An agent in a SLIM MAS calling an external model
+provider does so over HTTPS — path 2 above — and that call never enters a SLIM session, so the SLIM
+mediation endpoint cannot see it. Rather than specify a composed HTTP position beside it,
+[decision 0019](../decisions/0019-agent-to-llm-http-is-outside-the-slim-coverage-boundary.md)
+(2026-08-28) places **agent-to-LLM HTTP(S) outside the SLIM flavor's coverage boundary**: it is not
+mediated, produces no `Disposition` and no audit record, and is **not counted as enforced** in the
+demo narrative or the mediation-coverage KPI. The five HTTP paths above are unchanged for the HTTP
+flavors, subject to the TLS and `CONNECT` boundary that has always applied to them — which is also
+why covering that leg was never reachable without the explicit design this section already gates.

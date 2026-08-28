@@ -29,7 +29,11 @@ For every mediated item:
 4. **Apply** it, exactly as returned.
 5. **Record** the outcome in the [request log](request-log.md), and **emit** the correlated trace to
    CF ingestion over the [Tracing contract](tracing-contract.md). The emit is asynchronous and must
-   never gate step 4.
+   never gate step 4. *This rule survives the reference-only submit intact under the proxy's
+   proposed resolution of `-2my.4` — **CF buffers and waits server-side** within the `GetDisposition`
+   timeout, so the ordering requirement is absorbed CF-side rather than by serialising the emit
+   ahead of step 2. Pending CF agreement; see
+   [`enforcement-contract.md`](enforcement-contract.md).*
 
 ## Dispositions
 
@@ -61,8 +65,12 @@ component, and the contract must reserve room so adding them later is not a brea
   inspection of an item that changes what happens to it. When no `Disposition` arrives — timeout, CF
   unreachable, or an unresolvable reference — the proxy applies a **static, deployment-configured
   posture** that must not inspect the item, and the record must show the outcome was applied
-  *without* a disposition rather than attributing it to a CE. The posture itself is still open
-  (`ioc-scaling-enforcement-proxy-2my.1`).
+  *without* a disposition rather than attributing it to a CE. **That posture is `block` by default**
+  ([decision 0020](../decisions/0020-fail-closed-is-the-default-posture.md), 2026-08-28); fail-open
+  is supported but must be configured explicitly. The resulting denial is a real `block` and obeys
+  the row above — **explicit on every transport**, never a silent drop — and the record must name
+  which of the three triggers fired, so a spike in blocks is attributable without correlating
+  against another system (`ioc-scaling-enforcement-proxy-06w.1`).
 - **Amendments must be reconstructable.** A faulty `modify` or `inject` silently puts content into
   an agent conversation that no participant said, corrupting the trajectory CF reconstructs and
   any CE finding built on it. Carrying both forms in the record is what makes this detectable
@@ -89,20 +97,21 @@ component, and the contract must reserve room so adding them later is not a brea
 
 ## Not yet specified
 
-- **The fail-open versus fail-closed posture.** [Decision 0012](../decisions/0012-the-proxy-only-applies-it-never-decides-locally.md)
-  fixed its *shape* — static, deployment-configured, item-blind, and visible in the record — but not
-  its default value. Open under `ioc-scaling-enforcement-proxy-2my.1`.
-- **Room in the contract for the deferred dispositions.** `modify`'s replacement-versus-patch
-  question and `inject`'s attribution are deferred with them
-  ([0013](../decisions/0013-allow-block-first-modify-and-inject-deferred.md)), but the reserved
-  enum values and content slot that keep their later arrival non-breaking are **not** deferred —
-  they land with the contract (`ioc-scaling-enforcement-proxy-2my.5`).
-- **Whether step 5's emit can stay asynchronous for mediated items.** A reference-only submit means
-  CF can only resolve the item if its content has already been ingested, which points at an ordering
-  requirement this loop currently forbids (`ioc-scaling-enforcement-proxy-2my.4`).
+- **The timeout that bounds step 3.** It budgets the whole **CF round-trip aggregate**, and no
+  number exists yet: `-2my.6` awaits a measured or committed end-to-end p95/p99 from CF, with CASA's
+  verdict latency as an input to it rather than as the budget. Under the fail-closed default this is
+  no longer only a latency question — a timeout set too low converts directly into blocked agent
+  traffic.
+- **CF's agreement to the positions the proxy has taken.** Room in the contract for the deferred
+  dispositions (`-2my.5`), the ingestion ordering behind step 5 (`-2my.4`), and the item-level
+  correlation key (`-2my.3`) each now have a chosen proposal in
+  [`enforcement-contract.md`](enforcement-contract.md). None is an accepted contract field until CF
+  agrees.
 
 *Settled since the last revision:* whether the proxy may apply a **local fast-path rule** — it may
-not ([0012](../decisions/0012-the-proxy-only-applies-it-never-decides-locally.md), closing `x3h`).
+not ([0012](../decisions/0012-the-proxy-only-applies-it-never-decides-locally.md), closing `x3h`) —
+and the **value** of the no-disposition posture, which is **fail-closed by default**
+([0020](../decisions/0020-fail-closed-is-the-default-posture.md), 2026-08-28, completing 0012).
 
 Until the contract lands, implementations should treat the loop above as its shape and stub the
 message types. See [`enforcement-contract.md`](enforcement-contract.md) for the Enforcement contract and

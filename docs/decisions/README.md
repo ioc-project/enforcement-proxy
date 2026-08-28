@@ -33,7 +33,11 @@ ones they replace rather than editing history.
 | [0013](0013-allow-block-first-modify-and-inject-deferred.md) | `allow` and `block` first; `modify` and `inject` are deferred, not dropped | Accepted — 2026-08-12, re-targets 0001 and the charter |
 | [0014](0014-the-enforcement-contract-is-named-for-cf-not-the-cognition-engine.md) | The Enforcement contract is named for CF, not the Cognition Engine — `ioc.ce.v1` → `ioc.cf.enforcement.v1`, `Evaluate` → `GetDisposition` | Accepted — 2026-08-13, supersedes the naming in 0004, 0005, 0009, 0011 |
 | [0015](0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md) | CF orchestrates the Cognition Engine chain, not the proxy | Accepted — 2026-08-13, supersedes 0004 on orchestration, amends the latency framing in 0001 and 0012 (2026-08-14); **confirmed by CF 2026-08-24** (`-4mm` closed) |
-| [0016](0016-december-carries-three-flavors-and-the-ebpf-trace-path.md) | December carries three flavors — sidecar+Envoy, container supervisor, SLIM — plus the eBPF trace path; Cilium holds January, the interceptor SDK unscheduled | Accepted — 2026-08-14, re-targets the flavor sequencing in the charter, roadmap and architecture; settles `-98p` |
+| [0016](0016-december-carries-three-flavors-and-the-ebpf-trace-path.md) | December carries three flavors — sidecar+Envoy, container supervisor, SLIM — plus the eBPF trace path; Cilium holds January, the interceptor SDK unscheduled | Accepted — 2026-08-14, re-targets the flavor sequencing in the charter, roadmap and architecture; settles `-98p` · **Amended** 2026-08-28 by [0018](0018-the-proxy-is-a-passive-consumer-of-ebpf-signal.md) (the eBPF trace path leaves December) and [0017](0017-the-container-supervisor-mediates-transparently-only.md) (the supervisor's one interception mode is transparent) |
+| [0017](0017-the-container-supervisor-mediates-transparently-only.md) | The container supervisor mediates transparently only — the delegated env-var mode does not ship | Accepted — 2026-08-28, settles the question 0007 left open; closes `-df5.1` |
+| [0018](0018-the-proxy-is-a-passive-consumer-of-ebpf-signal.md) | The proxy ships no privileged eBPF loader, and the eBPF trace path leaves December | Accepted — 2026-08-28, amends 0016; closes `-15c.2`, re-targets `-15c.1` and `-9xf.1` |
+| [0019](0019-agent-to-llm-http-is-outside-the-slim-coverage-boundary.md) | Agent-to-LLM HTTP(S) is outside the SLIM flavor's coverage boundary | Accepted — 2026-08-28, draws a coverage boundary around 0010; closes `-02j.6` |
+| [0020](0020-fail-closed-is-the-default-posture.md) | Fail-closed is the default posture when no `Disposition` arrives | Accepted — 2026-08-28, completes 0012; settles the posture value carried on `-2my.1` |
 
 ## Superseded
 
@@ -101,6 +105,29 @@ six December carries. 0010's argument for terminating SLIM sessions is unchanged
 the narrowing of the December bar to point-to-point/SLIMRPC with group channels deferred. The
 `-02j` epic moves from 2027-01-29 into December with its point-to-point children; its group-channel
 child `-02j.2` stays on 2027-01-29, `-edg` (Cilium) keeps January, and `-ifh` stays unscheduled.
+
+**0017–0020** (2026-08-28) were taken in one session and share a pattern worth naming: each closes a
+question an earlier ADR had *explicitly* left open, and each resolves it toward a **visible
+limitation over an invisible gap**. [0017](0017-the-container-supervisor-mediates-transparently-only.md)
+answers the interception-mode question 0007 declined — transparent only, so the supervisor is
+*unavailable* where the host refuses the capability rather than silently bypassable.
+[0019](0019-agent-to-llm-http-is-outside-the-slim-coverage-boundary.md) answers how SLIM and HTTP
+coverage compose — they do not, so the LLM leg is documented as uncovered rather than assumed
+mediated. [0020](0020-fail-closed-is-the-default-posture.md) supplies the value 0012 left open —
+fail-closed, so a broken CF connection stops traffic rather than quietly disabling enforcement.
+**0007**, **0010**, **0012** and **0016** gain status pointers and inline markers only; their bodies
+are unedited, per the 0002/0004 precedent.
+
+**0018 is the exception in that group, and the one to read carefully.** It does not close an open
+question so much as reverse a two-week-old decision:
+[0016](0016-december-carries-three-flavors-and-the-ebpf-trace-path.md) had named the eBPF black-box
+trace path a December deliverable, and doing so implicitly answered `-15c.2` — whether the proxy
+ships a privileged eBPF loader — in the affirmative, as a side effect of dating a deliverable rather
+than as an argued decision. Taken on its own terms, that question resolves the other way: the proxy
+ships **no loader** and consumes only eBPF signal produced by tooling it does not own. Propagation
+has no passive form, so the December deliverable goes with it. 0016's three-flavor claim survives
+intact; the second half of its title does not. Its eBPF row is struck through in place rather than
+deleted, and `-15c.1` loses its date rather than its existence.
 
 ## Amended in place
 
