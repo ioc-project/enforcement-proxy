@@ -41,7 +41,12 @@ on 2026-12-15** — see [`docs/roadmap.md`](docs/roadmap.md).
   ([ADR 0015](docs/decisions/0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md)).
 - **Two outbound fabric contracts, both with CF — and no third.** **Enforcement** (`ioc.cf.enforcement.v1`) submits a mediated
   item and waits for a `Disposition`. **Tracing** (`ioc.cf.tracing.v1`) emits the correlated trace
-  into **CF ingestion** and gets back only an `IngestAck`. Both are outbound; the proxy has no
+  into **CF ingestion** and gets back only an `IngestAck`. **December carries only the first of the
+  two:** tracing is unscheduled since
+  [ADR 0024](docs/decisions/0024-tracing-leaves-december-the-audit-record-is-the-evidence.md), so the
+  prototype's evidence is the **audit record** alone. `ioc.cf.tracing.v1` stays architecture of record
+  with no date, and `trace_id` survives in the Enforcement request as the join key — emission left,
+  correlation identity did not. Both are outbound; the proxy has no
   inbound **fabric** contract and no fabric read path. Its current internal gRPC boundaries are
   proxy-owned, not fabric contracts. It does not talk to OXP — see
   [ADR 0009](docs/decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md).
@@ -67,7 +72,11 @@ on 2026-12-15** — see [`docs/roadmap.md`](docs/roadmap.md).
 - **One tier of three needs us.** *Analytics* is read-only and *Active* can talk to the MAS but not
   change it; **Enforcing** can block, modify, and inject, and is the only tier requiring an in-path
   component. That is the whole reason this project exists — the other two are not ours to build.
-- **White-box and black-box.** White-box MAS are instrumented with an **OpenTelemetry-based SDK**.
+- **White-box and black-box.** *The December prototype cannot show the difference between these two:
+  they differ only in who produces the trace, and tracing is unscheduled
+  ([ADR 0024](docs/decisions/0024-tracing-leaves-december-the-audit-record-is-the-evidence.md)).
+  Black-box **mediation** ships and is the adoption argument; black-box **tracing** does not.*
+  White-box MAS are instrumented with an **OpenTelemetry-based SDK**.
   Black-box MAS are neither owned nor instrumented, so **the proxy propagates and emits traces
   itself** through eBPF or Envoy filters — enforcement from a deployment change alone. Black-box is
   the adoption story, not a fallback. Both models emit to CF ingestion.

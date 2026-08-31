@@ -146,6 +146,9 @@ industry-standard terms unless project-specific.
 - The load-bearing idea is *one in-path node, two outbound contracts to CF* — **not** the three-tier
   ladder, which is background (Enforcing is simply the only tier that needs us).
 - White-box and black-box are both first-class; black-box is the adoption story and the depicted case.
+- **December carries one CF contract, not two** — tracing is unscheduled since ADR 0024 (the spec
+  included), so the prototype is Enforcement-only with the audit record as its sole evidence surface.
+  `ioc.cf.tracing.v1` stays architecture of record with no date. Do not render tracing as December work.
 - Six flavors, two contracts: sidecar+Envoy, eBPF, Cilium, the container supervisor, the
   interceptor SDK, and the AgentBridge each implement both Enforcement (`ioc.cf.enforcement.v1`) and
   Tracing (`ioc.cf.tracing.v1`).

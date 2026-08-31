@@ -4,6 +4,14 @@
 [0009](0009-traces-are-ingested-through-the-cf-tracing-contract.md) — both models emit to **CF
 ingestion**, not OXP
 
+**Made unobservable in December** 2026-08-31 by
+[0024](0024-tracing-leaves-december-the-audit-record-is-the-evidence.md) — this ADR distinguishes the
+two models by exactly one thing, **who produces the trace**, and tracing has left the December 2026
+prototype. So the December prototype cannot demonstrate a difference between them. The models
+themselves are unchanged and remain architecture of record. **Black-box *mediation* still ships and is
+still the adoption argument**; black-box *tracing* does not, and the demo must say so rather than let
+an audience infer it.
+
 ## Context
 
 Enforcement quality depends on the context available when a `Disposition` is requested, and that

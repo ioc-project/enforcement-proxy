@@ -163,10 +163,14 @@ All six are architecture of record; they are not all December. The **AgentBridge
 Envoy** and the **container supervisor** are the three flavors in the December 2026 prototype
 — each to a narrowed bar, the AgentBridge to point-to-point and SLIMRPC only, and the supervisor
 **transparent-only** ([ADR 0017](decisions/0017-the-container-supervisor-mediates-transparently-only.md)).
-The **eBPF** black-box trace path was a December deliverable and **is no longer**: since
+**No tracing is in December at all.** The eBPF black-box trace path went first — since
 [ADR 0018](decisions/0018-the-proxy-is-a-passive-consumer-of-ebpf-signal.md) the proxy ships no
-privileged eBPF loader, propagation has no passive form, and December's black-box correlation rests
-on the Envoy filter and Wasm injector alone. **Cilium** is dated January 2027 and the
+privileged eBPF loader and propagation has no passive form — which left December's black-box
+correlation resting on the Envoy filter and Wasm injector alone. Then
+[ADR 0024](decisions/0024-tracing-leaves-december-the-audit-record-is-the-evidence.md) removed that
+remainder too: the **whole tracing workstream is unscheduled, the contract spec included**, so
+December carries **one** CF contract and its evidence is the **audit record** alone. Every flavor
+below still has a trace-propagation mechanism in the architecture of record; none of them has a date. **Cilium** is dated January 2027 and the
 **interceptor SDK** is unscheduled — see [`roadmap.md`](roadmap.md) and
 [ADR 0016](decisions/0016-december-carries-three-flavors-and-the-ebpf-trace-path.md) as amended. What makes that
 sequencing safe is the shared mediation abstraction (`ioc-scaling-enforcement-proxy-8pu`): the later
@@ -212,8 +216,8 @@ expressed in the local transport**.
 | **Mediation core** | buffer → submit → apply → record → emit. Transport-neutral by December, because SLIM is in it (`-qmp`, `-8pu`) | Shared |
 | **Enforcement client** | Calls `Enforcement.GetDisposition` — blocking, proto-first, reference-only submit ([`specs/enforcement-contract.md`](specs/enforcement-contract.md)) | Shared |
 | **Evidence writer** | One audit record per mediated item ([`specs/request-log.md`](specs/request-log.md)) | Shared |
-| **Tracing emitter** | `TraceItem` → `IngestAck`, async, never gates the enforcement path ([`specs/tracing-contract.md`](specs/tracing-contract.md)) | Shared — **black-box only** |
-| **Trace-context handling** | W3C `traceparent` injection — Wasm filter, supervisor boundary, or SLIM metadata | Shared — **black-box only** |
+| **Tracing emitter** | `TraceItem` → `IngestAck`, async, never gates the enforcement path ([`specs/tracing-contract.md`](specs/tracing-contract.md)) | Shared — **black-box only**; **not December** ([ADR 0024](decisions/0024-tracing-leaves-december-the-audit-record-is-the-evidence.md)) |
+| **Trace-context handling** | W3C `traceparent` injection — Wasm filter, supervisor boundary, or SLIM metadata | Shared — **black-box only**; **not December** ([ADR 0024](decisions/0024-tracing-leaves-december-the-audit-record-is-the-evidence.md)) |
 | **Control plane / operator** | Discovery, injection, aggregator API — bring a MAS under mediation with no application change (`-9xf`) | Shared, off the data path |
 | **BFF + explorer UI** | Admin surface and the dispositions/traces console (`-3sm`) | Shared, off the data path |
 | **Mediation adapter** | Terminates arrival and expresses `block` in the local transport | **The only per-flavor part** — three instances |
@@ -223,6 +227,18 @@ The two trace components are conditional on the **operating model**, never on th
 white-box the instrumented application emits through its own OpenTelemetry SDK and the proxy produces
 no trace at all ([ADR 0008](decisions/0008-white-box-and-black-box-operating-models.md)), and where
 the OTel-to-`TraceItem` mapping lives is still open (`-4hf`). Neither ever gates a `Disposition`.
+
+**Neither is in the December prototype.** Since
+[ADR 0024](decisions/0024-tracing-leaves-december-the-audit-record-is-the-evidence.md) the whole
+tracing workstream is unscheduled — the contract spec included — so December carries **one** CF
+contract, Enforcement, and its evidence is the **audit record** alone. Two things follow. First,
+`ioc.cf.tracing.v1` and the `traceparent` obligations remain architecture of record with no date
+(ADRs [0009](decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md),
+[0003](decisions/0003-traceparent-propagation-in-scope.md)); `trace_id` also stays in the
+**Enforcement** request as the join key, so what left is *emission*, not correlation identity. Second,
+because the operating models differ **only** in who produces the trace, the December prototype has no
+way to demonstrate a difference between them: black-box *mediation* ships and remains the adoption
+argument, black-box *tracing* does not.
 
 This structure is what bounds `-8pu`. If the adapter is the only per-flavor component then
 duplication has exactly one place to occur, and it is small by construction — which does not make the
@@ -245,6 +261,15 @@ The black-box model is the adoption argument, and it is the case the architectur
 It is what lets an organization enforce on a MAS it did not write, and it is why trace propagation
 is the proxy's responsibility and not a precondition on the workload. See
 [ADR 0008](decisions/0008-white-box-and-black-box-operating-models.md).
+
+**The December prototype cannot show the difference between these two rows.** They differ by exactly
+one thing — who produces the trace — and since
+[ADR 0024](decisions/0024-tracing-leaves-december-the-audit-record-is-the-evidence.md) tracing is
+unscheduled. What December demonstrates is the *Integration effort* row: black-box **mediation** from
+a deployment change, with the workload unmodified, which is the claim adoption actually rests on. What
+it cannot demonstrate is any part of the *Trace path to CF ingestion* row. A demo that shows mediation
+on an uninstrumented MAS and lets an audience infer the observability story is exactly the conflation
+ADR 0024 exists to prevent.
 
 ## Deployment environments: constraints and degradation modes
 
@@ -791,6 +816,14 @@ decisions this section elaborates; [`specs/traffic-paths.md`](specs/traffic-path
 
 One record per mediated item, carrying the **submitted form**, the **disposition**, the **applied
 form**, and the **trace ID**. A `block` record proves the upstream was never called.
+
+**In the December prototype this is the only evidence surface.** Since
+[ADR 0024](decisions/0024-tracing-leaves-december-the-audit-record-is-the-evidence.md) nothing is
+emitted to CF ingestion, so the audit record is the whole of what makes a demonstrated `block`
+falsifiable rather than asserted — which raises `-06w.1` (AuditRecord v1) onto the critical path. The
+record still carries `trace_id`, because that is a field of the **Enforcement** request and the join
+key; `TraceItem` parity becomes forward-looking design, to be shaped now so it is non-breaking when
+tracing is scheduled.
 
 Evidence is not bookkeeping — it is the mechanism that makes the proxy's three hardest properties
 falsifiable. Disposition fidelity, non-bypassability, and the correctness of `modify` and `inject`

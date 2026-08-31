@@ -91,6 +91,15 @@ allow-list plus a SOCKS5 exit gate, off by default, with AGNTCY SHADI as its fir
 **contains but does not mediate** — never terminates TLS, so no `Disposition` and no audit record, and
 ADR 0019's coverage boundary is unchanged.
 
+**December carries one CF contract, not two.** Since ADR 0024 the whole tracing workstream is
+unscheduled — the contract spec included — so the December prototype is **Enforcement only** and its
+evidence is the **audit record** alone (`-06w`). `ioc.cf.tracing.v1` and the `traceparent` obligations
+stay architecture of record with no date, and `trace_id` stays in the *Enforcement* request as the
+join key: **emission left, correlation identity did not.** One consequence to state rather than
+discover — because the two operating models differ only in who produces the trace, December cannot
+demonstrate a white-box/black-box difference at all. Black-box *mediation* is the adoption argument
+and still ships; black-box *tracing* does not.
+
 Three bands, per `specs/architecture.pptx`: **MAS** (black-box, not owned) → **AI Agent Pod** (the
 agent workload plus our sidecar; traffic arrives transparently or by delegation) → **CF** (a peer T3
 that owns ingestion, trajectories, and decisions). The proxy is in the pod, **not** inside the fabric.
@@ -143,6 +152,13 @@ ingests this repo. The roadmap lives in Beads — `bd ready` / [`docs/roadmap.md
   decided**. The supervisor's observation prototype is **Rust**, and which runtime hosts the mediation
   core is open on `-02j.3`. What survives is the structural claim: the supervisor packages the same
   mediation core as an entrypoint rather than a sidecar. (Corrected 2026-08-31.)
+- ~~"tracing is a December deliverable"~~ / ~~"December carries both CF contracts"~~ / ~~"the December
+  demo shows an end-to-end correlation trail into CF ingestion"~~ → **tracing is unscheduled**, the
+  contract spec included, and December carries **Enforcement only** with the **audit record** as its
+  sole evidence surface. Retired with it: the *Trace completeness in CF* KPI, and any claim that
+  December demonstrates a **white-box/black-box difference** — the two differ only in who produces the
+  trace. Deferred, not dropped; `trace_id` stays in the Enforcement request. (ADR 0024, 2026-08-31;
+  completes the direction ADR 0018 started, amends 0008, 0009, 0016, 0018.)
 - ~~"no build system exists yet"~~ / ~~"pre-implementation everywhere"~~ → `backend/` builds and tests
   (Go module, `Makefile`, buf codegen, Docker/Compose), and `ioc-proxy-controller` runs as a read-only
   audit BFF over PostgreSQL. **Nothing mediates traffic yet** and no mediation adapter exists, so the

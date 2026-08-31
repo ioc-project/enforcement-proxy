@@ -19,7 +19,12 @@ The **AgentBridge** (this ADR's "SLIM mediation endpoint", renamed by
 [0021](0021-the-mediation-adapter-is-the-only-per-flavor-component.md)) becomes the default flavor and
 December's lead deliverable, so the *(default)* marker on the sidecar + Envoy row below is a
 historical record. 0023 takes this ADR's own premise — *"which flavors ship first is a delivery
-question, not an architecture one"* — one step further than it went.
+question, not an architecture one"* — one step further than it went. · **December scope reduced
+again** 2026-08-31 by [0024](0024-tracing-leaves-december-the-audit-record-is-the-evidence.md) — the
+three flavors, their bars and the date all still stand, but the **whole tracing workstream leaves
+December, the contract spec included**, so the prototype carries **one** CF contract rather than two
+and its evidence is the audit record alone. Between 0018 and 0024 this ADR's title has lost its second
+half entirely.
 
 ## Context
 

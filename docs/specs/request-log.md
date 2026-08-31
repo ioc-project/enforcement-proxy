@@ -1,5 +1,13 @@
 # Spec — Request Log
 
+> **The December 2026 prototype's only evidence surface.** Since
+> [decision 0024](../decisions/0024-tracing-leaves-december-the-audit-record-is-the-evidence.md)
+> (2026-08-31) tracing is unscheduled and nothing is emitted to CF ingestion, so this record is the
+> whole of what makes a demonstrated `block` falsifiable. Two consequences for the fields below:
+> `trace_id` stays required — it is a field of the **Enforcement** request and the join key, not of the
+> Tracing contract — and the `TraceItem` parity requirement becomes **forward-looking design**, to be
+> shaped now so parity is non-breaking when tracing is scheduled (`-06w.1`).
+
 Every mediated in-scope item produces exactly one concise, auditable record. The log is the evidence
 that a `Disposition` was obtained and applied — and, for anything other than `allow`, exactly what
 the proxy changed.

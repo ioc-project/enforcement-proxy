@@ -129,8 +129,18 @@ contract and no fabric read path. Detail in [`architecture.md`](architecture.md)
   against *Bypass prevention* under **Out of scope** below, which it narrows without resolving.
 - **The CF Tracing contract** — emit correlated traces per mediated interaction into CF ingestion over
   `ioc.cf.tracing.v1`, emit-only, in both operating models. CF owns ingestion and trajectory
-  reconstruction; we do not.
-- **Two operating models,** so adoption never requires owning the MAS. **White-box:** the MAS is
+  reconstruction; we do not. **Not a December deliverable since 2026-08-31**
+  ([decision 0024](decisions/0024-tracing-leaves-december-the-audit-record-is-the-evidence.md)): the
+  whole tracing workstream — the contract spec included — left the December prototype, which carries
+  **one** CF contract rather than two. It is committed scope with no date, on the same *deferred, not
+  dropped* terms as `modify` and `inject`. What survives in December is `trace_id` in the
+  **Enforcement** request, which is the join key and a field of that contract, not this one.
+- **Two operating models,** so adoption never requires owning the MAS. **The December prototype cannot
+  demonstrate the difference between them**, because the two differ by exactly one thing — who
+  produces the trace — and tracing left December
+  ([decision 0024](decisions/0024-tracing-leaves-december-the-audit-record-is-the-evidence.md)).
+  Black-box **mediation** ships and remains the adoption argument below; black-box **tracing** does
+  not. **White-box:** the MAS is
   instrumented via an **OpenTelemetry-based SDK** mapped onto the Tracing contract — richest
   semantics (tool names, arguments, intent). **Black-box:** the MAS is neither owned nor instrumented
   and the proxy propagates and emits traces itself via the **Envoy filter and Wasm injector** — the
@@ -143,7 +153,10 @@ contract and no fabric read path. Detail in [`architecture.md`](architecture.md)
   accelerator** — a first encounter with enforcement becomes an import rather than a Kubernetes
   exercise, and it is how design partners and demos meet the proxy first.
 - **Evidence** — one auditable, trace-correlated record per mediated interaction: submitted form,
-  disposition, applied form.
+  disposition, applied form. **Since 2026-08-31 this is the December prototype's *only* evidence
+  surface** ([decision 0024](decisions/0024-tracing-leaves-december-the-audit-record-is-the-evidence.md)):
+  with nothing emitted to CF ingestion, the audit record is what makes a demonstrated `block`
+  falsifiable rather than asserted.
 
 **In scope is not the same as in December.** Everything above is committed scope, but the flavors are
 sequenced. The **December 2026 prototype carries three**, and since 2026-08-31 the **AgentBridge
@@ -275,7 +288,6 @@ demos and partner use cases prove these KPIs is an open discussion
 | **Mediation coverage** — % of configured in-scope L9 conversations and tool calls that traverse the proxy and receive a disposition | 0% (no implementation) | 100% of configured in-scope traffic in the reference MAS, **measured against the December bar** — the three December flavors at the scope [decision 0016](decisions/0016-december-carries-three-flavors-and-the-ebpf-trace-path.md) sets, which **excludes L9 group episodes over SLIM** (`-02j.2`, deferred) and, since 2026-08-28, **excludes agent-to-LLM HTTPS wherever the SLIM flavor is the mediating position** ([decision 0019](decisions/0019-agent-to-llm-http-is-outside-the-slim-coverage-boundary.md)). **The optional containment layer does not add to this number** ([decision 0022](decisions/0022-an-optional-containment-layer-beside-the-agentbridge.md)): a contained call receives no disposition, so it is not coverage | Dec 2026 (prototype) |
 | **Disposition fidelity** — % of returned dispositions correctly applied, verified against the audit record. Scope for Dec 2026 is `allow` and `block`; a disposition the build cannot apply must fail explicitly rather than downgrade | 0% | 100% on the demo scenario; no silent failures | Dec 2026 |
 | **Added latency on the enforcement path** — p95 overhead of buffering, mediation, and one **CF** round-trip returning a `Disposition`. Since [ADR 0015](decisions/0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md) this is a CF-side **aggregate** — CF selects, invokes and aggregates the CEs, so the measure is not one CE's verdict latency and is not ours to decompose | 0 (nothing in path) | _(confirm with Area leads — `ioc-scaling-enforcement-proxy-j5d`, sized by `-2my.6`)_ | Dec 2026 |
-| **Trace completeness in CF** — % of mediated interactions arriving at CF ingestion correlated end-to-end, reported separately per operating model | 0% | ≥95% black-box, 100% white-box, in the reference MAS | Dec 2026 |
 | **Time to first enforcement** — elapsed time for a new adopter to reach a mediated interaction with a disposition applied, via the SDK path | n/a | under 30 minutes from a clean checkout | **Not Dec 2026** — this metric rides the interceptor SDK (`ifh`), unscheduled since 2026-07-30. Until it has a date, the fastest December path is rebasing an agent image onto the container supervisor (`df5`), which is not measured against the 30-minute target |
 | **Enforcing-tier consumers** — distinct CEs exercising `block` in an integration environment | 0 | ≥1 (target: CASA or Detective Investigations) | Dec 2026 |
 
@@ -288,6 +300,7 @@ edited away. Retired 2026-08-12 by
 
 | Retired metric wording | Retired target | Why |
 | --- | --- | --- |
+| **Trace completeness in CF** — "% of mediated interactions arriving at CF ingestion correlated end-to-end, reported separately per operating model" | ≥95% black-box, 100% white-box in the reference MAS, Dec 2026 | Retired 2026-08-31 by [decision 0024](decisions/0024-tracing-leaves-december-the-audit-record-is-the-evidence.md): the whole tracing workstream left December, the contract spec included, so nothing is emitted to CF ingestion in the prototype and there is no quantity to measure. It also cannot be *"reported separately per operating model"* — with no tracing, the white-box/black-box distinction has nothing to show. Returns when tracing is scheduled. |
 | **Disposition fidelity** — "…including `modify` and `inject`, verified against the audit record" | 100% on the demo scenario, Dec 2026 | The December build applies `allow` and `block` only, so fidelity cannot be measured against dispositions it does not implement. |
 | **Enforcing-tier consumers** — "distinct CEs exercising block / **modify** / **inject**" | ≥1 CE exercising all three, Dec 2026 | Same deferral. A CE exercising `block` satisfies the re-targeted metric. |
 
@@ -305,10 +318,23 @@ for three flavors, and the same owner (`ioc-scaling-enforcement-proxy-j5d`) carr
 **And back again, in part.** [Decision 0018](decisions/0018-the-proxy-is-a-passive-consumer-of-ebpf-signal.md)
 (2026-08-28) took the **eBPF trace path back out of December** — the proxy ships no privileged eBPF
 loader, so propagation has no passive form. The three-flavor increase stands; the eBPF clause in the
-sentence above does not. This bears on **Trace completeness in CF**, whose ≥95% black-box target is
-now carried by the Envoy filter and Wasm injector alone, with no eBPF add-on behind them: a framework
-the HTTP filter does not capture well is a gap in that number rather than a covered case. Same owner
+sentence above does not. This bore on **Trace completeness in CF**, whose ≥95% black-box target was
+then carried by the Envoy filter and Wasm injector alone. *Overtaken 2026-08-31 by
+[decision 0024](decisions/0024-tracing-leaves-december-the-audit-record-is-the-evidence.md), which
+removed the rest of tracing from December and retired that metric outright — see the row added above.
+0018 was the first half of one reduction, not a standalone trim.* Same owner
 (`ioc-scaling-enforcement-proxy-j5d`).
+
+**Read the five together.** Three decisions have reduced what December carries —
+[0013](decisions/0013-allow-block-first-modify-and-inject-deferred.md) (`modify`/`inject`),
+[0018](decisions/0018-the-proxy-is-a-passive-consumer-of-ebpf-signal.md) (the eBPF trace path) and
+[0024](decisions/0024-tracing-leaves-december-the-audit-record-is-the-evidence.md) (tracing entirely)
+— while [0016](decisions/0016-december-carries-three-flavors-and-the-ebpf-trace-path.md) added a
+flavor and [0023](decisions/0023-the-agentbridge-is-the-default-flavor.md) re-ordered the set onto its
+riskiest member. The December commitment has changed in kind rather than in size: **narrow and deep
+rather than broad** — one CF contract, three flavors, `allow` and `block`, evidence from the audit
+record. **No KPI in the table above was sized for that shape**, and the same owner
+(`ioc-scaling-enforcement-proxy-j5d`) carries every direction.
 
 Targets marked _(confirm)_ are owned by Area leads (`ioc-scaling-enforcement-proxy-j5d`). The route
 to these numbers is the roadmap: P1 epics establish mediation, both CF contracts, and trace

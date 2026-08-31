@@ -5,6 +5,13 @@
 by **CF**, not OXP · **Amended** 2026-07-30 by
 [0010](0010-slim-mediation-endpoint-flavor.md) — the carrier is transport-specific
 
+**Delivery scope re-targeted** 2026-08-31 by
+[0024](0024-tracing-leaves-december-the-audit-record-is-the-evidence.md) — the propagation
+obligations below (preserve, create, forward, log) remain **architecture of record and in scope**, but
+they carry **no December date**: the tracing workstream left the December 2026 prototype. `trace_id`
+survives in the Enforcement request as the join key, so correlation *identity* is unaffected; what
+left is *emission*.
+
 ## Context
 
 To make the allow/block decision auditable and to follow a request across MAS hops, each
