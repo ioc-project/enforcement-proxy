@@ -2,7 +2,7 @@
 
 **Status:** Accepted · **Amended** 2026-07-29 by
 [0009](0009-traces-are-ingested-through-the-cf-tracing-contract.md) — the *OXP integration* objective
-below is now the **CF Tracing contract**; the positioning claim is unchanged · **Naming superseded** 2026-08-13 by [0014](0014-the-enforcement-contract-is-named-for-cf-not-the-cognition-engine.md) — the Enforcement contract is now `ioc.cf.enforcement.v1`; `ioc.ce.v1` is kept below as the historical record
+below is now the **CF Tracing contract**; the positioning claim is unchanged · **Naming superseded** 2026-08-13 by [0014](0014-the-enforcement-contract-is-named-for-cf-not-the-cognition-engine.md) — the Enforcement contract is now `ioc.cf.enforcement.v1`; `ioc.ce.v1` is kept below as the historical record · **Default flavor re-targeted** 2026-08-31 by [0023](0023-the-agentbridge-is-the-default-flavor.md) — this ADR's *"The Envoy filter is the default"* is retired; the **AgentBridge** is the default flavor and December's lead deliverable. The positioning claim this ADR exists to make is unchanged
 
 ## Context
 

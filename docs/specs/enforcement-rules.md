@@ -81,7 +81,7 @@ component, and the contract must reserve room so adding them later is not a brea
   Cognition Store read would reintroduce latency the architecture deliberately removed
   ([`../architecture.md`](../architecture.md), `ioc-scaling-enforcement-proxy-bpj`).
 - **Identical semantics across every deployment flavor.** Sidecar + Envoy, eBPF, Cilium, the
-  container supervisor, the interceptor SDK, and the SLIM mediation endpoint all implement this same
+  container supervisor, the interceptor SDK, and the AgentBridge all implement this same
   loop ([decision 0007](../decisions/0007-deployment-flavors.md)). Where a transport has no direct
   analogue of an HTTP behaviour — `block` being the clearest case — the transport-native form is
   specified, not improvised.

@@ -63,8 +63,7 @@ the Enforcement contract ([decision 0001](../decisions/0001-mediation-and-dispos
   and L9 interactions** — across the five HTTP [mediated paths](traffic-paths.md) and the
   [SLIM paths](slim-mediation.md).
 - **Transport-clean**, like `ioc.cf.enforcement.v1`: no Envoy types on the wire, so the same contract serves
-  sidecar+Envoy, eBPF, Cilium, the container supervisor, the interceptor SDK, and the SLIM mediation
-  endpoint ([decision 0007](../decisions/0007-deployment-flavors.md)). The SLIM flavor is what makes
+  sidecar+Envoy, eBPF, Cilium, the container supervisor, the interceptor SDK, and the AgentBridge ([decision 0007](../decisions/0007-deployment-flavors.md)). The SLIM flavor is what makes
   this load-bearing rather than stylistic — it is not on HTTP at all.
 - On SLIM, a `TraceItem` carries the **L9 `message.episode` URN** alongside the trace ID: an episode
   spans several messages and participants, which a per-hop trace ID cannot express

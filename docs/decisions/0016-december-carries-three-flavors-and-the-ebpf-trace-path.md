@@ -12,7 +12,14 @@ loader, so the propagation deliverable this ADR dated (`-15c.1`) has no passive 
 undated. The second half of this ADR's title no longer holds. · **Supervisor bar completed**
 2026-08-28 by [0017](0017-the-container-supervisor-mediates-transparently-only.md) — the
 supervisor's December bar below says "through **one** interception mode — whichever `-df5.1`
-selects"; that mode is **transparent**, and there is no second mode left to defer.
+selects"; that mode is **transparent**, and there is no second mode left to defer. · **Sequencing
+re-targeted** 2026-08-31 by [0023](0023-the-agentbridge-is-the-default-flavor.md) — the three December
+flavors, their bars and the 2026-12-15 date are all **unchanged**; what changes is which one leads.
+The **AgentBridge** (this ADR's "SLIM mediation endpoint", renamed by
+[0021](0021-the-mediation-adapter-is-the-only-per-flavor-component.md)) becomes the default flavor and
+December's lead deliverable, so the *(default)* marker on the sidecar + Envoy row below is a
+historical record. 0023 takes this ADR's own premise — *"which flavors ship first is a delivery
+question, not an architecture one"* — one step further than it went.
 
 ## Context
 

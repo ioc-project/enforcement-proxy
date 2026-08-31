@@ -15,6 +15,16 @@ CF Go module (`SSH_AUTH_SOCK` must be available to Docker BuildKit).
 
 ## Role
 
+- **The AgentBridge's deployment and SLIM control-plane configuration** — the **first** packaging
+  artifact since [ADR 0023](../docs/decisions/0023-the-agentbridge-is-the-default-flavor.md) made the
+  AgentBridge the default flavor and December's lead deliverable. It registers as a first-class SLIM
+  application under its own hierarchical name, so what is packaged here is the operator-run channel
+  manager and controller configuration that steers governed sessions to it — not a network
+  interception manifest ([ADR 0010](../docs/decisions/0010-slim-mediation-endpoint-flavor.md),
+  `ioc-scaling-enforcement-proxy-02j`). Optional beside it: **containment-layer** configuration —
+  the kernel egress allow-list and exit gate, off by default
+  ([ADR 0022](../docs/decisions/0022-an-optional-containment-layer-beside-the-agentbridge.md),
+  `-02j.7`).
 - **Helm charts** for the proxy/operator (with the MultiAgentSystem CRD — no Cognition Engine
   chain/service CRDs, since CF orchestrates the CEs
   ([ADR 0015](../docs/decisions/0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md)))

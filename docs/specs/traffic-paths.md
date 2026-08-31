@@ -41,18 +41,26 @@ it: the whole L9 message or tool call has to be in hand for `modify` to be possi
 
 ## How the proxy gets in-path
 
-Across the five HTTP flavors the mediated set is identical and only the mechanism differs. The sixth
-flavor is the exception that proves the split: it mediates a different transport, so it has its own
-spec. See [decision 0007](../decisions/0007-deployment-flavors.md).
+Across the five HTTP flavors the mediated set is identical and only the mechanism differs. The
+**AgentBridge** is the exception that proves the split: it mediates a different transport, so it has
+its own spec. See [decision 0007](../decisions/0007-deployment-flavors.md).
 
-| Flavor | Mechanism | Target |
-|---|---|---|
-| Sidecar + Envoy filter | Injected per-workload sidecar | Kubernetes (default) |
-| eBPF | Host-level interception | Kubernetes without sidecar injection |
-| Cilium | Cilium eBPF data plane | Cilium-standardized clusters |
-| Container supervisor | PID 1 inside the agent's container, owning and mediating the agent process | Containerized MAS without Kubernetes |
-| Interceptor SDK | In-process interception of outbound calls | Development and testing |
-| SLIM mediation endpoint | A SLIM application terminating sessions on both sides — see [`slim-mediation.md`](slim-mediation.md) | MAS communicating over SLIM |
+| Flavor | Mediation adapter | Arrival | Target |
+|---|---|---|---|
+| **AgentBridge** *(default)* | A SLIM application terminating sessions on both sides — see [`slim-mediation.md`](slim-mediation.md) | **Declared** | MAS communicating over SLIM |
+| Sidecar + Envoy filter | Envoy filter adapter — injected per-workload sidecar | Transparent | Kubernetes, **the primary production substrate** |
+| Container supervisor | Supervisor adapter — PID 1 inside the agent's container, owning and mediating the agent process | Transparent | Containerized MAS without Kubernetes |
+| Cilium | Cilium adapter — Cilium eBPF data plane | Transparent | Cilium-standardized clusters |
+| eBPF | Host-level interception | Transparent | Kubernetes without sidecar injection |
+| Interceptor SDK | In-process interception of outbound calls | Cooperative | Development and testing |
+
+Since [decision 0021](../decisions/0021-the-mediation-adapter-is-the-only-per-flavor-component.md) the
+**mediation adapter is the only per-flavor component** — it terminates arrival and expresses `block`
+in the local transport, and everything beneath it is one implementation. The rows are ordered by
+delivery: the **AgentBridge is the default flavor** since
+[decision 0023](../decisions/0023-the-agentbridge-is-the-default-flavor.md), while Kubernetes remains
+the primary production substrate. Only the AgentBridge is **declared** — the peer's name resolves to
+it; the others are transparent, so the agent addresses the real peer.
 
 **The container supervisor is transparent-only.** It redirects inside the container's own network
 namespace and cannot be bypassed by its child; the delegated environment-variable mode — where a
@@ -100,11 +108,19 @@ and disposition semantics live in [`slim-mediation.md`](slim-mediation.md), and 
 [decision 0010](../decisions/0010-slim-mediation-endpoint-flavor.md).
 
 **But the SLIM flavor's coverage stops at SLIM.** An agent in a SLIM MAS calling an external model
-provider does so over HTTPS — path 2 above — and that call never enters a SLIM session, so the SLIM
-mediation endpoint cannot see it. Rather than specify a composed HTTP position beside it,
+provider does so over HTTPS — path 2 above — and that call never enters a SLIM session, so the
+AgentBridge cannot see it. Rather than specify a composed HTTP position beside it,
 [decision 0019](../decisions/0019-agent-to-llm-http-is-outside-the-slim-coverage-boundary.md)
 (2026-08-28) places **agent-to-LLM HTTP(S) outside the SLIM flavor's coverage boundary**: it is not
 mediated, produces no `Disposition` and no audit record, and is **not counted as enforced** in the
 demo narrative or the mediation-coverage KPI. The five HTTP paths above are unchanged for the HTTP
 flavors, subject to the TLS and `CONNECT` boundary that has always applied to them — which is also
 why covering that leg was never reachable without the explicit design this section already gates.
+
+**Containment is not coverage.** Since
+[decision 0022](../decisions/0022-an-optional-containment-layer-beside-the-agentbridge.md) (2026-08-31)
+the AgentBridge flavor may optionally run a **containment layer** — a kernel-enforced egress
+allow-list plus a single userspace SOCKS5 exit gate — which constrains *where* that uncovered leg can
+reach. It never terminates TLS, so it does not touch the boundary this section draws: the leg still
+produces no `Disposition` and no audit record, and is still not counted as enforced. TLS interception
+and `CONNECT` remain undesigned and remain gated on `ioc-scaling-enforcement-proxy-4fo`.

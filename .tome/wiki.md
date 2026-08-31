@@ -69,10 +69,11 @@ epics, and delivery shape. Keep the fixed delivery target: **prototype + demo on
 (Q2 FY27; fiscal year is Aug-Jul). Individual epic targets may land earlier to leave
 integration buffer. The bottlenecks are the two CF contracts — Enforcement (`ioc.cf.enforcement.v1`) and Tracing
 (`ioc.cf.tracing.v1`) — each implemented six times: sidecar+Envoy, eBPF, Cilium, the container
-supervisor, the interceptor SDK, and the SLIM mediation endpoint. Derive owner from the Beads `assignee`
+supervisor, the interceptor SDK, and the AgentBridge. Derive owner from the Beads `assignee`
 field, which is set on every open issue since the 2026-08-14 rebalance; fall back to
-`docs/team-assignments.md`, not to an area heuristic — Jean holds global architecture, the sidecar+Envoy
-and SLIM flavors and the eBPF trace path, Corentin the container-supervisor and Cilium flavors plus
+`docs/team-assignments.md`, not to an area heuristic — Jean holds global architecture, the
+**AgentBridge** (the default flavor since ADR 0023) and sidecar+Envoy flavors and the black-box trace
+path (no longer eBPF-based — ADR 0018), Corentin the container-supervisor and Cilium flavors plus
 deployment tooling and L9, Rafael the two contracts, the UIs and tracing/observability.
 
 ### Issues
@@ -146,7 +147,7 @@ industry-standard terms unless project-specific.
   ladder, which is background (Enforcing is simply the only tier that needs us).
 - White-box and black-box are both first-class; black-box is the adoption story and the depicted case.
 - Six flavors, two contracts: sidecar+Envoy, eBPF, Cilium, the container supervisor, the
-  interceptor SDK, and the SLIM mediation endpoint each implement both Enforcement (`ioc.cf.enforcement.v1`) and
+  interceptor SDK, and the AgentBridge each implement both Enforcement (`ioc.cf.enforcement.v1`) and
   Tracing (`ioc.cf.tracing.v1`).
   Orthogonal to the flavor: traffic arrives **transparently or by delegation**. The container
   supervisor is the no-Kubernetes path — PID 1 in the agent's container, an image change rather than a

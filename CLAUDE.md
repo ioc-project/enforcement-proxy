@@ -71,13 +71,25 @@ The proxy has **two contracts, both with CF, both outbound, and there is no thir
 carrying `workspace_id` / `mas_id` / source and destination agent / `trace_id` rather than content,
 and the call is proto and blocking) and **Tracing** (`ioc.cf.tracing.v1` — emit
 correlated traces into CF ingestion, emit-only, returns an `IngestAck`). Six deployment flavors
-implement both — sidecar + Envoy filter (the Kubernetes default), eBPF, Cilium, a container
-supervisor running as PID 1 in the agent's container for MAS deployed without Kubernetes, an
-in-process interceptor SDK for dev/test, and a **SLIM mediation endpoint** — the only flavor not on
-HTTP, which terminates SLIM sessions on both sides and relays, because SLIM's end-to-end MLS
-encryption makes every network position payload-blind (ADR 0010). Two operating models: white-box (the MAS is instrumented with an
-OpenTelemetry SDK) and black-box (the proxy propagates traces itself via eBPF or Envoy filters). Both
-emit to CF ingestion.
+implement both — the **AgentBridge** (**the default flavor** since ADR 0023 and December's lead
+deliverable; the only flavor not on HTTP, it terminates SLIM sessions on both sides and relays,
+because SLIM's end-to-end MLS encryption makes every network position payload-blind — ADR 0010),
+sidecar + Envoy filter (serving Kubernetes, **the primary production substrate**), a container
+supervisor running as PID 1 in the agent's container for MAS deployed without Kubernetes, Cilium,
+eBPF, and an in-process interceptor SDK for dev/test. Two operating models: white-box (the MAS is
+instrumented with an OpenTelemetry SDK) and black-box (the proxy propagates traces itself via eBPF or
+Envoy filters). Both emit to CF ingestion.
+
+**One core, three adapters.** Since ADR 0021 the **mediation adapter is the only per-flavor
+component** — it terminates how traffic arrives and expresses `block` in the local transport (a local
+403 in Envoy, a refused listener in the supervisor, bus-native non-delivery on SLIM). Everything else
+is shared: the mediation core, the Enforcement client, the evidence writer, and — conditional on the
+operating model rather than the flavor — the tracing emitter and `traceparent` handling. The three
+adapters are the **AgentBridge**, the **Envoy filter adapter**, and the **supervisor adapter**. The
+AgentBridge may optionally run beside a **containment layer** (ADR 0022): a kernel-enforced egress
+allow-list plus a SOCKS5 exit gate, off by default, with AGNTCY SHADI as its first implementation. It
+**contains but does not mediate** — never terminates TLS, so no `Disposition` and no audit record, and
+ADR 0019's coverage boundary is unchanged.
 
 Three bands, per `specs/architecture.pptx`: **MAS** (black-box, not owned) → **AI Agent Pod** (the
 agent workload plus our sidecar; traffic arrives transparently or by delegation) → **CF** (a peer T3
@@ -117,6 +129,25 @@ ingests this repo. The roadmap lives in Beads — `bd ready` / [`docs/roadmap.md
   CF's contract, not ours. (ADR 0015, 2026-08-13; supersedes ADR 0004 on orchestration. **CF confirmed
   this on 2026-08-24** — the Cognition Fabric Node owns CE orchestration, sequencing included; 0015 is
   no longer provisional and `-4mm` is closed.)
+- ~~"the SLIM mediation endpoint"~~ → the component is the **AgentBridge**, the SLIM instance of the
+  **mediation adapter**; "filter adapter" named only the Envoy one. The name is retired **in place** —
+  ADR 0010 keeps its filename and title, so historical references still resolve. Distinct from AGNTCY
+  SHADI's own released `agentbridge`, which is a per-agent interconnect, not a mediator. (ADR 0021,
+  2026-08-31.)
+- ~~"sidecar + Envoy is the default flavor"~~ → the **AgentBridge** is the default flavor and
+  December's lead deliverable. **Kubernetes is still the primary production substrate**, served by the
+  Envoy flavor — those were always two claims in one sentence, and only the first moved. December still
+  carries three flavors and 2026-12-15 does not move. (ADR 0023, 2026-08-31; re-targets 0016's
+  sequencing, retires the claim in 0007 and 0005.)
+- ~~"the supervisor mediates using the standalone Go proxy data plane"~~ → the **language was never
+  decided**. The supervisor's observation prototype is **Rust**, and which runtime hosts the mediation
+  core is open on `-02j.3`. What survives is the structural claim: the supervisor packages the same
+  mediation core as an entrypoint rather than a sidecar. (Corrected 2026-08-31.)
+- ~~"no build system exists yet"~~ / ~~"pre-implementation everywhere"~~ → `backend/` builds and tests
+  (Go module, `Makefile`, buf codegen, Docker/Compose), and `ioc-proxy-controller` runs as a read-only
+  audit BFF over PostgreSQL. **Nothing mediates traffic yet** and no mediation adapter exists, so the
+  flavor descriptions remain specification rather than description. (2026-08-28 code, docs corrected
+  2026-08-31.)
 
 ## Conventions & Patterns
 
@@ -146,8 +177,24 @@ ingests this repo. The roadmap lives in Beads — `bd ready` / [`docs/roadmap.md
 
 ## Build & Test
 
-No build system exists yet — pre-implementation. The contract gates the code: specify the
-Enforcement contract (`-2my.1`), then bootstrap the backend Go module and Envoy filter skeleton
-(`-qmp.1`). `-x3h` (may the proxy ever decide locally?) was **settled 2026-08-12** by ADR 0012 — it
-may not — so `-2my.1` is now the head of the critical path. Run `bd ready` rather than assuming this
-order is current.
+A build system exists. From the repo root:
+
+```bash
+make build            # cd backend && go build ./...
+make test             # cd backend && go test ./...
+make proto-generate   # buf codegen via scripts/proto-generate.sh
+make docs-beads-check # docs/Beads consistency — links, anchors, TOME headings, JSONL shape
+make run-dev          # Compose: PostgreSQL + the ioc-proxy-controller audit BFF
+```
+
+**What exists is narrow.** A Go module under `backend/`, the `ioc-proxy-controller` audit BFF (gRPC
+plus a read-only HTTP gateway over PostgreSQL), and reusable CF client/service modules
+(`pkg/cfenforcement`, `internal/core/enforcement`) covering the reference-only `allow`/`block`
+lookup. **Nothing mediates traffic, applies a `Disposition`, emits tracing, or implements any
+mediation adapter.**
+
+The contract still gates the rest: specify the Enforcement contract (`-2my.1`), then the adapters.
+`-x3h` (may the proxy ever decide locally?) was **settled 2026-08-12** by ADR 0012 — it may not.
+Note two live schedule defects rather than assuming the order below is current: `-0w8` (M1 `-qmp.1`
+is dated a week *before* `-2my.1`, which blocks it) and, since ADR 0023, `-qmp.1` bootstraps the
+**Envoy** filter skeleton while the lead flavor is now the AgentBridge. Run `bd ready`.

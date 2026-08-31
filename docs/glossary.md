@@ -27,6 +27,38 @@ Architecture Decision Record. The numbered files in [`decisions/`](decisions/REA
 `Status` / `Context` / `Decision` / `Consequences`. Indexed alongside pending decisions in
 [`decision-log.md`](decision-log.md).
 
+## AgentBridge
+
+The SLIM [mediation adapter](#mediation-adapter), and since
+[ADR 0023](decisions/0023-the-agentbridge-is-the-default-flavor.md) the **default
+[deployment flavor](#deployment-flavor)** and December's lead deliverable. The proxy as a first-class
+SLIM application that **terminates sessions on both sides** of a governed interaction and relays
+between them, running the same mediate → submit → apply loop as every other flavor. It moderates the
+governed channels, so admission is decided by SLIM's own control plane rather than by packet capture —
+a **strong** [non-bypass](#bypass--non-bypassability) position, rated alongside the container
+supervisor rather than above it (see
+[`architecture.md`](architecture.md#deployment-environments-constraints-and-degradation-modes)). Its
+cost is that governed traffic is end-to-end encrypted between each agent and the enforcement domain
+rather than between the agents themselves
+([ADR 0010](decisions/0010-slim-mediation-endpoint-flavor.md)).
+
+It is the only adapter with a **declared** arrival mode: the peer's name resolves to the bridge, so it
+has an identity in SLIM's own namespace. The other two are
+[transparent](#delegation-vs-transparent-interception). That is the test
+[ADR 0021](decisions/0021-the-mediation-adapter-is-the-only-per-flavor-component.md) uses to fix how
+far the name extends — it is not generalized to the Envoy or supervisor adapters, because on
+Kubernetes the agent must *not* have to address the mediator.
+
+**Called the [SLIM mediation endpoint](#slim-mediation-endpoint) until 2026-08-31.** The name comes
+from IoC-BHAG ADR 0002, which named the Agent Bridge as an enforcement point and identified this
+component as its SLIM leg.
+
+**Not to be confused with SHADI's `agentbridge`** — see
+[SHADI](#shadi). Theirs is per-agent and publishes an agent *onto* SLIM as an A2A service; ours is
+per-domain and sits *in* the path applying a [`Disposition`](#disposition). Theirs is a subject of
+policy; ours applies it. Where ambiguity is possible, write *the AgentBridge* for ours and *SHADI's
+`agentbridge`* for theirs.
+
 ## Active Cognition Fabric APIs
 
 The middle tier of the fabric's API ladder. *"Allows CEs to engage directly with the MAS and its
@@ -99,9 +131,13 @@ widened by `modify` and `inject`, which can silently alter an agent conversation
 
 A workload that can route around the proxy is **not enforced**. Ensuring it cannot is a first-order
 concern and currently out of charter scope — see `ioc-scaling-enforcement-proxy-4fo`. The
-[SLIM mediation endpoint](#slim-mediation-endpoint) is the partial exception: there, reaching a
-governed channel requires an invitation from the channel manager and a route from the controller,
-both operator-run, so bypass is an admission decision rather than a network question.
+[AgentBridge](#agentbridge) is the partial exception: there, reaching a governed channel requires an
+invitation from the channel manager and a route from the controller, both operator-run, so bypass is
+an admission decision rather than a network question.
+
+The [containment layer](#containment-layer) is **not** an answer to this. It bounds where an
+unmediated call can go; it does not make the call mediated. Containment and bypass prevention are
+adjacent and not the same thing.
 
 ## CASA CE
 
@@ -192,9 +228,36 @@ code change**, so the workload stays [black-box](#black-box) — unlike the
 [interceptor SDK](#interceptor-sdk), which needs the application to import it — but it does require
 the adopter to control the image. Owning PID 1 means owning the child's environment, lifetime, and
 network namespace, which is what makes non-bypass enforceable rather than merely configured. One
-binary regardless of the agent's language, so it carries none of the SDK's per-language cost. Whether
-it intercepts by delegation or transparently is open — see
-[ADR 0007](decisions/0007-deployment-flavors.md) and `ioc-scaling-enforcement-proxy-df5.1`.
+binary regardless of the agent's language, so it carries none of the SDK's per-language cost. Its
+[mediation adapter](#mediation-adapter) is the **supervisor adapter**. **It intercepts transparently
+and only transparently** — a redirect inside the container's own network namespace; the delegated
+env-var mode does not ship at all, so where a host refuses the added capability the flavor is
+*unavailable* rather than weakened
+([ADR 0017](decisions/0017-the-container-supervisor-mediates-transparently-only.md), 2026-08-28,
+closing `ioc-scaling-enforcement-proxy-df5.1` — this entry described the question as open until
+2026-08-31).
+
+## Containment layer
+
+An **optional** component beside the [AgentBridge](#agentbridge): a kernel-enforced egress
+allow-list plus a single userspace exit gate. Off by default, and the AgentBridge flavor is complete
+without it ([ADR 0022](decisions/0022-an-optional-containment-layer-beside-the-agentbridge.md)).
+
+**It contains; it does not mediate** — and that distinction is the whole of it. Mediation sees the
+item, asks CF, applies a [`Disposition`](#disposition) and writes an [audit record](#audit-record).
+Containment sees a destination name and a port, checks a list, and writes nothing per item. It never
+terminates TLS, so it does **not** widen any coverage boundary: the agent-to-LLM leg
+[ADR 0019](decisions/0019-agent-to-llm-http-is-outside-the-slim-coverage-boundary.md) declared
+uncovered stays uncovered and stays uncounted. What changes is that the leg is no longer
+*unconstrained*.
+
+First implementation: [SHADI](#shadi)'s `shadi_sandbox`, which confines the child's outbound TCP to
+one loopback SOCKS5 port (Landlock on Linux, Seatbelt on macOS) and allow-lists by **DNS name before
+resolution**, patchable at runtime. Its limits are part of the definition: **TCP only** (UDP is
+unfiltered), and **bypassable on Windows**, which has no unprivileged kernel equivalent.
+
+Distinct from [bypass / non-bypassability](#bypass--non-bypassability): containment bounds the
+[blast radius](#blast-radius) of an unmediated call, it does not make that call mediated.
 
 ## Delegation vs transparent interception
 
@@ -226,11 +289,18 @@ The versioned SQL database backing [Beads](#beads) (`bd dolt push` / `pull`).
 ## Deployment flavor
 
 One of the six ways the proxy gets into the path, all implementing the same `Disposition`
-contract: **sidecar + Envoy filter** (the Kubernetes default), **eBPF**, **[Cilium](#cilium)**, the
-**[container supervisor](#container-supervisor)**, the **[interceptor SDK](#interceptor-sdk)**, and
-the **[SLIM mediation endpoint](#slim-mediation-endpoint)**. The first five all mediate HTTP and
-differ only in where they stand; the sixth mediates a different transport. See
-[ADR 0007](decisions/0007-deployment-flavors.md).
+contract: the **[AgentBridge](#agentbridge)** (the default since
+[ADR 0023](decisions/0023-the-agentbridge-is-the-default-flavor.md)), **sidecar + Envoy filter**
+(serving Kubernetes, the primary production substrate), the
+**[container supervisor](#container-supervisor)**, **[Cilium](#cilium)**, **eBPF**, and the
+**[interceptor SDK](#interceptor-sdk)**. Five of the six mediate HTTP and differ only in where they
+stand; the AgentBridge mediates a different transport.
+
+**A flavor is a [mediation adapter](#mediation-adapter) plus a deployment story** — not a separate
+architecture. Selection follows from substrate rather than from preference: Kubernetes takes the Envoy
+filter adapter, a containerized MAS without Kubernetes takes the supervisor adapter, a MAS on SLIM
+takes the AgentBridge. See [ADR 0007](decisions/0007-deployment-flavors.md) and
+[ADR 0021](decisions/0021-the-mediation-adapter-is-the-only-per-flavor-component.md).
 
 ## eBPF propagator
 
@@ -282,7 +352,9 @@ enforcement layer and CASA. The message shapes are **not yet specified**
 
 ## Envoy
 
-The proxy/filter runtime used by the default Kubernetes flavor. The enforcement filter runs as an
+The proxy/filter runtime used by the Kubernetes flavor, which serves the primary production
+substrate but is no longer the *default* flavor ([ADR 0023](decisions/0023-the-agentbridge-is-the-default-flavor.md)).
+The enforcement filter runs as an
 `envoy.filters.http.golang` Go filter (`.so`). A block is enacted as a local `403`. Envoy is a
 data-path mechanism, **not** the source of a disposition.
 
@@ -386,13 +458,33 @@ Serving** (~6 months out, the How/When). This T3 is Market Making.
 
 The proxy's core function: being in the path of an L9 conversation or tool call so the item is
 available before it takes effect, submitting it to the Enforcing tier, and applying the returned
-[`Disposition`](#disposition). Mediation is mechanism; the decision is the CE's.
+[`Disposition`](#disposition). Mediation is mechanism; the decision is the CE's. Contrast the
+[containment layer](#containment-layer), which constrains where traffic may go without seeing what it
+carries.
+
+## Mediation adapter
+
+**The only per-flavor component** ([ADR 0021](decisions/0021-the-mediation-adapter-is-the-only-per-flavor-component.md)).
+It does exactly two things a flavor cannot share: it terminates **how traffic arrives**, and it
+expresses **`block` in the local transport** — a [local 403](#local-403) in Envoy, a refused listener
+in the supervisor, bus-native non-delivery on SLIM. Three instances: the **Envoy filter adapter**, the
+**supervisor adapter**, and the **[AgentBridge](#agentbridge)**; the Cilium adapter and the
+[interceptor SDK](#interceptor-sdk) are the two remaining slots.
+
+Everything else is one implementation shared by every deployment — the mediation core
+(buffer → submit → apply → record → emit), the Enforcement client, the
+[audit record](#audit-record) writer, and, conditional on the *operating model* rather than the
+flavor, the tracing emitter and [`traceparent`](#traceparent) handling. Generalizes the term "filter
+adapter", which named only the Envoy instance.
+
+This is what bounds `ioc-scaling-enforcement-proxy-8pu`: if the adapter is the only per-flavor part
+then duplicate mediation logic has exactly one place it can appear.
 
 ## Moderator
 
 The creator of a [SLIM channel](#slim-channel), and the only party able to invite or remove its
 participants. A moderator may take part in the conversation or moderate without participating. The
-[SLIM mediation endpoint](#slim-mediation-endpoint) moderates every governed channel, which is what
+[AgentBridge](#agentbridge) moderates every governed channel, which is what
 turns membership into admission control.
 
 ## Modify
@@ -442,10 +534,32 @@ protocol or route, the submitted form, the `Disposition`, the applied form, and 
 applicable. For a block it must show the upstream was never called. See
 [`specs/request-log.md`](specs/request-log.md).
 
+## SHADI
+
+Secure Host for Agentic AI Dynamic Instantiation — an AGNTCY secure runtime for AI agents
+(`github.com/agntcy/shadi`, Apache-2.0, Rust), combining identity verification, gated secret access,
+OS-level sandboxing, encrypted local memory, and SLIM messaging.
+
+We use exactly one part of it: `shadi_sandbox`, as the first implementation of the
+[containment layer](#containment-layer)
+([ADR 0022](decisions/0022-an-optional-containment-layer-beside-the-agentbridge.md)). We do **not**
+take its secrets layer, its encrypted memory, or its gated secret delivery. Because SHADI is AGNTCY,
+it shares the counterparty this project already depends on for [SLIM](#slim) — dependency `P9`, and
+the engagement `ioc-scaling-enforcement-proxy-8gt` — rather than adding a second external one.
+
+**SHADI also ships a component called `agentbridge`**, and it is *not* our
+[AgentBridge](#agentbridge). Theirs is a per-agent interconnect that publishes a coding CLI onto SLIM
+as an [A2A](#a2a) service and coordinates handoffs; ours is a per-domain mediator that applies a
+[`Disposition`](#disposition). Theirs is a subject of policy — it refuses to start outside a SHADI
+sandbox; ours applies policy.
+
 ## Sidecar
 
 The injected per-workload proxy, configured through Envoy `EnvoyFilter` and `WasmPlugin` resources.
-The default Kubernetes deployment flavor.
+Carries the **Envoy filter adapter** ([mediation adapter](#mediation-adapter)) and serves Kubernetes,
+**the primary production substrate**. It was *the default* deployment flavor until 2026-08-31, when
+[ADR 0023](decisions/0023-the-agentbridge-is-the-default-flavor.md) moved defaulthood to the
+[AgentBridge](#agentbridge); the two claims were always separable.
 
 ## SLIM
 
@@ -465,14 +579,11 @@ channel into per-agent sessions plus a republishing hub.
 
 ## SLIM mediation endpoint
 
-The sixth [deployment flavor](#deployment-flavor): the proxy as a first-class SLIM application that
-**terminates sessions on both sides** of a governed interaction and relays between them, running the
-same mediate → submit → apply loop. It moderates the governed channels, so admission is decided by
-SLIM's own control plane rather than by packet capture — a **strong**
-[non-bypass](#bypass--non-bypassability) position, rated alongside the container supervisor rather
-than above it (see [`architecture.md`](architecture.md#deployment-environments-constraints-and-degradation-modes)). Its cost is that governed traffic is
-end-to-end encrypted between each agent and the enforcement domain rather than between the agents
-themselves ([ADR 0010](decisions/0010-slim-mediation-endpoint-flavor.md)).
+**Retired name.** Kept per *retire, don't delete*, because six months of decisions use it. Since
+2026-08-31 this component is the **[AgentBridge](#agentbridge)**
+([ADR 0021](decisions/0021-the-mediation-adapter-is-the-only-per-flavor-component.md)). Read it as
+that wherever it appears in [ADR 0010](decisions/0010-slim-mediation-endpoint-flavor.md), 0016 or
+0019, which keep their filenames and their text.
 
 ## SLIMRPC
 
@@ -482,9 +593,15 @@ Because it carries a response, it is the one SLIM shape where `block` has a dire
 
 ## Standalone proxy
 
-A plain Go HTTP reverse-proxy data plane without Envoy. Originally a local-development convenience;
-since ADR 0007 gained the [container supervisor](#container-supervisor) flavor it is also the
-mediation core that flavor packages as a container entrypoint.
+An HTTP reverse-proxy data plane without Envoy. Originally a local-development convenience; since
+ADR 0007 gained the [container supervisor](#container-supervisor) flavor it is also the mediation core
+that flavor packages as a container entrypoint, reached through the **supervisor adapter**
+([ADR 0021](decisions/0021-the-mediation-adapter-is-the-only-per-flavor-component.md)).
+
+**Which language it is written in has never been decided.** This entry said "a plain **Go** HTTP
+reverse-proxy" until 2026-08-31, which asserted a choice no ADR had taken: the supervisor's
+observation prototype is **Rust**, and the runtime question is open on
+`ioc-scaling-enforcement-proxy-02j.3`.
 
 ## T3
 

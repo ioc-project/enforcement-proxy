@@ -28,7 +28,7 @@ flowchart LR
   subgraph POD["AI Agent Runtime (Pod / Container) — proxy in path: transparent or delegated"]
     direction TB
     workload["Agent workload<br/><i>unchanged (black-box) / with SDK (white-box)</i>"]:::pod
-    proxy["<b>Enforcement Proxy</b><br/>in-path node — buffers the item,<br/>applies the Disposition<br/><i>default flavor: Envoy sidecar</i>"]:::pod
+    proxy["<b>Enforcement Proxy</b><br/>in-path node — buffers the item,<br/>applies the Disposition<br/><i>shared core + one mediation adapter</i><br/><i>default flavor: AgentBridge</i>"]:::pod
     trace["Trace propagation<br/><i>black-box · flavor-specific</i><br/>Envoy / Wasm; eBPF consumed, never loaded"]:::optional
     workload ==>|<b>MEDIATE</b><br/>L9 conversations · tool/MCP/LLM calls<br/>in-scope paths| proxy
     proxy -.- trace
@@ -142,18 +142,26 @@ Two independent questions: *how traffic reaches the proxy*, and *what mechanism 
 **What mechanism it is** — six deployment flavors. Both contracts are identical across every one:
 same `Disposition` semantics, same `ioc.cf.tracing.v1` emit.
 
-| Flavor | Mediation mechanism | Trace propagation | Target |
+| Flavor | Mediation adapter | Trace propagation | Target |
 |---|---|---|---|
-| **Sidecar + Envoy filter** *(default)* | Injected per-workload sidecar running an Envoy Go HTTP filter | Envoy filter preserves/creates/forwards `traceparent`; Wasm injector adds a missing one | Kubernetes — the primary production target |
-| **eBPF** | Host-level interception and process discovery | **Consumed, not loaded** — the proxy reads eBPF-derived signal produced by tooling it does not own ([ADR 0018](decisions/0018-the-proxy-is-a-passive-consumer-of-ebpf-signal.md)) | Kubernetes, where sidecar injection is unwanted |
+| **AgentBridge** *(default)* | A first-class SLIM application that terminates sessions on both sides and relays, moderating the governed channels. Optionally paired with the **containment layer** ([ADR 0022](decisions/0022-an-optional-containment-layer-beside-the-agentbridge.md)) | `traceparent` in SLIM message metadata, plus the L9 episode URN | MAS communicating over SLIM — L9 group episodes, A2A over SLIMRPC, MCP over SLIM |
+| **Sidecar + Envoy filter** | Injected per-workload sidecar running an Envoy Go HTTP filter — the **Envoy filter adapter** | Envoy filter preserves/creates/forwards `traceparent`; Wasm injector adds a missing one | Kubernetes — **the primary production substrate** |
+| **Container supervisor** | A supervisor running as PID 1 inside the agent's container, spawning and owning the agent process and mediating its traffic — the **supervisor adapter** | Supervisor creates/forwards `traceparent` at the container boundary | Containerized MAS **without** Kubernetes — compose, single host, edge |
 | **Cilium** | Cilium's eBPF data plane as the interception point | Cilium-native flow visibility into CF ingestion | Clusters standardized on Cilium |
-| **Container supervisor** | A supervisor running as PID 1 inside the agent's container, spawning and owning the agent process and mediating its traffic | Supervisor creates/forwards `traceparent` at the container boundary | Containerized MAS **without** Kubernetes — compose, single host, edge |
+| **eBPF** | Host-level interception and process discovery | **Consumed, not loaded** — the proxy reads eBPF-derived signal produced by tooling it does not own ([ADR 0018](decisions/0018-the-proxy-is-a-passive-consumer-of-ebpf-signal.md)) | Kubernetes, where sidecar injection is unwanted |
 | **Interceptor SDK** | In-process interception of outbound calls | In-process `traceparent` propagation | Development, testing, notebooks, demos |
-| **SLIM mediation endpoint** | A first-class SLIM application that terminates sessions on both sides and relays, moderating the governed channels | `traceparent` in SLIM message metadata, plus the L9 episode URN | MAS communicating over SLIM — L9 group episodes, A2A over SLIMRPC, MCP over SLIM |
 
-All six are architecture of record; they are not all December. **Sidecar + Envoy**, the **container
-supervisor** and the **SLIM mediation endpoint** are the three flavors in the December 2026 prototype
-— each to a narrowed bar, SLIM to point-to-point and SLIMRPC only, and the supervisor
+The rows are ordered by delivery, not by substrate: since
+[ADR 0023](decisions/0023-the-agentbridge-is-the-default-flavor.md) the **AgentBridge is the default
+flavor** — the one built, demonstrated and documented first. **Kubernetes remains the primary
+production substrate**, served by the sidecar + Envoy flavor; that is a separate claim, and both hold.
+Selection itself still follows from substrate rather than preference: a MAS on Kubernetes takes the
+Envoy filter adapter, a containerized MAS without Kubernetes takes the supervisor adapter, a MAS on
+SLIM takes the AgentBridge.
+
+All six are architecture of record; they are not all December. The **AgentBridge**, **sidecar +
+Envoy** and the **container supervisor** are the three flavors in the December 2026 prototype
+— each to a narrowed bar, the AgentBridge to point-to-point and SLIMRPC only, and the supervisor
 **transparent-only** ([ADR 0017](decisions/0017-the-container-supervisor-mediates-transparently-only.md)).
 The **eBPF** black-box trace path was a December deliverable and **is no longer**: since
 [ADR 0018](decisions/0018-the-proxy-is-a-passive-consumer-of-ebpf-signal.md) the proxy ships no
@@ -166,23 +174,59 @@ flavors must reuse the core's submit-and-apply rather than reimplement it. Since
 stronger requirement on an earlier date — the abstraction has to be right **by SLIM**, which means it
 has to cross the HTTP/non-HTTP boundary inside the December milestone rather than after it.
 
-**Kubernetes is the primary target** because that is where production MAS deployments run. The
-**Cilium flavor** is a first-class target, not a variant of the eBPF path — it trades a per-workload
-sidecar for enforcement as a property of the cluster data plane. The **container supervisor** is the
-no-Kubernetes production path: it costs an **image change rather than a code change**, so the
-workload stays black-box, and because it owns PID 1 it owns the child's environment, lifetime, and
-network namespace — the strongest non-bypass position short of a cluster data plane. Its price is
-that the image must be rebuildable or rebaseable. The **interceptor SDK** replaces the sidecar, Envoy
-filter, and eBPF entirely for development and testing; because it collapses first-time setup to an
-import, it is also the project's **adoption accelerator**. The **SLIM mediation endpoint** is the
-only flavor that is not on HTTP: SLIM encrypts payloads end-to-end with MLS, so no network position
-can read them, and mediation means *being a SLIM endpoint* rather than intercepting one. It also has
-a strong non-bypass story, because admission is decided by SLIM's own channel
-manager and controller rather than by packet capture. See
-[ADR 0007](decisions/0007-deployment-flavors.md) and
-[ADR 0010](decisions/0010-slim-mediation-endpoint-flavor.md);
+The **AgentBridge** is the only flavor that is not on HTTP: SLIM encrypts payloads end-to-end with
+MLS, so no network position can read them, and mediation means *being a SLIM endpoint* rather than
+intercepting one. It also has a strong non-bypass story, because admission is decided by SLIM's own
+channel manager and controller rather than by packet capture. It leads December because L9 names "A2A
+over SLIM" as its exemplar transport, and because building the hardest adapter first is what makes the
+shared core's transport-neutrality structural rather than aspirational
+(`ioc-scaling-enforcement-proxy-8pu`). Its price is the project's only external dependency: AGNTCY,
+`P9`, with no engagement yet opened (`ioc-scaling-enforcement-proxy-8gt`).
+
+**Kubernetes is the primary production substrate** because that is where production MAS deployments
+run, and the sidecar + Envoy flavor serves it at the lowest adoption cost of any flavor —
+deployment-only, with no image and no code change. The **Cilium flavor** is a first-class target, not
+a variant of the eBPF path — it trades a per-workload sidecar for enforcement as a property of the
+cluster data plane. The **container supervisor** is the no-Kubernetes production path: it costs an
+**image change rather than a code change**, so the workload stays black-box, and because it owns PID 1
+it owns the child's environment, lifetime, and network namespace — the strongest non-bypass position
+short of a cluster data plane. Its price is that the image must be rebuildable or rebaseable. The
+**interceptor SDK** replaces the sidecar, Envoy filter, and eBPF entirely for development and testing;
+because it collapses first-time setup to an import, it is also the project's **adoption accelerator**.
+See [ADR 0007](decisions/0007-deployment-flavors.md),
+[ADR 0010](decisions/0010-slim-mediation-endpoint-flavor.md) and
+[ADR 0023](decisions/0023-the-agentbridge-is-the-default-flavor.md);
 [`specs/traffic-paths.md`](specs/traffic-paths.md) for the five in-scope HTTP paths and
 [`specs/slim-mediation.md`](specs/slim-mediation.md) for the SLIM ones.
+
+## Components: one core, three adapters
+
+The flavors differ far less than a six-row table suggests. Since
+[ADR 0021](decisions/0021-the-mediation-adapter-is-the-only-per-flavor-component.md) the **mediation
+adapter is the only per-flavor component**; everything else is one implementation shared by every
+deployment. What varies per flavor is exactly two things: **how traffic arrives**, and **how `block` is
+expressed in the local transport**.
+
+| Component | What it does | Per flavor? |
+|---|---|---|
+| **Mediation core** | buffer → submit → apply → record → emit. Transport-neutral by December, because SLIM is in it (`-qmp`, `-8pu`) | Shared |
+| **Enforcement client** | Calls `Enforcement.GetDisposition` — blocking, proto-first, reference-only submit ([`specs/enforcement-contract.md`](specs/enforcement-contract.md)) | Shared |
+| **Evidence writer** | One audit record per mediated item ([`specs/request-log.md`](specs/request-log.md)) | Shared |
+| **Tracing emitter** | `TraceItem` → `IngestAck`, async, never gates the enforcement path ([`specs/tracing-contract.md`](specs/tracing-contract.md)) | Shared — **black-box only** |
+| **Trace-context handling** | W3C `traceparent` injection — Wasm filter, supervisor boundary, or SLIM metadata | Shared — **black-box only** |
+| **Control plane / operator** | Discovery, injection, aggregator API — bring a MAS under mediation with no application change (`-9xf`) | Shared, off the data path |
+| **BFF + explorer UI** | Admin surface and the dispositions/traces console (`-3sm`) | Shared, off the data path |
+| **Mediation adapter** | Terminates arrival and expresses `block` in the local transport | **The only per-flavor part** — three instances |
+| **Containment layer** | Kernel-enforced egress allow-list plus a single exit gate ([ADR 0022](decisions/0022-an-optional-containment-layer-beside-the-agentbridge.md)) | **Optional**, beside the AgentBridge |
+
+The two trace components are conditional on the **operating model**, never on the flavor: in
+white-box the instrumented application emits through its own OpenTelemetry SDK and the proxy produces
+no trace at all ([ADR 0008](decisions/0008-white-box-and-black-box-operating-models.md)), and where
+the OTel-to-`TraceItem` mapping lives is still open (`-4hf`). Neither ever gates a `Disposition`.
+
+This structure is what bounds `-8pu`. If the adapter is the only per-flavor component then
+duplication has exactly one place to occur, and it is small by construction — which does not make the
+abstraction free, only reviewable.
 
 ## Operating models: white-box and black-box
 
@@ -211,11 +255,12 @@ topology, its constraints, how white-box and black-box behave *within* it specif
 non-bypassability claim is. It groups the six ADR-0007 flavors into **five** headings, because eBPF
 is not treated here as a standalone sixth path — see the callout immediately below.
 
-**Convention used below.** The repository is pre-implementation everywhere (see
-[Progress against architecture](#progress-against-architecture)), so "today" cannot mean "running
-in production." Here, **today** means what the architecture of record — the ADRs and specs —
-currently specifies as the mechanism; **target** means specified but contingent on an unresolved
-spike, disagreement, or undecided design choice. Neither word implies code exists yet.
+**Convention used below.** **No flavor is implemented** — what exists is a client and audit
+foundation with no mediation of live traffic and no mediation adapter of any kind (see
+[Progress against architecture](#progress-against-architecture)) — so "today" cannot mean "running in
+production." Here, **today** means what the architecture of record — the ADRs and specs — currently
+specifies as the mechanism; **target** means specified but contingent on an unresolved spike,
+disagreement, or undecided design choice. Neither word implies the mechanism is built.
 
 ### eBPF: an addition, never a requirement
 
@@ -273,15 +318,208 @@ path look like a mediation position it is not. That reasoning survives
 it: a path the proxy only *consumes* is plainly not a position it stands in. The six-flavor
 enumeration and this five-heading grouping both stand.
 
-### 1. Kubernetes — sidecar + Envoy filter, enriched by eBPF signal where the cluster produces it
+### 1. AgentBridge — SLIM *(the default flavor)*
 
-The default flavor and the primary production target (ADR 0007). A per-workload sidecar is injected
-into the agent's pod, running an Envoy Go HTTP filter that buffers each in-scope HTTP call, submits
-it to the Enforcing CF APIs, and applies the returned `Disposition`; a Rust `proxy-wasm` plugin
-injects a missing `traceparent` at the AUTHN phase. Where the cluster already runs eBPF tooling of
-its own, the proxy may **consume** what it produces for deeper process discovery — but it deploys no
-probes and loads no programs of its own
-([ADR 0018](decisions/0018-the-proxy-is-a-passive-consumer-of-ebpf-signal.md)).
+**The default flavor and December's lead deliverable**
+([ADR 0023](decisions/0023-the-agentbridge-is-the-default-flavor.md)), and the only one not on HTTP.
+Called the *SLIM mediation endpoint* until 2026-08-31
+([ADR 0021](decisions/0021-the-mediation-adapter-is-the-only-per-flavor-component.md)).
+
+For MAS that communicate over SLIM rather than HTTP — L9 group episodes, A2A over SLIMRPC, MCP over
+SLIM — the proxy registers as a first-class SLIM application under its own hierarchical name and
+**terminates sessions on both sides** of a governed interaction. For point-to-point/SLIMRPC traffic
+it holds a second session onward to the real peer and relays; for group channels it is a hub,
+holding a session with each participating agent and moderating the governed channel it republishes
+into.
+
+This is the **declared** arrival mode, and the AgentBridge is the only adapter that uses it: the
+peer's name resolves to the bridge, so it has an identity in SLIM's own namespace. The other two
+adapters are transparent — the agent addresses the real peer and is redirected in. MLS leaves no
+payload-visible network position to interpose from, so a declared endpoint is not a preference here,
+it is the only workable position ([ADR 0010](decisions/0010-slim-mediation-endpoint-flavor.md)).
+
+```mermaid
+flowchart TB
+  %% --- Same palette as "The picture": slate for our band, teal-grey for CF, muted grey for optional ---
+  %% NOTE on subgraph titles: keep them to two or three words. A longer one is visually clipped,
+  %% and a classDef name used as a word in a title (e.g. "optional") truncates it at that token.
+  %% Anything load-bearing belongs in a node label, which renders reliably.
+  classDef pod fill:#eef2f6,stroke:#51637a,stroke-width:1px,color:#1f2933
+  classDef adapter fill:#e4ecf5,stroke:#3f6096,stroke-width:2px,color:#22304a
+  classDef core fill:#eef2f6,stroke:#51637a,stroke-width:1px,color:#1f2933
+  classDef cf fill:#e9f0ee,stroke:#4a6b60,stroke-width:1px,color:#1f2933
+  classDef optional fill:#f4f5f6,stroke:#9aa5b1,stroke-width:1px,color:#6b7280,stroke-dasharray:4 3
+  classDef outside fill:#ffffff,stroke:#9aa5b1,stroke-width:1px,color:#6b7280,stroke-dasharray:4 3
+
+  subgraph SANDBOX["Containment layer"]
+    direction LR
+    agent["Agent workload<br/><i>unchanged — black-box</i>"]:::pod
+    gate["<b>SOCKS5 exit gate</b> — OFF BY DEFAULT<br/><i>the only way out: the kernel confines all<br/>outbound TCP to this one loopback port</i><br/>Landlock / Seatbelt<br/>DNS-name allow-list, pre-resolution"]:::optional
+    agent -->|"all outbound TCP"| gate
+  end
+
+  subgraph EP["Enforcement Proxy"]
+    direction LR
+    bridge["<b>AgentBridge</b><br/><i>declared — the peer's name resolves here</i><br/>terminates session 1, opens session 2 onward"]:::adapter
+    core["<b>Mediation core</b> — <i>shared by every flavor</i><br/>buffer → submit → apply → record → emit"]:::core
+    bridge ==> core
+  end
+
+  peer["Real peer agent<br/><i>or MCP server</i>"]:::pod
+  llm["External model provider<br/><i>third party</i>"]:::outside
+
+  subgraph CF["Cognition Fabric · peer T3"]
+    direction LR
+    enf["<b>Enforcing CF APIs</b><br/>ioc.cf.enforcement.v1"]:::cf
+    ing["<b>CF ingestion</b><br/>ioc.cf.tracing.v1"]:::cf
+  end
+
+  style SANDBOX fill:#fafbfc,stroke:#9aa5b1,color:#6b7280
+  style EP fill:#f5f7fa,stroke:#51637a,color:#1f2933
+  style CF fill:#f2f6f4,stroke:#4a6b60,color:#1f2933
+
+  %% MEDIATED leg — A2A / MCP over SLIM
+  agent ==>|"<b>MEDIATED</b><br/>A2A / MCP over SLIM<br/>MLS-encrypted · session 1"| bridge
+  core ==>|"session 2 · relayed<br/><i>block = bus-native non-delivery,<br/>with an explicit signal — never silent</i>"| peer
+
+  %% CONTAINED leg — agent to LLM over HTTPS
+  gate -.->|"<b>CONTAINED, NOT MEDIATED</b><br/>HTTPS · never enters a SLIM session<br/><i>no submit · no Disposition · no audit record</i><br/>ADR 0019 + 0022"| llm
+
+  %% The two outbound contracts
+  core ==>|"<b>①</b> SUBMIT ▶ <i>by reference, blocking</i>"| enf
+  enf -.->|"<b>①</b> ◀ DISPOSITION · <i>allow · block</i>"| core
+  core ==>|"<b>②</b> EMIT ▶ <i>emit-only</i>"| ing
+  ing -.->|"<b>②</b> ◀ IngestAck"| core
+```
+
+**Read the two legs out of the agent, because they are the whole point.** The SLIM leg is
+**mediated**: it reaches the AgentBridge because the peer's name resolves there, and every item on it
+is submitted to CF and gets a `Disposition`. The HTTPS leg to a model provider is **contained, not
+mediated**: it never enters a SLIM session, so the AgentBridge cannot see it. Where the optional
+containment layer is deployed, that leg can reach the providers an operator allow-listed and nothing
+else — but it still produces no `Disposition` and no audit record, and it is **not counted as
+enforced** ([ADR 0019](decisions/0019-agent-to-llm-http-is-outside-the-slim-coverage-boundary.md),
+[ADR 0022](decisions/0022-an-optional-containment-layer-beside-the-agentbridge.md)). Everything below
+the adapter — the whole core, both contracts, the evidence record — is the same implementation the
+other five flavors use.
+
+**Constraints**
+
+| Requirement | Detail |
+|---|---|
+| Transport prerequisite | MAS components use SLIM (data plane + session layer + control plane); `slim-a2a-python` and `slim-mcp-python` are the production reference transports named in ADR 0010 |
+| Privilege | No host/network privilege — mediation happens by being an authenticated SLIM application, not by capturing packets |
+| Adopter controls | Operator-run SLIM control plane (channel manager + controller) must steer/admit the proxy's hierarchical name into the governed sessions/channels; no agent code change is required of the agents themselves |
+| Confidentiality trade | Terminating MLS at the enforcement domain means governed traffic is end-to-end encrypted between each agent and the enforcement domain, not between the agents themselves — pending security review (`ioc-scaling-enforcement-proxy-02j.4`) |
+| **Coverage boundary** | **SLIM traffic only.** An agent's HTTPS call to an external model provider never enters a SLIM session and is **not mediated** — no `Disposition`, no audit record, and not counted as enforced ([ADR 0019](decisions/0019-agent-to-llm-http-is-outside-the-slim-coverage-boundary.md)). No composed HTTP position is supported alongside this flavor |
+| **Containment layer** | **Optional, off by default** ([ADR 0022](decisions/0022-an-optional-containment-layer-beside-the-agentbridge.md)). Where deployed, the kernel confines the agent's outbound TCP to a single SOCKS5 exit gate that allow-lists by DNS name pre-resolution, so the uncovered egress above becomes **constrained** rather than open. It never terminates TLS, so it changes containment and **not** the coverage boundary. Linux (Landlock) and macOS (Seatbelt) only; TCP only; bypassable on Windows. First implementation: AGNTCY SHADI's `shadi_sandbox` |
+| Open | Which runtime hosts the mediator — Go/UniFFI, native Rust, or Python (`ioc-scaling-enforcement-proxy-02j.3`). Since [ADR 0022](decisions/0022-an-optional-containment-layer-beside-the-agentbridge.md) this has one more input: SHADI's sandbox is a Rust library, so a native-Rust AgentBridge could host the containment layer in-process where a Go one would reach it out-of-process |
+
+**White-box vs. black-box here**
+
+- *White-box:* the app emits its own spans; the AgentBridge still mediates and still carries
+  `traceparent` in SLIM message metadata (plus the L9 episode URN) for any hop not separately
+  instrumented.
+- *Black-box:* the AgentBridge is both the mediation point and the trace-propagation point. There
+  is no separate eBPF/Envoy propagation path here — SLIM is not HTTP, and MLS makes network-level
+  propagation moot; propagation instead rides in SLIM message metadata. Semantic richness is
+  boundary-level, though the L9 episode URN gives group-episode correlation a richer key than a bare
+  trace ID.
+
+**Dispositions**
+
+- *Initial delivery:* `allow` and `block`. All four have transport-native forms specified in
+  `specs/slim-mediation.md` — `allow`/`modify` republish (unchanged/amended); `block` is a structured
+  SLIMRPC denial, a publish-suppression plus fabric-origin denial control message, or an L9
+  `commit`/`abort`, depending on shape; `inject` publishes fabric-marked additional messages — but
+  `modify` and `inject` are deferred
+  ([ADR 0013](decisions/0013-allow-block-first-modify-and-inject-deferred.md)). A payload that is
+  neither L9 nor a recognized tool-call protocol is mediated at metadata level only.
+- *Target:* unchanged for L9/MCP/A2A-over-SLIMRPC payloads — the open items (runtime, MLS trade) are
+  implementation and policy questions, not gaps in which `Disposition`s are reachable.
+
+**Degradation modes**
+
+| Trigger | Effect | Status |
+|---|---|---|
+| Payload is neither L9 nor a recognized tool-call protocol | Mediated at metadata level only (source, destination, channel, size, timing); recorded and traced, may be blocked — but `modify`/`inject` do not apply, and the proxy must say so explicitly rather than silently narrow the disposition. | Decided (`specs/slim-mediation.md`) |
+| Agent reaches a different SLIM instance, or a channel the operator did not bring under governance | Unenforced and produces no record — the same "traffic that never reaches the proxy is unenforced" boundary as every other flavor, restated for SLIM's admission model. | Decided boundary |
+| **Agent calls an external LLM over HTTPS** | Unenforced and produces no record. The call never enters a SLIM session, so the AgentBridge cannot see it; this is a **stated coverage boundary**, not a failure of the flavor, and the demo narrative and mediation-coverage KPI must exclude it. **With the containment layer deployed** the call is still unenforced and still produces no record, but it can only reach allow-listed destinations — contained, not mediated. | Decided boundary ([ADR 0019](decisions/0019-agent-to-llm-http-is-outside-the-slim-coverage-boundary.md), [ADR 0022](decisions/0022-an-optional-containment-layer-beside-the-agentbridge.md)) |
+| Containment layer absent, or present on Windows, or the traffic is UDP | Egress is unconstrained as well as unmediated — the pre-0022 behavior. The flavor still meets its December bar, because containment is optional and no claim rests on it. | Decided boundary ([ADR 0022](decisions/0022-an-optional-containment-layer-beside-the-agentbridge.md)) |
+| Security review on MLS termination concludes the confidentiality trade is unacceptable as designed | This flavor's terminate-and-relay design would need revisiting; the rejected alternatives (join-as-observer, disable MLS, data-plane hook) are each explicitly weaker per ADR 0010. | Open — pending security review (`ioc-scaling-enforcement-proxy-02j.4`) |
+| Runtime-hosting choice unresolved | No effect on `Disposition` semantics; affects only implementation cost/fidelity (FFI dependency vs. a second mediation core vs. a third data-path language). | Open (`ioc-scaling-enforcement-proxy-02j.3`) |
+
+**Non-bypassability:** Strong. Admission to a governed channel requires an
+invitation from the channel manager and a route from the controller, both operator-run — bypass is
+an admission decision, not a network question, unlike the HTTP flavors where bypass is explicitly
+left open (`ioc-scaling-enforcement-proxy-4fo`). An agent reaching a *different* SLIM instance or an
+ungoverned channel is still unenforced and produces no record — a scope boundary, not a weaker
+non-bypassability claim.
+
+### 2. Kubernetes — sidecar + Envoy filter, enriched by eBPF signal where the cluster produces it
+
+**The flavor for the primary production substrate**, and the lowest-cost adoption path of any flavor —
+deployment-only, no image change and no code change. It was also *the default flavor* until
+2026-08-31, when [ADR 0023](decisions/0023-the-agentbridge-is-the-default-flavor.md) moved
+defaulthood to the AgentBridge; Kubernetes' standing as the primary production substrate is
+unchanged, and that was always the separable half of ADR 0007's claim.
+
+A per-workload sidecar is injected into the agent's pod, running an Envoy Go HTTP filter — the
+**Envoy filter adapter** — that buffers each in-scope HTTP call, submits it to the Enforcing CF APIs,
+and applies the returned `Disposition`; a Rust `proxy-wasm` plugin injects a missing `traceparent` at
+the AUTHN phase. Where the cluster already runs eBPF tooling of its own, the proxy may **consume**
+what it produces for deeper process discovery — but it deploys no probes and loads no programs of its
+own ([ADR 0018](decisions/0018-the-proxy-is-a-passive-consumer-of-ebpf-signal.md)).
+
+This is the **transparent** arrival mode: the agent addresses the real peer and is redirected in, so
+the proxy appears nowhere in the workload's configuration. That is the property the charter states as
+mediation from a deployment change alone, and it is why the AgentBridge's declared mode is not
+generalized to this flavor
+([ADR 0021](decisions/0021-the-mediation-adapter-is-the-only-per-flavor-component.md)).
+
+```mermaid
+flowchart LR
+  classDef pod fill:#eef2f6,stroke:#51637a,stroke-width:1px,color:#1f2933
+  classDef adapter fill:#e4ecf5,stroke:#3f6096,stroke-width:2px,color:#22304a
+  classDef core fill:#eef2f6,stroke:#51637a,stroke-width:1px,color:#1f2933
+  classDef cf fill:#e9f0ee,stroke:#4a6b60,stroke-width:1px,color:#1f2933
+  classDef optional fill:#f4f5f6,stroke:#9aa5b1,stroke-width:1px,color:#6b7280,stroke-dasharray:4 3
+  classDef outside fill:#ffffff,stroke:#9aa5b1,stroke-width:1px,color:#6b7280,stroke-dasharray:4 3
+
+  subgraph POD["Agent pod — sidecar injected by the operator"]
+    direction TB
+    agent["Agent workload<br/><i>config untouched — it addresses the real peer</i>"]:::pod
+    envoy["<b>Envoy filter adapter</b><br/><i>transparent · redirected in by iptables / mesh</i><br/>buffers the in-scope HTTP call"]:::adapter
+    wasm["Wasm traceparent injector<br/><i>Rust proxy-wasm · black-box only</i>"]:::optional
+    core["<b>Mediation core</b> — the same one the AgentBridge uses<br/>buffer → submit → apply → record → emit"]:::core
+    agent ==>|"<b>REDIRECTED IN</b><br/>client→agent · A2A · A2MCP · A2LLM<br/>the 5 in-scope HTTP paths"| envoy
+    envoy ==> core
+    envoy -.- wasm
+  end
+
+  peer["Real upstream<br/><i>peer agent · MCP server · model provider</i>"]:::outside
+
+  subgraph CF["Cognition Fabric (CF) — peer T3"]
+    direction TB
+    enf["<b>Enforcing CF APIs</b><br/>ioc.cf.enforcement.v1"]:::cf
+    ing["<b>CF ingestion</b><br/>ioc.cf.tracing.v1"]:::cf
+  end
+
+  style POD fill:#f5f7fa,stroke:#51637a,color:#1f2933
+  style CF fill:#f2f6f4,stroke:#4a6b60,color:#1f2933
+
+  core ==>|"forwarded upstream on <i>allow</i><br/><i>block = Envoy local 403 —<br/>the upstream is never called</i>"| peer
+  core ==>|"<b>①</b> SUBMIT ▶ <i>by reference, blocking</i>"| enf
+  enf -.->|"<b>①</b> ◀ DISPOSITION · <i>allow · block</i>"| core
+  core ==>|"<b>②</b> EMIT ▶ <i>emit-only</i>"| ing
+  ing -.->|"<b>②</b> ◀ IngestAck"| core
+```
+
+Compare this with the AgentBridge diagram above and the point of
+[ADR 0021](decisions/0021-the-mediation-adapter-is-the-only-per-flavor-component.md) is visible: only
+the top band differs. The arrival mode changes from declared to transparent and `block` changes from
+bus-native non-delivery to a local 403 — and the mediation core, both contracts, and the evidence
+record are the same implementation.
 
 **Constraints**
 
@@ -333,7 +571,74 @@ the routing configuration. Whether a given workload can dodge sidecar injection 
 charter's open non-bypassability question (`ioc-scaling-enforcement-proxy-4fo`) — this flavor does
 not resolve it.
 
-### 2. Kubernetes + Cilium
+### 3. Container Runtime + Supervisor adapter (non-Kubernetes)
+
+For containerized MAS that do not run on Kubernetes — docker-compose on a single host, edge,
+air-gapped, or a design-partner evaluation environment — a supervisor process runs as **PID 1**
+inside the agent's container. It spawns the original container command as its child, owns that
+child process, and mediates its traffic through the **supervisor adapter** — the same mediation core
+as every other flavor, packaged as a container entrypoint rather than as a sidecar, and without
+Envoy. **Which runtime that data plane is written in is not decided**: the supervisor's observation
+prototype is **Rust**, and the choice is open on `ioc-scaling-enforcement-proxy-02j.3`. This
+document described it as a "standalone Go proxy data plane" until 2026-08-31, which asserted a
+language decision that had never been taken.
+
+**Interception is transparent, and transparent only** — a redirect inside the container's own
+network namespace, matching the project's black-box non-bypassability posture. The **delegated**
+mode (environment-variable proxy configuration) **does not ship**: it is silently bypassable by a
+client library that ignores proxy configuration, producing no error, no record, and no signal that
+mediation was skipped. Settled 2026-08-28 by
+[ADR 0017](decisions/0017-the-container-supervisor-mediates-transparently-only.md), closing
+`ioc-scaling-enforcement-proxy-df5.1`.
+
+The consequence is a **hard precondition, not a fallback**: the supervisor requires the added
+capability at container start, and where a host refuses it the flavor is **unavailable**. That cost
+falls precisely where the flavor was aimed — compose hosts, edge and air-gapped boxes,
+design-partner environments are the least likely to grant it — and it is accepted deliberately, in
+exchange for an honest answer at deployment time instead of a silent enforcement gap at runtime.
+
+**Constraints**
+
+| Requirement | Detail |
+|---|---|
+| Runtime prerequisite | Any container runtime capable of running Docker/OCI containers without Kubernetes (compose, single host, edge, air-gapped) |
+| Privilege | An added capability at container start, to redirect the child's traffic inside its own network namespace. **Required, with no weaker mode to fall back to** ([ADR 0017](decisions/0017-the-container-supervisor-mediates-transparently-only.md)) — the flavor is unavailable on hosts that refuse it |
+| Adopter controls | An **image change**, not a code change — the agent's image entrypoint becomes the supervisor, original command as its child; the adopter must be able to rebuild or rebase the image |
+| Language | None — one binary regardless of the agent's language |
+
+**White-box vs. black-box here**
+
+- *White-box:* the app emits its own spans; the supervisor still mediates and still
+  creates/forwards `traceparent` at the container boundary for any hop the app doesn't instrument.
+- *Black-box:* the supervisor is both the mediation point and the trace-propagation point — the same
+  dual role Envoy plays in flavor 1. Semantic richness is boundary-level, same posture as flavor 1.
+
+**Dispositions**
+
+- *Initial delivery:* `allow` and `block`, with a transport-native `block` form via the standalone
+  proxy analogous to Envoy's local `403`. All four are this flavor's job in the target
+  (ADR 0007, `enforcement-rules.md`); `modify` and `inject` are deferred
+  ([ADR 0013](decisions/0013-allow-block-first-modify-and-inject-deferred.md)).
+- *Target:* unchanged — the open question here is *interception mode*, not which `Disposition`s are
+  reachable.
+
+**Degradation modes**
+
+| Trigger | Effect | Status |
+|---|---|---|
+| Host refuses the added capability at container start | **The flavor is unavailable** — reported as unavailability, not degraded to a weaker interception mode. There is no delegated fallback to fall back to. | Decided ([ADR 0017](decisions/0017-the-container-supervisor-mediates-transparently-only.md)) |
+| ~~Supervisor running in **delegated** mode (proxy env vars for the child)~~ | Not reachable — the delegated mode does not ship, so this is no longer a degradation mode. Kept as a struck-through row because it was a live option until 2026-08-28. | Retired by [ADR 0017](decisions/0017-the-container-supervisor-mediates-transparently-only.md) |
+| Adopter cannot rebuild or rebase the agent image (opaque running container) | This flavor cannot mediate the workload at all. | Decided (ADR 0007 states this limitation plainly) |
+
+**Non-bypassability: strong, and now unconditionally so.** Owning PID 1 means owning the child's
+environment, lifetime, and network namespace — "the strongest non-bypass position short of a cluster
+data plane," as this document puts it above. That claim used to hold only of the mode the project had
+not yet committed to; since [ADR 0017](decisions/0017-the-container-supervisor-mediates-transparently-only.md)
+it holds of the flavor as shipped, with no caveat about the child's client library. The residual risk
+moved from *runtime bypass* to *deployment availability*: the flavor either has its capability and
+enforces, or it does not run.
+
+### 4. Kubernetes + Cilium
 
 Clusters already standardized on Cilium run its eBPF-based data plane as a per-node agent —
 effectively a sidecar at the node level, already deployed as a DaemonSet in every Cilium cluster.
@@ -398,128 +703,6 @@ confirmed mechanism means no confirmed non-bypassability claim either; treat thi
 stronger than whatever flavor 1 (or the fallback combined shape) already provides on the same
 cluster.
 
-### 3. Container Runtime + Supervisor (non-Kubernetes)
-
-For containerized MAS that do not run on Kubernetes — docker-compose on a single host, edge,
-air-gapped, or a design-partner evaluation environment — a supervisor process runs as **PID 1**
-inside the agent's container. It spawns the original container command as its child, owns that
-child process, and mediates its traffic using the standalone Go proxy data plane, without Envoy.
-
-**Interception is transparent, and transparent only** — a redirect inside the container's own
-network namespace, matching the project's black-box non-bypassability posture. The **delegated**
-mode (environment-variable proxy configuration) **does not ship**: it is silently bypassable by a
-client library that ignores proxy configuration, producing no error, no record, and no signal that
-mediation was skipped. Settled 2026-08-28 by
-[ADR 0017](decisions/0017-the-container-supervisor-mediates-transparently-only.md), closing
-`ioc-scaling-enforcement-proxy-df5.1`.
-
-The consequence is a **hard precondition, not a fallback**: the supervisor requires the added
-capability at container start, and where a host refuses it the flavor is **unavailable**. That cost
-falls precisely where the flavor was aimed — compose hosts, edge and air-gapped boxes,
-design-partner environments are the least likely to grant it — and it is accepted deliberately, in
-exchange for an honest answer at deployment time instead of a silent enforcement gap at runtime.
-
-**Constraints**
-
-| Requirement | Detail |
-|---|---|
-| Runtime prerequisite | Any container runtime capable of running Docker/OCI containers without Kubernetes (compose, single host, edge, air-gapped) |
-| Privilege | An added capability at container start, to redirect the child's traffic inside its own network namespace. **Required, with no weaker mode to fall back to** ([ADR 0017](decisions/0017-the-container-supervisor-mediates-transparently-only.md)) — the flavor is unavailable on hosts that refuse it |
-| Adopter controls | An **image change**, not a code change — the agent's image entrypoint becomes the supervisor, original command as its child; the adopter must be able to rebuild or rebase the image |
-| Language | None — one binary regardless of the agent's language |
-
-**White-box vs. black-box here**
-
-- *White-box:* the app emits its own spans; the supervisor still mediates and still
-  creates/forwards `traceparent` at the container boundary for any hop the app doesn't instrument.
-- *Black-box:* the supervisor is both the mediation point and the trace-propagation point — the same
-  dual role Envoy plays in flavor 1. Semantic richness is boundary-level, same posture as flavor 1.
-
-**Dispositions**
-
-- *Initial delivery:* `allow` and `block`, with a transport-native `block` form via the standalone
-  proxy analogous to Envoy's local `403`. All four are this flavor's job in the target
-  (ADR 0007, `enforcement-rules.md`); `modify` and `inject` are deferred
-  ([ADR 0013](decisions/0013-allow-block-first-modify-and-inject-deferred.md)).
-- *Target:* unchanged — the open question here is *interception mode*, not which `Disposition`s are
-  reachable.
-
-**Degradation modes**
-
-| Trigger | Effect | Status |
-|---|---|---|
-| Host refuses the added capability at container start | **The flavor is unavailable** — reported as unavailability, not degraded to a weaker interception mode. There is no delegated fallback to fall back to. | Decided ([ADR 0017](decisions/0017-the-container-supervisor-mediates-transparently-only.md)) |
-| ~~Supervisor running in **delegated** mode (proxy env vars for the child)~~ | Not reachable — the delegated mode does not ship, so this is no longer a degradation mode. Kept as a struck-through row because it was a live option until 2026-08-28. | Retired by [ADR 0017](decisions/0017-the-container-supervisor-mediates-transparently-only.md) |
-| Adopter cannot rebuild or rebase the agent image (opaque running container) | This flavor cannot mediate the workload at all. | Decided (ADR 0007 states this limitation plainly) |
-
-**Non-bypassability: strong, and now unconditionally so.** Owning PID 1 means owning the child's
-environment, lifetime, and network namespace — "the strongest non-bypass position short of a cluster
-data plane," as this document puts it above. That claim used to hold only of the mode the project had
-not yet committed to; since [ADR 0017](decisions/0017-the-container-supervisor-mediates-transparently-only.md)
-it holds of the flavor as shipped, with no caveat about the child's client library. The residual risk
-moved from *runtime bypass* to *deployment availability*: the flavor either has its capability and
-enforces, or it does not run.
-
-### 4. SLIM mediation endpoint
-
-For MAS that communicate over SLIM rather than HTTP — L9 group episodes, A2A over SLIMRPC, MCP over
-SLIM — the proxy registers as a first-class SLIM application under its own hierarchical name and
-**terminates sessions on both sides** of a governed interaction. For point-to-point/SLIMRPC traffic
-it holds a second session onward to the real peer and relays; for group channels it is a hub,
-holding a session with each participating agent and moderating the governed channel it republishes
-into.
-
-**Constraints**
-
-| Requirement | Detail |
-|---|---|
-| Transport prerequisite | MAS components use SLIM (data plane + session layer + control plane); `slim-a2a-python` and `slim-mcp-python` are the production reference transports named in ADR 0010 |
-| Privilege | No host/network privilege — mediation happens by being an authenticated SLIM application, not by capturing packets |
-| Adopter controls | Operator-run SLIM control plane (channel manager + controller) must steer/admit the proxy's hierarchical name into the governed sessions/channels; no agent code change is required of the agents themselves |
-| Confidentiality trade | Terminating MLS at the enforcement domain means governed traffic is end-to-end encrypted between each agent and the enforcement domain, not between the agents themselves — pending security review (`ioc-scaling-enforcement-proxy-02j.4`) |
-| **Coverage boundary** | **SLIM traffic only.** An agent's HTTPS call to an external model provider never enters a SLIM session and is **not mediated** — no `Disposition`, no audit record, and not counted as enforced ([ADR 0019](decisions/0019-agent-to-llm-http-is-outside-the-slim-coverage-boundary.md)). No composed HTTP position is supported alongside this flavor |
-| Open | Which runtime hosts the mediator — Go/UniFFI, native Rust, or Python (`ioc-scaling-enforcement-proxy-02j.3`) |
-
-**White-box vs. black-box here**
-
-- *White-box:* the app emits its own spans; the SLIM endpoint still mediates and still carries
-  `traceparent` in SLIM message metadata (plus the L9 episode URN) for any hop not separately
-  instrumented.
-- *Black-box:* the SLIM endpoint is both the mediation point and the trace-propagation point. There
-  is no separate eBPF/Envoy propagation path here — SLIM is not HTTP, and MLS makes network-level
-  propagation moot; propagation instead rides in SLIM message metadata. Semantic richness is
-  boundary-level, though the L9 episode URN gives group-episode correlation a richer key than a bare
-  trace ID.
-
-**Dispositions**
-
-- *Initial delivery:* `allow` and `block`. All four have transport-native forms specified in
-  `specs/slim-mediation.md` — `allow`/`modify` republish (unchanged/amended); `block` is a structured
-  SLIMRPC denial, a publish-suppression plus fabric-origin denial control message, or an L9
-  `commit`/`abort`, depending on shape; `inject` publishes fabric-marked additional messages — but
-  `modify` and `inject` are deferred
-  ([ADR 0013](decisions/0013-allow-block-first-modify-and-inject-deferred.md)). A payload that is
-  neither L9 nor a recognized tool-call protocol is mediated at metadata level only.
-- *Target:* unchanged for L9/MCP/A2A-over-SLIMRPC payloads — the open items (runtime, MLS trade) are
-  implementation and policy questions, not gaps in which `Disposition`s are reachable.
-
-**Degradation modes**
-
-| Trigger | Effect | Status |
-|---|---|---|
-| Payload is neither L9 nor a recognized tool-call protocol | Mediated at metadata level only (source, destination, channel, size, timing); recorded and traced, may be blocked — but `modify`/`inject` do not apply, and the proxy must say so explicitly rather than silently narrow the disposition. | Decided (`specs/slim-mediation.md`) |
-| Agent reaches a different SLIM instance, or a channel the operator did not bring under governance | Unenforced and produces no record — the same "traffic that never reaches the proxy is unenforced" boundary as every other flavor, restated for SLIM's admission model. | Decided boundary |
-| **Agent calls an external LLM over HTTPS** | Unenforced and produces no record. The call never enters a SLIM session, so the endpoint cannot see it; this is a **stated coverage boundary**, not a failure of the flavor, and the demo narrative and mediation-coverage KPI must exclude it. | Decided boundary ([ADR 0019](decisions/0019-agent-to-llm-http-is-outside-the-slim-coverage-boundary.md)) |
-| Security review on MLS termination concludes the confidentiality trade is unacceptable as designed | This flavor's terminate-and-relay design would need revisiting; the rejected alternatives (join-as-observer, disable MLS, data-plane hook) are each explicitly weaker per ADR 0010. | Open — pending security review (`ioc-scaling-enforcement-proxy-02j.4`) |
-| Runtime-hosting choice unresolved | No effect on `Disposition` semantics; affects only implementation cost/fidelity (FFI dependency vs. a second mediation core vs. a third data-path language). | Open (`ioc-scaling-enforcement-proxy-02j.3`) |
-
-**Non-bypassability:** Strong. Admission to a governed channel requires an
-invitation from the channel manager and a route from the controller, both operator-run — bypass is
-an admission decision, not a network question, unlike the HTTP flavors where bypass is explicitly
-left open (`ioc-scaling-enforcement-proxy-4fo`). An agent reaching a *different* SLIM instance or an
-ungoverned channel is still unenforced and produces no record — a scope boundary, not a weaker
-non-bypassability claim.
-
 ### 5. In-process Interceptor SDK (dev/test only)
 
 For development, testing, notebooks, and demos with no cluster, an in-process interceptor SDK is
@@ -573,17 +756,17 @@ not a production non-bypass claim.
 
 | Flavor | Substrate / Target | Mediation mechanism | Trace propagation mechanism | Dispositions in initial delivery¹ | Dispositions supported (target) | Non-bypassability strength | Key open question(s) | Adopter requirement |
 |---|---|---|---|---|---|---|---|---|
-| **Kubernetes — sidecar + Envoy filter** *(default)* | Kubernetes — primary production target | Injected per-workload Envoy Go HTTP filter; eBPF signal **consumed where the cluster produces it**, never loaded (ADR 0018) | Envoy filter + Wasm injector (`traceparent`) — the whole of it; eBPF enriches at most | allow / block *(modify / inject deferred — ADR 0013)* | allow / block / modify / inject | Strong if transparent interception + injection succeed; charter's non-bypassability question (`4fo`) is unresolved in general | `2my` (Disposition contract), `8pu` (shared mediation core), `4fo` (bypass) | Deployment-only (no code/image change) |
+| **AgentBridge** — SLIM *(default)* | MAS communicating over SLIM — L9 group episodes, A2A/MCP over SLIM. **Agent-to-LLM HTTPS is outside the boundary** (ADR 0019); optionally **contained** by the containment layer (ADR 0022) | The **AgentBridge** — a first-class SLIM application terminating sessions on both sides / moderating group channels. **Declared** arrival: the peer's name resolves to it | `traceparent` in SLIM message metadata, plus the L9 episode URN | allow / block *(transport-native forms; modify / inject deferred — ADR 0013)* | allow / block / modify / inject (transport-native forms) | **Strong for SLIM traffic** — admission is a SLIM control-plane decision, not a network position. Non-SLIM egress is uncovered by design, not weakly covered — and **constrained** where the optional containment layer is deployed (ADR 0022) | `02j.3` (runtime), `02j.4` (MLS termination, security review), `8gt` (the AGNTCY engagement, now gating the lead deliverable) | Deployment/operator-config only from the workload's perspective; requires operator-run SLIM control plane |
+| **Kubernetes — sidecar + Envoy filter** | Kubernetes — **the primary production substrate**; the default flavor until 2026-08-31 (ADR 0023) | The **Envoy filter adapter** — an injected per-workload Envoy Go HTTP filter. **Transparent** arrival: redirected in, config untouched; eBPF signal **consumed where the cluster produces it**, never loaded (ADR 0018) | Envoy filter + Wasm injector (`traceparent`) — the whole of it; eBPF enriches at most | allow / block *(modify / inject deferred — ADR 0013)* | allow / block / modify / inject | Strong if transparent interception + injection succeed; charter's non-bypassability question (`4fo`) is unresolved in general | `2my` (Disposition contract), `8pu` (shared mediation core), `4fo` (bypass) | Deployment-only (no code/image change) |
+| **Container Runtime + Supervisor adapter** (non-Kubernetes) | Compose / single host / edge / air-gapped / design-partner trials | Supervisor as PID 1 in the agent's container, owns and mediates the child process through the **supervisor adapter**, without Envoy (the data-plane runtime is open — the prototype is Rust; see `02j.3`). **Transparent netns redirect only** — ADR 0017 | Supervisor creates/forwards `traceparent` at the container boundary | allow / block *(modify / inject deferred — ADR 0013)* | allow / block / modify / inject | **Strong, unconditionally** — the bypassable delegated mode does not ship; residual risk is availability, not bypass | Added capability at container start is a **hard precondition**; the flavor is unavailable where a host refuses it | **Image change** (rebuild/rebase), not a code change |
 | **Kubernetes + Cilium** | Clusters standardized on Cilium | **Target (unconfirmed):** Cilium's per-node eBPF data plane as the interception/mediation point. **Fallback:** trace/flow-visibility only, sidecar still required | Cilium-native flow visibility into CF ingestion (settled regardless of mediate-vs-observe outcome) | none | allow / block / modify / inject **if** `gxf` resolves to Position A; otherwise none via Cilium (sidecar carries enforcement) | Target: strong (property of the cluster data plane); today: unestablished | `gxf` (mediate vs. observe-only), gated on spike `edg.1` | Deployment-only (cluster already runs Cilium) |
-| **Container Runtime + Supervisor** (non-Kubernetes) | Compose / single host / edge / air-gapped / design-partner trials | Supervisor as PID 1 in the agent's container, owns and mediates the child process (standalone Go proxy, no Envoy). **Transparent netns redirect only** — ADR 0017 | Supervisor creates/forwards `traceparent` at the container boundary | allow / block *(modify / inject deferred — ADR 0013)* | allow / block / modify / inject | **Strong, unconditionally** — the bypassable delegated mode does not ship; residual risk is availability, not bypass | Added capability at container start is a **hard precondition**; the flavor is unavailable where a host refuses it | **Image change** (rebuild/rebase), not a code change |
-| **SLIM mediation endpoint** | MAS communicating over SLIM — L9 group episodes, A2A/MCP over SLIM. **Agent-to-LLM HTTPS is outside the boundary** (ADR 0019) | Proxy is a first-class SLIM application terminating sessions on both sides / moderating group channels | `traceparent` in SLIM message metadata, plus the L9 episode URN | allow / block *(transport-native forms; modify / inject deferred — ADR 0013)* | allow / block / modify / inject (transport-native forms) | **Strong for SLIM traffic** — admission is a SLIM control-plane decision, not a network position. Non-SLIM egress is uncovered by design, not weakly covered | `02j.3` (runtime), `02j.4` (MLS termination, security review) | Deployment/operator-config only from the workload's perspective; requires operator-run SLIM control plane |
 | **In-process Interceptor SDK** (dev/test only) | Development, testing, notebooks, demos — no cluster | In-process interception of outbound calls | In-process `traceparent` propagation | allow / block *(modify / inject deferred — ADR 0013)* | allow / block / modify / inject | **None, by design** — purely cooperative | `p6g` (SDK as product vs. tooling), per-language cost | **Code change** (cooperative import) |
 
 ¹ **Initial delivery** = the `Disposition`s the first build implements, per
 [ADR 0013](decisions/0013-allow-block-first-modify-and-inject-deferred.md) — `allow` and `block`, with
 `modify` and `inject` deferred, not dropped. The **target** column is the architecture of record and is
-unchanged by that deferral. Nothing in either column is implemented yet: the repository is
-pre-implementation everywhere. See the convention note at the top of this section.
+unchanged by that deferral. Nothing in either column is implemented yet: no flavor mediates traffic
+and no mediation adapter exists. See the convention note at the top of this section.
 
 ADR 0007's literal deployment-flavor table lists a standalone sixth-of-six "eBPF" row on its own
 ("Kubernetes clusters where sidecar injection is unwanted"). It is not given a separate row above:
@@ -653,10 +836,27 @@ MAS path and feeds the fabric.
 
 ## Progress against architecture
 
-**Status: pre-implementation.** The repository holds component structure and documentation only —
-no source, build manifests, or deployment manifests yet. Component skeletons under `backend/`,
-`frontend/`, `wasm/`, `sdk/`, `deployments/`, and `scripts/` each carry a README describing intended
-role.
+**Status: an initial client and audit foundation exists; nothing mediates traffic yet.** This
+replaces the *"pre-implementation everywhere — no source, build manifests, or deployment
+manifests"* status the page carried until 2026-08-31, which stopped being true on 2026-08-28.
+
+What runs today:
+
+- A build system — a Go module under `backend/`, a `Makefile` (`build`, `test`, `proto-generate`,
+  `run-dev`), buf-based proto codegen, and a Docker/Compose foundation under `deployments/`.
+- `ioc-proxy-controller`, a read-only audit BFF: gRPC plus an HTTP gateway, backed by PostgreSQL.
+- `pkg/cfenforcement` and `internal/core/enforcement` — reusable client and service modules against
+  CF's published Enforcement API, covering the reference-only `allow`/`block` decision lookup.
+
+What does **not** exist yet, and is the whole of what the flavor sections above describe: no
+mediation of live traffic, no applied `Disposition`, no tracing emit, no mediation adapter of any
+kind — no Envoy filter adapter, no supervisor adapter, and no AgentBridge — and no L9 or tool-call
+adapter. The internal gRPC boundaries that exist are proxy-owned, **not** fabric contracts. So the
+"today / target" convention at the top of the deployment section still holds as written: **today**
+means what the ADRs and specs specify, not what is running.
+
+`frontend/`, `wasm/`, `sdk/` and `scripts/` remain structure-only, each carrying a README describing
+its intended role.
 
 Live progress is not maintained in this architecture page. Generate roadmap state from Beads in
 [`roadmap.md`](roadmap.md), summarize current health in [`status.md`](status.md), and track current
@@ -673,19 +873,21 @@ generated in [`decision-log.md`](decision-log.md). Do not duplicate ADR tables h
 Risks and blockers are generated from Beads in [`issues.md`](issues.md). This architecture page only
 names the enduring risk themes: the submit / `Disposition` contract, the `ioc.cf.tracing.v1`
 ingestion contract, correctness of `modify` and `inject`, buffering and live-path latency,
-non-bypassability in gray-box MAS, and Cilium mediation scope.
+non-bypassability in gray-box MAS, Cilium mediation scope, and — since [ADR 0023](decisions/0023-the-agentbridge-is-the-default-flavor.md) put the AgentBridge in the lead — the concentration of the project's only external dependency (AGNTCY, `P9`, `8gt`) onto the lead deliverable.
 
 ## Repository map
 
 | Path | Role |
 |---|---|
-| `backend/` | Go enforcement core: sidecar proxy, filter adapter, control plane |
+| `backend/` | The shared enforcement core, the **mediation adapters**, and the control plane. Since [ADR 0021](decisions/0021-the-mediation-adapter-is-the-only-per-flavor-component.md) the adapter is the only per-flavor part; the AgentBridge is the first one that is neither a filter, nor a sidecar, nor on HTTP, and where it lives is gated on `02j.3` |
 | `backend/api/` | Proto/gRPC + REST contracts and generated stubs — both `ioc.cf.enforcement.v1` and `ioc.cf.tracing.v1` |
 | `backend/bpf/` | eBPF C for trace propagation and process discovery |
 | `frontend/` | React explorer UI — evidence records and cross-hop traces |
 | `wasm/` | Rust proxy-wasm `traceparent` injector |
 | `sdk/` | The interceptor SDK data path, plus generated client stubs |
-| `deployments/` | Helm, Docker, minikube manifests; the Cilium flavor; container-supervisor base images and compose examples; the SLIM endpoint's deployment and control-plane configuration |
+| `deployments/` | The **AgentBridge**'s deployment and SLIM control-plane configuration (the lead artifact since [ADR 0023](decisions/0023-the-agentbridge-is-the-default-flavor.md)); Helm, Docker and minikube manifests; the Cilium flavor; container-supervisor base images and compose examples; optional containment-layer configuration |
 | `scripts/` | Proto codegen and cluster helpers |
 
-Each folder holds a README describing its intended contents. All are structure-only today.
+Each folder holds a README describing its intended contents. `backend/` and `deployments/` carry the
+implemented client and audit foundation; `frontend/`, `wasm/`, `sdk/` and `scripts/` are structure-only
+today (see [Progress against architecture](#progress-against-architecture)).

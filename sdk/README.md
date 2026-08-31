@@ -8,7 +8,7 @@ generated client stubs for the proxy and Cognition Fabric contracts.
 
 ## Role
 
-### The interceptor SDK — the fifth deployment flavor
+### The interceptor SDK — one of the six deployment flavors
 
 An in-process data path that **replaces the sidecar, Envoy filter, and eBPF entirely**: it
 intercepts the workload's outbound calls, submits each mediated L9 message or tool call over

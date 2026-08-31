@@ -37,6 +37,7 @@ flowchart LR
   CF["CF T3<br/>trace ingestion,<br/>trajectories, decisions"]:::peer
   LAB["MAS-Lab / Mycelium<br/>validation envs"]:::peer
   SLIM["AGNTCY SLIM<br/>external — protocol, bindings,<br/>controller, channel manager"]:::external
+  SHADI["AGNTCY SHADI<br/>external, OPTIONAL — shadi_sandbox<br/>egress allow-list + exit gate"]:::external
 
   CASA["CASA CE"]:::consumer
   DET["Detective Investigations<br/>enforcement layer"]:::consumer
@@ -50,6 +51,7 @@ flowchart LR
   CF -->|depends on: Tracing contract ioc.cf.tracing.v1| EP
   LAB -->|relates to: validation target| EP
   SLIM -->|depends on: SLIM transport & control plane| EP
+  SHADI -.->|optional: containment layer only| EP
 
   EP -->|blocks: Enforcing tier| CASA
   EP -->|blocks: Enforcing tier| DET
@@ -81,13 +83,14 @@ peer T3 in the Area with no direct interface to us.
 | P6 | **Security Detections `relates to` Enforcement Proxy** — consumes the Analytics tier only, so it is not gated on us; our trace propagation improves its input | Security Detections CE T3 | Rafael | — | **Not started** |
 | P7 | **Enforcement Proxy `relates to` MAS-Lab and Mycelium** as validation environments | MAS-Lab T3 / Mycelium T3 | Jean | — | **Open** — target environment undecided (`-40p`) |
 | P8 | **Enforcement Proxy `part of` Cognition Fabric for Scaling**, which is `part of` the IoC BHAG | Area Context Leads | Jean | — | **Done** — positioning settled in [ADR 0005](decisions/0005-enforcement-node-of-the-ioc-cognition-fabric.md) |
-| P9 | **Enforcement Proxy `depends on` AGNTCY SLIM** — the protocol, its language bindings, and the controller and channel-manager APIs that the SLIM mediation endpoint uses for admission control ([ADR 0010](decisions/0010-slim-mediation-endpoint-flavor.md)) | AGNTCY (Linux Foundation) — **external, not an IoC T3** | Jean | Dec 2026 | **Not started — and now on the December critical path.** The SLIM flavor moved from 2027-01-29 into the **December prototype** on 2026-08-14 ([ADR 0016](decisions/0016-december-carries-three-flavors-and-the-ebpf-trace-path.md), `-02j`). The earlier January date "bought engagement lead time but did not create it"; December does not buy it either, and **no engagement has been opened**. An external counterparty on no shared roadmap, with the narrowed December bar (point-to-point and SLIMRPC) resting on its controller and channel-manager APIs, makes this **the most likely single cause of a December slip**. Two things to establish first, both now December blockers: which runtime hosts the mediator (`-02j.3`), and security review of terminating MLS at the enforcement domain (`-02j.4`) |
+| P10 | **Enforcement Proxy *optionally* `depends on` AGNTCY SHADI** — `shadi_sandbox` as the first implementation of the **containment layer** ([ADR 0022](decisions/0022-an-optional-containment-layer-beside-the-agentbridge.md)) | AGNTCY (Linux Foundation) — **external, and the same counterparty as P9** | Jean | — | **Not started, and deliberately off the critical path.** This adds dependency *surface* to an existing relationship rather than opening a second external one, so it folds into the `-8gt` engagement rather than needing its own. **The optionality is the mitigation:** the containment layer is off by default and no December bar rests on it, so a stalled SHADI conversation costs an option, not the flavor — exactly the property P9 lacks. Scope is narrow by decision: the sandbox and the exit gate only, **not** SHADI's secrets layer, encrypted memory, or gated secret delivery. Tracked as `-02j.7` |
+| P9 | **Enforcement Proxy `depends on` AGNTCY SLIM** — the protocol, its language bindings, and the controller and channel-manager APIs that the AgentBridge uses for admission control ([ADR 0010](decisions/0010-slim-mediation-endpoint-flavor.md)) | AGNTCY (Linux Foundation) — **external, not an IoC T3** | Jean | Dec 2026 | **Not started — and now on the December critical path.** The SLIM flavor moved from 2027-01-29 into the **December prototype** on 2026-08-14 ([ADR 0016](decisions/0016-december-carries-three-flavors-and-the-ebpf-trace-path.md), `-02j`). The earlier January date "bought engagement lead time but did not create it"; December does not buy it either, and **no engagement has been opened**. An external counterparty on no shared roadmap, with the narrowed December bar (point-to-point and SLIMRPC) resting on its controller and channel-manager APIs, makes this **the most likely single cause of a December slip**. Two things to establish first, both now December blockers: which runtime hosts the mediator (`-02j.3`), and security review of terminating MLS at the enforcement domain (`-02j.4`). **Escalated again 2026-08-31** by [ADR 0023](decisions/0023-the-agentbridge-is-the-default-flavor.md): the AgentBridge is now the **default flavor and December's lead deliverable**, so this row no longer gates the third of three flavors but the first. `-8gt`'s own escalation rule — re-defer SLIM to January if no engagement is open by `-02j.4`'s date — would now defer the default flavor, and the fallback is a December that leads with Envoy after the documents say it leads with SLIM |
 
 *Owner (ours)* is the person who carries the relationship, not just the code —
 see [`team-assignments.md`](team-assignments.md). The header previously declared a `Dependency`
 column that no row filled; it is replaced by `Owner (ours)`.
 
-**P9 is different in kind from every other row**, and worth reading twice. It is the project's first
+**P9 and P10 are different in kind from every other row**, and P9 is worth reading twice. It is the project's first
 dependency on a component **outside the IoC portfolio**: there is no sibling T3 to negotiate with,
 no shared roadmap, and no ability to have a contract changed for our convenience. It is also **not a
 fabric contract** — SLIM is a transport we mediate, not a counterparty we call. The invariant below

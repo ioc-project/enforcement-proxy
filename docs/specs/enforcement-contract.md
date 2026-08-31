@@ -262,7 +262,7 @@ populating it before a CE is invoked. Decided 2026-07-30 against `specs/architec
 `ioc-scaling-enforcement-proxy-2my.1`.
 
 This contract is implemented **six times** — sidecar+Envoy, eBPF, Cilium, the container supervisor,
-the interceptor SDK, and the SLIM mediation endpoint — so specifying it late means sixfold rework.
+the interceptor SDK, and the AgentBridge — so specifying it late means sixfold rework.
 Tracked as `ioc-scaling-enforcement-proxy-2my`.
 
 ## Where it lives
