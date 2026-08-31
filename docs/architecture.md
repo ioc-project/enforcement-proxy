@@ -29,7 +29,7 @@ flowchart LR
     direction TB
     workload["Agent workload<br/><i>unchanged (black-box) / with SDK (white-box)</i>"]:::pod
     proxy["<b>Enforcement Proxy</b><br/>in-path node — buffers the item,<br/>applies the Disposition<br/><i>default flavor: Envoy sidecar</i>"]:::pod
-    trace["Trace propagation<br/><i>black-box · flavor-specific</i><br/>Envoy / Wasm; eBPF optional"]:::optional
+    trace["Trace propagation<br/><i>black-box · flavor-specific</i><br/>Envoy / Wasm; eBPF consumed, never loaded"]:::optional
     workload ==>|<b>MEDIATE</b><br/>L9 conversations · tool/MCP/LLM calls<br/>in-scope paths| proxy
     proxy -.- trace
   end
@@ -145,7 +145,7 @@ same `Disposition` semantics, same `ioc.cf.tracing.v1` emit.
 | Flavor | Mediation mechanism | Trace propagation | Target |
 |---|---|---|---|
 | **Sidecar + Envoy filter** *(default)* | Injected per-workload sidecar running an Envoy Go HTTP filter | Envoy filter preserves/creates/forwards `traceparent`; Wasm injector adds a missing one | Kubernetes — the primary production target |
-| **eBPF** | Host-level interception and process discovery | eBPF propagates W3C trace context across workloads | Kubernetes, where sidecar injection is unwanted |
+| **eBPF** | Host-level interception and process discovery | **Consumed, not loaded** — the proxy reads eBPF-derived signal produced by tooling it does not own ([ADR 0018](decisions/0018-the-proxy-is-a-passive-consumer-of-ebpf-signal.md)) | Kubernetes, where sidecar injection is unwanted |
 | **Cilium** | Cilium's eBPF data plane as the interception point | Cilium-native flow visibility into CF ingestion | Clusters standardized on Cilium |
 | **Container supervisor** | A supervisor running as PID 1 inside the agent's container, spawning and owning the agent process and mediating its traffic | Supervisor creates/forwards `traceparent` at the container boundary | Containerized MAS **without** Kubernetes — compose, single host, edge |
 | **Interceptor SDK** | In-process interception of outbound calls | In-process `traceparent` propagation | Development, testing, notebooks, demos |
@@ -153,10 +153,14 @@ same `Disposition` semantics, same `ioc.cf.tracing.v1` emit.
 
 All six are architecture of record; they are not all December. **Sidecar + Envoy**, the **container
 supervisor** and the **SLIM mediation endpoint** are the three flavors in the December 2026 prototype
-— each to a narrowed bar, SLIM to point-to-point and SLIMRPC only — with the **eBPF** black-box trace
-path a December deliverable that is not itself a flavor. **Cilium** is dated January 2027 and the
+— each to a narrowed bar, SLIM to point-to-point and SLIMRPC only, and the supervisor
+**transparent-only** ([ADR 0017](decisions/0017-the-container-supervisor-mediates-transparently-only.md)).
+The **eBPF** black-box trace path was a December deliverable and **is no longer**: since
+[ADR 0018](decisions/0018-the-proxy-is-a-passive-consumer-of-ebpf-signal.md) the proxy ships no
+privileged eBPF loader, propagation has no passive form, and December's black-box correlation rests
+on the Envoy filter and Wasm injector alone. **Cilium** is dated January 2027 and the
 **interceptor SDK** is unscheduled — see [`roadmap.md`](roadmap.md) and
-[ADR 0016](decisions/0016-december-carries-three-flavors-and-the-ebpf-trace-path.md). What makes that
+[ADR 0016](decisions/0016-december-carries-three-flavors-and-the-ebpf-trace-path.md) as amended. What makes that
 sequencing safe is the shared mediation abstraction (`ioc-scaling-enforcement-proxy-8pu`): the later
 flavors must reuse the core's submit-and-apply rather than reimplement it. Since 2026-08-14 that is a
 stronger requirement on an earlier date — the abstraction has to be right **by SLIM**, which means it
@@ -188,7 +192,7 @@ instrumented:
 | | **White-box** | **Black-box** |
 |---|---|---|
 | MAS application is | owned and instrumented | neither owned nor instrumented |
-| Trace path to CF ingestion | the application emits directly, via an **OpenTelemetry-based SDK**, mapped onto `ioc.cf.tracing.v1` (`-4hf`) | **the proxy propagates traces**, through **eBPF or Envoy filters**, emitting `TraceItem` natively |
+| Trace path to CF ingestion | the application emits directly, via an **OpenTelemetry-based SDK**, mapped onto `ioc.cf.tracing.v1` (`-4hf`) | **the proxy propagates traces**, through the **Envoy filter and Wasm injector**, emitting `TraceItem` natively. eBPF signal may enrich this where the cluster already produces it, but the proxy never loads a program ([ADR 0018](decisions/0018-the-proxy-is-a-passive-consumer-of-ebpf-signal.md)) |
 | Semantic richness | high — tool names, arguments, intent are visible in-process | boundary-level, enriched by CF trajectory reconstruction |
 | Integration effort | code change in every agent | a deployment change; no application change |
 | Fits | first-party agents, product teams, dev and test | gray-box and cross-vendor MAS — IoC's stated target |
@@ -215,17 +219,33 @@ spike, disagreement, or undecided design choice. Neither word implies code exist
 
 ### eBPF: an addition, never a requirement
 
-Wherever eBPF appears below, it is optional twice over: the proxy may deploy its **own** eBPF
-probes — a privileged DaemonSet or similar (`deployments/README.md` lists a host eBPF propagator
-DaemonSet among its Helm charts) — to autoinstrument uninstrumented agents when eBPF is available,
-and/or it may opportunistically consume eBPF-derived signal that already exists on the host or
-cluster, for example from Cilium or another agent. Whether the proxy should own and ship a
-privileged eBPF loader itself, versus staying a strictly passive consumer of signal produced by
-someone else's tooling, is tracked as `ioc-scaling-enforcement-proxy-15c.2`. It sits on the December
-path since [ADR 0016](decisions/0016-december-carries-three-flavors-and-the-ebpf-trace-path.md) named
-the eBPF trace path a December deliverable (`15c.1`). **eBPF is never a precondition
-for mediation to start or continue.** If eBPF is absent, the kernel is too old, or the proxy lacks
-the privilege to load it, mediation must still work exactly as it would otherwise.
+Wherever eBPF appears below, it is **consumed, never loaded**. The proxy opportunistically reads
+eBPF-derived signal that already exists on the host or cluster — from Cilium, or from another agent —
+and uses it to enrich process discovery and correlation. It does **not** ship eBPF probes of its own:
+no privileged DaemonSet, no `CAP_BPF` request, no kernel-version support matrix.
+
+That was an open question until 2026-08-28. This document had posed it — own and ship a privileged
+loader, versus stay a strictly passive consumer — and said it was pending in Beads when no bead
+existed; `-15c.2` was filed during the ADR 0016 consistency audit and answered by
+[ADR 0018](decisions/0018-the-proxy-is-a-passive-consumer-of-ebpf-signal.md): **passive consumer.**
+The privilege a loader would need is the hardest thing to get approved into a deployment, and by this
+document's own reading (below) a loader buys correlation depth on the December flavor, never
+enforcement power.
+
+**That decision took the eBPF trace path out of December.**
+[ADR 0016](decisions/0016-december-carries-three-flavors-and-the-ebpf-trace-path.md) had named
+host-level eBPF *propagation* of `traceparent` a December deliverable (`15c.1`) — and propagation
+means writing trace context into traffic that does not carry it, which requires a loaded program.
+There is no passive form of it. Rather than rescope `15c.1` into a deliverable contingent on cluster
+tooling the project neither ships nor requires, 0018 removed the date: December's black-box
+correlation is the Envoy filter and the Wasm injector, and passive eBPF consumption stays supported
+and undated. `deployments/README.md` still lists a host eBPF propagator DaemonSet among its Helm
+charts; that chart is not a December artifact and should not be built against a loader the project
+has decided not to ship.
+
+**eBPF is never a precondition for mediation to start or continue.** If eBPF is absent, the kernel is
+too old, or no tooling on the cluster produces the signal, mediation works exactly as it would
+otherwise. That invariant held before 0018 and is the reason 0018 costs so little.
 
 On the Kubernetes sidecar flavor, the Envoy Go HTTP filter plus the Wasm `traceparent` injector
 already satisfy the full mediation *and* black-box trace-propagation requirement on their own. This
@@ -247,18 +267,21 @@ sidecar flavor, not as a sixth destination. This is this document's elaboration 
 not a revision of it — the ADR's own text is unchanged. Whether 0007 should be formally amended to
 match was settled on 2026-08-14 by
 [ADR 0016](decisions/0016-december-carries-three-flavors-and-the-ebpf-trace-path.md): **it should
-not.** 0016 names the eBPF trace path a December deliverable while deliberately declining to promote
-eBPF to a flavor, because promoting it would make the black-box trace path look like a mediation
-position it is not. The six-flavor enumeration and this five-heading grouping both stand.
+not.** 0016 declined to promote eBPF to a flavor, because promoting it would make the black-box trace
+path look like a mediation position it is not. That reasoning survives
+[ADR 0018](decisions/0018-the-proxy-is-a-passive-consumer-of-ebpf-signal.md) and is strengthened by
+it: a path the proxy only *consumes* is plainly not a position it stands in. The six-flavor
+enumeration and this five-heading grouping both stand.
 
-### 1. Kubernetes — sidecar + Envoy filter, with optional eBPF autoinstrumentation add-on
+### 1. Kubernetes — sidecar + Envoy filter, enriched by eBPF signal where the cluster produces it
 
 The default flavor and the primary production target (ADR 0007). A per-workload sidecar is injected
 into the agent's pod, running an Envoy Go HTTP filter that buffers each in-scope HTTP call, submits
 it to the Enforcing CF APIs, and applies the returned `Disposition`; a Rust `proxy-wasm` plugin
-injects a missing `traceparent` at the AUTHN phase. An optional eBPF add-on may run alongside this
-flavor for deeper process discovery and to autoinstrument agents whose framework the HTTP filter
-alone does not capture well.
+injects a missing `traceparent` at the AUTHN phase. Where the cluster already runs eBPF tooling of
+its own, the proxy may **consume** what it produces for deeper process discovery — but it deploys no
+probes and loads no programs of its own
+([ADR 0018](decisions/0018-the-proxy-is-a-passive-consumer-of-ebpf-signal.md)).
 
 **Constraints**
 
@@ -267,8 +290,8 @@ alone does not capture well.
 | Cluster prerequisite | Kubernetes, with an operator/webhook able to inject the sidecar and configure `EnvoyFilter` / `WasmPlugin` resources |
 | Privilege | Sidecar and Wasm injector run as ordinary workload-level containers — no elevated host privilege required for this path itself |
 | Adopter controls | Deployment/manifests only — no agent code or image change; the workload can remain entirely unmodified (transparent interception) |
-| Optional eBPF add-on — privilege | Host/kernel-level privilege (a privileged DaemonSet) and a kernel new enough to support the probes used — stated only as "a recent Linux kernel and elevated privileges" (`backend/bpf/README.md`); no version is committed anywhere in the architecture of record |
-| Optional eBPF add-on — prerequisite | None beyond the cluster itself; not required for this flavor to mediate or propagate traces |
+| eBPF enrichment — privilege | **None.** Since [ADR 0018](decisions/0018-the-proxy-is-a-passive-consumer-of-ebpf-signal.md) the proxy loads no eBPF programs, so it asks for no host or kernel privilege and commits to no kernel version. Whatever tooling produces the signal carries its own privilege, and that is the cluster operator's existing decision, not a new ask from us |
+| eBPF enrichment — prerequisite | Tooling already present on the cluster that produces the signal; **not required** for this flavor to mediate or to propagate traces |
 
 **White-box vs. black-box here**
 
@@ -298,10 +321,10 @@ alone does not capture well.
 
 | Trigger | Effect | Status |
 |---|---|---|
-| eBPF unavailable — no privilege, kernel too old, or the add-on simply isn't deployed | Proxy still mediates and applies the full target `Disposition` set via the Envoy filter — `allow` and `block` in the initial delivery, `modify` and `inject` when their deferral is lifted ([ADR 0013](decisions/0013-allow-block-first-modify-and-inject-deferred.md)) — and still propagates `traceparent` via Envoy + Wasm. Only the add-on's process-discovery/autoinstrumentation benefit is lost — not enforcement power, not black-box trace propagation. | Decided (this document's reading of the ADR 0002/0007 combination above) |
+| No eBPF signal available — the cluster runs no such tooling, or it produces nothing the proxy can read | Proxy still mediates and applies the full target `Disposition` set via the Envoy filter — `allow` and `block` in the initial delivery, `modify` and `inject` when their deferral is lifted ([ADR 0013](decisions/0013-allow-block-first-modify-and-inject-deferred.md)) — and still propagates `traceparent` via Envoy + Wasm. Only the process-discovery enrichment is lost — not enforcement power, not black-box trace propagation. **This is now the expected case rather than a degradation**, since the proxy no longer ships anything that would produce the signal ([ADR 0018](decisions/0018-the-proxy-is-a-passive-consumer-of-ebpf-signal.md)). | Decided |
 | Sidecar injection blocked (cluster policy refuses injection) and the cluster has no Cilium | The proxy cannot get in path for this workload via this flavor at all. The workload is unmediated; if it happens to be instrumented it may still feed the Analytics tier on its own, but the Enforcing tier's guarantees do not apply — this is a concrete instance of the charter's stated non-goal that "a workload that can bypass the proxy is not enforced." | No confirmed enforcement fallback |
 | Sidecar injection blocked but the cluster runs Cilium | See flavor 2 below — Cilium *may* stand in for the per-workload sidecar | Open — gated on `ioc-scaling-enforcement-proxy-gxf` / `edg.1` |
-| Kernel too old or insufficient privilege specifically for the eBPF add-on | Same effect as "eBPF unavailable" above | Decided |
+| Kernel too old, or the cluster's eBPF tooling lacks privilege | Same effect as the first row — enrichment is lost, nothing else. The proxy is not the party asking for that privilege | Decided |
 
 **Non-bypassability:** Depends on how traffic reaches the sidecar — delegated vs. transparent, a
 dimension independent of the flavor (`specs/traffic-paths.md`). Transparent interception is required
@@ -382,18 +405,26 @@ air-gapped, or a design-partner evaluation environment — a supervisor process 
 inside the agent's container. It spawns the original container command as its child, owns that
 child process, and mediates its traffic using the standalone Go proxy data plane, without Envoy.
 
-The **target default is transparent interception** (network-namespace redirect), matching the
-project's black-box non-bypassability posture. Whether **delegated** mode (environment-variable
-proxy configuration) ships at all — given that it is silently bypassable by a non-compliant client
-library — remains an open question (`ioc-scaling-enforcement-proxy-df5.1`), as does formally
-adopting transparent as the stated default.
+**Interception is transparent, and transparent only** — a redirect inside the container's own
+network namespace, matching the project's black-box non-bypassability posture. The **delegated**
+mode (environment-variable proxy configuration) **does not ship**: it is silently bypassable by a
+client library that ignores proxy configuration, producing no error, no record, and no signal that
+mediation was skipped. Settled 2026-08-28 by
+[ADR 0017](decisions/0017-the-container-supervisor-mediates-transparently-only.md), closing
+`ioc-scaling-enforcement-proxy-df5.1`.
+
+The consequence is a **hard precondition, not a fallback**: the supervisor requires the added
+capability at container start, and where a host refuses it the flavor is **unavailable**. That cost
+falls precisely where the flavor was aimed — compose hosts, edge and air-gapped boxes,
+design-partner environments are the least likely to grant it — and it is accepted deliberately, in
+exchange for an honest answer at deployment time instead of a silent enforcement gap at runtime.
 
 **Constraints**
 
 | Requirement | Detail |
 |---|---|
 | Runtime prerequisite | Any container runtime capable of running Docker/OCI containers without Kubernetes (compose, single host, edge, air-gapped) |
-| Privilege | Transparent mode (target default): an added capability at container start, to redirect the child's traffic inside its own network namespace. Delegated mode: none beyond a normal container start |
+| Privilege | An added capability at container start, to redirect the child's traffic inside its own network namespace. **Required, with no weaker mode to fall back to** ([ADR 0017](decisions/0017-the-container-supervisor-mediates-transparently-only.md)) — the flavor is unavailable on hosts that refuse it |
 | Adopter controls | An **image change**, not a code change — the agent's image entrypoint becomes the supervisor, original command as its child; the adopter must be able to rebuild or rebase the image |
 | Language | None — one binary regardless of the agent's language |
 
@@ -417,15 +448,17 @@ adopting transparent as the stated default.
 
 | Trigger | Effect | Status |
 |---|---|---|
-| Supervisor running in **transparent** mode (target default, netns redirect) | Genuinely non-bypassable by the child process, matching the black-box operating model — but requires the added capability to have been granted at container start; hosts that refuse it cannot use this mode. | Decided target; adoption gated on host capability grants |
-| Supervisor running in **delegated** mode (proxy env vars for the child) | A client library or agent process that ignores the proxy environment variables bypasses enforcement entirely and silently — no error, no record, no signal mediation was skipped. | Weaker fallback; whether it ships at all is open — `ioc-scaling-enforcement-proxy-df5.1` |
+| Host refuses the added capability at container start | **The flavor is unavailable** — reported as unavailability, not degraded to a weaker interception mode. There is no delegated fallback to fall back to. | Decided ([ADR 0017](decisions/0017-the-container-supervisor-mediates-transparently-only.md)) |
+| ~~Supervisor running in **delegated** mode (proxy env vars for the child)~~ | Not reachable — the delegated mode does not ship, so this is no longer a degradation mode. Kept as a struck-through row because it was a live option until 2026-08-28. | Retired by [ADR 0017](decisions/0017-the-container-supervisor-mediates-transparently-only.md) |
 | Adopter cannot rebuild or rebase the agent image (opaque running container) | This flavor cannot mediate the workload at all. | Decided (ADR 0007 states this limitation plainly) |
 
-**Non-bypassability:** Strong when the target default (transparent, netns redirect) is used —
-architecture.md already calls this "the strongest non-bypass position short of a cluster data
-plane," because owning PID 1 means owning the child's environment, lifetime, and network namespace.
-Weak/bypassable if delegated mode is used instead and the child ignores the proxy configuration.
-Whether delegated mode ships at all is unresolved (`ioc-scaling-enforcement-proxy-df5.1`).
+**Non-bypassability: strong, and now unconditionally so.** Owning PID 1 means owning the child's
+environment, lifetime, and network namespace — "the strongest non-bypass position short of a cluster
+data plane," as this document puts it above. That claim used to hold only of the mode the project had
+not yet committed to; since [ADR 0017](decisions/0017-the-container-supervisor-mediates-transparently-only.md)
+it holds of the flavor as shipped, with no caveat about the child's client library. The residual risk
+moved from *runtime bypass* to *deployment availability*: the flavor either has its capability and
+enforces, or it does not run.
 
 ### 4. SLIM mediation endpoint
 
@@ -444,6 +477,7 @@ into.
 | Privilege | No host/network privilege — mediation happens by being an authenticated SLIM application, not by capturing packets |
 | Adopter controls | Operator-run SLIM control plane (channel manager + controller) must steer/admit the proxy's hierarchical name into the governed sessions/channels; no agent code change is required of the agents themselves |
 | Confidentiality trade | Terminating MLS at the enforcement domain means governed traffic is end-to-end encrypted between each agent and the enforcement domain, not between the agents themselves — pending security review (`ioc-scaling-enforcement-proxy-02j.4`) |
+| **Coverage boundary** | **SLIM traffic only.** An agent's HTTPS call to an external model provider never enters a SLIM session and is **not mediated** — no `Disposition`, no audit record, and not counted as enforced ([ADR 0019](decisions/0019-agent-to-llm-http-is-outside-the-slim-coverage-boundary.md)). No composed HTTP position is supported alongside this flavor |
 | Open | Which runtime hosts the mediator — Go/UniFFI, native Rust, or Python (`ioc-scaling-enforcement-proxy-02j.3`) |
 
 **White-box vs. black-box here**
@@ -475,6 +509,7 @@ into.
 |---|---|---|
 | Payload is neither L9 nor a recognized tool-call protocol | Mediated at metadata level only (source, destination, channel, size, timing); recorded and traced, may be blocked — but `modify`/`inject` do not apply, and the proxy must say so explicitly rather than silently narrow the disposition. | Decided (`specs/slim-mediation.md`) |
 | Agent reaches a different SLIM instance, or a channel the operator did not bring under governance | Unenforced and produces no record — the same "traffic that never reaches the proxy is unenforced" boundary as every other flavor, restated for SLIM's admission model. | Decided boundary |
+| **Agent calls an external LLM over HTTPS** | Unenforced and produces no record. The call never enters a SLIM session, so the endpoint cannot see it; this is a **stated coverage boundary**, not a failure of the flavor, and the demo narrative and mediation-coverage KPI must exclude it. | Decided boundary ([ADR 0019](decisions/0019-agent-to-llm-http-is-outside-the-slim-coverage-boundary.md)) |
 | Security review on MLS termination concludes the confidentiality trade is unacceptable as designed | This flavor's terminate-and-relay design would need revisiting; the rejected alternatives (join-as-observer, disable MLS, data-plane hook) are each explicitly weaker per ADR 0010. | Open — pending security review (`ioc-scaling-enforcement-proxy-02j.4`) |
 | Runtime-hosting choice unresolved | No effect on `Disposition` semantics; affects only implementation cost/fidelity (FFI dependency vs. a second mediation core vs. a third data-path language). | Open (`ioc-scaling-enforcement-proxy-02j.3`) |
 
@@ -538,10 +573,10 @@ not a production non-bypass claim.
 
 | Flavor | Substrate / Target | Mediation mechanism | Trace propagation mechanism | Dispositions in initial delivery¹ | Dispositions supported (target) | Non-bypassability strength | Key open question(s) | Adopter requirement |
 |---|---|---|---|---|---|---|---|---|
-| **Kubernetes — sidecar + Envoy filter** *(default, + optional eBPF add-on)* | Kubernetes — primary production target | Injected per-workload Envoy Go HTTP filter; eBPF add-on is additive only (process discovery, autoinstrumentation) | Envoy filter + Wasm injector (`traceparent`); eBPF add-on additive | allow / block *(modify / inject deferred — ADR 0013)* | allow / block / modify / inject | Strong if transparent interception + injection succeed; charter's non-bypassability question (`4fo`) is unresolved in general | `2my` (Disposition contract), `8pu` (shared mediation core), `4fo` (bypass) | Deployment-only (no code/image change) |
+| **Kubernetes — sidecar + Envoy filter** *(default)* | Kubernetes — primary production target | Injected per-workload Envoy Go HTTP filter; eBPF signal **consumed where the cluster produces it**, never loaded (ADR 0018) | Envoy filter + Wasm injector (`traceparent`) — the whole of it; eBPF enriches at most | allow / block *(modify / inject deferred — ADR 0013)* | allow / block / modify / inject | Strong if transparent interception + injection succeed; charter's non-bypassability question (`4fo`) is unresolved in general | `2my` (Disposition contract), `8pu` (shared mediation core), `4fo` (bypass) | Deployment-only (no code/image change) |
 | **Kubernetes + Cilium** | Clusters standardized on Cilium | **Target (unconfirmed):** Cilium's per-node eBPF data plane as the interception/mediation point. **Fallback:** trace/flow-visibility only, sidecar still required | Cilium-native flow visibility into CF ingestion (settled regardless of mediate-vs-observe outcome) | none | allow / block / modify / inject **if** `gxf` resolves to Position A; otherwise none via Cilium (sidecar carries enforcement) | Target: strong (property of the cluster data plane); today: unestablished | `gxf` (mediate vs. observe-only), gated on spike `edg.1` | Deployment-only (cluster already runs Cilium) |
-| **Container Runtime + Supervisor** (non-Kubernetes) | Compose / single host / edge / air-gapped / design-partner trials | Supervisor as PID 1 in the agent's container, owns and mediates the child process (standalone Go proxy, no Envoy) | Supervisor creates/forwards `traceparent` at the container boundary | allow / block *(modify / inject deferred — ADR 0013)* | allow / block / modify / inject | Strong if transparent (target default); weak/bypassable if delegated, and whether delegated ships at all is unresolved | `df5.1` (whether delegated may ship at all) | **Image change** (rebuild/rebase), not a code change |
-| **SLIM mediation endpoint** | MAS communicating over SLIM — L9 group episodes, A2A/MCP over SLIM | Proxy is a first-class SLIM application terminating sessions on both sides / moderating group channels | `traceparent` in SLIM message metadata, plus the L9 episode URN | allow / block *(transport-native forms; modify / inject deferred — ADR 0013)* | allow / block / modify / inject (transport-native forms) | **Strong** — admission is a SLIM control-plane decision, not a network position | `02j.3` (runtime), `02j.4` (MLS termination, security review) | Deployment/operator-config only from the workload's perspective; requires operator-run SLIM control plane |
+| **Container Runtime + Supervisor** (non-Kubernetes) | Compose / single host / edge / air-gapped / design-partner trials | Supervisor as PID 1 in the agent's container, owns and mediates the child process (standalone Go proxy, no Envoy). **Transparent netns redirect only** — ADR 0017 | Supervisor creates/forwards `traceparent` at the container boundary | allow / block *(modify / inject deferred — ADR 0013)* | allow / block / modify / inject | **Strong, unconditionally** — the bypassable delegated mode does not ship; residual risk is availability, not bypass | Added capability at container start is a **hard precondition**; the flavor is unavailable where a host refuses it | **Image change** (rebuild/rebase), not a code change |
+| **SLIM mediation endpoint** | MAS communicating over SLIM — L9 group episodes, A2A/MCP over SLIM. **Agent-to-LLM HTTPS is outside the boundary** (ADR 0019) | Proxy is a first-class SLIM application terminating sessions on both sides / moderating group channels | `traceparent` in SLIM message metadata, plus the L9 episode URN | allow / block *(transport-native forms; modify / inject deferred — ADR 0013)* | allow / block / modify / inject (transport-native forms) | **Strong for SLIM traffic** — admission is a SLIM control-plane decision, not a network position. Non-SLIM egress is uncovered by design, not weakly covered | `02j.3` (runtime), `02j.4` (MLS termination, security review) | Deployment/operator-config only from the workload's perspective; requires operator-run SLIM control plane |
 | **In-process Interceptor SDK** (dev/test only) | Development, testing, notebooks, demos — no cluster | In-process interception of outbound calls | In-process `traceparent` propagation | allow / block *(modify / inject deferred — ADR 0013)* | allow / block / modify / inject | **None, by design** — purely cooperative | `p6g` (SDK as product vs. tooling), per-language cost | **Code change** (cooperative import) |
 
 ¹ **Initial delivery** = the `Disposition`s the first build implements, per
@@ -559,11 +594,15 @@ document's elaboration of ADR 0007, not a revision of it.
 
 See [ADR 0007](decisions/0007-deployment-flavors.md),
 [ADR 0002](decisions/0002-ebpf-and-envoy-filters-propagate-traces-to-oxp.md),
-[ADR 0008](decisions/0008-white-box-and-black-box-operating-models.md), and
-[ADR 0010](decisions/0010-slim-mediation-endpoint-flavor.md) for the decisions this section
-elaborates; [`specs/traffic-paths.md`](specs/traffic-paths.md) and
+[ADR 0008](decisions/0008-white-box-and-black-box-operating-models.md),
+[ADR 0010](decisions/0010-slim-mediation-endpoint-flavor.md),
+[ADR 0017](decisions/0017-the-container-supervisor-mediates-transparently-only.md),
+[ADR 0018](decisions/0018-the-proxy-is-a-passive-consumer-of-ebpf-signal.md) and
+[ADR 0019](decisions/0019-agent-to-llm-http-is-outside-the-slim-coverage-boundary.md) for the
+decisions this section elaborates; [`specs/traffic-paths.md`](specs/traffic-paths.md) and
 [`specs/slim-mediation.md`](specs/slim-mediation.md) for the behavioral detail; and
-[`discussions.md`](discussions.md) for `gxf`, `df5.1`, `02j.3`, and `02j.4` as they evolve.
+[`discussions.md`](discussions.md) for `gxf`, `02j.3` and `02j.4` as they evolve — `df5.1` and
+`15c.2` closed on 2026-08-28 into ADRs 0017 and 0018.
 
 ## Evidence
 

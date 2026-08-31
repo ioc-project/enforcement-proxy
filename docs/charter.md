@@ -81,11 +81,14 @@ contract and no fabric read path. Detail in [`architecture.md`](architecture.md)
 - **Kubernetes as the primary target.** Default flavor: sidecar + Envoy Go HTTP filter; also eBPF and
   a **dedicated Cilium flavor**. Traffic arrives **transparently or by delegation**; transparent is
   required for black-box MAS.
-- **eBPF is additive, never a required or alternative mediation mechanism.** On the sidecar flavor
-  above, the Envoy Go HTTP filter plus the Wasm `traceparent` injector already satisfy mediation and
-  black-box trace propagation on their own; an optional eBPF add-on may deepen process discovery or
-  autoinstrument agents the filter alone misses, but the proxy must never fail to start or refuse to
-  mediate for lack of it. The dedicated Cilium flavor's ability to mediate — rather than only
+- **eBPF is additive, never a required or alternative mediation mechanism — and it is consumed, never
+  loaded.** On the sidecar flavor above, the Envoy Go HTTP filter plus the Wasm `traceparent` injector
+  already satisfy mediation and black-box trace propagation on their own. The proxy may *read*
+  eBPF-derived signal that the cluster's own tooling already produces, to deepen process discovery,
+  but since [decision 0018](decisions/0018-the-proxy-is-a-passive-consumer-of-ebpf-signal.md)
+  (2026-08-28) it **ships no privileged eBPF loader**: no DaemonSet of its own, no `CAP_BPF` request,
+  no kernel-version commitment. It must never fail to start or refuse to mediate for lack of eBPF
+  signal, which is now the ordinary case rather than a degradation. The dedicated Cilium flavor's ability to mediate — rather than only
   propagate traces — is a **target** design, not yet confirmed (`ioc-scaling-enforcement-proxy-gxf`);
   if it cannot, Kubernetes + Cilium clusters still require the per-workload sidecar for enforcement.
   See [`architecture.md`](architecture.md#deployment-environments-constraints-and-degradation-modes)
@@ -94,21 +97,33 @@ contract and no fabric read path. Detail in [`architecture.md`](architecture.md)
   edge, air-gapped, design-partner evaluation. A supervisor runs as PID 1 inside the agent's
   container, owns the agent process, and mediates it. It costs an **image change rather than a code
   change**, which keeps the workload black-box while asking only that the image be rebuildable, and
-  it is one binary for a MAS of any language mix.
+  it is one binary for a MAS of any language mix. It intercepts **transparently only** — a
+  network-namespace redirect the child cannot bypass — so it also requires an **added capability at
+  container start**, and where a host refuses that capability the flavor is unavailable rather than
+  degraded to a bypassable mode
+  ([decision 0017](decisions/0017-the-container-supervisor-mediates-transparently-only.md), 2026-08-28).
 - **Mediation of MAS traffic carried over SLIM** — L9 group episodes, A2A over SLIMRPC, and MCP over
   SLIM. The proxy is a first-class SLIM endpoint that terminates sessions on both sides and relays,
   because SLIM's end-to-end MLS encryption makes every network position payload-blind. This is the
   first non-HTTP transport we mediate, and it is in scope because **L9 names "A2A over SLIM" as its
   exemplar transport** ([ADR 0010](decisions/0010-slim-mediation-endpoint-flavor.md),
-  [`specs/slim-mediation.md`](specs/slim-mediation.md)).
+  [`specs/slim-mediation.md`](specs/slim-mediation.md)). **Its coverage stops at SLIM:** an agent's
+  HTTPS call to an external model provider never enters a SLIM session, so it is not mediated by this
+  flavor, no composed HTTP position is supported alongside it, and complete configured-path coverage
+  for a SLIM MAS is **not claimed**
+  ([decision 0019](decisions/0019-agent-to-llm-http-is-outside-the-slim-coverage-boundary.md),
+  2026-08-28).
 - **The CF Tracing contract** — emit correlated traces per mediated interaction into CF ingestion over
   `ioc.cf.tracing.v1`, emit-only, in both operating models. CF owns ingestion and trajectory
   reconstruction; we do not.
 - **Two operating models,** so adoption never requires owning the MAS. **White-box:** the MAS is
   instrumented via an **OpenTelemetry-based SDK** mapped onto the Tracing contract — richest
   semantics (tool names, arguments, intent). **Black-box:** the MAS is neither owned nor instrumented
-  and the proxy propagates and emits traces itself via eBPF or Envoy filters — the gray-box case IoC
-  targets, collapsing integration to a deployment change, the biggest lever on adoption.
+  and the proxy propagates and emits traces itself via the **Envoy filter and Wasm injector** — the
+  gray-box case IoC targets, collapsing integration to a deployment change, the biggest lever on
+  adoption. *(Read "eBPF or Envoy filters" here until 2026-08-28; eBPF is consumed rather than loaded
+  since [decision 0018](decisions/0018-the-proxy-is-a-passive-consumer-of-ebpf-signal.md), so it
+  enriches this path but does not carry it.)*
 - **An SDK path for dev and test,** where interceptor SDKs replace the sidecar, Envoy filter, and
   eBPF entirely: same mediation and `Disposition` loop, in-process, no cluster. An **adoption
   accelerator** — a first encounter with enforcement becomes an import rather than a Kubernetes
@@ -118,11 +133,15 @@ contract and no fabric read path. Detail in [`architecture.md`](architecture.md)
 
 **In scope is not the same as in December.** Everything above is committed scope, but the flavors are
 sequenced. The **December 2026 prototype carries three**: Kubernetes (sidecar + Envoy), the container
-supervisor, and the **SLIM mediation endpoint** — plus the **eBPF black-box trace path**, which is a
-December deliverable without being a flavor. **Cilium is January 2027.** The **interceptor SDK path is
+supervisor, and the **SLIM mediation endpoint**. **Cilium is January 2027.** The **interceptor SDK path is
 planned but unscheduled.** Each of the three carries a **narrowed December bar** rather than its full
 target scope — SLIM in particular is point-to-point and SLIMRPC only, with group channels deferred —
-and that bar, not the flavor count, is what holds the 2026-12-15 date. Read
+and that bar, not the flavor count, is what holds the 2026-12-15 date. **The eBPF black-box trace path
+was a December deliverable and is not one any more**, removed 2026-08-28 by
+[decision 0018](decisions/0018-the-proxy-is-a-passive-consumer-of-ebpf-signal.md): propagation needs a
+loaded program, the proxy ships no loader, and there is no passive form of it. *Superseded wording,
+kept per retire-don't-delete: "…plus the **eBPF black-box trace path**, which is a December deliverable
+without being a flavor."* Read
 [`roadmap.md`](roadmap.md) for the dated version and
 [decision 0016](decisions/0016-december-carries-three-flavors-and-the-ebpf-trace-path.md) for the bar;
 nothing here is descoped (2026-08-14).
@@ -224,7 +243,7 @@ demos and partner use cases prove these KPIs is an open discussion
 
 | Metric | Baseline | Target | Time frame |
 | --- | --- | --- | --- |
-| **Mediation coverage** — % of configured in-scope L9 conversations and tool calls that traverse the proxy and receive a disposition | 0% (no implementation) | 100% of configured in-scope traffic in the reference MAS, **measured against the December bar** — the three December flavors at the scope [decision 0016](decisions/0016-december-carries-three-flavors-and-the-ebpf-trace-path.md) sets, which **excludes L9 group episodes over SLIM** (`-02j.2`, deferred) | Dec 2026 (prototype) |
+| **Mediation coverage** — % of configured in-scope L9 conversations and tool calls that traverse the proxy and receive a disposition | 0% (no implementation) | 100% of configured in-scope traffic in the reference MAS, **measured against the December bar** — the three December flavors at the scope [decision 0016](decisions/0016-december-carries-three-flavors-and-the-ebpf-trace-path.md) sets, which **excludes L9 group episodes over SLIM** (`-02j.2`, deferred) and, since 2026-08-28, **excludes agent-to-LLM HTTPS wherever the SLIM flavor is the mediating position** ([decision 0019](decisions/0019-agent-to-llm-http-is-outside-the-slim-coverage-boundary.md)) | Dec 2026 (prototype) |
 | **Disposition fidelity** — % of returned dispositions correctly applied, verified against the audit record. Scope for Dec 2026 is `allow` and `block`; a disposition the build cannot apply must fail explicitly rather than downgrade | 0% | 100% on the demo scenario; no silent failures | Dec 2026 |
 | **Added latency on the enforcement path** — p95 overhead of buffering, mediation, and one **CF** round-trip returning a `Disposition`. Since [ADR 0015](decisions/0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md) this is a CF-side **aggregate** — CF selects, invokes and aggregates the CEs, so the measure is not one CE's verdict latency and is not ours to decompose | 0 (nothing in path) | _(confirm with Area leads — `ioc-scaling-enforcement-proxy-j5d`, sized by `-2my.6`)_ | Dec 2026 |
 | **Trace completeness in CF** — % of mediated interactions arriving at CF ingestion correlated end-to-end, reported separately per operating model | 0% | ≥95% black-box, 100% white-box, in the reference MAS | Dec 2026 |
@@ -253,6 +272,14 @@ with [decision 0016](decisions/0016-december-carries-three-flavors-and-the-ebpf-
 the SLIM mediation endpoint, plus the eBPF trace path — against the same 2026-12-15 date, held by
 narrowing each flavor's bar. Nothing above is retired by it, but no KPI in the table above was sized
 for three flavors, and the same owner (`ioc-scaling-enforcement-proxy-j5d`) carries both directions.
+
+**And back again, in part.** [Decision 0018](decisions/0018-the-proxy-is-a-passive-consumer-of-ebpf-signal.md)
+(2026-08-28) took the **eBPF trace path back out of December** — the proxy ships no privileged eBPF
+loader, so propagation has no passive form. The three-flavor increase stands; the eBPF clause in the
+sentence above does not. This bears on **Trace completeness in CF**, whose ≥95% black-box target is
+now carried by the Envoy filter and Wasm injector alone, with no eBPF add-on behind them: a framework
+the HTTP filter does not capture well is a gap in that number rather than a covered case. Same owner
+(`ioc-scaling-enforcement-proxy-j5d`).
 
 Targets marked _(confirm)_ are owned by Area leads (`ioc-scaling-enforcement-proxy-j5d`). The route
 to these numbers is the roadmap: P1 epics establish mediation, both CF contracts, and trace

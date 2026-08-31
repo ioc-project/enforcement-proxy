@@ -82,7 +82,7 @@ not be read as an accepted CF contract field until CF agrees to it.
 
 ```
 {
-  "extra":   TBD,          // headers / metadata envelope
+  "extra":   { str: str },   // generic key/value map — see "The extra envelope" below   // proposed
   "payload": {
     "workspace_id":         UUID4,
     "mas_id":               UUID4,
@@ -98,8 +98,10 @@ not be read as an accepted CF contract field until CF agrees to it.
 
 ```
 {
-  "action": "allow" | "block",   // "modify" TBD
-  "modify": bool                 // optional
+  "action":  "allow" | "block"                  // settled 2026-08-12
+           | "modify" | "inject",               // proposed: defined, MUST NOT be returned in v1
+  "modify":  bool,                              // optional
+  "content": <reserved>                         // proposed: reserved slot for amended / injected content
 }
 ```
 
@@ -130,6 +132,77 @@ If accepted, this would remove ambiguity in a multi-span turn without depending 
 tracing implementation. It would **not** solve the separate ingestion-order problem: CF would still
 need the `TraceItem` indexed before it could resolve a reference-only submit (`-2my.4`).
 
+### Ingestion ordering *(the proxy's chosen proposal for `-2my.4`; pending CF agreement)*
+
+A reference-only submit on a blocking call needs the content to have reached CF ingestion first,
+while [`enforcement-rules.md`](enforcement-rules.md) step 5 makes the trace emit **asynchronous** and
+forbids it from gating the apply. Four options were weighed on 2026-08-28; the proxy's position is
+the fourth.
+
+**Proposed: CF buffers and waits server-side, inside the `GetDisposition` timeout.** The emit stays
+asynchronous, step 5 is untouched, and the proxy makes exactly one blocking call. Where the
+referenced item has not yet been indexed, CF holds the call until it lands or the timeout expires,
+rather than answering immediately with a *not-yet-resolvable* status.
+
+Why the other three were not chosen:
+
+| Option | Why not |
+|---|---|
+| Ordered/synchronous emit for mediated items | Entirely proxy-side and needs no CF agreement, but puts **two serialised network waits** on the live conversation path and requires amending step 5. Directly enlarges `-bpj` |
+| CF returns *not-yet-resolvable*; the proxy applies its posture | Simplest contract, but since [decision 0020](../decisions/0020-fail-closed-is-the-default-posture.md) made **fail-closed** the default, every ingestion lag would become a **blocked message** — availability driven by trace-pipeline timing rather than by any cognition decision |
+| Submit carries a minimal payload | Removes the problem outright, but cuts against [decision 0011](../decisions/0011-enforcement-submit-is-reference-only-blocking-and-proto-first.md)'s reference-only shape agreed with the CF team lead, so it needs that ADR amended rather than a spec edit |
+
+**This is the option that asks the most of CF**, so it is the one most likely to be pushed back on.
+If CF declines, the fallback is the *not-yet-resolvable* response — and the consequence recorded in
+[decision 0020](../decisions/0020-fail-closed-is-the-default-posture.md) applies: that outcome would
+warrant revisiting the fail-closed default.
+
+### Reserved room for `modify` and `inject` *(the proxy's chosen proposal for `-2my.5`; pending CF agreement)*
+
+Both dispositions are deferred out of the initial delivery
+([decision 0013](../decisions/0013-allow-block-first-modify-and-inject-deferred.md)) but remain the
+target, so the contract has to leave room for them. Reserving that room is **not** deferred — it
+lands with the contract, because retrofitting it later is a wire-breaking change across six
+implementations.
+
+**Proposed: name them, and forbid them.** `MODIFY` and `INJECT` are **defined enum values** rather
+than reserved numbers, with two rules on the wire:
+
+- **CF MUST NOT return `MODIFY` or `INJECT` in `v1`.**
+- **A proxy that receives one MUST fail explicitly** as a protocol error. It must never downgrade to
+  the nearest outcome it supports — the *apply, do not reinterpret* rule in
+  [`enforcement-rules.md`](enforcement-rules.md) binds during the deferral too.
+- A **reserved `content` slot** in the response carries amended or injected content when the
+  deferral is lifted. It is unused in `v1`.
+
+Naming them rather than reserving bare numbers makes 0013's *"deferred, not dropped"* visible to
+every CE author who reads the proto, and makes a wrongly-returned value fail loudly where an unknown
+number would fail ambiguously. Both forms need an explicit unknown-action rule anyway, so naming
+costs nothing extra. The deferred **semantics** — replacement versus patch for `modify`, attribution
+for an injected message — stay with `-2my.8` and are not answered here.
+
+### The `extra` envelope *(the proxy's chosen proposal for `-2my.7`; pending CF agreement)*
+
+**Proposed: a single generic `str: str` map, governed by a written key registry.** No candidate field
+is promoted to first-class in `v1`. Tenant/org identity, the transport discriminator and SLIM
+addressing (`-02j.5`), deployment flavor, proxy version, and proxy attestation all travel as
+registered keys.
+
+The choice is deliberate and it carries a known risk: **a generic map on a cross-team contract tends
+to become an untyped side channel that each CE reads differently.** The registry is what stands
+between this envelope and that outcome, so it is a required part of the proposal rather than
+documentation that follows it. Three things must land with the contract, and none of them is
+optional:
+
+1. **Where the registry lives and who owns it** — one file, in this repository, changed by pull
+   request, listing every allocated key with its owner, meaning, value grammar, and status.
+2. **Who may allocate a key** — the rule, not the etiquette. An unregistered key is a defect.
+3. **How a CE MUST treat an unknown key** — ignore it. A CE may not infer meaning from an
+   unrecognised key, and must not fail the item because of one.
+
+Until those three exist, the envelope is unspecified rather than flexible. Tracked as the remaining
+work on `-2my.7`.
+
 **Timeout: TBD, and it budgets the whole CF round-trip.** CASA's verdict latency is the input we can
 get a number for, but since
 [decision 0015](../decisions/0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md) the
@@ -147,16 +220,14 @@ vocabulary either: it became the **RPC name**. The wire form is gRPC `ioc.cf.enf
 - **CF agreement on `mediation_item_id`.** The proxy has selected the proposed key above, but CF
   must agree that it identifies the exact submitted item before `GetDisposition` uses it. That
   review is the remaining acceptance condition for `-2my.3`.
-- **The ingestion race, now on the critical path.** A reference-only submit on a blocking call
-  requires the content to have reached CF ingestion *first*, while
-  [`enforcement-rules.md`](enforcement-rules.md) step 5 makes the trace emit asynchronous and forbids
-  it from gating the apply. One of the two has to give, or CF must define what a CE returns when the
-  reference does not resolve yet.
-- **Reserved room for `modify` and `inject`.** Both are **deferred out of the initial delivery**
-  ([decision 0013](../decisions/0013-allow-block-first-modify-and-inject-deferred.md)), so their
-  semantics — replacement versus patch, attribution for an injected message — are deferred too. What
-  is **not** deferred is reserving the action-enum values and a content slot in the response, so that
-  adding them later is not a breaking change across six implementations. `-2my.5`.
+- **CF agreement on the ingestion ordering.** The proxy's position is *CF buffers and waits
+  server-side* (above). It is the option that asks the most of CF and the one most likely to be
+  declined; the fallback and its consequence for the fail-closed default are recorded with it.
+  `-2my.4`.
+- **CF agreement on the reserved room for `modify` and `inject`.** The proxy's position is *named
+  enum values, forbidden on the wire in `v1`, plus a reserved `content` slot* (above). The deferred
+  semantics — replacement versus patch, attribution for an injected message — stay with `-2my.8`.
+  `-2my.5`.
 - **The deciding CE's identity has no field.** The agreed response is `{action, modify}`, but
   [decision 0012](../decisions/0012-the-proxy-only-applies-it-never-decides-locally.md) requires the
   audit record to answer "why did this happen?" with *"either a CE identity and a disposition, or an
@@ -166,16 +237,22 @@ vocabulary either: it became the **RPC name**. The wire form is gRPC `ioc.cf.enf
   the proxy no CE-side visibility at all, CF must return it. **Required field on `-2my.1`.**
 - **`GetInfo`'s aggregate semantics.** It has to describe CF's combined enforcement capability across
   the CEs behind it, not a single CE's disposition kinds. A question for CF (0014).
-- **The `extra` envelope** — headers and metadata — is unspecified.
-- **The fail-open versus fail-closed default** when CF is unreachable, the timeout expires, or the
-  reference does not resolve. [Decision 0012](../decisions/0012-the-proxy-only-applies-it-never-decides-locally.md)
-  settled that the proxy never decides, which constrains the *shape* of the answer — a static,
-  deployment-configured, item-blind posture, recorded as applied *without* a disposition — but the
-  value itself is still open.
+- **The `extra` envelope's key registry.** The envelope's *form* is settled as the proxy's position —
+  a generic `str: str` map (above) — but the registry that keeps it from becoming an untyped side
+  channel does not exist yet: where it lives, who may allocate a key, and the MUST-ignore rule for an
+  unrecognised one. Those three land with the contract. `-2my.7`.
 - **Transport discriminator and SLIM addressing** (`ioc-scaling-enforcement-proxy-02j.5`). The agreed
   payload is HTTP-shaped — two agent IDs and a trace ID — with no way to tell an HTTP mediation from
   a SLIM one, no room for name triples or session identity, and no field distinguishing a tool call
   from an agent-to-agent message. See [`slim-mediation.md`](slim-mediation.md).
+
+**Settled 2026-08-28 — the failure posture.** When the timeout expires, CF is unreachable, or the
+reference does not resolve, the proxy applies **fail-closed by default**: it blocks the item and
+records the outcome as applied *without* a disposition, naming which of the three triggers fired.
+Fail-open remains supported but must be set explicitly in deployment configuration
+([decision 0020](../decisions/0020-fail-closed-is-the-default-posture.md), completing
+[0012](../decisions/0012-the-proxy-only-applies-it-never-decides-locally.md)). This is a proxy-side
+decision and needed no CF agreement, which is why it landed while the items above are still open.
 
 **One requirement was already settled and must be honored here:** the submitted-item message
 **carries trajectory context, attached CF-side** — the proxy submits what it mediated and never

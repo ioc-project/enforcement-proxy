@@ -2,7 +2,7 @@
 
 **Status:** Accepted — *four flavors when first accepted; the container-supervisor flavor was added
 and this ADR rewritten in place on 2026-07-30, and the SLIM mediation endpoint added the same day
-(see [0010](0010-slim-mediation-endpoint-flavor.md)).* · **Naming superseded** 2026-08-13 by [0014](0014-the-enforcement-contract-is-named-for-cf-not-the-cognition-engine.md) — the Enforcement contract is now `ioc.cf.enforcement.v1`; `ioc.ce.v1` is kept below as the historical record · **Delivery scope re-targeted** 2026-08-14 by [0016](0016-december-carries-three-flavors-and-the-ebpf-trace-path.md) — the six-flavor enumeration below is **unchanged**; 0016 decides only which three of them the December 2026 prototype carries, and that eBPF stays additive rather than being promoted
+(see [0010](0010-slim-mediation-endpoint-flavor.md)).* · **Naming superseded** 2026-08-13 by [0014](0014-the-enforcement-contract-is-named-for-cf-not-the-cognition-engine.md) — the Enforcement contract is now `ioc.cf.enforcement.v1`; `ioc.ce.v1` is kept below as the historical record · **Delivery scope re-targeted** 2026-08-14 by [0016](0016-december-carries-three-flavors-and-the-ebpf-trace-path.md) — the six-flavor enumeration below is **unchanged**; 0016 decides only which three of them the December 2026 prototype carries, and that eBPF stays additive rather than being promoted · **Supervisor interception mode settled** 2026-08-28 by [0017](0017-the-container-supervisor-mediates-transparently-only.md) — the question this ADR explicitly left open is closed: the supervisor ships **transparent-only**, and the delegated environment-variable mode does not ship at all · **eBPF row re-targeted** 2026-08-28 by [0018](0018-the-proxy-is-a-passive-consumer-of-ebpf-signal.md) — the six-flavor enumeration is again unchanged, but the proxy ships **no privileged eBPF loader**: it consumes eBPF-derived signal produced by tooling it does not own
 
 ## Context
 
@@ -81,7 +81,10 @@ Three limitations are stated plainly rather than hidden:
   `modify` and `inject` on a protocol designed to be opaque in the middle, and it is stated in
   [0010](0010-slim-mediation-endpoint-flavor.md) rather than buried.
 
-**How the supervisor gets the child's traffic is not settled by this ADR.** Two sub-modes are on the
+**How the supervisor gets the child's traffic is not settled by this ADR.** *(Settled 2026-08-28 by
+[0017](0017-the-container-supervisor-mediates-transparently-only.md): **transparent only**; the
+delegated mode does not ship, and the flavor is unavailable where the host refuses the added
+capability. The paragraph below is kept as the historical statement of the question.)* Two sub-modes are on the
 table and they differ in strength, not just in mechanism: **delegated**, where the supervisor sets
 proxy environment variables for the child (simple, no extra capability, but a client library that
 ignores proxy configuration bypasses it), and **transparent**, where the supervisor redirects the

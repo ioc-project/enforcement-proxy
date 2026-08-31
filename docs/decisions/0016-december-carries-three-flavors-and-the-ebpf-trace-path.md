@@ -5,7 +5,14 @@
 [architecture of record](../architecture.md). · Does **not** change the six-flavor set in
 [0007](0007-deployment-flavors.md), and does **not** re-open
 [0010](0010-slim-mediation-endpoint-flavor.md) — this ADR moves a date and draws a delivery bar, it
-does not move a boundary. Settles `-98p`.
+does not move a boundary. Settles `-98p`. · **Amended** 2026-08-28 by
+[0018](0018-the-proxy-is-a-passive-consumer-of-ebpf-signal.md) — the three December flavors below
+stand, but **the eBPF black-box trace path leaves December**: the proxy ships no privileged eBPF
+loader, so the propagation deliverable this ADR dated (`-15c.1`) has no passive form and is
+undated. The second half of this ADR's title no longer holds. · **Supervisor bar completed**
+2026-08-28 by [0017](0017-the-container-supervisor-mediates-transparently-only.md) — the
+supervisor's December bar below says "through **one** interception mode — whichever `-df5.1`
+selects"; that mode is **transparent**, and there is no second mode left to defer.
 
 ## Context
 
@@ -42,9 +49,9 @@ detail left to whoever picks the work up:
 | Flavor | The December bar | Deferred past December |
 |---|---|---|
 | **Sidecar + Envoy** *(default)* | Unchanged — mediate the in-scope HTTP paths, submit, and apply `allow`/`block` on a live L9 interaction (`-qmp.2`, `-58t.7`) | — |
-| **Container supervisor** | `allow`/`block` on a containerized MAS without Kubernetes, through **one** interception mode — whichever `-df5.1` selects | The second interception mode |
+| **Container supervisor** | `allow`/`block` on a containerized MAS without Kubernetes, through **one** interception mode — whichever `-df5.1` selects *(→ **transparent**, [0017](0017-the-container-supervisor-mediates-transparently-only.md))* | The second interception mode *(→ none: delegated does not ship)* |
 | **SLIM mediation endpoint** | **Point-to-point and SLIMRPC only** — A2A and MCP over SLIM (`-02j.1`) — `allow`/`block`, with MLS terminated per `-02j.4` | **Group channels and moderator-based admission control** (`-02j.2`) |
-| **eBPF** — *additive, not a flavor* | Black-box `traceparent` propagation into CF ingestion under the sidecar-injected Kubernetes flavor (`-9xf.1`) | **Any mediation through eBPF** |
+| ~~**eBPF** — *additive, not a flavor*~~ **Withdrawn from December** by [0018](0018-the-proxy-is-a-passive-consumer-of-ebpf-signal.md) | ~~Black-box `traceparent` propagation into CF ingestion under the sidecar-injected Kubernetes flavor (`-9xf.1`)~~ — propagation requires a loaded program, and the proxy ships no eBPF loader. December black-box correlation rests on the **Envoy filter + Wasm injector** alone | **Any mediation through eBPF** — *and now propagation too; passive consumption of existing eBPF signal stays supported and undated* |
 
 **eBPF is named here as a December deliverable, and is still not a flavor.** The charter's rule —
 *"eBPF is additive, never a required or alternative mediation mechanism"* — stands unchanged, as does

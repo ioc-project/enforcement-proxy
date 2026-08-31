@@ -5,7 +5,11 @@
 [0015](0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md) — the "CE round trip" in
 *Context* below is a **CF** round trip whose CE fan-out happens CF-side; since the proxy has no local
 fast path, that budget is entirely outside its control, which makes the decision below more binding
-rather than less.
+rather than less. · **Completed** 2026-08-28 by
+[0020](0020-fail-closed-is-the-default-posture.md) — this ADR fixed the *shape* of the no-disposition
+posture (static, deployment-configured, item-blind, recorded as applied *without* a disposition) and
+left its *value* open; 0020 sets that value to **fail-closed by default**, with fail-open available
+only when configured explicitly.
 
 ## Context
 
