@@ -121,9 +121,12 @@ func requiredPositiveInt(getenv func(string) string, key string) (int, error) {
 }
 
 func parseRedactors(raw string) ([]*regexp.Regexp, error) {
+	if strings.TrimSpace(raw) == "" {
+		return nil, fmt.Errorf("sidecar config: AUDIT_REDACT_PATTERNS is required; use [] for no patterns")
+	}
 	var values []string
-	if strings.TrimSpace(raw) == "" || json.Unmarshal([]byte(raw), &values) != nil || len(values) == 0 {
-		return nil, fmt.Errorf("sidecar config: AUDIT_REDACT_PATTERNS must be a non-empty JSON array")
+	if err := json.Unmarshal([]byte(raw), &values); err != nil {
+		return nil, fmt.Errorf("sidecar config: AUDIT_REDACT_PATTERNS must be a JSON array: %w", err)
 	}
 	patterns := make([]*regexp.Regexp, 0, len(values))
 	for _, value := range values {

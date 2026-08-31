@@ -40,16 +40,17 @@ type Config struct {
 }
 
 type HTTPFilter struct {
-	cfg        Config
-	callbacks  Callbacks
-	headers    HeaderMap
-	metadata   mediation.Metadata
-	configured bool
-	traceID    string
-	body       []byte
-	decision   mediation.Decision
-	decisionMu sync.Mutex
-	completed  bool
+	cfg         Config
+	callbacks   Callbacks
+	headers     HeaderMap
+	metadata    mediation.Metadata
+	configured  bool
+	traceID     string
+	contentType string
+	body        []byte
+	decision    mediation.Decision
+	decisionMu  sync.Mutex
+	completed   bool
 }
 
 func NewHTTPFilter(cfg Config, callbacks Callbacks) *HTTPFilter {
@@ -65,6 +66,7 @@ func (f *HTTPFilter) DecodeHeaders(headers HeaderMap, endStream bool) Status {
 	f.configured = true
 	f.metadata = metadata
 	f.traceID = ensureTraceparent(headers)
+	f.contentType = headers.Get("content-type")
 	if endStream {
 		go f.mediate()
 		return Running
@@ -117,7 +119,7 @@ func (f *HTTPFilter) completeUpstream() {
 }
 
 func (f *HTTPFilter) mediate() {
-	decision, err := f.cfg.Mediation.Mediate(context.Background(), mediation.Input{Metadata: f.metadata, TraceID: f.traceID, ContentType: f.headers.Get("content-type"), Body: f.body})
+	decision, err := f.cfg.Mediation.Mediate(context.Background(), mediation.Input{Metadata: f.metadata, TraceID: f.traceID, ContentType: f.contentType, Body: f.body})
 	f.decisionMu.Lock()
 	f.decision = decision
 	f.decisionMu.Unlock()

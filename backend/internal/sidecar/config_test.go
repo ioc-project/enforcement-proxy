@@ -46,4 +46,8 @@ func TestRuntimeConfigRequiresExplicitLimitsAndRedactors(t *testing.T) {
 	if _, err := RuntimeConfigFromEnv(getenv); err == nil {
 		t.Fatal("expected missing redactors to fail")
 	}
+	base["AUDIT_REDACT_PATTERNS"] = "[]"
+	if _, err := RuntimeConfigFromEnv(getenv); err != nil {
+		t.Fatalf("expected empty pattern array to succeed: %v", err)
+	}
 }
