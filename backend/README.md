@@ -4,18 +4,18 @@ The core of the enforcement proxy: a CE-agnostic sidecar proxy plus its control
 plane. This is where mediation, applying the `Disposition`, request logging, trace
 correlation, and Kubernetes integration live.
 
-> **Status:** the initial implementation contains the AuditRecord domain/store/BFF and a minimal CF
-> enforcement client service. The data-plane, tracing, eBPF and Kubernetes-controller descriptions below
-> remain target architecture mirrored from `ioc-proxy`; they are not runnable in this branch.
+> **Status:** the implementation contains the AuditRecord domain/store/BFF, CF enforcement client,
+> and Envoy Go HTTP-filter mediation core. Tracing, eBPF and Kubernetes-controller descriptions below
+> remain target architecture; sidecar injection is not runnable in this branch.
 
 The implemented runtime is `ioc-proxy-controller`, which owns PostgreSQL-backed AuditRecord queries.
-`cfenforcement` and `core/enforcement` are reusable modules for a future mediating component to
-connect to CF; neither is currently composed into a runtime process.
+`cfenforcement` and the mediation core are composed by the Envoy shared library. The controller
+continues to own only PostgreSQL-backed AuditRecord queries.
 
 ## Role
 
-- **Data plane (target)** — **mediate** in-scope MAS traffic: buffer each L9 message or tool
-  call, submit it to the Enforcing CF APIs, and **apply the returned `Disposition`**
+- **Data plane (implemented HTTP foundation)** — **mediate** explicitly configured inbound and outbound
+  HTTP paths: buffer each item, submit it to the Enforcing CF APIs, and **apply the returned `Disposition`**
   (`allow` / `block`; `modify` / `inject` deferred by
   [ADR 0013](../docs/decisions/0013-allow-block-first-modify-and-inject-deferred.md)). Runs as an
   Envoy Go HTTP filter (`.so`) — the **Envoy filter adapter** — or
@@ -62,8 +62,8 @@ The proxy has **two outbound contracts and no fabric read path** — see
 | Subdir | Role |
 |--------|------|
 | [`api/`](api/README.md) | Protobuf/gRPC + grpc-gateway (REST) contracts and generated stubs; REST client SDK. |
-| [`cmd/`](cmd/README.md) | Implemented audit BFF; proxy/sidecar commands remain target architecture. |
-| [`internal/`](internal/README.md) | Implemented audit/BFF/enforcement modules; filter, standalone data plane and Kubernetes controllers remain target architecture. |
+| [`cmd/`](cmd/README.md) | Implemented audit BFF and Envoy sidecar shared library; Kubernetes injection remains target architecture. |
+| [`internal/`](internal/README.md) | Implemented audit/BFF/enforcement/mediation/filter modules; Kubernetes controllers remain target architecture. |
 | [`pkg/`](pkg/README.md) | Public/reusable packages: the `ioc.cf.enforcement.v1` gRPC client, eBPF loader, shared infra. |
 | [`bpf/`](bpf/README.md) | eBPF C sources for trace-context propagation and process discovery — the black-box trace path (read-only tree; applies no disposition). |
 

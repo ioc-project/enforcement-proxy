@@ -9,9 +9,8 @@ Everything needed to deploy the enforcement proxy stack to a cluster.
 
 [`compose/enforcement-foundation.yaml`](compose/enforcement-foundation.yaml) starts only PostgreSQL
 and `ioc-proxy-controller`, exposing audit gRPC on `8081` and its read-only gateway on `8082`.
-It never starts, configures or simulates CF; the reusable CF client is exercised by tests until a
-mediating component owns its runtime connection. Building the local image needs an SSH agent authorised for the private
-CF Go module (`SSH_AUTH_SOCK` must be available to Docker BuildKit).
+It never starts, configures or simulates CF. Building the local image needs an SSH agent authorised
+for the private CF Go module (`SSH_AUTH_SOCK` must be available to Docker BuildKit).
 
 ## Role
 

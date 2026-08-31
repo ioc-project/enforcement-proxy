@@ -1,0 +1,157 @@
+//go:build envoy
+
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+
+	envoyapi "github.com/envoyproxy/envoy/contrib/golang/common/go/api"
+	envoyhttp "github.com/envoyproxy/envoy/contrib/golang/filters/http/source/go/pkg/http"
+	"google.golang.org/protobuf/types/known/anypb"
+
+	pluginconfig "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/cmd/ioc-sidecar-core/config"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/mediation"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request/postgres"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/filter"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/sidecar"
+	cf "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/cfenforcement"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/db"
+)
+
+const pluginName = "ioc_sidecar_core"
+
+func init() {
+	envoyhttp.RegisterHttpFilterFactoryAndConfigParser(pluginName, configFactory, &configParser{})
+}
+
+// main is required by Go's c-shared build mode; Envoy loads the registration
+// symbols from the resulting shared object.
+func main() {}
+
+type parsedConfig struct{ filterConfig filter.Config }
+
+type configParser struct{}
+
+func (configParser) Parse(any *anypb.Any, _ envoyapi.ConfigCallbackHandler) (interface{}, error) {
+	plugin, err := pluginconfig.Parse(any)
+	if err != nil {
+		return nil, err
+	}
+	runtime, err := sidecar.RuntimeConfigFromEnv(os.Getenv)
+	if err != nil {
+		return nil, err
+	}
+	database, err := db.NewContextFromEnv()
+	if err != nil {
+		return nil, err
+	}
+	if err := database.Connect(); err != nil {
+		return nil, fmt.Errorf("sidecar: connect audit database: %w", err)
+	}
+	client, err := cf.Dial(context.Background(), runtime.CF)
+	if err != nil {
+		_ = database.Disconnect()
+		return nil, err
+	}
+	return &parsedConfig{filterConfig: filter.Config{Routes: plugin, MaxBodyBytes: runtime.MaxMediatedBodyBytes, Mediation: mediationService(client, postgres.NewRepository(database.Client()), runtime.Capture)}}, nil
+}
+
+func (configParser) Merge(_, child interface{}) interface{} { return child }
+
+func mediationService(client cf.Client, store *postgres.Repository, capture mediation.CapturePolicy) mediation.Service {
+	return mediation.Service{CF: client, Store: store, Capture: capture}
+}
+
+func configFactory(config interface{}, callbacks envoyapi.FilterCallbackHandler) envoyapi.StreamFilter {
+	parsed, ok := config.(*parsedConfig)
+	if !ok || parsed == nil {
+		return &rejectFilter{callbacks: callbacks}
+	}
+	return &streamFilter{inner: filter.NewHTTPFilter(parsed.filterConfig, envoyCallbacks{callbacks: callbacks})}
+}
+
+type streamFilter struct{ inner *filter.HTTPFilter }
+
+func (f *streamFilter) DecodeHeaders(headers envoyapi.RequestHeaderMap, endStream bool) envoyapi.StatusType {
+	return envoyStatus(f.inner.DecodeHeaders(requestHeaders{headers}, endStream))
+}
+func (f *streamFilter) DecodeData(buffer envoyapi.BufferInstance, endStream bool) envoyapi.StatusType {
+	return envoyStatus(f.inner.DecodeData([]byte(buffer.String()), endStream))
+}
+func (*streamFilter) DecodeTrailers(envoyapi.RequestTrailerMap) envoyapi.StatusType {
+	return envoyapi.Continue
+}
+func (f *streamFilter) EncodeHeaders(_ envoyapi.ResponseHeaderMap, endStream bool) envoyapi.StatusType {
+	return envoyStatus(f.inner.EncodeHeaders(endStream))
+}
+func (f *streamFilter) EncodeData(_ envoyapi.BufferInstance, endStream bool) envoyapi.StatusType {
+	return envoyStatus(f.inner.EncodeData(endStream))
+}
+func (*streamFilter) EncodeTrailers(envoyapi.ResponseTrailerMap) envoyapi.StatusType {
+	return envoyapi.Continue
+}
+func (*streamFilter) OnLog(envoyapi.RequestHeaderMap, envoyapi.RequestTrailerMap, envoyapi.ResponseHeaderMap, envoyapi.ResponseTrailerMap) {
+}
+func (*streamFilter) OnLogDownstreamStart(envoyapi.RequestHeaderMap) {}
+func (*streamFilter) OnLogDownstreamPeriodic(envoyapi.RequestHeaderMap, envoyapi.RequestTrailerMap, envoyapi.ResponseHeaderMap, envoyapi.ResponseTrailerMap) {
+}
+func (*streamFilter) OnStreamComplete()                {}
+func (*streamFilter) OnDestroy(envoyapi.DestroyReason) {}
+
+type requestHeaders struct{ envoyapi.RequestHeaderMap }
+
+func (h requestHeaders) Get(key string) string { value, _ := h.RequestHeaderMap.Get(key); return value }
+func (h requestHeaders) Set(key, value string) { h.RequestHeaderMap.Set(key, value) }
+
+type envoyCallbacks struct {
+	callbacks envoyapi.FilterCallbackHandler
+}
+
+func (c envoyCallbacks) Continue() { c.callbacks.DecoderFilterCallbacks().Continue(envoyapi.Continue) }
+func (c envoyCallbacks) SendLocalReply(status int, body string) {
+	c.callbacks.DecoderFilterCallbacks().SendLocalReply(status, body, nil, 0, pluginName)
+}
+
+func envoyStatus(status filter.Status) envoyapi.StatusType {
+	switch status {
+	case filter.StopAndBuffer:
+		return envoyapi.StopAndBuffer
+	case filter.Running:
+		return envoyapi.Running
+	default:
+		return envoyapi.Continue
+	}
+}
+
+type rejectFilter struct {
+	callbacks envoyapi.FilterCallbackHandler
+}
+
+func (f *rejectFilter) DecodeHeaders(_ envoyapi.RequestHeaderMap, _ bool) envoyapi.StatusType {
+	f.callbacks.DecoderFilterCallbacks().SendLocalReply(503, "invalid enforcement filter configuration\n", nil, 0, pluginName)
+	return envoyapi.Running
+}
+func (*rejectFilter) DecodeData(envoyapi.BufferInstance, bool) envoyapi.StatusType {
+	return envoyapi.Continue
+}
+func (*rejectFilter) DecodeTrailers(envoyapi.RequestTrailerMap) envoyapi.StatusType {
+	return envoyapi.Continue
+}
+func (*rejectFilter) EncodeHeaders(envoyapi.ResponseHeaderMap, bool) envoyapi.StatusType {
+	return envoyapi.Continue
+}
+func (*rejectFilter) EncodeData(envoyapi.BufferInstance, bool) envoyapi.StatusType {
+	return envoyapi.Continue
+}
+func (*rejectFilter) EncodeTrailers(envoyapi.ResponseTrailerMap) envoyapi.StatusType {
+	return envoyapi.Continue
+}
+func (*rejectFilter) OnLog(envoyapi.RequestHeaderMap, envoyapi.RequestTrailerMap, envoyapi.ResponseHeaderMap, envoyapi.ResponseTrailerMap) {
+}
+func (*rejectFilter) OnLogDownstreamStart(envoyapi.RequestHeaderMap) {}
+func (*rejectFilter) OnLogDownstreamPeriodic(envoyapi.RequestHeaderMap, envoyapi.RequestTrailerMap, envoyapi.ResponseHeaderMap, envoyapi.ResponseTrailerMap) {
+}
+func (*rejectFilter) OnStreamComplete()                {}
+func (*rejectFilter) OnDestroy(envoyapi.DestroyReason) {}

@@ -2,12 +2,12 @@
 
 Private packages (not importable outside this module). The bulk of the proxy's behavior.
 
-> **Status:** request/audit persistence, the read-only BFF and a thin enforcement client service are
-> implemented. The remaining packages below describe target architecture and are not present yet.
+> **Status:** request/audit persistence, the read-only BFF, CF client, mediation core and HTTP filter
+> are implemented. Kubernetes-controller and other deployment-flavor packages remain target architecture.
 
-Runtime composition is outside this tree: `ioc-proxy-controller` owns AuditRecord queries. The thin CF
-service is a reusable module until a mediating component owns its connection. The legacy `standalone`
-and `operator` entries below are target data-plane/Kubernetes architecture, not current commands.
+Runtime composition is split: `ioc-proxy-controller` owns AuditRecord queries and the Envoy sidecar
+owns the CF connection and direct audit writer. The legacy `standalone` and `operator` entries below
+remain target architecture, not current commands.
 
 ## Packages (from legacy)
 

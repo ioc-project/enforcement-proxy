@@ -76,20 +76,19 @@ answered: **a reference.** The call is **proto, not REST** (one IDL across the t
 [decision 0011](../decisions/0011-enforcement-submit-is-reference-only-blocking-and-proto-first.md),
 which closes `ioc-scaling-enforcement-proxy-2my.2`.
 
-**Request:** The fields settled on 2026-08-12 are the original identity fields through
-`trace_id`. `mediation_item_id` is the Enforcement Proxy's proposed extension under review; it must
-not be read as an accepted CF contract field until CF agrees to it.
+**Request:** The published CF envelope has an `extra` map, but this foundation sends **no** `extra`:
+its payload is exactly the four reference fields below. `mediation_item_id` remains the Enforcement
+Proxy's proposed extension under review; it is retained only in the proxy-owned audit model and must
+not be sent to CF until CF agrees to it.
 
 ```
 {
-  "extra":   { str: str },   // generic key/value map — see "The extra envelope" below   // proposed
+  "extra":   { str: str },   // present in CF's envelope; this foundation leaves it empty
   "payload": {
-    "workspace_id":         UUID4,
     "mas_id":               UUID4,
     "source_agent_id":      str,
     "destination_agent_id": str,
-    "trace_id":             UUID4 | str,
-    "mediation_item_id":    UUID7           // proposed
+    "trace_id":             UUID4 | str
   }
 }
 ```
@@ -106,9 +105,8 @@ not be read as an accepted CF contract field until CF agrees to it.
 ```
 
 No message body, no tool name, no arguments: **CF resolves content from what it has already
-ingested** and attaches trajectory context server-side before a CE is invoked. `workspace_id` and
-`mas_id` are agreed as fields, but their **definition is an IoC-portfolio question** — they must mean
-the same thing across T3s, not only when calling CF. `trace_id` is the join key, and the proxy must
+ingested** and attaches trajectory context server-side before a CE is invoked. `mas_id` remains an
+IoC-portfolio identity whose definition must be consistent across T3s. `trace_id` is the join key, and the proxy must
 be able to **observe** it in order to coordinate spans, which couples this contract to
 [`tracing-contract.md`](tracing-contract.md).
 

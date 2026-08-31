@@ -7,3 +7,7 @@ __pycache__/
 .beads/proxieddb/
 .env
 backend/.env
+
+# Envoy Go filter build artifacts
+*.so
+*.h
