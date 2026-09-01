@@ -2,7 +2,7 @@
 
 **Status:** Accepted — *four flavors when first accepted; the container-supervisor flavor was added
 and this ADR rewritten in place on 2026-07-30, and the SLIM mediation endpoint added the same day
-(see [0010](0010-slim-mediation-endpoint-flavor.md)).* · **Naming superseded** 2026-08-13 by [0014](0014-the-enforcement-contract-is-named-for-cf-not-the-cognition-engine.md) — the Enforcement contract is now `ioc.cf.enforcement.v1`; `ioc.ce.v1` is kept below as the historical record · **Delivery scope re-targeted** 2026-08-14 by [0016](0016-december-carries-three-flavors-and-the-ebpf-trace-path.md) — the six-flavor enumeration below is **unchanged**; 0016 decides only which three of them the December 2026 prototype carries, and that eBPF stays additive rather than being promoted · **Supervisor interception mode settled** 2026-08-28 by [0017](0017-the-container-supervisor-mediates-transparently-only.md) — the question this ADR explicitly left open is closed: the supervisor ships **transparent-only**, and the delegated environment-variable mode does not ship at all · **eBPF row re-targeted** 2026-08-28 by [0018](0018-the-proxy-is-a-passive-consumer-of-ebpf-signal.md) — the six-flavor enumeration is again unchanged, but the proxy ships **no privileged eBPF loader**: it consumes eBPF-derived signal produced by tooling it does not own
+(see [0010](0010-slim-mediation-endpoint-flavor.md)).* · **Naming superseded** 2026-08-13 by [0014](0014-the-enforcement-contract-is-named-for-cf-not-the-cognition-engine.md) — the Enforcement contract is now `ioc.cf.enforcement.v1`; `ioc.ce.v1` is kept below as the historical record · **Delivery scope re-targeted** 2026-08-14 by [0016](0016-december-carries-three-flavors-and-the-ebpf-trace-path.md) — the six-flavor enumeration below is **unchanged**; 0016 decides only which three of them the December 2026 prototype carries, and that eBPF stays additive rather than being promoted · **Supervisor interception mode settled** 2026-08-28 by [0017](0017-the-container-supervisor-mediates-transparently-only.md) — the question this ADR explicitly left open is closed: the supervisor ships **transparent-only**, and the delegated environment-variable mode does not ship at all · **eBPF row re-targeted** 2026-08-28 by [0018](0018-the-proxy-is-a-passive-consumer-of-ebpf-signal.md) — the six-flavor enumeration is again unchanged, but the proxy ships **no privileged eBPF loader**: it consumes eBPF-derived signal produced by tooling it does not own · **Component naming settled** 2026-08-31 by [0021](0021-the-mediation-adapter-is-the-only-per-flavor-component.md) — the per-deployment component this ADR never named is the **mediation adapter**, the only per-flavor part; the sixth flavor's adapter is renamed the **AgentBridge** and "SLIM mediation endpoint" is retired as a component name. The six-flavor enumeration is **unchanged**, and so is the *(default)* marker in the table below as a historical record · **Default flavor re-targeted** 2026-08-31 by [0023](0023-the-agentbridge-is-the-default-flavor.md) — the **AgentBridge** is now the default flavor and December's lead deliverable; **Kubernetes remains the primary production substrate**, which this ADR states in the same sentence but is a separate claim
 
 ## Context
 
@@ -38,17 +38,20 @@ Ship **six deployment flavors**, all implementing the **same submit/`Disposition
 
 | Flavor | Mediation mechanism | Trace propagation | Primary use |
 |---|---|---|---|
-| **Sidecar + Envoy filter** *(default)* | Injected per-workload sidecar running an Envoy HTTP filter | Envoy filter preserves/creates/forwards `traceparent` | **Kubernetes — the primary production target** |
+| **Sidecar + Envoy filter** *(default)* *(→ no longer the default; the **AgentBridge** is, [0023](0023-the-agentbridge-is-the-default-flavor.md). Still the flavor for the primary production substrate)* | Injected per-workload sidecar running an Envoy HTTP filter — the **Envoy filter adapter** since [0021](0021-the-mediation-adapter-is-the-only-per-flavor-component.md) | Envoy filter preserves/creates/forwards `traceparent` | **Kubernetes — the primary production target** |
 | **eBPF** | Host-level interception and process discovery | eBPF propagates W3C trace context | Kubernetes clusters where sidecar injection is unwanted |
 | **Cilium** | Cilium's eBPF data plane as the interception point | Cilium-native flow visibility into CF ingestion | Clusters standardized on Cilium |
 | **Container supervisor** | A supervisor process running as PID 1 **inside the agent's container**, which spawns and owns the agent process and mediates its traffic | Supervisor creates/forwards `traceparent` at the container boundary, as Envoy does | **Containerized MAS without Kubernetes** — compose, single host, edge, design-partner trials |
 | **Interceptor SDK** | In-process interception of outbound calls | In-process `traceparent` propagation | **Development and testing**; demos, notebooks |
-| **SLIM mediation endpoint** | A first-class SLIM application that **terminates sessions on both sides** and relays, moderating the governed channels | `traceparent` in SLIM message metadata, plus the L9 episode URN | **MAS communicating over SLIM** — L9 group episodes, A2A over SLIMRPC, MCP over SLIM |
+| **SLIM mediation endpoint** *(→ renamed the **AgentBridge** 2026-08-31, [0021](0021-the-mediation-adapter-is-the-only-per-flavor-component.md); now the **default** flavor, [0023](0023-the-agentbridge-is-the-default-flavor.md))* | A first-class SLIM application that **terminates sessions on both sides** and relays, moderating the governed channels | `traceparent` in SLIM message metadata, plus the L9 episode URN | **MAS communicating over SLIM** — L9 group episodes, A2A over SLIMRPC, MCP over SLIM |
 
 Five consequences of "one contract" are load-bearing and deliberate:
 
 1. **Kubernetes is the primary target.** The sidecar + Envoy flavor is the default and the one the
-   roadmap treats as production.
+   roadmap treats as production. *(Split 2026-08-31 by
+   [0023](0023-the-agentbridge-is-the-default-flavor.md): these were two claims in one sentence.
+   Kubernetes **remains** the primary production substrate served by this flavor; the **default
+   flavor** — the one built, demonstrated and documented first — is now the AgentBridge.)*
 2. **Cilium is a first-class flavor, not a variant of the eBPF path.** It trades a per-workload
    sidecar for enforcement as a property of the cluster data plane, and it gets a dedicated epic.
    Whether it can mediate L7 L9 messages or only propagate traces is open
@@ -116,6 +119,12 @@ all given the project's non-bypassability claim, is tracked as
   polyglot MAS that the SDK would charge per runtime.
 - The supervisor makes the **standalone Go proxy data plane** load-bearing rather than a dev
   convenience: it is the same mediation core without Envoy, packaged as an entrypoint.
+  *(Corrected 2026-08-31: the **language** in this bullet was never decided. The supervisor's
+  observation prototype is **Rust**, and which runtime hosts the mediation core is open on `-02j.3`.
+  The claim that survives is the structural one — the supervisor packages the same mediation core as
+  an entrypoint rather than as a sidecar, and since
+  [0021](0021-the-mediation-adapter-is-the-only-per-flavor-component.md) the only per-flavor part of
+  it is the **supervisor adapter**.)*
 - `deployments/` carries Helm charts and manifests for the cluster flavors including Cilium, the
   base images and entrypoint guidance for the supervisor flavor, and the SLIM endpoint's deployment
   and control-plane configuration; `sdk/` carries the interceptor SDKs.

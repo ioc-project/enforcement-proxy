@@ -3,7 +3,15 @@
 **Status:** Accepted — 2026-08-28. **Draws a coverage boundary around
 [0010](0010-slim-mediation-endpoint-flavor.md)** — its mediation argument is untouched; what changes
 is what a SLIM deployment may be *claimed* to cover. Amends the December demo claim set by
-[0016](0016-december-carries-three-flavors-and-the-ebpf-trace-path.md). Closes `-02j.6`.
+[0016](0016-december-carries-three-flavors-and-the-ebpf-trace-path.md). Closes `-02j.6`. ·
+**Component renamed** 2026-08-31 by
+[0021](0021-the-mediation-adapter-is-the-only-per-flavor-component.md) — read "SLIM mediation
+endpoint" below as **AgentBridge**. · **Containment added beside the boundary, which does not move**
+2026-08-31 by [0022](0022-an-optional-containment-layer-beside-the-agentbridge.md) — an optional
+kernel-enforced egress allow-list **contains** the agent-to-LLM leg without **mediating** it. It
+never terminates TLS, so the coverage table below is unchanged: that row stays *"Not covered — no
+mediation, no `Disposition`, no audit record"*, and the leg is still not counted as enforced
+anywhere. What changes is that where the layer is deployed the leg is no longer *unconstrained*.
 
 ## Context
 

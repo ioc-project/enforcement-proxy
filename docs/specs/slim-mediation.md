@@ -1,4 +1,4 @@
-# Spec — SLIM Mediation
+# Spec — SLIM Mediation (the AgentBridge)
 
 How the proxy mediates agent traffic carried over **SLIM** (Secure Low-Latency Interactive
 Messaging). [`traffic-paths.md`](traffic-paths.md) owns the HTTP paths; this spec owns the SLIM ones.
@@ -77,6 +77,38 @@ Both are operator-run, which makes this a stronger position than the HTTP flavor
 bypass is an open question (`ioc-scaling-enforcement-proxy-4fo`). The boundary still has to be
 stated: an agent that reaches a **different** SLIM instance, or a channel the operator did not
 govern, is unenforced and produces no record.
+
+## The optional containment layer
+
+Off by default, and nothing in this spec depends on it
+([decision 0022](../decisions/0022-an-optional-containment-layer-beside-the-agentbridge.md)). Where an
+operator deploys it, the agent runs inside a kernel sandbox whose only permitted outbound TCP
+destination is a loopback **SOCKS5 exit gate**:
+
+- **Kernel channel** — Landlock `NetPort(port, ConnectTcp)` on Linux ≥ 5.19, Seatbelt
+  `(remote tcp "localhost:<port>")` on macOS. A direct `connect()` anywhere else is refused by the
+  kernel even if the process ignores every proxy environment variable.
+- **The gate** — because the child speaks SOCKS5 with `ATYP=0x03`, the hostname arrives **before DNS
+  resolution**, so the allow-list is evaluated on **DNS names, not IPs**. It is patchable at runtime
+  (`add_net_allow` / `remove_net_allow`) with no child restart.
+- **First implementation** — AGNTCY SHADI's `shadi_sandbox`. Same counterparty as SLIM itself (`P9`).
+
+**It contains; it does not mediate, and the distinction is normative here.** The gate never terminates
+TLS, so a contained call produces **no submitted item, no `Disposition`, and no audit record**. It must
+never be represented as mediated: not in the request log, not in a `TraceItem`, and not in the
+mediation-coverage KPI. What it changes is reach, not enforcement — the non-SLIM egress that
+[decision 0019](../decisions/0019-agent-to-llm-http-is-outside-the-slim-coverage-boundary.md) places
+outside this flavor's boundary becomes *constrained* instead of open.
+
+Its limits are part of the specification: **TCP only** (UDP is unfiltered), **Linux and macOS only**
+(Windows has no unprivileged kernel equivalent, so the gate is bypassable there), and on macOS the
+Seatbelt profile compiles at `exec`, so network policy changes stage as pending-restart rather than
+applying live.
+
+If this layer ships, the honest evidence for it is a **session-scoped attestation** — which policy was
+in force, on which platform, with which allow-list — recorded once per sandboxed session rather than
+per call, with `TraceItem` parity like every other field
+(`ioc-scaling-enforcement-proxy-06w.1`).
 
 ## Dispositions on SLIM
 

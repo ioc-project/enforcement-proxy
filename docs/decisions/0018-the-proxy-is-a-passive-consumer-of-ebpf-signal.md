@@ -7,6 +7,13 @@ half of 0016's title no longer holds. Settles the loader-versus-consumer questio
 [`../architecture.md`](../architecture.md) had posed without a bead. Closes `-15c.2`; re-targets
 `-15c.1` and `-9xf.1`.
 
+**Direction completed** 2026-08-31 by
+[0024](0024-tracing-leaves-december-the-audit-record-is-the-evidence.md) — this ADR took the **eBPF
+half** of the trace path out of December and left the Envoy filter plus Wasm injector carrying
+black-box correlation. 0024 removes that remainder too: the **whole tracing workstream leaves
+December**, the contract spec included, so the comparison table below should be read as a step rather
+than an end state. The passive-consumer decision itself is unchanged and still stands.
+
 ## Context
 
 Two things were true at once and could not both stay true.

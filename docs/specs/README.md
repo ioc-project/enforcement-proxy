@@ -9,7 +9,7 @@ with the code.
 | Spec | Scope |
 |------|-------|
 | [`traffic-paths.md`](traffic-paths.md) | What the proxy mediates — L9 conversations and tool calling — the in-scope HTTP paths, and delegated vs. transparent interception. |
-| [`slim-mediation.md`](slim-mediation.md) | The same two interaction classes carried over **SLIM** — endpoint termination rather than interception, the SLIMRPC and group topologies, and the transport-native form of each `Disposition`. |
+| [`slim-mediation.md`](slim-mediation.md) | The same two interaction classes carried over **SLIM**, through the **AgentBridge** — endpoint termination rather than interception, the SLIMRPC and group topologies, the transport-native form of each `Disposition`, and the optional **containment layer** beside it ([decision 0022](../decisions/0022-an-optional-containment-layer-beside-the-agentbridge.md)). |
 | [`enforcement-rules.md`](enforcement-rules.md) | The mediate → submit → `Disposition` → apply loop, and the semantics of `allow` / `block` (the initial delivery) plus `modify` / `inject` (target, deferred by [ADR 0013](../decisions/0013-allow-block-first-modify-and-inject-deferred.md)). |
 | [`request-log.md`](request-log.md) | The structured, auditable record produced for every mediated item, including the submitted and applied forms. |
 | [`enforcement-contract.md`](enforcement-contract.md) | **The Enforcement contract** — the three Cognition Fabric API tiers and the `ioc.cf.enforcement.v1` contract beneath the Enforcing tier. |

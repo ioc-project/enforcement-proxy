@@ -38,6 +38,10 @@ ones they replace rather than editing history.
 | [0018](0018-the-proxy-is-a-passive-consumer-of-ebpf-signal.md) | The proxy ships no privileged eBPF loader, and the eBPF trace path leaves December | Accepted — 2026-08-28, amends 0016; closes `-15c.2`, re-targets `-15c.1` and `-9xf.1` |
 | [0019](0019-agent-to-llm-http-is-outside-the-slim-coverage-boundary.md) | Agent-to-LLM HTTP(S) is outside the SLIM flavor's coverage boundary | Accepted — 2026-08-28, draws a coverage boundary around 0010; closes `-02j.6` |
 | [0020](0020-fail-closed-is-the-default-posture.md) | Fail-closed is the default posture when no `Disposition` arrives | Accepted — 2026-08-28, completes 0012; settles the posture value carried on `-2my.1` |
+| [0021](0021-the-mediation-adapter-is-the-only-per-flavor-component.md) | The mediation adapter is the only per-flavor component, and the SLIM one is the **AgentBridge** | Accepted — 2026-08-31, names the component set 0007 never named and retires "SLIM mediation endpoint" in place in 0010; gives `-8pu` its statement; closes `-k1t` |
+| [0022](0022-an-optional-containment-layer-beside-the-agentbridge.md) | An optional containment layer beside the AgentBridge, with AGNTCY SHADI as its first implementation — it **contains, it does not mediate** | Accepted — 2026-08-31, adds an optional component and not a flavor; leaves 0019's coverage claim intact; closes `-48o` |
+| [0023](0023-the-agentbridge-is-the-default-flavor.md) | The AgentBridge is the default flavor and December's lead deliverable | Accepted — 2026-08-31, re-targets the flavor sequencing in 0016 and retires "sidecar + Envoy is the default" in 0007 and 0005; December still carries three flavors and the date does not move; closes `-sef` |
+| [0024](0024-tracing-leaves-december-the-audit-record-is-the-evidence.md) | **Tracing leaves December** — contract spec included — and the **audit record is the December evidence surface** | Accepted — 2026-08-31, re-targets the December scope in 0016/0023 and completes the direction 0018 started; makes 0008's operating-model distinction unobservable in December; leaves 0009's destination claim and 0003's obligations intact but undated; retires the *Trace completeness in CF* KPI |
 
 ## Superseded
 
@@ -128,6 +132,41 @@ ships **no loader** and consumes only eBPF signal produced by tooling it does no
 has no passive form, so the December deliverable goes with it. 0016's three-flavor claim survives
 intact; the second half of its title does not. Its eBPF row is struck through in place rather than
 deleted, and `-15c.1` loses its date rather than its existence.
+
+**0021–0023** (2026-08-31) were taken in one session from
+`../../../specs/enforcement-proxy-plan.html`, and unlike 0017–0020 none of them closes a question an
+earlier ADR left open — they name things the record had been carrying **unnamed**.
+[0021](0021-the-mediation-adapter-is-the-only-per-flavor-component.md) names the per-deployment
+component that all six flavors have always had: the repo map called the Envoy one a "filter adapter"
+and the other five nothing at all. It renames the SLIM one to the **AgentBridge**, adopting the
+vocabulary of IoC-BHAG ADR 0002 — which is itself marked *Proposed*, so this is the first ADR here
+whose naming rests on an unratified decision elsewhere.
+[0022](0022-an-optional-containment-layer-beside-the-agentbridge.md) adds the containment layer as an
+**option, not a flavor**, so every "six flavors" and "six times" count in the set stays correct; its
+whole load is carried by one distinction — it *contains* the egress leg
+[0019](0019-agent-to-llm-http-is-outside-the-slim-coverage-boundary.md) declared uncovered, and does
+not *mediate* it, so 0019's coverage table is unchanged and nothing new is claimed as enforced.
+[0023](0023-the-agentbridge-is-the-default-flavor.md) is the one with a cost: it re-orders December so
+the AgentBridge leads, which concentrates the project's only external dependency (`P9`, AGNTCY,
+`-8gt`) onto the lead deliverable rather than the third of three. **0005**, **0007**, **0010**,
+**0016** and **0019** gain status pointers and inline markers only; their bodies are unedited, per the
+0002/0004 precedent, and **0010 keeps its filename and title** even though the name in both is now
+retired.
+
+**0024** (2026-08-31) is the third reduction in one direction and the largest.
+[0013](0013-allow-block-first-modify-and-inject-deferred.md) removed `modify` and `inject` from the
+initial delivery; [0018](0018-the-proxy-is-a-passive-consumer-of-ebpf-signal.md) removed the eBPF
+trace path from December; 0024 removes **tracing entirely, the contract spec included**, leaving
+December with one CF contract instead of two. Read alongside
+[0016](0016-december-carries-three-flavors-and-the-ebpf-trace-path.md), which *added* a flavor, and
+[0023](0023-the-agentbridge-is-the-default-flavor.md), which re-ordered the set onto its riskiest
+member, the shape of the December commitment has changed in kind: **narrow and deep rather than
+broad.** Its sharpest consequence is one no single document owned before — with no tracing, the
+white-box/black-box distinction in [0008](0008-white-box-and-black-box-operating-models.md) has
+nothing to show, because the two models differ only in who produces the trace. Black-box *mediation*
+remains December's adoption argument; black-box *tracing* leaves with the rest.
+**0003**, **0008**, **0009**, **0016** and **0018** gain status pointers only; nothing is retired, and
+`ioc.cf.tracing.v1` stays architecture of record with no date.
 
 ## Amended in place
 

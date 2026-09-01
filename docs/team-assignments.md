@@ -13,7 +13,7 @@ for people leadership, coaching, and development.
 
 | Name | Function | Assignment | Responsibilities |
 | --- | --- | --- | --- |
-| Jean Diaconu | Engineering | Lead | **All global architecture decisions** and what becomes a tracked ADR in [`decisions/`](decisions/README.md); the [charter](charter.md); alignment with the **CF** T3. **Two of the three December flavors:** the **sidecar + Envoy filter** — the default Kubernetes flavor and its core (`qmp`) — and the **SLIM mediation endpoint**, including terminating MLS at the enforcement domain and the **AGNTCY** relationship (`P9`, our only counterparty outside the IoC portfolio). Also the **eBPF black-box trace path** (`15c.1`) and its integration into the injected flavor (`9xf.1`). Both CF contracts as **architecture reviewer**, co-owned with Rafael. |
+| Jean Diaconu | Engineering | Lead | **All global architecture decisions** and what becomes a tracked ADR in [`decisions/`](decisions/README.md); the [charter](charter.md); alignment with the **CF** T3. **Two of the three December flavors, including the lead one:** the **AgentBridge** — **the default flavor** since [decision 0023](decisions/0023-the-agentbridge-is-the-default-flavor.md) and December's lead deliverable — including terminating MLS at the enforcement domain, the optional **containment layer** ([decision 0022](decisions/0022-an-optional-containment-layer-beside-the-agentbridge.md)), and the **AGNTCY** relationship (`P9`, `P10`, our only counterparty outside the IoC portfolio — now gating the lead deliverable rather than the third of three). Plus the **sidecar + Envoy filter**, serving Kubernetes as the primary production substrate, and the shared core (`qmp`). Also the **eBPF black-box trace path** (`15c.1`) and its integration into the injected flavor (`9xf.1`). Both CF contracts as **architecture reviewer**, co-owned with Rafael. |
 | Corentin Passeron | Engineering | Member | **The container supervisor flavor** — December flavor 2 of 3, the no-Kubernetes production path — plus the **Cilium flavor** (January follow-on), **the Kubernetes control plane and operator** (`9xf`: discovery, sidecar injection, the aggregator API), and **deployment tooling and packaging across every flavor**. **All L9 work and the L9 relationship**: L9 semantic enforcement, what L9 semantics we enforce, schema-churn containment, and alignment with the **L9** T3. |
 | Rafael Silva (Rafa) | Engineering | Member | **All API contracts** — the Enforcement (`ioc.cf.enforcement.v1`) and Tracing (`ioc.cf.tracing.v1`) specs, co-owned with Jean. **The UIs** — the explorer UI, the proxy admin and configuration surface, and the observability console. Audit record and evidence surface; the white-box OpenTelemetry integration; the interceptor SDK path (unscheduled). |
 
@@ -54,7 +54,7 @@ CF correlated" is `9xf.1`, and M8 (`58t.7`) depends on both.
   T3's counterpart to the **L9 main protocol & CEs** T3; L9 questions do not route through the lead.
   **He also decides how a MAS is brought under mediation on Kubernetes** — discovery, what the
   operator injects, and the aggregator API (`-9xf`, `-9xf.2`) — which is the deployment-facing half
-  of the default flavor.
+  of the Kubernetes flavor.
   **Shared boundaries, two of them:** where the L9 schema meets the submit contract, `-ses` and
   `-2my.1` are the same decision seen from two sides — Corentin owns the L9 half, Jean the contract
   half, and neither should be settled alone. And in the control plane, Corentin owns *what gets

@@ -18,10 +18,16 @@ connect to CF; neither is currently composed into a runtime process.
   call, submit it to the Enforcing CF APIs, and **apply the returned `Disposition`**
   (`allow` / `block`; `modify` / `inject` deferred by
   [ADR 0013](../docs/decisions/0013-allow-block-first-modify-and-inject-deferred.md)). Runs as an
-  Envoy Go HTTP filter (`.so`) or
-  as a standalone Go reverse proxy — the latter both for local development and, wrapped in
-  a PID-1 process supervisor, as the **container-supervisor flavor**'s entrypoint. Shares one
-  mediation abstraction with the eBPF, Cilium, container-supervisor, and interceptor-SDK flavors
+  Envoy Go HTTP filter (`.so`) — the **Envoy filter adapter** — or
+  as a standalone reverse proxy, the latter both for local development and, wrapped in
+  a PID-1 process supervisor, as the **container-supervisor flavor**'s entrypoint. *Read "a standalone
+  **Go** reverse proxy" until 2026-08-31: the supervisor's data-plane language was never decided, its
+  observation prototype is Rust, and the runtime question is open on `-02j.3`.*
+
+  Since [ADR 0021](../docs/decisions/0021-the-mediation-adapter-is-the-only-per-flavor-component.md)
+  the **mediation adapter is the only per-flavor component**, so this core is shared by every flavor —
+  the AgentBridge (**the default**, [ADR 0023](../docs/decisions/0023-the-agentbridge-is-the-default-flavor.md)),
+  Envoy, the container supervisor, Cilium, eBPF and the interceptor SDK
   ([ADR 0007](../docs/decisions/0007-deployment-flavors.md)).
 - **Control plane (target)** — a Kubernetes operator that discovers MAS application ports,
   injects the sidecar/EnvoyFilter, and serves an aggregator API for captured records.

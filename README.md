@@ -41,24 +41,42 @@ on 2026-12-15** — see [`docs/roadmap.md`](docs/roadmap.md).
   ([ADR 0015](docs/decisions/0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md)).
 - **Two outbound fabric contracts, both with CF — and no third.** **Enforcement** (`ioc.cf.enforcement.v1`) submits a mediated
   item and waits for a `Disposition`. **Tracing** (`ioc.cf.tracing.v1`) emits the correlated trace
-  into **CF ingestion** and gets back only an `IngestAck`. Both are outbound; the proxy has no
+  into **CF ingestion** and gets back only an `IngestAck`. **December carries only the first of the
+  two:** tracing is unscheduled since
+  [ADR 0024](docs/decisions/0024-tracing-leaves-december-the-audit-record-is-the-evidence.md), so the
+  prototype's evidence is the **audit record** alone. `ioc.cf.tracing.v1` stays architecture of record
+  with no date, and `trace_id` survives in the Enforcement request as the join key — emission left,
+  correlation identity did not. Both are outbound; the proxy has no
   inbound **fabric** contract and no fabric read path. Its current internal gRPC boundaries are
   proxy-owned, not fabric contracts. It does not talk to OXP — see
   [ADR 0009](docs/decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md).
-- **Kubernetes first, six flavors.** Sidecar + Envoy filter is the default, since most production MAS
-  deployments run on Kubernetes. Also **eBPF**, a dedicated **Cilium** flavor, a **container
-  supervisor** that runs as PID 1 inside the agent's container for MAS deployed without Kubernetes,
-  and an in-process **interceptor SDK** for development and testing — the adoption accelerator,
-  because it reduces a first encounter with enforcement to an import. The sixth is the **SLIM
-  mediation endpoint**, the only one not on HTTP: SLIM encrypts payloads end-to-end with MLS, so
-  mediating it means *being* a SLIM endpoint rather than intercepting one
-  ([ADR 0010](docs/decisions/0010-slim-mediation-endpoint-flavor.md)). All six implement the same
-  `Disposition` contract. Traffic reaches the proxy **transparently or by delegation**; transparent is
-  what black-box MAS requires.
+- **Six flavors; the AgentBridge leads.** The **AgentBridge** is the default flavor and December's
+  lead deliverable ([ADR 0023](docs/decisions/0023-the-agentbridge-is-the-default-flavor.md)) — the
+  only one not on HTTP: SLIM encrypts payloads end-to-end with MLS, so mediating it means *being* a
+  SLIM endpoint rather than intercepting one
+  ([ADR 0010](docs/decisions/0010-slim-mediation-endpoint-flavor.md)). It may optionally run beside a
+  **containment layer** — a kernel-enforced egress allow-list that **contains but does not mediate**
+  ([ADR 0022](docs/decisions/0022-an-optional-containment-layer-beside-the-agentbridge.md)).
+  **Kubernetes remains the primary production substrate**, served by the **sidecar + Envoy filter** at
+  the lowest adoption cost of any flavor. Also a **container supervisor** that runs as PID 1 inside the
+  agent's container for MAS deployed without Kubernetes, a dedicated **Cilium** flavor, **eBPF**, and
+  an in-process **interceptor SDK** for development and testing — the adoption accelerator, because it
+  reduces a first encounter with enforcement to an import. All six implement the same `Disposition`
+  contract. Traffic reaches the proxy **transparently or by delegation**; transparent is what
+  black-box MAS requires.
+- **One core, three adapters.** The **mediation adapter** is the only per-flavor component
+  ([ADR 0021](docs/decisions/0021-the-mediation-adapter-is-the-only-per-flavor-component.md)): it
+  terminates how traffic arrives and expresses `block` in the local transport, and everything beneath
+  it — the mediation core, both CF clients, the evidence writer — is one shared implementation. The
+  three are the AgentBridge, the Envoy filter adapter, and the supervisor adapter.
 - **One tier of three needs us.** *Analytics* is read-only and *Active* can talk to the MAS but not
   change it; **Enforcing** can block, modify, and inject, and is the only tier requiring an in-path
   component. That is the whole reason this project exists — the other two are not ours to build.
-- **White-box and black-box.** White-box MAS are instrumented with an **OpenTelemetry-based SDK**.
+- **White-box and black-box.** *The December prototype cannot show the difference between these two:
+  they differ only in who produces the trace, and tracing is unscheduled
+  ([ADR 0024](docs/decisions/0024-tracing-leaves-december-the-audit-record-is-the-evidence.md)).
+  Black-box **mediation** ships and is the adoption argument; black-box **tracing** does not.*
+  White-box MAS are instrumented with an **OpenTelemetry-based SDK**.
   Black-box MAS are neither owned nor instrumented, so **the proxy propagates and emits traces
   itself** through eBPF or Envoy filters — enforcement from a deployment change alone. Black-box is
   the adoption story, not a fallback. Both models emit to CF ingestion.
@@ -74,7 +92,8 @@ on 2026-12-15** — see [`docs/roadmap.md`](docs/roadmap.md).
 ## Repository layout
 
 - `backend/`, `frontend/`, `wasm/`, `sdk/` (the interceptor SDK data path), `deployments/` (including
-  the Cilium flavor and the container-supervisor images), `scripts/` — the main software components.
+  the AgentBridge's deployment and SLIM control-plane configuration, the Cilium flavor and the
+  container-supervisor images), `scripts/` — the main software components.
   Their READMEs preserve the target architecture; the audit/client foundation described above is
   implemented, while the remaining components are structure-only today. Start with
   [`backend/README.md`](backend/README.md).

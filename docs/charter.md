@@ -78,9 +78,13 @@ contract and no fabric read path. Detail in [`architecture.md`](architecture.md)
   revisits the other two once those milestones are reached
   ([decision 0013](decisions/0013-allow-block-first-modify-and-inject-deferred.md), 2026-08-12).
   *Superseded wording: "`modify` and `inject` are first-class outcomes, not stretch goals."*
-- **Kubernetes as the primary target.** Default flavor: sidecar + Envoy Go HTTP filter; also eBPF and
-  a **dedicated Cilium flavor**. Traffic arrives **transparently or by delegation**; transparent is
-  required for black-box MAS.
+- **Kubernetes as the primary production substrate**, served by the sidecar + Envoy Go HTTP filter;
+  also eBPF and a **dedicated Cilium flavor**. Traffic arrives **transparently or by delegation**;
+  transparent is required for black-box MAS. *Superseded wording, kept per* retire, don't delete
+  *— read "Default flavor: sidecar + Envoy Go HTTP filter" until 2026-08-31, when
+  [decision 0023](decisions/0023-the-agentbridge-is-the-default-flavor.md) moved defaulthood to the
+  **AgentBridge**. Kubernetes' standing as the primary production substrate is unchanged; these were
+  always two claims in one sentence.*
 - **eBPF is additive, never a required or alternative mediation mechanism — and it is consumed, never
   loaded.** On the sidecar flavor above, the Envoy Go HTTP filter plus the Wasm `traceparent` injector
   already satisfy mediation and black-box trace propagation on their own. The proxy may *read*
@@ -102,21 +106,41 @@ contract and no fabric read path. Detail in [`architecture.md`](architecture.md)
   container start**, and where a host refuses that capability the flavor is unavailable rather than
   degraded to a bypassable mode
   ([decision 0017](decisions/0017-the-container-supervisor-mediates-transparently-only.md), 2026-08-28).
-- **Mediation of MAS traffic carried over SLIM** — L9 group episodes, A2A over SLIMRPC, and MCP over
-  SLIM. The proxy is a first-class SLIM endpoint that terminates sessions on both sides and relays,
-  because SLIM's end-to-end MLS encryption makes every network position payload-blind. This is the
-  first non-HTTP transport we mediate, and it is in scope because **L9 names "A2A over SLIM" as its
-  exemplar transport** ([ADR 0010](decisions/0010-slim-mediation-endpoint-flavor.md),
-  [`specs/slim-mediation.md`](specs/slim-mediation.md)). **Its coverage stops at SLIM:** an agent's
-  HTTPS call to an external model provider never enters a SLIM session, so it is not mediated by this
-  flavor, no composed HTTP position is supported alongside it, and complete configured-path coverage
-  for a SLIM MAS is **not claimed**
+- **Mediation of MAS traffic carried over SLIM, through the AgentBridge — the default flavor** since
+  2026-08-31 ([decision 0023](decisions/0023-the-agentbridge-is-the-default-flavor.md)) and December's
+  lead deliverable. L9 group episodes, A2A over SLIMRPC, and MCP over SLIM. The proxy is a
+  first-class SLIM endpoint that terminates sessions on both sides and relays, because SLIM's
+  end-to-end MLS encryption makes every network position payload-blind. This is the first non-HTTP
+  transport we mediate, and it is in scope because **L9 names "A2A over SLIM" as its exemplar
+  transport** ([ADR 0010](decisions/0010-slim-mediation-endpoint-flavor.md),
+  [`specs/slim-mediation.md`](specs/slim-mediation.md)). *Called the "SLIM mediation endpoint" until
+  2026-08-31 ([decision 0021](decisions/0021-the-mediation-adapter-is-the-only-per-flavor-component.md)).*
+  **Its coverage stops at SLIM:** an agent's HTTPS call to an external model provider never enters a
+  SLIM session, so it is not mediated by this flavor, no composed HTTP position is supported alongside
+  it, and complete configured-path coverage for a SLIM MAS is **not claimed**
   ([decision 0019](decisions/0019-agent-to-llm-http-is-outside-the-slim-coverage-boundary.md),
   2026-08-28).
+- **An optional containment layer beside the AgentBridge** — a kernel-enforced egress allow-list plus
+  a single userspace exit gate, off by default, with AGNTCY SHADI's `shadi_sandbox` as its first
+  implementation ([decision 0022](decisions/0022-an-optional-containment-layer-beside-the-agentbridge.md),
+  2026-08-31). **It contains; it does not mediate.** It never terminates TLS, so the uncovered
+  agent-to-LLM leg above stays uncovered, unrecorded and uncounted — what changes is that where the
+  layer is deployed, that leg is no longer *unconstrained*. TCP only, Linux and macOS only. Read it
+  against *Bypass prevention* under **Out of scope** below, which it narrows without resolving.
 - **The CF Tracing contract** — emit correlated traces per mediated interaction into CF ingestion over
   `ioc.cf.tracing.v1`, emit-only, in both operating models. CF owns ingestion and trajectory
-  reconstruction; we do not.
-- **Two operating models,** so adoption never requires owning the MAS. **White-box:** the MAS is
+  reconstruction; we do not. **Not a December deliverable since 2026-08-31**
+  ([decision 0024](decisions/0024-tracing-leaves-december-the-audit-record-is-the-evidence.md)): the
+  whole tracing workstream — the contract spec included — left the December prototype, which carries
+  **one** CF contract rather than two. It is committed scope with no date, on the same *deferred, not
+  dropped* terms as `modify` and `inject`. What survives in December is `trace_id` in the
+  **Enforcement** request, which is the join key and a field of that contract, not this one.
+- **Two operating models,** so adoption never requires owning the MAS. **The December prototype cannot
+  demonstrate the difference between them**, because the two differ by exactly one thing — who
+  produces the trace — and tracing left December
+  ([decision 0024](decisions/0024-tracing-leaves-december-the-audit-record-is-the-evidence.md)).
+  Black-box **mediation** ships and remains the adoption argument below; black-box **tracing** does
+  not. **White-box:** the MAS is
   instrumented via an **OpenTelemetry-based SDK** mapped onto the Tracing contract — richest
   semantics (tool names, arguments, intent). **Black-box:** the MAS is neither owned nor instrumented
   and the proxy propagates and emits traces itself via the **Envoy filter and Wasm injector** — the
@@ -129,12 +153,25 @@ contract and no fabric read path. Detail in [`architecture.md`](architecture.md)
   accelerator** — a first encounter with enforcement becomes an import rather than a Kubernetes
   exercise, and it is how design partners and demos meet the proxy first.
 - **Evidence** — one auditable, trace-correlated record per mediated interaction: submitted form,
-  disposition, applied form.
+  disposition, applied form. **Since 2026-08-31 this is the December prototype's *only* evidence
+  surface** ([decision 0024](decisions/0024-tracing-leaves-december-the-audit-record-is-the-evidence.md)):
+  with nothing emitted to CF ingestion, the audit record is what makes a demonstrated `block`
+  falsifiable rather than asserted.
 
 **In scope is not the same as in December.** Everything above is committed scope, but the flavors are
-sequenced. The **December 2026 prototype carries three**: Kubernetes (sidecar + Envoy), the container
-supervisor, and the **SLIM mediation endpoint**. **Cilium is January 2027.** The **interceptor SDK path is
-planned but unscheduled.** Each of the three carries a **narrowed December bar** rather than its full
+sequenced. The **December 2026 prototype carries three**, and since 2026-08-31 the **AgentBridge
+leads them**: the AgentBridge (SLIM), Kubernetes (sidecar + Envoy), and the container supervisor.
+**Cilium is January 2027.** The **interceptor SDK path is
+planned but unscheduled.**
+
+*Superseded ordering, kept per* retire, don't delete *— read "Kubernetes (sidecar + Envoy), the
+container supervisor, and the **SLIM mediation endpoint**" until 2026-08-31, when
+[decision 0023](decisions/0023-the-agentbridge-is-the-default-flavor.md) made the AgentBridge the
+default flavor and December's lead deliverable. **The flavor set, the bars and the 2026-12-15 date are
+all unchanged** — only the order is. But read it deliberately: leading with the AgentBridge puts the
+project's only external dependency (AGNTCY, `P9`, `-8gt`, no engagement opened) on the **lead**
+deliverable rather than the third of three, which concentrates the December risk rather than adding
+to the December scope.* Each of the three carries a **narrowed December bar** rather than its full
 target scope — SLIM in particular is point-to-point and SLIMRPC only, with group channels deferred —
 and that bar, not the flavor count, is what holds the 2026-12-15 date. **The eBPF black-box trace path
 was a December deliverable and is not one any more**, removed 2026-08-28 by
@@ -166,7 +203,12 @@ and it should be read as deliberately.*
   [`specs/slim-mediation.md`](specs/slim-mediation.md). Every other non-HTTP transport stays deferred
   on the same terms as before.
 - **Bypass prevention** — a workload that can route around the proxy is not enforced; making that
-  impossible is a distinct problem from mediating traffic that arrives.
+  impossible is a distinct problem from mediating traffic that arrives. **Narrowed, not lifted,
+  2026-08-31** by [decision 0022](decisions/0022-an-optional-containment-layer-beside-the-agentbridge.md):
+  the optional containment layer bounds *where* an unmediated call can go, on the AgentBridge flavor,
+  on Linux and macOS, for TCP. It does not make that call mediated, and it produces no record of it.
+  Containment and bypass prevention are adjacent and not the same problem; the general question stays
+  out of scope and open (`ioc-scaling-enforcement-proxy-4fo`).
 
 **Assumptions & boundaries**
 
@@ -243,10 +285,9 @@ demos and partner use cases prove these KPIs is an open discussion
 
 | Metric | Baseline | Target | Time frame |
 | --- | --- | --- | --- |
-| **Mediation coverage** — % of configured in-scope L9 conversations and tool calls that traverse the proxy and receive a disposition | 0% (no implementation) | 100% of configured in-scope traffic in the reference MAS, **measured against the December bar** — the three December flavors at the scope [decision 0016](decisions/0016-december-carries-three-flavors-and-the-ebpf-trace-path.md) sets, which **excludes L9 group episodes over SLIM** (`-02j.2`, deferred) and, since 2026-08-28, **excludes agent-to-LLM HTTPS wherever the SLIM flavor is the mediating position** ([decision 0019](decisions/0019-agent-to-llm-http-is-outside-the-slim-coverage-boundary.md)) | Dec 2026 (prototype) |
+| **Mediation coverage** — % of configured in-scope L9 conversations and tool calls that traverse the proxy and receive a disposition | 0% (no implementation) | 100% of configured in-scope traffic in the reference MAS, **measured against the December bar** — the three December flavors at the scope [decision 0016](decisions/0016-december-carries-three-flavors-and-the-ebpf-trace-path.md) sets, which **excludes L9 group episodes over SLIM** (`-02j.2`, deferred) and, since 2026-08-28, **excludes agent-to-LLM HTTPS wherever the SLIM flavor is the mediating position** ([decision 0019](decisions/0019-agent-to-llm-http-is-outside-the-slim-coverage-boundary.md)). **The optional containment layer does not add to this number** ([decision 0022](decisions/0022-an-optional-containment-layer-beside-the-agentbridge.md)): a contained call receives no disposition, so it is not coverage | Dec 2026 (prototype) |
 | **Disposition fidelity** — % of returned dispositions correctly applied, verified against the audit record. Scope for Dec 2026 is `allow` and `block`; a disposition the build cannot apply must fail explicitly rather than downgrade | 0% | 100% on the demo scenario; no silent failures | Dec 2026 |
 | **Added latency on the enforcement path** — p95 overhead of buffering, mediation, and one **CF** round-trip returning a `Disposition`. Since [ADR 0015](decisions/0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md) this is a CF-side **aggregate** — CF selects, invokes and aggregates the CEs, so the measure is not one CE's verdict latency and is not ours to decompose | 0 (nothing in path) | _(confirm with Area leads — `ioc-scaling-enforcement-proxy-j5d`, sized by `-2my.6`)_ | Dec 2026 |
-| **Trace completeness in CF** — % of mediated interactions arriving at CF ingestion correlated end-to-end, reported separately per operating model | 0% | ≥95% black-box, 100% white-box, in the reference MAS | Dec 2026 |
 | **Time to first enforcement** — elapsed time for a new adopter to reach a mediated interaction with a disposition applied, via the SDK path | n/a | under 30 minutes from a clean checkout | **Not Dec 2026** — this metric rides the interceptor SDK (`ifh`), unscheduled since 2026-07-30. Until it has a date, the fastest December path is rebasing an agent image onto the container supervisor (`df5`), which is not measured against the 30-minute target |
 | **Enforcing-tier consumers** — distinct CEs exercising `block` in an integration environment | 0 | ≥1 (target: CASA or Detective Investigations) | Dec 2026 |
 
@@ -259,6 +300,7 @@ edited away. Retired 2026-08-12 by
 
 | Retired metric wording | Retired target | Why |
 | --- | --- | --- |
+| **Trace completeness in CF** — "% of mediated interactions arriving at CF ingestion correlated end-to-end, reported separately per operating model" | ≥95% black-box, 100% white-box in the reference MAS, Dec 2026 | Retired 2026-08-31 by [decision 0024](decisions/0024-tracing-leaves-december-the-audit-record-is-the-evidence.md): the whole tracing workstream left December, the contract spec included, so nothing is emitted to CF ingestion in the prototype and there is no quantity to measure. It also cannot be *"reported separately per operating model"* — with no tracing, the white-box/black-box distinction has nothing to show. Returns when tracing is scheduled. |
 | **Disposition fidelity** — "…including `modify` and `inject`, verified against the audit record" | 100% on the demo scenario, Dec 2026 | The December build applies `allow` and `block` only, so fidelity cannot be measured against dispositions it does not implement. |
 | **Enforcing-tier consumers** — "distinct CEs exercising block / **modify** / **inject**" | ≥1 CE exercising all three, Dec 2026 | Same deferral. A CE exercising `block` satisfies the re-targeted metric. |
 
@@ -276,10 +318,23 @@ for three flavors, and the same owner (`ioc-scaling-enforcement-proxy-j5d`) carr
 **And back again, in part.** [Decision 0018](decisions/0018-the-proxy-is-a-passive-consumer-of-ebpf-signal.md)
 (2026-08-28) took the **eBPF trace path back out of December** — the proxy ships no privileged eBPF
 loader, so propagation has no passive form. The three-flavor increase stands; the eBPF clause in the
-sentence above does not. This bears on **Trace completeness in CF**, whose ≥95% black-box target is
-now carried by the Envoy filter and Wasm injector alone, with no eBPF add-on behind them: a framework
-the HTTP filter does not capture well is a gap in that number rather than a covered case. Same owner
+sentence above does not. This bore on **Trace completeness in CF**, whose ≥95% black-box target was
+then carried by the Envoy filter and Wasm injector alone. *Overtaken 2026-08-31 by
+[decision 0024](decisions/0024-tracing-leaves-december-the-audit-record-is-the-evidence.md), which
+removed the rest of tracing from December and retired that metric outright — see the row added above.
+0018 was the first half of one reduction, not a standalone trim.* Same owner
 (`ioc-scaling-enforcement-proxy-j5d`).
+
+**Read the five together.** Three decisions have reduced what December carries —
+[0013](decisions/0013-allow-block-first-modify-and-inject-deferred.md) (`modify`/`inject`),
+[0018](decisions/0018-the-proxy-is-a-passive-consumer-of-ebpf-signal.md) (the eBPF trace path) and
+[0024](decisions/0024-tracing-leaves-december-the-audit-record-is-the-evidence.md) (tracing entirely)
+— while [0016](decisions/0016-december-carries-three-flavors-and-the-ebpf-trace-path.md) added a
+flavor and [0023](decisions/0023-the-agentbridge-is-the-default-flavor.md) re-ordered the set onto its
+riskiest member. The December commitment has changed in kind rather than in size: **narrow and deep
+rather than broad** — one CF contract, three flavors, `allow` and `block`, evidence from the audit
+record. **No KPI in the table above was sized for that shape**, and the same owner
+(`ioc-scaling-enforcement-proxy-j5d`) carries every direction.
 
 Targets marked _(confirm)_ are owned by Area leads (`ioc-scaling-enforcement-proxy-j5d`). The route
 to these numbers is the roadmap: P1 epics establish mediation, both CF contracts, and trace
@@ -308,7 +363,9 @@ cross-vendor settings by organizations that could not otherwise accept the risk.
 3. **Missed mediation** lets unsafe interactions through while the record claims coverage — worse
    than no enforcement, because it is trusted.
 4. **A bypassable path** undermines every guarantee layered above it, including guarantees other
-   teams have promised on our behalf.
+   teams have promised on our behalf. The optional containment layer
+   ([decision 0022](decisions/0022-an-optional-containment-layer-beside-the-agentbridge.md)) bounds how
+   far such a path can reach on the AgentBridge flavor, without closing it.
 
 Correctness of applied dispositions, non-bypassability, and latency discipline are therefore
 first-order engineering concerns, and the evidence record is what makes all three falsifiable.
@@ -324,6 +381,10 @@ first-order engineering concerns, and the evidence record is what makes all thre
   plane rather than of a per-workload sidecar.
 - **A general MAS mediation layer** beyond governance: the same in-path position serves accelerator
   CEs, cost controls, and cross-org trust brokering.
+- **Mediation plus containment as one adoption story** — an in-path node that decides what an agent
+  may *say*, beside a kernel-enforced gate that decides where it may *reach*
+  ([decision 0022](decisions/0022-an-optional-containment-layer-beside-the-agentbridge.md)). The two
+  answer different halves of the question every adopter asks, and only the first is ours to build.
 - **Enterprise reference implementations and design-partner engagements**, each of which the IoC
   portfolio treats as a candidate T3 in its own right.
 

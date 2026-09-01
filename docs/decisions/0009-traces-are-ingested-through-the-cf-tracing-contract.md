@@ -11,6 +11,13 @@ proxy has no fabric read path: CF attaches trajectory context, the CEs read the 
 rather than pointer-annotated because it is cited elsewhere as the canonical statement of the two
 contracts.
 
+**Delivery scope re-targeted** 2026-08-31 by
+[0024](0024-tracing-leaves-december-the-audit-record-is-the-evidence.md) — the **destination claim
+below is untouched**: traces still reach CF ingestion over `ioc.cf.tracing.v1`, and OXP is still not a
+dependency. What changes is only the date: the whole tracing workstream, the contract spec included,
+leaves the December 2026 prototype, so December carries one CF contract rather than two. Undated is
+not retired.
+
 ## Context
 
 [0002](0002-ebpf-and-envoy-filters-propagate-traces-to-oxp.md) settled *who* propagates trace
