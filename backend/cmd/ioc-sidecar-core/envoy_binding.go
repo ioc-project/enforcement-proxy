@@ -4,7 +4,7 @@ package main
 
 import (
 	"context"
-	"fmt"
+	"log/slog"
 	"os"
 
 	envoyapi "github.com/envoyproxy/envoy/contrib/golang/common/go/api"
@@ -30,7 +30,18 @@ func init() {
 // symbols from the resulting shared object.
 func main() {}
 
-type parsedConfig struct{ filterConfig filter.Config }
+type parsedConfig struct {
+	filterConfig filter.Config
+	resources    *configResources
+}
+
+// Destroy releases resources created while parsing this Envoy configuration.
+// Envoy calls it when the configuration is removed or replaced.
+func (c *parsedConfig) Destroy() {
+	if err := c.resources.Close(); err != nil {
+		slog.Error("sidecar configuration resource close failed", "error", err)
+	}
+}
 
 type configParser struct{}
 
@@ -47,15 +58,19 @@ func (configParser) Parse(any *anypb.Any, _ envoyapi.ConfigCallbackHandler) (int
 	if err != nil {
 		return nil, err
 	}
-	if err := database.Connect(); err != nil {
-		return nil, fmt.Errorf("sidecar: connect audit database: %w", err)
+	store, err := sidecar.ConnectAuditStore(database)
+	if err != nil {
+		return nil, err
 	}
 	client, err := cf.Dial(context.Background(), runtime.CF)
 	if err != nil {
 		_ = database.Disconnect()
 		return nil, err
 	}
-	return &parsedConfig{filterConfig: filter.Config{Routes: plugin, MaxBodyBytes: runtime.MaxMediatedBodyBytes, Mediation: mediationService(client, postgres.NewRepository(database.Client()), runtime.Capture)}}, nil
+	return &parsedConfig{
+		filterConfig: filter.Config{Routes: plugin, MaxBodyBytes: runtime.MaxMediatedBodyBytes, Mediation: mediationService(client, store, runtime.Capture)},
+		resources:    &configResources{client: client, database: database},
+	}, nil
 }
 
 func (configParser) Merge(_, child interface{}) interface{} { return child }

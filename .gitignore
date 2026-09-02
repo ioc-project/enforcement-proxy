@@ -6,6 +6,7 @@ __pycache__/
 .beads-credential-key
 .beads/proxieddb/
 .env
+.env.e2e
 backend/.env
 
 # Envoy Go filter build artifacts

@@ -1,8 +1,8 @@
 # ioc-scaling-enforcement-proxy
 
-The **Enforcement node of the IoC Cognition Fabric** — the fabric's only in-path component. It
-mediates all L9 conversations and tool calling in a multi-agent system (MAS), submits each message or
-tool call to the **Enforcing Cognition Fabric APIs**, and applies the returned **`Disposition`**.
+The **Enforcement node of the IoC Cognition Fabric** — the fabric's only in-path component. Its
+target architecture mediates L9 conversations and tool calling in a multi-agent system (MAS), submits
+each message or tool call to the **Enforcing Cognition Fabric APIs**, and applies the returned **`Disposition`**.
 *allow* and *block* are the initial delivery; *modify* and *inject* remain the target architecture but
 are **deferred, not dropped**
 ([ADR 0013](docs/decisions/0013-allow-block-first-modify-and-inject-deferred.md)).

@@ -104,6 +104,11 @@ func (f *HTTPFilter) EncodeData(endStream bool) Status {
 	return Continue
 }
 
+// completeUpstream is called from EncodeHeaders/EncodeData. Those callbacks only
+// fire after Envoy forwards the request upstream, which only happens after
+// callbacks.Continue() returns — and Continue() is called only after mediate()
+// has written f.decision. The decisionMu lock guards the field access; the
+// implicit ordering guarantee comes from the Envoy filter lifecycle.
 func (f *HTTPFilter) completeUpstream() {
 	f.decisionMu.Lock()
 	if f.completed || !f.decision.Allow {

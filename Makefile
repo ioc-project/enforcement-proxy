@@ -1,7 +1,7 @@
 SHELL := /bin/sh
 BACKEND := backend
 
-.PHONY: build test proto-generate proto-lint docker-build-backend sidecar-build docs-beads-check run-dev run-dev-down
+.PHONY: build test proto-generate proto-lint docker-build-backend sidecar-build docs-beads-check run-dev run-dev-down run-dev-postgres run-dev-controller
 
 build:
 	cd $(BACKEND) && go build ./...
@@ -9,6 +9,7 @@ build:
 test:
 	cd $(BACKEND) && go test ./...
 	cd $(BACKEND)/cmd/ioc-sidecar-core && GOPRIVATE=github.com/cisco-eti/* GONOSUMDB=github.com/cisco-eti/* go test ./...
+	python3 scripts/test_dev_commands.py
 
 proto-generate:
 	bash scripts/proto-generate.sh
@@ -27,6 +28,13 @@ docs-beads-check:
 
 run-dev:
 	docker compose -f deployments/compose/enforcement-foundation.yaml up --build postgres controller
+
+run-dev-postgres:
+	docker compose -f deployments/compose/enforcement-foundation.yaml up postgres
+
+run-dev-controller:
+	DB_HOST=$${DB_HOST:-localhost} DB_PORT=$${DB_PORT:-5432} DB_USERNAME=$${DB_USERNAME:-postgres} DB_NAME=$${DB_NAME:-ioc_enforcement_proxy} \
+		sh -c 'cd $(BACKEND) && go run ./cmd/ioc-proxy-controller/'
 
 run-dev-down:
 	docker compose -f deployments/compose/enforcement-foundation.yaml down

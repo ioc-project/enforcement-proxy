@@ -12,6 +12,18 @@ The implemented runtime is `ioc-proxy-controller`, which owns PostgreSQL-backed 
 `cfenforcement` and the mediation core are composed by the Envoy shared library. The controller
 continues to own only PostgreSQL-backed AuditRecord queries.
 
+## Local development
+
+For a native controller loop, start PostgreSQL in one terminal and run the controller in another:
+
+```bash
+make run-dev-postgres
+DB_PASSWORD=... make run-dev-controller
+```
+
+`ioc-sidecar-core` is an Envoy shared library rather than a standalone server, so use
+`make sidecar-build` to build it. Runtime Envoy integration remains a separate validation concern.
+
 ## Role
 
 - **Data plane (implemented HTTP foundation)** — **mediate** explicitly configured inbound and outbound

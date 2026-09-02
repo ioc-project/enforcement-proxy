@@ -1,7 +1,7 @@
 # Linux installer image for the Envoy Go HTTP filter. Kubernetes injection is
 # intentionally outside this repository change; a future injector mounts the
 # plugin at /etc/sidecar/plugins/ioc_sidecar_core.so.
-FROM golang:1.25-bookworm AS build
+FROM golang:1.25.9-bookworm AS build
 RUN apt-get update && apt-get install -y --no-install-recommends git openssh-client build-essential && rm -rf /var/lib/apt/lists/*
 ENV GOPRIVATE=github.com/cisco-eti/* GONOSUMDB=github.com/cisco-eti/*
 RUN git config --global url."git@github.com:".insteadOf "https://github.com/"

@@ -175,9 +175,10 @@ ingests this repo. The roadmap lives in Beads — `bd ready` / [`docs/roadmap.md
   completes the direction ADR 0018 started, amends 0008, 0009, 0016, 0018.)
 - ~~"no build system exists yet"~~ / ~~"pre-implementation everywhere"~~ → `backend/` builds and tests
   (Go module, `Makefile`, buf codegen, Docker/Compose), and `ioc-proxy-controller` runs as a read-only
-  audit BFF over PostgreSQL. **Nothing mediates traffic yet** and no mediation adapter exists, so the
-  flavor descriptions remain specification rather than description. (2026-08-28 code, docs corrected
-  2026-08-31.)
+  audit BFF over PostgreSQL. The Envoy filter adapter and mediation core now exist
+  (`feat/envoy-mediation-core`, 2026-09-02); flavor descriptions for the AgentBridge, supervisor, and
+  eBPF paths remain specification. (2026-08-28 code, docs corrected 2026-08-31; Envoy adapter added
+  2026-09-02.)
 - ~~"a SLIM moderator need not participate in the channel"~~ / ~~"SLIM says a moderator may 'serve
   solely as a channel moderator'"~~ → the quotation **no longer resolves to any AGNTCY source** (a
   GitHub-wide search returns only our own ADR 0010), and the shipped implementation **contradicts** the
@@ -234,10 +235,12 @@ make run-dev          # Compose: PostgreSQL + the ioc-proxy-controller audit BFF
 ```
 
 **What exists is narrow.** A Go module under `backend/`, the `ioc-proxy-controller` audit BFF (gRPC
-plus a read-only HTTP gateway over PostgreSQL), and reusable CF client/service modules
+plus a read-only HTTP gateway over PostgreSQL), reusable CF client/service modules
 (`pkg/cfenforcement`, `internal/core/enforcement`) covering the reference-only `allow`/`block`
-lookup. **Nothing mediates traffic, applies a `Disposition`, emits tracing, or implements any
-mediation adapter.**
+lookup, and — since `feat/envoy-mediation-core` — the **Envoy filter adapter**
+(`cmd/ioc-sidecar-core`, built with `-tags envoy`) and the transport-neutral **mediation core**
+(`internal/core/mediation`, `internal/filter`, `internal/sidecar`). **No tracing is emitted; the
+AgentBridge, supervisor, and eBPF flavors do not yet exist.**
 
 The contract still gates the rest: specify the Enforcement contract (`-2my.1`), then the adapters.
 `-x3h` (may the proxy ever decide locally?) was **settled 2026-08-12** by ADR 0012 — it may not.

@@ -2,8 +2,8 @@
 
 Everything needed to deploy the enforcement proxy stack to a cluster.
 
-> **Status:** the reproducible backend builder and local Compose foundation are present. Cluster
-> charts, mediation/data-plane packaging and flavor-specific manifests remain target architecture.
+> **Status:** the reproducible backend builder and local audit Compose foundation are present.
+> Cluster charts and flavor-specific manifests remain target architecture.
 
 ## Local foundation
 
