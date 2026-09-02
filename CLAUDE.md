@@ -89,7 +89,21 @@ adapters are the **AgentBridge**, the **Envoy filter adapter**, and the **superv
 AgentBridge may optionally run beside a **containment layer** (ADR 0022): a kernel-enforced egress
 allow-list plus a SOCKS5 exit gate, off by default, with AGNTCY SHADI as its first implementation. It
 **contains but does not mediate** — never terminates TLS, so no `Disposition` and no audit record, and
-ADR 0019's coverage boundary is unchanged.
+ADR 0019's coverage boundary is unchanged. **That optionality is verified, not assumed** (ADR 0025,
+checked against SLIM's shipped source): a first-class SLIM app mediates with SLIM alone, so nothing in
+the mediation path needs the sandbox.
+
+**The AgentBridge has two mediation modes, and the relay is the one every other claim means.** Since
+ADR 0026: the **relay** — terminate a session on each side and republish — is the default and
+December's bar; the **Hosted AgentBridge** runs the mediation core in-process inside AGNTCY's
+`agentbridge`, above MLS where the plaintext already is, which removes the MLS-termination trade
+entirely. It is **after December** (`P11`, `-02j.8`), gated on AGNTCY publishing a seam it does not
+publish today, **cooperative** (so non-bypassability is *none by design*, unlike the relay's
+admission-controlled position), **per-agent** rather than per-domain, and containment is a
+**precondition** of it rather than an option — SHADI's `agentbridge` refuses to start outside a SHADI
+sandbox. It is a **mode, not a seventh flavor**: every "six flavors" / "implemented six times" /
+"sixfold rework" count in this repo stays correct, and ADR 0021's three adapters stay three. It is
+also **not** ADR 0010's rejected data-plane hook, which sat *below* MLS in a routing node.
 
 **December carries one CF contract, not two.** Since ADR 0024 the whole tracing workstream is
 unscheduled — the contract spec included — so the December prototype is **Enforcement only** and its
@@ -164,6 +178,22 @@ ingests this repo. The roadmap lives in Beads — `bd ready` / [`docs/roadmap.md
   audit BFF over PostgreSQL. **Nothing mediates traffic yet** and no mediation adapter exists, so the
   flavor descriptions remain specification rather than description. (2026-08-28 code, docs corrected
   2026-08-31.)
+- ~~"a SLIM moderator need not participate in the channel"~~ / ~~"SLIM says a moderator may 'serve
+  solely as a channel moderator'"~~ → the quotation **no longer resolves to any AGNTCY source** (a
+  GitHub-wide search returns only our own ADR 0010), and the shipped implementation **contradicts** the
+  non-participation reading: a moderator subscribes to the data channel and holds the group keys. ADR
+  0010's *admission-control* point stands, and the group hub in fact **requires** the moderator to read
+  payloads. The broader lesson is the one to carry: this architecture of record cites a **moving
+  external document**, so verify against the source rather than re-citing the ADR. (ADR 0025,
+  2026-09-02; corrects 0010 in place.)
+- ~~"the AgentBridge's non-bypassability is strong, full stop"~~ → it is **strong in design and
+  contingent in fact**. The claim needs SLIM's control plane to own who may subscribe to what, and that
+  ACL could not be found shipped — `agntcy/slim` #1554 describes the current state as *"any service
+  connected to a SLIM node can subscribe to any name without restriction"*, and #1550/#1554 are closed
+  as `completed` but were not locatable. **Mediation is unaffected; only the rating is.** Do not write
+  "non-bypassable" about this flavor without the contingency, and do not count admission control in a
+  KPI or demo narrative until AGNTCY confirms it. Note the symmetry: the same missing check is how the
+  proxy is steered into path. (ADR 0025, 2026-09-02; `-t5u`, a named question on `-8gt`.)
 
 ## Conventions & Patterns
 

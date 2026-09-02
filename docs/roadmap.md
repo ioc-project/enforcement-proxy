@@ -194,11 +194,21 @@ it into **Active Epics** — do not delete it.
    SLIM's group-channel hub and moderator admission control (`02j.2`), deferred out of December by
    [ADR 0016](decisions/0016-december-carries-three-flavors-and-the-ebpf-trace-path.md); land the
    optional **containment layer** beside the AgentBridge (`02j.7`,
-   [ADR 0022](decisions/0022-an-optional-containment-layer-beside-the-agentbridge.md)); and **schedule
+   [ADR 0022](decisions/0022-an-optional-containment-layer-beside-the-agentbridge.md)); build the
+   **Hosted AgentBridge** mode (`02j.8`,
+   [ADR 0026](decisions/0026-the-agentbridge-has-two-mediation-modes.md)) — mediation in-process inside
+   AGNTCY's `agentbridge`, above MLS, which removes the confidentiality trade the relay pays and is
+   gated on AGNTCY publishing a seam it does not publish today (`P11`); and **schedule
    the tracing workstream** (`3dz`, `15c`), which left December on 2026-08-31
    ([ADR 0024](decisions/0024-tracing-leaves-december-the-audit-record-is-the-evidence.md)) and is the
    largest thing now sitting unscheduled. None is on the critical path to the December demo; the
    interceptor SDK (`ifh`) remains unscheduled.
+
+   One item here is **not** deferred work but a live question against December: `t5u`, filed
+   2026-09-02 by [ADR 0025](decisions/0025-the-agentbridge-mediates-with-slim-alone.md). The
+   AgentBridge's *Strong* non-bypassability rating rests on a SLIM subscription ACL that could not be
+   found shipped, so it belongs on the `8gt` engagement agenda now rather than in January. Mediation
+   is unaffected; the claim is what is at stake.
 
 ## Completed / Retired Epics
 

@@ -6,7 +6,16 @@
 [0010](0010-slim-mediation-endpoint-flavor.md) — that ADR keeps its filename, its title and its
 mediation argument; only the component's name changes. Does **not** change the six-flavor set in
 0007, and does **not** touch any coverage boundary — [0019](0019-agent-to-llm-http-is-outside-the-slim-coverage-boundary.md)
-stands as written. Gives `-8pu` its statement. Closes `-k1t`.
+stands as written. Gives `-8pu` its statement. Closes `-k1t`. · **A third arrival mode added**
+2026-09-02 by [0026](0026-the-agentbridge-has-two-mediation-modes.md) — the AgentBridge gains a second
+**mediation mode**, the *Hosted AgentBridge*, whose arrival is neither **transparent** nor
+**declared** but **hosted**: nothing is redirected and no name resolves to the mediator, because it
+runs in-process inside AGNTCY's `agentbridge`. **The adapter count below stays three**, the
+six-flavor set is unchanged, and the addressability test below still separates the three adapters
+correctly — the new mode is a fourth *arrival* value, not a fourth adapter. Point **5**'s knowingly
+accepted name collision becomes materially worse, and 0026 says so: in the hosted mode the AgentBridge
+runs *inside* `agentbridge`. Point 5's separation table is also where 0026 does its analysis — two of
+its rows collapse in that mode.
 
 ## Context
 

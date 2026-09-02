@@ -6,7 +6,24 @@ in [0007](0007-deployment-flavors.md) is unchanged, and so is every "six times" 
 intact**: the contained leg is still *not mediated*, still yields no `Disposition`, and is still not
 counted as enforced. Names the component introduced in
 [0021](0021-the-mediation-adapter-is-the-only-per-flavor-component.md)'s component set. Sourced from
-IoC-BHAG ADR 0002's sandbox idea. Closes `-48o`.
+IoC-BHAG ADR 0002's sandbox idea. Closes `-48o`. · **Optionality confirmed with evidence, and two
+limits refined**, 2026-09-02 by [0025](0025-the-agentbridge-mediates-with-slim-alone.md) — the
+premise this ADR rests on was verified against SLIM's shipped source: a first-class SLIM application
+does mediate with SLIM alone, so **off by default is correct rather than merely conservative** and
+nothing in the mediation path needs `shadi_sandbox`. Two of the limits below are refined without being
+reversed: SHADI now ships a Windows backend (AppContainer plus ACL allow-lists and Job Objects), so
+*"Windows has no unprivileged kernel equivalent"* is over-broad — but its network control is
+all-or-nothing rather than a port-pinned exit gate, so the **conclusion** that Windows containment is
+bypassable holds; and SHADI's *"network filtering on macOS remains all-or-nothing"* is not a
+contradiction of the Seatbelt row below, because `remote tcp` accepts only `localhost` or `*`, which
+is exactly enough to pin the gate. 0025 also records one thing this ADR did not claim: containment
+narrows the *ungoverned SLIM node* reach as well as the HTTPS leg — an argument to **recommend** the
+layer, not to require it, and the off-by-default decision is untouched · **Made a precondition in one
+mode** 2026-09-02 by [0026](0026-the-agentbridge-has-two-mediation-modes.md) — the containment layer
+stays optional for the **relay** mode, and is **mandatory for the Hosted AgentBridge** mode, because
+SHADI's own `agentbridge` refuses to start outside a SHADI sandbox. That is the third party's
+constraint rather than an enforcement requirement of ours, and it applies to a mode that is not in
+December.
 
 ## Context
 

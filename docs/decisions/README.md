@@ -42,6 +42,8 @@ ones they replace rather than editing history.
 | [0022](0022-an-optional-containment-layer-beside-the-agentbridge.md) | An optional containment layer beside the AgentBridge, with AGNTCY SHADI as its first implementation — it **contains, it does not mediate** | Accepted — 2026-08-31, adds an optional component and not a flavor; leaves 0019's coverage claim intact; closes `-48o` |
 | [0023](0023-the-agentbridge-is-the-default-flavor.md) | The AgentBridge is the default flavor and December's lead deliverable | Accepted — 2026-08-31, re-targets the flavor sequencing in 0016 and retires "sidecar + Envoy is the default" in 0007 and 0005; December still carries three flavors and the date does not move; closes `-sef` |
 | [0024](0024-tracing-leaves-december-the-audit-record-is-the-evidence.md) | **Tracing leaves December** — contract spec included — and the **audit record is the December evidence surface** | Accepted — 2026-08-31, re-targets the December scope in 0016/0023 and completes the direction 0018 started; makes 0008's operating-model distinction unobservable in December; leaves 0009's destination claim and 0003's obligations intact but undated; retires the *Trace completeness in CF* KPI |
+| [0025](0025-the-agentbridge-mediates-with-slim-alone.md) | The AgentBridge mediates with **SLIM alone**, and containment stays **optional** | Accepted — 2026-09-02, confirms 0010's mediation argument against SLIM's shipped source and 0022's optionality with evidence; corrects 0010's moderator quote in place and downgrades the non-bypassability assertion to a contingency; closes `-9a2`, files `-t5u`, feeds `-02j.4` and `-8gt` |
+| [0026](0026-the-agentbridge-has-two-mediation-modes.md) | The AgentBridge has **two mediation modes** — the **relay** ships in December, the **Hosted AgentBridge** comes after | Accepted — 2026-09-02, adds a mode and not a flavor, so the six-flavor set and every "six times" count stay correct and 0021's three adapters stay three; adds dependency `P11` on AGNTCY publishing an extension point it does not publish today; closes `-gql`, files `-02j.8` |
 
 ## Superseded
 
@@ -167,6 +169,28 @@ nothing to show, because the two models differ only in who produces the trace. B
 remains December's adoption argument; black-box *tracing* leaves with the rest.
 **0003**, **0008**, **0009**, **0016** and **0018** gain status pointers only; nothing is retired, and
 `ioc.cf.tracing.v1` stays architecture of record with no date.
+
+**0025–0026** (2026-09-02) are the first pair in this set taken from **verification against an
+external codebase** rather than from an internal argument, and that is what makes them unusual here.
+[0025](0025-the-agentbridge-mediates-with-slim-alone.md) asked whether
+[0010](0010-slim-mediation-endpoint-flavor.md)'s premise actually holds in SLIM's shipped source — it
+does, so [0022](0022-an-optional-containment-layer-beside-the-agentbridge.md)'s containment layer
+stays optional and nothing about the flavor changes. The value is in the by-catch. One of 0010's
+quotations no longer resolves to any AGNTCY source, and the current implementation **contradicts** the
+reading it was cited for; the *"Strong"* non-bypassability rating turns out to rest on a subscription
+ACL that could not be found shipped (`-t5u`); and AGNTCY's own Channel Manager is plaintext-capable by
+default, which removes the sharpest objection in front of `-02j.4`. Together these are the first
+evidence that an architecture of record built on a moving external document needs re-verification, not
+just citation — which is why 0025's largest consequence is a request for a **notice channel** on
+`-8gt` rather than any change to the design.
+[0026](0026-the-agentbridge-has-two-mediation-modes.md) then records the shape that verification
+turned up: mediating **inside** AGNTCY's `agentbridge`, above MLS, where the plaintext already is.
+Deliberately a **mode and not a seventh flavor**, following the same instinct 0021 and 0022 showed —
+the counts are load-bearing because they are stable. Its honest cost is stated next to
+[0023](0023-the-agentbridge-is-the-default-flavor.md)'s defaulthood claim: the hosted mode is
+cooperative, so *the relay is the mode that claim refers to*. **0010**, **0021** and **0022** gain
+status pointers only; their bodies are unedited apart from 0010's dated in-place correction, per the
+0007 precedent.
 
 ## Amended in place
 

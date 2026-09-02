@@ -159,7 +159,16 @@ industry-standard terms unless project-specific.
   SLIM sessions on both sides and relays. It does not intercept them, because SLIM's end-to-end MLS
   encryption leaves every network position with metadata and ciphertext only. Its cost, which must
   not be omitted, is that governed traffic is encrypted between each agent and the enforcement domain
-  rather than between the agents themselves (ADR 0010).
+  rather than between the agents themselves (ADR 0010). Since ADR 0026 that is the **relay** mode, one
+  of **two**: a **Hosted AgentBridge** mode mediates in-process inside AGNTCY's `agentbridge`, above
+  MLS, and is a target **after December** gated on AGNTCY. A **mode, not a seventh flavor** — render
+  six flavors, and read every other AgentBridge claim (defaulthood included) as the relay.
+- Two claims about the AgentBridge were corrected on 2026-09-02 by ADR 0025 and must not be rendered
+  in their old form. Its **non-bypassability is "strong in design, contingent in fact"** — the
+  subscription ACL the claim needs could not be found shipped (`t5u`), so never render
+  "non-bypassable" without the contingency. And the **containment layer's optionality is verified**,
+  not merely asserted: a first-class SLIM app mediates with SLIM alone, so nothing in the mediation
+  path needs the sandbox — though it is a **precondition** of the hosted mode.
 - Evidence is a pillar, not a footnote: one record per mediated item with submitted form, disposition,
   applied form, and trace ID.
 - CF is the only contract counterparty; OXP is an area peer with no interface to us.

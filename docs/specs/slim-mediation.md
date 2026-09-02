@@ -64,6 +64,39 @@ A hub, not a bus:
 A proxy that merely joined the shared channel could observe every message and stop none of them.
 Splitting the channel is what converts membership into control.
 
+## Mediation modes
+
+Everything above describes the **relay** mode. Since
+[decision 0026](../decisions/0026-the-agentbridge-has-two-mediation-modes.md) there are two, and the
+whole of this spec except this section is written about the first:
+
+| | **Relay** *(the December bar)* | **Hosted AgentBridge** *(after December)* |
+|---|---|---|
+| Where the adapter stands | An endpoint of two sessions, relaying between them | **In-process inside AGNTCY's `agentbridge`**, at the `RequestHandler` / `AgentExecutor` seam |
+| How it reads the payload | Terminates MLS on each side | Reads plaintext the hosting endpoint **already holds**, above MLS |
+| MLS | Terminated — traffic is end-to-end encrypted between each agent and the enforcement domain (`-02j.4`) | **Not terminated.** No second group, so that trade does not arise |
+| Arrival | **Declared** — the peer's name resolves to the bridge | **Hosted** — nothing is redirected and no name resolves to us |
+| Coverage | Per enforcement domain: whatever is steered to the governed name | **Per agent**: only agents whose bridge carries the hook |
+| Non-bypassability | Admission-controlled, and contingent — see below | **None, by design** — cooperative, like the interceptor SDK |
+| Containment layer | **Optional**, off by default | **Mandatory** — SHADI's `agentbridge` refuses to start outside a SHADI sandbox |
+
+**The relay is the mode every claim in this project refers to** unless a sentence says otherwise —
+including the *default flavor* claim in
+[decision 0023](../decisions/0023-the-agentbridge-is-the-default-flavor.md), which rests on a
+non-bypassability position the hosted mode does not hold. The two modes are not interchangeable and
+must not be presented as though they were.
+
+**The hosted mode is not buildable today**, and the reason is worth recording here rather than only in
+the ADR: `AgentBridgeRequestHandler` is a private struct in a binary crate
+(`crates/agentbridge_cli`), there is no interceptor or middleware chain in `agentbridge`, and SLIM's
+own `MessageHandler` layer stack has no registration API. Gated on `P11` and tracked as `-02j.8`,
+dated 2027-01-29.
+
+Note what it is **not**: this is not the data-plane hook
+[decision 0010](../decisions/0010-slim-mediation-endpoint-flavor.md) rejected. That hook sits in a
+routing node, **below** MLS, where the payload is ciphertext and only metadata enforcement is
+reachable. This one sits inside a session endpoint, **above** MLS, where the plaintext already is.
+
 ## Admission control and non-bypassability
 
 Enforcement holds because the SLIM control plane refuses the alternative, not because a network
@@ -78,11 +111,42 @@ bypass is an open question (`ioc-scaling-enforcement-proxy-4fo`). The boundary s
 stated: an agent that reaches a **different** SLIM instance, or a channel the operator did not
 govern, is unenforced and produces no record.
 
+**This section is a target, not an established property, and the distinction is normative here.**
+[Decision 0025](../decisions/0025-the-agentbridge-mediates-with-slim-alone.md) could not confirm the
+mechanism the second bullet needs. `agntcy/slim` issue #1554 states the current state as the opposite
+of what is assumed above — *"any service connected to a SLIM node can subscribe to any name without
+restriction… a misconfigured or malicious service could register subscriptions for names it should
+not own, potentially intercepting or disrupting traffic"* — and the controller-pushed subscription
+policy that would fix it (#1550/#1554) is closed as `completed` but could not be located in the
+source. Until AGNTCY confirms where it shipped (`-t5u`, a named question on the `-8gt` engagement):
+
+- **Mediation is unaffected.** Reading and applying a `Disposition` needs only endpoint membership,
+  which [decision 0025](../decisions/0025-the-agentbridge-mediates-with-slim-alone.md) verified.
+- **The strength of the claim is affected.** Do not write *"non-bypassable"* about this flavor without
+  the contingency, and do not count admission control as an established control in a KPI or a demo
+  narrative.
+- **Read the symmetry rather than only the risk.** Unrestricted subscription is *how the proxy is
+  steered into path at all* — see **Naming and registration** above — and simultaneously how
+  something else could be. A fix that lands as a strict ACL is good for the guarantee and is
+  something our own registration must then be granted.
+
+Where the **containment layer** below is deployed it narrows one case in this section that mediation
+cannot: an agent confined to the exit gate can only reach allow-listed hosts, so it cannot reach an
+**ungoverned SLIM node** either. That is an argument for deploying the layer, not a change to any
+coverage claim — the traffic is still unmediated and still produces no record. Marked as inference in
+[decision 0025](../decisions/0025-the-agentbridge-mediates-with-slim-alone.md); it follows from the
+mechanism rather than from a tested configuration.
+
 ## The optional containment layer
 
 Off by default, and nothing in this spec depends on it
-([decision 0022](../decisions/0022-an-optional-containment-layer-beside-the-agentbridge.md)). Where an
-operator deploys it, the agent runs inside a kernel sandbox whose only permitted outbound TCP
+([decision 0022](../decisions/0022-an-optional-containment-layer-beside-the-agentbridge.md)) — a
+statement now backed by evidence rather than by argument alone, since
+[decision 0025](../decisions/0025-the-agentbridge-mediates-with-slim-alone.md) verified that the
+**relay** mode mediates with SLIM alone. **It is a precondition of the Hosted AgentBridge mode**,
+however, by SHADI's own constraint rather than ours — see **Mediation modes** above.
+
+Where an operator deploys it, the agent runs inside a kernel sandbox whose only permitted outbound TCP
 destination is a loopback **SOCKS5 exit gate**:
 
 - **Kernel channel** — Landlock `NetPort(port, ConnectTcp)` on Linux ≥ 5.19, Seatbelt
@@ -104,6 +168,21 @@ Its limits are part of the specification: **TCP only** (UDP is unfiltered), **Li
 (Windows has no unprivileged kernel equivalent, so the gate is bypassable there), and on macOS the
 Seatbelt profile compiles at `exec`, so network policy changes stage as pending-restart rather than
 applying live.
+
+Two of those limits are refined by
+[decision 0025](../decisions/0025-the-agentbridge-mediates-with-slim-alone.md) without being reversed,
+and both refinements exist to stop a reviewer tripping on SHADI's own documentation:
+
+- **Windows.** SHADI now ships a Windows backend — AppContainer plus ACL-based allow-lists and Job
+  Objects — so "no unprivileged kernel equivalent" is over-broad. Its network control is
+  **all-or-nothing** rather than a port-pinned exit gate, so the conclusion stands: **containment is a
+  Linux and macOS property**, and on Windows the gate rests on proxy environment variables and is
+  bypassable.
+- **macOS.** SHADI's docs say *"network filtering on macOS remains all-or-nothing because Seatbelt
+  does not support domain-level or port-level allowlists."* That reads like a contradiction of the
+  Seatbelt bullet above and is not: `remote tcp` accepts only `localhost` or `*`, which is exactly
+  enough to pin the exit gate and nothing more. Both statements are true — the allow-list is
+  evaluated in the **gate**, not in the kernel.
 
 If this layer ships, the honest evidence for it is a **session-scoped attestation** — which policy was
 in force, on which platform, with which allow-list — recorded once per sandboxed session rather than
@@ -174,6 +253,20 @@ These are inputs to `ioc-scaling-enforcement-proxy-2my.1`, not decisions taken h
   Python alongside the existing A2A and MCP transports. Recorded as a discussion bead.
 - **The confidentiality trade** — governed traffic is end-to-end encrypted between each agent and
   the enforcement domain rather than between agents. Pending security review; see
-  [decision 0010](../decisions/0010-slim-mediation-endpoint-flavor.md).
+  [decision 0010](../decisions/0010-slim-mediation-endpoint-flavor.md). Two inputs arrived on
+  2026-09-02 with [decision 0025](../decisions/0025-the-agentbridge-mediates-with-slim-alone.md):
+  AGNTCY's own Channel Manager is plaintext-capable by default on every MLS channel it moderates, and
+  MLS is **optional per session**, so a MAS may already be running without it. Neither settles
+  `-02j.4`; both narrow it.
 - **Whether the SLIM controller should express admission policy driven by a CE**, rather than only
-  by static operator configuration.
+  by static operator configuration. Note the prior question this now sits behind: whether the
+  controller expresses subscription policy **at all** in the shipped implementation (`-t5u`).
+- **Which of the two steering forms a deployment uses** — the controller routing a governed name to
+  the AgentBridge, with the caller's configuration untouched, or the caller's destination value
+  repointed at the bridge's name. The first is the zero-caller-config story the charter's *deployment
+  change, no application change* claim rests on; the second is verified to work but touches per-caller
+  configuration. A named question on the `-8gt` engagement.
+- **Whether AGNTCY will publish the `agentbridge` mediation seam** the **Hosted AgentBridge** mode
+  needs (`P11`, `-02j.8`), and separately whether making SLIM's own `MessageHandler` layer stack
+  extensible is worth offering as an upstream contribution
+  ([decision 0026](../decisions/0026-the-agentbridge-has-two-mediation-modes.md)).

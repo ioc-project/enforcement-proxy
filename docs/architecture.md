@@ -144,7 +144,7 @@ same `Disposition` semantics, same `ioc.cf.tracing.v1` emit.
 
 | Flavor | Mediation adapter | Trace propagation | Target |
 |---|---|---|---|
-| **AgentBridge** *(default)* | A first-class SLIM application that terminates sessions on both sides and relays, moderating the governed channels. Optionally paired with the **containment layer** ([ADR 0022](decisions/0022-an-optional-containment-layer-beside-the-agentbridge.md)) | `traceparent` in SLIM message metadata, plus the L9 episode URN | MAS communicating over SLIM — L9 group episodes, A2A over SLIMRPC, MCP over SLIM |
+| **AgentBridge** *(default)* | A first-class SLIM application that terminates sessions on both sides and relays, moderating the governed channels — the **relay** mode, and December's. Optionally paired with the **containment layer** ([ADR 0022](decisions/0022-an-optional-containment-layer-beside-the-agentbridge.md)); a second **hosted** mode is a target after December ([ADR 0026](decisions/0026-the-agentbridge-has-two-mediation-modes.md)) | `traceparent` in SLIM message metadata, plus the L9 episode URN | MAS communicating over SLIM — L9 group episodes, A2A over SLIMRPC, MCP over SLIM |
 | **Sidecar + Envoy filter** | Injected per-workload sidecar running an Envoy Go HTTP filter — the **Envoy filter adapter** | Envoy filter preserves/creates/forwards `traceparent`; Wasm injector adds a missing one | Kubernetes — **the primary production substrate** |
 | **Container supervisor** | A supervisor running as PID 1 inside the agent's container, spawning and owning the agent process and mediating its traffic — the **supervisor adapter** | Supervisor creates/forwards `traceparent` at the container boundary | Containerized MAS **without** Kubernetes — compose, single host, edge |
 | **Cilium** | Cilium's eBPF data plane as the interception point | Cilium-native flow visibility into CF ingestion | Clusters standardized on Cilium |
@@ -220,8 +220,8 @@ expressed in the local transport**.
 | **Trace-context handling** | W3C `traceparent` injection — Wasm filter, supervisor boundary, or SLIM metadata | Shared — **black-box only**; **not December** ([ADR 0024](decisions/0024-tracing-leaves-december-the-audit-record-is-the-evidence.md)) |
 | **Control plane / operator** | Discovery, injection, aggregator API — bring a MAS under mediation with no application change (`-9xf`) | Shared, off the data path |
 | **BFF + explorer UI** | Admin surface and the dispositions/traces console (`-3sm`) | Shared, off the data path |
-| **Mediation adapter** | Terminates arrival and expresses `block` in the local transport | **The only per-flavor part** — three instances |
-| **Containment layer** | Kernel-enforced egress allow-list plus a single exit gate ([ADR 0022](decisions/0022-an-optional-containment-layer-beside-the-agentbridge.md)) | **Optional**, beside the AgentBridge |
+| **Mediation adapter** | Terminates arrival and expresses `block` in the local transport | **The only per-flavor part** — three instances. The AgentBridge has **two modes** since [ADR 0026](decisions/0026-the-agentbridge-has-two-mediation-modes.md); that is a second *arrival* value, not a fourth adapter |
+| **Containment layer** | Kernel-enforced egress allow-list plus a single exit gate ([ADR 0022](decisions/0022-an-optional-containment-layer-beside-the-agentbridge.md)) | **Optional**, beside the AgentBridge — verified optional for the relay mode ([ADR 0025](decisions/0025-the-agentbridge-mediates-with-slim-alone.md)), **required** for the hosted one |
 
 The two trace components are conditional on the **operating model**, never on the flavor: in
 white-box the instrumented application emits through its own OpenTelemetry SDK and the proxy produces
@@ -363,6 +363,30 @@ adapters are transparent — the agent addresses the real peer and is redirected
 payload-visible network position to interpose from, so a declared endpoint is not a preference here,
 it is the only workable position ([ADR 0010](decisions/0010-slim-mediation-endpoint-flavor.md)).
 
+**That premise is now verified rather than cited.** [ADR 0025](decisions/0025-the-agentbridge-mediates-with-slim-alone.md)
+checked it against SLIM's shipped source: one application holds many sessions, an endpoint holds its
+own session's MLS keys and reads its plaintext, a moderator does read plaintext (so the group hub
+works), and a plain group member cannot veto delivery (so joining one is not enough). AGNTCY ships the
+same terminate-and-relay move itself in `slim-mcp-proxy`. Two consequences for how this section should
+be read: **the containment layer below is genuinely optional**, not merely declared so — nothing in
+the mediation path needs it — and *"payload-blind at every network position"* holds **when MLS is
+enabled**, which is a per-session option (`Option<MlsSettings>`). Where a MAS runs without MLS the
+AgentBridge behaves identically, because it mediates by being an endpoint either way.
+
+**Two modes, and everything else in this section describes the first.** Since
+[ADR 0026](decisions/0026-the-agentbridge-has-two-mediation-modes.md) the AgentBridge has a **relay**
+mode — terminate a session on each side and republish, the default and December's bar — and a
+**Hosted AgentBridge** mode, which runs the mediation core in-process inside AGNTCY's `agentbridge`
+at the `RequestHandler` / `AgentExecutor` seam, above MLS, where the plaintext already is. The hosted
+mode's arrival is neither declared nor transparent but **hosted**: nothing is redirected and no name
+resolves to us. It buys away the MLS termination trade entirely and pays for it in
+non-bypassability — it is cooperative, so an agent not running SHADI's `agentbridge` was never in
+path. It is a target **after December**, gated on AGNTCY publishing a seam it does not publish today
+(`P11`, `-02j.8`), and containment is a **precondition** of it rather than an option. **The
+default-flavor claim in [ADR 0023](decisions/0023-the-agentbridge-is-the-default-flavor.md) refers to
+the relay mode**, and the two must not be presented as interchangeable. Details in
+[`specs/slim-mediation.md`](specs/slim-mediation.md#mediation-modes).
+
 ```mermaid
 flowchart TB
   %% --- Same palette as "The picture": slate for our band, teal-grey for CF, muted grey for optional ---
@@ -435,10 +459,10 @@ other five flavors use.
 | Transport prerequisite | MAS components use SLIM (data plane + session layer + control plane); `slim-a2a-python` and `slim-mcp-python` are the production reference transports named in ADR 0010 |
 | Privilege | No host/network privilege — mediation happens by being an authenticated SLIM application, not by capturing packets |
 | Adopter controls | Operator-run SLIM control plane (channel manager + controller) must steer/admit the proxy's hierarchical name into the governed sessions/channels; no agent code change is required of the agents themselves |
-| Confidentiality trade | Terminating MLS at the enforcement domain means governed traffic is end-to-end encrypted between each agent and the enforcement domain, not between the agents themselves — pending security review (`ioc-scaling-enforcement-proxy-02j.4`) |
+| Confidentiality trade | Terminating MLS at the enforcement domain means governed traffic is end-to-end encrypted between each agent and the enforcement domain, not between the agents themselves — pending security review (`ioc-scaling-enforcement-proxy-02j.4`). **Relay mode only** — the hosted mode does not terminate MLS ([ADR 0026](decisions/0026-the-agentbridge-has-two-mediation-modes.md)). Two inputs from [ADR 0025](decisions/0025-the-agentbridge-mediates-with-slim-alone.md) narrow the review without settling it: AGNTCY's own Channel Manager is plaintext-capable by default on every MLS channel it moderates, so this is structurally similar to what SLIM already ships rather than a novel downgrade; and MLS is optional per session, so some MAS are not paying the trade at all |
 | **Coverage boundary** | **SLIM traffic only.** An agent's HTTPS call to an external model provider never enters a SLIM session and is **not mediated** — no `Disposition`, no audit record, and not counted as enforced ([ADR 0019](decisions/0019-agent-to-llm-http-is-outside-the-slim-coverage-boundary.md)). No composed HTTP position is supported alongside this flavor |
-| **Containment layer** | **Optional, off by default** ([ADR 0022](decisions/0022-an-optional-containment-layer-beside-the-agentbridge.md)). Where deployed, the kernel confines the agent's outbound TCP to a single SOCKS5 exit gate that allow-lists by DNS name pre-resolution, so the uncovered egress above becomes **constrained** rather than open. It never terminates TLS, so it changes containment and **not** the coverage boundary. Linux (Landlock) and macOS (Seatbelt) only; TCP only; bypassable on Windows. First implementation: AGNTCY SHADI's `shadi_sandbox` |
-| Open | Which runtime hosts the mediator — Go/UniFFI, native Rust, or Python (`ioc-scaling-enforcement-proxy-02j.3`). Since [ADR 0022](decisions/0022-an-optional-containment-layer-beside-the-agentbridge.md) this has one more input: SHADI's sandbox is a Rust library, so a native-Rust AgentBridge could host the containment layer in-process where a Go one would reach it out-of-process |
+| **Containment layer** | **Optional, off by default** ([ADR 0022](decisions/0022-an-optional-containment-layer-beside-the-agentbridge.md)). Where deployed, the kernel confines the agent's outbound TCP to a single SOCKS5 exit gate that allow-lists by DNS name pre-resolution, so the uncovered egress above becomes **constrained** rather than open. It never terminates TLS, so it changes containment and **not** the coverage boundary. Linux (Landlock) and macOS (Seatbelt) only; TCP only; bypassable on Windows. First implementation: AGNTCY SHADI's `shadi_sandbox`. **Verified genuinely optional for the relay mode** ([ADR 0025](decisions/0025-the-agentbridge-mediates-with-slim-alone.md)) and **required for the hosted mode**, by SHADI's own constraint ([ADR 0026](decisions/0026-the-agentbridge-has-two-mediation-modes.md)) |
+| Open | Which runtime hosts the mediator — Go/UniFFI, native Rust, or Python (`ioc-scaling-enforcement-proxy-02j.3`). Since [ADR 0022](decisions/0022-an-optional-containment-layer-beside-the-agentbridge.md) this has one more input: SHADI's sandbox is a Rust library, so a native-Rust AgentBridge could host the containment layer in-process where a Go one would reach it out-of-process. [ADR 0026](decisions/0026-the-agentbridge-has-two-mediation-modes.md) adds a second on the same side — the hosted mode would link the core into a third-party Rust process. Also open: whether AGNTCY publishes the `agentbridge` mediation seam at all (`P11`, `-02j.8`), and which of the two steering forms a deployment uses — controller-side, or the caller's destination value repointed (`-8gt`) |
 
 **White-box vs. black-box here**
 
@@ -473,13 +497,26 @@ other five flavors use.
 | Containment layer absent, or present on Windows, or the traffic is UDP | Egress is unconstrained as well as unmediated — the pre-0022 behavior. The flavor still meets its December bar, because containment is optional and no claim rests on it. | Decided boundary ([ADR 0022](decisions/0022-an-optional-containment-layer-beside-the-agentbridge.md)) |
 | Security review on MLS termination concludes the confidentiality trade is unacceptable as designed | This flavor's terminate-and-relay design would need revisiting; the rejected alternatives (join-as-observer, disable MLS, data-plane hook) are each explicitly weaker per ADR 0010. | Open — pending security review (`ioc-scaling-enforcement-proxy-02j.4`) |
 | Runtime-hosting choice unresolved | No effect on `Disposition` semantics; affects only implementation cost/fidelity (FFI dependency vs. a second mediation core vs. a third data-path language). | Open (`ioc-scaling-enforcement-proxy-02j.3`) |
+| **SLIM's controller does not restrict who may subscribe to a name** | The non-bypassability rating below is a target rather than an established property: another workload could claim a governed name. Mediation itself is unaffected — it needs only endpoint membership. Cuts both ways, since unrestricted subscription is also how the proxy is steered into path. | **Open, and newly known** ([ADR 0025](decisions/0025-the-agentbridge-mediates-with-slim-alone.md), `-t5u`) |
+| AGNTCY does not publish the `agentbridge` mediation seam | The **hosted** mode is unavailable; the relay mode is unaffected and is what December ships. Costs a mode, not a flavor. | Open, off the critical path (`P11`, `-02j.8`) |
 
-**Non-bypassability:** Strong. Admission to a governed channel requires an
-invitation from the channel manager and a route from the controller, both operator-run — bypass is
-an admission decision, not a network question, unlike the HTTP flavors where bypass is explicitly
-left open (`ioc-scaling-enforcement-proxy-4fo`). An agent reaching a *different* SLIM instance or an
-ungoverned channel is still unenforced and produces no record — a scope boundary, not a weaker
-non-bypassability claim.
+**Non-bypassability:** Strong **in design, contingent in fact** — and since 2026-09-02 the second
+half has to be said with the first. Admission to a governed channel requires an invitation from the
+channel manager and a route from the controller, both operator-run, so bypass is an admission
+decision rather than a network question — unlike the HTTP flavors, where bypass is explicitly left
+open (`ioc-scaling-enforcement-proxy-4fo`). What
+[ADR 0025](decisions/0025-the-agentbridge-mediates-with-slim-alone.md) could not confirm is the
+mechanism the second half of that needs: `agntcy/slim` issue #1554 describes the current state as
+*"any service connected to a SLIM node can subscribe to any name without restriction"*, and the
+controller-pushed subscription policy that would fix it is closed as completed but was not locatable
+in the source. So **do not write "non-bypassable" about this flavor without the contingency**, and do
+not count admission control as an established control in the mediation-coverage KPI or the demo
+narrative until AGNTCY confirms where the ACL shipped (`-t5u`, a named question on `-8gt`). An agent
+reaching a *different* SLIM instance or an ungoverned channel is still unenforced and produces no
+record — a scope boundary rather than a weaker claim, and the one case the optional containment layer
+narrows, since a confined agent cannot reach an unlisted SLIM node either. In the **hosted** mode this
+rating does not apply at all: that mode is cooperative, so non-bypassability is *none by design*
+([ADR 0026](decisions/0026-the-agentbridge-has-two-mediation-modes.md)).
 
 ### 2. Kubernetes — sidecar + Envoy filter, enriched by eBPF signal where the cluster produces it
 
@@ -781,7 +818,7 @@ not a production non-bypass claim.
 
 | Flavor | Substrate / Target | Mediation mechanism | Trace propagation mechanism | Dispositions in initial delivery¹ | Dispositions supported (target) | Non-bypassability strength | Key open question(s) | Adopter requirement |
 |---|---|---|---|---|---|---|---|---|
-| **AgentBridge** — SLIM *(default)* | MAS communicating over SLIM — L9 group episodes, A2A/MCP over SLIM. **Agent-to-LLM HTTPS is outside the boundary** (ADR 0019); optionally **contained** by the containment layer (ADR 0022) | The **AgentBridge** — a first-class SLIM application terminating sessions on both sides / moderating group channels. **Declared** arrival: the peer's name resolves to it | `traceparent` in SLIM message metadata, plus the L9 episode URN | allow / block *(transport-native forms; modify / inject deferred — ADR 0013)* | allow / block / modify / inject (transport-native forms) | **Strong for SLIM traffic** — admission is a SLIM control-plane decision, not a network position. Non-SLIM egress is uncovered by design, not weakly covered — and **constrained** where the optional containment layer is deployed (ADR 0022) | `02j.3` (runtime), `02j.4` (MLS termination, security review), `8gt` (the AGNTCY engagement, now gating the lead deliverable) | Deployment/operator-config only from the workload's perspective; requires operator-run SLIM control plane |
+| **AgentBridge** — SLIM *(default)* | MAS communicating over SLIM — L9 group episodes, A2A/MCP over SLIM. **Agent-to-LLM HTTPS is outside the boundary** (ADR 0019); optionally **contained** by the containment layer (ADR 0022) | The **AgentBridge** — a first-class SLIM application terminating sessions on both sides / moderating group channels. **Declared** arrival: the peer's name resolves to it. **Relay mode**, which is what every row here describes; a **hosted** mode running in-process inside AGNTCY's `agentbridge` is a target after December (ADR 0026) | `traceparent` in SLIM message metadata, plus the L9 episode URN | allow / block *(transport-native forms; modify / inject deferred — ADR 0013)* | allow / block / modify / inject (transport-native forms) | **Strong in design, contingent in fact** — admission is a SLIM control-plane decision rather than a network position, but the subscription ACL that claim needs could not be found shipped (ADR 0025, `t5u`). Non-SLIM egress is uncovered by design, not weakly covered — and **constrained** where the optional containment layer is deployed (ADR 0022). The hosted mode is cooperative: **none by design** | `t5u` (the subscription ACL, and with it this rating), `02j.3` (runtime), `02j.4` (MLS termination, security review — narrowed by ADR 0025), `8gt` (the AGNTCY engagement, now gating the lead deliverable), `P11`/`02j.8` (the hosted mode's seam) | Deployment/operator-config only from the workload's perspective; requires operator-run SLIM control plane |
 | **Kubernetes — sidecar + Envoy filter** | Kubernetes — **the primary production substrate**; the default flavor until 2026-08-31 (ADR 0023) | The **Envoy filter adapter** — an injected per-workload Envoy Go HTTP filter. **Transparent** arrival: redirected in, config untouched; eBPF signal **consumed where the cluster produces it**, never loaded (ADR 0018) | Envoy filter + Wasm injector (`traceparent`) — the whole of it; eBPF enriches at most | allow / block *(modify / inject deferred — ADR 0013)* | allow / block / modify / inject | Strong if transparent interception + injection succeed; charter's non-bypassability question (`4fo`) is unresolved in general | `2my` (Disposition contract), `8pu` (shared mediation core), `4fo` (bypass) | Deployment-only (no code/image change) |
 | **Container Runtime + Supervisor adapter** (non-Kubernetes) | Compose / single host / edge / air-gapped / design-partner trials | Supervisor as PID 1 in the agent's container, owns and mediates the child process through the **supervisor adapter**, without Envoy (the data-plane runtime is open — the prototype is Rust; see `02j.3`). **Transparent netns redirect only** — ADR 0017 | Supervisor creates/forwards `traceparent` at the container boundary | allow / block *(modify / inject deferred — ADR 0013)* | allow / block / modify / inject | **Strong, unconditionally** — the bypassable delegated mode does not ship; residual risk is availability, not bypass | Added capability at container start is a **hard precondition**; the flavor is unavailable where a host refuses it | **Image change** (rebuild/rebase), not a code change |
 | **Kubernetes + Cilium** | Clusters standardized on Cilium | **Target (unconfirmed):** Cilium's per-node eBPF data plane as the interception/mediation point. **Fallback:** trace/flow-visibility only, sidecar still required | Cilium-native flow visibility into CF ingestion (settled regardless of mediate-vs-observe outcome) | none | allow / block / modify / inject **if** `gxf` resolves to Position A; otherwise none via Cilium (sidecar carries enforcement) | Target: strong (property of the cluster data plane); today: unestablished | `gxf` (mediate vs. observe-only), gated on spike `edg.1` | Deployment-only (cluster already runs Cilium) |

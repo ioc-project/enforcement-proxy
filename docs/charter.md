@@ -119,7 +119,16 @@ contract and no fabric read path. Detail in [`architecture.md`](architecture.md)
   SLIM session, so it is not mediated by this flavor, no composed HTTP position is supported alongside
   it, and complete configured-path coverage for a SLIM MAS is **not claimed**
   ([decision 0019](decisions/0019-agent-to-llm-http-is-outside-the-slim-coverage-boundary.md),
-  2026-08-28).
+  2026-08-28). **The terminate-and-relay premise is verified, not merely cited** — checked against
+  SLIM's shipped source on 2026-09-02
+  ([decision 0025](decisions/0025-the-agentbridge-mediates-with-slim-alone.md)), which also found
+  that the *non-bypassability* of this flavor rests on a SLIM subscription ACL that could not be found
+  shipped, so that claim is **contingent until AGNTCY confirms it** (`-t5u`). **Two mediation modes**
+  since the same day ([decision 0026](decisions/0026-the-agentbridge-has-two-mediation-modes.md)): the
+  **relay** above is the default and December's, and a **Hosted AgentBridge** — mediation in-process
+  inside AGNTCY's `agentbridge`, above MLS, so the confidentiality trade does not arise — is committed
+  scope **after December**, gated on AGNTCY publishing a seam it does not publish today (`P11`). The
+  hosted mode is **cooperative**, so read the *default flavor* claim above as referring to the relay.
 - **An optional containment layer beside the AgentBridge** — a kernel-enforced egress allow-list plus
   a single userspace exit gate, off by default, with AGNTCY SHADI's `shadi_sandbox` as its first
   implementation ([decision 0022](decisions/0022-an-optional-containment-layer-beside-the-agentbridge.md),
@@ -127,6 +136,12 @@ contract and no fabric read path. Detail in [`architecture.md`](architecture.md)
   agent-to-LLM leg above stays uncovered, unrecorded and uncounted — what changes is that where the
   layer is deployed, that leg is no longer *unconstrained*. TCP only, Linux and macOS only. Read it
   against *Bypass prevention* under **Out of scope** below, which it narrows without resolving.
+  **Its optionality is verified, not assumed** ([decision 0025](decisions/0025-the-agentbridge-mediates-with-slim-alone.md),
+  2026-09-02): a first-class SLIM application mediates with SLIM alone, so nothing in the mediation
+  path needs the sandbox. Two refinements from the same verification — it also narrows the *ungoverned
+  SLIM node* reach, which is an argument to deploy it and not a coverage claim; and it is **required**
+  rather than optional in the **Hosted AgentBridge** mode, by SHADI's own constraint rather than ours
+  ([decision 0026](decisions/0026-the-agentbridge-has-two-mediation-modes.md)).
 - **The CF Tracing contract** — emit correlated traces per mediated interaction into CF ingestion over
   `ioc.cf.tracing.v1`, emit-only, in both operating models. CF owns ingestion and trajectory
   reconstruction; we do not. **Not a December deliverable since 2026-08-31**

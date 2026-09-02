@@ -37,10 +37,16 @@ between them, running the same mediate → submit → apply loop as every other 
 governed channels, so admission is decided by SLIM's own control plane rather than by packet capture —
 a **strong** [non-bypass](#bypass--non-bypassability) position, rated alongside the container
 supervisor rather than above it (see
-[`architecture.md`](architecture.md#deployment-environments-constraints-and-degradation-modes)). Its
-cost is that governed traffic is end-to-end encrypted between each agent and the enforcement domain
-rather than between the agents themselves
+[`architecture.md`](architecture.md#deployment-environments-constraints-and-degradation-modes)), and
+**contingent** since [ADR 0025](decisions/0025-the-agentbridge-mediates-with-slim-alone.md) on a SLIM
+subscription ACL that could not be found shipped. Its cost is that governed traffic is end-to-end
+encrypted between each agent and the enforcement domain rather than between the agents themselves
 ([ADR 0010](decisions/0010-slim-mediation-endpoint-flavor.md)).
+
+**Two modes** since [ADR 0026](decisions/0026-the-agentbridge-has-two-mediation-modes.md): the
+**relay** described above, which is the default and December's bar, and the
+[Hosted AgentBridge](#hosted-agentbridge), a target after December. Read every other AgentBridge
+claim in the documentation set — the default-flavor claim included — as referring to the **relay**.
 
 It is the only adapter with a **declared** arrival mode: the peer's name resolves to the bridge, so it
 has an identity in SLIM's own namespace. The other two are
@@ -241,7 +247,10 @@ closing `ioc-scaling-enforcement-proxy-df5.1` — this entry described the quest
 
 An **optional** component beside the [AgentBridge](#agentbridge): a kernel-enforced egress
 allow-list plus a single userspace exit gate. Off by default, and the AgentBridge flavor is complete
-without it ([ADR 0022](decisions/0022-an-optional-containment-layer-beside-the-agentbridge.md)).
+without it ([ADR 0022](decisions/0022-an-optional-containment-layer-beside-the-agentbridge.md)) —
+**verified**, not assumed, since a first-class SLIM application mediates with SLIM alone
+([ADR 0025](decisions/0025-the-agentbridge-mediates-with-slim-alone.md)). It is **mandatory in the
+[Hosted AgentBridge](#hosted-agentbridge) mode**, by [SHADI](#shadi)'s constraint rather than ours.
 
 **It contains; it does not mediate** — and that distinction is the whole of it. Mediation sees the
 item, asks CF, applies a [`Disposition`](#disposition) and writes an [audit record](#audit-record).
@@ -379,6 +388,32 @@ cooperation, which is why the [black-box](#black-box) model matters.
 plane routes on without inspecting content. It is both the address and, once authenticated, the
 [actor](#actor) identity. The proxy registers under one of its own, and steering traffic to that name
 is what puts it in path.
+
+## Hosted AgentBridge
+
+The [AgentBridge](#agentbridge)'s second **mediation mode**, a target after December
+([ADR 0026](decisions/0026-the-agentbridge-has-two-mediation-modes.md)). Instead of terminating two
+SLIM sessions and relaying, the mediation core runs **in-process inside AGNTCY's `agentbridge`** at
+its `RequestHandler` / `AgentExecutor` seam — above [MLS](#mls), where the plaintext the hosting
+endpoint already holds is. Its arrival is neither **declared** nor
+[transparent](#delegation-vs-transparent-interception) but **hosted**: nothing is redirected and no
+name resolves to the mediator.
+
+**What it buys** is the one thing the relay cannot: it does not terminate MLS, so the confidentiality
+trade — governed traffic encrypted to the enforcement domain rather than between agents — does not
+arise. **What it costs** is that it is **cooperative**, so [non-bypassability](#bypass--non-bypassability)
+is *none by design*, as for the [interceptor SDK](#interceptor-sdk), and coverage is **per agent**
+rather than per enforcement domain.
+
+Two things follow that are easy to get wrong. The [containment layer](#containment-layer) is
+**mandatory** here rather than optional — [SHADI](#shadi)'s `agentbridge` refuses to start outside a
+SHADI sandbox, so that is the counterparty's constraint and not an enforcement requirement of ours.
+And it is **not buildable today**: the seam is a private struct in a binary crate, so this waits on
+AGNTCY publishing it (`P11`, `-02j.8`).
+
+Distinct from [ADR 0010](decisions/0010-slim-mediation-endpoint-flavor.md)'s **rejected** data-plane
+hook, and the difference is position: that hook sits in a routing node *below* MLS, where only
+metadata enforcement is reachable; this one sits inside a session endpoint *above* it.
 
 ## Inject
 
@@ -540,7 +575,7 @@ Secure Host for Agentic AI Dynamic Instantiation — an AGNTCY secure runtime fo
 (`github.com/agntcy/shadi`, Apache-2.0, Rust), combining identity verification, gated secret access,
 OS-level sandboxing, encrypted local memory, and SLIM messaging.
 
-We use exactly one part of it: `shadi_sandbox`, as the first implementation of the
+We use one part of it today: `shadi_sandbox`, as the first implementation of the
 [containment layer](#containment-layer)
 ([ADR 0022](decisions/0022-an-optional-containment-layer-beside-the-agentbridge.md)). We do **not**
 take its secrets layer, its encrypted memory, or its gated secret delivery. Because SHADI is AGNTCY,
@@ -552,6 +587,13 @@ the engagement `ioc-scaling-enforcement-proxy-8gt` — rather than adding a seco
 as an [A2A](#a2a) service and coordinates handoffs; ours is a per-domain mediator that applies a
 [`Disposition`](#disposition). Theirs is a subject of policy — it refuses to start outside a SHADI
 sandbox; ours applies policy.
+
+**That separation partly collapses in one mode.** The [Hosted AgentBridge](#hosted-agentbridge)
+([ADR 0026](decisions/0026-the-agentbridge-has-two-mediation-modes.md)) runs our mediation core
+*inside* their `agentbridge`, which makes their component both the subject of policy and the place
+policy is applied — and makes the sandbox a precondition rather than an option. It needs a second
+thing from SHADI that they do not publish today: the `RequestHandler` / `AgentExecutor` seam as a
+stable extension point (dependency `P11`). After December, and off the critical path.
 
 ## Sidecar
 

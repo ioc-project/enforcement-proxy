@@ -56,7 +56,13 @@ on 2026-12-15** — see [`docs/roadmap.md`](docs/roadmap.md).
   SLIM endpoint rather than intercepting one
   ([ADR 0010](docs/decisions/0010-slim-mediation-endpoint-flavor.md)). It may optionally run beside a
   **containment layer** — a kernel-enforced egress allow-list that **contains but does not mediate**
-  ([ADR 0022](docs/decisions/0022-an-optional-containment-layer-beside-the-agentbridge.md)).
+  ([ADR 0022](docs/decisions/0022-an-optional-containment-layer-beside-the-agentbridge.md)), and that
+  option is **verified optional**: a first-class SLIM app mediates with SLIM alone
+  ([ADR 0025](docs/decisions/0025-the-agentbridge-mediates-with-slim-alone.md)). The AgentBridge has
+  **two mediation modes** — the **relay** above, which is December's, and a **Hosted AgentBridge** that
+  mediates in-process inside AGNTCY's `agentbridge` above MLS, after December and gated on AGNTCY
+  ([ADR 0026](docs/decisions/0026-the-agentbridge-has-two-mediation-modes.md)). A mode, not a seventh
+  flavor.
   **Kubernetes remains the primary production substrate**, served by the **sidecar + Envoy filter** at
   the lowest adoption cost of any flavor. Also a **container supervisor** that runs as PID 1 inside the
   agent's container for MAS deployed without Kubernetes, a dedicated **Cilium** flavor, **eBPF**, and
