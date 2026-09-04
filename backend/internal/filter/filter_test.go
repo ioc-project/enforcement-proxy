@@ -50,8 +50,8 @@ type callbacks struct{ result chan int }
 func (c callbacks) Continue()                           { c.result <- 0 }
 func (c callbacks) SendLocalReply(status int, _ string) { c.result <- status }
 
-func routeConfig() sidecar.PluginConfig {
-	return sidecar.PluginConfig{Direction: "outbound", Routes: []sidecar.Route{{Path: "/v1/chat", MASID: "mas", SourceAgentID: "source", DestinationAgentID: "destination", Protocol: "http", ItemKind: "http", OperatingModel: "black-box"}}}
+func routeConfig() sidecar.RouteTable {
+	return sidecar.RouteTable{Direction: "outbound", Routes: []sidecar.Route{{Path: "/v1/chat", MASID: "mas", SourceAgentID: "source", DestinationAgentID: "destination", Protocol: "http", ItemKind: "http", OperatingModel: "black-box"}}}
 }
 
 func TestUnconfiguredRouteBypassesMediation(t *testing.T) {
@@ -140,6 +140,23 @@ func TestConfiguredBodyAboveLimitReplies413BeforeCF(t *testing.T) {
 		t.Fatalf("status=%v", got)
 	}
 	if got := <-cb.result; got != 413 {
+		t.Fatalf("reply=%d", got)
+	}
+}
+
+func TestConfiguredRequestWithTrailersIsMediated(t *testing.T) {
+	cb := callbacks{result: make(chan int, 1)}
+	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{action: req.ActionAllow}, Store: &store{}, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 100}, cb)
+	if got := f.DecodeHeaders(headers{":path": "/v1/chat"}, false); got != StopAndBuffer {
+		t.Fatalf("headers status=%v", got)
+	}
+	if got := f.DecodeData([]byte("chunk"), false); got != StopAndBuffer {
+		t.Fatalf("data status=%v", got)
+	}
+	if got := f.DecodeTrailers(); got != Running {
+		t.Fatalf("trailers status=%v", got)
+	}
+	if got := <-cb.result; got != 0 {
 		t.Fatalf("reply=%d", got)
 	}
 }

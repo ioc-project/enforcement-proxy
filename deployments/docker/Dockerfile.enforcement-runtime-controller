@@ -1,0 +1,18 @@
+# Local-development controller build. The `cfn` additional build context is a
+# checkout of ioc-scale-cfn-svc; the replacement exists only in this image.
+FROM golang:1.25-alpine3.22 AS build
+RUN apk add --no-cache git
+WORKDIR /src
+COPY --from=cfn . /src/ioc-scale-cfn-svc
+COPY backend ./backend
+WORKDIR /src/backend
+RUN go mod edit -replace github.com/cisco-eti/ioc-scale-cfn-svc=/src/ioc-scale-cfn-svc && \
+    go mod download
+RUN mkdir -p /out && \
+    CGO_ENABLED=0 GOOS=linux go build -o /out/ioc-proxy-controller ./cmd/ioc-proxy-controller && \
+    go test ./...
+
+FROM gcr.io/distroless/static-debian12:nonroot
+COPY --from=build /out/ioc-proxy-controller /ioc-proxy-controller
+USER nonroot:nonroot
+ENTRYPOINT ["/ioc-proxy-controller"]

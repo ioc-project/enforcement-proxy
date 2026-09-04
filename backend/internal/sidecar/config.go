@@ -4,6 +4,7 @@ package sidecar
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -11,11 +12,30 @@ import (
 
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/mediation"
 	cf "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/cfenforcement"
+	"sigs.k8s.io/yaml"
 )
 
-type PluginConfig struct {
-	Direction string  `json:"direction"`
-	Routes    []Route `json:"routes"`
+type PluginReference struct {
+	SpecPath  string `json:"spec_path"`
+	Direction string `json:"direction"`
+}
+
+type SidecarSpec struct {
+	Mediation *MediationSpec `yaml:"mediation"`
+}
+
+type MediationSpec struct {
+	Inbound  *DirectionSpec `yaml:"inbound"`
+	Outbound *DirectionSpec `yaml:"outbound"`
+}
+
+type DirectionSpec struct {
+	Routes []Route `yaml:"routes"`
+}
+
+type RouteTable struct {
+	Direction string
+	Routes    []Route
 }
 
 type Route struct {
@@ -32,34 +52,67 @@ func (r Route) metadata() mediation.Metadata {
 	return mediation.Metadata{MASID: r.MASID, SourceAgentID: r.SourceAgentID, DestinationAgentID: r.DestinationAgentID, Protocol: r.Protocol, Route: r.Path, ItemKind: r.ItemKind, OperatingModel: r.OperatingModel}
 }
 
-func ParsePluginConfig(raw []byte) (PluginConfig, error) {
-	var cfg PluginConfig
+func ParsePluginReference(raw []byte) (PluginReference, error) {
+	var cfg PluginReference
 	if err := json.Unmarshal(raw, &cfg); err != nil {
-		return PluginConfig{}, fmt.Errorf("sidecar config: parse JSON: %w", err)
+		return PluginReference{}, fmt.Errorf("sidecar config: parse JSON: %w", err)
+	}
+	if strings.TrimSpace(cfg.SpecPath) == "" {
+		return PluginReference{}, fmt.Errorf("sidecar config: spec_path is required")
 	}
 	if cfg.Direction != "inbound" && cfg.Direction != "outbound" {
-		return PluginConfig{}, fmt.Errorf("sidecar config: direction must be inbound or outbound")
-	}
-	if len(cfg.Routes) == 0 {
-		return PluginConfig{}, fmt.Errorf("sidecar config: routes are required")
-	}
-	seen := make(map[string]struct{}, len(cfg.Routes))
-	for _, route := range cfg.Routes {
-		if route.Path == "" || !strings.HasPrefix(route.Path, "/") {
-			return PluginConfig{}, fmt.Errorf("sidecar config: route path must be absolute")
-		}
-		if route.MASID == "" || route.SourceAgentID == "" || route.DestinationAgentID == "" || route.Protocol == "" || route.ItemKind == "" || route.OperatingModel == "" {
-			return PluginConfig{}, fmt.Errorf("sidecar config: complete CF and audit metadata is required for %q", route.Path)
-		}
-		if _, duplicate := seen[route.Path]; duplicate {
-			return PluginConfig{}, fmt.Errorf("sidecar config: duplicate route %q", route.Path)
-		}
-		seen[route.Path] = struct{}{}
+		return PluginReference{}, fmt.Errorf("sidecar config: direction must be inbound or outbound")
 	}
 	return cfg, nil
 }
 
-func (c PluginConfig) Resolve(requestPath string) (mediation.Metadata, bool) {
+func ReadRouteTable(path, direction string) (RouteTable, error) {
+	if direction != "inbound" && direction != "outbound" {
+		return RouteTable{}, fmt.Errorf("sidecar config: direction must be inbound or outbound")
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return RouteTable{}, fmt.Errorf("sidecar config: read spec %q: %w", path, err)
+	}
+	var spec SidecarSpec
+	if err := yaml.UnmarshalStrict(raw, &spec); err != nil {
+		return RouteTable{}, fmt.Errorf("sidecar config: parse spec %q: %w", path, err)
+	}
+	if spec.Mediation == nil {
+		return RouteTable{}, fmt.Errorf("sidecar config: mediation is required")
+	}
+	selected := spec.Mediation.Inbound
+	if direction == "outbound" {
+		selected = spec.Mediation.Outbound
+	}
+	if selected == nil || selected.Routes == nil {
+		return RouteTable{}, fmt.Errorf("sidecar config: %s routes are required", direction)
+	}
+	table := RouteTable{Direction: direction, Routes: selected.Routes}
+	if err := table.validate(); err != nil {
+		return RouteTable{}, err
+	}
+	return table, nil
+}
+
+func (c RouteTable) validate() error {
+	seen := make(map[string]struct{}, len(c.Routes))
+	for _, route := range c.Routes {
+		if route.Path == "" || !strings.HasPrefix(route.Path, "/") {
+			return fmt.Errorf("sidecar config: route path must be absolute")
+		}
+		if route.MASID == "" || route.SourceAgentID == "" || route.DestinationAgentID == "" || route.Protocol == "" || route.ItemKind == "" || route.OperatingModel == "" {
+			return fmt.Errorf("sidecar config: complete CF and audit metadata is required for %q", route.Path)
+		}
+		if _, duplicate := seen[route.Path]; duplicate {
+			return fmt.Errorf("sidecar config: duplicate route %q", route.Path)
+		}
+		seen[route.Path] = struct{}{}
+	}
+	return nil
+}
+
+func (c RouteTable) Resolve(requestPath string) (mediation.Metadata, bool) {
 	path, _, _ := strings.Cut(requestPath, "?")
 	for _, route := range c.Routes {
 		if route.Path == path {

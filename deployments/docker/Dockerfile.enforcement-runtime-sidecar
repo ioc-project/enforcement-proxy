@@ -1,0 +1,15 @@
+# Local-development sidecar build. The `cfn` additional build context is a
+# checkout of ioc-scale-cfn-svc; the replacement exists only in this image.
+FROM golang:1.25.9-bookworm AS build
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential && rm -rf /var/lib/apt/lists/*
+WORKDIR /src
+COPY --from=cfn . /src/ioc-scale-cfn-svc
+COPY backend ./backend
+WORKDIR /src/backend/cmd/ioc-sidecar-core
+RUN go mod edit -replace github.com/cisco-eti/ioc-scale-cfn-svc=/src/ioc-scale-cfn-svc && \
+    go mod download
+RUN CGO_ENABLED=1 GOOS=linux go build -tags envoy -buildmode=c-shared -o /out/ioc_sidecar_core.so .
+
+FROM debian:bookworm-slim
+COPY --from=build /out/ioc_sidecar_core.so /ioc_sidecar_core.so
+CMD ["/bin/sh", "-c", "mkdir -p /etc/sidecar/plugins && cp /ioc_sidecar_core.so /etc/sidecar/plugins/ioc_sidecar_core.so"]

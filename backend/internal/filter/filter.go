@@ -34,7 +34,7 @@ type Callbacks interface {
 }
 
 type Config struct {
-	Routes       sidecar.PluginConfig
+	Routes       sidecar.RouteTable
 	Mediation    mediation.Service
 	MaxBodyBytes int
 }
@@ -50,6 +50,7 @@ type HTTPFilter struct {
 	body        []byte
 	decision    mediation.Decision
 	decisionMu  sync.Mutex
+	started     bool
 	completed   bool
 }
 
@@ -68,8 +69,7 @@ func (f *HTTPFilter) DecodeHeaders(headers HeaderMap, endStream bool) Status {
 	f.traceID = ensureTraceparent(headers)
 	f.contentType = headers.Get("content-type")
 	if endStream {
-		go f.mediate()
-		return Running
+		return f.startMediation()
 	}
 	return StopAndBuffer
 }
@@ -79,15 +79,43 @@ func (f *HTTPFilter) DecodeData(body []byte, endStream bool) Status {
 		return Continue
 	}
 	if len(f.body)+len(body) > f.cfg.MaxBodyBytes {
-		go f.callbacks.SendLocalReply(413, "mediated request body too large\n")
+		if f.start() {
+			go f.callbacks.SendLocalReply(413, "mediated request body too large\n")
+		}
 		return Running
 	}
 	f.body = append(f.body, body...)
 	if !endStream {
 		return StopAndBuffer
 	}
-	go f.mediate()
+	return f.startMediation()
+}
+
+// DecodeTrailers completes a buffered request that has no final data frame.
+// Envoy delivers this callback instead of DecodeData(..., true) for requests
+// whose body is followed by trailers.
+func (f *HTTPFilter) DecodeTrailers() Status {
+	if !f.configured {
+		return Continue
+	}
+	return f.startMediation()
+}
+
+func (f *HTTPFilter) startMediation() Status {
+	if f.start() {
+		go f.mediate()
+	}
 	return Running
+}
+
+func (f *HTTPFilter) start() bool {
+	f.decisionMu.Lock()
+	defer f.decisionMu.Unlock()
+	if f.started {
+		return false
+	}
+	f.started = true
+	return true
 }
 
 func (f *HTTPFilter) EncodeHeaders(endStream bool) Status {

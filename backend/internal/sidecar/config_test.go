@@ -1,32 +1,92 @@
 package sidecar
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 )
 
-func TestParsePluginConfigResolvesOnlyExactConfiguredPath(t *testing.T) {
-	cfg, err := ParsePluginConfig([]byte(`{"direction":"outbound","routes":[{"path":"/v1/chat","mas_id":"mas","source_agent_id":"source","destination_agent_id":"destination","protocol":"http","item_kind":"http","operating_model":"black-box"}]}`))
+func TestReadRouteTableSelectsOnlyRequestedDirection(t *testing.T) {
+	path := writeSidecarSpec(t, `
+mediation:
+  inbound:
+    routes:
+      - path: /inbound
+        mas_id: inbound-mas
+        source_agent_id: source
+        destination_agent_id: destination
+        protocol: http
+        item_kind: http
+        operating_model: black-box
+  outbound:
+    routes:
+      - path: /outbound
+        mas_id: outbound-mas
+        source_agent_id: source
+        destination_agent_id: destination
+        protocol: http
+        item_kind: http
+        operating_model: black-box
+`)
+	cfg, err := ReadRouteTable(path, "outbound")
 	if err != nil {
 		t.Fatal(err)
 	}
-	metadata, ok := cfg.Resolve("/v1/chat?stream=true")
-	if !ok || metadata.MASID != "mas" || metadata.DestinationAgentID != "destination" {
+	metadata, ok := cfg.Resolve("/outbound?stream=true")
+	if !ok || metadata.MASID != "outbound-mas" || metadata.DestinationAgentID != "destination" {
 		t.Fatalf("metadata=%#v configured=%t", metadata, ok)
 	}
-	if _, ok := cfg.Resolve("/v1/chat/completions"); ok {
-		t.Fatal("prefix path must not be mediated")
+	if _, ok := cfg.Resolve("/inbound"); ok {
+		t.Fatal("route from another direction must not be mediated")
 	}
 }
 
-func TestParsePluginConfigRejectsInvalidDirectionAndRouteMetadata(t *testing.T) {
-	for _, raw := range [][]byte{
-		[]byte(`{"direction":"both","routes":[]}`),
-		[]byte(`{"direction":"inbound","routes":[{"path":"/v1/chat"}]}`),
+func TestReadRouteTableRejectsMissingInvalidAndDuplicateRoutes(t *testing.T) {
+	if _, err := ReadRouteTable(filepath.Join(t.TempDir(), "missing.yaml"), "inbound"); err == nil {
+		t.Fatal("expected missing spec to fail")
+	}
+	for _, spec := range []string{
+		`not: [valid`,
+		`mediation: { inbound: { routes: [{ path: invalid }] } }`,
+		`mediation: { inbound: { routes: [{ path: /same, mas_id: mas, source_agent_id: source, destination_agent_id: destination, protocol: http, item_kind: http, operating_model: black-box }, { path: /same, mas_id: mas, source_agent_id: source, destination_agent_id: destination, protocol: http, item_kind: http, operating_model: black-box }] } }`,
 	} {
-		if _, err := ParsePluginConfig(raw); err == nil {
-			t.Fatalf("expected invalid config for %s", raw)
+		if _, err := ReadRouteTable(writeSidecarSpec(t, spec), "inbound"); err == nil {
+			t.Fatalf("expected invalid spec to fail: %s", spec)
 		}
 	}
+	if _, err := ReadRouteTable(writeSidecarSpec(t, `mediation: { inbound: { routes: [] } }`), "both"); err == nil {
+		t.Fatal("expected invalid direction to fail")
+	}
+}
+
+func TestReadRouteTableAllowsNoRoutesForDirection(t *testing.T) {
+	cfg, err := ReadRouteTable(writeSidecarSpec(t, `mediation: { inbound: { routes: [] }, outbound: { routes: [] } }`), "inbound")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := cfg.Resolve("/not-configured"); ok {
+		t.Fatal("empty route table must bypass")
+	}
+}
+
+func TestReadRouteTableRejectsUnknownFieldsAndMissingSelectedDirection(t *testing.T) {
+	for _, spec := range []string{
+		`mediaton: { inbound: { routes: [] } }`,
+		`mediation: { inbound: { routes: [] } }`,
+	} {
+		if _, err := ReadRouteTable(writeSidecarSpec(t, spec), "outbound"); err == nil {
+			t.Fatalf("expected invalid spec to fail: %s", spec)
+		}
+	}
+}
+
+func writeSidecarSpec(t *testing.T, content string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "sidecar-spec.yaml")
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
 }
 
 func TestRuntimeConfigRequiresExplicitLimitsAndRedactors(t *testing.T) {

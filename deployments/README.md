@@ -12,6 +12,46 @@ and `ioc-proxy-controller`, exposing audit gRPC on `8081` and its read-only gate
 It never starts, configures or simulates CF. Building the local image needs an SSH agent authorised
 for the private CF Go module (`SSH_AUTH_SOCK` must be available to Docker BuildKit).
 
+## Enforcement runtime Compose (opt-in)
+
+[`compose/enforcement-runtime/compose.yaml`](compose/enforcement-runtime/compose.yaml) starts the
+complete local enforcement-proxy runtime: its PostgreSQL audit store, read-only AuditRecord BFF,
+the Envoy Go filter installer, Envoy, and a deliberately small HTTP upstream used only to demonstrate
+forwarding. It attaches Envoy to the Docker network containing the externally running CF endpoint; it
+does **not** create, configure, or mock CF, MAS identities, or Cognition Engines.
+
+Start the CF deployment independently. Then create the runtime environment and the deployment-owned
+sidecar route specification. Populate the latter with the real MAS and agent IDs provisioned through
+the CF management plane:
+
+```bash
+cp compose/enforcement-runtime/integration.env.sample compose/enforcement-runtime/integration.env
+cp compose/enforcement-runtime/sidecar-spec.yaml.sample compose/enforcement-runtime/sidecar-spec.yaml
+# edit both local files
+make enforcement-runtime-up
+```
+
+The command uses the configured or already-built `CONTROLLER_IMAGE` and
+`SIDECAR_IMAGE`. To build those images as part of startup, opt in explicitly.
+This development build uses the sibling local `ioc-scale-cfn-svc` checkout for
+the CF Go contract, so it needs neither an SSH agent nor a GitHub token:
+
+```bash
+RUNTIME_BUILD=1 make enforcement-runtime-up
+```
+
+Run `make enforcement-runtime-down` to stop only the proxy runtime containers,
+preserving the external CF deployment. Use `make enforcement-runtime-config` to
+render and inspect the Compose configuration without starting any containers.
+
+The integration mediates only routes in the local `sidecar-spec.yaml`; every other path bypasses
+mediation. This follows the `ioc-proxy` sidecar pattern: Envoy supplies direction and the filter reads
+the deployment-owned spec at `/etc/sidecar/sidecar-spec.yaml`. The current local CF image serves
+plaintext gRPC, so `CF_ENFORCEMENT_ALLOW_PLAINTEXT=true` is explicit in the sample only for that
+development setup; TLS stays the client default. The Envoy filter gets only the four CF references —
+MAS ID, source-agent ID, destination-agent ID and trace ID — while captured body data is
+redacted/truncated and stored solely in the local audit database.
+
 ## Role
 
 - **The AgentBridge's deployment and SLIM control-plane configuration** — the **first** packaging

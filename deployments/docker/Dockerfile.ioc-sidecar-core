@@ -5,6 +5,7 @@ FROM golang:1.25.9-bookworm AS build
 RUN apt-get update && apt-get install -y --no-install-recommends git openssh-client build-essential && rm -rf /var/lib/apt/lists/*
 ENV GOPRIVATE=github.com/cisco-eti/* GONOSUMDB=github.com/cisco-eti/*
 RUN git config --global url."git@github.com:".insteadOf "https://github.com/"
+RUN mkdir -p -m 0700 /root/.ssh && ssh-keyscan github.com >> /root/.ssh/known_hosts
 WORKDIR /src
 COPY backend ./backend
 WORKDIR /src/backend/cmd/ioc-sidecar-core

@@ -1,0 +1,14 @@
+# Copy to sidecar-spec.yaml and configure only routes that should be mediated.
+# The filter receives one direction from Envoy and reads the matching table.
+mediation:
+  inbound:
+    routes:
+      - path: /replace-with-exact-path
+        mas_id: REPLACE_WITH_MAS_ID
+        source_agent_id: REPLACE_WITH_SOURCE_AGENT_ID
+        destination_agent_id: REPLACE_WITH_DESTINATION_AGENT_ID
+        protocol: http
+        item_kind: http
+        operating_model: black-box
+  outbound:
+    routes: []

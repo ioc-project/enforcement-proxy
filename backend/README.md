@@ -23,6 +23,8 @@ DB_PASSWORD=... make run-dev-controller
 
 `ioc-sidecar-core` is an Envoy shared library rather than a standalone server, so use
 `make sidecar-build` to build it. Runtime Envoy integration remains a separate validation concern.
+For an opt-in local Envoy plus real-CF validation, see
+[`../deployments/README.md`](../deployments/README.md#enforcement-runtime-compose-opt-in).
 
 ## Role
 
@@ -30,11 +32,8 @@ DB_PASSWORD=... make run-dev-controller
   HTTP paths: buffer each item, submit it to the Enforcing CF APIs, and **apply the returned `Disposition`**
   (`allow` / `block`; `modify` / `inject` deferred by
   [ADR 0013](../docs/decisions/0013-allow-block-first-modify-and-inject-deferred.md)). Runs as an
-  Envoy Go HTTP filter (`.so`) — the **Envoy filter adapter** — or
-  as a standalone reverse proxy, the latter both for local development and, wrapped in
-  a PID-1 process supervisor, as the **container-supervisor flavor**'s entrypoint. *Read "a standalone
-  **Go** reverse proxy" until 2026-08-31: the supervisor's data-plane language was never decided, its
-  observation prototype is Rust, and the runtime question is open on `-02j.3`.*
+  Envoy Go HTTP filter (`.so`) — the **Envoy filter adapter**. The container-supervisor flavor
+  remains target architecture; its data-plane runtime is not implemented here.
 
   Since [ADR 0021](../docs/decisions/0021-the-mediation-adapter-is-the-only-per-flavor-component.md)
   the **mediation adapter is the only per-flavor component**, so this core is shared by every flavor —

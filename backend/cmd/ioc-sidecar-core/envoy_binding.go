@@ -50,6 +50,10 @@ func (configParser) Parse(any *anypb.Any, _ envoyapi.ConfigCallbackHandler) (int
 	if err != nil {
 		return nil, err
 	}
+	routes, err := sidecar.ReadRouteTable(plugin.SpecPath, plugin.Direction)
+	if err != nil {
+		return nil, err
+	}
 	runtime, err := sidecar.RuntimeConfigFromEnv(os.Getenv)
 	if err != nil {
 		return nil, err
@@ -68,7 +72,7 @@ func (configParser) Parse(any *anypb.Any, _ envoyapi.ConfigCallbackHandler) (int
 		return nil, err
 	}
 	return &parsedConfig{
-		filterConfig: filter.Config{Routes: plugin, MaxBodyBytes: runtime.MaxMediatedBodyBytes, Mediation: mediationService(client, store, runtime.Capture)},
+		filterConfig: filter.Config{Routes: routes, MaxBodyBytes: runtime.MaxMediatedBodyBytes, Mediation: mediationService(client, store, runtime.Capture)},
 		resources:    &configResources{client: client, database: database},
 	}, nil
 }
@@ -95,8 +99,8 @@ func (f *streamFilter) DecodeHeaders(headers envoyapi.RequestHeaderMap, endStrea
 func (f *streamFilter) DecodeData(buffer envoyapi.BufferInstance, endStream bool) envoyapi.StatusType {
 	return envoyStatus(f.inner.DecodeData([]byte(buffer.String()), endStream))
 }
-func (*streamFilter) DecodeTrailers(envoyapi.RequestTrailerMap) envoyapi.StatusType {
-	return envoyapi.Continue
+func (f *streamFilter) DecodeTrailers(envoyapi.RequestTrailerMap) envoyapi.StatusType {
+	return envoyStatus(f.inner.DecodeTrailers())
 }
 func (f *streamFilter) EncodeHeaders(_ envoyapi.ResponseHeaderMap, endStream bool) envoyapi.StatusType {
 	return envoyStatus(f.inner.EncodeHeaders(endStream))

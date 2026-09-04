@@ -26,6 +26,7 @@ require (
 	google.golang.org/grpc v1.80.0 // indirect
 	gorm.io/driver/postgres v1.6.0 // indirect
 	gorm.io/gorm v1.30.1 // indirect
+	sigs.k8s.io/yaml v1.4.0 // indirect
 )
 
 replace github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend => ../..
