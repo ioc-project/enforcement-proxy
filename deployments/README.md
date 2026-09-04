@@ -2,15 +2,8 @@
 
 Everything needed to deploy the enforcement proxy stack to a cluster.
 
-> **Status:** the reproducible backend builder and local audit Compose foundation are present.
+> **Status:** the reproducible backend builder and opt-in local enforcement runtime Compose are present.
 > Cluster charts and flavor-specific manifests remain target architecture.
-
-## Local foundation
-
-[`compose/enforcement-foundation.yaml`](compose/enforcement-foundation.yaml) starts only PostgreSQL
-and `ioc-proxy-controller`, exposing audit gRPC on `8081` and its read-only gateway on `8082`.
-It never starts, configures or simulates CF. Building the local image needs an SSH agent authorised
-for the private CF Go module (`SSH_AUTH_SOCK` must be available to Docker BuildKit).
 
 ## Enforcement runtime Compose (opt-in)
 

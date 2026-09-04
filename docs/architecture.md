@@ -964,7 +964,7 @@ manifests"* status the page carried until 2026-08-31, which stopped being true o
 What runs today:
 
 - A build system — a Go module under `backend/`, a `Makefile` (`build`, `test`, `proto-generate`,
-  `run-dev`), buf-based proto codegen, and a Docker/Compose foundation under `deployments/`.
+  `enforcement-proxy-runtime-up`), buf-based proto codegen, and a Docker/Compose runtime under `deployments/`.
 - `ioc-proxy-controller`, a read-only audit BFF: gRPC plus an HTTP gateway, backed by PostgreSQL.
 - `pkg/cfenforcement` and `internal/core/enforcement` — reusable client and service modules against
   CF's published Enforcement API, covering the reference-only `allow`/`block` decision lookup.

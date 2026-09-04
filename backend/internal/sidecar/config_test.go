@@ -92,7 +92,7 @@ func writeSidecarSpec(t *testing.T, content string) string {
 func TestRuntimeConfigRequiresExplicitLimitsAndRedactors(t *testing.T) {
 	base := map[string]string{
 		"CF_ENFORCEMENT_ADDRESS":  "cf.example:443",
-		"IOC_REQUEST_STORE_DSN":   "postgres://test",
+		"DB_HOST":                 "postgres",
 		"MAX_MEDIATED_BODY_BYTES": "1024",
 		"AUDIT_CAPTURE_MAX_BYTES": "512",
 		"AUDIT_REDACT_PATTERNS":   `["secret=[^&]+"]`,

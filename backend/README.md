@@ -14,16 +14,8 @@ continues to own only PostgreSQL-backed AuditRecord queries.
 
 ## Local development
 
-For a native controller loop, start PostgreSQL in one terminal and run the controller in another:
-
-```bash
-make run-dev-postgres
-DB_PASSWORD=... make run-dev-controller
-```
-
 `ioc-sidecar-core` is an Envoy shared library rather than a standalone server, so use
-`make sidecar-build` to build it. Runtime Envoy integration remains a separate validation concern.
-For an opt-in local Envoy plus real-CF validation, see
+`make sidecar-build` to build it. For an opt-in local Envoy plus real-CF validation, see
 [`../deployments/README.md`](../deployments/README.md#enforcement-runtime-compose-opt-in).
 
 ## Role

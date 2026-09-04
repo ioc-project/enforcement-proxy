@@ -240,7 +240,7 @@ make build            # cd backend && go build ./...
 make test             # cd backend && go test ./...
 make proto-generate   # buf codegen via scripts/proto-generate.sh
 make docs-beads-check # docs/Beads consistency — links, anchors, TOME headings, JSONL shape
-make run-dev          # Compose: PostgreSQL + the ioc-proxy-controller audit BFF
+make enforcement-proxy-runtime-config # Render the opt-in local enforcement runtime
 ```
 
 **What exists is narrow.** A Go module under `backend/`, the `ioc-proxy-controller` audit BFF (gRPC

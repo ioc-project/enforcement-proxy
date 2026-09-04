@@ -9,14 +9,11 @@ from pathlib import Path
 
 
 class DevCommandsTest(unittest.TestCase):
-    def test_makefile_exposes_native_controller_and_postgres_targets(self):
+    def test_makefile_exposes_only_the_current_runtime_targets(self):
         makefile = (Path(__file__).parents[1] / "Makefile").read_text(encoding="utf-8")
 
-        self.assertIn("run-dev-postgres:", makefile)
-        self.assertIn("docker compose -f deployments/compose/enforcement-foundation.yaml up postgres", makefile)
-        self.assertIn("run-dev-controller:", makefile)
-        self.assertIn("go run ./cmd/ioc-proxy-controller/", makefile)
-        self.assertNotIn("run-dev-enforcement-runtime:", makefile)
+        self.assertNotIn("enforcement-foundation.yaml", makefile)
+        self.assertNotIn("run-dev:", makefile)
         self.assertNotIn("envoy-e2e:", makefile)
         self.assertNotIn("envoy-e2e-mocked:", makefile)
 
@@ -83,12 +80,16 @@ class DevCommandsTest(unittest.TestCase):
                 redacted = pattern.sub("[REDACTED]", redacted)
             self.assertNotIn("secret", redacted)
 
-    def test_enforcement_proxy_runtime_sample_derives_local_audit_dsn_from_password(self):
+    def test_enforcement_proxy_runtime_sample_uses_standard_database_variables(self):
         root = Path(__file__).parents[1]
         sample = (root / "deployments" / "compose" / "enforcement-proxy-runtime" / "integration.env.sample").read_text(encoding="utf-8")
 
-        self.assertNotIn("REPLACE_ME", sample)
-        self.assertIn("IOC_REQUEST_STORE_DSN=postgres://postgres:${IOC_DEV_POSTGRES_PASSWORD}@postgres:5432/ioc_enforcement_proxy?sslmode=disable", sample)
+        self.assertNotIn("IOC_REQUEST_STORE_DSN", sample)
+        self.assertIn("DB_HOST=postgres", sample)
+        self.assertIn("DB_PORT=5432", sample)
+        self.assertIn("DB_USERNAME=postgres", sample)
+        self.assertIn("DB_NAME=ioc_enforcement_proxy", sample)
+        self.assertIn("DB_PASSWORD=", sample)
 
     def test_enforcement_proxy_runtime_builds_against_the_local_cf_checkout(self):
         root = Path(__file__).parents[1]

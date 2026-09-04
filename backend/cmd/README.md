@@ -27,6 +27,6 @@ source of the decision. The propagator carries trace context and applies nothing
 [ADR 0001](../../docs/decisions/0001-mediation-and-disposition-at-the-mas-boundary.md) and
 [ADR 0009](../../docs/decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md).
 
-For native controller development, start PostgreSQL with `make run-dev-postgres`, then run
-`DB_PASSWORD=... make run-dev-controller`. The sidecar is a shared library, so it is built through
-`make sidecar-build` rather than `go run`.
+The sidecar is a shared library, so it is built through `make sidecar-build` rather than `go run`.
+For the local controller, PostgreSQL and Envoy runtime, use the opt-in commands documented in
+[`../../deployments/README.md`](../../deployments/README.md#enforcement-runtime-compose-opt-in).

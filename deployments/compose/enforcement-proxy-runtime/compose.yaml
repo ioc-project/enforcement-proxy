@@ -4,11 +4,12 @@ name: enforcement-proxy-runtime
 
 services:
   postgres:
+    container_name: enforcement-proxy-runtime-postgres
     image: postgres:17-alpine
     environment:
       POSTGRES_DB: ioc_enforcement_proxy
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${IOC_DEV_POSTGRES_PASSWORD:?set IOC_DEV_POSTGRES_PASSWORD in the local integration env file}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in the local integration env file}
     ports:
       - "127.0.0.1:${ENFORCEMENT_POSTGRES_PORT:-5432}:5432"
     healthcheck:
@@ -20,6 +21,7 @@ services:
       - postgres:/var/lib/postgresql/data
 
   controller:
+    container_name: enforcement-proxy-runtime-controller
     image: ${CONTROLLER_IMAGE:-ioc-enforcement-proxy-controller:dev}
     build:
       context: ../../..
@@ -33,7 +35,7 @@ services:
       DB_HOST: postgres
       DB_PORT: "5432"
       DB_USERNAME: postgres
-      DB_PASSWORD: ${IOC_DEV_POSTGRES_PASSWORD:?set IOC_DEV_POSTGRES_PASSWORD in the local integration env file}
+      DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in the local integration env file}
       DB_NAME: ioc_enforcement_proxy
       BFF_GRPC_ADDRESS: :8081
       BFF_HTTP_ADDRESS: :8082
@@ -42,6 +44,7 @@ services:
       - "127.0.0.1:${BFF_HTTP_PORT:-8082}:8082"
 
   sidecar-installer:
+    container_name: enforcement-proxy-runtime-sidecar-installer
     image: ${SIDECAR_IMAGE:-ioc-sidecar-core:dev}
     build:
       context: ../../..
@@ -52,11 +55,13 @@ services:
       - sidecar-plugin:/etc/sidecar/plugins
 
   upstream:
+    container_name: enforcement-proxy-runtime-upstream
     image: nginx:alpine
     volumes:
       - ./upstream-nginx.conf:/etc/nginx/nginx.conf:ro
 
   envoy:
+    container_name: enforcement-proxy-runtime-envoy
     image: envoyproxy/envoy:contrib-v1.38.0
     restart: on-failure
     depends_on:
@@ -70,7 +75,11 @@ services:
       CF_ENFORCEMENT_ADDRESS: ${CF_ENFORCEMENT_ADDRESS:?set the external CF address in the local integration env file}
       CF_ENFORCEMENT_TIMEOUT: ${CF_ENFORCEMENT_TIMEOUT:-2s}
       CF_ENFORCEMENT_ALLOW_PLAINTEXT: ${CF_ENFORCEMENT_ALLOW_PLAINTEXT:?set explicitly for the configured CF endpoint}
-      IOC_REQUEST_STORE_DSN: ${IOC_REQUEST_STORE_DSN:?set the PostgreSQL DSN for sidecar audit persistence}
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_USERNAME: postgres
+      DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in the local integration env file}
+      DB_NAME: ioc_enforcement_proxy
       MAX_MEDIATED_BODY_BYTES: ${MAX_MEDIATED_BODY_BYTES:?set a positive body limit}
       AUDIT_CAPTURE_MAX_BYTES: ${AUDIT_CAPTURE_MAX_BYTES:?set a positive audit capture limit}
       AUDIT_REDACT_PATTERNS: ${AUDIT_REDACT_PATTERNS:?set a non-empty JSON array, or []}
