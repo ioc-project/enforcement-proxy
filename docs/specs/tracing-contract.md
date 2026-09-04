@@ -54,7 +54,16 @@ Both operating models terminate at this contract
 | Operating model | Who produces the trace | How it reaches CF ingestion |
 |---|---|---|
 | **White-box** | the instrumented MAS application, via an OpenTelemetry-based SDK | OTel spans mapped onto `TraceItem` — the mapping point is open (`ioc-scaling-enforcement-proxy-4hf`) |
-| **Black-box** | the proxy itself, via the eBPF propagator, the Envoy HTTP filter, the Wasm `traceparent` injector, or Cilium | emitted natively as `TraceItem` |
+| **Black-box** | the proxy itself, via the **Envoy HTTP filter and the Wasm `traceparent` injector** — plus Cilium-native flow visibility on that flavor | emitted natively as `TraceItem` |
+
+*Corrected 2026-09-04: the black-box row read "via **the eBPF propagator**, the Envoy HTTP filter, the
+Wasm `traceparent` injector, or Cilium". Since
+[decision 0018](../decisions/0018-the-proxy-is-a-passive-consumer-of-ebpf-signal.md) (2026-08-28) the
+proxy ships **no privileged eBPF loader** and only* consumes *eBPF-derived signal, and propagation —
+writing trace context into traffic that does not carry it — requires a loaded program with no passive
+form. So black-box propagation is carried by the Envoy filter and the Wasm injector **alone**, which
+[`traffic-paths.md`](traffic-paths.md) has stated correctly since that date. eBPF may still enrich
+process discovery where a cluster produces the signal; it never carries this path.*
 
 Neither path carries a disposition. These components propagate and observe; the decision comes over
 the Enforcement contract ([decision 0001](../decisions/0001-mediation-and-disposition-at-the-mas-boundary.md)).

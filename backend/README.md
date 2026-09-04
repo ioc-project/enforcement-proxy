@@ -45,11 +45,22 @@ connect to CF; neither is currently composed into a runtime process.
 **The proxy applies; it does not judge.** Exactly one component applies exactly one
 `Disposition` per mediated item, and that disposition comes from a Cognition Engine over
 the Enforcing CF APIs — never from the proxy itself. `modify` and `inject` are
-first-class outcomes alongside `allow` and `block`; on HTTP paths a `block` is enacted as
-an Envoy local `403`.
+first-class outcomes of the **target** architecture alongside `allow` and `block`, but are **deferred
+out of the initial delivery**, which targets `allow` and `block`
+([ADR 0013](../docs/decisions/0013-allow-block-first-modify-and-inject-deferred.md)) — a build that
+receives one it cannot apply must **fail explicitly**, never downgrade. On HTTP paths a `block` is
+enacted as an Envoy local `403`; on SLIM, the transport-native forms in
+[`../docs/specs/slim-mediation.md`](../docs/specs/slim-mediation.md).
 
-eBPF, the Envoy filters, and the Wasm injector carry **black-box trace propagation into
-CF ingestion**. They do not apply a disposition. See
+The **Envoy filters and the Wasm injector** carry **black-box trace propagation into CF ingestion**.
+They do not apply a disposition. *Corrected 2026-09-04: this sentence began "eBPF, the Envoy filters,
+and the Wasm injector carry…". Since
+[ADR 0018](../docs/decisions/0018-the-proxy-is-a-passive-consumer-of-ebpf-signal.md) the proxy ships
+**no privileged eBPF loader** and only consumes eBPF signal others produce, so propagation is carried
+by Envoy + Wasm **alone**. And since
+[ADR 0024](../docs/decisions/0024-tracing-leaves-december-the-audit-record-is-the-evidence.md) the
+whole tracing workstream is unscheduled — December carries the Enforcement contract only, with the
+audit record as its sole evidence surface.* See
 [ADR 0001](../docs/decisions/0001-mediation-and-disposition-at-the-mas-boundary.md),
 [ADR 0009](../docs/decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md),
 and [`../docs/specs/enforcement-rules.md`](../docs/specs/enforcement-rules.md).
@@ -64,8 +75,8 @@ The proxy has **two outbound contracts and no fabric read path** — see
 | [`api/`](api/README.md) | Protobuf/gRPC + grpc-gateway (REST) contracts and generated stubs; REST client SDK. |
 | [`cmd/`](cmd/README.md) | Implemented audit BFF; proxy/sidecar commands remain target architecture. |
 | [`internal/`](internal/README.md) | Implemented audit/BFF/enforcement modules; filter, standalone data plane and Kubernetes controllers remain target architecture. |
-| [`pkg/`](pkg/README.md) | Public/reusable packages: the `ioc.cf.enforcement.v1` gRPC client, eBPF loader, shared infra. |
-| [`bpf/`](bpf/README.md) | eBPF C sources for trace-context propagation and process discovery — the black-box trace path (read-only tree; applies no disposition). |
+| [`pkg/`](pkg/README.md) | Public/reusable packages: the `ioc.cf.enforcement.v1` gRPC client (consumed from CF's pinned `ioc-scale-cfn-svc` module, not defined here) and shared infra. *No eBPF loader — the proxy ships none (ADR 0018).* |
+| [`bpf/`](bpf/README.md) | eBPF C sources, **structure only and superseded** — the proxy loads no eBPF (ADR 0018) and propagation is Envoy + Wasm. Applies no disposition, and has **no mediation adapter**. |
 
 ## Tech direction (from legacy)
 

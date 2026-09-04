@@ -10,9 +10,18 @@ mechanism; the decision belongs to a Cognition Engine
 For every mediated item:
 
 1. **Mediate** — be in the path and **buffer** the L9 message or tool call, so the whole item is
-   available before it takes effect. On the default flavor this is the Envoy Go HTTP filter
-   buffering the body; buffering is what makes `modify` possible, and it is where the live-path
-   latency budget is spent.
+   available before it takes effect. Buffering is what makes `modify` possible at all. **What it
+   costs depends on the transport, and the default flavor is the cheap case.** *Corrected 2026-09-04:
+   this step read "On the default flavor this is the Envoy Go HTTP filter buffering the body… it is
+   where the live-path latency budget is spent" — which described the **sidecar + Envoy** flavor after
+   [decision 0023](../decisions/0023-the-agentbridge-is-the-default-flavor.md) had made the
+   **AgentBridge** the default, and the AgentBridge is the one flavor with no Envoy filter at all.*
+   - **On HTTP flavors** (sidecar + Envoy, supervisor, SDK): the Envoy Go HTTP filter — or the
+     equivalent adapter — buffers the body, and that is where a real share of the live-path latency
+     budget is spent.
+   - **On the AgentBridge (the default):** a SLIM message is already a discrete unit, so there is no
+     body to stream and buffering **costs nothing**. The live-path budget is the **CF round trip
+     alone** ([`slim-mediation.md`](slim-mediation.md)).
 2. **Submit** through the Enforcing CF APIs. Since
    [decision 0011](../decisions/0011-enforcement-submit-is-reference-only-blocking-and-proto-first.md)
    the submit is **reference-only** — workspace, MAS, source and destination agent, and trace ID —

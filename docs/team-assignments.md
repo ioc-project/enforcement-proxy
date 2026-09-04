@@ -13,8 +13,8 @@ for people leadership, coaching, and development.
 
 | Name | Function | Assignment | Responsibilities |
 | --- | --- | --- | --- |
-| Jean Diaconu | Engineering | Lead | **All global architecture decisions** and what becomes a tracked ADR in [`decisions/`](decisions/README.md); the [charter](charter.md); alignment with the **CF** T3. **Two of the three December flavors, including the lead one:** the **AgentBridge** — **the default flavor** since [decision 0023](decisions/0023-the-agentbridge-is-the-default-flavor.md) and December's lead deliverable — including terminating MLS at the enforcement domain, the optional **containment layer** ([decision 0022](decisions/0022-an-optional-containment-layer-beside-the-agentbridge.md)), and the **AGNTCY** relationship (`P9`, `P10`, our only counterparty outside the IoC portfolio — now gating the lead deliverable rather than the third of three). Plus the **sidecar + Envoy filter**, serving Kubernetes as the primary production substrate, and the shared core (`qmp`). Also the **eBPF black-box trace path** (`15c.1`) and its integration into the injected flavor (`9xf.1`). Both CF contracts as **architecture reviewer**, co-owned with Rafael. |
-| Corentin Passeron | Engineering | Member | **The container supervisor flavor** — December flavor 2 of 3, the no-Kubernetes production path — plus the **Cilium flavor** (January follow-on), **the Kubernetes control plane and operator** (`9xf`: discovery, sidecar injection, the aggregator API), and **deployment tooling and packaging across every flavor**. **All L9 work and the L9 relationship**: L9 semantic enforcement, what L9 semantics we enforce, schema-churn containment, and alignment with the **L9** T3. |
+| Jean Diaconu | Engineering | Lead | **All global architecture decisions** and what becomes a tracked ADR in [`decisions/`](decisions/README.md); the [charter](charter.md); alignment with the **CF** T3. **Two of the three December flavors, including the lead one:** the **AgentBridge** — **the default flavor** since [decision 0023](decisions/0023-the-agentbridge-is-the-default-flavor.md) and December's lead deliverable — including terminating MLS at the enforcement domain, the optional **containment layer** ([decision 0022](decisions/0022-an-optional-containment-layer-beside-the-agentbridge.md)), and the **AGNTCY** relationship (`P9`, `P10`, our only counterparty outside the IoC portfolio — now gating the lead deliverable rather than the third of three). Plus the **sidecar + Envoy filter**, serving Kubernetes as the primary production substrate, and the shared core (`qmp`). *Corrected 2026-09-04: this cell also assigned the "**eBPF black-box trace path** (`15c.1`) and its integration into the injected flavor (`9xf.1`)" as if both were December work. Neither is: [decision 0018](decisions/0018-the-proxy-is-a-passive-consumer-of-ebpf-signal.md) removed the eBPF trace path from December — the proxy ships no loader and propagation has no passive form, so `15c.1` is undated passive **consumption** — and [decision 0024](decisions/0024-tracing-leaves-december-the-audit-record-is-the-evidence.md) took the whole tracing workstream out, undating `9xf.1`. Both remain his, with no date.* Also the **AGNTCY** relationship's third edge, `P11` ([decision 0026](decisions/0026-the-agentbridge-has-two-mediation-modes.md)), alongside `P9` and `P10`. Both CF contracts as **architecture reviewer**, co-owned with Rafael — noting that `ioc.cf.enforcement.v1` was **published by CF** on 2026-08-21 and is already vendored, so that role is now review of a shipped `v1` and its field gaps rather than of a draft ([`dependencies.md`](dependencies.md) P3). |
+| Corentin Passeron | Engineering | Member | **The container supervisor flavor** — December flavor **3 of 3** *(read "2 of 3" until 2026-09-04; [decision 0023](decisions/0023-the-agentbridge-is-the-default-flavor.md) re-ordered the December set on 2026-08-31 and this cell was not updated — [`roadmap.md`](roadmap.md) has carried the corrected order since)*, the no-Kubernetes production path — plus the **Cilium flavor** (January follow-on), **the Kubernetes control plane and operator** (`9xf`: discovery, sidecar injection, the aggregator API), and **deployment tooling and packaging across every flavor**. **All L9 work and the L9 relationship**: L9 semantic enforcement, what L9 semantics we enforce, schema-churn containment, and alignment with the **L9** T3. |
 | Rafael Silva (Rafa) | Engineering | Member | **All API contracts** — the Enforcement (`ioc.cf.enforcement.v1`) and Tracing (`ioc.cf.tracing.v1`) specs, co-owned with Jean. **The UIs** — the explorer UI, the proxy admin and configuration surface, and the observability console. Audit record and evidence surface; the white-box OpenTelemetry integration; the interceptor SDK path (unscheduled). |
 
 Ownership above is directional for a three-person team — every member works across the stack, and
@@ -29,11 +29,29 @@ the operator, not the data path.
 
 `9xf` is the T3's **second co-owned surface**, and it is split at the child level rather than shared
 across one bead: Corentin holds **`9xf.2`** — operator discovery, sidecar injection, the aggregator
-API — and Jean holds **`9xf.1`**, the black-box trace emit into CF ingestion that carries ADR 0016's
-December eBPF deliverable alongside the propagator itself (`15c.1`). The split exists so that moving
-the operator did not silently move the eBPF path back. **Neither half proves the black-box operating
-model alone** — "enforcement from a deployment change alone" is `9xf.2`, "and the interaction reaches
-CF correlated" is `9xf.1`, and M8 (`58t.7`) depends on both.
+API — and Jean holds **`9xf.1`**, the black-box trace emit into CF ingestion. The split exists so that
+moving the operator did not silently move the trace path back.
+
+**Corrected 2026-09-04 — the two halves are no longer in the same milestone, and the claim that
+followed from it is retired.** This paragraph read that `9xf.1` *"carries ADR 0016's December eBPF
+deliverable alongside the propagator itself (`15c.1`)"*, and that *"**neither half proves the
+black-box operating model alone** — 'enforcement from a deployment change alone' is `9xf.2`, 'and the
+interaction reaches CF correlated' is `9xf.1`, and M8 (`58t.7`) depends on both."* Two decisions
+undid that:
+[0018](decisions/0018-the-proxy-is-a-passive-consumer-of-ebpf-signal.md) removed the eBPF trace path
+from December, and [0024](decisions/0024-tracing-leaves-december-the-audit-record-is-the-evidence.md)
+removed **all** of tracing, undating `9xf.1` and stopping M8 from claiming a correlation trail into CF
+ingestion at all. So:
+
+- **`9xf.2` is December work** — *"enforcement from a deployment change alone"*, the black-box
+  **mediation** argument, which ships and remains the adoption case.
+- **`9xf.1` is undated** — the correlation half has no December date and nothing is emitted to CF
+  ingestion in the prototype.
+- **December cannot demonstrate a white-box/black-box difference at all**, because the two models
+  differ by exactly one thing — who produces the trace — and that left. The evidence surface is the
+  **audit record** alone (`06w`), which is why `06w.1` is on the critical path.
+
+The ownership split itself is unchanged; only its milestone framing was wrong.
 
 ## Leadership & Decision Responsibility
 

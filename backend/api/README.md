@@ -11,19 +11,26 @@ the reusable client module; a future mediating component may implement the reser
 
 ## Role
 
-- **`spec/`** — Protocol Buffer sources (`ioc/proxy/v1`) defining the proxy and
-  propagator services; the contract of record. **This is not a third fabric contract.** It is the
+- **`spec/`** — Protocol Buffer sources (`ioc/proxy/v1`) defining the **audit service** plus a
+  reserved, unimplemented `EnforcementService` stub; the contract of record. *Corrected 2026-09-04:
+  read "defining the proxy and **propagator** services" until then — there is no propagator service in
+  `spec/`.* **This is not a third fabric contract.** It is the
   proxy's own inbound admin/propagator surface — the "two contracts, both with CF, and no third"
   claim counts *outbound fabric* contracts, of which there are exactly two, below.
 - **`server/`** — generated gRPC + grpc-gateway (REST) stubs. **Do not edit** — regenerate
   from `spec/` via `scripts/`.
-- **`client/`** — generated REST client SDK (its own Go module).
+- ~~**`client/`** — generated REST client SDK (its own Go module).~~ **Does not exist.** *Corrected
+  2026-09-04: this directory has never been created. `buf.gen.yaml` wires go, go-grpc and
+  grpc-gateway only; generated stubs land in `server/`.*
 
 The proxy consumes the following Cognition Fabric contracts as external dependencies:
 
-- **`ioc.cf.enforcement.v1`** — the Enforcement contract, service `Enforcement`
-  (`GetDisposition` / `GetInfo`) — the contract the proxy **calls CF** with; CF calls the Cognition
-  Engines behind it
+- **`ioc.cf.enforcement.v1`** — the Enforcement contract, service `Enforcement`, with **exactly one
+  RPC: `GetDisposition`** — the contract the proxy **calls CF** with; CF calls the Cognition
+  Engines behind it. *Corrected 2026-09-04: read "(`GetDisposition` / `GetInfo`)" until then —
+  **CF's published service has no `GetInfo`** (`-4t7`). **Published by CF and already vendored:**
+  `ioc-scale-cfn-svc`, pinned in [`../go.mod`](../go.mod) at 2026-08-21, consumed rather than copied,
+  which is why no `ioc.cf.*` proto appears under `spec/`.*
   ([ADR 0015](../../docs/decisions/0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md)).
   See [`../pkg/README.md`](../pkg/README.md) and
   [`../../docs/specs/enforcement-contract.md`](../../docs/specs/enforcement-contract.md).

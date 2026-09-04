@@ -82,10 +82,19 @@ Envoy filters). Both emit to CF ingestion.
 
 **One core, three adapters.** Since ADR 0021 the **mediation adapter is the only per-flavor
 component** — it terminates how traffic arrives and expresses `block` in the local transport (a local
-403 in Envoy, a refused listener in the supervisor, bus-native non-delivery on SLIM). Everything else
+403 in Envoy; on SLIM, the transport-native forms in `docs/specs/slim-mediation.md` — **note that
+silent non-delivery is explicitly *not* an acceptable `block` there**, so the publish case is
+non-republication *plus* a fabric-origin denial to the sender; the **supervisor's form is
+unspecified** and is described two incompatible ways across the docs — a *refused listener* here and
+in the glossary, a *403-analogue via the standalone proxy* in `docs/architecture.md` — which is an
+open question, not a settled mechanism). Everything else
 is shared: the mediation core, the Enforcement client, the evidence writer, and — conditional on the
 operating model rather than the flavor — the tracing emitter and `traceparent` handling. The three
-adapters are the **AgentBridge**, the **Envoy filter adapter**, and the **supervisor adapter**. The
+**named** adapters are the **AgentBridge**, the **Envoy filter adapter**, and the **supervisor
+adapter**; read the count precisely — there are **five adapter slots for six flavors**, since Cilium's
+and the SDK's are deferred and unnamed and **eBPF has none at all** (no established way for
+host-level eBPF alone to apply a `Disposition`, and since ADR 0018 the proxy only *consumes* eBPF
+signal). See `docs/architecture.md` §"Six flavors, five adapter slots". The
 AgentBridge may optionally run beside a **containment layer** (ADR 0022): a kernel-enforced egress
 allow-list plus a SOCKS5 exit gate, off by default, with AGNTCY SHADI as its first implementation. It
 **contains but does not mediate** — never terminates TLS, so no `Disposition` and no audit record, and

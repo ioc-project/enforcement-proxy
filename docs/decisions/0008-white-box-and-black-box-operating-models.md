@@ -2,7 +2,14 @@
 
 **Status:** Accepted · **Amended** 2026-07-29 by
 [0009](0009-traces-are-ingested-through-the-cf-tracing-contract.md) — both models emit to **CF
-ingestion**, not OXP
+ingestion**, not OXP · **Black-box mechanism amended** 2026-08-28 by
+[0018](0018-the-proxy-is-a-passive-consumer-of-ebpf-signal.md) — wherever this ADR says black-box
+propagation is carried by *"eBPF or Envoy filters"*, read **the Envoy filter plus the Wasm injector**:
+the proxy ships no privileged eBPF loader, and eBPF signal is consumed rather than loaded. Its
+consequence *"two ingest paths to build"* is likewise one path plus an OTel mapping, and the
+**separate 100% / ≥95% per-model KPI targets it cites were retired** by
+[0024](0024-tracing-leaves-december-the-audit-record-is-the-evidence.md) (see the charter's *Retired
+targets*)
 
 **Made unobservable in December** 2026-08-31 by
 [0024](0024-tracing-leaves-december-the-audit-record-is-the-evidence.md) — this ADR distinguishes the

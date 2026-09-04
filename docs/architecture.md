@@ -93,14 +93,20 @@ The proxy does not talk to OXP. See
 
 For every mediated L9 message or tool call:
 
-1. **Mediate.** The proxy is in the path, and the Envoy Go HTTP filter **buffers** the item, so it
-   is fully available before it takes effect. Buffering is what makes `modify` possible at all — and
-   it is also where the latency budget is spent.
+1. **Mediate.** The proxy is in the path and **buffers** the item, so it is fully available before it
+   takes effect. Buffering is what makes `modify` possible at all. *Corrected 2026-09-04: this step
+   read "the Envoy Go HTTP filter **buffers** the item… it is also where the latency budget is spent",
+   which described the sidecar flavor after ADR 0023 made the AgentBridge the default — and the
+   AgentBridge has no Envoy filter.* On the **HTTP** flavors the adapter buffers the body and that is
+   where a real share of the live-path budget goes; on the **AgentBridge** a SLIM message is already a
+   discrete unit, so buffering costs nothing and the budget is the **CF round trip alone**.
 2. **Submit.** The proxy sends a **reference** to the item through the Enforcing Cognition Fabric
-   APIs — workspace, MAS, source and destination agent, trace ID — and blocks. It does not enrich
+   APIs — MAS, source and destination agent, trace ID — and blocks. It does not enrich
    the item from fabric state, and since
    [ADR 0011](decisions/0011-enforcement-submit-is-reference-only-blocking-and-proto-first.md) it
-   does not send the content either: CF resolves that from what it has ingested.
+   does not send the content either: CF resolves that from what it has ingested. *`workspace_id` was
+   agreed on 2026-08-12 and is listed in this step's history, but it is **absent from the contract CF
+   published** — see [`specs/enforcement-contract.md`](specs/enforcement-contract.md) and `-2ex`.*
 3. **Disposition.** The tier returns a `Disposition`, one of:
    - **allow** — forward unchanged;
    - **block** — the upstream call or message delivery does not happen, and the caller gets a clear
@@ -180,8 +186,15 @@ has to cross the HTTP/non-HTTP boundary inside the December milestone rather tha
 
 The **AgentBridge** is the only flavor that is not on HTTP: SLIM encrypts payloads end-to-end with
 MLS, so no network position can read them, and mediation means *being a SLIM endpoint* rather than
-intercepting one. It also has a strong non-bypass story, because admission is decided by SLIM's own
-channel manager and controller rather than by packet capture. It leads December because L9 names "A2A
+intercepting one. Its non-bypass story is **strong in design and contingent in fact**: admission
+would be decided by SLIM's own channel manager and controller rather than by packet capture, but
+[ADR 0025](decisions/0025-the-agentbridge-mediates-with-slim-alone.md) could not find the subscription
+ACL that claim needs shipped — `agntcy/slim` #1554 describes the current state as *"any service
+connected to a SLIM node can subscribe to any name without restriction"* (`-t5u`). **Mediation is
+unaffected; only the rating is**, and the contingency must travel with the claim — see the
+**Non-bypassability** paragraph under §1 below for the full statement. *Corrected 2026-09-04:
+this sentence read "It also has a strong non-bypass story" with no contingency, 300-odd lines before
+the correction, which is exactly what `CLAUDE.md`'s retired-claims list forbids.* It leads December because L9 names "A2A
 over SLIM" as its exemplar transport, and because building the hardest adapter first is what makes the
 shared core's transport-neutrality structural rather than aspirational
 (`ioc-scaling-enforcement-proxy-8pu`). Its price is the project's only external dependency: AGNTCY,
@@ -220,7 +233,7 @@ expressed in the local transport**.
 | **Trace-context handling** | W3C `traceparent` injection — Wasm filter, supervisor boundary, or SLIM metadata | Shared — **black-box only**; **not December** ([ADR 0024](decisions/0024-tracing-leaves-december-the-audit-record-is-the-evidence.md)) |
 | **Control plane / operator** | Discovery, injection, aggregator API — bring a MAS under mediation with no application change (`-9xf`) | Shared, off the data path |
 | **BFF + explorer UI** | Admin surface and the dispositions/traces console (`-3sm`) | Shared, off the data path |
-| **Mediation adapter** | Terminates arrival and expresses `block` in the local transport | **The only per-flavor part** — three instances. The AgentBridge has **two modes** since [ADR 0026](decisions/0026-the-agentbridge-has-two-mediation-modes.md); that is a second *arrival* value, not a fourth adapter |
+| **Mediation adapter** | Terminates arrival and expresses `block` in the local transport | **The only per-flavor part** — **three named instances, two deferred slots, and one flavor with none.** See the accounting below. The AgentBridge has **two modes** since [ADR 0026](decisions/0026-the-agentbridge-has-two-mediation-modes.md); that is a second *arrival* value, not a fourth adapter |
 | **Containment layer** | Kernel-enforced egress allow-list plus a single exit gate ([ADR 0022](decisions/0022-an-optional-containment-layer-beside-the-agentbridge.md)) | **Optional**, beside the AgentBridge — verified optional for the relay mode ([ADR 0025](decisions/0025-the-agentbridge-mediates-with-slim-alone.md)), **required** for the hosted one |
 
 The two trace components are conditional on the **operating model**, never on the flavor: in
@@ -243,6 +256,40 @@ argument, black-box *tracing* does not.
 This structure is what bounds `-8pu`. If the adapter is the only per-flavor component then
 duplication has exactly one place to occur, and it is small by construction — which does not make the
 abstraction free, only reviewable.
+
+### Six flavors, five adapter slots — and the arithmetic is deliberate
+
+**Stated explicitly 2026-09-04**, because "one core, three adapters" is repeated across this
+repository as though it were a complete accounting, and it is not. It counts the **named** adapters.
+The full set:
+
+| Flavor | Mediation adapter | Status |
+|---|---|---|
+| AgentBridge | **AgentBridge** | Named — [ADR 0021](decisions/0021-the-mediation-adapter-is-the-only-per-flavor-component.md) |
+| Sidecar + Envoy | **Envoy filter adapter** | Named |
+| Container supervisor | **Supervisor adapter** | Named |
+| Kubernetes + Cilium | "the Cilium adapter" | **Deferred slot** — unnamed, gated on `-gxf`/`-edg.1` |
+| Interceptor SDK | the interceptor SDK's own | **Deferred slot** — unnamed, `-ifh` unscheduled |
+| **eBPF** | **none** | **No adapter, and none is planned** |
+
+So: **three named + two deferred = five slots for six flavors.** ADR 0021 says as much — *"the Cilium
+adapter and the interceptor SDK are the two remaining slots, deferred by 0016"* — but it does not say
+what happens to the sixth, and neither did anything else until this paragraph.
+
+**eBPF has no mediation adapter because it has nothing for one to do.** An adapter exists to terminate
+arrival and express `block` in the local transport, and by the reasoning in
+[§eBPF: an addition, never a requirement](#ebpf-an-addition-never-a-requirement) there is no
+established mechanism for host-level eBPF alone to apply a `Disposition` — no analogue of Envoy's local
+`403` for a bare eBPF program. Since
+[ADR 0018](decisions/0018-the-proxy-is-a-passive-consumer-of-ebpf-signal.md) the proxy does not even
+load eBPF; it *consumes* signal others produce. A path we only consume is not a position we stand in,
+and a position we do not stand in needs no adapter.
+
+**This is consistent with, not a revision of, the six-flavor count.** eBPF stays a row in
+[ADR 0007](decisions/0007-deployment-flavors.md)'s table — ADR 0016 declined to promote or demote it,
+and ADR 0021's adapter vocabulary post-dates both without contradicting either. The count of *flavors*
+is six; the count of *adapters* is five; the two numbers differ for one stated reason. Read "one core,
+three adapters" as shorthand for the named three, exactly as ADR 0021 wrote it.
 
 ## Operating models: white-box and black-box
 
@@ -623,7 +670,7 @@ record are the same implementation.
 |---|---|---|
 | No eBPF signal available — the cluster runs no such tooling, or it produces nothing the proxy can read | Proxy still mediates and applies the full target `Disposition` set via the Envoy filter — `allow` and `block` in the initial delivery, `modify` and `inject` when their deferral is lifted ([ADR 0013](decisions/0013-allow-block-first-modify-and-inject-deferred.md)) — and still propagates `traceparent` via Envoy + Wasm. Only the process-discovery enrichment is lost — not enforcement power, not black-box trace propagation. **This is now the expected case rather than a degradation**, since the proxy no longer ships anything that would produce the signal ([ADR 0018](decisions/0018-the-proxy-is-a-passive-consumer-of-ebpf-signal.md)). | Decided |
 | Sidecar injection blocked (cluster policy refuses injection) and the cluster has no Cilium | The proxy cannot get in path for this workload via this flavor at all. The workload is unmediated; if it happens to be instrumented it may still feed the Analytics tier on its own, but the Enforcing tier's guarantees do not apply — this is a concrete instance of the charter's stated non-goal that "a workload that can bypass the proxy is not enforced." | No confirmed enforcement fallback |
-| Sidecar injection blocked but the cluster runs Cilium | See flavor 2 below — Cilium *may* stand in for the per-workload sidecar | Open — gated on `ioc-scaling-enforcement-proxy-gxf` / `edg.1` |
+| Sidecar injection blocked but the cluster runs Cilium | See **Kubernetes + Cilium** (§4) below — Cilium *may* stand in for the per-workload sidecar | Open — gated on `ioc-scaling-enforcement-proxy-gxf` / `edg.1` |
 | Kernel too old, or the cluster's eBPF tooling lacks privilege | Same effect as the first row — enrichment is lost, nothing else. The proxy is not the party asking for that privilege | Decided |
 
 **Non-bypassability:** Depends on how traffic reaches the sidecar — delegated vs. transparent, a
@@ -673,7 +720,8 @@ exchange for an honest answer at deployment time instead of a silent enforcement
 - *White-box:* the app emits its own spans; the supervisor still mediates and still
   creates/forwards `traceparent` at the container boundary for any hop the app doesn't instrument.
 - *Black-box:* the supervisor is both the mediation point and the trace-propagation point — the same
-  dual role Envoy plays in flavor 1. Semantic richness is boundary-level, same posture as flavor 1.
+  dual role Envoy plays in the **sidecar + Envoy** flavor (§2). Semantic richness is
+  boundary-level, same posture as that flavor.
 
 **Dispositions**
 
@@ -721,14 +769,15 @@ visibility, and L7 L9-message mediation belongs to Envoy.
 
 **White-box vs. black-box here**
 
-- *White-box:* identical posture to flavor 1 — the app emits its own spans; whichever mechanism
+- *White-box:* identical posture to the **sidecar + Envoy** flavor (§2) — the app emits its own spans; whichever mechanism
   ends up mediating still applies the `Disposition` on any hop the app doesn't instrument.
 - *Black-box, TARGET (not yet confirmed, Position A):* Cilium's data plane both mediates
   (applies `allow`/`block`/`modify`/`inject`) and carries trace propagation, replacing the
   per-workload sidecar entirely.
 - *Black-box, FALLBACK (if the spike concludes Position B — observe-only):* Cilium carries
   flow-visibility / trace-propagation only, into CF ingestion; it does not mediate. A per-workload
-  sidecar (flavor 1) is still required on the same cluster for actual enforcement, and Cilium
+  sidecar (the **sidecar + Envoy** flavor, §2) is still required on the same cluster for actual
+  enforcement, and Cilium
   becomes a trace/flow-visibility enhancement layered *under* the sidecar flavor rather than a
   replacement for it.
 
@@ -737,8 +786,9 @@ spike concludes — its enforcement mechanism runs through an embedded per-node 
 the Cilium agent, with eBPF handling L3/L4 steering of matched traffic to that embedded Envoy rather
 than parsing L7 payloads directly. If the same pattern holds here, "Cilium mediates" would likely
 mean, in practice, "Cilium's eBPF data plane steers in-scope traffic to a node-level embedded Envoy
-instance running a variant of the same filter as flavor 1" — structurally closer to a node-shared
-instance of flavor 1's mechanism than to a wholly new eBPF-native enforcement path. This is offered
+instance running a variant of the same filter as the **sidecar + Envoy** flavor (§2)" —
+structurally closer to a node-shared instance of that flavor's mechanism than to a wholly new
+eBPF-native enforcement path. This is offered
 to inform the spike, not as a settled conclusion.
 
 **Dispositions**
@@ -748,7 +798,8 @@ to inform the spike, not as a settled conclusion.
 - *Target, Position A (if `gxf` resolves this way):* `allow`, `block`, `modify`, `inject` — the full
   set, as a property of the cluster data plane.
 - *Fallback, Position B (if `gxf` resolves this way):* none via Cilium; enforcement continues to
-  require flavor 1 on the same cluster. Cilium then supplies trace propagation / flow visibility
+  require the **sidecar + Envoy** flavor (§2) on the same cluster. Cilium then supplies trace
+  propagation / flow visibility
   only.
 
 **Degradation modes**
@@ -757,12 +808,12 @@ to inform the spike, not as a settled conclusion.
 |---|---|---|
 | Spike `edg.1` concludes Cilium can only observe (Position B) | Kubernetes+Cilium clusters must still run a per-workload sidecar for enforcement; Cilium is retained only as a trace/flow-visibility enhancement layered under the sidecar flavor. The "Cilium flavor" as an independent *enforcement* path is retired in favor of this combined shape. | Open — the honest fallback this document surfaces, not yet decided |
 | Spike `edg.1` confirms Cilium can mediate (Position A) | Kubernetes+Cilium clusters may drop the per-workload sidecar for mediation entirely; Cilium's per-node agent is the enforcement point. | Open — target, not yet confirmed |
-| Cluster does not run Cilium at all | This flavor does not apply; use flavor 1 | Decided (a precondition, not a degradation) |
+| Cluster does not run Cilium at all | This flavor does not apply; use the **sidecar + Envoy** flavor (§2) | Decided (a precondition, not a degradation) |
 
 **Non-bypassability:** *Target,* if Position A holds: strong — a property of the cluster data plane,
 in principle comparable to the strongest HTTP-flavor position. *Today:* not established — no
 confirmed mechanism means no confirmed non-bypassability claim either; treat this flavor as no
-stronger than whatever flavor 1 (or the fallback combined shape) already provides on the same
+stronger than whatever the **sidecar + Envoy** flavor (§2) (or the fallback combined shape) already provides on the same
 cluster.
 
 ### 5. In-process Interceptor SDK (dev/test only)
@@ -925,7 +976,7 @@ adapter. The internal gRPC boundaries that exist are proxy-owned, **not** fabric
 "today / target" convention at the top of the deployment section still holds as written: **today**
 means what the ADRs and specs specify, not what is running.
 
-`frontend/`, `wasm/`, `sdk/` and `scripts/` remain structure-only, each carrying a README describing
+`frontend/`, `wasm/` and `sdk/` remain structure-only, each carrying a README describing
 its intended role.
 
 Live progress is not maintained in this architecture page. Generate roadmap state from Beads in
@@ -950,7 +1001,7 @@ non-bypassability in gray-box MAS, Cilium mediation scope, and — since [ADR 00
 | Path | Role |
 |---|---|
 | `backend/` | The shared enforcement core, the **mediation adapters**, and the control plane. Since [ADR 0021](decisions/0021-the-mediation-adapter-is-the-only-per-flavor-component.md) the adapter is the only per-flavor part; the AgentBridge is the first one that is neither a filter, nor a sidecar, nor on HTTP, and where it lives is gated on `02j.3` |
-| `backend/api/` | Proto/gRPC + REST contracts and generated stubs — both `ioc.cf.enforcement.v1` and `ioc.cf.tracing.v1` |
+| `backend/api/` | Proto/gRPC + REST contracts and generated stubs for **`ioc.proxy.v1`** — the proxy's own audit surface, plus a reserved unimplemented `EnforcementService` stub no binary registers. *Corrected 2026-09-04: this cell read "both `ioc.cf.enforcement.v1` and `ioc.cf.tracing.v1`" and it holds **neither**. `ioc.cf.enforcement.v1` is CF's file, consumed from CF's pinned `ioc-scale-cfn-svc` module rather than committed here; `ioc.cf.tracing.v1` exists only on unmerged `feat/cf-tracing-contract`.* |
 | `backend/bpf/` | eBPF C for trace propagation and process discovery |
 | `frontend/` | React explorer UI — evidence records and cross-hop traces |
 | `wasm/` | Rust proxy-wasm `traceparent` injector |
@@ -959,5 +1010,5 @@ non-bypassability in gray-box MAS, Cilium mediation scope, and — since [ADR 00
 | `scripts/` | Proto codegen and cluster helpers |
 
 Each folder holds a README describing its intended contents. `backend/` and `deployments/` carry the
-implemented client and audit foundation; `frontend/`, `wasm/`, `sdk/` and `scripts/` are structure-only
+implemented client and audit foundation; `frontend/`, `wasm/` and `sdk/` are structure-only, while `scripts/` is **implemented** (docs/Beads automation and the buf codegen wrapper — the most non-Go code in the repo)
 today (see [Progress against architecture](#progress-against-architecture)).

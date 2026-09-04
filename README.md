@@ -74,7 +74,11 @@ on 2026-12-15** — see [`docs/roadmap.md`](docs/roadmap.md).
   ([ADR 0021](docs/decisions/0021-the-mediation-adapter-is-the-only-per-flavor-component.md)): it
   terminates how traffic arrives and expresses `block` in the local transport, and everything beneath
   it — the mediation core, both CF clients, the evidence writer — is one shared implementation. The
-  three are the AgentBridge, the Envoy filter adapter, and the supervisor adapter.
+  three **named** ones are the AgentBridge, the Envoy filter adapter, and the supervisor adapter.
+  Read the count precisely: there are **five adapter slots for six flavors** — Cilium's and the SDK's
+  are deferred and unnamed, and **eBPF has none**, because there is no established way for host-level
+  eBPF alone to apply a `Disposition` and since ADR 0018 the proxy only *consumes* eBPF signal
+  ([`docs/architecture.md`](docs/architecture.md#six-flavors-five-adapter-slots--and-the-arithmetic-is-deliberate)).
 - **One tier of three needs us.** *Analytics* is read-only and *Active* can talk to the MAS but not
   change it; **Enforcing** can block, modify, and inject, and is the only tier requiring an in-path
   component. That is the whole reason this project exists — the other two are not ours to build.
@@ -100,8 +104,12 @@ on 2026-12-15** — see [`docs/roadmap.md`](docs/roadmap.md).
 - `backend/`, `frontend/`, `wasm/`, `sdk/` (the interceptor SDK data path), `deployments/` (including
   the AgentBridge's deployment and SLIM control-plane configuration, the Cilium flavor and the
   container-supervisor images), `scripts/` — the main software components.
-  Their READMEs preserve the target architecture; the audit/client foundation described above is
-  implemented, while the remaining components are structure-only today. Start with
+  Their READMEs preserve the target architecture. **Implemented today:** `backend/` (the Go module,
+  the audit BFF, the CF client), `deployments/` (a working Compose file and Dockerfile — but **not**
+  the Helm charts, and **not** the host eBPF propagator DaemonSet, which ADR 0018 retired), and
+  `scripts/` (docs/Beads automation and the buf codegen wrapper). **Structure-only today:**
+  `frontend/`, `wasm/`, `sdk/`, and `backend/bpf/` — whose README describes a privileged eBPF loader
+  the project has since decided not to ship. Start with
   [`backend/README.md`](backend/README.md).
 - [`docs/`](docs/README.md) — charter, architecture, roadmap, specs, decisions, and the rest of the
   required template set.

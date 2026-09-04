@@ -35,11 +35,15 @@ The SLIM [mediation adapter](#mediation-adapter), and since
 SLIM application that **terminates sessions on both sides** of a governed interaction and relays
 between them, running the same mediate → submit → apply loop as every other flavor. It moderates the
 governed channels, so admission is decided by SLIM's own control plane rather than by packet capture —
-a **strong** [non-bypass](#bypass--non-bypassability) position, rated alongside the container
-supervisor rather than above it (see
-[`architecture.md`](architecture.md#deployment-environments-constraints-and-degradation-modes)), and
-**contingent** since [ADR 0025](decisions/0025-the-agentbridge-mediates-with-slim-alone.md) on a SLIM
-subscription ACL that could not be found shipped. Its cost is that governed traffic is end-to-end
+a [non-bypass](#bypass--non-bypassability) position that is **strong in design and contingent in
+fact**, since [ADR 0025](decisions/0025-the-agentbridge-mediates-with-slim-alone.md) could not find
+the SLIM subscription ACL it rests on shipped (`-t5u`); **mediation is unaffected, only the rating is**
+(see
+[`architecture.md`](architecture.md#deployment-environments-constraints-and-degradation-modes)).
+*Corrected 2026-09-04: this read "rated alongside the container supervisor rather than above it",
+which stopped being true when 0025 landed — the **supervisor** is now strong **unconditionally**
+(owning PID 1 needs nobody's confirmation) while this one is contingent, so the two are no longer
+rated alike.* Its cost is that governed traffic is end-to-end
 encrypted between each agent and the enforcement domain rather than between the agents themselves
 ([ADR 0010](decisions/0010-slim-mediation-endpoint-flavor.md)).
 
@@ -301,15 +305,49 @@ One of the six ways the proxy gets into the path, all implementing the same `Dis
 contract: the **[AgentBridge](#agentbridge)** (the default since
 [ADR 0023](decisions/0023-the-agentbridge-is-the-default-flavor.md)), **sidecar + Envoy filter**
 (serving Kubernetes, the primary production substrate), the
-**[container supervisor](#container-supervisor)**, **[Cilium](#cilium)**, **eBPF**, and the
+**[container supervisor](#container-supervisor)**, **[Cilium](#cilium)**, **[eBPF](#ebpf)**, and the
 **[interceptor SDK](#interceptor-sdk)**. Five of the six mediate HTTP and differ only in where they
 stand; the AgentBridge mediates a different transport.
+
+**The six are not six equal things.** Three have a named [mediation adapter](#mediation-adapter), two
+have a deferred one, and **eBPF has none and no way to apply a `Disposition`** — five adapter slots
+for six flavors, for the reason set out in
+[`architecture.md`](architecture.md#six-flavors-five-adapter-slots--and-the-arithmetic-is-deliberate).
 
 **A flavor is a [mediation adapter](#mediation-adapter) plus a deployment story** — not a separate
 architecture. Selection follows from substrate rather than from preference: Kubernetes takes the Envoy
 filter adapter, a containerized MAS without Kubernetes takes the supervisor adapter, a MAS on SLIM
 takes the AgentBridge. See [ADR 0007](decisions/0007-deployment-flavors.md) and
 [ADR 0021](decisions/0021-the-mediation-adapter-is-the-only-per-flavor-component.md).
+
+## eBPF
+
+*(As a [deployment flavor](#deployment-flavor). For the trace component see
+[eBPF propagator](#ebpf-propagator).)*
+
+The sixth flavor in [ADR 0007](decisions/0007-deployment-flavors.md)'s table — "Kubernetes clusters
+where sidecar injection is unwanted" — and **the only one with no definition beyond that row, no
+[mediation adapter](#mediation-adapter), and no way to apply a `Disposition`.** Added here 2026-09-04
+because it was the only one of the six without a glossary entry, which is itself the symptom.
+
+Three things are true of it at once, and they are not in tension:
+
+- **It remains one of the six.** ADR 0016 declined to promote or demote it, on the grounds that
+  promoting it would make the black-box trace path look like a mediation position it is not.
+- **It is not a mediation position.** Pure host-level eBPF interception has no analogue of Envoy's
+  [local 403](#local-403), so "sidecar injection unwanted" is handled as a **degradation case under
+  the [sidecar](#sidecar) flavor** (no Cilium in the cluster) or as the **[Cilium](#cilium) flavor's
+  target** (Cilium in the cluster). [`architecture.md`](architecture.md) accordingly groups the six
+  flavors into five headings and gives eBPF no row in its comparison table.
+- **The proxy does not even load it.** Since
+  [ADR 0018](decisions/0018-the-proxy-is-a-passive-consumer-of-ebpf-signal.md) eBPF signal is
+  **consumed, never loaded** — no privileged DaemonSet, no `CAP_BPF`, no kernel-version matrix — and
+  eBPF is **never a precondition** for mediation to start or continue. That decision also removed the
+  eBPF trace path from December, because propagation requires a loaded program and has no passive form.
+
+So the honest reading: eBPF is a *source of enrichment* the proxy may read where a cluster already
+produces it, carried in the flavor enumeration for historical continuity. Where an adopter wants
+enforcement without a sidecar, the answer is Cilium or nothing — not this row.
 
 ## eBPF propagator
 
@@ -501,10 +539,22 @@ carries.
 
 **The only per-flavor component** ([ADR 0021](decisions/0021-the-mediation-adapter-is-the-only-per-flavor-component.md)).
 It does exactly two things a flavor cannot share: it terminates **how traffic arrives**, and it
-expresses **`block` in the local transport** — a [local 403](#local-403) in Envoy, a refused listener
-in the supervisor, bus-native non-delivery on SLIM. Three instances: the **Envoy filter adapter**, the
+expresses **`block` in the local transport** — a [local 403](#local-403) in Envoy, and on SLIM the
+transport-native forms in [`specs/slim-mediation.md`](specs/slim-mediation.md), where **silent
+non-delivery is explicitly not an implementation of `block`**: the publish case is non-republication
+*plus* a fabric-origin denial to the sender. *Read "bus-native non-delivery on SLIM" here until
+2026-09-04 — it invited exactly the silent drop that spec forbids.* **The supervisor's form is
+unspecified**: this entry said *a refused listener* while
+[`architecture.md`](architecture.md#3-container-runtime--supervisor-adapter-non-kubernetes) says a
+403-analogue *via the standalone proxy*. Those are different mechanisms and neither is specified —
+treat it as open rather than settled.
+
+Three **named** instances: the **Envoy filter adapter**, the
 **supervisor adapter**, and the **[AgentBridge](#agentbridge)**; the Cilium adapter and the
-[interceptor SDK](#interceptor-sdk) are the two remaining slots.
+[interceptor SDK](#interceptor-sdk) are the two remaining slots. That is **five slots for six
+flavors** — **[eBPF](#ebpf) has no adapter**, and needs none, because there is no established way for
+host-level eBPF alone to apply a `Disposition`
+([`architecture.md`](architecture.md#six-flavors-five-adapter-slots--and-the-arithmetic-is-deliberate)).
 
 Everything else is one implementation shared by every deployment — the mediation core
 (buffer → submit → apply → record → emit), the Enforcement client, the

@@ -2,8 +2,23 @@
 
 Pointer-spec for how the proxy reaches **CF**. The proxy's peer on this contract is the Enforcing
 Cognition Fabric APIs; **CF** calls the Cognition Engines behind them
-([decision 0015](../decisions/0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md)). The
-byte-level contract is committed with the proto sources when the API lands.
+([decision 0015](../decisions/0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md)).
+
+> **The API has landed. Corrected 2026-09-04.** This line read *"The byte-level contract is committed
+> with the proto sources when the API lands"* — retained per *retire, don't delete*, because the
+> sentence set the expectation that we would author the proto. **CF published it.**
+> `ioc.cf.enforcement.v1` ships as `api/proto/enforcement/v1/enforcement.proto` in
+> **`github.com/cisco-eti/ioc-scale-cfn-svc`**, pinned in
+> [`../../backend/go.mod`](../../backend/go.mod) at `v0.0.0-20260821165918-6226f5cb3017` (2026-08-21),
+> and [`../../backend/pkg/cfenforcement/client.go`](../../backend/pkg/cfenforcement/client.go) already
+> calls `Enforcement.GetDisposition` against the generated stubs. We consume CF's module rather than
+> copying the proto, so **no `ioc.cf.*` proto lives in this repository's tree** — which is why the
+> contract can be shipped and this spec still read as though it were not.
+>
+> Read the rest of this page accordingly: the *shape* below is what was agreed and is largely what
+> shipped, but **§"Still open after 0011" is now a gap list against a published v1**, not a list of
+> things we specify. Four of the proxy's asks are absent from the shipped file, one landed exactly as
+> proposed, and one RPC this page names does not exist.
 
 This is the **Enforcement** contract — one of the proxy's two contracts against CF. The other is the
 emit-only **Tracing** contract, [`tracing-contract.md`](tracing-contract.md).
@@ -54,12 +69,19 @@ The wire form beneath the Enforcing tier:
 - Versioned proto package **`ioc.cf.enforcement.v1`**, service **`Enforcement`**, committed so every
   implementation generates or vendors the same contract. Named for CF, the party the proxy calls —
   see [decision 0014](../decisions/0014-the-enforcement-contract-is-named-for-cf-not-the-cognition-engine.md),
-  which renamed it from `ioc.ce.v1`.
+  which renamed it from `ioc.ce.v1`. **Both names are confirmed by the shipped file** — `package
+  ioc.cf.enforcement.v1`, `service Enforcement`.
 - Core calls:
   - **`GetDisposition`** — submits the mediated item by reference and returns the `Disposition`.
-  - **`GetInfo`** — capability and metadata. **Open:** on a CF-facing contract this has to describe
-    CF's *aggregate* enforcement capability across the CEs behind it, not one CE's. Semantics are a
-    question for CF (0014).
+    **Shipped.**
+  - **`GetInfo`** — capability and metadata. ***Not shipped.* Corrected 2026-09-04:** CF's
+    `Enforcement` service has **exactly one RPC, `GetDisposition`**. This page listed `GetInfo` as a
+    core call and it does not exist on the wire, so `-4t7` is no longer *"define its aggregate
+    semantics"* but *"decide whether to ask CF for it at all."* The question 0014 raised still stands
+    if we do ask: on a CF-facing contract it would have to describe CF's *aggregate* enforcement
+    capability across the CEs behind it, not one CE's. Note the Tracing contract **does** carry a
+    `GetInfo` ([`tracing-contract.md`](tracing-contract.md)), which is probably where the expectation
+    came from.
 - Deliberately **transport-clean**: request and decision messages carry no Envoy types. They are a
   semantic mirror of the proxy's domain types, which is what lets the same contract serve all six
   deployment flavors ([decision 0007](../decisions/0007-deployment-flavors.md)). Since
@@ -82,14 +104,14 @@ not be read as an accepted CF contract field until CF agrees to it.
 
 ```
 {
-  "extra":   { str: str },   // generic key/value map — see "The extra envelope" below   // proposed
+  "extra":   { str: str },   // SHIPPED as map<string,string>, comment "TBD"; registry does NOT exist
   "payload": {
-    "workspace_id":         UUID4,
-    "mas_id":               UUID4,
-    "source_agent_id":      str,
-    "destination_agent_id": str,
-    "trace_id":             UUID4 | str,
-    "mediation_item_id":    UUID7           // proposed
+    "workspace_id":         UUID4,             // NOT SHIPPED — absent from CF's payload
+    "mas_id":               UUID4,             // shipped
+    "source_agent_id":      str,               // shipped
+    "destination_agent_id": str,               // shipped
+    "trace_id":             UUID4 | str,       // shipped, comment "UUID or string"
+    "mediation_item_id":    UUID7              // proposed — NOT SHIPPED
   }
 }
 ```
@@ -98,12 +120,20 @@ not be read as an accepted CF contract field until CF agrees to it.
 
 ```
 {
-  "action":  "allow" | "block"                  // settled 2026-08-12
-           | "modify" | "inject",               // proposed: defined, MUST NOT be returned in v1
-  "modify":  bool,                              // optional
-  "content": <reserved>                         // proposed: reserved slot for amended / injected content
+  "action":  "allow" | "block"                  // shipped: ACTION_ALLOW=1, ACTION_BLOCK=2
+           | "modify" | "inject",               // SHIPPED as named enum values ACTION_MODIFY=3, ACTION_INJECT=4
+  "modify":  bool,                              // shipped
+  "content": <reserved>                         // NOT SHIPPED — present only as a commented-out `// reserved 3;`
 }
+                                                // NOT SHIPPED: no field for the deciding CE's identity
 ```
+
+**Read the annotations above as the current state of the wire, checked 2026-09-04** against the
+pinned module named at the top of this page. Two of the proxy's positions landed without further
+negotiation — the `extra` envelope's *form* and the named-but-forbidden `MODIFY`/`INJECT` values — and
+four asks are absent. The absences are the live conversation with CF, and they are a **different and
+more concrete conversation** than the one the rest of this page was written for: not *"agree a field"*
+but *"a field CF shipped v1 without."*
 
 No message body, no tool name, no arguments: **CF resolves content from what it has already
 ingested** and attaches trajectory context server-side before a CE is invoked. `workspace_id` and
@@ -157,7 +187,14 @@ If CF declines, the fallback is the *not-yet-resolvable* response — and the co
 [decision 0020](../decisions/0020-fail-closed-is-the-default-posture.md) applies: that outcome would
 warrant revisiting the fail-closed default.
 
-### Reserved room for `modify` and `inject` *(the proxy's chosen proposal for `-2my.5`; pending CF agreement)*
+### Reserved room for `modify` and `inject` *(`-2my.5` — **landed 2026-08-21**, exactly as proposed)*
+
+> **This proposal shipped.** CF's published proto carries `ACTION_MODIFY = 3` and `ACTION_INJECT = 4`
+> as **named enum values** with the comments *"deferred but reserved"* — which is precisely the
+> position argued below. The one part that did **not** land is the reserved `content` slot: it exists
+> only as a commented-out `// reserved 3;`, so the field number is not actually reserved and a later
+> `content` addition is not yet protected. That remainder is the whole of what `-2my.5` still owes.
+> The argument below is kept because it is the rationale a CE author reading the proto will need.
 
 Both dispositions are deferred out of the initial delivery
 ([decision 0013](../decisions/0013-allow-block-first-modify-and-inject-deferred.md)) but remain the
@@ -181,7 +218,16 @@ number would fail ambiguously. Both forms need an explicit unknown-action rule a
 costs nothing extra. The deferred **semantics** — replacement versus patch for `modify`, attribution
 for an injected message — stay with `-2my.8` and are not answered here.
 
-### The `extra` envelope *(the proxy's chosen proposal for `-2my.7`; pending CF agreement)*
+### The `extra` envelope *(`-2my.7` — the **form landed**; the registry did not)*
+
+> **Half of this proposal shipped, and it is the wrong half to have landed alone.** CF's published
+> proto carries `map<string, string> extra = 1` with the comment *"Extra metadata envelope (TBD)"* —
+> the generic map, exactly as proposed. **The key registry does not exist.** So the envelope is on the
+> wire in precisely the state the paragraph below calls *"unspecified rather than flexible"*, and the
+> known risk it names — a generic map becoming an untyped side channel each CE reads differently — is
+> now live rather than hypothetical. The three registry items are unchanged and are the whole of what
+> `-2my.7` still owes; **all three are writable in this repository without CF's agreement**, which
+> makes them startable work rather than a negotiation.
 
 **Proposed: a single generic `str: str` map, governed by a written key registry.** No candidate field
 is promoted to first-class in `v1`. Tenant/org identity, the transport discriminator and SLIM
@@ -215,32 +261,62 @@ vocabulary either: it became the **RPC name**. The wire form is gRPC `ioc.cf.enf
 `Enforcement.GetDisposition` returning a `Disposition`
 ([decision 0014](../decisions/0014-the-enforcement-contract-is-named-for-cf-not-the-cognition-engine.md)).
 
-## Still open after 0011
+## Still open after 0011 — read as a gap list against the published v1
+
+**Reframed 2026-09-04.** This section was written as *"things we must still specify."* CF has since
+published `ioc.cf.enforcement.v1` (see the note at the top of this page), so every item below is now
+one of three things: **landed**, **absent from a shipped file**, or **ours alone to write**. The
+distinction matters because it changes who is blocked on whom.
+
+| Item | Bead | State against the shipped proto |
+|---|---|---|
+| Named-but-forbidden `MODIFY` / `INJECT` | `-2my.5` | **Landed** as proposed. Only the reserved `content` slot remains (commented out, so not reserved) |
+| The `extra` envelope's *form* | `-2my.7` | **Landed** as `map<string,string>` |
+| The `extra` **key registry** | `-2my.7` | **Ours alone** — three items, no CF agreement needed, writable today |
+| `workspace_id` | `-2ex` | **Absent** from the shipped payload, despite being agreed 2026-08-12 |
+| `mediation_item_id` | `-2my.3` | **Absent** |
+| Deciding CE's identity | `-2my.1` | **Absent** — the response is `{action, modify}` |
+| Transport discriminator + SLIM addressing | `-02j.5` | **Absent** |
+| `GetInfo` | `-4t7` | **No such RPC.** The question is now whether to ask for one |
+| Ingestion ordering (CF buffers server-side) | `-2my.4` | **Not expressible in the proto** — a server-side behaviour, so still a conversation |
+| The timeout value | `-2my.6` | **Not a proto field** — still a number owed by CF |
+
+**The shape of the conversation has changed more than its content.** Five of these are now *"CF
+shipped v1 without a field we asked for"* rather than *"CF has not yet answered"* — which is a
+concrete change request against an existing artifact, and a materially more urgent one, because
+adding a field to a published `v1` is a compatibility question rather than a drafting one. Detail on
+each follows.
 
 - **CF agreement on `mediation_item_id`.** The proxy has selected the proposed key above, but CF
   must agree that it identifies the exact submitted item before `GetDisposition` uses it. That
-  review is the remaining acceptance condition for `-2my.3`.
+  review is the remaining acceptance condition for `-2my.3`. **It is absent from the shipped
+  payload**, so this is now a request to extend `v1`.
 - **CF agreement on the ingestion ordering.** The proxy's position is *CF buffers and waits
   server-side* (above). It is the option that asks the most of CF and the one most likely to be
   declined; the fallback and its consequence for the fail-closed default are recorded with it.
   `-2my.4`.
-- **CF agreement on the reserved room for `modify` and `inject`.** The proxy's position is *named
-  enum values, forbidden on the wire in `v1`, plus a reserved `content` slot* (above). The deferred
+- ~~**CF agreement on the reserved room for `modify` and `inject`.**~~ **Landed 2026-08-21.** The
+  proxy's position — *named enum values, forbidden on the wire in `v1`* — is what CF shipped. What
+  remains of `-2my.5` is only the **reserved `content` slot**, which is a commented-out `// reserved
+  3;` and therefore not reserved: a later `content` addition can still collide. The deferred
   semantics — replacement versus patch, attribution for an injected message — stay with `-2my.8`.
-  `-2my.5`.
-- **The deciding CE's identity has no field.** The agreed response is `{action, modify}`, but
+- **The deciding CE's identity has no field**, and now has none in a *published* contract. The agreed response is `{action, modify}`, but
   [decision 0012](../decisions/0012-the-proxy-only-applies-it-never-decides-locally.md) requires the
   audit record to answer "why did this happen?" with *"either a CE identity and a disposition, or an
   explicit degradation event"*, [`request-log.md`](request-log.md) has a **Deciding CE** column, and the
   console renders it. Since
   [decision 0015](../decisions/0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md) leaves
   the proxy no CE-side visibility at all, CF must return it. **Required field on `-2my.1`.**
-- **`GetInfo`'s aggregate semantics.** It has to describe CF's combined enforcement capability across
-  the CEs behind it, not a single CE's disposition kinds. A question for CF (0014).
-- **The `extra` envelope's key registry.** The envelope's *form* is settled as the proxy's position —
-  a generic `str: str` map (above) — but the registry that keeps it from becoming an untyped side
-  channel does not exist yet: where it lives, who may allocate a key, and the MUST-ignore rule for an
-  unrecognised one. Those three land with the contract. `-2my.7`.
+- **`GetInfo` does not exist.** CF's `Enforcement` service ships one RPC. The prior question — what
+  its *aggregate* semantics would be across the CEs behind CF, rather than one CE's disposition kinds
+  (0014) — is unchanged but is now conditional on a prior one: **do we ask CF for the RPC at all?**
+  `-4t7` is re-pointed accordingly.
+- **The `extra` envelope's key registry**, and it is the one item on this list that **nothing external
+  gates**. The envelope's *form* shipped as a generic `str: str` map (above); the registry that keeps
+  it from becoming an untyped side channel does not exist: where it lives, who may allocate a key, and
+  the MUST-ignore rule for an unrecognised one. All three are files in this repository, so this is
+  **startable work rather than a negotiation** — and it is more urgent now than when the envelope was
+  a proposal, because the map is already on the wire. `-2my.7`.
 - **Transport discriminator and SLIM addressing** (`ioc-scaling-enforcement-proxy-02j.5`). The agreed
   payload is HTTP-shaped — two agent IDs and a trace ID — with no way to tell an HTTP mediation from
   a SLIM one, no room for name triples or session identity, and no field distinguishing a tool call
@@ -259,20 +335,39 @@ decision and needed no CF agreement, which is why it landed while the items abov
 fetches context itself. The message shape has to make room for it, and the Enforcing tier owns
 populating it before a CE is invoked. Decided 2026-07-30 against `specs/architecture.pptx`; closes
 `ioc-scaling-enforcement-proxy-m5z`, and is a hard input to
-`ioc-scaling-enforcement-proxy-2my.1`.
+`ioc-scaling-enforcement-proxy-2my.1`. **Satisfied by the shipped proto, by construction:** the
+reference-only payload carries no context field at all, so there is nothing a proxy could be required
+to fill, and CF resolves content and attaches trajectory server-side. The *"MUST NOT be required to
+fill it"* half is met; the *"reserve room for it"* half is moot while the submit stays reference-only.
 
 This contract is implemented **six times** — sidecar+Envoy, eBPF, Cilium, the container supervisor,
-the interceptor SDK, and the AgentBridge — so specifying it late means sixfold rework.
-Tracked as `ioc-scaling-enforcement-proxy-2my`.
+the interceptor SDK, and the AgentBridge — so a change to it is sixfold rework.
+Tracked as `ioc-scaling-enforcement-proxy-2my`. *Read "so specifying it late means sixfold rework"
+here until 2026-09-04: the contract is no longer late, it is published, and the multiplier now applies
+to **amendments** rather than to the initial drafting. That is the argument for raising the four
+absent fields **before** adapters are written against `v1`, not after.*
 
 ## Where it lives
 
-The proto and generated client live with the backend API surface — see
-[`../../backend/api/README.md`](../../backend/api/README.md). Client stubs are generated into
-[`../../sdk/README.md`](../../sdk/README.md). There is no CE-author API here: a CE author generates
-against **CF's** contract, not ours
-([decision 0015](../decisions/0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md)).
+**Corrected 2026-09-04.** This section read *"The proto and generated client live with the backend API
+surface."* They do not, and the distinction is what let a shipped contract read as unwritten:
+
+- **`ioc.cf.enforcement.v1` is CF's file, consumed from CF's pinned module** —
+  `github.com/cisco-eti/ioc-scale-cfn-svc`, pinned in [`../../backend/go.mod`](../../backend/go.mod),
+  per [`../../backend/pkg/README.md`](../../backend/pkg/README.md) ("CF stubs are consumed from CF's
+  pinned module rather than copied"). **No `ioc.cf.*` proto is committed in this repository.**
+- What *does* live under [`../../backend/api/`](../../backend/api/README.md) is **our own**
+  `ioc.proxy.v1` — the audit surface — plus a reserved, unimplemented `EnforcementService` stub that
+  is not registered by any binary.
+- The client that calls CF is
+  [`../../backend/pkg/cfenforcement`](../../backend/pkg/cfenforcement/client.go).
+
+There is no CE-author API here: a CE author generates against **CF's** contract, not ours
+([decision 0015](../decisions/0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md)) —
+which is the same module named above.
 
 Note the agreed request and response above are written as **JSON** for readability; the contract of
-record is proto ([decision 0011](../decisions/0011-enforcement-submit-is-reference-only-blocking-and-proto-first.md)),
-and translating them into IDL is part of `ioc-scaling-enforcement-proxy-2my.1`.
+record is proto ([decision 0011](../decisions/0011-enforcement-submit-is-reference-only-blocking-and-proto-first.md)).
+*Read "and translating them into IDL is part of `-2my.1`" here until 2026-09-04 — CF did that
+translation. `-2my.1` is re-scoped to reconciling this page against the published file and raising the
+gaps above.*
