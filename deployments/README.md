@@ -66,8 +66,17 @@ redacted/truncated and stored solely in the local audit database.
   `-02j.7`).
 - **Helm charts** for the proxy/operator (with the MultiAgentSystem CRD — no Cognition Engine
   chain/service CRDs, since CF orchestrates the CEs
-  ([ADR 0015](../docs/decisions/0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md)))
-  and for the host eBPF propagator DaemonSet.
+  ([ADR 0015](../docs/decisions/0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md))).
+- ~~and for the **host eBPF propagator DaemonSet**.~~ **Retired 2026-09-04, and it should have gone
+  on 2026-08-28.** Since
+  [ADR 0018](../docs/decisions/0018-the-proxy-is-a-passive-consumer-of-ebpf-signal.md) the proxy
+  ships **no privileged eBPF loader** — no DaemonSet of its own, no `CAP_BPF`, no kernel-version
+  commitment — so **this chart is not a December artifact and must not be built against a loader the
+  project has decided not to ship.** ADR 0018 named this file by name in its consequences and
+  [`../docs/architecture.md`](../docs/architecture.md) has recorded that the line "still lists" it;
+  this is that line finally being corrected. Black-box propagation is the Envoy filter plus the Wasm
+  injector, and tracing as a whole is unscheduled
+  ([ADR 0024](../docs/decisions/0024-tracing-leaves-december-the-audit-record-is-the-evidence.md)).
 - **The Cilium flavor** — manifests for mediation and trace propagation as a property of the
   cluster's eBPF data plane, for clusters standardized on Cilium. A first-class flavor with its own
   epic, not a variant of the eBPF path; whether it can mediate L7 L9 messages or only propagate

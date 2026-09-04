@@ -2,10 +2,17 @@
 
 **Status:** **Superseded by [0009](0009-traces-are-ingested-through-the-cf-tracing-contract.md)**
 2026-07-29 · previously **Amended in place** 2026-07-29 (from "eBPF and Wasm are correlation-only,
-not enforcement")
+not enforcement") · **Mechanism amended** 2026-08-28 by
+[0018](0018-the-proxy-is-a-passive-consumer-of-ebpf-signal.md) — the proxy ships **no privileged eBPF
+loader**, so eBPF no longer *carries* this path: propagation is the **Envoy filter plus the Wasm
+injector**, and eBPF signal is **consumed** where a cluster already produces it · **Unscheduled**
+2026-08-31 by [0024](0024-tracing-leaves-december-the-audit-record-is-the-evidence.md) — the whole
+tracing workstream left December, so nothing below is dated
 
-> **The mechanism below still holds; the destination does not.** eBPF and Envoy filters remain the
-> black-box trace-propagation path, but traces are emitted into **Cognition Fabric ingestion** over
+> **The destination changed in 2026-07, and the mechanism changed in 2026-08 — read both.** Envoy
+> filters (with the Wasm injector) remain the black-box trace-propagation path; **eBPF does not**,
+> since [0018](0018-the-proxy-is-a-passive-consumer-of-ebpf-signal.md) leaves the proxy a passive
+> consumer with no loader. Traces are emitted into **Cognition Fabric ingestion** over
 > the `ioc.cf.tracing.v1` Tracing contract, not to OXP. Read every "into OXP" below as "into CF
 > ingestion", and see [0009](0009-traces-are-ingested-through-the-cf-tracing-contract.md) and
 > [`../specs/tracing-contract.md`](../specs/tracing-contract.md). The text is left as written so the

@@ -34,5 +34,5 @@ does not start, configure, or simulate CF or its dependencies.
 | Package | Role |
 |---------|------|
 | `cfenforcement` | The `ioc.cf.enforcement.v1` gRPC **client** the proxy calls CF with (`Enforcement.GetDisposition`). No CE-author API lives here — a CE author generates against CF's contract, not ours ([ADR 0015](../../docs/decisions/0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md)). |
-| `propagator` | eBPF loader/bindings for the `traceparent` propagator — the black-box trace path; applies no disposition. |
+| `propagator` | `traceparent` propagation helpers for the black-box path; applies no disposition. *Corrected 2026-09-04: read "**eBPF loader**/bindings" until then — the proxy ships **no privileged eBPF loader** ([ADR 0018](../../docs/decisions/0018-the-proxy-is-a-passive-consumer-of-ebpf-signal.md)), so black-box propagation is the **Envoy filter plus the Wasm injector**, and eBPF signal is consumed where a cluster produces it. Tracing as a whole is unscheduled ([ADR 0024](../../docs/decisions/0024-tracing-leaves-december-the-audit-record-is-the-evidence.md)), so nothing here is dated.* |
 | `l9`, `grpcserver`, `db`, `log`, `cmd` | Shared infrastructure: classification, gRPC server helpers, persistence, logging, CLI plumbing. |

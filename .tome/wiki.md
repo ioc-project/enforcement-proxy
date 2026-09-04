@@ -24,8 +24,21 @@ the Cognition Store. It does **not** send traces to OXP, and OXP is **not** a de
 (ADR 0009).
 
 Keep the central argument sharp: without this proxy, CASA and Detective Investigations can observe a
-MAS but cannot change what it does. Status is **pre-implementation**: documentation and structure
-only, no shipping code.
+MAS but cannot change what it does.
+
+**Status, corrected 2026-09-04.** This read *"Status is **pre-implementation**: documentation and
+structure only, no shipping code"*, which is one of the claims `CLAUDE.md` explicitly retires. State
+it precisely instead, because both halves matter:
+
+- **Code exists and runs.** `backend/` is a Go module that builds and tests (`make build`,
+  `make test`), with the `ioc-proxy-controller` audit BFF — gRPC plus a read-only HTTP gateway over
+  PostgreSQL — reusable CF client and service modules (`pkg/cfenforcement`,
+  `internal/core/enforcement`), buf codegen, and Docker/Compose.
+- **Nothing mediates traffic yet.** No mediation adapter of any kind exists on `main`, nothing applies
+  a `Disposition` to live traffic, and nothing emits tracing. So the **flavor descriptions remain
+  specification rather than description** — that is the distinction to preserve when publishing.
+- **`ioc.cf.enforcement.v1` is published by CF**, not by us, and is already vendored and called
+  (`ioc-scale-cfn-svc`, pinned 2026-08-21). Do not describe either CF contract as unwritten.
 
 ## Sources
 
@@ -179,5 +192,9 @@ industry-standard terms unless project-specific.
 
 - Agent/tooling folders: `.claude/`, `.codex/`, `.agents/`, `.beads/hooks/`.
 - Managed Beads blocks in `AGENTS.md` / `CLAUDE.md`.
-- Structure-only component READMEs under `backend/`, `frontend/`, `wasm/`, `sdk/`, `deployments/`,
-  and `scripts/`; do not describe them as implemented code.
+- Structure-only component READMEs under `frontend/`, `wasm/`, and `sdk/`; do not describe them as
+  implemented code. *Corrected 2026-09-04: this line also listed `backend/`, `deployments/` and
+  `scripts/`, and those three are **not** structure-only — `backend/` builds and tests, `deployments/`
+  carries a working Compose file and Dockerfile, and `scripts/` holds the most non-Go code in the
+  repo. `backend/bpf/` is still structure-only, and its README additionally contradicts ADR 0018 —
+  treat that file's "load-bearing" and "elevated privileges" claims as stale, not as source.*

@@ -227,9 +227,21 @@ and it should be read as deliberately.*
 
 **Assumptions & boundaries**
 
-- **Both contracts are unspecified,** and we assume we specify them — the submitted item and
-  `Disposition`, and `ioc.cf.tracing.v1` — with the CF and CE teams as reviewers. **Largest open item
-  in this charter.**
+- **Neither contract is unspecified any more, and the assumption about *who* specifies them was
+  wrong.** *Superseded wording, kept per* retire, don't delete *— read "**Both contracts are
+  unspecified,** and we assume we specify them — the submitted item and `Disposition`, and
+  `ioc.cf.tracing.v1` — with the CF and CE teams as reviewers. **Largest open item in this charter.**"
+  until 2026-09-04.* Both now exist, from opposite directions:
+  **`ioc.cf.enforcement.v1` was published by CF**, not by us — it ships in
+  `github.com/cisco-eti/ioc-scale-cfn-svc`, pinned in `backend/go.mod` at 2026-08-21, and
+  `backend/pkg/cfenforcement` already calls `Enforcement.GetDisposition` against it
+  ([`dependencies.md`](dependencies.md) P3). **`ioc.cf.tracing.v1` we did write**, and it sits
+  unmerged (P2). So the reviewer/author roles inverted on the contract that matters for December, and
+  the open item is no longer *specification* but **four fields absent from a published `v1`** —
+  `workspace_id`, an item-level key, the deciding CE's identity, and the transport discriminator —
+  plus the `extra` key registry, which is ours alone and blocked by nobody. Amending a shipped `v1`
+  after six adapters generate against it is the real cost now, so raising those gaps early is the
+  live concern ([`specs/enforcement-contract.md`](specs/enforcement-contract.md)).
 - **The proxy has no fabric read path.** It submits what it mediated and emits what it applied; CF
   attaches trajectory context server-side before a CE sees the item, and the CEs — not the proxy —
   read the Cognition Store. This keeps trajectory-lookup latency off the live path.

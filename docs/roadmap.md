@@ -49,7 +49,10 @@ date are unchanged — only the order is. Read it deliberately, though: leading 
 puts the project's only external dependency (AGNTCY, `P9`, `8gt`, no engagement opened) on the
 **lead** deliverable rather than the third of three.*
 
-**One core, three adapters.** Since
+**One core, three adapters** — three *named*; five slots for six flavors, because Cilium's and the
+SDK's are deferred and eBPF has none
+([`architecture.md`](architecture.md#six-flavors-five-adapter-slots--and-the-arithmetic-is-deliberate)).
+Since
 [ADR 0021](decisions/0021-the-mediation-adapter-is-the-only-per-flavor-component.md) the **mediation
 adapter is the only per-flavor component**, which is what bounds `8pu` — and building the AgentBridge
 first is what makes the shared core's transport-neutrality structural rather than aspirational. The
@@ -155,10 +158,22 @@ it into **Active Epics** — do not delete it.
 
 ## Critical Path
 
-1. Specify the two CF contracts — whether the proxy may ever decide locally (`x3h`) was settled
-   2026-08-12 by [ADR 0012](decisions/0012-the-proxy-only-applies-it-never-decides-locally.md):
-   Enforcement (`2my.1`, under `2my`) and Tracing (`3dz.2`, under `3dz`). Since the 2026-07-30
-   rebaseline these **gate** the code: `2my.1` → `qmp.1` (`x3h` settled, ADR 0012).
+1. ~~Specify the two CF contracts~~ — **both now exist, and step 1 is reconciliation rather than
+   specification.** *Corrected 2026-09-04.* Whether the proxy may ever decide locally (`x3h`) was
+   settled 2026-08-12 by
+   [ADR 0012](decisions/0012-the-proxy-only-applies-it-never-decides-locally.md). Since then:
+   **Enforcement (`2my.1`) — CF published it.** `ioc.cf.enforcement.v1` ships in
+   `github.com/cisco-eti/ioc-scale-cfn-svc`, pinned in `backend/go.mod` at **2026-08-21**, and
+   `backend/pkg/cfenforcement` already calls `Enforcement.GetDisposition`. We consume CF's module
+   rather than committing the proto, so nothing in this tree shows it. **Tracing (`3dz.2`) — we wrote
+   it**, and it is done-not-merged on `feat/cf-tracing-contract` (see the `3dz` row above).
+   So `2my.1` → `qmp.1` still **gates** the code, but on **four fields absent from a published `v1`**
+   (`workspace_id`, an item-level key, the deciding CE's identity, and the transport discriminator
+   `02j.5`) plus the `extra` key registry, which is ours alone and blocked by nobody — not on drafting
+   a contract. Amending `v1` after six adapters generate against it is the cost to avoid, so this step
+   is now *urgent-and-smaller* rather than *large*. See
+   [`specs/enforcement-contract.md`](specs/enforcement-contract.md) and
+   [`dependencies.md`](dependencies.md) P3.
 2. Build the shared enforcement proxy core (`qmp`) and audit trail (`06w`). Since
    [ADR 0021](decisions/0021-the-mediation-adapter-is-the-only-per-flavor-component.md) this is
    almost the whole of every flavor: the **mediation adapter is the only per-flavor component**, so
