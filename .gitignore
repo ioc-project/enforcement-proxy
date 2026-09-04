@@ -8,8 +8,8 @@ __pycache__/
 .env
 .env.e2e
 backend/.env
-deployments/compose/enforcement-runtime/integration.env
-deployments/compose/enforcement-runtime/sidecar-spec.yaml
+deployments/compose/enforcement-proxy-runtime/integration.env
+deployments/compose/enforcement-proxy-runtime/sidecar-spec.yaml
 
 # Envoy Go filter build artifacts
 *.so

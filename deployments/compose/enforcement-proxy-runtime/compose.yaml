@@ -1,6 +1,6 @@
 # Opt-in local enforcement runtime. CF remains an external dependency.
 # This Compose file never starts, configures, or simulates CF.
-name: enforcement-runtime
+name: enforcement-proxy-runtime
 
 services:
   postgres:
@@ -17,13 +17,13 @@ services:
       timeout: 3s
       retries: 15
     volumes:
-      - enforcement-runtime-postgres:/var/lib/postgresql/data
+      - postgres:/var/lib/postgresql/data
 
   controller:
     image: ${CONTROLLER_IMAGE:-ioc-enforcement-proxy-controller:dev}
     build:
       context: ../../..
-      dockerfile: deployments/docker/Dockerfile.enforcement-runtime-controller
+      dockerfile: deployments/docker/Dockerfile.enforcement-proxy-runtime-controller
       additional_contexts:
         cfn: ${LOCAL_CFN_SOURCE:-../../../../ioc-scale-cfn-svc}
     depends_on:
@@ -45,7 +45,7 @@ services:
     image: ${SIDECAR_IMAGE:-ioc-sidecar-core:dev}
     build:
       context: ../../..
-      dockerfile: deployments/docker/Dockerfile.enforcement-runtime-sidecar
+      dockerfile: deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar
       additional_contexts:
         cfn: ${LOCAL_CFN_SOURCE:-../../../../ioc-scale-cfn-svc}
     volumes:
@@ -97,5 +97,5 @@ networks:
     name: ${CF_DEPLOYMENT_NETWORK:-ioc-scale-cf-deployment_default}
 
 volumes:
-  enforcement-runtime-postgres:
+  postgres:
   sidecar-plugin:

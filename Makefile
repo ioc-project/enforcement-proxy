@@ -1,7 +1,7 @@
 SHELL := /bin/sh
 BACKEND := backend
 
-.PHONY: build test proto-generate proto-lint docker-build-backend sidecar-build docs-beads-check run-dev run-dev-down run-dev-postgres run-dev-controller enforcement-runtime-up enforcement-runtime-down enforcement-runtime-config
+.PHONY: build test proto-generate proto-lint docker-build-backend sidecar-build docs-beads-check run-dev run-dev-down run-dev-postgres run-dev-controller enforcement-proxy-runtime-up enforcement-proxy-runtime-down enforcement-proxy-runtime-config cf-stack-up cf-stack-down
 
 build:
 	cd $(BACKEND) && go build ./...
@@ -39,11 +39,21 @@ run-dev-controller:
 run-dev-down:
 	docker compose -f deployments/compose/enforcement-foundation.yaml down
 
-enforcement-runtime-up:
-	bash scripts/run-enforcement-runtime.sh up
+enforcement-proxy-runtime-up:
+	bash scripts/run-enforcement-proxy-runtime.sh up
 
-enforcement-runtime-down:
-	bash scripts/run-enforcement-runtime.sh down
+enforcement-proxy-runtime-down:
+	bash scripts/run-enforcement-proxy-runtime.sh down
 
-enforcement-runtime-config:
-	bash scripts/run-enforcement-runtime.sh config
+enforcement-proxy-runtime-config:
+	bash scripts/run-enforcement-proxy-runtime.sh config
+
+cf-stack-up:
+	@test -d ../ioc-scale-cf-deployment || { echo "missing sibling checkout: ../ioc-scale-cf-deployment" >&2; exit 2; }
+	@test -f ../ioc-scale-cf-deployment/.env || { echo "missing CF configuration: ../ioc-scale-cf-deployment/.env" >&2; exit 2; }
+	docker compose --project-directory ../ioc-scale-cf-deployment -f ../ioc-scale-cf-deployment/docker-compose.yml up -d
+
+cf-stack-down:
+	@test -d ../ioc-scale-cf-deployment || { echo "missing sibling checkout: ../ioc-scale-cf-deployment" >&2; exit 2; }
+	@test -f ../ioc-scale-cf-deployment/.env || { echo "missing CF configuration: ../ioc-scale-cf-deployment/.env" >&2; exit 2; }
+	docker compose --project-directory ../ioc-scale-cf-deployment -f ../ioc-scale-cf-deployment/docker-compose.yml down

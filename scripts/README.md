@@ -10,7 +10,7 @@ Developer tooling and automation helpers.
 
 - **Proto / code generation** — drive `buf` (via Docker) to regenerate the gRPC/REST stubs
   under `backend/api` and the client SDKs.
-- **Enforcement runtime bootstrap** — [`run-enforcement-runtime.sh`](run-enforcement-runtime.sh)
+- **Enforcement runtime bootstrap** — [`run-enforcement-proxy-runtime.sh`](run-enforcement-proxy-runtime.sh)
   starts this repository's opt-in Envoy/audit runtime Compose against an externally available CF
   endpoint. It requires locally provisioned CF MAS/agent IDs and never creates or simulates CF
   identities.

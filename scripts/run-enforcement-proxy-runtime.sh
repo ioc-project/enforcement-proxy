@@ -4,13 +4,13 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-runtime_env="${RUNTIME_ENV:-${root}/deployments/compose/enforcement-runtime/integration.env}"
-runtime_compose="${root}/deployments/compose/enforcement-runtime/compose.yaml"
-sidecar_spec="${SIDECAR_SPEC:-${root}/deployments/compose/enforcement-runtime/sidecar-spec.yaml}"
+runtime_env="${RUNTIME_ENV:-${root}/deployments/compose/enforcement-proxy-runtime/integration.env}"
+runtime_compose="${root}/deployments/compose/enforcement-proxy-runtime/compose.yaml"
+sidecar_spec="${SIDECAR_SPEC:-${root}/deployments/compose/enforcement-proxy-runtime/sidecar-spec.yaml}"
 
 usage() {
   cat <<'EOF'
-Usage: scripts/run-enforcement-runtime.sh [up|down|config] [docker-compose arguments...]
+Usage: scripts/run-enforcement-proxy-runtime.sh [up|down|config] [docker-compose arguments...]
 
 Environment:
   RUNTIME_ENV         local enforcement runtime environment file
@@ -40,7 +40,7 @@ require_directory() {
 
 local_cfn_source="${LOCAL_CFN_SOURCE:-${root}/../ioc-scale-cfn-svc}"
 if [[ "${local_cfn_source}" != /* ]]; then
-  local_cfn_source="${root}/deployments/compose/enforcement-runtime/${local_cfn_source}"
+  local_cfn_source="${root}/deployments/compose/enforcement-proxy-runtime/${local_cfn_source}"
 fi
 
 case "${1:-up}" in

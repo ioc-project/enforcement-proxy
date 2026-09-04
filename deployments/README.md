@@ -14,7 +14,7 @@ for the private CF Go module (`SSH_AUTH_SOCK` must be available to Docker BuildK
 
 ## Enforcement runtime Compose (opt-in)
 
-[`compose/enforcement-runtime/compose.yaml`](compose/enforcement-runtime/compose.yaml) starts the
+[`compose/enforcement-proxy-runtime/compose.yaml`](compose/enforcement-proxy-runtime/compose.yaml) starts the
 complete local enforcement-proxy runtime: its PostgreSQL audit store, read-only AuditRecord BFF,
 the Envoy Go filter installer, Envoy, and a deliberately small HTTP upstream used only to demonstrate
 forwarding. It attaches Envoy to the Docker network containing the externally running CF endpoint; it
@@ -25,10 +25,10 @@ sidecar route specification. Populate the latter with the real MAS and agent IDs
 the CF management plane:
 
 ```bash
-cp compose/enforcement-runtime/integration.env.sample compose/enforcement-runtime/integration.env
-cp compose/enforcement-runtime/sidecar-spec.yaml.sample compose/enforcement-runtime/sidecar-spec.yaml
+cp compose/enforcement-proxy-runtime/integration.env.sample compose/enforcement-proxy-runtime/integration.env
+cp compose/enforcement-proxy-runtime/sidecar-spec.yaml.sample compose/enforcement-proxy-runtime/sidecar-spec.yaml
 # edit both local files
-make enforcement-runtime-up
+make enforcement-proxy-runtime-up
 ```
 
 The command uses the configured or already-built `CONTROLLER_IMAGE` and
@@ -37,11 +37,11 @@ This development build uses the sibling local `ioc-scale-cfn-svc` checkout for
 the CF Go contract, so it needs neither an SSH agent nor a GitHub token:
 
 ```bash
-RUNTIME_BUILD=1 make enforcement-runtime-up
+RUNTIME_BUILD=1 make enforcement-proxy-runtime-up
 ```
 
-Run `make enforcement-runtime-down` to stop only the proxy runtime containers,
-preserving the external CF deployment. Use `make enforcement-runtime-config` to
+Run `make enforcement-proxy-runtime-down` to stop only the proxy runtime containers,
+preserving the external CF deployment. Use `make enforcement-proxy-runtime-config` to
 render and inspect the Compose configuration without starting any containers.
 
 The integration mediates only routes in the local `sidecar-spec.yaml`; every other path bypasses
