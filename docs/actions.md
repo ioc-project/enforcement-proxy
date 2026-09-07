@@ -35,7 +35,7 @@ bd blocked --json
 | P1 | Carry transport discriminator + SLIM addressing in the Enforcement contract | Rafael | `ioc-scaling-enforcement-proxy-02j.5` | `02j` AgentBridge | 2026-09-11 | **Newly December work** ([ADR 0016](decisions/0016-december-carries-three-flavors-and-the-ebpf-trace-path.md)) and the earliest-dated SLIM item. Blocks both the relay (`02j.1`) and the Enforcement contract (`2my.1`), so it is where the SLIM pull-in touches the critical path. |
 | P1 | Security review: terminating MLS at the enforcement domain | Jean | `ioc-scaling-enforcement-proxy-02j.4` | `02j` AgentBridge | 2026-09-25 | **Newly December work** ([ADR 0016](decisions/0016-december-carries-three-flavors-and-the-ebpf-trace-path.md)). Gates the SLIMRPC relay (`02j.1`) and must land early enough that the answer can still change the build. |
 | P1 | Open the AGNTCY engagement for the SLIM flavor | Jean | `ioc-scaling-enforcement-proxy-8gt` | — (risk) | 2026-09-25 | The project's only counterparty outside the IoC portfolio, now on the December critical path with no engagement opened. Highest-probability cause of a December slip. |
-| P1 | Decide which runtime hosts the SLIM mediator | Jean | `ioc-scaling-enforcement-proxy-02j.3` | `02j` AgentBridge | 2026-10-09 | **Newly December work.** Second gate on `02j.1`. |
+| ~~P1~~ | ~~Decide which runtime hosts the SLIM mediator~~ | Jean | `ioc-scaling-enforcement-proxy-02j.3` | `02j` AgentBridge | ~~2026-10-09~~ | **Settled 2026-09-07** by [ADR 0027](decisions/0027-the-agentbridge-runs-natively-in-rust.md) — **native Rust** — with [ADR 0028](decisions/0028-rust-is-the-data-plane-language.md) drawing the wider boundary (data path Rust, control plane and BFF Go) and [ADR 0029](decisions/0029-the-audit-journal-is-an-rpc-not-a-shared-database.md) making the journal an RPC. Bead closed, ahead of its date. Struck through; kept per *retire, don't delete*. |
 | P2 | Demo MAS scenario with a shared intent and an intentional misalignment | Jean | `ioc-scaling-enforcement-proxy-58t.1` | `58t` Reference demo | - | Gives the December demo a deterministic story and violation to enforce. |
 | P2 | Minimal enforcement data-path: intercept, allow/block, traceparent | Jean | `ioc-scaling-enforcement-proxy-58t.2` | `58t` Reference demo | - | Provides the standalone demo path before the full Kubernetes stack exists. |
 
@@ -48,7 +48,14 @@ group-channel child (`02j.2`), deferred out of December by
 
 **Changed on 2026-08-14:** SLIM's other children are no longer January work. `02j` moved into the
 December prototype, so `02j.4`, `02j.3` and `02j.5` are dated ahead of the `02j.1` relay build and
-appear above.
+appear above. **Changed again on 2026-09-07:** `02j.3` is **closed** — the AgentBridge runs in
+**native Rust** ([ADR 0027](decisions/0027-the-agentbridge-runs-natively-in-rust.md)), the data-plane
+language is settled for all three adapters
+([ADR 0028](decisions/0028-rust-is-the-data-plane-language.md)), and the journal is an RPC to the Go
+controller ([ADR 0029](decisions/0029-the-audit-journal-is-an-rpc-not-a-shared-database.md)). So two
+of those three remain, and the row above is struck through rather than removed. One item arrives with
+that decision: the **Envoy filter adapter has no established Rust host**, which is why `8pu` stays
+open.
 
 ## Decisions And Risks To Resolve
 
@@ -73,7 +80,7 @@ appear above.
 | P1 | Operator discovery + sidecar injection | Corentin | `ioc-scaling-enforcement-proxy-9xf.2` | `qmp.1` |
 | P1 | Apply allow and block on a live L9 interaction | Jean | `ioc-scaling-enforcement-proxy-qmp.2` | `2my.1` |
 | P3 | Interceptor SDK mediated interaction with no cluster | Rafael | `ioc-scaling-enforcement-proxy-ifh.1` | `2my.1` — and a schedule; `ifh` is unscheduled |
-| P1 | SLIMRPC relay: A2A and MCP over SLIM **(December flavor 1 of 3 — the lead deliverable since [ADR 0023](decisions/0023-the-agentbridge-is-the-default-flavor.md))** | Jean | `ioc-scaling-enforcement-proxy-02j.1` | `02j.3`, `02j.4`, `02j.5` |
+| P1 | SLIMRPC relay: A2A and MCP over SLIM **(December flavor 1 of 3 — the lead deliverable since [ADR 0023](decisions/0023-the-agentbridge-is-the-default-flavor.md))** | Jean | `ioc-scaling-enforcement-proxy-02j.1` | `02j.4`, `02j.5` — `02j.3` closed 2026-09-07 (native Rust, ADR 0027) |
 
 ## Project Hygiene
 

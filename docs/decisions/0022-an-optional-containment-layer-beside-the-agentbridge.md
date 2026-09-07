@@ -23,7 +23,13 @@ mode** 2026-09-02 by [0026](0026-the-agentbridge-has-two-mediation-modes.md) —
 stays optional for the **relay** mode, and is **mandatory for the Hosted AgentBridge** mode, because
 SHADI's own `agentbridge` refuses to start outside a SHADI sandbox. That is the third party's
 constraint rather than an enforcement requirement of ours, and it applies to a mode that is not in
-December.
+December. · **The "Rust enters the component set" consequence resolves in the direction it
+anticipated**, 2026-09-07, by [0027](0027-the-agentbridge-runs-natively-in-rust.md) and
+[0028](0028-rust-is-the-data-plane-language.md) — the whole data path is **Rust**, so
+`shadi_sandbox` can be hosted **in-process** rather than reached out-of-process through `shadictl`.
+This ADR is not reopened: the layer stays **optional and off by default** for the relay mode
+([0025](0025-the-agentbridge-mediates-with-slim-alone.md)), it still **contains rather than
+mediates**, and `-02j.7`'s scope and 2027-01-29 date are unchanged. Body unedited.
 
 ## Context
 

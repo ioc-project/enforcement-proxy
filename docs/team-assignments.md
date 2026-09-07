@@ -58,7 +58,10 @@ The ownership split itself is unchanged; only its milestone framing was wrong.
 - **Jean Diaconu — Engineering lead — decides on** all global architecture, scope boundaries, and
   what becomes a tracked ADR. **The SLIM flavor's architecture is his directly**, not delegated: the
   terminating-endpoint design, the MLS confidentiality trade (`-02j.4`), and which runtime hosts the
-  mediator (`-02j.3`). He also carries **AGNTCY** — an external counterparty, so the relationship is
+  mediator — **decided 2026-09-07 as native Rust**
+  ([ADR 0027](decisions/0027-the-agentbridge-runs-natively-in-rust.md),
+  [ADR 0028](decisions/0028-rust-is-the-data-plane-language.md)), closing `-02j.3` and settling the
+  data-plane language for all three adapters. He also carries **AGNTCY** — an external counterparty, so the relationship is
   the deliverable, not the code (`P9` in [`dependencies.md`](dependencies.md)).
 - **Rafael Silva — decides on the contract surfaces and the UIs:** the shape of
   `ioc.cf.enforcement.v1` and `ioc.cf.tracing.v1`, and what the explorer, admin/config and

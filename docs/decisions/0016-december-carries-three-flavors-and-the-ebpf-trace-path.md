@@ -24,7 +24,10 @@ again** 2026-08-31 by [0024](0024-tracing-leaves-december-the-audit-record-is-th
 three flavors, their bars and the date all still stand, but the **whole tracing workstream leaves
 December, the contract spec included**, so the prototype carries **one** CF contract rather than two
 and its evidence is the audit record alone. Between 0018 and 0024 this ADR's title has lost its second
-half entirely.
+half entirely. · **One of the three December blockers this ADR created is closed** 2026-09-07 by
+[0027](0027-the-agentbridge-runs-natively-in-rust.md) — `-02j.3`, the AgentBridge's runtime, is
+decided as **native Rust**. `-02j.4` (the MLS confidentiality review) and `-02j.5` (the transport
+discriminator) remain. No date, bar or flavor count moves.
 
 ## Context
 
