@@ -173,6 +173,7 @@ ol.rules b{color:var(--ink);font-weight:600}
       <dl class="spec">
         <dt>shared, every flavor</dt><dd>The mediation core (<code>buffer → submit → apply → record → emit</code>), the Enforcement client, the evidence writer, the tracing emitter, the control plane, and the audit BFF with its explorer UI.</dd>
         <dt>per flavor</dt><dd><b>The mediation adapter, and nothing else.</b> It terminates arrival and expresses <code>block</code> in the local transport. Three are named — AgentBridge, Envoy filter, supervisor; two are deferred and unnamed; one flavor has none.</dd>
+        <dt>optional, beside it</dt><dd>The <b>containment layer</b> — a kernel-enforced egress allow-list plus a single SOCKS5 exit gate, with AGNTCY SHADI&rsquo;s <code>shadi_sandbox</code> as its first implementation. It <b>contains but does not mediate</b>: no TLS termination, so no <code>Disposition</code> and no audit record. It applies to the two AgentBridge modes — shipped alongside the relay, and a precondition of the hosted one.</dd>
         <dt>dispositions</dt><dd><code>allow</code> and <code>block</code> are the initial delivery on every flavor. <code>modify</code> and <code>inject</code> are <b>deferred, not dropped</b> — a build receiving one it does not implement must fail explicitly rather than downgrade.</dd>
         <dt>language boundary</dt><dd><b>Rust</b> for the data plane — the core and all three named adapters. <b>Go</b> for the control plane, the audit BFF and schema ownership. The journal crosses that boundary as an RPC, so no adapter owns a schema.</dd>
         <dt>December evidence</dt><dd>The <b>audit record alone</b>. The whole tracing workstream is unscheduled, spec included, so December carries one CF contract. <code>trace_id</code> stays in the Enforcement request as the join key: emission left, correlation identity did not.</dd>
@@ -200,8 +201,10 @@ ol.rules b{color:var(--ink);font-weight:600}
     </div>
     <div class="fig-frame">
       <figure>
-        <svg viewBox="0 0 880 268" role="img" aria-label="The AgentBridge adapter sits between the agent and the real peer, terminating a SLIM session on each side and relaying between them; the shared mediation core submits to CF and writes the audit record.">
+        <svg viewBox="0 0 880 320" role="img" aria-label="The AgentBridge adapter sits between the agent and the real peer, terminating a SLIM session on each side and relaying between them; the shared mediation core submits to CF and writes the audit record.">
         <defs><marker id="mab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+        <rect class="svg-box" x="6" y="100" width="170" height="214" rx="6" stroke-dasharray="5 4" style="fill:none;stroke:var(--amber)"/>
+        <text class="svg-sm" x="6" y="92" style="fill:var(--amber)">SHADI sandbox — shipped with the AgentBridge</text>
         <rect class="svg-box-2" x="16" y="110" width="110" height="52" rx="4"/>
         <text class="svg-lbl" x="71" y="132" text-anchor="middle">Agent</text>
         <text class="svg-sm" x="71" y="149" text-anchor="middle">unchanged</text>
@@ -234,13 +237,24 @@ ol.rules b{color:var(--ink);font-weight:600}
         <text class="svg-sm" x="538" y="80" text-anchor="start" style="fill:var(--teal)">disposition</text>
         <line class="svg-arr" x1="500" y1="172" x2="500" y2="210" marker-end="url(#mab)"/>
         <text class="svg-sm" x="510" y="196" text-anchor="start">one record per item</text>
+        <line class="svg-arr" x1="40" y1="162" x2="40" y2="258" marker-end="url(#mab)" style="stroke:var(--amber)"/>
+        <text class="svg-sm" x="52" y="208" text-anchor="start" style="fill:var(--amber)">all outbound TCP</text>
+        <rect class="svg-box" x="16" y="262" width="150" height="44" rx="4" style="stroke:var(--amber)"/>
+        <text class="svg-lbl" x="91" y="281" text-anchor="middle">SOCKS5 exit gate</text>
+        <text class="svg-sm" x="91" y="297" text-anchor="middle">the only way out</text>
+        <rect class="svg-box-2" x="210" y="262" width="200" height="44" rx="4"/>
+        <text class="svg-lbl" x="310" y="281" text-anchor="middle">Model provider</text>
+        <text class="svg-sm" x="310" y="297" text-anchor="middle">third party, over HTTPS</text>
+        <line class="svg-arr" x1="166" y1="284" x2="206" y2="284" marker-end="url(#mab)" style="stroke:var(--amber)"/>
+        <text class="svg-sm" x="430" y="280" text-anchor="start" style="fill:var(--amber)">contained, not mediated — allow-listed by DNS name,</text>
+        <text class="svg-sm" x="430" y="296" text-anchor="start" style="fill:var(--amber)">but no Disposition and no audit record</text>
         </svg>
-        <figcaption>The peer&rsquo;s name resolves to the bridge, so it holds a session on each side and republishes between them. <b>Silent non-delivery is explicitly not an acceptable <code>block</code> here</b> — suppression must be paired with a signal the sender can see.</figcaption>
+        <figcaption><b>Read the two legs out of the agent, because they are the whole point.</b> The SLIM leg is <b>mediated</b>: the peer&rsquo;s name resolves to the bridge, so it holds a session on each side and republishes between them — and silent non-delivery is explicitly <em>not</em> an acceptable <code>block</code> here. The HTTPS leg to a model provider is <b>contained, not mediated</b>: it never enters a SLIM session, so the bridge cannot see it. The sandbox decides where it may go; it does not decide whether it may happen.</figcaption>
       </figure>
     </div>
     <div class="dos-body">
-      <dl class="spec"><dt>December bar</dt><dd>Point-to-point and SLIMRPC only — A2A and MCP. Group channels and L9 episodes are January.</dd><dt>block, three forms</dt><dd>A structured SLIMRPC denial; or non-republication <b>plus</b> a fabric-origin denial message; or, on L9, a <code>commit</code> with <code>subkind: abort</code>.</dd><dt>runtime</dt><dd>Native Rust against <code>agntcy/slim</code>&rsquo;s crates, not the UniFFI bindings — no cgo, no ~150&nbsp;MB static archive.</dd><dt>coverage</dt><dd>SLIM traffic only. An agent&rsquo;s HTTPS call to a model provider is not mediated and <b>not counted as enforced</b>. The optional containment layer constrains where it can go; it never terminates TLS.</dd><dt>cost to adopt</dt><dd>Operator configuration only, but it requires an operator-run SLIM control plane.</dd></dl>
-      <ul class="open"><li class="hi"><b>Non-bypassability is strong in design, contingent in fact</b>The subscription ACL that claim needs could not be found shipped — <code>agntcy/slim</code> #1554 describes the current state as &ldquo;any service can subscribe to any name without restriction.&rdquo; <span class="bd">-t5u · #301</span></li><li class="hi"><b>The AGNTCY engagement is not open</b>December&rsquo;s lead deliverable rests on an external counterparty with no notice channel. The bar needs no AGNTCY <em>code</em> — every primitive ships — but it needs three answers. <span class="bd">-8gt · #287</span></li></ul>
+      <dl class="spec"><dt>December bar</dt><dd>Point-to-point and SLIMRPC only — A2A and MCP. Group channels and L9 episodes are January.</dd><dt>block, three forms</dt><dd>A structured SLIMRPC denial; or non-republication <b>plus</b> a fabric-origin denial message; or, on L9, a <code>commit</code> with <code>subkind: abort</code>.</dd><dt>runtime</dt><dd>Native Rust against <code>agntcy/slim</code>&rsquo;s crates, not the UniFFI bindings — no cgo, no ~150&nbsp;MB static archive.</dd><dt>coverage</dt><dd>SLIM traffic only. An agent&rsquo;s HTTPS call to a model provider is not mediated and <b>not counted as enforced</b>, with or without the sandbox.</dd><dt>the sandbox</dt><dd>Landlock (Linux ≥ 5.19) or Seatbelt (macOS) confines the agent&rsquo;s outbound TCP to <b>one loopback port</b> — a direct <code>connect()</code> elsewhere is refused by the kernel even if the process ignores every proxy variable. That port is a SOCKS5 exit gate; because the child speaks SOCKS5 with <code>ATYP=0x03</code> the hostname arrives <b>before DNS resolution</b>, so the allow-list is checked on names rather than IPs, and is patchable at runtime with no child restart.</dd><dt>what it is not</dt><dd>It never terminates TLS, so it yields no <code>Disposition</code> and no audit record, and ADR 0019&rsquo;s coverage boundary is unchanged. TCP only — UDP is unfiltered — and Windows containment is all-or-nothing rather than port-pinned, so treat it as unreliable there.</dd><dt>cost to adopt</dt><dd>Operator configuration only, but it requires an operator-run SLIM control plane.</dd></dl>
+      <ul class="open"><li class="hi"><b>Non-bypassability is strong in design, contingent in fact</b>The subscription ACL that claim needs could not be found shipped — <code>agntcy/slim</code> #1554 describes the current state as &ldquo;any service can subscribe to any name without restriction.&rdquo; <span class="bd">-t5u · #301</span></li><li class="hi"><b>The AGNTCY engagement is not open</b>December&rsquo;s lead deliverable rests on an external counterparty with no notice channel. The bar needs no AGNTCY <em>code</em> — every primitive ships — but it needs three answers. <span class="bd">-8gt · #287</span></li><li class="md"><b>Shipping the sandbox by default is a change of record</b><b>ADR 0022 has it optional and off by default</b>, and ADR 0025 verified that the relay genuinely needs nothing from it to mediate. Bundling it with both modes is a packaging decision worth taking — it is the answer to the question every audience asks right after seeing agent-to-agent enforcement — but it amends 0022&rsquo;s default and should land as an amendment rather than as a diagram. <span class="bd">-02j.7 · P10</span></li></ul>
     </div>
   </article>
 </section>
@@ -259,8 +273,10 @@ ol.rules b{color:var(--ink);font-weight:600}
       <figure>
         <svg viewBox="0 0 880 268" role="img" aria-label="In hosted mode the mediation adapter and core run inside the agent&rsquo;s own agentbridge process, above the MLS layer, so nothing is redirected and MLS is never terminated.">
         <defs><marker id="mhb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
-        <rect class="svg-box" x="6" y="88" width="590" height="108" rx="6" stroke-dasharray="5 4"/>
-        <text class="svg-sm" x="16" y="80">AGNTCY agentbridge process — core runs inside it</text>
+        <rect class="svg-box" x="6" y="84" width="598" height="122" rx="6" stroke-dasharray="5 4" style="fill:none;stroke:var(--amber)"/>
+        <text class="svg-sm" x="6" y="76" style="fill:var(--amber)">SHADI sandbox — mandatory in this mode</text>
+        <rect class="svg-box" x="16" y="92" width="580" height="106" rx="5" stroke-dasharray="5 4"/>
+        <text class="svg-sm" x="588" y="190" text-anchor="end">SHADI&rsquo;s agentbridge — the component we hook</text>
         <rect class="svg-box-2" x="16" y="110" width="110" height="52" rx="4"/>
         <text class="svg-lbl" x="71" y="132" text-anchor="middle">Agent</text>
         <text class="svg-sm" x="71" y="149" text-anchor="middle">agent logic</text>
@@ -294,11 +310,11 @@ ol.rules b{color:var(--ink);font-weight:600}
         <line class="svg-arr" x1="500" y1="172" x2="500" y2="210" marker-end="url(#mhb)"/>
         <text class="svg-sm" x="510" y="196" text-anchor="start">one record per item</text>
         </svg>
-        <figcaption>Nothing is redirected and no name resolves to us. That is a <b>third arrival value</b> — which is exactly why this is a mode rather than a fourth adapter. It is also <em>not</em> ADR 0010&rsquo;s rejected data-plane hook, which sat <b>below</b> MLS in a routing node.</figcaption>
+        <figcaption>Nothing is redirected and no name resolves to us — a <b>third arrival value</b>, which is exactly why this is a mode rather than a fourth adapter. Note the nesting, because it is the mode&rsquo;s defining constraint: <b>the component we hook is SHADI&rsquo;s own <code>agentbridge</code></b>, and it refuses to start outside a SHADI sandbox — so containment is not an option here, it is the ground the mode stands on. This is also <em>not</em> ADR 0010&rsquo;s rejected data-plane hook, which sat <b>below</b> MLS in a routing node.</figcaption>
       </figure>
     </div>
     <div class="dos-body">
-      <dl class="spec"><dt>why it is blocked</dt><dd><code>AgentBridgeRequestHandler</code> is a private struct in a binary crate, there is no interceptor chain, and SLIM&rsquo;s <code>MessageHandler</code> stack has no registration API. P11 is a <b>feature request</b>, not a use of what ships.</dd><dt>coverage</dt><dd>Per agent rather than per domain — a partly-equipped MAS is partly covered.</dd><dt>non-bypassability</dt><dd><b>None by design</b> — cooperative, the same model as the interceptor SDK. The relay&rsquo;s admission-controlled position is the entire basis for the AgentBridge being the default flavor, so the two are not interchangeable.</dd><dt>containment</dt><dd>Mandatory, not optional — SHADI&rsquo;s <code>agentbridge</code> refuses to start outside a SHADI sandbox.</dd><dt>cost of a stall</dt><dd>A mode, not a flavor. December carries the relay only, so this stays off the critical path by construction.</dd></dl>
+      <dl class="spec"><dt>why it is blocked</dt><dd><code>AgentBridgeRequestHandler</code> is a private struct in a binary crate, there is no interceptor chain, and SLIM&rsquo;s <code>MessageHandler</code> stack has no registration API. P11 is a <b>feature request</b>, not a use of what ships.</dd><dt>coverage</dt><dd>Per agent rather than per domain — a partly-equipped MAS is partly covered.</dd><dt>non-bypassability</dt><dd><b>None by design</b> — cooperative, the same model as the interceptor SDK. The relay&rsquo;s admission-controlled position is the entire basis for the AgentBridge being the default flavor, so the two are not interchangeable.</dd><dt>containment</dt><dd><b>Mandatory, not optional</b> — and it is the counterparty&rsquo;s constraint, not an enforcement need of ours. The same sandbox the relay can ship alongside is a precondition here.</dd><dt>a name collision</dt><dd>SHADI&rsquo;s released <code>agentbridge</code> is a <b>per-agent interconnect, not a mediator</b> — distinct from our AgentBridge, which is the SLIM instance of the mediation adapter. In this mode the two meet: theirs hosts ours.</dd><dt>cost of a stall</dt><dd>A mode, not a flavor. December carries the relay only, so this stays off the critical path by construction.</dd></dl>
       
     </div>
   </article>
