@@ -9,7 +9,14 @@ rework"* count stays correct, and [0021](0021-the-mediation-adapter-is-the-only-
 [0023](0023-the-agentbridge-is-the-default-flavor.md) set are both untouched, and the 2026-12-15 date
 does not move. Leaves [0019](0019-agent-to-llm-http-is-outside-the-slim-coverage-boundary.md)'s
 coverage boundary where it is. **Adds dependency `P11`** on AGNTCY publishing an extension point it
-does not publish today. Closes `-gql`; files `-02j.8`.
+does not publish today. Closes `-gql`; files `-02j.8`. · **The "second, weaker input" to `-02j.3`
+became the actual state** 2026-09-07: [0027](0027-the-agentbridge-runs-natively-in-rust.md) chooses
+**native Rust** and [0028](0028-rust-is-the-data-plane-language.md) puts the whole data path there,
+so the hosted mode could link the core into AGNTCY's Rust process directly rather than across an FFI
+boundary. This ADR is **not** reopened and nothing about the hosted mode's standing changes: it is
+still **after December**, still gated on `P11`/`-02j.8`, still **cooperative** so its
+non-bypassability is *none by design*, and containment is still a **precondition** of it. The relay
+remains the mode every other claim refers to. Body unedited.
 
 ## Context
 

@@ -1,0 +1,90 @@
+# 0029 — The audit journal is an RPC to `ioc-proxy-controller`, not a shared database
+
+**Status:** Accepted — 2026-09-07. **Precondition of
+[0028](0028-rust-is-the-data-plane-language.md)**, which puts the data path in Rust while the
+Postgres schema stays Go-owned — without this ADR that split needs a second database driver and a
+second schema owner. Extends the proxy's **own** `ioc.proxy.v1` surface, described in
+[`../specs/request-log.md`](../specs/request-log.md); **touches neither CF contract**. Shapes
+`-06w.1` (AuditRecord v1), which
+[0024](0024-tracing-leaves-december-the-audit-record-is-the-evidence.md) put on the critical path.
+
+## Context
+
+`ioc-proxy-controller` already exists. It owns the audit schema, serves `ioc.proxy.v1` over gRPC
+plus an HTTP gateway, runs the migration, and is **read-only** today — a query surface over records
+that nothing yet writes.
+
+[0028](0028-rust-is-the-data-plane-language.md) puts the mediation core and all three adapters in
+Rust while leaving the BFF and the schema in Go. Taken naively, that means the Rust data path opens
+its own Postgres connection and writes the audit table directly. The cost of that is not the driver;
+it is that **the schema acquires a second owner**. Two migration paths, two field mappings, and a
+live risk that the record the adapter writes and the record the console reads disagree about the same
+event.
+
+[`../specs/request-log.md`](../specs/request-log.md) states the requirement from the other
+direction: the local record and the `TraceItem` emitted over the Tracing contract *"must not
+disagree."* One schema owner is how that is achieved rather than hoped for — and since
+[0024](0024-tracing-leaves-december-the-audit-record-is-the-evidence.md) made the audit record the
+December prototype's **only** evidence surface, a disagreement between writer and reader is not a
+data-quality nuisance. It is the difference between a demonstrated `block` and an unfalsifiable
+claim.
+
+There is a second reason to place this seam deliberately. The draft HTTP mediation core wrote the
+record **twice** on the live path — a create before the CF submit and an update after, plus a third
+write on upstream completion. That is two to three database round trips sitting on a live agent
+conversation, which enlarges `-bpj` for no evidentiary gain: nothing reads the intermediate state.
+
+## Decision
+
+**The mediation core journals over gRPC to `ioc-proxy-controller`.** `ioc.proxy.v1` becomes
+**write-capable** — an append-only record-write RPC beside the existing read surface — and
+`ioc-proxy-controller` remains the **single owner** of the audit schema and of its migrations. No
+mediation adapter, in any language, opens a database connection.
+
+Two properties the RPC must have, because both follow from decisions already taken rather than from
+preference:
+
+- **It never gates the apply.** [0020](0020-fail-closed-is-the-default-posture.md)'s posture and
+  [`../specs/enforcement-rules.md`](../specs/enforcement-rules.md) step 5 both require the record to
+  stay off the live path. The write is asynchronous, buffered and **bounded**, and when the buffer
+  fills the drop is counted and surfaced as a metric rather than lost silently.
+- **It carries the whole record in one call.** One record per mediated item, written once after the
+  disposition is applied — not a create-then-update pair. The evidentiary requirement is on the
+  *final* record: that a `block` shows the upstream was never called, and that a degraded outcome
+  names which trigger fired rather than attributing it to a CE
+  ([0012](0012-the-proxy-only-applies-it-never-decides-locally.md),
+  [0020](0020-fail-closed-is-the-default-posture.md)). Intermediate states satisfy nothing and cost a
+  round trip.
+
+## Consequences
+
+- **The Rust data path needs no database driver**, which is the larger half of what
+  [0028](0028-rust-is-the-data-plane-language.md)'s language split would otherwise have cost. This is
+  why this ADR is a precondition of 0028 and not an independent tidy-up.
+- **The seam is right for every flavor, not only the Rust ones.** The interceptor SDK (`-ifh`, priced
+  per language by [0007](0007-deployment-flavors.md)) and the deferred Cilium adapter get the same
+  journal without either of them owning a schema. So does a Go Envoy adapter, which is the stated
+  fallback in 0028 if no Rust Envoy path proves workable.
+- **`-06w.1` gains a constraint.** AuditRecord v1 now has a **wire form** as well as a table shape,
+  and the two must be defined together. Its `TraceItem`-parity requirement stays what
+  [0024](0024-tracing-leaves-december-the-audit-record-is-the-evidence.md) made it — forward-looking
+  design, shaped now so parity is non-breaking when tracing is scheduled, rather than December work.
+- **The live path loses two database round trips.** A single asynchronous write partially answers
+  `-bpj` in the same way [0010](0010-slim-mediation-endpoint-flavor.md) partially answered it on
+  buffering: it removes a cost rather than measuring the remainder. What is left on the live path is
+  the CF round trip, which is the budget `-2my.6` still owes a number for.
+- **The trade this creates, stated rather than discovered.** With a single post-apply write, a crash
+  between the decision and the flush loses an `allow` record. A `block` is unaffected — it is
+  terminal, so the record is produced with the denial — which preserves the one requirement that is
+  load-bearing: [`../specs/request-log.md`](../specs/request-log.md)'s rule that on `block` the
+  record must reflect that the upstream call did not happen. Bounded buffering with a counted drop is
+  the mitigation; silent loss is not acceptable.
+- **A write path needs an authorization story that a read-only BFF never did.** Which identities may
+  append a record, and what stops a workload forging one, is **in scope and unspecified** here. It is
+  named rather than assumed because an audit surface that anyone can write to is not evidence.
+- **This is our own contract, not CF's, and the invariant holds.** `ioc.proxy.v1` is the proxy's
+  internal surface; both CF contracts are untouched. Still **two outbound contracts, both to CF**,
+  and nothing inbound but the `Disposition` and the `IngestAck`
+  ([0009](0009-traces-are-ingested-through-the-cf-tracing-contract.md),
+  [0011](0011-enforcement-submit-is-reference-only-blocking-and-proto-first.md)). The internal gRPC
+  boundaries this adds are proxy-owned and are **not** fabric contracts.

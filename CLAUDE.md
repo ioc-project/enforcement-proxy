@@ -171,10 +171,20 @@ ingests this repo. The roadmap lives in Beads — `bd ready` / [`docs/roadmap.md
   Envoy flavor — those were always two claims in one sentence, and only the first moved. December still
   carries three flavors and 2026-12-15 does not move. (ADR 0023, 2026-08-31; re-targets 0016's
   sequencing, retires the claim in 0007 and 0005.)
-- ~~"the supervisor mediates using the standalone Go proxy data plane"~~ → the **language was never
-  decided**. The supervisor's observation prototype is **Rust**, and which runtime hosts the mediation
-  core is open on `-02j.3`. What survives is the structural claim: the supervisor packages the same
-  mediation core as an entrypoint rather than a sidecar. (Corrected 2026-08-31.)
+- ~~"the supervisor mediates using the standalone Go proxy data plane"~~ / ~~"the AgentBridge's
+  runtime is open"~~ / ~~"the mediation core is Go"~~ → **the data-plane language is Rust.** The
+  supervisor's observation prototype always was, and since ADR 0028 the **mediation core and all
+  three mediation adapters** — AgentBridge, Envoy filter, supervisor — are Rust, while the **control
+  plane, the `ioc-proxy-controller` audit BFF and schema ownership stay Go** and the journal crosses
+  that boundary as an **RPC** rather than a shared database driver (ADR 0029). The AgentBridge
+  specifically is a **native Rust** SLIM application built against `agntcy/slim`'s crates rather than
+  the UniFFI bindings (ADR 0027, closing `-02j.3` ahead of its date). What survives from the earlier
+  correction is the structural claim: the supervisor packages the same mediation core as an entrypoint
+  rather than a sidecar. **Two costs travel with this and must not be dropped:** PR #300's ~2,200
+  reviewed Go lines are **superseded deliberately**, and the **Envoy filter adapter has no
+  established Rust host** — that is why `-8pu` stays open, and it lands on the primary production
+  substrate. (Corrected 2026-08-31 for the language never having been decided; **decided 2026-09-07**
+  by ADR 0027/0028/0029.)
 - ~~"tracing is a December deliverable"~~ / ~~"December carries both CF contracts"~~ / ~~"the December
   demo shows an end-to-end correlation trail into CF ingestion"~~ → **tracing is unscheduled**, the
   contract spec included, and December carries **Enforcement only** with the **audit record** as its

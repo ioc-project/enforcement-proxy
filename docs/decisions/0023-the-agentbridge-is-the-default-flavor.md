@@ -8,7 +8,15 @@ re-targeted on 2026-08-14 by
 [0005](0005-enforcement-node-of-the-ioc-cognition-fabric.md), in place. Does **not** change the
 six-flavor set in 0007, any December bar, or any coverage boundary. Uses the name and the component
 set from [0021](0021-the-mediation-adapter-is-the-only-per-flavor-component.md) and the optional layer
-from [0022](0022-an-optional-containment-layer-beside-the-agentbridge.md). Closes `-sef`.
+from [0022](0022-an-optional-containment-layer-beside-the-agentbridge.md). Closes `-sef`. · **One of
+"the project's top two gates" is discharged** 2026-09-07 by
+[0027](0027-the-agentbridge-runs-natively-in-rust.md) — `-02j.3` is decided as **native Rust**, so
+the consequence below naming `-02j.4` and `-02j.3` as the top two now names one. `-02j.4` (MLS
+confidentiality review, 2026-09-25) remains, and this ADR's point that it must land early enough to
+still change the build holds. The `-qmp.1` consequence below gets **worse, not better**: M1
+bootstraps an **Envoy** skeleton in **Go**, and 0027/[0028](0028-rust-is-the-data-plane-language.md)
+supersede the Go work while leaving the Envoy adapter's Rust host unestablished. Re-pointing M1
+remains the schedule owner's call, on the terms this ADR set. Body unedited.
 
 ## Context
 

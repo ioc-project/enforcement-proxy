@@ -4,28 +4,35 @@ The core of the enforcement proxy: a CE-agnostic sidecar proxy plus its control
 plane. This is where mediation, applying the `Disposition`, request logging, trace
 correlation, and Kubernetes integration live.
 
-> **Status:** the implementation contains the AuditRecord domain/store/BFF, CF enforcement client,
-> and Envoy Go HTTP-filter mediation core. Tracing, eBPF and Kubernetes-controller descriptions below
-> remain target architecture; sidecar injection is not runnable in this branch.
+> **Status:** the initial implementation contains the AuditRecord domain/store/BFF and a minimal CF
+> enforcement client service. The data-plane, tracing, eBPF and Kubernetes-controller descriptions below
+> remain target architecture mirrored from `ioc-proxy`; they are not runnable in this branch.
 
 The implemented runtime is `ioc-proxy-controller`, which owns PostgreSQL-backed AuditRecord queries.
-`cfenforcement` and the mediation core are composed by the Envoy shared library. The controller
-continues to own only PostgreSQL-backed AuditRecord queries.
-
-## Local development
-
-`ioc-sidecar-core` is an Envoy shared library rather than a standalone server, so use
-`make sidecar-build` to build it. For an opt-in local Envoy plus real-CF validation, see
-[`../deployments/README.md`](../deployments/README.md#enforcement-runtime-compose-opt-in).
+`cfenforcement` and `core/enforcement` are reusable modules for a future mediating component to
+connect to CF; neither is currently composed into a runtime process.
 
 ## Role
 
-- **Data plane (implemented HTTP foundation)** — **mediate** explicitly configured inbound and outbound
-  HTTP paths: buffer each item, submit it to the Enforcing CF APIs, and **apply the returned `Disposition`**
+- **Data plane (target)** — **mediate** in-scope MAS traffic: buffer each L9 message or tool
+  call, submit it to the Enforcing CF APIs, and **apply the returned `Disposition`**
   (`allow` / `block`; `modify` / `inject` deferred by
   [ADR 0013](../docs/decisions/0013-allow-block-first-modify-and-inject-deferred.md)). Runs as an
-  Envoy Go HTTP filter (`.so`) — the **Envoy filter adapter**. The container-supervisor flavor
-  remains target architecture; its data-plane runtime is not implemented here.
+  Envoy Go HTTP filter (`.so`) — the **Envoy filter adapter** — or
+  as a standalone reverse proxy, the latter both for local development and, wrapped in
+  a PID-1 process supervisor, as the **container-supervisor flavor**'s entrypoint. *Read "a standalone
+  **Go** reverse proxy" until 2026-08-31: the supervisor's data-plane language was never decided, its
+  observation prototype is Rust, and the runtime question is open on `-02j.3`.*
+  **Settled 2026-09-07 — the data path is Rust, and it does not live in this directory.**
+  [ADR 0028](../docs/decisions/0028-rust-is-the-data-plane-language.md) puts the mediation core and
+  all three mediation adapters in **Rust**, and the AgentBridge specifically is a native Rust SLIM
+  application ([ADR 0027](../docs/decisions/0027-the-agentbridge-runs-natively-in-rust.md)). What
+  stays here under `backend/` is **Go**: the control plane and operator, the `ioc-proxy-controller`
+  audit BFF, and ownership of the audit schema — with the mediation core journalling to it over an
+  **RPC** rather than sharing a database driver
+  ([ADR 0029](../docs/decisions/0029-the-audit-journal-is-an-rpc-not-a-shared-database.md)). Two
+  consequences to read plainly: the Envoy Go HTTP filter path named above is **superseded**, and no
+  Rust Envoy host is established yet (`-8pu` stays open on that one question).
 
   Since [ADR 0021](../docs/decisions/0021-the-mediation-adapter-is-the-only-per-flavor-component.md)
   the **mediation adapter is the only per-flavor component**, so this core is shared by every flavor —
@@ -76,10 +83,10 @@ The proxy has **two outbound contracts and no fabric read path** — see
 | Subdir | Role |
 |--------|------|
 | [`api/`](api/README.md) | Protobuf/gRPC + grpc-gateway (REST) contracts and generated stubs; REST client SDK. |
-| [`cmd/`](cmd/README.md) | Implemented audit BFF and Envoy sidecar shared library; Kubernetes injection remains target architecture. |
-| [`internal/`](internal/README.md) | Implemented audit/BFF/enforcement/mediation/filter modules; Kubernetes controllers remain target architecture. |
-| [`pkg/`](pkg/README.md) | Public/reusable packages: the `ioc.cf.enforcement.v1` gRPC client, consumed from CF's pinned `ioc-scale-cfn-svc` module, and shared infrastructure. The proxy ships no eBPF loader (ADR 0018). |
-| [`bpf/`](bpf/README.md) | eBPF C sources, structure only and superseded; the proxy loads no eBPF and the tree has no mediation adapter (ADR 0018). |
+| [`cmd/`](cmd/README.md) | Implemented audit BFF; proxy/sidecar commands remain target architecture. |
+| [`internal/`](internal/README.md) | Implemented audit/BFF/enforcement modules; filter, standalone data plane and Kubernetes controllers remain target architecture. |
+| [`pkg/`](pkg/README.md) | Public/reusable packages: the `ioc.cf.enforcement.v1` gRPC client (consumed from CF's pinned `ioc-scale-cfn-svc` module, not defined here) and shared infra. *No eBPF loader — the proxy ships none (ADR 0018).* |
+| [`bpf/`](bpf/README.md) | eBPF C sources, **structure only and superseded** — the proxy loads no eBPF (ADR 0018) and propagation is Envoy + Wasm. Applies no disposition, and has **no mediation adapter**. |
 
 ## Tech direction (from legacy)
 

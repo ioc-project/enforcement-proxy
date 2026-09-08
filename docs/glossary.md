@@ -690,10 +690,13 @@ ADR 0007 gained the [container supervisor](#container-supervisor) flavor it is a
 that flavor packages as a container entrypoint, reached through the **supervisor adapter**
 ([ADR 0021](decisions/0021-the-mediation-adapter-is-the-only-per-flavor-component.md)).
 
-**Which language it is written in has never been decided.** This entry said "a plain **Go** HTTP
-reverse-proxy" until 2026-08-31, which asserted a choice no ADR had taken: the supervisor's
-observation prototype is **Rust**, and the runtime question is open on
-`ioc-scaling-enforcement-proxy-02j.3`.
+**It is written in Rust** — the same language as the mediation core and the other two mediation
+adapters ([ADR 0028](decisions/0028-rust-is-the-data-plane-language.md), 2026-09-07), which matches
+the supervisor's observation prototype. *This entry said "a plain **Go** HTTP reverse-proxy" until
+2026-08-31, asserting a choice no ADR had taken, and then "which language it is written in has never
+been decided … open on `-02j.3`" until 2026-09-07.* What is still open is this flavor's `block`
+form — a refused listener or a 403-analogue through this data plane, described both ways across the
+documents and specified neither (`ioc-scaling-enforcement-proxy-x8v`).
 
 ## T3
 
