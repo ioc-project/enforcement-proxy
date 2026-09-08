@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/mediation"
 )
 
 func TestReadRouteTableSelectsOnlyRequestedDirection(t *testing.T) {
@@ -109,5 +111,17 @@ func TestRuntimeConfigRequiresExplicitLimitsAndRedactors(t *testing.T) {
 	base["AUDIT_REDACT_PATTERNS"] = "[]"
 	if _, err := RuntimeConfigFromEnv(getenv); err != nil {
 		t.Fatalf("expected empty pattern array to succeed: %v", err)
+	}
+	if cfg.FailurePosture != mediation.FailClosed {
+		t.Fatalf("default posture=%q", cfg.FailurePosture)
+	}
+	base["ENFORCEMENT_FAILURE_POSTURE"] = "fail_open"
+	cfg, err = RuntimeConfigFromEnv(getenv)
+	if err != nil || cfg.FailurePosture != mediation.FailOpen {
+		t.Fatalf("config=%#v err=%v", cfg, err)
+	}
+	base["ENFORCEMENT_FAILURE_POSTURE"] = "unknown"
+	if _, err := RuntimeConfigFromEnv(getenv); err == nil {
+		t.Fatal("expected invalid failure posture to fail")
 	}
 }

@@ -20,6 +20,7 @@ type Status int
 const (
 	Continue Status = iota
 	StopAndBuffer
+	StopAndBufferWatermark
 	Running
 )
 
@@ -40,18 +41,20 @@ type Config struct {
 }
 
 type HTTPFilter struct {
-	cfg         Config
-	callbacks   Callbacks
-	headers     HeaderMap
-	metadata    mediation.Metadata
-	configured  bool
-	traceID     string
-	contentType string
-	body        []byte
-	decision    mediation.Decision
-	decisionMu  sync.Mutex
-	started     bool
-	completed   bool
+	cfg           Config
+	callbacks     Callbacks
+	headers       HeaderMap
+	metadata      mediation.Metadata
+	configured    bool
+	traceID       string
+	contentType   string
+	body          []byte
+	bodyBytes     int64
+	bodyTruncated bool
+	decision      mediation.Decision
+	decisionMu    sync.Mutex
+	started       bool
+	completed     bool
 }
 
 func NewHTTPFilter(cfg Config, callbacks Callbacks) *HTTPFilter {
@@ -78,15 +81,19 @@ func (f *HTTPFilter) DecodeData(body []byte, endStream bool) Status {
 	if !f.configured {
 		return Continue
 	}
-	if len(f.body)+len(body) > f.cfg.MaxBodyBytes {
-		if f.start() {
-			go f.callbacks.SendLocalReply(413, "mediated request body too large\n")
+	f.bodyBytes += int64(len(body))
+	remaining := f.cfg.MaxBodyBytes - len(f.body)
+	if remaining > 0 {
+		if remaining > len(body) {
+			remaining = len(body)
 		}
-		return Running
+		f.body = append(f.body, body[:remaining]...)
 	}
-	f.body = append(f.body, body...)
+	if remaining < len(body) {
+		f.bodyTruncated = true
+	}
 	if !endStream {
-		return StopAndBuffer
+		return StopAndBufferWatermark
 	}
 	return f.startMediation()
 }
@@ -161,7 +168,7 @@ func (f *HTTPFilter) completeUpstream() {
 }
 
 func (f *HTTPFilter) mediate() {
-	decision, err := f.cfg.Mediation.Mediate(context.Background(), mediation.Input{Metadata: f.metadata, TraceID: f.traceID, ContentType: f.contentType, Body: f.body})
+	decision, err := f.cfg.Mediation.Mediate(context.Background(), mediation.Input{Metadata: f.metadata, TraceID: f.traceID, ContentType: f.contentType, Body: f.body, BodyTruncated: f.bodyTruncated, OriginalBodyBytes: f.bodyBytes})
 	f.decisionMu.Lock()
 	f.decision = decision
 	f.decisionMu.Unlock()
@@ -170,7 +177,7 @@ func (f *HTTPFilter) mediate() {
 			f.callbacks.SendLocalReply(502, "unsupported enforcement disposition\n")
 			return
 		}
-		f.callbacks.SendLocalReply(503, "enforcement unavailable\n")
+		f.callbacks.SendLocalReply(403, "blocked by enforcement\n")
 		return
 	}
 	if !decision.Allow {

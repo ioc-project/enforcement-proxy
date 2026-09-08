@@ -8,6 +8,8 @@ import (
 
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
 	cf "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/cfenforcement"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 type fakeCF struct {
@@ -90,6 +92,26 @@ func TestMediateCFErrorIsDegradedAndFailClosed(t *testing.T) {
 	}
 }
 
+func TestMediateClassifiesCFDegradationTriggers(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		err     error
+		trigger string
+	}{
+		{name: "timeout", err: status.Error(codes.DeadlineExceeded, "deadline"), trigger: "cf_timeout"},
+		{name: "unreachable", err: status.Error(codes.Unavailable, "unavailable"), trigger: "cf_unreachable"},
+		{name: "reference unresolved", err: status.Error(codes.NotFound, "missing"), trigger: "cf_reference_unresolved"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := &memoryStore{}
+			_, err := (Service{CF: &fakeCF{err: tc.err}, Store: store, Capture: CapturePolicy{MaxBytes: 1024}}).Mediate(context.Background(), input())
+			if err == nil || len(store.records) != 1 || store.records[0].DegradationReason != "posture=fail_closed trigger="+tc.trigger {
+				t.Fatalf("err=%v records=%#v", err, store.records)
+			}
+		})
+	}
+}
+
 func TestMediateRejectsDeferredDisposition(t *testing.T) {
 	store := &memoryStore{}
 	_, err := (Service{CF: &fakeCF{action: req.ActionModify}, Store: store, Capture: CapturePolicy{MaxBytes: 1024}}).Mediate(context.Background(), input())
@@ -129,6 +151,13 @@ func TestCaptureRedactsThenTruncatesLocally(t *testing.T) {
 	policy := CapturePolicy{MaxBytes: 12, Redactors: []*regexp.Regexp{regexp.MustCompile(`token=[^&]+`)}}
 	captured := policy.Capture("application/x-www-form-urlencoded", []byte("token=secret&message=hello"))
 	if string(captured.Body) != "[REDACTED]&m" || !captured.Redacted || !captured.Truncated || captured.OriginalBodyBytes != 26 {
+		t.Fatalf("captured=%#v", captured)
+	}
+}
+
+func TestCaptureObservedDropsPartialBodyWhenTruncated(t *testing.T) {
+	captured := (CapturePolicy{MaxBytes: 12, Redactors: []*regexp.Regexp{regexp.MustCompile(`"secret":"[^"]+"`)}}).CaptureObserved("application/json", []byte(`{"secret":"partial`), 32, true)
+	if len(captured.Body) != 0 || !captured.Truncated || captured.OriginalBodyBytes != 32 {
 		t.Fatalf("captured=%#v", captured)
 	}
 }

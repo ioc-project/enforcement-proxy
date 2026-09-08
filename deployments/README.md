@@ -14,6 +14,10 @@ the Envoy Go filter installer, Envoy, and a deliberately small HTTP upstream use
 forwarding. It attaches Envoy to the Docker network containing the externally running CF endpoint; it
 does **not** create, configure, or mock CF, MAS identities, or Cognition Engines.
 
+Set `ENFORCEMENT_FAILURE_POSTURE` to `fail_closed` (the default) or explicitly to `fail_open`.
+On a CF failure the closed posture emits a local `403`; both postures record the configured posture
+and a classified CF trigger in the audit record.
+
 Start the CF deployment independently. Then create the runtime environment and the deployment-owned
 sidecar route specification. Populate the latter with the real MAS and agent IDs provisioned through
 the CF management plane:

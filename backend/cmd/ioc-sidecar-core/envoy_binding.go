@@ -66,15 +66,15 @@ func (configParser) Parse(any *anypb.Any, _ envoyapi.ConfigCallbackHandler) (int
 		return nil, err
 	}
 	return &parsedConfig{
-		filterConfig: filter.Config{Routes: routes, MaxBodyBytes: runtime.MaxMediatedBodyBytes, Mediation: mediationService(client, journal, runtime.Capture)},
+		filterConfig: filter.Config{Routes: routes, MaxBodyBytes: runtime.MaxMediatedBodyBytes, Mediation: mediationService(client, journal, runtime.Capture, runtime.FailurePosture)},
 		resources:    &configResources{client: client, journal: journal},
 	}, nil
 }
 
 func (configParser) Merge(_, child interface{}) interface{} { return child }
 
-func mediationService(client cf.Client, store mediation.Store, capture mediation.CapturePolicy) mediation.Service {
-	return mediation.Service{CF: client, Store: store, Capture: capture}
+func mediationService(client cf.Client, store mediation.Store, capture mediation.CapturePolicy, failurePosture mediation.FailurePosture) mediation.Service {
+	return mediation.Service{CF: client, Store: store, Capture: capture, FailurePosture: failurePosture}
 }
 
 func configFactory(config interface{}, callbacks envoyapi.FilterCallbackHandler) envoyapi.StreamFilter {
@@ -129,6 +129,8 @@ func (c envoyCallbacks) SendLocalReply(status int, body string) {
 
 func envoyStatus(status filter.Status) envoyapi.StatusType {
 	switch status {
+	case filter.StopAndBufferWatermark:
+		return envoyhttp.StopAndBufferWatermark
 	case filter.StopAndBuffer:
 		return envoyapi.StopAndBuffer
 	case filter.Running:
