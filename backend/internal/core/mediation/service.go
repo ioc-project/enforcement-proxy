@@ -18,7 +18,6 @@ var ErrUnsupportedDisposition = errors.New("mediation: disposition is not implem
 
 type Store interface {
 	Create(context.Context, req.Record) error
-	Update(context.Context, req.Record) error
 }
 
 type Metadata struct {
@@ -72,10 +71,6 @@ func (s Service) Mediate(ctx context.Context, in Input) (Decision, error) {
 		AppliedOutcome:      req.OutcomeUnspecified,
 		UpstreamInvocation:  req.UpstreamNotCalled,
 	}
-	if err := s.Store.Create(ctx, record); err != nil {
-		return Decision{}, fmt.Errorf("mediation: create audit record: %w", err)
-	}
-
 	action, err := s.CF.GetDisposition(ctx, cf.Request{MASID: in.Metadata.MASID, SourceAgentID: in.Metadata.SourceAgentID, DestinationAgentID: in.Metadata.DestinationAgentID, TraceID: in.TraceID})
 	if err != nil {
 		if errors.Is(err, cf.ErrUnsupportedAction) {
@@ -83,8 +78,8 @@ func (s Service) Mediate(ctx context.Context, in Input) (Decision, error) {
 		}
 		record.AppliedOutcome = req.OutcomeDegraded
 		record.DegradationReason = err.Error()
-		if saveErr := s.Store.Update(ctx, record); saveErr != nil {
-			return Decision{}, fmt.Errorf("mediation: CF failed and audit update failed: cf=%w store=%w", err, saveErr)
+		if saveErr := s.Store.Create(ctx, record); saveErr != nil {
+			return Decision{}, fmt.Errorf("mediation: CF failed and audit append failed: cf=%w store=%w", err, saveErr)
 		}
 		return Decision{Record: record}, fmt.Errorf("mediation: get CF disposition: %w", err)
 	}
@@ -94,14 +89,11 @@ func (s Service) Mediate(ctx context.Context, in Input) (Decision, error) {
 	case req.ActionAllow:
 		record.AppliedOutcome = req.OutcomeAllowed
 		record.UpstreamInvocation = req.UpstreamAttempted
-		if err := s.Store.Update(ctx, record); err != nil {
-			return Decision{}, fmt.Errorf("mediation: record allow decision: %w", err)
-		}
 		return Decision{Allow: true, Record: record}, nil
 	case req.ActionBlock:
 		record.AppliedOutcome = req.OutcomeBlocked
-		if err := s.Store.Update(ctx, record); err != nil {
-			return Decision{}, fmt.Errorf("mediation: record block decision: %w", err)
+		if err := s.Store.Create(ctx, record); err != nil {
+			return Decision{}, fmt.Errorf("mediation: append block record: %w", err)
 		}
 		return Decision{Record: record}, nil
 	default:
@@ -114,8 +106,8 @@ func (s Service) unsupported(ctx context.Context, record req.Record, cause error
 	if cause != nil {
 		record.DegradationReason = cause.Error()
 	}
-	if err := s.Store.Update(ctx, record); err != nil {
-		return Decision{}, fmt.Errorf("mediation: record unsupported disposition: %w", err)
+	if err := s.Store.Create(ctx, record); err != nil {
+		return Decision{}, fmt.Errorf("mediation: append unsupported disposition: %w", err)
 	}
 	if cause != nil {
 		return Decision{Record: record}, fmt.Errorf("%w: %v", ErrUnsupportedDisposition, cause)
@@ -128,8 +120,8 @@ func (s Service) CompleteUpstream(ctx context.Context, record req.Record) error 
 		return errors.New("mediation: audit store is required")
 	}
 	record.UpstreamInvocation = req.UpstreamCompleted
-	if err := s.Store.Update(ctx, record); err != nil {
-		return fmt.Errorf("mediation: record upstream completion: %w", err)
+	if err := s.Store.Create(ctx, record); err != nil {
+		return fmt.Errorf("mediation: append upstream completion: %w", err)
 	}
 	return nil
 }

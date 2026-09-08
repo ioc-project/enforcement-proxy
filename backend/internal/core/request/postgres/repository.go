@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
+	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
 )
 
@@ -13,11 +14,23 @@ type Repository struct{ db *gorm.DB }
 func NewRepository(db *gorm.DB) *Repository { return &Repository{db: db} }
 func (r *Repository) Create(ctx context.Context, record req.Record) error {
 	m := toModel(record)
-	return r.db.WithContext(ctx).Create(&m).Error
-}
-func (r *Repository) Update(ctx context.Context, record req.Record) error {
-	m := toModel(record)
-	return r.db.WithContext(ctx).Save(&m).Error
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(&m).Error; err != nil {
+			return err
+		}
+		if len(record.InjectedForms) == 0 {
+			return nil
+		}
+		forms := make([]AuditInjectedForm, 0, len(record.InjectedForms))
+		for position, form := range record.InjectedForms {
+			forms = append(forms, AuditInjectedForm{AuditRecordID: record.ID, Position: position, ContentType: form.ContentType, Body: form.Body, Truncated: form.Truncated, Redacted: form.Redacted, OriginalBodyBytes: form.OriginalBodyBytes, FabricOriginID: form.FabricOriginID, FabricOriginAttestation: form.FabricOriginAttestation})
+		}
+		return tx.Create(&forms).Error
+	})
+	if isUniqueViolation(err) {
+		return req.ErrAlreadyExists
+	}
+	return err
 }
 func (r *Repository) Get(ctx context.Context, id string) (req.Record, error) {
 	var m AuditRecord
@@ -25,7 +38,14 @@ func (r *Repository) Get(ctx context.Context, id string) (req.Record, error) {
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return req.Record{}, req.ErrNotFound
 	}
-	return fromModel(m), err
+	if err != nil {
+		return req.Record{}, err
+	}
+	forms, err := r.injectedForms(ctx, []string{m.ID})
+	if err != nil {
+		return req.Record{}, err
+	}
+	return fromModel(m, forms[m.ID]), nil
 }
 func (r *Repository) List(ctx context.Context, q req.Query) (req.Page, error) {
 	db := r.db.WithContext(ctx).Model(&AuditRecord{})
@@ -61,10 +81,41 @@ func (r *Repository) List(ctx context.Context, q req.Query) (req.Page, error) {
 		rows = rows[:size]
 		p.NextOffset = q.Offset + size
 	}
+	ids := make([]string, 0, len(rows))
 	for _, m := range rows {
-		p.Records = append(p.Records, fromModel(m))
+		ids = append(ids, m.ID)
+	}
+	forms, err := r.injectedForms(ctx, ids)
+	if err != nil {
+		return req.Page{}, err
+	}
+	for _, m := range rows {
+		p.Records = append(p.Records, fromModel(m, forms[m.ID]))
 	}
 	return p, nil
+}
+
+func (r *Repository) injectedForms(ctx context.Context, recordIDs []string) (map[string][]AuditInjectedForm, error) {
+	formsByRecord := make(map[string][]AuditInjectedForm)
+	if len(recordIDs) == 0 {
+		return formsByRecord, nil
+	}
+	var forms []AuditInjectedForm
+	if err := r.db.WithContext(ctx).Where("audit_record_id IN ?", recordIDs).Order("audit_record_id, position").Find(&forms).Error; err != nil {
+		return nil, err
+	}
+	for _, form := range forms {
+		formsByRecord[form.AuditRecordID] = append(formsByRecord[form.AuditRecordID], form)
+	}
+	return formsByRecord, nil
+}
+
+func isUniqueViolation(err error) bool {
+	if errors.Is(err, gorm.ErrDuplicatedKey) {
+		return true
+	}
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23505"
 }
 func (r *Repository) Filters(ctx context.Context) (req.Filters, error) {
 	sourceAgents, err := r.options(ctx, "source_agent_id")

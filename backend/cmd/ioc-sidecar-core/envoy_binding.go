@@ -13,11 +13,9 @@ import (
 
 	pluginconfig "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/cmd/ioc-sidecar-core/config"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/mediation"
-	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request/postgres"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/filter"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/sidecar"
 	cf "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/cfenforcement"
-	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/db"
 )
 
 const pluginName = "ioc_sidecar_core"
@@ -58,28 +56,24 @@ func (configParser) Parse(any *anypb.Any, _ envoyapi.ConfigCallbackHandler) (int
 	if err != nil {
 		return nil, err
 	}
-	database, err := db.NewContextFromEnv()
-	if err != nil {
-		return nil, err
-	}
-	store, err := sidecar.ConnectAuditStore(database)
+	journal, err := sidecar.DialAuditJournal(context.Background(), runtime.AuditJournalAddress)
 	if err != nil {
 		return nil, err
 	}
 	client, err := cf.Dial(context.Background(), runtime.CF)
 	if err != nil {
-		_ = database.Disconnect()
+		_ = journal.Close()
 		return nil, err
 	}
 	return &parsedConfig{
-		filterConfig: filter.Config{Routes: routes, MaxBodyBytes: runtime.MaxMediatedBodyBytes, Mediation: mediationService(client, store, runtime.Capture)},
-		resources:    &configResources{client: client, database: database},
+		filterConfig: filter.Config{Routes: routes, MaxBodyBytes: runtime.MaxMediatedBodyBytes, Mediation: mediationService(client, journal, runtime.Capture)},
+		resources:    &configResources{client: client, journal: journal},
 	}, nil
 }
 
 func (configParser) Merge(_, child interface{}) interface{} { return child }
 
-func mediationService(client cf.Client, store *postgres.Repository, capture mediation.CapturePolicy) mediation.Service {
+func mediationService(client cf.Client, store mediation.Store, capture mediation.CapturePolicy) mediation.Service {
 	return mediation.Service{CF: client, Store: store, Capture: capture}
 }
 
@@ -108,8 +102,8 @@ func (f *streamFilter) EncodeHeaders(_ envoyapi.ResponseHeaderMap, endStream boo
 func (f *streamFilter) EncodeData(_ envoyapi.BufferInstance, endStream bool) envoyapi.StatusType {
 	return envoyStatus(f.inner.EncodeData(endStream))
 }
-func (*streamFilter) EncodeTrailers(envoyapi.ResponseTrailerMap) envoyapi.StatusType {
-	return envoyapi.Continue
+func (f *streamFilter) EncodeTrailers(envoyapi.ResponseTrailerMap) envoyapi.StatusType {
+	return envoyStatus(f.inner.EncodeTrailers())
 }
 func (*streamFilter) OnLog(envoyapi.RequestHeaderMap, envoyapi.RequestTrailerMap, envoyapi.ResponseHeaderMap, envoyapi.ResponseTrailerMap) {
 }

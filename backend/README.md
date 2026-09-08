@@ -8,7 +8,8 @@ correlation, and Kubernetes integration live.
 > enforcement client service. The data-plane, tracing, eBPF and Kubernetes-controller descriptions below
 > remain target architecture mirrored from `ioc-proxy`; they are not runnable in this branch.
 
-The implemented runtime is `ioc-proxy-controller`, which owns PostgreSQL-backed AuditRecord queries.
+The implemented runtime is `ioc-proxy-controller`, which owns PostgreSQL-backed AuditRecord reads
+and internal gRPC journal appends.
 `cfenforcement` and `core/enforcement` are reusable modules for a future mediating component to
 connect to CF; neither is currently composed into a runtime process.
 
@@ -48,7 +49,8 @@ connect to CF; neither is currently composed into a runtime process.
   and the proxy holds no CE connection, registry or chain.
 - **Trace emit (target)** — the `ioc.cf.tracing.v1` emitter that pushes a correlated `TraceItem`
   into CF ingestion, asynchronously, off the enforcement path.
-- **BFF (implemented)** — read-only AuditRecord queries over gRPC and grpc-gateway HTTP.
+- **BFF (implemented)** — AuditRecord queries over gRPC and grpc-gateway HTTP; HTTP remains
+  read-only. The internal gRPC service also accepts final journal appends from the mediation path.
 
 ## Enforcement invariant
 

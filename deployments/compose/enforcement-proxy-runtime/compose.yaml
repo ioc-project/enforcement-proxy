@@ -67,8 +67,8 @@ services:
     image: envoyproxy/envoy:contrib-v1.38.0
     restart: on-failure
     depends_on:
-      postgres:
-        condition: service_healthy
+      controller:
+        condition: service_started
       sidecar-installer:
         condition: service_completed_successfully
       upstream:
@@ -77,11 +77,7 @@ services:
       CF_ENFORCEMENT_ADDRESS: ${CF_ENFORCEMENT_ADDRESS:?set the external CF address in the local integration env file}
       CF_ENFORCEMENT_TIMEOUT: ${CF_ENFORCEMENT_TIMEOUT:-2s}
       CF_ENFORCEMENT_ALLOW_PLAINTEXT: ${CF_ENFORCEMENT_ALLOW_PLAINTEXT:?set explicitly for the configured CF endpoint}
-      DB_HOST: postgres
-      DB_PORT: "5432"
-      DB_USERNAME: postgres
-      DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in the local integration env file}
-      DB_NAME: ioc_enforcement_proxy
+      AUDIT_JOURNAL_ADDRESS: ${AUDIT_JOURNAL_ADDRESS:-controller:8081}
       MAX_MEDIATED_BODY_BYTES: ${MAX_MEDIATED_BODY_BYTES:?set a positive body limit}
       AUDIT_CAPTURE_MAX_BYTES: ${AUDIT_CAPTURE_MAX_BYTES:?set a positive audit capture limit}
       AUDIT_REDACT_PATTERNS: ${AUDIT_REDACT_PATTERNS:?set a non-empty JSON array, or []}

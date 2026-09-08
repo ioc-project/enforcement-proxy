@@ -33,12 +33,6 @@ func (s *store) Create(_ context.Context, r req.Record) error {
 	s.records = append(s.records, r)
 	return nil
 }
-func (s *store) Update(_ context.Context, r req.Record) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.records[len(s.records)-1] = r
-	return nil
-}
 
 type headers map[string]string
 
@@ -181,5 +175,21 @@ func TestResponseBodyMarksAllowedAuditCompleted(t *testing.T) {
 	defer audit.mu.Unlock()
 	if audit.records[0].UpstreamInvocation != req.UpstreamCompleted {
 		t.Fatalf("record=%#v", audit.records[0])
+	}
+}
+
+func TestResponseTrailersMarkAllowedAuditCompleted(t *testing.T) {
+	cb := callbacks{result: make(chan int, 1)}
+	audit := &store{}
+	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{action: req.ActionAllow}, Store: audit, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 100}, cb)
+	if f.DecodeHeaders(headers{":path": "/v1/chat"}, true) != Running || <-cb.result != 0 {
+		t.Fatal("allow mediation did not continue")
+	}
+	f.EncodeHeaders(false)
+	f.EncodeTrailers()
+	audit.mu.Lock()
+	defer audit.mu.Unlock()
+	if len(audit.records) != 1 || audit.records[0].UpstreamInvocation != req.UpstreamCompleted {
+		t.Fatalf("records=%#v", audit.records)
 	}
 }

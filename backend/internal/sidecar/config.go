@@ -124,6 +124,7 @@ func (c RouteTable) Resolve(requestPath string) (mediation.Metadata, bool) {
 
 type RuntimeConfig struct {
 	CF                   cf.Config
+	AuditJournalAddress  string
 	MaxMediatedBodyBytes int
 	Capture              mediation.CapturePolicy
 }
@@ -133,8 +134,9 @@ func RuntimeConfigFromEnv(getenv func(string) string) (RuntimeConfig, error) {
 	if address == "" {
 		return RuntimeConfig{}, fmt.Errorf("sidecar config: CF_ENFORCEMENT_ADDRESS is required")
 	}
-	if strings.TrimSpace(getenv("DB_HOST")) == "" {
-		return RuntimeConfig{}, fmt.Errorf("sidecar config: DB_HOST is required")
+	auditJournalAddress := strings.TrimSpace(getenv("AUDIT_JOURNAL_ADDRESS"))
+	if auditJournalAddress == "" {
+		return RuntimeConfig{}, fmt.Errorf("sidecar config: AUDIT_JOURNAL_ADDRESS is required")
 	}
 	maxBody, err := requiredPositiveInt(getenv, "MAX_MEDIATED_BODY_BYTES")
 	if err != nil {
@@ -159,7 +161,7 @@ func RuntimeConfigFromEnv(getenv func(string) string) (RuntimeConfig, error) {
 	if err != nil {
 		return RuntimeConfig{}, fmt.Errorf("sidecar config: invalid CF_ENFORCEMENT_ALLOW_PLAINTEXT")
 	}
-	return RuntimeConfig{CF: cf.Config{Address: address, Timeout: timeout, AllowPlaintext: plaintext}, MaxMediatedBodyBytes: maxBody, Capture: mediation.CapturePolicy{MaxBytes: maxCapture, Redactors: patterns}}, nil
+	return RuntimeConfig{CF: cf.Config{Address: address, Timeout: timeout, AllowPlaintext: plaintext}, AuditJournalAddress: auditJournalAddress, MaxMediatedBodyBytes: maxBody, Capture: mediation.CapturePolicy{MaxBytes: maxCapture, Redactors: patterns}}, nil
 }
 
 func requiredPositiveInt(getenv func(string) string, key string) (int, error) {

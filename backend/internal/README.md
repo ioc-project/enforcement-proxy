@@ -2,7 +2,7 @@
 
 Private packages (not importable outside this module). The bulk of the proxy's behavior.
 
-> **Status:** request/audit persistence, the read-only BFF and a thin enforcement client service are
+> **Status:** request/audit persistence, the HTTP-read-only BFF with an internal append RPC, and a thin enforcement client service are
 > implemented. The remaining packages below describe target architecture and are not present yet.
 
 Runtime composition is outside this tree: `ioc-proxy-controller` owns AuditRecord queries. The thin CF
@@ -18,5 +18,5 @@ and `operator` entries below are target data-plane/Kubernetes architecture, not 
 | `standalone` | The plain HTTP reverse-proxy data plane used without Envoy; the **supervisor adapter** packages it as a container entrypoint. **Rust, and therefore not a package in this Go tree** — [ADR 0028](../../docs/decisions/0028-rust-is-the-data-plane-language.md), 2026-09-07. *Read "Language undecided (`-02j.3`)" until then.* Its `block` form is still unspecified (`-x8v`). |
 | `agentbridge` *(target)* | The **AgentBridge** — the SLIM mediation adapter and **the default flavor** ([ADR 0023](../../docs/decisions/0023-the-agentbridge-is-the-default-flavor.md)). Terminates SLIM sessions on both sides and relays; `block` is bus-native non-delivery with an explicit signal, never silent. Optionally paired with the **containment layer** ([ADR 0022](../../docs/decisions/0022-an-optional-containment-layer-beside-the-agentbridge.md)), which is now hosted **in-process** since it is a Rust library too. **Native Rust, and therefore not a package in this Go tree** — [ADR 0027](../../docs/decisions/0027-the-agentbridge-runs-natively-in-rust.md), 2026-09-07. *Read "Where it lives is gated on the runtime choice (`-02j.3`)" until then.* |
 | `operator` | Kubernetes controllers for the MultiAgentSystem CRD; sidecar/EnvoyFilter/WasmPlugin injection. No CE service/chain CRDs ([ADR 0015](../../docs/decisions/0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md)). |
-| `bff` | Implemented read-only AuditRecord BFF (gRPC adapters → services → repository). No CE-configuration surface — CE selection is CF's ([ADR 0015](../../docs/decisions/0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md)). |
+| `bff` | Implemented AuditRecord BFF (gRPC adapters → services → repository): HTTP is read-only and internal gRPC accepts final journal appends. No CE-configuration surface — CE selection is CF's ([ADR 0015](../../docs/decisions/0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md)). |
 | `models`, `config`, `pkg` | Domain types, the sidecar-spec YAML loader, and shared internal utilities. |

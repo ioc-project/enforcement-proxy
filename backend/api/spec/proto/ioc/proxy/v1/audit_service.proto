@@ -7,7 +7,8 @@ import "google/protobuf/timestamp.proto";
 
 option go_package = "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/api/server/ioc/proxy/v1;proxyv1";
 
-// AuditService is proxy-owned and read-only. It is not a CF contract.
+// AuditService is proxy-owned. Its HTTP gateway is read-only; its internal
+// gRPC surface also receives append-only audit records. It is not a CF contract.
 service AuditService {
   rpc ListAuditRecords(ListAuditRecordsRequest) returns (AuditRecordPage) {
     option (google.api.http) = {get: "/v1/audit-records"};
@@ -18,6 +19,9 @@ service AuditService {
   rpc ListAuditFilters(ListAuditFiltersRequest) returns (AuditFilters) {
     option (google.api.http) = {get: "/v1/audit-records/filters"};
   }
+  // AppendAuditRecord is an internal-only journal RPC. It intentionally has no
+  // HTTP annotation, so the BFF gateway remains read-only.
+  rpc AppendAuditRecord(AppendAuditRecordRequest) returns (AppendAuditRecordResponse);
 }
 
 // EnforcementService is an internal proxy-owned gRPC boundary. It delegates
@@ -71,6 +75,10 @@ message CapturedForm {
   bool truncated = 3;
   bool redacted = 4;
   int64 original_body_bytes = 5;
+  // Required for each form injected by the Cognition Fabric. These fields
+  // identify the fabric actor and carry its provenance assertion.
+  string fabric_origin_id = 6;
+  string fabric_origin_attestation = 7;
 }
 
 // AuditRecord is the canonical proxy-local evidence record for one mediated item.
@@ -98,6 +106,12 @@ message AuditRecord {
   optional CapturedForm modified_form = 20;
   repeated CapturedForm injected_forms = 21;
 }
+
+// AppendAuditRecordRequest carries one complete, final mediated-item record.
+// The writer supplies audit_record_id as its stable retry/deduplication key.
+message AppendAuditRecordRequest { AuditRecord record = 1; }
+
+message AppendAuditRecordResponse { string audit_record_id = 1; }
 
 message ListAuditRecordsRequest {
   int32 page_size = 1;

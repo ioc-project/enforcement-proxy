@@ -26,7 +26,6 @@ func (f *fakeCF) Close() error { return nil }
 type memoryStore struct {
 	records []req.Record
 	create  error
-	update  error
 }
 
 func (s *memoryStore) Create(_ context.Context, r req.Record) error {
@@ -37,14 +36,6 @@ func (s *memoryStore) Create(_ context.Context, r req.Record) error {
 	return nil
 }
 
-func (s *memoryStore) Update(_ context.Context, r req.Record) error {
-	if s.update != nil {
-		return s.update
-	}
-	s.records[len(s.records)-1] = r
-	return nil
-}
-
 func input() Input {
 	return Input{
 		Metadata: Metadata{MASID: "mas", SourceAgentID: "source", DestinationAgentID: "destination", Protocol: "http", Route: "/v1/chat", ItemKind: "http", OperatingModel: "black-box"},
@@ -52,7 +43,7 @@ func input() Input {
 	}
 }
 
-func TestMediateAllowPersistsAttemptBeforeContinuing(t *testing.T) {
+func TestMediateAllowAppendsOnlyAfterUpstreamCompletes(t *testing.T) {
 	store := &memoryStore{}
 	client := &fakeCF{action: req.ActionAllow}
 	d, err := (Service{CF: client, Store: store, Capture: CapturePolicy{MaxBytes: 1024}}).Mediate(context.Background(), input())
@@ -62,7 +53,13 @@ func TestMediateAllowPersistsAttemptBeforeContinuing(t *testing.T) {
 	if client.got != (cf.Request{MASID: "mas", SourceAgentID: "source", DestinationAgentID: "destination", TraceID: input().TraceID}) {
 		t.Fatalf("CF request=%#v", client.got)
 	}
-	if len(store.records) != 1 || store.records[0].AppliedOutcome != req.OutcomeAllowed || store.records[0].UpstreamInvocation != req.UpstreamAttempted {
+	if len(store.records) != 0 {
+		t.Fatalf("records=%#v, want no partial record", store.records)
+	}
+	if err := (Service{Store: store}).CompleteUpstream(context.Background(), d.Record); err != nil {
+		t.Fatalf("CompleteUpstream: %v", err)
+	}
+	if len(store.records) != 1 || store.records[0].AppliedOutcome != req.OutcomeAllowed || store.records[0].UpstreamInvocation != req.UpstreamCompleted {
 		t.Fatalf("records=%#v", store.records)
 	}
 	if string(store.records[0].SubmittedForm.Body) != `{"message":"hello"}` {
@@ -104,23 +101,27 @@ func TestMediateRejectsDeferredDisposition(t *testing.T) {
 	}
 }
 
-func TestMediateDoesNotCallCFWhenInitialAuditWriteFails(t *testing.T) {
+func TestMediateCFIsAlwaysCalledRegardlessOfStoreErrors(t *testing.T) {
 	store := &memoryStore{create: errors.New("postgres unavailable")}
 	client := &fakeCF{action: req.ActionAllow}
-	_, err := (Service{CF: client, Store: store, Capture: CapturePolicy{MaxBytes: 1024}}).Mediate(context.Background(), input())
-	if err == nil {
-		t.Fatal("expected audit error")
+	d, err := (Service{CF: client, Store: store, Capture: CapturePolicy{MaxBytes: 1024}}).Mediate(context.Background(), input())
+	if err != nil || !d.Allow {
+		t.Fatalf("decision=%#v err=%v", d, err)
 	}
-	if client.got != (cf.Request{}) {
-		t.Fatalf("CF must not be called: %#v", client.got)
+	if err := (Service{Store: store}).CompleteUpstream(context.Background(), d.Record); err == nil {
+		t.Fatal("expected final audit error")
+	}
+	if client.got == (cf.Request{}) {
+		t.Fatalf("CF was not called")
 	}
 }
 
-func TestCompleteUpstreamMarksRecordCompleted(t *testing.T) {
-	store := &memoryStore{records: []req.Record{{UpstreamInvocation: req.UpstreamAttempted}}}
-	err := (Service{Store: store}).CompleteUpstream(context.Background(), store.records[0])
-	if err != nil || store.records[0].UpstreamInvocation != req.UpstreamCompleted {
-		t.Fatalf("record=%#v err=%v", store.records[0], err)
+func TestCompleteUpstreamAppendsCompletedRecord(t *testing.T) {
+	store := &memoryStore{}
+	record := req.Record{UpstreamInvocation: req.UpstreamAttempted}
+	err := (Service{Store: store}).CompleteUpstream(context.Background(), record)
+	if err != nil || len(store.records) != 1 || store.records[0].UpstreamInvocation != req.UpstreamCompleted {
+		t.Fatalf("records=%#v err=%v", store.records, err)
 	}
 }
 

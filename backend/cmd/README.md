@@ -2,14 +2,15 @@
 
 Binary entry points. Each subdirectory is a `main` package / deployable command.
 
-> **Status:** `ioc-proxy-controller` is the read-only audit service and `ioc-sidecar-core` is the
+> **Status:** `ioc-proxy-controller` owns audit reads and internal journal appends, while its HTTP
+> gateway remains read-only; `ioc-sidecar-core` is the
 > Envoy Go-filter data plane. Kubernetes injection and the other entries remain target architecture.
 
 ## Implemented commands
 
 | Command | Role |
 |---------|------|
-| `ioc-proxy-controller` | AuditRecord BFF composition root: PostgreSQL-backed gRPC and read-only HTTP gateway. |
+| `ioc-proxy-controller` | AuditRecord composition root: PostgreSQL-backed gRPC reads and internal journal appends, plus a read-only HTTP gateway. |
 | `ioc-sidecar-core` | Envoy Go HTTP filter shared library (`ioc_sidecar_core.so`) — buffers explicitly configured HTTP paths, submits only CF references, and applies `allow` / `block`. |
 
 ## Retained architecture targets

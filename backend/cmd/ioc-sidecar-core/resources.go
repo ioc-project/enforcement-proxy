@@ -6,10 +6,10 @@ import (
 )
 
 type configResources struct {
-	client   interface{ Close() error }
-	database interface{ Disconnect() error }
-	once     sync.Once
-	err      error
+	client  interface{ Close() error }
+	journal interface{ Close() error }
+	once    sync.Once
+	err     error
 }
 
 func (r *configResources) Close() error {
@@ -21,8 +21,8 @@ func (r *configResources) Close() error {
 		if r.client != nil {
 			errs = append(errs, r.client.Close())
 		}
-		if r.database != nil {
-			errs = append(errs, r.database.Disconnect())
+		if r.journal != nil {
+			errs = append(errs, r.journal.Close())
 		}
 		r.err = errors.Join(errs...)
 	})

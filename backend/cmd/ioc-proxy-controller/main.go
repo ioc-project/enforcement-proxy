@@ -1,4 +1,5 @@
-// ioc-proxy-controller hosts the PostgreSQL-backed, read-only AuditRecord BFF.
+// ioc-proxy-controller owns PostgreSQL-backed AuditRecord reads and internal
+// gRPC journal appends; its HTTP gateway is read-only.
 package main
 
 import (
@@ -32,7 +33,7 @@ func main() {
 		return
 	}
 	defer database.Disconnect()
-	if err = database.AutoMigrate(&pg.AuditRecord{}); err != nil {
+	if err = database.AutoMigrate(&pg.AuditRecord{}, &pg.AuditInjectedForm{}); err != nil {
 		slog.Error("database migration", "error", err)
 		return
 	}
@@ -46,7 +47,8 @@ func main() {
 		return
 	}
 	server := grpc.NewServer()
-	auditServer := bffgrpc.NewAuditServer(bff.AuditService{Store: pg.NewRepository(database.Client())})
+	auditRepository := pg.NewRepository(database.Client())
+	auditServer := bffgrpc.NewAuditServer(bff.AuditService{Store: auditRepository}, auditRepository)
 	api.RegisterAuditServiceServer(server, auditServer)
 	mux := runtime.NewServeMux()
 	if err := api.RegisterAuditServiceHandlerServer(ctx, mux, auditServer); err != nil {
