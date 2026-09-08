@@ -27,7 +27,7 @@ the proxy changed.
 | Disposition | `allow` or `block` in the initial delivery; `modify` / `inject` are the deferred target ([ADR 0013](../decisions/0013-allow-block-first-modify-and-inject-deferred.md)). |
 | Applied form | What actually took effect. Equals the submitted form on `allow`; the amended item on `modify`; absent on `block`. |
 | Injected messages | Present on `inject`: each added message, marked as fabric-origin. |
-| Reason | The reason returned with the disposition. Required on `block` and `modify`. |
+| Reason | The reason returned with the disposition. `block` and `modify` retain this field; it is optional in v1 while CF's current response carries no reason, and becomes required when CF supplies it. |
 | Deciding CE | Which Cognition Engine the disposition came from, **as reported by CF** — the proxy has no CE-side visibility ([ADR 0015](../decisions/0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md)). The agreed response carries no such field yet; required on `-2my.1`. |
 | Operating model | `white-box` or `black-box` — how the trace reached CF ingestion. |
 

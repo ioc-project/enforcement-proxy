@@ -9,14 +9,10 @@ type lifecycleClient struct{ closed int }
 
 func (c *lifecycleClient) Close() error { c.closed++; return nil }
 
-type lifecycleDatabase struct{ disconnected int }
-
-func (d *lifecycleDatabase) Disconnect() error { d.disconnected++; return nil }
-
-func TestConfigResourcesCloseClosesCFAndDatabaseOnce(t *testing.T) {
+func TestConfigResourcesCloseClosesCFAndJournalOnce(t *testing.T) {
 	client := &lifecycleClient{}
-	database := &lifecycleDatabase{}
-	resources := &configResources{client: client, database: database}
+	journal := &lifecycleClient{}
+	resources := &configResources{client: client, journal: journal}
 
 	if err := resources.Close(); err != nil {
 		t.Fatalf("Close() error = %v", err)
@@ -25,18 +21,18 @@ func TestConfigResourcesCloseClosesCFAndDatabaseOnce(t *testing.T) {
 		t.Fatalf("second Close() error = %v", err)
 	}
 
-	if client.closed != 1 || database.disconnected != 1 {
-		t.Fatalf("closed=%d disconnected=%d, want 1, 1", client.closed, database.disconnected)
+	if client.closed != 1 || journal.closed != 1 {
+		t.Fatalf("client=%d journal=%d, want 1, 1", client.closed, journal.closed)
 	}
 }
 
 func TestConfigResourcesCloseReturnsBothErrors(t *testing.T) {
 	clientError := errors.New("client close")
-	databaseError := errors.New("database close")
-	resources := &configResources{client: errorCloser{clientError}, database: errorDisconnecter{databaseError}}
+	journalError := errors.New("journal close")
+	resources := &configResources{client: errorCloser{clientError}, journal: errorCloser{journalError}}
 
 	err := resources.Close()
-	if !errors.Is(err, clientError) || !errors.Is(err, databaseError) {
+	if !errors.Is(err, clientError) || !errors.Is(err, journalError) {
 		t.Fatalf("Close() error = %v, want both close errors", err)
 	}
 }
@@ -44,7 +40,3 @@ func TestConfigResourcesCloseReturnsBothErrors(t *testing.T) {
 type errorCloser struct{ err error }
 
 func (c errorCloser) Close() error { return c.err }
-
-type errorDisconnecter struct{ err error }
-
-func (d errorDisconnecter) Disconnect() error { return d.err }

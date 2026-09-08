@@ -14,7 +14,8 @@ does. Read [`docs/charter.md`](docs/charter.md) for the full argument.
 ## Current status
 
 **Initial client, audit and HTTP mediation foundation.** The runnable implementation includes a
-proxy-owned `AuditRecord` API with PostgreSQL persistence and read-only BFF, reusable Go modules
+proxy-owned `AuditRecord` API with controller-owned PostgreSQL persistence, an internal gRPC journal
+append RPC, and a read-only HTTP BFF, reusable Go modules
 that call CF's published Enforcement API, and the `ioc_sidecar_core.so` Envoy Go filter. The filter
 mediates explicitly configured inbound or outbound HTTP paths and applies reference-only `allow` /
 `block` decisions. It does not emit tracing, provide Kubernetes injection, or claim L9/tool-call
@@ -25,7 +26,8 @@ on 2026-12-15** — see [`docs/roadmap.md`](docs/roadmap.md).
 
 ## Current local services
 
-- `ioc-proxy-controller` is the audit BFF: gRPC on `:8081` and read-only HTTP gateway on `:8082`, backed by PostgreSQL.
+- `ioc-proxy-controller` owns the audit schema and append RPC on gRPC `:8081`; its HTTP gateway on
+  `:8082` is read-only.
 - `pkg/cfenforcement` and `core/enforcement` are reusable CF client/service modules. The Envoy
   sidecar owns their runtime configuration and connection.
 - `ioc-sidecar-core` is the Envoy shared-library data plane. It is built as an installer image but

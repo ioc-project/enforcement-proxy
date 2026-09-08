@@ -19,20 +19,25 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	AuditService_ListAuditRecords_FullMethodName = "/ioc.proxy.v1.AuditService/ListAuditRecords"
-	AuditService_GetAuditRecord_FullMethodName   = "/ioc.proxy.v1.AuditService/GetAuditRecord"
-	AuditService_ListAuditFilters_FullMethodName = "/ioc.proxy.v1.AuditService/ListAuditFilters"
+	AuditService_ListAuditRecords_FullMethodName  = "/ioc.proxy.v1.AuditService/ListAuditRecords"
+	AuditService_GetAuditRecord_FullMethodName    = "/ioc.proxy.v1.AuditService/GetAuditRecord"
+	AuditService_ListAuditFilters_FullMethodName  = "/ioc.proxy.v1.AuditService/ListAuditFilters"
+	AuditService_AppendAuditRecord_FullMethodName = "/ioc.proxy.v1.AuditService/AppendAuditRecord"
 )
 
 // AuditServiceClient is the client API for AuditService service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
-// AuditService is proxy-owned and read-only. It is not a CF contract.
+// AuditService is proxy-owned. Its HTTP gateway is read-only; its internal
+// gRPC surface also receives append-only audit records. It is not a CF contract.
 type AuditServiceClient interface {
 	ListAuditRecords(ctx context.Context, in *ListAuditRecordsRequest, opts ...grpc.CallOption) (*AuditRecordPage, error)
 	GetAuditRecord(ctx context.Context, in *GetAuditRecordRequest, opts ...grpc.CallOption) (*AuditRecord, error)
 	ListAuditFilters(ctx context.Context, in *ListAuditFiltersRequest, opts ...grpc.CallOption) (*AuditFilters, error)
+	// AppendAuditRecord is an internal-only journal RPC. It intentionally has no
+	// HTTP annotation, so the BFF gateway remains read-only.
+	AppendAuditRecord(ctx context.Context, in *AppendAuditRecordRequest, opts ...grpc.CallOption) (*AppendAuditRecordResponse, error)
 }
 
 type auditServiceClient struct {
@@ -73,15 +78,29 @@ func (c *auditServiceClient) ListAuditFilters(ctx context.Context, in *ListAudit
 	return out, nil
 }
 
+func (c *auditServiceClient) AppendAuditRecord(ctx context.Context, in *AppendAuditRecordRequest, opts ...grpc.CallOption) (*AppendAuditRecordResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AppendAuditRecordResponse)
+	err := c.cc.Invoke(ctx, AuditService_AppendAuditRecord_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AuditServiceServer is the server API for AuditService service.
 // All implementations must embed UnimplementedAuditServiceServer
 // for forward compatibility.
 //
-// AuditService is proxy-owned and read-only. It is not a CF contract.
+// AuditService is proxy-owned. Its HTTP gateway is read-only; its internal
+// gRPC surface also receives append-only audit records. It is not a CF contract.
 type AuditServiceServer interface {
 	ListAuditRecords(context.Context, *ListAuditRecordsRequest) (*AuditRecordPage, error)
 	GetAuditRecord(context.Context, *GetAuditRecordRequest) (*AuditRecord, error)
 	ListAuditFilters(context.Context, *ListAuditFiltersRequest) (*AuditFilters, error)
+	// AppendAuditRecord is an internal-only journal RPC. It intentionally has no
+	// HTTP annotation, so the BFF gateway remains read-only.
+	AppendAuditRecord(context.Context, *AppendAuditRecordRequest) (*AppendAuditRecordResponse, error)
 	mustEmbedUnimplementedAuditServiceServer()
 }
 
@@ -100,6 +119,9 @@ func (UnimplementedAuditServiceServer) GetAuditRecord(context.Context, *GetAudit
 }
 func (UnimplementedAuditServiceServer) ListAuditFilters(context.Context, *ListAuditFiltersRequest) (*AuditFilters, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListAuditFilters not implemented")
+}
+func (UnimplementedAuditServiceServer) AppendAuditRecord(context.Context, *AppendAuditRecordRequest) (*AppendAuditRecordResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method AppendAuditRecord not implemented")
 }
 func (UnimplementedAuditServiceServer) mustEmbedUnimplementedAuditServiceServer() {}
 func (UnimplementedAuditServiceServer) testEmbeddedByValue()                      {}
@@ -176,6 +198,24 @@ func _AuditService_ListAuditFilters_Handler(srv interface{}, ctx context.Context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AuditService_AppendAuditRecord_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AppendAuditRecordRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AuditServiceServer).AppendAuditRecord(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AuditService_AppendAuditRecord_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AuditServiceServer).AppendAuditRecord(ctx, req.(*AppendAuditRecordRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // AuditService_ServiceDesc is the grpc.ServiceDesc for AuditService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -194,6 +234,10 @@ var AuditService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListAuditFilters",
 			Handler:    _AuditService_ListAuditFilters_Handler,
+		},
+		{
+			MethodName: "AppendAuditRecord",
+			Handler:    _AuditService_AppendAuditRecord_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

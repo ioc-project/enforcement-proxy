@@ -132,6 +132,15 @@ func (f *HTTPFilter) EncodeData(endStream bool) Status {
 	return Continue
 }
 
+// EncodeTrailers completes an upstream response that ends in trailers rather
+// than a final data frame.
+func (f *HTTPFilter) EncodeTrailers() Status {
+	if f.configured {
+		f.completeUpstream()
+	}
+	return Continue
+}
+
 // completeUpstream is called from EncodeHeaders/EncodeData. Those callbacks only
 // fire after Envoy forwards the request upstream, which only happens after
 // callbacks.Continue() returns — and Continue() is called only after mediate()

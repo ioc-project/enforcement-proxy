@@ -36,11 +36,13 @@ const (
 )
 
 type CapturedForm struct {
-	ContentType       string
-	Body              []byte
-	Truncated         bool
-	Redacted          bool
-	OriginalBodyBytes int64
+	ContentType             string
+	Body                    []byte
+	Truncated               bool
+	Redacted                bool
+	OriginalBodyBytes       int64
+	FabricOriginID          string
+	FabricOriginAttestation string
 }
 type Record struct {
 	ID                  string
@@ -56,6 +58,8 @@ type Record struct {
 	ItemKind            string
 	OperatingModel      string
 	SubmittedForm       CapturedForm
+	ModifiedForm        *CapturedForm
+	InjectedForms       []CapturedForm
 	ReturnedDisposition Action
 	AppliedOutcome      Outcome
 	DispositionReason   string

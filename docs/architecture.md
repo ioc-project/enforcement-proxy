@@ -978,12 +978,15 @@ What runs today:
 
 - A build system — a Go module under `backend/`, a `Makefile` (`build`, `test`, `proto-generate`,
   `enforcement-proxy-runtime-up`), buf-based proto codegen, and a Docker/Compose runtime under `deployments/`.
-- `ioc-proxy-controller`, a read-only audit BFF: gRPC plus an HTTP gateway, backed by PostgreSQL.
+- `ioc-proxy-controller`, the audit schema owner: gRPC reads plus an internal append-only journal RPC,
+  and a read-only HTTP gateway, backed by PostgreSQL.
 - `pkg/cfenforcement` and `internal/core/enforcement` — reusable client and service modules against
   CF's published Enforcement API, covering the reference-only `allow`/`block` decision lookup.
 - `ioc-sidecar-core` — a configured HTTP Envoy filter adapter that buffers bounded request bodies,
-  keeps capture/redaction local, persists audit state in PostgreSQL, and fails closed when CF or the
-  pre-application audit write fails. Routes absent from the external sidecar spec bypass mediation.
+  keeps capture/redaction local, and sends final audit records to the controller over its internal
+  gRPC journal RPC. Routes absent from the external sidecar spec bypass mediation. The bounded,
+  asynchronous writer required by ADR 0029 belongs to the future Rust data plane and is not present
+  in this superseded Go fallback.
 
 What does **not** exist yet: L9, tool-call, A2A, SLIM and supervisor adapters; tracing emit; a
 Kubernetes injection/controller path; application of `modify` or `inject`; and a Rust mediation

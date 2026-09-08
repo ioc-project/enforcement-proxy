@@ -31,15 +31,20 @@ structure only, no shipping code"*, which is one of the claims `CLAUDE.md` expli
 it precisely instead, because both halves matter:
 
 - **Code exists and runs.** `backend/` is a Go module that builds and tests (`make build`,
-  `make test`), with the `ioc-proxy-controller` audit BFF — gRPC plus a read-only HTTP gateway over
-  PostgreSQL — reusable CF client and service modules (`pkg/cfenforcement`,
+  `make test`), with the `ioc-proxy-controller` audit schema owner — gRPC reads and an internal
+  append-only journal RPC, plus a read-only HTTP gateway over PostgreSQL — reusable CF client and service modules (`pkg/cfenforcement`,
   `internal/core/enforcement`), buf codegen, and Docker/Compose.
 - **A Go HTTP mediation prototype exists and runs.** PR #300 added the Envoy shared-library adapter,
-  reference-only CF submission, `allow`/`block` application and local PostgreSQL audit persistence;
+  reference-only CF submission, `allow`/`block` application and final-record journalling to the
+  controller over internal gRPC; the sidecar does not open PostgreSQL;
   it has been validated against a local CF deployment. It is **not the production data-plane
   implementation**: ADR 0028 puts the mediation core and adapters in Rust, and no Rust Envoy host is
-  established yet. Nothing emits tracing. Therefore the flavor descriptions remain target-state
+  established yet. The bounded asynchronous writer required by ADR 0029 belongs to that Rust data
+  plane and is not implemented by this Go fallback. Nothing emits tracing. Therefore the flavor descriptions remain target-state
   descriptions, not claims that every production adapter is implemented.
+- **Evidence has an external contract gap.** CF's current `GetDispositionResponse` does not carry a
+  disposition reason. The v1 journal keeps and persists that field when supplied, but accepts its
+  absence for `block` and `modify` until CF carries one; the writer must not invent evidence.
 - **`ioc.cf.enforcement.v1` is published by CF**, not by us, and is already vendored and called
   (`ioc-scale-cfn-svc`, pinned 2026-08-21). Do not describe either CF contract as unwritten.
 

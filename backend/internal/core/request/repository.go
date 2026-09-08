@@ -5,7 +5,10 @@ import (
 	"errors"
 )
 
-var ErrNotFound = errors.New("audit record not found")
+var (
+	ErrNotFound      = errors.New("audit record not found")
+	ErrAlreadyExists = errors.New("audit record already exists")
+)
 
 type Writer interface {
 	Create(context.Context, Record) error
@@ -20,5 +23,4 @@ type Reader interface {
 type Repository interface {
 	Writer
 	Reader
-	Update(context.Context, Record) error
 }

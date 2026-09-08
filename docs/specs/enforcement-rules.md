@@ -49,7 +49,7 @@ For every mediated item:
 | Disposition | Behavior | Evidence required |
 |---|---|---|
 | **allow** | Forward the item unchanged to its destination. | Record shows `allow` and that the original form was forwarded. |
-| **block** | Stop the item synchronously. The upstream call or message delivery **must not happen**, and the caller receives a clear denial — on HTTP paths, an Envoy **local `403`**; on SLIM, the transport-native forms in [`slim-mediation.md`](slim-mediation.md). **A denial must be explicit on every transport**: silent non-delivery is not an implementation of `block`, because it is indistinguishable from a network fault. | Record must reflect that the upstream was never called, plus the block reason. |
+| **block** | Stop the item synchronously. The upstream call or message delivery **must not happen**, and the caller receives a clear denial — on HTTP paths, an Envoy **local `403`**; on SLIM, the transport-native forms in [`slim-mediation.md`](slim-mediation.md). **A denial must be explicit on every transport**: silent non-delivery is not an implementation of `block`, because it is indistinguishable from a network fault. | Record must reflect that the upstream was never called. Persist the block reason when CF supplies it; the v1 receiver accepts its absence until the CF response carries one. |
 | **modify** | The item is **amended**; the amended form is what takes effect. | Record must carry **both** the submitted and the applied form, so the amendment is reconstructable. |
 | **inject** | One or more **additional messages** are added to the L9 interaction, alongside the original item. | Record must identify every injected message and mark its origin as the fabric rather than an agent. |
 

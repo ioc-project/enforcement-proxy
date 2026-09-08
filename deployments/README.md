@@ -8,7 +8,8 @@ Everything needed to deploy the enforcement proxy stack to a cluster.
 ## Enforcement runtime Compose (opt-in)
 
 [`compose/enforcement-proxy-runtime/compose.yaml`](compose/enforcement-proxy-runtime/compose.yaml) starts the
-complete local enforcement-proxy runtime: its PostgreSQL audit store, read-only AuditRecord BFF,
+complete local enforcement-proxy runtime: its PostgreSQL audit store, AuditRecord BFF with a
+read-only HTTP surface and an internal gRPC journal receiver,
 the Envoy Go filter installer, Envoy, and a deliberately small HTTP upstream used only to demonstrate
 forwarding. It attaches Envoy to the Docker network containing the externally running CF endpoint; it
 does **not** create, configure, or mock CF, MAS identities, or Cognition Engines.
@@ -56,8 +57,9 @@ mediation. This follows the `ioc-proxy` sidecar pattern: Envoy supplies directio
 the deployment-owned spec at `/etc/sidecar/sidecar-spec.yaml`. The current local CF image serves
 plaintext gRPC, so `CF_ENFORCEMENT_ALLOW_PLAINTEXT=true` is explicit in the sample only for that
 development setup; TLS stays the client default. The Envoy filter gets only the four CF references —
-MAS ID, source-agent ID, destination-agent ID and trace ID — while captured body data is
-redacted/truncated and stored solely in the local audit database.
+MAS ID, source-agent ID, destination-agent ID and trace ID — and sends each final record to
+`AUDIT_JOURNAL_ADDRESS`. The controller owns the PostgreSQL write; captured body data is
+redacted/truncated before the sidecar sends it.
 
 ## Role
 
