@@ -10,6 +10,7 @@ test:
 	cd $(BACKEND) && go test ./...
 	cd $(BACKEND)/cmd/ioc-sidecar-core && GOPRIVATE=github.com/cisco-eti/* GONOSUMDB=github.com/cisco-eti/* go test ./...
 	python3 scripts/test_dev_commands.py
+	python3 -m unittest tests/test_ci_workflow.py
 
 proto-generate:
 	bash scripts/proto-generate.sh

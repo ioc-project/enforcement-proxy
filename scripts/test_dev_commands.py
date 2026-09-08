@@ -16,6 +16,7 @@ class DevCommandsTest(unittest.TestCase):
         self.assertNotIn("run-dev:", makefile)
         self.assertNotIn("envoy-e2e:", makefile)
         self.assertNotIn("envoy-e2e-mocked:", makefile)
+        self.assertIn("python3 -m unittest tests/test_ci_workflow.py", makefile)
 
     def test_enforcement_proxy_runtime_bootstrap_is_a_dedicated_script(self):
         root = Path(__file__).parents[1]
