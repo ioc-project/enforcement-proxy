@@ -966,9 +966,13 @@ MAS path and feeds the fabric.
 
 ## Progress against architecture
 
-**Status: an initial client and audit foundation exists; nothing mediates traffic yet.** This
-replaces the *"pre-implementation everywhere — no source, build manifests, or deployment
-manifests"* status the page carried until 2026-08-31, which stopped being true on 2026-08-28.
+**Status: an initial client, audit foundation, and HTTP mediation core exist.** The current
+implementation mediates explicitly configured HTTP paths through an Envoy Go filter, submits only
+the four reference fields to CF, applies `allow` / `block`, and writes the local audit record. It
+has been exercised against the local CF deployment; that is development validation, not a claim of
+production readiness or complete coverage. This replaces the *"pre-implementation everywhere — no
+source, build manifests, or deployment manifests"* status the page carried until 2026-08-31, which
+stopped being true on 2026-08-28.
 
 What runs today:
 
@@ -977,13 +981,15 @@ What runs today:
 - `ioc-proxy-controller`, a read-only audit BFF: gRPC plus an HTTP gateway, backed by PostgreSQL.
 - `pkg/cfenforcement` and `internal/core/enforcement` — reusable client and service modules against
   CF's published Enforcement API, covering the reference-only `allow`/`block` decision lookup.
+- `ioc-sidecar-core` — a configured HTTP Envoy filter adapter that buffers bounded request bodies,
+  keeps capture/redaction local, persists audit state in PostgreSQL, and fails closed when CF or the
+  pre-application audit write fails. Routes absent from the external sidecar spec bypass mediation.
 
-What does **not** exist yet, and is the whole of what the flavor sections above describe: no
-mediation of live traffic, no applied `Disposition`, no tracing emit, no mediation adapter of any
-kind — no Envoy filter adapter, no supervisor adapter, and no AgentBridge — and no L9 or tool-call
-adapter. The internal gRPC boundaries that exist are proxy-owned, **not** fabric contracts. So the
-"today / target" convention at the top of the deployment section still holds as written: **today**
-means what the ADRs and specs specify, not what is running.
+What does **not** exist yet: L9, tool-call, A2A, SLIM and supervisor adapters; tracing emit; a
+Kubernetes injection/controller path; application of `modify` or `inject`; and a Rust mediation
+core or Rust Envoy host. [ADR 0028](decisions/0028-rust-is-the-data-plane-language.md) supersedes
+the Go Envoy path as the production direction; its Rust replacement is still an open integration
+choice. The internal gRPC boundaries that exist are proxy-owned, **not** fabric contracts.
 
 `frontend/`, `wasm/` and `sdk/` remain structure-only, each carrying a README describing
 its intended role.
