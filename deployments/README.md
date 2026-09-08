@@ -38,6 +38,15 @@ command) with read access to `ioc-scale-cfn-svc`:
 RUNTIME_BUILD=1 make enforcement-proxy-runtime-up
 ```
 
+On `main`, CI publishes the private controller and sidecar installer images to GHCR. Authenticate
+to `ghcr.io` before using them, then set these optional local overrides to a published date/SHA tag
+or `latest`:
+
+```bash
+CONTROLLER_IMAGE=ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-controller:latest
+SIDECAR_IMAGE=ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-sidecar:latest
+```
+
 Run `make enforcement-proxy-runtime-down` to stop only the proxy runtime containers,
 preserving the external CF deployment. Use `make enforcement-proxy-runtime-config` to
 render and inspect the Compose configuration without starting any containers.

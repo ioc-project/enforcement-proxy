@@ -22,7 +22,9 @@ func (s failingStore) Filters(context.Context) (req.Filters, error)      { retur
 
 type queryStore struct{ query req.Query }
 
-func (s *queryStore) Get(context.Context, string) (req.Record, error) { return req.Record{}, req.ErrNotFound }
+func (s *queryStore) Get(context.Context, string) (req.Record, error) {
+	return req.Record{}, req.ErrNotFound
+}
 func (s *queryStore) List(_ context.Context, q req.Query) (req.Page, error) {
 	s.query = q
 	return req.Page{}, nil

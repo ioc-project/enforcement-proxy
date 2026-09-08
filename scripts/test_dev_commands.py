@@ -16,6 +16,7 @@ class DevCommandsTest(unittest.TestCase):
         self.assertNotIn("run-dev:", makefile)
         self.assertNotIn("envoy-e2e:", makefile)
         self.assertNotIn("envoy-e2e-mocked:", makefile)
+        self.assertIn("python3 -m unittest tests/test_ci_workflow.py", makefile)
 
     def test_enforcement_proxy_runtime_bootstrap_is_a_dedicated_script(self):
         root = Path(__file__).parents[1]
@@ -148,6 +149,14 @@ class DevCommandsTest(unittest.TestCase):
         for dockerfile in dockerfiles:
             content = dockerfile.read_text(encoding="utf-8")
             self.assertIn("ssh-keyscan github.com", content, dockerfile)
+
+    def test_proto_generation_runs_as_the_host_user_with_a_writable_cache(self):
+        root = Path(__file__).parents[1]
+        script = (root / "scripts" / "proto-generate.sh").read_text(encoding="utf-8")
+
+        self.assertIn('--user "$(id -u):$(id -g)"', script)
+        self.assertIn("-e HOME=/tmp", script)
+        self.assertIn("-e XDG_CACHE_HOME=/tmp/.cache", script)
 
 
 if __name__ == "__main__":

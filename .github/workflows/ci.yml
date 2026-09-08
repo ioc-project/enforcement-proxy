@@ -1,0 +1,202 @@
+name: Go and container CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GOPRIVATE: github.com/cisco-eti/*
+  GONOSUMDB: github.com/cisco-eti/*
+  REGISTRY: ghcr.io
+  CONTROLLER_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-controller
+  SIDECAR_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-sidecar
+
+jobs:
+  lint:
+    name: Go lint
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
+    runs-on: ubuntu-latest
+    env:
+      GIT_CONFIG_GLOBAL: /tmp/cfn-gitconfig
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.9'
+          cache-dependency-path: |
+            backend/go.sum
+            backend/cmd/ioc-sidecar-core/go.sum
+      - name: Generate CFN module token
+        id: cfn-token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.GHA_APP_ID }}
+          private-key: ${{ secrets.GHA_APP_PRIVATE_KEY }}
+          owner: cisco-eti
+          repositories: ioc-scale-cfn-svc
+      - name: Authenticate Git for the private CFN module
+        env:
+          CFN_TOKEN: ${{ steps.cfn-token.outputs.token }}
+        run: |
+          git config --global url."https://x-access-token:${CFN_TOKEN}@github.com/".insteadOf "https://github.com/"
+      - name: Check formatting
+        run: |
+          unformatted="$(find backend -name '*.go' -type f -print0 | xargs -0 gofmt -l -s)"
+          test -z "$unformatted" || { printf '%s\n' "$unformatted"; exit 1; }
+      - name: Run go vet
+        run: |
+          (cd backend && go vet ./...)
+          (cd backend/cmd/ioc-sidecar-core && go vet ./...)
+      - name: Remove CFN module credentials
+        if: always()
+        run: rm -f "$GIT_CONFIG_GLOBAL"
+
+  test:
+    name: Go test
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
+    runs-on: ubuntu-latest
+    env:
+      GIT_CONFIG_GLOBAL: /tmp/cfn-gitconfig
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.9'
+          cache-dependency-path: |
+            backend/go.sum
+            backend/cmd/ioc-sidecar-core/go.sum
+      - name: Generate CFN module token
+        id: cfn-token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.GHA_APP_ID }}
+          private-key: ${{ secrets.GHA_APP_PRIVATE_KEY }}
+          owner: cisco-eti
+          repositories: ioc-scale-cfn-svc
+      - name: Authenticate Git for the private CFN module
+        env:
+          CFN_TOKEN: ${{ steps.cfn-token.outputs.token }}
+        run: |
+          git config --global url."https://x-access-token:${CFN_TOKEN}@github.com/".insteadOf "https://github.com/"
+      - name: Run tests
+        run: make test
+      - name: Remove CFN module credentials
+        if: always()
+        run: rm -f "$GIT_CONFIG_GLOBAL"
+
+  proto:
+    name: Proto checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Buf toolchain
+        run: docker build -f scripts/proto/docker/Dockerfile.buf -t ioc-enforcement-proxy-buf:dev .
+      - name: Lint protos
+        run: make proto-lint
+      - name: Check generated stubs
+        run: |
+          make proto-generate
+          git diff --exit-code
+
+  docker-build:
+    name: Container build
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Generate CFN module token
+        id: cfn-token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.GHA_APP_ID }}
+          private-key: ${{ secrets.GHA_APP_PRIVATE_KEY }}
+          owner: cisco-eti
+          repositories: ioc-scale-cfn-svc
+      - name: Build controller image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deployments/docker/Dockerfile.enforcement-proxy-runtime-controller
+          push: false
+          tags: ${{ env.CONTROLLER_IMAGE }}:ci-${{ github.sha }}
+          secrets: github_token=${{ steps.cfn-token.outputs.token }}
+          cache-from: type=gha,scope=controller
+          cache-to: type=gha,mode=max,scope=controller
+      - name: Build sidecar image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar
+          push: false
+          tags: ${{ env.SIDECAR_IMAGE }}:ci-${{ github.sha }}
+          secrets: github_token=${{ steps.cfn-token.outputs.token }}
+          cache-from: type=gha,scope=sidecar
+          cache-to: type=gha,mode=max,scope=sidecar
+
+  publish:
+    name: Publish GHCR images
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [lint, test, proto, docker-build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Generate CFN module token
+        id: cfn-token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.GHA_APP_ID }}
+          private-key: ${{ secrets.GHA_APP_PRIVATE_KEY }}
+          owner: cisco-eti
+          repositories: ioc-scale-cfn-svc
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Generate image tags
+        id: metadata
+        run: |
+          echo "date=$(date -u +'%Y-%m-%d')" >> "$GITHUB_OUTPUT"
+          echo "short_sha=${GITHUB_SHA:0:7}" >> "$GITHUB_OUTPUT"
+      - name: Publish controller image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deployments/docker/Dockerfile.enforcement-proxy-runtime-controller
+          push: true
+          tags: |
+            ${{ env.CONTROLLER_IMAGE }}:${{ steps.metadata.outputs.date }}-${{ steps.metadata.outputs.short_sha }}
+            ${{ env.CONTROLLER_IMAGE }}:latest
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          secrets: github_token=${{ steps.cfn-token.outputs.token }}
+          cache-from: type=gha,scope=controller
+          cache-to: type=gha,mode=max,scope=controller
+      - name: Publish sidecar image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar
+          push: true
+          tags: |
+            ${{ env.SIDECAR_IMAGE }}:${{ steps.metadata.outputs.date }}-${{ steps.metadata.outputs.short_sha }}
+            ${{ env.SIDECAR_IMAGE }}:latest
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          secrets: github_token=${{ steps.cfn-token.outputs.token }}
+          cache-from: type=gha,scope=sidecar
+          cache-to: type=gha,mode=max,scope=sidecar
