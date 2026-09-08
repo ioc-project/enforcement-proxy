@@ -1,13 +1,16 @@
-# Local-development controller build. The `cfn` additional build context is a
-# checkout of ioc-scale-cfn-svc; the replacement exists only in this image.
+# syntax=docker/dockerfile:1.7
+# Local-development controller build against the published CF Go contract
+# pinned in backend/go.mod.
 FROM golang:1.25-alpine3.22 AS build
 RUN apk add --no-cache git
 WORKDIR /src
-COPY --from=cfn . /src/ioc-scale-cfn-svc
 COPY backend ./backend
 WORKDIR /src/backend
-RUN go mod edit -replace github.com/cisco-eti/ioc-scale-cfn-svc=/src/ioc-scale-cfn-svc && \
-    go mod download
+RUN --mount=type=secret,id=github_token,required=true \
+    token="$(cat /run/secrets/github_token)" && \
+    git config --global url."https://x-access-token:${token}@github.com/".insteadOf "https://github.com/" && \
+    go mod download && \
+    rm -f /root/.gitconfig
 RUN mkdir -p /out && \
     CGO_ENABLED=0 GOOS=linux go build -o /out/ioc-proxy-controller ./cmd/ioc-proxy-controller && \
     go test ./...

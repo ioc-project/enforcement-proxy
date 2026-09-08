@@ -16,7 +16,7 @@ Environment:
   RUNTIME_ENV         local enforcement runtime environment file
   SIDECAR_SPEC       local sidecar mediation route specification
   RUNTIME_BUILD=1    build local runtime images before starting containers
-  LOCAL_CFN_SOURCE   local ioc-scale-cfn-svc checkout (only when building)
+  GITHUB_TOKEN       GitHub token used only as a BuildKit secret when building
 
 `up` starts the proxy audit BFF, PostgreSQL, Envoy sidecar and test upstream.
 It requires an already available CF endpoint configured in RUNTIME_ENV.
@@ -31,17 +31,24 @@ require_file() {
   fi
 }
 
-require_directory() {
-  if [[ ! -d "$1" ]]; then
-    echo "missing required directory: $1" >&2
+require_environment_variable() {
+  if [[ -z "${!1:-}" ]]; then
+    echo "missing required environment variable: $1" >&2
     exit 2
   fi
 }
 
-local_cfn_source="${LOCAL_CFN_SOURCE:-${root}/../ioc-scale-cfn-svc}"
-if [[ "${local_cfn_source}" != /* ]]; then
-  local_cfn_source="${root}/deployments/compose/enforcement-proxy-runtime/${local_cfn_source}"
-fi
+load_github_token_from_runtime_env() {
+  if [[ -n "${GITHUB_TOKEN:-}" ]]; then
+    return
+  fi
+
+  local token
+  token="$(awk -F= '/^GITHUB_TOKEN=/{sub(/^[^=]*=/, ""); print; exit}' "${runtime_env}")"
+  if [[ -n "${token}" ]]; then
+    export GITHUB_TOKEN="${token}"
+  fi
+}
 
 case "${1:-up}" in
   -h|--help|help)
@@ -58,7 +65,8 @@ case "${1:-up}" in
     require_file "${sidecar_spec}"
     compose_args=(docker compose --env-file "${runtime_env}" -f "${runtime_compose}" up)
     if [[ "${RUNTIME_BUILD:-0}" == "1" ]]; then
-      require_directory "${local_cfn_source}"
+      load_github_token_from_runtime_env
+      require_environment_variable GITHUB_TOKEN
       compose_args+=(--build)
     fi
     exec "${compose_args[@]}" "$@"

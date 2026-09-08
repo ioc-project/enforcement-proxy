@@ -26,10 +26,15 @@ make enforcement-proxy-runtime-up
 
 The command uses the configured or already-built `CONTROLLER_IMAGE` and
 `SIDECAR_IMAGE`. To build those images as part of startup, opt in explicitly.
-This development build uses the sibling local `ioc-scale-cfn-svc` checkout for
-the CF Go contract, so it needs neither an SSH agent nor a GitHub token:
+The builds consume the exact CF Go-contract version pinned in this repository's
+Go modules; they do not copy or compile a sibling `ioc-scale-cfn-svc` checkout.
+Because that module is private and not served by `proxy.golang.org`, provide a GitHub token as a
+BuildKit secret for the build only; it is not included in either image or passed to a runtime
+container. Set `GITHUB_TOKEN` in the gitignored local `integration.env` (or export it for one
+command) with read access to `ioc-scale-cfn-svc`:
 
 ```bash
+# integration.env: GITHUB_TOKEN=<token-with-read-access>
 RUNTIME_BUILD=1 make enforcement-proxy-runtime-up
 ```
 

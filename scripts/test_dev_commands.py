@@ -90,15 +90,30 @@ class DevCommandsTest(unittest.TestCase):
         self.assertIn("DB_USERNAME=postgres", sample)
         self.assertIn("DB_NAME=ioc_enforcement_proxy", sample)
         self.assertIn("DB_PASSWORD=", sample)
+        self.assertIn("GITHUB_TOKEN=", sample)
 
-    def test_enforcement_proxy_runtime_builds_against_the_local_cf_checkout(self):
+    def test_enforcement_proxy_runtime_builds_against_the_pinned_cf_contract(self):
         root = Path(__file__).parents[1]
         compose = (root / "deployments" / "compose" / "enforcement-proxy-runtime" / "compose.yaml").read_text(encoding="utf-8")
+        script = (root / "scripts" / "run-enforcement-proxy-runtime.sh").read_text(encoding="utf-8")
+        dockerfiles = [
+            root / "deployments" / "docker" / "Dockerfile.enforcement-proxy-runtime-controller",
+            root / "deployments" / "docker" / "Dockerfile.enforcement-proxy-runtime-sidecar",
+        ]
 
         self.assertIn("Dockerfile.enforcement-proxy-runtime-controller", compose)
         self.assertIn("Dockerfile.enforcement-proxy-runtime-sidecar", compose)
-        self.assertIn("LOCAL_CFN_SOURCE", compose)
-        self.assertNotIn("ssh: [default]", compose)
+        self.assertNotIn("LOCAL_CFN_SOURCE", compose)
+        self.assertNotIn("additional_contexts", compose)
+        self.assertNotIn("LOCAL_CFN_SOURCE", script)
+        self.assertIn("github_token:", compose)
+        self.assertIn("GITHUB_TOKEN", script)
+
+        for dockerfile in dockerfiles:
+            content = dockerfile.read_text(encoding="utf-8")
+            self.assertNotIn("--from=cfn", content, dockerfile)
+            self.assertNotIn("go mod edit -replace", content, dockerfile)
+            self.assertIn("--mount=type=secret,id=github_token", content, dockerfile)
 
     def test_enforcement_proxy_runtime_requires_an_explicit_cf_address(self):
         root = Path(__file__).parents[1]

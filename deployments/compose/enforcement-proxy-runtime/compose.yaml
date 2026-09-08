@@ -26,8 +26,9 @@ services:
     build:
       context: ../../..
       dockerfile: deployments/docker/Dockerfile.enforcement-proxy-runtime-controller
-      additional_contexts:
-        cfn: ${LOCAL_CFN_SOURCE:-../../../../ioc-scale-cfn-svc}
+      secrets:
+        - source: github_token
+          target: github_token
     depends_on:
       postgres:
         condition: service_healthy
@@ -49,8 +50,9 @@ services:
     build:
       context: ../../..
       dockerfile: deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar
-      additional_contexts:
-        cfn: ${LOCAL_CFN_SOURCE:-../../../../ioc-scale-cfn-svc}
+      secrets:
+        - source: github_token
+          target: github_token
     volumes:
       - sidecar-plugin:/etc/sidecar/plugins
 
@@ -108,3 +110,7 @@ networks:
 volumes:
   postgres:
   sidecar-plugin:
+
+secrets:
+  github_token:
+    environment: GITHUB_TOKEN
