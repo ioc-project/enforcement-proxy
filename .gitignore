@@ -6,4 +6,11 @@ __pycache__/
 .beads-credential-key
 .beads/proxieddb/
 .env
+.env.e2e
 backend/.env
+deployments/compose/enforcement-proxy-runtime/integration.env
+deployments/compose/enforcement-proxy-runtime/sidecar-spec.yaml
+
+# Envoy Go filter build artifacts
+*.so
+*.h

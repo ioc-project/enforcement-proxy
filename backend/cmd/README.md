@@ -2,16 +2,21 @@
 
 Binary entry points. Each subdirectory is a `main` package / deployable command.
 
-> **Status:** `ioc-proxy-controller` exists as the read-only audit service. CF client modules are exercised
-> from tests until a mediating component owns their runtime lifecycle. The remaining entries are target architecture.
+> **Status:** `ioc-proxy-controller` is the read-only audit service and `ioc-sidecar-core` is the
+> Envoy Go-filter data plane. Kubernetes injection and the other entries remain target architecture.
 
-## Commands (from legacy)
+## Implemented commands
 
 | Command | Role |
 |---------|------|
 | `ioc-proxy-controller` | AuditRecord BFF composition root: PostgreSQL-backed gRPC and read-only HTTP gateway. |
-| `ioc-ebpf-propagator` | Host eBPF W3C `traceparent` propagator — the black-box trace path into CF ingestion; applies no disposition (requires a recent kernel). |
-| `ioc-sidecar-core` | Envoy Go HTTP filter shared library (`ioc_sidecar_core.so`) — buffers the mediated item, submits it, and applies the `Disposition`. |
+| `ioc-sidecar-core` | Envoy Go HTTP filter shared library (`ioc_sidecar_core.so`) — buffers explicitly configured HTTP paths, submits only CF references, and applies `allow` / `block`. |
+
+## Retained architecture targets
+
+| Target | Intended role |
+|---------|---------------|
+| `ioc-ebpf-propagator` | Host eBPF W3C `traceparent` propagator — the future black-box trace path into CF ingestion; applies no disposition. |
 | `ioc-sidecar-debug` | Dev-only ext_proc debug sidecar. |
 
 The sidecar filter is the **mediating component**: it applies the `Disposition` a Cognition
@@ -21,3 +26,7 @@ delivery, with `modify` and `inject` deferred
 source of the decision. The propagator carries trace context and applies nothing. See
 [ADR 0001](../../docs/decisions/0001-mediation-and-disposition-at-the-mas-boundary.md) and
 [ADR 0009](../../docs/decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md).
+
+The sidecar is a shared library, so it is built through `make sidecar-build` rather than `go run`.
+For the local controller, PostgreSQL and Envoy runtime, use the opt-in commands documented in
+[`../../deployments/README.md`](../../deployments/README.md#enforcement-runtime-compose-opt-in).

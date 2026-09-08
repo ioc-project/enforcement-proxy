@@ -27,7 +27,14 @@ func (s *AuditServer) ListAuditRecords(ctx context.Context, in *api.ListAuditRec
 			return nil, status.Error(codes.InvalidArgument, "page_token must be a non-negative offset")
 		}
 	}
-	page, err := s.svc.List(ctx, req.Query{TraceID: in.GetTraceId(), SourceAgentID: in.GetSourceAgentId(), DestinationAgentID: in.GetDestinationAgentId(), Disposition: fromAction(in.GetDisposition()), Outcome: fromOutcome(in.GetOutcome()), PageSize: int(in.GetPageSize()), Offset: offset})
+	query := req.Query{TraceID: in.GetTraceId(), SourceAgentID: in.GetSourceAgentId(), DestinationAgentID: in.GetDestinationAgentId(), PageSize: int(in.GetPageSize()), Offset: offset}
+	if in.GetDisposition() != api.DispositionAction_DISPOSITION_ACTION_UNSPECIFIED {
+		query.Disposition = fromAction(in.GetDisposition())
+	}
+	if in.GetOutcome() != api.AppliedOutcome_APPLIED_OUTCOME_UNSPECIFIED {
+		query.Outcome = fromOutcome(in.GetOutcome())
+	}
+	page, err := s.svc.List(ctx, query)
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}

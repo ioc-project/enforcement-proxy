@@ -2,16 +2,53 @@
 
 Everything needed to deploy the enforcement proxy stack to a cluster.
 
-> **Status:** the reproducible backend builder and local Compose foundation are present. Cluster
-> charts, mediation/data-plane packaging and flavor-specific manifests remain target architecture.
+> **Status:** the reproducible backend builder and opt-in local enforcement runtime Compose are present.
+> Cluster charts and flavor-specific manifests remain target architecture.
 
-## Local foundation
+## Enforcement runtime Compose (opt-in)
 
-[`compose/enforcement-foundation.yaml`](compose/enforcement-foundation.yaml) starts only PostgreSQL
-and `ioc-proxy-controller`, exposing audit gRPC on `8081` and its read-only gateway on `8082`.
-It never starts, configures or simulates CF; the reusable CF client is exercised by tests until a
-mediating component owns its runtime connection. Building the local image needs an SSH agent authorised for the private
-CF Go module (`SSH_AUTH_SOCK` must be available to Docker BuildKit).
+[`compose/enforcement-proxy-runtime/compose.yaml`](compose/enforcement-proxy-runtime/compose.yaml) starts the
+complete local enforcement-proxy runtime: its PostgreSQL audit store, read-only AuditRecord BFF,
+the Envoy Go filter installer, Envoy, and a deliberately small HTTP upstream used only to demonstrate
+forwarding. It attaches Envoy to the Docker network containing the externally running CF endpoint; it
+does **not** create, configure, or mock CF, MAS identities, or Cognition Engines.
+
+Start the CF deployment independently. Then create the runtime environment and the deployment-owned
+sidecar route specification. Populate the latter with the real MAS and agent IDs provisioned through
+the CF management plane:
+
+```bash
+cp compose/enforcement-proxy-runtime/integration.env.sample compose/enforcement-proxy-runtime/integration.env
+cp compose/enforcement-proxy-runtime/sidecar-spec.yaml.sample compose/enforcement-proxy-runtime/sidecar-spec.yaml
+# edit both local files
+make enforcement-proxy-runtime-up
+```
+
+The command uses the configured or already-built `CONTROLLER_IMAGE` and
+`SIDECAR_IMAGE`. To build those images as part of startup, opt in explicitly.
+The builds consume the exact CF Go-contract version pinned in this repository's
+Go modules; they do not copy or compile a sibling `ioc-scale-cfn-svc` checkout.
+Because that module is private and not served by `proxy.golang.org`, provide a GitHub token as a
+BuildKit secret for the build only; it is not included in either image or passed to a runtime
+container. Set `GITHUB_TOKEN` in the gitignored local `integration.env` (or export it for one
+command) with read access to `ioc-scale-cfn-svc`:
+
+```bash
+# integration.env: GITHUB_TOKEN=<token-with-read-access>
+RUNTIME_BUILD=1 make enforcement-proxy-runtime-up
+```
+
+Run `make enforcement-proxy-runtime-down` to stop only the proxy runtime containers,
+preserving the external CF deployment. Use `make enforcement-proxy-runtime-config` to
+render and inspect the Compose configuration without starting any containers.
+
+The integration mediates only routes in the local `sidecar-spec.yaml`; every other path bypasses
+mediation. This follows the `ioc-proxy` sidecar pattern: Envoy supplies direction and the filter reads
+the deployment-owned spec at `/etc/sidecar/sidecar-spec.yaml`. The current local CF image serves
+plaintext gRPC, so `CF_ENFORCEMENT_ALLOW_PLAINTEXT=true` is explicit in the sample only for that
+development setup; TLS stays the client default. The Envoy filter gets only the four CF references —
+MAS ID, source-agent ID, destination-agent ID and trace ID — while captured body data is
+redacted/truncated and stored solely in the local audit database.
 
 ## Role
 

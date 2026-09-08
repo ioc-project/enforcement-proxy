@@ -31,12 +31,9 @@ func NewContext(host, port, name, user, pass string, ssl bool) Context {
 	return &contextDB{dsn: u.String()}
 }
 func NewContextFromEnv() (Context, error) {
-	if dsn := strings.TrimSpace(os.Getenv("IOC_REQUEST_STORE_DSN")); dsn != "" {
-		return &contextDB{dsn: dsn}, nil
-	}
 	host := strings.TrimSpace(os.Getenv("DB_HOST"))
 	if host == "" {
-		return nil, fmt.Errorf("db: DB_HOST or IOC_REQUEST_STORE_DSN must be set")
+		return nil, fmt.Errorf("db: DB_HOST must be set")
 	}
 	port := env("DB_PORT", "5432")
 	user := env("DB_USERNAME", "postgres")

@@ -1,0 +1,116 @@
+# Opt-in local enforcement runtime. CF remains an external dependency.
+# This Compose file never starts, configures, or simulates CF.
+name: enforcement-proxy-runtime
+
+services:
+  postgres:
+    container_name: enforcement-proxy-runtime-postgres
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ioc_enforcement_proxy
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in the local integration env file}
+    ports:
+      - "127.0.0.1:${ENFORCEMENT_POSTGRES_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ioc_enforcement_proxy"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+    volumes:
+      - postgres:/var/lib/postgresql/data
+
+  controller:
+    container_name: enforcement-proxy-runtime-controller
+    image: ${CONTROLLER_IMAGE:-ioc-enforcement-proxy-controller:dev}
+    build:
+      context: ../../..
+      dockerfile: deployments/docker/Dockerfile.enforcement-proxy-runtime-controller
+      secrets:
+        - source: github_token
+          target: github_token
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_USERNAME: postgres
+      DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in the local integration env file}
+      DB_NAME: ioc_enforcement_proxy
+      BFF_GRPC_ADDRESS: :8081
+      BFF_HTTP_ADDRESS: :8082
+    ports:
+      - "127.0.0.1:${BFF_GRPC_PORT:-8081}:8081"
+      - "127.0.0.1:${BFF_HTTP_PORT:-8082}:8082"
+
+  sidecar-installer:
+    container_name: enforcement-proxy-runtime-sidecar-installer
+    image: ${SIDECAR_IMAGE:-ioc-sidecar-core:dev}
+    build:
+      context: ../../..
+      dockerfile: deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar
+      secrets:
+        - source: github_token
+          target: github_token
+    volumes:
+      - sidecar-plugin:/etc/sidecar/plugins
+
+  upstream:
+    container_name: enforcement-proxy-runtime-upstream
+    image: nginx:alpine
+    volumes:
+      - ./upstream-nginx.conf:/etc/nginx/nginx.conf:ro
+
+  envoy:
+    container_name: enforcement-proxy-runtime-envoy
+    image: envoyproxy/envoy:contrib-v1.38.0
+    restart: on-failure
+    depends_on:
+      postgres:
+        condition: service_healthy
+      sidecar-installer:
+        condition: service_completed_successfully
+      upstream:
+        condition: service_started
+    environment:
+      CF_ENFORCEMENT_ADDRESS: ${CF_ENFORCEMENT_ADDRESS:?set the external CF address in the local integration env file}
+      CF_ENFORCEMENT_TIMEOUT: ${CF_ENFORCEMENT_TIMEOUT:-2s}
+      CF_ENFORCEMENT_ALLOW_PLAINTEXT: ${CF_ENFORCEMENT_ALLOW_PLAINTEXT:?set explicitly for the configured CF endpoint}
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_USERNAME: postgres
+      DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in the local integration env file}
+      DB_NAME: ioc_enforcement_proxy
+      MAX_MEDIATED_BODY_BYTES: ${MAX_MEDIATED_BODY_BYTES:?set a positive body limit}
+      AUDIT_CAPTURE_MAX_BYTES: ${AUDIT_CAPTURE_MAX_BYTES:?set a positive audit capture limit}
+      AUDIT_REDACT_PATTERNS: ${AUDIT_REDACT_PATTERNS:?set a non-empty JSON array, or []}
+    entrypoint: ["/usr/local/bin/envoy"]
+    command: ["-c", "/etc/envoy/envoy.yaml", "--log-level", "info"]
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/envoy", "--mode", "validate", "-c", "/etc/envoy/envoy.yaml"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    ports:
+      - "127.0.0.1:${ENVOY_HTTP_PORT:-18080}:18080"
+      - "127.0.0.1:${ENVOY_ADMIN_PORT:-19000}:19000"
+    volumes:
+      - ./envoy.yaml:/etc/envoy/envoy.yaml:ro
+      - ./sidecar-spec.yaml:/etc/sidecar/sidecar-spec.yaml:ro
+      - sidecar-plugin:/etc/sidecar/plugins:ro
+    networks: [default, cf]
+
+networks:
+  cf:
+    external: true
+    name: ${CF_DEPLOYMENT_NETWORK:-ioc-scale-cf-deployment_default}
+
+volumes:
+  postgres:
+  sidecar-plugin:
+
+secrets:
+  github_token:
+    environment: GITHUB_TOKEN

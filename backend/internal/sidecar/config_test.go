@@ -1,0 +1,113 @@
+package sidecar
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestReadRouteTableSelectsOnlyRequestedDirection(t *testing.T) {
+	path := writeSidecarSpec(t, `
+mediation:
+  inbound:
+    routes:
+      - path: /inbound
+        mas_id: inbound-mas
+        source_agent_id: source
+        destination_agent_id: destination
+        protocol: http
+        item_kind: http
+        operating_model: black-box
+  outbound:
+    routes:
+      - path: /outbound
+        mas_id: outbound-mas
+        source_agent_id: source
+        destination_agent_id: destination
+        protocol: http
+        item_kind: http
+        operating_model: black-box
+`)
+	cfg, err := ReadRouteTable(path, "outbound")
+	if err != nil {
+		t.Fatal(err)
+	}
+	metadata, ok := cfg.Resolve("/outbound?stream=true")
+	if !ok || metadata.MASID != "outbound-mas" || metadata.DestinationAgentID != "destination" {
+		t.Fatalf("metadata=%#v configured=%t", metadata, ok)
+	}
+	if _, ok := cfg.Resolve("/inbound"); ok {
+		t.Fatal("route from another direction must not be mediated")
+	}
+}
+
+func TestReadRouteTableRejectsMissingInvalidAndDuplicateRoutes(t *testing.T) {
+	if _, err := ReadRouteTable(filepath.Join(t.TempDir(), "missing.yaml"), "inbound"); err == nil {
+		t.Fatal("expected missing spec to fail")
+	}
+	for _, spec := range []string{
+		`not: [valid`,
+		`mediation: { inbound: { routes: [{ path: invalid }] } }`,
+		`mediation: { inbound: { routes: [{ path: /same, mas_id: mas, source_agent_id: source, destination_agent_id: destination, protocol: http, item_kind: http, operating_model: black-box }, { path: /same, mas_id: mas, source_agent_id: source, destination_agent_id: destination, protocol: http, item_kind: http, operating_model: black-box }] } }`,
+	} {
+		if _, err := ReadRouteTable(writeSidecarSpec(t, spec), "inbound"); err == nil {
+			t.Fatalf("expected invalid spec to fail: %s", spec)
+		}
+	}
+	if _, err := ReadRouteTable(writeSidecarSpec(t, `mediation: { inbound: { routes: [] } }`), "both"); err == nil {
+		t.Fatal("expected invalid direction to fail")
+	}
+}
+
+func TestReadRouteTableAllowsNoRoutesForDirection(t *testing.T) {
+	cfg, err := ReadRouteTable(writeSidecarSpec(t, `mediation: { inbound: { routes: [] }, outbound: { routes: [] } }`), "inbound")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := cfg.Resolve("/not-configured"); ok {
+		t.Fatal("empty route table must bypass")
+	}
+}
+
+func TestReadRouteTableRejectsUnknownFieldsAndMissingSelectedDirection(t *testing.T) {
+	for _, spec := range []string{
+		`mediaton: { inbound: { routes: [] } }`,
+		`mediation: { inbound: { routes: [] } }`,
+	} {
+		if _, err := ReadRouteTable(writeSidecarSpec(t, spec), "outbound"); err == nil {
+			t.Fatalf("expected invalid spec to fail: %s", spec)
+		}
+	}
+}
+
+func writeSidecarSpec(t *testing.T, content string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "sidecar-spec.yaml")
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestRuntimeConfigRequiresExplicitLimitsAndRedactors(t *testing.T) {
+	base := map[string]string{
+		"CF_ENFORCEMENT_ADDRESS":  "cf.example:443",
+		"DB_HOST":                 "postgres",
+		"MAX_MEDIATED_BODY_BYTES": "1024",
+		"AUDIT_CAPTURE_MAX_BYTES": "512",
+		"AUDIT_REDACT_PATTERNS":   `["secret=[^&]+"]`,
+	}
+	getenv := func(key string) string { return base[key] }
+	cfg, err := RuntimeConfigFromEnv(getenv)
+	if err != nil || cfg.MaxMediatedBodyBytes != 1024 || cfg.Capture.MaxBytes != 512 || cfg.CF.Address != "cf.example:443" {
+		t.Fatalf("config=%#v err=%v", cfg, err)
+	}
+	delete(base, "AUDIT_REDACT_PATTERNS")
+	if _, err := RuntimeConfigFromEnv(getenv); err == nil {
+		t.Fatal("expected missing redactors to fail")
+	}
+	base["AUDIT_REDACT_PATTERNS"] = "[]"
+	if _, err := RuntimeConfigFromEnv(getenv); err != nil {
+		t.Fatalf("expected empty pattern array to succeed: %v", err)
+	}
+}

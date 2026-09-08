@@ -1,0 +1,21 @@
+# syntax=docker/dockerfile:1.7
+# Local-development controller build against the published CF Go contract
+# pinned in backend/go.mod.
+FROM golang:1.25-alpine3.22 AS build
+RUN apk add --no-cache git
+WORKDIR /src
+COPY backend ./backend
+WORKDIR /src/backend
+RUN --mount=type=secret,id=github_token,required=true \
+    token="$(cat /run/secrets/github_token)" && \
+    git config --global url."https://x-access-token:${token}@github.com/".insteadOf "https://github.com/" && \
+    go mod download && \
+    rm -f /root/.gitconfig
+RUN mkdir -p /out && \
+    CGO_ENABLED=0 GOOS=linux go build -o /out/ioc-proxy-controller ./cmd/ioc-proxy-controller && \
+    go test ./...
+
+FROM gcr.io/distroless/static-debian12:nonroot
+COPY --from=build /out/ioc-proxy-controller /ioc-proxy-controller
+USER nonroot:nonroot
+ENTRYPOINT ["/ioc-proxy-controller"]

@@ -3,6 +3,7 @@ FROM golang:1.25-alpine3.22 AS build
 RUN apk add --no-cache git openssh-client
 ENV GOPRIVATE=github.com/cisco-eti/* GONOSUMDB=github.com/cisco-eti/*
 RUN git config --global url."git@github.com:".insteadOf "https://github.com/"
+RUN mkdir -p -m 0700 /root/.ssh && ssh-keyscan github.com >> /root/.ssh/known_hosts
 WORKDIR /src
 COPY backend/go.mod backend/go.sum* ./backend/
 WORKDIR /src/backend

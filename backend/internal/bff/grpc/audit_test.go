@@ -20,6 +20,15 @@ func (s failingStore) Get(context.Context, string) (req.Record, error)   { retur
 func (s failingStore) List(context.Context, req.Query) (req.Page, error) { return req.Page{}, s.err }
 func (s failingStore) Filters(context.Context) (req.Filters, error)      { return req.Filters{}, s.err }
 
+type queryStore struct{ query req.Query }
+
+func (s *queryStore) Get(context.Context, string) (req.Record, error) { return req.Record{}, req.ErrNotFound }
+func (s *queryStore) List(_ context.Context, q req.Query) (req.Page, error) {
+	s.query = q
+	return req.Page{}, nil
+}
+func (*queryStore) Filters(context.Context) (req.Filters, error) { return req.Filters{}, nil }
+
 func TestRecordToProtoPreservesAppliedSemantics(t *testing.T) {
 	got := toProto(req.Record{ID: "id", ReturnedDisposition: req.ActionBlock, AppliedOutcome: req.OutcomeBlocked, UpstreamInvocation: req.UpstreamNotCalled})
 	if got.GetReturnedDisposition() == 0 || got.GetAppliedOutcome() == 0 || got.GetUpstreamInvocation() == 0 {
@@ -40,5 +49,16 @@ func TestListAuditRecordsRejectsInvalidPageToken(t *testing.T) {
 	_, err := server.ListAuditRecords(context.Background(), &api.ListAuditRecordsRequest{PageToken: "not-a-page-token"})
 	if status.Code(err) != codes.InvalidArgument {
 		t.Fatalf("code = %s, want %s", status.Code(err), codes.InvalidArgument)
+	}
+}
+
+func TestListAuditRecordsLeavesUnspecifiedEnumsUnfiltered(t *testing.T) {
+	store := &queryStore{}
+	server := NewAuditServer(bff.AuditService{Store: store})
+	if _, err := server.ListAuditRecords(context.Background(), &api.ListAuditRecordsRequest{}); err != nil {
+		t.Fatalf("ListAuditRecords: %v", err)
+	}
+	if store.query.Disposition != "" || store.query.Outcome != "" {
+		t.Fatalf("query=%#v, want no disposition or outcome filter", store.query)
 	}
 }
