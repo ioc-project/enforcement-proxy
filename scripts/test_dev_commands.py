@@ -28,6 +28,7 @@ class DevCommandsTest(unittest.TestCase):
         self.assertIn("externally available CF endpoint", content)
         self.assertIn("RUNTIME_BUILD", content)
         self.assertNotIn('up --build "$@"', content)
+        self.assertIn('compose_args=(docker compose --env-file "${runtime_env}" -f "${runtime_compose}" up -d)', content)
         self.assertNotIn("ioc-scale-cf-deployment", content)
         self.assertIn("down", content)
 

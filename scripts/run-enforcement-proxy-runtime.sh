@@ -63,7 +63,7 @@ case "${1:-up}" in
   up)
     shift || true
     require_file "${sidecar_spec}"
-    compose_args=(docker compose --env-file "${runtime_env}" -f "${runtime_compose}" up)
+    compose_args=(docker compose --env-file "${runtime_env}" -f "${runtime_compose}" up -d)
     if [[ "${RUNTIME_BUILD:-0}" == "1" ]]; then
       load_github_token_from_runtime_env
       require_environment_variable GITHUB_TOKEN

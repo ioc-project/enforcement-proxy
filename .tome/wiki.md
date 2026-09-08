@@ -34,9 +34,12 @@ it precisely instead, because both halves matter:
   `make test`), with the `ioc-proxy-controller` audit BFF — gRPC plus a read-only HTTP gateway over
   PostgreSQL — reusable CF client and service modules (`pkg/cfenforcement`,
   `internal/core/enforcement`), buf codegen, and Docker/Compose.
-- **Nothing mediates traffic yet.** No mediation adapter of any kind exists on `main`, nothing applies
-  a `Disposition` to live traffic, and nothing emits tracing. So the **flavor descriptions remain
-  specification rather than description** — that is the distinction to preserve when publishing.
+- **A Go HTTP mediation prototype exists and runs.** PR #300 added the Envoy shared-library adapter,
+  reference-only CF submission, `allow`/`block` application and local PostgreSQL audit persistence;
+  it has been validated against a local CF deployment. It is **not the production data-plane
+  implementation**: ADR 0028 puts the mediation core and adapters in Rust, and no Rust Envoy host is
+  established yet. Nothing emits tracing. Therefore the flavor descriptions remain target-state
+  descriptions, not claims that every production adapter is implemented.
 - **`ioc.cf.enforcement.v1` is published by CF**, not by us, and is already vendored and called
   (`ioc-scale-cfn-svc`, pinned 2026-08-21). Do not describe either CF contract as unwritten.
 
