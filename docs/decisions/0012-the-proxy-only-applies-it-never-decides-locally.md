@@ -11,6 +11,12 @@ posture (static, deployment-configured, item-blind, recorded as applied *without
 left its *value* open; 0020 sets that value to **fail-closed by default**, with fail-open available
 only when configured explicitly.
 
+**Implemented 2026-09-08:** the Envoy Go adapter no longer issues a local `413` merely because its
+in-memory body prefix reaches `MAX_MEDIATED_BODY_BYTES`. It applies Envoy backpressure, retains a
+marked-truncated metadata-only audit capture with the observed byte count, then still asks CF for
+the `Disposition` and records the result. The limit is therefore a capacity bound on local
+retention, not a second decision path.
+
 ## Context
 
 `x3h` asked whether the proxy may apply a **local fast-path rule** alongside CE dispositions, or

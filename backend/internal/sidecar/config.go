@@ -127,6 +127,7 @@ type RuntimeConfig struct {
 	AuditJournalAddress  string
 	MaxMediatedBodyBytes int
 	Capture              mediation.CapturePolicy
+	FailurePosture       mediation.FailurePosture
 }
 
 func RuntimeConfigFromEnv(getenv func(string) string) (RuntimeConfig, error) {
@@ -161,7 +162,22 @@ func RuntimeConfigFromEnv(getenv func(string) string) (RuntimeConfig, error) {
 	if err != nil {
 		return RuntimeConfig{}, fmt.Errorf("sidecar config: invalid CF_ENFORCEMENT_ALLOW_PLAINTEXT")
 	}
-	return RuntimeConfig{CF: cf.Config{Address: address, Timeout: timeout, AllowPlaintext: plaintext}, AuditJournalAddress: auditJournalAddress, MaxMediatedBodyBytes: maxBody, Capture: mediation.CapturePolicy{MaxBytes: maxCapture, Redactors: patterns}}, nil
+	posture, err := parseFailurePosture(defaultValue(getenv("ENFORCEMENT_FAILURE_POSTURE"), string(mediation.FailClosed)))
+	if err != nil {
+		return RuntimeConfig{}, err
+	}
+	return RuntimeConfig{CF: cf.Config{Address: address, Timeout: timeout, AllowPlaintext: plaintext}, AuditJournalAddress: auditJournalAddress, MaxMediatedBodyBytes: maxBody, Capture: mediation.CapturePolicy{MaxBytes: maxCapture, Redactors: patterns}, FailurePosture: posture}, nil
+}
+
+func parseFailurePosture(raw string) (mediation.FailurePosture, error) {
+	switch mediation.FailurePosture(strings.TrimSpace(raw)) {
+	case mediation.FailClosed:
+		return mediation.FailClosed, nil
+	case mediation.FailOpen:
+		return mediation.FailOpen, nil
+	default:
+		return "", fmt.Errorf("sidecar config: ENFORCEMENT_FAILURE_POSTURE must be fail_closed or fail_open")
+	}
 }
 
 func requiredPositiveInt(getenv func(string) string, key string) (int, error) {

@@ -6,6 +6,8 @@ import (
 	cfpb "github.com/cisco-eti/ioc-scale-cfn-svc/pkg/api/enforcement/v1"
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"testing"
 	"time"
 )
@@ -55,3 +57,38 @@ func TestDialFailsWhenCFIsUnreachable(t *testing.T) {
 		t.Fatal("expected unreachable CF dial to fail")
 	}
 }
+
+func TestRetryingClientClassifiesStartupDialFailureAsUnavailable(t *testing.T) {
+	client := &retryingClient{dial: func(context.Context, Config) (Client, error) {
+		return nil, errors.New("connection refused")
+	}}
+	_, err := client.GetDisposition(context.Background(), Request{})
+	if status.Code(err) != codes.Unavailable {
+		t.Fatalf("status=%s err=%v", status.Code(err), err)
+	}
+}
+
+func TestRetryingClientRecoversWhenCFBecomesReachable(t *testing.T) {
+	attempts := 0
+	client := &retryingClient{dial: func(context.Context, Config) (Client, error) {
+		attempts++
+		if attempts == 1 {
+			return nil, errors.New("connection refused")
+		}
+		return fakeClient{action: req.ActionAllow}, nil
+	}}
+	if _, err := client.GetDisposition(context.Background(), Request{}); status.Code(err) != codes.Unavailable {
+		t.Fatalf("first error=%v", err)
+	}
+	got, err := client.GetDisposition(context.Background(), Request{})
+	if err != nil || got != req.ActionAllow || attempts != 2 {
+		t.Fatalf("action=%q err=%v attempts=%d", got, err, attempts)
+	}
+}
+
+type fakeClient struct{ action req.Action }
+
+func (f fakeClient) GetDisposition(context.Context, Request) (req.Action, error) {
+	return f.action, nil
+}
+func (fakeClient) Close() error { return nil }

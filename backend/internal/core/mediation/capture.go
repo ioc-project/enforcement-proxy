@@ -12,6 +12,17 @@ type CapturePolicy struct {
 }
 
 func (p CapturePolicy) Capture(contentType string, body []byte) req.CapturedForm {
+	return p.CaptureObserved(contentType, body, int64(len(body)), false)
+}
+
+// CaptureObserved records a bounded in-memory prefix while retaining the total
+// observed byte count.
+func (p CapturePolicy) CaptureObserved(contentType string, body []byte, originalBodyBytes int64, forceTruncated bool) req.CapturedForm {
+	if forceTruncated {
+		// Generic redactors cannot safely match a value cut at an arbitrary byte.
+		// Keep metadata only rather than risking persistence of a partial secret.
+		return req.CapturedForm{ContentType: contentType, Truncated: true, OriginalBodyBytes: originalBodyBytes}
+	}
 	captured := append([]byte(nil), body...)
 	redacted := false
 	for _, pattern := range p.Redactors {
@@ -23,7 +34,9 @@ func (p CapturePolicy) Capture(contentType string, body []byte) req.CapturedForm
 	}
 	truncated := len(captured) > p.MaxBytes
 	if truncated {
-		captured = captured[:p.MaxBytes]
+		if len(captured) > p.MaxBytes {
+			captured = captured[:p.MaxBytes]
+		}
 	}
-	return req.CapturedForm{ContentType: contentType, Body: captured, Truncated: truncated, Redacted: redacted, OriginalBodyBytes: int64(len(body))}
+	return req.CapturedForm{ContentType: contentType, Body: captured, Truncated: truncated, Redacted: redacted, OriginalBodyBytes: originalBodyBytes}
 }

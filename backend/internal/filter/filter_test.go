@@ -102,14 +102,38 @@ func TestConfiguredBlockReplies403(t *testing.T) {
 	}
 }
 
-func TestConfiguredCFErrorReplies503(t *testing.T) {
+func TestConfiguredCFErrorFailsClosedWithAudited403(t *testing.T) {
 	cb := callbacks{result: make(chan int, 1)}
-	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{err: errors.New("unavailable")}, Store: &store{}, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 100}, cb)
+	audit := &store{}
+	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{err: errors.New("unavailable")}, Store: audit, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 100}, cb)
 	if got := f.DecodeHeaders(headers{":path": "/v1/chat"}, true); got != Running {
 		t.Fatalf("status=%v", got)
 	}
-	if got := <-cb.result; got != 503 {
+	if got := <-cb.result; got != 403 {
 		t.Fatalf("reply=%d", got)
+	}
+	audit.mu.Lock()
+	defer audit.mu.Unlock()
+	if len(audit.records) != 1 || audit.records[0].AppliedOutcome != req.OutcomeDegraded || audit.records[0].DegradationReason != "posture=fail_closed trigger=cf_error" {
+		t.Fatalf("records=%#v", audit.records)
+	}
+}
+
+func TestConfiguredCFErrorFailsOpenWhenExplicitlyConfigured(t *testing.T) {
+	cb := callbacks{result: make(chan int, 1)}
+	audit := &store{}
+	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{err: errors.New("unavailable")}, Store: audit, Capture: mediation.CapturePolicy{MaxBytes: 100}, FailurePosture: mediation.FailOpen}, MaxBodyBytes: 100}, cb)
+	if got := f.DecodeHeaders(headers{":path": "/v1/chat"}, true); got != Running {
+		t.Fatalf("status=%v", got)
+	}
+	if got := <-cb.result; got != 0 {
+		t.Fatalf("reply=%d", got)
+	}
+	f.EncodeHeaders(true)
+	audit.mu.Lock()
+	defer audit.mu.Unlock()
+	if len(audit.records) != 1 || audit.records[0].AppliedOutcome != req.OutcomeDegraded || audit.records[0].DegradationReason != "posture=fail_open trigger=cf_error" || audit.records[0].UpstreamInvocation != req.UpstreamAttempted {
+		t.Fatalf("records=%#v", audit.records)
 	}
 }
 
@@ -124,27 +148,36 @@ func TestConfiguredDeferredActionReplies502(t *testing.T) {
 	}
 }
 
-func TestConfiguredBodyAboveLimitReplies413BeforeCF(t *testing.T) {
+func TestConfiguredBodyAboveLimitIsTruncatedButStillMediatedAndAudited(t *testing.T) {
 	cb := callbacks{result: make(chan int, 1)}
-	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{action: req.ActionAllow}, Store: &store{}, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 3}, cb)
-	if got := f.DecodeHeaders(headers{":path": "/v1/chat"}, false); got != StopAndBuffer {
+	audit := &store{}
+	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{action: req.ActionBlock}, Store: audit, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 3}, cb)
+	if got := f.DecodeHeaders(headers{":path": "/v1/chat"}, false); got != StopAndBufferWatermark {
 		t.Fatalf("status=%v", got)
 	}
-	if got := f.DecodeData([]byte("four"), true); got != Running {
+	if got := f.DecodeData([]byte("f"), false); got != StopAndBufferWatermark {
 		t.Fatalf("status=%v", got)
 	}
-	if got := <-cb.result; got != 413 {
+	if got := f.DecodeData([]byte("our"), true); got != Running {
+		t.Fatalf("status=%v", got)
+	}
+	if got := <-cb.result; got != 403 {
 		t.Fatalf("reply=%d", got)
+	}
+	audit.mu.Lock()
+	defer audit.mu.Unlock()
+	if len(audit.records) != 1 || len(audit.records[0].SubmittedForm.Body) != 0 || !audit.records[0].SubmittedForm.Truncated || audit.records[0].SubmittedForm.OriginalBodyBytes != 4 {
+		t.Fatalf("records=%#v", audit.records)
 	}
 }
 
 func TestConfiguredRequestWithTrailersIsMediated(t *testing.T) {
 	cb := callbacks{result: make(chan int, 1)}
 	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{action: req.ActionAllow}, Store: &store{}, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 100}, cb)
-	if got := f.DecodeHeaders(headers{":path": "/v1/chat"}, false); got != StopAndBuffer {
+	if got := f.DecodeHeaders(headers{":path": "/v1/chat"}, false); got != StopAndBufferWatermark {
 		t.Fatalf("headers status=%v", got)
 	}
-	if got := f.DecodeData([]byte("chunk"), false); got != StopAndBuffer {
+	if got := f.DecodeData([]byte("chunk"), false); got != StopAndBufferWatermark {
 		t.Fatalf("data status=%v", got)
 	}
 	if got := f.DecodeTrailers(); got != Running {

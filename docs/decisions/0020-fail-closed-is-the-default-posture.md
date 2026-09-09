@@ -5,6 +5,11 @@
 answer and left its *value* open. Settles the fail-open-versus-fail-closed item carried on `-2my.1`;
 the rest of `-2my.1` still awaits CF.
 
+**Implemented 2026-09-08:** `ENFORCEMENT_FAILURE_POSTURE` accepts `fail_closed` (the default) or
+an explicit `fail_open`. On a CF error, `fail_closed` records its posture plus a classified trigger
+(`cf_timeout`, `cf_unreachable`, `cf_reference_unresolved`, or `cf_error`) and returns Envoy's local
+`403`; `fail_open` records its own posture/trigger and permits the upstream request.
+
 ## Context
 
 [0012](0012-the-proxy-only-applies-it-never-decides-locally.md) settled that the proxy never decides

@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
 	cf "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/cfenforcement"
@@ -26,22 +28,33 @@ type Metadata struct {
 }
 
 type Input struct {
-	Metadata    Metadata
-	TraceID     string
-	ContentType string
-	Body        []byte
+	Metadata          Metadata
+	TraceID           string
+	ContentType       string
+	Body              []byte
+	BodyTruncated     bool
+	OriginalBodyBytes int64
 }
 
+type FailurePosture string
+
+const (
+	FailClosed FailurePosture = "fail_closed"
+	FailOpen   FailurePosture = "fail_open"
+)
+
 type Decision struct {
-	Allow  bool
-	Record req.Record
+	Allow           bool
+	Record          req.Record
+	RecordPersisted bool
 }
 
 type Service struct {
-	CF      cf.Client
-	Store   Store
-	Capture CapturePolicy
-	Now     func() time.Time
+	CF             cf.Client
+	Store          Store
+	Capture        CapturePolicy
+	FailurePosture FailurePosture
+	Now            func() time.Time
 }
 
 func (s Service) Mediate(ctx context.Context, in Input) (Decision, error) {
@@ -66,7 +79,7 @@ func (s Service) Mediate(ctx context.Context, in Input) (Decision, error) {
 		Route:               in.Metadata.Route,
 		ItemKind:            in.Metadata.ItemKind,
 		OperatingModel:      in.Metadata.OperatingModel,
-		SubmittedForm:       s.Capture.Capture(in.ContentType, in.Body),
+		SubmittedForm:       s.Capture.CaptureObserved(in.ContentType, in.Body, observedBodyBytes(in), in.BodyTruncated),
 		ReturnedDisposition: req.ActionUnspecified,
 		AppliedOutcome:      req.OutcomeUnspecified,
 		UpstreamInvocation:  req.UpstreamNotCalled,
@@ -77,7 +90,14 @@ func (s Service) Mediate(ctx context.Context, in Input) (Decision, error) {
 			return s.unsupported(ctx, record, err)
 		}
 		record.AppliedOutcome = req.OutcomeDegraded
-		record.DegradationReason = err.Error()
+		record.DegradationReason = "posture=" + string(s.failurePosture()) + " trigger=" + degradationTrigger(err)
+		if s.failurePosture() == FailOpen {
+			record.UpstreamInvocation = req.UpstreamAttempted
+			if saveErr := s.Store.Create(ctx, record); saveErr != nil {
+				return Decision{}, fmt.Errorf("mediation: CF failed and audit append failed: cf=%w store=%w", err, saveErr)
+			}
+			return Decision{Allow: true, Record: record, RecordPersisted: true}, nil
+		}
 		if saveErr := s.Store.Create(ctx, record); saveErr != nil {
 			return Decision{}, fmt.Errorf("mediation: CF failed and audit append failed: cf=%w store=%w", err, saveErr)
 		}
@@ -98,6 +118,34 @@ func (s Service) Mediate(ctx context.Context, in Input) (Decision, error) {
 		return Decision{Record: record}, nil
 	default:
 		return s.unsupported(ctx, record, nil)
+	}
+}
+
+func (s Service) failurePosture() FailurePosture {
+	if s.FailurePosture == FailOpen {
+		return FailOpen
+	}
+	return FailClosed
+}
+
+func observedBodyBytes(in Input) int64 {
+	if in.OriginalBodyBytes > 0 {
+		return in.OriginalBodyBytes
+	}
+	return int64(len(in.Body))
+}
+
+func degradationTrigger(err error) string {
+	if errors.Is(err, context.DeadlineExceeded) || status.Code(err) == codes.DeadlineExceeded {
+		return "cf_timeout"
+	}
+	switch status.Code(err) {
+	case codes.Unavailable:
+		return "cf_unreachable"
+	case codes.NotFound:
+		return "cf_reference_unresolved"
+	default:
+		return "cf_error"
 	}
 }
 
