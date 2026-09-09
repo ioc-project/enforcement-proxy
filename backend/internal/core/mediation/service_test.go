@@ -75,20 +75,26 @@ func TestMediateBlockNeverMarksUpstreamAttempted(t *testing.T) {
 	if err != nil || d.Allow {
 		t.Fatalf("decision=%#v err=%v", d, err)
 	}
-	if store.records[0].AppliedOutcome != req.OutcomeBlocked || store.records[0].UpstreamInvocation != req.UpstreamNotCalled {
-		t.Fatalf("record=%#v", store.records[0])
+	if len(store.records) != 0 {
+		t.Fatalf("records=%#v, want no record before the transport applies the block", store.records)
+	}
+	if d.Record.AppliedOutcome != req.OutcomeBlocked || d.Record.UpstreamInvocation != req.UpstreamNotCalled {
+		t.Fatalf("record=%#v", d.Record)
 	}
 }
 
 func TestMediateCFErrorIsDegradedAndFailClosed(t *testing.T) {
 	store := &memoryStore{}
 	cfErr := errors.New("cf unavailable")
-	_, err := (Service{CF: &fakeCF{err: cfErr}, Store: store, Capture: CapturePolicy{MaxBytes: 1024}}).Mediate(context.Background(), input())
+	d, err := (Service{CF: &fakeCF{err: cfErr}, Store: store, Capture: CapturePolicy{MaxBytes: 1024}}).Mediate(context.Background(), input())
 	if !errors.Is(err, cfErr) {
 		t.Fatalf("error=%v", err)
 	}
-	if store.records[0].AppliedOutcome != req.OutcomeDegraded || store.records[0].ReturnedDisposition != req.ActionUnspecified {
-		t.Fatalf("record=%#v", store.records[0])
+	if len(store.records) != 0 {
+		t.Fatalf("records=%#v, want no record before the transport applies fail-closed", store.records)
+	}
+	if d.Record.AppliedOutcome != req.OutcomeDegraded || d.Record.ReturnedDisposition != req.ActionUnspecified {
+		t.Fatalf("record=%#v", d.Record)
 	}
 }
 
@@ -98,7 +104,13 @@ func TestMediateCFErrorFailOpenAppendsDegradedAttemptBeforeAllowing(t *testing.T
 	if err != nil || !d.Allow {
 		t.Fatalf("decision=%#v err=%v", d, err)
 	}
-	if len(store.records) != 1 || store.records[0].AppliedOutcome != req.OutcomeDegraded || store.records[0].DegradationReason != "posture=fail_open trigger=cf_error" || store.records[0].UpstreamInvocation != req.UpstreamAttempted {
+	if len(store.records) != 0 {
+		t.Fatalf("records=%#v, want no pre-upstream record", store.records)
+	}
+	if err := (Service{Store: store}).CompleteUpstream(context.Background(), d.Record); err != nil {
+		t.Fatal(err)
+	}
+	if len(store.records) != 1 || store.records[0].AppliedOutcome != req.OutcomeDegraded || store.records[0].DegradationReason != "posture=fail_open trigger=cf_error" || store.records[0].UpstreamInvocation != req.UpstreamCompleted {
 		t.Fatalf("records=%#v", store.records)
 	}
 }
@@ -115,9 +127,9 @@ func TestMediateClassifiesCFDegradationTriggers(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			store := &memoryStore{}
-			_, err := (Service{CF: &fakeCF{err: tc.err}, Store: store, Capture: CapturePolicy{MaxBytes: 1024}}).Mediate(context.Background(), input())
-			if err == nil || len(store.records) != 1 || store.records[0].DegradationReason != "posture=fail_closed trigger="+tc.trigger {
-				t.Fatalf("err=%v records=%#v", err, store.records)
+			d, err := (Service{CF: &fakeCF{err: tc.err}, Store: store, Capture: CapturePolicy{MaxBytes: 1024}}).Mediate(context.Background(), input())
+			if err == nil || len(store.records) != 0 || d.Record.DegradationReason != "posture=fail_closed trigger="+tc.trigger {
+				t.Fatalf("decision=%#v err=%v records=%#v", d, err, store.records)
 			}
 		})
 	}
@@ -125,12 +137,12 @@ func TestMediateClassifiesCFDegradationTriggers(t *testing.T) {
 
 func TestMediateRejectsDeferredDisposition(t *testing.T) {
 	store := &memoryStore{}
-	_, err := (Service{CF: &fakeCF{action: req.ActionModify}, Store: store, Capture: CapturePolicy{MaxBytes: 1024}}).Mediate(context.Background(), input())
+	d, err := (Service{CF: &fakeCF{action: req.ActionModify}, Store: store, Capture: CapturePolicy{MaxBytes: 1024}}).Mediate(context.Background(), input())
 	if !errors.Is(err, ErrUnsupportedDisposition) {
 		t.Fatalf("error=%v", err)
 	}
-	if store.records[0].AppliedOutcome != req.OutcomeUnsupported {
-		t.Fatalf("record=%#v", store.records[0])
+	if len(store.records) != 0 || d.Record.AppliedOutcome != req.OutcomeUnsupported {
+		t.Fatalf("decision=%#v records=%#v", d, store.records)
 	}
 }
 

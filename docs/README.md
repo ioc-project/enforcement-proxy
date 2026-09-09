@@ -56,10 +56,11 @@ roadmap, and team assignments. It runs on pull requests and `main` whenever thos
 - Component READMEs under [`../backend/`](../backend/README.md),
   [`../frontend/`](../frontend/README.md), [`../wasm/`](../wasm/README.md),
   [`../sdk/`](../sdk/README.md), [`../deployments/`](../deployments/README.md),
-  [`../scripts/`](../scripts/README.md) — **intended** contents. `backend/` and `deployments/` now
-  carry an implemented client and audit foundation (a Go module, `Makefile`, buf codegen, and the
-  `ioc-proxy-controller` audit BFF over PostgreSQL); the rest are structure-only. **Nothing mediates
-  traffic yet.**
+  [`../scripts/`](../scripts/README.md) — `backend/` carries an implemented HTTP sidecar path: the
+  Envoy Go filter mediates explicitly configured HTTP routes, asks CF for a reference-only
+  disposition, applies `allow` / `block`, and records audit evidence through the controller BFF.
+  The Rust data plane, AgentBridge/SLIM, supervisor, Cilium, SDK, injection, and tracing remain
+  future work; they are not implied by the implemented HTTP path.
 - Beads (`bd`) — active work and the roadmap. The local Dolt DB is the source of truth;
   `.beads/issues.jsonl` is a passive export.
 

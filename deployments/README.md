@@ -63,7 +63,13 @@ plaintext gRPC, so `CF_ENFORCEMENT_ALLOW_PLAINTEXT=true` is explicit in the samp
 development setup; TLS stays the client default. The Envoy filter gets only the four CF references —
 MAS ID, source-agent ID, destination-agent ID and trace ID — and sends each final record to
 `AUDIT_JOURNAL_ADDRESS`. The controller owns the PostgreSQL write; captured body data is
-redacted/truncated before the sidecar sends it.
+redacted/truncated before the sidecar sends it. The sidecar puts final records in an in-memory,
+bounded queue (`AUDIT_JOURNAL_QUEUE_CAPACITY`, default `256`) and retries delivery in the
+background using `AUDIT_JOURNAL_RPC_TIMEOUT` (default `2s`). Journal delivery never gates an
+enforcement decision: if the queue fills or a configuration is destroyed, the record is dropped and
+counted in Envoy's `ioc.audit_journal_dropped_total` stat; delivery failures increment
+`ioc.audit_journal_delivery_failures_total` and queue depth is exposed as
+`ioc.audit_journal_queue_depth`.
 
 ## Role
 

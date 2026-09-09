@@ -984,9 +984,10 @@ What runs today:
   CF's published Enforcement API, covering the reference-only `allow`/`block` decision lookup.
 - `ioc-sidecar-core` — a configured HTTP Envoy filter adapter that buffers bounded request bodies,
   keeps capture/redaction local, and sends final audit records to the controller over its internal
-  gRPC journal RPC. Routes absent from the external sidecar spec bypass mediation. The bounded,
-  asynchronous writer required by ADR 0029 belongs to the future Rust data plane and is not present
-  in this superseded Go fallback.
+  gRPC journal RPC. Routes absent from the external sidecar spec bypass mediation. The Go fallback
+  implements ADR 0029's bounded asynchronous writer: controller outages retry in the background and
+  queue overflow or configuration teardown drops records with Envoy metrics. It remains superseded
+  as the production data-plane direction by Rust.
 
 What does **not** exist yet: L9, tool-call, A2A, SLIM and supervisor adapters; tracing emit; a
 Kubernetes injection/controller path; application of `modify` or `inject`; and a Rust mediation

@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/mediation"
 )
@@ -115,6 +116,9 @@ func TestRuntimeConfigRequiresExplicitLimitsAndRedactors(t *testing.T) {
 	if cfg.FailurePosture != mediation.FailClosed {
 		t.Fatalf("default posture=%q", cfg.FailurePosture)
 	}
+	if cfg.AuditJournalQueueCapacity != 256 || cfg.AuditJournalRPCTimeout != 2*time.Second {
+		t.Fatalf("journal defaults: capacity=%d timeout=%s", cfg.AuditJournalQueueCapacity, cfg.AuditJournalRPCTimeout)
+	}
 	base["ENFORCEMENT_FAILURE_POSTURE"] = "fail_open"
 	cfg, err = RuntimeConfigFromEnv(getenv)
 	if err != nil || cfg.FailurePosture != mediation.FailOpen {
@@ -123,5 +127,15 @@ func TestRuntimeConfigRequiresExplicitLimitsAndRedactors(t *testing.T) {
 	base["ENFORCEMENT_FAILURE_POSTURE"] = "unknown"
 	if _, err := RuntimeConfigFromEnv(getenv); err == nil {
 		t.Fatal("expected invalid failure posture to fail")
+	}
+	base["ENFORCEMENT_FAILURE_POSTURE"] = "fail_closed"
+	base["AUDIT_JOURNAL_QUEUE_CAPACITY"] = "0"
+	if _, err := RuntimeConfigFromEnv(getenv); err == nil {
+		t.Fatal("expected invalid journal capacity to fail")
+	}
+	base["AUDIT_JOURNAL_QUEUE_CAPACITY"] = "32"
+	base["AUDIT_JOURNAL_RPC_TIMEOUT"] = "0s"
+	if _, err := RuntimeConfigFromEnv(getenv); err == nil {
+		t.Fatal("expected invalid journal RPC timeout to fail")
 	}
 }
