@@ -92,6 +92,17 @@ func TestMediateCFErrorIsDegradedAndFailClosed(t *testing.T) {
 	}
 }
 
+func TestMediateCFErrorFailOpenAppendsDegradedAttemptBeforeAllowing(t *testing.T) {
+	store := &memoryStore{}
+	d, err := (Service{CF: &fakeCF{err: errors.New("cf unavailable")}, Store: store, Capture: CapturePolicy{MaxBytes: 1024}, FailurePosture: FailOpen}).Mediate(context.Background(), input())
+	if err != nil || !d.Allow {
+		t.Fatalf("decision=%#v err=%v", d, err)
+	}
+	if len(store.records) != 1 || store.records[0].AppliedOutcome != req.OutcomeDegraded || store.records[0].DegradationReason != "posture=fail_open trigger=cf_error" || store.records[0].UpstreamInvocation != req.UpstreamAttempted {
+		t.Fatalf("records=%#v", store.records)
+	}
+}
+
 func TestMediateClassifiesCFDegradationTriggers(t *testing.T) {
 	for _, tc := range []struct {
 		name    string

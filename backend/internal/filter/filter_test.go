@@ -132,7 +132,7 @@ func TestConfiguredCFErrorFailsOpenWhenExplicitlyConfigured(t *testing.T) {
 	f.EncodeHeaders(true)
 	audit.mu.Lock()
 	defer audit.mu.Unlock()
-	if len(audit.records) != 1 || audit.records[0].AppliedOutcome != req.OutcomeDegraded || audit.records[0].DegradationReason != "posture=fail_open trigger=cf_error" || audit.records[0].UpstreamInvocation != req.UpstreamCompleted {
+	if len(audit.records) != 1 || audit.records[0].AppliedOutcome != req.OutcomeDegraded || audit.records[0].DegradationReason != "posture=fail_open trigger=cf_error" || audit.records[0].UpstreamInvocation != req.UpstreamAttempted {
 		t.Fatalf("records=%#v", audit.records)
 	}
 }
@@ -152,7 +152,7 @@ func TestConfiguredBodyAboveLimitIsTruncatedButStillMediatedAndAudited(t *testin
 	cb := callbacks{result: make(chan int, 1)}
 	audit := &store{}
 	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{action: req.ActionBlock}, Store: audit, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 3}, cb)
-	if got := f.DecodeHeaders(headers{":path": "/v1/chat"}, false); got != StopAndBuffer {
+	if got := f.DecodeHeaders(headers{":path": "/v1/chat"}, false); got != StopAndBufferWatermark {
 		t.Fatalf("status=%v", got)
 	}
 	if got := f.DecodeData([]byte("f"), false); got != StopAndBufferWatermark {
@@ -174,7 +174,7 @@ func TestConfiguredBodyAboveLimitIsTruncatedButStillMediatedAndAudited(t *testin
 func TestConfiguredRequestWithTrailersIsMediated(t *testing.T) {
 	cb := callbacks{result: make(chan int, 1)}
 	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{action: req.ActionAllow}, Store: &store{}, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 100}, cb)
-	if got := f.DecodeHeaders(headers{":path": "/v1/chat"}, false); got != StopAndBuffer {
+	if got := f.DecodeHeaders(headers{":path": "/v1/chat"}, false); got != StopAndBufferWatermark {
 		t.Fatalf("headers status=%v", got)
 	}
 	if got := f.DecodeData([]byte("chunk"), false); got != StopAndBufferWatermark {

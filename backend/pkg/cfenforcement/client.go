@@ -9,8 +9,11 @@ import (
 	cfpb "github.com/cisco-eti/ioc-scale-cfn-svc/pkg/api/enforcement/v1"
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/status"
+	"sync"
 	"time"
 )
 
@@ -31,6 +34,14 @@ type client struct {
 	rpc     cfpb.EnforcementClient
 	conn    *grpc.ClientConn
 	timeout time.Duration
+}
+
+type retryingClient struct {
+	config Config
+	dial   func(context.Context, Config) (Client, error)
+
+	mu     sync.Mutex
+	client Client
 }
 
 func Dial(ctx context.Context, c Config) (Client, error) {
@@ -63,6 +74,40 @@ func NewForClient(rpc cfpb.EnforcementClient, timeout time.Duration) Client {
 	}
 	return &client{rpc: rpc, timeout: timeout}
 }
+
+// NewRetryingClient permits the sidecar to start while CF is unavailable.
+// Each mediation retries the dial until a connection is established.
+func NewRetryingClient(config Config) Client {
+	return &retryingClient{config: config, dial: Dial}
+}
+
+func (c *retryingClient) GetDisposition(ctx context.Context, r Request) (req.Action, error) {
+	c.mu.Lock()
+	client := c.client
+	if client == nil {
+		var err error
+		client, err = c.dial(ctx, c.config)
+		if err != nil {
+			c.mu.Unlock()
+			return req.ActionUnspecified, status.Errorf(codes.Unavailable, "cf enforcement unavailable: %v", err)
+		}
+		c.client = client
+	}
+	c.mu.Unlock()
+	return client.GetDisposition(ctx, r)
+}
+
+func (c *retryingClient) Close() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.client == nil {
+		return nil
+	}
+	err := c.client.Close()
+	c.client = nil
+	return err
+}
+
 func (c *client) GetDisposition(ctx context.Context, r Request) (req.Action, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()

@@ -44,8 +44,9 @@ const (
 )
 
 type Decision struct {
-	Allow  bool
-	Record req.Record
+	Allow           bool
+	Record          req.Record
+	RecordPersisted bool
 }
 
 type Service struct {
@@ -92,7 +93,10 @@ func (s Service) Mediate(ctx context.Context, in Input) (Decision, error) {
 		record.DegradationReason = "posture=" + string(s.failurePosture()) + " trigger=" + degradationTrigger(err)
 		if s.failurePosture() == FailOpen {
 			record.UpstreamInvocation = req.UpstreamAttempted
-			return Decision{Allow: true, Record: record}, nil
+			if saveErr := s.Store.Create(ctx, record); saveErr != nil {
+				return Decision{}, fmt.Errorf("mediation: CF failed and audit append failed: cf=%w store=%w", err, saveErr)
+			}
+			return Decision{Allow: true, Record: record, RecordPersisted: true}, nil
 		}
 		if saveErr := s.Store.Create(ctx, record); saveErr != nil {
 			return Decision{}, fmt.Errorf("mediation: CF failed and audit append failed: cf=%w store=%w", err, saveErr)

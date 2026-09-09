@@ -74,7 +74,7 @@ func (f *HTTPFilter) DecodeHeaders(headers HeaderMap, endStream bool) Status {
 	if endStream {
 		return f.startMediation()
 	}
-	return StopAndBuffer
+	return StopAndBufferWatermark
 }
 
 func (f *HTTPFilter) DecodeData(body []byte, endStream bool) Status {
@@ -162,6 +162,9 @@ func (f *HTTPFilter) completeUpstream() {
 	f.completed = true
 	decision := f.decision
 	f.decisionMu.Unlock()
+	if decision.RecordPersisted {
+		return
+	}
 	if err := f.cfg.Mediation.CompleteUpstream(context.Background(), decision.Record); err != nil {
 		slog.Error("sidecar audit completion failed", "audit_record_id", decision.Record.ID, "error", err)
 	}

@@ -62,8 +62,8 @@ func (configParser) Parse(any *anypb.Any, _ envoyapi.ConfigCallbackHandler) (int
 	}
 	client, err := cf.Dial(context.Background(), runtime.CF)
 	if err != nil {
-		_ = journal.Close()
-		return nil, err
+		slog.Warn("CF unavailable during sidecar startup; mediation will apply the configured failure posture until it recovers", "error", err)
+		client = cf.NewRetryingClient(runtime.CF)
 	}
 	return &parsedConfig{
 		filterConfig: filter.Config{Routes: routes, MaxBodyBytes: runtime.MaxMediatedBodyBytes, Mediation: mediationService(client, journal, runtime.Capture, runtime.FailurePosture)},
@@ -130,7 +130,7 @@ func (c envoyCallbacks) SendLocalReply(status int, body string) {
 func envoyStatus(status filter.Status) envoyapi.StatusType {
 	switch status {
 	case filter.StopAndBufferWatermark:
-		return envoyhttp.StopAndBufferWatermark
+		return envoyapi.StopAndBufferWatermark
 	case filter.StopAndBuffer:
 		return envoyapi.StopAndBuffer
 	case filter.Running:
