@@ -5,6 +5,7 @@ import (
 	"errors"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/mediation"
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
@@ -21,6 +22,18 @@ func (c cfClient) GetDisposition(context.Context, cf.Request) (req.Action, error
 	return c.action, c.err
 }
 func (cfClient) Close() error { return nil }
+
+type blockingCFClient struct{ started chan struct{} }
+
+func (c blockingCFClient) GetDisposition(ctx context.Context, _ cf.Request) (req.Action, error) {
+	select {
+	case c.started <- struct{}{}:
+	default:
+	}
+	<-ctx.Done()
+	return req.ActionUnspecified, ctx.Err()
+}
+func (blockingCFClient) Close() error { return nil }
 
 type store struct {
 	mu      sync.Mutex
@@ -43,6 +56,24 @@ type callbacks struct{ result chan int }
 
 func (c callbacks) Continue()                           { c.result <- 0 }
 func (c callbacks) SendLocalReply(status int, _ string) { c.result <- status }
+
+type orderedCallbacks struct {
+	result chan int
+	events chan string
+}
+
+func (c orderedCallbacks) Continue() { c.result <- 0 }
+func (c orderedCallbacks) SendLocalReply(status int, _ string) {
+	c.events <- "reply"
+	c.result <- status
+}
+
+type orderedStore struct{ events chan string }
+
+func (s orderedStore) Create(context.Context, req.Record) error {
+	s.events <- "record"
+	return nil
+}
 
 func routeConfig() sidecar.RouteTable {
 	return sidecar.RouteTable{Direction: "outbound", Routes: []sidecar.Route{{Path: "/v1/chat", MASID: "mas", SourceAgentID: "source", DestinationAgentID: "destination", Protocol: "http", ItemKind: "http", OperatingModel: "black-box"}}}
@@ -102,6 +133,56 @@ func TestConfiguredBlockReplies403(t *testing.T) {
 	}
 }
 
+func TestConfiguredBlockRecordsOnlyAfterLocalReply(t *testing.T) {
+	events := make(chan string, 2)
+	cb := orderedCallbacks{result: make(chan int, 1), events: events}
+	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{action: req.ActionBlock}, Store: orderedStore{events: events}, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 100}, cb)
+	if got := f.DecodeHeaders(headers{":path": "/v1/chat"}, true); got != Running {
+		t.Fatalf("status=%v", got)
+	}
+	if got := <-cb.result; got != 403 {
+		t.Fatalf("reply=%d", got)
+	}
+	if first := <-events; first != "reply" {
+		t.Fatalf("first event=%q, want local reply", first)
+	}
+	select {
+	case event := <-events:
+		t.Fatalf("event=%q before stream completion, want no audit record", event)
+	default:
+	}
+	f.OnStreamComplete()
+	if second := <-events; second != "record" {
+		t.Fatalf("second event=%q, want audit record after local reply", second)
+	}
+}
+
+func TestStreamCompletionCancelsMediationWithoutCallingEnvoy(t *testing.T) {
+	started := make(chan struct{}, 1)
+	cb := callbacks{result: make(chan int, 1)}
+	audit := &store{}
+	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: blockingCFClient{started: started}, Store: audit, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 100}, cb)
+	if got := f.DecodeHeaders(headers{":path": "/v1/chat"}, true); got != Running {
+		t.Fatalf("status=%v", got)
+	}
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		t.Fatal("mediation did not start")
+	}
+	f.OnStreamComplete()
+	select {
+	case result := <-cb.result:
+		t.Fatalf("callback=%d after stream completion", result)
+	case <-time.After(100 * time.Millisecond):
+	}
+	audit.mu.Lock()
+	defer audit.mu.Unlock()
+	if len(audit.records) != 0 {
+		t.Fatalf("records=%#v, want no record for a disposition never applied", audit.records)
+	}
+}
+
 func TestConfiguredCFErrorFailsClosedWithAudited403(t *testing.T) {
 	cb := callbacks{result: make(chan int, 1)}
 	audit := &store{}
@@ -112,6 +193,7 @@ func TestConfiguredCFErrorFailsClosedWithAudited403(t *testing.T) {
 	if got := <-cb.result; got != 403 {
 		t.Fatalf("reply=%d", got)
 	}
+	f.OnStreamComplete()
 	audit.mu.Lock()
 	defer audit.mu.Unlock()
 	if len(audit.records) != 1 || audit.records[0].AppliedOutcome != req.OutcomeDegraded || audit.records[0].DegradationReason != "posture=fail_closed trigger=cf_error" {
@@ -132,7 +214,7 @@ func TestConfiguredCFErrorFailsOpenWhenExplicitlyConfigured(t *testing.T) {
 	f.EncodeHeaders(true)
 	audit.mu.Lock()
 	defer audit.mu.Unlock()
-	if len(audit.records) != 1 || audit.records[0].AppliedOutcome != req.OutcomeDegraded || audit.records[0].DegradationReason != "posture=fail_open trigger=cf_error" || audit.records[0].UpstreamInvocation != req.UpstreamAttempted {
+	if len(audit.records) != 1 || audit.records[0].AppliedOutcome != req.OutcomeDegraded || audit.records[0].DegradationReason != "posture=fail_open trigger=cf_error" || audit.records[0].UpstreamInvocation != req.UpstreamCompleted {
 		t.Fatalf("records=%#v", audit.records)
 	}
 }
@@ -164,6 +246,7 @@ func TestConfiguredBodyAboveLimitIsTruncatedButStillMediatedAndAudited(t *testin
 	if got := <-cb.result; got != 403 {
 		t.Fatalf("reply=%d", got)
 	}
+	f.OnStreamComplete()
 	audit.mu.Lock()
 	defer audit.mu.Unlock()
 	if len(audit.records) != 1 || len(audit.records[0].SubmittedForm.Body) != 0 || !audit.records[0].SubmittedForm.Truncated || audit.records[0].SubmittedForm.OriginalBodyBytes != 4 {

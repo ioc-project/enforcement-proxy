@@ -43,7 +43,7 @@ func (c *parsedConfig) Destroy() {
 
 type configParser struct{}
 
-func (configParser) Parse(any *anypb.Any, _ envoyapi.ConfigCallbackHandler) (interface{}, error) {
+func (configParser) Parse(any *anypb.Any, callbacks envoyapi.ConfigCallbackHandler) (interface{}, error) {
 	plugin, err := pluginconfig.Parse(any)
 	if err != nil {
 		return nil, err
@@ -56,7 +56,7 @@ func (configParser) Parse(any *anypb.Any, _ envoyapi.ConfigCallbackHandler) (int
 	if err != nil {
 		return nil, err
 	}
-	journal, err := sidecar.DialAuditJournal(context.Background(), runtime.AuditJournalAddress)
+	journal, err := sidecar.DialAuditJournal(context.Background(), runtime.AuditJournalAddress, runtime.AuditJournalQueueCapacity, runtime.AuditJournalRPCTimeout, envoyJournalMetrics{dropped: callbacks.DefineCounterMetric("ioc.audit_journal_dropped_total"), deliveryFailures: callbacks.DefineCounterMetric("ioc.audit_journal_delivery_failures_total"), queueDepth: callbacks.DefineGaugeMetric("ioc.audit_journal_queue_depth")})
 	if err != nil {
 		return nil, err
 	}
@@ -70,6 +70,16 @@ func (configParser) Parse(any *anypb.Any, _ envoyapi.ConfigCallbackHandler) (int
 		resources:    &configResources{client: client, journal: journal},
 	}, nil
 }
+
+type envoyJournalMetrics struct {
+	dropped          envoyapi.CounterMetric
+	deliveryFailures envoyapi.CounterMetric
+	queueDepth       envoyapi.GaugeMetric
+}
+
+func (m envoyJournalMetrics) Dropped(n int64)    { m.dropped.Increment(n) }
+func (m envoyJournalMetrics) DeliveryFailure()   { m.deliveryFailures.Increment(1) }
+func (m envoyJournalMetrics) QueueDepth(n int64) { m.queueDepth.Record(uint64(n)) }
 
 func (configParser) Merge(_, child interface{}) interface{} { return child }
 
@@ -110,8 +120,8 @@ func (*streamFilter) OnLog(envoyapi.RequestHeaderMap, envoyapi.RequestTrailerMap
 func (*streamFilter) OnLogDownstreamStart(envoyapi.RequestHeaderMap) {}
 func (*streamFilter) OnLogDownstreamPeriodic(envoyapi.RequestHeaderMap, envoyapi.RequestTrailerMap, envoyapi.ResponseHeaderMap, envoyapi.ResponseTrailerMap) {
 }
-func (*streamFilter) OnStreamComplete()                {}
-func (*streamFilter) OnDestroy(envoyapi.DestroyReason) {}
+func (f *streamFilter) OnStreamComplete()                { f.inner.OnStreamComplete() }
+func (f *streamFilter) OnDestroy(envoyapi.DestroyReason) { f.inner.OnDestroy() }
 
 type requestHeaders struct{ envoyapi.RequestHeaderMap }
 

@@ -123,11 +123,13 @@ func (c RouteTable) Resolve(requestPath string) (mediation.Metadata, bool) {
 }
 
 type RuntimeConfig struct {
-	CF                   cf.Config
-	AuditJournalAddress  string
-	MaxMediatedBodyBytes int
-	Capture              mediation.CapturePolicy
-	FailurePosture       mediation.FailurePosture
+	CF                        cf.Config
+	AuditJournalAddress       string
+	AuditJournalQueueCapacity int
+	AuditJournalRPCTimeout    time.Duration
+	MaxMediatedBodyBytes      int
+	Capture                   mediation.CapturePolicy
+	FailurePosture            mediation.FailurePosture
 }
 
 func RuntimeConfigFromEnv(getenv func(string) string) (RuntimeConfig, error) {
@@ -138,6 +140,22 @@ func RuntimeConfigFromEnv(getenv func(string) string) (RuntimeConfig, error) {
 	auditJournalAddress := strings.TrimSpace(getenv("AUDIT_JOURNAL_ADDRESS"))
 	if auditJournalAddress == "" {
 		return RuntimeConfig{}, fmt.Errorf("sidecar config: AUDIT_JOURNAL_ADDRESS is required")
+	}
+	journalQueueCapacity := 256
+	if raw := strings.TrimSpace(getenv("AUDIT_JOURNAL_QUEUE_CAPACITY")); raw != "" {
+		value, err := strconv.Atoi(raw)
+		if err != nil || value <= 0 {
+			return RuntimeConfig{}, fmt.Errorf("sidecar config: AUDIT_JOURNAL_QUEUE_CAPACITY must be a positive integer")
+		}
+		journalQueueCapacity = value
+	}
+	journalRPCTimeout := 2 * time.Second
+	if raw := strings.TrimSpace(getenv("AUDIT_JOURNAL_RPC_TIMEOUT")); raw != "" {
+		value, err := time.ParseDuration(raw)
+		if err != nil || value <= 0 {
+			return RuntimeConfig{}, fmt.Errorf("sidecar config: AUDIT_JOURNAL_RPC_TIMEOUT must be a positive duration")
+		}
+		journalRPCTimeout = value
 	}
 	maxBody, err := requiredPositiveInt(getenv, "MAX_MEDIATED_BODY_BYTES")
 	if err != nil {
@@ -166,7 +184,7 @@ func RuntimeConfigFromEnv(getenv func(string) string) (RuntimeConfig, error) {
 	if err != nil {
 		return RuntimeConfig{}, err
 	}
-	return RuntimeConfig{CF: cf.Config{Address: address, Timeout: timeout, AllowPlaintext: plaintext}, AuditJournalAddress: auditJournalAddress, MaxMediatedBodyBytes: maxBody, Capture: mediation.CapturePolicy{MaxBytes: maxCapture, Redactors: patterns}, FailurePosture: posture}, nil
+	return RuntimeConfig{CF: cf.Config{Address: address, Timeout: timeout, AllowPlaintext: plaintext}, AuditJournalAddress: auditJournalAddress, AuditJournalQueueCapacity: journalQueueCapacity, AuditJournalRPCTimeout: journalRPCTimeout, MaxMediatedBodyBytes: maxBody, Capture: mediation.CapturePolicy{MaxBytes: maxCapture, Redactors: patterns}, FailurePosture: posture}, nil
 }
 
 func parseFailurePosture(raw string) (mediation.FailurePosture, error) {

@@ -39,8 +39,9 @@ it precisely instead, because both halves matter:
   controller over internal gRPC; the sidecar does not open PostgreSQL;
   it has been validated against a local CF deployment. It is **not the production data-plane
   implementation**: ADR 0028 puts the mediation core and adapters in Rust, and no Rust Envoy host is
-  established yet. The bounded asynchronous writer required by ADR 0029 belongs to that Rust data
-  plane and is not implemented by this Go fallback. Nothing emits tracing. Therefore the flavor descriptions remain target-state
+  established yet. The Go fallback now implements ADR 0029's bounded asynchronous journal — final
+  records queue in memory, retry delivery to the controller, and expose counted drops — so journal
+  availability does not gate enforcement. Nothing emits tracing. Therefore the flavor descriptions remain target-state
   descriptions, not claims that every production adapter is implemented.
 - **Evidence has an external contract gap.** CF's current `GetDispositionResponse` does not carry a
   disposition reason. The v1 journal keeps and persists that field when supplied, but accepts its

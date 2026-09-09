@@ -44,9 +44,8 @@ const (
 )
 
 type Decision struct {
-	Allow           bool
-	Record          req.Record
-	RecordPersisted bool
+	Allow  bool
+	Record req.Record
 }
 
 type Service struct {
@@ -60,9 +59,6 @@ type Service struct {
 func (s Service) Mediate(ctx context.Context, in Input) (Decision, error) {
 	if s.CF == nil {
 		return Decision{}, errors.New("mediation: CF client is required")
-	}
-	if s.Store == nil {
-		return Decision{}, errors.New("mediation: audit store is required")
 	}
 	now := time.Now
 	if s.Now != nil {
@@ -87,20 +83,16 @@ func (s Service) Mediate(ctx context.Context, in Input) (Decision, error) {
 	action, err := s.CF.GetDisposition(ctx, cf.Request{MASID: in.Metadata.MASID, SourceAgentID: in.Metadata.SourceAgentID, DestinationAgentID: in.Metadata.DestinationAgentID, TraceID: in.TraceID})
 	if err != nil {
 		if errors.Is(err, cf.ErrUnsupportedAction) {
-			return s.unsupported(ctx, record, err)
+			return s.unsupported(record, err)
 		}
 		record.AppliedOutcome = req.OutcomeDegraded
 		record.DegradationReason = "posture=" + string(s.failurePosture()) + " trigger=" + degradationTrigger(err)
 		if s.failurePosture() == FailOpen {
 			record.UpstreamInvocation = req.UpstreamAttempted
-			if saveErr := s.Store.Create(ctx, record); saveErr != nil {
-				return Decision{}, fmt.Errorf("mediation: CF failed and audit append failed: cf=%w store=%w", err, saveErr)
-			}
-			return Decision{Allow: true, Record: record, RecordPersisted: true}, nil
+			// Allow-path: caller must call CompleteUpstream after the upstream responds.
+			return Decision{Allow: true, Record: record}, nil
 		}
-		if saveErr := s.Store.Create(ctx, record); saveErr != nil {
-			return Decision{}, fmt.Errorf("mediation: CF failed and audit append failed: cf=%w store=%w", err, saveErr)
-		}
+		// Deny-path: caller sends the local reply, then calls RecordFinal.
 		return Decision{Record: record}, fmt.Errorf("mediation: get CF disposition: %w", err)
 	}
 
@@ -109,15 +101,14 @@ func (s Service) Mediate(ctx context.Context, in Input) (Decision, error) {
 	case req.ActionAllow:
 		record.AppliedOutcome = req.OutcomeAllowed
 		record.UpstreamInvocation = req.UpstreamAttempted
+		// Allow-path: caller must call CompleteUpstream after the upstream responds.
 		return Decision{Allow: true, Record: record}, nil
 	case req.ActionBlock:
 		record.AppliedOutcome = req.OutcomeBlocked
-		if err := s.Store.Create(ctx, record); err != nil {
-			return Decision{}, fmt.Errorf("mediation: append block record: %w", err)
-		}
+		// Deny-path: caller sends the local reply, then calls RecordFinal.
 		return Decision{Record: record}, nil
 	default:
-		return s.unsupported(ctx, record, nil)
+		return s.unsupported(record, nil)
 	}
 }
 
@@ -149,13 +140,10 @@ func degradationTrigger(err error) string {
 	}
 }
 
-func (s Service) unsupported(ctx context.Context, record req.Record, cause error) (Decision, error) {
+func (s Service) unsupported(record req.Record, cause error) (Decision, error) {
 	record.AppliedOutcome = req.OutcomeUnsupported
 	if cause != nil {
 		record.DegradationReason = cause.Error()
-	}
-	if err := s.Store.Create(ctx, record); err != nil {
-		return Decision{}, fmt.Errorf("mediation: append unsupported disposition: %w", err)
 	}
 	if cause != nil {
 		return Decision{Record: record}, fmt.Errorf("%w: %v", ErrUnsupportedDisposition, cause)
@@ -163,13 +151,19 @@ func (s Service) unsupported(ctx context.Context, record req.Record, cause error
 	return Decision{Record: record}, fmt.Errorf("%w: %s", ErrUnsupportedDisposition, record.ReturnedDisposition)
 }
 
-func (s Service) CompleteUpstream(ctx context.Context, record req.Record) error {
+// RecordFinal hands final evidence to the journal after the transport has
+// applied the disposition. The journal implementation must never block apply.
+func (s Service) RecordFinal(ctx context.Context, record req.Record) error {
 	if s.Store == nil {
 		return errors.New("mediation: audit store is required")
 	}
-	record.UpstreamInvocation = req.UpstreamCompleted
 	if err := s.Store.Create(ctx, record); err != nil {
-		return fmt.Errorf("mediation: append upstream completion: %w", err)
+		return fmt.Errorf("mediation: append final record: %w", err)
 	}
 	return nil
+}
+
+func (s Service) CompleteUpstream(ctx context.Context, record req.Record) error {
+	record.UpstreamInvocation = req.UpstreamCompleted
+	return s.RecordFinal(ctx, record)
 }

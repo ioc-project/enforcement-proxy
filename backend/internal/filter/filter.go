@@ -12,6 +12,7 @@ import (
 	"sync"
 
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/mediation"
+	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/sidecar"
 )
 
@@ -41,24 +42,32 @@ type Config struct {
 }
 
 type HTTPFilter struct {
-	cfg           Config
-	callbacks     Callbacks
-	headers       HeaderMap
-	metadata      mediation.Metadata
-	configured    bool
-	traceID       string
-	contentType   string
-	body          []byte
-	bodyBytes     int64
-	bodyTruncated bool
-	decision      mediation.Decision
-	decisionMu    sync.Mutex
-	started       bool
-	completed     bool
+	cfg             Config
+	callbacks       Callbacks
+	mediationCtx    context.Context
+	cancelMediation context.CancelFunc
+	headers         HeaderMap
+	metadata        mediation.Metadata
+	configured      bool
+	traceID         string
+	contentType     string
+	body            []byte
+	bodyBytes       int64
+	bodyTruncated   bool
+	decision        mediation.Decision
+	decisionMu      sync.Mutex
+	callbackMu      sync.Mutex
+	started         bool
+	decisionReady   bool
+	continued       bool
+	localReply      bool
+	streamEnded     bool
+	completed       bool
 }
 
 func NewHTTPFilter(cfg Config, callbacks Callbacks) *HTTPFilter {
-	return &HTTPFilter{cfg: cfg, callbacks: callbacks}
+	mediationCtx, cancelMediation := context.WithCancel(context.Background())
+	return &HTTPFilter{cfg: cfg, callbacks: callbacks, mediationCtx: mediationCtx, cancelMediation: cancelMediation}
 }
 
 func (f *HTTPFilter) DecodeHeaders(headers HeaderMap, endStream bool) Status {
@@ -162,32 +171,91 @@ func (f *HTTPFilter) completeUpstream() {
 	f.completed = true
 	decision := f.decision
 	f.decisionMu.Unlock()
-	if decision.RecordPersisted {
-		return
-	}
 	if err := f.cfg.Mediation.CompleteUpstream(context.Background(), decision.Record); err != nil {
 		slog.Error("sidecar audit completion failed", "audit_record_id", decision.Record.ID, "error", err)
 	}
 }
 
 func (f *HTTPFilter) mediate() {
-	decision, err := f.cfg.Mediation.Mediate(context.Background(), mediation.Input{Metadata: f.metadata, TraceID: f.traceID, ContentType: f.contentType, Body: f.body, BodyTruncated: f.bodyTruncated, OriginalBodyBytes: f.bodyBytes})
+	decision, err := f.cfg.Mediation.Mediate(f.mediationCtx, mediation.Input{Metadata: f.metadata, TraceID: f.traceID, ContentType: f.contentType, Body: f.body, BodyTruncated: f.bodyTruncated, OriginalBodyBytes: f.bodyBytes})
+	f.callbackMu.Lock()
+	defer f.callbackMu.Unlock()
 	f.decisionMu.Lock()
 	f.decision = decision
+	f.decisionReady = true
+	if f.streamEnded {
+		f.decisionMu.Unlock()
+		return
+	}
 	f.decisionMu.Unlock()
 	if err != nil {
 		if errors.Is(err, mediation.ErrUnsupportedDisposition) {
+			f.markLocalReply()
 			f.callbacks.SendLocalReply(502, "unsupported enforcement disposition\n")
 			return
 		}
+		f.markLocalReply()
 		f.callbacks.SendLocalReply(403, "blocked by enforcement\n")
 		return
 	}
 	if !decision.Allow {
+		f.markLocalReply()
 		f.callbacks.SendLocalReply(403, "blocked by enforcement\n")
 		return
 	}
+	f.markContinued()
 	f.callbacks.Continue()
+}
+
+func (f *HTTPFilter) markLocalReply() {
+	f.decisionMu.Lock()
+	f.localReply = true
+	f.decisionMu.Unlock()
+}
+
+func (f *HTTPFilter) markContinued() {
+	f.decisionMu.Lock()
+	f.continued = true
+	f.decisionMu.Unlock()
+}
+
+// OnStreamComplete records a disposition only after Envoy has completed the
+// stream. It also stops mediation which has not reached a terminal callback.
+func (f *HTTPFilter) OnStreamComplete() {
+	f.finishStream()
+}
+
+// OnDestroy may be called without a preceding completion callback. It shares
+// the same cancellation and final-record semantics as OnStreamComplete.
+func (f *HTTPFilter) OnDestroy() {
+	f.finishStream()
+}
+
+func (f *HTTPFilter) finishStream() {
+	// Serialize terminal Envoy callbacks against stream teardown. A terminal
+	// callback must never run after Envoy begins destroying this filter.
+	f.callbackMu.Lock()
+	defer f.callbackMu.Unlock()
+	f.cancelMediation()
+	if !f.configured {
+		return
+	}
+	f.decisionMu.Lock()
+	f.streamEnded = true
+	if f.completed || !f.decisionReady || (!f.continued && !f.localReply) {
+		f.decisionMu.Unlock()
+		return
+	}
+	f.completed = true
+	decision := f.decision
+	f.decisionMu.Unlock()
+	f.recordFinal(decision.Record)
+}
+
+func (f *HTTPFilter) recordFinal(record req.Record) {
+	if err := f.cfg.Mediation.RecordFinal(context.Background(), record); err != nil {
+		slog.Error("sidecar audit final record failed", "audit_record_id", record.ID, "error", err)
+	}
 }
 
 func ensureTraceparent(headers HeaderMap) string {
