@@ -82,8 +82,8 @@ type envoyJournalMetrics struct {
 	queueDepth       envoyapi.GaugeMetric
 }
 
-func (m envoyJournalMetrics) Dropped(n int64)    { m.dropped.Increment(n) }
-func (m envoyJournalMetrics) DeliveryFailure()   { m.deliveryFailures.Increment(1) }
+func (m envoyJournalMetrics) Dropped(n int64)  { m.dropped.Increment(n) }
+func (m envoyJournalMetrics) DeliveryFailure() { m.deliveryFailures.Increment(1) }
 func (m envoyJournalMetrics) QueueDepth(n int64) {
 	if n < 0 {
 		n = 0
