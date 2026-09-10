@@ -157,7 +157,7 @@ func TestConfiguredBlockRecordsOnlyAfterLocalReply(t *testing.T) {
 	}
 }
 
-func TestStreamCompletionCancelsMediationWithoutCallingEnvoy(t *testing.T) {
+func TestStreamCompletionCancelsMediationWithoutCallingEnvoyAndRecordsFinalOutcome(t *testing.T) {
 	started := make(chan struct{}, 1)
 	cb := callbacks{result: make(chan int, 1)}
 	audit := &store{}
@@ -178,19 +178,19 @@ func TestStreamCompletionCancelsMediationWithoutCallingEnvoy(t *testing.T) {
 	}
 	audit.mu.Lock()
 	defer audit.mu.Unlock()
-	if len(audit.records) != 0 {
-		t.Fatalf("records=%#v, want no record for a disposition never applied", audit.records)
+	if len(audit.records) != 1 || audit.records[0].AppliedOutcome != req.OutcomeDegraded {
+		t.Fatalf("records=%#v, want one degraded final record", audit.records)
 	}
 }
 
-func TestConfiguredCFErrorFailsClosedWithAudited403(t *testing.T) {
+func TestConfiguredCFErrorFailsClosedWithAudited503(t *testing.T) {
 	cb := callbacks{result: make(chan int, 1)}
 	audit := &store{}
 	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{err: errors.New("unavailable")}, Store: audit, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 100}, cb)
 	if got := f.DecodeHeaders(headers{":path": "/v1/chat"}, true); got != Running {
 		t.Fatalf("status=%v", got)
 	}
-	if got := <-cb.result; got != 403 {
+	if got := <-cb.result; got != 503 {
 		t.Fatalf("reply=%d", got)
 	}
 	f.OnStreamComplete()

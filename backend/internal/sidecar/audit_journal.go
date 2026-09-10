@@ -127,7 +127,7 @@ func (j *auditJournal) run() {
 
 func isPermanentJournalError(err error) bool {
 	switch status.Code(err) {
-	case codes.PermissionDenied, codes.InvalidArgument, codes.NotFound, codes.Unauthenticated, codes.Canceled:
+	case codes.PermissionDenied, codes.InvalidArgument, codes.Unauthenticated, codes.Canceled:
 		return true
 	}
 	return false

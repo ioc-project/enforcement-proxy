@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
@@ -60,6 +61,9 @@ func (s Service) Mediate(ctx context.Context, in Input) (Decision, error) {
 	if s.CF == nil {
 		return Decision{}, errors.New("mediation: CF client is required")
 	}
+	if s.Store == nil {
+		return Decision{}, errors.New("mediation: audit store is required")
+	}
 	now := time.Now
 	if s.Now != nil {
 		now = s.Now
@@ -113,10 +117,15 @@ func (s Service) Mediate(ctx context.Context, in Input) (Decision, error) {
 }
 
 func (s Service) failurePosture() FailurePosture {
-	if s.FailurePosture == FailOpen {
+	switch s.FailurePosture {
+	case FailOpen:
 		return FailOpen
+	case FailClosed, "":
+		return FailClosed
+	default:
+		slog.Warn("mediation: unrecognized FailurePosture; defaulting to fail-closed", "configured", s.FailurePosture)
+		return FailClosed
 	}
-	return FailClosed
 }
 
 func observedBodyBytes(in Input) int64 {

@@ -184,7 +184,9 @@ func (f *HTTPFilter) mediate() {
 	f.decision = decision
 	f.decisionReady = true
 	if f.streamEnded {
+		f.completed = true
 		f.decisionMu.Unlock()
+		f.recordFinal(decision.Record)
 		return
 	}
 	f.decisionMu.Unlock()
@@ -195,7 +197,7 @@ func (f *HTTPFilter) mediate() {
 			return
 		}
 		f.markLocalReply()
-		f.callbacks.SendLocalReply(403, "blocked by enforcement\n")
+		f.callbacks.SendLocalReply(503, "enforcement unavailable\n")
 		return
 	}
 	if !decision.Allow {

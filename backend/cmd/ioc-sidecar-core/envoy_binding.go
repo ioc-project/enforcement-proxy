@@ -43,7 +43,7 @@ func (c *parsedConfig) Destroy() {
 
 type configParser struct{}
 
-func (configParser) Parse(any *anypb.Any, callbacks envoyapi.ConfigCallbackHandler) (interface{}, error) {
+func (configParser) Parse(any *anypb.Any, callbacks envoyapi.ConfigCallbackHandler) (_ interface{}, err error) {
 	plugin, err := pluginconfig.Parse(any)
 	if err != nil {
 		return nil, err
@@ -56,10 +56,15 @@ func (configParser) Parse(any *anypb.Any, callbacks envoyapi.ConfigCallbackHandl
 	if err != nil {
 		return nil, err
 	}
-	journal, err := sidecar.DialAuditJournal(context.Background(), runtime.AuditJournalAddress, runtime.AuditJournalQueueCapacity, runtime.AuditJournalRPCTimeout, envoyJournalMetrics{dropped: callbacks.DefineCounterMetric("ioc.audit_journal_dropped_total"), deliveryFailures: callbacks.DefineCounterMetric("ioc.audit_journal_delivery_failures_total"), queueDepth: callbacks.DefineGaugeMetric("ioc.audit_journal_queue_depth")})
-	if err != nil {
-		return nil, err
+	journal, journalErr := sidecar.DialAuditJournal(context.Background(), runtime.AuditJournalAddress, runtime.AuditJournalQueueCapacity, runtime.AuditJournalRPCTimeout, envoyJournalMetrics{dropped: callbacks.DefineCounterMetric("ioc.audit_journal_dropped_total"), deliveryFailures: callbacks.DefineCounterMetric("ioc.audit_journal_delivery_failures_total"), queueDepth: callbacks.DefineGaugeMetric("ioc.audit_journal_queue_depth")})
+	if journalErr != nil {
+		return nil, journalErr
 	}
+	defer func() {
+		if err != nil {
+			_ = journal.Close()
+		}
+	}()
 	client, err := cf.Dial(context.Background(), runtime.CF)
 	if err != nil {
 		slog.Warn("CF unavailable during sidecar startup; mediation will apply the configured failure posture until it recovers", "error", err)
@@ -79,7 +84,12 @@ type envoyJournalMetrics struct {
 
 func (m envoyJournalMetrics) Dropped(n int64)    { m.dropped.Increment(n) }
 func (m envoyJournalMetrics) DeliveryFailure()   { m.deliveryFailures.Increment(1) }
-func (m envoyJournalMetrics) QueueDepth(n int64) { m.queueDepth.Record(uint64(n)) }
+func (m envoyJournalMetrics) QueueDepth(n int64) {
+	if n < 0 {
+		n = 0
+	}
+	m.queueDepth.Record(uint64(n))
+}
 
 func (configParser) Merge(_, child interface{}) interface{} { return child }
 
