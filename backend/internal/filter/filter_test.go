@@ -183,14 +183,14 @@ func TestStreamCompletionCancelsMediationWithoutCallingEnvoyAndRecordsFinalOutco
 	}
 }
 
-func TestConfiguredCFErrorFailsClosedWithAudited503(t *testing.T) {
+func TestConfiguredCFErrorFailsClosedWithAudited403(t *testing.T) {
 	cb := callbacks{result: make(chan int, 1)}
 	audit := &store{}
 	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{err: errors.New("unavailable")}, Store: audit, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 100}, cb)
 	if got := f.DecodeHeaders(headers{":path": "/v1/chat"}, true); got != Running {
 		t.Fatalf("status=%v", got)
 	}
-	if got := <-cb.result; got != 503 {
+	if got := <-cb.result; got != 403 {
 		t.Fatalf("reply=%d", got)
 	}
 	f.OnStreamComplete()

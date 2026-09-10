@@ -196,6 +196,11 @@ func (f *HTTPFilter) mediate() {
 			f.callbacks.SendLocalReply(502, "unsupported enforcement disposition\n")
 			return
 		}
+		if decision.Record.AppliedOutcome == req.OutcomeDegraded && strings.HasPrefix(decision.Record.DegradationReason, "posture=fail_closed ") {
+			f.markLocalReply()
+			f.callbacks.SendLocalReply(403, "blocked: enforcement unavailable\n")
+			return
+		}
 		f.markLocalReply()
 		f.callbacks.SendLocalReply(503, "enforcement unavailable\n")
 		return
