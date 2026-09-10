@@ -8,6 +8,10 @@ This file owns **project-level** relationships: T3-to-T3, T3-to-Area, T3-to-BHAG
 consumer dependencies. Roadmap and feature dependency graphs live in Beads and should be generated
 from `.beads/issues.jsonl`; do not duplicate them by hand here.
 
+**Language update — 2026-09-10:** ADR 0030 supersedes the native-Rust placement described in older
+dependency notes. The AgentBridge uses Go and the SLIM bindings; Rust-only integration-cost claims
+are historical rather than current dependencies.
+
 ## Relationship taxonomy
 
 Every edge below uses one of these relations:

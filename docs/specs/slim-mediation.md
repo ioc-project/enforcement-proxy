@@ -249,17 +249,13 @@ These are inputs to `ioc-scaling-enforcement-proxy-2my.1`, not decisions taken h
 
 ## Open
 
-- ~~**Which runtime hosts the mediator**~~ — **settled 2026-09-07: native Rust**, built against
-  `agntcy/slim`'s crates directly rather than through the UniFFI bindings
-  ([decision 0027](../decisions/0027-the-agentbridge-runs-natively-in-rust.md), closing `-02j.3`;
-  the wider boundary is [decision 0028](../decisions/0028-rust-is-the-data-plane-language.md) — the
-  data path is Rust, the control plane and audit BFF stay Go). The Go bindings
-  (`agntcy/slim-bindings-go`) do expose everything this spec needs, so the choice was a cost
-  comparison, not a capability question; the two things that decided it were that Rust's *"forks the
-  mediation core"* cost assumed a Go supervisor no ADR had taken, and that the Go path's costs are
-  operational and permanent — cgo, a ~150 MB per-platform static library fetched from GitHub
-  Releases, async-as-blocking, and manual `Destroy()` discipline. Both shipped terminate-and-relay
-  precedents named above are also Rust.
+- ~~**Which runtime hosts the mediator**~~ — **settled 2026-09-10: Go**, using the SLIM bindings
+  ([decision 0030](../decisions/0030-go-is-the-data-plane-language-rust-is-an-envoy-extension.md),
+  closing `-02j.3`). The Go bindings
+  (`agntcy/slim-bindings-go`) expose everything this spec needs, so the choice is an accepted cost,
+  not a capability gap: cgo, a ~150 MB per-platform static library, async-as-blocking calls, and
+  manual `Destroy()` discipline. Rust terminate-and-relay precedents remain references, not the
+  selected host.
 - **The confidentiality trade** — governed traffic is end-to-end encrypted between each agent and
   the enforcement domain rather than between agents. Pending security review; see
   [decision 0010](../decisions/0010-slim-mediation-endpoint-flavor.md). Two inputs arrived on
