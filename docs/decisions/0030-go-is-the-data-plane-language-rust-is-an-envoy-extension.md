@@ -101,6 +101,13 @@ against the chosen Envoy version:
 Until that proof and decision land, the Go Envoy adapter is the supported mediation path. Proxy-Wasm
 remains an Envoy-hosted extension, not a substitute for Envoy or an independent data plane.
 
+**The Envoy-flavor implementation is complete when all of the following are demonstrated:**
+
+1. the Go filter is configured for both inbound and outbound explicitly declared routes;
+2. the Rust `traceparent` Proxy-Wasm artifact is loaded alongside that filter; and
+3. E2E coverage proves `allow`, `block`, fail-closed CF failure, final journal evidence, and
+   `traceparent` propagation in the composed path.
+
 ## Consequences
 
 - The working Go Envoy filter, Compose runtime, Dockerfiles, and tests are retained as the
