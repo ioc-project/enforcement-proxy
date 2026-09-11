@@ -56,7 +56,8 @@ func (configParser) Parse(any *anypb.Any, callbacks envoyapi.ConfigCallbackHandl
 	if err != nil {
 		return nil, err
 	}
-	journal, journalErr := sidecar.DialAuditJournal(context.Background(), runtime.AuditJournalAddress, runtime.AuditJournalQueueCapacity, runtime.AuditJournalRPCTimeout, envoyJournalMetrics{dropped: callbacks.DefineCounterMetric("ioc.audit_journal_dropped_total"), deliveryFailures: callbacks.DefineCounterMetric("ioc.audit_journal_delivery_failures_total"), queueDepth: callbacks.DefineGaugeMetric("ioc.audit_journal_queue_depth")})
+	journalMetrics := newJournalMetricsGate(envoyJournalMetrics{dropped: callbacks.DefineCounterMetric("ioc.audit_journal_dropped_total"), deliveryFailures: callbacks.DefineCounterMetric("ioc.audit_journal_delivery_failures_total"), queueDepth: callbacks.DefineGaugeMetric("ioc.audit_journal_queue_depth")})
+	journal, journalErr := sidecar.DialAuditJournal(context.Background(), runtime.AuditJournalAddress, runtime.AuditJournalQueueCapacity, runtime.AuditJournalRPCTimeout, journalMetrics, runtime.AuditJournalTLS, runtime.AuditJournalAllowInsecureLocal)
 	if journalErr != nil {
 		return nil, journalErr
 	}
@@ -72,7 +73,7 @@ func (configParser) Parse(any *anypb.Any, callbacks envoyapi.ConfigCallbackHandl
 	}
 	return &parsedConfig{
 		filterConfig: filter.Config{Routes: routes, MaxBodyBytes: runtime.MaxMediatedBodyBytes, Mediation: mediationService(client, journal, runtime.Capture, runtime.FailurePosture)},
-		resources:    &configResources{client: client, journal: journal},
+		resources:    &configResources{client: client, journal: journal, beforeClose: journalMetrics.Disable},
 	}, nil
 }
 

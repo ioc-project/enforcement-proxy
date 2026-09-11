@@ -1,6 +1,9 @@
 # 0029 — The audit journal is an RPC to `ioc-proxy-controller`, not a shared database
 
-**Status:** Accepted — 2026-09-07. **Retained unchanged by
+**Status:** Accepted — 2026-09-07. **Security boundary implemented 2026-09-11:**
+`AppendAuditRecord` uses mutual TLS workload certificates and controller-side
+authorization on the caller URI SAN; plaintext is available only through paired,
+explicit local-development flags and is never the default. **Retained unchanged by
 [0030](0030-go-is-the-data-plane-language-rust-is-an-envoy-extension.md).** It was originally the
 precondition of [0028](0028-rust-is-the-data-plane-language.md)'s Rust/Go split; its single-schema-owner
 argument applies equally to the Go data plane. Extends the proxy's **own** `ioc.proxy.v1` surface, described in
@@ -80,8 +83,16 @@ preference:
   record must reflect that the upstream call did not happen. Bounded buffering with a counted drop is
   the mitigation; silent loss is not acceptable.
 - **A write path needs an authorization story that a read-only BFF never did.** Which identities may
-  append a record, and what stops a workload forging one, is **in scope and unspecified** here. It is
-  named rather than assumed because an audit surface that anyone can write to is not evidence.
+  append a record, and what stops a workload forging one, is **mTLS with workload identity plus
+  controller-side allow-list authorization.** The controller verifies a client certificate against its
+  configured journal CA, then permits `AppendAuditRecord` only when the leaf certificate contains a
+  URI SAN listed in `BFF_GRPC_AUDIT_WRITER_IDENTITIES`; a valid but unlisted certificate is denied.
+  The sidecar presents its own certificate and verifies the controller certificate against
+  `AUDIT_JOURNAL_TLS_CA_FILE`. The private RPC has no plaintext default. The paired
+  `BFF_GRPC_ALLOW_INSECURE_LOCAL=true` and `AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL=true` settings exist
+  only to keep the local Compose demo usable and must be explicit on both ends. This separates
+  certificate proof (the workload's identity) from authorization (which workload identities may
+  append evidence), so a different trusted workload cannot forge an audit record.
 - **This is our own contract, not CF's, and the invariant holds.** `ioc.proxy.v1` is the proxy's
   internal surface; both CF contracts are untouched. Still **two outbound contracts, both to CF**,
   and nothing inbound but the `Disposition` and the `IngestAck`

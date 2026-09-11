@@ -94,11 +94,14 @@ func writeSidecarSpec(t *testing.T, content string) string {
 
 func TestRuntimeConfigRequiresExplicitLimitsAndRedactors(t *testing.T) {
 	base := map[string]string{
-		"CF_ENFORCEMENT_ADDRESS":  "cf.example:443",
-		"AUDIT_JOURNAL_ADDRESS":   "controller:8081",
-		"MAX_MEDIATED_BODY_BYTES": "1024",
-		"AUDIT_CAPTURE_MAX_BYTES": "512",
-		"AUDIT_REDACT_PATTERNS":   `["secret=[^&]+"]`,
+		"CF_ENFORCEMENT_ADDRESS":      "cf.example:443",
+		"AUDIT_JOURNAL_ADDRESS":       "controller:8081",
+		"MAX_MEDIATED_BODY_BYTES":     "1024",
+		"AUDIT_CAPTURE_MAX_BYTES":     "512",
+		"AUDIT_REDACT_PATTERNS":       `["secret=[^&]+"]`,
+		"AUDIT_JOURNAL_TLS_CA_FILE":   "/certs/ca.pem",
+		"AUDIT_JOURNAL_TLS_CERT_FILE": "/certs/sidecar.pem",
+		"AUDIT_JOURNAL_TLS_KEY_FILE":  "/certs/sidecar.key",
 	}
 	getenv := func(key string) string { return base[key] }
 	cfg, err := RuntimeConfigFromEnv(getenv)
@@ -137,5 +140,24 @@ func TestRuntimeConfigRequiresExplicitLimitsAndRedactors(t *testing.T) {
 	base["AUDIT_JOURNAL_RPC_TIMEOUT"] = "0s"
 	if _, err := RuntimeConfigFromEnv(getenv); err == nil {
 		t.Fatal("expected invalid journal RPC timeout to fail")
+	}
+}
+
+func TestRuntimeConfigRequiresAuditJournalMTLSUnlessExplicitLocalDevelopmentMode(t *testing.T) {
+	base := map[string]string{
+		"CF_ENFORCEMENT_ADDRESS":  "cf.example:443",
+		"AUDIT_JOURNAL_ADDRESS":   "controller:8081",
+		"MAX_MEDIATED_BODY_BYTES": "1024",
+		"AUDIT_CAPTURE_MAX_BYTES": "512",
+		"AUDIT_REDACT_PATTERNS":   "[]",
+	}
+	getenv := func(key string) string { return base[key] }
+	if _, err := RuntimeConfigFromEnv(getenv); err == nil {
+		t.Fatal("expected missing mTLS configuration to fail")
+	}
+	base["AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL"] = "true"
+	cfg, err := RuntimeConfigFromEnv(getenv)
+	if err != nil || !cfg.AuditJournalAllowInsecureLocal {
+		t.Fatalf("config=%#v err=%v", cfg, err)
 	}
 }
