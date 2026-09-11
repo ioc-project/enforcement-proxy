@@ -27,16 +27,15 @@ connect to CF; neither is currently composed into a runtime process.
   a PID-1 process supervisor, as the **container-supervisor flavor**'s entrypoint. *Read "a standalone
   **Go** reverse proxy" until 2026-08-31: the supervisor's data-plane language was never decided, its
   observation prototype is Rust, and the runtime question is open on `-02j.3`.*
-  **Settled 2026-09-07 — the data path is Rust, and it does not live in this directory.**
-  [ADR 0028](../docs/decisions/0028-rust-is-the-data-plane-language.md) puts the mediation core and
-  all three mediation adapters in **Rust**, and the AgentBridge specifically is a native Rust SLIM
-  application ([ADR 0027](../docs/decisions/0027-the-agentbridge-runs-natively-in-rust.md)). What
-  stays here under `backend/` is **Go**: the control plane and operator, the `ioc-proxy-controller`
+  **Settled 2026-09-10 — the data path is Go and lives in this directory.**
+  [ADR 0030](../docs/decisions/0030-go-is-the-data-plane-language-rust-is-an-envoy-extension.md)
+  places the mediation core and named adapters in **Go**. Rust is limited to Envoy-hosted Proxy-Wasm
+  extensions. `backend/` also contains the control plane and operator, the `ioc-proxy-controller`
   audit BFF, and ownership of the audit schema — with the mediation core journalling to it over an
   **RPC** rather than sharing a database driver
   ([ADR 0029](../docs/decisions/0029-the-audit-journal-is-an-rpc-not-a-shared-database.md)). Two
-  consequences to read plainly: the Envoy Go HTTP filter path named above is **superseded**, and no
-  Rust Envoy host is established yet (`-8pu` stays open on that one question).
+  consequence to read plainly: the Envoy Go HTTP filter path named above is the supported mediation
+  path.
 
   Since [ADR 0021](../docs/decisions/0021-the-mediation-adapter-is-the-only-per-flavor-component.md)
   the **mediation adapter is the only per-flavor component**, so this core is shared by every flavor —

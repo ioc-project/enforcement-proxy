@@ -10,6 +10,9 @@ Snapshot date: **2026-09-04**. *Read "2026-08-14" until then — the date had go
 below were updated in place for ADRs 0023 and 0024, so the header understated the content by three
 ADRs.*
 
+**Language update — 2026-09-10:** ADR 0030 supersedes the native-Rust placement recorded in older
+rows. The mediation core and named adapters use Go; `-02j.3` remains closed.
+
 ## Generation Rules
 
 Use Beads as the source of truth:

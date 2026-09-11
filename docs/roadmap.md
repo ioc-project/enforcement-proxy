@@ -6,6 +6,9 @@ This roadmap is a static snapshot generated from Beads **epic** rows only. Ignor
 tasks, risks, and discussion rows when generating this page; they belong in `issues.md`,
 `discussions.md`, `status.md`, or `actions.md`.
 
+**Language update — 2026-09-10:** ADR 0030 supersedes the native-Rust placement in older entries.
+The mediation core and named adapters use Go; `-02j.3` remains closed.
+
 ## Intent
 
 Deliver a working **Enforcement Proxy prototype and demo in mid-December 2026**. The demo proves the

@@ -1,6 +1,8 @@
 # 0027 — The AgentBridge runs natively in Rust
 
-**Status:** Accepted — 2026-09-07. **Settles the runtime question
+**Status:** **Superseded by [0030](0030-go-is-the-data-plane-language-rust-is-an-envoy-extension.md)**
+2026-09-10 on the runtime and data-plane-language boundary. This file remains the record of the
+native-Rust option and its costs. **Previously accepted — 2026-09-07. Settles the runtime question
 [0010](0010-slim-mediation-endpoint-flavor.md) deliberately left open** —
 *"the runtime that hosts the mediator is deliberately not decided here"* — and which
 [0016](0016-december-carries-three-flavors-and-the-ebpf-trace-path.md) turned into a December

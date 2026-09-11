@@ -29,6 +29,10 @@ half entirely. · **One of the three December blockers this ADR created is close
 decided as **native Rust**. `-02j.4` (the MLS confidentiality review) and `-02j.5` (the transport
 discriminator) remain. No date, bar or flavor count moves.
 
+**Language placement amendment — 2026-09-10:** [0030](0030-go-is-the-data-plane-language-rust-is-an-envoy-extension.md)
+supersedes the native-Rust runtime recorded above. The delivery bar, date, and flavor count are
+unchanged.
+
 ## Context
 
 [0007](0007-deployment-flavors.md) enumerates six deployment flavors. It does not sequence them, and

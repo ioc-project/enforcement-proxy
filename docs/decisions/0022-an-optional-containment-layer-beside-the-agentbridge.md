@@ -31,6 +31,10 @@ This ADR is not reopened: the layer stays **optional and off by default** for th
 ([0025](0025-the-agentbridge-mediates-with-slim-alone.md)), it still **contains rather than
 mediates**, and `-02j.7`'s scope and 2027-01-29 date are unchanged. Body unedited.
 
+**Language placement amendment — 2026-09-10:** [0030](0030-go-is-the-data-plane-language-rust-is-an-envoy-extension.md)
+supersedes the native-Rust AgentBridge placement in the historical analysis below. The containment
+layer remains optional and is not made in-process by this decision.
+
 ## Context
 
 [0019](0019-agent-to-llm-http-is-outside-the-slim-coverage-boundary.md) drew a boundary around the

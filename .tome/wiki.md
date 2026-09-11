@@ -37,9 +37,9 @@ it precisely instead, because both halves matter:
 - **A Go HTTP mediation prototype exists and runs.** PR #300 added the Envoy shared-library adapter,
   reference-only CF submission, `allow`/`block` application and final-record journalling to the
   controller over internal gRPC; the sidecar does not open PostgreSQL;
-  it has been validated against a local CF deployment. It is **not the production data-plane
-  implementation**: ADR 0028 puts the mediation core and adapters in Rust, and no Rust Envoy host is
-  established yet. The Go fallback now implements ADR 0029's bounded asynchronous journal — final
+  it has been validated against a local CF deployment. It is the supported Go data-plane
+  implementation under ADR 0030. Rust is limited to Envoy-hosted Proxy-Wasm extensions and is not
+  the mediation host. The Go adapter implements ADR 0029's bounded asynchronous journal — final
   records queue in memory, retry delivery to the controller, and expose counted drops — so journal
   availability does not gate enforcement. Nothing emits tracing. Therefore the flavor descriptions remain target-state
   descriptions, not claims that every production adapter is implemented.

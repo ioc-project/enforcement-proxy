@@ -22,7 +22,9 @@ are **Rust**. **The adapter count stays three** and the component structure belo
 changes is that the *"where it lives in the tree"* consequence below is no longer gated on `-02j.3`,
 and is corrected in place. One remainder tests this ADR's structure at its hardest point: the
 **Envoy filter adapter** needs a Rust host and none is established, carried as its own bead rather
-than inside `-8pu`.
+than inside `-8pu`. **This language placement is superseded by
+[0030](0030-go-is-the-data-plane-language-rust-is-an-envoy-extension.md) (2026-09-10): the shared
+core and named adapters use Go. The preceding text remains the historical Rust decision.**
 
 ## Context
 
@@ -137,12 +139,9 @@ distinction as a definition rather than as a footnote.
   and the AgentBridge is the first one that is not a filter, not a sidecar, and not on HTTP. Where it
   lives in the tree is an implementation question, gated on `-02j.3` (which runtime hosts the
   mediator) — which this ADR does **not** settle.
-  *(Settled 2026-09-07 by [0027](0027-the-agentbridge-runs-natively-in-rust.md) and
-  [0028](0028-rust-is-the-data-plane-language.md): the core and all three adapters are **Rust**, so
-  the tree question has an answer and `-02j.3` is closed. The consequence that falls out of it is
-  this ADR's structure being tested where it is hardest — the **Envoy filter adapter** was a Go
-  binding to Envoy's HTTP filter ABI and now needs a Rust host, which is not established. That is a
-  new bead, deliberately not folded into `-8pu`.)*
+  *(The 2026-09-07 Rust placement recorded here was superseded by
+  [0030](0030-go-is-the-data-plane-language-rust-is-an-envoy-extension.md). The tree question now
+  has a Go answer; the existing Go Envoy binding remains the supported adapter.)*
 - **The AgentBridge's SLIM application name is not decided here.**
   [`../specs/slim-mediation.md`](../specs/slim-mediation.md) registers the proxy as
   `<org>/<namespace>/ioc-enforcement-proxy`. That is the name a peer resolves to, so it is now the

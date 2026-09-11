@@ -18,6 +18,10 @@ bootstraps an **Envoy** skeleton in **Go**, and 0027/[0028](0028-rust-is-the-dat
 supersede the Go work while leaving the Envoy adapter's Rust host unestablished. Re-pointing M1
 remains the schedule owner's call, on the terms this ADR set. Body unedited.
 
+**Language placement amendment — 2026-09-10:** [0030](0030-go-is-the-data-plane-language-rust-is-an-envoy-extension.md)
+supersedes the native-Rust placement recorded above. The AgentBridge and Envoy adapter use Go; this
+ADR's flavor sequencing is unchanged.
+
 ## Context
 
 [0016](0016-december-carries-three-flavors-and-the-ebpf-trace-path.md) says the thing this ADR relies

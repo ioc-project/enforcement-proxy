@@ -1,6 +1,9 @@
 # 0028 — Rust is the data-plane language; Go is the control plane and the BFF
 
-**Status:** Accepted — 2026-09-07. **Companion to
+**Status:** **Superseded by [0030](0030-go-is-the-data-plane-language-rust-is-an-envoy-extension.md)**
+2026-09-10 on the data-plane language boundary. [0029](0029-the-audit-journal-is-an-rpc-not-a-shared-database.md)
+remains accepted and unchanged. This file remains the record of the Rust option and its costs.
+**Previously accepted — 2026-09-07. Companion to
 [0027](0027-the-agentbridge-runs-natively-in-rust.md)**, which chooses the AgentBridge's runtime;
 this ADR draws the boundary for every *other* data-path component, and the two must be read
 together. **Settles a language question [0007](0007-deployment-flavors.md) never took** — the

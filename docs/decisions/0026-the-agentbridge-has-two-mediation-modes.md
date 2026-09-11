@@ -18,6 +18,10 @@ still **after December**, still gated on `P11`/`-02j.8`, still **cooperative** s
 non-bypassability is *none by design*, and containment is still a **precondition** of it. The relay
 remains the mode every other claim refers to. Body unedited.
 
+**Language placement amendment — 2026-09-10:** [0030](0030-go-is-the-data-plane-language-rust-is-an-envoy-extension.md)
+supersedes the native-Rust placement recorded above. The hosted mode no longer assumes an in-process
+Rust core; its sequencing and dependency remain unchanged.
+
 ## Context
 
 [0025](0025-the-agentbridge-mediates-with-slim-alone.md) settled that the relay works with SLIM alone.

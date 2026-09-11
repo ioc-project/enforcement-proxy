@@ -3,10 +3,10 @@
 **Status:** Accepted — 2026-09-07. **Security boundary implemented 2026-09-11:**
 `AppendAuditRecord` uses mutual TLS workload certificates and controller-side
 authorization on the caller URI SAN; plaintext is available only through paired,
-explicit local-development flags and is never the default. **Precondition of
-[0028](0028-rust-is-the-data-plane-language.md)**, which puts the data path in Rust while the
-Postgres schema stays Go-owned — without this ADR that split needs a second database driver and a
-second schema owner. Extends the proxy's **own** `ioc.proxy.v1` surface, described in
+explicit local-development flags and is never the default. **Retained unchanged by
+[0030](0030-go-is-the-data-plane-language-rust-is-an-envoy-extension.md).** It was originally the
+precondition of [0028](0028-rust-is-the-data-plane-language.md)'s Rust/Go split; its single-schema-owner
+argument applies equally to the Go data plane. Extends the proxy's **own** `ioc.proxy.v1` surface, described in
 [`../specs/request-log.md`](../specs/request-log.md); **touches neither CF contract**. Shapes
 `-06w.1` (AuditRecord v1), which
 [0024](0024-tracing-leaves-december-the-audit-record-is-the-evidence.md) put on the critical path.
@@ -17,9 +17,9 @@ second schema owner. Extends the proxy's **own** `ioc.proxy.v1` surface, describ
 plus an HTTP gateway, runs the migration, and is **read-only** today — a query surface over records
 that nothing yet writes.
 
-[0028](0028-rust-is-the-data-plane-language.md) puts the mediation core and all three adapters in
-Rust while leaving the BFF and the schema in Go. Taken naively, that means the Rust data path opens
-its own Postgres connection and writes the audit table directly. The cost of that is not the driver;
+[0028](0028-rust-is-the-data-plane-language.md) formerly put the mediation core and all three adapters
+in Rust while leaving the BFF and the schema in Go. Taken naively, that would have meant the Rust
+data path opened its own Postgres connection and wrote the audit table directly. The cost was not the driver;
 it is that **the schema acquires a second owner**. Two migration paths, two field mappings, and a
 live risk that the record the adapter writes and the record the console reads disagree about the same
 event.
@@ -61,13 +61,13 @@ preference:
 
 ## Consequences
 
-- **The Rust data path needs no database driver**, which is the larger half of what
-  [0028](0028-rust-is-the-data-plane-language.md)'s language split would otherwise have cost. This is
-  why this ADR is a precondition of 0028 and not an independent tidy-up.
+- **No data-plane implementation needs a database driver.** This was the larger half of what
+  [0028](0028-rust-is-the-data-plane-language.md)'s former language split would otherwise have cost;
+  under [0030](0030-go-is-the-data-plane-language-rust-is-an-envoy-extension.md), it remains the
+  single-schema-owner rule for every Go adapter.
 - **The seam is right for every flavor, not only the Rust ones.** The interceptor SDK (`-ifh`, priced
   per language by [0007](0007-deployment-flavors.md)) and the deferred Cilium adapter get the same
-  journal without either of them owning a schema. So does a Go Envoy adapter, which is the stated
-  fallback in 0028 if no Rust Envoy path proves workable.
+  journal without either of them owning a schema. So does the Go Envoy adapter selected by [0030](0030-go-is-the-data-plane-language-rust-is-an-envoy-extension.md).
 - **`-06w.1` gains a constraint.** AuditRecord v1 now has a **wire form** as well as a table shape,
   and the two must be defined together. Its `TraceItem`-parity requirement stays what
   [0024](0024-tracing-leaves-december-the-audit-record-is-the-evidence.md) made it — forward-looking
