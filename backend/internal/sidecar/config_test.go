@@ -94,14 +94,14 @@ func writeSidecarSpec(t *testing.T, content string) string {
 
 func TestRuntimeConfigRequiresExplicitLimitsAndRedactors(t *testing.T) {
 	base := map[string]string{
-		"CF_ENFORCEMENT_ADDRESS":      "cf.example:443",
-		"AUDIT_JOURNAL_ADDRESS":       "controller:8081",
-		"MAX_MEDIATED_BODY_BYTES":     "1024",
-		"AUDIT_CAPTURE_MAX_BYTES":     "512",
-		"AUDIT_REDACT_PATTERNS":       `["secret=[^&]+"]`,
-		"AUDIT_JOURNAL_TLS_CA_FILE":    "/certs/ca.pem",
-		"AUDIT_JOURNAL_TLS_CERT_FILE":  "/certs/sidecar.pem",
-		"AUDIT_JOURNAL_TLS_KEY_FILE":   "/certs/sidecar.key",
+		"CF_ENFORCEMENT_ADDRESS":        "cf.example:443",
+		"AUDIT_JOURNAL_ADDRESS":         "controller:8081",
+		"MAX_MEDIATED_BODY_BYTES":       "1024",
+		"AUDIT_CAPTURE_MAX_BYTES":       "512",
+		"AUDIT_REDACT_PATTERNS":         `["secret=[^&]+"]`,
+		"AUDIT_JOURNAL_TLS_CA_FILE":     "/certs/ca.pem",
+		"AUDIT_JOURNAL_TLS_CERT_FILE":   "/certs/sidecar.pem",
+		"AUDIT_JOURNAL_TLS_KEY_FILE":    "/certs/sidecar.key",
 		"AUDIT_JOURNAL_TLS_SERVER_NAME": "journal.internal",
 	}
 	getenv := func(key string) string { return base[key] }
