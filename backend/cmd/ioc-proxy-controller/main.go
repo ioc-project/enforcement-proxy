@@ -61,7 +61,7 @@ func main() {
 			slog.Error("BFF audit journal mTLS credentials", "error", err)
 			return
 		}
-		serverOptions = append(serverOptions, grpc.Creds(transportCredentials), grpc.UnaryInterceptor(auditmtls.AppendAuditRecordInterceptor(journalTLS.AllowedWriterIdentities)))
+		serverOptions = append(serverOptions, grpc.Creds(transportCredentials), grpc.ChainUnaryInterceptor(auditmtls.AuditServiceInterceptor(journalTLS.AllowedWriterIdentities)))
 	}
 	server := grpc.NewServer(serverOptions...)
 	auditRepository := pg.NewRepository(database.Client())

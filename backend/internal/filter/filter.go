@@ -135,33 +135,30 @@ func (f *HTTPFilter) start() bool {
 }
 
 func (f *HTTPFilter) EncodeHeaders(endStream bool) Status {
-	if f.configured && endStream {
-		f.completeUpstream()
-	}
 	return Continue
 }
 
 func (f *HTTPFilter) EncodeData(endStream bool) Status {
-	if f.configured && endStream {
-		f.completeUpstream()
-	}
 	return Continue
 }
 
 // EncodeTrailers completes an upstream response that ends in trailers rather
 // than a final data frame.
 func (f *HTTPFilter) EncodeTrailers() Status {
-	if f.configured {
-		f.completeUpstream()
-	}
 	return Continue
 }
 
-// completeUpstream is called from EncodeHeaders/EncodeData. Those callbacks only
-// fire after Envoy forwards the request upstream, which only happens after
-// callbacks.Continue() returns — and Continue() is called only after mediate()
-// has written f.decision. The decisionMu lock guards the field access; the
-// implicit ordering guarantee comes from the Envoy filter lifecycle.
+// CompleteUpstreamResponse records a completed upstream invocation after the
+// transport adapter has confirmed that the terminal response came from an
+// upstream peer. Generic encode callbacks are insufficient: Envoy invokes them
+// for router-generated local errors too.
+func (f *HTTPFilter) CompleteUpstreamResponse() {
+	f.completeUpstream()
+}
+
+// completeUpstream is called only after a transport adapter confirms an
+// upstream response. callbacks.Continue() can happen only after mediate() has
+// written f.decision. The decisionMu lock guards the field access.
 func (f *HTTPFilter) completeUpstream() {
 	f.decisionMu.Lock()
 	if f.completed || !f.decision.Allow {

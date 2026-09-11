@@ -159,8 +159,8 @@ func fromAppendRequest(in *api.AppendAuditRecordRequest) (req.Record, error) {
 	if r.GetReturnedDisposition() == api.DispositionAction_DISPOSITION_ACTION_ALLOW && r.GetAppliedOutcome() != api.AppliedOutcome_APPLIED_OUTCOME_ALLOWED {
 		return req.Record{}, errors.New("allow disposition requires allowed outcome")
 	}
-	if r.GetReturnedDisposition() == api.DispositionAction_DISPOSITION_ACTION_ALLOW && r.GetUpstreamInvocation() != api.UpstreamInvocationState_UPSTREAM_INVOCATION_STATE_COMPLETED {
-		return req.Record{}, errors.New("allow records must declare upstream_invocation as completed")
+	if r.GetReturnedDisposition() == api.DispositionAction_DISPOSITION_ACTION_ALLOW && r.GetUpstreamInvocation() == api.UpstreamInvocationState_UPSTREAM_INVOCATION_STATE_NOT_CALLED {
+		return req.Record{}, errors.New("allow records must declare upstream_invocation as attempted or completed")
 	}
 	if r.GetReturnedDisposition() == api.DispositionAction_DISPOSITION_ACTION_BLOCK && r.GetAppliedOutcome() != api.AppliedOutcome_APPLIED_OUTCOME_BLOCKED {
 		return req.Record{}, errors.New("block disposition requires blocked outcome")

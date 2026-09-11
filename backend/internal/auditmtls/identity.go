@@ -7,9 +7,11 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"strings"
 
+	api "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/api/server/ioc/proxy/v1"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
@@ -17,15 +19,32 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-const AppendAuditRecordMethod = "/ioc.proxy.v1.AuditService/AppendAuditRecord"
+// normalizeIdentity lowercases only the scheme and host of a URI identity,
+// leaving the path case-sensitive per RFC 3986 §6.2.2.1.
+func normalizeIdentity(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return strings.ToLower(raw)
+	}
+	u.Scheme = strings.ToLower(u.Scheme)
+	u.Host = strings.ToLower(u.Host)
+	return u.String()
+}
 
-// AppendAuditRecordInterceptor applies workload authorization only to the
-// write RPC; controller read methods retain their separately configured access
-// policy at the network boundary.
-func AppendAuditRecordInterceptor(allowedIdentities []string) grpc.UnaryServerInterceptor {
+// AuditServiceInterceptor applies workload identity authorization only to
+// AppendAuditRecord. The allowed map is built once at
+// construction; scheme and host are normalized to lowercase (case-insensitive
+// per RFC 3986 §6.2.2.1); the URI path remains case-sensitive.
+func AuditServiceInterceptor(allowedIdentities []string) grpc.UnaryServerInterceptor {
+	allowed := make(map[string]struct{}, len(allowedIdentities))
+	for _, identity := range allowedIdentities {
+		if identity = strings.TrimSpace(identity); identity != "" {
+			allowed[normalizeIdentity(identity)] = struct{}{}
+		}
+	}
 	return func(ctx context.Context, request any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
-		if info.FullMethod == AppendAuditRecordMethod {
-			if err := AuthorizeAppendAuditRecord(ctx, allowedIdentities); err != nil {
+		if info.FullMethod == AppendAuditRecordFullMethod {
+			if err := authorizeAuditService(ctx, allowed); err != nil {
 				return nil, err
 			}
 		}
@@ -33,11 +52,20 @@ func AppendAuditRecordInterceptor(allowedIdentities []string) grpc.UnaryServerIn
 	}
 }
 
-// AuthorizeAppendAuditRecord permits only a verified mTLS client whose leaf
-// certificate contains an allowed workload URI SAN. Transport validation is
-// performed by the gRPC TLS listener; this check is the controller's method
-// authorization policy.
+// AuthorizeAppendAuditRecord authorizes the workload identity of a caller of
+// the append RPC. Production code goes through AuditServiceInterceptor, which
+// pre-computes the allowed set.
 func AuthorizeAppendAuditRecord(ctx context.Context, allowedIdentities []string) error {
+	allowed := make(map[string]struct{}, len(allowedIdentities))
+	for _, identity := range allowedIdentities {
+		if identity = strings.TrimSpace(identity); identity != "" {
+			allowed[normalizeIdentity(identity)] = struct{}{}
+		}
+	}
+	return authorizeAuditService(ctx, allowed)
+}
+
+func authorizeAuditService(ctx context.Context, allowed map[string]struct{}) error {
 	p, ok := peer.FromContext(ctx)
 	if !ok {
 		return status.Error(codes.Unauthenticated, "client certificate is required")
@@ -46,17 +74,11 @@ func AuthorizeAppendAuditRecord(ctx context.Context, allowedIdentities []string)
 	if !ok || len(tlsInfo.State.PeerCertificates) == 0 {
 		return status.Error(codes.Unauthenticated, "client certificate is required")
 	}
-	allowed := make(map[string]struct{}, len(allowedIdentities))
-	for _, identity := range allowedIdentities {
-		if identity = strings.TrimSpace(identity); identity != "" {
-			allowed[identity] = struct{}{}
-		}
-	}
 	if len(allowed) == 0 {
 		return status.Error(codes.PermissionDenied, "no audit writer identities are authorized")
 	}
 	for _, uri := range tlsInfo.State.PeerCertificates[0].URIs {
-		if _, ok := allowed[uri.String()]; ok {
+		if _, ok := allowed[normalizeIdentity(uri.String())]; ok {
 			return nil
 		}
 	}
@@ -75,7 +97,7 @@ func ClientCredentials(caFile, certFile, keyFile, serverName string) (credential
 }
 
 // ServerCredentials loads a server certificate and requires clients chained to
-// the configured CA. Authorization remains a separate AppendAuditRecord check.
+// the configured CA. Authorization remains a separate AuditService check.
 func ServerCredentials(caFile, certFile, keyFile string) (credentials.TransportCredentials, error) {
 	config, err := serverTLSConfig(caFile, certFile, keyFile)
 	if err != nil {
@@ -118,3 +140,7 @@ func loadMaterial(caFile, certFile, keyFile string) (*x509.CertPool, tls.Certifi
 	}
 	return pool, certificate, nil
 }
+
+// AppendAuditRecordFullMethod is retained so callers can reference the method
+// name without importing the generated package.
+const AppendAuditRecordFullMethod = api.AuditService_AppendAuditRecord_FullMethodName

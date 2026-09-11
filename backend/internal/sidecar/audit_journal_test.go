@@ -177,6 +177,45 @@ func TestAuditJournalCloseDropsPendingRecordsWithoutWaitingForRPC(t *testing.T) 
 	}
 }
 
+func TestAuditJournalCredentialsInsecureLocalReturnsInsecureTransport(t *testing.T) {
+	creds, err := auditJournalCredentials(JournalTLSConfig{}, true)
+	if err != nil {
+		t.Fatalf("auditJournalCredentials = %v, want nil", err)
+	}
+	if creds == nil {
+		t.Fatal("auditJournalCredentials returned nil credentials")
+	}
+	if info := creds.Info(); info.SecurityProtocol != "insecure" {
+		t.Fatalf("SecurityProtocol = %q, want %q", info.SecurityProtocol, "insecure")
+	}
+}
+
+func TestAuditJournalCredentialsMTLSReturnsErrorOnMissingFiles(t *testing.T) {
+	_, err := auditJournalCredentials(JournalTLSConfig{CAFile: "/nonexistent/ca.pem", CertFile: "/nonexistent/cert.pem", KeyFile: "/nonexistent/key.pem", ServerName: "journal.internal"}, false)
+	if err == nil {
+		t.Fatal("auditJournalCredentials = nil, want error for missing cert files")
+	}
+}
+
+func TestDialAuditJournalAcceptsComposeServiceAddressInInsecureMode(t *testing.T) {
+	ctx := context.Background()
+	j, err := DialAuditJournal(ctx, "controller:8081", 1, time.Second, &journalMetrics{}, JournalTLSConfig{}, true)
+	if err != nil {
+		t.Fatalf("DialAuditJournal = %v, want nil for Compose service address", err)
+	}
+	_ = j.Close()
+}
+
+func TestDialAuditJournalAcceptsLoopbackAddressInInsecureMode(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	j, err := DialAuditJournal(ctx, "127.0.0.1:0", 1, time.Second, &journalMetrics{}, JournalTLSConfig{}, true)
+	if err != nil {
+		t.Fatalf("DialAuditJournal = %v, want nil for loopback address in insecure mode", err)
+	}
+	_ = j.Close()
+}
+
 func eventually(t *testing.T, timeout time.Duration, condition func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(timeout)

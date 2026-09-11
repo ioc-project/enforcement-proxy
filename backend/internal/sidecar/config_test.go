@@ -99,9 +99,10 @@ func TestRuntimeConfigRequiresExplicitLimitsAndRedactors(t *testing.T) {
 		"MAX_MEDIATED_BODY_BYTES":     "1024",
 		"AUDIT_CAPTURE_MAX_BYTES":     "512",
 		"AUDIT_REDACT_PATTERNS":       `["secret=[^&]+"]`,
-		"AUDIT_JOURNAL_TLS_CA_FILE":   "/certs/ca.pem",
-		"AUDIT_JOURNAL_TLS_CERT_FILE": "/certs/sidecar.pem",
-		"AUDIT_JOURNAL_TLS_KEY_FILE":  "/certs/sidecar.key",
+		"AUDIT_JOURNAL_TLS_CA_FILE":    "/certs/ca.pem",
+		"AUDIT_JOURNAL_TLS_CERT_FILE":  "/certs/sidecar.pem",
+		"AUDIT_JOURNAL_TLS_KEY_FILE":   "/certs/sidecar.key",
+		"AUDIT_JOURNAL_TLS_SERVER_NAME": "journal.internal",
 	}
 	getenv := func(key string) string { return base[key] }
 	cfg, err := RuntimeConfigFromEnv(getenv)

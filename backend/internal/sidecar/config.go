@@ -178,8 +178,8 @@ func RuntimeConfigFromEnv(getenv func(string) string) (RuntimeConfig, error) {
 		KeyFile:    strings.TrimSpace(getenv("AUDIT_JOURNAL_TLS_KEY_FILE")),
 		ServerName: strings.TrimSpace(getenv("AUDIT_JOURNAL_TLS_SERVER_NAME")),
 	}
-	if !journalAllowInsecureLocal && (journalTLS.CAFile == "" || journalTLS.CertFile == "" || journalTLS.KeyFile == "") {
-		return RuntimeConfig{}, fmt.Errorf("sidecar config: audit journal mTLS requires AUDIT_JOURNAL_TLS_CA_FILE, AUDIT_JOURNAL_TLS_CERT_FILE, and AUDIT_JOURNAL_TLS_KEY_FILE")
+	if !journalAllowInsecureLocal && (journalTLS.CAFile == "" || journalTLS.CertFile == "" || journalTLS.KeyFile == "" || journalTLS.ServerName == "") {
+		return RuntimeConfig{}, fmt.Errorf("sidecar config: audit journal mTLS requires AUDIT_JOURNAL_TLS_CA_FILE, AUDIT_JOURNAL_TLS_CERT_FILE, AUDIT_JOURNAL_TLS_KEY_FILE, and AUDIT_JOURNAL_TLS_SERVER_NAME")
 	}
 	maxBody, err := requiredPositiveInt(getenv, "MAX_MEDIATED_BODY_BYTES")
 	if err != nil {

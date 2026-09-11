@@ -103,10 +103,13 @@ func configFactory(config interface{}, callbacks envoyapi.FilterCallbackHandler)
 	if !ok || parsed == nil {
 		return &rejectFilter{callbacks: callbacks}
 	}
-	return &streamFilter{inner: filter.NewHTTPFilter(parsed.filterConfig, envoyCallbacks{callbacks: callbacks})}
+	return &streamFilter{inner: filter.NewHTTPFilter(parsed.filterConfig, envoyCallbacks{callbacks: callbacks}), callbacks: callbacks}
 }
 
-type streamFilter struct{ inner *filter.HTTPFilter }
+type streamFilter struct {
+	inner     *filter.HTTPFilter
+	callbacks envoyapi.FilterCallbackHandler
+}
 
 func (f *streamFilter) DecodeHeaders(headers envoyapi.RequestHeaderMap, endStream bool) envoyapi.StatusType {
 	return envoyStatus(f.inner.DecodeHeaders(requestHeaders{headers}, endStream))
@@ -118,13 +121,30 @@ func (f *streamFilter) DecodeTrailers(envoyapi.RequestTrailerMap) envoyapi.Statu
 	return envoyStatus(f.inner.DecodeTrailers())
 }
 func (f *streamFilter) EncodeHeaders(_ envoyapi.ResponseHeaderMap, endStream bool) envoyapi.StatusType {
+	if endStream {
+		f.completeUpstreamResponse()
+	}
 	return envoyStatus(f.inner.EncodeHeaders(endStream))
 }
 func (f *streamFilter) EncodeData(_ envoyapi.BufferInstance, endStream bool) envoyapi.StatusType {
+	if endStream {
+		f.completeUpstreamResponse()
+	}
 	return envoyStatus(f.inner.EncodeData(endStream))
 }
 func (f *streamFilter) EncodeTrailers(envoyapi.ResponseTrailerMap) envoyapi.StatusType {
+	f.completeUpstreamResponse()
 	return envoyStatus(f.inner.EncodeTrailers())
+}
+
+// completeUpstreamResponse distinguishes a response emitted by an upstream
+// peer from a router-generated local response (for example, an upstream
+// connection failure). Both reach Encode* callbacks, but only the former has
+// an upstream remote address in StreamInfo.
+func (f *streamFilter) completeUpstreamResponse() {
+	if _, ok := f.callbacks.StreamInfo().UpstreamRemoteAddress(); ok {
+		f.inner.CompleteUpstreamResponse()
+	}
 }
 func (*streamFilter) OnLog(envoyapi.RequestHeaderMap, envoyapi.RequestTrailerMap, envoyapi.ResponseHeaderMap, envoyapi.ResponseTrailerMap) {
 }

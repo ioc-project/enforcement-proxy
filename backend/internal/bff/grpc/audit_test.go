@@ -231,7 +231,19 @@ func TestAppendAuditRecordRejectsNonCanonicalUUID(t *testing.T) {
 	}
 }
 
-func TestAppendAuditRecordRejectsAllowWithoutCompletedUpstream(t *testing.T) {
+func TestAppendAuditRecordAllowsUpstreamAttemptedButNotCompleted(t *testing.T) {
+	request := validAppendRequest()
+	request.Record.UpstreamInvocation = api.UpstreamInvocationState_UPSTREAM_INVOCATION_STATE_ATTEMPTED
+	store := &appendStore{}
+	if _, err := NewAuditServer(bff.AuditService{}, store).AppendAuditRecord(context.Background(), request); err != nil {
+		t.Fatalf("AppendAuditRecord: %v", err)
+	}
+	if len(store.records) != 1 || store.records[0].UpstreamInvocation != req.UpstreamAttempted {
+		t.Fatalf("stored records = %#v", store.records)
+	}
+}
+
+func TestAppendAuditRecordRejectsAllowWithoutUpstreamAttempt(t *testing.T) {
 	request := validAppendRequest()
 	request.Record.UpstreamInvocation = api.UpstreamInvocationState_UPSTREAM_INVOCATION_STATE_NOT_CALLED
 	_, err := NewAuditServer(bff.AuditService{}, &appendStore{}).AppendAuditRecord(context.Background(), request)

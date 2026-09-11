@@ -212,6 +212,7 @@ func TestConfiguredCFErrorFailsOpenWhenExplicitlyConfigured(t *testing.T) {
 		t.Fatalf("reply=%d", got)
 	}
 	f.EncodeHeaders(true)
+	f.CompleteUpstreamResponse()
 	audit.mu.Lock()
 	defer audit.mu.Unlock()
 	if len(audit.records) != 1 || audit.records[0].AppliedOutcome != req.OutcomeDegraded || audit.records[0].DegradationReason != "posture=fail_open trigger=cf_error" || audit.records[0].UpstreamInvocation != req.UpstreamCompleted {
@@ -287,6 +288,7 @@ func TestResponseBodyMarksAllowedAuditCompleted(t *testing.T) {
 	if got := f.EncodeData(true); got != Continue {
 		t.Fatalf("status=%v", got)
 	}
+	f.CompleteUpstreamResponse()
 	audit.mu.Lock()
 	defer audit.mu.Unlock()
 	if audit.records[0].UpstreamInvocation != req.UpstreamCompleted {
@@ -303,9 +305,45 @@ func TestResponseTrailersMarkAllowedAuditCompleted(t *testing.T) {
 	}
 	f.EncodeHeaders(false)
 	f.EncodeTrailers()
+	f.CompleteUpstreamResponse()
 	audit.mu.Lock()
 	defer audit.mu.Unlock()
 	if len(audit.records) != 1 || audit.records[0].UpstreamInvocation != req.UpstreamCompleted {
+		t.Fatalf("records=%#v", audit.records)
+	}
+}
+
+func TestLocalResponseAfterAllowKeepsAuditAttempted(t *testing.T) {
+	cb := callbacks{result: make(chan int, 1)}
+	audit := &store{}
+	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{action: req.ActionAllow}, Store: audit, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 100}, cb)
+	if f.DecodeHeaders(headers{":path": "/v1/chat"}, true) != Running || <-cb.result != 0 {
+		t.Fatal("allow mediation did not continue")
+	}
+	// Envoy encodes router-generated errors through this callback too. The
+	// transport-neutral filter must not treat that as an upstream response.
+	f.EncodeHeaders(true)
+	f.OnStreamComplete()
+	audit.mu.Lock()
+	defer audit.mu.Unlock()
+	if len(audit.records) != 1 || audit.records[0].UpstreamInvocation != req.UpstreamAttempted {
+		t.Fatalf("records=%#v", audit.records)
+	}
+}
+
+func TestAbortedUpstreamRecordsAllowedAttempt(t *testing.T) {
+	cb := callbacks{result: make(chan int, 1)}
+	audit := &store{}
+	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{action: req.ActionAllow}, Store: audit, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 100}, cb)
+	if f.DecodeHeaders(headers{":path": "/v1/chat"}, true) != Running || <-cb.result != 0 {
+		t.Fatal("allow mediation did not continue")
+	}
+	// No response callback means Envoy did not observe a completed upstream
+	// response (for example, a reset after forwarding the request).
+	f.OnStreamComplete()
+	audit.mu.Lock()
+	defer audit.mu.Unlock()
+	if len(audit.records) != 1 || audit.records[0].AppliedOutcome != req.OutcomeAllowed || audit.records[0].UpstreamInvocation != req.UpstreamAttempted {
 		t.Fatalf("records=%#v", audit.records)
 	}
 }

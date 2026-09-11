@@ -23,17 +23,46 @@ func TestAuthorizeAppendAuditRecordAcceptsConfiguredWorkloadIdentity(t *testing.
 	}
 }
 
-func TestAppendAuditRecordInterceptorInvokesHandlerOnlyForAuthorizedCertificate(t *testing.T) {
+func TestAuditServiceInterceptorInvokesHandlerOnlyForAuthorizedCertificate(t *testing.T) {
 	identity := "spiffe://ioc-proxy/sidecar/envoy"
-	interceptor := AppendAuditRecordInterceptor([]string{identity})
+	interceptor := AuditServiceInterceptor([]string{identity})
 	ctx := peer.NewContext(context.Background(), &peer.Peer{AuthInfo: tlsInfoWithURIs(t, identity)})
 	called := false
-	_, err := interceptor(ctx, nil, &grpc.UnaryServerInfo{FullMethod: AppendAuditRecordMethod}, func(context.Context, any) (any, error) {
+	_, err := interceptor(ctx, nil, &grpc.UnaryServerInfo{FullMethod: AppendAuditRecordFullMethod}, func(context.Context, any) (any, error) {
 		called = true
 		return "appended", nil
 	})
 	if err != nil || !called {
 		t.Fatalf("interceptor err=%v called=%t", err, called)
+	}
+}
+
+func TestAuditServiceInterceptorAllowsReadMethodsWithoutWriterIdentity(t *testing.T) {
+	interceptor := AuditServiceInterceptor([]string{"spiffe://ioc-proxy/sidecar/envoy"})
+	ctx := peer.NewContext(context.Background(), &peer.Peer{AuthInfo: tlsInfoWithURIs(t, "spiffe://ioc-proxy/sidecar/untrusted")})
+	called := false
+	_, err := interceptor(ctx, nil, &grpc.UnaryServerInfo{FullMethod: "/ioc.proxy.v1.AuditService/ListAuditRecords"}, func(context.Context, any) (any, error) {
+		called = true
+		return nil, nil
+	})
+	if err != nil || !called {
+		t.Fatalf("err=%v called=%t, want read method to bypass writer authorization", err, called)
+	}
+}
+
+func TestAuthorizeAppendAuditRecordAcceptsCaseDifferentSPIFFEHost(t *testing.T) {
+	ctx := peer.NewContext(context.Background(), &peer.Peer{AuthInfo: tlsInfoWithURIs(t, "spiffe://IOC-PROXY/sidecar/envoy")})
+	err := AuthorizeAppendAuditRecord(ctx, []string{"spiffe://ioc-proxy/sidecar/envoy"})
+	if err != nil {
+		t.Fatalf("AuthorizeAppendAuditRecord = %v, want nil (URI host is case-insensitive per RFC 3986)", err)
+	}
+}
+
+func TestAuthorizeAppendAuditRecordRejectsCaseDifferentSPIFFEPath(t *testing.T) {
+	ctx := peer.NewContext(context.Background(), &peer.Peer{AuthInfo: tlsInfoWithURIs(t, "spiffe://ioc-proxy/sidecar/ENVOY")})
+	err := AuthorizeAppendAuditRecord(ctx, []string{"spiffe://ioc-proxy/sidecar/envoy"})
+	if status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("code = %s, want %s (URI path is case-sensitive per RFC 3986)", status.Code(err), codes.PermissionDenied)
 	}
 }
 
