@@ -72,6 +72,23 @@ func TestReadRouteTableAllowsNoRoutesForDirection(t *testing.T) {
 	}
 }
 
+func TestExampleSidecarSpecDeclaresMediatedRoutesForBothDirections(t *testing.T) {
+	root := filepath.Clean(filepath.Join("..", "..", ".."))
+	spec := filepath.Join(root, "deployments", "compose", "enforcement-proxy-runtime", "sidecar-spec.yaml.sample")
+	if _, err := os.Stat(spec); os.IsNotExist(err) {
+		t.Skip("deployment example is not present in the backend-only container build")
+	}
+	for _, direction := range []string{"inbound", "outbound"} {
+		table, err := ReadRouteTable(spec, direction)
+		if err != nil {
+			t.Fatalf("read %s route table: %v", direction, err)
+		}
+		if len(table.Routes) == 0 {
+			t.Fatalf("example %s table has no explicitly configured routes", direction)
+		}
+	}
+}
+
 func TestReadRouteTableRejectsUnknownFieldsAndMissingSelectedDirection(t *testing.T) {
 	for _, spec := range []string{
 		`mediaton: { inbound: { routes: [] } }`,

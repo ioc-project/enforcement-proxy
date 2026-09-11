@@ -3,8 +3,8 @@
 A Rust proxy-wasm plugin that injects a **missing** W3C `traceparent` header at the
 Envoy AUTHN phase so a request can be correlated end-to-end.
 
-> **Status:** structure only. High-level README mirrored from the legacy `ioc-proxy`
-> project. No source yet.
+> **Status:** implemented as `ioc-traceparent`, built to `wasm32-unknown-unknown` and
+> loaded by the Compose runtime before the Go mediation filter.
 
 ## Role
 
@@ -18,6 +18,15 @@ Envoy AUTHN phase so a request can be correlated end-to-end.
   APIs and is applied by the mediating component — the Envoy Go HTTP filter on this flavor
   ([ADR 0001](../docs/decisions/0001-mediation-and-disposition-at-the-mas-boundary.md)).
 
-## Tech direction (from legacy)
+## Build and composition
 
-Rust, `proxy-wasm`, built as a WasmPlugin loaded by Envoy.
+`deployments/docker/Dockerfile.traceparent-wasm` builds the Rust crate and the
+one-shot Compose installer copies `ioc_traceparent.wasm` into Envoy's read-only
+Wasm volume. It is installed before the Go filter on both the inbound and
+outbound listeners. The module has no CF client, disposition handling, or audit
+journal dependency; Envoy remains the proxy and Go remains the mediator.
+
+Its plugin shape follows `../ioc-proxy/wasm/traceparent_injector`: a small
+`RootContext`/`HttpContext` extension that adds only a missing header. This
+artifact remains Envoy-native rather than adopting that repository's Istio
+`WasmPlugin` packaging or eBPF components.

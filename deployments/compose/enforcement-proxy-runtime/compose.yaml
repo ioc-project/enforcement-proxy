@@ -58,6 +58,15 @@ services:
     volumes:
       - sidecar-plugin:/etc/sidecar/plugins
 
+  traceparent-wasm-installer:
+    container_name: enforcement-proxy-runtime-traceparent-wasm-installer
+    image: ${TRACEPARENT_WASM_IMAGE:-ioc-traceparent-wasm:dev}
+    build:
+      context: ../../..
+      dockerfile: deployments/docker/Dockerfile.traceparent-wasm
+    volumes:
+      - traceparent-wasm:/etc/sidecar/wasm
+
   upstream:
     container_name: enforcement-proxy-runtime-upstream
     image: nginx:alpine
@@ -72,6 +81,8 @@ services:
       controller:
         condition: service_started
       sidecar-installer:
+        condition: service_completed_successfully
+      traceparent-wasm-installer:
         condition: service_completed_successfully
       upstream:
         condition: service_started
@@ -98,11 +109,13 @@ services:
       start_period: 30s
     ports:
       - "127.0.0.1:${ENVOY_HTTP_PORT:-18080}:18080"
+      - "127.0.0.1:${ENVOY_OUTBOUND_HTTP_PORT:-18081}:18081"
       - "127.0.0.1:${ENVOY_ADMIN_PORT:-19000}:19000"
     volumes:
       - ./envoy.yaml:/etc/envoy/envoy.yaml:ro
       - ./sidecar-spec.yaml:/etc/sidecar/sidecar-spec.yaml:ro
       - sidecar-plugin:/etc/sidecar/plugins:ro
+      - traceparent-wasm:/etc/sidecar/wasm:ro
     networks: [default, cf]
 
 networks:
@@ -113,6 +126,7 @@ networks:
 volumes:
   postgres:
   sidecar-plugin:
+  traceparent-wasm:
 
 secrets:
   github_token:
