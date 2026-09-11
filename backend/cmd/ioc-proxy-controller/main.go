@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	api "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/api/server/ioc/proxy/v1"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/auditmtls"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/bff"
 	bffgrpc "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/bff/grpc"
 	pg "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request/postgres"
@@ -46,7 +47,23 @@ func main() {
 		slog.Error("BFF listen", "error", err)
 		return
 	}
-	server := grpc.NewServer()
+	journalTLS, err := auditmtls.ServerConfigFromEnv(os.Getenv)
+	if err != nil {
+		slog.Error("BFF audit journal transport configuration", "error", err)
+		return
+	}
+	serverOptions := make([]grpc.ServerOption, 0, 2)
+	if journalTLS.AllowInsecureLocal {
+		slog.Warn("BFF audit journal is using explicit insecure local-development mode")
+	} else {
+		transportCredentials, err := auditmtls.ServerCredentials(journalTLS.CAFile, journalTLS.CertFile, journalTLS.KeyFile)
+		if err != nil {
+			slog.Error("BFF audit journal mTLS credentials", "error", err)
+			return
+		}
+		serverOptions = append(serverOptions, grpc.Creds(transportCredentials), grpc.UnaryInterceptor(auditmtls.AppendAuditRecordInterceptor(journalTLS.AllowedWriterIdentities)))
+	}
+	server := grpc.NewServer(serverOptions...)
 	auditRepository := pg.NewRepository(database.Client())
 	auditServer := bffgrpc.NewAuditServer(bff.AuditService{Store: auditRepository}, auditRepository)
 	api.RegisterAuditServiceServer(server, auditServer)

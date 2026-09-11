@@ -1,0 +1,49 @@
+package main
+
+import (
+	"sync"
+
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/sidecar"
+)
+
+// journalMetricsGate prevents asynchronous journal shutdown from calling the
+// Envoy C metric API after Envoy has released the configuration callback.
+type journalMetricsGate struct {
+	mu      sync.RWMutex
+	active  bool
+	metrics sidecar.JournalMetrics
+}
+
+func newJournalMetricsGate(metrics sidecar.JournalMetrics) *journalMetricsGate {
+	return &journalMetricsGate{active: true, metrics: metrics}
+}
+
+func (g *journalMetricsGate) Disable() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.active = false
+}
+
+func (g *journalMetricsGate) Dropped(n int64) {
+	g.mu.RLock()
+	defer g.mu.RUnlock()
+	if g.active {
+		g.metrics.Dropped(n)
+	}
+}
+
+func (g *journalMetricsGate) DeliveryFailure() {
+	g.mu.RLock()
+	defer g.mu.RUnlock()
+	if g.active {
+		g.metrics.DeliveryFailure()
+	}
+}
+
+func (g *journalMetricsGate) QueueDepth(n int64) {
+	g.mu.RLock()
+	defer g.mu.RUnlock()
+	if g.active {
+		g.metrics.QueueDepth(n)
+	}
+}

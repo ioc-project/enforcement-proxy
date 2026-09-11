@@ -8,9 +8,11 @@ import (
 	"time"
 
 	api "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/api/server/ioc/proxy/v1"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/auditmtls"
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -57,7 +59,7 @@ type auditJournal struct {
 	ctx context.Context //nolint:containedctx
 }
 
-func DialAuditJournal(ctx context.Context, address string, capacity int, timeout time.Duration, metrics JournalMetrics) (AuditJournal, error) {
+func DialAuditJournal(ctx context.Context, address string, capacity int, timeout time.Duration, metrics JournalMetrics, tlsConfig JournalTLSConfig, allowInsecureLocal bool) (AuditJournal, error) {
 	if address == "" {
 		return nil, fmt.Errorf("sidecar audit journal: address is required")
 	}
@@ -67,15 +69,30 @@ func DialAuditJournal(ctx context.Context, address string, capacity int, timeout
 	if metrics == nil {
 		return nil, fmt.Errorf("sidecar audit journal: metrics is required")
 	}
+	transportCredentials, err := auditJournalCredentials(tlsConfig, allowInsecureLocal)
+	if err != nil {
+		return nil, err
+	}
 	// Do not use WithBlock: the queue absorbs controller outages and the worker
 	// retries delivery without rejecting sidecar configuration.
-	conn, err := grpc.DialContext(ctx, address, grpc.WithTransportCredentials(insecure.NewCredentials())) //nolint:staticcheck
+	conn, err := grpc.DialContext(ctx, address, grpc.WithTransportCredentials(transportCredentials)) //nolint:staticcheck
 	if err != nil {
 		return nil, fmt.Errorf("sidecar audit journal: dial: %w", err)
 	}
 	journal := newAsyncAuditJournal(ctx, api.NewAuditServiceClient(conn), capacity, timeout, metrics)
 	journal.closeConn = conn.Close
 	return journal, nil
+}
+
+func auditJournalCredentials(config JournalTLSConfig, allowInsecureLocal bool) (credentials.TransportCredentials, error) {
+	if allowInsecureLocal {
+		return insecure.NewCredentials(), nil
+	}
+	credentials, err := auditmtls.ClientCredentials(config.CAFile, config.CertFile, config.KeyFile, config.ServerName)
+	if err != nil {
+		return nil, fmt.Errorf("sidecar audit journal: mTLS: %w", err)
+	}
+	return credentials, nil
 }
 
 func newAsyncAuditJournal(ctx context.Context, client api.AuditServiceClient, capacity int, timeout time.Duration, metrics JournalMetrics) *auditJournal {

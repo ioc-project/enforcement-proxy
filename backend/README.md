@@ -10,6 +10,9 @@ correlation, and Kubernetes integration live.
 
 The implemented runtime is `ioc-proxy-controller`, which owns PostgreSQL-backed AuditRecord reads
 and internal gRPC journal appends.
+That journal is mTLS by default: the controller verifies the sidecar workload
+certificate and authorizes `AppendAuditRecord` by its configured URI SAN;
+plaintext requires an explicit local-development setting at both endpoints.
 `cfenforcement` and `core/enforcement` are reusable modules for a future mediating component to
 connect to CF; neither is currently composed into a runtime process.
 

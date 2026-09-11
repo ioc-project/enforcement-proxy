@@ -71,6 +71,16 @@ counted in Envoy's `ioc.audit_journal_dropped_total` stat; delivery failures inc
 `ioc.audit_journal_delivery_failures_total` and queue depth is exposed as
 `ioc.audit_journal_queue_depth`.
 
+The journal is mTLS by default. The sidecar must provide
+`AUDIT_JOURNAL_TLS_CA_FILE`, `AUDIT_JOURNAL_TLS_CERT_FILE`, and
+`AUDIT_JOURNAL_TLS_KEY_FILE`; the controller requires its corresponding
+`BFF_GRPC_TLS_*` files and a comma-separated `BFF_GRPC_AUDIT_WRITER_IDENTITIES`
+allow-list of workload URI SANs. The controller accepts `AppendAuditRecord` only
+from a certificate chained to its journal CA whose URI SAN is allowed. The sample
+uses the deliberately explicit paired `*_ALLOW_INSECURE_LOCAL=true` flags solely
+for its local, plaintext Compose network. Never use those flags in a deployed
+environment.
+
 ## Role
 
 - **The AgentBridge's deployment and SLIM control-plane configuration** — the **first** packaging

@@ -123,13 +123,24 @@ func (c RouteTable) Resolve(requestPath string) (mediation.Metadata, bool) {
 }
 
 type RuntimeConfig struct {
-	CF                        cf.Config
-	AuditJournalAddress       string
-	AuditJournalQueueCapacity int
-	AuditJournalRPCTimeout    time.Duration
-	MaxMediatedBodyBytes      int
-	Capture                   mediation.CapturePolicy
-	FailurePosture            mediation.FailurePosture
+	CF                             cf.Config
+	AuditJournalAddress            string
+	AuditJournalQueueCapacity      int
+	AuditJournalRPCTimeout         time.Duration
+	AuditJournalTLS                JournalTLSConfig
+	AuditJournalAllowInsecureLocal bool
+	MaxMediatedBodyBytes           int
+	Capture                        mediation.CapturePolicy
+	FailurePosture                 mediation.FailurePosture
+}
+
+// JournalTLSConfig is the sidecar's workload identity and trust material for
+// the controller's private audit journal.
+type JournalTLSConfig struct {
+	CAFile     string
+	CertFile   string
+	KeyFile    string
+	ServerName string
 }
 
 func RuntimeConfigFromEnv(getenv func(string) string) (RuntimeConfig, error) {
@@ -156,6 +167,19 @@ func RuntimeConfigFromEnv(getenv func(string) string) (RuntimeConfig, error) {
 			return RuntimeConfig{}, fmt.Errorf("sidecar config: AUDIT_JOURNAL_RPC_TIMEOUT must be a positive duration")
 		}
 		journalRPCTimeout = value
+	}
+	journalAllowInsecureLocal, err := strconv.ParseBool(defaultValue(getenv("AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL"), "false"))
+	if err != nil {
+		return RuntimeConfig{}, fmt.Errorf("sidecar config: invalid AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL")
+	}
+	journalTLS := JournalTLSConfig{
+		CAFile:     strings.TrimSpace(getenv("AUDIT_JOURNAL_TLS_CA_FILE")),
+		CertFile:   strings.TrimSpace(getenv("AUDIT_JOURNAL_TLS_CERT_FILE")),
+		KeyFile:    strings.TrimSpace(getenv("AUDIT_JOURNAL_TLS_KEY_FILE")),
+		ServerName: strings.TrimSpace(getenv("AUDIT_JOURNAL_TLS_SERVER_NAME")),
+	}
+	if !journalAllowInsecureLocal && (journalTLS.CAFile == "" || journalTLS.CertFile == "" || journalTLS.KeyFile == "") {
+		return RuntimeConfig{}, fmt.Errorf("sidecar config: audit journal mTLS requires AUDIT_JOURNAL_TLS_CA_FILE, AUDIT_JOURNAL_TLS_CERT_FILE, and AUDIT_JOURNAL_TLS_KEY_FILE")
 	}
 	maxBody, err := requiredPositiveInt(getenv, "MAX_MEDIATED_BODY_BYTES")
 	if err != nil {
@@ -184,7 +208,7 @@ func RuntimeConfigFromEnv(getenv func(string) string) (RuntimeConfig, error) {
 	if err != nil {
 		return RuntimeConfig{}, err
 	}
-	return RuntimeConfig{CF: cf.Config{Address: address, Timeout: timeout, AllowPlaintext: plaintext}, AuditJournalAddress: auditJournalAddress, AuditJournalQueueCapacity: journalQueueCapacity, AuditJournalRPCTimeout: journalRPCTimeout, MaxMediatedBodyBytes: maxBody, Capture: mediation.CapturePolicy{MaxBytes: maxCapture, Redactors: patterns}, FailurePosture: posture}, nil
+	return RuntimeConfig{CF: cf.Config{Address: address, Timeout: timeout, AllowPlaintext: plaintext}, AuditJournalAddress: auditJournalAddress, AuditJournalQueueCapacity: journalQueueCapacity, AuditJournalRPCTimeout: journalRPCTimeout, AuditJournalTLS: journalTLS, AuditJournalAllowInsecureLocal: journalAllowInsecureLocal, MaxMediatedBodyBytes: maxBody, Capture: mediation.CapturePolicy{MaxBytes: maxCapture, Redactors: patterns}, FailurePosture: posture}, nil
 }
 
 func parseFailurePosture(raw string) (mediation.FailurePosture, error) {
