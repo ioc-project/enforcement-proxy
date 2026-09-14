@@ -11,4 +11,11 @@ mediation:
         item_kind: http
         operating_model: black-box
   outbound:
-    routes: []
+    routes:
+      - path: /replace-with-exact-path
+        mas_id: REPLACE_WITH_MAS_ID
+        source_agent_id: REPLACE_WITH_SOURCE_AGENT_ID
+        destination_agent_id: REPLACE_WITH_DESTINATION_AGENT_ID
+        protocol: http
+        item_kind: http
+        operating_model: black-box

@@ -991,8 +991,8 @@ Kubernetes injection/controller path; and application of `modify` or `inject`. T
 the supported production direction under [ADR 0030](decisions/0030-go-is-the-data-plane-language-rust-is-an-envoy-extension.md).
 The internal gRPC boundaries that exist are proxy-owned, **not** fabric contracts.
 
-`frontend/`, `wasm/` and `sdk/` remain structure-only, each carrying a README describing
-its intended role.
+`frontend/` and `sdk/` remain structure-only. `wasm/` now carries the Rust
+`traceparent` Proxy-Wasm extension loaded alongside the Go Envoy mediation filter.
 
 Live progress is not maintained in this architecture page. Generate roadmap state from Beads in
 [`roadmap.md`](roadmap.md), summarize current health in [`status.md`](status.md), and track current
@@ -1024,6 +1024,6 @@ non-bypassability in gray-box MAS, Cilium mediation scope, and — since [ADR 00
 | `deployments/` | The **AgentBridge**'s deployment and SLIM control-plane configuration (the lead artifact since [ADR 0023](decisions/0023-the-agentbridge-is-the-default-flavor.md)); Helm, Docker and minikube manifests; the Cilium flavor; container-supervisor base images and compose examples; optional containment-layer configuration |
 | `scripts/` | Proto codegen and cluster helpers |
 
-Each folder holds a README describing its intended contents. `backend/` and `deployments/` carry the
-implemented client and audit foundation; `frontend/`, `wasm/` and `sdk/` are structure-only, while `scripts/` is **implemented** (docs/Beads automation and the buf codegen wrapper — the most non-Go code in the repo)
-today (see [Progress against architecture](#progress-against-architecture)).
+Each folder holds a README describing its intended contents. `backend/`, `deployments/`, `wasm/`,
+and `scripts/` carry implemented components; `frontend/` and `sdk/` remain structure-only today
+(see [Progress against architecture](#progress-against-architecture)).

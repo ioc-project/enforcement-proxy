@@ -112,8 +112,8 @@ on 2026-12-15** — see [`docs/roadmap.md`](docs/roadmap.md).
   Their READMEs preserve the target architecture. **Implemented today:** `backend/` (the Go module,
   the audit BFF, the CF client), `deployments/` (a working Compose file and Dockerfile — but **not**
   the Helm charts, and **not** the host eBPF propagator DaemonSet, which ADR 0018 retired), and
-  `scripts/` (docs/Beads automation and the buf codegen wrapper). **Structure-only today:**
-  `frontend/`, `wasm/`, `sdk/`, and `backend/bpf/` — whose README describes a privileged eBPF loader
+  `wasm/` (the Rust Proxy-Wasm traceparent injector), and `scripts/` (docs/Beads automation and the
+  buf codegen wrapper). **Structure-only today:** `frontend/`, `sdk/`, and `backend/bpf/` — whose README describes a privileged eBPF loader
   the project has since decided not to ship. Start with
   [`backend/README.md`](backend/README.md).
 - [`docs/`](docs/README.md) — charter, architecture, roadmap, specs, decisions, and the rest of the
