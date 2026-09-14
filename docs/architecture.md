@@ -327,12 +327,12 @@ topology, its constraints, how white-box and black-box behave *within* it specif
 non-bypassability claim is. It groups the six ADR-0007 flavors into **five** headings, because eBPF
 is not treated here as a standalone sixth path — see the callout immediately below.
 
-**Convention used below.** **No flavor is implemented** — what exists is a client and audit
-foundation with no mediation of live traffic and no mediation adapter of any kind (see
-[Progress against architecture](#progress-against-architecture)) — so "today" cannot mean "running in
-production." Here, **today** means what the architecture of record — the ADRs and specs — currently
-specifies as the mechanism; **target** means specified but contingent on an unresolved spike,
-disagreement, or undecided design choice. Neither word implies the mechanism is built.
+**Convention used below.** The **Envoy filter flavor has an implemented Go mediation adapter** and
+has been exercised against the local CF deployment; the remaining flavors and adapters are still
+target-state work (see [Progress against architecture](#progress-against-architecture)). "Today"
+therefore means the mechanism currently implemented and validated for the Envoy path, not production
+readiness or complete flavor coverage. **Target** means specified but contingent on an unresolved
+spike, disagreement, or undecided design choice. Neither word implies that every flavor is built.
 
 ### eBPF: an addition, never a requirement
 
@@ -881,8 +881,9 @@ not a production non-bypass claim.
 ¹ **Initial delivery** = the `Disposition`s the first build implements, per
 [ADR 0013](decisions/0013-allow-block-first-modify-and-inject-deferred.md) — `allow` and `block`, with
 `modify` and `inject` deferred, not dropped. The **target** column is the architecture of record and is
-unchanged by that deferral. Nothing in either column is implemented yet: no flavor mediates traffic
-and no mediation adapter exists. See the convention note at the top of this section.
+unchanged by that deferral. For the current implementation, the Envoy Go adapter applies the
+initial `allow` / `block` pair; the other flavors retain these rows as target-state behavior until
+their adapters are built. See the convention note at the top of this section.
 
 ADR 0007's literal deployment-flavor table lists a standalone sixth-of-six "eBPF" row on its own
 ("Kubernetes clusters where sidecar injection is unwanted"). It is not given a separate row above:

@@ -690,9 +690,9 @@ ADR 0007 gained the [container supervisor](#container-supervisor) flavor it is a
 that flavor packages as a container entrypoint, reached through the **supervisor adapter**
 ([ADR 0021](decisions/0021-the-mediation-adapter-is-the-only-per-flavor-component.md)).
 
-**It is written in Rust** — the same language as the mediation core and the other two mediation
-adapters ([ADR 0028](decisions/0028-rust-is-the-data-plane-language.md), 2026-09-07), which matches
-the supervisor's observation prototype. *This entry said "a plain **Go** HTTP reverse-proxy" until
+**It is written in Go** when used as the container-supervisor entrypoint, sharing the mediation core
+with the other named adapters ([ADR 0030](decisions/0030-go-is-the-data-plane-language-rust-is-an-envoy-extension.md),
+2026-09-10). *This entry said "a plain **Go** HTTP reverse-proxy" until
 2026-08-31, asserting a choice no ADR had taken, and then "which language it is written in has never
 been decided … open on `-02j.3`" until 2026-09-07.* What is still open is this flavor's `block`
 form — a refused listener or a 403-analogue through this data plane, described both ways across the

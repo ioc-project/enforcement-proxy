@@ -89,10 +89,13 @@ Ignore `.beads/embeddeddolt/`, `.beads/backup/`, and `.beads/interactions.jsonl`
 Generate `roadmap.md` from Beads epic rows only: active epics, critical path, completed/retired
 epics, and delivery shape. Keep the fixed delivery target: **prototype + demo on 2026-12-15**
 (Q2 FY27; fiscal year is Aug-Jul). Individual epic targets may land earlier to leave
-integration buffer. The bottlenecks are the two CF contracts — Enforcement (`ioc.cf.enforcement.v1`) and Tracing
-(`ioc.cf.tracing.v1`) — each implemented six times: sidecar+Envoy, eBPF, Cilium, the container
-supervisor, the interceptor SDK, and the AgentBridge. Derive owner from the Beads `assignee`
-field, which is set on every open issue since the 2026-08-14 rebalance; fall back to
+integration buffer. The current bottleneck is the published Enforcement contract's remaining field
+gaps and the implementation of its first mediation path. Tracing (`ioc.cf.tracing.v1`) remains
+architecture of record but is unscheduled after December; it is not a current delivery bottleneck.
+The target shape is six flavors — sidecar+Envoy, eBPF, Cilium, the container supervisor, the
+interceptor SDK, and the AgentBridge — implementing the two CF contracts, but only the Envoy/Go
+Enforcement path and audit foundation exist today. Derive owner from the Beads `assignee` field
+when set; fall back to
 `docs/team-assignments.md`, not to an area heuristic — Jean holds global architecture, the
 **AgentBridge** (the default flavor since ADR 0023) and sidecar+Envoy flavors and the black-box trace
 path (no longer eBPF-based — ADR 0018), Corentin the container-supervisor and Cilium flavors plus
@@ -171,9 +174,11 @@ industry-standard terms unless project-specific.
 - **December carries one CF contract, not two** — tracing is unscheduled since ADR 0024 (the spec
   included), so the prototype is Enforcement-only with the audit record as its sole evidence surface.
   `ioc.cf.tracing.v1` stays architecture of record with no date. Do not render tracing as December work.
-- Six flavors, two contracts: sidecar+Envoy, eBPF, Cilium, the container supervisor, the
-  interceptor SDK, and the AgentBridge each implement both Enforcement (`ioc.cf.enforcement.v1`) and
-  Tracing (`ioc.cf.tracing.v1`).
+- **Target shape: six flavors, two contracts.** Sidecar+Envoy, eBPF, Cilium, the container
+  supervisor, the interceptor SDK, and the AgentBridge are intended to implement both Enforcement
+  (`ioc.cf.enforcement.v1`) and Tracing (`ioc.cf.tracing.v1`). **Current state:** only the Go
+  Envoy/Enforcement path and audit foundation exist; no flavor emits tracing yet. Do not render the
+  target shape as six implemented adapters.
   Orthogonal to the flavor: traffic arrives **transparently or by delegation**. The container
   supervisor is the no-Kubernetes path — PID 1 in the agent's container, an image change rather than a
   code change, so the workload stays black-box.
@@ -194,8 +199,11 @@ industry-standard terms unless project-specific.
 - Evidence is a pillar, not a footnote: one record per mediated item with submitted form, disposition,
   applied form, and trace ID.
 - CF is the only contract counterparty; OXP is an area peer with no interface to us.
-- Honest gaps: both contracts unspecified, the OTel→`ioc.cf.tracing.v1` mapping, reference MAS, KPI
-  targets, latency budget.
+- Honest gaps: Enforcement fields absent from CF's published v1 (workspace/item identity, transport
+  and SLIM addressing, deciding-CE identity, and the `extra` key registry), the OTel→
+  `ioc.cf.tracing.v1` mapping, reference MAS, KPI targets, latency budget, and the adapters still in
+  target-state. Enforcement is published and consumed; Tracing is specified as architecture of
+  record but remains unscheduled and not emitted by the current prototype.
 
 ## Ignore
 
