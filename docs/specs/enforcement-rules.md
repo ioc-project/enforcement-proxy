@@ -5,6 +5,10 @@ The proxy **mediates** in-scope L9 conversations and tool calling, submits each 
 mechanism; the decision belongs to a Cognition Engine
 ([decision 0001](../decisions/0001-mediation-and-disposition-at-the-mas-boundary.md)).
 
+The normative CFN v1 contract is [ADR 0031](../decisions/0031-cfn-enforcement-contract-v1.md) and
+[`enforcement-contract.md`](enforcement-contract.md). This page defines how the proxy applies that
+contract; it does not add local policy decisions.
+
 ## The loop
 
 For every mediated item:
@@ -24,13 +28,16 @@ For every mediated item:
      alone** ([`slim-mediation.md`](slim-mediation.md)).
 2. **Submit** through the Enforcing CF APIs. Since
    [decision 0011](../decisions/0011-enforcement-submit-is-reference-only-blocking-and-proto-first.md)
-   the submit is **reference-only** — workspace, MAS, source and destination agent, and trace ID —
-   so it identifies the mediated item rather than carrying it. The proposed `mediation_item_id`
-   extension would identify one exact item within that trace once CF accepts it. The proxy does not enrich it from
-   fabric state: CF resolves content from what it has ingested, attaches trajectory context
-   server-side before a CE sees it, and Cognition Store findings reach the decision through the CEs.
-3. **Receive a `Disposition`.** The call is **blocking**, on a timeout that budgets the whole **CF**
-   round-trip (0011). Since
+   the submit is **reference-only** — MAS, source and destination agent, and trace ID — so it
+   identifies the mediated item rather than carrying it. `workspace_id` is resolved inside CFN and
+   is not exposed to the proxy. `mediation_item_id` is deferred from v1. The proxy does not enrich
+   the request from fabric state: CF resolves content from what it has ingested, attaches trajectory
+   context server-side before a CE sees it, and Cognition Store findings reach the decision through
+   the CEs.
+3. **Receive a `Disposition`.** The call is **blocking**, with a configurable end-to-end deadline
+   covering the whole **CF** round-trip and network time. The current proxy default is **two
+   seconds**, but the value is operational configuration rather than a hardcoded contract constant.
+   Since
    [decision 0015](../decisions/0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md) that
    budget is a CF-side **aggregate**: CF selects, invokes, orders and aggregates the CEs inside it, so
    the timeout is not the slowest single CE's verdict latency and its internal composition is not ours
@@ -41,26 +48,22 @@ For every mediated item:
    never gate step 4. *This rule survives the reference-only submit intact under the proxy's
    proposed resolution of `-2my.4` — **CF buffers and waits server-side** within the `GetDisposition`
    timeout, so the ordering requirement is absorbed CF-side rather than by serialising the emit
-   ahead of step 2. Pending CF agreement; see
-   [`enforcement-contract.md`](enforcement-contract.md).*
+   ahead of step 2. This remains deferred CFN-side behavior, not a v1 request field.*
 
 ## Dispositions
 
 | Disposition | Behavior | Evidence required |
 |---|---|---|
 | **allow** | Forward the item unchanged to its destination. | Record shows `allow` and that the original form was forwarded. |
-| **block** | Stop the item synchronously. The upstream call or message delivery **must not happen**, and the caller receives a clear denial — on HTTP paths, an Envoy **local `403`**; on SLIM, the transport-native forms in [`slim-mediation.md`](slim-mediation.md). **A denial must be explicit on every transport**: silent non-delivery is not an implementation of `block`, because it is indistinguishable from a network fault. | Record must reflect that the upstream was never called. Persist the block reason when CF supplies it; the v1 receiver accepts its absence until the CF response carries one. |
-| **modify** | The item is **amended**; the amended form is what takes effect. | Record must carry **both** the submitted and the applied form, so the amendment is reconstructable. |
-| **inject** | One or more **additional messages** are added to the L9 interaction, alongside the original item. | Record must identify every injected message and mark its origin as the fabric rather than an agent. |
+| **block** | Stop the item synchronously. The upstream call or message delivery **must not happen**, and the caller receives a clear denial — on HTTP paths, an Envoy **local `403`**; on SLIM, the transport-native forms in [`slim-mediation.md`](slim-mediation.md). **A denial must be explicit on every transport**: silent non-delivery is not an implementation of `block`, because it is indistinguishable from a network fault. | Record must reflect that the upstream was never called. A CE policy-derived block carries `denial_reason` and `deciding_component_identity`; it may include the optional diagnostic `reason`. A transport failure is recorded as degradation instead. |
+| **modify** | **Forbidden in v1.** Future target: the item is amended; the amended form is what takes effect. | Future contract must carry both the submitted and applied form. |
+| **inject** | **Forbidden in v1.** Future target: one or more additional messages are added to the L9 interaction. | Future contract must identify every injected message and mark its origin as the fabric. |
 
-**`allow` and `block` are the initial delivery; `modify` and `inject` are deferred**
+**`allow` and `block` are the only v1 actions; `modify` and `inject` are named but forbidden**
 ([decision 0013](../decisions/0013-allow-block-first-modify-and-inject-deferred.md), 2026-08-12).
-The two rows above therefore describe **target-state** semantics with no implementation behind them
-yet, and none on the wire either — the response surface agreed with CF carries `modify` as TBD and
-does not enumerate `inject` at all ([0011](../decisions/0011-enforcement-submit-is-reference-only-blocking-and-proto-first.md)).
-They are deferred, **not dropped**: they remain what the fabric's Enforcing tier asks of an in-path
-component, and the contract must reserve room so adding them later is not a breaking change
-(`ioc-scaling-enforcement-proxy-2my.5`).
+The two rows above therefore describe **future target-state** semantics only. The wire names the
+enum values for forward compatibility, but CFN MUST NOT return them in v1. A proxy receiving either
+value fails explicitly and never downgrades it to `allow` or `block` ([ADR 0031](../decisions/0031-cfn-enforcement-contract-v1.md)).
 
 ## Correctness requirements
 
@@ -80,6 +83,13 @@ component, and the contract must reserve room so adding them later is not a brea
   the row above — **explicit on every transport**, never a silent drop — and the record must name
   which of the three triggers fired, so a spike in blocks is attributable without correlating
   against another system (`ioc-scaling-enforcement-proxy-06w.1`).
+- **A CE policy-derived block requires a denial reason.** `denial_reason` is
+  `DEVIATES_FROM_INTENT`, `MISSING_CONTEXT`, or `POLICY_VIOLATION`; `reason` is an optional
+  diagnostic string. Every v1 disposition identifies its decision source in
+  `deciding_component_identity`: either the CE whose verdict CFN selected or the CFN aggregation
+  component when its policy determines the outcome. A timeout, unavailable dependency, unresolved
+  reference, or contract error is a transport failure, not a CE denial, and is recorded as
+  degradation instead.
 - **Amendments must be reconstructable.** A faulty `modify` or `inject` silently puts content into
   an agent conversation that no participant said, corrupting the trajectory CF reconstructs and
   any CE finding built on it. Carrying both forms in the record is what makes this detectable
@@ -104,24 +114,19 @@ component, and the contract must reserve room so adding them later is not a brea
   ([decision 0009](../decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md),
   superseding [0002](../decisions/0002-ebpf-and-envoy-filters-propagate-traces-to-oxp.md)).
 
-## Not yet specified
+## Deferred from v1
 
-- **The timeout that bounds step 3.** It budgets the whole **CF round-trip aggregate**, and no
-  number exists yet: `-2my.6` awaits a measured or committed end-to-end p95/p99 from CF, with CASA's
-  verdict latency as an input to it rather than as the budget. Under the fail-closed default this is
-  no longer only a latency question — a timeout set too low converts directly into blocked agent
-  traffic.
-- **CF's agreement to the positions the proxy has taken.** Room in the contract for the deferred
-  dispositions (`-2my.5`), the ingestion ordering behind step 5 (`-2my.4`), and the item-level
-  correlation key (`-2my.3`) each now have a chosen proposal in
-  [`enforcement-contract.md`](enforcement-contract.md). None is an accepted contract field until CF
-  agrees.
+- `mediation_item_id` and the associated ingestion-ordering protocol;
+- content, replacement, patch, and attribution semantics for `modify`/`inject`;
+- transport-specific discriminators and SLIM addressing;
+- a normative registry of `extra` keys. Unknown keys are ignored and cannot change authorization in
+  v1.
 
 *Settled since the last revision:* whether the proxy may apply a **local fast-path rule** — it may
 not ([0012](../decisions/0012-the-proxy-only-applies-it-never-decides-locally.md), closing `x3h`) —
 and the **value** of the no-disposition posture, which is **fail-closed by default**
 ([0020](../decisions/0020-fail-closed-is-the-default-posture.md), 2026-08-28, completing 0012).
 
-Until the contract lands, implementations should treat the loop above as its shape and stub the
-message types. See [`enforcement-contract.md`](enforcement-contract.md) for the Enforcement contract and
+Implementations must follow [ADR 0031](../decisions/0031-cfn-enforcement-contract-v1.md) and the
+normative closure in [`enforcement-contract.md`](enforcement-contract.md). See
 [`tracing-contract.md`](tracing-contract.md) for the Tracing contract behind step 5.

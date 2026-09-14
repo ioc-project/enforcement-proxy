@@ -4,21 +4,21 @@ Pointer-spec for how the proxy reaches **CF**. The proxy's peer on this contract
 Cognition Fabric APIs; **CF** calls the Cognition Engines behind them
 ([decision 0015](../decisions/0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md)).
 
-> **The API has landed. Corrected 2026-09-04.** This line read *"The byte-level contract is committed
-> with the proto sources when the API lands"* — retained per *retire, don't delete*, because the
-> sentence set the expectation that we would author the proto. **CF published it.**
-> `ioc.cf.enforcement.v1` ships as `api/proto/enforcement/v1/enforcement.proto` in
-> **`github.com/cisco-eti/ioc-scale-cfn-svc`**, pinned in
-> [`../../backend/go.mod`](../../backend/go.mod) at `v0.0.0-20260821165918-6226f5cb3017` (2026-08-21),
-> and [`../../backend/pkg/cfenforcement/client.go`](../../backend/pkg/cfenforcement/client.go) already
-> calls `Enforcement.GetDisposition` against the generated stubs. We consume CF's module rather than
-> copying the proto, so **no `ioc.cf.*` proto lives in this repository's tree** — which is why the
-> contract can be shipped and this spec still read as though it were not.
+> **Normative v1 decision:** [ADR 0031](../decisions/0031-cfn-enforcement-contract-v1.md) is the
+> source of truth for the CFN contract. The Enforcement Proxy team owns and defines the contract;
+> CFN implements it. The contract is `ioc.cf.enforcement.v1`, with `GetDisposition` and `GetInfo`,
+> `ALLOW` / `BLOCK` as the only v1 actions, CE policy denials mapped to CFN `BLOCK` (including CASA
+> `DENY`), and the response and error semantics recorded in that ADR.
 >
-> Read the rest of this page accordingly: the *shape* below is what was agreed and is largely what
-> shipped, but **§"Still open after 0011" is now a gap list against a published v1**, not a list of
-> things we specify. Four of the proxy's asks are absent from the shipped file, one landed exactly as
-> proposed, and one RPC this page names does not exist.
+> **Implementation baseline:** CF currently publishes
+> `ioc.cf.enforcement.v1` from **`github.com/cisco-eti/ioc-scale-cfn-svc`**, pinned in
+> [`../../backend/go.mod`](../../backend/go.mod) at `v0.0.0-20260821165918-6226f5cb3017` (2026-08-21),
+> and [`../../backend/pkg/cfenforcement/client.go`](../../backend/pkg/cfenforcement/client.go) calls
+> `Enforcement.GetDisposition` against the generated stubs. That published baseline predates the
+> additive closure in ADR 0031: it has no `GetInfo`, denial details, or deciding component identity. We
+> consume CF's module rather than copying the proto, so **no `ioc.cf.*` proto lives in this tree**.
+> Until CF publishes the additive shape, this page distinguishes the normative contract from the
+> shipped implementation baseline.
 
 This is the **Enforcement** contract — one of the proxy's two contracts against CF. The other is the
 emit-only **Tracing** contract, [`tracing-contract.md`](tracing-contract.md).
@@ -33,7 +33,7 @@ page keeps only a summary of it ([`../architecture.md`](../architecture.md)):
 |---|---|---|---|---|---|
 | **Analytics CF APIs** | yes | **no** | no | no | Security Detections, CASA |
 | **Active CF APIs** | yes | yes — messages; tool calling is **read-only** | no | no | fact-checking CE, Interrogation for Detective Agent CE |
-| **Enforcing CF APIs** | yes | yes | **yes — block / modify / inject** | **yes** | Detective Investigations enforcement layer, CASA |
+| **Enforcing CF APIs** | yes | yes | **yes — v1 allow / block; modify / inject deferred** | **yes** | Detective Investigations enforcement layer, CASA |
 
 The Enforcing tier *"need[s] the enforcement proxy to be in-the-middle of the agent interaction and
 have the ability to determine what to do (block/modify)."* **That tier is this project's surface.**
@@ -48,10 +48,10 @@ proxy  ──  L9 messages / tool calls  ──▶  Enforcing CF APIs  ──▶
 proxy  ◀──────────  Disposition  ──────────┘
 ```
 
-The proxy submits the mediated item and applies the returned `Disposition` — `allow`, `block`,
-`modify`, or `inject`. See [`enforcement-rules.md`](enforcement-rules.md) for the apply semantics
-and [decision 0001](../decisions/0001-mediation-and-disposition-at-the-mas-boundary.md) for why the
-proxy applies rather than decides.
+The proxy submits the mediated item and applies the returned v1 `Disposition` — `allow` or `block`.
+`modify` and `inject` remain named for forward compatibility but are forbidden in v1. See
+[`enforcement-rules.md`](enforcement-rules.md) for the apply semantics and [decision 0001](../decisions/0001-mediation-and-disposition-at-the-mas-boundary.md)
+for why the proxy applies rather than decides.
 
 ## What a CE is
 
@@ -74,14 +74,10 @@ The wire form beneath the Enforcing tier:
 - Core calls:
   - **`GetDisposition`** — submits the mediated item by reference and returns the `Disposition`.
     **Shipped.**
-  - **`GetInfo`** — capability and metadata. ***Not shipped.* Corrected 2026-09-04:** CF's
-    `Enforcement` service has **exactly one RPC, `GetDisposition`**. This page listed `GetInfo` as a
-    core call and it does not exist on the wire, so `-4t7` is no longer *"define its aggregate
-    semantics"* but *"decide whether to ask CF for it at all."* The question 0014 raised still stands
-    if we do ask: on a CF-facing contract it would have to describe CF's *aggregate* enforcement
-    capability across the CEs behind it, not one CE's. Note the Tracing contract **does** carry a
-    `GetInfo` ([`tracing-contract.md`](tracing-contract.md)), which is probably where the expectation
-    came from.
+  - **`GetInfo`** — aggregate capability discovery. **Required by ADR 0031 but not yet shipped** in
+    CF's current module. It takes an empty request and reports contract version, supported actions,
+    and effective supported action classes. It must not expose workspace IDs, mediated content,
+    trace IDs, CE topology, checks, or matcher strategies.
 - Deliberately **transport-clean**: request and decision messages carry no Envoy types. They are a
   semantic mirror of the proxy's domain types, which is what lets the same contract serve all six
   deployment flavors ([decision 0007](../decisions/0007-deployment-flavors.md)). Since
@@ -90,7 +86,137 @@ The wire form beneath the Enforcing tier:
 - Admin and filter handling remain proxy-side. **Chain orchestration does not** — it moved to CF with
   [decision 0015](../decisions/0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md).
 
-## The agreed shape — settled 2026-08-12 with the CF team lead
+## Normative v1 closure
+
+The following is the contract we own and require CFN to implement, as decided by [ADR 0031](../decisions/0031-cfn-enforcement-contract-v1.md).
+The published CF module remains the implementation baseline until its additive update lands.
+
+### Request
+
+`GetDisposition` is synchronous, blocking, and reference-only:
+
+```text
+extra:   optional map<string,string>; no normative keys in v1
+payload:
+  mas_id
+  source_agent_id
+  destination_agent_id
+  trace_id
+```
+
+`workspace_id` is resolved inside CFN and is not exposed to the proxy. `mediation_item_id` is
+deferred. `action_class`, `direction`, transport discriminators, and SLIM addressing are derived
+or resolved server-side and are not v1 request fields.
+
+### Response
+
+```proto
+message GetDispositionResponse {
+  Action action = 1;
+  bool modify = 2;
+  reserved 3;
+  DenialReason denial_reason = 4;
+  string reason = 5;
+  string deciding_component_identity = 6;
+
+  enum Action {
+    ACTION_UNSPECIFIED = 0;
+    ACTION_ALLOW = 1;
+    ACTION_BLOCK = 2;
+    ACTION_MODIFY = 3;
+    ACTION_INJECT = 4;
+  }
+}
+
+enum DenialReason {
+  DENIAL_REASON_UNSPECIFIED = 0;
+  DENIAL_REASON_DEVIATES_FROM_INTENT = 1;
+  DENIAL_REASON_MISSING_CONTEXT = 2;
+  DENIAL_REASON_POLICY_VIOLATION = 3;
+}
+```
+
+A CE policy denial maps to CFN `ACTION_BLOCK`. CASA `DENY` is one concrete CE decision that maps to
+`ACTION_BLOCK`. `ACTION_MODIFY` and `ACTION_INJECT` are named enum values for forward compatibility
+but MUST NOT be returned in v1. A proxy that receives either action fails explicitly and never
+reinterprets it.
+
+In v1, `modify` MUST be `false`. `ACTION_BLOCK` requires a non-unspecified `denial_reason` and a
+non-empty `deciding_component_identity`; `ACTION_ALLOW` requires `DENIAL_REASON_UNSPECIFIED` and a
+non-empty `deciding_component_identity`. `reason` is an optional diagnostic string and MUST NOT
+contain mediated content or credentials. `deciding_component_identity` identifies either the CE
+whose verdict CFN selected or the CFN aggregation component when its policy determines the outcome.
+
+### Capability discovery
+
+`GetInfo` takes an empty request and returns aggregate CFN capabilities. Its normative protobuf
+shape is:
+
+```proto
+service Enforcement {
+  rpc GetInfo(GetInfoRequest) returns (GetInfoResponse);
+}
+
+message GetInfoRequest {}
+
+message GetInfoResponse {
+  uint32 contract_version = 1;
+  repeated GetDispositionResponse.Action supported_actions = 2;
+  repeated InteractionClass supported_action_classes = 3;
+}
+
+enum InteractionClass {
+  INTERACTION_CLASS_UNSPECIFIED = 0;
+  INTERACTION_CLASS_MCP_TOOL_CALL = 1;
+  INTERACTION_CLASS_A2A_DELEGATION = 2;
+  INTERACTION_CLASS_AGENT_RESPONSE = 3;
+}
+
+```
+
+For v1, `supported_actions` contains only `ALLOW` and `BLOCK`. The action-class field is a typed
+enum describing the L9 interaction being enforced, with values
+`INTERACTION_CLASS_UNSPECIFIED`, `INTERACTION_CLASS_MCP_TOOL_CALL`,
+`INTERACTION_CLASS_A2A_DELEGATION`, and `INTERACTION_CLASS_AGENT_RESPONSE`. The response contains
+only the concrete classes for which the CFN endpoint can guarantee a contract-compliant v1
+disposition. `REQUEST`/`RESPONSE` direction is independent of this enum.
+
+The response describes CFN's effective endpoint capability under its routing and aggregation policy,
+not private CE metadata and not a mechanical intersection or union of CE metadata. CFN may advertise
+an interaction class when it can route and aggregate that class into a contract-compliant v1
+disposition, including by selecting a suitable subset of CEs. It must not advertise a class it
+cannot support under that policy.
+
+`GetInfo` makes no per-CE, per-check, or per-request implementation claim. Checks and matcher
+strategies can vary by CE, check, or request, and the proxy does not use them to apply a
+disposition; they are therefore outside v1 `GetInfo`. Fields after
+`supported_action_classes` remain available for future additive discovery when the proxy has a
+contractual use for them. The response must not expose workspace identifiers, mediated content,
+trace identifiers, or internal CE topology.
+
+### Timeout and errors
+
+The proxy supplies a configurable end-to-end deadline covering the CFN aggregate and network round
+trip. The current proxy default is two seconds, but this is operational configuration rather than a
+hardcoded CFN wire-contract constant. CFN propagates and honors the caller deadline. The error
+mapping is:
+
+| Condition | gRPC status |
+|---|---|
+| Deadline expired | `DEADLINE_EXCEEDED` |
+| MAS missing or unresolved | `NOT_FOUND` |
+| CFN or a required CE unavailable | `UNAVAILABLE` |
+| Malformed request or missing identity | `INVALID_ARGUMENT` |
+| CFN or upstream contract violation | `INTERNAL` |
+
+These transport errors are not CE denials. The proxy applies its configured failure posture,
+with `fail_closed` as the default, and records the degradation trigger.
+
+## Historical published-baseline shape — settled 2026-08-12
+
+The section below preserves the published wire baseline and the original negotiation record. It is
+not the normative v1 shape; the closure and required additive changes are in [ADR 0031](../decisions/0031-cfn-enforcement-contract-v1.md)
+and the section above.
 
 The load-bearing question — **does the submit carry content, or a reference to content?** — is
 answered: **a reference.** The call is **proto, not REST** (one IDL across the teams), and
@@ -125,7 +251,7 @@ not be read as an accepted CF contract field until CF agrees to it.
   "modify":  bool,                              // shipped
   "content": <reserved>                         // NOT SHIPPED — present only as a commented-out `// reserved 3;`
 }
-                                                // NOT SHIPPED: no field for the deciding CE's identity
+                                                // NOT SHIPPED: no field for the deciding component's identity
 ```
 
 **Read the annotations above as the current state of the wire, checked 2026-09-04** against the
@@ -261,12 +387,11 @@ vocabulary either: it became the **RPC name**. The wire form is gRPC `ioc.cf.enf
 `Enforcement.GetDisposition` returning a `Disposition`
 ([decision 0014](../decisions/0014-the-enforcement-contract-is-named-for-cf-not-the-cognition-engine.md)).
 
-## Still open after 0011 — read as a gap list against the published v1
+## Historical gap list before ADR 0031
 
-**Reframed 2026-09-04.** This section was written as *"things we must still specify."* CF has since
-published `ioc.cf.enforcement.v1` (see the note at the top of this page), so every item below is now
-one of three things: **landed**, **absent from a shipped file**, or **ours alone to write**. The
-distinction matters because it changes who is blocked on whom.
+**Superseded by ADR 0031 on 2026-09-14.** This section records the state before the Enforcement Proxy
+team closed the v1 decisions. Keep it as historical context only; it is not an active list of
+unresolved contract choices.
 
 | Item | Bead | State against the shipped proto |
 |---|---|---|
@@ -275,7 +400,7 @@ distinction matters because it changes who is blocked on whom.
 | The `extra` **key registry** | `-2my.7` | **Ours alone** — three items, no CF agreement needed, writable today |
 | `workspace_id` | `-2ex` | **Absent** from the shipped payload, despite being agreed 2026-08-12 |
 | `mediation_item_id` | `-2my.3` | **Absent** |
-| Deciding CE's identity | `-2my.1` | **Absent** — the response is `{action, modify}` |
+| Decision source identity | `-2my.1` | **Absent** — the response is `{action, modify}` |
 | Transport discriminator + SLIM addressing | `-02j.5` | **Absent** |
 | `GetInfo` | `-4t7` | **No such RPC.** The question is now whether to ask for one |
 | Ingestion ordering (CF buffers server-side) | `-2my.4` | **Not expressible in the proto** — a server-side behaviour, so still a conversation |
@@ -300,7 +425,7 @@ each follows.
   remains of `-2my.5` is only the **reserved `content` slot**, which is a commented-out `// reserved
   3;` and therefore not reserved: a later `content` addition can still collide. The deferred
   semantics — replacement versus patch, attribution for an injected message — stay with `-2my.8`.
-- **The deciding CE's identity has no field**, and now has none in a *published* contract. The agreed response is `{action, modify}`, but
+- **The deciding component's identity has no field**, and now has none in a *published* contract. The agreed response is `{action, modify}`, but
   [decision 0012](../decisions/0012-the-proxy-only-applies-it-never-decides-locally.md) requires the
   audit record to answer "why did this happen?" with *"either a CE identity and a disposition, or an
   explicit degradation event"*, [`request-log.md`](request-log.md) has a **Deciding CE** column, and the
