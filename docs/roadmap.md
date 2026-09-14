@@ -183,20 +183,21 @@ it into **Active Epics** — do not delete it.
    steps 3–5 add an adapter each and nothing beneath it.
 3. Settle the **two** remaining AgentBridge gates — SLIM addressing in the contract (`02j.5`) and
    terminating MLS (`02j.4`) — then build the SLIMRPC relay (`02j.1`) —
-   **December flavor 1 of 3**, point-to-point only. *Read "the three AgentBridge gates … and the
-   mediator runtime (`02j.3`)" until 2026-09-07: the runtime is **native Rust**
-   ([ADR 0027](decisions/0027-the-agentbridge-runs-natively-in-rust.md)), the data-plane language is
-   settled for all three adapters ([ADR 0028](decisions/0028-rust-is-the-data-plane-language.md)),
-   and the journal is an RPC to the Go controller
-   ([ADR 0029](decisions/0029-the-audit-journal-is-an-rpc-not-a-shared-database.md)). `02j.3` closed
-   ahead of its 2026-10-09 date.* This step carries the project's only external
+   **December flavor 1 of 3**, point-to-point only. *The earlier 2026-09-07 runtime note is retained
+   as history: it recorded native Rust in [ADR 0027](decisions/0027-the-agentbridge-runs-natively-in-rust.md)
+   and [ADR 0028](decisions/0028-rust-is-the-data-plane-language.md), both superseded on 2026-09-10 by
+   [ADR 0030](decisions/0030-go-is-the-data-plane-language-rust-is-an-envoy-extension.md). The current
+   AgentBridge target uses the shared Go core and SLIM bindings; `02j.3` remains closed ahead of its
+   2026-10-09 date, and the journal remains an RPC to the Go controller
+   ([ADR 0029](decisions/0029-the-audit-journal-is-an-rpc-not-a-shared-database.md)).* This step carries the project's only external
    dependency (AGNTCY, `P9`) and its largest schedule risk (`8gt`). **Re-ordered to first on
    2026-08-31** by [ADR 0023](decisions/0023-the-agentbridge-is-the-default-flavor.md): the
    AgentBridge is the default flavor, and building the non-HTTP adapter first is what makes `8pu`'s
    transport-neutral core structural rather than aspirational. It is also why `8gt` now gates the
-   **lead** deliverable — read step 3 as the riskiest step, not the safest. **One consequence of the
-   runtime decision lands on step 4 rather than here:** the Envoy filter adapter's Go binding is
-   superseded and no Rust Envoy path is established yet, so `8pu` stays open on that single question.
+   **lead** deliverable — read step 3 as the riskiest step, not the safest. **The Envoy filter remains
+   the supported Go mediation path under ADR 0030.** A future Rust Proxy-Wasm mediation module is a
+   separate feasibility item; it does not supersede the Go adapter, and `8pu` remains open on shared
+   core/adapter integration rather than on finding a Rust Envoy host.
 4. Bring Kubernetes workloads under mediation (`9xf.2`) while preserving trace context (`15c`) and
    emitting it into CF ingestion (`3dz`, integrated by `9xf.1`) — **December flavor 2 of 3**, serving
    the primary production substrate. The eBPF propagator is **not** part of this: ADR 0018 took it out
