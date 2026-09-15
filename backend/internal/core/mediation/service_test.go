@@ -70,6 +70,37 @@ func TestMediateAllowAppendsOnlyAfterUpstreamCompletes(t *testing.T) {
 	}
 }
 
+// A missing audit envelope would make the evidence API unable to prove which
+// SLIM endpoints the proxy submitted to CF.
+func TestMediateRecordsTheNormalizedEnforcementExtra(t *testing.T) {
+	store := &memoryStore{}
+	client := &fakeCF{action: req.ActionAllow}
+	in := input()
+	in.Metadata.Transport = cf.TransportSLIM
+	in.Metadata.Extra = map[string]string{
+		cf.KeySLIMSource:      "acme/prod/triage",
+		cf.KeySLIMDestination: "acme/prod/remediation",
+		cf.KeySLIMSessionID:   "session-42",
+	}
+
+	d, err := (Service{CF: client, Store: store, Capture: CapturePolicy{MaxBytes: 1024}}).Mediate(context.Background(), in)
+	if err != nil || !d.Allow {
+		t.Fatalf("decision=%#v err=%v", d, err)
+	}
+	want := map[string]string{
+		cf.KeyTransport:       cf.TransportSLIM,
+		cf.KeySLIMSource:      "acme/prod/triage",
+		cf.KeySLIMDestination: "acme/prod/remediation",
+		cf.KeySLIMSessionID:   "session-42",
+	}
+	if !reflect.DeepEqual(d.Record.Extra, want) {
+		t.Fatalf("record extra=%#v, want %#v", d.Record.Extra, want)
+	}
+	if !reflect.DeepEqual(client.got.Extra, want) {
+		t.Fatalf("CF extra=%#v, want %#v", client.got.Extra, want)
+	}
+}
+
 func TestMediateBlockNeverMarksUpstreamAttempted(t *testing.T) {
 	store := &memoryStore{}
 	d, err := (Service{CF: &fakeCF{action: req.ActionBlock}, Store: store, Capture: CapturePolicy{MaxBytes: 1024}}).Mediate(context.Background(), input())

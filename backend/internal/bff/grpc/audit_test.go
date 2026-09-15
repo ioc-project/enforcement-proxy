@@ -39,9 +39,12 @@ func (s *queryStore) List(_ context.Context, q req.Query) (req.Page, error) {
 func (*queryStore) Filters(context.Context) (req.Filters, error) { return req.Filters{}, nil }
 
 func TestRecordToProtoPreservesAppliedSemantics(t *testing.T) {
-	got := toProto(req.Record{ID: "id", ReturnedDisposition: req.ActionBlock, AppliedOutcome: req.OutcomeBlocked, UpstreamInvocation: req.UpstreamNotCalled})
+	got := toProto(req.Record{ID: "id", Extra: map[string]string{"ioc.transport": "slim", "ioc.slim.destination": "acme/prod/remediation"}, ReturnedDisposition: req.ActionBlock, AppliedOutcome: req.OutcomeBlocked, UpstreamInvocation: req.UpstreamNotCalled})
 	if got.GetReturnedDisposition() == 0 || got.GetAppliedOutcome() == 0 || got.GetUpstreamInvocation() == 0 {
 		t.Fatalf("lost enums %#v", got)
+	}
+	if got.GetExtra()["ioc.transport"] != "slim" || got.GetExtra()["ioc.slim.destination"] != "acme/prod/remediation" {
+		t.Fatalf("extra = %#v", got.GetExtra())
 	}
 }
 
@@ -95,6 +98,7 @@ func TestAppendAuditRecordPersistsFinalRecordIncludingDeferredForms(t *testing.T
 		RecordedAt:          timestamppb.New(recordedAt),
 		TraceId:             "f4e3d2c1b0a998877665544332211000",
 		SubmittedForm:       &api.CapturedForm{ContentType: "application/json", Body: []byte(`{"secret":"[REDACTED]"}`), Redacted: true, OriginalBodyBytes: 24},
+		Extra:               map[string]string{"ioc.transport": "slim", "ioc.slim.source": "acme/prod/triage"},
 		ReturnedDisposition: api.DispositionAction_DISPOSITION_ACTION_INJECT,
 		AppliedOutcome:      api.AppliedOutcome_APPLIED_OUTCOME_ALLOWED,
 		UpstreamInvocation:  api.UpstreamInvocationState_UPSTREAM_INVOCATION_STATE_COMPLETED,
@@ -118,6 +122,9 @@ func TestAppendAuditRecordPersistsFinalRecordIncludingDeferredForms(t *testing.T
 	}
 	if len(got.InjectedForms) != 2 || string(got.InjectedForms[1].Body) != `{"position":2}` {
 		t.Fatalf("deferred forms = %#v", got)
+	}
+	if got.Extra["ioc.transport"] != "slim" || got.Extra["ioc.slim.source"] != "acme/prod/triage" {
+		t.Fatalf("extra = %#v", got.Extra)
 	}
 }
 

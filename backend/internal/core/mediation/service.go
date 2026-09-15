@@ -95,6 +95,7 @@ func (s Service) Mediate(ctx context.Context, in Input) (Decision, error) {
 	if s.Now != nil {
 		now = s.Now
 	}
+	extra := in.Metadata.enforcementExtra()
 	record := req.Record{
 		ID:                  uuid.NewString(),
 		RecordedAt:          now(),
@@ -106,12 +107,13 @@ func (s Service) Mediate(ctx context.Context, in Input) (Decision, error) {
 		Route:               in.Metadata.Route,
 		ItemKind:            in.Metadata.ItemKind,
 		OperatingModel:      in.Metadata.OperatingModel,
+		Extra:               extra,
 		SubmittedForm:       s.Capture.CaptureObserved(in.ContentType, in.Body, observedBodyBytes(in), in.BodyTruncated),
 		ReturnedDisposition: req.ActionUnspecified,
 		AppliedOutcome:      req.OutcomeUnspecified,
 		UpstreamInvocation:  req.UpstreamNotCalled,
 	}
-	action, err := s.CF.GetDisposition(ctx, cf.Request{MASID: in.Metadata.MASID, SourceAgentID: in.Metadata.SourceAgentID, DestinationAgentID: in.Metadata.DestinationAgentID, TraceID: in.TraceID, Extra: in.Metadata.enforcementExtra()})
+	action, err := s.CF.GetDisposition(ctx, cf.Request{MASID: in.Metadata.MASID, SourceAgentID: in.Metadata.SourceAgentID, DestinationAgentID: in.Metadata.DestinationAgentID, TraceID: in.TraceID, Extra: extra})
 	if err != nil {
 		if errors.Is(err, cf.ErrUnsupportedAction) {
 			return s.unsupported(record, err)

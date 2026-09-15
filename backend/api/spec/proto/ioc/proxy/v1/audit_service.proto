@@ -105,6 +105,9 @@ message AuditRecord {
   // Reserved, optional extension slots. Current CF replies carry no content contract.
   optional CapturedForm modified_form = 20;
   repeated CapturedForm injected_forms = 21;
+  // Registered enforcement metadata submitted for this mediated item, retained
+  // as proxy-local evidence (for example SLIM addressing).
+  map<string, string> extra = 22;
 }
 
 // AppendAuditRecordRequest carries one complete, final mediated-item record.

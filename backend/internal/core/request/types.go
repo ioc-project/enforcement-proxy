@@ -45,18 +45,21 @@ type CapturedForm struct {
 	FabricOriginAttestation string
 }
 type Record struct {
-	ID                  string
-	RecordedAt          time.Time
-	TraceID             string
-	MediationItemID     string
-	EpisodeURN          string
-	MASID               string
-	SourceAgentID       string
-	DestinationAgentID  string
-	Protocol            string
-	Route               string
-	ItemKind            string
-	OperatingModel      string
+	ID                 string
+	RecordedAt         time.Time
+	TraceID            string
+	MediationItemID    string
+	EpisodeURN         string
+	MASID              string
+	SourceAgentID      string
+	DestinationAgentID string
+	Protocol           string
+	Route              string
+	ItemKind           string
+	OperatingModel     string
+	// Extra is the normalized registered enforcement metadata submitted to CF,
+	// retained as proxy-local evidence for the mediated item.
+	Extra               map[string]string
 	SubmittedForm       CapturedForm
 	ModifiedForm        *CapturedForm
 	InjectedForms       []CapturedForm
