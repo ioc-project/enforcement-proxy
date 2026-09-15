@@ -3,6 +3,7 @@ package mediation
 import (
 	"context"
 	"errors"
+	"reflect"
 	"regexp"
 	"testing"
 
@@ -40,7 +41,7 @@ func (s *memoryStore) Create(_ context.Context, r req.Record) error {
 
 func input() Input {
 	return Input{
-		Metadata: Metadata{MASID: "mas", SourceAgentID: "source", DestinationAgentID: "destination", Protocol: "http", Route: "/v1/chat", ItemKind: "http", OperatingModel: "black-box"},
+		Metadata: Metadata{MASID: "mas", SourceAgentID: "source", DestinationAgentID: "destination", Protocol: "http", Route: "/v1/chat", ItemKind: "http", OperatingModel: "black-box", Transport: cf.TransportHTTP},
 		TraceID:  "0123456789abcdef0123456789abcdef", ContentType: "application/json", Body: []byte(`{"message":"hello"}`),
 	}
 }
@@ -52,7 +53,7 @@ func TestMediateAllowAppendsOnlyAfterUpstreamCompletes(t *testing.T) {
 	if err != nil || !d.Allow {
 		t.Fatalf("decision=%#v err=%v", d, err)
 	}
-	if client.got != (cf.Request{MASID: "mas", SourceAgentID: "source", DestinationAgentID: "destination", TraceID: input().TraceID}) {
+	if !reflect.DeepEqual(client.got, cf.Request{MASID: "mas", SourceAgentID: "source", DestinationAgentID: "destination", TraceID: input().TraceID, Extra: map[string]string{cf.KeyTransport: cf.TransportHTTP}}) {
 		t.Fatalf("CF request=%#v", client.got)
 	}
 	if len(store.records) != 0 {
@@ -156,7 +157,7 @@ func TestMediateCFIsAlwaysCalledRegardlessOfStoreErrors(t *testing.T) {
 	if err := (Service{Store: store}).CompleteUpstream(context.Background(), d.Record); err == nil {
 		t.Fatal("expected final audit error")
 	}
-	if client.got == (cf.Request{}) {
+	if reflect.DeepEqual(client.got, cf.Request{}) {
 		t.Fatalf("CF was not called")
 	}
 }

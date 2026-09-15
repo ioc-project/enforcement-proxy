@@ -26,6 +26,33 @@ type Store interface {
 type Metadata struct {
 	MASID, SourceAgentID, DestinationAgentID  string
 	Protocol, Route, ItemKind, OperatingModel string
+	// Transport is the registered ioc.transport value for the carrier this item
+	// arrived on. Required on every submit from every flavor (ADR 0031).
+	Transport string
+	// Extra carries any further registered keys the adapter resolves, such as
+	// SLIM addressing. Keys not in the contract registry are refused by the CF
+	// client rather than dropped.
+	Extra map[string]string
+}
+
+// enforcementExtra builds the registered `extra` envelope for the submit.
+// Adapter-supplied keys are merged first so the transport discriminator the
+// core owns cannot be overridden by one. Empty values are omitted: a key
+// present but blank tells a CE less than an absent one.
+func (m Metadata) enforcementExtra() map[string]string {
+	extra := make(map[string]string, len(m.Extra)+1)
+	for key, value := range m.Extra {
+		if value != "" {
+			extra[key] = value
+		}
+	}
+	if m.Transport != "" {
+		extra[cf.KeyTransport] = m.Transport
+	}
+	if len(extra) == 0 {
+		return nil
+	}
+	return extra
 }
 
 type Input struct {
@@ -84,7 +111,7 @@ func (s Service) Mediate(ctx context.Context, in Input) (Decision, error) {
 		AppliedOutcome:      req.OutcomeUnspecified,
 		UpstreamInvocation:  req.UpstreamNotCalled,
 	}
-	action, err := s.CF.GetDisposition(ctx, cf.Request{MASID: in.Metadata.MASID, SourceAgentID: in.Metadata.SourceAgentID, DestinationAgentID: in.Metadata.DestinationAgentID, TraceID: in.TraceID})
+	action, err := s.CF.GetDisposition(ctx, cf.Request{MASID: in.Metadata.MASID, SourceAgentID: in.Metadata.SourceAgentID, DestinationAgentID: in.Metadata.DestinationAgentID, TraceID: in.TraceID, Extra: in.Metadata.enforcementExtra()})
 	if err != nil {
 		if errors.Is(err, cf.ErrUnsupportedAction) {
 			return s.unsupported(record, err)

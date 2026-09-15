@@ -3,6 +3,7 @@ package enforcement
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
@@ -32,7 +33,7 @@ func TestGetDispositionReturnsOnlyAllowOrBlock(t *testing.T) {
 			if err != nil || got != action {
 				t.Fatalf("action=%q err=%v", got, err)
 			}
-			if client.got != (cf.Request{MASID: "mas", SourceAgentID: "source", DestinationAgentID: "destination", TraceID: "trace"}) {
+			if !reflect.DeepEqual(client.got, cf.Request{MASID: "mas", SourceAgentID: "source", DestinationAgentID: "destination", TraceID: "trace"}) {
 				t.Fatalf("CF request=%#v", client.got)
 			}
 		})

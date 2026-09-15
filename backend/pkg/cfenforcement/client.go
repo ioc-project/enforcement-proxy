@@ -19,7 +19,18 @@ import (
 
 var ErrUnsupportedAction = errors.New("cf enforcement: unsupported disposition action")
 
-type Request struct{ MASID, SourceAgentID, DestinationAgentID, TraceID string }
+// ErrUnregisteredExtraKey reports an `extra` key the contract registry does
+// not allocate. Per ADR 0031 an unregistered key is a defect, so it fails the
+// submit rather than reaching CF as an untyped side channel.
+var ErrUnregisteredExtraKey = errors.New("cf enforcement: unregistered extra key")
+
+type Request struct {
+	MASID, SourceAgentID, DestinationAgentID, TraceID string
+	// Extra carries registered keys from the Enforcement contract's key
+	// registry (ADR 0031): the transport discriminator, the item kind, SLIM
+	// addressing, and the L9 episode URN. See registry.go.
+	Extra map[string]string
+}
 type Client interface {
 	GetDisposition(context.Context, Request) (req.Action, error)
 	Close() error
@@ -109,9 +120,13 @@ func (c *retryingClient) Close() error {
 }
 
 func (c *client) GetDisposition(ctx context.Context, r Request) (req.Action, error) {
+	extra, err := validateExtra(r.Extra)
+	if err != nil {
+		return req.ActionUnspecified, err
+	}
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
-	response, err := c.rpc.GetDisposition(ctx, &cfpb.GetDispositionRequest{Payload: &cfpb.GetDispositionPayload{MasId: r.MASID, SourceAgentId: r.SourceAgentID, DestinationAgentId: r.DestinationAgentID, TraceId: r.TraceID}})
+	response, err := c.rpc.GetDisposition(ctx, &cfpb.GetDispositionRequest{Extra: extra, Payload: &cfpb.GetDispositionPayload{MasId: r.MASID, SourceAgentId: r.SourceAgentID, DestinationAgentId: r.DestinationAgentID, TraceId: r.TraceID}})
 	if err != nil {
 		return req.ActionUnspecified, fmt.Errorf("cf enforcement: get disposition: %w", err)
 	}

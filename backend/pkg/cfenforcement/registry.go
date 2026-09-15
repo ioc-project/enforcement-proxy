@@ -1,0 +1,78 @@
+package cfenforcement
+
+import "fmt"
+
+// The registered keys of the Enforcement contract's `extra` envelope.
+//
+// The envelope shipped as a generic map<string,string>; the registry that keeps
+// it from becoming an untyped side channel lives in
+// docs/specs/enforcement-contract.md and is governed by ADR 0031. Two rules from
+// that decision are enforced here rather than left to review:
+//
+//   - An unregistered key is a defect. Extra is built by this repository's own
+//     code, never from external input, so an unrecognized key can only be a
+//     programming error and is refused loudly rather than dropped silently.
+//   - Values carry addressing and provenance, never content. ADR 0011 keeps the
+//     submit reference-only, and this envelope is not a loophole in it.
+const (
+	KeyTransport       = "ioc.transport"
+	KeyItemKind        = "ioc.item.kind"
+	KeySLIMSource      = "ioc.slim.source"
+	KeySLIMDestination = "ioc.slim.destination"
+	KeySLIMSessionID   = "ioc.slim.session_id"
+	KeySLIMChannel     = "ioc.slim.channel"
+	KeyL9EpisodeURN    = "ioc.l9.episode_urn"
+)
+
+// Registered values for KeyTransport. It is required on every submit from every
+// flavor: a discriminator sent only when it is "slim" does not discriminate,
+// because a CE cannot then tell HTTP from a SLIM adapter that forgot to set it.
+const (
+	TransportHTTP = "http"
+	TransportSLIM = "slim"
+)
+
+// Registered values for KeyItemKind.
+//
+// Note that these are NOT the vocabulary the Envoy route table's item_kind
+// field currently carries: it is deployment-supplied free text validated only
+// for non-emptiness, and the one shipped sample sets it to "http". Deriving
+// KeyItemKind from that field would send CEs a transport name where the
+// registry promises an item kind, so adapters set this key explicitly until
+// the route-table vocabulary is settled.
+const (
+	ItemKindL9Message = "l9_message"
+	ItemKindToolCall  = "tool_call"
+)
+
+var registeredKeys = map[string]struct{}{
+	KeyTransport:       {},
+	KeyItemKind:        {},
+	KeySLIMSource:      {},
+	KeySLIMDestination: {},
+	KeySLIMSessionID:   {},
+	KeySLIMChannel:     {},
+	KeyL9EpisodeURN:    {},
+}
+
+// IsRegisteredKey reports whether key appears in the enforcement contract's key
+// registry.
+func IsRegisteredKey(key string) bool {
+	_, ok := registeredKeys[key]
+	return ok
+}
+
+// validateExtra refuses an envelope carrying a key the registry does not
+// allocate. It returns the map unchanged so the caller can pass it straight to
+// the wire; a nil or empty envelope is valid and stays nil.
+func validateExtra(extra map[string]string) (map[string]string, error) {
+	if len(extra) == 0 {
+		return nil, nil
+	}
+	for key := range extra {
+		if !IsRegisteredKey(key) {
+			return nil, fmt.Errorf("%w: %q", ErrUnregisteredExtraKey, key)
+		}
+	}
+	return extra, nil
+}
