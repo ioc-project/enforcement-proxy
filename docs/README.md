@@ -47,7 +47,6 @@ roadmap, and team assignments. It runs on pull requests and `main` whenever thos
 | [`glossary.md`](glossary.md) | Source definitions, one `##` heading per term. **Start here if a term is unfamiliar.** |
 | [`decisions/`](decisions/README.md) | Numbered ADRs, **and the hand-maintained index of them** — the authoritative decision record. `decision-log.md` is a generated view over this plus Beads. |
 | [`specs/`](specs/README.md) | Behavioural specs: mediated paths, the disposition loop, the audit record, the API tiers, and the two CF contracts — Enforcement (`ioc.cf.enforcement.v1`) and Tracing (`ioc.cf.tracing.v1`). |
-| [`demos/`](demos/README.md) | Demonstration scenarios — what is shown on the day, in what order, and the coverage boundary that must be narrated alongside it. A scenario's shape is settled in an ADR; these hold the form it takes. |
 
 ## Related sources of truth
 
