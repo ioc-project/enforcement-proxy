@@ -109,14 +109,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@d1031067263f94b142dd6c0ce24c5eb9d02d52a0
-        with:
-          toolchain: 1.91.1
-          targets: wasm32-unknown-unknown
+      - name: Install Rust toolchain
+        run: rustup toolchain install 1.91.1 --profile minimal --target wasm32-unknown-unknown
       - name: Test Rust extension
-        run: cargo test --manifest-path wasm/Cargo.toml --locked
+        run: cargo +1.91.1 test --manifest-path wasm/Cargo.toml --locked
       - name: Build Proxy-Wasm artefact
-        run: cargo build --manifest-path wasm/Cargo.toml --locked --release --target wasm32-unknown-unknown
+        run: cargo +1.91.1 build --manifest-path wasm/Cargo.toml --locked --release --target wasm32-unknown-unknown
 
   docker-build:
     name: Container build
