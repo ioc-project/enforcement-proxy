@@ -104,7 +104,7 @@ not be read as an accepted CF contract field until CF agrees to it.
 
 ```
 {
-  "extra":   { str: str },   // SHIPPED as map<string,string>, comment "TBD"; registry does NOT exist
+  "extra":   { str: str },   // SHIPPED as map<string,string>, comment "TBD"; registry written 2026-09-15 (0031)
   "payload": {
     "workspace_id":         UUID4,             // NOT SHIPPED — absent from CF's payload
     "mas_id":               UUID4,             // shipped
@@ -218,8 +218,14 @@ number would fail ambiguously. Both forms need an explicit unknown-action rule a
 costs nothing extra. The deferred **semantics** — replacement versus patch for `modify`, attribution
 for an injected message — stay with `-2my.8` and are not answered here.
 
-### The `extra` envelope *(`-2my.7` — the **form landed**; the registry did not)*
+### The `extra` envelope *(`-2my.7` — the form landed 2026-08-21; the **registry follows below**, 2026-09-15)*
 
+> **Resolved 2026-09-15 by [decision 0031](../decisions/0031-slim-addressing-travels-as-registered-extra-keys.md).**
+> The registry below now exists, so the note that follows is retained as the record of the gap
+> rather than a live one. 0031 chose the envelope deliberately over first-class typed fields for
+> the transport discriminator and SLIM addressing (`-02j.5`), which makes this registry a
+> **precondition of that decision rather than a follow-up to it**.
+>
 > **Half of this proposal shipped, and it is the wrong half to have landed alone.** CF's published
 > proto carries `map<string, string> extra = 1` with the comment *"Extra metadata envelope (TBD)"* —
 > the generic map, exactly as proposed. **The key registry does not exist.** So the envelope is on the
@@ -246,8 +252,41 @@ optional:
 3. **How a CE MUST treat an unknown key** — ignore it. A CE may not infer meaning from an
    unrecognised key, and must not fail the item because of one.
 
-Until those three exist, the envelope is unspecified rather than flexible. Tracked as the remaining
-work on `-2my.7`.
+Those three now exist, and they are the table below.
+
+#### The key registry
+
+**Where it lives and who owns it:** this file, in this repository, changed by pull request.
+**Who may allocate a key:** allocation is a pull request against this table. **An unregistered key is
+a defect** — a proxy that sends one and a CE that allocates one unilaterally are both wrong.
+**How a CE must treat an unknown key:** a CE **MUST ignore** an unrecognised key. It may not infer
+meaning from one, and it must not fail the item because of one. That rule is what makes this table
+additive rather than a version both sides must move in lockstep.
+
+Two constraints on values, both from
+[decision 0031](../decisions/0031-slim-addressing-travels-as-registered-extra-keys.md):
+
+- **Addressing and provenance, never content.** [Decision 0011](../decisions/0011-enforcement-submit-is-reference-only-blocking-and-proto-first.md)
+  settled that the submit is reference-only and CF resolves content from what it has already ingested.
+  A key whose value carries a message body, tool arguments, or any part of the payload is a defect,
+  not an extension. **`extra` is not a loophole in 0011.**
+- **A flat string with a stated grammar.** Nesting a JSON document inside a value is forbidden: it
+  re-creates the untyped side channel one level down, where this table cannot see it.
+
+| Key | Owner | Meaning | Value grammar | Status |
+|---|---|---|---|---|
+| `ioc.transport` | Enforcement Proxy | Which transport the mediated item arrived on. **Required on every submit, from every flavor** — a discriminator sent only when it is `slim` does not discriminate, because a CE cannot then tell HTTP from a SLIM adapter that forgot it | `http` \| `slim` | Allocated — 0031 |
+| `ioc.item.kind` | Enforcement Proxy | Whether the item is an agent-to-agent message or a tool call — the distinction the HTTP-shaped payload cannot express | `l9_message` \| `tool_call` | Allocated — 0031 |
+| `ioc.slim.source` | Enforcement Proxy | Source SLIM name triple | `<org>/<namespace>/<app>` | Allocated — 0031; present when `ioc.transport=slim` |
+| `ioc.slim.destination` | Enforcement Proxy | Destination SLIM name triple **as addressed by the caller** — the governed name, not the AgentBridge's own. A CE reasoning about reach needs to know who the caller meant to talk to, not that the relay answered | `<org>/<namespace>/<app>` | Allocated — 0031; present when `ioc.transport=slim` |
+| `ioc.slim.session_id` | Enforcement Proxy | Identity of the terminated caller-side SLIM session | opaque string | Allocated — 0031; present when `ioc.transport=slim` |
+| `ioc.slim.channel` | Enforcement Proxy | Group channel name, for group traffic | `<org>/<namespace>/<channel>` | Allocated — 0031; **not populated in December** — the bar is point-to-point and SLIMRPC only (`-02j.2`) |
+| `ioc.l9.episode_urn` | Enforcement Proxy | The L9 `message.episode` URN, the correlation key an episode-reasoning CE needs | L9 episode URN | Allocated — 0031; present where the payload is L9 |
+
+**When typed fields arrive, these rows migrate.** 0031 keeps first-class fields as the target and
+turns them into a change request against CF's published `v1` rather than a blocker. If CF extends
+`v1` or opens a `v2`, each key moves to a field and its row here becomes *superseded by field N*. The
+migration is mechanical precisely because every grammar above is stated.
 
 **Timeout: TBD, and it budgets the whole CF round-trip.** CASA's verdict latency is the input we can
 get a number for, but since
@@ -272,11 +311,11 @@ distinction matters because it changes who is blocked on whom.
 |---|---|---|
 | Named-but-forbidden `MODIFY` / `INJECT` | `-2my.5` | **Landed** as proposed. Only the reserved `content` slot remains (commented out, so not reserved) |
 | The `extra` envelope's *form* | `-2my.7` | **Landed** as `map<string,string>` |
-| The `extra` **key registry** | `-2my.7` | **Ours alone** — three items, no CF agreement needed, writable today |
+| The `extra` **key registry** | `-2my.7` | **Written 2026-09-15** by [0031](../decisions/0031-slim-addressing-travels-as-registered-extra-keys.md) — see the table above. Closes the bead |
 | `workspace_id` | `-2ex` | **Absent** from the shipped payload, despite being agreed 2026-08-12 |
 | `mediation_item_id` | `-2my.3` | **Absent** |
 | Deciding CE's identity | `-2my.1` | **Absent** — the response is `{action, modify}` |
-| Transport discriminator + SLIM addressing | `-02j.5` | **Absent** |
+| Transport discriminator + SLIM addressing | `-02j.5` | **Absent from the payload**, and now **carried as registered `extra` keys** by [0031](../decisions/0031-slim-addressing-travels-as-registered-extra-keys.md). Typed fields stay the target as a change request |
 | `GetInfo` | `-4t7` | **No such RPC.** The question is now whether to ask for one |
 | Ingestion ordering (CF buffers server-side) | `-2my.4` | **Not expressible in the proto** — a server-side behaviour, so still a conversation |
 | The timeout value | `-2my.6` | **Not a proto field** — still a number owed by CF |
@@ -311,16 +350,20 @@ each follows.
   its *aggregate* semantics would be across the CEs behind CF, rather than one CE's disposition kinds
   (0014) — is unchanged but is now conditional on a prior one: **do we ask CF for the RPC at all?**
   `-4t7` is re-pointed accordingly.
-- **The `extra` envelope's key registry**, and it is the one item on this list that **nothing external
-  gates**. The envelope's *form* shipped as a generic `str: str` map (above); the registry that keeps
-  it from becoming an untyped side channel does not exist: where it lives, who may allocate a key, and
-  the MUST-ignore rule for an unrecognised one. All three are files in this repository, so this is
-  **startable work rather than a negotiation** — and it is more urgent now than when the envelope was
-  a proposal, because the map is already on the wire. `-2my.7`.
-- **Transport discriminator and SLIM addressing** (`ioc-scaling-enforcement-proxy-02j.5`). The agreed
-  payload is HTTP-shaped — two agent IDs and a trace ID — with no way to tell an HTTP mediation from
-  a SLIM one, no room for name triples or session identity, and no field distinguishing a tool call
-  from an agent-to-agent message. See [`slim-mediation.md`](slim-mediation.md).
+- ~~**The `extra` envelope's key registry**~~ — **written 2026-09-15**, and it was the one item on this
+  list that nothing external gated. All three owed pieces now exist above: where it lives, who may
+  allocate a key, and the MUST-ignore rule for an unrecognised one.
+  [Decision 0031](../decisions/0031-slim-addressing-travels-as-registered-extra-keys.md) made it a
+  **precondition rather than a follow-up**, by routing the transport discriminator and SLIM addressing
+  through the envelope. Closes `-2my.7`.
+- **Transport discriminator and SLIM addressing** (`ioc-scaling-enforcement-proxy-02j.5`) — **settled
+  2026-09-15 on the envelope, not on the payload.** The published payload is still HTTP-shaped — two
+  agent IDs and a trace ID — with no way to tell an HTTP mediation from a SLIM one, no room for name
+  triples or session identity, and no field distinguishing a tool call from an agent-to-agent message.
+  [Decision 0031](../decisions/0031-slim-addressing-travels-as-registered-extra-keys.md) carries all
+  four as **registered `extra` keys** rather than waiting on a change to a contract CF has already
+  published; first-class fields remain the target and become a change request. This unblocks `-02j.1`
+  and removes one of `-2my.1`'s blockers. See [`slim-mediation.md`](slim-mediation.md).
 
 **Settled 2026-08-28 — the failure posture.** When the timeout expires, CF is unreachable, or the
 reference does not resolve, the proxy applies **fail-closed by default**: it blocks the item and

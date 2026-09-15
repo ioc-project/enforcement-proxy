@@ -6,6 +6,11 @@
 supersedes the native-Rust runtime recorded above. The AgentBridge uses Go and the SLIM bindings;
 the mediation argument and coverage boundary are unchanged.
 
+**Addressing amendment — 2026-09-15:** [0031](0031-slim-addressing-travels-as-registered-extra-keys.md) settles **how** the transport
+discriminator and SLIM addressing called for in this ADR's consequences actually travel: as
+registered keys in the published contract's `extra` map, not as typed fields. The mediation
+argument, the coverage boundary and the December bar are unchanged.
+
 ## Context
 
 Every flavor in [0007](0007-deployment-flavors.md) is HTTP-shaped, and the
