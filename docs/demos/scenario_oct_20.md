@@ -4,13 +4,14 @@
 [decision 0032](../decisions/0032-the-reference-demo-is-a-purpose-built-slim-mas.md) settles. Tracked
 as `ioc-scaling-enforcement-proxy-02j.9`; the December scenario it feeds is `-58t` and `-58t.7`.
 
-**Implementation status.** The local reference harness is tracked in a
-separate implementation change. It is the purpose-built SRE MAS described
-here; the Financial Assistant is a separate presentation surface and is
-deliberately not part of this scenario specification. The harness currently
-implements the allow and block beats. Its compose and Go components validate
-locally; full end-to-end runtime proof remains a required release check, not
-an assumed result.
+**Implementation status.** The local reference harness is implemented in
+[`../../demos/agentbridge-sre`](../../demos/agentbridge-sre/README.md). It is
+the purpose-built SRE MAS described here; the Financial Assistant is a
+separate presentation surface and is deliberately not part of this scenario
+specification. The harness implements all four beats, including the explicit
+fail-closed rehearsal and SHADI containment contrast. Its compose, Go, and UI
+components validate locally; full end-to-end runtime proof remains a required
+release check, not an assumed result.
 
 ## What is demonstrated
 
@@ -71,11 +72,11 @@ no message body crosses to CF. SLIM addressing travels as the registered `extra`
 | 3 | Stop CF, replay beat 1 | Fail-closed denial. Audit record: `APPLIED_OUTCOME_DEGRADED`, `posture=fail_closed trigger=cf_unreachable` |
 | 4 | Remediation agent, inside a `shadi_sandbox`, attempts egress to an external host | The sandbox denies it. **No submitted item, no `Disposition`, no audit record.** The absence is the point |
 
-**Current harness scope.** Beats 1 and 2 are the OpenMic local implementation
-scope. Beat 3 remains the explicit fail-closed rehearsal to run by stopping CF
-after the normal path is proven. Beat 4 remains a containment demonstration;
-the current AgentBridge harness does not start a `shadi_sandbox`, so it must
-not be presented as implemented enforcement evidence.
+**Current harness scope.** All four beats are implemented in the OpenMic local
+harness. Beat 3 stops CF only after the normal path is proven and exercises the
+fail-closed path. Beat 4 runs the egress attempt inside a `shadi_sandbox`; it
+remains a containment demonstration and must not be presented as enforcement
+evidence.
 
 **Beat 2 is the one to get right.** Silent non-delivery is not an acceptable implementation of
 `block` — it is indistinguishable from a network fault. See
@@ -141,8 +142,8 @@ Stated here so it is not discovered during questions.
 | SLIM addressing in the Enforcement request | `-02j.5` | **Closed** — [decision 0031](../decisions/0031-slim-addressing-travels-as-registered-extra-keys.md) |
 | The `extra` key registry | `-2my.7` | **Closed** — [`../specs/enforcement-contract.md`](../specs/enforcement-contract.md) |
 | Go binding toolchain proven | `-02j.1` | **Spiked 2026-09-15** — builds and links on darwin/arm64 |
-| SLIMRPC relay built | `-02j.1` | Not started |
+| SLIMRPC relay built | `-02j.1` | Implemented in the local reference harness |
 | MLS termination security review | `-02j.4` | Open — gates obligation 5 |
-| A Cognition Engine returning the decision | `-58t.3` | Not started |
-| AuditRecord v1 | `-06w.1` | Open |
+| A Cognition Engine returning the decision | `-58t.3` | OpenMic exception implemented with deterministic Fake CE behind the real CFN API |
+| AuditRecord v1 | `-06w.1` | Implemented and exposed through the read-only gateway in the local harness |
 | Venue, design-partner tie, KPI definitions | `-are` | **Open** — 0032 answers only the scenario third |

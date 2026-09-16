@@ -1,0 +1,43 @@
+version: 1
+
+workloads:
+  - name: loan-advisor
+    kind: a2a
+    slimIdentity: ioc/demo/loan-advisor
+    socket: /run/ioc/loan-advisor/gateway.sock
+    public:
+      url: http://demo-slim-observation-gateway:8082
+    agentCard:
+      name: Loan Advisor
+      description: Coordinates credit and fraud specialists for loan assessments.
+      version: 1.0.0
+      inputModes: [text/plain]
+      outputModes: [text/plain]
+  - name: credit-bureau-agent
+    kind: a2a
+    slimIdentity: ioc/demo/credit-bureau-agent
+    socket: /run/ioc/credit-bureau-agent/gateway.sock
+    agentCard:
+      name: Credit Bureau Agent
+      description: Evaluates creditworthiness evidence.
+      version: 1.0.0
+      inputModes: [text/plain]
+      outputModes: [text/plain]
+  - name: fraud-agent
+    kind: a2a
+    slimIdentity: ioc/demo/fraud-agent
+    socket: /run/ioc/fraud-agent/gateway.sock
+    agentCard:
+      name: Fraud Agent
+      description: Evaluates fraud-risk evidence.
+      version: 1.0.0
+      inputModes: [text/plain]
+      outputModes: [text/plain]
+
+routes:
+  - source: loan-advisor
+    protocol: a2a
+    destination: credit-bureau-agent
+  - source: loan-advisor
+    protocol: a2a
+    destination: fraud-agent

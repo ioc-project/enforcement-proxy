@@ -1,7 +1,7 @@
 SHELL := /bin/sh
 BACKEND := backend
 
-.PHONY: build test proto-generate proto-lint docker-build-backend sidecar-build docs-beads-check enforcement-proxy-runtime-up enforcement-proxy-runtime-down enforcement-proxy-runtime-config cf-stack-up cf-stack-down
+.PHONY: build test proto-generate proto-lint docker-build-backend sidecar-build docs-beads-check enforcement-proxy-runtime-up enforcement-proxy-runtime-down enforcement-proxy-runtime-config cf-stack-up cf-stack-down demo-sre-config demo-sre-build demo-sre-up demo-sre-verify demo-sre-cf-stop demo-sre-cf-start demo-sre-reset demo-sre-down demo-financial-config demo-financial-build demo-financial-up demo-financial-verify demo-financial-down
 
 build:
 	cd $(BACKEND) && go build ./...
@@ -45,3 +45,31 @@ cf-stack-down:
 	@test -d ../ioc-scale-cf-deployment || { echo "missing sibling checkout: ../ioc-scale-cf-deployment" >&2; exit 2; }
 	@test -f ../ioc-scale-cf-deployment/.env || { echo "missing CF configuration: ../ioc-scale-cf-deployment/.env" >&2; exit 2; }
 	docker compose --project-directory ../ioc-scale-cf-deployment -f ../ioc-scale-cf-deployment/docker-compose.yml down
+
+demo-sre-config:
+	bash scripts/demo.sh sre config
+demo-sre-build:
+	bash scripts/demo.sh sre build
+demo-sre-up:
+	bash scripts/demo.sh sre up
+demo-sre-verify:
+	bash scripts/demo.sh sre verify
+demo-sre-cf-stop:
+	bash scripts/demo.sh sre cf-stop
+demo-sre-cf-start:
+	bash scripts/demo.sh sre cf-start
+demo-sre-reset:
+	bash scripts/demo.sh sre reset
+demo-sre-down:
+	bash scripts/demo.sh sre down
+
+demo-financial-config:
+	bash scripts/demo.sh financial config
+demo-financial-build:
+	bash scripts/demo.sh financial build
+demo-financial-up:
+	bash scripts/demo.sh financial up
+demo-financial-verify:
+	bash scripts/demo.sh financial verify
+demo-financial-down:
+	bash scripts/demo.sh financial down

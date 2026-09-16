@@ -1,0 +1,247 @@
+services:
+  # The stock CE is excluded so every displayed decision is made by the
+  # deterministic Fake CE registered below.
+  ioc-scale-cf-cognition-engine:
+    profiles: [legacy-ce]
+
+  demo-fake-ce:
+    container_name: ioc-scale-demo-financial-fake-ce
+    platform: ${DEMO_PLATFORM}
+    build:
+      context: ${DEMO_PROXY_ROOT}/demos/shared
+      dockerfile: fake-ce/Dockerfile
+    environment:
+      CFN_URL: http://ioc-scale-cfn-svc:9002
+      ADVERTISED_BASE_URL: http://demo-fake-ce:18000
+    depends_on:
+      ioc-scale-cfn-svc:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, wget, -q, --spider, http://localhost:18000/registration]
+      interval: 2s
+      timeout: 2s
+      retries: 45
+
+  demo-bootstrap:
+    container_name: ioc-scale-demo-financial-bootstrap
+    platform: ${DEMO_PLATFORM}
+    build:
+      context: ${DEMO_PROXY_ROOT}/demos/shared
+      dockerfile: bootstrap/Dockerfile
+    environment:
+      MGMT_URL: http://ioc-scale-cf-mgmt-svc:9000
+      MAS_ID_FILE: /demo-state/mas-id
+    volumes: [demo-state:/demo-state]
+    depends_on:
+      demo-fake-ce:
+        condition: service_healthy
+      ioc-scale-cf-mgmt-svc:
+        condition: service_healthy
+
+  demo-slim-node:
+    container_name: ioc-scale-demo-financial-slim-node
+    image: ghcr.io/agntcy/slim:1.4.0
+    platform: ${DEMO_PLATFORM}
+    entrypoint: [/slim]
+    command: [--config, /config/server-config.yaml]
+    volumes:
+      - ${DEMO_SLIM_ROOT}/deploy/slim/server-config.yaml:/config/server-config.yaml:ro
+
+  postgres:
+    container_name: ioc-scale-demo-financial-postgres
+    image: postgres:17-alpine
+    platform: ${DEMO_PLATFORM}
+    environment:
+      POSTGRES_DB: ioc_enforcement_proxy
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DEMO_AUDIT_DB_PASSWORD:?set DEMO_AUDIT_DB_PASSWORD in demos/financial-assistant/.env}
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U postgres -d ioc_enforcement_proxy]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  controller:
+    container_name: ioc-scale-demo-financial-controller
+    image: ioc-enforcement-proxy-controller:dev
+    platform: ${DEMO_PLATFORM}
+    build:
+      context: ${DEMO_PROXY_ROOT}
+      dockerfile: demos/agentbridge-sre/controller.Dockerfile
+      additional_contexts:
+        cfn_source: ${DEMO_CFN_ROOT}
+    environment:
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_USERNAME: postgres
+      DB_PASSWORD: ${DEMO_AUDIT_DB_PASSWORD:?set DEMO_AUDIT_DB_PASSWORD in demos/financial-assistant/.env}
+      DB_NAME: ioc_enforcement_proxy
+      BFF_GRPC_ADDRESS: :8081
+      BFF_HTTP_ADDRESS: :8082
+      BFF_GRPC_ALLOW_INSECURE_LOCAL: "true"
+    ports: ["18082:8082"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # The AgentBridge's second SLIM endpoint. It translates only after CF has
+  # allowed the request, then reaches the existing Financial Assistant gateway.
+  financial-gateway-relay:
+    container_name: ioc-scale-demo-financial-gateway-relay
+    image: ioc-financial-a2a-adapter:dev
+    platform: ${DEMO_PLATFORM}
+    command: [--mode, gateway-relay]
+    environment:
+      SLIM_NAME: acme/prod/financial-gateway-relay
+      SLIM_URL: http://demo-slim-node:46357
+      SLIM_SHARED_SECRET: ${DEMO_SLIM_SHARED_SECRET:?set DEMO_SLIM_SHARED_SECRET in demos/financial-assistant/.env}
+      FINANCIAL_GATEWAY_URL: http://demo-slim-observation-gateway:8082/
+    depends_on:
+      demo-slim-node:
+        condition: service_started
+
+  demo-agentbridge:
+    container_name: ioc-scale-demo-financial-agentbridge
+    image: ioc-agentbridge:dev
+    platform: ${DEMO_PLATFORM}
+    build:
+      context: ${DEMO_PROXY_ROOT}
+      dockerfile: demos/agentbridge-sre/Dockerfile
+      target: agentbridge
+      additional_contexts:
+        cfn_source: ${DEMO_CFN_ROOT}
+    environment:
+      MAS_ID_FILE: /demo-state/mas-id
+      SLIM_URL: http://demo-slim-node:46357
+      SLIM_BRIDGE: acme/prod/ioc-enforcement-proxy
+      SLIM_SOURCE: acme/prod/financial-ui
+      SLIM_DESTINATION: acme/prod/financial-gateway-relay
+      CF_DESTINATION: financial-advisor
+      SLIM_SHARED_SECRET: ${DEMO_SLIM_SHARED_SECRET:?set DEMO_SLIM_SHARED_SECRET in demos/financial-assistant/.env}
+      CF_ENFORCEMENT_ADDRESS: ioc-scale-cfn-svc:9003
+      CF_ENFORCEMENT_ALLOW_PLAINTEXT: "true"
+      AUDIT_JOURNAL_ADDRESS: controller:8081
+      AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL: "true"
+      MAX_MEDIATED_BODY_BYTES: "65536"
+      AUDIT_CAPTURE_MAX_BYTES: "4096"
+      AUDIT_REDACT_PATTERNS: "[]"
+      ENFORCEMENT_FAILURE_POSTURE: fail_closed
+    volumes: [demo-state:/demo-state:ro]
+    depends_on:
+      demo-bootstrap:
+        condition: service_completed_successfully
+      demo-slim-node:
+        condition: service_started
+
+  financial-a2a-adapter:
+    container_name: ioc-scale-demo-financial-a2a-adapter
+    image: ioc-financial-a2a-adapter:dev
+    platform: ${DEMO_PLATFORM}
+    environment:
+      SLIM_NAME: acme/prod/financial-ui
+      SLIM_BRIDGE: acme/prod/ioc-enforcement-proxy
+      SLIM_URL: http://demo-slim-node:46357
+      CF_DESTINATION: financial-advisor
+      SLIM_SHARED_SECRET: ${DEMO_SLIM_SHARED_SECRET:?set DEMO_SLIM_SHARED_SECRET in demos/financial-assistant/.env}
+      AGENT_PUBLIC_URL: http://localhost:5173/agent/
+    depends_on:
+      demo-agentbridge:
+        condition: service_started
+    healthcheck:
+      test: [CMD-SHELL, "wget -q --spider http://127.0.0.1:8080/healthz"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
+  demo-aggregator:
+    container_name: ioc-scale-demo-financial-aggregator
+    image: ioc-slim-trace-stack:dev
+    platform: ${DEMO_PLATFORM}
+    environment:
+      IOC_TRACE_DB: /data/traces.db
+      IOC_WEB_DIR: /app/web
+    volumes: [demo-trace-data:/data]
+
+  demo-slim-observation-gateway:
+    container_name: ioc-scale-demo-financial-observation-gateway
+    image: ioc-slim-observation-gateway:dev
+    platform: ${DEMO_PLATFORM}
+    environment:
+      IOC_AGGREGATOR_URL: http://demo-aggregator:15083/v1alpha1
+      IOC_CLUSTER_NAME: slim-local
+      IOC_GATEWAY_CONFIG: /config/gateway.yaml
+      IOC_GATEWAY_SPOOL: /data/gateway-spool.db
+      IOC_NAMESPACE: openmic-demo
+      SLIM_LOG_LEVEL: warn
+      SLIM_SHARED_SECRET: ${DEMO_SLIM_SHARED_SECRET:?set DEMO_SLIM_SHARED_SECRET in demos/financial-assistant/.env}
+      SLIM_URL: http://demo-slim-node:46357
+    volumes:
+      - ${DEMO_ROOT}/app/gateway.yaml:/config/gateway.yaml:ro
+      - demo-gateway-spool:/data
+      - demo-loan-socket:/run/ioc/loan-advisor
+      - demo-credit-socket:/run/ioc/credit-bureau-agent
+      - demo-fraud-socket:/run/ioc/fraud-agent
+    networks:
+      default:
+        aliases: [slim-observation-gateway]
+    depends_on:
+      demo-slim-node:
+        condition: service_started
+
+  demo-loan-advisor: &llm-worker
+    container_name: ioc-scale-demo-financial-loan-advisor
+    image: ioc-financial-assistant-shadi-worker:dev
+    platform: ${DEMO_PLATFORM}
+    environment: &llm-worker-env
+      IOC_GATEWAY_SOCKET: /run/ioc/gateway.sock
+      IOC_WORKLOAD_NAME: loan-advisor
+      LLM_API_BASE: ${LLM_API_BASE:?set LLM_API_BASE in demos/financial-assistant/.env}
+      LLM_API_KEY: ${LLM_API_KEY:?set LLM_API_KEY in demos/financial-assistant/.env}
+      LLM_MODEL_ID: ${LLM_MODEL_ID:?set LLM_MODEL_ID in demos/financial-assistant/.env}
+    volumes: [demo-loan-socket:/run/ioc]
+    depends_on:
+      demo-slim-observation-gateway:
+        condition: service_started
+
+  demo-credit-bureau-agent:
+    container_name: ioc-scale-demo-financial-credit-bureau-agent
+    <<: *llm-worker
+    environment:
+      <<: *llm-worker-env
+      IOC_WORKLOAD_NAME: credit-bureau-agent
+    volumes: [demo-credit-socket:/run/ioc]
+
+  demo-fraud-agent:
+    container_name: ioc-scale-demo-financial-fraud-agent
+    <<: *llm-worker
+    environment:
+      <<: *llm-worker-env
+      IOC_WORKLOAD_NAME: fraud-agent
+    volumes: [demo-fraud-socket:/run/ioc]
+
+  demo-chat-ui:
+    container_name: ioc-scale-demo-financial-chat-ui
+    image: ioc-financial-chat-ui:dev
+    platform: ${DEMO_PLATFORM}
+    build:
+      context: ${DEMO_ROOT}/app/chat-ui
+    environment:
+      AGENT_URL: /agent
+    ports: ["5173:80"]
+    depends_on:
+      financial-a2a-adapter:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, wget, --quiet, --spider, http://127.0.0.1/]
+      interval: 5s
+      timeout: 2s
+      start_period: 5s
+      retries: 12
+
+volumes:
+  demo-state:
+  demo-trace-data:
+  demo-gateway-spool:
+  demo-loan-socket:
+  demo-credit-socket:
+  demo-fraud-socket:

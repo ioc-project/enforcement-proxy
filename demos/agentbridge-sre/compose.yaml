@@ -1,0 +1,187 @@
+services:
+  ioc-scale-cf-cognition-engine:
+    profiles: [legacy-ce]
+
+  demo-fake-ce:
+    container_name: ioc-scale-demo-fake-ce
+    platform: ${DEMO_PLATFORM}
+    build:
+      context: ${DEMO_PROXY_ROOT}/demos/shared
+      dockerfile: fake-ce/Dockerfile
+    environment:
+      CFN_URL: http://ioc-scale-cfn-svc:9002
+      ADVERTISED_BASE_URL: http://demo-fake-ce:18000
+    depends_on:
+      ioc-scale-cfn-svc:
+        condition: service_healthy
+
+  demo-bootstrap:
+    container_name: ioc-scale-demo-bootstrap
+    platform: ${DEMO_PLATFORM}
+    build:
+      context: ${DEMO_PROXY_ROOT}/demos/shared
+      dockerfile: bootstrap/Dockerfile
+    environment:
+      MGMT_URL: http://ioc-scale-cf-mgmt-svc:9000
+      MAS_ID_FILE: /demo-state/mas-id
+    volumes: [demo-state:/demo-state]
+    depends_on:
+      demo-fake-ce:
+        condition: service_started
+      ioc-scale-cf-mgmt-svc:
+        condition: service_healthy
+
+  demo-slim-node:
+    container_name: ioc-scale-demo-slim-node
+    image: ghcr.io/agntcy/slim:1.4.0
+    platform: ${DEMO_PLATFORM}
+    entrypoint: [/slim]
+    command: [--config, /config/server-config.yaml]
+    volumes:
+      - ${DEMO_PROXY_ROOT}/demos/shared/slim/server-config.yaml:/config/server-config.yaml:ro
+
+  postgres:
+    container_name: ioc-scale-demo-postgres
+    image: postgres:17-alpine
+    platform: ${DEMO_PLATFORM}
+    environment:
+      POSTGRES_DB: ioc_enforcement_proxy
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DEMO_AUDIT_DB_PASSWORD:?set DEMO_AUDIT_DB_PASSWORD in demos/agentbridge-sre/.env}
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U postgres -d ioc_enforcement_proxy]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  controller:
+    container_name: ioc-scale-demo-controller
+    image: ioc-enforcement-proxy-controller:dev
+    platform: ${DEMO_PLATFORM}
+    build:
+      context: ${DEMO_PROXY_ROOT}
+      dockerfile: demos/agentbridge-sre/controller.Dockerfile
+      additional_contexts:
+        cfn_source: ${DEMO_CFN_ROOT}
+    environment:
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_USERNAME: postgres
+      DB_PASSWORD: ${DEMO_AUDIT_DB_PASSWORD:?set DEMO_AUDIT_DB_PASSWORD in demos/agentbridge-sre/.env}
+      DB_NAME: ioc_enforcement_proxy
+      BFF_GRPC_ADDRESS: :8081
+      BFF_HTTP_ADDRESS: :8082
+      BFF_GRPC_ALLOW_INSECURE_LOCAL: "true"
+    ports: ["18082:8082"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  demo-remediation:
+    container_name: ioc-scale-demo-remediation
+    image: ioc-sre-agent:dev
+    platform: ${DEMO_PLATFORM}
+    build:
+      context: ${DEMO_PROXY_ROOT}
+      dockerfile: demos/agentbridge-sre/Dockerfile
+      target: sre-agent
+      additional_contexts:
+        cfn_source: ${DEMO_CFN_ROOT}
+    command: [--role, remediation]
+    environment:
+      SLIM_NAME: acme/prod/remediation
+      SLIM_URL: http://demo-slim-node:46357
+      SLIM_SHARED_SECRET: ${DEMO_SLIM_SHARED_SECRET:?set DEMO_SLIM_SHARED_SECRET in demos/agentbridge-sre/.env}
+    depends_on:
+      demo-slim-node:
+        condition: service_started
+
+  demo-remediation-sandbox:
+    container_name: ioc-scale-demo-remediation-sandbox
+    image: ioc-sre-agent-shadi:dev
+    platform: ${DEMO_PLATFORM}
+    build:
+      context: ${DEMO_PROXY_ROOT}
+      dockerfile: demos/agentbridge-sre/Dockerfile
+      target: sre-agent-shadi-controller
+      additional_contexts:
+        cfn_source: ${DEMO_CFN_ROOT}
+    command: [--role, containment]
+    environment:
+      CONTAINMENT_LISTEN_ADDRESS: :8081
+      CONTAINMENT_EGRESS_TARGET: ${DEMO_SHADI_EGRESS_TARGET:-example.com:443}
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/healthz', timeout=1)"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  demo-triage-api:
+    container_name: ioc-scale-demo-triage-api
+    image: ioc-sre-agent:dev
+    platform: ${DEMO_PLATFORM}
+    build:
+      context: ${DEMO_PROXY_ROOT}
+      dockerfile: demos/agentbridge-sre/Dockerfile
+      target: sre-agent
+      additional_contexts:
+        cfn_source: ${DEMO_CFN_ROOT}
+    command: [--role, triage-ui]
+    environment:
+      SLIM_NAME: acme/prod/triage
+      A2A_DESTINATION: acme/prod/ioc-enforcement-proxy
+      SLIM_URL: http://demo-slim-node:46357
+      SLIM_SHARED_SECRET: ${DEMO_SLIM_SHARED_SECRET:?set DEMO_SLIM_SHARED_SECRET in demos/agentbridge-sre/.env}
+    depends_on:
+      demo-agentbridge:
+        condition: service_started
+
+  demo-triage-ui:
+    container_name: ioc-scale-demo-triage-ui
+    image: ioc-sre-demo-ui:dev
+    platform: ${DEMO_PLATFORM}
+    build:
+      context: ${DEMO_PROXY_ROOT}/demos/agentbridge-sre/ui
+    ports: ["18090:80"]
+    depends_on:
+      demo-triage-api:
+        condition: service_started
+      demo-remediation-sandbox:
+        condition: service_healthy
+      controller:
+        condition: service_started
+
+  demo-agentbridge:
+    container_name: ioc-scale-demo-agentbridge
+    image: ioc-agentbridge:dev
+    platform: ${DEMO_PLATFORM}
+    build:
+      context: ${DEMO_PROXY_ROOT}
+      dockerfile: demos/agentbridge-sre/Dockerfile
+      target: agentbridge
+      additional_contexts:
+        cfn_source: ${DEMO_CFN_ROOT}
+    environment: &agentbridge-env
+      MAS_ID_FILE: /demo-state/mas-id
+      SLIM_URL: http://demo-slim-node:46357
+      SLIM_BRIDGE: acme/prod/ioc-enforcement-proxy
+      SLIM_SOURCE: acme/prod/triage
+      SLIM_DESTINATION: acme/prod/remediation
+      SLIM_SHARED_SECRET: ${DEMO_SLIM_SHARED_SECRET:?set DEMO_SLIM_SHARED_SECRET in demos/agentbridge-sre/.env}
+      CF_ENFORCEMENT_ADDRESS: ioc-scale-cfn-svc:9003
+      CF_ENFORCEMENT_ALLOW_PLAINTEXT: "true"
+      AUDIT_JOURNAL_ADDRESS: controller:8081
+      AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL: "true"
+      MAX_MEDIATED_BODY_BYTES: "65536"
+      AUDIT_CAPTURE_MAX_BYTES: "4096"
+      AUDIT_REDACT_PATTERNS: "[]"
+      ENFORCEMENT_FAILURE_POSTURE: fail_closed
+    volumes: [demo-state:/demo-state:ro]
+    depends_on:
+      demo-bootstrap:
+        condition: service_completed_successfully
+      demo-slim-node:
+        condition: service_started
+
+volumes:
+  demo-state:
