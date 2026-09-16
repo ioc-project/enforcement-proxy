@@ -67,7 +67,7 @@ def validate_export(errors: list[str]) -> None:
             seen.add(identifier)
         if not record.get("title"):
             fail(errors, f"{path}:{number}: {identifier}: missing title")
-        if record.get("status") not in {"open", "in_progress", "blocked", "closed"}:
+        if record.get("status") not in {"open", "in_progress", "blocked", "closed", "deferred"}:
             fail(errors, f"{path}:{number}: {identifier}: invalid status")
 
 

@@ -245,7 +245,15 @@ six times:
   channel name for group traffic.
 - The **L9 episode URN**, where the payload is L9.
 
-These are inputs to `ioc-scaling-enforcement-proxy-2my.1`, not decisions taken here.
+**Settled 2026-09-15 by [decision 0031](../decisions/0031-slim-addressing-travels-as-registered-extra-keys.md).**
+All four travel as **registered keys in the published contract's `extra` map** — `ioc.transport`,
+`ioc.item.kind`, the `ioc.slim.*` triple keys, and `ioc.l9.episode_urn` — rather than as typed
+fields, because CF has already published `v1` and adding a field to it is a compatibility
+question rather than a drafting one. The registry that governs them, and the rule that a CE
+**MUST ignore** an unrecognised key, live in
+[`enforcement-contract.md`](enforcement-contract.md). First-class fields remain the target as a
+change request. This closes `ioc-scaling-enforcement-proxy-02j.5` and removes one of
+`ioc-scaling-enforcement-proxy-2my.1`'s blockers rather than feeding it.
 
 ## Open
 

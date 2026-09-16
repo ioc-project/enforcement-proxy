@@ -1,4 +1,4 @@
-# 0031 — Enforcement Proxy owns the v1 CFN contract
+# 0033 — Enforcement Proxy owns the v1 CFN contract
 
 **Status:** Accepted — 2026-09-14. Consolidates the proxy-facing contract decisions in
 [0011](0011-enforcement-submit-is-reference-only-blocking-and-proto-first.md),
@@ -53,9 +53,11 @@ from its ingestion and management-plane state. `workspace_id` is not exposed to 
 resolved inside CFN. `mediation_item_id` is not part of v1; item-level correlation remains a future
 extension once CFN accepts the proposal.
 
-The request fields are semantic identifiers, not transport-specific Envoy fields. Action class,
-direction, and transport-specific addressing are resolved from CFN-side context for the v1 scope;
-adding them to the wire is deferred until the L9 and SLIM shapes require it.
+The request fields are semantic identifiers, not transport-specific Envoy fields. `action_class` and
+direction are resolved from CFN-side context for the v1 scope. The registered `extra` keys from
+[ADR 0031](0031-slim-addressing-travels-as-registered-extra-keys.md) carry the transport
+discriminator, item kind, SLIM addressing, and L9 episode URN; adding first-class typed fields for
+them remains deferred.
 
 ### Disposition vocabulary
 
@@ -145,12 +147,11 @@ topology.
 ### Request context and `extra`
 
 For v1, `action_class` and `direction` are derived by CFN from its resolved ingestion and
-management-plane context. They are not added to the proxy request. Transport-specific addressing
-and SLIM discriminators remain outside this wire version.
-
-The `extra` map has no normative keys in v1. CFN and its CEs must not require a key that is not
-defined by this contract; unknown keys are ignored for authorization and may not change the
-disposition. A future key registry requires an additive contract decision.
+management-plane context. They are not added to the proxy request. The registered `extra` keys
+defined by [ADR 0031](0031-slim-addressing-travels-as-registered-extra-keys.md) carry the transport
+discriminator, item kind, SLIM addressing, and L9 episode URN. CFN and its CEs must ignore unknown
+keys for authorization; they may not change the disposition. A future contract may promote
+registered keys to first-class typed fields.
 
 ### Timeout and error semantics
 
@@ -187,7 +188,8 @@ fields or behaviors:
 
 - `mediation_item_id` and the associated ingestion-ordering protocol;
 - content, replacement, patch, and attribution semantics for `MODIFY`/`INJECT`;
-- a registry of `extra` keys beyond the empty/unknown-key-compatible envelope;
+- first-class typed fields for the transport, item kind, SLIM addressing, and L9 episode URN that
+  currently travel as registered `extra` keys;
 - transport-specific discriminators and SLIM addressing;
 - additional CE-chain diagnostic fields beyond `deciding_component_identity` and the v1 denial
   details.

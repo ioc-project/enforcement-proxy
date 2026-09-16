@@ -48,8 +48,12 @@ type Route struct {
 	OperatingModel     string `json:"operating_model"`
 }
 
+// metadata resolves a route to the mediation core's item metadata. Transport is
+// fixed rather than configured: this adapter is the Envoy HTTP filter and only
+// ever mediates HTTP, so the ioc.transport discriminator ADR 0031 requires on
+// every submit is a property of the adapter, not of the deployment's route table.
 func (r Route) metadata() mediation.Metadata {
-	return mediation.Metadata{MASID: r.MASID, SourceAgentID: r.SourceAgentID, DestinationAgentID: r.DestinationAgentID, Protocol: r.Protocol, Route: r.Path, ItemKind: r.ItemKind, OperatingModel: r.OperatingModel}
+	return mediation.Metadata{MASID: r.MASID, SourceAgentID: r.SourceAgentID, DestinationAgentID: r.DestinationAgentID, Protocol: r.Protocol, Route: r.Path, ItemKind: r.ItemKind, OperatingModel: r.OperatingModel, Transport: cf.TransportHTTP}
 }
 
 func ParsePluginReference(raw []byte) (PluginReference, error) {

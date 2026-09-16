@@ -21,7 +21,10 @@ func (s Service) GetDisposition(ctx context.Context, in Request) (req.Action, er
 	if s.Client == nil {
 		return req.ActionUnspecified, errors.New("enforcement: CF client is required")
 	}
-	action, err := s.Client.GetDisposition(ctx, cf.Request(in))
+	// Constructed field by field rather than converted: cf.Request carries the
+	// registered `extra` envelope (ADR 0031) that this wrapper does not model,
+	// so the two structs are no longer convertible.
+	action, err := s.Client.GetDisposition(ctx, cf.Request{MASID: in.MASID, SourceAgentID: in.SourceAgentID, DestinationAgentID: in.DestinationAgentID, TraceID: in.TraceID})
 	if err != nil {
 		if errors.Is(err, cf.ErrUnsupportedAction) {
 			return req.ActionUnspecified, fmt.Errorf("%w: %v", ErrUnsupportedDisposition, err)

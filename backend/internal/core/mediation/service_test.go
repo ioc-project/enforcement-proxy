@@ -3,6 +3,7 @@ package mediation
 import (
 	"context"
 	"errors"
+	"reflect"
 	"regexp"
 	"testing"
 
@@ -40,7 +41,7 @@ func (s *memoryStore) Create(_ context.Context, r req.Record) error {
 
 func input() Input {
 	return Input{
-		Metadata: Metadata{MASID: "mas", SourceAgentID: "source", DestinationAgentID: "destination", Protocol: "http", Route: "/v1/chat", ItemKind: "http", OperatingModel: "black-box"},
+		Metadata: Metadata{MASID: "mas", SourceAgentID: "source", DestinationAgentID: "destination", Protocol: "http", Route: "/v1/chat", ItemKind: "http", OperatingModel: "black-box", Transport: cf.TransportHTTP},
 		TraceID:  "0123456789abcdef0123456789abcdef", ContentType: "application/json", Body: []byte(`{"message":"hello"}`),
 	}
 }
@@ -52,7 +53,7 @@ func TestMediateAllowAppendsOnlyAfterUpstreamCompletes(t *testing.T) {
 	if err != nil || !d.Allow {
 		t.Fatalf("decision=%#v err=%v", d, err)
 	}
-	if client.got != (cf.Request{MASID: "mas", SourceAgentID: "source", DestinationAgentID: "destination", TraceID: input().TraceID}) {
+	if !reflect.DeepEqual(client.got, cf.Request{MASID: "mas", SourceAgentID: "source", DestinationAgentID: "destination", TraceID: input().TraceID, Extra: map[string]string{cf.KeyTransport: cf.TransportHTTP}}) {
 		t.Fatalf("CF request=%#v", client.got)
 	}
 	if len(store.records) != 0 {
@@ -66,6 +67,37 @@ func TestMediateAllowAppendsOnlyAfterUpstreamCompletes(t *testing.T) {
 	}
 	if string(store.records[0].SubmittedForm.Body) != `{"message":"hello"}` {
 		t.Fatalf("capture=%#v", store.records[0].SubmittedForm)
+	}
+}
+
+// A missing audit envelope would make the evidence API unable to prove which
+// SLIM endpoints the proxy submitted to CF.
+func TestMediateRecordsTheNormalizedEnforcementExtra(t *testing.T) {
+	store := &memoryStore{}
+	client := &fakeCF{action: req.ActionAllow}
+	in := input()
+	in.Metadata.Transport = cf.TransportSLIM
+	in.Metadata.Extra = map[string]string{
+		cf.KeySLIMSource:      "acme/prod/triage",
+		cf.KeySLIMDestination: "acme/prod/remediation",
+		cf.KeySLIMSessionID:   "session-42",
+	}
+
+	d, err := (Service{CF: client, Store: store, Capture: CapturePolicy{MaxBytes: 1024}}).Mediate(context.Background(), in)
+	if err != nil || !d.Allow {
+		t.Fatalf("decision=%#v err=%v", d, err)
+	}
+	want := map[string]string{
+		cf.KeyTransport:       cf.TransportSLIM,
+		cf.KeySLIMSource:      "acme/prod/triage",
+		cf.KeySLIMDestination: "acme/prod/remediation",
+		cf.KeySLIMSessionID:   "session-42",
+	}
+	if !reflect.DeepEqual(d.Record.Extra, want) {
+		t.Fatalf("record extra=%#v, want %#v", d.Record.Extra, want)
+	}
+	if !reflect.DeepEqual(client.got.Extra, want) {
+		t.Fatalf("CF extra=%#v, want %#v", client.got.Extra, want)
 	}
 }
 
@@ -156,7 +188,7 @@ func TestMediateCFIsAlwaysCalledRegardlessOfStoreErrors(t *testing.T) {
 	if err := (Service{Store: store}).CompleteUpstream(context.Background(), d.Record); err == nil {
 		t.Fatal("expected final audit error")
 	}
-	if client.got == (cf.Request{}) {
+	if reflect.DeepEqual(client.got, cf.Request{}) {
 		t.Fatalf("CF was not called")
 	}
 }

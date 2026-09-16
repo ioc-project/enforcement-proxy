@@ -5,7 +5,7 @@ The proxy **mediates** in-scope L9 conversations and tool calling, submits each 
 mechanism; the decision belongs to a Cognition Engine
 ([decision 0001](../decisions/0001-mediation-and-disposition-at-the-mas-boundary.md)).
 
-The normative CFN v1 contract is [ADR 0031](../decisions/0031-cfn-enforcement-contract-v1.md) and
+The normative CFN v1 contract is [ADR 0033](../decisions/0033-cfn-enforcement-contract-v1.md) and
 [`enforcement-contract.md`](enforcement-contract.md). This page defines how the proxy applies that
 contract; it does not add local policy decisions.
 
@@ -63,7 +63,7 @@ For every mediated item:
 ([decision 0013](../decisions/0013-allow-block-first-modify-and-inject-deferred.md), 2026-08-12).
 The two rows above therefore describe **future target-state** semantics only. The wire names the
 enum values for forward compatibility, but CFN MUST NOT return them in v1. A proxy receiving either
-value fails explicitly and never downgrades it to `allow` or `block` ([ADR 0031](../decisions/0031-cfn-enforcement-contract-v1.md)).
+value fails explicitly and never downgrades it to `allow` or `block` ([ADR 0033](../decisions/0033-cfn-enforcement-contract-v1.md)).
 
 ## Correctness requirements
 
@@ -127,6 +127,6 @@ not ([0012](../decisions/0012-the-proxy-only-applies-it-never-decides-locally.md
 and the **value** of the no-disposition posture, which is **fail-closed by default**
 ([0020](../decisions/0020-fail-closed-is-the-default-posture.md), 2026-08-28, completing 0012).
 
-Implementations must follow [ADR 0031](../decisions/0031-cfn-enforcement-contract-v1.md) and the
+Implementations must follow [ADR 0033](../decisions/0033-cfn-enforcement-contract-v1.md) and the
 normative closure in [`enforcement-contract.md`](enforcement-contract.md). See
 [`tracing-contract.md`](tracing-contract.md) for the Tracing contract behind step 5.

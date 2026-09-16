@@ -28,7 +28,7 @@ the proxy changed.
 | Applied form | What actually took effect. Equals the submitted form on `allow`; the amended item on `modify`; absent on `block`. |
 | Injected messages | Present on `inject`: each added message, marked as fabric-origin. |
 | Reason | The reason returned with the disposition. `block` and `modify` retain this field; it is optional in v1 while CF's current response carries no reason, and becomes required when CF supplies it. |
-| Decision source | The CE whose verdict CFN selected, or the CFN aggregation component whose policy determined the disposition, **as reported by CFN**. The proxy has no CE-side visibility ([ADR 0015](../decisions/0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md)). The published response carries no such field yet; ADR 0031 requires `deciding_component_identity`. |
+| Decision source | The CE whose verdict CFN selected, or the CFN aggregation component whose policy determined the disposition, **as reported by CFN**. The proxy has no CE-side visibility ([ADR 0015](../decisions/0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md)). The published response carries no such field yet; ADR 0033 requires `deciding_component_identity`. |
 | Operating model | `white-box` or `black-box` — how the trace reached CF ingestion. |
 
 ## Requirements
