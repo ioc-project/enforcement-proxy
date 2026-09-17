@@ -15,7 +15,9 @@ The Enforcement node of the IoC Cognition Fabric: hold an in-scope interaction, 
 The local Compose runtime starts PostgreSQL, controller, Go/Wasm installers, Envoy and a test
 upstream. CF remains external. Start with the [runtime guide](deployments/README.md).
 
-AgentBridge implementation is on a separate demo branch at the reviewed baseline, not main.
+The reusable A2A/SLIM AgentBridge relay lives in `backend/internal/agentbridge` and
+`backend/cmd/ioc-agentbridge`; demo migration remains separate. See the
+[AgentBridge runtime guide](docs/runtime/agentbridge.md) for build, configuration and limits.
 Supervisor, operator/injection, Cilium, SDK and frontend remain targets. No proxy emits content
 or traces to CF ingestion. HTTP route mediation does not imply L9 classification, opaque HTTPS
 visibility or non-bypassability.

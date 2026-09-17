@@ -25,6 +25,7 @@ func TestGetDispositionAgainstConfiguredCF(t *testing.T) {
 	}
 	defer client.Close()
 	action, err := client.GetDisposition(context.Background(), Request{
+		Extra:              map[string]string{KeyTransport: TransportHTTP},
 		MASID:              requiredTestEnv(t, "TEST_CF_ENFORCEMENT_MAS_ID"),
 		SourceAgentID:      requiredTestEnv(t, "TEST_CF_ENFORCEMENT_SOURCE_AGENT_ID"),
 		DestinationAgentID: requiredTestEnv(t, "TEST_CF_ENFORCEMENT_DESTINATION_AGENT_ID"),

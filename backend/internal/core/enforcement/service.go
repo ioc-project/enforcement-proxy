@@ -13,7 +13,10 @@ import (
 
 var ErrUnsupportedDisposition = errors.New("enforcement: disposition is not implemented in v1")
 
-type Request struct{ MASID, SourceAgentID, DestinationAgentID, TraceID string }
+type Request struct {
+	MASID, SourceAgentID, DestinationAgentID, TraceID string
+	Extra                                             map[string]string
+}
 
 type Service struct{ Client cf.Client }
 
@@ -21,10 +24,7 @@ func (s Service) GetDisposition(ctx context.Context, in Request) (req.Action, er
 	if s.Client == nil {
 		return req.ActionUnspecified, errors.New("enforcement: CF client is required")
 	}
-	// Constructed field by field rather than converted: cf.Request carries the
-	// registered `extra` envelope (ADR 0031) that this wrapper does not model,
-	// so the two structs are no longer convertible.
-	action, err := s.Client.GetDisposition(ctx, cf.Request{MASID: in.MASID, SourceAgentID: in.SourceAgentID, DestinationAgentID: in.DestinationAgentID, TraceID: in.TraceID})
+	action, err := s.Client.GetDisposition(ctx, cf.Request{MASID: in.MASID, SourceAgentID: in.SourceAgentID, DestinationAgentID: in.DestinationAgentID, TraceID: in.TraceID, Extra: in.Extra})
 	if err != nil {
 		if errors.Is(err, cf.ErrUnsupportedAction) {
 			return req.ActionUnspecified, fmt.Errorf("%w: %v", ErrUnsupportedDisposition, err)

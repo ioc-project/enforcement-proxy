@@ -1,6 +1,12 @@
 package cfenforcement
 
-import "fmt"
+import (
+	"errors"
+	"fmt"
+	"net/url"
+	"strings"
+	"unicode"
+)
 
 // The registered keys of the Enforcement contract's `extra` envelope.
 //
@@ -62,17 +68,64 @@ func IsRegisteredKey(key string) bool {
 	return ok
 }
 
-// validateExtra refuses an envelope carrying a key the registry does not
-// allocate. It returns the map unchanged so the caller can pass it straight to
-// the wire; a nil or empty envelope is valid and stays nil.
+// ErrInvalidExtra reports missing or malformed registered metadata.
+var ErrInvalidExtra = errors.New("cf enforcement: invalid extra metadata")
+
+// validateExtra checks the registry grammar before any request reaches CF.
+// Authentication and matching names to actual sessions remain adapter duties.
 func validateExtra(extra map[string]string) (map[string]string, error) {
-	if len(extra) == 0 {
-		return nil, nil
-	}
 	for key := range extra {
 		if !IsRegisteredKey(key) {
 			return nil, fmt.Errorf("%w: %q", ErrUnregisteredExtraKey, key)
 		}
 	}
+	invalid := func(key string) (map[string]string, error) {
+		return nil, fmt.Errorf("%w: %s", ErrInvalidExtra, key)
+	}
+	transport := extra[KeyTransport]
+	if transport != TransportHTTP && transport != TransportSLIM {
+		return invalid(KeyTransport)
+	}
+	for key, value := range extra {
+		switch key {
+		case KeyItemKind:
+			if value != ItemKindL9Message && value != ItemKindToolCall {
+				return invalid(key)
+			}
+		case KeySLIMSource, KeySLIMDestination, KeySLIMChannel:
+			if transport != TransportSLIM || !validSLIMName(value) {
+				return invalid(key)
+			}
+		case KeySLIMSessionID:
+			if transport != TransportSLIM || strings.TrimSpace(value) == "" || strings.ContainsFunc(value, unicode.IsControl) {
+				return invalid(key)
+			}
+		case KeyL9EpisodeURN:
+			u, err := url.Parse(value)
+			if err != nil || u.Scheme != "urn" || !strings.HasPrefix(u.Opaque, "l9:") || len(u.Opaque) <= len("l9:") || u.RawQuery != "" || u.Fragment != "" || strings.ContainsFunc(value, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
+				return invalid(key)
+			}
+		}
+	}
+	if transport == TransportSLIM {
+		for _, key := range []string{KeySLIMSource, KeySLIMDestination, KeySLIMSessionID} {
+			if extra[key] == "" {
+				return invalid(key)
+			}
+		}
+	}
 	return extra, nil
+}
+
+func validSLIMName(value string) bool {
+	parts := strings.Split(value, "/")
+	if len(parts) != 3 {
+		return false
+	}
+	for _, part := range parts {
+		if part == "" || strings.ContainsAny(part, "*?#") || strings.ContainsFunc(part, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
+			return false
+		}
+	}
+	return true
 }

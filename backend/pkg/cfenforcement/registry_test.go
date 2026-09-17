@@ -43,16 +43,6 @@ func TestUnregisteredExtraKeyIsRefusedNotDropped(t *testing.T) {
 	}
 }
 
-func TestEmptyExtraStaysNilOnTheWire(t *testing.T) {
-	rpc := &fakeRPC{response: &cfpb.GetDispositionResponse{Action: cfpb.GetDispositionResponse_ACTION_ALLOW}}
-	if _, err := NewForClient(rpc, 0).GetDisposition(context.Background(), Request{Extra: map[string]string{}}); err != nil {
-		t.Fatalf("err=%v", err)
-	}
-	if rpc.got.GetExtra() != nil {
-		t.Fatalf("extra=%#v, want nil", rpc.got.GetExtra())
-	}
-}
-
 func TestIsRegisteredKey(t *testing.T) {
 	for _, key := range []string{KeyTransport, KeyItemKind, KeySLIMSource, KeySLIMDestination, KeySLIMSessionID, KeySLIMChannel, KeyL9EpisodeURN} {
 		if !IsRegisteredKey(key) {
@@ -62,6 +52,71 @@ func TestIsRegisteredKey(t *testing.T) {
 	for _, key := range []string{"", "transport", "ioc.transport.extra", "ioc.slim.source "} {
 		if IsRegisteredKey(key) {
 			t.Fatalf("%q should not be registered", key)
+		}
+	}
+}
+
+func TestInvalidExtraNeverReachesCF(t *testing.T) {
+	valid := func() map[string]string {
+		return map[string]string{KeyTransport: TransportSLIM, KeySLIMSource: "org/ns/source", KeySLIMDestination: "org/ns/target", KeySLIMSessionID: "session"}
+	}
+	cases := []map[string]string{nil, {}, {KeyTransport: ""}, {KeyTransport: "grpc"}, {KeyTransport: TransportHTTP, KeyItemKind: "http"}, {KeyTransport: TransportHTTP, KeyL9EpisodeURN: "https://example.com"}}
+	for _, key := range []string{KeySLIMSource, KeySLIMDestination, KeySLIMSessionID} {
+		missing := valid()
+		delete(missing, key)
+		cases = append(cases, missing)
+		empty := valid()
+		empty[key] = " "
+		cases = append(cases, empty)
+	}
+	for _, name := range []string{"target", "org//target", "org/ns/*", "org/ns/a b", "org/ns/target/extra"} {
+		extra := valid()
+		extra[KeySLIMDestination] = name
+		cases = append(cases, extra)
+	}
+	for _, key := range []string{KeySLIMSource, KeySLIMDestination, KeySLIMSessionID, KeySLIMChannel} {
+		extra := map[string]string{KeyTransport: TransportHTTP, key: "org/ns/value"}
+		cases = append(cases, extra)
+	}
+	for _, value := range []string{"", "urn:l9:", "urn:other:value", "urn:l9:a b", "urn:l9:episode:abc#fragment"} {
+		extra := valid()
+		extra[KeyL9EpisodeURN] = value
+		cases = append(cases, extra)
+	}
+	for i, extra := range cases {
+		rpc := &fakeRPC{}
+		if _, err := NewForClient(rpc, 0).GetDisposition(context.Background(), Request{Extra: extra}); !errors.Is(err, ErrInvalidExtra) {
+			t.Fatalf("case %d: %v", i, err)
+		}
+		if rpc.got != nil {
+			t.Fatalf("case %d reached CF", i)
+		}
+	}
+}
+
+func TestRetryingClientValidatesBeforeDial(t *testing.T) {
+	c := &retryingClient{dial: func(context.Context, Config) (Client, error) {
+		t.Fatal("invalid metadata caused a dial")
+		return nil, nil
+	}}
+	if _, err := c.GetDisposition(context.Background(), Request{}); !errors.Is(err, ErrInvalidExtra) {
+		t.Fatalf("error=%v", err)
+	}
+}
+
+func TestOptionalRegisteredValues(t *testing.T) {
+	for _, kind := range []string{ItemKindL9Message, ItemKindToolCall} {
+		rpc := &fakeRPC{response: &cfpb.GetDispositionResponse{Action: cfpb.GetDispositionResponse_ACTION_ALLOW}}
+		extra := map[string]string{KeyTransport: TransportHTTP, KeyItemKind: kind}
+		if _, err := NewForClient(rpc, 0).GetDisposition(context.Background(), Request{Extra: extra}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, channel := range []string{"org/ns/channel", "invalid"} {
+		extra := map[string]string{KeyTransport: TransportSLIM, KeySLIMSource: "org/ns/source", KeySLIMDestination: "org/ns/target", KeySLIMSessionID: "s", KeySLIMChannel: channel}
+		_, err := validateExtra(extra)
+		if (err == nil) != (channel == "org/ns/channel") {
+			t.Fatalf("channel %q: %v", channel, err)
 		}
 	}
 }

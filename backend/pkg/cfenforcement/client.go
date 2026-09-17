@@ -93,6 +93,9 @@ func NewRetryingClient(config Config) Client {
 }
 
 func (c *retryingClient) GetDisposition(ctx context.Context, r Request) (req.Action, error) {
+	if _, err := validateExtra(r.Extra); err != nil {
+		return req.ActionUnspecified, err
+	}
 	c.mu.Lock()
 	client := c.client
 	if client == nil {
