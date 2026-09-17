@@ -45,7 +45,7 @@ services:
     entrypoint: [/slim]
     command: [--config, /config/server-config.yaml]
     volumes:
-      - ${DEMO_SLIM_ROOT}/deploy/slim/server-config.yaml:/config/server-config.yaml:ro
+      - ${DEMO_PROXY_ROOT}/demos/shared/slim/server-config.yaml:/config/server-config.yaml:ro
 
   postgres:
     container_name: ioc-scale-demo-financial-postgres
@@ -94,30 +94,31 @@ services:
     environment:
       SLIM_NAME: acme/prod/financial-gateway-relay
       SLIM_URL: http://demo-slim-node:46357
-      SLIM_SHARED_SECRET: ${DEMO_SLIM_SHARED_SECRET:?set DEMO_SLIM_SHARED_SECRET in demos/financial-assistant/.env}
+      SLIM_SHARED_SECRET: ${DEMO_SLIM_DESTINATION_SECRET:?set DEMO_SLIM_DESTINATION_SECRET in demos/financial-assistant/.env}
       FINANCIAL_GATEWAY_URL: http://demo-slim-observation-gateway:8082/
     depends_on:
       demo-slim-node:
         condition: service_started
 
-  demo-agentbridge:
+  demo-agentbridge: &agentbridge
     container_name: ioc-scale-demo-financial-agentbridge
-    image: ioc-agentbridge:dev
+    image: ioc-enforcement-proxy-agentbridge:dev
     platform: ${DEMO_PLATFORM}
     build:
       context: ${DEMO_PROXY_ROOT}
-      dockerfile: demos/agentbridge-sre/Dockerfile
-      target: agentbridge
-      additional_contexts:
-        cfn_source: ${DEMO_CFN_ROOT}
-    environment:
+      dockerfile: deployments/docker/Dockerfile.ioc-agentbridge
+      secrets: [github_token]
+    environment: &agentbridge-env
       MAS_ID_FILE: /demo-state/mas-id
       SLIM_URL: http://demo-slim-node:46357
       SLIM_BRIDGE: acme/prod/ioc-enforcement-proxy
       SLIM_SOURCE: acme/prod/financial-ui
       SLIM_DESTINATION: acme/prod/financial-gateway-relay
-      CF_DESTINATION: financial-advisor
-      SLIM_SHARED_SECRET: ${DEMO_SLIM_SHARED_SECRET:?set DEMO_SLIM_SHARED_SECRET in demos/financial-assistant/.env}
+      CF_DESTINATION_AGENT_ID: financial-advisor
+      SLIM_SOURCE_SECRET_FILE: /run/secrets/slim_source
+      SLIM_DESTINATION_SECRET_FILE: /run/secrets/slim_destination
+      SLIM_ALLOW_PLAINTEXT: "true"
+      SLIM_REQUIRE_MLS: "false"
       CF_ENFORCEMENT_ADDRESS: ioc-scale-cfn-svc:9003
       CF_ENFORCEMENT_ALLOW_PLAINTEXT: "true"
       AUDIT_JOURNAL_ADDRESS: controller:8081
@@ -126,12 +127,21 @@ services:
       AUDIT_CAPTURE_MAX_BYTES: "4096"
       AUDIT_REDACT_PATTERNS: "[]"
       ENFORCEMENT_FAILURE_POSTURE: fail_closed
+    secrets: [slim_source, slim_destination]
     volumes: [demo-state:/demo-state:ro]
     depends_on:
       demo-bootstrap:
         condition: service_completed_successfully
       demo-slim-node:
         condition: service_started
+
+  demo-agentbridge-restricted:
+    <<: *agentbridge
+    container_name: ioc-scale-demo-financial-agentbridge-restricted
+    environment:
+      <<: *agentbridge-env
+      SLIM_BRIDGE: acme/prod/ioc-enforcement-proxy-restricted
+      CF_DESTINATION_AGENT_ID: beneficiary-agent
 
   financial-a2a-adapter:
     container_name: ioc-scale-demo-financial-a2a-adapter
@@ -146,6 +156,8 @@ services:
       AGENT_PUBLIC_URL: http://localhost:5173/agent/
     depends_on:
       demo-agentbridge:
+        condition: service_started
+      demo-agentbridge-restricted:
         condition: service_started
     healthcheck:
       test: [CMD-SHELL, "wget -q --spider http://127.0.0.1:8080/healthz"]
@@ -245,3 +257,11 @@ volumes:
   demo-loan-socket:
   demo-credit-socket:
   demo-fraud-socket:
+
+secrets:
+  github_token:
+    environment: GITHUB_TOKEN
+  slim_source:
+    environment: DEMO_SLIM_SHARED_SECRET
+  slim_destination:
+    environment: DEMO_SLIM_DESTINATION_SECRET

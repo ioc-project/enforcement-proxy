@@ -21,10 +21,7 @@ import (
 	slim "github.com/agntcy/slim-bindings-go"
 )
 
-const (
-	sharedSecret           = "secretsecretsecretsecretsecretsecret"
-	destinationMetadataKey = "demo.policy_target"
-)
+const sharedSecret = "secretsecretsecretsecretsecretsecret"
 
 type sender interface {
 	SendMessage(context.Context, *a2a.SendMessageRequest) (a2a.SendMessageResult, error)
@@ -37,8 +34,9 @@ func (s slimSender) SendMessage(ctx context.Context, request *a2a.SendMessageReq
 }
 
 type forwarder struct {
-	sender      sender
-	destination string
+	sender           sender
+	restrictedSender sender
+	destination      string
 }
 
 func (f forwarder) Execute(ctx context.Context, exec *a2asrv.ExecutorContext) iter.Seq2[a2a.Event, error] {
@@ -55,11 +53,18 @@ func (f forwarder) Execute(ctx context.Context, exec *a2asrv.ExecutorContext) it
 		}
 		message := *exec.Message
 		message.Metadata = copyMetadata(exec.Message.Metadata)
-		message.Metadata[destinationMetadataKey] = demoDestinationForPrompt(promptText(&message), f.destination)
+		selected := f.sender
+		if demoDestinationForPrompt(promptText(&message), f.destination) == "beneficiary-agent" {
+			selected = f.restrictedSender
+		}
+		if selected == nil {
+			yield(nil, fmt.Errorf("demo route sender is not configured"))
+			return
+		}
 		// The outer HTTP A2A handler may return its task immediately to the
 		// browser, but the relay must wait for the gateway's terminal task so it
 		// can carry the LLM artifact back across SLIM.
-		result, err := f.sender.SendMessage(ctx, &a2a.SendMessageRequest{
+		result, err := selected.SendMessage(ctx, &a2a.SendMessageRequest{
 			Message: &message,
 			Config: &a2a.SendMessageConfig{
 				AcceptedOutputModes: []string{"text/plain"},
@@ -186,7 +191,16 @@ func run() error {
 	defer channel.Destroy()
 	defer transport.Destroy() //nolint:errcheck
 
-	adapter := forwarder{sender: slimSender{transport: transport}, destination: env("CF_DESTINATION", "financial-advisor")}
+	restricted, err := slim.NameFromString(env("SLIM_RESTRICTED_BRIDGE", "acme/prod/ioc-enforcement-proxy-restricted"))
+	if err != nil {
+		return err
+	}
+	restrictedChannel := slim.ChannelNewWithConnection(app, restricted, &connection)
+	restrictedTransport := a2aslimrpc.NewTransport(restrictedChannel)
+	defer restrictedChannel.Destroy()
+	defer restrictedTransport.Destroy() //nolint:errcheck
+
+	adapter := forwarder{sender: slimSender{transport: transport}, restrictedSender: slimSender{transport: restrictedTransport}, destination: env("CF_DESTINATION", "financial-advisor")}
 	card := &a2a.AgentCard{
 		Name: "Financial Assistant (AgentBridge demo)", Version: "1.0.0",
 		SupportedInterfaces: []*a2a.AgentInterface{a2a.NewAgentInterface(env("AGENT_PUBLIC_URL", "http://localhost:5173/agent/"), a2a.TransportProtocolJSONRPC)},
@@ -241,10 +255,4 @@ type httpSender struct{ transport a2aclient.Transport }
 
 func (s httpSender) SendMessage(ctx context.Context, request *a2a.SendMessageRequest) (a2a.SendMessageResult, error) {
 	return s.transport.SendMessage(ctx, a2aclient.ServiceParams{"A2A-Version": {"1.0"}}, request)
-}
-
-func init() {
-	if destinationMetadataKey == "" {
-		panic(fmt.Errorf("destination metadata key is required"))
-	}
 }

@@ -1,0 +1,144 @@
+//go:build slim
+
+// Package agentbridge runs the native A2A/SLIM relay with CF mediation and audit delivery.
+package agentbridge
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"os"
+	"strings"
+
+	"github.com/a2aproject/a2a-go/v2/a2a"
+	a2aslimrpc "github.com/agntcy/slim-a2a-go/a2aslimrpc/v1"
+	slim "github.com/agntcy/slim-bindings-go"
+	"github.com/agntcy/slim-bindings-go/slimrpc"
+	adapter "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/agentbridge"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/mediation"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/sidecar"
+	cf "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/cfenforcement"
+)
+
+type slimSender struct{ transport *a2aslimrpc.Transport }
+
+func (s slimSender) SendMessage(ctx context.Context, r *a2a.SendMessageRequest) (a2a.SendMessageResult, error) {
+	return s.transport.SendMessage(ctx, nil, r)
+}
+
+// Run loads configuration and serves the relay until cancellation or a runtime error.
+func Run(ctx context.Context, getenv func(string) string) error {
+	config, err := adapter.ConfigFromEnv(getenv)
+	if err != nil {
+		return err
+	}
+	sourceSecret, err := readSecret(config.SourceSecretFile)
+	if err != nil {
+		return err
+	}
+	destinationSecret, err := readSecret(config.DestinationSecretFile)
+	if err != nil {
+		return err
+	}
+	if sourceSecret == destinationSecret {
+		return fmt.Errorf("source and destination secrets must differ")
+	}
+	metrics := &journalMetrics{}
+	address := strings.TrimSpace(getenv("AGENTBRIDGE_METRICS_ADDRESS"))
+	if address == "" {
+		address = "127.0.0.1:9090"
+	}
+	return withMetrics(ctx, address, metrics, func(ctx context.Context) error {
+		runtime := config.Runtime
+		journal, err := sidecar.DialAuditJournal(ctx, runtime.AuditJournalAddress, runtime.AuditJournalQueueCapacity, runtime.AuditJournalRPCTimeout, metrics, runtime.AuditJournalTLS, runtime.AuditJournalAllowInsecureLocal)
+		if err != nil {
+			return err
+		}
+		defer journal.Close()
+		client := cf.NewRetryingClient(runtime.CF)
+		defer client.Close()
+		core := mediation.Service{CF: client, Store: journal, Capture: runtime.Capture, FailurePosture: runtime.FailurePosture}
+		return serve(ctx, config, sourceSecret, destinationSecret, core)
+	})
+}
+
+func readSecret(path string) (string, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", fmt.Errorf("read SLIM shared secret: %w", err)
+	}
+	secret := strings.TrimSpace(string(data))
+	if len(secret) < 32 {
+		return "", fmt.Errorf("SLIM shared secret must contain at least 32 bytes")
+	}
+	return secret, nil
+}
+
+func serve(ctx context.Context, config adapter.Config, sourceSecret, destinationSecret string, core mediation.Service) error {
+	slim.InitializeWithDefaults()
+	service := slim.GetGlobalService()
+	defer service.Destroy()
+	defer service.Shutdown()
+	bridge, err := slim.NameFromString(config.Route.Bridge)
+	if err != nil {
+		return fmt.Errorf("bridge name: %w", err)
+	}
+	defer bridge.Destroy()
+	destination, err := slim.NameFromString(config.Route.Destination)
+	if err != nil {
+		return fmt.Errorf("destination name: %w", err)
+	}
+	defer destination.Destroy()
+	app, err := service.CreateAppWithSecret(bridge, sourceSecret)
+	if err != nil {
+		return fmt.Errorf("create SLIM app: %w", err)
+	}
+	defer app.Destroy()
+	connectionConfig := slim.NewSecureClientConfig(config.Endpoint)
+	if strings.HasPrefix(config.Endpoint, "http://") {
+		connectionConfig = slim.NewInsecureClientConfig(config.Endpoint)
+	}
+	connection, err := service.Connect(connectionConfig)
+	if err != nil {
+		return fmt.Errorf("connect SLIM: %w", err)
+	}
+	defer service.Disconnect(connection)
+	if err := app.Subscribe(bridge, &connection); err != nil {
+		return fmt.Errorf("subscribe bridge: %w", err)
+	}
+	defer app.Unsubscribe(bridge, &connection)
+	egressName, err := slim.NameFromString(config.Route.Bridge + "-egress")
+	if err != nil {
+		return err
+	}
+	defer egressName.Destroy()
+	egress, err := service.CreateAppWithSecret(egressName, destinationSecret)
+	if err != nil {
+		return err
+	}
+	defer egress.Destroy()
+	if err := egress.Subscribe(egressName, &connection); err != nil {
+		return err
+	}
+	defer egress.Unsubscribe(egressName, &connection)
+	channel := slim.ChannelNewWithConnection(egress, destination, &connection)
+	transport := a2aslimrpc.NewTransport(channel)
+	defer transport.Destroy() // Transport owns and destroys the channel.
+	executor := &adapter.Executor{Mediation: core, Sender: slimSender{transport: transport}, Route: config.Route, SessionID: slimrpc.SessionIdFromContext, Correlate: correlate, MaxBodyBytes: config.Runtime.MaxMediatedBodyBytes, Timeout: config.RequestTimeout}
+	if err := executor.Validate(); err != nil {
+		return err
+	}
+	handler := a2aslimrpc.NewHandler(adapter.NewHandler(executor))
+	if !config.RequireMLS {
+		// Legacy local demo clients create channels that the native session listener
+		// cannot observe. This server path deliberately has no physical-source
+		// assertion, so it is available only through the explicit local switch.
+		slog.Warn("AgentBridge starting local compatibility mode without MLS or native source authentication")
+		server := slim.ServerNewWithConnection(app, bridge, &connection)
+		handler.RegisterWith(server)
+		return server.Serve()
+	}
+	server := &authenticatedServer{app: app, source: config.Route.Source, handler: handler, timeout: config.RequestTimeout, maxBytes: config.Runtime.MaxMediatedBodyBytes, requireMLS: true}
+	slog.Info("AgentBridge starting", "bridge", config.Route.Bridge, "destination", config.Route.Destination, "source_binding", "authenticated_route")
+	return server.serve(ctx)
+}

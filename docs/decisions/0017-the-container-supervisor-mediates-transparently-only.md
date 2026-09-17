@@ -6,6 +6,8 @@ traffic is not settled by this ADR"* — and fixes the one interception mode
 [0016](0016-december-carries-three-flavors-and-the-ebpf-trace-path.md) left to be chosen in the
 supervisor's December bar. Does **not** change the six-flavor set in 0007. Closes `-df5.1`.
 
+> **Implementation clarification — 2026-09-17:** Transparent redirect remains the selected mode, but owning PID 1 and requesting a capability do not prove complete interception or non-bypassability. Block semantics, child privileges, alternate paths and payload visibility remain unimplemented/unverified. See -x8v and the current architecture.
+
 ## Context
 
 [0007](0007-deployment-flavors.md) added the container supervisor as the **no-Kubernetes production

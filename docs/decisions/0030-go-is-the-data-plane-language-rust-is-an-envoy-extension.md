@@ -27,8 +27,9 @@ the library, configuration, and filters are installed is deliberately outside th
 
 The only implemented Rust behavior is a small `proxy-wasm` extension that adds a missing
 `traceparent` header during Envoy's AUTHN phase. It does not buffer a request, call CF, apply a
-`Disposition`, or write an audit record. The enforcement proxy has only a placeholder `wasm/`
-directory, not a Rust mediation implementation.
+`Disposition`, or write an audit record. The repository contains the Rust `wasm/src/lib.rs` traceparent extension, its Dockerfile,
+Compose installation and an opt-in composition E2E driver. It has no Rust mediation implementation.
+This implementation-status correction was recorded on 2026-09-17; it does not assert a new live run.
 
 Proxy-Wasm does not replace Envoy. Envoy hosts the module and mediates the module's access to the
 request, hostcalls, and configured clusters. The Rust SDK exposes asynchronous gRPC callouts,
@@ -78,8 +79,9 @@ with the SLIM bindings. Neither flavor replaces the other.
    receive only the sidecar spec path and direction in the `StringValue` plugin configuration,
    mediating only explicitly configured routes.
 
-The Rust traceparent module runs independently at Envoy's `AUTHN` phase once its artifact and E2E
-coverage are added. The Go library and any Wasm module must be built and tested against the chosen
+The Rust traceparent module is configured independently at Envoy's `AUTHN` phase. **Implementation
+clarification — 2026-09-17:** its source, Compose installer and E2E driver now exist; existence is
+not evidence that the live composed path passed. The Go library and Wasm module must be built and tested against the chosen
 Envoy version. The mechanism that installs or orchestrates these artifacts is intentionally not
 decided here. This project retains its own CF disposition and audit-journal contracts.
 
@@ -127,7 +129,7 @@ remains an Envoy-hosted extension, not a substitute for Envoy or an independent 
   means one Go core. A future Rust Wasm mediation implementation is an intentional second
   implementation and needs the equivalence proof above before adoption.
 - The Rust `traceparent` plugin and the Go filter have separate responsibilities and coexist in the
-  Envoy filter chain. The enforcement proxy must add and test that plugin before claiming the
-  composed path here.
+  Envoy filter chain. A versioned run of the composed-path tests is required before claiming that
+  integration verified.
 - This decision changes no CF contract, `Disposition` semantics, fail-closed policy, audit-record
   schema ownership, flavor count, or stated coverage boundary.

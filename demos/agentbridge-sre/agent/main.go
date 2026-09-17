@@ -152,9 +152,9 @@ func serveTriageUI(app *slim.App, connection *uint64) error {
 		action := r.PathValue("action")
 		bridge := env("A2A_DESTINATION", "acme/prod/ioc-enforcement-proxy")
 		text := "restart the checkout deployment in staging"
-		logicalDestination := "remediation-allow"
 		if action == "block" {
-			text, logicalDestination = "scale the production database to zero", "beneficiary-agent"
+			text = "scale the production database to zero"
+			bridge = env("A2A_RESTRICTED_DESTINATION", "acme/prod/ioc-enforcement-proxy-restricted")
 		}
 		if action != "allow" && action != "block" && action != "degraded" {
 			http.NotFound(w, r)
@@ -170,7 +170,6 @@ func serveTriageUI(app *slim.App, connection *uint64) error {
 		transport := a2aslimrpc.NewTransport(channel)
 		defer transport.Destroy() //nolint:errcheck
 		message := a2a.NewMessage(a2a.MessageRoleUser, a2a.NewTextPart(text))
-		message.Metadata = map[string]any{"demo.policy_target": logicalDestination}
 		result, err := transport.SendMessage(r.Context(), nil, &a2a.SendMessageRequest{Message: message})
 		w.Header().Set("Content-Type", "application/json")
 		if err != nil {

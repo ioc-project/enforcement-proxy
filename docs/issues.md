@@ -1,62 +1,59 @@
-# Issues & Risk Log
+# Issues and Risks
 
-<!-- kind: generated · source of truth: Beads (.beads/issues.jsonl) -->
+<!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/generate_docs.py -->
 
-This page is a generated view over Beads. Do not maintain open risks, issues, or disagreements by
-hand here; record them in Beads with labels, then regenerate this view and the TOME wiki pages.
+Export snapshot: **2026-09-17T09:47:32Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
+This is local exported work state, not live remote state or runtime verification.
 
-## Source Records
-
-Use `.beads/issues.jsonl` as the GitHub-readable export of Beads. Include rows that are issue-log
-material:
-
-- labels containing `risk`
-- labels containing `disagreement`
-- `issue_type: decision`
-- descriptions or notes with migrated markers such as `RISK (was docs/issues.md ...)` or
-  `Was D... in the retired docs/issues.md`
-
-Do not include every task or epic. Roadmap epics belong in [`roadmap.md`](roadmap.md); include an
-epic here only when it carries explicit risk / disagreement labels or context.
-
-## Generation Rules
-
-- Beads `status: open` belongs in **Open** or **Disagreements**.
-- Beads `status: closed` belongs in **Resolved**, using `close_reason` as the resolution summary.
-- Label `risk` maps to type `Risk`.
-- Label `disagreement` or `issue_type: decision` maps to type `Disagreement`.
-- Labels `severity:high`, `severity:medium`, and `severity:low` are authoritative for severity.
-  Fall back to priority (`1` high, `2` medium, `3` low) only when no severity label exists.
-- Owner, due date, dependencies, successor, and closure state come from Beads.
-
-Suggested page shape:
-
-```markdown
 ## Open
-| Issue / risk | Type | Severity | Why it matters | Mitigation / next step | Owner | Beads ID |
 
-## Disagreements
-| Disagreement | Positions | State | Owner | Beads ID |
+| ID | Work | State | Priority | Assignee | Due |
+|---|---|---|---|---|---|
+| `2my` | Cognition Engine integration | open | P1 | jdiaconu | 2026-09-11 |
+| `2my.3` | Item-level correlation key for the reference-only submit (trace_id is not enough) | open | P1 | rafaelsi | — |
+| `2my.4` | Ingestion ordering: a reference-only submit needs content ingested before CF is called | open | P1 | rafaelsi | — |
+| `2my.5` | Reserve room for modify/inject in ioc.cf.enforcement.v1 so adding them later is non-breaking | open | P1 | rafaelsi | — |
+| `2my.6` | Set the Enforcement call timeout from CF's aggregate verdict latency (CASA is an input) | open | P1 | jdiaconu | — |
+| `8gt` | RISK: SLIM pulled into December rests on AGNTCY, with no engagement opened | open | P1 | copasseron | 2026-09-25 |
+| `8pu` | Verify shared Go mediation semantics across adapters | open | P1 | jdiaconu | — |
+| `9fx` | RISK: modify/inject correctness has no analogue in an allow/block design | open | P1 | jdiaconu | — |
+| `bpj` | RISK: latency on the live conversation path | open | P1 | jdiaconu | — |
+| `jgp` | Publish and verify recovered Beads state across checkouts | open | P1 | — | — |
+| `ukb` | Verify remaining CI integration coverage and document fork limitations | open | P1 | — | — |
+| `2my.8` | Lift the modify/inject deferral: specify and implement the content-bearing dispositions | open | P2 | rafaelsi | — |
+| `gxf` | DISAGREEMENT: does Cilium mediate, or only observe? | open | P2 | jdiaconu | — |
+| `j5d` | Confirm charter KPI targets with Area leads | open | P2 | jdiaconu | — |
+| `ses` | RISK: L9 message schema is still evolving | open | P2 | jdiaconu | — |
+| `slj` | Settle the route table's item_kind vocabulary and correct the sample | open | P2 | — | — |
+| `t5u` | RISK: the AgentBridge's 'Strong' non-bypassability rests on a SLIM subscription ACL we cannot find shipped | open | P2 | copasseron | — |
+| `x8v` | Specify the supervisor's block form — docs give two incompatible mechanisms, neither specified | open | P2 | — | — |
+| `4fo` | [Discussion] Cross-vendor / cross-org enforcement & trust boundaries | open | P3 | jdiaconu | — |
+| `are` | [Discussion] Use cases / demos of integration | open | P3 | jdiaconu | — |
+
+## Deferred
+
+None in this snapshot.
 
 ## Resolved
-| Issue | Resolution | Beads ID |
-```
 
-## Wiki Generation
-
-Create one `issues/<short-beads-id>.md` page per selected Beads row. Frontmatter fields:
-`type: issue`, `kind: dynamic`, `title`, `status`, `beads_id`, `issue_kind`, `severity`, `owner`,
-`priority`, `labels`, `due_at` when present, and `superseded_by` when a `supersedes` dependency
-exists.
-
-Use body sections `What Is At Stake`, `Mitigation / Next Step`, and `Evidence`.
-
-## How to Work These
-
-```bash
-bd list --status=open
-bd show <id>
-bd create --title="RISK: short name" --description="Why this matters and what to do next" --type=task --priority=2
-```
-
-Add or update the Beads issue first. This file is the generated view, not the durable record.
+| ID | Work | State | Priority | Assignee | Due |
+|---|---|---|---|---|---|
+| `02j.6` | DECISION: mixed-transport mediation for SLIM MAS agent-to-LLM calls | closed | P1 | — | 2026-10-09 |
+| `2my.2` | [Discussion] Event-based real-time observability in OXP: CF subscribes, calls CEs, proxy applies — what does the disposition call carry? | closed | P1 | jdiaconu | — |
+| `48o` | DECISION: an optional containment layer beside the AgentBridge, with SHADI as its first implementation | closed | P1 | jdiaconu | — |
+| `98p` | DECISION: which deployment flavors does the December 2026 prototype carry? | closed | P1 | jdiaconu | — |
+| `9a2` | DECISION: does the AgentBridge need a sandbox, or does SLIM alone suffice? | closed | P1 | jdiaconu | — |
+| `k1t` | DECISION: the mediation adapter is the only per-flavor component, and the SLIM one is the AgentBridge | closed | P1 | jdiaconu | — |
+| `qmp.3` | Which Envoy integration path hosts a Rust mediation core | closed | P1 | jdiaconu | — |
+| `sef` | DECISION: the AgentBridge is the default flavor and December's lead deliverable | closed | P1 | jdiaconu | — |
+| `x3h` | DISAGREEMENT: should the proxy ever decide, or only apply? | closed | P1 | jdiaconu | 2026-09-04 |
+| `0w8` | Date inversion: M1 (-qmp.1, 2026-09-04) is due before its blocker -2my.1 (2026-09-11) | closed | P2 | jdiaconu | — |
+| `2my.7` | Specify the 'extra' headers/metadata envelope in the Enforcement request | closed | P2 | rafaelsi | — |
+| `5uh` | GitHub Action: sync Beads issues to GitHub Issues | closed | P2 | — | — |
+| `gql` | DECISION: mediate inside AGNTCY's agentbridge as a second AgentBridge mode? | closed | P2 | jdiaconu | — |
+| `p6g` | DISAGREEMENT: is the interceptor SDK a data path or a product? | closed | P2 | — | — |
+| `v77` | Fix Envoy journal healthcheck panic | closed | P2 | — | — |
+| `11l` | RISK: Beads hooks are not installed consistently across clones | closed | P3 | — | — |
+| `ezb` | [Discussion] Consuming fabric collective context for enforcement | closed | P3 | — | — |
+| `our` | RISK: missing repository quality-gate CI | closed | P3 | — | — |
+| `qj3` | docs/README.md says architecture.md describes 'the three bands'; architecture.md says 'Two bands' | closed | P3 | jdiaconu | — |

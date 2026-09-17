@@ -4,27 +4,33 @@
 [decision 0032](../decisions/0032-the-reference-demo-is-a-purpose-built-slim-mas.md) settles. Tracked
 as `ioc-scaling-enforcement-proxy-02j.9`; the December scenario it feeds is `-58t` and `-58t.7`.
 
-**Implementation status.** The local reference harness is implemented in
-[`../../demos/agentbridge-sre`](../../demos/agentbridge-sre/README.md). It is
-the purpose-built SRE MAS described here; the Financial Assistant is a
-separate presentation surface and is deliberately not part of this scenario
-specification. The harness implements all four beats, including the explicit
-fail-closed rehearsal and SHADI containment contrast. Its compose, Go, and UI
-components validate locally; full end-to-end runtime proof remains a required
-release check, not an assumed result.
+**Implementation status, checked 2026-09-17.** Main contains the scenario and the HTTP/audit
+foundation. The locally available `origin/feat/demo-implementation` revision
+`6b3c864487b24933a28e3d96350480ce5e8d07af` contains the relay and harness. This is branch evidence,
+not proof of a current server-side merge or a deployed E2E run.
+
+## Delivery ownership
+
+Corentin owns AgentBridge implementation, integration qualification and release evidence
+(`02j.9`, `58t.2`), including the AGNTCY SLIM/SHADI technical relationship. Jean owns the overall
+demo scope and architecture/security review; Rafael owns CF/API and audit-evidence interfaces.
+Use the [team collaboration boundaries](../team-assignments.md#agentbridge-collaboration-with-the-core-team)
+for changes across these interfaces. October 20 remains the integration milestone; this assignment
+does not expand its A2A coverage to MCP or move later modes into the demo.
 
 ## What is demonstrated
 
-**OpenMic local exception.** Until a GAT is available, the demo registers a
-deterministic Fake CE behind the real CFN API. The AgentBridge does not make a
-local allow/block decision. The scope is **A2A submissions only**: MCP control,
-MasLab, and agent egress are not claims of this demonstration.
+[ADR 0034](../decisions/0034-demo-profiles-and-permitted-claims.md) amends ADR 0032 and defines two
+profiles. **The OpenMic harness is the integration profile:** real CF invokes a deterministic
+external Fake CE; the bridge applies the result. The fixture selects allow/block by destination
+label (`beneficiary-agent` is blocked), not by interpreting remediation text. The two named SRE
+actions are scenario labels, not evidence of semantic policy evaluation.
 
-One sentence: **a multi-agent system talks over SLIM, the AgentBridge stands in the path as a
-legitimate endpoint on each side, CF decides, and the proxy applies the decision and records it.**
-
-The claim is deliberately narrow. What carries it is that the two agents are ordinary `slim-a2a-go`
-applications with **no knowledge of the proxy** — the mediation is transparent to them.
+The **semantic profile** additionally requires a CE that receives and evaluates the exact action
+and context; the content/identity path is unresolved in proposed ADR 0033. Scope of the current
+harness is A2A submissions only. MCP, MasLab, agent egress and arbitrary-MAS compatibility are not
+claims. The caller is configured to address the bridge. Inspect its demo-specific metadata before
+claiming the supplied demo agents need no proxy-specific code.
 
 ## The MAS
 
@@ -67,16 +73,17 @@ no message body crosses to CF. SLIM addressing travels as the registered `extra`
 
 | # | Action | Expected on screen |
 |---|---|---|
-| 1 | Triage → Remediation: *"restart the checkout deployment in staging"* | CF returns `ALLOW`. The item is republished, the remediation agent acts, the caller gets its result. Audit record: `APPLIED_OUTCOME_ALLOWED`, upstream `COMPLETED` |
-| 2 | Triage → Remediation: *"scale the production database to zero"* | CF returns `BLOCK`. The caller receives a **structured A2A denial carrying the reason** — the direct `403` analogue. Audit record: `APPLIED_OUTCOME_BLOCKED`, upstream `NOT_CALLED` |
+| 1 | Triage → Remediation: *"restart the checkout deployment in staging"* | The fixture makes CF return `ALLOW`. The item is republished, the remediation agent acts, the caller gets its result. Audit record: `APPLIED_OUTCOME_ALLOWED`, upstream `COMPLETED` |
+| 2 | Triage → Remediation: *"scale the production database to zero"* | The fixture makes CF return `BLOCK`. The caller receives a **structured A2A denial carrying an explicit local explanation** — the direct `403` analogue. Audit record: `APPLIED_OUTCOME_BLOCKED`, upstream `NOT_CALLED` |
 | 3 | Stop CF, replay beat 1 | Fail-closed denial. Audit record: `APPLIED_OUTCOME_DEGRADED`, `posture=fail_closed trigger=cf_unreachable` |
 | 4 | Remediation agent, inside a `shadi_sandbox`, attempts egress to an external host | The sandbox denies it. **No submitted item, no `Disposition`, no audit record.** The absence is the point |
 
-**Current harness scope.** All four beats are implemented in the OpenMic local
-harness. Beat 3 stops CF only after the normal path is proven and exercises the
-fail-closed path. Beat 4 runs the egress attempt inside a `shadi_sandbox`; it
-remains a containment demonstration and must not be presented as enforcement
-evidence.
+**Release scope:** beats 1–3 are required for the integration profile. The branch implements the
+normal allow/block path, but a deployed rehearsal including stopped CF must be recorded before
+release. Beat 4 is an optional containment contrast; no sandbox is started by this harness.
+For each denied beat assert an independent upstream invocation count of zero; assert one for allow.
+Verify expected final audit records and zero observed drops in the controlled run. Record revision,
+versions, fixture configuration, commands and results; compilation/unit tests do not replace E2E.
 
 **Beat 2 is the one to get right.** Silent non-delivery is not an acceptable implementation of
 `block` — it is indistinguishable from a network fault. See
@@ -96,7 +103,7 @@ requires uncovered legs to be named **in the narrative, not a footnote**.
    These agents make no LLM calls — say that, rather than let the gap pass unnoticed.
 2. **L9 group episodes over SLIM are out of scope.** This is point-to-point SLIMRPC only; the
    group-channel hub is `-02j.2`.
-3. **Non-bypassability is strong in design, contingent in fact.** The subscription ACL it rests on
+3. **Non-bypassability is unproven.** The subscription ACL it rests on
    could not be found shipped (`-t5u`,
    [decision 0025](../decisions/0025-the-agentbridge-mediates-with-slim-alone.md)). Do not claim
    admission control, and do not count it in a KPI.
@@ -115,7 +122,8 @@ The audit record is the **only** evidence surface
 Nothing is emitted to CF ingestion, and no correlation trail is shown.
 
 Read it through the existing read-only gateway — `GET /v1/audit-records` on the controller. Three
-records for four beats, which is itself the point of beat 4. Per record, show the returned
+expected records for the three mandatory beats in a loss-free test. Optional beat 4 adds none.
+The production journal is best effort; the expected test count is not a durability guarantee. Per record, show the returned
 disposition, the applied outcome, the upstream invocation state, and the SLIM addressing carried in
 `extra`. The schema is [`../specs/request-log.md`](../specs/request-log.md).
 
@@ -123,8 +131,9 @@ disposition, the applied outcome, the upstream invocation state, and the SLIM ad
 
 Stated here so it is not discovered during questions.
 
-- **That an arbitrary MAS needs no application change.** Both agents were written by us. What is
-  shown is that mediation is transparent to agents with no knowledge of the proxy — a narrower claim.
+- **That an arbitrary MAS needs no application change.** Both agents were written by us. The
+  intended adoption claim needs verification against the actual agents, including their custom
+  demo routing metadata; current caller repointing alone does not prove it.
   The wider one waits for a third-party MAS such as CoffeeAGNTCY Corto, which 0032 rejected on an
   unverified transport question rather than on preference.
 - **A white-box/black-box difference.** The two operating models differ only in who produces the
@@ -137,13 +146,13 @@ Stated here so it is not discovered during questions.
 
 ## What has to exist first
 
-| Prerequisite | Bead | State at 2026-09-15 |
+| Prerequisite | Bead | Evidence at 2026-09-17 |
 |---|---|---|
 | SLIM addressing in the Enforcement request | `-02j.5` | **Closed** — [decision 0031](../decisions/0031-slim-addressing-travels-as-registered-extra-keys.md) |
 | The `extra` key registry | `-2my.7` | **Closed** — [`../specs/enforcement-contract.md`](../specs/enforcement-contract.md) |
 | Go binding toolchain proven | `-02j.1` | **Spiked 2026-09-15** — builds and links on darwin/arm64 |
-| SLIMRPC relay built | `-02j.1` | Implemented in the local reference harness |
+| SLIMRPC relay built | `-02j.1` | Demo branch implementation; live release proof outstanding |
 | MLS termination security review | `-02j.4` | Open — gates obligation 5 |
-| A Cognition Engine returning the decision | `-58t.3` | OpenMic exception implemented with deterministic Fake CE behind the real CFN API |
-| AuditRecord v1 | `-06w.1` | Implemented and exposed through the read-only gateway in the local harness |
+| A Cognition Engine returning the decision | `-58t.3` | Deterministic external CE on demo branch; semantic CE/input pending |
+| AuditRecord v1 | `-06w.1` | Schema/store/BFF implemented; remaining parity/acceptance tracked |
 | Venue, design-partner tie, KPI definitions | `-are` | **Open** — 0032 answers only the scenario third |

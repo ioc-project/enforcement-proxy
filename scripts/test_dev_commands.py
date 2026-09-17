@@ -274,7 +274,7 @@ class DevCommandsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(len(docker_calls), 2, docker_calls)
         self.assertTrue(docker_calls[0].endswith("up -d --wait --no-deps ioc-scale-cfn-svc"), docker_calls)
-        self.assertTrue(docker_calls[1].endswith("restart demo-agentbridge"), docker_calls)
+        self.assertTrue(docker_calls[1].endswith("restart demo-agentbridge demo-agentbridge-restricted"), docker_calls)
 
     def test_demo_launcher_and_services_use_the_configured_demo_platform(self):
         root = Path(__file__).parents[1]

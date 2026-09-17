@@ -28,7 +28,8 @@ compose() {
 }
 
 build_shared_runtime() {
-  docker build --platform "$demo_platform" --build-context cfn_source="$cfn_source_root" --target agentbridge -t ioc-agentbridge:dev -f "$repo_root/demos/agentbridge-sre/Dockerfile" "$repo_root"
+  test -n "${GITHUB_TOKEN:-}" || { echo "export GITHUB_TOKEN with read access to the private CF module" >&2; exit 2; }
+  docker build --platform "$demo_platform" --secret id=github_token,env=GITHUB_TOKEN -t ioc-enforcement-proxy-agentbridge:dev -f "$repo_root/deployments/docker/Dockerfile.ioc-agentbridge" "$repo_root"
   docker build --platform "$demo_platform" --build-context cfn_source="$cfn_source_root" --target sre-agent -t ioc-sre-agent:dev -f "$repo_root/demos/agentbridge-sre/Dockerfile" "$repo_root"
   docker build --platform "$demo_platform" --build-context cfn_source="$cfn_source_root" -t ioc-enforcement-proxy-controller:dev -f "$repo_root/demos/agentbridge-sre/controller.Dockerfile" "$repo_root"
   docker build --platform "$demo_platform" -t ioc-scale-cf-deployment-demo-bootstrap -f "$repo_root/demos/shared/bootstrap/Dockerfile" "$repo_root/demos/shared"
@@ -76,7 +77,7 @@ case "$action" in
     compose up -d --wait --no-deps ioc-scale-cfn-svc
     # The cached gRPC channel may remain in reconnect backoff after CFN restarts.
     # Restart AgentBridge so the next demo beat dials the healthy CFN immediately.
-    compose restart demo-agentbridge
+    compose restart demo-agentbridge demo-agentbridge-restricted
     ;;
   reset) compose exec -T postgres psql -U postgres -d ioc_enforcement_proxy -c 'TRUNCATE TABLE audit_records' ;;
   down) compose --profile legacy-ce down ;;

@@ -14,7 +14,7 @@ fi
 
 snapshot=$(mktemp)
 trap 'rm -f "$snapshot"' EXIT HUP INT TERM
-bd list --all --json > "$snapshot"
+bd list --all --limit 0 --json > "$snapshot"
 python3 - "$snapshot" .beads/issues.jsonl <<'PY'
 import json
 import sys

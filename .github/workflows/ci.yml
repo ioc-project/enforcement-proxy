@@ -16,6 +16,7 @@ env:
   REGISTRY: ghcr.io
   CONTROLLER_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-controller
   SIDECAR_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-sidecar
+  AGENTBRIDGE_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-agentbridge
 
 jobs:
   lint:
@@ -152,6 +153,28 @@ jobs:
           cache-from: type=gha,scope=sidecar
           cache-to: type=gha,mode=max,scope=sidecar
 
+      - name: Test AgentBridge image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deployments/docker/Dockerfile.ioc-agentbridge
+          target: test
+          push: false
+          secrets: github_token=${{ steps.cfn-token.outputs.token }}
+          cache-from: type=gha,scope=agentbridge
+          cache-to: type=gha,mode=max,scope=agentbridge
+      - name: Build AgentBridge image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deployments/docker/Dockerfile.ioc-agentbridge
+          target: runtime
+          push: false
+          tags: ${{ env.AGENTBRIDGE_IMAGE }}:ci-${{ github.sha }}
+          secrets: github_token=${{ steps.cfn-token.outputs.token }}
+          cache-from: type=gha,scope=agentbridge
+          cache-to: type=gha,mode=max,scope=agentbridge
+
   publish:
     name: Publish GHCR images
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -212,3 +235,19 @@ jobs:
           secrets: github_token=${{ steps.cfn-token.outputs.token }}
           cache-from: type=gha,scope=sidecar
           cache-to: type=gha,mode=max,scope=sidecar
+      - name: Publish AgentBridge image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deployments/docker/Dockerfile.ioc-agentbridge
+          target: runtime
+          push: true
+          tags: |
+            ${{ env.AGENTBRIDGE_IMAGE }}:${{ steps.metadata.outputs.date }}-${{ steps.metadata.outputs.short_sha }}
+            ${{ env.AGENTBRIDGE_IMAGE }}:latest
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          secrets: github_token=${{ steps.cfn-token.outputs.token }}
+          cache-from: type=gha,scope=agentbridge
+          cache-to: type=gha,mode=max,scope=agentbridge

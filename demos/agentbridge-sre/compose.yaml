@@ -91,7 +91,7 @@ services:
     environment:
       SLIM_NAME: acme/prod/remediation
       SLIM_URL: http://demo-slim-node:46357
-      SLIM_SHARED_SECRET: ${DEMO_SLIM_SHARED_SECRET:?set DEMO_SLIM_SHARED_SECRET in demos/agentbridge-sre/.env}
+      SLIM_SHARED_SECRET: ${DEMO_SLIM_DESTINATION_SECRET:?set DEMO_SLIM_DESTINATION_SECRET in demos/agentbridge-sre/.env}
     depends_on:
       demo-slim-node:
         condition: service_started
@@ -135,6 +135,8 @@ services:
     depends_on:
       demo-agentbridge:
         condition: service_started
+      demo-agentbridge-restricted:
+        condition: service_started
 
   demo-triage-ui:
     container_name: ioc-scale-demo-triage-ui
@@ -151,23 +153,25 @@ services:
       controller:
         condition: service_started
 
-  demo-agentbridge:
+  demo-agentbridge: &agentbridge
     container_name: ioc-scale-demo-agentbridge
-    image: ioc-agentbridge:dev
+    image: ioc-enforcement-proxy-agentbridge:dev
     platform: ${DEMO_PLATFORM}
     build:
       context: ${DEMO_PROXY_ROOT}
-      dockerfile: demos/agentbridge-sre/Dockerfile
-      target: agentbridge
-      additional_contexts:
-        cfn_source: ${DEMO_CFN_ROOT}
+      dockerfile: deployments/docker/Dockerfile.ioc-agentbridge
+      secrets: [github_token]
     environment: &agentbridge-env
+      CF_DESTINATION_AGENT_ID: remediation-allow
       MAS_ID_FILE: /demo-state/mas-id
       SLIM_URL: http://demo-slim-node:46357
       SLIM_BRIDGE: acme/prod/ioc-enforcement-proxy
       SLIM_SOURCE: acme/prod/triage
       SLIM_DESTINATION: acme/prod/remediation
-      SLIM_SHARED_SECRET: ${DEMO_SLIM_SHARED_SECRET:?set DEMO_SLIM_SHARED_SECRET in demos/agentbridge-sre/.env}
+      SLIM_SOURCE_SECRET_FILE: /run/secrets/slim_source
+      SLIM_DESTINATION_SECRET_FILE: /run/secrets/slim_destination
+      SLIM_ALLOW_PLAINTEXT: "true"
+      SLIM_REQUIRE_MLS: "false"
       CF_ENFORCEMENT_ADDRESS: ioc-scale-cfn-svc:9003
       CF_ENFORCEMENT_ALLOW_PLAINTEXT: "true"
       AUDIT_JOURNAL_ADDRESS: controller:8081
@@ -176,6 +180,7 @@ services:
       AUDIT_CAPTURE_MAX_BYTES: "4096"
       AUDIT_REDACT_PATTERNS: "[]"
       ENFORCEMENT_FAILURE_POSTURE: fail_closed
+    secrets: [slim_source, slim_destination]
     volumes: [demo-state:/demo-state:ro]
     depends_on:
       demo-bootstrap:
@@ -183,5 +188,21 @@ services:
       demo-slim-node:
         condition: service_started
 
+  demo-agentbridge-restricted:
+    <<: *agentbridge
+    container_name: ioc-scale-demo-agentbridge-restricted
+    environment:
+      <<: *agentbridge-env
+      SLIM_BRIDGE: acme/prod/ioc-enforcement-proxy-restricted
+      CF_DESTINATION_AGENT_ID: beneficiary-agent
+
 volumes:
   demo-state:
+
+secrets:
+  github_token:
+    environment: GITHUB_TOKEN
+  slim_source:
+    environment: DEMO_SLIM_SHARED_SECRET
+  slim_destination:
+    environment: DEMO_SLIM_DESTINATION_SECRET

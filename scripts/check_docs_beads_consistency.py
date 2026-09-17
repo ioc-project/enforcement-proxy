@@ -72,7 +72,10 @@ def validate_export(errors: list[str]) -> None:
 
 
 def validate_docs(errors: list[str]) -> None:
-    markdown = list(DOCS.rglob("*.md"))
+    markdown = list(DOCS.rglob("*.md")) + list(ROOT.glob("*.md"))
+    for directory in ("backend", "deployments", "frontend", "sdk", "wasm", "scripts", ".tome"):
+        markdown.extend((ROOT / directory).rglob("*.md"))
+    markdown = sorted(set(markdown))
     anchors: dict[Path, set[str]] = {}
     for path in markdown:
         text = path.read_text()
@@ -88,14 +91,23 @@ def validate_docs(errors: list[str]) -> None:
 
     for path in markdown:
         for target in LINK.findall(path.read_text()):
-            if target.startswith(("http://", "https://", "mailto:", "#")):
+            if target.startswith(("http://", "https://", "mailto:")):
                 continue
             relative, _, anchor = target.partition("#")
-            destination = (path.parent / relative).resolve()
+            destination = (path.parent / relative).resolve() if relative else path.resolve()
             if not destination.exists():
                 fail(errors, f"{path.relative_to(ROOT)}: broken link {target}")
             elif anchor and destination.suffix == ".md" and slug(anchor) not in anchors.get(destination, set()):
                 fail(errors, f"{path.relative_to(ROOT)}: broken anchor {target}")
+
+    if (ROOT / "AGENTS.md").read_text() != (ROOT / "CLAUDE.md").read_text():
+        fail(errors, "AGENTS.md and CLAUDE.md must remain mirrored")
+
+    # All generated views are reproducible from the checked-in export/ADRs.
+    from generate_docs import render
+    for path, expected in render(ROOT).items():
+        if not path.exists() or path.read_text() != expected:
+            fail(errors, f"{path.relative_to(ROOT)}: stale; run scripts/generate_docs.py")
 
 
 def main() -> int:

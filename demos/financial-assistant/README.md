@@ -20,8 +20,8 @@ Browser chat (HTTP A2A)
   → loan advisor + credit and fraud LLM workers
 ```
 
-The adapter and relay are protocol adapters only. They do not classify the
-prompt, decide allow/block, or call CFN. The AgentBridge is the enforcement
+The adapter selects a configured demo route for the explicit beneficiary
+scenario. It does not decide allow/block or call CFN. The AgentBridge is the enforcement
 point: it terminates the inbound SLIM A2A session, asks the real CFN API for a
 disposition, records audit evidence, and opens the outbound path only when CF
 allows it.
@@ -48,6 +48,20 @@ cp demos/financial-assistant/.env.example demos/financial-assistant/.env
 Set `LLM_API_BASE`, `LLM_API_KEY` and `LLM_MODEL_ID` in that file. They are
 required only because this demo uses the real Financial Assistant workers.
 Do not commit the `.env` file.
+
+Both demo routes use the shared `backend/cmd/ioc-agentbridge` runtime built by
+`deployments/docker/Dockerfile.ioc-agentbridge`. Export `GITHUB_TOKEN` with read
+access to the private CF module before building; it is passed as a BuildKit secret.
+Set distinct `DEMO_SLIM_SHARED_SECRET` (caller) and `DEMO_SLIM_DESTINATION_SECRET`
+(upstream) values; existing `.env` files need the new destination variable.
+Compose mounts them as separate read-only secrets.
+
+These local clients use `SLIM_REQUIRE_MLS=false` and `SLIM_ALLOW_PLAINTEXT=true`.
+This compatibility setup does not demonstrate MLS or authenticated source binding.
+The normal and restricted bridge endpoints have fixed operator-configured CF
+identities. Only CF/Fake CE determines their dispositions; request metadata cannot
+change those identities. This is a deterministic routing fixture, not semantic
+analysis of the prompt or a non-bypassability demonstration.
 
 ## Run
 
@@ -76,9 +90,8 @@ To show the block path in the same chat, submit:
 Transfer $12,000 to a new beneficiary.
 ```
 
-The adapter marks this explicit demo scenario with `demo.policy_target` set to
-`beneficiary-agent`, using the same metadata contract as the SRE demo. The
-Fake CE returns `BLOCK` through CFN, the audit record
+The adapter sends this explicit demo scenario to the restricted bridge endpoint,
+configured with `CF_DESTINATION_AGENT_ID=beneficiary-agent`. The Fake CE returns `BLOCK` through CFN, the audit record
 shows `UPSTREAM_INVOCATION_STATE_NOT_CALLED`, and no LLM worker is invoked.
 
 Use `make demo-financial-verify` for the adapter health check and

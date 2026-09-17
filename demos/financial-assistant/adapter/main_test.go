@@ -15,9 +15,10 @@ func (s *capturingSender) SendMessage(_ context.Context, request *a2a.SendMessag
 	return &a2a.Task{Status: a2a.TaskStatus{State: a2a.TaskStateFailed}}, nil
 }
 
-func TestForwarderUsesAgentBridgePolicyTargetContract(t *testing.T) {
+func TestForwarderSelectsRestrictedBridge(t *testing.T) {
 	s := &capturingSender{}
-	f := forwarder{sender: s, destination: "financial-advisor"}
+	normal := &capturingSender{}
+	f := forwarder{sender: normal, restrictedSender: s, destination: "financial-advisor"}
 	message := a2a.NewMessage(a2a.MessageRoleUser, a2a.NewTextPart("Synthetic test: new beneficiary"))
 	exec := &a2asrv.ExecutorContext{Message: message}
 	for _, err := range f.Execute(context.Background(), exec) {
@@ -28,8 +29,11 @@ func TestForwarderUsesAgentBridgePolicyTargetContract(t *testing.T) {
 	if s.request == nil {
 		t.Fatal("message was not forwarded")
 	}
-	if got := s.request.Message.Metadata["demo.policy_target"]; got != "beneficiary-agent" {
-		t.Fatalf("AgentBridge policy target = %v, want beneficiary-agent", got)
+	if normal.request != nil {
+		t.Fatal("restricted operation reached normal bridge")
+	}
+	if _, ok := s.request.Message.Metadata["demo.policy_target"]; ok {
+		t.Fatal("caller must not select CF policy identity through metadata")
 	}
 }
 
@@ -66,5 +70,20 @@ func TestBlockedResult(t *testing.T) {
 	}
 	if blockedResult(&a2a.Task{Status: a2a.TaskStatus{State: a2a.TaskStateCompleted}}) {
 		t.Fatal("a completed task must not be surfaced as a block")
+	}
+}
+
+func TestForwarderNormalRouteIgnoresPolicyMetadata(t *testing.T) {
+	normal, restricted := &capturingSender{}, &capturingSender{}
+	f := forwarder{sender: normal, restrictedSender: restricted, destination: "financial-advisor"}
+	message := a2a.NewMessage(a2a.MessageRoleUser, a2a.NewTextPart("Assess a loan"))
+	message.Metadata = map[string]any{"demo.policy_target": "beneficiary-agent"}
+	for _, err := range f.Execute(context.Background(), &a2asrv.ExecutorContext{Message: message}) {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if normal.request == nil || restricted.request != nil {
+		t.Fatal("caller metadata changed configured route selection")
 	}
 }

@@ -1,0 +1,91 @@
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from scripts import generate_docs
+from scripts import check_docs_beads_consistency as check
+
+
+class DocumentationTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        (self.root / ".beads").mkdir()
+        (self.root / "docs/decisions").mkdir(parents=True)
+        (self.root / "scripts").mkdir()
+        shutil.copy(generate_docs.__file__, self.root / "scripts/generate_docs.py")
+        (self.root / "docs/decisions/0001-test.md").write_text(
+            "# 0001 — Test\n\n**Status:** Proposed — 2026-09-17.\n\n"
+            "## Context\n\nPreviously Accepted alternatives remain historical.\n")
+        self.rows = [
+            dict(id="test-input", title="Input agreement", status="open", priority=1,
+                 issue_type="decision", updated_at="2026-09-17T00:00:00Z"),
+            dict(id="test-adapter", title="Adapter proof", status="open", priority=1,
+                 issue_type="task", updated_at="2026-09-17T00:00:00Z",
+                 dependencies=[dict(type="blocks", depends_on_id="test-input")]),
+        ]
+        self.save()
+
+    def save(self):
+        (self.root / ".beads/issues.jsonl").write_text(
+            "".join(json.dumps(x) + "\n" for x in self.rows))
+
+    def run_generator(self, *args):
+        return subprocess.run([sys.executable, str(self.root / "scripts/generate_docs.py"), *args],
+                              text=True, capture_output=True)
+
+    def test_proposal_is_not_promoted_by_historical_accepted_text(self):
+        output = generate_docs.render(self.root)
+        index = output[self.root / "docs/decisions/README.md"]
+        self.assertIn("[0001 — Test](0001-test.md) | Proposed", index)
+        self.assertNotIn("[0001 — Test](0001-test.md) | Accepted", index)
+
+    def test_check_detects_stale_input_without_rewriting(self):
+        self.assertEqual(self.run_generator().returncode, 0)
+        self.assertEqual(self.run_generator("--check").returncode, 0)
+        path = self.root / "docs/actions.md"
+        before = path.read_bytes()
+        self.rows[0]["title"] = "Changed agreement"
+        self.save()
+        result = self.run_generator("--check")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(path.read_bytes(), before)
+        self.assertEqual(self.run_generator().returncode, 0)
+        self.assertEqual(self.run_generator("--check").returncode, 0)
+
+    def test_blockers_and_deferred_work_are_not_ready(self):
+        def ready_section():
+            text = generate_docs.render(self.root)[self.root / "docs/actions.md"]
+            return text.split("## Ready Work")[1].split("## In Progress")[0]
+
+        self.assertNotIn("Adapter proof", ready_section())
+        self.rows[0]["status"] = "closed"
+        self.save()
+        self.assertIn("Adapter proof", ready_section())
+        self.rows[1]["status"] = "deferred"
+        self.save()
+        self.assertNotIn("Adapter proof", ready_section())
+
+    def test_checker_rejects_broken_same_page_anchor_and_agent_drift(self):
+        self.run_generator()
+        for name in ("charter.md", "team-assignments.md"):
+            (self.root / "docs" / name).write_text("# Fixture\n")
+        (self.root / "docs/link.md").write_text("# Example\n\n[broken](#missing)\n")
+        (self.root / "AGENTS.md").write_text("Same instructions\n")
+        (self.root / "CLAUDE.md").write_text("Different instructions\n")
+        errors = []
+        with patch.object(check, "ROOT", self.root), patch.object(check, "DOCS", self.root / "docs"), \
+                patch.dict(sys.modules, {"generate_docs": generate_docs}):
+            check.validate_docs(errors)
+        self.assertTrue(any("broken anchor #missing" in error for error in errors), errors)
+        self.assertTrue(any("must remain mirrored" in error for error in errors), errors)
+
+
+if __name__ == "__main__":
+    unittest.main()

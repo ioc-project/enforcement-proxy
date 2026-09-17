@@ -14,8 +14,8 @@ argument applies equally to the Go data plane. Extends the proxy's **own** `ioc.
 ## Context
 
 `ioc-proxy-controller` already exists. It owns the audit schema, serves `ioc.proxy.v1` over gRPC
-plus an HTTP gateway, runs the migration, and is **read-only** today — a query surface over records
-that nothing yet writes.
+plus an HTTP gateway, runs the migration, and was **read-only at the time this decision was proposed**. The current implementation
+accepts internal gRPC appends; HTTP remains read-only.
 
 [0028](0028-rust-is-the-data-plane-language.md) formerly put the mediation core and all three adapters
 in Rust while leaving the BFF and the schema in Go. Taken naively, that would have meant the Rust
@@ -76,12 +76,14 @@ preference:
   `-bpj` in the same way [0010](0010-slim-mediation-endpoint-flavor.md) partially answered it on
   buffering: it removes a cost rather than measuring the remainder. What is left on the live path is
   the CF round trip, which is the budget `-2my.6` still owes a number for.
-- **The trade this creates, stated rather than discovered.** With a single post-apply write, a crash
-  between the decision and the flush loses an `allow` record. A `block` is unaffected — it is
-  terminal, so the record is produced with the denial — which preserves the one requirement that is
-  load-bearing: [`../specs/request-log.md`](../specs/request-log.md)'s rule that on `block` the
-  record must reflect that the upstream call did not happen. Bounded buffering with a counted drop is
-  the mitigation; silent loss is not acceptable.
+- **Delivery is best effort, for both allow and block.** Final records queue in volatile memory.
+  A crash before durable controller persistence can lose either outcome; producing a block record
+  alongside a denial does not make it durable. Overflow, permanent delivery failure and shutdown
+  also discard records. Retry uses the same audit ID and treats `AlreadyExists` as delivered.
+  This is idempotent persistence on delivery, not exactly-once durable delivery. Running-process
+  metrics count detected drops; a crash cannot guarantee that its losses are counted or scraped.
+  **Correction 2026-09-17:** the previous assertion that a block was unaffected by the crash window
+  was false. Durable buffering or enforcement backpressure requires a new decision.
 - **A write path needs an authorization story that a read-only BFF never did.** Which identities may
   append a record, and what stops a workload forging one, is **mTLS with workload identity plus
   controller-side allow-list authorization.** The controller verifies a client certificate against its

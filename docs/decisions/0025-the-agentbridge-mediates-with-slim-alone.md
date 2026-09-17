@@ -5,11 +5,13 @@ mediation argument against SLIM's shipped implementation** rather than against i
 **confirms [0022](0022-an-optional-containment-layer-beside-the-agentbridge.md)'s optionality with
 evidence** — the containment layer stays **off by default** and the AgentBridge is complete without
 it. Adds no component and no flavor: the six-flavor set in [0007](0007-deployment-flavors.md) is
-unchanged, so is every *"implemented six times"* count, and so is
+unchanged, as is
 [0019](0019-agent-to-llm-http-is-outside-the-slim-coverage-boundary.md)'s coverage table. **Corrects
 two claims in [0010] in place** — the moderator quote and the strength of the non-bypassability
 assertion — without touching its filename, its title, or its argument. Does **not** change any
 December bar. Closes `-9a2`; files `-t5u`; feeds `-02j.4` and `-8gt`.
+
+> **Implementation clarification — 2026-09-17:** The source verification below is a dated investigation, not a claim about latest upstream releases. Relay feasibility does not establish live interoperability, subscription ACLs, transparent steering or non-bypassability. Those require versioned evidence; current state is in the SLIM specification.
 
 ## Context
 

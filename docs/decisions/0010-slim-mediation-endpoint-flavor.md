@@ -11,6 +11,13 @@ discriminator and SLIM addressing called for in this ADR's consequences actually
 registered keys in the published contract's `extra` map, not as typed fields. The mediation
 argument, the coverage boundary and the December bar are unchanged.
 
+> **Historical implementation-count clarification — 2026-09-17:** References below to six
+> contract implementations or sixfold rework describe the original risk, not the current design
+> or a count of shipped adapters. ADRs 0021/0030 require one shared Go mediation core. The
+> published CF API exists; current field gaps and adapter coverage are documented in
+> [the enforcement contract](../specs/enforcement-contract.md) and
+> [architecture](../architecture.md).
+
 ## Context
 
 Every flavor in [0007](0007-deployment-flavors.md) is HTTP-shaped, and the

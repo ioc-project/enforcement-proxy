@@ -11,6 +11,8 @@ it: addressing is not content. Naming follows
 `ioc-scaling-enforcement-proxy-2my.1`'s nine blockers and unblocks
 `ioc-scaling-enforcement-proxy-02j.1`.
 
+> **Implementation clarification — 2026-09-17:** The registry is accepted. Current client code rejects unknown key names but does not enforce required transport/value grammars; the earlier enforcement wrapper omits metadata. Local registry tests do not prove remote CE MUST-ignore behavior. Implementation gaps are tracked by -3af and -slj; they do not weaken this ADR.
+
 ## Context
 
 CF published `ioc.cf.enforcement.v1` on 2026-08-21. It is vendored in

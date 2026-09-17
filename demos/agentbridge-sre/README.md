@@ -49,6 +49,20 @@ Create the local demo configuration, which is ignored by Git:
 cp demos/agentbridge-sre/.env.example demos/agentbridge-sre/.env
 ```
 
+Both demo routes use the shared `backend/cmd/ioc-agentbridge` runtime built by
+`deployments/docker/Dockerfile.ioc-agentbridge`. Export `GITHUB_TOKEN` with read
+access to the private CF module before building; it is passed as a BuildKit secret.
+Set distinct `DEMO_SLIM_SHARED_SECRET` (caller) and `DEMO_SLIM_DESTINATION_SECRET`
+(upstream) values; existing `.env` files need the new destination variable.
+Compose mounts them as separate read-only secrets.
+
+These local clients use `SLIM_REQUIRE_MLS=false` and `SLIM_ALLOW_PLAINTEXT=true`.
+This compatibility setup does not demonstrate MLS or authenticated source binding.
+The normal and restricted bridge endpoints have fixed operator-configured CF
+identities. Only CF/Fake CE determines their dispositions; request metadata cannot
+change those identities. This is a deterministic routing fixture, not semantic
+analysis of the prompt or a non-bypassability demonstration.
+
 ## Prepare
 
 From the repository root:
