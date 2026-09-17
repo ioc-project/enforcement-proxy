@@ -15,6 +15,9 @@ on:
     branches: [main]
     paths:
       - "docs/**/*.md"
+      - ".beads/issues.jsonl"
+      - "scripts/generate_docs.py"
+      - "scripts/check_docs_beads_consistency.py"
       - "scripts/publish_docs_to_confluence.py"
       - ".github/workflows/docs-confluence-publish.yml"
 
@@ -33,6 +36,9 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+
+      - name: Validate source documents before publication
+        run: python3 scripts/check_docs_beads_consistency.py
 
       - name: Check Confluence configuration
         id: config

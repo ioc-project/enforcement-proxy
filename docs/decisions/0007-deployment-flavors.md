@@ -8,6 +8,15 @@ and this ADR rewritten in place on 2026-07-30, and the SLIM mediation endpoint a
 supersedes the Rust placement recorded above. The shared core and named adapters use Go; the
 six-flavor set and all coverage boundaries remain unchanged.
 
+> **Implementation clarification — 2026-09-17:** The six-flavor set is a historical target catalog, not six implemented mediation adapters. eBPF has no adapter or proxy-owned loader under 0018. Current code/coverage is in the architecture; current language is Go under 0030.
+
+> **Historical implementation-count clarification — 2026-09-17:** References below to six
+> contract implementations or sixfold rework describe the original risk, not the current design
+> or a count of shipped adapters. ADRs 0021/0030 require one shared Go mediation core. The
+> published CF API exists; current field gaps and adapter coverage are documented in
+> [the enforcement contract](../specs/enforcement-contract.md) and
+> [architecture](../architecture.md).
+
 ## Context
 
 Mediation has to happen somewhere in the path of an L9 interaction, and there is no single place

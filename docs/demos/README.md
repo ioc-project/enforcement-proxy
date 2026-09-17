@@ -10,7 +10,7 @@ decision survives a change of date or venue, and the runbook does not.
 
 | Scenario | Date | Shape settled by |
 |---|---|---|
-| [`scenario_oct_20.md`](scenario_oct_20.md) | 2026-10-20 | [decision 0032](../decisions/0032-the-reference-demo-is-a-purpose-built-slim-mas.md) — a purpose-built two-agent SLIM MAS mediated by the AgentBridge relay |
+| [`scenario_oct_20.md`](scenario_oct_20.md) | 2026-10-20 | [decision 0032](../decisions/0032-the-reference-demo-is-a-purpose-built-slim-mas.md) and [0034](../decisions/0034-demo-profiles-and-permitted-claims.md) — scenario plus integration/semantic profiles |
 
 ## The rule every scenario here inherits
 

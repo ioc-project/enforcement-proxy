@@ -1,60 +1,69 @@
 # Spec — Request Log
 
-> **The December 2026 prototype's only evidence surface.** Since
-> [decision 0024](../decisions/0024-tracing-leaves-december-the-audit-record-is-the-evidence.md)
-> (2026-08-31) tracing is unscheduled and nothing is emitted to CF ingestion, so this record is the
-> whole of what makes a demonstrated `block` falsifiable. Two consequences for the fields below:
-> `trace_id` stays required — it is a field of the **Enforcement** request and the join key, not of the
-> Tracing contract — and the `TraceItem` parity requirement becomes **forward-looking design**, to be
-> shaped now so parity is non-breaking when tracing is scheduled (`-06w.1`).
-
-Every mediated in-scope item produces exactly one concise, auditable record. The log is the evidence
-that a `Disposition` was obtained and applied — and, for anything other than `allow`, exactly what
-the proxy changed.
+The proxy-owned `ioc.proxy.v1.AuditRecord` is the prototype's evidence surface. Its wire authority
+is [audit_service.proto](../../backend/api/spec/proto/ioc/proxy/v1/audit_service.proto).
+The controller owns PostgreSQL and migrations; adapters append by internal gRPC, never directly
+through a database driver. HTTP is read-only.
 
 ## Record fields
 
-| Field | Description |
-|-------|-------------|
-| Trace ID | From the W3C `traceparent` (preserved or created at ingress, from HTTP headers or SLIM message metadata). Ties hops together into a trajectory. |
-| Mediation item ID *(proposed)* | Opaque, globally unique ID that the mediating component would mint once for this exact message or tool call if CF accepts `mediation_item_id`. The same value would appear in the CF submit and `TraceItem`; it would identify the item awaiting a disposition, rather than the wider trace. |
-| Episode URN | Present on L9 traffic: the L9 `message.episode`. Ties the messages of one episode together, across participants, where a per-hop trace ID cannot. |
-| Source | Where the item came from. On SLIM, the source name triple. |
-| Destination | The intended upstream. On SLIM, the destination name triple, plus the channel name for group traffic. |
-| Protocol / route | The protocol or route classification of the call — an HTTP path, or a SLIM session type (point-to-point, SLIMRPC, group) with the carried protocol (L9, A2A, MCP). |
-| Item kind | `L9 message` or `tool call`. |
-| Submitted form | The item as submitted to the Enforcing CF APIs. |
-| Disposition | `allow` or `block` in the initial delivery; `modify` / `inject` are the deferred target ([ADR 0013](../decisions/0013-allow-block-first-modify-and-inject-deferred.md)). |
-| Applied form | What actually took effect. Equals the submitted form on `allow`; the amended item on `modify`; absent on `block`. |
-| Injected messages | Present on `inject`: each added message, marked as fabric-origin. |
-| Reason | The reason returned with the disposition. `block` and `modify` retain this field; it is optional in v1 while CF's current response carries no reason, and becomes required when CF supplies it. |
-| Deciding CE | Which Cognition Engine the disposition came from, **as reported by CF** — the proxy has no CE-side visibility ([ADR 0015](../decisions/0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md)). The agreed response carries no such field yet; required on `-2my.1`. |
-| Operating model | `white-box` or `black-box` — how the trace reached CF ingestion. |
+| Field | Meaning / current availability |
+|---|---|
+| Audit record ID | UUID minted by the core; stable for journal retries; not the proposed CF item ID |
+| Recorded at | Current core timestamp taken when mediation starts; not a durable-persistence or upstream-completion timestamp |
+| Trace ID | Correlation supplied by the adapter; HTTP preserves/creates traceparent. Not unique per item |
+| Mediation item ID | Optional schema field; not populated by the current core or carried by published CF request |
+| Episode URN | Optional schema field for future L9 correlation; not populated by current HTTP classification |
+| MAS/source/destination | References resolved by the adapter; CF workspace identity is not shipped |
+| Protocol/route/item kind/model | Deployment-supplied classification; not proof of semantic parsing |
+| Extra | Registered metadata sent to CF, retained in the local record |
+| Submitted form | Legacy field name: captured **observed message**, not the reference-only wire request sent to CF |
+| Returned disposition | CF action when available; unspecified for CF failure |
+| Applied outcome | Allowed, blocked, degraded or unsupported |
+| Upstream invocation | Not called, attempted, completed; attempted is not proof of successful execution |
+| Reason / deciding CF identity | Optional; current CF response does not supply reason or deciding-CE identity |
+| Degradation reason | Static posture plus classified CF error trigger |
+| Modified/injected forms | Schema slots for deferred semantics; current mediation does not populate them |
 
 ## Requirements
 
-- **One record per mediated item.**
-- On **`block`**, the record must reflect that the upstream call did **not** happen.
-- On **`modify`**, the record must carry **both** the submitted and the applied form. This is the
-  only mechanism that makes a faulty amendment detectable after the fact
-  (`ioc-scaling-enforcement-proxy-9fx`), so it is a hard requirement rather than a nice-to-have.
-- On **`inject`**, every added message must be attributable to the fabric, so a reader can tell it
-  apart from something an agent said. On L9 the carrier already exists — `actor.id` and
-  `actor.attestation` — see [`slim-mediation.md`](slim-mediation.md).
-- Records are **queryable** — per-pod via the sidecar admin API, cluster-wide via the operator
-  aggregator.
-- Records are a primary signal source for **cognitive observability**, and must be emitted in both
-  operating models. The record is the *local* form; the same event reaches the fabric as a
-  `TraceItem` over the [Tracing contract](tracing-contract.md), sharing the trace ID. The two must
-  not disagree.
+One logical final record is produced by the adapter lifecycle for each completed mediation. This is
+**not a guarantee that every record is durably stored**. The bounded in-memory queue retries append
+with the same ID and treats `AlreadyExists` as delivered. It can discard any outcome on overflow,
+permanent delivery failure, shutdown or crash. Running-process drop/failure/depth metrics report
+observed conditions; a crash may lose both records and unsampled metrics. ADR 0029 keeps enforcement
+independent of journal availability. Stronger guarantees require a new durability/backpressure decision.
+
+Capture is bounded and redacted. `OriginalBodyBytes`, `Truncated` and `Redacted` describe retained
+evidence. When the observed body was cut before complete capture, the implementation retains
+metadata only rather than risk persisting a partial secret. Empty bytes do not necessarily mean the
+original message was empty. Do not claim full forensic reconstruction from truncated/redacted data.
+For allow, the original is forwarded; there is no separate populated applied-form field. For block,
+there is no upstream applied form. Never fabricate a CE reason, attestation or identity.
+
+Example semantic records (abbreviated domain values, not literal protobuf JSON):
+
+```json
+{"returned_disposition":"allow","applied_outcome":"allowed","upstream_invocation":"completed"}
+{"returned_disposition":"block","applied_outcome":"blocked","upstream_invocation":"not_called"}
+{"returned_disposition":"unspecified","applied_outcome":"degraded","upstream_invocation":"not_called","degradation_reason":"posture=fail_closed trigger=cf_unreachable"}
+```
+
+Read records through `GET /v1/audit-records` on the controller BFF; gRPC also provides reads and
+append. Journal writers use workload-certificate mTLS plus URI-SAN authorization by default.
+The paired plaintext flags are explicit local-development exceptions. These controls authenticate
+and authorize writers; they do not make an authorized writer's assertions independently true.
+Per-pod admin views and a cluster operator aggregator are targets, not current query surfaces.
+
+### Future TraceItem parity
+
+Full trace emission is deferred. When scheduled, map trace/item identity, source/destination,
+protocol/route, observed capture and disposition/outcome without inventing absent fields. A final
+field-by-field mapping must be checked against the adopted tracing proto; the unmerged draft is not
+a current service dependency. Capture privacy and event timing must agree across both surfaces.
 
 ## Coverage boundary
 
-The log describes items that **traversed the proxy**. It must not be read as a claim about traffic
-that did not: a workload able to bypass the proxy is unenforced and produces no record
-(`ioc-scaling-enforcement-proxy-4fo`). Any coverage metric
-derived from this log has to state that boundary.
-
-See [decision 0003](../decisions/0003-traceparent-propagation-in-scope.md) for the trace-ID source,
-[`enforcement-rules.md`](enforcement-rules.md) for how the disposition is produced and applied, and
-[`tracing-contract.md`](tracing-contract.md) for how the same event reaches CF ingestion.
+Records describe mediated items only. No record for bypassed or sandbox-contained traffic proves
+neither absence of traffic nor enforcement. Acceptance tests count upstream invocations independently
+and verify expected final records with zero observed journal loss in the controlled test.
