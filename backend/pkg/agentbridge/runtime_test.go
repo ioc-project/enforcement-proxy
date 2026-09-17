@@ -8,6 +8,17 @@ import (
 	"testing"
 )
 
+func TestConnectionConfigUsesPlaintextOnlyWhenExplicit(t *testing.T) {
+	insecure := connectionConfig("http://slim:46357", true)
+	if insecure.Endpoint != "http://slim:46357" || !insecure.Tls.Insecure {
+		t.Fatalf("insecure config=%+v", insecure)
+	}
+	secure := connectionConfig("http://slim:46357", false)
+	if secure.Endpoint != "http://slim:46357" || secure.Tls.Insecure {
+		t.Fatalf("secure config=%+v", secure)
+	}
+}
+
 func TestSecretFile(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "secret")
 	if _, err := readSecret(file); err == nil {

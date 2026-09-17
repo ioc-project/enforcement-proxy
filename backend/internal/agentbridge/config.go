@@ -57,15 +57,19 @@ func (r Route) metadata(session string) mediation.Metadata {
 }
 
 type Config struct {
-	Route                                             Route
-	Endpoint, SourceSecretFile, DestinationSecretFile string
-	AllowPlaintext, RequireMLS                        bool
-	RequestTimeout                                    time.Duration
-	Runtime                                           sidecar.RuntimeConfig
+	Route                                   Route
+	IngressEndpoint, EgressEndpoint         string
+	SourceSecretFile, DestinationSecretFile string
+	AllowPlaintext, RequireMLS              bool
+	RequestTimeout                          time.Duration
+	Runtime                                 sidecar.RuntimeConfig
 }
 
 func ConfigFromEnv(getenv func(string) string) (Config, error) {
 	value := func(key string) string { return strings.TrimSpace(getenv(key)) }
+	if value("SLIM_URL") != "" {
+		return Config{}, fmt.Errorf("agentbridge: SLIM_URL is unsupported; set SLIM_INGRESS_URL and SLIM_EGRESS_URL")
+	}
 	masID, masFile := value("MAS_ID"), value("MAS_ID_FILE")
 	if masID != "" && masFile != "" {
 		return Config{}, fmt.Errorf("agentbridge: set only one of MAS_ID or MAS_ID_FILE")
@@ -77,7 +81,19 @@ func ConfigFromEnv(getenv func(string) string) (Config, error) {
 		}
 		masID = strings.TrimSpace(string(data))
 	}
-	c := Config{Route: Route{MASID: masID, CFSourceAgentID: value("CF_SOURCE_AGENT_ID"), CFDestinationAgentID: value("CF_DESTINATION_AGENT_ID"), Source: value("SLIM_SOURCE"), Bridge: value("SLIM_BRIDGE"), Destination: value("SLIM_DESTINATION")}, Endpoint: value("SLIM_URL"), SourceSecretFile: value("SLIM_SOURCE_SECRET_FILE"), DestinationSecretFile: value("SLIM_DESTINATION_SECRET_FILE"), RequestTimeout: 90 * time.Second}
+	c := Config{
+		Route: Route{
+			MASID:                masID,
+			CFSourceAgentID:      value("CF_SOURCE_AGENT_ID"),
+			CFDestinationAgentID: value("CF_DESTINATION_AGENT_ID"),
+			Source:               value("SLIM_SOURCE"),
+			Bridge:               value("SLIM_BRIDGE"),
+			Destination:          value("SLIM_DESTINATION"),
+		},
+		SourceSecretFile:      value("SLIM_SOURCE_SECRET_FILE"),
+		DestinationSecretFile: value("SLIM_DESTINATION_SECRET_FILE"),
+		RequestTimeout:        90 * time.Second,
+	}
 	if err := c.Route.Validate(); err != nil {
 		return Config{}, err
 	}
@@ -98,12 +114,14 @@ func ConfigFromEnv(getenv func(string) string) (Config, error) {
 		}
 		c.RequireMLS = raw == "true"
 	}
-	u, err := url.Parse(c.Endpoint)
-	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") || (u.Scheme != "http" && u.Scheme != "https") {
-		return Config{}, fmt.Errorf("agentbridge: SLIM_URL must be an HTTP(S) endpoint")
+	var err error
+	c.IngressEndpoint, err = parseSLIMEndpoint("SLIM_INGRESS_URL", value("SLIM_INGRESS_URL"), c.AllowPlaintext)
+	if err != nil {
+		return Config{}, err
 	}
-	if u.Scheme == "http" && !c.AllowPlaintext {
-		return Config{}, fmt.Errorf("agentbridge: HTTP SLIM requires explicit SLIM_ALLOW_PLAINTEXT=true")
+	c.EgressEndpoint, err = parseSLIMEndpoint("SLIM_EGRESS_URL", value("SLIM_EGRESS_URL"), c.AllowPlaintext)
+	if err != nil {
+		return Config{}, err
 	}
 	if raw := value("AGENTBRIDGE_REQUEST_TIMEOUT"); raw != "" {
 		c.RequestTimeout, err = time.ParseDuration(raw)
@@ -116,4 +134,15 @@ func ConfigFromEnv(getenv func(string) string) (Config, error) {
 		return Config{}, err
 	}
 	return c, nil
+}
+
+func parseSLIMEndpoint(key, raw string, allowPlaintext bool) (string, error) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") || (u.Scheme != "http" && u.Scheme != "https") {
+		return "", fmt.Errorf("agentbridge: %s must be an HTTP(S) endpoint", key)
+	}
+	if u.Scheme == "http" && !allowPlaintext {
+		return "", fmt.Errorf("agentbridge: %s requires explicit SLIM_ALLOW_PLAINTEXT=true for HTTP", key)
+	}
+	return raw, nil
 }
