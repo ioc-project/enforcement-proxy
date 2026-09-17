@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/generate_docs.py -->
 
-Export snapshot: **2026-09-17T09:35:23Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-09-17T09:47:32Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Ready Work
@@ -36,11 +36,11 @@ This is local exported work state, not live remote state or runtime verification
 | `58t.1` | Demo MAS scenario with a shared intent and an intentional misalignment | open | P2 | jdiaconu | — |
 | `58t.2` | Qualify the AgentBridge reference demo data path | open | P2 | copasseron | — |
 | `58t.3` | Integrate a CF-selected CE for semantic reference-demo enforcement | open | P2 | rafaelsi | — |
-| `edg.1` | M7 — Cilium flavor spike | open | P2 | copasseron | 2027-01-15 |
+| `edg.1` | M7 — Cilium flavor spike | open | P2 | jdiaconu | 2027-01-15 |
 | `evl` | Locate or commit specs/architecture.pptx - cited as source of truth but absent | open | P2 | jdiaconu | — |
 | `j5d` | Confirm charter KPI targets with Area leads | open | P2 | jdiaconu | — |
 | `rn7` | Tell CF: merge and hand over ioc.cf.tracing.v1, or hold it with the deferred workstream | open | P2 | — | — |
-| `ses` | RISK: L9 message schema is still evolving | open | P2 | copasseron | — |
+| `ses` | RISK: L9 message schema is still evolving | open | P2 | jdiaconu | — |
 | `slj` | Settle the route table's item_kind vocabulary and correct the sample | open | P2 | — | — |
 | `t5u` | RISK: the AgentBridge's 'Strong' non-bypassability rests on a SLIM subscription ACL we cannot find shipped | open | P2 | copasseron | — |
 | `x8v` | Specify the supervisor's block form — docs give two incompatible mechanisms, neither specified | open | P2 | — | — |

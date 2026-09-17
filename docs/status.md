@@ -2,12 +2,12 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/generate_docs.py -->
 
-Export snapshot: **2026-09-17T09:35:23Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-09-17T09:47:32Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Summary
 
-71 active, 14 blocked, 7 deferred and 67 closed records.
+71 active, 14 blocked, 7 deferred and 68 closed records.
 
 The December 15 commitment remains three flavors; proposed ADR 0035 is not a scope change. Implementation and validation evidence live in [architecture](architecture.md#progress-against-architecture). Content-aware enforcement requires the unresolved CF item/input agreement; basic adapter development can continue. See [team assignments](team-assignments.md#agentbridge-collaboration-with-the-core-team) for AgentBridge delivery, shared-core/security and contract/audit responsibilities.
 
@@ -41,6 +41,7 @@ None in this snapshot.
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
+| `m1u` | Move Cilium and L9 ownership to Jean | closed | P2 | jdiaconu | — |
 | `23c` | Align supporting docs and roadmap with AgentBridge ownership | closed | P2 | jdiaconu | — |
 | `duc` | Assign AgentBridge delivery and core-team relationships to Corentin | closed | P2 | jdiaconu | — |
 | `tx4` | Reconcile architecture, ADRs and support documentation with implementation | closed | P1 | jdiaconu | — |
@@ -48,6 +49,5 @@ None in this snapshot.
 | `qj3` | docs/README.md says architecture.md describes 'the three bands'; architecture.md says 'Two bands' | closed | P3 | jdiaconu | — |
 | `8er` | AGENTS.md has diverged from CLAUDE.md and duplicates its Beads block | closed | P2 | jdiaconu | — |
 | `qmp.1` | Bootstrap backend Go module & Envoy L7 filter skeleton | closed | P1 | jdiaconu | 2026-09-04 |
-| `0w8` | Date inversion: M1 (-qmp.1, 2026-09-04) is due before its blocker -2my.1 (2026-09-11) | closed | P2 | jdiaconu | — |
 
 See [actions](actions.md), [issues](issues.md), [discussions](discussions.md) and [decision log](decision-log.md).

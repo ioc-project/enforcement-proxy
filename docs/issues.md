@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/generate_docs.py -->
 
-Export snapshot: **2026-09-17T09:35:23Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-09-17T09:47:32Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Open
@@ -21,9 +21,9 @@ This is local exported work state, not live remote state or runtime verification
 | `jgp` | Publish and verify recovered Beads state across checkouts | open | P1 | — | — |
 | `ukb` | Verify remaining CI integration coverage and document fork limitations | open | P1 | — | — |
 | `2my.8` | Lift the modify/inject deferral: specify and implement the content-bearing dispositions | open | P2 | rafaelsi | — |
-| `gxf` | DISAGREEMENT: does Cilium mediate, or only observe? | open | P2 | copasseron | — |
+| `gxf` | DISAGREEMENT: does Cilium mediate, or only observe? | open | P2 | jdiaconu | — |
 | `j5d` | Confirm charter KPI targets with Area leads | open | P2 | jdiaconu | — |
-| `ses` | RISK: L9 message schema is still evolving | open | P2 | copasseron | — |
+| `ses` | RISK: L9 message schema is still evolving | open | P2 | jdiaconu | — |
 | `slj` | Settle the route table's item_kind vocabulary and correct the sample | open | P2 | — | — |
 | `t5u` | RISK: the AgentBridge's 'Strong' non-bypassability rests on a SLIM subscription ACL we cannot find shipped | open | P2 | copasseron | — |
 | `x8v` | Specify the supervisor's block form — docs give two incompatible mechanisms, neither specified | open | P2 | — | — |

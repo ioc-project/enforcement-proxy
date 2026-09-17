@@ -30,7 +30,7 @@ transport dependency. The proxy owns a separate internal audit API. No direct OX
 
 | ID | Relationship | Our owner | Current dependency / evidence |
 |---|---|---|---|
-| P1 | L9 schemas → proxy | Corentin | Semantic classification and evolving message schema; generic HTTP mediation does not settle this |
+| P1 | L9 schemas → proxy | Jean | Semantic classification and evolving message schema; generic HTTP mediation does not settle this |
 | P2 | CF tracing → proxy | Jean/Rafael | Deferred with no date; draft on separate branch; merge-or-hold communication remains `-rn7` |
 | P3 | CF enforcement → proxy | Jean/Rafael | Published and consumed. Exact content/item identity and deadline agreement remain; metadata registry is already accepted |
 | P4 | Proxy → CASA enforcement | Jean | Production CE integration is a December target; Fake CE proves plumbing only |

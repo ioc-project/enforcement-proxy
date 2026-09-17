@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/generate_docs.py -->
 
-Export snapshot: **2026-09-17T09:35:23Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-09-17T09:47:32Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Intent
@@ -37,8 +37,8 @@ also includes its explicitly selected delivery tasks. Use `assignee`, not the re
 | `2my` | Cognition Engine integration | open | P1 | jdiaconu | 2026-09-11 |
 | `9xf` | Control plane / operator | open | P1 | copasseron | 2026-10-16 |
 | `df5` | [epic] Container supervisor flavor | open | P1 | copasseron | 2026-11-27 |
-| `edg` | Cilium flavor | open | P1 | copasseron | 2027-01-29 |
-| `fm0` | L9 semantic enforcement | open | P1 | copasseron | 2026-12-15 |
+| `edg` | Cilium flavor | open | P1 | jdiaconu | 2027-01-29 |
+| `fm0` | L9 semantic enforcement | open | P1 | jdiaconu | 2026-12-15 |
 | `hck` | Cognition Fabric integration (Enforcement node) | open | P1 | jdiaconu | 2026-12-15 |
 | `qmp` | Enforcement proxy core | open | P1 | jdiaconu | 2026-11-13 |
 | `3sm` | Explorer UI (frontend) | open | P2 | rafaelsi | 2026-12-15 |
