@@ -33,6 +33,12 @@ discriminator) remain. No date, bar or flavor count moves.
 supersedes the native-Rust runtime recorded above. The delivery bar, date, and flavor count are
 unchanged.
 
+> **Delivery-scope amendment — 2026-09-17:** Accepted [ADR 0035](0035-proposed-delivery-sequencing.md)
+> reduces December delivery to AgentBridge relay and Kubernetes/Envoy via explicit manifests.
+> Supervisor and automatic injection are deferred without replacement dates. December 15 stays
+> unchanged. Earlier three-flavor/dated-supervisor statements below are historical; remaining
+> architecture and behavior decisions are retained.
+
 ## Context
 
 [0007](0007-deployment-flavors.md) enumerates six deployment flavors. It does not sequence them, and

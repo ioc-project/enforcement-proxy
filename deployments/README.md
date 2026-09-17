@@ -19,6 +19,10 @@ CF endpoint and audit controller must be reachable from the container network.
 See the [AgentBridge image definition](docker/Dockerfile.ioc-agentbridge) and
 the environment sample above for the complete configuration.
 This image does not start the demos or provision the external services.
+Accepted [ADR 0035](../docs/decisions/0035-proposed-delivery-sequencing.md) prioritizes AgentBridge
+and explicit Kubernetes/Envoy manifests (`9xf.3`). Automatic injection and the supervisor are
+deferred; neither gates December delivery. The existing Compose runtime does not by itself
+establish Kubernetes qualification.
 
 ## Enforcement runtime Compose (opt-in)
 

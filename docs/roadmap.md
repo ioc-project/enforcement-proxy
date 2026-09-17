@@ -2,15 +2,16 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/generate_docs.py -->
 
-Export snapshot: **2026-09-17T09:47:32Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-09-17T12:16:18Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Intent
 
 Working prototype and demo on **2026-12-15**. The accepted scope remains AgentBridge relay,
-Kubernetes/Envoy and supervisor, allow/block and audit evidence. Full trace export is deferred;
-Envoy traceparent composition remains required by ADR 0030. ADR 0035 proposes, but does not adopt,
-a narrower delivery sequence. October's integration profile is an intermediate demo.
+Kubernetes/Envoy via explicit manifests: two flavors, allow/block and audit evidence under accepted
+ADR 0035. Supervisor and automatic injection are deferred without dates. Full trace export remains
+deferred; Envoy traceparent composition stays required by ADR 0030. October's integration profile
+is an intermediate demo. ADR 0033's CF content-input contract is still proposed.
 
 ## Generation Rules
 
@@ -25,8 +26,8 @@ also includes its explicitly selected delivery tasks. Use `assignee`, not the re
 |---|---|
 | Current foundation | Shared Go/Envoy enforcement, controller audit and local Compose |
 | October integration demo | A2A/SLIM relay through real CF with disclosed deterministic CE; release evidence required |
-| December prototype | Three accepted flavors and real CE enforcement at their specified coverage; KPI/venue proof |
-| Later / deferred | Group/hosted SLIM, Cilium, SDK, full tracing and richer dispositions according to Beads |
+| December prototype | AgentBridge and Kubernetes/Envoy via explicit manifests, real CE enforcement at their specified coverage; KPI/venue proof |
+| Later / deferred | Supervisor, automatic injection, group/hosted SLIM, Cilium, SDK, full tracing and richer dispositions according to Beads |
 
 ## Active Epics
 
@@ -35,8 +36,7 @@ also includes its explicitly selected delivery tasks. Use `assignee`, not the re
 | `02j` | AgentBridge flavor (SLIM mediation endpoint) | open | P1 | copasseron | 2026-12-15 |
 | `06w` | Request logging and best-effort audit | open | P1 | rafaelsi | 2026-10-30 |
 | `2my` | Cognition Engine integration | open | P1 | jdiaconu | 2026-09-11 |
-| `9xf` | Control plane / operator | open | P1 | copasseron | 2026-10-16 |
-| `df5` | [epic] Container supervisor flavor | open | P1 | copasseron | 2026-11-27 |
+| `9xf` | Kubernetes deployment foundation and later operator | open | P1 | copasseron | 2026-10-16 |
 | `edg` | Cilium flavor | open | P1 | jdiaconu | 2027-01-29 |
 | `fm0` | L9 semantic enforcement | open | P1 | jdiaconu | 2026-12-15 |
 | `hck` | Cognition Fabric integration (Enforcement node) | open | P1 | jdiaconu | 2026-12-15 |
@@ -58,13 +58,15 @@ milestones. A2A-only evidence does not close MCP acceptance. The reference-demo 
 tracked in `58t.2`; overall demo scope and M8 remain separate (`58t`, `58t.7`).
 The [team collaboration boundaries](team-assignments.md#agentbridge-collaboration-with-the-core-team)
 define the implementation lead, AGNTCY technical relationship, shared-core/security review and
-API/audit review. AgentBridge, operator and supervisor responsibilities overlap; surface capacity
-conflicts to the project lead for explicit sequencing instead of silently moving dates.
+API/audit review. Current capacity is focused on AgentBridge and explicit manifests; supervisor
+and operator automation are deferred. Reintroducing supervisor requires a named adopter,
+validated implementation and explicit capacity/scope decision under ADR 0035.
 
 ## Planned (Unscheduled)
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
+| `df5` | [epic] Container supervisor flavor | deferred | P1 | copasseron | — |
 | `15c` | Trace correlation — traceparent propagation | deferred | P2 | rafaelsi | — |
 | `3dz` | CF trace ingestion — the Tracing contract (ioc.cf.tracing.v1) | deferred | P2 | rafaelsi | — |
 | `j3c` | Interceptor SDK implementation work (recovered parent) | open | P2 | — | — |
@@ -74,8 +76,8 @@ conflicts to the project lead for explicit sequencing instead of silently moving
 
 Adapter integration can use the published CF contract. Semantic enforcement still depends on exact
 item/content delivery, identity and deadline agreement with CF. MLS review gates production SLIM
-claims; supervisor interception/block semantics and Kubernetes injection need their own evidence.
-Full tracing is not a December blocker. Inspect [actions](actions.md) for actual issue prerequisites.
+claims; explicit Kubernetes-manifest qualification (`9xf.3`) gates M8. Supervisor and automatic
+injection do not gate December; injection follows validated manifests. Full tracing is not a December blocker. Inspect [actions](actions.md) for actual issue prerequisites.
 
 ## Completed / Retired Epics
 

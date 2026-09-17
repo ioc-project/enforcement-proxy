@@ -10,7 +10,7 @@ Project responsibility is distinct from functional reporting. Live issue assigne
 | Person | Role | Project responsibilities |
 |---|---|---|
 | Jean Diaconu (`jdiaconu`) | Lead | Global architecture, charter, shared Go core, Envoy adapter, Cilium flavor, L9 semantic enforcement and L9 relationship, CF alignment, AgentBridge architecture/MLS security review and AGNTCY escalation |
-| Corentin Passeron (`copasseron`) | Engineering | AgentBridge implementation and qualification, AGNTCY SLIM/SHADI core-team technical relationship; supervisor target, Kubernetes operator/injection and packaging |
+| Corentin Passeron (`copasseron`) | Engineering | AgentBridge implementation and qualification, AGNTCY SLIM/SHADI core-team technical relationship; explicit Kubernetes manifests and packaging; deferred supervisor and operator/injection targets |
 | Rafael Silva (`rafaelsi`) | Engineering | API specifications with Jean, audit/evidence, UI, tracing and SDK targets |
 
 ## Leadership & Decision Responsibility
@@ -23,8 +23,8 @@ An accepted ADR does not close implementation or external-validation tasks by it
 
 **Ownership update — 2026-09-17:** Corentin owns relay delivery now and the later group/hosted
 modes and optional containment (`02j.2`, `02j.7`, `02j.8`) under their existing scope and dates.
-These are modes of the AgentBridge flavor, not additional flavors. His supervisor, operator
-and packaging assignments remain. Cilium (`edg`, `edg.1`, `gxf`) and L9 semantic enforcement
+These are modes of the AgentBridge flavor, not additional flavors. His supervisor and operator assignments remain deferred under ADR 0035; explicit manifests
+and packaging are the current deployment work. Cilium (`edg`, `edg.1`, `gxf`) and L9 semantic enforcement
 (`fm0`, `ses`), including the L9 relationship, now belong to Jean (`jdiaconu`). Beads `assignee` is authoritative for individual work;
 closed decisions retain historical assignees. Capacity conflicts go to Jean for explicit sequencing.
 

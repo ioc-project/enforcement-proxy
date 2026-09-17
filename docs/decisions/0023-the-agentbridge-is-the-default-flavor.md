@@ -22,6 +22,12 @@ remains the schedule owner's call, on the terms this ADR set. Body unedited.
 supersedes the native-Rust placement recorded above. The AgentBridge and Envoy adapter use Go; this
 ADR's flavor sequencing is unchanged.
 
+> **Delivery-scope amendment — 2026-09-17:** Accepted [ADR 0035](0035-proposed-delivery-sequencing.md)
+> reduces December delivery to AgentBridge relay and Kubernetes/Envoy via explicit manifests.
+> Supervisor and automatic injection are deferred without replacement dates. December 15 stays
+> unchanged. Earlier three-flavor/dated-supervisor statements below are historical; remaining
+> architecture and behavior decisions are retained.
+
 ## Context
 
 [0016](0016-december-carries-three-flavors-and-the-ebpf-trace-path.md) says the thing this ADR relies
