@@ -218,7 +218,10 @@ class ConfluenceClient:
         for page in payload.get("results", []):
             if page.get("title") == title and str(page.get("spaceId")) == str(space_id):
                 return page
-        return None
+        # The v2 title filter can omit an existing page.  The REST v1 content
+        # search is still available on Confluence Cloud and prevents a later
+        # create request from failing with a duplicate-title 400.
+        return self.find_page_v1(self.target.key, title)
 
     def find_page_v1(self, space_key: str, title: str) -> dict[str, Any] | None:
         payload = self.legacy_get_json(
