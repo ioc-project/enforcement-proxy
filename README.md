@@ -26,8 +26,9 @@ visibility or non-bypassability.
 
 One Go core, transport adapters, CF-owned decisions, controller-owned evidence. AgentBridge is the
 lead flavor; Kubernetes/Envoy remains the primary production target. Modify/inject and full tracing
-are deferred. The accepted December 15, 2026 bar still includes three flavors. Proposed scope and
-content-contract changes are labelled proposals in the [ADR index](docs/decisions/README.md).
+are deferred. Accepted ADR 0035 limits December 15, 2026 to AgentBridge and Kubernetes/Envoy
+through explicit manifests; supervisor and automatic injection are deferred. The CF content-input
+contract remains proposed in ADR 0033; see the [ADR index](docs/decisions/README.md).
 
 A metadata-based integration demo is possible with the published API. Content-aware enforcement
 still needs agreement on how CF receives and identifies the exact held item before deciding.

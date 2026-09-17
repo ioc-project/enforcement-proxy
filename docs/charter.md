@@ -27,13 +27,15 @@ contract. [Dependencies](dependencies.md) owns cross-project relationships.
 ## Scope, Assumptions & Boundaries
 
 **Accepted delivery:** working prototype and demo on **2026-12-15**, with AgentBridge relay as lead,
-Kubernetes/Envoy and container supervisor as the other two flavors. Initial outcomes are allow/block.
+Kubernetes/Envoy as the second flavor, deployed through explicit manifests. Initial outcomes are allow/block.
 AgentBridge's December target is point-to-point/SLIMRPC, including separately validated A2A/MCP
 paths; group channels are deferred. The first integration demo is A2A only.
 
 Full tracing and modify/inject are deferred. Trace identity stays in enforcement/audit; ADR 0030
 requires traceparent propagation in the Envoy composition. These are not claims of CF trace export.
-[Proposed ADR 0035](decisions/0035-proposed-delivery-sequencing.md) changes no delivery commitment yet.
+[ADR 0035](decisions/0035-proposed-delivery-sequencing.md) defers the supervisor and automatic
+injection without replacement dates. Supervisor re-entry requires a named adopter, validated
+implementation and an explicit scope/capacity decision; manifests precede operator automation.
 
 In scope: adapter mediation, shared Go core, CF client, explicit failure posture, evidence and
 packaging for supported traffic. Out of scope: authoring production CEs, fabric storage/context
@@ -69,7 +71,7 @@ validation engagement remains open (`-are`, `-40p`); do not claim one from the p
 
 | Metric | Definition and target | Scope / status |
 |---|---|---|
-| Mediation coverage | 100% of independently enumerated supported/configured test items enter mediation; report decision failures separately | December reference MAS, each committed flavor and protocol; excludes opaque HTTPS and SLIM groups |
+| Mediation coverage | 100% of independently enumerated supported/configured test items enter mediation; report decision failures separately | December reference MAS: AgentBridge A2A/MCP and Envoy HTTP, reported per flavor/protocol; excludes supervisor, groups/hosted mode, opaque HTTPS and unmatched routes |
 | Disposition fidelity | 100% of supported returned allow/block dispositions applied correctly; zero upstream calls for denied items | Independently instrument upstream; audit alone is insufficient |
 | Added latency | Measure p50/p95/p99 incremental end-to-end latency against the same unmediated path | Numeric target awaits Area/CF agreement (`-j5d`, `-2my.6`); 2s timeout is not the SLO |
 | Evidence completeness in acceptance runs | Expected final records queryable, no duplicates, zero observed drops for the controlled run | Release validation, not a crash-durability guarantee |
@@ -83,7 +85,8 @@ implementation” baseline is obsolete. Venue, partner tie and final KPI sign-of
 
 Trace completeness in CF and modify/inject fidelity left the dated prototype under ADRs 0024 and
 0013. They remain future targets. The earlier eBPF propagation delivery was retired by ADR 0018.
-No historical commitment is silently deleted; the ADRs retain the rationale and dates.
+The supervisor and automatic injection left December under ADR 0035; explicit Kubernetes
+manifests now satisfy the deployment requirement. No historical commitment is silently deleted; the ADRs retain the rationale and dates.
 
 ## Blast Radius
 

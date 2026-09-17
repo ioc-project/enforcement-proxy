@@ -132,7 +132,9 @@ work. Opaque application TLS is outside the current visibility boundary.
 
 ### 3. Container Runtime + Supervisor adapter (non-Kubernetes)
 
-A Go PID-1 supervisor with transparent network-namespace redirect is accepted design (ADR 0017).
+A Go PID-1 supervisor with transparent network-namespace redirect is accepted design (ADR 0017),
+but deferred without a date under ADR 0035. Re-entry requires a named adopter and validated
+implementation with an explicit capacity/scope decision.
 A refused listener is not an explicit application-level denial. The transport-native block form
 remains unspecified (`-x8v`), and no runtime implementation is established here. Owning PID 1
 alone proves neither complete traffic interception nor resistance to a privileged child. A threat
@@ -200,10 +202,10 @@ The content/identity path to CF, MLS review, metadata/identity validation, laten
 loss tolerance and transport-specific coverage need resolution or evidence. These do not prevent
 coding against the published CF contract with explicitly limited integration fixtures.
 
-**Accepted release scope remains:** 2026-12-15, AgentBridge point-to-point/SLIMRPC, Envoy/Kubernetes
-and supervisor; allow/block; audit evidence; no full trace export. ADR 0030 also requires the Envoy
-traceparent composition. [ADR 0035](decisions/0035-proposed-delivery-sequencing.md) proposes a narrower
-sequence but changes no commitment yet. October's integration demo is a distinct milestone.
+**Accepted release scope (ADR 0035):** 2026-12-15, AgentBridge point-to-point/SLIMRPC and
+Envoy/Kubernetes through explicit manifests; allow/block; audit evidence; no full trace export.
+ADR 0030 also requires Envoy traceparent composition. Supervisor and automated injection are
+deferred without dates. October's integration demo remains a distinct milestone.
 
 ## Repository map
 

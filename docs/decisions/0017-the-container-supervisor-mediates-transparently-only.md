@@ -8,6 +8,12 @@ supervisor's December bar. Does **not** change the six-flavor set in 0007. Close
 
 > **Implementation clarification — 2026-09-17:** Transparent redirect remains the selected mode, but owning PID 1 and requesting a capability do not prove complete interception or non-bypassability. Block semantics, child privileges, alternate paths and payload visibility remain unimplemented/unverified. See -x8v and the current architecture.
 
+> **Delivery-scope amendment — 2026-09-17:** Accepted [ADR 0035](0035-proposed-delivery-sequencing.md)
+> reduces December delivery to AgentBridge relay and Kubernetes/Envoy via explicit manifests.
+> Supervisor and automatic injection are deferred without replacement dates. December 15 stays
+> unchanged. Earlier three-flavor/dated-supervisor statements below are historical; remaining
+> architecture and behavior decisions are retained.
+
 ## Context
 
 [0007](0007-deployment-flavors.md) added the container supervisor as the **no-Kubernetes production

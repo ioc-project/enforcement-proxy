@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/generate_docs.py -->
 
-Export snapshot: **2026-09-17T09:47:32Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-09-17T12:16:18Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Ready Work
@@ -21,7 +21,7 @@ This is local exported work state, not live remote state or runtime verification
 | `8gt` | RISK: SLIM pulled into December rests on AGNTCY, with no engagement opened | open | P1 | copasseron | 2026-09-25 |
 | `8pu` | Verify shared Go mediation semantics across adapters | open | P1 | jdiaconu | — |
 | `9fx` | RISK: modify/inject correctness has no analogue in an allow/block design | open | P1 | jdiaconu | — |
-| `9xf.2` | Operator discovery + sidecar injection — bring a MAS under mediation with no application change | open | P1 | copasseron | 2026-10-16 |
+| `9xf.3` | Package and validate explicit Kubernetes/Envoy manifests | open | P1 | copasseron | 2026-10-16 |
 | `bpj` | RISK: latency on the live conversation path | open | P1 | jdiaconu | — |
 | `jgp` | Publish and verify recovered Beads state across checkouts | open | P1 | — | — |
 | `ukb` | Verify remaining CI integration coverage and document fork limitations | open | P1 | — | — |
@@ -55,8 +55,7 @@ None in this snapshot.
 |---|---|---|
 | 02j.1 | SLIMRPC relay: A2A and MCP over SLIM | 02j.4 |
 | 2my.1 | M2 — Reconcile ioc.cf.enforcement.v1 against CF's published v1 and raise the field gaps | 2my.4, xw9, 2my.3, 2ex, 2my.6 |
-| 58t.7 | M8 — Three-flavor December prototype and enforcement demo | df5.2, qmp.2, 9xf.2, 58t.5, 02j.1 |
-| df5.2 | Supervisor core: PID-1 process supervision + mediation entrypoint | 2my.1, x8v |
+| 58t.7 | M8 — Two-flavor December prototype and enforcement demo | qmp.2, 58t.5, 9xf.3, 02j.1 |
 | qmp.2 | M4 — Apply allow and block on a live L9 interaction | 2my.1 |
 | 02j.8 | Hosted AgentBridge mode — mediate in-process inside AGNTCY's agentbridge | 8gt |
 | 58t.4 | Decision dashboard over audit evidence | 58t.2 |

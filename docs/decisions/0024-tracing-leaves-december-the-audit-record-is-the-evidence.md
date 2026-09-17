@@ -18,6 +18,12 @@ charter's *Retired targets*.
 > Current code preserves trace identity but emits no content to CF ingestion. Envoy's traceparent
 > composition in ADR 0030 is distinct from the deferred full tracing pipeline.
 
+> **Delivery-scope amendment — 2026-09-17:** Accepted [ADR 0035](0035-proposed-delivery-sequencing.md)
+> reduces December delivery to AgentBridge relay and Kubernetes/Envoy via explicit manifests.
+> Supervisor and automatic injection are deferred without replacement dates. December 15 stays
+> unchanged. Earlier three-flavor/dated-supervisor statements below are historical; remaining
+> architecture and behavior decisions are retained.
+
 ## Context
 
 Tracing has been in the December prototype since the 2026-07-30 rebaseline, and it is not a small
