@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"strconv"
 	"strings"
@@ -25,11 +26,12 @@ import (
 // The ingress credential MUST be exclusive to the configured source and bridge;
 // it authenticates a route principal, not individuals sharing that credential.
 type authenticatedServer struct {
-	app      *slim.App
-	source   string
-	handler  *a2aslimrpc.Handler
-	timeout  time.Duration
-	maxBytes int
+	app        *slim.App
+	source     string
+	handler    *a2aslimrpc.Handler
+	timeout    time.Duration
+	maxBytes   int
+	requireMLS bool
 }
 
 func (s *authenticatedServer) serve(ctx context.Context) error {
@@ -47,7 +49,18 @@ func (s *authenticatedServer) serve(ctx context.Context) error {
 			return fmt.Errorf("listen for authenticated SLIM session: %w", err)
 		}
 		config, err := session.Config()
-		if err != nil || !config.EnableMls || config.SessionType != slim.SessionTypePointToPoint {
+		if err != nil {
+			slog.Warn("agentbridge: reject session with unavailable configuration", "error", err)
+			s.closeSession(session)
+			continue
+		}
+		if config.SessionType != slim.SessionTypePointToPoint {
+			slog.Warn("agentbridge: reject non-point-to-point session", "session_type", config.SessionType)
+			s.closeSession(session)
+			continue
+		}
+		if s.requireMLS && !config.EnableMls {
+			slog.Warn("agentbridge: reject session without required MLS")
 			s.closeSession(session)
 			continue
 		}
@@ -91,7 +104,18 @@ func (s *authenticatedServer) receive(ctx context.Context, session *slim.Session
 		}
 		// Native SLIM has verified the route credential and decrypted the MLS data.
 		// Address consistency is checked separately; metadata cannot supply identity.
-		if message.Context.SourceName == nil || strings.Join(message.Context.SourceName.Components(), "/") != s.source || message.Context.Identity == "" {
+		if message.Context.SourceName == nil {
+			slog.Warn("agentbridge: reject message without source name")
+			message.Destroy()
+			return
+		}
+		if source := strings.Join(message.Context.SourceName.Components(), "/"); source != s.source {
+			slog.Warn("agentbridge: reject message from unexpected source", "source", source)
+			message.Destroy()
+			return
+		}
+		if message.Context.Identity == "" {
+			slog.Warn("agentbridge: reject message without authenticated identity")
 			message.Destroy()
 			return
 		}

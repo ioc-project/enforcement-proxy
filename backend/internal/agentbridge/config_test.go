@@ -12,7 +12,7 @@ func validEnv() map[string]string {
 	return map[string]string{"MAS_ID": "mas", "SLIM_SOURCE": "org/ns/source", "SLIM_BRIDGE": "org/ns/bridge", "SLIM_DESTINATION": "org/ns/destination", "SLIM_URL": "https://slim.example:46357", "SLIM_SOURCE_SECRET_FILE": "/run/secrets/source", "SLIM_DESTINATION_SECRET_FILE": "/run/secrets/destination", "CF_ENFORCEMENT_ADDRESS": "localhost:50051", "AUDIT_JOURNAL_ADDRESS": "localhost:50052", "AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL": "true", "MAX_MEDIATED_BODY_BYTES": "1048576", "AUDIT_CAPTURE_MAX_BYTES": "4096", "AUDIT_REDACT_PATTERNS": "[]"}
 }
 func TestConfigRejectsUnsafeOrIncompleteRoutes(t *testing.T) {
-	for _, tt := range []struct{ key, value string }{{"MAS_ID", ""}, {"SLIM_SOURCE", ""}, {"SLIM_SOURCE", "org/ns/a\x00b"}, {"SLIM_SOURCE", "org/ns/a\u00a0b"}, {"SLIM_BRIDGE", "org/ns/source"}, {"SLIM_SOURCE", "org/ns/bridge-egress"}, {"SLIM_DESTINATION", "org/ns/bridge-egress"}, {"SLIM_DESTINATION", "org/ns/*"}, {"SLIM_SOURCE_BINDING", "deployment"}, {"SLIM_SHARED_SECRET_FILE", "/legacy"}, {"SLIM_SOURCE_SECRET_FILE", ""}, {"SLIM_DESTINATION_SECRET_FILE", ""}, {"SLIM_DESTINATION_SECRET_FILE", "/run/secrets/source"}, {"SLIM_URL", "http://slim:46357"}, {"SLIM_URL", "https://user:password@slim"}, {"SLIM_URL", "https://slim/path"}, {"SLIM_ALLOW_PLAINTEXT", "yes"}, {"AGENTBRIDGE_REQUEST_TIMEOUT", "0s"}} {
+	for _, tt := range []struct{ key, value string }{{"MAS_ID", ""}, {"SLIM_SOURCE", ""}, {"SLIM_SOURCE", "org/ns/a\x00b"}, {"SLIM_SOURCE", "org/ns/a\u00a0b"}, {"SLIM_BRIDGE", "org/ns/source"}, {"SLIM_SOURCE", "org/ns/bridge-egress"}, {"SLIM_DESTINATION", "org/ns/bridge-egress"}, {"SLIM_DESTINATION", "org/ns/*"}, {"SLIM_SOURCE_BINDING", "deployment"}, {"SLIM_SHARED_SECRET_FILE", "/legacy"}, {"SLIM_SOURCE_SECRET_FILE", ""}, {"SLIM_DESTINATION_SECRET_FILE", ""}, {"SLIM_DESTINATION_SECRET_FILE", "/run/secrets/source"}, {"SLIM_URL", "http://slim:46357"}, {"SLIM_URL", "https://user:password@slim"}, {"SLIM_URL", "https://slim/path"}, {"SLIM_ALLOW_PLAINTEXT", "yes"}, {"SLIM_REQUIRE_MLS", "yes"}, {"AGENTBRIDGE_REQUEST_TIMEOUT", "0s"}} {
 		t.Run(tt.key+tt.value, func(t *testing.T) {
 			env := validEnv()
 			env[tt.key] = tt.value
@@ -30,8 +30,17 @@ func TestConfigExplicitPlaintextAndDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !c.AllowPlaintext || c.RequestTimeout <= 0 || c.Runtime.MaxMediatedBodyBytes != 1048576 {
+	if !c.AllowPlaintext || !c.RequireMLS || c.RequestTimeout <= 0 || c.Runtime.MaxMediatedBodyBytes != 1048576 {
 		t.Fatalf("config=%+v", c)
+	}
+}
+
+func TestConfigAllowsExplicitLocalNonMLSMode(t *testing.T) {
+	env := validEnv()
+	env["SLIM_REQUIRE_MLS"] = "false"
+	c, err := ConfigFromEnv(func(k string) string { return env[k] })
+	if err != nil || c.RequireMLS {
+		t.Fatalf("config=%+v err=%v", c, err)
 	}
 }
 

@@ -71,6 +71,10 @@ services:
       SLIM_BRIDGE: ${SLIM_BRIDGE:-}
       SLIM_DESTINATION: ${SLIM_DESTINATION:-}
       SLIM_ALLOW_PLAINTEXT: ${SLIM_ALLOW_PLAINTEXT:-false}
+      # Compose is a local integration environment. False enables the legacy
+      # SLIMRPC server used by existing demos and skips native source checks.
+      # Production defaults to true.
+      SLIM_REQUIRE_MLS: ${SLIM_REQUIRE_MLS:-false}
       SLIM_SOURCE_SECRET_FILE: /run/secrets/agentbridge/slim-source-secret
       SLIM_DESTINATION_SECRET_FILE: /run/secrets/agentbridge/slim-destination-secret
       AGENTBRIDGE_METRICS_ADDRESS: :9090

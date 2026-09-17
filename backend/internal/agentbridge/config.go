@@ -59,7 +59,7 @@ func (r Route) metadata(session string) mediation.Metadata {
 type Config struct {
 	Route                                             Route
 	Endpoint, SourceSecretFile, DestinationSecretFile string
-	AllowPlaintext                                    bool
+	AllowPlaintext, RequireMLS                        bool
 	RequestTimeout                                    time.Duration
 	Runtime                                           sidecar.RuntimeConfig
 }
@@ -91,6 +91,13 @@ func ConfigFromEnv(getenv func(string) string) (Config, error) {
 		return Config{}, fmt.Errorf("agentbridge: invalid SLIM_ALLOW_PLAINTEXT")
 	}
 	c.AllowPlaintext = value("SLIM_ALLOW_PLAINTEXT") == "true"
+	c.RequireMLS = true
+	if raw := value("SLIM_REQUIRE_MLS"); raw != "" {
+		if raw != "true" && raw != "false" {
+			return Config{}, fmt.Errorf("agentbridge: invalid SLIM_REQUIRE_MLS")
+		}
+		c.RequireMLS = raw == "true"
+	}
 	u, err := url.Parse(c.Endpoint)
 	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") || (u.Scheme != "http" && u.Scheme != "https") {
 		return Config{}, fmt.Errorf("agentbridge: SLIM_URL must be an HTTP(S) endpoint")

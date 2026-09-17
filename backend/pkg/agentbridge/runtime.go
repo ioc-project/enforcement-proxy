@@ -128,7 +128,17 @@ func serve(ctx context.Context, config adapter.Config, sourceSecret, destination
 	if err := executor.Validate(); err != nil {
 		return err
 	}
-	server := &authenticatedServer{app: app, source: config.Route.Source, handler: a2aslimrpc.NewHandler(adapter.NewHandler(executor)), timeout: config.RequestTimeout, maxBytes: config.Runtime.MaxMediatedBodyBytes}
+	handler := a2aslimrpc.NewHandler(adapter.NewHandler(executor))
+	if !config.RequireMLS {
+		// Legacy local demo clients create channels that the native session listener
+		// cannot observe. This server path deliberately has no physical-source
+		// assertion, so it is available only through the explicit local switch.
+		slog.Warn("AgentBridge starting local compatibility mode without MLS or native source authentication")
+		server := slim.ServerNewWithConnection(app, bridge, &connection)
+		handler.RegisterWith(server)
+		return server.Serve()
+	}
+	server := &authenticatedServer{app: app, source: config.Route.Source, handler: handler, timeout: config.RequestTimeout, maxBytes: config.Runtime.MaxMediatedBodyBytes, requireMLS: true}
 	slog.Info("AgentBridge starting", "bridge", config.Route.Bridge, "destination", config.Route.Destination, "source_binding", "authenticated_route")
 	return server.serve(ctx)
 }
