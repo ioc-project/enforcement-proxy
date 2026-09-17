@@ -13,4 +13,4 @@ AgentBridge demo migration remains separate. Supervisor and operator commands re
 targets. `ioc-ebpf-propagator` is retired by ADR 0018 and is not a command to implement.
 See [runtime guide](../../deployments/README.md).
 
-See the [AgentBridge runtime guide](../../docs/runtime/agentbridge.md) for native and Docker builds.
+See the [deployment guide](../../deployments/README.md) for native and Docker builds.

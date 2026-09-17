@@ -17,7 +17,7 @@ upstream. CF remains external. Start with the [runtime guide](deployments/README
 
 The reusable A2A/SLIM AgentBridge relay lives in `backend/internal/agentbridge` and
 `backend/cmd/ioc-agentbridge`; demo migration remains separate. See the
-[AgentBridge runtime guide](docs/runtime/agentbridge.md) for build, configuration and limits.
+[deployment guide](deployments/README.md) for build, configuration and limits.
 Supervisor, operator/injection, Cilium, SDK and frontend remain targets. No proxy emits content
 or traces to CF ingestion. HTTP route mediation does not imply L9 classification, opaque HTTPS
 visibility or non-bypassability.

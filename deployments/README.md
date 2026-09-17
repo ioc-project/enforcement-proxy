@@ -16,7 +16,8 @@ supplied only as a BuildKit secret. No image is published by these commands.
 Use [`../backend/.env.sample`](../backend/.env.sample) for configuration and mount
 the SLIM shared secret plus journal mTLS files read-only. The existing SLIM node,
 CF endpoint and audit controller must be reachable from the container network.
-See [the complete run instructions](../docs/runtime/agentbridge.md#run-agentbridge-in-docker).
+See the [AgentBridge image definition](docker/Dockerfile.ioc-agentbridge) and
+the environment sample above for the complete configuration.
 This image does not start the demos or provision the external services.
 
 ## Enforcement runtime Compose (opt-in)
@@ -30,7 +31,7 @@ does **not** create, configure, or mock CF, MAS identities, or Cognition Engines
 
 The optional `agentbridge` profile adds the A2A/SLIM runtime, sharing the audit
 controller and CF network. Configure its section in `integration.env.sample` and
-follow [the Compose startup instructions](../docs/runtime/agentbridge.md#use-the-local-runtime-compose).
+start it with `docker compose -f compose/enforcement-proxy-runtime/compose.yaml --profile agentbridge up`.
 SLIM remains external. The default HTTP stack does not start AgentBridge.
 
 Set `ENFORCEMENT_FAILURE_POSTURE` to `fail_closed` (the default) or explicitly to `fail_open`.

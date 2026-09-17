@@ -35,4 +35,4 @@ See [deployment guide](../deployments/README.md) for local Compose and external 
 
 Build the native relay with `make agentbridge-image` and validate it with
 `make agentbridge-image-test`. Configure `backend/.env.sample` and read the
-[AgentBridge runtime guide](../docs/runtime/agentbridge.md).
+[deployment guide](../deployments/README.md).
