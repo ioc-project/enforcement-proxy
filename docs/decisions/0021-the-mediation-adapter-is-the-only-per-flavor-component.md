@@ -26,6 +26,8 @@ than inside `-8pu`. **This language placement is superseded by
 [0030](0030-go-is-the-data-plane-language-rust-is-an-envoy-extension.md) (2026-09-10): the shared
 core and named adapters use Go. The preceding text remains the historical Rust decision.**
 
+> **Implementation clarification — 2026-09-17:** One core is the accepted ownership rule, not proof all adapters exist. Go is selected by 0030. Runtime evidence and the historical flavor/adapter distinction are maintained in the current architecture.
+
 ## Context
 
 [0007](0007-deployment-flavors.md) enumerates six deployment flavors and gives each a *mediation
@@ -131,10 +133,10 @@ distinction as a definition rather than as a footnote.
   AgentBridge that is mediating it. The functional distinction is clean; the label is not. The
   alternative, a qualified name such as "Enforcement AgentBridge", was considered and declined in
   favour of portfolio alignment.
-- **`0010`'s "implemented six times" claim is untouched**, as is every other count. The containment
-  layer in [0022](0022-an-optional-containment-layer-beside-the-agentbridge.md) is an option within
-  the AgentBridge flavor, not a seventh flavor, so *"six flavors"*, *"implemented six times"* and
-  *"sixfold rework"* all stay correct wherever they appear.
+- **Flavor count is separate from implementation count** (factual correction, 2026-09-17). The
+  containment layer in [0022](0022-an-optional-containment-layer-beside-the-agentbridge.md) is an
+  option within the AgentBridge flavor, not a seventh flavor. Six target flavors do not imply six
+  implementations of the contract: adapters share the mediation core under this decision and 0030.
 - **The repository map changes shape.** `backend/`'s "filter adapter" becomes the mediation adapters,
   and the AgentBridge is the first one that is not a filter, not a sidecar, and not on HTTP. Where it
   lives in the tree is an implementation question, gated on `-02j.3` (which runtime hosts the

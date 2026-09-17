@@ -8,6 +8,12 @@ fields inside it are explicitly TBD and are listed below rather than invented he
 name** `GetDisposition`. Everything this ADR decided about the submit (reference-only, blocking, proto)
 is unchanged.
 
+> **Open reconciliation — 2026-09-17:** [0033](0033-content-availability-and-item-identity-before-enforcement.md)
+> proposes how CF obtains the exact item before deciding. It is not accepted and does not supersede
+> this decision. Post-apply emission cannot satisfy a decision waiting for the same item.
+> Current code preserves trace identity but emits no content to CF ingestion. Envoy's traceparent
+> composition in ADR 0030 is distinct from the deferred full tracing pipeline.
+
 ## Context
 
 `ioc-scaling-enforcement-proxy-2my.2` asked the load-bearing question about the Enforcement contract

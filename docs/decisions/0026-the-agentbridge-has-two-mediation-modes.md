@@ -1,8 +1,7 @@
 # 0026 — The AgentBridge has two mediation modes: the relay ships in December, the Hosted AgentBridge comes after
 
 **Status:** Accepted — 2026-09-02. **Adds a mode, not a flavor** — the six-flavor set in
-[0007](0007-deployment-flavors.md) is unchanged, every *"implemented six times"* and *"sixfold
-rework"* count stays correct, and [0021](0021-the-mediation-adapter-is-the-only-per-flavor-component.md)'s
+[0007](0007-deployment-flavors.md) is unchanged, and [0021](0021-the-mediation-adapter-is-the-only-per-flavor-component.md)'s
 **three** mediation adapters stay three. Extends the AgentBridge that 0021 named, on the verification
 [0025](0025-the-agentbridge-mediates-with-slim-alone.md) supplied. **Not in December** — the bar
 [0016](0016-december-carries-three-flavors-and-the-ebpf-trace-path.md) narrowed and the order
@@ -77,12 +76,10 @@ So the shape is sound and the mechanism is absent. That is a target, not a deliv
   `RequestHandler` / `AgentExecutor` seam, paired with SHADI's sandbox. **After December**, and gated
   on AGNTCY publishing that seam as a stable extension point (`P11`, `-02j.8`).
 
-**This is a mode, not a seventh flavor.** The alternative was considered and declined: promoting it
-would turn every *"six flavors"*, *"implemented six times"* and *"sixfold rework"* claim in the
-repository into a seven, across roughly twenty sites, and would give 0021 a fourth adapter — all to
-describe a variant that mediates the same transport, in the same enforcement domain, over the same
-contract. The counts are load-bearing precisely because they are stable, and 0021 and 0022 both went
-out of their way to protect them.
+**This is a mode, not a seventh flavor.** It mediates the same transport, in the same enforcement
+domain, over the same contract. **Factual clarification — 2026-09-17:** deployment flavor count
+does not count contract implementations. The shared core in 0021/0030 avoids duplicating the
+submit/apply loop; each adapter still needs transport-specific conformance evidence.
 
 **Arrival gains a third value.** [0021](0021-the-mediation-adapter-is-the-only-per-flavor-component.md)
 distinguishes **transparent** arrival (Envoy filter adapter, supervisor adapter — the agent addresses

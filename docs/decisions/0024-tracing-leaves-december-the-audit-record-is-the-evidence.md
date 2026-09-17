@@ -12,6 +12,12 @@ claim or [0003](0003-traceparent-propagation-in-scope.md)'s propagation obligati
 architecture of record; only their date moves. Retires the *Trace completeness in CF* KPI into the
 charter's *Retired targets*.
 
+> **Open reconciliation — 2026-09-17:** [0033](0033-content-availability-and-item-identity-before-enforcement.md)
+> proposes how CF obtains the exact item before deciding. It is not accepted and does not supersede
+> this decision. Post-apply emission cannot satisfy a decision waiting for the same item.
+> Current code preserves trace identity but emits no content to CF ingestion. Envoy's traceparent
+> composition in ADR 0030 is distinct from the deferred full tracing pipeline.
+
 ## Context
 
 Tracing has been in the December prototype since the 2026-07-30 rebaseline, and it is not a small

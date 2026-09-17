@@ -1,66 +1,53 @@
 # Status
 
-<!-- kind: generated · source of truth: Beads (.beads/issues.jsonl) -->
+<!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/generate_docs.py -->
 
-This page is a generated snapshot of the current Beads state. It is intentionally short; long-term
-planning belongs in [`roadmap.md`](roadmap.md), risks in [`issues.md`](issues.md), decisions in
-[`decision-log.md`](decision-log.md), and next-task detail in [`actions.md`](actions.md).
-
-Snapshot date: **2026-09-14**
+Export snapshot: **2026-09-17T09:47:32Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
+This is local exported work state, not live remote state or runtime verification.
 
 ## Summary
 
-Health: **blocked**. There are 18 blocked issues, including the P1 Enforcement-contract
-reconciliation (`2my.1`), due 2026-09-11 and gating the live apply path. The December prototype
-target remains **2026-12-15**.
+71 active, 14 blocked, 7 deferred and 68 closed records.
 
-Next milestone: **M2 — Reconcile `ioc.cf.enforcement.v1` against CF's published v1 and raise the
-field gaps** (`2my.1`, due 2026-09-11; overdue and blocked).
+The December 15 commitment remains three flavors; proposed ADR 0035 is not a scope change. Implementation and validation evidence live in [architecture](architecture.md#progress-against-architecture). Content-aware enforcement requires the unresolved CF item/input agreement; basic adapter development can continue. See [team assignments](team-assignments.md#agentbridge-collaboration-with-the-core-team) for AgentBridge delivery, shared-core/security and contract/audit responsibilities.
 
-## Recently Completed
+## In Progress
 
-| Item | Outcome | Beads ID |
-|---|---|---|
-| Fix Envoy journal healthcheck panic | Metrics callbacks are safe during journal teardown; unit and Compose E2E tests verified. | `v77` |
-| Bootstrap Go Envoy mediation foundation | Go Envoy prototype and mediation foundation retained as the supported path under ADR 0030. | `qmp.1` |
-| Async buffered audit journal | Journal delivery is bounded, retried asynchronously, and does not gate enforcement. | `jvd`, `oc3` |
-| Decide AgentBridge runtime | Superseded native-Rust choice; current target is Go with SLIM bindings (ADR 0030). | `02j.3` |
+None in this snapshot.
 
-## At Risk
+## Ready P1 Work
 
-| Risk | Severity | Owner | Beads ID |
-|---|---|---|---|
-| Enforcement contract field gaps block downstream implementation | P1 | Rafael | `2my.1` |
-| SLIM is the December lead flavor but AGNTCY engagement is not open | P1 / high | Jean | `8gt` |
-| Shared mediation abstraction may diverge across flavors | P1 / high | Jean | `8pu` |
-| Live-path latency budget is not agreed | P1 | Jean | `bpj` |
-| AgentBridge non-bypassability depends on an unverified SLIM subscription ACL | P2 / high | Jean | `t5u` |
-| Supervisor `block` form is unspecified and contradictory across docs | P2 | Jean | `x8v` |
+| ID | Work | State | Priority | Assignee | Due |
+|---|---|---|---|---|---|
+| `02j.4` | [Discussion] Terminating MLS at the enforcement domain — confidentiality trade | open | P1 | jdiaconu | 2026-09-25 |
+| `02j.9` | Oct 20 integration-profile demo — qualify the existing A2A/SLIM harness | open | P1 | copasseron | 2026-10-20 |
+| `06w.1` | Complete AuditRecord schema acceptance and future TraceItem mapping | open | P1 | rafaelsi | 2026-10-30 |
+| `2ex` | Agree workspace_id and mas_id at the IoC portfolio level, not per-contract | open | P1 | jdiaconu | — |
+| `2my.3` | Item-level correlation key for the reference-only submit (trace_id is not enough) | open | P1 | rafaelsi | — |
+| `2my.4` | Ingestion ordering: a reference-only submit needs content ingested before CF is called | open | P1 | rafaelsi | — |
+| `2my.5` | Reserve room for modify/inject in ioc.cf.enforcement.v1 so adding them later is non-breaking | open | P1 | rafaelsi | — |
+| `2my.6` | Set the Enforcement call timeout from CF's aggregate verdict latency (CASA is an input) | open | P1 | jdiaconu | — |
+| `3af` | Enforce metadata registry values and bind the decision subject to the actual peer | open | P1 | rafaelsi | — |
+| `8gt` | RISK: SLIM pulled into December rests on AGNTCY, with no engagement opened | open | P1 | copasseron | 2026-09-25 |
+| `8pu` | Verify shared Go mediation semantics across adapters | open | P1 | jdiaconu | — |
+| `9fx` | RISK: modify/inject correctness has no analogue in an allow/block design | open | P1 | jdiaconu | — |
+| `9xf.2` | Operator discovery + sidecar injection — bring a MAS under mediation with no application change | open | P1 | copasseron | 2026-10-16 |
+| `bpj` | RISK: latency on the live conversation path | open | P1 | jdiaconu | — |
+| `jgp` | Publish and verify recovered Beads state across checkouts | open | P1 | — | — |
+| `ukb` | Verify remaining CI integration coverage and document fork limitations | open | P1 | — | — |
+| `xw9` | Sync with Pavan: how the proxy observes trace_id to coordinate spans | open | P1 | jdiaconu | — |
 
-## Open Decisions And Asks
+## Recently Resolved
 
-| Topic | Owner | Beads ID |
-|---|---|---|
-| SLIM addressing and transport discriminator in Enforcement | Rafael | `02j.5` |
-| Confidentiality trade of terminating MLS | Jean | `02j.4` |
-| Whether Cilium mediates or only observes | Corentin | `gxf` |
-| Whether CF should expose a `GetInfo` RPC | Rafael | `4t7` |
-| OTel spans to `ioc.cf.tracing.v1` mapping | Rafael | `4hf` |
-| Supervisor transport-native `block` form | Jean | `x8v` |
+| ID | Work | State | Priority | Assignee | Due |
+|---|---|---|---|---|---|
+| `m1u` | Move Cilium and L9 ownership to Jean | closed | P2 | jdiaconu | — |
+| `23c` | Align supporting docs and roadmap with AgentBridge ownership | closed | P2 | jdiaconu | — |
+| `duc` | Assign AgentBridge delivery and core-team relationships to Corentin | closed | P2 | jdiaconu | — |
+| `tx4` | Reconcile architecture, ADRs and support documentation with implementation | closed | P1 | jdiaconu | — |
+| `c8w` | CLAUDE.md and AGENTS.md name -2my.1 as the head of the critical path; it is blocked by 10 deps | closed | P3 | jdiaconu | — |
+| `qj3` | docs/README.md says architecture.md describes 'the three bands'; architecture.md says 'Two bands' | closed | P3 | jdiaconu | — |
+| `8er` | AGENTS.md has diverged from CLAUDE.md and duplicates its Beads block | closed | P2 | jdiaconu | — |
+| `qmp.1` | Bootstrap backend Go module & Envoy L7 filter skeleton | closed | P1 | jdiaconu | 2026-09-04 |
 
-## Ready Next
-
-| Work | Priority | Due | Beads ID |
-|---|---|---|---|
-| Define AuditRecord v1 schema and TraceItem parity | P1 | — | `06w.1` |
-| Operator discovery and sidecar injection | P1 | 2026-10-16 | `9xf.2` |
-| Open AGNTCY engagement for SLIM | P1 | 2026-09-25 | `8gt` |
-| Carry transport discriminator and SLIM addressing | P1 | 2026-09-11 (overdue) | `02j.5` |
-| Set the CF aggregate-verdict timeout | P1 | — | `2my.6` |
-
-## Source And Generation Notes
-
-The snapshot is derived from `.beads/issues.jsonl`, using each issue's `status`, `priority`,
-`due_at`, `labels`, `close_reason`, `dependencies`, and `updated_at`. A health of `blocked` means a
-critical-path item has unmet dependencies; risks and open asks are selected from Beads labels and
-titles; ready work comes from `bd ready`.
+See [actions](actions.md), [issues](issues.md), [discussions](discussions.md) and [decision log](decision-log.md).

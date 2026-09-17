@@ -13,6 +13,13 @@ by [0015](0015-cf-orchestrates-the-cognition-engine-chain-not-the-proxy.md) — 
 *Consequences* below is a **CF** round-trip whose CE fan-out happens CF-side; the constraint it states
 is unchanged and stronger
 
+> **Historical implementation-count clarification — 2026-09-17:** References below to six
+> contract implementations or sixfold rework describe the original risk, not the current design
+> or a count of shipped adapters. ADRs 0021/0030 require one shared Go mediation core. The
+> published CF API exists; current field gaps and adapter coverage are documented in
+> [the enforcement contract](../specs/enforcement-contract.md) and
+> [architecture](../architecture.md).
+
 ## Context
 
 The Cognition Fabric exposes three API tiers to Cognition Engines. The **Enforcing Cognition

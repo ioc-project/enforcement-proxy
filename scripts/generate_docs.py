@@ -1,0 +1,189 @@
+#!/usr/bin/env python3
+"""Deterministic, offline Beads/ADR views. Never modifies issue state."""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+PREFIX = "ioc-scaling-enforcement-proxy-"
+
+
+def cell(value):
+    return str(value or "—").replace("|", "\\|").replace("\n", " ")
+
+
+def table(headers, rows):
+    return "\n".join([
+        "| " + " | ".join(headers) + " |",
+        "|" + "|".join("---" for _ in headers) + "|",
+        *("| " + " | ".join(cell(v) for v in row) + " |" for row in rows),
+    ]) + "\n"
+
+
+def adr_records(root):
+    records = []
+    for path in sorted((root / "docs/decisions").glob("[0-9][0-9][0-9][0-9]-*.md")):
+        text = path.read_text()
+        title = text.splitlines()[0].removeprefix("# ")
+        status_line = next(line for line in text.splitlines() if line.startswith("**Status:**"))
+        match = re.search(r"\b(Superseded|Proposed|Accepted)\b", status_line)
+        if not match:
+            raise ValueError(f"Unrecognized ADR status: {path}")
+        records.append((path.name, title, match.group(1)))
+    return records
+
+
+def render(root=ROOT):
+    issues = [json.loads(line) for line in (root / ".beads/issues.jsonl").read_text().splitlines() if line.strip()]
+    issues.sort(key=lambda x: (x.get("priority", 9), x["id"]))
+    by_id = {x["id"]: x for x in issues}
+    snapshot = max((x.get("updated_at", "") for x in issues), default="unknown")
+    adrs = adr_records(root)
+    active = [x for x in issues if x["status"] not in {"closed", "deferred"}]
+
+    def blockers(x):
+        return [d["depends_on_id"] for d in x.get("dependencies", [])
+                if d.get("type") == "blocks" and by_id.get(d["depends_on_id"], {}).get("status") != "closed"]
+
+    def ready(x):
+        return x["status"] == "open" and not blockers(x)
+
+    def row(x):
+        return ("`" + x["id"].removeprefix(PREFIX) + "`", x["title"], x["status"],
+                "P" + str(x["priority"]), x.get("assignee"), (x.get("due_at") or "")[:10])
+
+    def issue_table(xs):
+        return table(["ID", "Work", "State", "Priority", "Assignee", "Due"], [row(x) for x in xs]) if xs else "None in this snapshot.\n"
+
+    def page(title):
+        return (f"# {title}\n\n<!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/generate_docs.py -->\n\n"
+                f"Export snapshot: **{snapshot}**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.\n"
+                "This is local exported work state, not live remote state or runtime verification.\n\n")
+
+    out = {}
+    blocked = [x for x in active if blockers(x) or x["status"] == "blocked"]
+    out["status.md"] = page("Status") + (
+        f"## Summary\n\n{len(active)} active, {len(blocked)} blocked, "
+        f"{sum(x['status'] == 'deferred' for x in issues)} deferred and "
+        f"{sum(x['status'] == 'closed' for x in issues)} closed records.\n\n"
+        "The December 15 commitment remains three flavors; proposed ADR 0035 is not a scope change. "
+        "Implementation and validation evidence live in [architecture](architecture.md#progress-against-architecture). "
+        "Content-aware enforcement requires the unresolved CF item/input agreement; basic adapter development can continue. "
+        "See [team assignments](team-assignments.md#agentbridge-collaboration-with-the-core-team) "
+        "for AgentBridge delivery, shared-core/security and contract/audit responsibilities.\n\n"
+        "## In Progress\n\n" + issue_table([x for x in active if x["status"] == "in_progress"]) +
+        "\n## Ready P1 Work\n\n" + issue_table([x for x in active if ready(x) and x["priority"] <= 1 and x["issue_type"] != "epic"]) +
+        "\n## Recently Resolved\n\n" + issue_table(sorted([x for x in issues if x["status"] == "closed"], key=lambda x: x.get("closed_at", x.get("updated_at", "")), reverse=True)[:8]) +
+        "\nSee [actions](actions.md), [issues](issues.md), [discussions](discussions.md) and [decision log](decision-log.md).\n")
+    out["actions.md"] = page("Actions") + "## Ready Work\n\n" + issue_table([
+        x for x in active if ready(x) and x["issue_type"] != "epic" and x["priority"] <= 2])
+    out["actions.md"] += "\n## In Progress\n\n" + issue_table([x for x in active if x["status"] == "in_progress"])
+    out["actions.md"] += "\n## Blocked Work\n\n" + table(["ID", "Work", "Unmet prerequisite IDs"], [
+        (x["id"].removeprefix(PREFIX), x["title"], ", ".join(k.removeprefix(PREFIX) for k in blockers(x)) or "Explicit blocked status; inspect issue")
+        for x in blocked if x["issue_type"] != "epic" and x["priority"] <= 2])
+    out["actions.md"] += "\nP3 and deferred work remain in Beads; readiness is not a new delivery commitment.\n"
+    epics = [x for x in issues if x["issue_type"] == "epic"]
+    out["roadmap.md"] = page("Roadmap") + """## Intent
+
+Working prototype and demo on **2026-12-15**. The accepted scope remains AgentBridge relay,
+Kubernetes/Envoy and supervisor, allow/block and audit evidence. Full trace export is deferred;
+Envoy traceparent composition remains required by ADR 0030. ADR 0035 proposes, but does not adopt,
+a narrower delivery sequence. October's integration profile is an intermediate demo.
+
+## Generation Rules
+
+Epic status, dates and assignees come from Beads. Overdue dates are preserved, not silently moved.
+Accepted scope comes from charter/ADRs. Proposals do not override it. Parent-child edges group work;
+only active `blocks` prerequisites determine the blocker table. The AgentBridge milestone view
+also includes its explicitly selected delivery tasks. Use `assignee`, not the record's `owner`.
+
+## Delivery Shape
+
+| Stage | Intended outcome |
+|---|---|
+| Current foundation | Shared Go/Envoy enforcement, controller audit and local Compose |
+| October integration demo | A2A/SLIM relay through real CF with disclosed deterministic CE; release evidence required |
+| December prototype | Three accepted flavors and real CE enforcement at their specified coverage; KPI/venue proof |
+| Later / deferred | Group/hosted SLIM, Cilium, SDK, full tracing and richer dispositions according to Beads |
+
+## Active Epics
+
+""" + issue_table([x for x in epics if x["status"] not in {"closed", "deferred"} and x.get("due_at")])
+    out["roadmap.md"] += "\n### AgentBridge delivery milestones\n\n" + issue_table([
+        by_id[PREFIX + key] for key in ("02j.9", "02j.1", "02j") if PREFIX + key in by_id])
+    out["roadmap.md"] += """
+The October integration qualification, relay acceptance and December flavor delivery are distinct
+milestones. A2A-only evidence does not close MCP acceptance. The reference-demo data path is
+tracked in `58t.2`; overall demo scope and M8 remain separate (`58t`, `58t.7`).
+The [team collaboration boundaries](team-assignments.md#agentbridge-collaboration-with-the-core-team)
+define the implementation lead, AGNTCY technical relationship, shared-core/security review and
+API/audit review. AgentBridge, operator and supervisor responsibilities overlap; surface capacity
+conflicts to the project lead for explicit sequencing instead of silently moving dates.
+"""
+    out["roadmap.md"] += "\n## Planned (Unscheduled)\n\n" + issue_table([x for x in epics if x["status"] == "deferred" or (x["status"] != "closed" and not x.get("due_at"))])
+    out["roadmap.md"] += """
+## Critical Path
+
+Adapter integration can use the published CF contract. Semantic enforcement still depends on exact
+item/content delivery, identity and deadline agreement with CF. MLS review gates production SLIM
+claims; supervisor interception/block semantics and Kubernetes injection need their own evidence.
+Full tracing is not a December blocker. Inspect [actions](actions.md) for actual issue prerequisites.
+
+## Completed / Retired Epics
+
+""" + issue_table([x for x in epics if x["status"] == "closed"])
+    out["roadmap.md"] += "\n## How To Regenerate\n\nSafely export reconciled Dolt state, then run `python3 scripts/generate_docs.py` and `make docs-beads-check`.\n"
+    risk = lambda x: (x["issue_type"] in {"bug", "decision"} or bool(set(x.get("labels", [])) & {"risk", "disagreement"}) or "RISK:" in x["title"])
+    out["issues.md"] = page("Issues and Risks") + "## Open\n\n" + issue_table([x for x in active if risk(x)])
+    out["issues.md"] += "\n## Deferred\n\n" + issue_table([x for x in issues if x["status"] == "deferred" and risk(x)])
+    out["issues.md"] += "\n## Resolved\n\n" + issue_table([x for x in issues if x["status"] == "closed" and risk(x)])
+    discussion = lambda x: (x["issue_type"] == "decision" or bool(set(x.get("labels", [])) & {"discussion", "open-question", "disagreement"}) or x["title"].startswith("[Discussion]"))
+    out["discussions.md"] = page("Discussions") + "## Open Topics\n\n" + issue_table([x for x in active if discussion(x)])
+    out["discussions.md"] += "\n## Proposed ADRs\n\n" + table(["Record", "State"], [(f"[{title}](decisions/{name})", state) for name, title, state in adrs if state == "Proposed"])
+    out["discussions.md"] += "\nBeads topics may include implementation/validation beyond an ADR decision; inspect acceptance criteria before closure.\n"
+    out["decision-log.md"] = page("Decision Log") + "## Records\n\n" + table(["Decision", "Status"], [(f"[{title}](decisions/{name})", state) for name, title, state in adrs])
+    out["decision-log.md"] += "\n## Pending Work\n\nSee [discussions](discussions.md); a proposed ADR is not an accepted contract. Amendment scopes remain in the individual ADRs.\n"
+    out["decisions/README.md"] = """# Decisions (ADRs)
+
+<!-- kind: generated · source: numbered ADRs; generator: scripts/generate_docs.py -->
+
+ADRs own decisions, not live work status. Accepted does not mean implemented or verified.
+Proposed records do not supersede accepted decisions. Read the record for exact amendment scope.
+Correct factual errors in place with a date; use a new ADR for a changed decision. Keep old IDs.
+Regenerate this index with `python3 scripts/generate_docs.py`.
+
+## Current reading path
+
+Read 0012/0015 for ownership, 0021/0030 for components/language, 0029 for best-effort journal
+delivery, 0031 for metadata and 0034 for demo claims. 0033 and 0035 are proposals. The accepted
+three-flavor commitment remains governed by 0016/0023/0024 and the charter. 0027/0028 are historical.
+
+## Index
+
+""" + table(["Decision", "Status"], [(f"[{title}]({name})", state) for name, title, state in adrs])
+    out["decisions/README.md"] += "\n## Superseded\n\n" + table(["Historical decision", "Status"], [(f"[{title}]({name})", state) for name, title, state in adrs if state == "Superseded"])
+    return {root / "docs" / name: text for name, text in out.items()}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true")
+    args = parser.parse_args()
+    stale = []
+    for path, text in render().items():
+        if not path.exists() or path.read_text() != text:
+            stale.append(str(path.relative_to(ROOT)))
+            if not args.check:
+                path.write_text(text)
+    if args.check and stale:
+        print("Stale generated documentation: " + ", ".join(stale))
+        return 1
+    print("Generated documentation is current." if args.check else f"Updated {len(stale)} generated documents.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

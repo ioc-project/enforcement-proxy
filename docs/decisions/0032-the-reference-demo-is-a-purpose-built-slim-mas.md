@@ -17,6 +17,11 @@ leaves its **venue** and **design-partner** thirds open. The scenario itself liv
 question is settled before someone builds it, and so the December scenario `-02j.9` and `-58t` inherit
 a shape rather than re-open one.
 
+> **Amended 2026-09-17 by [0034](0034-demo-profiles-and-permitted-claims.md).**
+> Its named integration profile permits a deterministic CE behind real CF. The original blanket
+> mock-CE prohibition and mandatory containment beat below are historical. The semantic profile
+> still requires a CE that evaluates the actual item/context. See the scenario for current evidence.
+
 ## Context
 
 [0023](0023-the-agentbridge-is-the-default-flavor.md) re-pointed M8's primary scenario to *"a SLIM MAS

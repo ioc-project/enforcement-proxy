@@ -6,6 +6,18 @@ on:
       - ".beads/issues.jsonl"
       - ".beads-hooks/**"
       - "docs/**/*.md"
+      - "README.md"
+      - "AGENTS.md"
+      - "CLAUDE.md"
+      - ".tome/**"
+      - "backend/**/README.md"
+      - "deployments/README.md"
+      - "frontend/README.md"
+      - "sdk/README.md"
+      - "wasm/README.md"
+      - "scripts/README.md"
+      - "scripts/generate_docs.py"
+      - "tests/test_docs_generation.py"
       - "scripts/check_docs_beads_consistency.py"
       - "scripts/install-beads-hooks.sh"
       - ".github/workflows/docs-beads-consistency.yml"
@@ -15,6 +27,18 @@ on:
       - ".beads/issues.jsonl"
       - ".beads-hooks/**"
       - "docs/**/*.md"
+      - "README.md"
+      - "AGENTS.md"
+      - "CLAUDE.md"
+      - ".tome/**"
+      - "backend/**/README.md"
+      - "deployments/README.md"
+      - "frontend/README.md"
+      - "sdk/README.md"
+      - "wasm/README.md"
+      - "scripts/README.md"
+      - "scripts/generate_docs.py"
+      - "tests/test_docs_generation.py"
       - "scripts/check_docs_beads_consistency.py"
       - "scripts/install-beads-hooks.sh"
       - ".github/workflows/docs-beads-consistency.yml"
@@ -29,5 +53,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Run Beads-to-GitHub sync policy tests
         run: python3 -m unittest tests/test_beads_github_sync.py
+      - name: Test documentation generation
+        run: python3 -m unittest tests/test_docs_generation.py
       - name: Validate Beads export and documentation contracts
         run: python3 scripts/check_docs_beads_consistency.py
