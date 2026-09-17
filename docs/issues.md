@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/generate_docs.py -->
 
-Export snapshot: **2026-09-17T08:28:32Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-09-17T09:35:23Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Open
@@ -14,7 +14,7 @@ This is local exported work state, not live remote state or runtime verification
 | `2my.4` | Ingestion ordering: a reference-only submit needs content ingested before CF is called | open | P1 | rafaelsi | — |
 | `2my.5` | Reserve room for modify/inject in ioc.cf.enforcement.v1 so adding them later is non-breaking | open | P1 | rafaelsi | — |
 | `2my.6` | Set the Enforcement call timeout from CF's aggregate verdict latency (CASA is an input) | open | P1 | jdiaconu | — |
-| `8gt` | RISK: SLIM pulled into December rests on AGNTCY, with no engagement opened | open | P1 | jdiaconu | 2026-09-25 |
+| `8gt` | RISK: SLIM pulled into December rests on AGNTCY, with no engagement opened | open | P1 | copasseron | 2026-09-25 |
 | `8pu` | Verify shared Go mediation semantics across adapters | open | P1 | jdiaconu | — |
 | `9fx` | RISK: modify/inject correctness has no analogue in an allow/block design | open | P1 | jdiaconu | — |
 | `bpj` | RISK: latency on the live conversation path | open | P1 | jdiaconu | — |
@@ -25,7 +25,7 @@ This is local exported work state, not live remote state or runtime verification
 | `j5d` | Confirm charter KPI targets with Area leads | open | P2 | jdiaconu | — |
 | `ses` | RISK: L9 message schema is still evolving | open | P2 | copasseron | — |
 | `slj` | Settle the route table's item_kind vocabulary and correct the sample | open | P2 | — | — |
-| `t5u` | RISK: the AgentBridge's 'Strong' non-bypassability rests on a SLIM subscription ACL we cannot find shipped | open | P2 | jdiaconu | — |
+| `t5u` | RISK: the AgentBridge's 'Strong' non-bypassability rests on a SLIM subscription ACL we cannot find shipped | open | P2 | copasseron | — |
 | `x8v` | Specify the supervisor's block form — docs give two incompatible mechanisms, neither specified | open | P2 | — | — |
 | `4fo` | [Discussion] Cross-vendor / cross-org enforcement & trust boundaries | open | P3 | jdiaconu | — |
 | `are` | [Discussion] Use cases / demos of integration | open | P3 | jdiaconu | — |

@@ -26,6 +26,9 @@ Read JSONL fields `id`, `title`, `description`, `notes`, `status`, `issue_type`,
 `assignee`, `due_at`, `labels`, `dependencies`, `close_reason`, `updated_at`. Prefer `assignee`;
 `owner` may identify a creator/account rather than the assigned engineer. Epics define roadmap
 rows. `parent-child` groups work; `blocks` names a prerequisite; `relates-to` is not a blocker.
+If `assignee` is absent, consult `docs/team-assignments.md`; do not infer ownership from a
+historical ADR author or duplicate a person-to-flavor map here. Preserve implementation ownership
+separately from architecture/security and API/audit review.
 Deferred work has no active delivery date unless explicitly recorded. Missing fields are unknown.
 
 Preserve issue history in resolved records. Do not resurrect retired blockers from old descriptions

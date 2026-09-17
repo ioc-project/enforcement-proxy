@@ -38,9 +38,14 @@ transport dependency. The proxy owns a separate internal audit API. No direct OX
 | P6 | Security Detections ↔ proxy | Rafael | Analytics relationship; not gated on mediation |
 | P7 | MAS-Lab/Mycelium ↔ proxy | Jean | Venue and design-partner tie remain open (`-are`, `-40p`) |
 | P8 | Proxy → Area → IoC | Jean | Organizational alignment, ADR 0005 |
-| P9 | AGNTCY SLIM → AgentBridge | Jean | Go-binding compile spike and demo branch exist; live Linux/runtime, identity, MLS and steering/ACL validation remain |
-| P10 | SHADI → optional containment | Jean | Optional for relay; not currently started by the demo; no added enforcement coverage |
-| P11 | AGNTCY agentbridge seam → hosted mode | Jean | Deferred feature request; no supported integration proven by the Go relay |
+| P9 | AGNTCY SLIM → AgentBridge | Corentin (Jean: architecture sponsor) | Go-binding compile spike and demo branch exist; live Linux/runtime, identity, MLS and steering/ACL validation remain |
+| P10 | SHADI → optional containment | Corentin (Jean: architecture sponsor) | Optional for relay; not currently started by the demo; no added enforcement coverage |
+| P11 | AGNTCY agentbridge seam → hosted mode | Corentin (Jean: architecture sponsor) | Deferred feature request; no supported integration proven by the Go relay |
+
+Corentin owns technical follow-through with the AGNTCY SLIM/SHADI core team across P9–P11.
+Jean retains architecture/security review and escalation; Rafael owns API and audit interfaces.
+See [team collaboration boundaries](team-assignments.md#agentbridge-collaboration-with-the-core-team).
+This assigns responsibility without asserting upstream contact or support has been confirmed.
 
 P9 does not require unspecified new AGNTCY code merely to begin a point-to-point relay; the
 September source investigation and compile spike support starting it. They do not establish

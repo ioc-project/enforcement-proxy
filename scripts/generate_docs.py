@@ -71,7 +71,9 @@ def render(root=ROOT):
         f"{sum(x['status'] == 'closed' for x in issues)} closed records.\n\n"
         "The December 15 commitment remains three flavors; proposed ADR 0035 is not a scope change. "
         "Implementation and validation evidence live in [architecture](architecture.md#progress-against-architecture). "
-        "Content-aware enforcement requires the unresolved CF item/input agreement; basic adapter development can continue.\n\n"
+        "Content-aware enforcement requires the unresolved CF item/input agreement; basic adapter development can continue. "
+        "See [team assignments](team-assignments.md#agentbridge-collaboration-with-the-core-team) "
+        "for AgentBridge delivery, shared-core/security and contract/audit responsibilities.\n\n"
         "## In Progress\n\n" + issue_table([x for x in active if x["status"] == "in_progress"]) +
         "\n## Ready P1 Work\n\n" + issue_table([x for x in active if ready(x) and x["priority"] <= 1 and x["issue_type"] != "epic"]) +
         "\n## Recently Resolved\n\n" + issue_table(sorted([x for x in issues if x["status"] == "closed"], key=lambda x: x.get("closed_at", x.get("updated_at", "")), reverse=True)[:8]) +
@@ -95,7 +97,8 @@ a narrower delivery sequence. October's integration profile is an intermediate d
 
 Epic status, dates and assignees come from Beads. Overdue dates are preserved, not silently moved.
 Accepted scope comes from charter/ADRs. Proposals do not override it. Parent-child edges group work;
-only active `blocks` prerequisites determine the blocker table.
+only active `blocks` prerequisites determine the blocker table. The AgentBridge milestone view
+also includes its explicitly selected delivery tasks. Use `assignee`, not the record's `owner`.
 
 ## Delivery Shape
 
@@ -109,6 +112,17 @@ only active `blocks` prerequisites determine the blocker table.
 ## Active Epics
 
 """ + issue_table([x for x in epics if x["status"] not in {"closed", "deferred"} and x.get("due_at")])
+    out["roadmap.md"] += "\n### AgentBridge delivery milestones\n\n" + issue_table([
+        by_id[PREFIX + key] for key in ("02j.9", "02j.1", "02j") if PREFIX + key in by_id])
+    out["roadmap.md"] += """
+The October integration qualification, relay acceptance and December flavor delivery are distinct
+milestones. A2A-only evidence does not close MCP acceptance. The reference-demo data path is
+tracked in `58t.2`; overall demo scope and M8 remain separate (`58t`, `58t.7`).
+The [team collaboration boundaries](team-assignments.md#agentbridge-collaboration-with-the-core-team)
+define the implementation lead, AGNTCY technical relationship, shared-core/security review and
+API/audit review. AgentBridge, operator and supervisor responsibilities overlap; surface capacity
+conflicts to the project lead for explicit sequencing instead of silently moving dates.
+"""
     out["roadmap.md"] += "\n## Planned (Unscheduled)\n\n" + issue_table([x for x in epics if x["status"] == "deferred" or (x["status"] != "closed" and not x.get("due_at"))])
     out["roadmap.md"] += """
 ## Critical Path

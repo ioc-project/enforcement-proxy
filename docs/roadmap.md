@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/generate_docs.py -->
 
-Export snapshot: **2026-09-17T08:28:32Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-09-17T09:35:23Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Intent
@@ -16,7 +16,8 @@ a narrower delivery sequence. October's integration profile is an intermediate d
 
 Epic status, dates and assignees come from Beads. Overdue dates are preserved, not silently moved.
 Accepted scope comes from charter/ADRs. Proposals do not override it. Parent-child edges group work;
-only active `blocks` prerequisites determine the blocker table.
+only active `blocks` prerequisites determine the blocker table. The AgentBridge milestone view
+also includes its explicitly selected delivery tasks. Use `assignee`, not the record's `owner`.
 
 ## Delivery Shape
 
@@ -31,7 +32,7 @@ only active `blocks` prerequisites determine the blocker table.
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
-| `02j` | AgentBridge flavor (SLIM mediation endpoint) | open | P1 | jdiaconu | 2026-12-15 |
+| `02j` | AgentBridge flavor (SLIM mediation endpoint) | open | P1 | copasseron | 2026-12-15 |
 | `06w` | Request logging and best-effort audit | open | P1 | rafaelsi | 2026-10-30 |
 | `2my` | Cognition Engine integration | open | P1 | jdiaconu | 2026-09-11 |
 | `9xf` | Control plane / operator | open | P1 | copasseron | 2026-10-16 |
@@ -43,6 +44,22 @@ only active `blocks` prerequisites determine the blocker table.
 | `3sm` | Explorer UI (frontend) | open | P2 | rafaelsi | 2026-12-15 |
 | `58t` | Reference demo — cognition-level guardrails on a MAS | open | P2 | jdiaconu | 2026-12-15 |
 | `vpf` | Deployments | open | P2 | copasseron | 2026-12-15 |
+
+### AgentBridge delivery milestones
+
+| ID | Work | State | Priority | Assignee | Due |
+|---|---|---|---|---|---|
+| `02j.9` | Oct 20 integration-profile demo — qualify the existing A2A/SLIM harness | open | P1 | copasseron | 2026-10-20 |
+| `02j.1` | SLIMRPC relay: A2A and MCP over SLIM | open | P1 | copasseron | 2026-11-27 |
+| `02j` | AgentBridge flavor (SLIM mediation endpoint) | open | P1 | copasseron | 2026-12-15 |
+
+The October integration qualification, relay acceptance and December flavor delivery are distinct
+milestones. A2A-only evidence does not close MCP acceptance. The reference-demo data path is
+tracked in `58t.2`; overall demo scope and M8 remain separate (`58t`, `58t.7`).
+The [team collaboration boundaries](team-assignments.md#agentbridge-collaboration-with-the-core-team)
+define the implementation lead, AGNTCY technical relationship, shared-core/security review and
+API/audit review. AgentBridge, operator and supervisor responsibilities overlap; surface capacity
+conflicts to the project lead for explicit sequencing instead of silently moving dates.
 
 ## Planned (Unscheduled)
 

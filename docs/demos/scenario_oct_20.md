@@ -9,6 +9,15 @@ foundation. The locally available `origin/feat/demo-implementation` revision
 `6b3c864487b24933a28e3d96350480ce5e8d07af` contains the relay and harness. This is branch evidence,
 not proof of a current server-side merge or a deployed E2E run.
 
+## Delivery ownership
+
+Corentin owns AgentBridge implementation, integration qualification and release evidence
+(`02j.9`, `58t.2`), including the AGNTCY SLIM/SHADI technical relationship. Jean owns the overall
+demo scope and architecture/security review; Rafael owns CF/API and audit-evidence interfaces.
+Use the [team collaboration boundaries](../team-assignments.md#agentbridge-collaboration-with-the-core-team)
+for changes across these interfaces. October 20 remains the integration milestone; this assignment
+does not expand its A2A coverage to MCP or move later modes into the demo.
+
 ## What is demonstrated
 
 [ADR 0034](../decisions/0034-demo-profiles-and-permitted-claims.md) amends ADR 0032 and defines two

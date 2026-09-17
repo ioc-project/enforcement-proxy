@@ -9,16 +9,36 @@ Project responsibility is distinct from functional reporting. Live issue assigne
 
 | Person | Role | Project responsibilities |
 |---|---|---|
-| Jean Diaconu (`jdiaconu`) | Lead | Global architecture, charter, shared core, Envoy and AgentBridge adapters, CF alignment, AGNTCY relationship |
-| Corentin Passeron (`copasseron`) | Engineering | Supervisor/Cilium targets, Kubernetes operator/injection, packaging, L9 semantics and relationship |
+| Jean Diaconu (`jdiaconu`) | Lead | Global architecture, charter, shared Go core, Envoy adapter, CF alignment, AgentBridge architecture/MLS security review and AGNTCY escalation |
+| Corentin Passeron (`copasseron`) | Engineering | AgentBridge implementation and qualification, AGNTCY SLIM/SHADI core-team technical relationship; supervisor/Cilium targets, Kubernetes operator/injection, packaging, L9 semantics and relationship |
 | Rafael Silva (`rafaelsi`) | Engineering | API specifications with Jean, audit/evidence, UI, tracing and SDK targets |
 
 ## Leadership & Decision Responsibility
 
 Jean owns project architecture and ADR adoption. Rafael owns contract specifications jointly with
 Jean; CF owns its published API, so proposed cross-team changes require CF agreement. Corentin owns
-L9-facing semantics and deployment/injection design. Area leads confirm KPI and delivery changes.
+AgentBridge implementation, L9-facing semantics and deployment/injection design. Jean retains
+the MLS/security decision (`02j.4`), overall demo scope and M8; Corentin owns `02j.9` and `58t.2`. Area leads confirm KPI and delivery changes.
 An accepted ADR does not close implementation or external-validation tasks by itself.
+
+**Ownership update — 2026-09-17:** Corentin owns relay delivery now and the later group/hosted
+modes and optional containment (`02j.2`, `02j.7`, `02j.8`) under their existing scope and dates.
+These are modes of the AgentBridge flavor, not additional flavors. His supervisor, Cilium,
+operator and L9 assignments remain. Beads `assignee` is authoritative for individual work;
+closed decisions retain historical assignees. Capacity conflicts go to Jean for explicit sequencing.
+
+### AgentBridge collaboration with the core team
+
+| Counterpart | Corentin owns | Joint handoff / decision boundary |
+|---|---|---|
+| **Jean — architecture and shared core** | Adapter design, SLIM lifecycle, implementation, transport tests and deployment evidence | Agree the adapter/core interface; reuse the Go mediation core. Jean reviews changes to common decision, failure and lifecycle behavior and leads the MLS/security decision. Raise scope, capacity and upstream blockers to Jean before changing commitments. |
+| **Rafael — CF contracts and audit** | Transport addressing/identity requirements, adapter-to-contract mapping and integration fixtures | Rafael owns API/schema and audit interfaces; jointly verify disposition mapping, identity binding and final evidence. CF contract changes remain agreements with CF, coordinated by Jean and Rafael. |
+| **AGNTCY SLIM/SHADI core team** | Day-to-day technical relationship for P9/P10/P11: identify maintainers, clarify supported bindings and versions, steering/subscription ACLs, MLS behavior and hosted extension points | Record named contacts, upstream issues, compatibility results and commitments in Beads (`8gt`, `t5u` and implementation children). Coordinate integration fixes and upstream contributions; Jean supports architectural or roadmap escalation. Assignment does not mean engagement or upstream support is already confirmed. |
+
+Corentin supplies versioned allow/block and CF-failure evidence, explicit denial semantics and
+independent upstream-invocation checks. Jean and Rafael review the shared-core and contract/evidence
+parts respectively. Implementation ownership includes release qualification; a compiling adapter
+alone does not establish interoperability, security or content-aware enforcement.
 
 ## Advisors
 
@@ -29,7 +49,7 @@ No named advisors are recorded in this repository.
 | Relationship | Owner | Recorded state |
 |---|---|---|
 | CF contract and runtime | Jean/Rafael | Published API consumed; content/item/deadline agreement still open |
-| AGNTCY SLIM/SHADI | Jean | Engagement/validation tracked by `-8gt`; do not infer external confirmation from local investigation |
+| AGNTCY SLIM/SHADI | Corentin; Jean as architecture sponsor | Engagement/validation tracked by `-8gt`; do not infer external confirmation from local investigation |
 | Design partner / demo venue | Jean | Named partner and venue remain unresolved (`-are`, `-40p`) |
 
 ## Peer T3s in the Area
