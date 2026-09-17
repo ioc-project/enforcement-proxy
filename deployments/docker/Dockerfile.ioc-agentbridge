@@ -1,0 +1,30 @@
+# syntax=docker/dockerfile:1.7
+# SLIM links native Rust code through cgo: build and run on glibc, not Alpine.
+FROM golang:1.25.9-bookworm AS dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential ca-certificates git && rm -rf /var/lib/apt/lists/*
+ENV GOWORK=off GOPRIVATE=github.com/cisco-eti/* GONOSUMDB=github.com/cisco-eti/* CGO_ENABLED=1
+WORKDIR /src/backend
+COPY backend/go.mod backend/go.sum ./
+RUN --mount=type=secret,id=github_token,required=true \
+    trap 'rm -f /root/.gitconfig' EXIT; \
+    token="$(cat /run/secrets/github_token)" && \
+    git config --global url."https://x-access-token:${token}@github.com/".insteadOf "https://github.com/" && \
+    go mod download
+RUN go run github.com/agntcy/slim-bindings-go/cmd/slim-bindings-setup@v1.4.0
+
+FROM dependencies AS build
+COPY backend /src/backend
+RUN go build -tags slim -trimpath -o /out/ioc-agentbridge ./cmd/ioc-agentbridge
+
+# Optional Linux-native transport/unit test target: --target test.
+FROM build AS test
+RUN go vet -tags slim ./cmd/ioc-agentbridge ./pkg/agentbridge ./internal/agentbridge && \
+    go test -tags slim -race -timeout 60s ./cmd/ioc-agentbridge ./pkg/agentbridge ./internal/agentbridge
+
+FROM debian:bookworm-slim AS runtime
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates libgcc-s1 && rm -rf /var/lib/apt/lists/*
+COPY --from=build /out/ioc-agentbridge /usr/local/bin/ioc-agentbridge
+USER 65532:65532
+ENTRYPOINT ["/usr/local/bin/ioc-agentbridge"]

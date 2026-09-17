@@ -5,6 +5,21 @@ Everything needed to deploy the enforcement proxy stack to a cluster.
 > **Status:** the reproducible backend builder and opt-in local enforcement runtime Compose are present.
 > Cluster charts and flavor-specific manifests remain target architecture.
 
+## AgentBridge image
+
+[`docker/Dockerfile.ioc-agentbridge`](docker/Dockerfile.ioc-agentbridge) builds the
+native A2A/SLIM runtime with cgo on Debian bookworm and runs it as non-root.
+From the repository root, export `GITHUB_TOKEN` with read access to the CF module,
+then run `make agentbridge-image` and `make agentbridge-image-test`. The token is
+supplied only as a BuildKit secret. No image is published by these commands.
+
+Use [`../backend/.env.sample`](../backend/.env.sample) for configuration and mount
+the SLIM shared secret plus journal mTLS files read-only. The existing SLIM node,
+CF endpoint and audit controller must be reachable from the container network.
+See the [AgentBridge image definition](docker/Dockerfile.ioc-agentbridge) and
+the environment sample above for the complete configuration.
+This image does not start the demos or provision the external services.
+
 ## Enforcement runtime Compose (opt-in)
 
 [`compose/enforcement-proxy-runtime/compose.yaml`](compose/enforcement-proxy-runtime/compose.yaml) starts the
@@ -13,6 +28,11 @@ read-only HTTP surface and an internal gRPC journal receiver,
 the Envoy Go filter installer, Rust traceparent Wasm installer, Envoy, and a deliberately small HTTP upstream used only to demonstrate
 forwarding. It attaches Envoy to the Docker network containing the externally running CF endpoint; it
 does **not** create, configure, or mock CF, MAS identities, or Cognition Engines.
+
+The optional `agentbridge` profile adds the A2A/SLIM runtime, sharing the audit
+controller and CF network. Configure its section in `integration.env.sample` and
+start it with `docker compose -f compose/enforcement-proxy-runtime/compose.yaml --profile agentbridge up`.
+SLIM remains external. The default HTTP stack does not start AgentBridge.
 
 Set `ENFORCEMENT_FAILURE_POSTURE` to `fail_closed` (the default) or explicitly to `fail_open`.
 On a CF failure the closed posture emits a local `403`; both postures record the configured posture

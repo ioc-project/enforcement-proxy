@@ -4,6 +4,8 @@ Implemented Go data plane, CF client and controller-owned audit service.
 
 ## Implemented components
 
+- `internal/agentbridge` and `cmd/ioc-agentbridge`: one-shot A2A/SLIM relay using the shared core and journal.
+
 - `internal/core/mediation`: transport-neutral decision, static failure posture and final evidence lifecycle.
 - `internal/filter` and `cmd/ioc-sidecar-core`: Envoy Go HTTP adapter/shared library; configured routes only.
 - `pkg/cfenforcement`: CF's published reference-only API and metadata-key registry.
@@ -21,7 +23,7 @@ The Envoy filter owns the CF client and journal connection. The controller owns 
 Journal mTLS is default; local plaintext requires explicit paired flags. The bounded volatile
 queue can drop any record, including a block record. Nothing emits content/traces into CF ingestion.
 
-AgentBridge is separate demo-branch work; supervisor and Kubernetes operator remain targets.
+AgentBridge demo migration is separate; supervisor and Kubernetes operator remain targets.
 Go is the selected data-plane language (ADR 0030); Rust is the traceparent extension under `wasm/`.
 The proxy ships no eBPF loader. See [architecture](../docs/architecture.md).
 
@@ -30,3 +32,7 @@ The proxy ships no eBPF loader. See [architecture](../docs/architecture.md).
 Use root `make build` and `make test`. The Linux Envoy ABI uses `make sidecar-build` with the
 `envoy` build tag, cgo and `c-shared`; ordinary Go unit tests do not load the plugin into Envoy.
 See [deployment guide](../deployments/README.md) for local Compose and external CF setup.
+
+Build the native relay with `make agentbridge-image` and validate it with
+`make agentbridge-image-test`. Configure `backend/.env.sample` and read the
+[deployment guide](../deployments/README.md).

@@ -2,3 +2,15 @@
 .env
 backend/.env
 backend/bin
+
+# Local credentials, state and unrelated build artifacts must not enter images.
+.beads
+.agents
+.codex
+.claude
+**/.env
+**/.env.*
+!**/.env.sample
+**/node_modules
+**/__pycache__
+deployments/compose/enforcement-proxy-runtime/integration.env

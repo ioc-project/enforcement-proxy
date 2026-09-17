@@ -28,12 +28,12 @@ func TestGetDispositionReturnsOnlyAllowOrBlock(t *testing.T) {
 		t.Run(string(action), func(t *testing.T) {
 			client := &client{action: action}
 			got, err := (Service{Client: client}).GetDisposition(context.Background(), Request{
-				MASID: "mas", SourceAgentID: "source", DestinationAgentID: "destination", TraceID: "trace",
+				MASID: "mas", SourceAgentID: "source", DestinationAgentID: "destination", TraceID: "trace", Extra: map[string]string{cf.KeyTransport: cf.TransportHTTP},
 			})
 			if err != nil || got != action {
 				t.Fatalf("action=%q err=%v", got, err)
 			}
-			if !reflect.DeepEqual(client.got, cf.Request{MASID: "mas", SourceAgentID: "source", DestinationAgentID: "destination", TraceID: "trace"}) {
+			if !reflect.DeepEqual(client.got, cf.Request{MASID: "mas", SourceAgentID: "source", DestinationAgentID: "destination", TraceID: "trace", Extra: map[string]string{cf.KeyTransport: cf.TransportHTTP}}) {
 				t.Fatalf("CF request=%#v", client.got)
 			}
 		})
@@ -54,6 +54,24 @@ func TestGetDispositionRejectsDeferredActions(t *testing.T) {
 func TestGetDispositionRejectsUnknownCFAction(t *testing.T) {
 	_, err := (Service{Client: &client{err: cf.ErrUnsupportedAction}}).GetDisposition(context.Background(), Request{})
 	if !errors.Is(err, ErrUnsupportedDisposition) {
+		t.Fatalf("error=%v", err)
+	}
+}
+
+func TestGetDispositionForwardsSLIMMetadata(t *testing.T) {
+	extra := map[string]string{cf.KeyTransport: cf.TransportSLIM, cf.KeyItemKind: cf.ItemKindL9Message, cf.KeySLIMSource: "org/ns/source", cf.KeySLIMDestination: "org/ns/target", cf.KeySLIMSessionID: "session"}
+	client := &client{action: req.ActionAllow}
+	if _, err := (Service{Client: client}).GetDisposition(context.Background(), Request{Extra: extra}); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(client.got.Extra, extra) {
+		t.Fatalf("metadata=%v", client.got.Extra)
+	}
+}
+
+func TestGetDispositionPreservesMetadataValidationError(t *testing.T) {
+	_, err := (Service{Client: &client{err: cf.ErrInvalidExtra}}).GetDisposition(context.Background(), Request{})
+	if !errors.Is(err, cf.ErrInvalidExtra) {
 		t.Fatalf("error=%v", err)
 	}
 }

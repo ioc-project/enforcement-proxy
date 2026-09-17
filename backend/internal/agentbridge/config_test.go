@@ -1,0 +1,120 @@
+package agentbridge
+
+import (
+	cf "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/cfenforcement"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func validEnv() map[string]string {
+	return map[string]string{"MAS_ID": "mas", "SLIM_SOURCE": "org/ns/source", "SLIM_BRIDGE": "org/ns/bridge", "SLIM_DESTINATION": "org/ns/destination", "SLIM_URL": "https://slim.example:46357", "SLIM_SOURCE_SECRET_FILE": "/run/secrets/source", "SLIM_DESTINATION_SECRET_FILE": "/run/secrets/destination", "CF_ENFORCEMENT_ADDRESS": "localhost:50051", "AUDIT_JOURNAL_ADDRESS": "localhost:50052", "AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL": "true", "MAX_MEDIATED_BODY_BYTES": "1048576", "AUDIT_CAPTURE_MAX_BYTES": "4096", "AUDIT_REDACT_PATTERNS": "[]"}
+}
+func TestConfigRejectsUnsafeOrIncompleteRoutes(t *testing.T) {
+	for _, tt := range []struct{ key, value string }{{"MAS_ID", ""}, {"SLIM_SOURCE", ""}, {"SLIM_SOURCE", "org/ns/a\x00b"}, {"SLIM_SOURCE", "org/ns/a\u00a0b"}, {"SLIM_BRIDGE", "org/ns/source"}, {"SLIM_SOURCE", "org/ns/bridge-egress"}, {"SLIM_DESTINATION", "org/ns/bridge-egress"}, {"SLIM_DESTINATION", "org/ns/*"}, {"SLIM_SOURCE_BINDING", "deployment"}, {"SLIM_SHARED_SECRET_FILE", "/legacy"}, {"SLIM_SOURCE_SECRET_FILE", ""}, {"SLIM_DESTINATION_SECRET_FILE", ""}, {"SLIM_DESTINATION_SECRET_FILE", "/run/secrets/source"}, {"SLIM_URL", "http://slim:46357"}, {"SLIM_URL", "https://user:password@slim"}, {"SLIM_URL", "https://slim/path"}, {"SLIM_ALLOW_PLAINTEXT", "yes"}, {"SLIM_REQUIRE_MLS", "yes"}, {"AGENTBRIDGE_REQUEST_TIMEOUT", "0s"}} {
+		t.Run(tt.key+tt.value, func(t *testing.T) {
+			env := validEnv()
+			env[tt.key] = tt.value
+			if _, err := ConfigFromEnv(func(k string) string { return env[k] }); err == nil {
+				t.Fatalf("accepted %s=%q", tt.key, tt.value)
+			}
+		})
+	}
+}
+func TestConfigExplicitPlaintextAndDefaults(t *testing.T) {
+	env := validEnv()
+	env["SLIM_URL"] = "http://localhost:46357"
+	env["SLIM_ALLOW_PLAINTEXT"] = "true"
+	c, err := ConfigFromEnv(func(k string) string { return env[k] })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.AllowPlaintext || !c.RequireMLS || c.RequestTimeout <= 0 || c.Runtime.MaxMediatedBodyBytes != 1048576 {
+		t.Fatalf("config=%+v", c)
+	}
+}
+
+func TestConfigAllowsExplicitLocalNonMLSMode(t *testing.T) {
+	env := validEnv()
+	env["SLIM_REQUIRE_MLS"] = "false"
+	c, err := ConfigFromEnv(func(k string) string { return env[k] })
+	if err != nil || c.RequireMLS {
+		t.Fatalf("config=%+v err=%v", c, err)
+	}
+}
+
+// Keep the operator sample usable after replacing only deployment-specific values.
+func TestEnvSampleContainsRequiredRuntimeSettings(t *testing.T) {
+	data, err := os.ReadFile("../../.env.sample")
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := map[string]string{}
+	for _, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		key, value, ok := strings.Cut(line, "=")
+		if !ok {
+			t.Fatalf("invalid sample line %q", line)
+		}
+		env[key] = value
+	}
+	for key, value := range map[string]string{"MAS_ID": "mas", "SLIM_SOURCE": "org/ns/source", "SLIM_BRIDGE": "org/ns/bridge", "SLIM_DESTINATION": "org/ns/destination", "SLIM_URL": "https://slim:46357", "CF_ENFORCEMENT_ADDRESS": "cfn:50051"} {
+		env[key] = value
+	}
+	cfg, err := ConfigFromEnv(func(key string) string { return env[key] })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.AllowPlaintext || cfg.Runtime.CF.AllowPlaintext || cfg.Runtime.AuditJournalAllowInsecureLocal {
+		t.Fatal("sample must default to secure transports")
+	}
+}
+
+func TestMASIDFile(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "mas-id")
+	env := validEnv()
+	env["MAS_ID"] = ""
+	env["MAS_ID_FILE"] = file
+	load := func() (Config, error) { return ConfigFromEnv(func(k string) string { return env[k] }) }
+	if _, err := load(); err == nil {
+		t.Fatal("missing MAS file accepted")
+	}
+	if err := os.WriteFile(file, []byte("mas-from-bootstrap\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := load()
+	if err != nil || cfg.Route.MASID != "mas-from-bootstrap" {
+		t.Fatalf("config=%+v err=%v", cfg, err)
+	}
+	env["MAS_ID"] = "ambiguous"
+	if _, err := load(); err == nil {
+		t.Fatal("both MAS inputs accepted")
+	}
+	env["MAS_ID"] = ""
+	if err := os.WriteFile(file, []byte(" \n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := load(); err == nil {
+		t.Fatal("empty MAS file accepted")
+	}
+}
+func TestOperatorCFIdentityDoesNotRewriteSLIMAddress(t *testing.T) {
+	env := validEnv()
+	env["CF_SOURCE_AGENT_ID"] = "financial-ui"
+	env["CF_DESTINATION_AGENT_ID"] = "financial-advisor"
+	cfg, err := ConfigFromEnv(func(k string) string { return env[k] })
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := cfg.Route.metadata("session")
+	if m.SourceAgentID != "financial-ui" || m.DestinationAgentID != "financial-advisor" {
+		t.Fatalf("logical identity=%+v", m)
+	}
+	if m.Extra[cf.KeySLIMSource] != env["SLIM_SOURCE"] || m.Extra[cf.KeySLIMDestination] != env["SLIM_DESTINATION"] {
+		t.Fatalf("physical identity=%+v", m.Extra)
+	}
+}

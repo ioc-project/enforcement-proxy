@@ -46,6 +46,61 @@ services:
       - "127.0.0.1:${BFF_GRPC_PORT:-8081}:8081"
       - "127.0.0.1:${BFF_HTTP_PORT:-8082}:8082"
 
+  # One operator-configured A2A route; SLIM and CF run externally.
+  agentbridge:
+    profiles: [agentbridge]
+    image: ${AGENTBRIDGE_IMAGE:-ioc-enforcement-proxy-agentbridge:dev}
+    build:
+      context: ../../..
+      dockerfile: deployments/docker/Dockerfile.ioc-agentbridge
+      secrets:
+        - source: github_token
+          target: github_token
+    depends_on:
+      controller:
+        condition: service_started
+    environment:
+      # Empty route settings are rejected by the runtime when this profile starts.
+      # Avoid required interpolation here so the default HTTP stack remains usable.
+      MAS_ID: ${MAS_ID:-}
+      MAS_ID_FILE: ${MAS_ID_FILE:-}
+      CF_SOURCE_AGENT_ID: ${CF_SOURCE_AGENT_ID:-}
+      CF_DESTINATION_AGENT_ID: ${CF_DESTINATION_AGENT_ID:-}
+      SLIM_URL: ${SLIM_URL:-}
+      SLIM_SOURCE: ${SLIM_SOURCE:-}
+      SLIM_BRIDGE: ${SLIM_BRIDGE:-}
+      SLIM_DESTINATION: ${SLIM_DESTINATION:-}
+      SLIM_ALLOW_PLAINTEXT: ${SLIM_ALLOW_PLAINTEXT:-false}
+      # Compose is a local integration environment. False enables the legacy
+      # SLIMRPC server used by existing demos and skips native source checks.
+      # Production defaults to true.
+      SLIM_REQUIRE_MLS: ${SLIM_REQUIRE_MLS:-false}
+      SLIM_SOURCE_SECRET_FILE: /run/secrets/agentbridge/slim-source-secret
+      SLIM_DESTINATION_SECRET_FILE: /run/secrets/agentbridge/slim-destination-secret
+      AGENTBRIDGE_METRICS_ADDRESS: :9090
+      AGENTBRIDGE_REQUEST_TIMEOUT: ${AGENTBRIDGE_REQUEST_TIMEOUT:-90s}
+      CF_ENFORCEMENT_ADDRESS: ${CF_ENFORCEMENT_ADDRESS:?set the external CF address in the local integration env file}
+      CF_ENFORCEMENT_TIMEOUT: ${CF_ENFORCEMENT_TIMEOUT:-2s}
+      CF_ENFORCEMENT_ALLOW_PLAINTEXT: ${CF_ENFORCEMENT_ALLOW_PLAINTEXT:?set explicitly for the configured CF endpoint}
+      ENFORCEMENT_FAILURE_POSTURE: ${ENFORCEMENT_FAILURE_POSTURE:-fail_closed}
+      AUDIT_JOURNAL_ADDRESS: ${AUDIT_JOURNAL_ADDRESS:-controller:8081}
+      AUDIT_JOURNAL_QUEUE_CAPACITY: ${AUDIT_JOURNAL_QUEUE_CAPACITY:-256}
+      AUDIT_JOURNAL_RPC_TIMEOUT: ${AUDIT_JOURNAL_RPC_TIMEOUT:-2s}
+      AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL: ${AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL:?set explicitly for local development only}
+      MAX_MEDIATED_BODY_BYTES: ${MAX_MEDIATED_BODY_BYTES:?set a positive body limit}
+      AUDIT_CAPTURE_MAX_BYTES: ${AUDIT_CAPTURE_MAX_BYTES:?set a positive audit capture limit}
+      AUDIT_REDACT_PATTERNS: ${AUDIT_REDACT_PATTERNS:?set a non-empty JSON array, or []}
+    ports:
+      - "127.0.0.1:${AGENTBRIDGE_METRICS_PORT:-19091}:9090"
+    volumes:
+      - type: bind
+        source: ${AGENTBRIDGE_SECRETS_DIR:-./agentbridge-secrets}
+        target: /run/secrets/agentbridge
+        read_only: true
+        bind:
+          create_host_path: false
+    networks: [default, cf]
+
   sidecar-installer:
     container_name: enforcement-proxy-runtime-sidecar-installer
     image: ${SIDECAR_IMAGE:-ioc-sidecar-core:dev}
