@@ -1,4 +1,4 @@
-# Spec — SLIM mediation
+# Spec — SLIM mediation (Enforcement Proxy)
 
 Accepted design: the AgentBridge is a legitimate SLIM endpoint terminating sessions on both sides
 and relaying after a CF decision. Go and SLIM bindings are selected by ADR 0030. The reviewed main
