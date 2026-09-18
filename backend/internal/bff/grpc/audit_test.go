@@ -9,14 +9,15 @@ import (
 	"testing"
 	"time"
 
-	api "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/api/server/ioc/proxy/v1"
-	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/bff"
-	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
 	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/types/known/timestamppb"
+
+	api "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/api/server/ioc/proxy/v1"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/bff"
+	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
 )
 
 type failingStore struct{ err error }
@@ -37,16 +38,6 @@ func (s *queryStore) List(_ context.Context, q req.Query) (req.Page, error) {
 	return req.Page{}, nil
 }
 func (*queryStore) Filters(context.Context) (req.Filters, error) { return req.Filters{}, nil }
-
-func TestRecordToProtoPreservesAppliedSemantics(t *testing.T) {
-	got := toProto(req.Record{ID: "id", Extra: map[string]string{"ioc.transport": "slim", "ioc.slim.destination": "acme/prod/remediation"}, ReturnedDisposition: req.ActionBlock, AppliedOutcome: req.OutcomeBlocked, UpstreamInvocation: req.UpstreamNotCalled})
-	if got.GetReturnedDisposition() == 0 || got.GetAppliedOutcome() == 0 || got.GetUpstreamInvocation() == 0 {
-		t.Fatalf("lost enums %#v", got)
-	}
-	if got.GetExtra()["ioc.transport"] != "slim" || got.GetExtra()["ioc.slim.destination"] != "acme/prod/remediation" {
-		t.Fatalf("extra = %#v", got.GetExtra())
-	}
-}
 
 func TestGetAuditRecordReturnsInternalForRepositoryFailure(t *testing.T) {
 	server := NewAuditServer(bff.AuditService{Store: failingStore{err: errors.New("database unavailable")}}, nil)

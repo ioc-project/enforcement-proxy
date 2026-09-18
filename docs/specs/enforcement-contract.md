@@ -98,7 +98,8 @@ implementations follow that rule. Values carry addressing/provenance, never cont
 **Requirement versus implementation:** `pkg/cfenforcement` rejects unregistered keys, missing or
 invalid transport, invalid item kinds, malformed SLIM names/session IDs and invalid episode URNs
 before the RPC. SLIM submissions require source, destination and session ID. The
-`core/enforcement` wrapper preserves `Extra`. Envoy route `item_kind` accepts only `l9_message`
+shared mediation core preserves `Extra`. The unused earlier enforcement wrapper has been removed.
+Envoy route `item_kind` accepts only `l9_message`
 or `tool_call`; the shared core derives `ioc.item.kind` from that canonical value. Existing
 `item_kind: http` configurations must be migrated explicitly; transport is not an item kind.
 SLIM's protocol-specific audit labels retain an explicit adapter mapping to the registry.

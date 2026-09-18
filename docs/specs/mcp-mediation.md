@@ -127,9 +127,9 @@ process-global native service):
 MCP_INTEROP_PYTHON=/absolute/path/to/venv/bin/python \
 MCP_INGRESS_URL=http://127.0.0.1:46371 \
 MCP_EGRESS_URL=http://127.0.0.1:46372 \
-go test -tags slim ./pkg/agentbridge -run '^TestMCPPythonInterop$' -count=1 -v -timeout 50s
+go test -tags slim ./internal/agentbridge/slim -run '^TestMCPPythonInterop$' -count=1 -v -timeout 50s
 ```
 
 Repeat with `MCP_INTEROP_FAIL_OPEN=true` to test the open posture. Without the
 Python environment variable the test explicitly skips. Fixtures live under
-`backend/pkg/agentbridge/testdata/`; no demo is required.
+`backend/internal/agentbridge/slim/testdata/`; no demo is required.

@@ -15,8 +15,9 @@ The Enforcement node of the IoC Cognition Fabric: hold an in-scope interaction, 
 The local Compose runtime selects either AgentBridge/SLIM or Envoy with its Go/Wasm installers
 and HTTP test upstream; PostgreSQL and the controller are shared. CF remains external. Start with the [runtime guide](deployments/README.md).
 
-The reusable A2A/SLIMRPC and native MCP/SLIM AgentBridge relay lives in `backend/pkg/agentbridge`,
-`backend/internal/agentbridge` and `backend/cmd/ioc-agentbridge`; the reference demo harness remains separate. See the
+The reusable A2A/SLIMRPC and native MCP/SLIM AgentBridge entry point remains `backend/pkg/agentbridge`.
+Its implementation is organized under `backend/internal/agentbridge/{a2a,mcp,slim}`;
+`backend/cmd/ioc-agentbridge` runs it. See the [backend layout](backend/README.md) and the
 [deployment guide](deployments/README.md) for build, configuration and limits, and the
 [MCP profile](docs/specs/mcp-mediation.md) for supported methods and separate runtime evidence.
 Supervisor, operator/injection, Cilium, SDK and frontend remain targets. No proxy emits content

@@ -3,7 +3,7 @@
 | Implemented entry point | Role |
 |---|---|
 | `ioc-proxy-controller` | PostgreSQL schema owner, gRPC audit append/read, read-only HTTP gateway |
-| `ioc-agentbridge` | One-shot A2A/SLIM relay; shared CF mediation and journal |
+| `ioc-agentbridge` | A2A/SLIMRPC and native MCP/SLIM tools relay; shared CF mediation and journal |
 | `ioc-sidecar-core` | Envoy Go shared library; configured HTTP mediation, CF submission, final journal evidence |
 
 `ioc-sidecar-core` is built with `-tags envoy -buildmode=c-shared` by `make sidecar-build`, not

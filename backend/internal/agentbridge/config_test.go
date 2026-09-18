@@ -1,11 +1,12 @@
 package agentbridge
 
 import (
-	cf "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/cfenforcement"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	cf "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/cfenforcement"
 )
 
 func validEnv() map[string]string {
@@ -151,7 +152,7 @@ func TestOperatorCFIdentityDoesNotRewriteSLIMAddress(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := cfg.Route.metadata("session")
+	m := cfg.Route.Metadata("session")
 	if m.SourceAgentID != "financial-ui" || m.DestinationAgentID != "financial-advisor" {
 		t.Fatalf("logical identity=%+v", m)
 	}

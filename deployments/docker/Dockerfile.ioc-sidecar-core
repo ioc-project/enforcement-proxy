@@ -8,9 +8,9 @@ RUN git config --global url."git@github.com:".insteadOf "https://github.com/"
 RUN mkdir -p -m 0700 /root/.ssh && ssh-keyscan github.com >> /root/.ssh/known_hosts
 WORKDIR /src
 COPY backend ./backend
-WORKDIR /src/backend/cmd/ioc-sidecar-core
+WORKDIR /src/backend
 RUN --mount=type=ssh go mod download
-RUN CGO_ENABLED=1 GOOS=linux go build -tags envoy -buildmode=c-shared -o /out/ioc_sidecar_core.so .
+RUN CGO_ENABLED=1 GOOS=linux go build -tags envoy -buildmode=c-shared -o /out/ioc_sidecar_core.so ./cmd/ioc-sidecar-core
 
 FROM debian:bookworm-slim
 COPY --from=build /out/ioc_sidecar_core.so /ioc_sidecar_core.so

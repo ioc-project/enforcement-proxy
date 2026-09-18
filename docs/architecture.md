@@ -78,11 +78,11 @@ for the core and named adapters. Rust is an Envoy-hosted traceparent extension.
 | Component | Evidence in this checkout |
 |---|---|
 | `backend/internal/core/mediation` | Shared decision/failure-posture/final-record lifecycle |
-| `backend/internal/filter`, `cmd/ioc-sidecar-core` | Implemented Go HTTP filter and Envoy ABI |
+| `backend/internal/envoy`, `cmd/ioc-sidecar-core` | Implemented Go HTTP filter and Envoy ABI |
 | `backend/pkg/cfenforcement` | Published CF client and registered-key allow-list |
-| `backend/internal/sidecar` | Configuration, bounded volatile journal queue and RPC delivery |
+| `backend/internal/runtimeconfig`, `internal/auditjournal`, `internal/auditcodec` | Shared configuration, bounded journal queue/RPC delivery and canonical protobuf mapping |
 | `backend/cmd/ioc-proxy-controller` | Schema owner, gRPC append/read and read-only HTTP BFF |
-| `backend/pkg/agentbridge`, `cmd/ioc-agentbridge` | A2A/SLIMRPC runtime and native MCP/SLIM tools-only profile on main; see [MCP evidence](specs/mcp-mediation.md) |
+| `backend/internal/agentbridge/{a2a,mcp,slim}`, `pkg/agentbridge`, `cmd/ioc-agentbridge` | Separate protocol/native runtime implementations with a stable public entry point; see [MCP evidence](specs/mcp-mediation.md) |
 | Supervisor/operator/SDK/Cilium | Targets, not implemented adapters in main |
 
 ### Six flavors, five adapter slots — and the arithmetic is deliberate

@@ -1,17 +1,17 @@
 # syntax=docker/dockerfile:1.7
 # Local-development sidecar build against the published CF Go contract
-# pinned in backend/cmd/ioc-sidecar-core/go.mod.
+# pinned in backend/go.mod.
 FROM golang:1.25.9-bookworm AS build
 RUN apt-get update && apt-get install -y --no-install-recommends build-essential git && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY backend ./backend
-WORKDIR /src/backend/cmd/ioc-sidecar-core
+WORKDIR /src/backend
 RUN --mount=type=secret,id=github_token,required=true \
     token="$(cat /run/secrets/github_token)" && \
     git config --global url."https://x-access-token:${token}@github.com/".insteadOf "https://github.com/" && \
     go mod download && \
     rm -f /root/.gitconfig
-RUN CGO_ENABLED=1 GOOS=linux go build -tags envoy -buildmode=c-shared -o /out/ioc_sidecar_core.so .
+RUN CGO_ENABLED=1 GOOS=linux go build -tags envoy -buildmode=c-shared -o /out/ioc_sidecar_core.so ./cmd/ioc-sidecar-core
 
 FROM debian:bookworm-slim
 COPY --from=build /out/ioc_sidecar_core.so /ioc_sidecar_core.so

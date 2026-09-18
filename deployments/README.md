@@ -137,8 +137,8 @@ The opt-in test uses real Envoy 1.38 TLS and routing with temporary certificates
 and an independently counted HTTP upstream. Build the sidecar installer, then run:
 
 ```bash
-cd backend/cmd/ioc-sidecar-core
-ENVOY_PEER_BINDING_IMAGE=ioc-sidecar-core:dev go test -run TestEnvoyPeerBindingIntegration -v -count=1 -timeout=90s .
+cd backend
+ENVOY_PEER_BINDING_IMAGE=ioc-sidecar-core:dev go test -run TestEnvoyPeerBindingIntegration -v -count=1 -timeout=90s ./cmd/ioc-sidecar-core
 ```
 
 It verifies missing/wrong certificate identity and wrong routed cluster make zero CF/upstream

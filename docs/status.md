@@ -2,12 +2,12 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/generate_docs.py -->
 
-Export snapshot: **2026-09-18T10:52:53Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-09-18T11:16:26Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Summary
 
-67 active, 13 blocked, 10 deferred and 75 closed records.
+68 active, 13 blocked, 10 deferred and 76 closed records.
 
 Accepted ADR 0035 sets December 15 delivery to AgentBridge and Kubernetes/Envoy via explicit manifests; supervisor and automatic injection are deferred. Implementation and validation evidence live in [architecture](architecture.md#progress-against-architecture). Content-aware enforcement requires the unresolved CF item/input agreement; basic adapter development can continue. See [team assignments](team-assignments.md#agentbridge-collaboration-with-the-core-team) for AgentBridge delivery, shared-core/security and contract/audit responsibilities.
 
@@ -40,6 +40,7 @@ None in this snapshot.
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
+| `cnt` | Reorganize backend packages by protocol and shared responsibility | closed | P2 | — | — |
 | `iwy` | Reject local CF metadata validation errors regardless of failure posture | closed | P1 | — | — |
 | `3af` | Bind configured decision subjects to authenticated HTTP peers and routed targets | closed | P1 | rafaelsi | — |
 | `slj` | Settle the route table's item_kind vocabulary and correct the sample | closed | P2 | Rafael Silva (rafaelsi) | — |
@@ -47,6 +48,5 @@ None in this snapshot.
 | `runtime-flavors` | Select one local Compose enforcement flavor explicitly | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `mcp-native` | Implement native MCP tool mediation over SLIM in AgentBridge | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `yy7` | Adopt ADR 0035 and align two-flavor delivery scope | closed | P1 | jdiaconu | — |
-| `m1u` | Move Cilium and L9 ownership to Jean | closed | P2 | jdiaconu | — |
 
 See [actions](actions.md), [issues](issues.md), [discussions](discussions.md) and [decision log](decision-log.md).

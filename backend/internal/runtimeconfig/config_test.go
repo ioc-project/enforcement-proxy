@@ -1,0 +1,79 @@
+package runtimeconfig
+
+import (
+	"testing"
+	"time"
+
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/mediation"
+)
+
+func TestRuntimeConfigRequiresExplicitLimitsAndRedactors(t *testing.T) {
+	base := map[string]string{
+		"CF_ENFORCEMENT_ADDRESS":        "cf.example:443",
+		"AUDIT_JOURNAL_ADDRESS":         "controller:8081",
+		"MAX_MEDIATED_BODY_BYTES":       "1024",
+		"AUDIT_CAPTURE_MAX_BYTES":       "512",
+		"AUDIT_REDACT_PATTERNS":         `["secret=[^&]+"]`,
+		"AUDIT_JOURNAL_TLS_CA_FILE":     "/certs/ca.pem",
+		"AUDIT_JOURNAL_TLS_CERT_FILE":   "/certs/sidecar.pem",
+		"AUDIT_JOURNAL_TLS_KEY_FILE":    "/certs/sidecar.key",
+		"AUDIT_JOURNAL_TLS_SERVER_NAME": "journal.internal",
+	}
+	getenv := func(key string) string { return base[key] }
+	cfg, err := FromEnv(getenv)
+	if err != nil || cfg.MaxMediatedBodyBytes != 1024 || cfg.Capture.MaxBytes != 512 || cfg.CF.Address != "cf.example:443" || cfg.AuditJournalAddress != "controller:8081" {
+		t.Fatalf("config=%#v err=%v", cfg, err)
+	}
+	delete(base, "AUDIT_REDACT_PATTERNS")
+	if _, err := FromEnv(getenv); err == nil {
+		t.Fatal("expected missing redactors to fail")
+	}
+	base["AUDIT_REDACT_PATTERNS"] = "[]"
+	if _, err := FromEnv(getenv); err != nil {
+		t.Fatalf("expected empty pattern array to succeed: %v", err)
+	}
+	if cfg.FailurePosture != mediation.FailClosed {
+		t.Fatalf("default posture=%q", cfg.FailurePosture)
+	}
+	if cfg.AuditJournalQueueCapacity != 256 || cfg.AuditJournalRPCTimeout != 2*time.Second {
+		t.Fatalf("journal defaults: capacity=%d timeout=%s", cfg.AuditJournalQueueCapacity, cfg.AuditJournalRPCTimeout)
+	}
+	base["ENFORCEMENT_FAILURE_POSTURE"] = "fail_open"
+	cfg, err = FromEnv(getenv)
+	if err != nil || cfg.FailurePosture != mediation.FailOpen {
+		t.Fatalf("config=%#v err=%v", cfg, err)
+	}
+	base["ENFORCEMENT_FAILURE_POSTURE"] = "unknown"
+	if _, err := FromEnv(getenv); err == nil {
+		t.Fatal("expected invalid failure posture to fail")
+	}
+	base["ENFORCEMENT_FAILURE_POSTURE"] = "fail_closed"
+	base["AUDIT_JOURNAL_QUEUE_CAPACITY"] = "0"
+	if _, err := FromEnv(getenv); err == nil {
+		t.Fatal("expected invalid journal capacity to fail")
+	}
+	base["AUDIT_JOURNAL_QUEUE_CAPACITY"] = "32"
+	base["AUDIT_JOURNAL_RPC_TIMEOUT"] = "0s"
+	if _, err := FromEnv(getenv); err == nil {
+		t.Fatal("expected invalid journal RPC timeout to fail")
+	}
+}
+
+func TestRuntimeConfigRequiresAuditJournalMTLSUnlessExplicitLocalDevelopmentMode(t *testing.T) {
+	base := map[string]string{
+		"CF_ENFORCEMENT_ADDRESS":  "cf.example:443",
+		"AUDIT_JOURNAL_ADDRESS":   "controller:8081",
+		"MAX_MEDIATED_BODY_BYTES": "1024",
+		"AUDIT_CAPTURE_MAX_BYTES": "512",
+		"AUDIT_REDACT_PATTERNS":   "[]",
+	}
+	getenv := func(key string) string { return base[key] }
+	if _, err := FromEnv(getenv); err == nil {
+		t.Fatal("expected missing mTLS configuration to fail")
+	}
+	base["AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL"] = "true"
+	cfg, err := FromEnv(getenv)
+	if err != nil || !cfg.AuditJournalAllowInsecureLocal {
+		t.Fatalf("config=%#v err=%v", cfg, err)
+	}
+}

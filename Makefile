@@ -4,11 +4,10 @@ BACKEND := backend
 .PHONY: build test proto-generate proto-lint docker-build-backend sidecar-build docs-beads-check enforcement-proxy-runtime-up enforcement-proxy-runtime-down enforcement-proxy-runtime-config cf-stack-up cf-stack-down
 
 build:
-	cd $(BACKEND) && go build ./...
+	cd $(BACKEND) && go build ./api/... ./internal/... ./pkg/... ./cmd/ioc-proxy-controller
 
 test:
 	cd $(BACKEND) && go test ./...
-	cd $(BACKEND)/cmd/ioc-sidecar-core && GOPRIVATE=github.com/cisco-eti/* GONOSUMDB=github.com/cisco-eti/* go test ./...
 	python3 scripts/test_dev_commands.py
 	python3 -m unittest tests/test_ci_workflow.py
 
@@ -49,7 +48,7 @@ cf-stack-down:
 # Native SLIM code shares backend/go.mod and is enabled explicitly with -tags slim.
 .PHONY: agentbridge-test
 agentbridge-test:
-	cd $(BACKEND) && go test -tags slim -race -timeout 60s ./cmd/ioc-agentbridge ./pkg/agentbridge ./internal/agentbridge
+	cd $(BACKEND) && go test -tags slim -race -timeout 60s ./cmd/ioc-agentbridge ./pkg/agentbridge ./internal/agentbridge/...
 
 AGENTBRIDGE_IMAGE ?= ioc-enforcement-proxy-agentbridge:dev
 .PHONY: agentbridge-image agentbridge-image-test

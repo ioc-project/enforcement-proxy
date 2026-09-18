@@ -1,4 +1,4 @@
-// Package agentbridge adapts A2A messages and MCP tool calls to the shared core.
+// Package agentbridge defines shared relay configuration and operator-owned routes.
 package agentbridge
 
 import (
@@ -7,54 +7,9 @@ import (
 	"os"
 	"strings"
 	"time"
-	"unicode"
 
-	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/mediation"
-	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/sidecar"
-	cf "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/cfenforcement"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/runtimeconfig"
 )
-
-// Route is operator-owned. No field is resolved from message metadata.
-// The ingress transport must authenticate the source before constructing metadata.
-type Route struct {
-	MASID, Source, Bridge, Destination string
-	// Optional operator-owned CF IDs; physical SLIM addresses stay in Extra.
-	CFSourceAgentID, CFDestinationAgentID string
-}
-
-func (r Route) Validate() error {
-	if strings.TrimSpace(r.MASID) == "" {
-		return fmt.Errorf("agentbridge: MAS_ID is required")
-	}
-	for _, name := range []string{r.Source, r.Bridge, r.Destination} {
-		parts := strings.Split(name, "/")
-		if len(parts) != 3 {
-			return fmt.Errorf("agentbridge: SLIM names must have three components")
-		}
-		for _, part := range parts {
-			if part == "" || strings.ContainsAny(part, "*?#") || strings.ContainsFunc(part, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
-				return fmt.Errorf("agentbridge: invalid SLIM name")
-			}
-		}
-	}
-	if r.Bridge == r.Source || r.Bridge == r.Destination || r.Bridge+"-egress" == r.Source || r.Bridge+"-egress" == r.Destination {
-		return fmt.Errorf("agentbridge: bridge must differ from both peers")
-	}
-	return nil
-}
-
-func (r Route) metadata(session string) mediation.Metadata {
-	sourceID, destinationID := r.CFSourceAgentID, r.CFDestinationAgentID
-	if sourceID == "" {
-		sourceID = r.Source
-	}
-	if destinationID == "" {
-		destinationID = r.Destination
-	}
-	return mediation.Metadata{MASID: r.MASID, SourceAgentID: sourceID, DestinationAgentID: destinationID,
-		Protocol: "a2a", Route: "SendMessage", ItemKind: "a2a.message", OperatingModel: "agentbridge", Transport: cf.TransportSLIM,
-		Extra: map[string]string{cf.KeyItemKind: cf.ItemKindL9Message, cf.KeySLIMSource: r.Source, cf.KeySLIMDestination: r.Destination, cf.KeySLIMSessionID: session}}
-}
 
 type Config struct {
 	Protocol                                string
@@ -63,7 +18,7 @@ type Config struct {
 	SourceSecretFile, DestinationSecretFile string
 	AllowPlaintext, RequireMLS              bool
 	RequestTimeout                          time.Duration
-	Runtime                                 sidecar.RuntimeConfig
+	Runtime                                 runtimeconfig.Config
 }
 
 func ConfigFromEnv(getenv func(string) string) (Config, error) {
@@ -138,7 +93,7 @@ func ConfigFromEnv(getenv func(string) string) (Config, error) {
 			return Config{}, fmt.Errorf("agentbridge: invalid AGENTBRIDGE_REQUEST_TIMEOUT")
 		}
 	}
-	c.Runtime, err = sidecar.RuntimeConfigFromEnv(getenv)
+	c.Runtime, err = runtimeconfig.FromEnv(getenv)
 	if err != nil {
 		return Config{}, err
 	}

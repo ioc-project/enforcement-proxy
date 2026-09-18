@@ -4,18 +4,47 @@ Implemented Go data plane, CF client and controller-owned audit service.
 
 ## Implemented components
 
-- `internal/agentbridge` and `cmd/ioc-agentbridge`: one-shot A2A/SLIM relay using the shared core and journal.
+- `internal/agentbridge`: shared route/configuration, with `a2a`, `mcp` and native `slim` implementation packages. `pkg/agentbridge.Run` remains the public runtime entry point used by `cmd/ioc-agentbridge`.
 
 - `internal/core/mediation`: transport-neutral decision, static failure posture and final evidence lifecycle.
-- `internal/filter` and `cmd/ioc-sidecar-core`: Envoy Go HTTP adapter/shared library; configured routes only.
+- `internal/envoy`: HTTP filter lifecycle, route configuration and peer binding. `cmd/ioc-sidecar-core` owns the Envoy ABI/shared library and shares the single `backend/go.mod` module with the other commands.
 - `pkg/cfenforcement`: CF's published reference-only API and metadata-key registry.
-- `internal/sidecar`: route/runtime configuration and best-effort asynchronous audit journal.
+- `internal/runtimeconfig`: environment configuration shared by both enforcement flavors.
+- `internal/auditjournal`: best-effort asynchronous journal client and bounded queue.
+- `internal/auditcodec`: canonical protobuf mapping and validation shared by journal and BFF.
 - `internal/core/request`, `internal/bff`, `cmd/ioc-proxy-controller`: audit domain, PostgreSQL,
   internal gRPC append/read and read-only HTTP BFF.
 - `internal/auditmtls`: certificate identity and authorized journal writers.
 
-`core/enforcement` is a thin earlier wrapper, not the traffic lifecycle; its missing metadata
-support is a recorded gap. The shared mediation service is the runtime core.
+The unused earlier `core/enforcement` wrapper was removed. `core/mediation` owns the runtime
+decision lifecycle; `pkg/cfenforcement` owns the CF wire client and metadata registry.
+
+## Package layout and dependencies
+
+```text
+internal/
+  agentbridge/
+    config.go, route.go
+    a2a/                 executor and one-shot handler
+    mcp/                 tools session and JSON-RPC validation
+    slim/                native transport, identity and runtime composition
+  envoy/                 HTTP adapter, route selection and peer binding
+  runtimeconfig/         shared runtime settings
+  auditjournal/          asynchronous journal delivery
+  auditcodec/            protobuf conversion and validation
+  auditmtls/             journal client/server identity
+  bff/grpc/              audit append/read transport and HTTP gateway backing
+  core/mediation/        shared enforcement lifecycle
+  core/request/          audit domain and repository interfaces
+    postgres/            persistence implementation
+```
+
+Protocol packages depend on shared AgentBridge route definitions and the mediation core;
+the parent AgentBridge package does not import its protocol children. Only `agentbridge/slim`
+imports native SLIM bindings and requires the `slim` build tag. Envoy and AgentBridge share
+configuration, audit delivery and wire mapping without importing each other's adapters.
+Keep tests beside the package they exercise and fixtures under its `testdata/` directory.
+Public import paths under `pkg/` are preserved; generated code under `api/server/` stays generated.
 
 ## Runtime and targets
 
@@ -31,7 +60,10 @@ The proxy ships no eBPF loader. See [architecture](../docs/architecture.md).
 
 ## Build and run
 
-Use root `make build` and `make test`. The Linux Envoy ABI uses `make sidecar-build` with the
+Use root `make build` for the controller and ordinary Go packages, and `make test` for all
+untagged tests, including the sidecar command. All commands share `backend/go.mod` and
+`backend/go.sum`; no Go workspace or nested module is needed.
+The Linux Envoy ABI uses `make sidecar-build` with the
 `envoy` build tag, cgo and `c-shared`; ordinary Go unit tests do not load the plugin into Envoy.
 See [deployment guide](../deployments/README.md) for local Compose and external CF setup.
 
