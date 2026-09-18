@@ -165,6 +165,9 @@ func (s *MCPSession) Handle(parent context.Context, body []byte) (response []byt
 			}
 		}()
 		if err != nil {
+			if errors.Is(err, mediation.ErrInvalidInput) {
+				return mcpError(message.ID, -32603, "invalid enforcement input"), nil
+			}
 			if errors.Is(err, mediation.ErrUnsupportedDisposition) {
 				return mcpError(message.ID, -32603, "unsupported enforcement disposition"), nil
 			}

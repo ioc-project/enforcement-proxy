@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/generate_docs.py -->
 
-Export snapshot: **2026-09-18T10:29:16Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-09-18T10:52:53Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Open
@@ -42,6 +42,7 @@ None in this snapshot.
 | `48o` | DECISION: an optional containment layer beside the AgentBridge, with SHADI as its first implementation | closed | P1 | jdiaconu | — |
 | `98p` | DECISION: which deployment flavors does the December 2026 prototype carry? | closed | P1 | jdiaconu | — |
 | `9a2` | DECISION: does the AgentBridge need a sandbox, or does SLIM alone suffice? | closed | P1 | jdiaconu | — |
+| `iwy` | Reject local CF metadata validation errors regardless of failure posture | closed | P1 | — | — |
 | `k1t` | DECISION: the mediation adapter is the only per-flavor component, and the SLIM one is the AgentBridge | closed | P1 | jdiaconu | — |
 | `qmp.3` | Which Envoy integration path hosts a Rust mediation core | closed | P1 | jdiaconu | — |
 | `sef` | DECISION: the AgentBridge is the default flavor and December's lead deliverable | closed | P1 | jdiaconu | — |

@@ -13,7 +13,7 @@ import (
 func TestRouteItemKindVocabulary(t *testing.T) {
 	for _, kind := range []string{"tool_call", "l9_message", "http", "mcp.tool_call", "", "unknown"} {
 		t.Run(kind, func(t *testing.T) {
-			spec := fmt.Sprintf(`mediation: { inbound: { routes: [{ path: /call, mas_id: mas, source_agent_id: source, destination_agent_id: destination, protocol: http, item_kind: %q, operating_model: black-box }] } }`, kind)
+			spec := fmt.Sprintf(`mediation: { inbound: { routes: [{ path: /call, mas_id: mas, source_agent_id: source, destination_agent_id: destination, protocol: http, item_kind: %q, operating_model: black-box, upstream_cluster: upstream, source_uri_san: 'spiffe://test/source' }] } }`, kind)
 			_, err := ReadRouteTable(writeSidecarSpec(t, spec), "inbound")
 			valid := kind == "tool_call" || kind == "l9_message"
 			if (err == nil) != valid {
@@ -23,12 +23,46 @@ func TestRouteItemKindVocabulary(t *testing.T) {
 	}
 }
 
+func TestRouteBindingConfiguration(t *testing.T) {
+	base := Route{Path: "/call", MASID: "mas", SourceAgentID: "source", DestinationAgentID: "dest", Protocol: "http", ItemKind: "tool_call", OperatingModel: "black-box", SourceURISAN: "spiffe://test/source", UpstreamCluster: "upstream"}
+	for _, tc := range []struct {
+		name   string
+		change func(*Route)
+		valid  bool
+	}{
+		{"authenticated", func(r *Route) {}, true},
+		{"missing cluster", func(r *Route) { r.UpstreamCluster = "" }, false},
+		{"missing identity", func(r *Route) { r.SourceURISAN = "" }, false},
+		{"relative identity", func(r *Route) { r.SourceURISAN = "source" }, false},
+		{"ambiguous mode", func(r *Route) { r.AllowInsecureLocal = true }, false},
+		{"explicit local mode", func(r *Route) { r.SourceURISAN = ""; r.AllowInsecureLocal = true }, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			route := base
+			tc.change(&route)
+			if err := (RouteTable{Routes: []Route{route}}).validate(); (err == nil) != tc.valid {
+				t.Fatalf("err=%v", err)
+			}
+		})
+	}
+	local := base
+	local.SourceURISAN, local.AllowInsecureLocal = "", true
+	if err := local.ValidatePeer(PeerInfo{UpstreamCluster: "upstream"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := local.ValidatePeer(PeerInfo{UpstreamCluster: "other"}); err == nil {
+		t.Fatal("local mode bypassed destination binding")
+	}
+}
+
 func TestReadRouteTableSelectsOnlyRequestedDirection(t *testing.T) {
 	path := writeSidecarSpec(t, `
 mediation:
   inbound:
     routes:
       - path: /inbound
+        upstream_cluster: upstream
+        source_uri_san: spiffe://test/source
         mas_id: inbound-mas
         source_agent_id: source
         destination_agent_id: destination
@@ -38,6 +72,8 @@ mediation:
   outbound:
     routes:
       - path: /outbound
+        upstream_cluster: upstream
+        source_uri_san: spiffe://test/source
         mas_id: outbound-mas
         source_agent_id: source
         destination_agent_id: destination

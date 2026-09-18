@@ -174,6 +174,8 @@ func TestMCPToolDisposition(t *testing.T) {
 		{"block", req.ActionBlock, nil, "", 0, req.OutcomeBlocked, "blocked by enforcement"},
 		{"outage closed", "", errors.New("offline"), "", 0, req.OutcomeDegraded, "enforcement unavailable"},
 		{"outage open", "", errors.New("offline"), mediation.FailOpen, 1, req.OutcomeDegraded, "ok"},
+		{"invalid metadata open", "", cf.ErrInvalidExtra, mediation.FailOpen, 0, req.OutcomeDegraded, "invalid enforcement input"},
+		{"unregistered metadata open", "", cf.ErrUnregisteredExtraKey, mediation.FailOpen, 0, req.OutcomeDegraded, "invalid enforcement input"},
 		{"modify", req.ActionModify, nil, "", 0, req.OutcomeUnsupported, "unsupported enforcement disposition"},
 		{"inject", req.ActionInject, nil, "", 0, req.OutcomeUnsupported, "unsupported enforcement disposition"},
 		{"unknown", req.Action("future"), nil, "", 0, req.OutcomeUnsupported, "unsupported enforcement disposition"},

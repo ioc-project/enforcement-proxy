@@ -112,6 +112,9 @@ type streamFilter struct {
 }
 
 func (f *streamFilter) DecodeHeaders(headers envoyapi.RequestHeaderMap, endStream bool) envoyapi.StatusType {
+	// Resolve on the Envoy worker, before launching asynchronous mediation.
+	// The supported chain has no routing mutation after this filter.
+	f.callbacks.RefreshRouteCache()
 	return envoyStatus(f.inner.DecodeHeaders(requestHeaders{headers}, endStream))
 }
 func (f *streamFilter) DecodeData(buffer envoyapi.BufferInstance, endStream bool) envoyapi.StatusType {
@@ -163,9 +166,16 @@ type envoyCallbacks struct {
 	callbacks envoyapi.FilterCallbackHandler
 }
 
-func (c envoyCallbacks) Continue() { c.callbacks.DecoderFilterCallbacks().Continue(envoyapi.Continue) }
+func (c envoyCallbacks) Continue() {
+	decoder := c.callbacks.DecoderFilterCallbacks()
+	defer decoder.RecoverPanic()
+	decoder.Continue(envoyapi.Continue)
+}
+func (c envoyCallbacks) PeerInfo() sidecar.PeerInfo { return readPeerInfo(c.callbacks) }
 func (c envoyCallbacks) SendLocalReply(status int, body string) {
-	c.callbacks.DecoderFilterCallbacks().SendLocalReply(status, body, nil, 0, pluginName)
+	decoder := c.callbacks.DecoderFilterCallbacks()
+	defer decoder.RecoverPanic()
+	decoder.SendLocalReply(status, body, nil, 0, pluginName)
 }
 
 func envoyStatus(status filter.Status) envoyapi.StatusType {

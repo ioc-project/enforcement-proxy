@@ -211,6 +211,23 @@ func TestExplicitFailOpenUsesCorePosture(t *testing.T) {
 		t.Fatalf("state=%s err=%v records=%v", state, err, s.records)
 	}
 }
+
+func TestLocalMetadataErrorsNeverInvokeA2AUpstream(t *testing.T) {
+	for _, cause := range []error{cf.ErrInvalidExtra, cf.ErrUnregisteredExtraKey} {
+		s := &memoryStore{}
+		e := executor(s)
+		e.Mediation.FailurePosture = mediation.FailOpen
+		e.Mediation.CF = cfFunc(func(context.Context, cf.Request) (req.Action, error) { return "", cause })
+		e.Sender = senderFunc(func(context.Context, *a2a.SendMessageRequest) (a2a.SendMessageResult, error) {
+			t.Fatal("local error reached upstream")
+			return nil, nil
+		})
+		state, _, err := drain(t, e, context.Background(), execution())
+		if err != nil || state != a2a.TaskStateFailed || len(s.records) != 1 || s.records[0].DegradationReason != "local_validation" || s.records[0].UpstreamInvocation != req.UpstreamNotCalled {
+			t.Fatalf("state=%s err=%v records=%+v", state, err, s.records)
+		}
+	}
+}
 func TestCancelDoesNotClaimRemoteCancellation(t *testing.T) {
 	e := executor(&memoryStore{})
 	for _, err := range e.Cancel(context.Background(), nil) {

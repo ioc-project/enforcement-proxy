@@ -2,12 +2,12 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/generate_docs.py -->
 
-Export snapshot: **2026-09-18T10:29:16Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-09-18T10:52:53Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Summary
 
-68 active, 13 blocked, 10 deferred and 73 closed records.
+67 active, 13 blocked, 10 deferred and 75 closed records.
 
 Accepted ADR 0035 sets December 15 delivery to AgentBridge and Kubernetes/Envoy via explicit manifests; supervisor and automatic injection are deferred. Implementation and validation evidence live in [architecture](architecture.md#progress-against-architecture). Content-aware enforcement requires the unresolved CF item/input agreement; basic adapter development can continue. See [team assignments](team-assignments.md#agentbridge-collaboration-with-the-core-team) for AgentBridge delivery, shared-core/security and contract/audit responsibilities.
 
@@ -27,7 +27,6 @@ None in this snapshot.
 | `2my.4` | Ingestion ordering: a reference-only submit needs content ingested before CF is called | open | P1 | rafaelsi | — |
 | `2my.5` | Reserve room for modify/inject in ioc.cf.enforcement.v1 so adding them later is non-breaking | open | P1 | rafaelsi | — |
 | `2my.6` | Set the Enforcement call timeout from CF's aggregate verdict latency (CASA is an input) | open | P1 | jdiaconu | — |
-| `3af` | Bind configured decision subjects to authenticated HTTP peers and routed targets | open | P1 | rafaelsi | — |
 | `8gt` | RISK: SLIM pulled into December rests on AGNTCY, with no engagement opened | open | P1 | copasseron | 2026-09-25 |
 | `8pu` | Verify shared Go mediation semantics across adapters | open | P1 | jdiaconu | — |
 | `9fx` | RISK: modify/inject correctness has no analogue in an allow/block design | open | P1 | jdiaconu | — |
@@ -41,13 +40,13 @@ None in this snapshot.
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
+| `iwy` | Reject local CF metadata validation errors regardless of failure posture | closed | P1 | — | — |
+| `3af` | Bind configured decision subjects to authenticated HTTP peers and routed targets | closed | P1 | rafaelsi | — |
 | `slj` | Settle the route table's item_kind vocabulary and correct the sample | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `6dw` | Align current docs and AgentBridge delivery record with native MCP/SLIM | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `runtime-flavors` | Select one local Compose enforcement flavor explicitly | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `mcp-native` | Implement native MCP tool mediation over SLIM in AgentBridge | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `yy7` | Adopt ADR 0035 and align two-flavor delivery scope | closed | P1 | jdiaconu | — |
 | `m1u` | Move Cilium and L9 ownership to Jean | closed | P2 | jdiaconu | — |
-| `23c` | Align supporting docs and roadmap with AgentBridge ownership | closed | P2 | jdiaconu | — |
-| `duc` | Assign AgentBridge delivery and core-team relationships to Corentin | closed | P2 | jdiaconu | — |
 
 See [actions](actions.md), [issues](issues.md), [discussions](discussions.md) and [decision log](decision-log.md).

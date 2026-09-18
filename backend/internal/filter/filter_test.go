@@ -86,13 +86,18 @@ type callbacks struct{ result chan int }
 
 func (c callbacks) Continue()                           { c.result <- 0 }
 func (c callbacks) SendLocalReply(status int, _ string) { c.result <- status }
+func (c callbacks) PeerInfo() sidecar.PeerInfo          { return validPeer() }
+func validPeer() sidecar.PeerInfo {
+	return sidecar.PeerInfo{CertificateValidated: true, URISANs: []string{"spiffe://test/source"}, UpstreamCluster: "upstream"}
+}
 
 type orderedCallbacks struct {
 	result chan int
 	events chan string
 }
 
-func (c orderedCallbacks) Continue() { c.result <- 0 }
+func (c orderedCallbacks) Continue()                  { c.result <- 0 }
+func (c orderedCallbacks) PeerInfo() sidecar.PeerInfo { return validPeer() }
 func (c orderedCallbacks) SendLocalReply(status int, _ string) {
 	c.events <- "reply"
 	c.result <- status
@@ -106,7 +111,85 @@ func (s orderedStore) Create(context.Context, req.Record) error {
 }
 
 func routeConfig() sidecar.RouteTable {
-	return sidecar.RouteTable{Direction: "outbound", Routes: []sidecar.Route{{Path: "/v1/chat", MASID: "mas", SourceAgentID: "source", DestinationAgentID: "destination", Protocol: "http", ItemKind: "tool_call", OperatingModel: "black-box"}}}
+	return sidecar.RouteTable{Direction: "outbound", Routes: []sidecar.Route{{Path: "/v1/chat", MASID: "mas", SourceAgentID: "source", DestinationAgentID: "destination", Protocol: "http", ItemKind: "tool_call", OperatingModel: "black-box", SourceURISAN: "spiffe://test/source", UpstreamCluster: "upstream"}}}
+}
+
+type boundCallbacks struct {
+	callbacks
+	peer sidecar.PeerInfo
+}
+
+type changingPeerCallbacks struct {
+	callbacks
+	reads int
+}
+
+func (c *changingPeerCallbacks) PeerInfo() sidecar.PeerInfo {
+	c.reads++
+	peer := validPeer()
+	if c.reads > 1 {
+		peer.UpstreamCluster = "changed-during-cf"
+	}
+	return peer
+}
+
+func TestChangedDestinationCannotReuseAllowDisposition(t *testing.T) {
+	client := captureCF{requests: make(chan cf.Request, 1)}
+	audit := &store{}
+	cb := &changingPeerCallbacks{callbacks: callbacks{result: make(chan int, 1)}}
+	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: client, Store: audit}}, cb)
+	f.DecodeHeaders(headers{":path": "/v1/chat"}, true)
+	if code := <-cb.result; code != 403 {
+		t.Fatalf("reply=%d", code)
+	}
+	f.OnStreamComplete()
+	if len(client.requests) != 1 || len(audit.records) != 1 || audit.records[0].ReturnedDisposition != req.ActionAllow || audit.records[0].UpstreamInvocation != req.UpstreamNotCalled {
+		t.Fatalf("records=%+v", audit.records)
+	}
+}
+
+func (c boundCallbacks) PeerInfo() sidecar.PeerInfo { return c.peer }
+
+func TestPeerBindingRejectsBeforeCFDespiteFailOpenAndSpoofedHeaders(t *testing.T) {
+	for _, peer := range []sidecar.PeerInfo{
+		{},
+		{URISANs: []string{"spiffe://test/source"}, UpstreamCluster: "upstream"},
+		{CertificateValidated: true, URISANs: []string{"spiffe://test/attacker"}, UpstreamCluster: "upstream"},
+		{CertificateValidated: true, URISANs: []string{"spiffe://test/source"}, UpstreamCluster: "other"},
+	} {
+		client := captureCF{requests: make(chan cf.Request, 1)}
+		audit := &store{}
+		cb := boundCallbacks{callbacks{result: make(chan int, 1)}, peer}
+		f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: client, Store: audit, FailurePosture: mediation.FailOpen}}, cb)
+		f.DecodeHeaders(headers{":path": "/v1/chat", "x-forwarded-client-cert": "URI=spiffe://test/source", "source_agent_id": "source", "upstream_cluster": "upstream"}, true)
+		if code := <-cb.result; code != 403 {
+			t.Fatalf("reply=%d", code)
+		}
+		f.OnStreamComplete()
+		f.OnDestroy()
+		if len(client.requests) != 0 {
+			t.Fatal("invalid peer reached CF")
+		}
+		if len(audit.records) != 1 || audit.records[0].UpstreamInvocation != req.UpstreamNotCalled || audit.records[0].ReturnedDisposition != req.ActionUnspecified || audit.records[0].DegradationReason != "local_validation" {
+			t.Fatalf("records=%+v", audit.records)
+		}
+	}
+}
+
+func TestLocalMetadataErrorsReturnExplicitDenialDespiteFailOpen(t *testing.T) {
+	for _, cause := range []error{cf.ErrInvalidExtra, cf.ErrUnregisteredExtraKey} {
+		cb := callbacks{result: make(chan int, 1)}
+		audit := &store{}
+		f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{err: cause}, Store: audit, FailurePosture: mediation.FailOpen}}, cb)
+		f.DecodeHeaders(headers{":path": "/v1/chat"}, true)
+		if code := <-cb.result; code != 403 {
+			t.Fatalf("reply=%d", code)
+		}
+		f.OnStreamComplete()
+		if len(audit.records) != 1 || audit.records[0].UpstreamInvocation != req.UpstreamNotCalled {
+			t.Fatalf("records=%+v", audit.records)
+		}
+	}
 }
 
 func TestUnconfiguredRouteBypassesMediation(t *testing.T) {

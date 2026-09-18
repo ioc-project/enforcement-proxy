@@ -57,8 +57,8 @@ type Record struct {
 	Route              string
 	ItemKind           string
 	OperatingModel     string
-	// Extra is the normalized registered enforcement metadata submitted to CF,
-	// retained as proxy-local evidence for the mediated item.
+	// Extra is the normalized enforcement metadata prepared for CF submission,
+	// retained as proxy-local evidence even when local validation rejects it.
 	Extra               map[string]string
 	SubmittedForm       CapturedForm
 	ModifiedForm        *CapturedForm

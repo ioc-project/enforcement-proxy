@@ -3,6 +3,7 @@ package mediation
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"regexp"
 	"testing"
@@ -128,6 +129,29 @@ func TestMediateCFErrorIsDegradedAndFailClosed(t *testing.T) {
 	}
 	if d.Record.AppliedOutcome != req.OutcomeDegraded || d.Record.ReturnedDisposition != req.ActionUnspecified {
 		t.Fatalf("record=%#v", d.Record)
+	}
+}
+
+func TestLocalValidationNeverFailsOpen(t *testing.T) {
+	for _, posture := range []FailurePosture{FailClosed, FailOpen} {
+		for _, cause := range []error{cf.ErrInvalidExtra, cf.ErrUnregisteredExtraKey} {
+			d, err := (Service{CF: &fakeCF{err: fmt.Errorf("wrapped: %w", cause)}, Store: &memoryStore{}, FailurePosture: posture}).Mediate(context.Background(), input())
+			if d.Allow || !errors.Is(err, cause) || !errors.Is(err, ErrInvalidInput) || d.Record.ReturnedDisposition != req.ActionUnspecified || d.Record.UpstreamInvocation != req.UpstreamNotCalled || d.Record.DegradationReason != "local_validation" {
+				t.Fatalf("posture=%s decision=%+v err=%v", posture, d, err)
+			}
+		}
+	}
+}
+
+func TestRealClientRejectsMetadataWithoutRPCOrFailOpen(t *testing.T) {
+	for _, extra := range []map[string]string{{"unregistered": "value"}, {cf.KeySLIMSource: "wrong-on-http"}} {
+		in := input()
+		in.Metadata.Extra = extra
+		// A nil RPC would panic if validation let the request reach the wire.
+		d, err := (Service{CF: cf.NewForClient(nil, 0), Store: &memoryStore{}, FailurePosture: FailOpen}).Mediate(context.Background(), in)
+		if !errors.Is(err, ErrInvalidInput) || d.Allow || d.Record.UpstreamInvocation != req.UpstreamNotCalled {
+			t.Fatalf("decision=%+v err=%v", d, err)
+		}
 	}
 }
 

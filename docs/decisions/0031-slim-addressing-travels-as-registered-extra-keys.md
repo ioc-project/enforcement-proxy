@@ -130,6 +130,12 @@ supposed to catch.
 > `tool_call`, and the shared core derives `ioc.item.kind` from canonical metadata.
 > Legacy `http` values are rejected and require an explicit configuration migration.
 > SLIM protocol-specific audit labels retain their explicit registered mapping.
+>
+> **Identity/validation update — 2026-09-18:** Envoy now binds configured CF subjects to a
+> validated downstream certificate URI SAN and the resolved upstream cluster; an explicit local
+> plaintext exception is documented in the deployment guide. Local metadata errors reject even
+> under `fail_open`. Unit tests and an opt-in real Envoy TLS/routing fixture cover mismatches;
+> this does not establish production CF/CE behavior or network-wide non-bypassability.
 
 **CEs parse strings.** A CE reasoning about reach reads a name triple out of a string rather than a
 structured message, and gets no compile-time help. The grammar is stated once in the registry so that

@@ -106,10 +106,21 @@ SLIM's protocol-specific audit labels retain an explicit adapter mapping to the 
 Grammar validation does not authenticate a peer. AgentBridge uses operator-owned route/CF IDs;
 native ingress checks the source name and authenticated identity, and MCP checks response sources
 against the configured destination. A2A local non-MLS compatibility skips native source checks.
-Envoy resolves configured IDs by direction/path and ignores caller identity headers, but does not
-bind them to an authenticated downstream workload or validate the selected upstream cluster.
-That remaining deployment/identity binding is tracked by `-3af`; negative header tests alone do
-not establish it. See [SLIM identity limits](mcp-mediation.md#limits-and-identity).
+Envoy resolves configured IDs by direction/path, then requires the downstream certificate to be
+presented, validated by Envoy, and contain the route's exact `source_uri_san`. Its resolved cluster
+must equal `upstream_cluster`. These checks run before CF and again before forwarding an allow.
+HTTP headers (including forwarded certificate headers) cannot supply this evidence. The operator
+owns the mapping from URI SAN/cluster to CF IDs and the cluster's endpoint/TLS configuration.
+The Go filter must immediately precede the router; later route mutation is unsupported.
+`allow_insecure_local: true` explicitly disables source authentication for local fixtures only;
+it still checks the cluster and is mutually exclusive with `source_uri_san`. Missing binding
+configuration fails startup. See [deployment configuration](../../deployments/README.md#http-peer-binding)
+and [SLIM identity limits](mcp-mediation.md#limits-and-identity).
+
+Local metadata validation errors never invoke failure posture: both `fail_closed` and `fail_open`
+reject them without an upstream call. Evidence is `degraded`, `local_validation`, with no invented
+CF disposition. An identity mismatch before CF follows the same rule. A binding change detected
+after CF preserves the returned disposition but records that it was not forwarded.
 
 ## Still open after 0011 — read as a gap list against the published v1
 
@@ -119,7 +130,6 @@ not establish it. See [SLIM identity limits](mcp-mediation.md#limits-and-identit
 | Workspace/MAS identity semantics | Portfolio and CF; `-2ex` | Requires agreement before multi-tenant claims |
 | Decision deadline | CF aggregate latency; `-2my.6`, `-bpj` | Current 2s is a development default, not an SLO |
 | Reasons and deciding-CE identity | CF response extension | Audit retains optional fields but cannot invent values |
-| Metadata validation and item kind | Proxy implementation; `-slj` | Fix locally against the accepted registry |
 | Capabilities / future content fields | CF; `-4t7`, `-2my.5`, `-2my.8` | Follow-up evolution, not a blanket adapter blocker |
 
 ## Where it lives

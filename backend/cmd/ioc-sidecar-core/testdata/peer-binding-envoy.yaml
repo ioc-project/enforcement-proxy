@@ -1,0 +1,69 @@
+static_resources:
+  listeners:
+    - name: binding-test
+      address:
+        socket_address: {address: 0.0.0.0, port_value: 18080}
+      filter_chains:
+        - transport_socket:
+            name: envoy.transport_sockets.tls
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext
+              # Intentionally optional here: exercise the Go filter's denial
+              # of missing certificates, as well as Envoy's CA validation.
+              common_tls_context:
+                tls_certificates:
+                  - certificate_chain: {filename: /test/server.pem}
+                    private_key: {filename: /test/server.key}
+                validation_context:
+                  trusted_ca: {filename: /test/ca.pem}
+          filters:
+            - name: envoy.filters.network.http_connection_manager
+              typed_config:
+                "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                stat_prefix: binding-test
+                route_config:
+                  name: binding-test
+                  virtual_hosts:
+                    - name: binding-test
+                      domains: ["*"]
+                      routes:
+                        - match: {path: /wrong}
+                          route: {cluster: other}
+                        - match: {prefix: /}
+                          route: {cluster: upstream}
+                http_filters:
+                  - name: envoy.filters.http.golang
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.golang.v3alpha.Config
+                      library_id: binding
+                      library_path: /test/plugin.so
+                      plugin_name: ioc_sidecar_core
+                      plugin_config:
+                        "@type": type.googleapis.com/google.protobuf.StringValue
+                        value: '{"spec_path":"/test/spec.json","direction":"inbound"}'
+                  - name: envoy.filters.http.router
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+  clusters:
+    - name: upstream
+      type: LOGICAL_DNS
+      dns_lookup_family: V4_ONLY
+      connect_timeout: 1s
+      load_assignment:
+        cluster_name: upstream
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address: {address: host.docker.internal, port_value: __UPSTREAM_PORT__}
+    - name: other
+      type: LOGICAL_DNS
+      dns_lookup_family: V4_ONLY
+      connect_timeout: 1s
+      load_assignment:
+        cluster_name: other
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address: {address: host.docker.internal, port_value: __UPSTREAM_PORT__}

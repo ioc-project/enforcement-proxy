@@ -33,6 +33,7 @@ type HeaderMap interface {
 type Callbacks interface {
 	Continue()
 	SendLocalReply(status int, body string)
+	PeerInfo() sidecar.PeerInfo
 }
 
 type Config struct {
@@ -48,6 +49,7 @@ type HTTPFilter struct {
 	cancelMediation context.CancelFunc
 	headers         HeaderMap
 	metadata        mediation.Metadata
+	route           sidecar.Route
 	configured      bool
 	traceID         string
 	contentType     string
@@ -78,6 +80,7 @@ func (f *HTTPFilter) DecodeHeaders(headers HeaderMap, endStream bool) Status {
 	}
 	f.configured = true
 	f.metadata = metadata
+	f.route, _ = f.cfg.Routes.Match(headers.Get(":path"))
 	f.traceID = ensureTraceparent(headers)
 	f.contentType = headers.Get("content-type")
 	if endStream {
@@ -174,7 +177,26 @@ func (f *HTTPFilter) completeUpstream() {
 }
 
 func (f *HTTPFilter) mediate() {
-	decision, err := f.cfg.Mediation.Mediate(f.mediationCtx, mediation.Input{Metadata: f.metadata, TraceID: f.traceID, ContentType: f.contentType, Body: f.body, BodyTruncated: f.bodyTruncated, OriginalBodyBytes: f.bodyBytes})
+	in := mediation.Input{Metadata: f.metadata, TraceID: f.traceID, ContentType: f.contentType, Body: f.body, BodyTruncated: f.bodyTruncated, OriginalBodyBytes: f.bodyBytes}
+	// Serialize access to Envoy-owned state with teardown, just like terminal
+	// callbacks. Do not hold this lock while waiting for CF.
+	f.callbackMu.Lock()
+	f.decisionMu.Lock()
+	ended := f.streamEnded
+	f.decisionMu.Unlock()
+	if ended {
+		f.callbackMu.Unlock()
+		return
+	}
+	peerErr := f.route.ValidatePeer(f.callbacks.PeerInfo())
+	f.callbackMu.Unlock()
+	var decision mediation.Decision
+	var err error
+	if peerErr != nil {
+		decision, err = f.cfg.Mediation.Reject(in, peerErr)
+	} else {
+		decision, err = f.cfg.Mediation.Mediate(f.mediationCtx, in)
+	}
 	f.callbackMu.Lock()
 	defer f.callbackMu.Unlock()
 	f.decisionMu.Lock()
@@ -187,7 +209,26 @@ func (f *HTTPFilter) mediate() {
 		return
 	}
 	f.decisionMu.Unlock()
+	// Recheck before forwarding: CF may have taken time and a changed route
+	// must never reuse a disposition for another destination.
+	if decision.Allow {
+		if peerErr := f.route.ValidatePeer(f.callbacks.PeerInfo()); peerErr != nil {
+			decision.Allow = false
+			decision.Record.AppliedOutcome = req.OutcomeDegraded
+			decision.Record.DegradationReason = "local_validation"
+			decision.Record.UpstreamInvocation = req.UpstreamNotCalled
+			err = mediation.ErrInvalidInput
+			f.decisionMu.Lock()
+			f.decision = decision
+			f.decisionMu.Unlock()
+		}
+	}
 	if err != nil {
+		if errors.Is(err, mediation.ErrInvalidInput) {
+			f.markLocalReply()
+			f.callbacks.SendLocalReply(403, "blocked: invalid enforcement input or peer binding\n")
+			return
+		}
 		if errors.Is(err, mediation.ErrUnsupportedDisposition) {
 			f.markLocalReply()
 			f.callbacks.SendLocalReply(502, "unsupported enforcement disposition\n")

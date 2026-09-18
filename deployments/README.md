@@ -75,6 +75,8 @@ Set `ENFORCEMENT_FAILURE_POSTURE` to `fail_closed` (the default) or explicitly t
 On an HTTP CF failure the closed posture emits a local `403`; MCP returns a JSON-RPC error.
 Both postures record the configured posture
 and a classified CF trigger in the audit record.
+Local metadata errors and peer-binding mismatches always deny, including under `fail_open`;
+they record `local_validation` rather than a CF outage.
 
 Start CF independently and prepare the local environment (paths below are relative
 to the repository root):
@@ -103,6 +105,50 @@ RUNTIME_FLAVOR=envoy make enforcement-proxy-runtime-up
 
 `SIDECAR_SPEC=/absolute/path/to/spec.yaml` overrides the validated and mounted Envoy
 specification. AgentBridge does not require this file or the Envoy/Wasm installers.
+
+### HTTP peer binding
+
+Each mediated route now requires `upstream_cluster` and, normally, `source_uri_san`:
+
+```yaml
+upstream_cluster: destination-service
+source_uri_san: spiffe://example.org/agents/source
+```
+
+Envoy must validate the client's certificate against the deployment's trusted CA. Configure
+the TLS listener with a trusted validation context and `require_client_certificate: true`.
+The filter checks certificate presence, successful validation and an exact URI SAN match;
+`x-forwarded-client-cert` and other caller headers are not identity inputs. The operator maps
+this authenticated source and the selected cluster to the route's CF agent IDs.
+
+Keep the Go mediation filter immediately before the router, after any routing mutations.
+Use direct named clusters for this profile; later filters that clear routing, internal redirects,
+mirroring or alternate destination selection are outside its supported binding. Configure each
+cluster's endpoints and upstream TLS trust/SAN validation for its destination workload. A matched
+cluster name alone is not an upstream certificate or proof of network isolation.
+
+The shipped Compose listener is plaintext, so its sample explicitly sets
+`allow_insecure_local: true` instead of `source_uri_san`. This opts out of source authentication
+only; cluster validation remains mandatory. Do not use that exception for production identity
+claims. Existing local specs must add these binding fields; they are not silently grandfathered.
+Existing `item_kind: http` must also migrate to `tool_call` or `l9_message`.
+
+The opt-in test uses real Envoy 1.38 TLS and routing with temporary certificates, a CF fixture,
+and an independently counted HTTP upstream. Build the sidecar installer, then run:
+
+```bash
+cd backend/cmd/ioc-sidecar-core
+ENVOY_PEER_BINDING_IMAGE=ioc-sidecar-core:dev go test -run TestEnvoyPeerBindingIntegration -v -count=1 -timeout=90s .
+```
+
+It verifies missing/wrong certificate identity and wrong routed cluster make zero CF/upstream
+calls, even under `fail_open`, while a valid binding reaches both. This is not production CF/CE,
+durable journal or Kubernetes qualification. Envoy's
+[TLS validation requirements](https://www.envoyproxy.io/docs/envoy/v1.38.0/intro/arch_overview/security/ssl)
+and [request routing lifecycle](https://www.envoyproxy.io/docs/envoy/v1.38.0/intro/life_of_a_request)
+define the deployment prerequisites.
+
+### Building runtime images
 
 The command uses the configured or already-built `CONTROLLER_IMAGE` and
 `SIDECAR_IMAGE` or `AGENTBRIDGE_IMAGE` for the selected profile. To build the selected

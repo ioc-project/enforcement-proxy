@@ -127,7 +127,10 @@ It adds no enforcement coverage. See [SLIM behavior](specs/slim-mediation.md).
 The Go shared library loads through `envoy.filters.http.golang` before the router. A Rust
 Proxy-Wasm filter creates a missing traceparent. Both are composed in the local Compose runtime.
 Configured inbound/outbound routes are mediated; unmatched routes pass through. Invalid adapter
-configuration fails explicitly. Kubernetes injection, discovery and production manifests remain
+configuration fails explicitly. Configured sources bind to validated downstream certificate URI
+SANs, and destinations bind to resolved upstream clusters. The explicit plaintext local fixture
+exception and filter-chain requirements are described in [deployments](../deployments/README.md#http-peer-binding).
+Kubernetes injection, discovery and production manifests remain
 work. Opaque application TLS is outside the current visibility boundary.
 
 ### 3. Container Runtime + Supervisor adapter (non-Kubernetes)
@@ -196,7 +199,7 @@ remain historical. Factual corrections are dated; substantive reversals get a ne
 
 ## Technical risks and blockers
 
-The content/identity path to CF, MLS review, metadata/identity validation, latency budget, audit
+The content/identity path to CF, MLS review, production identity qualification, latency budget, audit
 loss tolerance and transport-specific coverage need resolution or evidence. These do not prevent
 coding against the published CF contract with explicitly limited integration fixtures.
 

@@ -22,8 +22,10 @@ units. A successful test of one does not establish semantic or protocol coverage
 
 The route table supplies protocol, item kind, MAS and configured peer IDs. `item_kind` accepts only
 `l9_message` or `tool_call`; the core sends that classification to CF. This is an operator assertion,
-not semantic payload parsing. Caller headers cannot replace configured IDs, but the HTTP filter
-does not independently authenticate those IDs or bind them to Envoy's selected upstream cluster.
+not semantic payload parsing. Caller headers cannot replace configured IDs. The HTTP filter binds
+the source to a validated certificate's exact URI SAN and the destination to Envoy's resolved
+cluster before CF and before forwarding. The explicit local insecure mode skips only source
+authentication. See [binding requirements](enforcement-contract.md#the-key-registry).
 
 ## Interception modes
 

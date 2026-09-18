@@ -25,6 +25,7 @@ stream reassembly but still has memory, crypto, serialization, scheduling and re
 | CF block | Explicit denial, no upstream | Local 403 | `blocked`, upstream not called |
 | CF failure, fail-closed | Explicit denial, no upstream | Local 403 | `degraded`, posture and trigger; no invented CF verdict |
 | CF failure, explicit fail-open | Forward original item | Upstream response | `degraded`, posture/trigger and upstream state |
+| Local metadata or peer-binding failure | Explicit denial regardless of failure posture | Local 403 | `degraded`, `local_validation`, upstream not called |
 | Modify/inject/unknown | Explicit unsupported failure | Local 502 | `unsupported`; never silently treated as allow/block |
 
 SLIM requires an explicit transport-native denial; a timeout or silent non-delivery is not a block.
@@ -52,5 +53,6 @@ Its tests are separate from A2A; group semantics still require separate proof. T
 ## Not yet specified
 
 CF-agreed content/item identity and input ordering; production deadline/SLO; supervisor block form;
-authenticated HTTP peer/route binding; production evidence-loss tolerance. The published request is usable
+production evidence-loss tolerance. HTTP peer/route binding is specified in the
+[enforcement contract](enforcement-contract.md). The published request is usable
 for adapter development today. Use generated CF types, not invented replacement stubs of its schema.

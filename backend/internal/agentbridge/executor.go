@@ -102,7 +102,9 @@ func (e *Executor) Execute(parent context.Context, execution *a2asrv.ExecutorCon
 			yield(a2a.NewStatusUpdateEvent(execution, a2a.TaskStateFailed, a2a.NewMessageForTask(a2a.MessageRoleAgent, execution, a2a.NewTextPart(reason))), nil)
 		}
 		if err != nil {
-			if errors.Is(err, mediation.ErrUnsupportedDisposition) {
+			if errors.Is(err, mediation.ErrInvalidInput) {
+				fail("invalid enforcement input")
+			} else if errors.Is(err, mediation.ErrUnsupportedDisposition) {
 				fail("unsupported enforcement disposition")
 			} else {
 				fail("enforcement unavailable")

@@ -19,6 +19,9 @@ import (
 
 var ErrUnsupportedDisposition = errors.New("mediation: disposition is not implemented")
 
+// ErrInvalidInput is a local admission/configuration failure, never a CF outage.
+var ErrInvalidInput = errors.New("mediation: invalid input")
+
 type Store interface {
 	Create(context.Context, req.Record) error
 }
@@ -96,12 +99,57 @@ func (s Service) Mediate(ctx context.Context, in Input) (Decision, error) {
 	if s.Store == nil {
 		return Decision{}, errors.New("mediation: audit store is required")
 	}
+	record := s.newRecord(in)
+	action, err := s.CF.GetDisposition(ctx, cf.Request{MASID: in.Metadata.MASID, SourceAgentID: in.Metadata.SourceAgentID, DestinationAgentID: in.Metadata.DestinationAgentID, TraceID: in.TraceID, Extra: record.Extra})
+	if err != nil {
+		if errors.Is(err, cf.ErrInvalidExtra) || errors.Is(err, cf.ErrUnregisteredExtraKey) {
+			return rejectRecord(record, err)
+		}
+		if errors.Is(err, cf.ErrUnsupportedAction) {
+			return s.unsupported(record, err)
+		}
+		record.AppliedOutcome = req.OutcomeDegraded
+		record.DegradationReason = "posture=" + string(s.failurePosture()) + " trigger=" + degradationTrigger(err)
+		if s.failurePosture() == FailOpen {
+			record.UpstreamInvocation = req.UpstreamAttempted
+			return Decision{Allow: true, Record: record}, nil
+		}
+		return Decision{Record: record}, fmt.Errorf("mediation: get CF disposition: %w", err)
+	}
+
+	record.ReturnedDisposition = action
+	switch action {
+	case req.ActionAllow:
+		record.AppliedOutcome = req.OutcomeAllowed
+		record.UpstreamInvocation = req.UpstreamAttempted
+		return Decision{Allow: true, Record: record}, nil
+	case req.ActionBlock:
+		record.AppliedOutcome = req.OutcomeBlocked
+		return Decision{Record: record}, nil
+	default:
+		return s.unsupported(record, nil)
+	}
+}
+
+// Reject prepares local rejection evidence without calling CF. The adapter
+// records it after applying the denial, using the same lifecycle as Mediate.
+func (s Service) Reject(in Input, cause error) (Decision, error) {
+	return rejectRecord(s.newRecord(in), cause)
+}
+
+func rejectRecord(record req.Record, cause error) (Decision, error) {
+	record.AppliedOutcome = req.OutcomeDegraded
+	record.DegradationReason = "local_validation"
+	return Decision{Record: record}, fmt.Errorf("%w: %w", ErrInvalidInput, cause)
+}
+
+func (s Service) newRecord(in Input) req.Record {
 	now := time.Now
 	if s.Now != nil {
 		now = s.Now
 	}
 	extra := in.Metadata.enforcementExtra()
-	record := req.Record{
+	return req.Record{
 		ID:                  uuid.NewString(),
 		RecordedAt:          now(),
 		TraceID:             in.TraceID,
@@ -117,36 +165,6 @@ func (s Service) Mediate(ctx context.Context, in Input) (Decision, error) {
 		ReturnedDisposition: req.ActionUnspecified,
 		AppliedOutcome:      req.OutcomeUnspecified,
 		UpstreamInvocation:  req.UpstreamNotCalled,
-	}
-	action, err := s.CF.GetDisposition(ctx, cf.Request{MASID: in.Metadata.MASID, SourceAgentID: in.Metadata.SourceAgentID, DestinationAgentID: in.Metadata.DestinationAgentID, TraceID: in.TraceID, Extra: extra})
-	if err != nil {
-		if errors.Is(err, cf.ErrUnsupportedAction) {
-			return s.unsupported(record, err)
-		}
-		record.AppliedOutcome = req.OutcomeDegraded
-		record.DegradationReason = "posture=" + string(s.failurePosture()) + " trigger=" + degradationTrigger(err)
-		if s.failurePosture() == FailOpen {
-			record.UpstreamInvocation = req.UpstreamAttempted
-			// Allow-path: caller must call CompleteUpstream after the upstream responds.
-			return Decision{Allow: true, Record: record}, nil
-		}
-		// Deny-path: caller sends the local reply, then calls RecordFinal.
-		return Decision{Record: record}, fmt.Errorf("mediation: get CF disposition: %w", err)
-	}
-
-	record.ReturnedDisposition = action
-	switch action {
-	case req.ActionAllow:
-		record.AppliedOutcome = req.OutcomeAllowed
-		record.UpstreamInvocation = req.UpstreamAttempted
-		// Allow-path: caller must call CompleteUpstream after the upstream responds.
-		return Decision{Allow: true, Record: record}, nil
-	case req.ActionBlock:
-		record.AppliedOutcome = req.OutcomeBlocked
-		// Deny-path: caller sends the local reply, then calls RecordFinal.
-		return Decision{Record: record}, nil
-	default:
-		return s.unsupported(record, nil)
 	}
 }
 
