@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/generate_docs.py -->
 
-Export snapshot: **2026-09-18T12:52:04Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-09-18T13:09:17Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Intent
@@ -49,7 +49,7 @@ also includes its explicitly selected delivery tasks. Use `assignee`, not the re
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
 | `02j.9` | Oct 20 integration-profile demo — qualify the existing A2A/SLIM harness | open | P1 | copasseron | 2026-10-20 |
-| `02j.1` | AgentBridge relay: A2A/SLIMRPC and native MCP/SLIM | open | P1 | copasseron | 2026-11-27 |
+| `02j.1` | AgentBridge relay: A2A/SLIMRPC and native MCP/SLIM | closed | P1 | copasseron | 2026-11-27 |
 | `02j` | AgentBridge flavor (SLIM mediation endpoint) | open | P1 | copasseron | 2026-12-15 |
 
 The October integration qualification, relay acceptance and December flavor delivery are distinct

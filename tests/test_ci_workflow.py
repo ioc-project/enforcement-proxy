@@ -119,5 +119,37 @@ class CIWorkflowTest(unittest.TestCase):
             run.assert_any_call(["docker", "rm", "-f", "-v", name], capture_output=True)
             self.assertEqual((Path(directory) / (name + ".log")).read_text(), "startup diagnostics")
 
+    def test_mcp_integration_uses_isolated_ingress_and_egress_networks(self):
+        import importlib.util
+        import tempfile
+
+        root = Path(__file__).parents[1]
+        spec = importlib.util.spec_from_file_location("run_integration", root / "scripts/run_integration.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        with tempfile.TemporaryDirectory() as directory:
+            runner = module.Runner(Path(directory))
+            docker_calls, command_calls, test_calls = [], [], []
+
+            def docker(*args):
+                docker_calls.append(args)
+                return ""
+
+            runner.docker = docker
+            runner.command = lambda args, **kwargs: command_calls.append(args)
+            runner._run_test = lambda *args, **kwargs: test_calls.append((args, kwargs))
+            runner.mcp()
+
+            ingress, egress = runner.prefix + "-ingress", runner.prefix + "-egress"
+            self.assertIn(("network", "create", ingress), docker_calls)
+            self.assertIn(("network", "create", egress), docker_calls)
+            self.assertIn(("network", "connect", egress, runner.prefix + "-mcp-fail-open-false"), docker_calls)
+            self.assertIn(("network", "connect", egress, runner.prefix + "-mcp-fail-open-true"), docker_calls)
+            created = [call for call in docker_calls if call[:2] == ("create", "--name")]
+            self.assertTrue(all("MCP_INGRESS_URL=http://" + runner.prefix + "-ingress:46357" in call for call in created))
+            self.assertTrue(all("MCP_EGRESS_URL=http://" + runner.prefix + "-egress:46357" in call for call in created))
+            self.assertTrue(any("--network" in call and ingress in call for call in command_calls))
+            self.assertEqual(len(test_calls), 2)
+
 if __name__ == "__main__":
     unittest.main()

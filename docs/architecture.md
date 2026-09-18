@@ -201,7 +201,10 @@ router `via_upstream` response provenance at end-of-stream; connection establish
 insufficient. Independent counts showed one upstream call per allowed request, zero for
 block/CF-failure requests, and zero observed journal drops/failures with an empty queue. Its CF implementation is a published-contract
 test fixture. The MCP network gate uses the documented non-MLS Python profile and CF/journal doubles.
-These results do not establish production CF/CE, network MLS or Kubernetes qualification. Per-request
+Its ingress-only source probe cannot resolve the egress node; the AgentBridge test container joins both
+isolated Docker networks and carries the mediated path. This demonstrates configured local network
+isolation, without claiming an upstream SLIM admission ACL. These results do not establish production
+CF/CE, network MLS or Kubernetes qualification. Per-request
 latency is recorded without inferring an SLO from seven samples. Reproduction and evidence artifacts
 are described in [deployment validation](../deployments/README.md) and [integration tooling](../scripts/README.md).
 

@@ -48,6 +48,11 @@ strong design claim. Caller repointing demonstrates a route, not mandatory admis
 to reach a different SLIM node. `-t5u` and `-8gt` retain the validation work. Do not turn the absence
 of a current test into a claim about every upstream release.
 
+The controlled MCP gate does prove the deployment topology: its source-only probe is joined to the
+ingress Docker network and cannot resolve the egress node; only the AgentBridge test container is
+joined to both, and its mediated allow/block/CF-failure paths pass. This closes the local
+two-network proof (`03c`), not the upstream SLIM subscription-ACL claim.
+
 MLS termination exposes plaintext to the enforcement domain. `-02j.4` is the security review of
 that trust boundary, session identity and key lifecycle; it remains open.
 

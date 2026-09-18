@@ -30,7 +30,7 @@ class Runner:
         self.output.mkdir(parents=True, exist_ok=True)
         self.prefix = "ioc-integration-" + uuid.uuid4().hex[:10]
         self.containers = []
-        self.network = None
+        self.networks = []
 
     def command(self, args, **kwargs):
         return subprocess.run(args, cwd=ROOT, check=True, text=True, **kwargs)
@@ -45,11 +45,7 @@ class Runner:
         self.docker("run", "-d", "--name", name, *args)
         return name
 
-    def test(self, label, package, name, env=None, prefix=None):
-        args = (prefix or []) + ["go", "test", "-json", "-count=1", "-timeout=120s"]
-        if label.startswith("mcp"):
-            args += ["-tags", "slim"]
-        args += [package, "-run", "^" + name + "$"]
+    def _run_test(self, label, name, args, env=None):
         events = []
         with (self.output / (label + ".jsonl")).open("w") as log:
             result = subprocess.Popen(args, cwd=ROOT / "backend", env={**os.environ, **(env or {})},
@@ -65,6 +61,23 @@ class Runner:
         if code:
             raise RuntimeError(f"{label} exited {code}; see {self.output}")
         require_pass(events, name)
+
+    def test(self, label, package, name, env=None, prefix=None):
+        args = (prefix or []) + ["go", "test", "-json", "-count=1", "-timeout=120s"]
+        if label.startswith("mcp"):
+            args += ["-tags", "slim"]
+        args += [package, "-run", "^" + name + "$"]
+        self._run_test(label, name, args, env)
+
+    def dual_network_test(self, label, package, name, image, ingress, egress, container_env):
+        container = self.prefix + "-" + label
+        self.containers.append(container)
+        command = ["go", "test", "-json", "-count=1", "-timeout=120s", "-tags", "slim", package,
+                   "-run", "^" + name + "$"]
+        environment = [argument for key, value in container_env.items() for argument in ("-e", key + "=" + value)]
+        self.docker("create", "--name", container, "--network", ingress, *environment, image, *command)
+        self.docker("network", "connect", egress, container)
+        self._run_test(label, name, ["docker", "start", "-a", container])
 
     def postgres(self):
         password = secrets.token_hex(32)
@@ -89,13 +102,15 @@ class Runner:
 
     def mcp(self):
         image = os.environ.get("MCP_INTEROP_IMAGE", "ioc-integration-mcp:dev")
-        self.network = self.prefix
-        self.docker("network", "create", self.network)
-        nodes = []
-        for leg in ("ingress", "egress"):
-            nodes.append(self.container(leg, "--network", self.network,
+        ingress, egress = self.prefix + "-ingress", self.prefix + "-egress"
+        self.networks = [ingress, egress]
+        for network in self.networks:
+            self.docker("network", "create", network)
+        nodes = {}
+        for leg, network in (("ingress", ingress), ("egress", egress)):
+            nodes[leg] = self.container(leg, "--network", network,
                          "-v", f"{ROOT}/scripts/integration/slim.yaml:/config.yaml:ro",
-                         "--entrypoint", "/slim", "ghcr.io/agntcy/slim:1.4.0", "--config", "/config.yaml"))
+                         "--entrypoint", "/slim", "ghcr.io/agntcy/slim:1.4.0", "--config", "/config.yaml")
         # A bounded TCP readiness probe from the same Docker network as the SDK.
         probe = """import socket,time,sys
 for host in sys.argv[1:]:
@@ -106,17 +121,28 @@ for host in sys.argv[1:]:
   except OSError: time.sleep(1)
  else: raise SystemExit('SLIM readiness timed out: '+host)
 """
-        self.command(["docker", "run", "--rm", "--network", self.network, image,
-                      "/opt/mcp/bin/python", "-c", probe, *nodes])
+        for network, node in ((ingress, nodes["ingress"]), (egress, nodes["egress"])):
+            self.command(["docker", "run", "--rm", "--network", network, image,
+                          "/opt/mcp/bin/python", "-c", probe, node])
+        # A source joined only to ingress cannot resolve the egress SLIM node,
+        # so it cannot open a direct route to the destination session.
+        bypass = """import socket,sys
+try:
+ socket.getaddrinfo(sys.argv[1], 46357)
+except socket.gaierror:
+ raise SystemExit(0)
+raise SystemExit('source can resolve egress node')
+"""
+        self.command(["docker", "run", "--rm", "--network", ingress, image,
+                      "/opt/mcp/bin/python", "-c", bypass, nodes["egress"]])
         for posture in ("false", "true"):
             source_secret, target_secret = secrets.token_hex(32), secrets.token_hex(32)
-            prefix = ["docker", "run", "--rm", "--network", self.network,
-                      "-e", "MCP_INGRESS_URL=http://" + nodes[0] + ":46357",
-                      "-e", "MCP_EGRESS_URL=http://" + nodes[1] + ":46357",
-                      "-e", "MCP_SOURCE_SECRET=" + source_secret,
-                      "-e", "MCP_TARGET_SECRET=" + target_secret,
-                      "-e", "MCP_INTEROP_FAIL_OPEN=" + posture, "-e", "SLIM_REQUIRE_MLS=false", image]
-            self.test("mcp-fail-open-" + posture, "./internal/agentbridge/slim", "TestMCPPythonInterop", prefix=prefix)
+            self.dual_network_test("mcp-fail-open-" + posture, "./internal/agentbridge/slim", "TestMCPPythonInterop",
+                                   image, ingress, egress,
+                                   {"MCP_INGRESS_URL": "http://" + nodes["ingress"] + ":46357",
+                                    "MCP_EGRESS_URL": "http://" + nodes["egress"] + ":46357",
+                                    "MCP_SOURCE_SECRET": source_secret, "MCP_TARGET_SECRET": target_secret,
+                                    "MCP_INTEROP_FAIL_OPEN": posture, "SLIM_REQUIRE_MLS": "false"})
 
     def live_cf(self):
         keys = ["ADDRESS", "MAS_ID", "SOURCE_AGENT_ID", "DESTINATION_AGENT_ID", "TRACE_ID"]
@@ -130,8 +156,8 @@ for host in sys.argv[1:]:
             logs = subprocess.run(["docker", "logs", name], text=True, capture_output=True)
             (self.output / (name + ".log")).write_text(logs.stdout + logs.stderr)
             subprocess.run(["docker", "rm", "-f", "-v", name], capture_output=True)
-        if self.network:
-            subprocess.run(["docker", "network", "rm", self.network], capture_output=True)
+        for network in reversed(self.networks):
+            subprocess.run(["docker", "network", "rm", network], capture_output=True)
 
 
 def main():

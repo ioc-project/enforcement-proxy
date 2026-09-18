@@ -82,12 +82,15 @@ Tests run with `-count=1`; missing, skipped or failed required tests fail the ga
 - Envoy contrib 1.38.0: the freshly built Go filter installer, real TLS peer binding,
   route/cluster binding and independent CF/upstream counters. Its CF is a controlled
   implementation of the published contract, not a production CF deployment.
-- Native MCP: two isolated SLIM 1.4.0 routing-node containers and Python SDK processes
+- Native MCP: two SLIM 1.4.0 routing-node containers on isolated Docker ingress/egress networks.
+  The AgentBridge test container joins both networks; an ingress-only source probe cannot resolve
+  the egress node, while the mediated Python SDK path remains functional. Python SDK processes are
   pinned to `slim-mcp==0.2.3`, `slim-bindings==1.4.0`, `mcp==1.26.0`, running in the Linux
   Go/native build image. Separate runs verify fail-closed and explicit fail-open, with
   allow/block/outage decisions, independent upstream counts and local audit assertions.
-  This profile deliberately uses non-MLS sessions. CF and audit sinks in this MCP test
-  are doubles; it does not establish network MLS or MCP-to-PostgreSQL delivery.
+  This profile deliberately uses non-MLS sessions. It proves the configured Docker topology, not
+  upstream SLIM admission control, network MLS or MCP-to-PostgreSQL delivery. CF and audit sinks
+  are doubles.
 - Composed Envoy: `scripts/integration/composed_envoy_e2e.py` provisions the published-CF-
   contract fixture, real controller/journal/PostgreSQL and composed filters; see its
   runner output and the deployment guide for the measured acceptance boundary.
