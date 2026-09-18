@@ -5,7 +5,7 @@ Project terminology. Current behavior is defined in the [architecture](architect
 
 ## A2A
 
-Agent-to-agent protocol. The first AgentBridge integration profile uses A2A over point-to-point SLIMRPC; it does not establish MCP or L9 group support.
+Agent-to-agent protocol. The AgentBridge profile mediates A2A over point-to-point SLIMRPC. MCP is a separate native JSON-RPC-over-SLIM profile; neither profile establishes L9 group support.
 
 ## AI Agent Pod
 
@@ -17,7 +17,7 @@ Architecture Decision Record. Proposed, Accepted and Superseded describe decisio
 
 ## AgentBridge
 
-The proxy’s Go SLIM mediation adapter. Relay mode terminates sessions on both sides and applies CF decisions. Its runtime, image build and Compose profile are in main. Distinct from AGNTCY’s separately named agentbridge. Live CF/SLIM qualification, MCP support and the MLS security review remain open.
+The proxy’s Go SLIM mediation adapter. Relay mode terminates sessions on both sides and applies CF decisions. Its runtime, image build and Compose profile are in main. It supports bounded A2A/SLIMRPC and native MCP/SLIM profiles. Distinct from AGNTCY’s separately named agentbridge. Live CF/SLIM qualification, network MLS evidence and the MLS security review remain open.
 
 ## Active Cognition Fabric APIs
 
@@ -248,7 +248,7 @@ this proxy (`ioc-scaling-enforcement-proxy-40p`).
 
 ## MCP
 
-Model Context Protocol. A2A relay tests do not prove MCP support; MCP over SLIMRPC is a separately validated target.
+Model Context Protocol. The AgentBridge implements a bounded native JSON-RPC-over-SLIM tools profile; it does not use SLIMRPC. A2A evidence does not substitute for the separate MCP interoperability evidence, and resources, tasks and server-initiated flows remain unsupported.
 
 ## Market Making / Market Serving
 

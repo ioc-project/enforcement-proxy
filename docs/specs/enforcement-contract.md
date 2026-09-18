@@ -92,7 +92,7 @@ implementations follow that rule. Values carry addressing/provenance, never cont
 | `ioc.slim.source` | Enforcement Proxy | Source SLIM name triple | `<org>/<namespace>/<app>` | Allocated — 0031; present when `ioc.transport=slim` |
 | `ioc.slim.destination` | Enforcement Proxy | Destination SLIM name triple **as addressed by the caller** — the governed name, not the AgentBridge's own. A CE reasoning about reach needs to know who the caller meant to talk to, not that the relay answered | `<org>/<namespace>/<app>` | Allocated — 0031; present when `ioc.transport=slim` |
 | `ioc.slim.session_id` | Enforcement Proxy | Identity of the terminated caller-side SLIM session | opaque string | Allocated — 0031; present when `ioc.transport=slim` |
-| `ioc.slim.channel` | Enforcement Proxy | Group channel name, for group traffic | `<org>/<namespace>/<channel>` | Allocated — 0031; **not populated in December** — the bar is point-to-point and SLIMRPC only (`-02j.2`) |
+| `ioc.slim.channel` | Enforcement Proxy | Group channel name, for group traffic | `<org>/<namespace>/<channel>` | Allocated — 0031; **not populated in December** — the bar is point-to-point A2A/SLIMRPC and native MCP/SLIM; group traffic is deferred (`-02j.2`) |
 | `ioc.l9.episode_urn` | Enforcement Proxy | The L9 `message.episode` URN, the correlation key an episode-reasoning CE needs | L9 episode URN | Allocated — 0031; present where the payload is L9 |
 
 **Requirement versus implementation:** `ioc.transport` is required on all submissions. HTTP's

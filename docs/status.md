@@ -2,12 +2,12 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/generate_docs.py -->
 
-Export snapshot: **2026-09-18T09:56:01Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-09-18T10:21:21Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Summary
 
-69 active, 13 blocked, 10 deferred and 71 closed records.
+69 active, 13 blocked, 10 deferred and 72 closed records.
 
 Accepted ADR 0035 sets December 15 delivery to AgentBridge and Kubernetes/Envoy via explicit manifests; supervisor and automatic injection are deferred. Implementation and validation evidence live in [architecture](architecture.md#progress-against-architecture). Content-aware enforcement requires the unresolved CF item/input agreement; basic adapter development can continue. See [team assignments](team-assignments.md#agentbridge-collaboration-with-the-core-team) for AgentBridge delivery, shared-core/security and contract/audit responsibilities.
 
@@ -41,6 +41,7 @@ None in this snapshot.
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
+| `6dw` | Align current docs and AgentBridge delivery record with native MCP/SLIM | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `runtime-flavors` | Select one local Compose enforcement flavor explicitly | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `mcp-native` | Implement native MCP tool mediation over SLIM in AgentBridge | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `yy7` | Adopt ADR 0035 and align two-flavor delivery scope | closed | P1 | jdiaconu | — |
@@ -48,6 +49,5 @@ None in this snapshot.
 | `23c` | Align supporting docs and roadmap with AgentBridge ownership | closed | P2 | jdiaconu | — |
 | `duc` | Assign AgentBridge delivery and core-team relationships to Corentin | closed | P2 | jdiaconu | — |
 | `tx4` | Reconcile architecture, ADRs and support documentation with implementation | closed | P1 | jdiaconu | — |
-| `c8w` | CLAUDE.md and AGENTS.md name -2my.1 as the head of the critical path; it is blocked by 10 deps | closed | P3 | jdiaconu | — |
 
 See [actions](actions.md), [issues](issues.md), [discussions](discussions.md) and [decision log](decision-log.md).

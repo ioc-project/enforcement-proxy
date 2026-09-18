@@ -1,8 +1,8 @@
 # Spec — Enforcement Rules
 
 The proxy applies CF dispositions. It does not evaluate local policy, select CEs or read fabric
-context. Current implementation: Go core plus Envoy HTTP adapter; other adapters must share the
-same core semantics and supply transport-specific lifecycle handling.
+context. The Envoy HTTP adapter and AgentBridge A2A/SLIMRPC and native MCP/SLIM profiles
+use the Go mediation core, with transport-specific lifecycle and denial handling.
 
 ## The loop
 

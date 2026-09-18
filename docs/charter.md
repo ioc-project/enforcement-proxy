@@ -28,8 +28,8 @@ contract. [Dependencies](dependencies.md) owns cross-project relationships.
 
 **Accepted delivery:** working prototype and demo on **2026-12-15**, with AgentBridge relay as lead,
 Kubernetes/Envoy as the second flavor, deployed through explicit manifests. Initial outcomes are allow/block.
-AgentBridge's December target is point-to-point/SLIMRPC, including separately validated A2A/MCP
-paths; group channels are deferred. The first integration demo is A2A only.
+AgentBridge's December target is point-to-point A2A/SLIMRPC and separately validated native
+MCP/SLIM tools paths; group channels are deferred. The first integration demo is A2A only.
 
 Full tracing and modify/inject are deferred. Trace identity stays in enforcement/audit; ADR 0030
 requires traceparent propagation in the Envoy composition. These are not claims of CF trace export.

@@ -82,7 +82,7 @@ for the core and named adapters. Rust is an Envoy-hosted traceparent extension.
 | `backend/pkg/cfenforcement` | Published CF client and registered-key allow-list |
 | `backend/internal/sidecar` | Configuration, bounded volatile journal queue and RPC delivery |
 | `backend/cmd/ioc-proxy-controller` | Schema owner, gRPC append/read and read-only HTTP BFF |
-| `backend/pkg/agentbridge`, `cmd/ioc-agentbridge` | A2A/SLIMRPC runtime on main; native MCP/SLIM tools-only profile in this checkout; see [MCP evidence](specs/mcp-mediation.md) |
+| `backend/pkg/agentbridge`, `cmd/ioc-agentbridge` | A2A/SLIMRPC runtime and native MCP/SLIM tools-only profile on main; see [MCP evidence](specs/mcp-mediation.md) |
 | Supervisor/operator/SDK/Cilium | Targets, not implemented adapters in main |
 
 ### Six flavors, five adapter slots — and the arithmetic is deliberate
@@ -200,8 +200,9 @@ The content/identity path to CF, MLS review, metadata/identity validation, laten
 loss tolerance and transport-specific coverage need resolution or evidence. These do not prevent
 coding against the published CF contract with explicitly limited integration fixtures.
 
-**Accepted release scope (ADR 0035):** 2026-12-15, AgentBridge point-to-point/SLIMRPC and
-Envoy/Kubernetes through explicit manifests; allow/block; audit evidence; no full trace export.
+**Accepted release scope (ADR 0035):** 2026-12-15, AgentBridge point-to-point A2A/SLIMRPC and
+bounded native MCP/SLIM tools, plus Envoy/Kubernetes through explicit manifests; allow/block;
+audit evidence; no full trace export.
 ADR 0030 also requires Envoy traceparent composition. Supervisor and automated injection are
 deferred without dates. October's integration demo remains a distinct milestone.
 

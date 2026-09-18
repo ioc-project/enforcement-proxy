@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/generate_docs.py -->
 
-Export snapshot: **2026-09-18T09:56:01Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-09-18T10:21:21Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Ready Work
@@ -53,7 +53,7 @@ None in this snapshot.
 
 | ID | Work | Unmet prerequisite IDs |
 |---|---|---|
-| 02j.1 | SLIMRPC relay: A2A and MCP over SLIM | 02j.4 |
+| 02j.1 | AgentBridge relay: A2A/SLIMRPC and native MCP/SLIM | 02j.4 |
 | 2my.1 | M2 — Reconcile ioc.cf.enforcement.v1 against CF's published v1 and raise the field gaps | 2my.4, xw9, 2my.3, 2ex, 2my.6 |
 | 58t.7 | M8 — Two-flavor December prototype and enforcement demo | qmp.2, 58t.5, 9xf.3, 02j.1 |
 | qmp.2 | M4 — Apply allow and block on a live L9 interaction | 2my.1 |
