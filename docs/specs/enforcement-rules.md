@@ -8,6 +8,9 @@ use the Go mediation core, with transport-specific lifecycle and denial handling
 
 1. Select a configured, visible interaction and hold it before upstream execution.
 2. Submit references and registered metadata to CF. Current message bytes are audit capture only.
+   The [direct-input target](enforcement-contract.md#direct-item-input-target) would supply complete
+   content before the decision and validate the echoed item ID/digest before apply. It is selected
+   by the proxy but awaits CF adoption; the current reference-only runtime does not implement it.
 3. Wait within one configurable deadline covering connection wait/dial, the CF round trip and
    its internal CE work. The current development default is 2s; an earlier caller deadline wins.
 4. Apply allow/block or the static failure posture. Unsupported actions fail explicitly.

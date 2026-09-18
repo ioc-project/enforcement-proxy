@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/generate_docs.py -->
 
-Export snapshot: **2026-09-18T12:27:26Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-09-18T12:38:55Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Ready Work
@@ -45,6 +45,7 @@ This is local exported work state, not live remote state or runtime verification
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
 | `03c` | Isolate the SRE demo AgentBridge path against direct SLIM bypass | in_progress | P1 | Rafael Silva (rafaelsi) | — |
+| `xu8` | Remove static passwords from disposable integration databases | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 
 ## Blocked Work
 

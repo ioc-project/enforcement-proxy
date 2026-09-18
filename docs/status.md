@@ -2,12 +2,12 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/generate_docs.py -->
 
-Export snapshot: **2026-09-18T12:27:26Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-09-18T12:38:55Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Summary
 
-64 active, 13 blocked, 10 deferred and 91 closed records.
+65 active, 13 blocked, 10 deferred and 92 closed records.
 
 Accepted ADR 0035 sets December 15 delivery to AgentBridge and Kubernetes/Envoy via explicit manifests; supervisor and automatic injection are deferred. Implementation and validation evidence live in [architecture](architecture.md#progress-against-architecture). Content-aware enforcement requires the unresolved CF item/input agreement; basic adapter development can continue. See [team assignments](team-assignments.md#agentbridge-collaboration-with-the-core-team) for AgentBridge delivery, shared-core/security and contract/audit responsibilities.
 
@@ -16,6 +16,7 @@ Accepted ADR 0035 sets December 15 delivery to AgentBridge and Kubernetes/Envoy 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
 | `03c` | Isolate the SRE demo AgentBridge path against direct SLIM bypass | in_progress | P1 | Rafael Silva (rafaelsi) | — |
+| `xu8` | Remove static passwords from disposable integration databases | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 
 ## Ready P1 Work
 
@@ -38,6 +39,7 @@ Accepted ADR 0035 sets December 15 delivery to AgentBridge and Kubernetes/Envoy 
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
+| `hlc` | Reconcile PR310 with direct item content decision contract | closed | P1 | — | — |
 | `06w` | Request logging and best-effort audit | closed | P1 | rafaelsi | 2026-10-30 |
 | `06w.1` | Complete AuditRecord schema acceptance and future TraceItem mapping | closed | P1 | rafaelsi | 2026-10-30 |
 | `ypu` | Do not mark Envoy local reset or timeout replies as completed upstream responses | closed | P2 | — | — |
@@ -45,6 +47,5 @@ Accepted ADR 0035 sets December 15 delivery to AgentBridge and Kubernetes/Envoy 
 | `z1x` | Honor cancellation and release native resources in local A2A compatibility server | closed | P2 | — | — |
 | `e90` | Refresh dated ADR validation clarification and AgentBridge isolation evidence notes | closed | P3 | — | — |
 | `93s` | Fix Envoy peer-binding integration on clean GitHub runners | closed | P1 | — | — |
-| `8l8` | Respect CF deadline and cancellation while waiting for initial connection | closed | P1 | — | — |
 
 See [actions](actions.md), [issues](issues.md), [discussions](discussions.md) and [decision log](decision-log.md).

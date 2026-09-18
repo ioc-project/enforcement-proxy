@@ -6,6 +6,7 @@ No production CF is emulated by this runner. live-cf requires a configured servi
 import argparse
 import json
 import os
+import secrets
 from pathlib import Path
 import subprocess
 import time
@@ -66,7 +67,8 @@ class Runner:
         require_pass(events, name)
 
     def postgres(self):
-        name = self.container("postgres", "-p", "127.0.0.1::5432", "-e", "POSTGRES_PASSWORD=integration",
+        password = secrets.token_hex(32)
+        name = self.container("postgres", "-p", "127.0.0.1::5432", "-e", f"POSTGRES_PASSWORD={password}",
                               "-e", "POSTGRES_DB=integration", "postgres:17.6-alpine")
         for _ in range(60):
             ready = subprocess.run(["docker", "exec", name, "pg_isready", "-U", "postgres"],
@@ -78,7 +80,7 @@ class Runner:
             raise RuntimeError("PostgreSQL readiness timed out")
         port = self.docker("port", name, "5432/tcp").rsplit(":", 1)[1]
         self.test("postgres", "./internal/core/request/postgres", "TestRepositoryPostgreSQLIntegration",
-                  {"TEST_POSTGRES_DSN": f"host=127.0.0.1 port={port} user=postgres password=integration dbname=integration sslmode=disable"})
+                  {"TEST_POSTGRES_DSN": f"host=127.0.0.1 port={port} user=postgres password={password} dbname=integration sslmode=disable"})
 
     def envoy(self):
         image = os.environ.get("ENVOY_PEER_BINDING_IMAGE", "ioc-integration-sidecar:dev")

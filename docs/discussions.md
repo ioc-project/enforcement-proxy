@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/generate_docs.py -->
 
-Export snapshot: **2026-09-18T12:27:26Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-09-18T12:38:55Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Open Topics
@@ -24,5 +24,6 @@ This is local exported work state, not live remote state or runtime verification
 | Record | State |
 |---|---|
 | [0033 — Content availability and item identity before enforcement](decisions/0033-content-availability-and-item-identity-before-enforcement.md) | Proposed |
+| [0036 — CFN enforcement contract evolution](decisions/0036-cfn-enforcement-contract-v1.md) | Proposed |
 
 Beads topics may include implementation/validation beyond an ADR decision; inspect acceptance criteria before closure.
