@@ -1,8 +1,8 @@
 # Spec — SLIM mediation (Enforcement Proxy)
 
 Accepted design: the AgentBridge is a legitimate SLIM endpoint terminating sessions on both sides
-and relaying after a CF decision. Go and SLIM bindings are selected by ADR 0030. The reviewed main
-revision has no AgentBridge runtime; a separate demo branch contains an A2A implementation.
+and relaying after a CF decision. Go and SLIM bindings are selected by ADR 0030. The AgentBridge
+runtime and its A2A implementation are in main.
 Historical upstream investigations in ADR 0025 are dated evidence, not current upstream guarantees.
 
 ## What is mediated
@@ -79,7 +79,7 @@ concurrency/lifecycle test.
 
 Preserve a valid trace context when the protocol supplies one. Define generation/propagation when
 absent. Do not quietly replace a W3C trace ID with an A2A message ID and claim trace parity.
-The current demo branch uses message identity for the CF trace reference; that is limited demo
+The current AgentBridge integration uses message identity for the CF trace reference; that is limited demo
 correlation. Exact-item identity and its wire mapping remain a CF agreement (`-2my.3`).
 
 ## What the submitted item must carry

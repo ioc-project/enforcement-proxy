@@ -121,8 +121,8 @@ environment.
 ## Deployment targets
 
 Kubernetes operator/injection and production charts are not implemented. AgentBridge deployment
-is separately developed on the demo branch; its verified steering form is caller repointing, not
-controller-transparent routing. Supervisor and Cilium packaging remain targets. No eBPF loader or
+is available through the optional Compose runtime profile; its verified steering form is caller
+repointing, not controller-transparent routing. Supervisor and Cilium packaging remain targets. No eBPF loader or
 propagator DaemonSet is planned. Full tracing and the explorer UI are not part of this Compose stack.
 
 The runtime pins Envoy `contrib-v1.38.0`; build the Go plugin against the matching ABI/toolchain.
