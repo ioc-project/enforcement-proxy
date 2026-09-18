@@ -66,7 +66,8 @@ services:
       MAS_ID_FILE: ${MAS_ID_FILE:-}
       CF_SOURCE_AGENT_ID: ${CF_SOURCE_AGENT_ID:-}
       CF_DESTINATION_AGENT_ID: ${CF_DESTINATION_AGENT_ID:-}
-      SLIM_URL: ${SLIM_URL:-}
+      SLIM_INGRESS_URL: ${SLIM_INGRESS_URL:-}
+      SLIM_EGRESS_URL: ${SLIM_EGRESS_URL:-}
       SLIM_SOURCE: ${SLIM_SOURCE:-}
       SLIM_BRIDGE: ${SLIM_BRIDGE:-}
       SLIM_DESTINATION: ${SLIM_DESTINATION:-}
@@ -99,7 +100,7 @@ services:
         read_only: true
         bind:
           create_host_path: false
-    networks: [default, cf]
+    networks: [default, cf, slim-ingress, slim-egress]
 
   sidecar-installer:
     container_name: enforcement-proxy-runtime-sidecar-installer
@@ -174,6 +175,14 @@ services:
     networks: [default, cf]
 
 networks:
+  # Provision two isolated SLIM networks externally. Callers join ingress only;
+  # destinations join egress only. Do not publish the egress node on the host.
+  slim-ingress:
+    external: true
+    name: ${SLIM_INGRESS_NETWORK:-ioc-slim-ingress}
+  slim-egress:
+    external: true
+    name: ${SLIM_EGRESS_NETWORK:-ioc-slim-egress}
   cf:
     external: true
     name: ${CF_DEPLOYMENT_NETWORK:-ioc-scale-cf-deployment_default}

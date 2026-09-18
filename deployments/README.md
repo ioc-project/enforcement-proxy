@@ -38,6 +38,19 @@ controller and CF network. Configure its section in `integration.env.sample` and
 start it with `docker compose -f compose/enforcement-proxy-runtime/compose.yaml --profile agentbridge up`.
 SLIM remains external. The default HTTP stack does not start AgentBridge.
 
+AgentBridge requires `SLIM_INGRESS_URL` and `SLIM_EGRESS_URL`; replace the old
+`SLIM_URL` setting when upgrading. Each application subscribes through its own
+connection. The Compose profile joins the external `SLIM_INGRESS_NETWORK` and
+`SLIM_EGRESS_NETWORK` networks, which must be provisioned with the SLIM nodes.
+Use separate nodes and networks for isolation: callers and the ingress node
+belong only to ingress, destinations and the egress node only to egress, and
+AgentBridge connects to both. Keep the egress node off host-published ports and
+do not connect callers to the CF/controller networks as an alternate route.
+Mount distinct source and destination secrets; callers must not receive the
+destination secret. Two URLs alone do not enforce this topology or establish
+non-bypassability. Validate direct access from the caller's actual network and
+normal mediated allow/block paths before claiming isolation for a deployment.
+
 Set `ENFORCEMENT_FAILURE_POSTURE` to `fail_closed` (the default) or explicitly to `fail_open`.
 On a CF failure the closed posture emits a local `403`; both postures record the configured posture
 and a classified CF trigger in the audit record.

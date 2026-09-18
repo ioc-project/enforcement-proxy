@@ -74,6 +74,13 @@ func readSecret(path string) (string, error) {
 	return secret, nil
 }
 
+func connectionConfig(endpoint string, allowPlaintext bool) slim.ClientConfig {
+	if allowPlaintext && strings.HasPrefix(endpoint, "http://") {
+		return slim.NewInsecureClientConfig(endpoint)
+	}
+	return slim.NewSecureClientConfig(endpoint)
+}
+
 func serve(ctx context.Context, config adapter.Config, sourceSecret, destinationSecret string, core mediation.Service) error {
 	slim.InitializeWithDefaults()
 	service := slim.GetGlobalService()
@@ -94,19 +101,15 @@ func serve(ctx context.Context, config adapter.Config, sourceSecret, destination
 		return fmt.Errorf("create SLIM app: %w", err)
 	}
 	defer app.Destroy()
-	connectionConfig := slim.NewSecureClientConfig(config.Endpoint)
-	if strings.HasPrefix(config.Endpoint, "http://") {
-		connectionConfig = slim.NewInsecureClientConfig(config.Endpoint)
-	}
-	connection, err := service.Connect(connectionConfig)
+	ingressConnection, err := service.Connect(connectionConfig(config.IngressEndpoint, config.AllowPlaintext))
 	if err != nil {
-		return fmt.Errorf("connect SLIM: %w", err)
+		return fmt.Errorf("connect ingress SLIM: %w", err)
 	}
-	defer service.Disconnect(connection)
-	if err := app.Subscribe(bridge, &connection); err != nil {
-		return fmt.Errorf("subscribe bridge: %w", err)
+	defer service.Disconnect(ingressConnection)
+	if err := app.Subscribe(bridge, &ingressConnection); err != nil {
+		return fmt.Errorf("subscribe ingress bridge: %w", err)
 	}
-	defer app.Unsubscribe(bridge, &connection)
+	defer app.Unsubscribe(bridge, &ingressConnection)
 	egressName, err := slim.NameFromString(config.Route.Bridge + "-egress")
 	if err != nil {
 		return err
@@ -117,11 +120,16 @@ func serve(ctx context.Context, config adapter.Config, sourceSecret, destination
 		return err
 	}
 	defer egress.Destroy()
-	if err := egress.Subscribe(egressName, &connection); err != nil {
-		return err
+	egressConnection, err := service.Connect(connectionConfig(config.EgressEndpoint, config.AllowPlaintext))
+	if err != nil {
+		return fmt.Errorf("connect egress SLIM: %w", err)
 	}
-	defer egress.Unsubscribe(egressName, &connection)
-	channel := slim.ChannelNewWithConnection(egress, destination, &connection)
+	defer service.Disconnect(egressConnection)
+	if err := egress.Subscribe(egressName, &egressConnection); err != nil {
+		return fmt.Errorf("subscribe egress bridge: %w", err)
+	}
+	defer egress.Unsubscribe(egressName, &egressConnection)
+	channel := slim.ChannelNewWithConnection(egress, destination, &egressConnection)
 	transport := a2aslimrpc.NewTransport(channel)
 	defer transport.Destroy() // Transport owns and destroys the channel.
 	executor := &adapter.Executor{Mediation: core, Sender: slimSender{transport: transport}, Route: config.Route, SessionID: slimrpc.SessionIdFromContext, Correlate: correlate, MaxBodyBytes: config.Runtime.MaxMediatedBodyBytes, Timeout: config.RequestTimeout}
@@ -134,7 +142,7 @@ func serve(ctx context.Context, config adapter.Config, sourceSecret, destination
 		// cannot observe. This server path deliberately has no physical-source
 		// assertion, so it is available only through the explicit local switch.
 		slog.Warn("AgentBridge starting local compatibility mode without MLS or native source authentication")
-		server := slim.ServerNewWithConnection(app, bridge, &connection)
+		server := slim.ServerNewWithConnection(app, bridge, &ingressConnection)
 		handler.RegisterWith(server)
 		return server.Serve()
 	}
