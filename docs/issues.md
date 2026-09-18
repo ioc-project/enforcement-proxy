@@ -37,7 +37,9 @@ None in this snapshot.
 | `02j.6` | DECISION: mixed-transport mediation for SLIM MAS agent-to-LLM calls | closed | P1 | — | 2026-10-09 |
 | `2my.2` | [Discussion] Event-based real-time observability in OXP: CF subscribes, calls CEs, proxy applies — what does the disposition call carry? | closed | P1 | jdiaconu | — |
 | `48o` | DECISION: an optional containment layer beside the AgentBridge, with SHADI as its first implementation | closed | P1 | jdiaconu | — |
+| `8l8` | Respect CF deadline and cancellation while waiting for initial connection | closed | P1 | — | — |
 | `8pu` | Verify shared Go mediation semantics across adapters | closed | P1 | jdiaconu | — |
+| `93s` | Fix Envoy peer-binding integration on clean GitHub runners | closed | P1 | — | — |
 | `98p` | DECISION: which deployment flavors does the December 2026 prototype carry? | closed | P1 | jdiaconu | — |
 | `9a2` | DECISION: does the AgentBridge need a sandbox, or does SLIM alone suffice? | closed | P1 | jdiaconu | — |
 | `iwy` | Reject local CF metadata validation errors regardless of failure posture | closed | P1 | — | — |

@@ -51,8 +51,27 @@ type retryingClient struct {
 	config Config
 	dial   func(context.Context, Config) (Client, error)
 
-	mu     sync.Mutex
+	mu       sync.Mutex
+	client   Client
+	attempt  *dialAttempt
+	closed   bool
+	closedCh chan struct{}
+}
+
+// A dial belongs to the client, not its first caller. Every waiter can leave
+// independently; the shared attempt is bounded by Config.Timeout and Close.
+type dialAttempt struct {
+	done   chan struct{}
+	cancel context.CancelFunc
 	client Client
+	err    error
+}
+
+func timeoutOrDefault(timeout time.Duration) time.Duration {
+	if timeout <= 0 {
+		return 2 * time.Second
+	}
+	return timeout
 }
 
 func Dial(ctx context.Context, c Config) (Client, error) {
@@ -87,7 +106,8 @@ func NewForClient(rpc cfpb.EnforcementClient, timeout time.Duration) Client {
 }
 
 // NewRetryingClient permits the sidecar to start while CF is unavailable.
-// Each mediation retries the dial until a connection is established.
+// Concurrent mediations share one bounded connection attempt. A later mediation
+// retries after a failed attempt; each mediation has one total wait/dial/RPC budget.
 func NewRetryingClient(config Config) Client {
 	return &retryingClient{config: config, dial: Dial}
 }
@@ -96,30 +116,95 @@ func (c *retryingClient) GetDisposition(ctx context.Context, r Request) (req.Act
 	if _, err := validateExtra(r.Extra); err != nil {
 		return req.ActionUnspecified, err
 	}
-	c.mu.Lock()
-	client := c.client
-	if client == nil {
-		var err error
-		client, err = c.dial(ctx, c.config)
-		if err != nil {
-			c.mu.Unlock()
-			return req.ActionUnspecified, status.Errorf(codes.Unavailable, "cf enforcement unavailable: %v", err)
-		}
-		c.client = client
+	ctx, cancel := context.WithTimeout(ctx, timeoutOrDefault(c.config.Timeout))
+	defer cancel()
+	if err := ctx.Err(); err != nil {
+		return req.ActionUnspecified, status.FromContextError(err).Err()
 	}
+	c.mu.Lock()
+	if c.closed {
+		c.mu.Unlock()
+		return req.ActionUnspecified, status.Error(codes.Unavailable, "cf enforcement: client closed")
+	}
+	connected := c.client
+	if connected != nil {
+		c.mu.Unlock()
+		return connected.GetDisposition(ctx, r)
+	}
+	if c.closedCh == nil {
+		c.closedCh = make(chan struct{})
+	}
+	if c.attempt == nil {
+		dialCtx, stop := context.WithTimeout(context.Background(), timeoutOrDefault(c.config.Timeout))
+		c.attempt = &dialAttempt{done: make(chan struct{}), cancel: stop}
+		go c.connect(dialCtx, c.attempt)
+	}
+	attempt, closedCh := c.attempt, c.closedCh
 	c.mu.Unlock()
-	return client.GetDisposition(ctx, r)
+	select {
+	case <-ctx.Done():
+		return req.ActionUnspecified, status.FromContextError(ctx.Err()).Err()
+	case <-closedCh:
+		return req.ActionUnspecified, status.Error(codes.Unavailable, "cf enforcement: client closed")
+	case <-attempt.done:
+	}
+	// Cancellation wins even if the shared dial completed at the same instant.
+	if err := ctx.Err(); err != nil {
+		return req.ActionUnspecified, status.FromContextError(err).Err()
+	}
+	if attempt.err != nil {
+		code := codes.Unavailable
+		if errors.Is(attempt.err, context.Canceled) || status.Code(attempt.err) == codes.Canceled {
+			code = codes.Canceled
+		}
+		if errors.Is(attempt.err, context.DeadlineExceeded) || status.Code(attempt.err) == codes.DeadlineExceeded {
+			code = codes.DeadlineExceeded
+		}
+		return req.ActionUnspecified, status.Errorf(code, "cf enforcement: dial: %v", attempt.err)
+	}
+	return attempt.client.GetDisposition(ctx, r)
+}
+
+func (c *retryingClient) connect(ctx context.Context, attempt *dialAttempt) {
+	connected, err := c.dial(ctx, c.config)
+	attempt.cancel()
+	c.mu.Lock()
+	closed := c.closed
+	if closed {
+		// Close may return before Dial exits. Never publish a late connection.
+		err = status.Error(codes.Unavailable, "cf enforcement: client closed")
+	} else if err == nil {
+		c.client = connected
+	}
+	attempt.client, attempt.err = connected, err
+	c.attempt = nil
+	close(attempt.done)
+	c.mu.Unlock()
+	if closed && connected != nil {
+		_ = connected.Close()
+	}
 }
 
 func (c *retryingClient) Close() error {
 	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.client == nil {
+	if c.closed {
+		c.mu.Unlock()
 		return nil
 	}
-	err := c.client.Close()
+	c.closed = true
+	if c.closedCh != nil {
+		close(c.closedCh)
+	}
+	if c.attempt != nil {
+		c.attempt.cancel()
+	}
+	connected := c.client
 	c.client = nil
-	return err
+	c.mu.Unlock()
+	if connected != nil {
+		return connected.Close()
+	}
+	return nil
 }
 
 func (c *client) GetDisposition(ctx context.Context, r Request) (req.Action, error) {

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -41,6 +42,32 @@ func (s *bindingCF) GetDisposition(_ context.Context, in *cfpb.GetDispositionReq
 	return &cfpb.GetDispositionResponse{Action: cfpb.GetDispositionResponse_ACTION_ALLOW}, nil
 }
 
+// peerCommandOutput is shared by the Docker fixture and its subprocess regression tests.
+func peerCommandOutput(ctx context.Context, program string, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, program, args...)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return strings.TrimSpace(string(out)), fmt.Errorf("%w: %s", err, strings.TrimSpace(stderr.String()))
+	}
+	return strings.TrimSpace(string(out)), nil
+}
+
+func TestPeerCommandOutputSeparatesDiagnostics(t *testing.T) {
+	out, err := peerCommandOutput(context.Background(), "sh", "-c", "printf 'container-id\\n'; printf 'Unable to find image locally; pulling\\n' >&2")
+	if err != nil || out != "container-id" {
+		t.Fatalf("out=%q err=%v", out, err)
+	}
+}
+
+func TestPeerCommandOutputRetainsFailureDiagnostics(t *testing.T) {
+	_, err := peerCommandOutput(context.Background(), "sh", "-c", "printf 'mount failed' >&2; exit 1")
+	if err == nil || !strings.Contains(err.Error(), "mount failed") {
+		t.Fatalf("missing stderr: %v", err)
+	}
+}
+
 // Opt-in real Envoy ABI/TLS/routing test. CF is an in-process fixture; this is
 // not production CF/CE or durable journal acceptance. Build the installer image
 // first and set ENVOY_PEER_BINDING_IMAGE to its tag. Docker Desktop is supported;
@@ -55,14 +82,21 @@ func TestEnvoyPeerBindingIntegration(t *testing.T) {
 		t.Helper()
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 		defer cancel()
-		out, err := exec.CommandContext(ctx, "docker", args...).CombinedOutput()
+		out, err := peerCommandOutput(ctx, "docker", args...)
 		if err != nil {
 			t.Fatalf("docker %s: %v\n%s", args[0], err, out)
 		}
-		return strings.TrimSpace(string(out))
+		return out
 	}
-	id := command("create", installer)
+	// Register stable names before Docker can create resources. Pull diagnostics
+	// and partial startup failures must not break lookup or cleanup.
+	var token [8]byte
+	if _, err := rand.Read(token[:]); err != nil {
+		t.Fatal(err)
+	}
+	id := fmt.Sprintf("ioc-binding-installer-%x", token)
 	t.Cleanup(func() { exec.Command("docker", "rm", "-f", id).Run() })
+	command("create", "--name", id, installer)
 	command("cp", id+":/ioc_sidecar_core.so", filepath.Join(dir, "plugin.so"))
 	write := func(name string, value any) {
 		t.Helper()
@@ -149,12 +183,12 @@ func TestEnvoyPeerBindingIntegration(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "envoy.yaml"), config, 0644); err != nil {
 		t.Fatal(err)
 	}
-	args := []string{"run", "-d", "--rm", "--add-host", "host.docker.internal:host-gateway", "-p", "127.0.0.1::18080", "-v", dir + ":/test:ro"}
+	container := fmt.Sprintf("ioc-binding-envoy-%x", token)
+	args := []string{"run", "-d", "--name", container, "--add-host", "host.docker.internal:host-gateway", "-p", "127.0.0.1::18080", "-v", dir + ":/test:ro"}
 	for _, env := range []string{fmt.Sprintf("CF_ENFORCEMENT_ADDRESS=host.docker.internal:%d", port(cfListener)), "CF_ENFORCEMENT_ALLOW_PLAINTEXT=true", "CF_ENFORCEMENT_TIMEOUT=500ms", fmt.Sprintf("AUDIT_JOURNAL_ADDRESS=host.docker.internal:%d", port(cfListener)), "AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL=true", "MAX_MEDIATED_BODY_BYTES=1024", "AUDIT_CAPTURE_MAX_BYTES=1024", "AUDIT_REDACT_PATTERNS=[]", "ENFORCEMENT_FAILURE_POSTURE=fail_open"} {
 		args = append(args, "-e", env)
 	}
 	args = append(args, "envoyproxy/envoy:contrib-v1.38.0", "-c", "/test/envoy.yaml", "--concurrency", "1", "--log-level", "error")
-	container := command(args...)
 	t.Cleanup(func() {
 		if t.Failed() {
 			out, _ := exec.Command("docker", "logs", container).CombinedOutput()
@@ -162,6 +196,7 @@ func TestEnvoyPeerBindingIntegration(t *testing.T) {
 		}
 		exec.Command("docker", "rm", "-f", container).Run()
 	})
+	command(args...)
 	endpoint := command("port", container, "18080/tcp")
 	roots := x509.NewCertPool()
 	roots.AppendCertsFromPEM(caPEM)

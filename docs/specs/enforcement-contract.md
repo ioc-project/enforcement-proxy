@@ -123,6 +123,21 @@ reject them without an upstream call. Evidence is `degraded`, `local_validation`
 CF disposition. An identity mismatch before CF follows the same rule. A binding change detected
 after CF preserves the returned disposition but records that it was not forwarded.
 
+## Connection and decision deadline
+
+The retrying CF client uses one per-mediation timeout for waiting on a connection, dialing and
+calling `GetDisposition`. It defaults to 2s and respects earlier caller deadlines. Completing a
+dial does not restart the RPC budget. Concurrent callers share one connection attempt; canceling
+one caller releases that caller without canceling the others' attempt. The shared dial has its
+own configured timeout, so it remains bounded even if all callers leave. A later mediation can
+retry a failed connection attempt. Closing the client cancels the dial, disposes of any late
+connection and prevents reopening. Cancellation and deadline expiry retain their distinct gRPC
+status codes; other connection failures are `Unavailable`. Metadata validation still precedes
+connection acquisition and cannot be bypassed through failure posture.
+
+This timeout bounds the client operation; it is a development setting, not a production SLO or
+an agreement about CF/CE latency.
+
 ## Still open after 0011 — read as a gap list against the published v1
 
 | Topic | Owner/dependency | Effect |
