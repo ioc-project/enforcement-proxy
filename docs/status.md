@@ -2,12 +2,12 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/generate_docs.py -->
 
-Export snapshot: **2026-09-18T12:34:04Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-09-18T12:38:55Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Summary
 
-64 active, 13 blocked, 10 deferred and 92 closed records.
+65 active, 13 blocked, 10 deferred and 92 closed records.
 
 Accepted ADR 0035 sets December 15 delivery to AgentBridge and Kubernetes/Envoy via explicit manifests; supervisor and automatic injection are deferred. Implementation and validation evidence live in [architecture](architecture.md#progress-against-architecture). Content-aware enforcement requires the unresolved CF item/input agreement; basic adapter development can continue. See [team assignments](team-assignments.md#agentbridge-collaboration-with-the-core-team) for AgentBridge delivery, shared-core/security and contract/audit responsibilities.
 
@@ -16,6 +16,7 @@ Accepted ADR 0035 sets December 15 delivery to AgentBridge and Kubernetes/Envoy 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
 | `03c` | Isolate the SRE demo AgentBridge path against direct SLIM bypass | in_progress | P1 | Rafael Silva (rafaelsi) | — |
+| `xu8` | Remove static passwords from disposable integration databases | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 
 ## Ready P1 Work
 

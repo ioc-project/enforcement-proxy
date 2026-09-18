@@ -117,11 +117,13 @@ def main():
             spec = {"mediation": {"inbound": {"routes": [route(x) for x in ("inbound-allow", "block", "outage", "upstream-reset", "upstream-timeout", "upstream-503")]},
                                   "outbound": {"routes": [route("outbound-allow")]}}}
             (directory / "spec.json").write_text(json.dumps(spec))
-            postgres = run("postgres", images["postgres"], "-e", "POSTGRES_PASSWORD=fixture-local-only",
+            # Disposable credentials are unique to this run and never committed.
+            postgres_password = secrets.token_hex(32)
+            postgres = run("postgres", images["postgres"], "-e", f"POSTGRES_PASSWORD={postgres_password}",
                            "-e", "POSTGRES_DB=ioc_enforcement_proxy", "--tmpfs", "/var/lib/postgresql/data")
             wait_until(lambda: docker("exec", postgres, "pg_isready", "-U", "postgres", "-d", "ioc_enforcement_proxy"), "Postgres")
             controller = run("controller", images["controller"], "-e", "DB_HOST=postgres", "-e", "DB_PORT=5432",
-                             "-e", "DB_USERNAME=postgres", "-e", "DB_PASSWORD=fixture-local-only",
+                             "-e", "DB_USERNAME=postgres", "-e", f"DB_PASSWORD={postgres_password}",
                              "-e", "DB_NAME=ioc_enforcement_proxy", "-e", "BFF_GRPC_ALLOW_INSECURE_LOCAL=true",
                              "-p", "127.0.0.1::8082")
             journal_url = endpoint(controller, 8082) + "/v1/audit-records"
