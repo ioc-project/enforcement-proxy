@@ -20,3 +20,16 @@ its **uncovered legs in the narrative, not a footnote**, and
 letting *contained* be heard as *enforced*. Every document in this directory therefore carries a
 *What must be said out loud* section and a *What this demo does not show* section. They are part of
 the deliverable rather than presenter discretion, and a scenario without them is incomplete.
+
+## Executable harnesses
+
+- [SRE A2A/SLIM](../../demos/agentbridge-sre/README.md): deterministic allow/block
+  scenarios and an explicitly separate optional containment probe.
+- [Financial Assistant](../../demos/financial-assistant/README.md): HTTP-to-A2A/SLIM
+  adapter and LLM-backed workers; destination-label fixture decisions.
+- Native MCP/SLIM tools: `make demo-mcp-verify`, using the disposable
+  [integration runner](../../scripts/README.md) and explicit CF/journal doubles.
+
+The A2A harnesses use current ingress/egress endpoints and the shared journal/BFF.
+Their availability and unit tests do not close deployed qualification `-02j.9`.
+Neither a fixture nor proposed direct-content ADRs establish semantic enforcement.

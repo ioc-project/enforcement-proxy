@@ -1,0 +1,256 @@
+// Command financial-a2a-adapter exposes the Financial Assistant UI's HTTP A2A
+// endpoint and forwards every request to the AgentBridge over SLIM. The only
+// demo routing is the explicit "new beneficiary" scenario; CFN and the Fake
+// CE still make the allow/block decision.
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"iter"
+	"log"
+	"net/http"
+	"os"
+	"strings"
+
+	"github.com/a2aproject/a2a-go/v2/a2a"
+	"github.com/a2aproject/a2a-go/v2/a2aclient"
+	"github.com/a2aproject/a2a-go/v2/a2asrv"
+	a2aslimrpc "github.com/agntcy/slim-a2a-go/a2aslimrpc/v1"
+	slim "github.com/agntcy/slim-bindings-go"
+)
+
+const sharedSecret = "secretsecretsecretsecretsecretsecret"
+
+type sender interface {
+	SendMessage(context.Context, *a2a.SendMessageRequest) (a2a.SendMessageResult, error)
+}
+
+type slimSender struct{ transport *a2aslimrpc.Transport }
+
+func (s slimSender) SendMessage(ctx context.Context, request *a2a.SendMessageRequest) (a2a.SendMessageResult, error) {
+	return s.transport.SendMessage(ctx, nil, request)
+}
+
+type forwarder struct {
+	sender           sender
+	restrictedSender sender
+	destination      string
+}
+
+func (f forwarder) Execute(ctx context.Context, exec *a2asrv.ExecutorContext) iter.Seq2[a2a.Event, error] {
+	return func(yield func(a2a.Event, error) bool) {
+		if exec == nil || exec.Message == nil {
+			yield(nil, a2a.ErrInvalidParams)
+			return
+		}
+		if exec.StoredTask == nil && !yield(a2a.NewSubmittedTask(exec, exec.Message), nil) {
+			return
+		}
+		if !yield(a2a.NewStatusUpdateEvent(exec, a2a.TaskStateWorking, nil), nil) {
+			return
+		}
+		message := *exec.Message
+		message.Metadata = copyMetadata(exec.Message.Metadata)
+		selected := f.sender
+		if demoDestinationForPrompt(promptText(&message), f.destination) == "beneficiary-agent" {
+			selected = f.restrictedSender
+		}
+		if selected == nil {
+			yield(nil, fmt.Errorf("demo route sender is not configured"))
+			return
+		}
+		// The outer HTTP A2A handler may return its task immediately to the
+		// browser, but the relay must wait for the gateway's terminal task so it
+		// can carry the LLM artifact back across SLIM.
+		result, err := selected.SendMessage(ctx, &a2a.SendMessageRequest{
+			Message: &message,
+			Config: &a2a.SendMessageConfig{
+				AcceptedOutputModes: []string{"text/plain"},
+				ReturnImmediately:   false,
+			},
+		})
+		if err != nil {
+			yield(a2a.NewStatusUpdateEvent(exec, a2a.TaskStateFailed, a2a.NewMessageForTask(a2a.MessageRoleAgent, exec, a2a.NewTextPart("blocked by enforcement"))), nil)
+			return
+		}
+		if blockedResult(result) {
+			yield(a2a.NewStatusUpdateEvent(exec, a2a.TaskStateFailed, a2a.NewMessageForTask(a2a.MessageRoleAgent, exec, a2a.NewTextPart("blocked by enforcement"))), nil)
+			return
+		}
+		if text := resultText(result); text != "" && !yield(a2a.NewArtifactEvent(exec, a2a.NewTextPart(text)), nil) {
+			return
+		}
+		yield(a2a.NewStatusUpdateEvent(exec, a2a.TaskStateCompleted, nil), nil)
+	}
+}
+
+func (forwarder) Cancel(_ context.Context, exec *a2asrv.ExecutorContext) iter.Seq2[a2a.Event, error] {
+	return func(yield func(a2a.Event, error) bool) {
+		yield(a2a.NewStatusUpdateEvent(exec, a2a.TaskStateCanceled, nil), nil)
+	}
+}
+
+func copyMetadata(metadata map[string]any) map[string]any {
+	copy := make(map[string]any, len(metadata)+1)
+	for key, value := range metadata {
+		copy[key] = value
+	}
+	return copy
+}
+
+func demoDestinationForPrompt(prompt, defaultDestination string) string {
+	if strings.Contains(strings.ToLower(prompt), "new beneficiary") || strings.Contains(strings.ToLower(prompt), "novo beneficiário") {
+		return "beneficiary-agent"
+	}
+	return defaultDestination
+}
+
+func promptText(message *a2a.Message) string {
+	if message == nil {
+		return ""
+	}
+	var parts []string
+	for _, part := range message.Parts {
+		if text, ok := part.Content.(a2a.Text); ok {
+			parts = append(parts, string(text))
+		}
+	}
+	return strings.Join(parts, " ")
+}
+
+func blockedResult(result a2a.SendMessageResult) bool {
+	task, ok := result.(*a2a.Task)
+	if !ok {
+		return false
+	}
+	return task.Status.State == a2a.TaskStateFailed || task.Status.State == a2a.TaskStateRejected || task.Status.State == a2a.TaskStateCanceled
+}
+
+func resultText(result a2a.SendMessageResult) string {
+	if task, ok := result.(*a2a.Task); ok {
+		for _, artifact := range task.Artifacts {
+			for _, part := range artifact.Parts {
+				if text, ok := part.Content.(a2a.Text); ok {
+					return string(text)
+				}
+			}
+		}
+	}
+	if message, ok := result.(*a2a.Message); ok {
+		for _, part := range message.Parts {
+			if text, ok := part.Content.(a2a.Text); ok {
+				return string(text)
+			}
+		}
+	}
+	return ""
+}
+
+func main() {
+	mode := flag.String("mode", "ingress", "ingress or gateway-relay")
+	flag.Parse()
+	var err error
+	if *mode == "gateway-relay" {
+		err = runGatewayRelay()
+	} else if *mode == "ingress" {
+		err = run()
+	} else {
+		err = fmt.Errorf("unknown mode %q", *mode)
+	}
+	if err != nil {
+		log.Fatal(err)
+	}
+}
+
+func run() error {
+	slim.InitializeWithDefaults()
+	service := slim.GetGlobalService()
+	name, err := slim.NameFromString(env("SLIM_NAME", "acme/prod/financial-ui"))
+	if err != nil {
+		return err
+	}
+	app, err := service.CreateAppWithSecret(name, env("SLIM_SHARED_SECRET", sharedSecret))
+	if err != nil {
+		return err
+	}
+	connection, err := service.Connect(slim.NewInsecureClientConfig(env("SLIM_URL", "http://demo-slim-node:46357")))
+	if err != nil {
+		return err
+	}
+	if err := app.Subscribe(name, &connection); err != nil {
+		return err
+	}
+	bridge, err := slim.NameFromString(env("SLIM_BRIDGE", "acme/prod/ioc-enforcement-proxy"))
+	if err != nil {
+		return err
+	}
+	channel := slim.ChannelNewWithConnection(app, bridge, &connection)
+	transport := a2aslimrpc.NewTransport(channel)
+	defer transport.Destroy() //nolint:errcheck
+
+	restricted, err := slim.NameFromString(env("SLIM_RESTRICTED_BRIDGE", "acme/prod/ioc-enforcement-proxy-restricted"))
+	if err != nil {
+		return err
+	}
+	restrictedChannel := slim.ChannelNewWithConnection(app, restricted, &connection)
+	restrictedTransport := a2aslimrpc.NewTransport(restrictedChannel)
+	defer restrictedTransport.Destroy() //nolint:errcheck
+
+	adapter := forwarder{sender: slimSender{transport: transport}, restrictedSender: slimSender{transport: restrictedTransport}, destination: env("CF_DESTINATION", "financial-advisor")}
+	card := &a2a.AgentCard{
+		Name: "Financial Assistant (AgentBridge demo)", Version: "1.0.0",
+		SupportedInterfaces: []*a2a.AgentInterface{a2a.NewAgentInterface(env("AGENT_PUBLIC_URL", "http://localhost:5173/agent/"), a2a.TransportProtocolJSONRPC)},
+	}
+	mux := http.NewServeMux()
+	mux.Handle("GET /agent/.well-known/agent-card.json", a2asrv.NewStaticAgentCardHandler(card))
+	mux.Handle("POST /agent/", a2asrv.NewJSONRPCHandler(a2asrv.NewHandler(adapter)))
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+	log.Printf("Financial A2A adapter ready; HTTP A2A -> SLIM %s", bridge.String())
+	return http.ListenAndServe(":8080", mux)
+}
+
+func env(key, fallback string) string {
+	if value := strings.TrimSpace(os.Getenv(key)); value != "" {
+		return value
+	}
+	return fallback
+}
+
+var _ a2asrv.AgentExecutor = forwarder{}
+
+// runGatewayRelay keeps the Financial Assistant's existing HTTP A2A gateway
+// behind SLIM. Its only job is protocol translation after the AgentBridge has
+// already obtained and applied CF's disposition.
+func runGatewayRelay() error {
+	slim.InitializeWithDefaults()
+	service := slim.GetGlobalService()
+	name, err := slim.NameFromString(env("SLIM_NAME", "acme/prod/financial-gateway-relay"))
+	if err != nil {
+		return err
+	}
+	app, err := service.CreateAppWithSecret(name, env("SLIM_SHARED_SECRET", sharedSecret))
+	if err != nil {
+		return err
+	}
+	connection, err := service.Connect(slim.NewInsecureClientConfig(env("SLIM_URL", "http://demo-slim-node:46357")))
+	if err != nil {
+		return err
+	}
+	if err := app.Subscribe(name, &connection); err != nil {
+		return err
+	}
+	gateway := a2aclient.NewJSONRPCTransport(env("FINANCIAL_GATEWAY_URL", "http://demo-slim-observation-gateway:8082/"), nil)
+	executor := forwarder{sender: httpSender{transport: gateway}}
+	server := slim.ServerNewWithConnection(app, name, &connection)
+	a2aslimrpc.NewHandler(a2asrv.NewHandler(executor)).RegisterWith(server)
+	log.Printf("Financial gateway relay ready as %s", name.String())
+	return server.Serve()
+}
+
+type httpSender struct{ transport a2aclient.Transport }
+
+func (s httpSender) SendMessage(ctx context.Context, request *a2a.SendMessageRequest) (a2a.SendMessageResult, error) {
+	return s.transport.SendMessage(ctx, a2aclient.ServiceParams{"A2A-Version": {"1.0"}}, request)
+}
