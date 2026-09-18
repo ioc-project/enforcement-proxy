@@ -17,7 +17,7 @@ Architecture Decision Record. Proposed, Accepted and Superseded describe decisio
 
 ## AgentBridge
 
-The proxy’s Go SLIM mediation adapter target. Relay mode terminates sessions on both sides and applies CF decisions. Distinct from AGNTCY’s separately named agentbridge. Implementation is currently recorded on a demo branch.
+The proxy’s Go SLIM mediation adapter. Relay mode terminates sessions on both sides and applies CF decisions. Its runtime, image build and Compose profile are in main. Distinct from AGNTCY’s separately named agentbridge. Live CF/SLIM qualification, MCP support and the MLS security review remain open.
 
 ## Active Cognition Fabric APIs
 

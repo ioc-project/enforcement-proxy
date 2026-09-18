@@ -12,6 +12,7 @@ Private Go implementation packages. Runtime composition lives under `cmd/`.
 | `auditmtls` | Journal workload identity and authorization helpers |
 | `bff` | gRPC append/read and read-only HTTP gateway adapters |
 
-AgentBridge, standalone supervisor and operator packages are targets, not present here on main.
+The AgentBridge transport adapter is implemented in `internal/agentbridge` and its runnable
+orchestration is in `pkg/agentbridge`. Standalone supervisor and operator packages remain targets.
 The existing mediation core is the common Go implementation they must reuse. No CE registry,
 policy evaluator, direct CE client or eBPF loader belongs here. See [architecture](../../docs/architecture.md).

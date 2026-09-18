@@ -82,7 +82,7 @@ for the core and named adapters. Rust is an Envoy-hosted traceparent extension.
 | `backend/pkg/cfenforcement` | Published CF client and registered-key allow-list |
 | `backend/internal/sidecar` | Configuration, bounded volatile journal queue and RPC delivery |
 | `backend/cmd/ioc-proxy-controller` | Schema owner, gRPC append/read and read-only HTTP BFF |
-| AgentBridge | Separate demo branch; not merged into the assessed main revision |
+| `backend/pkg/agentbridge`, `cmd/ioc-agentbridge` | Implemented Go AgentBridge relay, shared-core integration, image build and optional Compose profile |
 | Supervisor/operator/SDK/Cilium | Targets, not implemented adapters in main |
 
 ### Six flavors, five adapter slots — and the arithmetic is deliberate
@@ -155,7 +155,7 @@ Unscheduled cooperative target. It is not a current quickstart and supplies no b
 | Position | Main implementation | Current claim | Remaining proof |
 |---|---|---|---|
 | Envoy | Yes | Configured visible HTTP; allow/block and journal | Repeatable deployed E2E, Kubernetes adoption |
-| AgentBridge | Demo branch only | A2A/SLIM integration candidate | Live release evidence, identity binding, security review |
+| AgentBridge | Yes | Point-to-point A2A relay; allow/block and best-effort audit through the shared core | Live CF/SLIM E2E, MLS security review, MCP adapter and steering/admission proof |
 | Supervisor | No | Accepted design | Redirect, block form, privilege/threat model |
 | Cilium / SDK | No | Deferred targets | Design and implementation |
 | eBPF | No adapter | Possible supporting signal | No enforcement claim |
@@ -183,12 +183,10 @@ The written ADRs and specifications are the available local record.
 
 ## Progress against architecture
 
-Evidence baseline: main `8093c25`, inspected 2026-09-17. `make test` passed with local Go 1.26.5
-(both Go modules and Python developer/CI checks); the module/CI toolchain is Go 1.25.9.
-The docs consistency check passed. CF/Postgres integration tests are opt-in; unit-test success is
-not live-service proof. No new CF/SLIM/Envoy E2E run was performed in this documentation review.
-The locally available demo ref is `6b3c864487b24933a28e3d96350480ce5e8d07af`; its existence does not
-establish merge status on the server or a successful deployed run.
+Main contains the shared core, the Envoy adapter and the AgentBridge relay. CF/Postgres integration
+tests are opt-in; unit-test success, image builds and Compose validation are not live CF/SLIM/Envoy
+E2E proof. The reference demo harness is maintained separately from main, so its availability does
+not establish a merged demo or a successful deployed run.
 
 ## Architectural decision records
 

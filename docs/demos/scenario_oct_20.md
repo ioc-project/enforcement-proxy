@@ -4,10 +4,9 @@
 [decision 0032](../decisions/0032-the-reference-demo-is-a-purpose-built-slim-mas.md) settles. Tracked
 as `ioc-scaling-enforcement-proxy-02j.9`; the December scenario it feeds is `-58t` and `-58t.7`.
 
-**Implementation status, checked 2026-09-17.** Main contains the scenario and the HTTP/audit
-foundation. The locally available `origin/feat/demo-implementation` revision
-`6b3c864487b24933a28e3d96350480ce5e8d07af` contains the relay and harness. This is branch evidence,
-not proof of a current server-side merge or a deployed E2E run.
+**Implementation status.** Main contains the AgentBridge relay, the shared-core integration, image
+build and Compose profile. The reference harness is maintained separately from main. Neither its
+availability nor the runtime's unit tests establish a successful deployed CF/SLIM E2E run.
 
 ## Delivery ownership
 
@@ -78,9 +77,9 @@ no message body crosses to CF. SLIM addressing travels as the registered `extra`
 | 3 | Stop CF, replay beat 1 | Fail-closed denial. Audit record: `APPLIED_OUTCOME_DEGRADED`, `posture=fail_closed trigger=cf_unreachable` |
 | 4 | Remediation agent, inside a `shadi_sandbox`, attempts egress to an external host | The sandbox denies it. **No submitted item, no `Disposition`, no audit record.** The absence is the point |
 
-**Release scope:** beats 1–3 are required for the integration profile. The branch implements the
-normal allow/block path, but a deployed rehearsal including stopped CF must be recorded before
-release. Beat 4 is an optional containment contrast; no sandbox is started by this harness.
+**Release scope:** beats 1–3 are required for the integration profile. Main implements the normal
+allow/block path, but a deployed rehearsal including stopped CF must be recorded before release.
+Beat 4 is an optional containment contrast; no sandbox is started by this harness.
 For each denied beat assert an independent upstream invocation count of zero; assert one for allow.
 Verify expected final audit records and zero observed drops in the controlled run. Record revision,
 versions, fixture configuration, commands and results; compilation/unit tests do not replace E2E.
@@ -151,8 +150,8 @@ Stated here so it is not discovered during questions.
 | SLIM addressing in the Enforcement request | `-02j.5` | **Closed** — [decision 0031](../decisions/0031-slim-addressing-travels-as-registered-extra-keys.md) |
 | The `extra` key registry | `-2my.7` | **Closed** — [`../specs/enforcement-contract.md`](../specs/enforcement-contract.md) |
 | Go binding toolchain proven | `-02j.1` | **Spiked 2026-09-15** — builds and links on darwin/arm64 |
-| SLIMRPC relay built | `-02j.1` | Demo branch implementation; live release proof outstanding |
+| SLIMRPC relay built | `-02j.1` | Runtime merged in main; live release proof outstanding |
 | MLS termination security review | `-02j.4` | Open — gates obligation 5 |
-| A Cognition Engine returning the decision | `-58t.3` | Deterministic external CE on demo branch; semantic CE/input pending |
+| A Cognition Engine returning the decision | `-58t.3` | Deterministic external CE in the reference harness; semantic CE/input pending |
 | AuditRecord v1 | `-06w.1` | Schema/store/BFF implemented; remaining parity/acceptance tracked |
 | Venue, design-partner tie, KPI definitions | `-are` | **Open** — 0032 answers only the scenario third |

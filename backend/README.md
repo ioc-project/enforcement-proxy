@@ -23,7 +23,9 @@ The Envoy filter owns the CF client and journal connection. The controller owns 
 Journal mTLS is default; local plaintext requires explicit paired flags. The bounded volatile
 queue can drop any record, including a block record. Nothing emits content/traces into CF ingestion.
 
-AgentBridge demo migration is separate; supervisor and Kubernetes operator remain targets.
+The AgentBridge relay, image build and Compose profile are in main. The reference demo harness is
+maintained separately and does not itself establish E2E qualification. Supervisor and Kubernetes
+operator remain targets.
 Go is the selected data-plane language (ADR 0030); Rust is the traceparent extension under `wasm/`.
 The proxy ships no eBPF loader. See [architecture](../docs/architecture.md).
 
