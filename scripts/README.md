@@ -5,13 +5,22 @@ Implemented developer, documentation and runtime helpers.
 | Helper | Purpose |
 |---|---|
 | `proto-generate.sh` | Generate proxy-owned audit stubs through the pinned Buf container |
-| `run-enforcement-proxy-runtime.sh` | Start/render/stop the opt-in Envoy/audit Compose runtime with external CF |
+| `run-enforcement-proxy-runtime.sh` | Select one Envoy or AgentBridge Compose flavor with shared audit services and external CF |
 | `envoy_composition_e2e.py` | Exercise an already provisioned runtime/CF fixture; no service provisioning |
 | `generate_docs.py` | Reproduce Beads/ADR views; `--check` detects stale output |
 | `check_docs_beads_consistency.py` | Export shape, generated views, local links/anchors and TOME headings |
 | `install-beads-hooks.sh` | Check database/export agreement before installing the shared hook chain |
 | `beads_github_sync.py` | Curated Beads-to-GitHub issue synchronization |
 | `publish_docs_to_confluence.py` | Render/publish repository Markdown; use offline dry-run to preview |
+
+## Runtime flavor selection
+
+Set `RUNTIME_FLAVOR=agentbridge` or `RUNTIME_FLAVOR=envoy` in `integration.env` or the shell when running
+`make enforcement-proxy-runtime-up` or `make enforcement-proxy-runtime-config`.
+The shell takes precedence over the file. The launcher requires a sidecar route specification only for Envoy. It refuses
+mixed existing adapter containers in this project; use
+`make enforcement-proxy-runtime-down` before switching. Down includes both profiles
+and retains data volumes by default. See the [deployment guide](../deployments/README.md#enforcement-runtime-compose-opt-in).
 
 ## Envoy composition E2E
 

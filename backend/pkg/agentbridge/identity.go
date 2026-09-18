@@ -32,6 +32,9 @@ type authenticatedServer struct {
 	timeout    time.Duration
 	maxBytes   int
 	requireMLS bool
+	// Optional protocol-specific session loop. The shared listener still owns
+	// admission, the concurrency bound and session teardown.
+	handleSession func(context.Context, *slim.Session)
 }
 
 func (s *authenticatedServer) serve(ctx context.Context) error {
@@ -71,7 +74,11 @@ func (s *authenticatedServer) serve(ctx context.Context) error {
 				defer wg.Done()
 				defer func() { <-slots }()
 				defer s.closeSession(session)
-				s.receive(ctx, session)
+				if s.handleSession != nil {
+					s.handleSession(ctx, session)
+				} else {
+					s.receive(ctx, session)
+				}
 			}()
 		default:
 			s.closeSession(session)

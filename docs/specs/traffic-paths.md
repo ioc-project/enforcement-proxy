@@ -30,6 +30,22 @@ Envoy supplies inbound/outbound listeners and the explicit route table. AgentBri
 steering form is caller repointing. Supervisor design is transparent netns redirect only (ADR 0017),
 not environment-variable delegation. Its implementation and explicit block response remain open.
 
+## Local deployment selection
+
+[ADR 0035](../decisions/0035-proposed-delivery-sequencing.md) commits two delivery flavors:
+AgentBridge/SLIM and Kubernetes/Envoy. [ADR 0021](../decisions/0021-the-mediation-adapter-is-the-only-per-flavor-component.md)
+keeps the core shared; the controller/journal and its database are not a second adapter.
+The [local Compose workflow](../../deployments/README.md#enforcement-runtime-compose-opt-in)
+selects one adapter per project, with shared PostgreSQL/controller services. Envoy owns the
+Go/Wasm installers and HTTP test upstream; AgentBridge does not require them.
+
+Select `RUNTIME_FLAVOR=envoy` or `RUNTIME_FLAVOR=agentbridge` in `integration.env` or the shell for launcher
+`up`/`config`; an explicit shell value takes precedence. Stop the current project with `down` before switching. Raw Compose profiles are
+additive and do not enforce mutual exclusion; the launcher checks existing adapter containers.
+This local packaging rule is not an architectural prohibition on distinct adapters serving
+different traffic paths. The [single-application requirement](enforcement-rules.md#correctness-requirements)
+still applies to each logical mediation; composing both on the same path needs explicit ownership.
+
 ## How the proxy gets in-path
 
 See [architecture](../architecture.md#how-the-proxy-gets-in-path). Production Kubernetes injection
@@ -46,6 +62,7 @@ into CF ingestion; propagation is not export and does not provide CF the held me
 
 TLS interception, CONNECT and other opaque transports remain out of scope. SLIM is handled as an
 endpoint rather than network ciphertext interception. The relay covers no agent-to-LLM HTTPS.
-MCP over SLIMRPC and L9 group traffic require their own implementation/evidence; groups are deferred.
+The [native MCP/SLIM profile](mcp-mediation.md) has separate, bounded implementation/evidence;
+it is not MCP over SLIMRPC. L9 group traffic remains deferred.
 Cilium is an unproven mediation target; eBPF is not an implemented mediation adapter.
 Containment can restrict where bypassed traffic goes but does not create mediation coverage.

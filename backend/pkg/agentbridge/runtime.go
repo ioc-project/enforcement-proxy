@@ -1,6 +1,6 @@
 //go:build slim
 
-// Package agentbridge runs the native A2A/SLIM relay with CF mediation and audit delivery.
+// Package agentbridge runs A2A/SLIMRPC and native MCP/SLIM relays with CF mediation.
 package agentbridge
 
 import (
@@ -129,6 +129,13 @@ func serve(ctx context.Context, config adapter.Config, sourceSecret, destination
 		return fmt.Errorf("subscribe egress bridge: %w", err)
 	}
 	defer egress.Unsubscribe(egressName, &egressConnection)
+	if config.Protocol == "mcp" {
+		if err := egress.SetRoute(destination, egressConnection); err != nil {
+			return fmt.Errorf("MCP egress route: %w", err)
+		}
+		slog.Info("AgentBridge starting MCP tools-only profile", "bridge", config.Route.Bridge, "destination", config.Route.Destination, "require_mls", config.RequireMLS)
+		return newMCPServer(app, egress, destination, config, core).serve(ctx)
+	}
 	channel := slim.ChannelNewWithConnection(egress, destination, &egressConnection)
 	transport := a2aslimrpc.NewTransport(channel)
 	defer transport.Destroy() // Transport owns and destroys the channel.

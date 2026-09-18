@@ -7,8 +7,10 @@ Historical upstream investigations in ADR 0025 are dated evidence, not current u
 
 ## What is mediated
 
-The first integration profile covers point-to-point A2A submissions over SLIMRPC. MCP over SLIMRPC
-is a separate December target requiring protocol-specific validation. Group L9 episodes are deferred.
+The first integration profile covers point-to-point A2A submissions over SLIMRPC. The separate
+[MCP profile](mcp-mediation.md) uses native JSON-RPC over SLIM, matching upstream APIs; MCP
+over SLIMRPC is not implemented. Its tools-only scope and evidence are independent from A2A.
+Group L9 episodes are deferred.
 Agent-to-LLM HTTP(S) does not enter the relay and is outside its coverage (ADR 0019).
 
 ## Naming and registration
@@ -20,7 +22,7 @@ caller labels alone do not establish either fact. Inspect and validate this when
 
 ## Topologies
 
-### Point-to-point and SLIMRPC — A2A, MCP *(December bar)*
+### Point-to-point — A2A/SLIMRPC and native MCP/SLIM *(December bar)*
 
 Two sessions, one mediation core: receive the item, submit references to CF, and forward unchanged
 only on allow. This is endpoint participation, not interception of MLS ciphertext. A2A demo evidence
@@ -58,10 +60,10 @@ record for rejected egress. Hosted mode has a different recorded sandbox precond
 ## Dispositions on SLIM
 
 Allow forwards unchanged; block returns an explicit protocol-native denial and makes no upstream
-call. The demo uses an A2A failed-task event with an explanatory message. It cannot report a CE
+call. A2A uses a failed-task event; MCP tool calls use a matching-ID result with `isError: true`
+(see [MCP semantics](mcp-mediation.md#enforcement-and-evidence)). Neither can report a CE
 reason that the current CF response does not carry. CF failure must be distinguishable from a CE
-block in audit evidence. Unsupported dispositions fail explicitly. MCP and group denial behavior
-must be specified and tested before claiming those paths.
+block in audit evidence. Unsupported dispositions fail explicitly. MCP denial has its own bounded profile and tests; group denial remains unspecified.
 
 ### Attribution of injected messages
 
@@ -79,8 +81,8 @@ concurrency/lifecycle test.
 
 Preserve a valid trace context when the protocol supplies one. Define generation/propagation when
 absent. Do not quietly replace a W3C trace ID with an A2A message ID and claim trace parity.
-The current AgentBridge integration uses message identity for the CF trace reference; that is limited demo
-correlation. Exact-item identity and its wire mapping remain a CF agreement (`-2my.3`).
+The runtime preserves or generates W3C trace identity using SLIM metadata, including on MCP;
+message IDs are not trace IDs. Exact-item identity and its wire mapping remain a CF agreement (`-2my.3`).
 
 ## What the submitted item must carry
 
@@ -92,5 +94,5 @@ validated name triple. Required metadata/value validation is unfinished in the s
 ## Open
 
 Live integration proof, authenticated subject/target binding, MLS review, cancellation and resource
-ownership, bounds, content/item input to CF, MCP implementation and admission/steering validation.
+ownership, bounds, content/item input to CF, MCP qualification beyond its tested profile and admission/steering validation.
 See [demo profiles](../demos/scenario_oct_20.md) and Beads for state and ownership.

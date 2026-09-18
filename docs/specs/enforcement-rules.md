@@ -28,8 +28,9 @@ stream reassembly but still has memory, crypto, serialization, scheduling and re
 | Modify/inject/unknown | Explicit unsupported failure | Local 502 | `unsupported`; never silently treated as allow/block |
 
 SLIM requires an explicit transport-native denial; a timeout or silent non-delivery is not a block.
-AgentBridge uses an A2A failed task with a message for its transport-native denial. MCP and group
-semantics require separate proof. The supervisor's block form remains unresolved (`-x8v`).
+A2A uses a failed task with a message. The [native MCP profile](mcp-mediation.md) uses a
+matching-ID tool error result for a CF block and a JSON-RPC error for CF/unsupported failures.
+Its tests are separate from A2A; group semantics still require separate proof. The supervisor's block form remains unresolved (`-x8v`).
 
 ## Correctness requirements
 
