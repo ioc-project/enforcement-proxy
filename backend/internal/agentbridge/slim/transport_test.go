@@ -67,10 +67,11 @@ func TestSLIMRelayDisposition(t *testing.T) {
 	slim.InitializeWithDefaults()
 	svc := slim.GetGlobalService()
 	defer svc.Destroy()
+	secret := testSecret(t)
 	newApp := func(id string) (*slim.Name, *slim.App) {
 		t.Helper()
 		name := slim.NewName("ioc", "relay-test", id)
-		app, err := svc.CreateAppWithSecret(name, "test-secret-for-slim-unit-tests-only")
+		app, err := svc.CreateAppWithSecret(name, secret)
 		if err != nil {
 			t.Fatal(err)
 		}

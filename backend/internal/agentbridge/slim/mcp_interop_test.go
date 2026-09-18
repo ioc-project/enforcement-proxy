@@ -29,6 +29,10 @@ func TestMCPPythonInterop(t *testing.T) {
 	if ingress == "" || egress == "" {
 		t.Fatal("both SLIM node endpoints required")
 	}
+	sourceSecret, targetSecret := os.Getenv("MCP_SOURCE_SECRET"), os.Getenv("MCP_TARGET_SECRET")
+	if sourceSecret == "" || targetSecret == "" || sourceSecret == targetSecret {
+		t.Fatal("distinct MCP_SOURCE_SECRET and MCP_TARGET_SECRET required")
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
 	defer cancel()
 	log := filepath.Join(t.TempDir(), "calls")
@@ -75,7 +79,7 @@ func TestMCPPythonInterop(t *testing.T) {
 	config.Runtime.MaxMediatedBodyBytes = 65536
 	done := make(chan error, 1)
 	go func() {
-		done <- serve(ctx, config, "mcp-source-exclusive-01234567890123456789", "mcp-target-exclusive-01234567890123456789", mediation.Service{CF: client, Store: journal, FailurePosture: posture})
+		done <- serve(ctx, config, sourceSecret, targetSecret, mediation.Service{CF: client, Store: journal, FailurePosture: posture})
 	}()
 	defer func() {
 		cancel()

@@ -44,8 +44,8 @@ func testNativeMCPRelay(t *testing.T, mls bool) {
 		t.Cleanup(func() { a.Destroy(); n.Destroy() })
 		return n, a
 	}
-	sourceSecret := "mcp-source-exclusive-01234567890123456789"
-	targetSecret := "mcp-target-exclusive-01234567890123456789"
+	sourceSecret := testSecret(t)
+	targetSecret := testSecret(t)
 	bridgeName, bridge := newApp("bridge", sourceSecret)
 	_, caller := newApp("source", sourceSecret)
 	_, egress := newApp("bridge-egress", targetSecret)

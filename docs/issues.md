@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/generate_docs.py -->
 
-Export snapshot: **2026-09-18T12:38:55Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-09-18T12:52:04Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Open
@@ -17,7 +17,6 @@ This is local exported work state, not live remote state or runtime verification
 | `8gt` | RISK: SLIM pulled into December rests on AGNTCY, with no engagement opened | open | P1 | copasseron | 2026-09-25 |
 | `9fx` | RISK: modify/inject correctness has no analogue in an allow/block design | open | P1 | jdiaconu | — |
 | `bpj` | RISK: latency on the live conversation path | open | P1 | jdiaconu | — |
-| `xu8` | Remove static passwords from disposable integration databases | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `2my.8` | Lift the modify/inject deferral: specify and implement the content-bearing dispositions | open | P2 | rafaelsi | — |
 | `gxf` | DISAGREEMENT: does Cilium mediate, or only observe? | open | P2 | jdiaconu | — |
 | `j5d` | Confirm charter KPI targets with Area leads | open | P2 | jdiaconu | — |
@@ -50,6 +49,7 @@ None in this snapshot.
 | `sef` | DECISION: the AgentBridge is the default flavor and December's lead deliverable | closed | P1 | jdiaconu | — |
 | `ukb` | Verify remaining CI integration coverage and document fork limitations | closed | P1 | — | — |
 | `x3h` | DISAGREEMENT: should the proxy ever decide, or only apply? | closed | P1 | jdiaconu | 2026-09-04 |
+| `xu8` | Remove static passwords from disposable integration databases | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `0w8` | Date inversion: M1 (-qmp.1, 2026-09-04) is due before its blocker -2my.1 (2026-09-11) | closed | P2 | jdiaconu | — |
 | `2my.7` | Specify the 'extra' headers/metadata envelope in the Enforcement request | closed | P2 | rafaelsi | — |
 | `5uh` | GitHub Action: sync Beads issues to GitHub Issues | closed | P2 | — | — |

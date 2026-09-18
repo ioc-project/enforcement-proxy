@@ -109,9 +109,12 @@ for host in sys.argv[1:]:
         self.command(["docker", "run", "--rm", "--network", self.network, image,
                       "/opt/mcp/bin/python", "-c", probe, *nodes])
         for posture in ("false", "true"):
+            source_secret, target_secret = secrets.token_hex(32), secrets.token_hex(32)
             prefix = ["docker", "run", "--rm", "--network", self.network,
                       "-e", "MCP_INGRESS_URL=http://" + nodes[0] + ":46357",
                       "-e", "MCP_EGRESS_URL=http://" + nodes[1] + ":46357",
+                      "-e", "MCP_SOURCE_SECRET=" + source_secret,
+                      "-e", "MCP_TARGET_SECRET=" + target_secret,
                       "-e", "MCP_INTEROP_FAIL_OPEN=" + posture, "-e", "SLIM_REQUIRE_MLS=false", image]
             self.test("mcp-fail-open-" + posture, "./internal/agentbridge/slim", "TestMCPPythonInterop", prefix=prefix)
 

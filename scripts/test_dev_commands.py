@@ -6,6 +6,7 @@ import subprocess
 import json
 import re
 import os
+import secrets
 import shutil
 import tempfile
 from pathlib import Path
@@ -294,7 +295,7 @@ class ComposeFlavorGraphTest(unittest.TestCase):
             self.skipTest("Docker Compose CLI required for offline graph validation")
         root = Path(__file__).parents[1]
         runtime = root / "deployments/compose/enforcement-proxy-runtime"
-        env = dict(os.environ, COMPOSE_PROFILES="", DB_PASSWORD="compose-test-placeholder")
+        env = dict(os.environ, COMPOSE_PROFILES="", DB_PASSWORD=secrets.token_hex(32))
         common = {"postgres", "controller"}
         for flavor, expected in ((None, common), ("agentbridge", common | {"agentbridge"}), ("envoy", common | {"envoy", "sidecar-installer", "traceparent-wasm-installer", "upstream"})):
             with self.subTest(flavor=flavor):

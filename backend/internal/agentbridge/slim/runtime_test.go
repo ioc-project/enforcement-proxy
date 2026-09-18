@@ -103,7 +103,8 @@ func TestLocalA2ARuntimeCancellation(t *testing.T) {
 		IngressEndpoint: endpoint(), EgressEndpoint: endpoint(), RequestTimeout: time.Second,
 		Runtime: runtimeconfig.Config{MaxMediatedBodyBytes: 4096},
 	}
-	const sourceSecret = "source-secret-for-slim-shutdown-test"
+	sourceSecret := testSecret(t)
+	destinationSecret := testSecret(t)
 	callerName := slim.NewName("ioc", "shutdown", "caller")
 	defer callerName.Destroy()
 	callerApp, err := service.CreateAppWithSecret(callerName, sourceSecret)
@@ -124,7 +125,7 @@ func TestLocalA2ARuntimeCancellation(t *testing.T) {
 	}
 	done := make(chan error, 1)
 	go func() {
-		done <- serve(ctx, config, sourceSecret, "destination-secret-for-slim-shutdown-test", mediation.Service{CF: client, Store: make(transportJournal, 64)})
+		done <- serve(ctx, config, sourceSecret, destinationSecret, mediation.Service{CF: client, Store: make(transportJournal, 64)})
 	}()
 	// The binding exposes no ready signal. Retry only transport failures until a
 	// complete blocked response proves that the production handler is serving.

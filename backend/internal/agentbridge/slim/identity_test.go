@@ -21,14 +21,15 @@ func TestNativeAuthenticatedIngress(t *testing.T) {
 	slim.InitializeWithDefaults()
 	service := slim.GetGlobalService()
 	defer service.Destroy()
-	sourceSecret := "exclusive-source-credential-0123456789"
-	destinationSecret := "exclusive-target-credential-0123456789"
+	sourceSecret := testSecret(t)
+	destinationSecret := testSecret(t)
+	untrustedSecret := testSecret(t)
 	for index, tt := range []struct {
 		name, source, secret     string
 		mls, requireMLS, allowed bool
 	}{
 		{"valid", "source", sourceSecret, true, true, true},
-		{"wrong secret", "source", "untrusted-source-credential-0123456789", true, true, false},
+		{"wrong secret", "source", untrustedSecret, true, true, false},
 		{"destination credential", "source", destinationSecret, true, true, false},
 		{"wrong physical source", "attacker", sourceSecret, true, true, false},
 		{"MLS downgrade", "source", sourceSecret, false, true, false},
