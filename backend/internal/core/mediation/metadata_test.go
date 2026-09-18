@@ -57,6 +57,23 @@ func TestEnforcementExtra(t *testing.T) {
 	}
 }
 
+func TestItemKindDerivedFromCanonicalMetadata(t *testing.T) {
+	for _, kind := range []string{cf.ItemKindL9Message, cf.ItemKindToolCall} {
+		m := Metadata{Transport: cf.TransportHTTP, ItemKind: kind, Extra: map[string]string{cf.KeyItemKind: "spoofed"}}
+		if got := m.enforcementExtra()[cf.KeyItemKind]; got != kind {
+			t.Fatalf("kind=%q got=%q", kind, got)
+		}
+		if m.Extra[cf.KeyItemKind] != "spoofed" {
+			t.Fatal("input metadata mutated")
+		}
+	}
+	// Protocol-specific audit labels remain separate from CF's semantic registry.
+	m := Metadata{Transport: cf.TransportSLIM, ItemKind: "mcp.tool_call", Extra: map[string]string{cf.KeyItemKind: cf.ItemKindToolCall}}
+	if got := m.enforcementExtra()[cf.KeyItemKind]; got != cf.ItemKindToolCall {
+		t.Fatalf("protocol label overwrote semantic kind: %q", got)
+	}
+}
+
 // Whatever the core builds must survive the CF client's registry check, or the
 // two halves of ADR 0031 have drifted apart.
 func TestEnforcementExtraOnlyEmitsRegisteredKeys(t *testing.T) {

@@ -89,7 +89,9 @@ message IDs are not trace IDs. Exact-item identity and its wire mapping remain a
 Use the [registered metadata](enforcement-contract.md#the-key-registry): transport, item kind,
 SLIM source/destination/session and optional channel/episode where applicable. The current CF
 request remains reference-only. No content in `extra`; no destination label masquerading as a
-validated name triple. Required metadata/value validation is unfinished in the shared client.
+validated name triple. The shared client validates required transport, registered value grammars
+and conditional SLIM addressing. Matching those values to authenticated peers remains an adapter
+and deployment responsibility; the local A2A non-MLS compatibility mode bypasses native source checks.
 
 ## Open
 

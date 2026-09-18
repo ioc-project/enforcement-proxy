@@ -183,9 +183,10 @@ and the [E2E guide](../scripts/README.md#envoy-composition-e2e).
 For Envoy, only configured visible HTTP routes are mediated. AgentBridge covers the configured
 SLIM route and its supported [A2A](../docs/specs/slim-mediation.md)/[MCP](../docs/specs/mcp-mediation.md)
 profile; it does not mediate agent-to-LLM HTTPS. Opaque application HTTPS and unmatched paths
-are outside the claim. The sample's `item_kind: http` is legacy free text, not the accepted semantic
-registry vocabulary; `-slj` tracks implementation/configuration alignment. Do not derive a CE
-semantic item kind from that value before the contract is validated.
+are outside the claim. Set Envoy route `item_kind` to `tool_call` or `l9_message` according to the
+governed route; the sample uses `tool_call`. Existing local specs containing `item_kind: http`
+must be updated before startup, because that value is now rejected. Classification is configured,
+not inferred from payload content. The filter does not authenticate the configured peer IDs.
 
 The journal is best effort for allow and block. Expected records and zero observed drops are
 controlled-test requirements, not guarantees across crashes. Paired plaintext settings are a local

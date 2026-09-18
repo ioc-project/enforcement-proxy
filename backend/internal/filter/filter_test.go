@@ -23,6 +23,36 @@ func (c cfClient) GetDisposition(context.Context, cf.Request) (req.Action, error
 }
 func (cfClient) Close() error { return nil }
 
+type captureCF struct{ requests chan cf.Request }
+
+func (c captureCF) GetDisposition(_ context.Context, r cf.Request) (req.Action, error) {
+	c.requests <- r
+	return req.ActionAllow, nil
+}
+func (captureCF) Close() error { return nil }
+
+func TestRouteClassificationAndSubjectsIgnoreCallerHeaders(t *testing.T) {
+	for _, kind := range []string{cf.ItemKindToolCall, cf.ItemKindL9Message} {
+		client := captureCF{requests: make(chan cf.Request, 1)}
+		routes := routeConfig()
+		routes.Routes[0].ItemKind = kind
+		cb := callbacks{result: make(chan int, 1)}
+		f := NewHTTPFilter(Config{Routes: routes, Mediation: mediation.Service{CF: client, Store: &store{}}, MaxBodyBytes: 100}, cb)
+		defer f.OnDestroy()
+		h := headers{":path": "/v1/chat?source_agent_id=attacker", ":authority": "attacker", "source_agent_id": "attacker", "destination_agent_id": "attacker", "ioc.item.kind": "spoofed", "ioc.transport": "slim"}
+		if f.DecodeHeaders(h, true) != Running {
+			t.Fatal("mediation did not start")
+		}
+		if <-cb.result != 0 {
+			t.Fatal("unexpected denial")
+		}
+		r := <-client.requests
+		if r.SourceAgentID != "source" || r.DestinationAgentID != "destination" || r.Extra[cf.KeyItemKind] != kind || r.Extra[cf.KeyTransport] != cf.TransportHTTP {
+			t.Fatalf("caller changed configured subject or classification: %+v", r)
+		}
+	}
+}
+
 type blockingCFClient struct{ started chan struct{} }
 
 func (c blockingCFClient) GetDisposition(ctx context.Context, _ cf.Request) (req.Action, error) {
@@ -76,7 +106,7 @@ func (s orderedStore) Create(context.Context, req.Record) error {
 }
 
 func routeConfig() sidecar.RouteTable {
-	return sidecar.RouteTable{Direction: "outbound", Routes: []sidecar.Route{{Path: "/v1/chat", MASID: "mas", SourceAgentID: "source", DestinationAgentID: "destination", Protocol: "http", ItemKind: "http", OperatingModel: "black-box"}}}
+	return sidecar.RouteTable{Direction: "outbound", Routes: []sidecar.Route{{Path: "/v1/chat", MASID: "mas", SourceAgentID: "source", DestinationAgentID: "destination", Protocol: "http", ItemKind: "tool_call", OperatingModel: "black-box"}}}
 }
 
 func TestUnconfiguredRouteBypassesMediation(t *testing.T) {

@@ -20,9 +20,10 @@ units. A successful test of one does not establish semantic or protocol coverage
 | Tool/MCP requests | Configured visible HTTP; no general MCP message classification claim |
 | Agent callbacks and replies | Only the configured direction/route; response callbacks finalize evidence, not a second automatic decision |
 
-The route table supplies protocol, item kind, MAS and peer identity. `item_kind` currently accepts
-free text and the sample uses `http`, which is not a valid registered semantic item kind. This is
-an implementation/configuration gap tracked by `-slj`, not the intended vocabulary.
+The route table supplies protocol, item kind, MAS and configured peer IDs. `item_kind` accepts only
+`l9_message` or `tool_call`; the core sends that classification to CF. This is an operator assertion,
+not semantic payload parsing. Caller headers cannot replace configured IDs, but the HTTP filter
+does not independently authenticate those IDs or bind them to Envoy's selected upstream cluster.
 
 ## Interception modes
 

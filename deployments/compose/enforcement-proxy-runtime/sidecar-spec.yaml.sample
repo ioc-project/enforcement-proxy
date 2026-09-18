@@ -8,7 +8,7 @@ mediation:
         source_agent_id: REPLACE_WITH_SOURCE_AGENT_ID
         destination_agent_id: REPLACE_WITH_DESTINATION_AGENT_ID
         protocol: http
-        item_kind: http
+        item_kind: tool_call
         operating_model: black-box
   outbound:
     routes:
@@ -17,5 +17,5 @@ mediation:
         source_agent_id: REPLACE_WITH_SOURCE_AGENT_ID
         destination_agent_id: REPLACE_WITH_DESTINATION_AGENT_ID
         protocol: http
-        item_kind: http
+        item_kind: tool_call
         operating_model: black-box

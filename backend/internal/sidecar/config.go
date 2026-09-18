@@ -111,6 +111,9 @@ func (c RouteTable) validate() error {
 		if _, duplicate := seen[route.Path]; duplicate {
 			return fmt.Errorf("sidecar config: duplicate route %q", route.Path)
 		}
+		if route.ItemKind != cf.ItemKindL9Message && route.ItemKind != cf.ItemKindToolCall {
+			return fmt.Errorf("sidecar config: item_kind must be l9_message or tool_call for %q", route.Path)
+		}
 		seen[route.Path] = struct{}{}
 	}
 	return nil

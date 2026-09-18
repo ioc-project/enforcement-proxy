@@ -41,7 +41,7 @@ func (s *memoryStore) Create(_ context.Context, r req.Record) error {
 
 func input() Input {
 	return Input{
-		Metadata: Metadata{MASID: "mas", SourceAgentID: "source", DestinationAgentID: "destination", Protocol: "http", Route: "/v1/chat", ItemKind: "http", OperatingModel: "black-box", Transport: cf.TransportHTTP},
+		Metadata: Metadata{MASID: "mas", SourceAgentID: "source", DestinationAgentID: "destination", Protocol: "http", Route: "/v1/chat", ItemKind: "tool_call", OperatingModel: "black-box", Transport: cf.TransportHTTP},
 		TraceID:  "0123456789abcdef0123456789abcdef", ContentType: "application/json", Body: []byte(`{"message":"hello"}`),
 	}
 }
@@ -53,7 +53,7 @@ func TestMediateAllowAppendsOnlyAfterUpstreamCompletes(t *testing.T) {
 	if err != nil || !d.Allow {
 		t.Fatalf("decision=%#v err=%v", d, err)
 	}
-	if !reflect.DeepEqual(client.got, cf.Request{MASID: "mas", SourceAgentID: "source", DestinationAgentID: "destination", TraceID: input().TraceID, Extra: map[string]string{cf.KeyTransport: cf.TransportHTTP}}) {
+	if !reflect.DeepEqual(client.got, cf.Request{MASID: "mas", SourceAgentID: "source", DestinationAgentID: "destination", TraceID: input().TraceID, Extra: map[string]string{cf.KeyTransport: cf.TransportHTTP, cf.KeyItemKind: cf.ItemKindToolCall}}) {
 		t.Fatalf("CF request=%#v", client.got)
 	}
 	if len(store.records) != 0 {
@@ -89,6 +89,7 @@ func TestMediateRecordsTheNormalizedEnforcementExtra(t *testing.T) {
 	}
 	want := map[string]string{
 		cf.KeyTransport:       cf.TransportSLIM,
+		cf.KeyItemKind:        cf.ItemKindToolCall,
 		cf.KeySLIMSource:      "acme/prod/triage",
 		cf.KeySLIMDestination: "acme/prod/remediation",
 		cf.KeySLIMSessionID:   "session-42",

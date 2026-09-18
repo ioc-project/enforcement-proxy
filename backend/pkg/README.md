@@ -34,9 +34,9 @@ does not start, configure, or simulate CF or its dependencies.
 
 | Package | Role |
 |---|---|
-| `cfenforcement` | CF client and registered metadata keys; required/value validation remains incomplete |
+| `cfenforcement` | CF client, registered keys and required/value validation before RPC |
 | `db` | Controller persistence helpers |
 
 There is no current propagator, L9 parser or CE-author API here. CEs integrate with CF's contracts.
-The opt-in CF test currently exercises reference fields without the ADR 0031 required metadata;
-that test/wrapper gap is tracked by `-3af` and is not an exception to the registry requirement.
+The enforcement wrapper preserves registered metadata. Grammar checks and unit tests do not prove
+authenticated peer binding or live CF integration; remaining peer-binding work is tracked by `-3af`.

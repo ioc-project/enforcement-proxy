@@ -95,12 +95,21 @@ implementations follow that rule. Values carry addressing/provenance, never cont
 | `ioc.slim.channel` | Enforcement Proxy | Group channel name, for group traffic | `<org>/<namespace>/<channel>` | Allocated — 0031; **not populated in December** — the bar is point-to-point A2A/SLIMRPC and native MCP/SLIM; group traffic is deferred (`-02j.2`) |
 | `ioc.l9.episode_urn` | Enforcement Proxy | The L9 `message.episode` URN, the correlation key an episode-reasoning CE needs | L9 episode URN | Allocated — 0031; present where the payload is L9 |
 
-**Requirement versus implementation:** `ioc.transport` is required on all submissions. HTTP's
-adapter sets it, but `pkg/cfenforcement` currently validates key names only and accepts a missing
-transport or invalid value grammar. The separate `core/enforcement` wrapper has no metadata field.
-These are implementation gaps, not exceptions to ADR 0031. SLIM conditional metadata must be
-validated against the actual session and configured destination; do not trust caller labels as
-proof of routing. The route table's free-text `item_kind` is not yet the registry vocabulary (`-slj`).
+**Requirement versus implementation:** `pkg/cfenforcement` rejects unregistered keys, missing or
+invalid transport, invalid item kinds, malformed SLIM names/session IDs and invalid episode URNs
+before the RPC. SLIM submissions require source, destination and session ID. The
+`core/enforcement` wrapper preserves `Extra`. Envoy route `item_kind` accepts only `l9_message`
+or `tool_call`; the shared core derives `ioc.item.kind` from that canonical value. Existing
+`item_kind: http` configurations must be migrated explicitly; transport is not an item kind.
+SLIM's protocol-specific audit labels retain an explicit adapter mapping to the registry.
+
+Grammar validation does not authenticate a peer. AgentBridge uses operator-owned route/CF IDs;
+native ingress checks the source name and authenticated identity, and MCP checks response sources
+against the configured destination. A2A local non-MLS compatibility skips native source checks.
+Envoy resolves configured IDs by direction/path and ignores caller identity headers, but does not
+bind them to an authenticated downstream workload or validate the selected upstream cluster.
+That remaining deployment/identity binding is tracked by `-3af`; negative header tests alone do
+not establish it. See [SLIM identity limits](mcp-mediation.md#limits-and-identity).
 
 ## Still open after 0011 — read as a gap list against the published v1
 

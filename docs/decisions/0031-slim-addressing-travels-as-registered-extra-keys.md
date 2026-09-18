@@ -125,6 +125,12 @@ table's vocabulary is settled and the sample corrected, tracked separately. **Th
 defect that this decision surfaced rather than caused**, and it is the kind of thing a registry is
 supposed to catch.
 
+> **Implementation update — 2026-09-18:** The `slj` gap described above is resolved:
+> Envoy route `item_kind` is validated as `l9_message | tool_call`, the sample uses
+> `tool_call`, and the shared core derives `ioc.item.kind` from canonical metadata.
+> Legacy `http` values are rejected and require an explicit configuration migration.
+> SLIM protocol-specific audit labels retain their explicit registered mapping.
+
 **CEs parse strings.** A CE reasoning about reach reads a name triple out of a string rather than a
 structured message, and gets no compile-time help. The grammar is stated once in the registry so that
 every CE parses it the same way; this is a real cost of route (a) and the main thing route (b) buys

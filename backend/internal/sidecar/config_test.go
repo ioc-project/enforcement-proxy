@@ -1,6 +1,7 @@
 package sidecar
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -8,6 +9,19 @@ import (
 
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/mediation"
 )
+
+func TestRouteItemKindVocabulary(t *testing.T) {
+	for _, kind := range []string{"tool_call", "l9_message", "http", "mcp.tool_call", "", "unknown"} {
+		t.Run(kind, func(t *testing.T) {
+			spec := fmt.Sprintf(`mediation: { inbound: { routes: [{ path: /call, mas_id: mas, source_agent_id: source, destination_agent_id: destination, protocol: http, item_kind: %q, operating_model: black-box }] } }`, kind)
+			_, err := ReadRouteTable(writeSidecarSpec(t, spec), "inbound")
+			valid := kind == "tool_call" || kind == "l9_message"
+			if (err == nil) != valid {
+				t.Fatalf("kind=%q err=%v", kind, err)
+			}
+		})
+	}
+}
 
 func TestReadRouteTableSelectsOnlyRequestedDirection(t *testing.T) {
 	path := writeSidecarSpec(t, `
@@ -19,7 +33,7 @@ mediation:
         source_agent_id: source
         destination_agent_id: destination
         protocol: http
-        item_kind: http
+        item_kind: tool_call
         operating_model: black-box
   outbound:
     routes:
@@ -28,7 +42,7 @@ mediation:
         source_agent_id: source
         destination_agent_id: destination
         protocol: http
-        item_kind: http
+        item_kind: tool_call
         operating_model: black-box
 `)
 	cfg, err := ReadRouteTable(path, "outbound")
@@ -51,7 +65,7 @@ func TestReadRouteTableRejectsMissingInvalidAndDuplicateRoutes(t *testing.T) {
 	for _, spec := range []string{
 		`not: [valid`,
 		`mediation: { inbound: { routes: [{ path: invalid }] } }`,
-		`mediation: { inbound: { routes: [{ path: /same, mas_id: mas, source_agent_id: source, destination_agent_id: destination, protocol: http, item_kind: http, operating_model: black-box }, { path: /same, mas_id: mas, source_agent_id: source, destination_agent_id: destination, protocol: http, item_kind: http, operating_model: black-box }] } }`,
+		`mediation: { inbound: { routes: [{ path: /same, mas_id: mas, source_agent_id: source, destination_agent_id: destination, protocol: http, item_kind: tool_call, operating_model: black-box }, { path: /same, mas_id: mas, source_agent_id: source, destination_agent_id: destination, protocol: http, item_kind: tool_call, operating_model: black-box }] } }`,
 	} {
 		if _, err := ReadRouteTable(writeSidecarSpec(t, spec), "inbound"); err == nil {
 			t.Fatalf("expected invalid spec to fail: %s", spec)

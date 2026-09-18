@@ -52,5 +52,5 @@ Its tests are separate from A2A; group semantics still require separate proof. T
 ## Not yet specified
 
 CF-agreed content/item identity and input ordering; production deadline/SLO; supervisor block form;
-complete metadata validation; production evidence-loss tolerance. The published request is usable
+authenticated HTTP peer/route binding; production evidence-loss tolerance. The published request is usable
 for adapter development today. Use generated CF types, not invented replacement stubs of its schema.

@@ -49,6 +49,11 @@ func (m Metadata) enforcementExtra() map[string]string {
 	if m.Transport != "" {
 		extra[cf.KeyTransport] = m.Transport
 	}
+	// Canonical route kinds also describe the CF item. Protocol-specific audit
+	// labels (a2a.message, mcp.tool_call) keep their adapter's explicit mapping.
+	if m.ItemKind == cf.ItemKindL9Message || m.ItemKind == cf.ItemKindToolCall {
+		extra[cf.KeyItemKind] = m.ItemKind
+	}
 	if len(extra) == 0 {
 		return nil
 	}
