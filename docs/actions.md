@@ -11,7 +11,6 @@ This is local exported work state, not live remote state or runtime verification
 |---|---|---|---|---|---|
 | `02j.4` | [Discussion] Terminating MLS at the enforcement domain — confidentiality trade | open | P1 | jdiaconu | 2026-09-25 |
 | `02j.9` | Oct 20 integration-profile demo — qualify the existing A2A/SLIM harness | open | P1 | copasseron | 2026-10-20 |
-| `06w.1` | Complete AuditRecord schema acceptance and future TraceItem mapping | open | P1 | rafaelsi | 2026-10-30 |
 | `2ex` | Agree workspace_id and mas_id at the IoC portfolio level, not per-contract | open | P1 | jdiaconu | — |
 | `2my.3` | Item-level correlation key for the reference-only submit (trace_id is not enough) | open | P1 | rafaelsi | — |
 | `2my.4` | Ingestion ordering: a reference-only submit needs content ingested before CF is called | open | P1 | rafaelsi | — |
@@ -28,6 +27,7 @@ This is local exported work state, not live remote state or runtime verification
 | `2my.8` | Lift the modify/inject deferral: specify and implement the content-bearing dispositions | open | P2 | rafaelsi | — |
 | `3sm.1` | Proxy admin & configuration surface | open | P2 | rafaelsi | 2026-12-15 |
 | `3sm.2` | Observability console — dispositions and traces | open | P2 | rafaelsi | 2026-12-15 |
+| `3sm.3` | Define Explorer evidence API and operator workflow | open | P2 | Rafael Silva (rafaelsi) | — |
 | `4t7` | Decide whether to ask CF for a GetInfo RPC — it does not exist on the shipped Enforcement service | open | P2 | rafaelsi | — |
 | `58t.1` | Demo MAS scenario with a shared intent and an intentional misalignment | open | P2 | jdiaconu | — |
 | `58t.2` | Qualify the AgentBridge reference demo data path | open | P2 | copasseron | — |
@@ -55,7 +55,6 @@ This is local exported work state, not live remote state or runtime verification
 | 58t.7 | M8 — Two-flavor December prototype and enforcement demo | qmp.2, 58t.5, 9xf.3, 02j.1 |
 | qmp.2 | M4 — Apply allow and block on a live L9 interaction | 2my.1 |
 | 02j.8 | Hosted AgentBridge mode — mediate in-process inside AGNTCY's agentbridge | 8gt |
-| 3sm.3 | Define Explorer evidence API and operator workflow | 06w.1 |
 | 58t.4 | Decision dashboard over audit evidence | 58t.2 |
 | 58t.5 | Demo script & narrative (happy path allowed, misaligned action blocked) | 58t.4, 58t.2, 58t.3, 58t.1 |
 | gxf | DISAGREEMENT: does Cilium mediate, or only observe? | edg.1 |

@@ -7,7 +7,7 @@ This is local exported work state, not live remote state or runtime verification
 
 ## Summary
 
-66 active, 14 blocked, 10 deferred and 89 closed records.
+64 active, 13 blocked, 10 deferred and 91 closed records.
 
 Accepted ADR 0035 sets December 15 delivery to AgentBridge and Kubernetes/Envoy via explicit manifests; supervisor and automatic injection are deferred. Implementation and validation evidence live in [architecture](architecture.md#progress-against-architecture). Content-aware enforcement requires the unresolved CF item/input agreement; basic adapter development can continue. See [team assignments](team-assignments.md#agentbridge-collaboration-with-the-core-team) for AgentBridge delivery, shared-core/security and contract/audit responsibilities.
 
@@ -23,7 +23,6 @@ Accepted ADR 0035 sets December 15 delivery to AgentBridge and Kubernetes/Envoy 
 |---|---|---|---|---|---|
 | `02j.4` | [Discussion] Terminating MLS at the enforcement domain — confidentiality trade | open | P1 | jdiaconu | 2026-09-25 |
 | `02j.9` | Oct 20 integration-profile demo — qualify the existing A2A/SLIM harness | open | P1 | copasseron | 2026-10-20 |
-| `06w.1` | Complete AuditRecord schema acceptance and future TraceItem mapping | open | P1 | rafaelsi | 2026-10-30 |
 | `2ex` | Agree workspace_id and mas_id at the IoC portfolio level, not per-contract | open | P1 | jdiaconu | — |
 | `2my.3` | Item-level correlation key for the reference-only submit (trace_id is not enough) | open | P1 | rafaelsi | — |
 | `2my.4` | Ingestion ordering: a reference-only submit needs content ingested before CF is called | open | P1 | rafaelsi | — |
@@ -39,13 +38,13 @@ Accepted ADR 0035 sets December 15 delivery to AgentBridge and Kubernetes/Envoy 
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
+| `06w` | Request logging and best-effort audit | closed | P1 | rafaelsi | 2026-10-30 |
+| `06w.1` | Complete AuditRecord schema acceptance and future TraceItem mapping | closed | P1 | rafaelsi | 2026-10-30 |
 | `ypu` | Do not mark Envoy local reset or timeout replies as completed upstream responses | closed | P2 | — | — |
 | `t9w` | Allow filtering audit records with unspecified returned disposition | closed | P2 | — | — |
 | `z1x` | Honor cancellation and release native resources in local A2A compatibility server | closed | P2 | — | — |
 | `e90` | Refresh dated ADR validation clarification and AgentBridge isolation evidence notes | closed | P3 | — | — |
 | `93s` | Fix Envoy peer-binding integration on clean GitHub runners | closed | P1 | — | — |
 | `8l8` | Respect CF deadline and cancellation while waiting for initial connection | closed | P1 | — | — |
-| `ukb` | Verify remaining CI integration coverage and document fork limitations | closed | P1 | — | — |
-| `8pu` | Verify shared Go mediation semantics across adapters | closed | P1 | jdiaconu | — |
 
 See [actions](actions.md), [issues](issues.md), [discussions](discussions.md) and [decision log](decision-log.md).

@@ -34,7 +34,6 @@ also includes its explicitly selected delivery tasks. Use `assignee`, not the re
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
 | `02j` | AgentBridge flavor (SLIM mediation endpoint) | open | P1 | copasseron | 2026-12-15 |
-| `06w` | Request logging and best-effort audit | open | P1 | rafaelsi | 2026-10-30 |
 | `2my` | Cognition Engine integration | open | P1 | jdiaconu | 2026-09-11 |
 | `9xf` | Kubernetes deployment foundation and later operator | open | P1 | copasseron | 2026-10-16 |
 | `edg` | Cilium flavor | open | P1 | jdiaconu | 2027-01-29 |
@@ -83,6 +82,7 @@ injection do not gate December; injection follows validated manifests. Full trac
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
+| `06w` | Request logging and best-effort audit | closed | P1 | rafaelsi | 2026-10-30 |
 | `4cp` | Docs & charter realignment to the GATS architecture | closed | P1 | — | 2026-07-31 |
 
 ## How To Regenerate
