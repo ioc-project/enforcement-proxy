@@ -68,11 +68,23 @@ func FromProto(r *api.AuditRecord) (req.Record, error) {
 			return req.Record{}, errors.New("injected_forms[" + strconv.Itoa(index) + "] require fabric origin and attestation")
 		}
 	}
-	if r.GetReturnedDisposition() == api.DispositionAction_DISPOSITION_ACTION_ALLOW && r.GetAppliedOutcome() != api.AppliedOutcome_APPLIED_OUTCOME_ALLOWED {
-		return req.Record{}, errors.New("allow disposition requires allowed outcome")
+	// A returned CF verdict and the adapter's final application are separate
+	// evidence. A local veto or teardown may prevent an allowed invocation.
+	localStop := r.GetDegradationReason() == "local_validation" || r.GetDegradationReason() == "canceled_before_upstream"
+	if localStop && (r.GetAppliedOutcome() != api.AppliedOutcome_APPLIED_OUTCOME_DEGRADED || r.GetUpstreamInvocation() != api.UpstreamInvocationState_UPSTREAM_INVOCATION_STATE_NOT_CALLED || (r.GetReturnedDisposition() != api.DispositionAction_DISPOSITION_ACTION_ALLOW && r.GetReturnedDisposition() != api.DispositionAction_DISPOSITION_ACTION_UNSPECIFIED)) {
+		return req.Record{}, errors.New("local rejection or cancellation requires degraded outcome, no upstream invocation and allow or unspecified disposition")
 	}
-	if r.GetReturnedDisposition() == api.DispositionAction_DISPOSITION_ACTION_ALLOW && r.GetUpstreamInvocation() == api.UpstreamInvocationState_UPSTREAM_INVOCATION_STATE_NOT_CALLED {
-		return req.Record{}, errors.New("allow records must declare upstream_invocation as attempted or completed")
+	if r.GetReturnedDisposition() == api.DispositionAction_DISPOSITION_ACTION_ALLOW && r.GetAppliedOutcome() != api.AppliedOutcome_APPLIED_OUTCOME_ALLOWED && !localStop {
+		return req.Record{}, errors.New("allow disposition requires allowed outcome or explicit local rejection or cancellation")
+	}
+	if r.GetAppliedOutcome() == api.AppliedOutcome_APPLIED_OUTCOME_ALLOWED && r.GetUpstreamInvocation() == api.UpstreamInvocationState_UPSTREAM_INVOCATION_STATE_NOT_CALLED {
+		return req.Record{}, errors.New("allowed records must declare upstream_invocation as attempted or completed")
+	}
+	if r.GetAppliedOutcome() == api.AppliedOutcome_APPLIED_OUTCOME_BLOCKED && r.GetReturnedDisposition() != api.DispositionAction_DISPOSITION_ACTION_BLOCK {
+		return req.Record{}, errors.New("blocked outcome requires block disposition")
+	}
+	if r.GetAppliedOutcome() == api.AppliedOutcome_APPLIED_OUTCOME_UNSUPPORTED && r.GetUpstreamInvocation() != api.UpstreamInvocationState_UPSTREAM_INVOCATION_STATE_NOT_CALLED {
+		return req.Record{}, errors.New("unsupported records must declare upstream_invocation as not_called")
 	}
 	if r.GetReturnedDisposition() == api.DispositionAction_DISPOSITION_ACTION_BLOCK && r.GetAppliedOutcome() != api.AppliedOutcome_APPLIED_OUTCOME_BLOCKED {
 		return req.Record{}, errors.New("block disposition requires blocked outcome")

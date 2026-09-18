@@ -22,7 +22,7 @@ through a database driver. HTTP is read-only.
 | Applied outcome | Allowed, blocked, degraded or unsupported |
 | Upstream invocation | Not called, attempted, completed; attempted is not proof of successful execution |
 | Reason / deciding CF identity | Optional; current CF response does not supply reason or deciding-CE identity |
-| Degradation reason | Static posture plus classified CF error trigger |
+| Degradation reason | Static posture plus classified CF error trigger, or final local rejection/cancellation |
 | Modified/injected forms | Schema slots for deferred semantics; current mediation does not populate them |
 
 ## Requirements
@@ -38,13 +38,29 @@ Capture is bounded and redacted. `OriginalBodyBytes`, `Truncated` and `Redacted`
 evidence. When the observed body was cut before complete capture, the implementation retains
 metadata only rather than risk persisting a partial secret. Empty bytes do not necessarily mean the
 original message was empty. Do not claim full forensic reconstruction from truncated/redacted data.
-For allow, the original is forwarded; there is no separate populated applied-form field. For block,
+When an allow is applied, the original is forwarded; there is no separate populated applied-form field. For block,
 there is no upstream applied form. Never fabricate a CE reason, attestation or identity.
+
+The returned CF disposition is preserved independently of the final adapter outcome. A CF `allow`
+does not prove that forwarding occurred: Envoy rechecks peer binding after CF, and every adapter
+can observe cancellation or teardown before invoking upstream. Those final records retain `allow`,
+use `degraded` with `local_validation` or `canceled_before_upstream`, and declare `not_called`.
+Cancellation before a fail-open invocation likewise uses `canceled_before_upstream`, with an
+unspecified CF disposition; the final cancellation reason replaces the provisional CF-error reason.
+A cancellation after invocation does not erase `attempted` evidence. Envoy continuation records an
+attempt; only a transport-confirmed upstream response establishes `completed`.
+
+The controller accepts these explicit local-stop combinations only with `degraded`, `not_called`
+and an allow or unspecified disposition. An `allowed` record requires attempted/completed upstream;
+`blocked` requires a CF block and no invocation; `unsupported` cannot claim an upstream invocation.
+An arbitrary degradation reason cannot turn a returned allow into an accepted local-stop record.
 
 Example semantic records (abbreviated domain values, not literal protobuf JSON):
 
 ```json
 {"returned_disposition":"allow","applied_outcome":"allowed","upstream_invocation":"completed"}
+{"returned_disposition":"allow","applied_outcome":"degraded","upstream_invocation":"not_called","degradation_reason":"local_validation"}
+{"returned_disposition":"allow","applied_outcome":"degraded","upstream_invocation":"not_called","degradation_reason":"canceled_before_upstream"}
 {"returned_disposition":"block","applied_outcome":"blocked","upstream_invocation":"not_called"}
 {"returned_disposition":"unspecified","applied_outcome":"degraded","upstream_invocation":"not_called","degradation_reason":"posture=fail_closed trigger=cf_unreachable"}
 ```
@@ -67,3 +83,10 @@ a current service dependency. Capture privacy and event timing must agree across
 Records describe mediated items only. No record for bypassed or sandbox-contained traffic proves
 neither absence of traffic nor enforcement. Acceptance tests count upstream invocations independently
 and verify expected final records with zero observed journal loss in the controlled test.
+
+Adapter regression tests in `backend/internal/envoy`, `backend/internal/agentbridge/a2a` and
+`backend/internal/agentbridge/mcp` pass produced final records through the asynchronous journal and
+real controller append RPC into an in-memory persistence fixture. They independently count adapter
+forwarding calls and cover allow, block, fail-open, fail-closed and cancellation; Envoy also covers
+a changed peer and teardown after CF. This proves serialization and controller acceptance without
+claiming PostgreSQL persistence or live Envoy/SLIM runtime coverage.

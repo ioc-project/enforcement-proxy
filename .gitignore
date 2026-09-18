@@ -14,3 +14,6 @@ deployments/compose/enforcement-proxy-runtime/sidecar-spec.yaml
 # Envoy Go filter build artifacts
 *.so
 *.h
+
+# Disposable integration evidence (uploaded by CI).
+/integration-results/

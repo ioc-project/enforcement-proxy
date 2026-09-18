@@ -12,6 +12,7 @@ import (
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/agentbridge"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/mediation"
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/testutil/auditpipeline"
 	cf "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/cfenforcement"
 )
 
@@ -285,5 +286,67 @@ func TestTraceResolutionFailurePreventsMediation(t *testing.T) {
 	_, _, err := drain(t, e, context.Background(), execution())
 	if err == nil || len(s.records) != 0 {
 		t.Fatalf("err=%v records=%v", err, s.records)
+	}
+}
+
+func TestA2AFinalEvidenceThroughController(t *testing.T) {
+	for _, mode := range []string{"allow", "block", "fail_open", "fail_closed", "cancel_allow", "cancel_fail_open"} {
+		t.Run(mode, func(t *testing.T) {
+			pipeline := auditpipeline.New(t)
+			e := executor(&memoryStore{})
+			e.Mediation.Store = pipeline.Journal
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			action := req.ActionAllow
+			outcome := req.OutcomeAllowed
+			upstream := req.UpstreamCompleted
+			calls := 0
+			wantCalls := 1
+			if mode == "block" {
+				action = req.ActionBlock
+				outcome = req.OutcomeBlocked
+				upstream = req.UpstreamNotCalled
+				wantCalls = 0
+			}
+			if mode == "fail_open" || mode == "fail_closed" || mode == "cancel_fail_open" {
+				action = req.ActionUnspecified
+				outcome = req.OutcomeDegraded
+				e.Mediation.FailurePosture = mediation.FailOpen
+			}
+			if mode == "fail_closed" {
+				e.Mediation.FailurePosture = mediation.FailClosed
+				upstream = req.UpstreamNotCalled
+				wantCalls = 0
+			}
+			if mode == "cancel_allow" || mode == "cancel_fail_open" {
+				outcome = req.OutcomeDegraded
+				upstream = req.UpstreamNotCalled
+				wantCalls = 0
+			}
+			e.Mediation.CF = cfFunc(func(context.Context, cf.Request) (req.Action, error) {
+				if mode == "cancel_allow" || mode == "cancel_fail_open" {
+					cancel()
+				}
+				if action == req.ActionUnspecified {
+					return action, errors.New("CF offline")
+				}
+				return action, nil
+			})
+			e.Sender = senderFunc(func(context.Context, *a2a.SendMessageRequest) (a2a.SendMessageResult, error) {
+				calls++
+				return a2a.NewMessage(a2a.MessageRoleAgent), nil
+			})
+			_, _, err := drain(t, e, ctx, execution())
+			if err != nil || calls != wantCalls {
+				t.Fatalf("calls=%d want=%d err=%v", calls, wantCalls, err)
+			}
+			r := pipeline.Record(t)
+			if r.ReturnedDisposition != action || r.AppliedOutcome != outcome || r.UpstreamInvocation != upstream {
+				t.Fatalf("record=%+v", r)
+			}
+			if (mode == "cancel_allow" || mode == "cancel_fail_open") && r.DegradationReason != "canceled_before_upstream" {
+				t.Fatalf("reason=%s", r.DegradationReason)
+			}
+		})
 	}
 }

@@ -9,7 +9,7 @@ build:
 test:
 	cd $(BACKEND) && go test ./...
 	python3 scripts/test_dev_commands.py
-	python3 -m unittest tests/test_ci_workflow.py
+	python3 -m unittest tests/test_ci_workflow.py tests/test_envoy_composition_e2e.py
 
 proto-generate:
 	bash scripts/proto-generate.sh
@@ -59,3 +59,18 @@ agentbridge-image:
 agentbridge-image-test:
 	@test -n "$$GITHUB_TOKEN" || { echo "export GITHUB_TOKEN with read access to the private CF module" >&2; exit 2; }
 	docker build --secret id=github_token,env=GITHUB_TOKEN --target test -f deployments/docker/Dockerfile.ioc-agentbridge .
+
+# Requires Docker and private-module credentials; no required suite may skip.
+.PHONY: integration-images integration-test integration-cf
+integration-images:
+	@test -n "$$GITHUB_TOKEN" || { echo "export GITHUB_TOKEN with private CF module read access" >&2; exit 2; }
+	docker build --secret id=github_token,env=GITHUB_TOKEN -f deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar -t ioc-integration-sidecar:dev .
+	docker build --secret id=github_token,env=GITHUB_TOKEN --target build -f deployments/docker/Dockerfile.ioc-agentbridge -t ioc-integration-native:dev .
+	docker build -f scripts/integration/Dockerfile.mcp -t ioc-integration-mcp:dev .
+
+integration-test:
+	python3 scripts/run_integration.py all
+	python3 scripts/integration/composed_envoy_e2e.py
+
+integration-cf:
+	python3 scripts/run_integration.py live-cf

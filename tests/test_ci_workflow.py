@@ -49,7 +49,7 @@ class CIWorkflowTest(unittest.TestCase):
             self.assertIn("push: false", step)
             self.assertIn("secrets: github_token=${{ steps.cfn-token.outputs.token }}", step)
         self.assertIn("if: github.event_name == 'push' && github.ref == 'refs/heads/main'", publish)
-        self.assertIn("needs: [lint, test, proto, wasm, docker-build]", publish)
+        self.assertIn("needs: [lint, test, proto, wasm, docker-build, integration]", publish)
         self.assertNotIn("if: always()", publish)
         release = publish.split("- name: Publish AgentBridge image", 1)[1]
         self.assertIn("file: deployments/docker/Dockerfile.ioc-agentbridge", release)
@@ -58,6 +58,66 @@ class CIWorkflowTest(unittest.TestCase):
         self.assertIn("${{ env.AGENTBRIDGE_IMAGE }}:${{ steps.metadata.outputs.date }}-${{ steps.metadata.outputs.short_sha }}", release)
         self.assertIn("${{ env.AGENTBRIDGE_IMAGE }}:latest", release)
 
+
+    def test_required_integration_and_real_cf_have_separate_gates(self):
+        root = Path(__file__).parents[1]
+        workflow = (root / ".github/workflows/ci.yml").read_text()
+        integration, rest = workflow.split("  integration:\n", 1)[1].split("  live-cf:\n", 1)
+        live, publish = rest.split("  publish:\n", 1)
+        self.assertIn("github.event.pull_request.head.repo.fork == false", integration)
+        self.assertIn("make integration-images", integration)
+        self.assertIn("make integration-test", integration)
+        self.assertNotIn("continue-on-error", integration)
+        self.assertIn("actions/upload-artifact@v4", integration)
+        self.assertIn("github.event_name == 'workflow_dispatch' && inputs.run_live_cf", live)
+        self.assertIn("environment: integration-cf", live)
+        self.assertIn("make integration-cf", live)
+        self.assertIn("secrets.TEST_CF_ENFORCEMENT_ADDRESS", live)
+        self.assertNotIn("ALLOW_PLAINTEXT", live)
+        self.assertIn("docker-build, integration]", publish)
+        self.assertNotIn("live-cf]", publish)
+
+    def test_required_test_evidence_rejects_skips_missing_and_failures(self):
+        import importlib.util
+        root = Path(__file__).parents[1]
+        spec = importlib.util.spec_from_file_location("run_integration", root / "scripts/run_integration.py")
+        runner = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(runner)
+        runner.require_pass([{"Test": "Required", "Action": "pass"}], "Required")
+        runner.require_pass([{"Test": "Required/child", "Action": "pass"},
+                             {"Test": "Required", "Action": "pass"},
+                             {"Test": "RequiredOther/child", "Action": "skip"}], "Required")
+        for events in ([], [{"Test": "Other", "Action": "pass"}],
+                       [{"Test": "Required", "Action": "skip"}],
+                       [{"Test": "Required", "Action": "fail"}],
+                       [{"Test": "Required/child", "Action": "skip"}, {"Test": "Required", "Action": "pass"}],
+                       [{"Test": "Required/child/nested", "Action": "fail"}, {"Test": "Required", "Action": "pass"}],
+                       [{"Test": "Required", "Action": "pass"}, {"Test": "Required", "Action": "skip"}]):
+            with self.subTest(events=events), self.assertRaises(RuntimeError):
+                runner.require_pass(events, "Required")
+
+    def test_failed_container_start_is_still_removed(self):
+        import importlib.util
+        import subprocess
+        import tempfile
+        from unittest.mock import patch
+
+        root = Path(__file__).parents[1]
+        spec = importlib.util.spec_from_file_location("run_integration", root / "scripts/run_integration.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        with tempfile.TemporaryDirectory() as directory:
+            runner = module.Runner(Path(directory))
+            name = runner.prefix + "-failed"
+            # Docker can create the container then fail to start it (e.g. port conflict).
+            with patch.object(runner, "docker", side_effect=subprocess.CalledProcessError(125, "docker run")):
+                with self.assertRaises(subprocess.CalledProcessError):
+                    runner.container("failed", "fixture:image")
+            logs = subprocess.CompletedProcess([], 0, stdout="startup diagnostics", stderr="")
+            with patch.object(module.subprocess, "run", return_value=logs) as run:
+                runner.close()
+            run.assert_any_call(["docker", "rm", "-f", "-v", name], capture_output=True)
+            self.assertEqual((Path(directory) / (name + ".log")).read_text(), "startup diagnostics")
 
 if __name__ == "__main__":
     unittest.main()

@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/generate_docs.py -->
 
-Export snapshot: **2026-09-18T11:16:26Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-09-18T12:27:26Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Ready Work
@@ -18,12 +18,9 @@ This is local exported work state, not live remote state or runtime verification
 | `2my.5` | Reserve room for modify/inject in ioc.cf.enforcement.v1 so adding them later is non-breaking | open | P1 | rafaelsi | — |
 | `2my.6` | Set the Enforcement call timeout from CF's aggregate verdict latency (CASA is an input) | open | P1 | jdiaconu | — |
 | `8gt` | RISK: SLIM pulled into December rests on AGNTCY, with no engagement opened | open | P1 | copasseron | 2026-09-25 |
-| `8pu` | Verify shared Go mediation semantics across adapters | open | P1 | jdiaconu | — |
 | `9fx` | RISK: modify/inject correctness has no analogue in an allow/block design | open | P1 | jdiaconu | — |
 | `9xf.3` | Package and validate explicit Kubernetes/Envoy manifests | open | P1 | copasseron | 2026-10-16 |
 | `bpj` | RISK: latency on the live conversation path | open | P1 | jdiaconu | — |
-| `jgp` | Publish and verify recovered Beads state across checkouts | open | P1 | — | — |
-| `ukb` | Verify remaining CI integration coverage and document fork limitations | open | P1 | — | — |
 | `xw9` | Sync with Pavan: how the proxy observes trace_id to coordinate spans | open | P1 | jdiaconu | — |
 | `02j.2` | SLIM group-channel hub + moderator-based admission control | open | P2 | copasseron | 2027-01-29 |
 | `02j.7` | Optional containment layer beside the AgentBridge (SHADI shadi_sandbox) | open | P2 | copasseron | 2027-01-29 |
@@ -38,7 +35,6 @@ This is local exported work state, not live remote state or runtime verification
 | `edg.1` | M7 — Cilium flavor spike | open | P2 | jdiaconu | 2027-01-15 |
 | `evl` | Locate or commit specs/architecture.pptx - cited as source of truth but absent | open | P2 | jdiaconu | — |
 | `j5d` | Confirm charter KPI targets with Area leads | open | P2 | jdiaconu | — |
-| `ky1` | Accept final audit evidence when Envoy rejects a changed peer after CF allow | open | P2 | — | — |
 | `rn7` | Tell CF: merge and hand over ioc.cf.tracing.v1, or hold it with the deferred workstream | open | P2 | — | — |
 | `ses` | RISK: L9 message schema is still evolving | open | P2 | jdiaconu | — |
 | `t5u` | RISK: the AgentBridge's 'Strong' non-bypassability rests on a SLIM subscription ACL we cannot find shipped | open | P2 | copasseron | — |
@@ -46,7 +42,9 @@ This is local exported work state, not live remote state or runtime verification
 
 ## In Progress
 
-None in this snapshot.
+| ID | Work | State | Priority | Assignee | Due |
+|---|---|---|---|---|---|
+| `03c` | Isolate the SRE demo AgentBridge path against direct SLIM bypass | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 
 ## Blocked Work
 
@@ -57,6 +55,7 @@ None in this snapshot.
 | 58t.7 | M8 — Two-flavor December prototype and enforcement demo | qmp.2, 58t.5, 9xf.3, 02j.1 |
 | qmp.2 | M4 — Apply allow and block on a live L9 interaction | 2my.1 |
 | 02j.8 | Hosted AgentBridge mode — mediate in-process inside AGNTCY's agentbridge | 8gt |
+| 3sm.3 | Define Explorer evidence API and operator workflow | 06w.1 |
 | 58t.4 | Decision dashboard over audit evidence | 58t.2 |
 | 58t.5 | Demo script & narrative (happy path allowed, misaligned action blocked) | 58t.4, 58t.2, 58t.3, 58t.1 |
 | gxf | DISAGREEMENT: does Cilium mediate, or only observe? | edg.1 |

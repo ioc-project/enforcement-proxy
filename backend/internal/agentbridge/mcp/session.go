@@ -179,6 +179,8 @@ func (s *Session) Handle(parent context.Context, body []byte) (response []byte, 
 		}
 	}
 	if err := ctx.Err(); err != nil {
+		decision.Record.AppliedOutcome = req.OutcomeDegraded
+		decision.Record.DegradationReason = "canceled_before_upstream"
 		decision.Record.UpstreamInvocation = req.UpstreamNotCalled
 		return mcpError(message.ID, -32603, "request canceled before upstream invocation"), err
 	}

@@ -122,6 +122,8 @@ func (e *Executor) Execute(parent context.Context, execution *a2asrv.ExecutorCon
 			return
 		}
 		if ctx.Err() != nil {
+			decision.Record.AppliedOutcome = req.OutcomeDegraded
+			decision.Record.DegradationReason = "canceled_before_upstream"
 			decision.Record.UpstreamInvocation = req.UpstreamNotCalled
 			fail("request canceled before upstream invocation")
 			return

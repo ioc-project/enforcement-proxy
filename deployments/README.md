@@ -237,3 +237,37 @@ not inferred from payload content. The filter does not authenticate the configur
 The journal is best effort for allow and block. Expected records and zero observed drops are
 controlled-test requirements, not guarantees across crashes. Paired plaintext settings are a local
 exception; production needs configured trust roots, certificates and authorized writer identities.
+
+
+## Composed Envoy acceptance
+
+```sh
+# GITHUB_TOKEN must have read access to the pinned private CF Go module.
+python3 scripts/integration/composed_envoy_e2e.py --output integration-results/composed
+```
+
+This opt-in runner builds current-source images and starts a separate Docker network with random
+loopback ports, Envoy contrib 1.38.0, the Go filter, Rust Proxy-Wasm extension, the actual controller
+journal RPC and a disposable PostgreSQL 17 database. It does not join or change an existing runtime.
+The local plaintext peer/journal exceptions are explicit. Containers, temporary mounts and network
+are removed even if an assertion fails; container logs remain in the output directory.
+
+The CF endpoint is a **test fixture implementing the pinned published CF Go contract**, with
+configured allow/block and gRPC `Unavailable` responses. It does not run production CF, CEs,
+policy orchestration or context evaluation. Acceptance checks:
+
+- Inbound and outbound allow each reach the separately counted upstream once with a Rust-injected
+  traceparent; both listeners increment the Wasm injection metric.
+- CF block and fail-closed CF outage return 403 with zero additional upstream invocations.
+- The four calls yield exactly four distinct final records through controller RPC and PostgreSQL,
+  with expected references, route, disposition, applied outcome, upstream state and degradation
+  reason. There is no fabricated CF identity/reason.
+- Envoy's journal drop and delivery-failure counters remain zero, and queue depth is zero after
+  delivery. A quiescence observation rechecks counts and records for late calls or duplicates.
+
+`evidence.json` records image IDs, independent counters, per-case HTTP latency and journal metrics;
+`records.json` and `envoy-stats.json` retain the controlled-run evidence. Each latency is one observed
+HTTP round trip, not a percentile, benchmark or agreed production SLO. Zero observed loss in this
+small controlled run does not strengthen the journal's best-effort durability contract. Production
+CF/CE behavior, workload mTLS, crash loss and Kubernetes adoption require separate qualification.
+`--skip-build` is available for explicitly prebuilt images; it does not establish source freshness.

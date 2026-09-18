@@ -21,11 +21,12 @@ stream reassembly but still has memory, crypto, serialization, scheduling and re
 
 | Result | Apply | Current HTTP response | Evidence |
 |---|---|---|---|
-| CF allow | Forward original item | Upstream response | `allowed`, attempted/completed upstream |
+| CF allow | Forward original item while transport and peer binding remain valid | Upstream response | `allowed`, attempted/completed upstream |
 | CF block | Explicit denial, no upstream | Local 403 | `blocked`, upstream not called |
 | CF failure, fail-closed | Explicit denial, no upstream | Local 403 | `degraded`, posture and trigger; no invented CF verdict |
 | CF failure, explicit fail-open | Forward original item | Upstream response | `degraded`, posture/trigger and upstream state |
-| Local metadata or peer-binding failure | Explicit denial regardless of failure posture | Local 403 | `degraded`, `local_validation`, upstream not called |
+| Local metadata or peer-binding failure | Explicit denial regardless of failure posture | Local 403 | `degraded`, `local_validation`, upstream not called; retain CF allow if already returned |
+| Cancellation/teardown before an allowed or fail-open invocation | Do not invoke upstream or resume a destroyed transport | No upstream response | `degraded`, `canceled_before_upstream`, upstream not called; retain returned CF disposition |
 | Modify/inject/unknown | Explicit unsupported failure | Local 502 | `unsupported`; never silently treated as allow/block |
 
 SLIM requires an explicit transport-native denial; a timeout or silent non-delivery is not a block.

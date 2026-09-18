@@ -2,18 +2,20 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/generate_docs.py -->
 
-Export snapshot: **2026-09-18T11:16:26Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-09-18T12:27:26Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Summary
 
-68 active, 13 blocked, 10 deferred and 76 closed records.
+66 active, 14 blocked, 10 deferred and 83 closed records.
 
 Accepted ADR 0035 sets December 15 delivery to AgentBridge and Kubernetes/Envoy via explicit manifests; supervisor and automatic injection are deferred. Implementation and validation evidence live in [architecture](architecture.md#progress-against-architecture). Content-aware enforcement requires the unresolved CF item/input agreement; basic adapter development can continue. See [team assignments](team-assignments.md#agentbridge-collaboration-with-the-core-team) for AgentBridge delivery, shared-core/security and contract/audit responsibilities.
 
 ## In Progress
 
-None in this snapshot.
+| ID | Work | State | Priority | Assignee | Due |
+|---|---|---|---|---|---|
+| `03c` | Isolate the SRE demo AgentBridge path against direct SLIM bypass | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 
 ## Ready P1 Work
 
@@ -28,25 +30,22 @@ None in this snapshot.
 | `2my.5` | Reserve room for modify/inject in ioc.cf.enforcement.v1 so adding them later is non-breaking | open | P1 | rafaelsi | — |
 | `2my.6` | Set the Enforcement call timeout from CF's aggregate verdict latency (CASA is an input) | open | P1 | jdiaconu | — |
 | `8gt` | RISK: SLIM pulled into December rests on AGNTCY, with no engagement opened | open | P1 | copasseron | 2026-09-25 |
-| `8pu` | Verify shared Go mediation semantics across adapters | open | P1 | jdiaconu | — |
 | `9fx` | RISK: modify/inject correctness has no analogue in an allow/block design | open | P1 | jdiaconu | — |
 | `9xf.3` | Package and validate explicit Kubernetes/Envoy manifests | open | P1 | copasseron | 2026-10-16 |
 | `bpj` | RISK: latency on the live conversation path | open | P1 | jdiaconu | — |
-| `jgp` | Publish and verify recovered Beads state across checkouts | open | P1 | — | — |
-| `ukb` | Verify remaining CI integration coverage and document fork limitations | open | P1 | — | — |
 | `xw9` | Sync with Pavan: how the proxy observes trace_id to coordinate spans | open | P1 | jdiaconu | — |
 
 ## Recently Resolved
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
+| `ukb` | Verify remaining CI integration coverage and document fork limitations | closed | P1 | — | — |
+| `8pu` | Verify shared Go mediation semantics across adapters | closed | P1 | jdiaconu | — |
+| `ky1` | Preserve final audit evidence after local veto, cancellation or teardown | closed | P2 | — | — |
+| `jgp` | Publish and verify recovered Beads state across checkouts | closed | P1 | — | — |
 | `cnt` | Reorganize backend packages by protocol and shared responsibility | closed | P2 | — | — |
 | `iwy` | Reject local CF metadata validation errors regardless of failure posture | closed | P1 | — | — |
 | `3af` | Bind configured decision subjects to authenticated HTTP peers and routed targets | closed | P1 | rafaelsi | — |
 | `slj` | Settle the route table's item_kind vocabulary and correct the sample | closed | P2 | Rafael Silva (rafaelsi) | — |
-| `6dw` | Align current docs and AgentBridge delivery record with native MCP/SLIM | closed | P1 | Rafael Silva (rafaelsi) | — |
-| `runtime-flavors` | Select one local Compose enforcement flavor explicitly | closed | P1 | Rafael Silva (rafaelsi) | — |
-| `mcp-native` | Implement native MCP tool mediation over SLIM in AgentBridge | closed | P1 | Rafael Silva (rafaelsi) | — |
-| `yy7` | Adopt ADR 0035 and align two-flavor delivery scope | closed | P1 | jdiaconu | — |
 
 See [actions](actions.md), [issues](issues.md), [discussions](discussions.md) and [decision log](decision-log.md).

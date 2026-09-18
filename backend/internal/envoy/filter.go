@@ -202,6 +202,13 @@ func (f *HTTPFilter) mediate() {
 	f.decision = decision
 	f.decisionReady = true
 	if f.streamEnded {
+		if decision.Allow {
+			decision.Allow = false
+			decision.Record.AppliedOutcome = req.OutcomeDegraded
+			decision.Record.DegradationReason = "canceled_before_upstream"
+			decision.Record.UpstreamInvocation = req.UpstreamNotCalled
+			f.decision = decision
+		}
 		f.completed = true
 		f.decisionMu.Unlock()
 		f.recordFinal(decision.Record)

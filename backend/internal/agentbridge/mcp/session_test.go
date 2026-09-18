@@ -12,6 +12,7 @@ import (
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/agentbridge"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/mediation"
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/testutil/auditpipeline"
 	cf "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/cfenforcement"
 )
 
@@ -268,4 +269,66 @@ func (s *memoryStore) Create(c context.Context, r req.Record) error {
 	s.canceled = c.Err() != nil
 	s.records = append(s.records, r)
 	return s.err
+}
+
+func TestMCPFinalEvidenceThroughController(t *testing.T) {
+	for _, mode := range []string{"allow", "block", "fail_open", "fail_closed", "cancel_allow", "cancel_fail_open"} {
+		t.Run(mode, func(t *testing.T) {
+			pipeline := auditpipeline.New(t)
+			s := mcpSession(t, &memoryStore{})
+			s.Mediation.Store = pipeline.Journal
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			action := req.ActionAllow
+			outcome := req.OutcomeAllowed
+			upstream := req.UpstreamCompleted
+			calls := 0
+			wantCalls := 1
+			if mode == "block" {
+				action = req.ActionBlock
+				outcome = req.OutcomeBlocked
+				upstream = req.UpstreamNotCalled
+				wantCalls = 0
+			}
+			if mode == "fail_open" || mode == "fail_closed" || mode == "cancel_fail_open" {
+				action = req.ActionUnspecified
+				outcome = req.OutcomeDegraded
+				s.Mediation.FailurePosture = mediation.FailOpen
+			}
+			if mode == "fail_closed" {
+				s.Mediation.FailurePosture = mediation.FailClosed
+				upstream = req.UpstreamNotCalled
+				wantCalls = 0
+			}
+			if mode == "cancel_allow" || mode == "cancel_fail_open" {
+				outcome = req.OutcomeDegraded
+				upstream = req.UpstreamNotCalled
+				wantCalls = 0
+			}
+			s.Mediation.CF = cfFunc(func(context.Context, cf.Request) (req.Action, error) {
+				if mode == "cancel_allow" || mode == "cancel_fail_open" {
+					cancel()
+				}
+				if action == req.ActionUnspecified {
+					return action, errors.New("CF offline")
+				}
+				return action, nil
+			})
+			s.Peer = mcpExchangeFunc(func(context.Context, []byte, bool) ([]byte, error) {
+				calls++
+				return []byte(`{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"ok"}]}}`), nil
+			})
+			_, _ = s.Handle(ctx, []byte(`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"echo"}}`))
+			if calls != wantCalls {
+				t.Fatalf("calls=%d want=%d", calls, wantCalls)
+			}
+			r := pipeline.Record(t)
+			if r.ReturnedDisposition != action || r.AppliedOutcome != outcome || r.UpstreamInvocation != upstream {
+				t.Fatalf("record=%+v", r)
+			}
+			if (mode == "cancel_allow" || mode == "cancel_fail_open") && r.DegradationReason != "canceled_before_upstream" {
+				t.Fatalf("reason=%s", r.DegradationReason)
+			}
+		})
+	}
 }

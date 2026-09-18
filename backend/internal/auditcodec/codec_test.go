@@ -33,3 +33,31 @@ func TestRecordToProtoPreservesAppliedSemantics(t *testing.T) {
 		t.Fatalf("extra = %#v", got.GetExtra())
 	}
 }
+
+func TestFinalLifecycleEvidence(t *testing.T) {
+	for _, tt := range []struct {
+		name     string
+		action   req.Action
+		outcome  req.Outcome
+		upstream req.UpstreamState
+		reason   string
+		valid    bool
+	}{
+		{"local rejection after allow", req.ActionAllow, req.OutcomeDegraded, req.UpstreamNotCalled, "local_validation", true},
+		{"cancellation after allow", req.ActionAllow, req.OutcomeDegraded, req.UpstreamNotCalled, "canceled_before_upstream", true},
+		{"unexplained allow without forwarding", req.ActionAllow, req.OutcomeAllowed, req.UpstreamNotCalled, "", false},
+		{"arbitrary degraded allow", req.ActionAllow, req.OutcomeDegraded, req.UpstreamNotCalled, "anything", false},
+		{"local rejection forwarded", req.ActionAllow, req.OutcomeDegraded, req.UpstreamAttempted, "local_validation", false},
+		{"cancellation completed", req.ActionUnspecified, req.OutcomeDegraded, req.UpstreamCompleted, "canceled_before_upstream", false},
+		{"unsupported forwarded", req.ActionModify, req.OutcomeUnsupported, req.UpstreamAttempted, "", false},
+		{"blocked without block", req.ActionModify, req.OutcomeBlocked, req.UpstreamNotCalled, "", false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			record := req.Record{ID: "c013e2dc-68ce-48ce-b85a-a23e91ac7e48", RecordedAt: time.Now(), TraceID: "trace", ReturnedDisposition: tt.action, AppliedOutcome: tt.outcome, UpstreamInvocation: tt.upstream, DegradationReason: tt.reason}
+			_, err := FromProto(ToProto(record))
+			if (err == nil) != tt.valid {
+				t.Fatalf("valid=%v err=%v", tt.valid, err)
+			}
+		})
+	}
+}

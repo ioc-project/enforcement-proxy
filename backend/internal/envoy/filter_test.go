@@ -9,6 +9,7 @@ import (
 
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/mediation"
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/testutil/auditpipeline"
 	cf "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/cfenforcement"
 )
 
@@ -457,5 +458,89 @@ func TestAbortedUpstreamRecordsAllowedAttempt(t *testing.T) {
 	defer audit.mu.Unlock()
 	if len(audit.records) != 1 || audit.records[0].AppliedOutcome != req.OutcomeAllowed || audit.records[0].UpstreamInvocation != req.UpstreamAttempted {
 		t.Fatalf("records=%#v", audit.records)
+	}
+}
+
+type finalCF func(context.Context, cf.Request) (req.Action, error)
+
+func (f finalCF) GetDisposition(c context.Context, r cf.Request) (req.Action, error) { return f(c, r) }
+func (finalCF) Close() error                                                         { return nil }
+
+func TestEnvoyFinalEvidenceThroughController(t *testing.T) {
+	for _, mode := range []string{"allow", "block", "fail_open", "fail_closed", "peer_changed", "destroy_allow", "destroy_fail_open"} {
+		t.Run(mode, func(t *testing.T) {
+			pipeline := auditpipeline.New(t)
+			cb := callbacks{result: make(chan int, 2)}
+			var callbacksImpl Callbacks = cb
+			if mode == "peer_changed" {
+				callbacksImpl = &changingPeerCallbacks{callbacks: cb}
+			}
+			action := req.ActionAllow
+			outcome := req.OutcomeAllowed
+			upstream := req.UpstreamCompleted
+			posture := mediation.FailClosed
+			if mode == "block" {
+				action = req.ActionBlock
+				outcome = req.OutcomeBlocked
+				upstream = req.UpstreamNotCalled
+			}
+			if mode == "fail_open" || mode == "fail_closed" || mode == "destroy_fail_open" {
+				action = req.ActionUnspecified
+				outcome = req.OutcomeDegraded
+				posture = mediation.FailOpen
+			}
+			if mode == "fail_closed" {
+				posture = mediation.FailClosed
+				upstream = req.UpstreamNotCalled
+			}
+			if mode == "peer_changed" || mode == "destroy_allow" || mode == "destroy_fail_open" {
+				outcome = req.OutcomeDegraded
+				upstream = req.UpstreamNotCalled
+			}
+			var f *HTTPFilter
+			client := finalCF(func(context.Context, cf.Request) (req.Action, error) {
+				if mode == "destroy_allow" || mode == "destroy_fail_open" {
+					f.OnDestroy()
+				}
+				if action == req.ActionUnspecified {
+					return action, errors.New("CF offline")
+				}
+				return action, nil
+			})
+			f = NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: client, Store: pipeline.Journal, FailurePosture: posture}}, callbacksImpl)
+			f.DecodeHeaders(headers{":path": "/v1/chat"}, true)
+			if mode != "destroy_allow" && mode != "destroy_fail_open" {
+				select {
+				case code := <-cb.result:
+					if upstream == req.UpstreamCompleted {
+						if code != 0 {
+							t.Fatalf("reply=%d", code)
+						}
+						f.CompleteUpstreamResponse()
+					} else if code != 403 {
+						t.Fatalf("denied request continued: reply=%d", code)
+					}
+				case <-time.After(time.Second):
+					t.Fatal("no transport callback")
+				}
+				f.OnStreamComplete()
+			}
+			r := pipeline.Record(t)
+			if r.ReturnedDisposition != action || r.AppliedOutcome != outcome || r.UpstreamInvocation != upstream {
+				t.Fatalf("record=%+v", r)
+			}
+			if (mode == "destroy_allow" || mode == "destroy_fail_open") && r.DegradationReason != "canceled_before_upstream" {
+				t.Fatalf("reason=%s", r.DegradationReason)
+			}
+			if mode == "peer_changed" && r.DegradationReason != "local_validation" {
+				t.Fatalf("reason=%s", r.DegradationReason)
+			}
+			f.OnDestroy()
+			select {
+			case code := <-cb.result:
+				t.Fatalf("unexpected extra/teardown callback: %d", code)
+			default:
+			}
+		})
 	}
 }

@@ -1,0 +1,15 @@
+# Local, non-MLS interoperability only; the two nodes have no inter-node route.
+tracing:
+  log_level: warn
+runtime:
+  n_cores: 2
+  thread_name: slim-integration
+  drain_timeout: 10s
+services:
+  slim/0:
+    dataplane:
+      servers:
+        - endpoint: "0.0.0.0:46357"
+          tls:
+            insecure: true
+      clients: []

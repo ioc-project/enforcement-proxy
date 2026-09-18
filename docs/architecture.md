@@ -157,7 +157,7 @@ Unscheduled cooperative target. It is not a current quickstart and supplies no b
 
 | Position | Main implementation | Current claim | Remaining proof |
 |---|---|---|---|
-| Envoy | Yes | Configured visible HTTP; allow/block and journal | Repeatable deployed E2E, Kubernetes adoption |
+| Envoy | Yes | Configured visible HTTP; allow/block and journal | Production CF/CE qualification, Kubernetes adoption |
 | AgentBridge | Yes, bounded profiles | A2A/SLIMRPC and native MCP/SLIM tools | Live release evidence, network MLS, security review |
 | Supervisor | No | Accepted design | Redirect, block form, privilege/threat model |
 | Cilium / SDK | No | Deferred targets | Design and implementation |
@@ -186,10 +186,22 @@ The written ADRs and specifications are the available local record.
 
 ## Progress against architecture
 
-Main contains the shared core, the Envoy adapter and the AgentBridge relay. CF/Postgres integration
-tests are opt-in; unit-test success, image builds and Compose validation are not live CF/SLIM/Envoy
-E2E proof. The reference demo harness is maintained separately from main, so its availability does
-not establish a merged demo or a successful deployed run.
+The shared core, Envoy adapter and AgentBridge relay have reproducible controlled integration gates
+through `make integration-test`: PostgreSQL persistence, real Envoy TLS/route binding, pinned Python
+MCP over two SLIM routing nodes, and Envoy Go + Wasm through the controller journal RPC to PostgreSQL.
+Required suites reject skipped tests. Trusted CI requires these gates before image publication;
+external fork PRs cannot run jobs that need the private CF module credential.
+
+The 2026-09-18 local composed run built current-source images and verified four exact final records,
+one upstream call per allowed request, zero upstream calls for block/CF-failure requests, and zero
+observed journal drops/failures with an empty queue. Its CF implementation is a published-contract
+test fixture. The MCP network gate uses the documented non-MLS Python profile and CF/journal doubles.
+These results do not establish production CF/CE, network MLS or Kubernetes qualification. Per-request
+latency is recorded without inferring an SLO from four samples. Reproduction and evidence artifacts
+are described in [deployment validation](../deployments/README.md) and [integration tooling](../scripts/README.md).
+
+Real CF remains a separately configured opt-in smoke test. The reference demo harness is maintained
+separately; its availability alone does not establish a successful deployed release run.
 
 ## Architectural decision records
 
