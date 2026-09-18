@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/generate_docs.py -->
 
-Export snapshot: **2026-09-18T13:27:48Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-09-18T13:42:23Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Records
@@ -44,7 +44,7 @@ This is local exported work state, not live remote state or runtime verification
 | [0033 — Content availability and item identity before enforcement](decisions/0033-content-availability-and-item-identity-before-enforcement.md) | Proposed |
 | [0034 — Demo profiles and permitted claims](decisions/0034-demo-profiles-and-permitted-claims.md) | Accepted |
 | [0035 — Delivery sequencing around proven adapters](decisions/0035-proposed-delivery-sequencing.md) | Accepted |
-| [0036 — CFN enforcement contract evolution](decisions/0036-cfn-enforcement-contract-v1.md) | Proposed |
+| [0036 — CFN enforcement contract evolution](decisions/0036-cfn-enforcement-contract-v1.md) | Accepted |
 
 ## Pending Work
 

@@ -28,9 +28,9 @@ flowchart LR
 This is the enforcement/evidence flow. No current proxy component emits content or traces into
 CF ingestion. Consequently content-aware decisions need an agreed input path; they are not proved
 by the diagram. [Proposed ADR 0033](decisions/0033-content-availability-and-item-identity-before-enforcement.md)
-records the alternatives and their required ordering. The proxy selected direct bounded input on
-2026-09-18; [proposed ADR 0036](decisions/0036-cfn-enforcement-contract-v1.md) specifies the target
-for CF agreement. The published client has not yet adopted that input.
+records the alternatives and their required ordering. [Accepted ADR 0036](decisions/0036-cfn-enforcement-contract-v1.md)
+selects direct bounded input on 2026-09-18 for CF implementation. The published client has not
+yet adopted that input.
 
 ## Two outbound contracts
 

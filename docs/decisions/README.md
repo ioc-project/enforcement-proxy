@@ -53,7 +53,7 @@ current KPI/coverage scope. 0027/0028 are historical.
 | [0033 — Content availability and item identity before enforcement](0033-content-availability-and-item-identity-before-enforcement.md) | Proposed |
 | [0034 — Demo profiles and permitted claims](0034-demo-profiles-and-permitted-claims.md) | Accepted |
 | [0035 — Delivery sequencing around proven adapters](0035-proposed-delivery-sequencing.md) | Accepted |
-| [0036 — CFN enforcement contract evolution](0036-cfn-enforcement-contract-v1.md) | Proposed |
+| [0036 — CFN enforcement contract evolution](0036-cfn-enforcement-contract-v1.md) | Accepted |
 
 ## Superseded
 

@@ -1,11 +1,11 @@
 # 0036 — CFN enforcement contract evolution
 
-**Status:** Proposed — 2026-09-18. Reconciles PR #310 with current main.
-The proxy-side choice of direct item content was approved by Rafael on 2026-09-18;
-CF acceptance and implementation are still required. The September 14 PR discussions
-clarified capability discovery; they are not approval of this new input contract.
-This proposal would amend the reference-only requirement in 0011 and adopt the
-preferred input path in [0033](0033-content-availability-and-item-identity-before-enforcement.md).
+**Status:** Accepted — 2026-09-18. Reconciles PR #310 with current main.
+Rafael accepted direct item content as the proxy-facing CFN contract target on 2026-09-18.
+CF must now publish and implement the additive protobuf and endpoint behavior. The September 14
+PR discussions clarified capability discovery; they are not evidence that the implementation has
+shipped. This decision amends the reference-only requirement in 0011 and adopts the preferred
+input path in [0033](0033-content-availability-and-item-identity-before-enforcement.md).
 It consolidates the proxy-facing contract decisions in
 [0011](0011-enforcement-submit-is-reference-only-blocking-and-proto-first.md),
 [0013](0013-allow-block-first-modify-and-inject-deferred.md), and
@@ -54,7 +54,7 @@ payload:
   trace_id
 ```
 
-The selected target adds a typed, bounded item containing immutable identity and exact decision
+The accepted contract adds a typed, bounded item containing immutable identity and exact decision
 input directly to this RPC. CFN must bind the returned decision to that item and must not substitute
 another item found through the trace. No ingestion acknowledgement or post-apply event is required
 to supply its content. CFN still obtains surrounding context and selects CEs server-side.

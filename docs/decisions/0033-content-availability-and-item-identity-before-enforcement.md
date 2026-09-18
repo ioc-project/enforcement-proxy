@@ -3,8 +3,9 @@
 **Status:** Proposed — 2026-09-17. Owner: Jean and Rafael, jointly with CF.
 **Would amend:** [0011](0011-enforcement-submit-is-reference-only-blocking-and-proto-first.md)
 and clarify [0024](0024-tracing-leaves-december-the-audit-record-is-the-evidence.md).
-Neither accepted decision is superseded until CF agreement is recorded. Tracked by `-2my.3`,
-`-2my.4` and `-2my.1`.
+[Accepted ADR 0036](0036-cfn-enforcement-contract-v1.md) selects this ADR's direct-input path;
+the pre-decision ingestion alternative remains unselected. CF implementation and publication are
+still required. Tracked by `-2my.3`, `-2my.4` and `-2my.1`.
 
 ## Context
 

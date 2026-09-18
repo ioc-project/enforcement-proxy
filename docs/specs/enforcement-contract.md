@@ -68,16 +68,16 @@ The audit record's current UUID and a trace ID do not implement that contract.
 A post-apply emit cannot satisfy a decision waiting for the same content. The earlier server-side
 buffer-and-wait proposal was incomplete without a producer that starts before the wait.
 [Proposed ADR 0033](../decisions/0033-content-availability-and-item-identity-before-enforcement.md)
-records the alternatives. Rafael selected direct bounded content in `GetDisposition` on
-2026-09-18; [proposed ADR 0036](../decisions/0036-cfn-enforcement-contract-v1.md) defines the target.
-The published baseline remains reference-only until CF adopts and implements it.
+records the alternatives. [Accepted ADR 0036](../decisions/0036-cfn-enforcement-contract-v1.md)
+selects direct bounded content in `GetDisposition` on 2026-09-18. The published baseline remains
+reference-only until CF implements and releases it.
 Do not put bodies/tool arguments into `extra`.
 
 ## Direct item input target
 
-**Proxy choice approved on 2026-09-18; proposed to CF, not shipped.** This section is the
-consumer proposal for PR #310 and Beads `2my.3`/`2my.4`. Field numbers below are proposed against
-the published baseline; CF must confirm allocation before generating and releasing its module.
+**Accepted contract on 2026-09-18; not shipped.** This section is the consumer contract for PR #310
+and Beads `2my.3`/`2my.4`. Field numbers below are the accepted additive target against the published
+baseline; CF must implement them before generating and releasing its module.
 The proxy continues consuming CF-generated types. No duplicate production proto is introduced.
 
 ### Proposed wire additions
@@ -252,9 +252,9 @@ RESOURCE_EXHAUSTED category for overload; overload is UNAVAILABLE in this profil
 
 ### Rollout and evidence required to close the agreement
 
-First obtain CF acceptance of field allocation, input mapping, limits, retention, retry guarantees
-and error categories. CF publishes the additive proto, regenerated clients and endpoint behavior;
-then the proxy updates its pinned dependency and adapters. Existing binary field numbers remain
+CF implements the accepted field allocation, input mapping, limits, retention, retry guarantees and
+error categories, then publishes the additive proto, regenerated clients and endpoint behavior. The
+proxy then updates its pinned dependency and adapters. Existing binary field numbers remain
 unchanged. New servers may explicitly support legacy metadata-only routes separately. A new
 content-required route checks GetInfo for direct-item-v1, its class and bounds before use; an old
 server returning UNIMPLEMENTED must not silently evaluate it as metadata-only. Capability loss or
@@ -272,8 +272,8 @@ Acceptance must exercise the actual proxy and CF/CE implementation:
 - Independent upstream counts show allowed execution and zero execution for rejected/blocked
   items; final journal records preserve the mediation ID, actual outcome and loss limitations.
 
-`2my.3` and `2my.4` remain open until CF agreement and wire-visible behavior are recorded. Proxy
-approval of this proposal is progress toward those criteria, not proof of provider adoption.
+`2my.3` and `2my.4` remain open until CF implementation and wire-visible behavior are recorded.
+Acceptance of this contract is not proof that the provider has adopted it.
 
 ### Reserved room for modify and inject
 
