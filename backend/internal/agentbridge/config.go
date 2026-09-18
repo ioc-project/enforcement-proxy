@@ -1,4 +1,4 @@
-// Package agentbridge adapts A2A submissions to the shared mediation core.
+// Package agentbridge adapts A2A messages and MCP tool calls to the shared core.
 package agentbridge
 
 import (
@@ -57,6 +57,7 @@ func (r Route) metadata(session string) mediation.Metadata {
 }
 
 type Config struct {
+	Protocol                                string
 	Route                                   Route
 	IngressEndpoint, EgressEndpoint         string
 	SourceSecretFile, DestinationSecretFile string
@@ -67,6 +68,13 @@ type Config struct {
 
 func ConfigFromEnv(getenv func(string) string) (Config, error) {
 	value := func(key string) string { return strings.TrimSpace(getenv(key)) }
+	protocol := value("AGENTBRIDGE_PROTOCOL")
+	if protocol == "" {
+		protocol = "a2a"
+	}
+	if protocol != "a2a" && protocol != "mcp" {
+		return Config{}, fmt.Errorf("agentbridge: AGENTBRIDGE_PROTOCOL must be a2a or mcp")
+	}
 	if value("SLIM_URL") != "" {
 		return Config{}, fmt.Errorf("agentbridge: SLIM_URL is unsupported; set SLIM_INGRESS_URL and SLIM_EGRESS_URL")
 	}
@@ -82,6 +90,7 @@ func ConfigFromEnv(getenv func(string) string) (Config, error) {
 		masID = strings.TrimSpace(string(data))
 	}
 	c := Config{
+		Protocol: protocol,
 		Route: Route{
 			MASID:                masID,
 			CFSourceAgentID:      value("CF_SOURCE_AGENT_ID"),

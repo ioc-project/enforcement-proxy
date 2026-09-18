@@ -82,7 +82,7 @@ for the core and named adapters. Rust is an Envoy-hosted traceparent extension.
 | `backend/pkg/cfenforcement` | Published CF client and registered-key allow-list |
 | `backend/internal/sidecar` | Configuration, bounded volatile journal queue and RPC delivery |
 | `backend/cmd/ioc-proxy-controller` | Schema owner, gRPC append/read and read-only HTTP BFF |
-| `backend/pkg/agentbridge`, `cmd/ioc-agentbridge` | Implemented Go AgentBridge relay, shared-core integration, image build and optional Compose profile |
+| `backend/pkg/agentbridge`, `cmd/ioc-agentbridge` | A2A/SLIMRPC runtime on main; native MCP/SLIM tools-only profile in this checkout; see [MCP evidence](specs/mcp-mediation.md) |
 | Supervisor/operator/SDK/Cilium | Targets, not implemented adapters in main |
 
 ### Six flavors, five adapter slots — and the arithmetic is deliberate
@@ -115,9 +115,9 @@ the enforcement domain sees plaintext; confidentiality is between each agent and
 The security review remains open (`-02j.4`). The demo uses caller repointing. Subscription ACLs,
 transparent name steering and bypass resistance need version-specific validation (`-t5u`, `-8gt`).
 The recorded September SLIM investigation is historical evidence, not a claim about latest upstream.
-Point-to-point A2A is the first integration profile; MCP is a separate December target requiring
-its own adapter and tests. Group channels and hosted mode remain after December. The hosted
-extension point is unverified and is not established by the relay's feasibility.
+Point-to-point A2A is the first integration profile. The separate [MCP adapter](specs/mcp-mediation.md)
+uses native JSON-RPC over SLIM with its own tools-only scope and tests. Group channels and hosted
+mode remain after December. The hosted extension point is unverified and is not established by the relay's feasibility.
 
 Optional SHADI containment restricts reach but creates no CF decision or mediation record.
 It adds no enforcement coverage. See [SLIM behavior](specs/slim-mediation.md).
@@ -155,7 +155,7 @@ Unscheduled cooperative target. It is not a current quickstart and supplies no b
 | Position | Main implementation | Current claim | Remaining proof |
 |---|---|---|---|
 | Envoy | Yes | Configured visible HTTP; allow/block and journal | Repeatable deployed E2E, Kubernetes adoption |
-| AgentBridge | Yes | Point-to-point A2A relay; allow/block and best-effort audit through the shared core | Live CF/SLIM E2E, MLS security review, MCP adapter and steering/admission proof |
+| AgentBridge | Yes, bounded profiles | A2A/SLIMRPC and native MCP/SLIM tools | Live release evidence, network MLS, security review |
 | Supervisor | No | Accepted design | Redirect, block form, privilege/threat model |
 | Cilium / SDK | No | Deferred targets | Design and implementation |
 | eBPF | No adapter | Possible supporting signal | No enforcement claim |

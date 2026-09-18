@@ -12,13 +12,13 @@ The Enforcement node of the IoC Cognition Fabric: hold an in-scope interaction, 
 - Controller-owned PostgreSQL audit store, internal gRPC append/read, read-only HTTP BFF.
 - Rust Proxy-Wasm traceparent extension, local Envoy composition, Go/container/Wasm CI.
 
-The local Compose runtime starts PostgreSQL, controller, Go/Wasm installers, Envoy and a test
-upstream. CF remains external. Start with the [runtime guide](deployments/README.md).
+The local Compose runtime selects either AgentBridge/SLIM or Envoy with its Go/Wasm installers
+and HTTP test upstream; PostgreSQL and the controller are shared. CF remains external. Start with the [runtime guide](deployments/README.md).
 
-The reusable A2A/SLIM AgentBridge relay lives in `backend/pkg/agentbridge`,
-`backend/internal/agentbridge` and `backend/cmd/ioc-agentbridge`; the reference demo harness remains
-separate. See the
-[deployment guide](deployments/README.md) for build, configuration and limits.
+The reusable A2A/SLIMRPC and native MCP/SLIM AgentBridge relay lives in `backend/pkg/agentbridge`,
+`backend/internal/agentbridge` and `backend/cmd/ioc-agentbridge`; the reference demo harness remains separate. See the
+[deployment guide](deployments/README.md) for build, configuration and limits, and the
+[MCP profile](docs/specs/mcp-mediation.md) for supported methods and separate runtime evidence.
 Supervisor, operator/injection, Cilium, SDK and frontend remain targets. No proxy emits content
 or traces to CF ingestion. HTTP route mediation does not imply L9 classification, opaque HTTPS
 visibility or non-bypassability.
@@ -41,7 +41,7 @@ make build
 make test
 make docs-beads-check
 make sidecar-build
-make enforcement-proxy-runtime-config
+RUNTIME_FLAVOR=agentbridge make enforcement-proxy-runtime-config
 ```
 
 `make build` builds the backend module; the actual Linux Envoy shared library requires the tagged

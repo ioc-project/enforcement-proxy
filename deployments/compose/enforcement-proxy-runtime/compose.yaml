@@ -1,4 +1,6 @@
 # Opt-in local enforcement runtime. CF remains an external dependency.
+# Select one adapter profile through scripts/run-enforcement-proxy-runtime.sh.
+# Without a profile only the shared PostgreSQL/controller services are selected.
 # This Compose file never starts, configures, or simulates CF.
 name: enforcement-proxy-runtime
 
@@ -46,7 +48,7 @@ services:
       - "127.0.0.1:${BFF_GRPC_PORT:-8081}:8081"
       - "127.0.0.1:${BFF_HTTP_PORT:-8082}:8082"
 
-  # One operator-configured A2A route; SLIM and CF run externally.
+  # One operator-configured A2A or MCP route; SLIM and CF run externally.
   agentbridge:
     profiles: [agentbridge]
     image: ${AGENTBRIDGE_IMAGE:-ioc-enforcement-proxy-agentbridge:dev}
@@ -61,7 +63,7 @@ services:
         condition: service_started
     environment:
       # Empty route settings are rejected by the runtime when this profile starts.
-      # Avoid required interpolation here so the default HTTP stack remains usable.
+      # Avoid required interpolation here so the Envoy profile remains usable.
       MAS_ID: ${MAS_ID:-}
       MAS_ID_FILE: ${MAS_ID_FILE:-}
       CF_SOURCE_AGENT_ID: ${CF_SOURCE_AGENT_ID:-}
@@ -73,13 +75,14 @@ services:
       SLIM_DESTINATION: ${SLIM_DESTINATION:-}
       SLIM_ALLOW_PLAINTEXT: ${SLIM_ALLOW_PLAINTEXT:-false}
       # Compose is a local integration environment. False enables the legacy
-      # SLIMRPC server used by existing demos and skips native source checks.
-      # Production defaults to true.
+      # A2A SLIMRPC server used by existing demos and skips native source checks.
+      # MCP still checks native sources. Production defaults to true.
       SLIM_REQUIRE_MLS: ${SLIM_REQUIRE_MLS:-false}
       SLIM_SOURCE_SECRET_FILE: /run/secrets/agentbridge/slim-source-secret
       SLIM_DESTINATION_SECRET_FILE: /run/secrets/agentbridge/slim-destination-secret
       AGENTBRIDGE_METRICS_ADDRESS: :9090
       AGENTBRIDGE_REQUEST_TIMEOUT: ${AGENTBRIDGE_REQUEST_TIMEOUT:-90s}
+      AGENTBRIDGE_PROTOCOL: ${AGENTBRIDGE_PROTOCOL:-a2a}
       CF_ENFORCEMENT_ADDRESS: ${CF_ENFORCEMENT_ADDRESS:?set the external CF address in the local integration env file}
       CF_ENFORCEMENT_TIMEOUT: ${CF_ENFORCEMENT_TIMEOUT:-2s}
       CF_ENFORCEMENT_ALLOW_PLAINTEXT: ${CF_ENFORCEMENT_ALLOW_PLAINTEXT:?set explicitly for the configured CF endpoint}
@@ -103,6 +106,7 @@ services:
     networks: [default, cf, slim-ingress, slim-egress]
 
   sidecar-installer:
+    profiles: [envoy]
     container_name: enforcement-proxy-runtime-sidecar-installer
     image: ${SIDECAR_IMAGE:-ioc-sidecar-core:dev}
     build:
@@ -115,6 +119,7 @@ services:
       - sidecar-plugin:/etc/sidecar/plugins
 
   traceparent-wasm-installer:
+    profiles: [envoy]
     container_name: enforcement-proxy-runtime-traceparent-wasm-installer
     image: ${TRACEPARENT_WASM_IMAGE:-ioc-traceparent-wasm:dev}
     build:
@@ -124,12 +129,14 @@ services:
       - traceparent-wasm:/etc/sidecar/wasm
 
   upstream:
+    profiles: [envoy]
     container_name: enforcement-proxy-runtime-upstream
     image: nginx:alpine
     volumes:
       - ./upstream-nginx.conf:/etc/nginx/nginx.conf:ro
 
   envoy:
+    profiles: [envoy]
     container_name: enforcement-proxy-runtime-envoy
     image: envoyproxy/envoy:contrib-v1.38.0
     restart: on-failure
@@ -169,7 +176,12 @@ services:
       - "127.0.0.1:${ENVOY_ADMIN_PORT:-19000}:19000"
     volumes:
       - ./envoy.yaml:/etc/envoy/envoy.yaml:ro
-      - ./sidecar-spec.yaml:/etc/sidecar/sidecar-spec.yaml:ro
+      - type: bind
+        source: ${SIDECAR_SPEC:-./sidecar-spec.yaml}
+        target: /etc/sidecar/sidecar-spec.yaml
+        read_only: true
+        bind:
+          create_host_path: false
       - sidecar-plugin:/etc/sidecar/plugins:ro
       - traceparent-wasm:/etc/sidecar/wasm:ro
     networks: [default, cf]

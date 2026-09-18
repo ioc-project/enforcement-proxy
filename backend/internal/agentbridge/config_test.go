@@ -11,6 +11,27 @@ import (
 func validEnv() map[string]string {
 	return map[string]string{"MAS_ID": "mas", "SLIM_SOURCE": "org/ns/source", "SLIM_BRIDGE": "org/ns/bridge", "SLIM_DESTINATION": "org/ns/destination", "SLIM_INGRESS_URL": "https://slim.example:46357", "SLIM_EGRESS_URL": "https://slim.example:46357", "SLIM_SOURCE_SECRET_FILE": "/run/secrets/source", "SLIM_DESTINATION_SECRET_FILE": "/run/secrets/destination", "CF_ENFORCEMENT_ADDRESS": "localhost:50051", "AUDIT_JOURNAL_ADDRESS": "localhost:50052", "AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL": "true", "MAX_MEDIATED_BODY_BYTES": "1048576", "AUDIT_CAPTURE_MAX_BYTES": "4096", "AUDIT_REDACT_PATTERNS": "[]"}
 }
+
+func TestProtocolSelection(t *testing.T) {
+	for _, protocol := range []string{"", "a2a", "mcp", "unknown"} {
+		env := validEnv()
+		env["AGENTBRIDGE_PROTOCOL"] = protocol
+		c, err := ConfigFromEnv(func(k string) string { return env[k] })
+		if protocol == "unknown" {
+			if err == nil {
+				t.Fatal("unknown protocol accepted")
+			}
+			continue
+		}
+		want := protocol
+		if want == "" {
+			want = "a2a"
+		}
+		if err != nil || c.Protocol != want {
+			t.Fatalf("protocol=%q config=%+v err=%v", protocol, c, err)
+		}
+	}
+}
 func TestConfigRejectsUnsafeOrIncompleteRoutes(t *testing.T) {
 	for _, tt := range []struct{ key, value string }{{"MAS_ID", ""}, {"SLIM_SOURCE", ""}, {"SLIM_SOURCE", "org/ns/a\x00b"}, {"SLIM_SOURCE", "org/ns/a\u00a0b"}, {"SLIM_BRIDGE", "org/ns/source"}, {"SLIM_SOURCE", "org/ns/bridge-egress"}, {"SLIM_DESTINATION", "org/ns/bridge-egress"}, {"SLIM_DESTINATION", "org/ns/*"}, {"SLIM_SOURCE_BINDING", "deployment"}, {"SLIM_SHARED_SECRET_FILE", "/legacy"}, {"SLIM_SOURCE_SECRET_FILE", ""}, {"SLIM_DESTINATION_SECRET_FILE", ""}, {"SLIM_DESTINATION_SECRET_FILE", "/run/secrets/source"}, {"SLIM_URL", "https://slim.example:46357"}, {"SLIM_ALLOW_PLAINTEXT", "yes"}, {"SLIM_REQUIRE_MLS", "yes"}, {"AGENTBRIDGE_REQUEST_TIMEOUT", "0s"}} {
 		t.Run(tt.key+tt.value, func(t *testing.T) {

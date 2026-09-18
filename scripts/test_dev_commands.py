@@ -5,6 +5,9 @@ import unittest
 import subprocess
 import json
 import re
+import os
+import shutil
+import tempfile
 from pathlib import Path
 
 
@@ -28,7 +31,7 @@ class DevCommandsTest(unittest.TestCase):
         self.assertIn("externally available CF endpoint", content)
         self.assertIn("RUNTIME_BUILD", content)
         self.assertNotIn('up --build "$@"', content)
-        self.assertIn('compose_args=(docker compose --env-file "${runtime_env}" -f "${runtime_compose}" up -d)', content)
+        self.assertIn("RUNTIME_FLAVOR", content)
         self.assertNotIn("ioc-scale-cf-deployment", content)
         self.assertIn("down", content)
 
@@ -64,7 +67,8 @@ class DevCommandsTest(unittest.TestCase):
         envoy = (runtime / "envoy.yaml").read_text(encoding="utf-8")
         sample = (runtime / "integration.env.sample").read_text(encoding="utf-8")
 
-        self.assertIn("sidecar-spec.yaml:/etc/sidecar/sidecar-spec.yaml:ro", compose)
+        self.assertIn("source: ${SIDECAR_SPEC:-./sidecar-spec.yaml}", compose)
+        self.assertIn("target: /etc/sidecar/sidecar-spec.yaml", compose)
         self.assertIn("name: enforcement-proxy-runtime", compose)
         self.assertIn('"spec_path":"/etc/sidecar/sidecar-spec.yaml","direction":"inbound"', envoy)
         self.assertNotIn('"routes"', envoy)
@@ -157,6 +161,152 @@ class DevCommandsTest(unittest.TestCase):
         self.assertIn('--user "$(id -u):$(id -g)"', script)
         self.assertIn("-e HOME=/tmp", script)
         self.assertIn("-e XDG_CACHE_HOME=/tmp/.cache", script)
+
+
+class RuntimeFlavorTest(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(__file__).parents[1]
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.path = Path(self.tmp.name)
+        self.env_file = self.path / "runtime.env"
+        self.env_file.write_text("GITHUB_TOKEN=fixture-build-token\nCOMPOSE_PROFILES=envoy,agentbridge\n")
+        self.spec = self.path / "custom-spec.yaml"
+        self.log = self.path / "calls.jsonl"
+        docker = self.path / "docker"
+        docker.write_text('''#!/usr/bin/env python3
+import json, os, sys
+with open(os.environ["DOCKER_CALL_LOG"], "a") as f:
+    f.write(json.dumps({"args":sys.argv[1:],"profiles":os.environ.get("COMPOSE_PROFILES"),"spec":os.environ.get("SIDECAR_SPEC")})+"\\n")
+if "ps" in sys.argv:
+    print(os.environ.get("EXISTING_SERVICES", ""))
+    sys.exit(int(os.environ.get("PS_EXIT", "0")))
+''')
+        docker.chmod(0o755)
+        self.env = dict(os.environ, PATH=str(self.path)+os.pathsep+os.environ["PATH"], RUNTIME_ENV=str(self.env_file), SIDECAR_SPEC=str(self.spec), DOCKER_CALL_LOG=str(self.log), COMPOSE_PROFILES="*")
+        for key in ("RUNTIME_FLAVOR", "RUNTIME_BUILD", "GITHUB_TOKEN", "EXISTING_SERVICES", "PS_EXIT"):
+            self.env.pop(key, None)
+
+    def run_script(self, action, *args, flavor=None):
+        env = dict(self.env)
+        if flavor is not None:
+            env["RUNTIME_FLAVOR"] = flavor
+        result = subprocess.run([str(self.root / "scripts/run-enforcement-proxy-runtime.sh"), action, *args], env=env, capture_output=True, text=True)
+        calls = [json.loads(line) for line in self.log.read_text().splitlines()] if self.log.exists() else []
+        return result, calls
+
+    def test_selection_is_explicit_and_single(self):
+        for flavor in (None, "", "both", "envoy,agentbridge", "*"):
+            with self.subTest(flavor=flavor):
+                result, calls = self.run_script("up", flavor=flavor)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn("RUNTIME_FLAVOR", result.stderr)
+                self.assertEqual(calls, [])
+
+    def test_flavor_from_env_file_and_shell_override(self):
+        self.env_file.write_text('RUNTIME_FLAVOR="agentbridge" # local choice\n')
+        result, calls = self.run_script("up")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("agentbridge", calls[-1]["args"])
+        self.spec.write_text("routes: []\n")
+        result, calls = self.run_script("config", flavor="envoy")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(calls[-1]["args"][-3:], ["--profile", "envoy", "config"])
+        result, _ = self.run_script("up", flavor="")
+        self.assertEqual(result.returncode, 2)
+
+    def test_env_flavor_is_literal_and_validated(self):
+        for value in ("both", "envoy,agentbridge", "$(touch sentinel)"):
+            self.env_file.write_text("RUNTIME_FLAVOR=" + value + "\n")
+            result, calls = self.run_script("up")
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertEqual(calls, [])
+        self.env_file.write_text("export RUNTIME_FLAVOR = 'envoy'  # first\r\n RUNTIME_FLAVOR = agentbridge\r\n")
+        result, calls = self.run_script("up")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("agentbridge", calls[-1]["args"])
+
+    def test_agentbridge_needs_no_sidecar_spec_and_neutralizes_inherited_profiles(self):
+        result, calls = self.run_script("up", flavor="agentbridge")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(calls[-1]["args"][-2:], ["up", "-d"])
+        self.assertEqual(calls[-1]["args"][calls[-1]["args"].index("--profile")+1], "agentbridge")
+        self.assertTrue(all(call["profiles"] == "" for call in calls))
+
+    def test_envoy_requires_and_mounts_selected_spec(self):
+        result, calls = self.run_script("up", flavor="envoy")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn(str(self.spec), result.stderr)
+        self.assertEqual(calls, [])
+        self.spec.write_text("routes: []\n")
+        result, calls = self.run_script("up", flavor="envoy")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(calls[-1]["spec"], str(self.spec))
+        self.assertEqual(calls[-1]["args"][calls[-1]["args"].index("--profile")+1], "envoy")
+
+    def test_switch_refuses_existing_other_flavor_including_stopped_containers(self):
+        self.spec.write_text("routes: []\n")
+        for flavor, existing in (("agentbridge", "envoy"), ("agentbridge", "sidecar-installer"), ("envoy", "agentbridge")):
+            with self.subTest(flavor=flavor, existing=existing):
+                self.log.unlink(missing_ok=True)
+                self.env["EXISTING_SERVICES"] = "postgres\ncontroller\n"+existing
+                result, calls = self.run_script("up", flavor=flavor)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn("down", result.stderr)
+                self.assertEqual(len(calls), 1)
+                self.assertIn("--all", calls[0]["args"])
+                self.assertNotIn("up", calls[0]["args"])
+
+    def test_status_failure_never_starts_runtime(self):
+        self.env["PS_EXIT"] = "1"
+        result, calls = self.run_script("up", flavor="agentbridge")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(len(calls), 1)
+        self.assertIn("ps", calls[0]["args"])
+
+    def test_up_cannot_target_another_service(self):
+        result, calls = self.run_script("up", "envoy", flavor="agentbridge")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertEqual(calls, [])
+
+    def test_config_is_offline_and_down_covers_all_profiles_without_selection(self):
+        result, calls = self.run_script("config", "--services", flavor="agentbridge")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0]["args"][-2:], ["config", "--services"])
+        self.log.unlink()
+        result, calls = self.run_script("down")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("*", calls[0]["args"])
+        self.assertNotIn("--volumes", calls[0]["args"])
+        self.assertEqual(calls[0]["args"][-1], "down")
+
+    def test_build_uses_only_selected_profile(self):
+        self.env["RUNTIME_BUILD"] = "1"
+        result, calls = self.run_script("up", flavor="agentbridge")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(calls[-1]["args"][-3:], ["up", "-d", "--build"])
+
+
+class ComposeFlavorGraphTest(unittest.TestCase):
+    def test_rendered_profiles_have_only_their_own_adapter_and_dependencies(self):
+        if not shutil.which("docker"):
+            self.skipTest("Docker Compose CLI required for offline graph validation")
+        root = Path(__file__).parents[1]
+        runtime = root / "deployments/compose/enforcement-proxy-runtime"
+        env = dict(os.environ, COMPOSE_PROFILES="", DB_PASSWORD="compose-test-placeholder")
+        common = {"postgres", "controller"}
+        for flavor, expected in ((None, common), ("agentbridge", common | {"agentbridge"}), ("envoy", common | {"envoy", "sidecar-installer", "traceparent-wasm-installer", "upstream"})):
+            with self.subTest(flavor=flavor):
+                command = ["docker", "compose", "--env-file", str(runtime / "integration.env.sample"), "-f", str(runtime / "compose.yaml")]
+                if flavor:
+                    command += ["--profile", flavor]
+                result = subprocess.run(command+["config", "--format", "json"], env=env, text=True, capture_output=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                model = json.loads(result.stdout)
+                self.assertEqual(set(model["services"]), expected)
+                for service in model["services"].values():
+                    self.assertTrue(set(service.get("depends_on", {})).issubset(expected))
 
 
 if __name__ == "__main__":
