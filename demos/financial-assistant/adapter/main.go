@@ -188,7 +188,6 @@ func run() error {
 	}
 	channel := slim.ChannelNewWithConnection(app, bridge, &connection)
 	transport := a2aslimrpc.NewTransport(channel)
-	defer channel.Destroy()
 	defer transport.Destroy() //nolint:errcheck
 
 	restricted, err := slim.NameFromString(env("SLIM_RESTRICTED_BRIDGE", "acme/prod/ioc-enforcement-proxy-restricted"))
@@ -197,7 +196,6 @@ func run() error {
 	}
 	restrictedChannel := slim.ChannelNewWithConnection(app, restricted, &connection)
 	restrictedTransport := a2aslimrpc.NewTransport(restrictedChannel)
-	defer restrictedChannel.Destroy()
 	defer restrictedTransport.Destroy() //nolint:errcheck
 
 	adapter := forwarder{sender: slimSender{transport: transport}, restrictedSender: slimSender{transport: restrictedTransport}, destination: env("CF_DESTINATION", "financial-advisor")}

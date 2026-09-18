@@ -1,17 +1,26 @@
 # backend/internal/
 
-Private Go implementation packages. Runtime composition lives under `cmd/`.
+Private Go implementation packages. Commands compose these packages; the public AgentBridge
+entry point delegates to its private native runtime.
 
 | Package | Current role |
 |---|---|
 | `core/mediation` | Shared decision/failure/final-record lifecycle |
-| `core/enforcement` | Earlier thin CF wrapper; does not model registered metadata |
 | `core/request` | Audit domain and persistence; controller owns PostgreSQL |
-| `filter` | HTTP callback lifecycle; route selection, buffering, explicit denial and teardown |
-| `sidecar` | Route/config loading and bounded asynchronous journal |
+| `agentbridge` | Shared relay configuration and operator-owned route definitions |
+| `agentbridge/a2a` | One-shot executor and A2A request handler |
+| `agentbridge/mcp` | Tools session state machine and JSON-RPC validation |
+| `agentbridge/slim` | Native sessions, peer identity, relay composition and metrics; `slim` build tag |
+| `envoy` | HTTP callback lifecycle, route loading and authenticated peer/cluster binding |
+| `runtimeconfig` | CF, audit and capture environment settings shared by both flavors |
+| `auditjournal` | Bounded asynchronous journal client |
+| `auditcodec` | Domain/protobuf mapping and append validation used by journal and BFF |
 | `auditmtls` | Journal workload identity and authorization helpers |
 | `bff` | gRPC append/read and read-only HTTP gateway adapters |
 
-AgentBridge, standalone supervisor and operator packages are targets, not present here on main.
+`pkg/agentbridge.Run` preserves the public entry point and delegates to `agentbridge/slim`.
+Protocol children import the shared parent route model; the parent never imports its children.
+Native SLIM and the Envoy ABI stay outside the transport-neutral core. The unused earlier
+`core/enforcement` wrapper has been removed. Standalone supervisor and operator packages remain targets.
 The existing mediation core is the common Go implementation they must reuse. No CE registry,
 policy evaluator, direct CE client or eBPF loader belongs here. See [architecture](../../docs/architecture.md).

@@ -3,6 +3,7 @@ package mediation
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"regexp"
 	"testing"
@@ -41,7 +42,7 @@ func (s *memoryStore) Create(_ context.Context, r req.Record) error {
 
 func input() Input {
 	return Input{
-		Metadata: Metadata{MASID: "mas", SourceAgentID: "source", DestinationAgentID: "destination", Protocol: "http", Route: "/v1/chat", ItemKind: "http", OperatingModel: "black-box", Transport: cf.TransportHTTP},
+		Metadata: Metadata{MASID: "mas", SourceAgentID: "source", DestinationAgentID: "destination", Protocol: "http", Route: "/v1/chat", ItemKind: "tool_call", OperatingModel: "black-box", Transport: cf.TransportHTTP},
 		TraceID:  "0123456789abcdef0123456789abcdef", ContentType: "application/json", Body: []byte(`{"message":"hello"}`),
 	}
 }
@@ -53,7 +54,7 @@ func TestMediateAllowAppendsOnlyAfterUpstreamCompletes(t *testing.T) {
 	if err != nil || !d.Allow {
 		t.Fatalf("decision=%#v err=%v", d, err)
 	}
-	if !reflect.DeepEqual(client.got, cf.Request{MASID: "mas", SourceAgentID: "source", DestinationAgentID: "destination", TraceID: input().TraceID, Extra: map[string]string{cf.KeyTransport: cf.TransportHTTP}}) {
+	if !reflect.DeepEqual(client.got, cf.Request{MASID: "mas", SourceAgentID: "source", DestinationAgentID: "destination", TraceID: input().TraceID, Extra: map[string]string{cf.KeyTransport: cf.TransportHTTP, cf.KeyItemKind: cf.ItemKindToolCall}}) {
 		t.Fatalf("CF request=%#v", client.got)
 	}
 	if len(store.records) != 0 {
@@ -89,6 +90,7 @@ func TestMediateRecordsTheNormalizedEnforcementExtra(t *testing.T) {
 	}
 	want := map[string]string{
 		cf.KeyTransport:       cf.TransportSLIM,
+		cf.KeyItemKind:        cf.ItemKindToolCall,
 		cf.KeySLIMSource:      "acme/prod/triage",
 		cf.KeySLIMDestination: "acme/prod/remediation",
 		cf.KeySLIMSessionID:   "session-42",
@@ -127,6 +129,29 @@ func TestMediateCFErrorIsDegradedAndFailClosed(t *testing.T) {
 	}
 	if d.Record.AppliedOutcome != req.OutcomeDegraded || d.Record.ReturnedDisposition != req.ActionUnspecified {
 		t.Fatalf("record=%#v", d.Record)
+	}
+}
+
+func TestLocalValidationNeverFailsOpen(t *testing.T) {
+	for _, posture := range []FailurePosture{FailClosed, FailOpen} {
+		for _, cause := range []error{cf.ErrInvalidExtra, cf.ErrUnregisteredExtraKey} {
+			d, err := (Service{CF: &fakeCF{err: fmt.Errorf("wrapped: %w", cause)}, Store: &memoryStore{}, FailurePosture: posture}).Mediate(context.Background(), input())
+			if d.Allow || !errors.Is(err, cause) || !errors.Is(err, ErrInvalidInput) || d.Record.ReturnedDisposition != req.ActionUnspecified || d.Record.UpstreamInvocation != req.UpstreamNotCalled || d.Record.DegradationReason != "local_validation" {
+				t.Fatalf("posture=%s decision=%+v err=%v", posture, d, err)
+			}
+		}
+	}
+}
+
+func TestRealClientRejectsMetadataWithoutRPCOrFailOpen(t *testing.T) {
+	for _, extra := range []map[string]string{{"unregistered": "value"}, {cf.KeySLIMSource: "wrong-on-http"}} {
+		in := input()
+		in.Metadata.Extra = extra
+		// A nil RPC would panic if validation let the request reach the wire.
+		d, err := (Service{CF: cf.NewForClient(nil, 0), Store: &memoryStore{}, FailurePosture: FailOpen}).Mediate(context.Background(), in)
+		if !errors.Is(err, ErrInvalidInput) || d.Allow || d.Record.UpstreamInvocation != req.UpstreamNotCalled {
+			t.Fatalf("decision=%+v err=%v", d, err)
+		}
 	}
 }
 

@@ -1,0 +1,546 @@
+package envoy
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/mediation"
+	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/testutil/auditpipeline"
+	cf "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/cfenforcement"
+)
+
+type cfClient struct {
+	action req.Action
+	err    error
+}
+
+func (c cfClient) GetDisposition(context.Context, cf.Request) (req.Action, error) {
+	return c.action, c.err
+}
+func (cfClient) Close() error { return nil }
+
+type captureCF struct{ requests chan cf.Request }
+
+func (c captureCF) GetDisposition(_ context.Context, r cf.Request) (req.Action, error) {
+	c.requests <- r
+	return req.ActionAllow, nil
+}
+func (captureCF) Close() error { return nil }
+
+func TestRouteClassificationAndSubjectsIgnoreCallerHeaders(t *testing.T) {
+	for _, kind := range []string{cf.ItemKindToolCall, cf.ItemKindL9Message} {
+		client := captureCF{requests: make(chan cf.Request, 1)}
+		routes := routeConfig()
+		routes.Routes[0].ItemKind = kind
+		cb := callbacks{result: make(chan int, 1)}
+		f := NewHTTPFilter(Config{Routes: routes, Mediation: mediation.Service{CF: client, Store: &store{}}, MaxBodyBytes: 100}, cb)
+		defer f.OnDestroy()
+		h := headers{":path": "/v1/chat?source_agent_id=attacker", ":authority": "attacker", "source_agent_id": "attacker", "destination_agent_id": "attacker", "ioc.item.kind": "spoofed", "ioc.transport": "slim"}
+		if f.DecodeHeaders(h, true) != Running {
+			t.Fatal("mediation did not start")
+		}
+		if <-cb.result != 0 {
+			t.Fatal("unexpected denial")
+		}
+		r := <-client.requests
+		if r.SourceAgentID != "source" || r.DestinationAgentID != "destination" || r.Extra[cf.KeyItemKind] != kind || r.Extra[cf.KeyTransport] != cf.TransportHTTP {
+			t.Fatalf("caller changed configured subject or classification: %+v", r)
+		}
+	}
+}
+
+type blockingCFClient struct{ started chan struct{} }
+
+func (c blockingCFClient) GetDisposition(ctx context.Context, _ cf.Request) (req.Action, error) {
+	select {
+	case c.started <- struct{}{}:
+	default:
+	}
+	<-ctx.Done()
+	return req.ActionUnspecified, ctx.Err()
+}
+func (blockingCFClient) Close() error { return nil }
+
+type store struct {
+	mu      sync.Mutex
+	records []req.Record
+}
+
+func (s *store) Create(_ context.Context, r req.Record) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.records = append(s.records, r)
+	return nil
+}
+
+type headers map[string]string
+
+func (h headers) Get(key string) string { return h[key] }
+func (h headers) Set(key, value string) { h[key] = value }
+
+type callbacks struct{ result chan int }
+
+func (c callbacks) Continue()                           { c.result <- 0 }
+func (c callbacks) SendLocalReply(status int, _ string) { c.result <- status }
+func (c callbacks) PeerInfo() PeerInfo                  { return validPeer() }
+func validPeer() PeerInfo {
+	return PeerInfo{CertificateValidated: true, URISANs: []string{"spiffe://test/source"}, UpstreamCluster: "upstream"}
+}
+
+type orderedCallbacks struct {
+	result chan int
+	events chan string
+}
+
+func (c orderedCallbacks) Continue()          { c.result <- 0 }
+func (c orderedCallbacks) PeerInfo() PeerInfo { return validPeer() }
+func (c orderedCallbacks) SendLocalReply(status int, _ string) {
+	c.events <- "reply"
+	c.result <- status
+}
+
+type orderedStore struct{ events chan string }
+
+func (s orderedStore) Create(context.Context, req.Record) error {
+	s.events <- "record"
+	return nil
+}
+
+func routeConfig() RouteTable {
+	return RouteTable{Direction: "outbound", Routes: []Route{{Path: "/v1/chat", MASID: "mas", SourceAgentID: "source", DestinationAgentID: "destination", Protocol: "http", ItemKind: "tool_call", OperatingModel: "black-box", SourceURISAN: "spiffe://test/source", UpstreamCluster: "upstream"}}}
+}
+
+type boundCallbacks struct {
+	callbacks
+	peer PeerInfo
+}
+
+type changingPeerCallbacks struct {
+	callbacks
+	reads int
+}
+
+func (c *changingPeerCallbacks) PeerInfo() PeerInfo {
+	c.reads++
+	peer := validPeer()
+	if c.reads > 1 {
+		peer.UpstreamCluster = "changed-during-cf"
+	}
+	return peer
+}
+
+func TestChangedDestinationCannotReuseAllowDisposition(t *testing.T) {
+	client := captureCF{requests: make(chan cf.Request, 1)}
+	audit := &store{}
+	cb := &changingPeerCallbacks{callbacks: callbacks{result: make(chan int, 1)}}
+	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: client, Store: audit}}, cb)
+	f.DecodeHeaders(headers{":path": "/v1/chat"}, true)
+	if code := <-cb.result; code != 403 {
+		t.Fatalf("reply=%d", code)
+	}
+	f.OnStreamComplete()
+	if len(client.requests) != 1 || len(audit.records) != 1 || audit.records[0].ReturnedDisposition != req.ActionAllow || audit.records[0].UpstreamInvocation != req.UpstreamNotCalled {
+		t.Fatalf("records=%+v", audit.records)
+	}
+}
+
+func (c boundCallbacks) PeerInfo() PeerInfo { return c.peer }
+
+func TestPeerBindingRejectsBeforeCFDespiteFailOpenAndSpoofedHeaders(t *testing.T) {
+	for _, peer := range []PeerInfo{
+		{},
+		{URISANs: []string{"spiffe://test/source"}, UpstreamCluster: "upstream"},
+		{CertificateValidated: true, URISANs: []string{"spiffe://test/attacker"}, UpstreamCluster: "upstream"},
+		{CertificateValidated: true, URISANs: []string{"spiffe://test/source"}, UpstreamCluster: "other"},
+	} {
+		client := captureCF{requests: make(chan cf.Request, 1)}
+		audit := &store{}
+		cb := boundCallbacks{callbacks{result: make(chan int, 1)}, peer}
+		f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: client, Store: audit, FailurePosture: mediation.FailOpen}}, cb)
+		f.DecodeHeaders(headers{":path": "/v1/chat", "x-forwarded-client-cert": "URI=spiffe://test/source", "source_agent_id": "source", "upstream_cluster": "upstream"}, true)
+		if code := <-cb.result; code != 403 {
+			t.Fatalf("reply=%d", code)
+		}
+		f.OnStreamComplete()
+		f.OnDestroy()
+		if len(client.requests) != 0 {
+			t.Fatal("invalid peer reached CF")
+		}
+		if len(audit.records) != 1 || audit.records[0].UpstreamInvocation != req.UpstreamNotCalled || audit.records[0].ReturnedDisposition != req.ActionUnspecified || audit.records[0].DegradationReason != "local_validation" {
+			t.Fatalf("records=%+v", audit.records)
+		}
+	}
+}
+
+func TestLocalMetadataErrorsReturnExplicitDenialDespiteFailOpen(t *testing.T) {
+	for _, cause := range []error{cf.ErrInvalidExtra, cf.ErrUnregisteredExtraKey} {
+		cb := callbacks{result: make(chan int, 1)}
+		audit := &store{}
+		f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{err: cause}, Store: audit, FailurePosture: mediation.FailOpen}}, cb)
+		f.DecodeHeaders(headers{":path": "/v1/chat"}, true)
+		if code := <-cb.result; code != 403 {
+			t.Fatalf("reply=%d", code)
+		}
+		f.OnStreamComplete()
+		if len(audit.records) != 1 || audit.records[0].UpstreamInvocation != req.UpstreamNotCalled {
+			t.Fatalf("records=%+v", audit.records)
+		}
+	}
+}
+
+func TestUnconfiguredRouteBypassesMediation(t *testing.T) {
+	cb := callbacks{result: make(chan int, 1)}
+	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{action: req.ActionAllow}, Store: &store{}, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 100}, cb)
+	if got := f.DecodeHeaders(headers{":path": "/health"}, true); got != Continue {
+		t.Fatalf("status=%v", got)
+	}
+	select {
+	case value := <-cb.result:
+		t.Fatalf("callback=%d", value)
+	default:
+	}
+}
+
+func TestConfiguredAllowContinuesAndPreservesTraceparent(t *testing.T) {
+	cb := callbacks{result: make(chan int, 1)}
+	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{action: req.ActionAllow}, Store: &store{}, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 100}, cb)
+	h := headers{":path": "/v1/chat", "content-type": "application/json", "traceparent": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-01"}
+	if got := f.DecodeHeaders(h, true); got != Running {
+		t.Fatalf("status=%v", got)
+	}
+	if got := <-cb.result; got != 0 {
+		t.Fatalf("reply=%d", got)
+	}
+	if h.Get("traceparent") != "00-0123456789abcdef0123456789abcdef-0123456789abcdef-01" {
+		t.Fatalf("traceparent=%q", h.Get("traceparent"))
+	}
+}
+
+func TestConfiguredAllowPreservesValidFutureTraceparentVersion(t *testing.T) {
+	cb := callbacks{result: make(chan int, 1)}
+	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{action: req.ActionAllow}, Store: &store{}, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 100}, cb)
+	h := headers{":path": "/v1/chat", "traceparent": "01-0123456789abcdef0123456789abcdef-0123456789abcdef-01"}
+	if got := f.DecodeHeaders(h, true); got != Running {
+		t.Fatalf("status=%v", got)
+	}
+	if got := <-cb.result; got != 0 {
+		t.Fatalf("reply=%d", got)
+	}
+	if h.Get("traceparent") != "01-0123456789abcdef0123456789abcdef-0123456789abcdef-01" {
+		t.Fatalf("traceparent=%q", h.Get("traceparent"))
+	}
+}
+
+func TestConfiguredBlockReplies403(t *testing.T) {
+	cb := callbacks{result: make(chan int, 1)}
+	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{action: req.ActionBlock}, Store: &store{}, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 100}, cb)
+	if got := f.DecodeHeaders(headers{":path": "/v1/chat"}, true); got != Running {
+		t.Fatalf("status=%v", got)
+	}
+	if got := <-cb.result; got != 403 {
+		t.Fatalf("reply=%d", got)
+	}
+}
+
+func TestConfiguredBlockRecordsOnlyAfterLocalReply(t *testing.T) {
+	events := make(chan string, 2)
+	cb := orderedCallbacks{result: make(chan int, 1), events: events}
+	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{action: req.ActionBlock}, Store: orderedStore{events: events}, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 100}, cb)
+	if got := f.DecodeHeaders(headers{":path": "/v1/chat"}, true); got != Running {
+		t.Fatalf("status=%v", got)
+	}
+	if got := <-cb.result; got != 403 {
+		t.Fatalf("reply=%d", got)
+	}
+	if first := <-events; first != "reply" {
+		t.Fatalf("first event=%q, want local reply", first)
+	}
+	select {
+	case event := <-events:
+		t.Fatalf("event=%q before stream completion, want no audit record", event)
+	default:
+	}
+	f.OnStreamComplete()
+	if second := <-events; second != "record" {
+		t.Fatalf("second event=%q, want audit record after local reply", second)
+	}
+}
+
+func TestStreamCompletionCancelsMediationWithoutCallingEnvoyAndRecordsFinalOutcome(t *testing.T) {
+	started := make(chan struct{}, 1)
+	cb := callbacks{result: make(chan int, 1)}
+	audit := &store{}
+	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: blockingCFClient{started: started}, Store: audit, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 100}, cb)
+	if got := f.DecodeHeaders(headers{":path": "/v1/chat"}, true); got != Running {
+		t.Fatalf("status=%v", got)
+	}
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		t.Fatal("mediation did not start")
+	}
+	f.OnStreamComplete()
+	select {
+	case result := <-cb.result:
+		t.Fatalf("callback=%d after stream completion", result)
+	case <-time.After(100 * time.Millisecond):
+	}
+	audit.mu.Lock()
+	defer audit.mu.Unlock()
+	if len(audit.records) != 1 || audit.records[0].AppliedOutcome != req.OutcomeDegraded {
+		t.Fatalf("records=%#v, want one degraded final record", audit.records)
+	}
+}
+
+func TestConfiguredCFErrorFailsClosedWithAudited403(t *testing.T) {
+	cb := callbacks{result: make(chan int, 1)}
+	audit := &store{}
+	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{err: errors.New("unavailable")}, Store: audit, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 100}, cb)
+	if got := f.DecodeHeaders(headers{":path": "/v1/chat"}, true); got != Running {
+		t.Fatalf("status=%v", got)
+	}
+	if got := <-cb.result; got != 403 {
+		t.Fatalf("reply=%d", got)
+	}
+	f.OnStreamComplete()
+	audit.mu.Lock()
+	defer audit.mu.Unlock()
+	if len(audit.records) != 1 || audit.records[0].AppliedOutcome != req.OutcomeDegraded || audit.records[0].DegradationReason != "posture=fail_closed trigger=cf_error" {
+		t.Fatalf("records=%#v", audit.records)
+	}
+}
+
+func TestConfiguredCFErrorFailsOpenWhenExplicitlyConfigured(t *testing.T) {
+	cb := callbacks{result: make(chan int, 1)}
+	audit := &store{}
+	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{err: errors.New("unavailable")}, Store: audit, Capture: mediation.CapturePolicy{MaxBytes: 100}, FailurePosture: mediation.FailOpen}, MaxBodyBytes: 100}, cb)
+	if got := f.DecodeHeaders(headers{":path": "/v1/chat"}, true); got != Running {
+		t.Fatalf("status=%v", got)
+	}
+	if got := <-cb.result; got != 0 {
+		t.Fatalf("reply=%d", got)
+	}
+	f.EncodeHeaders(true)
+	f.CompleteUpstreamResponse()
+	audit.mu.Lock()
+	defer audit.mu.Unlock()
+	if len(audit.records) != 1 || audit.records[0].AppliedOutcome != req.OutcomeDegraded || audit.records[0].DegradationReason != "posture=fail_open trigger=cf_error" || audit.records[0].UpstreamInvocation != req.UpstreamCompleted {
+		t.Fatalf("records=%#v", audit.records)
+	}
+}
+
+func TestConfiguredDeferredActionReplies502(t *testing.T) {
+	cb := callbacks{result: make(chan int, 1)}
+	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{action: req.ActionInject}, Store: &store{}, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 100}, cb)
+	if got := f.DecodeHeaders(headers{":path": "/v1/chat"}, true); got != Running {
+		t.Fatalf("status=%v", got)
+	}
+	if got := <-cb.result; got != 502 {
+		t.Fatalf("reply=%d", got)
+	}
+}
+
+func TestConfiguredBodyAboveLimitIsTruncatedButStillMediatedAndAudited(t *testing.T) {
+	cb := callbacks{result: make(chan int, 1)}
+	audit := &store{}
+	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{action: req.ActionBlock}, Store: audit, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 3}, cb)
+	if got := f.DecodeHeaders(headers{":path": "/v1/chat"}, false); got != StopAndBufferWatermark {
+		t.Fatalf("status=%v", got)
+	}
+	if got := f.DecodeData([]byte("f"), false); got != StopAndBufferWatermark {
+		t.Fatalf("status=%v", got)
+	}
+	if got := f.DecodeData([]byte("our"), true); got != Running {
+		t.Fatalf("status=%v", got)
+	}
+	if got := <-cb.result; got != 403 {
+		t.Fatalf("reply=%d", got)
+	}
+	f.OnStreamComplete()
+	audit.mu.Lock()
+	defer audit.mu.Unlock()
+	if len(audit.records) != 1 || len(audit.records[0].SubmittedForm.Body) != 0 || !audit.records[0].SubmittedForm.Truncated || audit.records[0].SubmittedForm.OriginalBodyBytes != 4 {
+		t.Fatalf("records=%#v", audit.records)
+	}
+}
+
+func TestConfiguredRequestWithTrailersIsMediated(t *testing.T) {
+	cb := callbacks{result: make(chan int, 1)}
+	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{action: req.ActionAllow}, Store: &store{}, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 100}, cb)
+	if got := f.DecodeHeaders(headers{":path": "/v1/chat"}, false); got != StopAndBufferWatermark {
+		t.Fatalf("headers status=%v", got)
+	}
+	if got := f.DecodeData([]byte("chunk"), false); got != StopAndBufferWatermark {
+		t.Fatalf("data status=%v", got)
+	}
+	if got := f.DecodeTrailers(); got != Running {
+		t.Fatalf("trailers status=%v", got)
+	}
+	if got := <-cb.result; got != 0 {
+		t.Fatalf("reply=%d", got)
+	}
+}
+
+func TestResponseBodyMarksAllowedAuditCompleted(t *testing.T) {
+	cb := callbacks{result: make(chan int, 1)}
+	audit := &store{}
+	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{action: req.ActionAllow}, Store: audit, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 100}, cb)
+	if got := f.DecodeHeaders(headers{":path": "/v1/chat"}, true); got != Running {
+		t.Fatalf("status=%v", got)
+	}
+	if got := <-cb.result; got != 0 {
+		t.Fatalf("reply=%d", got)
+	}
+	if got := f.EncodeHeaders(false); got != Continue {
+		t.Fatalf("status=%v", got)
+	}
+	if got := f.EncodeData(true); got != Continue {
+		t.Fatalf("status=%v", got)
+	}
+	f.CompleteUpstreamResponse()
+	audit.mu.Lock()
+	defer audit.mu.Unlock()
+	if audit.records[0].UpstreamInvocation != req.UpstreamCompleted {
+		t.Fatalf("record=%#v", audit.records[0])
+	}
+}
+
+func TestResponseTrailersMarkAllowedAuditCompleted(t *testing.T) {
+	cb := callbacks{result: make(chan int, 1)}
+	audit := &store{}
+	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{action: req.ActionAllow}, Store: audit, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 100}, cb)
+	if f.DecodeHeaders(headers{":path": "/v1/chat"}, true) != Running || <-cb.result != 0 {
+		t.Fatal("allow mediation did not continue")
+	}
+	f.EncodeHeaders(false)
+	f.EncodeTrailers()
+	f.CompleteUpstreamResponse()
+	audit.mu.Lock()
+	defer audit.mu.Unlock()
+	if len(audit.records) != 1 || audit.records[0].UpstreamInvocation != req.UpstreamCompleted {
+		t.Fatalf("records=%#v", audit.records)
+	}
+}
+
+func TestLocalResponseAfterAllowKeepsAuditAttempted(t *testing.T) {
+	cb := callbacks{result: make(chan int, 1)}
+	audit := &store{}
+	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{action: req.ActionAllow}, Store: audit, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 100}, cb)
+	if f.DecodeHeaders(headers{":path": "/v1/chat"}, true) != Running || <-cb.result != 0 {
+		t.Fatal("allow mediation did not continue")
+	}
+	// Envoy encodes router-generated errors through this callback too. The
+	// transport-neutral filter must not treat that as an upstream response.
+	f.EncodeHeaders(true)
+	f.OnStreamComplete()
+	audit.mu.Lock()
+	defer audit.mu.Unlock()
+	if len(audit.records) != 1 || audit.records[0].UpstreamInvocation != req.UpstreamAttempted {
+		t.Fatalf("records=%#v", audit.records)
+	}
+}
+
+func TestAbortedUpstreamRecordsAllowedAttempt(t *testing.T) {
+	cb := callbacks{result: make(chan int, 1)}
+	audit := &store{}
+	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{action: req.ActionAllow}, Store: audit, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 100}, cb)
+	if f.DecodeHeaders(headers{":path": "/v1/chat"}, true) != Running || <-cb.result != 0 {
+		t.Fatal("allow mediation did not continue")
+	}
+	// No response callback means Envoy did not observe a completed upstream
+	// response (for example, a reset after forwarding the request).
+	f.OnStreamComplete()
+	audit.mu.Lock()
+	defer audit.mu.Unlock()
+	if len(audit.records) != 1 || audit.records[0].AppliedOutcome != req.OutcomeAllowed || audit.records[0].UpstreamInvocation != req.UpstreamAttempted {
+		t.Fatalf("records=%#v", audit.records)
+	}
+}
+
+type finalCF func(context.Context, cf.Request) (req.Action, error)
+
+func (f finalCF) GetDisposition(c context.Context, r cf.Request) (req.Action, error) { return f(c, r) }
+func (finalCF) Close() error                                                         { return nil }
+
+func TestEnvoyFinalEvidenceThroughController(t *testing.T) {
+	for _, mode := range []string{"allow", "block", "fail_open", "fail_closed", "peer_changed", "destroy_allow", "destroy_fail_open"} {
+		t.Run(mode, func(t *testing.T) {
+			pipeline := auditpipeline.New(t)
+			cb := callbacks{result: make(chan int, 2)}
+			var callbacksImpl Callbacks = cb
+			if mode == "peer_changed" {
+				callbacksImpl = &changingPeerCallbacks{callbacks: cb}
+			}
+			action := req.ActionAllow
+			outcome := req.OutcomeAllowed
+			upstream := req.UpstreamCompleted
+			posture := mediation.FailClosed
+			if mode == "block" {
+				action = req.ActionBlock
+				outcome = req.OutcomeBlocked
+				upstream = req.UpstreamNotCalled
+			}
+			if mode == "fail_open" || mode == "fail_closed" || mode == "destroy_fail_open" {
+				action = req.ActionUnspecified
+				outcome = req.OutcomeDegraded
+				posture = mediation.FailOpen
+			}
+			if mode == "fail_closed" {
+				posture = mediation.FailClosed
+				upstream = req.UpstreamNotCalled
+			}
+			if mode == "peer_changed" || mode == "destroy_allow" || mode == "destroy_fail_open" {
+				outcome = req.OutcomeDegraded
+				upstream = req.UpstreamNotCalled
+			}
+			var f *HTTPFilter
+			client := finalCF(func(context.Context, cf.Request) (req.Action, error) {
+				if mode == "destroy_allow" || mode == "destroy_fail_open" {
+					f.OnDestroy()
+				}
+				if action == req.ActionUnspecified {
+					return action, errors.New("CF offline")
+				}
+				return action, nil
+			})
+			f = NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: client, Store: pipeline.Journal, FailurePosture: posture}}, callbacksImpl)
+			f.DecodeHeaders(headers{":path": "/v1/chat"}, true)
+			if mode != "destroy_allow" && mode != "destroy_fail_open" {
+				select {
+				case code := <-cb.result:
+					if upstream == req.UpstreamCompleted {
+						if code != 0 {
+							t.Fatalf("reply=%d", code)
+						}
+						f.CompleteUpstreamResponse()
+					} else if code != 403 {
+						t.Fatalf("denied request continued: reply=%d", code)
+					}
+				case <-time.After(time.Second):
+					t.Fatal("no transport callback")
+				}
+				f.OnStreamComplete()
+			}
+			r := pipeline.Record(t)
+			if r.ReturnedDisposition != action || r.AppliedOutcome != outcome || r.UpstreamInvocation != upstream {
+				t.Fatalf("record=%+v", r)
+			}
+			if (mode == "destroy_allow" || mode == "destroy_fail_open") && r.DegradationReason != "canceled_before_upstream" {
+				t.Fatalf("reason=%s", r.DegradationReason)
+			}
+			if mode == "peer_changed" && r.DegradationReason != "local_validation" {
+				t.Fatalf("reason=%s", r.DegradationReason)
+			}
+			f.OnDestroy()
+			select {
+			case code := <-cb.result:
+				t.Fatalf("unexpected extra/teardown callback: %d", code)
+			default:
+			}
+		})
+	}
+}

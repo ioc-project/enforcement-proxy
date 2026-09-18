@@ -1,0 +1,178 @@
+// Package envoy implements configured HTTP mediation for the Envoy adapter.
+package envoy
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/url"
+	"os"
+	"strings"
+
+	"sigs.k8s.io/yaml"
+
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/mediation"
+	cf "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/cfenforcement"
+)
+
+type PluginReference struct {
+	SpecPath  string `json:"spec_path"`
+	Direction string `json:"direction"`
+}
+
+type SidecarSpec struct {
+	Mediation *MediationSpec `yaml:"mediation"`
+}
+
+type MediationSpec struct {
+	Inbound  *DirectionSpec `yaml:"inbound"`
+	Outbound *DirectionSpec `yaml:"outbound"`
+}
+
+type DirectionSpec struct {
+	Routes []Route `yaml:"routes"`
+}
+
+type RouteTable struct {
+	Direction string
+	Routes    []Route
+}
+
+type Route struct {
+	Path               string `json:"path"`
+	MASID              string `json:"mas_id"`
+	SourceAgentID      string `json:"source_agent_id"`
+	DestinationAgentID string `json:"destination_agent_id"`
+	Protocol           string `json:"protocol"`
+	ItemKind           string `json:"item_kind"`
+	OperatingModel     string `json:"operating_model"`
+	SourceURISAN       string `json:"source_uri_san"`
+	UpstreamCluster    string `json:"upstream_cluster"`
+	AllowInsecureLocal bool   `json:"allow_insecure_local"`
+}
+
+// PeerInfo comes from Envoy stream/TLS state, never from HTTP headers.
+type PeerInfo struct {
+	CertificateValidated bool
+	URISANs              []string
+	UpstreamCluster      string
+}
+
+func (r Route) ValidatePeer(peer PeerInfo) error {
+	if r.UpstreamCluster == "" || peer.UpstreamCluster != r.UpstreamCluster {
+		return fmt.Errorf("sidecar: routed upstream does not match configured destination")
+	}
+	if r.AllowInsecureLocal {
+		return nil
+	}
+	if !peer.CertificateValidated || r.SourceURISAN == "" {
+		return fmt.Errorf("sidecar: authenticated downstream identity is required")
+	}
+	for _, san := range peer.URISANs {
+		if san == r.SourceURISAN {
+			return nil
+		}
+	}
+	return fmt.Errorf("sidecar: authenticated downstream does not match configured source")
+}
+
+// metadata resolves a route to the mediation core's item metadata. Transport is
+// fixed rather than configured: this adapter is the Envoy HTTP filter and only
+// ever mediates HTTP, so the ioc.transport discriminator ADR 0031 requires on
+// every submit is a property of the adapter, not of the deployment's route table.
+func (r Route) metadata() mediation.Metadata {
+	return mediation.Metadata{MASID: r.MASID, SourceAgentID: r.SourceAgentID, DestinationAgentID: r.DestinationAgentID, Protocol: r.Protocol, Route: r.Path, ItemKind: r.ItemKind, OperatingModel: r.OperatingModel, Transport: cf.TransportHTTP}
+}
+
+func ParsePluginReference(raw []byte) (PluginReference, error) {
+	var cfg PluginReference
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		return PluginReference{}, fmt.Errorf("sidecar config: parse JSON: %w", err)
+	}
+	if strings.TrimSpace(cfg.SpecPath) == "" {
+		return PluginReference{}, fmt.Errorf("sidecar config: spec_path is required")
+	}
+	if cfg.Direction != "inbound" && cfg.Direction != "outbound" {
+		return PluginReference{}, fmt.Errorf("sidecar config: direction must be inbound or outbound")
+	}
+	return cfg, nil
+}
+
+func ReadRouteTable(path, direction string) (RouteTable, error) {
+	if direction != "inbound" && direction != "outbound" {
+		return RouteTable{}, fmt.Errorf("sidecar config: direction must be inbound or outbound")
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return RouteTable{}, fmt.Errorf("sidecar config: read spec %q: %w", path, err)
+	}
+	var spec SidecarSpec
+	if err := yaml.UnmarshalStrict(raw, &spec); err != nil {
+		return RouteTable{}, fmt.Errorf("sidecar config: parse spec %q: %w", path, err)
+	}
+	if spec.Mediation == nil {
+		return RouteTable{}, fmt.Errorf("sidecar config: mediation is required")
+	}
+	selected := spec.Mediation.Inbound
+	if direction == "outbound" {
+		selected = spec.Mediation.Outbound
+	}
+	if selected == nil || selected.Routes == nil {
+		return RouteTable{}, fmt.Errorf("sidecar config: %s routes are required", direction)
+	}
+	table := RouteTable{Direction: direction, Routes: selected.Routes}
+	if err := table.validate(); err != nil {
+		return RouteTable{}, err
+	}
+	return table, nil
+}
+
+func (c RouteTable) validate() error {
+	seen := make(map[string]struct{}, len(c.Routes))
+	for _, route := range c.Routes {
+		if route.Path == "" || !strings.HasPrefix(route.Path, "/") {
+			return fmt.Errorf("sidecar config: route path must be absolute")
+		}
+		if route.MASID == "" || route.SourceAgentID == "" || route.DestinationAgentID == "" || route.Protocol == "" || route.ItemKind == "" || route.OperatingModel == "" {
+			return fmt.Errorf("sidecar config: complete CF and audit metadata is required for %q", route.Path)
+		}
+		if _, duplicate := seen[route.Path]; duplicate {
+			return fmt.Errorf("sidecar config: duplicate route %q", route.Path)
+		}
+		if route.ItemKind != cf.ItemKindL9Message && route.ItemKind != cf.ItemKindToolCall {
+			return fmt.Errorf("sidecar config: item_kind must be l9_message or tool_call for %q", route.Path)
+		}
+		if strings.TrimSpace(route.UpstreamCluster) == "" || strings.TrimSpace(route.UpstreamCluster) != route.UpstreamCluster {
+			return fmt.Errorf("sidecar config: upstream_cluster is required for %q", route.Path)
+		}
+		if route.AllowInsecureLocal {
+			if route.SourceURISAN != "" {
+				return fmt.Errorf("sidecar config: source_uri_san and allow_insecure_local are mutually exclusive for %q", route.Path)
+			}
+		} else {
+			u, err := url.Parse(route.SourceURISAN)
+			if err != nil || u.Scheme == "" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || strings.ContainsAny(route.SourceURISAN, " \t\r\n") {
+				return fmt.Errorf("sidecar config: an absolute source_uri_san is required for %q", route.Path)
+			}
+		}
+		seen[route.Path] = struct{}{}
+	}
+	return nil
+}
+
+func (c RouteTable) Resolve(requestPath string) (mediation.Metadata, bool) {
+	route, ok := c.Match(requestPath)
+	if ok {
+		return route.metadata(), true
+	}
+	return mediation.Metadata{}, false
+}
+
+func (c RouteTable) Match(requestPath string) (Route, bool) {
+	path, _, _ := strings.Cut(requestPath, "?")
+	for _, route := range c.Routes {
+		if route.Path == path {
+			return route, true
+		}
+	}
+	return Route{}, false
+}

@@ -1,5 +1,9 @@
 # 0020 — Fail-closed is the default posture when no `Disposition` arrives
 
+> **Implementation clarification — 2026-09-18:** Local metadata/admission validation failures
+> are not CF availability failures. They reject under both postures, record `local_validation`,
+> and never forward. Only CF failures enter the configured availability posture.
+
 **Status:** Accepted — 2026-08-28. **Completes
 [0012](0012-the-proxy-only-applies-it-never-decides-locally.md)**, which fixed the *shape* of this
 answer and left its *value* open. Settles the fail-open-versus-fail-closed item carried on `-2my.1`;

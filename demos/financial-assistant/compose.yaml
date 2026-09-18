@@ -38,14 +38,27 @@ services:
       ioc-scale-cf-mgmt-svc:
         condition: service_healthy
 
-  demo-slim-node:
-    container_name: ioc-scale-demo-financial-slim-node
+  demo-slim-ingress:
+    container_name: ioc-scale-demo-financial-slim-ingress
     image: ghcr.io/agntcy/slim:1.4.0
     platform: ${DEMO_PLATFORM}
     entrypoint: [/slim]
     command: [--config, /config/server-config.yaml]
     volumes:
       - ${DEMO_PROXY_ROOT}/demos/shared/slim/server-config.yaml:/config/server-config.yaml:ro
+
+    networks: [demo-ingress]
+
+  demo-slim-egress:
+    container_name: ioc-scale-demo-financial-slim-egress
+    image: ghcr.io/agntcy/slim:1.4.0
+    platform: ${DEMO_PLATFORM}
+    entrypoint: [/slim]
+    command: [--config, /config/server-config.yaml]
+    volumes:
+      - ${DEMO_PROXY_ROOT}/demos/shared/slim/server-config.yaml:/config/server-config.yaml:ro
+
+    networks: [demo-egress]
 
   postgres:
     container_name: ioc-scale-demo-financial-postgres
@@ -67,9 +80,8 @@ services:
     platform: ${DEMO_PLATFORM}
     build:
       context: ${DEMO_PROXY_ROOT}
-      dockerfile: demos/agentbridge-sre/controller.Dockerfile
-      additional_contexts:
-        cfn_source: ${DEMO_CFN_ROOT}
+      dockerfile: deployments/docker/Dockerfile.enforcement-proxy-runtime-controller
+      secrets: [github_token]
     environment:
       DB_HOST: postgres
       DB_PORT: "5432"
@@ -89,15 +101,16 @@ services:
   financial-gateway-relay:
     container_name: ioc-scale-demo-financial-gateway-relay
     image: ioc-financial-a2a-adapter:dev
+    networks: [demo-egress]
     platform: ${DEMO_PLATFORM}
     command: [--mode, gateway-relay]
     environment:
       SLIM_NAME: acme/prod/financial-gateway-relay
-      SLIM_URL: http://demo-slim-node:46357
+      SLIM_URL: http://demo-slim-egress:46357
       SLIM_SHARED_SECRET: ${DEMO_SLIM_DESTINATION_SECRET:?set DEMO_SLIM_DESTINATION_SECRET in demos/financial-assistant/.env}
       FINANCIAL_GATEWAY_URL: http://demo-slim-observation-gateway:8082/
     depends_on:
-      demo-slim-node:
+      demo-slim-egress:
         condition: service_started
 
   demo-agentbridge: &agentbridge
@@ -110,7 +123,9 @@ services:
       secrets: [github_token]
     environment: &agentbridge-env
       MAS_ID_FILE: /demo-state/mas-id
-      SLIM_URL: http://demo-slim-node:46357
+      AGENTBRIDGE_PROTOCOL: a2a
+      SLIM_INGRESS_URL: http://demo-slim-ingress:46357
+      SLIM_EGRESS_URL: http://demo-slim-egress:46357
       SLIM_BRIDGE: acme/prod/ioc-enforcement-proxy
       SLIM_SOURCE: acme/prod/financial-ui
       SLIM_DESTINATION: acme/prod/financial-gateway-relay
@@ -127,12 +142,15 @@ services:
       AUDIT_CAPTURE_MAX_BYTES: "4096"
       AUDIT_REDACT_PATTERNS: "[]"
       ENFORCEMENT_FAILURE_POSTURE: fail_closed
+    networks: [default, demo-ingress, demo-egress]
     secrets: [slim_source, slim_destination]
     volumes: [demo-state:/demo-state:ro]
     depends_on:
       demo-bootstrap:
         condition: service_completed_successfully
-      demo-slim-node:
+      demo-slim-ingress:
+        condition: service_started
+      demo-slim-egress:
         condition: service_started
 
   demo-agentbridge-restricted:
@@ -146,11 +164,12 @@ services:
   financial-a2a-adapter:
     container_name: ioc-scale-demo-financial-a2a-adapter
     image: ioc-financial-a2a-adapter:dev
+    networks: [demo-ingress]
     platform: ${DEMO_PLATFORM}
     environment:
       SLIM_NAME: acme/prod/financial-ui
       SLIM_BRIDGE: acme/prod/ioc-enforcement-proxy
-      SLIM_URL: http://demo-slim-node:46357
+      SLIM_URL: http://demo-slim-ingress:46357
       CF_DESTINATION: financial-advisor
       SLIM_SHARED_SECRET: ${DEMO_SLIM_SHARED_SECRET:?set DEMO_SLIM_SHARED_SECRET in demos/financial-assistant/.env}
       AGENT_PUBLIC_URL: http://localhost:5173/agent/
@@ -186,7 +205,7 @@ services:
       IOC_NAMESPACE: openmic-demo
       SLIM_LOG_LEVEL: warn
       SLIM_SHARED_SECRET: ${DEMO_SLIM_SHARED_SECRET:?set DEMO_SLIM_SHARED_SECRET in demos/financial-assistant/.env}
-      SLIM_URL: http://demo-slim-node:46357
+      SLIM_URL: http://demo-slim-egress:46357
     volumes:
       - ${DEMO_ROOT}/app/gateway.yaml:/config/gateway.yaml:ro
       - demo-gateway-spool:/data
@@ -196,8 +215,9 @@ services:
     networks:
       default:
         aliases: [slim-observation-gateway]
+      demo-egress: {}
     depends_on:
-      demo-slim-node:
+      demo-slim-egress:
         condition: service_started
 
   demo-loan-advisor: &llm-worker
@@ -234,6 +254,7 @@ services:
   demo-chat-ui:
     container_name: ioc-scale-demo-financial-chat-ui
     image: ioc-financial-chat-ui:dev
+    networks: [default, demo-ingress]
     platform: ${DEMO_PLATFORM}
     build:
       context: ${DEMO_ROOT}/app/chat-ui
@@ -265,3 +286,9 @@ secrets:
     environment: DEMO_SLIM_SHARED_SECRET
   slim_destination:
     environment: DEMO_SLIM_DESTINATION_SECRET
+
+networks:
+  demo-ingress:
+    internal: true
+  demo-egress:
+    internal: true

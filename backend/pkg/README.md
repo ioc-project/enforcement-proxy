@@ -34,9 +34,11 @@ does not start, configure, or simulate CF or its dependencies.
 
 | Package | Role |
 |---|---|
-| `cfenforcement` | CF client and registered metadata keys; required/value validation remains incomplete |
+| `agentbridge` | Stable `Run` entry point delegating to `internal/agentbridge/slim`; requires `slim` build tag |
+| `cfenforcement` | CF client, registered keys and required/value validation before RPC |
 | `db` | Controller persistence helpers |
 
 There is no current propagator, L9 parser or CE-author API here. CEs integrate with CF's contracts.
-The opt-in CF test currently exercises reference fields without the ADR 0031 required metadata;
-that test/wrapper gap is tracked by `-3af` and is not an exception to the registry requirement.
+The shared mediation core preserves registered metadata. HTTP certificate/cluster binding and
+native SLIM identity checks live in their adapters; see the [backend layout](../README.md).
+Local test evidence does not replace production CF/CE or deployment qualification.

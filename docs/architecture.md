@@ -28,7 +28,9 @@ flowchart LR
 This is the enforcement/evidence flow. No current proxy component emits content or traces into
 CF ingestion. Consequently content-aware decisions need an agreed input path; they are not proved
 by the diagram. [Proposed ADR 0033](decisions/0033-content-availability-and-item-identity-before-enforcement.md)
-records the alternatives and their required ordering.
+records the alternatives and their required ordering. The proxy selected direct bounded input on
+2026-09-18; [proposed ADR 0036](decisions/0036-cfn-enforcement-contract-v1.md) specifies the target
+for CF agreement. The published client has not yet adopted that input.
 
 ## Two outbound contracts
 
@@ -78,11 +80,11 @@ for the core and named adapters. Rust is an Envoy-hosted traceparent extension.
 | Component | Evidence in this checkout |
 |---|---|
 | `backend/internal/core/mediation` | Shared decision/failure-posture/final-record lifecycle |
-| `backend/internal/filter`, `cmd/ioc-sidecar-core` | Implemented Go HTTP filter and Envoy ABI |
+| `backend/internal/envoy`, `cmd/ioc-sidecar-core` | Implemented Go HTTP filter and Envoy ABI |
 | `backend/pkg/cfenforcement` | Published CF client and registered-key allow-list |
-| `backend/internal/sidecar` | Configuration, bounded volatile journal queue and RPC delivery |
+| `backend/internal/runtimeconfig`, `internal/auditjournal`, `internal/auditcodec` | Shared configuration, bounded journal queue/RPC delivery and canonical protobuf mapping |
 | `backend/cmd/ioc-proxy-controller` | Schema owner, gRPC append/read and read-only HTTP BFF |
-| AgentBridge | Separate demo branch; not merged into the assessed main revision |
+| `backend/internal/agentbridge/{a2a,mcp,slim}`, `pkg/agentbridge`, `cmd/ioc-agentbridge` | Separate protocol/native runtime implementations with a stable public entry point; see [MCP evidence](specs/mcp-mediation.md) |
 | Supervisor/operator/SDK/Cilium | Targets, not implemented adapters in main |
 
 ### Six flavors, five adapter slots — and the arithmetic is deliberate
@@ -115,9 +117,9 @@ the enforcement domain sees plaintext; confidentiality is between each agent and
 The security review remains open (`-02j.4`). The demo uses caller repointing. Subscription ACLs,
 transparent name steering and bypass resistance need version-specific validation (`-t5u`, `-8gt`).
 The recorded September SLIM investigation is historical evidence, not a claim about latest upstream.
-Point-to-point A2A is the first integration profile; MCP is a separate December target requiring
-its own adapter and tests. Group channels and hosted mode remain after December. The hosted
-extension point is unverified and is not established by the relay's feasibility.
+Point-to-point A2A is the first integration profile. The separate [MCP adapter](specs/mcp-mediation.md)
+uses native JSON-RPC over SLIM with its own tools-only scope and tests. Group channels and hosted
+mode remain after December. The hosted extension point is unverified and is not established by the relay's feasibility.
 
 Optional SHADI containment restricts reach but creates no CF decision or mediation record.
 It adds no enforcement coverage. See [SLIM behavior](specs/slim-mediation.md).
@@ -127,12 +129,17 @@ It adds no enforcement coverage. See [SLIM behavior](specs/slim-mediation.md).
 The Go shared library loads through `envoy.filters.http.golang` before the router. A Rust
 Proxy-Wasm filter creates a missing traceparent. Both are composed in the local Compose runtime.
 Configured inbound/outbound routes are mediated; unmatched routes pass through. Invalid adapter
-configuration fails explicitly. Kubernetes injection, discovery and production manifests remain
+configuration fails explicitly. Configured sources bind to validated downstream certificate URI
+SANs, and destinations bind to resolved upstream clusters. The explicit plaintext local fixture
+exception and filter-chain requirements are described in [deployments](../deployments/README.md#http-peer-binding).
+Kubernetes injection, discovery and production manifests remain
 work. Opaque application TLS is outside the current visibility boundary.
 
 ### 3. Container Runtime + Supervisor adapter (non-Kubernetes)
 
-A Go PID-1 supervisor with transparent network-namespace redirect is accepted design (ADR 0017).
+A Go PID-1 supervisor with transparent network-namespace redirect is accepted design (ADR 0017),
+but deferred without a date under ADR 0035. Re-entry requires a named adopter and validated
+implementation with an explicit capacity/scope decision.
 A refused listener is not an explicit application-level denial. The transport-native block form
 remains unspecified (`-x8v`), and no runtime implementation is established here. Owning PID 1
 alone proves neither complete traffic interception nor resistance to a privileged child. A threat
@@ -152,8 +159,8 @@ Unscheduled cooperative target. It is not a current quickstart and supplies no b
 
 | Position | Main implementation | Current claim | Remaining proof |
 |---|---|---|---|
-| Envoy | Yes | Configured visible HTTP; allow/block and journal | Repeatable deployed E2E, Kubernetes adoption |
-| AgentBridge | Demo branch only | A2A/SLIM integration candidate | Live release evidence, identity binding, security review |
+| Envoy | Yes | Configured visible HTTP; allow/block and journal | Production CF/CE qualification, Kubernetes adoption |
+| AgentBridge | Yes, bounded profiles | A2A/SLIMRPC and native MCP/SLIM tools | Live release evidence, network MLS, security review |
 | Supervisor | No | Accepted design | Redirect, block form, privilege/threat model |
 | Cilium / SDK | No | Deferred targets | Design and implementation |
 | eBPF | No adapter | Possible supporting signal | No enforcement claim |
@@ -181,12 +188,28 @@ The written ADRs and specifications are the available local record.
 
 ## Progress against architecture
 
-Evidence baseline: main `8093c25`, inspected 2026-09-17. `make test` passed with local Go 1.26.5
-(both Go modules and Python developer/CI checks); the module/CI toolchain is Go 1.25.9.
-The docs consistency check passed. CF/Postgres integration tests are opt-in; unit-test success is
-not live-service proof. No new CF/SLIM/Envoy E2E run was performed in this documentation review.
-The locally available demo ref is `6b3c864487b24933a28e3d96350480ce5e8d07af`; its existence does not
-establish merge status on the server or a successful deployed run.
+The shared core, Envoy adapter and AgentBridge relay have reproducible controlled integration gates
+through `make integration-test`: PostgreSQL persistence, real Envoy TLS/route binding, pinned Python
+MCP over two SLIM routing nodes, and Envoy Go + Wasm through the controller journal RPC to PostgreSQL.
+Required suites reject skipped tests. Trusted CI requires these gates before image publication;
+external fork PRs cannot run jobs that need the private CF module credential.
+
+The 2026-09-18 composed regression run used rebuilt current-source Go filter and fixture images
+and verified seven exact final records. Connected upstream reset/timeout requests remained
+`attempted`; real upstream 200 and 503 responses were `completed`. The binding requires Envoy
+router `via_upstream` response provenance at end-of-stream; connection establishment alone is
+insufficient. Independent counts showed one upstream call per allowed request, zero for
+block/CF-failure requests, and zero observed journal drops/failures with an empty queue. Its CF implementation is a published-contract
+test fixture. The MCP network gate uses the documented non-MLS Python profile and CF/journal doubles.
+Its ingress-only source probe cannot resolve the egress node; the AgentBridge test container joins both
+isolated Docker networks and carries the mediated path. This demonstrates configured local network
+isolation, without claiming an upstream SLIM admission ACL. These results do not establish production
+CF/CE, network MLS or Kubernetes qualification. Per-request
+latency is recorded without inferring an SLO from seven samples. Reproduction and evidence artifacts
+are described in [deployment validation](../deployments/README.md) and [integration tooling](../scripts/README.md).
+
+Real CF remains a separately configured opt-in smoke test. The reference demo harness is maintained
+separately; its availability alone does not establish a successful deployed release run.
 
 ## Architectural decision records
 
@@ -196,14 +219,15 @@ remain historical. Factual corrections are dated; substantive reversals get a ne
 
 ## Technical risks and blockers
 
-The content/identity path to CF, MLS review, metadata/identity validation, latency budget, audit
+The content/identity path to CF, MLS review, production identity qualification, latency budget, audit
 loss tolerance and transport-specific coverage need resolution or evidence. These do not prevent
 coding against the published CF contract with explicitly limited integration fixtures.
 
-**Accepted release scope remains:** 2026-12-15, AgentBridge point-to-point/SLIMRPC, Envoy/Kubernetes
-and supervisor; allow/block; audit evidence; no full trace export. ADR 0030 also requires the Envoy
-traceparent composition. [ADR 0035](decisions/0035-proposed-delivery-sequencing.md) proposes a narrower
-sequence but changes no commitment yet. October's integration demo is a distinct milestone.
+**Accepted release scope (ADR 0035):** 2026-12-15, AgentBridge point-to-point A2A/SLIMRPC and
+bounded native MCP/SLIM tools, plus Envoy/Kubernetes through explicit manifests; allow/block;
+audit evidence; no full trace export.
+ADR 0030 also requires Envoy traceparent composition. Supervisor and automated injection are
+deferred without dates. October's integration demo remains a distinct milestone.
 
 ## Repository map
 

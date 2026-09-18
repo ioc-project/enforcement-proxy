@@ -6,6 +6,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      run_live_cf:
+        description: Run the separately configured real CF smoke test
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -32,7 +37,6 @@ jobs:
           go-version: '1.25.9'
           cache-dependency-path: |
             backend/go.sum
-            backend/cmd/ioc-sidecar-core/go.sum
       - name: Generate CFN module token
         id: cfn-token
         uses: actions/create-github-app-token@v1
@@ -53,7 +57,6 @@ jobs:
       - name: Run go vet
         run: |
           (cd backend && go vet ./...)
-          (cd backend/cmd/ioc-sidecar-core && go vet ./...)
       - name: Remove CFN module credentials
         if: always()
         run: rm -f "$GIT_CONFIG_GLOBAL"
@@ -71,7 +74,6 @@ jobs:
           go-version: '1.25.9'
           cache-dependency-path: |
             backend/go.sum
-            backend/cmd/ioc-sidecar-core/go.sum
       - name: Generate CFN module token
         id: cfn-token
         uses: actions/create-github-app-token@v1
@@ -175,10 +177,98 @@ jobs:
           cache-from: type=gha,scope=agentbridge
           cache-to: type=gha,mode=max,scope=agentbridge
 
+  integration:
+    name: PostgreSQL, Envoy and Python MCP integration
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GIT_CONFIG_GLOBAL: /tmp/cfn-integration-gitconfig
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.9'
+          cache-dependency-path: backend/go.sum
+      - name: Generate CFN module token
+        id: cfn-token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.GHA_APP_ID }}
+          private-key: ${{ secrets.GHA_APP_PRIVATE_KEY }}
+          owner: cisco-eti
+          repositories: ioc-scale-cfn-svc
+      - name: Authenticate private Go module
+        env:
+          CFN_TOKEN: ${{ steps.cfn-token.outputs.token }}
+        run: git config --global url."https://x-access-token:${CFN_TOKEN}@github.com/".insteadOf "https://github.com/"
+      - name: Build integration images
+        env:
+          GITHUB_TOKEN: ${{ steps.cfn-token.outputs.token }}
+        run: make integration-images
+      - name: Run required integration suites (skips fail)
+        env:
+          GITHUB_TOKEN: ${{ steps.cfn-token.outputs.token }}
+        run: make integration-test
+      - name: Upload integration evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: integration-results
+          path: integration-results/
+          if-no-files-found: warn
+      - name: Remove CFN module credentials
+        if: always()
+        run: rm -f "$GIT_CONFIG_GLOBAL"
+
+  live-cf:
+    name: Opt-in real CF contract smoke test
+    if: github.event_name == 'workflow_dispatch' && inputs.run_live_cf
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: integration-cf
+    env:
+      GIT_CONFIG_GLOBAL: /tmp/cfn-live-gitconfig
+      TEST_CF_ENFORCEMENT_ADDRESS: ${{ secrets.TEST_CF_ENFORCEMENT_ADDRESS }}
+      TEST_CF_ENFORCEMENT_MAS_ID: ${{ secrets.TEST_CF_ENFORCEMENT_MAS_ID }}
+      TEST_CF_ENFORCEMENT_SOURCE_AGENT_ID: ${{ secrets.TEST_CF_ENFORCEMENT_SOURCE_AGENT_ID }}
+      TEST_CF_ENFORCEMENT_DESTINATION_AGENT_ID: ${{ secrets.TEST_CF_ENFORCEMENT_DESTINATION_AGENT_ID }}
+      TEST_CF_ENFORCEMENT_TRACE_ID: ${{ secrets.TEST_CF_ENFORCEMENT_TRACE_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.9'
+          cache-dependency-path: backend/go.sum
+      - name: Generate CFN module token
+        id: cfn-token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.GHA_APP_ID }}
+          private-key: ${{ secrets.GHA_APP_PRIVATE_KEY }}
+          owner: cisco-eti
+          repositories: ioc-scale-cfn-svc
+      - name: Authenticate private Go module
+        env:
+          CFN_TOKEN: ${{ steps.cfn-token.outputs.token }}
+        run: git config --global url."https://x-access-token:${CFN_TOKEN}@github.com/".insteadOf "https://github.com/"
+      - name: Test configured real CF (missing configuration fails)
+        run: make integration-cf
+      - name: Upload real CF evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-cf-results
+          path: integration-results/
+          if-no-files-found: warn
+      - name: Remove CFN module credentials
+        if: always()
+        run: rm -f "$GIT_CONFIG_GLOBAL"
+
   publish:
     name: Publish GHCR images
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [lint, test, proto, wasm, docker-build]
+    needs: [lint, test, proto, wasm, docker-build, integration]
     runs-on: ubuntu-latest
     permissions:
       contents: read

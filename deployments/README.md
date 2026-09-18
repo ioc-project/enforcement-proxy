@@ -8,7 +8,7 @@ Everything needed to deploy the enforcement proxy stack to a cluster.
 ## AgentBridge image
 
 [`docker/Dockerfile.ioc-agentbridge`](docker/Dockerfile.ioc-agentbridge) builds the
-native A2A/SLIM runtime with cgo on Debian bookworm and runs it as non-root.
+native A2A/SLIMRPC and MCP/SLIM runtime with cgo on Debian bookworm and runs it as non-root.
 From the repository root, export `GITHUB_TOKEN` with read access to the CF module,
 then run `make agentbridge-image` and `make agentbridge-image-test`. The token is
 supplied only as a BuildKit secret. No image is published by these commands.
@@ -19,38 +19,140 @@ CF endpoint and audit controller must be reachable from the container network.
 See the [AgentBridge image definition](docker/Dockerfile.ioc-agentbridge) and
 the environment sample above for the complete configuration.
 This image does not start the demos or provision the external services.
+Select `AGENTBRIDGE_PROTOCOL=mcp` for the synchronous tools-only native MCP profile;
+the default is `a2a`. See [MCP scope and verification](../docs/specs/mcp-mediation.md)
+before connecting a server: resources, server callbacks and streaming are unsupported.
+Accepted [ADR 0035](../docs/decisions/0035-proposed-delivery-sequencing.md) prioritizes AgentBridge
+and explicit Kubernetes/Envoy manifests (`9xf.3`). Automatic injection and the supervisor are
+deferred; neither gates December delivery. The existing Compose runtime does not by itself
+establish Kubernetes qualification.
 
 ## Enforcement runtime Compose (opt-in)
 
-[`compose/enforcement-proxy-runtime/compose.yaml`](compose/enforcement-proxy-runtime/compose.yaml) starts the
-complete local enforcement-proxy runtime: its PostgreSQL audit store, AuditRecord BFF with a
-read-only HTTP surface and an internal gRPC journal receiver,
-the Envoy Go filter installer, Rust traceparent Wasm installer, Envoy, and a deliberately small HTTP upstream used only to demonstrate
-forwarding. It attaches Envoy to the Docker network containing the externally running CF endpoint; it
-does **not** create, configure, or mock CF, MAS identities, or Cognition Engines.
+[`compose/enforcement-proxy-runtime/compose.yaml`](compose/enforcement-proxy-runtime/compose.yaml)
+provides two selectable adapter profiles, matching the two delivery flavors in
+[ADR 0035](../docs/decisions/0035-proposed-delivery-sequencing.md). PostgreSQL and the
+controller (audit journal and read-only BFF) are shared. CF and SLIM remain external;
+Compose does not create, configure or simulate CF, MAS identities or Cognition Engines.
 
-The optional `agentbridge` profile adds the A2A/SLIM runtime, sharing the audit
-controller and CF network. Configure its section in `integration.env.sample` and
-start it with `docker compose -f compose/enforcement-proxy-runtime/compose.yaml --profile agentbridge up`.
-SLIM remains external. The default HTTP stack does not start AgentBridge.
+| Selection | Services started |
+|---|---|
+| `RUNTIME_FLAVOR=agentbridge` | PostgreSQL, controller, AgentBridge (SLIM) |
+| `RUNTIME_FLAVOR=envoy` | PostgreSQL, controller, Go filter installer, Rust traceparent installer, Envoy, HTTP test upstream |
+| Raw Compose without a profile | PostgreSQL and controller only; no enforcement adapter |
+
+Use the launcher/Make targets below. `up` and `config` require **one explicit**
+`RUNTIME_FLAVOR=envoy` or `RUNTIME_FLAVOR=agentbridge` in `integration.env` or the shell.
+An explicitly set shell value takes precedence (an empty value is rejected). Use a literal
+value; the launcher does not evaluate expressions in this setting. The sample selects
+AgentBridge, so after configuring it, `make enforcement-proxy-runtime-up` is sufficient.
+AgentBridge remains the
+lead product flavor; the local launcher deliberately has no implicit selection.
+`AGENTBRIDGE_PROTOCOL=a2a|mcp` selects the protocol *within* the AgentBridge flavor.
+
+Docker Compose profiles are additive, not mutually exclusive. The launcher ignores
+inherited `COMPOSE_PROFILES` (including dotenv values), disallows extra `up` service
+arguments and refuses to start if containers from the other flavor still exist in
+this Compose project, including stopped containers. Run `down` before switching.
+The check and start are not a distributed lock: serialize lifecycle commands for
+this local project. Direct Compose commands can bypass the launcher and explicitly
+activate both profiles; that is outside this single-flavor local workflow.
+
+AgentBridge requires `SLIM_INGRESS_URL` and `SLIM_EGRESS_URL`; replace the old
+`SLIM_URL` setting when upgrading. Each application subscribes through its own
+connection. The Compose profile joins the external `SLIM_INGRESS_NETWORK` and
+`SLIM_EGRESS_NETWORK` networks, which must be provisioned with the SLIM nodes.
+Use separate nodes and networks for isolation: callers and the ingress node
+belong only to ingress, destinations and the egress node only to egress, and
+AgentBridge connects to both. Keep the egress node off host-published ports and
+do not connect callers to the CF/controller networks as an alternate route.
+Mount distinct source and destination secrets; callers must not receive the
+destination secret. Two URLs alone do not enforce this topology or establish
+non-bypassability. Validate direct access from the caller's actual network and
+normal mediated allow/block paths before claiming isolation for a deployment.
 
 Set `ENFORCEMENT_FAILURE_POSTURE` to `fail_closed` (the default) or explicitly to `fail_open`.
-On a CF failure the closed posture emits a local `403`; both postures record the configured posture
+On an HTTP CF failure the closed posture emits a local `403`; MCP returns a JSON-RPC error.
+Both postures record the configured posture
 and a classified CF trigger in the audit record.
+Local metadata errors and peer-binding mismatches always deny, including under `fail_open`;
+they record `local_validation` rather than a CF outage.
 
-Start the CF deployment independently. Then create the runtime environment and the deployment-owned
-sidecar route specification. Populate the latter with the real MAS and agent IDs provisioned through
-the CF management plane:
+Start CF independently and prepare the local environment (paths below are relative
+to the repository root):
 
 ```bash
-cp -f deployments/compose/enforcement-proxy-runtime/integration.env.sample compose/enforcement-proxy-runtime/integration.env
-cp -f deployments/compose/enforcement-proxy-runtime/sidecar-spec.yaml.sample compose/enforcement-proxy-runtime/sidecar-spec.yaml
-# edit both local files
-make enforcement-proxy-runtime-up
+cp -f deployments/compose/enforcement-proxy-runtime/integration.env.sample deployments/compose/enforcement-proxy-runtime/integration.env
+# Configure DB_PASSWORD, CF/audit settings and the selected adapter's settings.
 ```
 
+For AgentBridge, configure the fixed route, separate SLIM networks/endpoints and
+mounted credentials, then:
+
+```bash
+RUNTIME_FLAVOR=agentbridge make enforcement-proxy-runtime-config
+RUNTIME_FLAVOR=agentbridge make enforcement-proxy-runtime-up
+```
+
+For Envoy, additionally create the route specification using real MAS and agent IDs:
+
+```bash
+cp -f deployments/compose/enforcement-proxy-runtime/sidecar-spec.yaml.sample deployments/compose/enforcement-proxy-runtime/sidecar-spec.yaml
+# Edit the local route specification.
+RUNTIME_FLAVOR=envoy make enforcement-proxy-runtime-config
+RUNTIME_FLAVOR=envoy make enforcement-proxy-runtime-up
+```
+
+`SIDECAR_SPEC=/absolute/path/to/spec.yaml` overrides the validated and mounted Envoy
+specification. AgentBridge does not require this file or the Envoy/Wasm installers.
+
+### HTTP peer binding
+
+Each mediated route now requires `upstream_cluster` and, normally, `source_uri_san`:
+
+```yaml
+upstream_cluster: destination-service
+source_uri_san: spiffe://example.org/agents/source
+```
+
+Envoy must validate the client's certificate against the deployment's trusted CA. Configure
+the TLS listener with a trusted validation context and `require_client_certificate: true`.
+The filter checks certificate presence, successful validation and an exact URI SAN match;
+`x-forwarded-client-cert` and other caller headers are not identity inputs. The operator maps
+this authenticated source and the selected cluster to the route's CF agent IDs.
+
+Keep the Go mediation filter immediately before the router, after any routing mutations.
+Use direct named clusters for this profile; later filters that clear routing, internal redirects,
+mirroring or alternate destination selection are outside its supported binding. Configure each
+cluster's endpoints and upstream TLS trust/SAN validation for its destination workload. A matched
+cluster name alone is not an upstream certificate or proof of network isolation.
+
+The shipped Compose listener is plaintext, so its sample explicitly sets
+`allow_insecure_local: true` instead of `source_uri_san`. This opts out of source authentication
+only; cluster validation remains mandatory. Do not use that exception for production identity
+claims. Existing local specs must add these binding fields; they are not silently grandfathered.
+Existing `item_kind: http` must also migrate to `tool_call` or `l9_message`.
+
+The opt-in test uses real Envoy 1.38 TLS and routing with temporary certificates, a CF fixture,
+and an independently counted HTTP upstream. Build the sidecar installer, then run:
+
+```bash
+cd backend
+ENVOY_PEER_BINDING_IMAGE=ioc-sidecar-core:dev go test -run TestEnvoyPeerBindingIntegration -v -count=1 -timeout=90s ./cmd/ioc-sidecar-core
+```
+
+It verifies missing/wrong certificate identity and wrong routed cluster make zero CF/upstream
+calls, even under `fail_open`, while a valid binding reaches both. This is not production CF/CE,
+durable journal or Kubernetes qualification. Envoy's
+[TLS validation requirements](https://www.envoyproxy.io/docs/envoy/v1.38.0/intro/arch_overview/security/ssl)
+and [request routing lifecycle](https://www.envoyproxy.io/docs/envoy/v1.38.0/intro/life_of_a_request)
+define the deployment prerequisites.
+
+### Building runtime images
+
 The command uses the configured or already-built `CONTROLLER_IMAGE` and
-`SIDECAR_IMAGE`. To build those images as part of startup, opt in explicitly.
+`SIDECAR_IMAGE` or `AGENTBRIDGE_IMAGE` for the selected profile. To build the selected
+images as part of startup, opt in explicitly.
 The builds consume the exact CF Go-contract version pinned in this repository's
 Go modules; they do not copy or compile a sibling `ioc-scale-cfn-svc` checkout.
 Because that module is private and not served by `proxy.golang.org`, provide a GitHub token as a
@@ -60,23 +162,32 @@ command) with read access to `ioc-scale-cfn-svc`:
 
 ```bash
 # integration.env: GITHUB_TOKEN=<token-with-read-access>
-RUNTIME_BUILD=1 make enforcement-proxy-runtime-up
+RUNTIME_FLAVOR=agentbridge RUNTIME_BUILD=1 make enforcement-proxy-runtime-up
 ```
 
-On `main`, CI publishes the private controller and sidecar installer images to GHCR. Authenticate
+On `main`, CI publishes the private controller, AgentBridge and sidecar installer images to GHCR. Authenticate
 to `ghcr.io` before using them, then set these optional local overrides to a published date/SHA tag
 or `latest`:
 
 ```bash
 CONTROLLER_IMAGE=ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-controller:latest
 SIDECAR_IMAGE=ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-sidecar:latest
+AGENTBRIDGE_IMAGE=ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-agentbridge:latest
 ```
 
-Run `make enforcement-proxy-runtime-down` to stop only the proxy runtime containers,
-preserving the external CF deployment. Use `make enforcement-proxy-runtime-config` to
-render and inspect the Compose configuration without starting any containers.
+Run `make enforcement-proxy-runtime-down` before changing flavors. It selects all
+profiles for cleanup, stops the project's shared services and adapter containers,
+and preserves named data volumes by default. External CF/SLIM deployments remain
+untouched. No flavor or sidecar specification is required for `down`.
+Use `RUNTIME_FLAVOR=agentbridge make enforcement-proxy-runtime-config` (or `envoy`)
+to inspect the selected graph offline without starting containers.
 
-The integration mediates only routes in the local `sidecar-spec.yaml`; every other path bypasses
+```bash
+make enforcement-proxy-runtime-down
+RUNTIME_FLAVOR=agentbridge make enforcement-proxy-runtime-up
+```
+
+The Envoy profile mediates only routes in the local `sidecar-spec.yaml`; every other path bypasses
 mediation. This follows the `ioc-proxy` sidecar pattern: Envoy supplies direction and the filter reads
 the deployment-owned spec at `/etc/sidecar/sidecar-spec.yaml`. The current local CF image serves
 plaintext gRPC, so `CF_ENFORCEMENT_ALLOW_PLAINTEXT=true` is explicit in the sample only for that
@@ -104,8 +215,8 @@ environment.
 ## Deployment targets
 
 Kubernetes operator/injection and production charts are not implemented. AgentBridge deployment
-is separately developed on the demo branch; its verified steering form is caller repointing, not
-controller-transparent routing. Supervisor and Cilium packaging remain targets. No eBPF loader or
+is available through the optional Compose runtime profile; its verified steering form is caller
+repointing, not controller-transparent routing. Supervisor and Cilium packaging remain targets. No eBPF loader or
 propagator DaemonSet is planned. Full tracing and the explorer UI are not part of this Compose stack.
 
 The runtime pins Envoy `contrib-v1.38.0`; build the Go plugin against the matching ABI/toolchain.
@@ -115,11 +226,51 @@ and the [E2E guide](../scripts/README.md#envoy-composition-e2e).
 
 ## Coverage and evidence
 
-Only configured visible HTTP routes are mediated. Opaque application HTTPS and unmatched paths
-are outside the claim. The sample's `item_kind: http` is legacy free text, not the accepted semantic
-registry vocabulary; `-slj` tracks implementation/configuration alignment. Do not derive a CE
-semantic item kind from that value before the contract is validated.
+For Envoy, only configured visible HTTP routes are mediated. AgentBridge covers the configured
+SLIM route and its supported [A2A](../docs/specs/slim-mediation.md)/[MCP](../docs/specs/mcp-mediation.md)
+profile; it does not mediate agent-to-LLM HTTPS. Opaque application HTTPS and unmatched paths
+are outside the claim. Set Envoy route `item_kind` to `tool_call` or `l9_message` according to the
+governed route; the sample uses `tool_call`. Existing local specs containing `item_kind: http`
+must be updated before startup, because that value is now rejected. Classification is configured,
+not inferred from payload content. The filter does not authenticate the configured peer IDs.
 
 The journal is best effort for allow and block. Expected records and zero observed drops are
 controlled-test requirements, not guarantees across crashes. Paired plaintext settings are a local
 exception; production needs configured trust roots, certificates and authorized writer identities.
+
+
+## Composed Envoy acceptance
+
+```sh
+# GITHUB_TOKEN must have read access to the pinned private CF Go module.
+python3 scripts/integration/composed_envoy_e2e.py --output integration-results/composed
+```
+
+This opt-in runner builds current-source images and starts a separate Docker network with random
+loopback ports, Envoy contrib 1.38.0, the Go filter, Rust Proxy-Wasm extension, the actual controller
+journal RPC and a disposable PostgreSQL 17 database. It does not join or change an existing runtime.
+The local plaintext peer/journal exceptions are explicit. Containers, temporary mounts and network
+are removed even if an assertion fails; container logs remain in the output directory.
+
+The CF endpoint is a **test fixture implementing the pinned published CF Go contract**, with
+configured allow/block and gRPC `Unavailable` responses. It does not run production CF, CEs,
+policy orchestration or context evaluation. Acceptance checks:
+
+- Inbound and outbound allow each reach the separately counted upstream once with a Rust-injected
+  traceparent; both listeners increment the Wasm injection metric.
+- CF block and fail-closed CF outage return 403 with zero additional upstream invocations.
+- Connected upstream reset and timeout produce local 503/504 responses with `attempted`
+  invocation evidence; a real upstream 503 response produces `completed`. Each reaches the
+  independent upstream handler once.
+- The seven calls yield exactly seven distinct final records through controller RPC and PostgreSQL,
+  with expected references, route, disposition, applied outcome, upstream state and degradation
+  reason. There is no fabricated CF identity/reason.
+- Envoy's journal drop and delivery-failure counters remain zero, and queue depth is zero after
+  delivery. A quiescence observation rechecks counts and records for late calls or duplicates.
+
+`evidence.json` records image IDs, independent counters, per-case HTTP latency and journal metrics;
+`records.json` and `envoy-stats.json` retain the controlled-run evidence. Each latency is one observed
+HTTP round trip, not a percentile, benchmark or agreed production SLO. Zero observed loss in this
+small controlled run does not strengthen the journal's best-effort durability contract. Production
+CF/CE behavior, workload mTLS, crash loss and Kubernetes adoption require separate qualification.
+`--skip-build` is available for explicitly prebuilt images; it does not establish source freshness.

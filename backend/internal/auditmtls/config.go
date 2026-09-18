@@ -55,3 +55,12 @@ func defaultValue(value, fallback string) string {
 	}
 	return value
 }
+
+// ClientConfig is an enforcement runtime's workload identity and trust material for
+// the controller's private audit journal.
+type ClientConfig struct {
+	CAFile     string
+	CertFile   string
+	KeyFile    string
+	ServerName string
+}

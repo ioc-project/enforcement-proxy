@@ -19,8 +19,8 @@ RUN go build -tags slim -trimpath -o /out/ioc-agentbridge ./cmd/ioc-agentbridge
 
 # Optional Linux-native transport/unit test target: --target test.
 FROM build AS test
-RUN go vet -tags slim ./cmd/ioc-agentbridge ./pkg/agentbridge ./internal/agentbridge && \
-    go test -tags slim -race -timeout 60s ./cmd/ioc-agentbridge ./pkg/agentbridge ./internal/agentbridge
+RUN go vet -tags slim ./cmd/ioc-agentbridge ./pkg/agentbridge ./internal/agentbridge/... && \
+    go test -tags slim -race -timeout 60s ./cmd/ioc-agentbridge ./pkg/agentbridge ./internal/agentbridge/...
 
 FROM debian:bookworm-slim AS runtime
 RUN apt-get update && apt-get install -y --no-install-recommends \

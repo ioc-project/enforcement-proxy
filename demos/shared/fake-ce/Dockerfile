@@ -1,6 +1,6 @@
 FROM golang:1.25-alpine AS build
 WORKDIR /src
-COPY go.mod go.sum ./
+COPY go.mod ./
 COPY fake-ce ./fake-ce
 RUN go build -trimpath -ldflags='-s -w' -o /out/demo-fake-ce ./fake-ce
 

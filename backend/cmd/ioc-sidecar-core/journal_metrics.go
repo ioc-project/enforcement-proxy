@@ -3,7 +3,7 @@ package main
 import (
 	"sync"
 
-	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/sidecar"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/auditjournal"
 )
 
 // journalMetricsGate prevents asynchronous journal shutdown from calling the
@@ -11,10 +11,10 @@ import (
 type journalMetricsGate struct {
 	mu      sync.RWMutex
 	active  bool
-	metrics sidecar.JournalMetrics
+	metrics auditjournal.JournalMetrics
 }
 
-func newJournalMetricsGate(metrics sidecar.JournalMetrics) *journalMetricsGate {
+func newJournalMetricsGate(metrics auditjournal.JournalMetrics) *journalMetricsGate {
 	return &journalMetricsGate{active: true, metrics: metrics}
 }
 

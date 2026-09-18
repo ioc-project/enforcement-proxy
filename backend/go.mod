@@ -7,6 +7,7 @@ require (
 	github.com/agntcy/slim-a2a-go v0.2.0
 	github.com/agntcy/slim-bindings-go v1.4.0
 	github.com/cisco-eti/ioc-scale-cfn-svc v0.0.0-20260821165918-6226f5cb3017
+	github.com/envoyproxy/envoy v1.38.0
 	github.com/google/uuid v1.6.0
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.26.3
 	github.com/jackc/pgx/v5 v5.6.0
@@ -36,3 +37,5 @@ require (
 	golang.org/x/text v0.37.0 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260526163538-3dc84a4a5aaa // indirect
 )
+
+exclude github.com/envoyproxy/envoy/contrib/golang/filters/http/source/go v0.0.0-20230324062628-466cf15f1790

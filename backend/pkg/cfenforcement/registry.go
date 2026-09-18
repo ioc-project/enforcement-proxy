@@ -40,12 +40,8 @@ const (
 
 // Registered values for KeyItemKind.
 //
-// Note that these are NOT the vocabulary the Envoy route table's item_kind
-// field currently carries: it is deployment-supplied free text validated only
-// for non-emptiness, and the one shipped sample sets it to "http". Deriving
-// KeyItemKind from that field would send CEs a transport name where the
-// registry promises an item kind, so adapters set this key explicitly until
-// the route-table vocabulary is settled.
+// Envoy route item_kind uses this vocabulary and the shared core derives the
+// registered key. SLIM adapters map their protocol-specific audit labels to it.
 const (
 	ItemKindL9Message = "l9_message"
 	ItemKindToolCall  = "tool_call"

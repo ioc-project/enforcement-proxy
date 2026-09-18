@@ -22,7 +22,7 @@ through a database driver. HTTP is read-only.
 | Applied outcome | Allowed, blocked, degraded or unsupported |
 | Upstream invocation | Not called, attempted, completed; attempted is not proof of successful execution |
 | Reason / deciding CF identity | Optional; current CF response does not supply reason or deciding-CE identity |
-| Degradation reason | Static posture plus classified CF error trigger |
+| Degradation reason | Static posture plus classified CF error trigger, or final local rejection/cancellation |
 | Modified/injected forms | Schema slots for deferred semantics; current mediation does not populate them |
 
 ## Requirements
@@ -38,13 +38,30 @@ Capture is bounded and redacted. `OriginalBodyBytes`, `Truncated` and `Redacted`
 evidence. When the observed body was cut before complete capture, the implementation retains
 metadata only rather than risk persisting a partial secret. Empty bytes do not necessarily mean the
 original message was empty. Do not claim full forensic reconstruction from truncated/redacted data.
-For allow, the original is forwarded; there is no separate populated applied-form field. For block,
+When an allow is applied, the original is forwarded; there is no separate populated applied-form field. For block,
 there is no upstream applied form. Never fabricate a CE reason, attestation or identity.
+
+The returned CF disposition is preserved independently of the final adapter outcome. A CF `allow`
+does not prove that forwarding occurred: Envoy rechecks peer binding after CF, and every adapter
+can observe cancellation or teardown before invoking upstream. Those final records retain `allow`,
+use `degraded` with `local_validation` or `canceled_before_upstream`, and declare `not_called`.
+Cancellation before a fail-open invocation likewise uses `canceled_before_upstream`, with an
+unspecified CF disposition; the final cancellation reason replaces the provisional CF-error reason.
+A cancellation after invocation does not erase `attempted` evidence. Envoy continuation records an
+attempt; only a transport-confirmed upstream response establishes `completed`. A router-generated
+reset or timeout reply remains `attempted`, even if Envoy reports an upstream address.
+
+The controller accepts these explicit local-stop combinations only with `degraded`, `not_called`
+and an allow or unspecified disposition. An `allowed` record requires attempted/completed upstream;
+`blocked` requires a CF block and no invocation; `unsupported` cannot claim an upstream invocation.
+An arbitrary degradation reason cannot turn a returned allow into an accepted local-stop record.
 
 Example semantic records (abbreviated domain values, not literal protobuf JSON):
 
 ```json
 {"returned_disposition":"allow","applied_outcome":"allowed","upstream_invocation":"completed"}
+{"returned_disposition":"allow","applied_outcome":"degraded","upstream_invocation":"not_called","degradation_reason":"local_validation"}
+{"returned_disposition":"allow","applied_outcome":"degraded","upstream_invocation":"not_called","degradation_reason":"canceled_before_upstream"}
 {"returned_disposition":"block","applied_outcome":"blocked","upstream_invocation":"not_called"}
 {"returned_disposition":"unspecified","applied_outcome":"degraded","upstream_invocation":"not_called","degradation_reason":"posture=fail_closed trigger=cf_unreachable"}
 ```
@@ -54,6 +71,24 @@ append. Journal writers use workload-certificate mTLS plus URI-SAN authorization
 The paired plaintext flags are explicit local-development exceptions. These controls authenticate
 and authorize writers; they do not make an authorized writer's assertions independently true.
 Per-pod admin views and a cluster operator aggregator are targets, not current query surfaces.
+
+### Disposition filtering
+
+`ListAuditFilters` returns domain values such as `allow`, `block` and `unspecified`. Map
+`allow`/`block` to the corresponding protobuf enum names in the HTTP `disposition` query:
+`GET /v1/audit-records?disposition=DISPOSITION_ACTION_ALLOW` (or `DISPOSITION_ACTION_BLOCK`).
+Map `unspecified` to `GET /v1/audit-records?unspecified_disposition_only=true`; in gRPC, set
+`ListAuditRecordsRequest.unspecified_disposition_only` to `true`. This selects records without a
+returned CF disposition, including CF-failure evidence, independently of the applied outcome.
+
+Omitting both selectors returns all dispositions. For compatibility, an omitted/zero
+`disposition` (including explicit `DISPOSITION_ACTION_UNSPECIFIED`) continues to mean all;
+a false/omitted `unspecified_disposition_only` preserves that behavior. Combining the true
+selector with any nonzero `disposition` is invalid (`InvalidArgument` / HTTP 400). Other filters,
+counts and pagination apply to the selected records as usual.
+
+The PostgreSQL integration gate exercises mixed persisted allow/block/unspecified records through
+both gRPC and the HTTP gateway, including filter discovery and the legacy unfiltered request.
 
 ### Future TraceItem parity
 
@@ -67,3 +102,10 @@ a current service dependency. Capture privacy and event timing must agree across
 Records describe mediated items only. No record for bypassed or sandbox-contained traffic proves
 neither absence of traffic nor enforcement. Acceptance tests count upstream invocations independently
 and verify expected final records with zero observed journal loss in the controlled test.
+
+Adapter regression tests in `backend/internal/envoy`, `backend/internal/agentbridge/a2a` and
+`backend/internal/agentbridge/mcp` pass produced final records through the asynchronous journal and
+real controller append RPC into an in-memory persistence fixture. They independently count adapter
+forwarding calls and cover allow, block, fail-open, fail-closed and cancellation; Envoy also covers
+a changed peer and teardown after CF. This proves serialization and controller acceptance without
+claiming PostgreSQL persistence or live Envoy/SLIM runtime coverage.

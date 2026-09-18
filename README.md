@@ -12,12 +12,14 @@ The Enforcement node of the IoC Cognition Fabric: hold an in-scope interaction, 
 - Controller-owned PostgreSQL audit store, internal gRPC append/read, read-only HTTP BFF.
 - Rust Proxy-Wasm traceparent extension, local Envoy composition, Go/container/Wasm CI.
 
-The local Compose runtime starts PostgreSQL, controller, Go/Wasm installers, Envoy and a test
-upstream. CF remains external. Start with the [runtime guide](deployments/README.md).
+The local Compose runtime selects either AgentBridge/SLIM or Envoy with its Go/Wasm installers
+and HTTP test upstream; PostgreSQL and the controller are shared. CF remains external. Start with the [runtime guide](deployments/README.md).
 
-The reusable A2A/SLIM AgentBridge relay lives in `backend/internal/agentbridge` and
-`backend/cmd/ioc-agentbridge`; demo migration remains separate. See the
-[deployment guide](deployments/README.md) for build, configuration and limits.
+The reusable A2A/SLIMRPC and native MCP/SLIM AgentBridge entry point remains `backend/pkg/agentbridge`.
+Its implementation is organized under `backend/internal/agentbridge/{a2a,mcp,slim}`;
+`backend/cmd/ioc-agentbridge` runs it. See the [backend layout](backend/README.md) and the
+[deployment guide](deployments/README.md) for build, configuration and limits, and the
+[MCP profile](docs/specs/mcp-mediation.md) for supported methods and separate runtime evidence.
 Supervisor, operator/injection, Cilium, SDK and frontend remain targets. No proxy emits content
 or traces to CF ingestion. HTTP route mediation does not imply L9 classification, opaque HTTPS
 visibility or non-bypassability.
@@ -26,8 +28,9 @@ visibility or non-bypassability.
 
 One Go core, transport adapters, CF-owned decisions, controller-owned evidence. AgentBridge is the
 lead flavor; Kubernetes/Envoy remains the primary production target. Modify/inject and full tracing
-are deferred. The accepted December 15, 2026 bar still includes three flavors. Proposed scope and
-content-contract changes are labelled proposals in the [ADR index](docs/decisions/README.md).
+are deferred. Accepted ADR 0035 limits December 15, 2026 to AgentBridge and Kubernetes/Envoy
+through explicit manifests; supervisor and automatic injection are deferred. The CF content-input
+contract remains proposed in ADR 0033; see the [ADR index](docs/decisions/README.md).
 
 A metadata-based integration demo is possible with the published API. Content-aware enforcement
 still needs agreement on how CF receives and identifies the exact held item before deciding.
@@ -39,7 +42,7 @@ make build
 make test
 make docs-beads-check
 make sidecar-build
-make enforcement-proxy-runtime-config
+RUNTIME_FLAVOR=agentbridge make enforcement-proxy-runtime-config
 ```
 
 `make build` builds the backend module; the actual Linux Envoy shared library requires the tagged

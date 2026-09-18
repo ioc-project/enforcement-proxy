@@ -13,6 +13,13 @@ it: addressing is not content. Naming follows
 
 > **Implementation clarification — 2026-09-17:** The registry is accepted. Current client code rejects unknown key names but does not enforce required transport/value grammars; the earlier enforcement wrapper omits metadata. Local registry tests do not prove remote CE MUST-ignore behavior. Implementation gaps are tracked by -3af and -slj; they do not weaken this ADR.
 
+> **Validation correction — 2026-09-18:** The `3af` implementation gap described in the
+> September 17 note is resolved. The CF client now validates required transport metadata and
+> registered value grammars, and the earlier metadata-omitting wrapper has been removed.
+> Local validation failures reject the interaction even under `fail_open`. The `slj` item-kind
+> correction is recorded below. These changes do not establish remote CE MUST-ignore behavior;
+> the current registry and validation contract live in the enforcement specification.
+
 ## Context
 
 CF published `ioc.cf.enforcement.v1` on 2026-08-21. It is vendored in
@@ -124,6 +131,18 @@ sent CEs wrong data on day one. Adapters therefore set `ioc.item.kind` explicitl
 table's vocabulary is settled and the sample corrected, tracked separately. **This is a pre-existing
 defect that this decision surfaced rather than caused**, and it is the kind of thing a registry is
 supposed to catch.
+
+> **Implementation update — 2026-09-18:** The `slj` gap described above is resolved:
+> Envoy route `item_kind` is validated as `l9_message | tool_call`, the sample uses
+> `tool_call`, and the shared core derives `ioc.item.kind` from canonical metadata.
+> Legacy `http` values are rejected and require an explicit configuration migration.
+> SLIM protocol-specific audit labels retain their explicit registered mapping.
+>
+> **Identity/validation update — 2026-09-18:** Envoy now binds configured CF subjects to a
+> validated downstream certificate URI SAN and the resolved upstream cluster; an explicit local
+> plaintext exception is documented in the deployment guide. Local metadata errors reject even
+> under `fail_open`. Unit tests and an opt-in real Envoy TLS/routing fixture cover mismatches;
+> this does not establish production CF/CE behavior or network-wide non-bypassability.
 
 **CEs parse strings.** A CE reasoning about reach reads a name triple out of a string rather than a
 structured message, and gets no compile-time help. The grammar is stated once in the registry so that

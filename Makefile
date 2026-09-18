@@ -4,13 +4,13 @@ BACKEND := backend
 .PHONY: build test proto-generate proto-lint docker-build-backend sidecar-build docs-beads-check enforcement-proxy-runtime-up enforcement-proxy-runtime-down enforcement-proxy-runtime-config cf-stack-up cf-stack-down demo-sre-config demo-sre-build demo-sre-up demo-sre-verify demo-sre-cf-stop demo-sre-cf-start demo-sre-reset demo-sre-down demo-financial-config demo-financial-build demo-financial-up demo-financial-verify demo-financial-down
 
 build:
-	cd $(BACKEND) && go build ./...
+	cd $(BACKEND) && go build ./api/... ./internal/... ./pkg/... ./cmd/ioc-proxy-controller
 
 test:
 	cd $(BACKEND) && go test ./...
-	cd $(BACKEND)/cmd/ioc-sidecar-core && GOPRIVATE=github.com/cisco-eti/* GONOSUMDB=github.com/cisco-eti/* go test ./...
 	python3 scripts/test_dev_commands.py
-	python3 -m unittest tests/test_ci_workflow.py
+	python3 scripts/test_demo_compose.py
+	python3 -m unittest tests/test_ci_workflow.py tests/test_envoy_composition_e2e.py
 
 proto-generate:
 	bash scripts/proto-generate.sh
@@ -76,7 +76,7 @@ demo-financial-down:
 # Native SLIM code shares backend/go.mod and is enabled explicitly with -tags slim.
 .PHONY: agentbridge-test
 agentbridge-test:
-	cd $(BACKEND) && go test -tags slim -race -timeout 60s ./cmd/ioc-agentbridge ./pkg/agentbridge ./internal/agentbridge
+	cd $(BACKEND) && go test -tags slim -race -timeout 60s ./cmd/ioc-agentbridge ./pkg/agentbridge ./internal/agentbridge/...
 
 AGENTBRIDGE_IMAGE ?= ioc-enforcement-proxy-agentbridge:dev
 .PHONY: agentbridge-image agentbridge-image-test
@@ -87,3 +87,31 @@ agentbridge-image:
 agentbridge-image-test:
 	@test -n "$$GITHUB_TOKEN" || { echo "export GITHUB_TOKEN with read access to the private CF module" >&2; exit 2; }
 	docker build --secret id=github_token,env=GITHUB_TOKEN --target test -f deployments/docker/Dockerfile.ioc-agentbridge .
+
+# Requires Docker and private-module credentials; no required suite may skip.
+.PHONY: integration-images integration-test integration-cf
+integration-images:
+	@test -n "$$GITHUB_TOKEN" || { echo "export GITHUB_TOKEN with private CF module read access" >&2; exit 2; }
+	docker build --secret id=github_token,env=GITHUB_TOKEN -f deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar -t ioc-integration-sidecar:dev .
+	docker build --secret id=github_token,env=GITHUB_TOKEN --target build -f deployments/docker/Dockerfile.ioc-agentbridge -t ioc-integration-native:dev .
+	docker build -f scripts/integration/Dockerfile.mcp -t ioc-integration-mcp:dev .
+
+integration-test:
+	python3 scripts/run_integration.py all
+	python3 scripts/integration/composed_envoy_e2e.py
+
+integration-cf:
+	python3 scripts/run_integration.py live-cf
+
+# Fixture gates; neither target qualifies a semantic CE or network MLS.
+.PHONY: demo-test demo-mcp-verify
+demo-test:
+	cd demos/shared && go test ./...
+	cd demos/agentbridge-sre/agent && go test ./...
+	cd demos/financial-assistant/adapter && go test ./...
+	cd demos/agentbridge-sre/ui && npm test && npm run build && npm run lint
+	cd demos/financial-assistant/app/chat-ui && npm test && npm run build && npm run lint
+	python3 scripts/test_demo_compose.py
+
+demo-mcp-verify:
+	python3 scripts/run_integration.py mcp --output integration-results/demo-mcp

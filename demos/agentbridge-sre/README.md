@@ -39,7 +39,6 @@ keys carry `ioc.transport`, `ioc.slim.source`, `ioc.slim.destination`, and
 The repository needs these sibling checkouts:
 
 - `../ioc-scale-cf-deployment`, including its normal `.env`;
-- `../ioc-scale-cfn-svc`;
 - `../ioc-scaling-enforcement-proxy-slimshadi`, used to build the remediation
   agent's SHADI worker runtime.
 
@@ -160,8 +159,8 @@ These are part of the demo, not optional footnotes:
    subscription ACL/admission control exists; do not claim that KPI.
 4. Contained is not enforced. Beat 4 intentionally has no disposition or
    audit record.
-5. MLS is terminated at the enforcement domain, so confidentiality is between
-   each agent and that domain rather than end-to-end between agents.
+5. This demo disables MLS. The target MLS design terminates at the enforcement
+   domain; this run provides no MLS confidentiality or security sign-off.
 6. Steering is demonstrated by repointing the caller at the AgentBridge. This
    does not prove controller routing of a governed name without an application
    change.
@@ -174,7 +173,8 @@ These are part of the demo, not optional footnotes:
 - `modify` or `inject` dispositions.
 - Kubernetes, Envoy, sidecars, or WASM.
 
-The audit record is the only evidence surface. For each of the three records,
+The audit record is the UI evidence surface; independent upstream counts and
+journal metrics are additionally required for release acceptance. For each of the three records,
 show returned disposition, applied outcome, upstream invocation state, and the
 physical SLIM addresses in `extra`.
 
@@ -190,3 +190,50 @@ make demo-sre-cf-stop  # make CF unavailable for beat 3
 make demo-sre-cf-start # restore CF after beat 3
 make demo-sre-down     # stop the integrated stack
 ```
+
+## Current runtime alignment
+
+The demo consumes the shared AgentBridge A2A adapter, mediation core, asynchronous
+journal and read-only BFF from main (`767b5fe`, 2026-09-18). Controller and bridge
+images compile against the CF module pinned in `backend/go.mod`; a sibling CF
+source checkout is no longer used as a contract override.
+
+Ingress and egress use separate SLIM 1.4.0 nodes on separate internal Docker
+networks. The caller joins ingress only, the destination joins egress only, and
+the two configured bridge routes join both plus the CF/journal network.
+`SLIM_INGRESS_URL` and `SLIM_EGRESS_URL` configure the bridge; `SLIM_URL` remains
+an endpoint-client setting only. This is configured local isolation, not a SLIM
+subscription ACL, authenticated source binding, or MLS security sign-off.
+
+The CF request is **reference-only**. Direct bounded content in `GetDisposition`
+remains proposed in ADRs 0033/0036, not implemented by the consumed client. The
+Fake CE chooses by configured destination identity; it does not inspect the SRE
+action or financial prompt. No real semantic CE is available or qualified here.
+CF supplies no deciding-CE identity or explanation to display as real evidence.
+
+The generic runtime launcher now requires exactly one flavor:
+
+```sh
+RUNTIME_FLAVOR=agentbridge make enforcement-proxy-runtime-config
+# Or RUNTIME_FLAVOR=envoy with an explicit sidecar route specification.
+```
+
+These demo overlays already select AgentBridge and do not invoke that generic
+launcher. They suppress inherited Compose profiles to keep the legacy CE out.
+Run only one demo at a time: the overlays share the CF deployment project and
+host audit port. When upgrading an older stack, stop that demo before `up` to
+remove its retired single-node SLIM service without deleting volumes.
+
+After installing each UI's locked dependencies with `npm ci`, `make demo-test`
+runs demo unit tests, UI builds/lint and offline Compose topology assertions.
+`verify` is only a service/health check; it is not the release acceptance gate.
+A recorded release run still needs allow/block/stopped-CF beats, independent
+upstream invocation counts and zero observed journal drops/failures. Audit
+`NOT_CALLED` alone is not independent evidence.
+
+Native MCP tools have a separate fixture gate: build `make integration-images`,
+then run `make demo-mcp-verify`. It exercises the current MCP adapter over isolated
+SLIM networks; it does not turn these A2A applications into MCP demos. Use
+`make integration-test` for the PostgreSQL, Envoy and MCP gates, including the
+composed Go/Wasm/controller journal path. Those gates disclose CF test doubles
+and do not establish production CF/CE or network MLS qualification.

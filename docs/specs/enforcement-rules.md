@@ -1,14 +1,18 @@
 # Spec — Enforcement Rules
 
 The proxy applies CF dispositions. It does not evaluate local policy, select CEs or read fabric
-context. Current implementation: Go core plus Envoy HTTP adapter; other adapters must share the
-same core semantics and supply transport-specific lifecycle handling.
+context. The Envoy HTTP adapter and AgentBridge A2A/SLIMRPC and native MCP/SLIM profiles
+use the Go mediation core, with transport-specific lifecycle and denial handling.
 
 ## The loop
 
 1. Select a configured, visible interaction and hold it before upstream execution.
 2. Submit references and registered metadata to CF. Current message bytes are audit capture only.
-3. Wait within a configurable deadline covering the CF round trip and its internal CE work.
+   The [direct-input target](enforcement-contract.md#direct-item-input-target) would supply complete
+   content before the decision and validate the echoed item ID/digest before apply. It is selected
+   by the proxy but awaits CF adoption; the current reference-only runtime does not implement it.
+3. Wait within one configurable deadline covering connection wait/dial, the CF round trip and
+   its internal CE work. The current development default is 2s; an earlier caller deadline wins.
 4. Apply allow/block or the static failure posture. Unsupported actions fail explicitly.
 5. Finalize evidence when the adapter can report the transport outcome; enqueue asynchronously.
 
@@ -21,15 +25,18 @@ stream reassembly but still has memory, crypto, serialization, scheduling and re
 
 | Result | Apply | Current HTTP response | Evidence |
 |---|---|---|---|
-| CF allow | Forward original item | Upstream response | `allowed`, attempted/completed upstream |
+| CF allow | Forward original item while transport and peer binding remain valid | Upstream response | `allowed`, attempted/completed upstream |
 | CF block | Explicit denial, no upstream | Local 403 | `blocked`, upstream not called |
 | CF failure, fail-closed | Explicit denial, no upstream | Local 403 | `degraded`, posture and trigger; no invented CF verdict |
 | CF failure, explicit fail-open | Forward original item | Upstream response | `degraded`, posture/trigger and upstream state |
+| Local metadata or peer-binding failure | Explicit denial regardless of failure posture | Local 403 | `degraded`, `local_validation`, upstream not called; retain CF allow if already returned |
+| Cancellation/teardown before an allowed or fail-open invocation | Do not invoke upstream or resume a destroyed transport | No upstream response | `degraded`, `canceled_before_upstream`, upstream not called; retain returned CF disposition |
 | Modify/inject/unknown | Explicit unsupported failure | Local 502 | `unsupported`; never silently treated as allow/block |
 
 SLIM requires an explicit transport-native denial; a timeout or silent non-delivery is not a block.
-The demo branch uses an A2A failed task with a message. MCP and group semantics require separate
-proof. The supervisor's block form remains unresolved (`-x8v`).
+A2A uses a failed task with a message. The [native MCP profile](mcp-mediation.md) uses a
+matching-ID tool error result for a CF block and a JSON-RPC error for CF/unsupported failures.
+Its tests are separate from A2A; group semantics still require separate proof. The supervisor's block form remains unresolved (`-x8v`).
 
 ## Correctness requirements
 
@@ -51,5 +58,6 @@ proof. The supervisor's block form remains unresolved (`-x8v`).
 ## Not yet specified
 
 CF-agreed content/item identity and input ordering; production deadline/SLO; supervisor block form;
-complete metadata validation; production evidence-loss tolerance. The published request is usable
+production evidence-loss tolerance. HTTP peer/route binding is specified in the
+[enforcement contract](enforcement-contract.md). The published request is usable
 for adapter development today. Use generated CF types, not invented replacement stubs of its schema.

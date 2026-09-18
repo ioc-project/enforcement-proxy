@@ -10,8 +10,9 @@ Regenerate this index with `python3 scripts/generate_docs.py`.
 ## Current reading path
 
 Read 0012/0015 for ownership, 0021/0030 for components/language, 0029 for best-effort journal
-delivery, 0031 for metadata and 0034 for demo claims. 0033 and 0035 are proposals. The accepted
-three-flavor commitment remains governed by 0016/0023/0024 and the charter. 0027/0028 are historical.
+delivery, 0031 for metadata and 0034 for demo claims. 0033 remains proposed. Accepted 0035 amends
+0016/0023 to a two-flavor December commitment; 0024 still defers tracing. Read the charter for
+current KPI/coverage scope. 0027/0028 are historical.
 
 ## Index
 
@@ -51,7 +52,8 @@ three-flavor commitment remains governed by 0016/0023/0024 and the charter. 0027
 | [0032 — The reference demo is a purpose-built SLIM MAS mediated by the AgentBridge relay](0032-the-reference-demo-is-a-purpose-built-slim-mas.md) | Accepted |
 | [0033 — Content availability and item identity before enforcement](0033-content-availability-and-item-identity-before-enforcement.md) | Proposed |
 | [0034 — Demo profiles and permitted claims](0034-demo-profiles-and-permitted-claims.md) | Accepted |
-| [0035 — Proposed delivery sequencing around proven adapters](0035-proposed-delivery-sequencing.md) | Proposed |
+| [0035 — Delivery sequencing around proven adapters](0035-proposed-delivery-sequencing.md) | Accepted |
+| [0036 — CFN enforcement contract evolution](0036-cfn-enforcement-contract-v1.md) | Proposed |
 
 ## Superseded
 

@@ -12,9 +12,10 @@ import (
 	"google.golang.org/protobuf/types/known/anypb"
 
 	pluginconfig "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/cmd/ioc-sidecar-core/config"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/auditjournal"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/mediation"
-	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/filter"
-	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/sidecar"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/envoy"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/runtimeconfig"
 	cf "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/cfenforcement"
 )
 
@@ -29,7 +30,7 @@ func init() {
 func main() {}
 
 type parsedConfig struct {
-	filterConfig filter.Config
+	filterConfig envoy.Config
 	resources    *configResources
 }
 
@@ -48,16 +49,16 @@ func (configParser) Parse(any *anypb.Any, callbacks envoyapi.ConfigCallbackHandl
 	if err != nil {
 		return nil, err
 	}
-	routes, err := sidecar.ReadRouteTable(plugin.SpecPath, plugin.Direction)
+	routes, err := envoy.ReadRouteTable(plugin.SpecPath, plugin.Direction)
 	if err != nil {
 		return nil, err
 	}
-	runtime, err := sidecar.RuntimeConfigFromEnv(os.Getenv)
+	runtime, err := runtimeconfig.FromEnv(os.Getenv)
 	if err != nil {
 		return nil, err
 	}
 	journalMetrics := newJournalMetricsGate(envoyJournalMetrics{dropped: callbacks.DefineCounterMetric("ioc.audit_journal_dropped_total"), deliveryFailures: callbacks.DefineCounterMetric("ioc.audit_journal_delivery_failures_total"), queueDepth: callbacks.DefineGaugeMetric("ioc.audit_journal_queue_depth")})
-	journal, journalErr := sidecar.DialAuditJournal(context.Background(), runtime.AuditJournalAddress, runtime.AuditJournalQueueCapacity, runtime.AuditJournalRPCTimeout, journalMetrics, runtime.AuditJournalTLS, runtime.AuditJournalAllowInsecureLocal)
+	journal, journalErr := auditjournal.DialAuditJournal(context.Background(), runtime.AuditJournalAddress, runtime.AuditJournalQueueCapacity, runtime.AuditJournalRPCTimeout, journalMetrics, runtime.AuditJournalTLS, runtime.AuditJournalAllowInsecureLocal)
 	if journalErr != nil {
 		return nil, journalErr
 	}
@@ -72,7 +73,7 @@ func (configParser) Parse(any *anypb.Any, callbacks envoyapi.ConfigCallbackHandl
 		client = cf.NewRetryingClient(runtime.CF)
 	}
 	return &parsedConfig{
-		filterConfig: filter.Config{Routes: routes, MaxBodyBytes: runtime.MaxMediatedBodyBytes, Mediation: mediationService(client, journal, runtime.Capture, runtime.FailurePosture)},
+		filterConfig: envoy.Config{Routes: routes, MaxBodyBytes: runtime.MaxMediatedBodyBytes, Mediation: mediationService(client, journal, runtime.Capture, runtime.FailurePosture)},
 		resources:    &configResources{client: client, journal: journal, beforeClose: journalMetrics.Disable},
 	}, nil
 }
@@ -103,15 +104,18 @@ func configFactory(config interface{}, callbacks envoyapi.FilterCallbackHandler)
 	if !ok || parsed == nil {
 		return &rejectFilter{callbacks: callbacks}
 	}
-	return &streamFilter{inner: filter.NewHTTPFilter(parsed.filterConfig, envoyCallbacks{callbacks: callbacks}), callbacks: callbacks}
+	return &streamFilter{inner: envoy.NewHTTPFilter(parsed.filterConfig, envoyCallbacks{callbacks: callbacks}), callbacks: callbacks}
 }
 
 type streamFilter struct {
-	inner     *filter.HTTPFilter
+	inner     *envoy.HTTPFilter
 	callbacks envoyapi.FilterCallbackHandler
 }
 
 func (f *streamFilter) DecodeHeaders(headers envoyapi.RequestHeaderMap, endStream bool) envoyapi.StatusType {
+	// Resolve on the Envoy worker, before launching asynchronous mediation.
+	// The supported chain has no routing mutation after this envoy.
+	f.callbacks.RefreshRouteCache()
 	return envoyStatus(f.inner.DecodeHeaders(requestHeaders{headers}, endStream))
 }
 func (f *streamFilter) DecodeData(buffer envoyapi.BufferInstance, endStream bool) envoyapi.StatusType {
@@ -138,11 +142,13 @@ func (f *streamFilter) EncodeTrailers(envoyapi.ResponseTrailerMap) envoyapi.Stat
 }
 
 // completeUpstreamResponse distinguishes a response emitted by an upstream
-// peer from a router-generated local response (for example, an upstream
-// connection failure). Both reach Encode* callbacks, but only the former has
-// an upstream remote address in StreamInfo.
+// peer from a router-generated local response. The router sets via_upstream
+// only after receiving upstream response headers; an upstream remote address
+// merely proves connection establishment and is also present on resets/timeouts.
+// This is checked only at response end-of-stream, so partial responses do not
+// establish completion. Missing/unknown provenance conservatively stays attempted.
 func (f *streamFilter) completeUpstreamResponse() {
-	if _, ok := f.callbacks.StreamInfo().UpstreamRemoteAddress(); ok {
+	if details, ok := f.callbacks.StreamInfo().ResponseCodeDetails(); ok && details == "via_upstream" {
 		f.inner.CompleteUpstreamResponse()
 	}
 }
@@ -163,18 +169,25 @@ type envoyCallbacks struct {
 	callbacks envoyapi.FilterCallbackHandler
 }
 
-func (c envoyCallbacks) Continue() { c.callbacks.DecoderFilterCallbacks().Continue(envoyapi.Continue) }
+func (c envoyCallbacks) Continue() {
+	decoder := c.callbacks.DecoderFilterCallbacks()
+	defer decoder.RecoverPanic()
+	decoder.Continue(envoyapi.Continue)
+}
+func (c envoyCallbacks) PeerInfo() envoy.PeerInfo { return readPeerInfo(c.callbacks) }
 func (c envoyCallbacks) SendLocalReply(status int, body string) {
-	c.callbacks.DecoderFilterCallbacks().SendLocalReply(status, body, nil, 0, pluginName)
+	decoder := c.callbacks.DecoderFilterCallbacks()
+	defer decoder.RecoverPanic()
+	decoder.SendLocalReply(status, body, nil, 0, pluginName)
 }
 
-func envoyStatus(status filter.Status) envoyapi.StatusType {
+func envoyStatus(status envoy.Status) envoyapi.StatusType {
 	switch status {
-	case filter.StopAndBufferWatermark:
+	case envoy.StopAndBufferWatermark:
 		return envoyapi.StopAndBufferWatermark
-	case filter.StopAndBuffer:
+	case envoy.StopAndBuffer:
 		return envoyapi.StopAndBuffer
-	case filter.Running:
+	case envoy.Running:
 		return envoyapi.Running
 	default:
 		return envoyapi.Continue

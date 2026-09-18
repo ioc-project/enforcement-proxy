@@ -69,7 +69,7 @@ def render(root=ROOT):
         f"## Summary\n\n{len(active)} active, {len(blocked)} blocked, "
         f"{sum(x['status'] == 'deferred' for x in issues)} deferred and "
         f"{sum(x['status'] == 'closed' for x in issues)} closed records.\n\n"
-        "The December 15 commitment remains three flavors; proposed ADR 0035 is not a scope change. "
+        "Accepted ADR 0035 sets December 15 delivery to AgentBridge and Kubernetes/Envoy via explicit manifests; supervisor and automatic injection are deferred. "
         "Implementation and validation evidence live in [architecture](architecture.md#progress-against-architecture). "
         "Content-aware enforcement requires the unresolved CF item/input agreement; basic adapter development can continue. "
         "See [team assignments](team-assignments.md#agentbridge-collaboration-with-the-core-team) "
@@ -89,9 +89,10 @@ def render(root=ROOT):
     out["roadmap.md"] = page("Roadmap") + """## Intent
 
 Working prototype and demo on **2026-12-15**. The accepted scope remains AgentBridge relay,
-Kubernetes/Envoy and supervisor, allow/block and audit evidence. Full trace export is deferred;
-Envoy traceparent composition remains required by ADR 0030. ADR 0035 proposes, but does not adopt,
-a narrower delivery sequence. October's integration profile is an intermediate demo.
+Kubernetes/Envoy via explicit manifests: two flavors, allow/block and audit evidence under accepted
+ADR 0035. Supervisor and automatic injection are deferred without dates. Full trace export remains
+deferred; Envoy traceparent composition stays required by ADR 0030. October's integration profile
+is an intermediate demo. ADR 0033's CF content-input contract is still proposed.
 
 ## Generation Rules
 
@@ -106,8 +107,8 @@ also includes its explicitly selected delivery tasks. Use `assignee`, not the re
 |---|---|
 | Current foundation | Shared Go/Envoy enforcement, controller audit and local Compose |
 | October integration demo | A2A/SLIM relay through real CF with disclosed deterministic CE; release evidence required |
-| December prototype | Three accepted flavors and real CE enforcement at their specified coverage; KPI/venue proof |
-| Later / deferred | Group/hosted SLIM, Cilium, SDK, full tracing and richer dispositions according to Beads |
+| December prototype | AgentBridge and Kubernetes/Envoy via explicit manifests, real CE enforcement at their specified coverage; KPI/venue proof |
+| Later / deferred | Supervisor, automatic injection, group/hosted SLIM, Cilium, SDK, full tracing and richer dispositions according to Beads |
 
 ## Active Epics
 
@@ -120,8 +121,9 @@ milestones. A2A-only evidence does not close MCP acceptance. The reference-demo 
 tracked in `58t.2`; overall demo scope and M8 remain separate (`58t`, `58t.7`).
 The [team collaboration boundaries](team-assignments.md#agentbridge-collaboration-with-the-core-team)
 define the implementation lead, AGNTCY technical relationship, shared-core/security review and
-API/audit review. AgentBridge, operator and supervisor responsibilities overlap; surface capacity
-conflicts to the project lead for explicit sequencing instead of silently moving dates.
+API/audit review. Current capacity is focused on AgentBridge and explicit manifests; supervisor
+and operator automation are deferred. Reintroducing supervisor requires a named adopter,
+validated implementation and explicit capacity/scope decision under ADR 0035.
 """
     out["roadmap.md"] += "\n## Planned (Unscheduled)\n\n" + issue_table([x for x in epics if x["status"] == "deferred" or (x["status"] != "closed" and not x.get("due_at"))])
     out["roadmap.md"] += """
@@ -129,8 +131,8 @@ conflicts to the project lead for explicit sequencing instead of silently moving
 
 Adapter integration can use the published CF contract. Semantic enforcement still depends on exact
 item/content delivery, identity and deadline agreement with CF. MLS review gates production SLIM
-claims; supervisor interception/block semantics and Kubernetes injection need their own evidence.
-Full tracing is not a December blocker. Inspect [actions](actions.md) for actual issue prerequisites.
+claims; explicit Kubernetes-manifest qualification (`9xf.3`) gates M8. Supervisor and automatic
+injection do not gate December; injection follows validated manifests. Full tracing is not a December blocker. Inspect [actions](actions.md) for actual issue prerequisites.
 
 ## Completed / Retired Epics
 
@@ -158,8 +160,9 @@ Regenerate this index with `python3 scripts/generate_docs.py`.
 ## Current reading path
 
 Read 0012/0015 for ownership, 0021/0030 for components/language, 0029 for best-effort journal
-delivery, 0031 for metadata and 0034 for demo claims. 0033 and 0035 are proposals. The accepted
-three-flavor commitment remains governed by 0016/0023/0024 and the charter. 0027/0028 are historical.
+delivery, 0031 for metadata and 0034 for demo claims. 0033 remains proposed. Accepted 0035 amends
+0016/0023 to a two-flavor December commitment; 0024 still defers tracing. Read the charter for
+current KPI/coverage scope. 0027/0028 are historical.
 
 ## Index
 

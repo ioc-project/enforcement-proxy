@@ -166,7 +166,6 @@ func serveTriageUI(app *slim.App, connection *uint64) error {
 			return
 		}
 		channel := slim.ChannelNewWithConnection(app, remote, connection)
-		defer channel.Destroy()
 		transport := a2aslimrpc.NewTransport(channel)
 		defer transport.Destroy() //nolint:errcheck
 		message := a2a.NewMessage(a2a.MessageRoleUser, a2a.NewTextPart(text))

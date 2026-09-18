@@ -1,11 +1,11 @@
-# Shared local-demo components
+# Shared local-demo fixtures
 
-This directory owns components reused by both local OpenMic demos:
+- `fake-ce`: deterministic CASA-shaped HTTP fixture registered through real CFN;
+  its allow/block decision uses the destination identity, never message content.
+- `bootstrap`: creates/reuses the demo MAS and associates the fixture.
+- `slim/server-config.yaml`: node configuration reused separately for ingress and egress.
 
-- `fake-ce`: deterministic CASA-compatible CE registered through the real CFN
-  API while GAT is unavailable.
-- `bootstrap`: creates the demo MAS and associates the Fake CE.
-- `verifier`: common polling and audit assertions.
-
-The SRE and Financial Assistant compose overlays reference these components;
-their scenario-specific agents, UI, and routing remain in sibling directories.
+These standard-library Go programs have no dependency on backend or a local CF
+source checkout. They are integration fixtures, not a semantic CE. No common
+release verifier is implemented here: demo `verify` commands check service health.
+The acceptance requirements are in [ADR 0034](../../docs/decisions/0034-demo-profiles-and-permitted-claims.md).

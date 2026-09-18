@@ -1,14 +1,16 @@
-# Spec — SLIM mediation
+# Spec — SLIM mediation (Enforcement Proxy)
 
 Accepted design: the AgentBridge is a legitimate SLIM endpoint terminating sessions on both sides
-and relaying after a CF decision. Go and SLIM bindings are selected by ADR 0030. The reviewed main
-revision has no AgentBridge runtime; a separate demo branch contains an A2A implementation.
+and relaying after a CF decision. Go and SLIM bindings are selected by ADR 0030. The AgentBridge
+runtime and its A2A implementation are in main.
 Historical upstream investigations in ADR 0025 are dated evidence, not current upstream guarantees.
 
 ## What is mediated
 
-The first integration profile covers point-to-point A2A submissions over SLIMRPC. MCP over SLIMRPC
-is a separate December target requiring protocol-specific validation. Group L9 episodes are deferred.
+The first integration profile covers point-to-point A2A submissions over SLIMRPC. The separate
+[MCP profile](mcp-mediation.md) uses native JSON-RPC over SLIM, matching upstream APIs; MCP
+over SLIMRPC is not implemented. Its tools-only scope and evidence are independent from A2A.
+Group L9 episodes are deferred.
 Agent-to-LLM HTTP(S) does not enter the relay and is outside its coverage (ADR 0019).
 
 ## Naming and registration
@@ -20,7 +22,7 @@ caller labels alone do not establish either fact. Inspect and validate this when
 
 ## Topologies
 
-### Point-to-point and SLIMRPC — A2A, MCP *(December bar)*
+### Point-to-point — A2A/SLIMRPC and native MCP/SLIM *(December bar)*
 
 Two sessions, one mediation core: receive the item, submit references to CF, and forward unchanged
 only on allow. This is endpoint participation, not interception of MLS ciphertext. A2A demo evidence
@@ -46,6 +48,11 @@ strong design claim. Caller repointing demonstrates a route, not mandatory admis
 to reach a different SLIM node. `-t5u` and `-8gt` retain the validation work. Do not turn the absence
 of a current test into a claim about every upstream release.
 
+The controlled MCP gate does prove the deployment topology: its source-only probe is joined to the
+ingress Docker network and cannot resolve the egress node; only the AgentBridge test container is
+joined to both, and its mediated allow/block/CF-failure paths pass. This closes the local
+two-network proof (`03c`), not the upstream SLIM subscription-ACL claim.
+
 MLS termination exposes plaintext to the enforcement domain. `-02j.4` is the security review of
 that trust boundary, session identity and key lifecycle; it remains open.
 
@@ -58,10 +65,10 @@ record for rejected egress. Hosted mode has a different recorded sandbox precond
 ## Dispositions on SLIM
 
 Allow forwards unchanged; block returns an explicit protocol-native denial and makes no upstream
-call. The demo uses an A2A failed-task event with an explanatory message. It cannot report a CE
+call. A2A uses a failed-task event; MCP tool calls use a matching-ID result with `isError: true`
+(see [MCP semantics](mcp-mediation.md#enforcement-and-evidence)). Neither can report a CE
 reason that the current CF response does not carry. CF failure must be distinguishable from a CE
-block in audit evidence. Unsupported dispositions fail explicitly. MCP and group denial behavior
-must be specified and tested before claiming those paths.
+block in audit evidence. Unsupported dispositions fail explicitly. MCP denial has its own bounded profile and tests; group denial remains unspecified.
 
 ### Attribution of injected messages
 
@@ -79,18 +86,20 @@ concurrency/lifecycle test.
 
 Preserve a valid trace context when the protocol supplies one. Define generation/propagation when
 absent. Do not quietly replace a W3C trace ID with an A2A message ID and claim trace parity.
-The current demo branch uses message identity for the CF trace reference; that is limited demo
-correlation. Exact-item identity and its wire mapping remain a CF agreement (`-2my.3`).
+The runtime preserves or generates W3C trace identity using SLIM metadata, including on MCP;
+message IDs are not trace IDs. Exact-item identity and its wire mapping remain a CF agreement (`-2my.3`).
 
 ## What the submitted item must carry
 
 Use the [registered metadata](enforcement-contract.md#the-key-registry): transport, item kind,
 SLIM source/destination/session and optional channel/episode where applicable. The current CF
 request remains reference-only. No content in `extra`; no destination label masquerading as a
-validated name triple. Required metadata/value validation is unfinished in the shared client.
+validated name triple. The shared client validates required transport, registered value grammars
+and conditional SLIM addressing. Matching those values to authenticated peers remains an adapter
+and deployment responsibility; the local A2A non-MLS compatibility mode bypasses native source checks.
 
 ## Open
 
 Live integration proof, authenticated subject/target binding, MLS review, cancellation and resource
-ownership, bounds, content/item input to CF, MCP implementation and admission/steering validation.
+ownership, bounds, content/item input to CF, MCP qualification beyond its tested profile and admission/steering validation.
 See [demo profiles](../demos/scenario_oct_20.md) and Beads for state and ownership.

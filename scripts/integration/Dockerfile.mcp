@@ -1,0 +1,11 @@
+# syntax=docker/dockerfile:1.7
+# Build the base with Dockerfile.ioc-agentbridge --target build first.
+ARG NATIVE_IMAGE=ioc-integration-native:dev
+FROM ${NATIVE_IMAGE}
+RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-venv \
+    && rm -rf /var/lib/apt/lists/*
+COPY scripts/integration/mcp-requirements.txt /tmp/mcp-requirements.txt
+RUN python3 -m venv /opt/mcp && /opt/mcp/bin/pip install --no-cache-dir \
+    -r /tmp/mcp-requirements.txt && /opt/mcp/bin/pip check
+ENV MCP_INTEROP_PYTHON=/opt/mcp/bin/python SLIM_REQUIRE_MLS=false
+WORKDIR /src/backend

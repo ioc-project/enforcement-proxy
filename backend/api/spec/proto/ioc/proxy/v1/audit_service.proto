@@ -122,8 +122,12 @@ message ListAuditRecordsRequest {
   string trace_id = 3;
   string source_agent_id = 4;
   string destination_agent_id = 5;
+  // Legacy filter: zero or omitted means all dispositions.
   DispositionAction disposition = 6;
   AppliedOutcome outcome = 7;
+  // Select only records with no returned CF disposition. Must not be combined
+  // with a nonzero disposition. False or omitted preserves legacy filtering.
+  bool unspecified_disposition_only = 8;
 }
 
 message AuditRecordPage {
