@@ -141,6 +141,9 @@ def main():
     cases = [
         ("inbound-allow", "INBOUND_ALLOW", 200, "ALLOWED", "ALLOW", "COMPLETED"),
         ("outbound-allow", "OUTBOUND_ALLOW", 200, "ALLOWED", "ALLOW", "COMPLETED"),
+        ("upstream-reset", "UPSTREAM_RESET", 503, "ALLOWED", "ALLOW", "ATTEMPTED"),
+        ("upstream-timeout", "UPSTREAM_TIMEOUT", 504, "ALLOWED", "ALLOW", "ATTEMPTED"),
+        ("upstream-503", "UPSTREAM_503", 503, "ALLOWED", "ALLOW", "COMPLETED"),
         ("block", "BLOCK", 403, "BLOCKED", "BLOCK", "NOT_CALLED"),
         ("outage", "CF_FAILURE", 403, "DEGRADED", "UNSPECIFIED", "NOT_CALLED"),
     ]
@@ -170,7 +173,7 @@ def main():
             "mediationItemId": "", "episodeUrn": "",
         }
         record = wait_for_outcome(journal_url, traceparent, "APPLIED_OUTCOME_" + outcome, expected)
-        assert_upstream_delta(before, read_json(counts_url)["upstream"], path, status == 200)
+        assert_upstream_delta(before, read_json(counts_url)["upstream"], path, disposition == "ALLOW")
         ids.append(record["auditRecordId"])
         evidence.append({"case": destination, "status": status, "request_latency_ms": round(elapsed_ms, 3),
                          "trace_id": traceparent.split("-")[1], "audit_record_id": record["auditRecordId"]})
@@ -180,7 +183,8 @@ def main():
     if len(final) != len(cases) or len(set(ids)) != len(cases) or {r["auditRecordId"] for r in final} != set(ids):
         raise AssertionError(f"expected exactly {len(cases)} distinct final records, got {final}")
     counts = read_json(counts_url)
-    expected_counts = {"upstream": {"/inbound-allow": 1, "/outbound-allow": 1},
+    expected_counts = {"upstream": {"/inbound-allow": 1, "/outbound-allow": 1,
+                                    "/upstream-reset": 1, "/upstream-timeout": 1, "/upstream-503": 1},
                        "cf": {case[0]: 1 for case in cases}}
     if counts != expected_counts:
         raise AssertionError(f"final independent counts={counts}, want {expected_counts}")

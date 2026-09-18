@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/a2aproject/a2a-go/v2/a2a"
 	a2aslimrpc "github.com/agntcy/slim-a2a-go/a2aslimrpc/v1"
@@ -152,8 +153,29 @@ func serve(ctx context.Context, config adapter.Config, sourceSecret, destination
 		// assertion, so it is available only through the explicit local switch.
 		slog.Warn("AgentBridge starting local compatibility mode without MLS or native source authentication")
 		server := slim.ServerNewWithConnection(app, bridge, &ingressConnection)
+		defer server.Destroy()
 		handler.RegisterWith(server)
-		return server.Serve()
+		done := make(chan error, 1)
+		go func() { done <- server.Serve() }()
+		select {
+		case err := <-done:
+			server.Shutdown()
+			return err
+		case <-ctx.Done():
+			// Native SLIM 1.4.0 can lose Shutdown before Serve installs its
+			// drain signal. Retry until Serve exits, including canceled startup.
+			ticker := time.NewTicker(10 * time.Millisecond)
+			defer ticker.Stop()
+			for {
+				server.Shutdown()
+				select {
+				case err := <-done:
+					// Join before destroying the server, app or transport.
+					return err
+				case <-ticker.C:
+				}
+			}
+		}
 	}
 	server := &authenticatedServer{app: app, source: config.Route.Source, handler: handler, timeout: config.RequestTimeout, maxBytes: config.Runtime.MaxMediatedBodyBytes, requireMLS: true}
 	slog.Info("AgentBridge starting", "bridge", config.Route.Bridge, "destination", config.Route.Destination, "source_binding", "authenticated_route")

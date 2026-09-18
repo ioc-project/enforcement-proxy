@@ -50,6 +50,18 @@ class EnvoyCompositionE2ETest(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 e2e.assert_final_record(bad, expected)
 
+    def test_attempted_transport_failure_cannot_be_reported_completed(self):
+        e2e = load_e2e_module()
+        record = {"auditRecordId": "id", "recordedAt": "time",
+                  "returnedDisposition": "DISPOSITION_ACTION_ALLOW",
+                  "appliedOutcome": "APPLIED_OUTCOME_ALLOWED",
+                  "upstreamInvocation": "UPSTREAM_INVOCATION_STATE_ATTEMPTED"}
+        expected = {key: value for key, value in record.items()
+                    if key not in ("auditRecordId", "recordedAt")}
+        e2e.assert_final_record(record, expected)
+        with self.assertRaisesRegex(AssertionError, "upstreamInvocation"):
+            e2e.assert_final_record({**record, "upstreamInvocation": "UPSTREAM_INVOCATION_STATE_COMPLETED"}, expected)
+
     def test_duplicate_records_fail_even_if_outcome_matches(self):
         e2e = load_e2e_module()
         with patch.object(e2e, "records", return_value=[{}, {}]):

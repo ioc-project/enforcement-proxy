@@ -259,7 +259,10 @@ policy orchestration or context evaluation. Acceptance checks:
 - Inbound and outbound allow each reach the separately counted upstream once with a Rust-injected
   traceparent; both listeners increment the Wasm injection metric.
 - CF block and fail-closed CF outage return 403 with zero additional upstream invocations.
-- The four calls yield exactly four distinct final records through controller RPC and PostgreSQL,
+- Connected upstream reset and timeout produce local 503/504 responses with `attempted`
+  invocation evidence; a real upstream 503 response produces `completed`. Each reaches the
+  independent upstream handler once.
+- The seven calls yield exactly seven distinct final records through controller RPC and PostgreSQL,
   with expected references, route, disposition, applied outcome, upstream state and degradation
   reason. There is no fabricated CF identity/reason.
 - Envoy's journal drop and delivery-failure counters remain zero, and queue depth is zero after

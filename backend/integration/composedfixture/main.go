@@ -35,7 +35,7 @@ func (f *fixture) GetDisposition(_ context.Context, in *cfpb.GetDispositionReque
 	f.cf[p.GetDestinationAgentId()]++
 	f.mu.Unlock()
 	switch p.GetDestinationAgentId() {
-	case "inbound-allow", "outbound-allow":
+	case "inbound-allow", "outbound-allow", "upstream-reset", "upstream-timeout", "upstream-503":
 		return &cfpb.GetDispositionResponse{Action: cfpb.GetDispositionResponse_ACTION_ALLOW}, nil
 	case "block":
 		return &cfpb.GetDispositionResponse{Action: cfpb.GetDispositionResponse_ACTION_BLOCK}, nil
@@ -66,6 +66,20 @@ func main() {
 		f.mu.Lock()
 		f.upstream[r.URL.Path]++
 		f.mu.Unlock()
+		switch r.URL.Path {
+		case "/upstream-reset":
+			conn, _, err := w.(http.Hijacker).Hijack()
+			if err == nil {
+				_ = conn.Close()
+			}
+			return
+		case "/upstream-timeout":
+			// The handler ran, proving connection establishment, but sends no headers.
+			<-r.Context().Done()
+			return
+		case "/upstream-503":
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}
 		_, _ = fmt.Fprintln(w, r.Header.Get("traceparent"))
 	})
 	log.Print("TEST FIXTURE ONLY: published CF allow/block/Unavailable contract and counted upstream")

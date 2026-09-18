@@ -3,12 +3,23 @@ package postgres
 import (
 	"context"
 	"errors"
+	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"testing"
 	"time"
 
+	api "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/api/server/ioc/proxy/v1"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/bff"
+	bffgrpc "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/bff/grpc"
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
 	"github.com/google/uuid"
+	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/test/bufconn"
+	"google.golang.org/protobuf/encoding/protojson"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 )
@@ -41,6 +52,7 @@ func TestRepositoryPostgreSQLIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	repo := NewRepository(db)
+	t.Run("disposition selection", func(t *testing.T) { testPersistedDispositionSelection(t, repo) })
 	record := req.Record{ID: uuid.NewString(), RecordedAt: time.Now().UTC(), TraceID: "trace", SourceAgentID: "source", DestinationAgentID: "destination", Extra: map[string]string{"ioc.transport": "slim", "ioc.slim.session_id": "session-42"}, ReturnedDisposition: req.ActionModify, AppliedOutcome: req.OutcomeAllowed, SubmittedForm: req.CapturedForm{Body: []byte("redacted content")}, ModifiedForm: &req.CapturedForm{Body: []byte("modified content")}, UpstreamInvocation: req.UpstreamAttempted}
 	if err := repo.Create(context.Background(), record); err != nil {
 		t.Fatal(err)
@@ -76,5 +88,97 @@ func TestRepositoryPostgreSQLIntegration(t *testing.T) {
 	}
 	if len(listInjected.InjectedForms) != 2 || string(listInjected.InjectedForms[0].Body) != "first injected" || string(listInjected.InjectedForms[1].Body) != "second injected" || listInjected.InjectedForms[0].FabricOriginID != "cf" {
 		t.Fatalf("injected forms order in List = %#v", listInjected.InjectedForms)
+	}
+}
+
+// Exercise the public gRPC and HTTP contracts against the real persistence query.
+func testPersistedDispositionSelection(t *testing.T, repo *Repository) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	traceID := uuid.NewString()
+	for _, action := range []req.Action{req.ActionUnspecified, req.ActionAllow, req.ActionBlock} {
+		record := req.Record{ID: uuid.NewString(), RecordedAt: time.Now().UTC(), TraceID: traceID, ReturnedDisposition: action, AppliedOutcome: req.OutcomeDegraded, UpstreamInvocation: req.UpstreamNotCalled, DegradationReason: "posture=fail_closed trigger=cf_unreachable"}
+		switch action {
+		case req.ActionAllow:
+			record.AppliedOutcome = req.OutcomeAllowed
+			record.UpstreamInvocation = req.UpstreamCompleted
+			record.DegradationReason = ""
+		case req.ActionBlock:
+			record.AppliedOutcome = req.OutcomeBlocked
+			record.DegradationReason = ""
+		}
+		if err := repo.Create(ctx, record); err != nil {
+			t.Fatal(err)
+		}
+	}
+	server := grpc.NewServer()
+	api.RegisterAuditServiceServer(server, bffgrpc.NewAuditServer(bff.AuditService{Store: repo}, repo))
+	listener := bufconn.Listen(1024 * 1024)
+	go server.Serve(listener)
+	t.Cleanup(server.Stop)
+	conn, err := grpc.NewClient("passthrough:///audit", grpc.WithTransportCredentials(insecure.NewCredentials()), grpc.WithContextDialer(func(context.Context, string) (net.Conn, error) { return listener.Dial() }))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	client := api.NewAuditServiceClient(conn)
+	mux := runtime.NewServeMux()
+	if err := api.RegisterAuditServiceHandler(ctx, mux, conn); err != nil {
+		t.Fatal(err)
+	}
+	filters, err := client.ListAuditFilters(ctx, &api.ListAuditFiltersRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, option := range filters.Dispositions {
+		if option.Value == "unspecified" && option.Count >= 1 {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("unspecified missing from filters: %v", filters)
+	}
+	for _, tc := range []struct {
+		name, query string
+		request     *api.ListAuditRecordsRequest
+		total       int64
+		action      api.DispositionAction
+	}{
+		{"all", "", &api.ListAuditRecordsRequest{}, 3, 0},
+		{"legacy zero", "disposition=DISPOSITION_ACTION_UNSPECIFIED", &api.ListAuditRecordsRequest{}, 3, 0},
+		{"unspecified", "unspecified_disposition_only=true", &api.ListAuditRecordsRequest{UnspecifiedDispositionOnly: true}, 1, api.DispositionAction_DISPOSITION_ACTION_UNSPECIFIED},
+		{"allow", "disposition=DISPOSITION_ACTION_ALLOW", &api.ListAuditRecordsRequest{Disposition: api.DispositionAction_DISPOSITION_ACTION_ALLOW}, 1, api.DispositionAction_DISPOSITION_ACTION_ALLOW},
+		{"block", "disposition=DISPOSITION_ACTION_BLOCK", &api.ListAuditRecordsRequest{Disposition: api.DispositionAction_DISPOSITION_ACTION_BLOCK}, 1, api.DispositionAction_DISPOSITION_ACTION_BLOCK},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.request.TraceId = traceID
+			page, err := client.ListAuditRecords(ctx, tc.request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			check := func(page *api.AuditRecordPage) {
+				t.Helper()
+				if page.TotalSize != tc.total || int64(len(page.Records)) != tc.total {
+					t.Fatalf("page=%v, want %d records", page, tc.total)
+				}
+				for _, record := range page.Records {
+					if record.TraceId != traceID || tc.total == 1 && record.ReturnedDisposition != tc.action {
+						t.Fatalf("unexpected record: %v", record)
+					}
+				}
+			}
+			check(page)
+			response := httptest.NewRecorder()
+			mux.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/audit-records?trace_id="+traceID+"&"+tc.query, nil))
+			if response.Code != http.StatusOK {
+				t.Fatalf("HTTP %d: %s", response.Code, response.Body)
+			}
+			httpPage := &api.AuditRecordPage{}
+			if err := protojson.Unmarshal(response.Body.Bytes(), httpPage); err != nil {
+				t.Fatal(err)
+			}
+			check(httpPage)
+		})
 	}
 }

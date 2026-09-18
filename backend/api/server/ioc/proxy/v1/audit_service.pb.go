@@ -753,10 +753,14 @@ type ListAuditRecordsRequest struct {
 	TraceId            string                 `protobuf:"bytes,3,opt,name=trace_id,json=traceId,proto3" json:"trace_id,omitempty"`
 	SourceAgentId      string                 `protobuf:"bytes,4,opt,name=source_agent_id,json=sourceAgentId,proto3" json:"source_agent_id,omitempty"`
 	DestinationAgentId string                 `protobuf:"bytes,5,opt,name=destination_agent_id,json=destinationAgentId,proto3" json:"destination_agent_id,omitempty"`
-	Disposition        DispositionAction      `protobuf:"varint,6,opt,name=disposition,proto3,enum=ioc.proxy.v1.DispositionAction" json:"disposition,omitempty"`
-	Outcome            AppliedOutcome         `protobuf:"varint,7,opt,name=outcome,proto3,enum=ioc.proxy.v1.AppliedOutcome" json:"outcome,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// Legacy filter: zero or omitted means all dispositions.
+	Disposition DispositionAction `protobuf:"varint,6,opt,name=disposition,proto3,enum=ioc.proxy.v1.DispositionAction" json:"disposition,omitempty"`
+	Outcome     AppliedOutcome    `protobuf:"varint,7,opt,name=outcome,proto3,enum=ioc.proxy.v1.AppliedOutcome" json:"outcome,omitempty"`
+	// Select only records with no returned CF disposition. Must not be combined
+	// with a nonzero disposition. False or omitted preserves legacy filtering.
+	UnspecifiedDispositionOnly bool `protobuf:"varint,8,opt,name=unspecified_disposition_only,json=unspecifiedDispositionOnly,proto3" json:"unspecified_disposition_only,omitempty"`
+	unknownFields              protoimpl.UnknownFields
+	sizeCache                  protoimpl.SizeCache
 }
 
 func (x *ListAuditRecordsRequest) Reset() {
@@ -836,6 +840,13 @@ func (x *ListAuditRecordsRequest) GetOutcome() AppliedOutcome {
 		return x.Outcome
 	}
 	return AppliedOutcome_APPLIED_OUTCOME_UNSPECIFIED
+}
+
+func (x *ListAuditRecordsRequest) GetUnspecifiedDispositionOnly() bool {
+	if x != nil {
+		return x.UnspecifiedDispositionOnly
+	}
+	return false
 }
 
 type AuditRecordPage struct {
@@ -1152,7 +1163,7 @@ const file_ioc_proxy_v1_audit_service_proto_rawDesc = "" +
 	"\x18AppendAuditRecordRequest\x121\n" +
 	"\x06record\x18\x01 \x01(\v2\x19.ioc.proxy.v1.AuditRecordR\x06record\"C\n" +
 	"\x19AppendAuditRecordResponse\x12&\n" +
-	"\x0faudit_record_id\x18\x01 \x01(\tR\rauditRecordId\"\xc5\x02\n" +
+	"\x0faudit_record_id\x18\x01 \x01(\tR\rauditRecordId\"\x87\x03\n" +
 	"\x17ListAuditRecordsRequest\x12\x1b\n" +
 	"\tpage_size\x18\x01 \x01(\x05R\bpageSize\x12\x1d\n" +
 	"\n" +
@@ -1161,7 +1172,8 @@ const file_ioc_proxy_v1_audit_service_proto_rawDesc = "" +
 	"\x0fsource_agent_id\x18\x04 \x01(\tR\rsourceAgentId\x120\n" +
 	"\x14destination_agent_id\x18\x05 \x01(\tR\x12destinationAgentId\x12A\n" +
 	"\vdisposition\x18\x06 \x01(\x0e2\x1f.ioc.proxy.v1.DispositionActionR\vdisposition\x126\n" +
-	"\aoutcome\x18\a \x01(\x0e2\x1c.ioc.proxy.v1.AppliedOutcomeR\aoutcome\"\x8d\x01\n" +
+	"\aoutcome\x18\a \x01(\x0e2\x1c.ioc.proxy.v1.AppliedOutcomeR\aoutcome\x12@\n" +
+	"\x1cunspecified_disposition_only\x18\b \x01(\bR\x1aunspecifiedDispositionOnly\"\x8d\x01\n" +
 	"\x0fAuditRecordPage\x123\n" +
 	"\arecords\x18\x01 \x03(\v2\x19.ioc.proxy.v1.AuditRecordR\arecords\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x12\x1d\n" +

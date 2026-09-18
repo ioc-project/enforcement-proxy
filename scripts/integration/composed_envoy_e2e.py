@@ -108,12 +108,13 @@ def main():
             config = config.replace("/etc/sidecar/plugins/ioc_sidecar_core.so", "/test/plugin.so")
             config = config.replace("/etc/sidecar/sidecar-spec.yaml", "/test/spec.json")
             config = config.replace("address: upstream,", "address: fixture,")
+            config = config.replace("route: { cluster: upstream }", "route: { cluster: upstream, timeout: 0.5s }")
             (directory / "envoy.yaml").write_text(config)
             def route(destination):
                 return {"path": "/" + destination, "mas_id": "fixture-mas", "source_agent_id": "fixture-source",
                         "destination_agent_id": destination, "protocol": "http", "item_kind": "tool_call",
                         "operating_model": "black-box", "upstream_cluster": "upstream", "allow_insecure_local": True}
-            spec = {"mediation": {"inbound": {"routes": [route(x) for x in ("inbound-allow", "block", "outage")]},
+            spec = {"mediation": {"inbound": {"routes": [route(x) for x in ("inbound-allow", "block", "outage", "upstream-reset", "upstream-timeout", "upstream-503")]},
                                   "outbound": {"routes": [route("outbound-allow")]}}}
             (directory / "spec.json").write_text(json.dumps(spec))
             postgres = run("postgres", images["postgres"], "-e", "POSTGRES_PASSWORD=fixture-local-only",
@@ -148,6 +149,9 @@ def main():
                                "ENVOY_E2E_ADMIN_URL": admin_url, "ENVOY_E2E_COUNTS_URL": counts_url,
                                "ENVOY_E2E_INBOUND_ALLOW_URL": inbound + "/inbound-allow",
                                "ENVOY_E2E_OUTBOUND_ALLOW_URL": outbound + "/outbound-allow",
+                               "ENVOY_E2E_UPSTREAM_RESET_URL": inbound + "/upstream-reset",
+                               "ENVOY_E2E_UPSTREAM_TIMEOUT_URL": inbound + "/upstream-timeout",
+                               "ENVOY_E2E_UPSTREAM_503_URL": inbound + "/upstream-503",
                                "ENVOY_E2E_BLOCK_URL": inbound + "/block", "ENVOY_E2E_CF_FAILURE_URL": inbound + "/outage"})
             module_spec = importlib.util.spec_from_file_location("composition_driver", ROOT / "scripts/envoy_composition_e2e.py")
             driver = importlib.util.module_from_spec(module_spec)

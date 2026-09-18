@@ -142,11 +142,13 @@ func (f *streamFilter) EncodeTrailers(envoyapi.ResponseTrailerMap) envoyapi.Stat
 }
 
 // completeUpstreamResponse distinguishes a response emitted by an upstream
-// peer from a router-generated local response (for example, an upstream
-// connection failure). Both reach Encode* callbacks, but only the former has
-// an upstream remote address in StreamInfo.
+// peer from a router-generated local response. The router sets via_upstream
+// only after receiving upstream response headers; an upstream remote address
+// merely proves connection establishment and is also present on resets/timeouts.
+// This is checked only at response end-of-stream, so partial responses do not
+// establish completion. Missing/unknown provenance conservatively stays attempted.
 func (f *streamFilter) completeUpstreamResponse() {
-	if _, ok := f.callbacks.StreamInfo().UpstreamRemoteAddress(); ok {
+	if details, ok := f.callbacks.StreamInfo().ResponseCodeDetails(); ok && details == "via_upstream" {
 		f.inner.CompleteUpstreamResponse()
 	}
 }

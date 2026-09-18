@@ -56,7 +56,10 @@ None in this snapshot.
 | `ky1` | Preserve final audit evidence after local veto, cancellation or teardown | closed | P2 | — | — |
 | `p6g` | DISAGREEMENT: is the interceptor SDK a data path or a product? | closed | P2 | — | — |
 | `slj` | Settle the route table's item_kind vocabulary and correct the sample | closed | P2 | Rafael Silva (rafaelsi) | — |
+| `t9w` | Allow filtering audit records with unspecified returned disposition | closed | P2 | — | — |
 | `v77` | Fix Envoy journal healthcheck panic | closed | P2 | — | — |
+| `ypu` | Do not mark Envoy local reset or timeout replies as completed upstream responses | closed | P2 | — | — |
+| `z1x` | Honor cancellation and release native resources in local A2A compatibility server | closed | P2 | — | — |
 | `11l` | RISK: Beads hooks are not installed consistently across clones | closed | P3 | — | — |
 | `ezb` | [Discussion] Consuming fabric collective context for enforcement | closed | P3 | — | — |
 | `our` | RISK: missing repository quality-gate CI | closed | P3 | — | — |

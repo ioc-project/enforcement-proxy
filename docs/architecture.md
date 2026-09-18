@@ -192,12 +192,15 @@ MCP over two SLIM routing nodes, and Envoy Go + Wasm through the controller jour
 Required suites reject skipped tests. Trusted CI requires these gates before image publication;
 external fork PRs cannot run jobs that need the private CF module credential.
 
-The 2026-09-18 local composed run built current-source images and verified four exact final records,
-one upstream call per allowed request, zero upstream calls for block/CF-failure requests, and zero
-observed journal drops/failures with an empty queue. Its CF implementation is a published-contract
+The 2026-09-18 composed regression run used rebuilt current-source Go filter and fixture images
+and verified seven exact final records. Connected upstream reset/timeout requests remained
+`attempted`; real upstream 200 and 503 responses were `completed`. The binding requires Envoy
+router `via_upstream` response provenance at end-of-stream; connection establishment alone is
+insufficient. Independent counts showed one upstream call per allowed request, zero for
+block/CF-failure requests, and zero observed journal drops/failures with an empty queue. Its CF implementation is a published-contract
 test fixture. The MCP network gate uses the documented non-MLS Python profile and CF/journal doubles.
 These results do not establish production CF/CE, network MLS or Kubernetes qualification. Per-request
-latency is recorded without inferring an SLO from four samples. Reproduction and evidence artifacts
+latency is recorded without inferring an SLO from seven samples. Reproduction and evidence artifacts
 are described in [deployment validation](../deployments/README.md) and [integration tooling](../scripts/README.md).
 
 Real CF remains a separately configured opt-in smoke test. The reference demo harness is maintained

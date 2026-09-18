@@ -13,6 +13,13 @@ it: addressing is not content. Naming follows
 
 > **Implementation clarification — 2026-09-17:** The registry is accepted. Current client code rejects unknown key names but does not enforce required transport/value grammars; the earlier enforcement wrapper omits metadata. Local registry tests do not prove remote CE MUST-ignore behavior. Implementation gaps are tracked by -3af and -slj; they do not weaken this ADR.
 
+> **Validation correction — 2026-09-18:** The `3af` implementation gap described in the
+> September 17 note is resolved. The CF client now validates required transport metadata and
+> registered value grammars, and the earlier metadata-omitting wrapper has been removed.
+> Local validation failures reject the interaction even under `fail_open`. The `slj` item-kind
+> correction is recorded below. These changes do not establish remote CE MUST-ignore behavior;
+> the current registry and validation contract live in the enforcement specification.
+
 ## Context
 
 CF published `ioc.cf.enforcement.v1` on 2026-08-21. It is vendored in

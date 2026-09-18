@@ -7,7 +7,7 @@ This is local exported work state, not live remote state or runtime verification
 
 ## Summary
 
-66 active, 14 blocked, 10 deferred and 85 closed records.
+66 active, 14 blocked, 10 deferred and 89 closed records.
 
 Accepted ADR 0035 sets December 15 delivery to AgentBridge and Kubernetes/Envoy via explicit manifests; supervisor and automatic injection are deferred. Implementation and validation evidence live in [architecture](architecture.md#progress-against-architecture). Content-aware enforcement requires the unresolved CF item/input agreement; basic adapter development can continue. See [team assignments](team-assignments.md#agentbridge-collaboration-with-the-core-team) for AgentBridge delivery, shared-core/security and contract/audit responsibilities.
 
@@ -39,13 +39,13 @@ Accepted ADR 0035 sets December 15 delivery to AgentBridge and Kubernetes/Envoy 
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
+| `ypu` | Do not mark Envoy local reset or timeout replies as completed upstream responses | closed | P2 | — | — |
+| `t9w` | Allow filtering audit records with unspecified returned disposition | closed | P2 | — | — |
+| `z1x` | Honor cancellation and release native resources in local A2A compatibility server | closed | P2 | — | — |
+| `e90` | Refresh dated ADR validation clarification and AgentBridge isolation evidence notes | closed | P3 | — | — |
 | `93s` | Fix Envoy peer-binding integration on clean GitHub runners | closed | P1 | — | — |
 | `8l8` | Respect CF deadline and cancellation while waiting for initial connection | closed | P1 | — | — |
 | `ukb` | Verify remaining CI integration coverage and document fork limitations | closed | P1 | — | — |
 | `8pu` | Verify shared Go mediation semantics across adapters | closed | P1 | jdiaconu | — |
-| `ky1` | Preserve final audit evidence after local veto, cancellation or teardown | closed | P2 | — | — |
-| `jgp` | Publish and verify recovered Beads state across checkouts | closed | P1 | — | — |
-| `cnt` | Reorganize backend packages by protocol and shared responsibility | closed | P2 | — | — |
-| `iwy` | Reject local CF metadata validation errors regardless of failure posture | closed | P1 | — | — |
 
 See [actions](actions.md), [issues](issues.md), [discussions](discussions.md) and [decision log](decision-log.md).
