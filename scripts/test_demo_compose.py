@@ -33,6 +33,9 @@ class DemoComposeTest(unittest.TestCase):
                     model = json.loads(result.stdout)
                     services = model['services']
                     self.assertNotIn('ioc-scale-cf-cognition-engine', services)
+                    self.assertEqual(services['ioc-scale-cfn-svc']['image'], 'ioc-scale-cfn-svc:demo')
+                    self.assertEqual(services['ioc-scale-cfn-svc']['pull_policy'], 'never')
+                    self.assertEqual(services['ioc-scale-cfn-svc']['platform'], 'linux/arm64')
                     self.assertEqual(set(services[source]['networks']), {'demo-ingress'})
                     self.assertEqual(set(services[destination]['networks']), {'demo-egress'})
                     for bridge in ('demo-agentbridge', 'demo-agentbridge-restricted'):
@@ -50,6 +53,10 @@ class DemoComposeTest(unittest.TestCase):
                     self.assertNotIn('additional_contexts', controller)
                     self.assertTrue(controller['secrets'])
                     self.assertEqual(services['demo-bootstrap']['depends_on']['demo-fake-ce']['condition'], 'service_healthy')
+                    fake_ce = services['demo-fake-ce']
+                    self.assertEqual(fake_ce['environment']['ADVERTISED_GRPC_ADDRESS'], 'demo-fake-ce:18001')
+                    self.assertEqual(fake_ce['environment']['GRPC_LISTEN_ADDRESS'], ':18001')
+                    self.assertTrue(fake_ce['build']['secrets'])
 
 
 if __name__ == '__main__':

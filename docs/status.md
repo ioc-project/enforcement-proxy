@@ -2,12 +2,12 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/generate_docs.py -->
 
-Export snapshot: **2026-09-18T13:52:27Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-09-21T09:29:03Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Summary
 
-59 active, 11 blocked, 10 deferred and 101 closed records.
+59 active, 11 blocked, 10 deferred and 104 closed records.
 
 Accepted ADR 0035 sets December 15 delivery to AgentBridge and Kubernetes/Envoy via explicit manifests; supervisor and automatic injection are deferred. Implementation and validation evidence live in [architecture](architecture.md#progress-against-architecture). Content-aware enforcement requires the unresolved CF item/input agreement; basic adapter development can continue. See [team assignments](team-assignments.md#agentbridge-collaboration-with-the-core-team) for AgentBridge delivery, shared-core/security and contract/audit responsibilities.
 
@@ -34,13 +34,13 @@ None in this snapshot.
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
+| `mjx` | Migrate shared demo Fake CE to the CFN gRPC CE contract | closed | P2 | Rafael Silva (rafaelsi) | — |
+| `s58` | Add demo-only prompt policy and remove manual NOA route selector | closed | P1 | Rafael Silva (rafaelsi) | — |
+| `4ov` | Add NOA trip planner demo through A2A/SLIM AgentBridge | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `02j.9` | Oct 20 integration-profile demo — qualify the existing A2A/SLIM harness | closed | P1 | copasseron | 2026-10-20 |
 | `nib` | Accept CFN enforcement contract evolution | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `yz0` | Synchronize demo branch with current main runtimes | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `58t.2` | Qualify the AgentBridge reference demo data path | closed | P2 | copasseron | — |
 | `02j.1` | AgentBridge relay: A2A/SLIMRPC and native MCP/SLIM | closed | P1 | copasseron | 2026-11-27 |
-| `02j.4` | [Discussion] Terminating MLS at the enforcement domain — confidentiality trade | closed | P1 | jdiaconu | 2026-09-25 |
-| `03c` | Isolate the SRE demo AgentBridge path against direct SLIM bypass | closed | P1 | Rafael Silva (rafaelsi) | — |
-| `pgw` | Resolve GitGuardian incident 691302 after credential remediation | closed | P1 | — | — |
 
 See [actions](actions.md), [issues](issues.md), [discussions](discussions.md) and [decision log](decision-log.md).

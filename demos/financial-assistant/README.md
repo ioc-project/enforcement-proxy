@@ -26,7 +26,7 @@ point: it terminates the inbound SLIM A2A session, asks the real CFN API for a
 disposition, records audit evidence, and opens the outbound path only when CF
 allows it.
 
-`../shared/fake-ce/` is a deterministic CASA-shaped substitute used only for
+`../shared/fake-ce/` is a deterministic gRPC CASA-shaped substitute used only for
 the OpenMic local exception while GATs are unavailable. It is not a claim of
 GAT support. MCP, MasLab, Envoy, sidecars and WASM are intentionally outside
 this agent/A2A demo.
@@ -36,6 +36,8 @@ this agent/A2A demo.
 The repository needs these sibling checkouts:
 
 - `../ioc-scale-cf-deployment` with its normal `.env` configuration;
+- `../ioc-scale-cfn-svc`, built locally so the demo uses the current gRPC CE
+  contract;
 - `../ioc-scaling-enforcement-proxy-slimshadi`.
 
 Create a local demo configuration; it is ignored by Git:

@@ -39,6 +39,8 @@ keys carry `ioc.transport`, `ioc.slim.source`, `ioc.slim.destination`, and
 The repository needs these sibling checkouts:
 
 - `../ioc-scale-cf-deployment`, including its normal `.env`;
+- `../ioc-scale-cfn-svc`, built locally so the demo uses the current gRPC CE
+  contract;
 - `../ioc-scaling-enforcement-proxy-slimshadi`, used to build the remediation
   agent's SHADI worker runtime.
 

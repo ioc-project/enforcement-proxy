@@ -3,6 +3,7 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cfn_deployment_root="${DEMO_CFN_DEPLOYMENT_ROOT:-$repo_root/../ioc-scale-cf-deployment}"
+cfn_source_root="${DEMO_CFN_SOURCE_ROOT:-$repo_root/../ioc-scale-cfn-svc}"
 slim_root="${DEMO_SLIM_ROOT:-$repo_root/../ioc-scaling-enforcement-proxy-slimshadi}"
 
 usage() { echo "usage: $0 {sre|financial} {config|build|up|verify|down|cf-stop|cf-start|reset}" >&2; exit 2; }
@@ -12,6 +13,7 @@ case "$action" in config|build|up|verify|down) ;; cf-stop|cf-start|reset) [ "$de
 demo_env_file="${DEMO_ENV_FILE:-$demo_root/.env}"
 
 test -d "$cfn_deployment_root" || { echo "missing sibling checkout: $cfn_deployment_root" >&2; exit 2; }
+test -d "$cfn_source_root" || { echo "missing sibling checkout: $cfn_source_root" >&2; exit 2; }
 test -d "$slim_root" || { echo "missing sibling checkout: $slim_root" >&2; exit 2; }
 test -f "$demo_root/compose.yaml" || { echo "missing demo compose: $demo_root/compose.yaml" >&2; exit 2; }
 test -f "$demo_env_file" || { echo "missing demo configuration: copy $demo_root/.env.example to $demo_root/.env" >&2; exit 2; }
@@ -27,11 +29,12 @@ compose() {
 
 build_shared_runtime() {
   test -n "${GITHUB_TOKEN:-}" || { echo "export GITHUB_TOKEN with read access to the private CF module" >&2; exit 2; }
+  docker build --platform "$demo_platform" -t ioc-scale-cfn-svc:demo "$cfn_source_root"
   docker build --platform "$demo_platform" --secret id=github_token,env=GITHUB_TOKEN -t ioc-enforcement-proxy-agentbridge:dev -f "$repo_root/deployments/docker/Dockerfile.ioc-agentbridge" "$repo_root"
   docker build --platform "$demo_platform" --target sre-agent -t ioc-sre-agent:dev -f "$repo_root/demos/agentbridge-sre/Dockerfile" "$repo_root"
   docker build --platform "$demo_platform" --secret id=github_token,env=GITHUB_TOKEN -t ioc-enforcement-proxy-controller:dev -f "$repo_root/deployments/docker/Dockerfile.enforcement-proxy-runtime-controller" "$repo_root"
   docker build --platform "$demo_platform" -t ioc-scale-cf-deployment-demo-bootstrap -f "$repo_root/demos/shared/bootstrap/Dockerfile" "$repo_root/demos/shared"
-  docker build --platform "$demo_platform" -t ioc-scale-cf-deployment-demo-fake-ce -f "$repo_root/demos/shared/fake-ce/Dockerfile" "$repo_root/demos/shared"
+  docker build --platform "$demo_platform" --secret id=github_token,env=GITHUB_TOKEN -t ioc-scale-cf-deployment-demo-fake-ce -f "$repo_root/demos/shared/fake-ce/Dockerfile" "$repo_root/demos/shared"
 }
 
 build_financial_runtime() {

@@ -1,4 +1,11 @@
 services:
+  # The demo fixture speaks the current gRPC CE contract, so use the local CFN
+  # source checkout rather than the older image pinned by the base deployment.
+  ioc-scale-cfn-svc:
+    image: ioc-scale-cfn-svc:demo
+    pull_policy: never
+    platform: ${DEMO_PLATFORM}
+
   ioc-scale-cf-cognition-engine:
     profiles: [legacy-ce]
 
@@ -8,9 +15,11 @@ services:
     build:
       context: ${DEMO_PROXY_ROOT}/demos/shared
       dockerfile: fake-ce/Dockerfile
+      secrets: [github_token]
     environment:
       CFN_URL: http://ioc-scale-cfn-svc:9002
-      ADVERTISED_BASE_URL: http://demo-fake-ce:18000
+      ADVERTISED_GRPC_ADDRESS: demo-fake-ce:18001
+      GRPC_LISTEN_ADDRESS: :18001
     depends_on:
       ioc-scale-cfn-svc:
         condition: service_healthy

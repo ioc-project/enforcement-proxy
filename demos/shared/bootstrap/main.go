@@ -99,7 +99,7 @@ func (c managementClient) ensureDemoCASA(workspaceID, masID string) error {
 	}
 	ceID := ""
 	for _, engine := range engines.Engines {
-		if engine.CEType == "CASA" && engine.BaseURL == "http://demo-fake-ce:18000" {
+		if engine.CEType == "CASA" && engine.BaseURL == "demo-fake-ce:18001" {
 			ceID = engine.ID
 			break
 		}

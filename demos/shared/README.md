@@ -1,7 +1,8 @@
 # Shared local-demo fixtures
 
-- `fake-ce`: deterministic CASA-shaped HTTP fixture registered through real CFN;
-  its allow/block decision uses the destination identity, never message content.
+- `fake-ce`: deterministic gRPC Cognition Engine fixture registered through real CFN;
+  it keeps HTTP health and registration-status endpoints. Its allow/block decision uses the
+  destination identity, never message content.
 - `bootstrap`: creates/reuses the demo MAS and associates the fixture.
 - `slim/server-config.yaml`: node configuration reused separately for ingress and egress.
 
