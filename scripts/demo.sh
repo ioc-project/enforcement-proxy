@@ -78,7 +78,7 @@ case "$action" in
     compose up -d --wait --no-deps ioc-scale-cfn-svc
     # The cached gRPC channel may remain in reconnect backoff after CFN restarts.
     # Restart AgentBridge so the next demo beat dials the healthy CFN immediately.
-    compose restart demo-agentbridge demo-agentbridge-restricted
+    compose restart demo-agentbridge
     ;;
   reset) compose exec -T postgres psql -U postgres -d ioc_enforcement_proxy -c 'TRUNCATE TABLE audit_records' ;;
   down) compose --profile legacy-ce down ;;

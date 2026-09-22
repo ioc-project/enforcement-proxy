@@ -82,7 +82,7 @@ Tests run with `-count=1`; missing, skipped or failed required tests fail the ga
 - Envoy contrib 1.38.0: the freshly built Go filter installer, real TLS peer binding,
   route/cluster binding and independent CF/upstream counters. Its CF is a controlled
   implementation of the published contract, not a production CF deployment.
-- Native MCP: two SLIM 1.4.0 routing-node containers on isolated Docker ingress/egress networks.
+- Native MCP: one SLIM 1.4.0 routing-node container shared by the caller, bridge and destination.
   The AgentBridge test container joins both networks; an ingress-only source probe cannot resolve
   the egress node, while the mediated Python SDK path remains functional. Python SDK processes are
   pinned to `slim-mcp==0.2.3`, `slim-bindings==1.4.0`, `mcp==1.26.0`, running in the Linux

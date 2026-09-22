@@ -104,15 +104,15 @@ func serve(ctx context.Context, config adapter.Config, sourceSecret, destination
 		return fmt.Errorf("create SLIM app: %w", err)
 	}
 	defer app.Destroy()
-	ingressConnection, err := service.Connect(connectionConfig(config.IngressEndpoint, config.AllowPlaintext))
+	connection, err := service.Connect(connectionConfig(config.Endpoint, config.AllowPlaintext))
 	if err != nil {
-		return fmt.Errorf("connect ingress SLIM: %w", err)
+		return fmt.Errorf("connect SLIM: %w", err)
 	}
-	defer service.Disconnect(ingressConnection)
-	if err := app.Subscribe(bridge, &ingressConnection); err != nil {
+	defer service.Disconnect(connection)
+	if err := app.Subscribe(bridge, &connection); err != nil {
 		return fmt.Errorf("subscribe ingress bridge: %w", err)
 	}
-	defer app.Unsubscribe(bridge, &ingressConnection)
+	defer app.Unsubscribe(bridge, &connection)
 	egressName, err := slim.NameFromString(config.Route.Bridge + "-egress")
 	if err != nil {
 		return err
@@ -123,23 +123,18 @@ func serve(ctx context.Context, config adapter.Config, sourceSecret, destination
 		return err
 	}
 	defer egress.Destroy()
-	egressConnection, err := service.Connect(connectionConfig(config.EgressEndpoint, config.AllowPlaintext))
-	if err != nil {
-		return fmt.Errorf("connect egress SLIM: %w", err)
-	}
-	defer service.Disconnect(egressConnection)
-	if err := egress.Subscribe(egressName, &egressConnection); err != nil {
+	if err := egress.Subscribe(egressName, &connection); err != nil {
 		return fmt.Errorf("subscribe egress bridge: %w", err)
 	}
-	defer egress.Unsubscribe(egressName, &egressConnection)
+	defer egress.Unsubscribe(egressName, &connection)
 	if config.Protocol == "mcp" {
-		if err := egress.SetRoute(destination, egressConnection); err != nil {
+		if err := egress.SetRoute(destination, connection); err != nil {
 			return fmt.Errorf("MCP egress route: %w", err)
 		}
 		slog.Info("AgentBridge starting MCP tools-only profile", "bridge", config.Route.Bridge, "destination", config.Route.Destination, "require_mls", config.RequireMLS)
 		return newMCPServer(app, egress, destination, config, core).serve(ctx)
 	}
-	channel := slim.ChannelNewWithConnection(egress, destination, &egressConnection)
+	channel := slim.ChannelNewWithConnection(egress, destination, &connection)
 	transport := a2aslimrpc.NewTransport(channel)
 	defer transport.Destroy() // Transport owns and destroys the channel.
 	executor := &a2aadapter.Executor{Mediation: core, Sender: slimSender{transport: transport}, Route: config.Route, SessionID: slimrpc.SessionIdFromContext, Correlate: correlate, MaxBodyBytes: config.Runtime.MaxMediatedBodyBytes, Timeout: config.RequestTimeout}
@@ -151,8 +146,8 @@ func serve(ctx context.Context, config adapter.Config, sourceSecret, destination
 		// Legacy local demo clients create channels that the native session listener
 		// cannot observe. This server path deliberately has no physical-source
 		// assertion, so it is available only through the explicit local switch.
-		slog.Warn("AgentBridge starting local compatibility mode without MLS or native source authentication")
-		server := slim.ServerNewWithConnection(app, bridge, &ingressConnection)
+		slog.Warn("AgentBridge starting local compatibility mode without MLS verification or native source authentication")
+		server := slim.ServerNewWithConnection(app, bridge, &connection)
 		defer server.Destroy()
 		handler.RegisterWith(server)
 		done := make(chan error, 1)

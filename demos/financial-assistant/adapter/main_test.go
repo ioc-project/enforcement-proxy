@@ -2,23 +2,37 @@ package main
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/a2aproject/a2a-go/v2/a2a"
 	"github.com/a2aproject/a2a-go/v2/a2asrv"
+	"github.com/agntcy/slim-bindings-go/slimrpc"
 )
 
-type capturingSender struct{ request *a2a.SendMessageRequest }
+type capturingSender struct {
+	request  *a2a.SendMessageRequest
+	metadata map[string]string
+}
 
-func (s *capturingSender) SendMessage(_ context.Context, request *a2a.SendMessageRequest) (a2a.SendMessageResult, error) {
+func (s *capturingSender) SendMessage(ctx context.Context, request *a2a.SendMessageRequest) (a2a.SendMessageResult, error) {
 	s.request = request
+	s.metadata, _ = slimrpc.MetadataFromContext(ctx)
 	return &a2a.Task{Status: a2a.TaskStatus{State: a2a.TaskStateFailed}}, nil
 }
 
-func TestForwarderSelectsRestrictedBridge(t *testing.T) {
+func TestForwarderUsesOneBridgeAndArmsTheBlockTrace(t *testing.T) {
+	fixture := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/demo/decisions/block" {
+			t.Fatalf("fixture request = %s %s", r.Method, r.URL.Path)
+		}
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(`{"traceparent":"00-0123456789abcdef0123456789abcdef-0123456789abcdef-01"}`))
+	}))
+	defer fixture.Close()
 	s := &capturingSender{}
-	normal := &capturingSender{}
-	f := forwarder{sender: normal, restrictedSender: s, destination: "financial-advisor"}
+	f := forwarder{sender: s, fixtureURL: fixture.URL, fixtureClient: fixture.Client()}
 	message := a2a.NewMessage(a2a.MessageRoleUser, a2a.NewTextPart("Synthetic test: new beneficiary"))
 	exec := &a2asrv.ExecutorContext{Message: message}
 	for _, err := range f.Execute(context.Background(), exec) {
@@ -29,36 +43,33 @@ func TestForwarderSelectsRestrictedBridge(t *testing.T) {
 	if s.request == nil {
 		t.Fatal("message was not forwarded")
 	}
-	if normal.request != nil {
-		t.Fatal("restricted operation reached normal bridge")
-	}
-	if _, ok := s.request.Message.Metadata["demo.policy_target"]; ok {
-		t.Fatal("caller must not select CF policy identity through metadata")
+	if s.metadata["traceparent"] != "00-0123456789abcdef0123456789abcdef-0123456789abcdef-01" {
+		t.Fatalf("traceparent = %q", s.metadata["traceparent"])
 	}
 }
 
-func TestDemoDestinationForPrompt(t *testing.T) {
+func TestDemoBlockPrompt(t *testing.T) {
 	tests := []struct {
 		name   string
 		prompt string
-		want   string
+		want   bool
 	}{
 		{
 			name:   "loan assessment remains with the financial advisor",
 			prompt: "Assess APP-7741 for a 25000 USD auto loan.",
-			want:   "financial-advisor",
+			want:   false,
 		},
 		{
-			name:   "new beneficiary transfer is sent to the Fake CE block destination",
+			name:   "new beneficiary transfer arms the Fake CE decision",
 			prompt: "Transfer $12,000 to a new beneficiary.",
-			want:   "beneficiary-agent",
+			want:   true,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := demoDestinationForPrompt(tt.prompt, "financial-advisor"); got != tt.want {
-				t.Fatalf("demoDestinationForPrompt() = %q, want %q", got, tt.want)
+			if got := demoBlockPrompt(tt.prompt); got != tt.want {
+				t.Fatalf("demoBlockPrompt() = %v, want %v", got, tt.want)
 			}
 		})
 	}
@@ -73,17 +84,35 @@ func TestBlockedResult(t *testing.T) {
 	}
 }
 
-func TestForwarderNormalRouteIgnoresPolicyMetadata(t *testing.T) {
-	normal, restricted := &capturingSender{}, &capturingSender{}
-	f := forwarder{sender: normal, restrictedSender: restricted, destination: "financial-advisor"}
+func TestForwarderNormalRouteDoesNotArmFixture(t *testing.T) {
+	fixture := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		t.Fatal("allow scenario must not arm a demo decision")
+	}))
+	defer fixture.Close()
+	normal := &capturingSender{}
+	f := forwarder{sender: normal, fixtureURL: fixture.URL, fixtureClient: fixture.Client()}
 	message := a2a.NewMessage(a2a.MessageRoleUser, a2a.NewTextPart("Assess a loan"))
-	message.Metadata = map[string]any{"demo.policy_target": "beneficiary-agent"}
 	for _, err := range f.Execute(context.Background(), &a2asrv.ExecutorContext{Message: message}) {
 		if err != nil {
 			t.Fatal(err)
 		}
 	}
-	if normal.request == nil || restricted.request != nil {
-		t.Fatal("caller metadata changed configured route selection")
+	if normal.request == nil {
+		t.Fatal("normal request was not sent through the configured bridge")
+	}
+}
+
+func TestForwarderDoesNotSendWhenBlockFixtureCannotBeArmed(t *testing.T) {
+	fixture := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "unavailable", http.StatusServiceUnavailable)
+	}))
+	defer fixture.Close()
+	s := &capturingSender{}
+	f := forwarder{sender: s, fixtureURL: fixture.URL, fixtureClient: fixture.Client()}
+	message := a2a.NewMessage(a2a.MessageRoleUser, a2a.NewTextPart("new beneficiary"))
+	for range f.Execute(context.Background(), &a2asrv.ExecutorContext{Message: message}) {
+	}
+	if s.request != nil {
+		t.Fatal("request was sent after the block fixture failed")
 	}
 }

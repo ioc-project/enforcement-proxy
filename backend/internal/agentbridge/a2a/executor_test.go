@@ -108,7 +108,7 @@ func TestOperatorRouteAndMessageFidelity(t *testing.T) {
 	s := &memoryStore{err: errors.New("journal unavailable")}
 	e := executor(s)
 	x := execution()
-	x.Message.Metadata = map[string]any{"demo.policy_target": "attacker"}
+	x.Message.Metadata = map[string]any{"untrusted.policy_target": "attacker"}
 	e.Mediation.CF = cfFunc(func(_ context.Context, r cf.Request) (req.Action, error) {
 		if r.SourceAgentID != e.Route.Source || r.DestinationAgentID != e.Route.Destination || r.Extra[cf.KeySLIMSessionID] != "session-1" || r.Extra[cf.KeyItemKind] != cf.ItemKindL9Message {
 			t.Fatalf("CF request=%+v", r)

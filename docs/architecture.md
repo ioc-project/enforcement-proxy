@@ -114,7 +114,7 @@ signals may enrich future correlation; they do not apply dispositions.
 
 The lead target is a Go relay terminating sessions on each side using SLIM bindings. With MLS,
 the enforcement domain sees plaintext; confidentiality is between each agent and that domain.
-The security review remains open (`-02j.4`). The demo uses caller repointing. Subscription ACLs,
+The MLS security sign-off remains absent (`-02j.4` was closed without one). The demo uses caller repointing. Subscription ACLs,
 transparent name steering and bypass resistance need version-specific validation (`-t5u`, `-8gt`).
 The recorded September SLIM investigation is historical evidence, not a claim about latest upstream.
 Point-to-point A2A is the first integration profile. The separate [MCP adapter](specs/mcp-mediation.md)
@@ -190,7 +190,7 @@ The written ADRs and specifications are the available local record.
 
 The shared core, Envoy adapter and AgentBridge relay have reproducible controlled integration gates
 through `make integration-test`: PostgreSQL persistence, real Envoy TLS/route binding, pinned Python
-MCP over two SLIM routing nodes, and Envoy Go + Wasm through the controller journal RPC to PostgreSQL.
+MCP over one SLIM routing node, and Envoy Go + Wasm through the controller journal RPC to PostgreSQL.
 Required suites reject skipped tests. Trusted CI requires these gates before image publication;
 external fork PRs cannot run jobs that need the private CF module credential.
 
@@ -201,9 +201,9 @@ router `via_upstream` response provenance at end-of-stream; connection establish
 insufficient. Independent counts showed one upstream call per allowed request, zero for
 block/CF-failure requests, and zero observed journal drops/failures with an empty queue. Its CF implementation is a published-contract
 test fixture. The MCP network gate uses the documented non-MLS Python profile and CF/journal doubles.
-Its ingress-only source probe cannot resolve the egress node; the AgentBridge test container joins both
-isolated Docker networks and carries the mediated path. This demonstrates configured local network
-isolation, without claiming an upstream SLIM admission ACL. These results do not establish production
+The caller, AgentBridge and destination use one routing node while retaining distinct logical
+identities and credentials. This validates mediation behavior, not network isolation or an upstream
+SLIM admission ACL. These results do not establish production
 CF/CE, network MLS or Kubernetes qualification. Per-request
 latency is recorded without inferring an SLO from seven samples. Reproduction and evidence artifacts
 are described in [deployment validation](../deployments/README.md) and [integration tooling](../scripts/README.md).

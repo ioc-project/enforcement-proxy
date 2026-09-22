@@ -14,7 +14,7 @@ then run `make agentbridge-image` and `make agentbridge-image-test`. The token i
 supplied only as a BuildKit secret. No image is published by these commands.
 
 Use [`../backend/.env.sample`](../backend/.env.sample) for configuration and mount
-the SLIM shared secret plus journal mTLS files read-only. The existing SLIM node,
+the distinct SLIM secrets plus journal mTLS files read-only. The existing SLIM node,
 CF endpoint and audit controller must be reachable from the container network.
 See the [AgentBridge image definition](docker/Dockerfile.ioc-agentbridge) and
 the environment sample above for the complete configuration.
@@ -58,18 +58,13 @@ The check and start are not a distributed lock: serialize lifecycle commands for
 this local project. Direct Compose commands can bypass the launcher and explicitly
 activate both profiles; that is outside this single-flavor local workflow.
 
-AgentBridge requires `SLIM_INGRESS_URL` and `SLIM_EGRESS_URL`; replace the old
-`SLIM_URL` setting when upgrading. Each application subscribes through its own
-connection. The Compose profile joins the external `SLIM_INGRESS_NETWORK` and
-`SLIM_EGRESS_NETWORK` networks, which must be provisioned with the SLIM nodes.
-Use separate nodes and networks for isolation: callers and the ingress node
-belong only to ingress, destinations and the egress node only to egress, and
-AgentBridge connects to both. Keep the egress node off host-published ports and
-do not connect callers to the CF/controller networks as an alternate route.
-Mount distinct source and destination secrets; callers must not receive the
-destination secret. Two URLs alone do not enforce this topology or establish
-non-bypassability. Validate direct access from the caller's actual network and
-normal mediated allow/block paths before claiming isolation for a deployment.
+AgentBridge requires one `SLIM_URL`. Its inbound and outbound applications use
+separate logical identities and distinct credentials on that node. The Compose
+profile joins the external `SLIM_NETWORK`, which must be provisioned with the
+SLIM node and participating agents. Callers must not receive the destination
+credential. A shared node does not establish non-bypassability; validate SLIM
+admission controls and direct access from the caller's actual network before
+claiming isolation for a deployment.
 
 Set `ENFORCEMENT_FAILURE_POSTURE` to `fail_closed` (the default) or explicitly to `fail_open`.
 On an HTTP CF failure the closed posture emits a local `403`; MCP returns a JSON-RPC error.
@@ -86,8 +81,8 @@ cp -f deployments/compose/enforcement-proxy-runtime/integration.env.sample deplo
 # Configure DB_PASSWORD, CF/audit settings and the selected adapter's settings.
 ```
 
-For AgentBridge, configure the fixed route, separate SLIM networks/endpoints and
-mounted credentials, then:
+For AgentBridge, configure the fixed route, SLIM endpoint/network and mounted
+credentials, then:
 
 ```bash
 RUNTIME_FLAVOR=agentbridge make enforcement-proxy-runtime-config

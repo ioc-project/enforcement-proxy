@@ -30,6 +30,6 @@ the deliverable rather than presenter discretion, and a scenario without them is
 - Native MCP/SLIM tools: `make demo-mcp-verify`, using the disposable
   [integration runner](../../scripts/README.md) and explicit CF/journal doubles.
 
-The A2A harnesses use current ingress/egress endpoints and the shared journal/BFF.
+The A2A harnesses use one SLIM routing node, distinct relay identities and the shared journal/BFF.
 Their availability and unit tests do not close deployed qualification `-02j.9`.
 Neither a fixture nor proposed direct-content ADRs establish semantic enforcement.

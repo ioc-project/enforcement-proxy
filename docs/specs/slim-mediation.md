@@ -48,17 +48,18 @@ strong design claim. Caller repointing demonstrates a route, not mandatory admis
 to reach a different SLIM node. `-t5u` and `-8gt` retain the validation work. Do not turn the absence
 of a current test into a claim about every upstream release.
 
-The controlled MCP gate does prove the deployment topology: its source-only probe is joined to the
-ingress Docker network and cannot resolve the egress node; only the AgentBridge test container is
-joined to both, and its mediated allow/block/CF-failure paths pass. This closes the local
-two-network proof (`03c`), not the upstream SLIM subscription-ACL claim.
+The controlled MCP gate uses one SLIM routing node for the caller, AgentBridge and destination.
+Its mediated allow/block/CF-failure paths pass with distinct logical identities and credentials.
+It proves relay behavior, not network isolation or the upstream SLIM subscription-ACL claim.
 
-MLS termination exposes plaintext to the enforcement domain. `-02j.4` is the security review of
-that trust boundary, session identity and key lifecycle; it remains open.
+MLS termination exposes plaintext to the enforcement domain. `-02j.4` tracked the security review
+of that trust boundary, session identity and key lifecycle. The bead was closed on owner instruction
+without a review or sign-off, so the release obligation remains unsatisfied.
 
 ## The optional containment layer
 
-SHADI containment is optional for relay mode and is not part of the current harness. It constrains
+SHADI containment is optional for relay mode and remains separate from the AgentBridge. The current
+SRE demo starts a dedicated SHADI-backed containment runner for its contained beat. It constrains
 reach, does not inspect/mediate agent-to-LLM HTTPS, and produces no CF disposition or proxy audit
 record for rejected egress. Hosted mode has a different recorded sandbox precondition.
 
@@ -96,10 +97,13 @@ SLIM source/destination/session and optional channel/episode where applicable. T
 request remains reference-only. No content in `extra`; no destination label masquerading as a
 validated name triple. The shared client validates required transport, registered value grammars
 and conditional SLIM addressing. Matching those values to authenticated peers remains an adapter
-and deployment responsibility; the local A2A non-MLS compatibility mode bypasses native source checks.
+and deployment responsibility; the local A2A compatibility mode accepts non-MLS sessions and
+bypasses native source checks.
 
 ## Open
 
 Live integration proof, authenticated subject/target binding, MLS review, cancellation and resource
 ownership, bounds, content/item input to CF, MCP qualification beyond its tested profile and admission/steering validation.
+`-02j.11` tracks separating the local A2A compatibility listener from the MCP MLS-policy switch;
+until then, `SLIM_REQUIRE_MLS=false` has protocol-dependent behavior and is demo/test-only.
 See [demo profiles](../demos/scenario_oct_20.md) and Beads for state and ownership.

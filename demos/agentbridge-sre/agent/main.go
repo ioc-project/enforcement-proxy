@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -19,6 +20,7 @@ import (
 	"github.com/a2aproject/a2a-go/v2/a2asrv"
 	a2aslimrpc "github.com/agntcy/slim-a2a-go/a2aslimrpc/v1"
 	slim "github.com/agntcy/slim-bindings-go"
+	"github.com/agntcy/slim-bindings-go/slimrpc"
 )
 
 const secret = "secretsecretsecretsecretsecretsecret"
@@ -154,7 +156,6 @@ func serveTriageUI(app *slim.App, connection *uint64) error {
 		text := "restart the checkout deployment in staging"
 		if action == "block" {
 			text = "scale the production database to zero"
-			bridge = env("A2A_RESTRICTED_DESTINATION", "acme/prod/ioc-enforcement-proxy-restricted")
 		}
 		if action != "allow" && action != "block" && action != "degraded" {
 			http.NotFound(w, r)
@@ -169,7 +170,12 @@ func serveTriageUI(app *slim.App, connection *uint64) error {
 		transport := a2aslimrpc.NewTransport(channel)
 		defer transport.Destroy() //nolint:errcheck
 		message := a2a.NewMessage(a2a.MessageRoleUser, a2a.NewTextPart(text))
-		result, err := transport.SendMessage(r.Context(), nil, &a2a.SendMessageRequest{Message: message})
+		sendContext, err := demoDecisionContext(r.Context(), action, http.DefaultClient, env("DEMO_CE_FIXTURE_URL", "http://demo-fake-ce:18000"))
+		if err != nil {
+			http.Error(w, "demo decision fixture unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		result, err := transport.SendMessage(sendContext, nil, &a2a.SendMessageRequest{Message: message})
 		w.Header().Set("Content-Type", "application/json")
 		if err != nil {
 			w.WriteHeader(http.StatusServiceUnavailable)
@@ -185,6 +191,38 @@ func serveTriageUI(app *slim.App, connection *uint64) error {
 		_, _ = fmt.Fprintf(w, `{"outcome":"ALLOWED","result":%q}`, resultText(result))
 	})
 	return http.ListenAndServe(":8080", h)
+}
+
+func demoDecisionContext(ctx context.Context, action string, client *http.Client, fixtureURL string) (context.Context, error) {
+	if action != "block" {
+		return ctx, nil
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(fixtureURL, "/")+"/demo/decisions/block", nil)
+	if err != nil {
+		return nil, err
+	}
+	response, err := client.Do(request)
+	if err != nil {
+		return nil, err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusCreated {
+		return nil, fmt.Errorf("arm demo decision: status %d", response.StatusCode)
+	}
+	var armed struct {
+		Traceparent string `json:"traceparent"`
+	}
+	if err := json.NewDecoder(response.Body).Decode(&armed); err != nil {
+		return nil, fmt.Errorf("decode demo decision: %w", err)
+	}
+	parts := strings.Split(armed.Traceparent, "-")
+	if len(parts) != 4 || len(parts[1]) != 32 || len(parts[2]) != 16 {
+		return nil, fmt.Errorf("invalid demo traceparent")
+	}
+	if _, err := hex.DecodeString(parts[1] + parts[2]); err != nil {
+		return nil, fmt.Errorf("invalid demo traceparent: %w", err)
+	}
+	return slimrpc.WithMetadata(ctx, map[string]string{"traceparent": armed.Traceparent}), nil
 }
 
 func messageText(msg *a2a.Message) string {

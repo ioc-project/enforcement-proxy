@@ -2,18 +2,18 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/generate_docs.py -->
 
-Export snapshot: **2026-09-21T09:29:03Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-09-22T12:00:35Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Open
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
-| `2my` | Cognition Engine integration | open | P1 | jdiaconu | 2026-09-11 |
-| `2my.3` | Item-level correlation key for the reference-only submit (trace_id is not enough) | open | P1 | rafaelsi | — |
-| `2my.4` | Ingestion ordering: a reference-only submit needs content ingested before CF is called | open | P1 | rafaelsi | — |
-| `2my.5` | Reserve room for modify/inject in ioc.cf.enforcement.v1 so adding them later is non-breaking | open | P1 | rafaelsi | — |
-| `2my.6` | Set the Enforcement call timeout from CF's aggregate verdict latency (CASA is an input) | open | P1 | jdiaconu | — |
+| `2my` | Cognition Engine integration | blocked | P1 | jdiaconu | 2026-09-11 |
+| `2my.3` | Item-level correlation key for the reference-only submit (trace_id is not enough) | blocked | P1 | rafaelsi | — |
+| `2my.4` | Ingestion ordering: a reference-only submit needs content ingested before CF is called | blocked | P1 | rafaelsi | — |
+| `2my.5` | Reserve room for modify/inject in ioc.cf.enforcement.v1 so adding them later is non-breaking | blocked | P1 | rafaelsi | — |
+| `2my.6` | Set the Enforcement call timeout from CF's aggregate verdict latency (CASA is an input) | blocked | P1 | jdiaconu | — |
 | `8gt` | RISK: SLIM pulled into December rests on AGNTCY, with no engagement opened | open | P1 | copasseron | 2026-09-25 |
 | `9fx` | RISK: modify/inject correctness has no analogue in an allow/block design | open | P1 | jdiaconu | — |
 | `bpj` | RISK: latency on the live conversation path | open | P1 | jdiaconu | — |

@@ -65,19 +65,16 @@ services:
       # Empty route settings are rejected by the runtime when this profile starts.
       # Avoid required interpolation here so the Envoy profile remains usable.
       MAS_ID: ${MAS_ID:-}
-      MAS_ID_FILE: ${MAS_ID_FILE:-}
       CF_SOURCE_AGENT_ID: ${CF_SOURCE_AGENT_ID:-}
       CF_DESTINATION_AGENT_ID: ${CF_DESTINATION_AGENT_ID:-}
-      SLIM_INGRESS_URL: ${SLIM_INGRESS_URL:-}
-      SLIM_EGRESS_URL: ${SLIM_EGRESS_URL:-}
+      SLIM_URL: ${SLIM_URL:-}
       SLIM_SOURCE: ${SLIM_SOURCE:-}
       SLIM_BRIDGE: ${SLIM_BRIDGE:-}
       SLIM_DESTINATION: ${SLIM_DESTINATION:-}
       SLIM_ALLOW_PLAINTEXT: ${SLIM_ALLOW_PLAINTEXT:-false}
-      # Compose is a local integration environment. False enables the legacy
-      # A2A SLIMRPC server used by existing demos and skips native source checks.
-      # MCP still checks native sources. Production defaults to true.
-      SLIM_REQUIRE_MLS: ${SLIM_REQUIRE_MLS:-false}
+      # MLS and native source checks stay enabled unless a controlled local
+      # compatibility fixture explicitly opts out.
+      SLIM_REQUIRE_MLS: ${SLIM_REQUIRE_MLS:-true}
       SLIM_SOURCE_SECRET_FILE: /run/secrets/agentbridge/slim-source-secret
       SLIM_DESTINATION_SECRET_FILE: /run/secrets/agentbridge/slim-destination-secret
       AGENTBRIDGE_METRICS_ADDRESS: :9090
@@ -103,7 +100,7 @@ services:
         read_only: true
         bind:
           create_host_path: false
-    networks: [default, cf, slim-ingress, slim-egress]
+    networks: [default, cf, slim]
 
   sidecar-installer:
     profiles: [envoy]
@@ -187,14 +184,10 @@ services:
     networks: [default, cf]
 
 networks:
-  # Provision two isolated SLIM networks externally. Callers join ingress only;
-  # destinations join egress only. Do not publish the egress node on the host.
-  slim-ingress:
+  # Provision the SLIM network externally and join participating agents to it.
+  slim:
     external: true
-    name: ${SLIM_INGRESS_NETWORK:-ioc-slim-ingress}
-  slim-egress:
-    external: true
-    name: ${SLIM_EGRESS_NETWORK:-ioc-slim-egress}
+    name: ${SLIM_NETWORK:-ioc-slim}
   cf:
     external: true
     name: ${CF_DEPLOYMENT_NETWORK:-ioc-scale-cf-deployment_default}

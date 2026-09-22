@@ -4,7 +4,6 @@ package agentbridge
 import (
 	"fmt"
 	"net/url"
-	"os"
 	"strings"
 	"time"
 
@@ -14,7 +13,7 @@ import (
 type Config struct {
 	Protocol                                string
 	Route                                   Route
-	IngressEndpoint, EgressEndpoint         string
+	Endpoint                                string
 	SourceSecretFile, DestinationSecretFile string
 	AllowPlaintext, RequireMLS              bool
 	RequestTimeout                          time.Duration
@@ -30,24 +29,10 @@ func ConfigFromEnv(getenv func(string) string) (Config, error) {
 	if protocol != "a2a" && protocol != "mcp" {
 		return Config{}, fmt.Errorf("agentbridge: AGENTBRIDGE_PROTOCOL must be a2a or mcp")
 	}
-	if value("SLIM_URL") != "" {
-		return Config{}, fmt.Errorf("agentbridge: SLIM_URL is unsupported; set SLIM_INGRESS_URL and SLIM_EGRESS_URL")
-	}
-	masID, masFile := value("MAS_ID"), value("MAS_ID_FILE")
-	if masID != "" && masFile != "" {
-		return Config{}, fmt.Errorf("agentbridge: set only one of MAS_ID or MAS_ID_FILE")
-	}
-	if masFile != "" {
-		data, err := os.ReadFile(masFile)
-		if err != nil {
-			return Config{}, fmt.Errorf("agentbridge: read MAS_ID_FILE: %w", err)
-		}
-		masID = strings.TrimSpace(string(data))
-	}
 	c := Config{
 		Protocol: protocol,
 		Route: Route{
-			MASID:                masID,
+			MASID:                value("MAS_ID"),
 			CFSourceAgentID:      value("CF_SOURCE_AGENT_ID"),
 			CFDestinationAgentID: value("CF_DESTINATION_AGENT_ID"),
 			Source:               value("SLIM_SOURCE"),
@@ -60,9 +45,6 @@ func ConfigFromEnv(getenv func(string) string) (Config, error) {
 	}
 	if err := c.Route.Validate(); err != nil {
 		return Config{}, err
-	}
-	if value("SLIM_SOURCE_BINDING") != "" || value("SLIM_SHARED_SECRET_FILE") != "" {
-		return Config{}, fmt.Errorf("agentbridge: deployment binding and shared ingress/egress credentials are unsupported; configure separate source and destination secrets")
 	}
 	if c.SourceSecretFile == "" || c.DestinationSecretFile == "" || c.SourceSecretFile == c.DestinationSecretFile {
 		return Config{}, fmt.Errorf("agentbridge: distinct SLIM_SOURCE_SECRET_FILE and SLIM_DESTINATION_SECRET_FILE are required")
@@ -79,11 +61,7 @@ func ConfigFromEnv(getenv func(string) string) (Config, error) {
 		c.RequireMLS = raw == "true"
 	}
 	var err error
-	c.IngressEndpoint, err = parseSLIMEndpoint("SLIM_INGRESS_URL", value("SLIM_INGRESS_URL"), c.AllowPlaintext)
-	if err != nil {
-		return Config{}, err
-	}
-	c.EgressEndpoint, err = parseSLIMEndpoint("SLIM_EGRESS_URL", value("SLIM_EGRESS_URL"), c.AllowPlaintext)
+	c.Endpoint, err = parseSLIMEndpoint("SLIM_URL", value("SLIM_URL"), c.AllowPlaintext)
 	if err != nil {
 		return Config{}, err
 	}

@@ -50,7 +50,7 @@ Create the local demo configuration, which is ignored by Git:
 cp demos/agentbridge-sre/.env.example demos/agentbridge-sre/.env
 ```
 
-Both demo routes use the shared `backend/cmd/ioc-agentbridge` runtime built by
+The demo uses one shared `backend/cmd/ioc-agentbridge` runtime built by
 `deployments/docker/Dockerfile.ioc-agentbridge`. Export `GITHUB_TOKEN` with read
 access to the private CF module before building; it is passed as a BuildKit secret.
 Set distinct `DEMO_SLIM_SHARED_SECRET` (caller) and `DEMO_SLIM_DESTINATION_SECRET`
@@ -59,10 +59,15 @@ Compose mounts them as separate read-only secrets.
 
 These local clients use `SLIM_REQUIRE_MLS=false` and `SLIM_ALLOW_PLAINTEXT=true`.
 This compatibility setup does not demonstrate MLS or authenticated source binding.
-The normal and restricted bridge endpoints have fixed operator-configured CF
-identities. Only CF/Fake CE determines their dispositions; request metadata cannot
-change those identities. This is a deterministic routing fixture, not semantic
-analysis of the prompt or a non-bypassability demonstration.
+The demo has one operator-configured bridge route and one CF destination identity.
+Because the published CF request is still reference-only, the harness asks the Fake
+CE to prepare a deterministic `DENY` for the risky scenario's generated trace ID.
+The message itself still follows the real AgentBridge -> CFN -> CE decision path;
+the trace fixture is not semantic analysis of the action or part of the target
+architecture.
+The Go SLIMRPC participants and AgentBridge propagate `traceparent` in SLIM
+metadata directly. This flavor does not use Envoy or the Envoy-hosted Wasm
+traceparent extension.
 
 ## Prepare
 
@@ -161,8 +166,10 @@ These are part of the demo, not optional footnotes:
    subscription ACL/admission control exists; do not claim that KPI.
 4. Contained is not enforced. Beat 4 intentionally has no disposition or
    audit record.
-5. This demo disables MLS. The target MLS design terminates at the enforcement
-   domain; this run provides no MLS confidentiality or security sign-off.
+5. This demo does not require or validate MLS. The pinned SLIMRPC channel enables
+   MLS, but the compatibility listener does not verify it, so this run provides no
+   MLS confidentiality or security sign-off. The target design terminates MLS at
+   the enforcement domain.
 6. Steering is demonstrated by repointing the caller at the AgentBridge. This
    does not prove controller routing of a governed name without an application
    change.
@@ -200,12 +207,11 @@ journal and read-only BFF from main (`767b5fe`, 2026-09-18). Controller and brid
 images compile against the CF module pinned in `backend/go.mod`; a sibling CF
 source checkout is no longer used as a contract override.
 
-Ingress and egress use separate SLIM 1.4.0 nodes on separate internal Docker
-networks. The caller joins ingress only, the destination joins egress only, and
-the two configured bridge routes join both plus the CF/journal network.
-`SLIM_INGRESS_URL` and `SLIM_EGRESS_URL` configure the bridge; `SLIM_URL` remains
-an endpoint-client setting only. This is configured local isolation, not a SLIM
-subscription ACL, authenticated source binding, or MLS security sign-off.
+The caller, destination and configured bridge routes use one SLIM 1.4.0 node on
+one internal Docker network. `SLIM_URL` configures every participant. The bridge
+still uses separate inbound and outbound identities and credentials. This setup
+does not prove a SLIM subscription ACL, bypass resistance, authenticated source
+binding, or MLS security sign-off.
 
 The CF request is **reference-only**. Direct bounded content in `GetDisposition`
 remains proposed in ADRs 0033/0036, not implemented by the consumed client. The

@@ -119,7 +119,7 @@ class CIWorkflowTest(unittest.TestCase):
             run.assert_any_call(["docker", "rm", "-f", "-v", name], capture_output=True)
             self.assertEqual((Path(directory) / (name + ".log")).read_text(), "startup diagnostics")
 
-    def test_mcp_integration_uses_isolated_ingress_and_egress_networks(self):
+    def test_mcp_integration_uses_one_slim_network_and_endpoint(self):
         import importlib.util
         import tempfile
 
@@ -140,15 +140,12 @@ class CIWorkflowTest(unittest.TestCase):
             runner._run_test = lambda *args, **kwargs: test_calls.append((args, kwargs))
             runner.mcp()
 
-            ingress, egress = runner.prefix + "-ingress", runner.prefix + "-egress"
-            self.assertIn(("network", "create", ingress), docker_calls)
-            self.assertIn(("network", "create", egress), docker_calls)
-            self.assertIn(("network", "connect", egress, runner.prefix + "-mcp-fail-open-false"), docker_calls)
-            self.assertIn(("network", "connect", egress, runner.prefix + "-mcp-fail-open-true"), docker_calls)
+            network = runner.prefix + "-slim"
+            self.assertIn(("network", "create", network), docker_calls)
+            self.assertFalse(any(call[:2] == ("network", "connect") for call in docker_calls))
             created = [call for call in docker_calls if call[:2] == ("create", "--name")]
-            self.assertTrue(all("MCP_INGRESS_URL=http://" + runner.prefix + "-ingress:46357" in call for call in created))
-            self.assertTrue(all("MCP_EGRESS_URL=http://" + runner.prefix + "-egress:46357" in call for call in created))
-            self.assertTrue(any("--network" in call and ingress in call for call in command_calls))
+            self.assertTrue(all("MCP_SLIM_URL=http://" + runner.prefix + "-slim:46357" in call for call in created))
+            self.assertTrue(any("--network" in call and network in call for call in command_calls))
             self.assertEqual(len(test_calls), 2)
 
 if __name__ == "__main__":

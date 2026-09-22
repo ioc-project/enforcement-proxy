@@ -39,7 +39,7 @@ transport dependency. The proxy owns a separate internal audit API. No direct OX
 | P7 | MAS-Lab/Mycelium ↔ proxy | Jean | Venue and design-partner tie remain open (`-are`, `-40p`) |
 | P8 | Proxy → Area → IoC | Jean | Organizational alignment, ADR 0005 |
 | P9 | AGNTCY SLIM → AgentBridge | Corentin (Jean: architecture sponsor) | Go runtime, image build and Compose profile are in main; live CF/SLIM, MLS and steering/ACL validation remain |
-| P10 | SHADI → optional containment | Corentin (Jean: architecture sponsor) | Optional for relay; not currently started by the demo; no added enforcement coverage |
+| P10 | SHADI → optional containment | Corentin (Jean: architecture sponsor) | Optional for relay; the SRE demo starts a separately labelled containment runner; no added enforcement coverage |
 | P11 | AGNTCY agentbridge seam → hosted mode | Corentin (Jean: architecture sponsor) | Deferred feature request; no supported integration proven by the Go relay |
 
 Corentin owns technical follow-through with the AGNTCY SLIM/SHADI core team across P9–P11.

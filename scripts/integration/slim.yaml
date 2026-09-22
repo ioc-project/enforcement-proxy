@@ -1,4 +1,4 @@
-# Local, non-MLS interoperability only; the two nodes have no inter-node route.
+# Local, non-MLS interoperability on one disposable routing node.
 tracing:
   log_level: warn
 runtime:

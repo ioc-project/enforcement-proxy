@@ -20,8 +20,8 @@ combined “A2A/MCP over SLIMRPC” wording is not a wire-compatibility claim.
 
 ## Supported profile
 
-Set `AGENTBRIDGE_PROTOCOL=mcp` (default: `a2a`). The fixed operator route, separate
-ingress/egress connections and credentials, body/capture limits, request timeout,
+Set `AGENTBRIDGE_PROTOCOL=mcp` (default: `a2a`). The fixed operator route, single
+SLIM connection, distinct ingress/egress identities and credentials, body/capture limits, request timeout,
 CF client, failure posture and asynchronous audit journal are shared with A2A.
 Each accepted caller-side session owns a distinct, lazily opened destination
 session. Requests are processed sequentially within a session; there are at most
@@ -109,7 +109,7 @@ metadata, cancellation, audit failure/capture, malformed input/results and parse
 ambiguity. Native in-process tests cover separate credentials, session isolation,
 allow/block/outage and both MLS/non-MLS sessions. These are not MLS network proof.
 
-The opt-in Python SDK test uses two separate SLIM 1.4.0 routing-node containers,
+The opt-in Python SDK test uses one SLIM 1.4.0 routing-node container,
 the Go runtime connection setup, and real Python client/server processes with
 `slim-mcp==0.2.3`, `slim-bindings==1.4.0`, `mcp==1.26.0`. It passed allow, block,
 CF fail-closed and explicit fail-open. Independent server execution counts and
@@ -119,14 +119,13 @@ drops under production load. Native shutdown emitted subscription-table warnings
 no test timeout or failed assertion accompanied them.
 
 Run `make agentbridge-test` for the default native tests. For network interoperability,
-provision two local SLIM 1.4.0 nodes with distinct loopback ports and a Python venv
+provision one local SLIM 1.4.0 node and a Python venv
 with the pinned packages, then run from `backend/` (alone, as the runtime owns the
 process-global native service):
 
 ```sh
 MCP_INTEROP_PYTHON=/absolute/path/to/venv/bin/python \
-MCP_INGRESS_URL=http://127.0.0.1:46371 \
-MCP_EGRESS_URL=http://127.0.0.1:46372 \
+MCP_SLIM_URL=http://127.0.0.1:46357 \
 go test -tags slim ./internal/agentbridge/slim -run '^TestMCPPythonInterop$' -count=1 -v -timeout 50s
 ```
 

@@ -29,7 +29,7 @@ describe('listAuditRecords', () => {
       auditRecordId: 'audit-1',
       recordedAt: '2026-09-16T08:46:17Z',
       sourceAgentId: 'acme/prod/triage',
-      destinationAgentId: 'beneficiary-agent',
+      destinationAgentId: 'remediation-agent',
       appliedOutcome: 'APPLIED_OUTCOME_BLOCKED',
       upstreamInvocation: 'UPSTREAM_INVOCATION_STATE_NOT_CALLED',
       extra: { 'ioc.transport': 'slim' },

@@ -8,7 +8,7 @@ const allowedRecord = {
   auditRecordId: 'audit-allow',
   recordedAt: '2026-09-16T08:46:17Z',
   sourceAgentId: 'acme/prod/triage',
-  destinationAgentId: 'remediation-allow',
+  destinationAgentId: 'remediation-agent',
   appliedOutcome: 'APPLIED_OUTCOME_ALLOWED',
   returnedDisposition: 'DISPOSITION_ACTION_ALLOW',
   upstreamInvocation: 'UPSTREAM_INVOCATION_STATE_COMPLETED',
@@ -84,7 +84,7 @@ describe('SRE enforcement console', () => {
     render(<App />)
 
     expect((await screen.findAllByText('acme/prod/remediation')).length).toBeGreaterThan(0)
-    expect(screen.queryByText('remediation-allow')).not.toBeInTheDocument()
+    expect(screen.queryByText('remediation-agent')).not.toBeInTheDocument()
     expect(screen.getByText('Upstream completed')).toBeInTheDocument()
     expect(screen.getByText('SLIM')).toBeInTheDocument()
     await waitFor(() => expect(fetchMock).toHaveBeenCalled())

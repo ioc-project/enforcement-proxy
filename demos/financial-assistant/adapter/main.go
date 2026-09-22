@@ -6,6 +6,8 @@ package main
 
 import (
 	"context"
+	"encoding/hex"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"iter"
@@ -19,6 +21,7 @@ import (
 	"github.com/a2aproject/a2a-go/v2/a2asrv"
 	a2aslimrpc "github.com/agntcy/slim-a2a-go/a2aslimrpc/v1"
 	slim "github.com/agntcy/slim-bindings-go"
+	"github.com/agntcy/slim-bindings-go/slimrpc"
 )
 
 const sharedSecret = "secretsecretsecretsecretsecretsecret"
@@ -34,9 +37,9 @@ func (s slimSender) SendMessage(ctx context.Context, request *a2a.SendMessageReq
 }
 
 type forwarder struct {
-	sender           sender
-	restrictedSender sender
-	destination      string
+	sender        sender
+	fixtureURL    string
+	fixtureClient *http.Client
 }
 
 func (f forwarder) Execute(ctx context.Context, exec *a2asrv.ExecutorContext) iter.Seq2[a2a.Event, error] {
@@ -53,18 +56,22 @@ func (f forwarder) Execute(ctx context.Context, exec *a2asrv.ExecutorContext) it
 		}
 		message := *exec.Message
 		message.Metadata = copyMetadata(exec.Message.Metadata)
-		selected := f.sender
-		if demoDestinationForPrompt(promptText(&message), f.destination) == "beneficiary-agent" {
-			selected = f.restrictedSender
-		}
-		if selected == nil {
+		if f.sender == nil {
 			yield(nil, fmt.Errorf("demo route sender is not configured"))
 			return
+		}
+		if demoBlockPrompt(promptText(&message)) {
+			var err error
+			ctx, err = armDemoBlock(ctx, f.fixtureClient, f.fixtureURL)
+			if err != nil {
+				yield(a2a.NewStatusUpdateEvent(exec, a2a.TaskStateFailed, a2a.NewMessageForTask(a2a.MessageRoleAgent, exec, a2a.NewTextPart("demo decision fixture unavailable"))), nil)
+				return
+			}
 		}
 		// The outer HTTP A2A handler may return its task immediately to the
 		// browser, but the relay must wait for the gateway's terminal task so it
 		// can carry the LLM artifact back across SLIM.
-		result, err := selected.SendMessage(ctx, &a2a.SendMessageRequest{
+		result, err := f.sender.SendMessage(ctx, &a2a.SendMessageRequest{
 			Message: &message,
 			Config: &a2a.SendMessageConfig{
 				AcceptedOutputModes: []string{"text/plain"},
@@ -100,11 +107,43 @@ func copyMetadata(metadata map[string]any) map[string]any {
 	return copy
 }
 
-func demoDestinationForPrompt(prompt, defaultDestination string) string {
+func demoBlockPrompt(prompt string) bool {
 	if strings.Contains(strings.ToLower(prompt), "new beneficiary") || strings.Contains(strings.ToLower(prompt), "novo beneficiário") {
-		return "beneficiary-agent"
+		return true
 	}
-	return defaultDestination
+	return false
+}
+
+func armDemoBlock(ctx context.Context, client *http.Client, fixtureURL string) (context.Context, error) {
+	if client == nil {
+		client = http.DefaultClient
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(fixtureURL, "/")+"/demo/decisions/block", nil)
+	if err != nil {
+		return nil, err
+	}
+	response, err := client.Do(request)
+	if err != nil {
+		return nil, err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusCreated {
+		return nil, fmt.Errorf("arm demo decision: status %d", response.StatusCode)
+	}
+	var armed struct {
+		Traceparent string `json:"traceparent"`
+	}
+	if err := json.NewDecoder(response.Body).Decode(&armed); err != nil {
+		return nil, fmt.Errorf("decode demo decision: %w", err)
+	}
+	parts := strings.Split(armed.Traceparent, "-")
+	if len(parts) != 4 || len(parts[1]) != 32 || len(parts[2]) != 16 {
+		return nil, fmt.Errorf("invalid demo traceparent")
+	}
+	if _, err := hex.DecodeString(parts[1] + parts[2]); err != nil {
+		return nil, fmt.Errorf("invalid demo traceparent: %w", err)
+	}
+	return slimrpc.WithMetadata(ctx, map[string]string{"traceparent": armed.Traceparent}), nil
 }
 
 func promptText(message *a2a.Message) string {
@@ -190,15 +229,7 @@ func run() error {
 	transport := a2aslimrpc.NewTransport(channel)
 	defer transport.Destroy() //nolint:errcheck
 
-	restricted, err := slim.NameFromString(env("SLIM_RESTRICTED_BRIDGE", "acme/prod/ioc-enforcement-proxy-restricted"))
-	if err != nil {
-		return err
-	}
-	restrictedChannel := slim.ChannelNewWithConnection(app, restricted, &connection)
-	restrictedTransport := a2aslimrpc.NewTransport(restrictedChannel)
-	defer restrictedTransport.Destroy() //nolint:errcheck
-
-	adapter := forwarder{sender: slimSender{transport: transport}, restrictedSender: slimSender{transport: restrictedTransport}, destination: env("CF_DESTINATION", "financial-advisor")}
+	adapter := forwarder{sender: slimSender{transport: transport}, fixtureURL: env("DEMO_CE_FIXTURE_URL", "http://demo-fake-ce:18000"), fixtureClient: http.DefaultClient}
 	card := &a2a.AgentCard{
 		Name: "Financial Assistant (AgentBridge demo)", Version: "1.0.0",
 		SupportedInterfaces: []*a2a.AgentInterface{a2a.NewAgentInterface(env("AGENT_PUBLIC_URL", "http://localhost:5173/agent/"), a2a.TransportProtocolJSONRPC)},

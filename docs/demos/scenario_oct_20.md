@@ -21,9 +21,11 @@ does not expand its A2A coverage to MCP or move later modes into the demo.
 
 [ADR 0034](../decisions/0034-demo-profiles-and-permitted-claims.md) amends ADR 0032 and defines two
 profiles. **The OpenMic harness is the integration profile:** real CF invokes a deterministic
-external Fake CE; the bridge applies the result. The fixture selects allow/block by destination
-label (`beneficiary-agent` is blocked), not by interpreting remediation text. The two named SRE
-actions are scenario labels, not evidence of semantic policy evaluation.
+external Fake CE; the bridge applies the result. One AgentBridge route carries both scenarios.
+For the block scenario, the harness prepares a deterministic Fake CE response keyed to the request's
+generated trace ID. This is fixture control around the reference-only contract, not interpretation
+of remediation text. The two named SRE actions are scenario labels, not evidence of semantic policy
+evaluation.
 
 The **semantic profile** additionally requires a CE that receives and evaluates the exact action
 and context; the content/identity path is unresolved in proposed ADR 0033. Scope of the current
@@ -79,7 +81,8 @@ no message body crosses to CF. SLIM addressing travels as the registered `extra`
 
 **Release scope:** beats 1–3 are required for the integration profile. Main implements the normal
 allow/block path, but a deployed rehearsal including stopped CF must be recorded before release.
-Beat 4 is an optional containment contrast; no sandbox is started by this harness.
+Beat 4 is an optional containment contrast; the harness starts a dedicated SHADI-backed
+containment runner, separate from the SLIM mediation path.
 For each denied beat assert an independent upstream invocation count of zero; assert one for allow.
 Verify expected final audit records and zero observed drops in the controlled run. Record revision,
 versions, fixture configuration, commands and results; compilation/unit tests do not replace E2E.
@@ -109,7 +112,8 @@ requires uncovered legs to be named **in the narrative, not a footnote**.
 4. **Contained is not enforced.** Beat 4 produces no disposition and no record, by design
    ([decision 0022](../decisions/0022-an-optional-containment-layer-beside-the-agentbridge.md)).
 5. **MLS is terminated at the enforcement domain.** Confidentiality becomes end-to-end between each
-   agent and the enforcement domain, not between agents. The security review is `-02j.4`.
+   agent and the enforcement domain, not between agents. `-02j.4` was closed without the required
+   security review, so no sign-off may be claimed.
 6. **Steering is by repointing the caller.** The controller-routes-a-governed-name form — which the
    charter's *"deployment change, no application change"* claim rests on — is an open `-8gt`
    question. Do not imply we have it.
@@ -151,7 +155,7 @@ Stated here so it is not discovered during questions.
 | The `extra` key registry | `-2my.7` | **Closed** — [`../specs/enforcement-contract.md`](../specs/enforcement-contract.md) |
 | Go binding toolchain proven | `-02j.1` | **Spiked 2026-09-15** — builds and links on darwin/arm64 |
 | SLIMRPC relay built | `-02j.1` | Runtime merged in main; live release proof outstanding |
-| MLS termination security review | `-02j.4` | Open — gates obligation 5 |
+| MLS termination security review | `-02j.4` | Bead closed without sign-off — obligation 5 remains unsatisfied |
 | A Cognition Engine returning the decision | `-58t.3` | Deterministic external CE in the reference harness; semantic CE/input pending |
 | AuditRecord v1 | `-06w.1` | Schema/store/BFF implemented; remaining parity/acceptance tracked |
 | Venue, design-partner tie, KPI definitions | `-are` | **Open** — 0032 answers only the scenario third |

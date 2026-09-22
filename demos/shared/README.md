@@ -4,7 +4,7 @@
   it keeps HTTP health and registration-status endpoints. Its allow/block decision uses the
   destination identity, never message content.
 - `bootstrap`: creates/reuses the demo MAS and associates the fixture.
-- `slim/server-config.yaml`: node configuration reused separately for ingress and egress.
+- `slim/server-config.yaml`: shared node configuration for demo SLIM participants.
 
 These standard-library Go programs have no dependency on backend or a local CF
 source checkout. They are integration fixtures, not a semantic CE. No common

@@ -15,7 +15,7 @@ from slim_mcp import create_client_streams, create_local_app, run_mcp_server
 
 async def main():
     server_mode = os.environ["MCP_FIXTURE_MODE"] == "server"
-    endpoint = os.environ["MCP_EGRESS_URL" if server_mode else "MCP_INGRESS_URL"]
+    endpoint = os.environ["MCP_SLIM_URL"]
     name = slim_bindings.Name("ioc", "mcp-interop", "target" if server_mode else "source")
     secret = os.environ["MCP_TARGET_SECRET" if server_mode else "MCP_SOURCE_SECRET"]
     app, connection = await create_local_app(

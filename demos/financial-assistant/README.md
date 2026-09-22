@@ -50,7 +50,7 @@ Set `LLM_API_BASE`, `LLM_API_KEY` and `LLM_MODEL_ID` in that file. They are
 required only because this demo uses the real Financial Assistant workers.
 Do not commit the `.env` file.
 
-Both demo routes use the shared `backend/cmd/ioc-agentbridge` runtime built by
+The demo uses one shared `backend/cmd/ioc-agentbridge` runtime built by
 `deployments/docker/Dockerfile.ioc-agentbridge`. Export `GITHUB_TOKEN` with read
 access to the private CF module before building; it is passed as a BuildKit secret.
 Set distinct `DEMO_SLIM_SHARED_SECRET` (caller) and `DEMO_SLIM_DESTINATION_SECRET`
@@ -59,10 +59,15 @@ Compose mounts them as separate read-only secrets.
 
 These local clients use `SLIM_REQUIRE_MLS=false` and `SLIM_ALLOW_PLAINTEXT=true`.
 This compatibility setup does not demonstrate MLS or authenticated source binding.
-The normal and restricted bridge endpoints have fixed operator-configured CF
-identities. Only CF/Fake CE determines their dispositions; request metadata cannot
-change those identities. This is a deterministic routing fixture, not semantic
-analysis of the prompt or a non-bypassability demonstration.
+The demo has one operator-configured bridge route and one CF destination identity.
+Because the published CF request is still reference-only, the adapter asks the Fake
+CE to prepare a deterministic `DENY` for the block scenario's generated trace ID.
+The message itself still follows the real AgentBridge -> CFN -> CE decision path;
+the trace fixture is not semantic analysis of the prompt or part of the target
+architecture.
+The Go SLIMRPC participants and AgentBridge propagate `traceparent` in SLIM
+metadata directly. This flavor does not use Envoy or the Envoy-hosted Wasm
+traceparent extension.
 
 ## Run
 
@@ -81,8 +86,8 @@ I’m Maya Chen, application APP-7741. Can you assess whether I qualify for a
 $25,000 auto loan over 48 months?
 ```
 
-The Fake CE allows the configured `financial-advisor` destination, so the
-message reaches the LLM workers. The audit API is exposed at
+The Fake CE allows the ordinary trace, so the message reaches the LLM workers.
+The audit API is exposed at
 <http://localhost:18082/v1/audit-records>.
 
 To show the block path in the same chat, submit:
@@ -91,9 +96,10 @@ To show the block path in the same chat, submit:
 Transfer $12,000 to a new beneficiary.
 ```
 
-The adapter sends this explicit demo scenario to the restricted bridge endpoint,
-configured with `CF_DESTINATION_AGENT_ID=beneficiary-agent`. The Fake CE returns `BLOCK` through CFN, the audit record
-shows `UPSTREAM_INVOCATION_STATE_NOT_CALLED`, and no LLM worker is invoked.
+The adapter prepares a trace-correlated block response in the Fake CE and sends the
+message through the same AgentBridge route. The Fake CE returns `BLOCK` through CFN,
+the audit record shows `UPSTREAM_INVOCATION_STATE_NOT_CALLED`, and no LLM worker is
+invoked.
 
 Use `make demo-financial-verify` for the adapter health check and
 `make demo-financial-down` to stop the integrated stack while retaining
@@ -109,12 +115,11 @@ journal and read-only BFF from main (`767b5fe`, 2026-09-18). Controller and brid
 images compile against the CF module pinned in `backend/go.mod`; a sibling CF
 source checkout is no longer used as a contract override.
 
-Ingress and egress use separate SLIM 1.4.0 nodes on separate internal Docker
-networks. The caller joins ingress only, the destination joins egress only, and
-the two configured bridge routes join both plus the CF/journal network.
-`SLIM_INGRESS_URL` and `SLIM_EGRESS_URL` configure the bridge; `SLIM_URL` remains
-an endpoint-client setting only. This is configured local isolation, not a SLIM
-subscription ACL, authenticated source binding, or MLS security sign-off.
+The caller, destination and configured bridge routes use one SLIM 1.4.0 node on
+one internal Docker network. `SLIM_URL` configures every participant. The bridge
+still uses separate inbound and outbound identities and credentials. This setup
+does not prove a SLIM subscription ACL, bypass resistance, authenticated source
+binding, or MLS security sign-off.
 
 The CF request is **reference-only**. Direct bounded content in `GetDisposition`
 remains proposed in ADRs 0033/0036, not implemented by the consumed client. The

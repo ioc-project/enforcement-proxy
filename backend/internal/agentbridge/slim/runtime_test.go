@@ -54,7 +54,7 @@ func TestSecretFile(t *testing.T) {
 }
 
 // Run in a subprocess because serve owns shutdown of the process-global native
-// service. A successful RPC proves the real non-MLS runtime reached Serve.
+// service. A successful RPC proves the local compatibility runtime reached Serve.
 func TestLocalA2ARuntimeCancellation(t *testing.T) {
 	mode := os.Getenv("AGENTBRIDGE_SHUTDOWN_TEST")
 	if mode == "" {
@@ -82,25 +82,21 @@ func TestLocalA2ARuntimeCancellation(t *testing.T) {
 	}
 	defer router.Destroy()
 	defer router.Shutdown()
-	endpoint := func() string {
-		t.Helper()
-		listener, err := net.Listen("tcp", "127.0.0.1:0")
-		if err != nil {
-			t.Fatal(err)
-		}
-		address := "http://" + listener.Addr().String()
-		if err := listener.Close(); err != nil {
-			t.Fatal(err)
-		}
-		if err := router.RunServer(slim.NewInsecureServerConfig(listener.Addr().String())); err != nil {
-			t.Fatal(err)
-		}
-		return address
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	endpoint := "http://" + listener.Addr().String()
+	if err := listener.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := router.RunServer(slim.NewInsecureServerConfig(listener.Addr().String())); err != nil {
+		t.Fatal(err)
 	}
 	config := adapter.Config{
 		Protocol: "a2a", AllowPlaintext: true, RequireMLS: false,
-		Route:           adapter.Route{MASID: "test-mas", Source: "ioc/shutdown/caller", Bridge: "ioc/shutdown/bridge", Destination: "ioc/shutdown/target"},
-		IngressEndpoint: endpoint(), EgressEndpoint: endpoint(), RequestTimeout: time.Second,
+		Route:    adapter.Route{MASID: "test-mas", Source: "ioc/shutdown/caller", Bridge: "ioc/shutdown/bridge", Destination: "ioc/shutdown/target"},
+		Endpoint: endpoint, RequestTimeout: time.Second,
 		Runtime: runtimeconfig.Config{MaxMediatedBodyBytes: 4096},
 	}
 	sourceSecret := testSecret(t)

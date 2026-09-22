@@ -69,14 +69,13 @@ class Runner:
         args += [package, "-run", "^" + name + "$"]
         self._run_test(label, name, args, env)
 
-    def dual_network_test(self, label, package, name, image, ingress, egress, container_env):
+    def network_test(self, label, package, name, image, network, container_env):
         container = self.prefix + "-" + label
         self.containers.append(container)
         command = ["go", "test", "-json", "-count=1", "-timeout=120s", "-tags", "slim", package,
                    "-run", "^" + name + "$"]
         environment = [argument for key, value in container_env.items() for argument in ("-e", key + "=" + value)]
-        self.docker("create", "--name", container, "--network", ingress, *environment, image, *command)
-        self.docker("network", "connect", egress, container)
+        self.docker("create", "--name", container, "--network", network, *environment, image, *command)
         self._run_test(label, name, ["docker", "start", "-a", container])
 
     def postgres(self):
@@ -102,15 +101,12 @@ class Runner:
 
     def mcp(self):
         image = os.environ.get("MCP_INTEROP_IMAGE", "ioc-integration-mcp:dev")
-        ingress, egress = self.prefix + "-ingress", self.prefix + "-egress"
-        self.networks = [ingress, egress]
-        for network in self.networks:
-            self.docker("network", "create", network)
-        nodes = {}
-        for leg, network in (("ingress", ingress), ("egress", egress)):
-            nodes[leg] = self.container(leg, "--network", network,
-                         "-v", f"{ROOT}/scripts/integration/slim.yaml:/config.yaml:ro",
-                         "--entrypoint", "/slim", "ghcr.io/agntcy/slim:1.4.0", "--config", "/config.yaml")
+        network = self.prefix + "-slim"
+        self.networks = [network]
+        self.docker("network", "create", network)
+        node = self.container("slim", "--network", network,
+                              "-v", f"{ROOT}/scripts/integration/slim.yaml:/config.yaml:ro",
+                              "--entrypoint", "/slim", "ghcr.io/agntcy/slim:1.4.0", "--config", "/config.yaml")
         # A bounded TCP readiness probe from the same Docker network as the SDK.
         probe = """import socket,time,sys
 for host in sys.argv[1:]:
@@ -121,28 +117,15 @@ for host in sys.argv[1:]:
   except OSError: time.sleep(1)
  else: raise SystemExit('SLIM readiness timed out: '+host)
 """
-        for network, node in ((ingress, nodes["ingress"]), (egress, nodes["egress"])):
-            self.command(["docker", "run", "--rm", "--network", network, image,
-                          "/opt/mcp/bin/python", "-c", probe, node])
-        # A source joined only to ingress cannot resolve the egress SLIM node,
-        # so it cannot open a direct route to the destination session.
-        bypass = """import socket,sys
-try:
- socket.getaddrinfo(sys.argv[1], 46357)
-except socket.gaierror:
- raise SystemExit(0)
-raise SystemExit('source can resolve egress node')
-"""
-        self.command(["docker", "run", "--rm", "--network", ingress, image,
-                      "/opt/mcp/bin/python", "-c", bypass, nodes["egress"]])
+        self.command(["docker", "run", "--rm", "--network", network, image,
+                      "/opt/mcp/bin/python", "-c", probe, node])
         for posture in ("false", "true"):
             source_secret, target_secret = secrets.token_hex(32), secrets.token_hex(32)
-            self.dual_network_test("mcp-fail-open-" + posture, "./internal/agentbridge/slim", "TestMCPPythonInterop",
-                                   image, ingress, egress,
-                                   {"MCP_INGRESS_URL": "http://" + nodes["ingress"] + ":46357",
-                                    "MCP_EGRESS_URL": "http://" + nodes["egress"] + ":46357",
-                                    "MCP_SOURCE_SECRET": source_secret, "MCP_TARGET_SECRET": target_secret,
-                                    "MCP_INTEROP_FAIL_OPEN": posture, "SLIM_REQUIRE_MLS": "false"})
+            self.network_test("mcp-fail-open-" + posture, "./internal/agentbridge/slim", "TestMCPPythonInterop",
+                              image, network,
+                              {"MCP_SLIM_URL": "http://" + node + ":46357",
+                               "MCP_SOURCE_SECRET": source_secret, "MCP_TARGET_SECRET": target_secret,
+                               "MCP_INTEROP_FAIL_OPEN": posture, "SLIM_REQUIRE_MLS": "false"})
 
     def live_cf(self):
         keys = ["ADDRESS", "MAS_ID", "SOURCE_AGENT_ID", "DESTINATION_AGENT_ID", "TRACE_ID"]

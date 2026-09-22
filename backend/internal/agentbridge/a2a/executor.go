@@ -23,7 +23,7 @@ type Sender interface {
 	SendMessage(context.Context, *a2a.SendMessageRequest) (a2a.SendMessageResult, error)
 }
 
-// Executor adapts the demo relay to a fixed operator-owned route. Configuration
+// Executor adapts the AgentBridge relay to a fixed operator-owned route. Configuration
 // is immutable after startup; request metadata cannot select policy identities.
 type Executor struct {
 	Mediation    mediation.Service

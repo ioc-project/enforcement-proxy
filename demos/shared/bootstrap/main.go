@@ -13,7 +13,10 @@ import (
 	"time"
 )
 
-const demoMASName = "openmic-enforcement-demo"
+const (
+	demoMASName   = "openmic-enforcement-demo"
+	demoMASIDPath = "/demo-state/mas-id"
+)
 
 type managementClient struct {
 	baseURL string
@@ -128,10 +131,6 @@ func main() {
 	if baseURL == "" {
 		baseURL = "http://ioc-scale-cf-mgmt-svc:9000"
 	}
-	stateFile := os.Getenv("MAS_ID_FILE")
-	if stateFile == "" {
-		stateFile = "/demo-state/mas-id"
-	}
 	client := managementClient{baseURL: baseURL, client: &http.Client{Timeout: 5 * time.Second}}
 	var workspaceID, masID string
 	var err error
@@ -148,10 +147,10 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Dir(stateFile), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(demoMASIDPath), 0o755); err != nil {
 		log.Fatal(err)
 	}
-	if err := os.WriteFile(stateFile, []byte(masID+"\n"), 0o644); err != nil {
+	if err := os.WriteFile(demoMASIDPath, []byte(masID+"\n"), 0o644); err != nil {
 		log.Fatal(err)
 	}
 	log.Printf("demo MAS ready: %s", masID)

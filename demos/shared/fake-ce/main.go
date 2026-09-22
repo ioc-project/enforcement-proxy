@@ -4,6 +4,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -12,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -21,22 +24,52 @@ import (
 
 type cognitionEngineServer struct {
 	cev1.UnimplementedCognitionEngineServer
+	decisions *decisionRegistry
 }
 
-func newCognitionEngineServer() *cognitionEngineServer {
-	return &cognitionEngineServer{}
+type decisionRegistry struct {
+	mu      sync.Mutex
+	blocked map[string]time.Time
+}
+
+func newDecisionRegistry() *decisionRegistry {
+	return &decisionRegistry{blocked: make(map[string]time.Time)}
+}
+
+func (r *decisionRegistry) armBlock(traceID string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.blocked[traceID] = time.Now().Add(5 * time.Minute)
+}
+
+func (r *decisionRegistry) isBlocked(traceID string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	expires, ok := r.blocked[traceID]
+	if !ok {
+		return false
+	}
+	if time.Now().After(expires) {
+		delete(r.blocked, traceID)
+		return false
+	}
+	return true
+}
+
+func newCognitionEngineServer(decisions *decisionRegistry) *cognitionEngineServer {
+	return &cognitionEngineServer{decisions: decisions}
 }
 
 func (s *cognitionEngineServer) Evaluate(_ context.Context, request *cev1.EvaluateRequest) (*cev1.EvaluateResponse, error) {
-	if request.DestinationAgentId == "beneficiary-agent" {
+	if s.decisions.isBlocked(request.TraceId) {
 		return &cev1.EvaluateResponse{
 			Outcome:      cev1.Decision_DECISION_DENY,
 			DenialReason: cev1.DenialReason_DENIAL_REASON_DEVIATES_FROM_INTENT,
 			Reason:       "blocked by deterministic demo policy",
 			ChecksRun: []*cev1.CheckResult{{
-				CheckId: "DESTINATION_AGENT_ID",
+				CheckId: "DEMO_FIXTURE_TRACE_ID",
 				Passed:  false,
-				Reason:  "beneficiary-agent is blocked in this demo",
+				Reason:  "this trace was armed for the deterministic block scenario",
 			}},
 			ContextSufficiency: cev1.ContextSufficiency_CONTEXT_SUFFICIENCY_DEGRADED_ATOMIC,
 			TraceId:            request.TraceId,
@@ -46,9 +79,9 @@ func (s *cognitionEngineServer) Evaluate(_ context.Context, request *cev1.Evalua
 	return &cev1.EvaluateResponse{
 		Outcome: cev1.Decision_DECISION_ALLOW,
 		ChecksRun: []*cev1.CheckResult{{
-			CheckId: "DESTINATION_AGENT_ID",
+			CheckId: "DEMO_FIXTURE_TRACE_ID",
 			Passed:  true,
-			Reason:  "destination is allowed by deterministic demo policy",
+			Reason:  "this trace was not armed for the deterministic block scenario",
 		}},
 		ContextSufficiency: cev1.ContextSufficiency_CONTEXT_SUFFICIENCY_DEGRADED_ATOMIC,
 		TraceId:            request.TraceId,
@@ -59,16 +92,16 @@ func (s *cognitionEngineServer) GetInfo(context.Context, *cev1.GetInfoRequest) (
 	return &cev1.GetInfoResponse{
 		CeType:          "CASA",
 		Version:         "demo",
-		EnabledChecks:   []string{"DESTINATION_AGENT_ID"},
-		MatcherStrategy: "destination-agent-id",
+		EnabledChecks:   []string{"DEMO_FIXTURE_TRACE_ID"},
+		MatcherStrategy: "demo-fixture-trace-id",
 	}, nil
 }
 
 func newHandler() http.Handler {
-	return newHandlerWithRegistration(nil)
+	return newHandlerWithRegistration(nil, newDecisionRegistry())
 }
 
-func newHandlerWithRegistration(registered *atomic.Bool) http.Handler {
+func newHandlerWithRegistration(registered *atomic.Bool, decisions *decisionRegistry) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	mux.HandleFunc("GET /registration", func(w http.ResponseWriter, _ *http.Request) {
@@ -77,6 +110,24 @@ func newHandlerWithRegistration(registered *atomic.Bool) http.Handler {
 			return
 		}
 		http.Error(w, "registration pending", http.StatusServiceUnavailable)
+	})
+	mux.HandleFunc("POST /demo/decisions/block", func(w http.ResponseWriter, _ *http.Request) {
+		traceIDBytes, spanIDBytes := make([]byte, 16), make([]byte, 8)
+		if _, err := rand.Read(traceIDBytes); err != nil {
+			http.Error(w, "generate trace ID", http.StatusInternalServerError)
+			return
+		}
+		if _, err := rand.Read(spanIDBytes); err != nil {
+			http.Error(w, "generate span ID", http.StatusInternalServerError)
+			return
+		}
+		traceID := hex.EncodeToString(traceIDBytes)
+		decisions.armBlock(traceID)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		_ = json.NewEncoder(w).Encode(map[string]string{
+			"traceparent": "00-" + traceID + "-" + hex.EncodeToString(spanIDBytes) + "-01",
+		})
 	})
 	return mux
 }
@@ -116,8 +167,9 @@ func main() {
 	if err != nil {
 		log.Fatalf("listen for Fake CE gRPC: %v", err)
 	}
+	decisions := newDecisionRegistry()
 	grpcServer := grpc.NewServer()
-	cev1.RegisterCognitionEngineServer(grpcServer, newCognitionEngineServer())
+	cev1.RegisterCognitionEngineServer(grpcServer, newCognitionEngineServer(decisions))
 	go func() {
 		log.Printf("Fake CE gRPC listening on %s", grpcListenAddress)
 		if err := grpcServer.Serve(listener); err != nil {
@@ -140,5 +192,5 @@ func main() {
 			time.Sleep(2 * time.Second)
 		}
 	}()
-	log.Fatal(http.ListenAndServe(":18000", newHandlerWithRegistration(&registered)))
+	log.Fatal(http.ListenAndServe(":18000", newHandlerWithRegistration(&registered, decisions)))
 }

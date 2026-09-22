@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/generate_docs.py -->
 
-Export snapshot: **2026-09-21T09:29:03Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-09-22T12:00:35Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Ready Work
@@ -10,15 +10,12 @@ This is local exported work state, not live remote state or runtime verification
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
 | `2ex` | Agree workspace_id and mas_id at the IoC portfolio level, not per-contract | open | P1 | jdiaconu | — |
-| `2my.3` | Item-level correlation key for the reference-only submit (trace_id is not enough) | open | P1 | rafaelsi | — |
-| `2my.4` | Ingestion ordering: a reference-only submit needs content ingested before CF is called | open | P1 | rafaelsi | — |
-| `2my.5` | Reserve room for modify/inject in ioc.cf.enforcement.v1 so adding them later is non-breaking | open | P1 | rafaelsi | — |
-| `2my.6` | Set the Enforcement call timeout from CF's aggregate verdict latency (CASA is an input) | open | P1 | jdiaconu | — |
 | `8gt` | RISK: SLIM pulled into December rests on AGNTCY, with no engagement opened | open | P1 | copasseron | 2026-09-25 |
 | `9fx` | RISK: modify/inject correctness has no analogue in an allow/block design | open | P1 | jdiaconu | — |
 | `9xf.3` | Package and validate explicit Kubernetes/Envoy manifests | open | P1 | copasseron | 2026-10-16 |
 | `bpj` | RISK: latency on the live conversation path | open | P1 | jdiaconu | — |
 | `xw9` | Sync with Pavan: how the proxy observes trace_id to coordinate spans | open | P1 | jdiaconu | — |
+| `02j.11` | Separate A2A compatibility listener from MLS policy | open | P2 | — | — |
 | `02j.2` | SLIM group-channel hub + moderator-based admission control | open | P2 | copasseron | 2027-01-29 |
 | `02j.7` | Optional containment layer beside the AgentBridge (SHADI shadi_sandbox) | open | P2 | copasseron | 2027-01-29 |
 | `1jo` | Add area-owner metadata to Beads records | open | P2 | jdiaconu | — |
@@ -26,7 +23,6 @@ This is local exported work state, not live remote state or runtime verification
 | `3sm.1` | Proxy admin & configuration surface | open | P2 | rafaelsi | 2026-12-15 |
 | `3sm.2` | Observability console — dispositions and traces | open | P2 | rafaelsi | 2026-12-15 |
 | `3sm.3` | Define Explorer evidence API and operator workflow | open | P2 | Rafael Silva (rafaelsi) | — |
-| `4t7` | Decide whether to ask CF for a GetInfo RPC — it does not exist on the shipped Enforcement service | open | P2 | rafaelsi | — |
 | `58t.1` | Demo MAS scenario with a shared intent and an intentional misalignment | open | P2 | jdiaconu | — |
 | `58t.3` | Integrate a CF-selected CE for semantic reference-demo enforcement | open | P2 | rafaelsi | — |
 | `58t.4` | Decision dashboard over audit evidence | open | P2 | rafaelsi | — |
@@ -47,9 +43,14 @@ None in this snapshot.
 | ID | Work | Unmet prerequisite IDs |
 |---|---|---|
 | 2my.1 | M2 — Reconcile ioc.cf.enforcement.v1 against CF's published v1 and raise the field gaps | 2my.4, xw9, 2my.3, 2ex, 2my.6 |
+| 2my.3 | Item-level correlation key for the reference-only submit (trace_id is not enough) | Explicit blocked status; inspect issue |
+| 2my.4 | Ingestion ordering: a reference-only submit needs content ingested before CF is called | Explicit blocked status; inspect issue |
+| 2my.5 | Reserve room for modify/inject in ioc.cf.enforcement.v1 so adding them later is non-breaking | Explicit blocked status; inspect issue |
+| 2my.6 | Set the Enforcement call timeout from CF's aggregate verdict latency (CASA is an input) | Explicit blocked status; inspect issue |
 | 58t.7 | M8 — Two-flavor December prototype and enforcement demo | qmp.2, 58t.5, 9xf.3 |
 | qmp.2 | M4 — Apply allow and block on a live L9 interaction | 2my.1 |
 | 02j.8 | Hosted AgentBridge mode — mediate in-process inside AGNTCY's agentbridge | 8gt |
+| 4t7 | Decide whether to ask CF for a GetInfo RPC — it does not exist on the shipped Enforcement service | Explicit blocked status; inspect issue |
 | 58t.5 | Demo script & narrative (happy path allowed, misaligned action blocked) | 58t.4, 58t.3, 58t.1 |
 | gxf | DISAGREEMENT: does Cilium mediate, or only observe? | edg.1 |
 | qpc | Trigger Tome ingestion after merges to main | Explicit blocked status; inspect issue |

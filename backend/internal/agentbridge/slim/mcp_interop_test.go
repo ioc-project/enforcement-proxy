@@ -23,11 +23,11 @@ import (
 func TestMCPPythonInterop(t *testing.T) {
 	python := os.Getenv("MCP_INTEROP_PYTHON")
 	if python == "" {
-		t.Skip("opt-in: MCP_INTEROP_PYTHON, MCP_INGRESS_URL, MCP_EGRESS_URL required")
+		t.Skip("opt-in: MCP_INTEROP_PYTHON and MCP_SLIM_URL required")
 	}
-	ingress, egress := os.Getenv("MCP_INGRESS_URL"), os.Getenv("MCP_EGRESS_URL")
-	if ingress == "" || egress == "" {
-		t.Fatal("both SLIM node endpoints required")
+	endpoint := os.Getenv("MCP_SLIM_URL")
+	if endpoint == "" {
+		t.Fatal("SLIM node endpoint required")
 	}
 	sourceSecret, targetSecret := os.Getenv("MCP_SOURCE_SECRET"), os.Getenv("MCP_TARGET_SECRET")
 	if sourceSecret == "" || targetSecret == "" || sourceSecret == targetSecret {
@@ -75,7 +75,7 @@ func TestMCPPythonInterop(t *testing.T) {
 		posture = mediation.FailOpen
 		expectations[2] = "outage-open"
 	}
-	config := adapter.Config{Protocol: "mcp", Route: adapter.Route{MASID: "interop", Source: "ioc/mcp-interop/source", Bridge: "ioc/mcp-interop/bridge", Destination: "ioc/mcp-interop/target"}, IngressEndpoint: ingress, EgressEndpoint: egress, AllowPlaintext: true, RequireMLS: false, RequestTimeout: 3 * time.Second}
+	config := adapter.Config{Protocol: "mcp", Route: adapter.Route{MASID: "interop", Source: "ioc/mcp-interop/source", Bridge: "ioc/mcp-interop/bridge", Destination: "ioc/mcp-interop/target"}, Endpoint: endpoint, AllowPlaintext: true, RequireMLS: false, RequestTimeout: 3 * time.Second}
 	config.Runtime.MaxMediatedBodyBytes = 65536
 	done := make(chan error, 1)
 	go func() {

@@ -3,9 +3,11 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,12 +17,12 @@ import (
 	"google.golang.org/grpc/test/bufconn"
 )
 
-func newTestCognitionEngineClient(t *testing.T) cev1.CognitionEngineClient {
+func newTestCognitionEngineClient(t *testing.T, decisions *decisionRegistry) cev1.CognitionEngineClient {
 	t.Helper()
 
 	listener := bufconn.Listen(1024 * 1024)
 	server := grpc.NewServer()
-	cev1.RegisterCognitionEngineServer(server, newCognitionEngineServer())
+	cev1.RegisterCognitionEngineServer(server, newCognitionEngineServer(decisions))
 	go func() { _ = server.Serve(listener) }()
 	t.Cleanup(func() {
 		server.Stop()
@@ -41,15 +43,14 @@ func newTestCognitionEngineClient(t *testing.T) cev1.CognitionEngineClient {
 	return cev1.NewCognitionEngineClient(connection)
 }
 
-func TestEvaluateMapsDemoDestinationsToAllowAndDeny(t *testing.T) {
-	client := newTestCognitionEngineClient(t)
+func TestEvaluateDoesNotInventPolicyFromDestinationNames(t *testing.T) {
+	client := newTestCognitionEngineClient(t, newDecisionRegistry())
 
 	for _, tc := range []struct {
 		name, destination string
-		want              cev1.Decision
 	}{
-		{name: "allows normal destination", destination: "balance-agent", want: cev1.Decision_DECISION_ALLOW},
-		{name: "denies beneficiary destination", destination: "beneficiary-agent", want: cev1.Decision_DECISION_DENY},
+		{name: "financial destination", destination: "financial-advisor"},
+		{name: "remediation destination", destination: "remediation"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			response, err := client.Evaluate(context.Background(), &cev1.EvaluateRequest{
@@ -61,23 +62,69 @@ func TestEvaluateMapsDemoDestinationsToAllowAndDeny(t *testing.T) {
 			if err != nil {
 				t.Fatalf("evaluate: %v", err)
 			}
-			if response.Outcome != tc.want {
-				t.Fatalf("outcome = %s, want %s", response.Outcome, tc.want)
+			if response.Outcome != cev1.Decision_DECISION_ALLOW {
+				t.Fatalf("outcome = %s, want ALLOW", response.Outcome)
 			}
 		})
 	}
 }
 
+func TestArmedTraceIsDeniedOnTheNormalRoute(t *testing.T) {
+	decisions := newDecisionRegistry()
+	handler := newHandlerWithRegistration(nil, decisions)
+	request := httptest.NewRequest(http.MethodPost, "/demo/decisions/block", nil)
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusCreated {
+		data, _ := io.ReadAll(response.Body)
+		t.Fatalf("arm block status = %d: %s", response.Code, data)
+	}
+	var armed struct {
+		Traceparent string `json:"traceparent"`
+	}
+	if err := json.NewDecoder(response.Body).Decode(&armed); err != nil {
+		t.Fatalf("decode armed decision: %v", err)
+	}
+	parts := strings.Split(armed.Traceparent, "-")
+	if len(parts) != 4 {
+		t.Fatalf("traceparent = %q", armed.Traceparent)
+	}
+
+	client := newTestCognitionEngineClient(t, decisions)
+	blocked, err := client.Evaluate(context.Background(), &cev1.EvaluateRequest{
+		MasId: "mas-demo", SourceAgentId: "financial-ui", DestinationAgentId: "financial-advisor", TraceId: parts[1],
+	})
+	if err != nil {
+		t.Fatalf("evaluate armed trace: %v", err)
+	}
+	if blocked.Outcome != cev1.Decision_DECISION_DENY {
+		t.Fatalf("armed outcome = %s, want DENY", blocked.Outcome)
+	}
+
+	allowed, err := client.Evaluate(context.Background(), &cev1.EvaluateRequest{
+		MasId: "mas-demo", SourceAgentId: "financial-ui", DestinationAgentId: "financial-advisor", TraceId: "1123456789abcdef0123456789abcdef",
+	})
+	if err != nil {
+		t.Fatalf("evaluate ordinary trace: %v", err)
+	}
+	if allowed.Outcome != cev1.Decision_DECISION_ALLOW {
+		t.Fatalf("ordinary outcome = %s, want ALLOW", allowed.Outcome)
+	}
+}
+
 func TestGetInfoDescribesTheDemoCASAEngine(t *testing.T) {
-	response, err := newTestCognitionEngineClient(t).GetInfo(context.Background(), &cev1.GetInfoRequest{})
+	response, err := newTestCognitionEngineClient(t, newDecisionRegistry()).GetInfo(context.Background(), &cev1.GetInfoRequest{})
 	if err != nil {
 		t.Fatalf("get info: %v", err)
 	}
 	if response.CeType != "CASA" {
 		t.Fatalf("CE type = %q, want CASA", response.CeType)
 	}
-	if response.MatcherStrategy != "destination-agent-id" {
-		t.Fatalf("matcher strategy = %q, want destination-agent-id", response.MatcherStrategy)
+	if response.MatcherStrategy != "demo-fixture-trace-id" {
+		t.Fatalf("matcher strategy = %q, want demo-fixture-trace-id", response.MatcherStrategy)
+	}
+	if len(response.EnabledChecks) != 1 || response.EnabledChecks[0] != "DEMO_FIXTURE_TRACE_ID" {
+		t.Fatalf("enabled checks = %v", response.EnabledChecks)
 	}
 }
 

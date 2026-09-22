@@ -2,7 +2,6 @@ package agentbridge
 
 import (
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -10,7 +9,7 @@ import (
 )
 
 func validEnv() map[string]string {
-	return map[string]string{"MAS_ID": "mas", "SLIM_SOURCE": "org/ns/source", "SLIM_BRIDGE": "org/ns/bridge", "SLIM_DESTINATION": "org/ns/destination", "SLIM_INGRESS_URL": "https://slim.example:46357", "SLIM_EGRESS_URL": "https://slim.example:46357", "SLIM_SOURCE_SECRET_FILE": "/run/secrets/source", "SLIM_DESTINATION_SECRET_FILE": "/run/secrets/destination", "CF_ENFORCEMENT_ADDRESS": "localhost:50051", "AUDIT_JOURNAL_ADDRESS": "localhost:50052", "AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL": "true", "MAX_MEDIATED_BODY_BYTES": "1048576", "AUDIT_CAPTURE_MAX_BYTES": "4096", "AUDIT_REDACT_PATTERNS": "[]"}
+	return map[string]string{"MAS_ID": "mas", "SLIM_SOURCE": "org/ns/source", "SLIM_BRIDGE": "org/ns/bridge", "SLIM_DESTINATION": "org/ns/destination", "SLIM_URL": "https://slim.example:46357", "SLIM_SOURCE_SECRET_FILE": "/run/secrets/source", "SLIM_DESTINATION_SECRET_FILE": "/run/secrets/destination", "CF_ENFORCEMENT_ADDRESS": "localhost:50051", "AUDIT_JOURNAL_ADDRESS": "localhost:50052", "AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL": "true", "MAX_MEDIATED_BODY_BYTES": "1048576", "AUDIT_CAPTURE_MAX_BYTES": "4096", "AUDIT_REDACT_PATTERNS": "[]"}
 }
 
 func TestProtocolSelection(t *testing.T) {
@@ -34,7 +33,7 @@ func TestProtocolSelection(t *testing.T) {
 	}
 }
 func TestConfigRejectsUnsafeOrIncompleteRoutes(t *testing.T) {
-	for _, tt := range []struct{ key, value string }{{"MAS_ID", ""}, {"SLIM_SOURCE", ""}, {"SLIM_SOURCE", "org/ns/a\x00b"}, {"SLIM_SOURCE", "org/ns/a\u00a0b"}, {"SLIM_BRIDGE", "org/ns/source"}, {"SLIM_SOURCE", "org/ns/bridge-egress"}, {"SLIM_DESTINATION", "org/ns/bridge-egress"}, {"SLIM_DESTINATION", "org/ns/*"}, {"SLIM_SOURCE_BINDING", "deployment"}, {"SLIM_SHARED_SECRET_FILE", "/legacy"}, {"SLIM_SOURCE_SECRET_FILE", ""}, {"SLIM_DESTINATION_SECRET_FILE", ""}, {"SLIM_DESTINATION_SECRET_FILE", "/run/secrets/source"}, {"SLIM_URL", "https://slim.example:46357"}, {"SLIM_ALLOW_PLAINTEXT", "yes"}, {"SLIM_REQUIRE_MLS", "yes"}, {"AGENTBRIDGE_REQUEST_TIMEOUT", "0s"}} {
+	for _, tt := range []struct{ key, value string }{{"MAS_ID", ""}, {"SLIM_SOURCE", ""}, {"SLIM_SOURCE", "org/ns/a\x00b"}, {"SLIM_SOURCE", "org/ns/a\u00a0b"}, {"SLIM_BRIDGE", "org/ns/source"}, {"SLIM_SOURCE", "org/ns/bridge-egress"}, {"SLIM_DESTINATION", "org/ns/bridge-egress"}, {"SLIM_DESTINATION", "org/ns/*"}, {"SLIM_SOURCE_SECRET_FILE", ""}, {"SLIM_DESTINATION_SECRET_FILE", ""}, {"SLIM_DESTINATION_SECRET_FILE", "/run/secrets/source"}, {"SLIM_ALLOW_PLAINTEXT", "yes"}, {"SLIM_REQUIRE_MLS", "yes"}, {"AGENTBRIDGE_REQUEST_TIMEOUT", "0s"}} {
 		t.Run(tt.key+tt.value, func(t *testing.T) {
 			env := validEnv()
 			env[tt.key] = tt.value
@@ -45,34 +44,31 @@ func TestConfigRejectsUnsafeOrIncompleteRoutes(t *testing.T) {
 	}
 }
 
-func TestConfigRequiresIndependentSLIMEndpoints(t *testing.T) {
-	for _, key := range []string{"SLIM_INGRESS_URL", "SLIM_EGRESS_URL"} {
-		for _, value := range []string{"", "https://user:password@slim", "https://slim/path", "http://slim:46357"} {
-			t.Run(key+value, func(t *testing.T) {
-				env := validEnv()
-				env[key] = value
-				_, err := ConfigFromEnv(func(k string) string { return env[k] })
-				if err == nil {
-					t.Fatalf("accepted %s=%q", key, value)
-				}
-				if !strings.Contains(err.Error(), key) {
-					t.Fatalf("error %q does not identify %s", err, key)
-				}
-			})
-		}
+func TestConfigRequiresSingleSLIMEndpoint(t *testing.T) {
+	for _, value := range []string{"", "https://user:password@slim", "https://slim/path", "http://slim:46357"} {
+		t.Run(value, func(t *testing.T) {
+			env := validEnv()
+			env["SLIM_URL"] = value
+			_, err := ConfigFromEnv(func(k string) string { return env[k] })
+			if err == nil {
+				t.Fatalf("accepted SLIM_URL=%q", value)
+			}
+			if !strings.Contains(err.Error(), "SLIM_URL") {
+				t.Fatalf("error %q does not identify SLIM_URL", err)
+			}
+		})
 	}
 }
 
 func TestConfigExplicitPlaintextAndDefaults(t *testing.T) {
 	env := validEnv()
-	env["SLIM_INGRESS_URL"] = "http://localhost:46357"
-	env["SLIM_EGRESS_URL"] = "http://localhost:46358"
+	env["SLIM_URL"] = "http://localhost:46357"
 	env["SLIM_ALLOW_PLAINTEXT"] = "true"
 	c, err := ConfigFromEnv(func(k string) string { return env[k] })
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !c.AllowPlaintext || !c.RequireMLS || c.IngressEndpoint != env["SLIM_INGRESS_URL"] || c.EgressEndpoint != env["SLIM_EGRESS_URL"] || c.RequestTimeout <= 0 || c.Runtime.MaxMediatedBodyBytes != 1048576 {
+	if !c.AllowPlaintext || !c.RequireMLS || c.Endpoint != env["SLIM_URL"] || c.RequestTimeout <= 0 || c.Runtime.MaxMediatedBodyBytes != 1048576 {
 		t.Fatalf("config=%+v", c)
 	}
 }
@@ -104,7 +100,7 @@ func TestEnvSampleContainsRequiredRuntimeSettings(t *testing.T) {
 		}
 		env[key] = value
 	}
-	for key, value := range map[string]string{"MAS_ID": "mas", "SLIM_SOURCE": "org/ns/source", "SLIM_BRIDGE": "org/ns/bridge", "SLIM_DESTINATION": "org/ns/destination", "SLIM_INGRESS_URL": "https://slim-ingress:46357", "SLIM_EGRESS_URL": "https://slim-egress:46357", "CF_ENFORCEMENT_ADDRESS": "cfn:50051"} {
+	for key, value := range map[string]string{"MAS_ID": "mas", "SLIM_SOURCE": "org/ns/source", "SLIM_BRIDGE": "org/ns/bridge", "SLIM_DESTINATION": "org/ns/destination", "SLIM_URL": "https://slim:46357", "CF_ENFORCEMENT_ADDRESS": "cfn:50051"} {
 		env[key] = value
 	}
 	cfg, err := ConfigFromEnv(func(key string) string { return env[key] })
@@ -116,34 +112,6 @@ func TestEnvSampleContainsRequiredRuntimeSettings(t *testing.T) {
 	}
 }
 
-func TestMASIDFile(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "mas-id")
-	env := validEnv()
-	env["MAS_ID"] = ""
-	env["MAS_ID_FILE"] = file
-	load := func() (Config, error) { return ConfigFromEnv(func(k string) string { return env[k] }) }
-	if _, err := load(); err == nil {
-		t.Fatal("missing MAS file accepted")
-	}
-	if err := os.WriteFile(file, []byte("mas-from-bootstrap\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	cfg, err := load()
-	if err != nil || cfg.Route.MASID != "mas-from-bootstrap" {
-		t.Fatalf("config=%+v err=%v", cfg, err)
-	}
-	env["MAS_ID"] = "ambiguous"
-	if _, err := load(); err == nil {
-		t.Fatal("both MAS inputs accepted")
-	}
-	env["MAS_ID"] = ""
-	if err := os.WriteFile(file, []byte(" \n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := load(); err == nil {
-		t.Fatal("empty MAS file accepted")
-	}
-}
 func TestOperatorCFIdentityDoesNotRewriteSLIMAddress(t *testing.T) {
 	env := validEnv()
 	env["CF_SOURCE_AGENT_ID"] = "financial-ui"

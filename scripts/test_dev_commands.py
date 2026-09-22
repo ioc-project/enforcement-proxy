@@ -99,6 +99,15 @@ class DevCommandsTest(unittest.TestCase):
         self.assertIn("DB_PASSWORD=", sample)
         self.assertIn("GITHUB_TOKEN=", sample)
 
+    def test_agentbridge_runtime_defaults_to_mls(self):
+        root = Path(__file__).parents[1]
+        runtime = root / "deployments" / "compose" / "enforcement-proxy-runtime"
+        compose = (runtime / "compose.yaml").read_text(encoding="utf-8")
+        sample = (runtime / "integration.env.sample").read_text(encoding="utf-8")
+
+        self.assertIn("SLIM_REQUIRE_MLS: ${SLIM_REQUIRE_MLS:-true}", compose)
+        self.assertIn("SLIM_REQUIRE_MLS=true", sample)
+
     def test_enforcement_proxy_runtime_builds_against_the_pinned_cf_contract(self):
         root = Path(__file__).parents[1]
         compose = (root / "deployments" / "compose" / "enforcement-proxy-runtime" / "compose.yaml").read_text(encoding="utf-8")
@@ -277,7 +286,7 @@ class DevCommandsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(len(docker_calls), 2, docker_calls)
         self.assertTrue(docker_calls[0].endswith("up -d --wait --no-deps ioc-scale-cfn-svc"), docker_calls)
-        self.assertTrue(docker_calls[1].endswith("restart demo-agentbridge demo-agentbridge-restricted"), docker_calls)
+        self.assertTrue(docker_calls[1].endswith("restart demo-agentbridge"), docker_calls)
 
     def test_demo_launcher_and_services_use_the_configured_demo_platform(self):
         root = Path(__file__).parents[1]
@@ -299,9 +308,9 @@ class DevCommandsTest(unittest.TestCase):
         sre_compose = (root / "demos" / "agentbridge-sre" / "compose.yaml").read_text(encoding="utf-8")
         financial_compose = (root / "demos" / "financial-assistant" / "compose.yaml").read_text(encoding="utf-8")
 
-        for name in ("fake-ce", "bootstrap", "slim-ingress", "slim-egress", "postgres", "controller", "agentbridge", "triage-ui", "remediation", "remediation-sandbox"):
+        for name in ("fake-ce", "bootstrap", "slim", "postgres", "controller", "agentbridge", "triage-ui", "remediation", "remediation-sandbox"):
             self.assertIn(f"container_name: ioc-scale-demo-{name}", sre_compose)
-        for name in ("fake-ce", "bootstrap", "slim-ingress", "slim-egress", "postgres", "controller", "agentbridge", "a2a-adapter", "chat-ui"):
+        for name in ("fake-ce", "bootstrap", "slim", "postgres", "controller", "agentbridge", "a2a-adapter", "chat-ui"):
             self.assertIn(f"container_name: ioc-scale-demo-financial-{name}", financial_compose)
 
     def test_demo_a2a_adapters_share_the_slim_v1_4_runtime(self):

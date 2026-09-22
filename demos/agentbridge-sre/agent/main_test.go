@@ -10,7 +10,50 @@ import (
 	"testing"
 
 	"github.com/a2aproject/a2a-go/v2/a2a"
+	"github.com/agntcy/slim-bindings-go/slimrpc"
 )
+
+func TestDemoDecisionContextArmsOnlyTheBlockAction(t *testing.T) {
+	requests := 0
+	fixture := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		if r.Method != http.MethodPost || r.URL.Path != "/demo/decisions/block" {
+			t.Fatalf("fixture request = %s %s", r.Method, r.URL.Path)
+		}
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(`{"traceparent":"00-0123456789abcdef0123456789abcdef-0123456789abcdef-01"}`))
+	}))
+	defer fixture.Close()
+
+	allow, err := demoDecisionContext(context.Background(), "allow", fixture.Client(), fixture.URL)
+	if err != nil {
+		t.Fatalf("allow context: %v", err)
+	}
+	if metadata, _ := slimrpc.MetadataFromContext(allow); metadata["traceparent"] != "" {
+		t.Fatalf("allow traceparent = %q", metadata["traceparent"])
+	}
+	block, err := demoDecisionContext(context.Background(), "block", fixture.Client(), fixture.URL)
+	if err != nil {
+		t.Fatalf("block context: %v", err)
+	}
+	metadata, _ := slimrpc.MetadataFromContext(block)
+	if metadata["traceparent"] != "00-0123456789abcdef0123456789abcdef-0123456789abcdef-01" {
+		t.Fatalf("block traceparent = %q", metadata["traceparent"])
+	}
+	if requests != 1 {
+		t.Fatalf("fixture requests = %d, want 1", requests)
+	}
+}
+
+func TestDemoDecisionContextFailsClosedWhenFixtureIsUnavailable(t *testing.T) {
+	fixture := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "unavailable", http.StatusServiceUnavailable)
+	}))
+	defer fixture.Close()
+	if _, err := demoDecisionContext(context.Background(), "block", fixture.Client(), fixture.URL); err == nil {
+		t.Fatal("block context succeeded while fixture was unavailable")
+	}
+}
 
 func TestOutcomeFromResult(t *testing.T) {
 	tests := []struct {
