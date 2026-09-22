@@ -57,7 +57,9 @@ Its tests are separate from A2A; group semantics still require separate proof. T
 
 ## Not yet specified
 
-CF-agreed content/item identity and input ordering; production deadline/SLO; supervisor block form;
-production evidence-loss tolerance. HTTP peer/route binding is specified in the
-[enforcement contract](enforcement-contract.md). The published request is usable
+CF-agreed content/item identity and input ordering; production deadline/SLO; supervisor block form.
+The first-release evidence-loss posture is the bounded best-effort profile accepted in
+[ADR 0029](../decisions/0029-the-audit-journal-is-an-rpc-not-a-shared-database.md#operational-profile--accepted-2026-09-22);
+any crash-durable guarantee remains a separate future decision. HTTP peer/route binding is specified
+in the [enforcement contract](enforcement-contract.md). The published request is usable
 for adapter development today. Use generated CF types, not invented replacement stubs of its schema.

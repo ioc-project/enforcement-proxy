@@ -38,8 +38,9 @@ func (p *Pipeline) Create(_ context.Context, record req.Record) error {
 	p.records <- record
 	return nil
 }
-func (p *Pipeline) Dropped(n int64)  { p.dropped.Add(n) }
-func (p *Pipeline) DeliveryFailure() { p.failures.Add(1) }
+func (p *Pipeline) Dropped(n int64)     { p.dropped.Add(n) }
+func (p *Pipeline) DeliveryFailure()    { p.failures.Add(1) }
+func (p *Pipeline) QueueCapacity(int64) {}
 func (p *Pipeline) QueueDepth(depth int64) {
 	if depth == 0 && p.barrierPending.CompareAndSwap(true, false) {
 		// The single worker cannot dequeue this barrier until the preceding

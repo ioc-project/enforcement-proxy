@@ -2,12 +2,12 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/generate_docs.py -->
 
-Export snapshot: **2026-09-22T12:26:04Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-09-22T12:43:44Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Summary
 
-59 active, 17 blocked, 11 deferred and 105 closed records.
+59 active, 17 blocked, 11 deferred and 106 closed records.
 
 Accepted ADR 0035 sets December 15 delivery to AgentBridge and Kubernetes/Envoy via explicit manifests; supervisor and automatic injection are deferred. Implementation and validation evidence live in [architecture](architecture.md#progress-against-architecture). Content-aware enforcement requires the unresolved CF item/input agreement; basic adapter development can continue. See [team assignments](team-assignments.md#agentbridge-collaboration-with-the-core-team) for AgentBridge delivery, shared-core/security and contract/audit responsibilities.
 
@@ -30,6 +30,7 @@ None in this snapshot.
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
+| `qmp.4` | Define and operationalize best-effort audit journal guarantees | closed | P2 | rafaelsi | — |
 | `02j.10` | Use one SLIM endpoint in AgentBridge | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `mjx` | Migrate shared demo Fake CE to the CFN gRPC CE contract | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `s58` | Add demo-only prompt policy and remove manual NOA route selector | closed | P1 | Rafael Silva (rafaelsi) | — |
@@ -37,6 +38,5 @@ None in this snapshot.
 | `02j.9` | Oct 20 integration-profile demo — qualify the existing A2A/SLIM harness | closed | P1 | copasseron | 2026-10-20 |
 | `nib` | Accept CFN enforcement contract evolution | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `yz0` | Synchronize demo branch with current main runtimes | closed | P2 | Rafael Silva (rafaelsi) | — |
-| `58t.2` | Qualify the AgentBridge reference demo data path | closed | P2 | copasseron | — |
 
 See [actions](actions.md), [issues](issues.md), [discussions](discussions.md) and [decision log](decision-log.md).

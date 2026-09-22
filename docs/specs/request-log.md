@@ -34,6 +34,27 @@ permanent delivery failure, shutdown or crash. Running-process drop/failure/dept
 observed conditions; a crash may lose both records and unsampled metrics. ADR 0029 keeps enforcement
 independent of journal availability. Stronger guarantees require a new durability/backpressure decision.
 
+### Operational guarantee
+
+The accepted first-release profile is bounded, volatile and best effort. It guarantees that audit
+delivery never delays or changes the already selected enforcement outcome; it does not guarantee
+record survival until the controller acknowledges persistence. The operational objective is zero
+observed drops. Any increase in a drop counter is an incident and means the evidence set is known to
+be incomplete. A crash can still create an unobserved gap.
+
+All runtimes expose four fixed-label journal metrics: dropped records, delivery failures, current
+queue depth and configured queue capacity. Alert when delivery failures increase in a five-minute
+window, when depth remains at least 80% of capacity for five minutes, and immediately when drops
+increase. Queue capacity must be no smaller than
+`ceil(peak final records/second × tolerated controller outage seconds × 1.25)` and must be verified
+against the expected burst. The default capacity of 256 is a development default, not a production
+availability claim.
+
+There is no automatic record expiry in the controller. PostgreSQL retention, backup, deletion and
+legal hold are deployment-owned and must be stated before production qualification. A durable local
+outbox requires a new decision if records must survive process restart or the required controller
+outage window cannot fit safely in memory.
+
 Capture is bounded and redacted. `OriginalBodyBytes`, `Truncated` and `Redacted` describe retained
 evidence. When the observed body was cut before complete capture, the implementation retains
 metadata only rather than risk persisting a partial secret. Empty bytes do not necessarily mean the

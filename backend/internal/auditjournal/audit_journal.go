@@ -28,13 +28,15 @@ type JournalMetrics interface {
 	Dropped(int64)
 	DeliveryFailure()
 	QueueDepth(int64)
+	QueueCapacity(int64)
 }
 
 type noopJournalMetrics struct{}
 
-func (noopJournalMetrics) Dropped(int64)    {}
-func (noopJournalMetrics) DeliveryFailure() {}
-func (noopJournalMetrics) QueueDepth(int64) {}
+func (noopJournalMetrics) Dropped(int64)       {}
+func (noopJournalMetrics) DeliveryFailure()    {}
+func (noopJournalMetrics) QueueDepth(int64)    {}
+func (noopJournalMetrics) QueueCapacity(int64) {}
 
 // AuditJournal is the sidecar's proxy-owned path to the controller journal.
 // Create only enqueues a final record: controller availability never gates the
@@ -99,6 +101,7 @@ func auditJournalCredentials(config auditmtls.ClientConfig, allowInsecureLocal b
 func newAsyncAuditJournal(ctx context.Context, client api.AuditServiceClient, capacity int, timeout time.Duration, metrics JournalMetrics) *auditJournal {
 	ctx, cancel := context.WithCancel(ctx)
 	j := &auditJournal{client: client, queue: make(chan req.Record, capacity), timeout: timeout, metrics: metrics, ctx: ctx, cancel: cancel, done: make(chan struct{})}
+	metrics.QueueCapacity(int64(capacity))
 	go j.run()
 	return j
 }

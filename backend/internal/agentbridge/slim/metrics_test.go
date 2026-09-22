@@ -29,9 +29,10 @@ func TestJournalMetricsConcurrentScrapes(t *testing.T) {
 	}
 	wg.Wait()
 	m.QueueDepth(0)
+	m.QueueCapacity(256)
 	w := httptest.NewRecorder()
 	m.ServeHTTP(w, httptest.NewRequest("GET", "/metrics", nil))
-	for _, sample := range []string{"ioc_agentbridge_audit_journal_dropped_total 400\n", "ioc_agentbridge_audit_journal_delivery_failures_total 200\n", "ioc_agentbridge_audit_journal_queue_depth 0\n"} {
+	for _, sample := range []string{"ioc_agentbridge_audit_journal_dropped_total 400\n", "ioc_agentbridge_audit_journal_delivery_failures_total 200\n", "ioc_agentbridge_audit_journal_queue_depth 0\n", "ioc_agentbridge_audit_journal_queue_capacity 256\n"} {
 		if !strings.Contains(w.Body.String(), sample) {
 			t.Fatalf("missing %q: %s", sample, w.Body.String())
 		}

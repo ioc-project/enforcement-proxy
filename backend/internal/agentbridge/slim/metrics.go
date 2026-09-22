@@ -18,6 +18,7 @@ type journalMetrics struct {
 	dropped  atomic.Int64
 	failures atomic.Int64
 	depth    atomic.Int64
+	capacity atomic.Int64
 }
 
 func (m *journalMetrics) Dropped(n int64) {
@@ -28,7 +29,8 @@ func (m *journalMetrics) DeliveryFailure() {
 	m.failures.Add(1)
 	slog.Warn("audit journal delivery failed")
 }
-func (m *journalMetrics) QueueDepth(n int64) { m.depth.Store(n) }
+func (m *journalMetrics) QueueDepth(n int64)    { m.depth.Store(n) }
+func (m *journalMetrics) QueueCapacity(n int64) { m.capacity.Store(n) }
 
 func (m *journalMetrics) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path != "/metrics" {
@@ -41,7 +43,7 @@ func (m *journalMetrics) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
-	fmt.Fprintf(w, "# TYPE ioc_agentbridge_audit_journal_dropped_total counter\nioc_agentbridge_audit_journal_dropped_total %d\n# TYPE ioc_agentbridge_audit_journal_delivery_failures_total counter\nioc_agentbridge_audit_journal_delivery_failures_total %d\n# TYPE ioc_agentbridge_audit_journal_queue_depth gauge\nioc_agentbridge_audit_journal_queue_depth %d\n", m.dropped.Load(), m.failures.Load(), m.depth.Load())
+	fmt.Fprintf(w, "# TYPE ioc_agentbridge_audit_journal_dropped_total counter\nioc_agentbridge_audit_journal_dropped_total %d\n# TYPE ioc_agentbridge_audit_journal_delivery_failures_total counter\nioc_agentbridge_audit_journal_delivery_failures_total %d\n# TYPE ioc_agentbridge_audit_journal_queue_depth gauge\nioc_agentbridge_audit_journal_queue_depth %d\n# TYPE ioc_agentbridge_audit_journal_queue_capacity gauge\nioc_agentbridge_audit_journal_queue_capacity %d\n", m.dropped.Load(), m.failures.Load(), m.depth.Load(), m.capacity.Load())
 }
 
 // Bind before starting the relay. Both listeners stop on cancellation or failure.

@@ -20,11 +20,17 @@ type journalMetrics struct {
 	dropped  int64
 	failures int64
 	depth    int64
+	capacity int64
 }
 
 func (m *journalMetrics) Dropped(n int64)    { m.mu.Lock(); m.dropped += n; m.mu.Unlock() }
 func (m *journalMetrics) DeliveryFailure()   { m.mu.Lock(); m.failures++; m.mu.Unlock() }
 func (m *journalMetrics) QueueDepth(n int64) { m.mu.Lock(); m.depth = n; m.mu.Unlock() }
+func (m *journalMetrics) QueueCapacity(n int64) {
+	m.mu.Lock()
+	m.capacity = n
+	m.mu.Unlock()
+}
 
 type controlledAuditClient struct {
 	mu       sync.Mutex
@@ -92,6 +98,18 @@ func TestAuditJournalCreateDoesNotWaitForUnavailableController(t *testing.T) {
 		t.Fatalf("Create blocked for %s", elapsed)
 	}
 	eventually(t, time.Second, func() bool { metrics.mu.Lock(); defer metrics.mu.Unlock(); return metrics.failures > 0 })
+}
+
+func TestAuditJournalPublishesConfiguredQueueCapacity(t *testing.T) {
+	metrics := &journalMetrics{}
+	journal := newAsyncAuditJournal(context.Background(), &controlledAuditClient{requests: make(chan string, 1)}, 17, time.Second, metrics)
+	defer journal.Close()
+
+	metrics.mu.Lock()
+	defer metrics.mu.Unlock()
+	if metrics.capacity != 17 {
+		t.Fatalf("queue capacity = %d, want 17", metrics.capacity)
+	}
 }
 
 func TestAuditJournalDeliversQueuedRecordAfterControllerRecovers(t *testing.T) {

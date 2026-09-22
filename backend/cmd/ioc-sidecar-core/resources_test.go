@@ -62,27 +62,34 @@ func TestJournalMetricsGateReportsMetricsUntilDisabled(t *testing.T) {
 	gate.Dropped(2)
 	gate.DeliveryFailure()
 	gate.QueueDepth(3)
+	gate.QueueCapacity(256)
 	gate.Disable()
 	gate.Dropped(4)
 	gate.DeliveryFailure()
 	gate.QueueDepth(5)
+	gate.QueueCapacity(512)
 
-	if metrics.dropped != 2 || metrics.deliveryFailures != 1 || metrics.queueDepthCalls != 1 || metrics.queueDepth != 3 {
+	if metrics.dropped != 2 || metrics.deliveryFailures != 1 || metrics.queueDepthCalls != 1 || metrics.queueDepth != 3 || metrics.queueCapacityCalls != 1 || metrics.queueCapacity != 256 {
 		t.Fatalf("metrics = %#v", metrics)
 	}
 }
 
 type recordingJournalMetrics struct {
-	dropped          int64
-	deliveryFailures int
-	queueDepth       int64
-	queueDepthCalls  int
+	dropped            int64
+	deliveryFailures   int
+	queueDepth         int64
+	queueDepthCalls    int
+	queueCapacity      int64
+	queueCapacityCalls int
 }
 
 func (m *recordingJournalMetrics) Dropped(n int64)  { m.dropped += n }
 func (m *recordingJournalMetrics) DeliveryFailure() { m.deliveryFailures++ }
 func (m *recordingJournalMetrics) QueueDepth(n int64) {
 	m.queueDepth, m.queueDepthCalls = n, m.queueDepthCalls+1
+}
+func (m *recordingJournalMetrics) QueueCapacity(n int64) {
+	m.queueCapacity, m.queueCapacityCalls = n, m.queueCapacityCalls+1
 }
 
 type closerFunc func() error

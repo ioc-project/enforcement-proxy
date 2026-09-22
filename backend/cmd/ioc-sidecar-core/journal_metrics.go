@@ -47,3 +47,11 @@ func (g *journalMetricsGate) QueueDepth(n int64) {
 		g.metrics.QueueDepth(n)
 	}
 }
+
+func (g *journalMetricsGate) QueueCapacity(n int64) {
+	g.mu.RLock()
+	defer g.mu.RUnlock()
+	if g.active {
+		g.metrics.QueueCapacity(n)
+	}
+}

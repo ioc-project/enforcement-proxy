@@ -101,3 +101,24 @@ preference:
   ([0009](0009-traces-are-ingested-through-the-cf-tracing-contract.md),
   [0011](0011-enforcement-submit-is-reference-only-blocking-and-proto-first.md)). The internal gRPC
   boundaries this adds are proxy-owned and are **not** fabric contracts.
+
+## Operational profile — accepted 2026-09-22
+
+The first release keeps the volatile, bounded, best-effort journal. It does not add a local
+persistent outbox and does not put audit delivery or backpressure on the enforcement path. The
+operational objective is **zero observed dropped records**; any increase in the drop counter is an
+incident and an evidence gap, not an accepted steady-state loss budget. This objective is measurable
+but is not a durability guarantee: a process or host crash can lose queued and in-flight records
+without incrementing a metric.
+
+Every adapter exposes the configured queue capacity together with depth, detected drops and delivery
+failures. Operators warn on any delivery failures during a five-minute window and on depth at or
+above 80% of capacity for five minutes. Any detected drop pages immediately. Size capacity to at
+least `ceil(peak final records/second × tolerated controller outage seconds × 1.25)`, then verify it
+under the deployment's expected burst. If the required outage window cannot fit in bounded memory,
+or if evidence must survive process restart, the deployment requires a separately accepted durable
+outbox design.
+
+The application performs no automatic PostgreSQL expiry. Retention, backup, deletion and legal hold
+remain deployment-owned data-lifecycle policy; a production deployment must state them before it is
+qualified. The proxy continues to bound and redact captured content independently of retention.

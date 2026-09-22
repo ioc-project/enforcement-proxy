@@ -219,9 +219,11 @@ remain historical. Factual corrections are dated; substantive reversals get a ne
 
 ## Technical risks and blockers
 
-The content/identity path to CF, MLS review, production identity qualification, latency budget, audit
-loss tolerance and transport-specific coverage need resolution or evidence. These do not prevent
-coding against the published CF contract with explicitly limited integration fixtures.
+The content/identity path to CF, MLS review, production identity qualification, latency budget and
+transport-specific coverage need resolution or evidence. Audit delivery follows the accepted
+bounded best-effort operational profile in ADR 0029; deployments that require crash-durable evidence
+need a separate durable-outbox decision. These do not prevent coding against the published CF
+contract with explicitly limited integration fixtures.
 
 **Accepted release scope (ADR 0035):** 2026-12-15, AgentBridge point-to-point A2A/SLIMRPC and
 bounded native MCP/SLIM tools, plus Envoy/Kubernetes through explicit manifests; allow/block;

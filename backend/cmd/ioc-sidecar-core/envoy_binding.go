@@ -57,7 +57,7 @@ func (configParser) Parse(any *anypb.Any, callbacks envoyapi.ConfigCallbackHandl
 	if err != nil {
 		return nil, err
 	}
-	journalMetrics := newJournalMetricsGate(envoyJournalMetrics{dropped: callbacks.DefineCounterMetric("ioc.audit_journal_dropped_total"), deliveryFailures: callbacks.DefineCounterMetric("ioc.audit_journal_delivery_failures_total"), queueDepth: callbacks.DefineGaugeMetric("ioc.audit_journal_queue_depth")})
+	journalMetrics := newJournalMetricsGate(envoyJournalMetrics{dropped: callbacks.DefineCounterMetric("ioc.audit_journal_dropped_total"), deliveryFailures: callbacks.DefineCounterMetric("ioc.audit_journal_delivery_failures_total"), queueDepth: callbacks.DefineGaugeMetric("ioc.audit_journal_queue_depth"), queueCapacity: callbacks.DefineGaugeMetric("ioc.audit_journal_queue_capacity")})
 	journal, journalErr := auditjournal.DialAuditJournal(context.Background(), runtime.AuditJournalAddress, runtime.AuditJournalQueueCapacity, runtime.AuditJournalRPCTimeout, journalMetrics, runtime.AuditJournalTLS, runtime.AuditJournalAllowInsecureLocal)
 	if journalErr != nil {
 		return nil, journalErr
@@ -82,6 +82,7 @@ type envoyJournalMetrics struct {
 	dropped          envoyapi.CounterMetric
 	deliveryFailures envoyapi.CounterMetric
 	queueDepth       envoyapi.GaugeMetric
+	queueCapacity    envoyapi.GaugeMetric
 }
 
 func (m envoyJournalMetrics) Dropped(n int64)  { m.dropped.Increment(n) }
@@ -91,6 +92,12 @@ func (m envoyJournalMetrics) QueueDepth(n int64) {
 		n = 0
 	}
 	m.queueDepth.Record(uint64(n))
+}
+func (m envoyJournalMetrics) QueueCapacity(n int64) {
+	if n < 0 {
+		n = 0
+	}
+	m.queueCapacity.Record(uint64(n))
 }
 
 func (configParser) Merge(_, child interface{}) interface{} { return child }

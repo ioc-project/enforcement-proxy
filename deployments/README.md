@@ -195,7 +195,17 @@ background using `AUDIT_JOURNAL_RPC_TIMEOUT` (default `2s`). Journal delivery ne
 enforcement decision: if the queue fills or a configuration is destroyed, the record is dropped and
 counted in Envoy's `ioc.audit_journal_dropped_total` stat; delivery failures increment
 `ioc.audit_journal_delivery_failures_total` and queue depth is exposed as
-`ioc.audit_journal_queue_depth`.
+`ioc.audit_journal_queue_depth`. Configured capacity is exposed as
+`ioc.audit_journal_queue_capacity`. AgentBridge exposes the same four signals at `/metrics` as
+`ioc_agentbridge_audit_journal_{dropped_total,delivery_failures_total,queue_depth,queue_capacity}`.
+
+Treat any increase in the drop counter as an incident. Warn when delivery failures increase in a
+five-minute window or queue depth remains at least 80% of capacity for five minutes. Size
+`AUDIT_JOURNAL_QUEUE_CAPACITY` to at least
+`ceil(peak final records/second × tolerated controller outage seconds × 1.25)` and validate the
+expected burst. The default `256` is for development, not a production availability guarantee.
+The controller does not expire records automatically; the deployment owns PostgreSQL retention,
+backup, deletion and legal hold. See the [request-log guarantee](../docs/specs/request-log.md#operational-guarantee).
 
 The journal is mTLS by default. The sidecar must provide
 `AUDIT_JOURNAL_TLS_CA_FILE`, `AUDIT_JOURNAL_TLS_CERT_FILE`, and
