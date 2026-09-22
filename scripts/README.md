@@ -116,3 +116,15 @@ Run locally with these variables and `make integration-cf`; local plaintext requ
 explicit `TEST_CF_ENFORCEMENT_ALLOW_PLAINTEXT=true`. The test accepts allow or block from
 one real reference-only CF request. It is neither a full live CF/CE qualification nor a
 replacement for the controlled acceptance suite, and is excluded from the default gate.
+
+## Kubernetes Envoy qualification
+
+The [chart guide](../deployments/helm/ioc-enforcement-proxy/README.md) owns the explicit install
+commands and ADR 0035 qualification checklist. Kubernetes qualification requires real CF and a
+production CE profile. The Compose fixture tooling above remains useful for adapter regression,
+but its output must not be presented as Kubernetes or production CF/CE qualification.
+
+[`minikube-enforcement-proxy.sh`](minikube-enforcement-proxy.sh) provides `build`, `load`, `deploy`,
+`wait` and `run` commands for the explicit chart. `run` performs the full local sequence and is
+exposed as `make minikube-run`. It requires a deployment values file plus pre-created referenced
+Secrets and never installs credentials or a CF fixture.

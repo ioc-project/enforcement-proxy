@@ -132,8 +132,9 @@ Configured inbound/outbound routes are mediated; unmatched routes pass through. 
 configuration fails explicitly. Configured sources bind to validated downstream certificate URI
 SANs, and destinations bind to resolved upstream clusters. The explicit plaintext local fixture
 exception and filter-chain requirements are described in [deployments](../deployments/README.md#http-peer-binding).
-Kubernetes injection, discovery and production manifests remain
-work. Opaque application TLS is outside the current visibility boundary.
+The [explicit Helm package](../deployments/helm/ioc-enforcement-proxy/README.md) includes
+Go/Wasm init containers, optional same-pod application composition, controller mTLS journal and
+PostgreSQL. Kubernetes injection, discovery and production qualification remain work. Opaque application TLS is outside the current visibility boundary.
 
 ### 3. Container Runtime + Supervisor adapter (non-Kubernetes)
 
@@ -211,6 +212,13 @@ are described in [deployment validation](../deployments/README.md) and [integrat
 Real CF remains a separately configured opt-in smoke test. The reference demo harness is maintained
 separately; its availability alone does not establish a successful deployed release run.
 
+The [explicit Kubernetes chart](../deployments/helm/ioc-enforcement-proxy/README.md) renders Envoy
+with Go/Wasm init containers, optional same-pod application composition, the mTLS controller
+journal and PostgreSQL. Offline chart validation passes. ADR 0035 runtime qualification remains
+open until a clean installation against real CF and a production CE profile records allow, block,
+controlled CF failure, independent upstream counts and expected audit evidence. A CF contract
+fixture does not satisfy that qualification.
+
 ## Architectural decision records
 
 Use the [ADR index](decisions/README.md) for current status and [decision log](decision-log.md)
@@ -234,5 +242,5 @@ deferred without dates. October's integration demo remains a distinct milestone.
 ## Repository map
 
 `backend/` owns Go code and audit contracts; `wasm/` the traceparent extension; `deployments/`
-local containers/Compose; `scripts/` tooling and opt-in E2E; `frontend/` and `sdk/` are placeholders.
+containers, Compose and explicit Helm packaging; `scripts/` tooling and opt-in E2E; `frontend/` and `sdk/` are placeholders.
 `backend/bpf/` is a retired placeholder. See [developer entry point](../README.md).

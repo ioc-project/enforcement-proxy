@@ -1,0 +1,51 @@
+# Explicit deployment only. See README.md for required configuration and Secrets.
+nameOverride: ""
+fullnameOverride: ""
+imagePullSecrets: []
+images:
+  envoy: {repository: envoyproxy/envoy, tag: contrib-v1.38.0, pullPolicy: IfNotPresent}
+  sidecar: {repository: ioc-composed-sidecar, tag: integration, pullPolicy: IfNotPresent}
+  wasm: {repository: ioc-composed-wasm, tag: integration, pullPolicy: IfNotPresent}
+  controller: {repository: ioc-composed-controller, tag: integration, pullPolicy: IfNotPresent}
+  postgres: {repository: postgres, tag: 17-alpine, pullPolicy: IfNotPresent}
+# Optional explicit application container in the Envoy pod; no workload mutation.
+# Full Kubernetes container spec. Must listen on a port distinct from proxy/admin.
+application: {}
+proxy:
+  replicaCount: 1
+  # Supply complete bootstrap and mediation route spec (e.g. --set-file).
+  # Keep Go immediately before router and Wasm before Go on BOTH listeners.
+  envoyConfig: ""
+  sidecarSpec: ""
+  # Optional workload TLS Secret mounted at /etc/workload-tls (bootstrap owns use).
+  tlsSecret: ""
+  # Real CF endpoint. TLS is mandatory in this Kubernetes package.
+  cfAddress: ""
+  cfTimeout: 2s
+  failurePosture: fail_closed
+  maxBodyBytes: "1048576"
+  captureMaxBytes: "4096"
+  redactPatterns: '[]'
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {cpu: "1", memory: 1Gi}
+journal:
+  # Defaults: <fullname>-journal-client / <fullname>-journal-server.
+  # Each Secret contains ca.crt, tls.crt, tls.key. No plaintext journal option.
+  clientSecret: ""
+  serverSecret: ""
+  serverName: journal.internal
+  writerIdentities: spiffe://ioc.example/enforcement-proxy
+  queueCapacity: "256"
+  rpcTimeout: 2s
+controller:
+  resources:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {cpu: 500m, memory: 512Mi}
+postgres:
+  # Existing Secret, key password; defaults to <fullname>-database.
+  existingSecret: ""
+  persistence: {enabled: true, size: 1Gi, storageClass: ""}
+  resources:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {cpu: 500m, memory: 512Mi}
