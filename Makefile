@@ -16,7 +16,7 @@ test:
 	cd $(BACKEND) && go test ./...
 	python3 scripts/test_dev_commands.py
 	python3 scripts/test_demo_compose.py
-	python3 -m unittest tests/test_ci_workflow.py tests/test_envoy_composition_e2e.py
+	python3 -m unittest tests/test_ci_workflow.py tests/test_envoy_composition_e2e.py tests/test_prepare_helm_release.py
 
 proto-generate:
 	bash scripts/proto-generate.sh

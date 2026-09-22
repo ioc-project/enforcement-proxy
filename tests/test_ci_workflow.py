@@ -38,6 +38,7 @@ class CIWorkflowTest(unittest.TestCase):
         self.assertNotIn("dtolnay/rust-toolchain@", workflow)
         self.assertIn("ioc-scaling-enforcement-proxy-controller", workflow)
         self.assertIn("ioc-scaling-enforcement-proxy-sidecar", workflow)
+        self.assertIn("ioc-scaling-enforcement-proxy-wasm", workflow)
         self.assertIn("packages: write", workflow)
         self.assertIn("github.ref == 'refs/heads/main'", workflow)
 
@@ -63,8 +64,41 @@ class CIWorkflowTest(unittest.TestCase):
         self.assertIn("file: deployments/docker/Dockerfile.ioc-agentbridge", release)
         self.assertIn("target: runtime", release)
         self.assertIn("push: true", release)
-        self.assertIn("${{ env.AGENTBRIDGE_IMAGE }}:${{ steps.metadata.outputs.date }}-${{ steps.metadata.outputs.short_sha }}", release)
+        self.assertIn("${{ env.AGENTBRIDGE_IMAGE }}:${{ steps.metadata.outputs.image_tag }}", release)
         self.assertIn("${{ env.AGENTBRIDGE_IMAGE }}:latest", release)
+
+    def test_wasm_installer_builds_and_publishes_with_the_runtime_images(self):
+        root = Path(__file__).parents[1]
+        workflow = (root / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        build, publish = workflow.split("  docker-build:\n", 1)[1].split("  publish:\n", 1)
+
+        self.assertIn("WASM_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-wasm", workflow)
+        build_step = build.split("- name: Build Wasm installer image", 1)[1].split("  integration:\n", 1)[0]
+        self.assertIn("file: deployments/docker/Dockerfile.traceparent-wasm", build_step)
+        self.assertIn("push: false", build_step)
+        release_step = publish.split("- name: Publish Wasm installer image", 1)[1].split("- name: Publish AgentBridge image", 1)[0]
+        self.assertIn("file: deployments/docker/Dockerfile.traceparent-wasm", release_step)
+        self.assertIn("push: true", release_step)
+        self.assertIn("${{ env.WASM_IMAGE }}:${{ steps.metadata.outputs.image_tag }}", release_step)
+
+    def test_main_publication_packages_an_immutable_oci_helm_chart(self):
+        root = Path(__file__).parents[1]
+        workflow = (root / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        publish = workflow.split("  publish:\n", 1)[1]
+
+        self.assertIn("HELM_CHART_REGISTRY: oci://ghcr.io/cisco-eti/charts", workflow)
+        self.assertIn("azure/setup-helm@v4", publish)
+        self.assertIn("python3 scripts/prepare_helm_release.py", publish)
+        self.assertIn("chart_base_version", publish)
+        self.assertIn("--tag \"${{ steps.metadata.outputs.image_tag }}\"", publish)
+        self.assertIn("--chart-version \"${{ steps.metadata.outputs.chart_version }}\"", publish)
+        self.assertIn("--wasm-image \"${WASM_IMAGE}\"", publish)
+        for image in ("CONTROLLER_IMAGE", "SIDECAR_IMAGE", "WASM_IMAGE"):
+            self.assertIn(f"${{{{ env.{image} }}}}:${{{{ steps.metadata.outputs.image_tag }}}}", publish)
+        self.assertIn("helm lint \"$chart_dir\"", publish)
+        self.assertIn("helm package \"$chart_dir\" --destination \"$RUNNER_TEMP\"", publish)
+        self.assertIn("helm push \"$package\" \"${HELM_CHART_REGISTRY}\"", publish)
+        self.assertNotIn("latest", publish.split("- name: Package and publish Helm chart", 1)[1])
 
 
     def test_required_integration_and_real_cf_have_separate_gates(self):

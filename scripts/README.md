@@ -12,6 +12,7 @@ Implemented developer, documentation and runtime helpers.
 | `install-beads-hooks.sh` | Check database/export agreement before installing the shared hook chain |
 | `beads_github_sync.py` | Curated Beads-to-GitHub issue synchronization |
 | `publish_docs_to_confluence.py` | Render/publish repository Markdown; use offline dry-run to preview |
+| `prepare_helm_release.py` | Stage a chart copy with immutable GHCR image defaults and a unique OCI chart version |
 
 ## Runtime flavor selection
 

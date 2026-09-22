@@ -21,7 +21,9 @@ env:
   REGISTRY: ghcr.io
   CONTROLLER_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-controller
   SIDECAR_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-sidecar
+  WASM_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-wasm
   AGENTBRIDGE_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-agentbridge
+  HELM_CHART_REGISTRY: oci://ghcr.io/cisco-eti/charts
 
 jobs:
   lint:
@@ -154,6 +156,15 @@ jobs:
           secrets: github_token=${{ steps.cfn-token.outputs.token }}
           cache-from: type=gha,scope=sidecar
           cache-to: type=gha,mode=max,scope=sidecar
+      - name: Build Wasm installer image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deployments/docker/Dockerfile.traceparent-wasm
+          push: false
+          tags: ${{ env.WASM_IMAGE }}:ci-${{ github.sha }}
+          cache-from: type=gha,scope=wasm
+          cache-to: type=gha,mode=max,scope=wasm
 
       - name: Test AgentBridge image
         uses: docker/build-push-action@v6
@@ -266,7 +277,7 @@ jobs:
         run: rm -f "$GIT_CONFIG_GLOBAL"
 
   publish:
-    name: Publish GHCR images
+    name: Publish GHCR images and Helm chart
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [lint, test, proto, wasm, docker-build, integration]
     runs-on: ubuntu-latest
@@ -276,6 +287,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.16.3
       - name: Generate CFN module token
         id: cfn-token
         uses: actions/create-github-app-token@v1
@@ -293,8 +307,10 @@ jobs:
       - name: Generate image tags
         id: metadata
         run: |
-          echo "date=$(date -u +'%Y-%m-%d')" >> "$GITHUB_OUTPUT"
-          echo "short_sha=${GITHUB_SHA:0:7}" >> "$GITHUB_OUTPUT"
+          echo "image_tag=$(date -u +'%Y-%m-%d')-${GITHUB_SHA:0:7}" >> "$GITHUB_OUTPUT"
+          chart_base_version="$(awk '$1 == "version:" { print $2; exit }' deployments/helm/ioc-enforcement-proxy/Chart.yaml)"
+          test -n "$chart_base_version"
+          echo "chart_version=${chart_base_version}-$(date -u +'%Y%m%d').${GITHUB_SHA:0:7}" >> "$GITHUB_OUTPUT"
       - name: Publish controller image
         uses: docker/build-push-action@v6
         with:
@@ -302,7 +318,7 @@ jobs:
           file: deployments/docker/Dockerfile.enforcement-proxy-runtime-controller
           push: true
           tags: |
-            ${{ env.CONTROLLER_IMAGE }}:${{ steps.metadata.outputs.date }}-${{ steps.metadata.outputs.short_sha }}
+            ${{ env.CONTROLLER_IMAGE }}:${{ steps.metadata.outputs.image_tag }}
             ${{ env.CONTROLLER_IMAGE }}:latest
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
@@ -317,7 +333,7 @@ jobs:
           file: deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar
           push: true
           tags: |
-            ${{ env.SIDECAR_IMAGE }}:${{ steps.metadata.outputs.date }}-${{ steps.metadata.outputs.short_sha }}
+            ${{ env.SIDECAR_IMAGE }}:${{ steps.metadata.outputs.image_tag }}
             ${{ env.SIDECAR_IMAGE }}:latest
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
@@ -325,6 +341,20 @@ jobs:
           secrets: github_token=${{ steps.cfn-token.outputs.token }}
           cache-from: type=gha,scope=sidecar
           cache-to: type=gha,mode=max,scope=sidecar
+      - name: Publish Wasm installer image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deployments/docker/Dockerfile.traceparent-wasm
+          push: true
+          tags: |
+            ${{ env.WASM_IMAGE }}:${{ steps.metadata.outputs.image_tag }}
+            ${{ env.WASM_IMAGE }}:latest
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=wasm
+          cache-to: type=gha,mode=max,scope=wasm
       - name: Publish AgentBridge image
         uses: docker/build-push-action@v6
         with:
@@ -333,7 +363,7 @@ jobs:
           target: runtime
           push: true
           tags: |
-            ${{ env.AGENTBRIDGE_IMAGE }}:${{ steps.metadata.outputs.date }}-${{ steps.metadata.outputs.short_sha }}
+            ${{ env.AGENTBRIDGE_IMAGE }}:${{ steps.metadata.outputs.image_tag }}
             ${{ env.AGENTBRIDGE_IMAGE }}:latest
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
@@ -341,3 +371,18 @@ jobs:
           secrets: github_token=${{ steps.cfn-token.outputs.token }}
           cache-from: type=gha,scope=agentbridge
           cache-to: type=gha,mode=max,scope=agentbridge
+      - name: Package and publish Helm chart
+        run: |
+          chart_dir="$RUNNER_TEMP/ioc-enforcement-proxy"
+          python3 scripts/prepare_helm_release.py \
+            --source deployments/helm/ioc-enforcement-proxy \
+            --destination "$chart_dir" \
+            --controller-image "${CONTROLLER_IMAGE}" \
+            --sidecar-image "${SIDECAR_IMAGE}" \
+            --wasm-image "${WASM_IMAGE}" \
+            --tag "${{ steps.metadata.outputs.image_tag }}" \
+            --chart-version "${{ steps.metadata.outputs.chart_version }}"
+          helm lint "$chart_dir"
+          helm package "$chart_dir" --destination "$RUNNER_TEMP"
+          package="$RUNNER_TEMP/ioc-enforcement-proxy-${{ steps.metadata.outputs.chart_version }}.tgz"
+          helm push "$package" "${HELM_CHART_REGISTRY}"

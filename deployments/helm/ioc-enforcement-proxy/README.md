@@ -32,6 +32,23 @@ contract tests and render the secure example. They do not qualify runtime behavi
 images. Make the images available on every schedulable node or override `images.*` with immutable
 registry tags and configure `imagePullSecrets`.
 
+## OCI releases
+
+After the required checks pass on `main`, CI publishes an immutable chart release to
+`oci://ghcr.io/cisco-eti/charts/ioc-enforcement-proxy`. Each published chart carries the
+data-SHA image tag from its release run for the controller, Go sidecar and Wasm installer; it never
+uses `latest` for those defaults. List available chart versions, choose one, then install it with
+the deployment-specific configuration and Secrets described below:
+
+```sh
+helm show chart oci://ghcr.io/cisco-eti/charts/ioc-enforcement-proxy
+helm upgrade --install enforcement-proxy \
+  oci://ghcr.io/cisco-eti/charts/ioc-enforcement-proxy \
+  --version 0.1.0-YYYYMMDD.SHA \
+  --namespace ioc-system --create-namespace \
+  --values deployment-values.yaml
+```
+
 For Minikube, create the required Secrets and a deployment-specific values file first, then build,
 load, install and wait for the release with one command:
 
