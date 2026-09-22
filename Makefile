@@ -1,5 +1,11 @@
 SHELL := /bin/sh
 BACKEND := backend
+MINIKUBE_PROFILE ?= minikube
+KUBERNETES_NAMESPACE ?= ioc-enforcement
+KUBERNETES_RELEASE ?= ep
+KUBERNETES_VALUES ?=
+KUBERNETES_ENVOY_CONFIG ?= deployments/helm/ioc-enforcement-proxy/examples/envoy.yaml
+KUBERNETES_SIDECAR_SPEC ?= deployments/helm/ioc-enforcement-proxy/examples/sidecar-spec.yaml
 
 .PHONY: build test proto-generate proto-lint docker-build-backend sidecar-build docs-beads-check enforcement-proxy-runtime-up enforcement-proxy-runtime-down enforcement-proxy-runtime-config cf-stack-up cf-stack-down demo-sre-config demo-sre-build demo-sre-up demo-sre-verify demo-sre-cf-stop demo-sre-cf-start demo-sre-reset demo-sre-down demo-financial-config demo-financial-build demo-financial-up demo-financial-verify demo-financial-down
 
@@ -115,3 +121,44 @@ demo-test:
 
 demo-mcp-verify:
 	python3 scripts/run_integration.py mcp --output integration-results/demo-mcp
+
+# Explicit Helm package. Rendering uses the secure example and a configured CF endpoint.
+.PHONY: helm-lint helm-template kubernetes-images minikube-load minikube-deploy minikube-run
+helm-lint:
+	helm lint deployments/helm/ioc-enforcement-proxy \
+		--set proxy.cfAddress=cf.example.org:443 \
+		--set proxy.tlsSecret=workload-tls \
+		--set-file proxy.envoyConfig=deployments/helm/ioc-enforcement-proxy/examples/envoy.yaml \
+		--set-file proxy.sidecarSpec=deployments/helm/ioc-enforcement-proxy/examples/sidecar-spec.yaml
+	python3 -m unittest tests/test_kubernetes_chart.py
+
+helm-template:
+	@helm template enforcement-proxy deployments/helm/ioc-enforcement-proxy \
+		--set proxy.cfAddress=cf.example.org:443 \
+		--set proxy.tlsSecret=workload-tls \
+		--set-file proxy.envoyConfig=deployments/helm/ioc-enforcement-proxy/examples/envoy.yaml \
+		--set-file proxy.sidecarSpec=deployments/helm/ioc-enforcement-proxy/examples/sidecar-spec.yaml
+
+kubernetes-images:
+	bash scripts/minikube-enforcement-proxy.sh build
+
+minikube-load:
+	MINIKUBE_PROFILE=$(MINIKUBE_PROFILE) bash scripts/minikube-enforcement-proxy.sh load
+
+minikube-deploy:
+	MINIKUBE_PROFILE=$(MINIKUBE_PROFILE) \
+	KUBERNETES_NAMESPACE=$(KUBERNETES_NAMESPACE) \
+	KUBERNETES_RELEASE=$(KUBERNETES_RELEASE) \
+	KUBERNETES_VALUES="$(KUBERNETES_VALUES)" \
+	KUBERNETES_ENVOY_CONFIG="$(KUBERNETES_ENVOY_CONFIG)" \
+	KUBERNETES_SIDECAR_SPEC="$(KUBERNETES_SIDECAR_SPEC)" \
+		bash scripts/minikube-enforcement-proxy.sh deploy
+
+minikube-run:
+	MINIKUBE_PROFILE=$(MINIKUBE_PROFILE) \
+	KUBERNETES_NAMESPACE=$(KUBERNETES_NAMESPACE) \
+	KUBERNETES_RELEASE=$(KUBERNETES_RELEASE) \
+	KUBERNETES_VALUES="$(KUBERNETES_VALUES)" \
+	KUBERNETES_ENVOY_CONFIG="$(KUBERNETES_ENVOY_CONFIG)" \
+	KUBERNETES_SIDECAR_SPEC="$(KUBERNETES_SIDECAR_SPEC)" \
+		bash scripts/minikube-enforcement-proxy.sh run

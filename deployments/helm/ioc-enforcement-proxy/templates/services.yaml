@@ -1,0 +1,16 @@
+{{- range $component, $ports := dict "proxy" (list (dict "name" "inbound" "port" 18080) (dict "name" "outbound" "port" 18081)) "controller" (list (dict "name" "journal" "port" 8081)) "postgres" (list (dict "name" "postgres" "port" 5432)) }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ep.fullname" $ }}-{{ $component }}
+  labels:
+    {{- include "ep.labels" $ | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "ep.selector" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $component }}
+  ports:
+    {{- toYaml $ports | nindent 4 }}
+{{- end }}

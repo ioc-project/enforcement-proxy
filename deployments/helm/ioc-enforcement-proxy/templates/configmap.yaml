@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "ep.fullname" . }}-config
+  labels:
+    {{- include "ep.labels" . | nindent 4 }}
+data:
+  envoy.yaml: |
+    {{- required "proxy.envoyConfig is required" .Values.proxy.envoyConfig | nindent 4 }}
+  sidecar-spec.yaml: |
+    {{- required "proxy.sidecarSpec is required" .Values.proxy.sidecarSpec | nindent 4 }}

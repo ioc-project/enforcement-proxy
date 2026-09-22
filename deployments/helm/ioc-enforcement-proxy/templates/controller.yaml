@@ -1,0 +1,64 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ep.fullname" . }}-controller
+  labels:
+    {{- include "ep.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "ep.selector" . | nindent 6 }}
+      app.kubernetes.io/component: controller
+  template:
+    metadata:
+      labels:
+        {{- include "ep.selector" . | nindent 8 }}
+        app.kubernetes.io/component: controller
+      annotations: {sidecar.istio.io/inject: "false"}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 65532, fsGroup: 65532}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      initContainers:
+        - name: wait-for-postgres
+          image: {{ include "ep.image" .Values.images.postgres | quote }}
+          imagePullPolicy: {{ .Values.images.postgres.pullPolicy }}
+          command: [sh, -ec]
+          args:
+            - until pg_isready -h "$DB_HOST" -p 5432 -U postgres -d ioc_enforcement_proxy; do sleep 1; done
+          env:
+            - {name: DB_HOST, value: {{ printf "%s-postgres" (include "ep.fullname" .) | quote }}}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          resources:
+            requests: {cpu: 5m, memory: 8Mi}
+            limits: {cpu: 50m, memory: 32Mi}
+      containers:
+        - name: controller
+          image: {{ include "ep.image" .Values.images.controller | quote }}
+          imagePullPolicy: {{ .Values.images.controller.pullPolicy }}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          env:
+            - {name: DB_HOST, value: {{ printf "%s-postgres" (include "ep.fullname" .) | quote }}}
+            - {name: DB_PORT, value: "5432"}
+            - {name: DB_USERNAME, value: postgres}
+            - {name: DB_NAME, value: ioc_enforcement_proxy}
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: {{ include "ep.dbSecret" . }}, key: password}
+            - {name: BFF_GRPC_TLS_CA_FILE, value: /run/journal/ca.crt}
+            - {name: BFF_GRPC_TLS_CERT_FILE, value: /run/journal/tls.crt}
+            - {name: BFF_GRPC_TLS_KEY_FILE, value: /run/journal/tls.key}
+            - {name: BFF_GRPC_AUDIT_WRITER_IDENTITIES, value: {{ .Values.journal.writerIdentities | quote }}}
+          readinessProbe:
+            httpGet: {path: "/v1/audit-records?page_size=1", port: 8082}
+          livenessProbe:
+            tcpSocket: {port: 8081}
+            initialDelaySeconds: 30
+          resources: {{ toYaml .Values.controller.resources | nindent 12 }}
+          volumeMounts: [{name: journal, mountPath: /run/journal, readOnly: true}]
+      volumes:
+        - name: journal
+          secret: {secretName: {{ include "ep.serverSecret" . }}, defaultMode: 0440}

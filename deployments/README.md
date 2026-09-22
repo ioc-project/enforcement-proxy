@@ -3,7 +3,17 @@
 Everything needed to deploy the enforcement proxy stack to a cluster.
 
 > **Status:** the reproducible backend builder and opt-in local enforcement runtime Compose are present.
-> Cluster charts and flavor-specific manifests remain target architecture.
+> An explicit Kubernetes/Envoy Helm chart is available; see the acceptance and adoption boundaries below.
+
+## Explicit Kubernetes / Envoy
+
+The [Helm chart](helm/ioc-enforcement-proxy/README.md) packages explicit Envoy deployments,
+optional same-pod application containers, Go/Wasm init containers, the mTLS controller journal
+and PostgreSQL/PVC. It follows the sibling `ioc-proxy` Helm conventions without its operator,
+CRDs or injection. The package requires a configured TLS CF endpoint and contains no CF fixture.
+Run `make helm-lint` and follow the chart's install and qualification guide. The `9xf.3` manifest
+increment may use a disclosed external contract fake; December release qualification remains open
+until the ADR 0035 production CF/CE evidence is recorded for `58t.7` and `vpf`.
 
 ## AgentBridge image
 
@@ -219,7 +229,8 @@ environment.
 
 ## Deployment targets
 
-Kubernetes operator/injection and production charts are not implemented. AgentBridge deployment
+Explicit Kubernetes packaging is available through the linked Helm chart. Kubernetes
+operator/injection and production qualification remain separate work. AgentBridge deployment
 is available through the optional Compose runtime profile; its verified steering form is caller
 repointing, not controller-transparent routing. Supervisor and Cilium packaging remain targets. No eBPF loader or
 propagator DaemonSet is planned. Full tracing and the explorer UI are not part of this Compose stack.
