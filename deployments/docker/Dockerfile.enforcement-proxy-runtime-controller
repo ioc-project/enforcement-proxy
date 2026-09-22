@@ -17,5 +17,6 @@ RUN mkdir -p /out && \
 
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /out/ioc-proxy-controller /ioc-proxy-controller
+EXPOSE 8081 8082
 USER nonroot:nonroot
 ENTRYPOINT ["/ioc-proxy-controller"]

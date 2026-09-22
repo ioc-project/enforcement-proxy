@@ -5,6 +5,14 @@ from pathlib import Path
 
 
 class CIWorkflowTest(unittest.TestCase):
+    def test_controller_image_declares_the_ports_used_by_composed_e2e(self):
+        root = Path(__file__).parents[1]
+        dockerfile = (root / "deployments/docker/Dockerfile.enforcement-proxy-runtime-controller").read_text(
+            encoding="utf-8"
+        )
+
+        self.assertIn("EXPOSE 8081 8082", dockerfile)
+
     def test_ci_validates_internal_changes_and_publishes_only_from_main(self):
         root = Path(__file__).parents[1]
         workflow = (root / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
