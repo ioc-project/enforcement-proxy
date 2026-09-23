@@ -121,7 +121,7 @@ def main():
             postgres_password = secrets.token_hex(32)
             postgres = run("postgres", images["postgres"], "-e", f"POSTGRES_PASSWORD={postgres_password}",
                            "-e", "POSTGRES_DB=ioc_enforcement_proxy", "--tmpfs", "/var/lib/postgresql/data")
-            wait_until(lambda: docker("exec", postgres, "pg_isready", "-U", "postgres", "-d", "ioc_enforcement_proxy"), "Postgres")
+            wait_until(lambda: docker("exec", postgres, "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "ioc_enforcement_proxy"), "Postgres")
             controller = run("controller", images["controller"], "-e", "DB_HOST=postgres", "-e", "DB_PORT=5432",
                              "-e", "DB_USERNAME=postgres", "-e", f"DB_PASSWORD={postgres_password}",
                              "-e", "DB_NAME=ioc_enforcement_proxy", "-e", "BFF_GRPC_ALLOW_INSECURE_LOCAL=true",
