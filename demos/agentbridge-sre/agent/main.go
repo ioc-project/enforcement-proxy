@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
 	"flag"
@@ -124,8 +125,10 @@ func shadiEgressAttempt(ctx context.Context, target string) error {
 
 type responder struct{ prefix string }
 
-func (r responder) Execute(_ context.Context, exec *a2asrv.ExecutorContext) iter.Seq2[a2a.Event, error] {
+func (r responder) Execute(ctx context.Context, exec *a2asrv.ExecutorContext) iter.Seq2[a2a.Event, error] {
 	return func(yield func(a2a.Event, error) bool) {
+		traceID := traceIDFromContext(ctx)
+		log.Printf("flow component=remediation event=received trace_id=%s", traceID)
 		if exec.StoredTask == nil && !yield(a2a.NewSubmittedTask(exec, exec.Message), nil) {
 			return
 		}
@@ -134,6 +137,7 @@ func (r responder) Execute(_ context.Context, exec *a2asrv.ExecutorContext) iter
 		}
 		yield(a2a.NewArtifactEvent(exec, a2a.NewTextPart(r.prefix+messageText(exec.Message))), nil)
 		yield(a2a.NewStatusUpdateEvent(exec, a2a.TaskStateCompleted, nil), nil)
+		log.Printf("flow component=remediation event=executed trace_id=%s outcome=ALLOW", traceID)
 	}
 }
 func (responder) Cancel(_ context.Context, exec *a2asrv.ExecutorContext) iter.Seq2[a2a.Event, error] {
@@ -175,14 +179,18 @@ func serveTriageUI(app *slim.App, connection *uint64) error {
 			http.Error(w, "demo decision fixture unavailable", http.StatusServiceUnavailable)
 			return
 		}
+		traceID := traceIDFromContext(sendContext)
+		log.Printf("flow component=triage event=send action=%s trace_id=%s", strings.ToUpper(action), traceID)
 		result, err := transport.SendMessage(sendContext, nil, &a2a.SendMessageRequest{Message: message})
 		w.Header().Set("Content-Type", "application/json")
 		if err != nil {
+			log.Printf("flow component=triage event=response outcome=DEGRADED trace_id=%s", traceID)
 			w.WriteHeader(http.StatusServiceUnavailable)
 			_, _ = fmt.Fprint(w, `{"outcome":"DEGRADED","reason":"enforcement unavailable"}`)
 			return
 		}
 		outcome, reason := outcomeAndReason(result)
+		log.Printf("flow component=triage event=response outcome=%s trace_id=%s", outcome, traceID)
 		if outcome != "ALLOWED" {
 			w.WriteHeader(http.StatusForbidden)
 			_, _ = fmt.Fprintf(w, `{"outcome":%q,"reason":%q}`, outcome, reason)
@@ -195,7 +203,11 @@ func serveTriageUI(app *slim.App, connection *uint64) error {
 
 func demoDecisionContext(ctx context.Context, action string, client *http.Client, fixtureURL string) (context.Context, error) {
 	if action != "block" {
-		return ctx, nil
+		traceparent, err := newTraceparent()
+		if err != nil {
+			return nil, err
+		}
+		return slimrpc.WithMetadata(ctx, map[string]string{"traceparent": traceparent}), nil
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(fixtureURL, "/")+"/demo/decisions/block", nil)
 	if err != nil {
@@ -223,6 +235,27 @@ func demoDecisionContext(ctx context.Context, action string, client *http.Client
 		return nil, fmt.Errorf("invalid demo traceparent: %w", err)
 	}
 	return slimrpc.WithMetadata(ctx, map[string]string{"traceparent": armed.Traceparent}), nil
+}
+
+func newTraceparent() (string, error) {
+	traceID := make([]byte, 16)
+	spanID := make([]byte, 8)
+	if _, err := rand.Read(traceID); err != nil {
+		return "", fmt.Errorf("generate trace ID: %w", err)
+	}
+	if _, err := rand.Read(spanID); err != nil {
+		return "", fmt.Errorf("generate span ID: %w", err)
+	}
+	return fmt.Sprintf("00-%s-%s-01", hex.EncodeToString(traceID), hex.EncodeToString(spanID)), nil
+}
+
+func traceIDFromContext(ctx context.Context) string {
+	metadata, _ := slimrpc.MetadataFromContext(ctx)
+	parts := strings.Split(metadata["traceparent"], "-")
+	if len(parts) == 4 {
+		return parts[1]
+	}
+	return ""
 }
 
 func messageText(msg *a2a.Message) string {

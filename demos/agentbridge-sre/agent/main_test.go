@@ -29,8 +29,9 @@ func TestDemoDecisionContextArmsOnlyTheBlockAction(t *testing.T) {
 	if err != nil {
 		t.Fatalf("allow context: %v", err)
 	}
-	if metadata, _ := slimrpc.MetadataFromContext(allow); metadata["traceparent"] != "" {
-		t.Fatalf("allow traceparent = %q", metadata["traceparent"])
+	allowMetadata, _ := slimrpc.MetadataFromContext(allow)
+	if !validTraceparent(allowMetadata["traceparent"]) {
+		t.Fatalf("allow traceparent = %q, want valid traceparent", allowMetadata["traceparent"])
 	}
 	block, err := demoDecisionContext(context.Background(), "block", fixture.Client(), fixture.URL)
 	if err != nil {
@@ -43,6 +44,11 @@ func TestDemoDecisionContextArmsOnlyTheBlockAction(t *testing.T) {
 	if requests != 1 {
 		t.Fatalf("fixture requests = %d, want 1", requests)
 	}
+}
+
+func validTraceparent(value string) bool {
+	parts := strings.Split(value, "-")
+	return len(parts) == 4 && parts[0] == "00" && len(parts[1]) == 32 && len(parts[2]) == 16 && parts[3] == "01"
 }
 
 func TestDemoDecisionContextFailsClosedWhenFixtureIsUnavailable(t *testing.T) {

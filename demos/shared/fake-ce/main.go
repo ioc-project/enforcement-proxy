@@ -62,6 +62,7 @@ func newCognitionEngineServer(decisions *decisionRegistry) *cognitionEngineServe
 
 func (s *cognitionEngineServer) Evaluate(_ context.Context, request *cev1.EvaluateRequest) (*cev1.EvaluateResponse, error) {
 	if s.decisions.isBlocked(request.TraceId) {
+		log.Printf("flow component=fake-ce event=evaluate trace_id=%s outcome=DENY fixture=true", request.TraceId)
 		return &cev1.EvaluateResponse{
 			Outcome:      cev1.Decision_DECISION_DENY,
 			DenialReason: cev1.DenialReason_DENIAL_REASON_DEVIATES_FROM_INTENT,
@@ -76,6 +77,7 @@ func (s *cognitionEngineServer) Evaluate(_ context.Context, request *cev1.Evalua
 		}, nil
 	}
 
+	log.Printf("flow component=fake-ce event=evaluate trace_id=%s outcome=ALLOW fixture=true", request.TraceId)
 	return &cev1.EvaluateResponse{
 		Outcome: cev1.Decision_DECISION_ALLOW,
 		ChecksRun: []*cev1.CheckResult{{

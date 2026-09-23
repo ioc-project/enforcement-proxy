@@ -82,6 +82,21 @@ make demo-sre-verify
 Open <http://localhost:18090>. The audit API is also available directly at
 <http://localhost:18082/v1/audit-records>.
 
+To follow one request through the terminal, use the composed service logs:
+
+```sh
+docker compose \
+  --env-file ../ioc-scale-cf-deployment/.env \
+  --env-file demos/agentbridge-sre/.env \
+  --project-directory ../ioc-scale-cf-deployment \
+  -f ../ioc-scale-cf-deployment/docker-compose.yml \
+  -f demos/agentbridge-sre/compose.yaml \
+  logs -f --timestamps demo-triage-api demo-agentbridge ioc-scale-cfn-svc demo-fake-ce demo-remediation
+```
+
+The `flow` log entries share the same `trace_id`, making the sequence visible as
+`triage → AgentBridge → CFN → Fake CE → CFN → AgentBridge → remediation/triage`.
+
 Reset immediately before presenting so the four beats finish with exactly
 three audit records. Reset is explicit and never happens as a side effect of
 `up`.

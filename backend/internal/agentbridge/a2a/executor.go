@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"iter"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/a2aproject/a2a-go/v2/a2a"
@@ -87,6 +88,7 @@ func (e *Executor) Execute(parent context.Context, execution *a2asrv.ExecutorCon
 			yield(nil, fmt.Errorf("agentbridge: trace correlation is required"))
 			return
 		}
+		slog.Info("flow", "component", "agentbridge", "event", "received", "trace_id", traceID, "protocol", "a2a")
 		if execution.StoredTask == nil && !yield(a2a.NewSubmittedTask(execution, execution.Message), nil) {
 			return
 		}
@@ -97,6 +99,7 @@ func (e *Executor) Execute(parent context.Context, execution *a2asrv.ExecutorCon
 		metadata.Protocol, metadata.Route, metadata.ItemKind = "a2a", "SendMessage", "a2a.message"
 		metadata.Extra[cf.KeyItemKind] = cf.ItemKindL9Message
 		decision, err := e.Mediation.Mediate(ctx, mediation.Input{Metadata: metadata, TraceID: traceID, ContentType: "application/json", Body: body})
+		slog.Info("flow", "component", "agentbridge", "event", "decision", "trace_id", traceID, "action", strings.ToUpper(string(decision.Record.ReturnedDisposition)))
 		// Record once on every mediated path, including downstream transport errors.
 		// The journal is asynchronous; its failure must not change the disposition.
 		defer func() {
@@ -118,6 +121,7 @@ func (e *Executor) Execute(parent context.Context, execution *a2asrv.ExecutorCon
 			return
 		}
 		if !decision.Allow {
+			slog.Info("flow", "component", "agentbridge", "event", "blocked", "trace_id", traceID, "action", "BLOCK", "upstream", "NOT_CALLED")
 			fail("blocked by enforcement")
 			return
 		}
@@ -128,6 +132,7 @@ func (e *Executor) Execute(parent context.Context, execution *a2asrv.ExecutorCon
 			fail("request canceled before upstream invocation")
 			return
 		}
+		slog.Info("flow", "component", "agentbridge", "event", "forward", "trace_id", traceID, "action", "ALLOW", "upstream", e.Route.Destination)
 		result, err := e.Sender.SendMessage(ctx, &a2a.SendMessageRequest{Message: execution.Message, Config: &a2a.SendMessageConfig{ReturnImmediately: false}})
 		if err != nil {
 			fail("upstream request failed")
