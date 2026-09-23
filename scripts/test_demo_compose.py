@@ -62,6 +62,16 @@ class DemoComposeTest(unittest.TestCase):
                     self.assertEqual(fake_ce['environment']['ADVERTISED_GRPC_ADDRESS'], 'demo-fake-ce:18001')
                     self.assertEqual(fake_ce['environment']['GRPC_LISTEN_ADDRESS'], ':18001')
                     self.assertTrue(fake_ce['build']['secrets'])
+                    if demo == 'financial-assistant':
+                        self.assertIn('demo-credit-bureau-mcp', services)
+                        mcp = services['demo-credit-bureau-mcp']
+                        self.assertEqual(mcp['environment']['IOC_WORKLOAD_NAME'], 'credit-bureau-mcp')
+                        self.assertEqual(mcp['volumes'][0]['target'], '/run/ioc')
+                        gateway = services['demo-slim-observation-gateway']
+                        self.assertTrue(any(
+                            volume.get('target') == '/run/ioc/credit-bureau-mcp'
+                            for volume in gateway['volumes']
+                        ))
 
 
 if __name__ == '__main__':

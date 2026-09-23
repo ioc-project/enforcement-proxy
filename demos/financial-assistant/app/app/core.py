@@ -11,12 +11,15 @@ from ioc_slim_worker import current_traceparent
 LOAN_ADVISOR = "loan-advisor"
 CREDIT_AGENT = "credit-bureau-agent"
 FRAUD_AGENT = "fraud-agent"
+CREDIT_MCP = "credit-bureau-mcp"
 SPECIALIST_ROLES = {CREDIT_AGENT, FRAUD_AGENT}
 AGENT_ROLES = {LOAN_ADVISOR, *SPECIALIST_ROLES}
+ALL_ROLES = {LOAN_ADVISOR, *SPECIALIST_ROLES, CREDIT_MCP}
 APPLICATION_PATTERN = re.compile(r"\bAPP-[A-Za-z0-9-]+\b")
 
 LLMCaller = Callable[[str, str, str], Awaitable[str]]
 SpecialistCaller = Callable[[str, str, str], Awaitable[str]]
+MCPCaller = Callable[[str, str], Awaitable[str]]
 
 
 def chat_completions_url() -> str:
@@ -58,12 +61,30 @@ def application_id(message: str) -> str:
     return match.group(0) if match else "APP-DEMO-001"
 
 
+def specialist_prompt(role: str, message: str) -> str:
+    evidence = (
+        "identity: verified; device risk: low; application velocity: one application "
+        "in 90 days"
+    )
+    return f"Loan request: {message}\nAvailable evidence: {evidence}"
+
+
 async def run_advisor(message: str, request_id: str, llm_caller: LLMCaller, specialist_caller: SpecialistCaller) -> str:
     credit, fraud = await asyncio.gather(specialist_caller(CREDIT_AGENT, message, request_id), specialist_caller(FRAUD_AGENT, message, request_id))
     prompt = f"Application: {application_id(message)}\nOriginal request: {message}\n\nCredit specialist report:\n{credit}\n\nFraud specialist report:\n{fraud}"
     return await llm_caller(LOAN_ADVISOR, prompt, request_id)
 
 
-async def run_specialist(role: str, message: str, request_id: str, llm_caller: LLMCaller) -> str:
-    evidence = "identity: verified; device risk: low; application velocity: one application in 90 days"
-    return await llm_caller(role, f"Loan request: {message}\nAvailable evidence: {evidence}", request_id)
+async def run_specialist(
+    role: str,
+    message: str,
+    request_id: str,
+    llm_caller: LLMCaller,
+    mcp_caller: MCPCaller,
+) -> str:
+    if role == CREDIT_AGENT:
+        evidence = await mcp_caller(application_id(message), request_id)
+        prompt = f"Loan request: {message}\nAvailable MCP evidence: {evidence}"
+    else:
+        prompt = specialist_prompt(role, message)
+    return await llm_caller(role, prompt, request_id)

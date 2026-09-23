@@ -18,6 +18,14 @@ Browser chat (HTTP A2A)
   → financial-gateway-relay
   → Financial Assistant gateway
   → loan advisor + credit and fraud LLM workers
+
+The credit specialist also calls the internal MCP tool route:
+
+```text
+credit-bureau-agent
+  → MCP tools/call over the SHADi gateway
+  → credit-bureau-mcp
+```
 ```
 
 The adapter selects a configured demo route for the explicit beneficiary
@@ -26,10 +34,11 @@ point: it terminates the inbound SLIM A2A session, asks the real CFN API for a
 disposition, records audit evidence, and opens the outbound path only when CF
 allows it.
 
-`../shared/fake-ce/` is a deterministic gRPC CASA-shaped substitute used only for
-the OpenMic local exception while GATs are unavailable. It is not a claim of
-GAT support. MCP, MasLab, Envoy, sidecars and WASM are intentionally outside
-this agent/A2A demo.
+`../shared/fake-ce/` is a deterministic gRPC policy-engine substitute used only
+for the OpenMic local exception while GATs are unavailable. It is not a claim
+of GAT support. The browser ingress remains A2A; the credit evidence lookup is
+the native MCP-over-SLIM branch inside the Financial Assistant. MasLab, Envoy,
+sidecars and WASM remain outside this demo.
 
 ## Prerequisites
 
@@ -87,6 +96,8 @@ $25,000 auto loan over 48 months?
 ```
 
 The Fake CE allows the ordinary trace, so the message reaches the LLM workers.
+The credit-bureau agent obtains the application evidence through the
+`summarize_credit_file` MCP tool before producing its recommendation.
 The audit API is exposed at
 <http://localhost:18082/v1/audit-records>.
 
@@ -147,9 +158,10 @@ A recorded release run still needs allow/block/stopped-CF beats, independent
 upstream invocation counts and zero observed journal drops/failures. Audit
 `NOT_CALLED` alone is not independent evidence.
 
-Native MCP tools have a separate fixture gate: build `make integration-images`,
-then run `make demo-mcp-verify`. It exercises the current MCP adapter over isolated
-SLIM networks; it does not turn these A2A applications into MCP demos. Use
-`make integration-test` for the PostgreSQL, Envoy and MCP gates, including the
-composed Go/Wasm/controller journal path. Those gates disclose CF test doubles
-and do not establish production CF/CE or network MLS qualification.
+Native MCP ingress still has a separate fixture gate: build
+`make integration-images`, then run `make demo-mcp-verify`. The financial demo
+now exercises MCP internally, while that gate validates the standalone native
+MCP AgentBridge adapter over isolated SLIM networks. Use `make integration-test`
+for the PostgreSQL, Envoy and MCP gates, including the composed
+Go/Wasm/controller journal path. Those gates disclose CF test doubles and do
+not establish production CF/CE or network MLS qualification.

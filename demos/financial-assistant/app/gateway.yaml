@@ -33,6 +33,22 @@ workloads:
       version: 1.0.0
       inputModes: [text/plain]
       outputModes: [text/plain]
+  - name: credit-bureau-mcp
+    kind: mcp
+    slimIdentity: ioc/demo/credit-bureau-mcp
+    socket: /run/ioc/credit-bureau-mcp/gateway.sock
+    mcp:
+      serverName: Credit Bureau MCP
+      tools:
+        - name: summarize_credit_file
+          description: Summarize the credit approval posture for the loan advisor.
+          inputSchema:
+            type: object
+            properties:
+              application_id:
+                type: string
+                description: Loan application identifier
+                default: APP-7741
 
 routes:
   - source: loan-advisor
@@ -41,3 +57,6 @@ routes:
   - source: loan-advisor
     protocol: a2a
     destination: fraud-agent
+  - source: credit-bureau-agent
+    protocol: mcp
+    destination: credit-bureau-mcp

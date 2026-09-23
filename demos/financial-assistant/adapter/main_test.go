@@ -75,6 +75,46 @@ func TestDemoBlockPrompt(t *testing.T) {
 	}
 }
 
+func TestTraceIDFromTraceparent(t *testing.T) {
+	if got := traceIDFromTraceparent("00-0123456789abcdef0123456789abcdef-0123456789abcdef-01"); got != "0123456789abcdef0123456789abcdef" {
+		t.Fatalf("traceIDFromTraceparent() = %q", got)
+	}
+	if got := traceIDFromTraceparent("invalid"); got != "unknown" {
+		t.Fatalf("traceIDFromTraceparent(invalid) = %q", got)
+	}
+}
+
+func TestEnsureTraceparentAddsCorrelation(t *testing.T) {
+	ctx, err := ensureTraceparent(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	metadata, ok := slimrpc.MetadataFromContext(ctx)
+	if !ok {
+		t.Fatal("traceparent metadata was not attached")
+	}
+	if got := traceIDFromTraceparent(metadata["traceparent"]); len(got) != 32 || got == "unknown" {
+		t.Fatalf("generated traceparent = %q", metadata["traceparent"])
+	}
+}
+
+func TestServiceParamsFromContextPropagatesCorrelation(t *testing.T) {
+	ctx := slimrpc.WithMetadata(context.Background(), map[string]string{
+		"traceparent": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-01",
+		"tracestate":  "demo=financial",
+	})
+	params := serviceParamsFromContext(ctx)
+	if got := params["traceparent"]; len(got) != 1 || got[0] != "00-0123456789abcdef0123456789abcdef-0123456789abcdef-01" {
+		t.Fatalf("traceparent params = %#v", got)
+	}
+	if got := params["tracestate"]; len(got) != 1 || got[0] != "demo=financial" {
+		t.Fatalf("tracestate params = %#v", got)
+	}
+	if got := params["A2A-Version"]; len(got) != 1 || got[0] != "1.0" {
+		t.Fatalf("A2A-Version params = %#v", got)
+	}
+}
+
 func TestBlockedResult(t *testing.T) {
 	if !blockedResult(&a2a.Task{Status: a2a.TaskStatus{State: a2a.TaskStateFailed}}) {
 		t.Fatal("a failed AgentBridge task must be surfaced as a block to the chat")

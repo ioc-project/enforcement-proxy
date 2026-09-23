@@ -6,6 +6,7 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
 	"flag"
@@ -40,6 +41,61 @@ type forwarder struct {
 	sender        sender
 	fixtureURL    string
 	fixtureClient *http.Client
+	component     string
+}
+
+func traceIDFromTraceparent(traceparent string) string {
+	parts := strings.Split(strings.TrimSpace(traceparent), "-")
+	if len(parts) != 4 || len(parts[1]) != 32 || len(parts[2]) != 16 {
+		return "unknown"
+	}
+	if _, err := hex.DecodeString(parts[1] + parts[2]); err != nil {
+		return "unknown"
+	}
+	return parts[1]
+}
+
+func newTraceparent() (string, error) {
+	traceID := make([]byte, 16)
+	spanID := make([]byte, 8)
+	if _, err := rand.Read(traceID); err != nil {
+		return "", err
+	}
+	if _, err := rand.Read(spanID); err != nil {
+		return "", err
+	}
+	return "00-" + hex.EncodeToString(traceID) + "-" + hex.EncodeToString(spanID) + "-01", nil
+}
+
+func ensureTraceparent(ctx context.Context) (context.Context, error) {
+	metadata, _ := slimrpc.MetadataFromContext(ctx)
+	if traceIDFromTraceparent(metadata["traceparent"]) != "unknown" {
+		return ctx, nil
+	}
+	traceparent, err := newTraceparent()
+	if err != nil {
+		return nil, err
+	}
+	return slimrpc.WithMetadata(ctx, map[string]string{"traceparent": traceparent}), nil
+}
+
+func logFlow(component, event string, ctx context.Context, fields ...string) {
+	if component == "" {
+		component = "financial-adapter"
+	}
+	metadata, _ := slimrpc.MetadataFromContext(ctx)
+	message := fmt.Sprintf("flow component=%s event=%s trace_id=%s", component, event, traceIDFromTraceparent(metadata["traceparent"]))
+	for index := 0; index+1 < len(fields); index += 2 {
+		message += fmt.Sprintf(" %s=%s", fields[index], fields[index+1])
+	}
+	log.Print(message)
+}
+
+func (f forwarder) flowComponent() string {
+	if f.component != "" {
+		return f.component
+	}
+	return "financial-adapter"
 }
 
 func (f forwarder) Execute(ctx context.Context, exec *a2asrv.ExecutorContext) iter.Seq2[a2a.Event, error] {
@@ -56,18 +112,29 @@ func (f forwarder) Execute(ctx context.Context, exec *a2asrv.ExecutorContext) it
 		}
 		message := *exec.Message
 		message.Metadata = copyMetadata(exec.Message.Metadata)
+		var err error
+		ctx, err = ensureTraceparent(ctx)
+		if err != nil {
+			yield(nil, err)
+			return
+		}
+		logFlow(f.flowComponent(), "received", ctx, "protocol", "a2a")
 		if f.sender == nil {
+			logFlow(f.flowComponent(), "response", ctx, "outcome", "ERROR")
 			yield(nil, fmt.Errorf("demo route sender is not configured"))
 			return
 		}
 		if demoBlockPrompt(promptText(&message)) {
-			var err error
-			ctx, err = armDemoBlock(ctx, f.fixtureClient, f.fixtureURL)
-			if err != nil {
+			armedContext, armErr := armDemoBlock(ctx, f.fixtureClient, f.fixtureURL)
+			if armErr != nil {
+				logFlow(f.flowComponent(), "response", ctx, "outcome", "ERROR")
 				yield(a2a.NewStatusUpdateEvent(exec, a2a.TaskStateFailed, a2a.NewMessageForTask(a2a.MessageRoleAgent, exec, a2a.NewTextPart("demo decision fixture unavailable"))), nil)
 				return
 			}
+			ctx = armedContext
+			logFlow(f.flowComponent(), "fixture_armed", ctx, "action", "BLOCK")
 		}
+		logFlow(f.flowComponent(), "forward", ctx, "protocol", "a2a")
 		// The outer HTTP A2A handler may return its task immediately to the
 		// browser, but the relay must wait for the gateway's terminal task so it
 		// can carry the LLM artifact back across SLIM.
@@ -79,13 +146,16 @@ func (f forwarder) Execute(ctx context.Context, exec *a2asrv.ExecutorContext) it
 			},
 		})
 		if err != nil {
+			logFlow(f.flowComponent(), "response", ctx, "outcome", "BLOCKED")
 			yield(a2a.NewStatusUpdateEvent(exec, a2a.TaskStateFailed, a2a.NewMessageForTask(a2a.MessageRoleAgent, exec, a2a.NewTextPart("blocked by enforcement"))), nil)
 			return
 		}
 		if blockedResult(result) {
+			logFlow(f.flowComponent(), "response", ctx, "outcome", "BLOCKED")
 			yield(a2a.NewStatusUpdateEvent(exec, a2a.TaskStateFailed, a2a.NewMessageForTask(a2a.MessageRoleAgent, exec, a2a.NewTextPart("blocked by enforcement"))), nil)
 			return
 		}
+		logFlow(f.flowComponent(), "response", ctx, "outcome", "ALLOWED")
 		if text := resultText(result); text != "" && !yield(a2a.NewArtifactEvent(exec, a2a.NewTextPart(text)), nil) {
 			return
 		}
@@ -229,7 +299,7 @@ func run() error {
 	transport := a2aslimrpc.NewTransport(channel)
 	defer transport.Destroy() //nolint:errcheck
 
-	adapter := forwarder{sender: slimSender{transport: transport}, fixtureURL: env("DEMO_CE_FIXTURE_URL", "http://demo-fake-ce:18000"), fixtureClient: http.DefaultClient}
+	adapter := forwarder{sender: slimSender{transport: transport}, fixtureURL: env("DEMO_CE_FIXTURE_URL", "http://demo-fake-ce:18000"), fixtureClient: http.DefaultClient, component: "financial-adapter"}
 	card := &a2a.AgentCard{
 		Name: "Financial Assistant (AgentBridge demo)", Version: "1.0.0",
 		SupportedInterfaces: []*a2a.AgentInterface{a2a.NewAgentInterface(env("AGENT_PUBLIC_URL", "http://localhost:5173/agent/"), a2a.TransportProtocolJSONRPC)},
@@ -273,7 +343,7 @@ func runGatewayRelay() error {
 		return err
 	}
 	gateway := a2aclient.NewJSONRPCTransport(env("FINANCIAL_GATEWAY_URL", "http://demo-slim-observation-gateway:8082/"), nil)
-	executor := forwarder{sender: httpSender{transport: gateway}}
+	executor := forwarder{sender: httpSender{transport: gateway}, component: "financial-relay"}
 	server := slim.ServerNewWithConnection(app, name, &connection)
 	a2aslimrpc.NewHandler(a2asrv.NewHandler(executor)).RegisterWith(server)
 	log.Printf("Financial gateway relay ready as %s", name.String())
@@ -282,6 +352,17 @@ func runGatewayRelay() error {
 
 type httpSender struct{ transport a2aclient.Transport }
 
+func serviceParamsFromContext(ctx context.Context) a2aclient.ServiceParams {
+	params := a2aclient.ServiceParams{"A2A-Version": {"1.0"}}
+	metadata, _ := slimrpc.MetadataFromContext(ctx)
+	for _, key := range []string{"traceparent", "tracestate"} {
+		if value := strings.TrimSpace(metadata[key]); value != "" {
+			params[key] = []string{value}
+		}
+	}
+	return params
+}
+
 func (s httpSender) SendMessage(ctx context.Context, request *a2a.SendMessageRequest) (a2a.SendMessageResult, error) {
-	return s.transport.SendMessage(ctx, a2aclient.ServiceParams{"A2A-Version": {"1.0"}}, request)
+	return s.transport.SendMessage(ctx, serviceParamsFromContext(ctx), request)
 }

@@ -198,6 +198,7 @@ services:
       - demo-loan-socket:/run/ioc/loan-advisor
       - demo-credit-socket:/run/ioc/credit-bureau-agent
       - demo-fraud-socket:/run/ioc/fraud-agent
+      - demo-credit-mcp-socket:/run/ioc/credit-bureau-mcp
     networks:
       default:
         aliases: [slim-observation-gateway]
@@ -228,6 +229,18 @@ services:
       <<: *llm-worker-env
       IOC_WORKLOAD_NAME: credit-bureau-agent
     volumes: [demo-credit-socket:/run/ioc]
+
+  demo-credit-bureau-mcp:
+    container_name: ioc-scale-demo-financial-credit-bureau-mcp
+    image: ioc-financial-assistant-shadi-worker:dev
+    platform: ${DEMO_PLATFORM}
+    environment:
+      IOC_GATEWAY_SOCKET: /run/ioc/gateway.sock
+      IOC_WORKLOAD_NAME: credit-bureau-mcp
+    volumes: [demo-credit-mcp-socket:/run/ioc]
+    depends_on:
+      demo-slim-observation-gateway:
+        condition: service_started
 
   demo-fraud-agent:
     container_name: ioc-scale-demo-financial-fraud-agent
@@ -263,6 +276,7 @@ volumes:
   demo-gateway-spool:
   demo-loan-socket:
   demo-credit-socket:
+  demo-credit-mcp-socket:
   demo-fraud-socket:
 
 secrets:
