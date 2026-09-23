@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/generate_docs.py -->
 
-Export snapshot: **2026-09-22T14:53:09Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-09-23T10:17:25Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Records
@@ -45,6 +45,7 @@ This is local exported work state, not live remote state or runtime verification
 | [0034 — Demo profiles and permitted claims](decisions/0034-demo-profiles-and-permitted-claims.md) | Accepted |
 | [0035 — Delivery sequencing around proven adapters](decisions/0035-proposed-delivery-sequencing.md) | Accepted |
 | [0036 — CFN enforcement contract evolution](decisions/0036-cfn-enforcement-contract-v1.md) | Accepted |
+| [0037 — Istio is the first automatic Kubernetes injection substrate](decisions/0037-istio-is-the-first-automatic-kubernetes-injection-substrate.md) | Proposed |
 
 ## Pending Work
 
