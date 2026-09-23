@@ -13,6 +13,15 @@ class CIWorkflowTest(unittest.TestCase):
 
         self.assertIn("EXPOSE 8081 8082", dockerfile)
 
+    def test_composed_e2e_waits_for_postgres_tcp_readiness(self):
+        root = Path(__file__).parents[1]
+        script = (root / "scripts/integration/composed_envoy_e2e.py").read_text(encoding="utf-8")
+
+        self.assertIn(
+            'docker("exec", postgres, "pg_isready", "-h", "127.0.0.1"',
+            script,
+        )
+
     def test_ci_validates_internal_changes_and_publishes_only_from_main(self):
         root = Path(__file__).parents[1]
         workflow = (root / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
