@@ -2,16 +2,18 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/generate_docs.py -->
 
-Export snapshot: **2026-09-23T10:17:25Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-09-24T08:48:53Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Intent
 
 Working prototype and demo on **2026-12-15**. The accepted scope remains AgentBridge relay,
 Kubernetes/Envoy via explicit manifests: two flavors, allow/block and audit evidence under accepted
-ADR 0035. Supervisor and automatic injection are deferred without dates. Full trace export remains
-deferred; Envoy traceparent composition stays required by ADR 0030. October's integration profile
-is an intermediate demo. ADR 0033's CF content-input contract is still proposed.
+ADR 0035. Supervisor remains deferred without a date. ADR 0037 returns automatic injection to
+planned implementation after the validated explicit path and keeps it outside the December gate.
+Full trace export remains deferred; Envoy traceparent composition stays required by ADR 0030.
+October's integration profile is an intermediate demo. ADR 0033's CF content-input contract is
+still proposed.
 
 ## Generation Rules
 
@@ -27,7 +29,8 @@ also includes its explicitly selected delivery tasks. Use `assignee`, not the re
 | Current foundation | Shared Go/Envoy enforcement, controller audit and local Compose |
 | October integration demo | A2A/SLIM relay through real CF with disclosed deterministic CE; release evidence required |
 | December prototype | AgentBridge and Kubernetes/Envoy via explicit manifests, real CE enforcement at their specified coverage; KPI/venue proof |
-| Later / deferred | Supervisor, automatic injection, group/hosted SLIM, Cilium, SDK, full tracing and richer dispositions according to Beads |
+| Planned outside December | Automatic injection after the ADR 0037 phase-zero compatibility gate |
+| Later / deferred | Supervisor, group/hosted SLIM, Cilium, SDK, full tracing and richer dispositions according to Beads |
 
 ## Active Epics
 
@@ -58,8 +61,9 @@ tracked in `58t.2`; overall demo scope and M8 remain separate (`58t`, `58t.7`).
 The [team collaboration boundaries](team-assignments.md#agentbridge-collaboration-with-the-core-team)
 define the implementation lead, AGNTCY technical relationship, shared-core/security review and
 API/audit review. Current capacity is focused on AgentBridge and explicit manifests; supervisor
-and operator automation are deferred. Reintroducing supervisor requires a named adopter,
-validated implementation and explicit capacity/scope decision under ADR 0035.
+remains deferred, while operator automation is planned outside the December gate. Reintroducing
+supervisor requires a named adopter, validated implementation and explicit capacity/scope decision
+under ADR 0035.
 
 ## Planned (Unscheduled)
 

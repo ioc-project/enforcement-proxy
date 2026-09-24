@@ -1,7 +1,7 @@
 # 0037 — Istio is the first automatic Kubernetes injection substrate
 
-**Status:** Proposed — 2026-09-23. Tracked by `9xf.4`; implementation remains `9xf.2`.
-If accepted, this decision amends [0035](0035-proposed-delivery-sequencing.md) only by allowing
+**Status:** Accepted — 2026-09-24. Tracked by `9xf.4`; implementation remains `9xf.2`.
+This decision amends [0035](0035-proposed-delivery-sequencing.md) only by allowing
 automatic Kubernetes injection to re-enter as an independent workstream after the validated
 explicit deployment. It does not add injection to the December release gate or replace the
 explicit Helm path.
@@ -58,8 +58,8 @@ The patch is declarative and idempotent. It enables Istio injection with the pod
 installs the immutable Go filter through an init container and a shared volume, mounts the rendered
 `SidecarSpec` and journal client credentials into `istio-proxy`, and stamps a configuration hash so
 changes produce a normal Deployment rollout. The operator also creates the workload-scoped
-`EnvoyFilter` and `WasmPlugin`. Operator labels and annotations identify every field and resource
-it owns. A second reconciler must not manage the same workload.
+`EnvoyFilter`, `WasmPlugin` and workload-scoped `ProxyConfig`. Operator labels and annotations
+identify every field and resource it owns. A second reconciler must not manage the same workload.
 
 Istio versions, its Envoy build and the enforcement artifacts are pinned as one qualified set. The
 qualification must prove that the injected Envoy exposes `envoy.filters.http.golang`, loads the Go
@@ -72,18 +72,53 @@ assume that image is a valid Istio OCI Wasm artifact. Its release pipeline must 
 WasmPlugin-compatible OCI artifact or prove an equivalent supported packaging path before runtime
 qualification.
 
+### Peer binding is a phase-zero compatibility gate
+
+Operator implementation starts only after a pinned Istio and Envoy build passes a focused
+compatibility test with real Istio mTLS. For inbound and outbound requests, the Go filter must
+observe through Envoy `StreamInfo` the validated downstream certificate URI SAN and the resolved
+upstream cluster required by the existing `SidecarSpec`. The observed values must match the
+operator-owned source binding and destination route exactly. Forwarded identity headers, including
+`X-Forwarded-Client-Cert`, are not identity inputs.
+
+This gate also proves the Go shared-library ABI, Wasm loading and filter order in an injected pod.
+Failure stops `9xf.2`; it does not permit a header fallback or a different interception mechanism
+under this ADR. Selecting another mechanism requires amending or superseding this decision.
+
 ### The mediation configuration remains explicit
 
-Automatic injection does not make route configuration implicit. Each adopted MAS references a
-namespaced ConfigMap through the `ioc.cisco.com/sidecar-spec-config-map` annotation. The ConfigMap
-contains a valid `SidecarSpec` under `sidecar-spec.yaml`. The operator copies and renders that source
-into a per-workload ConfigMap; it does not derive paths, item kinds, peer identities or trust
-bindings from traffic.
+Automatic injection does not make route configuration implicit. Each adopted MAS names one
+mediation profile through the `ioc.cisco.com/mediation-profile` annotation. The name resolves only
+to a ConfigMap in the operator release namespace. The operator chart creates the profile catalog,
+and its RBAC grants writes only to the cluster administrators responsible for enforcement policy.
+A same-named ConfigMap in the MAS namespace has no effect. There is no namespace-wide default.
 
-The chart may provide a default ConfigMap reference for a namespace, but a missing, ambiguous or
-invalid reference stops reconciliation for that workload. The operator emits a Kubernetes Event
-and leaves the Deployment unchanged. It must not inject an Envoy that silently passes configured
-traffic because it lacks a valid route table.
+The profile contains one `<kubernetesWorkloadName>.sidecar-spec.yaml` entry per adopted workload,
+plus the existing journal client Secret name and expected writer URI SAN for that workload. The
+operator validates the complete `SidecarSpec`, including the MAS and agent IDs, path and item-kind
+routes, exact source URI SAN bindings and upstream cluster names. It copies the validated bytes
+unchanged into an operator-owned per-workload ConfigMap. There is no variable expansion or
+request-derived rendering. This protected profile catalog is the operator-owned mapping required
+by the enforcement contract.
+
+A missing, ambiguous or invalid profile stops reconciliation for that workload. The operator emits
+a Kubernetes Event, records a failed `MediationBinding` condition and leaves the Deployment
+unchanged. It must not inject an Envoy that silently passes configured traffic because it lacks a
+valid route table.
+
+The operator release also owns one non-secret runtime ConfigMap. Its chart values set the CF
+address and timeout, failure posture, mediated-body and audit-capture limits, redaction patterns,
+journal address, queue capacity, RPC timeout, TLS server name and authorized journal writer URI
+SANs. A workload-scoped Istio `ProxyConfig` injects those values into `istio-proxy` through its
+`environmentVariables` field. The operator mounts the per-workload `SidecarSpec`, the Go shared
+library and the referenced journal Secret with Istio's `sidecar.istio.io/userVolume` and
+`sidecar.istio.io/userVolumeMount` annotations. Those annotations are alpha APIs, so their exact
+behavior is part of the pinned-version qualification. Plaintext CF and journal modes are not
+exposed.
+
+The configuration hash covers the profile bytes, runtime configuration, immutable artifact
+references and referenced Secret resource versions. A change to any of them produces a normal
+Deployment rollout.
 
 The rendered filter chain preserves ADR 0030:
 
@@ -103,33 +138,55 @@ Injected filters call the configured CF enforcement endpoint and apply the retur
 engine. It does not select or call Cognition Engines.
 
 Injected filters append records to the existing controller journal over mTLS. The controller keeps
-the PostgreSQL-backed query API that exposes records across pods. The operator may provision or
-reference the controller Service and the required Secret names, but it does not embed the audit BFF,
-journal server or database client. This preserves the shared control-plane boundary from ADRs 0021
-and 0029 while satisfying `9xf.2`'s cluster-wide audit outcome.
+the PostgreSQL-backed query API that exposes records across pods. The operator references an
+existing controller Service and existing per-workload journal client Secrets. It never creates
+private keys, certificates, controller credentials or credential values. During reconciliation it
+requires `ca.crt`, `tls.crt` and `tls.key`, parses the client certificate, verifies its client-auth
+usage and exact URI SAN, and rejects a writer identity absent from the controller allowlist in the
+operator runtime configuration. Certificate issuance and rotation remain the deployment's PKI
+responsibility.
+
+The operator does not embed the audit BFF, journal server or database client. This preserves the
+shared control-plane boundary from ADRs 0021 and 0029 while satisfying `9xf.2`'s cluster-wide audit
+outcome.
 
 ### Reconciliation and failure behavior
 
-The operator reports a workload as adopted only after the replacement pods are ready, contain the
-injected proxy, expose the expected filter configuration, and can reach the journal endpoint. A
-patched Deployment or a running `istio-proxy` container alone does not prove mediation.
+The operator chart installs an `ioc.cisco.com/v1alpha1` `MediationBinding` CRD. The operator creates
+one binding per MAS application using a deterministic MAS-and-workload name. Its spec records the
+MAS UID, Deployment UID, profile name and configuration hash. Its status exposes
+`ProfileResolved`, `DeploymentPatched`, `ProxyReady`, `JournalReachable` and `Qualified`
+conditions, with `observedGeneration`, reason and message fields. The binding is not owned by the
+MAS through Kubernetes garbage collection, so deleting the MAS cannot erase the adoption record.
+
+The operator reports a workload as adopted only when `Qualified=True`: the replacement pods are
+ready, contain the injected proxy, expose the expected filter configuration and can reach the
+journal endpoint. A patched Deployment or a running `istio-proxy` container alone does not prove
+mediation. Kubernetes Events describe transitions, and fixed-label counters report failures by
+reason; metrics must not contain MAS, workload or namespace names.
 
 Configuration, artifact, selector, secret, Istio-API and ABI failures leave the MAS unqualified and
-produce Events and metrics. The operator does not claim coverage for those workloads. Existing pods
-may continue to serve during a Deployment rollout, so initial adoption does not establish a
-zero-gap cutover or full non-bypassability. A later rollout strategy or admission gate may strengthen
-that property after separate threat-model and availability work.
+set `Qualified=False` on the binding. The operator does not claim coverage for those workloads.
+Existing pods may continue to serve during a Deployment rollout, so initial adoption does not
+establish a zero-gap cutover or full non-bypassability. A later rollout strategy or admission gate
+may strengthen that property after separate threat-model and availability work.
 
-The first implementation does not remove mediation automatically when a MAS or its binding
-disappears. Automatic removal could turn a configuration error into a silent bypass. De-adoption
-requires an explicit operator action and remains a separate lifecycle decision.
+The first implementation does not remove mediation automatically when a MAS or its profile
+disappears. It retains the binding with `Qualified=False` and an `Orphaned` reason. De-adoption
+requires an administrator to set `ioc.cisco.com/de-adopt` on the binding to its current
+configuration hash. The operator rejects a stale or missing hash, removes only fields and resources
+recorded as operator-owned, rolls the Deployment, and records `DeAdopted=True` after the replacement
+pods are ready. A binding finalizer prevents deletion from bypassing this handshake.
 
 ### Release and packaging relationship
 
 The explicit `ioc-enforcement-proxy` chart remains supported and remains the December Kubernetes
-release path under ADR 0035. The automatic path is opt-in and packaged separately or behind a
-disabled operator section so installing the explicit chart cannot acquire cluster-wide RBAC or
-mutate workloads by default.
+release path under ADR 0035. The automatic path is packaged in a separate, opt-in
+`ioc-enforcement-operator` chart. That chart installs the operator, `MediationBinding` CRD,
+least-privilege RBAC and its profile and runtime ConfigMaps. It does not install Istio, the explicit
+proxy Deployment, the controller, PostgreSQL, a certificate issuer or credential values. Its
+required values reference a pre-installed compatible Istio control plane, an existing controller
+Service and existing Secrets.
 
 Accepting this ADR moves `9xf.2` from deferred to planned implementation. It does not make `9xf.2`
 a prerequisite of `58t.7`, change the 2026-12-15 scope, or claim that automatic injection has been
@@ -137,18 +194,26 @@ implemented or validated.
 
 ## Validation gates
 
-Implementation evidence must include all of the following before `9xf.2` closes:
+The phase-zero peer-binding and ABI gate must pass before operator implementation begins. Complete
+implementation evidence must then include all of the following before `9xf.2` closes:
 
-- unit tests for MAS-to-Deployment resolution, owned-field patching, idempotence, conflicts and
-  invalid `SidecarSpec` references;
+- unit tests for MAS-to-Deployment resolution, protected-profile lookup, exact `SidecarSpec`
+  copying, runtime configuration, Secret and certificate validation, owned-field patching,
+  idempotence, conflicts and invalid references;
 - rendered Helm validation for service accounts, least-privilege RBAC, Istio resources, immutable
-  images, Secrets by reference and operator-disabled defaults;
+  images, Secrets by reference, the separate chart boundary and absence of a default mediation
+  profile;
 - a clean Minikube installation with a pinned Istio version and a test-owned MAS contract surface;
+- real Istio-mTLS proof that inbound and outbound filters observe the expected downstream URI SAN
+  and resolved upstream cluster through `StreamInfo`, without using forwarded identity headers;
 - proof that applying the MAS and its mediation configuration rolls an otherwise unchanged
-  application Deployment to pods containing the qualified Envoy composition;
+  application Deployment to pods containing the qualified Envoy composition and complete runtime
+  configuration;
 - independent upstream assertions for allow, explicit block and fail-closed CF failure;
 - one expected final controller audit record per request, with no duplicates or observed journal
-  drops in the controlled run; and
+  drops in the controlled run;
+- `MediationBinding` condition transitions for success and each failed prerequisite, plus a
+  hash-authorized de-adoption test; and
 - recorded visibility boundaries, versions and commands.
 
 The test-owned MAS surface is validation input. The production chart does not install an example
@@ -182,6 +247,8 @@ the explicit coverage boundary and allow request data to influence operator-owne
   and explicit mediation configuration as deployment data.
 - The new operator has cluster-level watch and Deployment-patch privileges. Its chart must scope
   writable resources as tightly as Kubernetes permits and keep mutation disabled by default.
+- The separate operator chart adds the `MediationBinding` API and depends on administrator-owned
+  profiles, pre-existing workload certificates, a controller and a compatible Istio installation.
 - The explicit route table remains reviewable, deterministic and consistent with the proven
   `9xf.3` data plane.
 - This decision establishes an initial injection mechanism. It does not establish opaque TLS

@@ -69,7 +69,8 @@ def render(root=ROOT):
         f"## Summary\n\n{len(active)} active, {len(blocked)} blocked, "
         f"{sum(x['status'] == 'deferred' for x in issues)} deferred and "
         f"{sum(x['status'] == 'closed' for x in issues)} closed records.\n\n"
-        "Accepted ADR 0035 sets December 15 delivery to AgentBridge and Kubernetes/Envoy via explicit manifests; supervisor and automatic injection are deferred. "
+        "Accepted ADR 0035 sets December 15 delivery to AgentBridge and Kubernetes/Envoy via explicit manifests; supervisor remains deferred. "
+        "Accepted ADR 0037 returns automatic injection to planned work after the explicit path and keeps it outside the December gate. "
         "Implementation and validation evidence live in [architecture](architecture.md#progress-against-architecture). "
         "Content-aware enforcement requires the unresolved CF item/input agreement; basic adapter development can continue. "
         "See [team assignments](team-assignments.md#agentbridge-collaboration-with-the-core-team) "
@@ -90,9 +91,11 @@ def render(root=ROOT):
 
 Working prototype and demo on **2026-12-15**. The accepted scope remains AgentBridge relay,
 Kubernetes/Envoy via explicit manifests: two flavors, allow/block and audit evidence under accepted
-ADR 0035. Supervisor and automatic injection are deferred without dates. Full trace export remains
-deferred; Envoy traceparent composition stays required by ADR 0030. October's integration profile
-is an intermediate demo. ADR 0033's CF content-input contract is still proposed.
+ADR 0035. Supervisor remains deferred without a date. ADR 0037 returns automatic injection to
+planned implementation after the validated explicit path and keeps it outside the December gate.
+Full trace export remains deferred; Envoy traceparent composition stays required by ADR 0030.
+October's integration profile is an intermediate demo. ADR 0033's CF content-input contract is
+still proposed.
 
 ## Generation Rules
 
@@ -108,7 +111,8 @@ also includes its explicitly selected delivery tasks. Use `assignee`, not the re
 | Current foundation | Shared Go/Envoy enforcement, controller audit and local Compose |
 | October integration demo | A2A/SLIM relay through real CF with disclosed deterministic CE; release evidence required |
 | December prototype | AgentBridge and Kubernetes/Envoy via explicit manifests, real CE enforcement at their specified coverage; KPI/venue proof |
-| Later / deferred | Supervisor, automatic injection, group/hosted SLIM, Cilium, SDK, full tracing and richer dispositions according to Beads |
+| Planned outside December | Automatic injection after the ADR 0037 phase-zero compatibility gate |
+| Later / deferred | Supervisor, group/hosted SLIM, Cilium, SDK, full tracing and richer dispositions according to Beads |
 
 ## Active Epics
 
@@ -122,8 +126,9 @@ tracked in `58t.2`; overall demo scope and M8 remain separate (`58t`, `58t.7`).
 The [team collaboration boundaries](team-assignments.md#agentbridge-collaboration-with-the-core-team)
 define the implementation lead, AGNTCY technical relationship, shared-core/security review and
 API/audit review. Current capacity is focused on AgentBridge and explicit manifests; supervisor
-and operator automation are deferred. Reintroducing supervisor requires a named adopter,
-validated implementation and explicit capacity/scope decision under ADR 0035.
+remains deferred, while operator automation is planned outside the December gate. Reintroducing
+supervisor requires a named adopter, validated implementation and explicit capacity/scope decision
+under ADR 0035.
 """
     out["roadmap.md"] += "\n## Planned (Unscheduled)\n\n" + issue_table([x for x in epics if x["status"] == "deferred" or (x["status"] != "closed" and not x.get("due_at"))])
     out["roadmap.md"] += """
