@@ -168,12 +168,6 @@ Deferred. This would remove the Istio dependency but would make this project own
 certificates, pod mutation ordering, traffic redirection, proxy bootstrap and upgrade compatibility.
 That is a larger security and operations surface than `9xf.2` needs for its first implementation.
 
-### Use Cilium's node-local Envoy
-
-Rejected for `9xf.2`. Cilium is a separate flavor under ADR 0007 and the `edg` epic. A node-local
-Envoy does not satisfy the per-workload sidecar-injection decision, and its ability to host this Go
-filter, Wasm module and audit path remains unproven.
-
 ### Infer a complete route table from `MultiAgentSystem`
 
 Rejected. The resource does not provide all identities, paths, item kinds, trust bindings and
