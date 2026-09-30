@@ -135,7 +135,7 @@ func newHandlerWithRegistration(registered *atomic.Bool, decisions *decisionRegi
 }
 
 func register(ctx context.Context, cfnURL, grpcAddress string) error {
-	body, _ := json.Marshal(map[string]any{"ce_type": "CASA", "base_url": grpcAddress, "endpoint": "ioc.ce.v1.CognitionEngine", "mas_auto_associate": true})
+	body, _ := json.Marshal(map[string]any{"name": "demo-fake-ce", "version": "demo", "ce_type": "CASA", "base_url": grpcAddress, "endpoint": "ioc.ce.v1.CognitionEngine", "mas_auto_associate": true})
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(cfnURL, "/")+"/api/cognition-engine", bytes.NewReader(body))
 	if err != nil {
 		return err

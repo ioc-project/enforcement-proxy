@@ -27,6 +27,15 @@ compose() {
       -f "$cfn_deployment_root/docker-compose.yml" -f "$demo_root/compose.yaml" "$@"
 }
 
+ensure_cfn_audit_database() {
+  compose up -d --wait ioc-scale-db
+  compose exec -T ioc-scale-db sh -ec '
+    if ! psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "SELECT 1 FROM pg_database WHERE datname = '\''cfn_audit'\''" | grep -q 1; then
+      psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "CREATE DATABASE cfn_audit"
+    fi
+  '
+}
+
 build_shared_runtime() {
   test -n "${GITHUB_TOKEN:-}" || { echo "export GITHUB_TOKEN with read access to the private CF module" >&2; exit 2; }
   docker build --platform "$demo_platform" -t ioc-scale-cfn-svc:demo "$cfn_source_root"
@@ -61,6 +70,7 @@ case "$action" in
   up)
     build_shared_runtime
     if [ "$demo" = financial ]; then build_financial_runtime; else build_sre_runtime; fi
+    ensure_cfn_audit_database
     # A new SLIM node invalidates existing in-memory SLIM connections. Recreate
     # participants on each demo run so repeatable allow/block flows do not use
     # stale channels from a previous stack.

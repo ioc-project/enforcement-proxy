@@ -181,6 +181,55 @@ class DevCommandsTest(unittest.TestCase):
         self.assertIn('up)\n    build_shared_runtime', script)
         self.assertIn("compose up --no-build --wait --force-recreate", script)
 
+    def test_demo_launcher_creates_cfn_audit_database_before_starting_cfn(self):
+        root = Path(__file__).parents[1]
+        script = root / "scripts" / "demo.sh"
+
+        with tempfile.TemporaryDirectory() as directory:
+            fixture = Path(directory)
+            cfn_deployment = fixture / "ioc-scale-cf-deployment"
+            cfn_source = fixture / "ioc-scale-cfn-svc"
+            slim = fixture / "ioc-scaling-enforcement-proxy-slimshadi"
+            fake_bin = fixture / "bin"
+            docker_log = fixture / "docker.log"
+            for path in (cfn_deployment, cfn_source, slim, fake_bin):
+                path.mkdir()
+            (cfn_deployment / ".env").write_text("", encoding="utf-8")
+            (cfn_deployment / "docker-compose.yml").write_text("services: {}\n", encoding="utf-8")
+            demo_env = fixture / "demo.env"
+            demo_env.write_text("DEMO_PLATFORM=linux/arm64\n", encoding="utf-8")
+            fake_docker = fake_bin / "docker"
+            fake_docker.write_text(
+                '#!/bin/sh\nprintf "%s\\n" "$*" >> "$DEMO_DOCKER_LOG"\n',
+                encoding="utf-8",
+            )
+            fake_docker.chmod(0o755)
+            env = os.environ | {
+                "PATH": f"{fake_bin}:{os.environ['PATH']}",
+                "DEMO_CFN_DEPLOYMENT_ROOT": str(cfn_deployment),
+                "DEMO_CFN_SOURCE_ROOT": str(cfn_source),
+                "DEMO_SLIM_ROOT": str(slim),
+                "DEMO_ENV_FILE": str(demo_env),
+                "DEMO_DOCKER_LOG": str(docker_log),
+                "GITHUB_TOKEN": "fixture-token",
+            }
+
+            result = subprocess.run(
+                ["bash", str(script), "sre", "up"],
+                cwd=root,
+                env=env,
+                text=True,
+                capture_output=True,
+            )
+            docker_calls = docker_log.read_text(encoding="utf-8").splitlines()
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        database_start = next(i for i, call in enumerate(docker_calls) if call.endswith("up -d --wait ioc-scale-db"))
+        database_create = next(i for i, call in enumerate(docker_calls) if "CREATE DATABASE cfn_audit" in call)
+        demo_start = next(i for i, call in enumerate(docker_calls) if call.endswith("up --no-build --wait --force-recreate"))
+        self.assertLess(database_start, database_create)
+        self.assertLess(database_create, demo_start)
+
     def test_all_demos_require_the_slimshadi_checkout(self):
         root = Path(__file__).parents[1]
         script = root / "scripts" / "demo.sh"
