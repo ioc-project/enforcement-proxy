@@ -137,12 +137,18 @@ func TestRegisterPublishesTheGRPCEndpoint(t *testing.T) {
 		if err := json.NewDecoder(r.Body).Decode(&received); err != nil {
 			t.Fatalf("decode registration: %v", err)
 		}
+		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(`{"ce_id":"fake-ce-123"}`))
 	}))
 	defer cfn.Close()
 
-	if err := register(context.Background(), cfn.URL, "demo-fake-ce:18001"); err != nil {
+	ceID, err := register(context.Background(), cfn.URL, "demo-fake-ce:18001")
+	if err != nil {
 		t.Fatalf("register: %v", err)
+	}
+	if ceID != "fake-ce-123" {
+		t.Fatalf("CE ID = %q, want fake-ce-123", ceID)
 	}
 	if received["base_url"] != "demo-fake-ce:18001" {
 		t.Fatalf("base_url = %v, want demo-fake-ce:18001", received["base_url"])
@@ -155,5 +161,41 @@ func TestRegisterPublishesTheGRPCEndpoint(t *testing.T) {
 	}
 	if received["version"] != "demo" {
 		t.Fatalf("version = %v, want demo", received["version"])
+	}
+}
+
+func TestRegisterReusesExistingCEID(t *testing.T) {
+	cfn := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusConflict)
+		_, _ = w.Write([]byte(`{"detail":{"error":"already exists","existing_ce_id":"fake-ce-existing"}}`))
+	}))
+	defer cfn.Close()
+
+	ceID, err := register(context.Background(), cfn.URL, "demo-fake-ce:18001")
+	if err != nil {
+		t.Fatalf("register existing CE: %v", err)
+	}
+	if ceID != "fake-ce-existing" {
+		t.Fatalf("CE ID = %q, want fake-ce-existing", ceID)
+	}
+}
+
+func TestHeartbeatUsesRegisteredCEID(t *testing.T) {
+	var heartbeatPath string
+	cfn := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPut {
+			t.Fatalf("method = %q, want PUT", r.Method)
+		}
+		heartbeatPath = r.URL.Path
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer cfn.Close()
+
+	if err := heartbeat(context.Background(), cfn.URL, "fake-ce-123"); err != nil {
+		t.Fatalf("heartbeat: %v", err)
+	}
+	if heartbeatPath != "/api/cognition-engine/fake-ce-123/heartbeat" {
+		t.Fatalf("heartbeat path = %q", heartbeatPath)
 	}
 }

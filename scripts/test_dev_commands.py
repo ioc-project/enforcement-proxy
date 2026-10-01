@@ -180,6 +180,7 @@ class DevCommandsTest(unittest.TestCase):
         self.assertNotIn("compose --parallel 1 build", script)
         self.assertIn('up)\n    build_shared_runtime', script)
         self.assertIn("compose up --no-build --wait --force-recreate", script)
+        self.assertIn("compose restart ioc-scale-cfn-svc", script)
 
     def test_demo_launcher_creates_cfn_audit_database_before_starting_cfn(self):
         root = Path(__file__).parents[1]

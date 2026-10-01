@@ -75,6 +75,12 @@ case "$action" in
     # participants on each demo run so repeatable allow/block flows do not use
     # stale channels from a previous stack.
     compose up --no-build --wait --force-recreate
+    # The CFN snapshots its workspace list at startup. The bootstrap associates
+    # the Default Workspace only after the CFN has registered, so reload it once
+    # before the AgentBridge begins accepting requests.
+    compose restart ioc-scale-cfn-svc
+    compose up -d --wait --no-deps ioc-scale-cfn-svc
+    compose restart demo-agentbridge
     ;;
   verify)
     if [ "$demo" = financial ]; then

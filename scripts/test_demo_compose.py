@@ -15,7 +15,7 @@ class DemoComposeTest(unittest.TestCase):
             base = Path(directory) / 'base.yaml'
             base.write_text('services:\n' + ''.join(
                 f'  {name}:\n    image: fixture\n    healthcheck:\n      test: [CMD, "true"]\n'
-                for name in ('ioc-scale-cfn-svc', 'ioc-scale-cf-mgmt-svc', 'ioc-scale-cf-cognition-engine')))
+                for name in ('ioc-scale-cfn-svc', 'ioc-scale-cf-mgmt-svc', 'ioc-scale-cf-cognition-engine', 'ioc-scale-cf-demo-ce')))
             for demo, source, destination in (
                 ('agentbridge-sre', 'demo-triage-api', 'demo-remediation'),
                 ('financial-assistant', 'financial-a2a-adapter', 'financial-gateway-relay'),
@@ -33,10 +33,11 @@ class DemoComposeTest(unittest.TestCase):
                     model = json.loads(result.stdout)
                     services = model['services']
                     self.assertNotIn('ioc-scale-cf-cognition-engine', services)
+                    self.assertNotIn('ioc-scale-cf-demo-ce', services)
                     self.assertEqual(services['ioc-scale-cfn-svc']['image'], 'ioc-scale-cfn-svc:demo')
                     self.assertEqual(services['ioc-scale-cfn-svc']['pull_policy'], 'never')
                     self.assertEqual(services['ioc-scale-cfn-svc']['platform'], 'linux/arm64')
-                    self.assertEqual(set(services['demo-bootstrap']['environment']), {'MGMT_URL'})
+                    self.assertEqual(set(services['demo-bootstrap']['environment']), {'MGMT_URL', 'CFN_NAME'})
                     self.assertEqual(set(services[source]['networks']), {'demo-slim'})
                     self.assertEqual(set(services[destination]['networks']), {'demo-slim'})
                     self.assertEqual(set(services['demo-slim']['networks']), {'demo-slim'})

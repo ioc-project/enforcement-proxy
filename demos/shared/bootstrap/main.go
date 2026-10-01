@@ -51,22 +51,73 @@ func (c managementClient) postJSON(path string, value, target any) error {
 	}
 	return json.NewDecoder(response.Body).Decode(target)
 }
+func (c managementClient) putJSON(path string, value any) error {
+	body, err := json.Marshal(value)
+	if err != nil {
+		return err
+	}
+	request, err := http.NewRequest(http.MethodPut, c.baseURL+path, bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	request.Header.Set("Content-Type", "application/json")
+	response, err := c.client.Do(request)
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		data, _ := io.ReadAll(io.LimitReader(response.Body, 1024))
+		return fmt.Errorf("PUT %s: %d: %s", path, response.StatusCode, string(data))
+	}
+	return nil
+}
 func (c managementClient) ensureMAS() (string, string, error) {
 	var workspaces struct {
-		Workspaces []struct{ ID, Name string } `json:"workspaces"`
+		Workspaces []struct {
+			ID, Name string
+			CFNID    string `json:"cfn_id"`
+		} `json:"workspaces"`
 	}
 	if err := c.getJSON("/api/workspaces", &workspaces); err != nil {
 		return "", "", err
 	}
-	workspaceID := ""
+	workspaceID, workspaceCFNID := "", ""
 	for _, workspace := range workspaces.Workspaces {
 		if workspace.Name == "Default Workspace" {
 			workspaceID = workspace.ID
+			workspaceCFNID = workspace.CFNID
 			break
 		}
 	}
 	if workspaceID == "" {
 		return "", "", fmt.Errorf("Default Workspace not found")
+	}
+	var nodes struct {
+		Nodes []struct {
+			ID, Name, Status string
+		} `json:"nodes"`
+	}
+	if err := c.getJSON("/api/cognition-fabric-nodes", &nodes); err != nil {
+		return "", "", err
+	}
+	cfnName := os.Getenv("CFN_NAME")
+	cfnID := ""
+	for _, node := range nodes.Nodes {
+		if node.Status == "online" && (cfnName == "" || node.Name == cfnName) {
+			if cfnID != "" {
+				return "", "", fmt.Errorf("multiple online CFNs match %q", cfnName)
+			}
+			cfnID = node.ID
+		}
+	}
+	if cfnID == "" {
+		return "", "", fmt.Errorf("no online CFN matches %q", cfnName)
+	}
+	if workspaceCFNID != cfnID {
+		if err := c.putJSON("/api/workspaces/"+workspaceID, map[string]string{"cfn_id": cfnID}); err != nil {
+			return "", "", err
+		}
 	}
 	var systems struct {
 		Systems []struct{ ID, Name string } `json:"systems"`

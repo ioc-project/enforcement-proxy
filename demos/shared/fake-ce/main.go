@@ -134,13 +134,53 @@ func newHandlerWithRegistration(registered *atomic.Bool, decisions *decisionRegi
 	return mux
 }
 
-func register(ctx context.Context, cfnURL, grpcAddress string) error {
+func register(ctx context.Context, cfnURL, grpcAddress string) (string, error) {
 	body, _ := json.Marshal(map[string]any{"name": "demo-fake-ce", "version": "demo", "ce_type": "CASA", "base_url": grpcAddress, "endpoint": "ioc.ce.v1.CognitionEngine", "mas_auto_associate": true})
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(cfnURL, "/")+"/api/cognition-engine", bytes.NewReader(body))
 	if err != nil {
-		return err
+		return "", err
 	}
 	request.Header.Set("Content-Type", "application/json")
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		return "", err
+	}
+	defer response.Body.Close()
+	if response.StatusCode == http.StatusConflict {
+		var conflict struct {
+			Detail struct {
+				ExistingCEID string `json:"existing_ce_id"`
+			} `json:"detail"`
+		}
+		if err := json.NewDecoder(response.Body).Decode(&conflict); err != nil {
+			return "", fmt.Errorf("decode existing CFN registration: %w", err)
+		}
+		if conflict.Detail.ExistingCEID == "" {
+			return "", fmt.Errorf("CFN registration conflict returned no existing_ce_id")
+		}
+		return conflict.Detail.ExistingCEID, nil
+	}
+	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		data, _ := io.ReadAll(io.LimitReader(response.Body, 1024))
+		return "", fmt.Errorf("CFN registration returned %d: %s", response.StatusCode, strings.TrimSpace(string(data)))
+	}
+	var registered struct {
+		CEID string `json:"ce_id"`
+	}
+	if err := json.NewDecoder(response.Body).Decode(&registered); err != nil {
+		return "", fmt.Errorf("decode CFN registration: %w", err)
+	}
+	if registered.CEID == "" {
+		return "", fmt.Errorf("CFN registration returned no ce_id")
+	}
+	return registered.CEID, nil
+}
+
+func heartbeat(ctx context.Context, cfnURL, ceID string) error {
+	request, err := http.NewRequestWithContext(ctx, http.MethodPut, strings.TrimRight(cfnURL, "/")+"/api/cognition-engine/"+ceID+"/heartbeat", nil)
+	if err != nil {
+		return err
+	}
 	response, err := http.DefaultClient.Do(request)
 	if err != nil {
 		return err
@@ -148,7 +188,7 @@ func register(ctx context.Context, cfnURL, grpcAddress string) error {
 	defer response.Body.Close()
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		data, _ := io.ReadAll(io.LimitReader(response.Body, 1024))
-		return fmt.Errorf("CFN registration returned %d: %s", response.StatusCode, strings.TrimSpace(string(data)))
+		return fmt.Errorf("CFN heartbeat returned %d: %s", response.StatusCode, strings.TrimSpace(string(data)))
 	}
 	return nil
 }
@@ -183,14 +223,26 @@ func main() {
 	go func() {
 		for {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			err := register(ctx, cfnURL, grpcAddress)
+			ceID, err := register(ctx, cfnURL, grpcAddress)
 			cancel()
 			if err == nil {
-				registered.Store(true)
-				log.Printf("registered Fake CE at %s", grpcAddress)
-				return
+				ctx, cancel = context.WithTimeout(context.Background(), 5*time.Second)
+				err = heartbeat(ctx, cfnURL, ceID)
+				cancel()
 			}
-			log.Printf("Fake CE registration pending: %v", err)
+			if err == nil {
+				registered.Store(true)
+				log.Printf("registered Fake CE at %s with ce_id=%s", grpcAddress, ceID)
+				for range time.Tick(5 * time.Second) {
+					ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+					err := heartbeat(ctx, cfnURL, ceID)
+					cancel()
+					if err != nil {
+						log.Printf("Fake CE heartbeat failed: %v", err)
+					}
+				}
+			}
+			log.Printf("Fake CE registration or heartbeat pending: %v", err)
 			time.Sleep(2 * time.Second)
 		}
 	}()
