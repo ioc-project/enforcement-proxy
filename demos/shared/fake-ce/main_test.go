@@ -150,4 +150,10 @@ func TestRegisterPublishesTheGRPCEndpoint(t *testing.T) {
 	if received["endpoint"] != "ioc.ce.v1.CognitionEngine" {
 		t.Fatalf("endpoint = %v, want ioc.ce.v1.CognitionEngine", received["endpoint"])
 	}
+	if received["name"] != "demo-fake-ce" {
+		t.Fatalf("name = %v, want demo-fake-ce", received["name"])
+	}
+	if received["version"] != "demo" {
+		t.Fatalf("version = %v, want demo", received["version"])
+	}
 }
