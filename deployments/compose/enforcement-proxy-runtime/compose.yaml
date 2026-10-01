@@ -48,6 +48,25 @@ services:
       - "127.0.0.1:${BFF_GRPC_PORT:-8081}:8081"
       - "127.0.0.1:${BFF_HTTP_PORT:-8082}:8082"
 
+  frontend:
+    container_name: enforcement-proxy-runtime-frontend
+    image: ${FRONTEND_IMAGE:-ioc-enforcement-proxy-ui:dev}
+    build:
+      context: ../../../frontend
+      dockerfile: ../deployments/docker/Dockerfile.enforcement-proxy-frontend
+    depends_on:
+      controller:
+        condition: service_started
+    environment:
+      PUBLIC_API_BASE_URL: http://127.0.0.1:${BFF_HTTP_PORT:-8082}
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-5175}:80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
   # One operator-configured A2A or MCP route; SLIM and CF run externally.
   agentbridge:
     profiles: [agentbridge]

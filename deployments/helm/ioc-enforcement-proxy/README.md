@@ -3,7 +3,8 @@
 This chart packages the Kubernetes/Envoy flavor selected by ADR 0035. It follows the sibling
 `ioc-proxy` chart conventions for release labels, image overrides, ConfigMaps, Deployments,
 Services and PostgreSQL storage. It installs no operator, CRDs, admission webhook, automatic
-injection, Istio resources, eBPF, UI or CF trace exporter.
+injection, Istio resources, eBPF or CF trace exporter. The read-only explorer UI is optional and
+disabled by default; see [frontend](../../../frontend/README.md).
 
 The proxy pod contains Envoy contrib 1.38.0. Init containers install the matching Go mediation
 filter and Rust traceparent Wasm module. An optional `application` container places the workload

@@ -42,14 +42,15 @@ establish Kubernetes qualification.
 [`compose/enforcement-proxy-runtime/compose.yaml`](compose/enforcement-proxy-runtime/compose.yaml)
 provides two selectable adapter profiles, matching the two delivery flavors in
 [ADR 0035](../docs/decisions/0035-proposed-delivery-sequencing.md). PostgreSQL and the
-controller (audit journal and read-only BFF) are shared. CF and SLIM remain external;
+controller (audit journal and read-only BFF) are shared, and the React explorer is exposed
+at `http://127.0.0.1:${FRONTEND_PORT:-5175}`. CF and SLIM remain external;
 Compose does not create, configure or simulate CF, MAS identities or Cognition Engines.
 
 | Selection | Services started |
 |---|---|
-| `RUNTIME_FLAVOR=agentbridge` | PostgreSQL, controller, AgentBridge (SLIM) |
-| `RUNTIME_FLAVOR=envoy` | PostgreSQL, controller, Go filter installer, Rust traceparent installer, Envoy, HTTP test upstream |
-| Raw Compose without a profile | PostgreSQL and controller only; no enforcement adapter |
+| `RUNTIME_FLAVOR=agentbridge` | PostgreSQL, controller, explorer UI, AgentBridge (SLIM) |
+| `RUNTIME_FLAVOR=envoy` | PostgreSQL, controller, explorer UI, Go filter installer, Rust traceparent installer, Envoy, HTTP test upstream |
+| Raw Compose without a profile | PostgreSQL, controller and explorer UI only; no enforcement adapter |
 
 Use the launcher/Make targets below. `up` and `config` require **one explicit**
 `RUNTIME_FLAVOR=envoy` or `RUNTIME_FLAVOR=agentbridge` in `integration.env` or the shell.
@@ -169,6 +170,11 @@ command) with read access to `ioc-scale-cfn-svc`:
 # integration.env: GITHUB_TOKEN=<token-with-read-access>
 RUNTIME_FLAVOR=agentbridge RUNTIME_BUILD=1 make enforcement-proxy-runtime-up
 ```
+
+`RUNTIME_BUILD=1` builds the explorer image as well as the selected runtime images. Without it,
+build `ioc-enforcement-proxy-ui:dev` first with `make frontend-image` or set `FRONTEND_IMAGE` to an
+available image. The browser calls the loopback-published controller BFF directly; CORS is enabled
+for its read-only routes. The explorer does not receive CF or database credentials.
 
 On `main`, CI publishes the private controller, AgentBridge and sidecar installer images to GHCR. Authenticate
 to `ghcr.io` before using them, then set these optional local overrides to a published date/SHA tag

@@ -72,6 +72,7 @@ type Record struct {
 }
 type Query struct {
 	TraceID, SourceAgentID, DestinationAgentID string
+	Search                                     string
 	Disposition                                Action
 	Outcome                                    Outcome
 	PageSize                                   int
@@ -87,3 +88,23 @@ type FilterOption struct {
 	Count int64
 }
 type Filters struct{ SourceAgents, DestinationAgents, Dispositions, Outcomes []FilterOption }
+
+// Metrics summarize persisted audit records in a bounded time window.
+type MetricCount struct {
+	Value string
+	Count int64
+}
+
+type MetricBucket struct {
+	Start time.Time
+	Count int64
+}
+
+type Metrics struct {
+	ObservedRecords     int64
+	Outcomes            []MetricCount
+	Dispositions        []MetricCount
+	UpstreamInvocations []MetricCount
+	Protocols           []MetricCount
+	Timeline            []MetricBucket
+}

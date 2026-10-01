@@ -46,6 +46,18 @@ class KubernetesChartTests(unittest.TestCase):
         self.assertIn("application requires", self.render(*base,
                       "--set", "application.name=envoy", "--set", "application.image=example/app:1", success=False))
 
+    def test_frontend_exposes_read_only_bff_when_enabled(self):
+        rendered = self.render("--set-file", f"proxy.envoyConfig={CHART}/examples/envoy.yaml",
+                               "--set-file", f"proxy.sidecarSpec={CHART}/examples/sidecar-spec.yaml",
+                               "--set", "proxy.cfAddress=cf.example.org:443",
+                               "--set", "frontend.enabled=true",
+                               "--set", "frontend.apiBaseUrl=https://bff.example.org")
+        self.assertIn("name: test-ioc-enforcement-proxy-frontend", rendered)
+        self.assertIn("name: PUBLIC_API_BASE_URL", rendered)
+        self.assertIn('value: "https://bff.example.org"', rendered)
+        self.assertIn("name: http-bff", rendered)
+        self.assertIn("port: 8082", rendered)
+
     def test_real_cf_address_is_required(self):
         error = self.render("--set-file", f"proxy.envoyConfig={CHART}/examples/envoy.yaml",
                             "--set-file", f"proxy.sidecarSpec={CHART}/examples/sidecar-spec.yaml",

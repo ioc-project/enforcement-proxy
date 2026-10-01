@@ -759,8 +759,11 @@ type ListAuditRecordsRequest struct {
 	// Select only records with no returned CF disposition. Must not be combined
 	// with a nonzero disposition. False or omitted preserves legacy filtering.
 	UnspecifiedDispositionOnly bool `protobuf:"varint,8,opt,name=unspecified_disposition_only,json=unspecifiedDispositionOnly,proto3" json:"unspecified_disposition_only,omitempty"`
-	unknownFields              protoimpl.UnknownFields
-	sizeCache                  protoimpl.SizeCache
+	// Case-insensitive free-text search across audit record identity and context.
+	// Captured form bodies are deliberately excluded.
+	Search        string `protobuf:"bytes,9,opt,name=search,proto3" json:"search,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListAuditRecordsRequest) Reset() {
@@ -847,6 +850,13 @@ func (x *ListAuditRecordsRequest) GetUnspecifiedDispositionOnly() bool {
 		return x.UnspecifiedDispositionOnly
 	}
 	return false
+}
+
+func (x *ListAuditRecordsRequest) GetSearch() string {
+	if x != nil {
+		return x.Search
+	}
+	return ""
 }
 
 type AuditRecordPage struct {
@@ -1163,7 +1173,7 @@ const file_ioc_proxy_v1_audit_service_proto_rawDesc = "" +
 	"\x18AppendAuditRecordRequest\x121\n" +
 	"\x06record\x18\x01 \x01(\v2\x19.ioc.proxy.v1.AuditRecordR\x06record\"C\n" +
 	"\x19AppendAuditRecordResponse\x12&\n" +
-	"\x0faudit_record_id\x18\x01 \x01(\tR\rauditRecordId\"\x87\x03\n" +
+	"\x0faudit_record_id\x18\x01 \x01(\tR\rauditRecordId\"\x9f\x03\n" +
 	"\x17ListAuditRecordsRequest\x12\x1b\n" +
 	"\tpage_size\x18\x01 \x01(\x05R\bpageSize\x12\x1d\n" +
 	"\n" +
@@ -1173,7 +1183,8 @@ const file_ioc_proxy_v1_audit_service_proto_rawDesc = "" +
 	"\x14destination_agent_id\x18\x05 \x01(\tR\x12destinationAgentId\x12A\n" +
 	"\vdisposition\x18\x06 \x01(\x0e2\x1f.ioc.proxy.v1.DispositionActionR\vdisposition\x126\n" +
 	"\aoutcome\x18\a \x01(\x0e2\x1c.ioc.proxy.v1.AppliedOutcomeR\aoutcome\x12@\n" +
-	"\x1cunspecified_disposition_only\x18\b \x01(\bR\x1aunspecifiedDispositionOnly\"\x8d\x01\n" +
+	"\x1cunspecified_disposition_only\x18\b \x01(\bR\x1aunspecifiedDispositionOnly\x12\x16\n" +
+	"\x06search\x18\t \x01(\tR\x06search\"\x8d\x01\n" +
 	"\x0fAuditRecordPage\x123\n" +
 	"\arecords\x18\x01 \x03(\v2\x19.ioc.proxy.v1.AuditRecordR\arecords\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x12\x1d\n" +

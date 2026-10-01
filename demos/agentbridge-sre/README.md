@@ -79,8 +79,10 @@ make demo-sre-reset
 make demo-sre-verify
 ```
 
-Open <http://localhost:18090>. The audit API is also available directly at
-<http://localhost:18082/v1/audit-records>.
+Open <http://localhost:18090> for the triage console and
+<http://localhost:18091> for the Enforcement Explorer. The Explorer calls the
+read-only BFF directly at <http://localhost:18082>; the controller permits this
+cross-origin browser request with its read-only CORS policy.
 
 To follow one request through the terminal, use the composed service logs:
 
@@ -208,7 +210,7 @@ physical SLIM addresses in `extra`.
 make demo-sre-config   # render and validate the merged Compose model
 make demo-sre-build    # build all local demo images, including SHADI
 make demo-sre-up       # build and start the integrated stack
-make demo-sre-verify   # show running services
+make demo-sre-verify   # check the running services and Explorer BFF configuration
 make demo-sre-reset    # remove existing audit evidence
 make demo-sre-cf-stop  # make CF unavailable for beat 3
 make demo-sre-cf-start # restore CF after beat 3

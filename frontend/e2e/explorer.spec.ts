@@ -1,0 +1,271 @@
+import { expect, test } from "@playwright/test";
+
+const record = {
+  auditRecordId: "c013e2dc-68ce-48ce-b85a-a23e91ac7e48",
+  recordedAt: "2026-10-01T10:00:00Z",
+  traceId: "trace-123",
+  masId: "mas-1",
+  sourceAgentId: "planner",
+  destinationAgentId: "executor",
+  protocol: "A2A",
+  route: "/tasks",
+  itemKind: "message",
+  operatingModel: "white-box",
+  returnedDisposition: "DISPOSITION_ACTION_BLOCK",
+  appliedOutcome: "APPLIED_OUTCOME_BLOCKED",
+  upstreamInvocation: "UPSTREAM_INVOCATION_STATE_NOT_CALLED",
+  submittedForm: {
+    contentType: "text/plain",
+    body: "cmVkYWN0ZWQ=",
+    redacted: true,
+    truncated: false,
+    originalBodyBytes: "22",
+  },
+  modifiedForm: {
+    contentType: "application/octet-stream",
+    body: "/wA=",
+    originalBodyBytes: "2",
+  },
+  injectedForms: [
+    {
+      contentType: "text/plain",
+      body: "aW5qZWN0ZWQ=",
+      fabricOriginId: "fabric-1",
+      fabricOriginAttestation: "signed-assertion",
+    },
+  ],
+  extra: { "ioc.transport": "a2a" },
+};
+
+let bffRequestUrls: string[] = [];
+
+test.beforeEach(async ({ page }) => {
+  bffRequestUrls = [];
+  await page.addInitScript(() => {
+    window.__IOC_ENFORCEMENT_CONFIG__ = {
+      apiBaseUrl: "http://127.0.0.1:8082",
+    };
+  });
+  await page.route("**/v1/**", async (route) => {
+    const url = new URL(route.request().url());
+    bffRequestUrls.push(url.toString());
+    const json = (body: unknown) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(body),
+      });
+    if (url.pathname === "/v1/metrics") {
+      return json({
+        window: url.searchParams.get("window") || "24h",
+        generatedAt: "2026-10-01T12:00:00Z",
+        observedRecords: url.searchParams.get("window") === "24h" ? "3" : "12",
+        outcomes: [
+          { value: "allowed", count: "2" },
+          { value: "blocked", count: "1" },
+        ],
+        dispositions: [
+          { value: "allow", count: "2" },
+          { value: "block", count: "1" },
+        ],
+        upstreamInvocations: [
+          { value: "completed", count: "2" },
+          { value: "not_called", count: "1" },
+        ],
+        timeline: [
+          { start: "2026-10-01T10:00:00Z", count: "1" },
+          { start: "2026-10-01T11:00:00Z", count: "2" },
+        ],
+      });
+    }
+    if (url.pathname === "/v1/audit-records/filters") {
+      return json({
+        sourceAgents: [{ value: "planner", count: "1" }],
+        destinationAgents: [{ value: "executor", count: "1" }],
+        dispositions: [{ value: "block", count: "1" }],
+        outcomes: [{ value: "blocked", count: "1" }],
+      });
+    }
+    if (url.pathname === "/v1/audit-records") {
+      const matches =
+        !url.searchParams.get("sourceAgentId") ||
+        url.searchParams.get("sourceAgentId") === "planner";
+      return json({
+        records: matches ? [record] : [],
+        totalSize: matches ? "1" : "0",
+      });
+    }
+    if (url.pathname === "/v1/audit-records/" + record.auditRecordId)
+      return json(record);
+    return route.fulfill({
+      status: 404,
+      contentType: "application/json",
+      body: '{"message":"not found"}',
+    });
+  });
+});
+
+test("dashboard calls the BFF directly without a frontend proxy", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(
+    page.getByRole("link", { name: "IoC Enforcement Proxy home" }),
+  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  await expect(page.getByText("Enforcement evidence")).not.toBeVisible();
+  await expect(page.getByText("Observed records")).toBeVisible();
+  await expect(page.getByText("3", { exact: true }).first()).toBeVisible();
+  for (const label of [
+    "Last hour",
+    "Last 12 hours",
+    "Last 24 hours",
+    "Last 3 days",
+    "Last 7 days",
+  ]) {
+    await expect(page.getByRole("tab", { name: label })).toBeVisible();
+  }
+  expect(bffRequestUrls).toContain(
+    "http://127.0.0.1:8082/v1/metrics?window=24h",
+  );
+  await page.getByRole("tab", { name: "Last 3 days" }).click();
+  await expect(page.getByText("12", { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Last 3 days" })).toHaveAttribute(
+    "data-state",
+    "active",
+  );
+  expect(bffRequestUrls).toContain(
+    "http://127.0.0.1:8082/v1/metrics?window=3d",
+  );
+});
+
+test("audit DataTable calls the same direct BFF origin", async ({ page }) => {
+  await page.goto("/audit-records");
+  await expect(
+    page.locator("tbody").getByText("planner", { exact: true }),
+  ).toBeVisible();
+
+  expect(bffRequestUrls).toEqual(
+    expect.arrayContaining([
+      "http://127.0.0.1:8082/v1/audit-records/filters",
+      "http://127.0.0.1:8082/v1/audit-records?pageSize=10",
+    ]),
+  );
+  for (const requestUrl of bffRequestUrls) {
+    expect(new URL(requestUrl).origin).toBe("http://127.0.0.1:8082");
+  }
+});
+
+test("audit global search applies after a short debounce", async ({ page }) => {
+  await page.goto("/audit-records");
+
+  await page
+    .getByRole("textbox", { name: "Search audit records" })
+    .fill("executor");
+
+  await expect
+    .poll(() =>
+      bffRequestUrls.includes(
+        "http://127.0.0.1:8082/v1/audit-records?pageSize=10&search=executor",
+      ),
+    )
+    .toBe(true);
+});
+
+test("audit secondary filters open in a sheet", async ({ page }) => {
+  await page.goto("/audit-records");
+
+  await page.getByRole("button", { name: "Other filters" }).click();
+
+  await expect(
+    page.getByRole("heading", { name: "Other filters" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("combobox", { name: "Source agent" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("combobox", { name: "Destination agent" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Clear filters" }),
+  ).toBeDisabled();
+});
+
+test("audit table page size is configurable from the footer", async ({
+  page,
+}) => {
+  await page.goto("/audit-records");
+
+  await expect(page.getByText("Rows per page")).toBeVisible();
+  await page.getByRole("combobox", { name: "Rows per page" }).click();
+  await page.getByRole("option", { name: "50", exact: true }).click();
+  await expect
+    .poll(() =>
+      bffRequestUrls.includes(
+        "http://127.0.0.1:8082/v1/audit-records?pageSize=50",
+      ),
+    )
+    .toBe(true);
+});
+
+test("audit refresh shows the dashboard-style tooltip and success toast", async ({
+  page,
+}) => {
+  await page.goto("/audit-records");
+
+  const refresh = page.getByRole("button", { name: "Refresh audit records" });
+  await refresh.hover();
+  await expect(
+    page
+      .locator('[data-slot="tooltip-content"]:visible > p')
+      .filter({ hasText: "Refresh" }),
+  ).toBeVisible();
+
+  await refresh.click();
+  await expect(page.getByText("Audit records refreshed")).toBeVisible();
+});
+
+test("audit recorded time shows the full date on hover", async ({ page }) => {
+  await page.goto("/audit-records");
+
+  await page.locator("tbody tr").first().locator("td").first().hover();
+  await expect(
+    page
+      .locator('[data-slot="tooltip-content"]:visible > p')
+      .filter({ hasText: "1 October 2026" }),
+  ).toBeVisible();
+});
+
+test("audit DataTable opens complete record detail", async ({ page }) => {
+  await page.goto("/audit-records");
+  await expect(
+    page.getByRole("heading", { name: "Audit records" }),
+  ).toBeVisible();
+  await expect(page.getByText("Mediated items")).not.toBeVisible();
+  await expect(
+    page.locator("tbody").getByText("planner", { exact: true }),
+  ).toBeVisible();
+  await page.locator("tbody tr").getByText("planner", { exact: true }).click();
+  await expect(page).toHaveURL(
+    new RegExp("/audit-records/" + record.auditRecordId),
+  );
+  await expect(page.getByRole("tab", { name: "Captures" })).toBeVisible();
+  await page.getByRole("tab", { name: "Captures" }).click();
+  await expect(
+    page.getByText("Blocked: no message was forwarded upstream."),
+  ).toBeVisible();
+  await expect(page.getByText("redacted", { exact: true })).toBeVisible();
+  await expect(page.getByText("/wA=")).toBeVisible();
+  await expect(page.getByText("fabric-1")).toBeVisible();
+  await page.getByRole("tab", { name: "Metadata" }).click();
+  await expect(page.getByText("ioc.transport")).toBeVisible();
+});
+
+test("unknown route shows the 404 page", async ({ page }) => {
+  await page.goto("/does-not-exist");
+  await expect(
+    page.getByRole("heading", { name: "This page is outside the explorer" }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Back to dashboard" }).click();
+  await expect(page).toHaveURL("http://127.0.0.1:5175/");
+});

@@ -100,6 +100,27 @@ services:
       postgres:
         condition: service_healthy
 
+  enforcement-explorer-ui:
+    container_name: ioc-scale-demo-financial-enforcement-explorer-ui
+    image: ioc-enforcement-proxy-ui:dev
+    platform: ${DEMO_PLATFORM}
+    build:
+      context: ${DEMO_PROXY_ROOT}/frontend
+      dockerfile: ../deployments/docker/Dockerfile.enforcement-proxy-frontend
+    environment:
+      # The browser must reach the BFF through the host-published port.
+      PUBLIC_API_BASE_URL: http://127.0.0.1:18082
+    ports: ["18091:80"]
+    depends_on:
+      controller:
+        condition: service_started
+    healthcheck:
+      test: [CMD, wget, -q, --spider, http://127.0.0.1/]
+      interval: 5s
+      timeout: 2s
+      start_period: 5s
+      retries: 12
+
   # The AgentBridge's destination-side SLIM peer. It translates only after CF
   # has allowed the request, then reaches the existing Financial Assistant gateway.
   financial-gateway-relay:
