@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/generate_docs.py -->
 
-Export snapshot: **2026-09-22T14:53:09Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-09-30T09:04:17Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Open
@@ -45,6 +45,7 @@ None in this snapshot.
 | `iwy` | Reject local CF metadata validation errors regardless of failure posture | closed | P1 | — | — |
 | `jgp` | Publish and verify recovered Beads state across checkouts | closed | P1 | — | — |
 | `k1t` | DECISION: the mediation adapter is the only per-flavor component, and the SLIM one is the AgentBridge | closed | P1 | jdiaconu | — |
+| `nhg` | Fix CFN registration and audit database bootstrap for demos | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `qmp.3` | Which Envoy integration path hosts a Rust mediation core | closed | P1 | jdiaconu | — |
 | `sef` | DECISION: the AgentBridge is the default flavor and December's lead deliverable | closed | P1 | jdiaconu | — |
 | `ukb` | Verify remaining CI integration coverage and document fork limitations | closed | P1 | — | — |
