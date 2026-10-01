@@ -74,7 +74,10 @@ case "$action" in
     # A new SLIM node invalidates existing in-memory SLIM connections. Recreate
     # participants on each demo run so repeatable allow/block flows do not use
     # stale channels from a previous stack.
-    compose up --no-build --wait --force-recreate
+    # OXP includes successful one-shot initialization containers. `up --wait`
+    # treats their completion as a terminal state, so start detached and wait
+    # only for the CFN after the demo bootstrap has completed.
+    compose up -d --no-build --force-recreate
     # The CFN snapshots its workspace list at startup. The bootstrap associates
     # the Default Workspace only after the CFN has registered, so reload it once
     # before the AgentBridge begins accepting requests.

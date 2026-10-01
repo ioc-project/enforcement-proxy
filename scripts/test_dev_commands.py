@@ -179,7 +179,7 @@ class DevCommandsTest(unittest.TestCase):
         self.assertIn("build_shared_runtime()", script)
         self.assertNotIn("compose --parallel 1 build", script)
         self.assertIn('up)\n    build_shared_runtime', script)
-        self.assertIn("compose up --no-build --wait --force-recreate", script)
+        self.assertIn("compose up -d --no-build --force-recreate", script)
         self.assertIn("compose restart ioc-scale-cfn-svc", script)
 
     def test_demo_launcher_creates_cfn_audit_database_before_starting_cfn(self):
@@ -227,7 +227,7 @@ class DevCommandsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         database_start = next(i for i, call in enumerate(docker_calls) if call.endswith("up -d --wait ioc-scale-db"))
         database_create = next(i for i, call in enumerate(docker_calls) if "CREATE DATABASE cfn_audit" in call)
-        demo_start = next(i for i, call in enumerate(docker_calls) if call.endswith("up --no-build --wait --force-recreate"))
+        demo_start = next(i for i, call in enumerate(docker_calls) if call.endswith("up -d --no-build --force-recreate"))
         self.assertLess(database_start, database_create)
         self.assertLess(database_create, demo_start)
 
