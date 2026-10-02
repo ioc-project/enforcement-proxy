@@ -66,6 +66,17 @@ func TestListAuditRecordsLeavesUnspecifiedEnumsUnfiltered(t *testing.T) {
 	}
 }
 
+func TestListAuditRecordsPassesGlobalSearchToStore(t *testing.T) {
+	store := &queryStore{}
+	server := NewAuditServer(bff.AuditService{Store: store}, nil)
+	if _, err := server.ListAuditRecords(context.Background(), &api.ListAuditRecordsRequest{Search: "executor"}); err != nil {
+		t.Fatalf("ListAuditRecords: %v", err)
+	}
+	if store.query.Search != "executor" {
+		t.Fatalf("search=%q, want executor", store.query.Search)
+	}
+}
+
 type appendStore struct {
 	records []req.Record
 	err     error

@@ -7,6 +7,7 @@ images:
   sidecar: {repository: ioc-composed-sidecar, tag: integration, pullPolicy: IfNotPresent}
   wasm: {repository: ioc-composed-wasm, tag: integration, pullPolicy: IfNotPresent}
   controller: {repository: ioc-composed-controller, tag: integration, pullPolicy: IfNotPresent}
+  frontend: {repository: ioc-enforcement-proxy-ui, tag: dev, pullPolicy: IfNotPresent}
   postgres: {repository: postgres, tag: 17-alpine, pullPolicy: IfNotPresent}
 # Optional explicit application container in the Envoy pod; no workload mutation.
 # Full Kubernetes container spec. Must listen on a port distinct from proxy/admin.
@@ -42,6 +43,14 @@ controller:
   resources:
     requests: {cpu: 100m, memory: 128Mi}
     limits: {cpu: 500m, memory: 512Mi}
+frontend:
+  enabled: false
+  # Browser-visible controller BFF origin (must not be a Kubernetes Service name).
+  apiBaseUrl: ""
+  replicaCount: 1
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {cpu: 250m, memory: 256Mi}
 postgres:
   # Existing Secret, key password; defaults to <fullname>-database.
   existingSecret: ""

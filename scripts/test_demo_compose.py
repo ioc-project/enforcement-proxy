@@ -50,6 +50,22 @@ class DemoComposeTest(unittest.TestCase):
                     self.assertEqual(runtime['environment']['AGENTBRIDGE_PROTOCOL'], 'a2a')
                     expected_cf_destination = 'remediation-agent' if demo == 'agentbridge-sre' else 'financial-advisor'
                     self.assertEqual(runtime['environment']['CF_DESTINATION_AGENT_ID'], expected_cf_destination)
+                    explorer_ui = services['enforcement-explorer-ui']
+                    self.assertEqual(explorer_ui['image'], 'ioc-enforcement-proxy-ui:dev')
+                    self.assertEqual(
+                        explorer_ui['environment']['PUBLIC_API_BASE_URL'],
+                        'http://127.0.0.1:18082',
+                    )
+                    self.assertEqual(explorer_ui['ports'][0]['published'], '18091')
+                    self.assertEqual(explorer_ui['ports'][0]['target'], 80)
+                    self.assertEqual(
+                        explorer_ui['build']['dockerfile'],
+                        '../deployments/docker/Dockerfile.enforcement-proxy-frontend',
+                    )
+                    self.assertEqual(
+                        explorer_ui['depends_on']['controller']['condition'],
+                        'service_started',
+                    )
                     self.assertEqual(services[source]['environment']['DEMO_CE_FIXTURE_URL'], 'http://demo-fake-ce:18000')
                     self.assertEqual([name for name in services[source].get('depends_on', {})
                                       if 'agentbridge' in name], ['demo-agentbridge'])

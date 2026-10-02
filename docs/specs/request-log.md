@@ -4,6 +4,14 @@ The proxy-owned `ioc.proxy.v1.AuditRecord` is the prototype's evidence surface. 
 is [audit_service.proto](../../backend/api/spec/proto/ioc/proxy/v1/audit_service.proto).
 The controller owns PostgreSQL and migrations; adapters append by internal gRPC, never directly
 through a database driver. HTTP is read-only.
+The HTTP BFF returns `Access-Control-Allow-Origin: *` for browser-based explorer reads and
+answers `OPTIONS` preflight with `GET, OPTIONS`; it does not support browser credentials or writes.
+
+The separate [metrics service](../../backend/api/spec/proto/ioc/proxy/v1/metrics_service.proto)
+exposes `GET /v1/metrics` from the same controller BFF. Its 24-hour and 7-day windows aggregate
+persisted records by applied outcome, returned disposition, upstream invocation and protocol, with
+hourly or daily volume buckets. These are observed evidence counts, not a measure of all traffic
+or journal health; journal drop/failure/queue counters remain runtime metrics on the writers.
 
 ## Record fields
 

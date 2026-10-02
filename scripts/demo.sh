@@ -42,6 +42,7 @@ build_shared_runtime() {
   docker build --platform "$demo_platform" --secret id=github_token,env=GITHUB_TOKEN -t ioc-enforcement-proxy-agentbridge:dev -f "$repo_root/deployments/docker/Dockerfile.ioc-agentbridge" "$repo_root"
   docker build --platform "$demo_platform" --target sre-agent -t ioc-sre-agent:dev -f "$repo_root/demos/agentbridge-sre/Dockerfile" "$repo_root"
   docker build --platform "$demo_platform" --secret id=github_token,env=GITHUB_TOKEN -t ioc-enforcement-proxy-controller:dev -f "$repo_root/deployments/docker/Dockerfile.enforcement-proxy-runtime-controller" "$repo_root"
+  docker build --platform "$demo_platform" -t ioc-enforcement-proxy-ui:dev -f "$repo_root/deployments/docker/Dockerfile.enforcement-proxy-frontend" "$repo_root/frontend"
   docker build --platform "$demo_platform" -t ioc-scale-cf-deployment-demo-bootstrap -f "$repo_root/demos/shared/bootstrap/Dockerfile" "$repo_root/demos/shared"
   docker build --platform "$demo_platform" --secret id=github_token,env=GITHUB_TOKEN -t ioc-scale-cf-deployment-demo-fake-ce -f "$repo_root/demos/shared/fake-ce/Dockerfile" "$repo_root/demos/shared"
 }
@@ -86,6 +87,7 @@ case "$action" in
     compose restart demo-agentbridge
     ;;
   verify)
+    compose exec -T enforcement-explorer-ui sh -ec 'wget -qO- http://127.0.0.1/env-config.js | grep -F "http://127.0.0.1:18082"'
     if [ "$demo" = financial ]; then
       compose exec -T financial-a2a-adapter wget -qO- http://127.0.0.1:8080/healthz
     else

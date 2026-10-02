@@ -7,6 +7,7 @@ import (
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
 	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
+	"strings"
 )
 
 type Repository struct{ db *gorm.DB }
@@ -51,6 +52,10 @@ func (r *Repository) List(ctx context.Context, q req.Query) (req.Page, error) {
 	db := r.db.WithContext(ctx).Model(&AuditRecord{})
 	if q.TraceID != "" {
 		db = db.Where("trace_id = ?", q.TraceID)
+	}
+	if search := strings.TrimSpace(q.Search); search != "" {
+		pattern := "%" + strings.ToLower(search) + "%"
+		db = db.Where("LOWER(id) LIKE ? OR LOWER(trace_id) LIKE ? OR LOWER(mediation_item_id) LIKE ? OR LOWER(episode_urn) LIKE ? OR LOWER(mas_id) LIKE ? OR LOWER(source_agent_id) LIKE ? OR LOWER(destination_agent_id) LIKE ? OR LOWER(protocol) LIKE ? OR LOWER(route) LIKE ? OR LOWER(item_kind) LIKE ? OR LOWER(operating_model) LIKE ?", pattern, pattern, pattern, pattern, pattern, pattern, pattern, pattern, pattern, pattern, pattern)
 	}
 	if q.SourceAgentID != "" {
 		db = db.Where("source_agent_id = ?", q.SourceAgentID)

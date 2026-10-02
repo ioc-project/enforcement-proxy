@@ -242,5 +242,5 @@ deferred without dates. October's integration demo remains a distinct milestone.
 ## Repository map
 
 `backend/` owns Go code and audit contracts; `wasm/` the traceparent extension; `deployments/`
-containers, Compose and explicit Helm packaging; `scripts/` tooling and opt-in E2E; `frontend/` and `sdk/` are placeholders.
+containers, Compose and explicit Helm packaging; `scripts/` tooling and opt-in E2E; `frontend/` is the controller-backed explorer and `sdk/` remains a placeholder.
 `backend/bpf/` is a retired placeholder. See [developer entry point](../README.md).

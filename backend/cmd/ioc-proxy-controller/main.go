@@ -66,17 +66,23 @@ func main() {
 	server := grpc.NewServer(serverOptions...)
 	auditRepository := pg.NewRepository(database.Client())
 	auditServer := bffgrpc.NewAuditServer(bff.AuditService{Store: auditRepository}, auditRepository)
+	metricsServer := bffgrpc.NewMetricsServer(bff.MetricsService{Store: auditRepository})
 	api.RegisterAuditServiceServer(server, auditServer)
+	api.RegisterMetricsServiceServer(server, metricsServer)
 	mux := runtime.NewServeMux()
 	if err := api.RegisterAuditServiceHandlerServer(ctx, mux, auditServer); err != nil {
 		slog.Error("BFF gateway registration", "error", err)
+		return
+	}
+	if err := api.RegisterMetricsServiceHandlerServer(ctx, mux, metricsServer); err != nil {
+		slog.Error("metrics gateway registration", "error", err)
 		return
 	}
 	httpAddress := os.Getenv("BFF_HTTP_ADDRESS")
 	if httpAddress == "" {
 		httpAddress = ":8082"
 	}
-	httpServer := &http.Server{Addr: httpAddress, Handler: mux, ReadTimeout: 30 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 120 * time.Second}
+	httpServer := &http.Server{Addr: httpAddress, Handler: corsHandler(mux), ReadTimeout: 30 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 120 * time.Second}
 	go func() {
 		if err := httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			slog.Error("BFF HTTP server", "error", err)
@@ -87,4 +93,17 @@ func main() {
 	if err = server.Serve(listener); err != nil {
 		slog.Error("BFF server", "error", err)
 	}
+}
+
+func corsHandler(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		writer.Header().Set("Access-Control-Allow-Origin", "*")
+		writer.Header().Set("Access-Control-Allow-Methods", "GET, OPTIONS")
+		writer.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		if request.Method == http.MethodOptions {
+			writer.WriteHeader(http.StatusNoContent)
+			return
+		}
+		next.ServeHTTP(writer, request)
+	})
 }

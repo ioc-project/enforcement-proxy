@@ -75,6 +75,22 @@ class DevCommandsTest(unittest.TestCase):
         self.assertNotIn('"routes"', envoy)
         self.assertNotIn("mas_id=", sample)
 
+    def test_enforcement_proxy_runtime_exposes_the_explorer_via_controller_bff(self):
+        root = Path(__file__).parents[1]
+        runtime = root / "deployments" / "compose" / "enforcement-proxy-runtime"
+        compose = (runtime / "compose.yaml").read_text(encoding="utf-8")
+        sample = (runtime / "integration.env.sample").read_text(encoding="utf-8")
+
+        self.assertIn("  frontend:\n", compose)
+        self.assertIn("container_name: enforcement-proxy-runtime-frontend", compose)
+        self.assertIn("context: ../../../frontend", compose)
+        self.assertIn("dockerfile: ../deployments/docker/Dockerfile.enforcement-proxy-frontend", compose)
+        self.assertTrue((root / "deployments/docker/Dockerfile.enforcement-proxy-frontend").is_file())
+        self.assertFalse((root / "frontend/Dockerfile").exists())
+        self.assertIn("PUBLIC_API_BASE_URL: http://127.0.0.1:${BFF_HTTP_PORT:-8082}", compose)
+        self.assertIn('"127.0.0.1:${FRONTEND_PORT:-5175}:80"', compose)
+        self.assertIn("FRONTEND_PORT=5175", sample)
+
     def test_enforcement_proxy_runtime_sample_redacts_form_and_json_tokens(self):
         root = Path(__file__).parents[1]
         sample = (root / "deployments" / "compose" / "enforcement-proxy-runtime" / "integration.env.sample").read_text(encoding="utf-8")
@@ -512,7 +528,7 @@ class ComposeFlavorGraphTest(unittest.TestCase):
         root = Path(__file__).parents[1]
         runtime = root / "deployments/compose/enforcement-proxy-runtime"
         env = dict(os.environ, COMPOSE_PROFILES="", DB_PASSWORD=secrets.token_hex(32))
-        common = {"postgres", "controller"}
+        common = {"postgres", "controller", "frontend"}
         for flavor, expected in ((None, common), ("agentbridge", common | {"agentbridge"}), ("envoy", common | {"envoy", "sidecar-installer", "traceparent-wasm-installer", "upstream"})):
             with self.subTest(flavor=flavor):
                 command = ["docker", "compose", "--env-file", str(runtime / "integration.env.sample"), "-f", str(runtime / "compose.yaml")]
@@ -522,6 +538,7 @@ class ComposeFlavorGraphTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 model = json.loads(result.stdout)
                 self.assertEqual(set(model["services"]), expected)
+                self.assertEqual(set(model["services"]["frontend"]["depends_on"]), {"controller"})
                 for service in model["services"].values():
                     self.assertTrue(set(service.get("depends_on", {})).issubset(expected))
 

@@ -8,6 +8,16 @@ KUBERNETES_ENVOY_CONFIG ?= deployments/helm/ioc-enforcement-proxy/examples/envoy
 KUBERNETES_SIDECAR_SPEC ?= deployments/helm/ioc-enforcement-proxy/examples/sidecar-spec.yaml
 
 .PHONY: build test proto-generate proto-lint docker-build-backend sidecar-build docs-beads-check enforcement-proxy-runtime-up enforcement-proxy-runtime-down enforcement-proxy-runtime-config cf-stack-up cf-stack-down demo-sre-config demo-sre-build demo-sre-up demo-sre-verify demo-sre-cf-stop demo-sre-cf-start demo-sre-reset demo-sre-down demo-financial-config demo-financial-build demo-financial-up demo-financial-verify demo-financial-down
+.PHONY: frontend-build frontend-test frontend-image
+
+frontend-build:
+	cd frontend && yarn build
+
+frontend-test:
+	cd frontend && yarn lint:check && yarn e2e
+
+frontend-image:
+	docker build -f deployments/docker/Dockerfile.enforcement-proxy-frontend -t ioc-enforcement-proxy-ui:dev frontend
 
 build:
 	cd $(BACKEND) && go build ./api/... ./internal/... ./pkg/... ./cmd/ioc-proxy-controller

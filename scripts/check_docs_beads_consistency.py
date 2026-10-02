@@ -75,7 +75,10 @@ def validate_docs(errors: list[str]) -> None:
     markdown = list(DOCS.rglob("*.md")) + list(ROOT.glob("*.md"))
     for directory in ("backend", "deployments", "frontend", "sdk", "wasm", "scripts", ".tome"):
         markdown.extend((ROOT / directory).rglob("*.md"))
-    markdown = sorted(set(markdown))
+    # Dependency and build output can contain third-party Markdown with links
+    # that are intentionally outside this repository's documentation contract.
+    markdown = sorted(path for path in set(markdown)
+                      if not {"node_modules", "dist", ".yarn"}.intersection(path.relative_to(ROOT).parts))
     anchors: dict[Path, set[str]] = {}
     for path in markdown:
         text = path.read_text()

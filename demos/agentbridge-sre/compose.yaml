@@ -98,6 +98,28 @@ services:
       postgres:
         condition: service_healthy
 
+  enforcement-explorer-ui:
+    container_name: ioc-scale-demo-enforcement-explorer-ui
+    image: ioc-enforcement-proxy-ui:dev
+    platform: ${DEMO_PLATFORM}
+    build:
+      context: ${DEMO_PROXY_ROOT}/frontend
+      dockerfile: ../deployments/docker/Dockerfile.enforcement-proxy-frontend
+    environment:
+      # This is read by the browser, so it must use the published host port,
+      # not Docker's controller DNS name.
+      PUBLIC_API_BASE_URL: http://127.0.0.1:18082
+    ports: ["18091:80"]
+    depends_on:
+      controller:
+        condition: service_started
+    healthcheck:
+      test: [CMD, wget, -q, --spider, http://127.0.0.1/]
+      interval: 5s
+      timeout: 2s
+      start_period: 5s
+      retries: 12
+
   demo-remediation:
     container_name: ioc-scale-demo-remediation
     image: ioc-sre-agent:dev

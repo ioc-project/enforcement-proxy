@@ -13,4 +13,7 @@ spec:
     app.kubernetes.io/component: {{ $component }}
   ports:
     {{- toYaml $ports | nindent 4 }}
+    {{- if and (eq $component "controller") $.Values.frontend.enabled }}
+    - {name: http-bff, port: 8082, targetPort: 8082}
+    {{- end }}
 {{- end }}

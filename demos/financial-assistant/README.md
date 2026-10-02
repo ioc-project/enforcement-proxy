@@ -88,7 +88,11 @@ make demo-financial-build
 make demo-financial-up
 ```
 
-Open <http://localhost:5173> and submit, for example:
+Open <http://localhost:5173> for the Financial Assistant and
+<http://localhost:18091> for the Enforcement Explorer. The Explorer calls the
+read-only BFF directly at <http://localhost:18082>; the controller permits this
+cross-origin browser request with its read-only CORS policy. In the chat, submit,
+for example:
 
 ```text
 I’m Maya Chen, application APP-7741. Can you assess whether I qualify for a

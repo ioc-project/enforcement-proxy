@@ -3,6 +3,7 @@ package request
 import (
 	"context"
 	"errors"
+	"time"
 )
 
 var (
@@ -18,6 +19,10 @@ type Reader interface {
 	Get(context.Context, string) (Record, error)
 	List(context.Context, Query) (Page, error)
 	Filters(context.Context) (Filters, error)
+}
+
+type MetricsReader interface {
+	Metrics(context.Context, time.Time, time.Time, string) (Metrics, error)
 }
 
 type Repository interface {
