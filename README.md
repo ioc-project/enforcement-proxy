@@ -12,6 +12,9 @@ The Enforcement node of the IoC Cognition Fabric: hold an in-scope interaction, 
 - Controller-owned PostgreSQL audit store, internal gRPC append/read, read-only HTTP BFF.
 - React explorer over the controller BFF, including persisted-record metrics, audit table/detail and 404.
 - Rust Proxy-Wasm traceparent extension, local Envoy composition, Go/container/Wasm CI.
+- Experimental SHADi mTLS authorization adapter using the same core and controller.
+  The [Financial Assistant](demos/financial-assistant/README.md) selects
+  `ADAPTER=shadi` or `ADAPTER=envoy`; SHADi requires a pinned, unmerged fork.
 
 The local Compose runtime selects either AgentBridge/SLIM or Envoy with its Go/Wasm installers
 and HTTP test upstream; PostgreSQL, the controller and the explorer UI are shared. CF remains external. Start with the [runtime guide](deployments/README.md).

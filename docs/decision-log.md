@@ -46,6 +46,7 @@ This is local exported work state, not live remote state or runtime verification
 | [0035 — Delivery sequencing around proven adapters](decisions/0035-proposed-delivery-sequencing.md) | Accepted |
 | [0036 — CFN enforcement contract evolution](decisions/0036-cfn-enforcement-contract-v1.md) | Accepted |
 | [0037 — Istio is the first automatic Kubernetes injection substrate](decisions/0037-istio-is-the-first-automatic-kubernetes-injection-substrate.md) | Accepted |
+| [0038 - Experimental SHADi hooks reuse the enforcement core](decisions/0038-experimental-shadi-hooks-reuse-the-enforcement-core.md) | Accepted |
 
 ## Pending Work
 

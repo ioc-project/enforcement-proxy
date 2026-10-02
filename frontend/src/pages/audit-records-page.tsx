@@ -38,7 +38,11 @@ import {
 import { cn } from "@/lib/utils";
 import { useAuditFilters, useAuditRecords } from "@/queries/audit";
 import { auditRecordPath } from "@/router/paths";
-import { enumLabel, type AuditRecord } from "@/types/api/audit";
+import {
+  authorizationLabel,
+  enumLabel,
+  type AuditRecord,
+} from "@/types/api/audit";
 
 const PAGE_SIZE = 10;
 const PAGE_SIZE_OPTIONS = [10, 20, 30, 40, 50];
@@ -206,8 +210,20 @@ export function AuditRecordsPage() {
       },
       {
         id: "outcome",
-        header: "Outcome",
-        cell: ({ row }) => <RecordBadge value={row.original.appliedOutcome} />,
+        header: "Outcome / authorization",
+        cell: ({ row }) =>
+          row.original.authorization ? (
+            <div className="space-y-1">
+              <Badge variant="outline">
+                {authorizationLabel(row.original)}
+              </Badge>
+              <p className="text-xs text-muted-foreground">
+                Execution not observed
+              </p>
+            </div>
+          ) : (
+            <RecordBadge value={row.original.appliedOutcome} />
+          ),
       },
     ],
     [],

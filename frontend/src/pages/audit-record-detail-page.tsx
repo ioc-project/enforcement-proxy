@@ -35,7 +35,11 @@ import {
 import { cn } from "@/lib/utils";
 import { useAuditRecord } from "@/queries/audit";
 import { PATHS } from "@/router/paths";
-import { enumLabel, formatTimestamp } from "@/types/api/audit";
+import {
+  authorizationLabel,
+  enumLabel,
+  formatTimestamp,
+} from "@/types/api/audit";
 
 type AuditDetailTab = "record" | "captures" | "metadata";
 
@@ -367,7 +371,11 @@ export function AuditRecordDetailPage() {
                     </span>
                   </MetricTile>
                   <MetricTile
-                    label="Applied outcome"
+                    label={
+                      record.authorization
+                        ? "Authorization gate"
+                        : "Applied outcome"
+                    }
                     icon={
                       record.appliedOutcome === "APPLIED_OUTCOME_BLOCKED"
                         ? XCircle
@@ -383,12 +391,16 @@ export function AuditRecordDetailPage() {
                         outcomeStyle(record.appliedOutcome),
                       )}
                     >
-                      {enumLabel(record.appliedOutcome)}
+                      {record.authorization
+                        ? authorizationLabel(record)
+                        : enumLabel(record.appliedOutcome)}
                     </Badge>
                   </MetricTile>
                   <MetricTile label="Upstream" icon={GitBranch}>
                     <span className="capitalize">
-                      {enumLabel(record.upstreamInvocation)}
+                      {record.authorization
+                        ? "Execution not observed"
+                        : enumLabel(record.upstreamInvocation)}
                     </span>
                   </MetricTile>
                   <MetricTile label="Trace" icon={GitBranch}>
@@ -466,6 +478,24 @@ export function AuditRecordDetailPage() {
                           value: record.destinationAgentId,
                           code: true,
                         },
+                        ...(record.authorization
+                          ? [
+                              {
+                                label: "Authorization gate",
+                                value: authorizationLabel(record),
+                              },
+                              {
+                                label: "Evaluation ID",
+                                value: record.authorization.evaluationId,
+                                code: true,
+                              },
+                              {
+                                label: "Message ID",
+                                value: record.authorization.messageId,
+                                code: true,
+                              },
+                            ]
+                          : []),
                       ]}
                     />
                   </SectionCard>
@@ -485,11 +515,15 @@ export function AuditRecordDetailPage() {
                         },
                         {
                           label: "Applied outcome",
-                          value: enumLabel(record.appliedOutcome),
+                          value: record.authorization
+                            ? "Not observed"
+                            : enumLabel(record.appliedOutcome),
                         },
                         {
                           label: "Upstream invocation",
-                          value: enumLabel(record.upstreamInvocation),
+                          value: record.authorization
+                            ? "Execution not observed"
+                            : enumLabel(record.upstreamInvocation),
                         },
                         {
                           label: "Disposition reason",
@@ -513,11 +547,15 @@ export function AuditRecordDetailPage() {
               {activeTab === "captures" && (
                 <div className="space-y-4">
                   <div className="rounded-md border border-cyan-500/20 bg-cyan-500/5 px-3 py-2 text-sm text-muted-foreground">
-                    {record.appliedOutcome === "APPLIED_OUTCOME_BLOCKED"
-                      ? "Blocked: no message was forwarded upstream."
-                      : record.appliedOutcome === "APPLIED_OUTCOME_ALLOWED"
-                        ? "Allowed: the original message was forwarded. The current audit contract has no separate applied-form field for an unchanged allow."
-                        : "Outcome and upstream state are shown separately because a returned disposition does not prove forwarding."}{" "}
+                    {record.authorization
+                      ? record.authorization.point === "sender"
+                        ? "Sender authorization only. No plaintext is supplied by this hook. Execution not observed."
+                        : "Receiver authorization only. Capture contains the verified text supplied by the hook. Execution not observed."
+                      : record.appliedOutcome === "APPLIED_OUTCOME_BLOCKED"
+                        ? "Blocked: no message was forwarded upstream."
+                        : record.appliedOutcome === "APPLIED_OUTCOME_ALLOWED"
+                          ? "Allowed: the original message was forwarded. The current audit contract has no separate applied-form field for an unchanged allow."
+                          : "Outcome and upstream state are shown separately because a returned disposition does not prove forwarding."}{" "}
                     The observed capture below is not the reference-only request
                     sent to CF.
                   </div>

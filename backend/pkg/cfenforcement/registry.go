@@ -28,6 +28,9 @@ const (
 	KeySLIMSessionID   = "ioc.slim.session_id"
 	KeySLIMChannel     = "ioc.slim.channel"
 	KeyL9EpisodeURN    = "ioc.l9.episode_urn"
+	KeyAdapter         = "ioc.adapter"
+	KeySHADIPoint      = "ioc.shadi.point"
+	AdapterSHADIHooks  = "shadi_hooks"
 )
 
 // Registered values for KeyTransport. It is required on every submit from every
@@ -55,6 +58,8 @@ var registeredKeys = map[string]struct{}{
 	KeySLIMSessionID:   {},
 	KeySLIMChannel:     {},
 	KeyL9EpisodeURN:    {},
+	KeyAdapter:         {},
+	KeySHADIPoint:      {},
 }
 
 // IsRegisteredKey reports whether key appears in the enforcement contract's key
@@ -84,6 +89,14 @@ func validateExtra(extra map[string]string) (map[string]string, error) {
 	}
 	for key, value := range extra {
 		switch key {
+		case KeyAdapter:
+			if transport != TransportSLIM || value != AdapterSHADIHooks {
+				return invalid(key)
+			}
+		case KeySHADIPoint:
+			if extra[KeyAdapter] != AdapterSHADIHooks || (value != "sender" && value != "receiver") {
+				return invalid(key)
+			}
 		case KeyItemKind:
 			if value != ItemKindL9Message && value != ItemKindToolCall {
 				return invalid(key)
@@ -104,7 +117,11 @@ func validateExtra(extra map[string]string) (map[string]string, error) {
 		}
 	}
 	if transport == TransportSLIM {
-		for _, key := range []string{KeySLIMSource, KeySLIMDestination, KeySLIMSessionID} {
+		required := []string{KeySLIMSource, KeySLIMDestination, KeySLIMSessionID}
+		if extra[KeyAdapter] == AdapterSHADIHooks {
+			required = []string{KeySLIMSource, KeySLIMDestination, KeySHADIPoint}
+		}
+		for _, key := range required {
 			if extra[key] == "" {
 				return invalid(key)
 			}

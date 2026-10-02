@@ -247,7 +247,7 @@ class DevCommandsTest(unittest.TestCase):
         self.assertLess(database_start, database_create)
         self.assertLess(database_create, demo_start)
 
-    def test_all_demos_require_the_slimshadi_checkout(self):
+    def test_only_legacy_sre_requires_the_slimshadi_checkout(self):
         root = Path(__file__).parents[1]
         script = root / "scripts" / "demo.sh"
 
@@ -279,9 +279,9 @@ class DevCommandsTest(unittest.TestCase):
             financial = subprocess.run(["bash", str(script), "financial", "config"], cwd=root, env=env, text=True, capture_output=True)
 
         self.assertEqual(sre.returncode, 2, sre.stderr)
-        self.assertEqual(financial.returncode, 2, financial.stderr)
+        self.assertEqual(financial.returncode, 0, financial.stderr)
         self.assertIn(str(missing_slim), sre.stderr)
-        self.assertIn(str(missing_slim), financial.stderr)
+        self.assertNotIn(str(missing_slim), financial.stderr)
 
     def test_sre_demo_builds_and_runs_remediation_in_shadi(self):
         root = Path(__file__).parents[1]
@@ -376,22 +376,19 @@ class DevCommandsTest(unittest.TestCase):
 
         for name in ("fake-ce", "bootstrap", "slim", "postgres", "controller", "agentbridge", "triage-ui", "remediation", "remediation-sandbox"):
             self.assertIn(f"container_name: ioc-scale-demo-{name}", sre_compose)
-        for name in ("fake-ce", "bootstrap", "slim", "postgres", "controller", "agentbridge", "a2a-adapter", "chat-ui"):
-            self.assertIn(f"container_name: ioc-scale-demo-financial-{name}", financial_compose)
+        self.assertNotIn("container_name:", financial_compose)
 
     def test_demo_a2a_adapters_share_the_slim_v1_4_runtime(self):
         root = Path(__file__).parents[1]
         backend_module = (root / "backend" / "go.mod").read_text(encoding="utf-8")
-        adapter_module = (root / "demos" / "financial-assistant" / "adapter" / "go.mod").read_text(encoding="utf-8")
         sre_agent_module = (root / "demos" / "agentbridge-sre" / "agent" / "go.mod").read_text(encoding="utf-8")
-        adapter_dockerfile = (root / "demos" / "financial-assistant" / "adapter" / "Dockerfile").read_text(encoding="utf-8")
         agentbridge_dockerfile = (root / "demos" / "agentbridge-sre" / "Dockerfile").read_text(encoding="utf-8")
 
-        for module in (backend_module, adapter_module, sre_agent_module):
+        for module in (backend_module, sre_agent_module):
             self.assertIn("github.com/agntcy/slim-a2a-go v0.2.0", module)
             self.assertIn("github.com/agntcy/slim-bindings-go v1.4.0", module)
             self.assertNotIn("slim-bindings-go/v2", module)
-        for dockerfile in (adapter_dockerfile, agentbridge_dockerfile):
+        for dockerfile in (agentbridge_dockerfile,):
             self.assertIn("slim-bindings-go/cmd/slim-bindings-setup", dockerfile)
             self.assertNotIn("slim-bindings-go/v2/cmd/slim-bindings-setup", dockerfile)
 

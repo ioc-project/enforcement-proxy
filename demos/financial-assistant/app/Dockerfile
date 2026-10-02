@@ -1,5 +1,10 @@
-FROM ioc-slim-shadi-worker-runtime:dev
-
-COPY --chown=ioc:ioc app /app/financial_assistant
-
-CMD ["python", "-m", "financial_assistant.worker"]
+FROM python:3.12-slim-bookworm
+WORKDIR /agent
+RUN apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*
+COPY requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
+COPY app ./app
+RUN groupadd --gid 10003 agent && useradd --uid 10003 --gid 10003 --create-home agent
+USER agent
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+CMD ["python", "-m", "app.http_agent"]

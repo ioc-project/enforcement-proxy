@@ -48,3 +48,8 @@ frontend Service. The chart does not create a public Ingress.
 The detail page shows all current AuditRecord fields, including capture flags, optional
 modified/injected forms and provenance. A returned allow is not treated as proof of forwarding;
 the applied outcome and upstream invocation state remain separate.
+
+Hosted SHADi records show sender/receiver authorization, evaluation and message
+IDs, and "Execution not observed". Their unknown applied outcome/upstream state
+is not inferred from CF's returned disposition. These records remain included in
+dashboard persisted-record totals, but do not increment applied-allow/block counts.

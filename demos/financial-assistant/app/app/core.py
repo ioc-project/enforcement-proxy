@@ -4,9 +4,7 @@ import re
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-import httpx
-
-from ioc_slim_worker import current_traceparent
+from .context import current_traceparent
 
 LOAN_ADVISOR = "loan-advisor"
 CREDIT_AGENT = "credit-bureau-agent"
@@ -30,6 +28,7 @@ def chat_completions_url() -> str:
 
 
 async def call_llm(role: str, prompt: str, request_id: str) -> str:
+    import httpx
     api_key, model = os.environ.get("LLM_API_KEY", ""), os.environ.get("LLM_MODEL_ID", "")
     if not api_key or not model:
         raise RuntimeError("LLM_API_KEY and LLM_MODEL_ID are required")
@@ -71,8 +70,16 @@ def specialist_prompt(role: str, message: str) -> str:
 
 async def run_advisor(message: str, request_id: str, llm_caller: LLMCaller, specialist_caller: SpecialistCaller) -> str:
     credit, fraud = await asyncio.gather(specialist_caller(CREDIT_AGENT, message, request_id), specialist_caller(FRAUD_AGENT, message, request_id))
-    prompt = f"Application: {application_id(message)}\nOriginal request: {message}\n\nCredit specialist report:\n{credit}\n\nFraud specialist report:\n{fraud}"
+    prompt = advisor_prompt(message, credit, fraud)
     return await llm_caller(LOAN_ADVISOR, prompt, request_id)
+
+
+def advisor_prompt(message: str, credit: str, fraud: str) -> str:
+    return f"Application: {application_id(message)}\nOriginal request: {message}\n\nCredit specialist report:\n{credit}\n\nFraud specialist report:\n{fraud}"
+
+
+def credit_prompt(message: str, evidence: str) -> str:
+    return f"Loan request: {message}\nAvailable MCP evidence: {evidence}"
 
 
 async def run_specialist(
@@ -84,7 +91,7 @@ async def run_specialist(
 ) -> str:
     if role == CREDIT_AGENT:
         evidence = await mcp_caller(application_id(message), request_id)
-        prompt = f"Loan request: {message}\nAvailable MCP evidence: {evidence}"
+        prompt = credit_prompt(message, evidence)
     else:
         prompt = specialist_prompt(role, message)
     return await llm_caller(role, prompt, request_id)

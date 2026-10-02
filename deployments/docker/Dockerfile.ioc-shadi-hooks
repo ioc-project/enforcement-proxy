@@ -1,0 +1,18 @@
+# syntax=docker/dockerfile:1.7
+FROM golang:1.25-alpine3.22 AS build
+RUN apk add --no-cache git
+WORKDIR /src/backend
+COPY backend/go.mod backend/go.sum ./
+RUN --mount=type=secret,id=github_token,required=true \
+    token="$(cat /run/secrets/github_token)" && \
+    git config --global url."https://x-access-token:${token}@github.com/".insteadOf "https://github.com/" && \
+    go mod download && rm -f /root/.gitconfig
+COPY backend/ ./
+RUN go test ./internal/shadihooks ./internal/auditcodec ./internal/core/request/postgres ./pkg/cfenforcement
+RUN CGO_ENABLED=0 go build -o /out/ioc-shadi-hooks ./cmd/ioc-shadi-hooks
+
+FROM gcr.io/distroless/static-debian12:nonroot
+COPY --from=build /out/ioc-shadi-hooks /ioc-shadi-hooks
+EXPOSE 8443
+USER nonroot:nonroot
+ENTRYPOINT ["/ioc-shadi-hooks"]

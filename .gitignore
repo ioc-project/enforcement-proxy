@@ -19,3 +19,4 @@ deployments/compose/enforcement-proxy-runtime/sidecar-spec.yaml
 /demos/agentbridge-sre/agent/agent
 # Disposable integration evidence (uploaded by CI).
 /integration-results/
+/.local/

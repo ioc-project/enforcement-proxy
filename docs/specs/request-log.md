@@ -32,6 +32,21 @@ or journal health; journal drop/failure/queue counters remain runtime metrics on
 | Reason / deciding CF identity | Optional; current CF response does not supply reason or deciding-CE identity |
 | Degradation reason | Static posture plus classified CF error trigger, or final local rejection/cancellation |
 | Modified/injected forms | Schema slots for deferred semantics; current mediation does not populate them |
+| Authorization | Optional typed context for hosted gates: sender/receiver point, evaluation ID and message ID. Absent for Envoy/relay execution records |
+
+### Authorization-only variant
+
+Hosted SHADi gates append a completed authorization evaluation, not an execution event.
+`authorization` requires point, evaluation ID and message ID. `applied_outcome` and
+`upstream_invocation` must both be UNSPECIFIED; modified/injected forms are forbidden.
+The actual CF disposition is preserved. Unavailable, timed-out and unsupported decisions
+retain a classified failure rather than being relabeled as a CF block. Sender capture must
+be empty; receiver capture contains only verified text provided by SHADi, under the same
+bounded redaction policy. No response is observed. The UI displays "Execution not observed".
+
+This additive variant does not relax existing Envoy/relay validation. Its JSONB authorization
+context is controller-owned, nullable for existing rows, and round-trips through the same
+protobuf and HTTP read API. It does not change the journal's best-effort delivery behavior.
 
 ## Requirements
 
@@ -50,13 +65,17 @@ record survival until the controller acknowledges persistence. The operational o
 observed drops. Any increase in a drop counter is an incident and means the evidence set is known to
 be incomplete. A crash can still create an unobserved gap.
 
-All runtimes expose four fixed-label journal metrics: dropped records, delivery failures, current
+Envoy and relay runtimes expose four fixed-label journal metrics: dropped records, delivery failures, current
 queue depth and configured queue capacity. Alert when delivery failures increase in a five-minute
 window, when depth remains at least 80% of capacity for five minutes, and immediately when drops
 increase. Queue capacity must be no smaller than
 `ceil(peak final records/second × tolerated controller outage seconds × 1.25)` and must be verified
 against the expected burst. The default capacity of 256 is a development default, not a production
 availability claim.
+
+The experimental hosted-hook runtime currently reports queue capacity, dropped records and
+delivery failures through structured logs, not a scrape endpoint. Metrics parity is not yet
+implemented for that adapter; this does not strengthen its best-effort delivery guarantee.
 
 There is no automatic record expiry in the controller. PostgreSQL retention, backup, deletion and
 legal hold are deployment-owned and must be stated before production qualification. A durable local

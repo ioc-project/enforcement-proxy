@@ -1,7 +1,7 @@
 import logging
 import re
 
-from ioc_slim_worker import current_request_id, current_traceparent
+from .context import current_request_id, current_traceparent
 
 
 logger = logging.getLogger("financial-assistant")

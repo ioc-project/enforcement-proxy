@@ -1,21 +1,8 @@
 import asyncio
 import inspect
 import sys
-import types
 import unittest
 
-
-sys.modules.setdefault(
-    "httpx",
-    types.SimpleNamespace(AsyncClient=object),
-)
-sys.modules.setdefault(
-    "ioc_slim_worker",
-    types.SimpleNamespace(
-        current_request_id=lambda: "request-1",
-        current_traceparent=lambda: "00-0123456789abcdef0123456789abcdef-0123456789abcdef-01",
-    ),
-)
 
 from app import core  # noqa: E402
 from app import flow  # noqa: E402

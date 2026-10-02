@@ -18,7 +18,6 @@ class DemoComposeTest(unittest.TestCase):
                 for name in ('ioc-scale-cfn-svc', 'ioc-scale-cf-mgmt-svc', 'ioc-scale-cf-cognition-engine', 'ioc-scale-cf-demo-ce')))
             for demo, source, destination in (
                 ('agentbridge-sre', 'demo-triage-api', 'demo-remediation'),
-                ('financial-assistant', 'financial-a2a-adapter', 'financial-gateway-relay'),
             ):
                 with self.subTest(demo=demo):
                     env = dict(os.environ, DEMO_PLATFORM='linux/arm64', DEMO_PROXY_ROOT=str(ROOT),
@@ -79,16 +78,49 @@ class DemoComposeTest(unittest.TestCase):
                     self.assertEqual(fake_ce['environment']['ADVERTISED_GRPC_ADDRESS'], 'demo-fake-ce:18001')
                     self.assertEqual(fake_ce['environment']['GRPC_LISTEN_ADDRESS'], ':18001')
                     self.assertTrue(fake_ce['build']['secrets'])
-                    if demo == 'financial-assistant':
-                        self.assertIn('demo-credit-bureau-mcp', services)
-                        mcp = services['demo-credit-bureau-mcp']
-                        self.assertEqual(mcp['environment']['IOC_WORKLOAD_NAME'], 'credit-bureau-mcp')
-                        self.assertEqual(mcp['volumes'][0]['target'], '/run/ioc')
-                        gateway = services['demo-slim-observation-gateway']
-                        self.assertTrue(any(
-                            volume.get('target') == '/run/ioc/credit-bureau-mcp'
-                            for volume in gateway['volumes']
-                        ))
+
+    def test_financial_profiles_are_independent_and_share_only_backend(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory) / 'base.yaml'
+            base.write_text('services:\n' + ''.join(
+                f'  {name}:\n    image: fixture\n    healthcheck:\n      test: [CMD, "true"]\n'
+                for name in ('ioc-scale-cfn-svc', 'ioc-scale-cf-mgmt-svc', 'ioc-scale-cf-demo-ce')))
+            models = {}
+            for adapter in ('shadi', 'envoy'):
+                env = dict(os.environ, COMPOSE_PROFILES='', ADAPTER=adapter, DEMO_PLATFORM='linux/arm64',
+                    DEMO_ROOT=str(ROOT / 'demos/financial-assistant'), DEMO_CREDENTIALS=directory,
+                    DEMO_WORKER_IMAGE='ioc-financial-' + ('shadi-host' if adapter == 'shadi' else 'http-agent') + ':dev',
+                    CFN_NAME='fixture', DEMO_AUDIT_DB_PASSWORD='fixture', LLM_API_BASE='https://fixture',
+                    LLM_API_KEY='fixture', LLM_MODEL_ID='fixture')
+                result = subprocess.run(['docker', 'compose', '-f', str(base), '-f',
+                    str(ROOT / 'demos/financial-assistant/compose.yaml'), '-f',
+                    str(ROOT / f'demos/financial-assistant/compose.{adapter}.yaml'), 'config', '--format', 'json'],
+                    env=env, text=True, capture_output=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                models[adapter] = json.loads(result.stdout)
+                services = models[adapter]['services']
+                self.assertNotIn('demo-slim', services)
+                self.assertNotIn('demo-slim-observation-gateway', services)
+                self.assertNotIn('aggregator', services)
+                self.assertNotIn('demo-audit-ui', services)
+                explorer = services['enforcement-explorer-ui']
+                self.assertEqual(explorer['image'], 'ioc-enforcement-proxy-ui:dev')
+                self.assertEqual(explorer['environment']['PUBLIC_API_BASE_URL'], 'http://127.0.0.1:18082')
+                self.assertEqual(explorer['ports'][0]['published'], '18091')
+                self.assertEqual('envoy' in services, adapter == 'envoy')
+                self.assertEqual('shadi-hooks' in services, adapter == 'shadi')
+                for service in services.values():
+                    self.assertTrue(set(service.get('depends_on', {})).issubset(services))
+                for name in ('loan-advisor', 'credit-bureau-agent', 'fraud-agent'):
+                    service = services[name]
+                    self.assertEqual(service['image'], env['DEMO_WORKER_IMAGE'])
+                    own_mounts = [v for v in service['volumes'] if v['target'] == '/credentials']
+                    self.assertEqual(len(own_mounts), 1)
+                    self.assertTrue(own_mounts[0]['read_only'])
+                    self.assertTrue(own_mounts[0]['source'].endswith('/' + name))
+                self.assertNotIn('LLM_API_KEY', services['financial-a2a-adapter']['environment'])
+            for name in ('controller', 'postgres', 'demo-fake-ce', 'demo-chat-ui', 'enforcement-explorer-ui', 'credit-bureau-mcp'):
+                self.assertEqual(models['shadi']['services'][name], models['envoy']['services'][name])
 
 
 if __name__ == '__main__':

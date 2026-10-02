@@ -106,6 +106,11 @@ func ServerCredentials(caFile, certFile, keyFile string) (credentials.TransportC
 	return credentials.NewTLS(config), nil
 }
 
+// ServerTLSConfig shares the same verified workload mTLS policy with HTTP gates.
+func ServerTLSConfig(caFile, certFile, keyFile string) (*tls.Config, error) {
+	return serverTLSConfig(caFile, certFile, keyFile)
+}
+
 func clientTLSConfig(caFile, certFile, keyFile, serverName string) (*tls.Config, error) {
 	pool, certificate, err := loadMaterial(caFile, certFile, keyFile)
 	if err != nil {

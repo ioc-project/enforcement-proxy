@@ -20,6 +20,14 @@ export type AuditQuery = {
   outcome?: string;
 };
 
+export function authorizationLabel(record: AuditRecord): string {
+  return record.authorization?.point === "sender"
+    ? "Sender authorization"
+    : record.authorization?.point === "receiver"
+      ? "Receiver authorization"
+      : "Authorization";
+}
+
 export function enumLabel(value?: string): string {
   if (!value) return "Not available";
   return value

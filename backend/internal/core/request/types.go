@@ -30,9 +30,10 @@ const (
 type UpstreamState string
 
 const (
-	UpstreamNotCalled UpstreamState = "not_called"
-	UpstreamAttempted UpstreamState = "attempted"
-	UpstreamCompleted UpstreamState = "completed"
+	UpstreamUnspecified UpstreamState = "unspecified"
+	UpstreamNotCalled   UpstreamState = "not_called"
+	UpstreamAttempted   UpstreamState = "attempted"
+	UpstreamCompleted   UpstreamState = "completed"
 )
 
 type CapturedForm struct {
@@ -44,6 +45,14 @@ type CapturedForm struct {
 	FabricOriginID          string
 	FabricOriginAttestation string
 }
+
+// AuthorizationContext identifies an endpoint gate, not execution evidence.
+type AuthorizationContext struct {
+	Point        string `json:"point"`
+	EvaluationID string `json:"evaluation_id"`
+	MessageID    string `json:"message_id"`
+}
+
 type Record struct {
 	ID                 string
 	RecordedAt         time.Time
@@ -69,6 +78,7 @@ type Record struct {
 	DecidingCFIdentity  string
 	DegradationReason   string
 	UpstreamInvocation  UpstreamState
+	Authorization       *AuthorizationContext
 }
 type Query struct {
 	TraceID, SourceAgentID, DestinationAgentID string

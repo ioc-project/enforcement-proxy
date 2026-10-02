@@ -81,6 +81,14 @@ message CapturedForm {
   string fabric_origin_attestation = 7;
 }
 
+// AuthorizationContext describes an endpoint authorization evaluation only.
+// It does not prove that the caller applied the decision or executed a request.
+message AuthorizationContext {
+  string point = 1; // sender or receiver
+  string evaluation_id = 2;
+  string message_id = 3;
+}
+
 // AuditRecord is the canonical proxy-local evidence record for one mediated item.
 message AuditRecord {
   string audit_record_id = 1;
@@ -108,9 +116,12 @@ message AuditRecord {
   // Registered enforcement metadata submitted for this mediated item, retained
   // as proxy-local evidence (for example SLIM addressing).
   map<string, string> extra = 22;
+  // Present only for hosted gates. Both applied_outcome and upstream_invocation
+  // must remain UNSPECIFIED; returned_disposition is still the actual CF reply.
+  optional AuthorizationContext authorization = 23;
 }
 
-// AppendAuditRecordRequest carries one complete, final mediated-item record.
+// AppendAuditRecordRequest carries one final mediated-item or authorization record.
 // The writer supplies audit_record_id as its stable retry/deduplication key.
 message AppendAuditRecordRequest { AuditRecord record = 1; }
 

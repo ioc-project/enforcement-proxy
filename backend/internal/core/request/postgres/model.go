@@ -37,6 +37,7 @@ type AuditRecord struct {
 	DecidingCFIdentity         string
 	DegradationReason          string
 	UpstreamInvocation         string
+	Authorization              *req.AuthorizationContext `gorm:"serializer:json;type:jsonb"`
 }
 
 func (AuditRecord) TableName() string { return "audit_records" }
@@ -65,6 +66,7 @@ func toModel(r req.Record) AuditRecord {
 		m.ModifiedRedacted = r.ModifiedForm.Redacted
 		m.ModifiedOriginalBodyBytes = r.ModifiedForm.OriginalBodyBytes
 	}
+	m.Authorization = r.Authorization
 	return m
 }
 func fromModel(m AuditRecord, injected []AuditInjectedForm) req.Record {
@@ -72,6 +74,7 @@ func fromModel(m AuditRecord, injected []AuditInjectedForm) req.Record {
 	if m.HasModifiedForm {
 		r.ModifiedForm = &req.CapturedForm{ContentType: m.ModifiedContentType, Body: m.ModifiedBody, Truncated: m.ModifiedTruncated, Redacted: m.ModifiedRedacted, OriginalBodyBytes: m.ModifiedOriginalBodyBytes}
 	}
+	r.Authorization = m.Authorization
 	for _, form := range injected {
 		r.InjectedForms = append(r.InjectedForms, req.CapturedForm{ContentType: form.ContentType, Body: form.Body, Truncated: form.Truncated, Redacted: form.Redacted, OriginalBodyBytes: form.OriginalBodyBytes, FabricOriginID: form.FabricOriginID, FabricOriginAttestation: form.FabricOriginAttestation})
 	}

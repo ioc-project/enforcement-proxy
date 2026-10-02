@@ -20,7 +20,7 @@ frontend-image:
 	docker build -f deployments/docker/Dockerfile.enforcement-proxy-frontend -t ioc-enforcement-proxy-ui:dev frontend
 
 build:
-	cd $(BACKEND) && go build ./api/... ./internal/... ./pkg/... ./cmd/ioc-proxy-controller
+	cd $(BACKEND) && go build ./api/... ./internal/... ./pkg/... ./cmd/ioc-proxy-controller ./cmd/ioc-shadi-hooks
 
 test:
 	cd $(BACKEND) && go test ./...
@@ -87,6 +87,9 @@ demo-financial-up:
 	bash scripts/demo.sh financial up
 demo-financial-verify:
 	bash scripts/demo.sh financial verify
+.PHONY: demo-financial-request
+demo-financial-request:
+	bash scripts/demo.sh financial request
 demo-financial-down:
 	bash scripts/demo.sh financial down
 # Native SLIM code shares backend/go.mod and is enabled explicitly with -tags slim.
@@ -124,7 +127,6 @@ integration-cf:
 demo-test:
 	cd demos/shared && go test ./...
 	cd demos/agentbridge-sre/agent && go test ./...
-	cd demos/financial-assistant/adapter && go test ./...
 	cd demos/financial-assistant && PYTHONPATH=app python3 -m unittest discover -s app/tests
 	cd demos/agentbridge-sre/ui && npm test && npm run build && npm run lint
 	cd demos/financial-assistant/app/chat-ui && npm test && npm run build && npm run lint

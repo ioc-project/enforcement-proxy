@@ -11,6 +11,7 @@ import (
 	"time"
 
 	api "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/api/server/ioc/proxy/v1"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/auditcodec"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/bff"
 	bffgrpc "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/bff/grpc"
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
@@ -52,6 +53,21 @@ func TestRepositoryPostgreSQLIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	repo := NewRepository(db)
+	t.Run("authorization evidence", func(t *testing.T) {
+		r := req.Record{ID: uuid.NewString(), RecordedAt: time.Now().UTC(), TraceID: uuid.NewString(), ReturnedDisposition: req.ActionAllow, AppliedOutcome: req.OutcomeUnspecified, UpstreamInvocation: req.UpstreamUnspecified, Authorization: &req.AuthorizationContext{Point: "receiver", EvaluationID: "receiver-m", MessageID: "m"}}
+		server := bffgrpc.NewAuditServer(bff.AuditService{Store: repo}, repo)
+		if _, err := server.AppendAuditRecord(context.Background(), &api.AppendAuditRecordRequest{Record: auditcodec.ToProto(r)}); err != nil {
+			t.Fatal(err)
+		}
+		got, err := server.GetAuditRecord(context.Background(), &api.GetAuditRecordRequest{AuditRecordId: r.ID})
+		if err != nil || got.GetAuthorization().GetEvaluationId() != r.Authorization.EvaluationID || got.GetUpstreamInvocation() != api.UpstreamInvocationState_UPSTREAM_INVOCATION_STATE_UNSPECIFIED {
+			t.Fatalf("roundtrip %v: %v", got, err)
+		}
+		page, err := server.ListAuditRecords(context.Background(), &api.ListAuditRecordsRequest{TraceId: r.TraceID})
+		if err != nil || len(page.GetRecords()) != 1 || page.Records[0].GetAuthorization().GetPoint() != "receiver" {
+			t.Fatalf("list %v: %v", page, err)
+		}
+	})
 	t.Run("disposition selection", func(t *testing.T) { testPersistedDispositionSelection(t, repo) })
 	record := req.Record{ID: uuid.NewString(), RecordedAt: time.Now().UTC(), TraceID: "trace", SourceAgentID: "source", DestinationAgentID: "destination", Extra: map[string]string{"ioc.transport": "slim", "ioc.slim.session_id": "session-42"}, ReturnedDisposition: req.ActionModify, AppliedOutcome: req.OutcomeAllowed, SubmittedForm: req.CapturedForm{Body: []byte("redacted content")}, ModifiedForm: &req.CapturedForm{Body: []byte("modified content")}, UpstreamInvocation: req.UpstreamAttempted}
 	if err := repo.Create(context.Background(), record); err != nil {

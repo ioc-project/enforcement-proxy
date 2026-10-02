@@ -76,11 +76,14 @@ scope. Configured HTTP mediation is not automatic L9 classification or coverage 
 
 [ADR 0030](decisions/0030-go-is-the-data-plane-language-rust-is-an-envoy-extension.md) selects Go
 for the core and named adapters. Rust is an Envoy-hosted traceparent extension.
+[ADR 0038](decisions/0038-experimental-shadi-hooks-reuse-the-enforcement-core.md)
+adds an experimental hosted SHADi adapter and its minimal Rust demonstration host.
 
 | Component | Evidence in this checkout |
 |---|---|
 | `backend/internal/core/mediation` | Shared decision/failure-posture/final-record lifecycle |
 | `backend/internal/envoy`, `cmd/ioc-sidecar-core` | Implemented Go HTTP filter and Envoy ABI |
+| `backend/internal/shadihooks`, `cmd/ioc-shadi-hooks` | mTLS authorization endpoint, operator identity binding, shared CF/core/journal; experimental hosted profile |
 | `backend/pkg/cfenforcement` | Published CF client and registered-key allow-list |
 | `backend/internal/runtimeconfig`, `internal/auditjournal`, `internal/auditcodec` | Shared configuration, bounded journal queue/RPC delivery and canonical protobuf mapping |
 | `backend/cmd/ioc-proxy-controller` | Schema owner, gRPC append/read and read-only HTTP BFF |
@@ -118,8 +121,11 @@ The MLS security sign-off remains absent (`-02j.4` was closed without one). The 
 transparent name steering and bypass resistance need version-specific validation (`-t5u`, `-8gt`).
 The recorded September SLIM investigation is historical evidence, not a claim about latest upstream.
 Point-to-point A2A is the first integration profile. The separate [MCP adapter](specs/mcp-mediation.md)
-uses native JSON-RPC over SLIM with its own tools-only scope and tests. Group channels and hosted
-mode remain after December. The hosted extension point is unverified and is not established by the relay's feasibility.
+uses native JSON-RPC over SLIM with its own tools-only scope and tests. Group channels remain deferred.
+Hosted mode now has a separate experimental [Financial demo](../demos/financial-assistant/README.md)
+using a pinned, unmerged SHADi fork. Its trusted endpoints call the Go hook adapter before sending
+or executing A2A requests. It does not use the relay or an intermediary SLIM node. This does not
+establish a supported upstream extension point or change December release qualification.
 
 Optional SHADI containment restricts reach but creates no CF decision or mediation record.
 It adds no enforcement coverage. See [SLIM behavior](specs/slim-mediation.md).
@@ -173,6 +179,12 @@ outcome and upstream state. Capture can redact or omit bytes. CF currently provi
 reason nor deciding-CE identity; absence must not be replaced by invented values. The bounded
 journal is best effort, including for blocks. Independent upstream counters are required in
 acceptance tests; the proxy's own `NOT_CALLED` field is not independent proof.
+
+Hosted hooks have a distinct typed authorization context. They record a completed decision only:
+applied outcome and execution remain unknown. The read UI labels this explicitly. Sender hooks
+capture no plaintext; receiver hooks can capture verified text using the shared audit policy.
+The current CF contract still receives no content. Financial profile switching retains the same
+controller and audit database; the legacy relay/SRE demo remains separate.
 
 ## Where the tier ladder fits
 

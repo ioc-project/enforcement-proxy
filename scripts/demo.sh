@@ -2,13 +2,16 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+if [ "${1:-}" = financial ]; then
+  exec bash "$repo_root/scripts/demo-financial.sh" "${2:-}"
+fi
 cfn_deployment_root="${DEMO_CFN_DEPLOYMENT_ROOT:-$repo_root/../ioc-scale-cf-deployment}"
 cfn_source_root="${DEMO_CFN_SOURCE_ROOT:-$repo_root/../ioc-scale-cfn-svc}"
 slim_root="${DEMO_SLIM_ROOT:-$repo_root/../ioc-scaling-enforcement-proxy-slimshadi}"
 
 usage() { echo "usage: $0 {sre|financial} {config|build|up|verify|down|cf-stop|cf-start|reset}" >&2; exit 2; }
 demo="${1:-}"; action="${2:-}"
-case "$demo" in sre) demo_root="$repo_root/demos/agentbridge-sre" ;; financial) demo_root="$repo_root/demos/financial-assistant" ;; *) usage ;; esac
+case "$demo" in sre) demo_root="$repo_root/demos/agentbridge-sre" ;; *) usage ;; esac
 case "$action" in config|build|up|verify|down) ;; cf-stop|cf-start|reset) [ "$demo" = sre ] || usage ;; *) usage ;; esac
 demo_env_file="${DEMO_ENV_FILE:-$demo_root/.env}"
 
@@ -47,15 +50,6 @@ build_shared_runtime() {
   docker build --platform "$demo_platform" --secret id=github_token,env=GITHUB_TOKEN -t ioc-scale-cf-deployment-demo-fake-ce -f "$repo_root/demos/shared/fake-ce/Dockerfile" "$repo_root/demos/shared"
 }
 
-build_financial_runtime() {
-  docker build --platform "$demo_platform" --target worker-runtime -t ioc-slim-shadi-worker-runtime:dev -f "$slim_root/docker/Dockerfile" "$slim_root"
-  docker build --platform "$demo_platform" -t ioc-financial-assistant-shadi-worker:dev -f "$demo_root/app/Dockerfile" "$demo_root/app"
-  docker build --platform "$demo_platform" --target gateway -t ioc-slim-observation-gateway:dev -f "$slim_root/docker/Dockerfile" "$slim_root"
-  docker build --platform "$demo_platform" --target runtime -t ioc-slim-trace-stack:dev "$slim_root/services/trace-stack"
-  docker build --platform "$demo_platform" -t ioc-financial-a2a-adapter:dev "$demo_root/adapter"
-  docker build --platform "$demo_platform" -t ioc-financial-chat-ui:dev "$demo_root/app/chat-ui"
-}
-
 build_sre_runtime() {
   docker build --platform "$demo_platform" --target worker-runtime -t ioc-slim-shadi-worker-runtime:dev -f "$slim_root/docker/Dockerfile" "$slim_root"
   docker build --platform "$demo_platform" --target sre-agent-shadi-controller -t ioc-sre-agent-shadi:dev -f "$repo_root/demos/agentbridge-sre/Dockerfile" "$repo_root"
@@ -66,11 +60,11 @@ case "$action" in
   config) compose config ;;
   build)
     build_shared_runtime
-    if [ "$demo" = financial ]; then build_financial_runtime; else build_sre_runtime; fi
+    build_sre_runtime
     ;;
   up)
     build_shared_runtime
-    if [ "$demo" = financial ]; then build_financial_runtime; else build_sre_runtime; fi
+    build_sre_runtime
     ensure_cfn_audit_database
     # A new SLIM node invalidates existing in-memory SLIM connections. Recreate
     # participants on each demo run so repeatable allow/block flows do not use
@@ -88,11 +82,7 @@ case "$action" in
     ;;
   verify)
     compose exec -T enforcement-explorer-ui sh -ec 'wget -qO- http://127.0.0.1/env-config.js | grep -F "http://127.0.0.1:18082"'
-    if [ "$demo" = financial ]; then
-      compose exec -T financial-a2a-adapter wget -qO- http://127.0.0.1:8080/healthz
-    else
-      compose ps --status running
-    fi
+    compose ps --status running
     ;;
   cf-stop) compose stop ioc-scale-cfn-svc ;;
   cf-start)

@@ -8,8 +8,9 @@ Implemented Go data plane, CF client and controller-owned audit service.
 
 - `internal/core/mediation`: transport-neutral decision, static failure posture and final evidence lifecycle.
 - `internal/envoy`: HTTP filter lifecycle, route configuration and peer binding. `cmd/ioc-sidecar-core` owns the Envoy ABI/shared library and shares the single `backend/go.mod` module with the other commands.
+- `internal/shadihooks`, `cmd/ioc-shadi-hooks`: experimental mTLS endpoint adapting hosted SHADi authorization gates to the same mediation service; no native SLIM dependency in Go.
 - `pkg/cfenforcement`: CF's published reference-only API and metadata-key registry.
-- `internal/runtimeconfig`: environment configuration shared by both enforcement flavors.
+- `internal/runtimeconfig`: environment configuration shared by the enforcement adapters.
 - `internal/auditjournal`: best-effort asynchronous journal client and bounded queue.
 - `internal/auditcodec`: canonical protobuf mapping and validation shared by journal and BFF.
 - `internal/core/request`, `internal/bff`, `cmd/ioc-proxy-controller`: audit domain, PostgreSQL,
@@ -29,6 +30,7 @@ internal/
     mcp/                 tools session and JSON-RPC validation
     slim/                native transport, identity and runtime composition
   envoy/                 HTTP adapter, route selection and peer binding
+  shadihooks/             authenticated hosted authorization adapter
   runtimeconfig/         shared runtime settings
   auditjournal/          asynchronous journal delivery
   auditcodec/            protobuf conversion and validation
@@ -48,14 +50,16 @@ Public import paths under `pkg/` are preserved; generated code under `api/server
 
 ## Runtime and targets
 
-The Envoy filter owns the CF client and journal connection. The controller owns the database.
+Each enforcement runtime owns its CF client and journal connection. The controller owns the database.
 Journal mTLS is default; local plaintext requires explicit paired flags. The bounded volatile
 queue can drop any record, including a block record. Nothing emits content/traces into CF ingestion.
 
 The AgentBridge relay, image build and Compose profile are in main. The reference demo harness is
 maintained separately and does not itself establish E2E qualification. Supervisor and Kubernetes
 operator remain targets.
-Go is the selected data-plane language (ADR 0030); Rust is the traceparent extension under `wasm/`.
+Go is the selected data-plane language (ADR 0030). Rust is used by the traceparent extension and,
+as an experimental exception in ADR 0038, the demo's trusted SHADi host. That host calls the Go
+adapter; it does not implement CF policy, the controller or another journal.
 The proxy ships no eBPF loader. See [architecture](../docs/architecture.md).
 
 ## Build and run

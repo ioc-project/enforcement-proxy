@@ -30,14 +30,18 @@ func FromProto(r *api.AuditRecord) (req.Record, error) {
 	if !knownAction(r.GetReturnedDisposition()) || !knownOutcome(r.GetAppliedOutcome()) || !knownUpstreamState(r.GetUpstreamInvocation()) {
 		return req.Record{}, errors.New("record contains an unknown enum value")
 	}
-	if r.GetUpstreamInvocation() == api.UpstreamInvocationState_UPSTREAM_INVOCATION_STATE_UNSPECIFIED {
-		return req.Record{}, errors.New("upstream_invocation is required")
-	}
-	if r.GetAppliedOutcome() == api.AppliedOutcome_APPLIED_OUTCOME_UNSPECIFIED {
-		return req.Record{}, errors.New("applied_outcome is required")
-	}
-	if r.GetReturnedDisposition() == api.DispositionAction_DISPOSITION_ACTION_UNSPECIFIED && r.GetAppliedOutcome() != api.AppliedOutcome_APPLIED_OUTCOME_DEGRADED && r.GetAppliedOutcome() != api.AppliedOutcome_APPLIED_OUTCOME_UNSUPPORTED {
-		return req.Record{}, errors.New("returned_disposition may be unspecified only for degraded or unsupported records")
+	if r.GetAuthorization() == nil {
+		if r.GetUpstreamInvocation() == api.UpstreamInvocationState_UPSTREAM_INVOCATION_STATE_UNSPECIFIED {
+			return req.Record{}, errors.New("upstream_invocation is required")
+		}
+		if r.GetAppliedOutcome() == api.AppliedOutcome_APPLIED_OUTCOME_UNSPECIFIED {
+			return req.Record{}, errors.New("applied_outcome is required")
+		}
+		if r.GetReturnedDisposition() == api.DispositionAction_DISPOSITION_ACTION_UNSPECIFIED && r.GetAppliedOutcome() != api.AppliedOutcome_APPLIED_OUTCOME_DEGRADED && r.GetAppliedOutcome() != api.AppliedOutcome_APPLIED_OUTCOME_UNSUPPORTED {
+			return req.Record{}, errors.New("returned_disposition may be unspecified only for degraded or unsupported records")
+		}
+	} else if err := validateAuthorization(r); err != nil {
+		return req.Record{}, err
 	}
 	submitted, err := fromProtoForm(r.GetSubmittedForm())
 	if err != nil {
@@ -70,46 +74,72 @@ func FromProto(r *api.AuditRecord) (req.Record, error) {
 	}
 	// A returned CF verdict and the adapter's final application are separate
 	// evidence. A local veto or teardown may prevent an allowed invocation.
-	localStop := r.GetDegradationReason() == "local_validation" || r.GetDegradationReason() == "canceled_before_upstream"
-	if localStop && (r.GetAppliedOutcome() != api.AppliedOutcome_APPLIED_OUTCOME_DEGRADED || r.GetUpstreamInvocation() != api.UpstreamInvocationState_UPSTREAM_INVOCATION_STATE_NOT_CALLED || (r.GetReturnedDisposition() != api.DispositionAction_DISPOSITION_ACTION_ALLOW && r.GetReturnedDisposition() != api.DispositionAction_DISPOSITION_ACTION_UNSPECIFIED)) {
-		return req.Record{}, errors.New("local rejection or cancellation requires degraded outcome, no upstream invocation and allow or unspecified disposition")
-	}
-	if r.GetReturnedDisposition() == api.DispositionAction_DISPOSITION_ACTION_ALLOW && r.GetAppliedOutcome() != api.AppliedOutcome_APPLIED_OUTCOME_ALLOWED && !localStop {
-		return req.Record{}, errors.New("allow disposition requires allowed outcome or explicit local rejection or cancellation")
-	}
-	if r.GetAppliedOutcome() == api.AppliedOutcome_APPLIED_OUTCOME_ALLOWED && r.GetUpstreamInvocation() == api.UpstreamInvocationState_UPSTREAM_INVOCATION_STATE_NOT_CALLED {
-		return req.Record{}, errors.New("allowed records must declare upstream_invocation as attempted or completed")
-	}
-	if r.GetAppliedOutcome() == api.AppliedOutcome_APPLIED_OUTCOME_BLOCKED && r.GetReturnedDisposition() != api.DispositionAction_DISPOSITION_ACTION_BLOCK {
-		return req.Record{}, errors.New("blocked outcome requires block disposition")
-	}
-	if r.GetAppliedOutcome() == api.AppliedOutcome_APPLIED_OUTCOME_UNSUPPORTED && r.GetUpstreamInvocation() != api.UpstreamInvocationState_UPSTREAM_INVOCATION_STATE_NOT_CALLED {
-		return req.Record{}, errors.New("unsupported records must declare upstream_invocation as not_called")
-	}
-	if r.GetReturnedDisposition() == api.DispositionAction_DISPOSITION_ACTION_BLOCK && r.GetAppliedOutcome() != api.AppliedOutcome_APPLIED_OUTCOME_BLOCKED {
-		return req.Record{}, errors.New("block disposition requires blocked outcome")
-	}
-	if r.GetReturnedDisposition() == api.DispositionAction_DISPOSITION_ACTION_MODIFY && r.GetAppliedOutcome() != api.AppliedOutcome_APPLIED_OUTCOME_UNSUPPORTED && modified == nil {
-		return req.Record{}, errors.New("modify records require modified_form")
-	}
-	if r.GetReturnedDisposition() == api.DispositionAction_DISPOSITION_ACTION_INJECT && r.GetAppliedOutcome() != api.AppliedOutcome_APPLIED_OUTCOME_UNSUPPORTED && len(injected) == 0 {
-		return req.Record{}, errors.New("inject records require injected_forms")
-	}
-	if r.GetReturnedDisposition() != api.DispositionAction_DISPOSITION_ACTION_MODIFY && modified != nil {
-		return req.Record{}, errors.New("modified_form requires modify disposition")
-	}
-	if r.GetReturnedDisposition() != api.DispositionAction_DISPOSITION_ACTION_INJECT && len(injected) != 0 {
-		return req.Record{}, errors.New("injected_forms require inject disposition")
-	}
-	if r.GetReturnedDisposition() == api.DispositionAction_DISPOSITION_ACTION_BLOCK {
-		if r.GetUpstreamInvocation() != api.UpstreamInvocationState_UPSTREAM_INVOCATION_STATE_NOT_CALLED {
-			return req.Record{}, errors.New("block records must declare upstream_invocation as not_called")
+	if r.GetAuthorization() == nil {
+		localStop := r.GetDegradationReason() == "local_validation" || r.GetDegradationReason() == "canceled_before_upstream"
+		if localStop && (r.GetAppliedOutcome() != api.AppliedOutcome_APPLIED_OUTCOME_DEGRADED || r.GetUpstreamInvocation() != api.UpstreamInvocationState_UPSTREAM_INVOCATION_STATE_NOT_CALLED || (r.GetReturnedDisposition() != api.DispositionAction_DISPOSITION_ACTION_ALLOW && r.GetReturnedDisposition() != api.DispositionAction_DISPOSITION_ACTION_UNSPECIFIED)) {
+			return req.Record{}, errors.New("local rejection or cancellation requires degraded outcome, no upstream invocation and allow or unspecified disposition")
+		}
+		if r.GetReturnedDisposition() == api.DispositionAction_DISPOSITION_ACTION_ALLOW && r.GetAppliedOutcome() != api.AppliedOutcome_APPLIED_OUTCOME_ALLOWED && !localStop {
+			return req.Record{}, errors.New("allow disposition requires allowed outcome or explicit local rejection or cancellation")
+		}
+		if r.GetAppliedOutcome() == api.AppliedOutcome_APPLIED_OUTCOME_ALLOWED && r.GetUpstreamInvocation() == api.UpstreamInvocationState_UPSTREAM_INVOCATION_STATE_NOT_CALLED {
+			return req.Record{}, errors.New("allowed records must declare upstream_invocation as attempted or completed")
+		}
+		if r.GetAppliedOutcome() == api.AppliedOutcome_APPLIED_OUTCOME_BLOCKED && r.GetReturnedDisposition() != api.DispositionAction_DISPOSITION_ACTION_BLOCK {
+			return req.Record{}, errors.New("blocked outcome requires block disposition")
+		}
+		if r.GetAppliedOutcome() == api.AppliedOutcome_APPLIED_OUTCOME_UNSUPPORTED && r.GetUpstreamInvocation() != api.UpstreamInvocationState_UPSTREAM_INVOCATION_STATE_NOT_CALLED {
+			return req.Record{}, errors.New("unsupported records must declare upstream_invocation as not_called")
+		}
+		if r.GetReturnedDisposition() == api.DispositionAction_DISPOSITION_ACTION_BLOCK && r.GetAppliedOutcome() != api.AppliedOutcome_APPLIED_OUTCOME_BLOCKED {
+			return req.Record{}, errors.New("block disposition requires blocked outcome")
+		}
+		if r.GetReturnedDisposition() == api.DispositionAction_DISPOSITION_ACTION_MODIFY && r.GetAppliedOutcome() != api.AppliedOutcome_APPLIED_OUTCOME_UNSUPPORTED && modified == nil {
+			return req.Record{}, errors.New("modify records require modified_form")
+		}
+		if r.GetReturnedDisposition() == api.DispositionAction_DISPOSITION_ACTION_INJECT && r.GetAppliedOutcome() != api.AppliedOutcome_APPLIED_OUTCOME_UNSUPPORTED && len(injected) == 0 {
+			return req.Record{}, errors.New("inject records require injected_forms")
+		}
+		if r.GetReturnedDisposition() != api.DispositionAction_DISPOSITION_ACTION_MODIFY && modified != nil {
+			return req.Record{}, errors.New("modified_form requires modify disposition")
+		}
+		if r.GetReturnedDisposition() != api.DispositionAction_DISPOSITION_ACTION_INJECT && len(injected) != 0 {
+			return req.Record{}, errors.New("injected_forms require inject disposition")
+		}
+		if r.GetReturnedDisposition() == api.DispositionAction_DISPOSITION_ACTION_BLOCK {
+			if r.GetUpstreamInvocation() != api.UpstreamInvocationState_UPSTREAM_INVOCATION_STATE_NOT_CALLED {
+				return req.Record{}, errors.New("block records must declare upstream_invocation as not_called")
+			}
+		}
+		if (r.GetAppliedOutcome() == api.AppliedOutcome_APPLIED_OUTCOME_DEGRADED || (r.GetAppliedOutcome() == api.AppliedOutcome_APPLIED_OUTCOME_UNSUPPORTED && r.GetReturnedDisposition() == api.DispositionAction_DISPOSITION_ACTION_UNSPECIFIED)) && strings.TrimSpace(r.GetDegradationReason()) == "" {
+			return req.Record{}, errors.New("degraded and dispositionless unsupported records require degradation_reason")
 		}
 	}
-	if (r.GetAppliedOutcome() == api.AppliedOutcome_APPLIED_OUTCOME_DEGRADED || (r.GetAppliedOutcome() == api.AppliedOutcome_APPLIED_OUTCOME_UNSUPPORTED && r.GetReturnedDisposition() == api.DispositionAction_DISPOSITION_ACTION_UNSPECIFIED)) && strings.TrimSpace(r.GetDegradationReason()) == "" {
-		return req.Record{}, errors.New("degraded and dispositionless unsupported records require degradation_reason")
+	out := req.Record{ID: r.GetAuditRecordId(), RecordedAt: r.GetRecordedAt().AsTime(), TraceID: r.GetTraceId(), MediationItemID: r.GetMediationItemId(), EpisodeURN: r.GetEpisodeUrn(), MASID: r.GetMasId(), SourceAgentID: r.GetSourceAgentId(), DestinationAgentID: r.GetDestinationAgentId(), Protocol: r.GetProtocol(), Route: r.GetRoute(), ItemKind: r.GetItemKind(), OperatingModel: r.GetOperatingModel(), Extra: r.GetExtra(), SubmittedForm: submitted, ModifiedForm: modified, InjectedForms: injected, ReturnedDisposition: FromAction(r.GetReturnedDisposition()), AppliedOutcome: FromOutcome(r.GetAppliedOutcome()), DispositionReason: r.GetDispositionReason(), DecidingCFIdentity: r.GetDecidingCfIdentity(), DegradationReason: r.GetDegradationReason(), UpstreamInvocation: fromUpstream(r.GetUpstreamInvocation())}
+	if a := r.GetAuthorization(); a != nil {
+		out.Authorization = &req.AuthorizationContext{Point: a.GetPoint(), EvaluationID: a.GetEvaluationId(), MessageID: a.GetMessageId()}
 	}
-	return req.Record{ID: r.GetAuditRecordId(), RecordedAt: r.GetRecordedAt().AsTime(), TraceID: r.GetTraceId(), MediationItemID: r.GetMediationItemId(), EpisodeURN: r.GetEpisodeUrn(), MASID: r.GetMasId(), SourceAgentID: r.GetSourceAgentId(), DestinationAgentID: r.GetDestinationAgentId(), Protocol: r.GetProtocol(), Route: r.GetRoute(), ItemKind: r.GetItemKind(), OperatingModel: r.GetOperatingModel(), Extra: r.GetExtra(), SubmittedForm: submitted, ModifiedForm: modified, InjectedForms: injected, ReturnedDisposition: FromAction(r.GetReturnedDisposition()), AppliedOutcome: FromOutcome(r.GetAppliedOutcome()), DispositionReason: r.GetDispositionReason(), DecidingCFIdentity: r.GetDecidingCfIdentity(), DegradationReason: r.GetDegradationReason(), UpstreamInvocation: fromUpstream(r.GetUpstreamInvocation())}, nil
+	return out, nil
+}
+
+func validateAuthorization(r *api.AuditRecord) error {
+	a := r.GetAuthorization()
+	if (a.GetPoint() != "sender" && a.GetPoint() != "receiver") || strings.TrimSpace(a.GetEvaluationId()) == "" || strings.TrimSpace(a.GetMessageId()) == "" {
+		return errors.New("authorization requires a sender/receiver point, evaluation_id and message_id")
+	}
+	if r.GetAppliedOutcome() != api.AppliedOutcome_APPLIED_OUTCOME_UNSPECIFIED || r.GetUpstreamInvocation() != api.UpstreamInvocationState_UPSTREAM_INVOCATION_STATE_UNSPECIFIED {
+		return errors.New("authorization must not assert applied outcome or execution")
+	}
+	if r.GetModifiedForm() != nil || len(r.GetInjectedForms()) != 0 {
+		return errors.New("authorization must not assert modified or injected forms")
+	}
+	if r.GetReturnedDisposition() != api.DispositionAction_DISPOSITION_ACTION_ALLOW && r.GetReturnedDisposition() != api.DispositionAction_DISPOSITION_ACTION_BLOCK && strings.TrimSpace(r.GetDegradationReason()) == "" {
+		return errors.New("authorization without a supported CF disposition requires degradation_reason")
+	}
+	if a.GetPoint() == "sender" && (len(r.GetSubmittedForm().GetBody()) != 0 || r.GetSubmittedForm().GetOriginalBodyBytes() != 0) {
+		return errors.New("sender authorization must not assert plaintext capture")
+	}
+	return nil
 }
 
 func fromProtoForm(form *api.CapturedForm) (req.CapturedForm, error) {
@@ -188,6 +218,9 @@ func ToProto(r req.Record) *api.AuditRecord {
 	out := &api.AuditRecord{AuditRecordId: r.ID, RecordedAt: timestamppb.New(r.RecordedAt), TraceId: r.TraceID, MediationItemId: r.MediationItemID, EpisodeUrn: r.EpisodeURN, MasId: r.MASID, SourceAgentId: r.SourceAgentID, DestinationAgentId: r.DestinationAgentID, Protocol: r.Protocol, Route: r.Route, ItemKind: r.ItemKind, OperatingModel: r.OperatingModel, Extra: r.Extra, SubmittedForm: toProtoForm(r.SubmittedForm), ReturnedDisposition: toAction(r.ReturnedDisposition), AppliedOutcome: toOutcome(r.AppliedOutcome), DispositionReason: r.DispositionReason, DecidingCfIdentity: r.DecidingCFIdentity, DegradationReason: r.DegradationReason, UpstreamInvocation: toUpstream(r.UpstreamInvocation)}
 	if r.ModifiedForm != nil {
 		out.ModifiedForm = toProtoForm(*r.ModifiedForm)
+	}
+	if a := r.Authorization; a != nil {
+		out.Authorization = &api.AuthorizationContext{Point: a.Point, EvaluationId: a.EvaluationID, MessageId: a.MessageID}
 	}
 	for _, form := range r.InjectedForms {
 		out.InjectedForms = append(out.InjectedForms, toProtoForm(form))

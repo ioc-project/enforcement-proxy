@@ -36,10 +36,15 @@ do not repeat the retired non-participating-moderator claim. No group runtime is
 
 ## Mediation modes
 
-Relay is the default target. Hosted AgentBridge is a deferred mode inside AGNTCY's separate
-`agentbridge` above MLS, gated on a supported extension seam. It is cooperative, and the recorded
-SHADI sandbox precondition is upstream-version dependent. Go relay feasibility does not prove a
-hosted integration exists. See ADR 0026.
+Relay remains the default release target. The separate hosted PoC in
+[ADR 0038](../decisions/0038-experimental-shadi-hooks-reuse-the-enforcement-core.md)
+uses a pinned SHADi fork, not a supported upstream extension. Trusted sender/receiver bridges
+call an mTLS Go adapter using the shared mediation core and journal. Receiver authorization
+follows DID verification and precedes worker execution. There is no intermediary relay or
+SLIM routing service in this topology. Workers are SHADi-sandboxed generic-stdio children.
+See the [Financial demo](../../demos/financial-assistant/README.md) for the exact pin,
+launch commands, tested boundaries and explicit MCP/LLM exclusion. ADR 0026's production
+extension/support requirement remains unresolved.
 
 ## Admission control and non-bypassability
 

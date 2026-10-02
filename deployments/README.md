@@ -1,5 +1,30 @@
 # deployments/
 
+## Experimental hosted SHADi adapter
+
+`cmd/ioc-shadi-hooks` serves HTTPS `POST /evaluate` using the shared CF client,
+mediation service and audit journal. Build it with `make build` or
+`deployments/docker/Dockerfile.ioc-shadi-hooks`. The runnable two-profile example is
+[Financial Assistant](../demos/financial-assistant/README.md).
+
+Set `SHADI_HOOK_CONFIG` to an operator-owned JSON file with `bridges` and `routes`.
+Each bridge contains `certificate_uri` (SPIFFE URI SAN), `mas_id`, `agent_id`,
+`local_agent`, `did` and logical `slim_name` (`org/namespace/agent`). Routes contain
+`source` and `destination` local-agent names. All references must exist in the same MAS.
+This config is static at startup, is not supplied by agents, and must not be writable
+from their sandboxes.
+
+`SHADI_HOOK_TLS_CA_FILE`, `SHADI_HOOK_TLS_CERT_FILE` and `SHADI_HOOK_TLS_KEY_FILE` are
+required. `SHADI_HOOK_ADDRESS` defaults to `:8443`; there is no plaintext hook mode.
+The existing `CF_ENFORCEMENT_*`, `AUDIT_JOURNAL_*`, capture/redaction and body-limit
+settings apply. `ENFORCEMENT_FAILURE_POSTURE` must be `fail_closed` and the CF timeout
+must be below the adapter's four-second deadline, inside the five-second host deadline.
+The journal remains best effort. Its TLS settings are independent from hook mTLS.
+
+Hook audit entries record authorization only, not agent execution. The pinned SHADi
+fork is experimental; neither production non-bypassability nor unmediated MCP/LLM
+coverage is claimed. The separate relay/SRE deployment below remains supported.
+
 Everything needed to deploy the enforcement proxy stack to a cluster.
 
 > **Status:** the reproducible backend builder and opt-in local enforcement runtime Compose are present.

@@ -440,6 +440,68 @@ func (x *CapturedForm) GetFabricOriginAttestation() string {
 	return ""
 }
 
+// AuthorizationContext describes an endpoint authorization evaluation only.
+// It does not prove that the caller applied the decision or executed a request.
+type AuthorizationContext struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Point         string                 `protobuf:"bytes,1,opt,name=point,proto3" json:"point,omitempty"` // sender or receiver
+	EvaluationId  string                 `protobuf:"bytes,2,opt,name=evaluation_id,json=evaluationId,proto3" json:"evaluation_id,omitempty"`
+	MessageId     string                 `protobuf:"bytes,3,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AuthorizationContext) Reset() {
+	*x = AuthorizationContext{}
+	mi := &file_ioc_proxy_v1_audit_service_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AuthorizationContext) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AuthorizationContext) ProtoMessage() {}
+
+func (x *AuthorizationContext) ProtoReflect() protoreflect.Message {
+	mi := &file_ioc_proxy_v1_audit_service_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AuthorizationContext.ProtoReflect.Descriptor instead.
+func (*AuthorizationContext) Descriptor() ([]byte, []int) {
+	return file_ioc_proxy_v1_audit_service_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *AuthorizationContext) GetPoint() string {
+	if x != nil {
+		return x.Point
+	}
+	return ""
+}
+
+func (x *AuthorizationContext) GetEvaluationId() string {
+	if x != nil {
+		return x.EvaluationId
+	}
+	return ""
+}
+
+func (x *AuthorizationContext) GetMessageId() string {
+	if x != nil {
+		return x.MessageId
+	}
+	return ""
+}
+
 // AuditRecord is the canonical proxy-local evidence record for one mediated item.
 type AuditRecord struct {
 	state               protoimpl.MessageState  `protogen:"open.v1"`
@@ -467,14 +529,17 @@ type AuditRecord struct {
 	InjectedForms []*CapturedForm `protobuf:"bytes,21,rep,name=injected_forms,json=injectedForms,proto3" json:"injected_forms,omitempty"`
 	// Registered enforcement metadata submitted for this mediated item, retained
 	// as proxy-local evidence (for example SLIM addressing).
-	Extra         map[string]string `protobuf:"bytes,22,rep,name=extra,proto3" json:"extra,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Extra map[string]string `protobuf:"bytes,22,rep,name=extra,proto3" json:"extra,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// Present only for hosted gates. Both applied_outcome and upstream_invocation
+	// must remain UNSPECIFIED; returned_disposition is still the actual CF reply.
+	Authorization *AuthorizationContext `protobuf:"bytes,23,opt,name=authorization,proto3,oneof" json:"authorization,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AuditRecord) Reset() {
 	*x = AuditRecord{}
-	mi := &file_ioc_proxy_v1_audit_service_proto_msgTypes[3]
+	mi := &file_ioc_proxy_v1_audit_service_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -486,7 +551,7 @@ func (x *AuditRecord) String() string {
 func (*AuditRecord) ProtoMessage() {}
 
 func (x *AuditRecord) ProtoReflect() protoreflect.Message {
-	mi := &file_ioc_proxy_v1_audit_service_proto_msgTypes[3]
+	mi := &file_ioc_proxy_v1_audit_service_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -499,7 +564,7 @@ func (x *AuditRecord) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuditRecord.ProtoReflect.Descriptor instead.
 func (*AuditRecord) Descriptor() ([]byte, []int) {
-	return file_ioc_proxy_v1_audit_service_proto_rawDescGZIP(), []int{3}
+	return file_ioc_proxy_v1_audit_service_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *AuditRecord) GetAuditRecordId() string {
@@ -656,7 +721,14 @@ func (x *AuditRecord) GetExtra() map[string]string {
 	return nil
 }
 
-// AppendAuditRecordRequest carries one complete, final mediated-item record.
+func (x *AuditRecord) GetAuthorization() *AuthorizationContext {
+	if x != nil {
+		return x.Authorization
+	}
+	return nil
+}
+
+// AppendAuditRecordRequest carries one final mediated-item or authorization record.
 // The writer supplies audit_record_id as its stable retry/deduplication key.
 type AppendAuditRecordRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -667,7 +739,7 @@ type AppendAuditRecordRequest struct {
 
 func (x *AppendAuditRecordRequest) Reset() {
 	*x = AppendAuditRecordRequest{}
-	mi := &file_ioc_proxy_v1_audit_service_proto_msgTypes[4]
+	mi := &file_ioc_proxy_v1_audit_service_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -679,7 +751,7 @@ func (x *AppendAuditRecordRequest) String() string {
 func (*AppendAuditRecordRequest) ProtoMessage() {}
 
 func (x *AppendAuditRecordRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ioc_proxy_v1_audit_service_proto_msgTypes[4]
+	mi := &file_ioc_proxy_v1_audit_service_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -692,7 +764,7 @@ func (x *AppendAuditRecordRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AppendAuditRecordRequest.ProtoReflect.Descriptor instead.
 func (*AppendAuditRecordRequest) Descriptor() ([]byte, []int) {
-	return file_ioc_proxy_v1_audit_service_proto_rawDescGZIP(), []int{4}
+	return file_ioc_proxy_v1_audit_service_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *AppendAuditRecordRequest) GetRecord() *AuditRecord {
@@ -711,7 +783,7 @@ type AppendAuditRecordResponse struct {
 
 func (x *AppendAuditRecordResponse) Reset() {
 	*x = AppendAuditRecordResponse{}
-	mi := &file_ioc_proxy_v1_audit_service_proto_msgTypes[5]
+	mi := &file_ioc_proxy_v1_audit_service_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -723,7 +795,7 @@ func (x *AppendAuditRecordResponse) String() string {
 func (*AppendAuditRecordResponse) ProtoMessage() {}
 
 func (x *AppendAuditRecordResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ioc_proxy_v1_audit_service_proto_msgTypes[5]
+	mi := &file_ioc_proxy_v1_audit_service_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -736,7 +808,7 @@ func (x *AppendAuditRecordResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AppendAuditRecordResponse.ProtoReflect.Descriptor instead.
 func (*AppendAuditRecordResponse) Descriptor() ([]byte, []int) {
-	return file_ioc_proxy_v1_audit_service_proto_rawDescGZIP(), []int{5}
+	return file_ioc_proxy_v1_audit_service_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *AppendAuditRecordResponse) GetAuditRecordId() string {
@@ -768,7 +840,7 @@ type ListAuditRecordsRequest struct {
 
 func (x *ListAuditRecordsRequest) Reset() {
 	*x = ListAuditRecordsRequest{}
-	mi := &file_ioc_proxy_v1_audit_service_proto_msgTypes[6]
+	mi := &file_ioc_proxy_v1_audit_service_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -780,7 +852,7 @@ func (x *ListAuditRecordsRequest) String() string {
 func (*ListAuditRecordsRequest) ProtoMessage() {}
 
 func (x *ListAuditRecordsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ioc_proxy_v1_audit_service_proto_msgTypes[6]
+	mi := &file_ioc_proxy_v1_audit_service_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -793,7 +865,7 @@ func (x *ListAuditRecordsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAuditRecordsRequest.ProtoReflect.Descriptor instead.
 func (*ListAuditRecordsRequest) Descriptor() ([]byte, []int) {
-	return file_ioc_proxy_v1_audit_service_proto_rawDescGZIP(), []int{6}
+	return file_ioc_proxy_v1_audit_service_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ListAuditRecordsRequest) GetPageSize() int32 {
@@ -870,7 +942,7 @@ type AuditRecordPage struct {
 
 func (x *AuditRecordPage) Reset() {
 	*x = AuditRecordPage{}
-	mi := &file_ioc_proxy_v1_audit_service_proto_msgTypes[7]
+	mi := &file_ioc_proxy_v1_audit_service_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -882,7 +954,7 @@ func (x *AuditRecordPage) String() string {
 func (*AuditRecordPage) ProtoMessage() {}
 
 func (x *AuditRecordPage) ProtoReflect() protoreflect.Message {
-	mi := &file_ioc_proxy_v1_audit_service_proto_msgTypes[7]
+	mi := &file_ioc_proxy_v1_audit_service_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -895,7 +967,7 @@ func (x *AuditRecordPage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuditRecordPage.ProtoReflect.Descriptor instead.
 func (*AuditRecordPage) Descriptor() ([]byte, []int) {
-	return file_ioc_proxy_v1_audit_service_proto_rawDescGZIP(), []int{7}
+	return file_ioc_proxy_v1_audit_service_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *AuditRecordPage) GetRecords() []*AuditRecord {
@@ -928,7 +1000,7 @@ type GetAuditRecordRequest struct {
 
 func (x *GetAuditRecordRequest) Reset() {
 	*x = GetAuditRecordRequest{}
-	mi := &file_ioc_proxy_v1_audit_service_proto_msgTypes[8]
+	mi := &file_ioc_proxy_v1_audit_service_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -940,7 +1012,7 @@ func (x *GetAuditRecordRequest) String() string {
 func (*GetAuditRecordRequest) ProtoMessage() {}
 
 func (x *GetAuditRecordRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ioc_proxy_v1_audit_service_proto_msgTypes[8]
+	mi := &file_ioc_proxy_v1_audit_service_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -953,7 +1025,7 @@ func (x *GetAuditRecordRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAuditRecordRequest.ProtoReflect.Descriptor instead.
 func (*GetAuditRecordRequest) Descriptor() ([]byte, []int) {
-	return file_ioc_proxy_v1_audit_service_proto_rawDescGZIP(), []int{8}
+	return file_ioc_proxy_v1_audit_service_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *GetAuditRecordRequest) GetAuditRecordId() string {
@@ -971,7 +1043,7 @@ type ListAuditFiltersRequest struct {
 
 func (x *ListAuditFiltersRequest) Reset() {
 	*x = ListAuditFiltersRequest{}
-	mi := &file_ioc_proxy_v1_audit_service_proto_msgTypes[9]
+	mi := &file_ioc_proxy_v1_audit_service_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -983,7 +1055,7 @@ func (x *ListAuditFiltersRequest) String() string {
 func (*ListAuditFiltersRequest) ProtoMessage() {}
 
 func (x *ListAuditFiltersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ioc_proxy_v1_audit_service_proto_msgTypes[9]
+	mi := &file_ioc_proxy_v1_audit_service_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -996,7 +1068,7 @@ func (x *ListAuditFiltersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAuditFiltersRequest.ProtoReflect.Descriptor instead.
 func (*ListAuditFiltersRequest) Descriptor() ([]byte, []int) {
-	return file_ioc_proxy_v1_audit_service_proto_rawDescGZIP(), []int{9}
+	return file_ioc_proxy_v1_audit_service_proto_rawDescGZIP(), []int{10}
 }
 
 type AuditFilterOption struct {
@@ -1009,7 +1081,7 @@ type AuditFilterOption struct {
 
 func (x *AuditFilterOption) Reset() {
 	*x = AuditFilterOption{}
-	mi := &file_ioc_proxy_v1_audit_service_proto_msgTypes[10]
+	mi := &file_ioc_proxy_v1_audit_service_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1021,7 +1093,7 @@ func (x *AuditFilterOption) String() string {
 func (*AuditFilterOption) ProtoMessage() {}
 
 func (x *AuditFilterOption) ProtoReflect() protoreflect.Message {
-	mi := &file_ioc_proxy_v1_audit_service_proto_msgTypes[10]
+	mi := &file_ioc_proxy_v1_audit_service_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1034,7 +1106,7 @@ func (x *AuditFilterOption) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuditFilterOption.ProtoReflect.Descriptor instead.
 func (*AuditFilterOption) Descriptor() ([]byte, []int) {
-	return file_ioc_proxy_v1_audit_service_proto_rawDescGZIP(), []int{10}
+	return file_ioc_proxy_v1_audit_service_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *AuditFilterOption) GetValue() string {
@@ -1063,7 +1135,7 @@ type AuditFilters struct {
 
 func (x *AuditFilters) Reset() {
 	*x = AuditFilters{}
-	mi := &file_ioc_proxy_v1_audit_service_proto_msgTypes[11]
+	mi := &file_ioc_proxy_v1_audit_service_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1075,7 +1147,7 @@ func (x *AuditFilters) String() string {
 func (*AuditFilters) ProtoMessage() {}
 
 func (x *AuditFilters) ProtoReflect() protoreflect.Message {
-	mi := &file_ioc_proxy_v1_audit_service_proto_msgTypes[11]
+	mi := &file_ioc_proxy_v1_audit_service_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1088,7 +1160,7 @@ func (x *AuditFilters) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuditFilters.ProtoReflect.Descriptor instead.
 func (*AuditFilters) Descriptor() ([]byte, []int) {
-	return file_ioc_proxy_v1_audit_service_proto_rawDescGZIP(), []int{11}
+	return file_ioc_proxy_v1_audit_service_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *AuditFilters) GetSourceAgents() []*AuditFilterOption {
@@ -1138,7 +1210,12 @@ const file_ioc_proxy_v1_audit_service_proto_rawDesc = "" +
 	"\bredacted\x18\x04 \x01(\bR\bredacted\x12.\n" +
 	"\x13original_body_bytes\x18\x05 \x01(\x03R\x11originalBodyBytes\x12(\n" +
 	"\x10fabric_origin_id\x18\x06 \x01(\tR\x0efabricOriginId\x12:\n" +
-	"\x19fabric_origin_attestation\x18\a \x01(\tR\x17fabricOriginAttestation\"\x9a\t\n" +
+	"\x19fabric_origin_attestation\x18\a \x01(\tR\x17fabricOriginAttestation\"p\n" +
+	"\x14AuthorizationContext\x12\x14\n" +
+	"\x05point\x18\x01 \x01(\tR\x05point\x12#\n" +
+	"\revaluation_id\x18\x02 \x01(\tR\fevaluationId\x12\x1d\n" +
+	"\n" +
+	"message_id\x18\x03 \x01(\tR\tmessageId\"\xfb\t\n" +
 	"\vAuditRecord\x12&\n" +
 	"\x0faudit_record_id\x18\x01 \x01(\tR\rauditRecordId\x12;\n" +
 	"\vrecorded_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
@@ -1164,12 +1241,14 @@ const file_ioc_proxy_v1_audit_service_proto_rawDesc = "" +
 	"\x13upstream_invocation\x18\x13 \x01(\x0e2%.ioc.proxy.v1.UpstreamInvocationStateR\x12upstreamInvocation\x12D\n" +
 	"\rmodified_form\x18\x14 \x01(\v2\x1a.ioc.proxy.v1.CapturedFormH\x00R\fmodifiedForm\x88\x01\x01\x12A\n" +
 	"\x0einjected_forms\x18\x15 \x03(\v2\x1a.ioc.proxy.v1.CapturedFormR\rinjectedForms\x12:\n" +
-	"\x05extra\x18\x16 \x03(\v2$.ioc.proxy.v1.AuditRecord.ExtraEntryR\x05extra\x1a8\n" +
+	"\x05extra\x18\x16 \x03(\v2$.ioc.proxy.v1.AuditRecord.ExtraEntryR\x05extra\x12M\n" +
+	"\rauthorization\x18\x17 \x01(\v2\".ioc.proxy.v1.AuthorizationContextH\x01R\rauthorization\x88\x01\x01\x1a8\n" +
 	"\n" +
 	"ExtraEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\x10\n" +
-	"\x0e_modified_form\"M\n" +
+	"\x0e_modified_formB\x10\n" +
+	"\x0e_authorization\"M\n" +
 	"\x18AppendAuditRecordRequest\x121\n" +
 	"\x06record\x18\x01 \x01(\v2\x19.ioc.proxy.v1.AuditRecordR\x06record\"C\n" +
 	"\x19AppendAuditRecordResponse\x12&\n" +
@@ -1243,7 +1322,7 @@ func file_ioc_proxy_v1_audit_service_proto_rawDescGZIP() []byte {
 }
 
 var file_ioc_proxy_v1_audit_service_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_ioc_proxy_v1_audit_service_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
+var file_ioc_proxy_v1_audit_service_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_ioc_proxy_v1_audit_service_proto_goTypes = []any{
 	(EnforcementDecision)(0),          // 0: ioc.proxy.v1.EnforcementDecision
 	(DispositionAction)(0),            // 1: ioc.proxy.v1.DispositionAction
@@ -1252,51 +1331,53 @@ var file_ioc_proxy_v1_audit_service_proto_goTypes = []any{
 	(*GetDispositionRequest)(nil),     // 4: ioc.proxy.v1.GetDispositionRequest
 	(*GetDispositionResponse)(nil),    // 5: ioc.proxy.v1.GetDispositionResponse
 	(*CapturedForm)(nil),              // 6: ioc.proxy.v1.CapturedForm
-	(*AuditRecord)(nil),               // 7: ioc.proxy.v1.AuditRecord
-	(*AppendAuditRecordRequest)(nil),  // 8: ioc.proxy.v1.AppendAuditRecordRequest
-	(*AppendAuditRecordResponse)(nil), // 9: ioc.proxy.v1.AppendAuditRecordResponse
-	(*ListAuditRecordsRequest)(nil),   // 10: ioc.proxy.v1.ListAuditRecordsRequest
-	(*AuditRecordPage)(nil),           // 11: ioc.proxy.v1.AuditRecordPage
-	(*GetAuditRecordRequest)(nil),     // 12: ioc.proxy.v1.GetAuditRecordRequest
-	(*ListAuditFiltersRequest)(nil),   // 13: ioc.proxy.v1.ListAuditFiltersRequest
-	(*AuditFilterOption)(nil),         // 14: ioc.proxy.v1.AuditFilterOption
-	(*AuditFilters)(nil),              // 15: ioc.proxy.v1.AuditFilters
-	nil,                               // 16: ioc.proxy.v1.AuditRecord.ExtraEntry
-	(*timestamppb.Timestamp)(nil),     // 17: google.protobuf.Timestamp
+	(*AuthorizationContext)(nil),      // 7: ioc.proxy.v1.AuthorizationContext
+	(*AuditRecord)(nil),               // 8: ioc.proxy.v1.AuditRecord
+	(*AppendAuditRecordRequest)(nil),  // 9: ioc.proxy.v1.AppendAuditRecordRequest
+	(*AppendAuditRecordResponse)(nil), // 10: ioc.proxy.v1.AppendAuditRecordResponse
+	(*ListAuditRecordsRequest)(nil),   // 11: ioc.proxy.v1.ListAuditRecordsRequest
+	(*AuditRecordPage)(nil),           // 12: ioc.proxy.v1.AuditRecordPage
+	(*GetAuditRecordRequest)(nil),     // 13: ioc.proxy.v1.GetAuditRecordRequest
+	(*ListAuditFiltersRequest)(nil),   // 14: ioc.proxy.v1.ListAuditFiltersRequest
+	(*AuditFilterOption)(nil),         // 15: ioc.proxy.v1.AuditFilterOption
+	(*AuditFilters)(nil),              // 16: ioc.proxy.v1.AuditFilters
+	nil,                               // 17: ioc.proxy.v1.AuditRecord.ExtraEntry
+	(*timestamppb.Timestamp)(nil),     // 18: google.protobuf.Timestamp
 }
 var file_ioc_proxy_v1_audit_service_proto_depIdxs = []int32{
 	0,  // 0: ioc.proxy.v1.GetDispositionResponse.decision:type_name -> ioc.proxy.v1.EnforcementDecision
-	17, // 1: ioc.proxy.v1.AuditRecord.recorded_at:type_name -> google.protobuf.Timestamp
+	18, // 1: ioc.proxy.v1.AuditRecord.recorded_at:type_name -> google.protobuf.Timestamp
 	6,  // 2: ioc.proxy.v1.AuditRecord.submitted_form:type_name -> ioc.proxy.v1.CapturedForm
 	1,  // 3: ioc.proxy.v1.AuditRecord.returned_disposition:type_name -> ioc.proxy.v1.DispositionAction
 	2,  // 4: ioc.proxy.v1.AuditRecord.applied_outcome:type_name -> ioc.proxy.v1.AppliedOutcome
 	3,  // 5: ioc.proxy.v1.AuditRecord.upstream_invocation:type_name -> ioc.proxy.v1.UpstreamInvocationState
 	6,  // 6: ioc.proxy.v1.AuditRecord.modified_form:type_name -> ioc.proxy.v1.CapturedForm
 	6,  // 7: ioc.proxy.v1.AuditRecord.injected_forms:type_name -> ioc.proxy.v1.CapturedForm
-	16, // 8: ioc.proxy.v1.AuditRecord.extra:type_name -> ioc.proxy.v1.AuditRecord.ExtraEntry
-	7,  // 9: ioc.proxy.v1.AppendAuditRecordRequest.record:type_name -> ioc.proxy.v1.AuditRecord
-	1,  // 10: ioc.proxy.v1.ListAuditRecordsRequest.disposition:type_name -> ioc.proxy.v1.DispositionAction
-	2,  // 11: ioc.proxy.v1.ListAuditRecordsRequest.outcome:type_name -> ioc.proxy.v1.AppliedOutcome
-	7,  // 12: ioc.proxy.v1.AuditRecordPage.records:type_name -> ioc.proxy.v1.AuditRecord
-	14, // 13: ioc.proxy.v1.AuditFilters.source_agents:type_name -> ioc.proxy.v1.AuditFilterOption
-	14, // 14: ioc.proxy.v1.AuditFilters.destination_agents:type_name -> ioc.proxy.v1.AuditFilterOption
-	14, // 15: ioc.proxy.v1.AuditFilters.dispositions:type_name -> ioc.proxy.v1.AuditFilterOption
-	14, // 16: ioc.proxy.v1.AuditFilters.outcomes:type_name -> ioc.proxy.v1.AuditFilterOption
-	10, // 17: ioc.proxy.v1.AuditService.ListAuditRecords:input_type -> ioc.proxy.v1.ListAuditRecordsRequest
-	12, // 18: ioc.proxy.v1.AuditService.GetAuditRecord:input_type -> ioc.proxy.v1.GetAuditRecordRequest
-	13, // 19: ioc.proxy.v1.AuditService.ListAuditFilters:input_type -> ioc.proxy.v1.ListAuditFiltersRequest
-	8,  // 20: ioc.proxy.v1.AuditService.AppendAuditRecord:input_type -> ioc.proxy.v1.AppendAuditRecordRequest
-	4,  // 21: ioc.proxy.v1.EnforcementService.GetDisposition:input_type -> ioc.proxy.v1.GetDispositionRequest
-	11, // 22: ioc.proxy.v1.AuditService.ListAuditRecords:output_type -> ioc.proxy.v1.AuditRecordPage
-	7,  // 23: ioc.proxy.v1.AuditService.GetAuditRecord:output_type -> ioc.proxy.v1.AuditRecord
-	15, // 24: ioc.proxy.v1.AuditService.ListAuditFilters:output_type -> ioc.proxy.v1.AuditFilters
-	9,  // 25: ioc.proxy.v1.AuditService.AppendAuditRecord:output_type -> ioc.proxy.v1.AppendAuditRecordResponse
-	5,  // 26: ioc.proxy.v1.EnforcementService.GetDisposition:output_type -> ioc.proxy.v1.GetDispositionResponse
-	22, // [22:27] is the sub-list for method output_type
-	17, // [17:22] is the sub-list for method input_type
-	17, // [17:17] is the sub-list for extension type_name
-	17, // [17:17] is the sub-list for extension extendee
-	0,  // [0:17] is the sub-list for field type_name
+	17, // 8: ioc.proxy.v1.AuditRecord.extra:type_name -> ioc.proxy.v1.AuditRecord.ExtraEntry
+	7,  // 9: ioc.proxy.v1.AuditRecord.authorization:type_name -> ioc.proxy.v1.AuthorizationContext
+	8,  // 10: ioc.proxy.v1.AppendAuditRecordRequest.record:type_name -> ioc.proxy.v1.AuditRecord
+	1,  // 11: ioc.proxy.v1.ListAuditRecordsRequest.disposition:type_name -> ioc.proxy.v1.DispositionAction
+	2,  // 12: ioc.proxy.v1.ListAuditRecordsRequest.outcome:type_name -> ioc.proxy.v1.AppliedOutcome
+	8,  // 13: ioc.proxy.v1.AuditRecordPage.records:type_name -> ioc.proxy.v1.AuditRecord
+	15, // 14: ioc.proxy.v1.AuditFilters.source_agents:type_name -> ioc.proxy.v1.AuditFilterOption
+	15, // 15: ioc.proxy.v1.AuditFilters.destination_agents:type_name -> ioc.proxy.v1.AuditFilterOption
+	15, // 16: ioc.proxy.v1.AuditFilters.dispositions:type_name -> ioc.proxy.v1.AuditFilterOption
+	15, // 17: ioc.proxy.v1.AuditFilters.outcomes:type_name -> ioc.proxy.v1.AuditFilterOption
+	11, // 18: ioc.proxy.v1.AuditService.ListAuditRecords:input_type -> ioc.proxy.v1.ListAuditRecordsRequest
+	13, // 19: ioc.proxy.v1.AuditService.GetAuditRecord:input_type -> ioc.proxy.v1.GetAuditRecordRequest
+	14, // 20: ioc.proxy.v1.AuditService.ListAuditFilters:input_type -> ioc.proxy.v1.ListAuditFiltersRequest
+	9,  // 21: ioc.proxy.v1.AuditService.AppendAuditRecord:input_type -> ioc.proxy.v1.AppendAuditRecordRequest
+	4,  // 22: ioc.proxy.v1.EnforcementService.GetDisposition:input_type -> ioc.proxy.v1.GetDispositionRequest
+	12, // 23: ioc.proxy.v1.AuditService.ListAuditRecords:output_type -> ioc.proxy.v1.AuditRecordPage
+	8,  // 24: ioc.proxy.v1.AuditService.GetAuditRecord:output_type -> ioc.proxy.v1.AuditRecord
+	16, // 25: ioc.proxy.v1.AuditService.ListAuditFilters:output_type -> ioc.proxy.v1.AuditFilters
+	10, // 26: ioc.proxy.v1.AuditService.AppendAuditRecord:output_type -> ioc.proxy.v1.AppendAuditRecordResponse
+	5,  // 27: ioc.proxy.v1.EnforcementService.GetDisposition:output_type -> ioc.proxy.v1.GetDispositionResponse
+	23, // [23:28] is the sub-list for method output_type
+	18, // [18:23] is the sub-list for method input_type
+	18, // [18:18] is the sub-list for extension type_name
+	18, // [18:18] is the sub-list for extension extendee
+	0,  // [0:18] is the sub-list for field type_name
 }
 
 func init() { file_ioc_proxy_v1_audit_service_proto_init() }
@@ -1304,14 +1385,14 @@ func file_ioc_proxy_v1_audit_service_proto_init() {
 	if File_ioc_proxy_v1_audit_service_proto != nil {
 		return
 	}
-	file_ioc_proxy_v1_audit_service_proto_msgTypes[3].OneofWrappers = []any{}
+	file_ioc_proxy_v1_audit_service_proto_msgTypes[4].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_ioc_proxy_v1_audit_service_proto_rawDesc), len(file_ioc_proxy_v1_audit_service_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   13,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

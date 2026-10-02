@@ -293,16 +293,22 @@ implementations follow that rule. Values carry addressing/provenance, never cont
 | Key | Owner | Meaning | Value grammar | Status |
 |---|---|---|---|---|
 | `ioc.transport` | Enforcement Proxy | Which transport the mediated item arrived on. **Required on every submit, from every flavor** — a discriminator sent only when it is `slim` does not discriminate, because a CE cannot then tell HTTP from a SLIM adapter that forgot it | `http` \| `slim` | Allocated — 0031 |
+| `ioc.adapter` | Enforcement Proxy | Explicit hosted-hook metadata profile | `shadi_hooks` | Allocated - 0038; requires SLIM |
+| `ioc.shadi.point` | Enforcement Proxy | Authorization gate, not an execution or response observation | `sender` \| `receiver` | Allocated - 0038; required for hosted hooks |
 | `ioc.item.kind` | Enforcement Proxy | Whether the item is an agent-to-agent message or a tool call — the distinction the HTTP-shaped payload cannot express | `l9_message` \| `tool_call` | Allocated — 0031 |
 | `ioc.slim.source` | Enforcement Proxy | Source SLIM name triple | `<org>/<namespace>/<app>` | Allocated — 0031; present when `ioc.transport=slim` |
 | `ioc.slim.destination` | Enforcement Proxy | Destination SLIM name triple **as addressed by the caller** — the governed name, not the AgentBridge's own. A CE reasoning about reach needs to know who the caller meant to talk to, not that the relay answered | `<org>/<namespace>/<app>` | Allocated — 0031; present when `ioc.transport=slim` |
-| `ioc.slim.session_id` | Enforcement Proxy | Identity of the terminated caller-side SLIM session | opaque string | Allocated — 0031; present when `ioc.transport=slim` |
+| `ioc.slim.session_id` | Enforcement Proxy | Identity of the terminated caller-side SLIM session | opaque string | Required for relay SLIM records; optional only for the hosted-hook profile (0038) |
 | `ioc.slim.channel` | Enforcement Proxy | Group channel name, for group traffic | `<org>/<namespace>/<channel>` | Allocated — 0031; **not populated in December** — the bar is point-to-point A2A/SLIMRPC and native MCP/SLIM; group traffic is deferred (`-02j.2`) |
 | `ioc.l9.episode_urn` | Enforcement Proxy | The L9 `message.episode` URN, the correlation key an episode-reasoning CE needs | L9 episode URN | Allocated — 0031; present where the payload is L9 |
 
 **Requirement versus implementation:** `pkg/cfenforcement` rejects unregistered keys, missing or
 invalid transport, invalid item kinds, malformed SLIM names/session IDs and invalid episode URNs
-before the RPC. SLIM submissions require source, destination and session ID. The
+before the RPC. Relay SLIM submissions require source, destination and session ID.
+The explicit `ioc.adapter=shadi_hooks` profile requires source, destination and hook point,
+but session ID is optional because the pinned hook API does not expose it. Never invent one.
+Hosted names are operator-configured logical labels mapped to certificate/DID identities;
+they do not claim to expose the actual transient transport name/session. The
 shared mediation core preserves `Extra`. The unused earlier enforcement wrapper has been removed.
 Envoy route `item_kind` accepts only `l9_message`
 or `tool_call`; the shared core derives `ioc.item.kind` from that canonical value. Existing

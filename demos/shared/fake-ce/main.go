@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -28,12 +29,13 @@ type cognitionEngineServer struct {
 }
 
 type decisionRegistry struct {
-	mu      sync.Mutex
-	blocked map[string]time.Time
+	mu         sync.Mutex
+	blocked    map[string]time.Time
+	allowFirst map[string]int
 }
 
 func newDecisionRegistry() *decisionRegistry {
-	return &decisionRegistry{blocked: make(map[string]time.Time)}
+	return &decisionRegistry{blocked: make(map[string]time.Time), allowFirst: make(map[string]int)}
 }
 
 func (r *decisionRegistry) armBlock(traceID string) {
@@ -51,6 +53,11 @@ func (r *decisionRegistry) isBlocked(traceID string) bool {
 	}
 	if time.Now().After(expires) {
 		delete(r.blocked, traceID)
+		delete(r.allowFirst, traceID)
+		return false
+	}
+	if r.allowFirst[traceID] > 0 {
+		r.allowFirst[traceID]--
 		return false
 	}
 	return true
@@ -113,7 +120,17 @@ func newHandlerWithRegistration(registered *atomic.Bool, decisions *decisionRegi
 		}
 		http.Error(w, "registration pending", http.StatusServiceUnavailable)
 	})
-	mux.HandleFunc("POST /demo/decisions/block", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("POST /demo/decisions/block", func(w http.ResponseWriter, request *http.Request) {
+		// Demo-only fixture: allow the sender, then deny the receiver independently.
+		allowFirst := 0
+		if raw := request.URL.Query().Get("allow_first"); raw != "" {
+			var err error
+			allowFirst, err = strconv.Atoi(raw)
+			if err != nil || allowFirst < 0 || allowFirst > 1 {
+				http.Error(w, "allow_first must be 0 or 1", http.StatusBadRequest)
+				return
+			}
+		}
 		traceIDBytes, spanIDBytes := make([]byte, 16), make([]byte, 8)
 		if _, err := rand.Read(traceIDBytes); err != nil {
 			http.Error(w, "generate trace ID", http.StatusInternalServerError)
@@ -125,6 +142,9 @@ func newHandlerWithRegistration(registered *atomic.Bool, decisions *decisionRegi
 		}
 		traceID := hex.EncodeToString(traceIDBytes)
 		decisions.armBlock(traceID)
+		decisions.mu.Lock()
+		decisions.allowFirst[traceID] = allowFirst
+		decisions.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusCreated)
 		_ = json.NewEncoder(w).Encode(map[string]string{

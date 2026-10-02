@@ -1,171 +1,127 @@
-# Financial Assistant — OpenMic AgentBridge demo
+# Financial Assistant: one core, two adapters
 
-This is the narrative demo: a real LLM-backed Financial Assistant answers in a
-browser chat, while its inbound request is governed by the Enforcement Proxy.
-It is a local composition of the CF stack, SLIM and this repository; it makes
-no claim that a GAT is available.
-
-## Flow
-
-```text
-Browser chat (HTTP A2A)
-  → financial-a2a-adapter
-  → SLIM
-  → AgentBridge
-  → CFN Enforcement/GetDisposition
-  → deterministic Fake CE
-  → SLIM
-  → financial-gateway-relay
-  → Financial Assistant gateway
-  → loan advisor + credit and fraud LLM workers
-
-The credit specialist also calls the internal MCP tool route:
-
-```text
-credit-bureau-agent
-  → MCP tools/call over the SHADi gateway
-  → credit-bureau-mcp
-```
-```
-
-The adapter selects a configured demo route for the explicit beneficiary
-scenario. It does not decide allow/block or call CFN. The AgentBridge is the enforcement
-point: it terminates the inbound SLIM A2A session, asks the real CFN API for a
-disposition, records audit evidence, and opens the outbound path only when CF
-allows it.
-
-`../shared/fake-ce/` is a deterministic gRPC policy-engine substitute used only
-for the OpenMic local exception while GATs are unavailable. It is not a claim
-of GAT support. The browser ingress remains A2A; the credit evidence lookup is
-the native MCP-over-SLIM branch inside the Financial Assistant. MasLab, Envoy,
-sidecars and WASM remain outside this demo.
+The same Chat UI, Loan Advisor, Credit Agent, Fraud Agent, Credit MCP fixture and
+real LLM run with either SHADi endpoint hooks or the existing Envoy Go filter.
+Both use the existing CF client, mediation core, controller, PostgreSQL and audit
+UI. There is no extra aggregator and no dependency on the sibling slimshadi PoC.
 
 ## Prerequisites
 
-The repository needs these sibling checkouts:
+- Docker Compose with BuildKit additional Git contexts; Python 3 for verification.
+- Configured `../ioc-scale-cf-deployment` and `../ioc-scale-cfn-svc` checkouts, or
+  `DEMO_CFN_DEPLOYMENT_ROOT` / `DEMO_CFN_SOURCE_ROOT` overrides. Registry read access
+  is needed for CF's database and management images. CF uses its existing ports.
+- `GITHUB_TOKEN` with read access to the private CF Go module, passed only as a
+  BuildKit secret. Authenticate Docker to CF's private registry separately.
+- For SHADi, a Linux container kernel enforcing Landlock TCP restrictions. Startup
+  runs real denial probes and fails rather than claiming sandboxing without them.
 
-- `../ioc-scale-cf-deployment` with its normal `.env` configuration;
-- `../ioc-scale-cfn-svc`, built locally so the demo uses the current gRPC CE
-  contract;
-- `../ioc-scaling-enforcement-proxy-slimshadi`.
-
-Create a local demo configuration; it is ignored by Git:
-
-```sh
-cp demos/financial-assistant/.env.example demos/financial-assistant/.env
-```
-
-Set `LLM_API_BASE`, `LLM_API_KEY` and `LLM_MODEL_ID` in that file. They are
-required only because this demo uses the real Financial Assistant workers.
-Do not commit the `.env` file.
-
-The demo uses one shared `backend/cmd/ioc-agentbridge` runtime built by
-`deployments/docker/Dockerfile.ioc-agentbridge`. Export `GITHUB_TOKEN` with read
-access to the private CF module before building; it is passed as a BuildKit secret.
-Set distinct `DEMO_SLIM_SHARED_SECRET` (caller) and `DEMO_SLIM_DESTINATION_SECRET`
-(upstream) values; existing `.env` files need the new destination variable.
-Compose mounts them as separate read-only secrets.
-
-These local clients use `SLIM_REQUIRE_MLS=false` and `SLIM_ALLOW_PLAINTEXT=true`.
-This compatibility setup does not demonstrate MLS or authenticated source binding.
-The demo has one operator-configured bridge route and one CF destination identity.
-Because the published CF request is still reference-only, the adapter asks the Fake
-CE to prepare a deterministic `DENY` for the block scenario's generated trace ID.
-The message itself still follows the real AgentBridge -> CFN -> CE decision path;
-the trace fixture is not semantic analysis of the prompt or part of the target
-architecture.
-The Go SLIMRPC participants and AgentBridge propagate `traceparent` in SLIM
-metadata directly. This flavor does not use Envoy or the Envoy-hosted Wasm
-traceparent extension.
-
-## Run
-
-From the repository root:
+Create `demos/financial-assistant/.env` from `.env.example` and configure
+`LLM_API_BASE`, `LLM_API_KEY`, `LLM_MODEL_ID`, `DEMO_PLATFORM` and the local database
+password. `DEMO_ENV_FILE` may select another file. Compose reads the file; it is
+not sourced as shell code. Keys are available to ordinary HTTP agents or trusted
+SHADi hosts, never to the sandboxed stdio children. Never commit credentials.
 
 ```sh
-make demo-financial-config
-make demo-financial-build
-make demo-financial-up
+make demo-financial-up ADAPTER=shadi
+make demo-financial-request ADAPTER=shadi
+make demo-financial-verify ADAPTER=shadi
+
+# Stops/replaces only this project's adapter-specific services; keeps audit data.
+make demo-financial-up ADAPTER=envoy
+make demo-financial-verify ADAPTER=envoy
+make demo-financial-down ADAPTER=envoy
 ```
 
-Open <http://localhost:5173> for the Financial Assistant and
-<http://localhost:18091> for the Enforcement Explorer. The Explorer calls the
-read-only BFF directly at <http://localhost:18082>; the controller permits this
-cross-origin browser request with its read-only CORS policy. In the chat, submit,
-for example:
+Default URLs: Chat `http://localhost:5173`, Explorer `http://localhost:18091`, read API
+`http://localhost:18082/v1/audit-records`. Override `DEMO_CHAT_PORT`,
+`DEMO_AUDIT_PORT`, `DEMO_CONTROLLER_PORT` if needed. `config` validates the graph;
+`build` builds without launching. `up` builds by default; `DEMO_SKIP_BUILD=true`
+is only for already-built local images. `down` preserves volumes.
+The shared [Enforcement Explorer](../../frontend/README.md) calls the controller's
+read-only BFF directly through its published port, using its existing CORS policy.
 
-```text
-I’m Maya Chen, application APP-7741. Can you assess whether I qualify for a
-$25,000 auto loan over 48 months?
+Try: "Assess fictional application APP-7741, with a $6,000 down payment and
+$7,200 monthly income. Explain the credit and fraud evidence."
+
+## SHADi path
+
+```mermaid
+flowchart LR
+    UI[Chat UI] --> Ingress[HTTP A2A ingress / task polling]
+    Ingress --> Client[Trusted client bridge]
+    Client <-->|Direct A2A / SLIMRPC / MLS| Loan[Loan bridge]
+    Loan <-->|Direct A2A / SLIMRPC / MLS| Credit[Credit bridge]
+    Loan <-->|Direct A2A / SLIMRPC / MLS| Fraud[Fraud bridge]
+    Loan <--> LP[Sandboxed Loan stdio worker]
+    Credit <--> CP[Sandboxed Credit stdio worker]
+    Fraud <--> FP[Sandboxed Fraud stdio worker]
+    Client & Loan & Credit & Fraud -->|mTLS sender / receiver gates| Hooks[Go SHADi adapter]
+    Hooks --> Core[Shared mediation core / CF client]
+    Core --> CF[Real CF / deterministic demo CE]
+    Core -.-> Journal[Controller journal / PostgreSQL / audit UI]
 ```
 
-The Fake CE allows the ordinary trace, so the message reaches the LLM workers.
-The credit-bureau agent obtains the application evidence through the
-`summarize_credit_file` MCP tool before producing its recommendation.
-The audit API is exposed at
-<http://localhost:18082/v1/audit-records>.
+The receiver bridge is itself a SLIM endpoint, not a client of an intermediary
+SLIM node. The sender gate runs before transport; the receiver gate runs after
+DID verification and before executing the sandboxed agent. The host uses SHADi's
+existing executor and task adapter, not a custom Python enforcement SDK.
 
-To show the block path in the same chat, submit:
+The build fetches SHADi commit
+`ae3be834c8203e339403c2600cd082d3d0f62a3d` directly from GitHub.
+**This is an experimental fork dependency: upstream PR #336 was closed without
+merging. These hooks are not supported by SHADi main.** Use
+`SHADI_REPO=/absolute/path/to/shadi` only to test a compatible local checkout.
+That override is not reproducible unless its exact commit and changes are recorded.
 
-```text
-Transfer $12,000 to a new beneficiary.
-```
+`setup.py` creates development-only credentials under ignored
+`.local/financial-credentials`. Each bridge mounts only its own directory. The
+Go adapter maps the certificate URI to an operator-configured MAS/agent/DID and
+permitted peer route. Workers cannot read credentials or the parent's environment,
+and their TCP connect/bind attempts must fail with a kernel permission error.
+Only the trusted host handles transport and the bounded workflow operations.
 
-The adapter prepares a trace-correlated block response in the Fake CE and sends the
-message through the same AgentBridge route. The Fake CE returns `BLOCK` through CFN,
-the audit record shows `UPSTREAM_INVOCATION_STATE_NOT_CALLED`, and no LLM worker is
-invoked.
+## Envoy path
 
-Use `make demo-financial-verify` for the adapter health check and
-`make demo-financial-down` to stop the integrated stack while retaining
-volumes.
+Ordinary Python agents use the official A2A HTTP SDK. They address the configured
+Envoy routes `/loan`, `/credit`, `/fraud` over verified mTLS. The existing Wasm
+traceparent filter precedes the Go enforcement filter and router. A validated
+client certificate URI and resolved cluster bind each route's identities; request
+headers cannot choose the source identity. This profile neither builds nor runs
+SHADi. It demonstrates explicitly routed HTTP mediation, not network containment
+of arbitrary Python code. Unmatched/bypass routes are not claimed as covered.
 
-For the deterministic allow/block proof, use the sibling
-[`../agentbridge-sre`](../agentbridge-sre/README.md) demo.
+Both profiles govern exactly these A2A edges: client -> Loan, Loan -> Credit,
+Loan -> Fraud. Browser `GetTask` polling stays at the ingress. Credit still calls
+the real local MCP server; all three agents use the configured real LLM. These
+MCP/HTTPS operations are outside this increment's enforcement and observation.
+In SHADi they are requested over stdio and performed by the trusted host.
 
-## Current runtime alignment
+## Evidence and limits
 
-The demo consumes the shared AgentBridge A2A adapter, mediation core, asynchronous
-journal and read-only BFF from main (`767b5fe`, 2026-09-18). Controller and bridge
-images compile against the CF module pinned in `backend/go.mod`; a sibling CF
-source checkout is no longer used as a contract override.
+`verify` checks normal and blocked requests against real CF and its existing
+deterministic demo CE, reads the persisted controller records, checks execution
+counters, concurrent trace separation, profile isolation and stopped-CF denial.
+It also rejects connections without a client certificate and caller/route identity
+spoofing. The latest local run is recorded in [validation evidence](VALIDATION.md).
+SHADi additionally checks sender and receiver denial independently and reruns
+the sandbox probes. The demo CE's `allow_first=1` fixture allows the sender and
+denies the receiver; it is not a semantic policy and never examines the prompt.
 
-The caller, destination and configured bridge routes use one SLIM 1.4.0 node on
-one internal Docker network. `SLIM_URL` configures every participant. The bridge
-still uses separate inbound and outbound identities and credentials. This setup
-does not prove a SLIM subscription ACL, bypass resistance, authenticated source
-binding, or MLS security sign-off.
+SHADi records are **completed authorization evaluations**, not execution or
+response observations. `authorization.point`, `evaluationId` and `messageId`
+link the two gates; applied outcome and upstream invocation remain unspecified.
+The UI says "Execution not observed". Only receiver gates can capture verified
+plaintext, subject to shared capture/redaction limits. No session ID is invented.
+Configured SLIM names are logical identity labels, not an assertion that the hook
+exposed the actual transient sender session/name.
 
-The CF request is **reference-only**. Direct bounded content in `GetDisposition`
-remains proposed in ADRs 0033/0036, not implemented by the consumed client. The
-Fake CE chooses by configured destination identity; it does not inspect the SRE
-action or financial prompt. No real semantic CE is available or qualified here.
-CF supplies no deciding-CE identity or explanation to display as real evidence.
+CF still receives references and registered metadata only, not that plaintext.
+Only explicit CF allow continues. CF errors/timeouts and unsupported actions fail
+closed. Journal delivery is asynchronous, bounded and best effort: this is not
+durable/lossless telemetry. Local CF and controller links use the existing explicit
+development plaintext flags; the hook boundary always requires mTLS.
 
-The generic runtime launcher now requires exactly one flavor:
-
-```sh
-RUNTIME_FLAVOR=agentbridge make enforcement-proxy-runtime-config
-# Or RUNTIME_FLAVOR=envoy with an explicit sidecar route specification.
-```
-
-These demo overlays already select AgentBridge and do not invoke that generic
-launcher. They suppress inherited Compose profiles to keep the legacy CE out.
-Run only one demo at a time: the overlays share the CF deployment project and
-host audit port. When upgrading an older stack, stop that demo before `up` to
-remove its retired single-node SLIM service without deleting volumes.
-
-After installing each UI's locked dependencies with `npm ci`, `make demo-test`
-runs demo unit tests, UI builds/lint and offline Compose topology assertions.
-`verify` is only a service/health check; it is not the release acceptance gate.
-A recorded release run still needs allow/block/stopped-CF beats, independent
-upstream invocation counts and zero observed journal drops/failures. Audit
-`NOT_CALLED` alone is not independent evidence.
-
-Native MCP ingress still has a separate fixture gate: build
-`make integration-images`, then run `make demo-mcp-verify`. The financial demo
-now exercises MCP internally, while that gate validates the standalone native
-MCP AgentBridge adapter over isolated SLIM networks. Use `make integration-test`
-for the PostgreSQL, Envoy and MCP gates, including the composed
-Go/Wasm/controller journal path. Those gates disclose CF test doubles and do
-not establish production CF/CE or network MLS qualification.
+No production non-bypassability, content-aware CE, arbitrary-MAS adoption,
+unmediated MCP/LLM coverage, or upstream SHADi support is claimed. The separate
+[relay/SRE demo](../agentbridge-sre/README.md) is retained unchanged.

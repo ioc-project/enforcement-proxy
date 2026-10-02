@@ -120,3 +120,31 @@ func TestOptionalRegisteredValues(t *testing.T) {
 		}
 	}
 }
+
+func TestHostedHookProfileDoesNotWeakenRelaySessionRequirement(t *testing.T) {
+	extra := map[string]string{KeyTransport: TransportSLIM, KeyAdapter: AdapterSHADIHooks, KeySHADIPoint: "receiver", KeySLIMSource: "org/ns/a", KeySLIMDestination: "org/ns/b"}
+	if _, err := validateExtra(extra); err != nil {
+		t.Fatal(err)
+	}
+	delete(extra, KeyAdapter)
+	if _, err := validateExtra(extra); err == nil {
+		t.Fatal("hook point accepted without hosted adapter")
+	}
+	delete(extra, KeySHADIPoint)
+	if _, err := validateExtra(extra); err == nil {
+		t.Fatal("relay accepted without a session")
+	}
+	extra[KeyAdapter] = AdapterSHADIHooks
+	if _, err := validateExtra(extra); err == nil {
+		t.Fatal("hosted hook accepted without a point")
+	}
+	extra[KeySHADIPoint] = "response"
+	if _, err := validateExtra(extra); err == nil {
+		t.Fatal("unknown point accepted")
+	}
+	extra[KeySHADIPoint] = "sender"
+	extra[KeyTransport] = TransportHTTP
+	if _, err := validateExtra(extra); err == nil {
+		t.Fatal("hosted SLIM metadata accepted as HTTP")
+	}
+}

@@ -1,0 +1,67 @@
+import asyncio
+import unittest
+from unittest.mock import AsyncMock, patch
+
+import httpx
+from app import http_agent
+
+
+class HTTPAgentTests(unittest.IsolatedAsyncioTestCase):
+    async def test_official_transport_sends_version_and_correlation(self):
+        def respond(request):
+            self.assertEqual(request.headers["A2A-Version"], "1.0")
+            self.assertEqual(request.headers["x-request-id"], "request-one")
+            self.assertEqual(str(request.url), "https://envoy:8443/credit")
+            return httpx.Response(200, json={"jsonrpc": "2.0", "id": "one", "result": {
+                "message": {"messageId": "response", "role": "ROLE_AGENT", "parts": [{"text": "answer"}]}}})
+
+        client_type = httpx.AsyncClient
+        def client(**kwargs):
+            return client_type(transport=httpx.MockTransport(respond), headers=kwargs["headers"])
+
+        with patch.object(http_agent.ssl, "create_default_context"), patch.object(http_agent.httpx, "AsyncClient", side_effect=client):
+            self.assertEqual(await http_agent.send_http("credit-bureau-agent", "test", "request-one"), "answer")
+
+    async def test_polling_stays_at_ingress_and_preserves_trace(self):
+        released = asyncio.Event()
+        seen = []
+        parent = "00-1234567890abcdef1234567890abcdef-1234567890abcdef-01"
+
+        async def send(*args):
+            seen.append((args, http_agent.correlation.current_traceparent()))
+            await released.wait()
+            return "verified answer"
+
+        with patch.object(http_agent, "ROLE", "chat-client"), patch.object(http_agent, "ADAPTER", "envoy"), patch.object(http_agent, "send_http", side_effect=send):
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=http_agent.app()), base_url="http://test") as client:
+                response = await client.post("/agent/", headers={"A2A-Version": "1.0", "traceparent": parent}, json={
+                    "jsonrpc": "2.0", "id": "one", "method": "SendMessage", "params": {
+                        "message": {"messageId": "message", "role": "ROLE_USER", "parts": [{"text": "test"}]},
+                        "configuration": {"returnImmediately": True}}})
+                self.assertEqual(response.status_code, 200, response.text)
+                result = response.json()["result"]
+                task = result.get("task", result)
+                for _ in range(10):
+                    if seen:
+                        break
+                    await asyncio.sleep(0.01)
+                self.assertEqual(len(seen), 1)
+                self.assertEqual(seen[0][1], parent)
+                for _ in range(2):
+                    polled = await client.post("/agent/", headers={"A2A-Version": "1.0"}, json={
+                        "jsonrpc": "2.0", "id": "poll", "method": "GetTask", "params": {"id": task["id"]}})
+                    self.assertEqual(polled.status_code, 200, polled.text)
+                self.assertEqual(len(seen), 1, "polling must not dispatch a second governed request")
+                released.set()
+                await asyncio.sleep(0.05)
+
+    async def test_client_uses_only_the_selected_transport(self):
+        with patch.object(http_agent, "ROLE", "chat-client"), patch.object(http_agent, "ADAPTER", "shadi"), patch.object(http_agent, "send_shadi", new_callable=AsyncMock, return_value="answer") as shadi, patch.object(http_agent, "send_http", new_callable=AsyncMock) as http:
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=http_agent.app()), base_url="http://test") as client:
+                response = await client.post("/agent/", headers={"A2A-Version": "1.0"}, json={
+                    "jsonrpc": "2.0", "id": "one", "method": "SendMessage", "params": {
+                        "message": {"messageId": "message", "role": "ROLE_USER", "parts": [{"text": "test"}]},
+                        "configuration": {"returnImmediately": False}}})
+                self.assertEqual(response.status_code, 200, response.text)
+                self.assertEqual(shadi.await_count, 1)
+                self.assertEqual(http.await_count, 0)
