@@ -7,17 +7,17 @@ use the Go mediation core, with transport-specific lifecycle and denial handling
 ## The loop
 
 1. Select a configured, visible interaction and hold it before upstream execution.
-2. Submit references and registered metadata to CF. Current message bytes are audit capture only.
-   The [direct-input target](enforcement-contract.md#direct-item-input-target) would supply complete
-   content before the decision and validate the echoed item ID/digest before apply. It is selected
-   by the proxy but awaits CF adoption; the current reference-only runtime does not implement it.
+2. Submit references and registered metadata to CF. Message bytes remain audit capture only.
+   The [activity-span target](enforcement-contract.md#activity-span-reference-target) preserves
+   the application's trace/span pair; application/OXP evidence must be ready before authorization.
+   Local span forwarding is an unmerged experiment; the published CF dependency remains trace-only.
 3. Wait within one configurable deadline covering connection wait/dial, the CF round trip and
    its internal CE work. The current development default is 2s; an earlier caller deadline wins.
 4. Apply allow/block or the static failure posture. Unsupported actions fail explicitly.
 5. Finalize evidence when the adapter can report the transport outcome; enqueue asynchronously.
 
-No current trace/content emit occurs. Content-aware decisions require an input path before step 3;
-see [proposed ADR 0033](../decisions/0033-content-availability-and-item-identity-before-enforcement.md).
+The proxy emits no pre-decision activity evidence. Content-aware decisions require the application
+evidence path in [ADR 0036](../decisions/0036-cfn-enforcement-contract-v1.md) before step 3.
 Post-apply evidence must not be confused with pre-decision input. SLIM message framing avoids HTTP
 stream reassembly but still has memory, crypto, serialization, scheduling and relay costs.
 
@@ -57,7 +57,8 @@ Its tests are separate from A2A; group semantics still require separate proof. T
 
 ## Not yet specified
 
-CF-agreed content/item identity and input ordering; production deadline/SLO; supervisor block form.
+CF-published activity references, exact-pair evidence resolution and held-request integrity;
+production deadline/SLO; supervisor block form.
 The first-release evidence-loss posture is the bounded best-effort profile accepted in
 [ADR 0029](../decisions/0029-the-audit-journal-is-an-rpc-not-a-shared-database.md#operational-profile--accepted-2026-09-22);
 any crash-durable guarantee remains a separate future decision. HTTP peer/route binding is specified
