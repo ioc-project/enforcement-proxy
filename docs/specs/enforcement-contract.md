@@ -125,6 +125,10 @@ fields 4–6 are withdrawn. GetInfo is not a prerequisite for extracting OTel ID
   [CASA requirements](https://github.com/cisco-eti/ioc-governance-casa-ce/blob/main/docs/requirements.md)
   include trusted task, applicable LLM selection, capabilities, prior facts/results and
   authorization lineage. Cross-trace relationships retain trace-qualified identities.
+- For MCP checks, CASA retrieves the tool names, descriptions and parameter schemas presented
+  to the LLM through OXP, and authoritative definitions from the trusted catalogue, directly or
+  through OXP with source provenance. Availability and activity correlation still need validation;
+  the payload does not duplicate these definitions.
 - Evidence must match the final held arguments and destination. Prevent untracked changes after
   publication; timing, session membership or a span locator alone do not establish integrity.
 - Required evidence must be queryable before execution and within the decision budget.

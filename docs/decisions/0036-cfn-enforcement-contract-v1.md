@@ -51,6 +51,10 @@ Prevent untracked argument or destination changes after publication. A completed
 span is a tested integration option, not an automatic Observe SDK feature or a required new
 OXP endpoint.
 
+CASA retrieves tool definitions presented to the LLM through OXP and authoritative definitions
+from the trusted catalogue, directly or through OXP with source provenance. Availability and
+activity correlation remain unqualified; no tool-definition fields are added to the payload.
+
 Allow/block remain the only executable actions; modify/inject are rejected. Retain the proposed
 denial reason, deciding-component identity and endpoint-level `GetInfo` evolution in the
 [enforcement spec](../specs/enforcement-contract.md#activity-span-reference-target).
