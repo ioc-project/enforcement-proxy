@@ -3,8 +3,7 @@
 Current wire authority: CF-owned `api/proto/enforcement/v1/enforcement.proto` in
 `github.com/cisco-eti/ioc-scale-cfn-svc`, consumed at
 `v0.0.0-20260821165918-6226f5cb3017` by [backend/go.mod](../../backend/go.mod).
-We consume generated types rather than copying the CF proto into this repository.
-This specification distinguishes the published wire contract, proxy requirements and proposals.
+Use CF-generated types; the proposed fields below are not the published contract.
 
 ## The three tiers
 
@@ -17,109 +16,53 @@ This specification distinguishes the published wire contract, proxy requirements
 ## The Enforcing-tier exchange
 
 Proxy → CF `GetDisposition` → CF-selected CEs → CF disposition → proxy application.
-The proxy never calls or orchestrates CEs and has no Cognition Store/trajectory read path.
+The proxy neither orchestrates CEs nor reads OXP, trajectories or the Cognition Store.
+A deterministic external CE is permitted for the integration profile in
+[ADR 0034](../decisions/0034-demo-profiles-and-permitted-claims.md), not as proof of semantic enforcement.
 
-## What a CE is
+## Published contract
 
-A service reached and orchestrated by CF. CE transport and policy implementation are CF-side
-concerns; the proxy holds only the CF client. A deterministic external CE is permitted for the
-integration demo, with the limited claims in [ADR 0034](../decisions/0034-demo-profiles-and-permitted-claims.md).
+`ioc.cf.enforcement.v1.Enforcement` publishes only `GetDisposition`, a blocking,
+reference-only call under [ADR 0011](../decisions/0011-enforcement-submit-is-reference-only-blocking-and-proto-first.md).
 
-## `ioc.cf.enforcement.v1` at a glance
-
-Service `Enforcement` has one published RPC, `GetDisposition`; it has no `GetInfo` RPC.
-The blocking call is reference-only under ADR 0011.
-
-| Published request | Meaning |
+| Request field | Meaning |
 |---|---|
 | `payload.mas_id` | Configured MAS identity |
 | `payload.source_agent_id` | Configured/resolved source identity |
 | `payload.destination_agent_id` | Intended destination identity |
-| `payload.trace_id` | Correlation; not an exact-item identifier |
-| `extra` | Registered flat string metadata below; never message content |
+| `payload.trace_id` | Trace correlation, not exact activity identity |
+| `extra` | Registered flat string metadata; never message content |
 
-The response carries `action` (`ALLOW`, `BLOCK`, `MODIFY`, `INJECT`) and a `modify` boolean.
-The proxy implements allow/block only; modify/inject and unknown action values produce explicit
-unsupported errors. The enum labels exist but there is no executable modify/inject content contract.
-Do not infer replacement content or behavior from the boolean.
+The response has `action` and `modify`. Only allow/block are executable; modify/inject and
+unknown actions fail explicitly. There is no executable content-modification contract.
+The published module has no span field, reason, deciding-component identity or `GetInfo`.
+Its commented `reserved 3` is not an active protobuf reservation.
 
-Not shipped: workspace identity, mediation-item identity, decision reason, deciding-CE identity,
-or a content-bearing request/response. The commented `reserved 3` in the published response is
-not an active protobuf reservation. Adding a fresh protobuf field can be binary-wire-compatible;
-behavior, field-number allocation and rollout still require CF agreement. See
-[protobuf evolution guidance](https://protobuf.dev/programming-guides/proto3/#updating).
+## Activity-span reference target
 
-## The agreed shape — settled 2026-08-12 with the CF team lead
-
-The agreement is reference-only, proto-first, blocking submission (ADR 0011). The table above is
-what actually shipped; agreed/proposed fields absent from that table are not wire requirements.
-CF was expected to resolve previously ingested content. There is currently no proxy producer of
-that content, so the current implementation establishes metadata-based decisions only.
-
-### Item-level correlation
-
-The proxy-side decision on 2026-09-18 selects a UUIDv7 `mediation_item_id`, minted once per logical
-item and reused on decision retries. It must identify the same item in CF input and decision
-response. CF agreement and implementation remain pending; see the target profile below.
-The audit record's current UUID and a trace ID do not implement that contract.
-
-### Ingestion ordering
-
-A post-apply emit cannot satisfy a decision waiting for the same content. The earlier server-side
-buffer-and-wait proposal was incomplete without a producer that starts before the wait.
-[Proposed ADR 0033](../decisions/0033-content-availability-and-item-identity-before-enforcement.md)
-records the alternatives. [Accepted ADR 0036](../decisions/0036-cfn-enforcement-contract-v1.md)
-selects direct bounded content in `GetDisposition` on 2026-09-18. The published baseline remains
-reference-only until CF implements and releases it.
-Do not put bodies/tool arguments into `extra`.
-
-## Direct item input target
-
-**Accepted contract on 2026-09-18; not shipped.** This section is the consumer contract for PR #310
-and Beads `2my.3`/`2my.4`. Field numbers below are the accepted additive target against the published
-baseline; CF must implement them before generating and releasing its module.
-The proxy continues consuming CF-generated types. No duplicate production proto is introduced.
+[ADR 0036](../decisions/0036-cfn-enforcement-contract-v1.md), amended 2026-10-02, selects
+the application OTel pair `(trace_id, span_id)`. This is the accepted proxy-side target,
+not a published or jointly qualified contract. CF owns field allocation, generated types
+and release compatibility.
 
 ### Proposed wire additions
 
 ```proto
-// Existing extra=1 and payload=2 remain unchanged.
-message GetDispositionRequest {
-  map<string, string> extra = 1;
-  GetDispositionPayload payload = 2;
-  DecisionItem item = 3;
-}
-
-message DecisionItem {
-  string mediation_item_id = 1; // canonical UUIDv7, minted by proxy
-  bytes content = 2;           // complete decision input, never audit truncation
-  string media_type = 3;       // application/json for initial profile
-  bytes content_sha256 = 4;    // exactly 32 bytes; SHA-256 of content
-  InteractionClass interaction_class = 5;
-  ItemDirection direction = 6;
-}
-
-enum InteractionClass {
-  INTERACTION_CLASS_UNSPECIFIED = 0;
-  INTERACTION_CLASS_MCP_TOOL_CALL = 1;
-  INTERACTION_CLASS_A2A_DELEGATION = 2;
-  INTERACTION_CLASS_AGENT_RESPONSE = 3;
-}
-enum ItemDirection {
-  ITEM_DIRECTION_UNSPECIFIED = 0;
-  ITEM_DIRECTION_REQUEST = 1;
-  ITEM_DIRECTION_RESPONSE = 2;
+message GetDispositionPayload {
+  string mas_id = 1;
+  string source_agent_id = 2;
+  string destination_agent_id = 3;
+  string trace_id = 4;
+  string span_id = 5; // application activity, not a proxy/transport wrapper
 }
 
 message GetDispositionResponse {
-  Action action = 1; // existing nested Action enum and numbers unchanged
+  Action action = 1;
   bool modify = 2;
   reserved 3;
   DenialReason denial_reason = 4;
   string reason = 5;
   string deciding_component_identity = 6;
-  string mediation_item_id = 7;
-  bytes content_sha256 = 8;
   enum Action {
     ACTION_UNSPECIFIED = 0;
     ACTION_ALLOW = 1;
@@ -134,146 +77,131 @@ enum DenialReason {
   DENIAL_REASON_MISSING_CONTEXT = 2;
   DENIAL_REASON_POLICY_VIOLATION = 3;
 }
-
+enum InteractionClass {
+  INTERACTION_CLASS_UNSPECIFIED = 0;
+  INTERACTION_CLASS_MCP_TOOL_CALL = 1;
+  INTERACTION_CLASS_A2A_DELEGATION = 2;
+  INTERACTION_CLASS_AGENT_RESPONSE = 3;
+}
 message GetInfoRequest {}
 message GetInfoResponse {
   uint32 contract_version = 1;
   repeated GetDispositionResponse.Action supported_actions = 2;
   repeated InteractionClass supported_action_classes = 3;
-  repeated string supported_input_profiles = 4;
-  uint32 max_content_bytes = 5;
-  uint32 decision_retry_window_seconds = 6;
 }
-// Add GetInfo(GetInfoRequest) returns (GetInfoResponse) to Enforcement.
+// Proposed separate RPC: GetInfo(GetInfoRequest) returns (GetInfoResponse).
 ```
 
-### Response
+The enclosing request retains `extra = 1` and `payload = 2`. No content, digest,
+`DecisionItem`, separate `event_id` or response echo fields are introduced.
 
-These are schema excerpts, not generated or compiled implementation. The profile identifier is
-`direct-item-v1`, contract_version is `1`, and only allow/block are executable. Modify/inject
-stay named but forbidden; `modify` must be false. Response field 3 is retired, not a future
-content slot. GetInfo reports effective endpoint guarantees, including routing to a suitable
-subset of CEs; it is neither an intersection nor a union of private CE metadata. Checks and
-matcher strategies remain private to CF/CE. Every valid target disposition identifies its
-deciding CE or CF aggregation component. Block requires a concrete denial reason; allow requires
-an unspecified denial reason. Optional diagnostic text must not expose content or credentials.
+For target responses, `modify` must be false. Block requires a concrete denial reason;
+allow requires the unspecified reason. Every valid disposition identifies its deciding CE
+or CF aggregation component. Diagnostic text must not expose content or credentials.
+CF preserves the submitted activity reference through CE invocation and correlates the result
+to the original RPC; a mismatch is a contract error.
 
-### Capability discovery
+`GetInfo` describes endpoint guarantees, not private CE topology or a mechanical union/intersection
+of CE capabilities. Its three fields do not prove span support or evidence readiness.
+Required routes need a verified compatible release or separately CF-agreed discovery mechanism;
+old/rolling-incompatible endpoints must not silently ignore the span. The September discovery
+fields 4–6 are withdrawn. GetInfo is not a prerequisite for extracting OTel IDs.
 
-The proposed GetInfo RPC has an empty request and the response shown above. Advertise
-direct-item-v1 only when its full input, binding and retry guarantees are implemented, with
-positive bounds. Capability discovery stays outside the per-item decision path. The rollout
-section defines old-server handling; capability metadata cannot make an unsupported route safe.
+### Activity identity and evidence
 
-### Identity, bytes and ordering
+- Require nonzero lowercase hex IDs: 32 characters for `trace_id`, 16 for `span_id`.
+  Legacy arbitrary trace strings belong to a separate metadata-only profile.
+- Application/Observe instrumentation owns the activity span and pre-decision evidence publication.
+  MCP uses `params._meta.traceparent`; A2A uses `metadata.observe.traceparent`.
+  Verify carriers against pinned protocol/SDK versions.
+- Keep activity context separate from HTTP/SLIM transport and proxy mediation spans.
+  A differing wrapper is not a replacement activity. Conflicts require a verified relationship
+  or rejection; metadata never overrides authenticated peer identity.
+- Preserve the pair and identity envelope on retries; use distinct spans for distinct activities.
+  These IDs imply neither exactly-once evaluation nor exactly-once execution.
+- The CE retrieves evidence through supported OXP REST routes within authorized application/session
+  scope. A SLIM session ID is not automatically an OXP session ID.
+- Verify the exact trace/span pair, causal provenance and evidence required by the selected checks.
+  [CASA requirements](https://github.com/cisco-eti/ioc-governance-casa-ce/blob/main/docs/requirements.md)
+  include trusted task, applicable LLM selection, capabilities, prior facts/results and
+  authorization lineage. Cross-trace relationships retain trace-qualified identities.
+- For MCP checks, CASA retrieves the tool names, descriptions and parameter schemas presented
+  to the LLM through OXP, and authoritative definitions from the trusted catalogue, directly or
+  through OXP with source provenance. Availability and activity correlation still need validation;
+  the payload does not duplicate these definitions.
+- Evidence must match the final held arguments and destination. Prevent untracked changes after
+  publication; timing, session membership or a span locator alone do not establish integrity.
+- Required evidence must be queryable before execution and within the decision budget.
+  Flush/collector acknowledgement is not a visibility guarantee. Completed-session graphs,
+  post-apply audit, sampling and truncated capture cannot substitute for complete live input.
 
-Mint the item ID once after holding the complete supported item and before the first decision
-attempt. Distinct items in one trace get distinct IDs. Retries keep identical identity, destination,
-class, direction, media type, bytes and digest. Record that ID in final audit evidence separately
-from the audit-record UUID; trace ID remains conversation correlation.
+Evidence retention, access, redaction and bounds belong to the application/OXP agreement.
+This profile introduces no 1 MiB content limit, 300-second retry window or new OXP endpoint.
 
-For initial MCP tools/call, content is the complete validated UTF-8 JSON-RPC request, including
-method, tool name and arguments. For A2A, serialize the complete decoded SendMessage request once
-as UTF-8 JSON before the first attempt and retain those bytes across retries. The exact A2A JSON
-mapping and schema version must be agreed with CF before advertising that class: Go SDK JSON
-and protobuf JSON are not assumed equivalent. A shared fixture must cover complete message and
-configuration fields. CF must not require
-cross-language JSON reserialization to reproduce the hash. Envoy supports this profile only for
-explicitly configured, complete JSON bodies with a declared supported interaction class and
-direction; arbitrary HTTP bodies and opaque protocols are not implied. Responses require a
-separately supported interception path and are not enabled merely by defining an enum value.
+### Local implementation and qualification
 
-CF validates the digest and authenticates/authorizes the caller for the identity envelope before
-CE evaluation. The digest detects content mismatch; it does not authenticate the sender. Bind the
-item ID to the authenticated caller scope, MAS, source/destination, trace, class, direction, media
-type, bytes and registered metadata. Do not resolve the held item through trace_id or replace it
-with the latest ingested item. Surrounding trajectory context may still be resolved server-side.
-CF must make this exact content available to every selected CE before deciding; CE integrations
-that cannot consume it cannot advertise the corresponding class.
+An unmerged local experiment, not shipped by this documentation change, uses
+`CF_ENFORCEMENT_EXPERIMENTAL_SPAN_REFERENCE=true` to enable span forwarding through
+Envoy and AgentBridge. It requires a compatible CF-generated descriptor; the published module
+rejects opt-in submissions before dialing. No unknown protobuf fields or unregistered `extra`
+keys are used. This mode creates no spans or OXP evidence and is disabled by default.
 
-The response echoes the item ID and digest. The proxy validates both before applying the action.
-An allow with a missing/wrong ID or digest is rejected, including under fail-open. No separate
-ingestion operation, tracing emitter or post-apply audit event supplies the held item to CF.
+The local adapter prefers the protocol activity carrier over a transport wrapper. A2A falls
+back to resolved transport context only when no activity carrier is present; that fallback
+still needs qualification as the protected activity. Missing/malformed required references
+and truncated bodies are admission errors under either posture.
+The final journal has no dedicated span field: wire propagation is not audit parity.
 
-### Bounds, retries and privacy
+Local MCP tests found normal SDK wire spans absent before execution. An AgentBridge demo
+used custom instrumentation to publish a completed proposed span before send and read it through
+the current REST API. Aligned live topology also returned pre-execution context.
 
-Proposed initial hard maximum: **1 MiB (1,048,576 bytes)** of content per item. CF advertises a
-positive maximum no larger than that ceiling; deployments may choose smaller limits. The proxy
-applies the minimum of its configured bound and CF's advertised bound before making the RPC.
-The initial media type is application/json with valid UTF-8; no compressed content is accepted.
-Missing/empty, malformed or truncated content is invalid. Never truncate or substitute redacted
-audit capture as policy input. Oversize and unsupported input reject before upstream execution.
-
-The retry window is **300 seconds from CF's first accepted receipt**, advertised by CF and subject
-to CF acceptance. A request must have a deadline; CF bounds evaluation by the earlier of that
-deadline and the end of this window. Expiry cancels evaluation; retain the in-flight coordination
-record until its workers have stopped, so expiry cannot start a concurrent evaluation. The proxy
-bounds retries by its original deadline and 300 seconds from its first send, whichever is earlier.
-Within that
-window, CF coalesces concurrent identical decision attempts and returns the same completed result;
-different inputs under the same scoped ID return ALREADY_EXISTS. Terminal dispositions are cached;
-transient failures may be retried with the same input while the original deadline remains valid.
-Across CF replicas, affinity or shared state must uphold this guarantee; a process-local cache
-alone is insufficient. Proxy retries do not restart the decision deadline or repeat execution.
-After the window, the proxy must not resubmit the item or treat it as a new item to obtain a new
-decision. This is decision retry handling, not an exactly-once upstream execution guarantee.
-
-Use authenticated encrypted RPC outside explicit local fixtures. Raw decision input is available
-only for the in-flight CF/CE evaluation; release it when evaluation ends. Do not log it, attach it
-to status messages, or persist it as tracing by default. Retry records retain only the scoped ID,
-identity binding/digests, terminal result and expiry; delete them after the retry window. Any CE
-retention beyond evaluation requires an explicit documented agreement. Audit capture keeps its
-separate bounds/redaction/access policy and may differ from decision input.
+Neither result qualifies production authorization. The fixture accepted a wrong trace and changed
+held arguments; its span lookup did not validate the pair or semantic completeness.
+A successful flush still preceded an initial 404. The test's polling budget was not the proxy's
+two-second default. No CASA policy or durable authorization lineage was demonstrated.
 
 ### Deadline and error handling
 
-One caller deadline covers connection wait, transfer, CF context/CE work and response validation.
-CF propagates the remaining deadline and cancellation to its dependencies. No server-side wait
-for a post-decision emit is permitted. The current 2s default is still development configuration;
-CF/CE latency measurements and the production SLO remain `2my.6`/`bpj`.
+One hold budget covers readiness, connection acquisition, CF/CE/OXP work and response validation.
+Propagate deadlines/cancellation; retries do not restart the budget. Two seconds is the proxy's
+current development default, not an agreed production SLO.
 
 | Condition | Target result | Proxy behavior |
 |---|---|---|
-| CE policy denial | ACTION_BLOCK + reason + decision source + item binding | Explicit denial, no forwarding |
-| Malformed/missing content, digest or identity | INVALID_ARGUMENT | Reject without failure-posture fallback |
-| Content exceeds limit | RESOURCE_EXHAUSTED (input bound) | Reject without forwarding |
-| Same scoped ID, different bound input | ALREADY_EXISTS | Reject without forwarding |
-| Unauthorized identity or missing authentication | PERMISSION_DENIED / UNAUTHENTICATED | Reject without forwarding |
-| Missing input profile or unsupported class | FAILED_PRECONDITION | Reject; no legacy fallback |
-| MAS unknown | NOT_FOUND | Reject; identity/configuration error |
-| CF/required CE unavailable or deadline expired | UNAVAILABLE / DEADLINE_EXCEEDED | Configured failure posture; record degradation |
-| Canceled caller | CANCELLED | Stop; no new forwarding |
-| Invalid response binding or CF/CE contract violation | Local validation / INTERNAL | Reject; never reinterpret as CE block |
+| CE policy denial | BLOCK + concrete reason + decision source | No forwarding |
+| Required evidence missing/stale/conflicting/ambiguous | CF maps CE MISSING_CONTEXT denial to BLOCK | No forwarding |
+| Invalid activity IDs or identity | Local validation / INVALID_ARGUMENT | Reject under either posture |
+| Unsupported activity-reference profile | FAILED_PRECONDITION / deployment validation | Reject; no legacy fallback |
+| Unknown MAS | NOT_FOUND | Reject configuration error |
+| Unauthorized caller/evidence scope | UNAUTHENTICATED / PERMISSION_DENIED | Reject |
+| Required CF, CE or OXP service unavailable | UNAVAILABLE | Configured failure posture; degradation |
+| Decision deadline expires | DEADLINE_EXCEEDED | Configured failure posture; degradation |
+| Caller canceled | CANCELLED | Stop; no new forwarding |
+| Response correlation/contract violation | Local validation / INTERNAL | Reject; no fabricated CE denial |
 
-Fail-closed remains the default. An explicitly configured fail-open deployment may forward on
-availability/timeout failure without a validated CF disposition and must audit that degradation.
-It does not bypass input, identity or response-binding validation. CF must not use the input-bound
-RESOURCE_EXHAUSTED category for overload; overload is UNAVAILABLE in this profile.
+Fail-closed is default. Explicit availability/timeout fail-open forfeits validated authorization
+and records degradation. Validation, authorization and unsupported-profile errors never use it.
+A service failure must not be presented as a CE MISSING_CONTEXT verdict.
 
-### Rollout and evidence required to close the agreement
+### Rollout acceptance
 
-CF implements the accepted field allocation, input mapping, limits, retention, retry guarantees and
-error categories, then publishes the additive proto, regenerated clients and endpoint behavior. The
-proxy then updates its pinned dependency and adapters. Existing binary field numbers remain
-unchanged. New servers may explicitly support legacy metadata-only routes separately. A new
-content-required route checks GetInfo for direct-item-v1, its class and bounds before use; an old
-server returning UNIMPLEMENTED must not silently evaluate it as metadata-only. Capability loss or
-rolling-version mismatch fails closed for that route. No content goes into extra.
+Reuse the deployment collector and OXP REST API; pin compatible SDK, collector/API schema,
+database configuration and image versions. A `latest` tag is not source equivalence.
+CF must publish and preserve the extension; the proxy then updates its dependency.
+Before closing `2my.3` and `2my.4`, demonstrate:
 
-Acceptance must exercise the actual proxy and CF/CE implementation:
+- Concurrent activities and equal span IDs across different traces resolve without mixing evidence.
+- The protocol activity pair survives every adapter and CF/CE hop.
+- Full required evidence, held-request integrity and authorization lineage are available before execution.
+- Missing, delayed, ambiguous or sampled evidence and unauthorized reads fail explicitly.
+- Old endpoints, retries, cancellation and readiness obey the same bounded hold budget.
+- Independent upstream counts and trace/span-bearing audit corroborate allow, block and degradation.
 
-- Two concurrent items sharing trace/source/destination but different IDs/content receive and
-  apply the decisions for their own content; a CE reads the supplied bytes.
-- An identical retry, including across CF replicas, does not trigger a second policy evaluation
-  once the first terminal result is available; conflicting reuse is rejected.
-- Wrong echoed ID/digest, oversize/invalid input and unsupported capability never forward under
-  either failure posture. An old server cannot silently accept a content-required route.
-- Cancellation and deadline propagation are bounded; unavailable CF uses the configured posture.
-- Independent upstream counts show allowed execution and zero execution for rejected/blocked
-  items; final journal records preserve the mediation ID, actual outcome and loss limitations.
+## Direct item input target
 
-`2my.3` and `2my.4` remain open until CF implementation and wire-visible behavior are recorded.
-Acceptance of this contract is not proof that the provider has adopted it.
+Historical anchor: the September `direct-item-v1` proposal is superseded by ADR 0036.
+Content-bearing requests, item/digest echoes, content-limit discovery and its retry cache are withdrawn.
 
 ### Reserved room for modify and inject
 
@@ -353,11 +281,11 @@ an agreement about CF/CE latency.
 
 | Topic | Owner/dependency | Effect |
 |---|---|---|
-| Exact content and item identity | Jean/Rafael with CF; `-2my.3`, `-2my.4` | Gates content-aware enforcement |
+| Exact activity correlation and pre-decision OXP evidence | Application/Observe, proxy, CF, OXP and CASA; ADR 0036 | Gates content-aware enforcement; reference-only payload does not establish evidence readiness |
 | Workspace/MAS identity semantics | Portfolio and CF; `-2ex` | Requires agreement before multi-tenant claims |
 | Decision deadline | CF aggregate latency; `-2my.6`, `-bpj` | Current 2s is a development default, not an SLO |
 | Reasons and deciding-CE identity | CF response extension | Audit retains optional fields but cannot invent values |
-| Capabilities / future content fields | CF; `-4t7`, `-2my.5`, `-2my.8` | Follow-up evolution, not a blanket adapter blocker |
+| Capabilities / activity-reference support | CF; `-4t7`, `-2my.5`, `-2my.8` | Required-route rollout must verify provider support; generic capability discovery alone is insufficient |
 
 ## Where it lives
 
