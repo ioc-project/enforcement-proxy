@@ -20,9 +20,12 @@ it.
 
 ```text
 Triage UI / agent
+  -> OTel proposed activity -> collector -> OXP / ClickHouse
+  <- OXP read visibility (before submission)
   -> SLIM A2A, destination repointed to AgentBridge
   -> AgentBridge
-       -> CFN Enforcement/GetDisposition -> Fake CE
+       -> CFN Enforcement/GetDisposition -> Fake CE -> OXP context lookup
+       <- content-based demo disposition through CFN
        -> audit controller -> Postgres
   -> SLIM A2A to Remediation, only when allowed
 ```
@@ -60,17 +63,20 @@ Compose mounts them as separate read-only secrets.
 These local clients use `SLIM_REQUIRE_MLS=false` and `SLIM_ALLOW_PLAINTEXT=true`.
 This compatibility setup does not demonstrate MLS or authenticated source binding.
 The demo has one operator-configured bridge route and one CF destination identity.
-Because the published CF request is still reference-only, the harness asks the Fake
-CE to prepare a deterministic `DENY` for the risky scenario's generated trace ID.
-The message itself still follows the real AgentBridge -> CFN -> CE decision path;
-the trace fixture is not semantic analysis of the action or part of the target
-architecture.
+The published CF request is reference-only. Fake CE uses its trace/span pair to
+read the proposed message from OXP and applies a deterministic content policy.
+The default overlay does not pre-arm a decision for a trace. This fixture tests
+context retrieval and enforcement, not a production semantic CE.
 The Go SLIMRPC participants and AgentBridge propagate `traceparent` in SLIM
 metadata directly. This flavor does not use Envoy or the Envoy-hosted Wasm
 traceparent extension.
-Flow logs include the transport `trace_id` and `span_id`; generated demo IDs do
-not establish an exported OXP activity. Rebuild CFN, AgentBridge and the fixture
-together to use the published span contract.
+Triage publishes the actual proposed A2A message through OTLP/HTTP and waits for OXP read
+visibility before sending. Fake CE reads the exact scoped activity during CFN evaluation.
+Flow logs include publication, lookup and disposition with the activity's pair. An explicit
+`traceparent` header on the triage action endpoint supplies an OTel parent context;
+the SDK creates a new child span for each activity. See [shared fixtures](../shared/README.md)
+for timing, sampling, cache, integrity and evidence limits. Confirm each real pair in ClickHouse
+and compare the message with the proxy's submitted form.
 
 ## Prepare
 
@@ -198,7 +204,8 @@ These are part of the demo, not optional footnotes:
 
 - An arbitrary third-party MAS requiring no application change.
 - MCP control, L9 groups, MasLab, or agent-to-LLM mediation.
-- A white-box/black-box distinction; tracing is not the evidence surface.
+- A black-box profile: the OXP-enabled caller uses white-box OTel SDK publication;
+  AgentBridge backend-owned proposed activity publication is not implemented.
 - `modify` or `inject` dispositions.
 - Kubernetes, Envoy, sidecars, or WASM.
 
@@ -234,8 +241,8 @@ does not prove a SLIM subscription ACL, bypass resistance, authenticated source
 binding, or MLS security sign-off.
 
 The CF request is **reference-only**, including the activity trace/span pair
-selected by ADR 0036. The Fake CE chooses by an explicitly armed trace ID; it does not inspect the SRE
-action or financial prompt. No real semantic CE is available or qualified here.
+selected by ADR 0036. The Fake CE retrieves the proposed message from OXP and applies a
+deterministic demonstration rule. No real semantic CE is available or qualified here.
 CF supplies no deciding-CE identity or explanation to display as real evidence.
 
 The generic runtime launcher now requires exactly one flavor:

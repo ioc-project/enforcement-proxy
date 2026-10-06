@@ -98,10 +98,12 @@ rather than infer capabilities from the flavor count.
 ## Operating models: white-box and black-box
 
 White-box applications supply instrumentation; black-box deployments do not require that
-instrumentation. Both are architecture targets. Full trace export is deferred, so the prototype
-cannot demonstrate their different trace-production paths. A purpose-built demo also cannot prove
-that arbitrary third-party agents can be mediated without changes. State the actual configuration
-change and supported traffic instead.
+instrumentation. The [local OXP demos](../demos/shared/README.md) now demonstrate bounded
+white-box publication: the SRE caller and Financial adapter use the OTel SDK to export proposed
+ingress activity before interception, and Fake CE retrieves it from OXP during CFN evaluation.
+AgentBridge backend-owned black-box publication and full activity trace export remain unimplemented;
+these demos do not compare both trace-production paths or prove that arbitrary third-party agents
+can be mediated without changes. State the actual configuration change and supported traffic instead.
 
 ## Deployment environments: constraints and degradation modes
 

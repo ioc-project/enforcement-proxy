@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/a2aproject/a2a-go/v2/a2a"
 	"github.com/a2aproject/a2a-go/v2/a2aclient"
@@ -23,6 +24,7 @@ import (
 	a2aslimrpc "github.com/agntcy/slim-a2a-go/a2aslimrpc/v1"
 	slim "github.com/agntcy/slim-bindings-go"
 	"github.com/agntcy/slim-bindings-go/slimrpc"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/demos/oxp"
 )
 
 const sharedSecret = "secretsecretsecretsecretsecretsecret"
@@ -105,6 +107,23 @@ func (f forwarder) flowComponent() string {
 	return "financial-adapter"
 }
 
+func incomingTraceparent(ctx context.Context, exec *a2asrv.ExecutorContext) string {
+	if exec != nil {
+		if exec.Message != nil {
+			if observe, ok := exec.Message.Metadata["observe"].(map[string]any); ok {
+				if carrier, ok := observe["traceparent"].(string); ok && carrier != "" {
+					return carrier
+				}
+			}
+		}
+		if values, ok := exec.ServiceParams.Get("traceparent"); ok && len(values) > 0 && values[0] != "" {
+			return values[0]
+		}
+	}
+	metadata, _ := slimrpc.MetadataFromContext(ctx)
+	return metadata["traceparent"]
+}
+
 func (f forwarder) Execute(ctx context.Context, exec *a2asrv.ExecutorContext) iter.Seq2[a2a.Event, error] {
 	return func(yield func(a2a.Event, error) bool) {
 		if exec == nil || exec.Message == nil {
@@ -120,7 +139,22 @@ func (f forwarder) Execute(ctx context.Context, exec *a2asrv.ExecutorContext) it
 		message := *exec.Message
 		message.Metadata = copyMetadata(exec.Message.Metadata)
 		var err error
-		ctx, err = ensureTraceparent(ctx)
+		var proposal *oxp.Proposal
+		if apiURL := os.Getenv("OXP_API_URL"); apiURL != "" && f.flowComponent() == "financial-adapter" {
+			mas, readErr := os.ReadFile("/demo-state/mas-id")
+			if readErr != nil {
+				yield(nil, fmt.Errorf("demo MAS unavailable"))
+				return
+			}
+			client := oxp.Client{APIURL: apiURL, OTLPURL: os.Getenv("OXP_OTLP_URL")}
+			proposal, err = client.Begin(ctx, oxp.Reference{MASID: strings.TrimSpace(string(mas)), Source: env("SLIM_NAME", "acme/prod/financial-ui"), Destination: "financial-advisor"}, incomingTraceparent(ctx, exec))
+			if err == nil {
+				defer proposal.Close()
+				ctx = slimrpc.WithMetadata(proposal.Context, map[string]string{"traceparent": proposal.Traceparent()})
+			}
+		} else {
+			ctx, err = ensureTraceparent(ctx)
+		}
 		if err != nil {
 			yield(nil, err)
 			return
@@ -131,7 +165,7 @@ func (f forwarder) Execute(ctx context.Context, exec *a2asrv.ExecutorContext) it
 			yield(nil, fmt.Errorf("demo route sender is not configured"))
 			return
 		}
-		if demoBlockPrompt(promptText(&message)) {
+		if os.Getenv("OXP_API_URL") == "" && demoBlockPrompt(promptText(&message)) {
 			armedContext, armErr := armDemoBlock(ctx, f.fixtureClient, f.fixtureURL)
 			if armErr != nil {
 				logFlow(f.flowComponent(), "response", ctx, "outcome", "ERROR")
@@ -140,6 +174,27 @@ func (f forwarder) Execute(ctx context.Context, exec *a2asrv.ExecutorContext) it
 			}
 			ctx = armedContext
 			logFlow(f.flowComponent(), "fixture_armed", ctx, "action", "BLOCK")
+		}
+		if apiURL := os.Getenv("OXP_API_URL"); apiURL != "" && f.flowComponent() == "financial-adapter" {
+			message.Metadata["observe"] = map[string]any{"traceparent": proposal.Traceparent()}
+			body, marshalErr := json.Marshal(message)
+			if marshalErr != nil {
+				yield(nil, marshalErr)
+				return
+			}
+			client := oxp.Client{APIURL: apiURL, OTLPURL: os.Getenv("OXP_OTLP_URL")}
+			publishCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+			err = proposal.Publish(publishCtx, promptText(&message), body)
+			if err == nil {
+				err = client.WaitVisible(publishCtx, proposal.SpanID)
+			}
+			cancel()
+			if err != nil {
+				logFlow(f.flowComponent(), "oxp_unavailable", ctx)
+				yield(nil, fmt.Errorf("OXP activity unavailable: %w", err))
+				return
+			}
+			logFlow(f.flowComponent(), "oxp_visible", ctx, "phase", "proposed", "instrumentation", "otel-sdk")
 		}
 		logFlow(f.flowComponent(), "forward", ctx, "protocol", "a2a")
 		// The outer HTTP A2A handler may return its task immediately to the

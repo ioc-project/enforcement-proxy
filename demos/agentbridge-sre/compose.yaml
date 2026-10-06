@@ -1,4 +1,12 @@
 services:
+  # Use the same local telemetry store as this deployment's collector.
+  oxp-api:
+    environment:
+      CLICKHOUSE_HOST: clickhouse-server
+      CLICKHOUSE_PORT: "8123"
+      CLICKHOUSE_DATABASE: default
+      CACHE_ENABLED: "false"
+
   # The demo fixture speaks the current gRPC CE contract, so use the local CFN
   # source checkout rather than the older image pinned by the base deployment.
   ioc-scale-cfn-svc:
@@ -25,6 +33,7 @@ services:
       CFN_URL: http://ioc-scale-cfn-svc:9002
       ADVERTISED_GRPC_ADDRESS: demo-fake-ce:18001
       GRPC_LISTEN_ADDRESS: :18001
+      OXP_API_URL: http://oxp-api:8000
     networks: [default, demo-slim]
     depends_on:
       ioc-scale-cfn-svc:
@@ -159,7 +168,6 @@ services:
   demo-triage-api:
     container_name: ioc-scale-demo-triage-api
     image: ioc-sre-agent:dev
-    networks: [demo-slim]
     platform: ${DEMO_PLATFORM}
     build:
       context: ${DEMO_PROXY_ROOT}
@@ -169,9 +177,13 @@ services:
     environment:
       SLIM_NAME: acme/prod/triage
       A2A_DESTINATION: acme/prod/ioc-enforcement-proxy
+      OXP_API_URL: http://oxp-api:8000
+      OXP_OTLP_URL: http://otel-collector:4318
       DEMO_CE_FIXTURE_URL: http://demo-fake-ce:18000
       SLIM_URL: http://demo-slim:46357
       SLIM_SHARED_SECRET: ${DEMO_SLIM_SHARED_SECRET:?set DEMO_SLIM_SHARED_SECRET in demos/agentbridge-sre/.env}
+    volumes: [demo-state:/demo-state:ro]
+    networks: [default, demo-slim]
     depends_on:
       demo-agentbridge:
         condition: service_started

@@ -4,6 +4,7 @@ RUN apk add --no-cache git
 ENV GOPRIVATE=github.com/cisco-eti/* GONOSUMDB=github.com/cisco-eti/*
 WORKDIR /src
 COPY go.mod go.sum ./
+COPY oxp ./oxp
 RUN --mount=type=secret,id=github_token,required=true \
     trap 'rm -f /root/.gitconfig' EXIT; \
     token="$(cat /run/secrets/github_token)" && \
