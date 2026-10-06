@@ -23,7 +23,7 @@ func (f *fakeRPC) GetDisposition(_ context.Context, in *cfpb.GetDispositionReque
 }
 func TestMapsOnlyPublishedReferenceFields(t *testing.T) {
 	rpc := &fakeRPC{response: &cfpb.GetDispositionResponse{Action: cfpb.GetDispositionResponse_ACTION_ALLOW}}
-	got, err := NewForClient(rpc, 0).GetDisposition(context.Background(), Request{MASID: "mas", SourceAgentID: "source", DestinationAgentID: "destination", TraceID: "trace", Extra: map[string]string{KeyTransport: TransportHTTP}})
+	got, err := NewForClient(rpc, 0).GetDisposition(context.Background(), Request{MASID: "mas", SourceAgentID: "source", DestinationAgentID: "destination", TraceID: "trace", SpanID: "activity-span", Extra: map[string]string{KeyTransport: TransportHTTP}})
 	if err != nil || got != req.ActionAllow {
 		t.Fatalf("result %q: %v", got, err)
 	}
@@ -31,7 +31,7 @@ func TestMapsOnlyPublishedReferenceFields(t *testing.T) {
 		rpc.got.GetPayload().GetMasId() != "mas" ||
 		rpc.got.GetPayload().GetSourceAgentId() != "source" ||
 		rpc.got.GetPayload().GetDestinationAgentId() != "destination" ||
-		rpc.got.GetPayload().GetTraceId() != "trace" {
+		rpc.got.GetPayload().GetTraceId() != "trace" || rpc.got.GetPayload().GetSpanId() != "activity-span" {
 		t.Fatalf("unexpected mapping %#v", rpc.got)
 	}
 }

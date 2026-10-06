@@ -293,6 +293,7 @@ jobs:
       TEST_CF_ENFORCEMENT_SOURCE_AGENT_ID: ${{ secrets.TEST_CF_ENFORCEMENT_SOURCE_AGENT_ID }}
       TEST_CF_ENFORCEMENT_DESTINATION_AGENT_ID: ${{ secrets.TEST_CF_ENFORCEMENT_DESTINATION_AGENT_ID }}
       TEST_CF_ENFORCEMENT_TRACE_ID: ${{ secrets.TEST_CF_ENFORCEMENT_TRACE_ID }}
+      TEST_CF_ENFORCEMENT_SPAN_ID: ${{ secrets.TEST_CF_ENFORCEMENT_SPAN_ID }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5

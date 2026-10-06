@@ -40,6 +40,7 @@ class FinancialMCPTests(unittest.TestCase):
 
         line = captured.output[0]
         self.assertIn("trace_id=0123456789abcdef0123456789abcdef", line)
+        self.assertIn("span_id=0123456789abcdef", line)
         self.assertIn("request_id=request-1", line)
         self.assertIn("tool=summarize_credit_file", line)
         self.assertNotIn("APP-7741", line)

@@ -81,7 +81,9 @@ upstream state. This is finalized at adapter completion, before native reply
 delivery; it does not prove caller receipt. Audit failure does not alter enforcement.
 Lifecycle, discovery and rejected pre-mediation input have no CF disposition/audit
 item. W3C trace context in SLIM metadata is preserved or generated; only trace
-metadata is propagated. MCP IDs are not trace IDs. There is no trace export.
+metadata is propagated. For CF, `params._meta.traceparent` takes precedence over the transport
+context; both OTel IDs are preserved. A malformed supplied carrier rejects the call before CF.
+MCP IDs are not trace IDs. There is no trace export.
 
 ## Limits and identity
 

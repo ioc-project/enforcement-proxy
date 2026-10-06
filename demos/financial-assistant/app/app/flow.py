@@ -21,10 +21,11 @@ def log_flow(
     request_id: str | None = None,
     **fields: object,
 ) -> None:
+    carrier = traceparent if traceparent is not None else current_traceparent()
+    match = _TRACEPARENT.fullmatch((carrier or "").strip())
     values = {
-        "trace_id": trace_id_from_traceparent(
-            traceparent if traceparent is not None else current_traceparent()
-        ),
+        "trace_id": trace_id_from_traceparent(carrier),
+        "span_id": match.group(2) if match else "unknown",
         "request_id": request_id or current_request_id() or "unknown",
         **fields,
     }

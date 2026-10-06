@@ -10,7 +10,7 @@ use the Go mediation core, with transport-specific lifecycle and denial handling
 2. Submit references and registered metadata to CF. Message bytes remain audit capture only.
    The [activity-span target](enforcement-contract.md#activity-span-reference-target) preserves
    the application's trace/span pair; application/OXP evidence must be ready before authorization.
-   Local span forwarding is an unmerged experiment; the published CF dependency remains trace-only.
+   The published CF payload carries the trace/span pair and all three configured identities.
 3. Wait within one configurable deadline covering connection wait/dial, the CF round trip and
    its internal CE work. The current development default is 2s; an earlier caller deadline wins.
 4. Apply allow/block or the static failure posture. Unsupported actions fail explicitly.
@@ -28,7 +28,8 @@ stream reassembly but still has memory, crypto, serialization, scheduling and re
 | CF allow | Forward original item while transport and peer binding remain valid | Upstream response | `allowed`, attempted/completed upstream |
 | CF block | Explicit denial, no upstream | Local 403 | `blocked`, upstream not called |
 | CF failure, fail-closed | Explicit denial, no upstream | Local 403 | `degraded`, posture and trigger; no invented CF verdict |
-| CF failure, explicit fail-open | Forward original item | Upstream response | `degraded`, posture/trigger and upstream state |
+| CF unavailable/timeout, explicit fail-open | Forward original item | Upstream response | `degraded`, posture/trigger and upstream state |
+| CF validation, authorization or contract error | Reject under either posture | Local error | `degraded`, upstream not called |
 | Local metadata or peer-binding failure | Explicit denial regardless of failure posture | Local 403 | `degraded`, `local_validation`, upstream not called; retain CF allow if already returned |
 | Cancellation/teardown before an allowed or fail-open invocation | Do not invoke upstream or resume a destroyed transport | No upstream response | `degraded`, `canceled_before_upstream`, upstream not called; retain returned CF disposition |
 | Modify/inject/unknown | Explicit unsupported failure | Local 502 | `unsupported`; never silently treated as allow/block |
