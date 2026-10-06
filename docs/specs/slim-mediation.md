@@ -88,7 +88,9 @@ concurrency/lifecycle test.
 Preserve a valid trace context when the protocol supplies one. Define generation/propagation when
 absent. Do not quietly replace a W3C trace ID with an A2A message ID and claim trace parity.
 The runtime preserves or generates W3C trace identity using SLIM metadata, including on MCP;
-message IDs are not trace IDs. Exact-item identity and its wire mapping remain a CF agreement (`-2my.3`).
+message IDs are not trace IDs. CF's published payload now preserves the trace/span pair.
+A2A prefers `metadata.observe.traceparent`; MCP prefers `params._meta.traceparent` over the
+SLIM transport context. Resolving the corresponding decision evidence remains with CF/CE/OXP.
 
 ## What the submitted item must carry
 

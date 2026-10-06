@@ -110,7 +110,8 @@ trusted branch run is required before release; `pull_request_target` is not used
 Real CF is a separate manual `workflow_dispatch` input, `run_live_cf`, using the
 `integration-cf` GitHub environment. Configure its `TEST_CF_ENFORCEMENT_ADDRESS`,
 `TEST_CF_ENFORCEMENT_MAS_ID`, `TEST_CF_ENFORCEMENT_SOURCE_AGENT_ID`,
-`TEST_CF_ENFORCEMENT_DESTINATION_AGENT_ID` and `TEST_CF_ENFORCEMENT_TRACE_ID` secrets.
+`TEST_CF_ENFORCEMENT_DESTINATION_AGENT_ID`, `TEST_CF_ENFORCEMENT_TRACE_ID` and
+`TEST_CF_ENFORCEMENT_SPAN_ID` secrets. Use a trace/span pair for the activity being evaluated.
 The runner must reach that endpoint with publicly trusted TLS; this smoke test does
 not currently configure mTLS or private CA roots. Missing configuration fails explicitly.
 Run locally with these variables and `make integration-cf`; local plaintext requires

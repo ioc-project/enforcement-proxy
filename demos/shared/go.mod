@@ -3,7 +3,7 @@ module github.com/cisco-eti/ioc-scaling-enforcement-proxy/demo
 go 1.25.9
 
 require (
-	github.com/cisco-eti/ioc-scale-cfn-svc v0.0.0-20260918171426-74fe55231f8c
+	github.com/cisco-eti/ioc-scale-cfn-svc v0.0.0-20261002175228-d7525b9bf322
 	google.golang.org/grpc v1.68.0
 )
 

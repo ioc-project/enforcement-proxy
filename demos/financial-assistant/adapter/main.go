@@ -67,6 +67,13 @@ func newTraceparent() (string, error) {
 	return "00-" + hex.EncodeToString(traceID) + "-" + hex.EncodeToString(spanID) + "-01", nil
 }
 
+func spanIDFromTraceparent(traceparent string) string {
+	if traceIDFromTraceparent(traceparent) == "unknown" {
+		return "unknown"
+	}
+	return strings.Split(strings.TrimSpace(traceparent), "-")[2]
+}
+
 func ensureTraceparent(ctx context.Context) (context.Context, error) {
 	metadata, _ := slimrpc.MetadataFromContext(ctx)
 	if traceIDFromTraceparent(metadata["traceparent"]) != "unknown" {
@@ -84,7 +91,7 @@ func logFlow(component, event string, ctx context.Context, fields ...string) {
 		component = "financial-adapter"
 	}
 	metadata, _ := slimrpc.MetadataFromContext(ctx)
-	message := fmt.Sprintf("flow component=%s event=%s trace_id=%s", component, event, traceIDFromTraceparent(metadata["traceparent"]))
+	message := fmt.Sprintf("flow component=%s event=%s trace_id=%s span_id=%s", component, event, traceIDFromTraceparent(metadata["traceparent"]), spanIDFromTraceparent(metadata["traceparent"]))
 	for index := 0; index+1 < len(fields); index += 2 {
 		message += fmt.Sprintf(" %s=%s", fields[index], fields[index+1])
 	}

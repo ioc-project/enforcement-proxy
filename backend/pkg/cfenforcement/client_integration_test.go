@@ -30,6 +30,7 @@ func TestGetDispositionAgainstConfiguredCF(t *testing.T) {
 		SourceAgentID:      requiredTestEnv(t, "TEST_CF_ENFORCEMENT_SOURCE_AGENT_ID"),
 		DestinationAgentID: requiredTestEnv(t, "TEST_CF_ENFORCEMENT_DESTINATION_AGENT_ID"),
 		TraceID:            requiredTestEnv(t, "TEST_CF_ENFORCEMENT_TRACE_ID"),
+		SpanID:             requiredTestEnv(t, "TEST_CF_ENFORCEMENT_SPAN_ID"),
 	})
 	if err != nil {
 		t.Fatalf("GetDisposition: %v", err)

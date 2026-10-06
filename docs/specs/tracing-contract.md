@@ -21,7 +21,7 @@ and privacy semantics require confirmation when implementation is scheduled.
 
 [ADR 0036](../decisions/0036-cfn-enforcement-contract-v1.md) selects an application activity
 reference for enforcement. Application/Observe instrumentation publishes context and evidence
-to OXP; the proxy preserves the trace/span pair in the proposed CF request.
+to OXP; the proxy preserves the trace/span pair in the published CF request.
 CF/CE own evidence reads. This path does not depend on the deferred CF tracing emitter.
 
 Evidence must be queryable before the decision. Ordinary completed spans, post-apply audit
@@ -31,7 +31,7 @@ Keep protocol activity context separate from transport/proxy spans; evidence sco
 privacy and readiness are specified in the
 [enforcement contract](enforcement-contract.md#activity-span-reference-target).
 
-The unmerged local experiment forwards references but emits no proposed evidence.
+The proxy forwards references but emits no proposed evidence.
 The local AgentBridge demo used a
 custom completed proposed span and current OXP REST reads. It did not qualify trace-pair
 validation, held-request integrity, complete semantic evidence or production latency.

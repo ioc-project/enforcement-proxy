@@ -1,15 +1,35 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"log"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/a2aproject/a2a-go/v2/a2a"
 	"github.com/a2aproject/a2a-go/v2/a2asrv"
 	"github.com/agntcy/slim-bindings-go/slimrpc"
 )
+
+func TestLogFlowIncludesTheTransportTraceAndSpan(t *testing.T) {
+	var output bytes.Buffer
+	previous := log.Writer()
+	log.SetOutput(&output)
+	t.Cleanup(func() { log.SetOutput(previous) })
+	ctx := slimrpc.WithMetadata(context.Background(), map[string]string{
+		"traceparent": "00-0123456789abcdef0123456789abcdef-1123456789abcdef-01",
+	})
+	logFlow("financial-adapter", "send", ctx)
+	if !strings.Contains(output.String(), "trace_id=0123456789abcdef0123456789abcdef span_id=1123456789abcdef") {
+		t.Fatalf("flow log = %s", output.String())
+	}
+	if got := spanIDFromTraceparent("malformed"); got != "unknown" {
+		t.Fatalf("malformed span = %q", got)
+	}
+}
 
 type capturingSender struct {
 	request  *a2a.SendMessageRequest

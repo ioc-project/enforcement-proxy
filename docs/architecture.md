@@ -29,8 +29,7 @@ This is the enforcement/evidence flow. No current proxy component emits content 
 CF ingestion. Consequently content-aware decisions need an agreed input path; they are not proved
 by the diagram. [Proposed ADR 0033](decisions/0033-content-availability-and-item-identity-before-enforcement.md)
 records the alternatives and their required ordering. [Accepted ADR 0036](decisions/0036-cfn-enforcement-contract-v1.md)
-selects direct bounded input on 2026-09-18 for CF implementation. The published client has not
-yet adopted that input.
+selects the activity trace/span reference, published by CFN on 2026-10-02 and consumed by the proxy.
 
 ## Two outbound contracts
 
@@ -46,7 +45,7 @@ Trace identity and Envoy `traceparent` propagation exist without full trace expo
 ## The disposition loop
 
 1. The adapter selects a configured, visible item and holds it before upstream execution.
-2. The Go core submits MAS/source/destination/trace references and registered metadata to CF.
+2. The Go core submits MAS/source/destination and trace/span references with registered metadata to CF.
    Message bytes are captured locally for audit, not sent in the current CF request.
 3. CF returns a disposition within a configured deadline. Its CE work is inside that deadline.
 4. The adapter forwards unchanged for `allow`, explicitly denies for `block`, or applies the
@@ -54,8 +53,9 @@ Trace identity and Envoy `traceparent` propagation exist without full trace expo
 5. After transport completion, final evidence is enqueued for asynchronous journal delivery.
    It does not gate enforcement and may be lost; see [request log](specs/request-log.md).
 
-For content-aware enforcement, an item must reach CF **before** CF decides. Waiting for an event
-emitted only after step 4 is circular. No current implementation resolves this; ADR 0033 is proposed.
+For content-aware enforcement, application instrumentation must publish the activity evidence to
+OXP before the CE decides. The proxy passes its reference; CF/CE own evidence resolution.
+Waiting for an event emitted only after step 4 is circular. ADR 0036 owns this ordering.
 Whole-message framing does not make SLIM free: receive/decrypt, allocation, serialization, queueing,
 CF evaluation and relay all contribute to latency. The current 2s CF timeout is a configurable
 development default, not an agreed p95/p99 objective.

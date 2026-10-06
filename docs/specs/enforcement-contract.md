@@ -2,8 +2,8 @@
 
 Current wire authority: CF-owned `api/proto/enforcement/v1/enforcement.proto` in
 `github.com/cisco-eti/ioc-scale-cfn-svc`, consumed at
-`v0.0.0-20260821165918-6226f5cb3017` by [backend/go.mod](../../backend/go.mod).
-Use CF-generated types; the proposed fields below are not the published contract.
+`v0.0.0-20261002175228-d7525b9bf322` by [backend/go.mod](../../backend/go.mod).
+Use CF-generated types. The activity span is published; response enrichment and `GetInfo` below remain proposals.
 
 ## The three tiers
 
@@ -30,22 +30,24 @@ reference-only call under [ADR 0011](../decisions/0011-enforcement-submit-is-ref
 | `payload.mas_id` | Configured MAS identity |
 | `payload.source_agent_id` | Configured/resolved source identity |
 | `payload.destination_agent_id` | Intended destination identity |
-| `payload.trace_id` | Trace correlation, not exact activity identity |
+| `payload.trace_id` | OTel trace ID, paired with `span_id` |
+| `payload.span_id` | OTel activity span ID; protobuf field 5 |
 | `extra` | Registered flat string metadata; never message content |
 
 The response has `action` and `modify`. Only allow/block are executable; modify/inject and
 unknown actions fail explicitly. There is no executable content-modification contract.
-The published module has no span field, reason, deciding-component identity or `GetInfo`.
+All five payload fields are required by CFN. It preserves `span_id` in CE `EvaluateRequest`
+field 18. The published module has no reason, deciding-component identity or `GetInfo`.
 Its commented `reserved 3` is not an active protobuf reservation.
 
 ## Activity-span reference target
 
 [ADR 0036](../decisions/0036-cfn-enforcement-contract-v1.md), amended 2026-10-02, selects
-the application OTel pair `(trace_id, span_id)`. This is the accepted proxy-side target,
-not a published or jointly qualified contract. CF owns field allocation, generated types
-and release compatibility.
+the application OTel pair `(trace_id, span_id)`. CFN published this request extension in
+PR #24 on 2026-10-02; the proxy consumes it. CF owns generated types and release compatibility.
+Publication and forwarding do not establish OXP evidence completeness or a CASA decision.
 
-### Proposed wire additions
+### Published request and proposed response additions
 
 ```proto
 message GetDispositionPayload {
@@ -140,16 +142,16 @@ This profile introduces no 1 MiB content limit, 300-second retry window or new O
 
 ### Local implementation and qualification
 
-An unmerged local experiment, not shipped by this documentation change, uses
-`CF_ENFORCEMENT_EXPERIMENTAL_SPAN_REFERENCE=true` to enable span forwarding through
-Envoy and AgentBridge. It requires a compatible CF-generated descriptor; the published module
-rejects opt-in submissions before dialing. No unknown protobuf fields or unregistered `extra`
-keys are used. This mode creates no spans or OXP evidence and is disabled by default.
+The proxy submits the typed span field through Envoy and AgentBridge without an experimental flag.
+MCP prefers `params._meta.traceparent`; A2A prefers `metadata.observe.traceparent`.
+When that carrier is absent, AgentBridge uses its resolved OTel transport context.
+Envoy forwards the HTTP traceparent pair. Existing transport context generation when missing
+creates correlation IDs, not spans or OXP evidence; that fallback needs qualification as the
+protected activity. Explicit malformed protocol/HTTP carriers and invalid submitted IDs are rejected
+under either failure posture. Identity always comes from the configured/resolved route.
 
-The local adapter prefers the protocol activity carrier over a transport wrapper. A2A falls
-back to resolved transport context only when no activity carrier is present; that fallback
-still needs qualification as the protected activity. Missing/malformed required references
-and truncated bodies are admission errors under either posture.
+The proxy owns reference delivery and disposition application. Application instrumentation,
+OXP and the selected CE own evidence publication, lookup and decision semantics.
 The final journal has no dedicated span field: wire propagation is not audit parity.
 
 Local MCP tests found normal SDK wire spans absent before execution. An AgentBridge demo
@@ -188,7 +190,7 @@ A service failure must not be presented as a CE MISSING_CONTEXT verdict.
 
 Reuse the deployment collector and OXP REST API; pin compatible SDK, collector/API schema,
 database configuration and image versions. A `latest` tag is not source equivalence.
-CF must publish and preserve the extension; the proxy then updates its dependency.
+Deploy a CFN version that requires and preserves the published span extension before updating clients.
 Before closing `2my.3` and `2my.4`, demonstrate:
 
 - Concurrent activities and equal span IDs across different traces resolve without mixing evidence.

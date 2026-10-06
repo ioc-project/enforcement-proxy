@@ -77,6 +77,9 @@ architecture.
 The Go SLIMRPC participants and AgentBridge propagate `traceparent` in SLIM
 metadata directly. This flavor does not use Envoy or the Envoy-hosted Wasm
 traceparent extension.
+Flow logs include the transport `trace_id` and `span_id`; generated demo IDs do
+not establish an exported OXP activity. Rebuild CFN, AgentBridge and the fixture
+together to use the published span contract.
 
 ## Run
 
@@ -126,7 +129,7 @@ For the deterministic allow/block proof, use the sibling
 ## Current runtime alignment
 
 The demo consumes the shared AgentBridge A2A adapter, mediation core, asynchronous
-journal and read-only BFF from main (`767b5fe`, 2026-09-18). Controller and bridge
+journal and read-only BFF from this checkout. Controller and bridge
 images compile against the CF module pinned in `backend/go.mod`; a sibling CF
 source checkout is no longer used as a contract override.
 
@@ -136,9 +139,8 @@ still uses separate inbound and outbound identities and credentials. This setup
 does not prove a SLIM subscription ACL, bypass resistance, authenticated source
 binding, or MLS security sign-off.
 
-The CF request is **reference-only**. Direct bounded content in `GetDisposition`
-remains proposed in ADRs 0033/0036, not implemented by the consumed client. The
-Fake CE chooses by configured destination identity; it does not inspect the SRE
+The CF request is **reference-only**, including the activity trace/span pair
+selected by ADR 0036. The Fake CE chooses by an explicitly armed trace ID; it does not inspect the SRE
 action or financial prompt. No real semantic CE is available or qualified here.
 CF supplies no deciding-CE identity or explanation to display as real evidence.
 

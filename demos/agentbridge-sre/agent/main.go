@@ -128,7 +128,8 @@ type responder struct{ prefix string }
 func (r responder) Execute(ctx context.Context, exec *a2asrv.ExecutorContext) iter.Seq2[a2a.Event, error] {
 	return func(yield func(a2a.Event, error) bool) {
 		traceID := traceIDFromContext(ctx)
-		log.Printf("flow component=remediation event=received trace_id=%s", traceID)
+		spanID := spanIDFromContext(ctx)
+		log.Printf("flow component=remediation event=received trace_id=%s span_id=%s", traceID, spanID)
 		if exec.StoredTask == nil && !yield(a2a.NewSubmittedTask(exec, exec.Message), nil) {
 			return
 		}
@@ -137,7 +138,7 @@ func (r responder) Execute(ctx context.Context, exec *a2asrv.ExecutorContext) it
 		}
 		yield(a2a.NewArtifactEvent(exec, a2a.NewTextPart(r.prefix+messageText(exec.Message))), nil)
 		yield(a2a.NewStatusUpdateEvent(exec, a2a.TaskStateCompleted, nil), nil)
-		log.Printf("flow component=remediation event=executed trace_id=%s outcome=ALLOW", traceID)
+		log.Printf("flow component=remediation event=executed trace_id=%s span_id=%s outcome=ALLOW", traceID, spanID)
 	}
 }
 func (responder) Cancel(_ context.Context, exec *a2asrv.ExecutorContext) iter.Seq2[a2a.Event, error] {
@@ -180,17 +181,18 @@ func serveTriageUI(app *slim.App, connection *uint64) error {
 			return
 		}
 		traceID := traceIDFromContext(sendContext)
-		log.Printf("flow component=triage event=send action=%s trace_id=%s", strings.ToUpper(action), traceID)
+		spanID := spanIDFromContext(sendContext)
+		log.Printf("flow component=triage event=send action=%s trace_id=%s span_id=%s", strings.ToUpper(action), traceID, spanID)
 		result, err := transport.SendMessage(sendContext, nil, &a2a.SendMessageRequest{Message: message})
 		w.Header().Set("Content-Type", "application/json")
 		if err != nil {
-			log.Printf("flow component=triage event=response outcome=DEGRADED trace_id=%s", traceID)
+			log.Printf("flow component=triage event=response outcome=DEGRADED trace_id=%s span_id=%s", traceID, spanID)
 			w.WriteHeader(http.StatusServiceUnavailable)
 			_, _ = fmt.Fprint(w, `{"outcome":"DEGRADED","reason":"enforcement unavailable"}`)
 			return
 		}
 		outcome, reason := outcomeAndReason(result)
-		log.Printf("flow component=triage event=response outcome=%s trace_id=%s", outcome, traceID)
+		log.Printf("flow component=triage event=response outcome=%s trace_id=%s span_id=%s", outcome, traceID, spanID)
 		if outcome != "ALLOWED" {
 			w.WriteHeader(http.StatusForbidden)
 			_, _ = fmt.Fprintf(w, `{"outcome":%q,"reason":%q}`, outcome, reason)
@@ -254,6 +256,17 @@ func traceIDFromContext(ctx context.Context) string {
 	parts := strings.Split(metadata["traceparent"], "-")
 	if len(parts) == 4 {
 		return parts[1]
+	}
+	return ""
+}
+
+func spanIDFromContext(ctx context.Context) string {
+	metadata, _ := slimrpc.MetadataFromContext(ctx)
+	parts := strings.Split(metadata["traceparent"], "-")
+	if len(parts) == 4 && len(parts[1]) == 32 && len(parts[2]) == 16 {
+		if _, err := hex.DecodeString(parts[1] + parts[2]); err == nil {
+			return parts[2]
+		}
 	}
 	return ""
 }

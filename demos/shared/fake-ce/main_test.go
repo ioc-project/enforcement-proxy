@@ -1,9 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -16,6 +18,48 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/test/bufconn"
 )
+
+func TestEvaluateReceivesActivitySpanOverGRPC(t *testing.T) {
+	field := (&cev1.EvaluateRequest{}).ProtoReflect().Descriptor().Fields().ByName("span_id")
+	if field == nil || field.Number() != 18 {
+		t.Fatal("CE contract must publish span_id at field 18")
+	}
+	var output bytes.Buffer
+	previous := log.Writer()
+	log.SetOutput(&output)
+	t.Cleanup(func() { log.SetOutput(previous) })
+	decisions := newDecisionRegistry()
+	client := newTestCognitionEngineClient(t, decisions)
+	const traceID = "0123456789abcdef0123456789abcdef"
+	for _, tc := range []struct {
+		spanID string
+		block  bool
+	}{
+		{spanID: "0123456789abcdef"},
+		{spanID: "1123456789abcdef", block: true},
+	} {
+		if tc.block {
+			decisions.armBlock(traceID)
+		}
+		response, err := client.Evaluate(context.Background(), &cev1.EvaluateRequest{
+			MasId: "mas-demo", SourceAgentId: "caller", DestinationAgentId: "destination",
+			TraceId: traceID, SpanId: tc.spanID,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := cev1.Decision_DECISION_ALLOW
+		if tc.block {
+			want = cev1.Decision_DECISION_DENY
+		}
+		if response.Outcome != want || response.TraceId != traceID {
+			t.Fatalf("response = %v", response)
+		}
+		if !strings.Contains(output.String(), "trace_id="+traceID+" span_id="+tc.spanID+" outcome=") {
+			t.Fatalf("deserialized activity reference missing from CE log: %s", output.String())
+		}
+	}
+}
 
 func newTestCognitionEngineClient(t *testing.T, decisions *decisionRegistry) cev1.CognitionEngineClient {
 	t.Helper()
@@ -58,6 +102,7 @@ func TestEvaluateDoesNotInventPolicyFromDestinationNames(t *testing.T) {
 				SourceAgentId:      "financial-ui",
 				DestinationAgentId: tc.destination,
 				TraceId:            "0123456789abcdef0123456789abcdef",
+				SpanId:             "0123456789abcdef",
 			})
 			if err != nil {
 				t.Fatalf("evaluate: %v", err)
@@ -92,7 +137,7 @@ func TestArmedTraceIsDeniedOnTheNormalRoute(t *testing.T) {
 
 	client := newTestCognitionEngineClient(t, decisions)
 	blocked, err := client.Evaluate(context.Background(), &cev1.EvaluateRequest{
-		MasId: "mas-demo", SourceAgentId: "financial-ui", DestinationAgentId: "financial-advisor", TraceId: parts[1],
+		MasId: "mas-demo", SourceAgentId: "financial-ui", DestinationAgentId: "financial-advisor", TraceId: parts[1], SpanId: parts[2],
 	})
 	if err != nil {
 		t.Fatalf("evaluate armed trace: %v", err)
@@ -102,7 +147,7 @@ func TestArmedTraceIsDeniedOnTheNormalRoute(t *testing.T) {
 	}
 
 	allowed, err := client.Evaluate(context.Background(), &cev1.EvaluateRequest{
-		MasId: "mas-demo", SourceAgentId: "financial-ui", DestinationAgentId: "financial-advisor", TraceId: "1123456789abcdef0123456789abcdef",
+		MasId: "mas-demo", SourceAgentId: "financial-ui", DestinationAgentId: "financial-advisor", TraceId: "1123456789abcdef0123456789abcdef", SpanId: "1123456789abcdef",
 	})
 	if err != nil {
 		t.Fatalf("evaluate ordinary trace: %v", err)

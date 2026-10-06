@@ -62,7 +62,7 @@ func newCognitionEngineServer(decisions *decisionRegistry) *cognitionEngineServe
 
 func (s *cognitionEngineServer) Evaluate(_ context.Context, request *cev1.EvaluateRequest) (*cev1.EvaluateResponse, error) {
 	if s.decisions.isBlocked(request.TraceId) {
-		log.Printf("flow component=fake-ce event=evaluate trace_id=%s outcome=DENY fixture=true", request.TraceId)
+		log.Printf("flow component=fake-ce event=evaluate trace_id=%s span_id=%s outcome=DENY fixture=true", request.TraceId, request.SpanId)
 		return &cev1.EvaluateResponse{
 			Outcome:      cev1.Decision_DECISION_DENY,
 			DenialReason: cev1.DenialReason_DENIAL_REASON_DEVIATES_FROM_INTENT,
@@ -77,7 +77,7 @@ func (s *cognitionEngineServer) Evaluate(_ context.Context, request *cev1.Evalua
 		}, nil
 	}
 
-	log.Printf("flow component=fake-ce event=evaluate trace_id=%s outcome=ALLOW fixture=true", request.TraceId)
+	log.Printf("flow component=fake-ce event=evaluate trace_id=%s span_id=%s outcome=ALLOW fixture=true", request.TraceId, request.SpanId)
 	return &cev1.EvaluateResponse{
 		Outcome: cev1.Decision_DECISION_ALLOW,
 		ChecksRun: []*cev1.CheckResult{{
@@ -233,7 +233,8 @@ func main() {
 			if err == nil {
 				registered.Store(true)
 				log.Printf("registered Fake CE at %s with ce_id=%s", grpcAddress, ceID)
-				for range time.Tick(5 * time.Second) {
+				// The demo management plane marks CEs offline after three seconds.
+				for range time.Tick(time.Second) {
 					ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 					err := heartbeat(ctx, cfnURL, ceID)
 					cancel()

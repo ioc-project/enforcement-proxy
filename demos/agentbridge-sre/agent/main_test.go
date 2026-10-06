@@ -41,8 +41,26 @@ func TestDemoDecisionContextArmsOnlyTheBlockAction(t *testing.T) {
 	if metadata["traceparent"] != "00-0123456789abcdef0123456789abcdef-0123456789abcdef-01" {
 		t.Fatalf("block traceparent = %q", metadata["traceparent"])
 	}
+	if traceIDFromContext(block) != "0123456789abcdef0123456789abcdef" || spanIDFromContext(block) != "0123456789abcdef" {
+		t.Fatal("block activity trace/span pair was not preserved")
+	}
 	if requests != 1 {
 		t.Fatalf("fixture requests = %d, want 1", requests)
+	}
+}
+
+func TestSpanIDFromContext(t *testing.T) {
+	for _, value := range []string{"", "malformed", "00-0123456789abcdef0123456789abcdef-invalid-01"} {
+		ctx := slimrpc.WithMetadata(context.Background(), map[string]string{"traceparent": value})
+		if got := spanIDFromContext(ctx); got != "" {
+			t.Fatalf("span for %q = %q", value, got)
+		}
+	}
+	ctx := slimrpc.WithMetadata(context.Background(), map[string]string{
+		"traceparent": "00-0123456789abcdef0123456789abcdef-1123456789abcdef-01",
+	})
+	if got := spanIDFromContext(ctx); got != "1123456789abcdef" {
+		t.Fatalf("span = %q", got)
 	}
 }
 

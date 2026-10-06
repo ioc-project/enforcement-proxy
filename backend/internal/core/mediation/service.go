@@ -66,6 +66,7 @@ func (m Metadata) enforcementExtra() map[string]string {
 type Input struct {
 	Metadata          Metadata
 	TraceID           string
+	SpanID            string
 	ContentType       string
 	Body              []byte
 	BodyTruncated     bool
@@ -100,7 +101,12 @@ func (s Service) Mediate(ctx context.Context, in Input) (Decision, error) {
 		return Decision{}, errors.New("mediation: audit store is required")
 	}
 	record := s.newRecord(in)
-	action, err := s.CF.GetDisposition(ctx, cf.Request{MASID: in.Metadata.MASID, SourceAgentID: in.Metadata.SourceAgentID, DestinationAgentID: in.Metadata.DestinationAgentID, TraceID: in.TraceID, Extra: record.Extra})
+	if err := validateActivity(in); err != nil {
+		return rejectRecord(record, err)
+	}
+	slog.Info("flow", "component", "enforcement", "event", "submitted", "protocol", in.Metadata.Protocol, "trace_id", in.TraceID, "span_id", in.SpanID)
+	action, err := s.CF.GetDisposition(ctx, cf.Request{MASID: in.Metadata.MASID, SourceAgentID: in.Metadata.SourceAgentID, DestinationAgentID: in.Metadata.DestinationAgentID, TraceID: in.TraceID, SpanID: in.SpanID, Extra: record.Extra})
+	slog.Info("flow", "component", "enforcement", "event", "decision", "protocol", in.Metadata.Protocol, "trace_id", in.TraceID, "span_id", in.SpanID, "action", action, "error_code", status.Code(err).String())
 	if err != nil {
 		if errors.Is(err, cf.ErrInvalidExtra) || errors.Is(err, cf.ErrUnregisteredExtraKey) {
 			return rejectRecord(record, err)
@@ -109,8 +115,12 @@ func (s Service) Mediate(ctx context.Context, in Input) (Decision, error) {
 			return s.unsupported(record, err)
 		}
 		record.AppliedOutcome = req.OutcomeDegraded
+		if errors.Is(ctx.Err(), context.Canceled) {
+			record.DegradationReason = "canceled_before_upstream"
+			return Decision{Record: record}, fmt.Errorf("mediation: get CF disposition: %w", context.Canceled)
+		}
 		record.DegradationReason = "posture=" + string(s.failurePosture()) + " trigger=" + degradationTrigger(err)
-		if s.failurePosture() == FailOpen {
+		if s.failurePosture() == FailOpen && (status.Code(err) == codes.Unavailable || status.Code(err) == codes.DeadlineExceeded || errors.Is(err, context.DeadlineExceeded)) {
 			record.UpstreamInvocation = req.UpstreamAttempted
 			return Decision{Allow: true, Record: record}, nil
 		}

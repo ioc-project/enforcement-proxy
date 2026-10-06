@@ -165,6 +165,9 @@ func TestSLIMRelayDisposition(t *testing.T) {
 				if request.TraceID != traceID {
 					t.Fatalf("CF/audit trace mismatch %q/%q", request.TraceID, traceID)
 				}
+				if len(request.SpanID) != 16 || (tt.parent != "" && tt.parent != "invalid" && request.SpanID != "0123456789abcdef") {
+					t.Fatalf("CF lost span reference: %+v", request)
+				}
 				if tt.parent != "" && tt.parent != "invalid" && traceID != "0123456789abcdef0123456789abcdef" {
 					t.Fatal("lost incoming trace")
 				}
