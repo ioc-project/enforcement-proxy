@@ -49,3 +49,9 @@ local SQLite aggregator; they are not complete OXP LLM/tool evidence. These publ
 and hashes are not authenticated authorization lineage or protection against a compromised
 publisher. The policy checks neither catalogue integrity nor LLM selection, and does not
 qualify CASA or production authorization.
+
+`make demo-oxp-predecision-verify` runs the isolated publication probe with our Fake CE,
+real OXP API/collector/DB and a held CE response. It checks exact pair/content before
+execution, distinct activities in one trace, ALLOW/BLOCK and missing context. It is a
+targeted regression, not a complete AgentBridge/CFN E2E. Prerequisites and limits are in
+[the runner guide](../../scripts/README.md#oxp-pre-decision-publication-probe).

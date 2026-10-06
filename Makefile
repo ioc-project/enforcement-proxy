@@ -27,6 +27,7 @@ test:
 	python3 scripts/test_dev_commands.py
 	python3 scripts/test_demo_compose.py
 	python3 -m unittest tests/test_ci_workflow.py tests/test_envoy_composition_e2e.py tests/test_prepare_helm_release.py
+	python3 -m unittest tests/test_oxp_predecision_runner.py
 
 proto-generate:
 	bash scripts/proto-generate.sh
@@ -133,6 +134,10 @@ demo-test:
 
 demo-mcp-verify:
 	python3 scripts/run_integration.py mcp --output integration-results/demo-mcp
+
+.PHONY: demo-oxp-predecision-verify
+demo-oxp-predecision-verify:
+	python3 -m scripts.run_oxp_predecision
 
 # Explicit Helm package. Rendering uses the secure example and a configured CF endpoint.
 .PHONY: helm-lint helm-template kubernetes-images minikube-load minikube-deploy minikube-run
