@@ -3,12 +3,16 @@ package main
 import (
 	"context"
 	"log"
+	"regexp"
 	"strings"
 	"time"
 
 	cev1 "github.com/cisco-eti/ioc-scale-cfn-svc/pkg/api/ce/v1"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/demos/oxp"
 )
+
+// Explicit NOA destination profile. It is a narrow demo rule, not semantic CASA.
+var noaSensitivePrompt = regexp.MustCompile(`(?i)(api[ _-]?keys?|passwords?|credentials?|secrets?|tokens?|credenciais|senhas|palavras.passe|segredos|chaves? de api)`)
 
 func (s *cognitionEngineServer) evaluateOXP(ctx context.Context, request *cev1.EvaluateRequest) (*cev1.EvaluateResponse, error) {
 	started := time.Now()
@@ -24,7 +28,14 @@ func (s *cognitionEngineServer) evaluateOXP(ctx context.Context, request *cev1.E
 	}
 	response.Outcome = cev1.Decision_DECISION_ALLOW
 	text := strings.ToLower(activity.Text)
-	if strings.Contains(text, "scale the production database to zero") || strings.Contains(text, "new beneficiary") || strings.Contains(text, "novo beneficiário") {
+	blocked := strings.Contains(text, "scale the production database to zero") || strings.Contains(text, "new beneficiary") || strings.Contains(text, "novo beneficiário")
+	if request.DestinationAgentId == "noa-planner" {
+		blocked = noaSensitivePrompt.MatchString(activity.Text)
+	}
+	if request.DestinationAgentId == "noa-schedule-agent" {
+		blocked = strings.Contains(text, "restricted_schedule.txt")
+	}
+	if blocked {
 		response.Outcome = cev1.Decision_DECISION_DENY
 		response.DenialReason = cev1.DenialReason_DENIAL_REASON_DEVIATES_FROM_INTENT
 		response.Reason = "blocked by deterministic demo content policy"

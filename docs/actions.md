@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/generate_docs.py -->
 
-Export snapshot: **2026-10-06T11:22:35Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-10-06T13:58:02Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Ready Work
@@ -35,7 +35,9 @@ This is local exported work state, not live remote state or runtime verification
 
 ## In Progress
 
-None in this snapshot.
+| ID | Work | State | Priority | Assignee | Due |
+|---|---|---|---|---|---|
+| `s36` | AgentBridge black-box proposed activity publication | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 
 ## Blocked Work
 

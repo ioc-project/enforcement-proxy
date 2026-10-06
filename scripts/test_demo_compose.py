@@ -15,10 +15,11 @@ class DemoComposeTest(unittest.TestCase):
             base = Path(directory) / 'base.yaml'
             base.write_text('services:\n' + ''.join(
                 f'  {name}:\n    image: fixture\n    healthcheck:\n      test: [CMD, "true"]\n'
-                for name in ('oxp-api', 'ioc-scale-cfn-svc', 'ioc-scale-cf-mgmt-svc', 'ioc-scale-cf-cognition-engine', 'ioc-scale-cf-demo-ce')))
+                for name in ('oxp-api', 'otel-collector', 'noa-trip-planner', 'ioc-scale-cfn-svc', 'ioc-scale-cf-mgmt-svc', 'ioc-scale-cf-cognition-engine', 'ioc-scale-cf-demo-ce')))
             for demo, source, destination in (
                 ('agentbridge-sre', 'demo-triage-api', 'demo-remediation'),
                 ('financial-assistant', 'financial-a2a-adapter', 'financial-gateway-relay'),
+                ('noa-trip-planner', 'demo-noa-caller', 'demo-noa-adapter'),
             ):
                 with self.subTest(demo=demo):
                     env = dict(os.environ, DEMO_PLATFORM='linux/arm64', DEMO_PROXY_ROOT=str(ROOT),
@@ -43,7 +44,8 @@ class DemoComposeTest(unittest.TestCase):
                     self.assertEqual(services[source]['environment']['OXP_OTLP_URL'], 'http://otel-collector:4318')
                     self.assertEqual(services['oxp-api']['environment']['CLICKHOUSE_DATABASE'], 'default')
                     self.assertEqual(services['oxp-api']['environment']['CACHE_ENABLED'], 'false')
-                    self.assertEqual(set(services[destination]['networks']), {'demo-slim'})
+                    self.assertEqual(set(services[destination]['networks']),
+                                     {'default', 'demo-slim'} if demo == 'noa-trip-planner' else {'demo-slim'})
                     self.assertEqual(set(services['demo-slim']['networks']), {'demo-slim'})
                     self.assertTrue(model['networks']['demo-slim']['internal'])
                     self.assertEqual([name for name in services if name.startswith('demo-agentbridge')],
@@ -52,7 +54,7 @@ class DemoComposeTest(unittest.TestCase):
                     self.assertEqual(set(runtime['networks']), {'default', 'demo-slim'})
                     self.assertEqual(runtime['environment']['SLIM_URL'], 'http://demo-slim:46357')
                     self.assertEqual(runtime['environment']['AGENTBRIDGE_PROTOCOL'], 'a2a')
-                    expected_cf_destination = 'remediation-agent' if demo == 'agentbridge-sre' else 'financial-advisor'
+                    expected_cf_destination = {'agentbridge-sre': 'remediation-agent', 'financial-assistant': 'financial-advisor', 'noa-trip-planner': 'noa-planner'}[demo]
                     self.assertEqual(runtime['environment']['CF_DESTINATION_AGENT_ID'], expected_cf_destination)
                     explorer_ui = services['enforcement-explorer-ui']
                     self.assertEqual(explorer_ui['image'], 'ioc-enforcement-proxy-ui:dev')
@@ -70,7 +72,13 @@ class DemoComposeTest(unittest.TestCase):
                         explorer_ui['depends_on']['controller']['condition'],
                         'service_started',
                     )
-                    self.assertEqual(services[source]['environment']['DEMO_CE_FIXTURE_URL'], 'http://demo-fake-ce:18000')
+                    if demo == 'noa-trip-planner':
+                        self.assertNotIn('DEMO_POLICY_URL', services[source]['environment'])
+                        self.assertIsNone(services['demo-fake-ce'].get('command'))
+                        self.assertFalse(services['noa-trip-planner'].get('ports'))
+                        self.assertEqual(runtime['environment']['AUDIT_CAPTURE_MAX_BYTES'], '65536')
+                    else:
+                        self.assertEqual(services[source]['environment']['DEMO_CE_FIXTURE_URL'], 'http://demo-fake-ce:18000')
                     self.assertEqual([name for name in services[source].get('depends_on', {})
                                       if 'agentbridge' in name], ['demo-agentbridge'])
                     controller = services['controller']['build']
