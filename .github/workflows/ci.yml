@@ -39,12 +39,24 @@ jobs:
           go-version: '1.25.9'
           cache-dependency-path: |
             backend/go.sum
+      - name: Import GitHub App credentials from Vault
+        uses: hashicorp/vault-action@4c06c5ccf5c0761b6029f56cfb1dcf5565918a3b # v3.4.0
+        with:
+          url: ${{ vars.KEEPER_URL }}
+          method: approle
+          roleId: ${{ secrets.VAULT_APPROLE_ROLE_ID }}
+          secretId: ${{ secrets.VAULT_APPROLE_SECRET_ID }}
+          namespace: ${{ vars.VAULT_NAMESPACE }}
+          secrets: |
+            ${{ vars.VAULT_SECRET_PATH }} GITHUB_APP_ID | GITHUB_APP_ID ;
+            ${{ vars.VAULT_SECRET_PATH }} GITHUB_APP_PRIVATE_KEY | GITHUB_APP_PRIVATE_KEY
+
       - name: Generate CFN module token
         id: cfn-token
         uses: actions/create-github-app-token@v1
         with:
-          app-id: ${{ secrets.GHA_APP_ID }}
-          private-key: ${{ secrets.GHA_APP_PRIVATE_KEY }}
+          app-id: ${{ env.GITHUB_APP_ID }}
+          private-key: ${{ env.GITHUB_APP_PRIVATE_KEY }}
           owner: cisco-eti
           repositories: ioc-scale-cfn-svc
       - name: Authenticate Git for the private CFN module
@@ -76,12 +88,24 @@ jobs:
           go-version: '1.25.9'
           cache-dependency-path: |
             backend/go.sum
+      - name: Import GitHub App credentials from Vault
+        uses: hashicorp/vault-action@4c06c5ccf5c0761b6029f56cfb1dcf5565918a3b # v3.4.0
+        with:
+          url: ${{ vars.KEEPER_URL }}
+          method: approle
+          roleId: ${{ secrets.VAULT_APPROLE_ROLE_ID }}
+          secretId: ${{ secrets.VAULT_APPROLE_SECRET_ID }}
+          namespace: ${{ vars.VAULT_NAMESPACE }}
+          secrets: |
+            ${{ vars.VAULT_SECRET_PATH }} GITHUB_APP_ID | GITHUB_APP_ID ;
+            ${{ vars.VAULT_SECRET_PATH }} GITHUB_APP_PRIVATE_KEY | GITHUB_APP_PRIVATE_KEY
+
       - name: Generate CFN module token
         id: cfn-token
         uses: actions/create-github-app-token@v1
         with:
-          app-id: ${{ secrets.GHA_APP_ID }}
-          private-key: ${{ secrets.GHA_APP_PRIVATE_KEY }}
+          app-id: ${{ env.GITHUB_APP_ID }}
+          private-key: ${{ env.GITHUB_APP_PRIVATE_KEY }}
           owner: cisco-eti
           repositories: ioc-scale-cfn-svc
       - name: Authenticate Git for the private CFN module
@@ -128,12 +152,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
+      - name: Import GitHub App credentials from Vault
+        uses: hashicorp/vault-action@4c06c5ccf5c0761b6029f56cfb1dcf5565918a3b # v3.4.0
+        with:
+          url: ${{ vars.KEEPER_URL }}
+          method: approle
+          roleId: ${{ secrets.VAULT_APPROLE_ROLE_ID }}
+          secretId: ${{ secrets.VAULT_APPROLE_SECRET_ID }}
+          namespace: ${{ vars.VAULT_NAMESPACE }}
+          secrets: |
+            ${{ vars.VAULT_SECRET_PATH }} GITHUB_APP_ID | GITHUB_APP_ID ;
+            ${{ vars.VAULT_SECRET_PATH }} GITHUB_APP_PRIVATE_KEY | GITHUB_APP_PRIVATE_KEY
+
       - name: Generate CFN module token
         id: cfn-token
         uses: actions/create-github-app-token@v1
         with:
-          app-id: ${{ secrets.GHA_APP_ID }}
-          private-key: ${{ secrets.GHA_APP_PRIVATE_KEY }}
+          app-id: ${{ env.GITHUB_APP_ID }}
+          private-key: ${{ env.GITHUB_APP_PRIVATE_KEY }}
           owner: cisco-eti
           repositories: ioc-scale-cfn-svc
       - name: Build controller image
@@ -201,12 +237,24 @@ jobs:
         with:
           go-version: '1.25.9'
           cache-dependency-path: backend/go.sum
+      - name: Import GitHub App credentials from Vault
+        uses: hashicorp/vault-action@4c06c5ccf5c0761b6029f56cfb1dcf5565918a3b # v3.4.0
+        with:
+          url: ${{ vars.KEEPER_URL }}
+          method: approle
+          roleId: ${{ secrets.VAULT_APPROLE_ROLE_ID }}
+          secretId: ${{ secrets.VAULT_APPROLE_SECRET_ID }}
+          namespace: ${{ vars.VAULT_NAMESPACE }}
+          secrets: |
+            ${{ vars.VAULT_SECRET_PATH }} GITHUB_APP_ID | GITHUB_APP_ID ;
+            ${{ vars.VAULT_SECRET_PATH }} GITHUB_APP_PRIVATE_KEY | GITHUB_APP_PRIVATE_KEY
+
       - name: Generate CFN module token
         id: cfn-token
         uses: actions/create-github-app-token@v1
         with:
-          app-id: ${{ secrets.GHA_APP_ID }}
-          private-key: ${{ secrets.GHA_APP_PRIVATE_KEY }}
+          app-id: ${{ env.GITHUB_APP_ID }}
+          private-key: ${{ env.GITHUB_APP_PRIVATE_KEY }}
           owner: cisco-eti
           repositories: ioc-scale-cfn-svc
       - name: Authenticate private Go module
@@ -252,12 +300,24 @@ jobs:
         with:
           go-version: '1.25.9'
           cache-dependency-path: backend/go.sum
+      - name: Import GitHub App credentials from Vault
+        uses: hashicorp/vault-action@4c06c5ccf5c0761b6029f56cfb1dcf5565918a3b # v3.4.0
+        with:
+          url: ${{ vars.KEEPER_URL }}
+          method: approle
+          roleId: ${{ secrets.VAULT_APPROLE_ROLE_ID }}
+          secretId: ${{ secrets.VAULT_APPROLE_SECRET_ID }}
+          namespace: ${{ vars.VAULT_NAMESPACE }}
+          secrets: |
+            ${{ vars.VAULT_SECRET_PATH }} GITHUB_APP_ID | GITHUB_APP_ID ;
+            ${{ vars.VAULT_SECRET_PATH }} GITHUB_APP_PRIVATE_KEY | GITHUB_APP_PRIVATE_KEY
+
       - name: Generate CFN module token
         id: cfn-token
         uses: actions/create-github-app-token@v1
         with:
-          app-id: ${{ secrets.GHA_APP_ID }}
-          private-key: ${{ secrets.GHA_APP_PRIVATE_KEY }}
+          app-id: ${{ env.GITHUB_APP_ID }}
+          private-key: ${{ env.GITHUB_APP_PRIVATE_KEY }}
           owner: cisco-eti
           repositories: ioc-scale-cfn-svc
       - name: Authenticate private Go module
@@ -291,12 +351,24 @@ jobs:
       - uses: azure/setup-helm@v4
         with:
           version: v3.16.3
+      - name: Import GitHub App credentials from Vault
+        uses: hashicorp/vault-action@4c06c5ccf5c0761b6029f56cfb1dcf5565918a3b # v3.4.0
+        with:
+          url: ${{ vars.KEEPER_URL }}
+          method: approle
+          roleId: ${{ secrets.VAULT_APPROLE_ROLE_ID }}
+          secretId: ${{ secrets.VAULT_APPROLE_SECRET_ID }}
+          namespace: ${{ vars.VAULT_NAMESPACE }}
+          secrets: |
+            ${{ vars.VAULT_SECRET_PATH }} GITHUB_APP_ID | GITHUB_APP_ID ;
+            ${{ vars.VAULT_SECRET_PATH }} GITHUB_APP_PRIVATE_KEY | GITHUB_APP_PRIVATE_KEY
+
       - name: Generate CFN module token
         id: cfn-token
         uses: actions/create-github-app-token@v1
         with:
-          app-id: ${{ secrets.GHA_APP_ID }}
-          private-key: ${{ secrets.GHA_APP_PRIVATE_KEY }}
+          app-id: ${{ env.GITHUB_APP_ID }}
+          private-key: ${{ env.GITHUB_APP_PRIVATE_KEY }}
           owner: cisco-eti
           repositories: ioc-scale-cfn-svc
       - name: Log in to GitHub Container Registry
