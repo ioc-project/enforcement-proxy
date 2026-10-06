@@ -31,14 +31,14 @@ in this profile; the dedicated application-owned proposal exporter stays active.
 
 Start the first demo/shared fabric first (`make demo-noa-up`). Configure the
 sibling deployment `.env` with the existing LLM gateway settings. No key is
-copied into the image. The sample requires the companion
-[OXP schedule-enforcement change](https://github.com/cisco-eti/oxp-sample-apps/pull/39)
-at commit `dcaae11c4697a3eb8d1321c5d4a4c9e98d968cb3` (or its merged equivalent).
-Check out that revision in the sibling sample before building; an unmodified
-sample checkout does not provide this enforced route. Then:
+copied into the image. Use the sibling sample's upstream baseline
+`7a7f14da14ac9b9c98076ba059af74138b55755b`. All enforcement source and tests
+are included here in `sample-overlay/` and applied by the Dockerfile. No separate
+sample PR or modified sibling checkout is required. Then:
 
 ```sh
 make demo-noa-a2a-up
+make demo-noa-a2a-test
 make demo-noa-a2a-qualify
 make demo-noa-a2a-fail-closed
 ```
@@ -100,5 +100,9 @@ volumes and shared CFN/OXP services were preserved.
 
 Regression checks passed: 34 sample pytest tests, Fake CE and ingress Go tests,
 six UI tests/build/lint, Compose/qualifier checks, `make build` and `make test`.
-The qualification ran against local changes spanning this checkout and the
-sibling sample; the companion PR above records the required sample revision.
+The original qualification ran against changes in this checkout and the sibling
+sample. Those application changes and tests are now consolidated into this
+repository's `sample-overlay/` so the single demo PR owns the full change.
+After consolidation, run `noa-a2a-2358d967-b0bc-4944-a346-f7e32142bc49`
+passed all four deterministic/live allow/block beats using the source overlay
+inside the Docker image. The sibling sample was restored to its unchanged main.

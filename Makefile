@@ -96,11 +96,13 @@ demo-noa-config demo-noa-build demo-noa-up demo-noa-verify demo-noa-down demo-no
 demo-noa-qualify:
 	python3 demos/noa-trip-planner/verify.py
 
-.PHONY: demo-noa-a2a-up demo-noa-a2a-down demo-noa-a2a-qualify demo-noa-a2a-fail-closed
+.PHONY: demo-noa-a2a-up demo-noa-a2a-down demo-noa-a2a-test demo-noa-a2a-qualify demo-noa-a2a-fail-closed
 demo-noa-a2a-up:
 	docker compose -f demos/noa-a2a/compose.yaml up -d --build --force-recreate
 demo-noa-a2a-down:
 	docker compose -f demos/noa-a2a/compose.yaml down
+demo-noa-a2a-test:
+	docker compose -f demos/noa-a2a/compose.yaml run --rm --no-deps --entrypoint /bin/sh noa -c 'uv pip install --python /app/bin/python pytest-asyncio && python -m pytest /sample/tests -q'
 demo-noa-a2a-qualify:
 	python3 demos/noa-a2a/verify.py
 demo-noa-a2a-fail-closed:
