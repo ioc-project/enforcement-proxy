@@ -4,7 +4,6 @@ package slim
 
 import (
 	"context"
-	"errors"
 	"iter"
 	"sync/atomic"
 	"testing"
@@ -15,6 +14,8 @@ import (
 	a2aslimrpc "github.com/agntcy/slim-a2a-go/a2aslimrpc/v1"
 	slim "github.com/agntcy/slim-bindings-go"
 	"github.com/agntcy/slim-bindings-go/slimrpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	adapter "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/agentbridge"
 	a2aadapter "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/agentbridge/a2a"
@@ -34,7 +35,7 @@ func (c *transportCF) GetDisposition(_ context.Context, r cf.Request) (req.Actio
 	case 1:
 		return req.ActionBlock, nil
 	case 2:
-		return "", errors.New("CF unavailable")
+		return "", status.Error(codes.Unavailable, "CF unavailable")
 	}
 	return req.ActionAllow, nil
 }
