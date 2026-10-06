@@ -52,7 +52,7 @@ build_financial_runtime() {
   docker build --platform "$demo_platform" -t ioc-financial-assistant-shadi-worker:dev -f "$demo_root/app/Dockerfile" "$demo_root/app"
   docker build --platform "$demo_platform" --target gateway -t ioc-slim-observation-gateway:dev -f "$slim_root/docker/Dockerfile" "$slim_root"
   docker build --platform "$demo_platform" --target runtime -t ioc-slim-trace-stack:dev "$slim_root/services/trace-stack"
-  docker build --platform "$demo_platform" -t ioc-financial-a2a-adapter:dev "$demo_root/adapter"
+  docker build --platform "$demo_platform" -t ioc-financial-a2a-adapter:dev -f "$demo_root/adapter/Dockerfile" "$repo_root"
   docker build --platform "$demo_platform" -t ioc-financial-chat-ui:dev "$demo_root/app/chat-ui"
 }
 

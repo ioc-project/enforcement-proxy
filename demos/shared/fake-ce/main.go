@@ -19,12 +19,14 @@ import (
 	"time"
 
 	cev1 "github.com/cisco-eti/ioc-scale-cfn-svc/pkg/api/ce/v1"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/demos/oxp"
 	"google.golang.org/grpc"
 )
 
 type cognitionEngineServer struct {
 	cev1.UnimplementedCognitionEngineServer
 	decisions *decisionRegistry
+	oxp       *oxp.Client
 }
 
 type decisionRegistry struct {
@@ -60,7 +62,10 @@ func newCognitionEngineServer(decisions *decisionRegistry) *cognitionEngineServe
 	return &cognitionEngineServer{decisions: decisions}
 }
 
-func (s *cognitionEngineServer) Evaluate(_ context.Context, request *cev1.EvaluateRequest) (*cev1.EvaluateResponse, error) {
+func (s *cognitionEngineServer) Evaluate(ctx context.Context, request *cev1.EvaluateRequest) (*cev1.EvaluateResponse, error) {
+	if s.oxp != nil {
+		return s.evaluateOXP(ctx, request)
+	}
 	if s.decisions.isBlocked(request.TraceId) {
 		log.Printf("flow component=fake-ce event=evaluate trace_id=%s span_id=%s outcome=DENY fixture=true", request.TraceId, request.SpanId)
 		return &cev1.EvaluateResponse{
@@ -91,6 +96,9 @@ func (s *cognitionEngineServer) Evaluate(_ context.Context, request *cev1.Evalua
 }
 
 func (s *cognitionEngineServer) GetInfo(context.Context, *cev1.GetInfoRequest) (*cev1.GetInfoResponse, error) {
+	if s.oxp != nil {
+		return &cev1.GetInfoResponse{CeType: "CASA", Version: "demo-oxp", EnabledChecks: []string{"DEMO_OXP_ACTIVITY", "DEMO_CONTENT_POLICY"}, MatcherStrategy: "demo-oxp-proposed-activity"}, nil
+	}
 	return &cev1.GetInfoResponse{
 		CeType:          "CASA",
 		Version:         "demo",
@@ -211,7 +219,11 @@ func main() {
 	}
 	decisions := newDecisionRegistry()
 	grpcServer := grpc.NewServer()
-	cev1.RegisterCognitionEngineServer(grpcServer, newCognitionEngineServer(decisions))
+	engine := newCognitionEngineServer(decisions)
+	if apiURL := os.Getenv("OXP_API_URL"); apiURL != "" {
+		engine.oxp = &oxp.Client{APIURL: apiURL}
+	}
+	cev1.RegisterCognitionEngineServer(grpcServer, engine)
 	go func() {
 		log.Printf("Fake CE gRPC listening on %s", grpcListenAddress)
 		if err := grpcServer.Serve(listener); err != nil {

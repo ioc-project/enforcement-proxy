@@ -22,6 +22,7 @@ import (
 	a2aslimrpc "github.com/agntcy/slim-a2a-go/a2aslimrpc/v1"
 	slim "github.com/agntcy/slim-bindings-go"
 	"github.com/agntcy/slim-bindings-go/slimrpc"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/demos/oxp"
 )
 
 const secret = "secretsecretsecretsecretsecretsecret"
@@ -175,13 +176,47 @@ func serveTriageUI(app *slim.App, connection *uint64) error {
 		transport := a2aslimrpc.NewTransport(channel)
 		defer transport.Destroy() //nolint:errcheck
 		message := a2a.NewMessage(a2a.MessageRoleUser, a2a.NewTextPart(text))
-		sendContext, err := demoDecisionContext(r.Context(), action, http.DefaultClient, env("DEMO_CE_FIXTURE_URL", "http://demo-fake-ce:18000"))
-		if err != nil {
-			http.Error(w, "demo decision fixture unavailable", http.StatusServiceUnavailable)
-			return
+		var sendContext context.Context
+		if apiURL := os.Getenv("OXP_API_URL"); apiURL != "" {
+			mas, readErr := os.ReadFile("/demo-state/mas-id")
+			if readErr != nil {
+				http.Error(w, "demo MAS unavailable", 503)
+				return
+			}
+			client := oxp.Client{APIURL: apiURL, OTLPURL: os.Getenv("OXP_OTLP_URL")}
+			proposal, beginErr := client.Begin(r.Context(), oxp.Reference{MASID: strings.TrimSpace(string(mas)), Source: env("SLIM_NAME", "acme/prod/triage"), Destination: "remediation-agent"}, r.Header.Get("traceparent"))
+			if beginErr != nil {
+				http.Error(w, "OTel activity creation failed", 400)
+				return
+			}
+			defer proposal.Close()
+			sendContext = slimrpc.WithMetadata(proposal.Context, map[string]string{"traceparent": proposal.Traceparent()})
+			message.Metadata = map[string]any{"observe": map[string]any{"traceparent": proposal.Traceparent()}}
+			body, marshalErr := json.Marshal(message)
+			if marshalErr != nil {
+				http.Error(w, "activity serialization failed", 503)
+				return
+			}
+			publishCtx, cancel := context.WithTimeout(sendContext, 3*time.Second)
+			err = proposal.Publish(publishCtx, text, body)
+			if err == nil {
+				err = client.WaitVisible(publishCtx, proposal.SpanID)
+			}
+			cancel()
+			if err != nil {
+				log.Printf("OXP publication unavailable: %v", err)
+				http.Error(w, "OXP activity unavailable", 503)
+				return
+			}
+			log.Printf("flow component=triage event=oxp_visible trace_id=%s span_id=%s phase=proposed instrumentation=otel-sdk", proposal.TraceID, proposal.SpanID)
+		} else {
+			sendContext, err = demoDecisionContext(r.Context(), action, http.DefaultClient, env("DEMO_CE_FIXTURE_URL", "http://demo-fake-ce:18000"))
+			if err != nil {
+				http.Error(w, "demo decision fixture unavailable", 503)
+				return
+			}
 		}
-		traceID := traceIDFromContext(sendContext)
-		spanID := spanIDFromContext(sendContext)
+		traceID, spanID := traceIDFromContext(sendContext), spanIDFromContext(sendContext)
 		log.Printf("flow component=triage event=send action=%s trace_id=%s span_id=%s", strings.ToUpper(action), traceID, spanID)
 		result, err := transport.SendMessage(sendContext, nil, &a2a.SendMessageRequest{Message: message})
 		w.Header().Set("Content-Type", "application/json")

@@ -1,4 +1,12 @@
 services:
+  # Use the same local telemetry store as this deployment's collector.
+  oxp-api:
+    environment:
+      CLICKHOUSE_HOST: clickhouse-server
+      CLICKHOUSE_PORT: "8123"
+      CLICKHOUSE_DATABASE: default
+      CACHE_ENABLED: "false"
+
   # The demo fixture speaks the current gRPC CE contract, so use the local CFN
   # source checkout rather than the older image pinned by the base deployment.
   ioc-scale-cfn-svc:
@@ -27,6 +35,7 @@ services:
       CFN_URL: http://ioc-scale-cfn-svc:9002
       ADVERTISED_GRPC_ADDRESS: demo-fake-ce:18001
       GRPC_LISTEN_ADDRESS: :18001
+      OXP_API_URL: http://oxp-api:8000
     networks: [default, demo-slim]
     depends_on:
       ioc-scale-cfn-svc:
@@ -179,7 +188,6 @@ services:
   financial-a2a-adapter:
     container_name: ioc-scale-demo-financial-a2a-adapter
     image: ioc-financial-a2a-adapter:dev
-    networks: [demo-slim]
     platform: ${DEMO_PLATFORM}
     environment:
       SLIM_NAME: acme/prod/financial-ui
@@ -188,6 +196,10 @@ services:
       DEMO_CE_FIXTURE_URL: http://demo-fake-ce:18000
       SLIM_SHARED_SECRET: ${DEMO_SLIM_SHARED_SECRET:?set DEMO_SLIM_SHARED_SECRET in demos/financial-assistant/.env}
       AGENT_PUBLIC_URL: http://localhost:5173/agent/
+      OXP_API_URL: http://oxp-api:8000
+      OXP_OTLP_URL: http://otel-collector:4318
+    volumes: [demo-state:/demo-state:ro]
+    networks: [default, demo-slim]
     depends_on:
       demo-agentbridge:
         condition: service_started

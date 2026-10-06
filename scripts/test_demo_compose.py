@@ -15,7 +15,7 @@ class DemoComposeTest(unittest.TestCase):
             base = Path(directory) / 'base.yaml'
             base.write_text('services:\n' + ''.join(
                 f'  {name}:\n    image: fixture\n    healthcheck:\n      test: [CMD, "true"]\n'
-                for name in ('ioc-scale-cfn-svc', 'ioc-scale-cf-mgmt-svc', 'ioc-scale-cf-cognition-engine', 'ioc-scale-cf-demo-ce')))
+                for name in ('oxp-api', 'ioc-scale-cfn-svc', 'ioc-scale-cf-mgmt-svc', 'ioc-scale-cf-cognition-engine', 'ioc-scale-cf-demo-ce')))
             for demo, source, destination in (
                 ('agentbridge-sre', 'demo-triage-api', 'demo-remediation'),
                 ('financial-assistant', 'financial-a2a-adapter', 'financial-gateway-relay'),
@@ -38,7 +38,11 @@ class DemoComposeTest(unittest.TestCase):
                     self.assertEqual(services['ioc-scale-cfn-svc']['pull_policy'], 'never')
                     self.assertEqual(services['ioc-scale-cfn-svc']['platform'], 'linux/arm64')
                     self.assertEqual(set(services['demo-bootstrap']['environment']), {'MGMT_URL', 'CFN_NAME'})
-                    self.assertEqual(set(services[source]['networks']), {'demo-slim'})
+                    self.assertEqual(set(services[source]['networks']), {'default', 'demo-slim'})
+                    self.assertEqual(services[source]['environment']['OXP_API_URL'], 'http://oxp-api:8000')
+                    self.assertEqual(services[source]['environment']['OXP_OTLP_URL'], 'http://otel-collector:4318')
+                    self.assertEqual(services['oxp-api']['environment']['CLICKHOUSE_DATABASE'], 'default')
+                    self.assertEqual(services['oxp-api']['environment']['CACHE_ENABLED'], 'false')
                     self.assertEqual(set(services[destination]['networks']), {'demo-slim'})
                     self.assertEqual(set(services['demo-slim']['networks']), {'demo-slim'})
                     self.assertTrue(model['networks']['demo-slim']['internal'])

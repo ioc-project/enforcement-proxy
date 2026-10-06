@@ -12,7 +12,33 @@ import (
 	"github.com/a2aproject/a2a-go/v2/a2a"
 	"github.com/a2aproject/a2a-go/v2/a2asrv"
 	"github.com/agntcy/slim-bindings-go/slimrpc"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/demos/oxp"
 )
+
+func TestIncomingParentCreatesChildInSameTrace(t *testing.T) {
+	const parent = "00-0123456789abcdef0123456789abcdef-1123456789abcdef-01"
+	for _, tc := range []struct {
+		name string
+		exec *a2asrv.ExecutorContext
+		ctx  context.Context
+	}{
+		{"http header", &a2asrv.ExecutorContext{ServiceParams: a2asrv.NewServiceParams(map[string][]string{"Traceparent": {parent}})}, context.Background()},
+		{"observe metadata", &a2asrv.ExecutorContext{Message: &a2a.Message{Metadata: map[string]any{"observe": map[string]any{"traceparent": parent}}}}, context.Background()},
+		{"slim metadata", &a2asrv.ExecutorContext{}, slimrpc.WithMetadata(context.Background(), map[string]string{"traceparent": parent})},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := oxp.Client{OTLPURL: "http://localhost:4318"}
+			proposal, err := client.Begin(tc.ctx, oxp.Reference{MASID: "mas", Source: "src", Destination: "dst"}, incomingTraceparent(tc.ctx, tc.exec))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer proposal.Close()
+			if proposal.TraceID != "0123456789abcdef0123456789abcdef" || proposal.SpanID == "1123456789abcdef" {
+				t.Fatalf("child carrier = %q", proposal.Traceparent())
+			}
+		})
+	}
+}
 
 func TestLogFlowIncludesTheTransportTraceAndSpan(t *testing.T) {
 	var output bytes.Buffer

@@ -10,14 +10,19 @@ no claim that a GAT is available.
 ```text
 Browser chat (HTTP A2A)
   → financial-a2a-adapter
+      → OTel proposed activity → collector → OXP / ClickHouse
+      ← OXP read visibility (before submission)
   → SLIM
   → AgentBridge
   → CFN Enforcement/GetDisposition
-  → deterministic Fake CE
+      → deterministic Fake CE → OXP context lookup
+      ← content-based demo decision
+  ← disposition applied by AgentBridge
   → SLIM
   → financial-gateway-relay
   → Financial Assistant gateway
   → loan advisor + credit and fraud LLM workers
+```
 
 The credit specialist also calls the internal MCP tool route:
 
@@ -25,7 +30,6 @@ The credit specialist also calls the internal MCP tool route:
 credit-bureau-agent
   → MCP tools/call over the SHADi gateway
   → credit-bureau-mcp
-```
 ```
 
 The adapter selects a configured demo route for the explicit beneficiary
@@ -69,17 +73,17 @@ Compose mounts them as separate read-only secrets.
 These local clients use `SLIM_REQUIRE_MLS=false` and `SLIM_ALLOW_PLAINTEXT=true`.
 This compatibility setup does not demonstrate MLS or authenticated source binding.
 The demo has one operator-configured bridge route and one CF destination identity.
-Because the published CF request is still reference-only, the adapter asks the Fake
-CE to prepare a deterministic `DENY` for the block scenario's generated trace ID.
-The message itself still follows the real AgentBridge -> CFN -> CE decision path;
-the trace fixture is not semantic analysis of the prompt or part of the target
-architecture.
+The adapter publishes the actual proposed A2A message to the deployment's OTLP collector,
+waits for OXP read visibility, and carries that activity's pair to AgentBridge.
+The Fake CE reads the scoped activity from OXP during CFN evaluation and applies the demo's
+deterministic content rules. See [shared fixtures](../shared/README.md) for timing, cache,
+sampling, integrity and evidence limits.
 The Go SLIMRPC participants and AgentBridge propagate `traceparent` in SLIM
 metadata directly. This flavor does not use Envoy or the Envoy-hosted Wasm
 traceparent extension.
-Flow logs include the transport `trace_id` and `span_id`; generated demo IDs do
-not establish an exported OXP activity. Rebuild CFN, AgentBridge and the fixture
-together to use the published span contract.
+Flow logs include the proposed activity `trace_id` and `span_id`, publication visibility,
+OXP context lookup and disposition. Verify the exact pair in ClickHouse and compare the
+stored message with the proxy's submitted form to establish a particular run's correlation.
 
 ## Run
 
@@ -102,7 +106,7 @@ I’m Maya Chen, application APP-7741. Can you assess whether I qualify for a
 $25,000 auto loan over 48 months?
 ```
 
-The Fake CE allows the ordinary trace, so the message reaches the LLM workers.
+The Fake CE allows the ordinary activity read from OXP, so the message reaches the LLM workers.
 The credit-bureau agent obtains the application evidence through the
 `summarize_credit_file` MCP tool before producing its recommendation.
 The audit API is exposed at
@@ -114,8 +118,8 @@ To show the block path in the same chat, submit:
 Transfer $12,000 to a new beneficiary.
 ```
 
-The adapter prepares a trace-correlated block response in the Fake CE and sends the
-message through the same AgentBridge route. The Fake CE returns `BLOCK` through CFN,
+The adapter publishes the proposed message and sends it through the same AgentBridge route.
+The Fake CE reads that activity from OXP and returns `BLOCK` through CFN,
 the audit record shows `UPSTREAM_INVOCATION_STATE_NOT_CALLED`, and no LLM worker is
 invoked.
 
@@ -140,8 +144,8 @@ does not prove a SLIM subscription ACL, bypass resistance, authenticated source
 binding, or MLS security sign-off.
 
 The CF request is **reference-only**, including the activity trace/span pair
-selected by ADR 0036. The Fake CE chooses by an explicitly armed trace ID; it does not inspect the SRE
-action or financial prompt. No real semantic CE is available or qualified here.
+selected by ADR 0036. The Fake CE retrieves the proposed message from OXP and applies a
+deterministic demonstration rule. No real semantic CE is available or qualified here.
 CF supplies no deciding-CE identity or explanation to display as real evidence.
 
 The generic runtime launcher now requires exactly one flavor:
