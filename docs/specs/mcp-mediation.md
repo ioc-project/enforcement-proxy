@@ -1,4 +1,11 @@
-# Spec — MCP mediation over native SLIM
+# Spec — Legacy MCP mediation over native SLIM
+
+Native-MCP relay enforcement is retired from the replacement AgentBridge flavor by
+[ADR 0039](../decisions/0039-shadi-sender-verifier-replaces-slim-relay.md).
+This document describes the retained legacy implementation/tests pending replacement
+qualification and cleanup. Demo MCP operations remain functional but ungoverned;
+the [SHADi sender verifier](shadi-verifier.md) governs A2A only. Nothing here grants
+the sender verifier MCP coverage or changes Envoy's HTTP route semantics.
 
 The AgentBridge MCP profile uses JSON-RPC messages directly in point-to-point SLIM
 sessions. It does **not** use SLIMRPC's service/method framing. On 2026-09-18 the

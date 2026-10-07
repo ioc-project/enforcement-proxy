@@ -1,6 +1,14 @@
-# Spec — SLIM mediation (Enforcement Proxy)
+# Spec — Legacy SLIM relay mediation
 
-Accepted design: the AgentBridge is a legitimate SLIM endpoint terminating sessions on both sides
+The replacement AgentBridge flavor is the upstream SHADi
+[sender verifier](shadi-verifier.md), selected by
+[ADR 0039](../decisions/0039-shadi-sender-verifier-replaces-slim-relay.md).
+The sections below describe the retained Go relay and its historical qualification
+contract, not the replacement's capabilities. Relay removal is pending real CF/OXP
+demo qualification. Envoy is unaffected. The replacement has no external receiver
+authorization gate or native-MCP enforcement.
+
+Previous design: the AgentBridge is a legitimate SLIM endpoint terminating sessions on both sides
 and relaying after a CF decision. Go and SLIM bindings are selected by ADR 0030. The AgentBridge
 runtime and its A2A implementation are in main.
 Historical upstream investigations in ADR 0025 are dated evidence, not current upstream guarantees.
@@ -36,7 +44,7 @@ do not repeat the retired non-participating-moderator claim. No group runtime is
 
 ## Mediation modes
 
-Relay is the default target. Hosted AgentBridge is a deferred mode inside AGNTCY's separate
+In the retained relay implementation, hosted AgentBridge was a deferred mode inside AGNTCY's separate
 `agentbridge` above MLS, gated on a supported extension seam. It is cooperative, and the recorded
 SHADI sandbox precondition is upstream-version dependent. Go relay feasibility does not prove a
 hosted integration exists. See ADR 0026.

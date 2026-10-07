@@ -70,6 +70,9 @@ Only the trusted host reports replies. The endpoint applies the existing capture
 policy and appends a typed record to the existing asynchronous journal. HTTP 202
 does not acknowledge durable persistence. The host reporter also uses a bounded
 best-effort queue; observation failure does not retroactively change a send.
+The authorization link is asserted by the authenticated host, not checked through
+a synchronous controller lookup. A reply may arrive before its authorization is
+persisted, or remain unpaired if best-effort delivery drops the authorization.
 The controller's HTTP BFF remains read-only. See [Request Log](request-log.md) for
 storage, filtering, counts and historical-record semantics.
 

@@ -47,6 +47,7 @@ This is local exported work state, not live remote state or runtime verification
 | [0036 — CFN enforcement contract evolution](decisions/0036-cfn-enforcement-contract-v1.md) | Accepted |
 | [0037 — Istio is the first automatic Kubernetes injection substrate](decisions/0037-istio-is-the-first-automatic-kubernetes-injection-substrate.md) | Accepted |
 | [0038 — Black-box activity publication at the Envoy/Kubernetes boundary](decisions/0038-black-box-activity-publication-at-the-mediation-boundary.md) | Proposed |
+| [0039 - SHADi sender verifier replaces the SLIM relay](decisions/0039-shadi-sender-verifier-replaces-slim-relay.md) | Accepted |
 
 ## Pending Work
 

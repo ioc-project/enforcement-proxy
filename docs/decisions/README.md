@@ -56,6 +56,7 @@ current KPI/coverage scope. 0027/0028 are historical.
 | [0036 — CFN enforcement contract evolution](0036-cfn-enforcement-contract-v1.md) | Accepted |
 | [0037 — Istio is the first automatic Kubernetes injection substrate](0037-istio-is-the-first-automatic-kubernetes-injection-substrate.md) | Accepted |
 | [0038 — Black-box activity publication at the Envoy/Kubernetes boundary](0038-black-box-activity-publication-at-the-mediation-boundary.md) | Proposed |
+| [0039 - SHADi sender verifier replaces the SLIM relay](0039-shadi-sender-verifier-replaces-slim-relay.md) | Accepted |
 
 ## Superseded
 
