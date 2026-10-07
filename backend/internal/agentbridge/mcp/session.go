@@ -156,13 +156,21 @@ func (s *Session) Handle(parent context.Context, body []byte) (response []byte, 
 	}
 	var decision mediation.Decision
 	if message.Method == "tools/call" {
+		var meta map[string]any
+		if params["_meta"] != nil {
+			_ = json.Unmarshal(params["_meta"], &meta)
+		}
+		activityTrace, spanID, referenceErr := mediation.ActivityReference(ctx, meta)
+		if referenceErr != nil {
+			return mcpError(message.ID, -32602, "activity trace/span reference required"), nil
+		}
 		metadata := s.Route.Metadata(s.SessionID)
 		metadata.Protocol, metadata.Route, metadata.ItemKind = "mcp", "tools/call", "mcp.tool_call"
 		metadata.Extra[cf.KeyItemKind] = cf.ItemKindToolCall
-		decision, err = s.Mediation.Mediate(ctx, mediation.Input{Metadata: metadata, TraceID: traceID, ContentType: "application/json", Body: body})
+		decision, err = s.Mediation.Mediate(ctx, mediation.Input{Metadata: metadata, TraceID: activityTrace, SpanID: spanID, ContentType: "application/json", Body: body})
 		defer func() {
 			if err := s.Mediation.RecordFinal(context.WithoutCancel(ctx), decision.Record); err != nil {
-				slog.Warn("agentbridge: MCP audit enqueue failed", "error", err)
+				slog.Warn("agentbridge: MCP audit enqueue failed", "trace_id", activityTrace, "span_id", spanID, "error", err)
 			}
 		}()
 		if err != nil {

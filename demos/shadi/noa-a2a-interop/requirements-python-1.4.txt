@@ -1,0 +1,4 @@
+a2a-sdk[sqlite,telemetry]==1.1.0
+httpx==0.28.1
+slim-bindings~=1.4
+slima2a==0.6.1

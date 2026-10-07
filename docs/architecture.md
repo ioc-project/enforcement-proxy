@@ -29,8 +29,7 @@ This is the enforcement/evidence flow. No current proxy component emits content 
 CF ingestion. Consequently content-aware decisions need an agreed input path; they are not proved
 by the diagram. [Proposed ADR 0033](decisions/0033-content-availability-and-item-identity-before-enforcement.md)
 records the alternatives and their required ordering. [Accepted ADR 0036](decisions/0036-cfn-enforcement-contract-v1.md)
-selects direct bounded input on 2026-09-18 for CF implementation. The published client has not
-yet adopted that input.
+selects the activity trace/span reference, published by CFN on 2026-10-02 and consumed by the proxy.
 
 ## Two outbound contracts
 
@@ -46,7 +45,7 @@ Trace identity and Envoy `traceparent` propagation exist without full trace expo
 ## The disposition loop
 
 1. The adapter selects a configured, visible item and holds it before upstream execution.
-2. The Go core submits MAS/source/destination/trace references and registered metadata to CF.
+2. The Go core submits MAS/source/destination and trace/span references with registered metadata to CF.
    Message bytes are captured locally for audit, not sent in the current CF request.
 3. CF returns a disposition within a configured deadline. Its CE work is inside that deadline.
 4. The adapter forwards unchanged for `allow`, explicitly denies for `block`, or applies the
@@ -54,8 +53,9 @@ Trace identity and Envoy `traceparent` propagation exist without full trace expo
 5. After transport completion, final evidence is enqueued for asynchronous journal delivery.
    It does not gate enforcement and may be lost; see [request log](specs/request-log.md).
 
-For content-aware enforcement, an item must reach CF **before** CF decides. Waiting for an event
-emitted only after step 4 is circular. No current implementation resolves this; ADR 0033 is proposed.
+For content-aware enforcement, application instrumentation must publish the activity evidence to
+OXP before the CE decides. The proxy passes its reference; CF/CE own evidence resolution.
+Waiting for an event emitted only after step 4 is circular. ADR 0036 owns this ordering.
 Whole-message framing does not make SLIM free: receive/decrypt, allocation, serialization, queueing,
 CF evaluation and relay all contribute to latency. The current 2s CF timeout is a configurable
 development default, not an agreed p95/p99 objective.
@@ -76,7 +76,7 @@ scope. Configured HTTP mediation is not automatic L9 classification or coverage 
 
 [ADR 0030](decisions/0030-go-is-the-data-plane-language-rust-is-an-envoy-extension.md) selects Go
 for the core and named adapters. Rust is an Envoy-hosted traceparent extension.
-[ADR 0038](decisions/0038-experimental-shadi-hooks-reuse-the-enforcement-core.md)
+[ADR 0039](decisions/0039-experimental-shadi-hooks-reuse-the-enforcement-core.md)
 adds an experimental hosted SHADi adapter and its minimal Rust demonstration host.
 
 | Component | Evidence in this checkout |
@@ -87,7 +87,7 @@ adds an experimental hosted SHADi adapter and its minimal Rust demonstration hos
 | `backend/pkg/cfenforcement` | Published CF client and registered-key allow-list |
 | `backend/internal/runtimeconfig`, `internal/auditjournal`, `internal/auditcodec` | Shared configuration, bounded journal queue/RPC delivery and canonical protobuf mapping |
 | `backend/cmd/ioc-proxy-controller` | Schema owner, gRPC append/read and read-only HTTP BFF |
-| `backend/internal/agentbridge/{a2a,mcp,slim}`, `pkg/agentbridge`, `cmd/ioc-agentbridge` | Separate protocol/native runtime implementations with a stable public entry point; see [MCP evidence](specs/mcp-mediation.md) |
+| `backend/internal/agentbridge/{a2a,mcp,slim}` | Native protocol regression implementations; standalone relay command/image retired; see [MCP evidence](specs/mcp-mediation.md) |
 | Supervisor/operator/SDK/Cilium | Targets, not implemented adapters in main |
 
 ### Six flavors, five adapter slots — and the arithmetic is deliberate
@@ -101,10 +101,12 @@ rather than infer capabilities from the flavor count.
 ## Operating models: white-box and black-box
 
 White-box applications supply instrumentation; black-box deployments do not require that
-instrumentation. Both are architecture targets. Full trace export is deferred, so the prototype
-cannot demonstrate their different trace-production paths. A purpose-built demo also cannot prove
-that arbitrary third-party agents can be mediated without changes. State the actual configuration
-change and supported traffic instead.
+instrumentation. The [local OXP demos](../demos/shared/README.md) now demonstrate bounded
+white-box publication: the SRE caller and Financial adapter use the OTel SDK to export proposed
+ingress activity before interception, and Fake CE retrieves it from OXP during CFN evaluation.
+AgentBridge backend-owned black-box publication and full activity trace export remain unimplemented;
+these demos do not compare both trace-production paths or prove that arbitrary third-party agents
+can be mediated without changes. State the actual configuration change and supported traffic instead.
 
 ## Deployment environments: constraints and degradation modes
 
@@ -115,14 +117,17 @@ signals may enrich future correlation; they do not apply dispositions.
 
 ### 1. AgentBridge — SLIM *(the default flavor)*
 
-The lead target is a Go relay terminating sessions on each side using SLIM bindings. With MLS,
+The current hosted flavour uses SHADi sender/receiver hooks and `cmd/ioc-shadi-hooks`.
+The standalone Go relay command, image and runtime profile were retired on 2026-10-07;
+native protocol packages remain test fixtures. Earlier relay evidence below is historical.
+The previous relay terminated sessions on each side using SLIM bindings. With MLS,
 the enforcement domain sees plaintext; confidentiality is between each agent and that domain.
 The MLS security sign-off remains absent (`-02j.4` was closed without one). The demo uses caller repointing. Subscription ACLs,
 transparent name steering and bypass resistance need version-specific validation (`-t5u`, `-8gt`).
 The recorded September SLIM investigation is historical evidence, not a claim about latest upstream.
 Point-to-point A2A is the first integration profile. The separate [MCP adapter](specs/mcp-mediation.md)
 uses native JSON-RPC over SLIM with its own tools-only scope and tests. Group channels remain deferred.
-Hosted mode now has a separate experimental [Financial demo](../demos/financial-assistant/README.md)
+Hosted mode now has a separate experimental [Financial demo](../demos/shadi/financial-assistant/README.md)
 using a pinned, unmerged SHADi fork. Its trusted endpoints call the Go hook adapter before sending
 or executing A2A requests. It does not use the relay or an intermediary SLIM node. This does not
 establish a supported upstream extension point or change December release qualification.
@@ -185,6 +190,10 @@ applied outcome and execution remain unknown. The read UI labels this explicitly
 capture no plaintext; receiver hooks can capture verified text using the shared audit policy.
 The current CF contract still receives no content. Financial profile switching retains the same
 controller and audit database; the legacy relay/SRE demo remains separate.
+The current hosted demo publishes proposed OTel SDK activities in its trusted
+host before authorization. Both gates pass the same exact activity reference to
+CFN; the demo CE resolves content through OXP. This adds no Go boundary publisher
+or OXP read path to AgentBridge (the Envoy-only ADR 0038 proposal remains separate).
 
 ## Where the tier ladder fits
 

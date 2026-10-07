@@ -67,13 +67,14 @@ services:
       timeout: 3s
       retries: 12
 
-  # One operator-configured A2A or MCP route; SLIM and CF run externally.
-  agentbridge:
-    profiles: [agentbridge]
-    image: ${AGENTBRIDGE_IMAGE:-ioc-enforcement-proxy-agentbridge:dev}
+  # Hosted authorization only; agent hosts and their SLIM connections are external.
+  shadi-hooks:
+    profiles: [shadi]
+    container_name: ioc-scale-shadi-hooks
+    image: ${SHADI_HOOKS_IMAGE:-ioc-shadi-hooks:dev}
     build:
       context: ../../..
-      dockerfile: deployments/docker/Dockerfile.ioc-agentbridge
+      dockerfile: deployments/docker/Dockerfile.ioc-shadi-hooks
       secrets:
         - source: github_token
           target: github_token
@@ -81,24 +82,10 @@ services:
       controller:
         condition: service_started
     environment:
-      # Empty route settings are rejected by the runtime when this profile starts.
-      # Avoid required interpolation here so the Envoy profile remains usable.
-      MAS_ID: ${MAS_ID:-}
-      CF_SOURCE_AGENT_ID: ${CF_SOURCE_AGENT_ID:-}
-      CF_DESTINATION_AGENT_ID: ${CF_DESTINATION_AGENT_ID:-}
-      SLIM_URL: ${SLIM_URL:-}
-      SLIM_SOURCE: ${SLIM_SOURCE:-}
-      SLIM_BRIDGE: ${SLIM_BRIDGE:-}
-      SLIM_DESTINATION: ${SLIM_DESTINATION:-}
-      SLIM_ALLOW_PLAINTEXT: ${SLIM_ALLOW_PLAINTEXT:-false}
-      # MLS and native source checks stay enabled unless a controlled local
-      # compatibility fixture explicitly opts out.
-      SLIM_REQUIRE_MLS: ${SLIM_REQUIRE_MLS:-true}
-      SLIM_SOURCE_SECRET_FILE: /run/secrets/agentbridge/slim-source-secret
-      SLIM_DESTINATION_SECRET_FILE: /run/secrets/agentbridge/slim-destination-secret
-      AGENTBRIDGE_METRICS_ADDRESS: :9090
-      AGENTBRIDGE_REQUEST_TIMEOUT: ${AGENTBRIDGE_REQUEST_TIMEOUT:-90s}
-      AGENTBRIDGE_PROTOCOL: ${AGENTBRIDGE_PROTOCOL:-a2a}
+      SHADI_HOOK_CONFIG: /credentials/hooks.json
+      SHADI_HOOK_TLS_CA_FILE: /credentials/ca.crt
+      SHADI_HOOK_TLS_CERT_FILE: /credentials/server.crt
+      SHADI_HOOK_TLS_KEY_FILE: /credentials/server.key
       CF_ENFORCEMENT_ADDRESS: ${CF_ENFORCEMENT_ADDRESS:?set the external CF address in the local integration env file}
       CF_ENFORCEMENT_TIMEOUT: ${CF_ENFORCEMENT_TIMEOUT:-2s}
       CF_ENFORCEMENT_ALLOW_PLAINTEXT: ${CF_ENFORCEMENT_ALLOW_PLAINTEXT:?set explicitly for the configured CF endpoint}
@@ -111,15 +98,15 @@ services:
       AUDIT_CAPTURE_MAX_BYTES: ${AUDIT_CAPTURE_MAX_BYTES:?set a positive audit capture limit}
       AUDIT_REDACT_PATTERNS: ${AUDIT_REDACT_PATTERNS:?set a non-empty JSON array, or []}
     ports:
-      - "127.0.0.1:${AGENTBRIDGE_METRICS_PORT:-19091}:9090"
+      - "127.0.0.1:${SHADI_HOOK_PORT:-18443}:8443"
     volumes:
       - type: bind
-        source: ${AGENTBRIDGE_SECRETS_DIR:-./agentbridge-secrets}
-        target: /run/secrets/agentbridge
+        source: ${SHADI_HOOK_CREDENTIALS_DIR:-./shadi-credentials}
+        target: /credentials
         read_only: true
         bind:
           create_host_path: false
-    networks: [default, cf, slim]
+    networks: [default, cf]
 
   sidecar-installer:
     profiles: [envoy]
@@ -203,10 +190,6 @@ services:
     networks: [default, cf]
 
 networks:
-  # Provision the SLIM network externally and join participating agents to it.
-  slim:
-    external: true
-    name: ${SLIM_NETWORK:-ioc-slim}
   cf:
     external: true
     name: ${CF_DEPLOYMENT_NETWORK:-ioc-scale-cf-deployment_default}

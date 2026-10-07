@@ -55,7 +55,8 @@ current KPI/coverage scope. 0027/0028 are historical.
 | [0035 — Delivery sequencing around proven adapters](0035-proposed-delivery-sequencing.md) | Accepted |
 | [0036 — CFN enforcement contract evolution](0036-cfn-enforcement-contract-v1.md) | Accepted |
 | [0037 — Istio is the first automatic Kubernetes injection substrate](0037-istio-is-the-first-automatic-kubernetes-injection-substrate.md) | Accepted |
-| [0038 - Experimental SHADi hooks reuse the enforcement core](0038-experimental-shadi-hooks-reuse-the-enforcement-core.md) | Accepted |
+| [0038 — Black-box activity publication at the Envoy/Kubernetes boundary](0038-black-box-activity-publication-at-the-mediation-boundary.md) | Proposed |
+| [0039 - Experimental SHADi hooks reuse the enforcement core](0039-experimental-shadi-hooks-reuse-the-enforcement-core.md) | Accepted |
 
 ## Superseded
 

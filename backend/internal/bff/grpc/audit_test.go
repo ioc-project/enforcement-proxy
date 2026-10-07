@@ -397,3 +397,19 @@ func (singleRecordReader) Filters(context.Context) (req.Filters, error)      { r
 func validAppendRequest() *api.AppendAuditRecordRequest {
 	return &api.AppendAuditRecordRequest{Record: &api.AuditRecord{AuditRecordId: "c013e2dc-68ce-48ce-b85a-a23e91ac7e48", RecordedAt: timestamppb.New(time.Date(2026, time.September, 8, 12, 0, 0, 0, time.UTC)), TraceId: "f4e3d2c1b0a998877665544332211000", SubmittedForm: &api.CapturedForm{Body: []byte("body"), OriginalBodyBytes: 4}, ReturnedDisposition: api.DispositionAction_DISPOSITION_ACTION_ALLOW, AppliedOutcome: api.AppliedOutcome_APPLIED_OUTCOME_ALLOWED, UpstreamInvocation: api.UpstreamInvocationState_UPSTREAM_INVOCATION_STATE_COMPLETED}}
 }
+
+func TestHTTPActivityFiltersPassToRepository(t *testing.T) {
+	store := &queryStore{}
+	server := NewAuditServer(bff.AuditService{Store: store}, nil)
+	mux := runtime.NewServeMux()
+	if err := api.RegisterAuditServiceHandlerServer(context.Background(), mux, server); err != nil {
+		t.Fatal(err)
+	}
+	for _, query := range []string{"trace_id=trace&span_id=0123456789abcdef", "traceId=trace&spanId=0123456789abcdef"} {
+		response := httptest.NewRecorder()
+		mux.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/audit-records?"+query, nil))
+		if response.Code != http.StatusOK || store.query.TraceID != "trace" || store.query.SpanID != "0123456789abcdef" {
+			t.Fatalf("status=%d query=%#v", response.Code, store.query)
+		}
+	}
+}

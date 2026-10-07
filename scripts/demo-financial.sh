@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-export DEMO_ROOT="$root/demos/financial-assistant"
+export DEMO_ROOT="$root/demos/shadi/financial-assistant"
 export ADAPTER="${ADAPTER:-shadi}"
 case "$ADAPTER" in shadi|envoy) ;; *) echo 'ADAPTER must be shadi or envoy' >&2; exit 2 ;; esac
 action="${1:-}"
@@ -30,18 +30,26 @@ build() {
   docker build --secret id=github_token,env=GITHUB_TOKEN -t ioc-enforcement-proxy-controller:dev -f "$root/deployments/docker/Dockerfile.enforcement-proxy-runtime-controller" "$root"
   docker build --secret id=github_token,env=GITHUB_TOKEN -t ioc-financial-fake-ce:dev -f "$root/demos/shared/fake-ce/Dockerfile" "$root/demos/shared"
   docker build -t ioc-financial-bootstrap:dev -f "$root/demos/shared/bootstrap/Dockerfile" "$root/demos/shared"
-  docker build -t ioc-financial-http-agent:dev "$DEMO_ROOT/app"
+  docker build --build-context "shared=$root/demos/shared" -t ioc-financial-http-agent:dev "$DEMO_ROOT/app"
   docker build -t ioc-financial-chat-ui:dev "$DEMO_ROOT/app/chat-ui"
   docker build -t ioc-enforcement-proxy-ui:dev -f "$root/deployments/docker/Dockerfile.enforcement-proxy-frontend" "$root/frontend"
   if [ "$ADAPTER" = shadi ]; then
     context="${SHADI_REPO:-https://github.com/agntcy/shadi.git#ae3be834c8203e339403c2600cd082d3d0f62a3d}"
     case "$context" in https://*|git://*) ;; *) context="$(cd "$context" && pwd)" ;; esac
-    docker build --build-context "shadi=$context" -t ioc-financial-shadi-host:dev -f "$DEMO_ROOT/shadi/Dockerfile" "$root"
+    docker build --build-context "shadi=$context" -t ioc-demo-shadi-host:dev -t ioc-financial-shadi-host:dev -f "$root/demos/shared/shadi-host/Dockerfile" "$root"
     docker build --secret id=github_token,env=GITHUB_TOKEN -t ioc-shadi-hooks:dev -f "$root/deployments/docker/Dockerfile.ioc-shadi-hooks" "$root"
   else
     docker build --secret id=github_token,env=GITHUB_TOKEN -t ioc-financial-sidecar:dev -f "$root/deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar" "$root"
     docker build -t ioc-financial-traceparent:dev -f "$root/deployments/docker/Dockerfile.traceparent-wasm" "$root"
   fi
+}
+ensure_cfn_audit_database() {
+  compose up -d --wait ioc-scale-db
+  compose exec -T ioc-scale-db sh -ec '
+    if ! psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "SELECT 1 FROM pg_database WHERE datname = '\''cfn_audit'\''" | grep -q 1; then
+      psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "CREATE DATABASE cfn_audit"
+    fi
+  '
 }
 case "$action" in
   config) compose config --quiet; compose config --services ;;
@@ -50,6 +58,15 @@ case "$action" in
     if [ "${DEMO_SKIP_BUILD:-false}" != true ]; then build; fi
     mkdir -p "$DEMO_CREDENTIALS"
     chmod 700 "$DEMO_CREDENTIALS"
+    ensure_cfn_audit_database
+    # Proposed activities need OXP before either gate; don't assume another demo
+    # has started its collector. Start one-shot dependencies without --wait,
+    # then wait only for the long-running endpoints.
+    compose up -d --no-build oxp-api otel-collector
+    compose up -d --no-deps --wait oxp-api otel-collector
+    # The collector creates otel_traces, but the API also needs the deployment's
+    # materialized session/application/agent columns on a fresh volume.
+    compose run --rm oxp-clickhouse-init
     # Shared data survives mode changes. Stop only this demo's previous workload path.
     compose stop financial-a2a-adapter loan-advisor credit-bureau-agent fraud-agent demo-chat-ui 2>/dev/null || true
     compose up -d --no-build --wait ioc-scale-cfn-svc postgres controller demo-fake-ce

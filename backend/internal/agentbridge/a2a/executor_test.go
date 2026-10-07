@@ -3,6 +3,7 @@ package a2a
 import (
 	"context"
 	"errors"
+	"go.opentelemetry.io/otel/propagation"
 	"testing"
 	"time"
 
@@ -14,6 +15,8 @@ import (
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/testutil/auditpipeline"
 	cf "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/cfenforcement"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 type cfFunc func(context.Context, cf.Request) (req.Action, error)
@@ -48,6 +51,7 @@ func executor(s *memoryStore) *Executor {
 	return &Executor{Route: validRoute(), Mediation: mediation.Service{CF: cfFunc(func(context.Context, cf.Request) (req.Action, error) { return req.ActionAllow, nil }), Store: s}, Sender: senderFunc(func(context.Context, *a2a.SendMessageRequest) (a2a.SendMessageResult, error) {
 		return a2a.NewMessage(a2a.MessageRoleAgent, a2a.NewTextPart("one"), a2a.NewTextPart("two")), nil
 	}), Correlate: func(ctx context.Context) (context.Context, string, error) {
+		ctx = propagation.TraceContext{}.Extract(ctx, propagation.MapCarrier{"traceparent": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-01"})
 		return ctx, "0123456789abcdef0123456789abcdef", nil
 	}, SessionID: func(context.Context) (string, bool) { return "session-1", true }, Timeout: time.Second, MaxBodyBytes: 4096}
 }
@@ -209,10 +213,32 @@ func TestExplicitFailOpenUsesCorePosture(t *testing.T) {
 	s := &memoryStore{}
 	e := executor(s)
 	e.Mediation.FailurePosture = mediation.FailOpen
-	e.Mediation.CF = cfFunc(func(context.Context, cf.Request) (req.Action, error) { return "", errors.New("offline") })
+	e.Mediation.CF = cfFunc(func(context.Context, cf.Request) (req.Action, error) {
+		return "", status.Error(codes.Unavailable, "offline")
+	})
 	state, _, err := drain(t, e, context.Background(), execution())
 	if err != nil || state != a2a.TaskStateCompleted || s.records[0].AppliedOutcome != req.OutcomeDegraded {
 		t.Fatalf("state=%s err=%v records=%v", state, err, s.records)
+	}
+}
+
+func TestA2AObserveActivityReferenceOverridesTransportSpan(t *testing.T) {
+	for _, carrier := range []any{map[string]any{"traceparent": "00-0123456789abcdef0123456789abcdef-2222222222222222-01"}, map[string]any{"traceparent": "bad"}, "bad"} {
+		e := executor(&memoryStore{})
+		calls := 0
+		e.Mediation.CF = cfFunc(func(_ context.Context, r cf.Request) (req.Action, error) {
+			calls++
+			if r.TraceID != "0123456789abcdef0123456789abcdef" || r.SpanID != "2222222222222222" || r.SourceAgentID != e.Route.Source || r.DestinationAgentID != e.Route.Destination {
+				t.Fatalf("wrong activity reference: %+v", r)
+			}
+			return req.ActionBlock, nil
+		})
+		x := execution()
+		x.Message.Metadata = map[string]any{"observe": carrier}
+		_, _, err := drain(t, e, context.Background(), x)
+		if (err == nil && calls != 1) || (err != nil && calls != 0) {
+			t.Fatalf("calls=%d err=%v", calls, err)
+		}
 	}
 }
 
@@ -328,7 +354,7 @@ func TestA2AFinalEvidenceThroughController(t *testing.T) {
 					cancel()
 				}
 				if action == req.ActionUnspecified {
-					return action, errors.New("CF offline")
+					return action, status.Error(codes.Unavailable, "CF offline")
 				}
 				return action, nil
 			})

@@ -42,7 +42,7 @@ The [local Compose workflow](../../deployments/README.md#enforcement-runtime-com
 selects one adapter per project, with shared PostgreSQL/controller services. Envoy owns the
 Go/Wasm installers and HTTP test upstream; AgentBridge does not require them.
 
-Select `RUNTIME_FLAVOR=envoy` or `RUNTIME_FLAVOR=agentbridge` in `integration.env` or the shell for launcher
+Select `RUNTIME_FLAVOR=envoy` or `RUNTIME_FLAVOR=shadi` in `integration.env` or the shell for launcher
 `up`/`config`; an explicit shell value takes precedence. Stop the current project with `down` before switching. Raw Compose profiles are
 additive and do not enforce mutual exclusion; the launcher checks existing adapter containers.
 This local packaging rule is not an architectural prohibition on distinct adapters serving

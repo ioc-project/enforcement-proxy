@@ -11,6 +11,8 @@ import (
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/testutil/auditpipeline"
 	cf "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/cfenforcement"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 type cfClient struct {
@@ -30,6 +32,34 @@ func (c captureCF) GetDisposition(_ context.Context, r cf.Request) (req.Action, 
 	return req.ActionAllow, nil
 }
 func (captureCF) Close() error { return nil }
+
+func TestHTTPForwardsIncomingTraceAndSpan(t *testing.T) {
+	client := captureCF{requests: make(chan cf.Request, 1)}
+	cb := callbacks{result: make(chan int, 1)}
+	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: client, Store: &store{}}, MaxBodyBytes: 100}, cb)
+	defer f.OnDestroy()
+	h := headers{":path": "/v1/chat", "traceparent": "00-0123456789abcdef0123456789abcdef-2222222222222222-01"}
+	f.DecodeHeaders(h, true)
+	if <-cb.result != 0 {
+		t.Fatal("unexpected denial")
+	}
+	r := <-client.requests
+	if r.TraceID != "0123456789abcdef0123456789abcdef" || r.SpanID != "2222222222222222" || h["traceparent"] != "00-0123456789abcdef0123456789abcdef-2222222222222222-01" {
+		t.Fatalf("reference changed: %+v headers=%v", r, h)
+	}
+}
+
+func TestMalformedHTTPReferenceCannotFailOpen(t *testing.T) {
+	client := captureCF{requests: make(chan cf.Request, 1)}
+	cb := callbacks{result: make(chan int, 1)}
+	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: client, Store: &store{}, FailurePosture: mediation.FailOpen}}, cb)
+	defer f.OnDestroy()
+	h := headers{":path": "/v1/chat", "traceparent": "00-0123456789abcdef0123456789abcdef-0000000000000000-01"}
+	f.DecodeHeaders(h, true)
+	if <-cb.result != 403 || len(client.requests) != 0 || h["traceparent"] != "00-0123456789abcdef0123456789abcdef-0000000000000000-01" {
+		t.Fatalf("invalid reference admitted or replaced: %v", h)
+	}
+}
 
 func TestRouteClassificationAndSubjectsIgnoreCallerHeaders(t *testing.T) {
 	for _, kind := range []string{cf.ItemKindToolCall, cf.ItemKindL9Message} {
@@ -317,7 +347,7 @@ func TestConfiguredCFErrorFailsClosedWithAudited403(t *testing.T) {
 func TestConfiguredCFErrorFailsOpenWhenExplicitlyConfigured(t *testing.T) {
 	cb := callbacks{result: make(chan int, 1)}
 	audit := &store{}
-	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{err: errors.New("unavailable")}, Store: audit, Capture: mediation.CapturePolicy{MaxBytes: 100}, FailurePosture: mediation.FailOpen}, MaxBodyBytes: 100}, cb)
+	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{err: status.Error(codes.Unavailable, "unavailable")}, Store: audit, Capture: mediation.CapturePolicy{MaxBytes: 100}, FailurePosture: mediation.FailOpen}, MaxBodyBytes: 100}, cb)
 	if got := f.DecodeHeaders(headers{":path": "/v1/chat"}, true); got != Running {
 		t.Fatalf("status=%v", got)
 	}
@@ -328,7 +358,7 @@ func TestConfiguredCFErrorFailsOpenWhenExplicitlyConfigured(t *testing.T) {
 	f.CompleteUpstreamResponse()
 	audit.mu.Lock()
 	defer audit.mu.Unlock()
-	if len(audit.records) != 1 || audit.records[0].AppliedOutcome != req.OutcomeDegraded || audit.records[0].DegradationReason != "posture=fail_open trigger=cf_error" || audit.records[0].UpstreamInvocation != req.UpstreamCompleted {
+	if len(audit.records) != 1 || audit.records[0].AppliedOutcome != req.OutcomeDegraded || audit.records[0].DegradationReason != "posture=fail_open trigger=cf_unreachable" || audit.records[0].UpstreamInvocation != req.UpstreamCompleted {
 		t.Fatalf("records=%#v", audit.records)
 	}
 }
@@ -503,7 +533,7 @@ func TestEnvoyFinalEvidenceThroughController(t *testing.T) {
 					f.OnDestroy()
 				}
 				if action == req.ActionUnspecified {
-					return action, errors.New("CF offline")
+					return action, status.Error(codes.Unavailable, "CF offline")
 				}
 				return action, nil
 			})

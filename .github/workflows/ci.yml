@@ -22,7 +22,7 @@ env:
   CONTROLLER_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-controller
   SIDECAR_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-sidecar
   WASM_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-wasm
-  AGENTBRIDGE_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-agentbridge
+  SHADI_HOOKS_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-shadi-hooks
   HELM_CHART_REGISTRY: oci://ghcr.io/cisco-eti/charts
 
 jobs:
@@ -39,12 +39,24 @@ jobs:
           go-version: '1.25.9'
           cache-dependency-path: |
             backend/go.sum
+      - name: Import GitHub App credentials from Vault
+        uses: hashicorp/vault-action@4c06c5ccf5c0761b6029f56cfb1dcf5565918a3b # v3.4.0
+        with:
+          url: ${{ vars.KEEPER_URL }}
+          method: approle
+          roleId: ${{ secrets.VAULT_APPROLE_ROLE_ID }}
+          secretId: ${{ secrets.VAULT_APPROLE_SECRET_ID }}
+          namespace: ${{ vars.VAULT_NAMESPACE }}
+          secrets: |
+            ${{ vars.VAULT_SECRET_PATH }} GITHUB_APP_ID | GITHUB_APP_ID ;
+            ${{ vars.VAULT_SECRET_PATH }} GITHUB_APP_PRIVATE_KEY | GITHUB_APP_PRIVATE_KEY
+
       - name: Generate CFN module token
         id: cfn-token
         uses: actions/create-github-app-token@v1
         with:
-          app-id: ${{ secrets.GHA_APP_ID }}
-          private-key: ${{ secrets.GHA_APP_PRIVATE_KEY }}
+          app-id: ${{ env.GITHUB_APP_ID }}
+          private-key: ${{ env.GITHUB_APP_PRIVATE_KEY }}
           owner: cisco-eti
           repositories: ioc-scale-cfn-svc
       - name: Authenticate Git for the private CFN module
@@ -76,12 +88,24 @@ jobs:
           go-version: '1.25.9'
           cache-dependency-path: |
             backend/go.sum
+      - name: Import GitHub App credentials from Vault
+        uses: hashicorp/vault-action@4c06c5ccf5c0761b6029f56cfb1dcf5565918a3b # v3.4.0
+        with:
+          url: ${{ vars.KEEPER_URL }}
+          method: approle
+          roleId: ${{ secrets.VAULT_APPROLE_ROLE_ID }}
+          secretId: ${{ secrets.VAULT_APPROLE_SECRET_ID }}
+          namespace: ${{ vars.VAULT_NAMESPACE }}
+          secrets: |
+            ${{ vars.VAULT_SECRET_PATH }} GITHUB_APP_ID | GITHUB_APP_ID ;
+            ${{ vars.VAULT_SECRET_PATH }} GITHUB_APP_PRIVATE_KEY | GITHUB_APP_PRIVATE_KEY
+
       - name: Generate CFN module token
         id: cfn-token
         uses: actions/create-github-app-token@v1
         with:
-          app-id: ${{ secrets.GHA_APP_ID }}
-          private-key: ${{ secrets.GHA_APP_PRIVATE_KEY }}
+          app-id: ${{ env.GITHUB_APP_ID }}
+          private-key: ${{ env.GITHUB_APP_PRIVATE_KEY }}
           owner: cisco-eti
           repositories: ioc-scale-cfn-svc
       - name: Authenticate Git for the private CFN module
@@ -128,12 +152,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
+      - name: Import GitHub App credentials from Vault
+        uses: hashicorp/vault-action@4c06c5ccf5c0761b6029f56cfb1dcf5565918a3b # v3.4.0
+        with:
+          url: ${{ vars.KEEPER_URL }}
+          method: approle
+          roleId: ${{ secrets.VAULT_APPROLE_ROLE_ID }}
+          secretId: ${{ secrets.VAULT_APPROLE_SECRET_ID }}
+          namespace: ${{ vars.VAULT_NAMESPACE }}
+          secrets: |
+            ${{ vars.VAULT_SECRET_PATH }} GITHUB_APP_ID | GITHUB_APP_ID ;
+            ${{ vars.VAULT_SECRET_PATH }} GITHUB_APP_PRIVATE_KEY | GITHUB_APP_PRIVATE_KEY
+
       - name: Generate CFN module token
         id: cfn-token
         uses: actions/create-github-app-token@v1
         with:
-          app-id: ${{ secrets.GHA_APP_ID }}
-          private-key: ${{ secrets.GHA_APP_PRIVATE_KEY }}
+          app-id: ${{ env.GITHUB_APP_ID }}
+          private-key: ${{ env.GITHUB_APP_PRIVATE_KEY }}
           owner: cisco-eti
           repositories: ioc-scale-cfn-svc
       - name: Build controller image
@@ -166,27 +202,27 @@ jobs:
           cache-from: type=gha,scope=wasm
           cache-to: type=gha,mode=max,scope=wasm
 
-      - name: Test AgentBridge image
+      - name: Test SHADi hooks image
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: deployments/docker/Dockerfile.ioc-agentbridge
+          file: deployments/docker/Dockerfile.ioc-shadi-hooks
           target: test
           push: false
           secrets: github_token=${{ steps.cfn-token.outputs.token }}
-          cache-from: type=gha,scope=agentbridge
-          cache-to: type=gha,mode=max,scope=agentbridge
-      - name: Build AgentBridge image
+          cache-from: type=gha,scope=shadi-hooks
+          cache-to: type=gha,mode=max,scope=shadi-hooks
+      - name: Build SHADi hooks image
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: deployments/docker/Dockerfile.ioc-agentbridge
+          file: deployments/docker/Dockerfile.ioc-shadi-hooks
           target: runtime
           push: false
-          tags: ${{ env.AGENTBRIDGE_IMAGE }}:ci-${{ github.sha }}
+          tags: ${{ env.SHADI_HOOKS_IMAGE }}:ci-${{ github.sha }}
           secrets: github_token=${{ steps.cfn-token.outputs.token }}
-          cache-from: type=gha,scope=agentbridge
-          cache-to: type=gha,mode=max,scope=agentbridge
+          cache-from: type=gha,scope=shadi-hooks
+          cache-to: type=gha,mode=max,scope=shadi-hooks
 
   integration:
     name: PostgreSQL, Envoy and Python MCP integration
@@ -201,12 +237,24 @@ jobs:
         with:
           go-version: '1.25.9'
           cache-dependency-path: backend/go.sum
+      - name: Import GitHub App credentials from Vault
+        uses: hashicorp/vault-action@4c06c5ccf5c0761b6029f56cfb1dcf5565918a3b # v3.4.0
+        with:
+          url: ${{ vars.KEEPER_URL }}
+          method: approle
+          roleId: ${{ secrets.VAULT_APPROLE_ROLE_ID }}
+          secretId: ${{ secrets.VAULT_APPROLE_SECRET_ID }}
+          namespace: ${{ vars.VAULT_NAMESPACE }}
+          secrets: |
+            ${{ vars.VAULT_SECRET_PATH }} GITHUB_APP_ID | GITHUB_APP_ID ;
+            ${{ vars.VAULT_SECRET_PATH }} GITHUB_APP_PRIVATE_KEY | GITHUB_APP_PRIVATE_KEY
+
       - name: Generate CFN module token
         id: cfn-token
         uses: actions/create-github-app-token@v1
         with:
-          app-id: ${{ secrets.GHA_APP_ID }}
-          private-key: ${{ secrets.GHA_APP_PRIVATE_KEY }}
+          app-id: ${{ env.GITHUB_APP_ID }}
+          private-key: ${{ env.GITHUB_APP_PRIVATE_KEY }}
           owner: cisco-eti
           repositories: ioc-scale-cfn-svc
       - name: Authenticate private Go module
@@ -245,18 +293,31 @@ jobs:
       TEST_CF_ENFORCEMENT_SOURCE_AGENT_ID: ${{ secrets.TEST_CF_ENFORCEMENT_SOURCE_AGENT_ID }}
       TEST_CF_ENFORCEMENT_DESTINATION_AGENT_ID: ${{ secrets.TEST_CF_ENFORCEMENT_DESTINATION_AGENT_ID }}
       TEST_CF_ENFORCEMENT_TRACE_ID: ${{ secrets.TEST_CF_ENFORCEMENT_TRACE_ID }}
+      TEST_CF_ENFORCEMENT_SPAN_ID: ${{ secrets.TEST_CF_ENFORCEMENT_SPAN_ID }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version: '1.25.9'
           cache-dependency-path: backend/go.sum
+      - name: Import GitHub App credentials from Vault
+        uses: hashicorp/vault-action@4c06c5ccf5c0761b6029f56cfb1dcf5565918a3b # v3.4.0
+        with:
+          url: ${{ vars.KEEPER_URL }}
+          method: approle
+          roleId: ${{ secrets.VAULT_APPROLE_ROLE_ID }}
+          secretId: ${{ secrets.VAULT_APPROLE_SECRET_ID }}
+          namespace: ${{ vars.VAULT_NAMESPACE }}
+          secrets: |
+            ${{ vars.VAULT_SECRET_PATH }} GITHUB_APP_ID | GITHUB_APP_ID ;
+            ${{ vars.VAULT_SECRET_PATH }} GITHUB_APP_PRIVATE_KEY | GITHUB_APP_PRIVATE_KEY
+
       - name: Generate CFN module token
         id: cfn-token
         uses: actions/create-github-app-token@v1
         with:
-          app-id: ${{ secrets.GHA_APP_ID }}
-          private-key: ${{ secrets.GHA_APP_PRIVATE_KEY }}
+          app-id: ${{ env.GITHUB_APP_ID }}
+          private-key: ${{ env.GITHUB_APP_PRIVATE_KEY }}
           owner: cisco-eti
           repositories: ioc-scale-cfn-svc
       - name: Authenticate private Go module
@@ -276,10 +337,28 @@ jobs:
         if: always()
         run: rm -f "$GIT_CONFIG_GLOBAL"
 
+  shadi:
+    name: AgentBridge SHADi host and activity contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Financial application
+        run: docker build -t ioc-financial-http-agent:dev demos/shadi/financial-assistant/app
+      - name: Test A2A, MCP and pre-decision activity publication
+        run: |
+          docker run --rm -v "$PWD/demos/shadi/financial-assistant/app:/agent:ro" \
+            -e PYTHONPATH=/agent ioc-financial-http-agent:dev python -m unittest discover -s tests
+      - name: Build and test the pinned SHADi host
+        run: |
+          docker build \
+            --build-context shadi=https://github.com/agntcy/shadi.git#ae3be834c8203e339403c2600cd082d3d0f62a3d \
+            -t ioc-financial-shadi-host:ci -f demos/shadi/financial-assistant/shadi/Dockerfile .
+
   publish:
     name: Publish GHCR images and Helm chart
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [lint, test, proto, wasm, docker-build, integration]
+    needs: [lint, test, proto, wasm, docker-build, integration, shadi]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -290,12 +369,24 @@ jobs:
       - uses: azure/setup-helm@v4
         with:
           version: v3.16.3
+      - name: Import GitHub App credentials from Vault
+        uses: hashicorp/vault-action@4c06c5ccf5c0761b6029f56cfb1dcf5565918a3b # v3.4.0
+        with:
+          url: ${{ vars.KEEPER_URL }}
+          method: approle
+          roleId: ${{ secrets.VAULT_APPROLE_ROLE_ID }}
+          secretId: ${{ secrets.VAULT_APPROLE_SECRET_ID }}
+          namespace: ${{ vars.VAULT_NAMESPACE }}
+          secrets: |
+            ${{ vars.VAULT_SECRET_PATH }} GITHUB_APP_ID | GITHUB_APP_ID ;
+            ${{ vars.VAULT_SECRET_PATH }} GITHUB_APP_PRIVATE_KEY | GITHUB_APP_PRIVATE_KEY
+
       - name: Generate CFN module token
         id: cfn-token
         uses: actions/create-github-app-token@v1
         with:
-          app-id: ${{ secrets.GHA_APP_ID }}
-          private-key: ${{ secrets.GHA_APP_PRIVATE_KEY }}
+          app-id: ${{ env.GITHUB_APP_ID }}
+          private-key: ${{ env.GITHUB_APP_PRIVATE_KEY }}
           owner: cisco-eti
           repositories: ioc-scale-cfn-svc
       - name: Log in to GitHub Container Registry
@@ -355,22 +446,22 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
           cache-from: type=gha,scope=wasm
           cache-to: type=gha,mode=max,scope=wasm
-      - name: Publish AgentBridge image
+      - name: Publish SHADi hooks image
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: deployments/docker/Dockerfile.ioc-agentbridge
+          file: deployments/docker/Dockerfile.ioc-shadi-hooks
           target: runtime
           push: true
           tags: |
-            ${{ env.AGENTBRIDGE_IMAGE }}:${{ steps.metadata.outputs.image_tag }}
-            ${{ env.AGENTBRIDGE_IMAGE }}:latest
+            ${{ env.SHADI_HOOKS_IMAGE }}:${{ steps.metadata.outputs.image_tag }}
+            ${{ env.SHADI_HOOKS_IMAGE }}:latest
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
           secrets: github_token=${{ steps.cfn-token.outputs.token }}
-          cache-from: type=gha,scope=agentbridge
-          cache-to: type=gha,mode=max,scope=agentbridge
+          cache-from: type=gha,scope=shadi-hooks
+          cache-to: type=gha,mode=max,scope=shadi-hooks
       - name: Package and publish Helm chart
         run: |
           chart_dir="$RUNNER_TEMP/ioc-enforcement-proxy"

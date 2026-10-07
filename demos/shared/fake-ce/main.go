@@ -20,12 +20,43 @@ import (
 	"time"
 
 	cev1 "github.com/cisco-eti/ioc-scale-cfn-svc/pkg/api/ce/v1"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/demos/oxp"
 	"google.golang.org/grpc"
 )
+
+type oxpRetryPolicy struct {
+	attempts int
+	interval time.Duration
+}
+
+func defaultOXPRetryPolicy() oxpRetryPolicy {
+	return oxpRetryPolicy{attempts: 3, interval: 25 * time.Millisecond}
+}
+
+func oxpRetryPolicyFromEnv() (oxpRetryPolicy, error) {
+	policy := defaultOXPRetryPolicy()
+	if raw := os.Getenv("OXP_CONTEXT_RETRY_ATTEMPTS"); raw != "" {
+		attempts, err := strconv.Atoi(raw)
+		if err != nil || attempts < 1 || attempts > 10 {
+			return oxpRetryPolicy{}, fmt.Errorf("OXP_CONTEXT_RETRY_ATTEMPTS must be between 1 and 10")
+		}
+		policy.attempts = attempts
+	}
+	if raw := os.Getenv("OXP_CONTEXT_RETRY_INTERVAL"); raw != "" {
+		interval, err := time.ParseDuration(raw)
+		if err != nil || interval <= 0 || interval > time.Second {
+			return oxpRetryPolicy{}, fmt.Errorf("OXP_CONTEXT_RETRY_INTERVAL must be between 0 and 1s")
+		}
+		policy.interval = interval
+	}
+	return policy, nil
+}
 
 type cognitionEngineServer struct {
 	cev1.UnimplementedCognitionEngineServer
 	decisions *decisionRegistry
+	oxp       *oxp.Client
+	oxpretry  oxpRetryPolicy
 }
 
 type decisionRegistry struct {
@@ -47,6 +78,21 @@ func (r *decisionRegistry) armBlock(traceID string) {
 func (r *decisionRegistry) isBlocked(traceID string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	return r.isBlockedLocked(traceID)
+}
+
+// Only explicit per-gate fault injection applies in OXP mode. Legacy trace
+// arming never overrides content-based decisions.
+func (r *decisionRegistry) isGateFault(traceID string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if _, ok := r.allowFirst[traceID]; !ok {
+		return false
+	}
+	return r.isBlockedLocked(traceID)
+}
+
+func (r *decisionRegistry) isBlockedLocked(traceID string) bool {
 	expires, ok := r.blocked[traceID]
 	if !ok {
 		return false
@@ -64,12 +110,15 @@ func (r *decisionRegistry) isBlocked(traceID string) bool {
 }
 
 func newCognitionEngineServer(decisions *decisionRegistry) *cognitionEngineServer {
-	return &cognitionEngineServer{decisions: decisions}
+	return &cognitionEngineServer{decisions: decisions, oxpretry: defaultOXPRetryPolicy()}
 }
 
-func (s *cognitionEngineServer) Evaluate(_ context.Context, request *cev1.EvaluateRequest) (*cev1.EvaluateResponse, error) {
+func (s *cognitionEngineServer) Evaluate(ctx context.Context, request *cev1.EvaluateRequest) (*cev1.EvaluateResponse, error) {
+	if s.oxp != nil {
+		return s.evaluateOXP(ctx, request)
+	}
 	if s.decisions.isBlocked(request.TraceId) {
-		log.Printf("flow component=fake-ce event=evaluate trace_id=%s outcome=DENY fixture=true", request.TraceId)
+		log.Printf("flow component=fake-ce event=evaluate trace_id=%s span_id=%s outcome=DENY fixture=true", request.TraceId, request.SpanId)
 		return &cev1.EvaluateResponse{
 			Outcome:      cev1.Decision_DECISION_DENY,
 			DenialReason: cev1.DenialReason_DENIAL_REASON_DEVIATES_FROM_INTENT,
@@ -84,7 +133,7 @@ func (s *cognitionEngineServer) Evaluate(_ context.Context, request *cev1.Evalua
 		}, nil
 	}
 
-	log.Printf("flow component=fake-ce event=evaluate trace_id=%s outcome=ALLOW fixture=true", request.TraceId)
+	log.Printf("flow component=fake-ce event=evaluate trace_id=%s span_id=%s outcome=ALLOW fixture=true", request.TraceId, request.SpanId)
 	return &cev1.EvaluateResponse{
 		Outcome: cev1.Decision_DECISION_ALLOW,
 		ChecksRun: []*cev1.CheckResult{{
@@ -98,6 +147,9 @@ func (s *cognitionEngineServer) Evaluate(_ context.Context, request *cev1.Evalua
 }
 
 func (s *cognitionEngineServer) GetInfo(context.Context, *cev1.GetInfoRequest) (*cev1.GetInfoResponse, error) {
+	if s.oxp != nil {
+		return &cev1.GetInfoResponse{CeType: "CASA", Version: "demo-oxp", EnabledChecks: []string{"DEMO_OXP_ACTIVITY", "DEMO_CONTENT_POLICY"}, MatcherStrategy: "demo-oxp-proposed-activity"}, nil
+	}
 	return &cev1.GetInfoResponse{
 		CeType:          "CASA",
 		Version:         "demo",
@@ -143,7 +195,9 @@ func newHandlerWithRegistration(registered *atomic.Bool, decisions *decisionRegi
 		traceID := hex.EncodeToString(traceIDBytes)
 		decisions.armBlock(traceID)
 		decisions.mu.Lock()
-		decisions.allowFirst[traceID] = allowFirst
+		if request.URL.Query().Get("allow_first") != "" {
+			decisions.allowFirst[traceID] = allowFirst
+		}
 		decisions.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusCreated)
@@ -231,7 +285,16 @@ func main() {
 	}
 	decisions := newDecisionRegistry()
 	grpcServer := grpc.NewServer()
-	cev1.RegisterCognitionEngineServer(grpcServer, newCognitionEngineServer(decisions))
+	engine := newCognitionEngineServer(decisions)
+	if apiURL := os.Getenv("OXP_API_URL"); apiURL != "" {
+		retryPolicy, err := oxpRetryPolicyFromEnv()
+		if err != nil {
+			log.Fatalf("invalid Fake CE OXP retry configuration: %v", err)
+		}
+		engine.oxp = &oxp.Client{APIURL: apiURL}
+		engine.oxpretry = retryPolicy
+	}
+	cev1.RegisterCognitionEngineServer(grpcServer, engine)
 	go func() {
 		log.Printf("Fake CE gRPC listening on %s", grpcListenAddress)
 		if err := grpcServer.Serve(listener); err != nil {
@@ -253,7 +316,8 @@ func main() {
 			if err == nil {
 				registered.Store(true)
 				log.Printf("registered Fake CE at %s with ce_id=%s", grpcAddress, ceID)
-				for range time.Tick(5 * time.Second) {
+				// The demo management plane marks CEs offline after three seconds.
+				for range time.Tick(time.Second) {
 					ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 					err := heartbeat(ctx, cfnURL, ceID)
 					cancel()

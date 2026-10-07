@@ -51,6 +51,7 @@ type HTTPFilter struct {
 	route           Route
 	configured      bool
 	traceID         string
+	spanID          string
 	contentType     string
 	body            []byte
 	bodyBytes       int64
@@ -80,7 +81,14 @@ func (f *HTTPFilter) DecodeHeaders(headers HeaderMap, endStream bool) Status {
 	f.configured = true
 	f.metadata = metadata
 	f.route, _ = f.cfg.Routes.Match(headers.Get(":path"))
-	f.traceID = ensureTraceparent(headers)
+	parent := headers.Get("traceparent")
+	if parent == "" {
+		f.traceID = ensureTraceparent(headers)
+		f.spanID = strings.Split(headers.Get("traceparent"), "-")[2]
+	} else if traceID, valid := validTraceparent(parent); valid {
+		f.traceID = traceID
+		f.spanID = strings.Split(parent, "-")[2]
+	}
 	f.contentType = headers.Get("content-type")
 	if endStream {
 		return f.startMediation()
@@ -171,12 +179,12 @@ func (f *HTTPFilter) completeUpstream() {
 	decision := f.decision
 	f.decisionMu.Unlock()
 	if err := f.cfg.Mediation.CompleteUpstream(context.Background(), decision.Record); err != nil {
-		slog.Error("sidecar audit completion failed", "audit_record_id", decision.Record.ID, "error", err)
+		slog.Error("sidecar audit completion failed", "audit_record_id", decision.Record.ID, "trace_id", decision.Record.TraceID, "span_id", f.spanID, "error", err)
 	}
 }
 
 func (f *HTTPFilter) mediate() {
-	in := mediation.Input{Metadata: f.metadata, TraceID: f.traceID, ContentType: f.contentType, Body: f.body, BodyTruncated: f.bodyTruncated, OriginalBodyBytes: f.bodyBytes}
+	in := mediation.Input{Metadata: f.metadata, TraceID: f.traceID, SpanID: f.spanID, ContentType: f.contentType, Body: f.body, BodyTruncated: f.bodyTruncated, OriginalBodyBytes: f.bodyBytes}
 	// Serialize access to Envoy-owned state with teardown, just like terminal
 	// callbacks. Do not hold this lock while waiting for CF.
 	f.callbackMu.Lock()
@@ -305,7 +313,7 @@ func (f *HTTPFilter) finishStream() {
 
 func (f *HTTPFilter) recordFinal(record req.Record) {
 	if err := f.cfg.Mediation.RecordFinal(context.Background(), record); err != nil {
-		slog.Error("sidecar audit final record failed", "audit_record_id", record.ID, "error", err)
+		slog.Error("sidecar audit final record failed", "audit_record_id", record.ID, "trace_id", record.TraceID, "span_id", f.spanID, "error", err)
 	}
 }
 

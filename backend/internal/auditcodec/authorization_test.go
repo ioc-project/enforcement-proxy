@@ -11,8 +11,9 @@ import (
 
 func TestAuthorizationRoundTripAndInvariants(t *testing.T) {
 	base := req.Record{ID: uuid.NewString(), RecordedAt: time.Now(), TraceID: "trace", ReturnedDisposition: req.ActionAllow, AppliedOutcome: req.OutcomeUnspecified, UpstreamInvocation: req.UpstreamUnspecified, Authorization: &req.AuthorizationContext{Point: "sender", EvaluationID: "sender-m", MessageID: "m"}}
+	base.SpanID = "0123456789abcdef"
 	got, err := FromProto(ToProto(base))
-	if err != nil || got.Authorization == nil || *got.Authorization != *base.Authorization || got.UpstreamInvocation != req.UpstreamUnspecified {
+	if err != nil || got.Authorization == nil || *got.Authorization != *base.Authorization || got.UpstreamInvocation != req.UpstreamUnspecified || got.SpanID != base.SpanID {
 		t.Fatalf("%+v: %v", got, err)
 	}
 	for _, tc := range []struct {

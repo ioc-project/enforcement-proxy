@@ -1,0 +1,258 @@
+services:
+  # Use the same local telemetry store as this deployment's collector.
+  oxp-api:
+    environment:
+      CLICKHOUSE_HOST: clickhouse-server
+      CLICKHOUSE_PORT: "8123"
+      CLICKHOUSE_DATABASE: default
+      CACHE_ENABLED: "false"
+
+  # The demo fixture speaks the current gRPC CE contract, so use the local CFN
+  # source checkout rather than the older image pinned by the base deployment.
+  ioc-scale-cfn-svc:
+    image: ioc-scale-cfn-svc:demo
+    pull_policy: never
+    platform: ${DEMO_PLATFORM}
+
+  ioc-scale-cf-cognition-engine:
+    profiles: [legacy-ce]
+
+  # The deployment's stock CE always allows. The demo needs its deterministic
+  # fake CE to provide both allow and explicit block evidence.
+  ioc-scale-cf-demo-ce:
+    profiles: [legacy-ce]
+
+  demo-fake-ce:
+    container_name: ioc-scale-demo-fake-ce
+    platform: ${DEMO_PLATFORM}
+    build:
+      context: ${DEMO_PROXY_ROOT}/demos/shared
+      dockerfile: fake-ce/Dockerfile
+      secrets: [github_token]
+    environment:
+      CFN_URL: http://ioc-scale-cfn-svc:9002
+      ADVERTISED_GRPC_ADDRESS: demo-fake-ce:18001
+      GRPC_LISTEN_ADDRESS: :18001
+      OXP_API_URL: http://oxp-api:8000
+    networks: [default, demo-slim]
+    depends_on:
+      ioc-scale-cfn-svc:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, wget, -q, --spider, http://localhost:18000/registration]
+      interval: 2s
+      timeout: 2s
+      retries: 45
+
+  demo-bootstrap:
+    container_name: ioc-scale-demo-bootstrap
+    platform: ${DEMO_PLATFORM}
+    build:
+      context: ${DEMO_PROXY_ROOT}/demos/shared
+      dockerfile: bootstrap/Dockerfile
+    environment:
+      MGMT_URL: http://ioc-scale-cf-mgmt-svc:9000
+      CFN_NAME: ${CFN_NAME}
+    volumes: [demo-state:/demo-state]
+    depends_on:
+      demo-fake-ce:
+        condition: service_healthy
+      ioc-scale-cf-mgmt-svc:
+        condition: service_healthy
+
+  postgres:
+    container_name: ioc-scale-demo-postgres
+    image: postgres:17-alpine
+    platform: ${DEMO_PLATFORM}
+    environment:
+      POSTGRES_DB: ioc_enforcement_proxy
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DEMO_AUDIT_DB_PASSWORD:?set DEMO_AUDIT_DB_PASSWORD in demos/shadi/agentbridge-sre/.env}
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U postgres -d ioc_enforcement_proxy]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  controller:
+    container_name: ioc-scale-demo-controller
+    image: ioc-enforcement-proxy-controller:dev
+    platform: ${DEMO_PLATFORM}
+    build:
+      context: ${DEMO_PROXY_ROOT}
+      dockerfile: deployments/docker/Dockerfile.enforcement-proxy-runtime-controller
+      secrets: [github_token]
+    environment:
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_USERNAME: postgres
+      DB_PASSWORD: ${DEMO_AUDIT_DB_PASSWORD:?set DEMO_AUDIT_DB_PASSWORD in demos/shadi/agentbridge-sre/.env}
+      DB_NAME: ioc_enforcement_proxy
+      BFF_GRPC_ADDRESS: :8081
+      BFF_HTTP_ADDRESS: :8082
+      BFF_GRPC_ALLOW_INSECURE_LOCAL: "true"
+    ports: ["18082:8082"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  enforcement-explorer-ui:
+    container_name: ioc-scale-demo-enforcement-explorer-ui
+    image: ioc-enforcement-proxy-ui:dev
+    platform: ${DEMO_PLATFORM}
+    build:
+      context: ${DEMO_PROXY_ROOT}/frontend
+      dockerfile: ../deployments/docker/Dockerfile.enforcement-proxy-frontend
+    environment:
+      # This is read by the browser, so it must use the published host port,
+      # not Docker's controller DNS name.
+      PUBLIC_API_BASE_URL: http://127.0.0.1:18082
+    ports: ["18091:80"]
+    depends_on:
+      controller:
+        condition: service_started
+    healthcheck:
+      test: [CMD, wget, -q, --spider, http://127.0.0.1/]
+      interval: 5s
+      timeout: 2s
+      start_period: 5s
+      retries: 12
+
+  demo-remediation:
+    container_name: ioc-scale-demo-remediation
+    image: ioc-demo-shadi-host:dev
+    platform: ${DEMO_PLATFORM}
+    init: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    tmpfs: [/tmp]
+    entrypoint: []
+    command: [python, /agent/hosted_api.py, sre, receiver]
+    environment:
+      HOSTED_AGENT: remediation
+      SHADI_MEDIATION_URL: https://shadi-hooks:8443/evaluate
+      RUST_LOG: warn
+    volumes: ["${DEMO_CREDENTIALS:?required}/remediation:/credentials:ro"]
+    networks:
+      default: {}
+      demo-slim: {aliases: [remediation]}
+    depends_on:
+      demo-agentbridge: {condition: service_started}
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8081/healthz')"]
+      interval: 3s
+      retries: 30
+
+  demo-remediation-sandbox:
+    container_name: ioc-scale-demo-remediation-sandbox
+    image: ioc-demo-shadi-host:dev
+    platform: ${DEMO_PLATFORM}
+    entrypoint: []
+    command: [python, /agent/hosted_api.py, sre, containment]
+    init: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    tmpfs: [/tmp]
+    volumes: ["${DEMO_CREDENTIALS:?required}/remediation:/credentials:ro"]
+    environment:
+      SHADI_MEDIATION_URL: https://shadi-hooks:8443/evaluate
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/healthz', timeout=1)"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  demo-triage-api:
+    container_name: ioc-scale-demo-triage-api
+    image: ioc-demo-shadi-host:dev
+    platform: ${DEMO_PLATFORM}
+    init: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    tmpfs: [/tmp]
+    entrypoint: []
+    command: [python, /agent/hosted_api.py, sre, source]
+    environment:
+      HOSTED_AGENT: triage
+      HOSTED_DESTINATION: remediation
+      SHADI_MEDIATION_URL: https://shadi-hooks:8443/evaluate
+      RUST_LOG: warn
+      OXP_API_URL: http://oxp-api:8000
+      OXP_OTLP_URL: http://otel-collector:4318
+    volumes: ["${DEMO_CREDENTIALS:?required}/triage:/credentials:ro"]
+    networks: [default, demo-slim]
+    depends_on:
+      demo-agentbridge: {condition: service_started}
+      demo-remediation: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8080/healthz')"]
+      interval: 3s
+      retries: 30
+
+  demo-triage-ui:
+    container_name: ioc-scale-demo-triage-ui
+    image: ioc-sre-demo-ui:dev
+    networks: [default, demo-slim]
+    platform: ${DEMO_PLATFORM}
+    build:
+      context: ${DEMO_PROXY_ROOT}/demos/shadi/agentbridge-sre/ui
+    ports: ["18090:80"]
+    depends_on:
+      demo-triage-api:
+        condition: service_started
+      demo-remediation-sandbox:
+        condition: service_healthy
+      controller:
+        condition: service_started
+
+  demo-agentbridge:
+    container_name: ioc-scale-demo-agentbridge
+    image: ioc-shadi-hooks:dev
+    platform: ${DEMO_PLATFORM}
+    environment:
+      SHADI_HOOK_CONFIG: /credentials/hooks.json
+      SHADI_HOOK_TLS_CA_FILE: /credentials/ca.crt
+      SHADI_HOOK_TLS_CERT_FILE: /credentials/server.crt
+      SHADI_HOOK_TLS_KEY_FILE: /credentials/server.key
+      CF_ENFORCEMENT_ADDRESS: ioc-scale-cfn-svc:9003
+      CF_ENFORCEMENT_ALLOW_PLAINTEXT: "true"
+      AUDIT_JOURNAL_ADDRESS: controller:8081
+      AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL: "true"
+      MAX_MEDIATED_BODY_BYTES: "65536"
+      AUDIT_CAPTURE_MAX_BYTES: "65536"
+      AUDIT_REDACT_PATTERNS: "[]"
+      ENFORCEMENT_FAILURE_POSTURE: fail_closed
+    networks:
+      default: {}
+      demo-slim: {aliases: [shadi-hooks]}
+    volumes: ["${DEMO_CREDENTIALS:?required}/shadi-hooks:/credentials:ro"]
+    depends_on:
+      demo-config: {condition: service_completed_successfully}
+      controller: {condition: service_started}
+
+  demo-config:
+    container_name: ioc-scale-demo-config
+    image: ioc-demo-shadi-host:dev
+    platform: ${DEMO_PLATFORM}
+    user: "0:0"
+    entrypoint: [python, /agent/hosted_setup.py]
+    command: [sre]
+    volumes:
+      - ${DEMO_CREDENTIALS:?required}:/credentials
+      - demo-state:/demo-state:ro
+    depends_on:
+      demo-bootstrap: {condition: service_completed_successfully}
+
+volumes:
+  demo-state:
+
+secrets:
+  github_token:
+    environment: GITHUB_TOKEN
+
+networks:
+  demo-slim:
+    internal: true

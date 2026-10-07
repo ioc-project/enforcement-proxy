@@ -37,12 +37,12 @@ do not repeat the retired non-participating-moderator claim. No group runtime is
 ## Mediation modes
 
 Relay remains the default release target. The separate hosted PoC in
-[ADR 0038](../decisions/0038-experimental-shadi-hooks-reuse-the-enforcement-core.md)
+[ADR 0039](../decisions/0039-experimental-shadi-hooks-reuse-the-enforcement-core.md)
 uses a pinned SHADi fork, not a supported upstream extension. Trusted sender/receiver bridges
 call an mTLS Go adapter using the shared mediation core and journal. Receiver authorization
 follows DID verification and precedes worker execution. There is no intermediary relay or
 SLIM routing service in this topology. Workers are SHADi-sandboxed generic-stdio children.
-See the [Financial demo](../../demos/financial-assistant/README.md) for the exact pin,
+See the [Financial demo](../../demos/shadi/financial-assistant/README.md) for the exact pin,
 launch commands, tested boundaries and explicit MCP/LLM exclusion. ADR 0026's production
 extension/support requirement remains unresolved.
 
@@ -93,7 +93,9 @@ concurrency/lifecycle test.
 Preserve a valid trace context when the protocol supplies one. Define generation/propagation when
 absent. Do not quietly replace a W3C trace ID with an A2A message ID and claim trace parity.
 The runtime preserves or generates W3C trace identity using SLIM metadata, including on MCP;
-message IDs are not trace IDs. Exact-item identity and its wire mapping remain a CF agreement (`-2my.3`).
+message IDs are not trace IDs. CF's published payload now preserves the trace/span pair.
+A2A prefers `metadata.observe.traceparent`; MCP prefers `params._meta.traceparent` over the
+SLIM transport context. Resolving the corresponding decision evidence remains with CF/CE/OXP.
 
 ## What the submitted item must carry
 

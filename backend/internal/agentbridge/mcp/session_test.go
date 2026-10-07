@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"go.opentelemetry.io/otel/propagation"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +15,8 @@ import (
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/testutil/auditpipeline"
 	cf "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/cfenforcement"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 type mcpExchangeFunc func(context.Context, []byte, bool) ([]byte, error)
@@ -139,6 +142,7 @@ func mcpSession(t *testing.T, store *memoryStore) *Session {
 		Route:     agentbridge.Route{MASID: "mas", Source: "org/ns/source", Bridge: "org/ns/bridge", Destination: "org/ns/destination"},
 		SessionID: "session-1", MaxBodyBytes: 4096, Timeout: time.Second,
 		Correlate: func(ctx context.Context) (context.Context, string, error) {
+			ctx = propagation.TraceContext{}.Extract(ctx, propagation.MapCarrier{"traceparent": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-01"})
 			return ctx, "0123456789abcdef0123456789abcdef", nil
 		},
 	}
@@ -181,7 +185,7 @@ func TestMCPToolDisposition(t *testing.T) {
 		{"allow", req.ActionAllow, nil, "", 1, req.OutcomeAllowed, "ok"},
 		{"block", req.ActionBlock, nil, "", 0, req.OutcomeBlocked, "blocked by enforcement"},
 		{"outage closed", "", errors.New("offline"), "", 0, req.OutcomeDegraded, "enforcement unavailable"},
-		{"outage open", "", errors.New("offline"), mediation.FailOpen, 1, req.OutcomeDegraded, "ok"},
+		{"outage open", "", status.Error(codes.Unavailable, "offline"), mediation.FailOpen, 1, req.OutcomeDegraded, "ok"},
 		{"invalid metadata open", "", cf.ErrInvalidExtra, mediation.FailOpen, 0, req.OutcomeDegraded, "invalid enforcement input"},
 		{"unregistered metadata open", "", cf.ErrUnregisteredExtraKey, mediation.FailOpen, 0, req.OutcomeDegraded, "invalid enforcement input"},
 		{"modify", req.ActionModify, nil, "", 0, req.OutcomeUnsupported, "unsupported enforcement disposition"},
@@ -226,6 +230,24 @@ func TestMCPToolDisposition(t *testing.T) {
 				t.Fatalf("upstream=%s", store.records[0].UpstreamInvocation)
 			}
 		})
+	}
+}
+
+func TestMCPActivityReferenceOverridesTransportSpan(t *testing.T) {
+	for _, span := range []string{"2222222222222222", "3333333333333333", "invalid"} {
+		s := mcpSession(t, &memoryStore{})
+		calls := 0
+		s.Mediation.CF = cfFunc(func(_ context.Context, r cf.Request) (req.Action, error) {
+			calls++
+			if r.TraceID != "0123456789abcdef0123456789abcdef" || r.SpanID != span || r.SourceAgentID != s.Route.Source || r.DestinationAgentID != s.Route.Destination {
+				t.Fatalf("wrong activity reference: %+v", r)
+			}
+			return req.ActionBlock, nil
+		})
+		response, err := s.Handle(context.Background(), []byte(`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"echo","_meta":{"traceparent":"00-0123456789abcdef0123456789abcdef-`+span+`-01"}}}`))
+		if err != nil || (span == "invalid" && (calls != 0 || !bytes.Contains(response, []byte("activity trace/span reference required")))) || (span != "invalid" && calls != 1) {
+			t.Fatalf("span=%s calls=%d response=%s err=%v", span, calls, response, err)
+		}
 	}
 }
 
@@ -310,7 +332,7 @@ func TestMCPFinalEvidenceThroughController(t *testing.T) {
 					cancel()
 				}
 				if action == req.ActionUnspecified {
-					return action, errors.New("CF offline")
+					return action, status.Error(codes.Unavailable, "CF offline")
 				}
 				return action, nil
 			})

@@ -13,17 +13,16 @@ The Enforcement node of the IoC Cognition Fabric: hold an in-scope interaction, 
 - React explorer over the controller BFF, including persisted-record metrics, audit table/detail and 404.
 - Rust Proxy-Wasm traceparent extension, local Envoy composition, Go/container/Wasm CI.
 - Experimental SHADi mTLS authorization adapter using the same core and controller.
-  The [Financial Assistant](demos/financial-assistant/README.md) selects
+  The [Financial Assistant](demos/shadi/financial-assistant/README.md) selects
   `ADAPTER=shadi` or `ADAPTER=envoy`; SHADi requires a pinned, unmerged fork.
 
-The local Compose runtime selects either AgentBridge/SLIM or Envoy with its Go/Wasm installers
+The local Compose runtime selects either hosted SHADi hooks or Envoy with its Go/Wasm installers
 and HTTP test upstream; PostgreSQL, the controller and the explorer UI are shared. CF remains external. Start with the [runtime guide](deployments/README.md).
 
-The reusable A2A/SLIMRPC and native MCP/SLIM AgentBridge entry point remains `backend/pkg/agentbridge`.
-Its implementation is organized under `backend/internal/agentbridge/{a2a,mcp,slim}`;
-`backend/cmd/ioc-agentbridge` runs it. See the [backend layout](backend/README.md) and the
-[deployment guide](deployments/README.md) for build, configuration and limits, and the
-[MCP profile](docs/specs/mcp-mediation.md) for supported methods and separate runtime evidence.
+The hosted AgentBridge flavour uses `backend/cmd/ioc-shadi-hooks` for authorization;
+SHADi hosts own transport and agent execution. The old standalone Go relay has been retired.
+Native protocol packages remain as interoperability regression fixtures, not a deployable relay.
+See the [backend layout](backend/README.md) and [deployment guide](deployments/README.md).
 Supervisor, operator/injection, Cilium and SDK remain targets. No proxy emits content
 or traces to CF ingestion. HTTP route mediation does not imply L9 classification, opaque HTTPS
 visibility or non-bypassability.
@@ -46,7 +45,7 @@ make build
 make test
 make docs-beads-check
 make sidecar-build
-RUNTIME_FLAVOR=agentbridge make enforcement-proxy-runtime-config
+RUNTIME_FLAVOR=shadi make enforcement-proxy-runtime-config
 ```
 
 `make build` builds the backend module; the actual Linux Envoy shared library requires the tagged

@@ -55,20 +55,22 @@ func TestRepositoryPostgreSQLIntegration(t *testing.T) {
 	repo := NewRepository(db)
 	t.Run("authorization evidence", func(t *testing.T) {
 		r := req.Record{ID: uuid.NewString(), RecordedAt: time.Now().UTC(), TraceID: uuid.NewString(), ReturnedDisposition: req.ActionAllow, AppliedOutcome: req.OutcomeUnspecified, UpstreamInvocation: req.UpstreamUnspecified, Authorization: &req.AuthorizationContext{Point: "receiver", EvaluationID: "receiver-m", MessageID: "m"}}
+		r.SpanID = "0123456789abcdef"
 		server := bffgrpc.NewAuditServer(bff.AuditService{Store: repo}, repo)
 		if _, err := server.AppendAuditRecord(context.Background(), &api.AppendAuditRecordRequest{Record: auditcodec.ToProto(r)}); err != nil {
 			t.Fatal(err)
 		}
 		got, err := server.GetAuditRecord(context.Background(), &api.GetAuditRecordRequest{AuditRecordId: r.ID})
-		if err != nil || got.GetAuthorization().GetEvaluationId() != r.Authorization.EvaluationID || got.GetUpstreamInvocation() != api.UpstreamInvocationState_UPSTREAM_INVOCATION_STATE_UNSPECIFIED {
+		if err != nil || got.GetAuthorization().GetEvaluationId() != r.Authorization.EvaluationID || got.GetUpstreamInvocation() != api.UpstreamInvocationState_UPSTREAM_INVOCATION_STATE_UNSPECIFIED || got.GetSpanId() != r.SpanID {
 			t.Fatalf("roundtrip %v: %v", got, err)
 		}
-		page, err := server.ListAuditRecords(context.Background(), &api.ListAuditRecordsRequest{TraceId: r.TraceID})
+		page, err := server.ListAuditRecords(context.Background(), &api.ListAuditRecordsRequest{TraceId: r.TraceID, SpanId: r.SpanID})
 		if err != nil || len(page.GetRecords()) != 1 || page.Records[0].GetAuthorization().GetPoint() != "receiver" {
 			t.Fatalf("list %v: %v", page, err)
 		}
 	})
 	t.Run("disposition selection", func(t *testing.T) { testPersistedDispositionSelection(t, repo) })
+	t.Run("activity references", func(t *testing.T) { testPersistedActivityReferences(t, repo) })
 	record := req.Record{ID: uuid.NewString(), RecordedAt: time.Now().UTC(), TraceID: "trace", SourceAgentID: "source", DestinationAgentID: "destination", Extra: map[string]string{"ioc.transport": "slim", "ioc.slim.session_id": "session-42"}, ReturnedDisposition: req.ActionModify, AppliedOutcome: req.OutcomeAllowed, SubmittedForm: req.CapturedForm{Body: []byte("redacted content")}, ModifiedForm: &req.CapturedForm{Body: []byte("modified content")}, UpstreamInvocation: req.UpstreamAttempted}
 	if err := repo.Create(context.Background(), record); err != nil {
 		t.Fatal(err)
@@ -196,5 +198,60 @@ func testPersistedDispositionSelection(t *testing.T, repo *Repository) {
 			}
 			check(httpPage)
 		})
+	}
+}
+
+func testPersistedActivityReferences(t *testing.T, repo *Repository) {
+	ctx := context.Background()
+	traceID := uuid.NewString()
+	otherTrace := uuid.NewString()
+	spans := []string{"0123456789abcdef", "fedcba9876543210", ""}
+	for _, span := range spans {
+		record := req.Record{ID: uuid.NewString(), RecordedAt: time.Now().UTC(), TraceID: traceID, SpanID: span, ReturnedDisposition: req.ActionBlock, AppliedOutcome: req.OutcomeBlocked, UpstreamInvocation: req.UpstreamNotCalled}
+		if err := repo.Create(ctx, record); err != nil {
+			t.Fatal(err)
+		}
+		got, err := repo.Get(ctx, record.ID)
+		if err != nil || got.SpanID != span {
+			t.Fatalf("got=%#v err=%v", got, err)
+		}
+		if err := repo.Create(ctx, record); !errors.Is(err, req.ErrAlreadyExists) {
+			t.Fatalf("duplicate: %v", err)
+		}
+	}
+	if err := repo.Create(ctx, req.Record{ID: uuid.NewString(), RecordedAt: time.Now().UTC(), TraceID: otherTrace, SpanID: spans[0], ReturnedDisposition: req.ActionBlock, AppliedOutcome: req.OutcomeBlocked, UpstreamInvocation: req.UpstreamNotCalled}); err != nil {
+		t.Fatal(err)
+	}
+	server := grpc.NewServer()
+	api.RegisterAuditServiceServer(server, bffgrpc.NewAuditServer(bff.AuditService{Store: repo}, repo))
+	listener := bufconn.Listen(1024 * 1024)
+	go server.Serve(listener)
+	t.Cleanup(server.Stop)
+	conn, err := grpc.NewClient("passthrough:///audit", grpc.WithTransportCredentials(insecure.NewCredentials()), grpc.WithContextDialer(func(context.Context, string) (net.Conn, error) { return listener.Dial() }))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	mux := runtime.NewServeMux()
+	if err := api.RegisterAuditServiceHandler(ctx, mux, conn); err != nil {
+		t.Fatal(err)
+	}
+	for _, query := range []string{"trace_id=" + traceID + "&span_id=" + spans[0], "trace_id=" + traceID + "&search=" + spans[1]} {
+		response := httptest.NewRecorder()
+		mux.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/audit-records?"+query, nil))
+		var page api.AuditRecordPage
+		if response.Code != http.StatusOK {
+			t.Fatalf("status=%d body=%s", response.Code, response.Body)
+		}
+		if err := protojson.Unmarshal(response.Body.Bytes(), &page); err != nil {
+			t.Fatal(err)
+		}
+		if page.TotalSize != 1 || len(page.Records) != 1 || page.Records[0].TraceId != traceID || page.Records[0].SpanId == "" {
+			t.Fatalf("page=%#v", &page)
+		}
+	}
+	page, err := repo.List(ctx, req.Query{TraceID: traceID})
+	if err != nil || page.Total != 3 {
+		t.Fatalf("page=%#v err=%v", page, err)
 	}
 }

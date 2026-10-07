@@ -458,6 +458,11 @@ export function AuditRecordDetailPage() {
                           code: true,
                         },
                         {
+                          label: "Activity span ID",
+                          value: record.spanId || "Not available",
+                          code: true,
+                        },
+                        {
                           label: "Mediation item ID",
                           value: record.mediationItemId,
                           code: true,

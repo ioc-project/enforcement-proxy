@@ -30,8 +30,10 @@ class CIWorkflowTest(unittest.TestCase):
         self.assertIn("push:", workflow)
         self.assertIn("workflow_dispatch:", workflow)
         self.assertNotIn("pull_request_target", workflow)
-        self.assertIn("GHA_APP_ID", workflow)
-        self.assertIn("GHA_APP_PRIVATE_KEY", workflow)
+        self.assertNotIn("GHA_APP_ID", workflow)
+        self.assertNotIn("GHA_APP_PRIVATE_KEY", workflow)
+        self.assertIn("GITHUB_APP_ID | GITHUB_APP_ID", workflow)
+        self.assertIn("GITHUB_APP_PRIVATE_KEY | GITHUB_APP_PRIVATE_KEY", workflow)
         self.assertNotIn("CFN_MODULE_APP_ID", workflow)
         self.assertNotIn("CFN_MODULE_APP_PRIVATE_KEY", workflow)
         self.assertIn("ioc-scale-cfn-svc", workflow)
@@ -51,30 +53,30 @@ class CIWorkflowTest(unittest.TestCase):
         self.assertIn("packages: write", workflow)
         self.assertIn("github.ref == 'refs/heads/main'", workflow)
 
-    def test_agentbridge_build_and_tests_gate_main_only_publication(self):
+    def test_shadi_hooks_build_and_tests_gate_main_only_publication(self):
         root = Path(__file__).parents[1]
         workflow = (root / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         build, publish = workflow.split("  docker-build:\n", 1)[1].split("  publish:\n", 1)
         self.assertIn("github.event.pull_request.head.repo.fork == false", build)
         self.assertNotIn("push: true", build)
         self.assertNotIn("continue-on-error", build)
-        self.assertIn("ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-agentbridge", workflow)
-        test_step, runtime_step = build.split("- name: Test AgentBridge image", 1)[1].split("- name: Build AgentBridge image", 1)
+        self.assertIn("ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-shadi-hooks", workflow)
+        test_step, runtime_step = build.split("- name: Test SHADi hooks image", 1)[1].split("- name: Build SHADi hooks image", 1)
         self.assertIn("target: test", test_step)
         self.assertIn("target: runtime", runtime_step)
         for step in (test_step, runtime_step):
-            self.assertIn("file: deployments/docker/Dockerfile.ioc-agentbridge", step)
+            self.assertIn("file: deployments/docker/Dockerfile.ioc-shadi-hooks", step)
             self.assertIn("push: false", step)
             self.assertIn("secrets: github_token=${{ steps.cfn-token.outputs.token }}", step)
         self.assertIn("if: github.event_name == 'push' && github.ref == 'refs/heads/main'", publish)
-        self.assertIn("needs: [lint, test, proto, wasm, docker-build, integration]", publish)
+        self.assertIn("needs: [lint, test, proto, wasm, docker-build, integration, shadi]", publish)
         self.assertNotIn("if: always()", publish)
-        release = publish.split("- name: Publish AgentBridge image", 1)[1]
-        self.assertIn("file: deployments/docker/Dockerfile.ioc-agentbridge", release)
+        release = publish.split("- name: Publish SHADi hooks image", 1)[1]
+        self.assertIn("file: deployments/docker/Dockerfile.ioc-shadi-hooks", release)
         self.assertIn("target: runtime", release)
         self.assertIn("push: true", release)
-        self.assertIn("${{ env.AGENTBRIDGE_IMAGE }}:${{ steps.metadata.outputs.image_tag }}", release)
-        self.assertIn("${{ env.AGENTBRIDGE_IMAGE }}:latest", release)
+        self.assertIn("${{ env.SHADI_HOOKS_IMAGE }}:${{ steps.metadata.outputs.image_tag }}", release)
+        self.assertIn("${{ env.SHADI_HOOKS_IMAGE }}:latest", release)
 
     def test_wasm_installer_builds_and_publishes_with_the_runtime_images(self):
         root = Path(__file__).parents[1]
@@ -85,7 +87,7 @@ class CIWorkflowTest(unittest.TestCase):
         build_step = build.split("- name: Build Wasm installer image", 1)[1].split("  integration:\n", 1)[0]
         self.assertIn("file: deployments/docker/Dockerfile.traceparent-wasm", build_step)
         self.assertIn("push: false", build_step)
-        release_step = publish.split("- name: Publish Wasm installer image", 1)[1].split("- name: Publish AgentBridge image", 1)[0]
+        release_step = publish.split("- name: Publish Wasm installer image", 1)[1].split("- name: Publish SHADi hooks image", 1)[0]
         self.assertIn("file: deployments/docker/Dockerfile.traceparent-wasm", release_step)
         self.assertIn("push: true", release_step)
         self.assertIn("${{ env.WASM_IMAGE }}:${{ steps.metadata.outputs.image_tag }}", release_step)
@@ -125,8 +127,18 @@ class CIWorkflowTest(unittest.TestCase):
         self.assertIn("make integration-cf", live)
         self.assertIn("secrets.TEST_CF_ENFORCEMENT_ADDRESS", live)
         self.assertNotIn("ALLOW_PLAINTEXT", live)
-        self.assertIn("docker-build, integration]", publish)
+        self.assertIn("docker-build, integration, shadi]", publish)
         self.assertNotIn("live-cf]", publish)
+
+    def test_shadi_flavour_has_its_own_pinned_host_and_activity_gate(self):
+        root = Path(__file__).parents[1]
+        workflow = (root / ".github/workflows/ci.yml").read_text()
+        job = workflow.split("  shadi:\n", 1)[1].split("  publish:\n", 1)[0]
+        self.assertIn("demos/shadi/financial-assistant/app", job)
+        self.assertIn("python -m unittest discover -s tests", job)
+        self.assertIn("shadi=https://github.com/agntcy/shadi.git#ae3be834c8203e339403c2600cd082d3d0f62a3d", job)
+        self.assertIn("demos/shadi/financial-assistant/shadi/Dockerfile", job)
+        self.assertNotIn("continue-on-error", job)
 
     def test_required_test_evidence_rejects_skips_missing_and_failures(self):
         import importlib.util

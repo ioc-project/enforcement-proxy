@@ -15,7 +15,7 @@ Usage: scripts/run-enforcement-proxy-runtime.sh up
 
 Environment:
   RUNTIME_ENV         local enforcement runtime environment file
-  RUNTIME_FLAVOR      required for up/config: envoy or agentbridge (shell overrides RUNTIME_ENV)
+  RUNTIME_FLAVOR      required for up/config: envoy or shadi (shell overrides RUNTIME_ENV)
   SIDECAR_SPEC        local route specification, required only for envoy
   RUNTIME_BUILD=1    build local runtime images before starting containers
   GITHUB_TOKEN       GitHub token used only as a BuildKit secret when building
@@ -88,8 +88,8 @@ if [[ "${action}" == "up" || "${action}" == "config" ]]; then
     ' "${runtime_env}")"
   fi
   case "${RUNTIME_FLAVOR:-}" in
-    envoy|agentbridge) ;;
-    *) echo "set RUNTIME_FLAVOR=envoy or RUNTIME_FLAVOR=agentbridge explicitly" >&2; exit 2 ;;
+    envoy|shadi) ;;
+    *) echo "set RUNTIME_FLAVOR=envoy or RUNTIME_FLAVOR=shadi explicitly" >&2; exit 2 ;;
   esac
   if [[ "${RUNTIME_FLAVOR}" == "envoy" ]]; then
     require_file "${sidecar_spec}"
@@ -111,7 +111,7 @@ case "${action}" in
     existing_services="$("${compose[@]}" --profile '*' ps --all --services)"
     while IFS= read -r service; do
       case "${RUNTIME_FLAVOR}:${service}" in
-        envoy:agentbridge|agentbridge:envoy|agentbridge:sidecar-installer|agentbridge:traceparent-wasm-installer|agentbridge:upstream)
+        envoy:shadi-hooks|shadi:envoy|shadi:sidecar-installer|shadi:traceparent-wasm-installer|shadi:upstream|*:agentbridge)
           echo "existing ${service} belongs to the other flavor; run make enforcement-proxy-runtime-down before switching" >&2
           exit 2
           ;;
@@ -126,7 +126,7 @@ case "${action}" in
     exec "${compose_args[@]}"
     ;;
   down)
-    exec "${compose[@]}" --profile '*' down "$@"
+    exec "${compose[@]}" --profile '*' down --remove-orphans "$@"
     ;;
   config)
     exec "${compose[@]}" --profile "${RUNTIME_FLAVOR}" config "$@"
