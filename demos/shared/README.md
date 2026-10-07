@@ -1,5 +1,8 @@
 # Shared local-demo fixtures
 
+See [Hosted demo validation](VALIDATION.md) for the latest local adapter matrix,
+execution evidence and limits.
+
 The OXP-enabled overlays exercise a **white-box** profile: the SRE caller and
 Financial adapter publish proposed activity with the OTel SDK before interception.
 AgentBridge backend-owned publication for a black-box profile is not implemented here.
@@ -20,11 +23,23 @@ availability must be verified separately.
 Heartbeat runs every second, below the deployment's three-second CE offline threshold.
 
 These Go programs have no dependency on backend or a local CF source checkout.
-The publisher uses the OTel SDK. They are integration fixtures, not a semantic CE. No common
-release verifier is implemented here: demo `verify` commands check service health.
+The publisher uses the OTel SDK. They are integration fixtures, not a semantic CE.
+`hosted_verify.py` runs bounded live business-flow qualification for SRE, NOA
+ingress (both adapters) and NOA schedule delegation (SHADi only); it checks
+independent execution counts, durable audit, exact OXP/ClickHouse activity binding,
+identity negatives, concurrent workflows and dependency outage/recovery.
+This is not a production release or semantic CE qualification.
 The acceptance requirements are in [ADR 0034](../../docs/decisions/0034-demo-profiles-and-permitted-claims.md).
 
-`oxp/` is the shared Go OTel SDK instrumenter and REST client. `Tracer.Start` with the SDK's
+`hosted_activity.py` is the current trusted-host Python SDK publisher for the
+hosted business demos, including the SRE/NOA HTTP flavours. Canonical payloads
+are capped at 65,536 UTF-8 bytes. Hook HTTP JSON is separately capped at 524,288
+bytes because its escaped L9 display/metadata is larger; hook captures allow
+73,728 bytes for the display wrapper. HTTP Envoy payload/capture limits remain
+65,536 bytes. None of these settings make the backend a publisher or OXP reader.
+
+`oxp/` is the retained shared Go OTel SDK instrumenter and REST client used by
+native regression fixtures. `Tracer.Start` with the SDK's
 default ID generator creates each proposed activity span. A parent `traceparent` preserves
 the parent trace and produces a new child span; an activity's span ID is never forced.
 The standard OTel OTLP/HTTP exporter exports the actual completed SDK span and the outgoing

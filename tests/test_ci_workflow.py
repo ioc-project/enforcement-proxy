@@ -137,7 +137,7 @@ class CIWorkflowTest(unittest.TestCase):
         self.assertIn("demos/shadi/financial-assistant/app", job)
         self.assertIn("python -m unittest discover -s tests", job)
         self.assertIn("shadi=https://github.com/agntcy/shadi.git#ae3be834c8203e339403c2600cd082d3d0f62a3d", job)
-        self.assertIn("demos/shadi/financial-assistant/shadi/Dockerfile", job)
+        self.assertIn("demos/shared/shadi-host/Dockerfile", job)
         self.assertNotIn("continue-on-error", job)
 
     def test_required_test_evidence_rejects_skips_missing_and_failures(self):

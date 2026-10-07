@@ -344,16 +344,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build Financial application
-        run: docker build -t ioc-financial-http-agent:dev demos/shadi/financial-assistant/app
+        run: docker build --build-context shared=demos/shared -t ioc-financial-http-agent:dev demos/shadi/financial-assistant/app
+      - name: Build SRE and NOA HTTP host
+        run: docker build -t ioc-demo-http-host:ci -f demos/shared/Dockerfile.http-host .
       - name: Test A2A, MCP and pre-decision activity publication
         run: |
-          docker run --rm -v "$PWD/demos/shadi/financial-assistant/app:/agent:ro" \
-            -e PYTHONPATH=/agent ioc-financial-http-agent:dev python -m unittest discover -s tests
+          docker run --rm -v "$PWD/demos/shadi/financial-assistant/app:/test-app:ro" \
+            -w /test-app -e PYTHONPATH=/test-app:/agent \
+            ioc-financial-http-agent:dev python -m unittest discover -s tests
+          docker run --rm --entrypoint python -v "$PWD:/repo:ro" -w /repo \
+            ioc-financial-http-agent:dev -m unittest discover -s demos/shared/tests
       - name: Build and test the pinned SHADi host
         run: |
           docker build \
             --build-context shadi=https://github.com/agntcy/shadi.git#ae3be834c8203e339403c2600cd082d3d0f62a3d \
-            -t ioc-financial-shadi-host:ci -f demos/shadi/financial-assistant/shadi/Dockerfile .
+            -t ioc-demo-shadi-host:ci -t ioc-financial-shadi-host:ci -f demos/shared/shadi-host/Dockerfile .
 
   publish:
     name: Publish GHCR images and Helm chart

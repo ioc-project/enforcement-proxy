@@ -1,8 +1,25 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { listAuditRecords, runContainment, runScenario } from './api'
+import { getAdapter, listAuditRecords, runContainment, runScenario } from './api'
 
 afterEach(() => {
   vi.unstubAllGlobals()
+})
+
+describe('getAdapter', () => {
+  it.each(['envoy', 'shadi'] as const)('reads the ready %s runtime from health', async (adapter) => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ ready: true, adapter })))
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(getAdapter()).resolves.toBe(adapter)
+    expect(fetchMock).toHaveBeenCalledWith('/healthz')
+  })
+  it.each([{ ready: true, adapter: 'future' }, { ready: false, adapter: 'shadi' }, {}])('keeps invalid health neutral: %j', async (health) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(health))))
+    await expect(getAdapter()).resolves.toBe('unknown')
+  })
+  it('keeps a failed health request neutral', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('Unavailable')))
+    await expect(getAdapter()).resolves.toBe('unknown')
+  })
 })
 
 describe('runScenario', () => {

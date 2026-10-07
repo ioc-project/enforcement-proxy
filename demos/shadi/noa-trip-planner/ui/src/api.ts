@@ -1,4 +1,16 @@
 export type AskInput = { question: string; thread_id: string };
+export type Adapter = 'envoy' | 'shadi' | 'unknown';
+export async function getAdapter(): Promise<Adapter> {
+  try {
+    const response = await fetch('/healthz');
+    if (!response.ok) return 'unknown';
+    const health = await response.json();
+    return health?.ready === true && (health.adapter === 'envoy' || health.adapter === 'shadi')
+      ? health.adapter : 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
 export type Result = {
   outcome: string;
   reason?: string;

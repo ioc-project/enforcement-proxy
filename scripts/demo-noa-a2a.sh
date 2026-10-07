@@ -1,5 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
+export ADAPTER="${ADAPTER:-shadi}"
+if [ "$ADAPTER" != shadi ]; then
+  echo 'NOA internal A2A supports ADAPTER=shadi only' >&2
+  exit 2
+fi
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cf="${DEMO_CFN_DEPLOYMENT_ROOT:-$root/../ioc-scale-cf-deployment}"
 export DEMO_CF_ENV_FILE="$cf/.env"
@@ -17,9 +22,13 @@ case "${1:-}" in
     compose run --rm config
     compose up -d --no-deps --force-recreate bridge moderator-host schedule-host slim
     compose up -d --no-deps --force-recreate noa
+    PYTHONPATH="$root/demos/shadi/noa-a2a" python3 -c 'from verify import ready; ready()'
+    ;;
+  test)
+    compose run --rm --no-deps --entrypoint /bin/sh noa -c 'uv pip install --python /app/bin/python pytest-asyncio && python -m pytest /sample/tests -q -p no:cacheprovider'
     ;;
   verify) python3 "$root/demos/shadi/noa-a2a/verify.py" ;;
   down) compose down ;;
   config) compose config --quiet; compose config --services ;;
-  *) echo 'expected build|up|verify|down|config' >&2; exit 2 ;;
+  *) echo 'expected build|up|test|verify|down|config' >&2; exit 2 ;;
 esac

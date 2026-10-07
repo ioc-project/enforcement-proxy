@@ -10,6 +10,35 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class DemoComposeTest(unittest.TestCase):
+    def test_envoy_sre_noa_select_only_http_path_and_keep_names(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory) / 'base.yaml'
+            base.write_text('services:\n' + ''.join(
+                f'  {name}:\n    image: fixture\n    healthcheck:\n      test: [CMD, "true"]\n'
+                for name in ('oxp-api', 'otel-collector', 'noa-trip-planner', 'ioc-scale-cfn-svc', 'ioc-scale-cf-mgmt-svc', 'ioc-scale-cf-cognition-engine', 'ioc-scale-cf-demo-ce')))
+            for demo, source, destination in [('agentbridge-sre', 'demo-triage-api', 'demo-remediation'),
+                                               ('noa-trip-planner', 'demo-noa-caller', 'demo-noa-adapter')]:
+                with self.subTest(demo=demo):
+                    root = ROOT / 'demos/shadi' / demo
+                    env = os.environ | dict(DEMO_PLATFORM='linux/arm64', DEMO_PROXY_ROOT=str(ROOT),
+                        DEMO_ROOT=str(root), DEMO_CREDENTIALS=directory, DEMO_AUDIT_DB_PASSWORD='fixture',
+                        GITHUB_TOKEN='fixture', COMPOSE_PROFILES='')
+                    result = subprocess.run(['docker', 'compose', '-f', str(base), '-f', str(root / 'compose.yaml'),
+                        '-f', str(ROOT / 'demos/shared/compose.envoy.yaml'), '-f', str(root / 'compose.envoy.yaml'),
+                        'config', '--format', 'json'], env=env, text=True, capture_output=True)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    services = json.loads(result.stdout)['services']
+                    self.assertNotIn('demo-agentbridge', services)
+                    self.assertEqual(services[source]['image'], 'ioc-demo-http-host:dev')
+                    self.assertEqual(services[destination]['image'], 'ioc-demo-http-host:dev')
+                    self.assertEqual(services[source]['environment']['ADAPTER'], 'envoy')
+                    self.assertEqual(services[source]['container_name'], 'ioc-scale-' + source)
+                    self.assertEqual(services[destination]['container_name'], 'ioc-scale-' + destination)
+                    self.assertEqual(services['demo-envoy']['container_name'], 'ioc-scale-demo-envoy')
+                    self.assertNotIn('default', services[source]['networks'])
+                    self.assertNotIn('demo-envoy-ingress', services[destination]['networks'])
+                    self.assertNotIn('demo-agentbridge', services[source]['depends_on'])
+
     def test_noa_a2a_demos_have_explicit_container_names(self):
         for demo in ('noa-a2a', 'noa-a2a-interop'):
             with self.subTest(demo=demo):
@@ -89,7 +118,7 @@ class DemoComposeTest(unittest.TestCase):
                         self.assertNotIn('DEMO_POLICY_URL', services[source]['environment'])
                         self.assertIsNone(services['demo-fake-ce'].get('command'))
                         self.assertFalse(services['noa-trip-planner'].get('ports'))
-                        self.assertEqual(runtime['environment']['AUDIT_CAPTURE_MAX_BYTES'], '65536')
+                        self.assertGreaterEqual(int(runtime['environment']['AUDIT_CAPTURE_MAX_BYTES']), 73728)
                     self.assertEqual([name for name in services[source].get('depends_on', {})
                                       if 'agentbridge' in name], ['demo-agentbridge'])
                     controller = services['controller']['build']

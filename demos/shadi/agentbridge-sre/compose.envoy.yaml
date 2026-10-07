@@ -1,0 +1,24 @@
+services:
+  demo-triage-api:
+    image: ioc-demo-http-host:dev
+    environment:
+      ADAPTER: envoy
+    networks: !override [demo-envoy-ingress]
+    depends_on: !override
+      demo-envoy: {condition: service_started}
+      demo-remediation: {condition: service_healthy}
+  demo-remediation:
+    image: ioc-demo-http-host:dev
+    environment:
+      ADAPTER: envoy
+    networks: !override
+      demo-envoy-upstream: {aliases: [remediation]}
+    depends_on: !override
+      demo-config: {condition: service_completed_successfully}
+  demo-remediation-sandbox:
+    # Keep the UI's endpoint/name, but explicitly report the sandbox probe as unavailable.
+    image: ioc-demo-http-host:dev
+    environment:
+      ADAPTER: envoy
+  demo-triage-ui:
+    networks: !override [default, demo-envoy-ingress, demo-envoy-upstream]

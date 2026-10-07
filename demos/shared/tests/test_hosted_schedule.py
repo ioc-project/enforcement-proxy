@@ -6,7 +6,7 @@ import httpx
 from opentelemetry.context import attach, detach
 from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
 
-MODULE = Path('/overlay/src/noa_trip_planner/a2a/hosted.py')
+MODULE = Path(__file__).resolve().parents[2] / 'shadi/noa-a2a/sample-overlay/src/noa_trip_planner/a2a/hosted.py'
 
 
 class Native:
@@ -20,6 +20,20 @@ class Native:
 
 
 class HostedScheduleTests(unittest.IsolatedAsyncioTestCase):
+    async def test_http_failure_is_typed_unavailability_without_native_fallback(self):
+        module = self.load()
+        native = Native()
+        client = httpx.AsyncClient(transport=httpx.MockTransport(lambda _: httpx.Response(503)), base_url='http://hosted')
+        messenger = module.HostedScheduleMessenger(native, client)
+        token = attach(TraceContextTextMapPropagator().extract({'traceparent': '00-11111111111111111111111111111111-2222222222222222-01'}))
+        try:
+            with self.assertRaisesRegex(RuntimeError, 'unavailable'):
+                await messenger.send('schedule_agent', 'morning')
+            self.assertEqual(native.requests, [])
+        finally:
+            detach(token)
+            await messenger.close()
+
     def load(self):
         spec = importlib.util.spec_from_file_location('hosted_schedule', MODULE)
         module = importlib.util.module_from_spec(spec)

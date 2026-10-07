@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/generate_docs.py -->
 
-Export snapshot: **2026-10-07T10:45:55Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-10-07T13:29:23Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Ready Work
@@ -37,7 +37,6 @@ This is local exported work state, not live remote state or runtime verification
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
-| `c3s` | Align PR 323 SHADi hooks with current main and AgentBridge SLIM flavour | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `s36` | Envoy/Kubernetes black-box activity publication | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 
 ## Blocked Work

@@ -9,6 +9,24 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 
 class BusinessAdaptersTests(unittest.TestCase):
+    def test_large_remediation_payload_does_not_overflow_stdio_response(self):
+        import remediation_worker
+        result = remediation_worker.execute(json.dumps({'trace_id': '1' * 32, 'message': '€' * 21000}))
+        self.assertLess(len(json.dumps({'ok': True, 'data': result}).encode()), 65536)
+        self.assertTrue(result.startswith('Remediation completed (simulation):'))
+
+    def test_multibyte_host_argument_is_not_inflated_before_transport(self):
+        import hosted_api
+        from types import SimpleNamespace
+        parent = '00-' + '1' * 32 + '-' + '2' * 16 + '-01'
+        result = SimpleNamespace(returncode=0, stderr='', stdout='{"event":"request.completed","response":"ok"}')
+        with patch.dict(hosted_api.os.environ, {'ADAPTER': 'shadi'}), patch.object(hosted_api.subprocess, 'run', return_value=result) as process:
+            status, _ = hosted_api.send('triage', 'remediation', '€' * 21000, parent)
+        self.assertEqual(status, 200)
+        argument = process.call_args.args[0][4]
+        self.assertLess(len(argument.encode()), 65536)
+        self.assertIn('€', argument)
+
     def test_unknown_sre_action_is_rejected_not_dispatched(self):
         import hosted_api
         self.assertEqual(hosted_api.action_message('allow'), 'restart the checkout deployment in staging')

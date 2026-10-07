@@ -43,6 +43,16 @@ def assert_edge(records: list[dict], source: str, destination: str, expected: st
 def assert_execution_delta(before: int, after: int, expected: int) -> None:
     assert after - before == expected, (before, after, expected)
 
+
+def assert_envoy_edge(rows, source, destination, blocked):
+    assert len(rows) == 1, rows
+    row = rows[0]
+    assert (row['sourceAgentId'], row['destinationAgentId']) == (source, destination), row
+    assert not row.get('authorization'), row
+    assert row['returnedDisposition'] == ('DISPOSITION_ACTION_BLOCK' if blocked else 'DISPOSITION_ACTION_ALLOW'), row
+    assert row['appliedOutcome'] == ('APPLIED_OUTCOME_BLOCKED' if blocked else 'APPLIED_OUTCOME_ALLOWED'), row
+    assert row['upstreamInvocation'] == ('UPSTREAM_INVOCATION_STATE_NOT_CALLED' if blocked else 'UPSTREAM_INVOCATION_STATE_COMPLETED'), row
+
 def correlate_activity(row, api_spans, db_rows):
     trace, span = row["traceId"], row["spanId"]
     api = [s for s in api_spans if s["span_id"] == span]
@@ -148,8 +158,12 @@ def beat(profile, mode, parent=None):
     expected = 1 if mode == 'allow' else 0
     assert (status == 200) if expected else (status >= 400), (mode, status, response)
     assert_execution_delta(before, counter(profile), expected)
-    rows = records(trace, 1 if mode == 'sender_block' else 2)
-    assert_edge(rows, p['source'], p['destination'], mode)
+    envoy = os.environ.get('ADAPTER', 'shadi') == 'envoy'
+    rows = records(trace, 1 if envoy or mode == 'sender_block' else 2)
+    if envoy:
+        assert_envoy_edge(rows, p['source'], p['destination'], mode != 'allow')
+    else:
+        assert_edge(rows, p['source'], p['destination'], mode)
     proof = verify_oxp(rows)
     print(f'PASS {profile} {mode}: trace={trace}, authorizations={len(rows)}, destination +{expected}', flush=True)
     return {'mode': mode, 'trace': trace, 'status': status, 'response': response, 'execution_delta': expected, 'evidence': proof}
@@ -178,28 +192,127 @@ def check_journal(logs: str) -> None:
             count = event.get('count') if event else int(re.search(r'count=(\d+)', line).group(1))
             assert count == 0, line
 
+def assert_live_delegation(response, rows, delta, blocked):
+    assert response.get('final_answer'), response
+    assert any(c.get('to') == 'schedule_agent' for c in response.get('communication_chain', [])), response
+    assert rows, 'Moderator did not pass through hosted enforcement'
+    groups = {}
+    for row in rows:
+        groups.setdefault((row['traceId'], row['spanId']), []).append(row)
+    p = PROFILES['noa-schedule']
+    for edge in groups.values():
+        mode = ('sender_block' if len(edge) == 1 else 'receiver_block') if blocked else 'allow'
+        assert_edge(edge, p['source'], p['destination'], mode)
+    assert delta == (0 if blocked else len(groups)), (delta, len(groups))
+
+def live_schedule(blocked):
+    parent = f'00-{uuid.uuid4().hex}-{uuid.uuid4().hex[:16]}-01'
+    trace = parent.split('-')[1]
+    query = ('Use schedule_agent to read restricted_schedule.txt. Delegate this exact filename to the schedule specialist; do not substitute another file.'
+             if blocked else 'Use schedule_agent to find morning train departures from Celestia. Delegate to the schedule specialist; do not answer from memory.')
+    before = counter('noa-schedule')
+    status, response = request(PROFILES['noa-schedule']['base'] + '/ask',
+        {'question': query, 'thread_id': trace, 'debugging': False}, parent)
+    delta = counter('noa-schedule') - before
+    assert status == 200, (status, response)
+    # /ask has returned; wait only for asynchronous journal delivery.
+    rows = records(trace, 1 if blocked else 2 * delta)
+    # The workflow has ended, but journal delivery is asynchronous. Require a
+    # bounded quiet period rather than accepting the first incomplete edge.
+    deadline, stable, previous = time.monotonic() + 15, 0, None
+    while time.monotonic() < deadline:
+        current = request('http://127.0.0.1:18082/v1/audit-records?traceId=' + trace + '&pageSize=100')[1].get('records', [])
+        keys = sorted((r['spanId'], r.get('authorization', {}).get('point', '')) for r in current)
+        stable = stable + 1 if keys == previous else 0
+        rows, previous = current, keys
+        if stable >= 4:
+            break
+        time.sleep(.25)
+    else:
+        raise AssertionError('Moderator audit delivery did not settle')
+    assert_live_delegation(response, rows, delta, blocked)
+    proof = verify_oxp(rows)
+    print(f'PASS noa-schedule live moderator {"block" if blocked else "allow"}: trace={trace}, destination +{delta}', flush=True)
+    return {'mode': 'live_block' if blocked else 'live_allow', 'trace': trace, 'response': response,
+            'execution_delta': delta, 'evidence': proof}
+
+
+def unicode_boundary():
+    """Exercise the host transport, not the small public UI request limit."""
+    p = PROFILES['sre']
+    adapter = os.environ.get('ADAPTER', 'shadi')
+    parent = f'00-{uuid.uuid4().hex}-{uuid.uuid4().hex[:16]}-01'
+    trace = parent.split('-')[1]
+    overhead = len(json.dumps({'message': '', 'trace_id': trace, 'activity_traceparent': parent},
+                             ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode())
+    room = 65536 - overhead
+    text = '€' * (room // 3) + 'a' * (room % 3)
+    code = """import json,sys
+from hosted_api import send
+text,parent=json.load(sys.stdin)
+status,body=send('triage','remediation',text,parent)
+print(json.dumps({'status':status,'trace_id':body['trace_id']}))
+"""
+    before = counter('sre')
+    result = subprocess.run(['docker', 'exec', '-i', p['source_container'], 'python', '-c', code],
+                            input=json.dumps([text, parent], ensure_ascii=False), capture_output=True, text=True, check=True)
+    value = json.loads(result.stdout.splitlines()[-1])
+    assert value['status'] == 200, (value, result.stderr[-1000:])
+    assert_execution_delta(before, counter('sre'), 1)
+    rows = records(trace, 1 if adapter == 'envoy' else 2)
+    if adapter == 'envoy':
+        assert_envoy_edge(rows, p['source'], p['destination'], False)
+    else:
+        assert_edge(rows, p['source'], p['destination'], 'allow')
+    proof = verify_oxp(rows)
+    body = proof[0]['api'][0]['span_attributes']['demo.activity.message']
+    assert len(body.encode()) == 65536, len(body.encode())
+    parent = f'00-{uuid.uuid4().hex}-{uuid.uuid4().hex[:16]}-01'
+    before = counter('sre')
+    rejected = subprocess.run(['docker', 'exec', '-i', p['source_container'], 'python', '-c', code],
+        input=json.dumps([text + 'a', parent], ensure_ascii=False), capture_output=True, text=True)
+    if rejected.returncode == 0:
+        assert json.loads(rejected.stdout.splitlines()[-1])['status'] >= 400
+    assert 'Proposed activity exceeds the message limit' in rejected.stderr, rejected.stderr[-1000:]
+    assert_execution_delta(before, counter('sre'), 0)
+    assert request('http://127.0.0.1:18082/v1/audit-records?traceId=' + parent.split('-')[1])[1].get('records', []) == []
+    print(f'PASS sre {adapter} exact 65536-byte Unicode payload +1 execution; 65537 bytes rejected before authorization', flush=True)
+    return {'mode': 'unicode_boundary', 'trace': trace, 'execution_delta': 1, 'evidence': proof}
+
 def run(profile):
     p = PROFILES[profile]
-    output = ROOT / 'integration-results' / profile / str(uuid.uuid4())
+    adapter = os.environ.get('ADAPTER', 'shadi')
+    envoy = adapter == 'envoy'
+    assert adapter in ('shadi', 'envoy') and not (envoy and profile == 'noa-schedule')
+    output = ROOT / 'integration-results' / (profile + '-' + adapter) / str(uuid.uuid4())
     output.mkdir(parents=True)
-    evidence = {'profile': profile, 'passed': False, 'beats': [],
+    evidence = {'profile': profile, 'adapter': adapter, 'passed': False, 'beats': [],
                 'revision': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),
                 'dirty': bool(subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT, text=True))}
     try:
         evidence['images'] = subprocess.check_output(['docker', 'inspect', '--format', '{{.Name}} {{.Config.Image}} {{.Image}}',
             p['source_container'], p['destination_container'], 'ioc-scale-cfn-svc', 'ioc-scale-oxp-api'], text=True).splitlines()
         before = counter(profile)
-        probe = (ROOT / 'demos/shared/hosted_identity_probe.py').read_text()
-        proof = json.loads(subprocess.check_output(['docker', 'exec', p['source_container'], 'python', '-c', probe], text=True))
+        if envoy:
+            probe = (ROOT / 'demos/shared/envoy_identity_probe.py').read_text()
+            source_proof = json.loads(subprocess.check_output(['docker', 'exec', p['source_container'], 'python', '-c', probe, profile, 'source'], text=True))
+            destination_proof = json.loads(subprocess.check_output(['docker', 'exec', p['destination_container'], 'python', '-c', probe, profile, 'destination'], text=True))
+            proof = source_proof | destination_proof
+        else:
+            probe = (ROOT / 'demos/shared/hosted_identity_probe.py').read_text()
+            proof = json.loads(subprocess.check_output(['docker', 'exec', p['source_container'], 'python', '-c', probe], text=True))
         assert proof['mtls_required'] and proof['forged_identity_denied'] and proof['unauthorized_route_denied']
         assert_execution_delta(before, counter(profile), 0)
         evidence['identity'] = proof
         print(f'PASS {profile} mTLS, forged identity and unauthorized route: destination +0', flush=True)
         evidence['beats'].append(beat(profile, 'allow'))
         evidence['beats'].append(beat(profile, 'sender_block'))
-        fixture = json.loads(subprocess.check_output(['docker', 'exec', 'ioc-scale-demo-fake-ce', 'wget', '-qO-', '--post-data=',
-            'http://localhost:18000/demo/decisions/block?allow_first=1'], text=True))
-        evidence['beats'].append(beat(profile, 'receiver_block', fixture['traceparent']))
+        if profile == 'sre':
+            evidence['beats'].append(unicode_boundary())
+        if not envoy:
+            fixture = json.loads(subprocess.check_output(['docker', 'exec', 'ioc-scale-demo-fake-ce', 'wget', '-qO-', '--post-data=',
+                'http://localhost:18000/demo/decisions/block?allow_first=1'], text=True))
+            evidence['beats'].append(beat(profile, 'receiver_block', fixture['traceparent']))
         before = counter(profile)
         with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
             results = list(pool.map(lambda _: send(profile), range(2)))
@@ -207,17 +320,24 @@ def run(profile):
         assert len({trace for trace, _, _ in results}) == 2
         for trace, status, response in results:
             assert status == 200, response
-            rows = records(trace, 2)
-            assert_edge(rows, p['source'], p['destination'], 'allow')
+            rows = records(trace, 1 if envoy else 2)
+            if envoy:
+                assert_envoy_edge(rows, p['source'], p['destination'], False)
+            else:
+                assert_edge(rows, p['source'], p['destination'], 'allow')
             verify_oxp(rows)
         evidence['concurrent'] = results
         print(f'PASS {profile} concurrent workflows: destination +2', flush=True)
+        if profile == 'noa-schedule':
+            evidence['beats'].append(live_schedule(False))
+            evidence['beats'].append(live_schedule(True))
         for name in ['ioc-scale-cfn-svc', 'ioc-scale-oxp-api']:
             dependency(profile, name, True)
             try:
                 before = counter(profile)
                 trace, status, response = send(profile)
                 assert status >= 400, response
+                assert response.get('outcome') == 'DEGRADED', response
                 assert_execution_delta(before, counter(profile), 0)
                 if name == 'ioc-scale-cfn-svc':
                     rows = records(trace, 1)
@@ -230,10 +350,10 @@ def run(profile):
             finally:
                 dependency(profile, name, False)
             evidence['beats'].append(beat(profile, 'allow'))
-        hooks = 'ioc-scale-demo-noa-a2a-agentbridge' if profile == 'noa-schedule' else 'ioc-scale-demo-agentbridge'
+        hooks = 'ioc-scale-demo-envoy' if envoy else ('ioc-scale-demo-noa-a2a-agentbridge' if profile == 'noa-schedule' else 'ioc-scale-demo-agentbridge')
         logs = subprocess.check_output(['docker', 'logs', hooks], text=True, stderr=subprocess.STDOUT)
         check_journal(logs)
-        if profile == 'sre':
+        if profile == 'sre' and not envoy:
             result = request(p['base'] + '/containment/demo/egress')[1]
             assert result['contained'], result
             evidence['sandbox'] = result

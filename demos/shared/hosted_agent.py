@@ -3,8 +3,94 @@ import json
 import os
 from pathlib import Path
 import sys
+import time
 
 import httpx
+
+
+class DeadlineStream(httpx.SyncByteStream):
+    """Check each underlying read, including partial iterator chunks."""
+
+    def __init__(self, stream, deadline, request):
+        self.stream, self.deadline, self.request = stream, deadline, request
+
+    def check_deadline(self):
+        if time.monotonic() >= self.deadline:
+            raise httpx.ReadTimeout('NOA response deadline exceeded', request=self.request)
+
+    def __iter__(self):
+        chunks = iter(self.stream)
+        while True:
+            self.check_deadline()
+            try:
+                chunk = next(chunks)
+            except StopIteration:
+                self.check_deadline()
+                return
+            self.check_deadline()
+            yield chunk
+
+    def close(self):
+        self.stream.close()
+
+
+def request_json(client: httpx.Client, url: str, payload: dict) -> dict:
+    """Cap the uncompressed body at 1MiB and check a monotonic deadline.
+
+    Sync HTTPX cannot interrupt an in-flight read through its public API.
+    Its fixed idle-read timeout is min(budget, 1s), so body reads can exceed
+    the overall deadline by at most that grace. This is not a hard deadline
+    for trickling response headers or custom transports ignoring timeouts.
+    """
+    budget = client.timeout.read
+    if budget is None:
+        budget = 150.0
+    deadline = time.monotonic() + budget
+    timeout = httpx.Timeout(**{
+        name: min(value, budget) if value is not None else budget
+        for name, value in client.timeout.as_dict().items()
+    })
+    # A real planner may spend most of its budget computing before headers.
+    # Do not apply the short body-idle grace while it is still working.
+    with client.stream('POST', url, json=payload, timeout=timeout,
+                       headers={'Accept-Encoding': 'identity'}) as response:
+        response.raise_for_status()
+        if response.headers.get('content-encoding', 'identity').strip().lower() != 'identity':
+            raise ValueError('NOA response uses unsupported content encoding')
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise httpx.ReadTimeout('NOA response deadline exceeded', request=response.request)
+        # httpcore captures this value at the FIRST body read, before its loop.
+        # Setting it here works; mutating it between chunks would not.
+        response.request.extensions['timeout']['read'] = min(remaining, 1.0)
+        body = bytearray()
+        if response.is_stream_consumed:
+            # Some injected transports supply a response already in memory.
+            if len(response.content) > 1048576:
+                raise ValueError('NOA response exceeds the limit')
+            chunks = response.iter_bytes(chunk_size=16384)
+        else:
+            response.stream = DeadlineStream(response.stream, deadline, response.request)
+            chunks = response.iter_raw(chunk_size=16384)
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise httpx.ReadTimeout('NOA response deadline exceeded', request=response.request)
+            try:
+                chunk = next(chunks)
+            except StopIteration:
+                if time.monotonic() >= deadline:
+                    raise httpx.ReadTimeout('NOA response deadline exceeded', request=response.request)
+                break
+            if time.monotonic() >= deadline:
+                raise httpx.ReadTimeout('NOA response deadline exceeded', request=response.request)
+            if len(body) + len(chunk) > 1048576:
+                raise ValueError('NOA response exceeds the limit')
+            body.extend(chunk)
+        result = json.loads(body)
+        if not isinstance(result, dict):
+            raise ValueError('NOA response must be an object')
+        return result
 
 
 def record_execution(path: Path, trace: str) -> dict:
@@ -32,15 +118,8 @@ class Planner:
 
     def ask(self, question: str, thread_id: str, trace: str) -> dict:
         record_execution(self.counter, trace)
-        response = self.client.post(self.url + '/ask', json={
+        return request_json(self.client, self.url + '/ask', {
             'question': question, 'thread_id': thread_id, 'debugging': False})
-        response.raise_for_status()
-        if len(response.content) > 1048576:
-            raise ValueError('NOA response exceeds the limit')
-        result = response.json()
-        if not isinstance(result, dict):
-            raise ValueError('NOA response must be an object')
-        return result
 
 
 if __name__ == '__main__':
@@ -54,10 +133,8 @@ if __name__ == '__main__':
         message = envelope['message']
         if schedule:
             # Count real schedule execution in NOA, not the authorization or callback attempt here.
-            response = client.post('http://schedule/execute', json={
+            return request_json(client, 'http://schedule/execute', {
                 'task': message['question'], 'traceparent': envelope['activity_traceparent']})
-            response.raise_for_status()
-            return response.json()
         return planner.ask(message['question'], message['thread_id'], envelope['trace_id'])
     try:
         serve(execute)

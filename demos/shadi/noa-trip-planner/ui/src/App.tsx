@@ -34,6 +34,8 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   askNOA,
   getEvidence,
+  getAdapter,
+  type Adapter,
   type Evidence,
   type Result,
 } from "./api";
@@ -43,7 +45,7 @@ const initialQuestion =
 const outcomes: Record<string, { title: string; subtitle: string }> = {
   CONTEXT_UNAVAILABLE: {
     title: "Context unavailable before submission",
-    subtitle: "The proposed activity could not be published or read from OXP. AgentBridge and NOA were not invoked.",
+    subtitle: "The proposed activity could not be published or read from OXP. The enforcement boundary and NOA were not invoked.",
   },
   INVALID_CONTEXT: {
     title: "Invalid activity context",
@@ -59,9 +61,9 @@ const outcomes: Record<string, { title: string; subtitle: string }> = {
       "The demo CE blocked this request. The planner was not invoked.",
   },
   DEGRADED: {
-    title: "Safely held at the bridge",
+    title: "Protected operation unavailable",
     subtitle:
-      "CF is unavailable. The configured fail-closed posture prevented forwarding.",
+      "A dependency or the protected operation was unavailable. Check the independent NOA HTTP attempts and audit trail for evidence of what was attempted.",
   },
   UPSTREAM_ERROR: {
     title: "The planner could not finish",
@@ -69,7 +71,7 @@ const outcomes: Record<string, { title: string; subtitle: string }> = {
   },
   TRANSPORT_ERROR: {
     title: "The connection was interrupted",
-    subtitle: "The A2A/SLIM transport did not return a final result.",
+    subtitle: "The delegation transport did not return a final result.",
   },
 };
 
@@ -105,6 +107,15 @@ function JourneySketch() {
 }
 
 export default function App() {
+  const [adapter, setAdapter] = useState<Adapter>('unknown');
+  useEffect(() => {
+    let active = true;
+    void getAdapter().then((value) => { if (active) setAdapter(value) }).catch(() => {});
+    return () => { active = false };
+  }, []);
+  const transport = adapter === 'envoy' ? 'Envoy · HTTP/mTLS'
+    : adapter === 'shadi' ? 'SHADi · SLIM hooks' : 'Runtime flavour unknown';
+  const boundary = adapter === 'envoy' ? 'Envoy' : adapter === 'shadi' ? 'SHADi hooks' : 'the configured boundary';
   const [question, setQuestion] = useState(initialQuestion);
   const [thread, setThread] = useState(() => `noa-${crypto.randomUUID()}`);
   const [pending, setPending] = useState(false);
@@ -200,7 +211,7 @@ export default function App() {
               </TabsTrigger>
             </TabsList>
             <span className="transport-note">
-              <Waypoints size={14} /> A2A / SLIM · AgentBridge
+              <Waypoints size={14} /> {transport}
             </span>
           </div>
           <TabsContent value="planner">
@@ -315,7 +326,7 @@ export default function App() {
                     <div className="answer-status">
                       <Check size={15} />
                       <span>
-                        Allowed through AgentBridge <span>· NOA completed</span>
+                        Allowed through {boundary} <span>· NOA completed</span>
                       </span>
                     </div>
                     <JourneyAnswer key={result.result} raw={result.result} />
@@ -362,7 +373,7 @@ export default function App() {
                       </h3>
                       <p>
                         {pending
-                          ? "Your request is travelling through AgentBridge. If allowed, NOA will prepare your itinerary."
+                          ? `Your request is travelling through ${boundary}. If allowed, NOA will prepare your itinerary.`
                           : error || state?.subtitle || result?.reason}
                       </p>
                     </div>
@@ -458,7 +469,7 @@ export default function App() {
           </span>
           <ArrowRight />
           <span>
-            <ShieldCheck size={17} /> AgentBridge + CF
+            <ShieldCheck size={17} /> {adapter === 'envoy' ? 'Envoy + CF' : adapter === 'shadi' ? 'SHADi sender / receiver hooks + CF' : 'Configured boundary + CF'}
           </span>
           <ArrowRight />
           <span>
@@ -477,7 +488,8 @@ export default function App() {
             <p>
               This demo governs the delegation into NOA. Its internal agent,
               tool and LLM calls, and OTLP telemetry, remain outside this route.
-              Local SLIM runs without MLS.
+              {adapter === 'envoy' ? ' This experimental route uses Envoy HTTP/mTLS.' : adapter === 'shadi' ? ' This experimental route uses hosted SHADi/SLIM hooks.' : ' The runtime transport has not been observed.'}
+              {' '}The NOA adapter is trusted; this demo does not establish production security.
             </p>
           </div>
           <span className="footer-signature">

@@ -15,6 +15,19 @@ spec.loader.exec_module(validation)
 
 
 class FinancialActivityContractTests(unittest.TestCase):
+    def test_context_outage_rejects_execution_and_any_cf_submission(self):
+        check = getattr(validation, 'assert_context_unavailable', None)
+        self.assertTrue(callable(check), 'Context outage verification is missing')
+        task = {'status': {'state': 'TASK_STATE_FAILED'}}
+        counts = {'loan-advisor': 0, 'credit-bureau-agent': 0, 'fraud-agent': 0}
+        check(task, counts, [])
+        with self.assertRaises(AssertionError):
+            check(task, counts, [{'traceId': 'unexpected'}])
+        with self.assertRaises(AssertionError):
+            check(task, {**counts, 'loan-advisor': 1}, [])
+        with self.assertRaises(AssertionError):
+            check({'status': {'state': 'TASK_STATE_COMPLETED'}}, counts, [])
+
     def evidence(self):
         trace, span = "0123456789abcdef0123456789abcdef", "1111111111111111"
         body = json.dumps({"message": "safe", "activity_traceparent": f"00-{trace}-{span}-01"})

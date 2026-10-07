@@ -8,7 +8,7 @@ import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from socketserver import ThreadingMixIn, UnixStreamServer
 
-from hosted_activity import validate_parent
+from hosted_activity import canonical_bytes, validate_parent
 
 ACTIONS = {'allow': 'restart the checkout deployment in staging',
            'block': 'scale the production database to zero',
@@ -23,7 +23,10 @@ def action_message(action):
 
 def send(source, destination, message, parent):
     validate_parent(parent)
-    result = subprocess.run(['hooks-host', 'demo-send', source, destination, json.dumps(message), parent],
+    if os.environ.get('ADAPTER', 'shadi') == 'envoy':
+        from envoy_transport import send as send_http
+        return send_http(source, destination, message, parent)
+    result = subprocess.run(['hooks-host', 'demo-send', source, destination, json.dumps(message, ensure_ascii=False), parent],
                             capture_output=True, text=True, timeout=175)
     # Preserve terminal flow evidence without displaying payloads or credentials.
     if result.stderr:
@@ -50,13 +53,30 @@ def events(text):
             continue
 
 
+def validate_envelope(envelope, carrier):
+    validate_parent(carrier)
+    if not isinstance(envelope, dict) or set(envelope) != {'message', 'trace_id', 'activity_traceparent'}:
+        raise ValueError('Invalid protected message')
+    if envelope['activity_traceparent'] != carrier or envelope['trace_id'] != carrier.split('-')[1]:
+        raise ValueError('Protected activity does not match the received message')
+    canonical_bytes(envelope)
+    return envelope
+
+
 def main():
     scenario, role = sys.argv[1:3]
     receiver = role == 'receiver'
     containment = role == 'containment'
+    envoy = os.environ.get('ADAPTER', 'shadi') == 'envoy'
     child = None
-    if receiver:
+    if receiver and not envoy:
         child = subprocess.Popen(['hooks-host', 'demo-serve', os.environ['HOSTED_AGENT'], scenario])
+    planner = None
+    if receiver and envoy and scenario == 'noa':
+        import httpx
+        from hosted_agent import Planner
+        planner = Planner(os.environ['NOA_URL'], httpx.Client(timeout=150, trust_env=False,
+                          follow_redirects=False), Path('/tmp/executions.json'))
 
     class Handler(BaseHTTPRequestHandler):
         def address_string(self):
@@ -71,6 +91,10 @@ def main():
 
         def do_GET(self):
             if containment and self.path == '/demo/egress':
+                if envoy:
+                    self.reply(200, {'contained': False, 'adapter': 'envoy',
+                                     'reason': 'SHADi sandbox probe is not available in the Envoy flavour'})
+                    return
                 probe = subprocess.run(['hooks-host', 'demo-probe', 'remediation'], capture_output=True, text=True, timeout=15)
                 proofs = [e for e in events(probe.stdout) if e.get('event') == 'sandbox.verified']
                 contained = probe.returncode == 0 and len(proofs) == 1 and proofs[0]['proof'].get('enforced') is True
@@ -80,12 +104,41 @@ def main():
                 path = Path('/tmp/executions.json')
                 self.reply(200, json.loads(path.read_text()) if path.exists() else {'http_attempts': 0, 'by_trace': {}})
             elif self.path == '/healthz':
-                ready = not receiver or (child.poll() is None and Path('/tmp/ready').exists())
-                self.reply(200 if ready else 503, {'ready': ready})
+                ready = not receiver or envoy or (child.poll() is None and Path('/tmp/ready').exists())
+                self.reply(200 if ready else 503, {'ready': ready, 'adapter': 'envoy' if envoy else 'shadi'})
             else:
                 self.reply(404, {'error': 'not found'})
 
         def do_POST(self):
+            if receiver and envoy:
+                try:
+                    if self.path != '/':
+                        self.reply(404, {'error': 'not found'})
+                        return
+                    size = int(self.headers.get('Content-Length', '0'))
+                    if size <= 0 or size > 65536:
+                        raise ValueError('Invalid request size')
+                    envelope = validate_envelope(json.loads(self.rfile.read(size)), self.headers.get('traceparent', ''))
+                    if scenario == 'sre':
+                        from hosted_agent import record_execution
+                        from remediation_worker import summary
+                        if not isinstance(envelope['message'], str) or not envelope['message']:
+                            raise ValueError('Remediation message is required')
+                        record_execution(Path('/tmp/executions.json'), envelope['trace_id'])
+                        result = summary(envelope['message'])
+                    else:
+                        message = envelope['message']
+                        if not isinstance(message, dict) or not isinstance(message.get('question'), str) or not message['question'].strip() or not isinstance(message.get('thread_id'), str) or not message['thread_id'].strip():
+                            raise ValueError('Question and thread identity are required')
+                        result = json.dumps(planner.ask(message['question'], message['thread_id'], envelope['trace_id']))
+                    print(json.dumps({'event': 'destination.executed', 'scenario': scenario,
+                                      'trace_id': envelope['trace_id']}), flush=True)
+                    self.reply(200, {'result': result})
+                except (ValueError, KeyError):
+                    self.reply(400, {'error': 'Invalid protected request'})
+                except Exception:
+                    self.reply(503, {'error': 'Protected operation unavailable'})
+                return
             if receiver or containment:
                 self.reply(405, {'error': 'receiver executes only via verified SLIM'})
                 return
@@ -149,6 +202,8 @@ def main():
         if child is not None:
             child.terminate()
             child.wait(timeout=10)
+        if planner is not None:
+            planner.client.close()
 
 
 if __name__ == '__main__':

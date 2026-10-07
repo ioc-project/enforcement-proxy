@@ -9,6 +9,48 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 
 class HostedEvidenceTests(unittest.TestCase):
+    def test_live_delegation_counts_every_allowed_edge_exactly_once(self):
+        import hosted_verify
+        response = {'final_answer': 'departures', 'communication_chain': [{'to': 'schedule_agent'}]}
+        rows = []
+        for sid in ('2' * 16, '3' * 16):
+            for point in ('sender', 'receiver'):
+                rows.append({'sourceAgentId': 'acme/noa-a2a/moderator', 'destinationAgentId': 'noa-schedule-agent',
+                    'traceId': '1' * 32, 'spanId': sid, 'authorization': {'point': point, 'messageId': sid},
+                    'returnedDisposition': 'DISPOSITION_ACTION_ALLOW'})
+        hosted_verify.assert_live_delegation(response, rows, 2, False)
+        for wrong in (1, 3):
+            with self.assertRaises(AssertionError):
+                hosted_verify.assert_live_delegation(response, rows, wrong, False)
+
+    def test_envoy_allow_cannot_pass_without_completed_upstream_or_with_hook_records(self):
+        import hosted_verify
+        check = getattr(hosted_verify, 'assert_envoy_edge', None)
+        self.assertTrue(callable(check), 'Envoy qualifier is missing')
+        row = {'sourceAgentId': 'src', 'destinationAgentId': 'dst',
+               'returnedDisposition': 'DISPOSITION_ACTION_ALLOW',
+               'appliedOutcome': 'APPLIED_OUTCOME_ALLOWED', 'upstreamInvocation': 'UPSTREAM_INVOCATION_STATE_COMPLETED'}
+        check([row], 'src', 'dst', False)
+        for changed in ({'authorization': {'point': 'sender'}}, {'upstreamInvocation': 'UPSTREAM_INVOCATION_STATE_UNSPECIFIED'}):
+            with self.assertRaises(AssertionError):
+                check([row | changed], 'src', 'dst', False)
+
+    def test_live_delegation_cannot_pass_without_schedule_or_with_execution_on_block(self):
+        import hosted_verify
+        check = getattr(hosted_verify, 'assert_live_delegation', None)
+        self.assertTrue(callable(check), 'Live moderator verification is missing')
+        response = {'final_answer': 'denied', 'communication_chain': [{'to': 'schedule_agent'}]}
+        sender = {'sourceAgentId': 'acme/noa-a2a/moderator', 'destinationAgentId': 'noa-schedule-agent',
+                  'traceId': '1' * 32, 'spanId': '2' * 16, 'authorization': {'point': 'sender', 'messageId': 'm'},
+                  'returnedDisposition': 'DISPOSITION_ACTION_BLOCK'}
+        check(response, [sender], 0, True)
+        with self.assertRaises(AssertionError):
+            check(response, [sender], 1, True)
+        with self.assertRaises(AssertionError):
+            check({'final_answer': 'from memory', 'communication_chain': []}, [sender], 0, True)
+        with self.assertRaises(AssertionError):
+            check(response, [], 0, True)
+
     def test_running_oxp_is_not_ready_until_http_responds(self):
         import hosted_verify
         with patch.object(hosted_verify.subprocess, 'run'), \

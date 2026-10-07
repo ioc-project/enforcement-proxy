@@ -1,0 +1,5 @@
+FROM ioc-financial-http-agent:dev
+ENV PYTHONPATH=/agent
+COPY demos/shared/hosted_api.py demos/shared/hosted_agent.py demos/shared/hosted_setup.py demos/shared/hosted_config.py demos/shared/envoy_transport.py demos/shared/remediation_worker.py /agent/
+COPY demos/shadi/financial-assistant/setup.py /agent/financial_setup.py
+ENTRYPOINT []

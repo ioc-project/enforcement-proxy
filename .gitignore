@@ -21,3 +21,7 @@ deployments/compose/enforcement-proxy-runtime/sidecar-spec.yaml
 /integration-results/
 /demos/shadi/noa-a2a-interop/result.json
 /.local/
+
+# Local planning and execution notes.
+/docs/superpowers/
+/.superpowers/

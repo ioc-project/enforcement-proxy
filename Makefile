@@ -106,7 +106,7 @@ demo-noa-a2a-up:
 demo-noa-a2a-down:
 	bash scripts/demo-noa-a2a.sh down
 demo-noa-a2a-test:
-	docker compose -f demos/shadi/noa-a2a/compose.yaml run --rm --no-deps --entrypoint /bin/sh noa -c 'uv pip install --python /app/bin/python pytest-asyncio && python -m pytest /sample/tests -q'
+	bash scripts/demo-noa-a2a.sh test
 demo-noa-a2a-qualify:
 	python3 demos/shadi/noa-a2a/verify.py
 demo-noa-a2a-fail-closed:

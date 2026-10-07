@@ -13,6 +13,18 @@ from pathlib import Path
 
 
 class DevCommandsTest(unittest.TestCase):
+    def test_noa_internal_profile_rejects_envoy_instead_of_silently_using_shadi(self):
+        root = Path(__file__).parents[1]
+        with tempfile.TemporaryDirectory() as directory:
+            fixture = Path(directory)
+            (fixture / '.env').write_text('')
+            result = subprocess.run(['bash', str(root / 'scripts/demo-noa-a2a.sh'), 'config'],
+                env=os.environ | {'ADAPTER': 'envoy', 'DEMO_CFN_DEPLOYMENT_ROOT': directory,
+                                  'NOA_A2A_SAMPLE_ROOT': directory, 'DEMO_CREDENTIALS': directory},
+                capture_output=True, text=True)
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn('supports ADAPTER=shadi only', result.stderr)
+
     def test_hosted_sre_initializes_oxp_before_enforcement_without_build(self):
         root = Path(__file__).parents[1]
         with tempfile.TemporaryDirectory() as directory:
@@ -35,14 +47,21 @@ class DevCommandsTest(unittest.TestCase):
                 'DEMO_CFN_DEPLOYMENT_ROOT': str(deployment), 'DEMO_CFN_SOURCE_ROOT': str(source),
                 'DEMO_ENV_FILE': str(demo_env), 'DEMO_CREDENTIALS': str(fixture / 'credentials'),
                 'DEMO_SKIP_BUILD': 'true', 'DEMO_DOCKER_LOG': str(log)}
-            result = subprocess.run(['bash', str(root / 'scripts/demo.sh'), 'sre', 'up'], env=env, capture_output=True, text=True)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            calls = log.read_text().splitlines()
-            self.assertFalse(any(call.startswith('build ') for call in calls))
-            init = next(i for i, call in enumerate(calls) if call.endswith('run --rm oxp-clickhouse-init'))
-            hooks = next(i for i, call in enumerate(calls) if call.endswith('up -d --no-deps --force-recreate demo-agentbridge'))
-            self.assertLess(init, hooks)
-            self.assertFalse(any('down -v' in call for call in calls))
+            for adapter, service in [('shadi', 'demo-agentbridge'), ('envoy', 'demo-envoy')]:
+                with self.subTest(adapter=adapter):
+                    log.write_text('')
+                    result = subprocess.run(['bash', str(root / 'scripts/demo.sh'), 'sre', 'up'],
+                        env=env | {'ADAPTER': adapter}, capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    calls = log.read_text().splitlines()
+                    self.assertFalse(any(call.startswith('build ') for call in calls))
+                    init = next(i for i, call in enumerate(calls) if call.endswith('run --rm oxp-clickhouse-init'))
+                    start = next(i for i, call in enumerate(calls) if call.endswith('up -d --no-deps --remove-orphans --force-recreate ' + service))
+                    self.assertLess(init, start)
+                    self.assertTrue(all('compose.' + adapter + '.yaml' in call for call in calls if call.startswith('compose ')))
+                    self.assertFalse(any('down -v' in call for call in calls))
+                    if adapter == 'envoy':
+                        self.assertFalse(any(call.endswith('demo-agentbridge') for call in calls))
 
     def test_financial_initializes_oxp_before_starting_enforcement(self):
         root = Path(__file__).parents[1]
@@ -368,7 +387,6 @@ class DevCommandsTest(unittest.TestCase):
             self.assertIn(f"{target}:", makefile)
         self.assertIn("cf-stop) compose stop ioc-scale-cfn-svc", script)
         self.assertIn("compose up -d --wait --no-deps ioc-scale-cfn-svc", script)
-        self.assertIn("compose restart demo-agentbridge", script)
         self.assertIn("TRUNCATE TABLE audit_records", script)
 
     def test_sre_cf_start_reconnects_agentbridge_after_cfn_is_healthy(self):

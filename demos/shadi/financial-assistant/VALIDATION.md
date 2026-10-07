@@ -1,5 +1,9 @@
 # Local validation
 
+The latest cross-demo qualification is recorded in
+[Shared demo validation](../../shared/VALIDATION.md). Older runs below are
+historical evidence, not verification of subsequent changes.
+
 ## Main alignment: 2026-10-07
 
 PR head `9c4c3383610f08c6166715d744e230657fc26b26` aligned locally with main
@@ -45,8 +49,8 @@ ClickHouse schema initialization and missing explicit demo-image platforms.
 The verifier now parses SHADi's actual verified L9 TaskEnvelope display before
 comparing its JSON payload. Explicit main-style `container_name` values are
 preserved; new services use the same `ioc-scale-demo-*` convention. Launcher,
-Compose and Financial evidence regression suites passed 42 tests. SRE/NOA live
-qualification has not yet been rerun for this alignment.
+Compose and Financial evidence regression suites passed 42 tests at this stage.
+Subsequent SRE/NOA live qualification is recorded in the shared validation report.
 The Explorer retains its pre-existing, non-failing bundle-size warning.
 
 CI now builds/tests this pinned SHADi host and Python activity flow separately;
@@ -139,7 +143,8 @@ working CF deployment and access to its images, as described in the README.
 ## Limits
 
 This is authorization evidence, not agent-execution or response telemetry.
-The CE makes deterministic metadata decisions, not content decisions. MCP/LLM
+The current demo CE reads proposed activity content from OXP and applies
+deterministic fixture rules; it is not a semantic or production CE. MCP/LLM
 traffic is functional but unmediated. Journal delivery remains best effort; zero
 missing records in these tests does not establish losslessness. SHADi hooks are
 an unmerged experimental dependency, and its native transport emits a warning

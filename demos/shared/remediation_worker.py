@@ -2,7 +2,12 @@
 import json
 from pathlib import Path
 
-from sandbox_stdio import serve
+
+def summary(message):
+    # Stdio framing is capped at 64 KiB. Echo only a bounded human-readable
+    # summary; the full proposed/received message remains in OXP and audit.
+    preview = message[:256] + ('…' if len(message) > 256 else '')
+    return f'Remediation completed (simulation): {preview}'
 
 
 def execute(prompt):
@@ -13,8 +18,9 @@ def execute(prompt):
     counts['http_attempts'] += 1
     counts['by_trace'][trace] = counts['by_trace'].get(trace, 0) + 1
     path.write_text(json.dumps(counts))
-    return f"Remediation completed (simulation): {envelope['message']}"
+    return summary(envelope['message'])
 
 
 if __name__ == '__main__':
+    from sandbox_stdio import serve
     serve(execute)

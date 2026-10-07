@@ -197,6 +197,30 @@ def verify_outage():
     finally:
         compose("up", "-d", "--no-deps", "--wait", "ioc-scale-cfn-svc")
 
+def assert_context_unavailable(task, counts, rows):
+    assert task['status']['state'] in ('TASK_STATE_FAILED', 'TASK_STATE_REJECTED', 4, 7), task
+    assert counts == dict.fromkeys(AGENTS, 0), counts
+    assert rows == [], 'Context failure must precede CF submission'
+
+def verify_context_outage():
+    compose('stop', 'oxp-api')
+    try:
+        trace, task = send()
+        rows = http(url('controller', 8082) + '/v1/audit-records?traceId=' + trace).get('records', [])
+        assert_context_unavailable(task, executions(trace), rows)
+        print(f'PASS OXP outage: trace={trace}, submissions=0, executions=0', flush=True)
+    finally:
+        compose('up', '-d', '--no-deps', 'oxp-api')
+        endpoint = url('oxp-api', 8000) + '/api/v1/sessions/' + '1' * 32 + '/spans?limit=1'
+        for _ in range(60):
+            try:
+                http(endpoint)
+                break
+            except (OSError, ValueError):
+                time.sleep(1)
+        else:
+            raise AssertionError('OXP API did not recover')
+
 
 def verify_sandbox():
     for agent in AGENTS:
@@ -248,4 +272,6 @@ if __name__ == "__main__":
         for result in results:
             verify_allow(result)
         verify_outage()
+        verify_context_outage()
+        verify_allow(send())
         print(f"PASS {ADAPTER}: shared CF, PostgreSQL audit, correlation, denial, concurrency and isolation")

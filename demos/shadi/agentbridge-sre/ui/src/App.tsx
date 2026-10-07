@@ -5,7 +5,7 @@ import {
   X, Zap,
 } from 'lucide-react'
 import { Toaster, toast } from 'sonner'
-import { listAuditRecords, runScenario } from './api'
+import { getAdapter, listAuditRecords, runScenario, type Adapter } from './api'
 import type { ActionResult, AuditRecord, Scenario } from './types'
 
 const scenarios = [
@@ -50,26 +50,30 @@ const scenarios = [
     code: 'SCN-04',
     tone: 'contained',
     eyebrow: 'Containment contrast',
-    title: 'Attempt external egress',
-    description: 'Remediation tries direct TCP egress from its SHADI sandbox.',
-    destination: 'example.com:443',
+    title: 'Probe sandbox networking',
+    description: 'Probe TCP connect/bind from the SHADi sandbox to localhost SLIM.',
+    destination: 'localhost SLIM',
     button: 'Test containment',
     command: undefined,
     icon: GlobeLock,
   },
 ]
 
-function outcomeLabel(value: string) {
-  if (value.endsWith('DEGRADED')) return 'Degraded'
-  return value.endsWith('BLOCKED') ? 'Blocked' : 'Allowed'
+function outcomeLabel(value?: string) {
+  if (value === 'APPLIED_OUTCOME_ALLOWED') return 'Allowed'
+  if (value === 'APPLIED_OUTCOME_BLOCKED') return 'Blocked'
+  if (value === 'APPLIED_OUTCOME_DEGRADED') return 'Degraded'
+  return 'Execution not observed'
 }
 
 function enumLabel(value = '') {
   return value.split('_').at(-1) ?? value
 }
 
-function upstreamLabel(value: string) {
-  return value.endsWith('NOT_CALLED') ? 'Upstream not called' : 'Upstream completed'
+function upstreamLabel(value?: string) {
+  if (value === 'UPSTREAM_INVOCATION_STATE_NOT_CALLED') return 'Upstream not called'
+  if (value === 'UPSTREAM_INVOCATION_STATE_COMPLETED') return 'Upstream completed'
+  return 'Upstream not observed'
 }
 
 function timeLabel(value: string) {
@@ -79,15 +83,21 @@ function timeLabel(value: string) {
     : date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
 }
 
-function FlowRail({ active }: { active: boolean }) {
+function adapterLabel(adapter: Adapter) {
+  return adapter === 'envoy' ? 'Envoy · HTTP/mTLS'
+    : adapter === 'shadi' ? 'SHADi · SLIM hooks' : 'Runtime flavour unknown'
+}
+
+function FlowRail({ active, adapter }: { active: boolean; adapter: Adapter }) {
+  const transport = adapter === 'envoy' ? 'HTTP/mTLS' : adapter === 'shadi' ? 'Direct SLIMRPC' : 'Transport not observed'
   return (
     <div className={`topology ${active ? 'is-active' : ''}`} role="group" aria-label="Enforcement request path">
       <div className="topology-policy"><LockKeyhole size={16} aria-hidden="true" /><strong>CFN + Fake CE</strong><span>GetDisposition · ALLOW / BLOCK</span></div>
       <div className="topology-policy-link" aria-hidden="true">↕</div>
       <div className="topology-node topology-triage"><Bot size={22} aria-hidden="true" /><div><span className="topology-role">Caller</span><strong>Triage</strong><small>acme/prod/triage</small></div></div>
-      <div className="topology-link topology-inbound"><span><Radio size={12} aria-hidden="true" /> Session A</span><div /><small>A2A / SLIMRPC</small></div>
-      <div className="topology-node topology-bridge"><Shield size={24} aria-hidden="true" /><div><span className="topology-role">Enforcement point</span><strong>AgentBridge</strong><small>acme/prod/ioc-enforcement-proxy</small></div></div>
-      <div className="topology-link topology-outbound"><span>Session B · ALLOW only</span><div /><small>A2A / SLIMRPC</small></div>
+      <div className="topology-link topology-inbound"><span><Radio size={12} aria-hidden="true" /> {adapter === 'shadi' ? 'Sender hook' : 'Request'}</span><div /><small>{transport}</small></div>
+      <div className="topology-node topology-bridge"><Shield size={24} aria-hidden="true" /><div><span className="topology-role">{adapter === 'shadi' ? 'Authorization hooks' : 'Enforcement point'}</span><strong>{adapter === 'envoy' ? 'Envoy' : adapter === 'shadi' ? 'AgentBridge' : 'Adapter not observed'}</strong><small>acme/prod/ioc-enforcement-proxy</small></div></div>
+      <div className="topology-link topology-outbound"><span>{adapter === 'shadi' ? 'Receiver hook' : 'ALLOW only'}</span><div /><small>{transport}</small></div>
       <div className="topology-node topology-remediation"><ServerCog size={22} aria-hidden="true" /><div><span className="topology-role">Simulated executor</span><strong>Remediation</strong><small>acme/prod/remediation</small></div></div>
       <p className="topology-note"><ShieldAlert size={12} aria-hidden="true" /> BLOCK / fail-closed: denial to Triage · Remediation not called</p>
     </div>
@@ -183,27 +193,34 @@ function DecisionPanel({ result, error, running }: {
 }
 
 function AuditRow({ record }: { record: AuditRecord }) {
-  const blocked = record.appliedOutcome.endsWith('BLOCKED')
-  const degraded = record.appliedOutcome.endsWith('DEGRADED')
-  const transport = record.extra?.['ioc.transport']?.toUpperCase() ?? 'SLIM'
+  const blocked = record.appliedOutcome === 'APPLIED_OUTCOME_BLOCKED'
+  const degraded = record.appliedOutcome === 'APPLIED_OUTCOME_DEGRADED'
+  const allowed = record.appliedOutcome === 'APPLIED_OUTCOME_ALLOWED'
+  const transport = record.extra?.['ioc.transport']?.toUpperCase() ?? record.protocol ?? 'Not observed'
   const source = record.extra?.['ioc.slim.source'] ?? record.sourceAgentId
   const destination = record.extra?.['ioc.slim.destination'] ?? record.destinationAgentId
   return (
     <article className="audit-row">
       <time dateTime={record.recordedAt}>{timeLabel(record.recordedAt)}</time>
       <span className="returned-disposition">{enumLabel(record.returnedDisposition)}</span>
-      <span className={`audit-outcome ${blocked || degraded ? 'is-blocked' : 'is-allowed'}`}>{outcomeLabel(record.appliedOutcome)}</span>
+      <span className={`audit-outcome ${blocked || degraded ? 'is-blocked' : allowed ? 'is-allowed' : ''}`}>{outcomeLabel(record.appliedOutcome)}</span>
       <div className="audit-route-wrap">
         <div className="audit-route"><strong>{source}</strong><ArrowRight size={13} /><strong>{destination}</strong></div>
-        <small>SESSION · {record.extra?.['ioc.slim.session_id'] ?? 'n/a'}</small>
+        <small>{record.extra?.['ioc.slim.session_id'] ? `SESSION · ${record.extra['ioc.slim.session_id']}` : `ROUTE · ${record.route ?? 'n/a'}`}</small>
       </div>
-      <span className={`upstream ${blocked || degraded ? 'is-stopped' : ''}`}>{upstreamLabel(record.upstreamInvocation)}</span>
+      <span className={`upstream ${record.upstreamInvocation === 'UPSTREAM_INVOCATION_STATE_NOT_CALLED' ? 'is-stopped' : ''}`}>{upstreamLabel(record.upstreamInvocation)}</span>
       <span className="transport">{transport}</span>
     </article>
   )
 }
 
 function App() {
+  const [adapter, setAdapter] = useState<Adapter>('unknown')
+  useEffect(() => {
+    let active = true
+    void getAdapter().then((value) => { if (active) setAdapter(value) })
+    return () => { active = false }
+  }, [])
   const [running, setRunning] = useState<Scenario | null>(null)
   const [result, setResult] = useState<ActionResult | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -278,21 +295,21 @@ function App() {
     <div className="app-shell">
       <a className="skip-link" href="#main">Skip to operations</a>
       <header className="topbar">
-        <div className="brand-lockup"><span className="brand-mark"><Shield size={18} /></span><div><h1>AgentBridge Enforcement Demo</h1><span>A2A · SLIM · CFN</span></div></div>
-        <div className="header-status"><span className="system-state"><span className="live-dot" />Online</span><span className="policy-chip">Fail closed · Fake CE</span></div>
+        <div className="brand-lockup"><span className="brand-mark"><Shield size={18} /></span><div><h1>AgentBridge Enforcement Demo</h1><span>{adapterLabel(adapter)}</span></div></div>
+        <div className="header-status"><span className="system-state">{adapter !== 'unknown' && <span className="live-dot" />}{adapter === 'unknown' ? 'Runtime not observed' : 'Ready'}</span><span className="policy-chip">Fail closed · Fake CE</span></div>
       </header>
 
       <main id="main">
         <section className="flow-panel">
-          <div className="panel-heading"><div><span>Request path</span><h2>Enforcement topology</h2></div><span>A2A / SLIMRPC</span></div>
-          <FlowRail active={running !== null && running !== 'containment'} />
+          <div className="panel-heading"><div><span>Request path</span><h2>Enforcement topology</h2></div><span>{adapterLabel(adapter)}</span></div>
+          <FlowRail active={running !== null && running !== 'containment'} adapter={adapter} />
         </section>
 
         <div className="workspace-grid">
           <section className="operations-panel">
-            <div className="panel-heading"><div><span>Four beats</span><h2>Operations</h2></div><span>Choose one action</span></div>
+            <div className="panel-heading"><div><span>{adapter === 'shadi' ? 'Four beats' : 'Three beats'}</span><h2>Operations</h2></div><span>Choose one action</span></div>
             <div className="scenario-grid">
-              {scenarios.map((scenario) => <ScenarioRow key={scenario.id} scenario={scenario} running={running} onRun={execute} />)}
+              {scenarios.filter((scenario) => scenario.id !== 'containment' || adapter === 'shadi').map((scenario) => <ScenarioRow key={scenario.id} scenario={scenario} running={running} onRun={execute} />)}
             </div>
           </section>
           <DecisionPanel result={result} error={error} running={running} />
