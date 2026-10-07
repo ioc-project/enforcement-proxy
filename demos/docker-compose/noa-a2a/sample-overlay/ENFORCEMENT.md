@@ -23,7 +23,7 @@ before sending. An unavailable context raises `ContextUnavailable` without
 dispatching. These are separate budgets, not a full ADR36 latency qualification.
 
 The `ioc-scaling-enforcement-proxy` repository owns this application overlay,
-the runnable `demos/shadi/noa-a2a/` Compose profile and E2E verifier in a single PR.
+the runnable `demos/docker-compose/noa-a2a/` Compose profile and E2E verifier in a single PR.
 Its Dockerfile applies the overlay to an upstream sample checkout, using a dedicated
 SLIM node and a Python 1.4-compatible dependency override (`slim-bindings==1.4.1`,
 `slima2a==0.6.1`), leaving this sample's upstream 2.x lockfile unchanged. Do not

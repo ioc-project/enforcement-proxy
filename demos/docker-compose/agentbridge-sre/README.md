@@ -50,7 +50,7 @@ The repository needs these sibling checkouts:
 Create the local demo configuration, which is ignored by Git:
 
 ```sh
-cp demos/shadi/agentbridge-sre/.env.example demos/shadi/agentbridge-sre/.env
+cp demos/docker-compose/agentbridge-sre/.env.example demos/docker-compose/agentbridge-sre/.env
 ```
 
 The demo uses one shared `backend/cmd/ioc-agentbridge` runtime built by
@@ -98,10 +98,10 @@ To follow one request through the terminal, use the composed service logs:
 ```sh
 docker compose \
   --env-file ../ioc-scale-cf-deployment/.env \
-  --env-file demos/shadi/agentbridge-sre/.env \
+  --env-file demos/docker-compose/agentbridge-sre/.env \
   --project-directory ../ioc-scale-cf-deployment \
   -f ../ioc-scale-cf-deployment/docker-compose.yml \
-  -f demos/shadi/agentbridge-sre/compose.yaml \
+  -f demos/docker-compose/agentbridge-sre/compose.yaml \
   logs -f --timestamps demo-triage-api demo-agentbridge ioc-scale-cfn-svc demo-fake-ce demo-remediation
 ```
 

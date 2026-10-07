@@ -1,5 +1,4 @@
 services:
-  # Use the same local telemetry store as this deployment's collector.
   oxp-api:
     environment:
       CLICKHOUSE_HOST: clickhouse-server
@@ -7,8 +6,6 @@ services:
       CLICKHOUSE_DATABASE: default
       CACHE_ENABLED: "false"
 
-  # The demo fixture speaks the current gRPC CE contract, so use the local CFN
-  # source checkout rather than the older image pinned by the base deployment.
   ioc-scale-cfn-svc:
     image: ioc-scale-cfn-svc:demo
     pull_policy: never
@@ -17,8 +14,6 @@ services:
   ioc-scale-cf-cognition-engine:
     profiles: [legacy-ce]
 
-  # The deployment's stock CE always allows. The demo needs its deterministic
-  # fake CE to provide both allow and explicit block evidence.
   ioc-scale-cf-demo-ce:
     profiles: [legacy-ce]
 
@@ -29,12 +24,12 @@ services:
       context: ${DEMO_PROXY_ROOT}/demos/shared
       dockerfile: fake-ce/Dockerfile
       secrets: [github_token]
+    networks: [default, demo-slim]
     environment:
       CFN_URL: http://ioc-scale-cfn-svc:9002
       ADVERTISED_GRPC_ADDRESS: demo-fake-ce:18001
       GRPC_LISTEN_ADDRESS: :18001
       OXP_API_URL: http://oxp-api:8000
-    networks: [default, demo-slim]
     depends_on:
       ioc-scale-cfn-svc:
         condition: service_healthy
@@ -78,7 +73,7 @@ services:
     environment:
       POSTGRES_DB: ioc_enforcement_proxy
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${DEMO_AUDIT_DB_PASSWORD:?set DEMO_AUDIT_DB_PASSWORD in demos/shadi/agentbridge-sre/.env}
+      POSTGRES_PASSWORD: ${DEMO_AUDIT_DB_PASSWORD:?set DEMO_AUDIT_DB_PASSWORD in demos/docker-compose/noa-trip-planner/.env}
     healthcheck:
       test: [CMD-SHELL, pg_isready -U postgres -d ioc_enforcement_proxy]
       interval: 2s
@@ -97,7 +92,7 @@ services:
       DB_HOST: postgres
       DB_PORT: "5432"
       DB_USERNAME: postgres
-      DB_PASSWORD: ${DEMO_AUDIT_DB_PASSWORD:?set DEMO_AUDIT_DB_PASSWORD in demos/shadi/agentbridge-sre/.env}
+      DB_PASSWORD: ${DEMO_AUDIT_DB_PASSWORD:?set DEMO_AUDIT_DB_PASSWORD in demos/docker-compose/noa-trip-planner/.env}
       DB_NAME: ioc_enforcement_proxy
       BFF_GRPC_ADDRESS: :8081
       BFF_HTTP_ADDRESS: :8082
@@ -107,6 +102,77 @@ services:
       postgres:
         condition: service_healthy
 
+  demo-noa-adapter:
+    container_name: ioc-scale-demo-noa-adapter
+    image: ioc-noa-agent:dev
+    networks: [demo-slim, default]
+    platform: ${DEMO_PLATFORM}
+    build:
+      context: ${DEMO_PROXY_ROOT}
+      dockerfile: demos/docker-compose/noa-trip-planner/Dockerfile
+    command: [--role, adapter]
+    environment:
+      SLIM_NAME: acme/noa/planner
+      NOA_URL: http://noa-trip-planner:8125
+      SLIM_URL: http://demo-slim:46357
+      SLIM_SHARED_SECRET: ${DEMO_SLIM_DESTINATION_SECRET:?set DEMO_SLIM_DESTINATION_SECRET in demos/docker-compose/noa-trip-planner/.env}
+    depends_on:
+      demo-slim:
+        condition: service_started
+
+  noa-trip-planner:
+    profiles: !reset []
+    ports: !reset []
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8125/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 24
+
+  demo-noa-caller:
+    container_name: ioc-scale-demo-noa-caller
+    image: ioc-noa-agent:dev
+    networks: [default, demo-slim]
+    platform: ${DEMO_PLATFORM}
+    build:
+      context: ${DEMO_PROXY_ROOT}
+      dockerfile: demos/docker-compose/noa-trip-planner/Dockerfile
+    command: [--role, caller]
+    environment:
+      SLIM_NAME: acme/noa/caller
+      SLIM_BRIDGE: acme/noa/enforcement
+      OXP_API_URL: http://oxp-api:8000
+      OXP_OTLP_URL: http://otel-collector:4318
+      MAS_ID_FILE: /demo-state/mas-id
+      SLIM_URL: http://demo-slim:46357
+      SLIM_SHARED_SECRET: ${DEMO_SLIM_SHARED_SECRET:?set DEMO_SLIM_SHARED_SECRET in demos/docker-compose/noa-trip-planner/.env}
+    volumes: [demo-state:/demo-state:ro]
+    depends_on:
+      demo-agentbridge:
+        condition: service_started
+      oxp-api:
+        condition: service_started
+      otel-collector:
+        condition: service_started
+
+  demo-noa-ui:
+    container_name: ioc-scale-demo-noa-ui
+    image: ioc-noa-demo-ui:dev
+    networks: [default, demo-slim]
+    platform: ${DEMO_PLATFORM}
+    build:
+      context: ${DEMO_ROOT}/ui
+    ports: ["127.0.0.1:18090:80"]
+    depends_on:
+      demo-noa-caller:
+        condition: service_started
+      demo-noa-adapter:
+        condition: service_started
+      noa-trip-planner:
+        condition: service_healthy
+      controller:
+        condition: service_started
+
   enforcement-explorer-ui:
     container_name: ioc-scale-demo-enforcement-explorer-ui
     image: ioc-enforcement-proxy-ui:dev
@@ -115,96 +181,13 @@ services:
       context: ${DEMO_PROXY_ROOT}/frontend
       dockerfile: ../deployments/docker/Dockerfile.enforcement-proxy-frontend
     environment:
-      # This is read by the browser, so it must use the published host port,
-      # not Docker's controller DNS name.
       PUBLIC_API_BASE_URL: http://127.0.0.1:18082
     ports: ["18091:80"]
     depends_on:
       controller:
         condition: service_started
-    healthcheck:
-      test: [CMD, wget, -q, --spider, http://127.0.0.1/]
-      interval: 5s
-      timeout: 2s
-      start_period: 5s
-      retries: 12
 
-  demo-remediation:
-    container_name: ioc-scale-demo-remediation
-    image: ioc-sre-agent:dev
-    networks: [demo-slim]
-    platform: ${DEMO_PLATFORM}
-    build:
-      context: ${DEMO_PROXY_ROOT}
-      dockerfile: demos/shadi/agentbridge-sre/Dockerfile
-      target: sre-agent
-    command: [--role, remediation]
-    environment:
-      SLIM_NAME: acme/prod/remediation
-      SLIM_URL: http://demo-slim:46357
-      SLIM_SHARED_SECRET: ${DEMO_SLIM_DESTINATION_SECRET:?set DEMO_SLIM_DESTINATION_SECRET in demos/shadi/agentbridge-sre/.env}
-    depends_on:
-      demo-slim:
-        condition: service_started
-
-  demo-remediation-sandbox:
-    container_name: ioc-scale-demo-remediation-sandbox
-    image: ioc-sre-agent-shadi:dev
-    platform: ${DEMO_PLATFORM}
-    build:
-      context: ${DEMO_PROXY_ROOT}
-      dockerfile: demos/shadi/agentbridge-sre/Dockerfile
-      target: sre-agent-shadi-controller
-    command: [--role, containment]
-    environment:
-      CONTAINMENT_LISTEN_ADDRESS: :8081
-      CONTAINMENT_EGRESS_TARGET: ${DEMO_SHADI_EGRESS_TARGET:-example.com:443}
-    healthcheck:
-      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/healthz', timeout=1)"]
-      interval: 2s
-      timeout: 3s
-      retries: 15
-
-  demo-triage-api:
-    container_name: ioc-scale-demo-triage-api
-    image: ioc-sre-agent:dev
-    platform: ${DEMO_PLATFORM}
-    build:
-      context: ${DEMO_PROXY_ROOT}
-      dockerfile: demos/shadi/agentbridge-sre/Dockerfile
-      target: sre-agent
-    command: [--role, triage-ui]
-    environment:
-      SLIM_NAME: acme/prod/triage
-      A2A_DESTINATION: acme/prod/ioc-enforcement-proxy
-      OXP_API_URL: http://oxp-api:8000
-      OXP_OTLP_URL: http://otel-collector:4318
-      DEMO_CE_FIXTURE_URL: http://demo-fake-ce:18000
-      SLIM_URL: http://demo-slim:46357
-      SLIM_SHARED_SECRET: ${DEMO_SLIM_SHARED_SECRET:?set DEMO_SLIM_SHARED_SECRET in demos/shadi/agentbridge-sre/.env}
-    volumes: [demo-state:/demo-state:ro]
-    networks: [default, demo-slim]
-    depends_on:
-      demo-agentbridge:
-        condition: service_started
-
-  demo-triage-ui:
-    container_name: ioc-scale-demo-triage-ui
-    image: ioc-sre-demo-ui:dev
-    networks: [default, demo-slim]
-    platform: ${DEMO_PLATFORM}
-    build:
-      context: ${DEMO_PROXY_ROOT}/demos/shadi/agentbridge-sre/ui
-    ports: ["18090:80"]
-    depends_on:
-      demo-triage-api:
-        condition: service_started
-      demo-remediation-sandbox:
-        condition: service_healthy
-      controller:
-        condition: service_started
-
-  demo-agentbridge: &agentbridge
+  demo-agentbridge:
     container_name: ioc-scale-demo-agentbridge
     image: ioc-enforcement-proxy-agentbridge:dev
     platform: ${DEMO_PLATFORM}
@@ -214,13 +197,14 @@ services:
       secrets: [github_token]
     entrypoint: [/bin/sh, -c]
     command: ['export MAS_ID="$$(cat /demo-state/mas-id)"; exec /usr/local/bin/ioc-agentbridge']
-    environment: &agentbridge-env
-      CF_DESTINATION_AGENT_ID: remediation-agent
+    environment:
+      CF_DESTINATION_AGENT_ID: noa-planner
       AGENTBRIDGE_PROTOCOL: a2a
       SLIM_URL: http://demo-slim:46357
-      SLIM_BRIDGE: acme/prod/ioc-enforcement-proxy
-      SLIM_SOURCE: acme/prod/triage
-      SLIM_DESTINATION: acme/prod/remediation
+      SLIM_BRIDGE: acme/noa/enforcement
+      SLIM_SOURCE: acme/noa/caller
+      SLIM_DESTINATION: acme/noa/planner
+      AGENTBRIDGE_REQUEST_TIMEOUT: 170s
       SLIM_SOURCE_SECRET_FILE: /run/secrets/slim_source
       SLIM_DESTINATION_SECRET_FILE: /run/secrets/slim_destination
       SLIM_ALLOW_PLAINTEXT: "true"
@@ -230,7 +214,7 @@ services:
       AUDIT_JOURNAL_ADDRESS: controller:8081
       AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL: "true"
       MAX_MEDIATED_BODY_BYTES: "65536"
-      AUDIT_CAPTURE_MAX_BYTES: "4096"
+      AUDIT_CAPTURE_MAX_BYTES: "65536"
       AUDIT_REDACT_PATTERNS: "[]"
       ENFORCEMENT_FAILURE_POSTURE: fail_closed
     networks: [default, demo-slim]

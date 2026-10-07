@@ -1,7 +1,8 @@
-# SHADI / SLIM demos
+# Docker Compose demos
 
-These profiles use SLIM and the AgentBridge enforcement adapter. SHADI containment is
-profile-specific; this grouping does not imply that every profile uses containment or MLS.
+These runnable profiles are grouped by execution mode. They currently use SLIM and
+the AgentBridge enforcement adapter. SHADI containment is profile-specific; this
+grouping does not imply that every profile uses containment or MLS.
 
 - [SRE](agentbridge-sre/README.md)
 - [Financial Assistant](financial-assistant/README.md)

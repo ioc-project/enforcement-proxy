@@ -56,7 +56,7 @@ The repository needs these sibling checkouts:
 Create a local demo configuration; it is ignored by Git:
 
 ```sh
-cp demos/shadi/financial-assistant/.env.example demos/shadi/financial-assistant/.env
+cp demos/docker-compose/financial-assistant/.env.example demos/docker-compose/financial-assistant/.env
 ```
 
 Set `LLM_API_BASE`, `LLM_API_KEY` and `LLM_MODEL_ID` in that file. They are
