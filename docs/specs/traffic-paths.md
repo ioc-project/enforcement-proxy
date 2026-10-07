@@ -42,7 +42,7 @@ The [local Compose workflow](../../deployments/README.md#enforcement-runtime-com
 selects one adapter per project, with shared PostgreSQL/controller services. Envoy owns the
 Go/Wasm installers and HTTP test upstream; AgentBridge does not require them.
 
-Select `RUNTIME_FLAVOR=envoy` or `RUNTIME_FLAVOR=agentbridge` in `integration.env` or the shell for launcher
+Select `RUNTIME_FLAVOR=envoy` or `RUNTIME_FLAVOR=shadi` in `integration.env` or the shell for launcher
 `up`/`config`; an explicit shell value takes precedence. Stop the current project with `down` before switching. Raw Compose profiles are
 additive and do not enforce mutual exclusion; the launcher checks existing adapter containers.
 This local packaging rule is not an architectural prohibition on distinct adapters serving
@@ -64,8 +64,8 @@ into CF ingestion; propagation is not export and does not provide CF the held me
 ## Boundaries / needs design
 
 TLS interception, CONNECT and other opaque transports remain out of scope. SLIM is handled as an
-endpoint rather than network ciphertext interception. The relay covers no agent-to-LLM HTTPS.
-The [native MCP/SLIM profile](mcp-mediation.md) has separate, bounded implementation/evidence;
-it is not MCP over SLIMRPC. L9 group traffic remains deferred.
+hosted endpoint rather than network ciphertext interception. Hosted hooks do not
+provide blanket agent-to-LLM HTTPS coverage. The [native MCP/SLIM relay](mcp-mediation.md)
+has been retired; its historical evidence is not current coverage. L9 group traffic remains deferred.
 Cilium is an unproven mediation target; eBPF is not an implemented mediation adapter.
 Containment can restrict where bypassed traffic goes but does not create mediation coverage.

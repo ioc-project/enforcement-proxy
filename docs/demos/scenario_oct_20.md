@@ -52,7 +52,7 @@ Steering is by **repointing the caller's destination** at the bridge — the ver
         |
         |  destination repointed to the bridge
         v
-  +--------------- ioc-agentbridge (Go) ----------------+
+  +--------------- ioc-shadi-hooks (Go authorization) ----------------+
   |  session A: a2aslimrpc.Handler     (terminated)     |
   |  mediation.Service.Mediate()                        |
   |  session B: a2aslimrpc.Transport   (republished)    |

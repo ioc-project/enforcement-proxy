@@ -1,114 +1,97 @@
-# Spec — SLIM mediation (Enforcement Proxy)
+# Spec — hosted SLIM mediation (Enforcement Proxy)
 
-Accepted design: the AgentBridge is a legitimate SLIM endpoint terminating sessions on both sides
-and relaying after a CF decision. Go and SLIM bindings are selected by ADR 0030. The AgentBridge
-runtime and its A2A implementation are in main.
-Historical upstream investigations in ADR 0025 are dated evidence, not current upstream guarantees.
+The current executable SLIM flavour uses experimental hosted SHADi sender and
+receiver hooks calling `cmd/ioc-shadi-hooks`. On 2026-10-07 the old terminating
+Go relay was fully retired, including native A2A/MCP protocol fixtures and builders.
+Historical relay design and evidence remain in dated ADRs and Git history, not
+as a current executable profile.
 
 ## What is mediated
 
-The first integration profile covers point-to-point A2A submissions over SLIMRPC. The separate
-[MCP profile](mcp-mediation.md) uses native JSON-RPC over SLIM, matching upstream APIs; MCP
-over SLIMRPC is not implemented. Its tools-only scope and evidence are independent from A2A.
-Group L9 episodes are deferred.
-Agent-to-LLM HTTP(S) does not enter the relay and is outside its coverage (ADR 0019).
+The trusted host publishes a proposed SDK activity before authorization.
+SHADi sender authorization precedes transport; receiver authorization follows
+verified message handling and precedes protected worker/callback execution.
+The Go hooks service calls CFN through the shared mediation core and journals
+authorization evidence. It neither publishes activity nor reads OXP.
+
+The [Financial](../../demos/shadi/financial-assistant/README.md),
+[SRE](../../demos/shadi/agentbridge-sre/README.md) and
+[NOA](../../demos/shadi/noa-trip-planner/README.md) demos define their exact
+protected operations. Internal NOA protects only schedule delegation.
+MCP/LLM calls and unrelated internal agent legs are not blanket coverage.
 
 ## Naming and registration
 
-The demo repoints the caller to the bridge, which connects to the configured destination.
-Controller routing of an existing governed name is not established by this configuration.
-Source/destination identity submitted to CF must match the authenticated session and actual target;
-caller labels alone do not establish either fact. Inspect and validate this when promoting demo code.
+Operator configuration binds hosted identities and routes. Request-supplied
+labels do not select arbitrary destinations or establish authenticated identity.
+The retained demo container name `ioc-scale-demo-agentbridge` runs the hooks
+service, not the old relay.
 
 ## Topologies
 
-### Point-to-point — A2A/SLIMRPC and native MCP/SLIM *(December bar)*
+### Point-to-point — hosted A2A/SLIMRPC
 
-Two sessions, one mediation core: receive the item, submit references to CF, and forward unchanged
-only on allow. This is endpoint participation, not interception of MLS ciphertext. A2A demo evidence
-does not imply MCP support. Name the exact SLIM/bindings versions and platform in any runtime proof.
+A trusted source and destination use direct hosted transport with two authorization
+gates. There is no intermediary Go relay or separately deployed SLIM routing node
+for the protected hosted operation. This is not production admission-control proof.
 
-### Group channels — L9 episodes *(deferred past December)*
+### Group channels — L9 episodes
 
-A future hub/moderator needs group membership, plaintext access, explicit denial signalling and
-ordering semantics. Source investigations indicate moderators participate and possess keys;
-do not repeat the retired non-participating-moderator claim. No group runtime is established here.
+Deferred: no group mediation runtime is established here.
 
 ## Mediation modes
 
-Relay remains the default release target. The separate hosted PoC in
-[ADR 0038](../decisions/0038-experimental-shadi-hooks-reuse-the-enforcement-core.md)
-uses a pinned SHADi fork, not a supported upstream extension. Trusted sender/receiver bridges
-call an mTLS Go adapter using the shared mediation core and journal. Receiver authorization
-follows DID verification and precedes worker execution. There is no intermediary relay or
-SLIM routing service in this topology. Workers are SHADi-sandboxed generic-stdio children.
-See the [Financial demo](../../demos/financial-assistant/README.md) for the exact pin,
-launch commands, tested boundaries and explicit MCP/LLM exclusion. ADR 0026's production
-extension/support requirement remains unresolved.
+[ADR 0039](../decisions/0039-experimental-shadi-hooks-reuse-the-enforcement-core.md)
+records the experimental pinned SHADi host. SRE, NOA ingress and Financial also
+offer `ADAPTER=envoy`, a separate HTTP/mTLS path, not a SHADi hop.
+Internal NOA schedule delegation supports SHADi only.
 
 ## Admission control and non-bypassability
 
-Non-bypassability is unproven. ADR 0025 could not establish the subscription ACL required by the
-strong design claim. Caller repointing demonstrates a route, not mandatory admission or inability
-to reach a different SLIM node. `-t5u` and `-8gt` retain the validation work. Do not turn the absence
-of a current test into a claim about every upstream release.
-
-The controlled MCP gate uses one SLIM routing node for the caller, AgentBridge and destination.
-Its mediated allow/block/CF-failure paths pass with distinct logical identities and credentials.
-It proves relay behavior, not network isolation or the upstream SLIM subscription-ACL claim.
-
-MLS termination exposes plaintext to the enforcement domain. `-02j.4` tracked the security review
-of that trust boundary, session identity and key lifecycle. The bead was closed on owner instruction
-without a review or sign-off, so the release obligation remains unsatisfied.
+Hosted identity/gate tests do not prove production non-bypassability or universal
+SLIM steering. Trusted hosts and NOA callbacks are explicit trust boundaries.
+Retiring native relay fixtures does not resolve the historical MLS security
+review or upstream extension/support requirements.
 
 ## The optional containment layer
 
-SHADI containment is optional for relay mode and remains separate from the AgentBridge. The current
-SRE demo starts a dedicated SHADI-backed containment runner for its contained beat. It constrains
-reach, does not inspect/mediate agent-to-LLM HTTPS, and produces no CF disposition or proxy audit
-record for rejected egress. Hosted mode has a different recorded sandbox precondition.
+SRE/Financial SHADi workers have separately qualified kernel restrictions.
+Containment adds no CF decision or enforcement coverage. Envoy destinations and
+NOA HTTP/UDS callbacks are trusted-process integration, not sandbox evidence.
 
 ## Dispositions on SLIM
 
-Allow forwards unchanged; block returns an explicit protocol-native denial and makes no upstream
-call. A2A uses a failed-task event; MCP tool calls use a matching-ID result with `isError: true`
-(see [MCP semantics](mcp-mediation.md#enforcement-and-evidence)). Neither can report a CE
-reason that the current CF response does not carry. CF failure must be distinguishable from a CE
-block in audit evidence. Unsupported dispositions fail explicitly. MCP denial has its own bounded profile and tests; group denial remains unspecified.
+ALLOW permits the protected operation; BLOCK stops it before execution.
+Unavailable CFN/context is fail-closed DEGRADED, not an invented policy BLOCK.
+Hook audit applied outcome/upstream state remain unspecified. Independent
+destination counters establish execution. Unsupported dispositions fail explicitly.
 
 ### Attribution of injected messages
 
-Modify/inject are deferred. Future messages must carry explicit fabric attribution and causality;
-current code must not invent them or reinterpret unsupported actions.
+Modify/inject remain unsupported; no synthetic fabric attribution is invented.
 
 ### Buffering and latency
 
-Discrete framing does not remove memory or processing costs. Budget receive/decrypt, binding calls,
-serialization, scheduling, CF and relay latency. Define maximum item size, cancellation and native
-resource ownership in the adapter. A successful darwin/arm64 compile is not a Linux container or
-concurrency/lifecycle test.
+Canonical proposed payloads are capped at 65,536 UTF-8 bytes. Escaped hook JSON
+has a separate envelope bound. Callback execution, cleanup and response reads
+are bounded as documented in [validation](../../demos/shared/VALIDATION.md);
+these tests are not production memory/concurrency or latency qualification.
 
 ## Correlation
 
-Preserve a valid trace context when the protocol supplies one. Define generation/propagation when
-absent. Do not quietly replace a W3C trace ID with an A2A message ID and claim trace parity.
-The runtime preserves or generates W3C trace identity using SLIM metadata, including on MCP;
-message IDs are not trace IDs. Exact-item identity and its wire mapping remain a CF agreement (`-2my.3`).
+Both hosted gates preserve the same proposed activity trace/span reference.
+Message IDs are not trace IDs. Exact SDK/OXP/ClickHouse binding and received
+canonical bytes/hash are checked by the live qualifiers.
 
 ## What the submitted item must carry
 
-Use the [registered metadata](enforcement-contract.md#the-key-registry): transport, item kind,
-SLIM source/destination/session and optional channel/episode where applicable. The current CF
-request remains reference-only. No content in `extra`; no destination label masquerading as a
-validated name triple. The shared client validates required transport, registered value grammars
-and conditional SLIM addressing. Matching those values to authenticated peers remains an adapter
-and deployment responsibility; the local A2A compatibility mode accepts non-MLS sessions and
-bypasses native source checks.
+CF receives its published reference-only contract and registered metadata;
+content is not added to `extra`. The demo CE resolves content through OXP.
+Identity and route mapping remain operator-owned and adapter-validated.
 
 ## Open
 
-Live integration proof, authenticated subject/target binding, MLS review, cancellation and resource
-ownership, bounds, content/item input to CF, MCP qualification beyond its tested profile and admission/steering validation.
-`-02j.11` tracks separating the local A2A compatibility listener from the MCP MLS-policy switch;
-until then, `SLIM_REQUIRE_MLS=false` has protocol-dependent behavior and is demo/test-only.
-See [demo profiles](../demos/scenario_oct_20.md) and Beads for state and ownership.
+Production CF/CE, upstream SHADi support, admission/bypass resistance and release
+qualification remain separate obligations. The [retired native MCP profile](mcp-mediation.md)
+is not an implemented replacement. ADR 0035's accepted native MCP release scope
+is not fulfilled by removal of that implementation or by functional Financial MCP.

@@ -43,7 +43,7 @@ func (s *memoryStore) Create(_ context.Context, r req.Record) error {
 func input() Input {
 	return Input{
 		Metadata: Metadata{MASID: "mas", SourceAgentID: "source", DestinationAgentID: "destination", Protocol: "http", Route: "/v1/chat", ItemKind: "tool_call", OperatingModel: "black-box", Transport: cf.TransportHTTP},
-		TraceID:  "0123456789abcdef0123456789abcdef", ContentType: "application/json", Body: []byte(`{"message":"hello"}`),
+		TraceID:  "0123456789abcdef0123456789abcdef", SpanID: "0123456789abcdef", ContentType: "application/json", Body: []byte(`{"message":"hello"}`),
 	}
 }
 
@@ -54,7 +54,7 @@ func TestMediateAllowAppendsOnlyAfterUpstreamCompletes(t *testing.T) {
 	if err != nil || !d.Allow {
 		t.Fatalf("decision=%#v err=%v", d, err)
 	}
-	if !reflect.DeepEqual(client.got, cf.Request{MASID: "mas", SourceAgentID: "source", DestinationAgentID: "destination", TraceID: input().TraceID, Extra: map[string]string{cf.KeyTransport: cf.TransportHTTP, cf.KeyItemKind: cf.ItemKindToolCall}}) {
+	if !reflect.DeepEqual(client.got, cf.Request{MASID: "mas", SourceAgentID: "source", DestinationAgentID: "destination", TraceID: input().TraceID, SpanID: input().SpanID, Extra: map[string]string{cf.KeyTransport: cf.TransportHTTP, cf.KeyItemKind: cf.ItemKindToolCall}}) {
 		t.Fatalf("CF request=%#v", client.got)
 	}
 	if len(store.records) != 0 {
@@ -157,7 +157,7 @@ func TestRealClientRejectsMetadataWithoutRPCOrFailOpen(t *testing.T) {
 
 func TestMediateCFErrorFailOpenAppendsDegradedAttemptBeforeAllowing(t *testing.T) {
 	store := &memoryStore{}
-	d, err := (Service{CF: &fakeCF{err: errors.New("cf unavailable")}, Store: store, Capture: CapturePolicy{MaxBytes: 1024}, FailurePosture: FailOpen}).Mediate(context.Background(), input())
+	d, err := (Service{CF: &fakeCF{err: status.Error(codes.Unavailable, "cf unavailable")}, Store: store, Capture: CapturePolicy{MaxBytes: 1024}, FailurePosture: FailOpen}).Mediate(context.Background(), input())
 	if err != nil || !d.Allow {
 		t.Fatalf("decision=%#v err=%v", d, err)
 	}
@@ -167,7 +167,7 @@ func TestMediateCFErrorFailOpenAppendsDegradedAttemptBeforeAllowing(t *testing.T
 	if err := (Service{Store: store}).CompleteUpstream(context.Background(), d.Record); err != nil {
 		t.Fatal(err)
 	}
-	if len(store.records) != 1 || store.records[0].AppliedOutcome != req.OutcomeDegraded || store.records[0].DegradationReason != "posture=fail_open trigger=cf_error" || store.records[0].UpstreamInvocation != req.UpstreamCompleted {
+	if len(store.records) != 1 || store.records[0].AppliedOutcome != req.OutcomeDegraded || store.records[0].DegradationReason != "posture=fail_open trigger=cf_unreachable" || store.records[0].UpstreamInvocation != req.UpstreamCompleted {
 		t.Fatalf("records=%#v", store.records)
 	}
 }
@@ -239,5 +239,34 @@ func TestCaptureObservedDropsPartialBodyWhenTruncated(t *testing.T) {
 	captured := (CapturePolicy{MaxBytes: 12, Redactors: []*regexp.Regexp{regexp.MustCompile(`"secret":"[^"]+"`)}}).CaptureObserved("application/json", []byte(`{"secret":"partial`), 32, true)
 	if len(captured.Body) != 0 || !captured.Truncated || captured.OriginalBodyBytes != 32 {
 		t.Fatalf("captured=%#v", captured)
+	}
+}
+
+func TestFinalAuditPreservesCFActivityReference(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		action req.Action
+		err    error
+	}{
+		{"allow", req.ActionAllow, nil}, {"block", req.ActionBlock, nil}, {"CF failure", req.ActionUnspecified, status.Error(codes.Unavailable, "unavailable")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := &memoryStore{}
+			client := &fakeCF{action: tc.action, err: tc.err}
+			svc := Service{CF: client, Store: store, Capture: CapturePolicy{MaxBytes: 1024}}
+			d, _ := svc.Mediate(context.Background(), input())
+			if d.Allow {
+				if err := svc.CompleteUpstream(context.Background(), d.Record); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				if err := svc.RecordFinal(context.Background(), d.Record); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if len(store.records) != 1 || store.records[0].TraceID != client.got.TraceID || store.records[0].SpanID != client.got.SpanID || store.records[0].SpanID != input().SpanID {
+				t.Fatalf("records=%#v CF=%#v", store.records, client.got)
+			}
+		})
 	}
 }

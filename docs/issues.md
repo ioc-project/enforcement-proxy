@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/generate_docs.py -->
 
-Export snapshot: **2026-10-01T11:51:17Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-10-07T13:50:37Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Open
@@ -37,6 +37,7 @@ None in this snapshot.
 | `02j.6` | DECISION: mixed-transport mediation for SLIM MAS agent-to-LLM calls | closed | P1 | — | 2026-10-09 |
 | `2my.2` | [Discussion] Event-based real-time observability in OXP: CF subscribes, calls CEs, proxy applies — what does the disposition call carry? | closed | P1 | jdiaconu | — |
 | `48o` | DECISION: an optional containment layer beside the AgentBridge, with SHADI as its first implementation | closed | P1 | jdiaconu | — |
+| `8av` | Fix MCP network outage fixture status for ADR36 fail-open | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `8l8` | Respect CF deadline and cancellation while waiting for initial connection | closed | P1 | — | — |
 | `8pu` | Verify shared Go mediation semantics across adapters | closed | P1 | jdiaconu | — |
 | `93s` | Fix Envoy peer-binding integration on clean GitHub runners | closed | P1 | — | — |

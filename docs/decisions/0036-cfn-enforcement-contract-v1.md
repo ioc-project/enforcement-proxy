@@ -6,7 +6,7 @@
 [0014](0014-the-enforcement-contract-is-named-for-cf-not-the-cognition-engine.md).
 The October amendment replaces the September direct-input selection from
 [0033](0033-content-availability-and-item-identity-before-enforcement.md).
-Accepted proxy-side target; CF agreement and publication remain outstanding.
+CFN published the span extension in PR #24 on 2026-10-02.
 
 ## Context
 
@@ -24,7 +24,7 @@ qualified exact-pair validation, held-request integrity or complete decision evi
 Keep the reference-only, blocking `ioc.cf.enforcement.v1.Enforcement.GetDisposition` boundary.
 The proxy applies the result; CF owns CE selection and orchestration.
 
-Add only `span_id` to the payload, subject to CF allocation and publication:
+Add only `span_id` to the payload, allocated by CF as field 5:
 
 ```proto
 message GetDispositionPayload {
@@ -66,9 +66,11 @@ unsupported profiles and response-contract violations are rejected under either 
 
 ## Consequences
 
-The published CF dependency remains trace-only. The unmerged local span-reference mode is experimental
-and disabled by default; production rollout needs CF publication and a verified compatible release.
-The final journal still lacks a dedicated span field.
+Implementation update — 2026-10-06: the proxy consumes CFN commit `d7525b9`, sends the typed
+span reference through Envoy and AgentBridge, and rejects invalid references under either posture.
+CFN preserves that field in CE `EvaluateRequest` field 18. Rollout requires a compatible CFN release.
+Factual update — 2026-10-07: the audit journal now preserves the submitted activity span in a
+dedicated field, with additive protobuf and database support; historical records may omit it.
 
 The AgentBridge demo proves plumbing and pre-execution reads using a custom proposed span,
 not semantic authorization. Wrong-trace and changed-argument cases still passed the fixture:

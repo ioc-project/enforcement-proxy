@@ -23,13 +23,18 @@ the deliverable rather than presenter discretion, and a scenario without them is
 
 ## Executable harnesses
 
-- [SRE A2A/SLIM](../../demos/agentbridge-sre/README.md): deterministic allow/block
+- [SRE A2A/SLIM](../../demos/shadi/agentbridge-sre/README.md): deterministic allow/block
   scenarios and an explicitly separate optional containment probe.
-- [Financial Assistant](../../demos/financial-assistant/README.md): HTTP-to-A2A/SLIM
-  adapter and LLM-backed workers; destination-label fixture decisions.
-- Native MCP/SLIM tools: `make demo-mcp-verify`, using the disposable
-  [integration runner](../../scripts/README.md) and explicit CF/journal doubles.
-
-The A2A harnesses use one SLIM routing node, distinct relay identities and the shared journal/BFF.
+- [Financial Assistant](../../demos/shadi/financial-assistant/README.md): hosted SHADi or
+  Envoy, real MCP/LLM workers, content-aware OXP fixture decisions.
+- [NOA ingress](../../demos/shadi/noa-trip-planner/README.md): real deployment NOA;
+  caller-owned OTel proposal, CFN/Fake CE/OXP allow/block and database correlation.
+- [NOA internal A2A](../../demos/shadi/noa-a2a/README.md): real sample moderator and schedule
+  specialist, application-owned OTel proposal, scoped content fixture, live and
+  deterministic allow/block and isolated fail-closed checks. Local tools and
+  non-MLS compatibility are explicit limits; AgentBridge black-box is not included.
+The protected hosted A2A paths use sender/receiver hooks, not the retired relay
+or an intermediary SLIM routing node. Envoy is a separate HTTP/mTLS flavour.
+The old native MCP/SLIM relay and its reproduction targets have been removed.
 Their availability and unit tests do not close deployed qualification `-02j.9`.
 Neither a fixture nor proposed direct-content ADRs establish semantic enforcement.

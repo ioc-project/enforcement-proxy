@@ -26,7 +26,7 @@ test:
 	cd $(BACKEND) && go test ./...
 	python3 scripts/test_dev_commands.py
 	python3 scripts/test_demo_compose.py
-	python3 -m unittest tests/test_ci_workflow.py tests/test_envoy_composition_e2e.py tests/test_prepare_helm_release.py
+	python3 -m unittest tests/test_ci_workflow.py tests/test_envoy_composition_e2e.py tests/test_prepare_helm_release.py tests/test_financial_activity_contract.py
 
 proto-generate:
 	bash scripts/proto-generate.sh
@@ -87,33 +87,45 @@ demo-financial-up:
 	bash scripts/demo.sh financial up
 demo-financial-verify:
 	bash scripts/demo.sh financial verify
+
 .PHONY: demo-financial-request
 demo-financial-request:
 	bash scripts/demo.sh financial request
 demo-financial-down:
 	bash scripts/demo.sh financial down
-# Native SLIM code shares backend/go.mod and is enabled explicitly with -tags slim.
-.PHONY: agentbridge-test
-agentbridge-test:
-	cd $(BACKEND) && go test -tags slim -race -timeout 60s ./cmd/ioc-agentbridge ./pkg/agentbridge ./internal/agentbridge/...
 
-AGENTBRIDGE_IMAGE ?= ioc-enforcement-proxy-agentbridge:dev
-.PHONY: agentbridge-image agentbridge-image-test
-agentbridge-image:
-	@test -n "$$GITHUB_TOKEN" || { echo "export GITHUB_TOKEN with read access to the private CF module" >&2; exit 2; }
-	docker build --secret id=github_token,env=GITHUB_TOKEN -f deployments/docker/Dockerfile.ioc-agentbridge -t $(AGENTBRIDGE_IMAGE) .
+.PHONY: demo-noa-config demo-noa-build demo-noa-up demo-noa-verify demo-noa-down demo-noa-cf-stop demo-noa-cf-start demo-noa-reset demo-noa-qualify
+demo-noa-config demo-noa-build demo-noa-up demo-noa-verify demo-noa-down demo-noa-cf-stop demo-noa-cf-start demo-noa-reset:
+	bash scripts/demo.sh noa $(@:demo-noa-%=%)
+demo-noa-qualify:
+	python3 demos/shadi/noa-trip-planner/verify.py
 
-agentbridge-image-test:
+.PHONY: demo-noa-a2a-up demo-noa-a2a-down demo-noa-a2a-test demo-noa-a2a-qualify demo-noa-a2a-fail-closed
+demo-noa-a2a-up:
+	bash scripts/demo-noa-a2a.sh up
+demo-noa-a2a-down:
+	bash scripts/demo-noa-a2a.sh down
+demo-noa-a2a-test:
+	bash scripts/demo-noa-a2a.sh test
+demo-noa-a2a-qualify:
+	python3 demos/shadi/noa-a2a/verify.py
+demo-noa-a2a-fail-closed:
+	python3 demos/shadi/noa-a2a/verify_fail_closed.py
+SHADI_HOOKS_IMAGE ?= ioc-shadi-hooks:dev
+.PHONY: shadi-hooks-image shadi-hooks-image-test
+shadi-hooks-image:
 	@test -n "$$GITHUB_TOKEN" || { echo "export GITHUB_TOKEN with read access to the private CF module" >&2; exit 2; }
-	docker build --secret id=github_token,env=GITHUB_TOKEN --target test -f deployments/docker/Dockerfile.ioc-agentbridge .
+	docker build --secret id=github_token,env=GITHUB_TOKEN -f deployments/docker/Dockerfile.ioc-shadi-hooks -t $(SHADI_HOOKS_IMAGE) .
+
+shadi-hooks-image-test:
+	@test -n "$$GITHUB_TOKEN" || { echo "export GITHUB_TOKEN with read access to the private CF module" >&2; exit 2; }
+	docker build --secret id=github_token,env=GITHUB_TOKEN --target test -f deployments/docker/Dockerfile.ioc-shadi-hooks .
 
 # Requires Docker and private-module credentials; no required suite may skip.
 .PHONY: integration-images integration-test integration-cf
 integration-images:
 	@test -n "$$GITHUB_TOKEN" || { echo "export GITHUB_TOKEN with private CF module read access" >&2; exit 2; }
 	docker build --secret id=github_token,env=GITHUB_TOKEN -f deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar -t ioc-integration-sidecar:dev .
-	docker build --secret id=github_token,env=GITHUB_TOKEN --target build -f deployments/docker/Dockerfile.ioc-agentbridge -t ioc-integration-native:dev .
-	docker build -f scripts/integration/Dockerfile.mcp -t ioc-integration-mcp:dev .
 
 integration-test:
 	python3 scripts/run_integration.py all
@@ -123,17 +135,17 @@ integration-cf:
 	python3 scripts/run_integration.py live-cf
 
 # Fixture gates; neither target qualifies a semantic CE or network MLS.
-.PHONY: demo-test demo-mcp-verify
+.PHONY: demo-test
 demo-test:
+	python3 -m unittest tests/test_noa_qualification.py
+	cd demos/shared/oxp && go test ./...
 	cd demos/shared && go test ./...
-	cd demos/agentbridge-sre/agent && go test ./...
-	cd demos/financial-assistant && PYTHONPATH=app python3 -m unittest discover -s app/tests
-	cd demos/agentbridge-sre/ui && npm test && npm run build && npm run lint
-	cd demos/financial-assistant/app/chat-ui && npm test && npm run build && npm run lint
+	docker run --rm --entrypoint python -v "$(CURDIR):/repo:ro" -w /repo ioc-financial-http-agent:dev -m unittest discover -s demos/shared/tests
+	cd demos/shadi/financial-assistant && PYTHONPATH=app python3 -m unittest discover -s app/tests
+	cd demos/shadi/agentbridge-sre/ui && npm test && npm run build && npm run lint
+	cd demos/shadi/noa-trip-planner/ui && npm test && npm run build && npm run lint
+	cd demos/shadi/financial-assistant/app/chat-ui && npm test && npm run build && npm run lint
 	python3 scripts/test_demo_compose.py
-
-demo-mcp-verify:
-	python3 scripts/run_integration.py mcp --output integration-results/demo-mcp
 
 # Explicit Helm package. Rendering uses the secure example and a configured CF endpoint.
 .PHONY: helm-lint helm-template kubernetes-images minikube-load minikube-deploy minikube-run

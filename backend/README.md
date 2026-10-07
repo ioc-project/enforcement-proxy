@@ -4,8 +4,6 @@ Implemented Go data plane, CF client and controller-owned audit service.
 
 ## Implemented components
 
-- `internal/agentbridge`: shared route/configuration, with `a2a`, `mcp` and native `slim` implementation packages. `pkg/agentbridge.Run` remains the public runtime entry point used by `cmd/ioc-agentbridge`.
-
 - `internal/core/mediation`: transport-neutral decision, static failure posture and final evidence lifecycle.
 - `internal/envoy`: HTTP filter lifecycle, route configuration and peer binding. `cmd/ioc-sidecar-core` owns the Envoy ABI/shared library and shares the single `backend/go.mod` module with the other commands.
 - `internal/shadihooks`, `cmd/ioc-shadi-hooks`: experimental mTLS endpoint adapting hosted SHADi authorization gates to the same mediation service; no native SLIM dependency in Go.
@@ -24,11 +22,6 @@ decision lifecycle; `pkg/cfenforcement` owns the CF wire client and metadata reg
 
 ```text
 internal/
-  agentbridge/
-    config.go, route.go
-    a2a/                 executor and one-shot handler
-    mcp/                 tools session and JSON-RPC validation
-    slim/                native transport, identity and runtime composition
   envoy/                 HTTP adapter, route selection and peer binding
   shadihooks/             authenticated hosted authorization adapter
   runtimeconfig/         shared runtime settings
@@ -41,10 +34,9 @@ internal/
     postgres/            persistence implementation
 ```
 
-Protocol packages depend on shared AgentBridge route definitions and the mediation core;
-the parent AgentBridge package does not import its protocol children. Only `agentbridge/slim`
-imports native SLIM bindings and requires the `slim` build tag. Envoy and AgentBridge share
-configuration, audit delivery and wire mapping without importing each other's adapters.
+Envoy and SHADi hooks depend on the mediation core and share configuration, audit
+delivery and wire mapping without importing each other's adapters. The backend
+does not include a native SLIM relay or native Go SLIM bindings.
 Keep tests beside the package they exercise and fixtures under its `testdata/` directory.
 Public import paths under `pkg/` are preserved; generated code under `api/server/` stays generated.
 
@@ -54,11 +46,11 @@ Each enforcement runtime owns its CF client and journal connection. The controll
 Journal mTLS is default; local plaintext requires explicit paired flags. The bounded volatile
 queue can drop any record, including a block record. Nothing emits content/traces into CF ingestion.
 
-The AgentBridge relay, image build and Compose profile are in main. The reference demo harness is
+Hosted AgentBridge uses `cmd/ioc-shadi-hooks`; the old standalone relay, runtime image and publication are removed. The reference demo harness is
 maintained separately and does not itself establish E2E qualification. Supervisor and Kubernetes
 operator remain targets.
 Go is the selected data-plane language (ADR 0030). Rust is used by the traceparent extension and,
-as an experimental exception in ADR 0038, the demo's trusted SHADi host. That host calls the Go
+as an experimental exception in ADR 0039, the demo's trusted SHADi host. That host calls the Go
 adapter; it does not implement CF policy, the controller or another journal.
 The proxy ships no eBPF loader. See [architecture](../docs/architecture.md).
 
@@ -71,6 +63,6 @@ The Linux Envoy ABI uses `make sidecar-build` with the
 `envoy` build tag, cgo and `c-shared`; ordinary Go unit tests do not load the plugin into Envoy.
 See [deployment guide](../deployments/README.md) for local Compose and external CF setup.
 
-Build the native relay with `make agentbridge-image` and validate it with
-`make agentbridge-image-test`. Configure `backend/.env.sample` and read the
-[deployment guide](../deployments/README.md).
+Build hosted authorization with `make shadi-hooks-image` and validate it with
+`make shadi-hooks-image-test`. The old relay and its exclusive native protocol
+regressions/builders have been removed; no relay executable is shipped.

@@ -57,6 +57,7 @@ type Record struct {
 	ID                 string
 	RecordedAt         time.Time
 	TraceID            string
+	SpanID             string
 	MediationItemID    string
 	EpisodeURN         string
 	MASID              string
@@ -81,12 +82,12 @@ type Record struct {
 	Authorization       *AuthorizationContext
 }
 type Query struct {
-	TraceID, SourceAgentID, DestinationAgentID string
-	Search                                     string
-	Disposition                                Action
-	Outcome                                    Outcome
-	PageSize                                   int
-	Offset                                     int
+	TraceID, SpanID, SourceAgentID, DestinationAgentID string
+	Search                                             string
+	Disposition                                        Action
+	Outcome                                            Outcome
+	PageSize                                           int
+	Offset                                             int
 }
 type Page struct {
 	Records    []Record

@@ -65,7 +65,7 @@ func config() Config {
 	}
 }
 func event(point string) Request {
-	r := Request{EvaluationID: point + "-message", Point: point, MessageID: "message", CorrelationID: ptr("0123456789abcdef0123456789abcdef"), LocalAgent: "a", Peer: ptr("did:key:b")}
+	r := Request{EvaluationID: point + "-message", Point: point, MessageID: "message", CorrelationID: ptr("00-0123456789abcdef0123456789abcdef-0123456789abcdef-01"), LocalAgent: "a", Peer: ptr("did:key:b")}
 	if point == "receiver" {
 		r.LocalAgent = "b"
 		r.Peer = ptr("did:key:a")
@@ -138,6 +138,9 @@ func TestDecisionsUseSharedCoreAndAuthorizationEvidence(t *testing.T) {
 					t.Fatal("expected one evaluation and one record")
 				}
 				call := f.calls[0]
+				if call.TraceID != "0123456789abcdef0123456789abcdef" || call.SpanID != "0123456789abcdef" || j.records[0].SpanID != call.SpanID {
+					t.Fatalf("lost protected activity reference: %+v", call)
+				}
 				r := j.records[0]
 				if call.SourceAgentID != "agent-a" || call.DestinationAgentID != "agent-b" || call.Extra[cf.KeySHADIPoint] != point || call.Extra[cf.KeyAdapter] != cf.AdapterSHADIHooks {
 					t.Fatalf("incorrect resolution: %+v", call)
@@ -184,6 +187,10 @@ func TestIdentityAndInputRejectionsNeverCallCF(t *testing.T) {
 			e.VerifiedSenderDID = ptr("did:key:forged")
 		}, "", 400},
 		{"trace absent", func(_ *http.Request, e *Request) { e.CorrelationID = nil }, "", 400},
+		{"legacy trace only", func(_ *http.Request, e *Request) { e.CorrelationID = ptr("0123456789abcdef0123456789abcdef") }, "", 400},
+		{"span zero", func(_ *http.Request, e *Request) {
+			e.CorrelationID = ptr("00-0123456789abcdef0123456789abcdef-0000000000000000-01")
+		}, "", 400},
 		{"trace zero", func(_ *http.Request, e *Request) { e.CorrelationID = ptr(strings.Repeat("0", 32)) }, "", 400},
 		{"wrong point", func(_ *http.Request, e *Request) { e.Point = "after" }, "", 400},
 		{"evaluation binding", func(_ *http.Request, e *Request) { e.EvaluationID = "another" }, "", 400},
@@ -236,7 +243,7 @@ func TestConcurrentCorrelation(t *testing.T) {
 		go func(i int) {
 			defer wg.Done()
 			e := event("sender")
-			e.CorrelationID = ptr(fmt.Sprintf("%032x", i+1))
+			e.CorrelationID = ptr(fmt.Sprintf("00-%032x-%016x-01", i+1, i+1))
 			e.MessageID = fmt.Sprint(i)
 			e.EvaluationID = "sender-" + e.MessageID
 			if w := invoke(t, h, e); w.Code != 200 {

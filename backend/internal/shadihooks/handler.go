@@ -2,14 +2,12 @@ package shadihooks
 
 import (
 	"context"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/mediation"
@@ -111,6 +109,13 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if event.Payload != nil {
 		in.Body = []byte(*event.Payload)
 	}
+	// The trusted SHADi host carries the protected activity's full traceparent
+	// through correlation_id; a workflow trace alone cannot locate OXP evidence.
+	in.TraceID, in.SpanID, err = mediation.ActivityReference(r.Context(), map[string]any{"traceparent": *event.CorrelationID})
+	if err != nil {
+		deny(http.StatusBadRequest, "invalid activity reference")
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), h.timeout)
 	defer cancel()
 	var decision mediation.Decision
@@ -162,11 +167,11 @@ func (r Request) validate() error {
 	if r.MessageID == "" || len(r.MessageID) > 256 || r.EvaluationID != r.Point+"-"+r.MessageID {
 		return errors.New("invalid evaluation identity")
 	}
-	if r.CorrelationID == nil || len(*r.CorrelationID) != 32 || *r.CorrelationID == strings.Repeat("0", 32) {
-		return errors.New("correlation_id must be a nonzero W3C trace ID")
+	if r.CorrelationID == nil {
+		return errors.New("correlation_id must carry the activity traceparent")
 	}
-	if _, err := hex.DecodeString(*r.CorrelationID); err != nil || strings.ToLower(*r.CorrelationID) != *r.CorrelationID {
-		return errors.New("invalid correlation_id")
+	if _, _, err := mediation.ActivityReference(context.Background(), map[string]any{"traceparent": *r.CorrelationID}); err != nil {
+		return errors.New("invalid activity correlation_id")
 	}
 	if r.Peer == nil || *r.Peer == "" {
 		return errors.New("peer is required")

@@ -9,7 +9,7 @@
 | [Enforcement rules](enforcement-rules.md) | Apply, failure posture and transport lifecycle |
 | [Request log](request-log.md) | Audit fields, capture/privacy, availability and loss semantics |
 | [SLIM mediation](slim-mediation.md) | Relay modes, identity/MLS, denial and remaining protocol proof |
-| [MCP mediation](mcp-mediation.md) | Native tools-only MCP/SLIM profile, denial and interoperability evidence |
+| [MCP mediation](mcp-mediation.md) | Retired native MCP/SLIM relay; current coverage gap and historical evidence |
 | [Tracing contract](tracing-contract.md) | Deferred trace-export architecture; no current emitter |
 
 ## The two contracts

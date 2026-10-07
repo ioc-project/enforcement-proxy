@@ -15,8 +15,10 @@ deployments/compose/enforcement-proxy-runtime/sidecar-spec.yaml
 *.so
 *.h
 
-# Local binary produced by `go build` in the SRE demo agent directory.
-/demos/agentbridge-sre/agent/agent
 # Disposable integration evidence (uploaded by CI).
 /integration-results/
 /.local/
+
+# Local planning and execution notes.
+/docs/superpowers/
+/.superpowers/

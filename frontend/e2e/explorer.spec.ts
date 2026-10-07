@@ -1,9 +1,93 @@
 import { expect, test } from "@playwright/test";
 
+for (const scenario of [
+  { point: "sender", disposition: "ALLOW", failure: "" },
+  { point: "receiver", disposition: "BLOCK", failure: "" },
+  {
+    point: "sender",
+    disposition: "UNSPECIFIED",
+    failure: "posture=fail_closed trigger=cf_unavailable",
+  },
+]) {
+  test(`hosted ${scenario.point} ${scenario.disposition} remains authorization-only`, async ({
+    page,
+  }) => {
+    const hook = {
+      ...record,
+      returnedDisposition: `DISPOSITION_ACTION_${scenario.disposition}`,
+      appliedOutcome: "APPLIED_OUTCOME_UNSPECIFIED",
+      upstreamInvocation: "UPSTREAM_INVOCATION_STATE_UNSPECIFIED",
+      degradationReason: scenario.failure,
+      submittedForm:
+        scenario.point === "sender" ? undefined : record.submittedForm,
+      modifiedForm: undefined,
+      injectedForms: [],
+      authorization: {
+        point: scenario.point,
+        evaluationId: `${scenario.point}-message-42`,
+        messageId: "message-42",
+      },
+      extra: { "ioc.transport": "slim", "ioc.adapter": "shadi_hooks" },
+    };
+    await page.route("**/v1/audit-records**", async (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (path.endsWith("/filters")) return route.fallback();
+      return route.fulfill({
+        json:
+          path === "/v1/audit-records"
+            ? { records: [hook], totalSize: "1" }
+            : hook,
+      });
+    });
+    await page.goto("/audit-records");
+    const label =
+      scenario.point === "sender"
+        ? "Sender authorization"
+        : "Receiver authorization";
+    await expect(
+      page.locator("tbody").getByText(label, { exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.locator("tbody").getByText("Execution not observed"),
+    ).toBeVisible();
+    await page.locator("tbody tr").click();
+    await expect(
+      page.getByText(hook.authorization.evaluationId, { exact: true }),
+    ).toBeVisible();
+    await expect(page.getByText("message-42", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Refresh audit record" }).click();
+    await expect(
+      page.getByText(hook.authorization.evaluationId, { exact: true }),
+    ).toBeVisible();
+    if (scenario.failure)
+      await expect(
+        page.getByText(scenario.failure, { exact: true }),
+      ).toBeVisible();
+    await page.getByRole("tab", { name: "Captures" }).click();
+    await expect(
+      page.getByText("Execution not observed", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByText(/no message was forwarded upstream/),
+    ).not.toBeVisible();
+    await expect(
+      page.getByText(/the original message was forwarded/),
+    ).not.toBeVisible();
+    if (scenario.point === "sender") {
+      await expect(
+        page.getByText(/No plaintext is supplied by this hook/),
+      ).toBeVisible();
+    } else {
+      await expect(page.getByText("redacted", { exact: true })).toBeVisible();
+    }
+  });
+}
+
 const record = {
   auditRecordId: "c013e2dc-68ce-48ce-b85a-a23e91ac7e48",
   recordedAt: "2026-10-01T10:00:00Z",
   traceId: "trace-123",
+  spanId: "0123456789abcdef",
   masId: "mas-1",
   sourceAgentId: "planner",
   destinationAgentId: "executor",
@@ -270,85 +354,45 @@ test("unknown route shows the 404 page", async ({ page }) => {
   await expect(page).toHaveURL("http://127.0.0.1:5175/");
 });
 
-for (const scenario of [
-  { point: "sender", disposition: "ALLOW", failure: "" },
-  { point: "receiver", disposition: "BLOCK", failure: "" },
-  {
-    point: "sender",
-    disposition: "UNSPECIFIED",
-    failure: "posture=fail_closed trigger=cf_unavailable",
-  },
-]) {
-  test(`hosted ${scenario.point} ${scenario.disposition} remains authorization-only`, async ({
-    page,
-  }) => {
-    const hook = {
-      ...record,
-      returnedDisposition: `DISPOSITION_ACTION_${scenario.disposition}`,
-      appliedOutcome: "APPLIED_OUTCOME_UNSPECIFIED",
-      upstreamInvocation: "UPSTREAM_INVOCATION_STATE_UNSPECIFIED",
-      degradationReason: scenario.failure,
-      submittedForm:
-        scenario.point === "sender" ? undefined : record.submittedForm,
-      modifiedForm: undefined,
-      injectedForms: [],
-      authorization: {
-        point: scenario.point,
-        evaluationId: `${scenario.point}-message-42`,
-        messageId: "message-42",
-      },
-      extra: { "ioc.transport": "slim", "ioc.adapter": "shadi_hooks" },
-    };
-    await page.route("**/v1/audit-records**", async (route) => {
-      const path = new URL(route.request().url()).pathname;
-      if (path.endsWith("/filters")) return route.fallback();
-      return route.fulfill({
-        json:
-          path === "/v1/audit-records"
-            ? { records: [hook], totalSize: "1" }
-            : hook,
-      });
-    });
-    await page.goto("/audit-records");
-    const label =
-      scenario.point === "sender"
-        ? "Sender authorization"
-        : "Receiver authorization";
-    await expect(
-      page.locator("tbody").getByText(label, { exact: true }),
-    ).toBeVisible();
-    await expect(
-      page.locator("tbody").getByText("Execution not observed"),
-    ).toBeVisible();
-    await page.locator("tbody tr").click();
-    await expect(
-      page.getByText(hook.authorization.evaluationId, { exact: true }),
-    ).toBeVisible();
-    await expect(page.getByText("message-42", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Refresh audit record" }).click();
-    await expect(
-      page.getByText(hook.authorization.evaluationId, { exact: true }),
-    ).toBeVisible();
-    if (scenario.failure)
-      await expect(
-        page.getByText(scenario.failure, { exact: true }),
-      ).toBeVisible();
-    await page.getByRole("tab", { name: "Captures" }).click();
-    await expect(
-      page.getByText("Execution not observed", { exact: true }),
-    ).toBeVisible();
-    await expect(
-      page.getByText(/no message was forwarded upstream/),
-    ).not.toBeVisible();
-    await expect(
-      page.getByText(/the original message was forwarded/),
-    ).not.toBeVisible();
-    if (scenario.point === "sender") {
-      await expect(
-        page.getByText(/No plaintext is supplied by this hook/),
-      ).toBeVisible();
-    } else {
-      await expect(page.getByText("redacted", { exact: true })).toBeVisible();
-    }
-  });
-}
+test("activity filters reach the BFF and the detail displays the span", async ({
+  page,
+}) => {
+  await page.goto("/audit-records");
+  await page.getByRole("button", { name: "Other filters" }).click();
+  await page
+    .getByRole("textbox", { name: "Trace ID", exact: true })
+    .fill(record.traceId);
+  await page
+    .getByRole("textbox", { name: "Activity span ID", exact: true })
+    .fill(record.spanId);
+  await expect
+    .poll(() =>
+      bffRequestUrls.some((raw) => {
+        const url = new URL(raw);
+        return (
+          url.pathname === "/v1/audit-records" &&
+          url.searchParams.get("traceId") === record.traceId &&
+          url.searchParams.get("spanId") === record.spanId
+        );
+      }),
+    )
+    .toBe(true);
+  await page.goto("/audit-records/" + record.auditRecordId);
+  await expect(
+    page.getByText("Activity span ID", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText(record.spanId, { exact: true })).toBeVisible();
+});
+
+test("historical audit records show an unavailable activity span", async ({
+  page,
+}) => {
+  await page.route("**/v1/audit-records/" + record.auditRecordId, (route) =>
+    route.fulfill({ json: { ...record, spanId: undefined } }),
+  );
+  await page.goto("/audit-records/" + record.auditRecordId);
+  await expect(
+    page.getByText("Activity span ID", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("Not available", { exact: true })).toBeVisible();
+});

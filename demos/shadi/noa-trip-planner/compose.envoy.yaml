@@ -1,0 +1,21 @@
+services:
+  demo-noa-caller:
+    image: ioc-demo-http-host:dev
+    environment:
+      ADAPTER: envoy
+    networks: !override [demo-envoy-ingress]
+    depends_on: !override
+      demo-envoy: {condition: service_started}
+      demo-noa-adapter: {condition: service_healthy}
+  demo-noa-adapter:
+    image: ioc-demo-http-host:dev
+    environment:
+      ADAPTER: envoy
+    networks: !override
+      default: {}
+      demo-envoy-upstream: {aliases: [planner]}
+    depends_on: !override
+      demo-config: {condition: service_completed_successfully}
+      noa-trip-planner: {condition: service_healthy}
+  demo-noa-ui:
+    networks: !override [default, demo-envoy-ingress, demo-envoy-upstream]

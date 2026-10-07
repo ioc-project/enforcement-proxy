@@ -103,9 +103,11 @@ export interface V1AuditRecord {
    */
   extra?: Record<string, string>;
   /**
-   * Present only for hosted gates. Both applied_outcome and upstream_invocation
-   * must remain UNSPECIFIED; returned_disposition is still the actual CF reply.
+   * Protected activity span submitted to CF, paired with trace_id. Empty for
+   * historical writers or when no activity reference was available.
    */
+  spanId?: string;
+  /** Hosted gates leave applied_outcome and upstream_invocation UNSPECIFIED. */
   authorization?: V1AuthorizationContext;
 }
 
@@ -117,11 +119,10 @@ export interface V1AuditRecordPage {
 }
 
 /**
- * AuthorizationContext describes an endpoint authorization evaluation only.
- * It does not prove that the caller applied the decision or executed a request.
+ * AuthorizationContext identifies a hosted endpoint evaluation, without
+ * asserting that the endpoint applied a decision or executed the request.
  */
 export interface V1AuthorizationContext {
-  /** sender or receiver */
   point?: string;
   evaluationId?: string;
   messageId?: string;
@@ -376,6 +377,8 @@ export class Api<
          * Captured form bodies are deliberately excluded.
          */
         search?: string;
+        /** Exact activity span filter; combine with trace_id to identify an activity. */
+        spanId?: string;
       },
       params: RequestParams = {},
     ) =>

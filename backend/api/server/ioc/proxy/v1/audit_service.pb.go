@@ -440,11 +440,11 @@ func (x *CapturedForm) GetFabricOriginAttestation() string {
 	return ""
 }
 
-// AuthorizationContext describes an endpoint authorization evaluation only.
-// It does not prove that the caller applied the decision or executed a request.
+// AuthorizationContext identifies a hosted endpoint evaluation, without
+// asserting that the endpoint applied a decision or executed the request.
 type AuthorizationContext struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Point         string                 `protobuf:"bytes,1,opt,name=point,proto3" json:"point,omitempty"` // sender or receiver
+	Point         string                 `protobuf:"bytes,1,opt,name=point,proto3" json:"point,omitempty"`
 	EvaluationId  string                 `protobuf:"bytes,2,opt,name=evaluation_id,json=evaluationId,proto3" json:"evaluation_id,omitempty"`
 	MessageId     string                 `protobuf:"bytes,3,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -530,9 +530,11 @@ type AuditRecord struct {
 	// Registered enforcement metadata submitted for this mediated item, retained
 	// as proxy-local evidence (for example SLIM addressing).
 	Extra map[string]string `protobuf:"bytes,22,rep,name=extra,proto3" json:"extra,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	// Present only for hosted gates. Both applied_outcome and upstream_invocation
-	// must remain UNSPECIFIED; returned_disposition is still the actual CF reply.
-	Authorization *AuthorizationContext `protobuf:"bytes,23,opt,name=authorization,proto3,oneof" json:"authorization,omitempty"`
+	// Protected activity span submitted to CF, paired with trace_id. Empty for
+	// historical writers or when no activity reference was available.
+	SpanId string `protobuf:"bytes,23,opt,name=span_id,json=spanId,proto3" json:"span_id,omitempty"`
+	// Hosted gates leave applied_outcome and upstream_invocation UNSPECIFIED.
+	Authorization *AuthorizationContext `protobuf:"bytes,24,opt,name=authorization,proto3,oneof" json:"authorization,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -721,6 +723,13 @@ func (x *AuditRecord) GetExtra() map[string]string {
 	return nil
 }
 
+func (x *AuditRecord) GetSpanId() string {
+	if x != nil {
+		return x.SpanId
+	}
+	return ""
+}
+
 func (x *AuditRecord) GetAuthorization() *AuthorizationContext {
 	if x != nil {
 		return x.Authorization
@@ -728,7 +737,7 @@ func (x *AuditRecord) GetAuthorization() *AuthorizationContext {
 	return nil
 }
 
-// AppendAuditRecordRequest carries one final mediated-item or authorization record.
+// AppendAuditRecordRequest carries one final mediation or authorization record.
 // The writer supplies audit_record_id as its stable retry/deduplication key.
 type AppendAuditRecordRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -833,7 +842,9 @@ type ListAuditRecordsRequest struct {
 	UnspecifiedDispositionOnly bool `protobuf:"varint,8,opt,name=unspecified_disposition_only,json=unspecifiedDispositionOnly,proto3" json:"unspecified_disposition_only,omitempty"`
 	// Case-insensitive free-text search across audit record identity and context.
 	// Captured form bodies are deliberately excluded.
-	Search        string `protobuf:"bytes,9,opt,name=search,proto3" json:"search,omitempty"`
+	Search string `protobuf:"bytes,9,opt,name=search,proto3" json:"search,omitempty"`
+	// Exact activity span filter; combine with trace_id to identify an activity.
+	SpanId        string `protobuf:"bytes,10,opt,name=span_id,json=spanId,proto3" json:"span_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -927,6 +938,13 @@ func (x *ListAuditRecordsRequest) GetUnspecifiedDispositionOnly() bool {
 func (x *ListAuditRecordsRequest) GetSearch() string {
 	if x != nil {
 		return x.Search
+	}
+	return ""
+}
+
+func (x *ListAuditRecordsRequest) GetSpanId() string {
+	if x != nil {
+		return x.SpanId
 	}
 	return ""
 }
@@ -1215,7 +1233,8 @@ const file_ioc_proxy_v1_audit_service_proto_rawDesc = "" +
 	"\x05point\x18\x01 \x01(\tR\x05point\x12#\n" +
 	"\revaluation_id\x18\x02 \x01(\tR\fevaluationId\x12\x1d\n" +
 	"\n" +
-	"message_id\x18\x03 \x01(\tR\tmessageId\"\xfb\t\n" +
+	"message_id\x18\x03 \x01(\tR\tmessageId\"\x94\n" +
+	"\n" +
 	"\vAuditRecord\x12&\n" +
 	"\x0faudit_record_id\x18\x01 \x01(\tR\rauditRecordId\x12;\n" +
 	"\vrecorded_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
@@ -1241,8 +1260,9 @@ const file_ioc_proxy_v1_audit_service_proto_rawDesc = "" +
 	"\x13upstream_invocation\x18\x13 \x01(\x0e2%.ioc.proxy.v1.UpstreamInvocationStateR\x12upstreamInvocation\x12D\n" +
 	"\rmodified_form\x18\x14 \x01(\v2\x1a.ioc.proxy.v1.CapturedFormH\x00R\fmodifiedForm\x88\x01\x01\x12A\n" +
 	"\x0einjected_forms\x18\x15 \x03(\v2\x1a.ioc.proxy.v1.CapturedFormR\rinjectedForms\x12:\n" +
-	"\x05extra\x18\x16 \x03(\v2$.ioc.proxy.v1.AuditRecord.ExtraEntryR\x05extra\x12M\n" +
-	"\rauthorization\x18\x17 \x01(\v2\".ioc.proxy.v1.AuthorizationContextH\x01R\rauthorization\x88\x01\x01\x1a8\n" +
+	"\x05extra\x18\x16 \x03(\v2$.ioc.proxy.v1.AuditRecord.ExtraEntryR\x05extra\x12\x17\n" +
+	"\aspan_id\x18\x17 \x01(\tR\x06spanId\x12M\n" +
+	"\rauthorization\x18\x18 \x01(\v2\".ioc.proxy.v1.AuthorizationContextH\x01R\rauthorization\x88\x01\x01\x1a8\n" +
 	"\n" +
 	"ExtraEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
@@ -1252,7 +1272,7 @@ const file_ioc_proxy_v1_audit_service_proto_rawDesc = "" +
 	"\x18AppendAuditRecordRequest\x121\n" +
 	"\x06record\x18\x01 \x01(\v2\x19.ioc.proxy.v1.AuditRecordR\x06record\"C\n" +
 	"\x19AppendAuditRecordResponse\x12&\n" +
-	"\x0faudit_record_id\x18\x01 \x01(\tR\rauditRecordId\"\x9f\x03\n" +
+	"\x0faudit_record_id\x18\x01 \x01(\tR\rauditRecordId\"\xb8\x03\n" +
 	"\x17ListAuditRecordsRequest\x12\x1b\n" +
 	"\tpage_size\x18\x01 \x01(\x05R\bpageSize\x12\x1d\n" +
 	"\n" +
@@ -1263,7 +1283,9 @@ const file_ioc_proxy_v1_audit_service_proto_rawDesc = "" +
 	"\vdisposition\x18\x06 \x01(\x0e2\x1f.ioc.proxy.v1.DispositionActionR\vdisposition\x126\n" +
 	"\aoutcome\x18\a \x01(\x0e2\x1c.ioc.proxy.v1.AppliedOutcomeR\aoutcome\x12@\n" +
 	"\x1cunspecified_disposition_only\x18\b \x01(\bR\x1aunspecifiedDispositionOnly\x12\x16\n" +
-	"\x06search\x18\t \x01(\tR\x06search\"\x8d\x01\n" +
+	"\x06search\x18\t \x01(\tR\x06search\x12\x17\n" +
+	"\aspan_id\x18\n" +
+	" \x01(\tR\x06spanId\"\x8d\x01\n" +
 	"\x0fAuditRecordPage\x123\n" +
 	"\arecords\x18\x01 \x03(\v2\x19.ioc.proxy.v1.AuditRecordR\arecords\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x12\x1d\n" +

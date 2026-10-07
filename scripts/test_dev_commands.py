@@ -13,6 +13,89 @@ from pathlib import Path
 
 
 class DevCommandsTest(unittest.TestCase):
+    def test_noa_internal_profile_rejects_envoy_instead_of_silently_using_shadi(self):
+        root = Path(__file__).parents[1]
+        with tempfile.TemporaryDirectory() as directory:
+            fixture = Path(directory)
+            (fixture / '.env').write_text('')
+            result = subprocess.run(['bash', str(root / 'scripts/demo-noa-a2a.sh'), 'config'],
+                env=os.environ | {'ADAPTER': 'envoy', 'DEMO_CFN_DEPLOYMENT_ROOT': directory,
+                                  'NOA_A2A_SAMPLE_ROOT': directory, 'DEMO_CREDENTIALS': directory},
+                capture_output=True, text=True)
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn('supports ADAPTER=shadi only', result.stderr)
+
+    def test_hosted_sre_initializes_oxp_before_enforcement_without_build(self):
+        root = Path(__file__).parents[1]
+        with tempfile.TemporaryDirectory() as directory:
+            fixture = Path(directory)
+            deployment = fixture / 'deployment'
+            source = fixture / 'source'
+            deployment.mkdir()
+            source.mkdir()
+            (deployment / '.env').write_text('')
+            (deployment / 'docker-compose.yml').write_text('services: {}\n')
+            demo_env = fixture / 'demo.env'
+            demo_env.write_text('DEMO_PLATFORM=linux/arm64\n')
+            fake_bin = fixture / 'bin'
+            fake_bin.mkdir()
+            log = fixture / 'docker.log'
+            docker = fake_bin / 'docker'
+            docker.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$DEMO_DOCKER_LOG"\n')
+            docker.chmod(0o755)
+            env = os.environ | {'PATH': f"{fake_bin}:{os.environ['PATH']}",
+                'DEMO_CFN_DEPLOYMENT_ROOT': str(deployment), 'DEMO_CFN_SOURCE_ROOT': str(source),
+                'DEMO_ENV_FILE': str(demo_env), 'DEMO_CREDENTIALS': str(fixture / 'credentials'),
+                'DEMO_SKIP_BUILD': 'true', 'DEMO_DOCKER_LOG': str(log)}
+            for adapter, service in [('shadi', 'demo-agentbridge'), ('envoy', 'demo-envoy')]:
+                with self.subTest(adapter=adapter):
+                    log.write_text('')
+                    result = subprocess.run(['bash', str(root / 'scripts/demo.sh'), 'sre', 'up'],
+                        env=env | {'ADAPTER': adapter}, capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    calls = log.read_text().splitlines()
+                    self.assertFalse(any(call.startswith('build ') for call in calls))
+                    init = next(i for i, call in enumerate(calls) if call.endswith('run --rm oxp-clickhouse-init'))
+                    start = next(i for i, call in enumerate(calls) if call.endswith('up -d --no-deps --remove-orphans --force-recreate ' + service))
+                    self.assertLess(init, start)
+                    self.assertTrue(all('compose.' + adapter + '.yaml' in call for call in calls if call.startswith('compose ')))
+                    self.assertFalse(any('down -v' in call for call in calls))
+                    if adapter == 'envoy':
+                        self.assertFalse(any(call.endswith('demo-agentbridge') for call in calls))
+
+    def test_financial_initializes_oxp_before_starting_enforcement(self):
+        root = Path(__file__).parents[1]
+        with tempfile.TemporaryDirectory() as directory:
+            fixture = Path(directory)
+            deployment = fixture / 'deployment'
+            deployment.mkdir()
+            (deployment / '.env').write_text('')
+            (deployment / 'docker-compose.yml').write_text('services: {}\n')
+            demo_env = fixture / 'demo.env'
+            demo_env.write_text('DEMO_PLATFORM=linux/arm64\n')
+            fake_bin = fixture / 'bin'
+            fake_bin.mkdir()
+            log = fixture / 'docker.log'
+            docker = fake_bin / 'docker'
+            docker.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$DEMO_DOCKER_LOG"\n')
+            docker.chmod(0o755)
+            env = os.environ | {
+                'PATH': f"{fake_bin}:{os.environ['PATH']}",
+                'DEMO_CFN_DEPLOYMENT_ROOT': str(deployment),
+                'DEMO_ENV_FILE': str(demo_env),
+                'DEMO_CREDENTIALS': str(fixture / 'credentials'),
+                'DEMO_SKIP_BUILD': 'true', 'DEMO_DOCKER_LOG': str(log),
+            }
+            result = subprocess.run(['bash', str(root / 'scripts/demo-financial.sh'), 'up'],
+                                    env=env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            calls = log.read_text().splitlines()
+            init = next((i for i, call in enumerate(calls) if call.endswith('run --rm oxp-clickhouse-init')), None)
+            self.assertIsNotNone(init, 'OXP schema initializer was not run')
+            enforcement = next(i for i, call in enumerate(calls)
+                               if call.endswith('up -d --no-build --wait ioc-scale-cfn-svc postgres controller demo-fake-ce'))
+            self.assertLess(init, enforcement)
+
     def test_makefile_exposes_only_the_current_runtime_targets(self):
         makefile = (Path(__file__).parents[1] / "Makefile").read_text(encoding="utf-8")
 
@@ -115,14 +198,15 @@ class DevCommandsTest(unittest.TestCase):
         self.assertIn("DB_PASSWORD=", sample)
         self.assertIn("GITHUB_TOKEN=", sample)
 
-    def test_agentbridge_runtime_defaults_to_mls(self):
+    def test_hosted_runtime_requires_hook_mtls(self):
         root = Path(__file__).parents[1]
         runtime = root / "deployments" / "compose" / "enforcement-proxy-runtime"
         compose = (runtime / "compose.yaml").read_text(encoding="utf-8")
         sample = (runtime / "integration.env.sample").read_text(encoding="utf-8")
 
-        self.assertIn("SLIM_REQUIRE_MLS: ${SLIM_REQUIRE_MLS:-true}", compose)
-        self.assertIn("SLIM_REQUIRE_MLS=true", sample)
+        self.assertIn("SHADI_HOOK_TLS_CA_FILE: /credentials/ca.crt", compose)
+        self.assertIn("SHADI_HOOK_CREDENTIALS_DIR=", sample)
+        self.assertNotIn("AGENTBRIDGE_IMAGE", compose)
 
     def test_enforcement_proxy_runtime_builds_against_the_pinned_cf_contract(self):
         root = Path(__file__).parents[1]
@@ -194,8 +278,8 @@ class DevCommandsTest(unittest.TestCase):
 
         self.assertIn("build_shared_runtime()", script)
         self.assertNotIn("compose --parallel 1 build", script)
-        self.assertIn('up)\n    build_shared_runtime', script)
-        self.assertIn("compose up -d --no-build --force-recreate", script)
+        self.assertIn('if [ "${DEMO_SKIP_BUILD:-false}" != true ]; then', script)
+        self.assertIn("compose up -d --no-deps --force-recreate", script)
         self.assertIn("compose restart ioc-scale-cfn-svc", script)
 
     def test_demo_launcher_creates_cfn_audit_database_before_starting_cfn(self):
@@ -243,11 +327,11 @@ class DevCommandsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         database_start = next(i for i, call in enumerate(docker_calls) if call.endswith("up -d --wait ioc-scale-db"))
         database_create = next(i for i, call in enumerate(docker_calls) if "CREATE DATABASE cfn_audit" in call)
-        demo_start = next(i for i, call in enumerate(docker_calls) if call.endswith("up -d --no-build --force-recreate"))
+        demo_start = next(i for i, call in enumerate(docker_calls) if call.endswith("up -d --no-build --wait ioc-scale-cfn-svc postgres controller demo-fake-ce"))
         self.assertLess(database_start, database_create)
         self.assertLess(database_create, demo_start)
 
-    def test_only_legacy_sre_requires_the_slimshadi_checkout(self):
+    def test_hosted_demos_do_not_require_the_slimshadi_checkout(self):
         root = Path(__file__).parents[1]
         script = root / "scripts" / "demo.sh"
 
@@ -278,23 +362,20 @@ class DevCommandsTest(unittest.TestCase):
             sre = subprocess.run(["bash", str(script), "sre", "config"], cwd=root, env=env, text=True, capture_output=True)
             financial = subprocess.run(["bash", str(script), "financial", "config"], cwd=root, env=env, text=True, capture_output=True)
 
-        self.assertEqual(sre.returncode, 2, sre.stderr)
+        self.assertEqual(sre.returncode, 0, sre.stderr)
         self.assertEqual(financial.returncode, 0, financial.stderr)
-        self.assertIn(str(missing_slim), sre.stderr)
+        self.assertNotIn(str(missing_slim), sre.stderr)
         self.assertNotIn(str(missing_slim), financial.stderr)
 
     def test_sre_demo_builds_and_runs_remediation_in_shadi(self):
         root = Path(__file__).parents[1]
         script = (root / "scripts" / "demo.sh").read_text(encoding="utf-8")
-        compose = (root / "demos" / "agentbridge-sre" / "compose.yaml").read_text(encoding="utf-8")
-        dockerfile = (root / "demos" / "agentbridge-sre" / "Dockerfile").read_text(encoding="utf-8")
+        compose = (root / "demos" / "shadi" / "agentbridge-sre" / "compose.yaml").read_text(encoding="utf-8")
 
-        self.assertIn('--target worker-runtime -t ioc-slim-shadi-worker-runtime:dev', script)
-        self.assertIn('--target sre-agent-shadi-controller -t ioc-sre-agent-shadi:dev', script)
-        self.assertIn("FROM ioc-slim-shadi-worker-runtime:dev AS sre-agent-shadi-controller", dockerfile)
-        self.assertIn("target: sre-agent-shadi-controller", compose)
+        self.assertIn('demos/shared/shadi-host/Dockerfile', script)
+        self.assertIn('ioc-demo-shadi-host:dev', compose)
         self.assertNotIn("IOC_SHADI_NET_ALLOW:", compose)
-        self.assertIn("command: [--role, containment]", compose)
+        self.assertIn("command: [python, /agent/hosted_api.py, sre, containment]", compose)
 
     def test_sre_demo_exposes_fail_closed_and_reset_commands(self):
         root = Path(__file__).parents[1]
@@ -305,7 +386,6 @@ class DevCommandsTest(unittest.TestCase):
             self.assertIn(f"{target}:", makefile)
         self.assertIn("cf-stop) compose stop ioc-scale-cfn-svc", script)
         self.assertIn("compose up -d --wait --no-deps ioc-scale-cfn-svc", script)
-        self.assertIn("compose restart demo-agentbridge", script)
         self.assertIn("TRUNCATE TABLE audit_records", script)
 
     def test_sre_cf_start_reconnects_agentbridge_after_cfn_is_healthy(self):
@@ -357,8 +437,8 @@ class DevCommandsTest(unittest.TestCase):
     def test_demo_launcher_and_services_use_the_configured_demo_platform(self):
         root = Path(__file__).parents[1]
         script = (root / "scripts" / "demo.sh").read_text(encoding="utf-8")
-        sre_compose = (root / "demos" / "agentbridge-sre" / "compose.yaml").read_text(encoding="utf-8")
-        financial_compose = (root / "demos" / "financial-assistant" / "compose.yaml").read_text(encoding="utf-8")
+        sre_compose = (root / "demos" / "shadi" / "agentbridge-sre" / "compose.yaml").read_text(encoding="utf-8")
+        financial_compose = (root / "demos" / "shadi" / "financial-assistant" / "compose.yaml").read_text(encoding="utf-8")
 
         self.assertIn('demo_platform="$(awk', script)
         self.assertIn('docker build --platform "$demo_platform"', script)
@@ -371,36 +451,30 @@ class DevCommandsTest(unittest.TestCase):
 
     def test_demo_containers_use_the_ioc_scale_naming_prefix(self):
         root = Path(__file__).parents[1]
-        sre_compose = (root / "demos" / "agentbridge-sre" / "compose.yaml").read_text(encoding="utf-8")
-        financial_compose = (root / "demos" / "financial-assistant" / "compose.yaml").read_text(encoding="utf-8")
+        sre_compose = (root / "demos" / "shadi" / "agentbridge-sre" / "compose.yaml").read_text(encoding="utf-8")
+        financial_compose = (root / "demos" / "shadi" / "financial-assistant" / "compose.yaml").read_text(encoding="utf-8")
 
-        for name in ("fake-ce", "bootstrap", "slim", "postgres", "controller", "agentbridge", "triage-ui", "remediation", "remediation-sandbox"):
+        for name in ("fake-ce", "bootstrap", "config", "postgres", "controller", "agentbridge", "triage-ui", "remediation", "remediation-sandbox"):
             self.assertIn(f"container_name: ioc-scale-demo-{name}", sre_compose)
-        self.assertNotIn("container_name:", financial_compose)
+        financial_script = (root / "scripts/demo-financial.sh").read_text(encoding="utf-8")
+        self.assertIn('COMPOSE_PROJECT_NAME:-ioc-financial-enforcement', financial_script)
+        self.assertIn('container_name: ioc-scale-demo-financial-controller', financial_compose)
 
-    def test_demo_a2a_adapters_share_the_slim_v1_4_runtime(self):
-        root = Path(__file__).parents[1]
-        backend_module = (root / "backend" / "go.mod").read_text(encoding="utf-8")
-        sre_agent_module = (root / "demos" / "agentbridge-sre" / "agent" / "go.mod").read_text(encoding="utf-8")
-        agentbridge_dockerfile = (root / "demos" / "agentbridge-sre" / "Dockerfile").read_text(encoding="utf-8")
-
-        for module in (backend_module, sre_agent_module):
-            self.assertIn("github.com/agntcy/slim-a2a-go v0.2.0", module)
-            self.assertIn("github.com/agntcy/slim-bindings-go v1.4.0", module)
-            self.assertNotIn("slim-bindings-go/v2", module)
-        for dockerfile in (agentbridge_dockerfile,):
-            self.assertIn("slim-bindings-go/cmd/slim-bindings-setup", dockerfile)
-            self.assertNotIn("slim-bindings-go/v2/cmd/slim-bindings-setup", dockerfile)
 
 
 class RuntimeFlavorTest(unittest.TestCase):
+    def test_retired_relay_selector_is_rejected(self):
+        result, calls = self.run_script("up", flavor="agentbridge")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertEqual(calls, [])
+
     def setUp(self):
         self.root = Path(__file__).parents[1]
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.path = Path(self.tmp.name)
         self.env_file = self.path / "runtime.env"
-        self.env_file.write_text("GITHUB_TOKEN=fixture-build-token\nCOMPOSE_PROFILES=envoy,agentbridge\n")
+        self.env_file.write_text("GITHUB_TOKEN=fixture-build-token\nCOMPOSE_PROFILES=envoy,shadi\n")
         self.spec = self.path / "custom-spec.yaml"
         self.log = self.path / "calls.jsonl"
         docker = self.path / "docker"
@@ -426,7 +500,7 @@ if "ps" in sys.argv:
         return result, calls
 
     def test_selection_is_explicit_and_single(self):
-        for flavor in (None, "", "both", "envoy,agentbridge", "*"):
+        for flavor in (None, "", "both", "envoy,shadi", "*"):
             with self.subTest(flavor=flavor):
                 result, calls = self.run_script("up", flavor=flavor)
                 self.assertEqual(result.returncode, 2, result.stderr)
@@ -434,10 +508,10 @@ if "ps" in sys.argv:
                 self.assertEqual(calls, [])
 
     def test_flavor_from_env_file_and_shell_override(self):
-        self.env_file.write_text('RUNTIME_FLAVOR="agentbridge" # local choice\n')
+        self.env_file.write_text('RUNTIME_FLAVOR="shadi" # local choice\n')
         result, calls = self.run_script("up")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("agentbridge", calls[-1]["args"])
+        self.assertIn("shadi", calls[-1]["args"])
         self.spec.write_text("routes: []\n")
         result, calls = self.run_script("config", flavor="envoy")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -446,21 +520,21 @@ if "ps" in sys.argv:
         self.assertEqual(result.returncode, 2)
 
     def test_env_flavor_is_literal_and_validated(self):
-        for value in ("both", "envoy,agentbridge", "$(touch sentinel)"):
+        for value in ("both", "envoy,shadi", "$(touch sentinel)"):
             self.env_file.write_text("RUNTIME_FLAVOR=" + value + "\n")
             result, calls = self.run_script("up")
             self.assertEqual(result.returncode, 2, result.stderr)
             self.assertEqual(calls, [])
-        self.env_file.write_text("export RUNTIME_FLAVOR = 'envoy'  # first\r\n RUNTIME_FLAVOR = agentbridge\r\n")
+        self.env_file.write_text("export RUNTIME_FLAVOR = 'envoy'  # first\r\n RUNTIME_FLAVOR = shadi\r\n")
         result, calls = self.run_script("up")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("agentbridge", calls[-1]["args"])
+        self.assertIn("shadi", calls[-1]["args"])
 
-    def test_agentbridge_needs_no_sidecar_spec_and_neutralizes_inherited_profiles(self):
-        result, calls = self.run_script("up", flavor="agentbridge")
+    def test_shadi_needs_no_sidecar_spec_and_neutralizes_inherited_profiles(self):
+        result, calls = self.run_script("up", flavor="shadi")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(calls[-1]["args"][-2:], ["up", "-d"])
-        self.assertEqual(calls[-1]["args"][calls[-1]["args"].index("--profile")+1], "agentbridge")
+        self.assertEqual(calls[-1]["args"][calls[-1]["args"].index("--profile")+1], "shadi")
         self.assertTrue(all(call["profiles"] == "" for call in calls))
 
     def test_envoy_requires_and_mounts_selected_spec(self):
@@ -476,7 +550,7 @@ if "ps" in sys.argv:
 
     def test_switch_refuses_existing_other_flavor_including_stopped_containers(self):
         self.spec.write_text("routes: []\n")
-        for flavor, existing in (("agentbridge", "envoy"), ("agentbridge", "sidecar-installer"), ("envoy", "agentbridge")):
+        for flavor, existing in (("shadi", "envoy"), ("shadi", "sidecar-installer"), ("envoy", "shadi-hooks")):
             with self.subTest(flavor=flavor, existing=existing):
                 self.log.unlink(missing_ok=True)
                 self.env["EXISTING_SERVICES"] = "postgres\ncontroller\n"+existing
@@ -489,18 +563,18 @@ if "ps" in sys.argv:
 
     def test_status_failure_never_starts_runtime(self):
         self.env["PS_EXIT"] = "1"
-        result, calls = self.run_script("up", flavor="agentbridge")
+        result, calls = self.run_script("up", flavor="shadi")
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(len(calls), 1)
         self.assertIn("ps", calls[0]["args"])
 
     def test_up_cannot_target_another_service(self):
-        result, calls = self.run_script("up", "envoy", flavor="agentbridge")
+        result, calls = self.run_script("up", "envoy", flavor="shadi")
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertEqual(calls, [])
 
     def test_config_is_offline_and_down_covers_all_profiles_without_selection(self):
-        result, calls = self.run_script("config", "--services", flavor="agentbridge")
+        result, calls = self.run_script("config", "--services", flavor="shadi")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(len(calls), 1)
         self.assertEqual(calls[0]["args"][-2:], ["config", "--services"])
@@ -509,11 +583,11 @@ if "ps" in sys.argv:
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("*", calls[0]["args"])
         self.assertNotIn("--volumes", calls[0]["args"])
-        self.assertEqual(calls[0]["args"][-1], "down")
+        self.assertEqual(calls[0]["args"][-2:], ["down", "--remove-orphans"])
 
     def test_build_uses_only_selected_profile(self):
         self.env["RUNTIME_BUILD"] = "1"
-        result, calls = self.run_script("up", flavor="agentbridge")
+        result, calls = self.run_script("up", flavor="shadi")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(calls[-1]["args"][-3:], ["up", "-d", "--build"])
 
@@ -526,7 +600,7 @@ class ComposeFlavorGraphTest(unittest.TestCase):
         runtime = root / "deployments/compose/enforcement-proxy-runtime"
         env = dict(os.environ, COMPOSE_PROFILES="", DB_PASSWORD=secrets.token_hex(32))
         common = {"postgres", "controller", "frontend"}
-        for flavor, expected in ((None, common), ("agentbridge", common | {"agentbridge"}), ("envoy", common | {"envoy", "sidecar-installer", "traceparent-wasm-installer", "upstream"})):
+        for flavor, expected in ((None, common), ("shadi", common | {"shadi-hooks"}), ("envoy", common | {"envoy", "sidecar-installer", "traceparent-wasm-installer", "upstream"})):
             with self.subTest(flavor=flavor):
                 command = ["docker", "compose", "--env-file", str(runtime / "integration.env.sample"), "-f", str(runtime / "compose.yaml")]
                 if flavor:

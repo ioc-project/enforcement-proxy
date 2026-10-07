@@ -61,3 +61,13 @@ func TestFinalLifecycleEvidence(t *testing.T) {
 		})
 	}
 }
+
+func TestActivityReferenceRoundTripAndLegacyRecord(t *testing.T) {
+	for _, span := range []string{"", "0123456789abcdef"} {
+		record := req.Record{ID: "c013e2dc-68ce-48ce-b85a-a23e91ac7e48", RecordedAt: time.Now(), TraceID: "0123456789abcdef0123456789abcdef", SpanID: span, ReturnedDisposition: req.ActionBlock, AppliedOutcome: req.OutcomeBlocked, UpstreamInvocation: req.UpstreamNotCalled}
+		got, err := FromProto(ToProto(record))
+		if err != nil || got.TraceID != record.TraceID || got.SpanID != span {
+			t.Fatalf("record=%#v err=%v", got, err)
+		}
+	}
+}

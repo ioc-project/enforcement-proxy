@@ -1,7 +1,7 @@
 # backend/internal/
 
-Private Go implementation packages. Commands compose these packages; the public AgentBridge
-entry point delegates to its private native runtime.
+Private Go implementation packages. Commands compose these packages. Native AgentBridge implementations remain
+interoperability regression fixtures, without a public standalone runtime entry point.
 
 | Package | Current role |
 |---|---|
@@ -18,7 +18,7 @@ entry point delegates to its private native runtime.
 | `auditmtls` | Journal workload identity and authorization helpers |
 | `bff` | gRPC append/read and read-only HTTP gateway adapters |
 
-`pkg/agentbridge.Run` preserves the public entry point and delegates to `agentbridge/slim`.
+`cmd/ioc-shadi-hooks` composes hosted authorization; SHADi owns agent transport and execution.
 Protocol children import the shared parent route model; the parent never imports its children.
 Native SLIM and the Envoy ABI stay outside the transport-neutral core. The unused earlier
 `core/enforcement` wrapper has been removed. Standalone supervisor and operator packages remain targets.

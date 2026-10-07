@@ -32,7 +32,7 @@ func (s *AuditServer) ListAuditRecords(ctx context.Context, in *api.ListAuditRec
 			return nil, status.Error(codes.InvalidArgument, "page_token must be a non-negative offset")
 		}
 	}
-	query := req.Query{TraceID: in.GetTraceId(), Search: in.GetSearch(), SourceAgentID: in.GetSourceAgentId(), DestinationAgentID: in.GetDestinationAgentId(), PageSize: int(in.GetPageSize()), Offset: offset}
+	query := req.Query{TraceID: in.GetTraceId(), SpanID: in.GetSpanId(), Search: in.GetSearch(), SourceAgentID: in.GetSourceAgentId(), DestinationAgentID: in.GetDestinationAgentId(), PageSize: int(in.GetPageSize()), Offset: offset}
 	if in.GetUnspecifiedDispositionOnly() {
 		if in.GetDisposition() != api.DispositionAction_DISPOSITION_ACTION_UNSPECIFIED {
 			return nil, status.Error(codes.InvalidArgument, "unspecified_disposition_only cannot be combined with a nonzero disposition")
