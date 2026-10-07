@@ -34,6 +34,7 @@ func TestMetricsPostgreSQLIntegration(t *testing.T) {
 	for _, record := range []req.Record{
 		{ID: uuid.NewString(), RecordedAt: first, AppliedOutcome: req.OutcomeAllowed, ReturnedDisposition: req.ActionAllow, UpstreamInvocation: req.UpstreamCompleted, Protocol: "HTTP"},
 		{ID: uuid.NewString(), RecordedAt: first.Add(time.Hour), AppliedOutcome: req.OutcomeBlocked, ReturnedDisposition: req.ActionBlock, UpstreamInvocation: req.UpstreamNotCalled, Protocol: "HTTP"},
+		{ID: uuid.NewString(), RecordedAt: first.Add(time.Hour), ResponseObservation: &req.ResponseObservation{AuthorizationRecordID: uuid.NewString()}, Protocol: "a2a"},
 	} {
 		if err := store.Create(context.Background(), record); err != nil {
 			t.Fatal(err)

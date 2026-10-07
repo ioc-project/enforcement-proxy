@@ -30,6 +30,9 @@ func FromProto(r *api.AuditRecord) (req.Record, error) {
 	if !knownAction(r.GetReturnedDisposition()) || !knownOutcome(r.GetAppliedOutcome()) || !knownUpstreamState(r.GetUpstreamInvocation()) {
 		return req.Record{}, errors.New("record contains an unknown enum value")
 	}
+	if r.GetObservation() != nil {
+		return fromObservation(r)
+	}
 	if r.GetUpstreamInvocation() == api.UpstreamInvocationState_UPSTREAM_INVOCATION_STATE_UNSPECIFIED {
 		return req.Record{}, errors.New("upstream_invocation is required")
 	}
@@ -186,6 +189,17 @@ func fromUpstream(a api.UpstreamInvocationState) req.UpstreamState {
 }
 func ToProto(r req.Record) *api.AuditRecord {
 	out := &api.AuditRecord{AuditRecordId: r.ID, RecordedAt: timestamppb.New(r.RecordedAt), TraceId: r.TraceID, SpanId: r.SpanID, MediationItemId: r.MediationItemID, EpisodeUrn: r.EpisodeURN, MasId: r.MASID, SourceAgentId: r.SourceAgentID, DestinationAgentId: r.DestinationAgentID, Protocol: r.Protocol, Route: r.Route, ItemKind: r.ItemKind, OperatingModel: r.OperatingModel, Extra: r.Extra, SubmittedForm: toProtoForm(r.SubmittedForm), ReturnedDisposition: toAction(r.ReturnedDisposition), AppliedOutcome: toOutcome(r.AppliedOutcome), DispositionReason: r.DispositionReason, DecidingCfIdentity: r.DecidingCFIdentity, DegradationReason: r.DegradationReason, UpstreamInvocation: toUpstream(r.UpstreamInvocation)}
+	if r.Authorization != nil {
+		out.Observation = &api.AuditRecord_Authorization{Authorization: authorizationToProto(*r.Authorization)}
+	}
+	if r.ResponseObservation != nil {
+		observation := r.ResponseObservation
+		response := &api.ResponseObservation{AuthorizationRecordId: observation.AuthorizationRecordID, Authorization: authorizationToProto(observation.Authorization), StartedAt: timestamppb.New(observation.StartedAt), CompletedAt: timestamppb.New(observation.CompletedAt), ErrorCode: observation.ErrorCode, LatencyMs: observation.LatencyMs}
+		if observation.ResponseForm != nil {
+			response.ResponseForm = toProtoForm(*observation.ResponseForm)
+		}
+		out.Observation = &api.AuditRecord_ResponseObservation{ResponseObservation: response}
+	}
 	if r.ModifiedForm != nil {
 		out.ModifiedForm = toProtoForm(*r.ModifiedForm)
 	}

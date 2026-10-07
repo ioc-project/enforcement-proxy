@@ -50,6 +50,9 @@ func (r *Repository) Get(ctx context.Context, id string) (req.Record, error) {
 }
 func (r *Repository) List(ctx context.Context, q req.Query) (req.Page, error) {
 	db := r.db.WithContext(ctx).Model(&AuditRecord{})
+	if q.AuthorizationRecordID != "" {
+		db = db.Where("response_observation ->> 'authorization_record_id' = ?", q.AuthorizationRecordID)
+	}
 	if q.TraceID != "" {
 		db = db.Where("trace_id = ?", q.TraceID)
 	}
