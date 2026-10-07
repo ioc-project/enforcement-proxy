@@ -8,8 +8,8 @@ import subprocess
 import time
 import uuid
 
-ROOT = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location("ingress", ROOT / "demos/noa-trip-planner/verify.py")
+ROOT = Path(__file__).resolve().parents[3]
+spec = importlib.util.spec_from_file_location("ingress", ROOT / "demos/shadi/noa-trip-planner/verify.py")
 ingress = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ingress)
 BASE = "http://127.0.0.1:18095"

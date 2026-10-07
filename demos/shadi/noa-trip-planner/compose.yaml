@@ -73,7 +73,7 @@ services:
     environment:
       POSTGRES_DB: ioc_enforcement_proxy
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${DEMO_AUDIT_DB_PASSWORD:?set DEMO_AUDIT_DB_PASSWORD in demos/noa-trip-planner/.env}
+      POSTGRES_PASSWORD: ${DEMO_AUDIT_DB_PASSWORD:?set DEMO_AUDIT_DB_PASSWORD in demos/shadi/noa-trip-planner/.env}
     healthcheck:
       test: [CMD-SHELL, pg_isready -U postgres -d ioc_enforcement_proxy]
       interval: 2s
@@ -92,7 +92,7 @@ services:
       DB_HOST: postgres
       DB_PORT: "5432"
       DB_USERNAME: postgres
-      DB_PASSWORD: ${DEMO_AUDIT_DB_PASSWORD:?set DEMO_AUDIT_DB_PASSWORD in demos/noa-trip-planner/.env}
+      DB_PASSWORD: ${DEMO_AUDIT_DB_PASSWORD:?set DEMO_AUDIT_DB_PASSWORD in demos/shadi/noa-trip-planner/.env}
       DB_NAME: ioc_enforcement_proxy
       BFF_GRPC_ADDRESS: :8081
       BFF_HTTP_ADDRESS: :8082
@@ -109,13 +109,13 @@ services:
     platform: ${DEMO_PLATFORM}
     build:
       context: ${DEMO_PROXY_ROOT}
-      dockerfile: demos/noa-trip-planner/Dockerfile
+      dockerfile: demos/shadi/noa-trip-planner/Dockerfile
     command: [--role, adapter]
     environment:
       SLIM_NAME: acme/noa/planner
       NOA_URL: http://noa-trip-planner:8125
       SLIM_URL: http://demo-slim:46357
-      SLIM_SHARED_SECRET: ${DEMO_SLIM_DESTINATION_SECRET:?set DEMO_SLIM_DESTINATION_SECRET in demos/noa-trip-planner/.env}
+      SLIM_SHARED_SECRET: ${DEMO_SLIM_DESTINATION_SECRET:?set DEMO_SLIM_DESTINATION_SECRET in demos/shadi/noa-trip-planner/.env}
     depends_on:
       demo-slim:
         condition: service_started
@@ -136,7 +136,7 @@ services:
     platform: ${DEMO_PLATFORM}
     build:
       context: ${DEMO_PROXY_ROOT}
-      dockerfile: demos/noa-trip-planner/Dockerfile
+      dockerfile: demos/shadi/noa-trip-planner/Dockerfile
     command: [--role, caller]
     environment:
       SLIM_NAME: acme/noa/caller
@@ -145,7 +145,7 @@ services:
       OXP_OTLP_URL: http://otel-collector:4318
       MAS_ID_FILE: /demo-state/mas-id
       SLIM_URL: http://demo-slim:46357
-      SLIM_SHARED_SECRET: ${DEMO_SLIM_SHARED_SECRET:?set DEMO_SLIM_SHARED_SECRET in demos/noa-trip-planner/.env}
+      SLIM_SHARED_SECRET: ${DEMO_SLIM_SHARED_SECRET:?set DEMO_SLIM_SHARED_SECRET in demos/shadi/noa-trip-planner/.env}
     volumes: [demo-state:/demo-state:ro]
     depends_on:
       demo-agentbridge:

@@ -23,12 +23,12 @@ class DemoComposeTest(unittest.TestCase):
             ):
                 with self.subTest(demo=demo):
                     env = dict(os.environ, DEMO_PLATFORM='linux/arm64', DEMO_PROXY_ROOT=str(ROOT),
-                               DEMO_ROOT=str(ROOT / 'demos' / demo), COMPOSE_PROFILES='',
+                               DEMO_ROOT=str(ROOT / 'demos' / 'shadi' / demo), COMPOSE_PROFILES='',
                                DEMO_AUDIT_DB_PASSWORD='fixture-only', DEMO_SLIM_SHARED_SECRET='s' * 32,
                                DEMO_SLIM_DESTINATION_SECRET='d' * 32, GITHUB_TOKEN='fixture-only',
                                LLM_API_BASE='http://fixture', LLM_API_KEY='fixture-only', LLM_MODEL_ID='fixture')
                     result = subprocess.run(['docker', 'compose', '-f', str(base), '-f',
-                                             str(ROOT / 'demos' / demo / 'compose.yaml'),
+                                             str(ROOT / 'demos' / 'shadi' / demo / 'compose.yaml'),
                                              'config', '--format', 'json'], env=env, text=True, capture_output=True)
                     self.assertEqual(result.returncode, 0, result.stderr)
                     model = json.loads(result.stdout)

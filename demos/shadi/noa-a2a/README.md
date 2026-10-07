@@ -1,7 +1,7 @@
 # NOA internal A2A delegation
 
 This second white-box profile uses the real sibling sample source at
-`../../../oxp-sample-apps/noa-trip-planner-a2a`. It does not replace the moderator
+`../../../../oxp-sample-apps/noa-trip-planner-a2a`. It does not replace the moderator
 or schedule specialist with a fixture. The two profiles can run together:
 
 | Profile | Entry point | Enforced boundary |

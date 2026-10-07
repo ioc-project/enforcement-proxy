@@ -4,13 +4,13 @@ services:
     image: ghcr.io/agntcy/slim:1.4.0
     entrypoint: [/slim]
     command: [--config, /config/server-config.yaml]
-    volumes: [../shared/slim/server-config.yaml:/config/server-config.yaml:ro]
+    volumes: [../../shared/slim/server-config.yaml:/config/server-config.yaml:ro]
   noa:
     build:
       context: .
       additional_contexts:
-        sample: ../../../oxp-sample-apps/noa-trip-planner-a2a
-    env_file: ../../../ioc-scale-cf-deployment/.env
+        sample: ../../../../oxp-sample-apps/noa-trip-planner-a2a
+    env_file: ../../../../ioc-scale-cf-deployment/.env
     environment:
       NOA_API_PORT: 8000
       SLIM_ENDPOINT: http://slim:46357

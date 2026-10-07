@@ -8,7 +8,7 @@ slim_root="${DEMO_SLIM_ROOT:-$repo_root/../ioc-scaling-enforcement-proxy-slimsha
 
 usage() { echo "usage: $0 {sre|financial|noa} {config|build|up|verify|down|cf-stop|cf-start|reset}" >&2; exit 2; }
 demo="${1:-}"; action="${2:-}"
-case "$demo" in sre) demo_root="$repo_root/demos/agentbridge-sre" ;; financial) demo_root="$repo_root/demos/financial-assistant" ;; noa) demo_root="$repo_root/demos/noa-trip-planner" ;; *) usage ;; esac
+case "$demo" in sre) demo_root="$repo_root/demos/shadi/agentbridge-sre" ;; financial) demo_root="$repo_root/demos/shadi/financial-assistant" ;; noa) demo_root="$repo_root/demos/shadi/noa-trip-planner" ;; *) usage ;; esac
 case "$action" in config|build|up|verify|down) ;; cf-stop|cf-start|reset) [ "$demo" != financial ] || usage ;; *) usage ;; esac
 demo_env_file="${DEMO_ENV_FILE:-$demo_root/.env}"
 
@@ -43,7 +43,7 @@ build_shared_runtime() {
   docker build --platform "$demo_platform" -t ioc-scale-cfn-svc:demo "$cfn_source_root"
   docker build --platform "$demo_platform" --secret id=github_token,env=GITHUB_TOKEN -t ioc-enforcement-proxy-agentbridge:dev -f "$repo_root/deployments/docker/Dockerfile.ioc-agentbridge" "$repo_root"
   if [ "$demo" != noa ]; then
-    docker build --platform "$demo_platform" --target sre-agent -t ioc-sre-agent:dev -f "$repo_root/demos/agentbridge-sre/Dockerfile" "$repo_root"
+    docker build --platform "$demo_platform" --target sre-agent -t ioc-sre-agent:dev -f "$repo_root/demos/shadi/agentbridge-sre/Dockerfile" "$repo_root"
   fi
   docker build --platform "$demo_platform" --secret id=github_token,env=GITHUB_TOKEN -t ioc-enforcement-proxy-controller:dev -f "$repo_root/deployments/docker/Dockerfile.enforcement-proxy-runtime-controller" "$repo_root"
   docker build --platform "$demo_platform" -t ioc-enforcement-proxy-ui:dev -f "$repo_root/deployments/docker/Dockerfile.enforcement-proxy-frontend" "$repo_root/frontend"
@@ -62,7 +62,7 @@ build_financial_runtime() {
 
 build_sre_runtime() {
   docker build --platform "$demo_platform" --target worker-runtime -t ioc-slim-shadi-worker-runtime:dev -f "$slim_root/docker/Dockerfile" "$slim_root"
-  docker build --platform "$demo_platform" --target sre-agent-shadi-controller -t ioc-sre-agent-shadi:dev -f "$repo_root/demos/agentbridge-sre/Dockerfile" "$repo_root"
+  docker build --platform "$demo_platform" --target sre-agent-shadi-controller -t ioc-sre-agent-shadi:dev -f "$repo_root/demos/shadi/agentbridge-sre/Dockerfile" "$repo_root"
   docker build --platform "$demo_platform" -t ioc-sre-demo-ui:dev "$demo_root/ui"
 }
 

@@ -4,7 +4,7 @@ services:
     entrypoint: [/slim]
     command: [--config, /config/server-config.yaml]
     volumes:
-      - ../shared/slim/server-config.yaml:/config/server-config.yaml:ro
+      - ../../shared/slim/server-config.yaml:/config/server-config.yaml:ro
 
   go-bridge:
     build:

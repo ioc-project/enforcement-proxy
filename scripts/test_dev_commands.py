@@ -286,8 +286,8 @@ class DevCommandsTest(unittest.TestCase):
     def test_sre_demo_builds_and_runs_remediation_in_shadi(self):
         root = Path(__file__).parents[1]
         script = (root / "scripts" / "demo.sh").read_text(encoding="utf-8")
-        compose = (root / "demos" / "agentbridge-sre" / "compose.yaml").read_text(encoding="utf-8")
-        dockerfile = (root / "demos" / "agentbridge-sre" / "Dockerfile").read_text(encoding="utf-8")
+        compose = (root / "demos" / "shadi" / "agentbridge-sre" / "compose.yaml").read_text(encoding="utf-8")
+        dockerfile = (root / "demos" / "shadi" / "agentbridge-sre" / "Dockerfile").read_text(encoding="utf-8")
 
         self.assertIn('--target worker-runtime -t ioc-slim-shadi-worker-runtime:dev', script)
         self.assertIn('--target sre-agent-shadi-controller -t ioc-sre-agent-shadi:dev', script)
@@ -357,8 +357,8 @@ class DevCommandsTest(unittest.TestCase):
     def test_demo_launcher_and_services_use_the_configured_demo_platform(self):
         root = Path(__file__).parents[1]
         script = (root / "scripts" / "demo.sh").read_text(encoding="utf-8")
-        sre_compose = (root / "demos" / "agentbridge-sre" / "compose.yaml").read_text(encoding="utf-8")
-        financial_compose = (root / "demos" / "financial-assistant" / "compose.yaml").read_text(encoding="utf-8")
+        sre_compose = (root / "demos" / "shadi" / "agentbridge-sre" / "compose.yaml").read_text(encoding="utf-8")
+        financial_compose = (root / "demos" / "shadi" / "financial-assistant" / "compose.yaml").read_text(encoding="utf-8")
 
         self.assertIn('demo_platform="$(awk', script)
         self.assertIn('docker build --platform "$demo_platform"', script)
@@ -371,8 +371,8 @@ class DevCommandsTest(unittest.TestCase):
 
     def test_demo_containers_use_the_ioc_scale_naming_prefix(self):
         root = Path(__file__).parents[1]
-        sre_compose = (root / "demos" / "agentbridge-sre" / "compose.yaml").read_text(encoding="utf-8")
-        financial_compose = (root / "demos" / "financial-assistant" / "compose.yaml").read_text(encoding="utf-8")
+        sre_compose = (root / "demos" / "shadi" / "agentbridge-sre" / "compose.yaml").read_text(encoding="utf-8")
+        financial_compose = (root / "demos" / "shadi" / "financial-assistant" / "compose.yaml").read_text(encoding="utf-8")
 
         for name in ("fake-ce", "bootstrap", "slim", "postgres", "controller", "agentbridge", "triage-ui", "remediation", "remediation-sandbox"):
             self.assertIn(f"container_name: ioc-scale-demo-{name}", sre_compose)
@@ -382,10 +382,10 @@ class DevCommandsTest(unittest.TestCase):
     def test_demo_a2a_adapters_share_the_slim_v1_4_runtime(self):
         root = Path(__file__).parents[1]
         backend_module = (root / "backend" / "go.mod").read_text(encoding="utf-8")
-        adapter_module = (root / "demos" / "financial-assistant" / "adapter" / "go.mod").read_text(encoding="utf-8")
-        sre_agent_module = (root / "demos" / "agentbridge-sre" / "agent" / "go.mod").read_text(encoding="utf-8")
-        adapter_dockerfile = (root / "demos" / "financial-assistant" / "adapter" / "Dockerfile").read_text(encoding="utf-8")
-        agentbridge_dockerfile = (root / "demos" / "agentbridge-sre" / "Dockerfile").read_text(encoding="utf-8")
+        adapter_module = (root / "demos" / "shadi" / "financial-assistant" / "adapter" / "go.mod").read_text(encoding="utf-8")
+        sre_agent_module = (root / "demos" / "shadi" / "agentbridge-sre" / "agent" / "go.mod").read_text(encoding="utf-8")
+        adapter_dockerfile = (root / "demos" / "shadi" / "financial-assistant" / "adapter" / "Dockerfile").read_text(encoding="utf-8")
+        agentbridge_dockerfile = (root / "demos" / "shadi" / "agentbridge-sre" / "Dockerfile").read_text(encoding="utf-8")
 
         for module in (backend_module, adapter_module, sre_agent_module):
             self.assertIn("github.com/agntcy/slim-a2a-go v0.2.0", module)

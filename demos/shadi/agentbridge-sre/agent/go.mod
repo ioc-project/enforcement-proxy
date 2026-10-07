@@ -9,7 +9,7 @@ require (
 	github.com/cisco-eti/ioc-scaling-enforcement-proxy/demos/oxp v0.0.0
 )
 
-replace github.com/cisco-eti/ioc-scaling-enforcement-proxy/demos/oxp => ../../shared/oxp
+replace github.com/cisco-eti/ioc-scaling-enforcement-proxy/demos/oxp => ../../../shared/oxp
 
 require (
 	github.com/cenkalti/backoff/v5 v5.0.3 // indirect

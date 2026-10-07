@@ -13,7 +13,7 @@ import urllib.error
 import urllib.request
 import uuid
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 BASE = os.getenv("NOA_DEMO_BASE_URL", "http://127.0.0.1:18090")
 OXP = os.getenv("OXP_API_BASE_URL", "http://127.0.0.1:8081")
 

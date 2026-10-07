@@ -38,7 +38,7 @@ point: it terminates the inbound SLIM A2A session, asks the real CFN API for a
 disposition, records audit evidence, and opens the outbound path only when CF
 allows it.
 
-`../shared/fake-ce/` is a deterministic gRPC policy-engine substitute used only
+`../../shared/fake-ce/` is a deterministic gRPC policy-engine substitute used only
 for the OpenMic local exception while GATs are unavailable. It is not a claim
 of GAT support. The browser ingress remains A2A; the credit evidence lookup is
 the native MCP-over-SLIM branch inside the Financial Assistant. MasLab, Envoy,
@@ -56,7 +56,7 @@ The repository needs these sibling checkouts:
 Create a local demo configuration; it is ignored by Git:
 
 ```sh
-cp demos/financial-assistant/.env.example demos/financial-assistant/.env
+cp demos/shadi/financial-assistant/.env.example demos/shadi/financial-assistant/.env
 ```
 
 Set `LLM_API_BASE`, `LLM_API_KEY` and `LLM_MODEL_ID` in that file. They are
@@ -76,7 +76,7 @@ The demo has one operator-configured bridge route and one CF destination identit
 The adapter publishes the actual proposed A2A message to the deployment's OTLP collector,
 waits for OXP read visibility, and carries that activity's pair to AgentBridge.
 The Fake CE reads the scoped activity from OXP during CFN evaluation and applies the demo's
-deterministic content rules. See [shared fixtures](../shared/README.md) for timing, cache,
+deterministic content rules. See [shared fixtures](../../shared/README.md) for timing, cache,
 sampling, integrity and evidence limits.
 The Go SLIMRPC participants and AgentBridge propagate `traceparent` in SLIM
 metadata directly. This flavor does not use Envoy or the Envoy-hosted Wasm

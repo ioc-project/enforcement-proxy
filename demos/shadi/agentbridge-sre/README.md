@@ -1,7 +1,7 @@
 # SRE — OpenMic AgentBridge demo
 
 This is the executable presenter guide for the reference scenario in
-[`docs/demos/scenario_oct_20.md`](../../docs/demos/scenario_oct_20.md). It
+[`docs/demos/scenario_oct_20.md`](../../../docs/demos/scenario_oct_20.md). It
 demonstrates point-to-point A2A submissions over SLIM, enforcement at an
 AgentBridge, CFN decisions, and Postgres-backed audit evidence.
 
@@ -50,7 +50,7 @@ The repository needs these sibling checkouts:
 Create the local demo configuration, which is ignored by Git:
 
 ```sh
-cp demos/agentbridge-sre/.env.example demos/agentbridge-sre/.env
+cp demos/shadi/agentbridge-sre/.env.example demos/shadi/agentbridge-sre/.env
 ```
 
 The demo uses one shared `backend/cmd/ioc-agentbridge` runtime built by
@@ -74,7 +74,7 @@ Triage publishes the actual proposed A2A message through OTLP/HTTP and waits for
 visibility before sending. Fake CE reads the exact scoped activity during CFN evaluation.
 Flow logs include publication, lookup and disposition with the activity's pair. An explicit
 `traceparent` header on the triage action endpoint supplies an OTel parent context;
-the SDK creates a new child span for each activity. See [shared fixtures](../shared/README.md)
+the SDK creates a new child span for each activity. See [shared fixtures](../../shared/README.md)
 for timing, sampling, cache, integrity and evidence limits. Confirm each real pair in ClickHouse
 and compare the message with the proxy's submitted form.
 
@@ -98,10 +98,10 @@ To follow one request through the terminal, use the composed service logs:
 ```sh
 docker compose \
   --env-file ../ioc-scale-cf-deployment/.env \
-  --env-file demos/agentbridge-sre/.env \
+  --env-file demos/shadi/agentbridge-sre/.env \
   --project-directory ../ioc-scale-cf-deployment \
   -f ../ioc-scale-cf-deployment/docker-compose.yml \
-  -f demos/agentbridge-sre/compose.yaml \
+  -f demos/shadi/agentbridge-sre/compose.yaml \
   logs -f --timestamps demo-triage-api demo-agentbridge ioc-scale-cfn-svc demo-fake-ce demo-remediation
 ```
 

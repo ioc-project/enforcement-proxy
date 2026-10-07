@@ -80,7 +80,7 @@ services:
     environment:
       POSTGRES_DB: ioc_enforcement_proxy
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${DEMO_AUDIT_DB_PASSWORD:?set DEMO_AUDIT_DB_PASSWORD in demos/financial-assistant/.env}
+      POSTGRES_PASSWORD: ${DEMO_AUDIT_DB_PASSWORD:?set DEMO_AUDIT_DB_PASSWORD in demos/shadi/financial-assistant/.env}
     healthcheck:
       test: [CMD-SHELL, pg_isready -U postgres -d ioc_enforcement_proxy]
       interval: 2s
@@ -99,7 +99,7 @@ services:
       DB_HOST: postgres
       DB_PORT: "5432"
       DB_USERNAME: postgres
-      DB_PASSWORD: ${DEMO_AUDIT_DB_PASSWORD:?set DEMO_AUDIT_DB_PASSWORD in demos/financial-assistant/.env}
+      DB_PASSWORD: ${DEMO_AUDIT_DB_PASSWORD:?set DEMO_AUDIT_DB_PASSWORD in demos/shadi/financial-assistant/.env}
       DB_NAME: ioc_enforcement_proxy
       BFF_GRPC_ADDRESS: :8081
       BFF_HTTP_ADDRESS: :8082
@@ -141,7 +141,7 @@ services:
     environment:
       SLIM_NAME: acme/prod/financial-gateway-relay
       SLIM_URL: http://demo-slim:46357
-      SLIM_SHARED_SECRET: ${DEMO_SLIM_DESTINATION_SECRET:?set DEMO_SLIM_DESTINATION_SECRET in demos/financial-assistant/.env}
+      SLIM_SHARED_SECRET: ${DEMO_SLIM_DESTINATION_SECRET:?set DEMO_SLIM_DESTINATION_SECRET in demos/shadi/financial-assistant/.env}
       FINANCIAL_GATEWAY_URL: http://demo-slim-observation-gateway:8082/
     depends_on:
       demo-slim:
@@ -194,7 +194,7 @@ services:
       SLIM_BRIDGE: acme/prod/ioc-enforcement-proxy
       SLIM_URL: http://demo-slim:46357
       DEMO_CE_FIXTURE_URL: http://demo-fake-ce:18000
-      SLIM_SHARED_SECRET: ${DEMO_SLIM_SHARED_SECRET:?set DEMO_SLIM_SHARED_SECRET in demos/financial-assistant/.env}
+      SLIM_SHARED_SECRET: ${DEMO_SLIM_SHARED_SECRET:?set DEMO_SLIM_SHARED_SECRET in demos/shadi/financial-assistant/.env}
       AGENT_PUBLIC_URL: http://localhost:5173/agent/
       OXP_API_URL: http://oxp-api:8000
       OXP_OTLP_URL: http://otel-collector:4318
@@ -229,7 +229,7 @@ services:
       IOC_GATEWAY_SPOOL: /data/gateway-spool.db
       IOC_NAMESPACE: openmic-demo
       SLIM_LOG_LEVEL: warn
-      SLIM_SHARED_SECRET: ${DEMO_SLIM_SHARED_SECRET:?set DEMO_SLIM_SHARED_SECRET in demos/financial-assistant/.env}
+      SLIM_SHARED_SECRET: ${DEMO_SLIM_SHARED_SECRET:?set DEMO_SLIM_SHARED_SECRET in demos/shadi/financial-assistant/.env}
       SLIM_URL: http://demo-slim:46357
     volumes:
       - ${DEMO_ROOT}/app/gateway.yaml:/config/gateway.yaml:ro
@@ -253,9 +253,9 @@ services:
     environment: &llm-worker-env
       IOC_GATEWAY_SOCKET: /run/ioc/gateway.sock
       IOC_WORKLOAD_NAME: loan-advisor
-      LLM_API_BASE: ${LLM_API_BASE:?set LLM_API_BASE in demos/financial-assistant/.env}
-      LLM_API_KEY: ${LLM_API_KEY:?set LLM_API_KEY in demos/financial-assistant/.env}
-      LLM_MODEL_ID: ${LLM_MODEL_ID:?set LLM_MODEL_ID in demos/financial-assistant/.env}
+      LLM_API_BASE: ${LLM_API_BASE:?set LLM_API_BASE in demos/shadi/financial-assistant/.env}
+      LLM_API_KEY: ${LLM_API_KEY:?set LLM_API_KEY in demos/shadi/financial-assistant/.env}
+      LLM_MODEL_ID: ${LLM_MODEL_ID:?set LLM_MODEL_ID in demos/shadi/financial-assistant/.env}
     volumes: [demo-loan-socket:/run/ioc]
     depends_on:
       demo-slim-observation-gateway:

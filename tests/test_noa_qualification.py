@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 import unittest
 
-SPEC = importlib.util.spec_from_file_location("noa_verify", Path(__file__).resolve().parents[1] / "demos/noa-trip-planner/verify.py")
+SPEC = importlib.util.spec_from_file_location("noa_verify", Path(__file__).resolve().parents[1] / "demos/shadi/noa-trip-planner/verify.py")
 verify = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(verify)
 

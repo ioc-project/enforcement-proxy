@@ -2,11 +2,11 @@
 FROM golang:1.25-bookworm AS build
 RUN apt-get update && apt-get install --yes --no-install-recommends ca-certificates curl gcc && rm -rf /var/lib/apt/lists/*
 ENV GOWORK=off
-WORKDIR /src/agentbridge-sre/agent
-COPY demos/agentbridge-sre/agent/go.mod demos/agentbridge-sre/agent/go.sum ./
+WORKDIR /src/shadi/agentbridge-sre/agent
+COPY demos/shadi/agentbridge-sre/agent/go.mod demos/shadi/agentbridge-sre/agent/go.sum ./
 COPY demos/shared/oxp /src/shared/oxp
 RUN go mod download && go run github.com/agntcy/slim-bindings-go/cmd/slim-bindings-setup@v1.4.0
-COPY demos/agentbridge-sre/agent ./
+COPY demos/shadi/agentbridge-sre/agent ./
 RUN go build -trimpath -o /out/ioc-sre-agent .
 
 FROM debian:bookworm-slim AS sre-agent

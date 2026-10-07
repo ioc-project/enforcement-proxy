@@ -78,7 +78,7 @@ services:
     environment:
       POSTGRES_DB: ioc_enforcement_proxy
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${DEMO_AUDIT_DB_PASSWORD:?set DEMO_AUDIT_DB_PASSWORD in demos/agentbridge-sre/.env}
+      POSTGRES_PASSWORD: ${DEMO_AUDIT_DB_PASSWORD:?set DEMO_AUDIT_DB_PASSWORD in demos/shadi/agentbridge-sre/.env}
     healthcheck:
       test: [CMD-SHELL, pg_isready -U postgres -d ioc_enforcement_proxy]
       interval: 2s
@@ -97,7 +97,7 @@ services:
       DB_HOST: postgres
       DB_PORT: "5432"
       DB_USERNAME: postgres
-      DB_PASSWORD: ${DEMO_AUDIT_DB_PASSWORD:?set DEMO_AUDIT_DB_PASSWORD in demos/agentbridge-sre/.env}
+      DB_PASSWORD: ${DEMO_AUDIT_DB_PASSWORD:?set DEMO_AUDIT_DB_PASSWORD in demos/shadi/agentbridge-sre/.env}
       DB_NAME: ioc_enforcement_proxy
       BFF_GRPC_ADDRESS: :8081
       BFF_HTTP_ADDRESS: :8082
@@ -136,13 +136,13 @@ services:
     platform: ${DEMO_PLATFORM}
     build:
       context: ${DEMO_PROXY_ROOT}
-      dockerfile: demos/agentbridge-sre/Dockerfile
+      dockerfile: demos/shadi/agentbridge-sre/Dockerfile
       target: sre-agent
     command: [--role, remediation]
     environment:
       SLIM_NAME: acme/prod/remediation
       SLIM_URL: http://demo-slim:46357
-      SLIM_SHARED_SECRET: ${DEMO_SLIM_DESTINATION_SECRET:?set DEMO_SLIM_DESTINATION_SECRET in demos/agentbridge-sre/.env}
+      SLIM_SHARED_SECRET: ${DEMO_SLIM_DESTINATION_SECRET:?set DEMO_SLIM_DESTINATION_SECRET in demos/shadi/agentbridge-sre/.env}
     depends_on:
       demo-slim:
         condition: service_started
@@ -153,7 +153,7 @@ services:
     platform: ${DEMO_PLATFORM}
     build:
       context: ${DEMO_PROXY_ROOT}
-      dockerfile: demos/agentbridge-sre/Dockerfile
+      dockerfile: demos/shadi/agentbridge-sre/Dockerfile
       target: sre-agent-shadi-controller
     command: [--role, containment]
     environment:
@@ -171,7 +171,7 @@ services:
     platform: ${DEMO_PLATFORM}
     build:
       context: ${DEMO_PROXY_ROOT}
-      dockerfile: demos/agentbridge-sre/Dockerfile
+      dockerfile: demos/shadi/agentbridge-sre/Dockerfile
       target: sre-agent
     command: [--role, triage-ui]
     environment:
@@ -181,7 +181,7 @@ services:
       OXP_OTLP_URL: http://otel-collector:4318
       DEMO_CE_FIXTURE_URL: http://demo-fake-ce:18000
       SLIM_URL: http://demo-slim:46357
-      SLIM_SHARED_SECRET: ${DEMO_SLIM_SHARED_SECRET:?set DEMO_SLIM_SHARED_SECRET in demos/agentbridge-sre/.env}
+      SLIM_SHARED_SECRET: ${DEMO_SLIM_SHARED_SECRET:?set DEMO_SLIM_SHARED_SECRET in demos/shadi/agentbridge-sre/.env}
     volumes: [demo-state:/demo-state:ro]
     networks: [default, demo-slim]
     depends_on:
@@ -194,7 +194,7 @@ services:
     networks: [default, demo-slim]
     platform: ${DEMO_PLATFORM}
     build:
-      context: ${DEMO_PROXY_ROOT}/demos/agentbridge-sre/ui
+      context: ${DEMO_PROXY_ROOT}/demos/shadi/agentbridge-sre/ui
     ports: ["18090:80"]
     depends_on:
       demo-triage-api:
