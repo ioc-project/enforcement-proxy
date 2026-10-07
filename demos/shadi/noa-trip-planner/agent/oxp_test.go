@@ -16,7 +16,7 @@ import (
 	"testing"
 
 	"github.com/a2aproject/a2a-go/v2/a2a"
-	"github.com/agntcy/slim-bindings-go/slimrpc"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/demos/hostipc"
 )
 
 func TestCallerPublishesExactMessageBeforeSending(t *testing.T) {
@@ -69,7 +69,7 @@ func TestCallerPublishesExactMessageBeforeSending(t *testing.T) {
 		if len(parts) != 4 || parts[1] != "0123456789abcdef0123456789abcdef" || parts[2] == "1111111111111111" {
 			t.Errorf("child traceparent = %q", tp)
 		}
-		metadata, _ := slimrpc.MetadataFromContext(ctx)
+		metadata, _ := hostipc.MetadataFromContext(ctx)
 		if metadata["traceparent"] != tp || request.Message.Metadata["noa_thread_id"] != "thread-7" {
 			t.Error("activity/context metadata was not preserved")
 		}

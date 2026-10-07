@@ -17,6 +17,8 @@ from slima2a.client_transport import (
 )
 
 from noa_trip_planner.observability import COORDINATOR_APPLICATION_ID
+from noa_trip_planner.a2a import host_ipc
+from noa_trip_planner.enforcement import held_message
 
 
 class ContextualSRPCTransport(SRPCTransport):
@@ -48,9 +50,11 @@ class SlimA2AMessenger:
         connection_id: int,
         timeout_seconds: float = 120,
         publisher=None,
+        sender_socket="/run/sender/send.sock",
     ):
         self._cards = cards
         self._publisher = publisher
+        self._sender_socket = sender_socket
         self._httpx_client = httpx.AsyncClient(timeout=timeout_seconds)
         config = ClientConfig(
             supported_protocol_bindings=["slimrpc"],
@@ -72,13 +76,14 @@ class SlimA2AMessenger:
         if card is None:
             raise ValueError(f"Unknown A2A agent: {agent_name}")
 
-        client = self._factory.create(card=card)
         message = new_text_message(task, role=Role.ROLE_USER)
         trace_context: dict[str, str] = {}
         inject(trace_context)
         message.metadata.update(trace_context)
         if self._publisher is not None and agent_name == "schedule_agent":
-            await self._publisher.publish(message, task)
+            activity = await self._publisher.publish(message, task)
+            return await host_ipc.send(self._sender_socket, "noa-schedule-agent", held_message(message), activity)
+        client = self._factory.create(card=card)
         request = SendMessageRequest(message=message)
         latest_text = ""
         async for response in client.send_message(request=request):

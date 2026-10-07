@@ -6,8 +6,6 @@ from typing import Any
 
 import httpx
 
-from ioc_slim_worker import current_traceparent
-
 LOAN_ADVISOR = "loan-advisor"
 CREDIT_AGENT = "credit-bureau-agent"
 FRAUD_AGENT = "fraud-agent"
@@ -36,8 +34,6 @@ async def call_llm(role: str, prompt: str, request_id: str) -> str:
     headers = {"authorization": f"Bearer {api_key}", "content-type": "application/json", "x-test-id": role}
     if request_id:
         headers["x-request-id"] = request_id
-    if traceparent := current_traceparent():
-        headers["traceparent"] = traceparent
     async with httpx.AsyncClient(timeout=90, trust_env=True) as client:
         response = await client.post(chat_completions_url(), headers=headers, json={"model": model, "messages": [{"role": "system", "content": system_prompt(role)}, {"role": "user", "content": prompt}]})
     if response.is_error:

@@ -12,6 +12,7 @@ from noa_trip_planner.multi_agent_system import ask_question
 from noa_trip_planner.settings import Settings
 from noa_trip_planner.agents.delegation_tools import AgentDelegationToolset
 from noa_trip_planner.enforcement import ContextUnavailable
+from noa_trip_planner.a2a.host_ipc import AuthorizationDenied
 
 
 load_dotenv()  # Load environment variables from .env file
@@ -65,7 +66,7 @@ def create_app(runtime: ApplicationRuntime | None = None) -> FastAPI:
             except ContextUnavailable as error:
                 raise HTTPException(503, detail=str(error)) from error
             except RuntimeError as error:
-                status = 403 if "blocked by enforcement" in str(error) else 503
+                status = 403 if isinstance(error, AuthorizationDenied) else 503
                 raise HTTPException(status, detail=str(error)) from error
 
     @application.post("/ask")

@@ -19,11 +19,23 @@ OXP = os.getenv("OXP_API_BASE_URL", "http://127.0.0.1:8081")
 
 
 def correlate_activity(record, oxp_spans, db_rows, sdk_language="go"):
-    capture = record["submittedForm"]
-    assert not capture.get("truncated") and not capture.get("redacted"), "incomplete audit capture"
-    body = base64.b64decode(capture["body"], validate=True)
+    if record.get("authorization"):
+        trace, span = record["traceId"], record["spanId"]
+        carrier = f"00-{trace}-{span}-01"
+        auth = record["authorization"]
+        assert auth["sendTraceId"] == trace and auth["sendSpanId"] != span
+        assert not record.get("submittedForm", {}).get("body"), "authorization must remain metadata-only"
+        candidates = [s for s in oxp_spans if s["span_id"] == span]
+        assert len(candidates) == 1, "missing or ambiguous proposed activity"
+        body = candidates[0]["span_attributes"]["demo.activity.message"].encode()
+        assert_authorization(record)
+    else:
+        # Historical relay evidence remains readable, with its stricter capture.
+        capture = record["submittedForm"]
+        assert not capture.get("truncated") and not capture.get("redacted"), "incomplete audit capture"
+        body = base64.b64decode(capture["body"], validate=True)
+        carrier = json.loads(body)["metadata"]["observe"]["traceparent"]
     message = json.loads(body)
-    carrier = message["metadata"]["observe"]["traceparent"]
     assert re.fullmatch(r"00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}", carrier)
     _, trace, span, _ = carrier.split("-")
     assert trace != "0" * 32 and span != "0" * 16
@@ -32,7 +44,7 @@ def correlate_activity(record, oxp_spans, db_rows, sdk_language="go"):
     db = [s for s in db_rows if s["TraceId"] == trace and s["SpanId"] == span]
     assert len(api) == len(db) == 1, "missing or ambiguous native activity pair"
     assert api[0]["session_id"] == trace
-    text = "\n".join(p["text"] for p in message["parts"] if "text" in p)
+    text = message.get("message") or "\n".join(p["text"] for p in message["parts"] if "text" in p)
     expected = {"demo.trace_id": trace, "demo.mas_id": record["masId"],
                 "demo.source_agent_id": record["sourceAgentId"],
                 "demo.destination_agent_id": record["destinationAgentId"],
@@ -47,6 +59,14 @@ def correlate_activity(record, oxp_spans, db_rows, sdk_language="go"):
     assert resource.get("telemetry.sdk.language") == sdk_language
     return {"trace_id": trace, "span_id": span, "parent_span_id": db[0]["ParentSpanId"],
             "sha256": expected["demo.activity.sha256"], "traceparent": carrier}
+
+
+def assert_authorization(record, allowed=None):
+    assert record.get("authorization") and not record.get("responseObservation")
+    assert record.get("appliedOutcome", "APPLIED_OUTCOME_UNSPECIFIED") == "APPLIED_OUTCOME_UNSPECIFIED"
+    assert record.get("upstreamInvocation", "UPSTREAM_INVOCATION_STATE_UNSPECIFIED") == "UPSTREAM_INVOCATION_STATE_UNSPECIFIED"
+    if allowed is not None:
+        assert record["returnedDisposition"] == "DISPOSITION_ACTION_" + ("ALLOW" if allowed else "BLOCK"), record
 
 
 def request(path, body=None, headers=None, base=BASE):
@@ -68,14 +88,14 @@ def db_activity(trace, span):
     return [json.loads(line) for line in output.splitlines() if line]
 
 
-def audit_for(thread):
+def audit_for(trace, known):
     for _ in range(40):
         records = request("/audit/v1/audit-records?pageSize=100")[1].get("records", [])
-        found = [r for r in records if thread in base64.b64decode(r.get("submittedForm", {}).get("body", "")).decode()]
+        found = [r for r in records if r.get("authorization") and r["traceId"] == trace and r["auditRecordId"] not in known]
         if len(found) == 1:
             return found[0]
         time.sleep(0.25)
-    raise AssertionError(f"missing final audit for {thread}")
+    raise AssertionError(f"missing authorization for {trace}")
 
 
 def main():
@@ -98,21 +118,20 @@ def main():
             thread = run_id + "-" + beat
             before = request("/stats")[1]["http_attempts"]
             started = time.monotonic()
-            code, result = request("/api/ask", {"question": question, "thread_id": thread},
-                                   {"traceparent": parent["traceparent"]} if parent else None)
+            carrier = parent["traceparent"] if parent else f"00-{uuid.uuid4().hex}-{uuid.uuid4().hex[:16]}-01"
+            known = {r["auditRecordId"] for r in request("/audit/v1/audit-records?pageSize=100")[1].get("records", [])}
+            code, result = request("/api/ask", {"question": question, "thread_id": thread}, {"traceparent": carrier})
             after = request("/stats")[1]["http_attempts"]
             item = {"beat": beat, "status": code, "response": result, "before": before,
                     "after": after, "elapsed_ms": round((time.monotonic()-started)*1000)}
             evidence["beats"].append(item)
             assert code == status and result["outcome"] == outcome, f"{beat}: {code} {result}"
             assert after - before == delta, f"{beat}: unexpected NOA call delta {after-before}"
-            record = audit_for(thread)
+            record = audit_for(carrier.split("-")[1], known)
             item["audit"] = record
             assert record["destinationAgentId"] == "noa-planner"
-            assert record["appliedOutcome"] == "APPLIED_OUTCOME_" + outcome
-            assert record["upstreamInvocation"] == "UPSTREAM_INVOCATION_STATE_" + ("COMPLETED" if delta else "NOT_CALLED")
-            carrier = json.loads(base64.b64decode(record["submittedForm"]["body"]))["metadata"]["observe"]["traceparent"]
-            _, trace, span, _ = carrier.split("-")
+            assert_authorization(record, bool(delta))
+            trace, span = record["traceId"], record["spanId"]
             item["oxp"] = request(f"/api/v1/sessions/{trace}/spans?limit=500", base=OXP)[1]["spans"]
             item["db"] = db_activity(trace, span)
             item["correlation"] = correlate_activity(record, item["oxp"], item["db"])

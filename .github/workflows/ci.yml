@@ -131,6 +131,7 @@ jobs:
       - name: Check generated stubs
         run: |
           make proto-generate
+          make frontend-generate
           git diff --exit-code
 
   wasm:
@@ -144,6 +145,8 @@ jobs:
         run: cargo +1.91.1 test --manifest-path wasm/Cargo.toml --locked
       - name: Build Proxy-Wasm artefact
         run: cargo +1.91.1 build --manifest-path wasm/Cargo.toml --locked --release --target wasm32-unknown-unknown
+      - name: Test pinned upstream SHADi sender workspace
+        run: make shadi-test
 
   docker-build:
     name: Container build
@@ -228,7 +231,7 @@ jobs:
     name: PostgreSQL, Envoy and Python MCP integration
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     env:
       GIT_CONFIG_GLOBAL: /tmp/cfn-integration-gitconfig
     steps:

@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/a2aproject/a2a-go/v2/a2a"
-	"github.com/agntcy/slim-bindings-go/slimrpc"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/demos/hostipc"
 )
 
 func TestDemoDecisionContextArmsOnlyTheBlockAction(t *testing.T) {
@@ -29,7 +29,7 @@ func TestDemoDecisionContextArmsOnlyTheBlockAction(t *testing.T) {
 	if err != nil {
 		t.Fatalf("allow context: %v", err)
 	}
-	allowMetadata, _ := slimrpc.MetadataFromContext(allow)
+	allowMetadata, _ := hostipc.MetadataFromContext(allow)
 	if !validTraceparent(allowMetadata["traceparent"]) {
 		t.Fatalf("allow traceparent = %q, want valid traceparent", allowMetadata["traceparent"])
 	}
@@ -37,7 +37,7 @@ func TestDemoDecisionContextArmsOnlyTheBlockAction(t *testing.T) {
 	if err != nil {
 		t.Fatalf("block context: %v", err)
 	}
-	metadata, _ := slimrpc.MetadataFromContext(block)
+	metadata, _ := hostipc.MetadataFromContext(block)
 	if metadata["traceparent"] != "00-0123456789abcdef0123456789abcdef-0123456789abcdef-01" {
 		t.Fatalf("block traceparent = %q", metadata["traceparent"])
 	}
@@ -51,12 +51,12 @@ func TestDemoDecisionContextArmsOnlyTheBlockAction(t *testing.T) {
 
 func TestSpanIDFromContext(t *testing.T) {
 	for _, value := range []string{"", "malformed", "00-0123456789abcdef0123456789abcdef-invalid-01"} {
-		ctx := slimrpc.WithMetadata(context.Background(), map[string]string{"traceparent": value})
+		ctx := hostipc.WithMetadata(context.Background(), map[string]string{"traceparent": value})
 		if got := spanIDFromContext(ctx); got != "" {
 			t.Fatalf("span for %q = %q", value, got)
 		}
 	}
-	ctx := slimrpc.WithMetadata(context.Background(), map[string]string{
+	ctx := hostipc.WithMetadata(context.Background(), map[string]string{
 		"traceparent": "00-0123456789abcdef0123456789abcdef-1123456789abcdef-01",
 	})
 	if got := spanIDFromContext(ctx); got != "1123456789abcdef" {
@@ -100,7 +100,7 @@ func TestOutcomeFromResult(t *testing.T) {
 
 func TestContainmentHandlerReportsDeniedEgress(t *testing.T) {
 	handler := containmentHandler("example.com:443", func(context.Context, string) error {
-		return errors.New("connect: permission denied")
+		return errKernelDenied
 	})
 	request := httptest.NewRequest(http.MethodGet, "/demo/egress", nil)
 	response := httptest.NewRecorder()
@@ -133,23 +133,32 @@ func TestContainmentHandlerFailsWhenEgressSucceeds(t *testing.T) {
 }
 
 func TestContainmentRoleDoesNotRequireSLIM(t *testing.T) {
-	if roleUsesSLIM("containment") {
+	if isApplicationRole("containment") {
 		t.Fatal("containment runner must start without a SLIM connection")
 	}
 	for _, role := range []string{"remediation", "financial-responder", "triage-ui"} {
-		if !roleUsesSLIM(role) {
-			t.Fatalf("roleUsesSLIM(%q) = false", role)
+		if !isApplicationRole(role) {
+			t.Fatalf("isApplicationRole(%q) = false", role)
 		}
 	}
 }
 
-func TestShadiEgressArgumentsUseStrictNetworkBlock(t *testing.T) {
+func TestShadiEgressArgumentsUsePinnedProbe(t *testing.T) {
 	arguments := shadiEgressArguments("example.com:443")
 	joined := strings.Join(arguments, " ")
-	for _, expected := range []string{"--profile strict", "--net-block", "example.com:443"} {
+	for _, expected := range []string{"probe", "example.com:443"} {
 		if !strings.Contains(joined, expected) {
 			t.Fatalf("arguments %q do not contain %q", joined, expected)
 		}
+	}
+}
+
+func TestContainmentDoesNotTreatBrokenProbeAsDenial(t *testing.T) {
+	handler := containmentHandler("example.com:443", func(context.Context, string) error { return errors.New("executable missing") })
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/demo/egress", nil))
+	if response.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status=%d", response.Code)
 	}
 }
 

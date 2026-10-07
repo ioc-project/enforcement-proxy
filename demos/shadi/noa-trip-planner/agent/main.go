@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -16,9 +17,7 @@ import (
 
 	"github.com/a2aproject/a2a-go/v2/a2a"
 	"github.com/a2aproject/a2a-go/v2/a2asrv"
-	a2aslimrpc "github.com/agntcy/slim-a2a-go/a2aslimrpc/v1"
-	slim "github.com/agntcy/slim-bindings-go"
-	"github.com/agntcy/slim-bindings-go/slimrpc"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/demos/hostipc"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/demos/oxp"
 )
 
@@ -44,33 +43,18 @@ func run(role string) error {
 	if role == "caller" && (os.Getenv("OXP_API_URL") == "" || os.Getenv("OXP_OTLP_URL") == "") {
 		return fmt.Errorf("NOA white-box caller requires OXP_API_URL and OXP_OTLP_URL")
 	}
-	slim.InitializeWithDefaults()
-	service := slim.GetGlobalService()
-	name, err := slim.NameFromString(os.Getenv("SLIM_NAME"))
-	if err != nil {
-		return err
-	}
-	app, err := service.CreateAppWithSecret(name, os.Getenv("SLIM_SHARED_SECRET"))
-	if err != nil {
-		return err
-	}
-	connection, err := service.Connect(slim.NewInsecureClientConfig(os.Getenv("SLIM_URL")))
-	if err != nil {
-		return err
-	}
-	if err := app.Subscribe(name, &connection); err != nil {
-		return err
-	}
 	if role == "caller" {
 		return http.ListenAndServe(":8080", callerHandler(func(ctx context.Context, request *a2a.SendMessageRequest) (a2a.SendMessageResult, error) {
-			destination := env("SLIM_BRIDGE", "acme/noa/enforcement")
-			remote, err := slim.NameFromString(destination)
+			body, err := json.Marshal(request.Message)
 			if err != nil {
 				return nil, err
 			}
-			transport := a2aslimrpc.NewTransport(slim.ChannelNewWithConnection(app, remote, &connection))
-			defer transport.Destroy() // transport owns the channel
-			return transport.SendMessage(ctx, nil, request)
+			metadata, _ := hostipc.MetadataFromContext(ctx)
+			text, err := hostipc.Send(ctx, env("HOST_SOCKET", "/run/host/send.sock"), "noa-planner", string(body), metadata["traceparent"])
+			if err != nil {
+				return nil, err
+			}
+			return &a2a.Task{Status: a2a.TaskStatus{State: a2a.TaskStateCompleted}, Artifacts: []*a2a.Artifact{{Parts: []*a2a.Part{a2a.NewTextPart(text)}}}}, nil
 		}))
 	}
 	client := &noaClient{url: env("NOA_URL", "http://noa-trip-planner:8125"), http: boundedHTTPClient(150 * time.Second)}
@@ -79,11 +63,25 @@ func run(role string) error {
 	mux.HandleFunc("GET /stats", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]any{"http_attempts": client.calls.Load()})
 	})
-	go func() { log.Fatal(http.ListenAndServe(":8081", mux)) }()
-	server := slim.ServerNewWithConnection(app, name, &connection)
-	a2aslimrpc.NewHandler(a2asrv.NewHandler(noaExecutor{client})).RegisterWith(server)
-	log.Printf("NOA adapter ready as %s", name.String())
-	return server.Serve()
+	mux.HandleFunc("POST /execute", func(w http.ResponseWriter, r *http.Request) {
+		var message a2a.Message
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 65536)).Decode(&message); err != nil {
+			http.Error(w, "invalid A2A message", 400)
+			return
+		}
+		thread, _ := message.Metadata["noa_thread_id"].(string)
+		if thread == "" {
+			thread = string(message.ID)
+		}
+		ctx := hostipc.WithMetadata(r.Context(), map[string]string{"traceparent": r.Header.Get("traceparent")})
+		answer, err := client.ask(ctx, messageText(&message), thread)
+		if err != nil {
+			http.Error(w, "NOA upstream failed", 502)
+			return
+		}
+		writeJSON(w, 200, map[string]string{"response": answer})
+	})
+	return http.ListenAndServe(":8081", mux)
 }
 
 type noaExecutor struct{ client *noaClient }
@@ -179,13 +177,13 @@ func callerHandler(send sendFunc) http.Handler {
 				return
 			}
 			client := oxp.Client{APIURL: apiURL, OTLPURL: os.Getenv("OXP_OTLP_URL")}
-			proposal, err := client.Begin(ctx, oxp.Reference{MASID: strings.TrimSpace(string(mas)), Source: env("SLIM_NAME", "acme/noa/caller"), Destination: "noa-planner"}, r.Header.Get("traceparent"))
+			proposal, err := client.Begin(ctx, oxp.Reference{MASID: strings.TrimSpace(string(mas)), Source: "noa-caller", Destination: "noa-planner"}, r.Header.Get("traceparent"))
 			if err != nil {
 				writeJSON(w, 400, map[string]any{"outcome": "INVALID_CONTEXT", "reason": "invalid activity parent or scope"})
 				return
 			}
 			defer proposal.Close()
-			ctx = slimrpc.WithMetadata(proposal.Context, map[string]string{"traceparent": proposal.Traceparent()})
+			ctx = hostipc.WithMetadata(proposal.Context, map[string]string{"traceparent": proposal.Traceparent()})
 			message.Metadata["observe"] = map[string]any{"traceparent": proposal.Traceparent()}
 			body, err := json.Marshal(message)
 			if err != nil {
@@ -207,6 +205,11 @@ func callerHandler(send sendFunc) http.Handler {
 		}
 		result, err := send(ctx, &a2a.SendMessageRequest{Message: message, Config: &a2a.SendMessageConfig{ReturnImmediately: false}})
 		if err != nil {
+			var failure *hostipc.DispatchError
+			if errors.As(err, &failure) && failure.Code == "blocked" {
+				writeJSON(w, 403, map[string]any{"outcome": "BLOCKED", "reason": "blocked by enforcement"})
+				return
+			}
 			writeJSON(w, 503, map[string]any{"outcome": "TRANSPORT_ERROR", "reason": "A2A/SLIM request failed"})
 			return
 		}

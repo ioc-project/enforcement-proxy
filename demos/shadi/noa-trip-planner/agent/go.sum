@@ -1,9 +1,5 @@
 github.com/a2aproject/a2a-go/v2 v2.1.0 h1:mtn3UR+B8RnIRYTVNUHmip8FMCK5Pe3Id2aNATOWEPw=
 github.com/a2aproject/a2a-go/v2 v2.1.0/go.mod h1:nm/NLcGWEQsVf7rgcLy74DyswS5BanPS6ubQhGhiQaA=
-github.com/agntcy/slim-a2a-go v0.2.0 h1:nlq/58HgEmUDO3mFYxgTJyQ9tWdU2JOFfZaKXSHq9CU=
-github.com/agntcy/slim-a2a-go v0.2.0/go.mod h1:FCy1/NabU9jOWFNN9Na+k8pwijuQiuSu5cOjpLPYTFE=
-github.com/agntcy/slim-bindings-go v1.4.0 h1:DXAGhe9TWSm33KIgrJFkIcxdqh+/oPWy4Jq5PCI0HvM=
-github.com/agntcy/slim-bindings-go v1.4.0/go.mod h1:XK0Ing+REEl8xG79HTMx52XzWK2THuTQA+Y7JTAn428=
 github.com/cenkalti/backoff/v5 v5.0.3 h1:ZN+IMa753KfX5hd8vVaMixjnqRZ3y8CuJKRKj1xcsSM=
 github.com/cenkalti/backoff/v5 v5.0.3/go.mod h1:rkhZdG3JZukswDf7f0cwqPNk4K0sa+F97BxZthm/crw=
 github.com/cespare/xxhash/v2 v2.3.0 h1:UL815xU9SqsFlibzuggzjXhog7bL6oX9BbNZnL2UFvs=

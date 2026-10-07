@@ -2,7 +2,7 @@
 
 The OXP-enabled overlays exercise a **white-box** profile: the SRE caller and
 Financial adapter publish proposed activity with the OTel SDK before interception.
-AgentBridge backend-owned publication for a black-box profile is not implemented here.
+The reusable authorization backend neither publishes content nor queries OXP.
 
 - `fake-ce`: deterministic gRPC Cognition Engine fixture registered through real CFN;
   it keeps HTTP health and registration-status endpoints. With `OXP_API_URL` (set by both
@@ -11,7 +11,13 @@ AgentBridge backend-owned publication for a black-box profile is not implemented
   activity context returns a `MISSING_CONTEXT` denial. The legacy trace-armed fixture is
   retained only when OXP is not configured; it is not used by the overlays.
 - `bootstrap`: creates/reuses the demo MAS and associates the fixture.
-- `slim/server-config.yaml`: shared node configuration for demo SLIM participants.
+- `shadi-host`: sender/receiver demo roles using the reusable trusted host crates,
+  credential setup and common CF/controller/Explorer Compose services. A2A travels
+  directly between hosts; there is no intermediary enforcement node.
+- `hostipc`: bounded private-socket client for demo ingress adapters.
+- `qualify_sender.py`: opt-in Financial/SRE allow/block/outage qualification using
+  real CF/OXP, linked audit records and independent protected-execution logs.
+- `slim/server-config.yaml`: retained for ungoverned NOA participants and legacy tests.
 
 The fixture consumes the same published CFN module as the backend and logs both
 `trace_id` and `span_id` received through CE `EvaluateRequest` (span field 18).
@@ -20,8 +26,9 @@ availability must be verified separately.
 Heartbeat runs every second, below the deployment's three-second CE offline threshold.
 
 These Go programs have no dependency on backend or a local CF source checkout.
-The publisher uses the OTel SDK. They are integration fixtures, not a semantic CE. No common
-release verifier is implemented here: demo `verify` commands check service health.
+The publisher uses the OTel SDK. These are integration fixtures, not a production semantic CE.
+Demo `verify` commands check exact published activities and authorization/execution
+evidence. Running the controlled CF-contract fixture is not real CF/OXP qualification.
 The acceptance requirements are in [ADR 0034](../../docs/decisions/0034-demo-profiles-and-permitted-claims.md).
 
 `oxp/` is the shared Go OTel SDK instrumenter and REST client. `Tracer.Start` with the SDK's
@@ -39,13 +46,15 @@ and disable API response caching so new activities in an existing session are re
 The demo explicitly associates `session.id` with the trace ID; this does not equate a SLIM
 session with an OXP session. The current API omits the raw DB `TraceId`: the client verifies
 the explicit trace attribute, span ID and MAS/source/destination scope, while live acceptance
-must independently verify the real ClickHouse pair and compare the stored message with the
-proxy's untruncated submitted form. It reads at most 500 spans and fails closed if the activity
+must independently verify the real ClickHouse pair and compare the API/DB message bytes.
+Sender authorization has no request-body capture to compare; the OXP publisher
+owns those bytes. It reads at most 500 spans and fails closed if the activity
 is absent; it does not infer context from another span in the same trace.
 
 Every proposed activity is sampled with the explicit OTel `AlwaysSample` demo configuration. Failed export
-or visibility prevents submission. Existing Financial worker observations still go to the
-local SQLite aggregator; they are not complete OXP LLM/tool evidence. These publisher attributes
+or visibility prevents submission. The demos use the existing controller/PostgreSQL
+audit path, not a separate SQLite aggregator. LLM and MCP calls are ungoverned and
+are not reported as sender authorization records. These publisher attributes
 and hashes are not authenticated authorization lineage or protection against a compromised
 publisher. The policy checks neither catalogue integrity nor LLM selection, and does not
 qualify CASA or production authorization.

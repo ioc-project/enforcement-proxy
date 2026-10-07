@@ -1,16 +1,68 @@
 name: noa-a2a
 services:
+  # Only ungoverned itinerary/concierge traffic uses this node.
   slim:
     image: ghcr.io/agntcy/slim:1.4.0
     entrypoint: [/slim]
     command: [--config, /config/server-config.yaml]
     volumes: [../../shared/slim/server-config.yaml:/config/server-config.yaml:ro]
+  demo-credentials:
+    image: ioc-demo-shadi-host:dev
+    user: "0:0"
+    entrypoint: [python, /opt/setup.py]
+    environment:
+      DEMO_HOSTS: '["noa-moderator","noa-schedule-agent"]'
+      DEMO_ROUTES: '[["noa-moderator","noa-schedule-agent"]]'
+    volumes: [./.local/credentials:/output, state:/demo-state:ro]
+  demo-verifier:
+    image: ioc-enforcement-shadi-verifier:dev
+    environment:
+      SHADI_VERIFIER_CONFIG: /credentials/config.json
+      SHADI_VERIFIER_TLS_CA_FILE: /credentials/ca.crt
+      SHADI_VERIFIER_TLS_CERT_FILE: /credentials/client.crt
+      SHADI_VERIFIER_TLS_KEY_FILE: /credentials/client.key
+      CF_ENFORCEMENT_ADDRESS: ioc-scale-cfn-svc:9003
+      CF_ENFORCEMENT_ALLOW_PLAINTEXT: "true"
+      AUDIT_JOURNAL_ADDRESS: ${DEMO_CONTROLLER_ADDRESS:-controller:8081}
+      AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL: "true"
+      MAX_MEDIATED_BODY_BYTES: "65536"
+      AUDIT_CAPTURE_MAX_BYTES: "4096"
+      AUDIT_REDACT_PATTERNS: "[]"
+      ENFORCEMENT_FAILURE_POSTURE: fail_closed
+    volumes: [./.local/credentials/verifier:/credentials:ro]
+    networks: [default, fabric]
+    depends_on:
+      demo-credentials:
+        condition: service_completed_successfully
+  noa-moderator:
+    image: ioc-demo-shadi-host:dev
+    environment:
+      DEMO_ROLE: ingress
+    volumes: [./.local/credentials/noa-moderator:/credentials:ro, sender:/run/host]
+    depends_on: [demo-verifier]
+    healthcheck:
+      test: [CMD, python, -c, "import os; assert os.path.exists('/run/host/send.sock')"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+  noa-schedule-agent:
+    image: ioc-demo-shadi-host:dev
+    environment:
+      DEMO_ROLE: uds-executor
+      DEMO_EXECUTOR_SOCKET: /run/execution/worker.sock
+    volumes: [./.local/credentials/noa-schedule-agent:/credentials:ro, execution:/run/execution]
+    depends_on: [demo-verifier]
+    healthcheck:
+      test: [CMD, python, -c, "import os; assert os.path.exists('/tmp/ready')"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
   noa:
     build:
       context: .
       additional_contexts:
-        sample: ../../../../oxp-sample-apps/noa-trip-planner-a2a
-    env_file: ../../../../ioc-scale-cf-deployment/.env
+        sample: ${NOA_SAMPLE_SOURCE:-../../../../oxp-sample-apps/noa-trip-planner-a2a}
+    env_file: ${DEMO_CFN_ENV_FILE:-../../../../ioc-scale-cf-deployment/.env}
     environment:
       NOA_API_PORT: 8000
       SLIM_ENDPOINT: http://slim:46357
@@ -18,50 +70,33 @@ services:
       SLIM_GROUP: noa-a2a
       SLIM_SPECIALIST_SECRET: destination-secret-local-demo-only-32
       A2A_ENFORCE_SCHEDULE: "true"
-      A2A_SCHEDULE_ENFORCEMENT_URL: acme/noa-a2a/schedule-enforcement
-      OXP_API_URL: http://ioc-scale-oxp-api:8000
-      OXP_OTLP_URL: http://ioc-scale-oxp-otel-collector:4318
+      A2A_SENDER_SOCKET: /run/sender/send.sock
+      A2A_SCHEDULE_SOCKET: /run/execution/worker.sock
+      SHADI_SOCKET_GID: "65532"
+      OXP_API_URL: ${DEMO_OXP_URL:-http://oxp-api:8000}
+      OXP_OTLP_URL: ${DEMO_OTLP_URL:-http://otel-collector:4318}
       TOOL_TRANSPORT: local
       NOA_QUALIFICATION_ENABLED: "true"
       OTLP_HTTP_ENDPOINT: ""
     entrypoint: [/bin/sh, -c]
     command: ['export MAS_ID="$$(cat /demo-state/mas-id)"; exec python -m noa_trip_planner.api']
-    volumes: [state:/demo-state:ro]
+    volumes: [state:/demo-state:ro, sender:/run/sender, execution:/run/execution]
     ports: ["127.0.0.1:18095:8000"]
     networks: [default, fabric]
-    depends_on: [bridge]
-  bridge:
-    image: ioc-enforcement-proxy-agentbridge:dev
-    entrypoint: [/bin/sh, -c]
-    command: ['export MAS_ID="$$(cat /demo-state/mas-id)"; exec /usr/local/bin/ioc-agentbridge']
-    environment:
-      CF_DESTINATION_AGENT_ID: noa-schedule-agent
-      AGENTBRIDGE_PROTOCOL: a2a
-      SLIM_URL: http://slim:46357
-      SLIM_BRIDGE: acme/noa-a2a/schedule-enforcement
-      SLIM_SOURCE: acme/noa-a2a/moderator
-      SLIM_DESTINATION: acme/noa-a2a/schedule_agent
-      SLIM_SOURCE_SECRET_FILE: /config/secret
-      SLIM_DESTINATION_SECRET_FILE: /config/destination-secret
-      SLIM_ALLOW_PLAINTEXT: "true"
-      SLIM_REQUIRE_MLS: "false"
-      CF_ENFORCEMENT_ADDRESS: ioc-scale-cfn-svc:9003
-      CF_ENFORCEMENT_ALLOW_PLAINTEXT: "true"
-      AUDIT_JOURNAL_ADDRESS: ioc-scale-demo-controller:8081
-      AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL: "true"
-      MAX_MEDIATED_BODY_BYTES: "65536"
-      AUDIT_CAPTURE_MAX_BYTES: "65536"
-      AUDIT_REDACT_PATTERNS: "[]"
-      ENFORCEMENT_FAILURE_POSTURE: fail_closed
-      AGENTBRIDGE_REQUEST_TIMEOUT: 170s
-    volumes: [state:/demo-state:ro, ./demo-secret:/config/secret:ro, ./destination-secret:/config/destination-secret:ro]
-    networks: [default, fabric]
-    depends_on: [slim]
+    depends_on:
+      noa-moderator:
+        condition: service_healthy
+      noa-schedule-agent:
+        condition: service_healthy
+      slim:
+        condition: service_started
 volumes:
+  sender:
+  execution:
   state:
     external: true
-    name: ioc-scale-cf-deployment_demo-state
+    name: ${DEMO_STATE_VOLUME:-ioc-scale-cf-deployment_demo-state}
 networks:
   fabric:
     external: true
-    name: ioc-scale-cf-deployment_default
+    name: ${DEMO_FABRIC_NETWORK:-ioc-scale-cf-deployment_default}

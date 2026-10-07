@@ -30,6 +30,11 @@ class SpecialistAgentExecutor(AgentExecutor):
             application_id=COORDINATOR_APPLICATION_ID,
         )(run_specialist)
 
+    async def answer(self, question: str) -> str:
+        if self._on_execute:
+            self._on_execute()
+        return await self._run_specialist(question)
+
     async def execute(self, context: RequestContext, event_queue: EventQueue) -> None:
         task_id = context.task_id
         context_id = context.context_id
@@ -51,9 +56,7 @@ class SpecialistAgentExecutor(AgentExecutor):
         ):
             context_token = attach(extract(carrier, context=current_context))
         try:
-            if self._on_execute:
-                self._on_execute()
-            response = await self._run_specialist(context.get_user_input())
+            response = await self.answer(context.get_user_input())
         finally:
             if context_token is not None:
                 detach(context_token)

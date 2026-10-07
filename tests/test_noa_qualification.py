@@ -35,5 +35,15 @@ class NOAEvidenceTest(unittest.TestCase):
                 with self.assertRaises((AssertionError, ValueError)):
                     verify.correlate_activity(changed_record, changed_api, changed_db)
 
+    def test_sender_authorization_uses_activity_not_send_span_or_audit_payload(self):
+        record, api, db = self.fixture()
+        record["spanId"] = api[0]["span_id"]
+        record["submittedForm"] = {}
+        record["authorization"] = {"sendTraceId":record["traceId"], "sendSpanId":"2222222222222222"}
+        self.assertEqual(verify.correlate_activity(record, api, db)["span_id"], record["spanId"])
+        record["authorization"]["sendSpanId"] = record["spanId"]
+        with self.assertRaises(AssertionError):
+            verify.correlate_activity(record, api, db)
+
 if __name__ == "__main__":
     unittest.main()

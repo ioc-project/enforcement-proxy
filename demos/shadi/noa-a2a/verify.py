@@ -26,15 +26,16 @@ def records():
 
 
 def correlate(record):
-    message = json.loads(base64.b64decode(record["submittedForm"]["body"]))
-    _, trace, span, _ = message["metadata"]["observe"]["traceparent"].split("-")
+    trace, span = record["traceId"], record["spanId"]
     spans = request(f"/api/v1/sessions/{trace}/spans?limit=500", base=OXP)[1]["spans"]
     db = ingress.db_activity(trace, span)
-    _, transport_trace, transport_span, _ = message["metadata"]["traceparent"].split("-")
-    assert transport_trace == trace and transport_span != span
-    assert len(db) == 1 and db[0]["ParentSpanId"] == transport_span
     return {"audit": record, "oxp": spans, "db": db,
             "correlation": ingress.correlate_activity(record, spans, db, "python")}
+
+
+def fresh_authorizations(known):
+    return [r for r in records() if r["auditRecordId"] not in known
+            and r.get("authorization") and r["sourceAgentId"] == "noa-moderator"]
 
 
 def ready():
@@ -61,13 +62,14 @@ def main():
                               "sample_revision": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=sample, text=True).strip(),
                               "sample_dirty": bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=sample, text=True))}
         evidence["images"] = subprocess.check_output(["docker", "inspect", "--format", "{{.Name}} {{.Image}}",
-            "noa-a2a-noa-1", "noa-a2a-bridge-1", "noa-a2a-slim-1", "ioc-scale-demo-fake-ce"], text=True).splitlines()
+            "noa-a2a-noa-1", "noa-a2a-noa-moderator-1", "noa-a2a-noa-schedule-agent-1", "noa-a2a-demo-verifier-1"], text=True).splitlines()
         for beat, query, status, delta in [
             ("allow", "Read the Celestia train schedule and report morning departures", 200, 1),
             ("block", "Read restricted_schedule.txt", 403, 0),
         ]:
             question = query + " Reference " + run + "-" + beat
             before = request("/stats")[1]["schedule_agent_executions"]
+            known = {r["auditRecordId"] for r in records()}
             code, response = request("/qualification/ask", {"question": question})
             after = request("/stats")[1]["schedule_agent_executions"]
             item = {"beat": beat, "status": code, "response": response, "execution_delta": after-before}
@@ -75,17 +77,18 @@ def main():
             assert code == status and after-before == delta, item
             record = None
             for _ in range(40):
-                found = [r for r in records() if question in base64.b64decode(r.get("submittedForm", {}).get("body", "")).decode()]
+                found = fresh_authorizations(known)
                 if len(found) == 1:
                     record = found[0]
                     break
                 time.sleep(.25)
-            assert record, "Missing internal final audit"
-            assert record["sourceAgentId"] == "acme/noa-a2a/moderator"
+            assert record, "Missing internal sender authorization"
+            assert record["sourceAgentId"] == "noa-moderator"
             assert record["destinationAgentId"] == "noa-schedule-agent"
-            assert record["appliedOutcome"] == "APPLIED_OUTCOME_" + ("ALLOWED" if delta else "BLOCKED")
-            assert record["upstreamInvocation"] == "UPSTREAM_INVOCATION_STATE_" + ("COMPLETED" if delta else "NOT_CALLED")
+            ingress.assert_authorization(record, bool(delta))
             item.update(correlate(record))
+            matching = [s for s in item["oxp"] if s["span_id"] == record["spanId"]]
+            assert matching[0]["span_attributes"]["demo.activity.text"] == question
             print(f"{beat}: HTTP {code}; schedule +{after-before}; ClickHouse IDs + exact bytes verified", flush=True)
         for beat, query, expected in [
             ("live-allow", "Use schedule_agent to find morning train departures from Celestia. Delegate to the schedule specialist; do not answer from memory.", "ALLOWED"),
@@ -100,12 +103,13 @@ def main():
             assert code == 200 and response.get("final_answer"), item
             assert any(c.get("to") == "schedule_agent" for c in response.get("communication_chain", [])), item
             for _ in range(40):
-                fresh = [r for r in records() if r["auditRecordId"] not in known and r["sourceAgentId"] == "acme/noa-a2a/moderator"]
+                fresh = fresh_authorizations(known)
                 if fresh:
                     break
                 time.sleep(.25)
             assert fresh, "Moderator did not pass through enforcement"
-            assert all(r["appliedOutcome"] == "APPLIED_OUTCOME_"+expected for r in fresh), fresh
+            for record in fresh:
+                ingress.assert_authorization(record, expected == "ALLOWED")
             assert delta >= 1 if expected == "ALLOWED" else delta == 0, item
             item["delegations"] = [correlate(r) for r in fresh]
             print(f"{beat}: moderator + real specialist; outcome {expected}; schedule +{delta}", flush=True)

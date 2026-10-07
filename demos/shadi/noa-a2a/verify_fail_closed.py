@@ -11,7 +11,7 @@ def compose(override=None):
     args = ["docker", "compose", "-f", "demos/shadi/noa-a2a/compose.yaml"]
     if override:
         args += ["-f", "demos/shadi/noa-a2a/" + override + "-unavailable.yaml"]
-    subprocess.run(args + ["up", "-d", "--no-deps", "--force-recreate", "noa", "bridge"], cwd=verify.ROOT, check=True)
+    subprocess.run(args + ["up", "-d", "--no-deps", "--force-recreate", "noa", "demo-verifier"], cwd=verify.ROOT, check=True)
     verify.ready()
 
 
@@ -24,6 +24,7 @@ def main():
         for failure in ("oxp", "cfn"):
             compose(failure)
             before = verify.request("/stats")[1]["schedule_agent_executions"]
+            known = {r["auditRecordId"] for r in verify.records()}
             query = "Read Celestia schedule Reference " + run + "-" + failure
             start = time.monotonic()
             status, response = verify.request("/qualification/ask", {"question": query})
@@ -33,16 +34,17 @@ def main():
             assert status == 503 and delta == 0, beat
             if failure == "oxp":
                 assert beat["elapsed_seconds"] < 10, beat
-                assert not [r for r in verify.records() if query in verify.base64.b64decode(r.get("submittedForm", {}).get("body", "")).decode()]
+                assert not verify.fresh_authorizations(known)
             else:
                 for _ in range(40):
-                    found = [r for r in verify.records() if query in verify.base64.b64decode(r.get("submittedForm", {}).get("body", "")).decode()]
+                    found = verify.fresh_authorizations(known)
                     if found:
                         break
                     time.sleep(.25)
                 assert len(found) == 1
                 beat["audit"] = found[0]
-                assert found[0]["upstreamInvocation"] == "UPSTREAM_INVOCATION_STATE_NOT_CALLED"
+                verify.ingress.assert_authorization(found[0])
+                assert found[0].get("degradationReason"), found[0]
             print(f"{failure} unavailable: HTTP {status}; schedule +{delta}", flush=True)
         evidence["passed"] = True
     finally:

@@ -12,6 +12,7 @@ from noa_trip_planner.a2a.messenger import (
     SlimA2AMessenger,
 )
 from noa_trip_planner.a2a.runtime import A2ARuntime
+from noa_trip_planner.a2a import host_ipc
 from noa_trip_planner.agents import ConciergeAgent, ItineraryAgent, ScheduleAgent
 from noa_trip_planner.agents.base_agent import SpecializedAgent
 from noa_trip_planner.agents.prompts import (
@@ -41,6 +42,7 @@ class ApplicationRuntime:
         self._a2a_runtime: A2ARuntime | None = None
         self._slim_messenger: SlimA2AMessenger | None = None
         self.schedule_executions = 0
+        self._schedule_server = None
 
     @property
     def ready(self) -> bool:
@@ -67,18 +69,9 @@ class ApplicationRuntime:
                 f"Unsupported A2A transport: {self.settings.a2a_transport}"
             )
 
-        schedule_url = None
-        if self.settings.a2a_enforce_schedule:
-            schedule_url = self.settings.a2a_schedule_enforcement_url.strip()
-            if not schedule_url:
-                raise ValueError(
-                    "a2a_schedule_enforcement_url is required when "
-                    "a2a_enforce_schedule is enabled"
-                )
         cards = create_agent_cards(
             self.settings.slim_namespace,
             self.settings.slim_group,
-            schedule_url=schedule_url,
         )
         def count_schedule():
             self.schedule_executions += 1
@@ -93,7 +86,11 @@ class ApplicationRuntime:
                 ),
             )
             for name, agent in agents.items()
+            if name != "schedule_agent" or not self.settings.a2a_enforce_schedule
         }
+        if self.settings.a2a_enforce_schedule:
+            executor = SpecialistAgentExecutor(agents["schedule_agent"], on_execute=count_schedule)
+            self._schedule_server = await host_ipc.serve(self.settings.a2a_schedule_socket, executor.answer)
         runtime = A2ARuntime(self.settings)
         await runtime.start(handlers, client_names=("moderator",))
         messenger = SlimA2AMessenger(
@@ -102,14 +99,19 @@ class ApplicationRuntime:
             connection_id=runtime.connection_id,
             timeout_seconds=self.settings.agent_request_timeout_seconds,
             publisher=ProposalPublisher(self.settings.oxp_api_url, self.settings.oxp_otlp_url,
-                self.settings.mas_id, f"{self.settings.slim_namespace}/{self.settings.slim_group}/moderator",
+                self.settings.mas_id, "noa-moderator",
                 "noa-schedule-agent") if self.settings.a2a_enforce_schedule else None,
+            sender_socket=self.settings.a2a_sender_socket,
         )
         self._a2a_runtime = runtime
         self._slim_messenger = messenger
         self.messenger = messenger
 
     async def stop(self) -> None:
+        if self._schedule_server is not None:
+            self._schedule_server.close()
+            await self._schedule_server.wait_closed()
+            self._schedule_server = None
         self.messenger = None
         if self._slim_messenger is not None:
             await self._slim_messenger.close()

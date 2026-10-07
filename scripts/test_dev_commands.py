@@ -243,11 +243,11 @@ class DevCommandsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         database_start = next(i for i, call in enumerate(docker_calls) if call.endswith("up -d --wait ioc-scale-db"))
         database_create = next(i for i, call in enumerate(docker_calls) if "CREATE DATABASE cfn_audit" in call)
-        demo_start = next(i for i, call in enumerate(docker_calls) if call.endswith("up -d --no-build --force-recreate"))
+        demo_start = next(i for i, call in enumerate(docker_calls) if "up -d --no-build --force-recreate demo-triage-ui" in call)
         self.assertLess(database_start, database_create)
         self.assertLess(database_create, demo_start)
 
-    def test_all_demos_require_the_slimshadi_checkout(self):
+    def test_demos_do_not_require_the_sibling_poc_checkout(self):
         root = Path(__file__).parents[1]
         script = root / "scripts" / "demo.sh"
 
@@ -278,10 +278,8 @@ class DevCommandsTest(unittest.TestCase):
             sre = subprocess.run(["bash", str(script), "sre", "config"], cwd=root, env=env, text=True, capture_output=True)
             financial = subprocess.run(["bash", str(script), "financial", "config"], cwd=root, env=env, text=True, capture_output=True)
 
-        self.assertEqual(sre.returncode, 2, sre.stderr)
-        self.assertEqual(financial.returncode, 2, financial.stderr)
-        self.assertIn(str(missing_slim), sre.stderr)
-        self.assertIn(str(missing_slim), financial.stderr)
+        self.assertEqual(sre.returncode, 0, sre.stderr)
+        self.assertEqual(financial.returncode, 0, financial.stderr)
 
     def test_sre_demo_builds_and_runs_remediation_in_shadi(self):
         root = Path(__file__).parents[1]
@@ -289,10 +287,10 @@ class DevCommandsTest(unittest.TestCase):
         compose = (root / "demos" / "shadi" / "agentbridge-sre" / "compose.yaml").read_text(encoding="utf-8")
         dockerfile = (root / "demos" / "shadi" / "agentbridge-sre" / "Dockerfile").read_text(encoding="utf-8")
 
-        self.assertIn('--target worker-runtime -t ioc-slim-shadi-worker-runtime:dev', script)
+        self.assertNotIn('ioc-slim-shadi-worker-runtime', script)
         self.assertIn('--target sre-agent-shadi-controller -t ioc-sre-agent-shadi:dev', script)
-        self.assertIn("FROM ioc-slim-shadi-worker-runtime:dev AS sre-agent-shadi-controller", dockerfile)
-        self.assertIn("target: sre-agent-shadi-controller", compose)
+        self.assertIn("FROM ioc-demo-shadi-host:dev AS sre-agent-shadi-controller", dockerfile)
+        self.assertIn("image: ioc-sre-agent-shadi:dev", compose)
         self.assertNotIn("IOC_SHADI_NET_ALLOW:", compose)
         self.assertIn("command: [--role, containment]", compose)
 
@@ -305,7 +303,7 @@ class DevCommandsTest(unittest.TestCase):
             self.assertIn(f"{target}:", makefile)
         self.assertIn("cf-stop) compose stop ioc-scale-cfn-svc", script)
         self.assertIn("compose up -d --wait --no-deps ioc-scale-cfn-svc", script)
-        self.assertIn("compose restart demo-agentbridge", script)
+        self.assertIn("compose restart demo-verifier", script)
         self.assertIn("TRUNCATE TABLE audit_records", script)
 
     def test_sre_cf_start_reconnects_agentbridge_after_cfn_is_healthy(self):
@@ -352,7 +350,7 @@ class DevCommandsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(len(docker_calls), 2, docker_calls)
         self.assertTrue(docker_calls[0].endswith("up -d --wait --no-deps ioc-scale-cfn-svc"), docker_calls)
-        self.assertTrue(docker_calls[1].endswith("restart demo-agentbridge"), docker_calls)
+        self.assertTrue(docker_calls[1].endswith("restart demo-verifier"), docker_calls)
 
     def test_demo_launcher_and_services_use_the_configured_demo_platform(self):
         root = Path(__file__).parents[1]
@@ -364,22 +362,19 @@ class DevCommandsTest(unittest.TestCase):
         self.assertIn('docker build --platform "$demo_platform"', script)
         for compose in (sre_compose, financial_compose):
             self.assertIn("platform: ${DEMO_PLATFORM}", compose)
-            self.assertRegex(
-                compose,
-                r"postgres:\n(?:    [^\n]+\n){0,3}    platform: \$\{DEMO_PLATFORM\}",
-            )
+        common = (root / "demos/shared/shadi-host/compose.yaml").read_text()
+        self.assertRegex(common, r"postgres:\n(?:    [^\n]+\n){0,3}    platform: \$\{DEMO_PLATFORM\}")
 
-    def test_demo_containers_use_the_ioc_scale_naming_prefix(self):
+    def test_demo_containers_do_not_keep_the_middle_relay(self):
         root = Path(__file__).parents[1]
         sre_compose = (root / "demos" / "shadi" / "agentbridge-sre" / "compose.yaml").read_text(encoding="utf-8")
         financial_compose = (root / "demos" / "shadi" / "financial-assistant" / "compose.yaml").read_text(encoding="utf-8")
 
-        for name in ("fake-ce", "bootstrap", "slim", "postgres", "controller", "agentbridge", "triage-ui", "remediation", "remediation-sandbox"):
-            self.assertIn(f"container_name: ioc-scale-demo-{name}", sre_compose)
-        for name in ("fake-ce", "bootstrap", "slim", "postgres", "controller", "agentbridge", "a2a-adapter", "chat-ui"):
-            self.assertIn(f"container_name: ioc-scale-demo-financial-{name}", financial_compose)
+        for compose in (sre_compose, financial_compose):
+            self.assertNotIn("demo-agentbridge:", compose)
+            self.assertNotIn("demo-slim:", compose)
 
-    def test_demo_a2a_adapters_share_the_slim_v1_4_runtime(self):
+    def test_demo_go_adapters_use_private_ipc_not_native_slim(self):
         root = Path(__file__).parents[1]
         backend_module = (root / "backend" / "go.mod").read_text(encoding="utf-8")
         adapter_module = (root / "demos" / "shadi" / "financial-assistant" / "adapter" / "go.mod").read_text(encoding="utf-8")
@@ -387,13 +382,11 @@ class DevCommandsTest(unittest.TestCase):
         adapter_dockerfile = (root / "demos" / "shadi" / "financial-assistant" / "adapter" / "Dockerfile").read_text(encoding="utf-8")
         agentbridge_dockerfile = (root / "demos" / "shadi" / "agentbridge-sre" / "Dockerfile").read_text(encoding="utf-8")
 
-        for module in (backend_module, adapter_module, sre_agent_module):
-            self.assertIn("github.com/agntcy/slim-a2a-go v0.2.0", module)
-            self.assertIn("github.com/agntcy/slim-bindings-go v1.4.0", module)
-            self.assertNotIn("slim-bindings-go/v2", module)
+        for module in (adapter_module, sre_agent_module):
+            self.assertIn("demos/hostipc", module)
+            self.assertNotIn("github.com/agntcy/slim", module)
         for dockerfile in (adapter_dockerfile, agentbridge_dockerfile):
-            self.assertIn("slim-bindings-go/cmd/slim-bindings-setup", dockerfile)
-            self.assertNotIn("slim-bindings-go/v2/cmd/slim-bindings-setup", dockerfile)
+            self.assertNotIn("slim-bindings-setup", dockerfile)
 
 
 class RuntimeFlavorTest(unittest.TestCase):

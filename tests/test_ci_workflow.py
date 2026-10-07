@@ -5,6 +5,16 @@ from pathlib import Path
 
 
 class CIWorkflowTest(unittest.TestCase):
+    def test_sender_checks_are_additive_to_envoy_and_generated_contract_gates(self):
+        root = Path(__file__).parents[1]
+        workflow = (root / ".github/workflows/ci.yml").read_text()
+        makefile = (root / "Makefile").read_text()
+        self.assertIn("make shadi-test", workflow)
+        self.assertIn("make frontend-generate", workflow)
+        self.assertIn("python3 scripts/integration/shadi_verifier_e2e.py", makefile)
+        self.assertIn("python3 scripts/integration/composed_envoy_e2e.py", makefile)
+        self.assertIn("python3 scripts/run_integration.py all", makefile)
+
     def test_controller_image_declares_the_ports_used_by_composed_e2e(self):
         root = Path(__file__).parents[1]
         dockerfile = (root / "deployments/docker/Dockerfile.enforcement-proxy-runtime-controller").read_text(

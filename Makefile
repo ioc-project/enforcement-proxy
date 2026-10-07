@@ -9,6 +9,29 @@ KUBERNETES_SIDECAR_SPEC ?= deployments/helm/ioc-enforcement-proxy/examples/sidec
 
 .PHONY: build test proto-generate proto-lint docker-build-backend sidecar-build docs-beads-check enforcement-proxy-runtime-up enforcement-proxy-runtime-down enforcement-proxy-runtime-config cf-stack-up cf-stack-down demo-sre-config demo-sre-build demo-sre-up demo-sre-verify demo-sre-cf-stop demo-sre-cf-start demo-sre-reset demo-sre-down demo-financial-config demo-financial-build demo-financial-up demo-financial-verify demo-financial-down
 .PHONY: frontend-build frontend-test frontend-image
+.PHONY: frontend-generate shadi-tools shadi-test shadi-verifier-image
+.PHONY: shadi-integration demo-financial-request
+
+shadi-integration:
+	python3 scripts/integration/shadi_verifier_e2e.py
+
+demo-financial-request:
+	bash scripts/demo.sh financial request
+
+frontend-generate:
+	docker build -f scripts/proto/docker/Dockerfile.buf -t ioc-enforcement-proxy-buf:dev .
+	docker build -f scripts/proto/docker/Dockerfile.frontend -t ioc-enforcement-frontend-tools:dev .
+	docker run --rm -v "$(CURDIR):/workspace" ioc-enforcement-frontend-tools:dev sh -c 'yarn install --immutable && yarn generate-bff'
+
+shadi-tools:
+	docker build -f deployments/docker/Dockerfile.shadi-tools -t ioc-enforcement-shadi-tools:dev .
+
+shadi-test: shadi-tools
+	docker run --rm -v "$(CURDIR):/workspace" -v ioc-agentverifier-cargo:/usr/local/cargo/registry -v ioc-agentverifier-git:/usr/local/cargo/git -v ioc-enforcement-shadi-rust-target:/workspace/target ioc-enforcement-shadi-tools:dev sh -c 'cargo fmt --all --check && cargo test --locked --workspace && cargo clippy --locked --workspace --all-targets -- -D warnings'
+
+shadi-verifier-image:
+	@test -n "$$GITHUB_TOKEN" || { echo "export GITHUB_TOKEN with private CF module read access" >&2; exit 2; }
+	docker build --secret id=github_token,env=GITHUB_TOKEN -f deployments/docker/Dockerfile.ioc-shadi-verifier -t ioc-enforcement-shadi-verifier:dev .
 
 frontend-build:
 	cd frontend && yarn build
@@ -20,7 +43,7 @@ frontend-image:
 	docker build -f deployments/docker/Dockerfile.enforcement-proxy-frontend -t ioc-enforcement-proxy-ui:dev frontend
 
 build:
-	cd $(BACKEND) && go build ./api/... ./internal/... ./pkg/... ./cmd/ioc-proxy-controller
+	cd $(BACKEND) && go build ./api/... ./internal/... ./pkg/... ./cmd/ioc-proxy-controller ./cmd/ioc-shadi-verifier
 
 test:
 	cd $(BACKEND) && go test ./...
@@ -98,6 +121,7 @@ demo-noa-qualify:
 
 .PHONY: demo-noa-a2a-up demo-noa-a2a-down demo-noa-a2a-test demo-noa-a2a-qualify demo-noa-a2a-fail-closed
 demo-noa-a2a-up:
+	@test -f demos/shadi/noa-a2a/.local/credentials/verifier/config.json || echo "Sender credentials will be generated from the existing demo MAS volume."
 	docker compose -f demos/shadi/noa-a2a/compose.yaml up -d --build --force-recreate
 demo-noa-a2a-down:
 	docker compose -f demos/shadi/noa-a2a/compose.yaml down
@@ -133,6 +157,7 @@ integration-images:
 integration-test:
 	python3 scripts/run_integration.py all
 	python3 scripts/integration/composed_envoy_e2e.py
+	python3 scripts/integration/shadi_verifier_e2e.py
 
 integration-cf:
 	python3 scripts/run_integration.py live-cf
@@ -140,7 +165,8 @@ integration-cf:
 # Fixture gates; neither target qualifies a semantic CE or network MLS.
 .PHONY: demo-test demo-mcp-verify
 demo-test:
-	python3 -m unittest tests/test_noa_qualification.py
+	python3 -m unittest tests/test_noa_qualification.py tests/test_sender_qualification.py
+	cd demos/shared/hostipc && go test ./...
 	cd demos/shared/oxp && go test ./...
 	cd demos/shared && go test ./...
 	cd demos/shadi/agentbridge-sre/agent && go test ./...

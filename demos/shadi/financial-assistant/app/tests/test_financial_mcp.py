@@ -9,6 +9,7 @@ sys.modules.setdefault(
     "httpx",
     types.SimpleNamespace(AsyncClient=object),
 )
+# Retained legacy log helper is still covered until relay cleanup is qualified.
 sys.modules.setdefault(
     "ioc_slim_worker",
     types.SimpleNamespace(
