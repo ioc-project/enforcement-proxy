@@ -52,8 +52,8 @@ alternate schedule route. The NOA process/callback is trusted and is not sandbox
 
 Itinerary/concierge still use the separate native Python SLIM 1.4.1/slima2a 0.6.1
 path and are not mediated here. Hosted schedule transport uses exact Rust SLIM 2.3.0
-pins and the experimental SHADi fork. The [native probe](../noa-a2a-interop/compose.yaml)
-is a protocol regression, not evidence of hosted enforcement or security.
+pins and the experimental SHADi fork. The old Go relay/native interoperability
+probe has been removed; the uncovered Python itinerary/concierge path remains.
 
 A real moderator may return HTTP 200 with a refusal on block. Check the protected
 delegation's BLOCK authorization and zero schedule count, not that status alone.

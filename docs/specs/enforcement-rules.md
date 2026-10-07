@@ -1,8 +1,9 @@
 # Spec — Enforcement Rules
 
 The proxy applies CF dispositions. It does not evaluate local policy, select CEs or read fabric
-context. The Envoy HTTP adapter and AgentBridge A2A/SLIMRPC and native MCP/SLIM profiles
-use the Go mediation core, with transport-specific lifecycle and denial handling.
+context. The Envoy HTTP adapter and hosted SHADi authorization adapter use the
+Go mediation core, with distinct execution and authorization-only lifecycles.
+The old native A2A/MCP relay has been removed.
 
 ## The loop
 
@@ -34,10 +35,11 @@ stream reassembly but still has memory, crypto, serialization, scheduling and re
 | Cancellation/teardown before an allowed or fail-open invocation | Do not invoke upstream or resume a destroyed transport | No upstream response | `degraded`, `canceled_before_upstream`, upstream not called; retain returned CF disposition |
 | Modify/inject/unknown | Explicit unsupported failure | Local 502 | `unsupported`; never silently treated as allow/block |
 
-SLIM requires an explicit transport-native denial; a timeout or silent non-delivery is not a block.
-A2A uses a failed task with a message. The [native MCP profile](mcp-mediation.md) uses a
-matching-ID tool error result for a CF block and a JSON-RPC error for CF/unsupported failures.
-Its tests are separate from A2A; group semantics still require separate proof. The supervisor's block form remains unresolved (`-x8v`).
+Hosted SHADi gates return explicit authorization denial; a timeout or silent
+non-delivery is not a policy block. Hook records leave applied outcome and upstream
+execution unspecified. The [native MCP relay](mcp-mediation.md) is retired and
+has no current executable tests. Group semantics still require separate proof.
+The supervisor's block form remains unresolved (`-x8v`).
 
 ## Correctness requirements
 

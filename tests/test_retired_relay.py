@@ -4,6 +4,15 @@ from pathlib import Path
 
 
 class RetiredRelayTest(unittest.TestCase):
+    def test_retired_native_integration_command_is_rejected_before_provisioning(self):
+        import subprocess
+        import sys
+        root = Path(__file__).parents[1]
+        result = subprocess.run([sys.executable, str(root / 'scripts/run_integration.py'),
+                                 'mcp', '--help'], text=True, capture_output=True)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn('invalid choice', result.stderr)
+
     def test_relay_entrypoint_and_runtime_image_are_removed(self):
         root = Path(__file__).parents[1]
         for path in ("backend/cmd/ioc-agentbridge", "backend/pkg/agentbridge",

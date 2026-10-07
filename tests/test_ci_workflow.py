@@ -182,34 +182,6 @@ class CIWorkflowTest(unittest.TestCase):
             run.assert_any_call(["docker", "rm", "-f", "-v", name], capture_output=True)
             self.assertEqual((Path(directory) / (name + ".log")).read_text(), "startup diagnostics")
 
-    def test_mcp_integration_uses_one_slim_network_and_endpoint(self):
-        import importlib.util
-        import tempfile
-
-        root = Path(__file__).parents[1]
-        spec = importlib.util.spec_from_file_location("run_integration", root / "scripts/run_integration.py")
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        with tempfile.TemporaryDirectory() as directory:
-            runner = module.Runner(Path(directory))
-            docker_calls, command_calls, test_calls = [], [], []
-
-            def docker(*args):
-                docker_calls.append(args)
-                return ""
-
-            runner.docker = docker
-            runner.command = lambda args, **kwargs: command_calls.append(args)
-            runner._run_test = lambda *args, **kwargs: test_calls.append((args, kwargs))
-            runner.mcp()
-
-            network = runner.prefix + "-slim"
-            self.assertIn(("network", "create", network), docker_calls)
-            self.assertFalse(any(call[:2] == ("network", "connect") for call in docker_calls))
-            created = [call for call in docker_calls if call[:2] == ("create", "--name")]
-            self.assertTrue(all("MCP_SLIM_URL=http://" + runner.prefix + "-slim:46357" in call for call in created))
-            self.assertTrue(any("--network" in call and network in call for call in command_calls))
-            self.assertEqual(len(test_calls), 2)
 
 if __name__ == "__main__":
     unittest.main()

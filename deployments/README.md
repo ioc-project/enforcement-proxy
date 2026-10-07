@@ -40,16 +40,15 @@ Run `make helm-lint` and follow the chart's install and qualification guide. The
 increment may use a disclosed external contract fake; December release qualification remains open
 until the ADR 0035 production CF/CE evidence is recorded for `58t.7` and `vpf`.
 
-## Images and native regression tests
+## Hosted authorization image
 
 Build the hosted authorization image with `make shadi-hooks-image` and its test
 stage with `make shadi-hooks-image-test`. Both consume `GITHUB_TOKEN` only as a
 BuildKit secret for the pinned private CF module.
 
-The old standalone relay is not built, deployed or published. Native A2A/MCP
-protocol regressions remain under `internal/agentbridge` and use
-`docker/Dockerfile.native-interop`, a test-only Debian/cgo builder with no runtime
-image or executable. They are separate from hosted enforcement qualification.
+The old standalone relay, its native A2A/MCP implementation, exclusive regression
+fixtures and builders have been removed. Hosted SHADi authorization and Envoy
+remain the two executable enforcement flavours.
 
 ## Enforcement runtime Compose (opt-in)
 

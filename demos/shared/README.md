@@ -38,8 +38,9 @@ bytes because its escaped L9 display/metadata is larger; hook captures allow
 73,728 bytes for the display wrapper. HTTP Envoy payload/capture limits remain
 65,536 bytes. None of these settings make the backend a publisher or OXP reader.
 
-`oxp/` is the retained shared Go OTel SDK instrumenter and REST client used by
-native regression fixtures. `Tracer.Start` with the SDK's
+`oxp/` is the retained shared Go OTel SDK instrumenter and REST client, including
+the REST lookup used by the demo CE. The old native relay fixtures are removed;
+hosted business publication uses the Python SDK above. `Tracer.Start` with the SDK's
 default ID generator creates each proposed activity span. A parent `traceparent` preserves
 the parent trace and produces a new child span; an activity's span ID is never forced.
 The standard OTel OTLP/HTTP exporter exports the actual completed SDK span and the outgoing

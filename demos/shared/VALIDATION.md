@@ -75,12 +75,37 @@ Supporting verification passed: `make build`, `make test`, root Python tests
 (50), shared hosted Python tests (31), Financial application tests (13), internal
 NOA overlay tests (22), SRE UI tests (28) and NOA UI tests (15), with lint/build
 for both UIs. Launchers and both adapter Compose configurations are tested.
-The separate native SLIM interoperability regression passed; it does not qualify
-hosted SHADi behavior. SHADi is pinned to
+Before the complete relay retirement, the separate native SLIM interoperability
+regression passed; that historical result does not qualify hosted SHADi behavior.
+The old Go relay, native fixtures/builders, obsolete Go demo agents and native
+interop targets were subsequently removed on explicit user instruction. They
+are no longer current executable tests. SHADi is pinned to
 `ae3be834c8203e339403c2600cd082d3d0f62a3d`, Rust SLIM `=2.3.0`; the native
-fixture separately uses `slim-bindings==1.4.1` and `slima2a==0.6.1`.
+uncovered NOA Python itinerary/concierge path separately uses
+`slim-bindings==1.4.1` and `slima2a==0.6.1`.
 
 ## Boundaries, fixes and limits
+
+### Complete relay retirement follow-up
+
+After the seven live profiles above, the old native Go relay and its exclusive
+tests/builders/probes and obsolete Go demo agents were completely removed.
+`go mod tidy` removed Go SLIM/A2A and their unused transitive dependencies.
+Current hosted SHADi/Envoy business source, real Financial MCP and NOA's uncovered
+Python itinerary/concierge legs were preserved. A regression checks that the
+retired MCP integration selector is rejected before provisioning.
+
+Fresh follow-up verification passed `make build`, `make test`, root Python tests
+(50), shared hosted tests (31), `go vet ./...`, targeted Go race tests, docs checks,
+Linux SHADi hook build/test stage and the actual Envoy c-shared ABI build.
+The default integration runner passed fresh PostgreSQL and Envoy peer-binding
+tests using `ioc-sidecar:retirement-test` built from the cleaned module; evidence
+is under ignored `integration-results/relay-retirement/`.
+Read-only review found no Critical/Important issues. The seven live E2E results
+above precede these dependency-cleanup builds; they are not new E2E runs of the
+rebuilt images. Native MCP release coverage remains a gap, not a claim of parity.
+
+### Payload and runtime boundaries
 
 SRE's host boundary test accepts exactly 65,536 canonical UTF-8 bytes and rejects
 65,537 before authorization or execution. An initial SHADi run exposed overflow

@@ -40,7 +40,7 @@ class DemoComposeTest(unittest.TestCase):
                     self.assertNotIn('demo-agentbridge', services[source]['depends_on'])
 
     def test_noa_a2a_demos_have_explicit_container_names(self):
-        for demo in ('noa-a2a', 'noa-a2a-interop'):
+        for demo in ('noa-a2a',):
             with self.subTest(demo=demo):
                 result = subprocess.run(['docker', 'compose', '-f',
                     str(ROOT / 'demos/shadi' / demo / 'compose.yaml'), 'config',

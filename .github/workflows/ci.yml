@@ -225,7 +225,7 @@ jobs:
           cache-to: type=gha,mode=max,scope=shadi-hooks
 
   integration:
-    name: PostgreSQL, Envoy and Python MCP integration
+    name: PostgreSQL and Envoy integration
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
     runs-on: ubuntu-latest
     timeout-minutes: 30

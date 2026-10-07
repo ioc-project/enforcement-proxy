@@ -371,7 +371,6 @@ class DevCommandsTest(unittest.TestCase):
         root = Path(__file__).parents[1]
         script = (root / "scripts" / "demo.sh").read_text(encoding="utf-8")
         compose = (root / "demos" / "shadi" / "agentbridge-sre" / "compose.yaml").read_text(encoding="utf-8")
-        dockerfile = (root / "demos" / "shadi" / "agentbridge-sre" / "Dockerfile").read_text(encoding="utf-8")
 
         self.assertIn('demos/shared/shadi-host/Dockerfile', script)
         self.assertIn('ioc-demo-shadi-host:dev', compose)
@@ -461,19 +460,6 @@ class DevCommandsTest(unittest.TestCase):
         self.assertIn('COMPOSE_PROJECT_NAME:-ioc-financial-enforcement', financial_script)
         self.assertIn('container_name: ioc-scale-demo-financial-controller', financial_compose)
 
-    def test_demo_a2a_adapters_share_the_slim_v1_4_runtime(self):
-        root = Path(__file__).parents[1]
-        backend_module = (root / "backend" / "go.mod").read_text(encoding="utf-8")
-        sre_agent_module = (root / "demos" / "shadi" / "agentbridge-sre" / "agent" / "go.mod").read_text(encoding="utf-8")
-        agentbridge_dockerfile = (root / "demos" / "shadi" / "agentbridge-sre" / "Dockerfile").read_text(encoding="utf-8")
-
-        for module in (backend_module, sre_agent_module):
-            self.assertIn("github.com/agntcy/slim-a2a-go v0.2.0", module)
-            self.assertIn("github.com/agntcy/slim-bindings-go v1.4.0", module)
-            self.assertNotIn("slim-bindings-go/v2", module)
-        for dockerfile in (agentbridge_dockerfile,):
-            self.assertIn("slim-bindings-go/cmd/slim-bindings-setup", dockerfile)
-            self.assertNotIn("slim-bindings-go/v2/cmd/slim-bindings-setup", dockerfile)
 
 
 class RuntimeFlavorTest(unittest.TestCase):

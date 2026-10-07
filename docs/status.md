@@ -2,12 +2,12 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/generate_docs.py -->
 
-Export snapshot: **2026-10-07T13:29:23Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-10-07T13:50:37Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Summary
 
-60 active, 17 blocked, 10 deferred and 132 closed records.
+60 active, 17 blocked, 10 deferred and 133 closed records.
 
 Accepted ADR 0035 sets December 15 delivery to AgentBridge and Kubernetes/Envoy via explicit manifests; supervisor remains deferred. Accepted ADR 0037 returns automatic injection to planned work after the explicit path and keeps it outside the December gate. Implementation and validation evidence live in [architecture](architecture.md#progress-against-architecture). Content-aware enforcement requires the unresolved CF item/input agreement; basic adapter development can continue. See [team assignments](team-assignments.md#agentbridge-collaboration-with-the-core-team) for AgentBridge delivery, shared-core/security and contract/audit responsibilities.
 
@@ -32,6 +32,7 @@ Accepted ADR 0035 sets December 15 delivery to AgentBridge and Kubernetes/Envoy 
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
+| `c4j` | Remove retired native relay and exclusive repo fixtures | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `c3s` | Align PR 323 SHADi hooks with current main and AgentBridge SLIM flavour | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `ith` | Align SRE and NOA demos with hosted SHADi hooks and qualify all demo profiles | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `ktj` | Investigate Istio injection and black-box gaps for Financial Assistant Kubernetes demo | closed | P1 | Rafael Silva (rafaelsi) | — |
@@ -39,6 +40,5 @@ Accepted ADR 0035 sets December 15 delivery to AgentBridge and Kubernetes/Envoy 
 | `99d` | Persist activity span ID in audit journal and Explorer | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `0cw` | Validate Fake CE OXP retries E2E across demos | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `zq2` | Bound Fake CE OXP context retries | closed | P2 | Rafael Silva (rafaelsi) | — |
-| `z78` | Align NOA demo with white-box OXP activity enforcement flow | closed | P1 | Rafael Silva (rafaelsi) | — |
 
 See [actions](actions.md), [issues](issues.md), [discussions](discussions.md) and [decision log](decision-log.md).

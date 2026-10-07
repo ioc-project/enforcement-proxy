@@ -66,7 +66,7 @@ record survival until the controller acknowledges persistence. The operational o
 observed drops. Any increase in a drop counter is an incident and means the evidence set is known to
 be incomplete. A crash can still create an unobserved gap.
 
-Envoy and relay runtimes expose four fixed-label journal metrics: dropped records, delivery failures, current
+Envoy and SHADi hook runtimes expose four fixed-label journal metrics: dropped records, delivery failures, current
 queue depth and configured queue capacity. Alert when delivery failures increase in a five-minute
 window, when depth remains at least 80% of capacity for five minutes, and immediately when drops
 increase. Queue capacity must be no smaller than
@@ -152,11 +152,11 @@ Records describe mediated items only. No record for bypassed or sandbox-containe
 neither absence of traffic nor enforcement. Acceptance tests count upstream invocations independently
 and verify expected final records with zero observed journal loss in the controlled test.
 
-Adapter regression tests in `backend/internal/envoy`, `backend/internal/agentbridge/a2a` and
-`backend/internal/agentbridge/mcp` pass produced final records through the asynchronous journal and
-real controller append RPC into an in-memory persistence fixture. They independently count adapter
-forwarding calls and cover allow, block, fail-open, fail-closed and cancellation; Envoy also covers
-a changed peer and teardown after CF. This proves serialization and controller acceptance without
+Adapter regression tests in `backend/internal/envoy` pass produced final records through the
+asynchronous journal and real controller append RPC into an in-memory persistence fixture.
+They independently count forwarding calls and cover allow, block, fail-open, fail-closed,
+cancellation, a changed peer and teardown after CF. Hosted authorization has separate
+`backend/internal/shadihooks` tests and live demo qualification. This proves serialization and controller acceptance without
 claiming PostgreSQL persistence or live Envoy/SLIM runtime coverage.
 
 ## Activity reference compatibility

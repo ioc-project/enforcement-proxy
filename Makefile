@@ -111,11 +111,6 @@ demo-noa-a2a-qualify:
 	python3 demos/shadi/noa-a2a/verify.py
 demo-noa-a2a-fail-closed:
 	python3 demos/shadi/noa-a2a/verify_fail_closed.py
-# Native SLIM code shares backend/go.mod and is enabled explicitly with -tags slim.
-.PHONY: native-interop-test
-native-interop-test:
-	cd $(BACKEND) && go test -tags slim -race -timeout 60s ./internal/agentbridge/...
-
 SHADI_HOOKS_IMAGE ?= ioc-shadi-hooks:dev
 .PHONY: shadi-hooks-image shadi-hooks-image-test
 shadi-hooks-image:
@@ -131,8 +126,6 @@ shadi-hooks-image-test:
 integration-images:
 	@test -n "$$GITHUB_TOKEN" || { echo "export GITHUB_TOKEN with private CF module read access" >&2; exit 2; }
 	docker build --secret id=github_token,env=GITHUB_TOKEN -f deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar -t ioc-integration-sidecar:dev .
-	docker build --secret id=github_token,env=GITHUB_TOKEN --target build -f deployments/docker/Dockerfile.native-interop -t ioc-integration-native:dev .
-	docker build -f scripts/integration/Dockerfile.mcp -t ioc-integration-mcp:dev .
 
 integration-test:
 	python3 scripts/run_integration.py all
@@ -142,21 +135,17 @@ integration-cf:
 	python3 scripts/run_integration.py live-cf
 
 # Fixture gates; neither target qualifies a semantic CE or network MLS.
-.PHONY: demo-test demo-mcp-verify
+.PHONY: demo-test
 demo-test:
 	python3 -m unittest tests/test_noa_qualification.py
 	cd demos/shared/oxp && go test ./...
 	cd demos/shared && go test ./...
-	cd demos/shadi/agentbridge-sre/agent && go test ./...
-	cd demos/shadi/noa-trip-planner/agent && go test ./...
+	docker run --rm --entrypoint python -v "$(CURDIR):/repo:ro" -w /repo ioc-financial-http-agent:dev -m unittest discover -s demos/shared/tests
 	cd demos/shadi/financial-assistant && PYTHONPATH=app python3 -m unittest discover -s app/tests
 	cd demos/shadi/agentbridge-sre/ui && npm test && npm run build && npm run lint
 	cd demos/shadi/noa-trip-planner/ui && npm test && npm run build && npm run lint
 	cd demos/shadi/financial-assistant/app/chat-ui && npm test && npm run build && npm run lint
 	python3 scripts/test_demo_compose.py
-
-demo-mcp-verify:
-	python3 scripts/run_integration.py mcp --output integration-results/demo-mcp
 
 # Explicit Helm package. Rendering uses the secure example and a configured CF endpoint.
 .PHONY: helm-lint helm-template kubernetes-images minikube-load minikube-deploy minikube-run

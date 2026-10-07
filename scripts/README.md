@@ -83,23 +83,15 @@ Tests run with `-count=1`; missing, skipped or failed required tests fail the ga
 - Envoy contrib 1.38.0: the freshly built Go filter installer, real TLS peer binding,
   route/cluster binding and independent CF/upstream counters. Its CF is a controlled
   implementation of the published contract, not a production CF deployment.
-- Native MCP: one SLIM 1.4.0 routing-node container shared by the caller, bridge and destination.
-  The AgentBridge test container joins both networks; an ingress-only source probe cannot resolve
-  the egress node, while the mediated Python SDK path remains functional. Python SDK processes are
-  pinned to `slim-mcp==0.2.3`, `slim-bindings==1.4.0`, `mcp==1.26.0`, running in the Linux
-  Go/native build image. Separate runs verify fail-closed and explicit fail-open, with
-  allow/block/outage decisions, independent upstream counts and local audit assertions.
-  This profile deliberately uses non-MLS sessions. It proves the configured Docker topology, not
-  upstream SLIM admission control, network MLS or MCP-to-PostgreSQL delivery. CF and audit sinks
-  are doubles.
 - Composed Envoy: `scripts/integration/composed_envoy_e2e.py` provisions the published-CF-
   contract fixture, real controller/journal/PostgreSQL and composed filters; see its
   runner output and the deployment guide for the measured acceptance boundary.
 
-For a focused run use `python3 scripts/run_integration.py postgres`, `envoy` or `mcp`.
-The latter two require the images built by `make integration-images` (overrides:
-`ENVOY_PEER_BINDING_IMAGE`, `MCP_INTEROP_IMAGE`). SDK and transitive Python versions are fixed in
-`integration/mcp-requirements.txt`; image release tags are fixed but not digest-locked.
+For a focused run use `python3 scripts/run_integration.py postgres` or `envoy`.
+Envoy requires the image built by `make integration-images` (override:
+`ENVOY_PEER_BINDING_IMAGE`). Image release tags are fixed but not digest-locked.
+The old native relay/MCP gate and its dependency images have been removed;
+the retired `mcp` runner selector is rejected before provisioning.
 
 The `integration` CI job gates main image publication and runs on trusted same-repository
 pull requests/pushes. Fork pull requests cannot access private-module app credentials,
