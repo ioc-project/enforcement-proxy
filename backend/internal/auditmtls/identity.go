@@ -115,6 +115,12 @@ func clientTLSConfig(caFile, certFile, keyFile, serverName string) (*tls.Config,
 }
 
 func serverTLSConfig(caFile, certFile, keyFile string) (*tls.Config, error) {
+	return ServerTLSConfig(caFile, certFile, keyFile)
+}
+
+// ServerTLSConfig shares the journal's TLS requirements with private HTTPS adapters.
+// Callers must additionally authorize the verified certificate's workload identity.
+func ServerTLSConfig(caFile, certFile, keyFile string) (*tls.Config, error) {
 	pool, certificate, err := loadMaterial(caFile, certFile, keyFile)
 	if err != nil {
 		return nil, err

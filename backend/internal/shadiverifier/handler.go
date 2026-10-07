@@ -1,0 +1,287 @@
+package shadiverifier
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+	"unicode"
+
+	"github.com/google/uuid"
+	"go.opentelemetry.io/otel/trace"
+
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/auditcodec"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/mediation"
+	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
+	cf "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/cfenforcement"
+)
+
+// Request contains references only. The activity pair belongs to the published
+// proposal; the send pair is transport correlation, not a substitute proposal.
+type Request struct {
+	EvaluationID   string `json:"evaluation_id"`
+	MessageID      string `json:"message_id"`
+	LocalAgent     string `json:"local_agent"`
+	DestinationDID string `json:"destination_did"`
+	Point          string `json:"point"`
+	TraceID        string `json:"trace_id"`
+	SpanID         string `json:"span_id"`
+	SendTraceID    string `json:"send_trace_id"`
+	SendSpanID     string `json:"send_span_id"`
+}
+
+type Response struct {
+	EvaluationID          string `json:"evaluation_id"`
+	Decision              string `json:"decision"`
+	AuthorizationRecordID string `json:"authorization_record_id,omitempty"`
+}
+
+type ObservationRequest struct {
+	Request
+	RecordID              string    `json:"record_id"`
+	AuthorizationRecordID string    `json:"authorization_record_id"`
+	StartedAt             time.Time `json:"started_at"`
+	CompletedAt           time.Time `json:"completed_at"`
+	LatencyMs             int64     `json:"latency_ms"`
+	Response              *string   `json:"response"`
+	ResponseTruncated     bool      `json:"response_truncated"`
+	OriginalResponseBytes int64     `json:"original_response_bytes"`
+	ErrorCode             string    `json:"error_code"`
+}
+
+type Handler struct {
+	config  Config
+	core    mediation.Service
+	maxBody int64
+	timeout time.Duration
+	slots   chan struct{}
+}
+
+func NewHandler(c Config, core mediation.Service, maxBody int, timeout time.Duration) (*Handler, error) {
+	if err := c.Validate(); err != nil {
+		return nil, err
+	}
+	if core.CF == nil || core.Store == nil || maxBody <= 0 || timeout <= 0 || timeout >= 5*time.Second {
+		return nil, fmt.Errorf("verifier requires CF, journal, body limit and deadline below the host's 5s deadline")
+	}
+	if core.FailurePosture == mediation.FailOpen {
+		return nil, fmt.Errorf("SHADi sender authorization requires fail_closed")
+	}
+	core.FailurePosture = mediation.FailClosed
+	return &Handler{config: c, core: core, maxBody: int64(maxBody), timeout: timeout, slots: make(chan struct{}, 128)}, nil
+}
+
+func reply(w http.ResponseWriter, status int, value any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(value)
+}
+
+func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path != "/evaluate" && r.URL.Path != "/observations" {
+		reply(w, http.StatusNotFound, Response{Decision: "deny"})
+		return
+	}
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", "POST")
+		reply(w, http.StatusMethodNotAllowed, Response{Decision: "deny"})
+		return
+	}
+	local, ok := h.authenticatedHost(r)
+	if !ok {
+		reply(w, http.StatusForbidden, Response{Decision: "deny"})
+		return
+	}
+	select {
+	case h.slots <- struct{}{}:
+		defer func() { <-h.slots }()
+	default:
+		reply(w, http.StatusServiceUnavailable, Response{Decision: "deny"})
+		return
+	}
+	if r.URL.Path == "/observations" {
+		h.observe(w, r, local)
+		return
+	}
+	var event Request
+	if !h.decode(w, r, &event) {
+		return
+	}
+	if err := event.validate(); err != nil {
+		reply(w, http.StatusBadRequest, Response{EvaluationID: event.EvaluationID, Decision: "deny"})
+		return
+	}
+	peer, ok := h.resolve(local, event)
+	if !ok {
+		reply(w, http.StatusForbidden, Response{EvaluationID: event.EvaluationID, Decision: "deny"})
+		return
+	}
+	in := input(local, peer, event)
+	ctx, cancel := context.WithTimeout(r.Context(), h.timeout)
+	defer cancel()
+	started := time.Now()
+	var decision mediation.Decision
+	var err error
+	if !h.allowedRoute(local.LocalAgent, peer.LocalAgent) {
+		decision, err = h.core.RejectAuthorization(in, errors.New("unregistered route"))
+	} else {
+		decision, err = h.core.Authorize(ctx, in)
+	}
+	if err == nil && ctx.Err() != nil {
+		decision.Allow, err = false, ctx.Err()
+		decision.Record.DegradationReason = "posture=fail_closed trigger=authorization_deadline"
+	}
+	auth := event.authorization()
+	auth.LatencyMs = time.Since(started).Milliseconds()
+	decision.Record.Authorization = &auth
+	if err != nil && decision.Record.DegradationReason == "" {
+		decision.Record.DegradationReason = "unsupported_disposition"
+	}
+	h.record(ctx, decision.Record)
+	response := Response{EvaluationID: event.EvaluationID, Decision: "deny", AuthorizationRecordID: decision.Record.ID}
+	if err != nil {
+		reply(w, http.StatusServiceUnavailable, response)
+		return
+	}
+	if decision.Allow {
+		response.Decision = "allow"
+	}
+	reply(w, http.StatusOK, response)
+}
+
+func input(local, peer Host, r Request) mediation.Input {
+	return mediation.Input{Metadata: mediation.Metadata{MASID: local.MASID, SourceAgentID: local.AgentID, DestinationAgentID: peer.AgentID, Protocol: "a2a", Route: local.LocalAgent + "->" + peer.LocalAgent, ItemKind: "a2a.message", OperatingModel: "hosted", Transport: cf.TransportSLIM, Extra: map[string]string{cf.KeyAdapter: cf.AdapterSHADIVerifier, cf.KeyItemKind: cf.ItemKindL9Message, cf.KeySLIMSource: local.SLIMName, cf.KeySLIMDestination: peer.SLIMName}}, TraceID: r.TraceID, SpanID: r.SpanID, ContentType: "application/json"}
+}
+
+func (r Request) authorization() req.AuthorizationContext {
+	return req.AuthorizationContext{EvaluationID: r.EvaluationID, MessageID: r.MessageID, SendTraceID: r.SendTraceID, SendSpanID: r.SendSpanID}
+}
+
+func (h *Handler) observe(w http.ResponseWriter, r *http.Request, local Host) {
+	var event ObservationRequest
+	if !h.decode(w, r, &event) {
+		return
+	}
+	if err := event.Request.validate(); err != nil {
+		reply(w, http.StatusBadRequest, map[string]string{"error": "invalid observation"})
+		return
+	}
+	peer, ok := h.resolve(local, event.Request)
+	if !ok || !h.allowedRoute(local.LocalAgent, peer.LocalAgent) {
+		reply(w, http.StatusForbidden, map[string]string{"error": "unregistered observation route"})
+		return
+	}
+	id, err := uuid.Parse(event.RecordID)
+	if err != nil || id.String() != event.RecordID || event.OriginalResponseBytes < 0 || (event.Response != nil && event.OriginalResponseBytes < int64(len(*event.Response))) {
+		reply(w, http.StatusBadRequest, map[string]string{"error": "invalid observation"})
+		return
+	}
+	in := input(local, peer, event.Request)
+	record := req.Record{ID: event.RecordID, RecordedAt: event.CompletedAt, TraceID: in.TraceID, SpanID: in.SpanID, MASID: local.MASID, SourceAgentID: local.AgentID, DestinationAgentID: peer.AgentID, Protocol: in.Metadata.Protocol, Route: in.Metadata.Route, ItemKind: in.Metadata.ItemKind, OperatingModel: in.Metadata.OperatingModel, SubmittedForm: req.CapturedForm{ContentType: "application/json"}, ReturnedDisposition: req.ActionUnspecified, AppliedOutcome: req.OutcomeUnspecified, UpstreamInvocation: req.UpstreamUnspecified}
+	observation := &req.ResponseObservation{AuthorizationRecordID: event.AuthorizationRecordID, Authorization: event.authorization(), StartedAt: event.StartedAt, CompletedAt: event.CompletedAt, LatencyMs: event.LatencyMs, ErrorCode: event.ErrorCode}
+	if event.Response != nil {
+		capture := h.core.Capture.CaptureObserved("text/plain", []byte(*event.Response), event.OriginalResponseBytes, event.ResponseTruncated)
+		observation.ResponseForm = &capture
+	}
+	record.ResponseObservation = observation
+	record.Extra = in.Metadata.Extra
+	record.Extra[cf.KeyTransport] = cf.TransportSLIM
+	if _, err := auditcodec.FromProto(auditcodec.ToProto(record)); err != nil {
+		reply(w, http.StatusBadRequest, map[string]string{"error": "invalid observation"})
+		return
+	}
+	h.record(r.Context(), record)
+	// Delivery is best effort, as for Envoy; this is not a persistence receipt.
+	reply(w, http.StatusAccepted, map[string]string{"record_id": record.ID})
+}
+
+func (h *Handler) record(ctx context.Context, record req.Record) {
+	if err := h.core.RecordFinal(context.WithoutCancel(ctx), record); err != nil {
+		slog.Error("sender audit enqueue failed", "error", err)
+	}
+}
+
+func (h *Handler) decode(w http.ResponseWriter, r *http.Request, value any) bool {
+	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, h.maxBody))
+	d.DisallowUnknownFields()
+	err := d.Decode(value)
+	if err == nil {
+		err = d.Decode(new(any))
+		if err == io.EOF {
+			return true
+		}
+	}
+	status := http.StatusBadRequest
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		status = http.StatusRequestEntityTooLarge
+	}
+	reply(w, status, Response{Decision: "deny"})
+	return false
+}
+
+func validID(v string) bool {
+	return v != "" && len(v) <= 256 && !strings.ContainsFunc(v, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) })
+}
+
+func validPair(t, s string) bool {
+	tid, te := trace.TraceIDFromHex(t)
+	sid, se := trace.SpanIDFromHex(s)
+	return te == nil && se == nil && tid.IsValid() && sid.IsValid() && tid.String() == t && sid.String() == s
+}
+
+func (r Request) validate() error {
+	if r.Point != "sender" || !validID(r.EvaluationID) || !validID(r.MessageID) || !validID(r.LocalAgent) || !validID(r.DestinationDID) || !validPair(r.TraceID, r.SpanID) || !validPair(r.SendTraceID, r.SendSpanID) || r.TraceID != r.SendTraceID || r.SpanID == r.SendSpanID {
+		return errors.New("invalid sender authorization metadata")
+	}
+	return nil
+}
+
+func (h *Handler) authenticatedHost(r *http.Request) (Host, bool) {
+	if r.TLS == nil || len(r.TLS.VerifiedChains) == 0 || len(r.TLS.PeerCertificates) == 0 {
+		return Host{}, false
+	}
+	var found *Host
+	for _, uri := range r.TLS.PeerCertificates[0].URIs {
+		for _, host := range h.config.Hosts {
+			if uri.String() == host.CertificateURI {
+				if found != nil {
+					return Host{}, false
+				}
+				copy := host
+				found = &copy
+			}
+		}
+	}
+	if found == nil {
+		return Host{}, false
+	}
+	return *found, true
+}
+
+func (h *Handler) resolve(local Host, r Request) (Host, bool) {
+	if local.LocalAgent != r.LocalAgent {
+		return Host{}, false
+	}
+	for _, peer := range h.config.Hosts {
+		if peer.MASID == local.MASID && peer.DID == r.DestinationDID {
+			return peer, true
+		}
+	}
+	return Host{}, false
+}
+
+func (h *Handler) allowedRoute(source, destination string) bool {
+	for _, route := range h.config.Routes {
+		if route.Source == source && route.Destination == destination {
+			return true
+		}
+	}
+	return false
+}

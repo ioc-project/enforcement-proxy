@@ -13,6 +13,9 @@ backend/bin
 !**/.env.sample
 **/node_modules
 **/__pycache__
+**/.local
+target
+frontend/test-results
 deployments/compose/enforcement-proxy-runtime/integration.env
 
 # Integration logs never belong in build contexts.

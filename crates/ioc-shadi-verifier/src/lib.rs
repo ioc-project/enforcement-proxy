@@ -1,0 +1,527 @@
+#![doc = include_str!("../README.md")]
+#![forbid(unsafe_code)]
+
+mod config;
+
+pub use agent_secrets::{AgentVerifier, RequestContext, SecretError, SecretResult, SessionContext};
+pub use config::{InitError, VerifierConfig};
+use opentelemetry::trace::TraceContextExt;
+use reqwest::blocking::Client;
+use serde::{Deserialize, Serialize};
+use std::io::Read;
+use std::sync::mpsc::{self, SyncSender};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use tracing_opentelemetry::OpenTelemetrySpanExt;
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Metadata {
+    pub evaluation_id: String,
+    pub message_id: String,
+    pub local_agent: String,
+    pub destination_did: String,
+    pub point: &'static str,
+    pub trace_id: String,
+    pub span_id: String,
+    pub send_trace_id: String,
+    pub send_span_id: String,
+}
+
+/// Reference to the protected activity, not the still-running transport span.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Activity {
+    pub trace_id: String,
+    pub span_id: String,
+}
+
+impl Activity {
+    pub fn valid(&self) -> bool {
+        fn id(s: &str, n: usize) -> bool {
+            s.len() == n
+                && s.bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+                && s.bytes().any(|b| b != b'0')
+        }
+        id(&self.trace_id, 32) && id(&self.span_id, 16)
+    }
+    pub fn current() -> Self {
+        let context = tracing::Span::current().context();
+        let span = context.span();
+        Self {
+            trace_id: span.span_context().trace_id().to_string(),
+            span_id: span.span_context().span_id().to_string(),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct AuthorizationReceipt {
+    pub metadata: Metadata,
+    pub authorization_record_id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Decision {
+    Allow,
+    Deny,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Verdict {
+    evaluation_id: String,
+    decision: Decision,
+    authorization_record_id: String,
+}
+
+/// Denial and failures have the same fail-closed effect, but remain distinguishable to the host.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum AuthorizationError {
+    #[error("denied")]
+    Denied,
+    #[error("invalid_metadata")]
+    InvalidMetadata,
+    #[error("identity_mismatch")]
+    IdentityMismatch,
+    #[error("queue_unavailable")]
+    QueueUnavailable,
+    #[error("timeout")]
+    Timeout,
+    #[error("connection_error")]
+    Connection,
+    #[error("http_error")]
+    HttpStatus(u16),
+    #[error("response_error")]
+    Response,
+    #[error("response_too_large")]
+    ResponseTooLarge,
+    #[error("malformed_response")]
+    MalformedResponse,
+    #[error("correlation_mismatch")]
+    CorrelationMismatch,
+}
+
+type Outcome = Result<String, AuthorizationError>;
+
+struct Job {
+    metadata: Metadata,
+    deadline: Instant,
+    reply: SyncSender<Outcome>,
+}
+
+/// Reusable synchronous SHADi verifier with one persistent HTTP worker.
+/// Share through Arc across sends. No agent business logic or transport is owned here.
+pub struct RemoteVerifier {
+    queue: SyncSender<Job>,
+    budget: Duration,
+    local_agent: String,
+}
+
+impl RemoteVerifier {
+    /// Validate configuration and construct the mTLS client on its own worker thread.
+    pub fn new(config: VerifierConfig) -> Result<Self, InitError> {
+        let endpoint = config.validate()?;
+        let budget = config.timeout;
+        let local_agent = config.local_agent.clone();
+        let (queue, jobs) = mpsc::sync_channel::<Job>(config.queue_capacity);
+        let (ready, started) = mpsc::sync_channel(1);
+        // reqwest's blocking client must be constructed, used and dropped outside Tokio.
+        // One worker and one client live across sends and caller-runtime lifetimes.
+        std::thread::Builder::new()
+            .name("authorization-http".into())
+            .spawn(move || {
+                let client = (|| {
+                    Client::builder()
+                        .https_only(true)
+                        .no_proxy()
+                        .redirect(reqwest::redirect::Policy::none())
+                        .tls_built_in_root_certs(false)
+                        .add_root_certificate(reqwest::Certificate::from_pem(&config.ca_pem)?)
+                        .identity(reqwest::Identity::from_pem(&config.identity_pem)?)
+                        .timeout(budget)
+                        .build()
+                })();
+                let client = match client {
+                    Ok(client) => client,
+                    Err(error) => {
+                        let _ = ready.send(Err(InitError::Client(error)));
+                        return;
+                    }
+                };
+                if ready.send(Ok(())).is_err() {
+                    return;
+                }
+                for job in jobs {
+                    let result = evaluate(&client, &endpoint, config.max_response_bytes, &job);
+                    // A caller that timed out has dropped its receiver. No late result
+                    // can invoke the A2A transport, which only the caller owns.
+                    let _ = job.reply.send(result);
+                }
+            })
+            .map_err(InitError::WorkerStart)?;
+        started.recv().map_err(|_| InitError::WorkerStopped)??;
+        Ok(Self {
+            queue,
+            budget,
+            local_agent,
+        })
+    }
+
+    /// Run the same gate as verify_request, preserving typed failure details for host logging.
+    /// Neither the prompt nor the caller's message ID determines local evaluation identity.
+    pub fn evaluate_request(
+        &self,
+        session: &SessionContext,
+        request: &RequestContext,
+        activity: &Activity,
+        send: &Activity,
+    ) -> Result<AuthorizationReceipt, AuthorizationError> {
+        if session.agent_id != self.local_agent {
+            return Err(AuthorizationError::IdentityMismatch);
+        }
+        let (Some(message), Some(destination)) = (&request.message_id, &request.destination_did)
+        else {
+            return Err(AuthorizationError::InvalidMetadata);
+        };
+        if !activity.valid()
+            || !send.valid()
+            || activity.trace_id != send.trace_id
+            || activity.span_id == send.span_id
+            || request.content.is_some()
+            || [message, destination].iter().any(|v| {
+                v.is_empty()
+                    || v.len() > 256
+                    || v.chars().any(|c| c.is_whitespace() || c.is_control())
+            })
+        {
+            return Err(AuthorizationError::InvalidMetadata);
+        }
+        let metadata = Metadata {
+            evaluation_id: request.evaluation_id().to_string(),
+            message_id: message.clone(),
+            local_agent: self.local_agent.clone(),
+            destination_did: destination.clone(),
+            point: "sender",
+            trace_id: activity.trace_id.clone(),
+            span_id: activity.span_id.clone(),
+            send_trace_id: send.trace_id.clone(),
+            send_span_id: send.span_id.clone(),
+        };
+        let authorization_record_id = self.authorize(metadata.clone())?;
+        Ok(AuthorizationReceipt {
+            metadata,
+            authorization_record_id,
+        })
+    }
+
+    fn authorize(&self, metadata: Metadata) -> Outcome {
+        let deadline = Instant::now() + self.budget;
+        let (reply, response) = mpsc::sync_channel(1);
+        self.queue
+            .try_send(Job {
+                metadata,
+                deadline,
+                reply,
+            })
+            .map_err(|_| AuthorizationError::QueueUnavailable)?;
+        let remaining = deadline
+            .checked_duration_since(Instant::now())
+            .ok_or(AuthorizationError::Timeout)?;
+        let result = response
+            .recv_timeout(remaining)
+            .map_err(|_| AuthorizationError::Timeout)?;
+        if Instant::now() >= deadline {
+            return Err(AuthorizationError::Timeout);
+        }
+        result
+    }
+}
+
+fn evaluate(client: &Client, url: &reqwest::Url, max_response_bytes: usize, job: &Job) -> Outcome {
+    let remaining = job
+        .deadline
+        .checked_duration_since(Instant::now())
+        .ok_or(AuthorizationError::Timeout)?;
+    let response = client
+        .post(url.clone())
+        .timeout(remaining)
+        .json(&job.metadata)
+        .send()
+        .map_err(|e| {
+            if e.is_timeout() {
+                AuthorizationError::Timeout
+            } else {
+                AuthorizationError::Connection
+            }
+        })?;
+    if response.status() != reqwest::StatusCode::OK {
+        return Err(AuthorizationError::HttpStatus(response.status().as_u16()));
+    }
+    let mut bytes = Vec::new();
+    response
+        .take(max_response_bytes as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| AuthorizationError::Response)?;
+    if bytes.len() > max_response_bytes {
+        return Err(AuthorizationError::ResponseTooLarge);
+    }
+    let verdict: Verdict =
+        serde_json::from_slice(&bytes).map_err(|_| AuthorizationError::MalformedResponse)?;
+    if verdict.evaluation_id != job.metadata.evaluation_id {
+        return Err(AuthorizationError::CorrelationMismatch);
+    }
+    if !uuid::Uuid::parse_str(&verdict.authorization_record_id)
+        .is_ok_and(|id| id.to_string() == verdict.authorization_record_id && !id.is_nil())
+    {
+        return Err(AuthorizationError::MalformedResponse);
+    }
+    if Instant::now() >= job.deadline {
+        return Err(AuthorizationError::Timeout);
+    }
+    match verdict.decision {
+        Decision::Allow => Ok(verdict.authorization_record_id),
+        Decision::Deny => Err(AuthorizationError::Denied),
+    }
+}
+
+/// One instance per dispatch. Approval only enables local cleanup for that channel;
+/// a second send must obtain its own verifier and evaluation identity.
+pub struct DispatchVerifier {
+    remote: Arc<RemoteVerifier>,
+    activity: Activity,
+    state: Mutex<DispatchState>,
+}
+
+#[derive(Default)]
+struct DispatchState {
+    started: bool,
+    authorized: bool,
+    receipt: Option<AuthorizationReceipt>,
+    error: Option<AuthorizationError>,
+}
+
+impl DispatchVerifier {
+    pub fn new(remote: Arc<RemoteVerifier>, activity: Activity) -> Self {
+        Self {
+            remote,
+            activity,
+            state: Mutex::new(DispatchState::default()),
+        }
+    }
+    pub fn take_receipt(&self) -> Option<AuthorizationReceipt> {
+        self.state.lock().ok().and_then(|mut s| s.receipt.take())
+    }
+    pub fn authorization_error(&self) -> Option<AuthorizationError> {
+        self.state.lock().ok().and_then(|s| s.error)
+    }
+}
+
+impl AgentVerifier for DispatchVerifier {
+    fn verify(&self, session: &SessionContext) -> SecretResult<()> {
+        if session.agent_id == self.remote.local_agent
+            && self.state.lock().is_ok_and(|s| s.authorized)
+        {
+            Ok(())
+        } else {
+            Err(SecretError::NotAuthorized)
+        }
+    }
+
+    fn verify_request(
+        &self,
+        session: &SessionContext,
+        request: &RequestContext,
+    ) -> SecretResult<()> {
+        {
+            let mut state = self.state.lock().map_err(|_| SecretError::NotAuthorized)?;
+            if state.started {
+                return Err(SecretError::NotAuthorized);
+            }
+            state.started = true;
+        }
+        let receipt = match self.remote.evaluate_request(
+            session,
+            request,
+            &self.activity,
+            &Activity::current(),
+        ) {
+            Ok(receipt) => receipt,
+            Err(error) => {
+                if let Ok(mut state) = self.state.lock() {
+                    state.error = Some(error);
+                }
+                return Err(SecretError::NotAuthorized);
+            }
+        };
+        let mut state = self.state.lock().map_err(|_| SecretError::NotAuthorized)?;
+        state.authorized = true;
+        state.receipt = Some(receipt);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn activity() -> Activity {
+        Activity {
+            trace_id: "0123456789abcdef0123456789abcdef".into(),
+            span_id: "0123456789abcdef".into(),
+        }
+    }
+    fn send() -> Activity {
+        Activity {
+            span_id: "fedcba9876543210".into(),
+            ..activity()
+        }
+    }
+    fn metadata() -> Metadata {
+        Metadata {
+            evaluation_id: "evaluation".into(),
+            message_id: "caller-id".into(),
+            local_agent: "sender".into(),
+            destination_did: "did:key:receiver".into(),
+            point: "sender",
+            trace_id: activity().trace_id,
+            span_id: activity().span_id,
+            send_trace_id: send().trace_id,
+            send_span_id: send().span_id,
+        }
+    }
+    fn request() -> RequestContext {
+        let mut r = RequestContext::new();
+        r.message_id = Some("caller-id".into());
+        r.destination_did = Some("did:key:receiver".into());
+        r
+    }
+    fn verifier() -> (RemoteVerifier, mpsc::Receiver<Job>) {
+        let (queue, jobs) = mpsc::sync_channel(1);
+        (
+            RemoteVerifier {
+                queue,
+                budget: Duration::from_secs(1),
+                local_agent: "sender".into(),
+            },
+            jobs,
+        )
+    }
+
+    #[test]
+    fn reference_and_send_span_are_distinct_and_content_is_absent() {
+        let (remote, jobs) = verifier();
+        let record = uuid::Uuid::new_v4().to_string();
+        let expected = record.clone();
+        let request = request();
+        let evaluation = request.evaluation_id().to_owned();
+        let worker = std::thread::spawn(move || {
+            let job = jobs.recv().unwrap();
+            assert_eq!(job.metadata.evaluation_id, evaluation);
+            assert_eq!(job.metadata.span_id, activity().span_id);
+            assert_eq!(job.metadata.send_span_id, send().span_id);
+            assert!(serde_json::to_value(&job.metadata)
+                .unwrap()
+                .get("content")
+                .is_none());
+            job.reply.send(Ok(record)).unwrap();
+        });
+        let receipt = remote
+            .evaluate_request(
+                &SessionContext::new("sender", "session"),
+                &request,
+                &activity(),
+                &send(),
+            )
+            .unwrap();
+        assert_eq!(receipt.authorization_record_id, expected);
+        worker.join().unwrap();
+    }
+    #[test]
+    fn invalid_identity_activity_or_content_never_enters_queue() {
+        let (remote, jobs) = verifier();
+        let session = SessionContext::new("sender", "session");
+        assert!(matches!(
+            remote.evaluate_request(
+                &SessionContext::new("impostor", "session"),
+                &request(),
+                &activity(),
+                &send()
+            ),
+            Err(AuthorizationError::IdentityMismatch)
+        ));
+        let mut content = request();
+        content.content = Some("must not leak".into());
+        for r in [RequestContext::new(), content] {
+            assert!(matches!(
+                remote.evaluate_request(&session, &r, &activity(), &send()),
+                Err(AuthorizationError::InvalidMetadata)
+            ));
+        }
+        assert!(remote
+            .evaluate_request(&session, &request(), &activity(), &activity())
+            .is_err());
+        assert!(matches!(jobs.try_recv(), Err(mpsc::TryRecvError::Empty)));
+    }
+    #[test]
+    fn saturated_queue_fails_immediately() {
+        let (queue, _held) = mpsc::sync_channel(0);
+        let remote = RemoteVerifier {
+            queue,
+            budget: Duration::from_secs(1),
+            local_agent: "sender".into(),
+        };
+        assert_eq!(
+            remote.authorize(metadata()),
+            Err(AuthorizationError::QueueUnavailable)
+        );
+    }
+    #[test]
+    fn queue_wait_is_bounded_and_late_approval_is_discarded() {
+        let (queue, jobs) = mpsc::sync_channel(1);
+        let remote = RemoteVerifier {
+            queue,
+            budget: Duration::from_millis(20),
+            local_agent: "sender".into(),
+        };
+        assert_eq!(
+            remote.authorize(metadata()),
+            Err(AuthorizationError::Timeout)
+        );
+        let job = jobs.recv().unwrap();
+        assert!(Instant::now() >= job.deadline);
+        assert!(job
+            .reply
+            .send(Ok(uuid::Uuid::new_v4().to_string()))
+            .is_err());
+    }
+    #[test]
+    fn stopped_worker_and_missing_send_span_fail_closed() {
+        let (remote, jobs) = verifier();
+        drop(jobs);
+        assert_eq!(
+            remote.authorize(metadata()),
+            Err(AuthorizationError::QueueUnavailable)
+        );
+        let gate = DispatchVerifier::new(Arc::new(remote), activity());
+        assert!(!gate.wants_content());
+        assert!(gate
+            .verify_request(&SessionContext::new("sender", "s"), &request())
+            .is_err());
+        assert!(gate.verify(&SessionContext::new("sender", "s")).is_err());
+        assert!(gate.take_receipt().is_none());
+    }
+    #[test]
+    fn invalid_pem_fails_at_startup() {
+        assert!(matches!(
+            RemoteVerifier::new(VerifierConfig::new(
+                "https://policy.test/evaluate",
+                "sender",
+                vec![1],
+                vec![1]
+            )),
+            Err(InitError::Client(_))
+        ));
+    }
+}

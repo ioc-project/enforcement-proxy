@@ -19,4 +19,6 @@ deployments/compose/enforcement-proxy-runtime/sidecar-spec.yaml
 /demos/shadi/agentbridge-sre/agent/agent
 # Disposable integration evidence (uploaded by CI).
 /integration-results/
+/target/
+**/.local/
 /demos/shadi/noa-a2a-interop/result.json
