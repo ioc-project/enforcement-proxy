@@ -38,7 +38,11 @@ import {
 import { cn } from "@/lib/utils";
 import { useAuditFilters, useAuditRecords } from "@/queries/audit";
 import { auditRecordPath } from "@/router/paths";
-import { enumLabel, type AuditRecord } from "@/types/api/audit";
+import {
+  enumLabel,
+  observationLabel,
+  type AuditRecord,
+} from "@/types/api/audit";
 
 const PAGE_SIZE = 10;
 const PAGE_SIZE_OPTIONS = [10, 20, 30, 40, 50];
@@ -87,6 +91,7 @@ export function AuditRecordsPage() {
     search: debouncedSearch || undefined,
     traceId: params.get("trace_id") || undefined,
     spanId: params.get("span_id") || undefined,
+    authorizationRecordId: params.get("authorization_record_id") || undefined,
     sourceAgentId: params.get("source") || undefined,
     destinationAgentId: params.get("destination") || undefined,
     disposition: params.get("disposition") || undefined,
@@ -97,6 +102,7 @@ export function AuditRecordsPage() {
   const hasSecondaryFilters = Boolean(
     query.traceId ||
     query.spanId ||
+    query.authorizationRecordId ||
     query.sourceAgentId ||
     query.destinationAgentId ||
     query.disposition ||
@@ -202,16 +208,35 @@ export function AuditRecordsPage() {
         ),
       },
       {
-        id: "disposition",
-        header: "Disposition",
+        id: "observation",
+        header: "Observation",
         cell: ({ row }) => (
-          <RecordBadge value={row.original.returnedDisposition} />
+          <span className="text-xs">{observationLabel(row.original)}</span>
         ),
+      },
+      {
+        id: "disposition",
+        header: "CF disposition",
+        cell: ({ row }) =>
+          row.original.responseObservation ? (
+            <span className="text-xs text-muted-foreground">
+              Not a decision
+            </span>
+          ) : (
+            <RecordBadge value={row.original.returnedDisposition} />
+          ),
       },
       {
         id: "outcome",
         header: "Outcome",
-        cell: ({ row }) => <RecordBadge value={row.original.appliedOutcome} />,
+        cell: ({ row }) =>
+          row.original.authorization || row.original.responseObservation ? (
+            <span className="text-xs text-muted-foreground">
+              Execution not observed
+            </span>
+          ) : (
+            <RecordBadge value={row.original.appliedOutcome} />
+          ),
       },
     ],
     [],
