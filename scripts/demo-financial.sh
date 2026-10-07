@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-export DEMO_ROOT="$root/demos/shadi/financial-assistant"
+export DEMO_ROOT="$root/demos/docker-compose/financial-assistant"
 export ADAPTER="${ADAPTER:-shadi}"
 case "$ADAPTER" in shadi|envoy) ;; *) echo 'ADAPTER must be shadi or envoy' >&2; exit 2 ;; esac
 action="${1:-}"

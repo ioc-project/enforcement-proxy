@@ -9,7 +9,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("financial_validation",
-    ROOT / "demos/shadi/financial-assistant/validate.py")
+    ROOT / "demos/docker-compose/financial-assistant/validate.py")
 validation = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(validation)
 

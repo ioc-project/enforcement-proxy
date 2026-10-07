@@ -13,7 +13,7 @@ The Enforcement node of the IoC Cognition Fabric: hold an in-scope interaction, 
 - React explorer over the controller BFF, including persisted-record metrics, audit table/detail and 404.
 - Rust Proxy-Wasm traceparent extension, local Envoy composition, Go/container/Wasm CI.
 - Experimental SHADi mTLS authorization adapter using the same core and controller.
-  The [Financial Assistant](demos/shadi/financial-assistant/README.md) selects
+  The [Financial Assistant](demos/docker-compose/financial-assistant/README.md) selects
   `ADAPTER=shadi` or `ADAPTER=envoy`; SHADi requires a pinned, unmerged fork.
 
 The local Compose runtime selects either hosted SHADi hooks or Envoy with its Go/Wasm installers

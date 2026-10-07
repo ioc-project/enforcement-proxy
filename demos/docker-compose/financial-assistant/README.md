@@ -16,7 +16,7 @@ UI. There is no extra aggregator and no dependency on the sibling slimshadi PoC.
 - For SHADi, a Linux container kernel enforcing Landlock TCP restrictions. Startup
   runs real denial probes and fails rather than claiming sandboxing without them.
 
-Create `demos/shadi/financial-assistant/.env` from `.env.example` and configure
+Create `demos/docker-compose/financial-assistant/.env` from `.env.example` and configure
 `LLM_API_BASE`, `LLM_API_KEY`, `LLM_MODEL_ID`, `DEMO_PLATFORM` and the local database
 password. `DEMO_ENV_FILE` may select another file. Compose reads the file; it is
 not sourced as shell code. Keys are available to ordinary HTTP agents or trusted

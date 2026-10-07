@@ -6,7 +6,7 @@ import httpx
 from opentelemetry.context import attach, detach
 from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
 
-MODULE = Path(__file__).resolve().parents[2] / 'shadi/noa-a2a/sample-overlay/src/noa_trip_planner/a2a/hosted.py'
+MODULE = Path(__file__).resolve().parents[2] / 'docker-compose/noa-a2a/sample-overlay/src/noa_trip_planner/a2a/hosted.py'
 
 
 class Native:

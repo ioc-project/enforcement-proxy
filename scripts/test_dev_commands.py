@@ -370,7 +370,7 @@ class DevCommandsTest(unittest.TestCase):
     def test_sre_demo_builds_and_runs_remediation_in_shadi(self):
         root = Path(__file__).parents[1]
         script = (root / "scripts" / "demo.sh").read_text(encoding="utf-8")
-        compose = (root / "demos" / "shadi" / "agentbridge-sre" / "compose.yaml").read_text(encoding="utf-8")
+        compose = (root / "demos" / "docker-compose" / "agentbridge-sre" / "compose.yaml").read_text(encoding="utf-8")
 
         self.assertIn('demos/shared/shadi-host/Dockerfile', script)
         self.assertIn('ioc-demo-shadi-host:dev', compose)
@@ -437,8 +437,8 @@ class DevCommandsTest(unittest.TestCase):
     def test_demo_launcher_and_services_use_the_configured_demo_platform(self):
         root = Path(__file__).parents[1]
         script = (root / "scripts" / "demo.sh").read_text(encoding="utf-8")
-        sre_compose = (root / "demos" / "shadi" / "agentbridge-sre" / "compose.yaml").read_text(encoding="utf-8")
-        financial_compose = (root / "demos" / "shadi" / "financial-assistant" / "compose.yaml").read_text(encoding="utf-8")
+        sre_compose = (root / "demos" / "docker-compose" / "agentbridge-sre" / "compose.yaml").read_text(encoding="utf-8")
+        financial_compose = (root / "demos" / "docker-compose" / "financial-assistant" / "compose.yaml").read_text(encoding="utf-8")
 
         self.assertIn('demo_platform="$(awk', script)
         self.assertIn('docker build --platform "$demo_platform"', script)
@@ -451,8 +451,8 @@ class DevCommandsTest(unittest.TestCase):
 
     def test_demo_containers_use_the_ioc_scale_naming_prefix(self):
         root = Path(__file__).parents[1]
-        sre_compose = (root / "demos" / "shadi" / "agentbridge-sre" / "compose.yaml").read_text(encoding="utf-8")
-        financial_compose = (root / "demos" / "shadi" / "financial-assistant" / "compose.yaml").read_text(encoding="utf-8")
+        sre_compose = (root / "demos" / "docker-compose" / "agentbridge-sre" / "compose.yaml").read_text(encoding="utf-8")
+        financial_compose = (root / "demos" / "docker-compose" / "financial-assistant" / "compose.yaml").read_text(encoding="utf-8")
 
         for name in ("fake-ce", "bootstrap", "config", "postgres", "controller", "agentbridge", "triage-ui", "remediation", "remediation-sandbox"):
             self.assertIn(f"container_name: ioc-scale-demo-{name}", sre_compose)

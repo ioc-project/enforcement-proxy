@@ -19,7 +19,7 @@ export DEMO_CREDENTIALS="${DEMO_CREDENTIALS:-$repo_root/.local/hosted-${1:-demo}
 
 usage() { echo "usage: $0 {sre|financial|noa} {config|build|up|verify|down|cf-stop|cf-start|reset}" >&2; exit 2; }
 demo="${1:-}"; action="${2:-}"
-case "$demo" in sre) demo_root="$repo_root/demos/shadi/agentbridge-sre" ;; noa) demo_root="$repo_root/demos/shadi/noa-trip-planner" ;; *) usage ;; esac
+case "$demo" in sre) demo_root="$repo_root/demos/docker-compose/agentbridge-sre" ;; noa) demo_root="$repo_root/demos/docker-compose/noa-trip-planner" ;; *) usage ;; esac
 case "$action" in config|build|up|backend-up|verify|down|cf-stop|cf-start|reset) ;; *) usage ;; esac
 demo_env_file="${DEMO_ENV_FILE:-$demo_root/.env}"
 
@@ -56,7 +56,7 @@ ensure_cfn_audit_database() {
 build_shared_runtime() {
   test -n "${GITHUB_TOKEN:-}" || { echo "export GITHUB_TOKEN with read access to the private CF module" >&2; exit 2; }
   docker build --platform "$demo_platform" -t ioc-scale-cfn-svc:demo "$cfn_source_root"
-  docker build --platform "$demo_platform" --build-context "shared=$repo_root/demos/shared" -t ioc-financial-http-agent:dev "$repo_root/demos/shadi/financial-assistant/app"
+  docker build --platform "$demo_platform" --build-context "shared=$repo_root/demos/shared" -t ioc-financial-http-agent:dev "$repo_root/demos/docker-compose/financial-assistant/app"
   if [ "$ADAPTER" = shadi ]; then
     docker build --platform "$demo_platform" --build-context "shadi=${SHADI_REPO:-https://github.com/agntcy/shadi.git#ae3be834c8203e339403c2600cd082d3d0f62a3d}" -t ioc-demo-shadi-host:dev -t ioc-financial-shadi-host:dev -f "$repo_root/demos/shared/shadi-host/Dockerfile" "$repo_root"
     docker build --platform "$demo_platform" --secret id=github_token,env=GITHUB_TOKEN -t ioc-shadi-hooks:dev -f "$repo_root/deployments/docker/Dockerfile.ioc-shadi-hooks" "$repo_root"

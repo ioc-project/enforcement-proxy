@@ -39,7 +39,7 @@ unspecified. Legacy relay/Envoy records retain their existing strict invariants.
 The controller, PostgreSQL, read API, redaction policy and asynchronous best-effort
 journal are reused. No response observation or independent aggregator is introduced.
 
-The Financial Assistant under `demos/shadi` selects SHADi or Envoy, sharing business logic,
+The Financial Assistant under `demos/docker-compose` selects SHADi or Envoy, sharing business logic,
 CF, audit storage and UI. Three A2A edges are governed. Credit MCP and real LLM
 calls remain functional but outside enforcement/observation. SHADi workers use
 generic stdio behind trusted hosts and kernel restrictions; ordinary Envoy agents

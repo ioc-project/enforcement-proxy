@@ -134,7 +134,7 @@ class CIWorkflowTest(unittest.TestCase):
         root = Path(__file__).parents[1]
         workflow = (root / ".github/workflows/ci.yml").read_text()
         job = workflow.split("  shadi:\n", 1)[1].split("  publish:\n", 1)[0]
-        self.assertIn("demos/shadi/financial-assistant/app", job)
+        self.assertIn("demos/docker-compose/financial-assistant/app", job)
         self.assertIn("python -m unittest discover -s tests", job)
         self.assertIn("shadi=https://github.com/agntcy/shadi.git#ae3be834c8203e339403c2600cd082d3d0f62a3d", job)
         self.assertIn("demos/shared/shadi-host/Dockerfile", job)

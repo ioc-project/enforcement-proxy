@@ -11,7 +11,7 @@ PR head `9c4c3383610f08c6166715d744e230657fc26b26` aligned locally with main
 must not be treated as verification of this updated flow.
 
 Changes preserve main's five-field CFN reference, activity audit/filter, NOA
-profiles and `demos/shadi` layout. The trusted host publishes a proposed Python
+profiles and `demos/docker-compose` layout. The trusted host publishes a proposed Python
 OTel SDK activity before either gate; Go preserves that reference without
 publishing activities or reading OXP. Audit span field 23 and authorization field
 24 coexist. The normal demo BLOCK now uses OXP content, with an independent

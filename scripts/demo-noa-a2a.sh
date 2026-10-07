@@ -10,7 +10,7 @@ cf="${DEMO_CFN_DEPLOYMENT_ROOT:-$root/../ioc-scale-cf-deployment}"
 export DEMO_CF_ENV_FILE="$cf/.env"
 export NOA_A2A_SAMPLE_ROOT="${NOA_A2A_SAMPLE_ROOT:-$root/../oxp-sample-apps/noa-trip-planner-a2a}"
 export DEMO_CREDENTIALS="${DEMO_CREDENTIALS:-$root/.local/hosted-noa-a2a-credentials}"
-compose() { docker compose -f "$root/demos/shadi/noa-a2a/compose.yaml" "$@"; }
+compose() { docker compose -f "$root/demos/docker-compose/noa-a2a/compose.yaml" "$@"; }
 case "${1:-}" in
   build) compose build noa ;;
   up)
@@ -22,12 +22,12 @@ case "${1:-}" in
     compose run --rm config
     compose up -d --no-deps --force-recreate bridge moderator-host schedule-host slim
     compose up -d --no-deps --force-recreate noa
-    PYTHONPATH="$root/demos/shadi/noa-a2a" python3 -c 'from verify import ready; ready()'
+    PYTHONPATH="$root/demos/docker-compose/noa-a2a" python3 -c 'from verify import ready; ready()'
     ;;
   test)
     compose run --rm --no-deps --entrypoint /bin/sh noa -c 'uv pip install --python /app/bin/python pytest-asyncio && python -m pytest /sample/tests -q -p no:cacheprovider'
     ;;
-  verify) python3 "$root/demos/shadi/noa-a2a/verify.py" ;;
+  verify) python3 "$root/demos/docker-compose/noa-a2a/verify.py" ;;
   down) compose down ;;
   config) compose config --quiet; compose config --services ;;
   *) echo 'expected build|up|test|verify|down|config' >&2; exit 2 ;;

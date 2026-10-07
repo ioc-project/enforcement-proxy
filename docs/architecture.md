@@ -128,7 +128,7 @@ The recorded September SLIM investigation is historical evidence, not a claim ab
 The [native MCP adapter](specs/mcp-mediation.md) is retired with the relay.
 Functional Financial MCP does not establish equivalent native MCP enforcement.
 Group channels remain deferred.
-Hosted mode now has a separate experimental [Financial demo](../demos/shadi/financial-assistant/README.md)
+Hosted mode now has a separate experimental [Financial demo](../demos/docker-compose/financial-assistant/README.md)
 using a pinned, unmerged SHADi fork. Its trusted endpoints call the Go hook adapter before sending
 or executing A2A requests. It does not use the relay or an intermediary SLIM node. This does not
 establish a supported upstream extension point or change December release qualification.

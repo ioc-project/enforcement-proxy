@@ -344,12 +344,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build Financial application
-        run: docker build --build-context shared=demos/shared -t ioc-financial-http-agent:dev demos/shadi/financial-assistant/app
+        run: docker build --build-context shared=demos/shared -t ioc-financial-http-agent:dev demos/docker-compose/financial-assistant/app
       - name: Build SRE and NOA HTTP host
         run: docker build -t ioc-demo-http-host:ci -f demos/shared/Dockerfile.http-host .
       - name: Test A2A, MCP and pre-decision activity publication
         run: |
-          docker run --rm -v "$PWD/demos/shadi/financial-assistant/app:/test-app:ro" \
+          docker run --rm -v "$PWD/demos/docker-compose/financial-assistant/app:/test-app:ro" \
             -w /test-app -e PYTHONPATH=/test-app:/agent \
             ioc-financial-http-agent:dev python -m unittest discover -s tests
           docker run --rm --entrypoint python -v "$PWD:/repo:ro" -w /repo \

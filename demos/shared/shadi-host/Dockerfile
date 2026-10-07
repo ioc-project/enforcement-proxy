@@ -12,7 +12,7 @@ RUN --mount=type=cache,id=hooks-cargo,target=/usr/local/cargo/registry \
 FROM ${HTTP_AGENT_IMAGE}
 ENV PYTHONPATH=/agent
 COPY --from=build /usr/local/bin/hooks-host /usr/local/bin/hooks-host
-COPY demos/shadi/financial-assistant/shadi/*.py /agent/
+COPY demos/docker-compose/financial-assistant/shadi/*.py /agent/
 COPY demos/shared/hosted_activity.py /agent/hosted_activity.py
 COPY demos/shared/hosted_config.py /agent/hosted_config.py
 ENTRYPOINT ["hooks-host"]

@@ -16,7 +16,7 @@ def configure_envoy(root, scenario, mas):
     import importlib.util
     setup = Path('/agent/financial_setup.py')
     if not setup.exists():
-        setup = Path(__file__).resolve().parents[1] / 'shadi/financial-assistant/setup.py'
+        setup = Path(__file__).resolve().parents[1] / 'docker-compose/financial-assistant/setup.py'
     spec = importlib.util.spec_from_file_location('financial_setup', setup)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

@@ -5,7 +5,7 @@
 `cmd/ioc-shadi-hooks` serves HTTPS `POST /evaluate` using the shared CF client,
 mediation service and audit journal. Build it with `make build` or
 `deployments/docker/Dockerfile.ioc-shadi-hooks`. The runnable two-profile example is
-[Financial Assistant](../demos/shadi/financial-assistant/README.md).
+[Financial Assistant](../demos/docker-compose/financial-assistant/README.md).
 
 Set `SHADI_HOOK_CONFIG` to an operator-owned JSON file with `bridges` and `routes`.
 Each bridge contains `certificate_uri` (SPIFFE URI SAN), `mas_id`, `agent_id`,

@@ -67,7 +67,7 @@ services:
     environment:
       POSTGRES_DB: ioc_enforcement_proxy
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${DEMO_AUDIT_DB_PASSWORD:?set DEMO_AUDIT_DB_PASSWORD in demos/shadi/agentbridge-sre/.env}
+      POSTGRES_PASSWORD: ${DEMO_AUDIT_DB_PASSWORD:?set DEMO_AUDIT_DB_PASSWORD in demos/docker-compose/agentbridge-sre/.env}
     healthcheck:
       test: [CMD-SHELL, pg_isready -U postgres -d ioc_enforcement_proxy]
       interval: 2s
@@ -86,7 +86,7 @@ services:
       DB_HOST: postgres
       DB_PORT: "5432"
       DB_USERNAME: postgres
-      DB_PASSWORD: ${DEMO_AUDIT_DB_PASSWORD:?set DEMO_AUDIT_DB_PASSWORD in demos/shadi/agentbridge-sre/.env}
+      DB_PASSWORD: ${DEMO_AUDIT_DB_PASSWORD:?set DEMO_AUDIT_DB_PASSWORD in demos/docker-compose/agentbridge-sre/.env}
       DB_NAME: ioc_enforcement_proxy
       BFF_GRPC_ADDRESS: :8081
       BFF_HTTP_ADDRESS: :8082
@@ -198,7 +198,7 @@ services:
     networks: [default, demo-slim]
     platform: ${DEMO_PLATFORM}
     build:
-      context: ${DEMO_PROXY_ROOT}/demos/shadi/agentbridge-sre/ui
+      context: ${DEMO_PROXY_ROOT}/demos/docker-compose/agentbridge-sre/ui
     ports: ["18090:80"]
     depends_on:
       demo-triage-api:

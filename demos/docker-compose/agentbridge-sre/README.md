@@ -24,7 +24,7 @@ publish or read OXP; CFN/CE own context resolution.
 Configure the normal CF deployment and this demo's gitignored configuration:
 
 ```sh
-cp demos/shadi/agentbridge-sre/.env.example demos/shadi/agentbridge-sre/.env
+cp demos/docker-compose/agentbridge-sre/.env.example demos/docker-compose/agentbridge-sre/.env
 export GITHUB_TOKEN="$(gh auth token)"
 make demo-sre-up
 make demo-sre-verify

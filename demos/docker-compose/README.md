@@ -1,6 +1,7 @@
-# SHADI / SLIM demos
+# Docker Compose demos
 
-These profiles use hosted SHADi hooks or the separate Envoy HTTP adapter. SHADI containment is
+These profiles are grouped by execution mode and use hosted SHADi hooks or the separate
+Envoy HTTP adapter. SHADI containment is
 profile-specific; this grouping does not imply that every profile uses containment or MLS.
 
 - [SRE](agentbridge-sre/README.md)

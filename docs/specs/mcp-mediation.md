@@ -9,7 +9,7 @@ The earlier implementation/evidence is retained in Git history and dated ADRs;
 it must not be presented as current runtime coverage.
 
 This removal does not remove the Financial demo's real MCP service or SHADi
-transport. See [Financial](../../demos/shadi/financial-assistant/README.md) and
+transport. See [Financial](../../demos/docker-compose/financial-assistant/README.md) and
 [hosted validation](../../demos/shared/VALIDATION.md).
 
 ## Upstream basis

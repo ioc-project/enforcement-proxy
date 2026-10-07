@@ -10,6 +10,12 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class DemoComposeTest(unittest.TestCase):
+    def test_execution_mode_layout(self):
+        self.assertTrue((ROOT / 'demos' / 'docker-compose' / 'README.md').is_file())
+        self.assertTrue((ROOT / 'demos' / 'k8s' / 'README.md').is_file())
+        self.assertTrue((ROOT / 'demos' / 'shared' / 'README.md').is_file())
+        self.assertFalse((ROOT / 'demos' / 'shadi' / 'README.md').exists())
+
     def test_envoy_sre_noa_select_only_http_path_and_keep_names(self):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory) / 'base.yaml'
@@ -19,7 +25,7 @@ class DemoComposeTest(unittest.TestCase):
             for demo, source, destination in [('agentbridge-sre', 'demo-triage-api', 'demo-remediation'),
                                                ('noa-trip-planner', 'demo-noa-caller', 'demo-noa-adapter')]:
                 with self.subTest(demo=demo):
-                    root = ROOT / 'demos/shadi' / demo
+                    root = ROOT / 'demos/docker-compose' / demo
                     env = os.environ | dict(DEMO_PLATFORM='linux/arm64', DEMO_PROXY_ROOT=str(ROOT),
                         DEMO_ROOT=str(root), DEMO_CREDENTIALS=directory, DEMO_AUDIT_DB_PASSWORD='fixture',
                         GITHUB_TOKEN='fixture', COMPOSE_PROFILES='')
@@ -43,7 +49,7 @@ class DemoComposeTest(unittest.TestCase):
         for demo in ('noa-a2a',):
             with self.subTest(demo=demo):
                 result = subprocess.run(['docker', 'compose', '-f',
-                    str(ROOT / 'demos/shadi' / demo / 'compose.yaml'), 'config',
+                    str(ROOT / 'demos/docker-compose' / demo / 'compose.yaml'), 'config',
                     '--no-env-resolution', '--format', 'json'],
                     env=os.environ | {'NOA_A2A_SAMPLE_ROOT': '/tmp/fixture', 'DEMO_CREDENTIALS': '/tmp/fixture'}, text=True, capture_output=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
@@ -62,17 +68,22 @@ class DemoComposeTest(unittest.TestCase):
             ):
                 with self.subTest(demo=demo):
                     env = dict(os.environ, DEMO_PLATFORM='linux/arm64', DEMO_PROXY_ROOT=str(ROOT),
-                               DEMO_ROOT=str(ROOT / 'demos' / 'shadi' / demo), COMPOSE_PROFILES='',
+                               DEMO_ROOT=str(ROOT / 'demos' / 'docker-compose' / demo), COMPOSE_PROFILES='',
                                DEMO_CREDENTIALS=directory,
                                DEMO_AUDIT_DB_PASSWORD='fixture-only', DEMO_SLIM_SHARED_SECRET='s' * 32,
                                DEMO_SLIM_DESTINATION_SECRET='d' * 32, GITHUB_TOKEN='fixture-only',
                                LLM_API_BASE='http://fixture', LLM_API_KEY='fixture-only', LLM_MODEL_ID='fixture')
                     result = subprocess.run(['docker', 'compose', '-f', str(base), '-f',
-                                             str(ROOT / 'demos' / 'shadi' / demo / 'compose.yaml'),
+                                             str(ROOT / 'demos' / 'docker-compose' / demo / 'compose.yaml'),
                                              'config', '--format', 'json'], env=env, text=True, capture_output=True)
                     self.assertEqual(result.returncode, 0, result.stderr)
                     model = json.loads(result.stdout)
                     services = model['services']
+                    for service in services.values():
+                        build = service.get('build', {})
+                        dockerfile = build.get('dockerfile')
+                        if dockerfile and dockerfile.startswith('demos/'):
+                            self.assertTrue((ROOT / dockerfile).is_file(), dockerfile)
                     self.assertNotIn('ioc-scale-cf-cognition-engine', services)
                     self.assertNotIn('ioc-scale-cf-demo-ce', services)
                     self.assertEqual(services['ioc-scale-cfn-svc']['image'], 'ioc-scale-cfn-svc:demo')
@@ -142,13 +153,13 @@ class DemoComposeTest(unittest.TestCase):
             models = {}
             for adapter in ('shadi', 'envoy'):
                 env = dict(os.environ, COMPOSE_PROFILES='', ADAPTER=adapter, DEMO_PLATFORM='linux/arm64',
-                    DEMO_ROOT=str(ROOT / 'demos/shadi/financial-assistant'), DEMO_CREDENTIALS=directory,
+                    DEMO_ROOT=str(ROOT / 'demos/docker-compose/financial-assistant'), DEMO_CREDENTIALS=directory,
                     DEMO_WORKER_IMAGE='ioc-financial-' + ('shadi-host' if adapter == 'shadi' else 'http-agent') + ':dev',
                     CFN_NAME='fixture', DEMO_AUDIT_DB_PASSWORD='fixture', LLM_API_BASE='https://fixture',
                     LLM_API_KEY='fixture', LLM_MODEL_ID='fixture')
                 result = subprocess.run(['docker', 'compose', '-f', str(base), '-f',
-                    str(ROOT / 'demos/shadi/financial-assistant/compose.yaml'), '-f',
-                    str(ROOT / f'demos/shadi/financial-assistant/compose.{adapter}.yaml'), 'config', '--format', 'json'],
+                    str(ROOT / 'demos/docker-compose/financial-assistant/compose.yaml'), '-f',
+                    str(ROOT / f'demos/docker-compose/financial-assistant/compose.{adapter}.yaml'), 'config', '--format', 'json'],
                     env=env, text=True, capture_output=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 models[adapter] = json.loads(result.stdout)

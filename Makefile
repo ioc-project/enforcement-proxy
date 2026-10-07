@@ -98,7 +98,7 @@ demo-financial-down:
 demo-noa-config demo-noa-build demo-noa-up demo-noa-verify demo-noa-down demo-noa-cf-stop demo-noa-cf-start demo-noa-reset:
 	bash scripts/demo.sh noa $(@:demo-noa-%=%)
 demo-noa-qualify:
-	python3 demos/shadi/noa-trip-planner/verify.py
+	python3 demos/docker-compose/noa-trip-planner/verify.py
 
 .PHONY: demo-noa-a2a-up demo-noa-a2a-down demo-noa-a2a-test demo-noa-a2a-qualify demo-noa-a2a-fail-closed
 demo-noa-a2a-up:
@@ -108,9 +108,9 @@ demo-noa-a2a-down:
 demo-noa-a2a-test:
 	bash scripts/demo-noa-a2a.sh test
 demo-noa-a2a-qualify:
-	python3 demos/shadi/noa-a2a/verify.py
+	python3 demos/docker-compose/noa-a2a/verify.py
 demo-noa-a2a-fail-closed:
-	python3 demos/shadi/noa-a2a/verify_fail_closed.py
+	python3 demos/docker-compose/noa-a2a/verify_fail_closed.py
 SHADI_HOOKS_IMAGE ?= ioc-shadi-hooks:dev
 .PHONY: shadi-hooks-image shadi-hooks-image-test
 shadi-hooks-image:
@@ -141,10 +141,10 @@ demo-test:
 	cd demos/shared/oxp && go test ./...
 	cd demos/shared && go test ./...
 	docker run --rm --entrypoint python -v "$(CURDIR):/repo:ro" -w /repo ioc-financial-http-agent:dev -m unittest discover -s demos/shared/tests
-	cd demos/shadi/financial-assistant && PYTHONPATH=app python3 -m unittest discover -s app/tests
-	cd demos/shadi/agentbridge-sre/ui && npm test && npm run build && npm run lint
-	cd demos/shadi/noa-trip-planner/ui && npm test && npm run build && npm run lint
-	cd demos/shadi/financial-assistant/app/chat-ui && npm test && npm run build && npm run lint
+	cd demos/docker-compose/financial-assistant && PYTHONPATH=app python3 -m unittest discover -s app/tests
+	cd demos/docker-compose/agentbridge-sre/ui && npm test && npm run build && npm run lint
+	cd demos/docker-compose/noa-trip-planner/ui && npm test && npm run build && npm run lint
+	cd demos/docker-compose/financial-assistant/app/chat-ui && npm test && npm run build && npm run lint
 	python3 scripts/test_demo_compose.py
 
 # Explicit Helm package. Rendering uses the secure example and a configured CF endpoint.

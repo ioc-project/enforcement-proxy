@@ -14,9 +14,9 @@ verified message handling and precedes protected worker/callback execution.
 The Go hooks service calls CFN through the shared mediation core and journals
 authorization evidence. It neither publishes activity nor reads OXP.
 
-The [Financial](../../demos/shadi/financial-assistant/README.md),
-[SRE](../../demos/shadi/agentbridge-sre/README.md) and
-[NOA](../../demos/shadi/noa-trip-planner/README.md) demos define their exact
+The [Financial](../../demos/docker-compose/financial-assistant/README.md),
+[SRE](../../demos/docker-compose/agentbridge-sre/README.md) and
+[NOA](../../demos/docker-compose/noa-trip-planner/README.md) demos define their exact
 protected operations. Internal NOA protects only schedule delegation.
 MCP/LLM calls and unrelated internal agent legs are not blanket coverage.
 
