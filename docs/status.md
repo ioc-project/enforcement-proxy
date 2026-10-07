@@ -2,12 +2,12 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/generate_docs.py -->
 
-Export snapshot: **2026-10-07T14:09:07Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-10-07T14:14:13Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Summary
 
-60 active, 17 blocked, 10 deferred and 135 closed records.
+60 active, 17 blocked, 10 deferred and 136 closed records.
 
 Accepted ADR 0035 sets December 15 delivery to AgentBridge and Kubernetes/Envoy via explicit manifests; supervisor remains deferred. Accepted ADR 0037 returns automatic injection to planned work after the explicit path and keeps it outside the December gate. Implementation and validation evidence live in [architecture](architecture.md#progress-against-architecture). Content-aware enforcement requires the unresolved CF item/input agreement; basic adapter development can continue. See [team assignments](team-assignments.md#agentbridge-collaboration-with-the-core-team) for AgentBridge delivery, shared-core/security and contract/audit responsibilities.
 
@@ -32,6 +32,7 @@ Accepted ADR 0035 sets December 15 delivery to AgentBridge and Kubernetes/Envoy 
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
+| `1oa` | Fix PR323 GitHub Actions failures after main alignment | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `0ao` | Align PR 323 with execution-mode demo layout on main | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `h1j` | Group Compose demos by execution mode | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `c4j` | Remove retired native relay and exclusive repo fixtures | closed | P1 | Rafael Silva (rafaelsi) | — |
@@ -39,6 +40,5 @@ Accepted ADR 0035 sets December 15 delivery to AgentBridge and Kubernetes/Envoy 
 | `ith` | Align SRE and NOA demos with hosted SHADi hooks and qualify all demo profiles | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `ktj` | Investigate Istio injection and black-box gaps for Financial Assistant Kubernetes demo | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `8k6` | Group SLIM demos under demos/shadi and rerun E2E | closed | P2 | Rafael Silva (rafaelsi) | — |
-| `99d` | Persist activity span ID in audit journal and Explorer | closed | P1 | Rafael Silva (rafaelsi) | — |
 
 See [actions](actions.md), [issues](issues.md), [discussions](discussions.md) and [decision log](decision-log.md).

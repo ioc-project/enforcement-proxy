@@ -46,15 +46,19 @@ class DemoComposeTest(unittest.TestCase):
                     self.assertNotIn('demo-agentbridge', services[source]['depends_on'])
 
     def test_noa_a2a_demos_have_explicit_container_names(self):
-        for demo in ('noa-a2a',):
-            with self.subTest(demo=demo):
-                result = subprocess.run(['docker', 'compose', '-f',
-                    str(ROOT / 'demos/docker-compose' / demo / 'compose.yaml'), 'config',
-                    '--no-env-resolution', '--format', 'json'],
-                    env=os.environ | {'NOA_A2A_SAMPLE_ROOT': '/tmp/fixture', 'DEMO_CREDENTIALS': '/tmp/fixture'}, text=True, capture_output=True)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                for name, service in json.loads(result.stdout)['services'].items():
-                    self.assertTrue(service.get('container_name', '').startswith('ioc-scale-demo-'), name)
+        with tempfile.TemporaryDirectory() as directory:
+            cf_env = Path(directory) / 'cf.env'
+            cf_env.write_text('', encoding='utf-8')
+            for demo in ('noa-a2a',):
+                with self.subTest(demo=demo):
+                    result = subprocess.run(['docker', 'compose', '-f',
+                        str(ROOT / 'demos/docker-compose' / demo / 'compose.yaml'), 'config',
+                        '--format', 'json'],
+                        env=os.environ | {'NOA_A2A_SAMPLE_ROOT': directory, 'DEMO_CREDENTIALS': directory,
+                                          'DEMO_CF_ENV_FILE': str(cf_env)}, text=True, capture_output=True)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    for name, service in json.loads(result.stdout)['services'].items():
+                        self.assertTrue(service.get('container_name', '').startswith('ioc-scale-demo-'), name)
 
     def test_hosted_routes_and_pinned_controller(self):
         with tempfile.TemporaryDirectory() as directory:
