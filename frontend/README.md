@@ -33,7 +33,8 @@ yarn e2e
 ```
 
 Playwright uses mocked BFF responses to verify dashboard metrics, the audit DataTable/detail flow
-and the 404 page. To regenerate the checked-in TypeScript clients after a proto change, run
+and the 404 page. Activity trace/span filters are exact matches; detail shows the activity
+span or “Not available” for historical records. To regenerate the checked-in TypeScript clients after a proto change, run
 `yarn generate-bff`. This first generates OpenAPI from
 `../backend/api/spec/proto/ioc/proxy/v1/{audit_service,metrics_service}.proto` and then TypeScript.
 

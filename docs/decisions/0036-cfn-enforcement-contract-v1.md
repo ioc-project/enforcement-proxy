@@ -69,7 +69,8 @@ unsupported profiles and response-contract violations are rejected under either 
 Implementation update — 2026-10-06: the proxy consumes CFN commit `d7525b9`, sends the typed
 span reference through Envoy and AgentBridge, and rejects invalid references under either posture.
 CFN preserves that field in CE `EvaluateRequest` field 18. Rollout requires a compatible CFN release.
-The final journal still lacks a dedicated span field.
+Factual update — 2026-10-07: the audit journal now preserves the submitted activity span in a
+dedicated field, with additive protobuf and database support; historical records may omit it.
 
 The AgentBridge demo proves plumbing and pre-execution reads using a custom proposed span,
 not semantic authorization. Wrong-trace and changed-argument cases still passed the fixture:

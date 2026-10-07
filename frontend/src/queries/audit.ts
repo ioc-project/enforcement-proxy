@@ -16,6 +16,7 @@ export function useAuditRecords(query: AuditQuery, poll = true) {
             : undefined,
         search: query.search || undefined,
         traceId: query.traceId || undefined,
+        spanId: query.spanId || undefined,
         sourceAgentId: query.sourceAgentId || undefined,
         destinationAgentId: query.destinationAgentId || undefined,
         disposition:

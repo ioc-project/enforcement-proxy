@@ -4,6 +4,7 @@ const record = {
   auditRecordId: "c013e2dc-68ce-48ce-b85a-a23e91ac7e48",
   recordedAt: "2026-10-01T10:00:00Z",
   traceId: "trace-123",
+  spanId: "0123456789abcdef",
   masId: "mas-1",
   sourceAgentId: "planner",
   destinationAgentId: "executor",
@@ -268,4 +269,47 @@ test("unknown route shows the 404 page", async ({ page }) => {
   ).toBeVisible();
   await page.getByRole("link", { name: "Back to dashboard" }).click();
   await expect(page).toHaveURL("http://127.0.0.1:5175/");
+});
+
+test("activity filters reach the BFF and the detail displays the span", async ({
+  page,
+}) => {
+  await page.goto("/audit-records");
+  await page.getByRole("button", { name: "Other filters" }).click();
+  await page
+    .getByRole("textbox", { name: "Trace ID", exact: true })
+    .fill(record.traceId);
+  await page
+    .getByRole("textbox", { name: "Activity span ID", exact: true })
+    .fill(record.spanId);
+  await expect
+    .poll(() =>
+      bffRequestUrls.some((raw) => {
+        const url = new URL(raw);
+        return (
+          url.pathname === "/v1/audit-records" &&
+          url.searchParams.get("traceId") === record.traceId &&
+          url.searchParams.get("spanId") === record.spanId
+        );
+      }),
+    )
+    .toBe(true);
+  await page.goto("/audit-records/" + record.auditRecordId);
+  await expect(
+    page.getByText("Activity span ID", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText(record.spanId, { exact: true })).toBeVisible();
+});
+
+test("historical audit records show an unavailable activity span", async ({
+  page,
+}) => {
+  await page.route("**/v1/audit-records/" + record.auditRecordId, (route) =>
+    route.fulfill({ json: { ...record, spanId: undefined } }),
+  );
+  await page.goto("/audit-records/" + record.auditRecordId);
+  await expect(
+    page.getByText("Activity span ID", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("Not available", { exact: true })).toBeVisible();
 });

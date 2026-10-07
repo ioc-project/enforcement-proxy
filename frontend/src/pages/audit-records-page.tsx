@@ -85,6 +85,8 @@ export function AuditRecordsPage() {
     page,
     pageSize,
     search: debouncedSearch || undefined,
+    traceId: params.get("trace_id") || undefined,
+    spanId: params.get("span_id") || undefined,
     sourceAgentId: params.get("source") || undefined,
     destinationAgentId: params.get("destination") || undefined,
     disposition: params.get("disposition") || undefined,
@@ -93,6 +95,8 @@ export function AuditRecordsPage() {
   const records = useAuditRecords(query);
   const filters = useAuditFilters();
   const hasSecondaryFilters = Boolean(
+    query.traceId ||
+    query.spanId ||
     query.sourceAgentId ||
     query.destinationAgentId ||
     query.disposition ||
@@ -292,7 +296,7 @@ export function AuditRecordsPage() {
           <SheetHeader className="border-b px-5 py-4">
             <SheetTitle>Other filters</SheetTitle>
             <SheetDescription>
-              Narrow audit records by agent, disposition, and outcome.
+              Narrow audit records by activity, agent, disposition, and outcome.
             </SheetDescription>
           </SheetHeader>
           <div className="flex-1 overflow-y-auto px-5 py-4">
@@ -302,6 +306,28 @@ export function AuditRecordsPage() {
               </p>
             )}
             <div className="space-y-4">
+              <label className="block space-y-2 text-sm">
+                <span>Trace ID</span>
+                <Input
+                  aria-label="Trace ID"
+                  value={query.traceId ?? ""}
+                  placeholder="Exact trace ID"
+                  onChange={(event) =>
+                    update("trace_id", event.target.value, true)
+                  }
+                />
+              </label>
+              <label className="block space-y-2 text-sm">
+                <span>Activity span ID</span>
+                <Input
+                  aria-label="Activity span ID"
+                  value={query.spanId ?? ""}
+                  placeholder="Exact span ID"
+                  onChange={(event) =>
+                    update("span_id", event.target.value, true)
+                  }
+                />
+              </label>
               <FilterSelect
                 label="Source agent"
                 value={query.sourceAgentId}

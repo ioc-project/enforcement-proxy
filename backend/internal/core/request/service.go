@@ -17,11 +17,11 @@ type AuditService struct {
 
 // AuditInput is the non-content evidence available to internal callers.
 type AuditInput struct {
-	TraceID, MediationItemID, EpisodeURN, MASID, SourceAgentID, DestinationAgentID string
-	Protocol, Route, ItemKind, OperatingModel                                      string
-	ReturnedDisposition                                                            Action
-	AppliedOutcome                                                                 Outcome
-	DispositionReason, DecidingCFIdentity, DegradationReason                       string
+	TraceID, SpanID, MediationItemID, EpisodeURN, MASID, SourceAgentID, DestinationAgentID string
+	Protocol, Route, ItemKind, OperatingModel                                              string
+	ReturnedDisposition                                                                    Action
+	AppliedOutcome                                                                         Outcome
+	DispositionReason, DecidingCFIdentity, DegradationReason                               string
 }
 
 func (s AuditService) Record(ctx context.Context, in AuditInput) (Record, error) {
@@ -36,6 +36,7 @@ func (s AuditService) Record(ctx context.Context, in AuditInput) (Record, error)
 		ID:                  uuid.NewString(),
 		RecordedAt:          now(),
 		TraceID:             in.TraceID,
+		SpanID:              in.SpanID,
 		MediationItemID:     in.MediationItemID,
 		EpisodeURN:          in.EpisodeURN,
 		MASID:               in.MASID,

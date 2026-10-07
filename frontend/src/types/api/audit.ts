@@ -14,6 +14,7 @@ export type AuditQuery = {
   pageSize: number;
   search?: string;
   traceId?: string;
+  spanId?: string;
   sourceAgentId?: string;
   destinationAgentId?: string;
   disposition?: string;

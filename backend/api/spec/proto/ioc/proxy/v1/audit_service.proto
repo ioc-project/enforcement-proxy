@@ -108,6 +108,9 @@ message AuditRecord {
   // Registered enforcement metadata submitted for this mediated item, retained
   // as proxy-local evidence (for example SLIM addressing).
   map<string, string> extra = 22;
+  // Protected activity span submitted to CF, paired with trace_id. Empty for
+  // historical writers or when no activity reference was available.
+  string span_id = 23;
 }
 
 // AppendAuditRecordRequest carries one complete, final mediated-item record.
@@ -131,6 +134,8 @@ message ListAuditRecordsRequest {
   // Case-insensitive free-text search across audit record identity and context.
   // Captured form bodies are deliberately excluded.
   string search = 9;
+  // Exact activity span filter; combine with trace_id to identify an activity.
+  string span_id = 10;
 }
 
 message AuditRecordPage {

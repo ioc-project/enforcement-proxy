@@ -152,7 +152,8 @@ under either failure posture. Identity always comes from the configured/resolved
 
 The proxy owns reference delivery and disposition application. Application instrumentation,
 OXP and the selected CE own evidence publication, lookup and decision semantics.
-The final journal has no dedicated span field: wire propagation is not audit parity.
+The final journal preserves the submitted activity pair in dedicated `trace_id` and `span_id` fields.
+Historical records may omit `span_id`; an audit UUID remains the retry/deduplication key.
 
 Local MCP tests found normal SDK wire spans absent before execution. An AgentBridge demo
 used custom instrumentation to publish a completed proposed span before send and read it through

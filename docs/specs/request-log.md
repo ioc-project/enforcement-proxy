@@ -20,6 +20,7 @@ or journal health; journal drop/failure/queue counters remain runtime metrics on
 | Audit record ID | UUID minted by the core; stable for journal retries; not the proposed CF item ID |
 | Recorded at | Current core timestamp taken when mediation starts; not a durable-persistence or upstream-completion timestamp |
 | Trace ID | Correlation supplied by the adapter; HTTP preserves/creates traceparent. Not unique per item |
+| Activity span ID | Exact protected activity span sent to CF, paired with Trace ID. Empty for historical writers or unavailable references; never reconstructed or replaced with a proxy span |
 | Mediation item ID | Optional schema field; not populated by the current core or carried by published CF request |
 | Episode URN | Optional schema field for future L9 correlation; not populated by current HTTP classification |
 | MAS/source/destination | References resolved by the adapter; CF workspace identity is not shipped |
@@ -138,3 +139,17 @@ real controller append RPC into an in-memory persistence fixture. They independe
 forwarding calls and cover allow, block, fail-open, fail-closed and cancellation; Envoy also covers
 a changed peer and teardown after CF. This proves serialization and controller acceptance without
 claiming PostgreSQL persistence or live Envoy/SLIM runtime coverage.
+
+## Activity reference compatibility
+
+`AuditRecord.span_id` is additive protobuf field 23. It preserves the exact activity reference
+supplied to mediation, including evidence for local validation failures; storing it does not
+certify that an invalid reference was accepted by CF. Older writers and historical records remain
+readable with an empty span. The controller adds a non-null `span_id` column with an empty default
+and a composite trace/span index through its existing startup migration. Deploy the controller
+before updated writers and the Explorer; old controllers cannot retain the new field.
+
+`ListAuditRecordsRequest.span_id` (field 10) is an exact filter, combinable with `trace_id`.
+HTTP accepts both protobuf snake_case and JSON camelCase query names. Free-text search also covers
+span IDs. A span alone is not globally unique; use the pair to select an OXP activity. Multiple
+audit records may share that pair, so deduplication continues to use `audit_record_id`.

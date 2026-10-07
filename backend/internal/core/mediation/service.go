@@ -163,6 +163,7 @@ func (s Service) newRecord(in Input) req.Record {
 		ID:                  uuid.NewString(),
 		RecordedAt:          now(),
 		TraceID:             in.TraceID,
+		SpanID:              in.SpanID,
 		MASID:               in.Metadata.MASID,
 		SourceAgentID:       in.Metadata.SourceAgentID,
 		DestinationAgentID:  in.Metadata.DestinationAgentID,

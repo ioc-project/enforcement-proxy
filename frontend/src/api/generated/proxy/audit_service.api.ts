@@ -102,6 +102,11 @@ export interface V1AuditRecord {
    * as proxy-local evidence (for example SLIM addressing).
    */
   extra?: Record<string, string>;
+  /**
+   * Protected activity span submitted to CF, paired with trace_id. Empty for
+   * historical writers or when no activity reference was available.
+   */
+  spanId?: string;
 }
 
 export interface V1AuditRecordPage {
@@ -360,6 +365,8 @@ export class Api<
          * Captured form bodies are deliberately excluded.
          */
         search?: string;
+        /** Exact activity span filter; combine with trace_id to identify an activity. */
+        spanId?: string;
       },
       params: RequestParams = {},
     ) =>

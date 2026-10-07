@@ -241,3 +241,32 @@ func TestCaptureObservedDropsPartialBodyWhenTruncated(t *testing.T) {
 		t.Fatalf("captured=%#v", captured)
 	}
 }
+
+func TestFinalAuditPreservesCFActivityReference(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		action req.Action
+		err    error
+	}{
+		{"allow", req.ActionAllow, nil}, {"block", req.ActionBlock, nil}, {"CF failure", req.ActionUnspecified, status.Error(codes.Unavailable, "unavailable")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := &memoryStore{}
+			client := &fakeCF{action: tc.action, err: tc.err}
+			svc := Service{CF: client, Store: store, Capture: CapturePolicy{MaxBytes: 1024}}
+			d, _ := svc.Mediate(context.Background(), input())
+			if d.Allow {
+				if err := svc.CompleteUpstream(context.Background(), d.Record); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				if err := svc.RecordFinal(context.Background(), d.Record); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if len(store.records) != 1 || store.records[0].TraceID != client.got.TraceID || store.records[0].SpanID != client.got.SpanID || store.records[0].SpanID != input().SpanID {
+				t.Fatalf("records=%#v CF=%#v", store.records, client.got)
+			}
+		})
+	}
+}
