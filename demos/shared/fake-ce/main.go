@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -23,10 +24,39 @@ import (
 	"google.golang.org/grpc"
 )
 
+type oxpRetryPolicy struct {
+	attempts int
+	interval time.Duration
+}
+
+func defaultOXPRetryPolicy() oxpRetryPolicy {
+	return oxpRetryPolicy{attempts: 3, interval: 25 * time.Millisecond}
+}
+
+func oxpRetryPolicyFromEnv() (oxpRetryPolicy, error) {
+	policy := defaultOXPRetryPolicy()
+	if raw := os.Getenv("OXP_CONTEXT_RETRY_ATTEMPTS"); raw != "" {
+		attempts, err := strconv.Atoi(raw)
+		if err != nil || attempts < 1 || attempts > 10 {
+			return oxpRetryPolicy{}, fmt.Errorf("OXP_CONTEXT_RETRY_ATTEMPTS must be between 1 and 10")
+		}
+		policy.attempts = attempts
+	}
+	if raw := os.Getenv("OXP_CONTEXT_RETRY_INTERVAL"); raw != "" {
+		interval, err := time.ParseDuration(raw)
+		if err != nil || interval <= 0 || interval > time.Second {
+			return oxpRetryPolicy{}, fmt.Errorf("OXP_CONTEXT_RETRY_INTERVAL must be between 0 and 1s")
+		}
+		policy.interval = interval
+	}
+	return policy, nil
+}
+
 type cognitionEngineServer struct {
 	cev1.UnimplementedCognitionEngineServer
 	decisions *decisionRegistry
 	oxp       *oxp.Client
+	oxpretry  oxpRetryPolicy
 }
 
 type decisionRegistry struct {
@@ -59,7 +89,7 @@ func (r *decisionRegistry) isBlocked(traceID string) bool {
 }
 
 func newCognitionEngineServer(decisions *decisionRegistry) *cognitionEngineServer {
-	return &cognitionEngineServer{decisions: decisions}
+	return &cognitionEngineServer{decisions: decisions, oxpretry: defaultOXPRetryPolicy()}
 }
 
 func (s *cognitionEngineServer) Evaluate(ctx context.Context, request *cev1.EvaluateRequest) (*cev1.EvaluateResponse, error) {
@@ -221,7 +251,12 @@ func main() {
 	grpcServer := grpc.NewServer()
 	engine := newCognitionEngineServer(decisions)
 	if apiURL := os.Getenv("OXP_API_URL"); apiURL != "" {
+		retryPolicy, err := oxpRetryPolicyFromEnv()
+		if err != nil {
+			log.Fatalf("invalid Fake CE OXP retry configuration: %v", err)
+		}
 		engine.oxp = &oxp.Client{APIURL: apiURL}
+		engine.oxpretry = retryPolicy
 	}
 	cev1.RegisterCognitionEngineServer(grpcServer, engine)
 	go func() {

@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -23,6 +24,35 @@ type Activity struct {
 type Client struct {
 	APIURL, OTLPURL string
 	HTTP            *http.Client
+}
+
+// LookupErrorKind separates retryable OXP availability from activity evidence
+// that is absent, invalid, or unsafe to interpret.
+type LookupErrorKind string
+
+const (
+	LookupInvalidReference LookupErrorKind = "invalid_reference"
+	LookupMissing          LookupErrorKind = "missing"
+	LookupAmbiguous        LookupErrorKind = "ambiguous"
+	LookupScopeMismatch    LookupErrorKind = "scope_mismatch"
+	LookupUnavailable      LookupErrorKind = "unavailable"
+	LookupPermanent        LookupErrorKind = "permanent"
+)
+
+type LookupError struct {
+	Kind LookupErrorKind
+	Err  error
+}
+
+func (e *LookupError) Error() string { return e.Err.Error() }
+func (e *LookupError) Unwrap() error { return e.Err }
+
+func ErrorKind(err error) LookupErrorKind {
+	var lookupError *LookupError
+	if errors.As(err, &lookupError) {
+		return lookupError.Kind
+	}
+	return LookupPermanent
 }
 
 // ParseTraceparent validates an application-supplied activity carrier.
@@ -96,20 +126,30 @@ func (c Client) WaitVisible(ctx context.Context, spanID string) error {
 // an independently authenticated OXP trace binding. Verify raw DB IDs in E2E.
 func (c Client) Lookup(ctx context.Context, r Reference) (Activity, error) {
 	if err := r.validate(); err != nil {
-		return Activity{}, err
+		return Activity{}, &LookupError{Kind: LookupInvalidReference, Err: err}
 	}
 	endpoint := strings.TrimRight(c.APIURL, "/") + "/api/v1/sessions/" + url.PathEscape(r.TraceID) + "/spans?limit=500"
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return Activity{}, err
 	}
+	// Ask intermediaries to revalidate. OXP's current Redis response cache does
+	// not honor this header; demo overlays must keep CACHE_ENABLED=false so
+	// retries can observe newly published activities.
+	request.Header.Set("Cache-Control", "no-cache")
 	response, err := c.httpClient().Do(request)
 	if err != nil {
-		return Activity{}, err
+		return Activity{}, &LookupError{Kind: LookupUnavailable, Err: err}
 	}
 	defer response.Body.Close()
 	if response.StatusCode != 200 {
-		return Activity{}, fmt.Errorf("OXP context status %d", response.StatusCode)
+		kind := LookupPermanent
+		if response.StatusCode == http.StatusNotFound {
+			kind = LookupMissing
+		} else if response.StatusCode == http.StatusRequestTimeout || response.StatusCode == http.StatusTooManyRequests || response.StatusCode >= 500 {
+			kind = LookupUnavailable
+		}
+		return Activity{}, &LookupError{Kind: kind, Err: fmt.Errorf("OXP context status %d", response.StatusCode)}
 	}
 	var result struct {
 		Spans []struct {
@@ -128,12 +168,16 @@ func (c Client) Lookup(ctx context.Context, r Reference) (Activity, error) {
 		}
 		attrs := span.Attributes
 		if span.SessionID != r.TraceID || attrs["demo.trace_id"] != r.TraceID || attrs["demo.mas_id"] != r.MASID || attrs["demo.source_agent_id"] != r.Source || attrs["demo.destination_agent_id"] != r.Destination || attrs["demo.activity.phase"] != "proposed" {
-			return Activity{}, fmt.Errorf("OXP activity scope mismatch")
+			return Activity{}, &LookupError{Kind: LookupScopeMismatch, Err: fmt.Errorf("OXP activity scope mismatch")}
 		}
 		matches = append(matches, Activity{Reference: r, Text: attrs["demo.activity.text"], Message: json.RawMessage(attrs["demo.activity.message"])})
 	}
 	if len(matches) != 1 || matches[0].Text == "" || !json.Valid(matches[0].Message) {
-		return Activity{}, fmt.Errorf("OXP activity missing or ambiguous")
+		kind := LookupAmbiguous
+		if len(matches) == 0 {
+			kind = LookupMissing
+		}
+		return Activity{}, &LookupError{Kind: kind, Err: fmt.Errorf("OXP activity %s or incomplete", kind)}
 	}
 	return matches[0], nil
 }
