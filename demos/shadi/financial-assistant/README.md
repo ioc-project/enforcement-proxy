@@ -59,5 +59,5 @@ There are no receiver authorization observations. Activity and send spans differ
 The demo publishes activity content before authorization; the reusable adapter
 does not read OXP or send content to CF. Journal delivery is best effort.
 
-Real CF/OXP/LLM qualification of this migration remains pending; passing the
-isolated CF-contract fixture is not a successful run of this demo.
+Real CF/OXP/LLM allow, block and CF-outage qualification passed on 2026-10-08.
+See [shared evidence and limits](../../shared/README.md#sender-qualification---2026-10-08).

@@ -44,8 +44,11 @@ checks activity identity, deterministic CE rules and independent schedule
 execution counters; OXP failure must prevent submission and CF failure must
 prevent execution.
 
-## Verified Local Results - 2026-10-06
+## Verified Local Results - 2026-10-08
 
-The previous relay results are historical, not sender-verifier qualification.
-The migrated overlay builds against the real sample and its tests pass; full
-real CF/OXP/LLM qualification is still pending.
+Real CF/OXP qualification passed for deterministic and LLM-driven allow/block
+delegations, with exact activity correlation and independent schedule execution
+counters. OXP and CF outages both prevented schedule execution.
+See [shared evidence and limits](../../shared/README.md#sender-qualification---2026-10-08).
+The authorization service has its own shared-network name; `demo-verifier` is
+only a private alias for this profile's trusted hosts.

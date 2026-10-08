@@ -74,7 +74,8 @@ LLM interception or a semantic production CE.
 
 `make demo-sre-reset` clears only audit rows; `make demo-sre-down` retains volumes.
 Verify checks allow/block, OXP reference evidence and independent execution logs.
-Real CF/OXP qualification of this migration is pending.
+Real CF/OXP allow, block and CF-outage qualification passed on 2026-10-08.
+See [shared evidence and limits](../../shared/README.md#sender-qualification---2026-10-08).
 
 ## Current Runtime Alignment
 

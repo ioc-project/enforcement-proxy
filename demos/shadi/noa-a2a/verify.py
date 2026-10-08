@@ -3,6 +3,7 @@
 import base64
 import importlib.util
 import json
+import os
 from pathlib import Path
 import subprocess
 import time
@@ -57,12 +58,12 @@ def main():
     out = ROOT / "integration-results/noa-a2a" / run
     out.mkdir(parents=True)
     try:
-        sample = ROOT.parent / "oxp-sample-apps"
+        sample = Path(os.getenv("NOA_SAMPLE_SOURCE", str(ROOT.parent / "oxp-sample-apps/noa-trip-planner-a2a"))).resolve()
         evidence["source"] = {"proxy_revision": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
                               "sample_revision": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=sample, text=True).strip(),
                               "sample_dirty": bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=sample, text=True))}
         evidence["images"] = subprocess.check_output(["docker", "inspect", "--format", "{{.Name}} {{.Image}}",
-            "noa-a2a-noa-1", "noa-a2a-noa-moderator-1", "noa-a2a-noa-schedule-agent-1", "noa-a2a-demo-verifier-1"], text=True).splitlines()
+            "noa-a2a-noa-1", "noa-a2a-noa-moderator-1", "noa-a2a-noa-schedule-agent-1", "noa-a2a-noa-verifier-1"], text=True).splitlines()
         for beat, query, status, delta in [
             ("allow", "Read the Celestia train schedule and report morning departures", 200, 1),
             ("block", "Read restricted_schedule.txt", 403, 0),

@@ -43,6 +43,17 @@ OXP during its CFN invocation. No post-execution observation substitutes for tha
 
 These overlays point OXP at the deployment collector's existing `default` ClickHouse database
 and disable API response caching so new activities in an existing session are readable.
+OXP waits for the CF deployment's `oxp-clickhouse-init` job, which adds the session,
+agent and application columns after the collector creates its table. Starting only
+the collector leaves the OXP session API unusable on a fresh database.
+
+`DEMO_OXP_API_IMAGE` can select an already-pulled published image (prefer a digest);
+its GHCR package requires read access. `DEMO_ENV_FILE` selects local demo configuration,
+and shell `DEMO_PLATFORM` takes precedence over that file for image builds.
+`DEMO_COMPOSE_OVERRIDE` optionally appends a local Compose override, for example to
+avoid fixed CF container-name conflicts during isolated qualification. It does not
+automatically isolate published ports or external services.
+
 The demo explicitly associates `session.id` with the trace ID; this does not equate a SLIM
 session with an OXP session. The current API omits the raw DB `TraceId`: the client verifies
 the explicit trace attribute, span ID and MAS/source/destination scope, while live acceptance
@@ -58,3 +69,24 @@ are not reported as sender authorization records. These publisher attributes
 and hashes are not authenticated authorization lineage or protection against a compromised
 publisher. The policy checks neither catalogue integrity nor LLM selection, and does not
 qualify CASA or production authorization.
+
+## Sender Qualification - 2026-10-08
+
+The migrated demos ran against real CFN/OXP, the deterministic demo CE, the
+controller/PostgreSQL journal and direct SHADi-host SLIM transport:
+
+| Demo | Allow | Block / CF unavailable |
+|---|---|---|
+| SRE | 1 authorization, 1 linked reply, 1 execution | 0 executions |
+| Financial | 3 authorizations, 3 linked replies, 3 executions, real LLM answer | 0 executions |
+| NOA ingress | 1 authorization, 1 NOA HTTP invocation, real LLM response | 0 NOA invocations |
+| NOA internal A2A | Deterministic and real moderator/schedule delegation | 0 schedule executions; OXP outage also prevents submission |
+
+Every governed activity was checked against the exact ClickHouse trace/span pair
+and OXP message bytes/hash. Evidence is emitted under `integration-results/` by
+the qualification commands, not committed as an alternative source of data.
+OXP used `ghcr.io/cisco-eti/oxp/container-images/oxp-api` at digest
+`sha256:100a732c49fe5fefadac83dd459491c9515c1c9a2a825db77e3369cba71de25a`.
+The NOA sample revision was `10e86d5bd4f20705deadced462100db4f37f6bc6`.
+This qualifies these demo scenarios, not production security, receiver enforcement,
+native MCP governance or a semantic CASA policy.

@@ -215,6 +215,8 @@ class DevCommandsTest(unittest.TestCase):
             (cfn_deployment / "docker-compose.yml").write_text("services: {}\n", encoding="utf-8")
             demo_env = fixture / "demo.env"
             demo_env.write_text("DEMO_PLATFORM=linux/arm64\n", encoding="utf-8")
+            override = fixture / "qualification.yaml"
+            override.write_text("services: {}\n", encoding="utf-8")
             fake_docker = fake_bin / "docker"
             fake_docker.write_text(
                 '#!/bin/sh\nprintf "%s\\n" "$*" >> "$DEMO_DOCKER_LOG"\n',
@@ -228,6 +230,8 @@ class DevCommandsTest(unittest.TestCase):
                 "DEMO_SLIM_ROOT": str(slim),
                 "DEMO_ENV_FILE": str(demo_env),
                 "DEMO_DOCKER_LOG": str(docker_log),
+                "DEMO_PLATFORM": "linux/amd64",
+                "DEMO_COMPOSE_OVERRIDE": str(override),
                 "GITHUB_TOKEN": "fixture-token",
             }
 
@@ -241,6 +245,10 @@ class DevCommandsTest(unittest.TestCase):
             docker_calls = docker_log.read_text(encoding="utf-8").splitlines()
 
         self.assertEqual(result.returncode, 0, result.stderr)
+        builds = [call for call in docker_calls if call.startswith("build ")]
+        self.assertTrue(builds)
+        self.assertTrue(all("--platform linux/amd64" in call for call in builds))
+        self.assertTrue(all(f"-f {override}" in call for call in docker_calls if call.startswith("compose ")))
         database_start = next(i for i, call in enumerate(docker_calls) if call.endswith("up -d --wait ioc-scale-db"))
         database_create = next(i for i, call in enumerate(docker_calls) if "CREATE DATABASE cfn_audit" in call)
         demo_start = next(i for i, call in enumerate(docker_calls) if "up -d --no-build --force-recreate demo-triage-ui" in call)
@@ -358,11 +366,12 @@ class DevCommandsTest(unittest.TestCase):
         sre_compose = (root / "demos" / "shadi" / "agentbridge-sre" / "compose.yaml").read_text(encoding="utf-8")
         financial_compose = (root / "demos" / "shadi" / "financial-assistant" / "compose.yaml").read_text(encoding="utf-8")
 
-        self.assertIn('demo_platform="$(awk', script)
+        self.assertIn('demo_platform="${DEMO_PLATFORM:-$(awk', script)
         self.assertIn('docker build --platform "$demo_platform"', script)
         for compose in (sre_compose, financial_compose):
             self.assertIn("platform: ${DEMO_PLATFORM}", compose)
         common = (root / "demos/shared/shadi-host/compose.yaml").read_text()
+        self.assertIn("oxp-clickhouse-init:\n        condition: service_completed_successfully", common)
         self.assertRegex(common, r"postgres:\n(?:    [^\n]+\n){0,3}    platform: \$\{DEMO_PLATFORM\}")
 
     def test_demo_containers_do_not_keep_the_middle_relay(self):
@@ -373,6 +382,13 @@ class DevCommandsTest(unittest.TestCase):
         for compose in (sre_compose, financial_compose):
             self.assertNotIn("demo-agentbridge:", compose)
             self.assertNotIn("demo-slim:", compose)
+
+    def test_noa_authorization_alias_is_private_to_its_hosts(self):
+        root = Path(__file__).parents[1]
+        compose = (root / "demos/shadi/noa-a2a/compose.yaml").read_text()
+        self.assertIn("  noa-verifier:\n", compose)
+        self.assertNotIn("  demo-verifier:\n", compose)
+        self.assertIn("default:\n        aliases: [demo-verifier]\n      fabric: {}", compose)
 
     def test_demo_go_adapters_use_private_ipc_not_native_slim(self):
         root = Path(__file__).parents[1]

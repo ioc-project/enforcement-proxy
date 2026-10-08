@@ -16,13 +16,17 @@ test -d "$cfn_source_root" || { echo "missing sibling checkout: $cfn_source_root
 test -f "$demo_root/compose.yaml" || { echo "missing demo compose: $demo_root/compose.yaml" >&2; exit 2; }
 test -f "$demo_env_file" || { echo "missing demo configuration: copy $demo_root/.env.example to $demo_root/.env" >&2; exit 2; }
 test -f "$cfn_deployment_root/.env" || { echo "missing CF configuration: $cfn_deployment_root/.env" >&2; exit 2; }
-demo_platform="$(awk -F= '$1 == "DEMO_PLATFORM" { print $2; exit }' "$demo_env_file")"
+demo_platform="${DEMO_PLATFORM:-$(awk -F= '$1 == "DEMO_PLATFORM" { print $2; exit }' "$demo_env_file")}"
 test -n "$demo_platform" || { echo "missing DEMO_PLATFORM in $demo_env_file" >&2; exit 2; }
 
 compose() {
+  local files=(-f "$cfn_deployment_root/docker-compose.yml" -f "$repo_root/demos/shared/shadi-host/compose.yaml" -f "$demo_root/compose.yaml")
+  if [ -n "${DEMO_COMPOSE_OVERRIDE:-}" ]; then
+    files+=(-f "$DEMO_COMPOSE_OVERRIDE")
+  fi
   DEMO_PROXY_ROOT="$repo_root" DEMO_ROOT="$demo_root" \
     COMPOSE_PROFILES= docker compose --env-file "$cfn_deployment_root/.env" --env-file "$demo_env_file" --project-directory "$cfn_deployment_root" \
-      -f "$cfn_deployment_root/docker-compose.yml" -f "$repo_root/demos/shared/shadi-host/compose.yaml" -f "$demo_root/compose.yaml" "$@"
+      "${files[@]}" "$@"
 }
 
 qualify_financial() {

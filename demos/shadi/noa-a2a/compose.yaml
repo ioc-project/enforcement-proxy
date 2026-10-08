@@ -14,7 +14,7 @@ services:
       DEMO_HOSTS: '["noa-moderator","noa-schedule-agent"]'
       DEMO_ROUTES: '[["noa-moderator","noa-schedule-agent"]]'
     volumes: [./.local/credentials:/output, state:/demo-state:ro]
-  demo-verifier:
+  noa-verifier:
     image: ioc-enforcement-shadi-verifier:dev
     environment:
       SHADI_VERIFIER_CONFIG: /credentials/config.json
@@ -30,7 +30,10 @@ services:
       AUDIT_REDACT_PATTERNS: "[]"
       ENFORCEMENT_FAILURE_POSTURE: fail_closed
     volumes: [./.local/credentials/verifier:/credentials:ro]
-    networks: [default, fabric]
+    networks:
+      default:
+        aliases: [demo-verifier]
+      fabric: {}
     depends_on:
       demo-credentials:
         condition: service_completed_successfully
@@ -39,7 +42,7 @@ services:
     environment:
       DEMO_ROLE: ingress
     volumes: [./.local/credentials/noa-moderator:/credentials:ro, sender:/run/host]
-    depends_on: [demo-verifier]
+    depends_on: [noa-verifier]
     healthcheck:
       test: [CMD, python, -c, "import os; assert os.path.exists('/run/host/send.sock')"]
       interval: 2s
@@ -51,7 +54,7 @@ services:
       DEMO_ROLE: uds-executor
       DEMO_EXECUTOR_SOCKET: /run/execution/worker.sock
     volumes: [./.local/credentials/noa-schedule-agent:/credentials:ro, execution:/run/execution]
-    depends_on: [demo-verifier]
+    depends_on: [noa-verifier]
     healthcheck:
       test: [CMD, python, -c, "import os; assert os.path.exists('/tmp/ready')"]
       interval: 2s
