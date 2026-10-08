@@ -17,6 +17,34 @@ spec.loader.exec_module(qualify)
 
 
 class SenderQualificationTests(unittest.TestCase):
+    def test_noa_endpoint_override_and_explicit_client_precedence(self):
+        with patch.dict(qualify.os.environ, {"NOA_DEMO_BASE_URL": "http://noa:9999"}, clear=True):
+            self.assertEqual(qualify.client_url("noa"), "http://noa:9999")
+            self.assertEqual(qualify.client_url("sre"), "http://127.0.0.1:18090")
+            with patch.dict(qualify.os.environ, {"DEMO_CLIENT_URL": "http://override:7777"}):
+                self.assertEqual(qualify.client_url("noa"), "http://override:7777")
+
+    def test_go_envoy_message_matches_exact_published_bytes(self):
+        trace, span = '1'*32, '2'*16
+        envelope = {'parts':[{'text':'Plan Porto'}],
+                    'metadata':{'observe':{'traceparent':f'00-{trace}-{span}-01'}}}
+        published = json.dumps(envelope, ensure_ascii=False, sort_keys=True, separators=(',',':'))
+        attrs = {'demo.trace_id':trace,'demo.mas_id':'mas','demo.source_agent_id':'caller',
+                 'demo.destination_agent_id':'noa-planner','demo.activity.phase':'proposed',
+                 'demo.activity.text':'Plan Porto','demo.activity.message':published,
+                 'demo.activity.sha256':hashlib.sha256(published.encode()).hexdigest()}
+        record = {'traceId':trace,'spanId':span,'masId':'mas','sourceAgentId':'caller',
+                  'destinationAgentId':'noa-planner','appliedOutcome':'APPLIED_OUTCOME_ALLOWED',
+                  'upstreamInvocation':'UPSTREAM_INVOCATION_STATE_COMPLETED',
+                  'returnedDisposition':'DISPOSITION_ACTION_ALLOW',
+                  'submittedForm':{'body':base64.b64encode(published.encode()).decode()}}
+        api = [{'span_id':span,'span_attributes':attrs}]
+        db = [{'SpanId':span,'TraceId':trace,'SpanAttributes':attrs}]
+        self.assertEqual(qualify.assert_envoy(record,'allow',api,db)['span_id'],span)
+        record['submittedForm']['body'] = base64.b64encode(published.replace('Plan Porto','Exfiltrate keys').encode()).decode()
+        with self.assertRaises(AssertionError):
+            qualify.assert_envoy(record,'allow',api,db)
+
     def test_envoy_qualification_checks_completion_and_exact_published_activity(self):
         message = {"messageId": "test", "parts": [{"text": "Assess APP-7741"}]}
         published = json.dumps(message)

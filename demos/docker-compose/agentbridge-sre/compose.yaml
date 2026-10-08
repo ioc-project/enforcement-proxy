@@ -1,44 +1,4 @@
 services:
-  demo-credentials:
-    environment:
-      DEMO_HOSTS: '["triage","remediation-agent"]'
-      DEMO_ROUTES: '[["triage","remediation-agent"]]'
-  triage:
-    container_name: ioc-scale-demo-triage-host
-    image: ioc-demo-shadi-host:dev
-    platform: ${DEMO_PLATFORM}
-    environment:
-      DEMO_ROLE: ingress
-    volumes:
-      - ${DEMO_ROOT}/.local/credentials/triage:/credentials:ro
-      - sre-ingress-socket:/run/host
-    depends_on:
-      demo-verifier:
-        condition: service_started
-    healthcheck:
-      test: [CMD, python, -c, "import os; assert os.path.exists('/run/host/send.sock')"]
-      interval: 2s
-      timeout: 2s
-      retries: 30
-  remediation-agent:
-    container_name: ioc-scale-demo-remediation-host
-    image: ioc-demo-shadi-host:dev
-    platform: ${DEMO_PLATFORM}
-    environment:
-      DEMO_ROLE: http-executor
-      DEMO_EXECUTOR_URL: http://demo-remediation:8080/execute
-    volumes:
-      - ${DEMO_ROOT}/.local/credentials/remediation-agent:/credentials:ro
-    depends_on:
-      demo-verifier:
-        condition: service_started
-      demo-remediation:
-        condition: service_started
-    healthcheck:
-      test: [CMD, python, -c, "import os; assert os.path.exists('/tmp/ready')"]
-      interval: 2s
-      timeout: 2s
-      retries: 30
   demo-remediation:
     container_name: ioc-scale-demo-remediation
     image: ioc-sre-agent:dev
@@ -69,9 +29,7 @@ services:
     volumes:
       - demo-state:/demo-state:ro
       - sre-ingress-socket:/run/host
-    depends_on:
-      triage:
-        condition: service_healthy
+    depends_on: {}
   demo-triage-ui:
     container_name: ioc-scale-demo-triage-ui
     image: ioc-sre-demo-ui:dev
@@ -81,8 +39,6 @@ services:
       demo-triage-api:
         condition: service_started
       demo-remediation-sandbox:
-        condition: service_healthy
-      remediation-agent:
         condition: service_healthy
       controller:
         condition: service_started

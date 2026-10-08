@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/a2aproject/a2a-go/v2/a2a"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/demos/hostipc"
 )
 
 func TestCallerDoesNotMislabelUpstreamFailuresAsPolicyBlocks(t *testing.T) {
@@ -57,6 +58,17 @@ func TestCallerReportsTransportFailure(t *testing.T) {
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, httptest.NewRequest("POST", "/api/ask", strings.NewReader(`{"question":"Plan Porto"}`)))
 	if response.Code != 503 || !strings.Contains(response.Body.String(), "TRANSPORT_ERROR") {
+		t.Fatalf("%d %s", response.Code, response.Body.String())
+	}
+}
+
+func TestCallerPreservesExecutionFailure(t *testing.T) {
+	handler := callerHandler(func(context.Context, *a2a.SendMessageRequest) (a2a.SendMessageResult, error) {
+		return nil, &hostipc.DispatchError{Code: "upstream_error"}
+	})
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, httptest.NewRequest("POST", "/api/ask", strings.NewReader(`{"question":"Plan Porto"}`)))
+	if response.Code != 502 || !strings.Contains(response.Body.String(), "UPSTREAM_ERROR") {
 		t.Fatalf("%d %s", response.Code, response.Body.String())
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"iter"
 	"log"
 	"net/http"
@@ -26,33 +27,71 @@ import (
 
 func main() {
 	role := flag.String("role", "remediation", "remediation or triage-ui")
+	healthURL := flag.String("health-url", "http://localhost:8080/healthz", "local readiness URL")
 	flag.Parse()
+	if *role == "healthcheck" {
+		client := &http.Client{Timeout: 2 * time.Second}
+		response, err := client.Get(*healthURL)
+		if err != nil {
+			log.Fatal(err)
+		}
+		defer response.Body.Close()
+		if response.StatusCode != 200 {
+			log.Fatal("not ready")
+		}
+		return
+	}
 	if err := run(*role); err != nil {
 		log.Fatal(err)
 	}
 }
 
 func run(role string) error {
+	if role == "containment-unavailable" {
+		mux := http.NewServeMux()
+		mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(200) })
+		mux.HandleFunc("GET /demo/egress", func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{"contained": false, "adapter": "envoy", "reason": "SHADi sandbox probe is not available in the Envoy flavour"})
+		})
+		return http.ListenAndServe(":8081", mux)
+	}
 	if !isApplicationRole(role) {
 		return serveContainmentProbe()
 	}
 	if role == "remediation" {
-		mux := http.NewServeMux()
-		mux.HandleFunc("POST /execute", func(w http.ResponseWriter, r *http.Request) {
-			var message a2a.Message
-			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 65536)).Decode(&message); err != nil {
-				http.Error(w, "invalid A2A message", 400)
-				return
-			}
-			log.Printf("agent.executed agent=remediation-agent traceparent=%s", r.Header.Get("traceparent"))
-			_ = json.NewEncoder(w).Encode(map[string]string{"response": "Remediation executed (simulated): " + messageText(&message)})
-		})
-		return http.ListenAndServe(":8080", mux)
+		return http.ListenAndServe(":8080", remediationHandler(env("ADAPTER", "shadi")))
 	}
 	if role != "triage-ui" {
 		return fmt.Errorf("unknown role %q", role)
 	}
 	return serveTriageUI()
+}
+
+func remediationHandler(adapter string) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(200) })
+	execute := func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 65536))
+		if err != nil || (adapter == "envoy" && hostipc.ValidateHTTPActivity(body, r.Header.Get("traceparent")) != nil) {
+			http.Error(w, "invalid held activity", 400)
+			return
+		}
+		var message a2a.Message
+		if json.Unmarshal(body, &message) != nil || messageText(&message) == "" {
+			http.Error(w, "invalid A2A message", 400)
+			return
+		}
+		log.Printf("agent.executed agent=remediation-agent traceparent=%s", r.Header.Get("traceparent"))
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]string{"response": "Remediation executed (simulated): " + messageText(&message)})
+	}
+	if adapter == "envoy" {
+		mux.HandleFunc("POST /", execute)
+	} else {
+		mux.HandleFunc("POST /execute", execute)
+	}
+	return mux
 }
 
 func isApplicationRole(role string) bool { return role != "containment" }
@@ -200,7 +239,12 @@ func serveTriageUI() error {
 			return
 		}
 		metadata, _ := hostipc.MetadataFromContext(sendContext)
-		result, err := hostipc.Send(sendContext, env("HOST_SOCKET", "/run/host/send.sock"), "remediation-agent", string(body), metadata["traceparent"])
+		var result string
+		if env("ADAPTER", "shadi") == "envoy" {
+			result, err = hostipc.SendHTTP(sendContext, env("ENVOY_URL", "https://envoy:8443/remediation-agent"), env("ENVOY_CREDENTIALS", "/credentials"), string(body), metadata["traceparent"])
+		} else {
+			result, err = hostipc.Send(sendContext, env("HOST_SOCKET", "/run/host/send.sock"), "remediation-agent", string(body), metadata["traceparent"])
+		}
 		w.Header().Set("Content-Type", "application/json")
 		if err != nil {
 			var failure *hostipc.DispatchError

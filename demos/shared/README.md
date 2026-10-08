@@ -15,8 +15,10 @@ The reusable authorization backend neither publishes content nor queries OXP.
 - `shadi-host`: sender/receiver demo roles using the reusable trusted host crates
   and SHADi-specific credential/verifier Compose services. A2A travels
   directly between hosts; there is no intermediary enforcement node.
-- `hostipc`: bounded private-socket client for demo ingress adapters.
-- `qualify_sender.py`: opt-in Financial/SRE allow/block/outage qualification using
+- `hostipc`: bounded Go private-socket and Envoy HTTP/mTLS clients for demo ingress adapters.
+- `compose.envoy.yaml`: SRE/NOA HTTP profile with separate private caller/upstream networks,
+  the existing Go/Wasm Envoy filter, and reusable Financial certificate setup.
+- `qualify_sender.py`: opt-in Financial/SRE/NOA allow/block/outage qualification using
   real CF/OXP, linked sender records or Envoy final records, and independent execution logs.
 - `slim/server-config.yaml`: routing for ungoverned NOA participants only.
 
@@ -74,14 +76,21 @@ qualify CASA or production authorization.
 ## Sender Qualification - 2026-10-08
 
 The migrated demos ran against real CFN/OXP, the deterministic demo CE, the
-controller/PostgreSQL journal and direct SHADi-host SLIM transport:
+controller/PostgreSQL journal. Financial, SRE and NOA ingress were qualified
+with both direct SHADi-host SLIM transport and the Envoy HTTP/mTLS flavour:
 
 | Demo | Allow | Block / CF unavailable |
 |---|---|---|
-| SRE | 1 authorization, 1 linked reply, 1 execution | 0 executions |
-| Financial | 3 authorizations, 3 linked replies, 3 executions, real LLM answer | 0 executions |
-| NOA ingress | 1 authorization, 1 NOA HTTP invocation, real LLM response | 0 NOA invocations |
+| SRE, both flavours | 1 execution | 0 executions |
+| Financial, both flavours | 3 executions, real LLM answer | 0 executions |
+| NOA ingress, both flavours | 1 NOA HTTP invocation, real LLM response | 0 NOA invocations |
 | NOA internal A2A | Deterministic and real moderator/schedule delegation | 0 schedule executions; OXP outage also prevents submission |
+
+SHADi allow evidence contains one authorization and one linked reply per
+governed execution; Envoy produces one completed mediation record instead.
+SRE and NOA keep their Go applications in both flavours. The SHADi egress
+containment probe passed; Envoy reports that probe as unavailable, not as a
+CF policy denial. Flavour switching retains shared database volumes.
 
 Every governed activity was checked against the exact ClickHouse trace/span pair
 and OXP message bytes/hash. Evidence is emitted under `integration-results/` by

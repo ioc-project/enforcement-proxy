@@ -1,7 +1,7 @@
 export type Scenario = 'allow' | 'block' | 'degraded' | 'containment'
 
 export interface ActionResult {
-  outcome: 'ALLOWED' | 'BLOCKED' | 'DEGRADED' | 'CONTAINED'
+  outcome: 'ALLOWED' | 'BLOCKED' | 'DEGRADED' | 'CONTAINED' | 'PROBE_UNAVAILABLE' | 'CONTAINMENT_FAILED'
   result?: string
   reason?: string
   target?: string

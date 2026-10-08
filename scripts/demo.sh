@@ -9,9 +9,6 @@ usage() { echo "usage: $0 {sre|financial|noa} {config|build|up|verify|request|do
 demo="${1:-}"; action="${2:-}"
 adapter="${ADAPTER:-shadi}"
 case "$adapter" in shadi|envoy) ;; *) echo "ADAPTER must be shadi or envoy" >&2; exit 2 ;; esac
-if [ "$adapter" = envoy ] && [ "$demo" != financial ]; then
-  echo "ADAPTER=envoy is supported by the Financial demo only" >&2; exit 2
-fi
 case "$demo" in sre) demo_root="$repo_root/demos/docker-compose/agentbridge-sre" ;; financial) demo_root="$repo_root/demos/docker-compose/financial-assistant" ;; noa) demo_root="$repo_root/demos/docker-compose/noa-trip-planner" ;; *) usage ;; esac
 case "$action" in config|build|up|verify|request|down|execution-containers|cf-stop|cf-start|reset) ;; *) usage ;; esac
 demo_env_file="${DEMO_ENV_FILE:-$demo_root/.env}"
@@ -31,13 +28,17 @@ compose() {
   local files=(-f "$cfn_deployment_root/docker-compose.yml" -f "$repo_root/demos/shared/compose.yaml")
   if [ "$selected" = shadi ]; then
     files+=(-f "$repo_root/demos/shared/shadi-host/compose.yaml" -f "$demo_root/compose.yaml")
+    if [ "$demo" != financial ]; then files+=(-f "$demo_root/compose.shadi.yaml"); fi
   else
+    if [ "$demo" != financial ]; then
+      files+=(-f "$demo_root/compose.yaml" -f "$repo_root/demos/shared/compose.envoy.yaml")
+    fi
     files+=(-f "$demo_root/compose.envoy.yaml")
   fi
   if [ -n "${DEMO_COMPOSE_OVERRIDE:-}" ]; then
     files+=(-f "$DEMO_COMPOSE_OVERRIDE")
   fi
-  DEMO_CONTAINER_PREFIX="$container_prefix" DEMO_PROXY_ROOT="$repo_root" DEMO_ROOT="$demo_root" DEMO_PLATFORM="$demo_platform" \
+  DEMO_SCENARIO="$demo" DEMO_CONTAINER_PREFIX="$container_prefix" DEMO_PROXY_ROOT="$repo_root" DEMO_ROOT="$demo_root" DEMO_PLATFORM="$demo_platform" \
     COMPOSE_PROFILES= docker compose --env-file "$cfn_deployment_root/.env" --env-file "$demo_env_file" --project-directory "$cfn_deployment_root" \
       "${files[@]}" "$@"
 }
@@ -88,11 +89,16 @@ build_financial_runtime() {
 }
 
 build_sre_runtime() {
-  docker build --platform "$demo_platform" --target sre-agent-shadi-controller -t ioc-sre-agent-shadi:dev -f "$repo_root/demos/docker-compose/agentbridge-sre/Dockerfile" "$repo_root"
+  if [ "$adapter" = shadi ]; then
+    docker build --platform "$demo_platform" --target sre-agent-shadi-controller -t ioc-sre-agent-shadi:dev -f "$repo_root/demos/docker-compose/agentbridge-sre/Dockerfile" "$repo_root"
+  fi
   docker build --platform "$demo_platform" -t ioc-sre-demo-ui:dev "$demo_root/ui"
 }
 
 build_demo_runtime() {
+  if [ "$adapter" = envoy ] && [ "$demo" != financial ]; then
+    docker build --platform "$demo_platform" -t ioc-financial-http-agent:dev -f "$repo_root/demos/docker-compose/financial-assistant/app/Dockerfile" "$repo_root"
+  fi
   case "$demo" in
     sre) build_sre_runtime ;;
     financial) build_financial_runtime ;;
@@ -101,6 +107,36 @@ build_demo_runtime() {
       docker build --platform "$demo_platform" -t ioc-noa-demo-ui:dev "$demo_root/ui"
       ;;
   esac
+}
+
+stop_hosted_path() {
+  local selected="$1" service existing
+  local services=()
+  if [ "$demo" = sre ]; then
+    services=(demo-triage-ui demo-triage-api demo-remediation demo-remediation-sandbox)
+    if [ "$selected" = shadi ]; then services+=(triage remediation-agent); fi
+  else
+    services=(demo-noa-ui demo-noa-caller demo-noa-adapter)
+    if [ "$selected" = shadi ]; then services+=(noa-caller noa-planner); fi
+  fi
+  if [ "$selected" = shadi ]; then
+    services+=(demo-verifier demo-credentials)
+  else
+    services+=(demo-envoy demo-config demo-sidecar-init demo-traceparent-init)
+  fi
+  existing="$(COMPOSE_ADAPTER="$selected" compose ps --all --services)"
+  for service in "${services[@]}"; do
+    if printf '%s\n' "$existing" | grep -Fxq "$service"; then
+      COMPOSE_ADAPTER="$selected" compose rm --stop --force "$service"
+    fi
+  done
+}
+
+restart_adapter() {
+  if [ "$adapter" = shadi ]; then compose restart demo-verifier
+  elif [ "$demo" = financial ]; then compose restart envoy
+  else compose restart demo-envoy
+  fi
 }
 
 stop_financial_path() {
@@ -133,6 +169,10 @@ case "$action" in
       previous=envoy
       if [ "$adapter" = envoy ]; then previous=shadi; fi
       stop_financial_path "$previous"
+    else
+      previous=envoy
+      if [ "$adapter" = envoy ]; then previous=shadi; fi
+      stop_hosted_path "$previous"
     fi
     ensure_cfn_audit_database
     # Select required real dependencies; unrelated OXP analysis workers are not
@@ -149,7 +189,8 @@ case "$action" in
     # before qualifying sender decisions.
     compose restart ioc-scale-cfn-svc
     compose up -d --wait --no-deps ioc-scale-cfn-svc
-    if [ "$adapter" = shadi ]; then compose restart demo-verifier; else compose restart envoy; fi
+    restart_adapter
+    compose up -d --wait --no-deps oxp-api
     echo "Demo ready: $demo, ADAPTER=$adapter"
     ;;
   verify)
@@ -165,9 +206,9 @@ case "$action" in
       compose exec -T demo-noa-ui wget -qO- http://127.0.0.1/healthz
       compose exec -T demo-noa-ui wget -qO- http://127.0.0.1/stats
       compose exec -T noa-trip-planner python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8125/health', timeout=3).read().decode())"
-      python3 "$demo_root/verify.py"
+      python3 "$repo_root/demos/shared/qualify_sender.py" noa --adapter "$adapter" --containers "$(compose ps -q demo-noa-adapter)"
     else
-      python3 "$repo_root/demos/shared/qualify_sender.py" sre --containers "$(compose ps -q demo-remediation)"
+      python3 "$repo_root/demos/shared/qualify_sender.py" sre --adapter "$adapter" --containers "$(compose ps -q demo-remediation)"
     fi
     ;;
   request)
@@ -177,6 +218,8 @@ case "$action" in
   execution-containers)
     if [ "$demo" = financial ]; then
       compose ps -q loan-advisor credit-bureau-agent fraud-agent
+    elif [ "$demo" = noa ]; then
+      compose ps -q demo-noa-adapter
     else
       compose ps -q demo-remediation
     fi
@@ -186,13 +229,16 @@ case "$action" in
     compose up -d --wait --no-deps ioc-scale-cfn-svc
     # The cached gRPC channel may remain in reconnect backoff after CFN restarts.
     # Restart the adapter so the next demo beat dials the healthy CFN immediately.
-    if [ "$adapter" = shadi ]; then compose restart demo-verifier; else compose restart envoy; fi
+    restart_adapter
     ;;
   reset) compose exec -T postgres psql -U postgres -d ioc_enforcement_proxy -c 'TRUNCATE TABLE audit_records' ;;
   down)
     if [ "$demo" = financial ]; then
       stop_financial_path shadi
       stop_financial_path envoy
+    else
+      stop_hosted_path shadi
+      stop_hosted_path envoy
     fi
     compose --profile legacy-ce down
     ;;

@@ -116,7 +116,7 @@ demo-financial-down:
 demo-noa-config demo-noa-build demo-noa-up demo-noa-verify demo-noa-down demo-noa-cf-stop demo-noa-cf-start demo-noa-reset:
 	bash scripts/demo.sh noa $(@:demo-noa-%=%)
 demo-noa-qualify:
-	python3 demos/docker-compose/noa-trip-planner/verify.py
+	bash scripts/demo.sh noa verify
 
 .PHONY: demo-noa-a2a-up demo-noa-a2a-down demo-noa-a2a-test demo-noa-a2a-qualify demo-noa-a2a-fail-closed
 demo-noa-a2a-up:

@@ -14,11 +14,11 @@ def openssl(*args):
     subprocess.run(["openssl", *map(str, args)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
 
 
-def configure(root, mas):
-    agents, routes = AGENTS, ROUTES
-    uri_prefix = "spiffe://financial-demo/"
-    agent_ids = {name: name for name in agents}
-    upstream_port, protocol = 8082, "a2a"
+def configure(root, mas, *, agents=None, routes=None, agent_ids=None,
+              uri_prefix="spiffe://financial-demo/", upstream_port=8082, protocol="a2a"):
+    agents = AGENTS if agents is None else agents
+    routes = ROUTES if routes is None else routes
+    agent_ids = {name: name for name in agents} if agent_ids is None else agent_ids
     root.mkdir(parents=True, exist_ok=True)
     if not (root / "ca.crt").exists():
         openssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "30", "-subj", "/CN=Financial demo CA", "-keyout", root / "ca.key", "-out", root / "ca.crt")
@@ -55,5 +55,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", type=Path, default=Path("/credentials"))
     parser.add_argument("--mas-id-file", type=Path, default=Path("/demo-state/mas-id"))
+    parser.add_argument("--scenario", choices=["financial", "sre", "noa"], default="financial")
     args = parser.parse_args()
-    configure(args.root, args.mas_id_file.read_text().strip())
+    mas = args.mas_id_file.read_text().strip()
+    if args.scenario == "financial":
+        configure(args.root, mas)
+    else:
+        source, dest = ("triage", "remediation-agent") if args.scenario == "sre" else ("noa-caller", "noa-planner")
+        configure(args.root, mas, agents=[source, dest], routes=[(dest, source, dest)],
+            uri_prefix=f"spiffe://{args.scenario}-demo/", upstream_port=8080 if args.scenario == "sre" else 8081, protocol="http")

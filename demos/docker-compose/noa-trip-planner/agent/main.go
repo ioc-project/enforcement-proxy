@@ -50,7 +50,12 @@ func run(role string) error {
 				return nil, err
 			}
 			metadata, _ := hostipc.MetadataFromContext(ctx)
-			text, err := hostipc.Send(ctx, env("HOST_SOCKET", "/run/host/send.sock"), "noa-planner", string(body), metadata["traceparent"])
+			var text string
+			if env("ADAPTER", "shadi") == "envoy" {
+				text, err = hostipc.SendHTTP(ctx, env("ENVOY_URL", "https://envoy:8443/noa-planner"), env("ENVOY_CREDENTIALS", "/credentials"), string(body), metadata["traceparent"])
+			} else {
+				text, err = hostipc.Send(ctx, env("HOST_SOCKET", "/run/host/send.sock"), "noa-planner", string(body), metadata["traceparent"])
+			}
 			if err != nil {
 				return nil, err
 			}
@@ -58,14 +63,23 @@ func run(role string) error {
 		}))
 	}
 	client := &noaClient{url: env("NOA_URL", "http://noa-trip-planner:8125"), http: boundedHTTPClient(150 * time.Second)}
+	return http.ListenAndServe(":8081", adapterHandler(client, env("ADAPTER", "shadi")))
+}
+
+func adapterHandler(client *noaClient, adapter string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
 	mux.HandleFunc("GET /stats", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]any{"http_attempts": client.calls.Load()})
 	})
-	mux.HandleFunc("POST /execute", func(w http.ResponseWriter, r *http.Request) {
+	execute := func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 65536))
+		if err != nil || (adapter == "envoy" && hostipc.ValidateHTTPActivity(body, r.Header.Get("traceparent")) != nil) {
+			http.Error(w, "invalid held activity", 400)
+			return
+		}
 		var message a2a.Message
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 65536)).Decode(&message); err != nil {
+		if json.Unmarshal(body, &message) != nil || messageText(&message) == "" {
 			http.Error(w, "invalid A2A message", 400)
 			return
 		}
@@ -80,8 +94,13 @@ func run(role string) error {
 			return
 		}
 		writeJSON(w, 200, map[string]string{"response": answer})
-	})
-	return http.ListenAndServe(":8081", mux)
+	}
+	if adapter == "envoy" {
+		mux.HandleFunc("POST /", execute)
+	} else {
+		mux.HandleFunc("POST /execute", execute)
+	}
+	return mux
 }
 
 type noaExecutor struct{ client *noaClient }
@@ -206,6 +225,10 @@ func callerHandler(send sendFunc) http.Handler {
 		result, err := send(ctx, &a2a.SendMessageRequest{Message: message, Config: &a2a.SendMessageConfig{ReturnImmediately: false}})
 		if err != nil {
 			var failure *hostipc.DispatchError
+			if errors.As(err, &failure) && failure.Code == "upstream_error" {
+				writeJSON(w, 502, map[string]any{"outcome": "UPSTREAM_ERROR", "reason": "NOA upstream failed"})
+				return
+			}
 			if errors.As(err, &failure) && failure.Code == "blocked" {
 				writeJSON(w, 403, map[string]any{"outcome": "BLOCKED", "reason": "blocked by enforcement"})
 				return

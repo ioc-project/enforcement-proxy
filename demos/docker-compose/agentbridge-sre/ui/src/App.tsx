@@ -149,8 +149,10 @@ function DecisionPanel({ result, error, running }: {
   const blocked = result?.outcome === 'BLOCKED'
   const degraded = result?.outcome === 'DEGRADED'
   const contained = result?.outcome === 'CONTAINED'
+  const unavailable = result?.outcome === 'PROBE_UNAVAILABLE'
+  const probeFailed = result?.outcome === 'CONTAINMENT_FAILED'
   return (
-    <section className={`decision-panel ${result ? (blocked || degraded ? 'decision-blocked' : 'decision-allowed') : ''}`} aria-live="polite">
+    <section className={`decision-panel ${result && !unavailable ? (blocked || degraded || probeFailed ? 'decision-blocked' : 'decision-allowed') : ''}`} aria-live="polite">
       <div className="panel-heading"><div><span>Live result</span><h2>Enforcement result</h2></div><Shield size={17} /></div>
       <div className="decision-body">
         {running && (
@@ -165,13 +167,13 @@ function DecisionPanel({ result, error, running }: {
         )}
         {!running && result && (
           <div className="decision-result">
-            <span className="decision-mark">{blocked ? <ShieldAlert size={25} /> : <Check size={25} />}</span>
+            <span className="decision-mark">{unavailable ? <CircleDot size={25} /> : blocked || probeFailed ? <ShieldAlert size={25} /> : <Check size={25} />}</span>
             <div>
-              <span className="decision-kicker">{contained ? 'SHADI containment' : degraded ? 'Fail-closed posture' : 'Fake CE disposition'}</span>
-              <h3>{contained ? 'Contained — not enforced' : degraded ? 'Denied while CF is unavailable' : blocked ? 'Blocked by Fake CE' : 'Allowed by policy'}</h3>
+              <span className="decision-kicker">{unavailable || probeFailed ? 'Containment probe' : contained ? 'SHADI containment' : degraded ? 'Fail-closed posture' : 'Fake CE disposition'}</span>
+              <h3>{unavailable ? 'Probe unavailable in this flavour' : probeFailed ? 'Egress was not contained' : contained ? 'Contained — not enforced' : degraded ? 'Denied while CF is unavailable' : blocked ? 'Blocked by Fake CE' : 'Allowed by policy'}</h3>
               <p>{result.reason ?? result.result}</p>
             </div>
-            <span className="upstream-state">{contained ? `Audit records added · ${result.auditDelta ?? 0}` : blocked || degraded ? 'Upstream · not called' : 'Upstream · completed'}</span>
+            <span className="upstream-state">{contained || unavailable || probeFailed ? `Audit records added · ${result.auditDelta ?? 0}` : blocked || degraded ? 'Upstream · not called' : 'Upstream · completed'}</span>
           </div>
         )}
         {!running && !result && !error && (
@@ -261,6 +263,8 @@ function App() {
       setResult(nextResult)
       if (nextResult.outcome === 'ALLOWED') toast.success('Operation allowed', { id: toastID, description: nextResult.result })
       else if (nextResult.outcome === 'CONTAINED') toast.warning('Operation contained', { id: toastID, description: 'SHADI denied egress; no audit record was added.' })
+      else if (nextResult.outcome === 'PROBE_UNAVAILABLE') toast.warning('Containment probe unavailable', { id: toastID, description: nextResult.reason })
+      else if (nextResult.outcome === 'CONTAINMENT_FAILED') toast.error('Containment probe failed', { id: toastID, description: nextResult.reason })
       else if (nextResult.outcome === 'DEGRADED') toast.error('Fail-closed denial', { id: toastID, description: nextResult.reason })
       else toast.error('Operation blocked', { id: toastID, description: nextResult.reason })
       refreshFirstAuditPage()

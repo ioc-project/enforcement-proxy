@@ -10,6 +10,42 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class DemoComposeTest(unittest.TestCase):
+    def test_sre_and_noa_envoy_isolate_go_callers_from_destinations(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory) / "base.yaml"
+            base.write_text("services:\n" + "".join(
+                f'  {name}:\n    image: fixture\n    healthcheck:\n      test: [CMD, "true"]\n'
+                for name in ("oxp-api", "oxp-clickhouse-init", "otel-collector", "noa-trip-planner",
+                             "ioc-scale-cfn-svc", "ioc-scale-cf-mgmt-svc", "ioc-scale-cf-demo-ce")))
+            for demo, caller, receiver, ui in (
+                ("agentbridge-sre", "demo-triage-api", "demo-remediation", "demo-triage-ui"),
+                ("noa-trip-planner", "demo-noa-caller", "demo-noa-adapter", "demo-noa-ui"),
+            ):
+                with self.subTest(demo=demo):
+                    env = dict(os.environ, DEMO_PLATFORM="linux/arm64", DEMO_PROXY_ROOT=str(ROOT),
+                               DEMO_ROOT=str(ROOT / "demos/docker-compose" / demo),
+                               DEMO_SCENARIO="sre" if demo == "agentbridge-sre" else "noa",
+                               DEMO_AUDIT_DB_PASSWORD="fixture", CFN_NAME="fixture", COMPOSE_PROFILES="")
+                    result = subprocess.run(["docker", "compose", "-f", str(base),
+                        "-f", str(ROOT / "demos/shared/compose.yaml"),
+                        "-f", str(ROOT / "demos/docker-compose" / demo / "compose.yaml"),
+                        "-f", str(ROOT / "demos/shared/compose.envoy.yaml"),
+                        "-f", str(ROOT / "demos/docker-compose" / demo / "compose.envoy.yaml"),
+                        "config", "--format", "json"], env=env, text=True, capture_output=True)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    services = json.loads(result.stdout)["services"]
+                    self.assert_named_services({k: v for k, v in services.items() if v["image"] != "fixture"})
+                    self.assertFalse({"demo-verifier", "demo-credentials", "triage", "remediation-agent",
+                                      "noa-caller", "noa-planner"} & services.keys())
+                    image = "ioc-sre-agent:dev" if demo == "agentbridge-sre" else "ioc-noa-agent:dev"
+                    self.assertEqual(services[caller]["image"], image)
+                    self.assertEqual(services[receiver]["image"], image)
+                    self.assertEqual(services[caller]["environment"]["ADAPTER"], "envoy")
+                    self.assertFalse(set(services[caller]["networks"]) & set(services[receiver]["networks"]))
+                    self.assertNotIn("ports", services[receiver])
+                    self.assertTrue(set(services[caller]["networks"]) <= set(services[ui]["networks"]))
+                    self.assertEqual(services["demo-envoy"]["environment"]["ENFORCEMENT_FAILURE_POSTURE"], "fail_closed")
+
     def test_execution_mode_layout(self):
         for group in ("docker-compose", "k8s", "shared"):
             self.assertTrue((ROOT / "demos" / group / "README.md").is_file())
@@ -74,7 +110,10 @@ class DemoComposeTest(unittest.TestCase):
                         LLM_API_BASE="https://fixture", LLM_API_KEY="fixture-only", LLM_MODEL_ID="fixture")
                     command = ["docker", "compose", "-f", str(base), "-f", str(ROOT / "demos/shared/compose.yaml"),
                                "-f", str(ROOT / "demos/shared/shadi-host/compose.yaml"),
-                               "-f", str(ROOT / "demos/docker-compose" / demo / "compose.yaml"), "config", "--format", "json"]
+                               "-f", str(ROOT / "demos/docker-compose" / demo / "compose.yaml")]
+                    if demo != "financial-assistant":
+                        command += ["-f", str(ROOT / "demos/docker-compose" / demo / "compose.shadi.yaml")]
+                    command += ["config", "--format", "json"]
                     result = subprocess.run(command, env=env, text=True, capture_output=True)
                     self.assertEqual(result.returncode, 0, result.stderr)
                     services = json.loads(result.stdout)["services"]

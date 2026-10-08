@@ -3,6 +3,12 @@ services:
     container_name: ioc-scale-oxp-api
     image: ${DEMO_OXP_API_IMAGE:-oxp-api:local}
     platform: ${DEMO_OXP_API_PLATFORM:-linux/amd64}
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; r=urllib.request.urlopen('http://127.0.0.1:8000/api/v1/sessions/?limit=1',timeout=4); assert r.status == 200"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+      start_period: 30s
     depends_on:
       oxp-clickhouse-init:
         condition: service_completed_successfully

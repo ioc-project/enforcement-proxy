@@ -6,10 +6,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"strings"
 	"sync/atomic"
 	"time"
+
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/demos/hostipc"
 )
 
 type noaClient struct {
@@ -36,6 +39,8 @@ func (c *noaClient) ask(ctx context.Context, question, thread string) (string, e
 	}
 	request.Header.Set("Content-Type", "application/json")
 	c.calls.Add(1) // Independent destination-side HTTP attempts, including failures; no retries.
+	metadata, _ := hostipc.MetadataFromContext(ctx)
+	log.Printf("agent.executed agent=noa-planner traceparent=%s", metadata["traceparent"])
 	response, err := c.http.Do(request)
 	if err != nil {
 		return "", fmt.Errorf("NOA request failed: %w", err)

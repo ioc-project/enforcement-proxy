@@ -1,44 +1,4 @@
 services:
-  demo-credentials:
-    environment:
-      DEMO_HOSTS: '["noa-caller","noa-planner"]'
-      DEMO_ROUTES: '[["noa-caller","noa-planner"]]'
-  noa-caller:
-    container_name: ioc-scale-demo-noa-caller-host
-    image: ioc-demo-shadi-host:dev
-    platform: ${DEMO_PLATFORM}
-    environment:
-      DEMO_ROLE: ingress
-    volumes:
-      - ${DEMO_ROOT}/.local/credentials/noa-caller:/credentials:ro
-      - noa-ingress-socket:/run/host
-    depends_on:
-      demo-verifier:
-        condition: service_started
-    healthcheck:
-      test: [CMD, python, -c, "import os; assert os.path.exists('/run/host/send.sock')"]
-      interval: 2s
-      timeout: 2s
-      retries: 30
-  noa-planner:
-    container_name: ioc-scale-demo-noa-planner-host
-    image: ioc-demo-shadi-host:dev
-    platform: ${DEMO_PLATFORM}
-    environment:
-      DEMO_ROLE: http-executor
-      DEMO_EXECUTOR_URL: http://demo-noa-adapter:8081/execute
-    volumes:
-      - ${DEMO_ROOT}/.local/credentials/noa-planner:/credentials:ro
-    depends_on:
-      demo-verifier:
-        condition: service_started
-      demo-noa-adapter:
-        condition: service_started
-    healthcheck:
-      test: [CMD, python, -c, "import os; assert os.path.exists('/tmp/ready')"]
-      interval: 2s
-      timeout: 2s
-      retries: 30
   demo-noa-adapter:
     container_name: ioc-scale-demo-noa-adapter
     image: ioc-noa-agent:dev
@@ -68,8 +28,6 @@ services:
       - demo-state:/demo-state:ro
       - noa-ingress-socket:/run/host
     depends_on:
-      noa-caller:
-        condition: service_healthy
       oxp-api:
         condition: service_started
       otel-collector:
@@ -82,8 +40,6 @@ services:
     depends_on:
       demo-noa-caller:
         condition: service_started
-      noa-planner:
-        condition: service_healthy
       noa-trip-planner:
         condition: service_healthy
       controller:

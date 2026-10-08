@@ -1,4 +1,4 @@
-# SRE - SHADi Sender Verifier
+# SRE - SHADi and Envoy
 
 The existing SRE UI and deterministic remediation behavior remain. The trusted
 triage host authorizes before sending directly to the remediation host over
@@ -25,6 +25,9 @@ Copy `.env.example` to this directory's ignored `.env`, then:
 ```sh
 make demo-sre-up
 make demo-sre-verify
+# Switch transport, retaining the shared database volumes.
+ADAPTER=envoy make demo-sre-up
+ADAPTER=envoy make demo-sre-verify
 ```
 
 SRE UI: http://localhost:18090. Explorer: http://localhost:18091.
@@ -57,6 +60,7 @@ An unavailable CF never permits sending. It is not reported as a policy denial.
 The containment action launches a separate SHADi TCP probe. Only kernel
 EACCES/EPERM counts as containment, not DNS failure, timeout or a broken executable.
 Containment is separate from CF authorization and produces no fabricated CF record.
+The Envoy flavour keeps the same UI endpoint but reports this probe as unavailable.
 
 ## What Must Be Said Out Loud
 
@@ -80,4 +84,8 @@ See [shared evidence and limits](../../shared/README.md#sender-qualification---2
 ## Current Runtime Alignment
 
 [SHADi sender contract](../../../docs/specs/shadi-verifier.md).
-Envoy retains its separate Go/Wasm runtime and deployment commands.
+Both flavours retain the Go demo applications and the PR's UI/scenarios.
+`compose.shadi.yaml` adds direct sender/receiver hosts and the private Go verifier;
+`compose.envoy.yaml` selects HTTP over the existing Go/Wasm Envoy adapter. Its
+caller and remediation service occupy separate private networks. No SHADi or
+SLIM service is started in the Envoy flavour.

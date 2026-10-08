@@ -449,10 +449,25 @@ if "ps" in sys.argv:
         return result, calls
 
     def test_invalid_adapter_and_unsupported_demo_fail_before_docker(self):
-        for adapter, demo in (("both", "financial"), ("envoy", "sre"), ("envoy", "noa")):
+        for adapter, demo in (("both", "financial"), ("envoy", "unknown")):
             result, calls = self.launch("up", adapter, demo)
             self.assertEqual(result.returncode, 2)
             self.assertFalse(calls)
+
+    def test_hosted_envoy_launches_select_only_the_http_overlays(self):
+        for demo in ('sre', 'noa'):
+            result, calls = self.launch('config', 'envoy', demo)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            files = calls[-1]['args']
+            self.assertTrue(any(p.endswith('/shared/compose.envoy.yaml') for p in files))
+            self.assertTrue(any(p.endswith('/compose.envoy.yaml') and '/shared/' not in p for p in files))
+            self.assertFalse(any('/shadi-host/' in p or p.endswith('/compose.shadi.yaml') for p in files))
+
+    def test_up_waits_for_oxp_readiness_before_announcing_ready(self):
+        result, calls = self.launch('up', 'envoy', 'noa')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        ready = [c for c in calls if c['args'][-5:] == ['up', '-d', '--wait', '--no-deps', 'oxp-api']]
+        self.assertEqual(len(ready), 1)
 
     def test_only_selected_adapter_is_built_and_default_is_shadi(self):
         for adapter in (None, "envoy"):

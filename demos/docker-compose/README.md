@@ -1,7 +1,8 @@
 # Docker Compose demos
 
-These runnable profiles are grouped by execution mode. They currently use SLIM and
-the AgentBridge enforcement adapter. SHADI containment is profile-specific; this
+These runnable profiles are grouped by execution mode. Financial, SRE and NOA ingress
+support `ADAPTER=shadi` (default, direct SLIM) and `ADAPTER=envoy` (HTTP/mTLS).
+Internal NOA A2A retains its sender-host SLIM profile. SHADI containment is profile-specific; this
 grouping does not imply that every profile uses containment or MLS.
 
 - [SRE](agentbridge-sre/README.md)

@@ -80,6 +80,21 @@ describe('SRE enforcement console', () => {
     expect(fetchMock).toHaveBeenCalledWith('/api/actions/allow', { method: 'POST' })
   })
 
+  it('presents unavailable containment without claiming CF denied an action', async () => {
+    const previous = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      if (String(input) === '/containment/demo/egress') {
+        return new Response(JSON.stringify({ contained: false, adapter: 'envoy', reason: 'SHADi probe unavailable in Envoy' }))
+      }
+      return previous(input)
+    })
+    render(<App />)
+    await userEvent.click(screen.getByRole('button', { name: /containment/i }))
+    expect(await screen.findByText('Probe unavailable in this flavour')).toBeInTheDocument()
+    expect(screen.queryByText('Denied while CF is unavailable')).not.toBeInTheDocument()
+    expect(screen.queryByText('Allowed by policy')).not.toBeInTheDocument()
+  })
+
   it('shows real audit evidence with the upstream state', async () => {
     render(<App />)
 
