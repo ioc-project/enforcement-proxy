@@ -49,14 +49,16 @@ constrains reach but does not mediate or add to the coverage numerator.
 
 CF submissions are currently reference-only. The exact-item/content path remains unresolved with
 CF (proposed ADR 0033). The journal is best effort, not guaranteed complete durable evidence.
-MLS termination gives the enforcement domain plaintext access and still needs its security review.
+MLS termination gives the enforcement domain plaintext access. ADR 0039 accepts that trade on the
+owner's review (no independent review), with guarantees that still need release verification.
 
 ## Ideal Customer Profile (ICP)
 
 Platform/SRE owners of enterprise MAS on Kubernetes are the primary users; governance/security
 teams consume enforcement evidence and operate CEs. Developers seeking cooperative in-process
-adoption are a secondary audience served by the unscheduled SDK target. A named design-partner
-validation engagement remains open (`-are`, `-40p`); do not claim one from the purpose-built demo.
+adoption are a secondary audience served by the unscheduled SDK target. Under ADR 0040 the NOA
+owners are the internal design partner, cited as a use case but not measured. No external partner
+validation is claimed, and NOA, a modified white-box sample, does not show third-party compatibility.
 
 ## Goals
 
@@ -71,7 +73,7 @@ validation engagement remains open (`-are`, `-40p`); do not claim one from the p
 
 | Metric | Definition and target | Scope / status |
 |---|---|---|
-| Mediation coverage | 100% of independently enumerated supported/configured test items enter mediation; report decision failures separately | December reference MAS: AgentBridge A2A/MCP and Envoy HTTP, reported per flavor/protocol; excludes supervisor, groups/hosted mode, opaque HTTPS and unmatched routes |
+| Mediation coverage | 100% of independently enumerated supported/configured test items enter mediation; report decision failures separately | Measured at MAS-Lab (ADR 0040): SRE scenario for AgentBridge A2A; MCP and Envoy HTTP item sets owed by M8; reported per flavor/protocol; excludes supervisor, groups/hosted mode, opaque HTTPS and unmatched routes |
 | Disposition fidelity | 100% of supported returned allow/block dispositions applied correctly; zero upstream calls for denied items | Independently instrument upstream; audit alone is insufficient |
 | Added latency | Measure p50/p95/p99 incremental end-to-end latency against the same unmediated path | Numeric target awaits Area/CF agreement (`-j5d`, `-2my.6`); 2s timeout is not the SLO |
 | Evidence completeness in acceptance runs | Expected final records queryable, no duplicates, zero observed drops for the controlled run | Release validation, not a crash-durability guarantee |
@@ -79,7 +81,8 @@ validation engagement remains open (`-are`, `-40p`); do not claim one from the p
 | Enforcing-tier consumers | At least one production CE, target CASA or Detective Investigations, exercising block | December target; deterministic fixture does not satisfy it |
 
 Baselines must be measured on the named environment and revision; the old universal “0, no
-implementation” baseline is obsolete. Venue, partner tie and final KPI sign-off remain open.
+implementation” baseline is obsolete. ADR 0040 fixes the venue (MAS-Lab), the partner tie and each
+KPI's measurement inside the scenario. Numeric targets and Area sign-off remain open (`-j5d`).
 
 ### Retired targets
 
@@ -93,7 +96,8 @@ manifests now satisfy the deployment requirement. No historical commitment is si
 The proxy can deny or delay every configured interaction. Fail-closed CF failure can reduce
 availability; fail-open must be explicit and auditable. Audit capture can contain sensitive data,
 so bounds/redaction and access control matter. Evidence loss and uncovered routes limit claims.
-MLS termination changes the confidentiality boundary and needs deployment-specific review.
+MLS termination changes the confidentiality boundary. ADR 0039 states the guarantees the enforcement
+domain must hold, and each deployment still decides whether it accepts the trade.
 
 ## Optionality
 

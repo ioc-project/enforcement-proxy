@@ -112,8 +112,9 @@ requires uncovered legs to be named **in the narrative, not a footnote**.
 4. **Contained is not enforced.** Beat 4 produces no disposition and no record, by design
    ([decision 0022](../decisions/0022-an-optional-containment-layer-beside-the-agentbridge.md)).
 5. **MLS is terminated at the enforcement domain.** Confidentiality becomes end-to-end between each
-   agent and the enforcement domain, not between agents. `-02j.4` was closed without the required
-   security review, so no sign-off may be claimed.
+   agent and the enforcement domain, not between agents. ADR 0039 accepts this on the design owner's
+   review, without independent security review; say both. Runs in compatibility mode have a
+   caller-claimed A2A source identity, and that must be said too.
 6. **Steering is by repointing the caller.** The controller-routes-a-governed-name form — which the
    charter's *"deployment change, no application change"* claim rests on — is an open `-8gt`
    question. Do not imply we have it.
@@ -155,7 +156,7 @@ Stated here so it is not discovered during questions.
 | The `extra` key registry | `-2my.7` | **Closed** — [`../specs/enforcement-contract.md`](../specs/enforcement-contract.md) |
 | Go binding toolchain proven | `-02j.1` | **Spiked 2026-09-15** — builds and links on darwin/arm64 |
 | SLIMRPC relay built | `-02j.1` | Runtime merged in main; live release proof outstanding |
-| MLS termination security review | `-02j.4` | Bead closed without sign-off — obligation 5 remains unsatisfied |
+| MLS termination security review | `-02j.4` | Owner-accepted by [decision 0039](../decisions/0039-the-agentbridge-terminates-mls-at-the-enforcement-domain.md), no independent review; guarantees not yet verified |
 | A Cognition Engine returning the decision | `-58t.3` | Deterministic external CE in the reference harness; semantic CE/input pending |
 | AuditRecord v1 | `-06w.1` | Schema/store/BFF implemented; remaining parity/acceptance tracked |
-| Venue, design-partner tie, KPI definitions | `-are` | **Open** — 0032 answers only the scenario third |
+| Venue, design-partner tie, KPI definitions | `-are`, `-40p` | **Decided** by [decision 0040](../decisions/0040-mas-lab-is-the-validation-venue.md): MAS-Lab, NOA (internal) cited not measured, KPIs on this scenario; no MAS-Lab run yet |

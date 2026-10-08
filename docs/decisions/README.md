@@ -11,8 +11,9 @@ Regenerate this index with `python3 scripts/generate_docs.py`.
 
 Read 0012/0015 for ownership, 0021/0030 for components/language, 0029 for best-effort journal
 delivery, 0031 for metadata and 0034 for demo claims. 0033 remains proposed. Accepted 0035 amends
-0016/0023 to a two-flavor December commitment; 0024 still defers tracing. Read the charter for
-current KPI/coverage scope. 0027/0028 are historical.
+0016/0023 to a two-flavor December commitment; 0024 still defers tracing. 0039 owns the MLS
+trust boundary and 0040 the KPI venue. Read the charter for current KPI/coverage scope. 0027/0028
+are historical.
 
 ## Index
 
@@ -56,6 +57,8 @@ current KPI/coverage scope. 0027/0028 are historical.
 | [0036 — CFN enforcement contract evolution](0036-cfn-enforcement-contract-v1.md) | Accepted |
 | [0037 — Istio is the first automatic Kubernetes injection substrate](0037-istio-is-the-first-automatic-kubernetes-injection-substrate.md) | Accepted |
 | [0038 — Black-box activity publication at the Envoy/Kubernetes boundary](0038-black-box-activity-publication-at-the-mediation-boundary.md) | Proposed |
+| [0039 — The AgentBridge terminates MLS at the enforcement domain](0039-the-agentbridge-terminates-mls-at-the-enforcement-domain.md) | Accepted |
+| [0040 — MAS-Lab is the validation venue, and NOA is the design-partner use case](0040-mas-lab-is-the-validation-venue.md) | Accepted |
 
 ## Superseded
 

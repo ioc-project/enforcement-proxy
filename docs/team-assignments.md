@@ -54,7 +54,7 @@ No named advisors are recorded in this repository.
 |---|---|---|
 | CF contract and runtime | Jean/Rafael | Published API consumed; content/item/deadline agreement still open |
 | AGNTCY SLIM/SHADI | Corentin; Jean as architecture sponsor | Engagement/validation tracked by `-8gt`; do not infer external confirmation from local investigation |
-| Design partner / demo venue | Jean | Named partner and venue remain unresolved (`-are`, `-40p`) |
+| Design partner / demo venue | Jean | ADR 0040: MAS-Lab venue and NOA owners as internal design partner, both reported 2026-10-08; named counterparts not yet recorded |
 
 ## Peer T3s in the Area
 
@@ -65,7 +65,7 @@ No named advisors are recorded in this repository.
 | CASA / Detective Investigations | Target enforcement consumers through CF |
 | Security Detections | Analytics relationship |
 | OXP | Area peer, no direct proxy contract |
-| MAS-Lab / Mycelium | Candidate validation environments |
+| MAS-Lab | KPI validation venue (ADR 0040); Mycelium has no December role |
 
 See [dependencies](dependencies.md) for project edges, and generated [actions](actions.md) for
 current work. Superseded responsibilities remain in git/ADR history rather than competing prose.

@@ -20,7 +20,7 @@ flowchart LR
     L9[L9: semantic schemas] --> EP
     EP --> CE[Enforcing-tier consumers]
     SHADI[SHADI: optional containment] -.-> EP
-    LAB[MAS-Lab / Mycelium: venue undecided] -.-> EP
+    LAB[MAS-Lab: KPI validation venue] -.-> EP
 ```
 
 Arrows point from provider to dependent. CF is the only fabric counterparty; SLIM is a mediated
@@ -36,7 +36,7 @@ transport dependency. The proxy owns a separate internal audit API. No direct OX
 | P4 | Proxy → CASA enforcement | Jean | Production CE integration is a December target; Fake CE proves plumbing only |
 | P5 | Proxy → Detective Investigations enforcement | Jean | Target consumer; no new integration proof recorded |
 | P6 | Security Detections ↔ proxy | Rafael | Analytics relationship; not gated on mediation |
-| P7 | MAS-Lab/Mycelium ↔ proxy | Jean | Venue and design-partner tie remain open (`-are`, `-40p`) |
+| P7 | MAS-Lab ↔ proxy | Jean | KPI venue under ADR 0040; engagement and hosting capacity reported by the owner on 2026-10-08, no run there yet; Mycelium has no December role |
 | P8 | Proxy → Area → IoC | Jean | Organizational alignment, ADR 0005 |
 | P9 | AGNTCY SLIM → AgentBridge | Corentin (Jean: architecture sponsor) | Go runtime, image build and Compose profile are in main; live CF/SLIM, MLS and steering/ACL validation remain |
 | P10 | SHADI → optional containment | Corentin (Jean: architecture sponsor) | Optional for relay; the SRE demo starts a separately labelled containment runner; no added enforcement coverage |

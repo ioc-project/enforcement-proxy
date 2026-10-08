@@ -116,7 +116,8 @@ signals may enrich future correlation; they do not apply dispositions.
 
 The lead target is a Go relay terminating sessions on each side using SLIM bindings. With MLS,
 the enforcement domain sees plaintext; confidentiality is between each agent and that domain.
-The MLS security sign-off remains absent (`-02j.4` was closed without one). The demo uses caller repointing. Subscription ACLs,
+ADR 0039 accepts the MLS trade on the owner's review, without independent review; its enforcement-domain
+guarantees still need release verification. The demo uses caller repointing. Subscription ACLs,
 transparent name steering and bypass resistance need version-specific validation (`-t5u`, `-8gt`).
 The recorded September SLIM investigation is historical evidence, not a claim about latest upstream.
 Point-to-point A2A is the first integration profile. The separate [MCP adapter](specs/mcp-mediation.md)
@@ -163,7 +164,7 @@ Unscheduled cooperative target. It is not a current quickstart and supplies no b
 | Position | Main implementation | Current claim | Remaining proof |
 |---|---|---|---|
 | Envoy | Yes | Configured visible HTTP; allow/block and journal | Production CF/CE qualification, Kubernetes adoption |
-| AgentBridge | Yes, bounded profiles | A2A/SLIMRPC and native MCP/SLIM tools | Live release evidence, network MLS, security review |
+| AgentBridge | Yes, bounded profiles | A2A/SLIMRPC and native MCP/SLIM tools | Live release evidence, network MLS, ADR 0039 guarantee verification |
 | Supervisor | No | Accepted design | Redirect, block form, privilege/threat model |
 | Cilium / SDK | No | Deferred targets | Design and implementation |
 | eBPF | No adapter | Possible supporting signal | No enforcement claim |
@@ -229,7 +230,7 @@ remain historical. Factual corrections are dated; substantive reversals get a ne
 
 ## Technical risks and blockers
 
-The content/identity path to CF, MLS review, production identity qualification, latency budget and
+The content/identity path to CF, ADR 0039 guarantee verification, production identity qualification, latency budget and
 transport-specific coverage need resolution or evidence. Audit delivery follows the accepted
 bounded best-effort operational profile in ADR 0029; deployments that require crash-durable evidence
 need a separate durable-outbox decision. These do not prevent coding against the published CF

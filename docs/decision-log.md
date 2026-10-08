@@ -47,6 +47,8 @@ This is local exported work state, not live remote state or runtime verification
 | [0036 — CFN enforcement contract evolution](decisions/0036-cfn-enforcement-contract-v1.md) | Accepted |
 | [0037 — Istio is the first automatic Kubernetes injection substrate](decisions/0037-istio-is-the-first-automatic-kubernetes-injection-substrate.md) | Accepted |
 | [0038 — Black-box activity publication at the Envoy/Kubernetes boundary](decisions/0038-black-box-activity-publication-at-the-mediation-boundary.md) | Proposed |
+| [0039 — The AgentBridge terminates MLS at the enforcement domain](decisions/0039-the-agentbridge-terminates-mls-at-the-enforcement-domain.md) | Accepted |
+| [0040 — MAS-Lab is the validation venue, and NOA is the design-partner use case](decisions/0040-mas-lab-is-the-validation-venue.md) | Accepted |
 
 ## Pending Work
 
