@@ -11,6 +11,14 @@ discriminator and SLIM addressing called for in this ADR's consequences actually
 registered keys in the published contract's `extra` map, not as typed fields. The mediation
 argument, the coverage boundary and the December bar are unchanged.
 
+**Security position amendment — 2026-10-08:** [0039](0039-the-agentbridge-terminates-mls-at-the-enforcement-domain.md)
+accepts the confidentiality trade in the first consequence below as the December security position,
+on an owner self-review with no independent review, and states the guarantees the enforcement domain
+must hold. It also records that the justification has moved again: since
+[0036](0036-cfn-enforcement-contract-v1.md) the case for plaintext rests on explicit denial,
+held-request integrity and authenticated source, not on ingestion or `modify`/`inject`. The
+rejection of disabling MLS on governed sessions stands. The mediation argument is unchanged.
+
 > **Historical implementation-count clarification — 2026-09-17:** References below to six
 > contract implementations or sixfold rework describe the original risk, not the current design
 > or a count of shipped adapters. ADRs 0021/0030 require one shared Go mediation core. The

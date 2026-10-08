@@ -52,9 +52,13 @@ The controlled MCP gate uses one SLIM routing node for the caller, AgentBridge a
 Its mediated allow/block/CF-failure paths pass with distinct logical identities and credentials.
 It proves relay behavior, not network isolation or the upstream SLIM subscription-ACL claim.
 
-MLS termination exposes plaintext to the enforcement domain. `-02j.4` tracked the security review
-of that trust boundary, session identity and key lifecycle. The bead was closed on owner instruction
-without a review or sign-off, so the release obligation remains unsatisfied.
+MLS termination exposes plaintext to the enforcement domain. [ADR 0039](../decisions/0039-the-agentbridge-terminates-mls-at-the-enforcement-domain.md)
+accepts that trust boundary on the design owner's review, without independent review, and lists the
+guarantees (G1–G8) a deployment must hold: endpoint-only participation, MLS on both legs in the
+supported configuration, no silent downgrade, bounded plaintext reach, credential custody,
+session-derived source identity, the audit store inside the trust boundary, and disclosure. Several
+are unverified. A2A over SLIMRPC always opens MLS sessions, so the A2A compatibility listener still
+terminates MLS while verifying neither MLS nor the source.
 
 ## The optional containment layer
 
@@ -104,7 +108,7 @@ bypasses native source checks.
 
 ## Open
 
-Live integration proof, authenticated subject/target binding, MLS review, cancellation and resource
+Live integration proof, authenticated subject/target binding, ADR 0039 guarantee verification, cancellation and resource
 ownership, bounds, content/item input to CF, MCP qualification beyond its tested profile and admission/steering validation.
 `-02j.11` tracks separating the local A2A compatibility listener from the MCP MLS-policy switch;
 until then, `SLIM_REQUIRE_MLS=false` has protocol-dependent behavior and is demo/test-only.
