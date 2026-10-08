@@ -23,6 +23,9 @@ The replacement AgentBridge flavor is in `crates/ioc-shadi-verifier`,
 upstream SHADi and shares the existing Go core, journal and controller with Envoy.
 See the [sender contract](docs/specs/shadi-verifier.md) and
 [Financial demo](demos/shadi/financial-assistant/README.md).
+Use `ADAPTER=shadi make demo-financial-up` or `ADAPTER=envoy make demo-financial-up`
+to showcase the same Financial Assistant with either adapter. Switching retains
+the shared backend and audit history; repeat the selection for `demo-financial-verify`.
 The old Go relay was removed after [real CF/OXP demo qualification](demos/shared/README.md).
 Trusted sender hosts run separately from the generic authorization API profile.
 Supervisor, operator/injection, Cilium and SDK remain targets. No proxy emits content

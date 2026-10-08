@@ -10,6 +10,39 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class DemoComposeTest(unittest.TestCase):
+    def test_envoy_financial_has_no_shadi_or_slim_dependencies(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory) / "base.yaml"
+            base.write_text("services:\n" + "".join(
+                f'  {name}:\n    image: fixture\n    healthcheck:\n      test: [CMD, "true"]\n'
+                for name in ("oxp-api", "oxp-clickhouse-init", "otel-collector",
+                             "ioc-scale-cfn-svc", "ioc-scale-cf-mgmt-svc", "ioc-scale-cf-demo-ce")))
+            env = dict(os.environ, DEMO_PLATFORM="linux/arm64",
+                       DEMO_ROOT=str(ROOT / "demos/shadi/financial-assistant"),
+                       DEMO_AUDIT_DB_PASSWORD="fixture", CFN_NAME="fixture",
+                       LLM_API_BASE="https://fixture", LLM_API_KEY="fixture",
+                       LLM_MODEL_ID="fixture", COMPOSE_PROFILES="")
+            command = ["docker", "compose", "-f", str(base),
+                       "-f", str(ROOT / "demos/shared/compose.yaml"),
+                       "-f", str(ROOT / "demos/shadi/financial-assistant/compose.envoy.yaml"),
+                       "config", "--format", "json"]
+            result = subprocess.run(command, env=env, text=True, capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            services = json.loads(result.stdout)["services"]
+            self.assertTrue({"envoy", "sidecar-init", "traceparent-init", "envoy-credentials"} <= services.keys())
+            self.assertFalse({"demo-verifier", "demo-credentials", "financial-ui"} & services.keys())
+            for service in services.values():
+                self.assertNotIn("shadi", service["image"])
+                self.assertNotIn("slim", service["image"])
+                self.assertTrue(set(service.get("depends_on", {})) <= services.keys())
+            for name in ("financial-a2a-adapter", "loan-advisor", "credit-bureau-agent", "fraud-agent"):
+                self.assertEqual(services[name]["image"], "ioc-financial-http-agent:dev")
+                self.assertNotIn("ports", services[name])
+                self.assertNotIn("SLIM_URL", services[name]["environment"])
+            self.assertNotIn("LLM_API_KEY", services["financial-a2a-adapter"]["environment"])
+            self.assertEqual(services["envoy"]["environment"]["ENFORCEMENT_FAILURE_POSTURE"], "fail_closed")
+            self.assertEqual(services["envoy"]["environment"]["AUDIT_JOURNAL_ADDRESS"], "controller:8081")
+
     def test_direct_hosts_share_core_and_never_mount_other_identities(self):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory) / "base.yaml"
@@ -25,7 +58,8 @@ class DemoComposeTest(unittest.TestCase):
                     env = dict(os.environ, DEMO_PLATFORM="linux/arm64", DEMO_ROOT=str(ROOT / "demos/shadi" / demo),
                         DEMO_AUDIT_DB_PASSWORD="fixture-only", CFN_NAME="fixture", COMPOSE_PROFILES="",
                         LLM_API_BASE="https://fixture", LLM_API_KEY="fixture-only", LLM_MODEL_ID="fixture")
-                    command = ["docker", "compose", "-f", str(base), "-f", str(ROOT / "demos/shared/shadi-host/compose.yaml"),
+                    command = ["docker", "compose", "-f", str(base), "-f", str(ROOT / "demos/shared/compose.yaml"),
+                               "-f", str(ROOT / "demos/shared/shadi-host/compose.yaml"),
                                "-f", str(ROOT / "demos/shadi" / demo / "compose.yaml"), "config", "--format", "json"]
                     result = subprocess.run(command, env=env, text=True, capture_output=True)
                     self.assertEqual(result.returncode, 0, result.stderr)

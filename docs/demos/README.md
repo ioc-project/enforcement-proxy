@@ -25,16 +25,18 @@ the deliverable rather than presenter discretion, and a scenario without them is
 
 - [SRE A2A/SLIM](../../demos/shadi/agentbridge-sre/README.md): deterministic allow/block
   scenarios and an explicitly separate optional containment probe.
-- [Financial Assistant](../../demos/shadi/financial-assistant/README.md): HTTP-to-A2A/SLIM
-  adapter and LLM-backed workers; destination-label fixture decisions.
+- [Financial Assistant](../../demos/shadi/financial-assistant/README.md):
+  `ADAPTER=shadi|envoy` selects sender-authorized SLIM hosts or HTTP A2A through
+  Envoy, with the same UI, LLM-backed business logic and real CF/OXP fixture.
 - [NOA ingress](../../demos/shadi/noa-trip-planner/README.md): real deployment NOA;
   caller-owned OTel proposal, CFN/Fake CE/OXP allow/block and database correlation.
 - [NOA internal A2A](../../demos/shadi/noa-a2a/README.md): real sample moderator and schedule
   specialist, application-owned OTel proposal, scoped content fixture, live and
   deterministic allow/block and isolated fail-closed checks. Local tools and
   non-MLS compatibility are explicit limits; AgentBridge black-box is not included.
-The governed A2A paths use direct trusted SHADi hosts and sender authorization,
-sharing the journal/BFF. The native MCP relay is retired; functional demo MCP/LLM
+The default governed A2A paths use direct trusted SHADi hosts and sender authorization;
+Financial's Envoy option uses authenticated HTTP routes. Both share the journal/BFF.
+The native MCP relay is retired; functional demo MCP/LLM
 legs are not governed. NOA's unrelated sample participants retain their own SLIM node.
 See the [2026-10-08 live CF/OXP evidence](../../demos/shared/README.md), which is
 separate from unit tests and does not establish production semantic CE qualification.

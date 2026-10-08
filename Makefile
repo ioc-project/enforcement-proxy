@@ -10,7 +10,10 @@ KUBERNETES_SIDECAR_SPEC ?= deployments/helm/ioc-enforcement-proxy/examples/sidec
 .PHONY: build test proto-generate proto-lint docker-build-backend sidecar-build docs-beads-check enforcement-proxy-runtime-up enforcement-proxy-runtime-down enforcement-proxy-runtime-config cf-stack-up cf-stack-down demo-sre-config demo-sre-build demo-sre-up demo-sre-verify demo-sre-cf-stop demo-sre-cf-start demo-sre-reset demo-sre-down demo-financial-config demo-financial-build demo-financial-up demo-financial-verify demo-financial-down
 .PHONY: frontend-build frontend-test frontend-image
 .PHONY: frontend-generate shadi-tools shadi-test shadi-verifier-image
-.PHONY: shadi-integration demo-financial-request
+.PHONY: shadi-integration demo-financial-request demo-financial-http-test
+
+demo-financial-http-test:
+	docker build --target test -f demos/shadi/financial-assistant/app/Dockerfile .
 
 shadi-integration:
 	python3 scripts/integration/shadi_verifier_e2e.py
@@ -162,7 +165,7 @@ demo-test:
 	cd demos/shadi/agentbridge-sre/agent && go test ./...
 	cd demos/shadi/noa-trip-planner/agent && go test ./...
 	cd demos/shadi/financial-assistant/adapter && go test ./...
-	cd demos/shadi/financial-assistant && PYTHONPATH=app python3 -m unittest discover -s app/tests
+	$(MAKE) demo-financial-http-test
 	cd demos/shadi/agentbridge-sre/ui && npm test && npm run build && npm run lint
 	cd demos/shadi/noa-trip-planner/ui && npm test && npm run build && npm run lint
 	cd demos/shadi/financial-assistant/app/chat-ui && npm test && npm run build && npm run lint

@@ -115,6 +115,8 @@ jobs:
           git config --global url."https://x-access-token:${CFN_TOKEN}@github.com/".insteadOf "https://github.com/"
       - name: Run tests
         run: make test
+      - name: Test Financial HTTP A2A runtime
+        run: make demo-financial-http-test
       - name: Remove CFN module credentials
         if: always()
         run: rm -f "$GIT_CONFIG_GLOBAL"

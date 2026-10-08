@@ -5,10 +5,11 @@ import types
 import unittest
 
 
-sys.modules.setdefault(
-    "httpx",
-    types.SimpleNamespace(AsyncClient=object),
-)
+try:
+    import httpx
+except ImportError:
+    # Core-only tests can run without third-party dependencies.
+    sys.modules["httpx"] = types.SimpleNamespace(AsyncClient=object)
 from app import core  # noqa: E402
 
 try:

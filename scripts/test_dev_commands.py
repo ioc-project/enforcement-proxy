@@ -376,7 +376,7 @@ class DevCommandsTest(unittest.TestCase):
         self.assertIn('docker build --platform "$demo_platform"', script)
         for compose in (sre_compose, financial_compose):
             self.assertIn("platform: ${DEMO_PLATFORM}", compose)
-        common = (root / "demos/shared/shadi-host/compose.yaml").read_text()
+        common = (root / "demos/shared/compose.yaml").read_text()
         self.assertIn("oxp-clickhouse-init:\n        condition: service_completed_successfully", common)
         self.assertRegex(common, r"postgres:\n(?:    [^\n]+\n){0,3}    platform: \$\{DEMO_PLATFORM\}")
 
@@ -409,6 +409,99 @@ class DevCommandsTest(unittest.TestCase):
             self.assertNotIn("github.com/agntcy/slim", module)
         for dockerfile in (adapter_dockerfile, agentbridge_dockerfile):
             self.assertNotIn("slim-bindings-setup", dockerfile)
+
+
+class FinancialAdapterTest(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(__file__).parents[1]
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        path = Path(self.tmp.name)
+        (path / ".env").write_text("")
+        (path / "demo.env").write_text("DEMO_PLATFORM=linux/arm64\n")
+        (path / "docker-compose.yml").write_text("services: {}\n")
+        self.log = path / "calls.jsonl"
+        docker = path / "docker"
+        docker.write_text('''#!/usr/bin/env python3
+import json, os, sys
+with open(os.environ["DOCKER_CALL_LOG"], "a") as f:
+    f.write(json.dumps({"args": sys.argv[1:], "profiles": os.environ.get("COMPOSE_PROFILES")})+"\\n")
+if "ps" in sys.argv:
+    print(os.environ.get("EXISTING_SERVICES", ""))
+    sys.exit(int(os.environ.get("PS_EXIT", "0")))
+''')
+        docker.chmod(0o755)
+        self.env = dict(os.environ, PATH=str(path)+os.pathsep+os.environ["PATH"],
+                        DEMO_CFN_DEPLOYMENT_ROOT=str(path), DEMO_CFN_SOURCE_ROOT=str(path),
+                        DEMO_ENV_FILE=str(path / "demo.env"), DOCKER_CALL_LOG=str(self.log),
+                        GITHUB_TOKEN="fixture-token", COMPOSE_PROFILES="*")
+        for key in ("ADAPTER", "COMPOSE_ADAPTER", "DEMO_COMPOSE_OVERRIDE", "EXISTING_SERVICES", "PS_EXIT"):
+            self.env.pop(key, None)
+
+    def launch(self, action, adapter=None, demo="financial"):
+        self.log.unlink(missing_ok=True)
+        env = self.env.copy()
+        if adapter is not None:
+            env["ADAPTER"] = adapter
+        result = subprocess.run(["bash", str(self.root / "scripts/demo.sh"), demo, action],
+                                env=env, capture_output=True, text=True)
+        calls = [json.loads(line) for line in self.log.read_text().splitlines()] if self.log.exists() else []
+        return result, calls
+
+    def test_invalid_adapter_and_unsupported_demo_fail_before_docker(self):
+        for adapter, demo in (("both", "financial"), ("envoy", "sre"), ("envoy", "noa")):
+            result, calls = self.launch("up", adapter, demo)
+            self.assertEqual(result.returncode, 2)
+            self.assertFalse(calls)
+
+    def test_only_selected_adapter_is_built_and_default_is_shadi(self):
+        for adapter in (None, "envoy"):
+            result, calls = self.launch("build", adapter)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            builds = "\n".join(" ".join(c["args"]) for c in calls)
+            self.assertIn("runtime-controller", builds)
+            self.assertIn("enforcement-proxy-frontend", builds)
+            if adapter == "envoy":
+                self.assertIn("runtime-sidecar", builds)
+                self.assertIn("traceparent-wasm", builds)
+                self.assertNotIn("Dockerfile.ioc-shadi-verifier", builds)
+                self.assertNotIn("shared/shadi-host/Dockerfile", builds)
+            else:
+                self.assertIn("Dockerfile.ioc-shadi-verifier", builds)
+                self.assertNotIn("runtime-sidecar", builds)
+
+    def test_switch_removes_only_financial_path_preserving_shared_services_and_data(self):
+        shared = {"controller", "postgres", "demo-fake-ce", "ioc-scale-cfn-svc", "unrelated"}
+        common = {"loan-advisor", "credit-bureau-agent", "fraud-agent", "financial-a2a-adapter", "demo-chat-ui"}
+        for adapter, previous in (("envoy", {"financial-ui", "demo-verifier", "demo-credentials"}),
+                                  ("shadi", {"envoy", "sidecar-init", "traceparent-init", "envoy-credentials"})):
+            self.env["EXISTING_SERVICES"] = "\n".join(shared | common | previous)
+            result, calls = self.launch("up", adapter)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            removed = {c["args"][-1] for c in calls if "rm" in c["args"]}
+            self.assertEqual(removed, common | previous)
+            for call in calls:
+                self.assertNotIn("--volumes", call["args"])
+                self.assertNotIn("--remove-orphans", call["args"])
+                if call["args"][0] == "compose":
+                    self.assertEqual(call["profiles"], "")
+            last_remove = max(i for i, c in enumerate(calls) if "rm" in c["args"])
+            first_start = min(i for i, c in enumerate(calls) if "up" in c["args"])
+            self.assertLess(last_remove, first_start)
+
+    def test_failed_inventory_never_starts_or_removes_services(self):
+        self.env["PS_EXIT"] = "1"
+        result, calls = self.launch("up", "envoy")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(any("up" in c["args"] or "rm" in c["args"] for c in calls))
+
+    def test_down_cleans_both_known_adapter_paths_without_deleting_volumes(self):
+        self.env["EXISTING_SERVICES"] = "envoy\nfinancial-ui\ncontroller\n"
+        result, calls = self.launch("down")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual({c["args"][-1] for c in calls if "rm" in c["args"]}, {"envoy", "financial-ui"})
+        self.assertEqual(calls[-1]["args"][-1], "down")
+        self.assertTrue(all("--volumes" not in c["args"] for c in calls))
 
 
 class RuntimeFlavorTest(unittest.TestCase):

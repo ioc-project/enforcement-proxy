@@ -49,6 +49,13 @@ This local packaging rule is not an architectural prohibition on distinct adapte
 different traffic paths. The [single-application requirement](enforcement-rules.md#correctness-requirements)
 still applies to each logical mediation; composing both on the same path needs explicit ownership.
 
+The [Financial demo](../../demos/shadi/financial-assistant/README.md) has its own
+`ADAPTER=shadi|envoy` selector, defaulting to SHADi. Unlike the standalone runtime,
+its launcher replaces the previous Financial workload path on `up`, retaining
+the shared CF/OXP/controller/database/Explorer and stored audit history. SHADi
+uses sandboxed SLIM hosts; Envoy uses ordinary HTTP A2A agents and authenticated
+routes. These are alternative paths, not filters stacked on the same request.
+
 ## How the proxy gets in-path
 
 See [architecture](../architecture.md#how-the-proxy-gets-in-path). Production Kubernetes injection

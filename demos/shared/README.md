@@ -11,12 +11,13 @@ The reusable authorization backend neither publishes content nor queries OXP.
   activity context returns a `MISSING_CONTEXT` denial. The legacy trace-armed fixture is
   retained only when OXP is not configured; it is not used by the overlays.
 - `bootstrap`: creates/reuses the demo MAS and associates the fixture.
-- `shadi-host`: sender/receiver demo roles using the reusable trusted host crates,
-  credential setup and common CF/controller/Explorer Compose services. A2A travels
+- `compose.yaml`: common CF/OXP/controller/PostgreSQL/Explorer services, shared by both adapters.
+- `shadi-host`: sender/receiver demo roles using the reusable trusted host crates
+  and SHADi-specific credential/verifier Compose services. A2A travels
   directly between hosts; there is no intermediary enforcement node.
 - `hostipc`: bounded private-socket client for demo ingress adapters.
 - `qualify_sender.py`: opt-in Financial/SRE allow/block/outage qualification using
-  real CF/OXP, linked audit records and independent protected-execution logs.
+  real CF/OXP, linked sender records or Envoy final records, and independent execution logs.
 - `slim/server-config.yaml`: routing for ungoverned NOA participants only.
 
 The fixture consumes the same published CFN module as the backend and logs both
