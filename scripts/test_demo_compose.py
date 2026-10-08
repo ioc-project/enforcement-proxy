@@ -15,7 +15,7 @@ class DemoComposeTest(unittest.TestCase):
             base = Path(directory) / "base.yaml"
             base.write_text("services:\n" + "".join(
                 f'  {name}:\n    image: fixture\n    healthcheck:\n      test: [CMD, "true"]\n'
-                for name in ("oxp-api", "otel-collector", "noa-trip-planner", "ioc-scale-cfn-svc", "ioc-scale-cf-mgmt-svc", "ioc-scale-cf-demo-ce")))
+                for name in ("oxp-api", "oxp-clickhouse-init", "otel-collector", "noa-trip-planner", "ioc-scale-cfn-svc", "ioc-scale-cf-mgmt-svc", "ioc-scale-cf-demo-ce")))
             for demo, hosts, route_count in (
                 ("agentbridge-sre", ["triage", "remediation-agent"], 1),
                 ("financial-assistant", ["financial-ui", "loan-advisor", "credit-bureau-agent", "fraud-agent"], 3),
@@ -54,6 +54,7 @@ class DemoComposeTest(unittest.TestCase):
                     self.assertEqual(services["controller"]["image"], "ioc-enforcement-proxy-controller:dev")
                     self.assertEqual(services["enforcement-explorer-ui"]["environment"]["PUBLIC_API_BASE_URL"], "http://127.0.0.1:18082")
                     self.assertEqual(services["oxp-api"]["environment"]["CLICKHOUSE_DATABASE"], "default")
+                    self.assertEqual(services["oxp-api"]["depends_on"]["oxp-clickhouse-init"]["condition"], "service_completed_successfully")
                     self.assertEqual(services["demo-fake-ce"]["environment"]["OXP_API_URL"], "http://oxp-api:8000")
 
 
