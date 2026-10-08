@@ -115,14 +115,20 @@ class DevCommandsTest(unittest.TestCase):
         self.assertIn("DB_PASSWORD=", sample)
         self.assertIn("GITHUB_TOKEN=", sample)
 
-    def test_agentbridge_runtime_defaults_to_mls(self):
+    def test_agentbridge_runtime_requires_operator_owned_mtls_configuration(self):
         root = Path(__file__).parents[1]
         runtime = root / "deployments" / "compose" / "enforcement-proxy-runtime"
         compose = (runtime / "compose.yaml").read_text(encoding="utf-8")
         sample = (runtime / "integration.env.sample").read_text(encoding="utf-8")
 
-        self.assertIn("SLIM_REQUIRE_MLS: ${SLIM_REQUIRE_MLS:-true}", compose)
-        self.assertIn("SLIM_REQUIRE_MLS=true", sample)
+        self.assertIn("Dockerfile.ioc-shadi-verifier", compose)
+        self.assertIn("SHADI_VERIFIER_TLS_CA_FILE:", compose)
+        self.assertIn("SHADI_VERIFIER_TLS_CERT_FILE:", compose)
+        self.assertIn("SHADI_VERIFIER_TLS_KEY_FILE:", compose)
+        self.assertIn("create_host_path: false", compose)
+        self.assertIn("SHADI_VERIFIER_CONFIG_DIR=", sample)
+        self.assertNotIn("SLIM_URL", compose)
+        self.assertNotIn("SLIM_SOURCE_SECRET", sample)
 
     def test_enforcement_proxy_runtime_builds_against_the_pinned_cf_contract(self):
         root = Path(__file__).parents[1]

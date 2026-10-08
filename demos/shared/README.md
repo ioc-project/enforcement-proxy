@@ -17,7 +17,7 @@ The reusable authorization backend neither publishes content nor queries OXP.
 - `hostipc`: bounded private-socket client for demo ingress adapters.
 - `qualify_sender.py`: opt-in Financial/SRE allow/block/outage qualification using
   real CF/OXP, linked audit records and independent protected-execution logs.
-- `slim/server-config.yaml`: retained for ungoverned NOA participants and legacy tests.
+- `slim/server-config.yaml`: routing for ungoverned NOA participants only.
 
 The fixture consumes the same published CFN module as the backend and logs both
 `trace_id` and `span_id` received through CE `EvaluateRequest` (span field 18).

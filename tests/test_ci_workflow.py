@@ -63,30 +63,30 @@ class CIWorkflowTest(unittest.TestCase):
         self.assertIn("packages: write", workflow)
         self.assertIn("github.ref == 'refs/heads/main'", workflow)
 
-    def test_agentbridge_build_and_tests_gate_main_only_publication(self):
+    def test_shadi_authorization_build_and_tests_gate_main_only_publication(self):
         root = Path(__file__).parents[1]
         workflow = (root / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         build, publish = workflow.split("  docker-build:\n", 1)[1].split("  publish:\n", 1)
         self.assertIn("github.event.pull_request.head.repo.fork == false", build)
         self.assertNotIn("push: true", build)
         self.assertNotIn("continue-on-error", build)
-        self.assertIn("ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-agentbridge", workflow)
-        test_step, runtime_step = build.split("- name: Test AgentBridge image", 1)[1].split("- name: Build AgentBridge image", 1)
+        self.assertIn("ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-shadi-verifier", workflow)
+        test_step, runtime_step = build.split("- name: Test SHADi authorization image", 1)[1].split("- name: Build SHADi authorization image", 1)
         self.assertIn("target: test", test_step)
         self.assertIn("target: runtime", runtime_step)
         for step in (test_step, runtime_step):
-            self.assertIn("file: deployments/docker/Dockerfile.ioc-agentbridge", step)
+            self.assertIn("file: deployments/docker/Dockerfile.ioc-shadi-verifier", step)
             self.assertIn("push: false", step)
             self.assertIn("secrets: github_token=${{ steps.cfn-token.outputs.token }}", step)
         self.assertIn("if: github.event_name == 'push' && github.ref == 'refs/heads/main'", publish)
         self.assertIn("needs: [lint, test, proto, wasm, docker-build, integration]", publish)
         self.assertNotIn("if: always()", publish)
-        release = publish.split("- name: Publish AgentBridge image", 1)[1]
-        self.assertIn("file: deployments/docker/Dockerfile.ioc-agentbridge", release)
+        release = publish.split("- name: Publish SHADi authorization image", 1)[1]
+        self.assertIn("file: deployments/docker/Dockerfile.ioc-shadi-verifier", release)
         self.assertIn("target: runtime", release)
         self.assertIn("push: true", release)
-        self.assertIn("${{ env.AGENTBRIDGE_IMAGE }}:${{ steps.metadata.outputs.image_tag }}", release)
-        self.assertIn("${{ env.AGENTBRIDGE_IMAGE }}:latest", release)
+        self.assertIn("${{ env.SHADI_VERIFIER_IMAGE }}:${{ steps.metadata.outputs.image_tag }}", release)
+        self.assertIn("${{ env.SHADI_VERIFIER_IMAGE }}:latest", release)
 
     def test_wasm_installer_builds_and_publishes_with_the_runtime_images(self):
         root = Path(__file__).parents[1]
@@ -97,7 +97,7 @@ class CIWorkflowTest(unittest.TestCase):
         build_step = build.split("- name: Build Wasm installer image", 1)[1].split("  integration:\n", 1)[0]
         self.assertIn("file: deployments/docker/Dockerfile.traceparent-wasm", build_step)
         self.assertIn("push: false", build_step)
-        release_step = publish.split("- name: Publish Wasm installer image", 1)[1].split("- name: Publish AgentBridge image", 1)[0]
+        release_step = publish.split("- name: Publish Wasm installer image", 1)[1].split("- name: Publish SHADi authorization image", 1)[0]
         self.assertIn("file: deployments/docker/Dockerfile.traceparent-wasm", release_step)
         self.assertIn("push: true", release_step)
         self.assertIn("${{ env.WASM_IMAGE }}:${{ steps.metadata.outputs.image_tag }}", release_step)
@@ -182,34 +182,15 @@ class CIWorkflowTest(unittest.TestCase):
             run.assert_any_call(["docker", "rm", "-f", "-v", name], capture_output=True)
             self.assertEqual((Path(directory) / (name + ".log")).read_text(), "startup diagnostics")
 
-    def test_mcp_integration_uses_one_slim_network_and_endpoint(self):
-        import importlib.util
-        import tempfile
-
+    def test_retired_relay_does_not_remain_a_build_or_test_dependency(self):
         root = Path(__file__).parents[1]
-        spec = importlib.util.spec_from_file_location("run_integration", root / "scripts/run_integration.py")
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        with tempfile.TemporaryDirectory() as directory:
-            runner = module.Runner(Path(directory))
-            docker_calls, command_calls, test_calls = [], [], []
-
-            def docker(*args):
-                docker_calls.append(args)
-                return ""
-
-            runner.docker = docker
-            runner.command = lambda args, **kwargs: command_calls.append(args)
-            runner._run_test = lambda *args, **kwargs: test_calls.append((args, kwargs))
-            runner.mcp()
-
-            network = runner.prefix + "-slim"
-            self.assertIn(("network", "create", network), docker_calls)
-            self.assertFalse(any(call[:2] == ("network", "connect") for call in docker_calls))
-            created = [call for call in docker_calls if call[:2] == ("create", "--name")]
-            self.assertTrue(all("MCP_SLIM_URL=http://" + runner.prefix + "-slim:46357" in call for call in created))
-            self.assertTrue(any("--network" in call and network in call for call in command_calls))
-            self.assertEqual(len(test_calls), 2)
+        makefile = (root / "Makefile").read_text()
+        runner = (root / "scripts/run_integration.py").read_text()
+        self.assertNotIn("Dockerfile.ioc-agentbridge", makefile)
+        self.assertNotIn("internal/agentbridge", runner)
+        self.assertFalse((root / "backend/cmd/ioc-agentbridge/main.go").exists())
+        self.assertIn("composed_envoy_e2e.py", makefile)
+        self.assertIn("shadi_verifier_e2e.py", makefile)
 
 if __name__ == "__main__":
     unittest.main()

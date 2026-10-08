@@ -43,7 +43,7 @@ send span is retained separately and must share the trace, but not the activity
 span. Neither a synthetic session ID nor plaintext is placed in CF metadata.
 The registered profile is `ioc.transport=slim`, `ioc.adapter=shadi_verifier`;
 SLIM source/destination names are required, session metadata is not. Legacy relay
-metadata validation remains strict while that runtime is being retired.
+metadata validation remains strict for compatibility; its runtime is retired.
 
 Only HTTP 200 with the matching evaluation ID, a valid authorization-record UUID
 and `decision: "allow"` permits sending. Explicit denial, unsupported CF actions,
@@ -99,5 +99,7 @@ SRE and NOA retain their narrower demo-specific boundaries. LLM/MCP operations
 remain outside A2A enforcement. A compromised trusted host is outside this model.
 
 Unit, mTLS, PostgreSQL, Explorer and actual Envoy filter/journal checks cover the
-additive contract. Live SHADi/CF/OXP demo qualification is a separate required gate;
-do not infer it from compilation or simulated transports.
+additive contract. The [2026-10-08 demo qualification](../../demos/shared/README.md)
+separately exercised real CF/OXP, exact activity references, independent execution
+counts and allow/block/outage behavior. Do not infer production security or
+Kubernetes qualification from those bounded demo runs.

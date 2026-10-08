@@ -10,6 +10,7 @@ __pycache__/
 backend/.env
 deployments/compose/enforcement-proxy-runtime/integration.env
 deployments/compose/enforcement-proxy-runtime/sidecar-spec.yaml
+deployments/compose/enforcement-proxy-runtime/shadi-verifier/
 
 # Envoy Go filter build artifacts
 *.so
@@ -21,4 +22,3 @@ deployments/compose/enforcement-proxy-runtime/sidecar-spec.yaml
 /integration-results/
 /target/
 **/.local/
-/demos/shadi/noa-a2a-interop/result.json

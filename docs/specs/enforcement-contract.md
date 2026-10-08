@@ -227,23 +227,26 @@ implementations follow that rule. Values carry addressing/provenance, never cont
 | `ioc.item.kind` | Enforcement Proxy | Whether the item is an agent-to-agent message or a tool call — the distinction the HTTP-shaped payload cannot express | `l9_message` \| `tool_call` | Allocated — 0031 |
 | `ioc.slim.source` | Enforcement Proxy | Source SLIM name triple | `<org>/<namespace>/<app>` | Allocated — 0031; present when `ioc.transport=slim` |
 | `ioc.slim.destination` | Enforcement Proxy | Destination SLIM name triple **as addressed by the caller** — the governed name, not the AgentBridge's own. A CE reasoning about reach needs to know who the caller meant to talk to, not that the relay answered | `<org>/<namespace>/<app>` | Allocated — 0031; present when `ioc.transport=slim` |
-| `ioc.slim.session_id` | Enforcement Proxy | Identity of the terminated caller-side SLIM session | opaque string | Allocated — 0031; present when `ioc.transport=slim` |
+| `ioc.slim.session_id` | Enforcement Proxy | Identity of a terminated caller-side SLIM session in the historical relay profile | opaque string | Allocated — 0031; required for legacy SLIM submissions, omitted by `shadi_verifier` |
 | `ioc.adapter` | Enforcement Proxy | Hosted sender-verifier profile; no SLIM session is exposed by this upstream extension | `shadi_verifier` | ADR 0039; this profile omits `ioc.slim.session_id`, requires SLIM source/destination and preserves relay validation for records without this profile |
-| `ioc.slim.channel` | Enforcement Proxy | Group channel name, for group traffic | `<org>/<namespace>/<channel>` | Allocated — 0031; **not populated in December** — the bar is point-to-point A2A/SLIMRPC and native MCP/SLIM; group traffic is deferred (`-02j.2`) |
+| `ioc.slim.channel` | Enforcement Proxy | Group channel name, for group traffic | `<org>/<namespace>/<channel>` | Allocated — 0031; not populated by the current point-to-point A2A sender profile; group traffic is deferred (`-02j.2`) |
 | `ioc.l9.episode_urn` | Enforcement Proxy | The L9 `message.episode` URN, the correlation key an episode-reasoning CE needs | L9 episode URN | Allocated — 0031; present where the payload is L9 |
 
 **Requirement versus implementation:** `pkg/cfenforcement` rejects unregistered keys, missing or
 invalid transport, invalid item kinds, malformed SLIM names/session IDs and invalid episode URNs
-before the RPC. SLIM submissions require source, destination and session ID. The
+before the RPC. SLIM submissions require source and destination; only the registered
+`shadi_verifier` profile omits a session ID. Other SLIM submissions retain strict
+legacy session validation. The
 shared mediation core preserves `Extra`. The unused earlier enforcement wrapper has been removed.
 Envoy route `item_kind` accepts only `l9_message`
 or `tool_call`; the shared core derives `ioc.item.kind` from that canonical value. Existing
 `item_kind: http` configurations must be migrated explicitly; transport is not an item kind.
 SLIM's protocol-specific audit labels retain an explicit adapter mapping to the registry.
 
-Grammar validation does not authenticate a peer. AgentBridge uses operator-owned route/CF IDs;
-native ingress checks the source name and authenticated identity, and MCP checks response sources
-against the configured destination. A2A local non-MLS compatibility skips native source checks.
+Grammar validation does not authenticate a peer. The SHADi authorization API binds a
+verified host certificate URI SAN to operator-owned MAS/source/route IDs and peer DIDs.
+The trusted hosts retain destination, sender signature and membership verification;
+there is no external receiver authorization gate.
 Envoy resolves configured IDs by direction/path, then requires the downstream certificate to be
 presented, validated by Envoy, and contain the route's exact `source_uri_san`. Its resolved cluster
 must equal `upstream_cluster`. These checks run before CF and again before forwarding an allow.
@@ -253,7 +256,7 @@ The Go filter must immediately precede the router; later route mutation is unsup
 `allow_insecure_local: true` explicitly disables source authentication for local fixtures only;
 it still checks the cluster and is mutually exclusive with `source_uri_san`. Missing binding
 configuration fails startup. See [deployment configuration](../../deployments/README.md#http-peer-binding)
-and [SLIM identity limits](mcp-mediation.md#limits-and-identity).
+and [SHADi identity limits](shadi-verifier.md#limits-and-verification).
 
 Local metadata validation errors never invoke failure posture: both `fail_closed` and `fail_open`
 reject them without an upstream call. Evidence is `degraded`, `local_validation`, with no invented

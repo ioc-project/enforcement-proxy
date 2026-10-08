@@ -133,12 +133,13 @@ Records describe mediated items only. No record for bypassed or sandbox-containe
 neither absence of traffic nor enforcement. Acceptance tests count upstream invocations independently
 and verify expected final records with zero observed journal loss in the controlled test.
 
-Adapter regression tests in `backend/internal/envoy`, `backend/internal/agentbridge/a2a` and
-`backend/internal/agentbridge/mcp` pass produced final records through the asynchronous journal and
+Adapter regression tests in `backend/internal/envoy` pass produced final records through the asynchronous journal and
 real controller append RPC into an in-memory persistence fixture. They independently count adapter
 forwarding calls and cover allow, block, fail-open, fail-closed and cancellation; Envoy also covers
 a changed peer and teardown after CF. This proves serialization and controller acceptance without
-claiming PostgreSQL persistence or live Envoy/SLIM runtime coverage.
+claiming PostgreSQL persistence or live Envoy/SLIM runtime coverage. The separate
+SHADi integration gate checks typed authorizations and linked replies through
+the real controller/PostgreSQL path with a CF contract fixture.
 
 ## Sender authorization and reply variants
 

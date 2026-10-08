@@ -33,9 +33,8 @@ the deliverable rather than presenter discretion, and a scenario without them is
   specialist, application-owned OTel proposal, scoped content fixture, live and
   deterministic allow/block and isolated fail-closed checks. Local tools and
   non-MLS compatibility are explicit limits; AgentBridge black-box is not included.
-- Native MCP/SLIM tools: `make demo-mcp-verify`, using the disposable
-  [integration runner](../../scripts/README.md) and explicit CF/journal doubles.
-
-The A2A harnesses use one SLIM routing node, distinct relay identities and the shared journal/BFF.
-Their availability and unit tests do not close deployed qualification `-02j.9`.
-Neither a fixture nor proposed direct-content ADRs establish semantic enforcement.
+The governed A2A paths use direct trusted SHADi hosts and sender authorization,
+sharing the journal/BFF. The native MCP relay is retired; functional demo MCP/LLM
+legs are not governed. NOA's unrelated sample participants retain their own SLIM node.
+See the [2026-10-08 live CF/OXP evidence](../../demos/shared/README.md), which is
+separate from unit tests and does not establish production semantic CE qualification.

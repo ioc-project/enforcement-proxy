@@ -29,10 +29,6 @@ shadi-tools:
 shadi-test: shadi-tools
 	docker run --rm -v "$(CURDIR):/workspace" -v ioc-agentverifier-cargo:/usr/local/cargo/registry -v ioc-agentverifier-git:/usr/local/cargo/git -v ioc-enforcement-shadi-rust-target:/workspace/target ioc-enforcement-shadi-tools:dev sh -c 'cargo fmt --all --check && cargo test --locked --workspace && cargo clippy --locked --workspace --all-targets -- -D warnings'
 
-shadi-verifier-image:
-	@test -n "$$GITHUB_TOKEN" || { echo "export GITHUB_TOKEN with private CF module read access" >&2; exit 2; }
-	docker build --secret id=github_token,env=GITHUB_TOKEN -f deployments/docker/Dockerfile.ioc-shadi-verifier -t ioc-enforcement-shadi-verifier:dev .
-
 frontend-build:
 	cd frontend && yarn build
 
@@ -131,28 +127,22 @@ demo-noa-a2a-qualify:
 	python3 demos/shadi/noa-a2a/verify.py
 demo-noa-a2a-fail-closed:
 	python3 demos/shadi/noa-a2a/verify_fail_closed.py
-# Native SLIM code shares backend/go.mod and is enabled explicitly with -tags slim.
-.PHONY: agentbridge-test
-agentbridge-test:
-	cd $(BACKEND) && go test -tags slim -race -timeout 60s ./cmd/ioc-agentbridge ./pkg/agentbridge ./internal/agentbridge/...
-
-AGENTBRIDGE_IMAGE ?= ioc-enforcement-proxy-agentbridge:dev
-.PHONY: agentbridge-image agentbridge-image-test
-agentbridge-image:
+# The Go adapter authorizes senders; the reusable Rust host owns SLIM transport.
+SHADI_VERIFIER_IMAGE ?= ioc-enforcement-shadi-verifier:dev
+.PHONY: shadi-verifier-image shadi-verifier-image-test
+shadi-verifier-image:
 	@test -n "$$GITHUB_TOKEN" || { echo "export GITHUB_TOKEN with read access to the private CF module" >&2; exit 2; }
-	docker build --secret id=github_token,env=GITHUB_TOKEN -f deployments/docker/Dockerfile.ioc-agentbridge -t $(AGENTBRIDGE_IMAGE) .
+	docker build --secret id=github_token,env=GITHUB_TOKEN -f deployments/docker/Dockerfile.ioc-shadi-verifier -t $(SHADI_VERIFIER_IMAGE) .
 
-agentbridge-image-test:
+shadi-verifier-image-test:
 	@test -n "$$GITHUB_TOKEN" || { echo "export GITHUB_TOKEN with read access to the private CF module" >&2; exit 2; }
-	docker build --secret id=github_token,env=GITHUB_TOKEN --target test -f deployments/docker/Dockerfile.ioc-agentbridge .
+	docker build --secret id=github_token,env=GITHUB_TOKEN --target test -f deployments/docker/Dockerfile.ioc-shadi-verifier .
 
 # Requires Docker and private-module credentials; no required suite may skip.
 .PHONY: integration-images integration-test integration-cf
 integration-images:
 	@test -n "$$GITHUB_TOKEN" || { echo "export GITHUB_TOKEN with private CF module read access" >&2; exit 2; }
 	docker build --secret id=github_token,env=GITHUB_TOKEN -f deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar -t ioc-integration-sidecar:dev .
-	docker build --secret id=github_token,env=GITHUB_TOKEN --target build -f deployments/docker/Dockerfile.ioc-agentbridge -t ioc-integration-native:dev .
-	docker build -f scripts/integration/Dockerfile.mcp -t ioc-integration-mcp:dev .
 
 integration-test:
 	python3 scripts/run_integration.py all
@@ -163,7 +153,7 @@ integration-cf:
 	python3 scripts/run_integration.py live-cf
 
 # Fixture gates; neither target qualifies a semantic CE or network MLS.
-.PHONY: demo-test demo-mcp-verify
+.PHONY: demo-test
 demo-test:
 	python3 -m unittest tests/test_noa_qualification.py tests/test_sender_qualification.py
 	cd demos/shared/hostipc && go test ./...
@@ -177,9 +167,6 @@ demo-test:
 	cd demos/shadi/noa-trip-planner/ui && npm test && npm run build && npm run lint
 	cd demos/shadi/financial-assistant/app/chat-ui && npm test && npm run build && npm run lint
 	python3 scripts/test_demo_compose.py
-
-demo-mcp-verify:
-	python3 scripts/run_integration.py mcp --output integration-results/demo-mcp
 
 # Explicit Helm package. Rendering uses the secure example and a configured CF endpoint.
 .PHONY: helm-lint helm-template kubernetes-images minikube-load minikube-deploy minikube-run

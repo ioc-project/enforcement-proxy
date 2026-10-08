@@ -64,8 +64,9 @@ into CF ingestion; propagation is not export and does not provide CF the held me
 ## Boundaries / needs design
 
 TLS interception, CONNECT and other opaque transports remain out of scope. SLIM is handled as an
-endpoint rather than network ciphertext interception. The relay covers no agent-to-LLM HTTPS.
-The [native MCP/SLIM profile](mcp-mediation.md) has separate, bounded implementation/evidence;
-it is not MCP over SLIMRPC. L9 group traffic remains deferred.
+endpoint rather than network ciphertext interception. The trusted sender host authorizes
+A2A before transport; there is no external receiver gate or governed agent-to-LLM HTTPS.
+The [native MCP/SLIM relay](mcp-mediation.md) is retired. Demo MCP operations remain
+functional but ungoverned. L9 group traffic remains deferred.
 Cilium is an unproven mediation target; eBPF is not an implemented mediation adapter.
 Containment can restrict where bypassed traffic goes but does not create mediation coverage.

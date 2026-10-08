@@ -57,3 +57,9 @@ replacement gates pass. Until then, retained legacy code is a migration fallback
 not evidence that native MCP remains part of the new sender flavor.
 
 Contract: [SHADi sender authorization](../specs/shadi-verifier.md).
+
+**Implementation evidence, 2026-10-08:** Financial, SRE, NOA ingress and NOA
+internal A2A passed real CF/OXP qualification, including denial/outage checks and
+exact published activity correlation. See the [run evidence](../../demos/shared/README.md).
+The old relay runtime and exclusive build/test dependencies are removed.
+This is demo qualification, not production security or Kubernetes acceptance.

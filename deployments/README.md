@@ -15,23 +15,22 @@ Run `make helm-lint` and follow the chart's install and qualification guide. The
 increment may use a disclosed external contract fake; December release qualification remains open
 until the ADR 0035 production CF/CE evidence is recorded for `58t.7` and `vpf`.
 
-## AgentBridge image
+## SHADi authorization image
 
-[`docker/Dockerfile.ioc-agentbridge`](docker/Dockerfile.ioc-agentbridge) builds the
-native A2A/SLIMRPC and MCP/SLIM runtime with cgo on Debian bookworm and runs it as non-root.
+[`docker/Dockerfile.ioc-shadi-verifier`](docker/Dockerfile.ioc-shadi-verifier) builds the
+Go HTTPS/mTLS authorization adapter and runs it as non-root.
 From the repository root, export `GITHUB_TOKEN` with read access to the CF module,
-then run `make agentbridge-image` and `make agentbridge-image-test`. The token is
+then run `make shadi-verifier-image` and `make shadi-verifier-image-test`. The token is
 supplied only as a BuildKit secret. No image is published by these commands.
 
 Use [`../backend/.env.sample`](../backend/.env.sample) for configuration and mount
-the distinct SLIM secrets plus journal mTLS files read-only. The existing SLIM node,
-CF endpoint and audit controller must be reachable from the container network.
-See the [AgentBridge image definition](docker/Dockerfile.ioc-agentbridge) and
-the environment sample above for the complete configuration.
-This image does not start the demos or provision the external services.
-Select `AGENTBRIDGE_PROTOCOL=mcp` for the synchronous tools-only native MCP profile;
-the default is `a2a`. See [MCP scope and verification](../docs/specs/mcp-mediation.md)
-before connecting a server: resources, server callbacks and streaming are unsupported.
+the operator's identity/route configuration and mTLS files read-only. The CF endpoint
+and audit controller must be reachable from the container network. Trusted Rust hosts
+own SLIM connections and call this API before sending; the Go service is not in the
+SLIM message path. See the [sender contract](../docs/specs/shadi-verifier.md) and
+[shared demo setup](../demos/shared/README.md) for the host/configuration example.
+This image does not provision hosts or external services. Native MCP relay enforcement
+is retired; demo MCP and LLM functionality is outside sender authorization coverage.
 Accepted [ADR 0035](../docs/decisions/0035-proposed-delivery-sequencing.md) prioritizes AgentBridge
 and explicit Kubernetes/Envoy manifests (`9xf.3`). Automatic injection and the supervisor are
 deferred; neither gates December delivery. The existing Compose runtime does not by itself
@@ -48,7 +47,7 @@ Compose does not create, configure or simulate CF, MAS identities or Cognition E
 
 | Selection | Services started |
 |---|---|
-| `RUNTIME_FLAVOR=agentbridge` | PostgreSQL, controller, explorer UI, AgentBridge (SLIM) |
+| `RUNTIME_FLAVOR=agentbridge` | PostgreSQL, controller, explorer UI, SHADi authorization API (trusted hosts are external) |
 | `RUNTIME_FLAVOR=envoy` | PostgreSQL, controller, explorer UI, Go filter installer, Rust traceparent installer, Envoy, HTTP test upstream |
 | Raw Compose without a profile | PostgreSQL, controller and explorer UI only; no enforcement adapter |
 
@@ -59,7 +58,7 @@ value; the launcher does not evaluate expressions in this setting. The sample se
 AgentBridge, so after configuring it, `make enforcement-proxy-runtime-up` is sufficient.
 AgentBridge remains the
 lead product flavor; the local launcher deliberately has no implicit selection.
-`AGENTBRIDGE_PROTOCOL=a2a|mcp` selects the protocol *within* the AgentBridge flavor.
+The profile name is preserved; its implementation is now the sender authorization API.
 
 Docker Compose profiles are additive, not mutually exclusive. The launcher ignores
 inherited `COMPOSE_PROFILES` (including dotenv values), disallows extra `up` service
@@ -69,17 +68,16 @@ The check and start are not a distributed lock: serialize lifecycle commands for
 this local project. Direct Compose commands can bypass the launcher and explicitly
 activate both profiles; that is outside this single-flavor local workflow.
 
-AgentBridge requires one `SLIM_URL`. Its inbound and outbound applications use
-separate logical identities and distinct credentials on that node. The Compose
-profile joins the external `SLIM_NETWORK`, which must be provisioned with the
-SLIM node and participating agents. Callers must not receive the destination
-credential. A shared node does not establish non-bypassability; validate SLIM
-admission controls and direct access from the caller's actual network before
-claiming isolation for a deployment.
+Set `SHADI_VERIFIER_CONFIG_DIR` to a directory containing `config.json`, `ca.crt`,
+`server.crt` and `server.key`. Configuration binds each verified host certificate URI
+SAN to its MAS/source and permitted peers. Mount trusted host credentials separately,
+outside worker reach. Hosts communicate directly over SLIM; this Compose API joins no
+SLIM network. The local API port is loopback-only by default; remote hosts need an
+explicitly provisioned private network/listener. No external receiver gate is provided.
 
-Set `ENFORCEMENT_FAILURE_POSTURE` to `fail_closed` (the default) or explicitly to `fail_open`.
-On an HTTP CF failure the closed posture emits a local `403`; MCP returns a JSON-RPC error.
-Both postures record the configured posture
+The SHADi adapter requires `ENFORCEMENT_FAILURE_POSTURE=fail_closed`; only explicit CF
+allow permits sending. Envoy also supports explicit `fail_open`. On an HTTP CF failure
+its closed posture emits a local `403`. Both Envoy postures record the configured posture
 and a classified CF trigger in the audit record.
 Local metadata errors and peer-binding mismatches always deny, including under `fail_open`;
 they record `local_validation` rather than a CF outage.
@@ -92,8 +90,8 @@ cp -f deployments/compose/enforcement-proxy-runtime/integration.env.sample deplo
 # Configure DB_PASSWORD, CF/audit settings and the selected adapter's settings.
 ```
 
-For AgentBridge, configure the fixed route, SLIM endpoint/network and mounted
-credentials, then:
+For AgentBridge, prepare the identity/route configuration directory, API certificates
+and trusted sender hosts, then:
 
 ```bash
 RUNTIME_FLAVOR=agentbridge make enforcement-proxy-runtime-config
@@ -157,7 +155,7 @@ define the deployment prerequisites.
 ### Building runtime images
 
 The command uses the configured or already-built `CONTROLLER_IMAGE` and
-`SIDECAR_IMAGE` or `AGENTBRIDGE_IMAGE` for the selected profile. To build the selected
+`SIDECAR_IMAGE` or `SHADI_VERIFIER_IMAGE` for the selected profile. To build the selected
 images as part of startup, opt in explicitly.
 The builds consume the exact CF Go-contract version pinned in this repository's
 Go modules; they do not copy or compile a sibling `ioc-scale-cfn-svc` checkout.
@@ -176,14 +174,14 @@ build `ioc-enforcement-proxy-ui:dev` first with `make frontend-image` or set `FR
 available image. The browser calls the loopback-published controller BFF directly; CORS is enabled
 for its read-only routes. The explorer does not receive CF or database credentials.
 
-On `main`, CI publishes the private controller, AgentBridge and sidecar installer images to GHCR. Authenticate
-to `ghcr.io` before using them, then set these optional local overrides to a published date/SHA tag
-or `latest`:
+CI is configured to publish the private controller, SHADi authorization and sidecar
+installer images to GHCR after merging to `main`. Until the new image is published,
+build locally. Authenticate to `ghcr.io` and choose a matching published tag when available:
 
 ```bash
 CONTROLLER_IMAGE=ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-controller:latest
 SIDECAR_IMAGE=ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-sidecar:latest
-AGENTBRIDGE_IMAGE=ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-agentbridge:latest
+SHADI_VERIFIER_IMAGE=ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-shadi-verifier:latest
 ```
 
 Run `make enforcement-proxy-runtime-down` before changing flavors. It selects all
@@ -212,8 +210,9 @@ enforcement decision: if the queue fills or a configuration is destroyed, the re
 counted in Envoy's `ioc.audit_journal_dropped_total` stat; delivery failures increment
 `ioc.audit_journal_delivery_failures_total` and queue depth is exposed as
 `ioc.audit_journal_queue_depth`. Configured capacity is exposed as
-`ioc.audit_journal_queue_capacity`. AgentBridge exposes the same four signals at `/metrics` as
-`ioc_agentbridge_audit_journal_{dropped_total,delivery_failures_total,queue_depth,queue_capacity}`.
+`ioc.audit_journal_queue_capacity`. The SHADi API exposes the four signals on its private
+mTLS `/metrics` endpoint as
+`ioc_shadi_audit_{dropped_total,delivery_failures_total,queue_depth,queue_capacity}`.
 
 Treat any increase in the drop counter as an incident. Warn when delivery failures increase in a
 five-minute window or queue depth remains at least 80% of capacity for five minutes. Size
@@ -237,9 +236,10 @@ environment.
 
 Explicit Kubernetes packaging is available through the linked Helm chart. Kubernetes
 operator/injection and production qualification remain separate work. AgentBridge deployment
-is available through the optional Compose runtime profile; its verified steering form is caller
-repointing, not controller-transparent routing. Supervisor and Cilium packaging remain targets. No eBPF loader or
-propagator DaemonSet is planned. Full tracing and the explorer UI are not part of this Compose stack.
+uses trusted sender hosts configured with an external verifier API; its Compose profile
+provides that API and the shared audit Explorer. It is not controller-transparent routing.
+Supervisor and Cilium packaging remain targets. No eBPF loader or propagator DaemonSet is
+planned. Full distributed trace export is not part of this stack.
 
 The runtime pins Envoy `contrib-v1.38.0`; build the Go plugin against the matching ABI/toolchain.
 Rust Wasm is installed separately. Source compilation and an Envoy config check do not prove a
@@ -248,13 +248,14 @@ and the [E2E guide](../scripts/README.md#envoy-composition-e2e).
 
 ## Coverage and evidence
 
-For Envoy, only configured visible HTTP routes are mediated. AgentBridge covers the configured
-SLIM route and its supported [A2A](../docs/specs/slim-mediation.md)/[MCP](../docs/specs/mcp-mediation.md)
-profile; it does not mediate agent-to-LLM HTTPS. Opaque application HTTPS and unmatched paths
+For Envoy, only configured visible HTTP routes are mediated. AgentBridge covers configured
+[A2A sender authorization](../docs/specs/shadi-verifier.md), not receiver authorization,
+MCP or agent-to-LLM HTTPS. Opaque application HTTPS and unmatched paths
 are outside the claim. Set Envoy route `item_kind` to `tool_call` or `l9_message` according to the
 governed route; the sample uses `tool_call`. Existing local specs containing `item_kind: http`
 must be updated before startup, because that value is now rejected. Classification is configured,
-not inferred from payload content. The filter does not authenticate the configured peer IDs.
+not inferred from payload content. The operator binds CF peer IDs to the authenticated
+source certificate and selected destination cluster as described above.
 
 The journal is best effort for allow and block. Expected records and zero observed drops are
 controlled-test requirements, not guarantees across crashes. Paired plaintext settings are a local

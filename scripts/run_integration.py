@@ -64,19 +64,8 @@ class Runner:
 
     def test(self, label, package, name, env=None, prefix=None):
         args = (prefix or []) + ["go", "test", "-json", "-count=1", "-timeout=120s"]
-        if label.startswith("mcp"):
-            args += ["-tags", "slim"]
         args += [package, "-run", "^" + name + "$"]
         self._run_test(label, name, args, env)
-
-    def network_test(self, label, package, name, image, network, container_env):
-        container = self.prefix + "-" + label
-        self.containers.append(container)
-        command = ["go", "test", "-json", "-count=1", "-timeout=120s", "-tags", "slim", package,
-                   "-run", "^" + name + "$"]
-        environment = [argument for key, value in container_env.items() for argument in ("-e", key + "=" + value)]
-        self.docker("create", "--name", container, "--network", network, *environment, image, *command)
-        self._run_test(label, name, ["docker", "start", "-a", container])
 
     def postgres(self):
         password = secrets.token_hex(32)
@@ -99,34 +88,6 @@ class Runner:
         self.test("envoy", "./cmd/ioc-sidecar-core", "TestEnvoyPeerBindingIntegration",
                   {"ENVOY_PEER_BINDING_IMAGE": image})
 
-    def mcp(self):
-        image = os.environ.get("MCP_INTEROP_IMAGE", "ioc-integration-mcp:dev")
-        network = self.prefix + "-slim"
-        self.networks = [network]
-        self.docker("network", "create", network)
-        node = self.container("slim", "--network", network,
-                              "-v", f"{ROOT}/scripts/integration/slim.yaml:/config.yaml:ro",
-                              "--entrypoint", "/slim", "ghcr.io/agntcy/slim:1.4.0", "--config", "/config.yaml")
-        # A bounded TCP readiness probe from the same Docker network as the SDK.
-        probe = """import socket,time,sys
-for host in sys.argv[1:]:
- for attempt in range(60):
-  try:
-   with socket.create_connection((host,46357),timeout=1): pass
-   break
-  except OSError: time.sleep(1)
- else: raise SystemExit('SLIM readiness timed out: '+host)
-"""
-        self.command(["docker", "run", "--rm", "--network", network, image,
-                      "/opt/mcp/bin/python", "-c", probe, node])
-        for posture in ("false", "true"):
-            source_secret, target_secret = secrets.token_hex(32), secrets.token_hex(32)
-            self.network_test("mcp-fail-open-" + posture, "./internal/agentbridge/slim", "TestMCPPythonInterop",
-                              image, network,
-                              {"MCP_SLIM_URL": "http://" + node + ":46357",
-                               "MCP_SOURCE_SECRET": source_secret, "MCP_TARGET_SECRET": target_secret,
-                               "MCP_INTEROP_FAIL_OPEN": posture, "SLIM_REQUIRE_MLS": "false"})
-
     def live_cf(self):
         keys = ["ADDRESS", "MAS_ID", "SOURCE_AGENT_ID", "DESTINATION_AGENT_ID", "TRACE_ID"]
         missing = ["TEST_CF_ENFORCEMENT_" + key for key in keys if not os.environ.get("TEST_CF_ENFORCEMENT_" + key)]
@@ -145,12 +106,12 @@ for host in sys.argv[1:]:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("suite", choices=["all", "postgres", "envoy", "mcp", "live-cf"])
+    parser.add_argument("suite", choices=["all", "postgres", "envoy", "live-cf"])
     parser.add_argument("--output", type=Path, default=ROOT / "integration-results")
     args = parser.parse_args()
     runner = Runner(args.output)
     try:
-        for suite in (["postgres", "envoy", "mcp"] if args.suite == "all" else [args.suite]):
+        for suite in (["postgres", "envoy"] if args.suite == "all" else [args.suite]):
             getattr(runner, suite.replace("-", "_"))()
     finally:
         runner.close()

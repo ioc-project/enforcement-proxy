@@ -15,7 +15,7 @@ The Enforcement node of the IoC Cognition Fabric: hold an in-scope interaction, 
 - Upstream SHADi sender hosts: synchronous mTLS authorization, direct A2A/SLIM,
   linked reply observations. No external receiver gate or governed MCP/LLM leg.
 
-The existing local Compose runtime selects either the retained legacy AgentBridge/SLIM relay or Envoy with its Go/Wasm installers
+The local Compose runtime selects either the SHADi authorization API or Envoy with its Go/Wasm installers
 and HTTP test upstream; PostgreSQL, the controller and the explorer UI are shared. CF remains external. Start with the [runtime guide](deployments/README.md).
 
 The replacement AgentBridge flavor is in `crates/ioc-shadi-verifier`,
@@ -23,8 +23,8 @@ The replacement AgentBridge flavor is in `crates/ioc-shadi-verifier`,
 upstream SHADi and shares the existing Go core, journal and controller with Envoy.
 See the [sender contract](docs/specs/shadi-verifier.md) and
 [Financial demo](demos/shadi/financial-assistant/README.md).
-The old Go relay/runtime commands remain temporarily as migration fallback until
-real CF/OXP demo qualification permits removal; they are not the new sender path.
+The old Go relay was removed after [real CF/OXP demo qualification](demos/shared/README.md).
+Trusted sender hosts run separately from the generic authorization API profile.
 Supervisor, operator/injection, Cilium and SDK remain targets. No proxy emits content
 or traces to CF ingestion. HTTP route mediation does not imply L9 classification, opaque HTTPS
 visibility or non-bypassability.

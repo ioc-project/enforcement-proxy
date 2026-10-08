@@ -3,9 +3,6 @@ module github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend
 go 1.25.9
 
 require (
-	github.com/a2aproject/a2a-go/v2 v2.1.0
-	github.com/agntcy/slim-a2a-go v0.2.0
-	github.com/agntcy/slim-bindings-go v1.4.0
 	github.com/cisco-eti/ioc-scale-cfn-svc v0.0.0-20261002175228-d7525b9bf322
 	github.com/envoyproxy/envoy v1.38.0
 	github.com/google/uuid v1.6.0
@@ -28,7 +25,6 @@ require (
 	github.com/jackc/puddle/v2 v2.2.2 // indirect
 	github.com/jinzhu/inflection v1.0.0 // indirect
 	github.com/jinzhu/now v1.1.5 // indirect
-	golang.org/x/mod v0.35.0 // indirect
 	golang.org/x/net v0.55.0 // indirect
 	golang.org/x/sync v0.20.0 // indirect
 	golang.org/x/sys v0.45.0 // indirect
