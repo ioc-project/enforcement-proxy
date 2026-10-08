@@ -1,5 +1,6 @@
 services:
   demo-credentials:
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo}-credentials
     user: "0:0"
     image: ioc-demo-shadi-host:dev
     platform: ${DEMO_PLATFORM}
@@ -11,6 +12,7 @@ services:
       demo-bootstrap:
         condition: service_completed_successfully
   demo-verifier:
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo}-verifier
     image: ioc-enforcement-shadi-verifier:dev
     platform: ${DEMO_PLATFORM}
     environment:

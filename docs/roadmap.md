@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/generate_docs.py -->
 
-Export snapshot: **2026-10-07T10:13:11Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-10-08T13:37:47Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Intent
@@ -13,7 +13,9 @@ ADR 0035. Supervisor remains deferred without a date. ADR 0037 returns automatic
 planned implementation after the validated explicit path and keeps it outside the December gate.
 Full trace export remains deferred; Envoy traceparent composition stays required by ADR 0030.
 October's integration profile is an intermediate demo. ADR 0033's CF content-input contract is
-still proposed.
+still proposed. ADR 0040 makes MAS-Lab the KPI venue: the SRE scenario carries the KPIs and NOA is
+the internal design-partner use case. ADR 0039 accepts AgentBridge MLS termination on the owner's
+review.
 
 ## Generation Rules
 
@@ -28,7 +30,7 @@ also includes its explicitly selected delivery tasks. Use `assignee`, not the re
 |---|---|
 | Current foundation | Shared Go/Envoy enforcement, controller audit and local Compose |
 | October integration demo | A2A/SLIM relay through real CF with disclosed deterministic CE; release evidence required |
-| December prototype | AgentBridge and Kubernetes/Envoy via explicit manifests, real CE enforcement at their specified coverage; KPI/venue proof |
+| December prototype | AgentBridge and Kubernetes/Envoy via explicit manifests, real CE enforcement at their specified coverage; KPIs measured at MAS-Lab (ADR 0040) |
 | Planned outside December | Automatic injection after the ADR 0037 phase-zero compatibility gate |
 | Later / deferred | Supervisor, group/hosted SLIM, Cilium, SDK, full tracing and richer dispositions according to Beads |
 
@@ -78,8 +80,10 @@ under ADR 0035.
 ## Critical Path
 
 Adapter integration can use the published CF contract. Semantic enforcement still depends on exact
-item/content delivery, identity and deadline agreement with CF. MLS review gates production SLIM
-claims; explicit Kubernetes-manifest qualification (`9xf.3`) gates M8. Supervisor and automatic
+item/content delivery, identity and deadline agreement with CF. ADR 0039 accepts MLS termination
+without independent review; its guarantees still need release verification before production SLIM
+claims. A first qualified run at MAS-Lab is needed for KPI evidence; explicit Kubernetes-manifest
+qualification (`9xf.3`) gates M8. Supervisor and automatic
 injection do not gate December; injection follows validated manifests. Full tracing is not a December blocker. Inspect [actions](actions.md) for actual issue prerequisites.
 
 ## Completed / Retired Epics

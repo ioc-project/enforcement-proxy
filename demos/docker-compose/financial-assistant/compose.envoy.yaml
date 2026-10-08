@@ -22,6 +22,7 @@ x-agent: &agent
 
 services:
   envoy-credentials:
+    container_name: ioc-scale-demo-financial-envoy-credentials
     image: ioc-financial-http-agent:dev
     platform: ${DEMO_PLATFORM}
     user: "0:0"
@@ -32,14 +33,17 @@ services:
     depends_on:
       demo-bootstrap: {condition: service_completed_successfully}
   sidecar-init:
+    container_name: ioc-scale-demo-financial-sidecar-init
     image: ioc-financial-sidecar:dev
     platform: ${DEMO_PLATFORM}
     volumes: [financial-plugins:/etc/sidecar/plugins]
   traceparent-init:
+    container_name: ioc-scale-demo-financial-traceparent-init
     image: ioc-financial-traceparent:dev
     platform: ${DEMO_PLATFORM}
     volumes: [financial-wasm:/etc/sidecar/wasm]
   envoy:
+    container_name: ioc-scale-demo-financial-envoy
     image: envoyproxy/envoy:contrib-v1.38.0
     platform: ${DEMO_PLATFORM}
     command: [-c, /credentials/envoy.json, --concurrency, "2", --log-level, warn]
@@ -62,24 +66,28 @@ services:
       traceparent-init: {condition: service_completed_successfully}
       controller: {condition: service_started}
   loan-advisor:
+    container_name: ioc-scale-demo-financial-loan-advisor
     <<: *agent
     environment: {<<: *agent-env, AGENT_ROLE: loan-advisor}
     volumes:
       - ${DEMO_ROOT}/.local/envoy-credentials/loan-advisor:/credentials:ro
       - demo-state:/demo-state:ro
   credit-bureau-agent:
+    container_name: ioc-scale-demo-financial-credit-bureau-agent
     <<: *agent
     environment: {<<: *agent-env, AGENT_ROLE: credit-bureau-agent}
     volumes:
       - ${DEMO_ROOT}/.local/envoy-credentials/credit-bureau-agent:/credentials:ro
       - demo-state:/demo-state:ro
   fraud-agent:
+    container_name: ioc-scale-demo-financial-fraud-agent
     <<: *agent
     environment: {<<: *agent-env, AGENT_ROLE: fraud-agent}
     volumes:
       - ${DEMO_ROOT}/.local/envoy-credentials/fraud-agent:/credentials:ro
       - demo-state:/demo-state:ro
   financial-a2a-adapter:
+    container_name: ioc-scale-demo-financial-a2a-adapter
     <<: *agent
     environment:
       AGENT_ROLE: chat-client
@@ -99,6 +107,7 @@ services:
       timeout: 2s
       retries: 30
   demo-chat-ui:
+    container_name: ioc-scale-demo-financial-chat-ui
     image: ioc-financial-chat-ui:dev
     platform: ${DEMO_PLATFORM}
     environment: {AGENT_URL: /agent}

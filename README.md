@@ -22,7 +22,7 @@ The replacement AgentBridge flavor is in `crates/ioc-shadi-verifier`,
 `crates/ioc-shadi-host` and `backend/internal/shadiverifier`. It pins unmodified
 upstream SHADi and shares the existing Go core, journal and controller with Envoy.
 See the [sender contract](docs/specs/shadi-verifier.md) and
-[Financial demo](demos/shadi/financial-assistant/README.md).
+[Financial demo](demos/docker-compose/financial-assistant/README.md).
 Use `ADAPTER=shadi make demo-financial-up` or `ADAPTER=envoy make demo-financial-up`
 to showcase the same Financial Assistant with either adapter. Switching retains
 the shared backend and audit history; repeat the selection for `demo-financial-verify`.
@@ -39,7 +39,7 @@ lead flavor; Kubernetes/Envoy remains the primary production target. Modify/inje
 are deferred. Accepted ADR 0035 limits December 15, 2026 to AgentBridge and Kubernetes/Envoy
 through explicit manifests; supervisor and automatic injection are deferred. The CF content-input
 contract remains proposed in ADR 0033; see the [ADR index](docs/decisions/README.md).
-ADR 0039 changes only AgentBridge to sender authorization and removes native-MCP
+ADR 0041 changes only AgentBridge to sender authorization and removes native-MCP
 coverage from that flavor. Envoy's release and qualification requirements remain intact.
 
 A metadata-based integration demo is possible with the published API. Content-aware enforcement

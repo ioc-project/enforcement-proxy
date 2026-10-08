@@ -2,11 +2,11 @@
 FROM golang:1.25.9-bookworm AS build
 ENV GOWORK=off
 WORKDIR /src/shadi/noa-trip-planner/agent
-COPY demos/shadi/noa-trip-planner/agent/go.mod demos/shadi/noa-trip-planner/agent/go.sum ./
+COPY demos/docker-compose/noa-trip-planner/agent/go.mod demos/docker-compose/noa-trip-planner/agent/go.sum ./
 COPY demos/shared/oxp /src/shared/oxp
 COPY demos/shared/hostipc /src/shared/hostipc
 RUN go mod download
-COPY demos/shadi/noa-trip-planner/agent ./
+COPY demos/docker-compose/noa-trip-planner/agent ./
 RUN CGO_ENABLED=0 go test ./... && CGO_ENABLED=0 go build -trimpath -o /out/noa-agent .
 FROM debian:bookworm-slim
 RUN apt-get update && apt-get install --yes --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*

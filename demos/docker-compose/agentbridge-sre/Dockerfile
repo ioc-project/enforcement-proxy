@@ -2,11 +2,11 @@
 FROM golang:1.25-bookworm AS build
 ENV GOWORK=off
 WORKDIR /src/shadi/agentbridge-sre/agent
-COPY demos/shadi/agentbridge-sre/agent/go.mod demos/shadi/agentbridge-sre/agent/go.sum ./
+COPY demos/docker-compose/agentbridge-sre/agent/go.mod demos/docker-compose/agentbridge-sre/agent/go.sum ./
 COPY demos/shared/oxp /src/shared/oxp
 COPY demos/shared/hostipc /src/shared/hostipc
 RUN go mod download
-COPY demos/shadi/agentbridge-sre/agent ./
+COPY demos/docker-compose/agentbridge-sre/agent ./
 RUN CGO_ENABLED=0 go build -trimpath -o /out/ioc-sre-agent .
 
 FROM debian:bookworm-slim AS sre-agent

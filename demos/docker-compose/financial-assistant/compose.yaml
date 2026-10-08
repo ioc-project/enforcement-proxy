@@ -5,6 +5,7 @@ services:
       DEMO_HOSTS: '["financial-ui","loan-advisor","credit-bureau-agent","fraud-agent"]'
       DEMO_ROUTES: '[["financial-ui","loan-advisor"],["loan-advisor","credit-bureau-agent"],["loan-advisor","fraud-agent"]]'
   financial-ui:
+    container_name: ioc-scale-demo-financial-ui-host
     image: ioc-demo-shadi-host:dev
     platform: ${DEMO_PLATFORM}
     environment:
@@ -22,6 +23,7 @@ services:
       timeout: 2s
       retries: 30
   financial-a2a-adapter:
+    container_name: ioc-scale-demo-financial-a2a-adapter
     image: ioc-financial-a2a-adapter:dev
     platform: ${DEMO_PLATFORM}
     environment:
@@ -41,6 +43,7 @@ services:
       timeout: 2s
       retries: 30
   loan-advisor: &host
+    container_name: ioc-scale-demo-financial-loan-advisor
     image: ioc-demo-shadi-host:dev
     platform: ${DEMO_PLATFORM}
     environment: &host-env
@@ -64,16 +67,19 @@ services:
       timeout: 2s
       retries: 30
   credit-bureau-agent:
+    container_name: ioc-scale-demo-financial-credit-bureau-agent
     <<: *host
     volumes:
       - ${DEMO_ROOT}/.local/credentials/credit-bureau-agent:/credentials:ro
       - demo-state:/demo-state:ro
   fraud-agent:
+    container_name: ioc-scale-demo-financial-fraud-agent
     <<: *host
     volumes:
       - ${DEMO_ROOT}/.local/credentials/fraud-agent:/credentials:ro
       - demo-state:/demo-state:ro
   demo-chat-ui:
+    container_name: ioc-scale-demo-financial-chat-ui
     image: ioc-financial-chat-ui:dev
     platform: ${DEMO_PLATFORM}
     environment:

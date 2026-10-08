@@ -1,4 +1,4 @@
-# 0039 - SHADi sender verifier replaces the SLIM relay
+# 0041 - SHADi sender verifier replaces the SLIM relay
 
 **Status:** Accepted - 2026-10-07, implementation plan approved by Corentin.
 **Amends:** [0010](0010-slim-mediation-endpoint-flavor.md),

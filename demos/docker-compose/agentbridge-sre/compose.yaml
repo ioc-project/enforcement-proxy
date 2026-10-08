@@ -4,6 +4,7 @@ services:
       DEMO_HOSTS: '["triage","remediation-agent"]'
       DEMO_ROUTES: '[["triage","remediation-agent"]]'
   triage:
+    container_name: ioc-scale-demo-triage-host
     image: ioc-demo-shadi-host:dev
     platform: ${DEMO_PLATFORM}
     environment:
@@ -20,6 +21,7 @@ services:
       timeout: 2s
       retries: 30
   remediation-agent:
+    container_name: ioc-scale-demo-remediation-host
     image: ioc-demo-shadi-host:dev
     platform: ${DEMO_PLATFORM}
     environment:
@@ -38,10 +40,12 @@ services:
       timeout: 2s
       retries: 30
   demo-remediation:
+    container_name: ioc-scale-demo-remediation
     image: ioc-sre-agent:dev
     platform: ${DEMO_PLATFORM}
     command: [--role, remediation]
   demo-remediation-sandbox:
+    container_name: ioc-scale-demo-remediation-sandbox
     image: ioc-sre-agent-shadi:dev
     platform: ${DEMO_PLATFORM}
     command: [--role, containment]
@@ -54,6 +58,7 @@ services:
       timeout: 3s
       retries: 15
   demo-triage-api:
+    container_name: ioc-scale-demo-triage-api
     image: ioc-sre-agent:dev
     platform: ${DEMO_PLATFORM}
     command: [--role, triage-ui]
@@ -68,6 +73,7 @@ services:
       triage:
         condition: service_healthy
   demo-triage-ui:
+    container_name: ioc-scale-demo-triage-ui
     image: ioc-sre-demo-ui:dev
     platform: ${DEMO_PLATFORM}
     ports: ["18090:80"]

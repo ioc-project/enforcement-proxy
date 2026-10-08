@@ -12,7 +12,7 @@ case "$adapter" in shadi|envoy) ;; *) echo "ADAPTER must be shadi or envoy" >&2;
 if [ "$adapter" = envoy ] && [ "$demo" != financial ]; then
   echo "ADAPTER=envoy is supported by the Financial demo only" >&2; exit 2
 fi
-case "$demo" in sre) demo_root="$repo_root/demos/shadi/agentbridge-sre" ;; financial) demo_root="$repo_root/demos/shadi/financial-assistant" ;; noa) demo_root="$repo_root/demos/shadi/noa-trip-planner" ;; *) usage ;; esac
+case "$demo" in sre) demo_root="$repo_root/demos/docker-compose/agentbridge-sre" ;; financial) demo_root="$repo_root/demos/docker-compose/financial-assistant" ;; noa) demo_root="$repo_root/demos/docker-compose/noa-trip-planner" ;; *) usage ;; esac
 case "$action" in config|build|up|verify|request|down|execution-containers|cf-stop|cf-start|reset) ;; *) usage ;; esac
 demo_env_file="${DEMO_ENV_FILE:-$demo_root/.env}"
 
@@ -26,6 +26,8 @@ test -n "$demo_platform" || { echo "missing DEMO_PLATFORM in $demo_env_file" >&2
 
 compose() {
   local selected="${COMPOSE_ADAPTER:-$adapter}"
+  local container_prefix=ioc-scale-demo
+  if [ "$demo" = financial ]; then container_prefix=ioc-scale-demo-financial; fi
   local files=(-f "$cfn_deployment_root/docker-compose.yml" -f "$repo_root/demos/shared/compose.yaml")
   if [ "$selected" = shadi ]; then
     files+=(-f "$repo_root/demos/shared/shadi-host/compose.yaml" -f "$demo_root/compose.yaml")
@@ -35,7 +37,7 @@ compose() {
   if [ -n "${DEMO_COMPOSE_OVERRIDE:-}" ]; then
     files+=(-f "$DEMO_COMPOSE_OVERRIDE")
   fi
-  DEMO_PROXY_ROOT="$repo_root" DEMO_ROOT="$demo_root" DEMO_PLATFORM="$demo_platform" \
+  DEMO_CONTAINER_PREFIX="$container_prefix" DEMO_PROXY_ROOT="$repo_root" DEMO_ROOT="$demo_root" DEMO_PLATFORM="$demo_platform" \
     COMPOSE_PROFILES= docker compose --env-file "$cfn_deployment_root/.env" --env-file "$demo_env_file" --project-directory "$cfn_deployment_root" \
       "${files[@]}" "$@"
 }
@@ -68,7 +70,7 @@ build_shared_runtime() {
     docker build --platform "$demo_platform" -t ioc-financial-traceparent:dev -f "$repo_root/deployments/docker/Dockerfile.traceparent-wasm" "$repo_root"
   fi
   if [ "$demo" = sre ]; then
-    docker build --platform "$demo_platform" --target sre-agent -t ioc-sre-agent:dev -f "$repo_root/demos/shadi/agentbridge-sre/Dockerfile" "$repo_root"
+    docker build --platform "$demo_platform" --target sre-agent -t ioc-sre-agent:dev -f "$repo_root/demos/docker-compose/agentbridge-sre/Dockerfile" "$repo_root"
   fi
   docker build --platform "$demo_platform" --secret id=github_token,env=GITHUB_TOKEN -t ioc-enforcement-proxy-controller:dev -f "$repo_root/deployments/docker/Dockerfile.enforcement-proxy-runtime-controller" "$repo_root"
   docker build --platform "$demo_platform" -t ioc-enforcement-proxy-ui:dev -f "$repo_root/deployments/docker/Dockerfile.enforcement-proxy-frontend" "$repo_root/frontend"
@@ -86,7 +88,7 @@ build_financial_runtime() {
 }
 
 build_sre_runtime() {
-  docker build --platform "$demo_platform" --target sre-agent-shadi-controller -t ioc-sre-agent-shadi:dev -f "$repo_root/demos/shadi/agentbridge-sre/Dockerfile" "$repo_root"
+  docker build --platform "$demo_platform" --target sre-agent-shadi-controller -t ioc-sre-agent-shadi:dev -f "$repo_root/demos/docker-compose/agentbridge-sre/Dockerfile" "$repo_root"
   docker build --platform "$demo_platform" -t ioc-sre-demo-ui:dev "$demo_root/ui"
 }
 

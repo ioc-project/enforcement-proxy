@@ -298,8 +298,8 @@ class DevCommandsTest(unittest.TestCase):
     def test_sre_demo_builds_and_runs_remediation_in_shadi(self):
         root = Path(__file__).parents[1]
         script = (root / "scripts" / "demo.sh").read_text(encoding="utf-8")
-        compose = (root / "demos" / "shadi" / "agentbridge-sre" / "compose.yaml").read_text(encoding="utf-8")
-        dockerfile = (root / "demos" / "shadi" / "agentbridge-sre" / "Dockerfile").read_text(encoding="utf-8")
+        compose = (root / "demos" / "docker-compose" / "agentbridge-sre" / "compose.yaml").read_text(encoding="utf-8")
+        dockerfile = (root / "demos" / "docker-compose" / "agentbridge-sre" / "Dockerfile").read_text(encoding="utf-8")
 
         self.assertNotIn('ioc-slim-shadi-worker-runtime', script)
         self.assertIn('--target sre-agent-shadi-controller -t ioc-sre-agent-shadi:dev', script)
@@ -369,8 +369,8 @@ class DevCommandsTest(unittest.TestCase):
     def test_demo_launcher_and_services_use_the_configured_demo_platform(self):
         root = Path(__file__).parents[1]
         script = (root / "scripts" / "demo.sh").read_text(encoding="utf-8")
-        sre_compose = (root / "demos" / "shadi" / "agentbridge-sre" / "compose.yaml").read_text(encoding="utf-8")
-        financial_compose = (root / "demos" / "shadi" / "financial-assistant" / "compose.yaml").read_text(encoding="utf-8")
+        sre_compose = (root / "demos" / "docker-compose" / "agentbridge-sre" / "compose.yaml").read_text(encoding="utf-8")
+        financial_compose = (root / "demos" / "docker-compose" / "financial-assistant" / "compose.yaml").read_text(encoding="utf-8")
 
         self.assertIn('demo_platform="${DEMO_PLATFORM:-$(awk', script)
         self.assertIn('docker build --platform "$demo_platform"', script)
@@ -382,8 +382,8 @@ class DevCommandsTest(unittest.TestCase):
 
     def test_demo_containers_do_not_keep_the_middle_relay(self):
         root = Path(__file__).parents[1]
-        sre_compose = (root / "demos" / "shadi" / "agentbridge-sre" / "compose.yaml").read_text(encoding="utf-8")
-        financial_compose = (root / "demos" / "shadi" / "financial-assistant" / "compose.yaml").read_text(encoding="utf-8")
+        sre_compose = (root / "demos" / "docker-compose" / "agentbridge-sre" / "compose.yaml").read_text(encoding="utf-8")
+        financial_compose = (root / "demos" / "docker-compose" / "financial-assistant" / "compose.yaml").read_text(encoding="utf-8")
 
         for compose in (sre_compose, financial_compose):
             self.assertNotIn("demo-agentbridge:", compose)
@@ -391,7 +391,7 @@ class DevCommandsTest(unittest.TestCase):
 
     def test_noa_authorization_alias_is_private_to_its_hosts(self):
         root = Path(__file__).parents[1]
-        compose = (root / "demos/shadi/noa-a2a/compose.yaml").read_text()
+        compose = (root / "demos/docker-compose/noa-a2a/compose.yaml").read_text()
         self.assertIn("  noa-verifier:\n", compose)
         self.assertNotIn("  demo-verifier:\n", compose)
         self.assertIn("default:\n        aliases: [demo-verifier]\n      fabric: {}", compose)
@@ -399,10 +399,10 @@ class DevCommandsTest(unittest.TestCase):
     def test_demo_go_adapters_use_private_ipc_not_native_slim(self):
         root = Path(__file__).parents[1]
         backend_module = (root / "backend" / "go.mod").read_text(encoding="utf-8")
-        adapter_module = (root / "demos" / "shadi" / "financial-assistant" / "adapter" / "go.mod").read_text(encoding="utf-8")
-        sre_agent_module = (root / "demos" / "shadi" / "agentbridge-sre" / "agent" / "go.mod").read_text(encoding="utf-8")
-        adapter_dockerfile = (root / "demos" / "shadi" / "financial-assistant" / "adapter" / "Dockerfile").read_text(encoding="utf-8")
-        agentbridge_dockerfile = (root / "demos" / "shadi" / "agentbridge-sre" / "Dockerfile").read_text(encoding="utf-8")
+        adapter_module = (root / "demos" / "docker-compose" / "financial-assistant" / "adapter" / "go.mod").read_text(encoding="utf-8")
+        sre_agent_module = (root / "demos" / "docker-compose" / "agentbridge-sre" / "agent" / "go.mod").read_text(encoding="utf-8")
+        adapter_dockerfile = (root / "demos" / "docker-compose" / "financial-assistant" / "adapter" / "Dockerfile").read_text(encoding="utf-8")
+        agentbridge_dockerfile = (root / "demos" / "docker-compose" / "agentbridge-sre" / "Dockerfile").read_text(encoding="utf-8")
 
         for module in (adapter_module, sre_agent_module):
             self.assertIn("demos/hostipc", module)

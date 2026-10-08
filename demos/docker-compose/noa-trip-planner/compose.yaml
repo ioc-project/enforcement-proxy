@@ -4,6 +4,7 @@ services:
       DEMO_HOSTS: '["noa-caller","noa-planner"]'
       DEMO_ROUTES: '[["noa-caller","noa-planner"]]'
   noa-caller:
+    container_name: ioc-scale-demo-noa-caller-host
     image: ioc-demo-shadi-host:dev
     platform: ${DEMO_PLATFORM}
     environment:
@@ -20,6 +21,7 @@ services:
       timeout: 2s
       retries: 30
   noa-planner:
+    container_name: ioc-scale-demo-noa-planner-host
     image: ioc-demo-shadi-host:dev
     platform: ${DEMO_PLATFORM}
     environment:
@@ -53,6 +55,7 @@ services:
       timeout: 3s
       retries: 24
   demo-noa-caller:
+    container_name: ioc-scale-demo-noa-caller
     image: ioc-noa-agent:dev
     platform: ${DEMO_PLATFORM}
     command: [--role, caller]
@@ -72,6 +75,7 @@ services:
       otel-collector:
         condition: service_started
   demo-noa-ui:
+    container_name: ioc-scale-demo-noa-ui
     image: ioc-noa-demo-ui:dev
     platform: ${DEMO_PLATFORM}
     ports: ["127.0.0.1:18090:80"]

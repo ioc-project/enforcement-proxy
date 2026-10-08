@@ -2,11 +2,13 @@ name: noa-a2a
 services:
   # Only ungoverned itinerary/concierge traffic uses this node.
   slim:
+    container_name: ioc-scale-demo-noa-a2a-slim
     image: ghcr.io/agntcy/slim:1.4.0
     entrypoint: [/slim]
     command: [--config, /config/server-config.yaml]
     volumes: [../../shared/slim/server-config.yaml:/config/server-config.yaml:ro]
   demo-credentials:
+    container_name: ioc-scale-demo-noa-a2a-credentials
     image: ioc-demo-shadi-host:dev
     user: "0:0"
     entrypoint: [python, /opt/setup.py]
@@ -15,6 +17,7 @@ services:
       DEMO_ROUTES: '[["noa-moderator","noa-schedule-agent"]]'
     volumes: [./.local/credentials:/output, state:/demo-state:ro]
   noa-verifier:
+    container_name: ioc-scale-demo-noa-a2a-verifier
     image: ioc-enforcement-shadi-verifier:dev
     environment:
       SHADI_VERIFIER_CONFIG: /credentials/config.json
@@ -38,6 +41,7 @@ services:
       demo-credentials:
         condition: service_completed_successfully
   noa-moderator:
+    container_name: ioc-scale-demo-noa-a2a-moderator
     image: ioc-demo-shadi-host:dev
     environment:
       DEMO_ROLE: ingress
@@ -49,6 +53,7 @@ services:
       timeout: 2s
       retries: 30
   noa-schedule-agent:
+    container_name: ioc-scale-demo-noa-a2a-schedule-agent
     image: ioc-demo-shadi-host:dev
     environment:
       DEMO_ROLE: uds-executor
@@ -61,6 +66,7 @@ services:
       timeout: 2s
       retries: 30
   noa:
+    container_name: ioc-scale-demo-noa-a2a
     build:
       context: .
       additional_contexts:

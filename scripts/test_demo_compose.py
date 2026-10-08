@@ -10,6 +10,18 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class DemoComposeTest(unittest.TestCase):
+    def test_execution_mode_layout(self):
+        for group in ("docker-compose", "k8s", "shared"):
+            self.assertTrue((ROOT / "demos" / group / "README.md").is_file())
+        self.assertFalse((ROOT / "demos/shadi/README.md").exists())
+
+    def assert_named_services(self, services):
+        names = []
+        for name, service in services.items():
+            self.assertTrue(service.get("container_name", "").startswith("ioc-scale-"), name)
+            names.append(service["container_name"])
+        self.assertEqual(len(names), len(set(names)))
+
     def test_envoy_financial_has_no_shadi_or_slim_dependencies(self):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory) / "base.yaml"
@@ -18,17 +30,19 @@ class DemoComposeTest(unittest.TestCase):
                 for name in ("oxp-api", "oxp-clickhouse-init", "otel-collector",
                              "ioc-scale-cfn-svc", "ioc-scale-cf-mgmt-svc", "ioc-scale-cf-demo-ce")))
             env = dict(os.environ, DEMO_PLATFORM="linux/arm64",
-                       DEMO_ROOT=str(ROOT / "demos/shadi/financial-assistant"),
+                       DEMO_ROOT=str(ROOT / "demos/docker-compose/financial-assistant"),
                        DEMO_AUDIT_DB_PASSWORD="fixture", CFN_NAME="fixture",
                        LLM_API_BASE="https://fixture", LLM_API_KEY="fixture",
                        LLM_MODEL_ID="fixture", COMPOSE_PROFILES="")
             command = ["docker", "compose", "-f", str(base),
                        "-f", str(ROOT / "demos/shared/compose.yaml"),
-                       "-f", str(ROOT / "demos/shadi/financial-assistant/compose.envoy.yaml"),
+                       "-f", str(ROOT / "demos/docker-compose/financial-assistant/compose.envoy.yaml"),
                        "config", "--format", "json"]
             result = subprocess.run(command, env=env, text=True, capture_output=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             services = json.loads(result.stdout)["services"]
+            self.assert_named_services({k: v for k, v in services.items()
+                                        if v["image"] != "fixture"})
             self.assertTrue({"envoy", "sidecar-init", "traceparent-init", "envoy-credentials"} <= services.keys())
             self.assertFalse({"demo-verifier", "demo-credentials", "financial-ui"} & services.keys())
             for service in services.values():
@@ -55,15 +69,17 @@ class DemoComposeTest(unittest.TestCase):
                 ("noa-trip-planner", ["noa-caller", "noa-planner"], 1),
             ):
                 with self.subTest(demo=demo):
-                    env = dict(os.environ, DEMO_PLATFORM="linux/arm64", DEMO_ROOT=str(ROOT / "demos/shadi" / demo),
+                    env = dict(os.environ, DEMO_PLATFORM="linux/arm64", DEMO_ROOT=str(ROOT / "demos/docker-compose" / demo),
                         DEMO_AUDIT_DB_PASSWORD="fixture-only", CFN_NAME="fixture", COMPOSE_PROFILES="",
                         LLM_API_BASE="https://fixture", LLM_API_KEY="fixture-only", LLM_MODEL_ID="fixture")
                     command = ["docker", "compose", "-f", str(base), "-f", str(ROOT / "demos/shared/compose.yaml"),
                                "-f", str(ROOT / "demos/shared/shadi-host/compose.yaml"),
-                               "-f", str(ROOT / "demos/shadi" / demo / "compose.yaml"), "config", "--format", "json"]
+                               "-f", str(ROOT / "demos/docker-compose" / demo / "compose.yaml"), "config", "--format", "json"]
                     result = subprocess.run(command, env=env, text=True, capture_output=True)
                     self.assertEqual(result.returncode, 0, result.stderr)
                     services = json.loads(result.stdout)["services"]
+                    self.assert_named_services({k: v for k, v in services.items()
+                                                if v["image"] != "fixture"})
                     self.assertNotIn("demo-agentbridge", services)
                     self.assertNotIn("demo-slim", services)
                     self.assertNotIn("demo-slim-observation-gateway", services)
@@ -90,6 +106,20 @@ class DemoComposeTest(unittest.TestCase):
                     self.assertEqual(services["oxp-api"]["environment"]["CLICKHOUSE_DATABASE"], "default")
                     self.assertEqual(services["oxp-api"]["depends_on"]["oxp-clickhouse-init"]["condition"], "service_completed_successfully")
                     self.assertEqual(services["demo-fake-ce"]["environment"]["OXP_API_URL"], "http://oxp-api:8000")
+
+    def test_internal_noa_needs_no_sibling_env(self):
+        with tempfile.TemporaryDirectory() as directory:
+            cfn_env = Path(directory) / "cfn.env"
+            cfn_env.write_text("FIXTURE_ONLY=true\n")
+            env = dict(os.environ, DEMO_CFN_ENV_FILE=str(cfn_env), COMPOSE_PROFILES="")
+            result = subprocess.run([
+                "docker", "compose", "-f", str(ROOT / "demos/docker-compose/noa-a2a/compose.yaml"),
+                "config", "--format", "json"], env=env, text=True, capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            services = json.loads(result.stdout)["services"]
+            self.assert_named_services(services)
+            self.assertEqual(services["noa"]["environment"]["A2A_ENFORCE_SCHEDULE"], "true")
+            self.assertNotIn("agentbridge", services)
 
 
 if __name__ == "__main__":

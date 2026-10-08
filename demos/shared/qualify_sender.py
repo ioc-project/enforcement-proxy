@@ -12,7 +12,7 @@ import time
 import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location("noa_verify", ROOT / "demos/shadi/noa-trip-planner/verify.py")
+spec = importlib.util.spec_from_file_location("noa_verify", ROOT / "demos/docker-compose/noa-trip-planner/verify.py")
 evidence = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(evidence)
 

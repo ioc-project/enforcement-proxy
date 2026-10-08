@@ -2,7 +2,7 @@
 
 The AgentBridge flavor uses trusted SHADi hosts with upstream `AgentVerifier`.
 The [sender contract](shadi-verifier.md) is the implementation specification.
-[ADR 0039](../decisions/0039-shadi-sender-verifier-replaces-slim-relay.md)
+[ADR 0041](../decisions/0041-shadi-sender-verifier-replaces-slim-relay.md)
 supersedes the middle relay design for this flavor; Envoy is unchanged.
 
 ## What is mediated
@@ -40,6 +40,12 @@ fabricated. Content publication belongs to demo instrumentation, not the
 reusable verifier or Go adapter.
 
 ## Verification and history
+
+[ADR 0039](../decisions/0039-the-agentbridge-terminates-mls-at-the-enforcement-domain.md)
+accepted the earlier relay's MLS termination boundary on the owner's review,
+without independent review. ADR 0041 replaces that topology for AgentBridge;
+it does not qualify production MLS, credential custody or deployment bypass
+guarantees. Those still need evidence in the target deployment.
 
 The [shared demo evidence](../../demos/shared/README.md) records real CF/OXP
 allow, block and outage qualification for the migrated scenarios. Controlled

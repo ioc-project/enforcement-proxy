@@ -49,6 +49,6 @@ See git history for its original report.
 This ingress profile is separate from [internal A2A](../noa-a2a/README.md).
 Real CF/OXP/NOA allow, block and CF-outage qualification passed on 2026-10-08.
 See [shared evidence and limits](../../shared/README.md#sender-qualification---2026-10-08).
-After `make demo-noa-cf-stop`, run `python3 demos/shadi/noa-trip-planner/verify.py --outage`
+After `make demo-noa-cf-stop`, run `python3 demos/docker-compose/noa-trip-planner/verify.py --outage`
 to assert zero NOA invocations, then restore CF with `make demo-noa-cf-start`.
 [Sender contract](../../../docs/specs/shadi-verifier.md).

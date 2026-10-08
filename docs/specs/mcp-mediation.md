@@ -1,6 +1,6 @@
 # Spec - Retired MCP relay mediation
 
-[ADR 0039](../decisions/0039-shadi-sender-verifier-replaces-slim-relay.md)
+[ADR 0041](../decisions/0041-shadi-sender-verifier-replaces-slim-relay.md)
 retires native MCP relay enforcement with the central AgentBridge relay.
 The Go runtime, exclusive dependencies and interoperability fixtures were removed
 on 2026-10-08 after the replacement A2A demos passed real CF/OXP qualification.

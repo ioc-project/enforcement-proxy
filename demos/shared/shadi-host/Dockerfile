@@ -21,7 +21,7 @@ RUN pip install --no-cache-dir mcp==1.26.0 httpx==0.28.1
 COPY --from=rust-build /usr/local/bin/ioc-demo-shadi-host /usr/local/bin/
 COPY --from=go-build /out/demo-propose /usr/local/bin/
 COPY demos/shared/shadi-host/setup.py /opt/setup.py
-COPY demos/shadi/financial-assistant/app/app /app/app
+COPY demos/docker-compose/financial-assistant/app/app /app/app
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 RUN mkdir -p /run/host && chown 65532:65532 /run/host
 USER 65532:65532

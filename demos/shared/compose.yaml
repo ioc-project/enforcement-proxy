@@ -1,5 +1,6 @@
 services:
   oxp-api:
+    container_name: ioc-scale-oxp-api
     image: ${DEMO_OXP_API_IMAGE:-oxp-api:local}
     platform: ${DEMO_OXP_API_PLATFORM:-linux/amd64}
     depends_on:
@@ -11,12 +12,14 @@ services:
       CLICKHOUSE_DATABASE: default
       CACHE_ENABLED: "false"
   ioc-scale-cfn-svc:
+    container_name: ioc-scale-cfn-svc
     image: ioc-scale-cfn-svc:demo
     pull_policy: never
     platform: ${DEMO_PLATFORM}
   ioc-scale-cf-demo-ce:
     profiles: [legacy-ce]
   demo-fake-ce:
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo}-fake-ce
     image: ioc-scale-cf-deployment-demo-fake-ce
     platform: ${DEMO_PLATFORM}
     environment:
@@ -33,6 +36,7 @@ services:
       timeout: 2s
       retries: 45
   demo-bootstrap:
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo}-bootstrap
     image: ioc-scale-cf-deployment-demo-bootstrap
     platform: ${DEMO_PLATFORM}
     environment:
@@ -45,6 +49,7 @@ services:
       ioc-scale-cf-mgmt-svc:
         condition: service_healthy
   postgres:
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo}-postgres
     image: postgres:17-alpine
     platform: ${DEMO_PLATFORM}
     environment:
@@ -58,6 +63,7 @@ services:
       timeout: 3s
       retries: 15
   controller:
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo}-controller
     image: ioc-enforcement-proxy-controller:dev
     platform: ${DEMO_PLATFORM}
     environment:
@@ -74,6 +80,7 @@ services:
       postgres:
         condition: service_healthy
   enforcement-explorer-ui:
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo}-enforcement-explorer-ui
     image: ioc-enforcement-proxy-ui:dev
     platform: ${DEMO_PLATFORM}
     environment:

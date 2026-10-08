@@ -22,6 +22,11 @@ a shape rather than re-open one.
 > mock-CE prohibition and mandatory containment beat below are historical. The semantic profile
 > still requires a CE that evaluates the actual item/context. See the scenario for current evidence.
 
+> **Amended 2026-10-08 by [0040](0040-mas-lab-is-the-validation-venue.md).**
+> The venue and design-partner thirds left open below are answered: MAS-Lab is the venue, this
+> scenario carries the charter KPIs, and NOA is the internal design-partner use case, cited in the
+> narrative but not measured. The "`-are` is one third answered" consequence below is historical.
+
 ## Context
 
 [0023](0023-the-agentbridge-is-the-default-flavor.md) re-pointed M8's primary scenario to *"a SLIM MAS

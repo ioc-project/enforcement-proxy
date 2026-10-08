@@ -6,12 +6,30 @@ import importlib.util
 import json
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
-SPEC = importlib.util.spec_from_file_location("noa_verify", Path(__file__).resolve().parents[1] / "demos/shadi/noa-trip-planner/verify.py")
+SPEC = importlib.util.spec_from_file_location("noa_verify", Path(__file__).resolve().parents[1] / "demos/docker-compose/noa-trip-planner/verify.py")
 verify = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(verify)
 
 class NOAEvidenceTest(unittest.TestCase):
+    def test_internal_images_resolve_current_compose_containers(self):
+        path = Path(__file__).resolve().parents[1] / "demos/docker-compose/noa-a2a/verify.py"
+        spec = importlib.util.spec_from_file_location("internal_noa_verify", path)
+        internal = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(internal)
+        ids = "id1\nid2\nid3\nid4\n"
+        with patch.object(internal.subprocess, "check_output", side_effect=[ids, "current images\n"]) as command:
+            internal.execution_images()
+        self.assertEqual(command.call_args_list[0].args[0], [
+            "docker", "compose", "-f", str(path.with_name("compose.yaml")), "ps", "-q",
+            "noa", "noa-moderator", "noa-schedule-agent", "noa-verifier"])
+        self.assertEqual(command.call_args_list[1].args[0][-4:], ids.split())
+        with patch.object(internal.subprocess, "check_output", return_value="id1\n") as command:
+            with self.assertRaisesRegex(AssertionError, "four running"):
+                internal.execution_images()
+        self.assertEqual(command.call_count, 1)
+
     def fixture(self):
         trace, span = "0123456789abcdef0123456789abcdef", "1111111111111111"
         message = json.dumps({"parts": [{"text": "Plan Porto"}], "metadata": {"observe": {"traceparent": f"00-{trace}-{span}-01"}}}, separators=(",", ":"))

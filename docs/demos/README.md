@@ -23,14 +23,14 @@ the deliverable rather than presenter discretion, and a scenario without them is
 
 ## Executable harnesses
 
-- [SRE A2A/SLIM](../../demos/shadi/agentbridge-sre/README.md): deterministic allow/block
+- [SRE A2A/SLIM](../../demos/docker-compose/agentbridge-sre/README.md): deterministic allow/block
   scenarios and an explicitly separate optional containment probe.
-- [Financial Assistant](../../demos/shadi/financial-assistant/README.md):
+- [Financial Assistant](../../demos/docker-compose/financial-assistant/README.md):
   `ADAPTER=shadi|envoy` selects sender-authorized SLIM hosts or HTTP A2A through
   Envoy, with the same UI, LLM-backed business logic and real CF/OXP fixture.
-- [NOA ingress](../../demos/shadi/noa-trip-planner/README.md): real deployment NOA;
+- [NOA ingress](../../demos/docker-compose/noa-trip-planner/README.md): real deployment NOA;
   caller-owned OTel proposal, CFN/Fake CE/OXP allow/block and database correlation.
-- [NOA internal A2A](../../demos/shadi/noa-a2a/README.md): real sample moderator and schedule
+- [NOA internal A2A](../../demos/docker-compose/noa-a2a/README.md): real sample moderator and schedule
   specialist, application-owned OTel proposal, scoped content fixture, live and
   deterministic allow/block and isolated fail-closed checks. Local tools and
   non-MLS compatibility are explicit limits; AgentBridge black-box is not included.

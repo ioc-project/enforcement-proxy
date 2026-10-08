@@ -21,7 +21,7 @@ Trusted hosts are provisioned separately. For a full local setup use `make demo-
 with `ADAPTER=shadi` (default), or `ADAPTER=envoy` for the same Financial Assistant
 over HTTP A2A through Envoy. Re-running `up` switches Financial workloads without
 deleting shared audit history; repeat the selection for `request`/`verify`.
-See the [Financial demo commands](../demos/shadi/financial-assistant/README.md).
+See the [Financial demo commands](../demos/docker-compose/financial-assistant/README.md).
 `RUNTIME_FLAVOR=envoy` continues to use the existing filter and Wasm path.
 
 Set `RUNTIME_FLAVOR=agentbridge` or `RUNTIME_FLAVOR=envoy` in `integration.env` or the shell when running

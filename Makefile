@@ -13,7 +13,7 @@ KUBERNETES_SIDECAR_SPEC ?= deployments/helm/ioc-enforcement-proxy/examples/sidec
 .PHONY: shadi-integration demo-financial-request demo-financial-http-test
 
 demo-financial-http-test:
-	docker build --target test -f demos/shadi/financial-assistant/app/Dockerfile .
+	docker build --target test -f demos/docker-compose/financial-assistant/app/Dockerfile .
 
 shadi-integration:
 	python3 scripts/integration/shadi_verifier_e2e.py
@@ -116,20 +116,20 @@ demo-financial-down:
 demo-noa-config demo-noa-build demo-noa-up demo-noa-verify demo-noa-down demo-noa-cf-stop demo-noa-cf-start demo-noa-reset:
 	bash scripts/demo.sh noa $(@:demo-noa-%=%)
 demo-noa-qualify:
-	python3 demos/shadi/noa-trip-planner/verify.py
+	python3 demos/docker-compose/noa-trip-planner/verify.py
 
 .PHONY: demo-noa-a2a-up demo-noa-a2a-down demo-noa-a2a-test demo-noa-a2a-qualify demo-noa-a2a-fail-closed
 demo-noa-a2a-up:
-	@test -f demos/shadi/noa-a2a/.local/credentials/verifier/config.json || echo "Sender credentials will be generated from the existing demo MAS volume."
-	docker compose -f demos/shadi/noa-a2a/compose.yaml up -d --build --force-recreate
+	@test -f demos/docker-compose/noa-a2a/.local/credentials/verifier/config.json || echo "Sender credentials will be generated from the existing demo MAS volume."
+	docker compose -f demos/docker-compose/noa-a2a/compose.yaml up -d --build --force-recreate
 demo-noa-a2a-down:
-	docker compose -f demos/shadi/noa-a2a/compose.yaml down
+	docker compose -f demos/docker-compose/noa-a2a/compose.yaml down
 demo-noa-a2a-test:
-	docker compose -f demos/shadi/noa-a2a/compose.yaml run --rm --no-deps --entrypoint /bin/sh noa -c 'uv pip install --python /app/bin/python pytest-asyncio && python -m pytest /sample/tests -q'
+	docker compose -f demos/docker-compose/noa-a2a/compose.yaml run --rm --no-deps --entrypoint /bin/sh noa -c 'uv pip install --python /app/bin/python pytest-asyncio && python -m pytest /sample/tests -q'
 demo-noa-a2a-qualify:
-	python3 demos/shadi/noa-a2a/verify.py
+	python3 demos/docker-compose/noa-a2a/verify.py
 demo-noa-a2a-fail-closed:
-	python3 demos/shadi/noa-a2a/verify_fail_closed.py
+	python3 demos/docker-compose/noa-a2a/verify_fail_closed.py
 # The Go adapter authorizes senders; the reusable Rust host owns SLIM transport.
 SHADI_VERIFIER_IMAGE ?= ioc-enforcement-shadi-verifier:dev
 .PHONY: shadi-verifier-image shadi-verifier-image-test
@@ -162,13 +162,13 @@ demo-test:
 	cd demos/shared/hostipc && go test ./...
 	cd demos/shared/oxp && go test ./...
 	cd demos/shared && go test ./...
-	cd demos/shadi/agentbridge-sre/agent && go test ./...
-	cd demos/shadi/noa-trip-planner/agent && go test ./...
-	cd demos/shadi/financial-assistant/adapter && go test ./...
+	cd demos/docker-compose/agentbridge-sre/agent && go test ./...
+	cd demos/docker-compose/noa-trip-planner/agent && go test ./...
+	cd demos/docker-compose/financial-assistant/adapter && go test ./...
 	$(MAKE) demo-financial-http-test
-	cd demos/shadi/agentbridge-sre/ui && npm test && npm run build && npm run lint
-	cd demos/shadi/noa-trip-planner/ui && npm test && npm run build && npm run lint
-	cd demos/shadi/financial-assistant/app/chat-ui && npm test && npm run build && npm run lint
+	cd demos/docker-compose/agentbridge-sre/ui && npm test && npm run build && npm run lint
+	cd demos/docker-compose/noa-trip-planner/ui && npm test && npm run build && npm run lint
+	cd demos/docker-compose/financial-assistant/app/chat-ui && npm test && npm run build && npm run lint
 	python3 scripts/test_demo_compose.py
 
 # Explicit Helm package. Rendering uses the secure example and a configured CF endpoint.

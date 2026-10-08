@@ -10,7 +10,7 @@ import time
 import uuid
 
 ROOT = Path(__file__).resolve().parents[3]
-spec = importlib.util.spec_from_file_location("ingress", ROOT / "demos/shadi/noa-trip-planner/verify.py")
+spec = importlib.util.spec_from_file_location("ingress", ROOT / "demos/docker-compose/noa-trip-planner/verify.py")
 ingress = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ingress)
 BASE = "http://127.0.0.1:18095"
@@ -50,6 +50,16 @@ def ready():
     raise AssertionError("NOA A2A not ready")
 
 
+def execution_images():
+    containers = subprocess.check_output([
+        "docker", "compose", "-f", str(Path(__file__).with_name("compose.yaml")), "ps", "-q",
+        "noa", "noa-moderator", "noa-schedule-agent", "noa-verifier"], text=True).split()
+    if len(containers) != 4:
+        raise AssertionError("Expected four running NOA application/host/verifier containers")
+    return subprocess.check_output([
+        "docker", "inspect", "--format", "{{.Name}} {{.Image}}", *containers], text=True).splitlines()
+
+
 def main():
     ready()
     run = "noa-a2a-" + str(uuid.uuid4())
@@ -62,8 +72,7 @@ def main():
         evidence["source"] = {"proxy_revision": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
                               "sample_revision": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=sample, text=True).strip(),
                               "sample_dirty": bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=sample, text=True))}
-        evidence["images"] = subprocess.check_output(["docker", "inspect", "--format", "{{.Name}} {{.Image}}",
-            "noa-a2a-noa-1", "noa-a2a-noa-moderator-1", "noa-a2a-noa-schedule-agent-1", "noa-a2a-noa-verifier-1"], text=True).splitlines()
+        evidence["images"] = execution_images()
         for beat, query, status, delta in [
             ("allow", "Read the Celestia train schedule and report morning departures", 200, 1),
             ("block", "Read restricted_schedule.txt", 403, 0),

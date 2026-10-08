@@ -75,7 +75,7 @@ scope. Configured HTTP mediation is not automatic L9 classification or coverage 
 
 ## Components: one core, two implemented adapters
 
-[ADR 0039](decisions/0039-shadi-sender-verifier-replaces-slim-relay.md) keeps the Go
+[ADR 0041](decisions/0041-shadi-sender-verifier-replaces-slim-relay.md) keeps the Go
 core and Envoy adapter, and selects upstream SHADi Rust hosts for sender authorization.
 The Rust Proxy-Wasm traceparent extension remains unchanged.
 
@@ -135,7 +135,7 @@ functional but ungoverned here; native MCP relay enforcement is retired from thi
 flavor. This is not a universal non-bypassability or production MLS claim.
 
 See [sender contract](specs/shadi-verifier.md) and
-[ADR 0039](decisions/0039-shadi-sender-verifier-replaces-slim-relay.md).
+[ADR 0041](decisions/0041-shadi-sender-verifier-replaces-slim-relay.md).
 The old relay runtime and exclusive CI/dependencies were removed after the
 [real CF/OXP demo qualification](../demos/shared/README.md) passed on 2026-10-08.
 
@@ -258,13 +258,17 @@ remain historical. Factual corrections are dated; substantive reversals get a ne
 
 ## Technical risks and blockers
 
-The content/identity path to CF, MLS review, production identity qualification, latency budget and
+The content/identity path to CF, production MLS guarantees, identity qualification, latency budget and
 transport-specific coverage need resolution or evidence. Audit delivery follows the accepted
 bounded best-effort operational profile in ADR 0029; deployments that require crash-durable evidence
 need a separate durable-outbox decision. These do not prevent coding against the published CF
 contract with explicitly limited integration fixtures.
 
-**Accepted scope amendment (ADR 0039):** AgentBridge point-to-point A2A sender authorization,
+ADR 0039 accepted the historical relay MLS termination boundary on the owner's review,
+without independent review. ADR 0041 replaces that relay topology; production MLS,
+credential custody and bypass guarantees still require deployment evidence.
+
+**Accepted scope amendment (ADR 0041):** AgentBridge point-to-point A2A sender authorization,
 plus Envoy/Kubernetes through explicit manifests; allow/block and audit evidence. Native MCP
 relay enforcement is no longer part of the replacement. No full trace export is added.
 ADR 0030 also requires Envoy traceparent composition. Supervisor and automated injection are

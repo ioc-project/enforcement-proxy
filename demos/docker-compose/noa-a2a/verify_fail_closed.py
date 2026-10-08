@@ -8,9 +8,9 @@ import verify
 
 
 def compose(override=None):
-    args = ["docker", "compose", "-f", "demos/shadi/noa-a2a/compose.yaml"]
+    args = ["docker", "compose", "-f", "demos/docker-compose/noa-a2a/compose.yaml"]
     if override:
-        args += ["-f", "demos/shadi/noa-a2a/" + override + "-unavailable.yaml"]
+        args += ["-f", "demos/docker-compose/noa-a2a/" + override + "-unavailable.yaml"]
     subprocess.run(args + ["up", "-d", "--no-deps", "--force-recreate", "noa", "noa-verifier"], cwd=verify.ROOT, check=True)
     verify.ready()
 
