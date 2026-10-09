@@ -94,6 +94,13 @@ type Service struct {
 }
 
 func (s Service) Mediate(ctx context.Context, in Input) (Decision, error) {
+	decision, err := s.Authorize(ctx, in)
+	return prepareApplication(decision, err), err
+}
+
+// Authorize selects a disposition without asserting that a remote adapter
+// applied it. Both hosted sender gates and the Envoy lifecycle share this path.
+func (s Service) Authorize(ctx context.Context, in Input) (Decision, error) {
 	if s.CF == nil {
 		return Decision{}, errors.New("mediation: CF client is required")
 	}
@@ -114,14 +121,12 @@ func (s Service) Mediate(ctx context.Context, in Input) (Decision, error) {
 		if errors.Is(err, cf.ErrUnsupportedAction) {
 			return s.unsupported(record, err)
 		}
-		record.AppliedOutcome = req.OutcomeDegraded
 		if errors.Is(ctx.Err(), context.Canceled) {
 			record.DegradationReason = "canceled_before_upstream"
 			return Decision{Record: record}, fmt.Errorf("mediation: get CF disposition: %w", context.Canceled)
 		}
 		record.DegradationReason = "posture=" + string(s.failurePosture()) + " trigger=" + degradationTrigger(err)
 		if s.failurePosture() == FailOpen && (status.Code(err) == codes.Unavailable || status.Code(err) == codes.DeadlineExceeded || errors.Is(err, context.DeadlineExceeded)) {
-			record.UpstreamInvocation = req.UpstreamAttempted
 			return Decision{Allow: true, Record: record}, nil
 		}
 		return Decision{Record: record}, fmt.Errorf("mediation: get CF disposition: %w", err)
@@ -130,25 +135,49 @@ func (s Service) Mediate(ctx context.Context, in Input) (Decision, error) {
 	record.ReturnedDisposition = action
 	switch action {
 	case req.ActionAllow:
-		record.AppliedOutcome = req.OutcomeAllowed
-		record.UpstreamInvocation = req.UpstreamAttempted
 		return Decision{Allow: true, Record: record}, nil
 	case req.ActionBlock:
-		record.AppliedOutcome = req.OutcomeBlocked
 		return Decision{Record: record}, nil
 	default:
 		return s.unsupported(record, nil)
 	}
 }
 
+// Preserve the existing in-process adapter contract. Its finalizer still
+// replaces provisional invocation evidence on cancellation or transport errors.
+func prepareApplication(decision Decision, err error) Decision {
+	if decision.Record.ID == "" {
+		return decision
+	}
+	decision.Record.UpstreamInvocation = req.UpstreamNotCalled
+	switch {
+	case errors.Is(err, ErrUnsupportedDisposition):
+		decision.Record.AppliedOutcome = req.OutcomeUnsupported
+	case err != nil || decision.Record.DegradationReason != "":
+		decision.Record.AppliedOutcome = req.OutcomeDegraded
+	case decision.Record.ReturnedDisposition == req.ActionBlock:
+		decision.Record.AppliedOutcome = req.OutcomeBlocked
+	default:
+		decision.Record.AppliedOutcome = req.OutcomeAllowed
+	}
+	if decision.Allow {
+		decision.Record.UpstreamInvocation = req.UpstreamAttempted
+	}
+	return decision
+}
+
 // Reject prepares local rejection evidence without calling CF. The adapter
 // records it after applying the denial, using the same lifecycle as Mediate.
 func (s Service) Reject(in Input, cause error) (Decision, error) {
+	decision, err := s.RejectAuthorization(in, cause)
+	return prepareApplication(decision, err), err
+}
+
+func (s Service) RejectAuthorization(in Input, cause error) (Decision, error) {
 	return rejectRecord(s.newRecord(in), cause)
 }
 
 func rejectRecord(record req.Record, cause error) (Decision, error) {
-	record.AppliedOutcome = req.OutcomeDegraded
 	record.DegradationReason = "local_validation"
 	return Decision{Record: record}, fmt.Errorf("%w: %w", ErrInvalidInput, cause)
 }
@@ -175,7 +204,7 @@ func (s Service) newRecord(in Input) req.Record {
 		SubmittedForm:       s.Capture.CaptureObserved(in.ContentType, in.Body, observedBodyBytes(in), in.BodyTruncated),
 		ReturnedDisposition: req.ActionUnspecified,
 		AppliedOutcome:      req.OutcomeUnspecified,
-		UpstreamInvocation:  req.UpstreamNotCalled,
+		UpstreamInvocation:  req.UpstreamUnspecified,
 	}
 }
 
@@ -213,7 +242,6 @@ func degradationTrigger(err error) string {
 }
 
 func (s Service) unsupported(record req.Record, cause error) (Decision, error) {
-	record.AppliedOutcome = req.OutcomeUnsupported
 	if cause != nil {
 		record.DegradationReason = cause.Error()
 	}

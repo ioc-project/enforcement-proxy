@@ -1,0 +1,14 @@
+[workspace]
+members = ["crates/ioc-shadi-verifier", "crates/ioc-shadi-host", "demos/shared/shadi-host"]
+exclude = ["wasm"]
+resolver = "2"
+
+[workspace.dependencies]
+agent_secrets = { package = "agntcy-shadi-agent-secrets", git = "https://github.com/agntcy/shadi", rev = "9d7d3b166d5c88f033951ba0dca913c49422b75f" }
+shadi_a2a = { package = "agntcy-shadi-a2a", git = "https://github.com/agntcy/shadi", rev = "9d7d3b166d5c88f033951ba0dca913c49422b75f" }
+agentbridge = { package = "agntcy-agentbridge", git = "https://github.com/agntcy/shadi", rev = "9d7d3b166d5c88f033951ba0dca913c49422b75f" }
+shadi_identity = { package = "agntcy-shadi-identity", git = "https://github.com/agntcy/shadi", rev = "9d7d3b166d5c88f033951ba0dca913c49422b75f" }
+shadi_sandbox = { package = "agntcy-shadi-sandbox", git = "https://github.com/agntcy/shadi", rev = "9d7d3b166d5c88f033951ba0dca913c49422b75f" }
+
+[profile.dev]
+debug = 0

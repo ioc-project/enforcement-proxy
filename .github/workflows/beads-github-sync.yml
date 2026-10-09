@@ -88,7 +88,7 @@ on:
       # ~40s run; the benefit is that a broken edit surfaces here rather than on
       # whichever unrelated commit next touches the JSONL.
       - ".github/workflows/beads-github-sync.yml"
-      - "scripts/beads_github_sync.py"
+      - "scripts/beads/beads_github_sync.py"
 
 # One sync at a time, repo-wide. Queue rather than cancel: a half-finished sync
 # that gets cancelled mid-write is how duplicates get created.
@@ -243,7 +243,7 @@ jobs:
           if [ "$CLEANUP_LEGACY" = "true" ]; then
             args+=(--cleanup-legacy)
           fi
-          python3 scripts/beads_github_sync.py "${args[@]}" > "$RUNNER_TEMP/publication.json"
+          python3 scripts/beads/beads_github_sync.py "${args[@]}" > "$RUNNER_TEMP/publication.json"
           cat "$RUNNER_TEMP/publication.json"
           echo "candidates=$(jq '.summary.candidates' "$RUNNER_TEMP/publication.json")" >> "$GITHUB_OUTPUT"
           echo "retire=$(jq '.summary.retire' "$RUNNER_TEMP/publication.json")" >> "$GITHUB_OUTPUT"
@@ -420,7 +420,7 @@ jobs:
             --only-issues "$ONLY_ISSUES"
           )
           if [ "$CLEANUP_LEGACY" = "true" ]; then args+=(--cleanup-legacy); fi
-          python3 scripts/beads_github_sync.py "${args[@]}" > "$RUNNER_TEMP/lifecycle.json"
+          python3 scripts/beads/beads_github_sync.py "${args[@]}" > "$RUNNER_TEMP/lifecycle.json"
 
           managed=0; reopened=0; retired=0; closed=0
           while read -r item; do

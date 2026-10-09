@@ -34,8 +34,12 @@ import {
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { useAuditRecord } from "@/queries/audit";
-import { PATHS } from "@/router/paths";
-import { enumLabel, formatTimestamp } from "@/types/api/audit";
+import { PATHS, auditRecordPath } from "@/router/paths";
+import {
+  enumLabel,
+  formatTimestamp,
+  observationLabel,
+} from "@/types/api/audit";
 
 type AuditDetailTab = "record" | "captures" | "metadata";
 
@@ -249,6 +253,9 @@ export function AuditRecordDetailPage() {
       : PATHS.auditRecords;
   const recordQuery = useAuditRecord(auditRecordId);
   const record = recordQuery.data;
+  const authorization =
+    record?.authorization || record?.responseObservation?.authorization;
+  const endpointObservation = Boolean(authorization);
   const [activeTab, setActiveTab] = useState<AuditDetailTab>("record");
   const notFound =
     (recordQuery.error as (Error & { status?: number }) | null)?.status === 404;
@@ -312,7 +319,7 @@ export function AuditRecordDetailPage() {
             <SectionCard
               title={`Audit record ${compactAuditRecordId(record.auditRecordId)}`}
               icon={Route}
-              subtitle={formatTimestamp(record.recordedAt)}
+              subtitle={`${observationLabel(record)} | ${formatTimestamp(record.recordedAt)}`}
               actions={
                 <Tooltip>
                   <TooltipTrigger asChild>
@@ -361,9 +368,11 @@ export function AuditRecordDetailPage() {
                   </p>
                 </div>
                 <div className="grid gap-px overflow-hidden rounded-md border bg-border md:grid-cols-2 xl:grid-cols-4">
-                  <MetricTile label="Disposition" icon={ShieldCheck}>
+                  <MetricTile label="CF disposition" icon={ShieldCheck}>
                     <span className="capitalize">
-                      {enumLabel(record.returnedDisposition)}
+                      {record.responseObservation
+                        ? "Not a decision"
+                        : enumLabel(record.returnedDisposition)}
                     </span>
                   </MetricTile>
                   <MetricTile
@@ -383,12 +392,16 @@ export function AuditRecordDetailPage() {
                         outcomeStyle(record.appliedOutcome),
                       )}
                     >
-                      {enumLabel(record.appliedOutcome)}
+                      {endpointObservation
+                        ? "Execution not observed"
+                        : enumLabel(record.appliedOutcome)}
                     </Badge>
                   </MetricTile>
                   <MetricTile label="Upstream" icon={GitBranch}>
                     <span className="capitalize">
-                      {enumLabel(record.upstreamInvocation)}
+                      {endpointObservation
+                        ? "Not observed"
+                        : enumLabel(record.upstreamInvocation)}
                     </span>
                   </MetricTile>
                   <MetricTile label="Trace" icon={GitBranch}>
@@ -402,6 +415,61 @@ export function AuditRecordDetailPage() {
                 </div>
               </div>
             </SectionCard>
+
+            {authorization && (
+              <SectionCard title={observationLabel(record)} icon={GitBranch}>
+                <FactList
+                  facts={[
+                    {
+                      label: "Evaluation ID",
+                      value: authorization.evaluationId,
+                      code: true,
+                    },
+                    {
+                      label: "Message ID",
+                      value: authorization.messageId,
+                      code: true,
+                    },
+                    {
+                      label: "Send trace ID",
+                      value: authorization.sendTraceId,
+                      code: true,
+                    },
+                    {
+                      label: "Send span ID",
+                      value: authorization.sendSpanId,
+                      code: true,
+                    },
+                    {
+                      label: "Latency (ms)",
+                      value:
+                        record.responseObservation?.latencyMs ||
+                        authorization.latencyMs,
+                    },
+                    {
+                      label: "Response error",
+                      value: record.responseObservation?.errorCode,
+                    },
+                  ]}
+                />
+                <Link
+                  className="mt-3 inline-flex items-center gap-2 text-sm text-cyan-300 underline"
+                  to={
+                    record.responseObservation
+                      ? auditRecordPath(
+                          record.responseObservation.authorizationRecordId ||
+                            "",
+                        )
+                      : `${PATHS.auditRecords}?authorization_record_id=${encodeURIComponent(record.auditRecordId || "")}`
+                  }
+                >
+                  <ArrowRight className="h-4 w-4" />
+                  {record.responseObservation
+                    ? "View authorization"
+                    : "View linked replies"}
+                </Link>
+              </SectionCard>
+            )}
 
             <Tabs
               value={activeTab}
@@ -490,11 +558,15 @@ export function AuditRecordDetailPage() {
                         },
                         {
                           label: "Applied outcome",
-                          value: enumLabel(record.appliedOutcome),
+                          value: endpointObservation
+                            ? "Execution not observed"
+                            : enumLabel(record.appliedOutcome),
                         },
                         {
                           label: "Upstream invocation",
-                          value: enumLabel(record.upstreamInvocation),
+                          value: endpointObservation
+                            ? "Not observed"
+                            : enumLabel(record.upstreamInvocation),
                         },
                         {
                           label: "Disposition reason",
@@ -515,7 +587,19 @@ export function AuditRecordDetailPage() {
                 </div>
               )}
 
-              {activeTab === "captures" && (
+              {activeTab === "captures" &&
+                endpointObservation &&
+                (record.responseObservation ? (
+                  <CapturedFormCard
+                    title="Sender response capture"
+                    form={record.responseObservation.responseForm}
+                  />
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    Metadata-only authorization. No request content retained.
+                  </p>
+                ))}
+              {activeTab === "captures" && !endpointObservation && (
                 <div className="space-y-4">
                   <div className="rounded-md border border-cyan-500/20 bg-cyan-500/5 px-3 py-2 text-sm text-muted-foreground">
                     {record.appliedOutcome === "APPLIED_OUTCOME_BLOCKED"

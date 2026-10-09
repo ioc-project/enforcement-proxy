@@ -50,21 +50,22 @@ Trace identity and Envoy `traceparent` propagation exist without full trace expo
 3. CF returns a disposition within a configured deadline. Its CE work is inside that deadline.
 4. The adapter forwards unchanged for `allow`, explicitly denies for `block`, or applies the
    static failure posture when CF fails. Fail-closed is default. Unsupported actions fail explicitly.
-5. After transport completion, final evidence is enqueued for asynchronous journal delivery.
-   It does not gate enforcement and may be lost; see [request log](specs/request-log.md).
+5. Envoy records transport completion. SHADi records authorization separately from any later
+   reply/error observation. Both enqueue evidence asynchronously; journal delivery does not gate
+   enforcement and may be lost. See [request log](specs/request-log.md).
 
 For content-aware enforcement, application instrumentation must publish the activity evidence to
 OXP before the CE decides. The proxy passes its reference; CF/CE own evidence resolution.
 Waiting for an event emitted only after step 4 is circular. ADR 0036 owns this ordering.
 Whole-message framing does not make SLIM free: receive/decrypt, allocation, serialization, queueing,
-CF evaluation and relay all contribute to latency. The current 2s CF timeout is a configurable
+CF evaluation and transport all contribute to latency. The current 2s CF timeout is a configurable
 development default, not an agreed p95/p99 objective.
 
 ## How the proxy gets in path
 
 | Position | Steering and boundary |
 |---|---|
-| AgentBridge relay | Caller destination repointed to a terminating SLIM endpoint; controller-transparent steering is not verified |
+| SHADi sender verifier | Trusted sender host authorizes synchronously, then sends directly to the peer host over SLIM; no middle enforcement relay |
 | Envoy filter | Explicit inbound/outbound HTTP route table; Kubernetes injection remains to be built |
 | Supervisor target | Transparent redirect in the container network namespace; privileges and block mechanism need validation |
 | SDK target | Cooperative in-process interception; no non-bypassability claim |
@@ -72,10 +73,11 @@ development default, not an agreed p95/p99 objective.
 Only traffic that traverses a supported adapter is mediated. TLS/CONNECT interception is out of
 scope. Configured HTTP mediation is not automatic L9 classification or coverage of opaque HTTPS.
 
-## Components: one core, three adapters
+## Components: one core, two implemented adapters
 
-[ADR 0030](decisions/0030-go-is-the-data-plane-language-rust-is-an-envoy-extension.md) selects Go
-for the core and named adapters. Rust is an Envoy-hosted traceparent extension.
+[ADR 0041](decisions/0041-shadi-sender-verifier-replaces-slim-relay.md) keeps the Go
+core and Envoy adapter, and selects upstream SHADi Rust hosts for sender authorization.
+The Rust Proxy-Wasm traceparent extension remains unchanged.
 
 | Component | Evidence in this checkout |
 |---|---|
@@ -84,7 +86,8 @@ for the core and named adapters. Rust is an Envoy-hosted traceparent extension.
 | `backend/pkg/cfenforcement` | Published CF client and registered-key allow-list |
 | `backend/internal/runtimeconfig`, `internal/auditjournal`, `internal/auditcodec` | Shared configuration, bounded journal queue/RPC delivery and canonical protobuf mapping |
 | `backend/cmd/ioc-proxy-controller` | Schema owner, gRPC append/read and read-only HTTP BFF |
-| `backend/internal/agentbridge/{a2a,mcp,slim}`, `pkg/agentbridge`, `cmd/ioc-agentbridge` | Separate protocol/native runtime implementations with a stable public entry point; see [MCP evidence](specs/mcp-mediation.md) |
+| `backend/internal/shadiverifier`, `cmd/ioc-shadi-verifier` | Private mTLS sender authorization and linked response ingestion, sharing the Go core/journal |
+| `crates/ioc-shadi-verifier`, `crates/ioc-shadi-host` | Pinned upstream verifier, direct SLIM hosts and optional sandboxed stdio workers |
 | Supervisor/operator/SDK/Cilium | Targets, not implemented adapters in main |
 
 ### Six flavors, five adapter slots — and the arithmetic is deliberate
@@ -114,18 +117,27 @@ signals may enrich future correlation; they do not apply dispositions.
 
 ### 1. AgentBridge — SLIM *(the default flavor)*
 
-The lead target is a Go relay terminating sessions on each side using SLIM bindings. With MLS,
-the enforcement domain sees plaintext; confidentiality is between each agent and that domain.
-ADR 0039 accepts the MLS trade on the owner's review, without independent review; its enforcement-domain
-guarantees still need release verification. The demo uses caller repointing. Subscription ACLs,
-transparent name steering and bypass resistance need version-specific validation (`-t5u`, `-8gt`).
-The recorded September SLIM investigation is historical evidence, not a claim about latest upstream.
-Point-to-point A2A is the first integration profile. The separate [MCP adapter](specs/mcp-mediation.md)
-uses native JSON-RPC over SLIM with its own tools-only scope and tests. Group channels and hosted
-mode remain after December. The hosted extension point is unverified and is not established by the relay's feasibility.
+The default flavor now uses trusted sender hosts with upstream SHADi `AgentVerifier`,
+pinned to unmodified commit `9d7d3b166d5c88f033951ba0dca913c49422b75f`. Before invoking
+A2A transport, the host submits references to the Go authorization endpoint over mTLS.
+The shared core calls CF; only explicit allow permits sending. Hosts communicate
+directly over SLIM, without an intermediate enforcement endpoint terminating sessions.
 
-Optional SHADI containment restricts reach but creates no CF decision or mediation record.
-It adds no enforcement coverage. See [SLIM behavior](specs/slim-mediation.md).
+The destination verifies its DID, the sender signature and configured membership.
+There is **no external receiver authorization gate**. Sender replies/errors are linked
+observations, not receiver gates or proof that every operation executed. The protected
+activity and active send span remain distinct. Demo-owned OXP publication precedes
+authorization; reusable enforcement does not publish content or query OXP.
+
+Financial workers use SHADi's network-blocked sandbox with host-owned credentials.
+SRE and NOA retain narrower, explicit demo boundaries. LLM and MCP operations are
+functional but ungoverned here; native MCP relay enforcement is retired from this
+flavor. This is not a universal non-bypassability or production MLS claim.
+
+See [sender contract](specs/shadi-verifier.md) and
+[ADR 0041](decisions/0041-shadi-sender-verifier-replaces-slim-relay.md).
+The old relay runtime and exclusive CI/dependencies were removed after the
+[real CF/OXP demo qualification](../demos/shared/README.md) passed on 2026-10-08.
 
 ### 2. Kubernetes — sidecar + Envoy filter, enriched by eBPF signal where the cluster produces it
 
@@ -164,7 +176,7 @@ Unscheduled cooperative target. It is not a current quickstart and supplies no b
 | Position | Main implementation | Current claim | Remaining proof |
 |---|---|---|---|
 | Envoy | Yes | Configured visible HTTP; allow/block and journal | Production CF/CE qualification, Kubernetes adoption |
-| AgentBridge | Yes, bounded profiles | A2A/SLIMRPC and native MCP/SLIM tools | Live release evidence, network MLS, ADR 0039 guarantee verification |
+| AgentBridge | SHADi sender hosts | Sender-only A2A authorization and linked replies; real CF/OXP demos qualified | Production identity/security review; no external receiver gate or MCP enforcement |
 | Supervisor | No | Accepted design | Redirect, block form, privilege/threat model |
 | Cilium / SDK | No | Deferred targets | Design and implementation |
 | eBPF | No adapter | Possible supporting signal | No enforcement claim |
@@ -176,6 +188,11 @@ outcome and upstream state. Capture can redact or omit bytes. CF currently provi
 reason nor deciding-CE identity; absence must not be replaced by invented values. The bounded
 journal is best effort, including for blocks. Independent upstream counters are required in
 acceptance tests; the proxy's own `NOT_CALLED` field is not independent proof.
+
+SHADi authorization records instead describe a completed decision: applied outcome and
+upstream invocation remain unknown. Dedicated response records link to the authorization,
+capture bounded/redacted replies, and do not inflate decision metrics. Historical records
+and the stricter Envoy/relay final-record semantics remain readable and unchanged.
 
 ## Where the tier ladder fits
 
@@ -192,22 +209,33 @@ The written ADRs and specifications are the available local record.
 
 ## Progress against architecture
 
-The shared core, Envoy adapter and AgentBridge relay have reproducible controlled integration gates
-through `make integration-test`: PostgreSQL persistence, real Envoy TLS/route binding, pinned Python
-MCP over one SLIM routing node, and Envoy Go + Wasm through the controller journal RPC to PostgreSQL.
+The 2026-10-07 sender integration test rebuilt the host and Go adapter and exercised real
+direct SLIM, mTLS, controller and PostgreSQL with a CF contract fixture: nine allowed sends
+executed once each, block and CF outage executed zero times, and eight concurrent calls
+preserved distinct activity/send identities and linked replies. The production Worker launcher
+denied credential access and direct TCP while allowing the real demo MCP stdio operation.
+These controlled results use a fixture, not real CF/OXP/LLM. Reproduce with
+`make shadi-integration`; evidence is under `integration-results/shadi-verifier/`.
+
+On 2026-10-08 the migrated Financial, SRE, NOA ingress and internal NOA A2A scenarios
+separately passed against real CFN/OXP. Allow, block and outage runs checked exact
+published activity references and independent execution counts; Financial and NOA
+also used the configured real LLM. The [canonical evidence](../demos/shared/README.md)
+names the images, sample revision and run artifacts. That enabled relay cleanup.
+
+The shared core and both adapters have reproducible controlled integration gates
+through `make integration-test`: PostgreSQL persistence, real Envoy TLS/route binding,
+SHADi/direct SLIM and Envoy Go + Wasm through the controller journal RPC to PostgreSQL.
 Required suites reject skipped tests. Trusted CI requires these gates before image publication;
 external fork PRs cannot run jobs that need the private CF module credential.
 
-The 2026-09-18 composed regression run used rebuilt current-source Go filter and fixture images
+The 2026-10-08 post-cleanup composed regression used rebuilt current-source Go filter and fixture images
 and verified seven exact final records. Connected upstream reset/timeout requests remained
 `attempted`; real upstream 200 and 503 responses were `completed`. The binding requires Envoy
 router `via_upstream` response provenance at end-of-stream; connection establishment alone is
 insufficient. Independent counts showed one upstream call per allowed request, zero for
 block/CF-failure requests, and zero observed journal drops/failures with an empty queue. Its CF implementation is a published-contract
-test fixture. The MCP network gate uses the documented non-MLS Python profile and CF/journal doubles.
-The caller, AgentBridge and destination use one routing node while retaining distinct logical
-identities and credentials. This validates mediation behavior, not network isolation or an upstream
-SLIM admission ACL. These results do not establish production
+test fixture. These results do not establish production
 CF/CE, network MLS or Kubernetes qualification. Per-request
 latency is recorded without inferring an SLO from seven samples. Reproduction and evidence artifacts
 are described in [deployment validation](../deployments/README.md) and [integration tooling](../scripts/README.md).
@@ -230,15 +258,19 @@ remain historical. Factual corrections are dated; substantive reversals get a ne
 
 ## Technical risks and blockers
 
-The content/identity path to CF, ADR 0039 guarantee verification, production identity qualification, latency budget and
+The content/identity path to CF, production MLS guarantees, identity qualification, latency budget and
 transport-specific coverage need resolution or evidence. Audit delivery follows the accepted
 bounded best-effort operational profile in ADR 0029; deployments that require crash-durable evidence
 need a separate durable-outbox decision. These do not prevent coding against the published CF
 contract with explicitly limited integration fixtures.
 
-**Accepted release scope (ADR 0035):** 2026-12-15, AgentBridge point-to-point A2A/SLIMRPC and
-bounded native MCP/SLIM tools, plus Envoy/Kubernetes through explicit manifests; allow/block;
-audit evidence; no full trace export.
+ADR 0039 accepted the historical relay MLS termination boundary on the owner's review,
+without independent review. ADR 0041 replaces that relay topology; production MLS,
+credential custody and bypass guarantees still require deployment evidence.
+
+**Accepted scope amendment (ADR 0041):** AgentBridge point-to-point A2A sender authorization,
+plus Envoy/Kubernetes through explicit manifests; allow/block and audit evidence. Native MCP
+relay enforcement is no longer part of the replacement. No full trace export is added.
 ADR 0030 also requires Envoy traceparent composition. Supervisor and automated injection are
 deferred without dates. October's integration demo remains a distinct milestone.
 

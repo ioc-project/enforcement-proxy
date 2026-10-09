@@ -11,7 +11,7 @@ import (
 
 	"github.com/a2aproject/a2a-go/v2/a2a"
 	"github.com/a2aproject/a2a-go/v2/a2asrv"
-	"github.com/agntcy/slim-bindings-go/slimrpc"
+	hostipc "github.com/cisco-eti/ioc-scaling-enforcement-proxy/demos/hostipc"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/demos/oxp"
 )
 
@@ -24,7 +24,7 @@ func TestIncomingParentCreatesChildInSameTrace(t *testing.T) {
 	}{
 		{"http header", &a2asrv.ExecutorContext{ServiceParams: a2asrv.NewServiceParams(map[string][]string{"Traceparent": {parent}})}, context.Background()},
 		{"observe metadata", &a2asrv.ExecutorContext{Message: &a2a.Message{Metadata: map[string]any{"observe": map[string]any{"traceparent": parent}}}}, context.Background()},
-		{"slim metadata", &a2asrv.ExecutorContext{}, slimrpc.WithMetadata(context.Background(), map[string]string{"traceparent": parent})},
+		{"slim metadata", &a2asrv.ExecutorContext{}, hostipc.WithMetadata(context.Background(), map[string]string{"traceparent": parent})},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			client := oxp.Client{OTLPURL: "http://localhost:4318"}
@@ -45,7 +45,7 @@ func TestLogFlowIncludesTheTransportTraceAndSpan(t *testing.T) {
 	previous := log.Writer()
 	log.SetOutput(&output)
 	t.Cleanup(func() { log.SetOutput(previous) })
-	ctx := slimrpc.WithMetadata(context.Background(), map[string]string{
+	ctx := hostipc.WithMetadata(context.Background(), map[string]string{
 		"traceparent": "00-0123456789abcdef0123456789abcdef-1123456789abcdef-01",
 	})
 	logFlow("financial-adapter", "send", ctx)
@@ -64,7 +64,7 @@ type capturingSender struct {
 
 func (s *capturingSender) SendMessage(ctx context.Context, request *a2a.SendMessageRequest) (a2a.SendMessageResult, error) {
 	s.request = request
-	s.metadata, _ = slimrpc.MetadataFromContext(ctx)
+	s.metadata, _ = hostipc.MetadataFromContext(ctx)
 	return &a2a.Task{Status: a2a.TaskStatus{State: a2a.TaskStateFailed}}, nil
 }
 
@@ -135,29 +135,12 @@ func TestEnsureTraceparentAddsCorrelation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	metadata, ok := slimrpc.MetadataFromContext(ctx)
+	metadata, ok := hostipc.MetadataFromContext(ctx)
 	if !ok {
 		t.Fatal("traceparent metadata was not attached")
 	}
 	if got := traceIDFromTraceparent(metadata["traceparent"]); len(got) != 32 || got == "unknown" {
 		t.Fatalf("generated traceparent = %q", metadata["traceparent"])
-	}
-}
-
-func TestServiceParamsFromContextPropagatesCorrelation(t *testing.T) {
-	ctx := slimrpc.WithMetadata(context.Background(), map[string]string{
-		"traceparent": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-01",
-		"tracestate":  "demo=financial",
-	})
-	params := serviceParamsFromContext(ctx)
-	if got := params["traceparent"]; len(got) != 1 || got[0] != "00-0123456789abcdef0123456789abcdef-0123456789abcdef-01" {
-		t.Fatalf("traceparent params = %#v", got)
-	}
-	if got := params["tracestate"]; len(got) != 1 || got[0] != "demo=financial" {
-		t.Fatalf("tracestate params = %#v", got)
-	}
-	if got := params["A2A-Version"]; len(got) != 1 || got[0] != "1.0" {
-		t.Fatalf("A2A-Version params = %#v", got)
 	}
 }
 

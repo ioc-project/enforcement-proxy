@@ -1,0 +1,57 @@
+services:
+  demo-credentials:
+    container_name: ioc-scale-demo-noa-a2a-credentials
+    image: ioc-demo-shadi-host:dev
+    user: "0:0"
+    entrypoint: [python, /opt/setup.py]
+    environment:
+      DEMO_HOSTS: '["noa-moderator","noa-schedule-agent"]'
+      DEMO_ROUTES: '[["noa-moderator","noa-schedule-agent"]]'
+    volumes: ["${DEMO_ROOT}/.local/credentials:/output", demo-state:/demo-state:ro]
+  noa-verifier:
+    container_name: ioc-scale-demo-noa-a2a-verifier
+    image: ioc-enforcement-shadi-verifier:dev
+    environment:
+      SHADI_VERIFIER_CONFIG: /credentials/config.json
+      SHADI_VERIFIER_TLS_CA_FILE: /credentials/ca.crt
+      SHADI_VERIFIER_TLS_CERT_FILE: /credentials/client.crt
+      SHADI_VERIFIER_TLS_KEY_FILE: /credentials/client.key
+      CF_ENFORCEMENT_ADDRESS: ioc-scale-cfn-svc:9003
+      CF_ENFORCEMENT_ALLOW_PLAINTEXT: "true"
+      AUDIT_JOURNAL_ADDRESS: ${DEMO_CONTROLLER_ADDRESS:-controller:8081}
+      AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL: "true"
+      MAX_MEDIATED_BODY_BYTES: "65536"
+      AUDIT_CAPTURE_MAX_BYTES: "4096"
+      AUDIT_REDACT_PATTERNS: "[]"
+      ENFORCEMENT_FAILURE_POSTURE: fail_closed
+    volumes: ["${DEMO_ROOT}/.local/credentials/verifier:/credentials:ro"]
+    networks:
+      default: {aliases: [demo-verifier]}
+    depends_on:
+      demo-credentials: {condition: service_completed_successfully}
+  noa-moderator:
+    container_name: ioc-scale-demo-noa-a2a-moderator
+    image: ioc-demo-shadi-host:dev
+    environment: {DEMO_ROLE: ingress}
+    volumes: ["${DEMO_ROOT}/.local/credentials/noa-moderator:/credentials:ro", sender:/run/host]
+    depends_on: [noa-verifier]
+    healthcheck:
+      test: [CMD, python, -c, "import os; assert os.path.exists('/run/host/send.sock')"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+  noa-schedule-agent:
+    container_name: ioc-scale-demo-noa-a2a-schedule-agent
+    image: ioc-demo-shadi-host:dev
+    environment: {DEMO_ROLE: uds-executor, DEMO_EXECUTOR_SOCKET: /run/execution/worker.sock}
+    volumes: ["${DEMO_ROOT}/.local/credentials/noa-schedule-agent:/credentials:ro", execution:/run/execution]
+    depends_on: [noa-verifier]
+    healthcheck:
+      test: [CMD, python, -c, "import os; assert os.path.exists('/tmp/ready')"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+  noa:
+    depends_on:
+      noa-moderator: {condition: service_healthy}
+      noa-schedule-agent: {condition: service_healthy}

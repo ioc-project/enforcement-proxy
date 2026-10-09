@@ -11,7 +11,7 @@ Nginx forwards that path to `loan-advisor:8082`.
 Run the complete demo from the repository root:
 
 ```bash
-make demo-up
+make demo name=financial-assistant
 ```
 
 Then open `http://127.0.0.1:5173`.

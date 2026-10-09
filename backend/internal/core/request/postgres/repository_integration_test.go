@@ -54,6 +54,7 @@ func TestRepositoryPostgreSQLIntegration(t *testing.T) {
 	repo := NewRepository(db)
 	t.Run("disposition selection", func(t *testing.T) { testPersistedDispositionSelection(t, repo) })
 	t.Run("activity references", func(t *testing.T) { testPersistedActivityReferences(t, repo) })
+	t.Run("sender observations", func(t *testing.T) { testPersistedSenderObservations(t, repo) })
 	record := req.Record{ID: uuid.NewString(), RecordedAt: time.Now().UTC(), TraceID: "trace", SourceAgentID: "source", DestinationAgentID: "destination", Extra: map[string]string{"ioc.transport": "slim", "ioc.slim.session_id": "session-42"}, ReturnedDisposition: req.ActionModify, AppliedOutcome: req.OutcomeAllowed, SubmittedForm: req.CapturedForm{Body: []byte("redacted content")}, ModifiedForm: &req.CapturedForm{Body: []byte("modified content")}, UpstreamInvocation: req.UpstreamAttempted}
 	if err := repo.Create(context.Background(), record); err != nil {
 		t.Fatal(err)
@@ -89,6 +90,35 @@ func TestRepositoryPostgreSQLIntegration(t *testing.T) {
 	}
 	if len(listInjected.InjectedForms) != 2 || string(listInjected.InjectedForms[0].Body) != "first injected" || string(listInjected.InjectedForms[1].Body) != "second injected" || listInjected.InjectedForms[0].FabricOriginID != "cf" {
 		t.Fatalf("injected forms order in List = %#v", listInjected.InjectedForms)
+	}
+}
+
+func testPersistedSenderObservations(t *testing.T, repo *Repository) {
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	auth := req.Record{ID: uuid.NewString(), RecordedAt: now, TraceID: "0123456789abcdef0123456789abcdef", SpanID: "0123456789abcdef", MASID: "mas", SourceAgentID: "a", DestinationAgentID: "b", ReturnedDisposition: req.ActionAllow, AppliedOutcome: req.OutcomeUnspecified, UpstreamInvocation: req.UpstreamUnspecified, Authorization: &req.AuthorizationContext{EvaluationID: uuid.NewString(), MessageID: "same-message", SendTraceID: "0123456789abcdef0123456789abcdef", SendSpanID: "fedcba9876543210", LatencyMs: 9}}
+	reply := auth
+	reply.ID = uuid.NewString()
+	reply.Authorization = nil
+	reply.ReturnedDisposition = req.ActionUnspecified
+	reply.ResponseObservation = &req.ResponseObservation{AuthorizationRecordID: auth.ID, Authorization: *auth.Authorization, StartedAt: now, CompletedAt: now.Add(time.Second), LatencyMs: 1000, ResponseForm: &req.CapturedForm{Body: []byte("redacted reply"), Redacted: true, OriginalBodyBytes: 14}}
+	for _, record := range []req.Record{auth, reply} {
+		if err := repo.Create(context.Background(), record); err != nil {
+			t.Fatal(err)
+		}
+		got, err := repo.Get(context.Background(), record.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Authorization != nil && *got.Authorization != *record.Authorization {
+			t.Fatalf("authorization lost: %+v", got)
+		}
+		if record.ResponseObservation != nil && (got.ResponseObservation == nil || got.ResponseObservation.AuthorizationRecordID != auth.ID || string(got.ResponseObservation.ResponseForm.Body) != "redacted reply" || got.ModifiedForm != nil) {
+			t.Fatalf("reply lost: %+v", got)
+		}
+	}
+	page, err := repo.List(context.Background(), req.Query{AuthorizationRecordID: auth.ID})
+	if err != nil || page.Total != 1 || page.Records[0].ID != reply.ID {
+		t.Fatalf("linked reply query: %+v %v", page, err)
 	}
 }
 

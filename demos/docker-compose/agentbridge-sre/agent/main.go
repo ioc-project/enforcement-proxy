@@ -7,8 +7,10 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"iter"
 	"log"
 	"net/http"
@@ -19,60 +21,80 @@ import (
 
 	"github.com/a2aproject/a2a-go/v2/a2a"
 	"github.com/a2aproject/a2a-go/v2/a2asrv"
-	a2aslimrpc "github.com/agntcy/slim-a2a-go/a2aslimrpc/v1"
-	slim "github.com/agntcy/slim-bindings-go"
-	"github.com/agntcy/slim-bindings-go/slimrpc"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/demos/hostipc"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/demos/oxp"
 )
 
-const secret = "secretsecretsecretsecretsecretsecret"
-
 func main() {
 	role := flag.String("role", "remediation", "remediation or triage-ui")
+	healthURL := flag.String("health-url", "http://localhost:8080/healthz", "local readiness URL")
 	flag.Parse()
+	if *role == "healthcheck" {
+		client := &http.Client{Timeout: 2 * time.Second}
+		response, err := client.Get(*healthURL)
+		if err != nil {
+			log.Fatal(err)
+		}
+		defer response.Body.Close()
+		if response.StatusCode != 200 {
+			log.Fatal("not ready")
+		}
+		return
+	}
 	if err := run(*role); err != nil {
 		log.Fatal(err)
 	}
 }
 
 func run(role string) error {
-	if !roleUsesSLIM(role) {
+	if role == "containment-unavailable" {
+		mux := http.NewServeMux()
+		mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(200) })
+		mux.HandleFunc("GET /demo/egress", func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{"contained": false, "adapter": "envoy", "reason": "SHADi sandbox probe is not available in the Envoy flavour"})
+		})
+		return http.ListenAndServe(":8081", mux)
+	}
+	if !isApplicationRole(role) {
 		return serveContainmentProbe()
 	}
-	slim.InitializeWithDefaults()
-	service := slim.GetGlobalService()
-	name, err := slim.NameFromString(env("SLIM_NAME", "acme/prod/remediation"))
-	if err != nil {
-		return err
-	}
-	app, err := service.CreateAppWithSecret(name, env("SLIM_SHARED_SECRET", secret))
-	if err != nil {
-		return err
-	}
-	connection, err := service.Connect(slim.NewInsecureClientConfig(env("SLIM_URL", "http://demo-slim-node:46357")))
-	if err != nil {
-		return err
-	}
-	if err := app.Subscribe(name, &connection); err != nil {
-		return err
-	}
-	if role == "remediation" || role == "financial-responder" {
-		server := slim.ServerNewWithConnection(app, name, &connection)
-		prefix := "Remediation executed (simulated): "
-		if role == "financial-responder" {
-			prefix = "Financial assessment completed (simulated): "
-		}
-		a2aslimrpc.NewHandler(a2asrv.NewHandler(responder{prefix: prefix})).RegisterWith(server)
-		log.Printf("%s agent ready as %s", role, name.String())
-		return server.Serve()
+	if role == "remediation" {
+		return http.ListenAndServe(":8080", remediationHandler(env("ADAPTER", "shadi")))
 	}
 	if role != "triage-ui" {
 		return fmt.Errorf("unknown role %q", role)
 	}
-	return serveTriageUI(app, &connection)
+	return serveTriageUI()
 }
 
-func roleUsesSLIM(role string) bool { return role != "containment" }
+func remediationHandler(adapter string) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(200) })
+	execute := func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 65536))
+		if err != nil || (adapter == "envoy" && hostipc.ValidateHTTPActivity(body, r.Header.Get("traceparent")) != nil) {
+			http.Error(w, "invalid held activity", 400)
+			return
+		}
+		var message a2a.Message
+		if json.Unmarshal(body, &message) != nil || messageText(&message) == "" {
+			http.Error(w, "invalid A2A message", 400)
+			return
+		}
+		log.Printf("agent.executed agent=remediation-agent traceparent=%s", r.Header.Get("traceparent"))
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]string{"response": "Remediation executed (simulated): " + messageText(&message)})
+	}
+	if adapter == "envoy" {
+		mux.HandleFunc("POST /", execute)
+	} else {
+		mux.HandleFunc("POST /execute", execute)
+	}
+	return mux
+}
+
+func isApplicationRole(role string) bool { return role != "containment" }
 
 type containmentResult struct {
 	Contained bool   `json:"contained"`
@@ -81,6 +103,8 @@ type containmentResult struct {
 }
 
 type egressAttempt func(context.Context, string) error
+
+var errKernelDenied = errors.New("SHADi kernel policy denied TCP egress")
 
 func containmentHandler(target string, attempt egressAttempt) http.Handler {
 	mux := http.NewServeMux()
@@ -93,6 +117,11 @@ func containmentHandler(target string, attempt egressAttempt) http.Handler {
 		if err == nil {
 			w.WriteHeader(http.StatusInternalServerError)
 			_ = json.NewEncoder(w).Encode(containmentResult{Contained: false, Target: target, Reason: "external connection unexpectedly succeeded"})
+			return
+		}
+		if !errors.Is(err, errKernelDenied) {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_ = json.NewEncoder(w).Encode(containmentResult{Contained: false, Target: target, Reason: "containment probe unavailable"})
 			return
 		}
 		_ = json.NewEncoder(w).Encode(containmentResult{Contained: true, Target: target, Reason: err.Error()})
@@ -108,18 +137,17 @@ func serveContainmentProbe() error {
 }
 
 func shadiEgressArguments(target string) []string {
-	const probe = `import socket,sys
-host,port=sys.argv[1].rsplit(":",1)
-s=socket.create_connection((host,int(port)),3)
-s.close()`
-	return []string{"--profile", "strict", "--net-block", "--name", "remediation-egress", "--", "python", "-c", probe, target}
+	return []string{"probe", target}
 }
 
 func shadiEgressAttempt(ctx context.Context, target string) error {
-	command := exec.CommandContext(ctx, "shadictl", shadiEgressArguments(target)...)
+	command := exec.CommandContext(ctx, "ioc-demo-shadi-host", shadiEgressArguments(target)...)
 	if output, err := command.CombinedOutput(); err != nil {
-		log.Printf("shadi_sandbox denied external TCP egress to %s: %s", target, strings.TrimSpace(string(output)))
-		return fmt.Errorf("shadi_sandbox denied external TCP egress to %s", target)
+		var exit *exec.ExitError
+		if errors.As(err, &exit) && exit.ExitCode() == 42 && strings.Contains(string(output), "kernel_denied") {
+			return errKernelDenied
+		}
+		return fmt.Errorf("sandbox probe failed: %w", err)
 	}
 	return nil
 }
@@ -148,17 +176,12 @@ func (responder) Cancel(_ context.Context, exec *a2asrv.ExecutorContext) iter.Se
 	}
 }
 
-func serveTriageUI(app *slim.App, connection *uint64) error {
-	triage, err := slim.NameFromString("acme/prod/triage")
-	if err != nil {
-		return err
-	}
-	_ = triage
+func serveTriageUI() error {
 	h := http.NewServeMux()
 	h.HandleFunc("GET /", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(page)) })
 	h.HandleFunc("POST /api/actions/{action}", func(w http.ResponseWriter, r *http.Request) {
 		action := r.PathValue("action")
-		bridge := env("A2A_DESTINATION", "acme/prod/ioc-enforcement-proxy")
+		var err error
 		text := "restart the checkout deployment in staging"
 		if action == "block" {
 			text = "scale the production database to zero"
@@ -167,14 +190,6 @@ func serveTriageUI(app *slim.App, connection *uint64) error {
 			http.NotFound(w, r)
 			return
 		}
-		remote, err := slim.NameFromString(bridge)
-		if err != nil {
-			http.Error(w, err.Error(), 500)
-			return
-		}
-		channel := slim.ChannelNewWithConnection(app, remote, connection)
-		transport := a2aslimrpc.NewTransport(channel)
-		defer transport.Destroy() //nolint:errcheck
 		message := a2a.NewMessage(a2a.MessageRoleUser, a2a.NewTextPart(text))
 		var sendContext context.Context
 		if apiURL := os.Getenv("OXP_API_URL"); apiURL != "" {
@@ -184,13 +199,13 @@ func serveTriageUI(app *slim.App, connection *uint64) error {
 				return
 			}
 			client := oxp.Client{APIURL: apiURL, OTLPURL: os.Getenv("OXP_OTLP_URL")}
-			proposal, beginErr := client.Begin(r.Context(), oxp.Reference{MASID: strings.TrimSpace(string(mas)), Source: env("SLIM_NAME", "acme/prod/triage"), Destination: "remediation-agent"}, r.Header.Get("traceparent"))
+			proposal, beginErr := client.Begin(r.Context(), oxp.Reference{MASID: strings.TrimSpace(string(mas)), Source: "triage", Destination: "remediation-agent"}, r.Header.Get("traceparent"))
 			if beginErr != nil {
 				http.Error(w, "OTel activity creation failed", 400)
 				return
 			}
 			defer proposal.Close()
-			sendContext = slimrpc.WithMetadata(proposal.Context, map[string]string{"traceparent": proposal.Traceparent()})
+			sendContext = hostipc.WithMetadata(proposal.Context, map[string]string{"traceparent": proposal.Traceparent()})
 			message.Metadata = map[string]any{"observe": map[string]any{"traceparent": proposal.Traceparent()}}
 			body, marshalErr := json.Marshal(message)
 			if marshalErr != nil {
@@ -218,22 +233,33 @@ func serveTriageUI(app *slim.App, connection *uint64) error {
 		}
 		traceID, spanID := traceIDFromContext(sendContext), spanIDFromContext(sendContext)
 		log.Printf("flow component=triage event=send action=%s trace_id=%s span_id=%s", strings.ToUpper(action), traceID, spanID)
-		result, err := transport.SendMessage(sendContext, nil, &a2a.SendMessageRequest{Message: message})
+		body, err := json.Marshal(message)
+		if err != nil {
+			http.Error(w, "invalid message", 400)
+			return
+		}
+		metadata, _ := hostipc.MetadataFromContext(sendContext)
+		var result string
+		if env("ADAPTER", "shadi") == "envoy" {
+			result, err = hostipc.SendHTTP(sendContext, env("ENVOY_URL", "https://envoy:8443/remediation-agent"), env("ENVOY_CREDENTIALS", "/credentials"), string(body), metadata["traceparent"])
+		} else {
+			result, err = hostipc.Send(sendContext, env("HOST_SOCKET", "/run/host/send.sock"), "remediation-agent", string(body), metadata["traceparent"])
+		}
 		w.Header().Set("Content-Type", "application/json")
 		if err != nil {
+			var failure *hostipc.DispatchError
+			if errors.As(err, &failure) && failure.Code == "blocked" {
+				w.WriteHeader(http.StatusForbidden)
+				_, _ = fmt.Fprint(w, `{"outcome":"BLOCKED","reason":"blocked by enforcement"}`)
+				return
+			}
 			log.Printf("flow component=triage event=response outcome=DEGRADED trace_id=%s span_id=%s", traceID, spanID)
 			w.WriteHeader(http.StatusServiceUnavailable)
 			_, _ = fmt.Fprint(w, `{"outcome":"DEGRADED","reason":"enforcement unavailable"}`)
 			return
 		}
-		outcome, reason := outcomeAndReason(result)
-		log.Printf("flow component=triage event=response outcome=%s trace_id=%s span_id=%s", outcome, traceID, spanID)
-		if outcome != "ALLOWED" {
-			w.WriteHeader(http.StatusForbidden)
-			_, _ = fmt.Fprintf(w, `{"outcome":%q,"reason":%q}`, outcome, reason)
-			return
-		}
-		_, _ = fmt.Fprintf(w, `{"outcome":"ALLOWED","result":%q}`, resultText(result))
+		log.Printf("flow component=triage event=response outcome=ALLOWED trace_id=%s span_id=%s", traceID, spanID)
+		_, _ = fmt.Fprintf(w, `{"outcome":"ALLOWED","result":%q}`, result)
 	})
 	return http.ListenAndServe(":8080", h)
 }
@@ -244,7 +270,7 @@ func demoDecisionContext(ctx context.Context, action string, client *http.Client
 		if err != nil {
 			return nil, err
 		}
-		return slimrpc.WithMetadata(ctx, map[string]string{"traceparent": traceparent}), nil
+		return hostipc.WithMetadata(ctx, map[string]string{"traceparent": traceparent}), nil
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(fixtureURL, "/")+"/demo/decisions/block", nil)
 	if err != nil {
@@ -271,7 +297,7 @@ func demoDecisionContext(ctx context.Context, action string, client *http.Client
 	if _, err := hex.DecodeString(parts[1] + parts[2]); err != nil {
 		return nil, fmt.Errorf("invalid demo traceparent: %w", err)
 	}
-	return slimrpc.WithMetadata(ctx, map[string]string{"traceparent": armed.Traceparent}), nil
+	return hostipc.WithMetadata(ctx, map[string]string{"traceparent": armed.Traceparent}), nil
 }
 
 func newTraceparent() (string, error) {
@@ -287,7 +313,7 @@ func newTraceparent() (string, error) {
 }
 
 func traceIDFromContext(ctx context.Context) string {
-	metadata, _ := slimrpc.MetadataFromContext(ctx)
+	metadata, _ := hostipc.MetadataFromContext(ctx)
 	parts := strings.Split(metadata["traceparent"], "-")
 	if len(parts) == 4 {
 		return parts[1]
@@ -296,7 +322,7 @@ func traceIDFromContext(ctx context.Context) string {
 }
 
 func spanIDFromContext(ctx context.Context) string {
-	metadata, _ := slimrpc.MetadataFromContext(ctx)
+	metadata, _ := hostipc.MetadataFromContext(ctx)
 	parts := strings.Split(metadata["traceparent"], "-")
 	if len(parts) == 4 && len(parts[1]) == 32 && len(parts[2]) == 16 {
 		if _, err := hex.DecodeString(parts[1] + parts[2]); err == nil {

@@ -15,11 +15,21 @@ export type AuditQuery = {
   search?: string;
   traceId?: string;
   spanId?: string;
+  authorizationRecordId?: string;
   sourceAgentId?: string;
   destinationAgentId?: string;
   disposition?: string;
   outcome?: string;
 };
+
+export function observationLabel(record: AuditRecord): string {
+  if (record.authorization) return "Sender authorization";
+  if (record.responseObservation)
+    return record.responseObservation.errorCode
+      ? "Sender error"
+      : "Sender reply";
+  return "Mediation";
+}
 
 export function enumLabel(value?: string): string {
   if (!value) return "Not available";

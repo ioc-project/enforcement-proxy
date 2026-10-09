@@ -271,6 +271,47 @@ test("unknown route shows the 404 page", async ({ page }) => {
   await expect(page).toHaveURL("http://127.0.0.1:5175/");
 });
 
+test("rapid activity filter edits preserve both fields", async ({ page }) => {
+  await page.goto("/audit-records");
+  await page.getByRole("button", { name: "Other filters" }).click();
+  await page.evaluate(
+    ({ traceId, spanId }) => {
+      const setter = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )!.set!;
+      for (const [label, value] of [
+        ["Trace ID", traceId],
+        ["Activity span ID", spanId],
+      ]) {
+        const input = document.querySelector<HTMLInputElement>(
+          `input[aria-label="${label}"]`,
+        )!;
+        setter.call(input, value);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+    },
+    { traceId: record.traceId, spanId: record.spanId },
+  );
+  await expect(
+    page.getByRole("textbox", { name: "Trace ID", exact: true }),
+  ).toHaveValue(record.traceId);
+  await expect(
+    page.getByRole("textbox", { name: "Activity span ID", exact: true }),
+  ).toHaveValue(record.spanId);
+  await expect
+    .poll(() =>
+      bffRequestUrls.some((raw) => {
+        const url = new URL(raw);
+        return (
+          url.searchParams.get("traceId") === record.traceId &&
+          url.searchParams.get("spanId") === record.spanId
+        );
+      }),
+    )
+    .toBe(true);
+});
+
 test("activity filters reach the BFF and the detail displays the span", async ({
   page,
 }) => {
@@ -312,4 +353,85 @@ test("historical audit records show an unavailable activity span", async ({
     page.getByText("Activity span ID", { exact: true }),
   ).toBeVisible();
   await expect(page.getByText("Not available", { exact: true })).toBeVisible();
+});
+
+test("sender authorization and replies have distinct evidence and navigation", async ({
+  page,
+}) => {
+  const authorization = {
+    evaluationId: "eval-123",
+    messageId: "message-123",
+    sendTraceId: "0123456789abcdef0123456789abcdef",
+    sendSpanId: "fedcba9876543210",
+    latencyMs: "15",
+  };
+  const auth = {
+    ...record,
+    authorization,
+    returnedDisposition: "DISPOSITION_ACTION_ALLOW",
+    appliedOutcome: "APPLIED_OUTCOME_UNSPECIFIED",
+    upstreamInvocation: "UPSTREAM_INVOCATION_STATE_UNSPECIFIED",
+    submittedForm: {},
+    modifiedForm: undefined,
+    injectedForms: undefined,
+  };
+  const replyId = "d013e2dc-68ce-48ce-b85a-a23e91ac7e48";
+  const reply = {
+    ...auth,
+    auditRecordId: replyId,
+    authorization: undefined,
+    returnedDisposition: "DISPOSITION_ACTION_UNSPECIFIED",
+    responseObservation: {
+      authorizationRecordId: record.auditRecordId,
+      authorization,
+      latencyMs: "123",
+      responseForm: {
+        contentType: "text/plain",
+        body: "cmVwbHk=",
+        originalBodyBytes: "5",
+      },
+    },
+  };
+  await page.route(/\/v1\/audit-records/, (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith("/" + record.auditRecordId))
+      return route.fulfill({ json: auth });
+    if (url.pathname.endsWith("/" + replyId))
+      return route.fulfill({ json: reply });
+    if (url.pathname === "/v1/audit-records") {
+      expect(url.searchParams.get("authorizationRecordId")).toBe(
+        record.auditRecordId,
+      );
+      return route.fulfill({ json: { records: [reply], totalSize: "1" } });
+    }
+    return route.fallback();
+  });
+  await page.goto("/audit-records/" + record.auditRecordId);
+  await expect(
+    page.getByRole("heading", { name: "Sender authorization", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("Execution not observed").first()).toBeVisible();
+  await expect(
+    page.getByText(authorization.sendSpanId, { exact: true }),
+  ).toBeVisible();
+  await page.screenshot({
+    path: "test-results/sender-authorization-desktop.png",
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({
+    path: "test-results/sender-authorization-mobile.png",
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.getByRole("link", { name: "View linked replies" }).click();
+  await expect(page.getByText("Sender reply", { exact: true })).toBeVisible();
+  await page.locator("tbody tr").first().click();
+  await page.getByRole("tab", { name: "Captures" }).click();
+  await expect(page.getByText("reply", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("Modified form", { exact: true }),
+  ).not.toBeVisible();
+  await page.getByRole("link", { name: "View authorization" }).click();
+  await expect(page).toHaveURL(new RegExp(record.auditRecordId));
 });

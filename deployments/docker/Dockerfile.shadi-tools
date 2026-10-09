@@ -1,0 +1,5 @@
+FROM rust:1.98.1-bookworm
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    cmake clang libclang-dev protobuf-compiler && rm -rf /var/lib/apt/lists/*
+RUN rustup component add rustfmt clippy
+WORKDIR /workspace

@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 
 def load_e2e_module():
-    script = Path(__file__).parents[1] / "scripts" / "envoy_composition_e2e.py"
+    script = Path(__file__).parents[1] / "scripts" / "integration" / "envoy_composition_e2e.py"
     spec = importlib.util.spec_from_file_location("envoy_composition_e2e", script)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

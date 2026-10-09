@@ -133,12 +133,46 @@ Records describe mediated items only. No record for bypassed or sandbox-containe
 neither absence of traffic nor enforcement. Acceptance tests count upstream invocations independently
 and verify expected final records with zero observed journal loss in the controlled test.
 
-Adapter regression tests in `backend/internal/envoy`, `backend/internal/agentbridge/a2a` and
-`backend/internal/agentbridge/mcp` pass produced final records through the asynchronous journal and
+Adapter regression tests in `backend/internal/envoy` pass produced final records through the asynchronous journal and
 real controller append RPC into an in-memory persistence fixture. They independently count adapter
 forwarding calls and cover allow, block, fail-open, fail-closed and cancellation; Envoy also covers
 a changed peer and teardown after CF. This proves serialization and controller acceptance without
-claiming PostgreSQL persistence or live Envoy/SLIM runtime coverage.
+claiming PostgreSQL persistence or live Envoy/SLIM runtime coverage. The separate
+SHADi integration gate checks typed authorizations and linked replies through
+the real controller/PostgreSQL path with a CF contract fixture.
+
+## Sender authorization and reply variants
+
+`AuditRecord.observation` is an additive oneof: `authorization` (field 24) or
+`response_observation` (field 25). Absence preserves the existing final-mediation
+semantics above, including Envoy's upstream-invocation validation.
+
+An authorization record describes a completed sender authorization, **not agent
+execution**. It preserves CF's returned disposition and any failure classification,
+with applied outcome and upstream invocation unspecified. Its submitted form is
+metadata-only: the sender verifier does not supply plaintext. The typed context
+contains SHADi's evaluation ID, the separate A2A message ID, the active send
+trace/span pair and authorization latency. The record's top-level trace/span pair
+continues to reference the protected, published activity sent to CF.
+
+A response observation records the sender's terminal response or error. It links
+to `authorization_record_id` and repeats the evaluation/message and activity/send
+identities. It includes start/completion timestamps, latency, a dedicated optional
+`response_form`, and a bounded error classification. It never declares a second
+CF decision or a receiver gate. Response capture uses the existing redaction and
+truncation policy; it does not use submitted/modified-request fields.
+
+The controller stores these in two nullable JSONB columns, preserving historical
+rows and their existing validation. Deploy the updated controller before writers.
+`ListAuditRecordsRequest.authorization_record_id` (field 11) selects linked replies
+exactly. Decision metrics exclude response observations; general audit row counts
+still count observations. The Explorer labels each variant explicitly.
+
+Only trusted mTLS-bound hosts may submit observations to the private adapter.
+The host asserts the correlation; the adapter does not synchronously query the
+audit database to validate that the linked authorization survived best-effort
+delivery. Neither the private endpoint's acknowledgement nor a response implies
+lossless delivery. The HTTP BFF remains read-only.
 
 ## Activity reference compatibility
 

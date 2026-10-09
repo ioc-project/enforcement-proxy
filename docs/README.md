@@ -36,7 +36,7 @@ After reconciling local Dolt and export, run:
 
 ```sh
 bd export -o .beads/issues.jsonl
-python3 scripts/generate_docs.py
+python3 scripts/docs/generate_docs.py
 make docs-beads-check
 ```
 

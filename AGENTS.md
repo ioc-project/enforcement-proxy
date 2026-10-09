@@ -31,7 +31,7 @@ work/sync needs. User instructions take precedence. Do not treat old schedule/pr
   paragraphs inside current specifications. Keep existing ADR IDs and useful inbound anchors.
 - Keep the required `##` headings in charter, roadmap and team assignments for TOME ingestion.
 - Beads owns status, owner, priority, dates and dependencies. After a safe export run
-  `python3 scripts/generate_docs.py`; never hand-edit generated pages.
+  `python3 scripts/docs/generate_docs.py`; never hand-edit generated pages.
 - Do not copy implementation claims into agent instructions or TOME prompts; link canonical sources.
 - Keep this file and `CLAUDE.md` substantively identical.
 

@@ -155,7 +155,7 @@ def main():
                                "ENVOY_E2E_UPSTREAM_TIMEOUT_URL": inbound + "/upstream-timeout",
                                "ENVOY_E2E_UPSTREAM_503_URL": inbound + "/upstream-503",
                                "ENVOY_E2E_BLOCK_URL": inbound + "/block", "ENVOY_E2E_CF_FAILURE_URL": inbound + "/outage"})
-            module_spec = importlib.util.spec_from_file_location("composition_driver", ROOT / "scripts/envoy_composition_e2e.py")
+            module_spec = importlib.util.spec_from_file_location("composition_driver", ROOT / "scripts/integration/envoy_composition_e2e.py")
             driver = importlib.util.module_from_spec(module_spec)
             module_spec.loader.exec_module(driver)
             report = driver.main()

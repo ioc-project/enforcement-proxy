@@ -1,9 +1,0 @@
-FROM python:3.13-slim-trixie
-
-WORKDIR /probe
-COPY requirements-python-1.4.txt ./
-RUN pip install --no-cache-dir -r requirements-python-1.4.txt
-COPY --from=sample / /sample
-RUN pip install --no-deps /sample
-
-ENTRYPOINT ["python"]

@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 
-MODULE = Path(__file__).parents[1] / "scripts" / "beads_github_sync.py"
+MODULE = Path(__file__).parents[1] / "scripts" / "beads" / "beads_github_sync.py"
 SPEC = importlib.util.spec_from_file_location("beads_github_sync", MODULE)
 sync = importlib.util.module_from_spec(SPEC)
 assert SPEC.loader

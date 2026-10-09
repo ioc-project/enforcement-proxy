@@ -16,10 +16,10 @@ on:
       - "sdk/README.md"
       - "wasm/README.md"
       - "scripts/README.md"
-      - "scripts/generate_docs.py"
+      - "scripts/docs/generate_docs.py"
       - "tests/test_docs_generation.py"
-      - "scripts/check_docs_beads_consistency.py"
-      - "scripts/install-beads-hooks.sh"
+      - "scripts/docs/check_docs_beads_consistency.py"
+      - "scripts/beads/install-beads-hooks.sh"
       - ".github/workflows/docs-beads-consistency.yml"
   push:
     branches: [main]
@@ -37,10 +37,10 @@ on:
       - "sdk/README.md"
       - "wasm/README.md"
       - "scripts/README.md"
-      - "scripts/generate_docs.py"
+      - "scripts/docs/generate_docs.py"
       - "tests/test_docs_generation.py"
-      - "scripts/check_docs_beads_consistency.py"
-      - "scripts/install-beads-hooks.sh"
+      - "scripts/docs/check_docs_beads_consistency.py"
+      - "scripts/beads/install-beads-hooks.sh"
       - ".github/workflows/docs-beads-consistency.yml"
 
 permissions:
@@ -56,4 +56,4 @@ jobs:
       - name: Test documentation generation
         run: python3 -m unittest tests/test_docs_generation.py
       - name: Validate Beads export and documentation contracts
-        run: python3 scripts/check_docs_beads_consistency.py
+        run: python3 scripts/docs/check_docs_beads_consistency.py

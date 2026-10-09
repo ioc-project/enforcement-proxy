@@ -1,11 +1,11 @@
 # Decisions (ADRs)
 
-<!-- kind: generated · source: numbered ADRs; generator: scripts/generate_docs.py -->
+<!-- kind: generated · source: numbered ADRs; generator: scripts/docs/generate_docs.py -->
 
 ADRs own decisions, not live work status. Accepted does not mean implemented or verified.
 Proposed records do not supersede accepted decisions. Read the record for exact amendment scope.
 Correct factual errors in place with a date; use a new ADR for a changed decision. Keep old IDs.
-Regenerate this index with `python3 scripts/generate_docs.py`.
+Regenerate this index with `python3 scripts/docs/generate_docs.py`.
 
 ## Current reading path
 
@@ -59,6 +59,7 @@ are historical.
 | [0038 — Black-box activity publication at the Envoy/Kubernetes boundary](0038-black-box-activity-publication-at-the-mediation-boundary.md) | Proposed |
 | [0039 — The AgentBridge terminates MLS at the enforcement domain](0039-the-agentbridge-terminates-mls-at-the-enforcement-domain.md) | Accepted |
 | [0040 — MAS-Lab is the validation venue, and NOA is the design-partner use case](0040-mas-lab-is-the-validation-venue.md) | Accepted |
+| [0041 - SHADi sender verifier replaces the SLIM relay](0041-shadi-sender-verifier-replaces-slim-relay.md) | Accepted |
 
 ## Superseded
 

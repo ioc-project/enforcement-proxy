@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { toast } from 'sonner'
 import App from './App'
@@ -67,7 +67,18 @@ describe('SRE enforcement console', () => {
   afterEach(() => {
     toast.dismiss()
     cleanup()
+    vi.useRealTimers()
     vi.unstubAllGlobals()
+  })
+
+  it('cancels the delayed audit refresh when the console unmounts', async () => {
+    const view = render(<App />)
+    await screen.findByText('2 audit records')
+    await userEvent.click(screen.getByRole('button', { name: /run safe operation/i }))
+    const calls = fetchMock.mock.calls.length
+    view.unmount()
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 650)) })
+    expect(fetchMock.mock.calls.length).toBe(calls)
   })
 
   it('runs the safe operation and presents the allowed decision', async () => {
@@ -78,6 +89,21 @@ describe('SRE enforcement console', () => {
     expect(await screen.findByText('Allowed by policy')).toBeInTheDocument()
     expect(screen.getAllByText(/remediation executed/i).length).toBeGreaterThan(0)
     expect(fetchMock).toHaveBeenCalledWith('/api/actions/allow', { method: 'POST' })
+  })
+
+  it('presents unavailable containment without claiming CF denied an action', async () => {
+    const previous = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      if (String(input) === '/containment/demo/egress') {
+        return new Response(JSON.stringify({ contained: false, adapter: 'envoy', reason: 'SHADi probe unavailable in Envoy' }))
+      }
+      return previous(input)
+    })
+    render(<App />)
+    await userEvent.click(screen.getByRole('button', { name: /containment/i }))
+    expect(await screen.findByText('Probe unavailable in this flavour')).toBeInTheDocument()
+    expect(screen.queryByText('Denied while CF is unavailable')).not.toBeInTheDocument()
+    expect(screen.queryByText('Allowed by policy')).not.toBeInTheDocument()
   })
 
   it('shows real audit evidence with the upstream state', async () => {
@@ -145,9 +171,9 @@ describe('SRE enforcement console', () => {
     const writeText = vi.spyOn(navigator.clipboard, 'writeText')
     render(<App />)
 
-    await user.click(screen.getByRole('button', { name: 'Copy make demo-sre-cf-stop' }))
+    await user.click(screen.getByRole('button', { name: 'Copy make demo name=sre action=cf-stop' }))
 
-    expect(writeText).toHaveBeenCalledWith('make demo-sre-cf-stop')
+    expect(writeText).toHaveBeenCalledWith('make demo name=sre action=cf-stop')
     expect(await screen.findByText('Command copied')).toBeInTheDocument()
   })
 

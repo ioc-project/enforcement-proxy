@@ -33,6 +33,7 @@ func (s *AuditServer) ListAuditRecords(ctx context.Context, in *api.ListAuditRec
 		}
 	}
 	query := req.Query{TraceID: in.GetTraceId(), SpanID: in.GetSpanId(), Search: in.GetSearch(), SourceAgentID: in.GetSourceAgentId(), DestinationAgentID: in.GetDestinationAgentId(), PageSize: int(in.GetPageSize()), Offset: offset}
+	query.AuthorizationRecordID = in.GetAuthorizationRecordId()
 	if in.GetUnspecifiedDispositionOnly() {
 		if in.GetDisposition() != api.DispositionAction_DISPOSITION_ACTION_UNSPECIFIED {
 			return nil, status.Error(codes.InvalidArgument, "unspecified_disposition_only cannot be combined with a nonzero disposition")
