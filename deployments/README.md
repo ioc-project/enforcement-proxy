@@ -289,6 +289,9 @@ environment.
 
 ## Deployment targets
 
+The Helm chart selects `adapter=envoy|shadi`, sharing controller, PostgreSQL and optional
+Explorer UI. CF/OXP and trusted application hosts remain external. SHADi installs the private
+Go verifier, not the application hosts or a SLIM relay; see the chart README for mTLS inputs.
 Explicit Kubernetes packaging is available through the linked Helm chart. Kubernetes
 operator/injection and production qualification remain separate work. AgentBridge deployment
 uses trusted sender hosts configured with an external verifier API; its Compose profile

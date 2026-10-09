@@ -78,8 +78,7 @@ def main() -> int:
     try:
         values = values_path.read_text(encoding="utf-8")
         for name, (repository, tag) in images.items():
-            if name != "shadi":  # The explicit chart deploys Envoy, not SHADi hosts.
-                values = replace_image(values, name, repository, tag)
+            values = replace_image(values, name, repository, tag)
         values_path.write_text(values, encoding="utf-8")
 
         chart = chart_path.read_text(encoding="utf-8")

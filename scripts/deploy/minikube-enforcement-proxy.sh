@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build, load and deploy the explicit Kubernetes/Envoy package to Minikube.
+# Build, load and deploy the explicitly selected adapter package to Minikube.
 
 set -euo pipefail
 
@@ -11,10 +11,14 @@ RELEASE="${KUBERNETES_RELEASE:-ep}"
 VALUES="${KUBERNETES_VALUES:-}"
 ENVOY_CONFIG="${KUBERNETES_ENVOY_CONFIG:-${CHART}/examples/envoy.yaml}"
 SIDECAR_SPEC="${KUBERNETES_SIDECAR_SPEC:-${CHART}/examples/sidecar-spec.yaml}"
+ADAPTER="${KUBERNETES_ADAPTER:-envoy}"
+case "$ADAPTER" in envoy|shadi) ;; *) echo "KUBERNETES_ADAPTER must be envoy or shadi" >&2; exit 2 ;; esac
 
 CONTROLLER_IMAGE="ioc-composed-controller:integration"
 SIDECAR_IMAGE="ioc-composed-sidecar:integration"
 WASM_IMAGE="ioc-composed-wasm:integration"
+SHADI_IMAGE="ioc-enforcement-shadi-verifier:dev"
+FRONTEND_IMAGE="ioc-enforcement-proxy-ui:dev"
 
 usage() {
   cat <<'EOF'
@@ -25,6 +29,7 @@ Environment:
   KUBERNETES_NAMESPACE      Helm namespace (default: ioc-enforcement)
   KUBERNETES_RELEASE        Helm release (default: ep)
   KUBERNETES_VALUES         Required values file for deploy/run
+  KUBERNETES_ADAPTER        envoy (default) or shadi; overrides values.adapter
   KUBERNETES_ENVOY_CONFIG   Envoy bootstrap file passed with --set-file
   KUBERNETES_SIDECAR_SPEC   Mediation route spec passed with --set-file
   GITHUB_TOKEN              Required by build for the private CF Go module
@@ -46,8 +51,17 @@ require_profile() {
 require_deployment_inputs() {
   [[ -n "${VALUES}" ]] || { echo "set KUBERNETES_VALUES to a deployment values file" >&2; exit 2; }
   [[ -f "${VALUES}" ]] || { echo "KUBERNETES_VALUES does not exist: ${VALUES}" >&2; exit 2; }
-  [[ -f "${ENVOY_CONFIG}" ]] || { echo "Envoy config does not exist: ${ENVOY_CONFIG}" >&2; exit 2; }
-  [[ -f "${SIDECAR_SPEC}" ]] || { echo "sidecar spec does not exist: ${SIDECAR_SPEC}" >&2; exit 2; }
+  if [[ "$ADAPTER" == envoy ]]; then
+    [[ -f "${ENVOY_CONFIG}" ]] || { echo "Envoy config does not exist: ${ENVOY_CONFIG}" >&2; exit 2; }
+    [[ -f "${SIDECAR_SPEC}" ]] || { echo "sidecar spec does not exist: ${SIDECAR_SPEC}" >&2; exit 2; }
+  fi
+  require_command helm
+  chart_args=(-f "$VALUES" --set "adapter=$ADAPTER")
+  if [[ "$ADAPTER" == envoy ]]; then
+    chart_args+=(--set-file "proxy.envoyConfig=$ENVOY_CONFIG" --set-file "proxy.sidecarSpec=$SIDECAR_SPEC")
+  fi
+  # Validate required configuration before any build, image load or cluster change.
+  helm template "$RELEASE" "$CHART" "${chart_args[@]}" >/dev/null
 }
 
 build_images() {
@@ -56,17 +70,25 @@ build_images() {
   docker build --secret id=github_token,env=GITHUB_TOKEN \
     -f "${ROOT}/deployments/docker/Dockerfile.enforcement-proxy-runtime-controller" \
     -t "${CONTROLLER_IMAGE}" "${ROOT}"
-  docker build --secret id=github_token,env=GITHUB_TOKEN \
-    -f "${ROOT}/deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar" \
-    -t "${SIDECAR_IMAGE}" "${ROOT}"
-  docker build -f "${ROOT}/deployments/docker/Dockerfile.traceparent-wasm" \
-    -t "${WASM_IMAGE}" "${ROOT}"
+  if [[ "$ADAPTER" == shadi ]]; then
+    docker build --secret id=github_token,env=GITHUB_TOKEN \
+      -f "$ROOT/deployments/docker/Dockerfile.ioc-shadi-verifier" -t "$SHADI_IMAGE" "$ROOT"
+  else
+    docker build --secret id=github_token,env=GITHUB_TOKEN \
+      -f "${ROOT}/deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar" \
+      -t "${SIDECAR_IMAGE}" "${ROOT}"
+    docker build -f "${ROOT}/deployments/docker/Dockerfile.traceparent-wasm" \
+      -t "${WASM_IMAGE}" "${ROOT}"
+  fi
+  docker build -f "$ROOT/deployments/docker/Dockerfile.enforcement-proxy-frontend" \
+    -t "$FRONTEND_IMAGE" "$ROOT/frontend"
 }
 
 load_images() {
   require_profile
-  minikube image load -p "${PROFILE}" --overwrite=true \
-    "${CONTROLLER_IMAGE}" "${SIDECAR_IMAGE}" "${WASM_IMAGE}"
+  images=("$CONTROLLER_IMAGE" "$FRONTEND_IMAGE")
+  if [[ "$ADAPTER" == shadi ]]; then images+=("$SHADI_IMAGE"); else images+=("$SIDECAR_IMAGE" "$WASM_IMAGE"); fi
+  minikube image load -p "$PROFILE" --overwrite=true "${images[@]}"
 }
 
 deploy_chart() {
@@ -75,9 +97,7 @@ deploy_chart() {
   helm upgrade --install "${RELEASE}" "${CHART}" \
     --kube-context "${PROFILE}" \
     --namespace "${NAMESPACE}" --create-namespace \
-    -f "${VALUES}" \
-    --set-file "proxy.envoyConfig=${ENVOY_CONFIG}" \
-    --set-file "proxy.sidecarSpec=${SIDECAR_SPEC}"
+    "${chart_args[@]}"
 }
 
 wait_for_release() {
@@ -92,7 +112,7 @@ case "${1:-}" in
   load) load_images ;;
   deploy) deploy_chart ;;
   wait) wait_for_release ;;
-  run) build_images; load_images; deploy_chart; wait_for_release ;;
+  run) require_deployment_inputs; build_images; load_images; deploy_chart; wait_for_release ;;
   -h|--help|help) usage ;;
   *) usage >&2; exit 2 ;;
 esac

@@ -16,6 +16,8 @@ class DemoLauncherTest(unittest.TestCase):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
         fixture = Path(self.directory.name)
+        sample = fixture / "noa-sample"
+        sample.mkdir()
         deployment = fixture / "cf"
         deployment.mkdir()
         (deployment / ".env").write_text("")
@@ -40,6 +42,7 @@ class DemoLauncherTest(unittest.TestCase):
             "DEMO_DOCKER_LOG": str(self.log),
             "GITHUB_TOKEN": "",
             "DEMO_BUILD": "true",
+            "NOA_SAMPLE_SOURCE": str(sample),
         }
 
     def run_demo(self, *args, make=False, **env):

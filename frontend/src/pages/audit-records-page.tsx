@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import {
   ArrowRight,
@@ -68,6 +68,16 @@ function RecordBadge({ value }: { value?: string }) {
 
 export function AuditRecordsPage() {
   const [params, setParams] = useSearchParams();
+  const pendingParams = useRef(params);
+  useEffect(() => {
+    pendingParams.current = params;
+  }, [params]);
+  const writeParams = (next: URLSearchParams, replace = false) => {
+    // Router navigation is asynchronous; a second edit must include the first
+    // even if its render has not committed yet.
+    pendingParams.current = next;
+    setParams(next, { replace });
+  };
   const navigate = useNavigate();
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -109,25 +119,25 @@ export function AuditRecordsPage() {
     query.outcome,
   );
   const update = (key: string, value: string, replace = false) => {
-    const next = new URLSearchParams(params);
+    const next = new URLSearchParams(pendingParams.current);
     if (value && value !== "all") next.set(key, value);
     else next.delete(key);
     next.delete("page");
-    setParams(next, { replace });
+    writeParams(next, replace);
   };
-  const clearFilters = () => setParams(new URLSearchParams());
+  const clearFilters = () => writeParams(new URLSearchParams());
   const goToPage = (nextPage: number) => {
-    const next = new URLSearchParams(params);
+    const next = new URLSearchParams(pendingParams.current);
     if (nextPage > 1) next.set("page", String(nextPage));
     else next.delete("page");
-    setParams(next);
+    writeParams(next);
   };
   const setPageSize = (nextPageSize: number) => {
-    const next = new URLSearchParams(params);
+    const next = new URLSearchParams(pendingParams.current);
     if (nextPageSize === PAGE_SIZE) next.delete("page_size");
     else next.set("page_size", String(nextPageSize));
     next.delete("page");
-    setParams(next);
+    writeParams(next);
   };
   const handleRefresh = async () => {
     setIsRefreshing(true);

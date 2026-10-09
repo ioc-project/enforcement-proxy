@@ -1,6 +1,7 @@
 # Explicit deployment only. See README.md for required configuration and Secrets.
 nameOverride: ""
 fullnameOverride: ""
+adapter: envoy
 imagePullSecrets: []
 images:
   envoy: {repository: envoyproxy/envoy, tag: contrib-v1.38.0, pullPolicy: IfNotPresent}
@@ -9,9 +10,19 @@ images:
   controller: {repository: ioc-composed-controller, tag: integration, pullPolicy: IfNotPresent}
   frontend: {repository: ioc-enforcement-proxy-ui, tag: dev, pullPolicy: IfNotPresent}
   postgres: {repository: postgres, tag: 17-alpine, pullPolicy: IfNotPresent}
+  shadi: {repository: ioc-enforcement-shadi-verifier, tag: dev, pullPolicy: IfNotPresent}
 # Optional explicit application container in the Envoy pod; no workload mutation.
 # Full Kubernetes container spec. Must listen on a port distinct from proxy/admin.
 application: {}
+shadi:
+  replicaCount: 1
+  # Operator-owned JSON registry. Supply with --set-file shadi.config=...
+  config: ""
+  # Existing server TLS Secret: ca.crt, tls.crt, tls.key. Separate from journal client.
+  tlsSecret: ""
+  resources:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {cpu: 500m, memory: 512Mi}
 proxy:
   replicaCount: 1
   # Supply complete bootstrap and mediation route spec (e.g. --set-file).

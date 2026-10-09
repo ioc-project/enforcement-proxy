@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { toast } from 'sonner'
 import App from './App'
@@ -67,7 +67,18 @@ describe('SRE enforcement console', () => {
   afterEach(() => {
     toast.dismiss()
     cleanup()
+    vi.useRealTimers()
     vi.unstubAllGlobals()
+  })
+
+  it('cancels the delayed audit refresh when the console unmounts', async () => {
+    const view = render(<App />)
+    await screen.findByText('2 audit records')
+    await userEvent.click(screen.getByRole('button', { name: /run safe operation/i }))
+    const calls = fetchMock.mock.calls.length
+    view.unmount()
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 650)) })
+    expect(fetchMock.mock.calls.length).toBe(calls)
   })
 
   it('runs the safe operation and presents the allowed decision', async () => {

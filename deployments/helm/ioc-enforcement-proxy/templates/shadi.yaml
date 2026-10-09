@@ -1,0 +1,70 @@
+{{- if eq .Values.adapter "shadi" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ep.fullname" . }}-shadi
+  labels:
+    {{- include "ep.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.shadi.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "ep.selector" . | nindent 6 }}
+      app.kubernetes.io/component: shadi
+  template:
+    metadata:
+      labels:
+        {{- include "ep.selector" . | nindent 8 }}
+        app.kubernetes.io/component: shadi
+      annotations:
+        sidecar.istio.io/inject: "false"
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 65532, fsGroup: 65532}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: shadi-verifier
+          image: {{ include "ep.image" .Values.images.shadi | quote }}
+          imagePullPolicy: {{ .Values.images.shadi.pullPolicy }}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          ports: [{name: authorization, containerPort: 8443}]
+          env:
+            - {name: SHADI_VERIFIER_ADDRESS, value: ":8443"}
+            - {name: SHADI_VERIFIER_CONFIG, value: /etc/shadi/config.json}
+            - {name: SHADI_VERIFIER_TLS_CA_FILE, value: /run/host-tls/ca.crt}
+            - {name: SHADI_VERIFIER_TLS_CERT_FILE, value: /run/host-tls/tls.crt}
+            - {name: SHADI_VERIFIER_TLS_KEY_FILE, value: /run/host-tls/tls.key}
+            - {name: CF_ENFORCEMENT_ADDRESS, value: {{ required "proxy.cfAddress is required" .Values.proxy.cfAddress | quote }}}
+            - {name: CF_ENFORCEMENT_ALLOW_PLAINTEXT, value: "false"}
+            - {name: CF_ENFORCEMENT_TIMEOUT, value: {{ .Values.proxy.cfTimeout | quote }}}
+            - {name: ENFORCEMENT_FAILURE_POSTURE, value: "fail_closed"}
+            - {name: MAX_MEDIATED_BODY_BYTES, value: {{ .Values.proxy.maxBodyBytes | quote }}}
+            - {name: AUDIT_CAPTURE_MAX_BYTES, value: {{ .Values.proxy.captureMaxBytes | quote }}}
+            - {name: AUDIT_REDACT_PATTERNS, value: {{ .Values.proxy.redactPatterns | quote }}}
+            - {name: AUDIT_JOURNAL_ADDRESS, value: {{ printf "%s-controller:8081" (include "ep.fullname" .) | quote }}}
+            - {name: AUDIT_JOURNAL_QUEUE_CAPACITY, value: {{ .Values.journal.queueCapacity | quote }}}
+            - {name: AUDIT_JOURNAL_RPC_TIMEOUT, value: {{ .Values.journal.rpcTimeout | quote }}}
+            - {name: AUDIT_JOURNAL_TLS_CA_FILE, value: /run/journal/ca.crt}
+            - {name: AUDIT_JOURNAL_TLS_CERT_FILE, value: /run/journal/tls.crt}
+            - {name: AUDIT_JOURNAL_TLS_KEY_FILE, value: /run/journal/tls.key}
+            - {name: AUDIT_JOURNAL_TLS_SERVER_NAME, value: {{ .Values.journal.serverName | quote }}}
+          # Listener availability only; dependencies do not determine readiness.
+          startupProbe: {tcpSocket: {port: 8443}, periodSeconds: 2, failureThreshold: 30}
+          readinessProbe: {tcpSocket: {port: 8443}}
+          livenessProbe: {tcpSocket: {port: 8443}, initialDelaySeconds: 30}
+          resources: {{ toYaml .Values.shadi.resources | nindent 12 }}
+          volumeMounts:
+            - {name: config, mountPath: /etc/shadi, readOnly: true}
+            - {name: host-tls, mountPath: /run/host-tls, readOnly: true}
+            - {name: journal, mountPath: /run/journal, readOnly: true}
+      volumes:
+        - name: config
+          configMap: {name: {{ include "ep.fullname" . }}-config}
+        - name: host-tls
+          secret: {secretName: {{ required "shadi.tlsSecret is required" .Values.shadi.tlsSecret }}, defaultMode: 0440}
+        - name: journal
+          secret: {secretName: {{ include "ep.clientSecret" . }}, defaultMode: 0440}
+{{- end }}

@@ -126,11 +126,14 @@ class CIWorkflowTest(unittest.TestCase):
     def test_required_integration_and_real_cf_have_separate_gates(self):
         root = Path(__file__).parents[1]
         workflow = (root / ".github/workflows/ci.yml").read_text()
-        integration, rest = workflow.split("  integration:\n", 1)[1].split("  live-cf:\n", 1)
+        integration, rest = workflow.split("  integration-suites:\n", 1)[1].split("  live-cf:\n", 1)
         live, publish = rest.split("  publish:\n", 1)
         self.assertIn("github.event.pull_request.head.repo.fork == false", integration)
         self.assertIn("make integration-images", integration)
-        self.assertIn("make integration-test", integration)
+        self.assertIn("suite: [services, envoy, shadi]", integration)
+        self.assertIn("make integration-${{ matrix.suite }}", integration)
+        self.assertIn("needs: [integration-suites]", integration)
+        self.assertIn('test "$RESULT" = success', integration)
         self.assertNotIn("continue-on-error", integration)
         self.assertIn("actions/upload-artifact@v4", integration)
         self.assertIn("github.event_name == 'workflow_dispatch' && inputs.run_live_cf", live)

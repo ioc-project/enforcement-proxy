@@ -10,12 +10,17 @@ MINIKUBE_PROFILE ?= minikube
 KUBERNETES_NAMESPACE ?= ioc-enforcement
 KUBERNETES_RELEASE ?= ep
 KUBERNETES_VALUES ?=
+KUBERNETES_ADAPTER ?= envoy
 KUBERNETES_ENVOY_CONFIG ?= deployments/helm/ioc-enforcement-proxy/examples/envoy.yaml
 KUBERNETES_SIDECAR_SPEC ?= deployments/helm/ioc-enforcement-proxy/examples/sidecar-spec.yaml
 
 # Public demo interface.
 name ?=
 adapter ?= $(if $(ADAPTER),$(ADAPTER),shadi)
+ifneq ($(filter command line,$(origin adapter)),)
+KUBERNETES_ADAPTER := $(adapter)
+endif
+kubernetes-images minikube-load minikube-deploy minikube-run helm-template: export KUBERNETES_ADAPTER := $(KUBERNETES_ADAPTER)
 infra ?= docker
 action ?= up
 build ?= true
@@ -128,14 +133,20 @@ shadi-verifier-image-test: require-build-token
 	docker build $(BUILD_SECRET) --build-arg GO_VERSION=$(GO_VERSION) --target test -f deployments/docker/Dockerfile.ioc-shadi-verifier .
 
 # Requires Docker and private-module credentials; no required suite may skip.
-.PHONY: integration-images integration-test integration-cf
+.PHONY: integration-images integration-test integration-cf integration-services integration-envoy integration-shadi
 integration-images:
 	@test -n "$$GITHUB_TOKEN" || { echo "export GITHUB_TOKEN with private CF module read access" >&2; exit 2; }
 	docker build --secret id=github_token,env=GITHUB_TOKEN -f deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar -t ioc-integration-sidecar:dev .
 
-integration-test:
+integration-test: integration-services integration-envoy integration-shadi
+
+integration-services:
 	python3 scripts/integration/run_integration.py all
+
+integration-envoy:
 	python3 scripts/integration/composed_envoy_e2e.py
+
+integration-shadi:
 	python3 scripts/integration/shadi_verifier_e2e.py
 
 integration-cf:
@@ -164,14 +175,23 @@ helm-lint:
 		--set proxy.tlsSecret=workload-tls \
 		--set-file proxy.envoyConfig=deployments/helm/ioc-enforcement-proxy/examples/envoy.yaml \
 		--set-file proxy.sidecarSpec=deployments/helm/ioc-enforcement-proxy/examples/sidecar-spec.yaml
+	helm lint deployments/helm/ioc-enforcement-proxy --set adapter=shadi \
+		--set proxy.cfAddress=cf.example.org:443 --set shadi.tlsSecret=host-server \
+		--set-file shadi.config=deployments/helm/ioc-enforcement-proxy/examples/shadi-hosts.json
 	python3 -m unittest tests/test_kubernetes_chart.py
 
 helm-template:
-	@helm template enforcement-proxy deployments/helm/ioc-enforcement-proxy \
+	@if [ "$$KUBERNETES_ADAPTER" = shadi ]; then \
+	  helm template enforcement-proxy deployments/helm/ioc-enforcement-proxy --set adapter=shadi \
+	    --set proxy.cfAddress=cf.example.org:443 --set shadi.tlsSecret=host-server \
+	    --set-file shadi.config=deployments/helm/ioc-enforcement-proxy/examples/shadi-hosts.json; \
+	else \
+	  helm template enforcement-proxy deployments/helm/ioc-enforcement-proxy --set "adapter=$$KUBERNETES_ADAPTER" \
 		--set proxy.cfAddress=cf.example.org:443 \
 		--set proxy.tlsSecret=workload-tls \
 		--set-file proxy.envoyConfig=deployments/helm/ioc-enforcement-proxy/examples/envoy.yaml \
-		--set-file proxy.sidecarSpec=deployments/helm/ioc-enforcement-proxy/examples/sidecar-spec.yaml
+		--set-file proxy.sidecarSpec=deployments/helm/ioc-enforcement-proxy/examples/sidecar-spec.yaml; \
+	fi
 
 kubernetes-images:
 	bash scripts/deploy/minikube-enforcement-proxy.sh build

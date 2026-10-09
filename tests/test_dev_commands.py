@@ -429,6 +429,8 @@ class FinancialAdapterTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         path = Path(self.tmp.name)
+        sample = path / "noa-sample"
+        sample.mkdir()
         (path / ".env").write_text("")
         (path / "demo.env").write_text("DEMO_PLATFORM=linux/arm64\n")
         (path / "docker-compose.yml").write_text("services: {}\n")
@@ -448,6 +450,7 @@ if "ps" in sys.argv:
                         DEMO_ENV_FILE=str(path / "demo.env"), DOCKER_CALL_LOG=str(self.log),
                         GITHUB_TOKEN="fixture-token", COMPOSE_PROFILES="*",
                         DEMO_OXP_API_IMAGE="fixture-published-oxp")
+        self.env["NOA_SAMPLE_SOURCE"] = str(sample)
         for key in ("ADAPTER", "COMPOSE_ADAPTER", "DEMO_COMPOSE_OVERRIDE", "EXISTING_SERVICES", "PS_EXIT"):
             self.env.pop(key, None)
 

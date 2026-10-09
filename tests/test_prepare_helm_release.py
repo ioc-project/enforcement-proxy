@@ -76,7 +76,7 @@ class PrepareHelmReleaseTest(unittest.TestCase):
             ))
             self.assertEqual(result.returncode, 0, result.stderr)
             values = (destination / "values.yaml").read_text()
-            self.assertEqual(values.count("@" + digest), 4)
+            self.assertEqual(values.count("@" + digest), 5)
             evidence = json.loads((destination / "release.json").read_text())
             self.assertEqual(evidence["revision"], "b" * 40)
             self.assertEqual(len(evidence["images"]), 5)
@@ -93,6 +93,14 @@ class PrepareHelmReleaseTest(unittest.TestCase):
             self.assertEqual(render.returncode, 0, render.stderr)
             for name in ("controller", "sidecar", "wasm", "frontend"):
                 self.assertIn(evidence["images"][name], render.stdout)
+            shadi = subprocess.run([
+                "helm", "template", "release", str(destination),
+                "--set", "adapter=shadi", "--set", "proxy.cfAddress=cf.example.org:443",
+                "--set", "shadi.tlsSecret=host-server",
+                "--set-file", f"shadi.config={source}/examples/shadi-hosts.json",
+            ], text=True, capture_output=True)
+            self.assertEqual(shadi.returncode, 0, shadi.stderr)
+            self.assertIn(evidence["images"]["shadi"], shadi.stdout)
 
     def test_invalid_digest_leaves_no_partial_chart(self):
         with tempfile.TemporaryDirectory() as directory:

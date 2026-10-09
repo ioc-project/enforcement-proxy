@@ -21,4 +21,5 @@ deployments/compose/enforcement-proxy-runtime/shadi-verifier/
 # Disposable integration evidence (uploaded by CI).
 /integration-results/
 /target/
+/wasm/target/
 **/.local/

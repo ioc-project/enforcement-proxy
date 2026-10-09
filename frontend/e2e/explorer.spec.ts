@@ -271,6 +271,47 @@ test("unknown route shows the 404 page", async ({ page }) => {
   await expect(page).toHaveURL("http://127.0.0.1:5175/");
 });
 
+test("rapid activity filter edits preserve both fields", async ({ page }) => {
+  await page.goto("/audit-records");
+  await page.getByRole("button", { name: "Other filters" }).click();
+  await page.evaluate(
+    ({ traceId, spanId }) => {
+      const setter = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )!.set!;
+      for (const [label, value] of [
+        ["Trace ID", traceId],
+        ["Activity span ID", spanId],
+      ]) {
+        const input = document.querySelector<HTMLInputElement>(
+          `input[aria-label="${label}"]`,
+        )!;
+        setter.call(input, value);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+    },
+    { traceId: record.traceId, spanId: record.spanId },
+  );
+  await expect(
+    page.getByRole("textbox", { name: "Trace ID", exact: true }),
+  ).toHaveValue(record.traceId);
+  await expect(
+    page.getByRole("textbox", { name: "Activity span ID", exact: true }),
+  ).toHaveValue(record.spanId);
+  await expect
+    .poll(() =>
+      bffRequestUrls.some((raw) => {
+        const url = new URL(raw);
+        return (
+          url.searchParams.get("traceId") === record.traceId &&
+          url.searchParams.get("spanId") === record.spanId
+        );
+      }),
+    )
+    .toBe(true);
+});
+
 test("activity filters reach the BFF and the detail displays the span", async ({
   page,
 }) => {

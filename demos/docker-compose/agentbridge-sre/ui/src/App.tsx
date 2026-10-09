@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Activity, ArrowRight, Bot, Check, CircleDot, CloudOff, Database, Gauge,
   ChevronLeft, ChevronRight, Copy, GlobeLock, LockKeyhole, Radio, RefreshCw, ServerCog, Shield, ShieldAlert,
@@ -206,6 +206,15 @@ function AuditRow({ record }: { record: AuditRecord }) {
 }
 
 function App() {
+  const mounted = useRef(false)
+  const refreshTimer = useRef<ReturnType<typeof window.setTimeout> | null>(null)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      if (refreshTimer.current !== null) window.clearTimeout(refreshTimer.current)
+    }
+  }, [])
   const [running, setRunning] = useState<Scenario | null>(null)
   const [result, setResult] = useState<ActionResult | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -268,7 +277,13 @@ function App() {
       else if (nextResult.outcome === 'DEGRADED') toast.error('Fail-closed denial', { id: toastID, description: nextResult.reason })
       else toast.error('Operation blocked', { id: toastID, description: nextResult.reason })
       refreshFirstAuditPage()
-      window.setTimeout(refreshFirstAuditPage, 600)
+      if (mounted.current) {
+        if (refreshTimer.current !== null) window.clearTimeout(refreshTimer.current)
+        refreshTimer.current = window.setTimeout(() => {
+          refreshTimer.current = null
+          refreshFirstAuditPage()
+        }, 600)
+      }
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : 'The operation could not be completed'
       setError(message)

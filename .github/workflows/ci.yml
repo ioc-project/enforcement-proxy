@@ -310,7 +310,6 @@ jobs:
         platform: [linux/amd64, linux/arm64]
     env:
       GIT_CONFIG_GLOBAL: /tmp/cfn-platform-gitconfig
-      DOCKER_DEFAULT_PLATFORM: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -345,6 +344,7 @@ jobs:
       - name: Verify real Envoy ABI and mTLS peer binding
         env:
           ENVOY_PEER_BINDING_IMAGE: ioc-platform-sidecar:validation
+          DOCKER_DEFAULT_PLATFORM: ${{ matrix.platform }}
         run: cd backend && go test -run '^TestEnvoyPeerBindingIntegration$' -v -count=1 -timeout=180s ./cmd/ioc-sidecar-core
       - name: Remove CFN module credentials
         if: always()
@@ -360,13 +360,19 @@ jobs:
         with:
           version: v3.16.3
       - name: Validate secure chart and rendering
-        run: make helm-lint helm-template
+        run: |
+          make helm-lint helm-template
+          make helm-template adapter=shadi
 
-  integration:
-    name: PostgreSQL, Envoy and SHADi integration
+  integration-suites:
+    name: Integration suite (${{ matrix.suite }})
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [services, envoy, shadi]
     env:
       GIT_CONFIG_GLOBAL: /tmp/cfn-integration-gitconfig
     steps:
@@ -389,23 +395,36 @@ jobs:
           CFN_TOKEN: ${{ steps.cfn-token.outputs.token }}
         run: git config --global url."https://x-access-token:${CFN_TOKEN}@github.com/".insteadOf "https://github.com/"
       - name: Build integration images
+        if: matrix.suite == 'services'
         env:
           GITHUB_TOKEN: ${{ steps.cfn-token.outputs.token }}
         run: make integration-images
       - name: Run required integration suites (skips fail)
         env:
           GITHUB_TOKEN: ${{ steps.cfn-token.outputs.token }}
-        run: make integration-test
+        run: make integration-${{ matrix.suite }}
       - name: Upload integration evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: integration-results
+          name: integration-results-${{ matrix.suite }}
           path: integration-results/
           if-no-files-found: warn
       - name: Remove CFN module credentials
         if: always()
         run: rm -f "$GIT_CONFIG_GLOBAL"
+
+  integration:
+    name: PostgreSQL, Envoy and SHADi integration
+    if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false)
+    needs: [integration-suites]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every integration suite to pass
+        env:
+          RESULT: ${{ needs.integration-suites.result }}
+        run: test "$RESULT" = success
 
   live-cf:
     name: Opt-in real CF contract smoke test
