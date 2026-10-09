@@ -10,6 +10,7 @@ from langchain_core.tools import BaseTool
 from langchain_openai import ChatOpenAI
 
 from noa_trip_planner.delay import apply_simulated_delay
+from noa_trip_planner.http_enforcement import make_llm
 
 
 class SpecializedAgent:
@@ -27,12 +28,7 @@ class SpecializedAgent:
         self.tools = tuple(tools)
         self.system_prompt = system_prompt
         self.max_tool_iterations = max_tool_iterations
-        self.llm = llm or ChatOpenAI(
-            model=os.environ.get("NOA_LLM_MODEL", "azure/gpt-4o"),
-            temperature=0,
-            base_url=os.environ.get("AI_GATEWAY_BASE_URL"),
-            api_key=os.environ.get("AI_GATEWAY_API_KEY"),
-        )
+        self.llm = llm or make_llm(name)
         self.llm_with_tools = self.llm.bind_tools(self.tools)
         self._tools_by_name = {tool.name: tool for tool in self.tools}
 

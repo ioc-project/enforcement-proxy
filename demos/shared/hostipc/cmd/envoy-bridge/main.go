@@ -62,6 +62,10 @@ func writeFrame(writer io.Writer, value any, maximum int) error {
 type sendFunc func(context.Context, string, string) (string, error)
 
 func handleSender(conn net.Conn, destination string, send sendFunc) {
+	handleSenderRoutes(conn, map[string]sendFunc{destination: send})
+}
+
+func handleSenderRoutes(conn net.Conn, routes map[string]sendFunc) {
 	defer conn.Close()
 	_ = conn.SetDeadline(time.Now().Add(180 * time.Second))
 	var input struct {
@@ -70,7 +74,12 @@ func handleSender(conn net.Conn, destination string, send sendFunc) {
 		Activity    hostipc.Activity `json:"activity"`
 	}
 	fail := func(code string) { _ = writeFrame(conn, map[string]string{"error": code}, 65536) }
-	if readFrame(conn, 128*1024, &input) != nil || input.Destination != destination {
+	if readFrame(conn, 128*1024, &input) != nil {
+		fail("invalid_context")
+		return
+	}
+	send, registered := routes[input.Destination]
+	if !registered || send == nil {
 		fail("invalid_context")
 		return
 	}
@@ -201,7 +210,7 @@ func listenSender(path string) (net.Listener, error) {
 }
 
 func main() {
-	role := flag.String("role", "sender", "sender or receiver")
+	role := flag.String("role", "sender", "sender, receiver or llm")
 	socket := flag.String("socket", "/run/host/send.sock", "private socket")
 	health := flag.String("health-url", "", "probe health URL and exit")
 	flag.Parse()
@@ -218,6 +227,15 @@ func main() {
 		return
 	}
 	address := ":8081"
+	if *role == "llm" {
+		handler, err := llmHandler(os.Getenv("AI_GATEWAY_BASE_URL"), os.Getenv("AI_GATEWAY_API_KEY"), http.DefaultClient)
+		if err != nil {
+			log.Fatal(err)
+		}
+		server := http.Server{Addr: address, Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 160 * time.Second, MaxHeaderBytes: 16 * 1024}
+		log.Fatal(server.ListenAndServe())
+		return
+	}
 	if *role == "receiver" {
 		server := http.Server{Addr: address, Handler: receiverHandler(*socket), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 165 * time.Second, WriteTimeout: 170 * time.Second, MaxHeaderBytes: 16 * 1024}
 		log.Fatal(server.ListenAndServe())
@@ -227,8 +245,23 @@ func main() {
 		log.Fatal("unknown bridge role")
 	}
 	endpoint, credentials := os.Getenv("ENVOY_URL"), os.Getenv("ENVOY_CREDENTIALS")
-	if endpoint == "" || credentials == "" {
+	endpoints := map[string]string{"noa-schedule-agent": endpoint}
+	if raw := os.Getenv("ENVOY_DESTINATIONS"); raw != "" {
+		if err := json.Unmarshal([]byte(raw), &endpoints); err != nil {
+			log.Fatal("invalid registered Envoy destinations")
+		}
+	}
+	if len(endpoints) == 0 || credentials == "" {
 		log.Fatal("Envoy endpoint and workload credentials required")
+	}
+	routes := map[string]sendFunc{}
+	for destination, target := range endpoints {
+		if destination == "" || target == "" {
+			log.Fatal("empty registered Envoy route")
+		}
+		routes[destination] = func(ctx context.Context, body, carrier string) (string, error) {
+			return hostipc.SendHTTP(ctx, target, credentials, body, carrier)
+		}
 	}
 	listener, err := listenSender(*socket)
 	if err != nil {
@@ -253,9 +286,7 @@ func main() {
 		case slots <- struct{}{}:
 			go func() {
 				defer func() { <-slots }()
-				handleSender(conn, "noa-schedule-agent", func(ctx context.Context, body, carrier string) (string, error) {
-					return hostipc.SendHTTP(ctx, endpoint, credentials, body, carrier)
-				})
+				handleSenderRoutes(conn, routes)
 			}()
 		default:
 			_ = conn.SetDeadline(time.Now().Add(time.Second))

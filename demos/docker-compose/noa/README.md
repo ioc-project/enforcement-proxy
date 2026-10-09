@@ -1,7 +1,10 @@
 # NOA A2A MAS
 
-One demo uses the existing `oxp-sample-apps/noa-trip-planner-a2a` MAS and governs
-moderator -> schedule_agent delegation with `adapter=shadi` or `adapter=envoy`.
+One demo uses the existing `oxp-sample-apps/noa-trip-planner-a2a` MAS.
+SHADi governs moderator -> schedule_agent delegation. The Envoy overlay now
+routes all three specialist delegations, agent-scoped MCP and four agent LLM
+clients through authenticated enforcement routes. Full allow/block/outage
+qualification of the expanded Envoy coverage is still pending.
 Its proposal publisher creates and exposes the exact held A2A activity in OXP.
 A private socket sends that item to the trusted noa-moderator host, which uses
 upstream SHADi AgentVerifier and sends directly to noa-schedule-agent over SLIM.
@@ -10,11 +13,11 @@ schedule executor through another private socket. In the Envoy flavour, Go socke
 bridges carry that same held message through a configured HTTP/mTLS route and the
 Go/Wasm filter. This private framing is not a claim of full A2A HTTP-binding conformance.
 
-MCP and LLM are functional but **ungoverned**. Both adapters use the same MCP-backed
+MCP and LLM are functional but **ungoverned in SHADi**. Both adapters use the same MCP-backed
 specialists, application API and UI. Their enforcement evidence has different semantics:
 SHADi emits authorization plus linked reply observations; Envoy emits final mediation records.
 
-Other itinerary/concierge routes retain their ordinary SLIM routing node and
+In SHADi, other itinerary/concierge routes retain their ordinary SLIM routing node and
 remain ungoverned. That node is not an enforcement relay. The governed schedule
 handler is not registered on it, and schedule sends have no direct fallback.
 
@@ -61,12 +64,37 @@ Generated local credentials stay in ignored `.local/credentials` or
 
 No external receiver CF gate. Replies are sender observations. No universal
 containment: NOA is the existing white-box process, not a newly sandboxed MAS.
-LLM, MCP and other delegation routes remain outside coverage. The real CF/OXP qualification
+In SHADi, LLM, MCP and other delegation routes remain outside coverage. Envoy's
+expanded coverage is not yet fully qualified; the existing verification drivers
+still assert the narrower schedule-only profile. The real CF/OXP qualification
 checks activity identity, deterministic CE rules and independent schedule
 execution counters; OXP failure must prevent submission and CF failure must
 prevent execution.
 
 ## Qualification
+
+### Explicit call events
+
+The NOA overlay emits `AgentCallStart`, `AgentCallEnd`, `LLMCallStart`,
+`LLMCallEnd`, `MCPCallStart` and `MCPCallEnd` as OpenTelemetry span events.
+`OXP_OTLP_URL` sends them through the Collector to ClickHouse, independently of
+Observe auto-instrumentation. Call spans are separate from `.proposed` activities
+used for enforcement; payload bytes and activity references remain unchanged.
+Start means a call attempt, not proof of upstream execution. End records transport
+completion, block, error or cancellation; HTTP streams finish after body consumption
+or close, not at response headers. MCP initialize/discovery POSTs are also observed.
+These events do not turn SHADi's ungoverned MCP/LLM paths into enforced paths.
+Events carry source/destination, trace/span correlation and safe outcome/error types,
+not provider credentials, prompts or exception messages. Proposed activity content
+is still intentionally captured separately: use synthetic demo data only.
+
+```sh
+docker exec ioc-scale-oxp-clickhouse clickhouse-client --query '
+SELECT arrayJoin(`Events.Name`) AS event, count()
+FROM default.otel_traces
+WHERE Timestamp > now() - INTERVAL 1 HOUR
+GROUP BY event ORDER BY event'
+```
 
 `verify` tests controlled tool selection and real LLM-driven moderator delegation,
 correlates exact OXP/ClickHouse activity with the audit decision, and checks independent

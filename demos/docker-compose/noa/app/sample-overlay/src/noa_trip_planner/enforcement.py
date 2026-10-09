@@ -75,3 +75,30 @@ class ProposalPublisher:
 
     async def close(self):
         await asyncio.to_thread(self.provider.shutdown)
+
+    async def publish_http(self, body, protocol):
+        """Publish exact wire bytes; no fields are injected into MCP/LLM JSON."""
+        if not body or len(body) > 65536:
+            raise ContextUnavailable("Proposed request exceeds capture limit")
+        text = body.decode("utf-8")
+        json.loads(text)
+        span = self.tracer.start_span("noa." + protocol + ".proposed")
+        sc = span.get_span_context()
+        trace, sid = f"{sc.trace_id:032x}", f"{sc.span_id:016x}"
+        span.set_attributes({"application_id": self.mas, "session.id": trace, "agent_id": self.source,
+            "demo.trace_id": trace, "demo.mas_id": self.mas, "demo.source_agent_id": self.source,
+            "demo.destination_agent_id": self.destination, "demo.activity.phase": "proposed",
+            "demo.activity.text": text, "demo.activity.message": text,
+            "demo.activity.sha256": hashlib.sha256(body).hexdigest()})
+        await asyncio.to_thread(span.end)
+        deadline = time.monotonic() + 5
+        async with httpx.AsyncClient(timeout=1, trust_env=False) as client:
+            while time.monotonic() < deadline:
+                try:
+                    response = await client.get(self.api.rstrip("/") + "/api/v1/spans/" + sid)
+                    if response.status_code == 200:
+                        return {"trace_id": trace, "span_id": sid}
+                except httpx.HTTPError:
+                    pass
+                await asyncio.sleep(.05)
+        raise ContextUnavailable("Proposed activity unavailable in OXP")

@@ -18,6 +18,38 @@ import (
 const carrier = "00-11111111111111111111111111111111-2222222222222222-01"
 const body = `{"metadata":{"observe":{"traceparent":"00-11111111111111111111111111111111-2222222222222222-01"}},"parts":[{"text":"Porto amanhã"}]}`
 
+func TestSenderSelectsOnlyRegisteredSpecialist(t *testing.T) {
+	for _, destination := range []string{"noa-schedule-agent", "noa-itinerary-agent", "noa-concierge-agent", "unknown"} {
+		t.Run(destination, func(t *testing.T) {
+			left, right := net.Pipe()
+			selected := ""
+			routes := map[string]sendFunc{}
+			for _, name := range []string{"noa-schedule-agent", "noa-itinerary-agent", "noa-concierge-agent"} {
+				name := name
+				routes[name] = func(context.Context, string, string) (string, error) { selected = name; return name, nil }
+			}
+			done := make(chan struct{})
+			go func() { defer close(done); handleSenderRoutes(left, routes) }()
+			if err := writeFrame(right, map[string]any{"destination": destination, "body": body, "activity": hostipc.Activity{TraceID: strings.Repeat("1", 32), SpanID: strings.Repeat("2", 16)}}, 128*1024); err != nil {
+				t.Fatal(err)
+			}
+			var result struct{ Response, Error string }
+			if err := readFrame(right, 1024*1024, &result); err != nil {
+				t.Fatal(err)
+			}
+			right.Close()
+			<-done
+			if destination == "unknown" {
+				if selected != "" || result.Error != "invalid_context" {
+					t.Fatalf("unregistered dispatch: %+v %s", result, selected)
+				}
+			} else if selected != destination || result.Response != destination {
+				t.Fatalf("wrong specialist: %+v %s", result, selected)
+			}
+		})
+	}
+}
+
 func TestSenderBindsDestinationAndActivityBeforeHTTP(t *testing.T) {
 	for _, tc := range []struct{ dest, span, code string }{
 		{"noa-schedule-agent", "2222222222222222", ""},

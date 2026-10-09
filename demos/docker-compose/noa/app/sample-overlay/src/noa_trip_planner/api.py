@@ -1,4 +1,5 @@
 import os
+from typing import Literal
 from contextlib import asynccontextmanager
 from importlib.metadata import version
 
@@ -23,9 +24,9 @@ def create_app(runtime: ApplicationRuntime | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        await application_runtime.start()
-        app.state.runtime = application_runtime
         try:
+            await application_runtime.start()
+            app.state.runtime = application_runtime
             yield
         finally:
             await application_runtime.stop()
@@ -53,13 +54,16 @@ def create_app(runtime: ApplicationRuntime | None = None) -> FastAPI:
 
     @application.get("/stats")
     def stats():
-        return {"schedule_agent_executions": application_runtime.schedule_executions}
+        return {"schedule_agent_executions": application_runtime.schedule_executions,
+                "agent_executions": application_runtime.agent_executions}
 
     if os.getenv("NOA_QUALIFICATION_ENABLED") == "true":
         @application.post("/qualification/ask")
         async def qualification_ask(payload: AskRequest):
             # Deterministic moderator tool selection; same real tool/messenger/peer.
-            tools = AgentDelegationToolset(application_runtime.require_messenger(), ("schedule_agent",))
+            if payload.agent != "schedule_agent" and not application_runtime.settings.a2a_enforce_all:
+                raise HTTPException(400, "Specialist is outside this flavour's coverage")
+            tools = AgentDelegationToolset(application_runtime.require_messenger(), (payload.agent,))
             try:
                 result = await tools.tools[0].ainvoke({"query": payload.question})
                 return {"outcome": "ALLOWED", "result": result}
@@ -68,6 +72,31 @@ def create_app(runtime: ApplicationRuntime | None = None) -> FastAPI:
             except RuntimeError as error:
                 status = 403 if isinstance(error, AuthorizationDenied) else 503
                 raise HTTPException(status, detail=str(error)) from error
+
+        @application.post("/qualification/llm")
+        async def qualification_llm(payload: AskRequest):
+            if not application_runtime.settings.a2a_enforce_all:
+                raise HTTPException(404, "LLM enforcement is Envoy-only")
+            from noa_trip_planner.http_enforcement import make_llm
+            try:
+                result = await make_llm(payload.agent).ainvoke(payload.question)
+                return {"outcome": "ALLOWED", "result": result.content}
+            except Exception as error:
+                raise HTTPException(503, "Protected LLM request failed") from error
+
+        @application.post("/qualification/mcp")
+        async def qualification_mcp(payload: ToolRequest):
+            if not application_runtime.settings.a2a_enforce_all:
+                raise HTTPException(404, "MCP enforcement is Envoy-only")
+            tools = application_runtime.tool_providers[payload.agent].tools_for(payload.agent)
+            tool = next((t for t in tools if t.name == payload.tool), None)
+            if tool is None:
+                raise HTTPException(400, "Tool is not allowed for this specialist")
+            try:
+                result = await tool.ainvoke(payload.arguments)
+                return {"outcome": "ALLOWED", "result": result}
+            except Exception as error:
+                raise HTTPException(503, "Protected MCP request failed") from error
 
     @application.post("/ask")
     async def ask(payload: AskRequest, request: Request):
@@ -88,6 +117,13 @@ class AskRequest(BaseModel):
     question: str
     thread_id: str = "default"
     debugging: bool = True
+    agent: Literal["moderator", "schedule_agent", "itinerary_agent", "concierge_agent"] = "schedule_agent"
+
+
+class ToolRequest(BaseModel):
+    agent: Literal["schedule_agent", "itinerary_agent", "concierge_agent"]
+    tool: str
+    arguments: dict = {}
 
 
 app = create_app()

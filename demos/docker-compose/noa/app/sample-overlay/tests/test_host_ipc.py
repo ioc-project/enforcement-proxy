@@ -18,6 +18,7 @@ async def test_sender_route_publishes_then_uses_host_without_direct_slim(monkeyp
     instance = messenger.SlimA2AMessenger.__new__(messenger.SlimA2AMessenger)
     instance._cards = {"schedule_agent": AgentCard(name="schedule_agent")}
     instance._publisher = publisher
+    instance._publishers = {}
     instance._sender_socket = "/tmp/sender.sock"
     instance._factory = Mock()
     instance._factory.create.side_effect = AssertionError("direct SLIM fallback")

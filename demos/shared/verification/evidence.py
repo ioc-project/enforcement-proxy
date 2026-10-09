@@ -64,6 +64,31 @@ def assert_authorization(record, allowed=None):
         assert record["returnedDisposition"] == "DISPOSITION_ACTION_" + ("ALLOW" if allowed else "BLOCK"), record
 
 
+def correlate_http_activity(record, oxp_spans, db_rows, sdk_language="python"):
+    """MCP/LLM bodies stay provider-native; their activity reference is a header."""
+    capture = record["submittedForm"]
+    assert not capture.get("truncated") and not capture.get("redacted")
+    body = base64.b64decode(capture["body"], validate=True)
+    assert isinstance(json.loads(body), dict)
+    trace, span = record["traceId"], record["spanId"]
+    assert re.fullmatch(r"[0-9a-f]{32}", trace) and re.fullmatch(r"[0-9a-f]{16}", span)
+    api = [s for s in oxp_spans if s["span_id"] == span]
+    db = [s for s in db_rows if s["TraceId"] == trace and s["SpanId"] == span]
+    assert len(api) == len(db) == 1
+    assert api[0]["session_id"] == trace
+    expected = {"demo.trace_id": trace, "demo.mas_id": record["masId"],
+        "demo.source_agent_id": record["sourceAgentId"], "demo.destination_agent_id": record["destinationAgentId"],
+        "demo.activity.phase": "proposed", "demo.activity.text": body.decode(),
+        "demo.activity.message": body.decode(), "demo.activity.sha256": hashlib.sha256(body).hexdigest()}
+    for attrs in (api[0]["span_attributes"], db[0]["SpanAttributes"]):
+        for key, value in expected.items():
+            assert attrs.get(key) == value, f"activity mismatch: {key}"
+    resource = db[0]["ResourceAttributes"]
+    assert resource.get("telemetry.sdk.name") == "opentelemetry"
+    assert resource.get("telemetry.sdk.language") == sdk_language
+    return {"trace_id": trace, "span_id": span, "sha256": expected["demo.activity.sha256"]}
+
+
 def request(path, body=None, headers=None, base=BASE):
     req = urllib.request.Request(base + path, data=None if body is None else json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json", **(headers or {})})

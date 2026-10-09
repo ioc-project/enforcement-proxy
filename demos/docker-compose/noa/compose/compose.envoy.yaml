@@ -41,6 +41,7 @@ services:
     image: ioc-demo-envoy-bridge:dev
     environment:
       ENVOY_URL: https://envoy:8443/noa-schedule-agent
+      ENVOY_DESTINATIONS: '{"noa-schedule-agent":"https://envoy:8443/noa-schedule-agent","noa-itinerary-agent":"https://envoy:8443/noa-itinerary-agent","noa-concierge-agent":"https://envoy:8443/noa-concierge-agent"}'
       ENVOY_CREDENTIALS: /credentials
     networks: [ingress]
     volumes: ["${DEMO_ROOT}/.local/envoy-credentials/noa-moderator:/credentials:ro", sender:/run/host]
@@ -53,7 +54,7 @@ services:
   noa-schedule-agent:
     container_name: ioc-scale-demo-noa-a2a-schedule-agent
     image: ioc-demo-envoy-bridge:dev
-    command: [--role, receiver, --socket, /run/execution/worker.sock]
+    command: [--role, receiver, --socket, /run/execution/schedule_agent.sock]
     networks: [upstream]
     volumes: [execution:/run/execution]
     healthcheck:
@@ -62,12 +63,78 @@ services:
       timeout: 3s
       retries: 30
   noa:
+    environment:
+      A2A_ENFORCE_ALL: "true"
+      A2A_EXECUTION_DIRECTORY: /run/execution
+      AI_GATEWAY_API_KEY: envoy-workload-identity
+      AI_GATEWAY_BASE_URL: https://envoy:8443
+      ENVOY_CREDENTIALS: /credentials
+    networks: !override [ingress, evidence]
+    ports: !reset []
+    volumes:
+      - "${DEMO_ROOT}/.local/envoy-credentials/noa-moderator:/credentials/noa-moderator:ro"
+      - "${DEMO_ROOT}/.local/envoy-credentials/noa-schedule-agent:/credentials/noa-schedule-agent:ro"
+      - "${DEMO_ROOT}/.local/envoy-credentials/noa-itinerary-agent:/credentials/noa-itinerary-agent:ro"
+      - "${DEMO_ROOT}/.local/envoy-credentials/noa-concierge-agent:/credentials/noa-concierge-agent:ro"
     depends_on:
       noa-moderator: {condition: service_healthy}
       noa-schedule-agent: {condition: service_healthy}
+      noa-itinerary-agent: {condition: service_healthy}
+      noa-concierge-agent: {condition: service_healthy}
+      noa-llm: {condition: service_healthy}
+      slim: !reset null
+  noa-itinerary-agent:
+    container_name: ioc-scale-demo-noa-a2a-itinerary-agent
+    image: ioc-demo-envoy-bridge:dev
+    command: [--role, receiver, --socket, /run/execution/itinerary_agent.sock]
+    networks: [upstream]
+    volumes: [execution:/run/execution]
+    healthcheck:
+      test: [CMD, /bridge, --health-url, "http://127.0.0.1:8081/healthz"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  noa-concierge-agent:
+    container_name: ioc-scale-demo-noa-a2a-concierge-agent
+    image: ioc-demo-envoy-bridge:dev
+    command: [--role, receiver, --socket, /run/execution/concierge_agent.sock]
+    networks: [upstream]
+    volumes: [execution:/run/execution]
+    healthcheck:
+      test: [CMD, /bridge, --health-url, "http://127.0.0.1:8081/healthz"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  noa-llm:
+    container_name: ioc-scale-demo-noa-llm
+    image: ioc-demo-envoy-bridge:dev
+    command: [--role, llm]
+    networks: [upstream, egress]
+    environment:
+      AI_GATEWAY_BASE_URL: ${AI_GATEWAY_BASE_URL:?configure NOA AI_GATEWAY_BASE_URL}
+      AI_GATEWAY_API_KEY: ${AI_GATEWAY_API_KEY:?configure NOA AI_GATEWAY_API_KEY}
+    healthcheck:
+      test: [CMD, /bridge, --health-url, "http://127.0.0.1:8081/healthz"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  noa-mcp:
+    networks: !override [upstream]
+  demo-noa-ui:
+    networks: [default, ingress]
+    ports:
+      - "127.0.0.1:${NOA_API_PORT:-18095}:8000"
+  oxp-api:
+    networks: [default, evidence]
+  otel-collector:
+    networks: [default, evidence]
+  slim:
+    profiles: [unused-in-envoy]
 volumes:
   plugins:
   wasm:
 networks:
   ingress: {internal: true}
   upstream: {internal: true}
+  evidence: {internal: true}
+  egress: {}

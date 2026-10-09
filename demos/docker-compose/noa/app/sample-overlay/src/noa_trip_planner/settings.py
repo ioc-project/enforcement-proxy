@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     mcp_server_url: str = "http://localhost:8001/mcp"
     a2a_transport: str = "slimrpc"
     a2a_enforce_schedule: bool = False
+    a2a_enforce_all: bool = False
+    a2a_execution_directory: str = "/run/execution"
     a2a_sender_socket: str = "/run/sender/send.sock"
     a2a_schedule_socket: str = "/run/execution/worker.sock"
     oxp_api_url: str = ""

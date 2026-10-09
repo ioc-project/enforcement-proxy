@@ -24,6 +24,20 @@ with patch.dict(sys.modules, {"verify": internal}):
     failure_spec.loader.exec_module(fail_closed)
 
 class NOAEvidenceTest(unittest.TestCase):
+    def test_http_sdk_payload_is_correlated_without_injected_metadata(self):
+        record, api, db = self.fixture()
+        record["spanId"] = "1111111111111111"
+        body = b'{"messages":[{"role":"user","content":"hello"}]}'
+        record["submittedForm"]["body"] = base64.b64encode(body).decode()
+        for attrs in (api[0]["span_attributes"], db[0]["SpanAttributes"]):
+            attrs.update({"demo.activity.text": body.decode(), "demo.activity.message": body.decode(),
+                          "demo.activity.sha256": hashlib.sha256(body).hexdigest()})
+        result = verify.correlate_http_activity(record, api, db, "go")
+        self.assertEqual(result["sha256"], hashlib.sha256(body).hexdigest())
+        db[0]["SpanAttributes"]["demo.activity.message"] = '{}'
+        with self.assertRaises(AssertionError):
+            verify.correlate_http_activity(record, api, db, "go")
+
     def test_internal_images_resolve_current_compose_containers(self):
         ids = "id1\nid2\nid3\nid4\n"
         for adapter, service in (("shadi", "noa-verifier"), ("envoy", "noa-envoy")):

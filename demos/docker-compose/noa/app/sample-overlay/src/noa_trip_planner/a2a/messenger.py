@@ -19,6 +19,7 @@ from slima2a.client_transport import (
 from noa_trip_planner.observability import COORDINATOR_APPLICATION_ID
 from noa_trip_planner.a2a import host_ipc
 from noa_trip_planner.enforcement import held_message
+from noa_trip_planner.call_events import agent_call
 
 
 class ContextualSRPCTransport(SRPCTransport):
@@ -51,11 +52,16 @@ class SlimA2AMessenger:
         timeout_seconds: float = 120,
         publisher=None,
         sender_socket="/run/sender/send.sock",
+        publishers=None,
     ):
         self._cards = cards
         self._publisher = publisher
+        self._publishers = publishers or {}
         self._sender_socket = sender_socket
         self._httpx_client = httpx.AsyncClient(timeout=timeout_seconds)
+        if self._publishers and set(cards) <= set(self._publishers):
+            self._factory = None
+            return
         config = ClientConfig(
             supported_protocol_bindings=["slimrpc"],
             streaming=publisher is None,
@@ -65,13 +71,17 @@ class SlimA2AMessenger:
         self._factory = MultiAgentClientFactory(config)
         self._factory.register("slimrpc", ContextualSRPCTransport.create)
 
+    async def send(self, agent_name: str, task: str) -> str:
+        with agent_call("noa-" + agent_name.replace("_", "-")):
+            return await self._send(agent_name, task)
+
     @ioa_observe_task(
         name="a2a_slimrpc_send",
         description="Send an A2A request over SLIMRPC",
         protocol="A2A",
         application_id=COORDINATOR_APPLICATION_ID,
     )
-    async def send(self, agent_name: str, task: str) -> str:
+    async def _send(self, agent_name: str, task: str) -> str:
         card = self._cards.get(agent_name)
         if card is None:
             raise ValueError(f"Unknown A2A agent: {agent_name}")
@@ -80,9 +90,15 @@ class SlimA2AMessenger:
         trace_context: dict[str, str] = {}
         inject(trace_context)
         message.metadata.update(trace_context)
-        if self._publisher is not None and agent_name == "schedule_agent":
-            activity = await self._publisher.publish(message, task)
-            return await host_ipc.send(self._sender_socket, "noa-schedule-agent", held_message(message), activity)
+        publisher = self._publishers.get(agent_name)
+        if publisher is None and agent_name == "schedule_agent":
+            publisher = self._publisher
+        if publisher is not None:
+            activity = await publisher.publish(message, task)
+            destination = "noa-" + agent_name.replace("_", "-")
+            return await host_ipc.send(self._sender_socket, destination, held_message(message), activity)
+        if self._factory is None:
+            raise RuntimeError("No registered protected specialist route")
         client = self._factory.create(card=card)
         request = SendMessageRequest(message=message)
         latest_text = ""
@@ -100,6 +116,8 @@ class SlimA2AMessenger:
         await self._httpx_client.aclose()
         if self._publisher is not None:
             await self._publisher.close()
+        for publisher in self._publishers.values():
+            await publisher.close()
 
 
 class InMemoryAgentMessenger:

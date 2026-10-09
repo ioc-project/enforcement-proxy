@@ -43,21 +43,58 @@ class ApplicationRuntime:
         self._slim_messenger: SlimA2AMessenger | None = None
         self.schedule_executions = 0
         self._schedule_server = None
+        self._execution_servers = []
+        self.tool_providers = {}
+        self.agent_executions = {name: 0 for name in ("schedule_agent", "itinerary_agent", "concierge_agent")}
 
     @property
     def ready(self) -> bool:
         return self.messenger is not None
 
     async def start(self) -> None:
-        if self.settings.a2a_enforce_schedule:
+        if self.settings.a2a_enforce_schedule or self.settings.a2a_enforce_all:
             if self.settings.a2a_transport != "slimrpc":
                 raise ValueError("Enforcement requires slimrpc; in-memory delegation bypasses the bridge")
             if not all((self.settings.oxp_api_url, self.settings.oxp_otlp_url, self.settings.mas_id)):
                 raise ValueError("Enforcement requires OXP API, OTLP and MAS identity")
         initialize_observe(COORDINATOR_APPLICATION_ID)
-        provider = self._create_tool_provider()
-        await provider.start()
-        agents = self._create_specialists(provider)
+        if self.settings.tool_transport == "mcp":
+            from noa_trip_planner.http_enforcement import mcp_client
+            providers = {}
+            for name in self.agent_executions:
+                provider = McpToolProvider(mcp_client(name, self.settings.mcp_server_url))
+                await provider.start()
+                providers[name] = provider
+            self.tool_providers = providers
+            class ScopedProvider:
+                def tools_for(self, name):
+                    return providers[name].tools_for(name)
+            agents = self._create_specialists(ScopedProvider())
+        else:
+            if self.settings.a2a_enforce_all:
+                raise ValueError("Full enforcement requires remote MCP; local tools bypass Envoy")
+            provider = self._create_tool_provider()
+            await provider.start()
+            agents = self._create_specialists(provider)
+
+        if self.settings.a2a_enforce_all:
+            cards = create_agent_cards(self.settings.slim_namespace, self.settings.slim_group)
+            publishers = {}
+            for name, agent in agents.items():
+                def count(name=name):
+                    self.agent_executions[name] += 1
+                    if name == "schedule_agent": self.schedule_executions += 1
+                executor = SpecialistAgentExecutor(agent, on_execute=count)
+                path = self.settings.a2a_execution_directory + "/" + name + ".sock"
+                self._execution_servers.append(await host_ipc.serve(path, executor.answer))
+                publishers[name] = ProposalPublisher(self.settings.oxp_api_url, self.settings.oxp_otlp_url,
+                    self.settings.mas_id, "noa-moderator", "noa-" + name.replace("_", "-"))
+            messenger = SlimA2AMessenger(cards, None, None,
+                timeout_seconds=self.settings.agent_request_timeout_seconds,
+                sender_socket=self.settings.a2a_sender_socket, publishers=publishers)
+            self._slim_messenger = messenger
+            self.messenger = messenger
+            return
 
         if self.settings.a2a_transport == "in_memory":
             self.messenger = InMemoryAgentMessenger(
@@ -108,6 +145,10 @@ class ApplicationRuntime:
         self.messenger = messenger
 
     async def stop(self) -> None:
+        for server in self._execution_servers:
+            server.close()
+            await server.wait_closed()
+        self._execution_servers.clear()
         if self._schedule_server is not None:
             self._schedule_server.close()
             await self._schedule_server.wait_closed()
@@ -119,6 +160,11 @@ class ApplicationRuntime:
             await self._a2a_runtime.stop()
         self._slim_messenger = None
         self._a2a_runtime = None
+        from noa_trip_planner.http_enforcement import close_clients
+        from noa_trip_planner.call_events import close
+        await close_clients()
+        await close()
+        self.tool_providers.clear()
 
     def require_messenger(self) -> AgentMessenger:
         if self.messenger is None:

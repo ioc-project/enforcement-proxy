@@ -214,7 +214,7 @@ stop_hosted_path() {
   elif [ "$demo" = noa ]; then
     services=(noa-moderator noa-schedule-agent)
     if [ "$selected" = shadi ]; then services+=(noa-verifier demo-credentials)
-    else services+=(noa-envoy demo-config sidecar-init traceparent-init)
+    else services+=(noa-envoy noa-itinerary-agent noa-concierge-agent noa-llm demo-config sidecar-init traceparent-init)
     fi
   else
     services=(demo-noa-ui demo-noa-caller demo-noa-adapter)
@@ -309,6 +309,14 @@ case "$action" in
       stop_hosted_path "$previous"
     fi
     ensure_cfn_audit_database
+    if [ "$demo" = noa ] && [ "$adapter" = envoy ]; then
+      # Tool discovery is itself mediated. Establish CF/OXP and bootstrap before
+      # starting the MAS; reload Envoy after regenerating workload certificates.
+      compose up -d --no-build demo-bootstrap oxp-api otel-collector
+      compose restart ioc-scale-cfn-svc
+      compose up -d --wait --no-deps ioc-scale-cfn-svc oxp-api
+      compose up -d --no-build --force-recreate noa-envoy
+    fi
     # Select required real dependencies; unrelated OXP analysis workers are not
     # needed for publication/read visibility. One-shot setup services exit normally.
     if [ "$demo" = financial ]; then

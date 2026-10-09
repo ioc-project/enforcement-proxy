@@ -50,7 +50,7 @@ func (s *cognitionEngineServer) evaluateOXP(ctx context.Context, request *cev1.E
 	if request.DestinationAgentId == "noa-planner" {
 		blocked = noaSensitivePrompt.MatchString(activity.Text)
 	}
-	if request.DestinationAgentId == "noa-schedule-agent" {
+	if request.DestinationAgentId == "noa-schedule-agent" || request.DestinationAgentId == "noa-itinerary-agent" || request.DestinationAgentId == "noa-concierge-agent" || request.DestinationAgentId == "noa-mcp" || request.DestinationAgentId == "noa-llm" {
 		blocked = strings.Contains(text, "restricted_schedule.txt")
 	}
 	if blocked {
