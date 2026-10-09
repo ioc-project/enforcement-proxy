@@ -99,7 +99,10 @@ SRE and NOA retain their narrower demo-specific boundaries. LLM/MCP operations
 remain outside A2A enforcement. A compromised trusted host is outside this model.
 
 Unit, mTLS, PostgreSQL, Explorer and actual Envoy filter/journal checks cover the
-additive contract. The [2026-10-08 demo qualification](../../demos/shared/README.md)
+additive contract. The isolated SHADi integration also tests Linux cleanup across
+root setup and nonroot runner ownership, including setup failure, without changing
+runtime key ownership or `0600` permissions.
+The [2026-10-08 demo qualification](../../demos/shared/README.md)
 separately exercised real CF/OXP, exact activity references, independent execution
 counts and allow/block/outage behavior. Do not infer production security or
 Kubernetes qualification from those bounded demo runs.

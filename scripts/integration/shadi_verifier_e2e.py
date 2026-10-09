@@ -40,6 +40,10 @@ def main():
         ("controller", "deployments/docker/Dockerfile.enforcement-proxy-runtime-controller"),
     ]:
         docker("build", "--secret", "id=github_token,env=GITHUB_TOKEN", "-f", str(ROOT / file), "-t", images[key], str(ROOT), capture=False)
+    # Exercise the actual Linux root/nonroot cleanup boundary, including failed setup.
+    docker("run", "--rm", "--user", "0:0", "--entrypoint", "python",
+           "-v", f"{ROOT}:/repo:ro", "-w", "/repo", images["host"],
+           "-m", "unittest", "discover", "-s", "tests", "-p", "test_shadi_credentials.py", capture=False)
     prefix = "ioc-shadi-test-" + secrets.token_hex(5)
     containers = []
     report = {"passed": False, "cf": "contract fixture, not real CF/OXP", "cases": []}
@@ -58,7 +62,9 @@ def main():
 
             hosts = ["fixture-source", "inbound-allow", "block", "outage"]
             docker("run", "--rm", "--user", "0:0", "--entrypoint", "python", "-v", f"{tmp}/credentials:/output", "-v", f"{tmp}:/demo-state:ro",
-                   "-e", "DEMO_HOSTS=" + json.dumps(hosts), "-e", "DEMO_ROUTES=" + json.dumps([[hosts[0], n] for n in hosts[1:]]), images["host"], "/opt/setup.py")
+                   "-v", f"{ROOT}/scripts/integration/credential_setup.py:/opt/integration-credential-setup.py:ro",
+                   "-e", "DEMO_HOSTS=" + json.dumps(hosts), "-e", "DEMO_ROUTES=" + json.dumps([[hosts[0], n] for n in hosts[1:]]),
+                   images["host"], "/opt/integration-credential-setup.py", "/opt/setup.py", "/output", str(os.getuid()), str(os.getgid()))
             report["sandbox"] = docker("run", "--rm", "--cap-drop=ALL", "--security-opt=no-new-privileges:true",
                 "-v", f"{tmp}/credentials/fixture-source:/credentials:ro", "-e", "LLM_API_KEY=test-canary-not-a-secret",
                 "-e", "SLIM_HUMAN_SEED=test-canary-not-a-secret", images["host"], "check-worker")
