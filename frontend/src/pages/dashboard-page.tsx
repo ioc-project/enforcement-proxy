@@ -18,10 +18,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import {
-  ApiPollingPaused,
-  ApiStateHandler,
-} from "@/components/api-state-handler";
+import { ApiStateHandler } from "@/components/api-state-handler";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -125,6 +122,10 @@ export function DashboardPage() {
       ),
     })) ?? [];
   const outcomeChart = metrics?.outcomes.filter((item) => item.count > 0) ?? [];
+  const outcomeTotal = outcomeChart.reduce(
+    (total, item) => total + item.count,
+    0,
+  );
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
@@ -181,7 +182,7 @@ export function DashboardPage() {
                 size="icon"
                 aria-label="Refresh dashboard"
                 onClick={() => void handleRefresh()}
-                disabled={isRefreshing}
+                disabled={isRefreshing || metricsQuery.isPending}
                 className="cursor-pointer"
               >
                 <RefreshCw
@@ -196,17 +197,14 @@ export function DashboardPage() {
         </div>
       </div>
 
-      {metricsQuery.pollingPaused && metrics && (
-        <ApiPollingPaused
-          message="Controller API unreachable. The figures shown are the last successful snapshot."
-          error={metricsQuery.error}
-          onRetry={() => void handleRefresh()}
-          isRetrying={isRefreshing}
-        />
+      {metricsQuery.isPending && (
+        <p role="status" className="text-sm text-muted-foreground">
+          Loading metrics
+        </p>
       )}
       <ApiStateHandler
         isLoading={metricsQuery.isPending}
-        isError={metricsQuery.isError && !metrics}
+        isError={metricsQuery.isError}
         error={metricsQuery.error}
         errorTitle="Dashboard unavailable"
         onRetry={() => void handleRefresh()}
@@ -265,66 +263,76 @@ export function DashboardPage() {
                   </span>
                 </CardHeader>
                 <CardContent className="h-64 px-5 pb-5">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart
-                      data={chart}
-                      margin={{ top: 8, right: 8, left: -22, bottom: 0 }}
-                    >
-                      <defs>
-                        <linearGradient
-                          id="volume-fill"
-                          x1="0"
-                          y1="0"
-                          x2="0"
-                          y2="1"
-                        >
-                          <stop
-                            offset="0%"
-                            stopColor="#00bceb"
-                            stopOpacity={0.35}
-                          />
-                          <stop
-                            offset="100%"
-                            stopColor="#00bceb"
-                            stopOpacity={0}
-                          />
-                        </linearGradient>
-                      </defs>
-                      <CartesianGrid
-                        stroke="rgba(255,255,255,.07)"
-                        vertical={false}
+                  {metrics.observedRecords === 0 ? (
+                    <div className="flex h-full flex-col items-center justify-center gap-3 text-muted-foreground">
+                      <Activity
+                        className="h-8 w-8 opacity-40"
+                        aria-hidden="true"
                       />
-                      <XAxis
-                        dataKey="label"
-                        stroke="#7890a8"
-                        tickLine={false}
-                        axisLine={false}
-                        minTickGap={20}
-                        fontSize={11}
-                      />
-                      <YAxis
-                        stroke="#7890a8"
-                        tickLine={false}
-                        axisLine={false}
-                        allowDecimals={false}
-                        fontSize={11}
-                      />
-                      <Tooltip
-                        contentStyle={{
-                          background: "#0c1b35",
-                          border: "1px solid rgba(255,255,255,.12)",
-                          borderRadius: 8,
-                        }}
-                      />
-                      <Area
-                        dataKey="count"
-                        type="monotone"
-                        stroke="#00bceb"
-                        strokeWidth={2}
-                        fill="url(#volume-fill)"
-                      />
-                    </AreaChart>
-                  </ResponsiveContainer>
+                      <p className="text-sm">No records in this period</p>
+                    </div>
+                  ) : (
+                    <ResponsiveContainer width="100%" height="100%">
+                      <AreaChart
+                        data={chart}
+                        margin={{ top: 8, right: 8, left: -22, bottom: 0 }}
+                      >
+                        <defs>
+                          <linearGradient
+                            id="volume-fill"
+                            x1="0"
+                            y1="0"
+                            x2="0"
+                            y2="1"
+                          >
+                            <stop
+                              offset="0%"
+                              stopColor="#00bceb"
+                              stopOpacity={0.35}
+                            />
+                            <stop
+                              offset="100%"
+                              stopColor="#00bceb"
+                              stopOpacity={0}
+                            />
+                          </linearGradient>
+                        </defs>
+                        <CartesianGrid
+                          stroke="rgba(255,255,255,.07)"
+                          vertical={false}
+                        />
+                        <XAxis
+                          dataKey="label"
+                          stroke="#7890a8"
+                          tickLine={false}
+                          axisLine={false}
+                          minTickGap={20}
+                          fontSize={11}
+                        />
+                        <YAxis
+                          stroke="#7890a8"
+                          tickLine={false}
+                          axisLine={false}
+                          allowDecimals={false}
+                          fontSize={11}
+                        />
+                        <Tooltip
+                          contentStyle={{
+                            background: "#0c1b35",
+                            border: "1px solid rgba(255,255,255,.12)",
+                            borderRadius: 8,
+                          }}
+                        />
+                        <Area
+                          dataKey="count"
+                          type="monotone"
+                          stroke="#00bceb"
+                          strokeWidth={2}
+                          fill="url(#volume-fill)"
+                        />
+                      </AreaChart>
+                    </ResponsiveContainer>
+                  )}
                 </CardContent>
               </Card>
               <Card className="gap-0 py-0">
@@ -343,24 +351,37 @@ export function DashboardPage() {
                     </div>
                   </div>
                 </CardHeader>
-                <CardContent className="px-5 pb-5">
+                <CardContent className="h-64 px-5 pb-5">
                   {outcomeChart.length ? (
-                    <>
-                      <div className="h-48">
+                    <div className="flex h-full items-center justify-center gap-3">
+                      <div className="relative h-[148px] w-[148px] shrink-0">
+                        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
+                          <span
+                            className="max-w-[92px] truncate text-center text-2xl font-bold tabular-nums"
+                            aria-label={`${outcomeTotal.toLocaleString()} total records`}
+                            title={`${outcomeTotal.toLocaleString()} total records`}
+                          >
+                            {Intl.NumberFormat(undefined, {
+                              notation: "compact",
+                              maximumFractionDigits: 1,
+                            }).format(outcomeTotal)}
+                          </span>
+                        </div>
                         <ResponsiveContainer width="100%" height="100%">
                           <PieChart>
                             <Pie
                               data={outcomeChart}
                               dataKey="count"
                               nameKey="value"
-                              innerRadius={48}
-                              outerRadius={72}
-                              paddingAngle={3}
+                              innerRadius={56}
+                              outerRadius={68}
+                              paddingAngle={outcomeChart.length > 1 ? 3 : 0}
                             >
                               {outcomeChart.map((item) => (
                                 <Cell
                                   key={item.value}
                                   fill={palette[item.value] || "#00bceb"}
+                                  stroke="none"
                                 />
                               ))}
                             </Pie>
@@ -377,32 +398,40 @@ export function DashboardPage() {
                           </PieChart>
                         </ResponsiveContainer>
                       </div>
-                      <div className="grid gap-x-4 gap-y-2 sm:grid-cols-2 lg:grid-cols-1">
+                      <div className="flex min-w-0 flex-col gap-3">
                         {outcomeChart.map((item) => (
                           <div
                             key={item.value}
-                            className="flex justify-between text-sm"
+                            className="flex items-center gap-2.5"
                           >
-                            <span className="flex items-center gap-2 capitalize text-slate-100">
-                              <i
-                                className="h-2 w-2 rounded-full"
-                                style={{
-                                  background: palette[item.value] || "#00bceb",
-                                }}
-                              />
-                              {item.value}
-                            </span>
-                            <span className="font-mono tabular-nums">
-                              {item.count.toLocaleString()}
-                            </span>
+                            <i
+                              className="h-2.5 w-2.5 shrink-0 rounded-full"
+                              style={{
+                                background: palette[item.value] || "#00bceb",
+                              }}
+                            />
+                            <div className="min-w-0">
+                              <span className="text-sm font-medium capitalize text-slate-100">
+                                {item.value}
+                              </span>
+                              <p className="mt-1 whitespace-nowrap text-xs text-muted-foreground tabular-nums">
+                                {item.count.toLocaleString()}{" "}
+                                {item.count === 1 ? "record" : "records"} ·{" "}
+                                {Math.round((item.count / outcomeTotal) * 100)}%
+                              </p>
+                            </div>
                           </div>
                         ))}
                       </div>
-                    </>
+                    </div>
                   ) : (
-                    <p className="py-16 text-center text-sm text-muted-foreground">
-                      No records in this period
-                    </p>
+                    <div className="flex h-full flex-col items-center justify-center gap-3 text-muted-foreground">
+                      <CheckCircle2
+                        className="h-8 w-8 opacity-40"
+                        aria-hidden="true"
+                      />
+                      <p className="text-sm">No records in this period</p>
+                    </div>
                   )}
                 </CardContent>
               </Card>

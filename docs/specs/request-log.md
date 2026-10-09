@@ -120,6 +120,44 @@ counts and pagination apply to the selected records as usual.
 The PostgreSQL integration gate exercises mixed persisted allow/block/unspecified records through
 both gRPC and the HTTP gateway, including filter discovery and the legacy unfiltered request.
 
+### Audit Flows explorer
+
+`AuditFlowService` (`audit_flow_service.proto`) is a read-only explorer of controller-local
+audit records grouped by the exact, nonblank `trace_id`. The UI calls the controller BFF
+directly; it does not contact OXP or produce distributed tracing data.
+
+- `GET /v1/audit-flows`: summaries, ordered by first recorded time descending, then ID
+  descending. Pagination applies **after** grouping. Default page size is 10, maximum 100;
+  `page_token` is a nonnegative offset. The UI uses 5 flows per page by default.
+- `GET /v1/audit-flows/filters`: discovery options with distinct-flow counts and matching
+  totals. Both endpoints accept dotted `selection` query fields for search, source agent,
+  destination agent, protocol, MAS, applied outcome and returned disposition.
+- `GET /v1/audit-flows/{trace_id}/detail`: summary and source/destination/protocol/route
+  connection counts across every record in the flow, without capture bodies.
+- `GET /v1/audit-flows/{trace_id}/audit-records`: chronological records, ordered by
+  `recorded_at`, then record ID. Includes captures and shares the audit-record page contract.
+  Missing flows return HTTP 404; invalid pagination or conflicting selectors return 400.
+
+Selectors match whole flows: each selector must match at least one member, which may be a
+different member for each selector. Counts and connection evidence retain all members. Search
+covers record/activity identifiers, MAS, source/destination, protocol/route, item kind and
+operating model, but not capture bodies. Wildcards are treated literally. Enum selectors use
+protobuf names (for example `selection.outcome=APPLIED_OUTCOME_BLOCKED`); explicit
+`selection.unspecified_disposition_only=true` and `selection.unspecified_outcome_only=true`
+select unspecified values. A true selector combined with a nonzero corresponding enum is invalid.
+
+The `/audit-flows` and `/audit-flows/:traceId` UI routes reuse the IoC Proxy card-list,
+filter sheet, underline tabs, record explorer and React Flow/ELK graph layout. Record selection
+opens the existing audit inspector in an 80vw sheet; full details remain available. List filters and
+detail selection/tab/pagination are URL-backed. Graph evidence is independent of the loaded
+record page. Blocked operations and upstream invocation counts stay explicit: a connection is
+an observed mediation pair, not proof that the destination received an operation.
+
+First/last recorded times are observation bounds, not latency or completion. Nonempty span IDs
+are counted distinctly, never used to deduplicate records. Missing trace IDs remain accessible
+through Audit Records. No new database schema or writer rollout is required; the controller
+and frontend must be rebuilt for the new read endpoints.
+
 ### Future TraceItem parity
 
 Full trace emission is deferred. When scheduled, map trace/item identity, source/destination,

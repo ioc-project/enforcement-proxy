@@ -19,6 +19,16 @@
 @import 'tw-animate-css';
 
 @theme inline {
+    --animate-accordion-down: accordion-down 0.2s ease-out;
+    --animate-accordion-up: accordion-up 0.2s ease-out;
+    @keyframes accordion-down {
+        from { height: 0; }
+        to { height: var(--radix-accordion-content-height); }
+    }
+    @keyframes accordion-up {
+        from { height: var(--radix-accordion-content-height); }
+        to { height: 0; }
+    }
     --radius-sm: calc(var(--radius) - 4px);
     --radius-md: calc(var(--radius) - 2px);
     --radius-lg: var(--radius);
@@ -220,7 +230,13 @@ body {
         @apply border-border outline-ring/50;
     }
     body {
-        @apply bg-background text-foreground;
+        @apply bg-background text-foreground capitalize;
         font-family: 'Inter', system-ui, sans-serif;
+    }
+    code, pre, input, textarea {
+        @apply normal-case;
+    }
+    input::placeholder, textarea::placeholder {
+        @apply capitalize;
     }
 }

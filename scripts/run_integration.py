@@ -91,8 +91,9 @@ class Runner:
         else:
             raise RuntimeError("PostgreSQL readiness timed out")
         port = self.docker("port", name, "5432/tcp").rsplit(":", 1)[1]
-        self.test("postgres", "./internal/core/request/postgres", "TestRepositoryPostgreSQLIntegration",
-                  {"TEST_POSTGRES_DSN": f"host=127.0.0.1 port={port} user=postgres password={password} dbname=integration sslmode=disable"})
+        postgres_env = {"TEST_POSTGRES_DSN": f"host=127.0.0.1 port={port} user=postgres password={password} dbname=integration sslmode=disable"}
+        self.test("postgres", "./internal/core/request/postgres", "TestRepositoryPostgreSQLIntegration", postgres_env)
+        self.test("audit-flows-postgres", "./internal/core/request/postgres", "TestAuditFlowsPostgreSQLIntegration", postgres_env)
 
     def envoy(self):
         image = os.environ.get("ENVOY_PEER_BINDING_IMAGE", "ioc-integration-sidecar:dev")

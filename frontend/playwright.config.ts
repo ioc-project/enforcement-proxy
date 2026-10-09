@@ -4,13 +4,15 @@ const macChromeExecutable =
   process.platform === "darwin"
     ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
     : undefined;
+const port = process.env.E2E_PORT || "5175";
+const baseURL = `http://127.0.0.1:${port}`;
 
 export default defineConfig({
   testDir: "./e2e",
   timeout: 30_000,
   expect: { timeout: 5_000 },
   reporter: [["list"]],
-  use: { baseURL: "http://127.0.0.1:5175", trace: "on-first-retry" },
+  use: { baseURL, trace: "on-first-retry" },
   projects: [
     {
       name: "chromium",
@@ -23,9 +25,9 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: "yarn dev --host 127.0.0.1 --port 5175",
-    url: "http://127.0.0.1:5175",
-    reuseExistingServer: !process.env.CI,
+    command: `yarn dev --host 127.0.0.1 --port ${port} --strictPort`,
+    url: baseURL,
+    reuseExistingServer: !process.env.CI && !process.env.E2E_PORT,
     timeout: 30_000,
   },
 });

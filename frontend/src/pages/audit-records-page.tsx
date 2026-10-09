@@ -1,19 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
-import {
-  ArrowRight,
-  FilterX,
-  RefreshCw,
-  Search,
-  SlidersHorizontal,
-} from "lucide-react";
+import { ArrowRight, FilterX, Logs, SlidersHorizontal } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { ApiStateHandler } from "@/components/api-state-handler";
+import { RecordBadge } from "@/components/record-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { DataTable } from "@/components/ui/data-table";
+import { CardTableHeader } from "@/components/ui/card-table-header";
 import { DateHover } from "@/components/ui/date-hover";
 import { Input } from "@/components/ui/input";
 import {
@@ -30,37 +26,14 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import {
-  Tooltip as UiTooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
-import { cn } from "@/lib/utils";
 import { useAuditFilters, useAuditRecords } from "@/queries/audit";
 import { auditRecordPath } from "@/router/paths";
-import { enumLabel, type AuditRecord } from "@/types/api/audit";
+import type { AuditRecord } from "@/types/api/audit";
 
 const PAGE_SIZE = 10;
 const PAGE_SIZE_OPTIONS = [10, 20, 30, 40, 50];
 const values = (items?: { value?: string }[]) =>
   items?.map((item) => item.value || "").filter(Boolean) ?? [];
-
-function RecordBadge({ value }: { value?: string }) {
-  const label = enumLabel(value);
-  const color =
-    label === "BLOCKED"
-      ? "border-red-500/30 text-red-300"
-      : label === "ALLOWED"
-        ? "border-emerald-500/30 text-emerald-300"
-        : label === "DEGRADED"
-          ? "border-amber-500/30 text-amber-300"
-          : "text-muted-foreground";
-  return (
-    <Badge variant="outline" className={color}>
-      {label}
-    </Badge>
-  );
-}
 
 export function AuditRecordsPage() {
   const [params, setParams] = useSearchParams();
@@ -102,6 +75,16 @@ export function AuditRecordsPage() {
     query.disposition ||
     query.outcome,
   );
+  const filterCount = [
+    query.traceId,
+    query.spanId,
+    query.sourceAgentId,
+    query.destinationAgentId,
+    query.disposition,
+    query.outcome,
+  ].filter(Boolean).length;
+  const hasActiveFilters = hasSecondaryFilters || Boolean(query.search);
+  const hasRecordsOnOtherPages = (records.data?.total ?? 0) > 0;
   const update = (key: string, value: string, replace = false) => {
     const next = new URLSearchParams(params);
     if (value && value !== "all") next.set(key, value);
@@ -218,76 +201,113 @@ export function AuditRecordsPage() {
   );
   return (
     <div className="space-y-6 capitalize">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold">Audit records</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Browse persisted evidence and open a record for all available
-            detail.
-          </p>
-        </div>
-        <UiTooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="outline"
-              size="icon"
-              aria-label="Refresh audit records"
-              onClick={() => void handleRefresh()}
-              disabled={isRefreshing}
-              className="cursor-pointer"
-            >
-              <RefreshCw
-                className={`h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`}
-              />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>
-            <p>Refresh</p>
-          </TooltipContent>
-        </UiTooltip>
+      <div>
+        <h1 className="text-2xl font-bold">Audit records</h1>
+        <p className="text-muted-foreground">
+          Browse persisted evidence and open a record for all available detail.
+        </p>
       </div>
-      <Card className="gap-0 py-0">
-        <CardContent className="flex flex-col gap-3 px-5 py-4 lg:flex-row lg:items-center lg:gap-2">
-          <div className="relative w-full lg:w-80 lg:shrink-0">
-            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              aria-label="Search audit records"
-              placeholder="Search audit records..."
-              value={searchParam}
-              onChange={(event) => update("search", event.target.value, true)}
-              className="min-w-0 pl-9"
-            />
-          </div>
-          <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
-            {params.size > 0 && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="shrink-0"
-                onClick={clearFilters}
-              >
-                <FilterX className="h-3.5 w-3.5" />
-                Clear
-              </Button>
-            )}
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              aria-pressed={hasSecondaryFilters}
-              className={cn(
-                "gap-1.5 text-xs capitalize",
-                hasSecondaryFilters &&
-                  "border-primary/40 bg-primary/10 text-primary hover:bg-primary/15",
+      <ApiStateHandler
+        isLoading={records.isPending}
+        isError={records.isError}
+        error={records.error}
+        errorTitle="Audit records unavailable"
+        onRetry={() => void records.refetch()}
+        isRetrying={records.isFetching}
+      >
+        <Card>
+          <CardTableHeader
+            title="Audit records"
+            description={
+              records.data
+                ? `${records.data.total} audit records`
+                : "Persisted proxy operations and their enforcement outcomes"
+            }
+            refresh={{
+              onRefresh: () => void handleRefresh(),
+              isLoading: isRefreshing,
+              tooltip: "Refresh audit records",
+            }}
+            search={{
+              value: searchParam,
+              onChange: (value) => update("search", value, true),
+              placeholder: "Search audit records...",
+            }}
+            actions={
+              <>
+                <Button
+                  type="button"
+                  variant="outline"
+                  aria-pressed={hasSecondaryFilters}
+                  className="capitalize"
+                  onClick={() => setFiltersOpen(true)}
+                >
+                  <SlidersHorizontal className="h-4 w-4" />
+                  Other filters
+                  {filterCount > 0 && (
+                    <Badge variant="secondary">{filterCount}</Badge>
+                  )}
+                </Button>
+                {(hasSecondaryFilters || searchParam) && (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Clear filters"
+                    onClick={clearFilters}
+                  >
+                    <FilterX className="h-4 w-4" />
+                  </Button>
+                )}
+              </>
+            }
+          />
+          <CardContent className="space-y-4 px-6 pt-4">
+            <DataTable
+              columns={columns}
+              data={records.data?.records ?? []}
+              hideSearch
+              tableClassName="[&_th]:text-center [&_td]:py-3 [&_td]:text-center"
+              paginationClassName="px-0"
+              serverPage={page}
+              serverPageSize={pageSize}
+              serverPageCount={Math.max(
+                1,
+                Math.ceil((records.data?.total ?? 0) / pageSize),
               )}
-              onClick={() => setFiltersOpen(true)}
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5" />
-              Other filters
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
+              serverTotal={records.data?.total ?? 0}
+              onServerPageChange={goToPage}
+              onServerPageSizeChange={setPageSize}
+              onRowClick={(record) =>
+                navigate(auditRecordPath(record.auditRecordId || ""), {
+                  state: { returnTo },
+                })
+              }
+              getRowId={(record) => record.auditRecordId || ""}
+              emptyState={
+                <div className="flex flex-col items-center justify-center gap-3 py-10 text-muted-foreground">
+                  <Logs className="h-8 w-8 opacity-40" aria-hidden="true" />
+                  <div className="space-y-1 text-center">
+                    <p className="text-sm font-medium text-foreground">
+                      {hasRecordsOnOtherPages
+                        ? "No audit records on this page"
+                        : hasActiveFilters
+                          ? "No audit records match these filters."
+                          : "No audit records yet"}
+                    </p>
+                    <p className="text-xs">
+                      {hasRecordsOnOtherPages
+                        ? "Choose another page to view existing records."
+                        : hasActiveFilters
+                          ? "Try adjusting the search or filters."
+                          : "Audit records will appear here once persisted by the controller."}
+                    </p>
+                  </div>
+                </div>
+              }
+            />
+          </CardContent>
+        </Card>
+      </ApiStateHandler>
       <Sheet open={filtersOpen} onOpenChange={setFiltersOpen}>
         <SheetContent
           side="right"
@@ -368,49 +388,6 @@ export function AuditRecordsPage() {
           </div>
         </SheetContent>
       </Sheet>
-      <Card className="gap-0 overflow-hidden py-0">
-        <ApiStateHandler
-          isLoading={records.isPending}
-          isError={records.isError && !records.data}
-          error={records.error}
-          errorTitle="Audit records unavailable"
-          onRetry={() => void records.refetch()}
-        >
-          {records.isError && records.data && (
-            <p role="alert" className="mb-3 text-sm text-destructive">
-              Refresh failed. Showing the last successful results.
-            </p>
-          )}
-          <div className="p-3">
-            <DataTable
-              columns={columns}
-              data={records.data?.records ?? []}
-              hideSearch
-              tableClassName="[&_th]:text-center [&_td]:text-center"
-              serverPage={page}
-              serverPageSize={pageSize}
-              serverPageCount={Math.max(
-                1,
-                Math.ceil((records.data?.total ?? 0) / pageSize),
-              )}
-              serverTotal={records.data?.total ?? 0}
-              onServerPageChange={goToPage}
-              onServerPageSizeChange={setPageSize}
-              onRowClick={(record) =>
-                navigate(auditRecordPath(record.auditRecordId || ""), {
-                  state: { returnTo },
-                })
-              }
-              getRowId={(record) => record.auditRecordId || ""}
-              emptyState={
-                <p className="py-6 text-sm text-muted-foreground">
-                  No audit records match these filters.
-                </p>
-              }
-            />
-          </div>
-        </ApiStateHandler>
-      </Card>
     </div>
   );
 }

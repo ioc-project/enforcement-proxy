@@ -1,4 +1,4 @@
-import { Activity, LayoutDashboard, Menu, X } from "lucide-react";
+import { LayoutDashboard, Logs, Menu, Workflow, X } from "lucide-react";
 import { useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { Toaster } from "@/components/ui/sonner";
@@ -7,7 +7,8 @@ import { PATHS } from "@/router/paths";
 
 const navigation = [
   { to: PATHS.dashboard, label: "Dashboard", icon: LayoutDashboard },
-  { to: PATHS.auditRecords, label: "Audit records", icon: Activity },
+  { to: PATHS.auditFlows, label: "Audit flows", icon: Workflow },
+  { to: PATHS.auditRecords, label: "Audit records", icon: Logs },
 ];
 
 export function AppLayout() {

@@ -140,10 +140,140 @@ test("dashboard calls the BFF directly without a frontend proxy", async ({
   );
 });
 
-test("audit DataTable calls the same direct BFF origin", async ({ page }) => {
+test("dashboard donut shows the outcome total and percentage breakdown", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const outcomes = page
+    .locator('[data-slot="card"]')
+    .filter({ hasText: "Applied outcomes" });
+  await expect(outcomes.getByLabel("3 total records")).toHaveText("3");
+  await expect(
+    outcomes.getByText("2 records · 67%", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    outcomes.getByText("1 record · 33%", { exact: true }),
+  ).toBeVisible();
+  await expect(outcomes.locator(".recharts-pie-sector path")).toHaveCount(2);
+  for (const segment of await outcomes
+    .locator(".recharts-pie-sector path")
+    .all()) {
+    await expect(segment).toHaveAttribute("stroke", "none");
+  }
+});
+
+test("dashboard empty period replaces both charts with an empty state", async ({
+  page,
+}) => {
+  await page.route("**/v1/metrics?*", (route) =>
+    route.fulfill({
+      json: {
+        window: "24h",
+        generatedAt: "2026-10-01T12:00:00Z",
+        observedRecords: "0",
+        outcomes: [],
+        dispositions: [],
+        upstreamInvocations: [],
+        protocols: [],
+        timeline: [{ start: "2026-10-01T11:00:00Z", count: "0" }],
+      },
+    }),
+  );
+  await page.goto("/");
+  const volume = page
+    .locator('[data-slot="card"]')
+    .filter({ hasText: "Record volume" });
+  await expect(volume.getByText("No records in this period")).toBeVisible();
+  await expect(volume.locator(".recharts-wrapper")).toHaveCount(0);
+  await expect(
+    page.getByText("No records in this period", { exact: true }),
+  ).toHaveCount(2);
+});
+
+test("dashboard period change hides stale figures until the new response arrives", async ({
+  page,
+}) => {
+  let releaseResponse!: () => void;
+  const responseGate = new Promise<void>((resolve) => {
+    releaseResponse = resolve;
+  });
+  await page.route("**/v1/metrics?window=12h", async (route) => {
+    await responseGate;
+    await route.fulfill({
+      json: {
+        window: "12h",
+        generatedAt: "2026-10-01T12:00:00Z",
+        observedRecords: "8",
+        outcomes: [{ value: "allowed", count: "8" }],
+        dispositions: [],
+        upstreamInvocations: [],
+        protocols: [],
+        timeline: [{ start: "2026-10-01T11:00:00Z", count: "8" }],
+      },
+    });
+  });
+  await page.goto("/");
+  await expect(
+    page.getByText("Persisted in the last 24h", { exact: true }),
+  ).toBeVisible();
+  await page.getByRole("tab", { name: "Last 12 hours" }).click();
+  try {
+    await expect(page.getByRole("status")).toHaveText("Loading metrics");
+    await expect(
+      page.getByText("Persisted in the last 12h", { exact: true }),
+    ).not.toBeVisible();
+    await expect(page.getByText("3", { exact: true })).toHaveCount(0);
+  } finally {
+    releaseResponse();
+  }
+  await expect(
+    page.getByText("Persisted in the last 12h", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByLabel("8 total records")).toHaveText("8");
+  await expect(page.getByRole("status")).not.toBeVisible();
+});
+
+test("audit DataTable retains its columns inside the flow page template", async ({
+  page,
+}) => {
   await page.goto("/audit-records");
   await expect(
     page.locator("tbody").getByText("planner", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("table")).toBeVisible();
+  await expect(page.locator('[data-slot="card"]')).toHaveCount(1);
+  const search = await page
+    .getByRole("textbox", { name: "Search audit records" })
+    .boundingBox();
+  const table = await page
+    .locator('[data-slot="table-container"]')
+    .boundingBox();
+  const footer = await page.getByText("Rows per page").boundingBox();
+  expect(search).not.toBeNull();
+  expect(table).not.toBeNull();
+  expect(footer).not.toBeNull();
+  expect(Math.abs(table!.x - search!.x)).toBeLessThanOrEqual(2);
+  expect(Math.abs(footer!.x - search!.x)).toBeLessThanOrEqual(2);
+  expect(table!.y - (search!.y + search!.height)).toBeGreaterThanOrEqual(16);
+  const row = await page.locator("tbody tr").first().boundingBox();
+  expect(row!.height).toBeGreaterThanOrEqual(44);
+  for (const cell of await page.locator("th, tbody td").all()) {
+    await expect(cell).toHaveCSS("text-align", "center");
+  }
+  await expect(page.getByRole("columnheader")).toHaveText([
+    "Recorded",
+    "Source → destination",
+    "Protocol / route",
+    "Disposition",
+    "Outcome",
+  ]);
+  await expect(
+    page.getByText("1 audit records", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page
+      .locator('[data-slot="card-header"]')
+      .getByRole("button", { name: "Refresh audit records" }),
   ).toBeVisible();
 
   expect(bffRequestUrls).toEqual(
@@ -155,6 +285,105 @@ test("audit DataTable calls the same direct BFF origin", async ({ page }) => {
   for (const requestUrl of bffRequestUrls) {
     expect(new URL(requestUrl).origin).toBe("http://127.0.0.1:8082");
   }
+});
+
+test("audit badges distinguish returned disposition from applied outcome with coherent colors", async ({
+  page,
+}) => {
+  await page.route("**/v1/audit-records?*", (route) =>
+    route.fulfill({
+      json: {
+        records: [
+          record,
+          {
+            ...record,
+            auditRecordId: "allowed-record",
+            returnedDisposition: "DISPOSITION_ACTION_ALLOW",
+            appliedOutcome: "APPLIED_OUTCOME_ALLOWED",
+          },
+          {
+            ...record,
+            auditRecordId: "degraded-record",
+            returnedDisposition: "DISPOSITION_ACTION_ALLOW",
+            appliedOutcome: "APPLIED_OUTCOME_DEGRADED",
+          },
+          {
+            ...record,
+            auditRecordId: "unsupported-record",
+            returnedDisposition: "DISPOSITION_ACTION_MODIFY",
+            appliedOutcome: "APPLIED_OUTCOME_UNSUPPORTED",
+          },
+          {
+            ...record,
+            auditRecordId: "unspecified-record",
+            returnedDisposition: "DISPOSITION_ACTION_UNSPECIFIED",
+            appliedOutcome: "APPLIED_OUTCOME_UNSPECIFIED",
+          },
+        ],
+        totalSize: "5",
+      },
+    }),
+  );
+  await page.goto("/audit-records");
+  const rows = page.locator("tbody tr");
+  await expect(rows).toHaveCount(5);
+  const disposition = (index: number) => rows.nth(index).locator("td").nth(3);
+  const outcome = (index: number) => rows.nth(index).locator("td").nth(4);
+  await expect(disposition(0)).toHaveText("Block");
+  await expect(outcome(0)).toHaveText("Blocked");
+  await expect(disposition(1)).toHaveText("Allow");
+  await expect(outcome(1)).toHaveText("Allowed");
+  await expect(disposition(2)).toHaveText("Allow");
+  await expect(outcome(2)).toHaveText("Degraded");
+  await expect(disposition(3)).toHaveText("Modify");
+  await expect(outcome(3)).toHaveText("Unsupported");
+  await expect(disposition(4)).toHaveText("Unspecified");
+  await expect(outcome(4)).toHaveText("Unspecified");
+  for (const index of [0, 1]) {
+    const color = await outcome(index)
+      .locator('[data-slot="badge"]')
+      .evaluate((badge) => getComputedStyle(badge).color);
+    await expect(disposition(index).locator('[data-slot="badge"]')).toHaveCSS(
+      "color",
+      color,
+    );
+  }
+  const allowedColor = await outcome(1)
+    .locator('[data-slot="badge"]')
+    .evaluate((badge) => getComputedStyle(badge).color);
+  await expect(outcome(2).locator('[data-slot="badge"]')).not.toHaveCSS(
+    "color",
+    allowedColor,
+  );
+});
+
+test("audit empty states distinguish no persisted records from a filtered result", async ({
+  page,
+}) => {
+  await page.route("**/v1/audit-records?*", (route) =>
+    route.fulfill({ json: { records: [], totalSize: "0" } }),
+  );
+  await page.goto("/audit-records");
+  await expect(
+    page.getByText("No audit records yet", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("No audit records match these filters."),
+  ).not.toBeVisible();
+  await page.goto("/audit-records?source=missing-agent");
+  await expect(
+    page.getByText("No audit records match these filters."),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Try adjusting the search or filters."),
+  ).toBeVisible();
+  await expect(
+    page.getByText("No audit records yet", { exact: true }),
+  ).not.toBeVisible();
+  await page.goto("/audit-records?search=missing-record");
+  await expect(
+    page.getByText("No audit records match these filters."),
+  ).toBeVisible();
 });
 
 test("audit global search applies after a short debounce", async ({ page }) => {
@@ -250,6 +479,11 @@ test("audit DataTable opens complete record detail", async ({ page }) => {
   await expect(page).toHaveURL(
     new RegExp("/audit-records/" + record.auditRecordId),
   );
+  await expect(
+    page
+      .getByRole("navigation", { name: "Breadcrumb" })
+      .getByText("Details", { exact: true }),
+  ).toBeVisible();
   await expect(page.getByRole("tab", { name: "Captures" })).toBeVisible();
   await page.getByRole("tab", { name: "Captures" }).click();
   await expect(
@@ -265,10 +499,13 @@ test("audit DataTable opens complete record detail", async ({ page }) => {
 test("unknown route shows the 404 page", async ({ page }) => {
   await page.goto("/does-not-exist");
   await expect(
-    page.getByRole("heading", { name: "This page is outside the explorer" }),
+    page.getByRole("heading", { name: "Route not found", exact: true }),
   ).toBeVisible();
-  await page.getByRole("link", { name: "Back to dashboard" }).click();
-  await expect(page).toHaveURL("http://127.0.0.1:5175/");
+  await page
+    .getByRole("navigation", { name: "Recovery pages" })
+    .getByRole("link", { name: /^Dashboard/ })
+    .click();
+  await expect(page).toHaveURL(/\/\/?$/);
 });
 
 test("activity filters reach the BFF and the detail displays the span", async ({
