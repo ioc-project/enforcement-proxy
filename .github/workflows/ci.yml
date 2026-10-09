@@ -205,6 +205,17 @@ jobs:
           cache-from: type=gha,scope=wasm
           cache-to: type=gha,mode=max,scope=wasm
 
+      - name: Race-test SHADi authorization image
+        uses: docker/build-push-action@v6
+        with:
+          platforms: linux/amd64
+          context: .
+          file: deployments/docker/Dockerfile.ioc-shadi-verifier
+          target: race-test
+          push: false
+          secrets: github_token=${{ steps.cfn-token.outputs.token }}
+          cache-from: type=gha,scope=shadi-verifier
+          cache-to: type=gha,mode=max,scope=shadi-verifier
       - name: Test SHADi authorization image
         uses: docker/build-push-action@v6
         with:

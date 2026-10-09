@@ -89,6 +89,22 @@ class CIWorkflowTest(unittest.TestCase):
         self.assertIn("${{ env.SHADI_VERIFIER_IMAGE }}:${{ steps.metadata.outputs.image_tag }}", release)
         self.assertIn("${{ env.SHADI_VERIFIER_IMAGE }}:latest", release)
 
+    def test_shadi_race_check_is_native_amd64_and_normal_tests_cover_both_platforms(self):
+        root = Path(__file__).parents[1]
+        workflow = (root / ".github/workflows/ci.yml").read_text()
+        build = workflow.split("  docker-build:\n", 1)[1].split("  frontend:\n", 1)[0]
+        race = build.split("- name: Race-test SHADi authorization image", 1)[1].split("- name:", 1)[0]
+        self.assertIn("platforms: linux/amd64\n", race)
+        self.assertIn("target: race-test", race)
+        normal = build.split("- name: Test SHADi authorization image", 1)[1].split("- name:", 1)[0]
+        self.assertIn("platforms: linux/amd64,linux/arm64", normal)
+        self.assertIn("target: test", normal)
+        dockerfile = (root / "deployments/docker/Dockerfile.ioc-shadi-verifier").read_text()
+        normal_stage, race_stage = dockerfile.split("FROM build AS test\n", 1)[1].split("FROM build AS race-test\n", 1)
+        self.assertIn("go test -count=1", normal_stage)
+        self.assertNotIn("-race", normal_stage)
+        self.assertIn("go test -race -count=1", race_stage)
+
     def test_wasm_installer_builds_and_publishes_with_the_runtime_images(self):
         root = Path(__file__).parents[1]
         workflow = (root / ".github/workflows/ci.yml").read_text(encoding="utf-8")
