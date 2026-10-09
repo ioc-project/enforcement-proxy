@@ -4,6 +4,8 @@ import { DashboardPage } from "@/pages/dashboard-page";
 import { AuditRecordsPage } from "@/pages/audit-records-page";
 import { AuditRecordDetailPage } from "@/pages/audit-record-detail-page";
 import { NotFoundPage } from "@/pages/not-found-page";
+import { AuditFlowsPage } from "@/pages/audit-flows-page";
+import { AuditFlowDetailPage } from "@/pages/audit-flow-detail-page";
 import { PATHS } from "@/router/paths";
 
 export const router = createBrowserRouter([
@@ -14,6 +16,8 @@ export const router = createBrowserRouter([
       { index: true, element: <DashboardPage /> },
       { path: PATHS.auditRecords, element: <AuditRecordsPage /> },
       { path: PATHS.auditRecordDetail, element: <AuditRecordDetailPage /> },
+      { path: PATHS.auditFlows, element: <AuditFlowsPage /> },
+      { path: PATHS.auditFlowDetail, element: <AuditFlowDetailPage /> },
       { path: "*", element: <NotFoundPage /> },
     ],
   },

@@ -91,6 +91,7 @@ interface DataTableProps<TData, TValue> {
   columnVisibilityOptions?: string[];
   columnLabels?: Record<string, string>;
   tableClassName?: string;
+  paginationClassName?: string;
   searchClassName?: string;
   // Server-side pagination
   serverPage?: number;
@@ -122,6 +123,7 @@ export function DataTable<TData, TValue>({
   columnVisibilityOptions,
   columnLabels,
   tableClassName,
+  paginationClassName,
   searchClassName,
   serverPage,
   serverPageCount,
@@ -350,7 +352,12 @@ export function DataTable<TData, TValue>({
         </Table>
       </div>
       {!hidePagination && (
-        <div className="flex items-center justify-between px-2">
+        <div
+          className={cn(
+            "flex items-center justify-between px-2",
+            paginationClassName,
+          )}
+        >
           {isServerPaginated ? (
             <>
               <div className="flex items-center gap-4">

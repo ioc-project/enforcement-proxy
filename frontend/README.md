@@ -23,6 +23,33 @@ The dashboard calls `GET /v1/metrics?window=1h|12h|24h|3d|7d`. The audit table c
 `GET /v1/audit-records` and `/v1/audit-records/filters`; detail calls
 `GET /v1/audit-records/{audit_record_id}`. Metrics count persisted audit evidence only. They do
 not include journal drops, bypassed traffic, or a proof that every interaction was captured.
+Dashboard data is wrapped in mutually exclusive loading, error and success states. A failed
+refresh replaces the figures/charts with the retryable page error state, rather than showing
+an error banner above cached metrics. The header and period/refresh controls stay available.
+Audit Flows, Audit Records and both detail pages follow the same state contract. Listing
+wrappers include the full data card and its counters/controls; page headings/breadcrumbs
+remain visible. Empty results and dedicated not-found states are unchanged. Retry controls
+are disabled while their request is in flight.
+
+Audit Flows (`/audit-flows`) groups records by their existing correlation `trace_id`. Its
+card list, sheet filters and detail (`/audit-flows/:traceId`) follow the IoC Proxy explorer
+template. List cards use compact source/destination and outcome badges, context counters and
+protocols, and abbreviated IDs with full-value tooltips. Details reuse the compact summary with
+the correlation ID shown only in the page header. The detail has Audit Records (chronological
+rows with the total count in the tab and an 80vw record-detail sheet) and Agent
+Flow (React Flow/ELK graph, zoom and minimap) tabs. Blocked/not-called evidence is distinct
+from upstream delivery. The graph aggregates the entire flow, not only the loaded record page.
+The record list uses compact agent and state badges, with full identifiers in the sheet.
+Graph totals and protocol legends follow the selected protocol, and connection evidence
+separates applied outcomes from upstream invocation in a collapsible shadcn Accordion, open
+by default. Captures display valid JSON with syntax
+highlighting and formatted/raw modes without changing numeric tokens or duplicate keys;
+invalid JSON stays as original text, and non-UTF-8 bodies stay base64.
+
+The generated `AuditFlowService` calls `GET /v1/audit-flows`, `/v1/audit-flows/filters`,
+`/v1/audit-flows/{trace_id}/detail` and `/v1/audit-flows/{trace_id}/audit-records`. Filters
+select complete flows, so summaries retain nonmatching members. Empty IDs are excluded;
+shared span IDs never merge records. No separate tracing service is used.
 
 ## Build and check
 
@@ -32,11 +59,21 @@ yarn lint:check
 yarn e2e
 ```
 
-Playwright uses mocked BFF responses to verify dashboard metrics, the audit DataTable/detail flow
-and the 404 page. Activity trace/span filters are exact matches; detail shows the activity
+Audit Records retains its DataTable, columns, row-click details and 10 records per page by default,
+inside the same page/card header and controls as Audit Flows. Both filter sheets follow the Audit Records sheet layout.
+The Audit Records table and footer align with the header padding; rows have additional vertical
+spacing and capitalized, color-consistent disposition/outcome badges. Empty states distinguish
+no persisted records from filters with no matches and a page outside the available results.
+Interface copy is capitalized globally, including portals; identifiers and captured payloads retain their case.
+
+Playwright uses mocked BFF responses to verify dashboard metrics, the audit card-list/detail flow,
+Audit Flows navigation/filtering/record pagination/graph evidence, mobile layout and the 404 page.
+Use `E2E_PORT=5186 yarn e2e` to run a separate test server without reusing another dev session.
+Backend PostgreSQL integration tests independently exercise aggregation and the real HTTP gateway.
+Activity trace/span filters are exact matches; detail shows the activity
 span or “Not available” for historical records. To regenerate the checked-in TypeScript clients after a proto change, run
 `yarn generate-bff`. This first generates OpenAPI from
-`../backend/api/spec/proto/ioc/proxy/v1/{audit_service,metrics_service}.proto` and then TypeScript.
+`../backend/api/spec/proto/ioc/proxy/v1/*.proto` and then TypeScript.
 
 ## Container and Kubernetes
 
@@ -49,3 +86,13 @@ frontend Service. The chart does not create a public Ingress.
 The detail page shows all current AuditRecord fields, including capture flags, optional
 modified/injected forms and provenance. A returned allow is not treated as proof of forwarding;
 the applied outcome and upstream invocation state remain separate.
+Details use compact agent/protocol summaries, separate state tiles, DateHover and copy controls.
+Optional empty correlation/decision fields remain available in accordions. Observed captures
+use the full width when no modified form exists; absent modified/injected forms are compact
+collapsible states. Metadata keeps exact key/value casing. Tabs survive reload via `tab` on the
+full page and `record_tab` inside a flow sheet, without changing the parent flow view. Refresh
+waits for the response and reports failure through the page error state rather than displaying
+cached evidence alongside an error notice.
+
+Unknown routes follow the IoC Proxy recovery template, with the complete raw path and full-card
+links to Dashboard, Audit Flows and Audit Records in sidebar order. Keyboard focus is visible.

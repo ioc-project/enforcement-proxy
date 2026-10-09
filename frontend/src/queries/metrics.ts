@@ -14,7 +14,6 @@ export function useMetrics(window: MetricsWindow) {
     retryDelay: 500,
     refetchInterval: pollingInterval(15_000),
     refetchOnWindowFocus: false,
-    placeholderData: (previous) => previous,
   });
   return {
     ...query,

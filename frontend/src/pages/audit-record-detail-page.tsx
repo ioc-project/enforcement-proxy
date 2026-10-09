@@ -13,20 +13,29 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { Link, useLocation, useParams } from "react-router-dom";
+import {
+  Link,
+  useLocation,
+  useParams,
+  useSearchParams,
+} from "react-router-dom";
 import { toast } from "sonner";
 import type { V1CapturedForm } from "@/api/generated/proxy/audit_service.api";
 import { ApiStateHandler } from "@/components/api-state-handler";
+import { AgentPair } from "@/components/audit-flows/agent-pair";
+import { CopyValueButton } from "@/components/copy-value-button";
+import { RecordBadge } from "@/components/record-badge";
+import { RetainedBody } from "@/components/retained-body";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion";
+import { DateHover } from "@/components/ui/date-hover";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Tooltip,
   TooltipContent,
@@ -34,12 +43,8 @@ import {
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { useAuditRecord } from "@/queries/audit";
-import { PATHS, auditRecordPath } from "@/router/paths";
-import {
-  enumLabel,
-  formatTimestamp,
-  observationLabel,
-} from "@/types/api/audit";
+import { PATHS, auditFlowPath, auditRecordPath } from "@/router/paths";
+import { enumLabel, observationLabel } from "@/types/api/audit";
 
 type AuditDetailTab = "record" | "captures" | "metadata";
 
@@ -50,7 +55,7 @@ function SectionCard({
   actions,
   children,
 }: {
-  title: string;
+  title: ReactNode;
   icon: LucideIcon;
   subtitle?: ReactNode;
   actions?: ReactNode;
@@ -77,48 +82,107 @@ function SectionCard({
   );
 }
 
-function FactRow({
-  label,
-  value,
-  code = false,
-}: {
+type Fact = {
   label: string;
   value?: string | number | boolean;
   code?: boolean;
-}) {
-  const display = value === undefined || value === "" ? "-" : String(value);
+  rawLabel?: boolean;
+  date?: string;
+};
+
+function FactRow({ label, value, code = false, rawLabel = false, date }: Fact) {
+  const present = value !== undefined && value !== "";
+  const display = present ? String(value) : "Not available";
 
   return (
     <div className="grid gap-1 px-3 py-2 text-sm sm:grid-cols-[150px_1fr] sm:gap-3">
-      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dt
+        className={cn(
+          "break-all text-xs text-muted-foreground",
+          rawLabel && "font-mono normal-case",
+        )}
+      >
+        {label}
+      </dt>
       <dd
         className={cn(
-          "break-all text-xs text-foreground/80",
-          code && "font-mono",
+          "flex min-w-0 items-start justify-between gap-2 break-all text-xs text-foreground/80 normal-case",
+          code && "font-mono normal-case",
         )}
-        title={display}
+        title={date ? undefined : display}
       >
-        {display}
+        {date ? (
+          <time dateTime={date}>
+            <DateHover date={date} className="capitalize" />
+          </time>
+        ) : (
+          <span className={cn("min-w-0 self-center", !present && "capitalize")}>
+            {display}
+          </span>
+        )}
+        {code && present && <CopyValueButton label={label} value={display} />}
       </dd>
     </div>
   );
 }
 
-function FactList({
-  facts,
-}: {
-  facts: Array<{
-    label: string;
-    value?: string | number | boolean;
-    code?: boolean;
-  }>;
-}) {
+function FactList({ facts }: { facts: Fact[] }) {
   return (
     <dl className="divide-y overflow-hidden rounded-md border bg-muted/10">
       {facts.map((fact) => (
         <FactRow key={fact.label} {...fact} />
       ))}
     </dl>
+  );
+}
+
+function OptionalFacts({ title, facts }: { title: string; facts: Fact[] }) {
+  const count = facts.filter(
+    (fact) => fact.value !== undefined && fact.value !== "",
+  ).length;
+  return (
+    <Accordion
+      key={`${title}-${count}`}
+      type="single"
+      collapsible
+      defaultValue={count ? "fields" : undefined}
+      className="mt-3 rounded-md border bg-muted/10 px-3"
+    >
+      <AccordionItem value="fields">
+        <AccordionTrigger className="py-3 text-xs text-muted-foreground capitalize">
+          {title}
+          <span className="ml-auto text-[11px] tabular-nums">
+            {count} available
+          </span>
+        </AccordionTrigger>
+        <AccordionContent>
+          <FactList facts={facts} />
+        </AccordionContent>
+      </AccordionItem>
+    </Accordion>
+  );
+}
+
+function EmptyForm({ title, message }: { title: string; message: string }) {
+  return (
+    <Accordion
+      type="single"
+      collapsible
+      className="rounded-lg border bg-card px-4"
+    >
+      <AccordionItem value="empty">
+        <AccordionTrigger className="py-3 text-sm text-muted-foreground capitalize">
+          <span className="inline-flex items-center gap-2">
+            <FileText className="size-4" aria-hidden="true" />
+            {title}
+          </span>
+          <span className="ml-auto text-xs">Not recorded</span>
+        </AccordionTrigger>
+        <AccordionContent className="text-xs text-muted-foreground">
+          {message}
+        </AccordionContent>
+      </AccordionItem>
+    </Accordion>
   );
 }
 
@@ -132,8 +196,8 @@ function MetricTile({
   children: ReactNode;
 }) {
   return (
-    <div className="min-w-0 bg-card/40 px-3 py-2.5">
-      <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+    <div className="min-w-0 rounded-md border bg-muted/10 px-3 py-2.5">
+      <div className="flex items-center gap-1.5 text-[10px] font-bold capitalize tracking-widest text-muted-foreground">
         <Icon className="h-3.5 w-3.5" />
         {label}
       </div>
@@ -142,14 +206,10 @@ function MetricTile({
   );
 }
 
-function outcomeStyle(outcome?: string) {
-  if (outcome === "APPLIED_OUTCOME_ALLOWED") {
-    return "border-emerald-500/30 bg-emerald-500/10 text-emerald-200";
-  }
-  if (outcome === "APPLIED_OUTCOME_BLOCKED") {
-    return "border-red-500/40 bg-red-500/10 text-red-200";
-  }
-  return "border-yellow-500/40 bg-yellow-500/10 text-yellow-200";
+function readableEnum(value?: string) {
+  return enumLabel(value)
+    .toLowerCase()
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
 function captureText(body: unknown): string | null {
@@ -179,20 +239,18 @@ function CapturedFormCard({
 }) {
   const text = captureText(form?.body);
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{title}</CardTitle>
-        <CardDescription>
-          Bounded, possibly redacted evidence retained by the proxy
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
+    <SectionCard
+      title={title}
+      icon={FileText}
+      subtitle="Bounded, possibly redacted evidence retained by the proxy"
+    >
+      <div className="space-y-4">
         {!form ? (
           <p className="text-sm text-muted-foreground">No form recorded.</p>
         ) : (
           <>
-            <FactList
-              facts={[
+            <dl className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+              {[
                 { label: "Content type", value: form.contentType },
                 {
                   label: "Original body bytes",
@@ -200,35 +258,47 @@ function CapturedFormCard({
                 },
                 { label: "Redacted", value: form.redacted ? "Yes" : "No" },
                 { label: "Truncated", value: form.truncated ? "Yes" : "No" },
-                {
-                  label: "Fabric origin ID",
-                  value: form.fabricOriginId,
-                  code: true,
-                },
-                {
-                  label: "Fabric origin attestation",
-                  value: form.fabricOriginAttestation,
-                  code: true,
-                },
-              ]}
-            />
+              ].map((fact) => (
+                <div key={fact.label} className="min-w-0">
+                  <dt className="text-[11px] text-muted-foreground">
+                    {fact.label}
+                  </dt>
+                  <dd className="mt-1 break-all font-mono text-xs normal-case">
+                    {fact.value ?? "Not available"}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            {(form.fabricOriginId || form.fabricOriginAttestation) && (
+              <OptionalFacts
+                title="Fabric provenance"
+                facts={[
+                  {
+                    label: "Fabric origin ID",
+                    value: form.fabricOriginId,
+                    code: true,
+                  },
+                  {
+                    label: "Fabric origin attestation",
+                    value: form.fabricOriginAttestation,
+                    code: true,
+                  },
+                ]}
+              />
+            )}
             {text !== null ? (
               <div>
                 <p className="mb-2 text-xs text-muted-foreground">
                   Retained body
                 </p>
-                <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-md border border-border bg-[#050c18] p-4 font-mono text-xs">
-                  {text}
-                </pre>
+                <RetainedBody key={text} text={text} />
               </div>
             ) : typeof form.body === "string" && form.body !== "" ? (
               <div>
                 <p className="mb-2 text-xs text-muted-foreground">
                   Retained body (base64; not valid UTF-8)
                 </p>
-                <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-md border border-border bg-[#050c18] p-4 font-mono text-xs">
-                  {form.body}
-                </pre>
+                <RetainedBody text={form.body} base64 />
               </div>
             ) : (
               <p className="text-xs text-muted-foreground">
@@ -238,17 +308,24 @@ function CapturedFormCard({
             )}
           </>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </SectionCard>
   );
 }
 
-export function AuditRecordDetailPage() {
-  const { auditRecordId } = useParams();
+export function AuditRecordDetailPage({
+  recordId,
+  embedded = false,
+  expectedTraceId,
+}: { recordId?: string; embedded?: boolean; expectedTraceId?: string } = {}) {
+  const { auditRecordId: routeRecordId } = useParams();
+  const auditRecordId = recordId ?? routeRecordId;
   const location = useLocation();
   const returnTo =
     typeof location.state?.returnTo === "string" &&
-    location.state.returnTo.startsWith(PATHS.auditRecords)
+    (location.state.returnTo === PATHS.auditRecords ||
+      location.state.returnTo.startsWith(`${PATHS.auditRecords}?`) ||
+      location.state.returnTo.startsWith(`${PATHS.auditFlows}/`))
       ? location.state.returnTo
       : PATHS.auditRecords;
   const recordQuery = useAuditRecord(auditRecordId);
@@ -256,15 +333,64 @@ export function AuditRecordDetailPage() {
   const authorization =
     record?.authorization || record?.responseObservation?.authorization;
   const endpointObservation = Boolean(authorization);
-  const [activeTab, setActiveTab] = useState<AuditDetailTab>("record");
+  const [params, setParams] = useSearchParams();
+  const tabKey = embedded ? "record_tab" : "tab";
+  const selectedTab = params.get(tabKey);
+  const activeTab: AuditDetailTab =
+    selectedTab === "captures" || selectedTab === "metadata"
+      ? selectedTab
+      : "record";
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const handleRefresh = async () => {
+    setIsRefreshing(true);
+    try {
+      const result = await recordQuery.refetch();
+      if (result.error) toast.error("Failed to refresh audit record");
+      else toast.success("Audit record refreshed");
+    } catch {
+      toast.error("Failed to refresh audit record");
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
+  const setActiveTab = (value: string) =>
+    setParams(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        if (value === "record") next.delete(tabKey);
+        else next.set(tabKey, value);
+        return next;
+      },
+      { replace: true },
+    );
   const notFound =
     (recordQuery.error as (Error & { status?: number }) | null)?.status === 404;
+
+  if (
+    embedded &&
+    record &&
+    expectedTraceId &&
+    record.traceId !== expectedTraceId
+  ) {
+    return (
+      <div
+        role="alert"
+        className="rounded-lg border p-6 text-sm text-muted-foreground"
+      >
+        This audit record does not belong to the selected flow.
+      </div>
+    );
+  }
 
   if (notFound) {
     return (
       <div className="mx-auto max-w-2xl space-y-4 py-16">
-        <p className="font-mono text-xs text-cyan-300">AUDIT RECORD / 404</p>
-        <h1 className="text-2xl font-bold">Record not found</h1>
+        <p className="font-mono text-xs text-cyan-300">Audit record / 404</p>
+        {embedded ? (
+          <h2 className="text-2xl font-bold">Record not found</h2>
+        ) : (
+          <h1 className="text-2xl font-bold">Record not found</h1>
+        )}
         <p className="text-sm text-muted-foreground">
           This ID does not match a persisted audit record.
         </p>
@@ -277,103 +403,130 @@ export function AuditRecordDetailPage() {
 
   return (
     <div className="space-y-6 capitalize">
-      <nav
-        className="mb-2 flex items-center gap-1 text-sm capitalize"
-        aria-label="Breadcrumb"
-      >
-        <Link
-          to={PATHS.dashboard}
-          className="text-muted-foreground transition-colors hover:text-foreground"
-          aria-label="Dashboard"
-        >
-          <Home className="h-3.5 w-3.5" />
-        </Link>
-        <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/50" />
-        <Link
-          to={returnTo}
-          className="text-muted-foreground transition-colors hover:text-foreground"
-        >
-          Audit records
-        </Link>
-        <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/50" />
-        <span className="font-medium text-foreground" title={auditRecordId}>
-          {compactAuditRecordId(auditRecordId)}
-        </span>
-      </nav>
-      <div className="space-y-2">
-        <h1 className="text-2xl font-bold">Audit Record Details</h1>
-        <p className="text-muted-foreground">
-          Enforcement evidence and mediation effects recorded for one proxy
-          operation.
-        </p>
-      </div>
+      {!embedded && (
+        <>
+          <nav
+            className="mb-2 flex items-center gap-1 text-sm capitalize"
+            aria-label="Breadcrumb"
+          >
+            <Link
+              to={PATHS.dashboard}
+              className="text-muted-foreground transition-colors hover:text-foreground"
+              aria-label="Dashboard"
+            >
+              <Home className="h-3.5 w-3.5" />
+            </Link>
+            <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/50" />
+            <Link
+              to={returnTo}
+              className="text-muted-foreground transition-colors hover:text-foreground"
+            >
+              {returnTo.startsWith(`${PATHS.auditFlows}/`)
+                ? "Audit flows"
+                : "Audit records"}
+            </Link>
+            <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/50" />
+            <span className="font-medium text-foreground" aria-current="page">
+              Details
+            </span>
+          </nav>
+          <div className="space-y-2">
+            <h1 className="text-2xl font-bold">Audit Record Details</h1>
+            <p className="text-muted-foreground">
+              Enforcement evidence and mediation effects recorded for one proxy
+              operation.
+            </p>
+          </div>
+        </>
+      )}
       <ApiStateHandler
         isLoading={recordQuery.isPending}
         isError={recordQuery.isError}
         error={recordQuery.error}
         errorTitle="Record unavailable"
         onRetry={() => void recordQuery.refetch()}
+        isRetrying={recordQuery.isFetching}
       >
         {record && (
           <div className="space-y-4">
             <SectionCard
-              title={`Audit record ${compactAuditRecordId(record.auditRecordId)}`}
+              title={
+                <>
+                  Audit record{" "}
+                  <span
+                    className="font-mono normal-case"
+                    title={record.auditRecordId}
+                  >
+                    {compactAuditRecordId(record.auditRecordId)}
+                  </span>
+                </>
+              }
               icon={Route}
-              subtitle={`${observationLabel(record)} | ${formatTimestamp(record.recordedAt)}`}
+              subtitle={
+                <span className="inline-flex flex-wrap items-center gap-2">
+                  <span>{observationLabel(record)}</span>
+                  <span aria-hidden="true">·</span>
+                  <time dateTime={record.recordedAt}>
+                    <DateHover date={record.recordedAt} />
+                  </time>
+                </span>
+              }
               actions={
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label="Refresh audit record"
-                      onClick={() => {
-                        void recordQuery.refetch();
-                        toast.success("Audit record refreshed");
-                      }}
-                    >
-                      <RefreshCw className="h-3.5 w-3.5" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent>Refresh audit record</TooltipContent>
-                </Tooltip>
+                <>
+                  {record.auditRecordId && (
+                    <CopyValueButton
+                      label="Audit record ID"
+                      value={record.auditRecordId}
+                    />
+                  )}
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label="Refresh audit record"
+                        disabled={isRefreshing || recordQuery.isFetching}
+                        onClick={() => void handleRefresh()}
+                      >
+                        <RefreshCw
+                          className={cn(
+                            "h-3.5 w-3.5",
+                            recordQuery.isFetching &&
+                              "animate-spin motion-reduce:animate-none",
+                          )}
+                        />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>Refresh audit record</TooltipContent>
+                  </Tooltip>
+                </>
               }
             >
-              <div className="space-y-4">
-                <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-center">
-                  <div className="min-w-0 rounded-md border border-cyan-500/30 bg-cyan-500/10 px-3 py-2.5">
-                    <p className="text-[10px] font-bold uppercase tracking-widest text-cyan-200/70">
-                      Source agent
-                    </p>
-                    <p className="mt-1 break-all font-mono text-sm font-medium text-cyan-100">
-                      {record.sourceAgentId || "Unknown source"}
-                    </p>
-                  </div>
-                  <ArrowRight className="mx-auto h-5 w-5 rotate-90 text-muted-foreground sm:rotate-0" />
-                  <div className="min-w-0 rounded-md border border-violet-500/30 bg-violet-500/10 px-3 py-2.5">
-                    <p className="text-[10px] font-bold uppercase tracking-widest text-violet-200/70">
-                      Destination agent
-                    </p>
-                    <p className="mt-1 break-all font-mono text-sm font-medium text-violet-100">
-                      {record.destinationAgentId || "Unknown destination"}
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <AgentPair
+                    source={record.sourceAgentId}
+                    destination={record.destinationAgentId}
+                  />
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                    <Badge
+                      variant="outline"
+                      className="font-mono text-xs normal-case"
+                    >
+                      {record.protocol || "Unknown protocol"}
+                    </Badge>
+                    <p className="break-all font-mono text-xs text-muted-foreground normal-case">
+                      {record.route || "Route not recorded"}
                     </p>
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-1">
-                  <Badge variant="outline" className="font-mono text-xs">
-                    {record.protocol || "Unknown protocol"}
-                  </Badge>
-                  <p className="break-all font-mono text-xs text-muted-foreground">
-                    {record.route || "Route not recorded"}
-                  </p>
-                </div>
-                <div className="grid gap-px overflow-hidden rounded-md border bg-border md:grid-cols-2 xl:grid-cols-4">
-                  <MetricTile label="CF disposition" icon={ShieldCheck}>
-                    <span className="capitalize">
-                      {record.responseObservation
-                        ? "Not a decision"
-                        : enumLabel(record.returnedDisposition)}
-                    </span>
+                <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+                  <MetricTile label="Disposition" icon={ShieldCheck}>
+                    {record.responseObservation ? (
+                      <span>Not a decision</span>
+                    ) : (
+                      <RecordBadge value={record.returnedDisposition} />
+                    )}
                   </MetricTile>
                   <MetricTile
                     label="Applied outcome"
@@ -385,32 +538,31 @@ export function AuditRecordDetailPage() {
                           : ShieldAlert
                     }
                   >
-                    <Badge
-                      variant="outline"
-                      className={cn(
-                        "capitalize",
-                        outcomeStyle(record.appliedOutcome),
-                      )}
-                    >
-                      {endpointObservation
-                        ? "Execution not observed"
-                        : enumLabel(record.appliedOutcome)}
-                    </Badge>
+                    {endpointObservation ? (
+                      <span>Execution not observed</span>
+                    ) : (
+                      <RecordBadge value={record.appliedOutcome} />
+                    )}
                   </MetricTile>
                   <MetricTile label="Upstream" icon={GitBranch}>
                     <span className="capitalize">
                       {endpointObservation
                         ? "Not observed"
-                        : enumLabel(record.upstreamInvocation)}
+                        : readableEnum(record.upstreamInvocation)}
                     </span>
                   </MetricTile>
-                  <MetricTile label="Trace" icon={GitBranch}>
-                    <p
-                      className="truncate font-mono text-xs"
-                      title={record.traceId}
-                    >
-                      {record.traceId || "-"}
-                    </p>
+                  <MetricTile label="Audit flow" icon={GitBranch}>
+                    {record.traceId?.trim() ? (
+                      <Link
+                        className="block truncate font-mono text-xs text-cyan-300 normal-case hover:underline"
+                        title={record.traceId}
+                        to={auditFlowPath(record.traceId)}
+                      >
+                        {record.traceId}
+                      </Link>
+                    ) : (
+                      <span>-</span>
+                    )}
                   </MetricTile>
                 </div>
               </div>
@@ -443,7 +595,7 @@ export function AuditRecordDetailPage() {
                     {
                       label: "Latency (ms)",
                       value:
-                        record.responseObservation?.latencyMs ||
+                        record.responseObservation?.latencyMs ??
                         authorization.latencyMs,
                     },
                     {
@@ -473,7 +625,7 @@ export function AuditRecordDetailPage() {
 
             <Tabs
               value={activeTab}
-              onValueChange={(value) => setActiveTab(value as AuditDetailTab)}
+              onValueChange={setActiveTab}
               className="space-y-3"
             >
               <TabsList variant="underline" className="overflow-x-auto">
@@ -491,160 +643,180 @@ export function AuditRecordDetailPage() {
                 </TabsTrigger>
               </TabsList>
 
-              {activeTab === "record" && (
-                <div className="grid gap-4 lg:grid-cols-2">
-                  <SectionCard
-                    title="Identity and correlation"
-                    icon={GitBranch}
-                  >
-                    <FactList
-                      facts={[
-                        {
-                          label: "Audit record ID",
-                          value: record.auditRecordId,
-                          code: true,
-                        },
-                        {
-                          label: "Recorded at",
-                          value: formatTimestamp(record.recordedAt),
-                        },
-                        {
-                          label: "Trace ID",
-                          value: record.traceId,
-                          code: true,
-                        },
-                        {
-                          label: "Activity span ID",
-                          value: record.spanId || "Not available",
-                          code: true,
-                        },
-                        {
-                          label: "Mediation item ID",
-                          value: record.mediationItemId,
-                          code: true,
-                        },
-                        {
-                          label: "Episode URN",
-                          value: record.episodeUrn,
-                          code: true,
-                        },
-                        { label: "MAS ID", value: record.masId, code: true },
-                        {
-                          label: "Source agent ID",
-                          value: record.sourceAgentId,
-                          code: true,
-                        },
-                        {
-                          label: "Destination agent ID",
-                          value: record.destinationAgentId,
-                          code: true,
-                        },
-                      ]}
-                    />
-                  </SectionCard>
-                  <SectionCard title="Mediation result" icon={ShieldCheck}>
-                    <FactList
-                      facts={[
-                        { label: "Protocol", value: record.protocol },
-                        { label: "Route", value: record.route, code: true },
-                        { label: "Item kind", value: record.itemKind },
-                        {
-                          label: "Operating model",
-                          value: record.operatingModel,
-                        },
-                        {
-                          label: "Returned disposition",
-                          value: enumLabel(record.returnedDisposition),
-                        },
-                        {
-                          label: "Applied outcome",
-                          value: endpointObservation
-                            ? "Execution not observed"
-                            : enumLabel(record.appliedOutcome),
-                        },
-                        {
-                          label: "Upstream invocation",
-                          value: endpointObservation
-                            ? "Not observed"
-                            : enumLabel(record.upstreamInvocation),
-                        },
-                        {
-                          label: "Disposition reason",
-                          value: record.dispositionReason,
-                        },
-                        {
-                          label: "Deciding CF identity",
-                          value: record.decidingCfIdentity,
-                          code: true,
-                        },
-                        {
-                          label: "Degradation reason",
-                          value: record.degradationReason,
-                        },
-                      ]}
-                    />
-                  </SectionCard>
-                </div>
-              )}
-
-              {activeTab === "captures" &&
-                endpointObservation &&
-                (record.responseObservation ? (
-                  <CapturedFormCard
-                    title="Sender response capture"
-                    form={record.responseObservation.responseForm}
+              <TabsContent value="record" className="grid gap-4 lg:grid-cols-2">
+                <SectionCard title="Identity and correlation" icon={GitBranch}>
+                  <FactList
+                    facts={[
+                      {
+                        label: "Audit record ID",
+                        value: record.auditRecordId,
+                        code: true,
+                      },
+                      {
+                        label: "Recorded at",
+                        date: record.recordedAt,
+                      },
+                      {
+                        label: "Trace ID",
+                        value: record.traceId,
+                        code: true,
+                      },
+                      {
+                        label: "Activity span ID",
+                        value: record.spanId,
+                        code: true,
+                      },
+                      { label: "MAS ID", value: record.masId, code: true },
+                      {
+                        label: "Source agent ID",
+                        value: record.sourceAgentId,
+                        code: true,
+                      },
+                      {
+                        label: "Destination agent ID",
+                        value: record.destinationAgentId,
+                        code: true,
+                      },
+                    ]}
                   />
-                ) : (
-                  <p className="text-sm text-muted-foreground">
-                    Metadata-only authorization. No request content retained.
-                  </p>
-                ))}
-              {activeTab === "captures" && !endpointObservation && (
-                <div className="space-y-4">
-                  <div className="rounded-md border border-cyan-500/20 bg-cyan-500/5 px-3 py-2 text-sm text-muted-foreground">
-                    {record.appliedOutcome === "APPLIED_OUTCOME_BLOCKED"
-                      ? "Blocked: no message was forwarded upstream."
-                      : record.appliedOutcome === "APPLIED_OUTCOME_ALLOWED"
-                        ? "Allowed: the original message was forwarded. The current audit contract has no separate applied-form field for an unchanged allow."
-                        : "Outcome and upstream state are shown separately because a returned disposition does not prove forwarding."}{" "}
-                    The observed capture below is not the reference-only request
-                    sent to CF.
-                  </div>
-                  <div className="grid gap-4 lg:grid-cols-2">
-                    <CapturedFormCard
-                      title="Observed capture"
-                      form={record.submittedForm}
-                    />
-                    <CapturedFormCard
-                      title="Modified form"
-                      form={record.modifiedForm}
-                    />
-                  </div>
-                  {record.injectedForms?.length ? (
-                    <div className="space-y-4">
-                      {record.injectedForms.map((form, index) => (
-                        <CapturedFormCard
-                          key={index}
-                          title={`Injected form ${index + 1}`}
-                          form={form}
-                        />
-                      ))}
-                    </div>
-                  ) : (
-                    <SectionCard title="Injected forms" icon={FileText}>
-                      <p className="text-sm text-muted-foreground">
-                        No injected forms recorded.
-                      </p>
-                    </SectionCard>
-                  )}
-                </div>
-              )}
+                  <OptionalFacts
+                    title="Additional correlation"
+                    facts={[
+                      {
+                        label: "Mediation item ID",
+                        value: record.mediationItemId,
+                        code: true,
+                      },
+                      {
+                        label: "Episode URN",
+                        value: record.episodeUrn,
+                        code: true,
+                      },
+                    ]}
+                  />
+                </SectionCard>
+                <SectionCard title="Mediation result" icon={ShieldCheck}>
+                  <FactList
+                    facts={[
+                      { label: "Protocol", value: record.protocol },
+                      { label: "Route", value: record.route, code: true },
+                      { label: "Item kind", value: record.itemKind },
+                      {
+                        label: "Operating model",
+                        value: record.operatingModel,
+                      },
+                      {
+                        label: "Returned disposition",
+                        value: record.responseObservation
+                          ? "Not a decision"
+                          : readableEnum(record.returnedDisposition),
+                      },
+                      {
+                        label: "Applied outcome",
+                        value: endpointObservation
+                          ? "Execution not observed"
+                          : readableEnum(record.appliedOutcome),
+                      },
+                      {
+                        label: "Upstream invocation",
+                        value: endpointObservation
+                          ? "Not observed"
+                          : readableEnum(record.upstreamInvocation),
+                      },
+                    ]}
+                  />
+                  <OptionalFacts
+                    title="Decision context"
+                    facts={[
+                      {
+                        label: "Disposition reason",
+                        value: record.dispositionReason,
+                      },
+                      {
+                        label: "Deciding CF identity",
+                        value: record.decidingCfIdentity,
+                        code: true,
+                      },
+                      {
+                        label: "Degradation reason",
+                        value: record.degradationReason,
+                      },
+                    ]}
+                  />
+                </SectionCard>
+              </TabsContent>
 
-              {activeTab === "metadata" && (
+              <TabsContent value="captures" className="space-y-4">
+                {endpointObservation ? (
+                  record.responseObservation ? (
+                    <CapturedFormCard
+                      title="Sender response capture"
+                      form={record.responseObservation.responseForm}
+                    />
+                  ) : (
+                    <p className="text-sm text-muted-foreground">
+                      Metadata-only authorization. No request content retained.
+                    </p>
+                  )
+                ) : (
+                  <>
+                    <div className="rounded-md border border-cyan-500/20 bg-cyan-500/5 px-3 py-2 text-sm text-muted-foreground">
+                      {record.appliedOutcome === "APPLIED_OUTCOME_BLOCKED"
+                        ? "Blocked: no message was forwarded upstream."
+                        : record.appliedOutcome === "APPLIED_OUTCOME_ALLOWED"
+                          ? "Allowed: the original message was forwarded. The current audit contract has no separate applied-form field for an unchanged allow."
+                          : "Outcome and upstream state are shown separately because a returned disposition does not prove forwarding."}{" "}
+                      The observed capture below is not the reference-only
+                      request sent to CF.
+                    </div>
+                    <div
+                      className={cn(
+                        "grid gap-4",
+                        record.modifiedForm && "lg:grid-cols-2",
+                      )}
+                    >
+                      <CapturedFormCard
+                        title="Observed capture"
+                        form={record.submittedForm}
+                      />
+                      {record.modifiedForm && (
+                        <CapturedFormCard
+                          title="Modified form"
+                          form={record.modifiedForm}
+                        />
+                      )}
+                    </div>
+                    {!record.modifiedForm && (
+                      <EmptyForm
+                        title="Modified form"
+                        message="No modified form recorded."
+                      />
+                    )}
+                    {record.injectedForms?.length ? (
+                      <div className="space-y-4">
+                        {record.injectedForms.map((form, index) => (
+                          <CapturedFormCard
+                            key={index}
+                            title={`Injected form ${index + 1}`}
+                            form={form}
+                          />
+                        ))}
+                      </div>
+                    ) : (
+                      <EmptyForm
+                        title="Injected forms"
+                        message="No injected forms recorded."
+                      />
+                    )}
+                  </>
+                )}
+              </TabsContent>
+
+              <TabsContent value="metadata">
                 <SectionCard
                   title="Registered metadata"
                   icon={GitBranch}
-                  subtitle="Extra metadata retained with this record"
+                  subtitle={`${Object.keys(record.extra || {}).length} ${Object.keys(record.extra || {}).length === 1 ? "entry" : "entries"}`}
                 >
                   {Object.keys(record.extra || {}).length ? (
                     <FactList
@@ -653,6 +825,7 @@ export function AuditRecordDetailPage() {
                           label: key,
                           value,
                           code: true,
+                          rawLabel: true,
                         }),
                       )}
                     />
@@ -662,7 +835,7 @@ export function AuditRecordDetailPage() {
                     </p>
                   )}
                 </SectionCard>
-              )}
+              </TabsContent>
             </Tabs>
           </div>
         )}

@@ -10,7 +10,6 @@ import (
 	bffgrpc "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/bff/grpc"
 	pg "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request/postgres"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/db"
-	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
 	"google.golang.org/grpc"
 	"log/slog"
 	"net"
@@ -67,15 +66,21 @@ func main() {
 	auditRepository := pg.NewRepository(database.Client())
 	auditServer := bffgrpc.NewAuditServer(bff.AuditService{Store: auditRepository}, auditRepository)
 	metricsServer := bffgrpc.NewMetricsServer(bff.MetricsService{Store: auditRepository})
+	auditFlowServer := bffgrpc.NewAuditFlowServer(bff.AuditFlowService{Store: auditRepository})
 	api.RegisterAuditServiceServer(server, auditServer)
 	api.RegisterMetricsServiceServer(server, metricsServer)
-	mux := runtime.NewServeMux()
-	if err := api.RegisterAuditServiceHandlerServer(ctx, mux, auditServer); err != nil {
+	api.RegisterAuditFlowServiceServer(server, auditFlowServer)
+	mux := bffgrpc.NewHTTPGateway()
+	if err := api.RegisterAuditServiceHandlerServer(ctx, mux.ServeMux, auditServer); err != nil {
 		slog.Error("BFF gateway registration", "error", err)
 		return
 	}
-	if err := api.RegisterMetricsServiceHandlerServer(ctx, mux, metricsServer); err != nil {
+	if err := api.RegisterMetricsServiceHandlerServer(ctx, mux.ServeMux, metricsServer); err != nil {
 		slog.Error("metrics gateway registration", "error", err)
+		return
+	}
+	if err := api.RegisterAuditFlowServiceHandlerServer(ctx, mux.ServeMux, auditFlowServer); err != nil {
+		slog.Error("audit flow gateway registration", "error", err)
 		return
 	}
 	httpAddress := os.Getenv("BFF_HTTP_ADDRESS")
