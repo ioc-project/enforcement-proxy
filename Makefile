@@ -1,5 +1,11 @@
 SHELL := /bin/sh
+.DEFAULT_GOAL := build
 BACKEND := backend
+GO_VERSION ?= 1.25.9
+CONTROLLER_IMAGE ?= ioc-enforcement-proxy-controller:dev
+SIDECAR_IMAGE ?= ioc-sidecar-core:dev
+FRONTEND_IMAGE ?= ioc-enforcement-proxy-ui:dev
+BUILD_SECRET := --secret id=github_token,env=GITHUB_TOKEN
 MINIKUBE_PROFILE ?= minikube
 KUBERNETES_NAMESPACE ?= ioc-enforcement
 KUBERNETES_RELEASE ?= ep
@@ -7,19 +13,49 @@ KUBERNETES_VALUES ?=
 KUBERNETES_ENVOY_CONFIG ?= deployments/helm/ioc-enforcement-proxy/examples/envoy.yaml
 KUBERNETES_SIDECAR_SPEC ?= deployments/helm/ioc-enforcement-proxy/examples/sidecar-spec.yaml
 
-.PHONY: build test proto-generate proto-lint docker-build-backend sidecar-build docs-beads-check enforcement-proxy-runtime-up enforcement-proxy-runtime-down enforcement-proxy-runtime-config cf-stack-up cf-stack-down demo-sre-config demo-sre-build demo-sre-up demo-sre-verify demo-sre-cf-stop demo-sre-cf-start demo-sre-reset demo-sre-down demo-financial-config demo-financial-build demo-financial-up demo-financial-verify demo-financial-down
-.PHONY: frontend-build frontend-test frontend-image
-.PHONY: frontend-generate shadi-tools shadi-test shadi-verifier-image
-.PHONY: shadi-integration demo-financial-request demo-financial-http-test
+# Public demo interface.
+name ?=
+adapter ?= $(if $(ADAPTER),$(ADAPTER),shadi)
+infra ?= docker
+action ?= up
+build ?= true
+demo: export name := $(name)
+demo: export adapter := $(adapter)
+demo: export infra := $(infra)
+demo: export action := $(action)
+demo: export DEMO_BUILD := $(build)
+.PHONY: demo demo-help help
+demo:
+	bash scripts/demos/demo.sh "$$name" "$$action" "$$adapter" "$$infra"
+demo-help:
+	bash scripts/demos/demo.sh --help
+dev: export DEV_ADAPTER := $(adapter)
+dev: export DEV_INFRA := $(infra)
+dev: export DEV_BUILD := $(build)
+dev: export action := $(action)
+.PHONY: dev dev-help
+dev:
+	bash scripts/runtime/run-enforcement-proxy-runtime.sh "$$action"
+dev-help:
+	bash scripts/runtime/run-enforcement-proxy-runtime.sh --help
+help: demo-help
+	@echo "Runtime: make dev adapter=shadi|envoy action=up|doctor|config|build|status|logs|down build=true|false"
+	@echo "Development: make check | make build | make test | make docs-beads-check"
+	@echo "Applications: make frontend-build frontend-test | make demo-test"
+	@echo "Images: make docker-build-backend | make sidecar-build | make shadi-verifier-image | make frontend-image"
+	@echo "Deployment checks: make helm-lint helm-template"
+	@echo "Qualification: make integration-test | make shadi-integration (requires Docker/private access)"
 
-demo-financial-http-test:
+.PHONY: build test proto-generate proto-lint docker-build-backend sidecar-build docs-beads-check cf-stack-up cf-stack-down
+.PHONY: frontend-build frontend-test frontend-image check lint python-test backend-test demo-unit-test require-build-token
+.PHONY: frontend-generate shadi-tools shadi-test shadi-verifier-image
+.PHONY: shadi-integration financial-http-test
+
+financial-http-test:
 	docker build --target test -f demos/docker-compose/financial-assistant/app/Dockerfile .
 
 shadi-integration:
 	python3 scripts/integration/shadi_verifier_e2e.py
-
-demo-financial-request:
-	bash scripts/demo.sh financial request
 
 frontend-generate:
 	docker build -f scripts/proto/docker/Dockerfile.buf -t ioc-enforcement-proxy-buf:dev .
@@ -39,40 +75,38 @@ frontend-test:
 	cd frontend && yarn lint:check && yarn e2e
 
 frontend-image:
-	docker build -f deployments/docker/Dockerfile.enforcement-proxy-frontend -t ioc-enforcement-proxy-ui:dev frontend
+	docker build -f deployments/docker/Dockerfile.enforcement-proxy-frontend -t $(FRONTEND_IMAGE) frontend
 
 build:
 	cd $(BACKEND) && go build ./api/... ./internal/... ./pkg/... ./cmd/ioc-proxy-controller ./cmd/ioc-shadi-verifier
 
-test:
+backend-test:
 	cd $(BACKEND) && go test ./...
-	python3 scripts/test_dev_commands.py
-	python3 scripts/test_demo_compose.py
-	python3 -m unittest tests/test_ci_workflow.py tests/test_envoy_composition_e2e.py tests/test_prepare_helm_release.py
+python-test:
+	python3 -m unittest discover -s tests
+test: backend-test python-test
+lint:
+	@test -z "$$(find backend demos -name '*.go' -not -path '*/node_modules/*' -print0 | xargs -0 gofmt -l)" || { echo "Go files need gofmt"; exit 1; }
+	cd $(BACKEND) && go vet ./...
+	@find scripts -name '*.sh' -exec bash -n {} \;
+check: lint build test docs-beads-check
+require-build-token:
+	@test -n "$$GITHUB_TOKEN" || { echo "export GITHUB_TOKEN with private CF module read access" >&2; exit 2; }
 
 proto-generate:
-	bash scripts/proto-generate.sh
+	bash scripts/proto/proto-generate.sh
 
 proto-lint:
 	docker run --rm -v "$(CURDIR):/workspace" -w /workspace/backend/api/spec ioc-enforcement-proxy-buf:dev lint
 
-docker-build-backend:
-	docker build --ssh default -f deployments/docker/Dockerfile.enforcement-proxy-builder -t ioc-enforcement-proxy-builder:dev .
+docker-build-backend: require-build-token
+	docker build $(BUILD_SECRET) --build-arg GO_VERSION=$(GO_VERSION) -f deployments/docker/Dockerfile.enforcement-proxy-runtime-controller -t $(CONTROLLER_IMAGE) .
 
-sidecar-build:
-	docker build --ssh default -f deployments/docker/Dockerfile.ioc-sidecar-core -t ioc-sidecar-core:dev .
+sidecar-build: require-build-token
+	docker build $(BUILD_SECRET) --build-arg GO_VERSION=$(GO_VERSION) -f deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar -t $(SIDECAR_IMAGE) .
 
 docs-beads-check:
-	python3 scripts/check_docs_beads_consistency.py
-
-enforcement-proxy-runtime-up:
-	bash scripts/run-enforcement-proxy-runtime.sh up
-
-enforcement-proxy-runtime-down:
-	bash scripts/run-enforcement-proxy-runtime.sh down
-
-enforcement-proxy-runtime-config:
-	bash scripts/run-enforcement-proxy-runtime.sh config
+	python3 scripts/docs/check_docs_beads_consistency.py
 
 cf-stack-up:
 	@test -d ../ioc-scale-cf-deployment || { echo "missing sibling checkout: ../ioc-scale-cf-deployment" >&2; exit 2; }
@@ -84,62 +118,14 @@ cf-stack-down:
 	@test -f ../ioc-scale-cf-deployment/.env || { echo "missing CF configuration: ../ioc-scale-cf-deployment/.env" >&2; exit 2; }
 	docker compose --project-directory ../ioc-scale-cf-deployment -f ../ioc-scale-cf-deployment/docker-compose.yml down
 
-demo-sre-config:
-	bash scripts/demo.sh sre config
-demo-sre-build:
-	bash scripts/demo.sh sre build
-demo-sre-up:
-	bash scripts/demo.sh sre up
-demo-sre-verify:
-	bash scripts/demo.sh sre verify
-demo-sre-cf-stop:
-	bash scripts/demo.sh sre cf-stop
-demo-sre-cf-start:
-	bash scripts/demo.sh sre cf-start
-demo-sre-reset:
-	bash scripts/demo.sh sre reset
-demo-sre-down:
-	bash scripts/demo.sh sre down
-
-demo-financial-config:
-	bash scripts/demo.sh financial config
-demo-financial-build:
-	bash scripts/demo.sh financial build
-demo-financial-up:
-	bash scripts/demo.sh financial up
-demo-financial-verify:
-	bash scripts/demo.sh financial verify
-demo-financial-down:
-	bash scripts/demo.sh financial down
-
-.PHONY: demo-noa-config demo-noa-build demo-noa-up demo-noa-verify demo-noa-down demo-noa-cf-stop demo-noa-cf-start demo-noa-reset demo-noa-qualify
-demo-noa-config demo-noa-build demo-noa-up demo-noa-verify demo-noa-down demo-noa-cf-stop demo-noa-cf-start demo-noa-reset:
-	bash scripts/demo.sh noa $(@:demo-noa-%=%)
-demo-noa-qualify:
-	bash scripts/demo.sh noa verify
-
-.PHONY: demo-noa-a2a-up demo-noa-a2a-down demo-noa-a2a-test demo-noa-a2a-qualify demo-noa-a2a-fail-closed
-demo-noa-a2a-up:
-	@test -f demos/docker-compose/noa-a2a/.local/credentials/verifier/config.json || echo "Sender credentials will be generated from the existing demo MAS volume."
-	docker compose -f demos/docker-compose/noa-a2a/compose.yaml up -d --build --force-recreate
-demo-noa-a2a-down:
-	docker compose -f demos/docker-compose/noa-a2a/compose.yaml down
-demo-noa-a2a-test:
-	docker compose -f demos/docker-compose/noa-a2a/compose.yaml run --rm --no-deps --entrypoint /bin/sh noa -c 'uv pip install --python /app/bin/python pytest-asyncio && python -m pytest /sample/tests -q'
-demo-noa-a2a-qualify:
-	python3 demos/docker-compose/noa-a2a/verify.py
-demo-noa-a2a-fail-closed:
-	python3 demos/docker-compose/noa-a2a/verify_fail_closed.py
 # The Go adapter authorizes senders; the reusable Rust host owns SLIM transport.
 SHADI_VERIFIER_IMAGE ?= ioc-enforcement-shadi-verifier:dev
 .PHONY: shadi-verifier-image shadi-verifier-image-test
-shadi-verifier-image:
-	@test -n "$$GITHUB_TOKEN" || { echo "export GITHUB_TOKEN with read access to the private CF module" >&2; exit 2; }
-	docker build --secret id=github_token,env=GITHUB_TOKEN -f deployments/docker/Dockerfile.ioc-shadi-verifier -t $(SHADI_VERIFIER_IMAGE) .
+shadi-verifier-image: require-build-token
+	docker build $(BUILD_SECRET) --build-arg GO_VERSION=$(GO_VERSION) -f deployments/docker/Dockerfile.ioc-shadi-verifier -t $(SHADI_VERIFIER_IMAGE) .
 
-shadi-verifier-image-test:
-	@test -n "$$GITHUB_TOKEN" || { echo "export GITHUB_TOKEN with read access to the private CF module" >&2; exit 2; }
-	docker build --secret id=github_token,env=GITHUB_TOKEN --target test -f deployments/docker/Dockerfile.ioc-shadi-verifier .
+shadi-verifier-image-test: require-build-token
+	docker build $(BUILD_SECRET) --build-arg GO_VERSION=$(GO_VERSION) --target test -f deployments/docker/Dockerfile.ioc-shadi-verifier .
 
 # Requires Docker and private-module credentials; no required suite may skip.
 .PHONY: integration-images integration-test integration-cf
@@ -148,28 +134,27 @@ integration-images:
 	docker build --secret id=github_token,env=GITHUB_TOKEN -f deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar -t ioc-integration-sidecar:dev .
 
 integration-test:
-	python3 scripts/run_integration.py all
+	python3 scripts/integration/run_integration.py all
 	python3 scripts/integration/composed_envoy_e2e.py
 	python3 scripts/integration/shadi_verifier_e2e.py
 
 integration-cf:
-	python3 scripts/run_integration.py live-cf
+	python3 scripts/integration/run_integration.py live-cf
 
 # Fixture gates; neither target qualifies a semantic CE or network MLS.
 .PHONY: demo-test
-demo-test:
+demo-unit-test:
 	python3 -m unittest tests/test_noa_qualification.py tests/test_sender_qualification.py
 	cd demos/shared/hostipc && go test ./...
 	cd demos/shared/oxp && go test ./...
 	cd demos/shared && go test ./...
 	cd demos/docker-compose/agentbridge-sre/agent && go test ./...
-	cd demos/docker-compose/noa-trip-planner/agent && go test ./...
 	cd demos/docker-compose/financial-assistant/adapter && go test ./...
-	$(MAKE) demo-financial-http-test
+demo-test: demo-unit-test financial-http-test
 	cd demos/docker-compose/agentbridge-sre/ui && npm test && npm run build && npm run lint
-	cd demos/docker-compose/noa-trip-planner/ui && npm test && npm run build && npm run lint
+	cd demos/docker-compose/noa/ui && npm test && npm run build && npm run lint
 	cd demos/docker-compose/financial-assistant/app/chat-ui && npm test && npm run build && npm run lint
-	python3 scripts/test_demo_compose.py
+	python3 tests/test_demo_compose.py
 
 # Explicit Helm package. Rendering uses the secure example and a configured CF endpoint.
 .PHONY: helm-lint helm-template kubernetes-images minikube-load minikube-deploy minikube-run
@@ -189,10 +174,10 @@ helm-template:
 		--set-file proxy.sidecarSpec=deployments/helm/ioc-enforcement-proxy/examples/sidecar-spec.yaml
 
 kubernetes-images:
-	bash scripts/minikube-enforcement-proxy.sh build
+	bash scripts/deploy/minikube-enforcement-proxy.sh build
 
 minikube-load:
-	MINIKUBE_PROFILE=$(MINIKUBE_PROFILE) bash scripts/minikube-enforcement-proxy.sh load
+	MINIKUBE_PROFILE=$(MINIKUBE_PROFILE) bash scripts/deploy/minikube-enforcement-proxy.sh load
 
 minikube-deploy:
 	MINIKUBE_PROFILE=$(MINIKUBE_PROFILE) \
@@ -201,7 +186,7 @@ minikube-deploy:
 	KUBERNETES_VALUES="$(KUBERNETES_VALUES)" \
 	KUBERNETES_ENVOY_CONFIG="$(KUBERNETES_ENVOY_CONFIG)" \
 	KUBERNETES_SIDECAR_SPEC="$(KUBERNETES_SIDECAR_SPEC)" \
-		bash scripts/minikube-enforcement-proxy.sh deploy
+		bash scripts/deploy/minikube-enforcement-proxy.sh deploy
 
 minikube-run:
 	MINIKUBE_PROFILE=$(MINIKUBE_PROFILE) \
@@ -210,4 +195,4 @@ minikube-run:
 	KUBERNETES_VALUES="$(KUBERNETES_VALUES)" \
 	KUBERNETES_ENVOY_CONFIG="$(KUBERNETES_ENVOY_CONFIG)" \
 	KUBERNETES_SIDECAR_SPEC="$(KUBERNETES_SIDECAR_SPEC)" \
-		bash scripts/minikube-enforcement-proxy.sh run
+		bash scripts/deploy/minikube-enforcement-proxy.sh run

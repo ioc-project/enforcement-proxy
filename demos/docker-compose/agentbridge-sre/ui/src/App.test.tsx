@@ -160,9 +160,9 @@ describe('SRE enforcement console', () => {
     const writeText = vi.spyOn(navigator.clipboard, 'writeText')
     render(<App />)
 
-    await user.click(screen.getByRole('button', { name: 'Copy make demo-sre-cf-stop' }))
+    await user.click(screen.getByRole('button', { name: 'Copy make demo name=sre action=cf-stop' }))
 
-    expect(writeText).toHaveBeenCalledWith('make demo-sre-cf-stop')
+    expect(writeText).toHaveBeenCalledWith('make demo name=sre action=cf-stop')
     expect(await screen.findByText('Command copied')).toBeInTheDocument()
   })
 

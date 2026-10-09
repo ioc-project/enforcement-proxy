@@ -1,18 +1,22 @@
 # syntax=docker/dockerfile:1.7
 # Local-development sidecar build against the published CF Go contract
 # pinned in backend/go.mod.
-FROM golang:1.25.9-bookworm AS build
+ARG GO_VERSION=1.25.9
+FROM golang:${GO_VERSION}-bookworm AS build
 RUN apt-get update && apt-get install -y --no-install-recommends build-essential git && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
-COPY backend ./backend
+ENV GOPRIVATE=github.com/cisco-eti/* GONOSUMDB=github.com/cisco-eti/*
+COPY backend/go.mod backend/go.sum ./backend/
 WORKDIR /src/backend
 RUN --mount=type=secret,id=github_token,required=true \
-    token="$(cat /run/secrets/github_token)" && \
-    git config --global url."https://x-access-token:${token}@github.com/".insteadOf "https://github.com/" && \
-    go mod download && \
-    rm -f /root/.gitconfig
-RUN CGO_ENABLED=1 GOOS=linux go build -tags envoy -buildmode=c-shared -o /out/ioc_sidecar_core.so ./cmd/ioc-sidecar-core
+    GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader \
+    GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$(cat /run/secrets/github_token)" | base64 -w0)" \
+    go mod download
+COPY backend/ ./
+RUN --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=1 GOOS=linux go build -trimpath -buildvcs=false -tags envoy -buildmode=c-shared -o /out/ioc_sidecar_core.so ./cmd/ioc-sidecar-core
 
 FROM debian:bookworm-slim
 COPY --from=build /out/ioc_sidecar_core.so /ioc_sidecar_core.so
-CMD ["/bin/sh", "-c", "mkdir -p /etc/sidecar/plugins && cp /ioc_sidecar_core.so /etc/sidecar/plugins/ioc_sidecar_core.so"]
+# Never truncate an inode that a running Envoy has mapped as executable code.
+CMD ["/bin/sh", "-c", "mkdir -p /etc/sidecar/plugins && cp /ioc_sidecar_core.so /etc/sidecar/plugins/ioc_sidecar_core.so.tmp && mv -f /etc/sidecar/plugins/ioc_sidecar_core.so.tmp /etc/sidecar/plugins/ioc_sidecar_core.so"]

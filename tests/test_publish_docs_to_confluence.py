@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from scripts import publish_docs_to_confluence as publish
+from scripts.docs import publish_docs_to_confluence as publish
 
 
 class ConfluenceClientTests(unittest.TestCase):

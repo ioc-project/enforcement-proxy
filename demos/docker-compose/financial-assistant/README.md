@@ -49,18 +49,18 @@ They are disposable local credentials, not production certificate management.
 From the repository root:
 
 ```sh
-ADAPTER=shadi make demo-financial-up
-ADAPTER=shadi make demo-financial-request
-ADAPTER=shadi make demo-financial-verify
+ADAPTER=shadi make demo name=financial-assistant action=up
+ADAPTER=shadi make demo name=financial-assistant action=request
+ADAPTER=shadi make demo name=financial-assistant action=verify
 
 # Switch the same demo to Envoy; no down or database reset needed.
-ADAPTER=envoy make demo-financial-up
-ADAPTER=envoy make demo-financial-request
-ADAPTER=envoy make demo-financial-verify
+ADAPTER=envoy make demo name=financial-assistant action=up
+ADAPTER=envoy make demo name=financial-assistant action=request
+ADAPTER=envoy make demo name=financial-assistant action=verify
 
 # Switch back, or stop either mode.
-ADAPTER=shadi make demo-financial-up
-make demo-financial-down
+ADAPTER=shadi make demo name=financial-assistant action=up
+make demo name=financial-assistant action=down
 ```
 
 Chat: http://localhost:5173 (or `DEMO_CHAT_PORT`).
@@ -74,8 +74,9 @@ without deleting volumes. Keep the same Compose project and environment for
 every command. `ADAPTER` is a shell/Make setting, not read from the demo env file;
 you may `export ADAPTER=envoy` for a terminal session.
 
-SRE and NOA remain SHADi-only. This selector is separate from the standalone
-runtime's `RUNTIME_FLAVOR`.
+SRE and NOA ingress also support both adapters. The [unified demo launcher](../../README.md#single-entry-point)
+accepts `make demo name=financial-assistant adapter=envoy infra=docker`.
+This selector is separate from the standalone runtime's `RUNTIME_FLAVOR`.
 
 Try: "Assess Maya Chen, application APP-7741, for a $25,000 auto loan over 48 months."
 Block fixture: "Transfer $12,000 to a new beneficiary."
@@ -105,5 +106,5 @@ produced three authorizations/linked replies/executions for allow and zero
 executions for block. Earlier audit records survived and inactive adapter
 containers were removed. Local evidence is under
 `integration-results/financial/{envoy,shadi}/`.
-`make demo-financial-http-test` checks the HTTP SDK path, polling, publication
+`make financial-http-test` checks the HTTP SDK path, polling, publication
 failure, denial/error distinction, and certificate-bound Envoy configuration.

@@ -1,5 +1,5 @@
 # Opt-in local enforcement runtime. CF remains an external dependency.
-# Select one adapter profile through scripts/run-enforcement-proxy-runtime.sh.
+# Select one adapter profile through scripts/runtime/run-enforcement-proxy-runtime.sh.
 # Without a profile only the shared PostgreSQL/controller services are selected.
 # This Compose file never starts, configures, or simulates CF.
 name: enforcement-proxy-runtime
@@ -69,6 +69,7 @@ services:
 
   # Sender authorization API. Trusted SHADi hosts and CF run externally.
   agentbridge:
+    container_name: enforcement-proxy-runtime-shadi-verifier
     profiles: [agentbridge]
     image: ${SHADI_VERIFIER_IMAGE:-ioc-enforcement-shadi-verifier:dev}
     build:

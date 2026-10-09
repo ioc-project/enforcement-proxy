@@ -55,11 +55,15 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", type=Path, default=Path("/credentials"))
     parser.add_argument("--mas-id-file", type=Path, default=Path("/demo-state/mas-id"))
-    parser.add_argument("--scenario", choices=["financial", "sre", "noa"], default="financial")
+    parser.add_argument("--scenario", choices=["financial", "sre", "noa", "noa-a2a"], default="financial")
     args = parser.parse_args()
     mas = args.mas_id_file.read_text().strip()
     if args.scenario == "financial":
         configure(args.root, mas)
+    elif args.scenario == "noa-a2a":
+        configure(args.root, mas, agents=["noa-moderator", "noa-schedule-agent"],
+            routes=[("noa-schedule-agent", "noa-moderator", "noa-schedule-agent")],
+            uri_prefix="spiffe://noa-a2a-demo/", upstream_port=8081, protocol="a2a")
     else:
         source, dest = ("triage", "remediation-agent") if args.scenario == "sre" else ("noa-caller", "noa-planner")
         configure(args.root, mas, agents=[source, dest], routes=[(dest, source, dest)],

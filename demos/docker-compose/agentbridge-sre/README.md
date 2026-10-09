@@ -23,11 +23,11 @@ No sibling slimshadi PoC checkout is needed. Override sibling locations with
 Copy `.env.example` to this directory's ignored `.env`, then:
 
 ```sh
-make demo-sre-up
-make demo-sre-verify
+make demo name=sre action=up
+make demo name=sre action=verify
 # Switch transport, retaining the shared database volumes.
-ADAPTER=envoy make demo-sre-up
-ADAPTER=envoy make demo-sre-verify
+ADAPTER=envoy make demo name=sre action=up
+ADAPTER=envoy make demo name=sre action=verify
 ```
 
 SRE UI: http://localhost:18090. Explorer: http://localhost:18091.
@@ -48,9 +48,9 @@ deterministic CE rejects that activity. Independent execution events must stay z
 ### 3. Demonstrate Fail-Closed
 
 ```sh
-make demo-sre-cf-stop
+make demo name=sre action=cf-stop
 # Use the Degraded action in the UI.
-make demo-sre-cf-start
+make demo name=sre action=cf-start
 ```
 
 An unavailable CF never permits sending. It is not reported as a policy denial.
@@ -76,7 +76,7 @@ LLM interception or a semantic production CE.
 
 ## Operations
 
-`make demo-sre-reset` clears only audit rows; `make demo-sre-down` retains volumes.
+`make demo name=sre action=reset` clears only audit rows; `make demo name=sre action=down` retains volumes.
 Verify checks allow/block, OXP reference evidence and independent execution logs.
 Real CF/OXP allow, block and CF-outage qualification passed on 2026-10-08.
 See [shared evidence and limits](../../shared/README.md#sender-qualification---2026-10-08).

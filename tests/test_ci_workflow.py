@@ -13,7 +13,7 @@ class CIWorkflowTest(unittest.TestCase):
         self.assertIn("make frontend-generate", workflow)
         self.assertIn("python3 scripts/integration/shadi_verifier_e2e.py", makefile)
         self.assertIn("python3 scripts/integration/composed_envoy_e2e.py", makefile)
-        self.assertIn("python3 scripts/run_integration.py all", makefile)
+        self.assertIn("python3 scripts/integration/run_integration.py all", makefile)
 
     def test_controller_image_declares_the_ports_used_by_composed_e2e(self):
         root = Path(__file__).parents[1]
@@ -42,11 +42,12 @@ class CIWorkflowTest(unittest.TestCase):
         self.assertNotIn("pull_request_target", workflow)
         self.assertNotIn("GHA_APP_ID", workflow)
         self.assertNotIn("GHA_APP_PRIVATE_KEY", workflow)
-        self.assertIn("GITHUB_APP_ID | GITHUB_APP_ID", workflow)
-        self.assertIn("GITHUB_APP_PRIVATE_KEY | GITHUB_APP_PRIVATE_KEY", workflow)
+        auth = (root / ".github/actions/cfn-token/action.yml").read_text()
+        self.assertIn("GITHUB_APP_ID | GITHUB_APP_ID", auth)
+        self.assertIn("GITHUB_APP_PRIVATE_KEY | GITHUB_APP_PRIVATE_KEY", auth)
         self.assertNotIn("CFN_MODULE_APP_ID", workflow)
         self.assertNotIn("CFN_MODULE_APP_PRIVATE_KEY", workflow)
-        self.assertIn("ioc-scale-cfn-svc", workflow)
+        self.assertIn("repositories: ioc-scale-cfn-svc", auth)
         self.assertIn("make test", workflow)
         self.assertIn("make proto-lint", workflow)
         self.assertIn("make proto-generate", workflow)
@@ -79,7 +80,7 @@ class CIWorkflowTest(unittest.TestCase):
             self.assertIn("push: false", step)
             self.assertIn("secrets: github_token=${{ steps.cfn-token.outputs.token }}", step)
         self.assertIn("if: github.event_name == 'push' && github.ref == 'refs/heads/main'", publish)
-        self.assertIn("needs: [lint, test, proto, wasm, docker-build, integration]", publish)
+        self.assertIn("needs: [tooling, lint, test, proto, wasm, frontend, helm, platform-validation, docker-build, integration]", publish)
         self.assertNotIn("if: always()", publish)
         release = publish.split("- name: Publish SHADi authorization image", 1)[1]
         self.assertIn("file: deployments/docker/Dockerfile.ioc-shadi-verifier", release)
@@ -109,7 +110,7 @@ class CIWorkflowTest(unittest.TestCase):
 
         self.assertIn("HELM_CHART_REGISTRY: oci://ghcr.io/cisco-eti/charts", workflow)
         self.assertIn("azure/setup-helm@v4", publish)
-        self.assertIn("python3 scripts/prepare_helm_release.py", publish)
+        self.assertIn("python3 scripts/deploy/prepare_helm_release.py", publish)
         self.assertIn("chart_base_version", publish)
         self.assertIn("--tag \"${{ steps.metadata.outputs.image_tag }}\"", publish)
         self.assertIn("--chart-version \"${{ steps.metadata.outputs.chart_version }}\"", publish)
@@ -119,7 +120,7 @@ class CIWorkflowTest(unittest.TestCase):
         self.assertIn("helm lint \"$chart_dir\"", publish)
         self.assertIn("helm package \"$chart_dir\" --destination \"$RUNNER_TEMP\"", publish)
         self.assertIn("helm push \"$package\" \"${HELM_CHART_REGISTRY}\"", publish)
-        self.assertNotIn("latest", publish.split("- name: Package and publish Helm chart", 1)[1])
+        self.assertNotIn(":latest", publish.split("- name: Package and publish Helm chart", 1)[1])
 
 
     def test_required_integration_and_real_cf_have_separate_gates(self):
@@ -143,7 +144,7 @@ class CIWorkflowTest(unittest.TestCase):
     def test_required_test_evidence_rejects_skips_missing_and_failures(self):
         import importlib.util
         root = Path(__file__).parents[1]
-        spec = importlib.util.spec_from_file_location("run_integration", root / "scripts/run_integration.py")
+        spec = importlib.util.spec_from_file_location("run_integration", root / "scripts/integration/run_integration.py")
         runner = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(runner)
         runner.require_pass([{"Test": "Required", "Action": "pass"}], "Required")
@@ -166,7 +167,7 @@ class CIWorkflowTest(unittest.TestCase):
         from unittest.mock import patch
 
         root = Path(__file__).parents[1]
-        spec = importlib.util.spec_from_file_location("run_integration", root / "scripts/run_integration.py")
+        spec = importlib.util.spec_from_file_location("run_integration", root / "scripts/integration/run_integration.py")
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         with tempfile.TemporaryDirectory() as directory:
@@ -185,7 +186,7 @@ class CIWorkflowTest(unittest.TestCase):
     def test_retired_relay_does_not_remain_a_build_or_test_dependency(self):
         root = Path(__file__).parents[1]
         makefile = (root / "Makefile").read_text()
-        runner = (root / "scripts/run_integration.py").read_text()
+        runner = (root / "scripts/integration/run_integration.py").read_text()
         self.assertNotIn("Dockerfile.ioc-agentbridge", makefile)
         self.assertNotIn("internal/agentbridge", runner)
         self.assertFalse((root / "backend/cmd/ioc-agentbridge/main.go").exists())

@@ -42,7 +42,7 @@ const scenarios = [
     description: 'Stop CF, then replay the safe operation.',
     destination: 'acme/prod/remediation',
     button: 'Test fail-closed',
-    command: 'make demo-sre-cf-stop',
+    command: 'make demo name=sre action=cf-stop',
     icon: CloudOff,
   },
   {

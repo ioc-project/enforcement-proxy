@@ -72,11 +72,11 @@ class KubernetesChartTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("MINIKUBE_PROFILE=minikube", result.stdout)
         self.assertIn("KUBERNETES_NAMESPACE=ioc-enforcement", result.stdout)
-        self.assertIn("scripts/minikube-enforcement-proxy.sh deploy", result.stdout)
+        self.assertIn("scripts/deploy/minikube-enforcement-proxy.sh deploy", result.stdout)
 
     def test_minikube_script_rejects_deploy_without_values(self):
         result = subprocess.run(
-            ["bash", str(ROOT / "scripts/minikube-enforcement-proxy.sh"), "deploy"],
+            ["bash", str(ROOT / "scripts/deploy/minikube-enforcement-proxy.sh"), "deploy"],
             cwd=ROOT, text=True, capture_output=True, env={},
         )
         self.assertEqual(result.returncode, 2)

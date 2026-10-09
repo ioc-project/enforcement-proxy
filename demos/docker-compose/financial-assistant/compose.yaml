@@ -1,4 +1,4 @@
-# Combined with demos/shared/shadi-host/compose.yaml. No middle SLIM node.
+# Combined with demos/shared/compose/compose.shadi.yaml. No middle SLIM node.
 services:
   demo-credentials:
     environment:

@@ -1,35 +1,47 @@
 # scripts/
 
-Implemented developer, documentation and runtime helpers.
+Developer, documentation and runtime helpers, grouped by responsibility. Run commands
+from the repository root; the Make targets remain the main entry points.
 
 | Helper | Purpose |
 |---|---|
-| `proto-generate.sh` | Generate proxy-owned audit stubs through the pinned Buf container |
-| `run-enforcement-proxy-runtime.sh` | Select one Envoy or AgentBridge Compose flavor with shared audit services and external CF |
-| `envoy_composition_e2e.py` | Exercise an already provisioned runtime/CF fixture; no service provisioning |
-| `generate_docs.py` | Reproduce Beads/ADR views; `--check` detects stale output |
-| `check_docs_beads_consistency.py` | Export shape, generated views, local links/anchors and TOME headings |
-| `install-beads-hooks.sh` | Check database/export agreement before installing the shared hook chain |
-| `beads_github_sync.py` | Curated Beads-to-GitHub issue synchronization |
-| `publish_docs_to_confluence.py` | Render/publish repository Markdown; use offline dry-run to preview |
-| `prepare_helm_release.py` | Stage a chart copy with immutable GHCR image defaults and a unique OCI chart version |
+| [docs/](docs/) | Generate/check Beads and ADR views; publish Markdown to Confluence |
+| [beads/](beads/) | Install the shared hook chain and synchronize curated GitHub issues |
+| [demos/demo.sh](demos/demo.sh) | Dispatch demo commands and select adapters |
+| [runtime/](runtime/) | Launch the enforcement runtime with shared audit services and external CF |
+| [deploy/](deploy/) | Minikube qualification commands and Helm release staging |
+| [proto/](proto/) | Generate proxy-owned audit stubs through pinned tooling containers |
+| [integration/](integration/) | Provision disposable integration fixtures and exercise Envoy/SHADi gates |
+
+Tests for these helpers live in [`tests/`](../tests/), including
+`test_dev_commands.py` and `test_demo_compose.py`.
+
+## Demo launcher
+
+`make demo name=financial-assistant adapter=shadi infra=docker action=up`
+dispatches through `demos/demo.sh`. Use `make demo-help` for available actions,
+or read the [demo launcher guide](../demos/README.md).
+The script validates supported combinations and provides `doctor`, `status`,
+bounded `logs`, readiness waits and `build=false` image reuse. Kubernetes demo
+execution is not implemented; unsupported combinations fail rather than fall back.
 
 ## Runtime flavor selection
 
 The AgentBridge runtime profile runs the mTLS authorization API, not a SLIM relay.
-Trusted hosts are provisioned separately. For a full local setup use `make demo-financial-up`
+Trusted hosts are provisioned separately. For a full local setup use `make demo name=financial-assistant action=up`
 with `ADAPTER=shadi` (default), or `ADAPTER=envoy` for the same Financial Assistant
 over HTTP A2A through Envoy. Re-running `up` switches Financial workloads without
 deleting shared audit history; repeat the selection for `request`/`verify`.
 See the [Financial demo commands](../demos/docker-compose/financial-assistant/README.md).
-`RUNTIME_FLAVOR=envoy` continues to use the existing filter and Wasm path.
+`adapter=envoy` continues to use the existing filter and Wasm path.
 
-Set `RUNTIME_FLAVOR=agentbridge` or `RUNTIME_FLAVOR=envoy` in `integration.env` or the shell when running
-`make enforcement-proxy-runtime-up` or `make enforcement-proxy-runtime-config`.
-The shell takes precedence over the file. The launcher requires a sidecar route specification only for Envoy. It refuses
+Use `make dev adapter=shadi|envoy action=up|doctor|config|build|status|logs|down`.
+Defaults match demos: SHADi, Docker, `up`, `build=true`; use `build=false` for existing images.
+The launcher requires a sidecar route specification only for Envoy. It refuses
 mixed existing adapter containers in this project; use
-`make enforcement-proxy-runtime-down` before switching. Down includes both profiles
-and retains data volumes by default. See the [deployment guide](../deployments/README.md#enforcement-runtime-compose-opt-in).
+`make dev action=down` before switching. Down includes both profiles
+and retains data volumes. `doctor` performs read-only prerequisite checks, not live CF validation.
+See the [deployment guide](../deployments/README.md#enforcement-runtime-compose-opt-in).
 
 ## Envoy composition E2E
 
@@ -80,7 +92,7 @@ receiver authorization, universal containment, or governed LLM/MCP traffic.
 
 ```sh
 bd export -o .beads/issues.jsonl
-python3 scripts/generate_docs.py
+python3 scripts/docs/generate_docs.py
 make docs-beads-check
 ```
 
@@ -88,9 +100,6 @@ Only export after local Dolt/export reconciliation. Normal sync uses `bd dolt pu
 active authorization policy. Never overwrite an export containing records absent from local Dolt.
 The generator reads the export, not the database, and makes no network calls or issue mutations.
 Generated pages are snapshots; pending remote sync means other checkouts may still differ.
-
-The repository does not currently ship the legacy Minikube helper collection. See the actual
-[deployment guide](../deployments/README.md), not inferred legacy commands.
 
 ## Reproducible integration gates
 
@@ -113,7 +122,7 @@ Tests run with `-count=1`; missing, skipped or failed required tests fail the ga
   contract fixture, real controller/journal/PostgreSQL and composed filters; see its
   runner output and the deployment guide for the measured acceptance boundary.
 
-For a focused run use `python3 scripts/run_integration.py postgres` or `envoy`.
+For a focused run use `python3 scripts/integration/run_integration.py postgres` or `envoy`.
 Envoy requires the image built by `make integration-images` (override:
 `ENVOY_PEER_BINDING_IMAGE`). Use `make shadi-integration` for the sender gate.
 
@@ -142,7 +151,7 @@ commands and ADR 0035 qualification checklist. Kubernetes qualification requires
 production CE profile. The Compose fixture tooling above remains useful for adapter regression,
 but its output must not be presented as Kubernetes or production CF/CE qualification.
 
-[`minikube-enforcement-proxy.sh`](minikube-enforcement-proxy.sh) provides `build`, `load`, `deploy`,
+[`deploy/minikube-enforcement-proxy.sh`](deploy/minikube-enforcement-proxy.sh) provides `build`, `load`, `deploy`,
 `wait` and `run` commands for the explicit chart. `run` performs the full local sequence and is
 exposed as `make minikube-run`. It requires a deployment values file plus pre-created referenced
 Secrets and never installs credentials or a CF fixture.

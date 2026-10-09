@@ -7,8 +7,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from scripts import generate_docs
-from scripts import check_docs_beads_consistency as check
+from scripts.docs import generate_docs
+from scripts.docs import check_docs_beads_consistency as check
 
 
 class DocumentationTests(unittest.TestCase):
@@ -18,8 +18,8 @@ class DocumentationTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         (self.root / ".beads").mkdir()
         (self.root / "docs/decisions").mkdir(parents=True)
-        (self.root / "scripts").mkdir()
-        shutil.copy(generate_docs.__file__, self.root / "scripts/generate_docs.py")
+        (self.root / "scripts/docs").mkdir(parents=True)
+        shutil.copy(generate_docs.__file__, self.root / "scripts/docs/generate_docs.py")
         (self.root / "docs/decisions/0001-test.md").write_text(
             "# 0001 — Test\n\n**Status:** Proposed — 2026-09-17.\n\n"
             "## Context\n\nPreviously Accepted alternatives remain historical.\n")
@@ -37,7 +37,7 @@ class DocumentationTests(unittest.TestCase):
             "".join(json.dumps(x) + "\n" for x in self.rows))
 
     def run_generator(self, *args):
-        return subprocess.run([sys.executable, str(self.root / "scripts/generate_docs.py"), *args],
+        return subprocess.run([sys.executable, str(self.root / "scripts/docs/generate_docs.py"), *args],
                               text=True, capture_output=True)
 
     def test_proposal_is_not_promoted_by_historical_accepted_text(self):

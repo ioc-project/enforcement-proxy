@@ -5,6 +5,47 @@ Everything needed to deploy the enforcement proxy stack to a cluster.
 > **Status:** the reproducible backend builder and opt-in local enforcement runtime Compose are present.
 > An explicit Kubernetes/Envoy Helm chart is available; see the acceptance and adoption boundaries below.
 
+## Build and release entry points
+
+`make help` lists the local entry points. `make check` runs Go formatting/vet,
+the backend build/tests, the complete Python helper suite and documentation checks.
+Use `make frontend-build frontend-test`, `make demo-test` and `make helm-lint`
+for their separate application/deployment gates. On macOS, Unix-socket tests can
+exceed the kernel path limit under a long temporary directory; use
+`TMPDIR=/private/tmp make demo-unit-test` if that happens.
+
+Controller and sidecar each have one canonical Dockerfile:
+`Dockerfile.enforcement-proxy-runtime-controller` and
+`Dockerfile.enforcement-proxy-runtime-sidecar` in `docker/`.
+`make docker-build-backend` and `make sidecar-build` use those same files as
+Compose and CI. The removed SSH variants are recoverable from Git history.
+Private module builds require `GITHUB_TOKEN` as a BuildKit secret, never a
+build argument. Go lockfiles are copied before sources. Downloaded modules
+are cached in layers, while compilation uses a separate cache mount.
+`GO_VERSION` defaults to 1.25.9; image tags can be overridden
+with `CONTROLLER_IMAGE`, `SIDECAR_IMAGE`, `FRONTEND_IMAGE` and `SHADI_VERIFIER_IMAGE`.
+
+The main workflow validates scripts/workflows, backend, generated contracts,
+Rust/SHADi, frontend/browser tests, demo applications, secure Helm rendering and
+the existing disposable integration fixtures. Credential-dependent jobs remain
+disabled for fork PRs; skipped jobs are not executed tests. Real CF smoke remains
+explicit opt-in. No job deploys a cluster or runs production CE qualification.
+
+After all publication dependencies pass on a main push, CI is configured
+to publish controller, sidecar, Wasm installer, SHADi verifier and frontend images
+as a multi-platform manifest for `linux/amd64` and `linux/arm64`, with dated tags,
+full-commit SHA tags and `latest` for convenience. A matrix runs the real Envoy
+ABI/mTLS gate against a matching filter/image on both architectures before publication.
+The published chart references the four images it uses by returned SHA256 digest.
+Its `release.json` also records the SHADi image and source revision. The chart and
+manifest are retained as workflow artifacts; SBOM/provenance attestations are
+requested from BuildKit. This configuration is not proof of a successful remote
+publication. This architecture gate does not qualify real CF/CE or full SHADi containment.
+
+PR updates cancel superseded runs. Main publications are not cancelled by this
+policy. Authentication uses the existing Vault/GitHub App configuration through
+the shared `.github/actions/cfn-token` action; no new external secret is required.
+
 ## Explicit Kubernetes / Envoy
 
 The [Helm chart](helm/ioc-enforcement-proxy/README.md) packages explicit Envoy deployments,
@@ -47,18 +88,32 @@ Compose does not create, configure or simulate CF, MAS identities or Cognition E
 
 | Selection | Services started |
 |---|---|
-| `RUNTIME_FLAVOR=agentbridge` | PostgreSQL, controller, explorer UI, SHADi authorization API (trusted hosts are external) |
-| `RUNTIME_FLAVOR=envoy` | PostgreSQL, controller, explorer UI, Go filter installer, Rust traceparent installer, Envoy, HTTP test upstream |
+| `adapter=shadi` | PostgreSQL, controller, explorer UI, SHADi authorization API (trusted hosts are external) |
+| `adapter=envoy` | PostgreSQL, controller, explorer UI, Go filter installer, Rust traceparent installer, Envoy, HTTP test upstream |
 | Raw Compose without a profile | PostgreSQL, controller and explorer UI only; no enforcement adapter |
 
-Use the launcher/Make targets below. `up` and `config` require **one explicit**
-`RUNTIME_FLAVOR=envoy` or `RUNTIME_FLAVOR=agentbridge` in `integration.env` or the shell.
-An explicitly set shell value takes precedence (an empty value is rejected). Use a literal
-value; the launcher does not evaluate expressions in this setting. The sample selects
-AgentBridge, so after configuring it, `make enforcement-proxy-runtime-up` is sufficient.
-AgentBridge remains the
-lead product flavor; the local launcher deliberately has no implicit selection.
-The profile name is preserved; its implementation is now the sender authorization API.
+Use `make dev adapter=shadi|envoy infra=docker action=... build=true|false`,
+matching the demo launcher. Defaults are `shadi`, `docker`, `up` and `build=true`.
+The Make adapter overrides the old `RUNTIME_FLAVOR` setting; direct script callers can
+still use that literal selector. The internal `agentbridge` Compose profile is preserved;
+its implementation is the SHADi authorization API, not the removed relay.
+Kubernetes development uses the explicit Helm commands, not `infra=k8s` in this launcher.
+
+`action=doctor` checks the Docker daemon, selected Compose configuration, bind sources,
+SHADi configuration/certificate files and external Docker networks without starting services
+or printing configuration secrets. It does not prove CF connectivity or certificate identity.
+`action=up` waits for Compose running/health conditions with a 120-second timeout
+(`RUNTIME_WAIT_TIMEOUT` overrides it). The distroless Go services have no container health
+probe, and Envoy checks configuration validity; this is not an end-to-end readiness test.
+`action=config` is offline but renders environment values, so do not share its output as logs.
+
+```bash
+make dev adapter=shadi action=doctor
+make dev adapter=shadi action=up
+make dev action=status
+make dev action=logs
+make dev action=down
+```
 
 Docker Compose profiles are additive, not mutually exclusive. The launcher ignores
 inherited `COMPOSE_PROFILES` (including dotenv values), disallows extra `up` service
@@ -94,8 +149,8 @@ For AgentBridge, prepare the identity/route configuration directory, API certifi
 and trusted sender hosts, then:
 
 ```bash
-RUNTIME_FLAVOR=agentbridge make enforcement-proxy-runtime-config
-RUNTIME_FLAVOR=agentbridge make enforcement-proxy-runtime-up
+make dev adapter=shadi action=config
+make dev adapter=shadi action=up
 ```
 
 For Envoy, additionally create the route specification using real MAS and agent IDs:
@@ -103,8 +158,8 @@ For Envoy, additionally create the route specification using real MAS and agent 
 ```bash
 cp -f deployments/compose/enforcement-proxy-runtime/sidecar-spec.yaml.sample deployments/compose/enforcement-proxy-runtime/sidecar-spec.yaml
 # Edit the local route specification.
-RUNTIME_FLAVOR=envoy make enforcement-proxy-runtime-config
-RUNTIME_FLAVOR=envoy make enforcement-proxy-runtime-up
+make dev adapter=envoy action=config
+make dev adapter=envoy action=up
 ```
 
 `SIDECAR_SPEC=/absolute/path/to/spec.yaml` overrides the validated and mounted Envoy
@@ -156,7 +211,7 @@ define the deployment prerequisites.
 
 The command uses the configured or already-built `CONTROLLER_IMAGE` and
 `SIDECAR_IMAGE` or `SHADI_VERIFIER_IMAGE` for the selected profile. To build the selected
-images as part of startup, opt in explicitly.
+images as part of startup, use the default `build=true`; use `action=build` to build only.
 The builds consume the exact CF Go-contract version pinned in this repository's
 Go modules; they do not copy or compile a sibling `ioc-scale-cfn-svc` checkout.
 Because that module is private and not served by `proxy.golang.org`, provide a GitHub token as a
@@ -166,12 +221,12 @@ command) with read access to `ioc-scale-cfn-svc`:
 
 ```bash
 # integration.env: GITHUB_TOKEN=<token-with-read-access>
-RUNTIME_FLAVOR=agentbridge RUNTIME_BUILD=1 make enforcement-proxy-runtime-up
+make dev adapter=shadi action=up
 ```
 
-`RUNTIME_BUILD=1` builds the explorer image as well as the selected runtime images. Without it,
-build `ioc-enforcement-proxy-ui:dev` first with `make frontend-image` or set `FRONTEND_IMAGE` to an
-available image. The browser calls the loopback-published controller BFF directly; CORS is enabled
+`build=true` builds the explorer image as well as the selected runtime images. With `build=false`,
+provide existing images through the image settings or build them first. The browser calls the
+loopback-published controller BFF directly; CORS is enabled
 for its read-only routes. The explorer does not receive CF or database credentials.
 
 CI is configured to publish the private controller, SHADi authorization and sidecar
@@ -184,16 +239,16 @@ SIDECAR_IMAGE=ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-sidecar:latest
 SHADI_VERIFIER_IMAGE=ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-shadi-verifier:latest
 ```
 
-Run `make enforcement-proxy-runtime-down` before changing flavors. It selects all
+Run `make dev action=down` before changing flavors. It selects all
 profiles for cleanup, stops the project's shared services and adapter containers,
-and preserves named data volumes by default. External CF/SLIM deployments remain
+and preserves named data volumes; extra volume-deletion arguments are rejected. External CF/SLIM deployments remain
 untouched. No flavor or sidecar specification is required for `down`.
-Use `RUNTIME_FLAVOR=agentbridge make enforcement-proxy-runtime-config` (or `envoy`)
+Use `make dev adapter=shadi action=config` (or `envoy`)
 to inspect the selected graph offline without starting containers.
 
 ```bash
-make enforcement-proxy-runtime-down
-RUNTIME_FLAVOR=agentbridge make enforcement-proxy-runtime-up
+make dev action=down
+make dev adapter=shadi action=up
 ```
 
 The Envoy profile mediates only routes in the local `sidecar-spec.yaml`; every other path bypasses

@@ -3,6 +3,8 @@ import base64
 import copy
 import hashlib
 import json
+import contextlib
+import io
 from pathlib import Path
 import unittest
 from unittest.mock import patch
@@ -10,19 +12,28 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location(
-    "qualify_sender", ROOT / "demos/shared/qualify_sender.py"
+    "qualify_sender", ROOT / "demos/shared/verification/qualify_sender.py"
 )
 qualify = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(qualify)
 
 
 class SenderQualificationTests(unittest.TestCase):
-    def test_noa_endpoint_override_and_explicit_client_precedence(self):
+    def test_retired_noa_ingress_is_rejected_before_dependencies(self):
+        errors = io.StringIO()
+        with patch("sys.argv", ["qualify_sender.py", "noa"]), contextlib.redirect_stderr(errors):
+            with self.assertRaises(SystemExit) as result:
+                qualify.main()
+        self.assertEqual(result.exception.code, 2)
+        self.assertIn("invalid choice: 'noa'", errors.getvalue())
+
+    def test_client_endpoint_override_and_explicit_client_precedence(self):
         with patch.dict(qualify.os.environ, {"NOA_DEMO_BASE_URL": "http://noa:9999"}, clear=True):
-            self.assertEqual(qualify.client_url("noa"), "http://noa:9999")
+            self.assertEqual(qualify.client_url("financial"), "http://127.0.0.1:5173")
             self.assertEqual(qualify.client_url("sre"), "http://127.0.0.1:18090")
             with patch.dict(qualify.os.environ, {"DEMO_CLIENT_URL": "http://override:7777"}):
-                self.assertEqual(qualify.client_url("noa"), "http://override:7777")
+                self.assertEqual(qualify.client_url("financial"), "http://override:7777")
+                self.assertEqual(qualify.client_url("sre"), "http://override:7777")
 
     def test_go_envoy_message_matches_exact_published_bytes(self):
         trace, span = '1'*32, '2'*16

@@ -8,12 +8,12 @@ from pathlib import Path
 
 
 class PrepareHelmReleaseTest(unittest.TestCase):
-    def run_prepare(self, destination: Path, tag: str = "2026-09-22-abcdef0"):
+    def run_prepare(self, destination: Path, tag: str = "2026-09-22-abcdef0", extra=()):
         root = Path(__file__).parents[1]
         return subprocess.run(
             [
                 sys.executable,
-                str(root / "scripts/prepare_helm_release.py"),
+                str(root / "scripts/deploy/prepare_helm_release.py"),
                 "--source",
                 str(root / "deployments/helm/ioc-enforcement-proxy"),
                 "--destination",
@@ -28,6 +28,7 @@ class PrepareHelmReleaseTest(unittest.TestCase):
                 tag,
                 "--chart-version",
                 "0.1.0-20260922.abcdef0",
+                *extra,
             ],
             text=True,
             capture_output=True,
@@ -59,6 +60,46 @@ class PrepareHelmReleaseTest(unittest.TestCase):
 
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("immutable", result.stderr)
+
+    def test_release_pins_all_published_images_and_records_digest_evidence(self):
+        import json
+        with tempfile.TemporaryDirectory() as directory:
+            destination = Path(directory) / "chart"
+            digest = "sha256:" + "a" * 64
+            result = self.run_prepare(destination, extra=(
+                "--frontend-image", "ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-ui",
+                "--controller-digest", digest, "--sidecar-digest", digest,
+                "--wasm-digest", digest, "--frontend-digest", digest,
+                "--shadi-image", "ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-shadi-verifier",
+                "--shadi-digest", digest,
+                "--revision", "b" * 40,
+            ))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            values = (destination / "values.yaml").read_text()
+            self.assertEqual(values.count("@" + digest), 4)
+            evidence = json.loads((destination / "release.json").read_text())
+            self.assertEqual(evidence["revision"], "b" * 40)
+            self.assertEqual(len(evidence["images"]), 5)
+            self.assertEqual(evidence["images"]["frontend"], "ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-ui:2026-09-22-abcdef0@" + digest)
+            source = Path(__file__).parents[1] / "deployments/helm/ioc-enforcement-proxy"
+            render = subprocess.run([
+                "helm", "template", "release", str(destination),
+                "--set", "proxy.cfAddress=cf.example.org:443",
+                "--set-file", f"proxy.envoyConfig={source}/examples/envoy.yaml",
+                "--set-file", f"proxy.sidecarSpec={source}/examples/sidecar-spec.yaml",
+                "--set", "frontend.enabled=true",
+                "--set", "frontend.apiBaseUrl=https://bff.example.org",
+            ], text=True, capture_output=True)
+            self.assertEqual(render.returncode, 0, render.stderr)
+            for name in ("controller", "sidecar", "wasm", "frontend"):
+                self.assertIn(evidence["images"][name], render.stdout)
+
+    def test_invalid_digest_leaves_no_partial_chart(self):
+        with tempfile.TemporaryDirectory() as directory:
+            destination = Path(directory) / "chart"
+            result = self.run_prepare(destination, extra=("--controller-digest", "sha256:invalid"))
+            self.assertNotEqual(result.returncode, 0)
+            self.assertFalse(destination.exists())
 
 
 if __name__ == "__main__":

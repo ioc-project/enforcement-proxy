@@ -1,11 +1,11 @@
 # Decisions (ADRs)
 
-<!-- kind: generated · source: numbered ADRs; generator: scripts/generate_docs.py -->
+<!-- kind: generated · source: numbered ADRs; generator: scripts/docs/generate_docs.py -->
 
 ADRs own decisions, not live work status. Accepted does not mean implemented or verified.
 Proposed records do not supersede accepted decisions. Read the record for exact amendment scope.
 Correct factual errors in place with a date; use a new ADR for a changed decision. Keep old IDs.
-Regenerate this index with `python3 scripts/generate_docs.py`.
+Regenerate this index with `python3 scripts/docs/generate_docs.py`.
 
 ## Current reading path
 

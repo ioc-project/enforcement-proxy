@@ -15,6 +15,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   GOPRIVATE: github.com/cisco-eti/*
   GONOSUMDB: github.com/cisco-eti/*
@@ -23,13 +27,30 @@ env:
   SIDECAR_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-sidecar
   WASM_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-wasm
   SHADI_VERIFIER_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-shadi-verifier
+  FRONTEND_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-ui
   HELM_CHART_REGISTRY: oci://ghcr.io/cisco-eti/charts
 
 jobs:
+  tooling:
+    name: Workflow and script checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.9'
+          cache: false
+      - name: Validate GitHub workflows
+        run: |
+          GOBIN="$RUNNER_TEMP/bin" go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+          "$RUNNER_TEMP/bin/actionlint" -shellcheck='' .github/workflows/*.yml
+          find scripts -name '*.sh' -exec bash -n {} \;
   lint:
     name: Go lint
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     env:
       GIT_CONFIG_GLOBAL: /tmp/cfn-gitconfig
     steps:
@@ -39,38 +60,22 @@ jobs:
           go-version: '1.25.9'
           cache-dependency-path: |
             backend/go.sum
-      - name: Import GitHub App credentials from Vault
-        uses: hashicorp/vault-action@4c06c5ccf5c0761b6029f56cfb1dcf5565918a3b # v3.4.0
-        with:
-          url: ${{ vars.KEEPER_URL }}
-          method: approle
-          roleId: ${{ secrets.VAULT_APPROLE_ROLE_ID }}
-          secretId: ${{ secrets.VAULT_APPROLE_SECRET_ID }}
-          namespace: ${{ vars.VAULT_NAMESPACE }}
-          secrets: |
-            ${{ vars.VAULT_SECRET_PATH }} GITHUB_APP_ID | GITHUB_APP_ID ;
-            ${{ vars.VAULT_SECRET_PATH }} GITHUB_APP_PRIVATE_KEY | GITHUB_APP_PRIVATE_KEY
-
       - name: Generate CFN module token
         id: cfn-token
-        uses: actions/create-github-app-token@v1
+        uses: ./.github/actions/cfn-token
         with:
-          app-id: ${{ env.GITHUB_APP_ID }}
-          private-key: ${{ env.GITHUB_APP_PRIVATE_KEY }}
-          owner: cisco-eti
-          repositories: ioc-scale-cfn-svc
+          vault-url: ${{ vars.KEEPER_URL }}
+          vault-namespace: ${{ vars.VAULT_NAMESPACE }}
+          vault-secret-path: ${{ vars.VAULT_SECRET_PATH }}
+          role-id: ${{ secrets.VAULT_APPROLE_ROLE_ID }}
+          secret-id: ${{ secrets.VAULT_APPROLE_SECRET_ID }}
       - name: Authenticate Git for the private CFN module
         env:
           CFN_TOKEN: ${{ steps.cfn-token.outputs.token }}
         run: |
           git config --global url."https://x-access-token:${CFN_TOKEN}@github.com/".insteadOf "https://github.com/"
-      - name: Check formatting
-        run: |
-          unformatted="$(find backend -name '*.go' -type f -print0 | xargs -0 gofmt -l -s)"
-          test -z "$unformatted" || { printf '%s\n' "$unformatted"; exit 1; }
-      - name: Run go vet
-        run: |
-          (cd backend && go vet ./...)
+      - name: Run local lint and build gates
+        run: make lint build
       - name: Remove CFN module credentials
         if: always()
         run: rm -f "$GIT_CONFIG_GLOBAL"
@@ -79,35 +84,28 @@ jobs:
     name: Go test
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     env:
       GIT_CONFIG_GLOBAL: /tmp/cfn-gitconfig
     steps:
       - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.16.3
       - uses: actions/setup-go@v5
         with:
           go-version: '1.25.9'
           cache-dependency-path: |
             backend/go.sum
-      - name: Import GitHub App credentials from Vault
-        uses: hashicorp/vault-action@4c06c5ccf5c0761b6029f56cfb1dcf5565918a3b # v3.4.0
-        with:
-          url: ${{ vars.KEEPER_URL }}
-          method: approle
-          roleId: ${{ secrets.VAULT_APPROLE_ROLE_ID }}
-          secretId: ${{ secrets.VAULT_APPROLE_SECRET_ID }}
-          namespace: ${{ vars.VAULT_NAMESPACE }}
-          secrets: |
-            ${{ vars.VAULT_SECRET_PATH }} GITHUB_APP_ID | GITHUB_APP_ID ;
-            ${{ vars.VAULT_SECRET_PATH }} GITHUB_APP_PRIVATE_KEY | GITHUB_APP_PRIVATE_KEY
-
       - name: Generate CFN module token
         id: cfn-token
-        uses: actions/create-github-app-token@v1
+        uses: ./.github/actions/cfn-token
         with:
-          app-id: ${{ env.GITHUB_APP_ID }}
-          private-key: ${{ env.GITHUB_APP_PRIVATE_KEY }}
-          owner: cisco-eti
-          repositories: ioc-scale-cfn-svc
+          vault-url: ${{ vars.KEEPER_URL }}
+          vault-namespace: ${{ vars.VAULT_NAMESPACE }}
+          vault-secret-path: ${{ vars.VAULT_SECRET_PATH }}
+          role-id: ${{ secrets.VAULT_APPROLE_ROLE_ID }}
+          secret-id: ${{ secrets.VAULT_APPROLE_SECRET_ID }}
       - name: Authenticate Git for the private CFN module
         env:
           CFN_TOKEN: ${{ steps.cfn-token.outputs.token }}
@@ -115,8 +113,6 @@ jobs:
           git config --global url."https://x-access-token:${CFN_TOKEN}@github.com/".insteadOf "https://github.com/"
       - name: Run tests
         run: make test
-      - name: Test Financial HTTP A2A runtime
-        run: make demo-financial-http-test
       - name: Remove CFN module credentials
         if: always()
         run: rm -f "$GIT_CONFIG_GLOBAL"
@@ -124,6 +120,7 @@ jobs:
   proto:
     name: Proto checks
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - name: Build Buf toolchain
@@ -139,6 +136,7 @@ jobs:
   wasm:
     name: Rust/Wasm test
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - name: Install Rust toolchain
@@ -154,32 +152,26 @@ jobs:
     name: Container build
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
-      - name: Import GitHub App credentials from Vault
-        uses: hashicorp/vault-action@4c06c5ccf5c0761b6029f56cfb1dcf5565918a3b # v3.4.0
-        with:
-          url: ${{ vars.KEEPER_URL }}
-          method: approle
-          roleId: ${{ secrets.VAULT_APPROLE_ROLE_ID }}
-          secretId: ${{ secrets.VAULT_APPROLE_SECRET_ID }}
-          namespace: ${{ vars.VAULT_NAMESPACE }}
-          secrets: |
-            ${{ vars.VAULT_SECRET_PATH }} GITHUB_APP_ID | GITHUB_APP_ID ;
-            ${{ vars.VAULT_SECRET_PATH }} GITHUB_APP_PRIVATE_KEY | GITHUB_APP_PRIVATE_KEY
-
       - name: Generate CFN module token
         id: cfn-token
-        uses: actions/create-github-app-token@v1
+        uses: ./.github/actions/cfn-token
         with:
-          app-id: ${{ env.GITHUB_APP_ID }}
-          private-key: ${{ env.GITHUB_APP_PRIVATE_KEY }}
-          owner: cisco-eti
-          repositories: ioc-scale-cfn-svc
+          vault-url: ${{ vars.KEEPER_URL }}
+          vault-namespace: ${{ vars.VAULT_NAMESPACE }}
+          vault-secret-path: ${{ vars.VAULT_SECRET_PATH }}
+          role-id: ${{ secrets.VAULT_APPROLE_ROLE_ID }}
+          secret-id: ${{ secrets.VAULT_APPROLE_SECRET_ID }}
       - name: Build controller image
         uses: docker/build-push-action@v6
         with:
+          platforms: linux/amd64,linux/arm64
+          provenance: true
+          sbom: true
           context: .
           file: deployments/docker/Dockerfile.enforcement-proxy-runtime-controller
           push: false
@@ -190,6 +182,9 @@ jobs:
       - name: Build sidecar image
         uses: docker/build-push-action@v6
         with:
+          platforms: linux/amd64,linux/arm64
+          provenance: true
+          sbom: true
           context: .
           file: deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar
           push: false
@@ -200,6 +195,9 @@ jobs:
       - name: Build Wasm installer image
         uses: docker/build-push-action@v6
         with:
+          platforms: linux/amd64,linux/arm64
+          provenance: true
+          sbom: true
           context: .
           file: deployments/docker/Dockerfile.traceparent-wasm
           push: false
@@ -210,6 +208,9 @@ jobs:
       - name: Test SHADi authorization image
         uses: docker/build-push-action@v6
         with:
+          platforms: linux/amd64,linux/arm64
+          provenance: true
+          sbom: true
           context: .
           file: deployments/docker/Dockerfile.ioc-shadi-verifier
           target: test
@@ -220,6 +221,9 @@ jobs:
       - name: Build SHADi authorization image
         uses: docker/build-push-action@v6
         with:
+          platforms: linux/amd64,linux/arm64
+          provenance: true
+          sbom: true
           context: .
           file: deployments/docker/Dockerfile.ioc-shadi-verifier
           target: runtime
@@ -228,6 +232,135 @@ jobs:
           secrets: github_token=${{ steps.cfn-token.outputs.token }}
           cache-from: type=gha,scope=shadi-verifier
           cache-to: type=gha,mode=max,scope=shadi-verifier
+
+      - name: Build frontend image
+        uses: docker/build-push-action@v6
+        with:
+          platforms: linux/amd64,linux/arm64
+          provenance: true
+          sbom: true
+          context: frontend
+          file: deployments/docker/Dockerfile.enforcement-proxy-frontend
+          push: false
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
+
+  frontend:
+    name: Frontend and demo applications
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GIT_CONFIG_GLOBAL: /tmp/cfn-frontend-gitconfig
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate CFN module token
+        id: cfn-token
+        uses: ./.github/actions/cfn-token
+        with:
+          vault-url: ${{ vars.KEEPER_URL }}
+          vault-namespace: ${{ vars.VAULT_NAMESPACE }}
+          vault-secret-path: ${{ vars.VAULT_SECRET_PATH }}
+          role-id: ${{ secrets.VAULT_APPROLE_ROLE_ID }}
+          secret-id: ${{ secrets.VAULT_APPROLE_SECRET_ID }}
+      - name: Authenticate private demo fixture module
+        env:
+          CFN_TOKEN: ${{ steps.cfn-token.outputs.token }}
+        run: git config --global url."https://x-access-token:${CFN_TOKEN}@github.com/".insteadOf "https://github.com/"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.9'
+          cache-dependency-path: |
+            demos/**/go.sum
+      - name: Install frontend dependencies
+        run: corepack enable && cd frontend && yarn install --immutable
+      - name: Install Chromium
+        run: cd frontend && yarn playwright install --with-deps chromium
+      - name: Check frontend
+        run: make frontend-build frontend-test
+      - name: Install demo UI dependencies
+        run: |
+          for demo_ui in demos/docker-compose/agentbridge-sre/ui demos/docker-compose/noa/ui demos/docker-compose/financial-assistant/app/chat-ui; do
+            (cd "$demo_ui" && npm ci)
+          done
+      - name: Test demo applications
+        run: make demo-test
+      - name: Upload browser evidence
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-results
+          path: frontend/test-results/
+          if-no-files-found: warn
+      - name: Remove CFN module credentials
+        if: always()
+        run: rm -f "$GIT_CONFIG_GLOBAL"
+
+  platform-validation:
+    name: Envoy ABI (${{ matrix.platform }})
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [linux/amd64, linux/arm64]
+    env:
+      GIT_CONFIG_GLOBAL: /tmp/cfn-platform-gitconfig
+      DOCKER_DEFAULT_PLATFORM: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.9'
+          cache-dependency-path: backend/go.sum
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - name: Generate CFN module token
+        id: cfn-token
+        uses: ./.github/actions/cfn-token
+        with:
+          vault-url: ${{ vars.KEEPER_URL }}
+          vault-namespace: ${{ vars.VAULT_NAMESPACE }}
+          vault-secret-path: ${{ vars.VAULT_SECRET_PATH }}
+          role-id: ${{ secrets.VAULT_APPROLE_ROLE_ID }}
+          secret-id: ${{ secrets.VAULT_APPROLE_SECRET_ID }}
+      - name: Authenticate private Go module
+        env:
+          CFN_TOKEN: ${{ steps.cfn-token.outputs.token }}
+        run: git config --global url."https://x-access-token:${CFN_TOKEN}@github.com/".insteadOf "https://github.com/"
+      - name: Load platform-specific filter
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar
+          platforms: ${{ matrix.platform }}
+          load: true
+          tags: ioc-platform-sidecar:validation
+          secrets: github_token=${{ steps.cfn-token.outputs.token }}
+          cache-from: type=gha,scope=sidecar
+      - name: Verify real Envoy ABI and mTLS peer binding
+        env:
+          ENVOY_PEER_BINDING_IMAGE: ioc-platform-sidecar:validation
+        run: cd backend && go test -run '^TestEnvoyPeerBindingIntegration$' -v -count=1 -timeout=180s ./cmd/ioc-sidecar-core
+      - name: Remove CFN module credentials
+        if: always()
+        run: rm -f "$GIT_CONFIG_GLOBAL"
+
+  helm:
+    name: Helm deployment checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.16.3
+      - name: Validate secure chart and rendering
+        run: make helm-lint helm-template
 
   integration:
     name: PostgreSQL, Envoy and SHADi integration
@@ -242,26 +375,15 @@ jobs:
         with:
           go-version: '1.25.9'
           cache-dependency-path: backend/go.sum
-      - name: Import GitHub App credentials from Vault
-        uses: hashicorp/vault-action@4c06c5ccf5c0761b6029f56cfb1dcf5565918a3b # v3.4.0
-        with:
-          url: ${{ vars.KEEPER_URL }}
-          method: approle
-          roleId: ${{ secrets.VAULT_APPROLE_ROLE_ID }}
-          secretId: ${{ secrets.VAULT_APPROLE_SECRET_ID }}
-          namespace: ${{ vars.VAULT_NAMESPACE }}
-          secrets: |
-            ${{ vars.VAULT_SECRET_PATH }} GITHUB_APP_ID | GITHUB_APP_ID ;
-            ${{ vars.VAULT_SECRET_PATH }} GITHUB_APP_PRIVATE_KEY | GITHUB_APP_PRIVATE_KEY
-
       - name: Generate CFN module token
         id: cfn-token
-        uses: actions/create-github-app-token@v1
+        uses: ./.github/actions/cfn-token
         with:
-          app-id: ${{ env.GITHUB_APP_ID }}
-          private-key: ${{ env.GITHUB_APP_PRIVATE_KEY }}
-          owner: cisco-eti
-          repositories: ioc-scale-cfn-svc
+          vault-url: ${{ vars.KEEPER_URL }}
+          vault-namespace: ${{ vars.VAULT_NAMESPACE }}
+          vault-secret-path: ${{ vars.VAULT_SECRET_PATH }}
+          role-id: ${{ secrets.VAULT_APPROLE_ROLE_ID }}
+          secret-id: ${{ secrets.VAULT_APPROLE_SECRET_ID }}
       - name: Authenticate private Go module
         env:
           CFN_TOKEN: ${{ steps.cfn-token.outputs.token }}
@@ -305,26 +427,15 @@ jobs:
         with:
           go-version: '1.25.9'
           cache-dependency-path: backend/go.sum
-      - name: Import GitHub App credentials from Vault
-        uses: hashicorp/vault-action@4c06c5ccf5c0761b6029f56cfb1dcf5565918a3b # v3.4.0
-        with:
-          url: ${{ vars.KEEPER_URL }}
-          method: approle
-          roleId: ${{ secrets.VAULT_APPROLE_ROLE_ID }}
-          secretId: ${{ secrets.VAULT_APPROLE_SECRET_ID }}
-          namespace: ${{ vars.VAULT_NAMESPACE }}
-          secrets: |
-            ${{ vars.VAULT_SECRET_PATH }} GITHUB_APP_ID | GITHUB_APP_ID ;
-            ${{ vars.VAULT_SECRET_PATH }} GITHUB_APP_PRIVATE_KEY | GITHUB_APP_PRIVATE_KEY
-
       - name: Generate CFN module token
         id: cfn-token
-        uses: actions/create-github-app-token@v1
+        uses: ./.github/actions/cfn-token
         with:
-          app-id: ${{ env.GITHUB_APP_ID }}
-          private-key: ${{ env.GITHUB_APP_PRIVATE_KEY }}
-          owner: cisco-eti
-          repositories: ioc-scale-cfn-svc
+          vault-url: ${{ vars.KEEPER_URL }}
+          vault-namespace: ${{ vars.VAULT_NAMESPACE }}
+          vault-secret-path: ${{ vars.VAULT_SECRET_PATH }}
+          role-id: ${{ secrets.VAULT_APPROLE_ROLE_ID }}
+          secret-id: ${{ secrets.VAULT_APPROLE_SECRET_ID }}
       - name: Authenticate private Go module
         env:
           CFN_TOKEN: ${{ steps.cfn-token.outputs.token }}
@@ -345,37 +456,28 @@ jobs:
   publish:
     name: Publish GHCR images and Helm chart
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [lint, test, proto, wasm, docker-build, integration]
+    needs: [tooling, lint, test, proto, wasm, frontend, helm, platform-validation, docker-build, integration]
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     permissions:
       contents: read
       packages: write
     steps:
       - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - uses: azure/setup-helm@v4
         with:
           version: v3.16.3
-      - name: Import GitHub App credentials from Vault
-        uses: hashicorp/vault-action@4c06c5ccf5c0761b6029f56cfb1dcf5565918a3b # v3.4.0
-        with:
-          url: ${{ vars.KEEPER_URL }}
-          method: approle
-          roleId: ${{ secrets.VAULT_APPROLE_ROLE_ID }}
-          secretId: ${{ secrets.VAULT_APPROLE_SECRET_ID }}
-          namespace: ${{ vars.VAULT_NAMESPACE }}
-          secrets: |
-            ${{ vars.VAULT_SECRET_PATH }} GITHUB_APP_ID | GITHUB_APP_ID ;
-            ${{ vars.VAULT_SECRET_PATH }} GITHUB_APP_PRIVATE_KEY | GITHUB_APP_PRIVATE_KEY
-
       - name: Generate CFN module token
         id: cfn-token
-        uses: actions/create-github-app-token@v1
+        uses: ./.github/actions/cfn-token
         with:
-          app-id: ${{ env.GITHUB_APP_ID }}
-          private-key: ${{ env.GITHUB_APP_PRIVATE_KEY }}
-          owner: cisco-eti
-          repositories: ioc-scale-cfn-svc
+          vault-url: ${{ vars.KEEPER_URL }}
+          vault-namespace: ${{ vars.VAULT_NAMESPACE }}
+          vault-secret-path: ${{ vars.VAULT_SECRET_PATH }}
+          role-id: ${{ secrets.VAULT_APPROLE_ROLE_ID }}
+          secret-id: ${{ secrets.VAULT_APPROLE_SECRET_ID }}
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@v3
         with:
@@ -386,17 +488,23 @@ jobs:
         id: metadata
         run: |
           echo "image_tag=$(date -u +'%Y-%m-%d')-${GITHUB_SHA:0:7}" >> "$GITHUB_OUTPUT"
+          echo "sha_tag=sha-${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
           chart_base_version="$(awk '$1 == "version:" { print $2; exit }' deployments/helm/ioc-enforcement-proxy/Chart.yaml)"
           test -n "$chart_base_version"
           echo "chart_version=${chart_base_version}-$(date -u +'%Y%m%d').${GITHUB_SHA:0:7}" >> "$GITHUB_OUTPUT"
       - name: Publish controller image
+        id: controller
         uses: docker/build-push-action@v6
         with:
+          platforms: linux/amd64,linux/arm64
+          provenance: true
+          sbom: true
           context: .
           file: deployments/docker/Dockerfile.enforcement-proxy-runtime-controller
           push: true
           tags: |
             ${{ env.CONTROLLER_IMAGE }}:${{ steps.metadata.outputs.image_tag }}
+            ${{ env.CONTROLLER_IMAGE }}:${{ steps.metadata.outputs.sha_tag }}
             ${{ env.CONTROLLER_IMAGE }}:latest
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
@@ -405,13 +513,18 @@ jobs:
           cache-from: type=gha,scope=controller
           cache-to: type=gha,mode=max,scope=controller
       - name: Publish sidecar image
+        id: sidecar
         uses: docker/build-push-action@v6
         with:
+          platforms: linux/amd64,linux/arm64
+          provenance: true
+          sbom: true
           context: .
           file: deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar
           push: true
           tags: |
             ${{ env.SIDECAR_IMAGE }}:${{ steps.metadata.outputs.image_tag }}
+            ${{ env.SIDECAR_IMAGE }}:${{ steps.metadata.outputs.sha_tag }}
             ${{ env.SIDECAR_IMAGE }}:latest
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
@@ -420,13 +533,18 @@ jobs:
           cache-from: type=gha,scope=sidecar
           cache-to: type=gha,mode=max,scope=sidecar
       - name: Publish Wasm installer image
+        id: wasm
         uses: docker/build-push-action@v6
         with:
+          platforms: linux/amd64,linux/arm64
+          provenance: true
+          sbom: true
           context: .
           file: deployments/docker/Dockerfile.traceparent-wasm
           push: true
           tags: |
             ${{ env.WASM_IMAGE }}:${{ steps.metadata.outputs.image_tag }}
+            ${{ env.WASM_IMAGE }}:${{ steps.metadata.outputs.sha_tag }}
             ${{ env.WASM_IMAGE }}:latest
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
@@ -434,14 +552,19 @@ jobs:
           cache-from: type=gha,scope=wasm
           cache-to: type=gha,mode=max,scope=wasm
       - name: Publish SHADi authorization image
+        id: shadi
         uses: docker/build-push-action@v6
         with:
+          platforms: linux/amd64,linux/arm64
+          provenance: true
+          sbom: true
           context: .
           file: deployments/docker/Dockerfile.ioc-shadi-verifier
           target: runtime
           push: true
           tags: |
             ${{ env.SHADI_VERIFIER_IMAGE }}:${{ steps.metadata.outputs.image_tag }}
+            ${{ env.SHADI_VERIFIER_IMAGE }}:${{ steps.metadata.outputs.sha_tag }}
             ${{ env.SHADI_VERIFIER_IMAGE }}:latest
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
@@ -449,18 +572,53 @@ jobs:
           secrets: github_token=${{ steps.cfn-token.outputs.token }}
           cache-from: type=gha,scope=shadi-verifier
           cache-to: type=gha,mode=max,scope=shadi-verifier
+      - name: Publish frontend image
+        id: frontend
+        uses: docker/build-push-action@v6
+        with:
+          platforms: linux/amd64,linux/arm64
+          provenance: true
+          sbom: true
+          context: frontend
+          file: deployments/docker/Dockerfile.enforcement-proxy-frontend
+          push: true
+          tags: |
+            ${{ env.FRONTEND_IMAGE }}:${{ steps.metadata.outputs.image_tag }}
+            ${{ env.FRONTEND_IMAGE }}:${{ steps.metadata.outputs.sha_tag }}
+            ${{ env.FRONTEND_IMAGE }}:latest
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
       - name: Package and publish Helm chart
         run: |
           chart_dir="$RUNNER_TEMP/ioc-enforcement-proxy"
-          python3 scripts/prepare_helm_release.py \
+          python3 scripts/deploy/prepare_helm_release.py \
             --source deployments/helm/ioc-enforcement-proxy \
             --destination "$chart_dir" \
             --controller-image "${CONTROLLER_IMAGE}" \
             --sidecar-image "${SIDECAR_IMAGE}" \
             --wasm-image "${WASM_IMAGE}" \
+            --frontend-image "${FRONTEND_IMAGE}" \
+            --controller-digest "${{ steps.controller.outputs.digest }}" \
+            --sidecar-digest "${{ steps.sidecar.outputs.digest }}" \
+            --wasm-digest "${{ steps.wasm.outputs.digest }}" \
+            --frontend-digest "${{ steps.frontend.outputs.digest }}" \
+            --shadi-image "${SHADI_VERIFIER_IMAGE}" \
+            --shadi-digest "${{ steps.shadi.outputs.digest }}" \
+            --revision "$GITHUB_SHA" \
             --tag "${{ steps.metadata.outputs.image_tag }}" \
             --chart-version "${{ steps.metadata.outputs.chart_version }}"
           helm lint "$chart_dir"
           helm package "$chart_dir" --destination "$RUNNER_TEMP"
           package="$RUNNER_TEMP/ioc-enforcement-proxy-${{ steps.metadata.outputs.chart_version }}.tgz"
           helm push "$package" "${HELM_CHART_REGISTRY}"
+      - name: Retain release manifest and chart
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/ioc-enforcement-proxy/release.json
+            ${{ runner.temp }}/ioc-enforcement-proxy-*.tgz
+          if-no-files-found: error

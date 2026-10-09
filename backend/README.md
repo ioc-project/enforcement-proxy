@@ -61,6 +61,16 @@ The Linux Envoy ABI uses `make sidecar-build` with the
 `envoy` build tag, cgo and `c-shared`; ordinary Go unit tests do not load the plugin into Envoy.
 See [deployment guide](../deployments/README.md) for local Compose and external CF setup.
 
+For the complete development runtime, use root `make dev adapter=shadi action=doctor`,
+then `make dev adapter=shadi action=up` (or `adapter=envoy`). The selected adapter,
+controller, PostgreSQL and Explorer run in Docker; CF and trusted SHADi hosts remain external.
+Use `action=status|logs|down` to inspect or stop it without deleting volumes, and
+`build=false` to reuse existing images. This is separate from demos and their application stacks.
+For native Go debugging, run `go run ./cmd/ioc-proxy-controller` or
+`go run ./cmd/ioc-shadi-verifier` from `backend/` with the required environment already exported.
+Go does not load `.env` automatically; native DB addresses must point to reachable host ports,
+not Compose DNS names, and verifier mTLS configuration is still required.
+
 Build the authorization API with `make shadi-verifier-image` and validate it with
 `make shadi-verifier-image-test`. Configure `backend/.env.sample` and read the
 [deployment guide](../deployments/README.md).

@@ -1,0 +1,9 @@
+# syntax=docker/dockerfile:1.7
+FROM golang:1.25.9-bookworm AS build
+WORKDIR /src
+COPY demos/shared/hostipc/go.mod ./
+COPY demos/shared/hostipc ./
+RUN CGO_ENABLED=0 go test ./... && CGO_ENABLED=0 go build -trimpath -o /bridge ./cmd/envoy-bridge
+FROM gcr.io/distroless/static-debian12:nonroot
+COPY --from=build /bridge /bridge
+ENTRYPOINT ["/bridge"]
