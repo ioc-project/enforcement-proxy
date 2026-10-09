@@ -81,6 +81,27 @@ message CapturedForm {
   string fabric_origin_attestation = 7;
 }
 
+// A completed sender authorization, not proof that transport or execution ran.
+message AuthorizationContext {
+  string evaluation_id = 1;
+  string message_id = 2;
+  string send_trace_id = 3;
+  string send_span_id = 4;
+  int64 latency_ms = 5;
+}
+
+// What the trusted sender observed after an authorized A2A dispatch.
+// A transport reply does not attest successful remote business execution.
+message ResponseObservation {
+  string authorization_record_id = 1;
+  AuthorizationContext authorization = 2;
+  google.protobuf.Timestamp started_at = 3;
+  google.protobuf.Timestamp completed_at = 4;
+  optional CapturedForm response_form = 5;
+  string error_code = 6;
+  int64 latency_ms = 7;
+}
+
 // AuditRecord is the canonical proxy-local evidence record for one mediated item.
 message AuditRecord {
   string audit_record_id = 1;
@@ -111,6 +132,12 @@ message AuditRecord {
   // Protected activity span submitted to CF, paired with trace_id. Empty for
   // historical writers or when no activity reference was available.
   string span_id = 23;
+  // Absent for legacy/Envoy final mediation records. Each variant has its own
+  // validation; endpoint observations never fabricate applied/upstream states.
+  oneof observation {
+    AuthorizationContext authorization = 24;
+    ResponseObservation response_observation = 25;
+  }
 }
 
 // AppendAuditRecordRequest carries one complete, final mediated-item record.
@@ -136,6 +163,8 @@ message ListAuditRecordsRequest {
   string search = 9;
   // Exact activity span filter; combine with trace_id to identify an activity.
   string span_id = 10;
+  // Exact link to an authorization record; selects its sender reply/error records.
+  string authorization_record_id = 11;
 }
 
 message AuditRecordPage {

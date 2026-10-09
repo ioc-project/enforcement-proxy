@@ -33,10 +33,13 @@ export async function listAuditRecords(pageToken = ''): Promise<AuditRecordPage>
 export async function runContainment(): Promise<ActionResult> {
   const before = Number((await readAuditPage(1)).totalSize ?? 0)
   const response = await fetch('/containment/demo/egress')
-  const result = await readJSON<{ contained: boolean; target: string; reason: string }>(response)
+  const result = await response.json() as { contained: boolean; target: string; reason: string; adapter?: string }
+  if (![200, 500, 503].includes(response.status) || typeof result?.contained !== 'boolean' || typeof result.reason !== 'string' || (!response.ok && result.contained)) {
+    throw new Error(`Containment request failed with HTTP ${response.status}`)
+  }
   const after = Number((await readAuditPage(1)).totalSize ?? 0)
   return {
-    outcome: result.contained ? 'CONTAINED' : 'DEGRADED',
+    outcome: result.contained ? 'CONTAINED' : result.adapter === 'envoy' || response.status === 503 ? 'PROBE_UNAVAILABLE' : 'CONTAINMENT_FAILED',
     target: result.target,
     reason: result.reason,
     auditDelta: after - before,

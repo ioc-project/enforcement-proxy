@@ -12,15 +12,22 @@ The Enforcement node of the IoC Cognition Fabric: hold an in-scope interaction, 
 - Controller-owned PostgreSQL audit store, internal gRPC append/read, read-only HTTP BFF.
 - React explorer over the controller BFF, including persisted-record metrics, audit table/detail and 404.
 - Rust Proxy-Wasm traceparent extension, local Envoy composition, Go/container/Wasm CI.
+- Upstream SHADi sender hosts: synchronous mTLS authorization, direct A2A/SLIM,
+  linked reply observations. No external receiver gate or governed MCP/LLM leg.
 
-The local Compose runtime selects either AgentBridge/SLIM or Envoy with its Go/Wasm installers
+The local Compose runtime selects either the SHADi authorization API or Envoy with its Go/Wasm installers
 and HTTP test upstream; PostgreSQL, the controller and the explorer UI are shared. CF remains external. Start with the [runtime guide](deployments/README.md).
 
-The reusable A2A/SLIMRPC and native MCP/SLIM AgentBridge entry point remains `backend/pkg/agentbridge`.
-Its implementation is organized under `backend/internal/agentbridge/{a2a,mcp,slim}`;
-`backend/cmd/ioc-agentbridge` runs it. See the [backend layout](backend/README.md) and the
-[deployment guide](deployments/README.md) for build, configuration and limits, and the
-[MCP profile](docs/specs/mcp-mediation.md) for supported methods and separate runtime evidence.
+The replacement AgentBridge flavor is in `crates/ioc-shadi-verifier`,
+`crates/ioc-shadi-host` and `backend/internal/shadiverifier`. It pins unmodified
+upstream SHADi and shares the existing Go core, journal and controller with Envoy.
+See the [sender contract](docs/specs/shadi-verifier.md) and
+[Financial demo](demos/docker-compose/financial-assistant/README.md).
+Use `ADAPTER=shadi make demo name=financial-assistant action=up` or `ADAPTER=envoy make demo name=financial-assistant action=up`
+to showcase the same Financial Assistant with either adapter. Switching retains
+the shared backend and audit history; repeat the selection for `action=verify`.
+The old Go relay was removed after [real CF/OXP demo qualification](demos/shared/README.md).
+Trusted sender hosts run separately from the generic authorization API profile.
 Supervisor, operator/injection, Cilium and SDK remain targets. No proxy emits content
 or traces to CF ingestion. HTTP route mediation does not imply L9 classification, opaque HTTPS
 visibility or non-bypassability.
@@ -32,6 +39,8 @@ lead flavor; Kubernetes/Envoy remains the primary production target. Modify/inje
 are deferred. Accepted ADR 0035 limits December 15, 2026 to AgentBridge and Kubernetes/Envoy
 through explicit manifests; supervisor and automatic injection are deferred. The CF content-input
 contract remains proposed in ADR 0033; see the [ADR index](docs/decisions/README.md).
+ADR 0041 changes only AgentBridge to sender authorization and removes native-MCP
+coverage from that flavor. Envoy's release and qualification requirements remain intact.
 
 A metadata-based integration demo is possible with the published API. Content-aware enforcement
 still needs agreement on how CF receives and identifies the exact held item before deciding.
@@ -43,7 +52,9 @@ make build
 make test
 make docs-beads-check
 make sidecar-build
-RUNTIME_FLAVOR=agentbridge make enforcement-proxy-runtime-config
+make shadi-test
+make shadi-integration  # real SLIM/controller/Postgres, CF contract test fixture
+make dev adapter=envoy action=config
 ```
 
 `make build` builds the backend module; the actual Linux Envoy shared library requires the tagged

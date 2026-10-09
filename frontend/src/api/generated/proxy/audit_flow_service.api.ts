@@ -174,6 +174,23 @@ export interface V1AuditRecord {
    * historical writers or when no activity reference was available.
    */
   spanId?: string;
+  /** A completed sender authorization, not proof that transport or execution ran. */
+  authorization?: V1AuthorizationContext;
+  /**
+   * What the trusted sender observed after an authorized A2A dispatch.
+   * A transport reply does not attest successful remote business execution.
+   */
+  responseObservation?: V1ResponseObservation;
+}
+
+/** A completed sender authorization, not proof that transport or execution ran. */
+export interface V1AuthorizationContext {
+  evaluationId?: string;
+  messageId?: string;
+  sendTraceId?: string;
+  sendSpanId?: string;
+  /** @format int64 */
+  latencyMs?: string;
 }
 
 export interface V1CapturedForm {
@@ -219,6 +236,24 @@ export interface V1ListAuditFlowsResponse {
   /** @format int64 */
   totalSize?: string;
   nextPageToken?: string;
+}
+
+/**
+ * What the trusted sender observed after an authorized A2A dispatch.
+ * A transport reply does not attest successful remote business execution.
+ */
+export interface V1ResponseObservation {
+  authorizationRecordId?: string;
+  /** A completed sender authorization, not proof that transport or execution ran. */
+  authorization?: V1AuthorizationContext;
+  /** @format date-time */
+  startedAt?: string;
+  /** @format date-time */
+  completedAt?: string;
+  responseForm?: V1CapturedForm;
+  errorCode?: string;
+  /** @format int64 */
+  latencyMs?: string;
 }
 
 import type {

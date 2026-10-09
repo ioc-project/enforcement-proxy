@@ -1,0 +1,26 @@
+# syntax=docker/dockerfile:1.7
+ARG GO_VERSION=1.25.9
+FROM golang:${GO_VERSION}-bookworm AS build
+ENV GOPRIVATE=github.com/cisco-eti/* GONOSUMDB=github.com/cisco-eti/*
+WORKDIR /src
+COPY backend/go.mod backend/go.sum ./
+RUN --mount=type=secret,id=github_token,required=true \
+    export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader \
+      GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$(cat /run/secrets/github_token)" | base64 -w0)" \
+      GOPRIVATE=github.com/cisco-eti/* && go mod download
+COPY backend/ ./
+RUN --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags='-s -w' -o /out/ioc-shadi-verifier ./cmd/ioc-shadi-verifier
+
+FROM build AS test
+RUN --mount=type=cache,target=/root/.cache/go-build \
+    go test -count=1 ./internal/shadiverifier/... ./internal/core/mediation/...
+
+# ThreadSanitizer requires a native address-space layout, not ARM64 under QEMU.
+FROM build AS race-test
+RUN --mount=type=cache,target=/root/.cache/go-build \
+    go test -race -count=1 ./internal/shadiverifier/... ./internal/core/mediation/...
+
+FROM gcr.io/distroless/static-debian12:nonroot AS runtime
+COPY --from=build /out/ioc-shadi-verifier /ioc-shadi-verifier
+ENTRYPOINT ["/ioc-shadi-verifier"]

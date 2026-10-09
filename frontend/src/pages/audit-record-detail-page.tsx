@@ -1,4 +1,5 @@
 import {
+  ArrowRight,
   CheckCircle2,
   ChevronRight,
   RefreshCw,
@@ -42,8 +43,8 @@ import {
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { useAuditRecord } from "@/queries/audit";
-import { PATHS, auditFlowPath } from "@/router/paths";
-import { enumLabel } from "@/types/api/audit";
+import { PATHS, auditFlowPath, auditRecordPath } from "@/router/paths";
+import { enumLabel, observationLabel } from "@/types/api/audit";
 
 type AuditDetailTab = "record" | "captures" | "metadata";
 
@@ -329,6 +330,9 @@ export function AuditRecordDetailPage({
       : PATHS.auditRecords;
   const recordQuery = useAuditRecord(auditRecordId);
   const record = recordQuery.data;
+  const authorization =
+    record?.authorization || record?.responseObservation?.authorization;
+  const endpointObservation = Boolean(authorization);
   const [params, setParams] = useSearchParams();
   const tabKey = embedded ? "record_tab" : "tab";
   const selectedTab = params.get(tabKey);
@@ -459,9 +463,13 @@ export function AuditRecordDetailPage({
               }
               icon={Route}
               subtitle={
-                <time dateTime={record.recordedAt}>
-                  <DateHover date={record.recordedAt} />
-                </time>
+                <span className="inline-flex flex-wrap items-center gap-2">
+                  <span>{observationLabel(record)}</span>
+                  <span aria-hidden="true">·</span>
+                  <time dateTime={record.recordedAt}>
+                    <DateHover date={record.recordedAt} />
+                  </time>
+                </span>
               }
               actions={
                 <>
@@ -514,7 +522,11 @@ export function AuditRecordDetailPage({
                 </div>
                 <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
                   <MetricTile label="Disposition" icon={ShieldCheck}>
-                    <RecordBadge value={record.returnedDisposition} />
+                    {record.responseObservation ? (
+                      <span>Not a decision</span>
+                    ) : (
+                      <RecordBadge value={record.returnedDisposition} />
+                    )}
                   </MetricTile>
                   <MetricTile
                     label="Applied outcome"
@@ -526,11 +538,17 @@ export function AuditRecordDetailPage({
                           : ShieldAlert
                     }
                   >
-                    <RecordBadge value={record.appliedOutcome} />
+                    {endpointObservation ? (
+                      <span>Execution not observed</span>
+                    ) : (
+                      <RecordBadge value={record.appliedOutcome} />
+                    )}
                   </MetricTile>
                   <MetricTile label="Upstream" icon={GitBranch}>
                     <span className="capitalize">
-                      {readableEnum(record.upstreamInvocation)}
+                      {endpointObservation
+                        ? "Not observed"
+                        : readableEnum(record.upstreamInvocation)}
                     </span>
                   </MetricTile>
                   <MetricTile label="Audit flow" icon={GitBranch}>
@@ -549,6 +567,61 @@ export function AuditRecordDetailPage({
                 </div>
               </div>
             </SectionCard>
+
+            {authorization && (
+              <SectionCard title={observationLabel(record)} icon={GitBranch}>
+                <FactList
+                  facts={[
+                    {
+                      label: "Evaluation ID",
+                      value: authorization.evaluationId,
+                      code: true,
+                    },
+                    {
+                      label: "Message ID",
+                      value: authorization.messageId,
+                      code: true,
+                    },
+                    {
+                      label: "Send trace ID",
+                      value: authorization.sendTraceId,
+                      code: true,
+                    },
+                    {
+                      label: "Send span ID",
+                      value: authorization.sendSpanId,
+                      code: true,
+                    },
+                    {
+                      label: "Latency (ms)",
+                      value:
+                        record.responseObservation?.latencyMs ??
+                        authorization.latencyMs,
+                    },
+                    {
+                      label: "Response error",
+                      value: record.responseObservation?.errorCode,
+                    },
+                  ]}
+                />
+                <Link
+                  className="mt-3 inline-flex items-center gap-2 text-sm text-cyan-300 underline"
+                  to={
+                    record.responseObservation
+                      ? auditRecordPath(
+                          record.responseObservation.authorizationRecordId ||
+                            "",
+                        )
+                      : `${PATHS.auditRecords}?authorization_record_id=${encodeURIComponent(record.auditRecordId || "")}`
+                  }
+                >
+                  <ArrowRight className="h-4 w-4" />
+                  {record.responseObservation
+                    ? "View authorization"
+                    : "View linked replies"}
+                </Link>
+              </SectionCard>
+            )}
 
             <Tabs
               value={activeTab}
@@ -634,15 +707,21 @@ export function AuditRecordDetailPage({
                       },
                       {
                         label: "Returned disposition",
-                        value: readableEnum(record.returnedDisposition),
+                        value: record.responseObservation
+                          ? "Not a decision"
+                          : readableEnum(record.returnedDisposition),
                       },
                       {
                         label: "Applied outcome",
-                        value: readableEnum(record.appliedOutcome),
+                        value: endpointObservation
+                          ? "Execution not observed"
+                          : readableEnum(record.appliedOutcome),
                       },
                       {
                         label: "Upstream invocation",
-                        value: readableEnum(record.upstreamInvocation),
+                        value: endpointObservation
+                          ? "Not observed"
+                          : readableEnum(record.upstreamInvocation),
                       },
                     ]}
                   />
@@ -668,53 +747,68 @@ export function AuditRecordDetailPage({
               </TabsContent>
 
               <TabsContent value="captures" className="space-y-4">
-                <div className="rounded-md border border-cyan-500/20 bg-cyan-500/5 px-3 py-2 text-sm text-muted-foreground">
-                  {record.appliedOutcome === "APPLIED_OUTCOME_BLOCKED"
-                    ? "Blocked: no message was forwarded upstream."
-                    : record.appliedOutcome === "APPLIED_OUTCOME_ALLOWED"
-                      ? "Allowed: the original message was forwarded. The current audit contract has no separate applied-form field for an unchanged allow."
-                      : "Outcome and upstream state are shown separately because a returned disposition does not prove forwarding."}{" "}
-                  The observed capture below is not the reference-only request
-                  sent to CF.
-                </div>
-                <div
-                  className={cn(
-                    "grid gap-4",
-                    record.modifiedForm && "lg:grid-cols-2",
-                  )}
-                >
-                  <CapturedFormCard
-                    title="Observed capture"
-                    form={record.submittedForm}
-                  />
-                  {record.modifiedForm && (
+                {endpointObservation ? (
+                  record.responseObservation ? (
                     <CapturedFormCard
-                      title="Modified form"
-                      form={record.modifiedForm}
+                      title="Sender response capture"
+                      form={record.responseObservation.responseForm}
                     />
-                  )}
-                </div>
-                {!record.modifiedForm && (
-                  <EmptyForm
-                    title="Modified form"
-                    message="No modified form recorded."
-                  />
-                )}
-                {record.injectedForms?.length ? (
-                  <div className="space-y-4">
-                    {record.injectedForms.map((form, index) => (
-                      <CapturedFormCard
-                        key={index}
-                        title={`Injected form ${index + 1}`}
-                        form={form}
-                      />
-                    ))}
-                  </div>
+                  ) : (
+                    <p className="text-sm text-muted-foreground">
+                      Metadata-only authorization. No request content retained.
+                    </p>
+                  )
                 ) : (
-                  <EmptyForm
-                    title="Injected forms"
-                    message="No injected forms recorded."
-                  />
+                  <>
+                    <div className="rounded-md border border-cyan-500/20 bg-cyan-500/5 px-3 py-2 text-sm text-muted-foreground">
+                      {record.appliedOutcome === "APPLIED_OUTCOME_BLOCKED"
+                        ? "Blocked: no message was forwarded upstream."
+                        : record.appliedOutcome === "APPLIED_OUTCOME_ALLOWED"
+                          ? "Allowed: the original message was forwarded. The current audit contract has no separate applied-form field for an unchanged allow."
+                          : "Outcome and upstream state are shown separately because a returned disposition does not prove forwarding."}{" "}
+                      The observed capture below is not the reference-only
+                      request sent to CF.
+                    </div>
+                    <div
+                      className={cn(
+                        "grid gap-4",
+                        record.modifiedForm && "lg:grid-cols-2",
+                      )}
+                    >
+                      <CapturedFormCard
+                        title="Observed capture"
+                        form={record.submittedForm}
+                      />
+                      {record.modifiedForm && (
+                        <CapturedFormCard
+                          title="Modified form"
+                          form={record.modifiedForm}
+                        />
+                      )}
+                    </div>
+                    {!record.modifiedForm && (
+                      <EmptyForm
+                        title="Modified form"
+                        message="No modified form recorded."
+                      />
+                    )}
+                    {record.injectedForms?.length ? (
+                      <div className="space-y-4">
+                        {record.injectedForms.map((form, index) => (
+                          <CapturedFormCard
+                            key={index}
+                            title={`Injected form ${index + 1}`}
+                            form={form}
+                          />
+                        ))}
+                      </div>
+                    ) : (
+                      <EmptyForm
+                        title="Injected forms"
+                        message="No injected forms recorded."
+                      />
+                    )}
+                  </>
                 )}
               </TabsContent>
 

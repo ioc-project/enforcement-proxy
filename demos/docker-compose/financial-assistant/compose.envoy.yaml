@@ -1,0 +1,124 @@
+# Ordinary A2A HTTP agents. No SHADi image, worker, verifier, or SLIM transport.
+x-agent: &agent
+  image: ioc-financial-http-agent:dev
+  platform: ${DEMO_PLATFORM}
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  read_only: true
+  tmpfs: [/tmp]
+  environment: &agent-env
+    LLM_API_BASE: ${LLM_API_BASE:?configure LLM_API_BASE}
+    LLM_API_KEY: ${LLM_API_KEY:?configure LLM_API_KEY}
+    LLM_MODEL_ID: ${LLM_MODEL_ID:?configure LLM_MODEL_ID}
+    OXP_API_URL: http://oxp-api:8000
+    OXP_OTLP_URL: http://otel-collector:4318
+  depends_on:
+    envoy-credentials: {condition: service_completed_successfully}
+  healthcheck:
+    test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8082/healthz')"]
+    interval: 2s
+    timeout: 2s
+    retries: 30
+
+services:
+  envoy-credentials:
+    container_name: ioc-scale-demo-financial-envoy-credentials
+    image: ioc-financial-http-agent:dev
+    platform: ${DEMO_PLATFORM}
+    user: "0:0"
+    command: [python, /opt/setup.py, --root, /credentials]
+    volumes:
+      - ${DEMO_ROOT}/.local/envoy-credentials:/credentials
+      - demo-state:/demo-state:ro
+    depends_on:
+      demo-bootstrap: {condition: service_completed_successfully}
+  sidecar-init:
+    container_name: ioc-scale-demo-financial-sidecar-init
+    image: ioc-financial-sidecar:dev
+    platform: ${DEMO_PLATFORM}
+    volumes: [financial-plugins:/etc/sidecar/plugins]
+  traceparent-init:
+    container_name: ioc-scale-demo-financial-traceparent-init
+    image: ioc-financial-traceparent:dev
+    platform: ${DEMO_PLATFORM}
+    volumes: [financial-wasm:/etc/sidecar/wasm]
+  envoy:
+    container_name: ioc-scale-demo-financial-envoy
+    image: envoyproxy/envoy:contrib-v1.38.0
+    platform: ${DEMO_PLATFORM}
+    command: [-c, /credentials/envoy.json, --concurrency, "2", --log-level, warn]
+    environment:
+      CF_ENFORCEMENT_ADDRESS: ioc-scale-cfn-svc:9003
+      CF_ENFORCEMENT_ALLOW_PLAINTEXT: "true"
+      AUDIT_JOURNAL_ADDRESS: controller:8081
+      AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL: "true"
+      MAX_MEDIATED_BODY_BYTES: "65536"
+      AUDIT_CAPTURE_MAX_BYTES: "4096"
+      AUDIT_REDACT_PATTERNS: "[]"
+      ENFORCEMENT_FAILURE_POSTURE: fail_closed
+    volumes:
+      - financial-plugins:/plugins:ro
+      - financial-wasm:/wasm:ro
+      - ${DEMO_ROOT}/.local/envoy-credentials/envoy:/credentials:ro
+    depends_on:
+      envoy-credentials: {condition: service_completed_successfully}
+      sidecar-init: {condition: service_completed_successfully}
+      traceparent-init: {condition: service_completed_successfully}
+      controller: {condition: service_started}
+  loan-advisor:
+    container_name: ioc-scale-demo-financial-loan-advisor
+    <<: *agent
+    environment: {<<: *agent-env, AGENT_ROLE: loan-advisor}
+    volumes:
+      - ${DEMO_ROOT}/.local/envoy-credentials/loan-advisor:/credentials:ro
+      - demo-state:/demo-state:ro
+  credit-bureau-agent:
+    container_name: ioc-scale-demo-financial-credit-bureau-agent
+    <<: *agent
+    environment: {<<: *agent-env, AGENT_ROLE: credit-bureau-agent}
+    volumes:
+      - ${DEMO_ROOT}/.local/envoy-credentials/credit-bureau-agent:/credentials:ro
+      - demo-state:/demo-state:ro
+  fraud-agent:
+    container_name: ioc-scale-demo-financial-fraud-agent
+    <<: *agent
+    environment: {<<: *agent-env, AGENT_ROLE: fraud-agent}
+    volumes:
+      - ${DEMO_ROOT}/.local/envoy-credentials/fraud-agent:/credentials:ro
+      - demo-state:/demo-state:ro
+  financial-a2a-adapter:
+    container_name: ioc-scale-demo-financial-a2a-adapter
+    <<: *agent
+    environment:
+      AGENT_ROLE: chat-client
+      OXP_API_URL: http://oxp-api:8000
+      OXP_OTLP_URL: http://otel-collector:4318
+    volumes:
+      - ${DEMO_ROOT}/.local/envoy-credentials/chat-client:/credentials:ro
+      - demo-state:/demo-state:ro
+    depends_on:
+      envoy: {condition: service_started}
+      loan-advisor: {condition: service_healthy}
+      credit-bureau-agent: {condition: service_healthy}
+      fraud-agent: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8080/healthz')"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+  demo-chat-ui:
+    container_name: ioc-scale-demo-financial-chat-ui
+    image: ioc-financial-chat-ui:dev
+    platform: ${DEMO_PLATFORM}
+    environment: {AGENT_URL: /agent}
+    ports: ["${DEMO_CHAT_PORT:-5173}:80"]
+    depends_on:
+      financial-a2a-adapter: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, wget, -q, --spider, http://127.0.0.1/]
+      interval: 5s
+      timeout: 2s
+      retries: 12
+volumes:
+  financial-plugins:
+  financial-wasm:

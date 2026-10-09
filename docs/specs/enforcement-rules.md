@@ -1,7 +1,7 @@
 # Spec — Enforcement Rules
 
 The proxy applies CF dispositions. It does not evaluate local policy, select CEs or read fabric
-context. The Envoy HTTP adapter and AgentBridge A2A/SLIMRPC and native MCP/SLIM profiles
+context. The Envoy HTTP adapter and SHADi A2A sender authorization adapter
 use the Go mediation core, with transport-specific lifecycle and denial handling.
 
 ## The loop
@@ -14,12 +14,13 @@ use the Go mediation core, with transport-specific lifecycle and denial handling
 3. Wait within one configurable deadline covering connection wait/dial, the CF round trip and
    its internal CE work. The current development default is 2s; an earlier caller deadline wins.
 4. Apply allow/block or the static failure posture. Unsupported actions fail explicitly.
-5. Finalize evidence when the adapter can report the transport outcome; enqueue asynchronously.
+5. Enqueue evidence asynchronously. Envoy finalizes a transport outcome; SHADi records
+   authorization separately from later sender response/error observations.
 
 The proxy emits no pre-decision activity evidence. Content-aware decisions require the application
 evidence path in [ADR 0036](../decisions/0036-cfn-enforcement-contract-v1.md) before step 3.
 Post-apply evidence must not be confused with pre-decision input. SLIM message framing avoids HTTP
-stream reassembly but still has memory, crypto, serialization, scheduling and relay costs.
+stream reassembly but still has memory, crypto, serialization, scheduling and transport costs.
 
 ## Dispositions
 
@@ -34,10 +35,12 @@ stream reassembly but still has memory, crypto, serialization, scheduling and re
 | Cancellation/teardown before an allowed or fail-open invocation | Do not invoke upstream or resume a destroyed transport | No upstream response | `degraded`, `canceled_before_upstream`, upstream not called; retain returned CF disposition |
 | Modify/inject/unknown | Explicit unsupported failure | Local 502 | `unsupported`; never silently treated as allow/block |
 
-SLIM requires an explicit transport-native denial; a timeout or silent non-delivery is not a block.
-A2A uses a failed task with a message. The [native MCP profile](mcp-mediation.md) uses a
-matching-ID tool error result for a CF block and a JSON-RPC error for CF/unsupported failures.
-Its tests are separate from A2A; group semantics still require separate proof. The supervisor's block form remains unresolved (`-x8v`).
+The table describes Envoy's final-record semantics. The [SHADi sender](shadi-verifier.md)
+supports only fail-closed: an explicit authorization rejection prevents transport invocation.
+Its authorization record keeps applied outcome/upstream invocation unknown; linked replies
+are observations, not receiver gates. A silent timeout is not reported as a CF block.
+Native MCP relay enforcement is retired. Group semantics and the supervisor's block form
+remain outside this implementation.
 
 ## Correctness requirements
 

@@ -10,6 +10,7 @@ __pycache__/
 backend/.env
 deployments/compose/enforcement-proxy-runtime/integration.env
 deployments/compose/enforcement-proxy-runtime/sidecar-spec.yaml
+deployments/compose/enforcement-proxy-runtime/shadi-verifier/
 
 # Envoy Go filter build artifacts
 *.so
@@ -19,4 +20,6 @@ deployments/compose/enforcement-proxy-runtime/sidecar-spec.yaml
 /demos/docker-compose/agentbridge-sre/agent/agent
 # Disposable integration evidence (uploaded by CI).
 /integration-results/
-/demos/docker-compose/noa-a2a-interop/result.json
+/target/
+/wasm/target/
+**/.local/

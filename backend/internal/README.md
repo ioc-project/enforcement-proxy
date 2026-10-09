@@ -1,16 +1,13 @@
 # backend/internal/
 
-Private Go implementation packages. Commands compose these packages; the public AgentBridge
-entry point delegates to its private native runtime.
+Private Go implementation packages. Commands compose these packages; trusted Rust
+hosts own SHADi/SLIM transport outside the Go backend.
 
 | Package | Current role |
 |---|---|
 | `core/mediation` | Shared decision/failure/final-record lifecycle |
 | `core/request` | Audit domain and persistence; controller owns PostgreSQL |
-| `agentbridge` | Shared relay configuration and operator-owned route definitions |
-| `agentbridge/a2a` | One-shot executor and A2A request handler |
-| `agentbridge/mcp` | Tools session state machine and JSON-RPC validation |
-| `agentbridge/slim` | Native sessions, peer identity, relay composition and metrics; `slim` build tag |
+| `shadiverifier` | Certificate-bound sender authorization and linked response ingestion |
 | `envoy` | HTTP callback lifecycle, route loading and authenticated peer/cluster binding |
 | `runtimeconfig` | CF, audit and capture environment settings shared by both flavors |
 | `auditjournal` | Bounded asynchronous journal client |
@@ -18,9 +15,7 @@ entry point delegates to its private native runtime.
 | `auditmtls` | Journal workload identity and authorization helpers |
 | `bff` | gRPC append/read and read-only HTTP gateway adapters |
 
-`pkg/agentbridge.Run` preserves the public entry point and delegates to `agentbridge/slim`.
-Protocol children import the shared parent route model; the parent never imports its children.
-Native SLIM and the Envoy ABI stay outside the transport-neutral core. The unused earlier
+SHADi and the Envoy ABI stay outside the transport-neutral core. The unused earlier
 `core/enforcement` wrapper has been removed. Standalone supervisor and operator packages remain targets.
 The existing mediation core is the common Go implementation they must reuse. No CE registry,
 policy evaluator, direct CE client or eBPF loader belongs here. See [architecture](../../docs/architecture.md).

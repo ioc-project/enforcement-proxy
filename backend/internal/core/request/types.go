@@ -30,10 +30,29 @@ const (
 type UpstreamState string
 
 const (
-	UpstreamNotCalled UpstreamState = "not_called"
-	UpstreamAttempted UpstreamState = "attempted"
-	UpstreamCompleted UpstreamState = "completed"
+	UpstreamUnspecified UpstreamState = "unspecified"
+	UpstreamNotCalled   UpstreamState = "not_called"
+	UpstreamAttempted   UpstreamState = "attempted"
+	UpstreamCompleted   UpstreamState = "completed"
 )
+
+type AuthorizationContext struct {
+	EvaluationID string `json:"evaluation_id"`
+	MessageID    string `json:"message_id"`
+	SendTraceID  string `json:"send_trace_id"`
+	SendSpanID   string `json:"send_span_id"`
+	LatencyMs    int64  `json:"latency_ms"`
+}
+
+type ResponseObservation struct {
+	AuthorizationRecordID string               `json:"authorization_record_id"`
+	Authorization         AuthorizationContext `json:"authorization"`
+	StartedAt             time.Time            `json:"started_at"`
+	CompletedAt           time.Time            `json:"completed_at"`
+	ResponseForm          *CapturedForm        `json:"response_form,omitempty"`
+	ErrorCode             string               `json:"error_code,omitempty"`
+	LatencyMs             int64                `json:"latency_ms"`
+}
 
 type CapturedForm struct {
 	ContentType             string
@@ -70,8 +89,11 @@ type Record struct {
 	DecidingCFIdentity  string
 	DegradationReason   string
 	UpstreamInvocation  UpstreamState
+	Authorization       *AuthorizationContext
+	ResponseObservation *ResponseObservation
 }
 type Query struct {
+	AuthorizationRecordID                              string
 	TraceID, SpanID, SourceAgentID, DestinationAgentID string
 	Search                                             string
 	Disposition                                        Action

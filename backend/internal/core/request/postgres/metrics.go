@@ -19,7 +19,9 @@ func (r *Repository) Metrics(ctx context.Context, start, end time.Time, bucket s
 		return req.Metrics{}, fmt.Errorf("metrics: unsupported bucket %q", bucket)
 	}
 	base := func() *gorm.DB {
-		return r.db.WithContext(ctx).Model(&AuditRecord{}).Where("recorded_at >= ? AND recorded_at <= ?", start, end)
+		return r.db.WithContext(ctx).Model(&AuditRecord{}).
+			Where("response_observation IS NULL").
+			Where("recorded_at >= ? AND recorded_at <= ?", start, end)
 	}
 	var result req.Metrics
 	if err := base().Count(&result.ObservedRecords).Error; err != nil {

@@ -63,6 +63,14 @@ describe('listAuditRecords', () => {
 })
 
 describe('runContainment', () => {
+  it('does not invent a CF denial when the probe is unavailable', async () => {
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ records: [], totalSize: '3' })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ contained: false, adapter: 'envoy', reason: 'Probe unavailable' })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ records: [], totalSize: '3' }))))
+    await expect(runContainment()).resolves.toMatchObject({ outcome: 'PROBE_UNAVAILABLE', auditDelta: 0 })
+  })
+
   it('proves that denied egress creates no audit record', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(new Response(JSON.stringify({ records: [], totalSize: '3' }), { status: 200 }))
@@ -75,5 +83,16 @@ describe('runContainment', () => {
       target: 'example.com:443',
       auditDelta: 0,
     })
+  })
+
+  it.each([
+    { status: 500, reason: 'external connection unexpectedly succeeded', outcome: 'CONTAINMENT_FAILED' },
+    { status: 503, reason: 'containment probe unavailable', outcome: 'PROBE_UNAVAILABLE' },
+  ])('preserves SHADi probe status $status and reason', async ({ status, reason, outcome }) => {
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ records: [], totalSize: '3' })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ contained: false, target: 'example.com:443', reason }), { status }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ records: [], totalSize: '3' }))))
+    await expect(runContainment()).resolves.toMatchObject({ outcome, reason, auditDelta: 0 })
   })
 })

@@ -1,0 +1,73 @@
+services:
+  demo-config:
+    container_name: ioc-scale-demo-noa-a2a-config
+    image: ioc-financial-http-agent:dev
+    user: "0:0"
+    entrypoint: [/bin/sh, -ec]
+    command: ['python /opt/setup.py --scenario noa-a2a; chown 65532:65532 /run/host']
+    volumes: ["${DEMO_ROOT}/.local/envoy-credentials:/credentials", demo-state:/demo-state:ro, sender:/run/host]
+  sidecar-init:
+    container_name: ioc-scale-demo-noa-a2a-sidecar-init
+    image: ioc-financial-sidecar:dev
+    volumes: [plugins:/etc/sidecar/plugins]
+  traceparent-init:
+    container_name: ioc-scale-demo-noa-a2a-traceparent-init
+    image: ioc-financial-traceparent:dev
+    volumes: [wasm:/etc/sidecar/wasm]
+  noa-envoy:
+    container_name: ioc-scale-demo-noa-a2a-envoy
+    image: envoyproxy/envoy:contrib-v1.38.0
+    command: [-c, /credentials/envoy.json, --concurrency, "2", --log-level, warn]
+    networks:
+      default: {}
+      ingress: {aliases: [envoy]}
+      upstream: {}
+    environment:
+      CF_ENFORCEMENT_ADDRESS: ioc-scale-cfn-svc:9003
+      CF_ENFORCEMENT_ALLOW_PLAINTEXT: "true"
+      AUDIT_JOURNAL_ADDRESS: ${DEMO_CONTROLLER_ADDRESS:-controller:8081}
+      AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL: "true"
+      MAX_MEDIATED_BODY_BYTES: "65536"
+      AUDIT_CAPTURE_MAX_BYTES: "65536"
+      AUDIT_REDACT_PATTERNS: "[]"
+      ENFORCEMENT_FAILURE_POSTURE: fail_closed
+    volumes: [plugins:/plugins:ro, wasm:/wasm:ro, "${DEMO_ROOT}/.local/envoy-credentials/envoy:/credentials:ro"]
+    depends_on:
+      demo-config: {condition: service_completed_successfully}
+      sidecar-init: {condition: service_completed_successfully}
+      traceparent-init: {condition: service_completed_successfully}
+  noa-moderator:
+    container_name: ioc-scale-demo-noa-a2a-moderator
+    image: ioc-demo-envoy-bridge:dev
+    environment:
+      ENVOY_URL: https://envoy:8443/noa-schedule-agent
+      ENVOY_CREDENTIALS: /credentials
+    networks: [ingress]
+    volumes: ["${DEMO_ROOT}/.local/envoy-credentials/noa-moderator:/credentials:ro", sender:/run/host]
+    depends_on: [noa-envoy]
+    healthcheck:
+      test: [CMD, /bridge, --health-url, "http://127.0.0.1:8081/healthz"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  noa-schedule-agent:
+    container_name: ioc-scale-demo-noa-a2a-schedule-agent
+    image: ioc-demo-envoy-bridge:dev
+    command: [--role, receiver, --socket, /run/execution/worker.sock]
+    networks: [upstream]
+    volumes: [execution:/run/execution]
+    healthcheck:
+      test: [CMD, /bridge, --health-url, "http://127.0.0.1:8081/healthz"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  noa:
+    depends_on:
+      noa-moderator: {condition: service_healthy}
+      noa-schedule-agent: {condition: service_healthy}
+volumes:
+  plugins:
+  wasm:
+networks:
+  ingress: {internal: true}
+  upstream: {internal: true}

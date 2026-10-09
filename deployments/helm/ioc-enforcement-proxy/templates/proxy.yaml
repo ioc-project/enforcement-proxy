@@ -1,3 +1,4 @@
+{{- if eq .Values.adapter "envoy" }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -91,3 +92,4 @@ spec:
         - name: workload-tls
           secret: {secretName: {{ .Values.proxy.tlsSecret }}, defaultMode: 0440}
         {{- end }}
+{{- end }}

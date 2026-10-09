@@ -17,7 +17,7 @@ Architecture Decision Record. Proposed, Accepted and Superseded describe decisio
 
 ## AgentBridge
 
-The proxy’s Go SLIM mediation adapter. Relay mode terminates sessions on both sides and applies CF decisions. Its runtime, image build and Compose profile are in main. It supports bounded A2A/SLIMRPC and native MCP/SLIM profiles. Distinct from AGNTCY’s separately named agentbridge. Live CF/SLIM qualification and network MLS evidence remain open; ADR 0039 accepts MLS termination on the owner's review, without independent review.
+The proxy's SHADi sender-authorization flavor. Trusted hosts invoke the shared Go CF core before configured A2A sends, then communicate directly over SLIM. ADR 0041 replaces the historical middle relay and retires its native MCP enforcement. Distinct from AGNTCY's separately named agentbridge. ADR 0039 accepted the former relay's MLS termination boundary on the owner's review, without independent review; production MLS and bypass qualification remain separate requirements.
 
 ## Active Cognition Fabric APIs
 

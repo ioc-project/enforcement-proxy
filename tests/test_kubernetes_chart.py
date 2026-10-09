@@ -8,6 +8,65 @@ CHART = ROOT / "deployments/helm/ioc-enforcement-proxy"
 
 
 class KubernetesChartTests(unittest.TestCase):
+    def shadi_args(self):
+        return ("--set", "adapter=shadi", "--set", "proxy.cfAddress=cf.example.org:443",
+                "--set", "shadi.tlsSecret=host-server",
+                "--set-file", f"shadi.config={CHART}/examples/shadi-hosts.json")
+
+    def test_shadi_renders_private_verifier_without_envoy(self):
+        rendered = self.render(*self.shadi_args())
+        for value in ("name: test-ioc-enforcement-proxy-shadi", "SHADI_VERIFIER_CONFIG",
+                      "SHADI_VERIFIER_TLS_CA_FILE", "AUDIT_JOURNAL_TLS_CA_FILE",
+                      "secretName: host-server", "secretName: test-ioc-enforcement-proxy-journal-client",
+                      "checksum/config", "port: 8443", "runAsNonRoot: true"):
+            self.assertIn(value, rendered)
+        for value in ("name: envoy", "install-wasm", "install-sidecar", "sidecar-spec.yaml",
+                      "kind: Secret", "ALLOW_INSECURE_LOCAL", "name: oxp", "name: fixture"):
+            self.assertNotIn(value, rendered)
+        self.assertIn('CF_ENFORCEMENT_ALLOW_PLAINTEXT, value: "false"', rendered)
+
+    def test_shadi_keeps_shared_resources_and_optional_ui(self):
+        rendered = self.render(*self.shadi_args(), "--set", "frontend.enabled=true",
+                               "--set", "frontend.apiBaseUrl=https://bff.example.org")
+        for name in ("controller", "postgres", "frontend"):
+            self.assertIn(f"name: test-ioc-enforcement-proxy-{name}", rendered)
+        self.assertIn("kind: PersistentVolumeClaim", rendered)
+        self.assertIn("name: http-bff", rendered)
+
+    def test_invalid_adapter_is_rejected(self):
+        self.assertIn("adapter", self.render("--set", "adapter=other", success=False))
+
+    def test_make_helm_template_selects_shadi(self):
+        result = subprocess.run(["make", "--no-print-directory", "helm-template", "adapter=shadi"],
+                                cwd=ROOT, text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("name: shadi-verifier", result.stdout)
+        self.assertNotIn("name: envoy", result.stdout)
+
+    def test_shadi_rejects_incompatible_runtime_settings(self):
+        for setting in ("proxy.failurePosture=fail_open", "proxy.cfTimeout=4s",
+                        "proxy.cfTimeout=4000ms", "proxy.cfTimeout=0s", "proxy.cfTimeout=nonsense",
+                        "application.name=app,application.image=example/app:1"):
+            with self.subTest(setting=setting):
+                self.render(*self.shadi_args(), "--set", setting, success=False)
+        for timeout in ("3.999s", "500ms"):
+            self.render(*self.shadi_args(), "--set", f"proxy.cfTimeout={timeout}")
+
+    def test_shadi_requires_server_secret_registry_and_cf(self):
+        self.render("--set", "adapter=shadi", "--set", "proxy.cfAddress=cf.example.org:443",
+                    "--set", "shadi.tlsSecret=host-server", success=False)
+        for setting in ("shadi.tlsSecret=", "proxy.cfAddress="):
+            with self.subTest(setting=setting):
+                self.render(*self.shadi_args(), "--set", setting, success=False)
+
+    def test_shadi_rejects_malformed_or_empty_registry(self):
+        import tempfile
+        for config in ("not-json", "[]", '{"hosts": [], "routes": []}'):
+            with self.subTest(config=config), tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / "registry.json"
+                path.write_text(config)
+                self.render(*self.shadi_args(), "--set-file", f"shadi.config={path}", success=False)
+
     def render(self, *args, success=True):
         result = subprocess.run(["helm", "template", "test", str(CHART), *args], text=True, capture_output=True)
         self.assertEqual(result.returncode == 0, success, result.stderr)
@@ -72,15 +131,66 @@ class KubernetesChartTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("MINIKUBE_PROFILE=minikube", result.stdout)
         self.assertIn("KUBERNETES_NAMESPACE=ioc-enforcement", result.stdout)
-        self.assertIn("scripts/minikube-enforcement-proxy.sh deploy", result.stdout)
+        self.assertIn("scripts/deploy/minikube-enforcement-proxy.sh deploy", result.stdout)
 
     def test_minikube_script_rejects_deploy_without_values(self):
         result = subprocess.run(
-            ["bash", str(ROOT / "scripts/minikube-enforcement-proxy.sh"), "deploy"],
+            ["bash", str(ROOT / "scripts/deploy/minikube-enforcement-proxy.sh"), "deploy"],
             cwd=ROOT, text=True, capture_output=True, env={},
         )
         self.assertEqual(result.returncode, 2)
         self.assertIn("set KUBERNETES_VALUES", result.stderr)
+
+    def test_minikube_rejects_invalid_adapter_before_external_commands(self):
+        result = subprocess.run(["bash", str(ROOT / "scripts/deploy/minikube-enforcement-proxy.sh"), "build"],
+                                env={"KUBERNETES_ADAPTER": "invalid"}, text=True, capture_output=True)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("KUBERNETES_ADAPTER", result.stderr)
+
+    def test_minikube_shadi_builds_selected_adapter_and_ui(self):
+        import os
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            docker = path / "docker"
+            docker.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$COMMAND_LOG"\n')
+            docker.chmod(0o755)
+            log = path / "commands"
+            result = subprocess.run(["bash", str(ROOT / "scripts/deploy/minikube-enforcement-proxy.sh"), "build"],
+                                    env={**os.environ, "PATH": directory + ":" + os.environ["PATH"],
+                                         "KUBERNETES_ADAPTER": "shadi", "GITHUB_TOKEN": "fixture",
+                                         "COMMAND_LOG": str(log)}, text=True, capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            commands = log.read_text()
+            self.assertIn("Dockerfile.ioc-shadi-verifier", commands)
+            self.assertIn("Dockerfile.enforcement-proxy-frontend", commands)
+            self.assertNotIn("Dockerfile.enforcement-proxy-runtime-sidecar", commands)
+            self.assertNotIn("Dockerfile.traceparent-wasm", commands)
+
+    def test_minikube_shadi_deploy_does_not_require_envoy_files(self):
+        import os
+        import shutil
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            values = path / "values.yaml"
+            values.write_text('proxy:\n  cfAddress: cf.example.org:443\nshadi:\n  tlsSecret: hosts\n  config: |\n' +
+                              '\n'.join('    ' + line for line in (CHART / "examples/shadi-hosts.json").read_text().splitlines()) + '\n')
+            log = path / "helm.log"
+            helm = path / "helm"
+            real_helm = shutil.which("helm")
+            helm.write_text(f'#!/bin/sh\nif [ "$1" = template ]; then exec "{real_helm}" "$@"; fi\nprintf "%s\\n" "$*" >> "$COMMAND_LOG"\n')
+            helm.chmod(0o755)
+            result = subprocess.run(["make", "--no-print-directory", "minikube-deploy", "adapter=shadi",
+                                     f"KUBERNETES_VALUES={values}", "KUBERNETES_ENVOY_CONFIG=/absent/envoy.yaml",
+                                     "KUBERNETES_SIDECAR_SPEC=/absent/spec.yaml"], cwd=ROOT,
+                                    env={**os.environ, "PATH": directory + ":" + os.environ["PATH"],
+                                         "COMMAND_LOG": str(log)}, text=True, capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            command = log.read_text()
+            self.assertIn("--set adapter=shadi", command)
+            self.assertIn("--kube-context minikube", command)
+            self.assertNotIn("envoyConfig", command)
 
 
 if __name__ == "__main__":

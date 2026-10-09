@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -67,6 +68,15 @@ func main() {
 		f.upstream[r.URL.Path]++
 		f.mu.Unlock()
 		switch r.URL.Path {
+		case "/agent-execute":
+			body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 65536))
+			if err != nil {
+				http.Error(w, "invalid fixture body", http.StatusBadRequest)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]string{"response": string(body)})
+			return
 		case "/upstream-reset":
 			conn, _, err := w.(http.Hijacker).Hijack()
 			if err == nil {

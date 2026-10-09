@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { ArrowRight, FilterX, Logs, SlidersHorizontal } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -28,7 +28,7 @@ import {
 } from "@/components/ui/sheet";
 import { useAuditFilters, useAuditRecords } from "@/queries/audit";
 import { auditRecordPath } from "@/router/paths";
-import type { AuditRecord } from "@/types/api/audit";
+import { observationLabel, type AuditRecord } from "@/types/api/audit";
 
 const PAGE_SIZE = 10;
 const PAGE_SIZE_OPTIONS = [10, 20, 30, 40, 50];
@@ -37,6 +37,16 @@ const values = (items?: { value?: string }[]) =>
 
 export function AuditRecordsPage() {
   const [params, setParams] = useSearchParams();
+  const pendingParams = useRef(params);
+  useEffect(() => {
+    pendingParams.current = params;
+  }, [params]);
+  const writeParams = (next: URLSearchParams, replace = false) => {
+    // Router navigation is asynchronous; a second edit must include the first
+    // even if its render has not committed yet.
+    pendingParams.current = next;
+    setParams(next, { replace });
+  };
   const navigate = useNavigate();
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -60,6 +70,7 @@ export function AuditRecordsPage() {
     search: debouncedSearch || undefined,
     traceId: params.get("trace_id") || undefined,
     spanId: params.get("span_id") || undefined,
+    authorizationRecordId: params.get("authorization_record_id") || undefined,
     sourceAgentId: params.get("source") || undefined,
     destinationAgentId: params.get("destination") || undefined,
     disposition: params.get("disposition") || undefined,
@@ -70,6 +81,7 @@ export function AuditRecordsPage() {
   const hasSecondaryFilters = Boolean(
     query.traceId ||
     query.spanId ||
+    query.authorizationRecordId ||
     query.sourceAgentId ||
     query.destinationAgentId ||
     query.disposition ||
@@ -78,6 +90,7 @@ export function AuditRecordsPage() {
   const filterCount = [
     query.traceId,
     query.spanId,
+    query.authorizationRecordId,
     query.sourceAgentId,
     query.destinationAgentId,
     query.disposition,
@@ -86,25 +99,25 @@ export function AuditRecordsPage() {
   const hasActiveFilters = hasSecondaryFilters || Boolean(query.search);
   const hasRecordsOnOtherPages = (records.data?.total ?? 0) > 0;
   const update = (key: string, value: string, replace = false) => {
-    const next = new URLSearchParams(params);
+    const next = new URLSearchParams(pendingParams.current);
     if (value && value !== "all") next.set(key, value);
     else next.delete(key);
     next.delete("page");
-    setParams(next, { replace });
+    writeParams(next, replace);
   };
-  const clearFilters = () => setParams(new URLSearchParams());
+  const clearFilters = () => writeParams(new URLSearchParams());
   const goToPage = (nextPage: number) => {
-    const next = new URLSearchParams(params);
+    const next = new URLSearchParams(pendingParams.current);
     if (nextPage > 1) next.set("page", String(nextPage));
     else next.delete("page");
-    setParams(next);
+    writeParams(next);
   };
   const setPageSize = (nextPageSize: number) => {
-    const next = new URLSearchParams(params);
+    const next = new URLSearchParams(pendingParams.current);
     if (nextPageSize === PAGE_SIZE) next.delete("page_size");
     else next.set("page_size", String(nextPageSize));
     next.delete("page");
-    setParams(next);
+    writeParams(next);
   };
   const handleRefresh = async () => {
     setIsRefreshing(true);
@@ -185,16 +198,35 @@ export function AuditRecordsPage() {
         ),
       },
       {
-        id: "disposition",
-        header: "Disposition",
+        id: "observation",
+        header: "Observation",
         cell: ({ row }) => (
-          <RecordBadge value={row.original.returnedDisposition} />
+          <span className="text-xs">{observationLabel(row.original)}</span>
         ),
+      },
+      {
+        id: "disposition",
+        header: "CF disposition",
+        cell: ({ row }) =>
+          row.original.responseObservation ? (
+            <span className="text-xs text-muted-foreground">
+              Not a decision
+            </span>
+          ) : (
+            <RecordBadge value={row.original.returnedDisposition} />
+          ),
       },
       {
         id: "outcome",
         header: "Outcome",
-        cell: ({ row }) => <RecordBadge value={row.original.appliedOutcome} />,
+        cell: ({ row }) =>
+          row.original.authorization || row.original.responseObservation ? (
+            <span className="text-xs text-muted-foreground">
+              Execution not observed
+            </span>
+          ) : (
+            <RecordBadge value={row.original.appliedOutcome} />
+          ),
       },
     ],
     [],

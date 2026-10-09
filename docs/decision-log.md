@@ -1,8 +1,8 @@
 # Decision Log
 
-<!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/generate_docs.py -->
+<!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-10-07T14:02:17Z**. Regenerate with `python3 scripts/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-10-09T12:33:07Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Records
@@ -49,6 +49,7 @@ This is local exported work state, not live remote state or runtime verification
 | [0038 — Black-box activity publication at the Envoy/Kubernetes boundary](decisions/0038-black-box-activity-publication-at-the-mediation-boundary.md) | Proposed |
 | [0039 — The AgentBridge terminates MLS at the enforcement domain](decisions/0039-the-agentbridge-terminates-mls-at-the-enforcement-domain.md) | Accepted |
 | [0040 — MAS-Lab is the validation venue, and NOA is the design-partner use case](decisions/0040-mas-lab-is-the-validation-venue.md) | Accepted |
+| [0041 - SHADi sender verifier replaces the SLIM relay](decisions/0041-shadi-sender-verifier-replaces-slim-relay.md) | Accepted |
 
 ## Pending Work
 

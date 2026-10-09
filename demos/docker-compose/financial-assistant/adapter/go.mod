@@ -4,12 +4,13 @@ go 1.25.9
 
 require (
 	github.com/a2aproject/a2a-go/v2 v2.1.0
-	github.com/agntcy/slim-a2a-go v0.2.0
-	github.com/agntcy/slim-bindings-go v1.4.0
+	github.com/cisco-eti/ioc-scaling-enforcement-proxy/demos/hostipc v0.0.0
 	github.com/cisco-eti/ioc-scaling-enforcement-proxy/demos/oxp v0.0.0
 )
 
 replace github.com/cisco-eti/ioc-scaling-enforcement-proxy/demos/oxp => ../../../shared/oxp
+
+replace github.com/cisco-eti/ioc-scaling-enforcement-proxy/demos/hostipc => ../../../shared/hostipc
 
 require (
 	github.com/cenkalti/backoff/v5 v5.0.3 // indirect
@@ -26,7 +27,6 @@ require (
 	go.opentelemetry.io/otel/sdk v1.43.0 // indirect
 	go.opentelemetry.io/otel/trace v1.43.0 // indirect
 	go.opentelemetry.io/proto/otlp v1.9.0 // indirect
-	golang.org/x/mod v0.35.0 // indirect
 	golang.org/x/net v0.55.0 // indirect
 	golang.org/x/sync v0.20.0 // indirect
 	golang.org/x/sys v0.45.0 // indirect

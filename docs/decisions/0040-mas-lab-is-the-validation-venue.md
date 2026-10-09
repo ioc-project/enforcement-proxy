@@ -40,7 +40,7 @@ not affected by this decision.
 5. **NOA is the design-partner use case.** On 2026-10-08 the owner reported that the owners of the
    NOA trip planner agreed to be named as the **internal** design partner. The narrative cites the
    NOA use case: a real LLM moderator delegating to a schedule specialist over A2A/SLIM through the
-   AgentBridge ([harness](../../demos/docker-compose/noa-a2a/README.md)). NOA is not measured for KPIs.
+   AgentBridge ([harness](../../demos/docker-compose/noa/README.md)). NOA is not measured for KPIs.
    It runs with this repository's `sample-overlay/`, which changes its source for OTel publication
    and enforcement, with MLS and native source authentication disabled and a deterministic Fake CE
    rule. It is a white-box, modified MAS and must not be presented as unmodified third-party

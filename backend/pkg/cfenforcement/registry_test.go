@@ -120,3 +120,22 @@ func TestOptionalRegisteredValues(t *testing.T) {
 		}
 	}
 }
+
+func TestHostedVerifierMayOmitSessionButDoesNotRelaxRelay(t *testing.T) {
+	extra := map[string]string{KeyTransport: TransportSLIM, KeyAdapter: AdapterSHADIVerifier, KeySLIMSource: "org/ns/source", KeySLIMDestination: "org/ns/target"}
+	if _, err := validateExtra(extra); err != nil {
+		t.Fatal(err)
+	}
+	delete(extra, KeyAdapter)
+	if _, err := validateExtra(extra); err == nil {
+		t.Fatal("relay without session accepted")
+	}
+	extra[KeyAdapter] = "arbitrary"
+	if _, err := validateExtra(extra); err == nil {
+		t.Fatal("unknown adapter accepted")
+	}
+	extra = map[string]string{KeyTransport: TransportHTTP, KeyAdapter: AdapterSHADIVerifier}
+	if _, err := validateExtra(extra); err == nil {
+		t.Fatal("hosted profile on HTTP accepted")
+	}
+}

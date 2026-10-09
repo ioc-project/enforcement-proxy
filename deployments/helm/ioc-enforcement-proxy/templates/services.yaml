@@ -1,4 +1,10 @@
-{{- range $component, $ports := dict "proxy" (list (dict "name" "inbound" "port" 18080) (dict "name" "outbound" "port" 18081)) "controller" (list (dict "name" "journal" "port" 8081)) "postgres" (list (dict "name" "postgres" "port" 5432)) }}
+{{- $services := dict "controller" (list (dict "name" "journal" "port" 8081)) "postgres" (list (dict "name" "postgres" "port" 5432)) -}}
+{{- if eq .Values.adapter "envoy" -}}
+{{- $_ := set $services "proxy" (list (dict "name" "inbound" "port" 18080) (dict "name" "outbound" "port" 18081)) -}}
+{{- else -}}
+{{- $_ := set $services "shadi" (list (dict "name" "authorization" "port" 8443 "targetPort" 8443)) -}}
+{{- end -}}
+{{- range $component, $ports := $services }}
 ---
 apiVersion: v1
 kind: Service

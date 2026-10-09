@@ -1,3 +1,4 @@
+{{- include "ep.validateAdapter" . }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -5,7 +6,12 @@ metadata:
   labels:
     {{- include "ep.labels" . | nindent 4 }}
 data:
+  {{- if eq .Values.adapter "shadi" }}
+  config.json: |
+    {{- .Values.shadi.config | nindent 4 }}
+  {{- else }}
   envoy.yaml: |
     {{- required "proxy.envoyConfig is required" .Values.proxy.envoyConfig | nindent 4 }}
   sidecar-spec.yaml: |
     {{- required "proxy.sidecarSpec is required" .Values.proxy.sidecarSpec | nindent 4 }}
+  {{- end }}
