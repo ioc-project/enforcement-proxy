@@ -6,6 +6,35 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
+import json
+
+
+class DemoHostnameTest(unittest.TestCase):
+    def test_changing_host_dns_suffix_refreshes_certificate_but_keeps_did_seed(self):
+        source = Path(__file__).parents[1] / "demos/shared/shadi-host/config/setup.py"
+        spec = importlib.util.spec_from_file_location("demo_credential_setup", source)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            mas = root / "mas-id"
+            mas.write_text("fixture-mas")
+            module.ROOT = root / "credentials"
+            env = {"DEMO_HOSTS": '["noa-caller","noa-planner"]',
+                   "DEMO_ROUTES": '[["noa-caller","noa-planner"]]', "DEMO_HOST_DNS_SUFFIX": ""}
+            with patch.dict(os.environ, env), patch.object(module, "Path", return_value=mas), \
+                    patch.object(module.os, "chown"), patch.object(module.subprocess, "check_output", return_value="did:fixture"):
+                module.main()
+                seed = (module.ROOT / "noa-caller/seed").read_text()
+                os.environ["DEMO_HOST_DNS_SUFFIX"] = "-host"
+                module.main()
+                self.assertEqual((module.ROOT / "noa-caller/seed").read_text(), seed)
+                config = json.loads((module.ROOT / "noa-caller/host.json").read_text())
+                self.assertEqual(config["peers"]["noa-planner"]["endpoint"], "https://noa-planner-host:46357")
+            result = subprocess.run(["openssl", "verify", "-CAfile", str(module.ROOT / "ca.crt"),
+                "-verify_hostname", "noa-planner-host", str(module.ROOT / "noa-planner/client.crt")], capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
 
 
 @unittest.skipUnless(sys.platform == "linux" and os.geteuid() == 0,

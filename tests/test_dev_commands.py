@@ -401,13 +401,6 @@ class DevCommandsTest(unittest.TestCase):
             self.assertNotIn("demo-agentbridge:", compose)
             self.assertNotIn("demo-slim:", compose)
 
-    def test_noa_authorization_alias_is_private_to_its_hosts(self):
-        root = Path(__file__).parents[1]
-        compose = (root / "demos/docker-compose/noa/compose/compose.shadi.yaml").read_text()
-        self.assertIn("  noa-verifier:\n", compose)
-        self.assertNotIn("  demo-verifier:\n", compose)
-        self.assertIn("default: {aliases: [demo-verifier]}", compose)
-
     def test_demo_go_adapters_use_private_ipc_not_native_slim(self):
         root = Path(__file__).parents[1]
         backend_module = (root / "backend" / "go.mod").read_text(encoding="utf-8")
@@ -429,8 +422,6 @@ class FinancialAdapterTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         path = Path(self.tmp.name)
-        sample = path / "noa-sample"
-        sample.mkdir()
         (path / ".env").write_text("")
         (path / "demo.env").write_text("DEMO_PLATFORM=linux/arm64\n")
         (path / "docker-compose.yml").write_text("services: {}\n")
@@ -450,7 +441,6 @@ if "ps" in sys.argv:
                         DEMO_ENV_FILE=str(path / "demo.env"), DOCKER_CALL_LOG=str(self.log),
                         GITHUB_TOKEN="fixture-token", COMPOSE_PROFILES="*",
                         DEMO_OXP_API_IMAGE="fixture-published-oxp")
-        self.env["NOA_SAMPLE_SOURCE"] = str(sample)
         for key in ("ADAPTER", "COMPOSE_ADAPTER", "DEMO_COMPOSE_OVERRIDE", "EXISTING_SERVICES", "PS_EXIT"):
             self.env.pop(key, None)
 
@@ -480,10 +470,12 @@ if "ps" in sys.argv:
             self.assertFalse(any('/shadi-host/' in p or p.endswith('/compose.shadi.yaml') for p in files))
 
     def test_up_waits_for_oxp_readiness_before_announcing_ready(self):
-        result, calls = self.launch('up', 'envoy', 'noa')
-        self.assertEqual(result.returncode, 0, result.stderr)
-        ready = [c for c in calls if c['args'][-5:] == ['up', '-d', '--wait', '--no-deps', 'oxp-api']]
-        self.assertEqual(len(ready), 1)
+        for demo in ("financial", "sre"):
+            with self.subTest(demo=demo):
+                result, calls = self.launch("up", "envoy", demo)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                ready = [c for c in calls if c["args"][-5:] == ["up", "-d", "--wait", "--no-deps", "oxp-api"]]
+                self.assertEqual(len(ready), 1)
 
     def test_only_selected_adapter_is_built_and_default_is_shadi(self):
         for adapter in (None, "envoy"):

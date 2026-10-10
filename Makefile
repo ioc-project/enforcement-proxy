@@ -16,7 +16,7 @@ KUBERNETES_SIDECAR_SPEC ?= deployments/helm/ioc-enforcement-proxy/examples/sidec
 
 # Public demo interface.
 name ?=
-adapter ?= $(if $(ADAPTER),$(ADAPTER),shadi)
+adapter ?= $(if $(ADAPTER),$(ADAPTER),$(if $(filter noa,$(name)),envoy,shadi))
 ifneq ($(filter command line,$(origin adapter)),)
 KUBERNETES_ADAPTER := $(adapter)
 endif

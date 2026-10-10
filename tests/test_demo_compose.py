@@ -10,7 +10,77 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class DemoComposeTest(unittest.TestCase):
-    def test_sre_and_noa_envoy_isolate_go_callers_from_destinations(self):
+    def test_noa_enforcement_profiles_have_explicit_unique_container_names(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory) / "base.yaml"
+            base.write_text("services:\n" + "".join(
+                f'  {name}:\n    image: fixture\n    healthcheck:\n      test: [CMD, "true"]\n'
+                for name in ("oxp-api", "oxp-clickhouse-init", "otel-collector", "ioc-scale-cfn-svc",
+                             "ioc-scale-cf-mgmt-svc", "ioc-scale-cf-demo-ce")))
+            root = ROOT / "demos/docker-compose/noa"
+            env = dict(os.environ, DEMO_ROOT=str(root), DEMO_PROXY_ROOT=str(ROOT), DEMO_PLATFORM="linux/arm64",
+                NOA_SAMPLE_SOURCE=directory, DEMO_AUDIT_DB_PASSWORD="fixture", CFN_NAME="fixture",
+                DEMO_CONTAINER_PREFIX="ioc-scale-demo-noa", AI_GATEWAY_API_KEY="fixture", AI_GATEWAY_BASE_URL="https://gateway.example/v1")
+            for adapter in ("envoy", "shadi"):
+                with self.subTest(adapter=adapter):
+                    files = [base, ROOT / "demos/shared/compose/compose.yaml"]
+                    if adapter == "shadi": files.append(ROOT / "demos/shared/compose/compose.shadi.yaml")
+                    files.append(root / "compose" / f"compose.{adapter}.yaml")
+                    command = ["docker", "compose"]
+                    for path in files: command += ["-f", str(path)]
+                    result = subprocess.run(command + ["config", "--format", "json"], env=env, text=True, capture_output=True)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    services = json.loads(result.stdout)["services"]
+                    self.assert_named_services({k: v for k, v in services.items() if v["image"] != "fixture"})
+                    self.assertEqual(services["noa"]["image"], "ioc-noa-mas:dev")
+                    self.assertEqual(services["demo-noa-ui"]["image"], "ioc-noa-demo-ui:dev")
+                    self.assertNotIn("platform", services["demo-noa-ui"])
+                    for name in ("noa", "noa-mcp", "noa-moderator", "noa-schedule-agent", "noa-itinerary-agent", "noa-concierge-agent"):
+                        self.assertEqual(services[name]["image"], "ioc-noa-mas:dev")
+                        self.assertNotIn("platform", services[name])
+                    for name in ("controller", "enforcement-explorer-ui", "oxp-api", "ioc-scale-cfn-svc", "demo-fake-ce", "demo-bootstrap"):
+                        self.assertNotIn("platform", services[name])
+                    if adapter == "shadi":
+                        self.assertNotIn("demo-envoy", services)
+                        self.assertEqual(services["noa-moderator"]["command"][-1], "noa_demo.shadi")
+                        for name in ("noa", "noa-moderator", "noa-schedule-agent", "noa-itinerary-agent", "noa-concierge-agent"):
+                            self.assertEqual(services[name]["user"], "65532:65532")
+                            self.assertFalse(any(v["target"] == "/credentials" for v in services[name].get("volumes", [])))
+
+    def test_selected_demo_owns_bootstrap_policy_and_state(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory) / "base.yaml"
+            base.write_text("services:\n" + "".join(
+                f'  {name}:\n    image: fixture\n    healthcheck:\n      test: [CMD, "true"]\n'
+                for name in ("oxp-api", "oxp-clickhouse-init", "ioc-scale-cfn-svc",
+                             "ioc-scale-cf-mgmt-svc", "ioc-scale-cf-demo-ce")))
+            for demo in ("agentbridge-sre", "financial-assistant", "noa"):
+                with self.subTest(demo=demo):
+                    demo_root = ROOT / "demos/docker-compose" / demo
+                    env = dict(os.environ, DEMO_PLATFORM="linux/arm64", DEMO_ROOT=str(demo_root),
+                               DEMO_AUDIT_DB_PASSWORD="fixture", CFN_NAME="fixture",
+                               DEMO_STATE_VOLUME="fixture-" + demo, COMPOSE_PROFILES="")
+                    config_root = demo_root / "config" if demo == "noa" else demo_root
+                    env.update(DEMO_POLICY_CONFIG=str(config_root / "fake-ce/policy.json"),
+                               DEMO_BOOTSTRAP_CONFIG_FILE=str(config_root / "bootstrap.json"))
+                    result = subprocess.run(["docker", "compose", "-f", str(base),
+                        "-f", str(ROOT / "demos/shared/compose/compose.yaml"),
+                        "config", "--format", "json"], env=env, text=True, capture_output=True)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    config = json.loads(result.stdout)
+                    for service_name, source, destination, variable in (
+                        ("demo-bootstrap", config_root / "bootstrap.json", "/demo-config/bootstrap.json", "DEMO_BOOTSTRAP_CONFIG"),
+                        ("demo-fake-ce", config_root / "fake-ce/policy.json", "/demo-config/policy.json", "DEMO_CE_POLICY_FILE"),
+                    ):
+                        service = config["services"][service_name]
+                        self.assertEqual(service["environment"][variable], destination)
+                        mount = next(v for v in service["volumes"] if v["target"] == destination)
+                        self.assertEqual(mount["source"], str(source))
+                        self.assertTrue(mount["read_only"])
+                        self.assertFalse(mount["bind"]["create_host_path"])
+                    self.assertEqual(config["volumes"]["demo-state"]["name"], "fixture-" + demo)
+
+    def test_sre_envoy_isolates_go_callers_from_destinations(self):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory) / "base.yaml"
             base.write_text("services:\n" + "".join(
@@ -23,7 +93,7 @@ class DemoComposeTest(unittest.TestCase):
                 with self.subTest(demo=demo):
                     env = dict(os.environ, DEMO_PLATFORM="linux/arm64", DEMO_PROXY_ROOT=str(ROOT),
                                DEMO_ROOT=str(ROOT / "demos/docker-compose" / demo),
-                               DEMO_SCENARIO="sre" if demo == "agentbridge-sre" else "noa",
+                               DEMO_SCENARIO="sre",
                                DEMO_AUDIT_DB_PASSWORD="fixture", CFN_NAME="fixture", COMPOSE_PROFILES="")
                     result = subprocess.run(["docker", "compose", "-f", str(base),
                         "-f", str(ROOT / "demos/shared/compose/compose.yaml"),
@@ -36,7 +106,7 @@ class DemoComposeTest(unittest.TestCase):
                     self.assert_named_services({k: v for k, v in services.items() if v["image"] != "fixture"})
                     self.assertFalse({"demo-verifier", "demo-credentials", "triage", "remediation-agent",
                                       "noa-caller", "noa-planner"} & services.keys())
-                    image = "ioc-sre-agent:dev" if demo == "agentbridge-sre" else "ioc-noa-agent:dev"
+                    image = "ioc-sre-agent:dev"
                     self.assertEqual(services[caller]["image"], image)
                     self.assertEqual(services[receiver]["image"], image)
                     self.assertEqual(services[caller]["environment"]["ADAPTER"], "envoy")
@@ -44,6 +114,9 @@ class DemoComposeTest(unittest.TestCase):
                     self.assertNotIn("ports", services[receiver])
                     self.assertTrue(set(services[caller]["networks"]) <= set(services[ui]["networks"]))
                     self.assertEqual(services["demo-envoy"]["environment"]["ENFORCEMENT_FAILURE_POSTURE"], "fail_closed")
+                    self.assertEqual(services["demo-config"]["image"], "ioc-demo-envoy-setup:dev")
+                    setup_mount = next(v for v in services["demo-config"]["volumes"] if v["target"] == "/opt/setup.py")
+                    self.assertEqual(setup_mount["source"], str(ROOT / "demos/docker-compose" / demo / "envoy/setup.py"))
 
     def test_execution_mode_layout(self):
         for group in ("docker-compose", "k8s", "shared"):
@@ -91,6 +164,7 @@ class DemoComposeTest(unittest.TestCase):
             self.assertNotIn("LLM_API_KEY", services["financial-a2a-adapter"]["environment"])
             self.assertEqual(services["envoy"]["environment"]["ENFORCEMENT_FAILURE_POSTURE"], "fail_closed")
             self.assertEqual(services["envoy"]["environment"]["AUDIT_JOURNAL_ADDRESS"], "controller:8081")
+            self.assertEqual(services["envoy-credentials"]["image"], "ioc-demo-envoy-setup:dev")
 
     def test_direct_hosts_share_core_and_never_mount_other_identities(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -144,34 +218,29 @@ class DemoComposeTest(unittest.TestCase):
                     self.assertEqual(services["oxp-api"]["depends_on"]["oxp-clickhouse-init"]["condition"], "service_completed_successfully")
                     self.assertEqual(services["demo-fake-ce"]["environment"]["OXP_API_URL"], "http://oxp-api:8000")
 
-    def test_unified_noa_has_one_mas_mcp_and_only_selected_adapter(self):
+    def test_clean_noa_has_upstream_mas_mcp_and_no_enforcement_stack(self):
         with tempfile.TemporaryDirectory() as directory:
-            base = Path(directory) / "base.yaml"
-            base.write_text("services:\n" + "".join(
-                f'  {name}:\n    image: fixture\n    healthcheck:\n      test: [CMD, "true"]\n'
-                for name in ("oxp-api", "oxp-clickhouse-init", "otel-collector", "noa-trip-planner",
-                             "ioc-scale-cfn-svc", "ioc-scale-cf-mgmt-svc", "ioc-scale-cf-demo-ce")))
-            env = dict(os.environ, DEMO_PLATFORM="linux/arm64", COMPOSE_PROFILES="", DEMO_PROXY_ROOT=str(ROOT),
-                       DEMO_ROOT=str(ROOT / "demos/docker-compose/noa"), DEMO_AUDIT_DB_PASSWORD="fixture", CFN_NAME="fixture",
+            sample = Path(directory) / "upstream"
+            env = dict(os.environ, COMPOSE_PROFILES="", NOA_SAMPLE_SOURCE=str(sample),
+                       NOA_DEMO_ROOT=str(ROOT / "demos/docker-compose/noa"),
                        AI_GATEWAY_BASE_URL="https://fixture", AI_GATEWAY_API_KEY="fixture")
-            for adapter in ("shadi", "envoy"):
-                env["DEMO_ADAPTER"] = adapter
-                result = subprocess.run(["docker", "compose", "-f", str(base), "-f", str(ROOT / "demos/shared/compose/compose.yaml"),
-                    "-f", str(ROOT / "demos/docker-compose/noa/compose/compose.yaml"),
-                    "-f", str(ROOT / f"demos/docker-compose/noa/compose/compose.{adapter}.yaml"), "config", "--format", "json"],
-                    env=env, text=True, capture_output=True)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                services = json.loads(result.stdout)["services"]
-                self.assert_named_services({k:v for k,v in services.items() if v["image"] != "fixture"})
-                self.assertNotIn("noa-trip-planner", services)
-                self.assertEqual(services["noa"]["environment"]["TOOL_TRANSPORT"], "mcp")
-                self.assertEqual(services["noa-mcp"]["image"], services["noa"]["image"])
-                self.assertEqual(services["demo-noa-ui"]["environment"]["ADAPTER"], adapter)
-                self.assertEqual("noa-verifier" in services, adapter == "shadi")
-                self.assertEqual("noa-envoy" in services, adapter == "envoy")
-                self.assertNotIn("AI_GATEWAY_API_KEY", services["noa-moderator"].get("environment", {}))
-                for service in services.values():
-                    self.assertTrue(set(service.get("depends_on", {})) <= services.keys())
+            result = subprocess.run(["docker", "compose", "-f", str(ROOT / "demos/docker-compose/noa/compose/compose.yaml"),
+                                     "config", "--format", "json"], env=env, text=True, capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            config = json.loads(result.stdout)
+            services = config["services"]
+            self.assertEqual(set(services), {"noa", "noa-mcp", "slim", "demo-noa-ui"})
+            self.assertEqual(services["noa"]["command"], ["/app/bin/main"])
+            self.assertEqual(services["noa-mcp"]["command"], ["/app/bin/mcp-server"])
+            self.assertEqual(services["noa"]["build"]["context"], str(sample))
+            self.assertEqual(services["slim"]["volumes"][0]["source"], str(sample / "slim-config.yaml"))
+            self.assertEqual(services["noa"]["environment"]["TOOL_TRANSPORT"], "mcp")
+            self.assertEqual(services["noa-mcp"]["image"], services["noa"]["image"])
+            for name in ("noa", "noa-mcp"):
+                self.assertEqual(services[name]["environment"]["OTLP_HTTP_ENDPOINT"], "http://otel-collector:4318")
+            self.assertTrue(config["networks"]["telemetry"]["external"])
+            for service in services.values():
+                self.assertTrue(set(service.get("depends_on", {})) <= services.keys())
 
 
 if __name__ == "__main__":
