@@ -25,6 +25,12 @@ x-agent: &agent
     start_period: 15s
 
 services:
+  ioc-scale-cf-mgmt-svc:
+    platform: ${NOA_CF_PLATFORM:-linux/arm64}
+  ioc-scale-db:
+    platform: ${NOA_CF_PLATFORM:-linux/arm64}
+  ioc-scale-db-init:
+    platform: ${NOA_CF_PLATFORM:-linux/arm64}
   oxp-api:
     platform: !reset null
     networks: [default, noa-ingress, noa-moderator, noa-schedule, noa-itinerary, noa-concierge]

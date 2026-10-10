@@ -32,6 +32,7 @@ class DemoLauncherTest(unittest.TestCase):
         docker.write_text(
             '#!/bin/sh\nprintf "%s\\n" "$*" >> "$DEMO_DOCKER_LOG"\n'
             'if [ -n "$PLATFORM_LOG" ]; then printf "%s:%s\\n" "${DOCKER_DEFAULT_PLATFORM+x}" "$DOCKER_DEFAULT_PLATFORM" >> "$PLATFORM_LOG"; fi\n'
+            'if [ -n "$CF_PLATFORM_LOG" ]; then printf "%s\\n" "$NOA_CF_PLATFORM" >> "$CF_PLATFORM_LOG"; fi\n'
             'if [ -n "$STATE_LOG" ]; then printf "%s\\n" "$DEMO_STATE_VOLUME" >> "$STATE_LOG"; fi\n'
             'if [ -n "$SOURCE_LOG" ]; then printf "%s\\n" "$NOA_SAMPLE_SOURCE" >> "$SOURCE_LOG"; fi\n'
             'case "$*" in *"config --quiet"*) exit "${CONFIG_EXIT:-0}";; esac\n'
@@ -101,10 +102,12 @@ class DemoLauncherTest(unittest.TestCase):
 
     def test_noa_preserves_cf_platform_configuration(self):
         log = self.log.with_name("platform.log")
+        cf_log = self.log.with_name("cf-platform.log")
         result = self.run_demo("noa", "config", "envoy", "docker",
-            DOCKER_DEFAULT_PLATFORM="linux/amd64", PLATFORM_LOG=str(log))
+            DOCKER_DEFAULT_PLATFORM="linux/amd64", PLATFORM_LOG=str(log), CF_PLATFORM_LOG=str(cf_log))
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(set(log.read_text().splitlines()), {"x:linux/amd64"})
+        self.assertEqual(set(log.read_text().splitlines()), {"x:"})
+        self.assertEqual(set(cf_log.read_text().splitlines()), {"linux/amd64"})
 
 
     def test_noa_source_from_dotenv_is_not_overridden_by_default(self):

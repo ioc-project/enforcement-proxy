@@ -41,6 +41,9 @@ demo_platform="${DEMO_PLATFORM:-$(awk -F= '$1 == "DEMO_PLATFORM" { print $2; exi
 if [ "$demo" != noa ]; then
   test -n "$demo_platform" || { echo "missing DEMO_PLATFORM in $demo_env_file" >&2; exit 2; }
 fi
+# Keep CF's image platform separate from Compose's global build/run default.
+noa_cf_platform="${DOCKER_DEFAULT_PLATFORM:-$(awk -F= '$1 == "DOCKER_DEFAULT_PLATFORM" { value=$2 } END { print value }' "$cfn_deployment_root/.env" "$demo_env_file")}"
+noa_cf_platform="${noa_cf_platform:-linux/arm64}"
 oxp_source_root="${DEMO_OXP_SOURCE_ROOT:-$repo_root/../oxp-lib}"
 oxp_api_image="${DEMO_OXP_API_IMAGE:-$(awk -F= '$1 == "DEMO_OXP_API_IMAGE" { value=$2 } END { print value }' "$cfn_deployment_root/.env" "$demo_env_file")}"
 oxp_api_image="${oxp_api_image:-oxp-api:local}"
@@ -92,11 +95,10 @@ compose() {
   if [ -n "${DEMO_COMPOSE_OVERRIDE:-}" ]; then
     files+=(-f "$DEMO_COMPOSE_OVERRIDE")
   fi
-  local compose_environment=(COMPOSE_PROFILES=)
-  if [ "$demo" != noa ]; then compose_environment+=(DOCKER_DEFAULT_PLATFORM=); fi
+  local compose_environment=(COMPOSE_PROFILES= DOCKER_DEFAULT_PLATFORM=)
   NOA_DEMO_ROOT="$demo_root" NOA_SAMPLE_SOURCE="${NOA_SAMPLE_SOURCE:-$repo_root/../oxp-sample-apps/noa-trip-planner-a2a}" \
     DEMO_BOOTSTRAP_CONFIG_FILE="${DEMO_BOOTSTRAP_CONFIG_FILE:-$config_root/bootstrap.json}" DEMO_POLICY_CONFIG="${DEMO_POLICY_CONFIG:-$config_root/fake-ce/policy.json}" \
-    DEMO_STATE_VOLUME="${DEMO_STATE_VOLUME:-ioc-scale-demo-$demo-state}" DEMO_OXP_API_IMAGE="$oxp_api_image" DEMO_OXP_SOURCE_ROOT="$oxp_source_root" DEMO_ADAPTER="$selected" DEMO_SCENARIO="$demo" DEMO_CONTAINER_PREFIX="$container_prefix" DEMO_PROXY_ROOT="$repo_root" DEMO_ROOT="$demo_root" DEMO_PLATFORM="$demo_platform" \
+    NOA_CF_PLATFORM="$noa_cf_platform" DEMO_STATE_VOLUME="${DEMO_STATE_VOLUME:-ioc-scale-demo-$demo-state}" DEMO_OXP_API_IMAGE="$oxp_api_image" DEMO_OXP_SOURCE_ROOT="$oxp_source_root" DEMO_ADAPTER="$selected" DEMO_SCENARIO="$demo" DEMO_CONTAINER_PREFIX="$container_prefix" DEMO_PROXY_ROOT="$repo_root" DEMO_ROOT="$demo_root" DEMO_PLATFORM="$demo_platform" \
     env "${compose_environment[@]}" docker compose --env-file "$cfn_deployment_root/.env" --env-file "$demo_env_file" --project-directory "$project_root" \
       "${files[@]}" "$@"
 }

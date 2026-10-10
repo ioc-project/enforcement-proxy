@@ -41,6 +41,12 @@ x-host: &host
     retries: 30
 
 services:
+  ioc-scale-cf-mgmt-svc:
+    platform: ${NOA_CF_PLATFORM:-linux/arm64}
+  ioc-scale-db:
+    platform: ${NOA_CF_PLATFORM:-linux/arm64}
+  ioc-scale-db-init:
+    platform: ${NOA_CF_PLATFORM:-linux/arm64}
   oxp-api:
     platform: !reset null
   ioc-scale-cfn-svc:

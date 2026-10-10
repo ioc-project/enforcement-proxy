@@ -16,10 +16,10 @@ class DemoComposeTest(unittest.TestCase):
             base.write_text("services:\n" + "".join(
                 f'  {name}:\n    image: fixture\n    healthcheck:\n      test: [CMD, "true"]\n'
                 for name in ("oxp-api", "oxp-clickhouse-init", "otel-collector", "ioc-scale-cfn-svc",
-                             "ioc-scale-cf-mgmt-svc", "ioc-scale-cf-demo-ce")))
+                             "ioc-scale-cf-mgmt-svc", "ioc-scale-cf-demo-ce", "ioc-scale-db", "ioc-scale-db-init")))
             root = ROOT / "demos/docker-compose/noa"
             env = dict(os.environ, DEMO_ROOT=str(root), DEMO_PROXY_ROOT=str(ROOT), DEMO_PLATFORM="linux/arm64",
-                NOA_SAMPLE_SOURCE=directory, DEMO_AUDIT_DB_PASSWORD="fixture", CFN_NAME="fixture",
+                NOA_CF_PLATFORM="linux/amd64", NOA_SAMPLE_SOURCE=directory, DEMO_AUDIT_DB_PASSWORD="fixture", CFN_NAME="fixture",
                 DEMO_CONTAINER_PREFIX="ioc-scale-demo-noa", AI_GATEWAY_API_KEY="fixture", AI_GATEWAY_BASE_URL="https://gateway.example/v1")
             for adapter in ("envoy", "shadi"):
                 with self.subTest(adapter=adapter):
@@ -35,6 +35,8 @@ class DemoComposeTest(unittest.TestCase):
                     self.assertEqual(services["noa"]["image"], "ioc-noa-mas:dev")
                     self.assertEqual(services["demo-noa-ui"]["image"], "ioc-noa-demo-ui:dev")
                     self.assertNotIn("platform", services["demo-noa-ui"])
+                    for name in ("ioc-scale-cf-mgmt-svc", "ioc-scale-db", "ioc-scale-db-init"):
+                        self.assertEqual(services[name]["platform"], "linux/amd64")
                     for name in ("noa", "noa-mcp", "noa-moderator", "noa-schedule-agent", "noa-itinerary-agent", "noa-concierge-agent"):
                         self.assertEqual(services[name]["image"], "ioc-noa-mas:dev")
                         self.assertNotIn("platform", services[name])
