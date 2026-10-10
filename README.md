@@ -47,6 +47,14 @@ still needs agreement on how CF receives and identifies the exact held item befo
 
 ## Development
 
+Install the declarative Envoy parser in your Python environment before Python tests:
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python3 -m pip install -r demos/shared/envoy/requirements.txt
+```
+
 ```sh
 make build
 make test

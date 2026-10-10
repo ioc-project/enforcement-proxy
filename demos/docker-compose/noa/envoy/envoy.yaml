@@ -1,0 +1,233 @@
+# NOA topology is declarative. Preparation substitutes gateway values only.
+# Sidecar identity bindings live beside this file in sidecar-spec.yaml.
+static_resources:
+  listeners:
+    - name: noa_enforcement_listener
+      address:
+        socket_address: { address: 0.0.0.0, port_value: 8443 }
+      filter_chains:
+        - transport_socket:
+            name: envoy.transport_sockets.tls
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext
+              require_client_certificate: true
+              common_tls_context:
+                tls_certificates:
+                  - certificate_chain: { filename: /etc/envoy/server.crt }
+                    private_key: { filename: /etc/envoy/server.key }
+                validation_context:
+                  trusted_ca: { filename: /etc/envoy/ca.crt }
+          filters:
+            - name: envoy.filters.network.http_connection_manager
+              typed_config:
+                "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                stat_prefix: noa_enforcement_http
+                route_config:
+                  name: noa_routes
+                  virtual_hosts:
+                    - name: noa
+                      domains: ["*"]
+                      routes:
+                        - match: { path: "/a2a/schedule_agent/message:send" }
+                          route:
+                            cluster: noa-schedule-agent
+                            prefix_rewrite: "/message:send"
+                            timeout: 240s
+                        - match: { path: "/a2a/itinerary_agent/message:send" }
+                          route:
+                            cluster: noa-itinerary-agent
+                            prefix_rewrite: "/message:send"
+                            timeout: 240s
+                        - match: { path: "/a2a/concierge_agent/message:send" }
+                          route:
+                            cluster: noa-concierge-agent
+                            prefix_rewrite: "/message:send"
+                            timeout: 240s
+                        - match: { path: "/a2a/schedule_agent/message:stream" }
+                          route:
+                            cluster: noa-schedule-agent
+                            prefix_rewrite: "/message:stream"
+                            timeout: 240s
+                        - match: { path: "/a2a/itinerary_agent/message:stream" }
+                          route:
+                            cluster: noa-itinerary-agent
+                            prefix_rewrite: "/message:stream"
+                            timeout: 240s
+                        - match: { path: "/a2a/concierge_agent/message:stream" }
+                          route:
+                            cluster: noa-concierge-agent
+                            prefix_rewrite: "/message:stream"
+                            timeout: 240s
+                        - match: { path: "/ingress/ask" }
+                          route:
+                            cluster: noa-planner
+                            prefix_rewrite: "/ask"
+                            timeout: 240s
+                        - match: { path: "/mcp-call/schedule_agent" }
+                          route:
+                            cluster: noa-mcp
+                            prefix_rewrite: "/mcp"
+                            timeout: 240s
+                        - match: { path: "/mcp-control/schedule_agent" }
+                          route:
+                            cluster: noa-mcp
+                            prefix_rewrite: "/mcp"
+                            timeout: 240s
+                        - match: { path: "/mcp-call/itinerary_agent" }
+                          route:
+                            cluster: noa-mcp
+                            prefix_rewrite: "/mcp"
+                            timeout: 240s
+                        - match: { path: "/mcp-control/itinerary_agent" }
+                          route:
+                            cluster: noa-mcp
+                            prefix_rewrite: "/mcp"
+                            timeout: 240s
+                        - match: { path: "/mcp-call/concierge_agent" }
+                          route:
+                            cluster: noa-mcp
+                            prefix_rewrite: "/mcp"
+                            timeout: 240s
+                        - match: { path: "/mcp-control/concierge_agent" }
+                          route:
+                            cluster: noa-mcp
+                            prefix_rewrite: "/mcp"
+                            timeout: 240s
+                        - match: { path: "/llm/moderator/v1/chat/completions" }
+                          route:
+                            cluster: noa-llm
+                            prefix_rewrite: ${GATEWAY_PATH}
+                            host_rewrite_literal: ${GATEWAY_AUTHORITY}
+                            timeout: 240s
+                        - match: { path: "/llm/schedule_agent/v1/chat/completions" }
+                          route:
+                            cluster: noa-llm
+                            prefix_rewrite: ${GATEWAY_PATH}
+                            host_rewrite_literal: ${GATEWAY_AUTHORITY}
+                            timeout: 240s
+                        - match: { path: "/llm/itinerary_agent/v1/chat/completions" }
+                          route:
+                            cluster: noa-llm
+                            prefix_rewrite: ${GATEWAY_PATH}
+                            host_rewrite_literal: ${GATEWAY_AUTHORITY}
+                            timeout: 240s
+                        - match: { path: "/llm/concierge_agent/v1/chat/completions" }
+                          route:
+                            cluster: noa-llm
+                            prefix_rewrite: ${GATEWAY_PATH}
+                            host_rewrite_literal: ${GATEWAY_AUTHORITY}
+                            timeout: 240s
+                        # Readiness is the only bypass, and only with GET.
+                        # Unknown paths have no catch-all route and return 404.
+                        - match:
+                            path: /readiness
+                            headers:
+                              - name: ":method"
+                                string_match: { exact: GET }
+                          route:
+                            cluster: noa-planner
+                            prefix_rewrite: /ready
+                            timeout: 5s
+                http_filters:
+                  # Preserve the standard runtime filter order: carrier, enforcement, router.
+                  - name: envoy.filters.http.wasm
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.wasm.v3.Wasm
+                      config:
+                        name: ioc.traceparent
+                        root_id: ioc_traceparent
+                        vm_config:
+                          vm_id: ioc_traceparent_vm
+                          runtime: envoy.wasm.runtime.v8
+                          code:
+                            local:
+                              filename: /etc/sidecar/wasm/ioc_traceparent.wasm
+                  - name: envoy.filters.http.golang
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.golang.v3alpha.Config
+                      library_id: ioc-sidecar-core
+                      library_path: /etc/sidecar/plugins/ioc_sidecar_core.so
+                      plugin_name: ioc_sidecar_core
+                      plugin_config:
+                        "@type": type.googleapis.com/google.protobuf.StringValue
+                        value: '{"spec_path":"/etc/envoy/sidecar-spec.yaml","direction":"inbound"}'
+                  - name: envoy.filters.http.router
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+                access_log:
+                  - name: envoy.access_loggers.stdout
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
+                      log_format:
+                        json_format:
+                          path: "%REQ(:PATH)%"
+                          status: "%RESPONSE_CODE%"
+                          upstream: "%UPSTREAM_CLUSTER%"
+                          traceparent: "%REQ(TRACEPARENT)%"
+  clusters:
+    - name: noa-schedule-agent
+      type: STRICT_DNS
+      connect_timeout: 2s
+      load_assignment:
+        cluster_name: noa-schedule-agent
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address: { address: noa-schedule-agent, port_value: 8000 }
+
+    - name: noa-itinerary-agent
+      type: STRICT_DNS
+      connect_timeout: 2s
+      load_assignment:
+        cluster_name: noa-itinerary-agent
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address: { address: noa-itinerary-agent, port_value: 8000 }
+
+    - name: noa-concierge-agent
+      type: STRICT_DNS
+      connect_timeout: 2s
+      load_assignment:
+        cluster_name: noa-concierge-agent
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address: { address: noa-concierge-agent, port_value: 8000 }
+
+    - name: noa-planner
+      type: STRICT_DNS
+      connect_timeout: 2s
+      load_assignment:
+        cluster_name: noa-planner
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address: { address: noa-moderator, port_value: 8000 }
+
+    - name: noa-mcp
+      type: STRICT_DNS
+      connect_timeout: 2s
+      load_assignment:
+        cluster_name: noa-mcp
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address: { address: noa-mcp, port_value: 8001 }
+
+    - name: noa-llm
+      type: STRICT_DNS
+      connect_timeout: 2s
+      load_assignment:
+        cluster_name: noa-llm
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address: { address: ${GATEWAY_HOST}, port_value: ${GATEWAY_PORT} }
+      ${GATEWAY_TLS}

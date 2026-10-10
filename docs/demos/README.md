@@ -28,13 +28,15 @@ the deliverable rather than presenter discretion, and a scenario without them is
 - [Financial Assistant](../../demos/docker-compose/financial-assistant/README.md):
   `ADAPTER=shadi|envoy` selects sender-authorized SLIM hosts or HTTP A2A through
   Envoy, with the same UI, LLM-backed business logic and real CF/OXP fixture.
-- [NOA MAS](../../demos/docker-compose/noa/README.md): consolidated sample moderator and schedule
-  specialist, application-owned OTel proposal and scoped content fixture, with
-  SHADi and Envoy profiles. MCP/LLM remain ungoverned. Both consolidated Compose
-  profiles passed live CF/OXP qualification on 2026-10-09; see the shared evidence.
+- [NOA MAS](../../demos/docker-compose/noa/README.md): upstream moderator and three
+  specialists with the retained UI and native Observe OTLP. Envoy governs ingress,
+  A2A, specialist MCP and all four agent LLM clients through declarative YAML.
+  SHADi governs ingress/A2A; LLM/MCP remain direct in that profile. See
+  [current requirements and evidence](../specs/noa-envoy-full-coverage.md).
+
 The default governed A2A paths use direct trusted SHADi hosts and sender authorization;
 Financial's Envoy option uses authenticated HTTP routes. Both share the journal/BFF.
-The native MCP relay is retired; functional demo MCP/LLM
-legs are not governed. NOA's unrelated sample participants retain their own SLIM node.
+The native MCP relay is retired. SHADi demo MCP/LLM legs remain ungoverned;
+the NOA Envoy profile covers their configured HTTP routes.
 See the [2026-10-08 live CF/OXP evidence](../../demos/shared/README.md), which is
 separate from unit tests and does not establish production semantic CE qualification.

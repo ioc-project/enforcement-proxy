@@ -111,6 +111,11 @@ jobs:
           CFN_TOKEN: ${{ steps.cfn-token.outputs.token }}
         run: |
           git config --global url."https://x-access-token:${CFN_TOKEN}@github.com/".insteadOf "https://github.com/"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install declarative Envoy test dependencies
+        run: python3 -m pip install -r demos/shared/envoy/requirements.txt
       - name: Run tests
         run: make test
       - name: Remove CFN module credentials

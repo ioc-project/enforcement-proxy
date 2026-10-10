@@ -5,6 +5,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -50,6 +51,7 @@ class DemoComposeTest(unittest.TestCase):
                             self.assertFalse(any(v["target"] == "/credentials" for v in services[name].get("volumes", [])))
 
     def test_selected_demo_owns_bootstrap_policy_and_state(self):
+        source_services = yaml.safe_load((ROOT / "demos/shared/compose/compose.yaml").read_text())["services"]
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory) / "base.yaml"
             base.write_text("services:\n" + "".join(
@@ -79,7 +81,11 @@ class DemoComposeTest(unittest.TestCase):
                         mount = next(v for v in service["volumes"] if v["target"] == destination)
                         self.assertEqual(mount["source"], str(source))
                         self.assertTrue(mount["read_only"])
-                        self.assertFalse(mount["bind"]["create_host_path"])
+                        # Compose v5 omits false-valued fields from JSON output.
+                        self.assertFalse(mount.get("bind", {}).get("create_host_path", False))
+                        declared = next(v for v in source_services[service_name]["volumes"]
+                            if isinstance(v, dict) and v["target"] == destination)
+                        self.assertIs(declared["bind"]["create_host_path"], False)
                     self.assertEqual(config["volumes"]["demo-state"]["name"], "fixture-" + demo)
 
     def test_sre_envoy_isolates_go_callers_from_destinations(self):

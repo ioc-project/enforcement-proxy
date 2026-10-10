@@ -1,118 +1,104 @@
 # NOA A2A MAS
 
-One demo uses the existing `oxp-sample-apps/noa-trip-planner-a2a` MAS.
-SHADi governs moderator -> schedule_agent delegation. The Envoy overlay now
-routes all three specialist delegations, agent-scoped MCP and four agent LLM
-clients through authenticated enforcement routes. Full allow/block/outage
-qualification of the expanded Envoy coverage is still pending.
-Its proposal publisher creates and exposes the exact held A2A activity in OXP.
-A private socket sends that item to the trusted noa-moderator host, which uses
-upstream SHADi AgentVerifier and sends directly to noa-schedule-agent over SLIM.
-The receiver verifies identity/destination and invokes the existing Python
-schedule executor through another private socket. In the Envoy flavour, Go socket
-bridges carry that same held message through a configured HTTP/mTLS route and the
-Go/Wasm filter. This private framing is not a claim of full A2A HTTP-binding conformance.
+Build the business code from the sibling `oxp-sample-apps/noa-trip-planner-a2a`
+checkout. Local transport adapters retain the moderator, schedule, itinerary and
+concierge agents, MCP tools and the demo UI. Do not copy the MAS into this demo.
 
-MCP and LLM are functional but **ungoverned in SHADi**. Both adapters use the same MCP-backed
-specialists, application API and UI. Their enforcement evidence has different semantics:
-SHADi emits authorization plus linked reply observations; Envoy emits final mediation records.
+## Coverage
 
-In SHADi, other itinerary/concierge routes retain their ordinary SLIM routing node and
-remain ungoverned. That node is not an enforcement relay. The governed schedule
-handler is not registered on it, and schedule sends have no direct fallback.
+| Profile | Governed calls | Other calls |
+|---|---|---|
+| `envoy` (default) | Ingress, three specialist A2A delegations, specialist MCP and all four agent LLM clients | OXP/OTLP publication and health checks |
+| `shadi` | Ingress and three specialist A2A delegations through trusted sender hosts | Direct, instrumented LLM/MCP |
+| `none` | None; upstream SLIM baseline | Native Observe instrumentation |
+
+Envoy uses 17 exact protected routes with certificate-bound source identities.
+The trusted transport publishes the held request to OXP before dispatch. CFN asks
+the deterministic Fake CE for a disposition; the shared Go filter applies it.
+A blocked request does not invoke its upstream. SHADi writes authorization and
+linked reply observations; Envoy writes final mediation records.
 
 ## Run
 
-The launcher boots the shared CF/OXP/controller/Explorer stack directly; another
-demo does not need to be running. Configure the sibling CF deployment `.env` and
-copy this demo's `.env.example` to `.env`. Provide `AI_GATEWAY_BASE_URL`,
-`AI_GATEWAY_API_KEY` and `NOA_LLM_MODEL` in the combined environment. Local builds
-require GitHub credentials for the private CF Go module. Stop competing demos
-first because CF service names and ports are shared.
+Configure the sibling CF deployment `.env` and copy this demo's `.env.example`
+to `.env`. Set `AI_GATEWAY_BASE_URL`, `AI_GATEWAY_API_KEY` and `NOA_LLM_MODEL`.
+`NOA_SAMPLE_SOURCE` selects the upstream directory and defaults to the sibling sample.
 
-Follow the CF deployment source-build setup: the sibling `oxp-lib` checkout must
-use `feat-complete-docker-pipeline`. Configure `ARTIFACTORY_USERNAME` and
-`ARTIFACTORY_PASSWORD` once in `ioc-scale-cf-deployment/.env.build` (ignored by Git),
-using [the build-only template](../../shared/.env.build.example).
-`DEMO_BUILD_ENV_FILE` can select a different local file; exported values take precedence.
-Do not put these build credentials in the CF runtime `.env`, which is passed to services.
-The launcher builds `oxp-api:local` through the CF Compose and its BuildKit secrets.
+Builds require private CF module access. For source-built OXP, configure
+Artifactory credentials in the CF deployment's ignored `.env.build`, using
+[the build-only template](../../shared/.env.build.example).
+`DEMO_BUILD_ENV_FILE` selects another build credential file. Keep build credentials
+out of runtime `.env` files. Stop competing demos because CF names and ports are shared.
 
 ```sh
-export NOA_SAMPLE_SOURCE=/absolute/path/oxp-sample-apps/noa-trip-planner-a2a
-export GITHUB_TOKEN="$(gh auth token)"
-export DEMO_OXP_API_IMAGE=oxp-api:local
-make demo name=noa adapter=shadi
-make demo name=noa adapter=shadi action=test
-make demo name=noa adapter=shadi action=verify
-make demo name=noa adapter=shadi action=fail-closed
-# Switch without deleting shared data; use build=false only with prepared images.
-make demo name=noa adapter=envoy
-make demo name=noa adapter=envoy action=verify
-make demo name=noa adapter=envoy action=fail-closed
-make demo name=noa adapter=envoy action=down
+make demo name=noa adapter=envoy infra=docker
+make demo name=noa adapter=envoy infra=docker action=verify
+make demo name=noa adapter=envoy infra=docker action=test
+make demo name=noa adapter=envoy infra=docker action=down
+# Reuse prepared images and retained database volumes.
+make demo name=noa adapter=shadi infra=docker build=false
 ```
 
-UI: http://localhost:18090. Explorer: http://localhost:18091. NOA API:
-http://localhost:18095. Controller defaults to `controller:8081`
-on the shared network; override `DEMO_CONTROLLER_ADDRESS` for an existing stack.
-OXP/OTLP internal addresses are configurable with `DEMO_OXP_URL` / `DEMO_OTLP_URL`.
-Generated local credentials stay in ignored `.local/credentials` or
-`.local/envoy-credentials`. `down` retains database volumes.
+UI: http://localhost:18090. Explorer: http://localhost:18091. API:
+http://localhost:18095. Use the general `scripts/demos/demo.sh` launcher.
+Explicit container names have no numeric Compose suffix. Local images use Docker's
+native platform; CF prebuilt images retain their configured platform.
 
-## Explicit Limits
+## Declarative Envoy configuration
 
-No external receiver CF gate. Replies are sender observations. No universal
-containment: NOA is the existing white-box process, not a newly sandboxed MAS.
-In SHADi, LLM, MCP and other delegation routes remain outside coverage. Envoy's
-expanded coverage is not yet fully qualified; the existing verification drivers
-still assert the narrower schedule-only profile. The real CF/OXP qualification
-checks activity identity, deterministic CE rules and independent schedule
-execution counters; OXP failure must prevent submission and CF failure must
-prevent execution.
+Edit [envoy.yaml](envoy/envoy.yaml) for listeners, forwarding routes, clusters,
+mTLS and the Wasm -> Go enforcement -> router filter chain.
+[sidecar-spec.yaml](envoy/sidecar-spec.yaml) binds protected paths to MAS, source,
+destination, protocol and certificate URI SAN using the
+[standard schema](../../../deployments/compose/enforcement-proxy-runtime/sidecar-spec.yaml.sample).
 
-## Qualification
+The shared [preparer](../../shared/envoy/config/prepare.py) provisions development
+certificates, binds the selected MAS ID and substitutes gateway host/port/path/TLS.
+It does not construct topology. Prepared files and keys stay in ignored
+`.local/envoy-credentials`. GET `/readiness` is the sole forwarding bypass;
+unknown paths have no catch-all route.
 
-### Explicit call events
+The centralized Envoy receives agent requests on its authenticated listener, so
+the filter selects `mediation.inbound`, including agent-to-LLM and agent-to-MCP
+calls. Use `outbound` for an egress listener beside an agent; it is not an extra
+coverage requirement for this centralized topology.
 
-The NOA overlay emits `AgentCallStart`, `AgentCallEnd`, `LLMCallStart`,
-`LLMCallEnd`, `MCPCallStart` and `MCPCallEnd` as OpenTelemetry span events.
-`OXP_OTLP_URL` sends them through the Collector to ClickHouse, independently of
-Observe auto-instrumentation. Call spans are separate from `.proposed` activities
-used for enforcement; payload bytes and activity references remain unchanged.
-Start means a call attempt, not proof of upstream execution. End records transport
-completion, block, error or cancellation; HTTP streams finish after body consumption
-or close, not at response headers. MCP initialize/discovery POSTs are also observed.
-These events do not turn SHADi's ungoverned MCP/LLM paths into enforced paths.
-Events carry source/destination, trace/span correlation and safe outcome/error types,
-not provider credentials, prompts or exception messages. Proposed activity content
-is still intentionally captured separately: use synthetic demo data only.
+## Native telemetry
 
-```sh
-docker exec ioc-scale-oxp-clickhouse clickhouse-client --query '
-SELECT arrayJoin(`Events.Name`) AS event, count()
-FROM default.otel_traces
-WHERE Timestamp > now() - INTERVAL 1 HOUR
-GROUP BY event ORDER BY event'
-```
+The MAS exports native AGNTCY Observe spans/events through
+`OTLP_HTTP_ENDPOINT=http://otel-collector:4318`. The normal Envoy run contains
+`a2a.message.sent/received`, `llm.started/completed`, `mcp.message.sent` and
+tool/topology events in OXP ClickHouse. The six custom Start/End aliases are removed.
+CASA owns any mapping to its lifecycle vocabulary.
 
-`verify` tests controlled tool selection and real LLM-driven moderator delegation,
-correlates exact OXP/ClickHouse activity with the audit decision, and checks independent
-schedule execution counters. `fail-closed` injects isolated OXP and CF failures and
-restores normal configuration. Evidence is saved under `integration-results/noa/`.
-See [shared evidence and limits](../../shared/README.md).
-On 2026-10-09 both adapters passed live qualification first with the published
-OXP image and then with `oxp-api:local`, built from `oxp-lib` commit `fcc94be`.
-Both source-image runs passed controlled and real-moderator allow/block plus
-isolated OXP/CF fail-closed checks. Shared database volumes were reused.
+Enforcement adapters publish separate held-request proposals for pre-dispatch
+decisions. Native telemetry alone does not prove allowance or execution; compare
+audit records, exact proposals and execution evidence. Use synthetic demo data:
+proposals intentionally contain request content.
+
+## Qualification and limits
+
+`action=verify` exercises UI -> moderator -> all three specialists -> MCP/LLM,
+then blocks all 17 Envoy routes and correlates audit/OXP/ClickHouse evidence.
+It injects CFN/OXP outages, checks unchanged independent agent counters and
+restores dependencies. Evidence lives under ignored `integration-results/noa/`.
+See [current qualification](../../../docs/specs/noa-envoy-full-coverage.md).
+
+The current Envoy profile has live qualification. Full SHADi negative qualification
+and its missing native MCP log-event check remain open. Earlier narrower runs do
+not qualify the rebuilt profile.
+
+This is a trusted/cooperative white-box demo, not a production sandbox. Network
+separation blocks tested direct agent/MCP paths; universal containment,
+replay-resistant publication and arbitrary HTTPS interception remain outside scope.
+The Fake CE uses deterministic fixture policies, not CASA or a production semantic CE.
+`down` preserves shared database volumes.
 
 ## Layout
 
-- `compose/`: application, adapter overlays and fault-injection overrides.
-- `app/`: Dockerfile and source overlay applied to the upstream sample.
-- `verification/`: live delegation and fail-closed checks.
-- `ui/`: the reused NOA UI.
-
-Environment and local credentials remain at the demo root in ignored files.
-The authorization service has its own shared-network name; `demo-verifier` is
-only a private alias for this profile's trusted hosts.
+- `compose/`: upstream baseline and enforced adapter overlays.
+- `config/`: demo-owned bootstrap and Fake CE policies.
+- `envoy/`: declarative Envoy and sidecar YAML.
+- `runtime/`: transport integration around upstream business code.
+- `verification/`: normal-flow, denial, correlation and outage drivers.
+- `ui/`: retained demo UI.

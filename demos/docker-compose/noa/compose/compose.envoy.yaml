@@ -51,6 +51,7 @@ services:
   demo-config:
     container_name: ioc-scale-demo-noa-envoy-config
     image: ioc-demo-envoy-setup:dev
+    entrypoint: [python, /opt/prepare.py]
     user: "0:0"
     environment:
       AI_GATEWAY_BASE_URL: ${AI_GATEWAY_BASE_URL:?configure AI_GATEWAY_BASE_URL}
@@ -59,7 +60,11 @@ services:
     volumes:
       - ${DEMO_ROOT}/.local/envoy-credentials:/credentials
       - demo-state:/demo-state:ro
-      - ${DEMO_ROOT}/envoy/setup.py:/opt/setup.py:ro
+      - type: bind
+        source: ${DEMO_ROOT}/envoy
+        target: /demo-config
+        read_only: true
+        bind: {create_host_path: false}
     depends_on:
       demo-bootstrap: {condition: service_completed_successfully}
   demo-sidecar-init:
@@ -73,7 +78,7 @@ services:
   demo-envoy:
     container_name: ioc-scale-demo-noa-envoy
     image: envoyproxy/envoy:contrib-v1.38.0
-    command: [-c, /credentials/envoy.json, --concurrency, "2", --log-level, warn]
+    command: [-c, /etc/envoy/envoy.yaml, --concurrency, "2", --log-level, warn]
     networks:
       default: {}
       noa-ingress: {aliases: [envoy]}
@@ -92,9 +97,9 @@ services:
       AUDIT_REDACT_PATTERNS: "[]"
       ENFORCEMENT_FAILURE_POSTURE: fail_closed
     volumes:
-      - noa-envoy-plugins:/plugins:ro
-      - noa-envoy-wasm:/wasm:ro
-      - ${DEMO_ROOT}/.local/envoy-credentials/envoy:/credentials:ro
+      - noa-envoy-plugins:/etc/sidecar/plugins:ro
+      - noa-envoy-wasm:/etc/sidecar/wasm:ro
+      - ${DEMO_ROOT}/.local/envoy-credentials/envoy:/etc/envoy:ro
     depends_on:
       demo-sidecar-init: {condition: service_completed_successfully}
       demo-traceparent-init: {condition: service_completed_successfully}

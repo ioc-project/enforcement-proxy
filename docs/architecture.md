@@ -134,6 +134,14 @@ SRE and NOA retain narrower, explicit demo boundaries. LLM and MCP operations ar
 functional but ungoverned here; native MCP relay enforcement is retired from this
 flavor. This is not a universal non-bypassability or production MLS claim.
 
+The rebuilt [NOA demo](../demos/docker-compose/noa/README.md) also offers an Envoy
+profile that governs ingress, three specialist A2A destinations, specialist MCP
+and all four agent LLM clients. Its centralized authenticated listener selects
+the inbound mediation table, including agent egress requests. Demo-owned YAML
+defines 17 protected routes; shared preparation binds runtime values and certificates.
+Native AGNTCY Observe exports to the OXP Collector; CASA owns lifecycle mapping.
+See [current coverage and qualification](specs/noa-envoy-full-coverage.md).
+
 See [sender contract](specs/shadi-verifier.md) and
 [ADR 0041](decisions/0041-shadi-sender-verifier-replaces-slim-relay.md).
 The old relay runtime and exclusive CI/dependencies were removed after the

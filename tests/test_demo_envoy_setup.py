@@ -3,13 +3,45 @@ import json
 import os
 from pathlib import Path
 import subprocess
+from string import Template
 import tempfile
 import unittest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 class DemoEnvoySetupTest(unittest.TestCase):
+    def test_noa_declarative_routes_match_the_mediation_table(self):
+        directory = ROOT / "demos/docker-compose/noa/envoy"
+        config = yaml.safe_load(Template((directory / "envoy.yaml").read_text()).substitute(
+            GATEWAY_HOST='"gateway.example.test"', GATEWAY_PORT="443",
+            GATEWAY_AUTHORITY='"gateway.example.test"', GATEWAY_PATH='"/v1/chat/completions"', GATEWAY_TLS=""))
+        chain = config["static_resources"]["listeners"][0]["filter_chains"][0]
+        self.assertTrue(chain["transport_socket"]["typed_config"]["require_client_certificate"])
+        manager = chain["filters"][0]["typed_config"]
+        self.assertEqual([f["name"] for f in manager["http_filters"]], [
+            "envoy.filters.http.wasm", "envoy.filters.http.golang", "envoy.filters.http.router"])
+        forwarding = manager["route_config"]["virtual_hosts"][0]["routes"]
+        bindings = yaml.safe_load((directory / "sidecar-spec.yaml").read_text())["mediation"]["inbound"]["routes"]
+        self.assertEqual(len(forwarding), 18)
+        self.assertEqual(len(bindings), 17)
+        protected = [r for r in forwarding if r["match"]["path"] != "/readiness"]
+        self.assertEqual({r["match"]["path"]: r["route"]["cluster"] for r in protected},
+            {r["path"]: r["upstream_cluster"] for r in bindings})
+        for route in protected:
+            path = route["match"]["path"]
+            expected = ("/mcp" if path.startswith("/mcp-") else
+                "/v1/chat/completions" if path.startswith("/llm/") else
+                "/ask" if path == "/ingress/ask" else "/" + path.rsplit("/", 1)[1])
+            self.assertEqual(route["route"]["prefix_rewrite"], expected)
+            self.assertEqual(route["route"]["timeout"], "240s")
+        readiness = next(r for r in forwarding if r["match"]["path"] == "/readiness")
+        self.assertEqual(readiness["match"]["headers"], [{"name": ":method", "string_match": {"exact": "GET"}}])
+        self.assertEqual(readiness["route"], {"cluster": "noa-planner", "prefix_rewrite": "/ready", "timeout": "5s"})
+        self.assertTrue(all(r["source_uri_san"].startswith("spiffe://noa-a2a-demo/") and
+            not r.get("allow_insecure_local", False) for r in bindings))
+
     def test_each_demo_generates_only_its_own_topology(self):
         for demo, source, destination, paths in (
             ("agentbridge-sre", "triage", "remediation-agent", ["/remediation-agent"]),
@@ -20,12 +52,16 @@ class DemoEnvoySetupTest(unittest.TestCase):
                 root = Path(directory)
                 (root / "mas-id").write_text("selected-mas\n")
                 # Setup owns files with the container UID; in tests retain the host UID.
-                result = subprocess.run(["python3", str(ROOT / "demos/docker-compose" / demo / "envoy/setup.py"),
-                    "--root", str(root / "credentials"), "--mas-id-file", str(root / "mas-id")],
+                command = ["python3", str(ROOT / "demos/docker-compose" / demo / "envoy/setup.py")]
+                if demo == "noa":
+                    command = ["python3", str(ROOT / "demos/shared/envoy/config/prepare.py"),
+                        "--config-dir", str(ROOT / "demos/docker-compose/noa/envoy")]
+                result = subprocess.run([*command, "--root", str(root / "credentials"), "--mas-id-file", str(root / "mas-id")],
                     env=dict(os.environ, DEMO_CREDENTIAL_UID=str(os.getuid()), DEMO_CREDENTIAL_GID=str(os.getgid()),
-                             PYTHONDONTWRITEBYTECODE="1"), text=True, capture_output=True)
+                             PYTHONDONTWRITEBYTECODE="1", AI_GATEWAY_BASE_URL="https://gateway.example.test/v1"), text=True, capture_output=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                routes = json.loads((root / "credentials/envoy/sidecar-spec.json").read_text())["mediation"]["inbound"]["routes"]
+                spec_file = "sidecar-spec.yaml" if demo == "noa" else "sidecar-spec.json"
+                routes = yaml.safe_load((root / "credentials/envoy" / spec_file).read_text())["mediation"]["inbound"]["routes"]
                 self.assertTrue(all(r["mas_id"] == "selected-mas" for r in routes))
                 first = routes[0]
                 self.assertEqual((first["source_agent_id"], first["destination_agent_id"]), (source, destination))
@@ -39,6 +75,18 @@ class DemoEnvoySetupTest(unittest.TestCase):
                     self.assertEqual(tool["source_uri_san"], "spiffe://noa-a2a-demo/noa-schedule-agent")
                     self.assertEqual(tool["item_kind"], "tool_call")
                     self.assertEqual(tool["destination_agent_id"], "noa-mcp")
+                if demo == "noa":
+                    rendered = (root / "credentials/envoy/envoy.yaml").read_text()
+                    self.assertIn('require_client_certificate: true', rendered)
+                    self.assertIn('prefix_rewrite: "/v1/chat/completions"', rendered)
+                    self.assertIn('host_rewrite_literal: "gateway.example.test"', rendered)
+                    self.assertNotIn('${GATEWAY_', rendered)
+                    self.assertIn('spec_path":"/etc/envoy/sidecar-spec.yaml', rendered)
+                    self.assertFalse((root / "credentials/envoy/envoy.json").exists())
+                    self.assertEqual((root / "credentials" / source / "client.key").stat().st_mode & 0o777, 0o600)
+                    subprocess.run(["openssl", "verify", "-x509_strict", "-purpose", "sslserver", "-CAfile",
+                        str(root / "credentials/ca.crt"), str(root / "credentials/envoy/server.crt")], check=True, capture_output=True)
+                    continue
                 config = json.loads((root / "credentials/envoy/envoy.json").read_text())
                 chain = config["static_resources"]["listeners"][0]["filter_chains"][0]
                 self.assertTrue(chain["transport_socket"]["typed_config"]["require_client_certificate"])
@@ -47,12 +95,6 @@ class DemoEnvoySetupTest(unittest.TestCase):
                     self.assertEqual(endpoint, {"address": "remediation-agent", "port_value": 8080})
                     self.assertEqual(first["protocol"], "http")
                     self.assertFalse((root / "credentials/triage/seed").exists())
-                if demo == "noa":
-                    forwarding = chain["filters"][0]["typed_config"]["route_config"]["virtual_hosts"][0]["routes"]
-                    self.assertFalse(any("direct_response" in r for r in forwarding))
-                    self.assertIn("/ingress/ask", {r["path"] for r in routes})
-                    self.assertTrue(all(r["route"]["prefix_rewrite"] == "/mcp" for r in forwarding
-                                        if r["match"].get("path", "").startswith("/mcp-")))
                 self.assertEqual((root / "credentials" / source / "client.key").stat().st_mode & 0o777, 0o600)
                 self.assertFalse((root / "credentials" / source / "ca.key").exists())
                 subprocess.run(["openssl", "verify", "-x509_strict", "-purpose", "sslserver", "-CAfile",
