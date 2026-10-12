@@ -207,15 +207,9 @@ jobs:
           key: go-build-v1-${{ runner.os }}-${{ matrix.arch.name }}-${{ matrix.image.name }}-${{ hashFiles('backend/go.sum', matrix.image.file) }}-${{ github.sha }}
           restore-keys: |
             go-build-v1-${{ runner.os }}-${{ matrix.arch.name }}-${{ matrix.image.name }}-${{ hashFiles('backend/go.sum', matrix.image.file) }}-
-      # This post-step extracts the cache before actions/cache saves it.
-      - name: Inject and extract Go compiler cache
+      - name: Inject Go compiler cache
         if: matrix.image.go
-        uses: reproducible-containers/buildkit-cache-dance@4b2444fec0c0fb9dbf175a96c094720a692ef810 # v2.1.4
-        with:
-          cache-source: ${{ runner.temp }}/go-build-cache
-          cache-target: /root/.cache/go-build
-          scratch-dir: ${{ runner.temp }}/cache-dance
-          skip-extraction: ${{ steps.go-cache.outputs.cache-hit }}
+        run: bash scripts/ci/go-build-cache.sh restore "$RUNNER_TEMP/go-build-cache"
       - name: Generate CFN module token
         if: matrix.image.go
         id: cfn-token
@@ -264,6 +258,10 @@ jobs:
           secrets: ${{ matrix.image.go && format('github_token={0}', steps.cfn-token.outputs.token) || '' }}
           cache-from: type=gha,scope=${{ matrix.image.name }}-${{ matrix.arch.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image.name }}-${{ matrix.arch.name }}
+      # Extract before the actions/cache post-step saves the runner directory.
+      - name: Extract Go compiler cache
+        if: matrix.image.go && steps.go-cache.outputs.cache-hit != 'true'
+        run: bash scripts/ci/go-build-cache.sh save "$RUNNER_TEMP/go-build-cache"
 
   # Preserve the existing required check and publication dependency.
   docker-build:
@@ -360,13 +358,8 @@ jobs:
           key: go-build-v1-${{ runner.os }}-${{ matrix.arch }}-sidecar-${{ hashFiles('backend/go.sum', 'deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar') }}-${{ github.sha }}
           restore-keys: |
             go-build-v1-${{ runner.os }}-${{ matrix.arch }}-sidecar-${{ hashFiles('backend/go.sum', 'deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar') }}-
-      - name: Inject and extract Go compiler cache
-        uses: reproducible-containers/buildkit-cache-dance@4b2444fec0c0fb9dbf175a96c094720a692ef810 # v2.1.4
-        with:
-          cache-source: ${{ runner.temp }}/go-build-cache
-          cache-target: /root/.cache/go-build
-          scratch-dir: ${{ runner.temp }}/cache-dance
-          skip-extraction: ${{ steps.go-cache.outputs.cache-hit }}
+      - name: Inject Go compiler cache
+        run: bash scripts/ci/go-build-cache.sh restore "$RUNNER_TEMP/go-build-cache"
       - name: Generate CFN module token
         id: cfn-token
         uses: ./.github/actions/cfn-token
@@ -395,6 +388,9 @@ jobs:
           ENVOY_PEER_BINDING_IMAGE: ioc-platform-sidecar:validation
           DOCKER_DEFAULT_PLATFORM: ${{ matrix.platform }}
         run: cd backend && go test -run '^TestEnvoyPeerBindingIntegration$' -v -count=1 -timeout=180s ./cmd/ioc-sidecar-core
+      - name: Extract Go compiler cache
+        if: steps.go-cache.outputs.cache-hit != 'true'
+        run: bash scripts/ci/go-build-cache.sh save "$RUNNER_TEMP/go-build-cache"
       - name: Remove CFN module credentials
         if: always()
         run: rm -f "$GIT_CONFIG_GLOBAL"

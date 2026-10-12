@@ -11,6 +11,7 @@ from the repository root; the Make targets remain the main entry points.
 | [runtime/](runtime/) | Launch the enforcement runtime with shared audit services and external CF |
 | [deploy/](deploy/) | Minikube qualification commands and Helm release staging |
 | [proto/](proto/) | Generate proxy-owned audit stubs through pinned tooling containers |
+| [ci/go-build-cache.sh](ci/go-build-cache.sh) | Restore/save the BuildKit Go compiler cache through the runner filesystem |
 | [integration/](integration/) | Provision disposable integration fixtures and exercise Envoy/SHADi gates |
 
 Tests for these helpers live in [`tests/`](../tests/), including

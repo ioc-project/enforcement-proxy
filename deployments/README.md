@@ -36,7 +36,7 @@ Container images build in parallel by image and architecture on native
 `Container build` check aggregates the matrix and requires every image to pass.
 SHADi normal tests run on both native architectures; its race check runs on AMD64.
 The Envoy ABI matrix also uses native runners. Go compiler cache mounts are restored
-and extracted with `buildkit-cache-dance`, then saved with `actions/cache`, separately
+and extracted by `scripts/ci/go-build-cache.sh`, then saved with `actions/cache`, separately
 by image and architecture. Layer caches retain downloaded modules. Mediation-core
 and SHADi runtime binaries cross-compile on the builder platform with CGO disabled;
 their test stages execute on the target platform. The CGO sidecar compiles natively.
