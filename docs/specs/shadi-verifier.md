@@ -111,9 +111,10 @@ Unit, mTLS, PostgreSQL, Explorer and actual Envoy filter/journal checks cover th
 additive contract. The isolated SHADi integration also tests Linux cleanup across
 root setup and nonroot runner ownership, including setup failure, without changing
 runtime key ownership or `0600` permissions.
-Container CI runs normal Go adapter/core tests on AMD64 and ARM64, and the race
-detector separately on native AMD64; ARM64 under QEMU does not provide the
-address-space layout required by ThreadSanitizer. Runtime images remain dual-architecture.
+Container CI runs normal Go adapter/core tests on native AMD64 and ARM64 runners,
+and the race detector separately on native AMD64. Runtime binaries cross-compile
+with CGO disabled; test stages execute on the target architecture and do not inherit
+the runtime compilation stage. Runtime images remain dual-architecture.
 The [2026-10-08 demo qualification](../../demos/shared/README.md)
 separately exercised real CF/OXP, exact activity references, independent execution
 counts and allow/block/outage behavior. Do not infer production security or

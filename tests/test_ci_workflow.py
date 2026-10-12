@@ -3,6 +3,8 @@
 import unittest
 from pathlib import Path
 
+import yaml
+
 
 class CIWorkflowTest(unittest.TestCase):
     def test_sender_checks_are_additive_to_envoy_and_generated_contract_gates(self):
@@ -67,18 +69,34 @@ class CIWorkflowTest(unittest.TestCase):
     def test_shadi_authorization_build_and_tests_gate_main_only_publication(self):
         root = Path(__file__).parents[1]
         workflow = (root / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-        build, publish = workflow.split("  docker-build:\n", 1)[1].split("  publish:\n", 1)
+        build, publish = workflow.split("  container-images:\n", 1)[1].split("  publish:\n", 1)
         self.assertIn("github.event.pull_request.head.repo.fork == false", build)
         self.assertNotIn("push: true", build)
         self.assertNotIn("continue-on-error", build)
         self.assertIn("ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-shadi-verifier", workflow)
-        test_step, runtime_step = build.split("- name: Test SHADi authorization image", 1)[1].split("- name: Build SHADi authorization image", 1)
-        self.assertIn("target: test", test_step)
-        self.assertIn("target: runtime", runtime_step)
+        jobs = yaml.safe_load(workflow)["jobs"]
+        images = jobs["container-images"]
+        shadi = next(image for image in images["strategy"]["matrix"]["image"]
+                     if image["name"] == "shadi-verifier")
+        self.assertEqual(shadi["file"], "deployments/docker/Dockerfile.ioc-shadi-verifier")
+        self.assertEqual(shadi["target"], "runtime")
+        test_step = next(step for step in images["steps"]
+                         if step.get("name") == "Test SHADi authorization image")
+        runtime_step = next(step for step in images["steps"]
+                            if step.get("name") == "Build runtime image")
+        self.assertEqual(test_step["if"], "matrix.image.name == 'shadi-verifier'")
+        self.assertEqual(test_step["with"]["target"], "test")
+        self.assertEqual(runtime_step["with"]["target"], "${{ matrix.image.target }}")
         for step in (test_step, runtime_step):
-            self.assertIn("file: deployments/docker/Dockerfile.ioc-shadi-verifier", step)
-            self.assertIn("push: false", step)
-            self.assertIn("secrets: github_token=${{ steps.cfn-token.outputs.token }}", step)
+            self.assertEqual(step["with"]["file"], "${{ matrix.image.file }}")
+            self.assertFalse(step["with"]["push"])
+            self.assertIn("steps.cfn-token.outputs.token", step["with"]["secrets"])
+        gate = jobs["docker-build"]
+        self.assertEqual(gate["name"], "Container build")
+        self.assertEqual(gate["needs"], ["container-images"])
+        self.assertIn("always()", gate["if"])
+        self.assertEqual(gate["steps"][0]["env"]["RESULT"], "${{ needs.container-images.result }}")
+        self.assertEqual(gate["steps"][0]["run"], 'test "$RESULT" = success')
         self.assertIn("if: github.event_name == 'push' && github.ref == 'refs/heads/main'", publish)
         self.assertIn("needs: [tooling, lint, test, proto, wasm, frontend, helm, platform-validation, docker-build, integration]", publish)
         self.assertNotIn("if: always()", publish)
@@ -92,15 +110,26 @@ class CIWorkflowTest(unittest.TestCase):
     def test_shadi_race_check_is_native_amd64_and_normal_tests_cover_both_platforms(self):
         root = Path(__file__).parents[1]
         workflow = (root / ".github/workflows/ci.yml").read_text()
-        build = workflow.split("  docker-build:\n", 1)[1].split("  frontend:\n", 1)[0]
-        race = build.split("- name: Race-test SHADi authorization image", 1)[1].split("- name:", 1)[0]
-        self.assertIn("platforms: linux/amd64\n", race)
-        self.assertIn("target: race-test", race)
-        normal = build.split("- name: Test SHADi authorization image", 1)[1].split("- name:", 1)[0]
-        self.assertIn("platforms: linux/amd64,linux/arm64", normal)
-        self.assertIn("target: test", normal)
+        jobs = yaml.safe_load(workflow)["jobs"]
+        build = jobs["container-images"]
+        self.assertEqual(build["runs-on"], "${{ matrix.arch.runner }}")
+        arch = build["strategy"]["matrix"]["arch"]
+        self.assertEqual({entry["platform"]: entry["runner"] for entry in arch},
+                         {"linux/amd64": "ubuntu-24.04", "linux/arm64": "ubuntu-24.04-arm"})
+        self.assertFalse(any(step.get("uses", "").startswith("docker/setup-qemu")
+                             for step in build["steps"]))
+        race = next(step for step in build["steps"]
+                    if step.get("name") == "Race-test SHADi authorization image")
+        self.assertEqual(race["if"], "matrix.image.name == 'shadi-verifier' && matrix.arch.name == 'amd64'")
+        self.assertEqual(race["with"]["platforms"], "${{ matrix.arch.platform }}")
+        self.assertEqual(race["with"]["target"], "race-test")
+        normal = next(step for step in build["steps"]
+                      if step.get("name") == "Test SHADi authorization image")
+        self.assertEqual(normal["if"], "matrix.image.name == 'shadi-verifier'")
+        self.assertEqual(normal["with"]["platforms"], "${{ matrix.arch.platform }}")
+        self.assertEqual(normal["with"]["target"], "test")
         dockerfile = (root / "deployments/docker/Dockerfile.ioc-shadi-verifier").read_text()
-        normal_stage, race_stage = dockerfile.split("FROM build AS test\n", 1)[1].split("FROM build AS race-test\n", 1)
+        normal_stage, race_stage = dockerfile.split("FROM test-source AS test\n", 1)[1].split("FROM test-source AS race-test\n", 1)
         self.assertIn("go test -count=1", normal_stage)
         self.assertNotIn("-race", normal_stage)
         self.assertIn("go test -race -count=1", race_stage)
@@ -108,12 +137,18 @@ class CIWorkflowTest(unittest.TestCase):
     def test_wasm_installer_builds_and_publishes_with_the_runtime_images(self):
         root = Path(__file__).parents[1]
         workflow = (root / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-        build, publish = workflow.split("  docker-build:\n", 1)[1].split("  publish:\n", 1)
+        jobs = yaml.safe_load(workflow)["jobs"]
+        build = jobs["container-images"]
+        publish = workflow.split("  publish:\n", 1)[1]
 
         self.assertIn("WASM_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-wasm", workflow)
-        build_step = build.split("- name: Build Wasm installer image", 1)[1].split("  integration:\n", 1)[0]
-        self.assertIn("file: deployments/docker/Dockerfile.traceparent-wasm", build_step)
-        self.assertIn("push: false", build_step)
+        wasm = next(image for image in build["strategy"]["matrix"]["image"]
+                    if image["name"] == "wasm")
+        self.assertEqual(wasm["file"], "deployments/docker/Dockerfile.traceparent-wasm")
+        self.assertEqual(wasm["tag"], "ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-wasm")
+        build_step = next(step for step in build["steps"] if step.get("name") == "Build runtime image")
+        self.assertEqual(build_step["with"]["file"], "${{ matrix.image.file }}")
+        self.assertFalse(build_step["with"]["push"])
         release_step = publish.split("- name: Publish Wasm installer image", 1)[1].split("- name: Publish SHADi authorization image", 1)[0]
         self.assertIn("file: deployments/docker/Dockerfile.traceparent-wasm", release_step)
         self.assertIn("push: true", release_step)

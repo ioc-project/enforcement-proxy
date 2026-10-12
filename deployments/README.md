@@ -31,6 +31,19 @@ the existing disposable integration fixtures. Credential-dependent jobs remain
 disabled for fork PRs; skipped jobs are not executed tests. Real CF smoke remains
 explicit opt-in. No job deploys a cluster or runs production CE qualification.
 
+Container images build in parallel by image and architecture on native
+`ubuntu-24.04` (AMD64) and `ubuntu-24.04-arm` (ARM64) runners. The existing
+`Container build` check aggregates the matrix and requires every image to pass.
+SHADi normal tests run on both native architectures; its race check runs on AMD64.
+The Envoy ABI matrix also uses native runners. Go compiler cache mounts are restored
+and extracted with `buildkit-cache-dance`, then saved with `actions/cache`, separately
+by image and architecture. Layer caches retain downloaded modules. Mediation-core
+and SHADi runtime binaries cross-compile on the builder platform with CGO disabled;
+their test stages execute on the target platform. The CGO sidecar compiles natively.
+Publication imports both architecture-specific layer caches and its previous release
+cache; the native-runner change applies to validation jobs, while publication retains
+Buildx/QEMU for any uncached target-platform steps.
+
 After all publication dependencies pass on a main push, CI is configured
 to publish mediation-core, sidecar, Wasm installer, SHADi verifier and frontend images
 as a multi-platform manifest for `linux/amd64` and `linux/arm64`, with dated tags,

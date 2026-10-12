@@ -153,16 +153,71 @@ jobs:
       - name: Test pinned upstream SHADi sender workspace
         run: make shadi-test
 
-  docker-build:
-    name: Container build
+  container-images:
+    name: Container image (${{ matrix.image.name }}, ${{ matrix.arch.name }})
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.arch.runner }}
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        arch:
+          - {name: amd64, platform: linux/amd64, runner: ubuntu-24.04}
+          - {name: arm64, platform: linux/arm64, runner: ubuntu-24.04-arm}
+        image:
+          - name: mediation-core
+            context: .
+            file: deployments/docker/Dockerfile.ioc-mediation-core
+            target: runtime
+            go: true
+            tag: ghcr.io/cisco-eti/ioc-mediation-core
+          - name: sidecar
+            context: .
+            file: deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar
+            target: ''
+            go: true
+            tag: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-sidecar
+          - name: wasm
+            context: .
+            file: deployments/docker/Dockerfile.traceparent-wasm
+            target: ''
+            go: false
+            tag: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-wasm
+          - name: shadi-verifier
+            context: .
+            file: deployments/docker/Dockerfile.ioc-shadi-verifier
+            target: runtime
+            go: true
+            tag: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-shadi-verifier
+          - name: frontend
+            context: frontend
+            file: deployments/docker/Dockerfile.enforcement-proxy-frontend
+            target: ''
+            go: false
+            tag: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-ui
     steps:
       - uses: actions/checkout@v4
-      - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
+      - name: Restore Go compiler cache
+        if: matrix.image.go
+        id: go-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/go-build-cache
+          key: go-build-v1-${{ runner.os }}-${{ matrix.arch.name }}-${{ matrix.image.name }}-${{ hashFiles('backend/go.sum', matrix.image.file) }}-${{ github.sha }}
+          restore-keys: |
+            go-build-v1-${{ runner.os }}-${{ matrix.arch.name }}-${{ matrix.image.name }}-${{ hashFiles('backend/go.sum', matrix.image.file) }}-
+      # This post-step extracts the cache before actions/cache saves it.
+      - name: Inject and extract Go compiler cache
+        if: matrix.image.go
+        uses: reproducible-containers/buildkit-cache-dance@4b2444fec0c0fb9dbf175a96c094720a692ef810 # v2.1.4
+        with:
+          cache-source: ${{ runner.temp }}/go-build-cache
+          cache-target: /root/.cache/go-build
+          scratch-dir: ${{ runner.temp }}/cache-dance
+          skip-extraction: ${{ steps.go-cache.outputs.cache-hit }}
       - name: Generate CFN module token
+        if: matrix.image.go
         id: cfn-token
         uses: ./.github/actions/cfn-token
         with:
@@ -171,95 +226,57 @@ jobs:
           vault-secret-path: ${{ vars.VAULT_SECRET_PATH }}
           role-id: ${{ secrets.VAULT_APPROLE_ROLE_ID }}
           secret-id: ${{ secrets.VAULT_APPROLE_SECRET_ID }}
-      - name: Build mediation core image
-        uses: docker/build-push-action@v6
-        with:
-          platforms: linux/amd64,linux/arm64
-          provenance: true
-          sbom: true
-          context: .
-          file: deployments/docker/Dockerfile.ioc-mediation-core
-          push: false
-          tags: ${{ env.MEDIATION_CORE_IMAGE }}:ci-${{ github.sha }}
-          secrets: github_token=${{ steps.cfn-token.outputs.token }}
-          cache-from: type=gha,scope=mediation-core
-          cache-to: type=gha,mode=max,scope=mediation-core
-      - name: Build sidecar image
-        uses: docker/build-push-action@v6
-        with:
-          platforms: linux/amd64,linux/arm64
-          provenance: true
-          sbom: true
-          context: .
-          file: deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar
-          push: false
-          tags: ${{ env.SIDECAR_IMAGE }}:ci-${{ github.sha }}
-          secrets: github_token=${{ steps.cfn-token.outputs.token }}
-          cache-from: type=gha,scope=sidecar
-          cache-to: type=gha,mode=max,scope=sidecar
-      - name: Build Wasm installer image
-        uses: docker/build-push-action@v6
-        with:
-          platforms: linux/amd64,linux/arm64
-          provenance: true
-          sbom: true
-          context: .
-          file: deployments/docker/Dockerfile.traceparent-wasm
-          push: false
-          tags: ${{ env.WASM_IMAGE }}:ci-${{ github.sha }}
-          cache-from: type=gha,scope=wasm
-          cache-to: type=gha,mode=max,scope=wasm
-
       - name: Race-test SHADi authorization image
+        if: matrix.image.name == 'shadi-verifier' && matrix.arch.name == 'amd64'
         uses: docker/build-push-action@v6
         with:
-          platforms: linux/amd64
+          platforms: ${{ matrix.arch.platform }}
           context: .
-          file: deployments/docker/Dockerfile.ioc-shadi-verifier
+          file: ${{ matrix.image.file }}
           target: race-test
           push: false
           secrets: github_token=${{ steps.cfn-token.outputs.token }}
-          cache-from: type=gha,scope=shadi-verifier
-          cache-to: type=gha,mode=max,scope=shadi-verifier
+          cache-from: type=gha,scope=${{ matrix.image.name }}-${{ matrix.arch.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image.name }}-${{ matrix.arch.name }}
       - name: Test SHADi authorization image
+        if: matrix.image.name == 'shadi-verifier'
         uses: docker/build-push-action@v6
         with:
-          platforms: linux/amd64,linux/arm64
-          provenance: true
-          sbom: true
+          platforms: ${{ matrix.arch.platform }}
           context: .
-          file: deployments/docker/Dockerfile.ioc-shadi-verifier
+          file: ${{ matrix.image.file }}
           target: test
           push: false
           secrets: github_token=${{ steps.cfn-token.outputs.token }}
-          cache-from: type=gha,scope=shadi-verifier
-          cache-to: type=gha,mode=max,scope=shadi-verifier
-      - name: Build SHADi authorization image
+          cache-from: type=gha,scope=${{ matrix.image.name }}-${{ matrix.arch.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image.name }}-${{ matrix.arch.name }}
+      - name: Build runtime image
         uses: docker/build-push-action@v6
         with:
-          platforms: linux/amd64,linux/arm64
+          platforms: ${{ matrix.arch.platform }}
           provenance: true
           sbom: true
-          context: .
-          file: deployments/docker/Dockerfile.ioc-shadi-verifier
-          target: runtime
+          context: ${{ matrix.image.context }}
+          file: ${{ matrix.image.file }}
+          target: ${{ matrix.image.target }}
           push: false
-          tags: ${{ env.SHADI_VERIFIER_IMAGE }}:ci-${{ github.sha }}
-          secrets: github_token=${{ steps.cfn-token.outputs.token }}
-          cache-from: type=gha,scope=shadi-verifier
-          cache-to: type=gha,mode=max,scope=shadi-verifier
+          tags: ${{ matrix.image.tag }}:ci-${{ github.sha }}
+          secrets: ${{ matrix.image.go && format('github_token={0}', steps.cfn-token.outputs.token) || '' }}
+          cache-from: type=gha,scope=${{ matrix.image.name }}-${{ matrix.arch.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image.name }}-${{ matrix.arch.name }}
 
-      - name: Build frontend image
-        uses: docker/build-push-action@v6
-        with:
-          platforms: linux/amd64,linux/arm64
-          provenance: true
-          sbom: true
-          context: frontend
-          file: deployments/docker/Dockerfile.enforcement-proxy-frontend
-          push: false
-          cache-from: type=gha,scope=frontend
-          cache-to: type=gha,mode=max,scope=frontend
+  # Preserve the existing required check and publication dependency.
+  docker-build:
+    name: Container build
+    if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false)
+    needs: [container-images]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every container image to pass
+        env:
+          RESULT: ${{ needs.container-images.result }}
+        run: test "$RESULT" = success
 
   frontend:
     name: Frontend and demo applications
@@ -318,12 +335,14 @@ jobs:
   platform-validation:
     name: Envoy ABI (${{ matrix.platform }})
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        platform: [linux/amd64, linux/arm64]
+        include:
+          - {platform: linux/amd64, arch: amd64, runner: ubuntu-24.04}
+          - {platform: linux/arm64, arch: arm64, runner: ubuntu-24.04-arm}
     env:
       GIT_CONFIG_GLOBAL: /tmp/cfn-platform-gitconfig
     steps:
@@ -332,8 +351,22 @@ jobs:
         with:
           go-version: '1.25.9'
           cache-dependency-path: backend/go.sum
-      - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
+      - name: Restore Go compiler cache
+        id: go-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/go-build-cache
+          key: go-build-v1-${{ runner.os }}-${{ matrix.arch }}-sidecar-${{ hashFiles('backend/go.sum', 'deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar') }}-${{ github.sha }}
+          restore-keys: |
+            go-build-v1-${{ runner.os }}-${{ matrix.arch }}-sidecar-${{ hashFiles('backend/go.sum', 'deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar') }}-
+      - name: Inject and extract Go compiler cache
+        uses: reproducible-containers/buildkit-cache-dance@4b2444fec0c0fb9dbf175a96c094720a692ef810 # v2.1.4
+        with:
+          cache-source: ${{ runner.temp }}/go-build-cache
+          cache-target: /root/.cache/go-build
+          scratch-dir: ${{ runner.temp }}/cache-dance
+          skip-extraction: ${{ steps.go-cache.outputs.cache-hit }}
       - name: Generate CFN module token
         id: cfn-token
         uses: ./.github/actions/cfn-token
@@ -356,7 +389,7 @@ jobs:
           load: true
           tags: ioc-platform-sidecar:validation
           secrets: github_token=${{ steps.cfn-token.outputs.token }}
-          cache-from: type=gha,scope=sidecar
+          cache-from: type=gha,scope=sidecar-${{ matrix.arch }}
       - name: Verify real Envoy ABI and mTLS peer binding
         env:
           ENVOY_PEER_BINDING_IMAGE: ioc-platform-sidecar:validation
@@ -545,7 +578,10 @@ jobs:
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
           secrets: github_token=${{ steps.cfn-token.outputs.token }}
-          cache-from: type=gha,scope=mediation-core
+          cache-from: |
+            type=gha,scope=mediation-core-amd64
+            type=gha,scope=mediation-core-arm64
+            type=gha,scope=mediation-core
           cache-to: type=gha,mode=max,scope=mediation-core
       - name: Publish sidecar image
         id: sidecar
@@ -565,7 +601,10 @@ jobs:
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
           secrets: github_token=${{ steps.cfn-token.outputs.token }}
-          cache-from: type=gha,scope=sidecar
+          cache-from: |
+            type=gha,scope=sidecar-amd64
+            type=gha,scope=sidecar-arm64
+            type=gha,scope=sidecar
           cache-to: type=gha,mode=max,scope=sidecar
       - name: Publish Wasm installer image
         id: wasm
@@ -584,7 +623,10 @@ jobs:
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
-          cache-from: type=gha,scope=wasm
+          cache-from: |
+            type=gha,scope=wasm-amd64
+            type=gha,scope=wasm-arm64
+            type=gha,scope=wasm
           cache-to: type=gha,mode=max,scope=wasm
       - name: Publish SHADi authorization image
         id: shadi
@@ -605,7 +647,10 @@ jobs:
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
           secrets: github_token=${{ steps.cfn-token.outputs.token }}
-          cache-from: type=gha,scope=shadi-verifier
+          cache-from: |
+            type=gha,scope=shadi-verifier-amd64
+            type=gha,scope=shadi-verifier-arm64
+            type=gha,scope=shadi-verifier
           cache-to: type=gha,mode=max,scope=shadi-verifier
       - name: Publish frontend image
         id: frontend
@@ -624,7 +669,10 @@ jobs:
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
-          cache-from: type=gha,scope=frontend
+          cache-from: |
+            type=gha,scope=frontend-amd64
+            type=gha,scope=frontend-arm64
+            type=gha,scope=frontend
           cache-to: type=gha,mode=max,scope=frontend
       - name: Package and publish Helm chart
         run: |
