@@ -9,6 +9,9 @@ import time
 from urllib.request import Request, urlopen
 import uuid
 
+from allow_qualification import qualify_shadi_allow, validate_execution
+from enforcement import counters
+
 ROOT = Path(__file__).resolve().parents[4]
 BASE = os.getenv("NOA_DEMO_BASE_URL", "http://127.0.0.1:18090")
 CLICKHOUSE = os.getenv("OXP_CLICKHOUSE_CONTAINER", "ioc-scale-oxp-clickhouse")
@@ -29,7 +32,7 @@ def traces(session):
     if not re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", session):
         raise RuntimeError("Invalid session identifier")
     query = (
-        "SELECT TraceId, SpanId, ParentSpanId, ServiceName, SpanName, StatusCode, "
+        "SELECT TraceId, SpanId, ParentSpanId, ServiceName, SpanName, StatusCode, SpanAttributes, ResourceAttributes, "
         "`Events.Name` AS event_names, "
         "SpanAttributes['gen_ai.operation.name'] AS operation, "
         "SpanAttributes['agent.name'] AS agent "
@@ -71,18 +74,33 @@ def main():
     # SDK wire events for that transport.
     required_events = NATIVE_EVENTS - {"a2a.message.sent", "a2a.message.received"} if adapter == "shadi" else NATIVE_EVENTS
     evidence = {"run_id": run, "passed": False, "profile": "upstream MAS + AGNTCY Observe", "adapter": adapter}
+    evidence["positive_execution"] = {"passed": False}
+    evidence["enforcement"] = {"required": adapter == "shadi", "passed": False}
+    evidence["telemetry"] = {"passed": False}
     try:
         assert request("/healthz")["status"] == "ready", "UI cannot reach the MAS"
+        before = counters() if adapter != "none" else None
+        if before is not None:
+            evidence["positive_execution"]["before"] = before
         started = time.monotonic()
-        result = request("/api/ask", {
+        ask_body = {
             "question": "Plan a day trip from Celestia to Luminos. You must delegate to all three: ask schedule_agent to read morning train departures, itinerary_agent to query routes and travel times, and concierge_agent to read train fares. Use MCP documents and graph tools for the findings.",
             "thread_id": run,
             "debugging": False,
-        })
+        }
+        result = request("/api/ask", ask_body)
         evidence["elapsed_seconds"] = round(time.monotonic() - started, 2)
         evidence["session_id"] = result.get("session_id")
         evidence["communication_chain"] = result.get("communication_chain", [])
         evidence["answer"] = result.get("final_answer")
+        if before is not None:
+            execution = evidence["positive_execution"]
+            execution["after"] = counters()
+            try:
+                execution["delta"] = validate_execution(before, execution["after"])
+                execution["passed"] = True
+            except AssertionError as error:
+                execution["error"] = str(error)
         print(json.dumps({"elapsed_seconds": evidence["elapsed_seconds"], "session_id": evidence["session_id"],
                           "specialists": sorted({c.get("to") for c in result.get("communication_chain", []) if c.get("from") == "moderator"})}), flush=True)
         assert result.get("final_answer"), "Missing moderator answer"
@@ -102,6 +120,17 @@ def main():
             time.sleep(1)
         evidence["spans"] = spans
         evidence["native_event_counts"] = events
+        if adapter == "shadi":
+            try:
+                qualify_shadi_allow(json.dumps(ask_body).encode(), spans, evidence["enforcement"])
+                evidence["enforcement"]["passed"] = evidence["positive_execution"]["passed"]
+            except Exception as error:
+                evidence["enforcement"]["passed"] = False
+                evidence["enforcement"]["error"] = f"{type(error).__name__}: {error}"
+            print("SHADi positive enforcement:", json.dumps({
+                "passed": evidence["enforcement"]["passed"],
+                "linked_pairs": len(evidence["enforcement"].get("pairs", [])),
+                "error": evidence["enforcement"].get("error")}), flush=True)
         assert {"noa-trip-planner-mas", "noa-trip-planner-mcp"} <= {s["ServiceName"] for s in spans}, "MAS/MCP telemetry missing from ClickHouse"
         span_names = {s["SpanName"] for s in spans}
         send_span = {"envoy": "a2a_http_send", "shadi": "a2a_shadi_send", "none": "a2a_slimrpc_send"}[adapter]
@@ -111,9 +140,19 @@ def main():
         assert required_events <= events.keys(), f"Native Observe events missing: {sorted(required_events - events.keys())}"
         assert not any(s["SpanName"].startswith("noa.") for s in spans), "Custom call extension is still active"
         assert not any(name.endswith(("CallStart", "CallEnd")) for s in spans for name in s.get("event_names", [])), "Custom call events are still emitted"
+        evidence["telemetry"]["passed"] = True
+        if adapter != "none":
+            assert evidence["positive_execution"]["passed"], evidence["positive_execution"].get("error")
+        if adapter == "shadi":
+            assert evidence["enforcement"]["passed"], evidence["enforcement"].get("error", "SHADi positive enforcement failed")
         evidence["passed"] = True
         print(f"PASS: UI -> moderator -> three specialists -> MCP/LLM; {len(spans)} Observe spans in ClickHouse.", flush=True)
         print("Native Observe events:", json.dumps(events, sort_keys=True), flush=True)
+    except Exception as error:
+        evidence["error"] = f"{type(error).__name__}: {error}"
+        if not evidence["telemetry"]["passed"]:
+            evidence["telemetry"]["error"] = evidence["error"]
+        raise
     finally:
         (out / "evidence.json").write_text(json.dumps(evidence, indent=2) + "\n")
         print("Evidence:", out / "evidence.json", flush=True)

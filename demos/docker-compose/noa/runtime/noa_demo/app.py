@@ -25,7 +25,7 @@ from noa_trip_planner.a2a.executor import SpecialistAgentExecutor
 from noa_trip_planner.application_runtime import ApplicationRuntime
 from noa_trip_planner.observability import initialize_observe, COORDINATOR_APPLICATION_ID
 from noa_trip_planner.tooling.provider import McpToolProvider
-from noa_demo.transport import Governance, EnforcementDenied, SPECIALISTS
+from noa_demo.transport import Governance, EnforcementDenied, SPECIALISTS, DecisionBudget, DECISION_DEADLINE_HEADER
 
 
 def http_cards():
@@ -146,16 +146,23 @@ def specialist_app(name, governance):
 
 
 def ingress_app(governance):
-    app = FastAPI()
+    @asynccontextmanager
+    async def lifespan(app):
+        initialize_observe(COORDINATOR_APPLICATION_ID)
+        yield
+    app = FastAPI(lifespan=lifespan)
     @app.post("/ask")
     async def ask(request: Request):
         body = await request.body()
         try:
+            budget = DecisionBudget.start()
             parent = await governance.publish("noa-planner", body, path="/ingress/ask",
-                parent=request.headers.get("traceparent", ""))
+                parent=request.headers.get("traceparent", ""), budget=budget)
+            budget.remaining()
             async with governance.client() as client:
                 response = await client.post("https://envoy:8443/ingress/ask", content=body,
-                    headers={"content-type": "application/json", "traceparent": parent})
+                    headers={"content-type": "application/json", "traceparent": parent,
+                        DECISION_DEADLINE_HEADER: str(budget.deadline_ms)})
             return Response(content=response.content, status_code=response.status_code,
                 media_type=response.headers.get("content-type", "application/json"))
         except (ValueError, UnicodeDecodeError):

@@ -2,6 +2,8 @@ import asyncio
 import json
 from pathlib import Path
 import tempfile
+import time
+import os
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -43,6 +45,8 @@ class ShadiTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(reply, "Train at 09:00")
                 self.assertEqual(received[0]["destination"], "noa-schedule-agent")
                 self.assertEqual(received[0]["activity"], {"trace_id": "1" * 32, "span_id": "2" * 16})
+                self.assertGreater(received[0]["decision_deadline_ms"], int(time.time()*1000))
+                self.assertLessEqual(received[0]["decision_deadline_ms"], int((time.time()+2)*1000))
                 self.assertEqual(received[0]["body"].encode(), governance.publish.call_args.args[1])
                 self.assertIn("Morning train?", received[0]["body"])
             finally:
@@ -53,4 +57,13 @@ class ShadiTest(unittest.IsolatedAsyncioTestCase):
         governance = Governance("noa-moderator", tls=False)
         governance.publish = AsyncMock(side_effect=RuntimeError("OXP unavailable"))
         with self.assertRaisesRegex(RuntimeError, "OXP unavailable"):
+            await ShadiMessenger(governance, "/missing/socket").send("schedule_agent", "hello")
+
+    async def test_expired_publication_does_not_open_host_socket(self):
+        governance = Governance("noa-moderator", tls=False)
+        async def publish(*args, **kwargs):
+            await asyncio.sleep(0.025)
+            return "00-" + "1" * 32 + "-" + "2" * 16 + "-01"
+        governance.publish = publish
+        with patch.dict(os.environ, {"NOA_DECISION_TIMEOUT": "10ms"}), self.assertRaises(TimeoutError):
             await ShadiMessenger(governance, "/missing/socket").send("schedule_agent", "hello")

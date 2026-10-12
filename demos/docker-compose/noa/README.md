@@ -71,7 +71,11 @@ The MAS exports native AGNTCY Observe spans/events through
 tool/topology events in OXP ClickHouse. The six custom Start/End aliases are removed.
 CASA owns any mapping to its lifecycle vocabulary.
 
-Enforcement adapters publish separate held-request proposals for pre-dispatch
+The demo transport publishes held-request proposals through the existing Observe
+tracer/export pipeline, without a parallel provider. These are Fake CE evidence,
+not duplicate Agent/LLM/MCP lifecycle events. The proposal ends and the SDK flushes
+before bounded OXP visibility checks and dispatch; a collector ACK alone is insufficient.
+Enforcement adapters continue to use the backend core for pre-dispatch
 decisions. Native telemetry alone does not prove allowance or execution; compare
 audit records, exact proposals and execution evidence. Use synthetic demo data:
 proposals intentionally contain request content.
@@ -80,8 +84,10 @@ proposals intentionally contain request content.
 
 `action=verify` exercises UI -> moderator -> all three specialists -> MCP/LLM,
 then blocks all 17 Envoy routes and correlates audit/OXP/ClickHouse evidence.
-It injects CFN/OXP outages, checks unchanged independent agent counters and
+It injects CFN/OXP/adapter outages, checks unchanged independent agent/MCP/LLM counters and
 restores dependencies. Evidence lives under ignored `integration-results/noa/`.
+MCP and the LLM gateway have demo-only request counters at their destination;
+the LLM forwarding witness makes no policy decisions or duplicate lifecycle events.
 See [current qualification](../../../docs/specs/noa-envoy-full-coverage.md).
 
 The current Envoy profile has live qualification. Full SHADi negative qualification

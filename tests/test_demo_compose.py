@@ -11,6 +11,106 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class DemoComposeTest(unittest.TestCase):
+    def render_noa_profile(self, adapter, overrides=None):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory) / "base.yaml"
+            base.write_text("services:\n" + "".join(
+                f'  {name}:\n    image: fixture\n    healthcheck:\n      test: [CMD, "true"]\n'
+                for name in ("oxp-api", "oxp-clickhouse-init", "otel-collector", "ioc-scale-cfn-svc",
+                             "ioc-scale-cf-mgmt-svc", "ioc-scale-cf-demo-ce", "ioc-scale-db", "ioc-scale-db-init")))
+            root = ROOT / "demos/docker-compose/noa"
+            env = dict(os.environ, DEMO_ROOT=str(root), DEMO_PROXY_ROOT=str(ROOT),
+                       DEMO_PLATFORM="linux/arm64", NOA_CF_PLATFORM="linux/amd64",
+                       NOA_SAMPLE_SOURCE=directory, DEMO_AUDIT_DB_PASSWORD="fixture", CFN_NAME="fixture",
+                       DEMO_CONTAINER_PREFIX="ioc-scale-demo-noa", COMPOSE_PROFILES="",
+                       AI_GATEWAY_API_KEY="fixture", AI_GATEWAY_BASE_URL="https://gateway.example/v1")
+            contract_keys = ("CF_ENFORCEMENT_ADDRESS", "CF_ENFORCEMENT_TIMEOUT", "AUDIT_JOURNAL_ADDRESS",
+                             "AUDIT_JOURNAL_QUEUE_CAPACITY", "AUDIT_JOURNAL_RPC_TIMEOUT",
+                             "MAX_MEDIATED_BODY_BYTES", "AUDIT_CAPTURE_MAX_BYTES", "AUDIT_REDACT_PATTERNS")
+            for key in contract_keys:
+                env.pop(key, None)
+            settings = Path(directory) / "overrides.env"
+            settings.write_text("".join(f"{key}={value}\n" for key, value in (overrides or {}).items()))
+            files = [base, ROOT / "demos/shared/compose/compose.yaml"]
+            if adapter == "shadi":
+                files.append(ROOT / "demos/shared/compose/compose.shadi.yaml")
+            files.append(root / "compose" / f"compose.{adapter}.yaml")
+            command = ["docker", "compose", "--env-file", str(settings)]
+            for path in files:
+                command += ["-f", str(path)]
+            result = subprocess.run(command + ["config", "--format", "json"],
+                                    env=env, text=True, capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return json.loads(result.stdout)["services"]
+
+    def test_noa_runtime_defaults_and_decision_budget_reach_both_profiles(self):
+        for adapter, runtime, capture_bytes in (("envoy", "demo-envoy", "65536"),
+                                                ("shadi", "demo-verifier", "4096")):
+            with self.subTest(adapter=adapter):
+                services = self.render_noa_profile(adapter)
+                expected = {
+                    "CF_ENFORCEMENT_ADDRESS": "ioc-scale-cfn-svc:9003", "CF_ENFORCEMENT_TIMEOUT": "2s",
+                    "AUDIT_JOURNAL_ADDRESS": "controller:8081", "AUDIT_JOURNAL_QUEUE_CAPACITY": "256",
+                    "AUDIT_JOURNAL_RPC_TIMEOUT": "2s", "MAX_MEDIATED_BODY_BYTES": "65536",
+                    "AUDIT_CAPTURE_MAX_BYTES": capture_bytes, "AUDIT_REDACT_PATTERNS": "[]",
+                    "CF_ENFORCEMENT_ALLOW_PLAINTEXT": "true", "AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL": "true",
+                    "ENFORCEMENT_FAILURE_POSTURE": "fail_closed",
+                }
+                for key, value in expected.items():
+                    self.assertEqual(services[runtime]["environment"].get(key), value, key)
+                self.assertEqual(services["controller"]["environment"]["BFF_GRPC_ALLOW_INSECURE_LOCAL"], "true")
+                for agent in ("noa", "noa-moderator", "noa-schedule-agent", "noa-itinerary-agent", "noa-concierge-agent"):
+                    self.assertEqual(services[agent]["environment"].get("NOA_DECISION_TIMEOUT"), "2s", agent)
+
+    def test_noa_counts_llm_and_mcp_at_unpublished_destination_witnesses(self):
+        for adapter in ("envoy", "shadi"):
+            with self.subTest(adapter=adapter):
+                services = self.render_noa_profile(adapter)
+                for service, role in (("noa-llm", "llm"), ("noa-mcp", "mcp")):
+                    witness = services[service]
+                    self.assertEqual(witness["image"], "ioc-noa-mas:dev")
+                    self.assertEqual(witness["command"], ["/app/bin/python", "-m", "noa_demo.upstream"])
+                    self.assertEqual(witness["environment"]["NOA_UPSTREAM_ROLE"], role)
+                    self.assertNotIn("ports", witness)
+                self.assertEqual(services["noa-llm"]["environment"]["AI_GATEWAY_BASE_URL"], "https://gateway.example/v1")
+                if adapter == "envoy":
+                    self.assertEqual(services["demo-config"]["environment"]["AI_GATEWAY_BASE_URL"], "http://noa-llm:8002/v1")
+                    self.assertFalse(set(services["noa-moderator"]["networks"]) & set(services["noa-llm"]["networks"]))
+                else:
+                    self.assertEqual(services["noa-moderator"]["environment"]["AI_GATEWAY_BASE_URL"], "http://noa-llm:8002/v1")
+
+    def test_noa_dotenv_overrides_reach_both_runtime_profiles(self):
+        overrides = {
+            "CF_ENFORCEMENT_ADDRESS": "fixture-cf:9103", "CF_ENFORCEMENT_TIMEOUT": "750ms",
+            "AUDIT_JOURNAL_ADDRESS": "fixture-journal:8181", "AUDIT_JOURNAL_QUEUE_CAPACITY": "19",
+            "AUDIT_JOURNAL_RPC_TIMEOUT": "350ms", "MAX_MEDIATED_BODY_BYTES": "32768",
+            "AUDIT_CAPTURE_MAX_BYTES": "2048", "AUDIT_REDACT_PATTERNS": '["secret=[^ ]+", "token"]',
+        }
+        for adapter, runtime in (("envoy", "demo-envoy"), ("shadi", "demo-verifier")):
+            with self.subTest(adapter=adapter):
+                services = self.render_noa_profile(adapter, overrides)
+                for key, value in overrides.items():
+                    self.assertEqual(services[runtime]["environment"].get(key), value, key)
+                for agent in ("noa", "noa-moderator", "noa-schedule-agent", "noa-itinerary-agent", "noa-concierge-agent"):
+                    self.assertEqual(services[agent]["environment"].get("NOA_DECISION_TIMEOUT"), "750ms", agent)
+                    self.assertNotIn("platform", services[agent])
+                self.assertEqual(services[runtime]["environment"]["ENFORCEMENT_FAILURE_POSTURE"], "fail_closed")
+                if adapter == "shadi":
+                    self.assertEqual(services["noa-moderator"]["environment"]["AI_GATEWAY_BASE_URL"], "http://noa-llm:8002/v1")
+                    self.assertEqual(services["noa-schedule-agent"]["environment"]["MCP_SERVER_URL"], "http://noa-mcp:8001/mcp")
+                    self.assertEqual(len(json.loads(services["demo-credentials"]["environment"]["DEMO_ROUTES"])), 4)
+                else:
+                    self.assertEqual(services["noa-moderator"]["environment"]["AI_GATEWAY_BASE_URL"], "https://envoy:8443/llm/moderator/v1")
+
+    def test_noa_envoy_validates_configuration_before_governed_agents_start(self):
+        services = self.render_noa_profile("envoy")
+        envoy = services["demo-envoy"]
+        self.assertEqual(envoy.get("restart"), "on-failure")
+        self.assertEqual(envoy.get("healthcheck", {}).get("test"),
+                         ["CMD", "/usr/local/bin/envoy", "--mode", "validate", "-c", "/etc/envoy/envoy.yaml"])
+        for agent in ("noa", "noa-moderator", "noa-schedule-agent", "noa-itinerary-agent", "noa-concierge-agent"):
+            self.assertEqual(services[agent]["depends_on"]["demo-envoy"]["condition"], "service_healthy", agent)
+
     def test_noa_enforcement_profiles_have_explicit_unique_container_names(self):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory) / "base.yaml"

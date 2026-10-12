@@ -13,6 +13,22 @@ SPEC.loader.exec_module(verify)
 
 
 class DemoEvidenceTest(unittest.TestCase):
+    def test_blocks_require_independent_mcp_and_llm_evidence(self):
+        spec = importlib.util.spec_from_file_location("noa_enforcement", Path(__file__).resolve().parents[1] / "demos/docker-compose/noa/verification/enforcement.py")
+        enforcement = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(enforcement)
+        snapshot = {"moderator": 1, "schedule-agent": 2, "itinerary-agent": 3,
+                    "concierge-agent": 4, "mcp": 12, "llm": 8}
+        enforcement.assert_not_executed(snapshot, dict(snapshot))
+        for changed in ("mcp", "llm", "schedule-agent"):
+            with self.subTest(changed=changed):
+                after = dict(snapshot, **{changed: snapshot[changed] + 1})
+                with self.assertRaises(AssertionError):
+                    enforcement.assert_not_executed(snapshot, after)
+        with self.assertRaises(AssertionError):
+            enforcement.assert_not_executed({k: v for k, v in snapshot.items() if k != "llm"},
+                                           {k: v for k, v in snapshot.items() if k != "llm"})
+
     def test_http_sdk_payload_is_correlated_without_injected_metadata(self):
         record, api, db = self.fixture()
         record["spanId"] = "1111111111111111"

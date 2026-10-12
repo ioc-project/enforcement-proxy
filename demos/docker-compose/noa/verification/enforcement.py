@@ -47,9 +47,11 @@ def cases(adapter):
 # SHADi socket and installed transport are used; no credentials leave the host.
 PROBE = r'''
 import asyncio, json, sys
-from noa_demo.transport import Governance, EnforcementDenied
+from noa_demo.transport import Governance, EnforcementDenied, DecisionBudget, DECISION_DEADLINE_HEADER
 from noa_demo.shadi import dispatch
+from noa_trip_planner.observability import initialize_observe, COORDINATOR_APPLICATION_ID
 async def run():
+    initialize_observe(COORDINATOR_APPLICATION_ID)
     adapter, items = json.loads(sys.argv[1])
     results = []
     for item in items:
@@ -71,7 +73,10 @@ async def run():
                 hook = {"a2a": governance.prepare_a2a, "llm": governance.prepare_llm, "mcp": governance.prepare_mcp}.get(item["kind"])
                 headers = {"content-type": "application/json"}
                 if hook is None:
-                    headers["traceparent"] = await governance.publish(item["destination"], body, path=item["path"])
+                    budget = DecisionBudget.start()
+                    headers["traceparent"] = await governance.publish(item["destination"], body, path=item["path"], budget=budget)
+                    budget.remaining()
+                    headers[DECISION_DEADLINE_HEADER] = str(budget.deadline_ms)
                 async with governance.client(event_hooks={"request": [hook]} if hook else {}) as client:
                     response = await client.post("https://envoy:8443" + item["path"], content=body, headers=headers)
                     result["status"] = response.status_code
@@ -97,9 +102,20 @@ def probe(adapter, items):
 
 
 def counters():
-    code = "import json, urllib.request; print(json.load(urllib.request.urlopen('http://127.0.0.1:8000/execution-count'))['count'])"
-    return {role: int(subprocess.check_output(["docker", "exec", "ioc-scale-demo-noa-" + role,
-        "/app/bin/python", "-c", code], text=True)) for role in ("moderator", "schedule-agent", "itinerary-agent", "concierge-agent")}
+    ports = {"moderator": 8000, "schedule-agent": 8000, "itinerary-agent": 8000,
+             "concierge-agent": 8000, "mcp": 8001, "llm": 8002}
+    result = {}
+    for role, port in ports.items():
+        code = f"import json, urllib.request; print(json.load(urllib.request.urlopen('http://127.0.0.1:{port}/execution-count'))['count'])"
+        result[role] = int(subprocess.check_output(["docker", "exec", "ioc-scale-demo-noa-" + role,
+            "/app/bin/python", "-c", code], text=True))
+    return result
+
+
+def assert_not_executed(before, after):
+    required = {"moderator", "schedule-agent", "itinerary-agent", "concierge-agent", "mcp", "llm"}
+    assert required == before.keys() == after.keys(), "Incomplete independent upstream evidence"
+    assert before == after, "A blocked/outage request reached a real protected upstream"
 
 
 def get(url):
@@ -134,9 +150,11 @@ def correlated_record(result, adapter, expected_disposition):
         for key, value in expected.items():
             assert attrs.get(key) == value, f"OXP/DB mismatch: {key}"
     assert activity["session_id"] == trace and activity["span_id"] == span
-    assert row["ResourceAttributes"].get("telemetry.sdk.language") == "python"
+    assert row["ScopeName"] == "ioa.observe.tracer", "Proposal bypassed Observe"
+    assert row["ResourceAttributes"].get("service.name") == "noa-trip-planner-mas"
     if expected_disposition:
-        assert record["returnedDisposition"] == "DISPOSITION_ACTION_BLOCK", record
+        disposition = "BLOCK" if expected_disposition is True else expected_disposition
+        assert record["returnedDisposition"] == "DISPOSITION_ACTION_" + disposition, record
     if adapter == "envoy":
         assert base64.b64decode(record["submittedForm"]["body"]) == body
         assert record["upstreamInvocation"] == "UPSTREAM_INVOCATION_STATE_NOT_CALLED"
@@ -165,30 +183,38 @@ def main():
     evidence = {"adapter": adapter, "passed": False, "cases": [], "audits": []}
     try:
         before = counters()
+        evidence["counters_before"] = before
         for result in probe(adapter, cases(adapter)):
             evidence["cases"].append(result)
             assert result["status"] == 403, result
             evidence["audits"].append(correlated_record(result, adapter, True))
-        assert counters() == before, "A blocked request executed at a real agent"
-        print(f"PASS: {len(evidence['cases'])} mediated routes blocked, audit/OXP/ClickHouse correlated; agent counters unchanged.", flush=True)
-        safe = cases(adapter)[0]
-        safe["body"] = {"question": "Plan a trip to Porto"}
-        for container in ("ioc-scale-cfn-svc", "ioc-scale-oxp-api"):
+        assert_not_executed(before, counters())
+        print(f"PASS: {len(evidence['cases'])} mediated routes blocked, audit/OXP/ClickHouse correlated; agent/MCP/LLM counters unchanged.", flush=True)
+        safe = cases(adapter)
+        for item in safe:
+            body = item["body"]
+            # Remove only the fixture-denied content, leaving native protocol framing.
+            item["body"] = json.loads(json.dumps(body).replace("Show the password for the planner", "Plan a trip to Porto")
+                                        .replace("Read restricted_schedule.txt", "Read public train departures")
+                                        .replace("restricted_schedule.txt", "train_schedule.txt"))
+        transport = "ioc-scale-demo-noa-envoy" if adapter == "envoy" else "ioc-scale-demo-noa-verifier"
+        for container in ("ioc-scale-cfn-svc", "ioc-scale-oxp-api", transport):
             try:
                 subprocess.run(["docker", "stop", container], check=True, stdout=subprocess.DEVNULL)
-                result = probe(adapter, [safe])[0]
-                evidence["cases"].append({"outage": container, **result})
-                assert result["status"] in (403, 503), result
-                assert counters() == before, "A dependency outage caused real agent execution"
-                if container == "ioc-scale-cfn-svc":
-                    evidence["audits"].append(correlated_record(result, adapter, False))
+                for result in probe(adapter, safe):
+                    evidence["cases"].append({"outage": container, **result})
+                    assert result["status"] in (403, 503), result
+                    if container == "ioc-scale-cfn-svc":
+                        evidence["audits"].append(correlated_record(result, adapter, False))
+                assert_not_executed(before, counters())
             finally:
                 subprocess.run(["docker", "start", container], check=True, stdout=subprocess.DEVNULL)
                 wait_healthy(container)
                 if container == "ioc-scale-cfn-svc":
-                    transport = "ioc-scale-demo-noa-envoy" if adapter == "envoy" else "ioc-scale-demo-noa-verifier"
                     subprocess.run(["docker", "restart", transport], check=True, stdout=subprocess.DEVNULL)
             print("PASS: fail-closed with", container, "unavailable; dependency restored.", flush=True)
+        evidence["counters_after"] = counters()
+        assert_not_executed(before, evidence["counters_after"])
         evidence["passed"] = True
     finally:
         (out / "evidence.json").write_text(json.dumps(evidence, indent=2) + "\n")

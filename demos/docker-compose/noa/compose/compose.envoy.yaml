@@ -13,8 +13,9 @@ x-agent: &agent
     AI_GATEWAY_API_KEY: ${AI_GATEWAY_API_KEY:?configure AI_GATEWAY_API_KEY}
     NOA_LLM_MODEL: ${NOA_LLM_MODEL:-azure/gpt-4o}
     NOA_ENABLE_SIMULATED_DELAY: "false"
+    NOA_DECISION_TIMEOUT: ${CF_ENFORCEMENT_TIMEOUT:-2s}
   depends_on:
-    demo-envoy: {condition: service_started}
+    demo-envoy: {condition: service_healthy}
     oxp-api: {condition: service_healthy}
     noa-mcp: {condition: service_healthy}
   healthcheck:
@@ -54,7 +55,7 @@ services:
     entrypoint: [python, /opt/prepare.py]
     user: "0:0"
     environment:
-      AI_GATEWAY_BASE_URL: ${AI_GATEWAY_BASE_URL:?configure AI_GATEWAY_BASE_URL}
+      AI_GATEWAY_BASE_URL: http://noa-llm:8002/v1
       DEMO_CREDENTIAL_UID: "1000"
       DEMO_CREDENTIAL_GID: "1000"
     volumes:
@@ -78,7 +79,14 @@ services:
   demo-envoy:
     container_name: ioc-scale-demo-noa-envoy
     image: envoyproxy/envoy:contrib-v1.38.0
+    restart: on-failure
     command: [-c, /etc/envoy/envoy.yaml, --concurrency, "2", --log-level, warn]
+    healthcheck:
+      test: [CMD, /usr/local/bin/envoy, --mode, validate, -c, /etc/envoy/envoy.yaml]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
     networks:
       default: {}
       noa-ingress: {aliases: [envoy]}
@@ -87,14 +95,19 @@ services:
       noa-itinerary: {aliases: [envoy]}
       noa-concierge: {aliases: [envoy]}
       noa-mcp: {}
+      noa-llm: {}
     environment:
-      CF_ENFORCEMENT_ADDRESS: ioc-scale-cfn-svc:9003
+      CF_ENFORCEMENT_ADDRESS: ${CF_ENFORCEMENT_ADDRESS:-ioc-scale-cfn-svc:9003}
+      CF_ENFORCEMENT_TIMEOUT: ${CF_ENFORCEMENT_TIMEOUT:-2s}
+      # Paired local CF and controller listeners use explicit plaintext transport.
       CF_ENFORCEMENT_ALLOW_PLAINTEXT: "true"
-      AUDIT_JOURNAL_ADDRESS: controller:8081
+      AUDIT_JOURNAL_ADDRESS: ${AUDIT_JOURNAL_ADDRESS:-controller:8081}
+      AUDIT_JOURNAL_QUEUE_CAPACITY: ${AUDIT_JOURNAL_QUEUE_CAPACITY:-256}
+      AUDIT_JOURNAL_RPC_TIMEOUT: ${AUDIT_JOURNAL_RPC_TIMEOUT:-2s}
       AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL: "true"
-      MAX_MEDIATED_BODY_BYTES: "65536"
-      AUDIT_CAPTURE_MAX_BYTES: "65536"
-      AUDIT_REDACT_PATTERNS: "[]"
+      MAX_MEDIATED_BODY_BYTES: ${MAX_MEDIATED_BODY_BYTES:-65536}
+      AUDIT_CAPTURE_MAX_BYTES: ${AUDIT_CAPTURE_MAX_BYTES:-65536}
+      AUDIT_REDACT_PATTERNS: ${AUDIT_REDACT_PATTERNS:-[]}
       ENFORCEMENT_FAILURE_POSTURE: fail_closed
     volumes:
       - noa-envoy-plugins:/etc/sidecar/plugins:ro
@@ -105,6 +118,7 @@ services:
       demo-traceparent-init: {condition: service_completed_successfully}
       demo-config: {condition: service_completed_successfully}
       controller: {condition: service_started}
+      noa-llm: {condition: service_healthy}
   noa:
     container_name: ioc-scale-demo-noa-api
     <<: *agent
@@ -116,6 +130,7 @@ services:
       NOA_ROLE: ingress
       OTLP_HTTP_ENDPOINT: http://otel-collector:4318
       OXP_API_URL: http://oxp-api:8000
+      NOA_DECISION_TIMEOUT: ${CF_ENFORCEMENT_TIMEOUT:-2s}
     networks: [noa-ui, noa-ingress]
     ports: ["127.0.0.1:${NOA_API_PORT:-18095}:8000"]
     volumes:
@@ -123,7 +138,7 @@ services:
       - ${DEMO_ROOT}/.local/envoy-credentials/noa-caller:/credentials:ro
     depends_on:
       noa-moderator: {condition: service_healthy}
-      demo-envoy: {condition: service_started}
+      demo-envoy: {condition: service_healthy}
   noa-moderator:
     container_name: ioc-scale-demo-noa-moderator
     <<: *agent
@@ -139,7 +154,7 @@ services:
       noa-schedule-agent: {condition: service_healthy}
       noa-itinerary-agent: {condition: service_healthy}
       noa-concierge-agent: {condition: service_healthy}
-      demo-envoy: {condition: service_started}
+      demo-envoy: {condition: service_healthy}
   noa-schedule-agent:
     container_name: ioc-scale-demo-noa-schedule-agent
     <<: *agent
@@ -176,14 +191,31 @@ services:
   noa-mcp:
     container_name: ioc-scale-demo-noa-mcp
     image: ioc-noa-mas:dev
-    command: [/app/bin/mcp-server]
+    command: [/app/bin/python, -m, noa_demo.upstream]
     environment:
+      NOA_UPSTREAM_ROLE: mcp
       MCP_SERVER_HOST: 0.0.0.0
       MCP_SERVER_PORT: "8001"
       OTLP_HTTP_ENDPOINT: http://otel-collector:4318
     networks: [noa-mcp]
     healthcheck:
       test: [CMD, /app/bin/python, -c, "import socket; socket.create_connection(('127.0.0.1', 8001), timeout=2).close()"]
+      interval: 3s
+      retries: 30
+  noa-llm:
+    container_name: ioc-scale-demo-noa-llm
+    image: ioc-noa-mas:dev
+    command: [/app/bin/python, -m, noa_demo.upstream]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    tmpfs: [/tmp]
+    environment:
+      NOA_UPSTREAM_ROLE: llm
+      AI_GATEWAY_BASE_URL: ${AI_GATEWAY_BASE_URL:?configure AI_GATEWAY_BASE_URL}
+    networks: [default, noa-llm]
+    healthcheck:
+      test: [CMD, /app/bin/python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/ready', timeout=2)"]
       interval: 3s
       retries: 30
   demo-noa-ui:
@@ -209,3 +241,4 @@ networks:
   noa-itinerary: {internal: true}
   noa-concierge: {internal: true}
   noa-mcp: {internal: true}
+  noa-llm: {internal: true}

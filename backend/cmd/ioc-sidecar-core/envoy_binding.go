@@ -73,7 +73,7 @@ func (configParser) Parse(any *anypb.Any, callbacks envoyapi.ConfigCallbackHandl
 		client = cf.NewRetryingClient(runtime.CF)
 	}
 	return &parsedConfig{
-		filterConfig: envoy.Config{Routes: routes, MaxBodyBytes: runtime.MaxMediatedBodyBytes, Mediation: mediationService(client, journal, runtime.Capture, runtime.FailurePosture)},
+		filterConfig: envoy.Config{Routes: routes, MaxBodyBytes: runtime.MaxMediatedBodyBytes, DecisionTimeout: runtime.CF.Timeout, Mediation: mediationService(client, journal, runtime.Capture, runtime.FailurePosture)},
 		resources:    &configResources{client: client, journal: journal, beforeClose: journalMetrics.Disable},
 	}, nil
 }
@@ -171,6 +171,7 @@ type requestHeaders struct{ envoyapi.RequestHeaderMap }
 
 func (h requestHeaders) Get(key string) string { value, _ := h.RequestHeaderMap.Get(key); return value }
 func (h requestHeaders) Set(key, value string) { h.RequestHeaderMap.Set(key, value) }
+func (h requestHeaders) Del(key string)        { h.RequestHeaderMap.Del(key) }
 
 type envoyCallbacks struct {
 	callbacks envoyapi.FilterCallbackHandler

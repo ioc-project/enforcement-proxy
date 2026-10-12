@@ -278,6 +278,7 @@ stop_noa_path() {
   local services=(demo-noa-ui noa noa-mcp)
   if [ "$selected" = none ]; then services+=(slim)
   else
+    services+=(noa-llm)
     services+=(noa-moderator noa-schedule-agent noa-itinerary-agent noa-concierge-agent)
     if [ "$selected" = shadi ]; then
       services+=(noa-caller-host noa-planner-host noa-moderator-host noa-schedule-agent-host noa-itinerary-agent-host noa-concierge-agent-host demo-verifier demo-credentials)
@@ -426,9 +427,12 @@ for name in sorted(selected):
     ;;
   verify)
     if [ "$demo" = noa ]; then
-      NOA_ADAPTER="$adapter" python3 "$demo_root/verification/verify.py"
-      if [ "$adapter" != none ]; then NOA_ADAPTER="$adapter" python3 "$demo_root/verification/enforcement.py"; fi
-      exit 0
+      qualification_status=0
+      NOA_ADAPTER="$adapter" python3 "$demo_root/verification/verify.py" || qualification_status=$?
+      if [ "$adapter" != none ]; then
+        NOA_ADAPTER="$adapter" python3 "$demo_root/verification/enforcement.py" || qualification_status=$?
+      fi
+      exit "$qualification_status"
     fi
     compose exec -T enforcement-explorer-ui sh -ec 'wget -qO- http://127.0.0.1/env-config.js | grep -F "http://127.0.0.1:18082"'
     if [ "$demo" = financial ]; then

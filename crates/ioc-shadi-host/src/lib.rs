@@ -117,6 +117,16 @@ impl Host {
 
     /// The caller owns proposal publication. No request content is sent to CF here.
     pub fn dispatch(&self, destination: &str, body: &str, activity: Activity) -> Result<String> {
+        self.dispatch_with_deadline(destination, body, activity, None)
+    }
+
+    pub fn dispatch_with_deadline(
+        &self,
+        destination: &str,
+        body: &str,
+        activity: Activity,
+        decision_deadline_ms: Option<i64>,
+    ) -> Result<String> {
         anyhow::ensure!(
             body.len() <= 65536 && activity.valid(),
             "invalid activity or oversized body"
@@ -136,9 +146,10 @@ impl Host {
         );
         let _ = span.set_parent(opentelemetry::Context::new().with_remote_span_context(parent));
         span.in_scope(|| {
-            let gate = Arc::new(DispatchVerifier::new(
+            let gate = Arc::new(DispatchVerifier::new_with_deadline(
                 self.verifier.clone(),
                 activity.clone(),
+                decision_deadline_ms,
             ));
             let adapter = LiveA2ATaskAdapter::new(LiveA2ATaskAdapterConfig {
                 endpoint: peer.endpoint.clone(),

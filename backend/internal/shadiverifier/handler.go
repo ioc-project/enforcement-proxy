@@ -24,15 +24,16 @@ import (
 // Request contains references only. The activity pair belongs to the published
 // proposal; the send pair is transport correlation, not a substitute proposal.
 type Request struct {
-	EvaluationID   string `json:"evaluation_id"`
-	MessageID      string `json:"message_id"`
-	LocalAgent     string `json:"local_agent"`
-	DestinationDID string `json:"destination_did"`
-	Point          string `json:"point"`
-	TraceID        string `json:"trace_id"`
-	SpanID         string `json:"span_id"`
-	SendTraceID    string `json:"send_trace_id"`
-	SendSpanID     string `json:"send_span_id"`
+	EvaluationID       string          `json:"evaluation_id"`
+	MessageID          string          `json:"message_id"`
+	LocalAgent         string          `json:"local_agent"`
+	DestinationDID     string          `json:"destination_did"`
+	Point              string          `json:"point"`
+	TraceID            string          `json:"trace_id"`
+	SpanID             string          `json:"span_id"`
+	SendTraceID        string          `json:"send_trace_id"`
+	SendSpanID         string          `json:"send_span_id"`
+	DecisionDeadlineMS json.RawMessage `json:"decision_deadline_ms,omitempty"`
 }
 
 type Response struct {
@@ -125,6 +126,20 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	in := input(local, peer, event)
 	ctx, cancel := context.WithTimeout(r.Context(), h.timeout)
 	defer cancel()
+	if len(event.DecisionDeadlineMS) != 0 {
+		var ms int64
+		if err := json.Unmarshal(event.DecisionDeadlineMS, &ms); err != nil || ms <= 0 || string(event.DecisionDeadlineMS) == "null" || !time.UnixMilli(ms).After(time.Now()) {
+			reply(w, http.StatusBadRequest, Response{EvaluationID: event.EvaluationID, Decision: "deny"})
+			return
+		}
+		var cancelDeadline context.CancelFunc
+		ctx, cancelDeadline = context.WithDeadline(ctx, time.UnixMilli(ms))
+		defer cancelDeadline()
+	}
+	if ctx.Err() != nil {
+		reply(w, http.StatusServiceUnavailable, Response{EvaluationID: event.EvaluationID, Decision: "deny"})
+		return
+	}
 	started := time.Now()
 	var decision mediation.Decision
 	var err error

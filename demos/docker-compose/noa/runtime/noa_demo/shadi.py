@@ -9,13 +9,13 @@ from fastapi.encoders import jsonable_encoder
 import httpx
 import uvicorn
 from ioa_observe.sdk.decorators import task
-from opentelemetry.context import attach, detach
+from opentelemetry.context import attach, detach, get_value, set_value
 from opentelemetry.propagate import extract
 from google.protobuf.json_format import MessageToDict
 from a2a.helpers import new_text_message
 from a2a.types.a2a_pb2 import Role, SendMessageRequest
 
-from noa_demo.transport import Governance, EnforcementDenied, SPECIALISTS
+from noa_demo.transport import Governance, EnforcementDenied, SPECIALISTS, DecisionBudget
 from noa_trip_planner.application_runtime import ApplicationRuntime
 from noa_trip_planner.tooling.provider import McpToolProvider
 from noa_trip_planner.a2a.executor import SpecialistAgentExecutor
@@ -23,16 +23,20 @@ from noa_trip_planner.observability import initialize_observe, COORDINATOR_APPLI
 
 
 async def dispatch(governance, socket, destination, body, parent=""):
-    reference = await governance.publish(destination, body, parent=parent)
+    budget = DecisionBudget.start()
+    reference = await governance.publish(destination, body, parent=parent, budget=budget)
+    budget.remaining()
     _, trace_id, span_id, _ = reference.split("-")
     frame = json.dumps({"destination": destination, "body": body.decode(),
-        "activity": {"trace_id": trace_id, "span_id": span_id}}).encode()
+        "activity": {"trace_id": trace_id, "span_id": span_id},
+        "decision_deadline_ms": budget.deadline_ms}).encode()
     if len(frame) > 128 * 1024:
         raise ValueError("SHADi IPC frame too large")
-    reader, writer = await asyncio.open_unix_connection(socket)
+    reader, writer = await asyncio.wait_for(asyncio.open_unix_connection(socket), budget.remaining())
     try:
+        budget.remaining()
         writer.write(len(frame).to_bytes(4, "big") + frame)
-        await writer.drain()
+        await asyncio.wait_for(writer.drain(), budget.remaining())
         length = int.from_bytes(await reader.readexactly(4), "big")
         if not 0 < length <= 1024 * 1024:
             raise RuntimeError("Invalid SHADi reply frame")
@@ -60,6 +64,9 @@ class ShadiMessenger:
         if name not in SPECIALISTS:
             raise ValueError("Unknown SHADi specialist")
         request = SendMessageRequest(message=new_text_message(text, role=Role.ROLE_USER))
+        session_id = get_value("session.id")
+        if isinstance(session_id, str) and session_id:
+            request.message.metadata.update({"observe": {"session.id": session_id}})
         body = json.dumps(MessageToDict(request)).encode()
         return await asyncio.wait_for(dispatch(self.governance, self.socket,
             "noa-" + name.replace("_", "-"), body), timeout=180)
@@ -120,7 +127,11 @@ def specialist_app(name):
     async def execute(request: Request):
         payload = await request.json()
         question = "\n".join(p["text"] for p in payload["message"]["parts"] if "text" in p)
-        token = attach(extract(dict(request.headers)))
+        context = extract(dict(request.headers))
+        session_id = payload["message"].get("metadata", {}).get("observe", {}).get("session.id")
+        if isinstance(session_id, str) and session_id:
+            context = set_value("session.id", session_id, context=context)
+        token = attach(context)
         try:
             app.state.execution_count += 1
             return {"response": await app.state.executor._run_specialist(question)}
@@ -136,7 +147,11 @@ def specialist_app(name):
 
 
 def ingress_app():
-    app = FastAPI()
+    @asynccontextmanager
+    async def lifespan(app):
+        initialize_observe(COORDINATOR_APPLICATION_ID)
+        yield
+    app = FastAPI(lifespan=lifespan)
     governance = Governance("noa-caller", tls=False)
     @app.post("/ask")
     async def ask(request: Request):

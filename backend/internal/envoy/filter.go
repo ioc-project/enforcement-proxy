@@ -8,8 +8,10 @@ import (
 	"encoding/hex"
 	"errors"
 	"log/slog"
+	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/mediation"
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
@@ -36,9 +38,10 @@ type Callbacks interface {
 }
 
 type Config struct {
-	Routes       RouteTable
-	Mediation    mediation.Service
-	MaxBodyBytes int
+	Routes          RouteTable
+	Mediation       mediation.Service
+	MaxBodyBytes    int
+	DecisionTimeout time.Duration
 }
 
 type HTTPFilter struct {
@@ -50,6 +53,7 @@ type HTTPFilter struct {
 	metadata        mediation.Metadata
 	route           Route
 	configured      bool
+	deadlineError   error
 	traceID         string
 	spanID          string
 	contentType     string
@@ -81,6 +85,31 @@ func (f *HTTPFilter) DecodeHeaders(headers HeaderMap, endStream bool) Status {
 	f.configured = true
 	f.metadata = metadata
 	f.route, _ = f.cfg.Routes.Match(headers.Get(":path"))
+	budget := f.cfg.DecisionTimeout
+	if budget <= 0 {
+		budget = 2 * time.Second
+	}
+	deadline := time.Now().Add(budget)
+	carrier := headers.Get("x-ioc-decision-deadline-ms")
+	present := carrier != ""
+	if values, ok := headers.(interface{ Values(string) []string }); ok {
+		carriers := values.Values("x-ioc-decision-deadline-ms")
+		present = len(carriers) > 0
+		if len(carriers) > 1 {
+			f.deadlineError = errors.New("multiple decision deadlines")
+		}
+	}
+	if present {
+		ms, err := strconv.ParseInt(carrier, 10, 64)
+		if err != nil || ms <= 0 || strconv.FormatInt(ms, 10) != carrier {
+			f.deadlineError = errors.New("invalid decision deadline")
+		} else if proposed := time.UnixMilli(ms); !proposed.After(time.Now()) {
+			f.deadlineError = errors.New("expired decision deadline")
+		} else if proposed.Before(deadline) {
+			deadline = proposed
+		}
+	}
+	f.mediationCtx, f.cancelMediation = context.WithDeadline(f.mediationCtx, deadline)
 	parent := headers.Get("traceparent")
 	if parent == "" {
 		f.traceID = ensureTraceparent(headers)
@@ -199,7 +228,11 @@ func (f *HTTPFilter) mediate() {
 	f.callbackMu.Unlock()
 	var decision mediation.Decision
 	var err error
-	if peerErr != nil {
+	if f.deadlineError != nil {
+		decision, err = f.cfg.Mediation.Reject(in, f.deadlineError)
+	} else if f.mediationCtx.Err() != nil {
+		decision, err = f.cfg.Mediation.Reject(in, f.mediationCtx.Err())
+	} else if peerErr != nil {
 		decision, err = f.cfg.Mediation.Reject(in, peerErr)
 	} else {
 		decision, err = f.cfg.Mediation.Mediate(f.mediationCtx, in)
@@ -226,7 +259,7 @@ func (f *HTTPFilter) mediate() {
 	// Recheck before forwarding: CF may have taken time and a changed route
 	// must never reuse a disposition for another destination.
 	if decision.Allow {
-		if peerErr := f.route.ValidatePeer(f.callbacks.PeerInfo()); peerErr != nil {
+		if peerErr := f.route.ValidatePeer(f.callbacks.PeerInfo()); peerErr != nil || f.mediationCtx.Err() != nil {
 			decision.Allow = false
 			decision.Record.AppliedOutcome = req.OutcomeDegraded
 			decision.Record.DegradationReason = "local_validation"
@@ -261,6 +294,9 @@ func (f *HTTPFilter) mediate() {
 		f.markLocalReply()
 		f.callbacks.SendLocalReply(403, "blocked by enforcement\n")
 		return
+	}
+	if removable, ok := f.headers.(interface{ Del(string) }); ok {
+		removable.Del("x-ioc-decision-deadline-ms")
 	}
 	f.markContinued()
 	f.callbacks.Continue()

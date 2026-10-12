@@ -18,6 +18,14 @@ pub struct SendRequest {
     pub destination: String,
     pub body: String,
     pub activity: Activity,
+    #[serde(default, deserialize_with = "optional_deadline")]
+    pub decision_deadline_ms: Option<i64>,
+}
+
+fn optional_deadline<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> std::result::Result<Option<i64>, D::Error> {
+    i64::deserialize(deserializer).map(Some)
 }
 
 const MAX_FRAME: usize = 128 * 1024;
@@ -55,8 +63,14 @@ pub fn serve(path: &Path, host: Arc<Host>) -> Result<()> {
         let host = host.clone();
         let count = count.clone();
         std::thread::spawn(move || {
-            let result = request(&mut stream)
-                .and_then(|r| host.dispatch(&r.destination, &r.body, r.activity));
+            let result = request(&mut stream).and_then(|r| {
+                host.dispatch_with_deadline(
+                    &r.destination,
+                    &r.body,
+                    r.activity,
+                    r.decision_deadline_ms,
+                )
+            });
             let response = match result {
                 Ok(text) => json!({"response":text}),
                 Err(error) => {
@@ -90,5 +104,22 @@ mod tests {
         let (mut client, mut server) = UnixStream::pair().unwrap();
         client.write_all(&u32::MAX.to_be_bytes()).unwrap();
         assert!(request(&mut server).is_err());
+    }
+
+    #[test]
+    fn optional_deadline_preserves_legacy_activity_and_rejects_malformed_carriers() {
+        let legacy = serde_json::json!({"destination":"peer", "body":"{ \"exact\": true }", "activity":{"trace_id":"0123456789abcdef0123456789abcdef", "span_id":"0123456789abcdef"}});
+        let request: SendRequest = serde_json::from_value(legacy.clone()).unwrap();
+        assert_eq!(request.body, "{ \"exact\": true }");
+        assert!(request.decision_deadline_ms.is_none());
+        for deadline in [
+            serde_json::Value::Null,
+            serde_json::json!("123"),
+            serde_json::json!(1.5),
+        ] {
+            let mut input = legacy.clone();
+            input["decision_deadline_ms"] = deadline;
+            assert!(serde_json::from_value::<SendRequest>(input).is_err());
+        }
     }
 }
