@@ -19,7 +19,9 @@ AUDIT = os.getenv("DEMO_AUDIT_BASE_URL", "http://127.0.0.1:18082")
 OXP = os.getenv("OXP_API_BASE_URL", "http://127.0.0.1:8081")
 
 DESTINATIONS = ("noa-schedule-agent", "noa-itinerary-agent", "noa-concierge-agent")
-COUNTERS = ("moderator", "schedule-agent", "itinerary-agent", "concierge-agent", "mcp", "llm")
+# SHADi governs ingress/A2A only. MCP and LLM stay native direct clients and
+# are evidenced in the real flow via Observe, not invented counter endpoints.
+COUNTERS = ("moderator", "schedule-agent", "itinerary-agent", "concierge-agent")
 
 
 def _uuid(value):
@@ -94,7 +96,7 @@ def validate_coverage(pairs):
 
 
 def validate_execution(before, after):
-    assert set(before) == set(after) == set(COUNTERS), "Incomplete independent agent/MCP/LLM execution counters"
+    assert set(before) == set(after) == set(COUNTERS), "Incomplete independent SHADi runtime execution counters"
     for role in COUNTERS:
         assert type(before[role]) is int and type(after[role]) is int and before[role] >= 0
         assert after[role] > before[role], f"Allowed normal request did not execute at {role}"

@@ -76,7 +76,13 @@ class ShadiMessenger:
 
 
 class ShadiRuntime:
-    messenger = None
+    def __init__(self):
+        self.messenger = None
+        # The upstream API lifecycle registers any native HTTP A2A handlers
+        # exposed by its runtime. SHADi supplies its own sender path, so this
+        # remains empty while preserving that runtime contract.
+        self.http_handlers = {}
+
     @property
     def ready(self):
         return self.messenger is not None

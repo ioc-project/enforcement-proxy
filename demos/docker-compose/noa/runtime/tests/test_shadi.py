@@ -16,6 +16,13 @@ from noa_demo.shadi_evidence import Governance, EnforcementDenied
 
 
 class ShadiTest(unittest.IsolatedAsyncioTestCase):
+    async def test_moderator_runtime_supports_upstream_api_lifecycle(self):
+        from noa_demo.shadi import moderator_app
+        with patch("noa_demo.shadi.initialize_observe"):
+            app = moderator_app()
+            async with app.router.lifespan_context(app):
+                self.assertTrue(app.state.runtime.ready)
+
     async def test_moderator_callback_serializes_native_langchain_messages(self):
         from noa_demo.shadi import moderator_app
         with patch("noa_trip_planner.multi_agent_system.ask_question", AsyncMock(return_value={

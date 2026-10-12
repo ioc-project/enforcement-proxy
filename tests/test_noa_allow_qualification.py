@@ -114,10 +114,10 @@ class AllowedShadiEvidenceTest(unittest.TestCase):
 
     def test_execution_counts_must_increase_at_each_real_destination(self):
         before = {"moderator": 2, "schedule-agent": 3, "itinerary-agent": 5,
-                  "concierge-agent": 8, "mcp": 13, "llm": 21}
+                  "concierge-agent": 8}
         after = {"moderator": 3, "schedule-agent": 4, "itinerary-agent": 6,
-                 "concierge-agent": 9, "mcp": 16, "llm": 25}
-        self.assertEqual(self.verify.validate_execution(before, after)["mcp"], 3)
+                 "concierge-agent": 9}
+        self.assertEqual(self.verify.validate_execution(before, after)["moderator"], 1)
         for missing in before:
             with self.subTest(missing=missing):
                 bad = dict(after, **{missing: before[missing]})
