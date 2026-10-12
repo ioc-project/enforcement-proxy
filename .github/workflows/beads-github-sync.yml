@@ -89,6 +89,7 @@ on:
       # whichever unrelated commit next touches the JSONL.
       - ".github/workflows/beads-github-sync.yml"
       - "scripts/beads/beads_github_sync.py"
+      - "scripts/beads/github_issue_edit_retry.sh"
 
 # One sync at a time, repo-wide. Queue rather than cancel: a half-finished sync
 # that gets cancelled mid-write is how duplicates get created.
@@ -406,6 +407,7 @@ jobs:
           CLEANUP_LEGACY: ${{ inputs.cleanup_legacy || false }}
         run: |
           set -euo pipefail
+          source scripts/beads/github_issue_edit_retry.sh
           if [ "$DRY" != "true" ]; then
             gh label create "beads:managed" --color 1d76db --description "Published and managed by Beads" --force
             gh label create "beads:retired" --color 6e7781 --description "Historical Beads mirror; not active GitHub work" --force
@@ -438,7 +440,7 @@ jobs:
               closed=$((closed + 1))
             fi
             if [ "$DRY" != "true" ]; then
-              gh issue edit "$number" --add-label "beads:managed" --remove-label "beads:retired"
+              github_issue_edit_with_retry "$number" --add-label "beads:managed" --remove-label "beads:retired"
               comment_id=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$number/comments" \
                 --jq '.[] | select(.body | contains("<!-- beads-github-sync:metadata -->")) | .id' | head -n1)
               if [ -n "$comment_id" ]; then
@@ -460,7 +462,7 @@ jobs:
                 gh issue close "$number" --comment "Retired from automatic Beads publication: $reason. The Bead remains the canonical record."
                 closed=$((closed + 1))
               fi
-              gh issue edit "$number" --add-label "beads:retired" --remove-label "beads:managed"
+              github_issue_edit_with_retry "$number" --add-label "beads:retired" --remove-label "beads:managed"
             fi
             retired=$((retired + 1))
           done < <(jq -r '.retire[] | @base64' "$RUNNER_TEMP/lifecycle.json")
