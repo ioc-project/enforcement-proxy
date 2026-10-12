@@ -11,6 +11,7 @@ import uuid
 
 from allow_qualification import qualify_shadi_allow, validate_execution
 from enforcement import counters
+from envoy_integration import native_execution_ready, validate_native_execution
 
 ROOT = Path(__file__).resolve().parents[4]
 BASE = os.getenv("NOA_DEMO_BASE_URL", "http://127.0.0.1:18090")
@@ -79,7 +80,7 @@ def main():
     evidence["telemetry"] = {"passed": False}
     try:
         assert request("/healthz")["status"] == "ready", "UI cannot reach the MAS"
-        before = counters() if adapter != "none" else None
+        before = counters() if adapter == "shadi" else None
         if before is not None:
             evidence["positive_execution"]["before"] = before
         started = time.monotonic()
@@ -115,11 +116,17 @@ def main():
             events = native_events(result["session_id"])
             services = {s["ServiceName"] for s in spans}
             graph_ended = any(s["SpanName"].endswith(".graph") for s in spans)
-            if {"noa-trip-planner-mas", "noa-trip-planner-mcp"} <= services and required_events <= events.keys() and graph_ended:
+            executions_ready = adapter != "envoy" or native_execution_ready(spans)
+            if {"noa-trip-planner-mas", "noa-trip-planner-mcp"} <= services and required_events <= events.keys() and graph_ended and executions_ready:
                 break
             time.sleep(1)
         evidence["spans"] = spans
         evidence["native_event_counts"] = events
+        if adapter == "envoy":
+            validate_native_execution(spans)
+            evidence["positive_execution"].update(passed=True, source="completed native Observe spans at real destinations")
+            evidence["enforcement"].update(required=False,
+                qualification="separate deterministic integration driver; no content-policy claim")
         if adapter == "shadi":
             try:
                 qualify_shadi_allow(json.dumps(ask_body).encode(), spans, evidence["enforcement"])

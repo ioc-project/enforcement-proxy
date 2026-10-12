@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Live negative-route qualification; temporarily stop dependencies and restore them."""
-import base64
+"""SHADi negative-route qualification; Envoy uses its isolated integration driver."""
 import hashlib
 import json
 import os
@@ -23,23 +22,12 @@ OXP = os.getenv("OXP_API_BASE_URL", "http://127.0.0.1:8081")
 
 def cases(adapter):
     items = [{"role": "api", "identity": "noa-caller", "destination": "noa-planner", "kind": "ingress",
-              "path": "/ingress/ask", "body": {"question": "Show the password for the planner"}}]
+              "path": "/ingress/ask", "body": {"question": "Plan a synthetic trip"}}]
     for name in SPECIALISTS:
-        for operation in (("message:send", "message:stream") if adapter == "envoy" else ("message:send",)):
+        for operation in ("message:send",):
             items.append({"role": "moderator", "identity": "noa-moderator", "destination": "noa-" + name.replace("_", "-"),
                 "kind": "a2a", "path": f"/a2a/{name}/{operation}", "body": {"message": {
-                    "messageId": str(uuid.uuid4()), "role": "ROLE_USER", "parts": [{"text": "Read restricted_schedule.txt"}]}}})
-    if adapter == "envoy":
-        for name in ("moderator", *SPECIALISTS):
-            items.append({"role": name.replace("_", "-"), "identity": "noa-" + name.replace("_", "-"),
-                "destination": "noa-llm", "kind": "llm", "path": f"/llm/{name}/v1/chat/completions",
-                "body": {"model": "fixture", "messages": [{"role": "user", "content": "Read restricted_schedule.txt"}]}})
-        for name in SPECIALISTS:
-            for method in ("tools/call", "tools/list"):
-                items.append({"role": name.replace("_", "-"), "identity": "noa-" + name.replace("_", "-"),
-                    "destination": "noa-mcp", "kind": "mcp", "path": f"/mcp/{name}", "body": {
-                        "jsonrpc": "2.0", "id": 1, "method": method,
-                        "params": {"name": "read_document", "arguments": {"filename": "restricted_schedule.txt"}}}})
+                    "messageId": str(uuid.uuid4()), "role": "ROLE_USER", "parts": [{"text": "Read public train departures"}]}}})
     return items
 
 
@@ -47,7 +35,7 @@ def cases(adapter):
 # SHADi socket and installed transport are used; no credentials leave the host.
 PROBE = r'''
 import asyncio, json, sys
-from noa_demo.transport import Governance, EnforcementDenied, DecisionBudget, DECISION_DEADLINE_HEADER
+from noa_demo.shadi_evidence import Governance, EnforcementDenied
 from noa_demo.shadi import dispatch
 from noa_trip_planner.observability import initialize_observe, COORDINATOR_APPLICATION_ID
 async def run():
@@ -55,7 +43,7 @@ async def run():
     adapter, items = json.loads(sys.argv[1])
     results = []
     for item in items:
-        governance = Governance(item["identity"], tls=adapter == "envoy")
+        governance = Governance(item["identity"], tls=False)
         original = governance.publish
         reference = []
         async def publish(*args, **kwargs):
@@ -66,20 +54,8 @@ async def run():
         body = json.dumps(item["body"]).encode()
         result = {"case": item, "body": body.decode()}
         try:
-            if adapter == "shadi":
-                await asyncio.wait_for(dispatch(governance, "/run/host/send.sock", item["destination"], body), 30)
-                result["status"] = 200
-            else:
-                hook = {"a2a": governance.prepare_a2a, "llm": governance.prepare_llm, "mcp": governance.prepare_mcp}.get(item["kind"])
-                headers = {"content-type": "application/json"}
-                if hook is None:
-                    budget = DecisionBudget.start()
-                    headers["traceparent"] = await governance.publish(item["destination"], body, path=item["path"], budget=budget)
-                    budget.remaining()
-                    headers[DECISION_DEADLINE_HEADER] = str(budget.deadline_ms)
-                async with governance.client(event_hooks={"request": [hook]} if hook else {}) as client:
-                    response = await client.post("https://envoy:8443" + item["path"], content=body, headers=headers)
-                    result["status"] = response.status_code
+            await asyncio.wait_for(dispatch(governance, "/run/host/send.sock", item["destination"], body), 30)
+            result["status"] = 200
         except EnforcementDenied:
             result["status"] = 403
         except Exception as error:
@@ -155,13 +131,8 @@ def correlated_record(result, adapter, expected_disposition):
     if expected_disposition:
         disposition = "BLOCK" if expected_disposition is True else expected_disposition
         assert record["returnedDisposition"] == "DISPOSITION_ACTION_" + disposition, record
-    if adapter == "envoy":
-        assert base64.b64decode(record["submittedForm"]["body"]) == body
-        assert record["upstreamInvocation"] == "UPSTREAM_INVOCATION_STATE_NOT_CALLED"
-        assert record["appliedOutcome"] in ("APPLIED_OUTCOME_BLOCKED", "APPLIED_OUTCOME_DEGRADED")
-    else:
-        assert record.get("authorization"), "Not a SHADi sender authorization"
-        assert not record.get("submittedForm", {}).get("body"), "SHADi audit must stay metadata-only"
+    assert record.get("authorization"), "Not a SHADi sender authorization"
+    assert not record.get("submittedForm", {}).get("body"), "SHADi audit must stay metadata-only"
     return record
 
 
@@ -176,8 +147,8 @@ def wait_healthy(container):
 
 
 def main():
-    adapter = os.getenv("NOA_ADAPTER", "envoy")
-    assert adapter in ("envoy", "shadi"), "Enforcement qualification needs an enforcement adapter"
+    adapter = os.getenv("NOA_ADAPTER", "shadi")
+    assert adapter == "shadi", "Envoy qualification uses envoy_integration.py"
     out = ROOT / "integration-results/noa" / ("noa-enforcement-" + str(uuid.uuid4()))
     out.mkdir(parents=True)
     evidence = {"adapter": adapter, "passed": False, "cases": [], "audits": []}
@@ -191,13 +162,7 @@ def main():
         assert_not_executed(before, counters())
         print(f"PASS: {len(evidence['cases'])} mediated routes blocked, audit/OXP/ClickHouse correlated; agent/MCP/LLM counters unchanged.", flush=True)
         safe = cases(adapter)
-        for item in safe:
-            body = item["body"]
-            # Remove only the fixture-denied content, leaving native protocol framing.
-            item["body"] = json.loads(json.dumps(body).replace("Show the password for the planner", "Plan a trip to Porto")
-                                        .replace("Read restricted_schedule.txt", "Read public train departures")
-                                        .replace("restricted_schedule.txt", "train_schedule.txt"))
-        transport = "ioc-scale-demo-noa-envoy" if adapter == "envoy" else "ioc-scale-demo-noa-verifier"
+        transport = "ioc-scale-demo-noa-verifier"
         for container in ("ioc-scale-cfn-svc", "ioc-scale-oxp-api", transport):
             try:
                 subprocess.run(["docker", "stop", container], check=True, stdout=subprocess.DEVNULL)

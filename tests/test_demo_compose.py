@@ -11,6 +11,30 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class DemoComposeTest(unittest.TestCase):
+
+    def test_noa_envoy_uses_deterministic_decisions_without_content_publication(self):
+        services = self.render_noa_profile("envoy")
+        ce = services["demo-fake-ce"]
+        self.assertEqual(ce["environment"]["OXP_API_URL"], "")
+        self.assertEqual(ce["environment"]["DEMO_CE_POLICY_FILE"], "")
+        self.assertEqual(ce["environment"]["DEMO_CE_CONTENT_DESTINATION"], "")
+        self.assertFalse(ce.get("volumes"))
+        for agent in ("noa", "noa-schedule-agent", "noa-itinerary-agent", "noa-concierge-agent"):
+            environment = services[agent]["environment"]
+            self.assertFalse(any(key.startswith("OBSERVE_") for key in environment))
+        ui = services["demo-noa-ui"]
+        self.assertFalse(ui.get("volumes"))
+        self.assertNotIn("demo-envoy", ui["depends_on"])
+        self.assertIn("noa-ui", services["noa"]["networks"])
+        self.assertNotIn("noa-ui", services["demo-envoy"]["networks"])
+        self.assertNotIn("ports", services["demo-envoy"])
+
+    def test_noa_shadi_keeps_existing_deterministic_ce(self):
+        ce = self.render_noa_profile("shadi")["demo-fake-ce"]
+        self.assertEqual(ce["environment"]["OXP_API_URL"], "")
+        self.assertEqual(ce["environment"]["DEMO_CE_POLICY_FILE"], "")
+        self.assertFalse(ce.get("volumes"))
+
     def render_noa_profile(self, adapter, overrides=None):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory) / "base.yaml"
@@ -59,25 +83,30 @@ class DemoComposeTest(unittest.TestCase):
                 for key, value in expected.items():
                     self.assertEqual(services[runtime]["environment"].get(key), value, key)
                 self.assertEqual(services["controller"]["environment"]["BFF_GRPC_ALLOW_INSECURE_LOCAL"], "true")
-                for agent in ("noa", "noa-moderator", "noa-schedule-agent", "noa-itinerary-agent", "noa-concierge-agent"):
-                    self.assertEqual(services[agent]["environment"].get("NOA_DECISION_TIMEOUT"), "2s", agent)
+                if adapter == "shadi":
+                    for agent in ("noa", "noa-moderator", "noa-schedule-agent", "noa-itinerary-agent", "noa-concierge-agent"):
+                        self.assertEqual(services[agent]["environment"].get("NOA_DECISION_TIMEOUT"), "2s", agent)
 
-    def test_noa_counts_llm_and_mcp_at_unpublished_destination_witnesses(self):
+    def test_noa_runs_native_mcp_and_routes_to_gateway_without_witnesses(self):
         for adapter in ("envoy", "shadi"):
             with self.subTest(adapter=adapter):
                 services = self.render_noa_profile(adapter)
-                for service, role in (("noa-llm", "llm"), ("noa-mcp", "mcp")):
-                    witness = services[service]
-                    self.assertEqual(witness["image"], "ioc-noa-mas:dev")
-                    self.assertEqual(witness["command"], ["/app/bin/python", "-m", "noa_demo.upstream"])
-                    self.assertEqual(witness["environment"]["NOA_UPSTREAM_ROLE"], role)
-                    self.assertNotIn("ports", witness)
-                self.assertEqual(services["noa-llm"]["environment"]["AI_GATEWAY_BASE_URL"], "https://gateway.example/v1")
+                mcp = services["noa-mcp"]
+                self.assertEqual(mcp["command"], ["/app/bin/mcp-server"])
+                self.assertNotIn("ports", mcp)
+                self.assertNotIn("noa-llm", services)
                 if adapter == "envoy":
-                    self.assertEqual(services["demo-config"]["environment"]["AI_GATEWAY_BASE_URL"], "http://noa-llm:8002/v1")
-                    self.assertFalse(set(services["noa-moderator"]["networks"]) & set(services["noa-llm"]["networks"]))
+                    self.assertEqual(services["demo-config"]["environment"]["AI_GATEWAY_BASE_URL"], "https://gateway.example/v1")
+                    self.assertNotIn("noa-moderator", services)
+                    self.assertEqual(services["noa"]["environment"]["AGENT_ROLE"], "moderator")
+                    self.assertNotIn("ports", services["noa"])
+                    for agent in ("noa", "noa-schedule-agent", "noa-itinerary-agent", "noa-concierge-agent"):
+                        self.assertEqual(services[agent]["command"], ["/app/bin/main"])
+                        self.assertEqual(services[agent]["environment"]["A2A_TRANSPORT"], "http")
+                        self.assertNotIn("OXP_API_URL", services[agent]["environment"])
+                        self.assertNotIn("NOA_DECISION_TIMEOUT", services[agent]["environment"])
                 else:
-                    self.assertEqual(services["noa-moderator"]["environment"]["AI_GATEWAY_BASE_URL"], "http://noa-llm:8002/v1")
+                    self.assertEqual(services["noa-moderator"]["environment"]["AI_GATEWAY_BASE_URL"], "https://gateway.example/v1")
 
     def test_noa_dotenv_overrides_reach_both_runtime_profiles(self):
         overrides = {
@@ -91,16 +120,22 @@ class DemoComposeTest(unittest.TestCase):
                 services = self.render_noa_profile(adapter, overrides)
                 for key, value in overrides.items():
                     self.assertEqual(services[runtime]["environment"].get(key), value, key)
-                for agent in ("noa", "noa-moderator", "noa-schedule-agent", "noa-itinerary-agent", "noa-concierge-agent"):
-                    self.assertEqual(services[agent]["environment"].get("NOA_DECISION_TIMEOUT"), "750ms", agent)
+                agents = ("noa", "noa-schedule-agent", "noa-itinerary-agent", "noa-concierge-agent")
+                if adapter == "shadi": agents += ("noa-moderator",)
+                for agent in agents:
+                    if adapter == "shadi":
+                        self.assertEqual(services[agent]["environment"].get("NOA_DECISION_TIMEOUT"), "750ms", agent)
                     self.assertNotIn("platform", services[agent])
                 self.assertEqual(services[runtime]["environment"]["ENFORCEMENT_FAILURE_POSTURE"], "fail_closed")
                 if adapter == "shadi":
-                    self.assertEqual(services["noa-moderator"]["environment"]["AI_GATEWAY_BASE_URL"], "http://noa-llm:8002/v1")
+                    self.assertEqual(services["noa-moderator"]["environment"]["AI_GATEWAY_BASE_URL"], "https://gateway.example/v1")
                     self.assertEqual(services["noa-schedule-agent"]["environment"]["MCP_SERVER_URL"], "http://noa-mcp:8001/mcp")
                     self.assertEqual(len(json.loads(services["demo-credentials"]["environment"]["DEMO_ROUTES"])), 4)
                 else:
-                    self.assertEqual(services["noa-moderator"]["environment"]["AI_GATEWAY_BASE_URL"], "https://envoy:8443/llm/moderator/v1")
+                    for role in ("moderator", "schedule_agent", "itinerary_agent", "concierge_agent"):
+                        service = "noa" if role == "moderator" else "noa-" + role.replace("_", "-")
+                        self.assertEqual(services[service]["environment"]["AI_GATEWAY_BASE_URL"],
+                                         f"https://envoy:8444/llm/{role}/v1")
 
     def test_noa_envoy_validates_configuration_before_governed_agents_start(self):
         services = self.render_noa_profile("envoy")
@@ -108,7 +143,7 @@ class DemoComposeTest(unittest.TestCase):
         self.assertEqual(envoy.get("restart"), "on-failure")
         self.assertEqual(envoy.get("healthcheck", {}).get("test"),
                          ["CMD", "/usr/local/bin/envoy", "--mode", "validate", "-c", "/etc/envoy/envoy.yaml"])
-        for agent in ("noa", "noa-moderator", "noa-schedule-agent", "noa-itinerary-agent", "noa-concierge-agent"):
+        for agent in ("noa", "noa-schedule-agent", "noa-itinerary-agent", "noa-concierge-agent"):
             self.assertEqual(services[agent]["depends_on"]["demo-envoy"]["condition"], "service_healthy", agent)
 
     def test_noa_enforcement_profiles_have_explicit_unique_container_names(self):
@@ -138,7 +173,9 @@ class DemoComposeTest(unittest.TestCase):
                     self.assertNotIn("platform", services["demo-noa-ui"])
                     for name in ("ioc-scale-cf-mgmt-svc", "ioc-scale-db", "ioc-scale-db-init"):
                         self.assertEqual(services[name]["platform"], "linux/amd64")
-                    for name in ("noa", "noa-mcp", "noa-moderator", "noa-schedule-agent", "noa-itinerary-agent", "noa-concierge-agent"):
+                    agents = ("noa", "noa-mcp", "noa-schedule-agent", "noa-itinerary-agent", "noa-concierge-agent")
+                    if adapter == "shadi": agents += ("noa-moderator",)
+                    for name in agents:
                         self.assertEqual(services[name]["image"], "ioc-noa-mas:dev")
                         self.assertNotIn("platform", services[name])
                     for name in ("controller", "enforcement-explorer-ui", "oxp-api", "ioc-scale-cfn-svc", "demo-fake-ce", "demo-bootstrap"):
@@ -158,7 +195,7 @@ class DemoComposeTest(unittest.TestCase):
                 f'  {name}:\n    image: fixture\n    healthcheck:\n      test: [CMD, "true"]\n'
                 for name in ("oxp-api", "oxp-clickhouse-init", "ioc-scale-cfn-svc",
                              "ioc-scale-cf-mgmt-svc", "ioc-scale-cf-demo-ce")))
-            for demo in ("agentbridge-sre", "financial-assistant", "noa"):
+            for demo in ("agentbridge-sre", "financial-assistant"):
                 with self.subTest(demo=demo):
                     demo_root = ROOT / "demos/docker-compose" / demo
                     env = dict(os.environ, DEMO_PLATFORM="linux/arm64", DEMO_ROOT=str(demo_root),

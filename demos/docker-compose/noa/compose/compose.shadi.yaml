@@ -1,5 +1,5 @@
 # SHADi governs ingress and A2A. Native upstream LLM/MCP remain unmediated.
-x-agent: &agent
+x-noa-common: &noa_common
   image: ioc-noa-mas:dev
   pull_policy: never
   user: "65532:65532"
@@ -8,10 +8,10 @@ x-agent: &agent
   security_opt: [no-new-privileges:true]
   read_only: true
   tmpfs: [/tmp]
-  environment: &agent-env
+  environment: &noa_env
     OTLP_HTTP_ENDPOINT: http://otel-collector:4318
     OXP_API_URL: http://oxp-api:8000
-    AI_GATEWAY_BASE_URL: http://noa-llm:8002/v1
+    AI_GATEWAY_BASE_URL: ${AI_GATEWAY_BASE_URL:?configure AI_GATEWAY_BASE_URL}
     AI_GATEWAY_API_KEY: ${AI_GATEWAY_API_KEY:?configure AI_GATEWAY_API_KEY}
     NOA_LLM_MODEL: ${NOA_LLM_MODEL:-azure/gpt-4o}
     NOA_ENABLE_SIMULATED_DELAY: "false"
@@ -19,7 +19,6 @@ x-agent: &agent
     MCP_SERVER_URL: http://noa-mcp:8001/mcp
   depends_on:
     noa-mcp: {condition: service_healthy}
-    noa-llm: {condition: service_healthy}
     oxp-api: {condition: service_healthy}
   healthcheck:
     test: [CMD, /app/bin/python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=2)"]
@@ -55,6 +54,10 @@ services:
     platform: !reset null
   demo-fake-ce:
     platform: !reset null
+    environment:
+      OXP_API_URL: ""
+      DEMO_CE_POLICY_FILE: ""
+    volumes: !reset []
   demo-bootstrap:
     platform: !reset null
   postgres:
@@ -153,7 +156,7 @@ services:
       demo-verifier: {condition: service_started}
       noa-concierge-agent: {condition: service_healthy}
   noa:
-    <<: *agent
+    <<: *noa_common
     container_name: ioc-scale-demo-noa-api
     build:
       context: ${NOA_SAMPLE_SOURCE}
@@ -172,10 +175,10 @@ services:
       noa-caller-host: {condition: service_healthy}
       noa-planner-host: {condition: service_healthy}
   noa-moderator:
-    <<: *agent
+    <<: *noa_common
     container_name: ioc-scale-demo-noa-moderator
     environment:
-      <<: *agent-env
+      <<: *noa_env
       NOA_ROLE: moderator
     volumes:
       - noa-moderator-socket:/run/host
@@ -186,53 +189,36 @@ services:
       noa-itinerary-agent-host: {condition: service_healthy}
       noa-concierge-agent-host: {condition: service_healthy}
   noa-schedule-agent:
-    <<: *agent
+    <<: *noa_common
     container_name: ioc-scale-demo-noa-schedule-agent
     environment:
-      <<: *agent-env
+      <<: *noa_env
       NOA_ROLE: schedule_agent
     volumes: [demo-state:/demo-state:ro]
   noa-itinerary-agent:
-    <<: *agent
+    <<: *noa_common
     container_name: ioc-scale-demo-noa-itinerary-agent
     environment:
-      <<: *agent-env
+      <<: *noa_env
       NOA_ROLE: itinerary_agent
     volumes: [demo-state:/demo-state:ro]
   noa-concierge-agent:
-    <<: *agent
+    <<: *noa_common
     container_name: ioc-scale-demo-noa-concierge-agent
     environment:
-      <<: *agent-env
+      <<: *noa_env
       NOA_ROLE: concierge_agent
     volumes: [demo-state:/demo-state:ro]
   noa-mcp:
     container_name: ioc-scale-demo-noa-mcp
     image: ioc-noa-mas:dev
-    command: [/app/bin/python, -m, noa_demo.upstream]
+    command: [/app/bin/mcp-server]
     environment:
-      NOA_UPSTREAM_ROLE: mcp
       MCP_SERVER_HOST: 0.0.0.0
       MCP_SERVER_PORT: "8001"
       OTLP_HTTP_ENDPOINT: http://otel-collector:4318
     healthcheck:
       test: [CMD, /app/bin/python, -c, "import socket; socket.create_connection(('127.0.0.1', 8001), timeout=2).close()"]
-      interval: 3s
-      retries: 30
-  noa-llm:
-    container_name: ioc-scale-demo-noa-llm
-    image: ioc-noa-mas:dev
-    command: [/app/bin/python, -m, noa_demo.upstream]
-    user: "65532:65532"
-    cap_drop: [ALL]
-    security_opt: [no-new-privileges:true]
-    read_only: true
-    tmpfs: [/tmp]
-    environment:
-      NOA_UPSTREAM_ROLE: llm
-      AI_GATEWAY_BASE_URL: ${AI_GATEWAY_BASE_URL:?configure AI_GATEWAY_BASE_URL}
-    healthcheck:
-      test: [CMD, /app/bin/python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/ready', timeout=2)"]
       interval: 3s
       retries: 30
   demo-noa-ui:

@@ -9,7 +9,7 @@ usage() {
   echo "usage: make demo name=<sre|financial-assistant|noa> adapter=<shadi|envoy> infra=<docker|k8s> action=<action>"
   echo "actions: up (default), doctor, config, images, build, verify, status, logs, down"
   echo "advanced: request (Financial), execution-containers, cf-stop, cf-start, reset"
-  echo "NOA: envoy governs ingress/A2A/LLM/MCP; shadi governs ingress/A2A only; none is the upstream SLIM baseline. Additional action: test."
+  echo "NOA: envoy governs MAS A2A/LLM/MCP; shadi governs ingress/A2A only; none is the upstream SLIM baseline. Additional action: test."
   echo "defaults: adapter=shadi infra=docker build=true; build=false reuses local images"
   echo "Kubernetes demos are not implemented. Each Docker demo boots its required shared stack."
 }
@@ -267,10 +267,18 @@ up_noa() {
       compose up --no-deps --exit-code-from demo-credentials demo-credentials
       compose up -d --no-deps --force-recreate demo-verifier
       compose rm --stop --force noa-caller-host noa-planner-host noa-moderator-host noa-schedule-agent-host noa-itinerary-agent-host noa-concierge-agent-host
+    else
+      # Static files are prepared on disk; an existing process cannot reload
+      # listener/route changes merely because Compose reruns the preparer.
+      compose rm --stop --force demo-envoy
     fi
     compose up -d --no-build --wait --wait-timeout "${DEMO_WAIT_TIMEOUT:-180}" demo-noa-ui enforcement-explorer-ui
   fi
-  echo "NOA ready ($adapter). UI: http://localhost:18090 | API: http://localhost:18095"
+  if [ "$adapter" = envoy ]; then
+    echo "NOA ready ($adapter). UI: http://localhost:18090 | MAS API: internal; Envoy mediates MAS calls"
+  else
+    echo "NOA ready ($adapter). UI: http://localhost:18090 | API: http://localhost:18095"
+  fi
 }
 
 stop_noa_path() {
@@ -429,7 +437,9 @@ for name in sorted(selected):
     if [ "$demo" = noa ]; then
       qualification_status=0
       NOA_ADAPTER="$adapter" python3 "$demo_root/verification/verify.py" || qualification_status=$?
-      if [ "$adapter" != none ]; then
+      if [ "$adapter" = envoy ]; then
+        python3 "$demo_root/verification/envoy_integration.py" || qualification_status=$?
+      elif [ "$adapter" != none ]; then
         NOA_ADAPTER="$adapter" python3 "$demo_root/verification/enforcement.py" || qualification_status=$?
       fi
       exit "$qualification_status"
@@ -452,7 +462,11 @@ for name in sorted(selected):
     ;;
   execution-containers)
     if [ "$demo" = noa ]; then
-      compose ps -q noa-moderator noa-schedule-agent noa-itinerary-agent noa-concierge-agent noa-mcp
+      if [ "$adapter" = envoy ]; then
+        compose ps -q noa noa-schedule-agent noa-itinerary-agent noa-concierge-agent noa-mcp
+      else
+        compose ps -q noa-moderator noa-schedule-agent noa-itinerary-agent noa-concierge-agent noa-mcp
+      fi
     elif [ "$demo" = financial ]; then
       compose ps -q loan-advisor credit-bureau-agent fraud-agent
     else

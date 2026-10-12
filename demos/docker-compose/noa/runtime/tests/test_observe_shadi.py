@@ -10,7 +10,7 @@ import httpx
 from opentelemetry.context import attach, detach, get_value, set_value
 
 from noa_demo.shadi import ShadiMessenger, specialist_app
-from noa_demo.transport import Governance
+from noa_demo.shadi_evidence import Governance
 
 
 class ObserveShadiTest(unittest.IsolatedAsyncioTestCase):

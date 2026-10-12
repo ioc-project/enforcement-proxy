@@ -62,7 +62,20 @@ class DemoLauncherTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         calls = self.calls()
         self.assertTrue(all("noa/compose/compose.envoy.yaml" in c for c in calls))
+        self.assertFalse(any("financial-assistant/" in c for c in calls))
         self.assertTrue(all("/cf/docker-compose.yml" in c and "demos/shared/compose/compose.yaml" in c for c in calls))
+
+    def test_noa_envoy_reloads_disk_configuration_before_clients_start(self):
+        result = self.run_demo("noa", "up", "envoy", "docker", DEMO_BUILD="false")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = self.calls()
+        reloads = [i for i, call in enumerate(calls) if call.endswith("rm --stop --force demo-envoy")]
+        starts = [i for i, call in enumerate(calls) if "up -d" in call and
+                  call.endswith("demo-noa-ui enforcement-explorer-ui")]
+        self.assertEqual(len(reloads), 1, "Envoy would keep the old on-disk listener configuration")
+        self.assertEqual(len(starts), 1)
+        self.assertLess(reloads[0], starts[0])
+        self.assertFalse(any("--volumes" in call or "down -v" in call for call in calls))
 
     def test_noa_does_not_silently_ignore_unsupported_adapter_or_infra(self):
         for adapter, infra in (("typo", "docker"), ("envoy", "k8s")):

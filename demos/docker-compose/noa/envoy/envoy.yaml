@@ -2,9 +2,9 @@
 # Sidecar identity bindings live beside this file in sidecar-spec.yaml.
 static_resources:
   listeners:
-    - name: noa_enforcement_listener
+    - name: noa_outbound_enforcement_listener
       address:
-        socket_address: { address: 0.0.0.0, port_value: 8443 }
+        socket_address: { address: 0.0.0.0, port_value: 8444 }
       filter_chains:
         - transport_socket:
             name: envoy.transport_sockets.tls
@@ -21,11 +21,11 @@ static_resources:
             - name: envoy.filters.network.http_connection_manager
               typed_config:
                 "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
-                stat_prefix: noa_enforcement_http
+                stat_prefix: noa_outbound_enforcement_http
                 route_config:
-                  name: noa_routes
+                  name: noa_outbound_routes
                   virtual_hosts:
-                    - name: noa
+                    - name: noa_egress
                       domains: ["*"]
                       routes:
                         - match: { path: "/a2a/schedule_agent/message:send" }
@@ -57,11 +57,6 @@ static_resources:
                           route:
                             cluster: noa-concierge-agent
                             prefix_rewrite: "/message:stream"
-                            timeout: 240s
-                        - match: { path: "/ingress/ask" }
-                          route:
-                            cluster: noa-planner
-                            prefix_rewrite: "/ask"
                             timeout: 240s
                         - match: { path: "/mcp-call/schedule_agent" }
                           route:
@@ -117,17 +112,6 @@ static_resources:
                             prefix_rewrite: ${GATEWAY_PATH}
                             host_rewrite_literal: ${GATEWAY_AUTHORITY}
                             timeout: 240s
-                        # Readiness is the only bypass, and only with GET.
-                        # Unknown paths have no catch-all route and return 404.
-                        - match:
-                            path: /readiness
-                            headers:
-                              - name: ":method"
-                                string_match: { exact: GET }
-                          route:
-                            cluster: noa-planner
-                            prefix_rewrite: /ready
-                            timeout: 5s
                 http_filters:
                   # Preserve the standard runtime filter order: carrier, enforcement, router.
                   - name: envoy.filters.http.wasm
@@ -150,7 +134,7 @@ static_resources:
                       plugin_name: ioc_sidecar_core
                       plugin_config:
                         "@type": type.googleapis.com/google.protobuf.StringValue
-                        value: '{"spec_path":"/etc/envoy/sidecar-spec.yaml","direction":"inbound"}'
+                        value: '{"spec_path":"/etc/envoy/sidecar-spec.yaml","direction":"outbound"}'
                   - name: envoy.filters.http.router
                     typed_config:
                       "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
@@ -198,16 +182,6 @@ static_resources:
                   address:
                     socket_address: { address: noa-concierge-agent, port_value: 8000 }
 
-    - name: noa-planner
-      type: STRICT_DNS
-      connect_timeout: 2s
-      load_assignment:
-        cluster_name: noa-planner
-        endpoints:
-          - lb_endpoints:
-              - endpoint:
-                  address:
-                    socket_address: { address: noa-moderator, port_value: 8000 }
 
     - name: noa-mcp
       type: STRICT_DNS

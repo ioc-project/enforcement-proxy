@@ -12,33 +12,51 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class DemoEnvoySetupTest(unittest.TestCase):
+
     def test_noa_declarative_routes_match_the_mediation_table(self):
         directory = ROOT / "demos/docker-compose/noa/envoy"
         config = yaml.safe_load(Template((directory / "envoy.yaml").read_text()).substitute(
             GATEWAY_HOST='"gateway.example.test"', GATEWAY_PORT="443",
             GATEWAY_AUTHORITY='"gateway.example.test"', GATEWAY_PATH='"/v1/chat/completions"', GATEWAY_TLS=""))
-        chain = config["static_resources"]["listeners"][0]["filter_chains"][0]
-        self.assertTrue(chain["transport_socket"]["typed_config"]["require_client_certificate"])
-        manager = chain["filters"][0]["typed_config"]
-        self.assertEqual([f["name"] for f in manager["http_filters"]], [
-            "envoy.filters.http.wasm", "envoy.filters.http.golang", "envoy.filters.http.router"])
-        forwarding = manager["route_config"]["virtual_hosts"][0]["routes"]
-        bindings = yaml.safe_load((directory / "sidecar-spec.yaml").read_text())["mediation"]["inbound"]["routes"]
-        self.assertEqual(len(forwarding), 18)
-        self.assertEqual(len(bindings), 17)
-        protected = [r for r in forwarding if r["match"]["path"] != "/readiness"]
+        listeners = config["static_resources"]["listeners"]
+        self.assertEqual(len(listeners), 1, "Only calls emitted by the MAS are mediated")
+        tables = yaml.safe_load((directory / "sidecar-spec.yaml").read_text())["mediation"]
+        forwarding, bindings = [], []
+        for listener in listeners:
+            chain = listener["filter_chains"][0]
+            self.assertTrue(chain["transport_socket"]["typed_config"]["require_client_certificate"])
+            manager = chain["filters"][0]["typed_config"]
+            self.assertEqual([f["name"] for f in manager["http_filters"]], [
+                "envoy.filters.http.wasm", "envoy.filters.http.golang", "envoy.filters.http.router"])
+            plugin = json.loads(manager["http_filters"][1]["typed_config"]["plugin_config"]["value"])
+            direction = plugin["direction"]
+            self.assertEqual(direction, "outbound")
+            self.assertEqual(listener["address"]["socket_address"]["port_value"],
+                             8444)
+            routes = manager["route_config"]["virtual_hosts"][0]["routes"]
+            selected = tables[direction]["routes"]
+            expected_paths = (
+                {f"/a2a/{name}/{operation}" for name in ("schedule_agent", "itinerary_agent", "concierge_agent")
+                    for operation in ("message:send", "message:stream")} |
+                {f"/mcp-{kind}/{name}" for name in ("schedule_agent", "itinerary_agent", "concierge_agent")
+                    for kind in ("call", "control")} |
+                {f"/llm/{name}/v1/chat/completions" for name in ("moderator", "schedule_agent", "itinerary_agent", "concierge_agent")})
+            self.assertEqual({r["match"]["path"] for r in routes}, expected_paths)
+            self.assertEqual({r["match"]["path"]: r["route"]["cluster"] for r in routes},
+                             {r["path"]: r["upstream_cluster"] for r in selected})
+            forwarding.extend(routes)
+            bindings.extend(selected)
+        self.assertEqual(len(bindings), 16)
+        protected = forwarding
         self.assertEqual({r["match"]["path"]: r["route"]["cluster"] for r in protected},
             {r["path"]: r["upstream_cluster"] for r in bindings})
         for route in protected:
             path = route["match"]["path"]
             expected = ("/mcp" if path.startswith("/mcp-") else
                 "/v1/chat/completions" if path.startswith("/llm/") else
-                "/ask" if path == "/ingress/ask" else "/" + path.rsplit("/", 1)[1])
+                "/" + path.rsplit("/", 1)[1])
             self.assertEqual(route["route"]["prefix_rewrite"], expected)
             self.assertEqual(route["route"]["timeout"], "240s")
-        readiness = next(r for r in forwarding if r["match"]["path"] == "/readiness")
-        self.assertEqual(readiness["match"]["headers"], [{"name": ":method", "string_match": {"exact": "GET"}}])
-        self.assertEqual(readiness["route"], {"cluster": "noa-planner", "prefix_rewrite": "/ready", "timeout": "5s"})
         self.assertTrue(all(r["source_uri_san"].startswith("spiffe://noa-a2a-demo/") and
             not r.get("allow_insecure_local", False) for r in bindings))
 
@@ -61,14 +79,16 @@ class DemoEnvoySetupTest(unittest.TestCase):
                              PYTHONDONTWRITEBYTECODE="1", AI_GATEWAY_BASE_URL="https://gateway.example.test/v1"), text=True, capture_output=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 spec_file = "sidecar-spec.yaml" if demo == "noa" else "sidecar-spec.json"
-                routes = yaml.safe_load((root / "credentials/envoy" / spec_file).read_text())["mediation"]["inbound"]["routes"]
+                mediation = yaml.safe_load((root / "credentials/envoy" / spec_file).read_text())["mediation"]
+                routes = ([r for direction in mediation.values() for r in direction["routes"]]
+                          if demo == "noa" else mediation["inbound"]["routes"])
                 self.assertTrue(all(r["mas_id"] == "selected-mas" for r in routes))
-                first = routes[0]
+                first = next(r for r in routes if r["source_agent_id"] == source)
                 self.assertEqual((first["source_agent_id"], first["destination_agent_id"]), (source, destination))
                 if paths is not None:
                     self.assertEqual([r["path"] for r in routes], paths)
                 else:
-                    self.assertEqual(len(routes), 17)
+                    self.assertEqual(len(routes), 16)
                     self.assertEqual(len([r for r in routes if r["protocol"] == "llm"]), 4)
                     self.assertEqual(len([r for r in routes if r["protocol"] == "mcp"]), 6)
                     tool = next(r for r in routes if r["path"] == "/mcp-call/schedule_agent")

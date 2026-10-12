@@ -1,6 +1,6 @@
 # NOA white-box routes. MAS_ID is bound during preparation; mTLS identities are fixed.
 mediation:
-  inbound:
+  outbound:
     routes:
       - path: "/a2a/schedule_agent/message:send"
         mas_id: "${MAS_ID}"
@@ -54,15 +54,6 @@ mediation:
         source_uri_san: "spiffe://noa-a2a-demo/noa-moderator"
         upstream_cluster: "noa-concierge-agent"
         protocol: "a2a"
-        item_kind: "l9_message"
-        operating_model: "white-box"
-      - path: "/ingress/ask"
-        mas_id: "${MAS_ID}"
-        source_agent_id: "noa-caller"
-        destination_agent_id: "noa-planner"
-        source_uri_san: "spiffe://noa-a2a-demo/noa-caller"
-        upstream_cluster: "noa-planner"
-        protocol: "http"
         item_kind: "l9_message"
         operating_model: "white-box"
       - path: "/mcp-call/schedule_agent"

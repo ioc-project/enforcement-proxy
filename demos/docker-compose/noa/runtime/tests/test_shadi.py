@@ -12,7 +12,7 @@ from langchain_core.messages import HumanMessage
 from unittest.mock import AsyncMock
 
 from noa_demo.shadi import ShadiMessenger
-from noa_demo.transport import Governance, EnforcementDenied
+from noa_demo.shadi_evidence import Governance, EnforcementDenied
 
 
 class ShadiTest(unittest.IsolatedAsyncioTestCase):

@@ -1,4 +1,4 @@
-"""Authenticated HTTP steering and pre-decision evidence, not policy evaluation."""
+"""SHADi-only proposal fixture; not part of the Envoy runtime."""
 import asyncio
 import hashlib
 import json
@@ -6,11 +6,9 @@ import os
 import math
 import re
 from pathlib import Path
-import ssl
 import time
 
 import httpx
-import httpx2
 from ioa_observe.sdk.tracing import get_tracer
 from opentelemetry.propagate import extract, inject
 
@@ -55,22 +53,6 @@ class Governance:
         if identity not in IDENTITIES:
             raise ValueError("Unknown NOA transport identity")
         self.identity = identity
-        self.tls = False
-        if tls:
-            root = Path(os.getenv("NOA_CREDENTIALS", "/credentials"))
-            self.tls = ssl.create_default_context(cafile=str(root / "ca.crt"))
-            self.tls.load_cert_chain(root / "client.crt", root / "client.key")
-
-    def client(self, **kwargs):
-        return httpx.AsyncClient(verify=self.tls, timeout=240, trust_env=False,
-            follow_redirects=False, **kwargs)
-
-    @staticmethod
-    async def check_response(response):
-        if response.status_code == 403:
-            await response.aread()
-            raise EnforcementDenied("Call blocked by enforcement")
-        response.raise_for_status()
 
     async def publish(self, destination, body, *, method="POST", path="", parent="", budget=None):
         """End/export a proposal before forwarding; native runtime events stay untouched."""
@@ -120,51 +102,3 @@ class Governance:
                     raise RuntimeError("OXP activity lookup failed; request not sent")
                 await asyncio.sleep(min(0.05, budget.remaining()))
         return f"00-{trace_id}-{span_id}-01"
-
-    async def prepare_llm(self, request):
-        agent = self.identity.removeprefix("noa-").replace("-", "_")
-        if request.url.host != "envoy" or request.url.path != f"/llm/{agent}/v1/chat/completions":
-            raise ValueError("Unsupported LLM destination; no direct-provider fallback")
-        body = await request.aread()
-        budget = DecisionBudget.start()
-        request.headers["traceparent"] = await self.publish("noa-llm", body, path=request.url.path, budget=budget)
-        budget.remaining()
-        request.headers[DECISION_DEADLINE_HEADER] = str(budget.deadline_ms)
-
-    async def prepare_a2a(self, request):
-        paths = {f"/a2a/{name}/{operation}" for name in SPECIALISTS
-                 for operation in ("message:send", "message:stream")}
-        if self.identity != "noa-moderator" or request.url.host != "envoy" or request.url.path not in paths:
-            raise ValueError("Unsupported A2A destination")
-        name = request.url.path.split("/")[2]
-        budget = DecisionBudget.start()
-        request.headers["traceparent"] = await self.publish("noa-" + name.replace("_", "-"),
-            await request.aread(), path=request.url.path, budget=budget)
-        budget.remaining()
-        request.headers[DECISION_DEADLINE_HEADER] = str(budget.deadline_ms)
-
-    async def prepare_mcp(self, request):
-        agent = self.identity.removeprefix("noa-").replace("-", "_")
-        if agent not in SPECIALISTS or request.url.host != "envoy" or request.url.path != f"/mcp/{agent}":
-            raise ValueError("MCP route does not match workload identity")
-        body = await request.aread()
-        payload = json.loads(body) if body else {}
-        if not isinstance(payload, dict):
-            raise ValueError("MCP batch payloads are not supported")
-        kind = "call" if payload.get("method") == "tools/call" else "control"
-        request.url = request.url.copy_with(path=f"/mcp-{kind}/{agent}")
-        budget = DecisionBudget.start()
-        request.headers["traceparent"] = await self.publish("noa-mcp", body,
-            method=request.method, path=request.url.path, budget=budget)
-        budget.remaining()
-        request.headers[DECISION_DEADLINE_HEADER] = str(budget.deadline_ms)
-
-    def mcp_client_factory(self, **kwargs):
-        # FastMCP uses httpx2; preserve its session-id hook but never redirects.
-        hooks = kwargs.pop("event_hooks", {})
-        kwargs.pop("follow_redirects", None)
-        kwargs.pop("timeout", None)
-        hooks["request"] = [*hooks.get("request", []), self.prepare_mcp]
-        hooks["response"] = [*hooks.get("response", []), self.check_response]
-        return httpx2.AsyncClient(verify=self.tls, trust_env=False, follow_redirects=False,
-            timeout=240, event_hooks=hooks, **kwargs)

@@ -15,7 +15,7 @@ from ioa_observe.sdk.tracing import get_tracer
 from opentelemetry.context import attach, detach, get_value, set_value
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-from noa_demo.transport import Governance
+from noa_demo.shadi_evidence import Governance
 
 
 class ObservePublicationTest(unittest.IsolatedAsyncioTestCase):
@@ -54,7 +54,7 @@ class ObservePublicationTest(unittest.IsolatedAsyncioTestCase):
             mas.write_text("registered-mas")
             with patch.dict(os.environ, {"NOA_MAS_ID_FILE": str(mas),
                     "OTLP_HTTP_ENDPOINT": f"http://127.0.0.1:{collector.server_port}", "OXP_API_URL": "http://oxp"}), \
-                    patch("noa_demo.transport.httpx.AsyncClient", side_effect=lambda **kw: original_client(transport=httpx.MockTransport(oxp), **kw)):
+                    patch("noa_demo.shadi_evidence.httpx.AsyncClient", side_effect=lambda **kw: original_client(transport=httpx.MockTransport(oxp), **kw)):
                 token = attach(set_value("session.id", "native-session"))
                 try:
                     with get_tracer() as tracer, tracer.start_as_current_span("native.agent") as parent:

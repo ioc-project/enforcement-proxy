@@ -15,7 +15,7 @@ from google.protobuf.json_format import MessageToDict
 from a2a.helpers import new_text_message
 from a2a.types.a2a_pb2 import Role, SendMessageRequest
 
-from noa_demo.transport import Governance, EnforcementDenied, SPECIALISTS, DecisionBudget
+from noa_demo.shadi_evidence import Governance, EnforcementDenied, SPECIALISTS, DecisionBudget
 from noa_trip_planner.application_runtime import ApplicationRuntime
 from noa_trip_planner.tooling.provider import McpToolProvider
 from noa_trip_planner.a2a.executor import SpecialistAgentExecutor
