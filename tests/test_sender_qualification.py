@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location(
-    "qualify_sender", ROOT / "demos/shared/verification/qualify_sender.py"
+    "qualify_sender", ROOT / "demos/shared/verification/commands/qualify_sender.py"
 )
 qualify = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(qualify)

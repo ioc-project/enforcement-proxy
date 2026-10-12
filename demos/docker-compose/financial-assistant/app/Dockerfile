@@ -12,6 +12,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY --from=propose /out/demo-propose /usr/local/bin/
 COPY demos/docker-compose/financial-assistant/app/app ./app
 COPY demos/docker-compose/financial-assistant/envoy/setup.py /opt/setup.py
+COPY demos/shared/envoy/config/envoy_helpers.py /opt/envoy_helpers.py
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 USER 65532:65532
 CMD ["python", "-m", "app.http_agent"]

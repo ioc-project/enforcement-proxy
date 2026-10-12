@@ -99,6 +99,52 @@ func TestEvaluationUsesBoundIdentityAndActivity(t *testing.T) {
 	}
 }
 
+func TestActivityDecisionDeadlineRejectsExpiredBeforeCFAndClampsFuture(t *testing.T) {
+	for _, offset := range []time.Duration{-time.Second, 30 * time.Millisecond, time.Hour} {
+		calls := 0
+		h, _ := newTestHandler(t, func(ctx context.Context, _ cf.Request) (req.Action, error) {
+			calls++
+			deadline, ok := ctx.Deadline()
+			if !ok || time.Until(deadline) > 100*time.Millisecond {
+				t.Error("missing bounded deadline")
+			}
+			if offset == 30*time.Millisecond && time.Until(deadline) > 30*time.Millisecond {
+				t.Error("publication budget reset")
+			}
+			return req.ActionAllow, nil
+		})
+		event := testRequest()
+		data, _ := json.Marshal(event)
+		var payload map[string]any
+		_ = json.Unmarshal(data, &payload)
+		payload["decision_deadline_ms"] = time.Now().Add(offset).UnixMilli()
+		w := serve(h, "/evaluate", payload, "spiffe://test/sender")
+		if offset < 0 {
+			if calls != 0 || w.Code < 400 {
+				t.Fatalf("expired decision called CF: %d %d", calls, w.Code)
+			}
+		} else if calls != 1 || w.Code != 200 {
+			t.Fatalf("valid deadline rejected: %d %d %s", calls, w.Code, w.Body)
+		}
+	}
+}
+
+func TestActivityDecisionDeadlineMalformedCannotReachCF(t *testing.T) {
+	h, _ := newTestHandler(t, func(context.Context, cf.Request) (req.Action, error) {
+		t.Error("CF called")
+		return req.ActionAllow, nil
+	})
+	for _, deadline := range []any{0, -1, "123", 1.5, nil} {
+		data, _ := json.Marshal(testRequest())
+		var payload map[string]any
+		_ = json.Unmarshal(data, &payload)
+		payload["decision_deadline_ms"] = deadline
+		if w := serve(h, "/evaluate", payload, "spiffe://test/sender"); w.Code < 400 {
+			t.Fatalf("accepted deadline=%v", deadline)
+		}
+	}
+}
+
 func TestNoExplicitAllowNeverPermitsSend(t *testing.T) {
 	for _, tc := range []struct {
 		name   string

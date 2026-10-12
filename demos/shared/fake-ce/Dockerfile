@@ -10,8 +10,8 @@ RUN --mount=type=secret,id=github_token,required=true \
     token="$(cat /run/secrets/github_token)" && \
     git config --global url."https://x-access-token:${token}@github.com/".insteadOf "https://github.com/" && \
     go mod download
-COPY fake-ce ./fake-ce
-RUN go build -trimpath -ldflags='-s -w' -o /out/demo-fake-ce ./fake-ce
+COPY fake-ce/cmd ./fake-ce/cmd
+RUN go build -trimpath -ldflags='-s -w' -o /out/demo-fake-ce ./fake-ce/cmd/fake-ce
 
 FROM alpine:3.21
 RUN adduser -D -H -u 65532 demo

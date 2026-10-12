@@ -441,21 +441,37 @@ test("flow filters use the audit record sheet layout", async ({ page }) => {
 test("search debounces and sheet filters map domain values to protobuf enums", async ({
   page,
 }) => {
+  await page.clock.install({ time: new Date("2026-10-09T10:00:00Z") });
   await page.goto("/audit-flows");
   await expect(page.getByTestId("audit-flow-card")).toBeVisible();
+  // Keep CI scheduling from consuming the 300ms debounce between edits.
+  await page.clock.pauseAt(new Date("2026-10-09T10:01:00Z"));
   const input = page.getByRole("textbox", { name: "Search audit flows..." });
   await input.fill("pl");
+  await expect(page).toHaveURL(/\?search=pl$/);
+  await expect(input).toHaveValue("pl");
+  await page.clock.runFor(150);
   await input.fill("planner");
-  await expect
-    .poll(() =>
-      requests.some(
-        (url) => url.searchParams.get("selection.search") === "planner",
-      ),
-    )
-    .toBe(true);
+  await expect(page).toHaveURL(/\?search=planner$/);
+  await expect(input).toHaveValue("planner");
+  await page.clock.runFor(299);
+  expect(requests.some((url) => url.searchParams.has("selection.search"))).toBe(
+    false,
+  );
+  const searchResponse = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return (
+      url.pathname === "/v1/audit-flows" &&
+      url.searchParams.get("selection.search") === "planner" &&
+      response.ok()
+    );
+  });
+  await page.clock.runFor(1);
+  await searchResponse;
   expect(
     requests.some((url) => url.searchParams.get("selection.search") === "pl"),
   ).toBe(false);
+  await page.clock.resume();
   await page.getByRole("button", { name: "Other filters" }).click();
   await page.getByRole("combobox", { name: "Applied outcome" }).click();
   await page

@@ -1,81 +1,74 @@
-# One real NOA A2A MAS; only moderator -> schedule is governed.
+name: ioc-noa-demo
 services:
-  noa-trip-planner:
-    profiles: [retired-noa-ingress]
   slim:
-    container_name: ioc-scale-demo-noa-a2a-slim
-    image: ghcr.io/agntcy/slim:1.4.0
-    entrypoint: [/slim]
-    command: [--config, /config/server-config.yaml]
-    volumes: ["${DEMO_PROXY_ROOT}/demos/shared/slim/server-config.yaml:/config/server-config.yaml:ro"]
+    container_name: ioc-scale-demo-noa-slim
+    image: ${NOA_SLIM_IMAGE:-ghcr.io/agntcy/slim:latest}
+    command: [/slim, --config, /etc/slim/config.yaml]
+    volumes: ["${NOA_SAMPLE_SOURCE}/slim-config.yaml:/etc/slim/config.yaml:ro"]
+    networks: [mas]
   noa-mcp:
     container_name: ioc-scale-demo-noa-mcp
     image: ioc-noa-mas:dev
-    platform: ${DEMO_PLATFORM}
-    entrypoint: [/app/bin/mcp-server]
+    pull_policy: never
+    command: [/app/bin/mcp-server]
     environment:
       MCP_SERVER_HOST: 0.0.0.0
       MCP_SERVER_PORT: "8001"
-      OTLP_HTTP_ENDPOINT: ""
+      OTLP_HTTP_ENDPOINT: http://otel-collector:4318
+    networks: [mas, telemetry]
+    healthcheck:
+      test: [CMD, /app/bin/python, -c, "import socket; socket.create_connection(('127.0.0.1', 8001), timeout=2).close()"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+      start_period: 10s
   noa:
-    container_name: ioc-scale-demo-noa-a2a
+    container_name: ioc-scale-demo-noa-api
     image: ioc-noa-mas:dev
-    platform: ${DEMO_PLATFORM}
     build:
-      context: ${DEMO_ROOT}/app
+      context: ${NOA_SAMPLE_SOURCE}
+      dockerfile: ${NOA_DEMO_ROOT}/docker/Dockerfile.mas
       additional_contexts:
-        sample: ${NOA_SAMPLE_SOURCE:-${DEMO_PROXY_ROOT}/../oxp-sample-apps/noa-trip-planner-a2a}
+        demo_runtime: ${NOA_DEMO_ROOT}/runtime
+    command: [/app/bin/main]
     environment:
-      NOA_API_PORT: "8000"
       NOA_API_HOST: 0.0.0.0
-      AI_GATEWAY_BASE_URL: ${AI_GATEWAY_BASE_URL:?configure NOA AI_GATEWAY_BASE_URL}
-      AI_GATEWAY_API_KEY: ${AI_GATEWAY_API_KEY:?configure NOA AI_GATEWAY_API_KEY}
+      NOA_API_PORT: "8000"
+      AI_GATEWAY_BASE_URL: ${AI_GATEWAY_BASE_URL:?configure AI_GATEWAY_BASE_URL}
+      AI_GATEWAY_API_KEY: ${AI_GATEWAY_API_KEY:?configure AI_GATEWAY_API_KEY}
       NOA_LLM_MODEL: ${NOA_LLM_MODEL:-azure/gpt-4o}
-      SLIM_ENDPOINT: http://slim:46357
-      SLIM_NAMESPACE: acme
-      SLIM_GROUP: noa-a2a
-      SLIM_SPECIALIST_SECRET: destination-secret-local-demo-only-32
-      A2A_ENFORCE_SCHEDULE: "true"
-      A2A_SENDER_SOCKET: /run/sender/send.sock
-      A2A_SCHEDULE_SOCKET: /run/execution/worker.sock
-      SHADI_SOCKET_GID: "65532"
-      OXP_API_URL: ${DEMO_OXP_URL:-http://oxp-api:8000}
-      OXP_OTLP_URL: ${DEMO_OTLP_URL:-http://otel-collector:4318}
+      NOA_ENABLE_SIMULATED_DELAY: "false"
+      A2A_TRANSPORT: slimrpc
       TOOL_TRANSPORT: mcp
+      SLIM_ENDPOINT: http://slim:46357
       MCP_SERVER_URL: http://noa-mcp:8001/mcp
-      NOA_QUALIFICATION_ENABLED: "true"
-      OTLP_HTTP_ENDPOINT: ""
-    entrypoint: [/bin/sh, -ec]
-    command: ['export MAS_ID="$$(cat /demo-state/mas-id)"; exec python -m noa_trip_planner.api']
-    volumes: [demo-state:/demo-state:ro, sender:/run/sender, execution:/run/execution]
+      OTLP_HTTP_ENDPOINT: http://otel-collector:4318
     ports: ["127.0.0.1:${NOA_API_PORT:-18095}:8000"]
+    networks: [mas, telemetry]
     depends_on:
-      demo-bootstrap: {condition: service_completed_successfully}
-      noa-mcp: {condition: service_started}
       slim: {condition: service_started}
-      noa-moderator: {condition: service_healthy}
-      noa-schedule-agent: {condition: service_healthy}
+      noa-mcp: {condition: service_healthy}
     healthcheck:
       test: [CMD, /app/bin/python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=2)"]
       interval: 3s
       timeout: 3s
       retries: 60
+      start_period: 10s
   demo-noa-ui:
     container_name: ioc-scale-demo-noa-ui
     image: ioc-noa-demo-ui:dev
-    platform: ${DEMO_PLATFORM}
-    environment:
-      ADAPTER: ${DEMO_ADAPTER:-shadi}
-      NGINX_ENVSUBST_FILTER: ADAPTER
-    ports: ["127.0.0.1:18090:80"]
+    build: {context: "${NOA_DEMO_ROOT}/ui"}
+    ports: ["127.0.0.1:${NOA_UI_PORT:-18090}:80"]
+    networks: [mas]
     depends_on:
       noa: {condition: service_healthy}
-      controller: {condition: service_started}
     healthcheck:
       test: [CMD, wget, -q, --spider, http://127.0.0.1/healthz]
       interval: 3s
       timeout: 3s
-      retries: 30
-volumes:
-  sender:
-  execution:
+      retries: 20
+networks:
+  mas: {}
+  telemetry:
+    external: true
+    name: ${NOA_TELEMETRY_NETWORK:-ioc-scale-cf-deployment_default}

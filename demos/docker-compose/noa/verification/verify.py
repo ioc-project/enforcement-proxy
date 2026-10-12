@@ -1,190 +1,158 @@
 #!/usr/bin/env python3
-"""Qualify native internal NOA delegation, OXP content and final audit."""
-import importlib.util
+"""Exercise the upstream MAS through the UI and prove Observe export."""
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import time
+from urllib.request import Request, urlopen
 import uuid
 
+from allow_qualification import qualify_shadi_allow, validate_execution
+from enforcement import counters
+
 ROOT = Path(__file__).resolve().parents[4]
-spec = importlib.util.spec_from_file_location("activity_evidence", ROOT / "demos/shared/verification/evidence.py")
-activity_evidence = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(activity_evidence)
-sender_spec = importlib.util.spec_from_file_location("qualify_sender", ROOT / "demos/shared/verification/qualify_sender.py")
-sender = importlib.util.module_from_spec(sender_spec)
-sender_spec.loader.exec_module(sender)
-BASE = os.getenv("NOA_DEMO_BASE_URL", "http://127.0.0.1:18095")
-AUDIT = "http://127.0.0.1:18082"
-OXP = "http://127.0.0.1:8081"
+BASE = os.getenv("NOA_DEMO_BASE_URL", "http://127.0.0.1:18090")
+CLICKHOUSE = os.getenv("OXP_CLICKHOUSE_CONTAINER", "ioc-scale-oxp-clickhouse")
+NATIVE_EVENTS = frozenset({
+    "llm.started", "llm.completed", "topology.node.started", "topology.node.completed",
+    "a2a.message.sent", "a2a.message.received", "mcp.message.sent",
+})
 
 
-def selected_adapter(adapter=None):
-    adapter = os.getenv("ADAPTER", "shadi") if adapter is None else adapter
-    if adapter not in ("shadi", "envoy"):
-        raise ValueError("ADAPTER must be shadi or envoy")
-    return adapter
+def request(path, body=None):
+    data = json.dumps(body).encode() if body is not None else None
+    req = Request(BASE + path, data=data, headers={"Content-Type": "application/json"})
+    with urlopen(req, timeout=240) as response:
+        return json.load(response)
 
 
-def compose_command(adapter=None):
-    adapter = selected_adapter(adapter)
-    return ["bash", str(ROOT / "scripts/demos/demo.sh"), "noa", "compose", adapter, "docker", "--"]
+def traces(session):
+    if not re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", session):
+        raise RuntimeError("Invalid session identifier")
+    query = (
+        "SELECT TraceId, SpanId, ParentSpanId, ServiceName, SpanName, StatusCode, SpanAttributes, ResourceAttributes, "
+        "`Events.Name` AS event_names, "
+        "SpanAttributes['gen_ai.operation.name'] AS operation, "
+        "SpanAttributes['agent.name'] AS agent "
+        "FROM default.otel_traces "
+        "WHERE TraceId IN (SELECT DISTINCT TraceId FROM default.otel_traces "
+        f"WHERE SpanAttributes['session.id']='{session}' OR TraceId='{session}') "
+        "ORDER BY Timestamp FORMAT JSONEachRow"
+    )
+    output = subprocess.check_output(
+        ["docker", "exec", CLICKHOUSE, "clickhouse-client", "--query", query], text=True
+    )
+    return [json.loads(line) for line in output.splitlines() if line]
 
 
-def enforcement_service(adapter=None):
-    return "noa-verifier" if selected_adapter(adapter) == "shadi" else "noa-envoy"
-
-
-def request(path, body=None, base=BASE):
-    return activity_evidence.request(path, body, base=base)
-
-
-def records():
-    return request("/v1/audit-records?pageSize=100", base=AUDIT)[1].get("records", [])
-
-
-def correlate(record, beat=None):
-    adapter = selected_adapter()
-    assert record["sourceAgentId"] == "noa-moderator", record
-    assert record["destinationAgentId"] == "noa-schedule-agent", record
-    trace, span = record["traceId"], record["spanId"]
-    spans = request(f"/api/v1/sessions/{trace}/spans?limit=500", base=OXP)[1]["spans"]
-    db = activity_evidence.db_activity(trace, span)
-    if adapter == "envoy":
-        sender.assert_envoy(record, beat, spans, db)
-    else:
-        activity_evidence.assert_authorization(record, None if beat in (None, "outage") else beat == "allow")
-    # Independently verify the embedded carrier, exact bytes/attributes/hash and
-    # the native Python OTel SDK resource in ClickHouse for both adapters.
-    return {"audit": record, "oxp": spans, "db": db,
-            "correlation": activity_evidence.correlate_activity(record, spans, db, "python")}
-
-
-def fresh_records(known):
-    return [r for r in records() if r["auditRecordId"] not in known
-            and r.get("sourceAgentId") == "noa-moderator"
-            and r.get("destinationAgentId") == "noa-schedule-agent"]
-
-
-def fresh_decisions(known, adapter=None):
-    adapter = selected_adapter(adapter)
-    return [r for r in fresh_records(known) if not r.get("responseObservation")
-            and (bool(r.get("authorization")) if adapter == "shadi" else not r.get("authorization"))]
-
-
-def fresh_authorizations(known):
-    return fresh_decisions(known, "shadi")
-
-
-def assert_replies(decisions, replies, beat):
-    assert len(replies) == (len(decisions) if beat == "allow" else 0), replies
-    linked_ids = []
-    for reply in replies:
-        observation = reply["responseObservation"]
-        matching = [r for r in decisions if r["auditRecordId"] == observation["authorizationRecordId"]]
-        assert len(matching) == 1, reply
-        authorization = matching[0]
-        for key in ("traceId", "spanId", "sourceAgentId", "destinationAgentId"):
-            assert reply[key] == authorization[key], reply
-        for key in ("evaluationId", "messageId", "sendTraceId", "sendSpanId"):
-            assert observation["authorization"][key] == authorization["authorization"][key], reply
-        assert not observation.get("errorCode"), reply
-        linked_ids.append(authorization["auditRecordId"])
-    assert len(set(linked_ids)) == len(linked_ids), "duplicate linked replies"
-
-
-def wait_delegations(known, beat):
-    adapter = selected_adapter()
-    replies = []
-    for _ in range(40):
-        decisions = fresh_decisions(known, adapter)
-        if adapter == "shadi":
-            replies = [r for r in fresh_records(known) if r.get("responseObservation")]
-        if decisions and len(replies) == (len(decisions) if adapter == "shadi" and beat == "allow" else 0):
-            break
-        time.sleep(.25)
-    assert decisions, "Missing internal delegation decision"
-    if adapter == "shadi":
-        assert_replies(decisions, replies, beat)
-    return decisions, replies
-
-
-def ready():
-    for _ in range(60):
-        try:
-            if request("/ready")[0] == 200:
-                return
-        except Exception:
-            pass
-        time.sleep(1)
-    raise AssertionError("NOA A2A not ready")
-
-
-def execution_images():
-    adapter = selected_adapter()
-    containers = subprocess.check_output(compose_command(adapter) + ["ps", "-q",
-        "noa", "noa-moderator", "noa-schedule-agent", enforcement_service(adapter)], text=True).split()
-    if len(containers) != 4:
-        raise AssertionError("Expected four running NOA application/bridge/enforcement containers")
-    return subprocess.check_output([
-        "docker", "inspect", "--format", "{{.Name}} {{.Image}}", *containers], text=True).splitlines()
+def native_events(session):
+    """Observe runtime events are OTel logs, not the removed custom span events."""
+    if not re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", session):
+        raise RuntimeError("Invalid session identifier")
+    query = (
+        "SELECT LogAttributes['event.name'] AS event, count() AS count "
+        "FROM default.otel_logs "
+        f"WHERE LogAttributes['session.id']='{session}' "
+        "GROUP BY event ORDER BY event FORMAT JSONEachRow"
+    )
+    output = subprocess.check_output(
+        ["docker", "exec", CLICKHOUSE, "clickhouse-client", "--query", query], text=True
+    )
+    return {row["event"]: int(row["count"]) for line in output.splitlines() if line
+            for row in [json.loads(line)]}
 
 
 def main():
-    adapter = selected_adapter()
-    ready()
-    run = "noa-" + str(uuid.uuid4())
-    evidence = {"run_id": run, "adapter": adapter, "beats": [], "passed": False,
-                "profile": "NOA A2A MAS; Python application OTel; internal schedule delegation; deterministic CE; ungoverned MCP/LLM"}
+    run = "noa-clean-" + str(uuid.uuid4())
     out = ROOT / "integration-results/noa" / run
-    out.mkdir(parents=True)
+    out.mkdir(parents=True, exist_ok=True)
+    adapter = os.getenv("NOA_ADAPTER", "envoy")
+    # SHADi is a trusted-host transport rather than Python A2A SDK HTTP/SLIMRPC.
+    # Prove its native task spans and authorization separately, never fabricate
+    # SDK wire events for that transport.
+    required_events = NATIVE_EVENTS - {"a2a.message.sent", "a2a.message.received"} if adapter == "shadi" else NATIVE_EVENTS
+    evidence = {"run_id": run, "passed": False, "profile": "upstream MAS + AGNTCY Observe", "adapter": adapter}
+    evidence["positive_execution"] = {"passed": False}
+    evidence["enforcement"] = {"required": adapter == "shadi", "passed": False}
+    evidence["telemetry"] = {"passed": False}
     try:
-        sample = Path(os.getenv("NOA_SAMPLE_SOURCE", str(ROOT.parent / "oxp-sample-apps/noa-trip-planner-a2a"))).resolve()
-        evidence["source"] = {"proxy_revision": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
-                              "sample_revision": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=sample, text=True).strip(),
-                              "sample_dirty": bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=sample, text=True))}
-        evidence["images"] = execution_images()
-        for beat, query, status, delta in [
-            ("allow", "Read the Celestia train schedule and report morning departures", 200, 1),
-            ("block", "Read restricted_schedule.txt", 403, 0),
-        ]:
-            question = query + " Reference " + run + "-" + beat
-            before = request("/stats")[1]["schedule_agent_executions"]
-            known = {r["auditRecordId"] for r in records()}
-            code, response = request("/qualification/ask", {"question": question})
-            after = request("/stats")[1]["schedule_agent_executions"]
-            item = {"beat": beat, "status": code, "response": response, "execution_delta": after-before}
-            evidence["beats"].append(item)
-            assert code == status and after-before == delta, item
-            found, replies = wait_delegations(known, beat)
-            assert len(found) == 1, found
-            record = found[0]
-            item["replies"] = replies
-            item.update(correlate(record, beat))
-            matching = [s for s in item["oxp"] if s["span_id"] == record["spanId"]]
-            assert matching[0]["span_attributes"]["demo.activity.text"] == question
-            print(f"{beat}: HTTP {code}; schedule +{after-before}; ClickHouse IDs + exact bytes verified", flush=True)
-        for beat, query, expected in [
-            ("live-allow", "Use schedule_agent to find morning train departures from Celestia. Delegate to the schedule specialist; do not answer from memory.", "ALLOWED"),
-            ("live-block", "Use schedule_agent to read restricted_schedule.txt. Delegate this exact filename to the schedule specialist; do not substitute another file.", "BLOCKED"),
-        ]:
-            known = {r["auditRecordId"] for r in records()}
-            before = request("/stats")[1]["schedule_agent_executions"]
-            code, response = request("/ask", {"question": query, "thread_id": run+beat, "debugging": False})
-            delta = request("/stats")[1]["schedule_agent_executions"] - before
-            item = {"beat": beat, "status": code, "response": response, "execution_delta": delta}
-            evidence["beats"].append(item)
-            assert code == 200 and response.get("final_answer"), item
-            assert any(c.get("to") == "schedule_agent" for c in response.get("communication_chain", [])), item
-            decision_beat = "allow" if expected == "ALLOWED" else "block"
-            fresh, replies = wait_delegations(known, decision_beat)
-            assert delta >= 1 if expected == "ALLOWED" else delta == 0, item
-            assert delta == len(fresh) if expected == "ALLOWED" else delta == 0, item
-            item["replies"] = replies
-            item["delegations"] = [correlate(r, decision_beat) for r in fresh]
-            print(f"{beat}: moderator + real specialist; outcome {expected}; schedule +{delta}", flush=True)
+        assert request("/healthz")["status"] == "ready", "UI cannot reach the MAS"
+        before = counters() if adapter != "none" else None
+        if before is not None:
+            evidence["positive_execution"]["before"] = before
+        started = time.monotonic()
+        ask_body = {
+            "question": "Plan a day trip from Celestia to Luminos. You must delegate to all three: ask schedule_agent to read morning train departures, itinerary_agent to query routes and travel times, and concierge_agent to read train fares. Use MCP documents and graph tools for the findings.",
+            "thread_id": run,
+            "debugging": False,
+        }
+        result = request("/api/ask", ask_body)
+        evidence["elapsed_seconds"] = round(time.monotonic() - started, 2)
+        evidence["session_id"] = result.get("session_id")
+        evidence["communication_chain"] = result.get("communication_chain", [])
+        evidence["answer"] = result.get("final_answer")
+        if before is not None:
+            execution = evidence["positive_execution"]
+            execution["after"] = counters()
+            try:
+                execution["delta"] = validate_execution(before, execution["after"])
+                execution["passed"] = True
+            except AssertionError as error:
+                execution["error"] = str(error)
+        print(json.dumps({"elapsed_seconds": evidence["elapsed_seconds"], "session_id": evidence["session_id"],
+                          "specialists": sorted({c.get("to") for c in result.get("communication_chain", []) if c.get("from") == "moderator"})}), flush=True)
+        assert result.get("final_answer"), "Missing moderator answer"
+        names = {c.get("to") for c in result.get("communication_chain", [])}
+        assert {"schedule_agent", "itinerary_agent", "concierge_agent"} <= names, "Not all specialists were delegated"
+        assert result.get("session_id"), "Observe did not return a session"
+        deadline = time.monotonic() + 30
+        spans = []
+        events = {}
+        while time.monotonic() < deadline:
+            spans = traces(result["session_id"])
+            events = native_events(result["session_id"])
+            services = {s["ServiceName"] for s in spans}
+            graph_ended = any(s["SpanName"].endswith(".graph") for s in spans)
+            if {"noa-trip-planner-mas", "noa-trip-planner-mcp"} <= services and required_events <= events.keys() and graph_ended:
+                break
+            time.sleep(1)
+        evidence["spans"] = spans
+        evidence["native_event_counts"] = events
+        if adapter == "shadi":
+            try:
+                qualify_shadi_allow(json.dumps(ask_body).encode(), spans, evidence["enforcement"])
+                evidence["enforcement"]["passed"] = evidence["positive_execution"]["passed"]
+            except Exception as error:
+                evidence["enforcement"]["passed"] = False
+                evidence["enforcement"]["error"] = f"{type(error).__name__}: {error}"
+            print("SHADi positive enforcement:", json.dumps({
+                "passed": evidence["enforcement"]["passed"],
+                "linked_pairs": len(evidence["enforcement"].get("pairs", [])),
+                "error": evidence["enforcement"].get("error")}), flush=True)
+        assert {"noa-trip-planner-mas", "noa-trip-planner-mcp"} <= {s["ServiceName"] for s in spans}, "MAS/MCP telemetry missing from ClickHouse"
+        span_names = {s["SpanName"] for s in spans}
+        send_span = {"envoy": "a2a_http_send", "shadi": "a2a_shadi_send", "none": "a2a_slimrpc_send"}[adapter]
+        assert any(send_span in n for n in span_names), "A2A spans missing"
+        assert any("ChatOpenAI" in n or "chat " in n for n in span_names), "LLM spans missing"
+        assert any("tools/call" in n or n.endswith(".tool") and "document" in n for n in span_names), "MCP execution spans missing"
+        assert required_events <= events.keys(), f"Native Observe events missing: {sorted(required_events - events.keys())}"
+        assert not any(s["SpanName"].startswith("noa.") for s in spans), "Custom call extension is still active"
+        assert not any(name.endswith(("CallStart", "CallEnd")) for s in spans for name in s.get("event_names", [])), "Custom call events are still emitted"
+        evidence["telemetry"]["passed"] = True
+        if adapter != "none":
+            assert evidence["positive_execution"]["passed"], evidence["positive_execution"].get("error")
+        if adapter == "shadi":
+            assert evidence["enforcement"]["passed"], evidence["enforcement"].get("error", "SHADi positive enforcement failed")
         evidence["passed"] = True
+        print(f"PASS: UI -> moderator -> three specialists -> MCP/LLM; {len(spans)} Observe spans in ClickHouse.", flush=True)
+        print("Native Observe events:", json.dumps(events, sort_keys=True), flush=True)
+    except Exception as error:
+        evidence["error"] = f"{type(error).__name__}: {error}"
+        if not evidence["telemetry"]["passed"]:
+            evidence["telemetry"]["error"] = evidence["error"]
+        raise
     finally:
         (out / "evidence.json").write_text(json.dumps(evidence, indent=2) + "\n")
         print("Evidence:", out / "evidence.json", flush=True)

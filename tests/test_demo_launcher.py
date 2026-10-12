@@ -18,6 +18,7 @@ class DemoLauncherTest(unittest.TestCase):
         fixture = Path(self.directory.name)
         sample = fixture / "noa-sample"
         sample.mkdir()
+        (sample / "Dockerfile").write_text("FROM scratch\n")
         deployment = fixture / "cf"
         deployment.mkdir()
         (deployment / ".env").write_text("")
@@ -31,7 +32,11 @@ class DemoLauncherTest(unittest.TestCase):
         docker.write_text(
             '#!/bin/sh\nprintf "%s\\n" "$*" >> "$DEMO_DOCKER_LOG"\n'
             'if [ -n "$PLATFORM_LOG" ]; then printf "%s:%s\\n" "${DOCKER_DEFAULT_PLATFORM+x}" "$DOCKER_DEFAULT_PLATFORM" >> "$PLATFORM_LOG"; fi\n'
+            'if [ -n "$CF_PLATFORM_LOG" ]; then printf "%s\\n" "$NOA_CF_PLATFORM" >> "$CF_PLATFORM_LOG"; fi\n'
+            'if [ -n "$STATE_LOG" ]; then printf "%s\\n" "$DEMO_STATE_VOLUME" >> "$STATE_LOG"; fi\n'
+            'if [ -n "$SOURCE_LOG" ]; then printf "%s\\n" "$NOA_SAMPLE_SOURCE" >> "$SOURCE_LOG"; fi\n'
             'case "$*" in *"config --quiet"*) exit "${CONFIG_EXIT:-0}";; esac\n'
+            'case "$*" in inspect*) printf "true\\n";; esac\n'
         )
         docker.chmod(0o755)
         self.env = os.environ | {
@@ -52,16 +57,69 @@ class DemoLauncherTest(unittest.TestCase):
     def calls(self):
         return self.log.read_text().splitlines() if self.log.exists() else []
 
-    def test_canonical_noa_uses_shared_stack_and_selected_overlay(self):
-        for adapter in ("shadi", "envoy"):
-            self.log.unlink(missing_ok=True)
-            result = self.run_demo("name=noa", "adapter=" + adapter, "action=config", make=True)
+    def test_canonical_noa_selects_real_envoy_enforcement_stack(self):
+        result = self.run_demo("name=noa", "adapter=envoy", "action=config", make=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = self.calls()
+        self.assertTrue(all("noa/compose/compose.envoy.yaml" in c for c in calls))
+        self.assertTrue(all("/cf/docker-compose.yml" in c and "demos/shared/compose/compose.yaml" in c for c in calls))
+
+    def test_noa_does_not_silently_ignore_unsupported_adapter_or_infra(self):
+        for adapter, infra in (("typo", "docker"), ("envoy", "k8s")):
+            result = self.run_demo("noa", "up", adapter, infra, DEMO_BUILD="false")
+            self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.calls(), [])
+
+    def test_noa_shadi_selects_shared_verifier_and_own_topology(self):
+        result = self.run_demo("noa", "config", "shadi", "docker")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(all("shared/compose/compose.shadi.yaml" in c and
+            "noa/compose/compose.shadi.yaml" in c for c in self.calls()))
+        self.assertFalse(any("compose.envoy.yaml" in c for c in self.calls()))
+
+    def test_noa_builds_local_images_with_compose_tags_for_both_adapters(self):
+        source = Path(self.directory.name) / "cfn"
+        source.mkdir()
+        common = ("ioc-scale-cfn-svc:demo", "ioc-enforcement-proxy-controller:dev",
+                  "ioc-enforcement-proxy-ui:dev", "ioc-scale-cf-deployment-demo-bootstrap",
+                  "ioc-scale-cf-deployment-demo-fake-ce")
+        for adapter, tags in (("envoy", ("ioc-demo-envoy-setup:dev", "ioc-financial-sidecar:dev", "ioc-financial-traceparent:dev")),
+                              ("shadi", ("ioc-demo-shadi-host:dev", "ioc-enforcement-shadi-verifier:dev"))):
+            result = self.run_demo("noa", "build", adapter, "docker", DEMO_CFN_SOURCE_ROOT=str(source),
+                GITHUB_TOKEN="fixture", DEMO_OXP_API_IMAGE="registry.example/oxp-api:fixture")
             self.assertEqual(result.returncode, 0, result.stderr)
             calls = self.calls()
-            self.assertTrue(any("/cf/docker-compose.yml" in c for c in calls))
-            self.assertTrue(any("demos/shared/compose/compose.yaml" in c for c in calls))
-            self.assertTrue(any("noa/compose/compose." + adapter + ".yaml" in c for c in calls))
-            self.assertFalse(any("noa-trip-planner/" in c for c in calls))
+            for tag in (*common, *tags):
+                self.assertTrue(any("-t " + tag + " " in call for call in calls), tag)
+            self.assertTrue(any(call.endswith("build noa demo-noa-ui") for call in calls))
+            self.assertFalse(any(":clean" in call for call in calls))
+            self.assertFalse(any(call.startswith("build --platform") for call in calls))
+
+    def test_noa_does_not_require_a_platform_setting(self):
+        Path(self.env["DEMO_ENV_FILE"]).write_text("")
+        result = self.run_demo("noa", "doctor", "envoy", "docker", DEMO_PLATFORM="")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_noa_preserves_cf_platform_configuration(self):
+        log = self.log.with_name("platform.log")
+        cf_log = self.log.with_name("cf-platform.log")
+        result = self.run_demo("noa", "config", "envoy", "docker",
+            DOCKER_DEFAULT_PLATFORM="linux/amd64", PLATFORM_LOG=str(log), CF_PLATFORM_LOG=str(cf_log))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(set(log.read_text().splitlines()), {"x:"})
+        self.assertEqual(set(cf_log.read_text().splitlines()), {"linux/amd64"})
+
+
+    def test_noa_source_from_dotenv_is_not_overridden_by_default(self):
+        config = Path(self.env["DEMO_ENV_FILE"])
+        source = Path(self.directory.name) / "custom sample"
+        source.mkdir()
+        (source / "Dockerfile").write_text("FROM scratch\n")
+        config.write_text(f'DEMO_PLATFORM=linux/amd64\nNOA_SAMPLE_SOURCE="{source}"\n')
+        log = self.log.with_name("source.log")
+        result = self.run_demo("noa", "doctor", "envoy", "docker", NOA_SAMPLE_SOURCE="", SOURCE_LOG=str(log))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(set(log.read_text().splitlines()), {str(source)})
 
     def test_local_oxp_build_requires_secrets_before_any_build(self):
         fixture = Path(self.directory.name)
@@ -70,7 +128,7 @@ class DemoLauncherTest(unittest.TestCase):
         oxp = fixture / "oxp-lib/api"
         oxp.mkdir(parents=True)
         (oxp / "Dockerfile").write_text("FROM scratch\n")
-        result = self.run_demo("noa", "build", "shadi", "docker",
+        result = self.run_demo("sre", "build", "shadi", "docker",
             DEMO_CFN_SOURCE_ROOT=str(source), GITHUB_TOKEN="fixture",
             DEMO_OXP_SOURCE_ROOT=str(oxp.parent), DEMO_OXP_API_IMAGE="oxp-api:local",
             ARTIFACTORY_USERNAME="", ARTIFACTORY_PASSWORD="")
@@ -85,7 +143,7 @@ class DemoLauncherTest(unittest.TestCase):
         oxp = fixture / "oxp-lib/api"
         oxp.mkdir(parents=True)
         (oxp / "Dockerfile").write_text("FROM scratch\n")
-        result = self.run_demo("noa", "build", "shadi", "docker",
+        result = self.run_demo("sre", "build", "shadi", "docker",
             DEMO_CFN_SOURCE_ROOT=str(source), GITHUB_TOKEN="fixture",
             DEMO_OXP_SOURCE_ROOT=str(oxp.parent), DEMO_OXP_API_IMAGE="oxp-api:local",
             ARTIFACTORY_USERNAME="fixture-user", ARTIFACTORY_PASSWORD="fixture-password")
@@ -102,7 +160,7 @@ class DemoLauncherTest(unittest.TestCase):
         (oxp / "Dockerfile").write_text("FROM scratch\n")
         credentials = fixture / "cf/.env.build"
         credentials.write_text('ARTIFACTORY_USERNAME="fixture-user"\nARTIFACTORY_PASSWORD="fixture $password # with spaces"\n')
-        result = self.run_demo("noa", "build", "shadi", "docker",
+        result = self.run_demo("sre", "build", "shadi", "docker",
             DEMO_CFN_SOURCE_ROOT=str(source), DEMO_OXP_SOURCE_ROOT=str(oxp.parent),
             GITHUB_TOKEN="fixture", DEMO_OXP_API_IMAGE="oxp-api:local",
             ARTIFACTORY_USERNAME="", ARTIFACTORY_PASSWORD="")
@@ -118,7 +176,7 @@ class DemoLauncherTest(unittest.TestCase):
 
     def test_compose_clears_conflicting_host_default_for_mixed_platform_services(self):
         log = self.log.with_name("platform.log")
-        result = self.run_demo("noa", "config", "shadi", "docker", DOCKER_DEFAULT_PLATFORM="linux/arm64", PLATFORM_LOG=str(log))
+        result = self.run_demo("sre", "config", "shadi", "docker", DOCKER_DEFAULT_PLATFORM="linux/arm64", PLATFORM_LOG=str(log))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(log.read_text().splitlines(), ["x:"])
 
@@ -127,6 +185,14 @@ class DemoLauncherTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(any("financial-assistant/compose.envoy.yaml" in call and call.endswith("ps --all") for call in self.calls()))
         self.assertFalse(any("shadi-host/compose.yaml" in call for call in self.calls()))
+
+    def test_selected_demos_do_not_share_the_mas_state_volume(self):
+        log = self.log.with_name("state.log")
+        for name in ("sre", "financial-assistant"):
+            result = self.run_demo("name=" + name, "adapter=envoy", "action=status", make=True,
+                                   STATE_LOG=str(log), DEMO_STATE_VOLUME="")
+            self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(log.read_text().splitlines(), ["ioc-scale-demo-sre-state", "ioc-scale-demo-financial-state"])
 
     def test_missing_name_and_unsupported_k8s_do_not_touch_docker(self):
         for args in ([], ["sre", "up", "shadi", "k8s"]):
@@ -171,8 +237,8 @@ class DemoLauncherTest(unittest.TestCase):
         self.assertTrue(any(call.endswith("down") for call in self.calls()))
         self.assertFalse(any("--volumes" in call or " -v" in call for call in self.calls()))
 
-    def test_noa_a2a_reuses_images_when_build_is_disabled(self):
-        result = self.run_demo("noa", "up", "shadi", "docker", DEMO_BUILD="false")
+    def test_noa_reuses_images_when_build_is_disabled(self):
+        result = self.run_demo("noa", "up", "envoy", "docker", DEMO_BUILD="false")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(any("--no-build" in call and "--wait-timeout 180" in call for call in self.calls()))
         self.assertFalse(any("--build" in call for call in self.calls()))
@@ -181,6 +247,13 @@ class DemoLauncherTest(unittest.TestCase):
         result = self.run_demo("--help")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("action=", result.stdout)
+        self.assertEqual(self.calls(), [])
+
+    def test_help_does_not_offer_retired_noa_enforcement_actions(self):
+        result = self.run_demo("--help")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("fail-closed", result.stdout)
+        self.assertIn("NOA", result.stdout)
         self.assertEqual(self.calls(), [])
 
     def test_retired_lifecycle_targets_are_not_accepted(self):

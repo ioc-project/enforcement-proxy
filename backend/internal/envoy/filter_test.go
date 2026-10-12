@@ -3,6 +3,7 @@ package envoy
 import (
 	"context"
 	"errors"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -111,6 +112,72 @@ type headers map[string]string
 
 func (h headers) Get(key string) string { return h[key] }
 func (h headers) Set(key, value string) { h[key] = value }
+func (h headers) Del(key string)        { delete(h, key) }
+func (h headers) Values(key string) []string {
+	if value, ok := h[key]; ok {
+		return []string{value}
+	}
+	return nil
+}
+
+func TestDecisionDeadlineCannotReachCFOrUpstreamWhenInvalid(t *testing.T) {
+	for _, posture := range []mediation.FailurePosture{mediation.FailClosed, mediation.FailOpen} {
+		for _, deadline := range []string{"", "bad", "0", "-1", "1.5", strconv.FormatInt(time.Now().Add(-time.Second).UnixMilli(), 10)} {
+			client := captureCF{requests: make(chan cf.Request, 1)}
+			cb := callbacks{result: make(chan int, 1)}
+			f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: client, Store: &store{}, FailurePosture: posture}}, cb)
+			f.DecodeHeaders(headers{":path": "/v1/chat", "x-ioc-decision-deadline-ms": deadline}, true)
+			if code := <-cb.result; code != 403 || len(client.requests) != 0 {
+				t.Fatalf("deadline=%q posture=%s code=%d CF=%d", deadline, posture, code, len(client.requests))
+			}
+			f.OnDestroy()
+		}
+	}
+}
+
+func TestDecisionDeadlineIncludesBodyWaitAndDiscardsLateAllow(t *testing.T) {
+	for _, stage := range []string{"body", "cf"} {
+		cb := callbacks{result: make(chan int, 1)}
+		calls := 0
+		client := finalCF(func(ctx context.Context, _ cf.Request) (req.Action, error) {
+			calls++
+			<-ctx.Done()
+			return req.ActionAllow, nil
+		})
+		f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: client, Store: &store{}, FailurePosture: mediation.FailOpen}}, cb)
+		h := headers{":path": "/v1/chat", "x-ioc-decision-deadline-ms": strconv.FormatInt(time.Now().Add(30*time.Millisecond).UnixMilli(), 10)}
+		f.DecodeHeaders(h, stage == "cf")
+		if stage == "body" {
+			time.Sleep(40 * time.Millisecond)
+			f.DecodeData(nil, true)
+		}
+		if code := <-cb.result; code == 0 {
+			t.Fatal("expired authorization reached upstream")
+		}
+		if stage == "body" && calls != 0 {
+			t.Fatal("body wait reset deadline")
+		}
+		f.OnDestroy()
+	}
+}
+
+func TestDecisionDeadlineClampsServerLimitAndIsRemovedBeforeForward(t *testing.T) {
+	cb := callbacks{result: make(chan int, 1)}
+	client := finalCF(func(ctx context.Context, _ cf.Request) (req.Action, error) {
+		deadline, ok := ctx.Deadline()
+		if !ok || time.Until(deadline) > 50*time.Millisecond {
+			t.Error("caller extended server limit")
+		}
+		return req.ActionAllow, nil
+	})
+	f := NewHTTPFilter(Config{Routes: routeConfig(), DecisionTimeout: 50 * time.Millisecond, Mediation: mediation.Service{CF: client, Store: &store{}}}, cb)
+	h := headers{":path": "/v1/chat", "x-ioc-decision-deadline-ms": strconv.FormatInt(time.Now().Add(time.Hour).UnixMilli(), 10)}
+	f.DecodeHeaders(h, true)
+	if <-cb.result != 0 || h.Get("x-ioc-decision-deadline-ms") != "" {
+		t.Fatal("deadline leaked or allow failed")
+	}
+	f.OnDestroy()
+}
 
 type callbacks struct{ result chan int }
 

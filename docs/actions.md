@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-10-09T12:33:07Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-10-12T09:51:52Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Ready Work
@@ -28,6 +28,7 @@ This is local exported work state, not live remote state or runtime verification
 | `58t.4` | Decision dashboard over audit evidence | open | P2 | rafaelsi | — |
 | `edg.1` | M7 — Cilium flavor spike | open | P2 | jdiaconu | 2027-01-15 |
 | `evl` | Locate or commit specs/architecture.pptx - cited as source of truth but absent | open | P2 | jdiaconu | — |
+| `goak.4` | NOA UI: refresh API DNS after same-profile image recreation | open | P2 | — | — |
 | `j5d` | Confirm charter KPI targets with Area leads | open | P2 | jdiaconu | — |
 | `rn7` | Tell CF: merge and hand over ioc.cf.tracing.v1, or hold it with the deferred workstream | open | P2 | — | — |
 | `ses` | RISK: L9 message schema is still evolving | open | P2 | jdiaconu | — |
@@ -41,10 +42,11 @@ This is local exported work state, not live remote state or runtime verification
 | `19rk` | PR 333: repair GHA workspace, hermetic fixtures, UI races and runner isolation | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `9xf.2.1` | Qualify Istio Go/Wasm and identity before Kubernetes infrastructure implementation | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `9xf.2.3` | Implement Istio MAS adoption operator and Helm package | in_progress | P1 | rafaelsi | — |
+| `goak` | NOA Envoy: govern all A2A, MCP and LLM requests | in_progress | P1 | Rafael Silva (rafaelsi) | — |
+| `goak.2` | Fix NOA policy-block response and adapter-aware UI evidence | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `nke` | Align AgentVerifier replacement with main and qualify demos | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `p5r` | Add Envoy flavour to internal NOA A2A demo | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `s36` | Envoy/Kubernetes black-box activity publication | in_progress | P1 | Rafael Silva (rafaelsi) | — |
-| `9el7` | Use page-level API states on Dashboard without stale-data banner | in_progress | P2 | Rafael Silva (rafaelsi) | — |
 | `hy1` | Consolidate NOA into one A2A MAS demo with SHADi and Envoy flavours | in_progress | P2 | Rafael Silva (rafaelsi) | — |
 
 ## Blocked Work

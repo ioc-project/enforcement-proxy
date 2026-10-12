@@ -1,4 +1,4 @@
-# Shared infrastructure for the SRE HTTP flavour; workload overrides are scenario-local.
+# Generic Envoy infrastructure; each workload supplies its own setup/topology.
 services:
   oxp-api:
     networks: [default, demo-envoy-ingress]
@@ -9,15 +9,22 @@ services:
     platform: ${DEMO_PLATFORM}
     user: "0:0"
     entrypoint: [python, /opt/setup.py]
-    command: [--scenario, "${DEMO_SCENARIO:?select sre}"]
     volumes:
       - ${DEMO_ROOT}/.local/envoy-credentials:/credentials
       - demo-state:/demo-state:ro
+      - type: bind
+        source: ${DEMO_ROOT}/envoy/setup.py
+        target: /opt/setup.py
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${DEMO_PROXY_ROOT}/demos/shared/envoy/config/envoy_helpers.py
+        target: /opt/envoy_helpers.py
+        read_only: true
+        bind: {create_host_path: false}
     depends_on:
       demo-bootstrap: {condition: service_completed_successfully}
-    image: ioc-financial-http-agent:dev
-    environment:
-      ADAPTER: envoy
+    image: ioc-demo-envoy-setup:dev
   demo-sidecar-init:
     container_name: ioc-scale-demo-sidecar-init
     image: ioc-financial-sidecar:dev

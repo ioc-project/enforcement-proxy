@@ -23,13 +23,18 @@ x-agent: &agent
 services:
   envoy-credentials:
     container_name: ioc-scale-demo-financial-envoy-credentials
-    image: ioc-financial-http-agent:dev
+    image: ioc-demo-envoy-setup:dev
     platform: ${DEMO_PLATFORM}
     user: "0:0"
-    command: [python, /opt/setup.py, --root, /credentials]
+    command: [--root, /credentials]
     volumes:
       - ${DEMO_ROOT}/.local/envoy-credentials:/credentials
       - demo-state:/demo-state:ro
+      - type: bind
+        source: ${DEMO_ROOT}/envoy/setup.py
+        target: /opt/setup.py
+        read_only: true
+        bind: {create_host_path: false}
     depends_on:
       demo-bootstrap: {condition: service_completed_successfully}
   sidecar-init:

@@ -14,5 +14,5 @@ RUN npm test
 
 FROM nginx:alpine AS runtime
 COPY --from=build /app/dist /usr/share/nginx/html
-COPY default.conf /etc/nginx/templates/default.conf.template
+COPY default.conf /etc/nginx/conf.d/default.conf
 EXPOSE 80

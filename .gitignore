@@ -3,6 +3,7 @@
 .dolt/
 *.db
 __pycache__/
+.venv/
 .beads-credential-key
 .beads/proxieddb/
 .env

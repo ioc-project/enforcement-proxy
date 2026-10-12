@@ -10,7 +10,7 @@ The reusable authorization backend neither publishes content nor queries OXP.
   explicit deterministic rules to that activity's text. Missing, ambiguous or mismatched
   activity context returns a `MISSING_CONTEXT` denial. The legacy trace-armed fixture is
   retained only when OXP is not configured; it is not used by the overlays.
-- `bootstrap`: creates/reuses the demo MAS and associates the fixture.
+- `bootstrap/cmd/bootstrap`: creates/reuses the MAS from the selected demo's configuration.
 - `compose/compose.yaml`: common CF/OXP/controller/PostgreSQL/Explorer services, shared by both adapters.
 - `shadi-host`: sender/receiver demo roles using the reusable trusted host crates
   with credential/verifier services in `compose/compose.shadi.yaml`. A2A travels
@@ -20,10 +20,12 @@ The reusable authorization backend neither publishes content nor queries OXP.
   the existing Go/Wasm Envoy filter, and reusable Financial certificate setup.
 - `verification/qualify_sender.py`: opt-in Financial/SRE allow/block/outage qualification using
   real CF/OXP, linked sender records or Envoy final records, and independent execution logs.
-- `verification/evidence.py`: reusable HTTP, OXP/ClickHouse activity correlation and
+- `verification/lib/evidence.py`: reusable HTTP, OXP/ClickHouse activity correlation and
   authorization checks. The single NOA MAS demo owns its scenario-specific verification
   in `../docker-compose/noa/verification/verify.py` and imports these helpers.
-- `slim/server-config.yaml`: routing for ungoverned NOA participants only.
+- `envoy/config/prepare.py`: binds deployment values to declarative YAML and provisions
+  development credentials; each demo owns its routing topology. Legacy SRE/Financial
+  setup helpers remain compatible. Install `envoy/requirements.txt` for host Python tests.
 
 Compose files are overlays selected by `scripts/demos/demo.sh`, not standalone stacks.
 Launch through `make demo name=<sre|financial-assistant|noa> adapter=<shadi|envoy>`;
@@ -35,6 +37,11 @@ qualification results below describe historical runs, not verification of the
 new consolidated NOA profile.
 
 ## Unified NOA qualification — 2026-10-09
+
+These are historical runs of the retired overlay. For the rebuilt upstream-source
+MAS and 17-route Envoy qualification, use the
+[current NOA guide](../docker-compose/noa/README.md) and
+[coverage specification](../../docs/specs/noa-envoy-full-coverage.md).
 
 Both SHADi and Envoy ran the consolidated NOA MAS against real CF/OXP and the
 configured LLM, with MCP-backed specialists. Controlled delegation and real
@@ -115,8 +122,8 @@ is absent; it does not infer context from another span in the same trace.
 
 Every proposed activity is sampled with the explicit OTel `AlwaysSample` demo configuration. Failed export
 or visibility prevents submission. The demos use the existing controller/PostgreSQL
-audit path, not a separate SQLite aggregator. LLM and MCP calls are ungoverned and
-are not reported as sender authorization records. These publisher attributes
+audit path, not a separate SQLite aggregator. SHADi LLM/MCP calls remain ungoverned;
+NOA Envoy mediates configured LLM/MCP requests and records final outcomes. These publisher attributes
 and hashes are not authenticated authorization lineage or protection against a compromised
 publisher. The policy checks neither catalogue integrity nor LLM selection, and does not
 qualify CASA or production authorization.

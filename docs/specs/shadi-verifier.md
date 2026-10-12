@@ -58,6 +58,15 @@ publishes the exact held message as a completed proposed-activity span, waits fo
 visibility, then supplies that activity pair. This preserves the published CF
 protobuf without treating the unfinished send span as content already available.
 
+The private API also accepts optional `decision_deadline_ms`, an integer Unix
+timestamp in milliseconds. The NOA caller supplies the same field at the top
+level of the private Unix-socket frame; `activity` remains the trace/span pair.
+The host bounds queue/HTTP waiting and Go bounds CF evaluation by the earlier of
+this deadline and their configured budgets. Missing fields preserve existing
+callers; malformed or expired fields fail closed and cannot extend a budget.
+This is not a deadline for later LLM execution or reply observation and adds no
+field to the CF protobuf.
+
 ## Observation API
 
 HTTPS `POST /observations` uses the same certificate/route binding. It accepts

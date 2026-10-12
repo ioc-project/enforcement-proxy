@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use std::io::Read;
 use std::sync::mpsc::{self, SyncSender};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tracing_opentelemetry::OpenTelemetrySpanExt;
 
 #[derive(Clone, Debug, Serialize)]
@@ -25,6 +25,8 @@ pub struct Metadata {
     pub span_id: String,
     pub send_trace_id: String,
     pub send_span_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub decision_deadline_ms: Option<i64>,
 }
 
 /// Reference to the protected activity, not the still-running transport span.
@@ -178,6 +180,17 @@ impl RemoteVerifier {
         activity: &Activity,
         send: &Activity,
     ) -> Result<AuthorizationReceipt, AuthorizationError> {
+        self.evaluate_request_with_deadline(session, request, activity, send, None)
+    }
+
+    pub fn evaluate_request_with_deadline(
+        &self,
+        session: &SessionContext,
+        request: &RequestContext,
+        activity: &Activity,
+        send: &Activity,
+        decision_deadline_ms: Option<i64>,
+    ) -> Result<AuthorizationReceipt, AuthorizationError> {
         if session.agent_id != self.local_agent {
             return Err(AuthorizationError::IdentityMismatch);
         }
@@ -208,6 +221,7 @@ impl RemoteVerifier {
             span_id: activity.span_id.clone(),
             send_trace_id: send.trace_id.clone(),
             send_span_id: send.span_id.clone(),
+            decision_deadline_ms,
         };
         let authorization_record_id = self.authorize(metadata.clone())?;
         Ok(AuthorizationReceipt {
@@ -217,7 +231,7 @@ impl RemoteVerifier {
     }
 
     fn authorize(&self, metadata: Metadata) -> Outcome {
-        let deadline = Instant::now() + self.budget;
+        let deadline = authorization_deadline(self.budget, metadata.decision_deadline_ms)?;
         let (reply, response) = mpsc::sync_channel(1);
         self.queue
             .try_send(Job {
@@ -237,6 +251,30 @@ impl RemoteVerifier {
         }
         result
     }
+}
+
+fn authorization_deadline(
+    budget: Duration,
+    carrier: Option<i64>,
+) -> Result<Instant, AuthorizationError> {
+    let now = Instant::now();
+    let mut deadline = now + budget;
+    if let Some(ms) = carrier {
+        if ms <= 0 {
+            return Err(AuthorizationError::InvalidMetadata);
+        }
+        let absolute = UNIX_EPOCH
+            .checked_add(Duration::from_millis(ms as u64))
+            .ok_or(AuthorizationError::InvalidMetadata)?;
+        let remaining = absolute
+            .duration_since(SystemTime::now())
+            .map_err(|_| AuthorizationError::Timeout)?;
+        deadline = deadline.min(
+            now.checked_add(remaining)
+                .ok_or(AuthorizationError::InvalidMetadata)?,
+        );
+    }
+    Ok(deadline)
 }
 
 fn evaluate(client: &Client, url: &reqwest::Url, max_response_bytes: usize, job: &Job) -> Outcome {
@@ -291,6 +329,7 @@ fn evaluate(client: &Client, url: &reqwest::Url, max_response_bytes: usize, job:
 pub struct DispatchVerifier {
     remote: Arc<RemoteVerifier>,
     activity: Activity,
+    decision_deadline_ms: Option<i64>,
     state: Mutex<DispatchState>,
 }
 
@@ -304,9 +343,17 @@ struct DispatchState {
 
 impl DispatchVerifier {
     pub fn new(remote: Arc<RemoteVerifier>, activity: Activity) -> Self {
+        Self::new_with_deadline(remote, activity, None)
+    }
+    pub fn new_with_deadline(
+        remote: Arc<RemoteVerifier>,
+        activity: Activity,
+        decision_deadline_ms: Option<i64>,
+    ) -> Self {
         Self {
             remote,
             activity,
+            decision_deadline_ms,
             state: Mutex::new(DispatchState::default()),
         }
     }
@@ -341,11 +388,12 @@ impl AgentVerifier for DispatchVerifier {
             }
             state.started = true;
         }
-        let receipt = match self.remote.evaluate_request(
+        let receipt = match self.remote.evaluate_request_with_deadline(
             session,
             request,
             &self.activity,
             &Activity::current(),
+            self.decision_deadline_ms,
         ) {
             Ok(receipt) => receipt,
             Err(error) => {
@@ -389,6 +437,7 @@ mod tests {
             span_id: activity().span_id,
             send_trace_id: send().trace_id,
             send_span_id: send().span_id,
+            decision_deadline_ms: None,
         }
     }
     fn request() -> RequestContext {
@@ -523,5 +572,56 @@ mod tests {
             )),
             Err(InitError::Client(_))
         ));
+    }
+    #[test]
+    fn expired_activity_deadline_never_enters_authorization_queue() {
+        let (remote, jobs) = verifier();
+        let expired = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis() as i64
+            - 100;
+        assert!(matches!(
+            remote.evaluate_request_with_deadline(
+                &SessionContext::new("sender", "session"),
+                &request(),
+                &activity(),
+                &send(),
+                Some(expired)
+            ),
+            Err(AuthorizationError::Timeout)
+        ));
+        assert!(matches!(jobs.try_recv(), Err(mpsc::TryRecvError::Empty)));
+    }
+    #[test]
+    fn activity_deadline_bounds_queue_wait_without_extending_host_budget() {
+        for budget in [Duration::from_millis(20), Duration::from_secs(1)] {
+            let (mut remote, jobs) = verifier();
+            remote.budget = budget;
+            let started = Instant::now();
+            let ms = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_millis() as i64
+                + 30;
+            assert!(matches!(
+                remote.evaluate_request_with_deadline(
+                    &SessionContext::new("sender", "session"),
+                    &request(),
+                    &activity(),
+                    &send(),
+                    Some(ms)
+                ),
+                Err(AuthorizationError::Timeout)
+            ));
+            assert!(started.elapsed() < Duration::from_millis(100));
+            let job = jobs.recv().unwrap();
+            assert!(job.deadline <= started + budget + Duration::from_millis(5));
+            assert_eq!(job.metadata.decision_deadline_ms, Some(ms));
+            assert!(job
+                .reply
+                .send(Ok(uuid::Uuid::new_v4().to_string()))
+                .is_err());
+        }
     }
 }

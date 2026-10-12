@@ -1,7 +1,9 @@
 import importlib.util
 import json
+import os
 from pathlib import Path
 import tempfile
+import subprocess
 import unittest
 from unittest.mock import patch
 
@@ -15,25 +17,8 @@ spec.loader.exec_module(setup)
 
 
 class EnvoyConfigurationTests(unittest.TestCase):
-    def test_go_sre_route_reuses_setup_without_shadi_identity(self):
-        with tempfile.TemporaryDirectory() as directory, patch.object(setup.os, "chown"):
-            root = Path(directory)
-            setup.configure(root, "test-mas", agents=["triage", "remediation-agent"],
-                routes=[("remediation-agent", "triage", "remediation-agent")],
-                uri_prefix="spiffe://sre-demo/", upstream_port=8080, protocol="http")
-            route = json.loads((root / "envoy/sidecar-spec.json").read_text())["mediation"]["inbound"]["routes"][0]
-            self.assertEqual(route["source_agent_id"], "triage")
-            self.assertEqual(route["destination_agent_id"], "remediation-agent")
-            self.assertEqual(route["source_uri_san"], "spiffe://sre-demo/triage")
-            self.assertEqual(route["upstream_cluster"], "remediation-agent")
-            config = json.loads((root / "envoy/envoy.json").read_text())
-            cluster = config["static_resources"]["clusters"][0]
-            endpoint = cluster["load_assignment"]["endpoints"][0]["lb_endpoints"][0]["endpoint"]["address"]["socket_address"]
-            self.assertEqual(endpoint, {"address":"remediation-agent", "port_value":8080})
-            self.assertFalse((root / "triage/seed").exists())
-
     def test_certificate_identity_and_destination_cluster_are_bound_on_every_route(self):
-        with tempfile.TemporaryDirectory() as directory, patch.object(setup.os, "chown"):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, DEMO_CREDENTIAL_UID=str(os.getuid()), DEMO_CREDENTIAL_GID=str(os.getgid())):
             root = Path(directory)
             setup.configure(root, "test-mas")
             routes = json.loads((root / "envoy/sidecar-spec.json").read_text())["mediation"]["inbound"]["routes"]
