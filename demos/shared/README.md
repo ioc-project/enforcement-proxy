@@ -5,24 +5,26 @@ Financial adapter publish proposed activity with the OTel SDK before interceptio
 The reusable authorization backend neither publishes content nor queries OXP.
 
 - `fake-ce`: deterministic gRPC Cognition Engine fixture registered through real CFN;
-  it keeps HTTP health and registration-status endpoints. With `OXP_API_URL` (set by both
-  demo overlays), it reads the proposed activity through the OXP session REST API and applies
+  it keeps HTTP health and registration-status endpoints. With `OXP_API_URL` (Financial/SRE),
+  it reads the proposed activity through the OXP session REST API and applies
   explicit deterministic rules to that activity's text. Missing, ambiguous or mismatched
   activity context returns a `MISSING_CONTEXT` denial. The legacy trace-armed fixture is
-  retained only when OXP is not configured; it is not used by the overlays.
+  selected when OXP is not configured. NOA selects this deterministic mode and
+  leaves content evaluation pending.
 - `bootstrap/cmd/bootstrap`: creates/reuses the MAS from the selected demo's configuration.
-- `compose/compose.yaml`: common CF/OXP/controller/PostgreSQL/Explorer services, shared by both adapters.
+- `compose/compose.yaml`: common CF/OXP/mediation-core/PostgreSQL/Explorer services, shared by both adapters.
 - `shadi-host`: sender/receiver demo roles using the reusable trusted host crates
   with credential/verifier services in `compose/compose.shadi.yaml`. A2A travels
   directly between hosts; there is no intermediary enforcement node.
 - `hostipc`: bounded Go private-socket and Envoy HTTP/mTLS clients for demo ingress adapters.
 - `compose/compose.envoy.yaml`: SRE HTTP profile with separate private caller/upstream networks,
   the existing Go/Wasm Envoy filter, and reusable Financial certificate setup.
-- `verification/qualify_sender.py`: opt-in Financial/SRE allow/block/outage qualification using
+- `verification/commands/qualify_sender.py`: opt-in Financial/SRE allow/block/outage qualification using
   real CF/OXP, linked sender records or Envoy final records, and independent execution logs.
 - `verification/lib/evidence.py`: reusable HTTP, OXP/ClickHouse activity correlation and
   authorization checks. The single NOA MAS demo owns its scenario-specific verification
-  in `../docker-compose/noa/verification/verify.py` and imports these helpers.
+  in `../docker-compose/noa/verification/`. Its native-flow driver checks Observe
+  execution; its Envoy driver checks exact audits and an isolated destination recorder.
 - `envoy/config/prepare.py`: binds deployment values to declarative YAML and provisions
   development credentials; each demo owns its routing topology. Legacy SRE/Financial
   setup helpers remain compatible. Install `envoy/requirements.txt` for host Python tests.
@@ -32,6 +34,18 @@ Launch through `make demo name=<sre|financial-assistant|noa> adapter=<shadi|envo
 each demo retains its workload-specific Compose files. Shared Go module paths and
 build contexts are unchanged by this organization.
 
+## Current NOA qualification, 2026-10-12
+
+NOA builds one upstream `noa-trip-planner-a2a` MAS. Its UI calls the MAS directly.
+Envoy uses one internal outbound listener and 16 A2A/MCP/LLM routes. The real
+native flow passed with 230 Observe spans; 48 ALLOW/BLOCK/CF-outage cases passed
+with independent destination observations and zero journal loss/failure/pending delivery.
+Content evaluation remains pending. Those runs preceded the `ioc-mediation-core`
+service/image rename; the renamed image has build/unit/configuration validation,
+without a subsequent live redeployment. See the
+[current guide](../docker-compose/noa/README.md) and
+[coverage specification](../../docs/specs/noa-envoy-full-coverage.md).
+
 The former NOA ingress branch of the shared qualifier has been removed. The dated
 qualification results below describe historical runs, not verification of the
 new consolidated NOA profile.
@@ -39,7 +53,7 @@ new consolidated NOA profile.
 ## Unified NOA qualification — 2026-10-09
 
 These are historical runs of the retired overlay. For the rebuilt upstream-source
-MAS and 17-route Envoy qualification, use the
+MAS and 16-route Envoy qualification, use the
 [current NOA guide](../docker-compose/noa/README.md) and
 [coverage specification](../../docs/specs/noa-envoy-full-coverage.md).
 
@@ -82,6 +96,8 @@ Demo `verify` commands check exact published activities and authorization/execut
 evidence. Running the controlled CF-contract fixture is not real CF/OXP qualification.
 The acceptance requirements are in [ADR 0034](../../docs/decisions/0034-demo-profiles-and-permitted-claims.md).
 
+## Activity publication for SRE and Financial
+
 `oxp/` is the shared Go OTel SDK instrumenter and REST client. `Tracer.Start` with the SDK's
 default ID generator creates each proposed activity span. A parent `traceparent` preserves
 the parent trace and produces a new child span; an activity's span ID is never forced.
@@ -121,17 +137,21 @@ owns those bytes. It reads at most 500 spans and fails closed if the activity
 is absent; it does not infer context from another span in the same trace.
 
 Every proposed activity is sampled with the explicit OTel `AlwaysSample` demo configuration. Failed export
-or visibility prevents submission. The demos use the existing controller/PostgreSQL
+or visibility prevents submission. The demos use the existing mediation-core/PostgreSQL
 audit path, not a separate SQLite aggregator. SHADi LLM/MCP calls remain ungoverned;
-NOA Envoy mediates configured LLM/MCP requests and records final outcomes. These publisher attributes
+NOA Envoy mediates configured A2A/LLM/MCP requests and records final outcomes;
+its MAS uses native Observe without this proposal publisher. The SRE/Financial publisher attributes
 and hashes are not authenticated authorization lineage or protection against a compromised
 publisher. The policy checks neither catalogue integrity nor LLM selection, and does not
 qualify CASA or production authorization.
 
 ## Sender Qualification - 2026-10-08
 
+This section records historical profiles, including the removed NOA ingress path.
+Use the current NOA section above for its source topology and permitted claims.
+
 The migrated demos ran against real CFN/OXP, the deterministic demo CE, the
-controller/PostgreSQL journal. Financial, SRE and NOA ingress were qualified
+mediation-core/PostgreSQL journal. Financial, SRE and NOA ingress were qualified
 with both direct SHADi-host SLIM transport and the Envoy HTTP/mTLS flavour:
 
 | Demo | Allow | Block / CF unavailable |

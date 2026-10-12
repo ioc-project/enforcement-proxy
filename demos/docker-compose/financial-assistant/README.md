@@ -2,7 +2,7 @@
 
 The existing Chat UI, Loan Advisor, Credit/Fraud agents, credit MCP dataset and
 real LLM configuration are retained. Select `ADAPTER=shadi` (default) or
-`ADAPTER=envoy`; both use the same CF/OXP, controller, PostgreSQL and Explorer.
+`ADAPTER=envoy`; both use the same CF/OXP, mediation-core, PostgreSQL and Explorer.
 The directory remains at its existing path for compatibility.
 
 ## Flow
@@ -74,7 +74,8 @@ without deleting volumes. Keep the same Compose project and environment for
 every command. `ADAPTER` is a shell/Make setting, not read from the demo env file;
 you may `export ADAPTER=envoy` for a terminal session.
 
-SRE and NOA ingress also support both adapters. The [unified demo launcher](../../README.md#single-entry-point)
+SRE and NOA also support both adapters. NOA Envoy governs MAS A2A/MCP/LLM;
+its UI calls the MAS directly. The [unified demo launcher](../../README.md#single-entry-point)
 accepts `make demo name=financial-assistant adapter=envoy infra=docker`.
 This selector is separate from the standalone runtime's `RUNTIME_FLAVOR`.
 

@@ -14,7 +14,7 @@ for their separate application/deployment gates. On macOS, Unix-socket tests can
 exceed the kernel path limit under a long temporary directory; use
 `TMPDIR=/private/tmp make demo-unit-test` if that happens.
 
-Controller and sidecar each have one canonical Dockerfile:
+Mediation-core and sidecar each have one canonical Dockerfile:
 `Dockerfile.ioc-mediation-core` and
 `Dockerfile.enforcement-proxy-runtime-sidecar` in `docker/`.
 `make docker-build-backend` and `make sidecar-build` use those same files as
@@ -32,7 +32,7 @@ disabled for fork PRs; skipped jobs are not executed tests. Real CF smoke remain
 explicit opt-in. No job deploys a cluster or runs production CE qualification.
 
 After all publication dependencies pass on a main push, CI is configured
-to publish controller, sidecar, Wasm installer, SHADi verifier and frontend images
+to publish mediation-core, sidecar, Wasm installer, SHADi verifier and frontend images
 as a multi-platform manifest for `linux/amd64` and `linux/arm64`, with dated tags,
 full-commit SHA tags and `latest` for convenience. A matrix runs the real Envoy
 ABI/mTLS gate against a matching filter/image on both architectures before publication.
@@ -49,7 +49,7 @@ the shared `.github/actions/cfn-token` action; no new external secret is require
 ## Explicit Kubernetes / Envoy
 
 The [Helm chart](helm/ioc-enforcement-proxy/README.md) packages explicit Envoy deployments,
-optional same-pod application containers, Go/Wasm init containers, the mTLS controller journal
+optional same-pod application containers, Go/Wasm init containers, the mTLS mediation-core journal
 and PostgreSQL/PVC. It follows the sibling `ioc-proxy` Helm conventions without its operator,
 CRDs or injection. The package requires a configured TLS CF endpoint and contains no CF fixture.
 Run `make helm-lint` and follow the chart's install and qualification guide. The `9xf.3` manifest
@@ -66,7 +66,7 @@ supplied only as a BuildKit secret. No image is published by these commands.
 
 Use [`../backend/.env.sample`](../backend/.env.sample) for configuration and mount
 the operator's identity/route configuration and mTLS files read-only. The CF endpoint
-and audit controller must be reachable from the container network. Trusted Rust hosts
+and audit mediation-core must be reachable from the container network. Trusted Rust hosts
 own SLIM connections and call this API before sending; the Go service is not in the
 SLIM message path. See the [sender contract](../docs/specs/shadi-verifier.md) and
 [shared demo setup](../demos/shared/README.md) for the host/configuration example.
@@ -82,15 +82,15 @@ establish Kubernetes qualification.
 [`compose/enforcement-proxy-runtime/compose.yaml`](compose/enforcement-proxy-runtime/compose.yaml)
 provides two selectable adapter profiles, matching the two delivery flavors in
 [ADR 0035](../docs/decisions/0035-proposed-delivery-sequencing.md). PostgreSQL and the
-controller (audit journal and read-only BFF) are shared, and the React explorer is exposed
+mediation-core (audit journal and read-only BFF) are shared, and the React explorer is exposed
 at `http://127.0.0.1:${FRONTEND_PORT:-5175}`. CF and SLIM remain external;
 Compose does not create, configure or simulate CF, MAS identities or Cognition Engines.
 
 | Selection | Services started |
 |---|---|
-| `adapter=shadi` | PostgreSQL, controller, explorer UI, SHADi authorization API (trusted hosts are external) |
-| `adapter=envoy` | PostgreSQL, controller, explorer UI, Go filter installer, Rust traceparent installer, Envoy, HTTP test upstream |
-| Raw Compose without a profile | PostgreSQL, controller and explorer UI only; no enforcement adapter |
+| `adapter=shadi` | PostgreSQL, mediation-core, explorer UI, SHADi authorization API (trusted hosts are external) |
+| `adapter=envoy` | PostgreSQL, mediation-core, explorer UI, Go filter installer, Rust traceparent installer, Envoy, HTTP test upstream |
+| Raw Compose without a profile | PostgreSQL, mediation-core and explorer UI only; no enforcement adapter |
 
 Use `make dev adapter=shadi|envoy infra=docker action=... build=true|false`,
 matching the demo launcher. Defaults are `shadi`, `docker`, `up` and `build=true`.
@@ -229,7 +229,7 @@ provide existing images through the image settings or build them first. The brow
 loopback-published mediation core BFF directly; CORS is enabled
 for its read-only routes. The explorer does not receive CF or database credentials.
 
-CI is configured to publish the private controller, SHADi authorization and sidecar
+CI is configured to publish the private mediation-core, SHADi authorization and sidecar
 installer images to GHCR after merging to `main`. Until the new image is published,
 build locally. Authenticate to `ghcr.io` and choose a matching published tag when available:
 
@@ -257,7 +257,7 @@ the deployment-owned spec at `/etc/sidecar/sidecar-spec.yaml`. The current local
 plaintext gRPC, so `CF_ENFORCEMENT_ALLOW_PLAINTEXT=true` is explicit in the sample only for that
 development setup; TLS stays the client default. The Envoy filter sends registered transport metadata alongside the four CF references —
 MAS ID, source-agent ID, destination-agent ID and trace ID — and sends each final record to
-`AUDIT_JOURNAL_ADDRESS`. The controller owns the PostgreSQL write; captured body data is
+`AUDIT_JOURNAL_ADDRESS`. The mediation-core owns the PostgreSQL write; captured body data is
 redacted/truncated before the sidecar sends it. The sidecar puts final records in an in-memory,
 bounded queue (`AUDIT_JOURNAL_QUEUE_CAPACITY`, default `256`) and retries delivery in the
 background using `AUDIT_JOURNAL_RPC_TIMEOUT` (default `2s`). Journal delivery never gates an
@@ -272,16 +272,16 @@ mTLS `/metrics` endpoint as
 Treat any increase in the drop counter as an incident. Warn when delivery failures increase in a
 five-minute window or queue depth remains at least 80% of capacity for five minutes. Size
 `AUDIT_JOURNAL_QUEUE_CAPACITY` to at least
-`ceil(peak final records/second × tolerated controller outage seconds × 1.25)` and validate the
+`ceil(peak final records/second × tolerated mediation-core outage seconds × 1.25)` and validate the
 expected burst. The default `256` is for development, not a production availability guarantee.
-The controller does not expire records automatically; the deployment owns PostgreSQL retention,
+The mediation-core does not expire records automatically; the deployment owns PostgreSQL retention,
 backup, deletion and legal hold. See the [request-log guarantee](../docs/specs/request-log.md#operational-guarantee).
 
 The journal is mTLS by default. The sidecar must provide
 `AUDIT_JOURNAL_TLS_CA_FILE`, `AUDIT_JOURNAL_TLS_CERT_FILE`, and
-`AUDIT_JOURNAL_TLS_KEY_FILE`, and `AUDIT_JOURNAL_TLS_SERVER_NAME`; the controller requires its corresponding
+`AUDIT_JOURNAL_TLS_KEY_FILE`, and `AUDIT_JOURNAL_TLS_SERVER_NAME`; the mediation-core requires its corresponding
 `BFF_GRPC_TLS_*` files and a comma-separated `BFF_GRPC_AUDIT_WRITER_IDENTITIES`
-allow-list of workload URI SANs. The controller accepts `AppendAuditRecord` only
+allow-list of workload URI SANs. The mediation-core accepts `AppendAuditRecord` only
 from a certificate chained to its journal CA whose URI SAN is allowed. The sample
 uses the deliberately explicit paired `*_ALLOW_INSECURE_LOCAL=true` flags solely
 for its local, plaintext Compose network. Never use those flags in a deployed
@@ -289,13 +289,13 @@ environment.
 
 ## Deployment targets
 
-The Helm chart selects `adapter=envoy|shadi`, sharing controller, PostgreSQL and optional
+The Helm chart selects `adapter=envoy|shadi`, sharing mediation-core, PostgreSQL and optional
 Explorer UI. CF/OXP and trusted application hosts remain external. SHADi installs the private
 Go verifier, not the application hosts or a SLIM relay; see the chart README for mTLS inputs.
 Explicit Kubernetes packaging is available through the linked Helm chart. Kubernetes
 operator/injection and production qualification remain separate work. AgentBridge deployment
 uses trusted sender hosts configured with an external verifier API; its Compose profile
-provides that API and the shared audit Explorer. It is not controller-transparent routing.
+provides that API and the shared audit Explorer. It does not repoint application traffic.
 Supervisor and Cilium packaging remain targets. No eBPF loader or propagator DaemonSet is
 planned. Full distributed trace export is not part of this stack.
 
@@ -328,7 +328,7 @@ python3 scripts/integration/composed_envoy_e2e.py --output integration-results/c
 ```
 
 This opt-in runner builds current-source images and starts a separate Docker network with random
-loopback ports, Envoy contrib 1.38.0, the Go filter, Rust Proxy-Wasm extension, the actual controller
+loopback ports, Envoy contrib 1.38.0, the Go filter, Rust Proxy-Wasm extension, the actual mediation-core
 journal RPC and a disposable PostgreSQL 17 database. It does not join or change an existing runtime.
 The local plaintext peer/journal exceptions are explicit. Containers, temporary mounts and network
 are removed even if an assertion fails; container logs remain in the output directory.
@@ -343,7 +343,7 @@ policy orchestration or context evaluation. Acceptance checks:
 - Connected upstream reset and timeout produce local 503/504 responses with `attempted`
   invocation evidence; a real upstream 503 response produces `completed`. Each reaches the
   independent upstream handler once.
-- The seven calls yield exactly seven distinct final records through controller RPC and PostgreSQL,
+- The seven calls yield exactly seven distinct final records through mediation-core RPC and PostgreSQL,
   with expected references, route, disposition, applied outcome, upstream state and degradation
   reason. There is no fabricated CF identity/reason.
 - Envoy's journal drop and delivery-failure counters remain zero, and queue depth is zero after

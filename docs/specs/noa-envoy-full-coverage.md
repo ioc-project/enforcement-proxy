@@ -2,95 +2,109 @@
 
 ## Requirements and boundary
 
-Build the MAS from the sibling upstream sample without copying or modifying its
-business code. Preserve the moderator, three specialists, MCP tools and UI.
+The demo builds one MAS from `oxp-sample-apps/noa-trip-planner-a2a` and preserves
+its moderator, three specialists and MCP tools. The other `noa` and
+`noa-trip-planner` samples are independent applications that this demo does not use.
+The upstream A2A HTTP/mTLS transport changes are in
+[PR #40](https://github.com/cisco-eti/oxp-sample-apps/pull/40), tested at `90e3982`.
+The business logic and native `main`/`mcp-server` entrypoints remain upstream-owned.
+
+The UI is the demo interface. It calls the MAS API directly and has no policy,
+instrumentation, mTLS credentials or Envoy configuration.
+Enforcement applies to calls emitted by the MAS:
+
+| Call | Configured paths | Source |
+|---|---|---|
+| A2A send/stream | 6 | Moderator to schedule, itinerary and concierge |
+| MCP call/control | 6 | Each specialist to the MCP server |
+| LLM chat completions | 4 | Moderator and three specialists to the gateway |
+
+A blocked or failed-closed call must not reach its protected destination.
+This covers configured HTTP traffic, not arbitrary protocols or bypass paths.
+
+The retained SHADi profile uses its existing ingress/A2A adapter. MCP/LLM remain
+direct there; the rebuilt profile has not received full live qualification.
 Use `make demo name=noa adapter=<envoy|shadi|none> infra=docker`.
-
-Envoy must mediate ingress, three A2A send/stream destinations, specialist MCP
-tool/control calls and four agent LLM clients. Its 17 exact routes bind configured
-source certificate URI SANs to fixed destinations and clusters. The Go core asks
-CF for dispositions and fails closed on dependency failure. A denied request must
-not reach its protected upstream.
-
-SHADi covers ingress/A2A through trusted sender hosts. LLM/MCP remain direct and
-instrumented in that profile. Native Observe events do not imply enforcement.
 
 ## Configuration and evidence contract
 
-The demo owns declarative
-[Envoy YAML](../../demos/docker-compose/noa/envoy/envoy.yaml) and
+The demo owns [Envoy YAML](../../demos/docker-compose/noa/envoy/envoy.yaml) and
 [sidecar YAML](../../demos/docker-compose/noa/envoy/sidecar-spec.yaml).
-The shared preparer provisions development certificates and binds MAS/gateway values.
-The centralized listener selects `mediation.inbound` for requests it receives,
-including LLM/MCP calls leaving agents. No outbound listener is configured.
+One internal authenticated listener on `8444` selects `mediation.outbound`.
+Its 16 exact routes bind source certificate URI SANs to fixed destinations and
+clusters. No inbound listener, ingress route, readiness forwarding bypass or
+host API port belongs to this Envoy profile.
 
-Retain mTLS, verified gateway HTTPS, Wasm -> Go -> router order, exact rewrites,
-GET-only readiness and no catch-all forwarding route. Structural regression tests
-must keep the forwarding and mediation tables aligned.
+Retain downstream mTLS, verified gateway HTTPS, Wasm -> Go -> router order,
+exact rewrites and no catch-all forwarding route. Tests compare the forwarding
+paths against the mediation table. The shared preparer binds MAS/gateway values
+and provisions development credentials; it does not construct the topology.
 
-Publish the held request in OXP before dispatch. Correlate trace/span,
-MAS/source/destination, exact bytes and SHA256 with audit and ClickHouse.
-Native Observe uses `OTLP_HTTP_ENDPOINT=http://otel-collector:4318`.
-Held-request publication reuses the MAS's initialized Observe tracer and export
-pipeline. No per-request provider/exporter is created. The completed proposal is
-Fake CE input, not an additional native call lifecycle. SDK flush and OXP visibility
-checks run before dispatch within the same decision deadline, without ending or
-replacing the active native activity/session.
-Envoy receives the absolute deadline as `x-ioc-decision-deadline-ms`, clamps it
-to its configured timeout, rejects invalid/expired carriers and strips the header
-before upstream forwarding. SHADi carries the same deadline through private host
-IPC/authorization. `CF_ENFORCEMENT_TIMEOUT` supplies the NOA decision budget;
-normal LLM execution keeps its separate transport timeout.
-The six custom Start/End aliases are removed; CASA mapping is outside this repository.
+CF remains real and owns CE orchestration. The Go filter uses the published
+reference-only `GetDisposition` request and fails closed within its configured
+decision timeout. The shared audit service is `mediation-core`; Envoy appends
+final records to `mediation-core:8081`. Its command/image is `ioc-mediation-core`,
+renamed in commit `427e799`; ports and audit/BFF behavior are unchanged.
+
+The NOA Envoy Compose disables the Fake CE OXP URL, policy file and policy mount.
+Its deterministic fixture allows unarmed trace references and blocks references
+armed through `POST /demo/decisions/block`. No extra content profile or
+`config/fake-ce/compose.yaml` exists. The deferred policy belongs in
+`config/fake-ce/policy.json`.
+
+The MAS exports native Observe telemetry to the OTel Collector/OXP.
+Envoy and the UI do not publish proposals or read OXP. The normal native
+instrumentation and the decision fixture are separate evidence paths.
 
 ## Runtime qualification
 
-On 2026-10-10 the declarative configuration passed the real Envoy validator.
-The normal CF/OXP run used all three specialists plus MCP and the configured LLM:
-300 Observe spans, A2A sent/received 3/3, LLM started/completed 25/25 and
-14 native `mcp.message.sent` events.
+The latest outbound-only qualification on 2026-10-12 used MAS image
+`sha256:ce66025602c70941074404696ff40886efd4d50f5e49dbe0b6fd9ab8ac7f7271`.
 
-The denial driver blocked 17 protected routes and correlated audit/OXP/ClickHouse.
-Independent agent counters stayed unchanged. CFN/OXP outages failed closed and
-the driver restored dependencies.
+The real UI-to-MAS request delegated to all three specialists and executed native
+MCP tools and LLM calls. It completed in 22.23 seconds with 230 Observe spans,
+A2A sent/received 3/3, LLM started/completed 25/25 and 14 MCP sent events.
+Evidence under ignored `integration-results/noa/`:
+`noa-clean-06c70cc3-c374-4d2f-97a7-18013e354030/evidence.json`.
 
-Evidence lives under ignored `integration-results/noa/`:
-`noa-clean-95d8ede2-568a-4138-8868-90bb22b50402/evidence.json` and
-`noa-enforcement-7e21d19a-fd16-41f2-baa6-bc8638df8288/evidence.json`.
-These runs use both final declarative YAML files, source-built OXP and retained volumes.
+The controlled driver reused the deployed Envoy image, Go/Wasm libraries,
+certificates and 16 exact routes. It replaced cluster upstream endpoints with
+an isolated recorder for transport qualification. All 48 ALLOW/BLOCK/CF-outage
+cases passed: 48 correlated final audits, 16 independent ALLOW executions and
+zero BLOCK/outage executions. Dropped records, delivery failures and pending
+journal queue metrics were zero. The driver restored CF, removed its test
+resources and left production Envoy configuration unchanged.
+Evidence: `noa-integration-8300faac-5c0e-4a8a-bdfb-a90d556c16df/evidence.json`.
 
-On 2026-10-12 rebuilt NOA uses upstream Observe SDK 1.0.49 for proposal publication;
-ClickHouse confirms `ScopeName=ioa.observe.tracer` and the existing MAS service resource.
-The normal Envoy run passed with 278 spans, A2A sent/received 3/3,
-LLM started/completed 26/26 and 16 native MCP sent events. All 17 denials plus
-17 routes during each CFN, OXP API and Envoy outage passed: 68 cases, 34 correlated
-block/degraded audits and unchanged independent agent/MCP/LLM destination counters.
-Current Envoy evidence: `noa-clean-9d5b5c19-8878-41a5-9227-e7ff0a0c2b37/evidence.json`
-and `noa-enforcement-f9da548e-ad98-4c42-afd9-669284125903/evidence.json`.
+These runs qualify the MAS/Envoy path before the shared audit-service rename.
+The renamed command/image passed the Go suite, 182 Python tests (one skip), Docker
+build and Compose/Helm checks. No live redeployment with renamed services has
+been qualified. Successful image construction is not a live-service result.
 
-The separate normal SHADi run passed with 107 spans, all three specialists,
-native LLM 26/26 and MCP sent 16, and four exact persisted authorization/reply
-pairs linked by authorization-record UUID. SHADi is not the Python SDK A2A wire
-transport; its task spans, sender authorization and native telemetry are checked
-separately, without fabricating A2A sent/received events. Four denials and all four
-routes during each CFN, OXP API and verifier outage passed: 16 cases, eight correlated
-authorization audits and unchanged independent destination counters.
-SHADi evidence: `noa-clean-9f877b0e-34d7-48b4-9e40-ca47deef38e4/evidence.json`
-and `noa-enforcement-f9b20ca9-28da-4da9-81a5-9dfcd8cdd6eb/evidence.json`.
+Earlier ingress, 17-route and proposal-wrapper runs describe removed topology.
+Their evidence remains in Git history and local result directories; it does not
+extend the coverage claimed for the current 16-route configuration.
 
-These runs retain existing databases and use the real CF/OXP stack with a deterministic
-Fake CE, not CASA qualification. During same-profile API image recreation the retained
-UI cached the old API IP; restarting only the UI restored readiness before the successful
-normal SHADi run. Durable refresh remains a separate launcher/UI follow-up.
+## Native content and fixture requirements
+
+Evaluation by content is the next workstream, after transport enforcement.
+The current Fake CE does not evaluate credential requests or
+`restricted_schedule.txt`. Existing policy JSON and inactive resolver experiments
+are not active configuration or verified content enforcement.
+
+Native Observe can retain request/tool content in execution traces. That does
+not establish that the CE can resolve the exact held request before dispatch.
+The published CF contract carries a reference rather than the request body.
+Pre-decision content availability and reference mapping remain unresolved.
+Do not add UI instrumentation or proxy/Envoy publication to bridge that gap.
 
 ## Limits
 
-Trusted/cooperative white-box components and deterministic Fake CE policies define
-this demo's scope. Audit delivery remains best effort. Exact proposal/hash correlation
-does not establish authenticated publisher lineage or replay resistance.
-Production sandboxing, universal non-bypassability, response-content authorization,
-opaque HTTPS interception, CASA qualification and all-pairs A2A remain outside scope.
-Profile switches retain shared database volumes.
+The result establishes deterministic ALLOW/BLOCK/failure behavior for configured
+MAS HTTP calls. It does not qualify CASA, semantic content evaluation, universal
+non-bypassability, arbitrary HTTPS interception, response-content authorization,
+production sandboxing or all-pairs A2A.
+Audit delivery remains best effort. Profile switching and shutdown preserve data volumes.
 
 See the [demo guide](../../demos/docker-compose/noa/README.md),
 [SHADi contract](shadi-verifier.md) and [architecture](../architecture.md).

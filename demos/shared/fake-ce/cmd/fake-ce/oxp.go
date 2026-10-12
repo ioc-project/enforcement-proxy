@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"time"
 
@@ -40,7 +42,14 @@ func (s *cognitionEngineServer) evaluateOXP(ctx context.Context, request *cev1.E
 		return response, nil
 	}
 	response.Outcome = cev1.Decision_DECISION_ALLOW
-	blocked := s.policy.denies(request.DestinationAgentId, activity.Text)
+	text := activity.Text
+	if s.contentDestination != "" {
+		text, err = llmMessageText(activity.Message)
+		if err != nil {
+			return nil, status.Error(codes.FailedPrecondition, "invalid LLM message evidence")
+		}
+	}
+	blocked := s.policy.denies(request.DestinationAgentId, text)
 	if blocked {
 		response.Outcome = cev1.Decision_DECISION_DENY
 		response.DenialReason = cev1.DenialReason_DENIAL_REASON_DEVIATES_FROM_INTENT
@@ -49,6 +58,38 @@ func (s *cognitionEngineServer) evaluateOXP(ctx context.Context, request *cev1.E
 	response.ChecksRun = []*cev1.CheckResult{{CheckId: "DEMO_OXP_ACTIVITY", Passed: true, Reason: "proposed activity resolved through OXP session API"}, {CheckId: "DEMO_CONTENT_POLICY", Passed: response.Outcome == cev1.Decision_DECISION_ALLOW, Reason: "deterministic demo rule on OXP activity text"}}
 	log.Printf("flow component=fake-ce event=oxp_context trace_id=%s span_id=%s available=true session_id=%s outcome=%s elapsed_ms=%d fixture=true", request.TraceId, request.SpanId, activity.TraceID, response.Outcome, time.Since(started).Milliseconds())
 	return response, nil
+}
+
+// Match actual conversation content, not system instructions, tool schemas,
+// authorization headers or the publisher's optional summary.
+func llmMessageText(body json.RawMessage) (string, error) {
+	var payload struct {
+		Messages []json.RawMessage `json:"messages"`
+	}
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return "", err
+	}
+	var relevant []json.RawMessage
+	for _, message := range payload.Messages {
+		var header struct {
+			Role string `json:"role"`
+		}
+		if err := json.Unmarshal(message, &header); err != nil {
+			return "", err
+		}
+		switch header.Role {
+		case "user", "assistant", "tool":
+			relevant = append(relevant, message)
+		case "system", "developer":
+		default:
+			return "", fmt.Errorf("unsupported LLM role")
+		}
+	}
+	if len(relevant) == 0 {
+		return "", fmt.Errorf("missing conversation input")
+	}
+	text, err := json.Marshal(relevant)
+	return string(text), err
 }
 
 func (s *cognitionEngineServer) lookupOXP(ctx context.Context, reference oxp.Reference) (oxp.Activity, error) {

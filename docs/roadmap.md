@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-10-12T09:51:52Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-10-12T12:32:00Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Intent
@@ -28,8 +28,8 @@ also includes its explicitly selected delivery tasks. Use `assignee`, not the re
 
 | Stage | Intended outcome |
 |---|---|
-| Current foundation | Shared Go/Envoy enforcement, controller audit and local Compose |
-| October integration demo | A2A/SLIM relay through real CF with disclosed deterministic CE; release evidence required |
+| Current foundation | Shared Go/Envoy enforcement, mediation-core audit and local Compose |
+| October integration demo | A2A sender authorization and NOA Envoy through real CF with disclosed deterministic CE; release evidence required |
 | December prototype | AgentBridge and Kubernetes/Envoy via explicit manifests, real CE enforcement at their specified coverage; KPIs measured at MAS-Lab (ADR 0040) |
 | Planned outside December | Automatic injection after the ADR 0037 phase-zero compatibility gate |
 | Later / deferred | Supervisor, group/hosted SLIM, Cilium, SDK, full tracing and richer dispositions according to Beads |

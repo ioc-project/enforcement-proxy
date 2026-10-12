@@ -9,7 +9,7 @@ Tracked by Beads `ioc-scaling-enforcement-proxy-9ux`.
 
 Expose the same `shadi|envoy` adapter choice as the Docker demos in the existing
 `ioc-enforcement-proxy` Helm chart. CF and OXP are external and never installed,
-configured or given credentials by this chart. Controller, PostgreSQL and the
+configured or given credentials by this chart. Mediation-core, PostgreSQL and the
 optional Explorer UI remain shared across adapters.
 
 The SHADi option installs the Go authorization service, not a middle SLIM relay.
@@ -21,7 +21,7 @@ publishes activities to external OXP; the proxy does not acquire an OXP client.
 ## Approach
 
 Extend the existing chart with mutually exclusive templates. Separate charts
-would duplicate controller, database and UI configuration. A new umbrella chart
+would duplicate mediation-core, database and UI configuration. A new umbrella chart
 would add packaging complexity without owning any additional dependencies.
 
 Keep `adapter: envoy` as the default to preserve existing Envoy installations.
@@ -63,7 +63,7 @@ with SHADi fails explicitly rather than silently ignoring the application.
 
 ## Rendered resources
 
-Both adapters install the existing controller, PostgreSQL Deployment/Service/PVC
+Both adapters install the existing mediation-core, PostgreSQL Deployment/Service/PVC
 and optional UI Deployment/Service. Preserve their resource names and selectors
 so changing adapter does not replace the database identity or storage claim.
 
@@ -92,7 +92,7 @@ Supply example values/configuration for each adapter with clearly marked
 placeholder identities, not demo credential generation or hard-coded policy.
 Hosts connect to the verifier Service and validate its DNS certificate identity;
 their URI SAN identities must match the registered host configuration. The
-controller's writer allow-list must authorize the verifier journal client.
+mediation-core's writer allow-list must authorize the verifier journal client.
 
 Adapter switching requires an operator-controlled workload cutover: repointing
 Envoy clients or configuring trusted SHADi hosts is external to this release.
@@ -117,7 +117,7 @@ explicitly selected context and required inputs.
   or plaintext authorization/journal settings.
 - Tests verify SHADi identity-registry mount, distinct TLS mounts, private Service,
   security settings, probes and rollout checksum.
-- Switching rendered adapters preserves controller/database/UI names and PVC;
+- Switching rendered adapters preserves mediation-core/database/UI names and PVC;
   release preparation pins every selected image by digest.
 - Offline Helm tests and CI gates establish packaging behavior only. A separate
   explicitly authorized Kubernetes qualification must exercise actual host

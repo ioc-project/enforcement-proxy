@@ -2,7 +2,7 @@
 
 The proxy-owned `ioc.proxy.v1.AuditRecord` is the prototype's evidence surface. Its wire authority
 is [audit_service.proto](../../backend/api/spec/proto/ioc/proxy/v1/audit_service.proto).
-The controller owns PostgreSQL and migrations; adapters append by internal gRPC, never directly
+The mediation-core owns PostgreSQL and migrations; adapters append by internal gRPC, never directly
 through a database driver. HTTP is read-only.
 The HTTP BFF returns `Access-Control-Allow-Origin: *` for browser-based explorer reads and
 answers `OPTIONS` preflight with `GET, OPTIONS`; it does not support browser credentials or writes.
@@ -47,7 +47,7 @@ independent of journal availability. Stronger guarantees require a new durabilit
 
 The accepted first-release profile is bounded, volatile and best effort. It guarantees that audit
 delivery never delays or changes the already selected enforcement outcome; it does not guarantee
-record survival until the controller acknowledges persistence. The operational objective is zero
+record survival until the mediation-core acknowledges persistence. The operational objective is zero
 observed drops. Any increase in a drop counter is an incident and means the evidence set is known to
 be incomplete. A crash can still create an unobserved gap.
 
@@ -55,13 +55,13 @@ All runtimes expose four fixed-label journal metrics: dropped records, delivery 
 queue depth and configured queue capacity. Alert when delivery failures increase in a five-minute
 window, when depth remains at least 80% of capacity for five minutes, and immediately when drops
 increase. Queue capacity must be no smaller than
-`ceil(peak final records/second × tolerated controller outage seconds × 1.25)` and must be verified
+`ceil(peak final records/second × tolerated mediation-core outage seconds × 1.25)` and must be verified
 against the expected burst. The default capacity of 256 is a development default, not a production
 availability claim.
 
-There is no automatic record expiry in the controller. PostgreSQL retention, backup, deletion and
+There is no automatic record expiry in the mediation-core. PostgreSQL retention, backup, deletion and
 legal hold are deployment-owned and must be stated before production qualification. A durable local
-outbox requires a new decision if records must survive process restart or the required controller
+outbox requires a new decision if records must survive process restart or the required mediation-core
 outage window cannot fit safely in memory.
 
 Capture is bounded and redacted. `OriginalBodyBytes`, `Truncated` and `Redacted` describe retained
@@ -81,7 +81,7 @@ A cancellation after invocation does not erase `attempted` evidence. Envoy conti
 attempt; only a transport-confirmed upstream response establishes `completed`. A router-generated
 reset or timeout reply remains `attempted`, even if Envoy reports an upstream address.
 
-The controller accepts these explicit local-stop combinations only with `degraded`, `not_called`
+The mediation-core accepts these explicit local-stop combinations only with `degraded`, `not_called`
 and an allow or unspecified disposition. An `allowed` record requires attempted/completed upstream;
 `blocked` requires a CF block and no invocation; `unsupported` cannot claim an upstream invocation.
 An arbitrary degradation reason cannot turn a returned allow into an accepted local-stop record.
@@ -122,7 +122,7 @@ both gRPC and the HTTP gateway, including filter discovery and the legacy unfilt
 
 ### Audit Flows explorer
 
-`AuditFlowService` (`audit_flow_service.proto`) is a read-only explorer of controller-local
+`AuditFlowService` (`audit_flow_service.proto`) is a read-only explorer of mediation-core-local
 audit records grouped by the exact, nonblank `trace_id`. The UI calls the mediation core BFF
 directly; it does not contact OXP or produce distributed tracing data.
 
@@ -155,7 +155,7 @@ an observed mediation pair, not proof that the destination received an operation
 
 First/last recorded times are observation bounds, not latency or completion. Nonempty span IDs
 are counted distinctly, never used to deduplicate records. Missing trace IDs remain accessible
-through Audit Records. No new database schema or writer rollout is required; the controller
+through Audit Records. No new database schema or writer rollout is required; the mediation-core
 and frontend must be rebuilt for the new read endpoints.
 
 ### Future TraceItem parity
@@ -172,12 +172,12 @@ neither absence of traffic nor enforcement. Acceptance tests count upstream invo
 and verify expected final records with zero observed journal loss in the controlled test.
 
 Adapter regression tests in `backend/internal/envoy` pass produced final records through the asynchronous journal and
-real controller append RPC into an in-memory persistence fixture. They independently count adapter
+real mediation-core append RPC into an in-memory persistence fixture. They independently count adapter
 forwarding calls and cover allow, block, fail-open, fail-closed and cancellation; Envoy also covers
-a changed peer and teardown after CF. This proves serialization and controller acceptance without
+a changed peer and teardown after CF. This proves serialization and mediation-core acceptance without
 claiming PostgreSQL persistence or live Envoy/SLIM runtime coverage. The separate
 SHADi integration gate checks typed authorizations and linked replies through
-the real controller/PostgreSQL path with a CF contract fixture.
+the real mediation-core/PostgreSQL path with a CF contract fixture.
 
 ## Sender authorization and reply variants
 
@@ -200,8 +200,8 @@ identities. It includes start/completion timestamps, latency, a dedicated option
 CF decision or a receiver gate. Response capture uses the existing redaction and
 truncation policy; it does not use submitted/modified-request fields.
 
-The controller stores these in two nullable JSONB columns, preserving historical
-rows and their existing validation. Deploy the updated controller before writers.
+The mediation-core stores these in two nullable JSONB columns, preserving historical
+rows and their existing validation. Deploy the updated mediation-core before writers.
 `ListAuditRecordsRequest.authorization_record_id` (field 11) selects linked replies
 exactly. Decision metrics exclude response observations; general audit row counts
 still count observations. The Explorer labels each variant explicitly.
@@ -217,8 +217,8 @@ lossless delivery. The HTTP BFF remains read-only.
 `AuditRecord.span_id` is additive protobuf field 23. It preserves the exact activity reference
 supplied to mediation, including evidence for local validation failures; storing it does not
 certify that an invalid reference was accepted by CF. Older writers and historical records remain
-readable with an empty span. The controller adds a non-null `span_id` column with an empty default
-and a composite trace/span index through its existing startup migration. Deploy the controller
+readable with an empty span. The mediation-core adds a non-null `span_id` column with an empty default
+and a composite trace/span index through its existing startup migration. Deploy the mediation-core
 before updated writers and the Explorer; old controllers cannot retain the new field.
 
 `ListAuditRecordsRequest.span_id` (field 10) is an exact filter, combinable with `trace_id`.

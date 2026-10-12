@@ -9,7 +9,9 @@ on 2026-10-08 after the replacement A2A demos passed real CF/OXP qualification.
 
 The current [SHADi sender verifier](shadi-verifier.md) governs A2A only.
 Financial's local MCP stdio functionality is preserved but is **not governed**.
-This does not change Envoy's existing explicit HTTP route semantics.
+The NOA Envoy profile mediates six configured MCP call/control paths as part of
+its 16 MAS HTTP routes. See [NOA coverage](noa-envoy-full-coverage.md).
+That HTTP route enforcement does not restore the retired native MCP/SLIM relay.
 
 The previous tools-only JSON-RPC-over-SLIM implementation is available in Git
 history before the relay cleanup. It was not MCP-over-SLIMRPC. Its earlier
@@ -18,9 +20,9 @@ tests and capabilities must not be attributed to the current sender verifier.
 ## Enforcement and evidence
 
 There is no MCP authorization decision or MCP enforcement audit claim in the
-replacement. Demo MCP results may contribute to an agent's answer without
-appearing as governed calls. The [current qualification](../../demos/shared/README.md)
-covers configured A2A sends only.
+SHADi replacement. Its MCP results may contribute to an agent's answer without
+appearing as governed calls. SHADi qualification covers configured A2A sends;
+NOA Envoy qualification also checks configured MCP/LLM HTTP calls.
 
 ## Limits and identity
 

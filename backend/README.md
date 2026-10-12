@@ -1,6 +1,6 @@
 # backend/
 
-Implemented Go data plane, CF client and controller-owned audit service.
+Implemented Go data plane, CF client and mediation-core-owned audit service.
 
 ## Implemented components
 
@@ -42,7 +42,7 @@ Public import paths under `pkg/` are preserved; generated code under `api/server
 
 ## Runtime and targets
 
-The Envoy filter owns the CF client and journal connection. The controller owns the database.
+The Envoy filter owns the CF client and journal connection. The mediation-core owns the database.
 Journal mTLS is default; local plaintext requires explicit paired flags. The bounded volatile
 queue can drop any record, including a block record. Nothing emits content/traces into CF ingestion.
 
@@ -54,7 +54,7 @@ The proxy ships no eBPF loader. See [architecture](../docs/architecture.md).
 
 ## Build and run
 
-Use root `make build` for the controller and ordinary Go packages, and `make test` for all
+Use root `make build` for the mediation-core and ordinary Go packages, and `make test` for all
 untagged tests, including the sidecar command. All commands share `backend/go.mod` and
 `backend/go.sum`; no Go workspace or nested module is needed.
 The Linux Envoy ABI uses `make sidecar-build` with the
@@ -63,7 +63,7 @@ See [deployment guide](../deployments/README.md) for local Compose and external 
 
 For the complete development runtime, use root `make dev adapter=shadi action=doctor`,
 then `make dev adapter=shadi action=up` (or `adapter=envoy`). The selected adapter,
-controller, PostgreSQL and Explorer run in Docker; CF and trusted SHADi hosts remain external.
+mediation-core, PostgreSQL and Explorer run in Docker; CF and trusted SHADi hosts remain external.
 Use `action=status|logs|down` to inspect or stop it without deleting volumes, and
 `build=false` to reuse existing images. This is separate from demos and their application stacks.
 For native Go debugging, run `go run ./cmd/ioc-mediation-core` or

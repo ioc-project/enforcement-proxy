@@ -46,7 +46,7 @@ See the [deployment guide](../deployments/README.md#enforcement-runtime-compose-
 ## Envoy composition E2E
 
 Run `python3 scripts/integration/composed_envoy_e2e.py` with Docker and `GITHUB_TOKEN`
-available. It builds current-source Go controller/filter, Rust Wasm and the published-CF-contract
+available. It builds current-source Go mediation-core/filter, Rust Wasm and the published-CF-contract
 fixture, then provisions isolated containers, a disposable PostgreSQL database and random loopback
 ports. `--output PATH` selects the evidence directory (default `integration-results/composed`).
 All containers and the private network are removed on success or failure; failure logs are retained.
@@ -54,7 +54,7 @@ All containers and the private network are removed on success or failure; failur
 The driver verifies inbound/outbound traceparent injection, allow, explicit block and fail-closed
 CF `Unavailable`, connected upstream reset/timeout as attempted, real upstream 503 as completed,
 independent upstream invocation counts (zero on denial), exactly seven final
-controller/PostgreSQL records and zero observed journal drops/failures/depth after drain. It writes
+mediation-core/PostgreSQL records and zero observed journal drops/failures/depth after drain. It writes
 per-request latency observations without inventing a production SLO. The CF fixture uses the pinned
 published Go contract; **this is integration acceptance, not production CF/CE qualification**.
 See [deployment acceptance](../deployments/README.md#composed-envoy-acceptance).
@@ -75,7 +75,7 @@ production probe and does not test every shutdown/cancellation path or establish
 
 ## SHADi sender E2E
 
-`make shadi-integration` builds the current sender host, mTLS adapter, controller
+`make shadi-integration` builds the current sender host, mTLS adapter, mediation-core
 and CF-contract fixture, then creates a disposable SLIM/PostgreSQL environment.
 It requires Docker and `GITHUB_TOKEN` with private CF module read access. No sibling
 PoC checkout or SHADi fork is used. `make shadi-test` checks the Rust workspace.
@@ -116,10 +116,10 @@ Tests run with `-count=1`; missing, skipped or failed required tests fail the ga
   route/cluster binding and independent CF/upstream counters. Its CF is a controlled
   implementation of the published contract, not a production CF deployment.
 - SHADi: direct host-to-host SLIM, synchronous sender authorization, linked replies and
-  sandbox checks through the real controller/PostgreSQL path, using a CF contract fixture.
+  sandbox checks through the real mediation-core/PostgreSQL path, using a CF contract fixture.
   See the sender E2E section above. Retired native MCP relay tests are no longer a gate.
 - Composed Envoy: `scripts/integration/composed_envoy_e2e.py` provisions the published-CF-
-  contract fixture, real controller/journal/PostgreSQL and composed filters; see its
+  contract fixture, real mediation-core/journal/PostgreSQL and composed filters; see its
   runner output and the deployment guide for the measured acceptance boundary.
 
 For a focused run use `python3 scripts/integration/run_integration.py postgres` or `envoy`.

@@ -11,7 +11,7 @@
 
 - No CF/OXP, trusted hosts, demo fixtures or credential generation in this chart.
 - No cluster apply, commit or push as part of local implementation.
-- Envoy is the default; shared controller/database/PVC/UI identities do not change.
+- Envoy is the default; shared mediation-core/database/PVC/UI identities do not change.
 - SHADi requires mTLS, fail_closed and a CF deadline below four seconds.
 
 ## Review focus

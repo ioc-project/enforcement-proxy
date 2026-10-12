@@ -15,9 +15,9 @@ declarative sidecar composition, not mutation of an existing Deployment.
 
 The chart requires a real CF endpoint. It has no CF fixture, simulated disposition service or
 plaintext CF mode. CF owns CE selection and orchestration; the proxy only calls the published
-`ioc.cf.enforcement.v1.GetDisposition` contract. The controller owns audit schema and PostgreSQL
+`ioc.cf.enforcement.v1.GetDisposition` contract. The mediation-core owns audit schema and PostgreSQL
 access. Envoy appends final records over the existing `ioc.proxy.v1` journal using mTLS and a
-controller-authorized client URI SAN.
+mediation-core-authorized client URI SAN.
 
 CF and OXP remain external in both modes. SHADi mode installs no Envoy, plugins, SLIM node,
 trusted application hosts or application containers. Its private mTLS verifier authorizes
@@ -50,13 +50,20 @@ The verifier Service is `<fullname>-shadi:8443`. Its TCP probes check listener a
 not CF/journal health. CF TLS uses the runtime's system trust store. The optional UI is shared
 with Envoy and still needs a browser-reachable `frontend.apiBaseUrl`.
 
-Switching adapters preserves shared controller/database/UI names and PVC identity, but requires
+Switching adapters preserves shared mediation-core/database/UI names and PVC identity, but requires
 an operator-controlled application cutover. A Helm upgrade does not repoint Envoy clients or
 install verifier hooks in hosts. The `application` container option is Envoy-only and is rejected
 in SHADi mode. Neither mode installs CF or OXP, and no Kubernetes runtime qualification is
 implied by successful template/lint tests.
 
 ## Render and package validation
+
+The audit Deployment/Service is `<fullname>-mediation-core`. Configure its image
+through `images.mediationCore` and resources through `mediationCore.resources`.
+The release preparer accepts `--mediation-core-image` and `--mediation-core-digest`;
+the previous image flags and Helm keys are retired. Local builds use
+`ioc-mediation-core:dev`; CI targets `ghcr.io/cisco-eti/ioc-mediation-core`.
+The rename preserves journal/BFF ports, wire contracts and database ownership.
 
 From the repository root:
 
@@ -67,7 +74,7 @@ make helm-lint
 make helm-template > /tmp/enforcement-proxy.yaml
 ```
 
-These commands build the controller, frontend and selected adapter images, lint both modes, run offline
+These commands build the mediation-core, frontend and selected adapter images, lint both modes, run offline
 contract tests and render the secure example. They do not qualify runtime behavior or publish
 images. Make the images available on every schedulable node or override `images.*` with immutable
 registry tags and configure `imagePullSecrets`.
@@ -76,7 +83,7 @@ registry tags and configure `imagePullSecrets`.
 
 After the required checks pass on `main`, CI publishes an immutable chart release to
 `oci://ghcr.io/cisco-eti/charts/ioc-enforcement-proxy`. Each published chart carries the
-date-SHA image tag and immutable image digest from its release run for the controller, Go sidecar,
+date-SHA image tag and immutable image digest from its release run for the mediation-core, Go sidecar,
 Wasm installer, SHADi verifier and frontend; it never
 uses `latest` for those defaults. List available chart versions, choose one, then install it with
 the deployment-specific configuration and Secrets described below:
@@ -183,7 +190,7 @@ roll Envoy pods; Secret changes require a controlled rollout, during which the i
 queue can lose records.
 
 Envoy listener TCP readiness means the process has bound a listener; it does not certify CF or
-journal health. The controller waits for PostgreSQL readiness before it starts, and its own
+journal health. The mediation-core waits for PostgreSQL readiness before it starts, and its own
 readiness probe queries the database-backed BFF. A CF outage must exercise
 the configured failure posture instead of removing Envoy from service.
 
@@ -200,7 +207,7 @@ demonstrate all of the following with recorded versions and commands:
 - a controlled real-CF unavailability exercises `fail_closed` and does not reach upstream;
 - one expected final audit record exists for each request, with no duplicates;
 - journal drop and delivery-failure counters remain zero and queue depth drains to zero;
-- the running Envoy, Go filter, Wasm, controller, CF and CE image versions are recorded.
+- the running Envoy, Go filter, Wasm, mediation-core, CF and CE image versions are recorded.
 
 The CF/CE deployment must be configured through its supported policy surface. Do not introduce a
 proxy-owned fake CF or hard-code dispositions in this chart. The outage must be induced and restored

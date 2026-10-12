@@ -2,7 +2,7 @@
 
 The existing SRE UI and deterministic remediation behavior remain. The trusted
 triage host authorizes before sending directly to the remediation host over
-SLIM. The Go backend, CF client, controller, Postgres and Explorer are shared.
+SLIM. The Go backend, CF client, mediation-core, Postgres and Explorer are shared.
 
 ## Topology
 

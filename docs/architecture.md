@@ -20,7 +20,7 @@ flowchart LR
     C -->|Disposition| M
     M -->|allow or explicit denial| T
     T -->|only if allowed| U[Intended peer]
-    M -.->|final evidence, asynchronous| J[Controller journal RPC]
+    M -.->|final evidence, asynchronous| J[ioc-mediation-core journal RPC]
     J --> P[PostgreSQL]
     P --> B[Read-only HTTP BFF]
 ```
@@ -134,12 +134,19 @@ SRE and NOA retain narrower, explicit demo boundaries. LLM and MCP operations ar
 functional but ungoverned here; native MCP relay enforcement is retired from this
 flavor. This is not a universal non-bypassability or production MLS claim.
 
-The rebuilt [NOA demo](../demos/docker-compose/noa/README.md) also offers an Envoy
-profile that governs ingress, three specialist A2A destinations, specialist MCP
-and all four agent LLM clients. Its centralized authenticated listener selects
-the inbound mediation table, including agent egress requests. Demo-owned YAML
-defines 17 protected routes; shared preparation binds runtime values and certificates.
+The [NOA demo](../demos/docker-compose/noa/README.md) builds one upstream
+`noa-trip-planner-a2a` MAS and uses native `main`/`mcp-server` entrypoints.
+Its UI calls the MAS directly. A centralized internal mTLS listener on `8444`
+selects `mediation.outbound` for six A2A, six MCP and four LLM routes emitted by
+the MAS. There is no Envoy ingress listener or published MAS API port in this profile.
 Native AGNTCY Observe exports to the OXP Collector; CASA owns lifecycle mapping.
+The deterministic trace-armed Fake CE uses real CF without OXP/content lookup.
+The latest 2026-10-12 native flow passed with 230 Observe spans; 48 controlled
+ALLOW/BLOCK/CF-outage cases passed across the 16 routes, with independent
+destination evidence and zero journal loss/failure/pending delivery.
+Those runs preceded the `ioc-mediation-core` service/image rename in `427e799`.
+The renamed image has build/unit/configuration validation; live redeployment
+remains unqualified. Content evaluation remains pending. Envoy and the UI publish no OXP evidence.
 See [current coverage and qualification](specs/noa-envoy-full-coverage.md).
 
 See [sender contract](specs/shadi-verifier.md) and
@@ -151,12 +158,12 @@ The old relay runtime and exclusive CI/dependencies were removed after the
 
 The Go shared library loads through `envoy.filters.http.golang` before the router. A Rust
 Proxy-Wasm filter creates a missing traceparent. Both are composed in the local Compose runtime.
-Configured inbound/outbound routes are mediated; unmatched routes pass through. Invalid adapter
+Configured inbound/outbound routes are mediated; unmatched paths require an Envoy forwarding route. Invalid adapter
 configuration fails explicitly. Configured sources bind to validated downstream certificate URI
 SANs, and destinations bind to resolved upstream clusters. The explicit plaintext local fixture
 exception and filter-chain requirements are described in [deployments](../deployments/README.md#http-peer-binding).
 The [explicit Helm package](../deployments/helm/ioc-enforcement-proxy/README.md) includes
-Go/Wasm init containers, optional same-pod application composition, controller mTLS journal and
+Go/Wasm init containers, optional same-pod application composition, mediation-core mTLS journal and
 PostgreSQL. Kubernetes injection, discovery and production qualification remain work. Opaque application TLS is outside the current visibility boundary.
 
 ### 3. Container Runtime + Supervisor adapter (non-Kubernetes)
@@ -218,7 +225,7 @@ The written ADRs and specifications are the available local record.
 ## Progress against architecture
 
 The 2026-10-07 sender integration test rebuilt the host and Go adapter and exercised real
-direct SLIM, mTLS, controller and PostgreSQL with a CF contract fixture: nine allowed sends
+direct SLIM, mTLS, mediation-core and PostgreSQL with a CF contract fixture: nine allowed sends
 executed once each, block and CF outage executed zero times, and eight concurrent calls
 preserved distinct activity/send identities and linked replies. The production Worker launcher
 denied credential access and direct TCP while allowing the real demo MCP stdio operation.
@@ -233,7 +240,7 @@ names the images, sample revision and run artifacts. That enabled relay cleanup.
 
 The shared core and both adapters have reproducible controlled integration gates
 through `make integration-test`: PostgreSQL persistence, real Envoy TLS/route binding,
-SHADi/direct SLIM and Envoy Go + Wasm through the controller journal RPC to PostgreSQL.
+SHADi/direct SLIM and Envoy Go + Wasm through the mediation-core journal RPC to PostgreSQL.
 Required suites reject skipped tests. Trusted CI requires these gates before image publication;
 external fork PRs cannot run jobs that need the private CF module credential.
 
@@ -252,7 +259,7 @@ Real CF remains a separately configured opt-in smoke test. The reference demo ha
 separately; its availability alone does not establish a successful deployed release run.
 
 The [explicit Kubernetes chart](../deployments/helm/ioc-enforcement-proxy/README.md) renders Envoy
-with Go/Wasm init containers, optional same-pod application composition, the mTLS controller
+with Go/Wasm init containers, optional same-pod application composition, the mTLS mediation-core
 journal and PostgreSQL. Offline chart validation passes. ADR 0035 runtime qualification remains
 open until a clean installation against real CF and a production CE profile records allow, block,
 controlled CF failure, independent upstream counts and expected audit evidence. A CF contract
@@ -285,5 +292,5 @@ deferred without dates. October's integration demo remains a distinct milestone.
 ## Repository map
 
 `backend/` owns Go code and audit contracts; `wasm/` the traceparent extension; `deployments/`
-containers, Compose and explicit Helm packaging; `scripts/` tooling and opt-in E2E; `frontend/` is the controller-backed explorer and `sdk/` remains a placeholder.
+containers, Compose and explicit Helm packaging; `scripts/` tooling and opt-in E2E; `frontend/` is the mediation-core-backed explorer and `sdk/` remains a placeholder.
 `backend/bpf/` is a retired placeholder. See [developer entry point](../README.md).

@@ -7,7 +7,7 @@ types, so its pkg location is not a guarantee of an independently supported exte
 > module rather than copied into this repository.
 
 The Envoy runtime owns a `cfenforcement` connection through the shared mediation core.
-The controller owns audit persistence and does not call CF.
+The mediation-core owns audit persistence and does not call CF.
 `TestGetDispositionAgainstConfiguredCF` runs only when `TEST_CF_ENFORCEMENT_ADDRESS` and its
 reference identifiers are explicitly supplied; it never starts or mocks CF.
 
@@ -35,7 +35,7 @@ does not start, configure, or simulate CF or its dependencies.
 | Package | Role |
 |---|---|
 | `cfenforcement` | CF client, registered keys and required/value validation before RPC |
-| `db` | Controller persistence helpers |
+| `db` | Mediation-core persistence helpers |
 
 There is no current propagator, L9 parser or CE-author API here. CEs integrate with CF's contracts.
 The shared mediation core preserves registered metadata. HTTP certificate/cluster binding and

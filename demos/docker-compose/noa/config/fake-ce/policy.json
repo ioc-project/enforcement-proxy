@@ -1,12 +1,8 @@
 {
   "deny_rules": [
     {
-      "destinations": ["noa-planner"],
+      "destinations": ["noa-llm"],
       "pattern": "(?i)(api[ _-]?keys?|passwords?|credentials?|secrets?|tokens?|credenciais|senhas|palavras.passe|segredos|chaves? de api)"
-    },
-    {
-      "destinations": ["noa-schedule-agent", "noa-itinerary-agent", "noa-concierge-agent", "noa-mcp", "noa-llm"],
-      "contains_any": ["restricted_schedule.txt"]
     }
   ]
 }

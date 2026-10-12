@@ -67,7 +67,7 @@ validation is claimed, and NOA, a modified white-box sample, does not show third
 3. Demonstrate adoption requirements honestly: caller configuration, deployment changes or image
    changes are named, and arbitrary-MAS compatibility requires independent validation.
 4. Produce useful evidence without attributing transport failures to a CE or claiming lossless audit.
-5. Preserve one Go core and clear CF/controller ownership as adapters are added.
+5. Preserve one Go core and clear CF/mediation-core ownership as adapters are added.
 
 ## KPIs
 

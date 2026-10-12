@@ -47,13 +47,13 @@ flowchart LR
     G --> CF[CF and deterministic CE]
     S -->|A2A over SLIM, only after allow| R[Trusted receiver host]
     R --> A[Remediation application]
-    G -.->|authorization record| J[Controller and PostgreSQL]
+    G -.->|authorization record| J[ioc-mediation-core and PostgreSQL]
     S -.->|linked reply observation| G
 ```
 
 No middle enforcement SLIM node or two-session relay remains. Operators configure
-the trusted hosts, their identities and permitted peers. This is not transparent
-controller steering or evidence that an arbitrary MAS needs no configuration.
+the trusted hosts, their identities and permitted peers. This requires explicit
+application steering and does not establish adoption without configuration.
 
 ## The four beats
 
@@ -75,7 +75,8 @@ effort; zero loss in a controlled run is not a durability guarantee.
 ## What must be said out loud
 
 1. **Only configured A2A sends are governed.** These SRE agents do not call an LLM;
-   other demos' MCP/LLM legs are functional but ungoverned.
+   MCP/LLM remain direct in the SHADi profiles. NOA Envoy covers its configured
+   A2A/MCP/LLM HTTP routes in a separate demonstration.
 2. **No external receiver gate.** DID/signature/membership verification remains,
    but no receiving-side CF authorization is added.
 3. **No universal non-bypassability claim.** Trusted hosts and credentials are
@@ -88,7 +89,7 @@ effort; zero loss in a controlled run is not a durability guarantee.
 
 ## Evidence
 
-The controller's read-only `GET /v1/audit-records` and Explorer show completed
+The mediation-core's read-only `GET /v1/audit-records` and Explorer show completed
 sender authorizations and linked replies. Activity IDs and active-send IDs are
 distinct. Response observations do not increment authorization decision counts.
 See [request-log semantics](../specs/request-log.md) and

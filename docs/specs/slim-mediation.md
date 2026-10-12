@@ -16,8 +16,8 @@ LLM HTTPS, MCP operations and group channels are outside this coverage.
 
 Operator configuration binds each host certificate to its MAS, source identity
 and permitted destination DIDs. Receivers retain DID/signature/membership checks.
-There is no external receiver authorization gate. No controller-transparent
-name steering or universal non-bypassability is claimed.
+There is no external receiver authorization gate. Automatic name steering and
+universal non-bypassability remain outside this configuration.
 
 ## Admission control and non-bypassability
 

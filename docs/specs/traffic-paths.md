@@ -37,7 +37,7 @@ not environment-variable delegation. Its implementation and explicit block respo
 
 [ADR 0035](../decisions/0035-proposed-delivery-sequencing.md) commits two delivery flavors:
 AgentBridge/SLIM and Kubernetes/Envoy. [ADR 0021](../decisions/0021-the-mediation-adapter-is-the-only-per-flavor-component.md)
-keeps the core shared; the controller/journal and its database are not a second adapter.
+keeps the core shared; `ioc-mediation-core` owns the journal/database and is not a second adapter.
 The [local Compose workflow](../../deployments/README.md#enforcement-runtime-compose-opt-in)
 selects one adapter per project, with shared PostgreSQL/mediation-core services. Envoy owns the
 Go/Wasm installers and HTTP test upstream; AgentBridge does not require them.
@@ -52,11 +52,16 @@ still applies to each logical mediation; composing both on the same path needs e
 The [Financial demo](../../demos/docker-compose/financial-assistant/README.md) has its own
 `ADAPTER=shadi|envoy` selector, defaulting to SHADi. Unlike the standalone runtime,
 its launcher replaces the previous Financial workload path on `up`, retaining
-the shared CF/OXP/controller/database/Explorer and stored audit history. SHADi
+the shared CF/OXP/mediation-core/database/Explorer and stored audit history. SHADi
 uses sandboxed SLIM hosts; Envoy uses ordinary HTTP A2A agents and authenticated
 routes. These are alternative paths, not filters stacked on the same request.
 
 ## How the proxy gets in-path
+
+The NOA Envoy profile repoints upstream MAS A2A/MCP/LLM clients to one internal
+mTLS listener on `8444`, with 16 `mediation.outbound` routes. The UI calls the MAS
+directly. No ingress listener or host MAS API port belongs to that profile.
+See [NOA coverage and qualification](noa-envoy-full-coverage.md).
 
 See [architecture](../architecture.md#how-the-proxy-gets-in-path). Production Kubernetes injection
 is not implemented by the local Compose example. A deployment-only adoption claim requires a test
@@ -73,7 +78,7 @@ into CF ingestion; propagation is not export and does not provide CF the held me
 TLS interception, CONNECT and other opaque transports remain out of scope. SLIM is handled as an
 endpoint rather than network ciphertext interception. The trusted sender host authorizes
 A2A before transport; there is no external receiver gate or governed agent-to-LLM HTTPS.
-The [native MCP/SLIM relay](mcp-mediation.md) is retired. Demo MCP operations remain
-functional but ungoverned. L9 group traffic remains deferred.
+The [native MCP/SLIM relay](mcp-mediation.md) is retired. MCP/LLM remain direct in
+the SHADi demos; NOA Envoy mediates their configured HTTP requests. L9 group traffic remains deferred.
 Cilium is an unproven mediation target; eBPF is not an implemented mediation adapter.
 Containment can restrict where bypassed traffic goes but does not create mediation coverage.

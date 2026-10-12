@@ -6,7 +6,7 @@ hosts own SHADi/SLIM transport outside the Go backend.
 | Package | Current role |
 |---|---|
 | `core/mediation` | Shared decision/failure/final-record lifecycle |
-| `core/request` | Audit domain and persistence; controller owns PostgreSQL |
+| `core/request` | Audit domain and persistence; mediation-core owns PostgreSQL |
 | `shadiverifier` | Certificate-bound sender authorization and linked response ingestion |
 | `envoy` | HTTP callback lifecycle, route loading and authenticated peer/cluster binding |
 | `runtimeconfig` | CF, audit and capture environment settings shared by both flavors |

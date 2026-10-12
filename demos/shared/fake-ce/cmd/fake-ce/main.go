@@ -58,6 +58,9 @@ type cognitionEngineServer struct {
 	oxp       *oxp.Client
 	oxpretry  oxpRetryPolicy
 	policy    contentPolicy
+	// Explicit first-phase profile: only this destination requires OXP content.
+	// Other routes retain the existing trace-armed integration fixture.
+	contentDestination string
 }
 
 type decisionRegistry struct {
@@ -94,7 +97,7 @@ func newCognitionEngineServer(decisions *decisionRegistry) *cognitionEngineServe
 }
 
 func (s *cognitionEngineServer) Evaluate(ctx context.Context, request *cev1.EvaluateRequest) (*cev1.EvaluateResponse, error) {
-	if s.oxp != nil {
+	if s.oxp != nil && (s.contentDestination == "" || request.DestinationAgentId == s.contentDestination) {
 		return s.evaluateOXP(ctx, request)
 	}
 	if s.decisions.isBlocked(request.TraceId) {
@@ -251,6 +254,10 @@ func main() {
 	decisions := newDecisionRegistry()
 	grpcServer := grpc.NewServer()
 	engine := newCognitionEngineServer(decisions)
+	engine.contentDestination = os.Getenv("DEMO_CE_CONTENT_DESTINATION")
+	if engine.contentDestination != "" && os.Getenv("OXP_API_URL") == "" {
+		log.Fatal("content destination requires OXP_API_URL")
+	}
 	if apiURL := os.Getenv("OXP_API_URL"); apiURL != "" {
 		policy, err := loadContentPolicy(os.Getenv("DEMO_CE_POLICY_FILE"))
 		if err != nil {

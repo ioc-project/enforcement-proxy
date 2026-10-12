@@ -95,6 +95,10 @@ func TestEvaluateDoesNotInventPolicyFromDestinationNames(t *testing.T) {
 	}{
 		{name: "financial destination", destination: "financial-advisor"},
 		{name: "remediation destination", destination: "remediation"},
+		{name: "NOA ingress", destination: "noa-planner"},
+		{name: "NOA specialist", destination: "noa-schedule-agent"},
+		{name: "NOA MCP", destination: "noa-mcp"},
+		{name: "NOA LLM", destination: "noa-llm"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			response, err := client.Evaluate(context.Background(), &cev1.EvaluateRequest{

@@ -50,11 +50,11 @@ with the [CF](#cf) and [OXP](#oxp) T3s.
 
 ## Audit record
 
-Proxy-owned final evidence, appended asynchronously to the controller. Delivery is best effort; both allow and block records can be lost. See the request-log specification.
+Proxy-owned final evidence, appended asynchronously to the mediation-core. Delivery is best effort; both allow and block records can be lost. See the request-log specification.
 
 ## BFF
 
-Backend for frontend. The current controller exposes read-only HTTP audit queries and internal gRPC append/read.
+Backend for frontend. The current mediation-core exposes read-only HTTP audit queries and internal gRPC append/read.
 
 ## BHAG
 
@@ -282,7 +282,7 @@ Instrumentation producing application traces; separate from the interceptor SDK.
 
 ## Operator
 
-Unimplemented Kubernetes discovery/injection/control-plane target. The current audit controller is not evidence that a Kubernetes operator exists.
+Unimplemented Kubernetes discovery/injection/control-plane target. The current audit mediation-core is not evidence that a Kubernetes operator exists.
 
 ## Optionality
 

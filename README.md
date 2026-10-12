@@ -8,25 +8,28 @@ The Enforcement node of the IoC Cognition Fabric: hold an in-scope interaction, 
 - Go mediation core and Envoy Go HTTP filter for explicitly configured inbound/outbound routes.
 - Published reference-only CF `GetDisposition` client; allow/block; fail-closed by default;
   explicit unsupported-action failure.
-- Asynchronous, bounded in-memory journal to the controller; best-effort delivery with drop metrics.
-- Controller-owned PostgreSQL audit store, internal gRPC append/read, read-only HTTP BFF.
+- Asynchronous, bounded in-memory journal to the mediation-core; best-effort delivery with drop metrics.
+- `ioc-mediation-core` owns the PostgreSQL audit store, internal gRPC append/read and read-only HTTP BFF.
 - React explorer over the mediation core BFF, including persisted-record metrics, audit table/detail and 404.
 - Rust Proxy-Wasm traceparent extension, local Envoy composition, Go/container/Wasm CI.
 - Upstream SHADi sender hosts: synchronous mTLS authorization, direct A2A/SLIM,
   linked reply observations. No external receiver gate or governed MCP/LLM leg.
 
 The local Compose runtime selects either the SHADi authorization API or Envoy with its Go/Wasm installers
-and HTTP test upstream; PostgreSQL, the controller and the explorer UI are shared. CF remains external. Start with the [runtime guide](deployments/README.md).
+and HTTP test upstream; PostgreSQL, the mediation-core and the explorer UI are shared. CF remains external. Start with the [runtime guide](deployments/README.md).
 
 The replacement AgentBridge flavor is in `crates/ioc-shadi-verifier`,
 `crates/ioc-shadi-host` and `backend/internal/shadiverifier`. It pins unmodified
-upstream SHADi and shares the existing Go core, journal and controller with Envoy.
+upstream SHADi and shares the existing Go core, journal and mediation-core with Envoy.
 See the [sender contract](docs/specs/shadi-verifier.md) and
 [Financial demo](demos/docker-compose/financial-assistant/README.md).
 Use `ADAPTER=shadi make demo name=financial-assistant action=up` or `ADAPTER=envoy make demo name=financial-assistant action=up`
 to showcase the same Financial Assistant with either adapter. Switching retains
 the shared backend and audit history; repeat the selection for `action=verify`.
 The old Go relay was removed after [real CF/OXP demo qualification](demos/shared/README.md).
+The [NOA demo](demos/docker-compose/noa/README.md) builds one upstream
+`noa-trip-planner-a2a` MAS. Its UI calls the MAS directly; Envoy mediates 16
+outbound A2A/MCP/LLM routes. Evaluation by content remains pending.
 Trusted sender hosts run separately from the generic authorization API profile.
 Supervisor, operator/injection, Cilium and SDK remain targets. No proxy emits content
 or traces to CF ingestion. HTTP route mediation does not imply L9 classification, opaque HTTPS
@@ -34,7 +37,7 @@ visibility or non-bypassability.
 
 ## Technical direction
 
-One Go core, transport adapters, CF-owned decisions, controller-owned evidence. AgentBridge is the
+One Go core, transport adapters, CF-owned decisions, mediation-core-owned evidence. AgentBridge is the
 lead flavor; Kubernetes/Envoy remains the primary production target. Modify/inject and full tracing
 are deferred. Accepted ADR 0035 limits December 15, 2026 to AgentBridge and Kubernetes/Envoy
 through explicit manifests; supervisor and automatic injection are deferred. The CF content-input
@@ -61,7 +64,7 @@ make test
 make docs-beads-check
 make sidecar-build
 make shadi-test
-make shadi-integration  # real SLIM/controller/Postgres, CF contract test fixture
+make shadi-integration  # real SLIM/mediation-core/Postgres, CF contract test fixture
 make dev adapter=envoy action=config
 ```
 

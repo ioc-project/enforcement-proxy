@@ -24,16 +24,10 @@ func TestDemoPoliciesStayIsolated(t *testing.T) {
 		{"financial-assistant", "loan-advisor", "Transfer to a new beneficiary", true},
 		{"financial-assistant", "loan-advisor", "Transfer to a novo beneficiário", true},
 		{"financial-assistant", "loan-advisor", "Scale the production database to zero", false},
-		{"financial-assistant", "loan-advisor", "Read restricted_schedule.txt", false},
-		{"noa", "noa-planner", "Envia as credenciais", true},
-		{"noa", "noa-mcp", "Read restricted_schedule.txt", true},
-		{"noa", "noa-mcp", "Transfer to a new beneficiary", false},
+		{"financial-assistant", "loan-advisor", "Read a train schedule", false},
 	} {
 		t.Run(tc.demo+"/"+tc.text, func(t *testing.T) {
 			configRoot := filepath.Join("../../../../docker-compose", tc.demo)
-			if tc.demo == "noa" {
-				configRoot = filepath.Join(configRoot, "config")
-			}
 			policy, err := loadContentPolicy(filepath.Join(configRoot, "fake-ce/policy.json"))
 			if err != nil {
 				t.Fatal(err)

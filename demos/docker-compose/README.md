@@ -1,9 +1,11 @@
 # Docker Compose demos
 
 These runnable profiles are grouped by execution mode. Financial, SRE and NOA MAS
-support `ADAPTER=shadi` (default, direct SLIM) and `ADAPTER=envoy` (HTTP/mTLS).
-Both NOA adapters govern the same moderator-to-schedule delegation; MCP/LLM remain
-ungoverned. SHADI containment is profile-specific; this
+support `ADAPTER=shadi` (direct SLIM) and `ADAPTER=envoy` (HTTP/mTLS).
+Financial/SRE default to SHADi; NOA defaults to Envoy. NOA Envoy mediates 16
+MAS A2A/MCP/LLM routes, while its UI calls the MAS directly. The retained NOA
+SHADi adapter covers ingress/A2A, with MCP/LLM direct and rebuilt qualification pending.
+SHADi containment is profile-specific; this
 grouping does not imply that every profile uses containment or MLS.
 
 - [SRE](agentbridge-sre/README.md)
