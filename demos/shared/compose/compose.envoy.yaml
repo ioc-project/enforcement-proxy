@@ -47,7 +47,7 @@ services:
     environment:
       CF_ENFORCEMENT_ADDRESS: ioc-scale-cfn-svc:9003
       CF_ENFORCEMENT_ALLOW_PLAINTEXT: "true"
-      AUDIT_JOURNAL_ADDRESS: controller:8081
+      AUDIT_JOURNAL_ADDRESS: mediation-core:8081
       AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL: "true"
       MAX_MEDIATED_BODY_BYTES: "65536"
       AUDIT_CAPTURE_MAX_BYTES: "65536"
@@ -61,7 +61,7 @@ services:
       demo-sidecar-init: {condition: service_completed_successfully}
       demo-traceparent-init: {condition: service_completed_successfully}
       demo-config: {condition: service_completed_successfully}
-      controller: {condition: service_started}
+      mediation-core: {condition: service_started}
 volumes:
   demo-envoy-plugins:
   demo-envoy-wasm:

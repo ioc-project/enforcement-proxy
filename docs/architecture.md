@@ -85,7 +85,7 @@ The Rust Proxy-Wasm traceparent extension remains unchanged.
 | `backend/internal/envoy`, `cmd/ioc-sidecar-core` | Implemented Go HTTP filter and Envoy ABI |
 | `backend/pkg/cfenforcement` | Published CF client and registered-key allow-list |
 | `backend/internal/runtimeconfig`, `internal/auditjournal`, `internal/auditcodec` | Shared configuration, bounded journal queue/RPC delivery and canonical protobuf mapping |
-| `backend/cmd/ioc-proxy-controller` | Schema owner, gRPC append/read and read-only HTTP BFF |
+| `backend/cmd/ioc-mediation-core` | Schema owner, gRPC append/read and read-only HTTP BFF |
 | `backend/internal/shadiverifier`, `cmd/ioc-shadi-verifier` | Private mTLS sender authorization and linked response ingestion, sharing the Go core/journal |
 | `crates/ioc-shadi-verifier`, `crates/ioc-shadi-host` | Pinned upstream verifier, direct SLIM hosts and optional sandboxed stdio workers |
 | Supervisor/operator/SDK/Cilium | Targets, not implemented adapters in main |

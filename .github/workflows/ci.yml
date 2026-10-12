@@ -23,7 +23,7 @@ env:
   GOPRIVATE: github.com/cisco-eti/*
   GONOSUMDB: github.com/cisco-eti/*
   REGISTRY: ghcr.io
-  CONTROLLER_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-controller
+  MEDIATION_CORE_IMAGE: ghcr.io/cisco-eti/ioc-mediation-core
   SIDECAR_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-sidecar
   WASM_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-wasm
   SHADI_VERIFIER_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-shadi-verifier
@@ -171,19 +171,19 @@ jobs:
           vault-secret-path: ${{ vars.VAULT_SECRET_PATH }}
           role-id: ${{ secrets.VAULT_APPROLE_ROLE_ID }}
           secret-id: ${{ secrets.VAULT_APPROLE_SECRET_ID }}
-      - name: Build controller image
+      - name: Build mediation core image
         uses: docker/build-push-action@v6
         with:
           platforms: linux/amd64,linux/arm64
           provenance: true
           sbom: true
           context: .
-          file: deployments/docker/Dockerfile.enforcement-proxy-runtime-controller
+          file: deployments/docker/Dockerfile.ioc-mediation-core
           push: false
-          tags: ${{ env.CONTROLLER_IMAGE }}:ci-${{ github.sha }}
+          tags: ${{ env.MEDIATION_CORE_IMAGE }}:ci-${{ github.sha }}
           secrets: github_token=${{ steps.cfn-token.outputs.token }}
-          cache-from: type=gha,scope=controller
-          cache-to: type=gha,mode=max,scope=controller
+          cache-from: type=gha,scope=mediation-core
+          cache-to: type=gha,mode=max,scope=mediation-core
       - name: Build sidecar image
         uses: docker/build-push-action@v6
         with:
@@ -527,26 +527,26 @@ jobs:
           chart_base_version="$(awk '$1 == "version:" { print $2; exit }' deployments/helm/ioc-enforcement-proxy/Chart.yaml)"
           test -n "$chart_base_version"
           echo "chart_version=${chart_base_version}-$(date -u +'%Y%m%d').${GITHUB_SHA:0:7}" >> "$GITHUB_OUTPUT"
-      - name: Publish controller image
-        id: controller
+      - name: Publish mediation core image
+        id: mediation_core
         uses: docker/build-push-action@v6
         with:
           platforms: linux/amd64,linux/arm64
           provenance: true
           sbom: true
           context: .
-          file: deployments/docker/Dockerfile.enforcement-proxy-runtime-controller
+          file: deployments/docker/Dockerfile.ioc-mediation-core
           push: true
           tags: |
-            ${{ env.CONTROLLER_IMAGE }}:${{ steps.metadata.outputs.image_tag }}
-            ${{ env.CONTROLLER_IMAGE }}:${{ steps.metadata.outputs.sha_tag }}
-            ${{ env.CONTROLLER_IMAGE }}:latest
+            ${{ env.MEDIATION_CORE_IMAGE }}:${{ steps.metadata.outputs.image_tag }}
+            ${{ env.MEDIATION_CORE_IMAGE }}:${{ steps.metadata.outputs.sha_tag }}
+            ${{ env.MEDIATION_CORE_IMAGE }}:latest
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
           secrets: github_token=${{ steps.cfn-token.outputs.token }}
-          cache-from: type=gha,scope=controller
-          cache-to: type=gha,mode=max,scope=controller
+          cache-from: type=gha,scope=mediation-core
+          cache-to: type=gha,mode=max,scope=mediation-core
       - name: Publish sidecar image
         id: sidecar
         uses: docker/build-push-action@v6
@@ -632,11 +632,11 @@ jobs:
           python3 scripts/deploy/prepare_helm_release.py \
             --source deployments/helm/ioc-enforcement-proxy \
             --destination "$chart_dir" \
-            --controller-image "${CONTROLLER_IMAGE}" \
+            --mediation-core-image "${MEDIATION_CORE_IMAGE}" \
             --sidecar-image "${SIDECAR_IMAGE}" \
             --wasm-image "${WASM_IMAGE}" \
             --frontend-image "${FRONTEND_IMAGE}" \
-            --controller-digest "${{ steps.controller.outputs.digest }}" \
+            --mediation-core-digest "${{ steps.mediation_core.outputs.digest }}" \
             --sidecar-digest "${{ steps.sidecar.outputs.digest }}" \
             --wasm-digest "${{ steps.wasm.outputs.digest }}" \
             --frontend-digest "${{ steps.frontend.outputs.digest }}" \

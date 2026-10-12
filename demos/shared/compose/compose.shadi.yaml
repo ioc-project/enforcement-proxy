@@ -22,7 +22,7 @@ services:
       SHADI_VERIFIER_TLS_KEY_FILE: /credentials/client.key
       CF_ENFORCEMENT_ADDRESS: ioc-scale-cfn-svc:9003
       CF_ENFORCEMENT_ALLOW_PLAINTEXT: "true"
-      AUDIT_JOURNAL_ADDRESS: controller:8081
+      AUDIT_JOURNAL_ADDRESS: mediation-core:8081
       AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL: "true"
       MAX_MEDIATED_BODY_BYTES: "65536"
       AUDIT_CAPTURE_MAX_BYTES: "4096"
@@ -33,5 +33,5 @@ services:
     depends_on:
       demo-credentials:
         condition: service_completed_successfully
-      controller:
+      mediation-core:
         condition: service_started

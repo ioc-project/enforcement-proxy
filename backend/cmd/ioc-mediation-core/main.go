@@ -1,4 +1,4 @@
-// ioc-proxy-controller owns PostgreSQL-backed AuditRecord reads and internal
+// ioc-mediation-core owns PostgreSQL-backed AuditRecord reads and internal
 // gRPC journal appends; its HTTP gateway is read-only.
 package main
 
@@ -94,7 +94,7 @@ func main() {
 		}
 	}()
 	go func() { <-ctx.Done(); server.GracefulStop(); _ = httpServer.Shutdown(context.Background()) }()
-	slog.Info("ioc proxy controller BFF started", "address", listener.Addr())
+	slog.Info("ioc mediation core BFF started", "address", listener.Addr())
 	if err = server.Serve(listener); err != nil {
 		slog.Error("BFF server", "error", err)
 	}

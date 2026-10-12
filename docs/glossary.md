@@ -34,7 +34,7 @@ A participant in a MAS interaction; not automatically an authenticated transport
 
 ## Aggregator
 
-Target cluster-wide aggregation role. Current records are queried through the controller BFF.
+Target cluster-wide aggregation role. Current records are queried through the mediation core BFF.
 
 ## Analytics Cognition Fabric APIs
 
@@ -188,7 +188,7 @@ Host for the Go HTTP mediation shared library and Rust traceparent Wasm extensio
 
 ## Explorer UI
 
-Unimplemented audit/configuration UI target. Current evidence is available through the controller BFF; full traces and CE reasons cannot be assumed present.
+Unimplemented audit/configuration UI target. Current evidence is available through the mediation core BFF; full traces and CE reasons cannot be assumed present.
 
 ## GATS
 

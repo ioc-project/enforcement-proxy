@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-# Local-development controller build against the published CF Go contract
+# Local-development mediation core build against the published CF Go contract
 # pinned in backend/go.mod.
 ARG GO_VERSION=1.25.9
 FROM golang:${GO_VERSION}-bookworm AS build
@@ -13,13 +13,13 @@ RUN --mount=type=secret,id=github_token,required=true \
     go mod download
 COPY backend/ ./
 RUN --mount=type=cache,target=/root/.cache/go-build \
-    CGO_ENABLED=0 GOOS=linux go build -trimpath -buildvcs=false -ldflags='-s -w' -o /out/ioc-proxy-controller ./cmd/ioc-proxy-controller
+    CGO_ENABLED=0 GOOS=linux go build -trimpath -buildvcs=false -ldflags='-s -w' -o /out/ioc-mediation-core ./cmd/ioc-mediation-core
 
 FROM build AS test
 RUN --mount=type=cache,target=/root/.cache/go-build go test ./...
 
 FROM gcr.io/distroless/static-debian12:nonroot AS runtime
-COPY --from=build /out/ioc-proxy-controller /ioc-proxy-controller
+COPY --from=build /out/ioc-mediation-core /ioc-mediation-core
 EXPOSE 8081 8082
 USER nonroot:nonroot
-ENTRYPOINT ["/ioc-proxy-controller"]
+ENTRYPOINT ["/ioc-mediation-core"]

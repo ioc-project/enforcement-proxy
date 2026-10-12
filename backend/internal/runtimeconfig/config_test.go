@@ -10,7 +10,7 @@ import (
 func TestRuntimeConfigRequiresExplicitLimitsAndRedactors(t *testing.T) {
 	base := map[string]string{
 		"CF_ENFORCEMENT_ADDRESS":        "cf.example:443",
-		"AUDIT_JOURNAL_ADDRESS":         "controller:8081",
+		"AUDIT_JOURNAL_ADDRESS":         "mediation-core:8081",
 		"MAX_MEDIATED_BODY_BYTES":       "1024",
 		"AUDIT_CAPTURE_MAX_BYTES":       "512",
 		"AUDIT_REDACT_PATTERNS":         `["secret=[^&]+"]`,
@@ -21,7 +21,7 @@ func TestRuntimeConfigRequiresExplicitLimitsAndRedactors(t *testing.T) {
 	}
 	getenv := func(key string) string { return base[key] }
 	cfg, err := FromEnv(getenv)
-	if err != nil || cfg.MaxMediatedBodyBytes != 1024 || cfg.Capture.MaxBytes != 512 || cfg.CF.Address != "cf.example:443" || cfg.AuditJournalAddress != "controller:8081" {
+	if err != nil || cfg.MaxMediatedBodyBytes != 1024 || cfg.Capture.MaxBytes != 512 || cfg.CF.Address != "cf.example:443" || cfg.AuditJournalAddress != "mediation-core:8081" {
 		t.Fatalf("config=%#v err=%v", cfg, err)
 	}
 	delete(base, "AUDIT_REDACT_PATTERNS")
@@ -62,7 +62,7 @@ func TestRuntimeConfigRequiresExplicitLimitsAndRedactors(t *testing.T) {
 func TestRuntimeConfigRequiresAuditJournalMTLSUnlessExplicitLocalDevelopmentMode(t *testing.T) {
 	base := map[string]string{
 		"CF_ENFORCEMENT_ADDRESS":  "cf.example:443",
-		"AUDIT_JOURNAL_ADDRESS":   "controller:8081",
+		"AUDIT_JOURNAL_ADDRESS":   "mediation-core:8081",
 		"MAX_MEDIATED_BODY_BYTES": "1024",
 		"AUDIT_CAPTURE_MAX_BYTES": "512",
 		"AUDIT_REDACT_PATTERNS":   "[]",

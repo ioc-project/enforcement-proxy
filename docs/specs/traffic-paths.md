@@ -39,7 +39,7 @@ not environment-variable delegation. Its implementation and explicit block respo
 AgentBridge/SLIM and Kubernetes/Envoy. [ADR 0021](../decisions/0021-the-mediation-adapter-is-the-only-per-flavor-component.md)
 keeps the core shared; the controller/journal and its database are not a second adapter.
 The [local Compose workflow](../../deployments/README.md#enforcement-runtime-compose-opt-in)
-selects one adapter per project, with shared PostgreSQL/controller services. Envoy owns the
+selects one adapter per project, with shared PostgreSQL/mediation-core services. Envoy owns the
 Go/Wasm installers and HTTP test upstream; AgentBridge does not require them.
 
 Select `RUNTIME_FLAVOR=envoy` or `RUNTIME_FLAVOR=agentbridge` in `integration.env` or the shell for launcher

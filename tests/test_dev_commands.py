@@ -149,11 +149,11 @@ class DevCommandsTest(unittest.TestCase):
         compose = (root / "deployments" / "compose" / "enforcement-proxy-runtime" / "compose.yaml").read_text(encoding="utf-8")
         script = (root / "scripts" / "runtime" / "run-enforcement-proxy-runtime.sh").read_text(encoding="utf-8")
         dockerfiles = [
-            root / "deployments" / "docker" / "Dockerfile.enforcement-proxy-runtime-controller",
+            root / "deployments" / "docker" / "Dockerfile.ioc-mediation-core",
             root / "deployments" / "docker" / "Dockerfile.enforcement-proxy-runtime-sidecar",
         ]
 
-        self.assertIn("Dockerfile.enforcement-proxy-runtime-controller", compose)
+        self.assertIn("Dockerfile.ioc-mediation-core", compose)
         self.assertIn("Dockerfile.enforcement-proxy-runtime-sidecar", compose)
         self.assertNotIn("LOCAL_CFN_SOURCE", compose)
         self.assertNotIn("additional_contexts", compose)
@@ -482,7 +482,7 @@ if "ps" in sys.argv:
             result, calls = self.launch("build", adapter)
             self.assertEqual(result.returncode, 0, result.stderr)
             builds = "\n".join(" ".join(c["args"]) for c in calls)
-            self.assertIn("runtime-controller", builds)
+            self.assertIn("Dockerfile.ioc-mediation-core", builds)
             self.assertIn("enforcement-proxy-frontend", builds)
             if adapter == "envoy":
                 self.assertIn("runtime-sidecar", builds)
@@ -494,7 +494,7 @@ if "ps" in sys.argv:
                 self.assertNotIn("runtime-sidecar", builds)
 
     def test_switch_removes_only_financial_path_preserving_shared_services_and_data(self):
-        shared = {"controller", "postgres", "demo-fake-ce", "ioc-scale-cfn-svc", "unrelated"}
+        shared = {"mediation-core", "postgres", "demo-fake-ce", "ioc-scale-cfn-svc", "unrelated"}
         common = {"loan-advisor", "credit-bureau-agent", "fraud-agent", "financial-a2a-adapter", "demo-chat-ui"}
         for adapter, previous in (("envoy", {"financial-ui", "demo-verifier", "demo-credentials"}),
                                   ("shadi", {"envoy", "sidecar-init", "traceparent-init", "envoy-credentials"})):
@@ -519,7 +519,7 @@ if "ps" in sys.argv:
         self.assertFalse(any("up" in c["args"] or "rm" in c["args"] for c in calls))
 
     def test_down_cleans_both_known_adapter_paths_without_deleting_volumes(self):
-        self.env["EXISTING_SERVICES"] = "envoy\nfinancial-ui\ncontroller\n"
+        self.env["EXISTING_SERVICES"] = "envoy\nfinancial-ui\nmediation-core\n"
         result, calls = self.launch("down")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual({c["args"][-1] for c in calls if "rm" in c["args"]}, {"envoy", "financial-ui"})
@@ -698,7 +698,7 @@ if "ps" in sys.argv:
         for flavor, existing in (("agentbridge", "envoy"), ("agentbridge", "sidecar-installer"), ("envoy", "agentbridge")):
             with self.subTest(flavor=flavor, existing=existing):
                 self.log.unlink(missing_ok=True)
-                self.env["EXISTING_SERVICES"] = "postgres\ncontroller\n"+existing
+                self.env["EXISTING_SERVICES"] = "postgres\nmediation-core\n"+existing
                 result, calls = self.run_script("up", flavor=flavor)
                 self.assertEqual(result.returncode, 2, result.stderr)
                 self.assertIn("down", result.stderr)
@@ -744,7 +744,7 @@ class ComposeFlavorGraphTest(unittest.TestCase):
         root = Path(__file__).parents[1]
         runtime = root / "deployments/compose/enforcement-proxy-runtime"
         env = dict(os.environ, COMPOSE_PROFILES="", DB_PASSWORD=secrets.token_hex(32))
-        common = {"postgres", "controller", "frontend"}
+        common = {"postgres", "mediation-core", "frontend"}
         for flavor, expected in ((None, common), ("agentbridge", common | {"agentbridge"}), ("envoy", common | {"envoy", "sidecar-installer", "traceparent-wasm-installer", "upstream"})):
             with self.subTest(flavor=flavor):
                 command = ["docker", "compose", "--env-file", str(runtime / "integration.env.sample"), "-f", str(runtime / "compose.yaml")]
@@ -754,7 +754,7 @@ class ComposeFlavorGraphTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 model = json.loads(result.stdout)
                 self.assertEqual(set(model["services"]), expected)
-                self.assertEqual(set(model["services"]["frontend"]["depends_on"]), {"controller"})
+                self.assertEqual(set(model["services"]["frontend"]["depends_on"]), {"mediation-core"})
                 for service in model["services"].values():
                     self.assertTrue(set(service.get("depends_on", {})).issubset(expected))
 

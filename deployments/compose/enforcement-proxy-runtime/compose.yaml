@@ -1,6 +1,6 @@
 # Opt-in local enforcement runtime. CF remains an external dependency.
 # Select one adapter profile through scripts/runtime/run-enforcement-proxy-runtime.sh.
-# Without a profile only the shared PostgreSQL/controller services are selected.
+# Without a profile only the shared PostgreSQL/mediation-core services are selected.
 # This Compose file never starts, configures, or simulates CF.
 name: enforcement-proxy-runtime
 
@@ -22,12 +22,12 @@ services:
     volumes:
       - postgres:/var/lib/postgresql/data
 
-  controller:
-    container_name: enforcement-proxy-runtime-controller
-    image: ${CONTROLLER_IMAGE:-ioc-enforcement-proxy-controller:dev}
+  mediation-core:
+    container_name: ioc-mediation-core
+    image: ${MEDIATION_CORE_IMAGE:-ioc-mediation-core:dev}
     build:
       context: ../../..
-      dockerfile: deployments/docker/Dockerfile.enforcement-proxy-runtime-controller
+      dockerfile: deployments/docker/Dockerfile.ioc-mediation-core
       secrets:
         - source: github_token
           target: github_token
@@ -55,7 +55,7 @@ services:
       context: ../../../frontend
       dockerfile: ../deployments/docker/Dockerfile.enforcement-proxy-frontend
     depends_on:
-      controller:
+      mediation-core:
         condition: service_started
     environment:
       PUBLIC_API_BASE_URL: http://127.0.0.1:${BFF_HTTP_PORT:-8082}
@@ -79,7 +79,7 @@ services:
         - source: github_token
           target: github_token
     depends_on:
-      controller:
+      mediation-core:
         condition: service_started
     environment:
       SHADI_VERIFIER_CONFIG: /run/shadi-verifier/config.json
@@ -90,7 +90,7 @@ services:
       CF_ENFORCEMENT_TIMEOUT: ${CF_ENFORCEMENT_TIMEOUT:-2s}
       CF_ENFORCEMENT_ALLOW_PLAINTEXT: ${CF_ENFORCEMENT_ALLOW_PLAINTEXT:?set explicitly for the configured CF endpoint}
       ENFORCEMENT_FAILURE_POSTURE: ${ENFORCEMENT_FAILURE_POSTURE:-fail_closed}
-      AUDIT_JOURNAL_ADDRESS: ${AUDIT_JOURNAL_ADDRESS:-controller:8081}
+      AUDIT_JOURNAL_ADDRESS: ${AUDIT_JOURNAL_ADDRESS:-mediation-core:8081}
       AUDIT_JOURNAL_QUEUE_CAPACITY: ${AUDIT_JOURNAL_QUEUE_CAPACITY:-256}
       AUDIT_JOURNAL_RPC_TIMEOUT: ${AUDIT_JOURNAL_RPC_TIMEOUT:-2s}
       AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL: ${AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL:?set explicitly for local development only}
@@ -144,7 +144,7 @@ services:
     image: envoyproxy/envoy:contrib-v1.38.0
     restart: on-failure
     depends_on:
-      controller:
+      mediation-core:
         condition: service_started
       sidecar-installer:
         condition: service_completed_successfully
@@ -157,7 +157,7 @@ services:
       CF_ENFORCEMENT_TIMEOUT: ${CF_ENFORCEMENT_TIMEOUT:-2s}
       ENFORCEMENT_FAILURE_POSTURE: ${ENFORCEMENT_FAILURE_POSTURE:-fail_closed}
       CF_ENFORCEMENT_ALLOW_PLAINTEXT: ${CF_ENFORCEMENT_ALLOW_PLAINTEXT:?set explicitly for the configured CF endpoint}
-      AUDIT_JOURNAL_ADDRESS: ${AUDIT_JOURNAL_ADDRESS:-controller:8081}
+      AUDIT_JOURNAL_ADDRESS: ${AUDIT_JOURNAL_ADDRESS:-mediation-core:8081}
       AUDIT_JOURNAL_QUEUE_CAPACITY: ${AUDIT_JOURNAL_QUEUE_CAPACITY:-256}
       AUDIT_JOURNAL_RPC_TIMEOUT: ${AUDIT_JOURNAL_RPC_TIMEOUT:-2s}
       # This sample is an explicit local-development exception to mTLS.

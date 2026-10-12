@@ -18,8 +18,8 @@ class PrepareHelmReleaseTest(unittest.TestCase):
                 str(root / "deployments/helm/ioc-enforcement-proxy"),
                 "--destination",
                 str(destination),
-                "--controller-image",
-                "ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-controller",
+                "--mediation-core-image",
+                "ghcr.io/cisco-eti/ioc-mediation-core",
                 "--sidecar-image",
                 "ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-sidecar",
                 "--wasm-image",
@@ -42,7 +42,7 @@ class PrepareHelmReleaseTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             values = (destination / "values.yaml").read_text(encoding="utf-8")
             chart = (destination / "Chart.yaml").read_text(encoding="utf-8")
-            self.assertIn("repository: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-controller", values)
+            self.assertIn("repository: ghcr.io/cisco-eti/ioc-mediation-core", values)
             self.assertIn("repository: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-sidecar", values)
             self.assertIn("repository: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-wasm", values)
             self.assertEqual(values.count("tag: 2026-09-22-abcdef0"), 3)
@@ -52,7 +52,7 @@ class PrepareHelmReleaseTest(unittest.TestCase):
             source_values = (Path(__file__).parents[1] / "deployments/helm/ioc-enforcement-proxy/values.yaml").read_text(
                 encoding="utf-8"
             )
-            self.assertIn("repository: ioc-composed-controller, tag: integration", source_values)
+            self.assertIn("repository: ioc-composed-mediation-core, tag: integration", source_values)
 
     def test_rejects_mutable_latest_tag(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -68,7 +68,7 @@ class PrepareHelmReleaseTest(unittest.TestCase):
             digest = "sha256:" + "a" * 64
             result = self.run_prepare(destination, extra=(
                 "--frontend-image", "ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-ui",
-                "--controller-digest", digest, "--sidecar-digest", digest,
+                "--mediation-core-digest", digest, "--sidecar-digest", digest,
                 "--wasm-digest", digest, "--frontend-digest", digest,
                 "--shadi-image", "ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-shadi-verifier",
                 "--shadi-digest", digest,
@@ -91,7 +91,7 @@ class PrepareHelmReleaseTest(unittest.TestCase):
                 "--set", "frontend.apiBaseUrl=https://bff.example.org",
             ], text=True, capture_output=True)
             self.assertEqual(render.returncode, 0, render.stderr)
-            for name in ("controller", "sidecar", "wasm", "frontend"):
+            for name in ("mediation-core", "sidecar", "wasm", "frontend"):
                 self.assertIn(evidence["images"][name], render.stdout)
             shadi = subprocess.run([
                 "helm", "template", "release", str(destination),
@@ -105,7 +105,7 @@ class PrepareHelmReleaseTest(unittest.TestCase):
     def test_invalid_digest_leaves_no_partial_chart(self):
         with tempfile.TemporaryDirectory() as directory:
             destination = Path(directory) / "chart"
-            result = self.run_prepare(destination, extra=("--controller-digest", "sha256:invalid"))
+            result = self.run_prepare(destination, extra=("--mediation-core-digest", "sha256:invalid"))
             self.assertNotEqual(result.returncode, 0)
             self.assertFalse(destination.exists())
 

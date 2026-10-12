@@ -60,7 +60,7 @@ published Go contract; **this is integration acceptance, not production CF/CE qu
 See [deployment acceptance](../deployments/README.md#composed-envoy-acceptance).
 
 `--skip-build` uses prebuilt images; the caller must establish source freshness. Override tags with
-`COMPOSED_CONTROLLER_IMAGE`, `COMPOSED_SIDECAR_IMAGE`, `COMPOSED_WASM_IMAGE` and
+`COMPOSED_MEDIATION_CORE_IMAGE`, `COMPOSED_SIDECAR_IMAGE`, `COMPOSED_WASM_IMAGE` and
 `COMPOSED_FIXTURE_IMAGE`. The low-level `envoy_composition_e2e.py` driver also accepts a prepared
 isolated fixture through `ENVOY_COMPOSITION_E2E=1`, `ENVOY_E2E_JOURNAL_URL`,
 `ENVOY_E2E_ADMIN_URL`, `ENVOY_E2E_COUNTS_URL` and seven route settings:

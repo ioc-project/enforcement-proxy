@@ -10,7 +10,7 @@ The Enforcement node of the IoC Cognition Fabric: hold an in-scope interaction, 
   explicit unsupported-action failure.
 - Asynchronous, bounded in-memory journal to the controller; best-effort delivery with drop metrics.
 - Controller-owned PostgreSQL audit store, internal gRPC append/read, read-only HTTP BFF.
-- React explorer over the controller BFF, including persisted-record metrics, audit table/detail and 404.
+- React explorer over the mediation core BFF, including persisted-record metrics, audit table/detail and 404.
 - Rust Proxy-Wasm traceparent extension, local Envoy composition, Go/container/Wasm CI.
 - Upstream SHADi sender hosts: synchronous mTLS authorization, direct A2A/SLIM,
   linked reply observations. No external receiver gate or governed MCP/LLM leg.

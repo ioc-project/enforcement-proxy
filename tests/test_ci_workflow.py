@@ -17,7 +17,7 @@ class CIWorkflowTest(unittest.TestCase):
 
     def test_controller_image_declares_the_ports_used_by_composed_e2e(self):
         root = Path(__file__).parents[1]
-        dockerfile = (root / "deployments/docker/Dockerfile.enforcement-proxy-runtime-controller").read_text(
+        dockerfile = (root / "deployments/docker/Dockerfile.ioc-mediation-core").read_text(
             encoding="utf-8"
         )
 
@@ -58,7 +58,7 @@ class CIWorkflowTest(unittest.TestCase):
         self.assertIn("--locked", workflow)
         self.assertIn("wasm32-unknown-unknown", workflow)
         self.assertNotIn("dtolnay/rust-toolchain@", workflow)
-        self.assertIn("ioc-scaling-enforcement-proxy-controller", workflow)
+        self.assertIn("ioc-mediation-core", workflow)
         self.assertIn("ioc-scaling-enforcement-proxy-sidecar", workflow)
         self.assertIn("ioc-scaling-enforcement-proxy-wasm", workflow)
         self.assertIn("packages: write", workflow)
@@ -131,7 +131,7 @@ class CIWorkflowTest(unittest.TestCase):
         self.assertIn("--tag \"${{ steps.metadata.outputs.image_tag }}\"", publish)
         self.assertIn("--chart-version \"${{ steps.metadata.outputs.chart_version }}\"", publish)
         self.assertIn("--wasm-image \"${WASM_IMAGE}\"", publish)
-        for image in ("CONTROLLER_IMAGE", "SIDECAR_IMAGE", "WASM_IMAGE"):
+        for image in ("MEDIATION_CORE_IMAGE", "SIDECAR_IMAGE", "WASM_IMAGE"):
             self.assertIn(f"${{{{ env.{image} }}}}:${{{{ steps.metadata.outputs.image_tag }}}}", publish)
         self.assertIn("helm lint \"$chart_dir\"", publish)
         self.assertIn("helm package \"$chart_dir\" --destination \"$RUNNER_TEMP\"", publish)

@@ -2,7 +2,7 @@ SHELL := /bin/sh
 .DEFAULT_GOAL := build
 BACKEND := backend
 GO_VERSION ?= 1.25.9
-CONTROLLER_IMAGE ?= ioc-enforcement-proxy-controller:dev
+MEDIATION_CORE_IMAGE ?= ioc-mediation-core:dev
 SIDECAR_IMAGE ?= ioc-sidecar-core:dev
 FRONTEND_IMAGE ?= ioc-enforcement-proxy-ui:dev
 BUILD_SECRET := --secret id=github_token,env=GITHUB_TOKEN
@@ -83,7 +83,7 @@ frontend-image:
 	docker build -f deployments/docker/Dockerfile.enforcement-proxy-frontend -t $(FRONTEND_IMAGE) frontend
 
 build:
-	cd $(BACKEND) && go build ./api/... ./internal/... ./pkg/... ./cmd/ioc-proxy-controller ./cmd/ioc-shadi-verifier
+	cd $(BACKEND) && go build ./api/... ./internal/... ./pkg/... ./cmd/ioc-mediation-core ./cmd/ioc-shadi-verifier
 
 backend-test:
 	cd $(BACKEND) && go test ./...
@@ -105,7 +105,7 @@ proto-lint:
 	docker run --rm -v "$(CURDIR):/workspace" -w /workspace/backend/api/spec ioc-enforcement-proxy-buf:dev lint
 
 docker-build-backend: require-build-token
-	docker build $(BUILD_SECRET) --build-arg GO_VERSION=$(GO_VERSION) -f deployments/docker/Dockerfile.enforcement-proxy-runtime-controller -t $(CONTROLLER_IMAGE) .
+	docker build $(BUILD_SECRET) --build-arg GO_VERSION=$(GO_VERSION) -f deployments/docker/Dockerfile.ioc-mediation-core -t $(MEDIATION_CORE_IMAGE) .
 
 sidecar-build: require-build-token
 	docker build $(BUILD_SECRET) --build-arg GO_VERSION=$(GO_VERSION) -f deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar -t $(SIDECAR_IMAGE) .

@@ -74,7 +74,7 @@ class DemoComposeTest(unittest.TestCase):
                 services = self.render_noa_profile(adapter)
                 expected = {
                     "CF_ENFORCEMENT_ADDRESS": "ioc-scale-cfn-svc:9003", "CF_ENFORCEMENT_TIMEOUT": "2s",
-                    "AUDIT_JOURNAL_ADDRESS": "controller:8081", "AUDIT_JOURNAL_QUEUE_CAPACITY": "256",
+                    "AUDIT_JOURNAL_ADDRESS": "mediation-core:8081", "AUDIT_JOURNAL_QUEUE_CAPACITY": "256",
                     "AUDIT_JOURNAL_RPC_TIMEOUT": "2s", "MAX_MEDIATED_BODY_BYTES": "65536",
                     "AUDIT_CAPTURE_MAX_BYTES": capture_bytes, "AUDIT_REDACT_PATTERNS": "[]",
                     "CF_ENFORCEMENT_ALLOW_PLAINTEXT": "true", "AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL": "true",
@@ -82,7 +82,7 @@ class DemoComposeTest(unittest.TestCase):
                 }
                 for key, value in expected.items():
                     self.assertEqual(services[runtime]["environment"].get(key), value, key)
-                self.assertEqual(services["controller"]["environment"]["BFF_GRPC_ALLOW_INSECURE_LOCAL"], "true")
+                self.assertEqual(services["mediation-core"]["environment"]["BFF_GRPC_ALLOW_INSECURE_LOCAL"], "true")
                 if adapter == "shadi":
                     for agent in ("noa", "noa-moderator", "noa-schedule-agent", "noa-itinerary-agent", "noa-concierge-agent"):
                         self.assertEqual(services[agent]["environment"].get("NOA_DECISION_TIMEOUT"), "2s", agent)
@@ -178,7 +178,7 @@ class DemoComposeTest(unittest.TestCase):
                     for name in agents:
                         self.assertEqual(services[name]["image"], "ioc-noa-mas:dev")
                         self.assertNotIn("platform", services[name])
-                    for name in ("controller", "enforcement-explorer-ui", "oxp-api", "ioc-scale-cfn-svc", "demo-fake-ce", "demo-bootstrap"):
+                    for name in ("mediation-core", "enforcement-explorer-ui", "oxp-api", "ioc-scale-cfn-svc", "demo-fake-ce", "demo-bootstrap"):
                         self.assertNotIn("platform", services[name])
                     if adapter == "shadi":
                         self.assertNotIn("demo-envoy", services)
@@ -308,7 +308,7 @@ class DemoComposeTest(unittest.TestCase):
                 self.assertNotIn("SLIM_URL", services[name]["environment"])
             self.assertNotIn("LLM_API_KEY", services["financial-a2a-adapter"]["environment"])
             self.assertEqual(services["envoy"]["environment"]["ENFORCEMENT_FAILURE_POSTURE"], "fail_closed")
-            self.assertEqual(services["envoy"]["environment"]["AUDIT_JOURNAL_ADDRESS"], "controller:8081")
+            self.assertEqual(services["envoy"]["environment"]["AUDIT_JOURNAL_ADDRESS"], "mediation-core:8081")
             self.assertEqual(services["envoy-credentials"]["image"], "ioc-demo-envoy-setup:dev")
 
     def test_direct_hosts_share_core_and_never_mount_other_identities(self):
@@ -354,10 +354,10 @@ class DemoComposeTest(unittest.TestCase):
                     verifier = services["demo-verifier"]["environment"]
                     self.assertEqual(verifier["ENFORCEMENT_FAILURE_POSTURE"], "fail_closed")
                     self.assertEqual(verifier["CF_ENFORCEMENT_ADDRESS"], "ioc-scale-cfn-svc:9003")
-                    self.assertEqual(verifier["AUDIT_JOURNAL_ADDRESS"], "controller:8081")
+                    self.assertEqual(verifier["AUDIT_JOURNAL_ADDRESS"], "mediation-core:8081")
                     self.assertIn("SHADI_VERIFIER_TLS_CA_FILE", verifier)
                     self.assertNotIn("ports", services["demo-verifier"])
-                    self.assertEqual(services["controller"]["image"], "ioc-enforcement-proxy-controller:dev")
+                    self.assertEqual(services["mediation-core"]["image"], "ioc-mediation-core:dev")
                     self.assertEqual(services["enforcement-explorer-ui"]["environment"]["PUBLIC_API_BASE_URL"], "http://127.0.0.1:18082")
                     self.assertEqual(services["oxp-api"]["environment"]["CLICKHOUSE_DATABASE"], "default")
                     self.assertEqual(services["oxp-api"]["depends_on"]["oxp-clickhouse-init"]["condition"], "service_completed_successfully")

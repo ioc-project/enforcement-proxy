@@ -14,7 +14,7 @@ SIDECAR_SPEC="${KUBERNETES_SIDECAR_SPEC:-${CHART}/examples/sidecar-spec.yaml}"
 ADAPTER="${KUBERNETES_ADAPTER:-envoy}"
 case "$ADAPTER" in envoy|shadi) ;; *) echo "KUBERNETES_ADAPTER must be envoy or shadi" >&2; exit 2 ;; esac
 
-CONTROLLER_IMAGE="ioc-composed-controller:integration"
+MEDIATION_CORE_IMAGE="ioc-composed-mediation-core:integration"
 SIDECAR_IMAGE="ioc-composed-sidecar:integration"
 WASM_IMAGE="ioc-composed-wasm:integration"
 SHADI_IMAGE="ioc-enforcement-shadi-verifier:dev"
@@ -68,8 +68,8 @@ build_images() {
   require_command docker
   [[ -n "${GITHUB_TOKEN:-}" ]] || { echo "export GITHUB_TOKEN with private CF module read access" >&2; exit 2; }
   docker build --secret id=github_token,env=GITHUB_TOKEN \
-    -f "${ROOT}/deployments/docker/Dockerfile.enforcement-proxy-runtime-controller" \
-    -t "${CONTROLLER_IMAGE}" "${ROOT}"
+    -f "${ROOT}/deployments/docker/Dockerfile.ioc-mediation-core" \
+    -t "${MEDIATION_CORE_IMAGE}" "${ROOT}"
   if [[ "$ADAPTER" == shadi ]]; then
     docker build --secret id=github_token,env=GITHUB_TOKEN \
       -f "$ROOT/deployments/docker/Dockerfile.ioc-shadi-verifier" -t "$SHADI_IMAGE" "$ROOT"
@@ -86,7 +86,7 @@ build_images() {
 
 load_images() {
   require_profile
-  images=("$CONTROLLER_IMAGE" "$FRONTEND_IMAGE")
+  images=("$MEDIATION_CORE_IMAGE" "$FRONTEND_IMAGE")
   if [[ "$ADAPTER" == shadi ]]; then images+=("$SHADI_IMAGE"); else images+=("$SIDECAR_IMAGE" "$WASM_IMAGE"); fi
   minikube image load -p "$PROFILE" --overwrite=true "${images[@]}"
 }

@@ -206,7 +206,7 @@ func TestAuditJournalCredentialsMTLSReturnsErrorOnMissingFiles(t *testing.T) {
 
 func TestDialAuditJournalAcceptsComposeServiceAddressInInsecureMode(t *testing.T) {
 	ctx := context.Background()
-	j, err := DialAuditJournal(ctx, "controller:8081", 1, time.Second, &journalMetrics{}, auditmtls.ClientConfig{}, true)
+	j, err := DialAuditJournal(ctx, "mediation-core:8081", 1, time.Second, &journalMetrics{}, auditmtls.ClientConfig{}, true)
 	if err != nil {
 		t.Fatalf("DialAuditJournal = %v, want nil for Compose service address", err)
 	}

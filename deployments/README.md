@@ -15,7 +15,7 @@ exceed the kernel path limit under a long temporary directory; use
 `TMPDIR=/private/tmp make demo-unit-test` if that happens.
 
 Controller and sidecar each have one canonical Dockerfile:
-`Dockerfile.enforcement-proxy-runtime-controller` and
+`Dockerfile.ioc-mediation-core` and
 `Dockerfile.enforcement-proxy-runtime-sidecar` in `docker/`.
 `make docker-build-backend` and `make sidecar-build` use those same files as
 Compose and CI. The removed SSH variants are recoverable from Git history.
@@ -23,7 +23,7 @@ Private module builds require `GITHUB_TOKEN` as a BuildKit secret, never a
 build argument. Go lockfiles are copied before sources. Downloaded modules
 are cached in layers, while compilation uses a separate cache mount.
 `GO_VERSION` defaults to 1.25.9; image tags can be overridden
-with `CONTROLLER_IMAGE`, `SIDECAR_IMAGE`, `FRONTEND_IMAGE` and `SHADI_VERIFIER_IMAGE`.
+with `MEDIATION_CORE_IMAGE`, `SIDECAR_IMAGE`, `FRONTEND_IMAGE` and `SHADI_VERIFIER_IMAGE`.
 
 The main workflow validates scripts/workflows, backend, generated contracts,
 Rust/SHADi, frontend/browser tests, demo applications, secure Helm rendering and
@@ -209,7 +209,7 @@ define the deployment prerequisites.
 
 ### Building runtime images
 
-The command uses the configured or already-built `CONTROLLER_IMAGE` and
+The command uses the configured or already-built `MEDIATION_CORE_IMAGE` and
 `SIDECAR_IMAGE` or `SHADI_VERIFIER_IMAGE` for the selected profile. To build the selected
 images as part of startup, use the default `build=true`; use `action=build` to build only.
 The builds consume the exact CF Go-contract version pinned in this repository's
@@ -226,7 +226,7 @@ make dev adapter=shadi action=up
 
 `build=true` builds the explorer image as well as the selected runtime images. With `build=false`,
 provide existing images through the image settings or build them first. The browser calls the
-loopback-published controller BFF directly; CORS is enabled
+loopback-published mediation core BFF directly; CORS is enabled
 for its read-only routes. The explorer does not receive CF or database credentials.
 
 CI is configured to publish the private controller, SHADi authorization and sidecar
@@ -234,7 +234,7 @@ installer images to GHCR after merging to `main`. Until the new image is publish
 build locally. Authenticate to `ghcr.io` and choose a matching published tag when available:
 
 ```bash
-CONTROLLER_IMAGE=ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-controller:latest
+MEDIATION_CORE_IMAGE=ghcr.io/cisco-eti/ioc-mediation-core:latest
 SIDECAR_IMAGE=ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-sidecar:latest
 SHADI_VERIFIER_IMAGE=ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-shadi-verifier:latest
 ```

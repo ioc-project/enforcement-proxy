@@ -28,7 +28,7 @@ class KubernetesChartTests(unittest.TestCase):
     def test_shadi_keeps_shared_resources_and_optional_ui(self):
         rendered = self.render(*self.shadi_args(), "--set", "frontend.enabled=true",
                                "--set", "frontend.apiBaseUrl=https://bff.example.org")
-        for name in ("controller", "postgres", "frontend"):
+        for name in ("mediation-core", "postgres", "frontend"):
             self.assertIn(f"name: test-ioc-enforcement-proxy-{name}", rendered)
         self.assertIn("kind: PersistentVolumeClaim", rendered)
         self.assertIn("name: http-bff", rendered)

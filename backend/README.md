@@ -11,7 +11,7 @@ Implemented Go data plane, CF client and controller-owned audit service.
 - `internal/runtimeconfig`: environment configuration shared by both enforcement flavors.
 - `internal/auditjournal`: best-effort asynchronous journal client and bounded queue.
 - `internal/auditcodec`: canonical protobuf mapping and validation shared by journal and BFF.
-- `internal/core/request`, `internal/bff`, `cmd/ioc-proxy-controller`: audit domain, PostgreSQL,
+- `internal/core/request`, `internal/bff`, `cmd/ioc-mediation-core`: audit domain, PostgreSQL,
   internal gRPC append/read and read-only HTTP BFF.
 - `internal/auditmtls`: certificate identity and authorized journal writers.
 
@@ -66,7 +66,7 @@ then `make dev adapter=shadi action=up` (or `adapter=envoy`). The selected adapt
 controller, PostgreSQL and Explorer run in Docker; CF and trusted SHADi hosts remain external.
 Use `action=status|logs|down` to inspect or stop it without deleting volumes, and
 `build=false` to reuse existing images. This is separate from demos and their application stacks.
-For native Go debugging, run `go run ./cmd/ioc-proxy-controller` or
+For native Go debugging, run `go run ./cmd/ioc-mediation-core` or
 `go run ./cmd/ioc-shadi-verifier` from `backend/` with the required environment already exported.
 Go does not load `.env` automatically; native DB addresses must point to reachable host ports,
 not Compose DNS names, and verifier mTLS configuration is still required.

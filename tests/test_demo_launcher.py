@@ -93,7 +93,7 @@ class DemoLauncherTest(unittest.TestCase):
     def test_noa_builds_local_images_with_compose_tags_for_both_adapters(self):
         source = Path(self.directory.name) / "cfn"
         source.mkdir()
-        common = ("ioc-scale-cfn-svc:demo", "ioc-enforcement-proxy-controller:dev",
+        common = ("ioc-scale-cfn-svc:demo", "ioc-mediation-core:dev",
                   "ioc-enforcement-proxy-ui:dev", "ioc-scale-cf-deployment-demo-bootstrap",
                   "ioc-scale-cf-deployment-demo-fake-ce")
         for adapter, tags in (("envoy", ("ioc-demo-envoy-setup:dev", "ioc-financial-sidecar:dev", "ioc-financial-traceparent:dev")),

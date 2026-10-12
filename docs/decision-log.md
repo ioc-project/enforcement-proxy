@@ -37,7 +37,7 @@ This is local exported work state, not live remote state or runtime verification
 | [0026 — The AgentBridge has two mediation modes: the relay ships in December, the Hosted AgentBridge comes after](decisions/0026-the-agentbridge-has-two-mediation-modes.md) | Accepted |
 | [0027 — The AgentBridge runs natively in Rust](decisions/0027-the-agentbridge-runs-natively-in-rust.md) | Superseded |
 | [0028 — Rust is the data-plane language; Go is the control plane and the BFF](decisions/0028-rust-is-the-data-plane-language.md) | Superseded |
-| [0029 — The audit journal is an RPC to `ioc-proxy-controller`, not a shared database](decisions/0029-the-audit-journal-is-an-rpc-not-a-shared-database.md) | Accepted |
+| [0029 — The audit journal is an RPC to `ioc-mediation-core`, not a shared database](decisions/0029-the-audit-journal-is-an-rpc-not-a-shared-database.md) | Accepted |
 | [0030 — Go is the data-plane language; Rust is an Envoy-hosted extension](decisions/0030-go-is-the-data-plane-language-rust-is-an-envoy-extension.md) | Accepted |
 | [0031 — SLIM addressing travels as registered `extra` keys, not as typed fields](decisions/0031-slim-addressing-travels-as-registered-extra-keys.md) | Accepted |
 | [0032 — The reference demo is a purpose-built SLIM MAS mediated by the AgentBridge relay](decisions/0032-the-reference-demo-is-a-purpose-built-slim-mas.md) | Accepted |

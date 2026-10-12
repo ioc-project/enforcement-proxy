@@ -57,7 +57,7 @@ spec:
             - {name: MAX_MEDIATED_BODY_BYTES, value: {{ .Values.proxy.maxBodyBytes | quote }}}
             - {name: AUDIT_CAPTURE_MAX_BYTES, value: {{ .Values.proxy.captureMaxBytes | quote }}}
             - {name: AUDIT_REDACT_PATTERNS, value: {{ .Values.proxy.redactPatterns | quote }}}
-            - {name: AUDIT_JOURNAL_ADDRESS, value: {{ printf "%s-controller:8081" (include "ep.fullname" .) | quote }}}
+            - {name: AUDIT_JOURNAL_ADDRESS, value: {{ printf "%s-mediation-core:8081" (include "ep.fullname" .) | quote }}}
             - {name: AUDIT_JOURNAL_QUEUE_CAPACITY, value: {{ .Values.journal.queueCapacity | quote }}}
             - {name: AUDIT_JOURNAL_RPC_TIMEOUT, value: {{ .Values.journal.rpcTimeout | quote }}}
             - {name: AUDIT_JOURNAL_TLS_CA_FILE, value: /run/journal/ca.crt}

@@ -84,9 +84,9 @@ services:
       interval: 2s
       timeout: 3s
       retries: 15
-  controller:
-    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo}-controller
-    image: ioc-enforcement-proxy-controller:dev
+  mediation-core:
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo}-mediation-core
+    image: ioc-mediation-core:dev
     platform: ${DEMO_PLATFORM}
     environment:
       DB_HOST: postgres
@@ -109,7 +109,7 @@ services:
       PUBLIC_API_BASE_URL: http://127.0.0.1:18082
     ports: ["18091:80"]
     depends_on:
-      controller:
+      mediation-core:
         condition: service_started
     healthcheck:
       test: [CMD, wget, -q, --spider, http://127.0.0.1/]

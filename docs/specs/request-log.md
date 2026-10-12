@@ -8,7 +8,7 @@ The HTTP BFF returns `Access-Control-Allow-Origin: *` for browser-based explorer
 answers `OPTIONS` preflight with `GET, OPTIONS`; it does not support browser credentials or writes.
 
 The separate [metrics service](../../backend/api/spec/proto/ioc/proxy/v1/metrics_service.proto)
-exposes `GET /v1/metrics` from the same controller BFF. Its 24-hour and 7-day windows aggregate
+exposes `GET /v1/metrics` from the same mediation core BFF. Its 24-hour and 7-day windows aggregate
 persisted records by applied outcome, returned disposition, upstream invocation and protocol, with
 hourly or daily volume buckets. These are observed evidence counts, not a measure of all traffic
 or journal health; journal drop/failure/queue counters remain runtime metrics on the writers.
@@ -96,7 +96,7 @@ Example semantic records (abbreviated domain values, not literal protobuf JSON):
 {"returned_disposition":"unspecified","applied_outcome":"degraded","upstream_invocation":"not_called","degradation_reason":"posture=fail_closed trigger=cf_unreachable"}
 ```
 
-Read records through `GET /v1/audit-records` on the controller BFF; gRPC also provides reads and
+Read records through `GET /v1/audit-records` on the mediation core BFF; gRPC also provides reads and
 append. Journal writers use workload-certificate mTLS plus URI-SAN authorization by default.
 The paired plaintext flags are explicit local-development exceptions. These controls authenticate
 and authorize writers; they do not make an authorized writer's assertions independently true.
@@ -123,7 +123,7 @@ both gRPC and the HTTP gateway, including filter discovery and the legacy unfilt
 ### Audit Flows explorer
 
 `AuditFlowService` (`audit_flow_service.proto`) is a read-only explorer of controller-local
-audit records grouped by the exact, nonblank `trace_id`. The UI calls the controller BFF
+audit records grouped by the exact, nonblank `trace_id`. The UI calls the mediation core BFF
 directly; it does not contact OXP or produce distributed tracing data.
 
 - `GET /v1/audit-flows`: summaries, ordered by first recorded time descending, then ID

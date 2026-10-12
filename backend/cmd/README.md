@@ -2,7 +2,7 @@
 
 | Implemented entry point | Role |
 |---|---|
-| `ioc-proxy-controller` | PostgreSQL schema owner, gRPC audit append/read, read-only HTTP gateway |
+| `ioc-mediation-core` | PostgreSQL schema owner, gRPC audit append/read, read-only HTTP gateway |
 | `ioc-shadi-verifier` | Private mTLS sender authorization and observations; shared CF core and journal |
 | `ioc-sidecar-core` | Envoy Go shared library; configured HTTP mediation, CF submission, final journal evidence |
 

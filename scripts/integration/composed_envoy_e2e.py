@@ -59,7 +59,7 @@ def main():
     for name in ("evidence.json", "records.json", "envoy-stats.json"):
         (output / name).unlink(missing_ok=True)
     images = {
-        "controller": os.environ.get("COMPOSED_CONTROLLER_IMAGE", "ioc-composed-controller:integration"),
+        "mediation-core": os.environ.get("COMPOSED_MEDIATION_CORE_IMAGE", "ioc-composed-mediation-core:integration"),
         "sidecar": os.environ.get("COMPOSED_SIDECAR_IMAGE", "ioc-composed-sidecar:integration"),
         "wasm": os.environ.get("COMPOSED_WASM_IMAGE", "ioc-composed-wasm:integration"),
         "fixture": os.environ.get("COMPOSED_FIXTURE_IMAGE", "ioc-composed-fixture:integration"),
@@ -69,7 +69,7 @@ def main():
         if not os.environ.get("GITHUB_TOKEN"):
             raise RuntimeError("GITHUB_TOKEN is required to build the pinned private CF dependency")
         dockerfiles = {
-            "controller": "deployments/docker/Dockerfile.enforcement-proxy-runtime-controller",
+            "mediation-core": "deployments/docker/Dockerfile.ioc-mediation-core",
             "sidecar": "deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar",
             "wasm": "deployments/docker/Dockerfile.traceparent-wasm",
             "fixture": "scripts/integration/Dockerfile.fixture",
@@ -122,7 +122,7 @@ def main():
             postgres = run("postgres", images["postgres"], "-e", f"POSTGRES_PASSWORD={postgres_password}",
                            "-e", "POSTGRES_DB=ioc_enforcement_proxy", "--tmpfs", "/var/lib/postgresql/data")
             wait_until(lambda: docker("exec", postgres, "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "ioc_enforcement_proxy"), "Postgres")
-            controller = run("controller", images["controller"], "-e", "DB_HOST=postgres", "-e", "DB_PORT=5432",
+            controller = run("mediation-core", images["mediation-core"], "-e", "DB_HOST=postgres", "-e", "DB_PORT=5432",
                              "-e", "DB_USERNAME=postgres", "-e", f"DB_PASSWORD={postgres_password}",
                              "-e", "DB_NAME=ioc_enforcement_proxy", "-e", "BFF_GRPC_ALLOW_INSECURE_LOCAL=true",
                              "-p", "127.0.0.1::8082")
@@ -134,7 +134,7 @@ def main():
             env = {
                 "CF_ENFORCEMENT_ADDRESS": "fixture:50051", "CF_ENFORCEMENT_ALLOW_PLAINTEXT": "true",
                 "CF_ENFORCEMENT_TIMEOUT": "2s", "ENFORCEMENT_FAILURE_POSTURE": "fail_closed",
-                "AUDIT_JOURNAL_ADDRESS": "controller:8081", "AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL": "true",
+                "AUDIT_JOURNAL_ADDRESS": "mediation-core:8081", "AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL": "true",
                 "AUDIT_JOURNAL_QUEUE_CAPACITY": "256", "AUDIT_JOURNAL_RPC_TIMEOUT": "2s",
                 "MAX_MEDIATED_BODY_BYTES": "1024", "AUDIT_CAPTURE_MAX_BYTES": "1024", "AUDIT_REDACT_PATTERNS": "[]",
             }

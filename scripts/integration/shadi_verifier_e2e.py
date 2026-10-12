@@ -30,14 +30,14 @@ def main():
         "host": "ioc-demo-shadi-host:dev",
         "verifier": "ioc-enforcement-shadi-verifier:dev",
         "fixture": "ioc-composed-fixture:integration",
-        "controller": "ioc-composed-controller:integration",
+        "mediation-core": "ioc-composed-mediation-core:integration",
     }
     # Always build the current source; do not silently test stale image tags.
     for key, file in [
         ("host", "demos/shared/shadi-host/Dockerfile"),
         ("verifier", "deployments/docker/Dockerfile.ioc-shadi-verifier"),
         ("fixture", "scripts/integration/Dockerfile.fixture"),
-        ("controller", "deployments/docker/Dockerfile.enforcement-proxy-runtime-controller"),
+        ("mediation-core", "deployments/docker/Dockerfile.ioc-mediation-core"),
     ]:
         docker("build", "--secret", "id=github_token,env=GITHUB_TOKEN", "-f", str(ROOT / file), "-t", images[key], str(ROOT), capture=False)
     # Exercise the actual Linux root/nonroot cleanup boundary, including failed setup.
@@ -71,7 +71,7 @@ def main():
             password = secrets.token_hex(24)
             db = run("postgres", "postgres:17-alpine", "-e", "POSTGRES_DB=ioc_enforcement_proxy", "-e", f"POSTGRES_PASSWORD={password}", "--tmpfs", "/var/lib/postgresql/data")
             wait_until(lambda: docker("exec", db, "pg_isready", "-h", "127.0.0.1", "-U", "postgres"), "Postgres")
-            controller = run("controller", images["controller"], "-e", "DB_HOST=postgres", "-e", "DB_PORT=5432", "-e", "DB_USERNAME=postgres", "-e", f"DB_PASSWORD={password}",
+            controller = run("mediation-core", images["mediation-core"], "-e", "DB_HOST=postgres", "-e", "DB_PORT=5432", "-e", "DB_USERNAME=postgres", "-e", f"DB_PASSWORD={password}",
                              "-e", "DB_NAME=ioc_enforcement_proxy", "-e", "BFF_GRPC_ALLOW_INSECURE_LOCAL=true", "-p", "127.0.0.1::8082")
             audit = "http://" + docker("port", controller, "8082/tcp") + "/v1/audit-records"
             wait_until(lambda: http_ready(audit), "journal")
@@ -82,7 +82,7 @@ def main():
                 "-e", "SHADI_VERIFIER_CONFIG=/credentials/config.json", "-e", "SHADI_VERIFIER_TLS_CA_FILE=/credentials/ca.crt",
                 "-e", "SHADI_VERIFIER_TLS_CERT_FILE=/credentials/client.crt", "-e", "SHADI_VERIFIER_TLS_KEY_FILE=/credentials/client.key",
                 "-e", "CF_ENFORCEMENT_ADDRESS=fixture:50051", "-e", "CF_ENFORCEMENT_ALLOW_PLAINTEXT=true",
-                "-e", "AUDIT_JOURNAL_ADDRESS=controller:8081", "-e", "AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL=true",
+                "-e", "AUDIT_JOURNAL_ADDRESS=mediation-core:8081", "-e", "AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL=true",
                 "-e", "MAX_MEDIATED_BODY_BYTES=65536", "-e", "AUDIT_CAPTURE_MAX_BYTES=4096",
                 "-e", "AUDIT_REDACT_PATTERNS=[]", "-e", "ENFORCEMENT_FAILURE_POSTURE=fail_closed")
             for name in hosts[1:]:

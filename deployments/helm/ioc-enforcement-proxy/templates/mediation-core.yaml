@@ -1,7 +1,7 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ include "ep.fullname" . }}-controller
+  name: {{ include "ep.fullname" . }}-mediation-core
   labels:
     {{- include "ep.labels" . | nindent 4 }}
 spec:
@@ -9,12 +9,12 @@ spec:
   selector:
     matchLabels:
       {{- include "ep.selector" . | nindent 6 }}
-      app.kubernetes.io/component: controller
+      app.kubernetes.io/component: mediation-core
   template:
     metadata:
       labels:
         {{- include "ep.selector" . | nindent 8 }}
-        app.kubernetes.io/component: controller
+        app.kubernetes.io/component: mediation-core
       annotations: {sidecar.istio.io/inject: "false"}
     spec:
       automountServiceAccountToken: false
@@ -36,9 +36,9 @@ spec:
             requests: {cpu: 5m, memory: 8Mi}
             limits: {cpu: 50m, memory: 32Mi}
       containers:
-        - name: controller
-          image: {{ include "ep.image" .Values.images.controller | quote }}
-          imagePullPolicy: {{ .Values.images.controller.pullPolicy }}
+        - name: mediation-core
+          image: {{ include "ep.image" .Values.images.mediationCore | quote }}
+          imagePullPolicy: {{ .Values.images.mediationCore.pullPolicy }}
           securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
           env:
             - {name: DB_HOST, value: {{ printf "%s-postgres" (include "ep.fullname" .) | quote }}}
@@ -57,7 +57,7 @@ spec:
           livenessProbe:
             tcpSocket: {port: 8081}
             initialDelaySeconds: 30
-          resources: {{ toYaml .Values.controller.resources | nindent 12 }}
+          resources: {{ toYaml .Values.mediationCore.resources | nindent 12 }}
           volumeMounts: [{name: journal, mountPath: /run/journal, readOnly: true}]
       volumes:
         - name: journal

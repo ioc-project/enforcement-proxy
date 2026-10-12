@@ -1,7 +1,7 @@
 # backend/api/
 
 Proxy-owned `ioc.proxy.v1` audit schema and generated Go/gRPC/grpc-gateway stubs.
-`ioc-proxy-controller` registers AuditService for internal append/read; HTTP is read-only.
+`ioc-mediation-core` registers AuditService for internal append/read; HTTP is read-only.
 The proto also contains an unregistered EnforcementService placeholder, not the CF server.
 
 - `spec/`: audit proto and Buf configuration. This repository owns its schema/migrations.

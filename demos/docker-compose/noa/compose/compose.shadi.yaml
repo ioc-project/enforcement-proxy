@@ -62,7 +62,7 @@ services:
     platform: !reset null
   postgres:
     platform: !reset null
-  controller:
+  mediation-core:
     platform: !reset null
   enforcement-explorer-ui:
     platform: !reset null
@@ -73,7 +73,7 @@ services:
       CF_ENFORCEMENT_TIMEOUT: ${CF_ENFORCEMENT_TIMEOUT:-2s}
       # Paired local CF and controller listeners use explicit plaintext transport.
       CF_ENFORCEMENT_ALLOW_PLAINTEXT: "true"
-      AUDIT_JOURNAL_ADDRESS: ${AUDIT_JOURNAL_ADDRESS:-controller:8081}
+      AUDIT_JOURNAL_ADDRESS: ${AUDIT_JOURNAL_ADDRESS:-mediation-core:8081}
       AUDIT_JOURNAL_QUEUE_CAPACITY: ${AUDIT_JOURNAL_QUEUE_CAPACITY:-256}
       AUDIT_JOURNAL_RPC_TIMEOUT: ${AUDIT_JOURNAL_RPC_TIMEOUT:-2s}
       AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL: "true"

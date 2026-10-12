@@ -1,4 +1,4 @@
-# 0029 — The audit journal is an RPC to `ioc-proxy-controller`, not a shared database
+# 0029 — The audit journal is an RPC to `ioc-mediation-core`, not a shared database
 
 **Status:** Accepted — 2026-09-07. **Security boundary implemented 2026-09-11:**
 `AppendAuditRecord` uses mutual TLS workload certificates and controller-side
@@ -13,7 +13,11 @@ argument applies equally to the Go data plane. Extends the proxy's **own** `ioc.
 
 ## Context
 
-`ioc-proxy-controller` already exists. It owns the audit schema, serves `ioc.proxy.v1` over gRPC
+**Naming update — 2026-10-12:** the executable, image and deployment component are
+named `ioc-mediation-core`. This naming change preserves the journal/schema/BFF
+responsibilities and the decision recorded here.
+
+`ioc-mediation-core` already exists. It owns the audit schema, serves `ioc.proxy.v1` over gRPC
 plus an HTTP gateway, runs the migration, and was **read-only at the time this decision was proposed**. The current implementation
 accepts internal gRPC appends; HTTP remains read-only.
 
@@ -39,9 +43,9 @@ conversation, which enlarges `-bpj` for no evidentiary gain: nothing reads the i
 
 ## Decision
 
-**The mediation core journals over gRPC to `ioc-proxy-controller`.** `ioc.proxy.v1` becomes
+**The mediation core journals over gRPC to `ioc-mediation-core`.** `ioc.proxy.v1` becomes
 **write-capable** — an append-only record-write RPC beside the existing read surface — and
-`ioc-proxy-controller` remains the **single owner** of the audit schema and of its migrations. No
+`ioc-mediation-core` remains the **single owner** of the audit schema and of its migrations. No
 mediation adapter, in any language, opens a database connection.
 
 Two properties the RPC must have, because both follow from decisions already taken rather than from
