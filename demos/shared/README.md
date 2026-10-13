@@ -44,7 +44,7 @@ Content evaluation remains pending. Those runs preceded the `ioc-mediation-core`
 service/image rename; the renamed image has build/unit/configuration validation,
 without a subsequent live redeployment. See the
 [current guide](../docker-compose/noa/README.md) and
-[coverage specification](../../docs/specs/noa-envoy-full-coverage.md).
+[qualification and limits](../docker-compose/noa/README.md#qualification-and-limits).
 
 The former NOA ingress branch of the shared qualifier has been removed. The dated
 qualification results below describe historical runs, not verification of the
@@ -55,7 +55,7 @@ new consolidated NOA profile.
 These are historical runs of the retired overlay. For the rebuilt upstream-source
 MAS and 16-route Envoy qualification, use the
 [current NOA guide](../docker-compose/noa/README.md) and
-[coverage specification](../../docs/specs/noa-envoy-full-coverage.md).
+[qualification and limits](../docker-compose/noa/README.md#qualification-and-limits).
 
 Both SHADi and Envoy ran the consolidated NOA MAS against real CF/OXP and the
 configured LLM, with MCP-backed specialists. Controlled delegation and real

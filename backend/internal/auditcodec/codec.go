@@ -25,7 +25,16 @@ func FromProto(r *api.AuditRecord) (req.Record, error) {
 		return req.Record{}, errors.New("recorded_at must be a valid timestamp")
 	}
 	if strings.TrimSpace(r.GetTraceId()) == "" {
-		return req.Record{}, errors.New("trace_id is required")
+		// A request rejected before CF can lack any native context. Keep its
+		// audit UUID without manufacturing a trace that has no OTel span.
+		unreferencedRejection := r.GetTraceId() == "" && r.GetSpanId() == "" && r.GetObservation() == nil &&
+			r.GetReturnedDisposition() == api.DispositionAction_DISPOSITION_ACTION_UNSPECIFIED &&
+			r.GetAppliedOutcome() == api.AppliedOutcome_APPLIED_OUTCOME_DEGRADED &&
+			r.GetUpstreamInvocation() == api.UpstreamInvocationState_UPSTREAM_INVOCATION_STATE_NOT_CALLED &&
+			r.GetDegradationReason() == "local_validation"
+		if !unreferencedRejection {
+			return req.Record{}, errors.New("trace_id is required outside unreferenced local rejection")
+		}
 	}
 	if !knownAction(r.GetReturnedDisposition()) || !knownOutcome(r.GetAppliedOutcome()) || !knownUpstreamState(r.GetUpstreamInvocation()) {
 		return req.Record{}, errors.New("record contains an unknown enum value")

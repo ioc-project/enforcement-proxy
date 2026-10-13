@@ -33,7 +33,7 @@ the deliverable rather than presenter discretion, and a scenario without them is
   Envoy governs 16 A2A/MCP/LLM routes emitted by the MAS through one internal outbound
   listener. SHADi retains its ingress/A2A adapter; MCP/LLM remain direct and full
   rebuilt-profile qualification is pending. Content evaluation is pending. See
-  [current requirements and evidence](../specs/noa-envoy-full-coverage.md).
+  [current requirements and evidence](../../demos/docker-compose/noa/README.md).
 
 The default governed A2A paths use direct trusted SHADi hosts and sender authorization;
 Financial's Envoy option uses authenticated HTTP routes. Both share the journal/BFF.

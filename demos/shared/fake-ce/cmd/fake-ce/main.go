@@ -147,6 +147,10 @@ func newHandler() http.Handler {
 
 func newHandlerWithRegistration(registered *atomic.Bool, decisions *decisionRegistry) http.Handler {
 	mux := http.NewServeMux()
+	events := newEventInbox()
+	mux.Handle("POST /demo/events", events)
+	mux.Handle("GET /demo/events", events)
+	mux.HandleFunc("POST /demo/events/correlate", events.correlate)
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	mux.HandleFunc("GET /registration", func(w http.ResponseWriter, _ *http.Request) {
 		if registered == nil || registered.Load() {

@@ -48,6 +48,8 @@ type Route struct {
 	SourceURISAN       string `json:"source_uri_san"`
 	UpstreamCluster    string `json:"upstream_cluster"`
 	AllowInsecureLocal bool   `json:"allow_insecure_local"`
+	// Empty retains legacy HTTP generation. Explicit modes require native context.
+	ActivityContext string `json:"activity_context,omitempty"`
 }
 
 // PeerInfo comes from Envoy stream/TLS state, never from HTTP headers.
@@ -129,6 +131,19 @@ func ReadRouteTable(path, direction string) (RouteTable, error) {
 func (c RouteTable) validate() error {
 	seen := make(map[string]struct{}, len(c.Routes))
 	for _, route := range c.Routes {
+		switch route.ActivityContext {
+		case "", "http":
+		case "a2a_observe":
+			if route.Protocol != "a2a" {
+				return fmt.Errorf("sidecar config: a2a_observe requires an A2A route")
+			}
+		case "mcp_observe":
+			if route.Protocol != "mcp" {
+				return fmt.Errorf("sidecar config: mcp_observe requires an MCP route")
+			}
+		default:
+			return fmt.Errorf("sidecar config: unknown activity_context")
+		}
 		if route.Path == "" || !strings.HasPrefix(route.Path, "/") {
 			return fmt.Errorf("sidecar config: route path must be absolute")
 		}

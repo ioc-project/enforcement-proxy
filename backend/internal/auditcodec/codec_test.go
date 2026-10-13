@@ -71,3 +71,24 @@ func TestActivityReferenceRoundTripAndLegacyRecord(t *testing.T) {
 		}
 	}
 }
+
+func TestUnreferencedLocalRejectionCanBeAuditedWithoutSyntheticTrace(t *testing.T) {
+	record := req.Record{ID: "c013e2dc-68ce-48ce-b85a-a23e91ac7e48", RecordedAt: time.Now(), ReturnedDisposition: req.ActionUnspecified, AppliedOutcome: req.OutcomeDegraded, UpstreamInvocation: req.UpstreamNotCalled, DegradationReason: "local_validation"}
+	got, err := FromProto(ToProto(record))
+	if err != nil || got.TraceID != "" || got.SpanID != "" {
+		t.Fatalf("unreferenced rejection lost: %v", err)
+	}
+	for _, change := range []func(*req.Record){
+		func(r *req.Record) { r.ReturnedDisposition = req.ActionAllow },
+		func(r *req.Record) { r.UpstreamInvocation = req.UpstreamCompleted },
+		func(r *req.Record) { r.DegradationReason = "canceled_before_upstream" },
+		func(r *req.Record) { r.SpanID = "00123456789abcde" },
+		func(r *req.Record) { r.TraceID = " " },
+	} {
+		invalid := record
+		change(&invalid)
+		if _, err := FromProto(ToProto(invalid)); err == nil {
+			t.Fatal("missing trace accepted outside strict local rejection")
+		}
+	}
+}

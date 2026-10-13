@@ -147,7 +147,7 @@ destination evidence and zero journal loss/failure/pending delivery.
 Those runs preceded the `ioc-mediation-core` service/image rename in `427e799`.
 The renamed image has build/unit/configuration validation; live redeployment
 remains unqualified. Content evaluation remains pending. Envoy and the UI publish no OXP evidence.
-See [current coverage and qualification](specs/noa-envoy-full-coverage.md).
+See [current coverage and qualification](../demos/docker-compose/noa/README.md).
 
 See [sender contract](specs/shadi-verifier.md) and
 [ADR 0041](decisions/0041-shadi-sender-verifier-replaces-slim-relay.md).

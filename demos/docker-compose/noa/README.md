@@ -89,6 +89,21 @@ pre-call proposal publisher. CASA owns mapping to its lifecycle vocabulary.
 
 ## Qualification and limits
 
+The NOA integration PoC uses the supplied
+PDF as its guide, with Fake CE as the sole CE for this demo. CASA and Security
+Detection are excluded. Native callbacks, exact payload/CF/OXP references and
+local Cognition Store write/read have been demonstrated. **Content-based BLOCK
+is required and remains unqualified**, so the PoC is not yet accepted.
+
+A2A routes set `activity_context: a2a_observe`; the Go filter extracts
+`message.metadata.observe.traceparent` from the complete JSON body. Missing or
+invalid metadata fails closed without header fallback. Wasm remains before Go;
+request/header bytes stay unchanged. MCP tool calls use `params._meta.traceparent`;
+control messages may use an existing HTTP carrier. NOA Wasm uses preserve mode,
+and explicit route modes never manufacture a trace context. `verification/poc.py` records native
+callback and reference evidence against the isolated PoC services, including
+an explicit false content-BLOCK result when the binding is unavailable.
+
 `action=verify` first runs UI -> moderator -> three specialists -> MCP/LLM
 against the real destinations. It then exercises the deployed Envoy image,
 Go/Wasm filters, certificates and route tables with an isolated test-only recorder.
@@ -96,12 +111,21 @@ ALLOW executes once with unchanged bytes; BLOCK and CF outage execute zero times
 The driver correlates exact final audits, checks zero journal loss/failure/pending
 delivery, restores CF and removes its test containers/network.
 
-The latest source-topology qualification on 2026-10-12 passed with 230 native
+The earlier source-topology qualification on 2026-10-12 passed with 230 native
 Observe spans and 48 controlled cases across 16 MAS routes. See
-[current evidence](../../../docs/specs/noa-envoy-full-coverage.md#runtime-qualification).
+the recorded qualification history in Beads tzm9.
 Those runs preceded the shared service/image rename in commit `427e799`.
-The renamed executable/image passed build and unit/configuration tests; a
-redeployment using the renamed services has not been qualified.
+The renamed executable/image was subsequently rebuilt and qualified through
+`make demo name=noa adapter=envoy infra=docker action=verify build=false`
+on 2026-10-13, with a fresh local stack.
+
+The corrected PoC stack now runs upstream main `ecfa422` with Observe `1.0.51`.
+It passed the native flow, 60 controlled cases and five invalid-context audit
+cases. Two concurrent native calls remained held for twenty seconds without
+reaching the destination, but their linking parent/content evidence was absent
+before release. The latest fresh-stack run passed the native flow and 60
+controlled cases. Content BLOCK and same-trace content isolation remain
+unqualified; Beads tzm9 and z2uh retain the acceptance blockers.
 
 The current result proves deterministic transport/disposition enforcement.
 Content evaluation, CASA qualification, universal containment, opaque HTTPS

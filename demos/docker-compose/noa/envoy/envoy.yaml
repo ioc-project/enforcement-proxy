@@ -120,6 +120,9 @@ static_resources:
                       config:
                         name: ioc.traceparent
                         root_id: ioc_traceparent
+                        configuration:
+                          "@type": type.googleapis.com/google.protobuf.StringValue
+                          value: preserve
                         vm_config:
                           vm_id: ioc_traceparent_vm
                           runtime: envoy.wasm.runtime.v8

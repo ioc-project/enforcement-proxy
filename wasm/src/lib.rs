@@ -10,18 +10,24 @@ const INJECTED_COUNTER: &str = "ioc_traceparent.injected";
 proxy_wasm::main! {{
     proxy_wasm::set_log_level(proxy_wasm::types::LogLevel::Info);
     proxy_wasm::set_root_context(|_| -> Box<dyn RootContext> {
-        Box::new(TraceparentRoot { injected_metric: None })
+        Box::new(TraceparentRoot { injected_metric: None, inject_missing: true })
     });
 }}
 
 struct TraceparentRoot {
     injected_metric: Option<u32>,
+    inject_missing: bool,
 }
 
 impl Context for TraceparentRoot {}
 
 impl RootContext for TraceparentRoot {
     fn on_configure(&mut self, _: usize) -> bool {
+        let config = self.get_plugin_configuration().unwrap_or_default();
+        self.inject_missing = match injection_enabled(&config) {
+            Ok(enabled) => enabled,
+            Err(_) => return false,
+        };
         self.injected_metric = define_metric(MetricType::Counter, INJECTED_COUNTER).ok();
         true
     }
@@ -31,19 +37,23 @@ impl RootContext for TraceparentRoot {
     }
 
     fn create_http_context(&self, context_id: u32) -> Option<Box<dyn HttpContext>> {
-        Some(Box::new(TraceparentFilter { context_id, injected_metric: self.injected_metric }))
+        Some(Box::new(TraceparentFilter { context_id, injected_metric: self.injected_metric, inject_missing: self.inject_missing }))
     }
 }
 
 struct TraceparentFilter {
     context_id: u32,
     injected_metric: Option<u32>,
+    inject_missing: bool,
 }
 
 impl Context for TraceparentFilter {}
 
 impl HttpContext for TraceparentFilter {
     fn on_http_request_headers(&mut self, _: usize, _: bool) -> Action {
+        if !self.inject_missing {
+            return Action::Continue;
+        }
         if self.get_http_request_header(TRACEPARENT_HEADER).is_none() {
             let traceparent = generate_traceparent(self.get_http_request_header(REQUEST_ID_HEADER));
             if traceparent.is_empty() {
@@ -65,6 +75,16 @@ impl HttpContext for TraceparentFilter {
 
     fn on_log(&mut self) {
         info!("#{} completed", self.context_id);
+    }
+}
+
+// Observe-aware deployments preserve native carriers; legacy deployments can
+// retain injection. StringValue configuration avoids another parsing dependency.
+fn injection_enabled(config: &[u8]) -> Result<bool, &'static str> {
+    match config {
+        b"" | b"inject" => Ok(true),
+        b"preserve" => Ok(false),
+        _ => Err("unknown traceparent mode"),
     }
 }
 
@@ -101,7 +121,15 @@ fn traceparent_from_request_id(request_id: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{generate_traceparent, traceparent_from_request_id};
+    use super::{generate_traceparent, traceparent_from_request_id, injection_enabled};
+
+    #[test]
+    fn preserve_configuration_disables_synthetic_context() {
+        assert_eq!(injection_enabled(b"preserve"), Ok(false));
+        assert_eq!(injection_enabled(b""), Ok(true));
+        assert_eq!(injection_enabled(b"inject"), Ok(true));
+        assert!(injection_enabled(b"unknown").is_err());
+    }
 
     #[test]
     fn derives_a_w3c_traceparent_from_envoys_uuid_request_id() {

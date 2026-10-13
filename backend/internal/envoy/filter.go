@@ -111,7 +111,7 @@ func (f *HTTPFilter) DecodeHeaders(headers HeaderMap, endStream bool) Status {
 	}
 	f.mediationCtx, f.cancelMediation = context.WithDeadline(f.mediationCtx, deadline)
 	parent := headers.Get("traceparent")
-	if parent == "" {
+	if parent == "" && f.route.ActivityContext == "" {
 		f.traceID = ensureTraceparent(headers)
 		f.spanID = strings.Split(headers.Get("traceparent"), "-")[2]
 	} else if traceID, valid := validTraceparent(parent); valid {
@@ -213,6 +213,20 @@ func (f *HTTPFilter) completeUpstream() {
 }
 
 func (f *HTTPFilter) mediate() {
+	var referenceErr error
+	if f.route.ActivityContext == "a2a_observe" {
+		var traceID, spanID string
+		traceID, spanID, referenceErr = a2aReference(f.body, f.bodyTruncated)
+		if referenceErr == nil {
+			f.traceID, f.spanID = traceID, spanID
+		}
+	} else if f.route.ActivityContext == "mcp_observe" {
+		var traceID, spanID string
+		traceID, spanID, referenceErr = mcpReference(f.body, f.bodyTruncated, f.traceID, f.spanID)
+		if referenceErr == nil {
+			f.traceID, f.spanID = traceID, spanID
+		}
+	}
 	in := mediation.Input{Metadata: f.metadata, TraceID: f.traceID, SpanID: f.spanID, ContentType: f.contentType, Body: f.body, BodyTruncated: f.bodyTruncated, OriginalBodyBytes: f.bodyBytes}
 	// Serialize access to Envoy-owned state with teardown, just like terminal
 	// callbacks. Do not hold this lock while waiting for CF.
@@ -228,7 +242,9 @@ func (f *HTTPFilter) mediate() {
 	f.callbackMu.Unlock()
 	var decision mediation.Decision
 	var err error
-	if f.deadlineError != nil {
+	if referenceErr != nil {
+		decision, err = f.cfg.Mediation.Reject(in, referenceErr)
+	} else if f.deadlineError != nil {
 		decision, err = f.cfg.Mediation.Reject(in, f.deadlineError)
 	} else if f.mediationCtx.Err() != nil {
 		decision, err = f.cfg.Mediation.Reject(in, f.mediationCtx.Err())

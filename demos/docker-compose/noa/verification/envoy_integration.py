@@ -20,9 +20,11 @@ import uuid
 ROOT = Path(__file__).resolve().parents[4]
 DEMO = ROOT / "demos/docker-compose/noa"
 AUDIT = os.getenv("DEMO_AUDIT_BASE_URL", "http://127.0.0.1:18082")
-ENVOY = "ioc-scale-demo-noa-envoy"
-CFN = "ioc-scale-cfn-svc"
-CE = "ioc-scale-demo-noa-fake-ce"
+ENVOY = os.getenv("NOA_ENVOY_CONTAINER", "ioc-scale-demo-noa-envoy")
+CFN = os.getenv("NOA_CFN_CONTAINER", "ioc-scale-cfn-svc")
+CE = os.getenv("NOA_CE_CONTAINER", "ioc-scale-demo-noa-fake-ce")
+MAS = os.getenv("NOA_MAS_CONTAINER", "ioc-scale-demo-noa-api")
+PROBE_IMAGE = os.getenv("NOA_PROBE_IMAGE", "ioc-noa-mas:dev")
 SPECIALISTS = ("schedule_agent", "itinerary_agent", "concierge_agent")
 
 
@@ -54,12 +56,14 @@ def validate_beat(case, record, observations, *, beat):
     form = record["submittedForm"]
     assert not form.get("truncated") and not form.get("redacted"), "Incomplete synthetic audit body"
     assert base64.b64decode(form["body"]) == case["body"].encode(), "Audit captured different bytes"
-    matching = [row for row in observations if row["traceparent"] == case["traceparent"]]
-    if beat == "allow":
+    matching = [row for row in observations if row.get("activity_traceparent", row["traceparent"]) == case["traceparent"]]
+    if beat in ("allow", "native_context_only"):
         assert len(matching) == 1 and matching[0]["body"] == case["body"], "Allow did not execute exactly once with unchanged bytes"
         assert record["returnedDisposition"] == "DISPOSITION_ACTION_ALLOW"
         assert record["appliedOutcome"] == "APPLIED_OUTCOME_ALLOWED"
         assert record["upstreamInvocation"] == "UPSTREAM_INVOCATION_STATE_COMPLETED"
+        if beat == "native_context_only":
+            assert matching[0]["traceparent"] == "", "Proxy manufactured a missing HTTP carrier"
     else:
         assert not matching, "Denied request reached independent upstream"
         assert record["upstreamInvocation"] == "UPSTREAM_INVOCATION_STATE_NOT_CALLED"
@@ -107,7 +111,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200); self.end_headers(); self.wfile.write(body)
     def do_POST(self):
         body = self.rfile.read(int(self.headers.get("content-length", "0"))).decode()
-        with lock: rows.append({"path": self.path, "body": body, "traceparent": self.headers.get("traceparent", "")})
+        payload = json.loads(body)
+        parent = payload.get("message", {}).get("metadata", {}).get("observe", {}).get("traceparent") or payload.get("params", {}).get("_meta", {}).get("traceparent") or self.headers.get("traceparent", "")
+        with lock: rows.append({"path": self.path, "body": body, "traceparent": self.headers.get("traceparent", ""), "activity_traceparent": parent})
         self.send_response(200); self.send_header("content-type", "application/json"); self.end_headers()
         self.wfile.write(b'{"recorded":true}')
 ThreadingHTTPServer(("0.0.0.0", 8080), Handler).serve_forever()
@@ -121,8 +127,11 @@ for item in items:
     tls = ssl.create_default_context(cafile=root + "/ca.crt")
     tls.load_cert_chain(root + "/client.crt", root + "/client.key")
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=tls))
+    headers = {"content-type":"application/json"}
+    if not item.get("omit_http_traceparent"):
+        headers["traceparent"] = item["traceparent"]
     request = urllib.request.Request("https://envoy:" + str(item["port"]) + item["path"],
-        data=item["body"].encode(), headers={"content-type":"application/json", "traceparent":item["traceparent"]})
+        data=item["body"].encode(), headers=headers)
     try:
         with opener.open(request, timeout=15) as response: status = response.status
     except urllib.error.HTTPError as error: status = error.code
@@ -187,8 +196,10 @@ def cases(beat):
         # These are transport probes, not valid application tool/LLM invocations.
         result.append(dict(identity=identity, destination=destination, protocol=protocol,
                            path=path, port=port, traceparent=reference,
-                           body=json.dumps({"synthetic_integration_probe": reference})))
+                           body=json.dumps({"message": {"metadata": {"observe": {"traceparent": reference}}, "parts": [{"text": "synthetic transport probe"}]}} if protocol == "a2a" else {"jsonrpc": "2.0", "id": 1, "method": "tools/call" if "/mcp-call/" in path else "initialize", "params": {"name": "synthetic", "_meta": {"traceparent": reference}}} if protocol == "mcp" else {"synthetic_integration_probe": reference})))
     assert len(result) == 16
+    if beat == "native_context_only":
+        result = [dict(item, omit_http_traceparent=True) for item in result if item["protocol"] in ("a2a", "mcp")]
     return result
 
 
@@ -217,8 +228,8 @@ def main():
     ce_env = dict(value.split("=", 1) for value in inspect(CE)["Config"]["Env"])
     assert not ce_env.get("OXP_API_URL"), "NOA Fake CE is not in approved deterministic mode"
     assert inspect(CFN)["State"]["Running"], "CFN must start healthy"
-    evidence["images"] = {name: inspect(name)["Image"] for name in (ENVOY, CE, "ioc-scale-demo-noa-api")}
-    credentials = DEMO / ".local/envoy-credentials"
+    evidence["images"] = {name: inspect(name)["Image"] for name in (ENVOY, CE, MAS)}
+    credentials = Path(os.getenv("NOA_ENVOY_CREDENTIALS", str(DEMO / ".local/envoy-credentials")))
     try:
         config = json.loads(docker("run", "--rm", "--network", "none", "-v", f"{credentials / 'envoy'}:/config:ro",
             "--entrypoint", "python", "ioc-demo-envoy-setup:dev", "-c",
@@ -226,10 +237,12 @@ def main():
         controlled = recording_config(config)
         (out / "envoy.json").write_text(json.dumps(controlled))
         evidence["configuration"] = "Production listeners/routes/filter chain and sidecar tables; only upstream endpoints replaced"
-        default_net = next(name for name in deployed["NetworkSettings"]["Networks"] if name.endswith("_default"))
+        default_net = os.getenv("NOA_RUNTIME_NETWORK") or next(
+            name for name in deployed["NetworkSettings"]["Networks"]
+            if name.endswith(("_default", "-default")))
         docker("network", "create", network); created.append(("network", network))
         docker("run", "-d", "--name", recorder, "--network", network, "--network-alias", "recorder",
-               "--entrypoint", "/app/bin/python", "ioc-noa-mas:dev", "-c", RECORDER)
+               "--entrypoint", "/app/bin/python", PROBE_IMAGE, "-c", RECORDER)
         created.append(("container", recorder))
         command = ["create", "--name", proxy, "--network", default_net]
         for mount in deployed["Mounts"]:
@@ -246,7 +259,7 @@ def main():
         def admin():
             code = "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:9901/stats?format=json',timeout=2).read().decode())"
             return json.loads(docker("run", "--rm", "--network", "container:" + proxy,
-                "--entrypoint", "/app/bin/python", "ioc-noa-mas:dev", "-c", code))
+                "--entrypoint", "/app/bin/python", PROBE_IMAGE, "-c", code))
         wait_ready(lambda: admin(), "controlled Envoy")
         # STRICT_DNS resolves test destinations asynchronously; readiness alone is not enough.
         wait_ready(lambda: any(row.get("name", "").endswith("noa-llm.membership_total") and row["value"] == 1
@@ -254,23 +267,23 @@ def main():
         def observations():
             code = "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8080/observations').read().decode())"
             return json.loads(docker("exec", recorder, "/app/bin/python", "-c", code))
-        for beat in ("allow", "block", "outage"):
+        for beat in ("allow", "native_context_only", "block", "outage"):
             if beat == "outage":
                 stopped_cfn = True
                 docker("stop", CFN)
             items = cases(beat)
             results = json.loads(docker("run", "--rm", "--network", network, "--user", "0:0",
                 "-v", f"{credentials}:/credentials:ro", "--entrypoint", "/app/bin/python",
-                "ioc-noa-mas:dev", "-c", PROBE, json.dumps(items)))
+                PROBE_IMAGE, "-c", PROBE, json.dumps(items)))
             observed = observations()
             for result in results:
-                assert result["status"] == (200 if beat == "allow" else 403), result
+                assert result["status"] == (200 if beat in ("allow", "native_context_only") else 403), result
                 record = read_record(result)
                 validate_beat(result, record, observed, beat=beat)
                 evidence["cases"].append(dict(beat=beat, request=result, audit=record))
-            print(f"PASS {beat}: all 16 MAS routes, exact audits, independent upstream observations", flush=True)
+            print(f"PASS {beat}: {len(items)} MAS routes, exact audits, independent upstream observations", flush=True)
         evidence["upstream_observations"] = observations()
-        assert len(evidence["upstream_observations"]) == 16, "Unexpected uncorrelated upstream invocation"
+        assert len(evidence["upstream_observations"]) == 28, "Unexpected uncorrelated upstream invocation"
         evidence["journal_metrics"] = validate_journal_metrics(admin()["stats"])
         evidence["passed"] = True
     except Exception as error:

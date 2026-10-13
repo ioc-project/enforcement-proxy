@@ -61,7 +61,7 @@ routes. These are alternative paths, not filters stacked on the same request.
 The NOA Envoy profile repoints upstream MAS A2A/MCP/LLM clients to one internal
 mTLS listener on `8444`, with 16 `mediation.outbound` routes. The UI calls the MAS
 directly. No ingress listener or host MAS API port belongs to that profile.
-See [NOA coverage and qualification](noa-envoy-full-coverage.md).
+See [NOA coverage and qualification](../../demos/docker-compose/noa/README.md).
 
 See [architecture](../architecture.md#how-the-proxy-gets-in-path). Production Kubernetes injection
 is not implemented by the local Compose example. A deployment-only adoption claim requires a test

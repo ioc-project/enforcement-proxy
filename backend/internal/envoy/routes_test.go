@@ -155,3 +155,18 @@ func writeSidecarSpec(t *testing.T, content string) string {
 	}
 	return path
 }
+
+func TestActivityContextModesAreBoundToTheirProtocol(t *testing.T) {
+	for _, tc := range []struct {
+		mode, protocol string
+		valid          bool
+	}{
+		{"a2a_observe", "a2a", true}, {"mcp_observe", "mcp", true}, {"http", "llm", true},
+		{"mcp_observe", "a2a", false}, {"a2a_observe", "mcp", false}, {"typo", "http", false},
+	} {
+		route := Route{Path: "/call", MASID: "mas", SourceAgentID: "source", DestinationAgentID: "dest", Protocol: tc.protocol, ItemKind: "tool_call", OperatingModel: "white-box", SourceURISAN: "spiffe://test/source", UpstreamCluster: "upstream", ActivityContext: tc.mode}
+		if err := (RouteTable{Routes: []Route{route}}).validate(); (err == nil) != tc.valid {
+			t.Fatalf("mode=%s protocol=%s err=%v", tc.mode, tc.protocol, err)
+		}
+	}
+}

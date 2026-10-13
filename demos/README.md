@@ -56,6 +56,6 @@ adapter; the retired `noa-trip-planner` and `noa-a2a` selectors are rejected.
 Its source is `oxp-sample-apps/noa-trip-planner-a2a`, not the other NOA samples.
 Envoy mediates calls emitted by the MAS; UI-to-MAS is direct. Content evaluation
 remains pending. The latest 16-route qualification and rename/deployment status
-are recorded in the [coverage specification](../docs/specs/noa-envoy-full-coverage.md).
+are recorded in the [NOA qualification guide](docker-compose/noa/README.md#qualification-and-limits).
 OXP builds default to local source with build-only credentials in the CF deployment's
 ignored `.env.build`; see [shared setup](shared/README.md).

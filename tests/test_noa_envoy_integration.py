@@ -38,6 +38,14 @@ class EnvoyIntegrationTest(unittest.TestCase):
         for beat in ("allow", "block", "outage"):
             self.verify.validate_beat(*self.fixture(beat), beat=beat)
 
+    def test_native_context_only_requires_no_generated_http_header(self):
+        case, record, observed = self.fixture("allow")
+        observed[0].update(activity_traceparent=case["traceparent"], traceparent="")
+        self.verify.validate_beat(case, record, observed, beat="native_context_only")
+        observed[0]["traceparent"] = case["traceparent"]
+        with self.assertRaises(AssertionError):
+            self.verify.validate_beat(case, record, observed, beat="native_context_only")
+
     def test_integration_covers_only_mas_calls(self):
         cases = self.verify.cases("allow")
         self.assertEqual(len(cases), 16)

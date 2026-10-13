@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-10-13T09:17:04Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-10-13T10:51:42Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Ready Work
@@ -49,7 +49,6 @@ This is local exported work state, not live remote state or runtime verification
 | `nke` | Align AgentVerifier replacement with main and qualify demos | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `p5r` | Add Envoy flavour to internal NOA A2A demo | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `s36` | Envoy/Kubernetes black-box activity publication | in_progress | P1 | Rafael Silva (rafaelsi) | — |
-| `tzm9` | NOA PoC phases 1 and 2 with Fake CE only | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `hy1` | Consolidate NOA into one A2A MAS demo with SHADi and Envoy flavours | in_progress | P2 | Rafael Silva (rafaelsi) | — |
 
 ## Blocked Work
@@ -63,6 +62,7 @@ This is local exported work state, not live remote state or runtime verification
 | 2my.6 | Set the Enforcement call timeout from CF's aggregate verdict latency (CASA is an input) | Explicit blocked status; inspect issue |
 | 58t.7 | M8 — Two-flavor December prototype and enforcement demo | qmp.2, 58t.5 |
 | qmp.2 | M4 — Apply allow and block on a live L9 interaction | 2my.1 |
+| tzm9 | NOA PoC phases 1 and 2 with Fake CE only | Explicit blocked status; inspect issue |
 | 02j.8 | Hosted AgentBridge mode — mediate in-process inside AGNTCY's agentbridge | 8gt |
 | 4t7 | Decide whether to ask CF for a GetInfo RPC — it does not exist on the shipped Enforcement service | Explicit blocked status; inspect issue |
 | 58t.5 | Demo script & narrative (happy path allowed, misaligned action blocked) | 58t.4, 58t.3, 58t.1 |
