@@ -158,7 +158,7 @@ export function AuditRecordsPage() {
             >
               <Badge
                 variant="outline"
-                className="whitespace-normal break-all border-cyan-500/30 px-2 py-0.5 font-mono text-xs text-cyan-200"
+                className="whitespace-normal break-all border-cyan-500/30 px-2 py-0.5 font-mono text-xs text-cyan-200 lowercase"
               >
                 {source}
               </Badge>
@@ -168,7 +168,7 @@ export function AuditRecordsPage() {
               />
               <Badge
                 variant="outline"
-                className="whitespace-normal break-all border-violet-500/30 px-2 py-0.5 font-mono text-xs text-violet-200"
+                className="whitespace-normal break-all border-violet-500/30 px-2 py-0.5 font-mono text-xs text-violet-200 lowercase"
               >
                 {destination}
               </Badge>
@@ -183,13 +183,13 @@ export function AuditRecordsPage() {
           <div className="flex min-w-[180px] items-center justify-center gap-2">
             <Badge
               variant="outline"
-              className="shrink-0 px-1.5 py-0 font-mono text-[10px]"
+              className="shrink-0 px-1.5 py-0 font-mono text-[10px] lowercase"
               title={row.original.protocol}
             >
               {row.original.protocol || "—"}
             </Badge>
             <span
-              className="min-w-0 truncate font-mono text-xs text-muted-foreground"
+              className="min-w-0 truncate font-mono text-xs text-muted-foreground lowercase"
               title={row.original.route}
             >
               {row.original.route || "—"}

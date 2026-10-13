@@ -62,8 +62,9 @@ type ConnectionEdge = Edge<{
   color: string;
   labelWidth: number;
   labelHeight: number;
-  labelPosition?: { x: number; y: number };
-  points?: Array<{ x: number; y: number }>;
+  curve?: "parallel" | "detour" | "loop";
+  offset?: number;
+  detourY?: number;
 }>;
 const nodeTypes = { agent: Agent };
 const edgeTypes = { connection: Connection };
@@ -130,9 +131,30 @@ function LegendLine({
 function Agent({ data }: NodeProps<AgentNode>) {
   return (
     <div
-      className="relative rounded-2xl border border-cyan-400/25 bg-[linear-gradient(135deg,rgb(8,14,28),rgb(10,16,32))] px-4 py-4 shadow-[0_4px_24px_rgba(0,0,0,0.4)]"
-      style={{ width: data.width, minHeight: data.height }}
+      className={cn(
+        "relative rounded-2xl bg-[linear-gradient(135deg,rgb(8,14,28),rgb(10,16,32))] px-4 py-3.5 transition-[filter,opacity] duration-200",
+        data.blocked > 0 && "ring-1 ring-red-400/50",
+      )}
+      style={{
+        width: data.width,
+        minHeight: data.height,
+        border: `1px solid ${data.unknown ? "rgba(148,163,184,0.38)" : "rgba(167,139,250,0.45)"}`,
+        boxShadow:
+          "0 4px 24px rgba(0,0,0,0.4), 0 0 22px rgba(167,139,250,0.14), inset 0 1px 0 rgba(255,255,255,0.04)",
+      }}
     >
+      <Handle
+        type="target"
+        position={Position.Left}
+        id="left"
+        className="opacity-0"
+      />
+      <Handle
+        type="source"
+        position={Position.Right}
+        id="right"
+        className="opacity-0"
+      />
       <Handle
         type="target"
         position={Position.Top}
@@ -141,22 +163,26 @@ function Agent({ data }: NodeProps<AgentNode>) {
       />
       <Handle
         type="source"
-        position={Position.Bottom}
-        id="bottom"
+        position={Position.Top}
+        id="top-out"
         className="opacity-0"
       />
-      <div className="flex items-center justify-between">
-        <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-cyan-400/25 bg-cyan-400/10">
-          <Bot className="h-4 w-4 text-cyan-300" />
+      <div className="absolute left-4 right-4 top-0 h-px rounded-full bg-[linear-gradient(90deg,transparent,rgba(167,139,250,0.6),transparent)]" />
+      <div className="flex items-center justify-between gap-3">
+        <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-violet-400/45 bg-violet-400/15">
+          <Bot className="h-4 w-4 text-violet-300" strokeWidth={1.6} />
         </span>
-        <Badge variant="outline" className="text-[9px] text-cyan-300">
+        <Badge
+          variant="outline"
+          className="rounded-full border-violet-400/45 bg-violet-400/15 px-2 py-0.5 text-[9px] font-semibold tracking-widest text-violet-300"
+        >
           {data.unknown ? "Unknown endpoint" : "Agent"}
         </Badge>
       </div>
       <p className="mt-3 break-all font-mono text-sm font-medium text-foreground/90 normal-case">
         {data.label}
       </p>
-      <div className="mt-3 space-y-1 text-[11px] text-muted-foreground">
+      <div className="mt-3 space-y-1 border-t border-white/10 pt-2 font-mono text-[10px] text-white/55">
         <p>Source in {data.outgoing} records</p>
         <p>Destination in {data.incoming} records</p>
         {data.blocked > 0 && (
@@ -165,53 +191,6 @@ function Agent({ data }: NodeProps<AgentNode>) {
       </div>
     </div>
   );
-}
-
-function routedPath(route: Array<{ x: number; y: number }>) {
-  const points = route.filter(
-    (point, index) =>
-      index === 0 ||
-      point.x !== route[index - 1].x ||
-      point.y !== route[index - 1].y,
-  );
-  let path = `M ${points[0].x} ${points[0].y}`;
-  const lengths = points
-    .slice(1)
-    .map((point, index) =>
-      Math.hypot(point.x - points[index].x, point.y - points[index].y),
-    );
-  let remaining = lengths.reduce((sum, value) => sum + value, 0) / 2;
-  let label = points[0];
-  for (let index = 1; index < points.length; index++) {
-    const previous = points[index - 1],
-      point = points[index],
-      length = lengths[index - 1];
-    if (remaining >= 0 && remaining <= length && length > 0) {
-      const fraction = remaining / length;
-      label = {
-        x: previous.x + (point.x - previous.x) * fraction,
-        y: previous.y + (point.y - previous.y) * fraction,
-      };
-      remaining = -1;
-    } else if (remaining > 0) remaining -= length;
-    const next = points[index + 1];
-    if (!next || !length) {
-      path += ` L ${point.x} ${point.y}`;
-      continue;
-    }
-    const nextLength = Math.hypot(next.x - point.x, next.y - point.y);
-    const radius = Math.min(12, length / 2, nextLength / 2);
-    const before = {
-      x: point.x - ((point.x - previous.x) * radius) / length,
-      y: point.y - ((point.y - previous.y) * radius) / length,
-    };
-    const after = {
-      x: point.x + ((next.x - point.x) * radius) / nextLength,
-      y: point.y + ((next.y - point.y) * radius) / nextLength,
-    };
-    path += ` L ${before.x} ${before.y} Q ${point.x} ${point.y} ${after.x} ${after.y}`;
-  }
-  return { path, label };
 }
 
 function Connection({
@@ -232,31 +211,41 @@ function Connection({
     targetY,
     sourcePosition,
     targetPosition,
+    curvature: 0.3,
   });
-  if (data?.points && data.points.length > 1) {
-    const points = [...data.points];
-    points[0] = { x: sourceX, y: sourceY };
-    points[points.length - 1] = { x: targetX, y: targetY };
-    const routed = routedPath(points);
-    path = routed.path;
-    x = routed.label.x;
-    y = routed.label.y;
+  if (data?.curve) {
+    const reach = Math.max(100, Math.abs(targetX - sourceX) * 0.45);
+    const first =
+      data.curve === "loop"
+        ? { x: sourceX, y: sourceY - 240 }
+        : data.curve === "detour"
+          ? { x: sourceX, y: data.detourY ?? sourceY - 180 }
+          : { x: sourceX + reach, y: sourceY + (data.offset ?? 0) };
+    const second =
+      data.curve === "loop"
+        ? { x: targetX - 240, y: targetY }
+        : data.curve === "detour"
+          ? { x: targetX, y: data.detourY ?? targetY - 180 }
+          : { x: targetX - reach, y: targetY + (data.offset ?? 0) };
+    path = `M ${sourceX} ${sourceY} C ${first.x} ${first.y} ${second.x} ${second.y} ${targetX} ${targetY}`;
+    // Keep the label on the same continuous cubic curve, at its midpoint.
+    x = (sourceX + 3 * first.x + 3 * second.x + targetX) / 8;
+    y = (sourceY + 3 * first.y + 3 * second.y + targetY) / 8;
   }
   const notCalled = formatCount(data?.connection.upstreamNotCalled);
-  if (data?.labelPosition) {
-    x = data.labelPosition.x;
-    y = data.labelPosition.y;
-  }
   return (
     <>
       <BaseEdge id={id} path={path} style={style} />
       <EdgeLabelRenderer>
         <div
-          className="pointer-events-none absolute break-all rounded-md border border-white/10 bg-[#080e1c]/95 px-2.5 py-1.5 text-center text-[10px] leading-[14px] shadow-lg"
+          className="nodrag nopan pointer-events-auto absolute break-all rounded-md px-2 py-1 text-center font-mono text-[11px] font-semibold leading-[14px]"
           style={{
             transform: `translate(-50%, -50%) translate(${x}px, ${y}px)`,
             color: data?.color,
             width: data?.labelWidth,
+            background: "rgba(4,8,18,0.92)",
+            border: `1px solid ${data?.color ?? "#94a3b8"}44`,
+            boxShadow: `0 0 8px ${data?.color ?? "#94a3b8"}33`,
           }}
         >
           <span className="font-mono">
@@ -335,12 +324,13 @@ function model(connections: AuditFlowConnection[]) {
       type: "connection",
       source: source.id,
       target: destination.id,
-      sourceHandle: "bottom",
-      targetHandle: "top",
+      sourceHandle: "right",
+      targetHandle: "left",
       data: { connection, color, labelWidth, labelHeight },
       style: {
         stroke: color,
-        strokeWidth: 1.8,
+        strokeWidth: Math.min(4, 1.5 + count * 0.35),
+        filter: `drop-shadow(0 0 6px ${color}66)`,
         strokeDasharray: invoked === 0 ? "6 5" : undefined,
       },
       ariaLabel: `${connection.sourceAgentId || "Unknown source"} to ${connection.destinationAgentId || "Unknown destination"}, ${connection.protocol || "Unknown protocol"}, ${count} audit records, ${formatCount(connection.upstreamNotCalled)} upstream not called`,
@@ -402,48 +392,28 @@ function GraphCanvas({ connections }: { connections: AuditFlowConnection[] }) {
       id: "root",
       layoutOptions: {
         "elk.algorithm": "layered",
-        "elk.direction": "DOWN",
-        "elk.spacing.nodeNode": "120",
-        "elk.layered.spacing.nodeNodeBetweenLayers": "138",
-        "elk.edgeRouting": "ORTHOGONAL",
-        "elk.spacing.edgeNode": "96",
-        "elk.spacing.nodeSelfLoop": "96",
-        "elk.layered.spacing.edgeNodeBetweenLayers": "96",
+        "elk.direction": "RIGHT",
+        "elk.spacing.nodeNode": "150",
+        "elk.layered.spacing.nodeNodeBetweenLayers": "220",
+        "elk.edgeRouting": "SPLINES",
+        "elk.alignment": "CENTER",
+        "elk.layered.crossingMinimization.strategy": "LAYER_SWEEP",
+        "elk.layered.nodePlacement.strategy": "BRANDES_KOEPF",
+        "elk.padding": "[top=80, left=80, bottom=80, right=80]",
+        "elk.separateConnectedComponents": "false",
+        "elk.spacing.edgeNode": "32",
+        "elk.spacing.nodeSelfLoop": "64",
+        "elk.layered.spacing.edgeNodeBetweenLayers": "32",
       },
       children: graph.nodes.map((node) => ({
         id: node.id,
         width: node.data.width,
         height: node.data.height,
-        layoutOptions: { "elk.portConstraints": "FIXED_SIDE" },
-        ports: [
-          {
-            id: JSON.stringify([node.id, "out"]),
-            width: 1,
-            height: 1,
-            layoutOptions: { "elk.port.side": "SOUTH" },
-          },
-          {
-            id: JSON.stringify([node.id, "in"]),
-            width: 1,
-            height: 1,
-            layoutOptions: { "elk.port.side": "NORTH" },
-          },
-        ],
       })),
       edges: graph.edges.map((edge) => ({
         id: edge.id,
-        sources: [JSON.stringify([edge.source, "out"])],
-        targets: [JSON.stringify([edge.target, "in"])],
-        labels: [
-          {
-            id: `${edge.id}:label`,
-            // ELK does not lay out empty-text labels, even with dimensions.
-            text: `${edge.data!.connection.protocol || "Unknown"} · ${formatCount(edge.data!.connection.recordCount)} records`,
-            width: edge.data!.labelWidth,
-            height: edge.data!.labelHeight,
-            layoutOptions: { "elk.edgeLabels.placement": "CENTER" },
-          },
-        ],
+        sources: [edge.source],
+        targets: [edge.target],
       })),
     };
     void elk
@@ -462,34 +432,58 @@ function GraphCanvas({ connections }: { connections: AuditFlowConnection[] }) {
             };
           }),
           edges: graph.edges.map((edge) => {
-            const laidOutEdge = result.edges?.find(
-              (item) => item.id === edge.id,
+            const source = result.children?.find(
+              (node) => node.id === edge.source,
             );
-            const sections = laidOutEdge?.sections;
-            const label = laidOutEdge?.labels?.[0];
-            const points = sections?.flatMap((section) => [
-              section.startPoint,
-              ...(section.bendPoints ?? []),
-              section.endPoint,
-            ]);
+            const target = result.children?.find(
+              (node) => node.id === edge.target,
+            );
+            if (!source || !target) return edge;
+            const peers = graph.edges.filter(
+              (other) =>
+                other.source === edge.source && other.target === edge.target,
+            );
+            const lane = peers.findIndex((other) => other.id === edge.id);
+            const offset = (lane - (peers.length - 1) / 2) * 112;
+            const shortcut = graph.nodes.some((node) => {
+              if (node.id === edge.source || node.id === edge.target)
+                return false;
+              const position = result.children?.find(
+                (child) => child.id === node.id,
+              );
+              return (
+                position &&
+                (position.x ?? 0) > (source.x ?? 0) &&
+                (position.x ?? 0) < (target.x ?? 0)
+              );
+            });
+            const loop = edge.source === edge.target;
+            const detour =
+              !loop && (shortcut || (target.x ?? 0) <= (source.x ?? 0));
+            const top = Math.min(
+              ...(result.children ?? []).map((node) => node.y ?? 0),
+            );
             return {
               ...edge,
+              sourceHandle: loop || detour ? "top-out" : "right",
+              targetHandle: detour ? "top" : "left",
               data: {
                 ...edge.data!,
-                points,
-                labelPosition:
-                  label && label.x !== undefined && label.y !== undefined
-                    ? {
-                        x: label.x + edge.data!.labelWidth / 2,
-                        y: label.y + edge.data!.labelHeight / 2,
-                      }
-                    : undefined,
+                curve: loop
+                  ? "loop"
+                  : detour
+                    ? "detour"
+                    : peers.length > 1
+                      ? "parallel"
+                      : undefined,
+                offset,
+                detourY: top - 180 - lane * 112,
               },
             };
           }),
         });
         frame.id = requestAnimationFrame(
-          () => void fitView({ padding: 0.2, duration: 200 }),
+          () => void fitView({ padding: 0.4, duration: 200 }),
         );
       })
       .catch(() => {
@@ -507,7 +501,7 @@ function GraphCanvas({ connections }: { connections: AuditFlowConnection[] }) {
     <Card className="gap-0 overflow-hidden py-4">
       <CardHeader className="flex flex-col gap-3 border-b px-4 pb-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="space-y-1.5">
-          <CardTitle className="flex items-center gap-2 text-sm">
+          <CardTitle className="flex items-center gap-2 text-base">
             <Workflow className="h-4 w-4 text-cyan-300" />
             Agent flow
           </CardTitle>
@@ -613,7 +607,12 @@ function GraphCanvas({ connections }: { connections: AuditFlowConnection[] }) {
         ) : (
           <div
             data-testid="audit-flow-graph"
-            className="relative h-[520px] overflow-hidden rounded-xl border border-white/[0.07] bg-[#040812] capitalize"
+            className="relative h-[640px] overflow-hidden rounded-xl border border-white/[0.07] capitalize"
+            style={{
+              background:
+                "radial-gradient(ellipse 80% 60% at 50% 40%, rgba(0,30,70,0.35) 0%, rgba(4,8,18,0.95) 70%)",
+              boxShadow: "inset 0 0 80px rgba(0,0,0,0.4)",
+            }}
           >
             <ReactFlow
               nodes={layout.nodes}
@@ -624,23 +623,22 @@ function GraphCanvas({ connections }: { connections: AuditFlowConnection[] }) {
               nodesConnectable={false}
               fitView
               minZoom={0.15}
-              maxZoom={1.5}
+              maxZoom={2.2}
               proOptions={{ hideAttribution: true }}
             >
               <Background
                 variant={BackgroundVariant.Dots}
-                gap={24}
+                gap={28}
                 size={1}
-                color="rgba(148,163,184,0.12)"
+                color="rgba(255,255,255,0.06)"
               />
-              <Controls
-                showInteractive={false}
-                className="!border-white/10 !bg-[#080e1c] [&_button]:!border-white/10 [&_button]:!bg-[#080e1c] [&_button]:!fill-white [&_button:hover]:!bg-[#172035]"
-              />
+              <Controls className="!bottom-4 !left-4 !overflow-hidden !rounded-[10px] !border-white/10 !bg-[#040812] [&_button]:!border-white/10 [&_button]:!bg-[#080e1c] [&_button]:!fill-white [&_button:hover]:!bg-[#172035]" />
               <MiniMap
-                nodeColor="rgba(34,211,238,0.25)"
-                maskColor="rgba(4,8,18,0.7)"
-                className="!border !border-white/10 !bg-[#080e1c]"
+                nodeColor={(node) =>
+                  node.data?.unknown ? "#64748b" : "#a78bfa"
+                }
+                maskColor="rgba(0,0,0,0.55)"
+                className="!bottom-4 !left-16 !right-auto !rounded-[10px] !border !border-white/10 !bg-[#040812]"
                 pannable
                 zoomable
               />
