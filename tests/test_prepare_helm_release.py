@@ -19,7 +19,7 @@ class PrepareHelmReleaseTest(unittest.TestCase):
                 "--destination",
                 str(destination),
                 "--mediation-core-image",
-                "ghcr.io/cisco-eti/ioc-mediation-core",
+                "ghcr.io/cisco-eti/ioc-scaling-enforcement-mediation",
                 "--sidecar-image",
                 "ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-sidecar",
                 "--wasm-image",
@@ -42,7 +42,7 @@ class PrepareHelmReleaseTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             values = (destination / "values.yaml").read_text(encoding="utf-8")
             chart = (destination / "Chart.yaml").read_text(encoding="utf-8")
-            self.assertIn("repository: ghcr.io/cisco-eti/ioc-mediation-core", values)
+            self.assertIn("repository: ghcr.io/cisco-eti/ioc-scaling-enforcement-mediation", values)
             self.assertIn("repository: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-sidecar", values)
             self.assertIn("repository: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-wasm", values)
             self.assertEqual(values.count("tag: 2026-09-22-abcdef0"), 3)
@@ -52,7 +52,7 @@ class PrepareHelmReleaseTest(unittest.TestCase):
             source_values = (Path(__file__).parents[1] / "deployments/helm/ioc-enforcement-proxy/values.yaml").read_text(
                 encoding="utf-8"
             )
-            self.assertIn("repository: ioc-composed-mediation-core, tag: integration", source_values)
+            self.assertIn("repository: ioc-scaling-enforcement-mediation, tag: integration", source_values)
 
     def test_rejects_mutable_latest_tag(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -80,6 +80,7 @@ class PrepareHelmReleaseTest(unittest.TestCase):
             evidence = json.loads((destination / "release.json").read_text())
             self.assertEqual(evidence["revision"], "b" * 40)
             self.assertEqual(len(evidence["images"]), 5)
+            self.assertEqual(evidence["images"]["mediation-core"], "ghcr.io/cisco-eti/ioc-scaling-enforcement-mediation:2026-09-22-abcdef0@" + digest)
             self.assertEqual(evidence["images"]["frontend"], "ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-ui:2026-09-22-abcdef0@" + digest)
             source = Path(__file__).parents[1] / "deployments/helm/ioc-enforcement-proxy"
             render = subprocess.run([

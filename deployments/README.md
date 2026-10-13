@@ -247,7 +247,7 @@ installer images to GHCR after merging to `main`. Until the new image is publish
 build locally. Authenticate to `ghcr.io` and choose a matching published tag when available:
 
 ```bash
-MEDIATION_CORE_IMAGE=ghcr.io/cisco-eti/ioc-mediation-core:latest
+MEDIATION_CORE_IMAGE=ghcr.io/cisco-eti/ioc-scaling-enforcement-mediation:latest
 SIDECAR_IMAGE=ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-sidecar:latest
 SHADI_VERIFIER_IMAGE=ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-shadi-verifier:latest
 ```

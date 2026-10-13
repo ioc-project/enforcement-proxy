@@ -62,7 +62,7 @@ The audit Deployment/Service is `<fullname>-mediation-core`. Configure its image
 through `images.mediationCore` and resources through `mediationCore.resources`.
 The release preparer accepts `--mediation-core-image` and `--mediation-core-digest`;
 the previous image flags and Helm keys are retired. Local builds use
-`ioc-mediation-core:dev`; CI targets `ghcr.io/cisco-eti/ioc-mediation-core`.
+`ioc-scaling-enforcement-mediation:dev`; CI targets `ghcr.io/cisco-eti/ioc-scaling-enforcement-mediation`.
 The rename preserves journal/BFF ports, wire contracts and database ownership.
 
 From the repository root:

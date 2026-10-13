@@ -23,7 +23,7 @@ env:
   GOPRIVATE: github.com/cisco-eti/*
   GONOSUMDB: github.com/cisco-eti/*
   REGISTRY: ghcr.io
-  MEDIATION_CORE_IMAGE: ghcr.io/cisco-eti/ioc-mediation-core
+  MEDIATION_CORE_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-mediation
   SIDECAR_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-sidecar
   WASM_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-wasm
   SHADI_VERIFIER_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-shadi-verifier
@@ -170,7 +170,7 @@ jobs:
             file: deployments/docker/Dockerfile.ioc-mediation-core
             target: runtime
             go: true
-            tag: ghcr.io/cisco-eti/ioc-mediation-core
+            tag: ghcr.io/cisco-eti/ioc-scaling-enforcement-mediation
           - name: sidecar
             context: .
             file: deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar

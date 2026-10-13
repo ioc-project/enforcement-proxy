@@ -86,7 +86,7 @@ services:
       retries: 15
   mediation-core:
     container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo}-mediation-core
-    image: ioc-mediation-core:dev
+    image: ioc-scaling-enforcement-mediation:dev
     platform: ${DEMO_PLATFORM}
     environment:
       DB_HOST: postgres

@@ -30,7 +30,7 @@ def main():
         "host": "ioc-demo-shadi-host:dev",
         "verifier": "ioc-enforcement-shadi-verifier:dev",
         "fixture": "ioc-composed-fixture:integration",
-        "mediation-core": "ioc-composed-mediation-core:integration",
+        "mediation-core": "ioc-scaling-enforcement-mediation:integration",
     }
     # Always build the current source; do not silently test stale image tags.
     for key, file in [

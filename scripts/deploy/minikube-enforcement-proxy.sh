@@ -14,7 +14,7 @@ SIDECAR_SPEC="${KUBERNETES_SIDECAR_SPEC:-${CHART}/examples/sidecar-spec.yaml}"
 ADAPTER="${KUBERNETES_ADAPTER:-envoy}"
 case "$ADAPTER" in envoy|shadi) ;; *) echo "KUBERNETES_ADAPTER must be envoy or shadi" >&2; exit 2 ;; esac
 
-MEDIATION_CORE_IMAGE="ioc-composed-mediation-core:integration"
+MEDIATION_CORE_IMAGE="ioc-scaling-enforcement-mediation:integration"
 SIDECAR_IMAGE="ioc-composed-sidecar:integration"
 WASM_IMAGE="ioc-composed-wasm:integration"
 SHADI_IMAGE="ioc-enforcement-shadi-verifier:dev"

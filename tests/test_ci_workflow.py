@@ -60,7 +60,12 @@ class CIWorkflowTest(unittest.TestCase):
         self.assertIn("--locked", workflow)
         self.assertIn("wasm32-unknown-unknown", workflow)
         self.assertNotIn("dtolnay/rust-toolchain@", workflow)
-        self.assertIn("ioc-mediation-core", workflow)
+        jobs = yaml.safe_load(workflow)["jobs"]
+        repository = "ghcr.io/cisco-eti/ioc-scaling-enforcement-mediation"
+        self.assertEqual(yaml.safe_load(workflow)["env"]["MEDIATION_CORE_IMAGE"], repository)
+        image = next(image for image in jobs["container-images"]["strategy"]["matrix"]["image"]
+                     if image["name"] == "mediation-core")
+        self.assertEqual(image["tag"], repository)
         self.assertIn("ioc-scaling-enforcement-proxy-sidecar", workflow)
         self.assertIn("ioc-scaling-enforcement-proxy-wasm", workflow)
         self.assertIn("packages: write", workflow)

@@ -43,8 +43,9 @@ and provisions development credentials; it does not construct the topology.
 CF remains real and owns CE orchestration. The Go filter uses the published
 reference-only `GetDisposition` request and fails closed within its configured
 decision timeout. The shared audit service is `mediation-core`; Envoy appends
-final records to `mediation-core:8081`. Its command/image is `ioc-mediation-core`,
-renamed in commit `427e799`; ports and audit/BFF behavior are unchanged.
+final records to `mediation-core:8081`. Its command is `ioc-mediation-core`
+(renamed in commit `427e799`), packaged as `ioc-scaling-enforcement-mediation`.
+Ports and audit/BFF behavior are unchanged.
 
 The NOA Envoy Compose disables the Fake CE OXP URL, policy file and policy mount.
 Its deterministic fixture allows unarmed trace references and blocks references

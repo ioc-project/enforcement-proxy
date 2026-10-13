@@ -24,7 +24,7 @@ services:
 
   mediation-core:
     container_name: ioc-mediation-core
-    image: ${MEDIATION_CORE_IMAGE:-ioc-mediation-core:dev}
+    image: ${MEDIATION_CORE_IMAGE:-ioc-scaling-enforcement-mediation:dev}
     build:
       context: ../../..
       dockerfile: deployments/docker/Dockerfile.ioc-mediation-core

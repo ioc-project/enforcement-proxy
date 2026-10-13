@@ -7,7 +7,7 @@ images:
   envoy: {repository: envoyproxy/envoy, tag: contrib-v1.38.0, pullPolicy: IfNotPresent}
   sidecar: {repository: ioc-composed-sidecar, tag: integration, pullPolicy: IfNotPresent}
   wasm: {repository: ioc-composed-wasm, tag: integration, pullPolicy: IfNotPresent}
-  mediationCore: {repository: ioc-composed-mediation-core, tag: integration, pullPolicy: IfNotPresent}
+  mediationCore: {repository: ioc-scaling-enforcement-mediation, tag: integration, pullPolicy: IfNotPresent}
   frontend: {repository: ioc-enforcement-proxy-ui, tag: dev, pullPolicy: IfNotPresent}
   postgres: {repository: postgres, tag: 17-alpine, pullPolicy: IfNotPresent}
   shadi: {repository: ioc-enforcement-shadi-verifier, tag: dev, pullPolicy: IfNotPresent}

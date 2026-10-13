@@ -60,7 +60,7 @@ UI: http://localhost:18090. Explorer: http://localhost:18091.
 The Envoy-profile MAS API is internal; the former port `18095` is not published.
 `down` stops the NOA workload/adapter path and preserves shared services and volumes.
 
-The shared audit service is `mediation-core`, image `ioc-mediation-core:dev`,
+The shared audit service is `mediation-core`, image `ioc-scaling-enforcement-mediation:dev`,
 with journal address `mediation-core:8081`. The launcher builds that image from
 `deployments/docker/Dockerfile.ioc-mediation-core`.
 

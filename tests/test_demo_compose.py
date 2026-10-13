@@ -357,7 +357,7 @@ class DemoComposeTest(unittest.TestCase):
                     self.assertEqual(verifier["AUDIT_JOURNAL_ADDRESS"], "mediation-core:8081")
                     self.assertIn("SHADI_VERIFIER_TLS_CA_FILE", verifier)
                     self.assertNotIn("ports", services["demo-verifier"])
-                    self.assertEqual(services["mediation-core"]["image"], "ioc-mediation-core:dev")
+                    self.assertEqual(services["mediation-core"]["image"], "ioc-scaling-enforcement-mediation:dev")
                     self.assertEqual(services["enforcement-explorer-ui"]["environment"]["PUBLIC_API_BASE_URL"], "http://127.0.0.1:18082")
                     self.assertEqual(services["oxp-api"]["environment"]["CLICKHOUSE_DATABASE"], "default")
                     self.assertEqual(services["oxp-api"]["depends_on"]["oxp-clickhouse-init"]["condition"], "service_completed_successfully")

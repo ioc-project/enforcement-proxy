@@ -2,7 +2,7 @@ SHELL := /bin/sh
 .DEFAULT_GOAL := build
 BACKEND := backend
 GO_VERSION ?= 1.25.9
-MEDIATION_CORE_IMAGE ?= ioc-mediation-core:dev
+MEDIATION_CORE_IMAGE ?= ioc-scaling-enforcement-mediation:dev
 SIDECAR_IMAGE ?= ioc-sidecar-core:dev
 FRONTEND_IMAGE ?= ioc-enforcement-proxy-ui:dev
 BUILD_SECRET := --secret id=github_token,env=GITHUB_TOKEN

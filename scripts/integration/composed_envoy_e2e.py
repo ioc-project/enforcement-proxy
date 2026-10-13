@@ -59,7 +59,7 @@ def main():
     for name in ("evidence.json", "records.json", "envoy-stats.json"):
         (output / name).unlink(missing_ok=True)
     images = {
-        "mediation-core": os.environ.get("COMPOSED_MEDIATION_CORE_IMAGE", "ioc-composed-mediation-core:integration"),
+        "mediation-core": os.environ.get("COMPOSED_MEDIATION_CORE_IMAGE", "ioc-scaling-enforcement-mediation:integration"),
         "sidecar": os.environ.get("COMPOSED_SIDECAR_IMAGE", "ioc-composed-sidecar:integration"),
         "wasm": os.environ.get("COMPOSED_WASM_IMAGE", "ioc-composed-wasm:integration"),
         "fixture": os.environ.get("COMPOSED_FIXTURE_IMAGE", "ioc-composed-fixture:integration"),
