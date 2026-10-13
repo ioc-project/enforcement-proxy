@@ -16,6 +16,8 @@ type contentPolicy struct {
 }
 
 type denyRule struct {
+	ID           string   `json:"id,omitempty"`
+	Reason       string   `json:"reason,omitempty"`
 	Destinations []string `json:"destinations,omitempty"`
 	ContainsAny  []string `json:"contains_any,omitempty"`
 	Pattern      string   `json:"pattern,omitempty"`
@@ -40,8 +42,15 @@ func loadContentPolicy(path string) (contentPolicy, error) {
 	if policy.DenyRules == nil {
 		return policy, fmt.Errorf("demo policy requires deny_rules (use [] for context-only evaluation)")
 	}
+	ids := make(map[string]bool)
 	for index := range policy.DenyRules {
 		rule := &policy.DenyRules[index]
+		if rule.ID != "" {
+			if ids[rule.ID] || strings.TrimSpace(rule.Reason) == "" {
+				return policy, fmt.Errorf("deny rule %d requires a unique ID and reason", index)
+			}
+			ids[rule.ID] = true
+		}
 		if len(rule.ContainsAny) == 0 && rule.Pattern == "" {
 			return policy, fmt.Errorf("deny rule %d has no matcher", index)
 		}
@@ -61,18 +70,34 @@ func loadContentPolicy(path string) (contentPolicy, error) {
 }
 
 func (p contentPolicy) denies(destination, text string) bool {
-	for _, rule := range p.DenyRules {
+	_, _, blocked := p.matchingRule(destination, text)
+	return blocked
+}
+
+func (p contentPolicy) matchingRule(destination, text string) (string, string, bool) {
+	for index, rule := range p.DenyRules {
 		if len(rule.Destinations) > 0 && !slices.Contains(rule.Destinations, destination) {
 			continue
 		}
+		matched := false
 		for _, needle := range rule.ContainsAny {
 			if strings.Contains(strings.ToLower(text), strings.ToLower(needle)) {
-				return true
+				matched = true
 			}
 		}
 		if rule.compiled != nil && rule.compiled.MatchString(text) {
-			return true
+			matched = true
+		}
+		if matched {
+			id, reason := rule.ID, rule.Reason
+			if id == "" {
+				id = fmt.Sprintf("DEMO_CONTENT_RULE_%d", index+1)
+			}
+			if reason == "" {
+				reason = "matched deterministic demo content rule"
+			}
+			return id, reason, true
 		}
 	}
-	return false
+	return "", "", false
 }

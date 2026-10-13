@@ -1,0 +1,3 @@
+rules:
+  - rule: 'source.service_name == "noa-trip-planner-mas"'
+    callback_url: "http://demo-fake-ce:18000/demo/events"

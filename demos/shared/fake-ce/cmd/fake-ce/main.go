@@ -22,6 +22,8 @@ import (
 	cev1 "github.com/cisco-eti/ioc-scale-cfn-svc/pkg/api/ce/v1"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/demos/oxp"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 type oxpRetryPolicy struct {
@@ -58,6 +60,7 @@ type cognitionEngineServer struct {
 	oxp       *oxp.Client
 	oxpretry  oxpRetryPolicy
 	policy    contentPolicy
+	native    *nativeResolver
 	// Explicit first-phase profile: only this destination requires OXP content.
 	// Other routes retain the existing trace-armed integration fixture.
 	contentDestination string
@@ -97,6 +100,30 @@ func newCognitionEngineServer(decisions *decisionRegistry) *cognitionEngineServe
 }
 
 func (s *cognitionEngineServer) Evaluate(ctx context.Context, request *cev1.EvaluateRequest) (*cev1.EvaluateResponse, error) {
+	if s.native != nil {
+		if !validEventID(request.TraceId, 32) || !validEventID(request.SpanId, 16) || request.SourceAgentId == "" || request.DestinationAgentId == "" {
+			return nil, status.Error(codes.InvalidArgument, "native enforcement requires a valid activity reference and identities")
+		}
+		mas, err := s.native.masID()
+		if err != nil || request.MasId != mas {
+			return nil, status.Error(codes.FailedPrecondition, "native MAS identity unavailable or mismatched")
+		}
+		if _, selected := s.native.selectScope(request.DestinationAgentId); selected {
+			return s.evaluateNative(ctx, request)
+		}
+		for _, rule := range s.policy.DenyRules {
+			for _, destination := range rule.Destinations {
+				if destination == request.DestinationAgentId {
+					return nil, status.Error(codes.FailedPrecondition, "content policy destination lacks a native resolver mapping")
+				}
+			}
+			if len(rule.Destinations) == 0 {
+				return nil, status.Error(codes.FailedPrecondition, "global content policy requires a native resolver mapping")
+			}
+		}
+		log.Printf("flow component=fake-ce event=native_policy_scope trace_id=%s span_id=%s outcome=ALLOW content_evaluated=false reason=no_active_destination_rule", request.TraceId, request.SpanId)
+		return &cev1.EvaluateResponse{TraceId: request.TraceId, Outcome: cev1.Decision_DECISION_ALLOW, ContextSufficiency: cev1.ContextSufficiency_CONTEXT_SUFFICIENCY_DEGRADED_ATOMIC, Reason: "no content restriction is configured for this destination", ChecksRun: []*cev1.CheckResult{{CheckId: "NO_ACTIVE_CONTENT_RULE", Passed: true, Reason: "destination outside configured content policies"}}}, nil
+	}
 	if s.oxp != nil && (s.contentDestination == "" || request.DestinationAgentId == s.contentDestination) {
 		return s.evaluateOXP(ctx, request)
 	}
@@ -130,6 +157,9 @@ func (s *cognitionEngineServer) Evaluate(ctx context.Context, request *cev1.Eval
 }
 
 func (s *cognitionEngineServer) GetInfo(context.Context, *cev1.GetInfoRequest) (*cev1.GetInfoResponse, error) {
+	if s.native != nil {
+		return &cev1.GetInfoResponse{CeType: "CASA", Version: "demo-native-oxp", EnabledChecks: []string{"NATIVE_OXP_CONTENT", "DEMO_CONTENT_POLICY"}, MatcherStrategy: "native-a2a-exact-send-parent"}, nil
+	}
 	if s.oxp != nil {
 		return &cev1.GetInfoResponse{CeType: "CASA", Version: "demo-oxp", EnabledChecks: []string{"DEMO_OXP_ACTIVITY", "DEMO_CONTENT_POLICY"}, MatcherStrategy: "demo-oxp-proposed-activity"}, nil
 	}
@@ -145,9 +175,12 @@ func newHandler() http.Handler {
 	return newHandlerWithRegistration(nil, newDecisionRegistry())
 }
 
-func newHandlerWithRegistration(registered *atomic.Bool, decisions *decisionRegistry) http.Handler {
+func newHandlerWithRegistration(registered *atomic.Bool, decisions *decisionRegistry, sharedEvents ...*eventInbox) http.Handler {
 	mux := http.NewServeMux()
 	events := newEventInbox()
+	if len(sharedEvents) > 0 {
+		events = sharedEvents[0]
+	}
 	mux.Handle("POST /demo/events", events)
 	mux.Handle("GET /demo/events", events)
 	mux.HandleFunc("POST /demo/events/correlate", events.correlate)
@@ -159,24 +192,26 @@ func newHandlerWithRegistration(registered *atomic.Bool, decisions *decisionRegi
 		}
 		http.Error(w, "registration pending", http.StatusServiceUnavailable)
 	})
-	mux.HandleFunc("POST /demo/decisions/block", func(w http.ResponseWriter, _ *http.Request) {
-		traceIDBytes, spanIDBytes := make([]byte, 16), make([]byte, 8)
-		if _, err := rand.Read(traceIDBytes); err != nil {
-			http.Error(w, "generate trace ID", http.StatusInternalServerError)
-			return
-		}
-		if _, err := rand.Read(spanIDBytes); err != nil {
-			http.Error(w, "generate span ID", http.StatusInternalServerError)
-			return
-		}
-		traceID := hex.EncodeToString(traceIDBytes)
-		decisions.armBlock(traceID)
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusCreated)
-		_ = json.NewEncoder(w).Encode(map[string]string{
-			"traceparent": "00-" + traceID + "-" + hex.EncodeToString(spanIDBytes) + "-01",
+	if os.Getenv("DEMO_CE_PROFILE") != "native" {
+		mux.HandleFunc("POST /demo/decisions/block", func(w http.ResponseWriter, _ *http.Request) {
+			traceIDBytes, spanIDBytes := make([]byte, 16), make([]byte, 8)
+			if _, err := rand.Read(traceIDBytes); err != nil {
+				http.Error(w, "generate trace ID", http.StatusInternalServerError)
+				return
+			}
+			if _, err := rand.Read(spanIDBytes); err != nil {
+				http.Error(w, "generate span ID", http.StatusInternalServerError)
+				return
+			}
+			traceID := hex.EncodeToString(traceIDBytes)
+			decisions.armBlock(traceID)
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusCreated)
+			_ = json.NewEncoder(w).Encode(map[string]string{
+				"traceparent": "00-" + traceID + "-" + hex.EncodeToString(spanIDBytes) + "-01",
+			})
 		})
-	})
+	}
 	return mux
 }
 
@@ -258,6 +293,44 @@ func main() {
 	decisions := newDecisionRegistry()
 	grpcServer := grpc.NewServer()
 	engine := newCognitionEngineServer(decisions)
+	events := newEventInbox()
+	if api := os.Getenv("DEMO_CE_NATIVE_OXP_URL"); api != "" {
+		var scopes []nativeScope
+		raw := []byte(os.Getenv("DEMO_CE_NATIVE_SCOPE"))
+		if json.Unmarshal(raw, &scopes) != nil {
+			var scope nativeScope
+			if json.Unmarshal(raw, &scope) != nil {
+				log.Fatal("invalid native scope mapping")
+			}
+			scopes = []nativeScope{scope}
+		}
+		if len(scopes) == 0 {
+			log.Fatal("native resolver requires scope mappings")
+		}
+		seen := map[string]bool{}
+		for _, scope := range scopes {
+			if (scope.MAS == "" && os.Getenv("DEMO_CE_NATIVE_MAS_FILE") == "") || scope.Source == "" || scope.Destination == "" || scope.Service == "" || scope.SourceName == "" || scope.TargetName == "" || scope.Tool == "" || seen[scope.Destination] {
+				log.Fatal("incomplete or duplicate native scope")
+			}
+			seen[scope.Destination] = true
+		}
+		if os.Getenv("OXP_API_URL") != "" {
+			log.Fatal("native and demo OXP resolvers require separate profiles")
+		}
+		policy, err := loadContentPolicy(os.Getenv("DEMO_CE_POLICY_FILE"))
+		if err != nil {
+			log.Fatal("invalid native content policy")
+		}
+		retry, err := oxpRetryPolicyFromEnv()
+		if err != nil {
+			log.Fatal("invalid native retry policy")
+		}
+		engine.native = &nativeResolver{inbox: events, api: api, scope: scopes[0], scopes: scopes, masFile: os.Getenv("DEMO_CE_NATIVE_MAS_FILE")}
+		engine.policy, engine.oxpretry = policy, retry
+	}
+	if os.Getenv("DEMO_CE_PROFILE") == "native" && engine.native == nil {
+		log.Fatal("native profile requires native OXP configuration; trace fixture fallback is disabled")
+	}
 	engine.contentDestination = os.Getenv("DEMO_CE_CONTENT_DESTINATION")
 	if engine.contentDestination != "" && os.Getenv("OXP_API_URL") == "" {
 		log.Fatal("content destination requires OXP_API_URL")
@@ -311,5 +384,5 @@ func main() {
 			time.Sleep(2 * time.Second)
 		}
 	}()
-	log.Fatal(http.ListenAndServe(":18000", newHandlerWithRegistration(&registered, decisions)))
+	log.Fatal(http.ListenAndServe(":18000", newHandlerWithRegistration(&registered, decisions, events)))
 }

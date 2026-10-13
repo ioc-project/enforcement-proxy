@@ -83,21 +83,19 @@ class DemoLauncherTest(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
         self.assertEqual(self.calls(), [])
 
-    def test_noa_shadi_selects_shared_verifier_and_own_topology(self):
+    def test_noa_rejects_retired_shadi_fixture_profile(self):
         result = self.run_demo("noa", "config", "shadi", "docker")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertTrue(all("shared/compose/compose.shadi.yaml" in c and
-            "noa/compose/compose.shadi.yaml" in c for c in self.calls()))
-        self.assertFalse(any("compose.envoy.yaml" in c for c in self.calls()))
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("retired", result.stderr)
+        self.assertFalse(self.calls())
 
-    def test_noa_builds_local_images_with_compose_tags_for_both_adapters(self):
+    def test_noa_builds_local_images_for_native_envoy(self):
         source = Path(self.directory.name) / "cfn"
         source.mkdir()
         common = ("ioc-scale-cfn-svc:demo", "ioc-scaling-enforcement-mediation:dev",
                   "ioc-enforcement-proxy-ui:dev", "ioc-scale-cf-deployment-demo-bootstrap",
                   "ioc-scale-cf-deployment-demo-fake-ce")
-        for adapter, tags in (("envoy", ("ioc-demo-envoy-setup:dev", "ioc-financial-sidecar:dev", "ioc-financial-traceparent:dev")),
-                              ("shadi", ("ioc-demo-shadi-host:dev", "ioc-enforcement-shadi-verifier:dev"))):
+        for adapter, tags in (("envoy", ("ioc-demo-envoy-setup:dev", "ioc-financial-sidecar:dev", "ioc-financial-traceparent:dev")),):
             result = self.run_demo("noa", "build", adapter, "docker", DEMO_CFN_SOURCE_ROOT=str(source),
                 GITHUB_TOKEN="fixture", DEMO_OXP_API_IMAGE="registry.example/oxp-api:fixture")
             self.assertEqual(result.returncode, 0, result.stderr)

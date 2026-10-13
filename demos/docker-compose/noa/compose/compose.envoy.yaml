@@ -29,6 +29,13 @@ x-noa-common: &noa_common
     start_period: 15s
 
 services:
+  event-exporter:
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-event-exporter
+    image: ${DEMO_EVENT_EXPORTER_IMAGE:-ioc-noa-poc-event-exporter:20261013}
+    command: [-port, "4417", -config, /rules.yaml]
+    volumes:
+      - ${DEMO_ROOT}/config/event-rules.yaml:/rules.yaml:ro
+    networks: [default]
   ioc-scale-cf-mgmt-svc:
     platform: ${NOA_CF_PLATFORM:-linux/arm64}
   ioc-scale-db:
@@ -40,15 +47,35 @@ services:
     networks: [default]
   otel-collector:
     networks: [default, noa-moderator, noa-schedule, noa-itinerary, noa-concierge, noa-mcp]
+    volumes:
+      - ${DEMO_ROOT}/config/otel-collector.yaml:/etc/otel-collector-config.yaml:ro
+    depends_on:
+      event-exporter: {condition: service_started}
   ioc-scale-cfn-svc:
     platform: !reset null
   demo-fake-ce:
     platform: !reset null
     environment:
+      DEMO_CE_PROFILE: native
+      DEMO_CE_NATIVE_OXP_URL: http://oxp-api:8000
+      DEMO_CE_EVENT_OXP_URL: http://oxp-api:8000
+      DEMO_CE_EVENT_SERVICE: noa-trip-planner-mas
+      DEMO_CE_NATIVE_MAS_FILE: /demo-state/mas-id
+      DEMO_CE_NATIVE_SCOPE: >-
+        [{"Source":"noa-moderator","Destination":"noa-schedule-agent","Service":"noa-trip-planner-mas","SourceName":"moderator","TargetName":"Schedule Agent","Tool":"schedule_agent"},
+         {"Source":"noa-moderator","Destination":"noa-itinerary-agent","Service":"noa-trip-planner-mas","SourceName":"moderator","TargetName":"Itinerary Agent","Tool":"itinerary_agent"},
+         {"Source":"noa-moderator","Destination":"noa-concierge-agent","Service":"noa-trip-planner-mas","SourceName":"moderator","TargetName":"Concierge Agent","Tool":"concierge_agent"}]
+      OXP_CONTEXT_RETRY_ATTEMPTS: "10"
+      OXP_CONTEXT_RETRY_INTERVAL: 100ms
       OXP_API_URL: ""
-      DEMO_CE_POLICY_FILE: ""
+      DEMO_CE_POLICY_FILE: /demo-config/policy.json
       DEMO_CE_CONTENT_DESTINATION: ""
-    volumes: !reset []
+    volumes:
+      - demo-state:/demo-state:ro
+      - type: bind
+        source: ${DEMO_ROOT}/config/fake-ce/policy.json
+        target: /demo-config/policy.json
+        read_only: true
   demo-bootstrap:
     platform: !reset null
   postgres:
@@ -130,7 +157,6 @@ services:
     build:
       context: ${NOA_SAMPLE_SOURCE}
       dockerfile: ${DEMO_ROOT}/docker/Dockerfile.mas
-      additional_contexts: {demo_runtime: "${DEMO_ROOT}/runtime"}
     environment:
       <<: *noa_env
       AGENT_ROLE: moderator

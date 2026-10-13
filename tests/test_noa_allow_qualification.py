@@ -5,7 +5,7 @@ import importlib.util
 from pathlib import Path
 import unittest
 
-PATH = Path(__file__).resolve().parents[1] / "demos/docker-compose/noa/verification/allow_qualification.py"
+PATH = Path(__file__).resolve().parents[1] / "tests/integration/noa/allow_qualification.py"
 
 
 class AllowedShadiEvidenceTest(unittest.TestCase):

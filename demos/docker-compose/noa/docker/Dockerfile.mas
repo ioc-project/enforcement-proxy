@@ -15,12 +15,12 @@ FROM python:3.13-slim-trixie AS runtime
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 RUN useradd -m user
 COPY --from=builder --chown=user:user /app /app
-COPY --from=demo_runtime --chown=user:user . /demo-runtime
-ENV PYTHONPATH=/demo-runtime
 USER user
 CMD ["/app/bin/main"]
 
-FROM runtime AS test
-RUN /app/bin/python -m unittest discover -s /demo-runtime/tests -v
+FROM builder AS test
+COPY tests/ ./tests/
+RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-editable
+RUN /app/bin/python -m pytest -q tests
 
 FROM runtime AS final

@@ -6,7 +6,7 @@ from pathlib import Path
 import unittest
 from unittest.mock import patch
 
-PATH = Path(__file__).resolve().parents[1] / "demos/docker-compose/noa/verification/envoy_integration.py"
+PATH = Path(__file__).resolve().parents[1] / "tests/integration/noa/envoy_integration.py"
 
 
 class EnvoyIntegrationTest(unittest.TestCase):

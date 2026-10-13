@@ -11,7 +11,7 @@ from urllib.parse import urlencode
 from urllib.request import urlopen
 import uuid
 
-ROOT = Path(__file__).resolve().parents[4]
+ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "demos/shared/verification/lib"))
 from evidence import db_activity
 

@@ -12,13 +12,15 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class DemoComposeTest(unittest.TestCase):
 
-    def test_noa_envoy_uses_deterministic_decisions_without_content_publication(self):
+    def test_noa_envoy_uses_native_context_without_content_publication(self):
         services = self.render_noa_profile("envoy")
         ce = services["demo-fake-ce"]
         self.assertEqual(ce["environment"]["OXP_API_URL"], "")
-        self.assertEqual(ce["environment"]["DEMO_CE_POLICY_FILE"], "")
+        self.assertEqual(ce["environment"]["DEMO_CE_PROFILE"], "native")
+        self.assertEqual(ce["environment"]["DEMO_CE_POLICY_FILE"], "/demo-config/policy.json")
         self.assertEqual(ce["environment"]["DEMO_CE_CONTENT_DESTINATION"], "")
-        self.assertFalse(ce.get("volumes"))
+        self.assertEqual(len(json.loads(ce["environment"]["DEMO_CE_NATIVE_SCOPE"])), 3)
+        self.assertTrue(ce.get("volumes"))
         for agent in ("noa", "noa-schedule-agent", "noa-itinerary-agent", "noa-concierge-agent"):
             environment = services[agent]["environment"]
             self.assertFalse(any(key.startswith("OBSERVE_") for key in environment))
@@ -29,7 +31,7 @@ class DemoComposeTest(unittest.TestCase):
         self.assertNotIn("noa-ui", services["demo-envoy"]["networks"])
         self.assertNotIn("ports", services["demo-envoy"])
 
-    def test_noa_shadi_keeps_existing_deterministic_ce(self):
+    def test_archived_noa_shadi_keeps_historical_fixture_configuration(self):
         ce = self.render_noa_profile("shadi")["demo-fake-ce"]
         self.assertEqual(ce["environment"]["OXP_API_URL"], "")
         self.assertEqual(ce["environment"]["DEMO_CE_POLICY_FILE"], "")
@@ -58,7 +60,7 @@ class DemoComposeTest(unittest.TestCase):
             files = [base, ROOT / "demos/shared/compose/compose.yaml"]
             if adapter == "shadi":
                 files.append(ROOT / "demos/shared/compose/compose.shadi.yaml")
-            files.append(root / "compose" / f"compose.{adapter}.yaml")
+            files.append(ROOT / "tests/fixtures/noa_shadi_runtime/compose.shadi.yaml" if adapter == "shadi" else root / "compose/compose.envoy.yaml")
             command = ["docker", "compose", "--env-file", str(settings)]
             for path in files:
                 command += ["-f", str(path)]
@@ -161,7 +163,7 @@ class DemoComposeTest(unittest.TestCase):
                 with self.subTest(adapter=adapter):
                     files = [base, ROOT / "demos/shared/compose/compose.yaml"]
                     if adapter == "shadi": files.append(ROOT / "demos/shared/compose/compose.shadi.yaml")
-                    files.append(root / "compose" / f"compose.{adapter}.yaml")
+                    files.append(ROOT / "tests/fixtures/noa_shadi_runtime/compose.shadi.yaml" if adapter == "shadi" else root / "compose/compose.envoy.yaml")
                     command = ["docker", "compose"]
                     for path in files: command += ["-f", str(path)]
                     result = subprocess.run(command + ["config", "--format", "json"], env=env, text=True, capture_output=True)

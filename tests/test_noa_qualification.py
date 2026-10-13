@@ -14,7 +14,7 @@ SPEC.loader.exec_module(verify)
 
 class DemoEvidenceTest(unittest.TestCase):
     def test_shadi_blocks_require_independent_ingress_and_a2a_evidence(self):
-        spec = importlib.util.spec_from_file_location("noa_enforcement", Path(__file__).resolve().parents[1] / "demos/docker-compose/noa/verification/enforcement.py")
+        spec = importlib.util.spec_from_file_location("noa_enforcement", Path(__file__).resolve().parents[1] / "tests/integration/noa/enforcement.py")
         enforcement = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(enforcement)
         snapshot = {"moderator": 1, "schedule-agent": 2, "itinerary-agent": 3,

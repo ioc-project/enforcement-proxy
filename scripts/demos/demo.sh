@@ -9,7 +9,7 @@ usage() {
   echo "usage: make demo name=<sre|financial-assistant|noa> adapter=<shadi|envoy> infra=<docker|k8s> action=<action>"
   echo "actions: up (default), doctor, config, images, build, verify, status, logs, down"
   echo "advanced: request (Financial), execution-containers, cf-stop, cf-start, reset"
-  echo "NOA: envoy governs MAS A2A/LLM/MCP; shadi governs ingress/A2A only; none is the upstream SLIM baseline. Additional action: test."
+  echo "NOA: native Envoy governs MAS A2A/LLM/MCP; none is the upstream SLIM baseline. The former fixture-based SHADi profile is retired. Additional action: test."
   echo "defaults: adapter=shadi infra=docker build=true; build=false reuses local images"
   echo "Kubernetes demos are not implemented. Each Docker demo boots its required shared stack."
 }
@@ -25,6 +25,7 @@ case "$infra" in docker) ;; k8s) echo "Kubernetes demos are not implemented; see
 case "$demo_build" in true|false) ;; *) echo "build must be true or false" >&2; exit 2 ;; esac
 case "$demo" in financial-assistant) demo=financial ;; noa-trip-planner|noa-a2a) echo "Use make demo name=noa adapter=$adapter; the old NOA demos are retired" >&2; exit 2 ;; esac
 case "$demo" in sre) demo_root="$repo_root/demos/docker-compose/agentbridge-sre" ;; financial) demo_root="$repo_root/demos/docker-compose/financial-assistant" ;; noa) demo_root="$repo_root/demos/docker-compose/noa" ;; *) usage >&2; exit 2 ;; esac
+if [ "$demo" = noa ] && [ "$adapter" = shadi ]; then echo "NOA SHADi fixture profile is retired; use adapter=envoy for the native demo" >&2; exit 2; fi
 case "$action" in config|images|build|up|verify|request|down|execution-containers|cf-stop|cf-start|reset|doctor|status|logs|test) ;; *) usage >&2; exit 2 ;; esac
 if [ "$action" = test ] && [ "$demo" != noa ]; then echo "action=test is only supported by NOA" >&2; exit 2; fi
 if [ "$action" = request ] && [ "$demo" != financial ]; then echo "request is only supported by financial-assistant" >&2; exit 2; fi
@@ -250,7 +251,7 @@ up_noa() {
   # Switching adapters removes only the previous NOA transport/workload path.
   # Shared CF/OXP services, audit data and named volumes are retained.
   local previous
-  for previous in none envoy shadi; do
+  for previous in none envoy; do
     if [ "$previous" != "$adapter" ]; then stop_noa_path "$previous"; fi
   done
   if [ "$adapter" = none ]; then
@@ -437,11 +438,8 @@ for name in sorted(selected):
     if [ "$demo" = noa ]; then
       qualification_status=0
       NOA_ADAPTER="$adapter" python3 "$demo_root/verification/verify.py" || qualification_status=$?
-      if [ "$adapter" = envoy ]; then
-        python3 "$demo_root/verification/envoy_integration.py" || qualification_status=$?
-      elif [ "$adapter" != none ]; then
-        NOA_ADAPTER="$adapter" python3 "$demo_root/verification/enforcement.py" || qualification_status=$?
-      fi
+      # NOA verification uses native destinations and OXP evidence only.
+      # Trace-armed/recording-destination probes are not the NOA demo.
       exit "$qualification_status"
     fi
     compose exec -T enforcement-explorer-ui sh -ec 'wget -qO- http://127.0.0.1/env-config.js | grep -F "http://127.0.0.1:18082"'
@@ -495,7 +493,7 @@ for name in sorted(selected):
     compose --profile legacy-ce down
     ;;
   test)
-    docker build --target test --build-context "demo_runtime=$demo_root/runtime" -f "$demo_root/docker/Dockerfile.mas" "${NOA_SAMPLE_SOURCE:-$repo_root/../oxp-sample-apps/noa-trip-planner-a2a}"
+    docker build --target test -f "$demo_root/docker/Dockerfile.mas" "${NOA_SAMPLE_SOURCE:-$repo_root/../oxp-sample-apps/noa-trip-planner-a2a}"
     docker build --target test -t ioc-noa-demo-ui:test "$demo_root/ui"
     ;;
 esac

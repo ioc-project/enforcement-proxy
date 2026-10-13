@@ -28,8 +28,6 @@ services:
     build:
       context: ${NOA_SAMPLE_SOURCE}
       dockerfile: ${NOA_DEMO_ROOT}/docker/Dockerfile.mas
-      additional_contexts:
-        demo_runtime: ${NOA_DEMO_ROOT}/runtime
     command: [/app/bin/main]
     environment:
       NOA_API_HOST: 0.0.0.0

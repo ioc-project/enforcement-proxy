@@ -17,7 +17,7 @@ from urllib.parse import urlencode
 from urllib.request import urlopen
 import uuid
 
-ROOT = Path(__file__).resolve().parents[4]
+ROOT = Path(__file__).resolve().parents[3]
 DEMO = ROOT / "demos/docker-compose/noa"
 AUDIT = os.getenv("DEMO_AUDIT_BASE_URL", "http://127.0.0.1:18082")
 ENVOY = os.getenv("NOA_ENVOY_CONTAINER", "ioc-scale-demo-noa-envoy")

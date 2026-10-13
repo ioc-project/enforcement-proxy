@@ -31,8 +31,7 @@ the deliverable rather than presenter discretion, and a scenario without them is
 - [NOA MAS](../../demos/docker-compose/noa/README.md): upstream moderator and three
   specialists with the demo UI and native Observe OTLP. The UI calls the MAS directly.
   Envoy governs 16 A2A/MCP/LLM routes emitted by the MAS through one internal outbound
-  listener. SHADi retains its ingress/A2A adapter; MCP/LLM remain direct and full
-  rebuilt-profile qualification is pending. Content evaluation is pending. See
+  listener. The former SHADi proposal fixture is retired from the NOA demo. Content evaluation is pending. See
   [current requirements and evidence](../../demos/docker-compose/noa/README.md).
 
 The default governed A2A paths use direct trusted SHADi hosts and sender authorization;
