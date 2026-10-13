@@ -52,7 +52,7 @@ class PrepareHelmReleaseTest(unittest.TestCase):
             source_values = (Path(__file__).parents[1] / "deployments/helm/ioc-enforcement-proxy/values.yaml").read_text(
                 encoding="utf-8"
             )
-            self.assertIn("repository: ioc-scaling-enforcement-mediation, tag: integration", source_values)
+            self.assertIn("repository: ghcr.io/cisco-eti/ioc-scaling-enforcement-mediation, tag: latest", source_values)
 
     def test_rejects_mutable_latest_tag(self):
         with tempfile.TemporaryDirectory() as directory:

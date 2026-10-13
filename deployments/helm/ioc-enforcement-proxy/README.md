@@ -65,6 +65,16 @@ the previous image flags and Helm keys are retired. Local builds use
 `ioc-scaling-enforcement-mediation:dev`; CI targets `ghcr.io/cisco-eti/ioc-scaling-enforcement-mediation`.
 The rename preserves journal/BFF ports, wire contracts and database ownership.
 
+The source `values.yaml` defaults to the five published GHCR images with `latest`
+and `pullPolicy: Always` so new Pods resolve the current tag.
+CI release packaging replaces those tags with the release's immutable tag and digest.
+Configure `imagePullSecrets` to read the private packages.
+
+Local Minikube tags are separate in [`../../local/minikube/values.yaml`](../../local/minikube/values.yaml).
+The Minikube helper applies that file before deployment-specific values, so an explicit
+operator override takes precedence. Local Compose is a separate development runtime in
+[`../../compose/enforcement-proxy-runtime`](../../compose/enforcement-proxy-runtime).
+
 From the repository root:
 
 ```sh
@@ -74,10 +84,10 @@ make helm-lint
 make helm-template > /tmp/enforcement-proxy.yaml
 ```
 
-These commands build the mediation-core, frontend and selected adapter images, lint both modes, run offline
-contract tests and render the secure example. They do not qualify runtime behavior or publish
-images. Make the images available on every schedulable node or override `images.*` with immutable
-registry tags and configure `imagePullSecrets`.
+`make kubernetes-images` builds local Minikube images. The lint/template commands use
+the source chart's GHCR defaults and validate both modes offline. To render local images
+directly with Helm, add `-f deployments/local/minikube/values.yaml`. These commands do
+not qualify runtime behavior or publish images.
 
 ## OCI releases
 

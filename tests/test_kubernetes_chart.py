@@ -8,6 +8,43 @@ CHART = ROOT / "deployments/helm/ioc-enforcement-proxy"
 
 
 class KubernetesChartTests(unittest.TestCase):
+    def test_published_defaults_and_local_images_render_separately(self):
+        import yaml
+        local_values = ROOT / "deployments/local/minikube/values.yaml"
+        local_images = yaml.safe_load(local_values.read_text())["images"]
+        repositories = {
+            "mediationCore": "ioc-scaling-enforcement-mediation",
+            "sidecar": "ioc-scaling-enforcement-proxy-sidecar",
+            "wasm": "ioc-scaling-enforcement-proxy-wasm",
+            "frontend": "ioc-scaling-enforcement-proxy-ui",
+            "shadi": "ioc-scaling-enforcement-proxy-shadi-verifier",
+        }
+        for adapter in ("envoy", "shadi"):
+            args = self.shadi_args() if adapter == "shadi" else (
+                "--set", "proxy.cfAddress=cf.example.org:443",
+                "--set-file", f"proxy.envoyConfig={CHART}/examples/envoy.yaml",
+                "--set-file", f"proxy.sidecarSpec={CHART}/examples/sidecar-spec.yaml")
+            args += ("--set", "frontend.enabled=true", "--set", "frontend.apiBaseUrl=https://bff.example.org")
+            published = self.render(*args)
+            local = self.render("-f", str(local_values), *args)
+            names = ("mediationCore", "frontend", "shadi") if adapter == "shadi" else (
+                "mediationCore", "frontend", "sidecar", "wasm")
+            for name in names:
+                ghcr_image = f"ghcr.io/cisco-eti/{repositories[name]}:latest"
+                local_image = f"{local_images[name]['repository']}:{local_images[name]['tag']}"
+                self.assertIn(f'image: "{ghcr_image}"', published)
+                self.assertNotIn(f'image: "{local_image}"', published)
+                self.assertIn(f'image: "{local_image}"', local)
+                self.assertNotIn(f'image: "{ghcr_image}"', local)
+            for rendered, policy in ((published, "Always"), (local, "IfNotPresent")):
+                for document in yaml.safe_load_all(rendered):
+                    if not document or document.get("kind") != "Deployment":
+                        continue
+                    spec = document["spec"]["template"]["spec"]
+                    for container in spec.get("containers", []) + spec.get("initContainers", []):
+                        if container["image"].startswith(("ghcr.io/cisco-eti/", "ioc-")):
+                            self.assertEqual(container["imagePullPolicy"], policy)
+
     def shadi_args(self):
         return ("--set", "adapter=shadi", "--set", "proxy.cfAddress=cf.example.org:443",
                 "--set", "shadi.tlsSecret=host-server",
@@ -190,6 +227,7 @@ class KubernetesChartTests(unittest.TestCase):
             command = log.read_text()
             self.assertIn("--set adapter=shadi", command)
             self.assertIn("--kube-context minikube", command)
+            self.assertIn(f"-f {ROOT / 'deployments/local/minikube/values.yaml'} -f {values}", command)
             self.assertNotIn("envoyConfig", command)
 
 

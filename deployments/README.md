@@ -5,6 +5,20 @@ Everything needed to deploy the enforcement proxy stack to a cluster.
 > **Status:** the reproducible backend builder and opt-in local enforcement runtime Compose are present.
 > An explicit Kubernetes/Envoy Helm chart is available; see the acceptance and adoption boundaries below.
 
+## Published releases and local environments
+
+The deployment paths have separate image defaults:
+
+| Path | Image defaults and purpose |
+|---|---|
+| [helm/ioc-enforcement-proxy](helm/ioc-enforcement-proxy/) | Published GHCR packages; source defaults use `latest`, OCI releases pin their own tag/digest |
+| [local/minikube/values.yaml](local/minikube/values.yaml) | Explicit `dev/integration` overrides for locally built and loaded Minikube images |
+| [compose/enforcement-proxy-runtime](compose/enforcement-proxy-runtime/) | Local Compose development runtime with its own image/environment configuration |
+
+The local Minikube override is outside the chart and is not packaged into OCI releases.
+The Minikube helper applies local values before operator values. Local Compose configuration
+does not configure a production Helm deployment.
+
 ## Build and release entry points
 
 `make help` lists the local entry points. `make check` runs Go formatting/vet,

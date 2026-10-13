@@ -5,6 +5,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 CHART="${ROOT}/deployments/helm/ioc-enforcement-proxy"
+LOCAL_VALUES="${ROOT}/deployments/local/minikube/values.yaml"
 PROFILE="${MINIKUBE_PROFILE:-minikube}"
 NAMESPACE="${KUBERNETES_NAMESPACE:-ioc-enforcement}"
 RELEASE="${KUBERNETES_RELEASE:-ep}"
@@ -56,7 +57,7 @@ require_deployment_inputs() {
     [[ -f "${SIDECAR_SPEC}" ]] || { echo "sidecar spec does not exist: ${SIDECAR_SPEC}" >&2; exit 2; }
   fi
   require_command helm
-  chart_args=(-f "$VALUES" --set "adapter=$ADAPTER")
+  chart_args=(-f "$LOCAL_VALUES" -f "$VALUES" --set "adapter=$ADAPTER")
   if [[ "$ADAPTER" == envoy ]]; then
     chart_args+=(--set-file "proxy.envoyConfig=$ENVOY_CONFIG" --set-file "proxy.sidecarSpec=$SIDECAR_SPEC")
   fi

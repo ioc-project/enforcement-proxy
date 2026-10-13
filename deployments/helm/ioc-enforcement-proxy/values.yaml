@@ -1,16 +1,18 @@
+# Published GHCR image defaults. CI release packaging replaces latest with immutable tag/digest.
 # Explicit deployment only. See README.md for required configuration and Secrets.
+# Local Minikube overrides live in deployments/local/minikube/values.yaml.
 nameOverride: ""
 fullnameOverride: ""
 adapter: envoy
 imagePullSecrets: []
 images:
   envoy: {repository: envoyproxy/envoy, tag: contrib-v1.38.0, pullPolicy: IfNotPresent}
-  sidecar: {repository: ioc-composed-sidecar, tag: integration, pullPolicy: IfNotPresent}
-  wasm: {repository: ioc-composed-wasm, tag: integration, pullPolicy: IfNotPresent}
-  mediationCore: {repository: ioc-scaling-enforcement-mediation, tag: integration, pullPolicy: IfNotPresent}
-  frontend: {repository: ioc-enforcement-proxy-ui, tag: dev, pullPolicy: IfNotPresent}
+  sidecar: {repository: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-sidecar, tag: latest, pullPolicy: Always}
+  wasm: {repository: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-wasm, tag: latest, pullPolicy: Always}
+  mediationCore: {repository: ghcr.io/cisco-eti/ioc-scaling-enforcement-mediation, tag: latest, pullPolicy: Always}
+  frontend: {repository: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-ui, tag: latest, pullPolicy: Always}
   postgres: {repository: postgres, tag: 17-alpine, pullPolicy: IfNotPresent}
-  shadi: {repository: ioc-enforcement-shadi-verifier, tag: dev, pullPolicy: IfNotPresent}
+  shadi: {repository: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-shadi-verifier, tag: latest, pullPolicy: Always}
 # Optional explicit application container in the Envoy pod; no workload mutation.
 # Full Kubernetes container spec. Must listen on a port distinct from proxy/admin.
 application: {}
