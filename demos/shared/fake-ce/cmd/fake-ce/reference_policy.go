@@ -23,7 +23,8 @@ type policy struct {
 	ContentRules []contentRule `json:"content_rules,omitempty"`
 }
 
-// Retained for the content phase; never included in EnabledChecks or decisions.
+// Content rules are not applied by the identity layer. sessionEngine (oxp_session.go) evaluates them
+// against the session context read from OXP and lists them in EnabledChecks.
 type contentRule struct {
 	ID           string   `json:"id"`
 	Reason       string   `json:"reason"`
