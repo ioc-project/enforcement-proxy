@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-10-14T13:22:20Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-10-14T13:46:31Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Ready Work
@@ -30,6 +30,8 @@ This is local exported work state, not live remote state or runtime verification
 | `58t.4` | Decision dashboard over audit evidence | open | P2 | rafaelsi | — |
 | `edg.1` | M7 — Cilium flavor spike | open | P2 | jdiaconu | 2027-01-15 |
 | `evl` | Locate or commit specs/architecture.pptx - cited as source of truth but absent | open | P2 | jdiaconu | — |
+| `goak.14` | Qualify the SHADi adapter after the platform change | open | P2 | — | — |
+| `goak.15` | MCP realtime event span differs from the carrier span the proxy submits | open | P2 | — | — |
 | `goak.4` | NOA UI: refresh API DNS after same-profile image recreation | open | P2 | — | — |
 | `j5d` | Confirm charter KPI targets with Area leads | open | P2 | jdiaconu | — |
 | `pcj8` | NOA: MCP and LLM content evaluation has no pre-decision evidence | open | P2 | — | — |
