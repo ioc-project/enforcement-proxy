@@ -214,20 +214,18 @@ func (f *HTTPFilter) completeUpstream() {
 
 func (f *HTTPFilter) mediate() {
 	var referenceErr error
+	metadata := f.metadata
+	var activity observeActivity
 	if f.route.ActivityContext == "a2a_observe" {
-		var traceID, spanID string
-		traceID, spanID, referenceErr = a2aReference(f.body, f.bodyTruncated)
-		if referenceErr == nil {
-			f.traceID, f.spanID = traceID, spanID
-		}
+		activity, referenceErr = a2aActivity(f.body, f.bodyTruncated)
 	} else if f.route.ActivityContext == "mcp_observe" {
-		var traceID, spanID string
-		traceID, spanID, referenceErr = mcpReference(f.body, f.bodyTruncated, f.traceID, f.spanID)
-		if referenceErr == nil {
-			f.traceID, f.spanID = traceID, spanID
-		}
+		activity, referenceErr = mcpActivity(f.body, f.bodyTruncated, f.traceID, f.spanID)
 	}
-	in := mediation.Input{Metadata: f.metadata, TraceID: f.traceID, SpanID: f.spanID, ContentType: f.contentType, Body: f.body, BodyTruncated: f.bodyTruncated, OriginalBodyBytes: f.bodyBytes}
+	if referenceErr == nil && activity.TraceID != "" {
+		f.traceID, f.spanID = activity.TraceID, activity.SpanID
+		metadata.Extra = activity.extra()
+	}
+	in := mediation.Input{Metadata: metadata, TraceID: f.traceID, SpanID: f.spanID, ContentType: f.contentType, Body: f.body, BodyTruncated: f.bodyTruncated, OriginalBodyBytes: f.bodyBytes}
 	// Serialize access to Envoy-owned state with teardown, just like terminal
 	// callbacks. Do not hold this lock while waiting for CF.
 	f.callbackMu.Lock()

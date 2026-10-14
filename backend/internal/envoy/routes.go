@@ -144,6 +144,11 @@ func (c RouteTable) validate() error {
 		default:
 			return fmt.Errorf("sidecar config: unknown activity_context")
 		}
+		// LLM requests carry no body context. An empty mode would generate a trace
+		// that never matches the SDK's llm.* events, so require the HTTP carrier.
+		if route.Protocol == "llm" && route.ActivityContext != "http" {
+			return fmt.Errorf("sidecar config: llm routes require activity_context http")
+		}
 		if route.Path == "" || !strings.HasPrefix(route.Path, "/") {
 			return fmt.Errorf("sidecar config: route path must be absolute")
 		}

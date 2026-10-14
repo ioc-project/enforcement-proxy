@@ -61,14 +61,14 @@ func TestA2AInvalidPayloadNeverFallsBackOrFailsOpen(t *testing.T) {
 }
 
 func TestA2AObserveSampledRandomFlag(t *testing.T) {
-	_, _, err := a2aReference([]byte(`{"message":{"metadata":{"observe":{"traceparent":"00-68b4514f3f3d21f5ea3615099374b0e5-e8175960cbbe4aa5-03"}}}}`), false)
+	_, err := a2aActivity([]byte(`{"message":{"metadata":{"observe":{"traceparent":"00-68b4514f3f3d21f5ea3615099374b0e5-e8175960cbbe4aa5-03"}}}}`), false)
 	if err != nil {
 		t.Fatal(err)
 	}
 }
 
 func TestA2AObservePathIsCaseSensitive(t *testing.T) {
-	_, _, err := a2aReference([]byte(`{"Message":{"metadata":{"observe":{"traceparent":"00-0123456789abcdef0123456789abcdef-1111111111111111-01"}}}}`), false)
+	_, err := a2aActivity([]byte(`{"Message":{"metadata":{"observe":{"traceparent":"00-0123456789abcdef0123456789abcdef-1111111111111111-01"}}}}`), false)
 	if err == nil {
 		t.Fatal("non-A2A field shape accepted")
 	}

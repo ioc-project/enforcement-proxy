@@ -3,6 +3,7 @@ package cfenforcement
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	cfpb "github.com/cisco-eti/ioc-scale-cfn-svc/pkg/api/enforcement/v1"
@@ -26,6 +27,31 @@ func TestRegisteredExtraKeysReachTheWire(t *testing.T) {
 	for key, want := range extra {
 		if rpc.got.GetExtra()[key] != want {
 			t.Fatalf("key %q = %q, want %q", key, rpc.got.GetExtra()[key], want)
+		}
+	}
+}
+
+func TestObserveCorrelationKeysAreRegisteredAndValidated(t *testing.T) {
+	for _, key := range []string{KeyObserveMessageID, KeyObserveForkID} {
+		if !IsRegisteredKey(key) {
+			t.Fatalf("%s not registered", key)
+		}
+		for _, transport := range []string{TransportHTTP, TransportSLIM} {
+			extra := map[string]string{KeyTransport: transport, key: "msg-1"}
+			if transport == TransportSLIM {
+				extra[KeySLIMSource], extra[KeySLIMDestination], extra[KeySLIMSessionID] = "a/b/c", "d/e/f", "s"
+			}
+			if _, err := validateExtra(extra); err != nil {
+				t.Fatalf("%s on %s: %v", key, transport, err)
+			}
+		}
+		for name, value := range map[string]string{"empty": "", "control": "a\tb", "oversized": strings.Repeat("x", MaxCorrelationIDLen+1), "invalid utf8": "\xff"} {
+			if _, err := validateExtra(map[string]string{KeyTransport: TransportHTTP, key: value}); !errors.Is(err, ErrInvalidExtra) {
+				t.Fatalf("%s %s: err=%v", key, name, err)
+			}
+		}
+		if _, err := validateExtra(map[string]string{KeyTransport: TransportHTTP, key: strings.Repeat("x", MaxCorrelationIDLen)}); err != nil {
+			t.Fatalf("%s at the limit: %v", key, err)
 		}
 	}
 }

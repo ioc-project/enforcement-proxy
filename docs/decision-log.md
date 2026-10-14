@@ -50,6 +50,7 @@ This is local exported work state, not live remote state or runtime verification
 | [0039 — The AgentBridge terminates MLS at the enforcement domain](decisions/0039-the-agentbridge-terminates-mls-at-the-enforcement-domain.md) | Accepted |
 | [0040 — MAS-Lab is the validation venue, and NOA is the design-partner use case](decisions/0040-mas-lab-is-the-validation-venue.md) | Accepted |
 | [0041 - SHADi sender verifier replaces the SLIM relay](decisions/0041-shadi-sender-verifier-replaces-slim-relay.md) | Accepted |
+| [0042 - Observe correlation IDs travel as registered extra keys](decisions/0042-observe-correlation-ids-travel-as-registered-extra-keys.md) | Accepted |
 
 ## Pending Work
 

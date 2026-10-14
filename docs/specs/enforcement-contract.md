@@ -150,6 +150,27 @@ creates correlation IDs, not spans or OXP evidence; that fallback needs qualific
 protected activity. Explicit malformed protocol/HTTP carriers and invalid submitted IDs are rejected
 under either failure posture. Identity always comes from the configured/resolved route.
 
+#### Supported carrier paths (Envoy)
+
+The Observe SDK writes the carrier to the first of `params`, `message` or the request that has a
+`metadata` field, so the proxy inspects the transport payload rather than assuming one shape.
+Carriers are read from the request body only; the HTTP carrier is never rewritten.
+
+| Route `activity_context` | Protocol | Carrier | Optional provenance (`extra`, 0042) |
+|---|---|---|---|
+| `a2a_observe` | A2A REST `message:send` / `message:stream` | `message.metadata.observe.traceparent` | `message.messageId`, `message.metadata.observe.fork_id` |
+| `a2a_observe` | A2A legacy JSON-RPC `message/send` | `params.metadata.observe.traceparent` | `params.message.messageId`, `params.metadata.observe.fork_id` |
+| `mcp_observe` | MCP | `params._meta.traceparent` (required for `tools/call`; control traffic may use an existing HTTP traceparent) | JSON-RPC `id`, `params._meta.fork_id` |
+| `http` (required for `protocol: llm`) | LLM | HTTP `traceparent` header only; LLM bodies carry none | none |
+
+When both A2A shapes carry a carrier they must agree on every field or the request is rejected.
+Traceparent parsing is strict W3C version `00`: lowercase hex, nonzero trace and span IDs. Trace flags
+are not an authorization input, so unsampled (`00`) contexts remain usable. Absent, malformed,
+truncated, duplicated-key or ambiguous carriers are rejected locally with 403 **under either failure
+posture**; the proxy never falls back to the HTTP header or generates a trace for these modes.
+The span used is the propagated source span, not a new proxy span. Not covered by Envoy:
+`broadcast_message` bodies and SLIM-A2A transport (conditional in the PoC plan).
+
 The proxy owns reference delivery and disposition application. Application instrumentation,
 OXP and the selected CE own evidence publication, lookup and decision semantics.
 The final journal preserves the submitted activity pair in dedicated `trace_id` and `span_id` fields.
@@ -231,6 +252,8 @@ implementations follow that rule. Values carry addressing/provenance, never cont
 | `ioc.adapter` | Enforcement Proxy | Hosted sender-verifier profile; no SLIM session is exposed by this upstream extension | `shadi_verifier` | ADR 0041; this profile omits `ioc.slim.session_id`, requires SLIM source/destination and preserves relay validation for records without this profile |
 | `ioc.slim.channel` | Enforcement Proxy | Group channel name, for group traffic | `<org>/<namespace>/<channel>` | Allocated — 0031; not populated by the current point-to-point A2A sender profile; group traffic is deferred (`-02j.2`) |
 | `ioc.l9.episode_urn` | Enforcement Proxy | The L9 `message.episode` URN, the correlation key an episode-reasoning CE needs | L9 episode URN | Allocated — 0031; present where the payload is L9 |
+| `ioc.observe.message_id` | Enforcement Proxy | Observe SDK message ID that pairs a protocol send with its receive (A2A `messageId`, MCP JSON-RPC `id`) | opaque string, 1–256 bytes, no control characters | Allocated — 0042; optional, any transport, A2A/MCP routes only |
+| `ioc.observe.fork_id` | Enforcement Proxy | Observe SDK fork ID that groups fan-out activity | opaque string, 1–256 bytes, no control characters | Allocated — 0042; optional, any transport, A2A/MCP routes only |
 
 **Requirement versus implementation:** `pkg/cfenforcement` rejects unregistered keys, missing or
 invalid transport, invalid item kinds, malformed SLIM names/session IDs and invalid episode URNs

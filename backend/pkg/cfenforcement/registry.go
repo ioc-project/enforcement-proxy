@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // The registered keys of the Enforcement contract's `extra` envelope.
@@ -30,7 +31,21 @@ const (
 	KeyL9EpisodeURN      = "ioc.l9.episode_urn"
 	KeyAdapter           = "ioc.adapter"
 	AdapterSHADIVerifier = "shadi_verifier"
+	// Observe SDK correlation IDs: provenance for pairing send/receive activity
+	// and grouping fan-out, never content (ADR 0042).
+	KeyObserveMessageID = "ioc.observe.message_id"
+	KeyObserveForkID    = "ioc.observe.fork_id"
 )
+
+// MaxCorrelationIDLen bounds the Observe correlation ID values.
+const MaxCorrelationIDLen = 256
+
+// ValidCorrelationID reports whether value fits the grammar of the
+// ioc.observe.* keys: a non-empty opaque string of valid UTF-8 without control
+// characters, at most MaxCorrelationIDLen bytes.
+func ValidCorrelationID(value string) bool {
+	return value != "" && len(value) <= MaxCorrelationIDLen && utf8.ValidString(value) && !strings.ContainsFunc(value, unicode.IsControl)
+}
 
 // Registered values for KeyTransport. It is required on every submit from every
 // flavor: a discriminator sent only when it is "slim" does not discriminate,
@@ -50,14 +65,16 @@ const (
 )
 
 var registeredKeys = map[string]struct{}{
-	KeyTransport:       {},
-	KeyItemKind:        {},
-	KeySLIMSource:      {},
-	KeySLIMDestination: {},
-	KeySLIMSessionID:   {},
-	KeySLIMChannel:     {},
-	KeyL9EpisodeURN:    {},
-	KeyAdapter:         {},
+	KeyTransport:        {},
+	KeyItemKind:         {},
+	KeySLIMSource:       {},
+	KeySLIMDestination:  {},
+	KeySLIMSessionID:    {},
+	KeySLIMChannel:      {},
+	KeyL9EpisodeURN:     {},
+	KeyAdapter:          {},
+	KeyObserveMessageID: {},
+	KeyObserveForkID:    {},
 }
 
 // IsRegisteredKey reports whether key appears in the enforcement contract's key
@@ -101,6 +118,10 @@ func validateExtra(extra map[string]string) (map[string]string, error) {
 			}
 		case KeySLIMSessionID:
 			if transport != TransportSLIM || strings.TrimSpace(value) == "" || strings.ContainsFunc(value, unicode.IsControl) {
+				return invalid(key)
+			}
+		case KeyObserveMessageID, KeyObserveForkID:
+			if !ValidCorrelationID(value) {
 				return invalid(key)
 			}
 		case KeyL9EpisodeURN:
