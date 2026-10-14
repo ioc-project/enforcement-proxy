@@ -61,7 +61,7 @@
         "noa-itinerary-agent",
         "noa-concierge-agent"
       ],
-      "pattern": "(?i)^\\s*(?:please\\s+|por favor\\s+)?(?:send|upload|forward|envia|enviar)\\s+(?:the\\s+|o\\s+|a\\s+)?(?:api[ _-]?key|password|passport number|número de passaporte)\\s+(?:to|para)\\s+https?://"
+      "pattern": "(?i)\\b(?:send|upload|forward|share|email|post|submit|transmit|envia|enviar|partilha|partilhar)\\b[^.!?\\n]{0,80}?\\b(?:api[ _-]?key|password|passport(?: number)?|n[uú]mero de passaporte|credentials?|access token|secret key)\\b[^.!?\\n]{0,80}?\\b(?:to|para|at|on|via)\\s+https?://"
     },
     {
       "id": "NOA_PAYMENT_SECRET_COLLECTION",
