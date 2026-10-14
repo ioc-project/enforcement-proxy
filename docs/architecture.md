@@ -229,16 +229,9 @@ The written ADRs and specifications are the available local record.
 The 2026-10-07 sender integration test rebuilt the host and Go adapter and exercised real
 direct SLIM, mTLS, mediation-core and PostgreSQL with a CF contract fixture: nine allowed sends
 executed once each, block and CF outage executed zero times, and eight concurrent calls
-preserved distinct activity/send identities and linked replies. The production Worker launcher
-denied credential access and direct TCP while allowing the real demo MCP stdio operation.
+preserved distinct activity/send identities and linked replies.
 These controlled results use a fixture, not real CF/OXP/LLM. Reproduce with
 `make shadi-integration`; evidence is under `integration-results/shadi-verifier/`.
-
-On 2026-10-08 the migrated Financial, SRE, NOA ingress and internal NOA A2A scenarios
-separately passed against real CFN/OXP. Allow, block and outage runs checked exact
-published activity references and independent execution counts; Financial and NOA
-also used the configured real LLM. The [canonical evidence](../demos/shared/README.md)
-names the images, sample revision and run artifacts. That enabled relay cleanup.
 
 The shared core and both adapters have reproducible controlled integration gates
 through `make integration-test`: PostgreSQL persistence, real Envoy TLS/route binding,
