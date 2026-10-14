@@ -40,7 +40,9 @@ The JSON request is references only:
 
 The protected activity pair is sent to the existing CF client. The active SHADi
 send span is retained separately and must share the trace, but not the activity
-span. Neither a synthetic session ID nor plaintext is placed in CF metadata.
+span. No plaintext is placed in CF metadata, and no synthetic session ID: the optional request
+field `session_id` (the sender's Observe session, validated like any correlation ID) is forwarded as the
+registered extra key `ioc.observe.session_id` (ADR 0042) and omitted when absent.
 The registered profile is `ioc.transport=slim`, `ioc.adapter=shadi_verifier`;
 SLIM source/destination names are required, session metadata is not. Legacy relay
 metadata validation remains strict for compatibility; its runtime is retired.

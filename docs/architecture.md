@@ -98,7 +98,9 @@ rather than infer capabilities from the flavor count.
 White-box applications supply instrumentation; black-box deployments do not require that
 instrumentation. The [local OXP demos](../demos/shared/README.md) previously demonstrated bounded
 white-box publication: the restored NOA SHADi fixture used the OTel SDK to export proposed
-ingress activity before interception. The Fake CE no longer retrieves it; its published-activity profile was removed.
+ingress activity before interception. That publisher and the Fake CE profile that retrieved it were removed on 2026-10-14: both NOA adapters now send
+references only (including the registered `ioc.observe.session_id` key, ADR 0042) and the single Fake CE reads the
+session context from OXP live topology, matching the tool by name. The session id is sender-asserted and unconfirmed.
 AgentBridge backend-owned black-box publication and full activity trace export remain unimplemented;
 these demos do not compare both trace-production paths or prove that arbitrary third-party agents
 can be mediated without changes. State the actual configuration change and supported traffic instead.

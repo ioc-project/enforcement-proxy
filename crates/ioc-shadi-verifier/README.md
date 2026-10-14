@@ -1,7 +1,7 @@
 # SHADi Sender Verifier
 
 Reusable sender authorization using unmodified upstream SHADi's public
-`AgentVerifier`. A trusted host binds one verifier to a proposed activity and
+`AgentVerifier`. A trusted host binds one verifier to an activity reference and
 installs it on its outgoing A2A channel. Python business logic has no policy SDK.
 
 The host supplies a previously published activity reference. The verifier

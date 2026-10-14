@@ -30,11 +30,12 @@ Beads owns current assignments and release state, not this runbook.
 A trusted SHADi sender host asks the shared Go enforcement API for authorization
 before invoking A2A transport. CF calls a deterministic external CE. Explicit
 allow sends once to the intended peer; block or failure prevents sending.
-The demo publishes its proposed activity to OXP before authorization and passes
-that activity's trace/span pair. The reusable verifier does not publish content.
+The SHADi wrapper publishes nothing: it passes the activity's trace/span pair and the Observe
+session id (`ioc.observe.session_id`) to the verifier, and the Fake CE reads the session context from OXP.
+The reusable verifier does not publish content.
 
-This is the integration profile. Trace-controlled fixture decisions and exact
-OXP correlation do not establish payload-aware CASA/OXP policy evaluation.
+This is the integration profile. The CE binds the tool input to the call by tool name and the session id is
+sender-asserted, so it does not establish payload-aware CASA/OXP policy evaluation.
 MCP, LLM HTTPS and arbitrary-MAS deployment compatibility are not claims.
 
 ## The MAS
@@ -84,7 +85,7 @@ effort; zero loss in a controlled run is not a durability guarantee.
 2. **No external receiver gate.** DID/signature/membership verification remains,
    but no receiving-side CF authorization is added.
 3. **No universal non-bypassability claim.** Trusted hosts and credentials are
-   part of the boundary; the SRE HTTP application is not the Financial sandbox.
+   part of the boundary; the NOA agents are not a sandbox.
 4. **Contained is not enforced.** The separate containment probe has no CF decision.
 5. **No intermediate MLS termination.** Transport is host-to-host; this demo is
    not production MLS/security sign-off.

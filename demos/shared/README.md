@@ -1,14 +1,13 @@
 # Shared local-demo fixtures
 
-The OXP-enabled overlays exercise a **white-box** profile: the restored SHADi NOA runtime
-publishes proposed activity with the OTel SDK before interception.
-The reusable authorization backend neither publishes content nor queries OXP.
+The NOA demo (Envoy or SHADi adapter) sends references only: trace/span plus the registered
+`ioc.observe.session_id` key (ADR 0042). No demo component publishes content to OXP, and the
+reusable authorization backend neither publishes content nor queries OXP; only the Fake CE does.
 
 - `fake-ce`: deterministic gRPC Cognition Engine of the NOA demo, registered through real CFN. It
   applies an identity policy, then reads the submitted session's context from OXP; context it
   cannot obtain is a `MISSING_CONTEXT` denial. The earlier trace-armed and published-activity
-  profiles were removed; the NOA SHADi adapter does not yet send the session
-  reference this CE needs. See its README.
+  profiles were removed. Both NOA adapters use this one CE (SHADi covers A2A only). See its README.
 - `bootstrap/cmd/bootstrap`: creates/reuses the MAS from the selected demo's configuration.
 - `compose/compose.yaml`: common CF/OXP/mediation-core/PostgreSQL/Explorer services, shared by both adapters.
 - `shadi-host`: sender/receiver demo roles using the reusable trusted host crates

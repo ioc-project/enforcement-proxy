@@ -22,8 +22,8 @@ universal non-bypassability remain outside this configuration.
 ## Admission control and non-bypassability
 
 Workers must not possess host credentials or an alternate ungoverned path.
-The retired Financial demo checked SHADi filesystem/network restrictions; NOA
-has a narrower documented boundary. A compromised trusted host is outside
+NOA has a narrow documented boundary and no SHADi filesystem/network restriction check
+(the retired Financial demo had one). A compromised trusted host is outside
 this model. Sender authorization alone is not a SLIM admission ACL.
 
 ## Dispositions on SLIM
