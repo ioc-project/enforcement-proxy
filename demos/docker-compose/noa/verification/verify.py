@@ -48,7 +48,7 @@ def main():
     evidence['telemetry'] = {'passed': False}
     try:
         assert request('/healthz')['status'] == 'ready', 'UI cannot reach the MAS'
-                started = time.monotonic()
+        started = time.monotonic()
         ask_body = {'question': 'Plan a day trip from Celestia to Luminos. You must delegate to all three: ask schedule_agent to read morning train departures, itinerary_agent to query routes and travel times, and concierge_agent to read train fares. Use MCP documents and graph tools for the findings.', 'thread_id': run, 'debugging': False}
         result = request('/api/ask', ask_body)
         evidence['elapsed_seconds'] = round(time.monotonic() - started, 2)

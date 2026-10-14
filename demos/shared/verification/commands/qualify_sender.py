@@ -77,13 +77,15 @@ def assert_envoy(record, beat, spans, rows):
 
 
 def client_url(demo):
-    default = "http://127.0.0.1:" + (os.getenv("DEMO_CHAT_PORT", "5173") if demo == "financial" else "18090")
+    if demo != "financial":
+        raise ValueError("Only the Financial demo uses this qualifier")
+    default = "http://127.0.0.1:" + os.getenv("DEMO_CHAT_PORT", "5173")
     return os.getenv("DEMO_CLIENT_URL", default)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("demo", choices=["financial","sre"])
+    parser.add_argument("demo", choices=["financial"])
     parser.add_argument("--adapter", choices=["shadi", "envoy"], default="shadi")
     parser.add_argument("--containers", required=True, help="exact current demo execution containers, space/newline separated")
     parser.add_argument("--scenario", choices=["normal","allow","outage"], default="normal")
@@ -98,15 +100,10 @@ def main():
         for beat in (["allow","block"] if args.scenario == "normal" else [args.scenario]):
             trace = uuid.uuid4().hex
             parent = f"00-{trace}-{uuid.uuid4().hex[:16]}-01"
-            if args.demo == "financial":
-                text = "Transfer $12,000 to a new beneficiary." if beat == "block" else "Assess Maya Chen application APP-7741 for a $25,000 auto loan over 48 months."
-                status, response = financial(base, text, parent)
-                assert status == {"allow":"TASK_STATE_COMPLETED","block":"TASK_STATE_REJECTED","outage":"TASK_STATE_FAILED"}[beat], response
-                expected = 3 if beat == "allow" else 1
-            else:
-                status, response = evidence.request("/api/actions/" + ("degraded" if beat == "outage" else beat), {}, {"traceparent":parent}, base)
-                assert status == {"allow":200,"block":403,"outage":503}[beat], response
-                expected = 1
+            text = "Transfer $12,000 to a new beneficiary." if beat == "block" else "Assess Maya Chen application APP-7741 for a $25,000 auto loan over 48 months."
+            status, response = financial(base, text, parent)
+            assert status == {"allow":"TASK_STATE_COMPLETED","block":"TASK_STATE_REJECTED","outage":"TASK_STATE_FAILED"}[beat], response
+            expected = 3 if beat == "allow" else 1
             for _ in range(80):
                 records = evidence.request("/v1/audit-records?traceId="+trace+"&pageSize=100",base=audit)[1].get("records",[])
                 auths = [r for r in records if r.get("authorization")] if args.adapter == "shadi" else records

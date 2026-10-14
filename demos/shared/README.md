@@ -1,36 +1,34 @@
 # Shared local-demo fixtures
 
-The OXP-enabled overlays exercise a **white-box** profile: the SRE caller and
+The OXP-enabled overlays exercise a **white-box** profile: the restored SHADi NOA runtime and
 Financial adapter publish proposed activity with the OTel SDK before interception.
 The reusable authorization backend neither publishes content nor queries OXP.
 
 - `fake-ce`: deterministic gRPC Cognition Engine fixture registered through real CFN;
-  it keeps HTTP health and registration-status endpoints. With `OXP_API_URL` (Financial/SRE),
+  it keeps HTTP health and registration-status endpoints. With `OXP_API_URL` (Financial),
   it reads the proposed activity through the OXP session REST API and applies
   explicit deterministic rules to that activity's text. Missing, ambiguous or mismatched
   activity context returns a `MISSING_CONTEXT` denial. The legacy trace-armed fixture is
-  selected when OXP is not configured. NOA selects this deterministic mode and
-  leaves content evaluation pending.
+  selected when OXP is not configured. NOA SHADi selects this deterministic mode. NOA Envoy selects the same binary's
+  reference-policy profile with Cognition Store.
 - `bootstrap/cmd/bootstrap`: creates/reuses the MAS from the selected demo's configuration.
 - `compose/compose.yaml`: common CF/OXP/mediation-core/PostgreSQL/Explorer services, shared by both adapters.
 - `shadi-host`: sender/receiver demo roles using the reusable trusted host crates
   with credential/verifier services in `compose/compose.shadi.yaml`. A2A travels
   directly between hosts; there is no intermediary enforcement node.
 - `hostipc`: bounded Go private-socket and Envoy HTTP/mTLS clients for demo ingress adapters.
-- `compose/compose.envoy.yaml`: SRE HTTP profile with separate private caller/upstream networks,
-  the existing Go/Wasm Envoy filter, and reusable Financial certificate setup.
-- `verification/commands/qualify_sender.py`: opt-in Financial/SRE allow/block/outage qualification using
+- `verification/commands/qualify_sender.py`: opt-in Financial allow/block/outage qualification using
   real CF/OXP, linked sender records or Envoy final records, and independent execution logs.
 - `verification/lib/evidence.py`: reusable HTTP, OXP/ClickHouse activity correlation and
   authorization checks. The single NOA MAS demo owns its scenario-specific verification
   in `../docker-compose/noa/verification/`. Its native-flow driver checks Observe
   execution; its Envoy driver checks exact audits and an isolated destination recorder.
 - `envoy/config/prepare.py`: binds deployment values to declarative YAML and provisions
-  development credentials; each demo owns its routing topology. Legacy SRE/Financial
+  development credentials; each demo owns its routing topology. Financial
   setup helpers remain compatible. Install `envoy/requirements.txt` for host Python tests.
 
 Compose files are overlays selected by `scripts/demos/demo.sh`, not standalone stacks.
-Launch through `make demo name=<sre|financial-assistant|noa> adapter=<shadi|envoy>`;
+Launch through `make demo name=<financial-assistant|noa> adapter=<shadi|envoy>`;
 each demo retains its workload-specific Compose files. Shared Go module paths and
 build contexts are unchanged by this organization.
 
@@ -40,7 +38,7 @@ NOA builds one upstream `noa-trip-planner-a2a` MAS. Its UI calls the MAS directl
 Envoy uses one internal outbound listener and 16 A2A/MCP/LLM routes. The real
 native flow passed with 230 Observe spans; 48 ALLOW/BLOCK/CF-outage cases passed
 with independent destination observations and zero journal loss/failure/pending delivery.
-Content evaluation remains pending. Those runs preceded the `ioc-mediation-core`
+Those runs preceded the `ioc-mediation-core`
 service/image rename; the renamed image has build/unit/configuration validation,
 without a subsequent live redeployment. See the
 [current guide](../docker-compose/noa/README.md) and
@@ -96,7 +94,7 @@ Demo `verify` commands check exact published activities and authorization/execut
 evidence. Running the controlled CF-contract fixture is not real CF/OXP qualification.
 The acceptance requirements are in [ADR 0034](../../docs/decisions/0034-demo-profiles-and-permitted-claims.md).
 
-## Activity publication for SRE and Financial
+## Activity publication for Financial
 
 `oxp/` is the shared Go OTel SDK instrumenter and REST client. `Tracer.Start` with the SDK's
 default ID generator creates each proposed activity span. A parent `traceparent` preserves
@@ -114,16 +112,14 @@ OXP waits for the CF deployment's `oxp-clickhouse-init` job, which adds the sess
 agent and application columns after the collector creates its table. Starting only
 the collector leaves the OXP session API unusable on a fresh database.
 
-By default the launcher builds `oxp-api:local` from sibling `oxp-lib` using the CF
-deployment Compose. Shared build-only credentials live in the ignored CF
-`.env.build`, not its runtime `.env`; start from [.env.build.example](.env.build.example).
-`DEMO_BUILD_ENV_FILE` can override that path. The launcher reads literal assignments
-without executing the file and exposes credentials only to the OXP build subprocess.
-`DEMO_OXP_API_IMAGE` can explicitly select a published image instead (prefer a digest);
-that path skips local OXP building. For a non-native image set
-`DEMO_OXP_API_PLATFORM` explicitly, e.g. `linux/amd64` for the historical pinned image.
-Its GHCR package requires read access. `DEMO_ENV_FILE` selects local demo configuration,
-and shell `DEMO_PLATFORM` takes precedence over that file for image builds.
+OXP is not built or overridden here: it comes from the CF deployment's Compose and its `.env`
+(`OXP_API_IMAGE` selects another image). For OXP to reach the CF database, that `.env` needs
+`IOC_SCALE_DB=ioc-scale-db` and `IOC_SCALE_DB_PORT=5432`: the Compose passes them as the
+`oxp-api` host and port. CFN is not built either; the overlay selects the published
+`ioc-scale-cfn-svc:2026-10-02-d7525b9` because CF's pin predates `span_id` in `GetDisposition`
+(the image is `linux/amd64` only). Both GHCR packages require read access.
+`DEMO_ENV_FILE` selects local demo configuration, and shell `DEMO_PLATFORM` takes precedence
+over that file for image builds.
 `DEMO_COMPOSE_OVERRIDE` optionally appends a local Compose override, for example to
 avoid fixed CF container-name conflicts during isolated qualification. It does not
 automatically isolate published ports or external services.
@@ -140,14 +136,15 @@ Every proposed activity is sampled with the explicit OTel `AlwaysSample` demo co
 or visibility prevents submission. The demos use the existing mediation-core/PostgreSQL
 audit path, not a separate SQLite aggregator. SHADi LLM/MCP calls remain ungoverned;
 NOA Envoy mediates configured A2A/LLM/MCP requests and records final outcomes;
-its MAS uses native Observe without this proposal publisher. The SRE/Financial publisher attributes
+its MAS uses native Observe without this proposal publisher. The Financial publisher attributes
 and hashes are not authenticated authorization lineage or protection against a compromised
 publisher. The policy checks neither catalogue integrity nor LLM selection, and does not
 qualify CASA or production authorization.
 
 ## Sender Qualification - 2026-10-08
 
-This section records historical profiles, including the removed NOA ingress path.
+This section records historical profiles, including the SRE demo retired on
+2026-10-13 and the previous NOA ingress path.
 Use the current NOA section above for its source topology and permitted claims.
 
 The migrated demos ran against real CFN/OXP, the deterministic demo CE, the

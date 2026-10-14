@@ -3041,7 +3041,6 @@ name = "ioc-demo-shadi-host"
 version = "0.1.0"
 dependencies = [
  "agntcy-shadi-identity",
- "agntcy-shadi-sandbox",
  "anyhow",
  "ioc-shadi-host",
  "ioc-shadi-verifier",

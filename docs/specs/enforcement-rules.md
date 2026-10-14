@@ -17,9 +17,7 @@ use the Go mediation core, with transport-specific lifecycle and denial handling
 5. Enqueue evidence asynchronously. Envoy finalizes a transport outcome; SHADi records
    authorization separately from later sender response/error observations.
 
-The proxy emits no pre-decision activity evidence. Content-aware decisions require the application
-evidence path in [ADR 0036](../decisions/0036-cfn-enforcement-contract-v1.md) before step 3.
-Post-apply evidence must not be confused with pre-decision input. SLIM message framing avoids HTTP
+The proxy emits no pre-decision activity evidence. Post-apply evidence must not be confused with pre-decision input. SLIM message framing avoids HTTP
 stream reassembly but still has memory, crypto, serialization, scheduling and transport costs.
 
 ## Dispositions

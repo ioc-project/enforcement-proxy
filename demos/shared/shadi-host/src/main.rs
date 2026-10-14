@@ -13,8 +13,6 @@ use std::{
 };
 
 mod http_executor;
-mod probe;
-mod uds_executor;
 mod worker_check;
 
 fn propose(host: &Host, destination: &str, body: &str, text: &str) -> Result<Activity> {
@@ -160,9 +158,6 @@ fn main() -> Result<()> {
     if args.get(1).map(String::as_str) == Some("check-worker") {
         return worker_check::run();
     }
-    if args.get(1).map(String::as_str) == Some("probe") {
-        return probe::run(args.get(2).context("probe target")?);
-    }
     if args.get(1).map(String::as_str) == Some("identity") {
         let agent = args.get(2).context("agent name")?;
         let seed = args.get(3).context("seed path")?;
@@ -186,12 +181,6 @@ fn main() -> Result<()> {
     }
     if std::env::var("DEMO_ROLE").as_deref() == Ok("http-executor") {
         let executor = http_executor::Executor::new(&std::env::var("DEMO_EXECUTOR_URL")?)?;
-        ioc_shadi_host::receiver::serve(&config, Arc::new(executor), runtime.handle().clone())?;
-        host.flush_observations();
-        return Ok(());
-    }
-    if std::env::var("DEMO_ROLE").as_deref() == Ok("uds-executor") {
-        let executor = uds_executor::Executor(std::env::var("DEMO_EXECUTOR_SOCKET")?);
         ioc_shadi_host::receiver::serve(&config, Arc::new(executor), runtime.handle().clone())?;
         host.flush_observations();
         return Ok(());

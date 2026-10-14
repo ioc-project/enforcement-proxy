@@ -23,15 +23,13 @@ the deliverable rather than presenter discretion, and a scenario without them is
 
 ## Executable harnesses
 
-- [SRE A2A/SLIM](../../demos/docker-compose/agentbridge-sre/README.md): deterministic allow/block
-  scenarios and an explicitly separate optional containment probe.
 - [Financial Assistant](../../demos/docker-compose/financial-assistant/README.md):
   `ADAPTER=shadi|envoy` selects sender-authorized SLIM hosts or HTTP A2A through
   Envoy, with the same UI, LLM-backed business logic and real CF/OXP fixture.
 - [NOA MAS](../../demos/docker-compose/noa/README.md): upstream moderator and three
   specialists with the demo UI and native Observe OTLP. The UI calls the MAS directly.
   Envoy governs 16 A2A/MCP/LLM routes emitted by the MAS through one internal outbound
-  listener. The former SHADi proposal fixture is retired from the NOA demo. Content evaluation is pending. See
+  listener. The former SHADi proposal fixture is retired from the NOA demo. See
   [current requirements and evidence](../../demos/docker-compose/noa/README.md).
 
 The default governed A2A paths use direct trusted SHADi hosts and sender authorization;

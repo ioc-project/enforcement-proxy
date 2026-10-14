@@ -16,8 +16,7 @@
 ## The two contracts
 
 Enforcement is published by CF and consumed on main. Tracing is a deferred target with a draft on a
-separate branch. Current traceparent propagation is not CF export. A proposed pre-decision content
-path must be agreed with CF; it is not already implemented by either contract.
+separate branch. Current traceparent propagation is not CF export.
 
 ## Naming convention for contract namespaces
 

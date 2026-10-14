@@ -62,7 +62,6 @@ class DemoEnvoySetupTest(unittest.TestCase):
 
     def test_each_demo_generates_only_its_own_topology(self):
         for demo, source, destination, paths in (
-            ("agentbridge-sre", "triage", "remediation-agent", ["/remediation-agent"]),
             ("financial-assistant", "chat-client", "loan-advisor", ["/loan", "/credit", "/fraud"]),
             ("noa", "noa-moderator", "noa-schedule-agent", None),
         ):
@@ -110,11 +109,6 @@ class DemoEnvoySetupTest(unittest.TestCase):
                 config = json.loads((root / "credentials/envoy/envoy.json").read_text())
                 chain = config["static_resources"]["listeners"][0]["filter_chains"][0]
                 self.assertTrue(chain["transport_socket"]["typed_config"]["require_client_certificate"])
-                if demo == "agentbridge-sre":
-                    endpoint = config["static_resources"]["clusters"][0]["load_assignment"]["endpoints"][0]["lb_endpoints"][0]["endpoint"]["address"]["socket_address"]
-                    self.assertEqual(endpoint, {"address": "remediation-agent", "port_value": 8080})
-                    self.assertEqual(first["protocol"], "http")
-                    self.assertFalse((root / "credentials/triage/seed").exists())
                 self.assertEqual((root / "credentials" / source / "client.key").stat().st_mode & 0o777, 0o600)
                 self.assertFalse((root / "credentials" / source / "ca.key").exists())
                 subprocess.run(["openssl", "verify", "-x509_strict", "-purpose", "sslserver", "-CAfile",

@@ -72,7 +72,6 @@ def render(root=ROOT):
         "Accepted ADR 0035 sets December 15 delivery to AgentBridge and Kubernetes/Envoy via explicit manifests; supervisor remains deferred. "
         "Accepted ADR 0037 returns automatic injection to planned work after the explicit path and keeps it outside the December gate. "
         "Implementation and validation evidence live in [architecture](architecture.md#progress-against-architecture). "
-        "Content-aware enforcement requires the unresolved CF item/input agreement; basic adapter development can continue. "
         "See [team assignments](team-assignments.md#agentbridge-collaboration-with-the-core-team) "
         "for AgentBridge delivery, shared-core/security and contract/audit responsibilities.\n\n"
         "## In Progress\n\n" + issue_table([x for x in active if x["status"] == "in_progress"]) +

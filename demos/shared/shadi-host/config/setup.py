@@ -35,7 +35,7 @@ def main():
     for name in [*agents, "verifier"]:
         directory = ROOT / name
         directory.mkdir(exist_ok=True)
-        dns = "demo-verifier" if name == "verifier" else name + dns_suffix
+        dns = "enforcement-shadi-verifier" if name == "verifier" else name + dns_suffix
         certificate = directory / "client.crt"
         matching_dns = certificate.exists() and subprocess.run(
             ["openssl", "verify", "-CAfile", str(ROOT / "ca.crt"), "-verify_hostname", dns, str(certificate)],
@@ -51,7 +51,7 @@ def main():
             (directory / "members").write_text(",".join(identities.values()))
             config = {
                 "local_agent": name, "slim_name": f"ioc/demo/{name}", "listen": "0.0.0.0:46357",
-                "credentials": "/credentials", "authorization_url": "https://demo-verifier:8443/evaluate",
+                "credentials": "/credentials", "authorization_url": "https://enforcement-shadi-verifier:8443/evaluate",
                 "peers": {peer: {"did": did, "slim_name": f"ioc/demo/{peer}", "endpoint": f"https://{peer}{dns_suffix}:46357"} for peer, did in identities.items() if peer != name},
             }
             (directory / "host.json").write_text(json.dumps(config, indent=2))

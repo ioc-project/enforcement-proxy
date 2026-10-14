@@ -78,7 +78,7 @@ def main():
             fixture = run("fixture", images["fixture"], "-p", "127.0.0.1::8080")
             counts = "http://" + docker("port", fixture, "8080/tcp") + "/counts"
             wait_until(lambda: http_ready(counts), "CF fixture")
-            verifier = run("demo-verifier", images["verifier"], "-v", f"{tmp}/credentials/verifier:/credentials:ro",
+            verifier = run("enforcement-shadi-verifier", images["verifier"], "-v", f"{tmp}/credentials/verifier:/credentials:ro",
                 "-e", "SHADI_VERIFIER_CONFIG=/credentials/config.json", "-e", "SHADI_VERIFIER_TLS_CA_FILE=/credentials/ca.crt",
                 "-e", "SHADI_VERIFIER_TLS_CERT_FILE=/credentials/client.crt", "-e", "SHADI_VERIFIER_TLS_KEY_FILE=/credentials/client.key",
                 "-e", "CF_ENFORCEMENT_ADDRESS=fixture:50051", "-e", "CF_ENFORCEMENT_ALLOW_PLAINTEXT=true",

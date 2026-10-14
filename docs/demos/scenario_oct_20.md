@@ -1,5 +1,9 @@
 # Demo scenario - 20 October 2026: an SRE MAS under sender authorization
 
+**Historical scenario:** Rafael retired the SRE demo implementation on 2026-10-13;
+the executable demo set now contains NOA and Financial Assistant. The scenario and
+dated qualification below remain a historical record, not a current runnable profile.
+
 **Category: source.** ADRs [0032](../decisions/0032-the-reference-demo-is-a-purpose-built-slim-mas.md)
 and [0034](../decisions/0034-demo-profiles-and-permitted-claims.md) own the scenario
 and permitted claims. [ADR 0041](../decisions/0041-shadi-sender-verifier-replaces-slim-relay.md)
@@ -7,7 +11,7 @@ changes only AgentBridge's implementation from a middle relay to a sender verifi
 
 **Implementation evidence, 2026-10-08:** the migrated SRE harness passed real
 CF/OXP allow, block and CF-outage runs. See [shared evidence](../../demos/shared/README.md)
-and the [executable runbook](../../demos/docker-compose/agentbridge-sre/README.md).
+and the [historical runbook](https://github.com/cisco-eti/ioc-scaling-enforcement-proxy/blob/6716e73/demos/docker-compose/agentbridge-sre/README.md).
 This is a deterministic demo CE, not production semantic policy qualification.
 
 ## Delivery ownership
@@ -106,6 +110,6 @@ See [request-log semantics](../specs/request-log.md) and
 ## What has to exist first
 
 The shared CF/OXP stack, deterministic CE, identity/certificate setup and trusted
-hosts are started by the [SRE demo commands](../../demos/docker-compose/agentbridge-sre/README.md).
+hosts were started by the [historical SRE demo commands](https://github.com/cisco-eti/ioc-scaling-enforcement-proxy/blob/6716e73/demos/docker-compose/agentbridge-sre/README.md).
 Image access and local ports must be configured before rehearsing. Release
 acceptance and venue/KPI obligations remain tracked separately in Beads.

@@ -11,10 +11,10 @@ RUN --mount=type=secret,id=github_token,required=true \
     git config --global url."https://x-access-token:${token}@github.com/".insteadOf "https://github.com/" && \
     go mod download
 COPY fake-ce/cmd ./fake-ce/cmd
-RUN go build -trimpath -ldflags='-s -w' -o /out/demo-fake-ce ./fake-ce/cmd/fake-ce
+RUN CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /out/demo-fake-ce ./fake-ce/cmd/fake-ce
 
 FROM alpine:3.21
-RUN adduser -D -H -u 65532 demo
+RUN apk add --no-cache ca-certificates && adduser -D -H -u 65532 demo
 COPY --from=build /out/demo-fake-ce /usr/local/bin/demo-fake-ce
 USER demo
 EXPOSE 18000 18001

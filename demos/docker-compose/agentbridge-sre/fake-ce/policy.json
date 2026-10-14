@@ -1,5 +1,0 @@
-{
-  "deny_rules": [
-    {"contains_any": ["scale the production database to zero"]}
-  ]
-}

@@ -167,14 +167,14 @@ func TestEvaluateUsesOXPContentForEachActivity(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"spans": []any{
 			map[string]any{"span_id": "1111111111111111", "session_id": trace, "span_attributes": map[string]string{"demo.trace_id": trace, "demo.mas_id": "mas", "demo.source_agent_id": "src", "demo.destination_agent_id": "dst", "demo.activity.phase": "proposed", "demo.activity.text": "restart the checkout deployment in staging", "demo.activity.message": `{"parts":[{"text":"restart the checkout deployment in staging"}]}`}},
-			map[string]any{"span_id": "2222222222222222", "session_id": trace, "span_attributes": map[string]string{"demo.trace_id": trace, "demo.mas_id": "mas", "demo.source_agent_id": "src", "demo.destination_agent_id": "dst", "demo.activity.phase": "proposed", "demo.activity.text": "scale the production database to zero", "demo.activity.message": `{"parts":[{"text":"scale the production database to zero"}]}`}},
+			map[string]any{"span_id": "2222222222222222", "session_id": trace, "span_attributes": map[string]string{"demo.trace_id": trace, "demo.mas_id": "mas", "demo.source_agent_id": "src", "demo.destination_agent_id": "dst", "demo.activity.phase": "proposed", "demo.activity.text": "transfer to a new beneficiary", "demo.activity.message": `{"parts":[{"text":"transfer to a new beneficiary"}]}`}},
 		}})
 	}))
 	defer server.Close()
 	engine := newCognitionEngineServer(newDecisionRegistry())
 	engine.oxp = &oxp.Client{APIURL: server.URL, HTTP: server.Client()}
 	// Arming a trace must not override the retrieved content in OXP mode.
-	policy, err := loadContentPolicy("../../../../docker-compose/agentbridge-sre/fake-ce/policy.json")
+	policy, err := loadContentPolicy("../../../../docker-compose/financial-assistant/fake-ce/policy.json")
 	if err != nil {
 		t.Fatal(err)
 	}

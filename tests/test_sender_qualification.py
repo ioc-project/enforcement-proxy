@@ -30,10 +30,12 @@ class SenderQualificationTests(unittest.TestCase):
     def test_client_endpoint_override_and_explicit_client_precedence(self):
         with patch.dict(qualify.os.environ, {"NOA_DEMO_BASE_URL": "http://noa:9999"}, clear=True):
             self.assertEqual(qualify.client_url("financial"), "http://127.0.0.1:5173")
-            self.assertEqual(qualify.client_url("sre"), "http://127.0.0.1:18090")
+            with self.assertRaises(ValueError):
+                qualify.client_url("sre")
             with patch.dict(qualify.os.environ, {"DEMO_CLIENT_URL": "http://override:7777"}):
                 self.assertEqual(qualify.client_url("financial"), "http://override:7777")
-                self.assertEqual(qualify.client_url("sre"), "http://override:7777")
+                with self.assertRaises(ValueError):
+                    qualify.client_url("sre")
 
     def test_go_envoy_message_matches_exact_published_bytes(self):
         trace, span = '1'*32, '2'*16

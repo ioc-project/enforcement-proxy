@@ -39,7 +39,6 @@ func TestBootstrapConfigRejectsIncompleteAndUnknownFields(t *testing.T) {
 
 func TestEachDemoCreatesItsOwnMASWhenMissing(t *testing.T) {
 	for _, tc := range []struct{ demo, name string }{
-		{"agentbridge-sre", "ioc-sre-demo"},
 		{"financial-assistant", "ioc-financial-demo"},
 		{"noa", "ioc-noa-demo"},
 	} {
