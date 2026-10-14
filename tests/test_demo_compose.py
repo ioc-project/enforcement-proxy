@@ -47,7 +47,7 @@ class DemoComposeTest(unittest.TestCase):
                              "ioc-scale-cf-mgmt-svc", "ioc-scale-cf-demo-ce", "ioc-scale-db", "ioc-scale-db-init")))
             root = ROOT / "demos/docker-compose/noa"
             env = dict(os.environ, DEMO_ROOT=str(root), DEMO_PROXY_ROOT=str(ROOT),
-                       DEMO_PLATFORM="linux/arm64", NOA_CF_PLATFORM="linux/amd64",
+                       DEMO_PLATFORM="linux/arm64",
                        NOA_SAMPLE_SOURCE=directory, DEMO_AUDIT_DB_PASSWORD="fixture", CFN_NAME="fixture",
                        DEMO_CONTAINER_PREFIX="ioc-scale-demo-noa", COMPOSE_PROFILES="",
                        AI_GATEWAY_API_KEY="fixture", AI_GATEWAY_BASE_URL="https://gateway.example/v1")
@@ -196,7 +196,7 @@ class DemoComposeTest(unittest.TestCase):
                              "ioc-scale-cf-mgmt-svc", "ioc-scale-cf-demo-ce", "ioc-scale-db", "ioc-scale-db-init")))
             root = ROOT / "demos/docker-compose/noa"
             env = dict(os.environ, DEMO_ROOT=str(root), DEMO_PROXY_ROOT=str(ROOT), DEMO_PLATFORM="linux/arm64",
-                NOA_CF_PLATFORM="linux/amd64", NOA_SAMPLE_SOURCE=directory, DEMO_AUDIT_DB_PASSWORD="fixture", CFN_NAME="fixture",
+                NOA_SAMPLE_SOURCE=directory, DEMO_AUDIT_DB_PASSWORD="fixture", CFN_NAME="fixture",
                 DEMO_CONTAINER_PREFIX="ioc-scale-demo-noa", AI_GATEWAY_API_KEY="fixture", AI_GATEWAY_BASE_URL="https://gateway.example/v1")
             for adapter in ("envoy", "shadi"):
                 with self.subTest(adapter=adapter):

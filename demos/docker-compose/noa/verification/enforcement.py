@@ -176,7 +176,7 @@ def main():
         assert_not_executed(before, counters())
         print(f"PASS: {len(evidence['cases'])} ingress/A2A routes blocked, audit/OXP/ClickHouse correlated; protected agent counters unchanged.", flush=True)
         safe = cases(adapter)
-        transport = "ioc-scale-demo-noa-verifier"
+        transport = "ioc-scale-demo-noa-enforcement-shadi-verifier"
         for container in ("ioc-scale-cfn-svc", "ioc-scale-oxp-api", transport):
             try:
                 subprocess.run(["docker", "stop", container], check=True, stdout=subprocess.DEVNULL)

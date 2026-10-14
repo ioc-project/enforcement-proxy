@@ -133,7 +133,7 @@ services:
   # configuration from the demo's envoy/ directory and the registered MAS identity
   enforcement-envoy-config:
     image: ioc-demo-envoy-setup:dev
-    container_name: ioc-scale-demo-noa-envoy-config
+    container_name: ioc-scale-demo-noa-enforcement-envoy-config
     entrypoint:
       - python
       - /opt/prepare.py
@@ -158,16 +158,16 @@ services:
   # Sidecar plugin init - one-shot: copies ioc_sidecar_core.so (the Go sidecar
   # plugin) into a volume for Envoy to load
   enforcement-sidecar-init:
-    image: ioc-financial-sidecar:dev
-    container_name: ioc-scale-demo-noa-sidecar-init
+    image: ioc-enforcement-sidecar:dev
+    container_name: ioc-scale-demo-noa-enforcement-sidecar-init
     volumes:
       - noa-envoy-plugins:/etc/sidecar/plugins
 
   # Traceparent Wasm init - one-shot: copies ioc_traceparent.wasm into a volume
   # for Envoy to load
   enforcement-traceparent-init:
-    image: ioc-financial-traceparent:dev
-    container_name: ioc-scale-demo-noa-traceparent-init
+    image: ioc-enforcement-traceparent:dev
+    container_name: ioc-scale-demo-noa-enforcement-traceparent-init
     volumes:
       - noa-envoy-wasm:/etc/sidecar/wasm
 
@@ -176,7 +176,7 @@ services:
   enforcement-envoy:
     # Image Link: https://hub.docker.com/r/envoyproxy/envoy/tags
     image: envoyproxy/envoy:contrib-v1.38.0
-    container_name: ioc-scale-demo-noa-envoy
+    container_name: ioc-scale-demo-noa-enforcement-envoy
     restart: on-failure
     command:
       - -c

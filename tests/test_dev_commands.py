@@ -221,11 +221,10 @@ class DevCommandsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             fixture = Path(directory)
             cfn_deployment = fixture / "ioc-scale-cf-deployment"
-            cfn_source = fixture / "ioc-scale-cfn-svc"
             slim = fixture / "ioc-scaling-enforcement-proxy-slimshadi"
             fake_bin = fixture / "bin"
             docker_log = fixture / "docker.log"
-            for path in (cfn_deployment, cfn_source, slim, fake_bin):
+            for path in (cfn_deployment, slim, fake_bin):
                 path.mkdir()
             (cfn_deployment / ".env").write_text("", encoding="utf-8")
             (cfn_deployment / "docker-compose.yml").write_text("services: {}\n", encoding="utf-8")
@@ -242,14 +241,12 @@ class DevCommandsTest(unittest.TestCase):
             env = os.environ | {
                 "PATH": f"{fake_bin}:{os.environ['PATH']}",
                 "DEMO_CFN_DEPLOYMENT_ROOT": str(cfn_deployment),
-                "DEMO_CFN_SOURCE_ROOT": str(cfn_source),
                 "DEMO_SLIM_ROOT": str(slim),
                 "DEMO_ENV_FILE": str(demo_env),
                 "DEMO_DOCKER_LOG": str(docker_log),
                 "DEMO_PLATFORM": "linux/amd64",
                 "DEMO_COMPOSE_OVERRIDE": str(override),
                 "GITHUB_TOKEN": "fixture-token",
-                "DEMO_OXP_API_IMAGE": "fixture-published-oxp",
             }
 
             result = subprocess.run(
@@ -281,10 +278,8 @@ class DevCommandsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             fixture = Path(directory)
             cfn_deployment = fixture / "ioc-scale-cf-deployment"
-            cfn_source = fixture / "ioc-scale-cfn-svc"
             fake_bin = fixture / "bin"
             cfn_deployment.mkdir()
-            cfn_source.mkdir()
             fake_bin.mkdir()
             (cfn_deployment / ".env").write_text("", encoding="utf-8")
             (cfn_deployment / "docker-compose.yml").write_text("services: {}\n", encoding="utf-8")
@@ -297,7 +292,6 @@ class DevCommandsTest(unittest.TestCase):
             env = os.environ | {
                 "PATH": f"{fake_bin}:{os.environ['PATH']}",
                 "DEMO_CFN_DEPLOYMENT_ROOT": str(cfn_deployment),
-                "DEMO_CFN_SOURCE_ROOT": str(cfn_source),
                 "DEMO_SLIM_ROOT": str(missing_slim),
                 "DEMO_ENV_FILE": str(demo_env),
             }
@@ -369,10 +363,9 @@ if "ps" in sys.argv:
 ''')
         docker.chmod(0o755)
         self.env = dict(os.environ, PATH=str(path)+os.pathsep+os.environ["PATH"],
-                        DEMO_CFN_DEPLOYMENT_ROOT=str(path), DEMO_CFN_SOURCE_ROOT=str(path),
+                        DEMO_CFN_DEPLOYMENT_ROOT=str(path),
                         DEMO_ENV_FILE=str(path / "demo.env"), DOCKER_CALL_LOG=str(self.log),
-                        GITHUB_TOKEN="fixture-token", COMPOSE_PROFILES="*",
-                        DEMO_OXP_API_IMAGE="fixture-published-oxp")
+                        GITHUB_TOKEN="fixture-token", COMPOSE_PROFILES="*")
         for key in ("ADAPTER", "COMPOSE_ADAPTER", "DEMO_COMPOSE_OVERRIDE", "EXISTING_SERVICES", "PS_EXIT"):
             self.env.pop(key, None)
 

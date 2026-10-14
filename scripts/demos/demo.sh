@@ -103,6 +103,18 @@ preflight() {
   docker info >/dev/null
   # Validate interpolated configuration without printing credentials to the terminal.
   compose config --quiet
+  # The CF Compose hands these .env values to oxp-api; a wrong one only shows up at the first decision.
+  compose config --format json | python3 -c '
+import json, sys
+try:
+    env = json.load(sys.stdin)["services"]["oxp-api"]["environment"]
+except Exception:
+    sys.exit(0)  # nothing to check against
+expected = {"POSTGRES_HOST": "ioc-scale-db", "POSTGRES_PORT": "5432", "CLICKHOUSE_DATABASE": "default"}
+wrong = {k: env.get(k) for k, v in expected.items() if env.get(k) != v}
+if wrong:
+    sys.exit("CF .env gives oxp-api %s; set IOC_SCALE_DB=ioc-scale-db, IOC_SCALE_DB_PORT=5432 and CLICKHOUSE_DATABASE=default" % wrong)
+' || return 2
   if [ "$demo" = noa ]; then
     test -f "${NOA_SAMPLE_SOURCE:-$repo_root/../oxp-sample-apps/noa-trip-planner-a2a}/Dockerfile" || { echo "Missing upstream NOA checkout" >&2; return 2; }
   fi
@@ -152,13 +164,13 @@ build_shared_runtime() {
     build_image -t ioc-demo-shadi-host:dev -f "$repo_root/demos/shared/shadi-host/Dockerfile" "$repo_root"
   else
     build_image -t ioc-demo-envoy-setup:dev "$repo_root/demos/shared/envoy"
-    build_image --secret id=github_token,env=GITHUB_TOKEN -t ioc-financial-sidecar:dev -f "$repo_root/deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar" "$repo_root"
-    build_image -t ioc-financial-traceparent:dev -f "$repo_root/deployments/docker/Dockerfile.traceparent-wasm" "$repo_root"
+    build_image --secret id=github_token,env=GITHUB_TOKEN -t ioc-enforcement-sidecar:dev -f "$repo_root/deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar" "$repo_root"
+    build_image -t ioc-enforcement-traceparent:dev -f "$repo_root/deployments/docker/Dockerfile.traceparent-wasm" "$repo_root"
   fi
   build_image --secret id=github_token,env=GITHUB_TOKEN -t ioc-scaling-enforcement-mediation:dev -f "$repo_root/deployments/docker/Dockerfile.ioc-mediation-core" "$repo_root"
   build_image -t ioc-enforcement-proxy-ui:dev -f "$repo_root/deployments/docker/Dockerfile.enforcement-proxy-frontend" "$repo_root/frontend"
-  build_image -t ioc-scale-cf-deployment-demo-bootstrap -f "$repo_root/demos/shared/bootstrap/Dockerfile" "$repo_root/demos/shared"
-  build_image --secret id=github_token,env=GITHUB_TOKEN -t ioc-scale-cf-deployment-demo-fake-ce -f "$repo_root/demos/shared/fake-ce/Dockerfile" "$repo_root/demos/shared"
+  build_image -t ioc-demo-bootstrap:dev -f "$repo_root/demos/shared/bootstrap/Dockerfile" "$repo_root/demos/shared"
+  build_image --secret id=github_token,env=GITHUB_TOKEN -t ioc-demo-fake-ce:dev -f "$repo_root/demos/shared/fake-ce/Dockerfile" "$repo_root/demos/shared"
 }
 
 build_financial_runtime() {
@@ -186,6 +198,20 @@ ensure_noa_otel_logs_schema() {
   ' < "$demo_root/config/otel-logs-compat.sql"
 }
 
+# Waits for services whose image has no healthcheck (OXP is CF's; the audit service is distroless).
+# Both probes run inside oxp-api, which has Python and shares the default network.
+wait_until() {
+  local what="$1" deadline=$((SECONDS + ${DEMO_WAIT_TIMEOUT:-180}))
+  shift
+  until "$@" >/dev/null 2>&1; do
+    if [ "$SECONDS" -ge "$deadline" ]; then echo "Timed out waiting for $what" >&2; return 1; fi
+    sleep 2
+  done
+}
+http_ready_from_oxp() {
+  compose exec -T oxp-api python -c "import urllib.request; urllib.request.urlopen('$1', timeout=4)"
+}
+
 up_noa() {
   # Switching adapters removes only the previous NOA transport/workload path.
   # Shared CF/OXP services, audit data and named volumes are retained.
@@ -198,8 +224,11 @@ up_noa() {
   compose up -d --no-build --wait --wait-timeout "${DEMO_WAIT_TIMEOUT:-180}" demo-fake-ce oxp-api otel-collector noa-mcp
   # CF's OXP session columns: a one-shot job that waits for the collector's table.
   compose run --rm -T oxp-clickhouse-init
+  wait_until "the OXP API" http_ready_from_oxp "http://127.0.0.1:8000/api/v1/sessions/?limit=1"
   ensure_noa_otel_logs_schema
   compose up --no-deps --exit-code-from demo-bootstrap demo-bootstrap
+  # The CFN reads its workspace only at startup, and the bootstrap associates the workspace
+  # after the CFN has registered, so reload it once before any decision is requested.
   compose restart ioc-scale-cfn-svc
   compose up -d --wait --no-deps ioc-scale-cfn-svc
   if [ "$adapter" = shadi ]; then
@@ -212,6 +241,10 @@ up_noa() {
     # listener/route changes merely because Compose reruns the preparer.
     compose rm --stop --force enforcement-envoy
   fi
+  # The sidecar and the verifier queue audit records to this service, so it must answer first.
+  compose up -d --no-build --no-deps --wait --wait-timeout "${DEMO_WAIT_TIMEOUT:-180}" enforcement-postgres
+  compose up -d --no-build --no-deps enforcement-mediation-core
+  wait_until "the audit service" http_ready_from_oxp "http://enforcement-mediation-core:8082/v1/audit-records?page_size=1"
   compose up -d --no-build --wait --wait-timeout "${DEMO_WAIT_TIMEOUT:-180}" demo-noa-ui enforcement-explorer-ui
   if [ "$adapter" = envoy ]; then
     echo "NOA ready ($adapter). UI: http://localhost:18090 | MAS API: internal; Envoy mediates MAS calls"

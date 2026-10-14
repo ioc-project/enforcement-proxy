@@ -154,26 +154,24 @@ func newHandlerWithRegistration(registered *atomic.Bool, decisions *decisionRegi
 	events := newInbox(env("CE_EVENT_SERVICE", "noa-trip-planner-mas"), 4096)
 	mux.HandleFunc("POST /events", events.receive)
 	mux.HandleFunc("GET /events", events.inspect)
-	if os.Getenv("CE_PROFILE") != "native" {
-		mux.HandleFunc("POST /demo/decisions/block", func(w http.ResponseWriter, _ *http.Request) {
-			traceIDBytes, spanIDBytes := make([]byte, 16), make([]byte, 8)
-			if _, err := rand.Read(traceIDBytes); err != nil {
-				http.Error(w, "generate trace ID", http.StatusInternalServerError)
-				return
-			}
-			if _, err := rand.Read(spanIDBytes); err != nil {
-				http.Error(w, "generate span ID", http.StatusInternalServerError)
-				return
-			}
-			traceID := hex.EncodeToString(traceIDBytes)
-			decisions.armBlock(traceID)
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusCreated)
-			_ = json.NewEncoder(w).Encode(map[string]string{
-				"traceparent": "00-" + traceID + "-" + hex.EncodeToString(spanIDBytes) + "-01",
-			})
+	mux.HandleFunc("POST /demo/decisions/block", func(w http.ResponseWriter, _ *http.Request) {
+		traceIDBytes, spanIDBytes := make([]byte, 16), make([]byte, 8)
+		if _, err := rand.Read(traceIDBytes); err != nil {
+			http.Error(w, "generate trace ID", http.StatusInternalServerError)
+			return
+		}
+		if _, err := rand.Read(spanIDBytes); err != nil {
+			http.Error(w, "generate span ID", http.StatusInternalServerError)
+			return
+		}
+		traceID := hex.EncodeToString(traceIDBytes)
+		decisions.armBlock(traceID)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		_ = json.NewEncoder(w).Encode(map[string]string{
+			"traceparent": "00-" + traceID + "-" + hex.EncodeToString(spanIDBytes) + "-01",
 		})
-	}
+	})
 	return mux
 }
 

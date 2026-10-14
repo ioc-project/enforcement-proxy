@@ -41,7 +41,6 @@ class DemoLauncherTest(unittest.TestCase):
         self.env = os.environ | {
             "PATH": f"{tools}:{os.environ['PATH']}",
             "DEMO_CFN_DEPLOYMENT_ROOT": str(deployment),
-            "DEMO_CFN_SOURCE_ROOT": str(fixture / "missing-source"),
             "DEMO_ENV_FILE": str(config),
             "DEMO_DOCKER_LOG": str(self.log),
             "GITHUB_TOKEN": "",
@@ -96,9 +95,9 @@ class DemoLauncherTest(unittest.TestCase):
 
     def test_noa_builds_local_images_for_native_envoy(self):
         common = ("ioc-demo-event-exporter:dev", "ioc-scaling-enforcement-mediation:dev",
-                  "ioc-enforcement-proxy-ui:dev", "ioc-scale-cf-deployment-demo-bootstrap",
-                  "ioc-scale-cf-deployment-demo-fake-ce")
-        for adapter, tags in (("envoy", ("ioc-demo-envoy-setup:dev", "ioc-financial-sidecar:dev", "ioc-financial-traceparent:dev")),):
+                  "ioc-enforcement-proxy-ui:dev", "ioc-demo-bootstrap:dev",
+                  "ioc-demo-fake-ce:dev")
+        for adapter, tags in (("envoy", ("ioc-demo-envoy-setup:dev", "ioc-enforcement-sidecar:dev", "ioc-enforcement-traceparent:dev")),):
             result = self.run_demo("noa", "build", adapter, "docker", GITHUB_TOKEN="fixture")
             self.assertEqual(result.returncode, 0, result.stderr)
             calls = self.calls()

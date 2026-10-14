@@ -55,7 +55,7 @@ From `demos/shared`:
 
 ```sh
 go test -race ./...
-docker build --secret id=github_token,env=GITHUB_TOKEN -f fake-ce/Dockerfile -t ioc-scale-cf-deployment-demo-fake-ce .
+docker build --secret id=github_token,env=GITHUB_TOKEN -f fake-ce/Dockerfile -t ioc-demo-fake-ce:dev .
 ```
 
 The NOA Envoy overlay selects reference policy directly; no second CE overlay or
