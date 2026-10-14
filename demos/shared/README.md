@@ -98,9 +98,8 @@ OXP is not built or overridden here: it comes from the CF deployment's Compose a
 (`OXP_API_IMAGE` selects another image). For OXP to reach the CF database, that `.env` needs
 `IOC_SCALE_DB=ioc-scale-db` and `IOC_SCALE_DB_PORT=5432`: the Compose passes them as the
 `oxp-api` host and port. It also needs `CACHE_ENABLED=false`: with the API response cache on,
-the live topology can return a stale tool input for a later call of the same session. CFN is not built either; the overlay selects the published
-`ioc-scale-cfn-svc:2026-10-02-d7525b9` because CF's pin predates `span_id` in `GetDisposition`
-(the image is `linux/amd64` only). Both GHCR packages require read access.
+the live topology can return a stale tool input for a later call of the same session. CFN is neither built nor overridden: the image and platform come from the CF deployment's
+Compose, whose current pin carries `span_id` in `GetDisposition`. Both GHCR packages require read access.
 `DEMO_ENV_FILE` selects local demo configuration, and shell `DEMO_PLATFORM` takes precedence
 over that file for image builds.
 `DEMO_COMPOSE_OVERRIDE` optionally appends a local Compose override, for example to

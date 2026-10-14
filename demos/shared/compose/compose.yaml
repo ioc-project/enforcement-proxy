@@ -7,12 +7,6 @@
 # overlays (Envoy, SHADi, NOA) are layered after this file.
 # ---------------------------------------------------------------------------
 services:
-  # CFN Service - overlay on the CF service: the first published tag whose GetDisposition
-  # carries span_id (CF's own pin predates it); the image is linux/amd64 only
-  ioc-scale-cfn-svc:
-    image: ghcr.io/cisco-eti/ioc-scale-cfn-svc:2026-10-02-d7525b9
-    platform: linux/amd64
-
   # Upstream demo CE - overlay: off by default, the shared demo CE replaces it
   ioc-scale-cf-demo-ce:
     profiles:

@@ -72,9 +72,13 @@ compose() {
   if [ -n "${DEMO_COMPOSE_OVERRIDE:-}" ]; then
     files+=(-f "$DEMO_COMPOSE_OVERRIDE")
   fi
-  # Empty, not unset: Compose also reads DOCKER_DEFAULT_PLATFORM from the CF .env and
-  # would apply it to every demo service that has no explicit platform.
-  local compose_environment=(COMPOSE_PROFILES= DOCKER_DEFAULT_PLATFORM=)
+  # DOCKER_DEFAULT_PLATFORM comes from the CF .env and selects the platform of the CF images
+  # (their Compose reads it). Every demo service sets platform: ${DEMO_PLATFORM} explicitly,
+  # so the CF value never reaches a demo image.
+  local compose_environment=(COMPOSE_PROFILES=)
+  # Compose rejects a build whose DOCKER_DEFAULT_PLATFORM is outside the service's platform, so
+  # builds run for the demo platform; the CF value is only needed by the other commands.
+  if [ "${1:-}" = build ]; then compose_environment+=("DOCKER_DEFAULT_PLATFORM=$demo_platform"); fi
   NOA_DEMO_ROOT="$demo_root" NOA_SAMPLE_SOURCE="${NOA_SAMPLE_SOURCE:-$repo_root/../oxp-sample-apps/noa-trip-planner-a2a}" \
     DEMO_BOOTSTRAP_CONFIG_FILE="${DEMO_BOOTSTRAP_CONFIG_FILE:-$config_root/bootstrap.json}" DEMO_POLICY_CONFIG="${DEMO_POLICY_CONFIG:-$config_root/fake-ce/policy.json}" \
     DEMO_STATE_VOLUME="${DEMO_STATE_VOLUME:-ioc-scale-demo-$demo-state}" DEMO_ADAPTER="$selected" DEMO_SCENARIO="$demo" DEMO_CONTAINER_PREFIX="$container_prefix" DEMO_PROXY_ROOT="$repo_root" DEMO_ROOT="$demo_root" DEMO_PLATFORM="$demo_platform" \

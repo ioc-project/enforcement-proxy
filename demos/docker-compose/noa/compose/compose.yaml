@@ -14,6 +14,7 @@ services:
   # Port Mapping: none published (OTLP gRPC 4417 on the demo network)
   event-exporter:
     image: ioc-demo-event-exporter:dev
+    platform: ${DEMO_PLATFORM}
     pull_policy: never
     container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-event-exporter
     command:
@@ -37,7 +38,6 @@ services:
   # native event callbacks retained, findings read/written through the Cognition Store
   # Port Mapping: none published (gRPC 18001 and HTTP 18000 stay on the demo network)
   demo-fake-ce:
-    platform: !reset null
     environment:
       CE_NAME: noa-demo-ce
       CE_CONTEXT_WAIT: ${CE_CONTEXT_WAIT:-1s}

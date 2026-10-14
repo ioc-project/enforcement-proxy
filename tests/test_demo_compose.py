@@ -168,7 +168,7 @@ class DemoComposeTest(unittest.TestCase):
                 for agent in agents:
                     if adapter == "shadi":
                         self.assertEqual(services[agent]["environment"].get("NOA_DECISION_TIMEOUT"), "750ms", agent)
-                    self.assertNotIn("platform", services[agent])
+                    self.assertEqual(services[agent]["platform"], "linux/arm64")
                 self.assertEqual(services[runtime]["environment"]["ENFORCEMENT_FAILURE_POSTURE"], "fail_closed")
                 if adapter == "shadi":
                     self.assertEqual(services["noa-moderator"]["environment"]["AI_GATEWAY_BASE_URL"], "https://gateway.example/v1")
@@ -214,14 +214,14 @@ class DemoComposeTest(unittest.TestCase):
                     self.assert_named_services({k: v for k, v in services.items() if v["image"] != "fixture"})
                     self.assertEqual(services["noa"]["image"], mas_image)
                     self.assertEqual(services["demo-noa-ui"]["image"], "ioc-noa-demo-ui:dev")
-                    self.assertNotIn("platform", services["demo-noa-ui"])
+                    self.assertEqual(services["demo-noa-ui"]["platform"], "linux/arm64")
                     agents = ("noa", "noa-mcp", "noa-schedule-agent", "noa-itinerary-agent", "noa-concierge-agent")
                     if adapter == "shadi": agents += ("noa-moderator",)
                     for name in agents:
                         self.assertEqual(services[name]["image"], mas_image)
-                        self.assertNotIn("platform", services[name])
+                        self.assertEqual(services[name]["platform"], "linux/arm64")
                     for name in ("enforcement-mediation-core", "enforcement-explorer-ui", "demo-fake-ce", "demo-bootstrap"):
-                        self.assertNotIn("platform", services[name])
+                        self.assertEqual(services[name]["platform"], "linux/arm64")
                     if adapter == "shadi":
                         self.assertNotIn("enforcement-envoy", services)
                         self.assertEqual(services["noa-moderator"]["command"][-1], "noa_demo.shadi")

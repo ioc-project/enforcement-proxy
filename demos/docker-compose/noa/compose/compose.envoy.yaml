@@ -11,6 +11,7 @@
 # capabilities, read-only root filesystem, no privilege escalation.
 x-noa-common: &noa_common
   image: ioc-noa-mas:dev
+  platform: ${DEMO_PLATFORM}
   pull_policy: never
   command:
     - /app/bin/main
@@ -68,26 +69,6 @@ services:
       - noa-mcp
 
   # ===========================================================================
-  # Overlay on the shared demo services
-  # ===========================================================================
-
-  # Demo bootstrap - overlay: platform follows the image
-  demo-bootstrap:
-    platform: !reset null
-
-  # Audit database - overlay: platform follows the image
-  enforcement-postgres:
-    platform: !reset null
-
-  # Mediation core - overlay: platform follows the image
-  enforcement-mediation-core:
-    platform: !reset null
-
-  # Enforcement Explorer UI - overlay: platform follows the image
-  enforcement-explorer-ui:
-    platform: !reset null
-
-  # ===========================================================================
   # Envoy sidecar and its one-shot initializers
   # ===========================================================================
 
@@ -95,6 +76,7 @@ services:
   # configuration from the demo's envoy/ directory and the registered MAS identity
   enforcement-envoy-config:
     image: ioc-demo-envoy-setup:dev
+    platform: ${DEMO_PLATFORM}
     container_name: ioc-scale-demo-noa-enforcement-envoy-config
     entrypoint:
       - python
@@ -121,6 +103,7 @@ services:
   # plugin) into a volume for Envoy to load
   enforcement-sidecar-init:
     image: ioc-enforcement-sidecar:dev
+    platform: ${DEMO_PLATFORM}
     container_name: ioc-scale-demo-noa-enforcement-sidecar-init
     volumes:
       - noa-envoy-plugins:/etc/sidecar/plugins
@@ -129,6 +112,7 @@ services:
   # for Envoy to load
   enforcement-traceparent-init:
     image: ioc-enforcement-traceparent:dev
+    platform: ${DEMO_PLATFORM}
     container_name: ioc-scale-demo-noa-enforcement-traceparent-init
     volumes:
       - noa-envoy-wasm:/etc/sidecar/wasm
@@ -138,6 +122,7 @@ services:
   enforcement-envoy:
     # Image Link: https://hub.docker.com/r/envoyproxy/envoy/tags
     image: envoyproxy/envoy:contrib-v1.38.0
+    platform: ${DEMO_PLATFORM}
     container_name: ioc-scale-demo-noa-enforcement-envoy
     restart: on-failure
     command:
@@ -283,6 +268,7 @@ services:
   # NOA MCP server - tools used by the specialist agents, reached through Envoy
   noa-mcp:
     image: ioc-noa-mas:dev
+    platform: ${DEMO_PLATFORM}
     container_name: ioc-scale-demo-noa-mcp
     command:
       - /app/bin/mcp-server
@@ -307,6 +293,7 @@ services:
   # Port Mapping: ${NOA_UI_PORT:-18090}:80 (HTTP, loopback only)
   demo-noa-ui:
     image: ioc-noa-demo-ui:dev
+    platform: ${DEMO_PLATFORM}
     build:
       context: ${DEMO_ROOT}/ui
     container_name: ioc-scale-demo-noa-ui

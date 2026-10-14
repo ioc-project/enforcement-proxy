@@ -124,12 +124,14 @@ class DemoLauncherTest(unittest.TestCase):
         result = self.run_demo("noa", "doctor", "envoy", "docker", DEMO_PLATFORM="")
         self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_noa_does_not_pass_a_default_platform_to_compose(self):
+    def test_noa_leaves_the_cf_default_platform_to_compose(self):
+        # The CF images take their platform from DOCKER_DEFAULT_PLATFORM in the CF .env;
+        # every demo service sets platform explicitly, so the launcher must not blank it.
         log = self.log.with_name("platform.log")
         result = self.run_demo("noa", "config", "envoy", "docker",
             DOCKER_DEFAULT_PLATFORM="linux/amd64", PLATFORM_LOG=str(log))
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(set(log.read_text().splitlines()), {"x:"})
+        self.assertEqual(set(log.read_text().splitlines()), {"x:linux/amd64"})
 
     def test_noa_source_from_dotenv_is_not_overridden_by_default(self):
         config = Path(self.env["DEMO_ENV_FILE"])

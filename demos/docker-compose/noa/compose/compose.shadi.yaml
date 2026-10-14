@@ -10,6 +10,7 @@
 # capabilities, read-only root filesystem, no privilege escalation.
 x-noa-common: &noa_common
   image: ioc-noa-mas-shadi:dev
+  platform: ${DEMO_PLATFORM}
   pull_policy: never
   user: "65532:65532"
   command:
@@ -54,6 +55,7 @@ x-noa-common: &noa_common
 # processes; each host is ready once its socket or readiness file exists.
 x-host: &host
   image: ioc-demo-shadi-host:dev
+  platform: ${DEMO_PLATFORM}
   pull_policy: never
   cap_drop:
     - ALL
@@ -81,29 +83,12 @@ services:
   # Overlay on the CF + OXP stack and the shared demo services
   # ===========================================================================
 
-  # Demo bootstrap - overlay: platform follows the image
-  demo-bootstrap:
-    platform: !reset null
-
-  # Audit database - overlay: platform follows the image
-  enforcement-postgres:
-    platform: !reset null
-
-  # Mediation core - overlay: platform follows the image
-  enforcement-mediation-core:
-    platform: !reset null
-
-  # Enforcement Explorer UI - overlay: platform follows the image
-  enforcement-explorer-ui:
-    platform: !reset null
-
   # ===========================================================================
   # Shared SHADi services
   # ===========================================================================
 
   # SHADi verifier - overlay: enforcement runtime settings from the demo env
   enforcement-shadi-verifier:
-    platform: !reset null
     environment:
       CF_ENFORCEMENT_ADDRESS: ${CF_ENFORCEMENT_ADDRESS:-ioc-scale-cfn-svc:9003}
       CF_ENFORCEMENT_TIMEOUT: ${CF_ENFORCEMENT_TIMEOUT:-2s}
@@ -120,7 +105,6 @@ services:
 
   # Demo credentials - overlay: the NOA hosts and the routes allowed between them
   demo-credentials:
-    platform: !reset null
     environment:
       DEMO_HOSTS: '["noa-caller","noa-planner","noa-moderator","noa-schedule-agent","noa-itinerary-agent","noa-concierge-agent"]'
       DEMO_ROUTES: '[["noa-caller","noa-planner"],["noa-moderator","noa-schedule-agent"],["noa-moderator","noa-itinerary-agent"],["noa-moderator","noa-concierge-agent"]]'
@@ -316,6 +300,7 @@ services:
   # NOA MCP server - tools used by the specialist agents (native, unmediated)
   noa-mcp:
     image: ioc-noa-mas-shadi:dev
+    platform: ${DEMO_PLATFORM}
     container_name: ioc-scale-demo-noa-mcp
     command:
       - /app/bin/mcp-server
@@ -338,6 +323,7 @@ services:
   # Port Mapping: ${NOA_UI_PORT:-18090}:80 (HTTP, loopback only)
   demo-noa-ui:
     image: ioc-noa-demo-ui:dev
+    platform: ${DEMO_PLATFORM}
     build:
       context: ${DEMO_ROOT}/ui
     container_name: ioc-scale-demo-noa-ui

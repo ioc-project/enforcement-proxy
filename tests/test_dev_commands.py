@@ -315,8 +315,7 @@ class DevCommandsTest(unittest.TestCase):
         # OXP and CFN belong to the CF deployment: the overlay does not define them, and
         # the launcher runs CF's one-shot ClickHouse job itself.
         self.assertIsNone(re.search(r"(?m)^  oxp-api:", common))
-        # CFN: only the image (published tag that carries span_id) and its amd64 platform.
-        self.assertIn("image: ghcr.io/cisco-eti/ioc-scale-cfn-svc:2026-10-02-d7525b9", common)
+        self.assertIsNone(re.search(r"(?m)^  ioc-scale-cfn-svc:", common))
         self.assertIn("compose run --rm -T oxp-clickhouse-init", script)
         self.assertRegex(common, r"postgres:\n(?:    [^\n]+\n){0,3}    platform: \$\{DEMO_PLATFORM\}")
 

@@ -57,8 +57,7 @@ Compose files are layered on the CF deployment's `docker-compose.yml`, in this o
 
 1. `demos/shared/compose/compose.yaml`: the enforcement services every demo needs
    (`demo-fake-ce`, `demo-bootstrap`, `enforcement-postgres`, `enforcement-mediation-core`,
-   `enforcement-explorer-ui`). It overrides two CF services: `ioc-scale-cfn-svc` (the
-   published image that carries `span_id`) and `ioc-scale-cf-demo-ce` (switched off).
+   `enforcement-explorer-ui`). It overrides one CF service: `ioc-scale-cf-demo-ce` (switched off).
 2. `compose/compose.yaml`: common to both adapters, the OXP event exporter and the
    collector configuration that feeds it.
 3. The adapter: `compose/compose.envoy.yaml`, or `demos/shared/compose/compose.shadi.yaml`
