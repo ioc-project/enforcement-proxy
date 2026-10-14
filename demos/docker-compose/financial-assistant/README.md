@@ -33,12 +33,12 @@ ungoverned in both modes. Agent ports are not published to the host.
 ## Prerequisites
 
 - Docker Compose; Linux Landlock network enforcement is required for SHADi only.
-- Existing real `ioc-scale-cf-deployment` and `ioc-scale-cfn-svc` checkouts,
-  configured CF deployment `.env`, and access to its real OXP API image.
+- An existing real `ioc-scale-cf-deployment` checkout, its configured `.env`, and
+  access to its published OXP API and CFN images.
 - `GITHUB_TOKEN` with read access to the private published CF Go module.
 - A valid LLM endpoint/key/model in this demo's ignored `.env`.
 
-`DEMO_CFN_DEPLOYMENT_ROOT` and `DEMO_CFN_SOURCE_ROOT` override sibling paths.
+`DEMO_CFN_DEPLOYMENT_ROOT` overrides the sibling path.
 Copy this directory's `.env.example` to `.env` and configure it. Certificates,
 DID seeds and explicit routes are generated in ignored `.local/credentials`.
 Envoy has separate local mTLS credentials in `.local/envoy-credentials`.

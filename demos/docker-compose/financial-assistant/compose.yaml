@@ -15,7 +15,7 @@ services:
       - financial-ingress-socket:/run/host
     tmpfs: [/tmp]
     depends_on:
-      demo-verifier:
+      enforcement-shadi-verifier:
         condition: service_started
     healthcheck:
       test: [CMD, python, -c, "import os; assert os.path.exists('/run/host/send.sock')"]
@@ -59,7 +59,7 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     depends_on:
-      demo-verifier:
+      enforcement-shadi-verifier:
         condition: service_started
     healthcheck:
       test: [CMD, python, -c, "import os; assert os.path.exists('/tmp/ready')"]

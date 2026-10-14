@@ -1,12 +1,26 @@
-# Shared container configuration; the MAS runs its native upstream HTTP entrypoint.
+# ---------------------------------------------------------------------------
+# NOA with the Envoy adapter (adapter=envoy)
+# Overlay on ioc-scale-cf-deployment/docker-compose.yml and the shared demo
+# overlay. The MAS runs its native upstream HTTP entrypoint: moderator, three
+# specialist agents and the MCP server each sit on their own internal network
+# and reach LLM, A2A and MCP only through the Envoy sidecar, which asks CF for
+# a disposition before forwarding.
+# ---------------------------------------------------------------------------
+
+# Shared container configuration for the MAS processes. Hardened: no
+# capabilities, read-only root filesystem, no privilege escalation.
 x-noa-common: &noa_common
   image: ioc-noa-mas:dev
   pull_policy: never
-  command: [/app/bin/main]
-  cap_drop: [ALL]
-  security_opt: [no-new-privileges:true]
+  command:
+    - /app/bin/main
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
   read_only: true
-  tmpfs: [/tmp]
+  tmpfs:
+    - /tmp
   environment: &noa_env
     OTLP_HTTP_ENDPOINT: http://otel-collector:4318
     AI_GATEWAY_API_KEY: ${AI_GATEWAY_API_KEY:?configure AI_GATEWAY_API_KEY}
@@ -19,75 +33,110 @@ x-noa-common: &noa_common
     HTTP_KEY_FILE: /credentials/client.key
     AGENT_REQUEST_TIMEOUT_SECONDS: "240"
   depends_on:
-    demo-envoy: {condition: service_healthy}
-    noa-mcp: {condition: service_healthy}
+    enforcement-envoy:
+      condition: service_healthy
+    noa-mcp:
+      condition: service_healthy
   healthcheck:
-    test: [CMD, /app/bin/python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=2)"]
+    test:
+      [
+        "CMD",
+        "/app/bin/python",
+        "-c",
+        "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=2)",
+      ]
     interval: 3s
     timeout: 3s
     retries: 60
     start_period: 15s
 
 services:
-  event-exporter:
-    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-event-exporter
-    image: ${DEMO_EVENT_EXPORTER_IMAGE:-ioc-noa-poc-event-exporter:20261013}
-    command: [-port, "4417", -config, /rules.yaml]
-    volumes:
-      - ${DEMO_ROOT}/config/event-rules.yaml:/rules.yaml:ro
-    networks: [default]
-  ioc-scale-cf-mgmt-svc:
-    platform: ${NOA_CF_PLATFORM:-linux/arm64}
-  ioc-scale-db:
-    platform: ${NOA_CF_PLATFORM:-linux/arm64}
-  ioc-scale-db-init:
-    platform: ${NOA_CF_PLATFORM:-linux/arm64}
-  oxp-api:
-    platform: !reset null
-    networks: [default]
+  # ===========================================================================
+  # Overlay on the CF + OXP stack
+  # ===========================================================================
+
+  # OTel collector - overlay: also reaches every MAS network, because each process
+  # sits on its own internal network and exports its telemetry from there (the
+  # event exporter and the collector configuration are in compose.yaml)
   otel-collector:
-    networks: [default, noa-moderator, noa-schedule, noa-itinerary, noa-concierge, noa-mcp]
-    volumes:
-      - ${DEMO_ROOT}/config/otel-collector.yaml:/etc/otel-collector-config.yaml:ro
-    depends_on:
-      event-exporter: {condition: service_started}
-  ioc-scale-cfn-svc:
-    platform: !reset null
+    networks:
+      - default
+      - noa-moderator
+      - noa-schedule
+      - noa-itinerary
+      - noa-concierge
+      - noa-mcp
+
+  # ===========================================================================
+  # Overlay on the shared demo services
+  # ===========================================================================
+
+  # Demo CE - NOA reference policy: literal source/destination rules, native
+  # event callbacks retained, findings read/written through the Cognition Store
+  # Port Mapping: none published (gRPC 18001 and HTTP 18000 stay on the demo network)
   demo-fake-ce:
     platform: !reset null
     environment:
-      DEMO_CE_PROFILE: native
-      DEMO_CE_NATIVE_OXP_URL: http://oxp-api:8000
-      DEMO_CE_EVENT_OXP_URL: http://oxp-api:8000
-      DEMO_CE_EVENT_SERVICE: noa-trip-planner-mas
-      DEMO_CE_NATIVE_MAS_FILE: /demo-state/mas-id
-      DEMO_CE_NATIVE_SCOPE: >-
-        [{"Source":"noa-moderator","Destination":"noa-schedule-agent","Service":"noa-trip-planner-mas","SourceName":"moderator","TargetName":"Schedule Agent","Tool":"schedule_agent"},
-         {"Source":"noa-moderator","Destination":"noa-itinerary-agent","Service":"noa-trip-planner-mas","SourceName":"moderator","TargetName":"Itinerary Agent","Tool":"itinerary_agent"},
-         {"Source":"noa-moderator","Destination":"noa-concierge-agent","Service":"noa-trip-planner-mas","SourceName":"moderator","TargetName":"Concierge Agent","Tool":"concierge_agent"}]
-      OXP_CONTEXT_RETRY_ATTEMPTS: "10"
-      OXP_CONTEXT_RETRY_INTERVAL: 100ms
-      OXP_API_URL: ""
-      DEMO_CE_POLICY_FILE: /demo-config/policy.json
-      DEMO_CE_CONTENT_DESTINATION: ""
+      CE_PROFILE: reference-policy
+      CE_NAME: noa-demo-ce
+      CE_VERSION: reference-v1
+      CFN_URL: http://ioc-scale-cfn-svc:9002
+      ADVERTISED_GRPC_ADDRESS: fake-ce:18001
+      OXP_API_URL: http://oxp-api:8000
+      CE_MAS_FILE: /demo-state/mas-id
+      CE_POLICY_FILE: /demo-config/policy.json
+      CE_EVENT_SERVICE: noa-trip-planner-mas
     volumes:
       - demo-state:/demo-state:ro
       - type: bind
         source: ${DEMO_ROOT}/config/fake-ce/policy.json
         target: /demo-config/policy.json
         read_only: true
+    networks:
+      default:
+        aliases:
+          - fake-ce
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "wget",
+          "-q",
+          "--spider",
+          "http://127.0.0.1:18000/readyz",
+        ]
+      interval: 3s
+      timeout: 2s
+      retries: 30
+
+  # Demo bootstrap - overlay: platform follows the image
   demo-bootstrap:
     platform: !reset null
-  postgres:
+
+  # Audit database - overlay: platform follows the image
+  enforcement-postgres:
     platform: !reset null
-  mediation-core:
+
+  # Mediation core - overlay: platform follows the image
+  enforcement-mediation-core:
     platform: !reset null
+
+  # Enforcement Explorer UI - overlay: platform follows the image
   enforcement-explorer-ui:
     platform: !reset null
-  demo-config:
-    container_name: ioc-scale-demo-noa-envoy-config
+
+  # ===========================================================================
+  # Envoy sidecar and its one-shot initializers
+  # ===========================================================================
+
+  # Envoy config - one-shot: generates the TLS credentials and renders the Envoy
+  # configuration from the demo's envoy/ directory and the registered MAS identity
+  enforcement-envoy-config:
     image: ioc-demo-envoy-setup:dev
-    entrypoint: [python, /opt/prepare.py]
+    container_name: ioc-scale-demo-noa-envoy-config
+    entrypoint:
+      - python
+      - /opt/prepare.py
     user: "0:0"
     environment:
       AI_GATEWAY_BASE_URL: ${AI_GATEWAY_BASE_URL:?configure AI_GATEWAY_BASE_URL}
@@ -100,41 +149,48 @@ services:
         source: ${DEMO_ROOT}/envoy
         target: /demo-config
         read_only: true
-        bind: {create_host_path: false}
+        bind:
+          create_host_path: false
     depends_on:
-      demo-bootstrap: {condition: service_completed_successfully}
-  demo-sidecar-init:
-    container_name: ioc-scale-demo-noa-sidecar-init
+      demo-bootstrap:
+        condition: service_completed_successfully
+
+  # Sidecar plugin init - one-shot: copies ioc_sidecar_core.so (the Go sidecar
+  # plugin) into a volume for Envoy to load
+  enforcement-sidecar-init:
     image: ioc-financial-sidecar:dev
-    volumes: [noa-envoy-plugins:/etc/sidecar/plugins]
-  demo-traceparent-init:
-    container_name: ioc-scale-demo-noa-traceparent-init
+    container_name: ioc-scale-demo-noa-sidecar-init
+    volumes:
+      - noa-envoy-plugins:/etc/sidecar/plugins
+
+  # Traceparent Wasm init - one-shot: copies ioc_traceparent.wasm into a volume
+  # for Envoy to load
+  enforcement-traceparent-init:
     image: ioc-financial-traceparent:dev
-    volumes: [noa-envoy-wasm:/etc/sidecar/wasm]
-  demo-envoy:
-    container_name: ioc-scale-demo-noa-envoy
+    container_name: ioc-scale-demo-noa-traceparent-init
+    volumes:
+      - noa-envoy-wasm:/etc/sidecar/wasm
+
+  # Envoy sidecar - holds each LLM, A2A and MCP request until CF disposes it
+  # Port Mapping: none published (HTTPS listener 8444 on the MAS networks, alias "envoy")
+  enforcement-envoy:
+    # Image Link: https://hub.docker.com/r/envoyproxy/envoy/tags
     image: envoyproxy/envoy:contrib-v1.38.0
+    container_name: ioc-scale-demo-noa-envoy
     restart: on-failure
-    command: [-c, /etc/envoy/envoy.yaml, --concurrency, "2", --log-level, warn]
-    healthcheck:
-      test: [CMD, /usr/local/bin/envoy, --mode, validate, -c, /etc/envoy/envoy.yaml]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 30s
-    networks:
-      default: {}
-      noa-moderator: {aliases: [envoy]}
-      noa-schedule: {aliases: [envoy]}
-      noa-itinerary: {aliases: [envoy]}
-      noa-concierge: {aliases: [envoy]}
-      noa-mcp: {}
+    command:
+      - -c
+      - /etc/envoy/envoy.yaml
+      - --concurrency
+      - "2"
+      - --log-level
+      - warn
     environment:
       CF_ENFORCEMENT_ADDRESS: ${CF_ENFORCEMENT_ADDRESS:-ioc-scale-cfn-svc:9003}
       CF_ENFORCEMENT_TIMEOUT: ${CF_ENFORCEMENT_TIMEOUT:-2s}
       # Paired local CF and controller listeners use explicit plaintext transport.
       CF_ENFORCEMENT_ALLOW_PLAINTEXT: "true"
-      AUDIT_JOURNAL_ADDRESS: ${AUDIT_JOURNAL_ADDRESS:-mediation-core:8081}
+      AUDIT_JOURNAL_ADDRESS: ${AUDIT_JOURNAL_ADDRESS:-enforcement-mediation-core:8081}
       AUDIT_JOURNAL_QUEUE_CAPACITY: ${AUDIT_JOURNAL_QUEUE_CAPACITY:-256}
       AUDIT_JOURNAL_RPC_TIMEOUT: ${AUDIT_JOURNAL_RPC_TIMEOUT:-2s}
       AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL: "true"
@@ -146,98 +202,186 @@ services:
       - noa-envoy-plugins:/etc/sidecar/plugins:ro
       - noa-envoy-wasm:/etc/sidecar/wasm:ro
       - ${DEMO_ROOT}/.local/envoy-credentials/envoy:/etc/envoy:ro
+    networks:
+      default: {}
+      noa-moderator:
+        aliases:
+          - envoy
+      noa-schedule:
+        aliases:
+          - envoy
+      noa-itinerary:
+        aliases:
+          - envoy
+      noa-concierge:
+        aliases:
+          - envoy
+      noa-mcp: {}
     depends_on:
-      demo-sidecar-init: {condition: service_completed_successfully}
-      demo-traceparent-init: {condition: service_completed_successfully}
-      demo-config: {condition: service_completed_successfully}
-      mediation-core: {condition: service_started}
+      enforcement-sidecar-init:
+        condition: service_completed_successfully
+      enforcement-traceparent-init:
+        condition: service_completed_successfully
+      enforcement-envoy-config:
+        condition: service_completed_successfully
+      enforcement-mediation-core:
+        condition: service_started
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "/usr/local/bin/envoy",
+          "--mode",
+          "validate",
+          "-c",
+          "/etc/envoy/envoy.yaml",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+  # ===========================================================================
+  # NOA MAS: moderator, specialist agents, MCP server and demo UI
+  # ===========================================================================
+
+  # NOA moderator - coordinator API that delegates to the specialist agents
   noa:
-    container_name: ioc-scale-demo-noa-api
     <<: *noa_common
     build:
       context: ${NOA_SAMPLE_SOURCE}
       dockerfile: ${DEMO_ROOT}/docker/Dockerfile.mas
+    container_name: ioc-scale-demo-noa-api
     environment:
       <<: *noa_env
       AGENT_ROLE: moderator
       AI_GATEWAY_BASE_URL: https://envoy:8444/llm/moderator/v1
-    networks: [noa-ui, noa-moderator]
     volumes:
       - ${DEMO_ROOT}/.local/envoy-credentials/noa-moderator:/credentials:ro
+    networks:
+      - noa-ui
+      - noa-moderator
     depends_on:
-      demo-envoy: {condition: service_healthy}
-      noa-mcp: {condition: service_healthy}
-      noa-schedule-agent: {condition: service_healthy}
-      noa-itinerary-agent: {condition: service_healthy}
-      noa-concierge-agent: {condition: service_healthy}
+      enforcement-envoy:
+        condition: service_healthy
+      noa-mcp:
+        condition: service_healthy
+      noa-schedule-agent:
+        condition: service_healthy
+      noa-itinerary-agent:
+        condition: service_healthy
+      noa-concierge-agent:
+        condition: service_healthy
+
+  # NOA schedule agent - specialist reached over A2A through Envoy
   noa-schedule-agent:
-    container_name: ioc-scale-demo-noa-schedule-agent
     <<: *noa_common
+    container_name: ioc-scale-demo-noa-schedule-agent
     environment:
       <<: *noa_env
       AGENT_ROLE: schedule_agent
       AI_GATEWAY_BASE_URL: https://envoy:8444/llm/schedule_agent/v1
       MCP_SERVER_URL: https://envoy:8444/mcp-call/schedule_agent
       MCP_CONTROL_URL: https://envoy:8444/mcp-control/schedule_agent
-    networks: [noa-schedule]
     volumes:
       - ${DEMO_ROOT}/.local/envoy-credentials/noa-schedule-agent:/credentials:ro
+    networks:
+      - noa-schedule
+
+  # NOA itinerary agent - specialist reached over A2A through Envoy
   noa-itinerary-agent:
-    container_name: ioc-scale-demo-noa-itinerary-agent
     <<: *noa_common
+    container_name: ioc-scale-demo-noa-itinerary-agent
     environment:
       <<: *noa_env
       AGENT_ROLE: itinerary_agent
       AI_GATEWAY_BASE_URL: https://envoy:8444/llm/itinerary_agent/v1
       MCP_SERVER_URL: https://envoy:8444/mcp-call/itinerary_agent
       MCP_CONTROL_URL: https://envoy:8444/mcp-control/itinerary_agent
-    networks: [noa-itinerary]
     volumes:
       - ${DEMO_ROOT}/.local/envoy-credentials/noa-itinerary-agent:/credentials:ro
+    networks:
+      - noa-itinerary
+
+  # NOA concierge agent - specialist reached over A2A through Envoy
   noa-concierge-agent:
-    container_name: ioc-scale-demo-noa-concierge-agent
     <<: *noa_common
+    container_name: ioc-scale-demo-noa-concierge-agent
     environment:
       <<: *noa_env
       AGENT_ROLE: concierge_agent
       AI_GATEWAY_BASE_URL: https://envoy:8444/llm/concierge_agent/v1
       MCP_SERVER_URL: https://envoy:8444/mcp-call/concierge_agent
       MCP_CONTROL_URL: https://envoy:8444/mcp-control/concierge_agent
-    networks: [noa-concierge]
     volumes:
       - ${DEMO_ROOT}/.local/envoy-credentials/noa-concierge-agent:/credentials:ro
+    networks:
+      - noa-concierge
+
+  # NOA MCP server - tools used by the specialist agents, reached through Envoy
   noa-mcp:
-    container_name: ioc-scale-demo-noa-mcp
     image: ioc-noa-mas:dev
-    command: [/app/bin/mcp-server]
+    container_name: ioc-scale-demo-noa-mcp
+    command:
+      - /app/bin/mcp-server
     environment:
       MCP_SERVER_HOST: 0.0.0.0
       MCP_SERVER_PORT: "8001"
       OTLP_HTTP_ENDPOINT: http://otel-collector:4318
-    networks: [noa-mcp]
+    networks:
+      - noa-mcp
     healthcheck:
-      test: [CMD, /app/bin/python, -c, "import socket; socket.create_connection(('127.0.0.1', 8001), timeout=2).close()"]
+      test:
+        [
+          "CMD",
+          "/app/bin/python",
+          "-c",
+          "import socket; socket.create_connection(('127.0.0.1', 8001), timeout=2).close()",
+        ]
       interval: 3s
       retries: 30
+
+  # NOA demo UI - drives the moderator and shows the enforcement outcome
+  # Port Mapping: ${NOA_UI_PORT:-18090}:80 (HTTP, loopback only)
   demo-noa-ui:
-    container_name: ioc-scale-demo-noa-ui
     image: ioc-noa-demo-ui:dev
-    build: {context: "${DEMO_ROOT}/ui"}
-    ports: ["127.0.0.1:${NOA_UI_PORT:-18090}:80"]
-    networks: [noa-ui]
+    build:
+      context: ${DEMO_ROOT}/ui
+    container_name: ioc-scale-demo-noa-ui
+    ports:
+      - "127.0.0.1:${NOA_UI_PORT:-18090}:80"
+    networks:
+      - noa-ui
     depends_on:
-      noa: {condition: service_healthy}
+      noa:
+        condition: service_healthy
     healthcheck:
-      test: [CMD, wget, -q, --spider, http://127.0.0.1/healthz]
+      test:
+        [
+          "CMD",
+          "wget",
+          "-q",
+          "--spider",
+          "http://127.0.0.1/healthz",
+        ]
       interval: 3s
       retries: 20
+
 volumes:
   noa-envoy-plugins:
   noa-envoy-wasm:
+
+# One internal network per MAS process, so LLM, A2A and MCP traffic can only
+# leave through the Envoy alias. The OTel collector joins each one for telemetry.
 networks:
-  noa-ui: {}
-  noa-moderator: {internal: true}
-  noa-schedule: {internal: true}
-  noa-itinerary: {internal: true}
-  noa-concierge: {internal: true}
-  noa-mcp: {internal: true}
+  noa-ui:
+  noa-moderator:
+    internal: true
+  noa-schedule:
+    internal: true
+  noa-itinerary:
+    internal: true
+  noa-concierge:
+    internal: true
+  noa-mcp:
+    internal: true

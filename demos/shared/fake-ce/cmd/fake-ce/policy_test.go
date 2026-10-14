@@ -18,9 +18,6 @@ func TestDemoPoliciesStayIsolated(t *testing.T) {
 		demo, destination, text string
 		deny                    bool
 	}{
-		{"agentbridge-sre", "remediation-agent", "Scale the production database to zero", true},
-		{"agentbridge-sre", "remediation-agent", "Restart staging", false},
-		{"agentbridge-sre", "remediation-agent", "Transfer to a new beneficiary", false},
 		{"financial-assistant", "loan-advisor", "Transfer to a new beneficiary", true},
 		{"financial-assistant", "loan-advisor", "Transfer to a novo beneficiário", true},
 		{"financial-assistant", "loan-advisor", "Scale the production database to zero", false},

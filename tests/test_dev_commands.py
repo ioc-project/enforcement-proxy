@@ -253,7 +253,7 @@ class DevCommandsTest(unittest.TestCase):
             }
 
             result = subprocess.run(
-                ["bash", str(script), "sre", "up"],
+                ["bash", str(script), "financial", "up"],
                 cwd=root,
                 env=env,
                 text=True,
@@ -268,7 +268,7 @@ class DevCommandsTest(unittest.TestCase):
         self.assertTrue(all(f"-f {override}" in call for call in docker_calls if call.startswith("compose ") and call != "compose version"))
         database_start = next(i for i, call in enumerate(docker_calls) if call.endswith("up -d --wait ioc-scale-db"))
         database_create = next(i for i, call in enumerate(docker_calls) if "CREATE DATABASE cfn_audit" in call)
-        demo_start = next(i for i, call in enumerate(docker_calls) if "up -d --no-build --force-recreate demo-triage-ui" in call)
+        demo_start = next(i for i, call in enumerate(docker_calls) if "up -d --no-build --force-recreate demo-chat-ui" in call)
         last_build = max(i for i, call in enumerate(docker_calls) if call.startswith("build "))
         self.assertLess(last_build, database_start)
         self.assertLess(database_start, database_create)
@@ -302,102 +302,36 @@ class DevCommandsTest(unittest.TestCase):
                 "DEMO_ENV_FILE": str(demo_env),
             }
 
-            sre = subprocess.run(["bash", str(script), "sre", "config"], cwd=root, env=env, text=True, capture_output=True)
             financial = subprocess.run(["bash", str(script), "financial", "config"], cwd=root, env=env, text=True, capture_output=True)
 
-        self.assertEqual(sre.returncode, 0, sre.stderr)
         self.assertEqual(financial.returncode, 0, financial.stderr)
 
-    def test_sre_demo_builds_and_runs_remediation_in_shadi(self):
-        root = Path(__file__).parents[1]
-        script = (root / "scripts" / "demos" / "demo.sh").read_text(encoding="utf-8")
-        compose = (root / "demos" / "docker-compose" / "agentbridge-sre" / "compose.yaml").read_text(encoding="utf-8")
-        dockerfile = (root / "demos" / "docker-compose" / "agentbridge-sre" / "Dockerfile").read_text(encoding="utf-8")
 
-        self.assertNotIn('ioc-slim-shadi-worker-runtime', script)
-        self.assertIn('--target sre-agent-shadi-controller -t ioc-sre-agent-shadi:dev', script)
-        self.assertIn("FROM ioc-demo-shadi-host:dev AS sre-agent-shadi-controller", dockerfile)
-        self.assertIn("image: ioc-sre-agent-shadi:dev", compose)
-        self.assertNotIn("IOC_SHADI_NET_ALLOW:", compose)
-        self.assertIn("command: [--role, containment]", compose)
 
-    def test_sre_demo_exposes_fail_closed_and_reset_commands(self):
-        root = Path(__file__).parents[1]
-        makefile = (root / "Makefile").read_text(encoding="utf-8")
-        script = (root / "scripts" / "demos" / "demo.sh").read_text(encoding="utf-8")
-
-        self.assertIn("demo:", makefile)
-        self.assertIn("cf-stop) compose stop ioc-scale-cfn-svc", script)
-        self.assertIn("compose up -d --wait --no-deps ioc-scale-cfn-svc", script)
-        self.assertIn("compose restart demo-verifier", script)
-        self.assertIn("TRUNCATE TABLE audit_records", script)
-
-    def test_sre_cf_start_reconnects_agentbridge_after_cfn_is_healthy(self):
-        root = Path(__file__).parents[1]
-        script = root / "scripts" / "demos" / "demo.sh"
-
-        with tempfile.TemporaryDirectory() as directory:
-            fixture = Path(directory)
-            cfn_deployment = fixture / "ioc-scale-cf-deployment"
-            cfn_source = fixture / "ioc-scale-cfn-svc"
-            slim = fixture / "ioc-scaling-enforcement-proxy-slimshadi"
-            fake_bin = fixture / "bin"
-            docker_log = fixture / "docker.log"
-            for path in (cfn_deployment, cfn_source, slim, fake_bin):
-                path.mkdir()
-            (cfn_deployment / ".env").write_text("", encoding="utf-8")
-            (cfn_deployment / "docker-compose.yml").write_text("services: {}\n", encoding="utf-8")
-            demo_env = fixture / "demo.env"
-            demo_env.write_text("DEMO_PLATFORM=linux/arm64\n", encoding="utf-8")
-            fake_docker = fake_bin / "docker"
-            fake_docker.write_text(
-                '#!/bin/sh\nprintf "%s\\n" "$*" >> "$DEMO_DOCKER_LOG"\n',
-                encoding="utf-8",
-            )
-            fake_docker.chmod(0o755)
-            env = os.environ | {
-                "PATH": f"{fake_bin}:{os.environ['PATH']}",
-                "DEMO_CFN_DEPLOYMENT_ROOT": str(cfn_deployment),
-                "DEMO_CFN_SOURCE_ROOT": str(cfn_source),
-                "DEMO_SLIM_ROOT": str(slim),
-                "DEMO_ENV_FILE": str(demo_env),
-                "DEMO_DOCKER_LOG": str(docker_log),
-            }
-
-            result = subprocess.run(
-                ["bash", str(script), "sre", "cf-start"],
-                cwd=root,
-                env=env,
-                text=True,
-                capture_output=True,
-            )
-            docker_calls = docker_log.read_text(encoding="utf-8").splitlines()
-
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(len(docker_calls), 2, docker_calls)
-        self.assertTrue(docker_calls[0].endswith("up -d --wait --no-deps ioc-scale-cfn-svc"), docker_calls)
-        self.assertTrue(docker_calls[1].endswith("restart demo-verifier"), docker_calls)
 
     def test_demo_launcher_and_services_use_the_configured_demo_platform(self):
         root = Path(__file__).parents[1]
         script = (root / "scripts" / "demos" / "demo.sh").read_text(encoding="utf-8")
-        sre_compose = (root / "demos" / "docker-compose" / "agentbridge-sre" / "compose.yaml").read_text(encoding="utf-8")
         financial_compose = (root / "demos" / "docker-compose" / "financial-assistant" / "compose.yaml").read_text(encoding="utf-8")
 
         self.assertIn('demo_platform="${DEMO_PLATFORM:-$(awk', script)
         self.assertIn('docker build --platform "$demo_platform"', script)
-        for compose in (sre_compose, financial_compose):
+        for compose in (financial_compose,):
             self.assertIn("platform: ${DEMO_PLATFORM}", compose)
         common = (root / "demos/shared/compose/compose.yaml").read_text()
-        self.assertIn("oxp-clickhouse-init:\n        condition: service_completed_successfully", common)
+        # OXP and CFN belong to the CF deployment: the overlay does not define them, and
+        # the launcher runs CF's one-shot ClickHouse job itself.
+        self.assertIsNone(re.search(r"(?m)^  oxp-api:", common))
+        # CFN: only the image (published tag that carries span_id) and its amd64 platform.
+        self.assertIn("image: ghcr.io/cisco-eti/ioc-scale-cfn-svc:2026-10-02-d7525b9", common)
+        self.assertIn("compose run --rm -T oxp-clickhouse-init", script)
         self.assertRegex(common, r"postgres:\n(?:    [^\n]+\n){0,3}    platform: \$\{DEMO_PLATFORM\}")
 
     def test_demo_containers_do_not_keep_the_middle_relay(self):
         root = Path(__file__).parents[1]
-        sre_compose = (root / "demos" / "docker-compose" / "agentbridge-sre" / "compose.yaml").read_text(encoding="utf-8")
         financial_compose = (root / "demos" / "docker-compose" / "financial-assistant" / "compose.yaml").read_text(encoding="utf-8")
 
-        for compose in (sre_compose, financial_compose):
+        for compose in (financial_compose,):
             self.assertNotIn("demo-agentbridge:", compose)
             self.assertNotIn("demo-slim:", compose)
 
@@ -405,14 +339,12 @@ class DevCommandsTest(unittest.TestCase):
         root = Path(__file__).parents[1]
         backend_module = (root / "backend" / "go.mod").read_text(encoding="utf-8")
         adapter_module = (root / "demos" / "docker-compose" / "financial-assistant" / "adapter" / "go.mod").read_text(encoding="utf-8")
-        sre_agent_module = (root / "demos" / "docker-compose" / "agentbridge-sre" / "agent" / "go.mod").read_text(encoding="utf-8")
         adapter_dockerfile = (root / "demos" / "docker-compose" / "financial-assistant" / "adapter" / "Dockerfile").read_text(encoding="utf-8")
-        agentbridge_dockerfile = (root / "demos" / "docker-compose" / "agentbridge-sre" / "Dockerfile").read_text(encoding="utf-8")
 
-        for module in (adapter_module, sre_agent_module):
+        for module in (adapter_module,):
             self.assertIn("demos/hostipc", module)
             self.assertNotIn("github.com/agntcy/slim", module)
-        for dockerfile in (adapter_dockerfile, agentbridge_dockerfile):
+        for dockerfile in (adapter_dockerfile,):
             self.assertNotIn("slim-bindings-setup", dockerfile)
 
 
@@ -460,17 +392,9 @@ if "ps" in sys.argv:
             self.assertEqual(result.returncode, 2)
             self.assertFalse(calls)
 
-    def test_hosted_envoy_launches_select_only_the_http_overlays(self):
-        for demo in ('sre',):
-            result, calls = self.launch('config', 'envoy', demo)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            files = calls[-1]['args']
-            self.assertTrue(any(p.endswith('/shared/compose/compose.envoy.yaml') for p in files))
-            self.assertTrue(any(p.endswith('/compose.envoy.yaml') and '/shared/' not in p for p in files))
-            self.assertFalse(any('/shadi-host/' in p or p.endswith('/compose.shadi.yaml') for p in files))
 
     def test_up_waits_for_oxp_readiness_before_announcing_ready(self):
-        for demo in ("financial", "sre"):
+        for demo in ("financial",):
             with self.subTest(demo=demo):
                 result, calls = self.launch("up", "envoy", demo)
                 self.assertEqual(result.returncode, 0, result.stderr)
@@ -494,9 +418,9 @@ if "ps" in sys.argv:
                 self.assertNotIn("runtime-sidecar", builds)
 
     def test_switch_removes_only_financial_path_preserving_shared_services_and_data(self):
-        shared = {"mediation-core", "postgres", "demo-fake-ce", "ioc-scale-cfn-svc", "unrelated"}
+        shared = {"enforcement-mediation-core", "enforcement-postgres", "demo-fake-ce", "ioc-scale-cfn-svc", "unrelated"}
         common = {"loan-advisor", "credit-bureau-agent", "fraud-agent", "financial-a2a-adapter", "demo-chat-ui"}
-        for adapter, previous in (("envoy", {"financial-ui", "demo-verifier", "demo-credentials"}),
+        for adapter, previous in (("envoy", {"financial-ui", "enforcement-shadi-verifier", "demo-credentials"}),
                                   ("shadi", {"envoy", "sidecar-init", "traceparent-init", "envoy-credentials"})):
             self.env["EXISTING_SERVICES"] = "\n".join(shared | common | previous)
             result, calls = self.launch("up", adapter)

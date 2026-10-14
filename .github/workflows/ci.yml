@@ -314,7 +314,7 @@ jobs:
         run: make frontend-build frontend-test
       - name: Install demo UI dependencies
         run: |
-          for demo_ui in demos/docker-compose/agentbridge-sre/ui demos/docker-compose/noa/ui demos/docker-compose/financial-assistant/app/chat-ui; do
+          for demo_ui in demos/docker-compose/noa/ui demos/docker-compose/financial-assistant/app/chat-ui; do
             (cd "$demo_ui" && npm ci)
           done
       - name: Test demo applications

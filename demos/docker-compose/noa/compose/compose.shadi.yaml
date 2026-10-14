@@ -1,0 +1,381 @@
+# ---------------------------------------------------------------------------
+# NOA with the SHADi adapter (adapter=shadi)
+# SHADi governs ingress and A2A. Native upstream LLM/MCP remain unmediated.
+# Overlay on ioc-scale-cf-deployment/docker-compose.yml, the shared demo overlay
+# and the shared SHADi overlay. Each NOA process talks to a SHADi host over a
+# local socket; the hosts carry the authorized A2A traffic between them.
+# ---------------------------------------------------------------------------
+
+# Shared container configuration for the NOA processes. Hardened: non-root, no
+# capabilities, read-only root filesystem, no privilege escalation.
+x-noa-common: &noa_common
+  image: ioc-noa-mas-shadi:dev
+  pull_policy: never
+  user: "65532:65532"
+  command:
+    - /app/bin/python
+    - -m
+    - noa_demo.shadi
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  read_only: true
+  tmpfs:
+    - /tmp
+  environment: &noa_env
+    OTLP_HTTP_ENDPOINT: http://otel-collector:4318
+    OXP_API_URL: http://oxp-api:8000
+    AI_GATEWAY_BASE_URL: ${AI_GATEWAY_BASE_URL:?configure AI_GATEWAY_BASE_URL}
+    AI_GATEWAY_API_KEY: ${AI_GATEWAY_API_KEY:?configure AI_GATEWAY_API_KEY}
+    NOA_LLM_MODEL: ${NOA_LLM_MODEL:-azure/gpt-4o}
+    NOA_ENABLE_SIMULATED_DELAY: "false"
+    NOA_DECISION_TIMEOUT: ${CF_ENFORCEMENT_TIMEOUT:-2s}
+    MCP_SERVER_URL: http://noa-mcp:8001/mcp
+  depends_on:
+    noa-mcp:
+      condition: service_healthy
+    oxp-api:
+      condition: service_started
+  healthcheck:
+    test:
+      [
+        "CMD",
+        "/app/bin/python",
+        "-c",
+        "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=2)",
+      ]
+    interval: 3s
+    timeout: 3s
+    retries: 60
+    start_period: 15s
+
+# Shared container configuration for the SHADi hosts. Hardened like the NOA
+# processes; each host is ready once its socket or readiness file exists.
+x-host: &host
+  image: ioc-demo-shadi-host:dev
+  pull_policy: never
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  tmpfs:
+    - /tmp
+  depends_on:
+    enforcement-shadi-verifier:
+      condition: service_started
+  healthcheck:
+    test:
+      [
+        "CMD",
+        "python",
+        "-c",
+        "import os; assert os.path.exists('/tmp/ready')",
+      ]
+    interval: 3s
+    timeout: 3s
+    retries: 30
+
+services:
+  # ===========================================================================
+  # Overlay on the CF + OXP stack and the shared demo services
+  # ===========================================================================
+
+  # Demo CE - SHADi qualification: controlled trace-arm fixture, no OXP lookup,
+  # no policy file
+  # Port Mapping: none published (gRPC 18001 and HTTP 18000 stay on the demo network)
+  demo-fake-ce:
+    platform: !reset null
+    environment:
+      CE_PROFILE: trace-fixture
+      CE_NAME: noa-demo-ce
+      CE_VERSION: reference-v1
+      ADVERTISED_GRPC_ADDRESS: fake-ce:18001
+      OXP_API_URL: ""
+      CE_POLICY_FILE: ""
+    volumes: !reset []
+    networks:
+      default:
+        aliases:
+          - fake-ce
+
+  # Demo bootstrap - overlay: platform follows the image
+  demo-bootstrap:
+    platform: !reset null
+
+  # Audit database - overlay: platform follows the image
+  enforcement-postgres:
+    platform: !reset null
+
+  # Mediation core - overlay: platform follows the image
+  enforcement-mediation-core:
+    platform: !reset null
+
+  # Enforcement Explorer UI - overlay: platform follows the image
+  enforcement-explorer-ui:
+    platform: !reset null
+
+  # ===========================================================================
+  # Shared SHADi services
+  # ===========================================================================
+
+  # SHADi verifier - overlay: enforcement runtime settings from the demo env
+  enforcement-shadi-verifier:
+    platform: !reset null
+    environment:
+      CF_ENFORCEMENT_ADDRESS: ${CF_ENFORCEMENT_ADDRESS:-ioc-scale-cfn-svc:9003}
+      CF_ENFORCEMENT_TIMEOUT: ${CF_ENFORCEMENT_TIMEOUT:-2s}
+      # Paired local CF and controller listeners use explicit plaintext transport.
+      CF_ENFORCEMENT_ALLOW_PLAINTEXT: "true"
+      AUDIT_JOURNAL_ADDRESS: ${AUDIT_JOURNAL_ADDRESS:-enforcement-mediation-core:8081}
+      AUDIT_JOURNAL_QUEUE_CAPACITY: ${AUDIT_JOURNAL_QUEUE_CAPACITY:-256}
+      AUDIT_JOURNAL_RPC_TIMEOUT: ${AUDIT_JOURNAL_RPC_TIMEOUT:-2s}
+      AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL: "true"
+      MAX_MEDIATED_BODY_BYTES: ${MAX_MEDIATED_BODY_BYTES:-65536}
+      AUDIT_CAPTURE_MAX_BYTES: ${AUDIT_CAPTURE_MAX_BYTES:-4096}
+      AUDIT_REDACT_PATTERNS: ${AUDIT_REDACT_PATTERNS:-[]}
+      ENFORCEMENT_FAILURE_POSTURE: fail_closed
+
+  # Demo credentials - overlay: the NOA hosts and the routes allowed between them
+  demo-credentials:
+    platform: !reset null
+    environment:
+      DEMO_HOSTS: '["noa-caller","noa-planner","noa-moderator","noa-schedule-agent","noa-itinerary-agent","noa-concierge-agent"]'
+      DEMO_ROUTES: '[["noa-caller","noa-planner"],["noa-moderator","noa-schedule-agent"],["noa-moderator","noa-itinerary-agent"],["noa-moderator","noa-concierge-agent"]]'
+    volumes:
+      - ${DEMO_ROOT}/shadi/setup.py:/opt/setup.py:ro
+      - ${DEMO_PROXY_ROOT}/demos/shared/shadi-host/config/setup.py:/opt/shared_setup.py:ro
+
+  # ===========================================================================
+  # SHADi hosts: one per NOA process
+  # ===========================================================================
+
+  # Caller host - ingress: the NOA API sends through /run/host/send.sock
+  noa-caller-host:
+    <<: *host
+    container_name: ioc-scale-demo-noa-caller-host
+    environment:
+      DEMO_ROLE: ingress
+    volumes:
+      - ${DEMO_ROOT}/.local/credentials/noa-caller:/credentials:ro
+      - noa-caller-socket:/run/host
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import os; assert os.path.exists('/run/host/send.sock')",
+        ]
+      interval: 3s
+      retries: 30
+
+  # Moderator host - ingress: the moderator sends through /run/host/send.sock
+  noa-moderator-host:
+    <<: *host
+    container_name: ioc-scale-demo-noa-moderator-host
+    environment:
+      DEMO_ROLE: ingress
+    volumes:
+      - ${DEMO_ROOT}/.local/credentials/noa-moderator:/credentials:ro
+      - noa-moderator-socket:/run/host
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import os; assert os.path.exists('/run/host/send.sock')",
+        ]
+      interval: 3s
+      retries: 30
+
+  # Planner host - http-executor: delivers authorized requests to the moderator
+  noa-planner-host:
+    <<: *host
+    container_name: ioc-scale-demo-noa-planner-host
+    environment:
+      DEMO_ROLE: http-executor
+      DEMO_EXECUTOR_URL: http://noa-moderator:8000/shadi/ask
+    volumes:
+      - ${DEMO_ROOT}/.local/credentials/noa-planner:/credentials:ro
+    depends_on:
+      enforcement-shadi-verifier:
+        condition: service_started
+      noa-moderator:
+        condition: service_healthy
+
+  # Schedule agent host - http-executor: delivers authorized requests to the agent
+  noa-schedule-agent-host:
+    <<: *host
+    container_name: ioc-scale-demo-noa-schedule-agent-host
+    environment:
+      DEMO_ROLE: http-executor
+      DEMO_EXECUTOR_URL: http://noa-schedule-agent:8000/shadi/execute
+    volumes:
+      - ${DEMO_ROOT}/.local/credentials/noa-schedule-agent:/credentials:ro
+    depends_on:
+      enforcement-shadi-verifier:
+        condition: service_started
+      noa-schedule-agent:
+        condition: service_healthy
+
+  # Itinerary agent host - http-executor: delivers authorized requests to the agent
+  noa-itinerary-agent-host:
+    <<: *host
+    container_name: ioc-scale-demo-noa-itinerary-agent-host
+    environment:
+      DEMO_ROLE: http-executor
+      DEMO_EXECUTOR_URL: http://noa-itinerary-agent:8000/shadi/execute
+    volumes:
+      - ${DEMO_ROOT}/.local/credentials/noa-itinerary-agent:/credentials:ro
+    depends_on:
+      enforcement-shadi-verifier:
+        condition: service_started
+      noa-itinerary-agent:
+        condition: service_healthy
+
+  # Concierge agent host - http-executor: delivers authorized requests to the agent
+  noa-concierge-agent-host:
+    <<: *host
+    container_name: ioc-scale-demo-noa-concierge-agent-host
+    environment:
+      DEMO_ROLE: http-executor
+      DEMO_EXECUTOR_URL: http://noa-concierge-agent:8000/shadi/execute
+    volumes:
+      - ${DEMO_ROOT}/.local/credentials/noa-concierge-agent:/credentials:ro
+    depends_on:
+      enforcement-shadi-verifier:
+        condition: service_started
+      noa-concierge-agent:
+        condition: service_healthy
+
+  # ===========================================================================
+  # NOA processes: ingress API, moderator, specialist agents, MCP server and UI
+  # ===========================================================================
+
+  # NOA ingress API - receives user requests and hands them to the caller host
+  # Port Mapping: ${NOA_API_PORT:-18095}:8000 (HTTP, loopback only)
+  noa:
+    <<: *noa_common
+    build:
+      context: ${NOA_SAMPLE_SOURCE}
+      dockerfile: ${DEMO_ROOT}/docker/Dockerfile.mas
+      target: shadi
+      additional_contexts:
+        demo_runtime: ${DEMO_ROOT}/runtime
+    container_name: ioc-scale-demo-noa-api
+    ports:
+      - "127.0.0.1:${NOA_API_PORT:-18095}:8000"
+    environment:
+      NOA_ROLE: ingress
+      OTLP_HTTP_ENDPOINT: http://otel-collector:4318
+      OXP_API_URL: http://oxp-api:8000
+      NOA_DECISION_TIMEOUT: ${CF_ENFORCEMENT_TIMEOUT:-2s}
+    volumes:
+      - noa-caller-socket:/run/host
+      - demo-state:/demo-state:ro
+    depends_on:
+      noa-caller-host:
+        condition: service_healthy
+      noa-planner-host:
+        condition: service_healthy
+
+  # NOA moderator - delegates to the specialist agents through its host
+  noa-moderator:
+    <<: *noa_common
+    container_name: ioc-scale-demo-noa-moderator
+    environment:
+      <<: *noa_env
+      NOA_ROLE: moderator
+    volumes:
+      - noa-moderator-socket:/run/host
+      - demo-state:/demo-state:ro
+    depends_on:
+      noa-moderator-host:
+        condition: service_healthy
+      noa-schedule-agent-host:
+        condition: service_healthy
+      noa-itinerary-agent-host:
+        condition: service_healthy
+      noa-concierge-agent-host:
+        condition: service_healthy
+
+  # NOA schedule agent - specialist
+  noa-schedule-agent:
+    <<: *noa_common
+    container_name: ioc-scale-demo-noa-schedule-agent
+    environment:
+      <<: *noa_env
+      NOA_ROLE: schedule_agent
+    volumes:
+      - demo-state:/demo-state:ro
+
+  # NOA itinerary agent - specialist
+  noa-itinerary-agent:
+    <<: *noa_common
+    container_name: ioc-scale-demo-noa-itinerary-agent
+    environment:
+      <<: *noa_env
+      NOA_ROLE: itinerary_agent
+    volumes:
+      - demo-state:/demo-state:ro
+
+  # NOA concierge agent - specialist
+  noa-concierge-agent:
+    <<: *noa_common
+    container_name: ioc-scale-demo-noa-concierge-agent
+    environment:
+      <<: *noa_env
+      NOA_ROLE: concierge_agent
+    volumes:
+      - demo-state:/demo-state:ro
+
+  # NOA MCP server - tools used by the specialist agents (native, unmediated)
+  noa-mcp:
+    image: ioc-noa-mas-shadi:dev
+    container_name: ioc-scale-demo-noa-mcp
+    command:
+      - /app/bin/mcp-server
+    environment:
+      MCP_SERVER_HOST: 0.0.0.0
+      MCP_SERVER_PORT: "8001"
+      OTLP_HTTP_ENDPOINT: http://otel-collector:4318
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "/app/bin/python",
+          "-c",
+          "import socket; socket.create_connection(('127.0.0.1', 8001), timeout=2).close()",
+        ]
+      interval: 3s
+      retries: 30
+
+  # NOA demo UI - drives the ingress API and shows the enforcement outcome
+  # Port Mapping: ${NOA_UI_PORT:-18090}:80 (HTTP, loopback only)
+  demo-noa-ui:
+    image: ioc-noa-demo-ui:dev
+    build:
+      context: ${DEMO_ROOT}/ui
+    container_name: ioc-scale-demo-noa-ui
+    ports:
+      - "127.0.0.1:${NOA_UI_PORT:-18090}:80"
+    depends_on:
+      noa:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "wget",
+          "-q",
+          "--spider",
+          "http://127.0.0.1/healthz",
+        ]
+      interval: 3s
+      retries: 20
+
+volumes:
+  noa-caller-socket:
+  noa-moderator-socket:

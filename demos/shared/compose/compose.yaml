@@ -1,59 +1,65 @@
+# ---------------------------------------------------------------------------
+# Shared demo overlay for ioc-scale-cf-deployment/docker-compose.yml
+# Adds what every enforcement demo needs on top of the CF + OXP stack (whose own
+# oxp-api is not redefined here): the demo
+# CE, the one-shot bootstrap that associates it with the MAS, the audit database,
+# the mediation core and the enforcement explorer UI. Adapter and scenario
+# overlays (Envoy, SHADi, NOA, Financial) are layered after this file.
+# ---------------------------------------------------------------------------
 services:
-  oxp-api:
-    build:
-      context: ${DEMO_OXP_SOURCE_ROOT:-${DEMO_PROXY_ROOT}/../oxp-lib}
-    container_name: ioc-scale-oxp-api
-    image: ${DEMO_OXP_API_IMAGE:-oxp-api:local}
-    platform: ${DEMO_OXP_API_PLATFORM:-${DEMO_PLATFORM}}
-    healthcheck:
-      test: [CMD, python, -c, "import urllib.request; r=urllib.request.urlopen('http://127.0.0.1:8000/api/v1/sessions/?limit=1',timeout=4); assert r.status == 200"]
-      interval: 2s
-      timeout: 5s
-      retries: 60
-      start_period: 30s
-    depends_on:
-      oxp-clickhouse-init:
-        condition: service_completed_successfully
-    environment:
-      CLICKHOUSE_HOST: clickhouse-server
-      CLICKHOUSE_PORT: "8123"
-      CLICKHOUSE_DATABASE: default
-      CACHE_ENABLED: "false"
+  # CFN Service - overlay on the CF service: the first published tag whose GetDisposition
+  # carries span_id (CF's own pin predates it); the image is linux/amd64 only
   ioc-scale-cfn-svc:
-    container_name: ioc-scale-cfn-svc
-    image: ioc-scale-cfn-svc:demo
-    pull_policy: never
-    platform: ${DEMO_PLATFORM}
+    image: ghcr.io/cisco-eti/ioc-scale-cfn-svc:2026-10-02-d7525b9
+    platform: linux/amd64
+
+  # Upstream demo CE - overlay: off by default, the shared demo CE replaces it
   ioc-scale-cf-demo-ce:
-    profiles: [legacy-ce]
+    profiles:
+      - legacy-ce
+
+  # Demo CE - deterministic policy engine registered with CF
+  # Port Mapping: none published (gRPC 18001 and HTTP 18000 stay on the demo network)
   demo-fake-ce:
-    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo}-fake-ce
     image: ioc-scale-cf-deployment-demo-fake-ce
     platform: ${DEMO_PLATFORM}
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo}-fake-ce
     environment:
+      CE_PROFILE: published-content
       CFN_URL: http://ioc-scale-cfn-svc:9002
       ADVERTISED_GRPC_ADDRESS: demo-fake-ce:18001
       GRPC_LISTEN_ADDRESS: :18001
       OXP_API_URL: http://oxp-api:8000
-      DEMO_CE_POLICY_FILE: /demo-config/policy.json
+      CE_POLICY_FILE: /demo-config/policy.json
     volumes:
       - type: bind
         source: ${DEMO_POLICY_CONFIG:-${DEMO_ROOT}/fake-ce/policy.json}
         target: /demo-config/policy.json
         read_only: true
-        bind: {create_host_path: false}
+        bind:
+          create_host_path: false
     depends_on:
       ioc-scale-cfn-svc:
         condition: service_healthy
     healthcheck:
-      test: [CMD, wget, -q, --spider, http://localhost:18000/registration]
+      test:
+        [
+          "CMD",
+          "wget",
+          "-q",
+          "--spider",
+          "http://localhost:18000/registration",
+        ]
       interval: 2s
       timeout: 2s
       retries: 45
+
+  # Demo bootstrap - one-shot: binds the workspace to this CFN, ensures the MAS
+  # and associates the demo CE with it (the workspace must already exist)
   demo-bootstrap:
-    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo}-bootstrap
     image: ioc-scale-cf-deployment-demo-bootstrap
     platform: ${DEMO_PLATFORM}
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo}-bootstrap
     environment:
       MGMT_URL: http://ioc-scale-cf-mgmt-svc:9000
       CFN_NAME: ${CFN_NAME}
@@ -64,32 +70,45 @@ services:
         source: ${DEMO_BOOTSTRAP_CONFIG_FILE:-${DEMO_ROOT}/bootstrap.json}
         target: /demo-config/bootstrap.json
         read_only: true
-        bind: {create_host_path: false}
+        bind:
+          create_host_path: false
     depends_on:
       demo-fake-ce:
         condition: service_healthy
       ioc-scale-cf-mgmt-svc:
         condition: service_healthy
-  postgres:
-    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo}-postgres
+
+  # Audit database - Postgres for the mediation core's request log
+  enforcement-postgres:
     image: postgres:17-alpine
     platform: ${DEMO_PLATFORM}
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo}-postgres
     environment:
       POSTGRES_DB: ioc_enforcement_proxy
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${DEMO_AUDIT_DB_PASSWORD:?configure the local audit database password}
-    volumes: [demo-audit-data:/var/lib/postgresql/data]
+    volumes:
+      - demo-audit-data:/var/lib/postgresql/data
     healthcheck:
-      test: [CMD-SHELL, pg_isready -U postgres -d ioc_enforcement_proxy]
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U postgres -d ioc_enforcement_proxy",
+        ]
       interval: 2s
       timeout: 3s
       retries: 15
-  mediation-core:
-    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo}-mediation-core
+
+  # Mediation core - receives the sidecar's audit journal and serves the BFF
+  # Port Mapping: 18082:8082 (HTTP BFF); gRPC journal on 8081 stays internal
+  enforcement-mediation-core:
     image: ioc-scaling-enforcement-mediation:dev
     platform: ${DEMO_PLATFORM}
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo}-mediation-core
+    ports:
+      - "18082:8082"
     environment:
-      DB_HOST: postgres
+      DB_HOST: enforcement-postgres
       DB_PORT: "5432"
       DB_USERNAME: postgres
       DB_PASSWORD: ${DEMO_AUDIT_DB_PASSWORD:?configure the local audit database password}
@@ -97,25 +116,36 @@ services:
       BFF_GRPC_ADDRESS: :8081
       BFF_HTTP_ADDRESS: :8082
       BFF_GRPC_ALLOW_INSECURE_LOCAL: "true"
-    ports: ["18082:8082"]
     depends_on:
-      postgres:
+      enforcement-postgres:
         condition: service_healthy
+
+  # Enforcement Explorer UI - browse audit records and flows
+  # Port Mapping: 18091:80 (HTTP)
   enforcement-explorer-ui:
-    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo}-enforcement-explorer-ui
     image: ioc-enforcement-proxy-ui:dev
     platform: ${DEMO_PLATFORM}
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo}-enforcement-explorer-ui
+    ports:
+      - "18091:80"
     environment:
       PUBLIC_API_BASE_URL: http://127.0.0.1:18082
-    ports: ["18091:80"]
     depends_on:
-      mediation-core:
+      enforcement-mediation-core:
         condition: service_started
     healthcheck:
-      test: [CMD, wget, -q, --spider, http://127.0.0.1/]
+      test:
+        [
+          "CMD",
+          "wget",
+          "-q",
+          "--spider",
+          "http://127.0.0.1/",
+        ]
       interval: 5s
       timeout: 2s
       retries: 12
+
 volumes:
   demo-state:
     name: ${DEMO_STATE_VOLUME:-ioc-scale-demo-state}

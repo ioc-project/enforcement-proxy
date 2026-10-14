@@ -3,6 +3,6 @@
   "mas_name": "ioc-noa-demo",
   "mas_description": "Local NOA Trip Planner enforcement demonstration",
   "ce_type": "CASA",
-  "ce_address": "demo-fake-ce:18001",
+  "ce_address": "fake-ce:18001",
   "mas_id_file": "/demo-state/mas-id"
 }

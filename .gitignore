@@ -18,7 +18,6 @@ deployments/compose/enforcement-proxy-runtime/shadi-verifier/
 *.h
 
 # Local binary produced by `go build` in the SRE demo agent directory.
-/demos/docker-compose/agentbridge-sre/agent/agent
 # Disposable integration evidence (uploaded by CI).
 /integration-results/
 /target/

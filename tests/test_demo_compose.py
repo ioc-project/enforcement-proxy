@@ -12,36 +12,37 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class DemoComposeTest(unittest.TestCase):
 
-    def test_noa_envoy_uses_native_context_without_content_publication(self):
+    def test_noa_envoy_uses_reference_policy_without_content_publication(self):
         services = self.render_noa_profile("envoy")
         ce = services["demo-fake-ce"]
-        self.assertEqual(ce["environment"]["OXP_API_URL"], "")
-        self.assertEqual(ce["environment"]["DEMO_CE_PROFILE"], "native")
-        self.assertEqual(ce["environment"]["DEMO_CE_POLICY_FILE"], "/demo-config/policy.json")
-        self.assertEqual(ce["environment"]["DEMO_CE_CONTENT_DESTINATION"], "")
-        self.assertEqual(len(json.loads(ce["environment"]["DEMO_CE_NATIVE_SCOPE"])), 3)
+        self.assertEqual(ce["environment"]["OXP_API_URL"], "http://oxp-api:8000")
+        self.assertEqual(ce["environment"]["CE_PROFILE"], "reference-policy")
+        self.assertEqual(ce["environment"]["CE_POLICY_FILE"], "/demo-config/policy.json")
+        self.assertEqual(ce["environment"]["CE_MAS_FILE"], "/demo-state/mas-id")
+        self.assertEqual(ce["environment"]["OXP_API_URL"], "http://oxp-api:8000")
         self.assertTrue(ce.get("volumes"))
         for agent in ("noa", "noa-schedule-agent", "noa-itinerary-agent", "noa-concierge-agent"):
             environment = services[agent]["environment"]
             self.assertFalse(any(key.startswith("OBSERVE_") for key in environment))
         ui = services["demo-noa-ui"]
         self.assertFalse(ui.get("volumes"))
-        self.assertNotIn("demo-envoy", ui["depends_on"])
+        self.assertNotIn("enforcement-envoy", ui["depends_on"])
         self.assertIn("noa-ui", services["noa"]["networks"])
-        self.assertNotIn("noa-ui", services["demo-envoy"]["networks"])
-        self.assertNotIn("ports", services["demo-envoy"])
+        self.assertNotIn("noa-ui", services["enforcement-envoy"]["networks"])
+        self.assertNotIn("ports", services["enforcement-envoy"])
 
     def test_archived_noa_shadi_keeps_historical_fixture_configuration(self):
         ce = self.render_noa_profile("shadi")["demo-fake-ce"]
+        self.assertEqual(ce["environment"]["CE_PROFILE"], "trace-fixture")
         self.assertEqual(ce["environment"]["OXP_API_URL"], "")
-        self.assertEqual(ce["environment"]["DEMO_CE_POLICY_FILE"], "")
+        self.assertEqual(ce["environment"]["CE_POLICY_FILE"], "")
         self.assertFalse(ce.get("volumes"))
 
     def render_noa_profile(self, adapter, overrides=None):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory) / "base.yaml"
             base.write_text("services:\n" + "".join(
-                f'  {name}:\n    image: fixture\n    healthcheck:\n      test: [CMD, "true"]\n'
+                f'  {name}:\n    image: fixture\n    container_name: {name}\n    healthcheck:\n      test: [CMD, "true"]\n'
                 for name in ("oxp-api", "oxp-clickhouse-init", "otel-collector", "ioc-scale-cfn-svc",
                              "ioc-scale-cf-mgmt-svc", "ioc-scale-cf-demo-ce", "ioc-scale-db", "ioc-scale-db-init")))
             root = ROOT / "demos/docker-compose/noa"
@@ -57,10 +58,10 @@ class DemoComposeTest(unittest.TestCase):
                 env.pop(key, None)
             settings = Path(directory) / "overrides.env"
             settings.write_text("".join(f"{key}={value}\n" for key, value in (overrides or {}).items()))
-            files = [base, ROOT / "demos/shared/compose/compose.yaml"]
+            files = [base, ROOT / "demos/shared/compose/compose.yaml", root / "compose/compose.yaml"]
             if adapter == "shadi":
                 files.append(ROOT / "demos/shared/compose/compose.shadi.yaml")
-            files.append(ROOT / "tests/fixtures/noa_shadi_runtime/compose.shadi.yaml" if adapter == "shadi" else root / "compose/compose.envoy.yaml")
+            files.append(root / f"compose/compose.{adapter}.yaml")
             command = ["docker", "compose", "--env-file", str(settings)]
             for path in files:
                 command += ["-f", str(path)]
@@ -69,14 +70,52 @@ class DemoComposeTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             return json.loads(result.stdout)["services"]
 
+    def test_demo_overlays_only_override_cf_services_they_need(self):
+        """The CF deployment owns its services; demos add enforcement services on top."""
+        cf_compose = ROOT.parent / "ioc-scale-cf-deployment/docker-compose.yml"
+        if not cf_compose.exists():
+            self.skipTest("sibling ioc-scale-cf-deployment checkout required")
+
+        class Loader(yaml.SafeLoader):
+            pass
+
+        for tag in ("!reset", "!override"):
+            Loader.add_constructor(tag, lambda loader, node: None)
+        cf_services = set(yaml.load(cf_compose.read_text(), Loader=Loader)["services"])
+        # otel-collector: the demo's collector config and network reach for the event exporter.
+        # ioc-scale-cf-demo-ce: switched off, the shared demo CE replaces it.
+        # ioc-scale-cfn-svc: the published tag that carries span_id (CF's own pin predates it).
+        allowed = {"otel-collector", "ioc-scale-cf-demo-ce", "ioc-scale-cfn-svc"}
+        overlays = [ROOT / "demos/shared/compose/compose.yaml", ROOT / "demos/shared/compose/compose.shadi.yaml",
+                    ROOT / "demos/docker-compose/noa/compose/compose.envoy.yaml",
+                    ROOT / "demos/docker-compose/noa/compose/compose.shadi.yaml",
+                    ROOT / "demos/docker-compose/financial-assistant/compose.yaml",
+                    ROOT / "demos/docker-compose/financial-assistant/compose.envoy.yaml"]
+        for overlay in overlays:
+            with self.subTest(overlay=str(overlay.relative_to(ROOT))):
+                services = set((yaml.load(overlay.read_text(), Loader=Loader) or {}).get("services", {}))
+                self.assertEqual((services & cf_services) - allowed, set())
+
+    def test_noa_realtime_events_are_common_to_both_adapters(self):
+        for adapter in ("envoy", "shadi"):
+            with self.subTest(adapter=adapter):
+                services = self.render_noa_profile(adapter)
+                exporter = services["event-exporter"]
+                self.assertEqual(exporter["image"], "ioc-demo-event-exporter:dev")
+                self.assertEqual(exporter["pull_policy"], "never")
+                self.assertNotIn("ports", exporter)
+                collector = services["otel-collector"]
+                self.assertIn("event-exporter", collector["depends_on"])
+                self.assertIn("/etc/otel-collector-config.yaml", [v["target"] for v in collector["volumes"]])
+
     def test_noa_runtime_defaults_and_decision_budget_reach_both_profiles(self):
-        for adapter, runtime, capture_bytes in (("envoy", "demo-envoy", "65536"),
-                                                ("shadi", "demo-verifier", "4096")):
+        for adapter, runtime, capture_bytes in (("envoy", "enforcement-envoy", "65536"),
+                                                ("shadi", "enforcement-shadi-verifier", "4096")):
             with self.subTest(adapter=adapter):
                 services = self.render_noa_profile(adapter)
                 expected = {
                     "CF_ENFORCEMENT_ADDRESS": "ioc-scale-cfn-svc:9003", "CF_ENFORCEMENT_TIMEOUT": "2s",
-                    "AUDIT_JOURNAL_ADDRESS": "mediation-core:8081", "AUDIT_JOURNAL_QUEUE_CAPACITY": "256",
+                    "AUDIT_JOURNAL_ADDRESS": "enforcement-mediation-core:8081", "AUDIT_JOURNAL_QUEUE_CAPACITY": "256",
                     "AUDIT_JOURNAL_RPC_TIMEOUT": "2s", "MAX_MEDIATED_BODY_BYTES": "65536",
                     "AUDIT_CAPTURE_MAX_BYTES": capture_bytes, "AUDIT_REDACT_PATTERNS": "[]",
                     "CF_ENFORCEMENT_ALLOW_PLAINTEXT": "true", "AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL": "true",
@@ -84,7 +123,7 @@ class DemoComposeTest(unittest.TestCase):
                 }
                 for key, value in expected.items():
                     self.assertEqual(services[runtime]["environment"].get(key), value, key)
-                self.assertEqual(services["mediation-core"]["environment"]["BFF_GRPC_ALLOW_INSECURE_LOCAL"], "true")
+                self.assertEqual(services["enforcement-mediation-core"]["environment"]["BFF_GRPC_ALLOW_INSECURE_LOCAL"], "true")
                 if adapter == "shadi":
                     for agent in ("noa", "noa-moderator", "noa-schedule-agent", "noa-itinerary-agent", "noa-concierge-agent"):
                         self.assertEqual(services[agent]["environment"].get("NOA_DECISION_TIMEOUT"), "2s", agent)
@@ -98,7 +137,7 @@ class DemoComposeTest(unittest.TestCase):
                 self.assertNotIn("ports", mcp)
                 self.assertNotIn("noa-llm", services)
                 if adapter == "envoy":
-                    self.assertEqual(services["demo-config"]["environment"]["AI_GATEWAY_BASE_URL"], "https://gateway.example/v1")
+                    self.assertEqual(services["enforcement-envoy-config"]["environment"]["AI_GATEWAY_BASE_URL"], "https://gateway.example/v1")
                     self.assertNotIn("noa-moderator", services)
                     self.assertEqual(services["noa"]["environment"]["AGENT_ROLE"], "moderator")
                     self.assertNotIn("ports", services["noa"])
@@ -117,7 +156,7 @@ class DemoComposeTest(unittest.TestCase):
             "AUDIT_JOURNAL_RPC_TIMEOUT": "350ms", "MAX_MEDIATED_BODY_BYTES": "32768",
             "AUDIT_CAPTURE_MAX_BYTES": "2048", "AUDIT_REDACT_PATTERNS": '["secret=[^ ]+", "token"]',
         }
-        for adapter, runtime in (("envoy", "demo-envoy"), ("shadi", "demo-verifier")):
+        for adapter, runtime in (("envoy", "enforcement-envoy"), ("shadi", "enforcement-shadi-verifier")):
             with self.subTest(adapter=adapter):
                 services = self.render_noa_profile(adapter, overrides)
                 for key, value in overrides.items():
@@ -141,18 +180,18 @@ class DemoComposeTest(unittest.TestCase):
 
     def test_noa_envoy_validates_configuration_before_governed_agents_start(self):
         services = self.render_noa_profile("envoy")
-        envoy = services["demo-envoy"]
+        envoy = services["enforcement-envoy"]
         self.assertEqual(envoy.get("restart"), "on-failure")
         self.assertEqual(envoy.get("healthcheck", {}).get("test"),
                          ["CMD", "/usr/local/bin/envoy", "--mode", "validate", "-c", "/etc/envoy/envoy.yaml"])
         for agent in ("noa", "noa-schedule-agent", "noa-itinerary-agent", "noa-concierge-agent"):
-            self.assertEqual(services[agent]["depends_on"]["demo-envoy"]["condition"], "service_healthy", agent)
+            self.assertEqual(services[agent]["depends_on"]["enforcement-envoy"]["condition"], "service_healthy", agent)
 
     def test_noa_enforcement_profiles_have_explicit_unique_container_names(self):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory) / "base.yaml"
             base.write_text("services:\n" + "".join(
-                f'  {name}:\n    image: fixture\n    healthcheck:\n      test: [CMD, "true"]\n'
+                f'  {name}:\n    image: fixture\n    container_name: {name}\n    healthcheck:\n      test: [CMD, "true"]\n'
                 for name in ("oxp-api", "oxp-clickhouse-init", "otel-collector", "ioc-scale-cfn-svc",
                              "ioc-scale-cf-mgmt-svc", "ioc-scale-cf-demo-ce", "ioc-scale-db", "ioc-scale-db-init")))
             root = ROOT / "demos/docker-compose/noa"
@@ -161,29 +200,28 @@ class DemoComposeTest(unittest.TestCase):
                 DEMO_CONTAINER_PREFIX="ioc-scale-demo-noa", AI_GATEWAY_API_KEY="fixture", AI_GATEWAY_BASE_URL="https://gateway.example/v1")
             for adapter in ("envoy", "shadi"):
                 with self.subTest(adapter=adapter):
-                    files = [base, ROOT / "demos/shared/compose/compose.yaml"]
+                    files = [base, ROOT / "demos/shared/compose/compose.yaml", root / "compose/compose.yaml"]
                     if adapter == "shadi": files.append(ROOT / "demos/shared/compose/compose.shadi.yaml")
-                    files.append(ROOT / "tests/fixtures/noa_shadi_runtime/compose.shadi.yaml" if adapter == "shadi" else root / "compose/compose.envoy.yaml")
+                    files.append(root / f"compose/compose.{adapter}.yaml")
+                    mas_image = "ioc-noa-mas-shadi:dev" if adapter == "shadi" else "ioc-noa-mas:dev"
                     command = ["docker", "compose"]
                     for path in files: command += ["-f", str(path)]
                     result = subprocess.run(command + ["config", "--format", "json"], env=env, text=True, capture_output=True)
                     self.assertEqual(result.returncode, 0, result.stderr)
                     services = json.loads(result.stdout)["services"]
                     self.assert_named_services({k: v for k, v in services.items() if v["image"] != "fixture"})
-                    self.assertEqual(services["noa"]["image"], "ioc-noa-mas:dev")
+                    self.assertEqual(services["noa"]["image"], mas_image)
                     self.assertEqual(services["demo-noa-ui"]["image"], "ioc-noa-demo-ui:dev")
                     self.assertNotIn("platform", services["demo-noa-ui"])
-                    for name in ("ioc-scale-cf-mgmt-svc", "ioc-scale-db", "ioc-scale-db-init"):
-                        self.assertEqual(services[name]["platform"], "linux/amd64")
                     agents = ("noa", "noa-mcp", "noa-schedule-agent", "noa-itinerary-agent", "noa-concierge-agent")
                     if adapter == "shadi": agents += ("noa-moderator",)
                     for name in agents:
-                        self.assertEqual(services[name]["image"], "ioc-noa-mas:dev")
+                        self.assertEqual(services[name]["image"], mas_image)
                         self.assertNotIn("platform", services[name])
-                    for name in ("mediation-core", "enforcement-explorer-ui", "oxp-api", "ioc-scale-cfn-svc", "demo-fake-ce", "demo-bootstrap"):
+                    for name in ("enforcement-mediation-core", "enforcement-explorer-ui", "demo-fake-ce", "demo-bootstrap"):
                         self.assertNotIn("platform", services[name])
                     if adapter == "shadi":
-                        self.assertNotIn("demo-envoy", services)
+                        self.assertNotIn("enforcement-envoy", services)
                         self.assertEqual(services["noa-moderator"]["command"][-1], "noa_demo.shadi")
                         for name in ("noa", "noa-moderator", "noa-schedule-agent", "noa-itinerary-agent", "noa-concierge-agent"):
                             self.assertEqual(services[name]["user"], "65532:65532")
@@ -194,10 +232,10 @@ class DemoComposeTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory) / "base.yaml"
             base.write_text("services:\n" + "".join(
-                f'  {name}:\n    image: fixture\n    healthcheck:\n      test: [CMD, "true"]\n'
+                f'  {name}:\n    image: fixture\n    container_name: {name}\n    healthcheck:\n      test: [CMD, "true"]\n'
                 for name in ("oxp-api", "oxp-clickhouse-init", "ioc-scale-cfn-svc",
                              "ioc-scale-cf-mgmt-svc", "ioc-scale-cf-demo-ce")))
-            for demo in ("agentbridge-sre", "financial-assistant"):
+            for demo in ("financial-assistant",):
                 with self.subTest(demo=demo):
                     demo_root = ROOT / "demos/docker-compose" / demo
                     env = dict(os.environ, DEMO_PLATFORM="linux/arm64", DEMO_ROOT=str(demo_root),
@@ -213,7 +251,7 @@ class DemoComposeTest(unittest.TestCase):
                     config = json.loads(result.stdout)
                     for service_name, source, destination, variable in (
                         ("demo-bootstrap", config_root / "bootstrap.json", "/demo-config/bootstrap.json", "DEMO_BOOTSTRAP_CONFIG"),
-                        ("demo-fake-ce", config_root / "fake-ce/policy.json", "/demo-config/policy.json", "DEMO_CE_POLICY_FILE"),
+                        ("demo-fake-ce", config_root / "fake-ce/policy.json", "/demo-config/policy.json", "CE_POLICY_FILE"),
                     ):
                         service = config["services"][service_name]
                         self.assertEqual(service["environment"][variable], destination)
@@ -227,43 +265,6 @@ class DemoComposeTest(unittest.TestCase):
                         self.assertIs(declared["bind"]["create_host_path"], False)
                     self.assertEqual(config["volumes"]["demo-state"]["name"], "fixture-" + demo)
 
-    def test_sre_envoy_isolates_go_callers_from_destinations(self):
-        with tempfile.TemporaryDirectory() as directory:
-            base = Path(directory) / "base.yaml"
-            base.write_text("services:\n" + "".join(
-                f'  {name}:\n    image: fixture\n    healthcheck:\n      test: [CMD, "true"]\n'
-                for name in ("oxp-api", "oxp-clickhouse-init", "otel-collector", "noa-trip-planner",
-                             "ioc-scale-cfn-svc", "ioc-scale-cf-mgmt-svc", "ioc-scale-cf-demo-ce")))
-            for demo, caller, receiver, ui in (
-                ("agentbridge-sre", "demo-triage-api", "demo-remediation", "demo-triage-ui"),
-            ):
-                with self.subTest(demo=demo):
-                    env = dict(os.environ, DEMO_PLATFORM="linux/arm64", DEMO_PROXY_ROOT=str(ROOT),
-                               DEMO_ROOT=str(ROOT / "demos/docker-compose" / demo),
-                               DEMO_SCENARIO="sre",
-                               DEMO_AUDIT_DB_PASSWORD="fixture", CFN_NAME="fixture", COMPOSE_PROFILES="")
-                    result = subprocess.run(["docker", "compose", "-f", str(base),
-                        "-f", str(ROOT / "demos/shared/compose/compose.yaml"),
-                        "-f", str(ROOT / "demos/docker-compose" / demo / "compose.yaml"),
-                        "-f", str(ROOT / "demos/shared/compose/compose.envoy.yaml"),
-                        "-f", str(ROOT / "demos/docker-compose" / demo / "compose.envoy.yaml"),
-                        "config", "--format", "json"], env=env, text=True, capture_output=True)
-                    self.assertEqual(result.returncode, 0, result.stderr)
-                    services = json.loads(result.stdout)["services"]
-                    self.assert_named_services({k: v for k, v in services.items() if v["image"] != "fixture"})
-                    self.assertFalse({"demo-verifier", "demo-credentials", "triage", "remediation-agent",
-                                      "noa-caller", "noa-planner"} & services.keys())
-                    image = "ioc-sre-agent:dev"
-                    self.assertEqual(services[caller]["image"], image)
-                    self.assertEqual(services[receiver]["image"], image)
-                    self.assertEqual(services[caller]["environment"]["ADAPTER"], "envoy")
-                    self.assertFalse(set(services[caller]["networks"]) & set(services[receiver]["networks"]))
-                    self.assertNotIn("ports", services[receiver])
-                    self.assertTrue(set(services[caller]["networks"]) <= set(services[ui]["networks"]))
-                    self.assertEqual(services["demo-envoy"]["environment"]["ENFORCEMENT_FAILURE_POSTURE"], "fail_closed")
-                    self.assertEqual(services["demo-config"]["image"], "ioc-demo-envoy-setup:dev")
-                    setup_mount = next(v for v in services["demo-config"]["volumes"] if v["target"] == "/opt/setup.py")
-                    self.assertEqual(setup_mount["source"], str(ROOT / "demos/docker-compose" / demo / "envoy/setup.py"))
 
     def test_execution_mode_layout(self):
         for group in ("docker-compose", "k8s", "shared"):
@@ -281,7 +282,7 @@ class DemoComposeTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory) / "base.yaml"
             base.write_text("services:\n" + "".join(
-                f'  {name}:\n    image: fixture\n    healthcheck:\n      test: [CMD, "true"]\n'
+                f'  {name}:\n    image: fixture\n    container_name: {name}\n    healthcheck:\n      test: [CMD, "true"]\n'
                 for name in ("oxp-api", "oxp-clickhouse-init", "otel-collector",
                              "ioc-scale-cfn-svc", "ioc-scale-cf-mgmt-svc", "ioc-scale-cf-demo-ce")))
             env = dict(os.environ, DEMO_PLATFORM="linux/arm64",
@@ -299,7 +300,7 @@ class DemoComposeTest(unittest.TestCase):
             self.assert_named_services({k: v for k, v in services.items()
                                         if v["image"] != "fixture"})
             self.assertTrue({"envoy", "sidecar-init", "traceparent-init", "envoy-credentials"} <= services.keys())
-            self.assertFalse({"demo-verifier", "demo-credentials", "financial-ui"} & services.keys())
+            self.assertFalse({"enforcement-shadi-verifier", "demo-credentials", "financial-ui"} & services.keys())
             for service in services.values():
                 self.assertNotIn("shadi", service["image"])
                 self.assertNotIn("slim", service["image"])
@@ -310,17 +311,16 @@ class DemoComposeTest(unittest.TestCase):
                 self.assertNotIn("SLIM_URL", services[name]["environment"])
             self.assertNotIn("LLM_API_KEY", services["financial-a2a-adapter"]["environment"])
             self.assertEqual(services["envoy"]["environment"]["ENFORCEMENT_FAILURE_POSTURE"], "fail_closed")
-            self.assertEqual(services["envoy"]["environment"]["AUDIT_JOURNAL_ADDRESS"], "mediation-core:8081")
+            self.assertEqual(services["envoy"]["environment"]["AUDIT_JOURNAL_ADDRESS"], "enforcement-mediation-core:8081")
             self.assertEqual(services["envoy-credentials"]["image"], "ioc-demo-envoy-setup:dev")
 
     def test_direct_hosts_share_core_and_never_mount_other_identities(self):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory) / "base.yaml"
             base.write_text("services:\n" + "".join(
-                f'  {name}:\n    image: fixture\n    healthcheck:\n      test: [CMD, "true"]\n'
+                f'  {name}:\n    image: fixture\n    container_name: {name}\n    healthcheck:\n      test: [CMD, "true"]\n'
                 for name in ("oxp-api", "oxp-clickhouse-init", "otel-collector", "noa-trip-planner", "ioc-scale-cfn-svc", "ioc-scale-cf-mgmt-svc", "ioc-scale-cf-demo-ce")))
             for demo, hosts, route_count in (
-                ("agentbridge-sre", ["triage", "remediation-agent"], 1),
                 ("financial-assistant", ["financial-ui", "loan-advisor", "credit-bureau-agent", "fraud-agent"], 3),
             ):
                 with self.subTest(demo=demo):
@@ -353,42 +353,13 @@ class DemoComposeTest(unittest.TestCase):
                         self.assertTrue(mounts[0]["source"].endswith("/credentials/" + host))
                         self.assertTrue(mounts[0]["read_only"])
                         self.assertNotIn("ports", config)
-                    verifier = services["demo-verifier"]["environment"]
+                    verifier = services["enforcement-shadi-verifier"]["environment"]
                     self.assertEqual(verifier["ENFORCEMENT_FAILURE_POSTURE"], "fail_closed")
                     self.assertEqual(verifier["CF_ENFORCEMENT_ADDRESS"], "ioc-scale-cfn-svc:9003")
-                    self.assertEqual(verifier["AUDIT_JOURNAL_ADDRESS"], "mediation-core:8081")
+                    self.assertEqual(verifier["AUDIT_JOURNAL_ADDRESS"], "enforcement-mediation-core:8081")
                     self.assertIn("SHADI_VERIFIER_TLS_CA_FILE", verifier)
-                    self.assertNotIn("ports", services["demo-verifier"])
-                    self.assertEqual(services["mediation-core"]["image"], "ioc-scaling-enforcement-mediation:dev")
+                    self.assertNotIn("ports", services["enforcement-shadi-verifier"])
+                    self.assertEqual(services["enforcement-mediation-core"]["image"], "ioc-scaling-enforcement-mediation:dev")
                     self.assertEqual(services["enforcement-explorer-ui"]["environment"]["PUBLIC_API_BASE_URL"], "http://127.0.0.1:18082")
-                    self.assertEqual(services["oxp-api"]["environment"]["CLICKHOUSE_DATABASE"], "default")
-                    self.assertEqual(services["oxp-api"]["depends_on"]["oxp-clickhouse-init"]["condition"], "service_completed_successfully")
                     self.assertEqual(services["demo-fake-ce"]["environment"]["OXP_API_URL"], "http://oxp-api:8000")
 
-    def test_clean_noa_has_upstream_mas_mcp_and_no_enforcement_stack(self):
-        with tempfile.TemporaryDirectory() as directory:
-            sample = Path(directory) / "upstream"
-            env = dict(os.environ, COMPOSE_PROFILES="", NOA_SAMPLE_SOURCE=str(sample),
-                       NOA_DEMO_ROOT=str(ROOT / "demos/docker-compose/noa"),
-                       AI_GATEWAY_BASE_URL="https://fixture", AI_GATEWAY_API_KEY="fixture")
-            result = subprocess.run(["docker", "compose", "-f", str(ROOT / "demos/docker-compose/noa/compose/compose.yaml"),
-                                     "config", "--format", "json"], env=env, text=True, capture_output=True)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            config = json.loads(result.stdout)
-            services = config["services"]
-            self.assertEqual(set(services), {"noa", "noa-mcp", "slim", "demo-noa-ui"})
-            self.assertEqual(services["noa"]["command"], ["/app/bin/main"])
-            self.assertEqual(services["noa-mcp"]["command"], ["/app/bin/mcp-server"])
-            self.assertEqual(services["noa"]["build"]["context"], str(sample))
-            self.assertEqual(services["slim"]["volumes"][0]["source"], str(sample / "slim-config.yaml"))
-            self.assertEqual(services["noa"]["environment"]["TOOL_TRANSPORT"], "mcp")
-            self.assertEqual(services["noa-mcp"]["image"], services["noa"]["image"])
-            for name in ("noa", "noa-mcp"):
-                self.assertEqual(services[name]["environment"]["OTLP_HTTP_ENDPOINT"], "http://otel-collector:4318")
-            self.assertTrue(config["networks"]["telemetry"]["external"])
-            for service in services.values():
-                self.assertTrue(set(service.get("depends_on", {})) <= services.keys())
-
-
-if __name__ == "__main__":
-    unittest.main()

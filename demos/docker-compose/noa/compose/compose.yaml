@@ -1,72 +1,34 @@
-name: ioc-noa-demo
+# ---------------------------------------------------------------------------
+# NOA common overlay (adapter=envoy and adapter=shadi): realtime events
+# Overlay on ioc-scale-cf-deployment/docker-compose.yml and the shared demo
+# overlay, layered before the adapter overlay. The upstream baseline without
+# enforcement (adapter=none) is compose.none.yaml and does not use this file. The MAS exports OTLP logs to the
+# OTel collector; the collector also forwards them to the OXP event exporter,
+# which normalizes them into realtime client events and POSTs the ones matching
+# config/event-rules.yaml to the demo CE.
+# ---------------------------------------------------------------------------
 services:
-  slim:
-    container_name: ioc-scale-demo-noa-slim
-    image: ${NOA_SLIM_IMAGE:-ghcr.io/agntcy/slim:latest}
-    command: [/slim, --config, /etc/slim/config.yaml]
-    volumes: ["${NOA_SAMPLE_SOURCE}/slim-config.yaml:/etc/slim/config.yaml:ro"]
-    networks: [mas]
-  noa-mcp:
-    container_name: ioc-scale-demo-noa-mcp
-    image: ioc-noa-mas:dev
+  # Event exporter - OXP custom exporter (cisco-eti/ioc-scaling-oxp, event-exporter).
+  # The launcher builds the image from that repository's main branch; it is
+  # not published to a registry.
+  # Port Mapping: none published (OTLP gRPC 4417 on the demo network)
+  event-exporter:
+    image: ioc-demo-event-exporter:dev
     pull_policy: never
-    command: [/app/bin/mcp-server]
-    environment:
-      MCP_SERVER_HOST: 0.0.0.0
-      MCP_SERVER_PORT: "8001"
-      OTLP_HTTP_ENDPOINT: http://otel-collector:4318
-    networks: [mas, telemetry]
-    healthcheck:
-      test: [CMD, /app/bin/python, -c, "import socket; socket.create_connection(('127.0.0.1', 8001), timeout=2).close()"]
-      interval: 3s
-      timeout: 3s
-      retries: 40
-      start_period: 10s
-  noa:
-    container_name: ioc-scale-demo-noa-api
-    image: ioc-noa-mas:dev
-    build:
-      context: ${NOA_SAMPLE_SOURCE}
-      dockerfile: ${NOA_DEMO_ROOT}/docker/Dockerfile.mas
-    command: [/app/bin/main]
-    environment:
-      NOA_API_HOST: 0.0.0.0
-      NOA_API_PORT: "8000"
-      AI_GATEWAY_BASE_URL: ${AI_GATEWAY_BASE_URL:?configure AI_GATEWAY_BASE_URL}
-      AI_GATEWAY_API_KEY: ${AI_GATEWAY_API_KEY:?configure AI_GATEWAY_API_KEY}
-      NOA_LLM_MODEL: ${NOA_LLM_MODEL:-azure/gpt-4o}
-      NOA_ENABLE_SIMULATED_DELAY: "false"
-      A2A_TRANSPORT: slimrpc
-      TOOL_TRANSPORT: mcp
-      SLIM_ENDPOINT: http://slim:46357
-      MCP_SERVER_URL: http://noa-mcp:8001/mcp
-      OTLP_HTTP_ENDPOINT: http://otel-collector:4318
-    ports: ["127.0.0.1:${NOA_API_PORT:-18095}:8000"]
-    networks: [mas, telemetry]
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-event-exporter
+    command:
+      - -port
+      - "4417"
+      - -config
+      - /rules.yaml
+    volumes:
+      - ${DEMO_ROOT}/config/event-rules.yaml:/rules.yaml:ro
+
+  # OTel collector - overlay on the CF service: the demo's collector configuration
+  # forwards logs to the event exporter as well as to ClickHouse
+  otel-collector:
+    volumes:
+      - ${DEMO_ROOT}/config/otel-collector.yaml:/etc/otel-collector-config.yaml:ro
     depends_on:
-      slim: {condition: service_started}
-      noa-mcp: {condition: service_healthy}
-    healthcheck:
-      test: [CMD, /app/bin/python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=2)"]
-      interval: 3s
-      timeout: 3s
-      retries: 60
-      start_period: 10s
-  demo-noa-ui:
-    container_name: ioc-scale-demo-noa-ui
-    image: ioc-noa-demo-ui:dev
-    build: {context: "${NOA_DEMO_ROOT}/ui"}
-    ports: ["127.0.0.1:${NOA_UI_PORT:-18090}:80"]
-    networks: [mas]
-    depends_on:
-      noa: {condition: service_healthy}
-    healthcheck:
-      test: [CMD, wget, -q, --spider, http://127.0.0.1/healthz]
-      interval: 3s
-      timeout: 3s
-      retries: 20
-networks:
-  mas: {}
-  telemetry:
-    external: true
-    name: ${NOA_TELEMETRY_NETWORK:-ioc-scale-cf-deployment_default}
+      event-exporter:
+        condition: service_started

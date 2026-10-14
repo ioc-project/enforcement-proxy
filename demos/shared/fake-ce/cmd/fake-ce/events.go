@@ -2,104 +2,109 @@ package main
 
 import (
 	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"io"
 	"net/http"
-	"os"
-	"strings"
 	"sync"
 	"time"
 )
 
-// Native callbacks are demo evidence, not authorization proposals. Keep their
-// complete normalized payload bounded in memory; restart discards this evidence.
-type eventInbox struct {
-	mu                  sync.Mutex
-	events              []json.RawMessage
-	receivedAt          []string
-	digests             map[[32]byte]bool
-	duplicates, evicted int
-	service             string
+type event struct {
+	Type    string `json:"type"`
+	Time    string `json:"time"`
+	Session struct {
+		ID       string `json:"id"`
+		Sequence int    `json:"sequence"`
+	} `json:"session"`
+	Source struct {
+		Service string `json:"service_name"`
+	} `json:"source"`
+	Correlation struct {
+		Trace string `json:"trace_id"`
+		Span  string `json:"span_id"`
+	} `json:"correlation"`
+}
+type entry struct {
+	event    event
+	raw      json.RawMessage
+	digest   [32]byte
+	received time.Time
+}
+type inbox struct {
+	mu       sync.Mutex
+	service  string
+	capacity int
+	entries  []entry
 }
 
-func newEventInbox() *eventInbox {
-	return &eventInbox{digests: make(map[[32]byte]bool), service: os.Getenv("DEMO_CE_EVENT_SERVICE")}
+func newInbox(service string, capacity int) *inbox {
+	return &inbox{service: service, capacity: capacity}
 }
-func validEventID(s string, n int) bool {
-	_, e := hex.DecodeString(s)
-	return len(s) == n && e == nil && s == strings.ToLower(s) && s != strings.Repeat("0", n)
-}
-func (i *eventInbox) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodGet {
-		i.mu.Lock()
-		events := append([]json.RawMessage(nil), i.events...)
-		receivedAt := append([]string(nil), i.receivedAt...)
-		duplicates, evicted := i.duplicates, i.evicted
-		i.mu.Unlock()
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{"events": events, "received_at": receivedAt, "duplicates": duplicates, "evicted": evicted, "capacity": 4096, "durable": false})
-		return
-	}
-	r.Body = http.MaxBytesReader(w, r.Body, 65536)
-	b, err := io.ReadAll(r.Body)
+func (i *inbox) receive(w http.ResponseWriter, r *http.Request) {
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 65536))
 	if err != nil {
-		http.Error(w, "event too large", http.StatusRequestEntityTooLarge)
+		http.Error(w, "event exceeds limit", 413)
 		return
 	}
-	var envelope struct {
-		Type    string `json:"type"`
-		Time    string `json:"time"`
-		Session struct {
-			ID       string `json:"id"`
-			Sequence int    `json:"sequence"`
-		} `json:"session"`
-		Source struct {
-			Service string `json:"service_name"`
-		} `json:"source"`
-		Correlation struct {
-			Trace string `json:"trace_id"`
-			Span  string `json:"span_id"`
-		} `json:"correlation"`
-	}
-	if json.Unmarshal(b, &envelope) != nil || envelope.Type == "" || envelope.Session.ID == "" || envelope.Session.Sequence < 1 || envelope.Source.Service == "" {
+	var e event
+	if json.Unmarshal(raw, &e) != nil || e.Type == "" || e.Session.ID == "" || e.Session.Sequence < 1 || e.Source.Service == "" {
 		http.Error(w, "invalid normalized event", 400)
 		return
 	}
-	if _, err = time.Parse(time.RFC3339Nano, envelope.Time); err != nil {
-		http.Error(w, "invalid event time", 400)
+	if _, err := time.Parse(time.RFC3339Nano, e.Time); err != nil {
+		http.Error(w, "invalid time", 400)
 		return
 	}
-	if (envelope.Correlation.Trace != "" || envelope.Correlation.Span != "") && (!validEventID(envelope.Correlation.Trace, 32) || !validEventID(envelope.Correlation.Span, 16)) {
-		http.Error(w, "invalid event correlation pair", 400)
+	if (e.Correlation.Trace != "" || e.Correlation.Span != "") && (!validID(e.Correlation.Trace, 32) || !validID(e.Correlation.Span, 16)) {
+		http.Error(w, "invalid correlation", 400)
 		return
 	}
-	if i.service != "" && envelope.Source.Service != i.service {
-		http.Error(w, "event service out of scope", 403)
+	if e.Source.Service != i.service {
+		http.Error(w, "service out of scope", 403)
 		return
 	}
 	var canonical any
-	if json.Unmarshal(b, &canonical) != nil {
-		http.Error(w, "invalid event", 400)
-		return
-	}
-	b, _ = json.Marshal(canonical)
-	digest := sha256.Sum256(b)
+	_ = json.Unmarshal(raw, &canonical)
+	raw, _ = json.Marshal(canonical)
+	digest := sha256.Sum256(raw)
 	i.mu.Lock()
 	defer i.mu.Unlock()
-	if i.digests[digest] {
-		i.duplicates++
-		w.WriteHeader(http.StatusAccepted)
+	i.prune(time.Now())
+	for _, old := range i.entries {
+		if old.digest == digest {
+			w.WriteHeader(202)
+			return
+		}
+	}
+	if len(i.entries) >= i.capacity {
+		i.entries = i.entries[1:]
+	}
+	i.entries = append(i.entries, entry{e, raw, digest, time.Now()})
+	w.WriteHeader(202)
+}
+func (i *inbox) prune(now time.Time) {
+	for len(i.entries) > 0 && now.Sub(i.entries[0].received) > 15*time.Minute {
+		i.entries = i.entries[1:]
+	}
+}
+func (i *inbox) lookup(trace, span string) []json.RawMessage {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	i.prune(time.Now())
+	out := []json.RawMessage{}
+	for _, e := range i.entries {
+		if e.event.Correlation.Trace == trace && e.event.Correlation.Span == span {
+			out = append(out, append(json.RawMessage(nil), e.raw...))
+		}
+	}
+	return out
+}
+func (i *inbox) inspect(w http.ResponseWriter, r *http.Request) {
+	trace, span := r.URL.Query().Get("trace_id"), r.URL.Query().Get("span_id")
+	if !validID(trace, 32) || !validID(span, 16) {
+		http.Error(w, "exact trace/span pair required", 400)
 		return
 	}
-	if len(i.events) == 4096 {
-		delete(i.digests, sha256.Sum256(i.events[0]))
-		i.events = i.events[1:]
-		i.receivedAt = i.receivedAt[1:]
-		i.evicted++
-	}
-	i.events = append(i.events, json.RawMessage(b))
-	i.receivedAt = append(i.receivedAt, time.Now().UTC().Format(time.RFC3339Nano))
-	i.digests[digest] = true
-	w.WriteHeader(http.StatusAccepted)
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{"events": i.lookup(trace, span), "durable": false, "used_for_authorization": false})
 }

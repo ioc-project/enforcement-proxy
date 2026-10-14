@@ -32,7 +32,6 @@ class DemoLauncherTest(unittest.TestCase):
         docker.write_text(
             '#!/bin/sh\nprintf "%s\\n" "$*" >> "$DEMO_DOCKER_LOG"\n'
             'if [ -n "$PLATFORM_LOG" ]; then printf "%s:%s\\n" "${DOCKER_DEFAULT_PLATFORM+x}" "$DOCKER_DEFAULT_PLATFORM" >> "$PLATFORM_LOG"; fi\n'
-            'if [ -n "$CF_PLATFORM_LOG" ]; then printf "%s\\n" "$NOA_CF_PLATFORM" >> "$CF_PLATFORM_LOG"; fi\n'
             'if [ -n "$STATE_LOG" ]; then printf "%s\\n" "$DEMO_STATE_VOLUME" >> "$STATE_LOG"; fi\n'
             'if [ -n "$SOURCE_LOG" ]; then printf "%s\\n" "$NOA_SAMPLE_SOURCE" >> "$SOURCE_LOG"; fi\n'
             'case "$*" in *"config --quiet"*) exit "${CONFIG_EXIT:-0}";; esac\n'
@@ -69,7 +68,7 @@ class DemoLauncherTest(unittest.TestCase):
         result = self.run_demo("noa", "up", "envoy", "docker", DEMO_BUILD="false")
         self.assertEqual(result.returncode, 0, result.stderr)
         calls = self.calls()
-        reloads = [i for i, call in enumerate(calls) if call.endswith("rm --stop --force demo-envoy")]
+        reloads = [i for i, call in enumerate(calls) if call.endswith("rm --stop --force enforcement-envoy")]
         starts = [i for i, call in enumerate(calls) if "up -d" in call and
                   call.endswith("demo-noa-ui enforcement-explorer-ui")]
         self.assertEqual(len(reloads), 1, "Envoy would keep the old on-disk listener configuration")
@@ -83,43 +82,56 @@ class DemoLauncherTest(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
         self.assertEqual(self.calls(), [])
 
-    def test_noa_rejects_retired_shadi_fixture_profile(self):
+    def test_noa_selects_restored_shadi_profile(self):
         result = self.run_demo("noa", "config", "shadi", "docker")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(self.calls())
+        self.assertTrue(all("noa/compose/compose.shadi.yaml" in call for call in self.calls()))
+        self.assertFalse(any("noa/compose/compose.envoy.yaml" in call for call in self.calls()))
+
+    def test_retired_sre_name_fails_before_docker(self):
+        result = self.run_demo("sre", "status", "envoy", "docker")
         self.assertEqual(result.returncode, 2)
-        self.assertIn("retired", result.stderr)
-        self.assertFalse(self.calls())
+        self.assertEqual(self.calls(), [])
 
     def test_noa_builds_local_images_for_native_envoy(self):
-        source = Path(self.directory.name) / "cfn"
-        source.mkdir()
-        common = ("ioc-scale-cfn-svc:demo", "ioc-scaling-enforcement-mediation:dev",
+        common = ("ioc-demo-event-exporter:dev", "ioc-scaling-enforcement-mediation:dev",
                   "ioc-enforcement-proxy-ui:dev", "ioc-scale-cf-deployment-demo-bootstrap",
                   "ioc-scale-cf-deployment-demo-fake-ce")
         for adapter, tags in (("envoy", ("ioc-demo-envoy-setup:dev", "ioc-financial-sidecar:dev", "ioc-financial-traceparent:dev")),):
-            result = self.run_demo("noa", "build", adapter, "docker", DEMO_CFN_SOURCE_ROOT=str(source),
-                GITHUB_TOKEN="fixture", DEMO_OXP_API_IMAGE="registry.example/oxp-api:fixture")
+            result = self.run_demo("noa", "build", adapter, "docker", GITHUB_TOKEN="fixture")
             self.assertEqual(result.returncode, 0, result.stderr)
             calls = self.calls()
             for tag in (*common, *tags):
                 self.assertTrue(any("-t " + tag + " " in call for call in calls), tag)
             self.assertTrue(any(call.endswith("build noa demo-noa-ui") for call in calls))
             self.assertFalse(any(":clean" in call for call in calls))
+            # OXP and CFN come from the CF deployment's Compose, never from a local build.
+            self.assertFalse(any("ioc-scale-cfn-svc" in call and call.startswith("build") for call in calls))
+            self.assertFalse(any(call.endswith("build oxp-api") for call in calls))
             self.assertFalse(any(call.startswith("build --platform") for call in calls))
+
+    def test_event_exporter_is_built_from_pinned_source_with_the_cf_token(self):
+        result = self.run_demo("noa", "build", "envoy", "docker", GITHUB_TOKEN="fixture")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        builds = [c for c in self.calls() if "-t ioc-demo-event-exporter:dev " in c]
+        self.assertEqual(len(builds), 1, builds)
+        self.assertIn("ioc-scaling-oxp.git#", builds[0])
+        self.assertIn(":event-exporter", builds[0])
+        self.assertIn("--secret id=GIT_AUTH_TOKEN,env=GITHUB_TOKEN", builds[0])
+        self.assertNotIn("fixture", builds[0].replace("GITHUB_TOKEN", ""))
 
     def test_noa_does_not_require_a_platform_setting(self):
         Path(self.env["DEMO_ENV_FILE"]).write_text("")
         result = self.run_demo("noa", "doctor", "envoy", "docker", DEMO_PLATFORM="")
         self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_noa_preserves_cf_platform_configuration(self):
+    def test_noa_does_not_pass_a_default_platform_to_compose(self):
         log = self.log.with_name("platform.log")
-        cf_log = self.log.with_name("cf-platform.log")
         result = self.run_demo("noa", "config", "envoy", "docker",
-            DOCKER_DEFAULT_PLATFORM="linux/amd64", PLATFORM_LOG=str(log), CF_PLATFORM_LOG=str(cf_log))
+            DOCKER_DEFAULT_PLATFORM="linux/amd64", PLATFORM_LOG=str(log))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(set(log.read_text().splitlines()), {"x:"})
-        self.assertEqual(set(cf_log.read_text().splitlines()), {"linux/amd64"})
-
 
     def test_noa_source_from_dotenv_is_not_overridden_by_default(self):
         config = Path(self.env["DEMO_ENV_FILE"])
@@ -132,54 +144,6 @@ class DemoLauncherTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(set(log.read_text().splitlines()), {str(source)})
 
-    def test_local_oxp_build_requires_secrets_before_any_build(self):
-        fixture = Path(self.directory.name)
-        source = fixture / "cfn"
-        source.mkdir()
-        oxp = fixture / "oxp-lib/api"
-        oxp.mkdir(parents=True)
-        (oxp / "Dockerfile").write_text("FROM scratch\n")
-        result = self.run_demo("sre", "build", "shadi", "docker",
-            DEMO_CFN_SOURCE_ROOT=str(source), GITHUB_TOKEN="fixture",
-            DEMO_OXP_SOURCE_ROOT=str(oxp.parent), DEMO_OXP_API_IMAGE="oxp-api:local",
-            ARTIFACTORY_USERNAME="", ARTIFACTORY_PASSWORD="")
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("ARTIFACTORY_USERNAME", result.stderr)
-        self.assertFalse(any(call.startswith("build ") or call.endswith("build oxp-api") for call in self.calls()))
-
-    def test_local_oxp_is_built_from_cf_compose(self):
-        fixture = Path(self.directory.name)
-        source = fixture / "cfn"
-        source.mkdir()
-        oxp = fixture / "oxp-lib/api"
-        oxp.mkdir(parents=True)
-        (oxp / "Dockerfile").write_text("FROM scratch\n")
-        result = self.run_demo("sre", "build", "shadi", "docker",
-            DEMO_CFN_SOURCE_ROOT=str(source), GITHUB_TOKEN="fixture",
-            DEMO_OXP_SOURCE_ROOT=str(oxp.parent), DEMO_OXP_API_IMAGE="oxp-api:local",
-            ARTIFACTORY_USERNAME="fixture-user", ARTIFACTORY_PASSWORD="fixture-password")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertTrue(any("/cf/docker-compose.yml" in call and call.endswith("build oxp-api") for call in self.calls()))
-        self.assertNotIn("fixture-password", result.stdout + result.stderr + "\n".join(self.calls()))
-
-    def test_shared_oxp_build_file_is_not_a_runtime_env_file(self):
-        fixture = Path(self.directory.name)
-        source = fixture / "cfn"
-        source.mkdir()
-        oxp = fixture / "oxp-lib/api"
-        oxp.mkdir(parents=True)
-        (oxp / "Dockerfile").write_text("FROM scratch\n")
-        credentials = fixture / "cf/.env.build"
-        credentials.write_text('ARTIFACTORY_USERNAME="fixture-user"\nARTIFACTORY_PASSWORD="fixture $password # with spaces"\n')
-        result = self.run_demo("sre", "build", "shadi", "docker",
-            DEMO_CFN_SOURCE_ROOT=str(source), DEMO_OXP_SOURCE_ROOT=str(oxp.parent),
-            GITHUB_TOKEN="fixture", DEMO_OXP_API_IMAGE="oxp-api:local",
-            ARTIFACTORY_USERNAME="", ARTIFACTORY_PASSWORD="")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertTrue(any(call.endswith("build oxp-api") for call in self.calls()))
-        self.assertNotIn(str(credentials), "\n".join(self.calls()))
-        self.assertNotIn("fixture $password", result.stdout + result.stderr + "\n".join(self.calls()))
-
     def test_retired_noa_names_fail_before_docker(self):
         for name in ("noa-trip-planner", "noa-a2a"):
             self.assertNotEqual(self.run_demo(name, "status", "shadi", "docker").returncode, 0)
@@ -187,7 +151,7 @@ class DemoLauncherTest(unittest.TestCase):
 
     def test_compose_clears_conflicting_host_default_for_mixed_platform_services(self):
         log = self.log.with_name("platform.log")
-        result = self.run_demo("sre", "config", "shadi", "docker", DOCKER_DEFAULT_PLATFORM="linux/arm64", PLATFORM_LOG=str(log))
+        result = self.run_demo("financial-assistant", "config", "shadi", "docker", DOCKER_DEFAULT_PLATFORM="linux/arm64", PLATFORM_LOG=str(log))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(log.read_text().splitlines(), ["x:"])
 
@@ -199,14 +163,14 @@ class DemoLauncherTest(unittest.TestCase):
 
     def test_selected_demos_do_not_share_the_mas_state_volume(self):
         log = self.log.with_name("state.log")
-        for name in ("sre", "financial-assistant"):
+        for name in ("noa", "financial-assistant"):
             result = self.run_demo("name=" + name, "adapter=envoy", "action=status", make=True,
                                    STATE_LOG=str(log), DEMO_STATE_VOLUME="")
             self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(log.read_text().splitlines(), ["ioc-scale-demo-sre-state", "ioc-scale-demo-financial-state"])
+        self.assertEqual(log.read_text().splitlines(), ["ioc-scale-demo-noa-state", "ioc-scale-demo-financial-state"])
 
     def test_missing_name_and_unsupported_k8s_do_not_touch_docker(self):
-        for args in ([], ["sre", "up", "shadi", "k8s"]):
+        for args in ([], ["financial-assistant", "up", "shadi", "k8s"]):
             with self.subTest(args=args):
                 result = self.run_demo(*args)
                 self.assertNotEqual(result.returncode, 0)
@@ -214,13 +178,13 @@ class DemoLauncherTest(unittest.TestCase):
         self.assertEqual(self.calls(), [])
 
     def test_invalid_adapter_and_action_fail_before_docker(self):
-        for args in (["sre", "up", "typo", "docker"], ["sre", "typo", "envoy", "docker"]):
+        for args in (["financial-assistant", "up", "typo", "docker"], ["financial-assistant", "typo", "envoy", "docker"]):
             with self.subTest(args=args):
                 self.assertNotEqual(self.run_demo(*args).returncode, 0)
         self.assertEqual(self.calls(), [])
 
     def test_logs_are_bounded_and_do_not_require_source_or_token(self):
-        result = self.run_demo("sre", "logs", "shadi", "docker")
+        result = self.run_demo("financial-assistant", "logs", "shadi", "docker")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(any(call.endswith("logs --follow --tail 100") for call in self.calls()))
 
@@ -231,19 +195,19 @@ class DemoLauncherTest(unittest.TestCase):
         self.assertFalse(any(call.startswith("build ") or " up " in call for call in self.calls()))
 
     def test_reuse_images_starts_shared_stack_without_build_credentials(self):
-        result = self.run_demo("name=sre", "adapter=envoy", "build=false", make=True)
+        result = self.run_demo("name=financial-assistant", "adapter=envoy", "build=false", make=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(any(call.startswith("build ") for call in self.calls()))
         self.assertTrue(any("CREATE DATABASE cfn_audit" in call for call in self.calls()))
         self.assertTrue(any("--wait-timeout 180" in call for call in self.calls()))
 
     def test_invalid_compose_prevents_any_start_or_build(self):
-        result = self.run_demo("sre", "up", "envoy", "docker", DEMO_BUILD="false", CONFIG_EXIT="1")
+        result = self.run_demo("financial-assistant", "up", "envoy", "docker", DEMO_BUILD="false", CONFIG_EXIT="1")
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(any(call.startswith("build ") or " up " in call for call in self.calls()))
 
     def test_down_never_deletes_volumes(self):
-        result = self.run_demo("sre", "down", "shadi", "docker")
+        result = self.run_demo("financial-assistant", "down", "shadi", "docker")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(any(call.endswith("down") for call in self.calls()))
         self.assertFalse(any("--volumes" in call or " -v" in call for call in self.calls()))

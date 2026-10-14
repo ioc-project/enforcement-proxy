@@ -11,7 +11,7 @@ processors:
   batch: {}
 
 exporters:
-  otlp/noa-poc:
+  otlp/events:
     endpoint: event-exporter:4417
     timeout: 15s
     compression: none
@@ -38,4 +38,4 @@ service:
     logs:
       receivers: [otlp]
       processors: [batch]
-      exporters: [clickhouse, otlp/noa-poc]
+      exporters: [clickhouse, otlp/events]

@@ -1,20 +1,33 @@
+# ---------------------------------------------------------------------------
+# Shared SHADi adapter overlay
+# Layered after the shared demo overlay when adapter=shadi. Adds the credential
+# generator and the verifier every SHADi demo needs; each scenario adds its own
+# sender and executor hosts on top.
+# ---------------------------------------------------------------------------
 services:
+  # Demo credentials - one-shot: generates the host identities and credentials
+  # (written to ${DEMO_ROOT}/.local/credentials) once the MAS is bootstrapped
   demo-credentials:
-    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo}-credentials
-    user: "0:0"
     image: ioc-demo-shadi-host:dev
     platform: ${DEMO_PLATFORM}
-    entrypoint: [python, /opt/setup.py]
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo}-credentials
+    user: "0:0"
+    entrypoint:
+      - python
+      - /opt/setup.py
     volumes:
       - ${DEMO_ROOT}/.local/credentials:/output
       - demo-state:/demo-state:ro
     depends_on:
       demo-bootstrap:
         condition: service_completed_successfully
-  demo-verifier:
-    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo}-verifier
+
+  # SHADi verifier - asks CF for a disposition and journals the audit record
+  # Port Mapping: none published (reached by the SHADi hosts on the demo network)
+  enforcement-shadi-verifier:
     image: ioc-enforcement-shadi-verifier:dev
     platform: ${DEMO_PLATFORM}
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo}-verifier
     environment:
       SHADI_VERIFIER_CONFIG: /credentials/config.json
       SHADI_VERIFIER_TLS_CA_FILE: /credentials/ca.crt
@@ -22,7 +35,7 @@ services:
       SHADI_VERIFIER_TLS_KEY_FILE: /credentials/client.key
       CF_ENFORCEMENT_ADDRESS: ioc-scale-cfn-svc:9003
       CF_ENFORCEMENT_ALLOW_PLAINTEXT: "true"
-      AUDIT_JOURNAL_ADDRESS: mediation-core:8081
+      AUDIT_JOURNAL_ADDRESS: enforcement-mediation-core:8081
       AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL: "true"
       MAX_MEDIATED_BODY_BYTES: "65536"
       AUDIT_CAPTURE_MAX_BYTES: "4096"
@@ -33,5 +46,5 @@ services:
     depends_on:
       demo-credentials:
         condition: service_completed_successfully
-      mediation-core:
+      enforcement-mediation-core:
         condition: service_started

@@ -214,7 +214,13 @@ func TestRegisterPublishesTheGRPCEndpoint(t *testing.T) {
 }
 
 func TestRegisterReusesExistingCEID(t *testing.T) {
+	patched := false
 	cfn := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPatch {
+			patched = r.URL.Path == "/api/cognition-engine/fake-ce-existing"
+			w.WriteHeader(http.StatusOK)
+			return
+		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusConflict)
 		_, _ = w.Write([]byte(`{"detail":{"error":"already exists","existing_ce_id":"fake-ce-existing"}}`))
@@ -227,6 +233,9 @@ func TestRegisterReusesExistingCEID(t *testing.T) {
 	}
 	if ceID != "fake-ce-existing" {
 		t.Fatalf("CE ID = %q, want fake-ce-existing", ceID)
+	}
+	if !patched {
+		t.Fatal("existing registration endpoint was not updated")
 	}
 }
 
