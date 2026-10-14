@@ -211,7 +211,7 @@ class DevCommandsTest(unittest.TestCase):
 
         self.assertIn("build_shared_runtime()", script)
         self.assertNotIn("compose --parallel 1 build", script)
-        self.assertIn("compose up -d --no-build --force-recreate", script)
+        self.assertIn("compose up -d --no-build --wait", script)
         self.assertIn("compose restart ioc-scale-cfn-svc", script)
 
     def test_demo_launcher_creates_cfn_audit_database_before_starting_cfn(self):
@@ -232,6 +232,9 @@ class DevCommandsTest(unittest.TestCase):
             demo_env.write_text("DEMO_PLATFORM=linux/arm64\n", encoding="utf-8")
             override = fixture / "qualification.yaml"
             override.write_text("services: {}\n", encoding="utf-8")
+            sample = fixture / "noa-sample"
+            sample.mkdir()
+            (sample / "Dockerfile").write_text("FROM scratch\n", encoding="utf-8")
             fake_docker = fake_bin / "docker"
             fake_docker.write_text(
                 '#!/bin/sh\nprintf "%s\\n" "$*" >> "$DEMO_DOCKER_LOG"\n',
@@ -247,10 +250,11 @@ class DevCommandsTest(unittest.TestCase):
                 "DEMO_PLATFORM": "linux/amd64",
                 "DEMO_COMPOSE_OVERRIDE": str(override),
                 "GITHUB_TOKEN": "fixture-token",
+                "NOA_SAMPLE_SOURCE": str(sample),
             }
 
             result = subprocess.run(
-                ["bash", str(script), "financial", "up"],
+                ["bash", str(script), "noa", "up", "envoy"],
                 cwd=root,
                 env=env,
                 text=True,
@@ -261,11 +265,10 @@ class DevCommandsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         builds = [call for call in docker_calls if call.startswith("build ")]
         self.assertTrue(builds)
-        self.assertTrue(all("--platform linux/amd64" in call for call in builds))
         self.assertTrue(all(f"-f {override}" in call for call in docker_calls if call.startswith("compose ") and call != "compose version"))
         database_start = next(i for i, call in enumerate(docker_calls) if call.endswith("up -d --wait ioc-scale-db"))
         database_create = next(i for i, call in enumerate(docker_calls) if "CREATE DATABASE cfn_audit" in call)
-        demo_start = next(i for i, call in enumerate(docker_calls) if "up -d --no-build --force-recreate demo-chat-ui" in call)
+        demo_start = next(i for i, call in enumerate(docker_calls) if call.endswith("demo-noa-ui enforcement-explorer-ui") and "up -d --no-build" in call)
         last_build = max(i for i, call in enumerate(docker_calls) if call.startswith("build "))
         self.assertLess(last_build, database_start)
         self.assertLess(database_start, database_create)
@@ -296,9 +299,9 @@ class DevCommandsTest(unittest.TestCase):
                 "DEMO_ENV_FILE": str(demo_env),
             }
 
-            financial = subprocess.run(["bash", str(script), "financial", "config"], cwd=root, env=env, text=True, capture_output=True)
+            noa = subprocess.run(["bash", str(script), "noa", "config", "envoy"], cwd=root, env=env, text=True, capture_output=True)
 
-        self.assertEqual(financial.returncode, 0, financial.stderr)
+        self.assertEqual(noa.returncode, 0, noa.stderr)
 
 
 
@@ -306,12 +309,8 @@ class DevCommandsTest(unittest.TestCase):
     def test_demo_launcher_and_services_use_the_configured_demo_platform(self):
         root = Path(__file__).parents[1]
         script = (root / "scripts" / "demos" / "demo.sh").read_text(encoding="utf-8")
-        financial_compose = (root / "demos" / "docker-compose" / "financial-assistant" / "compose.yaml").read_text(encoding="utf-8")
 
         self.assertIn('demo_platform="${DEMO_PLATFORM:-$(awk', script)
-        self.assertIn('docker build --platform "$demo_platform"', script)
-        for compose in (financial_compose,):
-            self.assertIn("platform: ${DEMO_PLATFORM}", compose)
         common = (root / "demos/shared/compose/compose.yaml").read_text()
         # OXP and CFN belong to the CF deployment: the overlay does not define them, and
         # the launcher runs CF's one-shot ClickHouse job itself.
@@ -323,26 +322,13 @@ class DevCommandsTest(unittest.TestCase):
 
     def test_demo_containers_do_not_keep_the_middle_relay(self):
         root = Path(__file__).parents[1]
-        financial_compose = (root / "demos" / "docker-compose" / "financial-assistant" / "compose.yaml").read_text(encoding="utf-8")
-
-        for compose in (financial_compose,):
+        for name in ("compose.yaml", "compose.envoy.yaml", "compose.shadi.yaml"):
+            compose = (root / "demos" / "docker-compose" / "noa" / "compose" / name).read_text(encoding="utf-8")
             self.assertNotIn("demo-agentbridge:", compose)
             self.assertNotIn("demo-slim:", compose)
 
-    def test_demo_go_adapters_use_private_ipc_not_native_slim(self):
-        root = Path(__file__).parents[1]
-        backend_module = (root / "backend" / "go.mod").read_text(encoding="utf-8")
-        adapter_module = (root / "demos" / "docker-compose" / "financial-assistant" / "adapter" / "go.mod").read_text(encoding="utf-8")
-        adapter_dockerfile = (root / "demos" / "docker-compose" / "financial-assistant" / "adapter" / "Dockerfile").read_text(encoding="utf-8")
 
-        for module in (adapter_module,):
-            self.assertIn("demos/hostipc", module)
-            self.assertNotIn("github.com/agntcy/slim", module)
-        for dockerfile in (adapter_dockerfile,):
-            self.assertNotIn("slim-bindings-setup", dockerfile)
-
-
-class FinancialAdapterTest(unittest.TestCase):
+class NoaLauncherInventoryTest(unittest.TestCase):
     def setUp(self):
         self.root = Path(__file__).parents[1]
         self.tmp = tempfile.TemporaryDirectory()
@@ -351,6 +337,8 @@ class FinancialAdapterTest(unittest.TestCase):
         (path / ".env").write_text("")
         (path / "demo.env").write_text("DEMO_PLATFORM=linux/arm64\n")
         (path / "docker-compose.yml").write_text("services: {}\n")
+        (path / "noa-sample").mkdir()
+        (path / "noa-sample" / "Dockerfile").write_text("FROM scratch\n")
         self.log = path / "calls.jsonl"
         docker = path / "docker"
         docker.write_text('''#!/usr/bin/env python3
@@ -363,13 +351,14 @@ if "ps" in sys.argv:
 ''')
         docker.chmod(0o755)
         self.env = dict(os.environ, PATH=str(path)+os.pathsep+os.environ["PATH"],
-                        DEMO_CFN_DEPLOYMENT_ROOT=str(path),
+                        DEMO_CFN_DEPLOYMENT_ROOT=str(path), DEMO_BUILD="false",
+                        NOA_SAMPLE_SOURCE=str(path / "noa-sample"),
                         DEMO_ENV_FILE=str(path / "demo.env"), DOCKER_CALL_LOG=str(self.log),
                         GITHUB_TOKEN="fixture-token", COMPOSE_PROFILES="*")
         for key in ("ADAPTER", "COMPOSE_ADAPTER", "DEMO_COMPOSE_OVERRIDE", "EXISTING_SERVICES", "PS_EXIT"):
             self.env.pop(key, None)
 
-    def launch(self, action, adapter=None, demo="financial"):
+    def launch(self, action, adapter=None, demo="noa"):
         self.log.unlink(missing_ok=True)
         env = self.env.copy()
         if adapter is not None:
@@ -380,54 +369,25 @@ if "ps" in sys.argv:
         return result, calls
 
     def test_invalid_adapter_and_unsupported_demo_fail_before_docker(self):
-        for adapter, demo in (("both", "financial"), ("envoy", "unknown")):
+        for adapter, demo in (("both", "noa"), ("envoy", "unknown"), ("envoy", "financial-assistant")):
             result, calls = self.launch("up", adapter, demo)
             self.assertEqual(result.returncode, 2)
             self.assertFalse(calls)
 
-
-    def test_up_waits_for_oxp_readiness_before_announcing_ready(self):
-        for demo in ("financial",):
-            with self.subTest(demo=demo):
-                result, calls = self.launch("up", "envoy", demo)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                ready = [c for c in calls if c["args"][-5:] == ["up", "-d", "--wait", "--no-deps", "oxp-api"]]
-                self.assertEqual(len(ready), 1)
-
-    def test_only_selected_adapter_is_built_and_default_is_shadi(self):
-        for adapter in (None, "envoy"):
-            result, calls = self.launch("build", adapter)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            builds = "\n".join(" ".join(c["args"]) for c in calls)
-            self.assertIn("Dockerfile.ioc-mediation-core", builds)
-            self.assertIn("enforcement-proxy-frontend", builds)
-            if adapter == "envoy":
-                self.assertIn("runtime-sidecar", builds)
-                self.assertIn("traceparent-wasm", builds)
-                self.assertNotIn("Dockerfile.ioc-shadi-verifier", builds)
-                self.assertNotIn("shared/shadi-host/Dockerfile", builds)
-            else:
-                self.assertIn("Dockerfile.ioc-shadi-verifier", builds)
-                self.assertNotIn("runtime-sidecar", builds)
-
-    def test_switch_removes_only_financial_path_preserving_shared_services_and_data(self):
+    def test_switch_removes_only_the_previous_adapter_path_preserving_shared_services_and_data(self):
         shared = {"enforcement-mediation-core", "enforcement-postgres", "demo-fake-ce", "ioc-scale-cfn-svc", "unrelated"}
-        common = {"loan-advisor", "credit-bureau-agent", "fraud-agent", "financial-a2a-adapter", "demo-chat-ui"}
-        for adapter, previous in (("envoy", {"financial-ui", "enforcement-shadi-verifier", "demo-credentials"}),
-                                  ("shadi", {"envoy", "sidecar-init", "traceparent-init", "envoy-credentials"})):
-            self.env["EXISTING_SERVICES"] = "\n".join(shared | common | previous)
-            result, calls = self.launch("up", adapter)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            removed = {c["args"][-1] for c in calls if "rm" in c["args"]}
-            self.assertEqual(removed, common | previous)
-            for call in calls:
-                self.assertNotIn("--volumes", call["args"])
-                self.assertNotIn("--remove-orphans", call["args"])
-                if call["args"][0] == "compose":
-                    self.assertEqual(call["profiles"], "")
-            last_remove = max(i for i, c in enumerate(calls) if "rm" in c["args"])
-            first_start = min(i for i, c in enumerate(calls) if "up" in c["args"])
-            self.assertLess(last_remove, first_start)
+        previous = {"enforcement-shadi-verifier", "demo-credentials", "noa-caller-host", "noa-moderator-host"}
+        self.env["EXISTING_SERVICES"] = "\n".join(shared | previous)
+        result, calls = self.launch("up", "envoy")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        removed = {c["args"][-1] for c in calls if "rm" in c["args"]}
+        self.assertTrue(previous <= removed)
+        self.assertFalse(shared & removed)
+        for call in calls:
+            self.assertNotIn("--volumes", call["args"])
+            self.assertNotIn("--remove-orphans", call["args"])
+            if call["args"][0] == "compose":
+                self.assertEqual(call["profiles"], "")
 
     def test_failed_inventory_never_starts_or_removes_services(self):
         self.env["PS_EXIT"] = "1"
@@ -435,12 +395,11 @@ if "ps" in sys.argv:
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(any("up" in c["args"] or "rm" in c["args"] for c in calls))
 
-    def test_down_cleans_both_known_adapter_paths_without_deleting_volumes(self):
-        self.env["EXISTING_SERVICES"] = "envoy\nfinancial-ui\nmediation-core\n"
-        result, calls = self.launch("down")
+    def test_down_removes_only_the_selected_adapter_path_without_deleting_volumes(self):
+        self.env["EXISTING_SERVICES"] = "enforcement-envoy\nnoa\nmediation-core\n"
+        result, calls = self.launch("down", "envoy")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual({c["args"][-1] for c in calls if "rm" in c["args"]}, {"envoy", "financial-ui"})
-        self.assertEqual(calls[-1]["args"][-1], "down")
+        self.assertEqual({c["args"][-1] for c in calls if "rm" in c["args"]}, {"enforcement-envoy", "noa"})
         self.assertTrue(all("--volumes" not in c["args"] for c in calls))
 
 

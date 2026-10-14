@@ -24,12 +24,17 @@ from noa_trip_planner.observability import initialize_observe, COORDINATOR_APPLI
 
 async def dispatch(governance, socket, destination, body, parent=""):
     budget = DecisionBudget.start()
-    reference = await governance.publish(destination, body, parent=parent, budget=budget)
+    reference = await governance.reference(destination, body, parent=parent, budget=budget)
     budget.remaining()
     _, trace_id, span_id, _ = reference.split("-")
-    frame = json.dumps({"destination": destination, "body": body.decode(),
+    request = {"destination": destination, "body": body.decode(),
         "activity": {"trace_id": trace_id, "span_id": span_id},
-        "decision_deadline_ms": budget.deadline_ms}).encode()
+        "decision_deadline_ms": budget.deadline_ms}
+    # The Observe session is a pointer the CE uses to read the session from OXP (ADR 0042).
+    session_id = get_value("session.id")
+    if isinstance(session_id, str) and session_id:
+        request["session_id"] = session_id
+    frame = json.dumps(request).encode()
     if len(frame) > 128 * 1024:
         raise ValueError("SHADi IPC frame too large")
     reader, writer = await asyncio.wait_for(asyncio.open_unix_connection(socket), budget.remaining())

@@ -1,8 +1,0 @@
-{
-  "workspace_name": "Default Workspace",
-  "mas_name": "ioc-financial-demo",
-  "mas_description": "Local Financial Assistant enforcement demonstration",
-  "ce_type": "CASA",
-  "ce_address": "demo-fake-ce:18001",
-  "mas_id_file": "/demo-state/mas-id"
-}

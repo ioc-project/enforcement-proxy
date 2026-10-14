@@ -158,9 +158,9 @@ Carriers are read from the request body only; the HTTP carrier is never rewritte
 
 | Route `activity_context` | Protocol | Carrier | Optional provenance (`extra`, 0042) |
 |---|---|---|---|
-| `a2a_observe` | A2A REST `message:send` / `message:stream` | `message.metadata.observe.traceparent` | `message.messageId`, `message.metadata.observe.fork_id` |
-| `a2a_observe` | A2A legacy JSON-RPC `message/send` | `params.metadata.observe.traceparent` | `params.message.messageId`, `params.metadata.observe.fork_id` |
-| `mcp_observe` | MCP | `params._meta.traceparent` (required for `tools/call`; control traffic may use an existing HTTP traceparent) | JSON-RPC `id`, `params._meta.fork_id` |
+| `a2a_observe` | A2A REST `message:send` / `message:stream` | `message.metadata.observe.traceparent` | `message.messageId`, `message.metadata.observe.fork_id`, `message.metadata.observe.session_id` |
+| `a2a_observe` | A2A legacy JSON-RPC `message/send` | `params.metadata.observe.traceparent` | `params.message.messageId`, `params.metadata.observe.fork_id`, `params.metadata.observe.session_id` |
+| `mcp_observe` | MCP | `params._meta.traceparent` (required for `tools/call`; control traffic may use an existing HTTP traceparent) | JSON-RPC `id`, `params._meta.fork_id`, `params._meta["session.id"]` |
 | `http` (required for `protocol: llm`) | LLM | HTTP `traceparent` header only; LLM bodies carry none | none |
 
 When both A2A shapes carry a carrier they must agree on every field or the request is rejected.
@@ -254,6 +254,7 @@ implementations follow that rule. Values carry addressing/provenance, never cont
 | `ioc.l9.episode_urn` | Enforcement Proxy | The L9 `message.episode` URN, the correlation key an episode-reasoning CE needs | L9 episode URN | Allocated — 0031; present where the payload is L9 |
 | `ioc.observe.message_id` | Enforcement Proxy | Observe SDK message ID that pairs a protocol send with its receive (A2A `messageId`, MCP JSON-RPC `id`) | opaque string, 1–256 bytes, no control characters | Allocated — 0042; optional, any transport, A2A/MCP routes only |
 | `ioc.observe.fork_id` | Enforcement Proxy | Observe SDK fork ID that groups fan-out activity | opaque string, 1–256 bytes, no control characters | Allocated — 0042; optional, any transport, A2A/MCP routes only |
+| `ioc.observe.session_id` | Enforcement Proxy | Observe SDK session the activity belongs to; a pointer a CE can use to locate the OXP session, sender-asserted and never evidence on its own | opaque string, 1–256 bytes, no control characters | Allocated — 0042 (amended 2026-10-14); optional, any transport, A2A and MCP `tools/call` only |
 
 **Requirement versus implementation:** `pkg/cfenforcement` rejects unregistered keys, missing or
 invalid transport, invalid item kinds, malformed SLIM names/session IDs and invalid episode URNs

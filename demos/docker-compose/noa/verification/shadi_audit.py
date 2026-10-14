@@ -1,0 +1,49 @@
+"""SHADi positive-flow evidence: audit records and execution counters.
+
+The SHADi runtime publishes no proposal: the Fake CE reads the session from OXP, so there is
+no published activity to correlate. Evidence is the sender authorizations and their linked
+replies in the audit journal, plus the independent execution counters of the real agents.
+"""
+import json
+import os
+from urllib.parse import urlencode
+from urllib.request import urlopen
+
+AUDIT = os.getenv("DEMO_AUDIT_BASE_URL", "http://127.0.0.1:18082")
+COUNTERS = ("moderator", "schedule-agent", "itinerary-agent", "concierge-agent")
+ROUTES = (
+    ("noa-caller", "noa-planner"),
+    ("noa-moderator", "noa-schedule-agent"),
+    ("noa-moderator", "noa-itinerary-agent"),
+    ("noa-moderator", "noa-concierge-agent"),
+)
+
+
+def validate_execution(before, after):
+    assert set(before) == set(after) == set(COUNTERS), "Incomplete independent SHADi runtime execution counters"
+    for role in COUNTERS:
+        assert type(before[role]) is int and type(after[role]) is int and before[role] >= 0
+        assert after[role] > before[role], f"Allowed normal request did not execute at {role}"
+    return {role: after[role] - before[role] for role in COUNTERS}
+
+
+def audit_records(trace):
+    with urlopen(AUDIT + "/v1/audit-records?" + urlencode({"trace_id": trace, "page_size": 100}), timeout=10) as response:
+        return json.load(response)["records"]
+
+
+def route_records(records, route):
+    return [r for r in records if (r["sourceAgentId"], r["destinationAgentId"]) == route]
+
+
+def qualify_shadi_audits(trace_ids, evidence):
+    """Every governed route has an ALLOW sender authorization and a linked reply."""
+    records = [record for trace in trace_ids for record in audit_records(trace)]
+    authorizations = [r for r in records if r.get("authorization")]
+    replies = [r for r in records if r.get("responseObservation")]
+    for route in ROUTES:
+        allowed = [r for r in route_records(authorizations, route) if r["returnedDisposition"] == "DISPOSITION_ACTION_ALLOW"]
+        assert allowed, f"No ALLOW sender authorization for {route[0]} -> {route[1]}"
+        assert route_records(replies, route), f"No linked reply observation for {route[0]} -> {route[1]}"
+    evidence.update(pairs=[list(route) for route in ROUTES], authorizations=len(authorizations), replies=len(replies))
+    return evidence

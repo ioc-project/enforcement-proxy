@@ -1,4 +1,5 @@
-// demo-fake-ce serves the configured NOA or Financial demo policy profile.
+// demo-fake-ce is the deterministic Cognition Engine of the NOA demo: the identity policy
+// first, then the session context it reads from OXP (see oxp_session.go).
 package main
 
 import (
@@ -48,6 +49,11 @@ func run() error {
 	}
 	client := &http.Client{Timeout: time.Second}
 	s := &engine{policy: p, masID: masID, store: &storeClient{base: storeURL, client: client}}
+	wait, err := time.ParseDuration(env("CE_CONTEXT_WAIT", "1s"))
+	if err != nil || wait <= 0 || wait > 25*time.Second {
+		return fmt.Errorf("CE_CONTEXT_WAIT must be a duration up to 25s")
+	}
+	server := newSessionEngine(s, storeURL, wait)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	i := newInbox(env("CE_EVENT_SERVICE", "noa-trip-planner-mas"), 4096)
@@ -64,7 +70,7 @@ func run() error {
 	mux.HandleFunc("POST /events", i.receive)
 	mux.HandleFunc("GET /events", i.inspect)
 	mux.HandleFunc("GET /info", func(w http.ResponseWriter, r *http.Request) {
-		info, _ := s.GetInfo(r.Context(), &cev1.GetInfoRequest{})
+		info, _ := server.GetInfo(r.Context(), &cev1.GetInfoRequest{})
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(info)
 	})
@@ -74,7 +80,7 @@ func run() error {
 		return err
 	}
 	g := grpc.NewServer(grpc.MaxRecvMsgSize(65536))
-	cev1.RegisterCognitionEngineServer(g, s)
+	cev1.RegisterCognitionEngineServer(g, server)
 	reflection.Register(g)
 	failures := make(chan error, 2)
 	go func() { failures <- g.Serve(listener) }()
@@ -105,7 +111,7 @@ func run() error {
 			}
 		}
 	}()
-	log.Printf("NOA PoC CE started: profile=reference-policy rules=%d content_evaluation=false", len(p.Rules))
+	log.Printf("NOA CE started: identity_rules=%d content_rules=%d context_wait=%s", len(p.Rules), len(p.ContentRules), wait)
 	select {
 	case <-ctx.Done():
 	case err = <-failures:
@@ -127,20 +133,6 @@ func run() error {
 	return err
 }
 func main() {
-	profile := os.Getenv("CE_PROFILE")
-	if profile != "reference-policy" {
-		if profile != "" && profile != "published-content" && profile != "trace-fixture" {
-			log.Fatalf("unsupported CE profile %q", profile)
-		}
-		if profile == "published-content" && os.Getenv("OXP_API_URL") == "" {
-			log.Fatal("published-content requires OXP_API_URL")
-		}
-		if profile == "trace-fixture" && os.Getenv("OXP_API_URL") != "" {
-			log.Fatal("trace-fixture must not select an OXP content resolver")
-		}
-		runFixtureProfile()
-		return
-	}
 	if err := run(); err != nil {
 		log.Fatal(err)
 	}

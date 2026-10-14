@@ -266,3 +266,38 @@ func TestConcurrentEvaluationsNeverExchangeIDs(t *testing.T) {
 		t.Fatalf("records=%d", len(seen))
 	}
 }
+
+func TestSessionIDReachesCFAsRegisteredExtraWhenTheSenderProvidesIt(t *testing.T) {
+	for _, tc := range []struct{ name, session string }{{"present", "noa-trip-planner-mas_1234"}, {"absent", ""}} {
+		t.Run(tc.name, func(t *testing.T) {
+			event := testRequest()
+			event.SessionID = tc.session
+			h, _ := newTestHandler(t, func(_ context.Context, r cf.Request) (req.Action, error) {
+				got, present := r.Extra[cf.KeyObserveSessionID]
+				if got != tc.session || present != (tc.session != "") {
+					t.Fatalf("extra %v, want session %q", r.Extra, tc.session)
+				}
+				return req.ActionAllow, nil
+			})
+			if w := serve(h, "/evaluate", event, "spiffe://test/sender"); w.Code != 200 {
+				t.Fatalf("%d %s", w.Code, w.Body)
+			}
+		})
+	}
+}
+
+func TestMalformedSessionIDCannotReachCF(t *testing.T) {
+	h, _ := newTestHandler(t, func(context.Context, cf.Request) (req.Action, error) {
+		t.Error("CF called for a malformed session ID")
+		return req.ActionAllow, nil
+	})
+	for name, session := range map[string]string{"control": "a\nb", "oversized": strings.Repeat("x", cf.MaxCorrelationIDLen+1)} {
+		t.Run(name, func(t *testing.T) {
+			event := testRequest()
+			event.SessionID = session
+			if w := serve(h, "/evaluate", event, "spiffe://test/sender"); w.Code < 400 {
+				t.Fatalf("accepted: %s", w.Body)
+			}
+		})
+	}
+}

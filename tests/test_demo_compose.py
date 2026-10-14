@@ -12,11 +12,11 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class DemoComposeTest(unittest.TestCase):
 
-    def test_noa_envoy_uses_reference_policy_without_content_publication(self):
+    def test_noa_envoy_ce_configuration_without_content_publication(self):
         services = self.render_noa_profile("envoy")
         ce = services["demo-fake-ce"]
         self.assertEqual(ce["environment"]["OXP_API_URL"], "http://oxp-api:8000")
-        self.assertEqual(ce["environment"]["CE_PROFILE"], "reference-policy")
+        self.assertNotIn("CE_PROFILE", ce["environment"])
         self.assertEqual(ce["environment"]["CE_POLICY_FILE"], "/demo-config/policy.json")
         self.assertEqual(ce["environment"]["CE_MAS_FILE"], "/demo-state/mas-id")
         self.assertEqual(ce["environment"]["OXP_API_URL"], "http://oxp-api:8000")
@@ -31,12 +31,16 @@ class DemoComposeTest(unittest.TestCase):
         self.assertNotIn("noa-ui", services["enforcement-envoy"]["networks"])
         self.assertNotIn("ports", services["enforcement-envoy"])
 
-    def test_archived_noa_shadi_keeps_historical_fixture_configuration(self):
-        ce = self.render_noa_profile("shadi")["demo-fake-ce"]
-        self.assertEqual(ce["environment"]["CE_PROFILE"], "trace-fixture")
-        self.assertEqual(ce["environment"]["OXP_API_URL"], "")
-        self.assertEqual(ce["environment"]["CE_POLICY_FILE"], "")
-        self.assertFalse(ce.get("volumes"))
+    def test_both_adapters_use_the_same_ce_configuration(self):
+        envoy = self.render_noa_profile("envoy")["demo-fake-ce"]
+        shadi = self.render_noa_profile("shadi")["demo-fake-ce"]
+        self.assertEqual(envoy["environment"], shadi["environment"])
+        self.assertEqual(envoy["volumes"], shadi["volumes"])
+        self.assertEqual(envoy["healthcheck"], shadi["healthcheck"])
+        self.assertEqual(shadi["environment"]["OXP_API_URL"], "http://oxp-api:8000")
+        self.assertEqual(shadi["environment"]["CE_POLICY_FILE"], "/demo-config/policy.json")
+        self.assertIn("readyz", " ".join(shadi["healthcheck"]["test"]))
+        self.assertIn("fake-ce", shadi["networks"]["default"]["aliases"])
 
     def render_noa_profile(self, adapter, overrides=None):
         with tempfile.TemporaryDirectory() as directory:
@@ -88,9 +92,7 @@ class DemoComposeTest(unittest.TestCase):
         allowed = {"otel-collector", "ioc-scale-cf-demo-ce", "ioc-scale-cfn-svc"}
         overlays = [ROOT / "demos/shared/compose/compose.yaml", ROOT / "demos/shared/compose/compose.shadi.yaml",
                     ROOT / "demos/docker-compose/noa/compose/compose.envoy.yaml",
-                    ROOT / "demos/docker-compose/noa/compose/compose.shadi.yaml",
-                    ROOT / "demos/docker-compose/financial-assistant/compose.yaml",
-                    ROOT / "demos/docker-compose/financial-assistant/compose.envoy.yaml"]
+                    ROOT / "demos/docker-compose/noa/compose/compose.shadi.yaml"]
         for overlay in overlays:
             with self.subTest(overlay=str(overlay.relative_to(ROOT))):
                 services = set((yaml.load(overlay.read_text(), Loader=Loader) or {}).get("services", {}))
@@ -235,7 +237,7 @@ class DemoComposeTest(unittest.TestCase):
                 f'  {name}:\n    image: fixture\n    container_name: {name}\n    healthcheck:\n      test: [CMD, "true"]\n'
                 for name in ("oxp-api", "oxp-clickhouse-init", "ioc-scale-cfn-svc",
                              "ioc-scale-cf-mgmt-svc", "ioc-scale-cf-demo-ce")))
-            for demo in ("financial-assistant",):
+            for demo in ("noa",):
                 with self.subTest(demo=demo):
                     demo_root = ROOT / "demos/docker-compose" / demo
                     env = dict(os.environ, DEMO_PLATFORM="linux/arm64", DEMO_ROOT=str(demo_root),
@@ -277,89 +279,3 @@ class DemoComposeTest(unittest.TestCase):
             self.assertTrue(service.get("container_name", "").startswith("ioc-scale-"), name)
             names.append(service["container_name"])
         self.assertEqual(len(names), len(set(names)))
-
-    def test_envoy_financial_has_no_shadi_or_slim_dependencies(self):
-        with tempfile.TemporaryDirectory() as directory:
-            base = Path(directory) / "base.yaml"
-            base.write_text("services:\n" + "".join(
-                f'  {name}:\n    image: fixture\n    container_name: {name}\n    healthcheck:\n      test: [CMD, "true"]\n'
-                for name in ("oxp-api", "oxp-clickhouse-init", "otel-collector",
-                             "ioc-scale-cfn-svc", "ioc-scale-cf-mgmt-svc", "ioc-scale-cf-demo-ce")))
-            env = dict(os.environ, DEMO_PLATFORM="linux/arm64",
-                       DEMO_ROOT=str(ROOT / "demos/docker-compose/financial-assistant"),
-                       DEMO_AUDIT_DB_PASSWORD="fixture", CFN_NAME="fixture",
-                       LLM_API_BASE="https://fixture", LLM_API_KEY="fixture",
-                       LLM_MODEL_ID="fixture", COMPOSE_PROFILES="")
-            command = ["docker", "compose", "-f", str(base),
-                       "-f", str(ROOT / "demos/shared/compose/compose.yaml"),
-                       "-f", str(ROOT / "demos/docker-compose/financial-assistant/compose.envoy.yaml"),
-                       "config", "--format", "json"]
-            result = subprocess.run(command, env=env, text=True, capture_output=True)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            services = json.loads(result.stdout)["services"]
-            self.assert_named_services({k: v for k, v in services.items()
-                                        if v["image"] != "fixture"})
-            self.assertTrue({"envoy", "sidecar-init", "traceparent-init", "envoy-credentials"} <= services.keys())
-            self.assertFalse({"enforcement-shadi-verifier", "demo-credentials", "financial-ui"} & services.keys())
-            for service in services.values():
-                self.assertNotIn("shadi", service["image"])
-                self.assertNotIn("slim", service["image"])
-                self.assertTrue(set(service.get("depends_on", {})) <= services.keys())
-            for name in ("financial-a2a-adapter", "loan-advisor", "credit-bureau-agent", "fraud-agent"):
-                self.assertEqual(services[name]["image"], "ioc-financial-http-agent:dev")
-                self.assertNotIn("ports", services[name])
-                self.assertNotIn("SLIM_URL", services[name]["environment"])
-            self.assertNotIn("LLM_API_KEY", services["financial-a2a-adapter"]["environment"])
-            self.assertEqual(services["envoy"]["environment"]["ENFORCEMENT_FAILURE_POSTURE"], "fail_closed")
-            self.assertEqual(services["envoy"]["environment"]["AUDIT_JOURNAL_ADDRESS"], "enforcement-mediation-core:8081")
-            self.assertEqual(services["envoy-credentials"]["image"], "ioc-demo-envoy-setup:dev")
-
-    def test_direct_hosts_share_core_and_never_mount_other_identities(self):
-        with tempfile.TemporaryDirectory() as directory:
-            base = Path(directory) / "base.yaml"
-            base.write_text("services:\n" + "".join(
-                f'  {name}:\n    image: fixture\n    container_name: {name}\n    healthcheck:\n      test: [CMD, "true"]\n'
-                for name in ("oxp-api", "oxp-clickhouse-init", "otel-collector", "noa-trip-planner", "ioc-scale-cfn-svc", "ioc-scale-cf-mgmt-svc", "ioc-scale-cf-demo-ce")))
-            for demo, hosts, route_count in (
-                ("financial-assistant", ["financial-ui", "loan-advisor", "credit-bureau-agent", "fraud-agent"], 3),
-            ):
-                with self.subTest(demo=demo):
-                    env = dict(os.environ, DEMO_PLATFORM="linux/arm64", DEMO_ROOT=str(ROOT / "demos/docker-compose" / demo),
-                        DEMO_AUDIT_DB_PASSWORD="fixture-only", CFN_NAME="fixture", COMPOSE_PROFILES="",
-                        LLM_API_BASE="https://fixture", LLM_API_KEY="fixture-only", LLM_MODEL_ID="fixture")
-                    command = ["docker", "compose", "-f", str(base), "-f", str(ROOT / "demos/shared/compose/compose.yaml"),
-                               "-f", str(ROOT / "demos/shared/compose/compose.shadi.yaml"),
-                               "-f", str(ROOT / "demos/docker-compose" / demo / "compose.yaml")]
-                    if demo != "financial-assistant":
-                        command += ["-f", str(ROOT / "demos/docker-compose" / demo / "compose.shadi.yaml")]
-                    command += ["config", "--format", "json"]
-                    result = subprocess.run(command, env=env, text=True, capture_output=True)
-                    self.assertEqual(result.returncode, 0, result.stderr)
-                    services = json.loads(result.stdout)["services"]
-                    self.assert_named_services({k: v for k, v in services.items()
-                                                if v["image"] != "fixture"})
-                    self.assertNotIn("demo-agentbridge", services)
-                    self.assertNotIn("demo-slim", services)
-                    self.assertNotIn("demo-slim-observation-gateway", services)
-                    self.assertNotIn("ioc-scale-cf-demo-ce", services)
-                    setup = services["demo-credentials"]["environment"]
-                    self.assertEqual(json.loads(setup["DEMO_HOSTS"]), hosts)
-                    self.assertEqual(len(json.loads(setup["DEMO_ROUTES"])), route_count)
-                    for host in hosts:
-                        config = services[host]
-                        self.assertEqual(config["image"], "ioc-demo-shadi-host:dev")
-                        mounts = [v for v in config["volumes"] if v["target"] == "/credentials"]
-                        self.assertEqual(len(mounts), 1)
-                        self.assertTrue(mounts[0]["source"].endswith("/credentials/" + host))
-                        self.assertTrue(mounts[0]["read_only"])
-                        self.assertNotIn("ports", config)
-                    verifier = services["enforcement-shadi-verifier"]["environment"]
-                    self.assertEqual(verifier["ENFORCEMENT_FAILURE_POSTURE"], "fail_closed")
-                    self.assertEqual(verifier["CF_ENFORCEMENT_ADDRESS"], "ioc-scale-cfn-svc:9003")
-                    self.assertEqual(verifier["AUDIT_JOURNAL_ADDRESS"], "enforcement-mediation-core:8081")
-                    self.assertIn("SHADI_VERIFIER_TLS_CA_FILE", verifier)
-                    self.assertNotIn("ports", services["enforcement-shadi-verifier"])
-                    self.assertEqual(services["enforcement-mediation-core"]["image"], "ioc-scaling-enforcement-mediation:dev")
-                    self.assertEqual(services["enforcement-explorer-ui"]["environment"]["PUBLIC_API_BASE_URL"], "http://127.0.0.1:18082")
-                    self.assertEqual(services["demo-fake-ce"]["environment"]["OXP_API_URL"], "http://oxp-api:8000")
-

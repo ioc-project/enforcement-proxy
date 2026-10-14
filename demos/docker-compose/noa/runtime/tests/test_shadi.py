@@ -33,7 +33,7 @@ class ShadiTest(unittest.IsolatedAsyncioTestCase):
                 response = await client.post("/shadi/ask", json={"question": "Plan Porto"})
                 self.assertEqual(json.loads(response.json()["response"])["final_answer"], "Trip planned")
 
-    async def test_private_host_receives_exact_body_and_proposal_pair(self):
+    async def test_private_host_receives_exact_body_and_activity_reference(self):
         received = []
         async def host(reader, writer):
             length = int.from_bytes(await reader.readexactly(4), "big")
@@ -46,7 +46,7 @@ class ShadiTest(unittest.IsolatedAsyncioTestCase):
             socket = str(Path(directory) / "host.sock")
             server = await asyncio.start_unix_server(host, path=socket)
             governance = Governance("noa-moderator", tls=False)
-            governance.publish = AsyncMock(return_value="00-" + "1" * 32 + "-" + "2" * 16 + "-01")
+            governance.reference = AsyncMock(return_value="00-" + "1" * 32 + "-" + "2" * 16 + "-01")
             try:
                 reply = await ShadiMessenger(governance, socket).send("schedule_agent", "Morning train?")
                 self.assertEqual(reply, "Train at 09:00")
@@ -54,23 +54,50 @@ class ShadiTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(received[0]["activity"], {"trace_id": "1" * 32, "span_id": "2" * 16})
                 self.assertGreater(received[0]["decision_deadline_ms"], int(time.time()*1000))
                 self.assertLessEqual(received[0]["decision_deadline_ms"], int((time.time()+2)*1000))
-                self.assertEqual(received[0]["body"].encode(), governance.publish.call_args.args[1])
+                self.assertEqual(received[0]["body"].encode(), governance.reference.call_args.args[1])
                 self.assertIn("Morning train?", received[0]["body"])
+                self.assertNotIn("session_id", received[0])
             finally:
                 server.close()
                 await server.wait_closed()
 
-    async def test_publication_failure_does_not_open_host_socket(self):
+    async def test_missing_activity_context_does_not_open_host_socket(self):
         governance = Governance("noa-moderator", tls=False)
-        governance.publish = AsyncMock(side_effect=RuntimeError("OXP unavailable"))
-        with self.assertRaisesRegex(RuntimeError, "OXP unavailable"):
+        governance.reference = AsyncMock(side_effect=RuntimeError("Observe activity context unavailable"))
+        with self.assertRaisesRegex(RuntimeError, "Observe activity context unavailable"):
             await ShadiMessenger(governance, "/missing/socket").send("schedule_agent", "hello")
 
-    async def test_expired_publication_does_not_open_host_socket(self):
+    async def test_expired_decision_budget_does_not_open_host_socket(self):
         governance = Governance("noa-moderator", tls=False)
-        async def publish(*args, **kwargs):
+        async def reference(*args, **kwargs):
             await asyncio.sleep(0.025)
             return "00-" + "1" * 32 + "-" + "2" * 16 + "-01"
-        governance.publish = publish
+        governance.reference = reference
         with patch.dict(os.environ, {"NOA_DECISION_TIMEOUT": "10ms"}), self.assertRaises(TimeoutError):
             await ShadiMessenger(governance, "/missing/socket").send("schedule_agent", "hello")
+
+
+    async def test_observe_session_is_sent_to_the_host_as_a_pointer_for_the_ce(self):
+        from opentelemetry.context import attach, detach, set_value
+        received = []
+        async def host(reader, writer):
+            length = int.from_bytes(await reader.readexactly(4), "big")
+            received.append(json.loads(await reader.readexactly(length)))
+            reply = json.dumps({"response": "ok"}).encode()
+            writer.write(len(reply).to_bytes(4, "big") + reply)
+            await writer.drain()
+            writer.close()
+        with tempfile.TemporaryDirectory() as directory:
+            socket = str(Path(directory) / "host.sock")
+            server = await asyncio.start_unix_server(host, path=socket)
+            governance = Governance("noa-moderator", tls=False)
+            governance.reference = AsyncMock(return_value="00-" + "1" * 32 + "-" + "2" * 16 + "-01")
+            token = attach(set_value("session.id", "noa-trip-planner-mas_1234"))
+            try:
+                await ShadiMessenger(governance, socket).send("schedule_agent", "Morning train?")
+                self.assertEqual(received[0]["session_id"], "noa-trip-planner-mas_1234")
+                self.assertEqual(set(received[0]), {"destination", "body", "activity", "decision_deadline_ms", "session_id"})
+            finally:
+                detach(token)
+                server.close()
+                await server.wait_closed()

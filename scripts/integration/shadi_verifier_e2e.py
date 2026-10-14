@@ -65,9 +65,6 @@ def main():
                    "-v", f"{ROOT}/scripts/integration/credential_setup.py:/opt/integration-credential-setup.py:ro",
                    "-e", "DEMO_HOSTS=" + json.dumps(hosts), "-e", "DEMO_ROUTES=" + json.dumps([[hosts[0], n] for n in hosts[1:]]),
                    images["host"], "/opt/integration-credential-setup.py", "/opt/setup.py", "/output", str(os.getuid()), str(os.getgid()))
-            report["sandbox"] = docker("run", "--rm", "--cap-drop=ALL", "--security-opt=no-new-privileges:true",
-                "-v", f"{tmp}/credentials/fixture-source:/credentials:ro", "-e", "LLM_API_KEY=test-canary-not-a-secret",
-                "-e", "SLIM_HUMAN_SEED=test-canary-not-a-secret", images["host"], "check-worker")
             password = secrets.token_hex(24)
             db = run("postgres", "postgres:17-alpine", "-e", "POSTGRES_DB=ioc_enforcement_proxy", "-e", f"POSTGRES_PASSWORD={password}", "--tmpfs", "/var/lib/postgresql/data")
             wait_until(lambda: docker("exec", db, "pg_isready", "-h", "127.0.0.1", "-U", "postgres"), "Postgres")

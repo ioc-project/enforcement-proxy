@@ -49,9 +49,9 @@ This local packaging rule is not an architectural prohibition on distinct adapte
 different traffic paths. The [single-application requirement](enforcement-rules.md#correctness-requirements)
 still applies to each logical mediation; composing both on the same path needs explicit ownership.
 
-The [Financial demo](../../demos/docker-compose/financial-assistant/README.md) has its own
-`ADAPTER=shadi|envoy` selector, defaulting to SHADi. Unlike the standalone runtime,
-its launcher replaces the previous Financial workload path on `up`, retaining
+The [NOA demo](../../demos/docker-compose/noa/README.md) has its own
+`ADAPTER=shadi|envoy` selector, defaulting to Envoy. Unlike the standalone runtime,
+its launcher replaces the previous NOA workload path on `up`, retaining
 the shared CF/OXP/mediation-core/database/Explorer and stored audit history. SHADi
 uses sandboxed SLIM hosts; Envoy uses ordinary HTTP A2A agents and authenticated
 routes. These are alternative paths, not filters stacked on the same request.

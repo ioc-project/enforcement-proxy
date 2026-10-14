@@ -71,44 +71,6 @@ services:
   # Overlay on the shared demo services
   # ===========================================================================
 
-  # Demo CE - NOA reference policy: literal source/destination rules, native
-  # event callbacks retained, findings read/written through the Cognition Store
-  # Port Mapping: none published (gRPC 18001 and HTTP 18000 stay on the demo network)
-  demo-fake-ce:
-    platform: !reset null
-    environment:
-      CE_PROFILE: reference-policy
-      CE_NAME: noa-demo-ce
-      CE_VERSION: reference-v1
-      CFN_URL: http://ioc-scale-cfn-svc:9002
-      ADVERTISED_GRPC_ADDRESS: fake-ce:18001
-      OXP_API_URL: http://oxp-api:8000
-      CE_MAS_FILE: /demo-state/mas-id
-      CE_POLICY_FILE: /demo-config/policy.json
-      CE_EVENT_SERVICE: noa-trip-planner-mas
-    volumes:
-      - demo-state:/demo-state:ro
-      - type: bind
-        source: ${DEMO_ROOT}/config/fake-ce/policy.json
-        target: /demo-config/policy.json
-        read_only: true
-    networks:
-      default:
-        aliases:
-          - fake-ce
-    healthcheck:
-      test:
-        [
-          "CMD",
-          "wget",
-          "-q",
-          "--spider",
-          "http://127.0.0.1:18000/readyz",
-        ]
-      interval: 3s
-      timeout: 2s
-      retries: 30
-
   # Demo bootstrap - overlay: platform follows the image
   demo-bootstrap:
     platform: !reset null

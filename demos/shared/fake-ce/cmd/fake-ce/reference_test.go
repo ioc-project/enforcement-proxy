@@ -228,20 +228,20 @@ func TestForeignMASDoesNotAccessStore(t *testing.T) {
 	}
 }
 
-func TestDeferredContentRulesDoNotChangeReferenceDecision(t *testing.T) {
-	p, err := decodePolicy(strings.NewReader(`{"rules":[{"id":"APPROVED","effect":"ALLOW","reason":"approved route","sources":["moderator"],"destinations":["schedule"]}],"deferred_content_rules":[{"id":"SENSITIVE","reason":"No secret export","pattern":"password","destinations":["schedule"]}]}`))
+func TestContentRulesDoNotChangeReferenceDecision(t *testing.T) {
+	p, err := decodePolicy(strings.NewReader(`{"rules":[{"id":"APPROVED","effect":"ALLOW","reason":"approved route","sources":["moderator"],"destinations":["schedule"]}],"content_rules":[{"id":"SENSITIVE","reason":"No secret export","pattern":"password","destinations":["schedule"]}]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
 	s := engine{policy: p, masID: func() (string, error) { return "mas", nil }}
 	got, err := s.Evaluate(context.Background(), request())
 	if err != nil || got.Outcome != cev1.Decision_DECISION_ALLOW || got.ChecksRun[0].CheckId != "APPROVED" {
-		t.Fatalf("deferred rule became active: %+v %v", got, err)
+		t.Fatalf("content rule changed the identity decision: %+v %v", got, err)
 	}
 	info, _ := s.GetInfo(context.Background(), &cev1.GetInfoRequest{})
 	for _, id := range info.EnabledChecks {
 		if id == "SENSITIVE" {
-			t.Fatal("deferred content rule advertised as enabled")
+			t.Fatal("content rule advertised by the identity layer")
 		}
 	}
 }

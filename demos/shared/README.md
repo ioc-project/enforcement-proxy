@@ -1,34 +1,27 @@
 # Shared local-demo fixtures
 
-The OXP-enabled overlays exercise a **white-box** profile: the restored SHADi NOA runtime and
-Financial adapter publish proposed activity with the OTel SDK before interception.
+The OXP-enabled overlays exercise a **white-box** profile: the restored SHADi NOA runtime
+publishes proposed activity with the OTel SDK before interception.
 The reusable authorization backend neither publishes content nor queries OXP.
 
-- `fake-ce`: deterministic gRPC Cognition Engine fixture registered through real CFN;
-  it keeps HTTP health and registration-status endpoints. With `OXP_API_URL` (Financial),
-  it reads the proposed activity through the OXP session REST API and applies
-  explicit deterministic rules to that activity's text. Missing, ambiguous or mismatched
-  activity context returns a `MISSING_CONTEXT` denial. The legacy trace-armed fixture is
-  selected when OXP is not configured. NOA SHADi selects this deterministic mode. NOA Envoy selects the same binary's
-  reference-policy profile with Cognition Store.
+- `fake-ce`: deterministic gRPC Cognition Engine of the NOA demo, registered through real CFN. It
+  applies an identity policy, then reads the submitted session's context from OXP; context it
+  cannot obtain is a `MISSING_CONTEXT` denial. The earlier trace-armed and published-activity
+  profiles were removed; the NOA SHADi adapter does not yet send the session
+  reference this CE needs. See its README.
 - `bootstrap/cmd/bootstrap`: creates/reuses the MAS from the selected demo's configuration.
 - `compose/compose.yaml`: common CF/OXP/mediation-core/PostgreSQL/Explorer services, shared by both adapters.
 - `shadi-host`: sender/receiver demo roles using the reusable trusted host crates
   with credential/verifier services in `compose/compose.shadi.yaml`. A2A travels
   directly between hosts; there is no intermediary enforcement node.
-- `hostipc`: bounded Go private-socket and Envoy HTTP/mTLS clients for demo ingress adapters.
-- `verification/commands/qualify_sender.py`: opt-in Financial allow/block/outage qualification using
-  real CF/OXP, linked sender records or Envoy final records, and independent execution logs.
-- `verification/lib/evidence.py`: reusable HTTP, OXP/ClickHouse activity correlation and
-  authorization checks. The single NOA MAS demo owns its scenario-specific verification
+- `verification/lib/evidence.py`: reusable HTTP and OXP/ClickHouse evidence helpers. The single NOA MAS demo owns its scenario-specific verification
   in `../docker-compose/noa/verification/`. Its native-flow driver checks Observe
   execution; its Envoy driver checks exact audits and an isolated destination recorder.
 - `envoy/config/prepare.py`: binds deployment values to declarative YAML and provisions
-  development credentials; each demo owns its routing topology. Financial
-  setup helpers remain compatible. Install `envoy/requirements.txt` for host Python tests.
+  development credentials; each demo owns its routing topology. Install `envoy/requirements.txt` for host Python tests.
 
 Compose files are overlays selected by `scripts/demos/demo.sh`, not standalone stacks.
-Launch through `make demo name=<financial-assistant|noa> adapter=<shadi|envoy>`;
+Launch through `make demo name=noa adapter=<shadi|envoy>`;
 each demo retains its workload-specific Compose files. Shared Go module paths and
 build contexts are unchanged by this organization.
 
@@ -94,17 +87,7 @@ Demo `verify` commands check exact published activities and authorization/execut
 evidence. Running the controlled CF-contract fixture is not real CF/OXP qualification.
 The acceptance requirements are in [ADR 0034](../../docs/decisions/0034-demo-profiles-and-permitted-claims.md).
 
-## Activity publication for Financial
-
-`oxp/` is the shared Go OTel SDK instrumenter and REST client. `Tracer.Start` with the SDK's
-default ID generator creates each proposed activity span. A parent `traceparent` preserves
-the parent trace and produces a new child span; an activity's span ID is never forced.
-The standard OTel OTLP/HTTP exporter exports the actual completed SDK span and the outgoing
-A2A message as a completed **proposed** activity through OTLP/HTTP, not an executed action.
-The same activity pair is carried in `metadata.observe.traceparent` and SLIM metadata.
-Publication waits up to three seconds for OXP read visibility before sending to the proxy;
-this readiness time is additional to the proxy's existing decision budget. The CE then reads
-OXP during its CFN invocation. No post-execution observation substitutes for that read.
+## OXP and CFN in the local stack
 
 These overlays point OXP at the deployment collector's existing `default` ClickHouse database
 and disable API response caching so new activities in an existing session are readable.
@@ -115,7 +98,8 @@ the collector leaves the OXP session API unusable on a fresh database.
 OXP is not built or overridden here: it comes from the CF deployment's Compose and its `.env`
 (`OXP_API_IMAGE` selects another image). For OXP to reach the CF database, that `.env` needs
 `IOC_SCALE_DB=ioc-scale-db` and `IOC_SCALE_DB_PORT=5432`: the Compose passes them as the
-`oxp-api` host and port. CFN is not built either; the overlay selects the published
+`oxp-api` host and port. It also needs `CACHE_ENABLED=false`: with the API response cache on,
+the live topology can return a stale tool input for a later call of the same session. CFN is not built either; the overlay selects the published
 `ioc-scale-cfn-svc:2026-10-02-d7525b9` because CF's pin predates `span_id` in `GetDisposition`
 (the image is `linux/amd64` only). Both GHCR packages require read access.
 `DEMO_ENV_FILE` selects local demo configuration, and shell `DEMO_PLATFORM` takes precedence
@@ -124,27 +108,10 @@ over that file for image builds.
 avoid fixed CF container-name conflicts during isolated qualification. It does not
 automatically isolate published ports or external services.
 
-The demo explicitly associates `session.id` with the trace ID; this does not equate a SLIM
-session with an OXP session. The current API omits the raw DB `TraceId`: the client verifies
-the explicit trace attribute, span ID and MAS/source/destination scope, while live acceptance
-must independently verify the real ClickHouse pair and compare the API/DB message bytes.
-Sender authorization has no request-body capture to compare; the OXP publisher
-owns those bytes. It reads at most 500 spans and fails closed if the activity
-is absent; it does not infer context from another span in the same trace.
-
-Every proposed activity is sampled with the explicit OTel `AlwaysSample` demo configuration. Failed export
-or visibility prevents submission. The demos use the existing mediation-core/PostgreSQL
-audit path, not a separate SQLite aggregator. SHADi LLM/MCP calls remain ungoverned;
-NOA Envoy mediates configured A2A/LLM/MCP requests and records final outcomes;
-its MAS uses native Observe without this proposal publisher. The Financial publisher attributes
-and hashes are not authenticated authorization lineage or protection against a compromised
-publisher. The policy checks neither catalogue integrity nor LLM selection, and does not
-qualify CASA or production authorization.
-
 ## Sender Qualification - 2026-10-08
 
 This section records historical profiles, including the SRE demo retired on
-2026-10-13 and the previous NOA ingress path.
+2026-10-13, the Financial Assistant demo removed on 2026-10-14 and the previous NOA ingress path.
 Use the current NOA section above for its source topology and permitted claims.
 
 The migrated demos ran against real CFN/OXP, the deterministic demo CE, the

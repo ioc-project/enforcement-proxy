@@ -8,9 +8,9 @@ cfn_deployment_root="${DEMO_CFN_DEPLOYMENT_ROOT:-$repo_root/../ioc-scale-cf-depl
 event_exporter_source="${DEMO_EVENT_EXPORTER_SOURCE:-https://github.com/cisco-eti/ioc-scaling-oxp.git#main:event-exporter}"
 
 usage() {
-  echo "usage: make demo name=<financial-assistant|noa> adapter=<shadi|envoy> infra=<docker|k8s> action=<action>"
+  echo "usage: make demo name=noa adapter=<shadi|envoy> infra=<docker|k8s> action=<action>"
   echo "actions: up (default), doctor, config, images, build, verify, status, logs, down"
-  echo "advanced: request (Financial), execution-containers, cf-stop, cf-start, reset"
+  echo "advanced: execution-containers, cf-stop, cf-start, reset"
   echo "NOA: native Envoy governs MAS A2A/LLM/MCP; SHADi demo runtime governs ingress/A2A. Additional action: test."
   echo "defaults: adapter=shadi infra=docker build=true; build=false reuses local images"
   echo "Kubernetes demos are not implemented. Each Docker demo boots its required shared stack."
@@ -25,25 +25,19 @@ demo_build="${DEMO_BUILD:-true}"
 case "$adapter" in shadi|envoy) ;; *) echo "ADAPTER must be shadi or envoy" >&2; exit 2 ;; esac
 case "$infra" in docker) ;; k8s) echo "Kubernetes demos are not implemented; see demos/k8s/README.md. No Docker fallback." >&2; exit 2 ;; *) echo "infra must be docker or k8s" >&2; exit 2 ;; esac
 case "$demo_build" in true|false) ;; *) echo "build must be true or false" >&2; exit 2 ;; esac
-case "$demo" in financial-assistant) demo=financial ;; noa-trip-planner|noa-a2a) echo "Use make demo name=noa adapter=$adapter; the old NOA demos are retired" >&2; exit 2 ;; esac
-case "$demo" in financial) demo_root="$repo_root/demos/docker-compose/financial-assistant" ;; noa) demo_root="$repo_root/demos/docker-compose/noa" ;; *) usage >&2; exit 2 ;; esac
-case "$action" in config|images|build|up|verify|request|down|execution-containers|cf-stop|cf-start|reset|doctor|status|logs|test) ;; *) usage >&2; exit 2 ;; esac
-if [ "$action" = test ] && [ "$demo" != noa ]; then echo "action=test is only supported by NOA" >&2; exit 2; fi
-if [ "$action" = request ] && [ "$demo" != financial ]; then echo "request is only supported by financial-assistant" >&2; exit 2; fi
+case "$demo" in noa-trip-planner|noa-a2a) echo "Use make demo name=noa adapter=$adapter; the old NOA demos are retired" >&2; exit 2 ;; financial-assistant) echo "The Financial Assistant demo was removed; use make demo name=noa" >&2; exit 2 ;; esac
+case "$demo" in noa) demo_root="$repo_root/demos/docker-compose/noa" ;; *) usage >&2; exit 2 ;; esac
+case "$action" in config|images|build|up|verify|down|execution-containers|cf-stop|cf-start|reset|doctor|status|logs|test) ;; *) usage >&2; exit 2 ;; esac
 
 demo_env_file="${DEMO_ENV_FILE:-$demo_root/.env}"
 
 test -d "$cfn_deployment_root" || { echo "missing sibling checkout: $cfn_deployment_root" >&2; exit 2; }
-demo_compose_dir="$demo_root"
-if [ "$demo" = noa ]; then demo_compose_dir="$demo_root/compose"; fi
+demo_compose_dir="$demo_root/compose"
 test -f "$demo_compose_dir/compose.yaml" || { echo "missing demo compose: $demo_compose_dir/compose.yaml" >&2; exit 2; }
 test -f "$demo_env_file" || { echo "missing demo configuration: copy $demo_root/.env.example to $demo_root/.env" >&2; exit 2; }
 test -f "$cfn_deployment_root/.env" || { echo "missing CF configuration: $cfn_deployment_root/.env" >&2; exit 2; }
 demo_platform="${DEMO_PLATFORM:-$(awk -F= '$1 == "DEMO_PLATFORM" { print $2; exit }' "$demo_env_file")}"
-if [ "$demo" != noa ]; then
-  test -n "$demo_platform" || { echo "missing DEMO_PLATFORM in $demo_env_file" >&2; exit 2; }
-fi
-if [ "$demo" = noa ]; then
+{
   # Read only this literal setting; never source or evaluate the dotenv file.
   configured_noa_source="$(python3 - "$demo_env_file" <<'PY'
 import shlex
@@ -62,27 +56,19 @@ print(value)
 PY
   )"
   export NOA_SAMPLE_SOURCE="${NOA_SAMPLE_SOURCE:-${configured_noa_source:-$repo_root/../oxp-sample-apps/noa-trip-planner-a2a}}"
-fi
+}
 
 compose() {
   local selected="${COMPOSE_ADAPTER:-$adapter}"
-  local container_prefix=ioc-scale-demo
-  if [ "$demo" = financial ]; then container_prefix=ioc-scale-demo-financial; fi
-  local config_root="$demo_root"
+  local container_prefix=ioc-scale-demo-noa
+  local config_root="$demo_root/config"
   local project_root="$cfn_deployment_root"
-  if [ "$demo" = noa ]; then config_root="$demo_root/config"; container_prefix=ioc-scale-demo-noa; fi
   local files=(-f "$cfn_deployment_root/docker-compose.yml" -f "$repo_root/demos/shared/compose/compose.yaml")
-  if [ "$demo" = noa ]; then
-    # Realtime events (event exporter and collector configuration) are common to both adapters.
-    files+=(-f "$demo_compose_dir/compose.yaml")
-    if [ "$selected" = shadi ]; then
-      files+=(-f "$repo_root/demos/shared/compose/compose.shadi.yaml" -f "$demo_compose_dir/compose.shadi.yaml")
-    else files+=(-f "$demo_compose_dir/compose.envoy.yaml"); fi
-  elif [ "$selected" = shadi ]; then
-    files+=(-f "$repo_root/demos/shared/compose/compose.shadi.yaml" -f "$demo_root/compose.yaml")
-  else
-    files+=(-f "$demo_root/compose.envoy.yaml")
-  fi
+  # Realtime events (event exporter and collector configuration) are common to both adapters.
+  files+=(-f "$demo_compose_dir/compose.yaml")
+  if [ "$selected" = shadi ]; then
+    files+=(-f "$repo_root/demos/shared/compose/compose.shadi.yaml" -f "$demo_compose_dir/compose.shadi.yaml")
+  else files+=(-f "$demo_compose_dir/compose.envoy.yaml"); fi
   if [ -n "${DEMO_COMPOSE_OVERRIDE:-}" ]; then
     files+=(-f "$DEMO_COMPOSE_OVERRIDE")
   fi
@@ -110,14 +96,12 @@ try:
     env = json.load(sys.stdin)["services"]["oxp-api"]["environment"]
 except Exception:
     sys.exit(0)  # nothing to check against
-expected = {"POSTGRES_HOST": "ioc-scale-db", "POSTGRES_PORT": "5432", "CLICKHOUSE_DATABASE": "default"}
+expected = {"POSTGRES_HOST": "ioc-scale-db", "POSTGRES_PORT": "5432", "CLICKHOUSE_DATABASE": "default", "CACHE_ENABLED": "false"}
 wrong = {k: env.get(k) for k, v in expected.items() if env.get(k) != v}
 if wrong:
-    sys.exit("CF .env gives oxp-api %s; set IOC_SCALE_DB=ioc-scale-db, IOC_SCALE_DB_PORT=5432 and CLICKHOUSE_DATABASE=default" % wrong)
+    sys.exit("CF .env gives oxp-api %s; set IOC_SCALE_DB=ioc-scale-db, IOC_SCALE_DB_PORT=5432, CLICKHOUSE_DATABASE=default and CACHE_ENABLED=false" % wrong)
 ' || return 2
-  if [ "$demo" = noa ]; then
-    test -f "${NOA_SAMPLE_SOURCE:-$repo_root/../oxp-sample-apps/noa-trip-planner-a2a}/Dockerfile" || { echo "Missing upstream NOA checkout" >&2; return 2; }
-  fi
+  test -f "${NOA_SAMPLE_SOURCE:-$repo_root/../oxp-sample-apps/noa-trip-planner-a2a}/Dockerfile" || { echo "Missing upstream NOA checkout" >&2; return 2; }
 }
 
 build_preflight() {
@@ -132,14 +116,6 @@ boot_failure() {
   compose ps --all >&2 || true
 }
 
-qualify_financial() {
-  local configured_port
-  configured_port="${DEMO_CHAT_PORT:-$(awk -F= '$1 == "DEMO_CHAT_PORT" { print $2; exit }' "$demo_env_file")}"
-  DEMO_CLIENT_URL="${DEMO_CLIENT_URL:-http://127.0.0.1:${configured_port:-5173}}" \
-    python3 "$repo_root/demos/shared/verification/commands/qualify_sender.py" financial --adapter "$adapter" "$@" \
-      --containers "$(compose ps -q loan-advisor credit-bureau-agent fraud-agent)"
-}
-
 ensure_cfn_audit_database() {
   compose up -d --wait ioc-scale-db
   compose exec -T ioc-scale-db sh -ec '
@@ -150,11 +126,7 @@ ensure_cfn_audit_database() {
 }
 
 build_image() {
-  if [ "$demo" = noa ]; then
-    docker build "$@"
-  else
-    docker build --platform "$demo_platform" "$@"
-  fi
+  docker build "$@"
 }
 
 build_shared_runtime() {
@@ -173,23 +145,10 @@ build_shared_runtime() {
   build_image --secret id=github_token,env=GITHUB_TOKEN -t ioc-demo-fake-ce:dev -f "$repo_root/demos/shared/fake-ce/Dockerfile" "$repo_root/demos/shared"
 }
 
-build_financial_runtime() {
-  if [ "$adapter" = shadi ]; then
-    docker build --platform "$demo_platform" -t ioc-financial-a2a-adapter:dev -f "$demo_root/adapter/Dockerfile" "$repo_root"
-  else
-    docker build --platform "$demo_platform" -t ioc-financial-http-agent:dev -f "$demo_root/app/Dockerfile" "$repo_root"
-  fi
-  docker build --platform "$demo_platform" -t ioc-financial-chat-ui:dev "$demo_root/app/chat-ui"
-}
-
 build_demo_runtime() {
-  case "$demo" in
-    financial) build_financial_runtime ;;
-    noa)
-      compose build noa demo-noa-ui
-      # Not published to a registry: built from source with the same token as the CF module.
-      docker build --secret id=GIT_AUTH_TOKEN,env=GITHUB_TOKEN -t ioc-demo-event-exporter:dev "$event_exporter_source" ;;
-  esac
+  compose build noa demo-noa-ui
+  # Not published to a registry: built from source with the same token as the CF module.
+  docker build --secret id=GIT_AUTH_TOKEN,env=GITHUB_TOKEN -t ioc-demo-event-exporter:dev "$event_exporter_source"
 }
 
 ensure_noa_otel_logs_schema() {
@@ -270,54 +229,17 @@ stop_noa_path() {
   done
 }
 
-stop_sre_path() {
-  local selected="$1" service existing
-  local services=(demo-triage-ui demo-triage-api demo-remediation demo-remediation-sandbox)
-  if [ "$selected" = shadi ]; then
-    services+=(triage remediation-agent enforcement-shadi-verifier demo-credentials)
-  else
-    services+=(enforcement-envoy enforcement-envoy-config enforcement-sidecar-init enforcement-traceparent-init)
-  fi
-  existing="$(COMPOSE_ADAPTER="$selected" compose ps --all --services)"
-  for service in "${services[@]}"; do
-    if printf '%s\n' "$existing" | grep -Fxq "$service"; then
-      COMPOSE_ADAPTER="$selected" compose rm --stop --force "$service"
-    fi
-  done
-}
-
 restart_adapter() {
   if [ "$adapter" = shadi ]; then compose restart enforcement-shadi-verifier
-  elif [ "$demo" = financial ]; then compose restart envoy
   else compose restart enforcement-envoy
   fi
-}
-
-stop_financial_path() {
-  # Remove only this project's known Financial path, never shared data or unrelated orphans.
-  local selected="$1" service existing
-  local services=(demo-chat-ui financial-a2a-adapter loan-advisor credit-bureau-agent fraud-agent)
-  if [ "$selected" = shadi ]; then
-    services+=(financial-ui enforcement-shadi-verifier demo-credentials)
-  else
-    services+=(envoy sidecar-init traceparent-init envoy-credentials)
-  fi
-  existing="$(COMPOSE_ADAPTER="$selected" compose ps --all --services)"
-  for service in "${services[@]}"; do
-    if printf '%s\n' "$existing" | grep -Fxq "$service"; then
-      COMPOSE_ADAPTER="$selected" compose rm --stop --force "$service"
-    fi
-  done
 }
 
 case "$action" in
   images)
     # Inspect only the dependency closure actually booted by this demo. Never
     # print Compose environments (provider/build credentials may be present).
-    case "$demo" in
-      noa) roots=demo-noa-ui ;;
-      financial) roots=demo-chat-ui ;;
-    esac
+    roots=demo-noa-ui
     roots="$roots,enforcement-explorer-ui"
     compose config --format json | python3 -c '
 import json, sys
@@ -337,8 +259,7 @@ for name in sorted(selected):
 ' "$roots"
     ;;
   config)
-    if [ "$demo" = noa ]; then compose config --quiet; compose config --services
-    else compose config; fi ;;
+    compose config --quiet; compose config --services ;;
   doctor)
     preflight
     echo "Configuration and Docker ready: $demo/$adapter. This does not qualify live enforcement."
@@ -358,78 +279,27 @@ for name in sorted(selected):
       build_preflight; build_shared_runtime
       build_demo_runtime
     fi
-    if [ "$demo" = noa ]; then up_noa; trap - ERR; exit 0; fi
-    if [ "$demo" = financial ]; then
-      previous=envoy
-      if [ "$adapter" = envoy ]; then previous=shadi; fi
-      stop_financial_path "$previous"
-    else
-      previous=envoy
-      if [ "$adapter" = envoy ]; then previous=shadi; fi
-      stop_sre_path "$previous"
-    fi
-    ensure_cfn_audit_database
-    # Select required real dependencies; unrelated OXP analysis workers are not
-    # needed for publication/read visibility. One-shot setup services exit normally.
-    compose up -d --no-build --force-recreate demo-chat-ui enforcement-explorer-ui oxp-api otel-collector
-    # The CFN snapshots its workspace list at startup. The bootstrap associates
-    # the Default Workspace only after the CFN has registered, so reload it once
-    # before qualifying sender decisions.
-    compose restart ioc-scale-cfn-svc
-    compose up -d --wait --no-deps ioc-scale-cfn-svc
-    restart_adapter
-    compose up -d --wait --no-deps oxp-api
-    # Wait for all selected long-running endpoints and successful setup jobs.
-    case "$demo" in
-      financial) ready_service=demo-chat-ui ;;
-    esac
-    compose up -d --wait --wait-timeout "${DEMO_WAIT_TIMEOUT:-180}" --no-build "$ready_service" enforcement-explorer-ui oxp-api otel-collector
+    up_noa
     trap - ERR
-    echo "Demo ready: $demo, ADAPTER=$adapter"
-    if [ "$demo" = financial ]; then
-      configured_port="${DEMO_CHAT_PORT:-$(awk -F= '$1 == "DEMO_CHAT_PORT" { print $2; exit }' "$demo_env_file")}"
-      echo "Chat: http://localhost:${configured_port:-5173}"
-    else
-      echo "Demo UI: http://localhost:18090"
-    fi
-    echo "Explorer: http://localhost:18091 | audit API: http://localhost:18082"
-    echo "Next: make demo name=$demo adapter=$adapter action=verify"
     ;;
   verify)
-    if [ "$demo" = noa ]; then
-      qualification_status=0
-      if [ "$adapter" = shadi ]; then
-        NOA_ADAPTER=shadi python3 "$demo_root/verification/verify_shadi.py" || qualification_status=$?
-        NOA_ADAPTER=shadi python3 "$demo_root/verification/enforcement.py" || qualification_status=$?
-      else
-        NOA_ADAPTER="$adapter" python3 "$demo_root/verification/verify.py" || qualification_status=$?
+    qualification_status=0
+    if [ "$adapter" = shadi ]; then
+      NOA_ADAPTER=shadi python3 "$demo_root/verification/verify_shadi.py" || qualification_status=$?
+      NOA_ADAPTER=shadi python3 "$demo_root/verification/enforcement.py" || qualification_status=$?
+    else
+      NOA_ADAPTER="$adapter" python3 "$demo_root/verification/verify.py" || qualification_status=$?
+      if [ "$adapter" = envoy ]; then
+        NOA_ADAPTER=envoy python3 "$demo_root/verification/enforcement.py" || qualification_status=$?
       fi
-      # Native Envoy and the restored SHADi fixture have separate qualifications.
-      exit "$qualification_status"
     fi
-    compose exec -T enforcement-explorer-ui sh -ec 'wget -qO- http://127.0.0.1/env-config.js | grep -F "http://127.0.0.1:18082"'
-    if [ "$demo" = financial ]; then
-      if [ "$adapter" = shadi ]; then
-        compose exec -T financial-a2a-adapter wget -qO- http://127.0.0.1:8080/healthz
-      else
-        compose exec -T financial-a2a-adapter python -c "import urllib.request; urllib.request.urlopen('http://localhost:8080/healthz')"
-      fi
-      qualify_financial
-    fi
-    ;;
-  request)
-    [ "$demo" = financial ] || usage
-    qualify_financial --scenario allow
+    exit "$qualification_status"
     ;;
   execution-containers)
-    if [ "$demo" = noa ]; then
-      if [ "$adapter" = envoy ]; then
-        compose ps -q noa noa-schedule-agent noa-itinerary-agent noa-concierge-agent noa-mcp
-      else
-        compose ps -q noa-moderator noa-schedule-agent noa-itinerary-agent noa-concierge-agent noa-mcp
-      fi
-    elif [ "$demo" = financial ]; then
-      compose ps -q loan-advisor credit-bureau-agent fraud-agent
+    if [ "$adapter" = envoy ]; then
+      compose ps -q noa noa-schedule-agent noa-itinerary-agent noa-concierge-agent noa-mcp
+    else
+      compose ps -q noa-moderator noa-schedule-agent noa-itinerary-agent noa-concierge-agent noa-mcp
     fi
     ;;
   cf-stop) compose stop ioc-scale-cfn-svc ;;
@@ -441,17 +311,7 @@ for name in sorted(selected):
     ;;
   reset) compose exec -T enforcement-postgres psql -U postgres -d ioc_enforcement_proxy -c 'TRUNCATE TABLE audit_records' ;;
   down)
-    if [ "$demo" = noa ]; then
-      stop_noa_path "$adapter"
-      exit 0
-    elif [ "$demo" = financial ]; then
-      stop_financial_path shadi
-      stop_financial_path envoy
-    else
-      stop_sre_path shadi
-      stop_sre_path envoy
-    fi
-    compose --profile legacy-ce down
+    stop_noa_path "$adapter"
     ;;
   test)
     if [ "$adapter" = shadi ]; then

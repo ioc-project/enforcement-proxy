@@ -19,12 +19,12 @@ type rule struct {
 	Destinations []string `json:"destinations,omitempty"`
 }
 type policy struct {
-	Rules                []rule                `json:"rules"`
-	DeferredContentRules []deferredContentRule `json:"deferred_content_rules,omitempty"`
+	Rules        []rule        `json:"rules"`
+	ContentRules []contentRule `json:"content_rules,omitempty"`
 }
 
 // Retained for the content phase; never included in EnabledChecks or decisions.
-type deferredContentRule struct {
+type contentRule struct {
 	ID           string   `json:"id"`
 	Reason       string   `json:"reason"`
 	Pattern      string   `json:"pattern"`
@@ -56,12 +56,12 @@ func decodePolicy(r io.Reader) (policy, error) {
 			}
 		}
 	}
-	for _, r := range p.DeferredContentRules {
+	for _, r := range p.ContentRules {
 		if r.ID == "" || seen[r.ID] || r.Reason == "" || r.Pattern == "" || len(r.Destinations) == 0 {
-			return p, fmt.Errorf("invalid deferred content rule %q", r.ID)
+			return p, fmt.Errorf("invalid content rule %q", r.ID)
 		}
 		if _, err := regexp.Compile(r.Pattern); err != nil {
-			return p, fmt.Errorf("deferred content rule %q: %w", r.ID, err)
+			return p, fmt.Errorf("content rule %q: %w", r.ID, err)
 		}
 		seen[r.ID] = true
 	}

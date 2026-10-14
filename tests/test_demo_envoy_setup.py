@@ -62,7 +62,6 @@ class DemoEnvoySetupTest(unittest.TestCase):
 
     def test_each_demo_generates_only_its_own_topology(self):
         for demo, source, destination, paths in (
-            ("financial-assistant", "chat-client", "loan-advisor", ["/loan", "/credit", "/fraud"]),
             ("noa", "noa-moderator", "noa-schedule-agent", None),
         ):
             with self.subTest(demo=demo), tempfile.TemporaryDirectory() as directory:

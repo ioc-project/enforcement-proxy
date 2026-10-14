@@ -96,9 +96,9 @@ rather than infer capabilities from the flavor count.
 ## Operating models: white-box and black-box
 
 White-box applications supply instrumentation; black-box deployments do not require that
-instrumentation. The [local OXP demos](../demos/shared/README.md) now demonstrate bounded
-white-box publication: the Financial adapter and restored NOA SHADi fixture use the OTel SDK to export proposed
-ingress activity before interception, and Fake CE retrieves it from OXP during CFN evaluation.
+instrumentation. The [local OXP demos](../demos/shared/README.md) previously demonstrated bounded
+white-box publication: the restored NOA SHADi fixture used the OTel SDK to export proposed
+ingress activity before interception. The Fake CE no longer retrieves it; its published-activity profile was removed.
 AgentBridge backend-owned black-box publication and full activity trace export remain unimplemented;
 these demos do not compare both trace-production paths or prove that arbitrary third-party agents
 can be mediated without changes. State the actual configuration change and supported traffic instead.
@@ -124,7 +124,6 @@ observations, not receiver gates or proof that every operation executed. The pro
 activity and active send span remain distinct. Demo-owned OXP publication precedes
 authorization; reusable enforcement does not publish content or query OXP.
 
-Financial workers use SHADi's network-blocked sandbox with host-owned credentials.
 NOA retains narrower, explicit demo boundaries. LLM and MCP operations are
 functional but ungoverned here; native MCP relay enforcement is retired from this
 flavor. This is not a universal non-bypassability or production MLS claim.
@@ -135,14 +134,13 @@ Its UI calls the MAS directly. A centralized internal mTLS listener on `8444`
 selects `mediation.outbound` for six A2A, six MCP and four LLM routes emitted by
 the MAS. There is no Envoy ingress listener or published MAS API port in this profile.
 Native AGNTCY Observe exports to the OXP Collector; the demo CE receives normalized events.
-The preserved deterministic trace-armed Fake CE uses real CF without OXP/content lookup.
 The consolidated [Fake CE](../demos/shared/fake-ce/README.md) implements the current
 CF-owned RPC, registration/heartbeat, bounded native callbacks and Cognition Store
-read/write. Its separate reference-policy profile evaluates configured MAS and
-literal source/destination rules; content resolution is the next stage, per
-Rafael's 2026-10-13 direction. It does not infer native session IDs from trace IDs
-or claim complete semantic context. The NOA Envoy overlay selects this service directly,
-and bootstrap associates its unique address with the MAS.
+read/write, with a single behavior: the configured MAS and literal source/destination rules,
+then the submitted session's context read from OXP, bound by tool name rather than an exact
+call identifier. Context it cannot obtain is a `MISSING_CONTEXT` denial. It does not infer
+native session IDs from trace IDs or claim complete semantic context. The NOA Envoy overlay
+selects this service directly, and bootstrap associates its unique address with the MAS.
 The latest 2026-10-12 native flow passed with 230 Observe spans; 48 controlled
 ALLOW/BLOCK/CF-outage cases passed across the 16 routes, with independent
 destination evidence and zero journal loss/failure/pending delivery.

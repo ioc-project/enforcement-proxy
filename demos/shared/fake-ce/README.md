@@ -1,55 +1,55 @@
 # Shared Fake CE
 
-One directory, Dockerfile and executable for NOA and Financial Assistant. The
-published CF Go module owns the gRPC contract, including `span_id`. Lifecycle
-registration, conflict recovery via PATCH and heartbeat share one HTTP client.
-The registration/store patterns were inspected in
+One directory, Dockerfile and executable: the deterministic Cognition Engine of the NOA demo.
+The published CF Go module owns the gRPC contract (`ce.proto`). Lifecycle registration, conflict
+recovery via PATCH and heartbeat share one HTTP client. The registration/store patterns were
+inspected in
 [ioc-scale-cf-demo-ce](https://github.com/cisco-eti/ioc-scale-cf-demo-ce/tree/cf57fac56dc20c3cce8047fea46b7562a1f62d46);
 its Python implementation and stale local protobuf are not copied.
 
-## Profiles
+## Behavior
 
-| `CE_PROFILE` | Consumer | Decision evidence |
-|---|---|---|
-| `reference-policy` | NOA Envoy | Configured MAS and literal source/destination rules; native callbacks retained; scoped findings read/written through OXP |
-| `published-content` | Financial | Exact demo-owned proposed activity from OXP and deterministic content rules |
-| `trace-fixture` | Restored NOA SHADi qualification | Explicit controlled trace-arm fixture |
+There is a single behavior and no profile selector. An `Evaluate` call is handled in two layers:
 
-An omitted profile retains existing fixture callers' selection by `OXP_API_URL`.
-Unknown explicit profiles fail startup. Only the profile selected at startup runs.
-The obsolete native NOA parent-span resolver and duplicate callback implementation
-were removed.
+1. **Identity policy** (`reference_policy.go`, `reference_service.go`): the configured MAS and
+   literal source/destination rules from `CE_POLICY_FILE`. DENY overrides ALLOW; unmatched
+   routes are denied; a foreign MAS is denied without touching its Cognition Store scope.
+2. **Session context** (`oxp_session.go`): for a destination that the policy's
+   `content_rules` cover, the CE reads the submitted session from OXP and evaluates
+   those rules against it. The session reference is `EvaluateRequest.session_id` when CF fills
+   it, otherwise the registered `ioc.observe.session_id` key in `extra` (ADR 0042). Context that
+   cannot be obtained is denied with `DENIAL_REASON_MISSING_CONTEXT` and a
+   `missing_context_cause`: `GAP` (no session reference, or a node already used by an earlier
+   submit) or `RACE` (not visible before `CE_CONTEXT_WAIT`). Other destinations keep the
+   identity decision and report `DEGRADED_ATOMIC`.
+
+Known limits: OXP's live topology holds one node per tool name, so the context is bound to the
+submit by tool name and a node is never judged for a second submit; and the session reference is
+asserted by the sender and cannot be confirmed through OXP before the span ends (the log says
+`session_confirmed=false`).
 
 ## Configuration
 
-`OXP_API_URL` is the sole OXP address. In `reference-policy` it accesses Cognition
-Store; in `published-content` it resolves the demo-published activity. The controlled
-`trace-fixture` profile leaves it empty. There are no `POC_` environment variables.
+`OXP_API_URL` is the sole OXP address (live topology and Cognition Store). There are no `POC_`
+environment variables.
 
-Common lifecycle settings: `CFN_URL`, `ADVERTISED_GRPC_ADDRESS`,
-`GRPC_LISTEN_ADDRESS`, `CE_NAME`, `CE_VERSION`, `CE_PROFILE`, `CE_POLICY_FILE`.
-Reference policy also requires `CE_MAS_FILE` and accepts `CE_EVENT_SERVICE` and
-`HTTP_LISTEN_ADDRESS`. Heartbeat runs once per second. HTTP and gRPC default to
-18000 and 18001. The services use the existing trusted local demo network.
+Common settings: `CFN_URL`, `ADVERTISED_GRPC_ADDRESS`, `GRPC_LISTEN_ADDRESS`, `CE_NAME`,
+`CE_VERSION`, `CE_POLICY_FILE`, `CE_MAS_FILE`, `CE_EVENT_SERVICE`, `HTTP_LISTEN_ADDRESS`.
+`CE_CONTEXT_WAIT` bounds the wait for session context (default `1s`, at most `25s`); keep it
+below `CF_ENFORCEMENT_TIMEOUT`. Heartbeat runs once per second. HTTP and gRPC default to 18000
+and 18001. The services use the existing trusted local demo network.
 
-Reference rules require unique IDs, ALLOW/DENY effects, a reason and at least one
-literal source/destination selector. DENY overrides ALLOW; unmatched routes are
-denied. Full MAS context is not claimed: responses report `DEGRADED_ATOMIC`.
-Findings are read by MAS/trace and by session only if CF supplies it; a native
-session ID is never inferred from trace ID. Store failures fail the RPC. Foreign
-MAS requests are denied without accessing their Store scope. Caller cancellation
-is preserved and reference-policy evaluation has a 1.5-second ceiling.
+Identity rules require unique IDs, ALLOW/DENY effects, a reason and at least one literal
+source/destination selector. Findings are read by MAS/trace and by session only if CF supplies it;
+a native session ID is never inferred from trace ID. Store failures fail the RPC. Caller
+cancellation is preserved and the identity layer has a 1.5-second ceiling.
 
-Native callbacks at `POST /events` validate
-service scope, time and optional trace/span pair. The deduplicated inbox is capped
-at 4096 events and 15 minutes, with no persistence or replay claim.
-`GET /events?trace_id=...&span_id=...` returns exact matches. Events do not yet
-supply the held message's content for authorization. Reference-profile health,
-registration readiness and metadata are available at `/healthz`, `/readyz`, `/info`.
-Published/trace profiles retain `/health`, `/registration` and their controlled
-fixture endpoint for the existing Financial/SHADi drivers.
+Native callbacks at `POST /events` validate service scope, time and optional trace/span pair. The
+deduplicated inbox is capped at 4096 events and 15 minutes, with no persistence or replay claim.
+`GET /events?trace_id=...&span_id=...` returns exact matches; the inbox is not used for decisions.
+Health, registration readiness and metadata are at `/healthz`, `/readyz`, `/info`.
 
-## Build and qualification
+## Build
 
 From `demos/shared`:
 
@@ -58,29 +58,10 @@ go test -race ./...
 docker build --secret id=github_token,env=GITHUB_TOKEN -f fake-ce/Dockerfile -t ioc-demo-fake-ce:dev .
 ```
 
-The NOA Envoy overlay selects reference policy directly; no second CE overlay or
-image is needed. Bootstrap associates `fake-ce:18001` with the existing MAS. SHADi
-uses the same bootstrap and address. Both profiles retain the same NOA CE registration identity. Native Envoy's policy permits
-moderator delegation, specialist MCP and registered agents' model access.
+The NOA Envoy overlay uses this image directly; no second CE overlay or image is needed.
+Bootstrap associates `fake-ce:18001` with the existing MAS.
 
-For an explainable block, append an operator suspension rule to a mounted local
-policy copy, then restart the CE:
-
-```json
-{"id":"NOA_AGENT_SUSPENDED","effect":"DENY","reason":"Schedule agent is temporarily suspended by the operator","destinations":["noa-schedule-agent"]}
-```
-
-From the repository root, after saving a successful native UI response:
-
-```sh
-python3 demos/docker-compose/noa/verification/reference_ce.py \
-  --allow-response /absolute/path/allow-response.json \
-  --policy-file /absolute/path/.local/poc/poc-policy.json
-```
-
-The opt-in driver checks native execution, exact received callbacks and findings;
-it temporarily suspends the schedule agent, proves HTTP403 through Envoy/CFN,
-checks the DENY finding and absence of destination spans after a bounded wait,
-then restores policy and restarts the CE. This is integration/operator-policy
-qualification. Earlier qualification
-artifacts retain their original names and describe the images used in those runs.
+The earlier trace-armed fixture and published-activity profiles, with their drivers, were removed.
+The NOA SHADi adapter uses this same CE: the wrapper sends the session id with each A2A request,
+the SHADi host and verifier forward it as `ioc.observe.session_id`, and no proposal span is
+published. SHADi governs A2A only; agent-to-LLM and agent-to-MCP are not covered by SHADi/SLIM yet.

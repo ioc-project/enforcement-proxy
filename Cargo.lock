@@ -3045,10 +3045,8 @@ dependencies = [
  "ioc-shadi-host",
  "ioc-shadi-verifier",
  "reqwest 0.12.28",
- "serde",
  "serde_json",
  "tokio",
- "tracing",
 ]
 
 [[package]]

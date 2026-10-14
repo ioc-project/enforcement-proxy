@@ -19,7 +19,7 @@ Tests for these helpers live in [`tests/`](../tests/), including
 
 ## Demo launcher
 
-`make demo name=financial-assistant adapter=shadi infra=docker action=up`
+`make demo name=noa adapter=envoy infra=docker action=up`
 dispatches through `demos/demo.sh`. Use `make demo-help` for available actions,
 or read the [demo launcher guide](../demos/README.md).
 The script validates supported combinations and provides `doctor`, `status`,
@@ -29,11 +29,10 @@ execution is not implemented; unsupported combinations fail rather than fall bac
 ## Runtime flavor selection
 
 The AgentBridge runtime profile runs the mTLS authorization API, not a SLIM relay.
-Trusted hosts are provisioned separately. For a full local setup use `make demo name=financial-assistant action=up`
-with `ADAPTER=shadi` (default), or `ADAPTER=envoy` for the same Financial Assistant
-over HTTP A2A through Envoy. Re-running `up` switches Financial workloads without
-deleting shared audit history; repeat the selection for `request`/`verify`.
-See the [Financial demo commands](../demos/docker-compose/financial-assistant/README.md).
+Trusted hosts are provisioned separately. For a full local setup use `make demo name=noa action=up` (Envoy by default, or
+`ADAPTER=shadi`). Re-running `up` switches NOA workloads without deleting shared
+audit history; repeat the selection for `verify`.
+See the [NOA demo commands](../demos/docker-compose/noa/README.md).
 `adapter=envoy` continues to use the existing filter and Wasm path.
 
 Use `make dev adapter=shadi|envoy action=up|doctor|config|build|status|logs|down`.
@@ -83,8 +82,7 @@ PoC checkout or SHADi fork is used. `make shadi-test` checks the Rust workspace.
 
 The gate verifies allow, deny, CF outage, concurrent correlation, distinct activity
 and send spans, linked replies through the real BFF, and independent receiver
-execution counts. It also runs the actual Financial sandbox worker to verify that
-credentials and direct TCP are inaccessible while its local MCP stdio call works.
+execution counts.
 Evidence goes to `integration-results/shadi-verifier/`; containers are removed
 on success or failure. This does not prove real CF/OXP demo qualification, external
 receiver authorization, universal containment, or governed LLM/MCP traffic.
@@ -116,8 +114,8 @@ Tests run with `-count=1`; missing, skipped or failed required tests fail the ga
 - Envoy contrib 1.38.0: the freshly built Go filter installer, real TLS peer binding,
   route/cluster binding and independent CF/upstream counters. Its CF is a controlled
   implementation of the published contract, not a production CF deployment.
-- SHADi: direct host-to-host SLIM, synchronous sender authorization, linked replies and
-  sandbox checks through the real mediation-core/PostgreSQL path, using a CF contract fixture.
+- SHADi: direct host-to-host SLIM, synchronous sender authorization, linked replies
+  through the real mediation-core/PostgreSQL path, using a CF contract fixture.
   See the sender E2E section above. Retired native MCP relay tests are no longer a gate.
 - Composed Envoy: `scripts/integration/composed_envoy_e2e.py` provisions the published-CF-
   contract fixture, real mediation-core/journal/PostgreSQL and composed filters; see its

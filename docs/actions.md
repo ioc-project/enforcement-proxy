@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-10-14T08:40:06Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-10-14T12:38:36Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Ready Work
@@ -21,6 +21,7 @@ This is local exported work state, not live remote state or runtime verification
 | `02j.7` | Optional containment layer beside the AgentBridge (SHADI shadi_sandbox) | open | P2 | copasseron | 2027-01-29 |
 | `1jo` | Add area-owner metadata to Beads records | open | P2 | jdiaconu | — |
 | `2my.8` | Lift the modify/inject deferral: specify and implement the content-bearing dispositions | open | P2 | rafaelsi | — |
+| `3aam` | NOA: exact call binding and session confirmation for CE content evaluation | open | P2 | — | — |
 | `3sm.1` | Proxy admin & configuration surface | open | P2 | rafaelsi | 2026-12-15 |
 | `3sm.2` | Observability console — dispositions and traces | open | P2 | rafaelsi | 2026-12-15 |
 | `3sm.3` | Define Explorer evidence API and operator workflow | open | P2 | Rafael Silva (rafaelsi) | — |
@@ -31,6 +32,7 @@ This is local exported work state, not live remote state or runtime verification
 | `evl` | Locate or commit specs/architecture.pptx - cited as source of truth but absent | open | P2 | jdiaconu | — |
 | `goak.4` | NOA UI: refresh API DNS after same-profile image recreation | open | P2 | — | — |
 | `j5d` | Confirm charter KPI targets with Area leads | open | P2 | jdiaconu | — |
+| `pcj8` | NOA: MCP and LLM content evaluation has no pre-decision evidence | open | P2 | — | — |
 | `rn7` | Tell CF: merge and hand over ioc.cf.tracing.v1, or hold it with the deferred workstream | open | P2 | — | — |
 | `ses` | RISK: L9 message schema is still evolving | open | P2 | jdiaconu | — |
 | `t5u` | RISK: the AgentBridge's 'Strong' non-bypassability rests on a SLIM subscription ACL we cannot find shipped | open | P2 | copasseron | — |
@@ -46,7 +48,6 @@ This is local exported work state, not live remote state or runtime verification
 | `goak` | NOA Envoy: govern all A2A, MCP and LLM requests | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `goak.11` | NOA: pre-call Observe evidence for LLM | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `goak.2` | Fix NOA policy-block response and adapter-aware UI evidence | in_progress | P1 | Rafael Silva (rafaelsi) | — |
-| `goak.7` | NOA: qualify held native Observe evidence before runtime simplification | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `nke` | Align AgentVerifier replacement with main and qualify demos | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `p5r` | Add Envoy flavour to internal NOA A2A demo | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `s36` | Envoy/Kubernetes black-box activity publication | in_progress | P1 | Rafael Silva (rafaelsi) | — |
@@ -69,6 +70,5 @@ This is local exported work state, not live remote state or runtime verification
 | 58t.5 | Demo script & narrative (happy path allowed, misaligned action blocked) | 58t.4, 58t.3, 58t.1 |
 | gxf | DISAGREEMENT: does Cilium mediate, or only observe? | edg.1 |
 | qpc | Trigger Tome ingestion after merges to main | Explicit blocked status; inspect issue |
-| z2uh | Correlate native NOA A2A references with OXP evidence without MAS changes | Explicit blocked status; inspect issue |
 
 P3 and deferred work remain in Beads; readiness is not a new delivery commitment.

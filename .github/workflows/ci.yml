@@ -313,10 +313,7 @@ jobs:
       - name: Check frontend
         run: make frontend-build frontend-test
       - name: Install demo UI dependencies
-        run: |
-          for demo_ui in demos/docker-compose/noa/ui demos/docker-compose/financial-assistant/app/chat-ui; do
-            (cd "$demo_ui" && npm ci)
-          done
+        run: cd demos/docker-compose/noa/ui && npm ci
       - name: Test demo applications
         run: make demo-test
       - name: Upload browser evidence

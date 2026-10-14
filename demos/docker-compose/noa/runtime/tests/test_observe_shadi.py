@@ -37,13 +37,14 @@ class ObserveShadiTest(unittest.IsolatedAsyncioTestCase):
             socket = str(Path(directory) / "host.sock")
             server = await asyncio.start_unix_server(host, path=socket)
             governance = Governance("noa-moderator", tls=False)
-            governance.publish = AsyncMock(return_value="00-" + "1" * 32 + "-" + "2" * 16 + "-01")
+            governance.reference = AsyncMock(return_value="00-" + "1" * 32 + "-" + "2" * 16 + "-01")
             token = attach(set_value("session.id", "native-coordinator-session"))
             try:
                 result = await ShadiMessenger(governance, socket).send("schedule_agent", "Morning train?")
                 self.assertEqual(result, "native-coordinator-session")
                 body = received[0]["body"].encode()
-                self.assertEqual(body, governance.publish.call_args.args[1])
+                self.assertEqual(body, governance.reference.call_args.args[1])
+                self.assertEqual(received[0]["session_id"], "native-coordinator-session")
                 self.assertEqual(json.loads(body)["message"]["metadata"]["observe"]["session.id"],
                     "native-coordinator-session")
             finally:

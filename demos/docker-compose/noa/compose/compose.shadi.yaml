@@ -81,24 +81,6 @@ services:
   # Overlay on the CF + OXP stack and the shared demo services
   # ===========================================================================
 
-  # Demo CE - SHADi qualification: controlled trace-arm fixture, no OXP lookup,
-  # no policy file
-  # Port Mapping: none published (gRPC 18001 and HTTP 18000 stay on the demo network)
-  demo-fake-ce:
-    platform: !reset null
-    environment:
-      CE_PROFILE: trace-fixture
-      CE_NAME: noa-demo-ce
-      CE_VERSION: reference-v1
-      ADVERTISED_GRPC_ADDRESS: fake-ce:18001
-      OXP_API_URL: ""
-      CE_POLICY_FILE: ""
-    volumes: !reset []
-    networks:
-      default:
-        aliases:
-          - fake-ce
-
   # Demo bootstrap - overlay: platform follows the image
   demo-bootstrap:
     platform: !reset null

@@ -59,7 +59,7 @@ func (s *engine) Evaluate(ctx context.Context, r *cev1.EvaluateRequest) (*cev1.E
 	if err := ctx.Err(); err != nil {
 		return nil, status.FromContextError(err).Err()
 	}
-	log.Printf("decision trace=%s span=%s source=%s destination=%s outcome=%s rule=%s profile=reference-policy", r.TraceId, r.SpanId, r.SourceAgentId, r.DestinationAgentId, out.Outcome, selected.ID)
+	log.Printf("decision trace=%s span=%s source=%s destination=%s outcome=%s rule=%s layer=identity", r.TraceId, r.SpanId, r.SourceAgentId, r.DestinationAgentId, out.Outcome, selected.ID)
 	return out, nil
 }
 func (s *engine) GetInfo(context.Context, *cev1.GetInfoRequest) (*cev1.GetInfoResponse, error) {

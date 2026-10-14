@@ -27,6 +27,9 @@ pub struct Metadata {
     pub send_span_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub decision_deadline_ms: Option<i64>,
+    /// Observe session the sender says the activity belongs to: a pointer, never content.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<String>,
 }
 
 /// Reference to the protected activity, not the still-running transport span.
@@ -191,6 +194,31 @@ impl RemoteVerifier {
         send: &Activity,
         decision_deadline_ms: Option<i64>,
     ) -> Result<AuthorizationReceipt, AuthorizationError> {
+        self.evaluate_request_with_session(
+            session,
+            request,
+            activity,
+            send,
+            decision_deadline_ms,
+            None,
+        )
+    }
+
+    /// Like `evaluate_request_with_deadline`, carrying the sender's Observe session ID.
+    pub fn evaluate_request_with_session(
+        &self,
+        session: &SessionContext,
+        request: &RequestContext,
+        activity: &Activity,
+        send: &Activity,
+        decision_deadline_ms: Option<i64>,
+        observe_session_id: Option<&str>,
+    ) -> Result<AuthorizationReceipt, AuthorizationError> {
+        if observe_session_id
+            .is_some_and(|s| s.is_empty() || s.len() > 256 || s.chars().any(|c| c.is_control()))
+        {
+            return Err(AuthorizationError::InvalidMetadata);
+        }
         if session.agent_id != self.local_agent {
             return Err(AuthorizationError::IdentityMismatch);
         }
@@ -222,6 +250,7 @@ impl RemoteVerifier {
             send_trace_id: send.trace_id.clone(),
             send_span_id: send.span_id.clone(),
             decision_deadline_ms,
+            session_id: observe_session_id.map(str::to_owned),
         };
         let authorization_record_id = self.authorize(metadata.clone())?;
         Ok(AuthorizationReceipt {
@@ -330,6 +359,7 @@ pub struct DispatchVerifier {
     remote: Arc<RemoteVerifier>,
     activity: Activity,
     decision_deadline_ms: Option<i64>,
+    session_id: Option<String>,
     state: Mutex<DispatchState>,
 }
 
@@ -354,8 +384,14 @@ impl DispatchVerifier {
             remote,
             activity,
             decision_deadline_ms,
+            session_id: None,
             state: Mutex::new(DispatchState::default()),
         }
+    }
+    /// Carries the sender's Observe session ID to the authorization request.
+    pub fn with_session_id(mut self, session_id: Option<String>) -> Self {
+        self.session_id = session_id;
+        self
     }
     pub fn take_receipt(&self) -> Option<AuthorizationReceipt> {
         self.state.lock().ok().and_then(|mut s| s.receipt.take())
@@ -388,12 +424,13 @@ impl AgentVerifier for DispatchVerifier {
             }
             state.started = true;
         }
-        let receipt = match self.remote.evaluate_request_with_deadline(
+        let receipt = match self.remote.evaluate_request_with_session(
             session,
             request,
             &self.activity,
             &Activity::current(),
             self.decision_deadline_ms,
+            self.session_id.as_deref(),
         ) {
             Ok(receipt) => receipt,
             Err(error) => {
@@ -438,6 +475,7 @@ mod tests {
             send_trace_id: send().trace_id,
             send_span_id: send().span_id,
             decision_deadline_ms: None,
+            session_id: None,
         }
     }
     fn request() -> RequestContext {
@@ -560,6 +598,46 @@ mod tests {
             .is_err());
         assert!(gate.verify(&SessionContext::new("sender", "s")).is_err());
         assert!(gate.take_receipt().is_none());
+    }
+    #[test]
+    fn observe_session_id_is_carried_in_the_authorization_metadata_when_given() {
+        for session in [Some("noa-trip-planner-mas_1234"), None] {
+            let (remote, jobs) = verifier();
+            let ms = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_millis() as i64
+                + 30;
+            let _ = remote.evaluate_request_with_session(
+                &SessionContext::new("sender", "session"),
+                &request(),
+                &activity(),
+                &send(),
+                Some(ms),
+                session,
+            );
+            let job = jobs.recv().unwrap();
+            assert_eq!(job.metadata.session_id.as_deref(), session);
+            let _ = job.reply.send(Ok(uuid::Uuid::new_v4().to_string()));
+        }
+    }
+    #[test]
+    fn malformed_observe_session_id_never_enters_the_authorization_queue() {
+        for bad in ["".to_string(), "a\nb".to_string(), "x".repeat(257)] {
+            let (remote, jobs) = verifier();
+            assert!(matches!(
+                remote.evaluate_request_with_session(
+                    &SessionContext::new("sender", "session"),
+                    &request(),
+                    &activity(),
+                    &send(),
+                    None,
+                    Some(&bad)
+                ),
+                Err(AuthorizationError::InvalidMetadata)
+            ));
+            assert!(matches!(jobs.try_recv(), Err(mpsc::TryRecvError::Empty)));
+        }
     }
     #[test]
     fn invalid_pem_fails_at_startup() {

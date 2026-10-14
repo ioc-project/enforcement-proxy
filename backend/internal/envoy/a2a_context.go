@@ -14,7 +14,7 @@ import (
 // SDK recorded it. Trace and span select the activity; the optional message and
 // fork IDs are provenance only and travel to CF as registered extra keys.
 type observeActivity struct {
-	TraceID, SpanID, MessageID, ForkID string
+	TraceID, SpanID, MessageID, ForkID, SessionID string
 }
 
 func (a observeActivity) extra() map[string]string {
@@ -24,6 +24,9 @@ func (a observeActivity) extra() map[string]string {
 	}
 	if a.ForkID != "" {
 		extra[cf.KeyObserveForkID] = a.ForkID
+	}
+	if a.SessionID != "" {
+		extra[cf.KeyObserveSessionID] = a.SessionID
 	}
 	if len(extra) == 0 {
 		return nil
@@ -73,6 +76,9 @@ func a2aActivity(body []byte, truncated bool) (observeActivity, error) {
 			return observeActivity{}, err
 		}
 		if activity.MessageID, err = a2aOptionalID(body, shape.messageID); err != nil {
+			return observeActivity{}, err
+		}
+		if activity.SessionID, err = a2aOptionalID(body, pathWith(shape.carrier, "session_id")); err != nil {
 			return observeActivity{}, err
 		}
 		found = append(found, activity)

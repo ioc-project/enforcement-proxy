@@ -24,15 +24,18 @@ import (
 // Request contains references only. The activity pair belongs to the published
 // proposal; the send pair is transport correlation, not a substitute proposal.
 type Request struct {
-	EvaluationID       string          `json:"evaluation_id"`
-	MessageID          string          `json:"message_id"`
-	LocalAgent         string          `json:"local_agent"`
-	DestinationDID     string          `json:"destination_did"`
-	Point              string          `json:"point"`
-	TraceID            string          `json:"trace_id"`
-	SpanID             string          `json:"span_id"`
-	SendTraceID        string          `json:"send_trace_id"`
-	SendSpanID         string          `json:"send_span_id"`
+	EvaluationID   string `json:"evaluation_id"`
+	MessageID      string `json:"message_id"`
+	LocalAgent     string `json:"local_agent"`
+	DestinationDID string `json:"destination_did"`
+	Point          string `json:"point"`
+	TraceID        string `json:"trace_id"`
+	SpanID         string `json:"span_id"`
+	SendTraceID    string `json:"send_trace_id"`
+	SendSpanID     string `json:"send_span_id"`
+	// SessionID is the Observe session the activity belongs to, as the sender asserts it. It is
+	// a pointer for the CE (ADR 0042), optional, and never selects the activity.
+	SessionID          string          `json:"session_id,omitempty"`
 	DecisionDeadlineMS json.RawMessage `json:"decision_deadline_ms,omitempty"`
 }
 
@@ -171,7 +174,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func input(local, peer Host, r Request) mediation.Input {
-	return mediation.Input{Metadata: mediation.Metadata{MASID: local.MASID, SourceAgentID: local.AgentID, DestinationAgentID: peer.AgentID, Protocol: "a2a", Route: local.LocalAgent + "->" + peer.LocalAgent, ItemKind: "a2a.message", OperatingModel: "hosted", Transport: cf.TransportSLIM, Extra: map[string]string{cf.KeyAdapter: cf.AdapterSHADIVerifier, cf.KeyItemKind: cf.ItemKindL9Message, cf.KeySLIMSource: local.SLIMName, cf.KeySLIMDestination: peer.SLIMName}}, TraceID: r.TraceID, SpanID: r.SpanID, ContentType: "application/json"}
+	in := mediation.Input{Metadata: mediation.Metadata{MASID: local.MASID, SourceAgentID: local.AgentID, DestinationAgentID: peer.AgentID, Protocol: "a2a", Route: local.LocalAgent + "->" + peer.LocalAgent, ItemKind: "a2a.message", OperatingModel: "hosted", Transport: cf.TransportSLIM, Extra: map[string]string{cf.KeyAdapter: cf.AdapterSHADIVerifier, cf.KeyItemKind: cf.ItemKindL9Message, cf.KeySLIMSource: local.SLIMName, cf.KeySLIMDestination: peer.SLIMName}}, TraceID: r.TraceID, SpanID: r.SpanID, ContentType: "application/json"}
+	if r.SessionID != "" {
+		in.Metadata.Extra[cf.KeyObserveSessionID] = r.SessionID
+	}
+	return in
 }
 
 func (r Request) authorization() req.AuthorizationContext {
@@ -252,6 +259,9 @@ func validPair(t, s string) bool {
 }
 
 func (r Request) validate() error {
+	if r.SessionID != "" && !cf.ValidCorrelationID(r.SessionID) {
+		return errors.New("invalid sender authorization metadata")
+	}
 	if r.Point != "sender" || !validID(r.EvaluationID) || !validID(r.MessageID) || !validID(r.LocalAgent) || !validID(r.DestinationDID) || !validPair(r.TraceID, r.SpanID) || !validPair(r.SendTraceID, r.SendSpanID) || r.TraceID != r.SendTraceID || r.SpanID == r.SendSpanID {
 		return errors.New("invalid sender authorization metadata")
 	}

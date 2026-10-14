@@ -9,8 +9,8 @@ import time
 from urllib.request import Request, urlopen
 import uuid
 
-from allow_qualification import qualify_shadi_allow, validate_execution
 from enforcement import counters
+from shadi_audit import qualify_shadi_audits, validate_execution
 from native_execution import native_execution_ready, validate_native_execution
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -129,7 +129,7 @@ def main():
                 qualification="separate deterministic integration driver; no content-policy claim")
         if adapter == "shadi":
             try:
-                qualify_shadi_allow(json.dumps(ask_body).encode(), spans, evidence["enforcement"])
+                qualify_shadi_audits(sorted({s["TraceId"] for s in spans}), evidence["enforcement"])
                 evidence["enforcement"]["passed"] = evidence["positive_execution"]["passed"]
             except Exception as error:
                 evidence["enforcement"]["passed"] = False

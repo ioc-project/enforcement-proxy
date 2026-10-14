@@ -4,7 +4,7 @@
 # oxp-api is not redefined here): the demo
 # CE, the one-shot bootstrap that associates it with the MAS, the audit database,
 # the mediation core and the enforcement explorer UI. Adapter and scenario
-# overlays (Envoy, SHADi, NOA, Financial) are layered after this file.
+# overlays (Envoy, SHADi, NOA) are layered after this file.
 # ---------------------------------------------------------------------------
 services:
   # CFN Service - overlay on the CF service: the first published tag whose GetDisposition
@@ -25,7 +25,6 @@ services:
     platform: ${DEMO_PLATFORM}
     container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo}-fake-ce
     environment:
-      CE_PROFILE: published-content
       CFN_URL: http://ioc-scale-cfn-svc:9002
       ADVERTISED_GRPC_ADDRESS: demo-fake-ce:18001
       GRPC_LISTEN_ADDRESS: :18001
@@ -48,7 +47,7 @@ services:
           "wget",
           "-q",
           "--spider",
-          "http://localhost:18000/registration",
+          "http://localhost:18000/readyz",
         ]
       interval: 2s
       timeout: 2s

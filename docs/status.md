@@ -2,12 +2,12 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-10-14T08:40:06Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-10-14T12:38:36Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Summary
 
-76 active, 18 blocked, 10 deferred and 180 closed records.
+76 active, 17 blocked, 10 deferred and 182 closed records.
 
 Accepted ADR 0035 sets December 15 delivery to AgentBridge and Kubernetes/Envoy via explicit manifests; supervisor remains deferred. Accepted ADR 0037 returns automatic injection to planned work after the explicit path and keeps it outside the December gate. Implementation and validation evidence live in [architecture](architecture.md#progress-against-architecture). See [team assignments](team-assignments.md#agentbridge-collaboration-with-the-core-team) for AgentBridge delivery, shared-core/security and contract/audit responsibilities.
 
@@ -21,7 +21,6 @@ Accepted ADR 0035 sets December 15 delivery to AgentBridge and Kubernetes/Envoy 
 | `goak` | NOA Envoy: govern all A2A, MCP and LLM requests | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `goak.11` | NOA: pre-call Observe evidence for LLM | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `goak.2` | Fix NOA policy-block response and adapter-aware UI evidence | in_progress | P1 | Rafael Silva (rafaelsi) | — |
-| `goak.7` | NOA: qualify held native Observe evidence before runtime simplification | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `nke` | Align AgentVerifier replacement with main and qualify demos | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `p5r` | Add Envoy flavour to internal NOA A2A demo | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `s36` | Envoy/Kubernetes black-box activity publication | in_progress | P1 | Rafael Silva (rafaelsi) | — |
@@ -45,13 +44,13 @@ Accepted ADR 0035 sets December 15 delivery to AgentBridge and Kubernetes/Envoy 
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
+| `goak.7` | NOA: qualify held native Observe evidence before runtime simplification | closed | P1 | Rafael Silva (rafaelsi) | — |
+| `z2uh` | Correlate native NOA A2A references with OXP evidence without MAS changes | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `ujft` | Rebuild shared NOA demo using deployment 449a89e | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `n286` | Align repository env files with current CF deployment stack | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `cwhe` | Consolidate PoC and legacy Fake CE into one service | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `kxf3` | Remove unused legacy shared demo components | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `n2hv` | Retire SRE demo; retain only NOA and Financial Assistant | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `ixnv` | Restore executable NOA SHADi runtime and image integration | closed | P2 | Rafael Silva (rafaelsi) | — |
-| `0evm` | Restore NOA SHADi Compose file | closed | P2 | Rafael Silva (rafaelsi) | — |
-| `0o8l` | Build new NOA PoC CE from CF demo CE baseline | closed | P1 | Rafael Silva (rafaelsi) | — |
 
 See [actions](actions.md), [issues](issues.md), [discussions](discussions.md) and [decision log](decision-log.md).

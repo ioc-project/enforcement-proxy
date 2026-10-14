@@ -20,6 +20,9 @@ pub struct SendRequest {
     pub activity: Activity,
     #[serde(default, deserialize_with = "optional_deadline")]
     pub decision_deadline_ms: Option<i64>,
+    /// Observe session the sender says the activity belongs to; optional.
+    #[serde(default)]
+    pub session_id: Option<String>,
 }
 
 fn optional_deadline<'de, D: serde::Deserializer<'de>>(
@@ -69,6 +72,7 @@ pub fn serve(path: &Path, host: Arc<Host>) -> Result<()> {
                     &r.body,
                     r.activity,
                     r.decision_deadline_ms,
+                    r.session_id,
                 )
             });
             let response = match result {
@@ -121,5 +125,17 @@ mod tests {
             input["decision_deadline_ms"] = deadline;
             assert!(serde_json::from_value::<SendRequest>(input).is_err());
         }
+    }
+
+    #[test]
+    fn optional_session_id_is_accepted_and_unknown_fields_are_still_rejected() {
+        let activity = serde_json::json!({"trace_id":"0123456789abcdef0123456789abcdef","span_id":"0123456789abcdef"});
+        let with = serde_json::json!({"destination":"peer","body":"{}","activity":activity.clone(),"session_id":"app_1"});
+        let request: SendRequest = serde_json::from_value(with).unwrap();
+        assert_eq!(request.session_id.as_deref(), Some("app_1"));
+        let without = serde_json::json!({"destination":"peer","body":"{}","activity":activity.clone()});
+        assert!(serde_json::from_value::<SendRequest>(without).unwrap().session_id.is_none());
+        let unknown = serde_json::json!({"destination":"peer","body":"{}","activity":activity.clone(),"prompt":"x"});
+        assert!(serde_json::from_value::<SendRequest>(unknown).is_err());
     }
 }

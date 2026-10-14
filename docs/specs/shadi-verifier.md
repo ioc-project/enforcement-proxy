@@ -103,8 +103,7 @@ IPC, not an untrusted public API.
 
 Sender authorization does not prove delivery, execution, receiver enforcement,
 or universal non-bypassability. Hosts, credentials and operator configuration are
-trusted. Financial workers use SHADi's network-blocked minimal filesystem policy;
-SRE and NOA retain their narrower demo-specific boundaries. LLM/MCP operations
+trusted. NOA retains its narrower demo-specific boundary. LLM/MCP operations
 remain outside A2A enforcement. A compromised trusted host is outside this model.
 
 Unit, mTLS, PostgreSQL, Explorer and actual Envoy filter/journal checks cover the

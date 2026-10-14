@@ -61,11 +61,9 @@ The baseline for this investigation is proxy commit `3cdd915` (merged PR #327):
 - [Envoy](../../backend/internal/envoy/filter.go) submits the HTTP traceparent pair and retains a
   bounded body prefix. A truncated audit capture is not complete decision evidence. Configured
   HTTP route classification is an operator assertion, not an A2A/MCP semantic parser.
-- The [demo publisher](../../demos/shared/oxp/instrumentation.go) creates a real completed proposed
-  SDK span and exports to the collector from application-side demo code. Its
-  [readiness check](../../demos/shared/oxp/activity.go) polls a span-ID endpoint; it does not prove
-  authenticated exact trace/span binding. This is integration evidence, not a reusable production
-  black-box contract or a shared proxy deadline.
+- The demo application-side publisher (a completed proposed SDK span exported to the collector) and
+  its span-ID readiness check were removed on 2026-10-14. The NOA demo now sends references only
+  and its Fake CE reads the session from OXP; this proposal has no demo implementation.
 
 The [tracing specification](../specs/tracing-contract.md) labels `ioc.cf.tracing.v1` as a deferred
 target, with no emitter on main. The existing demo demonstrates the OTLP Collector/OXP path, but

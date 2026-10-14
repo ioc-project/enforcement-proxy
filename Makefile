@@ -54,10 +54,7 @@ help: demo-help
 .PHONY: build test proto-generate proto-lint docker-build-backend sidecar-build docs-beads-check cf-stack-up cf-stack-down
 .PHONY: frontend-build frontend-test frontend-image check lint python-test backend-test demo-unit-test require-build-token
 .PHONY: frontend-generate shadi-tools shadi-test shadi-verifier-image
-.PHONY: shadi-integration financial-http-test
-
-financial-http-test:
-	docker build --target test -f demos/docker-compose/financial-assistant/app/Dockerfile .
+.PHONY: shadi-integration
 
 shadi-integration:
 	python3 scripts/integration/shadi_verifier_e2e.py
@@ -155,14 +152,10 @@ integration-cf:
 # Fixture gates; neither target qualifies a semantic CE or network MLS.
 .PHONY: demo-test
 demo-unit-test:
-	python3 -m unittest tests/test_noa_qualification.py tests/test_sender_qualification.py
-	cd demos/shared/hostipc && go test ./...
-	cd demos/shared/oxp && go test ./...
+	python3 -m unittest tests/test_noa_qualification.py
 	cd demos/shared && go test ./...
-	cd demos/docker-compose/financial-assistant/adapter && go test ./...
-demo-test: demo-unit-test financial-http-test
+demo-test: demo-unit-test
 	cd demos/docker-compose/noa/ui && npm test && npm run build && npm run lint
-	cd demos/docker-compose/financial-assistant/app/chat-ui && npm test && npm run build && npm run lint
 	python3 tests/test_demo_compose.py
 
 # Explicit Helm package. Rendering uses the secure example and a configured CF endpoint.

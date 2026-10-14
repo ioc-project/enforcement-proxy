@@ -12,10 +12,10 @@ A2A HTTP and optional mTLS clients it needs are in upstream main (commit `ecfa42
 
 ## Adapters
 
-| Adapter | How calls are governed | Fake CE profile | Image for the MAS |
+| Adapter | How calls are governed | Fake CE behavior | Image for the MAS |
 |---|---|---|---|
-| `envoy` (default) | One Envoy sidecar: moderator-to-specialist A2A, specialist MCP and the four agent LLM clients. UI-to-MAS is direct | `reference-policy`: literal MAS/source/destination rules, Cognition Store | `ioc-noa-mas:dev`, native entrypoints |
-| `shadi` | SHADi hosts authorize ingress and A2A. MCP and LLM stay direct, ungoverned | `trace-fixture`: BLOCK decisions are armed per trace by the test driver | `ioc-noa-mas-shadi:dev`, wrapped by `runtime/noa_demo` |
+| `envoy` (default) | One Envoy sidecar: moderator-to-specialist A2A, specialist MCP and the four agent LLM clients. UI-to-MAS is direct | identity policy (literal MAS/source/destination rules), then the submitted session's context read from OXP; Cognition Store | `ioc-noa-mas:dev`, native entrypoints |
+| `shadi` | SHADi hosts authorize ingress and A2A. MCP and LLM stay direct, ungoverned | the same Fake CE; this adapter does not yet send the session reference the CE needs, so its CE decisions do not work yet | `ioc-noa-mas-shadi:dev`, wrapped by `runtime/noa_demo` |
 
 Both adapters ask the real CF for a disposition (`ALLOW` or `BLOCK`) and apply the
 configured failure posture, which is fail-closed. Both also run the OXP event exporter
@@ -67,7 +67,8 @@ Compose files are layered on the CF deployment's `docker-compose.yml`, in this o
 OXP (`oxp-api`, workers, ClickHouse, Neo4j, RabbitMQ), the collector and the CF services
 come from the CF deployment and are not copied here. The OXP image is the CF one, and
 its database settings come from the CF `.env`: that file needs `IOC_SCALE_DB=ioc-scale-db`,
-`IOC_SCALE_DB_PORT=5432` and `CLICKHOUSE_DATABASE=default`.
+`IOC_SCALE_DB_PORT=5432`, `CLICKHOUSE_DATABASE=default` and `CACHE_ENABLED=false` (the OXP
+response cache would otherwise serve a stale tool input).
 
 ## Run
 
@@ -133,13 +134,10 @@ including its `noa-trip-planner-mas_` prefix, for topology queries.
   are blocked with audit, OXP and ClickHouse correlated and the protected agents'
   counters unchanged; and the flow fails closed with `ioc-scale-cfn-svc`, `ioc-scale-oxp-api`
   or the SHADi verifier unavailable. The BLOCKs are armed per trace on the `trace-fixture`
-  CE, so they show that SHADi enforces what the CE returns.
+  CE, so they show that SHADi enforces what the CE returns. That fixture has since been removed from the Fake CE.
 
 Both passed on clean stacks (containers, volumes, networks and generated credentials
-removed, launcher build enabled) on 2026-10-14. For an operator-policy BLOCK with Envoy, the opt-in
-`verification/reference_ce.py` driver suspends the schedule agent, checks the HTTP 403,
-the DENY finding and the absence of destination spans, then restores the policy; see the
-[Fake CE guide](../../shared/fake-ce/README.md).
+removed, launcher build enabled) on 2026-10-14. The [Fake CE guide](../../shared/fake-ce/README.md) describes the CE.
 
 Limits: CASA and Security Detection are not part of this demo, and Fake CE is its only
 CE. Audit delivery is best effort, and Envoy does not govern UI-to-MAS. Use synthetic
@@ -156,6 +154,5 @@ data, because native telemetry and audit capture can retain request content.
 - `verification/`: the `verify` drivers.
 - `ui/`: demo interface.
 
-The shared Fake CE profiles are `reference-policy` (NOA with Envoy), `trace-fixture`
-(NOA with SHADi) and `published-content` (Financial); `CE_PROFILE` selects one at startup
-in `demos/shared/fake-ce`, and `OXP_API_URL` is its only OXP setting.
+The shared Fake CE in `demos/shared/fake-ce` has a single behavior and no profile selector;
+`OXP_API_URL` is its only OXP setting.

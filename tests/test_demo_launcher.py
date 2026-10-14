@@ -60,7 +60,6 @@ class DemoLauncherTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         calls = self.calls()
         self.assertTrue(all("noa/compose/compose.envoy.yaml" in c for c in calls))
-        self.assertFalse(any("financial-assistant/" in c for c in calls))
         self.assertTrue(all("/cf/docker-compose.yml" in c and "demos/shared/compose/compose.yaml" in c for c in calls))
 
     def test_noa_envoy_reloads_disk_configuration_before_clients_start(self):
@@ -148,28 +147,28 @@ class DemoLauncherTest(unittest.TestCase):
             self.assertNotEqual(self.run_demo(name, "status", "shadi", "docker").returncode, 0)
         self.assertEqual(self.calls(), [])
 
-    def test_compose_clears_conflicting_host_default_for_mixed_platform_services(self):
-        log = self.log.with_name("platform.log")
-        result = self.run_demo("financial-assistant", "config", "shadi", "docker", DOCKER_DEFAULT_PLATFORM="linux/arm64", PLATFORM_LOG=str(log))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(log.read_text().splitlines(), ["x:"])
+    def test_removed_financial_demo_fails_before_docker(self):
+        for args in (["financial-assistant", "status", "envoy", "docker"], ["name=financial-assistant", "adapter=envoy", "action=status"]):
+            result = self.run_demo(*args, make=args[0].startswith("name="))
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("removed", result.stderr)
+        self.assertEqual(self.calls(), [])
 
-    def test_make_normalizes_public_name_and_selects_envoy(self):
-        result = self.run_demo("name=financial-assistant", "adapter=envoy", "infra=docker", "action=status", make=True)
+    def test_make_selects_envoy_for_noa(self):
+        result = self.run_demo("name=noa", "adapter=envoy", "infra=docker", "action=status", make=True)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertTrue(any("financial-assistant/compose.envoy.yaml" in call and call.endswith("ps --all") for call in self.calls()))
-        self.assertFalse(any("shadi-host/compose.yaml" in call for call in self.calls()))
+        self.assertTrue(any("noa/compose/compose.envoy.yaml" in call and call.endswith("ps --all") for call in self.calls()))
+        self.assertFalse(any("compose.shadi.yaml" in call for call in self.calls()))
 
-    def test_selected_demos_do_not_share_the_mas_state_volume(self):
+    def test_noa_has_its_own_mas_state_volume(self):
         log = self.log.with_name("state.log")
-        for name in ("noa", "financial-assistant"):
-            result = self.run_demo("name=" + name, "adapter=envoy", "action=status", make=True,
-                                   STATE_LOG=str(log), DEMO_STATE_VOLUME="")
-            self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(log.read_text().splitlines(), ["ioc-scale-demo-noa-state", "ioc-scale-demo-financial-state"])
+        result = self.run_demo("name=noa", "adapter=envoy", "action=status", make=True,
+                               STATE_LOG=str(log), DEMO_STATE_VOLUME="")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(log.read_text().splitlines(), ["ioc-scale-demo-noa-state"])
 
     def test_missing_name_and_unsupported_k8s_do_not_touch_docker(self):
-        for args in ([], ["financial-assistant", "up", "shadi", "k8s"]):
+        for args in ([], ["noa", "up", "shadi", "k8s"]):
             with self.subTest(args=args):
                 result = self.run_demo(*args)
                 self.assertNotEqual(result.returncode, 0)
@@ -177,13 +176,13 @@ class DemoLauncherTest(unittest.TestCase):
         self.assertEqual(self.calls(), [])
 
     def test_invalid_adapter_and_action_fail_before_docker(self):
-        for args in (["financial-assistant", "up", "typo", "docker"], ["financial-assistant", "typo", "envoy", "docker"]):
+        for args in (["noa", "up", "typo", "docker"], ["noa", "typo", "envoy", "docker"]):
             with self.subTest(args=args):
                 self.assertNotEqual(self.run_demo(*args).returncode, 0)
         self.assertEqual(self.calls(), [])
 
     def test_logs_are_bounded_and_do_not_require_source_or_token(self):
-        result = self.run_demo("financial-assistant", "logs", "shadi", "docker")
+        result = self.run_demo("noa", "logs", "shadi", "docker")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(any(call.endswith("logs --follow --tail 100") for call in self.calls()))
 
@@ -194,21 +193,21 @@ class DemoLauncherTest(unittest.TestCase):
         self.assertFalse(any(call.startswith("build ") or " up " in call for call in self.calls()))
 
     def test_reuse_images_starts_shared_stack_without_build_credentials(self):
-        result = self.run_demo("name=financial-assistant", "adapter=envoy", "build=false", make=True)
+        result = self.run_demo("name=noa", "adapter=envoy", "build=false", make=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(any(call.startswith("build ") for call in self.calls()))
         self.assertTrue(any("CREATE DATABASE cfn_audit" in call for call in self.calls()))
         self.assertTrue(any("--wait-timeout 180" in call for call in self.calls()))
 
     def test_invalid_compose_prevents_any_start_or_build(self):
-        result = self.run_demo("financial-assistant", "up", "envoy", "docker", DEMO_BUILD="false", CONFIG_EXIT="1")
+        result = self.run_demo("noa", "up", "envoy", "docker", DEMO_BUILD="false", CONFIG_EXIT="1")
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(any(call.startswith("build ") or " up " in call for call in self.calls()))
 
     def test_down_never_deletes_volumes(self):
-        result = self.run_demo("financial-assistant", "down", "shadi", "docker")
+        result = self.run_demo("noa", "down", "shadi", "docker")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertTrue(any(call.endswith("down") for call in self.calls()))
+        self.assertTrue(any(call.endswith("ps --all --services") for call in self.calls()))
         self.assertFalse(any("--volumes" in call or " -v" in call for call in self.calls()))
 
     def test_noa_reuses_images_when_build_is_disabled(self):

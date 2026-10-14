@@ -23,9 +23,6 @@ the deliverable rather than presenter discretion, and a scenario without them is
 
 ## Executable harnesses
 
-- [Financial Assistant](../../demos/docker-compose/financial-assistant/README.md):
-  `ADAPTER=shadi|envoy` selects sender-authorized SLIM hosts or HTTP A2A through
-  Envoy, with the same UI, LLM-backed business logic and real CF/OXP fixture.
 - [NOA MAS](../../demos/docker-compose/noa/README.md): upstream moderator and three
   specialists with the demo UI and native Observe OTLP. The UI calls the MAS directly.
   Envoy governs 16 A2A/MCP/LLM routes emitted by the MAS through one internal outbound
@@ -33,7 +30,7 @@ the deliverable rather than presenter discretion, and a scenario without them is
   [current requirements and evidence](../../demos/docker-compose/noa/README.md).
 
 The default governed A2A paths use direct trusted SHADi hosts and sender authorization;
-Financial's Envoy option uses authenticated HTTP routes. Both share the journal/BFF.
+The NOA Envoy profile uses authenticated HTTP routes. Both share the journal/BFF.
 The native MCP relay is retired. SHADi demo MCP/LLM legs remain ungoverned;
 the NOA Envoy profile covers their configured HTTP routes.
 See the [2026-10-08 live CF/OXP evidence](../../demos/shared/README.md), which is
