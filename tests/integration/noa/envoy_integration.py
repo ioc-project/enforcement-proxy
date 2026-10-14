@@ -20,7 +20,7 @@ import uuid
 ROOT = Path(__file__).resolve().parents[3]
 DEMO = ROOT / "demos/docker-compose/noa"
 AUDIT = os.getenv("DEMO_AUDIT_BASE_URL", "http://127.0.0.1:18082")
-ENVOY = os.getenv("NOA_ENVOY_CONTAINER", "ioc-scale-demo-noa-envoy")
+ENVOY = os.getenv("NOA_ENVOY_CONTAINER", "ioc-scale-demo-noa-enforcement-envoy")
 CFN = os.getenv("NOA_CFN_CONTAINER", "ioc-scale-cfn-svc")
 CE = os.getenv("NOA_CE_CONTAINER", "ioc-scale-demo-noa-fake-ce")
 MAS = os.getenv("NOA_MAS_CONTAINER", "ioc-scale-demo-noa-api")

@@ -21,7 +21,7 @@ services:
   # Demo CE - deterministic policy engine registered with CF
   # Port Mapping: none published (gRPC 18001 and HTTP 18000 stay on the demo network)
   demo-fake-ce:
-    image: ioc-scale-cf-deployment-demo-fake-ce
+    image: ioc-demo-fake-ce:dev
     platform: ${DEMO_PLATFORM}
     container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo}-fake-ce
     environment:
@@ -57,7 +57,7 @@ services:
   # Demo bootstrap - one-shot: binds the workspace to this CFN, ensures the MAS
   # and associates the demo CE with it (the workspace must already exist)
   demo-bootstrap:
-    image: ioc-scale-cf-deployment-demo-bootstrap
+    image: ioc-demo-bootstrap:dev
     platform: ${DEMO_PLATFORM}
     container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo}-bootstrap
     environment:
@@ -82,7 +82,7 @@ services:
   enforcement-postgres:
     image: postgres:17-alpine
     platform: ${DEMO_PLATFORM}
-    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo}-postgres
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo}-enforcement-postgres
     environment:
       POSTGRES_DB: ioc_enforcement_proxy
       POSTGRES_USER: postgres
@@ -104,7 +104,7 @@ services:
   enforcement-mediation-core:
     image: ioc-scaling-enforcement-mediation:dev
     platform: ${DEMO_PLATFORM}
-    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo}-mediation-core
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo}-enforcement-mediation-core
     ports:
       - "18082:8082"
     environment:

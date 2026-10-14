@@ -27,7 +27,7 @@ services:
   enforcement-shadi-verifier:
     image: ioc-enforcement-shadi-verifier:dev
     platform: ${DEMO_PLATFORM}
-    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo}-verifier
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo}-enforcement-shadi-verifier
     environment:
       SHADI_VERIFIER_CONFIG: /credentials/config.json
       SHADI_VERIFIER_TLS_CA_FILE: /credentials/ca.crt

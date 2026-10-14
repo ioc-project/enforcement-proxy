@@ -39,12 +39,12 @@ services:
       demo-bootstrap: {condition: service_completed_successfully}
   sidecar-init:
     container_name: ioc-scale-demo-financial-sidecar-init
-    image: ioc-financial-sidecar:dev
+    image: ioc-enforcement-sidecar:dev
     platform: ${DEMO_PLATFORM}
     volumes: [financial-plugins:/etc/sidecar/plugins]
   traceparent-init:
     container_name: ioc-scale-demo-financial-traceparent-init
-    image: ioc-financial-traceparent:dev
+    image: ioc-enforcement-traceparent:dev
     platform: ${DEMO_PLATFORM}
     volumes: [financial-wasm:/etc/sidecar/wasm]
   envoy:
