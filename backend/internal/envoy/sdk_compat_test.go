@@ -1,0 +1,245 @@
+package envoy
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/mediation"
+	cf "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/cfenforcement"
+)
+
+// Payloads below mirror what agntcy/observe (ioa_observe) writes on the wire:
+//   - A2A: ioa_observe/sdk/instrumentations/a2a.py puts the carrier in
+//     metadata.observe on params, message or the request, whichever has a
+//     metadata field first (_set_metadata).
+//   - MCP: ioa_observe/sdk/instrumentations/mcp.py writes it into params._meta.
+const (
+	sdkTrace  = "68b4514f3f3d21f5ea3615099374b0e5"
+	sdkSpan   = "e8175960cbbe4aa5"
+	sdkParent = "00-" + sdkTrace + "-" + sdkSpan + "-01"
+)
+
+func TestA2AReferenceAcceptsSDKPayloads(t *testing.T) {
+	observe := `{"traceparent":"` + sdkParent + `","baggage":"execution.` + sdkParent + `=sess","session_id":"sess","last_agent_span_id":"1","last_agent_trace_id":"2","last_agent_name":"planner","agent_sequence":2,"fork_id":"fork-1"}`
+	for name, body := range map[string]string{
+		"rest SendMessageRequest (message.metadata)":     `{"message":{"messageId":"m1","role":"ROLE_USER","parts":[{"text":"hi"}],"metadata":{"observe":` + observe + `}}}`,
+		"legacy JSON-RPC message/send (params.metadata)": `{"jsonrpc":"2.0","id":"1","method":"message/send","params":{"message":{"messageId":"m1","role":"user","parts":[{"kind":"text","text":"hi"}]},"metadata":{"observe":` + observe + `}}}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := a2aActivity([]byte(body), false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := observeActivity{TraceID: sdkTrace, SpanID: sdkSpan, MessageID: "m1", ForkID: "fork-1"}
+			if got != want {
+				t.Fatalf("got %+v want %+v", got, want)
+			}
+		})
+	}
+}
+
+func TestA2AActivityCorrelationIDsAreOptionalAndValidated(t *testing.T) {
+	body := func(message, observe string) []byte {
+		return []byte(`{"message":{` + message + `"metadata":{"observe":{"traceparent":"` + sdkParent + `"` + observe + `}}}}`)
+	}
+	got, err := a2aActivity(body("", ""), false)
+	if err != nil || got.MessageID != "" || got.ForkID != "" || got.extra() != nil {
+		t.Fatalf("absent IDs: %+v %v", got, err)
+	}
+	got, err = a2aActivity(body(`"messageId":"",`, `,"fork_id":null`), false)
+	if err != nil || got.MessageID != "" || got.ForkID != "" {
+		t.Fatalf("empty/null IDs: %+v %v", got, err)
+	}
+	for name, b := range map[string][]byte{
+		"non-string message id": body(`"messageId":7,`, ""),
+		"control in message id": body(`"messageId":"a\nb",`, ""),
+		"oversized fork id":     body("", `,"fork_id":"`+strings.Repeat("x", cf.MaxCorrelationIDLen+1)+`"`),
+		"non-string fork id":    body("", `,"fork_id":{}`),
+	} {
+		if _, err := a2aActivity(b, false); err == nil {
+			t.Fatalf("%s accepted", name)
+		}
+	}
+}
+
+func TestA2AActivityAcceptsUnsampledContext(t *testing.T) {
+	got, err := a2aActivity([]byte(`{"message":{"metadata":{"observe":{"traceparent":"00-`+sdkTrace+`-`+sdkSpan+`-00"}}}}`), false)
+	if err != nil || got.TraceID != sdkTrace || got.SpanID != sdkSpan {
+		t.Fatalf("got %+v %v", got, err)
+	}
+}
+
+func TestA2AReferenceRejectsConflictingCarriers(t *testing.T) {
+	other := "00-" + sdkTrace + "-1111111111111111-01"
+	carrier := func(p string) string { return `{"observe":{"traceparent":"` + p + `"}}` }
+	body := func(message, params string) []byte {
+		return []byte(`{"message":{"metadata":` + carrier(message) + `},"params":{"metadata":` + carrier(params) + `}}`)
+	}
+	if _, err := a2aActivity(body(sdkParent, other), false); err == nil {
+		t.Fatal("conflicting carriers accepted")
+	}
+	if got, err := a2aActivity(body(sdkParent, sdkParent), false); err != nil || got.SpanID != sdkSpan {
+		t.Fatalf("identical carriers rejected: %v", err)
+	}
+	if _, err := a2aActivity(body(sdkParent, "bad"), false); err == nil {
+		t.Fatal("invalid second carrier ignored")
+	}
+}
+
+// LLM requests (OpenAI-style chat completions) have no body carrier: the Observe
+// SDK derives llm.* events from the LLM client span, so the only context the
+// proxy can see is the HTTP traceparent. Routes use activity_context "http",
+// which must take that header as is and never manufacture one.
+func llmRoutes() RouteTable {
+	routes := routeConfig()
+	routes.Routes[0].Path = "/llm/moderator/v1/chat/completions"
+	routes.Routes[0].Protocol = "llm"
+	routes.Routes[0].ActivityContext = "http"
+	return routes
+}
+
+const llmChatBody = `{"model":"azure/gpt-4o","messages":[{"role":"user","content":"hi"}]}`
+
+func TestLLMRouteUsesHTTPTraceparentWithoutRewriting(t *testing.T) {
+	client := captureCF{requests: make(chan cf.Request, 1)}
+	cb := callbacks{result: make(chan int, 1)}
+	f := NewHTTPFilter(Config{Routes: llmRoutes(), Mediation: mediation.Service{CF: client, Store: &store{}}, MaxBodyBytes: 65536}, cb)
+	defer f.OnDestroy()
+	h := headers{":path": "/llm/moderator/v1/chat/completions", "traceparent": sdkParent, "content-type": "application/json"}
+	f.DecodeHeaders(h, false)
+	f.DecodeData([]byte(llmChatBody), true)
+	if status := <-cb.result; status != 0 {
+		t.Fatalf("status %d", status)
+	}
+	if r := <-client.requests; r.TraceID != sdkTrace || r.SpanID != sdkSpan {
+		t.Fatalf("wrong reference: %+v", r)
+	}
+	if h["traceparent"] != sdkParent {
+		t.Fatal("HTTP carrier rewritten")
+	}
+}
+
+func TestLLMRouteRequiresHTTPActivityContext(t *testing.T) {
+	spec := func(mode string) string {
+		return `mediation: {outbound: {routes: [{path: /llm/v1/chat/completions, mas_id: mas, source_agent_id: source, destination_agent_id: llm, protocol: llm, item_kind: tool_call, operating_model: hosted, upstream_cluster: upstream, allow_insecure_local: true` + mode + `}]}}`
+	}
+	// a2a_observe and mcp_observe are already rejected by their own protocol checks.
+	_, err := ReadRouteTable(writeSidecarSpec(t, spec("")), "outbound")
+	if err == nil || !strings.Contains(err.Error(), "llm routes require activity_context http") {
+		t.Fatalf("llm route accepted or rejected for another reason: %v", err)
+	}
+	if _, err := ReadRouteTable(writeSidecarSpec(t, spec(", activity_context: http")), "outbound"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestLLMRouteWithoutTraceparentIsRejected(t *testing.T) {
+	for name, tp := range map[string]string{"missing": "", "invalid": "not-a-traceparent"} {
+		t.Run(name, func(t *testing.T) {
+			client := captureCF{requests: make(chan cf.Request, 1)}
+			cb := callbacks{result: make(chan int, 1)}
+			f := NewHTTPFilter(Config{Routes: llmRoutes(), Mediation: mediation.Service{CF: client, Store: &store{}, FailurePosture: mediation.FailOpen}, MaxBodyBytes: 65536}, cb)
+			defer f.OnDestroy()
+			h := headers{":path": "/llm/moderator/v1/chat/completions"}
+			if tp != "" {
+				h["traceparent"] = tp
+			}
+			f.DecodeHeaders(h, false)
+			f.DecodeData([]byte(llmChatBody), true)
+			if <-cb.result != 403 || len(client.requests) != 0 {
+				t.Fatal("LLM call without a valid trace context was admitted")
+			}
+			if h["traceparent"] != tp {
+				t.Fatal("trace context manufactured")
+			}
+		})
+	}
+}
+
+func TestMCPReferenceAcceptsSDKPayloads(t *testing.T) {
+	meta := `{"traceparent":"` + sdkParent + `","baggage":"k=v","session.id":"sess","source_agent":"planner","target_agent":"mcp://math-server","agent_sequence":2,"fork_id":"fork-1"}`
+	for name, tc := range map[string]struct {
+		body string
+		want observeActivity
+	}{
+		"tools/call numeric id": {`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"add","arguments":{"a":1},"_meta":` + meta + `}}`, observeActivity{sdkTrace, sdkSpan, "1", "fork-1"}},
+		"tools/list string id":  {`{"jsonrpc":"2.0","id":"req-1","method":"tools/list","params":{"_meta":` + meta + `}}`, observeActivity{sdkTrace, sdkSpan, "req-1", "fork-1"}},
+		"unsampled flags":       {`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"add","_meta":{"traceparent":"00-` + sdkTrace + `-` + sdkSpan + `-00"}}}`, observeActivity{sdkTrace, sdkSpan, "2", ""}},
+		"notification no id":    {`{"jsonrpc":"2.0","method":"notifications/initialized","params":{"_meta":{"traceparent":"` + sdkParent + `"}}}`, observeActivity{sdkTrace, sdkSpan, "", ""}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := mcpActivity([]byte(tc.body), false, "", "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != tc.want {
+				t.Fatalf("got %+v want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestMCPActivityControlKeepsHTTPReferenceAndRequestID(t *testing.T) {
+	got, err := mcpActivity([]byte(`{"jsonrpc":"2.0","id":9,"method":"tools/list","params":{}}`), false, sdkTrace, sdkSpan)
+	if err != nil || got != (observeActivity{sdkTrace, sdkSpan, "9", ""}) {
+		t.Fatalf("got %+v %v", got, err)
+	}
+	for _, body := range []string{
+		`{"jsonrpc":"2.0","id":{},"method":"tools/list"}`,
+		`{"jsonrpc":"2.0","id":true,"method":"tools/list"}`,
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"_meta":{"traceparent":"` + sdkParent + `","fork_id":7}}}`,
+	} {
+		if _, err := mcpActivity([]byte(body), false, sdkTrace, sdkSpan); err == nil {
+			t.Fatalf("accepted %s", body)
+		}
+	}
+}
+
+func TestObserveCorrelationReachesCFAsRegisteredExtra(t *testing.T) {
+	observe := `{"traceparent":"` + sdkParent + `","fork_id":"fork-1"}`
+	for name, tc := range map[string]struct {
+		route func() RouteTable
+		body  string
+		want  map[string]string
+	}{
+		"a2a": {a2aContextRoutes2, `{"message":{"messageId":"m1","metadata":{"observe":` + observe + `}}}`, map[string]string{cf.KeyObserveMessageID: "m1", cf.KeyObserveForkID: "fork-1"}},
+		"mcp": {mcpRoutes, `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"_meta":{"traceparent":"` + sdkParent + `"}}}`, map[string]string{cf.KeyObserveMessageID: "4"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			client := captureCF{requests: make(chan cf.Request, 1)}
+			cb := callbacks{result: make(chan int, 1)}
+			f := NewHTTPFilter(Config{Routes: tc.route(), Mediation: mediation.Service{CF: client, Store: &store{}}, MaxBodyBytes: 65536}, cb)
+			defer f.OnDestroy()
+			f.DecodeHeaders(headers{":path": "/v1/chat", "traceparent": "00-0123456789abcdef0123456789abcdef-2222222222222222-01"}, false)
+			f.DecodeData([]byte(tc.body), true)
+			if status := <-cb.result; status != 0 {
+				t.Fatalf("status %d", status)
+			}
+			r := <-client.requests
+			for key, value := range tc.want {
+				if r.Extra[key] != value {
+					t.Fatalf("extra %s = %q want %q (%v)", key, r.Extra[key], value, r.Extra)
+				}
+			}
+			for key := range r.Extra {
+				if strings.HasPrefix(key, "ioc.observe.") && tc.want[key] == "" {
+					t.Fatalf("unexpected key %s", key)
+				}
+			}
+		})
+	}
+}
+
+func a2aContextRoutes2() RouteTable {
+	routes := routeConfig()
+	routes.Routes[0].Protocol = "a2a"
+	routes.Routes[0].ActivityContext = "a2a_observe"
+	return routes
+}
+
+func mcpRoutes() RouteTable {
+	routes := routeConfig()
+	routes.Routes[0].Protocol = "mcp"
+	routes.Routes[0].ActivityContext = "mcp_observe"
+	return routes
+}
