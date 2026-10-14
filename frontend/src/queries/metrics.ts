@@ -12,7 +12,7 @@ export function useMetrics(window: MetricsWindow) {
       normalizeMetrics((await metricsService.get({ window })).data),
     retry: POLLING_RETRY_COUNT,
     retryDelay: 500,
-    refetchInterval: pollingInterval(15_000),
+    refetchInterval: pollingInterval(5_000),
     refetchOnWindowFocus: false,
   });
   return {

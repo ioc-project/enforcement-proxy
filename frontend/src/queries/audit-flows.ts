@@ -29,7 +29,7 @@ export function useAuditFlows(
       };
     },
     retry,
-    refetchInterval: pollingInterval(10_000),
+    refetchInterval: pollingInterval(1_000),
     refetchOnWindowFocus: false,
   });
 }

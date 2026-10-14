@@ -38,7 +38,7 @@ export function useAuditRecords(query: AuditQuery, poll = true) {
     },
     retry: POLLING_RETRY_COUNT,
     retryDelay: 500,
-    refetchInterval: poll ? pollingInterval(10_000) : false,
+    refetchInterval: poll ? pollingInterval(1_000) : false,
     refetchOnWindowFocus: false,
     placeholderData: (previous) => previous,
   });
