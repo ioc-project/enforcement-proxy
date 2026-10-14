@@ -41,7 +41,6 @@ class DemoLauncherTest(unittest.TestCase):
         self.env = os.environ | {
             "PATH": f"{tools}:{os.environ['PATH']}",
             "DEMO_CFN_DEPLOYMENT_ROOT": str(deployment),
-            "DEMO_CFN_SOURCE_ROOT": str(fixture / "missing-source"),
             "DEMO_ENV_FILE": str(config),
             "DEMO_DOCKER_LOG": str(self.log),
             "GITHUB_TOKEN": "",
