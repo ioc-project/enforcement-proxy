@@ -26,9 +26,7 @@ flowchart LR
 ```
 
 This is the enforcement/evidence flow. No current proxy component emits content or traces into
-CF ingestion. Consequently content-aware decisions need an agreed input path; they are not proved
-by the diagram. [Proposed ADR 0033](decisions/0033-content-availability-and-item-identity-before-enforcement.md)
-records the alternatives and their required ordering. [Accepted ADR 0036](decisions/0036-cfn-enforcement-contract-v1.md)
+CF ingestion. [Accepted ADR 0036](decisions/0036-cfn-enforcement-contract-v1.md)
 selects the activity trace/span reference, published by CFN on 2026-10-02 and consumed by the proxy.
 
 ## Two outbound contracts
@@ -54,9 +52,6 @@ Trace identity and Envoy `traceparent` propagation exist without full trace expo
    reply/error observation. Both enqueue evidence asynchronously; journal delivery does not gate
    enforcement and may be lost. See [request log](specs/request-log.md).
 
-For content-aware enforcement, application instrumentation must publish the activity evidence to
-OXP before the CE decides. The proxy passes its reference; CF/CE own evidence resolution.
-Waiting for an event emitted only after step 4 is circular. ADR 0036 owns this ordering.
 Whole-message framing does not make SLIM free: receive/decrypt, allocation, serialization, queueing,
 CF evaluation and transport all contribute to latency. The current 2s CF timeout is a configurable
 development default, not an agreed p95/p99 objective.
@@ -102,7 +97,7 @@ rather than infer capabilities from the flavor count.
 
 White-box applications supply instrumentation; black-box deployments do not require that
 instrumentation. The [local OXP demos](../demos/shared/README.md) now demonstrate bounded
-white-box publication: the SRE caller and Financial adapter use the OTel SDK to export proposed
+white-box publication: the Financial adapter and restored NOA SHADi fixture use the OTel SDK to export proposed
 ingress activity before interception, and Fake CE retrieves it from OXP during CFN evaluation.
 AgentBridge backend-owned black-box publication and full activity trace export remain unimplemented;
 these demos do not compare both trace-production paths or prove that arbitrary third-party agents
@@ -130,7 +125,7 @@ activity and active send span remain distinct. Demo-owned OXP publication preced
 authorization; reusable enforcement does not publish content or query OXP.
 
 Financial workers use SHADi's network-blocked sandbox with host-owned credentials.
-SRE and NOA retain narrower, explicit demo boundaries. LLM and MCP operations are
+NOA retains narrower, explicit demo boundaries. LLM and MCP operations are
 functional but ungoverned here; native MCP relay enforcement is retired from this
 flavor. This is not a universal non-bypassability or production MLS claim.
 
@@ -139,14 +134,21 @@ The [NOA demo](../demos/docker-compose/noa/README.md) builds one upstream
 Its UI calls the MAS directly. A centralized internal mTLS listener on `8444`
 selects `mediation.outbound` for six A2A, six MCP and four LLM routes emitted by
 the MAS. There is no Envoy ingress listener or published MAS API port in this profile.
-Native AGNTCY Observe exports to the OXP Collector; CASA owns lifecycle mapping.
-The deterministic trace-armed Fake CE uses real CF without OXP/content lookup.
+Native AGNTCY Observe exports to the OXP Collector; the demo CE receives normalized events.
+The preserved deterministic trace-armed Fake CE uses real CF without OXP/content lookup.
+The consolidated [Fake CE](../demos/shared/fake-ce/README.md) implements the current
+CF-owned RPC, registration/heartbeat, bounded native callbacks and Cognition Store
+read/write. Its separate reference-policy profile evaluates configured MAS and
+literal source/destination rules; content resolution is the next stage, per
+Rafael's 2026-10-13 direction. It does not infer native session IDs from trace IDs
+or claim complete semantic context. The NOA Envoy overlay selects this service directly,
+and bootstrap associates its unique address with the MAS.
 The latest 2026-10-12 native flow passed with 230 Observe spans; 48 controlled
 ALLOW/BLOCK/CF-outage cases passed across the 16 routes, with independent
 destination evidence and zero journal loss/failure/pending delivery.
 Those runs preceded the `ioc-mediation-core` service/image rename in `427e799`.
 The renamed image has build/unit/configuration validation; live redeployment
-remains unqualified. Content evaluation remains pending. Envoy and the UI publish no OXP evidence.
+remains unqualified. Envoy and the UI publish no OXP evidence.
 See [current coverage and qualification](../demos/docker-compose/noa/README.md).
 
 See [sender contract](specs/shadi-verifier.md) and

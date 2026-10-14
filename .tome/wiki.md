@@ -49,7 +49,7 @@ External claims need versioned source/runtime evidence before publication as ver
 ## Publication Rules
 
 Preserve code/contract/evidence distinctions, scope boundaries and loss guarantees. A header
-propagation plugin is not a tracing pipeline. A metadata policy is not content-aware authorization.
+propagation plugin is not a tracing pipeline.
 An audit assertion is not independent upstream proof. A supported design is not a deployed adapter.
 Do not convert absent source files (including historical slide-deck references) into authorities.
 

@@ -113,7 +113,7 @@ fields 4–6 are withdrawn. GetInfo is not a prerequisite for extracting OTel ID
 
 - Require nonzero lowercase hex IDs: 32 characters for `trace_id`, 16 for `span_id`.
   Legacy arbitrary trace strings belong to a separate metadata-only profile.
-- Application/Observe instrumentation owns the activity span and pre-decision evidence publication.
+- Application/Observe instrumentation owns the activity span.
   MCP uses `params._meta.traceparent`; A2A uses `metadata.observe.traceparent`.
   Verify carriers against pinned protocol/SDK versions.
 - Keep activity context separate from HTTP/SLIM transport and proxy mediation spans.
@@ -282,7 +282,7 @@ an agreement about CF/CE latency.
 
 | Topic | Owner/dependency | Effect |
 |---|---|---|
-| Exact activity correlation and pre-decision OXP evidence | Application/Observe, proxy, CF, OXP and CASA; ADR 0036 | Gates content-aware enforcement; reference-only payload does not establish evidence readiness |
+| Exact activity correlation | Application/Observe, proxy, CF, OXP and CASA; ADR 0036 | Reference-only payload does not establish evidence readiness |
 | Workspace/MAS identity semantics | Portfolio and CF; `-2ex` | Requires agreement before multi-tenant claims |
 | Decision deadline | CF aggregate latency; `-2my.6`, `-bpj` | Current 2s is a development default, not an SLO |
 | Reasons and deciding-CE identity | CF response extension | Audit retains optional fields but cannot invent values |

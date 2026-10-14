@@ -45,8 +45,7 @@ contract remains proposed in ADR 0033; see the [ADR index](docs/decisions/README
 ADR 0041 changes only AgentBridge to sender authorization and removes native-MCP
 coverage from that flavor. Envoy's release and qualification requirements remain intact.
 
-A metadata-based integration demo is possible with the published API. Content-aware enforcement
-still needs agreement on how CF receives and identifies the exact held item before deciding.
+A metadata-based integration demo is possible with the published API.
 
 ## Development
 

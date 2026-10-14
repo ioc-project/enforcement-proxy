@@ -42,7 +42,7 @@ and Rafael owns the corresponding API/audit fields. Review changes across these 
 Corentin supplies versioned allow/block and CF-failure evidence, explicit denial semantics and
 independent upstream-invocation checks. Jean and Rafael review the shared-core and contract/evidence
 parts respectively. Implementation ownership includes release qualification; a compiling adapter
-alone does not establish interoperability, security or content-aware enforcement.
+alone does not establish interoperability or security.
 
 ## Advisors
 
