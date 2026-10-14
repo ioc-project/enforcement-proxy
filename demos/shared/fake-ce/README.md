@@ -36,7 +36,7 @@ environment variables.
 Common settings: `CFN_URL`, `ADVERTISED_GRPC_ADDRESS`, `GRPC_LISTEN_ADDRESS`, `CE_NAME`,
 `CE_VERSION`, `CE_POLICY_FILE`, `CE_MAS_FILE`, `CE_EVENT_SERVICE`, `HTTP_LISTEN_ADDRESS`.
 `CE_CONTEXT_WAIT` bounds the wait for session context (default `1s`, at most `25s`); keep it
-below `CF_ENFORCEMENT_TIMEOUT`. Heartbeat runs once per second. HTTP and gRPC default to 18000
+below `CF_ENFORCEMENT_TIMEOUT`. Registration and heartbeat run once per second and only while CFN answers `/api/internal/diagnostics/health`; a starting or restarting CFN logs one "waiting for CFN" line and one "CFN reachable again" line instead of an error per second. HTTP and gRPC default to 18000
 and 18001. The services use the existing trusted local demo network.
 
 Identity rules require unique IDs, ALLOW/DENY effects, a reason and at least one literal

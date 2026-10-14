@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net"
@@ -92,15 +93,28 @@ func run() error {
 		ticker := time.NewTicker(time.Second)
 		defer ticker.Stop()
 		id := ""
+		waiting := false
 		for {
 			var err error
-			if id == "" {
+			healthy := l.healthy(ctx)
+			switch {
+			case !healthy:
+				err = errors.New("CFN is not healthy yet")
+				if !waiting && ctx.Err() == nil {
+					log.Printf("waiting for CFN at %s before registering or sending heartbeats", l.base)
+				}
+				waiting = true
+			case id == "":
 				id, err = l.register(ctx)
-			} else {
+			default:
 				err = l.heartbeat(ctx, id)
 			}
+			if healthy && waiting {
+				log.Printf("CFN reachable again")
+				waiting = false
+			}
 			ready.Store(err == nil)
-			if err != nil && ctx.Err() == nil {
+			if err != nil && healthy && ctx.Err() == nil {
 				log.Printf("CE lifecycle unavailable: %v", err)
 			}
 			select {

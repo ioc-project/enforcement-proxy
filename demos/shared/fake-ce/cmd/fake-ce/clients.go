@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"time"
 
 	cev1 "github.com/cisco-eti/ioc-scale-cfn-svc/pkg/api/ce/v1"
 )
@@ -88,6 +89,23 @@ func (s *storeClient) write(ctx context.Context, r *cev1.EvaluateRequest, out *c
 type lifecycle struct {
 	base, address, name, version string
 	client                       *http.Client
+}
+
+// healthy reports whether CFN answers its own health endpoint. The lifecycle loop holds register and
+// heartbeat until it does, so a CFN that is starting or restarting is one message, not an error per second.
+func (l *lifecycle) healthy(ctx context.Context) bool {
+	ctx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, l.base+"/api/internal/diagnostics/health", nil)
+	if err != nil {
+		return false
+	}
+	resp, err := l.client.Do(req)
+	if err != nil {
+		return false
+	}
+	defer resp.Body.Close()
+	return resp.StatusCode == http.StatusOK
 }
 
 func (l *lifecycle) register(ctx context.Context) (string, error) {

@@ -245,3 +245,26 @@ func TestContentRulesDoNotChangeReferenceDecision(t *testing.T) {
 		}
 	}
 }
+
+func TestLifecycleHealthFollowsCFNHealthEndpoint(t *testing.T) {
+	status := http.StatusServiceUnavailable
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/internal/diagnostics/health" {
+			t.Errorf("unexpected path %s", r.URL.Path)
+		}
+		w.WriteHeader(status)
+	}))
+	defer server.Close()
+	l := lifecycle{base: server.URL, client: server.Client()}
+	if l.healthy(context.Background()) {
+		t.Fatal("an unhealthy CFN was reported healthy")
+	}
+	status = http.StatusOK
+	if !l.healthy(context.Background()) {
+		t.Fatal("a healthy CFN was reported unhealthy")
+	}
+	server.Close()
+	if l.healthy(context.Background()) {
+		t.Fatal("an unreachable CFN was reported healthy")
+	}
+}

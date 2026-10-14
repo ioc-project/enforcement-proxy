@@ -40,6 +40,7 @@ services:
     platform: !reset null
     environment:
       CE_NAME: noa-demo-ce
+      CE_CONTEXT_WAIT: ${CE_CONTEXT_WAIT:-1s}
       CE_VERSION: reference-v1
       CFN_URL: http://ioc-scale-cfn-svc:9002
       ADVERTISED_GRPC_ADDRESS: fake-ce:18001
