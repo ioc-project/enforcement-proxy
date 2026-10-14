@@ -1,19 +1,30 @@
 import { useState, type FormEvent } from "react";
 import { JourneyAnswer } from "./JourneyAnswer";
 import {
-  ArrowRight, ArrowUpRight, Check, ChevronDown, Compass, Globe2,
-  LoaderCircle, MapPin, Plus, Route as RouteIcon, Sparkles, Terminal, Waypoints,
+  ArrowRight, ArrowLeftRight, Check, ChevronDown, Clock3, Compass, Globe2,
+  LoaderCircle, MapPin, Plus, Route as RouteIcon, Sparkles, Terminal, TrainFront, Waypoints,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
-import { Separator } from "@/components/ui/separator";
 import { askNOA, type Result } from "./api";
 
-const initialQuestion =
-  "Plan a one-day trip to Celestia. Include morning train departures, travel times and fares. Ask the schedule, itinerary and concierge specialists for their findings.";
+const cities = ["Celestia", "Luminos", "Verdantia"];
+const intentions = ["Full itinerary", "Compare routes", "Train schedules"] as const;
+type Intention = typeof intentions[number];
+type Trip = { from: string; to: string; departure: string; intention: Intention; notes: string };
+const initialTrip: Trip = { from: "Celestia", to: "Luminos", departure: "Morning", intention: "Full itinerary", notes: "" };
+
+function tripQuestion(trip: Trip) {
+  const goal = trip.intention === "Compare routes"
+    ? "Compare available routes, travel times, changes and fares."
+    : trip.intention === "Train schedules"
+      ? "Find train departures and arrival times using the schedule specialist."
+      : "Plan a one-day trip with an ordered itinerary, train departures, travel times and fares. Ask the schedule, itinerary and concierge specialists for their findings.";
+  return `${goal} Travel from ${trip.from} to ${trip.to}. Preferred departure: ${trip.departure}. Use the available travel documents; clearly state when information is unavailable. Present the answer in readable Markdown with headings for route, schedule and fares where relevant.${trip.notes.trim() ? ` Additional preferences: ${trip.notes.trim()}` : ""}`;
+}
 
 function JourneySketch() {
   return (
@@ -33,19 +44,30 @@ function JourneySketch() {
 }
 
 export default function App() {
-  const [question, setQuestion] = useState(initialQuestion);
+  const [trip, setTrip] = useState<Trip>(initialTrip);
+  const [submittedTrip, setSubmittedTrip] = useState<Trip | null>(null);
+  const validRoute = trip.from !== trip.to;
+  function updateTrip(patch: Partial<Trip>) { setTrip(current => ({ ...current, ...patch })); }
+  function newTrip() {
+    setTrip(initialTrip);
+    setThread(`noa-${crypto.randomUUID()}`);
+    setResult(null);
+    setSubmittedTrip(null);
+    setError("");
+  }
   const [thread, setThread] = useState(() => `noa-${crypto.randomUUID()}`);
   const [pending, setPending] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
   const [error, setError] = useState("");
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (pending || !question.trim()) return;
+    if (pending || !validRoute) return;
+    setSubmittedTrip({ ...trip });
     setPending(true);
     setError("");
     setResult(null);
     try {
-      setResult(await askNOA({ question, thread_id: thread }));
+      setResult(await askNOA({ question: tripQuestion(trip), thread_id: thread }));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Request unavailable");
     } finally {
@@ -67,9 +89,9 @@ export default function App() {
         <section className="hero">
           <div>
             <p className="eyebrow"><Globe2 size={14} /> MULTI-AGENT TRIP PLANNER</p>
-            <h1>A little further.<br /><em>A little more intentional.</em></h1>
+            <h1>Your next stop.<br /><em>A little closer.</em></h1>
             <p className="hero-description">
-              Let NOA find your next adventure.<br />
+              Three cities. A journey made for you.<br />
               A moderator and three specialists bring schedules, routes and fares together.
             </p>
           </div>
@@ -90,74 +112,95 @@ export default function App() {
             <div className="planner-grid">
               <section className="panel compose-panel">
                 <div className="panel-heading">
-                  <span className="section-number">01</span><h2>The brief</h2>
+                  <span className="section-number">01</span><h2>Your trip</h2>
                   <Sparkles size={18} className="muted-icon" />
                 </div>
-                <form onSubmit={submit}>
-                  <label className="field-label" htmlFor="question">Where shall we go?</label>
-                  <Textarea id="question" value={question} onChange={(e) => setQuestion(e.target.value)}
-                    maxLength={8000} required className="trip-input" disabled={pending} />
-                  <div className="suggestions">
-                    <span>Try a little inspiration</span>
-                    <Button type="button" variant="outline" size="sm" disabled={pending}
-                      onClick={() => setQuestion("Ask the schedule specialist for morning train departures from Celestia. Use its schedule documents.")}>
-                      Train schedules <ArrowUpRight size={12} />
-                    </Button>
+                <form id="trip-planner" onSubmit={submit}>
+                  <p className="planner-intro">Where would you like to go?</p>
+                  <div className="trip-route-fields">
+                    <div className="trip-field">
+                      <label className="field-label" htmlFor="origin"><MapPin size={13} /> From</label>
+                      <select id="origin" value={trip.from} disabled={pending} onChange={e => updateTrip({ from: e.target.value })}>
+                        {cities.map(city => <option key={city}>{city}</option>)}
+                      </select>
+                    </div>
+                    <Button type="button" variant="outline" size="icon" className="swap-cities" aria-label="Swap origin and destination"
+                      disabled={pending} onClick={() => updateTrip({ from: trip.to, to: trip.from })}><ArrowLeftRight size={15} /></Button>
+                    <div className="trip-field">
+                      <label className="field-label" htmlFor="destination"><MapPin size={13} /> To</label>
+                      <select id="destination" value={trip.to} disabled={pending} onChange={e => updateTrip({ to: e.target.value })}>
+                        {cities.map(city => <option key={city}>{city}</option>)}
+                      </select>
+                    </div>
                   </div>
-                  <Separator className="form-divider" />
-                  <div className="label-row"><span className="field-label">Explore with the specialists</span></div>
-                  <div className="prompt-examples">
-                    <Button type="button" variant="outline" size="sm" disabled={pending}
-                      onClick={() => setQuestion(initialQuestion)}>Plan a trip</Button>
-                    <Button type="button" variant="outline" size="sm" disabled={pending}
-                      onClick={() => setQuestion("Ask the itinerary and concierge specialists to compare routes, travel times and train fares between Celestia and Luminos.")}>
-                      Routes & fares
-                    </Button>
+                  {!validRoute && <p className="route-validation" role="status">Choose two different cities to plan your journey.</p>}
+                  <div className="trip-field departure-field">
+                    <label className="field-label" htmlFor="departure"><Clock3 size={13} /> Preferred departure</label>
+                    <select id="departure" value={trip.departure} disabled={pending} onChange={e => updateTrip({ departure: e.target.value })}>
+                      {["Morning", "Afternoon", "Evening", "Any time"].map(time => <option key={time}>{time}</option>)}
+                    </select>
                   </div>
-                  <details className="conversation-settings">
-                    <summary>Request settings <ChevronDown size={13} /></summary>
+                  <fieldset className="trip-intentions" disabled={pending}>
+                    <legend className="field-label">What would help you most?</legend>
+                    <div className="intention-options">
+                      {intentions.map(intention => <Button key={intention} type="button" variant="outline" size="sm"
+                        aria-pressed={trip.intention === intention} onClick={() => updateTrip({ intention })}>
+                        {intention === "Train schedules" ? <TrainFront size={14} /> : intention === "Compare routes" ? <RouteIcon size={14} /> : <Compass size={14} />}
+                        {intention}
+                      </Button>)}
+                    </div>
+                  </fieldset>
+                  <label className="field-label" htmlFor="question">Anything else? <span className="optional-label">Optional</span></label>
+                  <Textarea id="question" value={trip.notes} onChange={e => updateTrip({ notes: e.target.value })}
+                    maxLength={7000} className="trip-input trip-notes" disabled={pending}
+                    placeholder="A slower pace, fewer changes, or something you’d love to see…" />
+                  <Button type="submit" size="lg" className="send-button" disabled={pending || !validRoute}>
+                    {pending ? <><LoaderCircle className="spin" /> Planning your journey…</>
+                      : <>Plan my trip <ArrowRight size={18} /></>}
+                  </Button>
+                  <p className="request-note">Schedules, routes and fares from the NOA travel documents.</p>
+                  <details className="conversation-settings trip-advanced">
+                    <summary>Advanced <ChevronDown size={13} /></summary>
                     <label htmlFor="thread" className="field-label">Request ID</label>
                     <div className="thread-row">
-                      <Input id="thread" value={thread} onChange={(e) => setThread(e.target.value)}
-                        maxLength={128} required disabled={pending} />
-                      <Button type="button" variant="outline" size="icon" aria-label="New request"
-                        disabled={pending} onClick={() => { setThread(`noa-${crypto.randomUUID()}`); setResult(null); setError(""); }}>
-                        <Plus />
-                      </Button>
+                      <Input id="thread" value={thread} onChange={e => setThread(e.target.value)} maxLength={128} required disabled={pending} />
+                      <Button type="button" variant="outline" size="icon" aria-label="New request" disabled={pending}
+                        onClick={() => { setThread(`noa-${crypto.randomUUID()}`); setResult(null); setSubmittedTrip(null); setError(""); }}><Plus /></Button>
                     </div>
                   </details>
-                  <Button type="submit" size="lg" className="send-button" disabled={pending || !question.trim()}>
-                    {pending ? <><LoaderCircle className="spin" /> Planning your journey…</>
-                      : <>Send to planner <ArrowRight size={18} /></>}
-                  </Button>
-                  <p className="request-note">The moderator delegates to specialists and combines their findings into your journey.</p>
                 </form>
               </section>
               <section className="panel response-panel" aria-live="polite" aria-busy={pending}>
                 <div className="panel-heading">
-                  <span className="section-number">02</span><h2>The journey</h2>
-                  <Badge variant="outline">{pending ? "In progress" : result ? "NOA response" : "Ready when you are"}</Badge>
+                  <span className="section-number">02</span><h2>Your itinerary</h2>
+                  <Badge variant="outline">{pending ? "Planning" : error ? "Try again" : result ? "Your travel plan" : "Ready when you are"}</Badge>
                 </div>
+                {submittedTrip && <div className="journey-route-summary">
+                  <div className="journey-route-cities"><span>{submittedTrip.from}</span><ArrowRight size={18} /><span>{submittedTrip.to}</span></div>
+                  <span className="journey-route-time"><Clock3 size={12} /> {submittedTrip.departure} · {submittedTrip.intention}</span>
+                </div>}
                 {result ? <>
-                  <div className="answer-status"><Check size={15} /><span>NOA moderator response</span></div>
+                  <div className="answer-status"><Check size={15} /><span>Prepared from NOA’s travel documents</span></div>
                   <JourneyAnswer key={result.final_answer} raw={result.final_answer} />
                 </> : error || pending ? (
                   <div className="response-content">
                     <div className="response-icon">{pending ? <LoaderCircle className="spin" /> : <RouteIcon />}</div>
-                    <h3>{pending ? "Finding your way…" : "The journey paused"}</h3>
-                    <p role={error ? "alert" : undefined}>{pending ? "The moderator and specialists are gathering schedules, routes and fares." : error}</p>
+                    <h3>{pending ? "Planning the details…" : "We couldn’t finish this journey"}</h3>
+                    <p role={error ? "alert" : undefined}>{pending ? "NOA is checking schedules, comparing routes and looking up fares. This can take a little time." : error}</p>
+                    {pending ? <div className="planning-placeholder" aria-hidden="true"><span /><span /><span /></div>
+                      : <Button type="submit" form="trip-planner" variant="outline" disabled={!validRoute}>Try again <ArrowRight size={14} /></Button>}
                   </div>
                 ) : (
                   <div className="empty-journey">
                     <span className="empty-icon"><RouteIcon size={36} strokeWidth={1.2} /></span>
-                    <h3>Good journeys start<br />with a little curiosity.</h3>
-                    <p>Tell the planner what you have in mind.<br />Your itinerary will appear right here.</p>
-                    <span className="empty-detail">YOUR NEXT CHAPTER, COMING INTO VIEW</span>
+                    <h3>A route worth<br />looking forward to.</h3>
+                    <p>Choose your cities and a preferred departure.<br />We’ll bring the journey together here.</p>
+                    <span className="empty-detail">CELESTIA · LUMINOS · VERDANTIA</span>
                   </div>
                 )}
-                <div className="destination-counter">
-                  <div><span className="counter-label">SPECIALIST DELEGATIONS</span><p>In this response</p></div>
-                  <strong>{result ? result.communication_chain?.filter((call) => call.from === "moderator").length ?? 0 : "—"}</strong>
+                <div className="destination-counter trip-result-footer">
+                  <span>{result ? "Review the itinerary before you travel." : "One request. A thoughtfully planned journey."}</span>
+                  {result && <Button type="button" variant="ghost" size="sm" onClick={newTrip}>New trip <Plus size={14} /></Button>}
                 </div>
               </section>
             </div>

@@ -16,12 +16,13 @@ it("renders the upstream answer and exposes its actual specialist delegations", 
     ],
   });
   render(<App />);
-  await userEvent.click(screen.getByRole("button", {name: /send to planner/i}));
+  await userEvent.click(screen.getByRole("button", {name: /plan my trip/i}));
   expect(await screen.findByRole("heading", {name: "A day in Celestia"})).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", {name: "Expand"}));
   expect(within(screen.getByRole("dialog", {name: "Your journey, in full"}))
     .getByRole("heading", {name: "A day in Celestia"})).toBeInTheDocument();
   await userEvent.keyboard("{Escape}");
+  await waitFor(() => expect(screen.getByRole("button", {name: "Expand"})).toHaveFocus());
   await userEvent.click(screen.getByRole("tab", {name: /agent collaboration/i}));
   expect(screen.getByText("Find morning departures")).toBeInTheDocument();
   expect(screen.getByText("The first train leaves at 06:30.")).toBeInTheDocument();
@@ -32,19 +33,63 @@ it("renders the upstream answer and exposes its actual specialist delegations", 
 it("recovers after an application failure and allows retry", async () => {
   vi.mocked(askNOA).mockRejectedValueOnce(new Error("NOA application unavailable (HTTP 503)"));
   render(<App />);
-  await userEvent.click(screen.getByRole("button", {name: /send to planner/i}));
+  await userEvent.click(screen.getByRole("button", {name: /plan my trip/i}));
   expect(await screen.findByRole("alert")).toHaveTextContent("503");
-  await waitFor(() => expect(screen.getByRole("button", {name: /send to planner/i})).toBeEnabled());
+  await waitFor(() => expect(screen.getByRole("button", {name: /plan my trip/i})).toBeEnabled());
   vi.mocked(askNOA).mockResolvedValueOnce({final_answer: "Your trip is ready."});
-  await userEvent.click(screen.getByRole("button", {name: /send to planner/i}));
+  await userEvent.click(screen.getByRole("button", {name: /plan my trip/i}));
   expect(await screen.findByText("Your trip is ready.")).toBeInTheDocument();
 });
 
 it("shows an empty collaboration view when the moderator answers directly", async () => {
   vi.mocked(askNOA).mockResolvedValue({final_answer: "Hello!", communication_chain: []});
   render(<App />);
-  await userEvent.click(screen.getByRole("button", {name: /send to planner/i}));
+  await userEvent.click(screen.getByRole("button", {name: /plan my trip/i}));
   await screen.findByText("Hello!");
   await userEvent.click(screen.getByRole("tab", {name: /agent collaboration/i}));
   expect(screen.getByText("No delegations yet")).toBeInTheDocument();
+});
+
+
+it("submits the selected route, time and notes to the real API contract", async () => {
+  vi.mocked(askNOA).mockResolvedValue({final_answer: "Route options."});
+  render(<App />);
+  await userEvent.selectOptions(screen.getByLabelText("From"), "Verdantia");
+  await userEvent.selectOptions(screen.getByLabelText("To"), "Celestia");
+  await userEvent.selectOptions(screen.getByLabelText("Preferred departure"), "Afternoon");
+  await userEvent.type(screen.getByLabelText(/Anything else/i), "Prefer fewer changes.");
+  await userEvent.click(screen.getByRole("button", {name: "Compare routes"}));
+  await userEvent.click(screen.getByRole("button", {name: /plan my trip/i}));
+  await waitFor(() => expect(askNOA).toHaveBeenCalledOnce());
+  const request = vi.mocked(askNOA).mock.calls[0][0];
+  expect(request.question).toContain("from Verdantia to Celestia");
+  expect(request.question).toContain("Afternoon");
+  expect(request.question).toContain("Compare");
+  expect(request.question).toContain("Prefer fewer changes.");
+  expect(request.thread_id).toMatch(/^noa-/);
+});
+
+it("swaps cities and prevents a trip with the same origin and destination", async () => {
+  render(<App />);
+  await userEvent.click(screen.getByRole("button", {name: "Swap origin and destination"}));
+  expect(screen.getByLabelText("From")).toHaveValue("Luminos");
+  expect(screen.getByLabelText("To")).toHaveValue("Celestia");
+  await userEvent.selectOptions(screen.getByLabelText("To"), "Luminos");
+  expect(screen.getByRole("button", {name: /plan my trip/i})).toBeDisabled();
+  expect(screen.getByText(/Choose two different cities/i)).toBeInTheDocument();
+  expect(askNOA).not.toHaveBeenCalled();
+});
+
+it("disables inputs while planning and resets the journey for a new trip", async () => {
+  let finish!: (value: {final_answer: string}) => void;
+  vi.mocked(askNOA).mockReturnValue(new Promise(resolve => { finish = resolve; }));
+  render(<App />);
+  await userEvent.click(screen.getByRole("button", {name: /plan my trip/i}));
+  expect(screen.getByLabelText("From")).toBeDisabled();
+  expect(screen.getByRole("button", {name: /planning your journey/i})).toBeDisabled();
+  finish({final_answer: "Your trip is ready."});
+  await screen.findByText("Your trip is ready.");
+  await userEvent.click(screen.getByRole("button", {name: /new trip/i}));
+  expect(screen.queryByText("Your trip is ready.")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", {name: /plan my trip/i})).toBeEnabled();
 });

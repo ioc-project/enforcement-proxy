@@ -96,6 +96,15 @@ make demo name=noa adapter=shadi infra=docker action=test        # unit tests of
 make demo name=noa adapter=envoy infra=docker build=false        # reuse prepared images and volumes
 ```
 
+The UI plans journeys between Celestia, Luminos and Verdantia. Select origin,
+destination, a preferred departure and a planning goal; optional notes add preferences.
+These fields compose the question sent to the existing `/api/ask` endpoint. The itinerary
+renders the actual NOA response; session and delegation details remain in the collaboration
+tab. The UI does not invent fares, departures or booking availability.
+
+For hot-reload development, run `npm run dev` from `ui/` while the demo stack is running,
+then open http://127.0.0.1:5173. Vite proxies API requests through the UI gateway on `18090`.
+
 UI: http://localhost:18090. Explorer: http://localhost:18091. Switching adapter stops
 only the previous adapter's workload path.
 

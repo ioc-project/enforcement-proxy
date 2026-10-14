@@ -901,7 +901,7 @@ footer p {
 /* The journey reads as a travel notebook, with controls outside its reading area. */
 .planner-grid {
   grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
-  align-items: start;
+  align-items: stretch;
 }
 .response-panel {
   min-width: 0;
@@ -1193,3 +1193,57 @@ footer p {
 
 .prompt-examples { display: flex; flex-wrap: wrap; gap: 8px; }
 .prompt-examples button { font-size: 11px; }
+
+/* Keep the brief sized to its content beside the taller journey panel. */
+.planner-grid > .compose-panel {
+  align-self: start;
+  height: fit-content;
+}
+
+/* Trip planning: a compact brief beside a readable itinerary. */
+.planner-intro { margin: 0 0 18px; font-family: "Fraunces", serif; font-size: 21px; color: #40583c; letter-spacing: -.03em; }
+.trip-route-fields { display: grid; grid-template-columns: minmax(0,1fr) 34px minmax(0,1fr); gap: 10px; align-items: end; }
+.trip-field { min-width: 0; }
+.trip-field .field-label { display: flex; gap: 6px; align-items: center; color: #627258; }
+.trip-field select { width: 100%; min-width: 0; height: 40px; padding: 0 10px; border: 1px solid #dce1d4; border-radius: 8px; background: #fdfcf8; color: #344731; font: inherit; font-size: 13px; cursor: pointer; }
+.trip-field select:focus-visible { outline: 2px solid #78965d; outline-offset: 3px; }
+.trip-field select:disabled { opacity: .6; cursor: wait; }
+.swap-cities { width: 34px; height: 40px; border-color: #dce1d4; color: #738767; }
+.departure-field { margin: 16px 0; }
+.trip-intentions { padding: 0; border: 0; margin: 0 0 17px; min-width: 0; }
+.intention-options { display: flex; gap: 7px; flex-wrap: wrap; }
+.intention-options button { font-size: 11px; gap: 6px; border-color: #dce1d4; color: #69795d; padding-inline: 10px; }
+.intention-options button[aria-pressed=true] { background: #edf3e5; color: #39532d; border-color: #a8bc91; box-shadow: inset 0 0 0 1px #a8bc9120; }
+.optional-label { font-size: 10px; color: #8e9785; font-weight: 400; margin-left: 5px; }
+.trip-notes { min-height: 68px; height: 68px; margin-bottom: 16px; font-size: 12px; line-height: 1.6; padding: 10px 12px; }
+.trip-advanced { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid #e8ebe2; }
+.trip-advanced summary { font-size: 10px; }
+.route-validation { font-size: 11px; line-height: 1.5; color: #9a513b; margin: 9px 0 0; }
+.journey-route-summary { padding: 16px 25px; background: #f5f7ef; border-bottom: 1px solid #e2e8d8; flex-shrink: 0; }
+.journey-route-cities { display: flex; align-items: center; gap: 13px; font-family: "Fraunces", serif; font-size: 23px; letter-spacing: -.025em; color: #425b38; }
+.journey-route-cities svg { color: #94a583; }
+.journey-route-time { display: flex; align-items: center; gap: 5px; margin-top: 7px; font-size: 10px; color: #7c886e; }
+.trip-result-footer { min-height: 48px; gap: 12px; font-size: 10px; color: #7b896d; }
+.trip-result-footer button { color: #526b40; white-space: nowrap; }
+.planning-placeholder { display: grid; gap: 12px; margin-top: 28px; }
+.planning-placeholder span { display: block; height: 10px; border-radius: 5px; background: #e9eedf; }
+.planning-placeholder span:nth-child(2) { width: 85%; }
+.planning-placeholder span:last-child { width: 60%; }
+.response-content > button { margin-top: 20px; }
+.response-content { overflow-wrap: anywhere; }
+@media (min-width: 1000px) and (min-height: 650px) {
+  .planner-grid > .compose-panel { max-height: 100%; }
+  .planner-intro { font-size: 19px; margin-bottom: 14px; }
+  .trip-notes { min-height: 60px; height: 60px; }
+  .departure-field { margin-block: 12px; }
+  .trip-intentions { margin-bottom: 13px; }
+  .trip-result-footer { flex-basis: 48px; }
+  .response-panel .panel-heading { flex-shrink: 0; }
+  .response-panel > .response-content { flex: 1; min-height: 0; overflow-y: auto; }
+}
+@media (max-width: 640px) {
+  .trip-route-fields { gap: 8px; }
+  .journey-route-summary { padding-inline: 20px; }
+  .journey-route-cities { font-size: 22px; }
+  .trip-result-footer { padding: 14px 20px; }
+}
