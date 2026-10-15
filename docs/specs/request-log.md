@@ -150,7 +150,9 @@ The `/audit-flows` and `/audit-flows/:traceId` UI routes reuse the IoC Proxy car
 filter sheet, underline tabs, record explorer and React Flow/ELK graph layout. Record selection
 opens the existing audit inspector in an 80vw sheet; full details remain available. List filters and
 detail selection/tab/pagination are URL-backed. Graph evidence is independent of the loaded
-record page. Blocked operations and upstream invocation counts stay explicit: a connection is
+record page. Summary source/destination agent sets are distinct, sorted and preserve endpoint roles;
+list cards show up to two agents per role with overflow counts and full hover/focus lists.
+The first source/destination fields remain available for older clients. Blocked operations and upstream invocation counts stay explicit: a connection is
 an observed mediation pair, not proof that the destination received an operation.
 
 First/last recorded times are observation bounds, not latency or completion. Nonempty span IDs

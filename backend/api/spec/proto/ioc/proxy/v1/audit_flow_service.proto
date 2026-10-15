@@ -76,6 +76,9 @@ message AuditFlowSummary {
   string first_route = 11;
   string first_protocol = 12;
   AuditFlowOutcomeCounts outcomes = 13;
+  // Distinct nonempty endpoints across all records, sorted within each role.
+  repeated string source_agent_ids = 14;
+  repeated string destination_agent_ids = 15;
 }
 
 message ListAuditFlowsResponse {

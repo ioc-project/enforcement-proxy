@@ -2,6 +2,7 @@ package grpc
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -25,7 +26,7 @@ type flowStore struct {
 
 func (s *flowStore) ListAuditFlows(_ context.Context, q req.AuditFlowQuery) (req.AuditFlowPage, error) {
 	s.query = q
-	return req.AuditFlowPage{Total: 3, NextOffset: q.Offset + q.PageSize, Flows: []req.AuditFlowSummary{{TraceID: "historical-id", FirstRecordedAt: time.Unix(1, 0), LastRecordedAt: time.Unix(2, 0), RecordCount: 2, SpanCount: 1, Outcomes: req.AuditFlowOutcomeCounts{Blocked: 2}}}}, s.err
+	return req.AuditFlowPage{Total: 3, NextOffset: q.Offset + q.PageSize, Flows: []req.AuditFlowSummary{{TraceID: "historical-id", FirstRecordedAt: time.Unix(1, 0), LastRecordedAt: time.Unix(2, 0), RecordCount: 2, SpanCount: 1, SourceAgentIDs: []string{"executor", "planner"}, DestinationAgentIDs: []string{"executor", "tool"}, Outcomes: req.AuditFlowOutcomeCounts{Blocked: 2}}}}, s.err
 }
 func (s *flowStore) GetAuditFlow(_ context.Context, id string) (req.AuditFlowDetail, error) {
 	s.traceID = id
@@ -106,5 +107,29 @@ func TestAuditFlowReadErrorsDoNotLeakDatabaseDetails(t *testing.T) {
 		if status.Code(err) != tc.code || strings.Contains(err.Error(), "secret") {
 			t.Fatalf("error=%v", err)
 		}
+	}
+}
+
+func TestAuditFlowHTTPExposesEndpointRoles(t *testing.T) {
+	gateway := NewHTTPGateway()
+	if err := api.RegisterAuditFlowServiceHandlerServer(context.Background(), gateway.ServeMux, NewAuditFlowServer(bff.AuditFlowService{Store: &flowStore{}})); err != nil {
+		t.Fatal(err)
+	}
+	response := httptest.NewRecorder()
+	gateway.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/audit-flows", nil))
+	var body struct {
+		Flows []struct {
+			SourceAgentIDs      []string `json:"sourceAgentIds"`
+			DestinationAgentIDs []string `json:"destinationAgentIds"`
+		} `json:"flows"`
+	}
+	if response.Code != 200 {
+		t.Fatalf("HTTP %d: %s", response.Code, response.Body)
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if len(body.Flows) != 1 || strings.Join(body.Flows[0].SourceAgentIDs, ",") != "executor,planner" || strings.Join(body.Flows[0].DestinationAgentIDs, ",") != "executor,tool" {
+		t.Fatalf("endpoint roles: %s", response.Body)
 	}
 }

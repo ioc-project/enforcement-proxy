@@ -126,6 +126,9 @@ export interface V1AuditFlowSummary {
   firstRoute?: string;
   firstProtocol?: string;
   outcomes?: V1AuditFlowOutcomeCounts;
+  /** Distinct nonempty endpoints across all records, sorted within each role. */
+  sourceAgentIds?: string[];
+  destinationAgentIds?: string[];
 }
 
 export interface V1AuditFlowTotals {

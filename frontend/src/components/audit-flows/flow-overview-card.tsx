@@ -1,5 +1,5 @@
 import { memo } from "react";
-import { ArrowRight, ExternalLink, Workflow } from "lucide-react";
+import { ExternalLink, Workflow } from "lucide-react";
 import { Link, type To } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -107,6 +107,97 @@ function IdentifierSummary({
   );
 }
 
+function SummaryCounter({
+  count,
+  label,
+  description,
+}: {
+  count: number;
+  label: string;
+  description: string;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span
+          tabIndex={0}
+          className="cursor-help rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <span className="font-mono tabular-nums">{count}</span> {label}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent className="max-w-72">{description}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+function EndpointSummary({
+  label,
+  values,
+  fallback,
+  className,
+}: {
+  label: "Sources" | "Destinations";
+  values?: string[];
+  fallback?: string;
+  className: string;
+}) {
+  const agents = [
+    ...new Set(
+      (values?.length ? values : [fallback]).filter((value): value is string =>
+        Boolean(value),
+      ),
+    ),
+  ].sort();
+  if (!agents.length) {
+    return (
+      <span className="text-xs text-muted-foreground">
+        Unknown {label === "Sources" ? "source" : "destination"}
+      </span>
+    );
+  }
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span
+          tabIndex={0}
+          aria-label={`${label}: ${agents.join(", ")}`}
+          className="inline-flex min-w-0 flex-wrap items-center gap-1.5 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <span className="text-[11px] text-muted-foreground">{label}</span>
+          {agents.slice(0, 2).map((agent) => (
+            <Badge
+              key={agent}
+              variant="outline"
+              className={cn(
+                "max-w-full whitespace-normal break-all text-xs normal-case",
+                className,
+              )}
+            >
+              {agent}
+            </Badge>
+          ))}
+          {agents.length > 2 && (
+            <Badge variant="outline" className="text-[11px]">
+              +{agents.length - 2}
+            </Badge>
+          )}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent className="max-h-72 max-w-[min(440px,90vw)] space-y-1 overflow-y-auto">
+        <p className="font-medium">
+          {label} ({agents.length})
+        </p>
+        {agents.map((agent) => (
+          <code key={agent} className="block break-all normal-case">
+            {agent}
+          </code>
+        ))}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
 export const FlowOverviewCard = memo(function FlowOverviewCard({
   summary,
   detailTo,
@@ -133,22 +224,18 @@ export const FlowOverviewCard = memo(function FlowOverviewCard({
             className="h-4 w-4 shrink-0 text-cyan-300"
             aria-hidden="true"
           />
-          <Badge
-            variant="outline"
-            className="max-w-full whitespace-normal break-all border-cyan-400/25 bg-cyan-400/5 text-xs text-cyan-100 normal-case"
-          >
-            {summary.firstSourceAgentId || "Unknown source"}
-          </Badge>
-          <ArrowRight
-            className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
-            aria-hidden="true"
+          <EndpointSummary
+            label="Sources"
+            values={summary.sourceAgentIds}
+            fallback={summary.firstSourceAgentId}
+            className="border-cyan-400/25 bg-cyan-400/5 text-cyan-100"
           />
-          <Badge
-            variant="outline"
-            className="max-w-full whitespace-normal break-all border-violet-400/25 bg-violet-400/5 text-xs text-violet-100 normal-case"
-          >
-            {summary.firstDestinationAgentId || "Unknown destination"}
-          </Badge>
+          <EndpointSummary
+            label="Destinations"
+            values={summary.destinationAgentIds}
+            fallback={summary.firstDestinationAgentId}
+            className="border-violet-400/25 bg-violet-400/5 text-violet-100"
+          />
         </div>
         <div
           className="flex flex-wrap items-center gap-1.5"
@@ -181,15 +268,21 @@ export const FlowOverviewCard = memo(function FlowOverviewCard({
         </div>
       </div>
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-foreground/75">
-        <span>
-          {records} audit {records === 1 ? "record" : "records"}
-        </span>
-        <span>
-          {agents} {agents === 1 ? "agent" : "agents"}
-        </span>
-        <span>
-          {spans} activity {spans === 1 ? "span" : "spans"}
-        </span>
+        <SummaryCounter
+          count={records}
+          label={records === 1 ? "audit record" : "audit records"}
+          description="Persisted audit entries in this flow. A single activity can produce multiple records."
+        />
+        <SummaryCounter
+          count={agents}
+          label={agents === 1 ? "unique agent" : "unique agents"}
+          description="Distinct agent IDs observed as a source or destination. An agent in both roles is counted once."
+        />
+        <SummaryCounter
+          count={spans}
+          label={spans === 1 ? "unique span" : "unique spans"}
+          description="Distinct nonempty span IDs recorded in this flow. This is not a count of requests or completed calls."
+        />
         <span className="h-3 w-px bg-border" aria-hidden="true" />
         {protocols.length ? (
           protocols.map((protocol) => (

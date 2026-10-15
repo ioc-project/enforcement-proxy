@@ -65,6 +65,7 @@ func (row auditFlowRow) summary() req.AuditFlowSummary {
 		TraceID: row.TraceID, FirstRecordedAt: row.FirstRecordedAt, LastRecordedAt: row.LastRecordedAt,
 		RecordCount: row.RecordCount, SpanCount: row.SpanCount,
 		AgentIDs: flowStrings(row.Sources, row.Destinations), Protocols: flowStrings(row.Protocols), MASIDs: flowStrings(row.MASIDs),
+		SourceAgentIDs: flowStrings(row.Sources), DestinationAgentIDs: flowStrings(row.Destinations),
 		FirstSourceAgentID: row.FirstSourceAgentID, FirstDestinationAgentID: row.FirstDestinationAgentID,
 		FirstRoute: row.FirstRoute, FirstProtocol: row.FirstProtocol, Outcomes: row.AuditFlowOutcomeCounts,
 	}
