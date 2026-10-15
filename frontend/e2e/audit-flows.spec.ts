@@ -128,7 +128,7 @@ test("flows use cards, direct BFF calls, whole-flow counts and list defaults", a
     "12 audit records",
   );
   await expect(page.getByTestId("audit-flow-card")).toContainText(
-    "1 activity span",
+    "1 unique span",
   );
   await expect
     .poll(() =>
@@ -172,11 +172,85 @@ test("compact flow cards keep outcomes readable without oversized summary panels
   await expect(card.getByText("A2A", { exact: true })).toHaveCount(1);
   await expect(card.getByText("MCP", { exact: true })).toBeVisible();
   await expect(card).toContainText("12 audit records");
-  await expect(card).toContainText("3 agents");
-  await expect(card).toContainText("1 activity span");
+  await expect(card).toContainText("3 unique agents");
+  await expect(card).toContainText("1 unique span");
   await expect(card.getByText("/tasks", { exact: true })).toHaveCount(0);
   const box = await card.boundingBox();
   expect(box!.height).toBeLessThan(180);
+});
+
+test("flow counters explain records, distinct agents and spans", async ({
+  page,
+}) => {
+  await page.goto("/audit-flows");
+  const card = page.getByTestId("audit-flow-card");
+  await card.getByText("3 unique agents", { exact: true }).focus();
+  await expect(
+    page.getByRole("tooltip", { name: /^Distinct agent IDs/ }),
+  ).toContainText("An agent in both roles is counted once.");
+  await page.keyboard.press("Escape");
+  await card.getByText("1 unique span", { exact: true }).hover();
+  await expect(
+    page.getByRole("tooltip", { name: /^Distinct nonempty span IDs/ }),
+  ).toContainText("This is not a count of requests or completed calls.");
+});
+
+test("flow cards separate endpoint roles and expose overflow agents on hover and focus", async ({
+  page,
+}) => {
+  const sourceAgentIds = ["planner", "executor", "reviewer", "researcher"];
+  const destinationAgentIds = ["executor", "tool", "validator"];
+  await page.route("**/v1/audit-flows?*", (route) =>
+    route.fulfill({
+      json: {
+        flows: [{ ...summary, sourceAgentIds, destinationAgentIds }],
+        totalSize: "1",
+      },
+    }),
+  );
+  await page.goto("/audit-flows");
+  const card = page.getByTestId("audit-flow-card");
+  const sources = card.getByLabel(
+    `Sources: ${[...sourceAgentIds].sort().join(", ")}`,
+    { exact: true },
+  );
+  const destinations = card.getByLabel(
+    `Destinations: ${[...destinationAgentIds].sort().join(", ")}`,
+    { exact: true },
+  );
+  await expect(sources.getByText("+2", { exact: true })).toBeVisible();
+  await expect(destinations.getByText("+1", { exact: true })).toBeVisible();
+  await expect(sources.getByText("executor", { exact: true })).toBeVisible();
+  await expect(
+    destinations.getByText("executor", { exact: true }),
+  ).toBeVisible();
+  await expect(sources.getByText("tool", { exact: true })).toHaveCount(0);
+  await sources.hover();
+  for (const agent of sourceAgentIds) {
+    await expect(
+      page
+        .getByRole("tooltip", { name: /^Sources/ })
+        .getByText(agent, { exact: true }),
+    ).toBeVisible();
+  }
+  await page.mouse.move(0, 0);
+  await destinations.focus();
+  for (const agent of destinationAgentIds) {
+    await expect(
+      page
+        .getByRole("tooltip", { name: /^Destinations/ })
+        .getByText(agent, { exact: true }),
+    ).toBeVisible();
+  }
+  await expect(card).toContainText("12 audit records");
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(sources.getByText("+2", { exact: true })).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
 });
 
 test("compact flow cards expose full identifiers on hover", async ({
@@ -219,7 +293,7 @@ test("detail summary keeps flow context compact with a single header identity", 
   await expect(detail.getByText("Allowed 10", { exact: true })).toBeVisible();
   await expect(detail.getByText("Blocked 2", { exact: true })).toBeVisible();
   await expect(detail).toContainText("12 audit records");
-  await expect(detail).toContainText("3 agents");
+  await expect(detail).toContainText("3 unique agents");
   await expect(detail.getByText("MCP", { exact: true })).toBeVisible();
   await expect(
     page.getByText(`Trace ID ${flowId}`, { exact: true }),
@@ -231,6 +305,53 @@ test("detail summary keeps flow context compact with a single header identity", 
   ).toBeVisible();
   expect((await detail.boundingBox())!.height).toBeLessThan(180);
 });
+
+for (const view of ["sheet", "page"] as const) {
+  test(`metadata columns stay readable in the ${view}`, async ({ page }) => {
+    const key = "ioc.observe.message_id";
+    await page.route("**/v1/audit-records/record-2", (route) =>
+      route.fulfill({
+        json: {
+          ...records[1],
+          extra: { [key]: "7a143ca2-21e6-4e4e-894c-385b37c81dc0" },
+        },
+      }),
+    );
+    await page.setViewportSize({ width: 900, height: 1000 });
+    await page.goto(
+      view === "sheet"
+        ? `/audit-flows/${flowId}?record=record-2&record_tab=metadata`
+        : "/audit-records/record-2?tab=metadata",
+    );
+    const scope =
+      view === "sheet"
+        ? page.getByRole("dialog", { name: "Selected audit record" })
+        : page.getByRole("tabpanel");
+    const label = scope.locator("dt").filter({ hasText: key });
+    const value = label.locator("../dd");
+    await expect(label).toBeVisible();
+    expect((await label.boundingBox())!.width).toBeGreaterThanOrEqual(320);
+    expect((await value.boundingBox())!.width).toBeGreaterThanOrEqual(400);
+    await expect(
+      scope.getByRole("button", { name: `Copy ${key} key`, exact: true }),
+    ).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(label).toBeVisible();
+    const keyBox = (await label.boundingBox())!;
+    const valueBox = (await value.boundingBox())!;
+    expect(valueBox.y).toBeGreaterThanOrEqual(keyBox.y + keyBox.height);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+  });
+}
 
 test("record sheet preserves selection, full evidence and list focus on close", async ({
   page,
@@ -370,7 +491,7 @@ test("compact flow cards label missing context without inventing an outcome", as
   await page.goto("/audit-flows");
   const card = page.getByTestId("audit-flow-card");
   await expect(card).toContainText("1 audit record");
-  await expect(card).toContainText("0 activity spans");
+  await expect(card).toContainText("0 unique spans");
   for (const text of [
     "Unknown source",
     "Unknown destination",

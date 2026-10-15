@@ -21,6 +21,7 @@ type AuditFlowSummary struct {
 	FirstRecordedAt, LastRecordedAt                                        time.Time
 	RecordCount, SpanCount                                                 int64
 	AgentIDs, Protocols, MASIDs                                            []string
+	SourceAgentIDs, DestinationAgentIDs                                    []string
 	FirstSourceAgentID, FirstDestinationAgentID, FirstRoute, FirstProtocol string
 	Outcomes                                                               AuditFlowOutcomeCounts
 }

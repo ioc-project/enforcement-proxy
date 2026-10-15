@@ -178,6 +178,7 @@ func flowSummaryToProto(s req.AuditFlowSummary) *api.AuditFlowSummary {
 	return &api.AuditFlowSummary{
 		TraceId: s.TraceID, FirstRecordedAt: timestamppb.New(s.FirstRecordedAt), LastRecordedAt: timestamppb.New(s.LastRecordedAt),
 		RecordCount: s.RecordCount, SpanCount: s.SpanCount, AgentIds: s.AgentIDs, Protocols: s.Protocols, MasIds: s.MASIDs,
+		SourceAgentIds: s.SourceAgentIDs, DestinationAgentIds: s.DestinationAgentIDs,
 		FirstSourceAgentId: s.FirstSourceAgentID, FirstDestinationAgentId: s.FirstDestinationAgentID, FirstRoute: s.FirstRoute,
 		FirstProtocol: s.FirstProtocol, Outcomes: flowOutcomesToProto(s.Outcomes),
 	}

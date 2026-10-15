@@ -434,8 +434,11 @@ type AuditFlowSummary struct {
 	FirstRoute              string                  `protobuf:"bytes,11,opt,name=first_route,json=firstRoute,proto3" json:"first_route,omitempty"`
 	FirstProtocol           string                  `protobuf:"bytes,12,opt,name=first_protocol,json=firstProtocol,proto3" json:"first_protocol,omitempty"`
 	Outcomes                *AuditFlowOutcomeCounts `protobuf:"bytes,13,opt,name=outcomes,proto3" json:"outcomes,omitempty"`
-	unknownFields           protoimpl.UnknownFields
-	sizeCache               protoimpl.SizeCache
+	// Distinct nonempty endpoints across all records, sorted within each role.
+	SourceAgentIds      []string `protobuf:"bytes,14,rep,name=source_agent_ids,json=sourceAgentIds,proto3" json:"source_agent_ids,omitempty"`
+	DestinationAgentIds []string `protobuf:"bytes,15,rep,name=destination_agent_ids,json=destinationAgentIds,proto3" json:"destination_agent_ids,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *AuditFlowSummary) Reset() {
@@ -555,6 +558,20 @@ func (x *AuditFlowSummary) GetFirstProtocol() string {
 func (x *AuditFlowSummary) GetOutcomes() *AuditFlowOutcomeCounts {
 	if x != nil {
 		return x.Outcomes
+	}
+	return nil
+}
+
+func (x *AuditFlowSummary) GetSourceAgentIds() []string {
+	if x != nil {
+		return x.SourceAgentIds
+	}
+	return nil
+}
+
+func (x *AuditFlowSummary) GetDestinationAgentIds() []string {
+	if x != nil {
+		return x.DestinationAgentIds
 	}
 	return nil
 }
@@ -1042,7 +1059,7 @@ const file_ioc_proxy_v1_audit_flow_service_proto_rawDesc = "" +
 	"\ablocked\x18\x02 \x01(\x03R\ablocked\x12\x1a\n" +
 	"\bdegraded\x18\x03 \x01(\x03R\bdegraded\x12 \n" +
 	"\vunsupported\x18\x04 \x01(\x03R\vunsupported\x12 \n" +
-	"\vunspecified\x18\x05 \x01(\x03R\vunspecified\"\xcb\x04\n" +
+	"\vunspecified\x18\x05 \x01(\x03R\vunspecified\"\xa9\x05\n" +
 	"\x10AuditFlowSummary\x12\x19\n" +
 	"\btrace_id\x18\x01 \x01(\tR\atraceId\x12F\n" +
 	"\x11first_recorded_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x0ffirstRecordedAt\x12D\n" +
@@ -1059,7 +1076,9 @@ const file_ioc_proxy_v1_audit_flow_service_proto_rawDesc = "" +
 	"\vfirst_route\x18\v \x01(\tR\n" +
 	"firstRoute\x12%\n" +
 	"\x0efirst_protocol\x18\f \x01(\tR\rfirstProtocol\x12@\n" +
-	"\boutcomes\x18\r \x01(\v2$.ioc.proxy.v1.AuditFlowOutcomeCountsR\boutcomes\"\x95\x01\n" +
+	"\boutcomes\x18\r \x01(\v2$.ioc.proxy.v1.AuditFlowOutcomeCountsR\boutcomes\x12(\n" +
+	"\x10source_agent_ids\x18\x0e \x03(\tR\x0esourceAgentIds\x122\n" +
+	"\x15destination_agent_ids\x18\x0f \x03(\tR\x13destinationAgentIds\"\x95\x01\n" +
 	"\x16ListAuditFlowsResponse\x124\n" +
 	"\x05flows\x18\x01 \x03(\v2\x1e.ioc.proxy.v1.AuditFlowSummaryR\x05flows\x12\x1d\n" +
 	"\n" +
