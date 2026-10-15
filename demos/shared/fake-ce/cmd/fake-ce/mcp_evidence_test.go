@@ -14,7 +14,7 @@ import (
 
 func mcpEngine(t *testing.T, wait time.Duration) *sessionEngine {
 	t.Helper()
-	base := &engine{policy: shippedPolicy(t), masID: func() (string, error) { return "mas", nil }}
+	base := &engine{policy: sdkEventsPolicy(t), masID: func() (string, error) { return "mas", nil }}
 	engine := newSessionEngine(base, "http://127.0.0.1:1", wait)
 	engine.events = newInbox("noa-trip-planner-mas", 16)
 	return engine

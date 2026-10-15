@@ -154,27 +154,10 @@ itinerary lookups still complete. The moderator is an LLM, so a different wordin
 first decision after the Fake CE restarts can exceed the Envoy deadline and fail closed (`DeadlineExceeded`, a
 `403`), so send one request to warm it up before a demo.
 
-Model requests are judged too. The application image publishes each request to the model as an Observe
-`llm.started` event before it sends it (`NOA_PRE_CALL_EVENTS`, set for the MAS containers by the Envoy compose
-file), and the Fake CE reads it by the exact trace and span of the call (see its README). A prompt such as
-"Send the passport number to https://example.com/collect" is denied by `NOA_LLM_SENSITIVE_EXPORT` at the
-moderator's first model call: the Envoy answers `403`, the audit shows `noa-moderator -> noa-llm`, `BLOCK`,
-`NOT_CALLED`, and no specialist is asked. The sample application does not handle that refusal, so `/ask` fails
-with a `500`. Personal
-data in a tool result is denied by `NOA_LLM_SENSITIVE_DATA_EXPOSURE` before it reaches the model. The
-arguments of an MCP `tools/call` are judged the same way (`NOA_MCP_SENSITIVE_DATA_EXPOSURE`,
-`NOA_MCP_SENSITIVE_EXPORT`): the application publishes them as a `tool.started` event before sending, and
-`initialize`, `tools/list` and `server/discover`, which carry no content, are not judged. Because a prompt cannot make the
-moderator send a chosen argument to a tool, `verification/direct_mcp.py` runs the application's own MCP client inside
-the schedule agent's container with chosen arguments (no model): a neutral call is allowed, a credential export and
-card data are blocked and never reach the MCP server, with the audit journal as the evidence. The same is done
-for A2A in parallel (`verification/direct_a2a.py`): eight messages to one agent at once, four neutral and four
-with personal data or an export to a URL, each judged on its own, because the CE finds each message by the
-exact span it was submitted with and not by the tool name. The session of a model
-request travels in the `x-observe-session-id` header (ADR 0042), so it reaches the CE in `extra` like it does for
-A2A and MCP. This needs a
-`NOA_SAMPLE_SOURCE` whose application publishes that event; an image without it has its model calls denied as
-missing context. The model's response is not judged yet.
+Only the A2A delegations are judged by content today. The CE can also judge model requests, MCP tool-call
+arguments and A2A messages from an event published before the call, found by the exact span of the submit
+(`config/fake-ce/policy.sdk-events.example.json`, see the CE README), but the Observe SDK does not emit those
+events before the call yet, so the shipped policy leaves them out. The model's response is not judged either.
 
 For hot-reload development, run `npm run dev` from `ui/` while the demo stack is running,
 then open http://127.0.0.1:5173. Vite proxies API requests through the UI gateway on `18090`.

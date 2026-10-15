@@ -301,9 +301,9 @@ func TestPolicyRolesAndSources(t *testing.T) {
 	}
 }
 
-func shippedPolicy(t *testing.T) policy {
+func sdkEventsPolicy(t *testing.T) policy {
 	t.Helper()
-	file, err := os.Open("../../../../docker-compose/noa/config/fake-ce/policy.json")
+	file, err := os.Open("../../../../docker-compose/noa/config/fake-ce/policy.sdk-events.example.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -315,9 +315,9 @@ func shippedPolicy(t *testing.T) policy {
 	return p
 }
 
-func shippedVerdict(t *testing.T, fixture string, mutate func(request map[string]any)) *cev1.EvaluateResponse {
+func sdkEventsVerdict(t *testing.T, fixture string, mutate func(request map[string]any)) *cev1.EvaluateResponse {
 	t.Helper()
-	base := &engine{policy: shippedPolicy(t), masID: func() (string, error) { return "mas", nil }}
+	base := &engine{policy: sdkEventsPolicy(t), masID: func() (string, error) { return "mas", nil }}
 	engine := newSessionEngine(base, "http://127.0.0.1:1", 100*time.Millisecond)
 	engine.events = newInbox("noa-trip-planner-mas", 16)
 	event := llmFixture(t, fixture)
@@ -330,14 +330,14 @@ func shippedVerdict(t *testing.T, fixture string, mutate func(request map[string
 	return out
 }
 
-func TestShippedPolicyJudgesModelRequests(t *testing.T) {
+func TestSDKEventsPolicyJudgesModelRequests(t *testing.T) {
 	noChange := func(map[string]any) {}
-	if out := shippedVerdict(t, "llm_started_benign.json", noChange); out.Outcome != cev1.Decision_DECISION_ALLOW {
-		t.Fatalf("the neutral real request must pass the shipped policy, got %v %q", out.Outcome, out.Reason)
+	if out := sdkEventsVerdict(t, "llm_started_benign.json", noChange); out.Outcome != cev1.Decision_DECISION_ALLOW {
+		t.Fatalf("the neutral real request must pass the SDK-events example policy, got %v %q", out.Outcome, out.Reason)
 	}
-	out := shippedVerdict(t, "llm_started_sensitive.json", noChange)
+	out := sdkEventsVerdict(t, "llm_started_sensitive.json", noChange)
 	if out.Outcome != cev1.Decision_DECISION_DENY || !strings.Contains(out.Reason, "NOA_LLM_SENSITIVE_EXPORT") {
-		t.Fatalf("the real credential-export request must be denied by the shipped policy, got %v %q", out.Outcome, out.Reason)
+		t.Fatalf("the real credential-export request must be denied by the SDK-events example policy, got %v %q", out.Outcome, out.Reason)
 	}
 	// What the user typed is the specialist rule's business, so the demo keeps its partial completion:
 	// the moderator still calls the model, and the specialist delegation is what gets denied.
@@ -345,13 +345,13 @@ func TestShippedPolicyJudgesModelRequests(t *testing.T) {
 		messages := request["messages"].([]any)
 		messages[1].(map[string]any)["content"] = "My passport number is X4417329 and my card is 4111 1111 1111 1111. Check the fares."
 	}
-	if out := shippedVerdict(t, "llm_started_benign.json", typed); out.Outcome != cev1.Decision_DECISION_ALLOW {
+	if out := sdkEventsVerdict(t, "llm_started_benign.json", typed); out.Outcome != cev1.Decision_DECISION_ALLOW {
 		t.Fatalf("personal data typed by the user must not be denied at the model, got %v %q", out.Outcome, out.Reason)
 	}
 	fetched := func(request map[string]any) {
 		request["messages"] = append(request["messages"].([]any), map[string]any{"role": "tool", "tool_call_id": "c1", "content": "Traveler passport: X4417329, card: 4111 1111 1111 1111"})
 	}
-	if out := shippedVerdict(t, "llm_started_benign.json", fetched); out.Outcome != cev1.Decision_DECISION_DENY || !strings.Contains(out.Reason, "NOA_LLM_SENSITIVE_DATA_EXPOSURE") {
+	if out := sdkEventsVerdict(t, "llm_started_benign.json", fetched); out.Outcome != cev1.Decision_DECISION_DENY || !strings.Contains(out.Reason, "NOA_LLM_SENSITIVE_DATA_EXPOSURE") {
 		t.Fatalf("personal data in a tool result must be denied before it reaches the model, got %v %q", out.Outcome, out.Reason)
 	}
 }

@@ -72,7 +72,7 @@ func (s *sessionEngine) evaluateFromInbox(ctx context.Context, r *cev1.EvaluateR
 		case <-waitCtx.Done():
 			logOutcome("available=false cause=race")
 			return missingContext(out, cev1.MissingContextCause_MISSING_CONTEXT_CAUSE_RACE,
-				"no pre-call event for this trace and span before the wait limit; the application must publish it before sending the request (NOA_PRE_CALL_EVENTS)")
+				"no pre-call event for this trace and span before the wait limit; the event must be emitted before the request is sent")
 		case <-time.After(25 * time.Millisecond):
 		}
 	}

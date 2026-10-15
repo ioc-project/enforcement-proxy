@@ -16,53 +16,57 @@ There is a single behavior and no profile selector. An `Evaluate` call is handle
    routes are denied; a foreign MAS is denied without touching its Cognition Store scope.
 2. **Content of the request** (`oxp_session.go`): for a destination that the policy's `content_rules`
    cover, the CE evaluates those rules against the text of the request. Where the text comes from is the
-   rule's `evidence`: the message, model request or tool arguments the application published as an Observe
-   event before sending it (`a2a_message_input`, `llm_input`, `mcp_tool_input`, found in the CE inbox by the
-   exact span of the submit), or, for `tool_input`, the session's tool node in OXP live topology. The session
+   rule's `evidence`: the session's tool node in OXP live topology (`tool_input`, the default), or an event
+   published before the call and found in the CE inbox by the exact span of the submit (`a2a_message_input`,
+   `llm_input`, `mcp_tool_input`, see below). The session
    reference is `EvaluateRequest.session_id` when CF fills it, otherwise the registered
    `ioc.observe.session_id` key in `extra` (ADR 0042). Context that cannot be obtained is denied with
    `DENIAL_REASON_MISSING_CONTEXT` and a `missing_context_cause`: `GAP` (no session reference, a session that
    does not match, or a topology node already used by an earlier submit) or `RACE` (not visible before
    `CE_CONTEXT_WAIT`). Other destinations keep the identity decision and report `DEGRADED_ATOMIC`.
 
-Known limit of the `tool_input` evidence, which the shipped rules no longer use: OXP's live topology holds
+Known limit of the `tool_input` evidence: OXP's live topology holds
 one node per tool name, so the context is bound to the submit by tool name, a node is never judged for a
 second submit, and the session reference is asserted by the sender and cannot be confirmed before the span
 ends (the log says `session_confirmed=false`).
 
-### A2A messages (`"evidence": "a2a_message_input"`)
+### Evidence published before the call (`a2a_message_input`, `llm_input`, `mcp_tool_input`)
 
-The A2A content rules of the shipped `policy.json` use the same mechanism (`a2a_evidence.go`): the application
-publishes the message text as a `tool.started` event before sending it, with the `messageId` as the tool call
-id, tied to the span in the message's Observe carrier, which is the span the proxy submits. The CE finds it by
-that exact span, and when the submit carries `ioc.observe.message_id` the event must carry the same one. The
-HTTP A2A client of the sample application and the SHADi sender (`noa_demo/shadi.py`) both publish it, so the
-Envoy and SHADi adapters read A2A the same way. There is no topology lookup, no matching by tool name and no
-stale-node guard, and messages to the same agent at the same time are judged each on its own. The default
-`"evidence": "tool_input"` (the session's tool node in OXP live topology, bound by tool name) is still
-available for a policy that wants it, but the shipped rules no longer use it.
+A content rule can judge the request itself instead of a tool node in OXP. The evidence is an Observe runtime
+event that must exist **before** the request leaves, and the CE finds it in its inbox (the event exporter pushes
+events to `POST /events`) by the exact `trace_id` and `span_id` of the submit. No topology lookup, no matching by
+name, no stale-node guard, and requests at the same time are judged each on its own. The session of the event
+must equal the submitted one when both exist (`GAP` otherwise), and no event before `CE_CONTEXT_WAIT` is `RACE`
+(fail closed). Nothing in this repository emits these events: it is the job of the Observe SDK, the collector and
+the exporter, and the CE only consumes them. `policy.sdk-events.example.json` is the policy to use once they do.
 
-### MCP tool calls (`"evidence": "mcp_tool_input"`)
+| Evidence | Event the CE needs | Judged | Tied to the submit by |
+|---|---|---|---|
+| `a2a_message_input` | `tool.started` with `tool.input` holding the message text | every string of the input | the span of the message's Observe carrier; `tool.call.id` = `messageId` when the submit carries `ioc.observe.message_id` |
+| `llm_input` | `llm.started` with `llm.input` holding the request body (`messages`, `tools`) | the parts chosen by the rule's `roles` | `llm.call.id` = the span of the HTTP request |
+| `mcp_tool_input` | `tool.started` with the tool name and the arguments as `tool.input` | every string of the arguments, only for `ioc.item.kind=tool_call` | the span in the `tools/call` `_meta` traceparent |
 
-The same mechanism judges the arguments of an MCP `tools/call` (`mcp_evidence.go`): the application publishes
-a `tool.started` event with the tool name and arguments before it sends the request, and the CE finds it by the
-exact trace and span of the submit. Only `tools/call` is judged, recognised by `ioc.item.kind=tool_call` (the
-`/mcp-call` route); `initialize`, `tools/list` and `server/discover` (the `/mcp-control` route) carry no
-content, keep the identity decision and need no event. Every string of the arguments is judged. The session of
-a `tools/call` comes from its `_meta`, so the CE compares it with the event's (`session_confirmed=true`). The
-shipped `policy.json` has `NOA_MCP_SENSITIVE_DATA_EXPOSURE` and `NOA_MCP_SENSITIVE_EXPORT`. The server's answer
-is not judged.
+What a model-request rule looks at is set with `roles`: `system`, `developer`, `user`, `assistant`, `tool`,
+`tool_call` (the arguments of the assistant's tool calls) and `tool_definition` (name and description of each
+tool offered to the model). Without `roles` a rule judges `user`, `assistant`, `tool` and `tool_call`, so the
+system prompt and the tool definitions are only judged when a rule asks. `sources` narrows a rule to calling
+identities. One destination uses one kind of evidence. For MCP, only `tools/call` carries content: `initialize`,
+`tools/list` and `server/discover` (`ioc.item.kind=l9_message`) keep the identity decision and need no event.
 
-Limits, none of them hidden:
-- The model's **response** is not judged. It only exists after the call, and it reaches the CE inside
-  the next request (as an `assistant`, `tool_call` or `tool` text). Judging it before it returns to the
-  caller needs a response decision at the proxy and `action_class`/`direction` in the CFN submit.
-- The text is published by the application itself, like the session reference, so a compromised agent
-  could publish a different one; and the publishing hook uses internal modules of the Observe SDK.
-- A measured request event is 3 to 9 KB, becomes visible in OXP 0.2 to 0.4 s after it is emitted, and
-  the decision takes 50 to 180 ms plus that wait; `CE_CONTEXT_WAIT` must cover it. An event can be up to
-  1 MiB and the inbox keeps at most 64 MiB.
-- `testdata/` holds two events captured unedited from a real run.
+The shipped `policy.json` does not use these kinds, because with the SDK as it is today (measured with Observe
+SDK 1.0.51) the events do not exist before the call. With a plain LangChain `ChatOpenAI` call the SDK emits
+`llm.started` only when the answer arrives, together with `llm.completed`; with the raw `openai` client it emits
+`llm.started` before the call but without the prompt; an MCP `tools/call` has no client-side event and the
+server's `tool.started` comes after the request arrived; and an A2A message has an `a2a.message.sent` on its
+span but without text, while the `tool.started` with the text is on another span. The shipped A2A rules keep the
+`tool_input` evidence (the session's tool node in OXP live topology, bound by tool name), whose limits are that
+OXP holds one node per tool name, so a node is never judged for a second submit, and that the session reference
+is asserted by the sender (the log says `session_confirmed=false`).
+
+The inbox accepts events up to 1 MiB and keeps at most 64 MiB, since a model request carries the whole
+conversation. The model's response is not judged: it only exists after the call.
+`testdata/` holds events captured unedited from a local run with a hook that is no longer in the tree; they only
+fix the shape the CE expects.
 
 ## Configuration
 

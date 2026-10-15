@@ -33,9 +33,6 @@ x-noa-common: &noa_common
     HTTP_CERT_FILE: /credentials/client.crt
     HTTP_KEY_FILE: /credentials/client.key
     AGENT_REQUEST_TIMEOUT_SECONDS: "240"
-    # The Fake CE judges every model request from the llm.started event the application publishes
-    # before sending it. An application image without this support gets its model calls denied.
-    NOA_PRE_CALL_EVENTS: "true"
   depends_on:
     enforcement-envoy:
       condition: service_healthy

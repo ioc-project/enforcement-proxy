@@ -6,7 +6,6 @@ approval is required; CEs must ignore keys they do not recognize (0031).
 Depends on [0011](0011-enforcement-submit-is-reference-only-blocking-and-proto-first.md): the
 values are provenance, never content.
 **Amended:** 2026-10-14, same day, by Rafael Silva: adds `ioc.observe.session_id`.
-**Amended:** 2026-10-15, by Rafael Silva: a model request carries the session in an HTTP header.
 
 ## Context
 
@@ -31,7 +30,7 @@ Allocate three registry keys, all valid on every transport:
 |---|---|---|
 | `ioc.observe.message_id` | A2A `message.messageId` (REST) or `params.message.messageId` (legacy JSON-RPC); MCP JSON-RPC `id` (string or number, stringified) | opaque string, 1-256 bytes, valid UTF-8, no control characters |
 | `ioc.observe.fork_id` | A2A `metadata.observe.fork_id`; MCP `params._meta.fork_id` | same |
-| `ioc.observe.session_id` | A2A `metadata.observe.session_id`; MCP `params._meta["session.id"]` (flat, dotted key; `tools/call` carries it, control traffic without `_meta` does not); LLM routes: the `x-observe-session-id` request header | same |
+| `ioc.observe.session_id` | A2A `metadata.observe.session_id`; MCP `params._meta["session.id"]` (flat, dotted key; `tools/call` carries it, control traffic without `_meta` does not) | same |
 
 Rules:
 
@@ -41,10 +40,7 @@ Rules:
 3. A2A bodies that carry the carrier under both `message.metadata` and `params.metadata` must agree
    on trace, span, message ID, fork ID and session ID; otherwise the activity is ambiguous and
    rejected.
-4. LLM routes have no body carrier, so they produce no message or fork ID. The session, when the
-   sender provides it, travels in the `x-observe-session-id` request header and is validated like the
-   body carriers: a repeated or malformed header rejects the request, an absent one omits the key.
-   Other routes ignore the header.
+4. LLM routes have no body carrier and produce none of the keys.
 5. Trace and span still select the activity. These keys never replace them.
 6. The values are asserted by the sender, exactly like the traceparent. `ioc.observe.session_id` is
    a pointer for locating the OXP session, never an authorization input and never evidence on its
