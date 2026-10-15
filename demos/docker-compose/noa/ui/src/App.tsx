@@ -4,6 +4,12 @@ import {
   ArrowRight, ArrowLeftRight, Check, ChevronDown, Clock3, Compass, Globe2,
   LoaderCircle, MapPin, Plus, Route as RouteIcon, Sparkles, Terminal, TrainFront, Waypoints,
 } from "lucide-react";
+import { Card, CardHeader, CardTitle, CardContent, CardFooter } from "@/components/ui/card";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Label } from "@/components/ui/label";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -110,35 +116,44 @@ export default function App() {
           </div>
           <TabsContent value="planner">
             <div className="planner-grid">
-              <section className="panel compose-panel">
-                <div className="panel-heading">
-                  <span className="section-number">01</span><h2>Your trip</h2>
+              <Card className="panel compose-panel" role="region" aria-labelledby="trip-heading">
+                <CardHeader className="panel-heading">
+                  <span className="section-number">01</span><CardTitle id="trip-heading">Your trip</CardTitle>
                   <Sparkles size={18} className="muted-icon" />
-                </div>
-                <form id="trip-planner" onSubmit={submit}>
+                </CardHeader>
+                <CardContent className="planner-card-content"><form id="trip-planner" onSubmit={submit}>
                   <p className="planner-intro">Where would you like to go?</p>
                   <div className="trip-route-fields">
                     <div className="trip-field">
-                      <label className="field-label" htmlFor="origin"><MapPin size={13} /> From</label>
-                      <select id="origin" value={trip.from} disabled={pending} onChange={e => updateTrip({ from: e.target.value })}>
-                        {cities.map(city => <option key={city}>{city}</option>)}
-                      </select>
+                      <Label className="field-label" htmlFor="origin"><MapPin size={13} /> From</Label>
+                      <Select value={trip.from} disabled={pending} onValueChange={value => updateTrip({ from: value })}>
+                        <SelectTrigger id="origin" aria-invalid={!validRoute} aria-describedby={!validRoute ? "route-validation" : undefined}><SelectValue /></SelectTrigger>
+                        <SelectContent position="popper" sideOffset={5}>
+                          {cities.map(value => <SelectItem key={value} value={value}>{value}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
                     </div>
                     <Button type="button" variant="outline" size="icon" className="swap-cities" aria-label="Swap origin and destination"
                       disabled={pending} onClick={() => updateTrip({ from: trip.to, to: trip.from })}><ArrowLeftRight size={15} /></Button>
                     <div className="trip-field">
-                      <label className="field-label" htmlFor="destination"><MapPin size={13} /> To</label>
-                      <select id="destination" value={trip.to} disabled={pending} onChange={e => updateTrip({ to: e.target.value })}>
-                        {cities.map(city => <option key={city}>{city}</option>)}
-                      </select>
+                      <Label className="field-label" htmlFor="destination"><MapPin size={13} /> To</Label>
+                      <Select value={trip.to} disabled={pending} onValueChange={value => updateTrip({ to: value })}>
+                        <SelectTrigger id="destination" aria-invalid={!validRoute} aria-describedby={!validRoute ? "route-validation" : undefined}><SelectValue /></SelectTrigger>
+                        <SelectContent position="popper" sideOffset={5}>
+                          {cities.map(value => <SelectItem key={value} value={value}>{value}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
                     </div>
                   </div>
-                  {!validRoute && <p className="route-validation" role="status">Choose two different cities to plan your journey.</p>}
+                  {!validRoute && <p id="route-validation" className="route-validation" role="status">Choose two different cities to plan your journey.</p>}
                   <div className="trip-field departure-field">
-                    <label className="field-label" htmlFor="departure"><Clock3 size={13} /> Preferred departure</label>
-                    <select id="departure" value={trip.departure} disabled={pending} onChange={e => updateTrip({ departure: e.target.value })}>
-                      {["Morning", "Afternoon", "Evening", "Any time"].map(time => <option key={time}>{time}</option>)}
-                    </select>
+                    <Label className="field-label" htmlFor="departure"><Clock3 size={13} /> Preferred departure</Label>
+                    <Select value={trip.departure} disabled={pending} onValueChange={value => updateTrip({ departure: value })}>
+                        <SelectTrigger id="departure" aria-invalid={undefined} aria-describedby={undefined}><SelectValue /></SelectTrigger>
+                        <SelectContent position="popper" sideOffset={5}>
+                          {["Morning", "Afternoon", "Evening", "Any time"].map(value => <SelectItem key={value} value={value}>{value}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
                   </div>
                   <fieldset className="trip-intentions" disabled={pending}>
                     <legend className="field-label">What would help you most?</legend>
@@ -150,7 +165,7 @@ export default function App() {
                       </Button>)}
                     </div>
                   </fieldset>
-                  <label className="field-label" htmlFor="question">Anything else? <span className="optional-label">Optional</span></label>
+                  <Label className="field-label" htmlFor="question">Anything else? <span className="optional-label">Optional</span></Label>
                   <Textarea id="question" value={trip.notes} onChange={e => updateTrip({ notes: e.target.value })}
                     maxLength={7000} className="trip-input trip-notes" disabled={pending}
                     placeholder="A slower pace, fewer changes, or something you’d love to see…" />
@@ -159,22 +174,24 @@ export default function App() {
                       : <>Plan my trip <ArrowRight size={18} /></>}
                   </Button>
                   <p className="request-note">Schedules, routes and fares from the NOA travel documents.</p>
-                  <details className="conversation-settings trip-advanced">
-                    <summary>Advanced <ChevronDown size={13} /></summary>
-                    <label htmlFor="thread" className="field-label">Request ID</label>
+                  <Collapsible className="conversation-settings trip-advanced">
+                    <CollapsibleTrigger asChild><Button type="button" variant="ghost" className="advanced-trigger">Advanced <ChevronDown size={13} /></Button></CollapsibleTrigger>
+                    <CollapsibleContent className="advanced-content">
+                    <Label htmlFor="thread" className="field-label">Request ID</Label>
                     <div className="thread-row">
                       <Input id="thread" value={thread} onChange={e => setThread(e.target.value)} maxLength={128} required disabled={pending} />
                       <Button type="button" variant="outline" size="icon" aria-label="New request" disabled={pending}
                         onClick={() => { setThread(`noa-${crypto.randomUUID()}`); setResult(null); setSubmittedTrip(null); setError(""); }}><Plus /></Button>
                     </div>
-                  </details>
-                </form>
-              </section>
-              <section className="panel response-panel" aria-live="polite" aria-busy={pending}>
-                <div className="panel-heading">
-                  <span className="section-number">02</span><h2>Your itinerary</h2>
+                    </CollapsibleContent>
+                  </Collapsible>
+                </form></CardContent>
+              </Card>
+              <Card className="panel response-panel" role="region" aria-labelledby="itinerary-heading" aria-live="polite" aria-busy={pending}>
+                <CardHeader className="panel-heading">
+                  <span className="section-number">02</span><CardTitle id="itinerary-heading">Your itinerary</CardTitle>
                   <Badge variant="outline">{pending ? "Planning" : error ? "Try again" : result ? "Your travel plan" : "Ready when you are"}</Badge>
-                </div>
+                </CardHeader>
                 {submittedTrip && <div className="journey-route-summary">
                   <div className="journey-route-cities"><span>{submittedTrip.from}</span><ArrowRight size={18} /><span>{submittedTrip.to}</span></div>
                   <span className="journey-route-time"><Clock3 size={12} /> {submittedTrip.departure} · {submittedTrip.intention}</span>
@@ -186,8 +203,9 @@ export default function App() {
                   <div className="response-content">
                     <div className="response-icon">{pending ? <LoaderCircle className="spin" /> : <RouteIcon />}</div>
                     <h3>{pending ? "Planning the details…" : "We couldn’t finish this journey"}</h3>
-                    <p role={error ? "alert" : undefined}>{pending ? "NOA is checking schedules, comparing routes and looking up fares. This can take a little time." : error}</p>
-                    {pending ? <div className="planning-placeholder" aria-hidden="true"><span /><span /><span /></div>
+                    {pending ? <p>NOA is checking schedules, comparing routes and looking up fares. This can take a little time.</p>
+                      : <Alert variant="destructive" className="planner-error"><AlertDescription>{error}</AlertDescription></Alert>}
+                    {pending ? <div className="planning-placeholder" aria-hidden="true"><Skeleton className="h-2.5 w-full" /><Skeleton className="h-2.5 w-5/6" /><Skeleton className="h-2.5 w-3/5" /></div>
                       : <Button type="submit" form="trip-planner" variant="outline" disabled={!validRoute}>Try again <ArrowRight size={14} /></Button>}
                   </div>
                 ) : (
@@ -198,16 +216,16 @@ export default function App() {
                     <span className="empty-detail">CELESTIA · LUMINOS · VERDANTIA</span>
                   </div>
                 )}
-                <div className="destination-counter trip-result-footer">
+                <CardFooter className="destination-counter trip-result-footer">
                   <span>{result ? "Review the itinerary before you travel." : "One request. A thoughtfully planned journey."}</span>
                   {result && <Button type="button" variant="ghost" size="sm" onClick={newTrip}>New trip <Plus size={14} /></Button>}
-                </div>
-              </section>
+                </CardFooter>
+              </Card>
             </div>
           </TabsContent>
           <TabsContent value="agents">
-            <section className="panel audit-panel">
-              <div className="panel-heading"><Waypoints size={20} /><h2>Agent collaboration</h2></div>
+            <Card className="panel audit-panel">
+              <CardHeader className="panel-heading"><Waypoints size={20} /><CardTitle>Agent collaboration</CardTitle></CardHeader>
               <p className="help-text">Requests and replies between the moderator and specialists for your latest journey.</p>
               {result?.session_id && <p className="help-text">Session: {result.session_id}</p>}
               {!result?.communication_chain?.length ? (
@@ -220,7 +238,7 @@ export default function App() {
                   <p className="audit-meta">{call.query ?? call.response}</p>
                 </details>
               ))}
-            </section>
+            </Card>
           </TabsContent>
         </Tabs>
         <section className="route-strip" aria-label="Planning flow">

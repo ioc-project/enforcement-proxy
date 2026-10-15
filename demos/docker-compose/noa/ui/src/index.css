@@ -2,6 +2,11 @@
 @import "tw-animate-css";
 
 @theme inline {
+  --color-card: var(--card);
+  --color-card-foreground: var(--foreground);
+  --color-popover: var(--card);
+  --color-popover-foreground: var(--foreground);
+  --color-destructive-foreground: #fffef9;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-primary: var(--primary);
@@ -20,6 +25,7 @@
   --radius-lg: 12px;
 }
 :root {
+  --card: #fffefa;
   --background: #faf9f5;
   --foreground: #253a32;
   --primary: #214f3d;
@@ -1205,9 +1211,9 @@ footer p {
 .trip-route-fields { display: grid; grid-template-columns: minmax(0,1fr) 34px minmax(0,1fr); gap: 10px; align-items: end; }
 .trip-field { min-width: 0; }
 .trip-field .field-label { display: flex; gap: 6px; align-items: center; color: #627258; }
-.trip-field select { width: 100%; min-width: 0; height: 40px; padding: 0 10px; border: 1px solid #dce1d4; border-radius: 8px; background: #fdfcf8; color: #344731; font: inherit; font-size: 13px; cursor: pointer; }
-.trip-field select:focus-visible { outline: 2px solid #78965d; outline-offset: 3px; }
-.trip-field select:disabled { opacity: .6; cursor: wait; }
+.trip-field [data-slot="select-trigger"] { width: 100%; min-width: 0; height: 40px; padding: 0 10px; border: 1px solid #dce1d4; border-radius: 8px; background: #fdfcf8; color: #344731; font: inherit; font-size: 13px; cursor: pointer; }
+.trip-field [data-slot="select-trigger"]:focus-visible { outline: 2px solid #78965d; outline-offset: 3px; }
+.trip-field [data-slot="select-trigger"]:disabled { opacity: .6; cursor: wait; }
 .swap-cities { width: 34px; height: 40px; border-color: #dce1d4; color: #738767; }
 .departure-field { margin: 16px 0; }
 .trip-intentions { padding: 0; border: 0; margin: 0 0 17px; min-width: 0; }
@@ -1246,4 +1252,23 @@ footer p {
   .journey-route-summary { padding-inline: 20px; }
   .journey-route-cities { font-size: 22px; }
   .trip-result-footer { padding: 14px 20px; }
+}
+
+/* shadcn primitives inherit NOA's existing travel-notebook theme. */
+.panel-heading[data-slot="card-header"] { flex-direction: row; gap: 11px; }
+.panel-heading[data-slot="card-header"] > * { margin-block: 0; }
+.panel-heading [data-slot="card-title"] { flex: 1; margin: 0; font-size: 14px; font-weight: 600; letter-spacing: -.02em; line-height: 1.4; }
+.planner-card-content { padding: 0; min-height: 0; overflow-y: auto; }
+.advanced-trigger { width: 100%; height: auto; padding: 0; justify-content: space-between; color: #7b896d; font-size: 10px; font-weight: 400; }
+.advanced-trigger svg { transition: transform .15s; }
+.advanced-trigger[data-state="open"] svg { transform: rotate(180deg); }
+.advanced-content { padding-top: 14px; }
+.planner-error { margin-top: 18px; background: #fcf3ef; border-color: #dfb9ab; color: #8a4531; }
+.planning-placeholder [class*="animate-pulse"] { background: #e9eedf; }
+[data-slot="select-content"] { border-color: var(--border); background: var(--card); color: var(--foreground); box-shadow: 0 8px 30px #253a3218; }
+[data-slot="select-item"] { font-size: 13px; }
+[data-slot="select-item"][data-highlighted] { background: var(--secondary); color: var(--foreground); }
+@media (prefers-reduced-motion: reduce) {
+  .planning-placeholder .animate-pulse { animation: none; }
+  .advanced-trigger svg { transition: none; }
 }
