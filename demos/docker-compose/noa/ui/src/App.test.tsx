@@ -116,3 +116,14 @@ it("expands advanced request settings without submitting a trip", async () => {
   expect(screen.getByLabelText("Request ID")).toBeVisible();
   expect(askNOA).not.toHaveBeenCalled();
 });
+
+
+it("updates the route preview before submitting a trip", async () => {
+  render(<App />);
+  const preview = screen.getByRole("group", {name: "Selected route"});
+  expect(within(preview).getByText("Celestia")).toBeInTheDocument();
+  await choose("From", "Verdantia");
+  expect(within(preview).getByText("Verdantia")).toBeInTheDocument();
+  expect(within(preview).queryByText("Celestia")).not.toBeInTheDocument();
+  expect(askNOA).not.toHaveBeenCalled();
+});

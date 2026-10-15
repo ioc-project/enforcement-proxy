@@ -4,7 +4,7 @@ import {
   ArrowRight, ArrowLeftRight, Check, ChevronDown, Clock3, Compass, Globe2,
   LoaderCircle, MapPin, Plus, Route as RouteIcon, Sparkles, Terminal, TrainFront, Waypoints,
 } from "lucide-react";
-import { Card, CardHeader, CardTitle, CardContent, CardFooter } from "@/components/ui/card";
+import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -118,11 +118,11 @@ export default function App() {
             <div className="planner-grid">
               <Card className="panel compose-panel" role="region" aria-labelledby="trip-heading">
                 <CardHeader className="panel-heading">
-                  <span className="section-number">01</span><CardTitle id="trip-heading">Your trip</CardTitle>
-                  <Sparkles size={18} className="muted-icon" />
+                  <span className="planner-heading-icon"><Compass size={19} /></span>
+                  <div className="planner-heading-copy"><CardTitle id="trip-heading">Your trip</CardTitle><CardDescription>A few details. A journey made for you.</CardDescription></div>
                 </CardHeader>
                 <CardContent className="planner-card-content"><form id="trip-planner" onSubmit={submit}>
-                  <p className="planner-intro">Where would you like to go?</p>
+                  <p className="form-section-caption">01 <span>Choose your route</span></p>
                   <div className="trip-route-fields">
                     <div className="trip-field">
                       <Label className="field-label" htmlFor="origin"><MapPin size={13} /> From</Label>
@@ -156,7 +156,7 @@ export default function App() {
                       </Select>
                   </div>
                   <fieldset className="trip-intentions" disabled={pending}>
-                    <legend className="field-label">What would help you most?</legend>
+                    <legend className="field-label">How would you like to plan?</legend>
                     <div className="intention-options">
                       {intentions.map(intention => <Button key={intention} type="button" variant="outline" size="sm"
                         aria-pressed={trip.intention === intention} onClick={() => updateTrip({ intention })}>
@@ -189,7 +189,8 @@ export default function App() {
               </Card>
               <Card className="panel response-panel" role="region" aria-labelledby="itinerary-heading" aria-live="polite" aria-busy={pending}>
                 <CardHeader className="panel-heading">
-                  <span className="section-number">02</span><CardTitle id="itinerary-heading">Your itinerary</CardTitle>
+                  <span className="planner-heading-icon"><RouteIcon size={19} /></span>
+                  <div className="planner-heading-copy"><CardTitle id="itinerary-heading">Your itinerary</CardTitle><CardDescription>Your route, schedules and travel notes.</CardDescription></div>
                   <Badge variant="outline">{pending ? "Planning" : error ? "Try again" : result ? "Your travel plan" : "Ready when you are"}</Badge>
                 </CardHeader>
                 {submittedTrip && <div className="journey-route-summary">
@@ -210,14 +211,18 @@ export default function App() {
                   </div>
                 ) : (
                   <div className="empty-journey">
-                    <span className="empty-icon"><RouteIcon size={36} strokeWidth={1.2} /></span>
-                    <h3>A route worth<br />looking forward to.</h3>
-                    <p>Choose your cities and a preferred departure.<br />We’ll bring the journey together here.</p>
-                    <span className="empty-detail">CELESTIA · LUMINOS · VERDANTIA</span>
+                    <div className="route-preview" role="group" aria-label="Selected route">
+                      <div><span>DEPARTING FROM</span><strong>{trip.from}</strong></div>
+                      <span className="route-preview-connection"><span /><TrainFront size={20} /><span /></span>
+                      <div><span>YOUR DESTINATION</span><strong>{trip.to}</strong></div>
+                    </div>
+                    <h3>Your journey starts here.</h3>
+                    <p>Select your preferences and let NOA bring<br />the schedules, routes and fares together.</p>
+                    <div className="journey-includes"><span><Clock3 size={13} /> Schedules</span><span><RouteIcon size={13} /> Routes</span><span><Sparkles size={13} /> Travel tips</span></div>
                   </div>
                 )}
                 <CardFooter className="destination-counter trip-result-footer">
-                  <span>{result ? "Review the itinerary before you travel." : "One request. A thoughtfully planned journey."}</span>
+                  <span className="itinerary-footer-note"><Clock3 size={13} />{result ? "Review the itinerary before you travel." : `${trip.departure} departures · ${trip.intention}`}</span>
                   {result && <Button type="button" variant="ghost" size="sm" onClick={newTrip}>New trip <Plus size={14} /></Button>}
                 </CardFooter>
               </Card>
