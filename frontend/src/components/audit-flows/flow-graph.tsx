@@ -3,6 +3,7 @@ import ELK, { type ElkNode } from "elkjs/lib/elk.bundled.js";
 import { Bot, Workflow } from "lucide-react";
 import {
   Background,
+  applyNodeChanges,
   BackgroundVariant,
   BaseEdge,
   Controls,
@@ -619,7 +620,13 @@ function GraphCanvas({ connections }: { connections: AuditFlowConnection[] }) {
               edges={layout.edges}
               nodeTypes={nodeTypes}
               edgeTypes={edgeTypes}
-              nodesDraggable={false}
+              onNodesChange={(changes) =>
+                setLayout((current) => ({
+                  ...current,
+                  nodes: applyNodeChanges(changes, current.nodes),
+                }))
+              }
+              nodesDraggable
               nodesConnectable={false}
               fitView
               minZoom={0.15}

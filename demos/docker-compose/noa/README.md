@@ -136,6 +136,10 @@ takes the same steps. `verify` assumes the default `bootstrap=yes`.
 
 The UI plans journeys between Celestia, Luminos and Verdantia. Select origin,
 destination, a preferred departure and a planning goal; optional notes add preferences.
+The planner uses shadcn/Radix cards, selects, labels, disclosure and feedback components,
+styled with the existing NOA palette and typography. Selects support keyboard navigation
+and typeahead; the left card stays fitted to its content.
+
 These fields compose the question sent to the existing `/api/ask` endpoint. The itinerary
 renders the actual NOA response; session and delegation details remain in the collaboration
 tab. The UI does not invent fares, departures or booking availability.

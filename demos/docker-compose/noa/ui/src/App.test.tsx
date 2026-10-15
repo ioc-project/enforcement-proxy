@@ -5,6 +5,12 @@ import App from "./App";
 import { askNOA } from "./api";
 vi.mock("./api", () => ({ askNOA: vi.fn() }));
 beforeEach(() => vi.mocked(askNOA).mockReset());
+async function choose(label: string, value: string) {
+  const trigger = screen.getByRole("combobox", {name: label});
+  trigger.focus();
+  await userEvent.keyboard(value[0]);
+  await waitFor(() => expect(trigger).toHaveTextContent(value));
+}
 
 it("renders the upstream answer and exposes its actual specialist delegations", async () => {
   vi.mocked(askNOA).mockResolvedValue({
@@ -54,9 +60,9 @@ it("shows an empty collaboration view when the moderator answers directly", asyn
 it("submits the selected route, time and notes to the real API contract", async () => {
   vi.mocked(askNOA).mockResolvedValue({final_answer: "Route options."});
   render(<App />);
-  await userEvent.selectOptions(screen.getByLabelText("From"), "Verdantia");
-  await userEvent.selectOptions(screen.getByLabelText("To"), "Celestia");
-  await userEvent.selectOptions(screen.getByLabelText("Preferred departure"), "Afternoon");
+  await choose("From", "Verdantia");
+  await choose("To", "Celestia");
+  await choose("Preferred departure", "Afternoon");
   await userEvent.type(screen.getByLabelText(/Anything else/i), "Prefer fewer changes.");
   await userEvent.click(screen.getByRole("button", {name: "Compare routes"}));
   await userEvent.click(screen.getByRole("button", {name: /plan my trip/i}));
@@ -72,9 +78,9 @@ it("submits the selected route, time and notes to the real API contract", async 
 it("swaps cities and prevents a trip with the same origin and destination", async () => {
   render(<App />);
   await userEvent.click(screen.getByRole("button", {name: "Swap origin and destination"}));
-  expect(screen.getByLabelText("From")).toHaveValue("Luminos");
-  expect(screen.getByLabelText("To")).toHaveValue("Celestia");
-  await userEvent.selectOptions(screen.getByLabelText("To"), "Luminos");
+  expect(screen.getByRole("combobox", {name: "From"})).toHaveTextContent("Luminos");
+  expect(screen.getByRole("combobox", {name: "To"})).toHaveTextContent("Celestia");
+  await choose("To", "Luminos");
   expect(screen.getByRole("button", {name: /plan my trip/i})).toBeDisabled();
   expect(screen.getByText(/Choose two different cities/i)).toBeInTheDocument();
   expect(askNOA).not.toHaveBeenCalled();
@@ -92,4 +98,32 @@ it("disables inputs while planning and resets the journey for a new trip", async
   await userEvent.click(screen.getByRole("button", {name: /new trip/i}));
   expect(screen.queryByText("Your trip is ready.")).not.toBeInTheDocument();
   expect(screen.getByRole("button", {name: /plan my trip/i})).toBeEnabled();
+});
+
+
+it("supports keyboard typeahead without moving focus from the select", async () => {
+  render(<App />);
+  await choose("From", "Verdantia");
+  expect(screen.getByRole("combobox", {name: "From"})).toHaveFocus();
+});
+
+it("expands advanced request settings without submitting a trip", async () => {
+  render(<App />);
+  const trigger = screen.getByRole("button", {name: "Advanced"});
+  expect(trigger).toHaveAttribute("aria-expanded", "false");
+  await userEvent.click(trigger);
+  expect(trigger).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByLabelText("Request ID")).toBeVisible();
+  expect(askNOA).not.toHaveBeenCalled();
+});
+
+
+it("updates the route preview before submitting a trip", async () => {
+  render(<App />);
+  const preview = screen.getByRole("group", {name: "Selected route"});
+  expect(within(preview).getByText("Celestia")).toBeInTheDocument();
+  await choose("From", "Verdantia");
+  expect(within(preview).getByText("Verdantia")).toBeInTheDocument();
+  expect(within(preview).queryByText("Celestia")).not.toBeInTheDocument();
+  expect(askNOA).not.toHaveBeenCalled();
 });
