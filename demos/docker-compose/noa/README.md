@@ -164,7 +164,10 @@ with a `500`. Personal
 data in a tool result is denied by `NOA_LLM_SENSITIVE_DATA_EXPOSURE` before it reaches the model. The
 arguments of an MCP `tools/call` are judged the same way (`NOA_MCP_SENSITIVE_DATA_EXPOSURE`,
 `NOA_MCP_SENSITIVE_EXPORT`): the application publishes them as a `tool.started` event before sending, and
-`initialize`, `tools/list` and `server/discover`, which carry no content, are not judged. The session of a model
+`initialize`, `tools/list` and `server/discover`, which carry no content, are not judged. Because a prompt cannot make the
+moderator send a chosen argument to a tool, `verification/direct_mcp.py` runs the application's own MCP client inside
+the schedule agent's container with chosen arguments (no model): a neutral call is allowed, a credential export and
+card data are blocked and never reach the MCP server, with the audit journal as the evidence. The session of a model
 request travels in the `x-observe-session-id` header (ADR 0042), so it reaches the CE in `extra` like it does for
 A2A and MCP. This needs a
 `NOA_SAMPLE_SOURCE` whose application publishes that event; an image without it has its model calls denied as

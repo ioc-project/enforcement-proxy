@@ -435,6 +435,7 @@ for name in sorted(selected):
       NOA_ADAPTER="$adapter" python3 "$demo_root/verification/verify.py" || qualification_status=$?
       if [ "$adapter" = envoy ]; then
         NOA_ADAPTER=envoy python3 "$demo_root/verification/enforcement.py" || qualification_status=$?
+        python3 "$demo_root/verification/direct_mcp.py" || qualification_status=$?
       fi
     fi
     exit "$qualification_status"
