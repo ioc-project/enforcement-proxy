@@ -779,6 +779,37 @@ test("graph renders an empty state instead of a blank canvas", async ({
   await expect(page.getByTestId("audit-flow-graph")).toHaveCount(0);
 });
 
+test("agent cards can be dragged while their connections follow", async ({
+  page,
+}) => {
+  await page.goto(`/audit-flows/${flowId}?view=graph`);
+  const nodes = page.locator(".react-flow__node");
+  await expect(nodes).toHaveCount(3);
+  const planner = nodes.filter({ hasText: "planner" });
+  const executor = nodes.filter({ hasText: "executor" });
+  const edge = page.locator(".react-flow__edge-path").first();
+  await expect(edge).toHaveAttribute("d", /M/);
+  await planner.scrollIntoViewIfNeeded();
+  // Let the initial fit animation finish before using screen coordinates.
+  await page.waitForTimeout(300);
+  const originalPosition = await planner.getAttribute("style");
+  const otherPosition = await executor.getAttribute("style");
+  const originalPath = await edge.getAttribute("d");
+  const box = await planner.boundingBox();
+  if (!box) throw new Error("Planner card is not visible");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(
+    box.x + box.width / 2 + 70,
+    box.y + box.height / 2 + 60,
+    { steps: 12 },
+  );
+  await page.mouse.up();
+  await expect(planner).not.toHaveAttribute("style", originalPosition!);
+  await expect(executor).toHaveAttribute("style", otherPosition!);
+  await expect(edge).not.toHaveAttribute("d", originalPath!);
+});
+
 test("agent graph uses full-flow connections, not paginated records, and marks blocked pairs", async ({
   page,
 }) => {
