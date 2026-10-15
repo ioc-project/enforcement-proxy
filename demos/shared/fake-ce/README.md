@@ -38,9 +38,9 @@ events to `POST /events`) by the exact `trace_id` and `span_id` of the submit. N
 name, no stale-node guard, and requests at the same time are judged each on its own. The session of the event
 must equal the submitted one when both exist (`GAP` otherwise), and no event before `CE_CONTEXT_WAIT` is `RACE`
 (fail closed). Nothing in this repository emits these events: it is the job of the Observe SDK, the collector and
-the exporter, and the CE only consumes them. The SDK change is proposed in
-[agntcy/observe#140](https://github.com/agntcy/observe/pull/140); `policy.sdk-events.example.json` is the policy to
-use once it is released.
+the exporter, and the CE only consumes them. The SDK change is in Observe SDK 1.0.56
+([agntcy/observe#140](https://github.com/agntcy/observe/pull/140)); `policy.sdk-events.example.json` is the policy
+for an application that uses it.
 
 | Evidence | Event the CE needs | Judged | Tied to the submit by |
 |---|---|---|---|

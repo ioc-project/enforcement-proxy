@@ -85,11 +85,10 @@ platform from the CF stack.
 
 Builds need `GITHUB_TOKEN` with access to the private CF Go module. They build the
 mediation core, the Envoy sidecar and Wasm filter, the Fake CE, the bootstrap, the UIs
-and the MAS. OXP and CFN are not built. The OXP event exporter is not published to a
-registry, so the launcher also builds it (`ioc-demo-event-exporter:dev`) from
-`cisco-eti/ioc-scaling-oxp`, directory `event-exporter`, from `main`, with the same
-token. `DEMO_EVENT_EXPORTER_SOURCE` overrides that source, for example with a local
-directory. Stop competing demos before startup, because CF names and ports are shared.
+and the MAS. OXP and CFN are not built. The OXP event exporter is the published image
+`ghcr.io/cisco-eti/oxp/container-images/event-exporter` at a fixed tag (`0.0.0-49-gac8dfca`), pulled by Compose when
+missing; it is amd64 only, so it runs emulated on Apple silicon. `DEMO_EVENT_EXPORTER_IMAGE` overrides it. Stop
+competing demos before startup, because CF names and ports are shared.
 
 ```sh
 make demo name=noa adapter=envoy infra=docker                    # up (default action)
@@ -157,12 +156,13 @@ first decision after the Fake CE restarts can exceed the Envoy deadline and fail
 Only the A2A delegations are judged by content with the shipped policy. The CE can also judge model requests, MCP
 tool-call arguments and A2A messages from an event published before the call, found by the exact span of the submit
 (`config/fake-ce/policy.sdk-events.example.json`, see the CE README). That needs an Observe SDK that emits the
-content before the call, which is proposed in [agntcy/observe#140](https://github.com/agntcy/observe/pull/140)
-(issue [#138](https://github.com/agntcy/observe/issues/138)) and not yet in a release, so the shipped policy leaves
-those rules out. With such an SDK and that policy, `NOA_SDK_EVENTS=true make demo name=noa adapter=envoy infra=docker
-action=verify` also runs `verification/sdk_events.py`: MCP tool calls and model requests, one allowed and the
-others blocked, each proven by the audit journal and by the refused request never reaching its destination. The
-model's response is not judged either.
+content before the call, which [agntcy/observe#140](https://github.com/agntcy/observe/pull/140) added in SDK 1.0.56
+(issue [#138](https://github.com/agntcy/observe/issues/138)). The shipped policy still leaves those rules out until the
+sample application image carries that SDK by default. With that SDK, `NOA_SDK_EVENTS=true` makes `up` load that policy (`DEMO_POLICY_CONFIG` overrides the choice) and
+makes `verify` also run `verification/sdk_events.py`: MCP tool calls and model requests, one allowed and the
+others blocked, each proven by the audit journal and by the refused request never reaching its destination. To
+switch a running stack, recreate only the CE with `NOA_SDK_EVENTS=true make demo name=noa adapter=envoy infra=docker
+action=register-ce`. The model's response is not judged either.
 
 For hot-reload development, run `npm run dev` from `ui/` while the demo stack is running,
 then open http://127.0.0.1:5173. Vite proxies API requests through the UI gateway on `18090`.

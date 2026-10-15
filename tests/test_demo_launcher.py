@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 import subprocess
@@ -97,7 +98,7 @@ class DemoLauncherTest(unittest.TestCase):
         self.assertEqual(self.calls(), [])
 
     def test_noa_builds_local_images_for_native_envoy(self):
-        common = ("ioc-demo-event-exporter:dev", "ioc-scaling-enforcement-mediation:dev",
+        common = ("ioc-scaling-enforcement-mediation:dev",
                   "ioc-enforcement-proxy-ui:dev", "ioc-demo-bootstrap:dev",
                   "ioc-demo-fake-ce:dev")
         for adapter, tags in (("envoy", ("ioc-demo-envoy-setup:dev", "ioc-enforcement-sidecar:dev", "ioc-enforcement-traceparent:dev")),):
@@ -113,15 +114,14 @@ class DemoLauncherTest(unittest.TestCase):
             self.assertFalse(any(call.endswith("build oxp-api") for call in calls))
             self.assertFalse(any(call.startswith("build --platform") for call in calls))
 
-    def test_event_exporter_is_built_from_pinned_source_with_the_cf_token(self):
+    def test_event_exporter_is_the_published_image_at_a_fixed_tag_and_is_not_built(self):
         result = self.run_demo("noa", "build", "envoy", "docker", GITHUB_TOKEN="fixture")
         self.assertEqual(result.returncode, 0, result.stderr)
-        builds = [c for c in self.calls() if "-t ioc-demo-event-exporter:dev " in c]
-        self.assertEqual(len(builds), 1, builds)
-        self.assertIn("ioc-scaling-oxp.git#", builds[0])
-        self.assertIn(":event-exporter", builds[0])
-        self.assertIn("--secret id=GIT_AUTH_TOKEN,env=GITHUB_TOKEN", builds[0])
-        self.assertNotIn("fixture", builds[0].replace("GITHUB_TOKEN", ""))
+        self.assertFalse(any("event-exporter" in c or "ioc-scaling-oxp" in c for c in self.calls() if c.startswith("build") or " build " in c))
+        compose = (ROOT / "demos/docker-compose/noa/compose/compose.yaml").read_text()
+        image = re.search(r"event-exporter:\n\s+image: \$\{DEMO_EVENT_EXPORTER_IMAGE:-([^}]+)\}", compose).group(1)
+        self.assertEqual(image, "ghcr.io/cisco-eti/oxp/container-images/event-exporter:0.0.0-49-gac8dfca")
+        self.assertNotIn(":latest", image)
 
     def test_noa_does_not_require_a_platform_setting(self):
         Path(self.env["DEMO_ENV_FILE"]).write_text("")

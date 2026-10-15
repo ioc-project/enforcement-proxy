@@ -3,9 +3,6 @@ set -Eeuo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cfn_deployment_root="${DEMO_CFN_DEPLOYMENT_ROOT:-$repo_root/../ioc-scale-cf-deployment}"
-# OXP event exporter (cisco-eti/ioc-scaling-oxp, event-exporter) from main, like the OXP API image;
-# DEMO_EVENT_EXPORTER_SOURCE may point to a local checkout of that directory instead.
-event_exporter_source="${DEMO_EVENT_EXPORTER_SOURCE:-https://github.com/cisco-eti/ioc-scaling-oxp.git#main:event-exporter}"
 
 usage() {
   echo "usage: make demo name=noa adapter=<shadi|envoy> infra=<docker|k8s> action=<action>"
@@ -73,6 +70,10 @@ compose() {
   local selected="${COMPOSE_ADAPTER:-$adapter}"
   local container_prefix=ioc-scale-demo-noa
   local config_root="$demo_root/config"
+  # NOA_SDK_EVENTS=true selects the policy that judges MCP, model requests and A2A messages from the events the
+  # Observe SDK emits before the call; DEMO_POLICY_CONFIG overrides either default.
+  local default_policy="$config_root/fake-ce/policy.json"
+  if [ "${NOA_SDK_EVENTS:-}" = true ]; then default_policy="$config_root/fake-ce/policy.sdk-events.example.json"; fi
   local project_root="$cfn_deployment_root"
   local files=(-f "$cfn_deployment_root/docker-compose.yml" -f "$repo_root/demos/shared/compose/compose.yaml")
   # Realtime events (event exporter and collector configuration) are common to both adapters.
@@ -91,7 +92,7 @@ compose() {
   # builds run for the demo platform; the CF value is only needed by the other commands.
   if [ "${1:-}" = build ]; then compose_environment+=("DOCKER_DEFAULT_PLATFORM=$demo_platform"); fi
   NOA_DEMO_ROOT="$demo_root" NOA_SAMPLE_SOURCE="${NOA_SAMPLE_SOURCE:-$repo_root/../oxp-sample-apps/noa-trip-planner-a2a}" \
-    DEMO_BOOTSTRAP_CONFIG_FILE="${DEMO_BOOTSTRAP_CONFIG_FILE:-$config_root/bootstrap.json}" DEMO_POLICY_CONFIG="${DEMO_POLICY_CONFIG:-$config_root/fake-ce/policy.json}" \
+    DEMO_BOOTSTRAP_CONFIG_FILE="${DEMO_BOOTSTRAP_CONFIG_FILE:-$config_root/bootstrap.json}" DEMO_POLICY_CONFIG="${DEMO_POLICY_CONFIG:-$default_policy}" \
     DEMO_STATE_VOLUME="$state_volume" DEMO_BOOTSTRAP_SKIP="$bootstrap_skip" DEMO_ADAPTER="$selected" DEMO_SCENARIO="$demo" DEMO_CONTAINER_PREFIX="$container_prefix" DEMO_PROXY_ROOT="$repo_root" DEMO_ROOT="$demo_root" DEMO_PLATFORM="$demo_platform" \
     env "${compose_environment[@]}" docker compose --env-file "$cfn_deployment_root/.env" --env-file "$demo_env_file" --project-directory "$project_root" \
       "${files[@]}" "$@"
@@ -162,8 +163,6 @@ build_shared_runtime() {
 
 build_demo_runtime() {
   compose build noa demo-noa-ui
-  # Not published to a registry: built from source with the same token as the CF module.
-  docker build --secret id=GIT_AUTH_TOKEN,env=GITHUB_TOKEN -t ioc-demo-event-exporter:dev "$event_exporter_source"
 }
 
 ensure_noa_otel_logs_schema() {

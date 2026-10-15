@@ -9,14 +9,23 @@
 # ---------------------------------------------------------------------------
 services:
   # Event exporter - OXP custom exporter (cisco-eti/ioc-scaling-oxp, event-exporter).
-  # The launcher builds the image from that repository's main branch; it is
-  # not published to a registry.
+  # The published image at a fixed tag; DEMO_EVENT_EXPORTER_IMAGE overrides it. The image is amd64 only.
   # Port Mapping: none published (OTLP gRPC 4417 on the demo network)
   event-exporter:
-    image: ioc-demo-event-exporter:dev
-    platform: ${DEMO_PLATFORM}
-    pull_policy: never
+    image: ${DEMO_EVENT_EXPORTER_IMAGE:-ghcr.io/cisco-eti/oxp/container-images/event-exporter:0.0.0-49-gac8dfca}
+    platform: linux/amd64
     container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-event-exporter
+    # This version also stores the normalized events in ClickHouse and creates its table at startup, so it needs the
+    # CF stack's ClickHouse. Same variables and demo defaults as the CF Compose.
+    environment:
+      CLICKHOUSE_HOST: ${CLICKHOUSE_HOST:-clickhouse-server}
+      CLICKHOUSE_PORT: ${CLICKHOUSE_PORT:-8123}
+      CLICKHOUSE_DATABASE: ${CLICKHOUSE_DATABASE:-default}
+      CLICKHOUSE_USERNAME: ${CLICKHOUSE_USERNAME:-admin}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-admin} # legit:ignore
+    depends_on:
+      clickhouse-server:
+        condition: service_healthy
     command:
       - -port
       - "4417"
@@ -51,7 +60,7 @@ services:
     volumes:
       - demo-state:/demo-state:ro
       - type: bind
-        source: ${DEMO_ROOT}/config/fake-ce/policy.json
+        source: ${DEMO_POLICY_CONFIG:-${DEMO_ROOT}/config/fake-ce/policy.json}
         target: /demo-config/policy.json
         read_only: true
     networks:

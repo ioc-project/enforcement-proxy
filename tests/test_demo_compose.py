@@ -47,7 +47,7 @@ class DemoComposeTest(unittest.TestCase):
             base = Path(directory) / "base.yaml"
             base.write_text("services:\n" + "".join(
                 f'  {name}:\n    image: fixture\n    container_name: {name}\n    healthcheck:\n      test: [CMD, "true"]\n'
-                for name in ("oxp-api", "oxp-clickhouse-init", "otel-collector", "ioc-scale-cfn-svc",
+                for name in ("oxp-api", "oxp-clickhouse-init", "clickhouse-server", "otel-collector", "ioc-scale-cfn-svc",
                              "ioc-scale-cf-mgmt-svc", "ioc-scale-cf-demo-ce", "ioc-scale-db", "ioc-scale-db-init")))
             root = ROOT / "demos/docker-compose/noa"
             env = dict(os.environ, DEMO_ROOT=str(root), DEMO_PROXY_ROOT=str(ROOT),
@@ -98,13 +98,27 @@ class DemoComposeTest(unittest.TestCase):
                 services = set((yaml.load(overlay.read_text(), Loader=Loader) or {}).get("services", {}))
                 self.assertEqual((services & cf_services) - allowed, set())
 
+    def test_noa_ce_policy_defaults_to_the_shipped_file_and_follows_demo_policy_config(self):
+        shipped = str(ROOT / "demos/docker-compose/noa/config/fake-ce/policy.json")
+        chosen = str(ROOT / "demos/docker-compose/noa/config/fake-ce/policy.sdk-events.example.json")
+        for adapter in ("envoy", "shadi"):
+            with self.subTest(adapter=adapter):
+                default = self.render_noa_profile(adapter)["demo-fake-ce"]["volumes"]
+                self.assertEqual([v["source"] for v in default if v["target"] == "/demo-config/policy.json"], [shipped])
+                selected = self.render_noa_profile(adapter, {"DEMO_POLICY_CONFIG": chosen})["demo-fake-ce"]["volumes"]
+                self.assertEqual([v["source"] for v in selected if v["target"] == "/demo-config/policy.json"], [chosen])
+
     def test_noa_realtime_events_are_common_to_both_adapters(self):
         for adapter in ("envoy", "shadi"):
             with self.subTest(adapter=adapter):
                 services = self.render_noa_profile(adapter)
                 exporter = services["event-exporter"]
-                self.assertEqual(exporter["image"], "ioc-demo-event-exporter:dev")
-                self.assertEqual(exporter["pull_policy"], "never")
+                self.assertEqual(exporter["image"], "ghcr.io/cisco-eti/oxp/container-images/event-exporter:0.0.0-49-gac8dfca")
+                self.assertEqual(exporter["platform"], "linux/amd64")
+                self.assertNotIn("pull_policy", exporter)
+                self.assertEqual(exporter["environment"]["CLICKHOUSE_HOST"], "clickhouse-server")
+                self.assertEqual(exporter["environment"]["CLICKHOUSE_DATABASE"], "default")
+                self.assertEqual(exporter["depends_on"]["clickhouse-server"]["condition"], "service_healthy")
                 self.assertNotIn("ports", exporter)
                 collector = services["otel-collector"]
                 self.assertIn("event-exporter", collector["depends_on"])
@@ -194,7 +208,7 @@ class DemoComposeTest(unittest.TestCase):
             base = Path(directory) / "base.yaml"
             base.write_text("services:\n" + "".join(
                 f'  {name}:\n    image: fixture\n    container_name: {name}\n    healthcheck:\n      test: [CMD, "true"]\n'
-                for name in ("oxp-api", "oxp-clickhouse-init", "otel-collector", "ioc-scale-cfn-svc",
+                for name in ("oxp-api", "oxp-clickhouse-init", "clickhouse-server", "otel-collector", "ioc-scale-cfn-svc",
                              "ioc-scale-cf-mgmt-svc", "ioc-scale-cf-demo-ce", "ioc-scale-db", "ioc-scale-db-init")))
             root = ROOT / "demos/docker-compose/noa"
             env = dict(os.environ, DEMO_ROOT=str(root), DEMO_PROXY_ROOT=str(ROOT), DEMO_PLATFORM="linux/arm64",
