@@ -175,6 +175,16 @@ http_ready_from_oxp() {
   compose exec -T oxp-api python -c "import urllib.request; urllib.request.urlopen('$1', timeout=4)"
 }
 
+# The rest of the CF deployment that no demo service depends on: the management plane UI (CFN UI)
+# and the OXP analysis pipeline. The workers are amd64-only and have no healthcheck, so they are
+# started without waiting; the UI is waited for. oxp-rabbitmq-init is a one-shot.
+cf_platform_workers=(norm embedding mce grouping hierarchical-grouping analysis decision-block stateful-eval)
+up_cf_platform_services() {
+  compose up -d --no-build ioc-scale-cf-mgmt-plane-ui "${cf_platform_workers[@]}"
+  compose up -d --no-build oxp-rabbitmq-init
+  compose up -d --no-build --wait --wait-timeout "${DEMO_WAIT_TIMEOUT:-180}" ioc-scale-cf-mgmt-plane-ui
+}
+
 up_noa() {
   # Switching adapters removes only the previous NOA transport/workload path.
   # Shared CF/OXP services, audit data and named volumes are retained.
@@ -194,6 +204,7 @@ up_noa() {
   # after the CFN has registered, so reload it once before any decision is requested.
   compose restart ioc-scale-cfn-svc
   compose up -d --wait --no-deps ioc-scale-cfn-svc
+  up_cf_platform_services
   if [ "$adapter" = shadi ]; then
     # Refresh development certs before trusted hosts cache their TLS config.
     compose up --no-deps --exit-code-from demo-credentials demo-credentials
@@ -210,9 +221,9 @@ up_noa() {
   wait_until "the audit service" http_ready_from_oxp "http://enforcement-mediation-core:8082/v1/audit-records?page_size=1"
   compose up -d --no-build --wait --wait-timeout "${DEMO_WAIT_TIMEOUT:-180}" demo-noa-ui enforcement-explorer-ui
   if [ "$adapter" = envoy ]; then
-    echo "NOA ready ($adapter). UI: http://localhost:18090 | MAS API: internal; Envoy mediates MAS calls"
+    echo "NOA ready ($adapter). UI: http://localhost:18090 | CFN UI: http://localhost:9001 | MAS API: internal; Envoy mediates MAS calls"
   else
-    echo "NOA ready ($adapter). UI: http://localhost:18090 | API: http://localhost:18095"
+    echo "NOA ready ($adapter). UI: http://localhost:18090 | CFN UI: http://localhost:9001 | API: http://localhost:18095"
   fi
 }
 
@@ -244,7 +255,7 @@ case "$action" in
     # Inspect only the dependency closure actually booted by this demo. Never
     # print Compose environments (provider/build credentials may be present).
     roots=demo-noa-ui
-    roots="$roots,enforcement-explorer-ui"
+    roots="$roots,enforcement-explorer-ui,ioc-scale-cf-mgmt-plane-ui,$(IFS=,; echo "${cf_platform_workers[*]}")"
     compose config --format json | python3 -c '
 import json, sys
 services = json.load(sys.stdin)["services"]

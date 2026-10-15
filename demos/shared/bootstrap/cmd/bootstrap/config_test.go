@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -62,10 +63,16 @@ func TestEachDemoCreatesItsOwnMASWhenMissing(t *testing.T) {
 					if r.Method == http.MethodGet {
 						_, _ = w.Write([]byte(`{"systems":[{"id":"old","name":"openmic-enforcement-demo"}]}`))
 					} else if r.Method == http.MethodPost {
-						var body map[string]string
+						var body struct {
+							Name, Description string
+							Agents            []agentConfig
+						}
 						_ = json.NewDecoder(r.Body).Decode(&body)
-						if body["name"] != tc.name || body["description"] == "" {
-							t.Errorf("created wrong MAS: %v", body)
+						if body.Name != tc.name || body.Description == "" {
+							t.Errorf("created wrong MAS: %+v", body)
+						}
+						if len(body.Agents) != len(config.Agents) || len(body.Agents) == 0 {
+							t.Errorf("created MAS with agents %v, want the %d configured", body.Agents, len(config.Agents))
 						}
 						created = true
 						w.WriteHeader(http.StatusCreated)
@@ -133,5 +140,72 @@ func TestBootstrapUsesSelectedDemoAndPreservesOtherMAS(t *testing.T) {
 	data, err := os.ReadFile(outputPath)
 	if err != nil || string(data) != "mas-selected\n" {
 		t.Fatalf("selected MAS = %q, error=%v", data, err)
+	}
+}
+
+func TestEnsureMASAddsMissingAgentsToAnExistingMASAndKeepsTheOthers(t *testing.T) {
+	var updated map[string][]map[string]any
+	management := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.URL.Path == "/api/workspaces":
+			_, _ = w.Write([]byte(`{"workspaces":[{"id":"ws","name":"Default Workspace","cfn_id":"cfn"}]}`))
+		case r.URL.Path == "/api/cognition-fabric-nodes":
+			_, _ = w.Write([]byte(`{"nodes":[{"id":"cfn","status":"online"}]}`))
+		case r.URL.Path == "/api/workspaces/ws/multi-agentic-systems":
+			_, _ = w.Write([]byte(`{"systems":[{"id":"mas","name":"demo","agents":[{"agent_id":"a1","name":"by hand","config":{"k":"v"}}]}]}`))
+		case r.URL.Path == "/api/workspaces/ws/multi-agentic-systems/mas" && r.Method == http.MethodPut:
+			_ = json.NewDecoder(r.Body).Decode(&updated)
+		default:
+			t.Errorf("unexpected %s %s", r.Method, r.URL.Path)
+		}
+	}))
+	defer management.Close()
+	t.Setenv("CFN_NAME", "")
+	config := bootstrapConfig{WorkspaceName: "Default Workspace", MASName: "demo",
+		Agents: []agentConfig{{AgentID: "a1", Name: "one"}, {AgentID: "a2", Name: "two", URL: "http://a2"}}}
+	client := managementClient{baseURL: management.URL, client: management.Client(), config: config}
+	if _, masID, err := client.ensureMAS(); err != nil || masID != "mas" {
+		t.Fatalf("ensure MAS: id=%q error=%v", masID, err)
+	}
+	agents := updated["agents"]
+	if len(agents) != 2 || agents[0]["name"] != "by hand" || agents[1]["agent_id"] != "a2" || agents[1]["url"] != "http://a2" {
+		t.Fatalf("updated agents = %v", agents)
+	}
+}
+
+func TestEnsureMASDoesNotUpdateWhenEveryAgentIsListed(t *testing.T) {
+	management := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/workspaces":
+			_, _ = w.Write([]byte(`{"workspaces":[{"id":"ws","name":"Default Workspace","cfn_id":"cfn"}]}`))
+		case "/api/cognition-fabric-nodes":
+			_, _ = w.Write([]byte(`{"nodes":[{"id":"cfn","status":"online"}]}`))
+		case "/api/workspaces/ws/multi-agentic-systems":
+			_, _ = w.Write([]byte(`{"systems":[{"id":"mas","name":"demo","agents":[{"agent_id":"a1"}]}]}`))
+		default:
+			t.Errorf("unexpected %s %s", r.Method, r.URL.Path)
+		}
+	}))
+	defer management.Close()
+	t.Setenv("CFN_NAME", "")
+	config := bootstrapConfig{WorkspaceName: "Default Workspace", MASName: "demo", Agents: []agentConfig{{AgentID: "a1", Name: "one"}}}
+	client := managementClient{baseURL: management.URL, client: management.Client(), config: config}
+	if _, _, err := client.ensureMAS(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestBootstrapConfigRejectsInvalidAgents(t *testing.T) {
+	base := `{"workspace_name":"w","mas_name":"m","mas_description":"d","ce_type":"CASA","ce_address":"ce:1","mas_id_file":"/tmp/mas","agents":%s}`
+	for _, agents := range []string{`[{"agent_id":"","name":"x"}]`, `[{"agent_id":"a"}]`, `[{"agent_id":"a","name":"x"},{"agent_id":"a","name":"y"}]`} {
+		path := filepath.Join(t.TempDir(), "bootstrap.json")
+		if err := os.WriteFile(path, []byte(fmt.Sprintf(base, agents)), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := loadBootstrapConfig(path); err == nil {
+			t.Errorf("agents %s accepted", agents)
+		}
 	}
 }

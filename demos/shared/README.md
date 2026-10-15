@@ -8,7 +8,8 @@ reusable authorization backend neither publishes content nor queries OXP; only t
   applies an identity policy, then reads the submitted session's context from OXP; context it
   cannot obtain is a `MISSING_CONTEXT` denial. The earlier trace-armed and published-activity
   profiles were removed. Both NOA adapters use this one CE (SHADi covers A2A only). See its README.
-- `bootstrap/cmd/bootstrap`: creates/reuses the MAS from the selected demo's configuration.
+- `bootstrap/cmd/bootstrap`: creates/reuses the MAS from the selected demo's configuration, registers its
+  `agents` (adding any the MAS lacks, keeping the rest) and associates the Fake CE.
 - `compose/compose.yaml`: common CF/OXP/mediation-core/PostgreSQL/Explorer services, shared by both adapters.
 - `shadi-host`: sender/receiver demo roles using the reusable trusted host crates
   with credential/verifier services in `compose/compose.shadi.yaml`. A2A travels

@@ -4,5 +4,31 @@
   "mas_description": "Local NOA Trip Planner enforcement demonstration",
   "ce_type": "CASA",
   "ce_address": "fake-ce:18001",
-  "mas_id_file": "/demo-state/mas-id"
+  "mas_id_file": "/demo-state/mas-id",
+  "agents": [
+    {
+      "agent_id": "noa-moderator",
+      "name": "NOA moderator"
+    },
+    {
+      "agent_id": "noa-schedule-agent",
+      "name": "NOA schedule agent"
+    },
+    {
+      "agent_id": "noa-itinerary-agent",
+      "name": "NOA itinerary agent"
+    },
+    {
+      "agent_id": "noa-concierge-agent",
+      "name": "NOA concierge agent"
+    },
+    {
+      "agent_id": "noa-mcp",
+      "name": "NOA MCP tool server"
+    },
+    {
+      "agent_id": "noa-llm",
+      "name": "NOA model gateway"
+    }
+  ]
 }
