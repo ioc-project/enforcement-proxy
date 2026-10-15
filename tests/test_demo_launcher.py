@@ -39,6 +39,7 @@ class DemoLauncherTest(unittest.TestCase):
             'if [ -n "$STATE_LOG" ]; then printf "%s\\n" "$DEMO_STATE_VOLUME" >> "$STATE_LOG"; fi\n'
             'if [ -n "$SKIP_LOG" ]; then printf "%s\\n" "$DEMO_BOOTSTRAP_SKIP" >> "$SKIP_LOG"; fi\n'
             'if [ -n "$SOURCE_LOG" ]; then printf "%s\\n" "$NOA_SAMPLE_SOURCE" >> "$SOURCE_LOG"; fi\n'
+            'if [ -n "$EVIDENCE_LOG" ]; then printf "%s\\n" "$DEMO_CE_EVIDENCE" >> "$EVIDENCE_LOG"; fi\n'
             'case "$*" in *"config --quiet"*) exit "${CONFIG_EXIT:-0}";; esac\n'
             'case "$*" in inspect*) printf "true\\n";; esac\n'
         )
@@ -147,6 +148,21 @@ class DemoLauncherTest(unittest.TestCase):
         result = self.run_demo("noa", "doctor", "envoy", "docker", NOA_SAMPLE_SOURCE="", SOURCE_LOG=str(log))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(set(log.read_text().splitlines()), {str(source)})
+
+    def test_sdk_events_select_the_events_evidence_profile_for_envoy_only(self):
+        for name, adapter, extra, want in (
+            ("default", "envoy", {}, "topology"),
+            ("sdk events with envoy", "envoy", {"NOA_SDK_EVENTS": "true"}, "events"),
+            ("sdk events with shadi, which has no such events", "shadi", {"NOA_SDK_EVENTS": "true"}, "topology"),
+            ("explicit choice wins", "envoy", {"NOA_SDK_EVENTS": "true", "DEMO_CE_EVIDENCE": "topology"}, "topology"),
+            ("explicit events", "shadi", {"DEMO_CE_EVIDENCE": "events"}, "events"),
+        ):
+            with self.subTest(name):
+                log = self.log.with_name("evidence.log")
+                log.unlink(missing_ok=True)
+                result = self.run_demo("noa", "config", adapter, "docker", EVIDENCE_LOG=str(log), **extra)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(set(log.read_text().splitlines()), {want})
 
     def test_retired_noa_names_fail_before_docker(self):
         for name in ("noa-trip-planner", "noa-a2a"):

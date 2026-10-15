@@ -153,16 +153,17 @@ itinerary lookups still complete. The moderator is an LLM, so a different wordin
 first decision after the Fake CE restarts can exceed the Envoy deadline and fail closed (`DeadlineExceeded`, a
 `403`), so send one request to warm it up before a demo.
 
-Only the A2A delegations are judged by content with the shipped policy. The CE can also judge model requests, MCP
-tool-call arguments and A2A messages from an event published before the call, found by the exact span of the submit
-(`config/fake-ce/policy.sdk-events.example.json`, see the CE README). That needs an Observe SDK that emits the
-content before the call, which [agntcy/observe#140](https://github.com/agntcy/observe/pull/140) added in SDK 1.0.56
-(issue [#138](https://github.com/agntcy/observe/issues/138)). The shipped policy still leaves those rules out until the
-sample application image carries that SDK by default. With that SDK, `NOA_SDK_EVENTS=true` makes `up` load that policy (`DEMO_POLICY_CONFIG` overrides the choice) and
-makes `verify` also run `verification/sdk_events.py`: MCP tool calls and model requests, one allowed and the
-others blocked, each proven by the audit journal and by the refused request never reaching its destination. To
-switch a running stack, recreate only the CE with `NOA_SDK_EVENTS=true make demo name=noa adapter=envoy infra=docker
-action=register-ce`. The model's response is not judged either.
+By default only the A2A delegations are judged by content, read from the session in OXP (evidence profile
+`topology`). The CE can also judge model requests, MCP tool-call arguments and A2A messages from an event published
+before the call, found by the exact span of the submit (profile `events` of the same `config/fake-ce/policy.json`, see
+the CE README). That needs an Observe SDK that emits the content before the call, which
+[agntcy/observe#140](https://github.com/agntcy/observe/pull/140) added in SDK 1.0.56 (issue
+[#138](https://github.com/agntcy/observe/issues/138)). With that SDK in the application image, `NOA_SDK_EVENTS=true`
+makes `up` start the CE with the `events` profile and `verify` also run `verification/sdk_events.py`: MCP tool calls
+and model requests, one allowed and the others blocked, each proven by the audit journal and by the refused request
+never reaching its destination. To switch a running stack, recreate only the CE with `NOA_SDK_EVENTS=true make demo
+name=noa adapter=envoy infra=docker action=register-ce`. Only the Envoy adapter has those events; the SHADi adapter
+stays on `topology`. The model's response is not judged either.
 
 For hot-reload development, run `npm run dev` from `ui/` while the demo stack is running,
 then open http://127.0.0.1:5173. Vite proxies API requests through the UI gateway on `18090`.

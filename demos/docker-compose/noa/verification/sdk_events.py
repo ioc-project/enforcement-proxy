@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """MCP tool-call and model-request cases judged from the events the Observe SDK emits before the call.
 
-Only meaningful with an Observe SDK that emits request content before the call (agntcy/observe#140) and
-`config/fake-ce/policy.sdk-events.example.json`; `demo.sh verify` runs it when NOA_SDK_EVENTS=true.
+Only meaningful with an Observe SDK that emits request content before the call (agntcy/observe#140, SDK 1.0.56)
+and the CE in the "events" evidence profile; `demo.sh verify` runs it when NOA_SDK_EVENTS=true.
 
 A prompt cannot make the moderator send a chosen argument to an MCP tool or a chosen text to the model, and
 what it would send is stopped earlier by the delegation rules. So the application's own clients run inside the

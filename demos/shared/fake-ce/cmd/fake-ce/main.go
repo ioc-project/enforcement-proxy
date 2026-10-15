@@ -33,7 +33,8 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	p, err := decodePolicy(f)
+	profile := env("CE_EVIDENCE", profileTopology)
+	p, err := decodePolicyFor(f, profile)
 	f.Close()
 	if err != nil {
 		return err
@@ -126,7 +127,7 @@ func run() error {
 			}
 		}
 	}()
-	log.Printf("NOA CE started: identity_rules=%d content_rules=%d context_wait=%s", len(p.Rules), len(p.ContentRules), wait)
+	log.Printf("NOA CE started: identity_rules=%d content_rules=%d evidence=%s context_wait=%s", len(p.Rules), len(p.ContentRules), profile, wait)
 	select {
 	case <-ctx.Done():
 	case err = <-failures:

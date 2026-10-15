@@ -100,13 +100,20 @@ class DemoComposeTest(unittest.TestCase):
 
     def test_noa_ce_policy_defaults_to_the_shipped_file_and_follows_demo_policy_config(self):
         shipped = str(ROOT / "demos/docker-compose/noa/config/fake-ce/policy.json")
-        chosen = str(ROOT / "demos/docker-compose/noa/config/fake-ce/policy.sdk-events.example.json")
+        chosen = str(ROOT / "demos/docker-compose/noa/config/fake-ce/custom-policy.json")
         for adapter in ("envoy", "shadi"):
             with self.subTest(adapter=adapter):
                 default = self.render_noa_profile(adapter)["demo-fake-ce"]["volumes"]
                 self.assertEqual([v["source"] for v in default if v["target"] == "/demo-config/policy.json"], [shipped])
                 selected = self.render_noa_profile(adapter, {"DEMO_POLICY_CONFIG": chosen})["demo-fake-ce"]["volumes"]
                 self.assertEqual([v["source"] for v in selected if v["target"] == "/demo-config/policy.json"], [chosen])
+
+    def test_noa_ce_reads_a2a_content_from_the_session_unless_the_events_profile_is_selected(self):
+        for adapter in ("envoy", "shadi"):
+            with self.subTest(adapter=adapter):
+                self.assertEqual(self.render_noa_profile(adapter)["demo-fake-ce"]["environment"]["CE_EVIDENCE"], "topology")
+                selected = self.render_noa_profile(adapter, {"DEMO_CE_EVIDENCE": "events"})
+                self.assertEqual(selected["demo-fake-ce"]["environment"]["CE_EVIDENCE"], "events")
 
     def test_noa_realtime_events_are_common_to_both_adapters(self):
         for adapter in ("envoy", "shadi"):

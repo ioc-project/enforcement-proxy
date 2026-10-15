@@ -57,6 +57,8 @@ services:
       CE_MAS_FILE: /demo-state/mas-id
       CE_POLICY_FILE: /demo-config/policy.json
       CE_EVENT_SERVICE: noa-trip-planner-mas
+      # topology: the content of A2A messages is read from the session in OXP; events: from the Observe SDK's events.
+      CE_EVIDENCE: ${DEMO_CE_EVIDENCE:-topology}
     volumes:
       - demo-state:/demo-state:ro
       - type: bind

@@ -332,12 +332,12 @@ func TestPolicyRolesAndSources(t *testing.T) {
 
 func sdkEventsPolicy(t *testing.T) policy {
 	t.Helper()
-	file, err := os.Open("../../../../docker-compose/noa/config/fake-ce/policy.sdk-events.example.json")
+	file, err := os.Open("../../../../docker-compose/noa/config/fake-ce/policy.json")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer file.Close()
-	p, err := decodePolicy(file)
+	p, err := decodePolicyFor(file, profileEvents)
 	if err != nil {
 		t.Fatal(err)
 	}
