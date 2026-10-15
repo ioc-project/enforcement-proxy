@@ -142,7 +142,9 @@ read/write, with a single behavior: the configured MAS and literal source/destin
 then the submitted session's context read from OXP, bound by tool name rather than an exact
 call identifier. Context it cannot obtain is a `MISSING_CONTEXT` denial. It does not infer
 native session IDs from trace IDs or claim complete semantic context. The NOA Envoy overlay
-selects this service directly, and bootstrap associates its unique address with the MAS.
+selects this service directly, and bootstrap associates its unique address with the MAS
+(`make demo ... bootstrap=no` leaves the MAS and that association to the CFN UI, then `attach mas_id=<uuid>`
+binds the proxy to the MAS; the launcher still binds the workspace to the CFN).
 The latest 2026-10-12 native flow passed with 230 Observe spans; 48 controlled
 ALLOW/BLOCK/CF-outage cases passed across the 16 routes, with independent
 destination evidence and zero journal loss/failure/pending delivery.

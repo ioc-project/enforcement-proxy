@@ -20,6 +20,12 @@ make demo name=noa adapter=envoy action=down
 make demo-help
 ```
 
+`bootstrap=yes` (default) lets the `demo-bootstrap` one-shot create the MAS, register its agents and
+associate the Fake CE. For a live walkthrough that onboards the MAS in the CFN UI use `bootstrap=no`, then
+`action=register-ce` and `action=attach mas_id=<uuid>`; see
+[Onboarding from the CFN UI](docker-compose/noa/README.md#onboarding-from-the-cfn-ui-bootstrapno).
+`up` also starts the CFN UI (http://localhost:9001) and the OXP workers of the CF deployment.
+
 `name` is required. Defaults are `adapter=shadi` (NOA uses `envoy`), `infra=docker`, `action=up`
 and `build=true`. The only demo name is `noa`. Keep the same adapter
 and environment for subsequent commands. Old per-demo Make targets have been

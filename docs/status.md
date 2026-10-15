@@ -2,12 +2,12 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-10-14T13:46:31Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-10-15T10:27:43Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Summary
 
-79 active, 17 blocked, 10 deferred and 188 closed records.
+79 active, 17 blocked, 10 deferred and 197 closed records.
 
 Accepted ADR 0035 sets December 15 delivery to AgentBridge and Kubernetes/Envoy via explicit manifests; supervisor remains deferred. Accepted ADR 0037 returns automatic injection to planned work after the explicit path and keeps it outside the December gate. Implementation and validation evidence live in [architecture](architecture.md#progress-against-architecture). See [team assignments](team-assignments.md#agentbridge-collaboration-with-the-core-team) for AgentBridge delivery, shared-core/security and contract/audit responsibilities.
 
@@ -44,13 +44,13 @@ Accepted ADR 0035 sets December 15 delivery to AgentBridge and Kubernetes/Envoy 
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
-| `1m48` | Set dashboard polling to 5s and audit lists to 1s | closed | P2 | Rafael Silva (rafaelsi) | — |
-| `goak.13` | Demos: CF images follow the CF platform and demo images follow DEMO_PLATFORM | closed | P2 | — | — |
-| `goak.12` | Align Envoy A2A, MCP and LLM context with the Observe SDK and the realtime event schema | closed | P1 | — | — |
-| `nv0w` | Make NOA UI a structured trip planner | closed | P2 | Rafael Silva (rafaelsi) | — |
-| `s9lx` | Align NOA UI planner and conversation card heights | closed | P2 | Rafael Silva (rafaelsi) | — |
-| `7zig` | Fix Rust formatting failure in SHADi session carrier test | closed | P2 | Rafael Silva (rafaelsi) | — |
-| `goak.7` | NOA: qualify held native Observe evidence before runtime simplification | closed | P1 | Rafael Silva (rafaelsi) | — |
-| `z2uh` | Correlate native NOA A2A references with OXP evidence without MAS changes | closed | P2 | Rafael Silva (rafaelsi) | — |
+| `y5b4` | make demo bootstrap=<yes\|no>: platform first, attach the UI-created MAS later | closed | P2 | Rafael Silva (rafaelsi) | — |
+| `n6yr` | NOA demo bootstrap registers the MAS agents in the CFN | closed | P2 | — | — |
+| `rlyh` | NOA demo launcher boots every CF platform service (CFN UI, OXP workers) | closed | P2 | Rafael Silva (rafaelsi) | — |
+| `hxfk` | Allow dragging Explorer Agent Flow cards | closed | P2 | Rafael Silva (rafaelsi) | — |
+| `ggjn` | Polish visible NOA UI controls after shadcn PR feedback | closed | P2 | Rafael Silva (rafaelsi) | — |
+| `34xa` | Adopt shadcn components in NOA UI without changing visual identity | closed | P2 | Rafael Silva (rafaelsi) | — |
+| `ifjn` | Centralize refetch-on-mount policy in QueryClient | closed | P2 | Rafael Silva (rafaelsi) | — |
+| `n2s5` | Refetch dashboard and audit lists on every page entry | closed | P2 | Rafael Silva (rafaelsi) | — |
 
 See [actions](actions.md), [issues](issues.md), [discussions](discussions.md) and [decision log](decision-log.md).

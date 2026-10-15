@@ -59,7 +59,11 @@ docker build --secret id=github_token,env=GITHUB_TOKEN -f fake-ce/Dockerfile -t 
 ```
 
 The NOA Envoy overlay uses this image directly; no second CE overlay or image is needed.
-Bootstrap associates `fake-ce:18001` with the existing MAS.
+Bootstrap associates `fake-ce:18001` with the existing MAS (under `bootstrap=no` the CFN UI does it). The
+NOA policy carries three content rules: `NOA_SENSITIVE_EXPORT` (a credential or passport number sent to a URL),
+`NOA_PAYMENT_SECRET_COLLECTION` and `NOA_SENSITIVE_DATA_EXPOSURE`, which denies a delegation whose text carries a
+card or passport number, a password or a key. The last one is the demo's natural block: the moderator forwards
+personal data typed into the trip notes to a specialist.
 
 The earlier trace-armed fixture and published-activity profiles, with their drivers, were removed.
 The NOA SHADi adapter uses this same CE: the wrapper sends the session id with each A2A request,
