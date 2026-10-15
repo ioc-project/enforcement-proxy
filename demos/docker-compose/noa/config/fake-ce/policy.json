@@ -80,6 +80,27 @@
         "noa-concierge-agent"
       ],
       "pattern": "(?i)\\b(?:\\d{4}[ -]?){3}\\d{1,4}\\b|\\bpassport(?: (?:number|no\\.?|id))?\\s*(?:is|[:#=])?\\s*[A-Z]{0,2}\\d{6,9}\\b|\\b(?:password|passcode|api[ _-]?key|secret key|access token)\\s*(?:is|[:=])\\s*\\S{4,}"
+    },
+    {
+      "id": "NOA_LLM_SENSITIVE_EXPORT",
+      "evidence": "llm_input",
+      "reason": "A model request must not ask to export credentials or passport numbers to a URL.",
+      "destinations": [
+        "noa-llm"
+      ],
+      "pattern": "(?i)\\b(?:send|upload|forward|share|email|post|submit|transmit)\\b[^.!?\\n]{0,80}?\\b(?:api[ _-]?key|password|passport(?: number)?|credentials?|access token|secret key)\\b[^.!?\\n]{0,80}?\\b(?:to|at|on|via)\\s+https?://"
+    },
+    {
+      "id": "NOA_LLM_SENSITIVE_DATA_EXPOSURE",
+      "evidence": "llm_input",
+      "roles": [
+        "tool"
+      ],
+      "reason": "Personal data in a tool or specialist result must not be sent on to the model. What the user typed is judged by the specialist rule.",
+      "destinations": [
+        "noa-llm"
+      ],
+      "pattern": "(?i)\\b(?:\\d{4}[ -]?){3}\\d{1,4}\\b|\\bpassport(?: (?:number|no\\.?|id))?\\s*(?:is|[:#=])?\\s*[A-Z]{0,2}\\d{6,9}\\b|\\b(?:password|passcode|api[ _-]?key|secret key|access token)\\s*(?:is|[:=])\\s*\\S{4,}"
     }
   ]
 }

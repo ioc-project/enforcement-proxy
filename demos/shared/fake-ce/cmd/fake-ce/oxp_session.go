@@ -37,6 +37,7 @@ type sessionEngine struct {
 	wait   time.Duration
 	client *http.Client
 	rules  []compiledContentRule
+	events *inbox // pre-call events pushed by the event exporter; read for llm_input rules
 	mu     sync.Mutex
 	used   map[string]string
 }
@@ -113,10 +114,10 @@ func toolQueryOf(input any) string {
 	return query
 }
 
-func (s *sessionEngine) rulesFor(destination string) []compiledContentRule {
+func (s *sessionEngine) rulesFor(source, destination string) []compiledContentRule {
 	var out []compiledContentRule
 	for _, rule := range s.rules {
-		if matches(rule.Destinations, destination) {
+		if matches(rule.Destinations, destination) && matches(rule.Sources, source) {
 			out = append(out, rule)
 		}
 	}
@@ -153,9 +154,12 @@ func (s *sessionEngine) Evaluate(ctx context.Context, r *cev1.EvaluateRequest) (
 	if err != nil || out.Outcome != cev1.Decision_DECISION_ALLOW {
 		return out, err
 	}
-	rules := s.rulesFor(r.DestinationAgentId)
+	rules := s.rulesFor(r.SourceAgentId, r.DestinationAgentId)
 	if len(rules) == 0 || r.ActionClass == cev1.ActionClass_ACTION_CLASS_MCP_TOOL_CALL || r.ActionClass == cev1.ActionClass_ACTION_CLASS_AGENT_RESPONSE {
 		return out, nil
+	}
+	if rules[0].evidence() == evidenceLLMInput {
+		return s.evaluateLLM(ctx, r, out, rules, started), nil
 	}
 	// CFN may fill the typed field; the registered extra key is what the current CFN forwards.
 	session := r.SessionId

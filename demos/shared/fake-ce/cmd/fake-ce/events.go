@@ -30,18 +30,26 @@ type entry struct {
 	digest   [32]byte
 	received time.Time
 }
+// A pre-call model request carries the whole conversation, so an event is far larger than a topology
+// event; the inbox is bounded in bytes as well as in count.
+const (
+	maxEventBytes = 1 << 20
+	maxInboxBytes = 64 << 20
+)
+
 type inbox struct {
 	mu       sync.Mutex
 	service  string
 	capacity int
 	entries  []entry
+	bytes    int
 }
 
 func newInbox(service string, capacity int) *inbox {
 	return &inbox{service: service, capacity: capacity}
 }
 func (i *inbox) receive(w http.ResponseWriter, r *http.Request) {
-	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 65536))
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxEventBytes))
 	if err != nil {
 		http.Error(w, "event exceeds limit", 413)
 		return
@@ -76,15 +84,20 @@ func (i *inbox) receive(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if len(i.entries) >= i.capacity {
-		i.entries = i.entries[1:]
+	for len(i.entries) > 0 && (len(i.entries) >= i.capacity || i.bytes+len(raw) > maxInboxBytes) {
+		i.drop()
 	}
 	i.entries = append(i.entries, entry{e, raw, digest, time.Now()})
+	i.bytes += len(raw)
 	w.WriteHeader(202)
+}
+func (i *inbox) drop() {
+	i.bytes -= len(i.entries[0].raw)
+	i.entries = i.entries[1:]
 }
 func (i *inbox) prune(now time.Time) {
 	for len(i.entries) > 0 && now.Sub(i.entries[0].received) > 15*time.Minute {
-		i.entries = i.entries[1:]
+		i.drop()
 	}
 }
 func (i *inbox) lookup(trace, span string) []json.RawMessage {

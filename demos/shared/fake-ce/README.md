@@ -28,6 +28,43 @@ submit by tool name and a node is never judged for a second submit; and the sess
 asserted by the sender and cannot be confirmed through OXP before the span ends (the log says
 `session_confirmed=false`).
 
+### Model requests (`"evidence": "llm_input"`)
+
+A content rule with `"evidence": "llm_input"` judges the model request instead of a tool input
+(`llm_evidence.go`). It needs an application that publishes the request as an Observe `llm.started`
+event **before** sending it; the Observe SDK itself emits that event only after the response. The
+event exporter pushes it to this CE (`POST /events`), and the CE finds it in the inbox by the exact
+`trace_id` and `span_id` of the submit: the event's `llm.call.id` is the span of that HTTP request,
+which is what the proxy submits. No topology lookup and no matching by name. The event's session must
+equal the submitted one when both exist (`GAP` otherwise); LLM routes carry no session reference, so
+the log says `session_confirmed=na` and the binding to the call is the exact span. No event before
+`CE_CONTEXT_WAIT` is `RACE` (fail closed). The SDK's own late event, whose input is a list of parts,
+is ignored. One destination uses one kind of evidence.
+
+What a rule looks at is set with `roles`: `system`, `developer`, `user`, `assistant`, `tool`,
+`tool_call` (the arguments of the assistant's tool calls) and `tool_definition` (name and description
+of each tool offered to the model). Without `roles` a rule judges `user`, `assistant`, `tool` and
+`tool_call`, so the application's own system prompt and tool definitions are only judged when a rule
+asks for them. `sources` narrows a rule to calling identities.
+
+The shipped `policy.json` has two such rules for `noa-llm`: `NOA_LLM_SENSITIVE_EXPORT` (a credential or
+passport number sent to a URL, in anything the user, the model or a tool wrote) and
+`NOA_LLM_SENSITIVE_DATA_EXPOSURE` (a card or passport number, a password or a key in a **tool** result;
+what the user types is left to `NOA_SENSITIVE_DATA_EXPOSURE`, so a delegation is still what gets denied
+there). Both need the application image to publish the event (`NOA_PRE_CALL_EVENTS=true`, set by the
+Envoy compose file); an image without it has its model calls denied as `MISSING_CONTEXT`.
+
+Limits, none of them hidden:
+- The model's **response** is not judged. It only exists after the call, and it reaches the CE inside
+  the next request (as an `assistant`, `tool_call` or `tool` text). Judging it before it returns to the
+  caller needs a response decision at the proxy and `action_class`/`direction` in the CFN submit.
+- The text is published by the application itself, like the session reference, so a compromised agent
+  could publish a different one; and the publishing hook uses internal modules of the Observe SDK.
+- A measured request event is 3 to 9 KB, becomes visible in OXP 0.2 to 0.4 s after it is emitted, and
+  the decision takes 50 to 180 ms plus that wait; `CE_CONTEXT_WAIT` must cover it. An event can be up to
+  1 MiB and the inbox keeps at most 64 MiB.
+- `testdata/` holds two events captured unedited from a real run.
+
 ## Configuration
 
 `OXP_API_URL` is the sole OXP address (live topology and Cognition Store). There are no `POC_`
@@ -45,8 +82,8 @@ a native session ID is never inferred from trace ID. Store failures fail the RPC
 cancellation is preserved and the identity layer has a 1.5-second ceiling.
 
 Native callbacks at `POST /events` validate service scope, time and optional trace/span pair. The
-deduplicated inbox is capped at 4096 events and 15 minutes, with no persistence or replay claim.
-`GET /events?trace_id=...&span_id=...` returns exact matches; the inbox is not used for decisions.
+deduplicated inbox is capped at 4096 events, 64 MiB and 15 minutes, with no persistence or replay claim.
+`GET /events?trace_id=...&span_id=...` returns exact matches; `llm_input` rules read it, nothing else does.
 Health, registration readiness and metadata are at `/healthz`, `/readyz`, `/info`.
 
 ## Build

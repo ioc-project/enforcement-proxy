@@ -25,11 +25,34 @@ type policy struct {
 
 // Content rules are not applied by the identity layer. sessionEngine (oxp_session.go) evaluates them
 // against the session context read from OXP and lists them in EnabledChecks.
+//
+// Evidence says where the text a rule judges comes from: "tool_input" (default) is the tool input of
+// the session read from OXP live topology; "llm_input" is the model request the application published
+// as a pre-call llm.started event, found in the event inbox by the exact trace/span of the submit.
 type contentRule struct {
 	ID           string   `json:"id"`
 	Reason       string   `json:"reason"`
 	Pattern      string   `json:"pattern"`
 	Destinations []string `json:"destinations"`
+	// Sources narrows the rule to these calling identities; empty means any caller.
+	Sources  []string `json:"sources,omitempty"`
+	Evidence string   `json:"evidence,omitempty"`
+	// Roles (llm_input only) says which parts of the model request the rule judges: system, developer,
+	// user, assistant, tool, tool_call (arguments of the assistant's tool calls) and tool_definition.
+	// Empty means user, assistant, tool and tool_call.
+	Roles []string `json:"roles,omitempty"`
+}
+
+const (
+	evidenceToolInput = "tool_input"
+	evidenceLLMInput  = "llm_input"
+)
+
+func (r contentRule) evidence() string {
+	if r.Evidence == "" {
+		return evidenceToolInput
+	}
+	return r.Evidence
 }
 
 func decodePolicy(r io.Reader) (policy, error) {
@@ -57,12 +80,36 @@ func decodePolicy(r io.Reader) (policy, error) {
 			}
 		}
 	}
+	evidenceOf := map[string]string{}
 	for _, r := range p.ContentRules {
 		if r.ID == "" || seen[r.ID] || r.Reason == "" || r.Pattern == "" || len(r.Destinations) == 0 {
 			return p, fmt.Errorf("invalid content rule %q", r.ID)
 		}
+		if r.evidence() != evidenceToolInput && r.evidence() != evidenceLLMInput {
+			return p, fmt.Errorf("content rule %q: evidence must be %q or %q", r.ID, evidenceToolInput, evidenceLLMInput)
+		}
 		if _, err := regexp.Compile(r.Pattern); err != nil {
 			return p, fmt.Errorf("content rule %q: %w", r.ID, err)
+		}
+		for _, s := range r.Sources {
+			if strings.TrimSpace(s) == "" || strings.ContainsAny(s, "*?[]") {
+				return p, fmt.Errorf("content rule %q requires literal source identities", r.ID)
+			}
+		}
+		if len(r.Roles) > 0 && r.evidence() != evidenceLLMInput {
+			return p, fmt.Errorf("content rule %q: roles apply to llm_input evidence only", r.ID)
+		}
+		for _, role := range r.Roles {
+			if !knownLLMRoles[role] {
+				return p, fmt.Errorf("content rule %q: unknown role %q", r.ID, role)
+			}
+		}
+		// One destination is judged from one kind of evidence, so a decision never mixes sources.
+		for _, d := range r.Destinations {
+			if prior, ok := evidenceOf[d]; ok && prior != r.evidence() {
+				return p, fmt.Errorf("content rule %q: destination %q already uses %s evidence", r.ID, d, prior)
+			}
+			evidenceOf[d] = r.evidence()
 		}
 		seen[r.ID] = true
 	}
