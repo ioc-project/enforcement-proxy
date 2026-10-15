@@ -15,7 +15,13 @@ import (
 
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/mediation"
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
+	cf "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/cfenforcement"
 )
+
+// observeSessionHeader carries the Observe session of a model request. A model request has no body
+// carrier like an A2A message or an MCP tools/call, so the session travels in this header and reaches
+// CF as the registered ioc.observe.session_id key (ADR 0042).
+const observeSessionHeader = "x-observe-session-id"
 
 type Status int
 
@@ -54,6 +60,8 @@ type HTTPFilter struct {
 	route           Route
 	configured      bool
 	deadlineError   error
+	sessionID       string
+	sessionError    error
 	traceID         string
 	spanID          string
 	contentType     string
@@ -119,6 +127,9 @@ func (f *HTTPFilter) DecodeHeaders(headers HeaderMap, endStream bool) Status {
 		f.spanID = strings.Split(parent, "-")[2]
 	}
 	f.contentType = headers.Get("content-type")
+	if f.route.Protocol == "llm" {
+		f.sessionID, f.sessionError = observeSessionFromHeader(headers)
+	}
 	if endStream {
 		return f.startMediation()
 	}
@@ -224,6 +235,13 @@ func (f *HTTPFilter) mediate() {
 	if referenceErr == nil && activity.TraceID != "" {
 		f.traceID, f.spanID = activity.TraceID, activity.SpanID
 		metadata.Extra = activity.extra()
+	}
+	if f.route.Protocol == "llm" {
+		if f.sessionError != nil {
+			referenceErr = f.sessionError
+		} else if f.sessionID != "" {
+			metadata.Extra = map[string]string{cf.KeyObserveSessionID: f.sessionID}
+		}
 	}
 	in := mediation.Input{Metadata: metadata, TraceID: f.traceID, SpanID: f.spanID, ContentType: f.contentType, Body: f.body, BodyTruncated: f.bodyTruncated, OriginalBodyBytes: f.bodyBytes}
 	// Serialize access to Envoy-owned state with teardown, just like terminal
@@ -365,6 +383,28 @@ func (f *HTTPFilter) recordFinal(record req.Record) {
 	if err := f.cfg.Mediation.RecordFinal(context.Background(), record); err != nil {
 		slog.Error("sidecar audit final record failed", "audit_record_id", record.ID, "trace_id", record.TraceID, "span_id", f.spanID, "error", err)
 	}
+}
+
+// observeSessionFromHeader reads the optional session header. Absent means no session reference; a
+// repeated or malformed value rejects the request like a malformed traceparent (ADR 0042, rule 2).
+func observeSessionFromHeader(headers HeaderMap) (string, error) {
+	value := headers.Get(observeSessionHeader)
+	if values, ok := headers.(interface{ Values(string) []string }); ok {
+		all := values.Values(observeSessionHeader)
+		if len(all) > 1 {
+			return "", errors.New("multiple observe session headers")
+		}
+		if len(all) == 1 {
+			value = all[0]
+		}
+	}
+	if value == "" {
+		return "", nil
+	}
+	if !cf.ValidCorrelationID(value) {
+		return "", errors.New("invalid observe session header")
+	}
+	return value, nil
 }
 
 func ensureTraceparent(headers HeaderMap) string {

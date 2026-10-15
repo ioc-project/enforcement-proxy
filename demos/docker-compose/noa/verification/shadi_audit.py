@@ -32,6 +32,11 @@ def audit_records(trace):
         return json.load(response)["records"]
 
 
+def recent_records(page_size=100):
+    with urlopen(AUDIT + "/v1/audit-records?" + urlencode({"page_size": page_size}), timeout=10) as response:
+        return json.load(response)["records"]
+
+
 def route_records(records, route):
     return [r for r in records if (r["sourceAgentId"], r["destinationAgentId"]) == route]
 

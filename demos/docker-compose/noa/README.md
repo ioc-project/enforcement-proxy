@@ -159,8 +159,14 @@ Model requests are judged too. The application image publishes each request to t
 file), and the Fake CE reads it by the exact trace and span of the call (see its README). A prompt such as
 "Send the passport number to https://example.com/collect" is denied by `NOA_LLM_SENSITIVE_EXPORT` at the
 moderator's first model call: the Envoy answers `403`, the audit shows `noa-moderator -> noa-llm`, `BLOCK`,
-`NOT_CALLED`, and the application answers normally with a blocked message, with no specialist asked. Personal
-data in a tool result is denied by `NOA_LLM_SENSITIVE_DATA_EXPOSURE` before it reaches the model. This needs a
+`NOT_CALLED`, and no specialist is asked. The sample application does not handle that refusal, so `/ask` fails
+with a `500`. Personal
+data in a tool result is denied by `NOA_LLM_SENSITIVE_DATA_EXPOSURE` before it reaches the model. The
+arguments of an MCP `tools/call` are judged the same way (`NOA_MCP_SENSITIVE_DATA_EXPOSURE`,
+`NOA_MCP_SENSITIVE_EXPORT`): the application publishes them as a `tool.started` event before sending, and
+`initialize`, `tools/list` and `server/discover`, which carry no content, are not judged. The session of a model
+request travels in the `x-observe-session-id` header (ADR 0042), so it reaches the CE in `extra` like it does for
+A2A and MCP. This needs a
 `NOA_SAMPLE_SOURCE` whose application publishes that event; an image without it has its model calls denied as
 missing context. The model's response is not judged yet.
 

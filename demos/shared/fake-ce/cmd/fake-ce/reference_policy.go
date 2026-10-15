@@ -46,6 +46,8 @@ type contentRule struct {
 const (
 	evidenceToolInput = "tool_input"
 	evidenceLLMInput  = "llm_input"
+	// evidenceMCPToolInput judges the arguments of an MCP tools/call published before it is sent.
+	evidenceMCPToolInput = "mcp_tool_input"
 )
 
 func (r contentRule) evidence() string {
@@ -85,8 +87,8 @@ func decodePolicy(r io.Reader) (policy, error) {
 		if r.ID == "" || seen[r.ID] || r.Reason == "" || r.Pattern == "" || len(r.Destinations) == 0 {
 			return p, fmt.Errorf("invalid content rule %q", r.ID)
 		}
-		if r.evidence() != evidenceToolInput && r.evidence() != evidenceLLMInput {
-			return p, fmt.Errorf("content rule %q: evidence must be %q or %q", r.ID, evidenceToolInput, evidenceLLMInput)
+		if r.evidence() != evidenceToolInput && r.evidence() != evidenceLLMInput && r.evidence() != evidenceMCPToolInput {
+			return p, fmt.Errorf("content rule %q: evidence must be %q, %q or %q", r.ID, evidenceToolInput, evidenceLLMInput, evidenceMCPToolInput)
 		}
 		if _, err := regexp.Compile(r.Pattern); err != nil {
 			return p, fmt.Errorf("content rule %q: %w", r.ID, err)

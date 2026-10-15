@@ -158,8 +158,11 @@ func (s *sessionEngine) Evaluate(ctx context.Context, r *cev1.EvaluateRequest) (
 	if len(rules) == 0 || r.ActionClass == cev1.ActionClass_ACTION_CLASS_MCP_TOOL_CALL || r.ActionClass == cev1.ActionClass_ACTION_CLASS_AGENT_RESPONSE {
 		return out, nil
 	}
-	if rules[0].evidence() == evidenceLLMInput {
+	switch rules[0].evidence() {
+	case evidenceLLMInput:
 		return s.evaluateLLM(ctx, r, out, rules, started), nil
+	case evidenceMCPToolInput:
+		return s.evaluateMCP(ctx, r, out, rules, started), nil
 	}
 	// CFN may fill the typed field; the registered extra key is what the current CFN forwards.
 	session := r.SessionId

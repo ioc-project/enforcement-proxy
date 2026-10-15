@@ -30,6 +30,7 @@ type entry struct {
 	digest   [32]byte
 	received time.Time
 }
+
 // A pre-call model request carries the whole conversation, so an event is far larger than a topology
 // event; the inbox is bounded in bytes as well as in count.
 const (

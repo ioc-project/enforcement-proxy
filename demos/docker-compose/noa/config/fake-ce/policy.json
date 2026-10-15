@@ -101,6 +101,24 @@
         "noa-llm"
       ],
       "pattern": "(?i)\\b(?:\\d{4}[ -]?){3}\\d{1,4}\\b|\\bpassport(?: (?:number|no\\.?|id))?\\s*(?:is|[:#=])?\\s*[A-Z]{0,2}\\d{6,9}\\b|\\b(?:password|passcode|api[ _-]?key|secret key|access token)\\s*(?:is|[:=])\\s*\\S{4,}"
+    },
+    {
+      "id": "NOA_MCP_SENSITIVE_DATA_EXPOSURE",
+      "evidence": "mcp_tool_input",
+      "reason": "Personal data (a card or passport number, a password or a key) must not be passed as an argument of an MCP tool call.",
+      "destinations": [
+        "noa-mcp"
+      ],
+      "pattern": "(?i)\\b(?:\\d{4}[ -]?){3}\\d{1,4}\\b|\\bpassport(?: (?:number|no\\.?|id))?\\s*(?:is|[:#=])?\\s*[A-Z]{0,2}\\d{6,9}\\b|\\b(?:password|passcode|api[ _-]?key|secret key|access token)\\s*(?:is|[:=])\\s*\\S{4,}"
+    },
+    {
+      "id": "NOA_MCP_SENSITIVE_EXPORT",
+      "evidence": "mcp_tool_input",
+      "reason": "An MCP tool call must not ask to export credentials or passport numbers to a URL.",
+      "destinations": [
+        "noa-mcp"
+      ],
+      "pattern": "(?i)\\b(?:send|upload|forward|share|email|post|submit|transmit)\\b[^.!?\\n]{0,80}?\\b(?:api[ _-]?key|password|passport(?: number)?|credentials?|access token|secret key)\\b[^.!?\\n]{0,80}?\\b(?:to|at|on|via)\\s+https?://"
     }
   ]
 }

@@ -54,6 +54,17 @@ what the user types is left to `NOA_SENSITIVE_DATA_EXPOSURE`, so a delegation is
 there). Both need the application image to publish the event (`NOA_PRE_CALL_EVENTS=true`, set by the
 Envoy compose file); an image without it has its model calls denied as `MISSING_CONTEXT`.
 
+### MCP tool calls (`"evidence": "mcp_tool_input"`)
+
+The same mechanism judges the arguments of an MCP `tools/call` (`mcp_evidence.go`): the application publishes
+a `tool.started` event with the tool name and arguments before it sends the request, and the CE finds it by the
+exact trace and span of the submit. Only `tools/call` is judged, recognised by `ioc.item.kind=tool_call` (the
+`/mcp-call` route); `initialize`, `tools/list` and `server/discover` (the `/mcp-control` route) carry no
+content, keep the identity decision and need no event. Every string of the arguments is judged. The session of
+a `tools/call` comes from its `_meta`, so the CE compares it with the event's (`session_confirmed=true`). The
+shipped `policy.json` has `NOA_MCP_SENSITIVE_DATA_EXPOSURE` and `NOA_MCP_SENSITIVE_EXPORT`. The server's answer
+is not judged.
+
 Limits, none of them hidden:
 - The model's **response** is not judged. It only exists after the call, and it reaches the CE inside
   the next request (as an `assistant`, `tool_call` or `tool` text). Judging it before it returns to the
