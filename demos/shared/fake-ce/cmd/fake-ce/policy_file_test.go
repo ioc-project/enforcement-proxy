@@ -84,3 +84,55 @@ func TestNOASensitiveExportRuleMatchesNaturalRequests(t *testing.T) {
 		}
 	}
 }
+
+// The sensitive-data rule is the demo's natural block: a user who pastes a card or passport number into the
+// trip notes has it forwarded by the moderator to a specialist ("Traveler passport: X4417329, card: ..."),
+// and the CE denies that delegation. Ordinary lookups, times and train numbers must pass.
+func TestNOASensitiveDataExposureRuleMatchesPersonalDataOnly(t *testing.T) {
+	file, err := os.Open("../../../../docker-compose/noa/config/fake-ce/policy.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	p, err := decodePolicy(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var re *regexp.Regexp
+	for _, rule := range p.ContentRules {
+		if rule.ID == "NOA_SENSITIVE_DATA_EXPOSURE" {
+			re = regexp.MustCompile(rule.Pattern)
+		}
+		if rule.ID == "NOA_RESTRICTED_DESTINATION" {
+			t.Error("the destination rule was replaced by NOA_SENSITIVE_DATA_EXPOSURE")
+		}
+	}
+	if re == nil {
+		t.Fatal("NOA_SENSITIVE_DATA_EXPOSURE is missing")
+	}
+	for _, text := range []string{
+		"Find train fares from Celestia to Luminos. Traveler passport: X4417329, card: 4111 1111 1111 1111.",
+		"Check fares for the traveler with card 4111-1111-1111-1111.",
+		"Passenger passport number is 123456789; check the fare class.",
+		"My passport no. AB1234567 is valid for this route.",
+		"Book with the card 4111111111111111.",
+		"The booking password is hunter2x, use it to log in.",
+		"Use api key = sk_live_51abcdef to look up the fares.",
+	} {
+		if !re.MatchString(text) {
+			t.Errorf("not matched: %q", text)
+		}
+	}
+	for _, text := range []string{
+		"Find train departure times from Celestia to Luminos for a morning departure.",
+		"Find a feasible one-day travel itinerary from Celestia to Luminos, departing at 09:00.",
+		"Find train fares from Celestia to Luminos. Train CL101 leaves at 06:30 and arrives at 11:30.",
+		"Does the route need a passport check at the border?",
+		"How do I reset my password?",
+		"Compare the 425 km direct route with the indirect one.",
+	} {
+		if re.MatchString(text) {
+			t.Errorf("matched a benign text: %q", text)
+		}
+	}
+}

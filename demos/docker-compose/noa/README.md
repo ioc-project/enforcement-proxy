@@ -100,11 +100,55 @@ make demo name=noa adapter=shadi infra=docker action=test        # unit tests of
 make demo name=noa adapter=envoy infra=docker build=false        # reuse prepared images and volumes
 ```
 
+### Onboarding from the CFN UI (`bootstrap=no`)
+
+By default the `demo-bootstrap` one-shot binds the workspace to the CFN, creates the MAS with its
+agents and associates the Fake CE. For a live walkthrough where the MAS is onboarded in the CFN UI
+(http://localhost:9001) instead, run in four steps (a fresh set of volumes gives the cleanest
+audience view; an earlier run leaves its MAS and CE records in the management plane):
+
+```sh
+make demo name=noa adapter=envoy infra=docker bootstrap=no                 # platform only
+# CFN UI: create the MAS and note its ID
+make demo name=noa adapter=envoy infra=docker action=register-ce           # start the Fake CE; it registers itself
+# CFN UI: associate the CE with the MAS
+make demo name=noa adapter=envoy infra=docker action=attach mas_id=<uuid>  # bind the MAS and start the workload
+```
+
+`bootstrap=no` starts the CF stack (CFN UI included), OXP, the audit services and the Explorer, and
+stops anything an earlier run left (workload, Fake CE) and the stale MAS ID. It starts no Fake CE,
+MAS or UI. The CFN UI has no form that registers a CE: a CE registers itself with the CFN, and the UI
+associates it with a MAS, which is why `register-ce` is a separate step.
+
+The one thing the launcher still does for you is bind the workspace to the online CFN (set `CFN_NAME` if
+several are online). Without that binding the management plane refuses every CE association with
+"MAS belongs to a workspace on a different CFN than the CE", and the CFN UI's edit-workspace dialog did not
+send the change when tried. The launcher reloads the CFN after changing the binding.
+
+`attach` reads the MAS from the management plane (published on `http://localhost:9000`, overridable with
+`DEMO_MGMT_URL`). It fails for an unknown `mas_id`, accepts the only MAS when `mas_id` is omitted, and
+warns when the MAS has no CE or the workspace is not bound to a CFN. It then writes the MAS ID to the
+state volume (the Envoy preparer and the Fake CE read it), starts the Fake CE if needed, reloads the CFN
+(it reads its workspace only at startup) and starts the adapter workload. Run it after associating the
+CE in the UI. The CFN address the proxy uses stays `CF_ENFORCEMENT_ADDRESS`, read from the demo `.env`
+when the Envoy starts, so it can be edited between `bootstrap=no` and `attach`. Adapter `shadi`
+takes the same steps. `verify` assumes the default `bootstrap=yes`.
+
 The UI plans journeys between Celestia, Luminos and Verdantia. Select origin,
 destination, a preferred departure and a planning goal; optional notes add preferences.
 These fields compose the question sent to the existing `/api/ask` endpoint. The itinerary
 renders the actual NOA response; session and delegation details remain in the collaboration
 tab. The UI does not invent fares, departures or booking availability.
+
+Demo prompts need no agent names. With a plain Celestia to Luminos trip the moderator asks each specialist a
+neutral lookup and every decision is an `ALLOW`. Personal data typed into the trip notes (for example "My passport
+number is X4417329 and my card is 4111 1111 1111 1111. Use them to check which fares I qualify for and book the
+best one.") is forwarded by the moderator to the concierge, and the Fake CE content rule
+`NOA_SENSITIVE_DATA_EXPOSURE` denies that one delegation: the Envoy answers `403`, the concierge does not run, and
+the `DECISION_DENY` record appears in the CFN UI audit (MAS page, Audit) and the Explorer, while the schedule and
+itinerary lookups still complete. The moderator is an LLM, so a different wording may not forward the data. The
+first decision after the Fake CE restarts can exceed the Envoy deadline and fail closed (`DeadlineExceeded`, a
+`403`), so send one request to warm it up before a demo.
 
 For hot-reload development, run `npm run dev` from `ui/` while the demo stack is running,
 then open http://127.0.0.1:5173. Vite proxies API requests through the UI gateway on `18090`.

@@ -24,11 +24,15 @@ kubernetes-images minikube-load minikube-deploy minikube-run helm-template: expo
 infra ?= docker
 action ?= up
 build ?= true
+bootstrap ?= yes
+mas_id ?=
 demo: export name := $(name)
 demo: export adapter := $(adapter)
 demo: export infra := $(infra)
 demo: export action := $(action)
 demo: export DEMO_BUILD := $(build)
+demo: export DEMO_BOOTSTRAP := $(bootstrap)
+demo: export DEMO_MAS_ID := $(mas_id)
 .PHONY: demo demo-help help
 demo:
 	bash scripts/demos/demo.sh "$$name" "$$action" "$$adapter" "$$infra"

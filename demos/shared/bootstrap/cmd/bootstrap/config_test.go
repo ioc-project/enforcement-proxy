@@ -209,3 +209,31 @@ func TestBootstrapConfigRejectsInvalidAgents(t *testing.T) {
 		}
 	}
 }
+
+// bootstrap=no runs this one-shot only to satisfy the Compose dependency graph: it must neither need a
+// configuration nor reach the management plane, and it must leave the MAS ID file alone.
+func TestBootstrapSkipModeTouchesNothing(t *testing.T) {
+	directory := t.TempDir()
+	idFile := filepath.Join(directory, "mas-id")
+	if err := os.WriteFile(idFile, []byte("from-the-cfn-ui\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	requested := false
+	management := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requested = true
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer management.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	command := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestBootstrapProcess$")
+	command.Env = append(os.Environ(), "TEST_BOOTSTRAP_PROCESS=1", "DEMO_BOOTSTRAP_SKIP=1",
+		"DEMO_BOOTSTRAP_CONFIG="+filepath.Join(directory, "missing.json"), "MGMT_URL="+management.URL)
+	if output, err := command.CombinedOutput(); err != nil {
+		t.Fatalf("skipped bootstrap failed: %v\n%s", err, output)
+	}
+	data, err := os.ReadFile(idFile)
+	if err != nil || string(data) != "from-the-cfn-ui\n" || requested {
+		t.Fatalf("skip mode changed state: id=%q error=%v requested=%v", data, err, requested)
+	}
+}

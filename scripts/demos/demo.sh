@@ -11,6 +11,7 @@ usage() {
   echo "usage: make demo name=noa adapter=<shadi|envoy> infra=<docker|k8s> action=<action>"
   echo "actions: up (default), doctor, config, images, build, verify, status, logs, down"
   echo "advanced: execution-containers, cf-stop, cf-start, reset"
+  echo "live onboarding: bootstrap=no starts the platform only; then register-ce and attach mas_id=<uuid> (see the NOA README)"
   echo "NOA: native Envoy governs MAS A2A/LLM/MCP; SHADi demo runtime governs ingress/A2A. Additional action: test."
   echo "defaults: adapter=shadi infra=docker build=true; build=false reuses local images"
   echo "Kubernetes demos are not implemented. Each Docker demo boots its required shared stack."
@@ -22,12 +23,15 @@ if [ "$demo" = noa ]; then default_adapter=envoy; fi
 adapter="${3:-${ADAPTER:-$default_adapter}}"
 infra="${4:-docker}"
 demo_build="${DEMO_BUILD:-true}"
+# bootstrap=no leaves the MAS and its Cognition Engine to be created in the CFN UI.
+demo_bootstrap="${DEMO_BOOTSTRAP:-yes}"
 case "$adapter" in shadi|envoy) ;; *) echo "ADAPTER must be shadi or envoy" >&2; exit 2 ;; esac
 case "$infra" in docker) ;; k8s) echo "Kubernetes demos are not implemented; see demos/k8s/README.md. No Docker fallback." >&2; exit 2 ;; *) echo "infra must be docker or k8s" >&2; exit 2 ;; esac
 case "$demo_build" in true|false) ;; *) echo "build must be true or false" >&2; exit 2 ;; esac
+case "$demo_bootstrap" in yes|no) ;; *) echo "bootstrap must be yes or no" >&2; exit 2 ;; esac
 case "$demo" in noa-trip-planner|noa-a2a) echo "Use make demo name=noa adapter=$adapter; the old NOA demos are retired" >&2; exit 2 ;; financial-assistant) echo "The Financial Assistant demo was removed; use make demo name=noa" >&2; exit 2 ;; esac
 case "$demo" in noa) demo_root="$repo_root/demos/docker-compose/noa" ;; *) usage >&2; exit 2 ;; esac
-case "$action" in config|images|build|up|verify|down|execution-containers|cf-stop|cf-start|reset|doctor|status|logs|test) ;; *) usage >&2; exit 2 ;; esac
+case "$action" in config|images|build|up|verify|down|execution-containers|cf-stop|cf-start|reset|doctor|status|logs|test|register-ce|attach) ;; *) usage >&2; exit 2 ;; esac
 
 demo_env_file="${DEMO_ENV_FILE:-$demo_root/.env}"
 
@@ -58,6 +62,13 @@ PY
   export NOA_SAMPLE_SOURCE="${NOA_SAMPLE_SOURCE:-${configured_noa_source:-$repo_root/../oxp-sample-apps/noa-trip-planner-a2a}}"
 }
 
+# The bootstrap container is still part of the Compose dependency graph (the adapters wait for it),
+# so with bootstrap=no it runs in skip mode and exits without touching the management plane.
+bootstrap_skip=0
+if [ "$demo_bootstrap" = no ] || [ "$action" = register-ce ] || [ "$action" = attach ]; then bootstrap_skip=1; fi
+state_volume="${DEMO_STATE_VOLUME:-ioc-scale-demo-$demo-state}"
+mgmt_url="${DEMO_MGMT_URL:-http://localhost:9000}"
+
 compose() {
   local selected="${COMPOSE_ADAPTER:-$adapter}"
   local container_prefix=ioc-scale-demo-noa
@@ -81,7 +92,7 @@ compose() {
   if [ "${1:-}" = build ]; then compose_environment+=("DOCKER_DEFAULT_PLATFORM=$demo_platform"); fi
   NOA_DEMO_ROOT="$demo_root" NOA_SAMPLE_SOURCE="${NOA_SAMPLE_SOURCE:-$repo_root/../oxp-sample-apps/noa-trip-planner-a2a}" \
     DEMO_BOOTSTRAP_CONFIG_FILE="${DEMO_BOOTSTRAP_CONFIG_FILE:-$config_root/bootstrap.json}" DEMO_POLICY_CONFIG="${DEMO_POLICY_CONFIG:-$config_root/fake-ce/policy.json}" \
-    DEMO_STATE_VOLUME="${DEMO_STATE_VOLUME:-ioc-scale-demo-$demo-state}" DEMO_ADAPTER="$selected" DEMO_SCENARIO="$demo" DEMO_CONTAINER_PREFIX="$container_prefix" DEMO_PROXY_ROOT="$repo_root" DEMO_ROOT="$demo_root" DEMO_PLATFORM="$demo_platform" \
+    DEMO_STATE_VOLUME="$state_volume" DEMO_BOOTSTRAP_SKIP="$bootstrap_skip" DEMO_ADAPTER="$selected" DEMO_SCENARIO="$demo" DEMO_CONTAINER_PREFIX="$container_prefix" DEMO_PROXY_ROOT="$repo_root" DEMO_ROOT="$demo_root" DEMO_PLATFORM="$demo_platform" \
     env "${compose_environment[@]}" docker compose --env-file "$cfn_deployment_root/.env" --env-file "$demo_env_file" --project-directory "$project_root" \
       "${files[@]}" "$@"
 }
@@ -185,6 +196,92 @@ up_cf_platform_services() {
   compose up -d --no-build --wait --wait-timeout "${DEMO_WAIT_TIMEOUT:-180}" ioc-scale-cf-mgmt-plane-ui
 }
 
+# The MAS ID the bootstrap writes to the state volume. With bootstrap=no the launcher clears a stale
+# one (up) and writes the chosen one (attach); a throwaway container is the only thing that mounts it.
+mas_state() {
+  compose up --no-start --no-build --no-deps --no-recreate demo-bootstrap >/dev/null
+  case "$1" in
+    clear) docker run --rm -v "$state_volume:/demo-state" --entrypoint sh postgres:17-alpine -c 'rm -f /demo-state/mas-id' ;;
+    *) docker run --rm -v "$state_volume:/demo-state" -e "MAS_ID=$1" --entrypoint sh postgres:17-alpine -c 'printf "%s\n" "$MAS_ID" > /demo-state/mas-id' ;;
+  esac
+}
+
+# bootstrap=no: bind the demo workspace to the online CFN, which the bootstrap otherwise does. The CFN UI
+# cannot: its edit-workspace dialog sent nothing in the walkthrough, and without the binding the management
+# plane refuses to associate any CE with a MAS ("MAS belongs to a workspace on a different CFN than the CE").
+# The CFN reads its workspace only at startup, so it is reloaded after a change. CFN_NAME narrows the choice.
+bind_workspace() {
+  local changed
+  changed="$(python3 - "$mgmt_url" "$demo_root/config/bootstrap.json" "${CFN_NAME:-}" <<'PY'
+import json, sys, time, urllib.request
+base, config, cfn_name = sys.argv[1].rstrip("/"), sys.argv[2], sys.argv[3]
+workspace_name = json.load(open(config))["workspace_name"]
+def call(path, method="GET", body=None):
+    request = urllib.request.Request(base + path, method=method, data=None if body is None else json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(request, timeout=5) as response:
+        return json.load(response)
+deadline, error = time.time() + 90, "no online CFN"
+while time.time() < deadline:
+    try:
+        nodes = [n for n in call("/api/cognition-fabric-nodes")["nodes"]
+                 if n["status"] == "online" and (not cfn_name or n["name"] == cfn_name)]
+        workspace = next((w for w in call("/api/workspaces")["workspaces"] if w["name"] == workspace_name), None)
+        if workspace is None:
+            error = "workspace %r not found" % workspace_name
+        elif len(nodes) == 1:
+            if workspace.get("cfn_id") == nodes[0]["id"]:
+                print("unchanged")
+            else:
+                call("/api/workspaces/" + workspace["id"], "PUT", {"cfn_id": nodes[0]["id"]})
+                print("bound")
+            sys.exit(0)
+        else:
+            error = "%d online CFNs match %r (set CFN_NAME)" % (len(nodes), cfn_name)
+    except OSError as exc:
+        error = str(exc)
+    time.sleep(2)
+sys.exit("Cannot bind the workspace to a CFN: " + error)
+PY
+  )"
+  if [ "$changed" = bound ]; then
+    echo "Workspace bound to the CFN."
+    reload_cfn
+  fi
+}
+
+# Reads the MAS list of the management plane (published on the host). With one MAS and no mas_id it
+# picks that one; it fails when the id is unknown and warns when the MAS has no Cognition Engine.
+resolve_mas_id() {
+  local requested="${DEMO_MAS_ID:-}" listing match count
+  listing="$(python3 - "$mgmt_url" <<'PY'
+import json, sys, urllib.request
+base = sys.argv[1].rstrip("/")
+def get(path):
+    with urllib.request.urlopen(base + path, timeout=5) as response:
+        return json.load(response)
+for workspace in get("/api/workspaces")["workspaces"]:
+    for mas in get("/api/workspaces/%s/multi-agentic-systems" % workspace["id"])["systems"]:
+        print("\t".join([mas["id"], mas["name"], str(len(mas.get("agents") or [])),
+                         str(len(mas.get("cognition_engines") or [])), str(bool(workspace.get("cfn_id")))]))
+PY
+  )" || { echo "Cannot read the MAS list from the management plane at $mgmt_url" >&2; return 1; }
+  count="$(printf '%s\n' "$listing" | grep -c . || true)"
+  if [ -n "$requested" ]; then
+    printf '%s' "$requested" | grep -Eq '^[0-9a-fA-F-]{36}$' || { echo "mas_id must be the MAS UUID shown in the CFN UI" >&2; return 1; }
+    match="$(printf '%s\n' "$listing" | awk -F'\t' -v id="$requested" '$1 == id')"
+    [ -n "$match" ] || { echo "MAS $requested is not in the management plane; create it in the CFN UI first" >&2; return 1; }
+  else
+    [ "$count" = 1 ] || { echo "Pass mas_id=<uuid>: the management plane lists $count MAS" >&2; return 1; }
+    match="$listing"
+  fi
+  local mas_name mas_agents mas_ces workspace_bound
+  IFS=$'\t' read -r resolved_mas_id mas_name mas_agents mas_ces workspace_bound <<<"$match"
+  echo "MAS $mas_name ($resolved_mas_id): $mas_agents agents, $mas_ces Cognition Engines" >&2
+  if [ "$mas_ces" = 0 ]; then echo "warning: no Cognition Engine is associated with this MAS; associate the demo CE in the CFN UI" >&2; fi
+  if [ "$workspace_bound" != True ]; then echo "warning: the workspace is not bound to a CFN" >&2; fi
+}
+
 up_noa() {
   # Switching adapters removes only the previous NOA transport/workload path.
   # Shared CF/OXP services, audit data and named volumes are retained.
@@ -193,18 +290,53 @@ up_noa() {
     if [ "$previous" != "$adapter" ]; then stop_noa_path "$previous"; fi
   done
   ensure_cfn_audit_database
-  # Register the MAS before specialists start governed MCP discovery.
-  compose up -d --no-build --wait --wait-timeout "${DEMO_WAIT_TIMEOUT:-180}" demo-fake-ce oxp-api otel-collector noa-mcp
+  if [ "$demo_bootstrap" = no ]; then
+    # The MAS and the Fake CE come later, from the CFN UI: stop whatever an earlier run left behind.
+    stop_noa_path "$adapter"
+    compose rm --stop --force demo-fake-ce demo-bootstrap
+    mas_state clear
+    # Nothing in the platform depends on the CFN, and the CFN UI needs it online to show it.
+    compose up -d --no-build --wait --wait-timeout "${DEMO_WAIT_TIMEOUT:-180}" ioc-scale-cfn-svc oxp-api otel-collector
+  else
+    # Register the MAS before specialists start governed MCP discovery.
+    compose up -d --no-build --wait --wait-timeout "${DEMO_WAIT_TIMEOUT:-180}" demo-fake-ce oxp-api otel-collector noa-mcp
+  fi
   # CF's OXP session columns: a one-shot job that waits for the collector's table.
   compose run --rm -T oxp-clickhouse-init
   wait_until "the OXP API" http_ready_from_oxp "http://127.0.0.1:8000/api/v1/sessions/?limit=1"
   ensure_noa_otel_logs_schema
-  compose up --no-deps --exit-code-from demo-bootstrap demo-bootstrap
-  # The CFN reads its workspace only at startup, and the bootstrap associates the workspace
-  # after the CFN has registered, so reload it once before any decision is requested.
+  if [ "$demo_bootstrap" = yes ]; then
+    compose up --no-deps --exit-code-from demo-bootstrap demo-bootstrap
+    reload_cfn
+  fi
+  up_cf_platform_services
+  if [ "$demo_bootstrap" = no ]; then
+    bind_workspace
+    up_audit_services
+    compose up -d --no-build --wait --wait-timeout "${DEMO_WAIT_TIMEOUT:-180}" enforcement-explorer-ui
+    echo "Platform ready (bootstrap=no). CFN UI: http://localhost:9001 | Explorer: http://localhost:18091"
+    echo "Next: create the MAS in the CFN UI, run action=register-ce, associate the CE in the UI, then action=attach mas_id=<uuid>."
+    return 0
+  fi
+  up_noa_workload
+}
+
+# The CFN reads its workspace only at startup, and the MAS and CE association are written after the
+# CFN has registered, so reload it once before any decision is requested.
+reload_cfn() {
   compose restart ioc-scale-cfn-svc
   compose up -d --wait --no-deps ioc-scale-cfn-svc
-  up_cf_platform_services
+}
+
+# The sidecar and the verifier queue audit records to this service, so it must answer first.
+up_audit_services() {
+  compose up -d --no-build --no-deps --wait --wait-timeout "${DEMO_WAIT_TIMEOUT:-180}" enforcement-postgres
+  compose up -d --no-build --no-deps enforcement-mediation-core
+  wait_until "the audit service" http_ready_from_oxp "http://enforcement-mediation-core:8082/v1/audit-records?page_size=1"
+}
+
+# The adapter workload. It needs the MAS ID in the state volume: the Envoy preparer and the Fake CE read it.
+up_noa_workload() {
   if [ "$adapter" = shadi ]; then
     # Refresh development certs before trusted hosts cache their TLS config.
     compose up --no-deps --exit-code-from demo-credentials demo-credentials
@@ -215,10 +347,7 @@ up_noa() {
     # listener/route changes merely because Compose reruns the preparer.
     compose rm --stop --force enforcement-envoy
   fi
-  # The sidecar and the verifier queue audit records to this service, so it must answer first.
-  compose up -d --no-build --no-deps --wait --wait-timeout "${DEMO_WAIT_TIMEOUT:-180}" enforcement-postgres
-  compose up -d --no-build --no-deps enforcement-mediation-core
-  wait_until "the audit service" http_ready_from_oxp "http://enforcement-mediation-core:8082/v1/audit-records?page_size=1"
+  up_audit_services
   compose up -d --no-build --wait --wait-timeout "${DEMO_WAIT_TIMEOUT:-180}" demo-noa-ui enforcement-explorer-ui
   if [ "$adapter" = envoy ]; then
     echo "NOA ready ($adapter). UI: http://localhost:18090 | CFN UI: http://localhost:9001 | MAS API: internal; Envoy mediates MAS calls"
@@ -316,6 +445,21 @@ for name in sorted(selected):
     else
       compose ps -q noa-moderator noa-schedule-agent noa-itinerary-agent noa-concierge-agent noa-mcp
     fi
+    ;;
+  register-ce)
+    # bootstrap=no: start the Fake CE now, so it registers itself in the CFN while the audience watches.
+    compose up -d --no-build --wait --wait-timeout "${DEMO_WAIT_TIMEOUT:-180}" demo-fake-ce
+    echo "Fake CE registered. Associate it with the MAS in the CFN UI, then run action=attach."
+    ;;
+  attach)
+    # bootstrap=no: bind the MAS created in the CFN UI to the proxy and start the workload.
+    resolve_mas_id
+    stop_noa_path "$adapter"
+    mas_state "$resolved_mas_id"
+    compose up -d --no-build --wait --wait-timeout "${DEMO_WAIT_TIMEOUT:-180}" demo-fake-ce
+    reload_cfn
+    compose up -d --no-build --wait --wait-timeout "${DEMO_WAIT_TIMEOUT:-180}" noa-mcp
+    up_noa_workload
     ;;
   cf-stop) compose stop ioc-scale-cfn-svc ;;
   cf-start)

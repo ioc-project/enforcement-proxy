@@ -210,6 +210,13 @@ func (c managementClient) ensureDemoCASA(workspaceID, masID string) error {
 }
 
 func main() {
+	// bootstrap=no: the MAS and the CE association are created in the CFN UI, so this one-shot
+	// must not touch the management plane or the MAS ID file. It stays in the Compose graph only
+	// because the adapters wait for it.
+	if os.Getenv("DEMO_BOOTSTRAP_SKIP") == "1" {
+		log.Print("demo bootstrap skipped (DEMO_BOOTSTRAP_SKIP=1): MAS and CE are managed from the CFN UI")
+		return
+	}
 	config, err := loadBootstrapConfig(os.Getenv("DEMO_BOOTSTRAP_CONFIG"))
 	if err != nil {
 		log.Fatal(err)

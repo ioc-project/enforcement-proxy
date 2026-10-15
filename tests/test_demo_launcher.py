@@ -1,9 +1,12 @@
 """Exercise the public launcher without starting or stopping real containers."""
 
+import json
 import os
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 import subprocess
 import tempfile
+import threading
 import unittest
 
 
@@ -33,6 +36,7 @@ class DemoLauncherTest(unittest.TestCase):
             '#!/bin/sh\nprintf "%s\\n" "$*" >> "$DEMO_DOCKER_LOG"\n'
             'if [ -n "$PLATFORM_LOG" ]; then printf "%s:%s\\n" "${DOCKER_DEFAULT_PLATFORM+x}" "$DOCKER_DEFAULT_PLATFORM" >> "$PLATFORM_LOG"; fi\n'
             'if [ -n "$STATE_LOG" ]; then printf "%s\\n" "$DEMO_STATE_VOLUME" >> "$STATE_LOG"; fi\n'
+            'if [ -n "$SKIP_LOG" ]; then printf "%s\\n" "$DEMO_BOOTSTRAP_SKIP" >> "$SKIP_LOG"; fi\n'
             'if [ -n "$SOURCE_LOG" ]; then printf "%s\\n" "$NOA_SAMPLE_SOURCE" >> "$SOURCE_LOG"; fi\n'
             'case "$*" in *"config --quiet"*) exit "${CONFIG_EXIT:-0}";; esac\n'
             'case "$*" in inspect*) printf "true\\n";; esac\n'
@@ -236,6 +240,144 @@ class DemoLauncherTest(unittest.TestCase):
             with self.subTest(target=target):
                 result = subprocess.run(["make", "-n", target], cwd=ROOT, text=True, capture_output=True)
                 self.assertNotEqual(result.returncode, 0)
+
+
+    def management_plane(self, systems, workspace_cfn="cfn"):
+        """A fake management plane: one workspace, one online CFN, the given MAS list.
+
+        Returns its URL; the PUTs it received are in self.mgmt_puts as (path, body)."""
+        puts = self.mgmt_puts = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def reply(self, body):
+                data = json.dumps(body).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def do_GET(self):
+                if self.path == "/api/workspaces":
+                    self.reply({"workspaces": [{"id": "ws", "name": "Default Workspace", "cfn_id": workspace_cfn}]})
+                elif self.path == "/api/cognition-fabric-nodes":
+                    self.reply({"nodes": [{"id": "cfn", "name": "fixture-cfn", "status": "online"}]})
+                elif self.path == "/api/workspaces/ws/multi-agentic-systems":
+                    self.reply({"systems": systems})
+                else:
+                    self.send_error(404)
+
+            def do_PUT(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                puts.append((self.path, body))
+                self.reply({"id": "ws", **body})
+
+            def log_message(self, format, *args):
+                pass
+
+        server = HTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        return f"http://127.0.0.1:{server.server_port}"
+
+    def test_invalid_bootstrap_value_fails_before_docker(self):
+        result = self.run_demo("noa", "up", "envoy", "docker", DEMO_BOOTSTRAP="maybe")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("bootstrap must be yes or no", result.stderr)
+        self.assertEqual(self.calls(), [])
+
+    def test_bootstrap_defaults_to_yes_and_runs_the_bootstrap_and_the_mas_workload(self):
+        skip_log = Path(self.directory.name) / "skip.log"
+        result = self.run_demo("name=noa", "adapter=envoy", "build=false", make=True, SKIP_LOG=str(skip_log))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = self.calls()
+        self.assertTrue(any("--exit-code-from demo-bootstrap demo-bootstrap" in c for c in calls))
+        self.assertTrue(any(c.endswith("demo-noa-ui enforcement-explorer-ui") or "demo-noa-ui enforcement-explorer-ui" in c for c in calls))
+        self.assertEqual(set(skip_log.read_text().split()), {"0"})
+
+    def test_bootstrap_no_starts_the_platform_only_and_skips_the_bootstrap(self):
+        skip_log = Path(self.directory.name) / "skip.log"
+        mgmt = self.management_plane([], workspace_cfn=None)
+        result = self.run_demo("name=noa", "adapter=envoy", "build=false", "bootstrap=no", make=True,
+                               SKIP_LOG=str(skip_log), DEMO_MGMT_URL=mgmt)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = self.calls()
+        # The CFN UI cannot bind the workspace, and the management plane refuses CE associations without it.
+        self.assertEqual(self.mgmt_puts, [("/api/workspaces/ws", {"cfn_id": "cfn"})])
+        self.assertTrue(any(c.endswith("restart ioc-scale-cfn-svc") for c in calls), "the CFN reads its workspace at startup")
+        self.assertFalse(any("--exit-code-from demo-bootstrap" in c for c in calls))
+        self.assertFalse(any(" up " in c and ("demo-noa-ui" in c or "noa-mcp" in c or "demo-fake-ce" in c) for c in calls))
+        self.assertTrue(any("rm --stop --force demo-fake-ce demo-bootstrap" in c for c in calls))
+        self.assertTrue(any("rm -f /demo-state/mas-id" in c for c in calls), "a stale MAS ID must be cleared")
+        self.assertTrue(any("ioc-scale-cfn-svc" in c and " up " in c for c in calls), "the CFN must be online for the UI")
+        self.assertTrue(any("ioc-scale-cf-mgmt-plane-ui" in c and " up " in c for c in calls))
+        self.assertTrue(any("enforcement-explorer-ui" in c and " up " in c for c in calls))
+        self.assertIn("Platform ready (bootstrap=no)", result.stdout)
+        self.assertEqual(set(skip_log.read_text().split()), {"1"})
+
+    def test_bootstrap_no_leaves_an_already_bound_workspace_alone(self):
+        mgmt = self.management_plane([], workspace_cfn="cfn")
+        result = self.run_demo("noa", "up", "envoy", "docker", DEMO_BUILD="false", DEMO_BOOTSTRAP="no", DEMO_MGMT_URL=mgmt)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.mgmt_puts, [])
+        self.assertFalse(any(c.endswith("restart ioc-scale-cfn-svc") for c in self.calls()))
+
+    def test_register_ce_starts_only_the_fake_ce(self):
+        result = self.run_demo("noa", "register-ce", "envoy", "docker", DEMO_BUILD="false")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        ups = [c for c in self.calls() if " up " in c]
+        self.assertEqual(len(ups), 1, ups)
+        self.assertTrue(ups[0].endswith("demo-fake-ce"))
+
+    def test_attach_binds_the_ui_created_mas_and_starts_the_workload(self):
+        mas = "0a0a0a0a-1111-2222-3333-444444444444"
+        mgmt = self.management_plane([
+            {"id": mas, "name": "from-the-ui", "agents": [], "cognition_engines": [{"ce_id": "ce"}]},
+            {"id": "99999999-1111-2222-3333-444444444444", "name": "other", "agents": [], "cognition_engines": []}])
+        skip_log = Path(self.directory.name) / "skip.log"
+        result = self.run_demo("noa", "attach", "envoy", "docker", DEMO_BUILD="false", DEMO_MGMT_URL=mgmt,
+                               DEMO_MAS_ID=mas, SKIP_LOG=str(skip_log))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = self.calls()
+        write = next(i for i, c in enumerate(calls) if f"MAS_ID={mas}" in c and "/demo-state/mas-id" in c)
+        restart = next(i for i, c in enumerate(calls) if c.endswith("restart ioc-scale-cfn-svc"))
+        workload = next(i for i, c in enumerate(calls) if " up " in c and "demo-noa-ui" in c)
+        self.assertLess(write, restart)
+        self.assertLess(restart, workload)
+        self.assertTrue(any(" up " in c and c.endswith("noa-mcp") for c in calls))
+        self.assertFalse(any("--exit-code-from demo-bootstrap" in c for c in calls))
+        self.assertEqual(set(skip_log.read_text().split()), {"1"})
+        self.assertIn("from-the-ui", result.stderr)
+
+    def test_attach_uses_the_only_mas_when_no_id_is_given(self):
+        mas = "0a0a0a0a-1111-2222-3333-444444444444"
+        mgmt = self.management_plane([{"id": mas, "name": "only", "agents": [], "cognition_engines": []}])
+        result = self.run_demo("noa", "attach", "envoy", "docker", DEMO_BUILD="false", DEMO_MGMT_URL=mgmt)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(any(f"MAS_ID={mas}" in c for c in self.calls()))
+        self.assertIn("warning: no Cognition Engine is associated", result.stderr)
+
+    def test_attach_rejects_unknown_or_ambiguous_mas_before_touching_docker(self):
+        one = {"id": "0a0a0a0a-1111-2222-3333-444444444444", "name": "one", "agents": [], "cognition_engines": []}
+        two = {"id": "0b0b0b0b-1111-2222-3333-444444444444", "name": "two", "agents": [], "cognition_engines": []}
+        for systems, mas_id, message in (
+            ([one], "0c0c0c0c-1111-2222-3333-444444444444", "is not in the management plane"),
+            ([one, two], "", "Pass mas_id=<uuid>"),
+            ([one], "not-a-uuid", "must be the MAS UUID"),
+        ):
+            with self.subTest(mas_id=mas_id):
+                self.log.unlink(missing_ok=True)
+                result = self.run_demo("noa", "attach", "envoy", "docker", DEMO_BUILD="false",
+                                       DEMO_MGMT_URL=self.management_plane(systems), DEMO_MAS_ID=mas_id)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(message, result.stderr)
+                self.assertFalse(any(" up " in c or "restart" in c for c in self.calls()))
+
+    def test_attach_reports_an_unreachable_management_plane(self):
+        result = self.run_demo("noa", "attach", "envoy", "docker", DEMO_BUILD="false", DEMO_MGMT_URL="http://127.0.0.1:9")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Cannot read the MAS list", result.stderr)
 
 
 if __name__ == "__main__":

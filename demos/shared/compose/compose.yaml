@@ -57,6 +57,7 @@ services:
       MGMT_URL: http://ioc-scale-cf-mgmt-svc:9000
       CFN_NAME: ${CFN_NAME}
       DEMO_BOOTSTRAP_CONFIG: /demo-config/bootstrap.json
+      DEMO_BOOTSTRAP_SKIP: ${DEMO_BOOTSTRAP_SKIP:-0}
     volumes:
       - demo-state:/demo-state
       - type: bind
