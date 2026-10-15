@@ -43,7 +43,7 @@ the exporter, and the CE only consumes them. `policy.sdk-events.example.json` is
 | Evidence | Event the CE needs | Judged | Tied to the submit by |
 |---|---|---|---|
 | `a2a_message_input` | `tool.started` with `tool.input` holding the message text | every string of the input | the span of the message's Observe carrier; `tool.call.id` = `messageId` when the submit carries `ioc.observe.message_id` |
-| `llm_input` | `llm.started` with `llm.input` holding the request body (`messages`, `tools`) | the parts chosen by the rule's `roles` | `llm.call.id` = the span of the HTTP request |
+| `llm_input` | `llm.started` with `llm.input` holding either the request body (`messages`, `tools`) or the Observe SDK's GenAI messages (a list of `{role, parts}`: text, `tool_call` arguments, `tool_call_response`) | the parts chosen by the rule's `roles` | `llm.call.id` = the span of the HTTP request |
 | `mcp_tool_input` | `tool.started` with the tool name and the arguments as `tool.input` | every string of the arguments, only for `ioc.item.kind=tool_call` | the span in the `tools/call` `_meta` traceparent |
 
 What a model-request rule looks at is set with `roles`: `system`, `developer`, `user`, `assistant`, `tool`,
@@ -62,6 +62,16 @@ span but without text, while the `tool.started` with the text is on another span
 `tool_input` evidence (the session's tool node in OXP live topology, bound by tool name), whose limits are that
 OXP holds one node per tool name, so a node is never judged for a second submit, and that the session reference
 is asserted by the sender (the log says `session_confirmed=false`).
+
+A local build of the Observe SDK that emits them made the three kinds work end to end with the sample
+application unchanged (Observe SDK 1.0.54 plus a patch kept outside this repository, not pushed): LangChain's
+`on_chat_model_start` emits `llm.started` with the prompt once the instrumentation has set the request; the A2A
+instrumentation emits `tool.started` `a2a_message:<agent>` with the text and the `messageId` next to
+`a2a.message.sent`; and the MCP instrumentation emits `tool.started` with the arguments inside the MCP library's own
+`MCP send` span, because that library opens the span whose traceparent goes on the wire. With it the shipped
+`policy.sdk-events.example.json` judged 11 model requests, 8 MCP tool calls and 3 A2A delegations of a full
+conversation, blocked a credential export at the model, and handled eight parallel A2A messages and the MCP
+cases each on their own.
 
 The inbox accepts events up to 1 MiB and keeps at most 64 MiB, since a model request carries the whole
 conversation. The model's response is not judged: it only exists after the call.

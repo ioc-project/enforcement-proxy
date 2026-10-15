@@ -14,11 +14,11 @@ import (
 // that span, so the CE finds the request by the exact trace/span pair it was given. No topology
 // lookup, no matching by name.
 //
-// Limits: the text is published by the application itself, like the session reference, so a
-// compromised agent could publish a different one. The SDK also emits its own llm.started after the
-// response, with the input as a list of parts; only the request-shaped event (an object with
-// messages) is accepted, and at decision time only that one can exist. The model's response is not
-// judged here: it only exists after the call, and reaches the CE as part of the next request.
+// Limits: the text is published from inside the application's own process, like the session reference,
+// so a compromised agent could publish a different one. An SDK that emits llm.started only after the
+// response leaves the CE without an event at decision time, which is missing context. The input is accepted in two shapes: the raw request (an object with messages) and the
+// Observe SDK's GenAI messages (a list of {role, parts}). The model's response is not judged here: it only
+// exists after the call, and reaches the CE as part of the next request.
 
 // Roles a content rule can judge. A rule without "roles" judges defaultLLMRoles, so the application's
 // own system prompt and the static tool definitions are only judged when a rule asks for them.
@@ -81,6 +81,10 @@ func preCallLLMTexts(raw json.RawMessage) (session string, texts []llmText, ok b
 	}
 	var request llmRequest
 	if json.Unmarshal(event.Data.Input, &request) != nil || len(request.Messages) == 0 {
+		// The Observe SDK publishes the input as GenAI messages, a list of {role, parts}.
+		if texts, ok := genAIMessageTexts(event.Data.Input); ok {
+			return event.Session.ID, texts, true
+		}
 		return "", nil, false
 	}
 	for _, m := range request.Messages {
@@ -99,6 +103,33 @@ func preCallLLMTexts(raw json.RawMessage) (session string, texts []llmText, ok b
 		}
 	}
 	return event.Session.ID, texts, true
+}
+
+// genAIMessageTexts reads the input in the Observe SDK's GenAI shape: a list of messages with a role and
+// parts. A text part is judged under the message's role, the arguments of a tool_call part under
+// tool_call and the response of a tool_call_response part under tool.
+func genAIMessageTexts(raw json.RawMessage) ([]llmText, bool) {
+	var messages []struct {
+		Role  string           `json:"role"`
+		Parts []map[string]any `json:"parts"`
+	}
+	if json.Unmarshal(raw, &messages) != nil || len(messages) == 0 {
+		return nil, false
+	}
+	var texts []llmText
+	for _, m := range messages {
+		for _, part := range m.Parts {
+			role, value := m.Role, part["content"]
+			switch part["type"] {
+			case "tool_call":
+				role, value = roleToolCall, part["arguments"]
+			case "tool_call_response":
+				role, value = roleTool, part["response"]
+			}
+			collectStrings(value, func(text string) { texts = append(texts, llmText{role, text}) })
+		}
+	}
+	return texts, true
 }
 
 // messageText reads an OpenAI message content: a string, or a list of parts with a text field.
