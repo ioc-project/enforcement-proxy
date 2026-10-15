@@ -98,7 +98,9 @@ function FactRow({ label, value, code = false, rawLabel = false, date }: Fact) {
     <div
       className={cn(
         "grid gap-1 px-3 py-2 text-sm sm:gap-3",
-        rawLabel ? "sm:grid-cols-2" : "sm:grid-cols-[150px_1fr]",
+        rawLabel
+          ? "sm:grid-cols-[minmax(320px,1fr)_minmax(400px,1.5fr)] sm:gap-6"
+          : "sm:grid-cols-[150px_1fr]",
       )}
     >
       <dt
@@ -133,9 +135,14 @@ function FactRow({ label, value, code = false, rawLabel = false, date }: Fact) {
   );
 }
 
-function FactList({ facts }: { facts: Fact[] }) {
+function FactList({ facts, className }: { facts: Fact[]; className?: string }) {
   return (
-    <dl className="divide-y overflow-hidden rounded-md border bg-muted/10">
+    <dl
+      className={cn(
+        "divide-y overflow-hidden rounded-md border bg-muted/10",
+        className,
+      )}
+    >
       {facts.map((fact) => (
         <FactRow key={fact.label} {...fact} />
       ))}
@@ -826,16 +833,19 @@ export function AuditRecordDetailPage({
                   subtitle={`${Object.keys(record.extra || {}).length} ${Object.keys(record.extra || {}).length === 1 ? "entry" : "entries"}`}
                 >
                   {Object.keys(record.extra || {}).length ? (
-                    <FactList
-                      facts={Object.entries(record.extra || {}).map(
-                        ([key, value]) => ({
-                          label: key,
-                          value,
-                          code: true,
-                          rawLabel: true,
-                        }),
-                      )}
-                    />
+                    <div className="max-w-full overflow-x-auto">
+                      <FactList
+                        className="sm:min-w-[780px]"
+                        facts={Object.entries(record.extra || {}).map(
+                          ([key, value]) => ({
+                            label: key,
+                            value,
+                            code: true,
+                            rawLabel: true,
+                          }),
+                        )}
+                      />
+                    </div>
                   ) : (
                     <p className="text-sm text-muted-foreground">
                       No extra metadata recorded.

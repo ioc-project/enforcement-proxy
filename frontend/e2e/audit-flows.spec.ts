@@ -306,6 +306,53 @@ test("detail summary keeps flow context compact with a single header identity", 
   expect((await detail.boundingBox())!.height).toBeLessThan(180);
 });
 
+for (const view of ["sheet", "page"] as const) {
+  test(`metadata columns stay readable in the ${view}`, async ({ page }) => {
+    const key = "ioc.observe.message_id";
+    await page.route("**/v1/audit-records/record-2", (route) =>
+      route.fulfill({
+        json: {
+          ...records[1],
+          extra: { [key]: "7a143ca2-21e6-4e4e-894c-385b37c81dc0" },
+        },
+      }),
+    );
+    await page.setViewportSize({ width: 900, height: 1000 });
+    await page.goto(
+      view === "sheet"
+        ? `/audit-flows/${flowId}?record=record-2&record_tab=metadata`
+        : "/audit-records/record-2?tab=metadata",
+    );
+    const scope =
+      view === "sheet"
+        ? page.getByRole("dialog", { name: "Selected audit record" })
+        : page.getByRole("tabpanel");
+    const label = scope.locator("dt").filter({ hasText: key });
+    const value = label.locator("../dd");
+    await expect(label).toBeVisible();
+    expect((await label.boundingBox())!.width).toBeGreaterThanOrEqual(320);
+    expect((await value.boundingBox())!.width).toBeGreaterThanOrEqual(400);
+    await expect(
+      scope.getByRole("button", { name: `Copy ${key} key`, exact: true }),
+    ).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(label).toBeVisible();
+    const keyBox = (await label.boundingBox())!;
+    const valueBox = (await value.boundingBox())!;
+    expect(valueBox.y).toBeGreaterThanOrEqual(keyBox.y + keyBox.height);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+  });
+}
+
 test("record sheet preserves selection, full evidence and list focus on close", async ({
   page,
 }) => {
