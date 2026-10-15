@@ -95,14 +95,21 @@ function FactRow({ label, value, code = false, rawLabel = false, date }: Fact) {
   const display = present ? String(value) : "Not available";
 
   return (
-    <div className="grid gap-1 px-3 py-2 text-sm sm:grid-cols-[150px_1fr] sm:gap-3">
+    <div
+      className={cn(
+        "grid gap-1 px-3 py-2 text-sm sm:gap-3",
+        rawLabel ? "sm:grid-cols-2" : "sm:grid-cols-[150px_1fr]",
+      )}
+    >
       <dt
         className={cn(
           "break-all text-xs text-muted-foreground",
-          rawLabel && "font-mono normal-case",
+          rawLabel &&
+            "flex min-w-0 items-start justify-between gap-2 font-mono normal-case",
         )}
       >
-        {label}
+        <span className="min-w-0 self-center">{label}</span>
+        {rawLabel && <CopyValueButton label={`${label} key`} value={label} />}
       </dt>
       <dd
         className={cn(
