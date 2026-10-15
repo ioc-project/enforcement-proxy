@@ -33,6 +33,8 @@ x-noa-common: &noa_common
     NOA_ENABLE_SIMULATED_DELAY: "false"
     NOA_DECISION_TIMEOUT: ${CF_ENFORCEMENT_TIMEOUT:-2s}
     MCP_SERVER_URL: http://noa-mcp:8001/mcp
+    # The Fake CE judges an A2A message from the event the sender publishes before the frame leaves.
+    NOA_PRE_CALL_EVENTS: "true"
   depends_on:
     noa-mcp:
       condition: service_healthy

@@ -127,7 +127,7 @@ func messageText(content json.RawMessage) string {
 
 // judges reports whether the rule looks at texts of this role.
 func (r compiledContentRule) judges(role string) bool {
-	if r.evidence() == evidenceMCPToolInput {
+	if r.evidence() == evidenceMCPToolInput || r.evidence() == evidenceA2AMessageInput {
 		return role == roleToolInput
 	}
 	roles := r.Roles

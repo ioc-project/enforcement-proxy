@@ -26,7 +26,8 @@ type toolStartedEvent struct {
 	} `json:"session"`
 	Data struct {
 		Tool struct {
-			Name string `json:"name"`
+			Name   string `json:"name"`
+			CallID string `json:"call_id"`
 		} `json:"tool"`
 		Input json.RawMessage `json:"input"`
 	} `json:"data"`
@@ -34,13 +35,19 @@ type toolStartedEvent struct {
 
 // preCallToolTexts returns the session and every string of the arguments of a pre-call tool.started event.
 func preCallToolTexts(raw json.RawMessage) (session string, texts []llmText, ok bool) {
+	session, _, texts, ok = preCallToolEvent(raw)
+	return session, texts, ok
+}
+
+// preCallToolEvent also returns the call id the event carries (an A2A messageId).
+func preCallToolEvent(raw json.RawMessage) (session, callID string, texts []llmText, ok bool) {
 	var event toolStartedEvent
 	if json.Unmarshal(raw, &event) != nil || event.Type != "tool.started" || event.Data.Tool.Name == "" || len(event.Data.Input) == 0 {
-		return "", nil, false
+		return "", "", nil, false
 	}
 	var input any
 	if json.Unmarshal(event.Data.Input, &input) != nil {
-		return "", nil, false
+		return "", "", nil, false
 	}
 	// The exporter may deliver the arguments as an object or as a JSON string holding one.
 	if text, isText := input.(string); isText {
@@ -50,7 +57,7 @@ func preCallToolTexts(raw json.RawMessage) (session string, texts []llmText, ok 
 		}
 	}
 	collectStrings(input, func(text string) { texts = append(texts, llmText{roleToolInput, text}) })
-	return event.Session.ID, texts, true
+	return event.Session.ID, event.Data.Tool.CallID, texts, true
 }
 
 func collectStrings(value any, add func(string)) {

@@ -20,6 +20,24 @@ from noa_trip_planner.application_runtime import ApplicationRuntime
 from noa_trip_planner.tooling.provider import McpToolProvider
 from noa_trip_planner.a2a.executor import SpecialistAgentExecutor
 from noa_trip_planner.observability import initialize_observe, COORDINATOR_APPLICATION_ID
+from noa_trip_planner.pre_call_events import pre_call_events_enabled, publish_tool_started, span_from_ids
+
+
+def publish_message_before_send(destination, body, trace_id, span_id):
+    """Publish the A2A text as an Observe event before the frame leaves, tied to the span that is submitted.
+
+    This is the same pre-call event the HTTP A2A client publishes (ADR 0042), so the content rules read both
+    transports the same way. Nothing is published without a session or when the application has it off."""
+    session_id = get_value("session.id")
+    if not pre_call_events_enabled() or not isinstance(session_id, str) or not session_id:
+        return
+    try:
+        parts = json.loads(body)["message"]["parts"]
+    except (KeyError, TypeError, ValueError):
+        return
+    text = "\n".join(part["text"] for part in parts if isinstance(part, dict) and isinstance(part.get("text"), str))
+    target = destination.removeprefix("noa-").replace("-", "_")
+    publish_tool_started(session_id, span_from_ids(trace_id, span_id), f"a2a_message:{target}", json.dumps({"text": text}))
 
 
 async def dispatch(governance, socket, destination, body, parent=""):
@@ -27,6 +45,7 @@ async def dispatch(governance, socket, destination, body, parent=""):
     reference = await governance.reference(destination, body, parent=parent, budget=budget)
     budget.remaining()
     _, trace_id, span_id, _ = reference.split("-")
+    publish_message_before_send(destination, body, trace_id, span_id)
     request = {"destination": destination, "body": body.decode(),
         "activity": {"trace_id": trace_id, "span_id": span_id},
         "decision_deadline_ms": budget.deadline_ms}

@@ -167,7 +167,10 @@ arguments of an MCP `tools/call` are judged the same way (`NOA_MCP_SENSITIVE_DAT
 `initialize`, `tools/list` and `server/discover`, which carry no content, are not judged. Because a prompt cannot make the
 moderator send a chosen argument to a tool, `verification/direct_mcp.py` runs the application's own MCP client inside
 the schedule agent's container with chosen arguments (no model): a neutral call is allowed, a credential export and
-card data are blocked and never reach the MCP server, with the audit journal as the evidence. The session of a model
+card data are blocked and never reach the MCP server, with the audit journal as the evidence. The same is done
+for A2A in parallel (`verification/direct_a2a.py`): eight messages to one agent at once, four neutral and four
+with personal data or an export to a URL, each judged on its own, because the CE finds each message by the
+exact span it was submitted with and not by the tool name. The session of a model
 request travels in the `x-observe-session-id` header (ADR 0042), so it reaches the CE in `extra` like it does for
 A2A and MCP. This needs a
 `NOA_SAMPLE_SOURCE` whose application publishes that event; an image without it has its model calls denied as

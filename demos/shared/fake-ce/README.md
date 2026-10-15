@@ -14,45 +14,33 @@ There is a single behavior and no profile selector. An `Evaluate` call is handle
 1. **Identity policy** (`reference_policy.go`, `reference_service.go`): the configured MAS and
    literal source/destination rules from `CE_POLICY_FILE`. DENY overrides ALLOW; unmatched
    routes are denied; a foreign MAS is denied without touching its Cognition Store scope.
-2. **Session context** (`oxp_session.go`): for a destination that the policy's
-   `content_rules` cover, the CE reads the submitted session from OXP and evaluates
-   those rules against it. The session reference is `EvaluateRequest.session_id` when CF fills
-   it, otherwise the registered `ioc.observe.session_id` key in `extra` (ADR 0042). Context that
-   cannot be obtained is denied with `DENIAL_REASON_MISSING_CONTEXT` and a
-   `missing_context_cause`: `GAP` (no session reference, or a node already used by an earlier
-   submit) or `RACE` (not visible before `CE_CONTEXT_WAIT`). Other destinations keep the
-   identity decision and report `DEGRADED_ATOMIC`.
+2. **Content of the request** (`oxp_session.go`): for a destination that the policy's `content_rules`
+   cover, the CE evaluates those rules against the text of the request. Where the text comes from is the
+   rule's `evidence`: the message, model request or tool arguments the application published as an Observe
+   event before sending it (`a2a_message_input`, `llm_input`, `mcp_tool_input`, found in the CE inbox by the
+   exact span of the submit), or, for `tool_input`, the session's tool node in OXP live topology. The session
+   reference is `EvaluateRequest.session_id` when CF fills it, otherwise the registered
+   `ioc.observe.session_id` key in `extra` (ADR 0042). Context that cannot be obtained is denied with
+   `DENIAL_REASON_MISSING_CONTEXT` and a `missing_context_cause`: `GAP` (no session reference, a session that
+   does not match, or a topology node already used by an earlier submit) or `RACE` (not visible before
+   `CE_CONTEXT_WAIT`). Other destinations keep the identity decision and report `DEGRADED_ATOMIC`.
 
-Known limits: OXP's live topology holds one node per tool name, so the context is bound to the
-submit by tool name and a node is never judged for a second submit; and the session reference is
-asserted by the sender and cannot be confirmed through OXP before the span ends (the log says
-`session_confirmed=false`).
+Known limit of the `tool_input` evidence, which the shipped rules no longer use: OXP's live topology holds
+one node per tool name, so the context is bound to the submit by tool name, a node is never judged for a
+second submit, and the session reference is asserted by the sender and cannot be confirmed before the span
+ends (the log says `session_confirmed=false`).
 
-### Model requests (`"evidence": "llm_input"`)
+### A2A messages (`"evidence": "a2a_message_input"`)
 
-A content rule with `"evidence": "llm_input"` judges the model request instead of a tool input
-(`llm_evidence.go`). It needs an application that publishes the request as an Observe `llm.started`
-event **before** sending it; the Observe SDK itself emits that event only after the response. The
-event exporter pushes it to this CE (`POST /events`), and the CE finds it in the inbox by the exact
-`trace_id` and `span_id` of the submit: the event's `llm.call.id` is the span of that HTTP request,
-which is what the proxy submits. No topology lookup and no matching by name. The event's session must
-equal the submitted one when both exist (`GAP` otherwise); LLM routes carry no session reference, so
-the log says `session_confirmed=na` and the binding to the call is the exact span. No event before
-`CE_CONTEXT_WAIT` is `RACE` (fail closed). The SDK's own late event, whose input is a list of parts,
-is ignored. One destination uses one kind of evidence.
-
-What a rule looks at is set with `roles`: `system`, `developer`, `user`, `assistant`, `tool`,
-`tool_call` (the arguments of the assistant's tool calls) and `tool_definition` (name and description
-of each tool offered to the model). Without `roles` a rule judges `user`, `assistant`, `tool` and
-`tool_call`, so the application's own system prompt and tool definitions are only judged when a rule
-asks for them. `sources` narrows a rule to calling identities.
-
-The shipped `policy.json` has two such rules for `noa-llm`: `NOA_LLM_SENSITIVE_EXPORT` (a credential or
-passport number sent to a URL, in anything the user, the model or a tool wrote) and
-`NOA_LLM_SENSITIVE_DATA_EXPOSURE` (a card or passport number, a password or a key in a **tool** result;
-what the user types is left to `NOA_SENSITIVE_DATA_EXPOSURE`, so a delegation is still what gets denied
-there). Both need the application image to publish the event (`NOA_PRE_CALL_EVENTS=true`, set by the
-Envoy compose file); an image without it has its model calls denied as `MISSING_CONTEXT`.
+The A2A content rules of the shipped `policy.json` use the same mechanism (`a2a_evidence.go`): the application
+publishes the message text as a `tool.started` event before sending it, with the `messageId` as the tool call
+id, tied to the span in the message's Observe carrier, which is the span the proxy submits. The CE finds it by
+that exact span, and when the submit carries `ioc.observe.message_id` the event must carry the same one. The
+HTTP A2A client of the sample application and the SHADi sender (`noa_demo/shadi.py`) both publish it, so the
+Envoy and SHADi adapters read A2A the same way. There is no topology lookup, no matching by tool name and no
+stale-node guard, and messages to the same agent at the same time are judged each on its own. The default
+`"evidence": "tool_input"` (the session's tool node in OXP live topology, bound by tool name) is still
+available for a policy that wants it, but the shipped rules no longer use it.
 
 ### MCP tool calls (`"evidence": "mcp_tool_input"`)
 

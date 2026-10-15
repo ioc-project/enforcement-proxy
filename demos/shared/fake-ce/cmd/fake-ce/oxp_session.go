@@ -163,6 +163,8 @@ func (s *sessionEngine) Evaluate(ctx context.Context, r *cev1.EvaluateRequest) (
 		return s.evaluateLLM(ctx, r, out, rules, started), nil
 	case evidenceMCPToolInput:
 		return s.evaluateMCP(ctx, r, out, rules, started), nil
+	case evidenceA2AMessageInput:
+		return s.evaluateA2A(ctx, r, out, rules, started), nil
 	}
 	// CFN may fill the typed field; the registered extra key is what the current CFN forwards.
 	session := r.SessionId

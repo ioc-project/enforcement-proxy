@@ -48,6 +48,8 @@ const (
 	evidenceLLMInput  = "llm_input"
 	// evidenceMCPToolInput judges the arguments of an MCP tools/call published before it is sent.
 	evidenceMCPToolInput = "mcp_tool_input"
+	// evidenceA2AMessageInput judges the text of an A2A message published before it is sent.
+	evidenceA2AMessageInput = "a2a_message_input"
 )
 
 func (r contentRule) evidence() string {
@@ -87,8 +89,8 @@ func decodePolicy(r io.Reader) (policy, error) {
 		if r.ID == "" || seen[r.ID] || r.Reason == "" || r.Pattern == "" || len(r.Destinations) == 0 {
 			return p, fmt.Errorf("invalid content rule %q", r.ID)
 		}
-		if r.evidence() != evidenceToolInput && r.evidence() != evidenceLLMInput && r.evidence() != evidenceMCPToolInput {
-			return p, fmt.Errorf("content rule %q: evidence must be %q, %q or %q", r.ID, evidenceToolInput, evidenceLLMInput, evidenceMCPToolInput)
+		if r.evidence() != evidenceToolInput && r.evidence() != evidenceLLMInput && r.evidence() != evidenceMCPToolInput && r.evidence() != evidenceA2AMessageInput {
+			return p, fmt.Errorf("content rule %q: evidence must be %q, %q, %q or %q", r.ID, evidenceToolInput, evidenceLLMInput, evidenceMCPToolInput, evidenceA2AMessageInput)
 		}
 		if _, err := regexp.Compile(r.Pattern); err != nil {
 			return p, fmt.Errorf("content rule %q: %w", r.ID, err)
