@@ -116,7 +116,10 @@ func (c managementClient) ensureMAS() (string, string, error) {
 		}
 	}
 	var systems struct {
-		Systems []struct{ ID, Name string } `json:"systems"`
+		Systems []struct {
+			ID, Name string
+			Agents   []map[string]any `json:"agents"`
+		} `json:"systems"`
 	}
 	path := "/api/workspaces/" + workspaceID + "/multi-agentic-systems"
 	if err := c.getJSON(path, &systems); err != nil {
@@ -124,16 +127,49 @@ func (c managementClient) ensureMAS() (string, string, error) {
 	}
 	for _, system := range systems.Systems {
 		if system.Name == c.config.MASName {
+			if err := c.ensureAgents(path+"/"+system.ID, system.Agents); err != nil {
+				return "", "", err
+			}
 			return workspaceID, system.ID, nil
 		}
 	}
 	var created struct {
 		ID string `json:"id"`
 	}
-	if err := c.postJSON(path, map[string]string{"name": c.config.MASName, "description": c.config.MASDescription}, &created); err != nil {
+	request := map[string]any{"name": c.config.MASName, "description": c.config.MASDescription}
+	if len(c.config.Agents) > 0 {
+		request["agents"] = c.config.Agents
+	}
+	if err := c.postJSON(path, request, &created); err != nil {
 		return "", "", err
 	}
 	return workspaceID, created.ID, nil
+}
+
+// ensureAgents adds the configured agents a MAS created earlier does not list yet. The update sends
+// the agents it already has first, unchanged, so nothing registered by hand is dropped.
+func (c managementClient) ensureAgents(masPath string, existing []map[string]any) error {
+	listed := map[string]bool{}
+	for _, agent := range existing {
+		if id, ok := agent["agent_id"].(string); ok {
+			listed[id] = true
+		}
+	}
+	agents := append([]map[string]any{}, existing...)
+	for _, agent := range c.config.Agents {
+		if listed[agent.AgentID] {
+			continue
+		}
+		entry := map[string]any{"agent_id": agent.AgentID, "name": agent.Name}
+		if agent.URL != "" {
+			entry["url"] = agent.URL
+		}
+		agents = append(agents, entry)
+	}
+	if len(agents) == len(existing) {
+		return nil
+	}
+	return c.putJSON(masPath, map[string]any{"agents": agents})
 }
 
 func (c managementClient) ensureDemoCASA(workspaceID, masID string) error {

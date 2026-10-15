@@ -64,7 +64,12 @@ Compose files are layered on the CF deployment's `docker-compose.yml`, in this o
    plus `compose/compose.shadi.yaml`.
 
 OXP (`oxp-api`, workers, ClickHouse, Neo4j, RabbitMQ), the collector and the CF services
-come from the CF deployment and are not copied here. The OXP image is the CF one, and
+come from the CF deployment and are not copied here. The launcher starts every service of that
+deployment: besides the ones the demo depends on, it also starts the CFN UI
+(`ioc-scale-cf-mgmt-plane-ui`, http://localhost:9001), `oxp-rabbitmq-init` and the OXP workers
+(`norm`, `embedding`, `mce`, `grouping`, `hierarchical-grouping`, `analysis`, `decision-block`,
+`stateful-eval`). The workers are amd64-only, so on an arm64 host they run under emulation; they
+have no healthcheck and the launcher does not wait for them. The OXP image is the CF one, and
 its database settings come from the CF `.env`: that file needs `IOC_SCALE_DB=ioc-scale-db`,
 `IOC_SCALE_DB_PORT=5432`, `CLICKHOUSE_DATABASE=default` and `CACHE_ENABLED=false` (the OXP
 response cache would otherwise serve a stale tool input).
