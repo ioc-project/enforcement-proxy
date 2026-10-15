@@ -154,10 +154,15 @@ itinerary lookups still complete. The moderator is an LLM, so a different wordin
 first decision after the Fake CE restarts can exceed the Envoy deadline and fail closed (`DeadlineExceeded`, a
 `403`), so send one request to warm it up before a demo.
 
-Only the A2A delegations are judged by content today. The CE can also judge model requests, MCP tool-call
-arguments and A2A messages from an event published before the call, found by the exact span of the submit
-(`config/fake-ce/policy.sdk-events.example.json`, see the CE README), but the Observe SDK does not emit those
-events before the call yet, so the shipped policy leaves them out. The model's response is not judged either.
+Only the A2A delegations are judged by content with the shipped policy. The CE can also judge model requests, MCP
+tool-call arguments and A2A messages from an event published before the call, found by the exact span of the submit
+(`config/fake-ce/policy.sdk-events.example.json`, see the CE README). That needs an Observe SDK that emits the
+content before the call, which is proposed in [agntcy/observe#140](https://github.com/agntcy/observe/pull/140)
+(issue [#138](https://github.com/agntcy/observe/issues/138)) and not yet in a release, so the shipped policy leaves
+those rules out. With such an SDK and that policy, `NOA_SDK_EVENTS=true make demo name=noa adapter=envoy infra=docker
+action=verify` also runs `verification/sdk_events.py`: MCP tool calls and model requests, one allowed and the
+others blocked, each proven by the audit journal and by the refused request never reaching its destination. The
+model's response is not judged either.
 
 For hot-reload development, run `npm run dev` from `ui/` while the demo stack is running,
 then open http://127.0.0.1:5173. Vite proxies API requests through the UI gateway on `18090`.
@@ -195,7 +200,8 @@ including its `noa-trip-planner-mas_` prefix, for topology queries.
 - **`envoy`:** the UI, moderator, three specialists and MCP/LLM run against real
   destinations, and their native Observe spans and events are in ClickHouse. Every
   decision in that run is an `ALLOW` from an explicit rule (`NOA_APPROVED_DELEGATION`,
-  `NOA_APPROVED_TOOLS`, `NOA_APPROVED_MODEL`). It does not exercise a BLOCK.
+  `NOA_APPROVED_TOOLS`, `NOA_APPROVED_MODEL`), and `enforcement.py` blocks a delegation with sensitive content and
+  checks the fail-closed paths. With `NOA_SDK_EVENTS=true` (see above) it also blocks MCP tool calls and model requests.
 - **`shadi`:** the same positive flow with four linked ingress/A2A pairs; four routes
   are blocked with audit, OXP and ClickHouse correlated and the protected agents'
   counters unchanged; and the flow fails closed with `ioc-scale-cfn-svc`, `ioc-scale-oxp-api`

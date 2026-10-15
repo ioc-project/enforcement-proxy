@@ -38,7 +38,9 @@ events to `POST /events`) by the exact `trace_id` and `span_id` of the submit. N
 name, no stale-node guard, and requests at the same time are judged each on its own. The session of the event
 must equal the submitted one when both exist (`GAP` otherwise), and no event before `CE_CONTEXT_WAIT` is `RACE`
 (fail closed). Nothing in this repository emits these events: it is the job of the Observe SDK, the collector and
-the exporter, and the CE only consumes them. `policy.sdk-events.example.json` is the policy to use once they do.
+the exporter, and the CE only consumes them. The SDK change is proposed in
+[agntcy/observe#140](https://github.com/agntcy/observe/pull/140); `policy.sdk-events.example.json` is the policy to
+use once it is released.
 
 | Evidence | Event the CE needs | Judged | Tied to the submit by |
 |---|---|---|---|
@@ -63,8 +65,9 @@ span but without text, while the `tool.started` with the text is on another span
 OXP holds one node per tool name, so a node is never judged for a second submit, and that the session reference
 is asserted by the sender (the log says `session_confirmed=false`).
 
-A local build of the Observe SDK that emits them made the three kinds work end to end with the sample
-application unchanged (Observe SDK 1.0.54 plus a patch kept outside this repository, not pushed): LangChain's
+The Observe SDK change in [agntcy/observe#140](https://github.com/agntcy/observe/pull/140) made the three kinds work
+end to end with the sample application unchanged (checked with that branch's SDK over the sample image, and
+`demos/docker-compose/noa/verification/sdk_events.py` with `NOA_SDK_EVENTS=true`): LangChain's
 `on_chat_model_start` emits `llm.started` with the prompt once the instrumentation has set the request; the A2A
 instrumentation emits `tool.started` `a2a_message:<agent>` with the text and the `messageId` next to
 `a2a.message.sent`; and the MCP instrumentation emits `tool.started` with the arguments inside the MCP library's own

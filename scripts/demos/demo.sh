@@ -435,6 +435,13 @@ for name in sorted(selected):
       NOA_ADAPTER="$adapter" python3 "$demo_root/verification/verify.py" || qualification_status=$?
       if [ "$adapter" = envoy ]; then
         NOA_ADAPTER=envoy python3 "$demo_root/verification/enforcement.py" || qualification_status=$?
+        # MCP and model-request BLOCKs need an Observe SDK that emits their content before the call (agntcy/observe#140)
+        # and config/fake-ce/policy.sdk-events.example.json; they do not apply to the shipped policy.
+        if [ "${NOA_SDK_EVENTS:-}" = true ]; then
+          python3 "$demo_root/verification/sdk_events.py" || qualification_status=$?
+        else
+          echo "SKIP: MCP and model-request BLOCKs (set NOA_SDK_EVENTS=true with an SDK that emits content before the call and policy.sdk-events.example.json)."
+        fi
       fi
     fi
     exit "$qualification_status"
