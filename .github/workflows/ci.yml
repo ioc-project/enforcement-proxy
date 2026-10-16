@@ -115,7 +115,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install declarative Envoy test dependencies
-        run: python3 -m pip install -r demos/shared/envoy/requirements.txt
+        run: python3 -m pip install -r demos/docker-compose/noa/envoy-setup/requirements.txt
       - name: Run tests
         run: make test
       - name: Remove CFN module credentials
@@ -281,31 +281,11 @@ jobs:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      GIT_CONFIG_GLOBAL: /tmp/cfn-frontend-gitconfig
     steps:
       - uses: actions/checkout@v4
-      - name: Generate CFN module token
-        id: cfn-token
-        uses: ./.github/actions/cfn-token
-        with:
-          vault-url: ${{ vars.KEEPER_URL }}
-          vault-namespace: ${{ vars.VAULT_NAMESPACE }}
-          vault-secret-path: ${{ vars.VAULT_SECRET_PATH }}
-          role-id: ${{ secrets.VAULT_APPROLE_ROLE_ID }}
-          secret-id: ${{ secrets.VAULT_APPROLE_SECRET_ID }}
-      - name: Authenticate private demo fixture module
-        env:
-          CFN_TOKEN: ${{ steps.cfn-token.outputs.token }}
-        run: git config --global url."https://x-access-token:${CFN_TOKEN}@github.com/".insteadOf "https://github.com/"
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - uses: actions/setup-go@v5
-        with:
-          go-version: '1.25.9'
-          cache-dependency-path: |
-            demos/**/go.sum
       - name: Install frontend dependencies
         run: corepack enable && cd frontend && yarn install --immutable
       - name: Install Chromium
@@ -323,9 +303,6 @@ jobs:
           name: browser-results
           path: frontend/test-results/
           if-no-files-found: warn
-      - name: Remove CFN module credentials
-        if: always()
-        run: rm -f "$GIT_CONFIG_GLOBAL"
 
   platform-validation:
     name: Envoy ABI (${{ matrix.platform }})

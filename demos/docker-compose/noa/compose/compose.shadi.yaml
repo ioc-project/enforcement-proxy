@@ -1,16 +1,17 @@
 # ---------------------------------------------------------------------------
 # NOA with the SHADi adapter (adapter=shadi)
 # SHADi governs ingress and A2A. Native upstream LLM/MCP remain unmediated.
-# Overlay on ioc-scale-cf-deployment/docker-compose.yml, the shared demo overlay
-# and the shared SHADi overlay. Each NOA process talks to a SHADi host over a
-# local socket; the hosts carry the authorized A2A traffic between them.
+# Overlay on ioc-scale-cf-deployment/docker-compose.yml and compose.yaml (the common NOA overlay). It adds the
+# credential generator and the verifier, and each NOA process talks to a SHADi host over a local socket; the
+# hosts carry the authorized A2A traffic between them.
 # ---------------------------------------------------------------------------
 
 # Shared container configuration for the NOA processes. Hardened: non-root, no
 # capabilities, read-only root filesystem, no privilege escalation.
 x-noa-common: &noa_common
   image: ioc-noa-mas-shadi:dev
-  platform: ${DEMO_PLATFORM}
+  # The SHADi runtime built on the published NOA image (runtime/Dockerfile), which is amd64 only.
+  platform: linux/amd64
   pull_policy: never
   user: "65532:65532"
   command:
@@ -80,16 +81,38 @@ x-host: &host
 
 services:
   # ===========================================================================
-  # Overlay on the CF + OXP stack and the shared demo services
-  # ===========================================================================
-
-  # ===========================================================================
   # Shared SHADi services
   # ===========================================================================
 
-  # SHADi verifier - overlay: enforcement runtime settings from the demo env
-  enforcement-shadi-verifier:
+  # Demo credentials - one-shot: generates the host identities and credentials (written to
+  # ${DEMO_ROOT}/.local/credentials) once the MAS is bootstrapped, for the NOA hosts and the routes allowed between them
+  demo-credentials:
+    image: ioc-demo-shadi-host:dev
+    platform: ${DEMO_PLATFORM}
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo}-credentials
+    user: "0:0"
+    entrypoint:
+      - python
+      - /opt/setup.py
     environment:
+      DEMO_HOST_DNS_SUFFIX: "-host"
+      DEMO_HOSTS: '["noa-caller","noa-planner","noa-moderator","noa-schedule-agent","noa-itinerary-agent","noa-concierge-agent"]'
+      DEMO_ROUTES: '[["noa-caller","noa-planner"],["noa-moderator","noa-schedule-agent"],["noa-moderator","noa-itinerary-agent"],["noa-moderator","noa-concierge-agent"]]'
+    volumes:
+      - ${DEMO_ROOT}/.local/credentials:/output
+      - demo-state:/demo-state:ro
+
+  # SHADi verifier - asks CF for a disposition and journals the audit record
+  # Port Mapping: none published (reached by the SHADi hosts on the demo network)
+  enforcement-shadi-verifier:
+    image: ioc-enforcement-shadi-verifier:dev
+    platform: ${DEMO_PLATFORM}
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo}-enforcement-shadi-verifier
+    environment:
+      SHADI_VERIFIER_CONFIG: /credentials/config.json
+      SHADI_VERIFIER_TLS_CA_FILE: /credentials/ca.crt
+      SHADI_VERIFIER_TLS_CERT_FILE: /credentials/client.crt
+      SHADI_VERIFIER_TLS_KEY_FILE: /credentials/client.key
       CF_ENFORCEMENT_ADDRESS: ${CF_ENFORCEMENT_ADDRESS:-ioc-scale-cfn-svc:9003}
       CF_ENFORCEMENT_TIMEOUT: ${CF_ENFORCEMENT_TIMEOUT:-2s}
       # Paired local CF and controller listeners use explicit plaintext transport.
@@ -102,15 +125,13 @@ services:
       AUDIT_CAPTURE_MAX_BYTES: ${AUDIT_CAPTURE_MAX_BYTES:-4096}
       AUDIT_REDACT_PATTERNS: ${AUDIT_REDACT_PATTERNS:-[]}
       ENFORCEMENT_FAILURE_POSTURE: fail_closed
-
-  # Demo credentials - overlay: the NOA hosts and the routes allowed between them
-  demo-credentials:
-    environment:
-      DEMO_HOSTS: '["noa-caller","noa-planner","noa-moderator","noa-schedule-agent","noa-itinerary-agent","noa-concierge-agent"]'
-      DEMO_ROUTES: '[["noa-caller","noa-planner"],["noa-moderator","noa-schedule-agent"],["noa-moderator","noa-itinerary-agent"],["noa-moderator","noa-concierge-agent"]]'
     volumes:
-      - ${DEMO_ROOT}/shadi/setup.py:/opt/setup.py:ro
-      - ${DEMO_PROXY_ROOT}/demos/shared/shadi-host/config/setup.py:/opt/shared_setup.py:ro
+      - ${DEMO_ROOT}/.local/credentials/verifier:/credentials:ro
+    depends_on:
+      demo-credentials:
+        condition: service_completed_successfully
+      enforcement-mediation-core:
+        condition: service_started
 
   # ===========================================================================
   # SHADi hosts: one per NOA process
@@ -225,11 +246,11 @@ services:
   noa:
     <<: *noa_common
     build:
-      context: ${NOA_SAMPLE_SOURCE}
-      dockerfile: ${DEMO_ROOT}/docker/Dockerfile.mas
+      context: ${DEMO_ROOT}/runtime
+      dockerfile: Dockerfile
       target: shadi
-      additional_contexts:
-        demo_runtime: ${DEMO_ROOT}/runtime
+      args:
+        MAS_IMAGE: ${DEMO_MAS_IMAGE:?set by demo.sh}
     container_name: ioc-scale-demo-noa-api
     ports:
       - "127.0.0.1:${NOA_API_PORT:-18095}:8000"
@@ -300,7 +321,7 @@ services:
   # NOA MCP server - tools used by the specialist agents (native, unmediated)
   noa-mcp:
     image: ioc-noa-mas-shadi:dev
-    platform: ${DEMO_PLATFORM}
+    platform: linux/amd64
     container_name: ioc-scale-demo-noa-mcp
     command:
       - /app/bin/mcp-server

@@ -157,7 +157,7 @@ integration-cf:
 .PHONY: demo-test
 demo-unit-test:
 	python3 -m unittest tests/test_noa_qualification.py
-	cd demos/shared && go test ./...
+	python3 -m unittest tests/test_demo_bootstrap.py
 demo-test: demo-unit-test
 	cd demos/docker-compose/noa/ui && npm test && npm run build && npm run lint
 	python3 tests/test_demo_compose.py

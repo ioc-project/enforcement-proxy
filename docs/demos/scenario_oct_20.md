@@ -10,7 +10,7 @@ and permitted claims. [ADR 0041](../decisions/0041-shadi-sender-verifier-replace
 changes only AgentBridge's implementation from a middle relay to a sender verifier.
 
 **Implementation evidence, 2026-10-08:** the migrated SRE harness passed real
-CF/OXP allow, block and CF-outage runs. See [shared evidence](../../demos/shared/README.md)
+CF/OXP allow, block and CF-outage runs. See [NOA demo evidence](../../demos/docker-compose/noa/README.md)
 and the [historical runbook](https://github.com/cisco-eti/ioc-scaling-enforcement-proxy/blob/6716e73/demos/docker-compose/agentbridge-sre/README.md).
 This is a deterministic demo CE, not production semantic policy qualification.
 
@@ -31,7 +31,7 @@ A trusted SHADi sender host asks the shared Go enforcement API for authorization
 before invoking A2A transport. CF calls a deterministic external CE. Explicit
 allow sends once to the intended peer; block or failure prevents sending.
 The SHADi wrapper publishes nothing: it passes the activity's trace/span pair and the Observe
-session id (`ioc.observe.session_id`) to the verifier, and the Fake CE reads the session context from OXP.
+session id (`ioc.observe.session_id`) to the verifier, and the CE reads the session context from OXP.
 The reusable verifier does not publish content.
 
 This is the integration profile. The CE binds the tool input to the call by tool name and the session id is
@@ -98,7 +98,7 @@ The mediation-core's read-only `GET /v1/audit-records` and Explorer show complet
 sender authorizations and linked replies. Activity IDs and active-send IDs are
 distinct. Response observations do not increment authorization decision counts.
 See [request-log semantics](../specs/request-log.md) and
-[live qualification](../../demos/shared/README.md).
+[live qualification](../../demos/docker-compose/noa/README.md).
 
 ## What this demo does not show
 

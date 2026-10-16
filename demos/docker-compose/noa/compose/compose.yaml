@@ -1,13 +1,19 @@
 # ---------------------------------------------------------------------------
-# NOA common overlay (adapter=envoy and adapter=shadi): the demo CE and realtime events
-# Overlay on ioc-scale-cf-deployment/docker-compose.yml and the shared demo
-# overlay, layered before the adapter overlay. The upstream baseline without
-# enforcement (adapter=none) is compose.none.yaml and does not use this file. The MAS exports OTLP logs to the
-# OTel collector; the collector also forwards them to the OXP event exporter,
-# which normalizes them into realtime client events and POSTs the ones matching
-# config/event-rules.yaml to the demo CE.
+# NOA common overlay (adapter=envoy and adapter=shadi)
+# Overlay on ioc-scale-cf-deployment/docker-compose.yml, layered before the adapter overlay
+# (compose.envoy.yaml or compose.shadi.yaml). It adds what both adapters need on top of the CF + OXP
+# stack (whose own oxp-api is not redefined here): the CE settings, the realtime events (the MAS exports OTLP
+# logs to the OTel collector, which also forwards them to the OXP event exporter; the exporter normalizes
+# them into client events and POSTs the ones matching config/telemetry/event-rules.yaml to the CE), the audit
+# database, the mediation core and the enforcement explorer UI. The MAS and its bootstrap are not here:
+# the launcher binds the workspace and creates the MAS on the host (demos/docker-compose/noa/bootstrap/bootstrap.py).
 # ---------------------------------------------------------------------------
 services:
+  # Upstream demo CE - overlay: off, policy-ce below replaces it
+  ioc-scale-cf-demo-ce:
+    profiles:
+      - legacy-ce
+
   # Event exporter - OXP custom exporter (cisco-eti/ioc-scaling-oxp, event-exporter).
   # The published image at a fixed tag; DEMO_EVENT_EXPORTER_IMAGE overrides it. The image is amd64 only.
   # Port Mapping: none published (OTLP gRPC 4417 on the demo network)
@@ -32,43 +38,88 @@ services:
       - -config
       - /rules.yaml
     volumes:
-      - ${DEMO_ROOT}/config/event-rules.yaml:/rules.yaml:ro
+      - ${DEMO_ROOT}/config/telemetry/event-rules.yaml:/rules.yaml:ro
 
   # OTel collector - overlay on the CF service: the demo's collector configuration
   # forwards logs to the event exporter as well as to ClickHouse
   otel-collector:
     volumes:
-      - ${DEMO_ROOT}/config/otel-collector.yaml:/etc/otel-collector-config.yaml:ro
+      - ${DEMO_ROOT}/config/telemetry/otel-collector.yaml:/etc/otel-collector-config.yaml:ro
     depends_on:
       event-exporter:
         condition: service_started
 
-  # Demo CE (both adapters) - identity policy, then the submitted session's context read from OXP;
-  # native event callbacks retained, findings read/written through the Cognition Store
-  # Port Mapping: none published (gRPC 18001 and HTTP 18000 stay on the demo network)
-  demo-fake-ce:
+  # Demo CE - overlay on the CF service ioc-scale-cf-policy-ce (policy-ce, cisco-eti/ioc-scale-cf-demo-ce). The CF
+  # compose defines the image, ports, health check and the registration with CFN; demo.sh selects its profile
+  # (policy-ce), its tag (CF_POLICY_CE_TAG), its name, its policy file (POLICY_CE_CONFIG_FILE) and its evidence
+  # profile (POLICY_CE_EVIDENCE: topology reads A2A content from the session in OXP; events, from the Observe SDK's
+  # events). Here only what is specific to this demo: the MAS ID that the launcher writes to the state volume, the
+  # service whose events it accepts, and the prefix of the agent identities.
+  ioc-scale-cf-policy-ce:
     environment:
-      CE_NAME: noa-demo-ce
       CE_CONTEXT_WAIT: ${CE_CONTEXT_WAIT:-1s}
-      CE_VERSION: reference-v1
-      CFN_URL: http://ioc-scale-cfn-svc:9002
-      ADVERTISED_GRPC_ADDRESS: fake-ce:18001
-      OXP_API_URL: http://oxp-api:8000
       CE_MAS_FILE: /demo-state/mas-id
-      CE_POLICY_FILE: /demo-config/policy.json
       CE_EVENT_SERVICE: noa-trip-planner-mas
-      # topology: the content of A2A messages is read from the session in OXP; events: from the Observe SDK's events.
-      CE_EVIDENCE: ${DEMO_CE_EVIDENCE:-topology}
+      # Stripped from a destination (noa-schedule-agent) to get the Observe tool name in the topology profile.
+      CE_TOOL_PREFIX: noa-
     volumes:
       - demo-state:/demo-state:ro
-      - type: bind
-        source: ${DEMO_POLICY_CONFIG:-${DEMO_ROOT}/config/fake-ce/policy.json}
-        target: /demo-config/policy.json
-        read_only: true
-    networks:
-      default:
-        aliases:
-          - fake-ce
+
+  # Audit database - Postgres for the mediation core's request log
+  enforcement-postgres:
+    image: postgres:17-alpine
+    platform: ${DEMO_PLATFORM}
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo}-enforcement-postgres
+    environment:
+      POSTGRES_DB: ioc_enforcement_proxy
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DEMO_AUDIT_DB_PASSWORD:?configure the local audit database password}
+    volumes:
+      - demo-audit-data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U postgres -d ioc_enforcement_proxy",
+        ]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  # Mediation core - receives the sidecar's audit journal and serves the BFF
+  # Port Mapping: 18082:8082 (HTTP BFF); gRPC journal on 8081 stays internal
+  enforcement-mediation-core:
+    image: ioc-scaling-enforcement-mediation:dev
+    platform: ${DEMO_PLATFORM}
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo}-enforcement-mediation-core
+    ports:
+      - "18082:8082"
+    environment:
+      DB_HOST: enforcement-postgres
+      DB_PORT: "5432"
+      DB_USERNAME: postgres
+      DB_PASSWORD: ${DEMO_AUDIT_DB_PASSWORD:?configure the local audit database password}
+      DB_NAME: ioc_enforcement_proxy
+      BFF_GRPC_ADDRESS: :8081
+      BFF_HTTP_ADDRESS: :8082
+      BFF_GRPC_ALLOW_INSECURE_LOCAL: "true"
+    depends_on:
+      enforcement-postgres:
+        condition: service_healthy
+
+  # Enforcement Explorer UI - browse audit records and flows
+  # Port Mapping: 18091:80 (HTTP)
+  enforcement-explorer-ui:
+    image: ioc-enforcement-proxy-ui:dev
+    platform: ${DEMO_PLATFORM}
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo}-enforcement-explorer-ui
+    ports:
+      - "18091:80"
+    environment:
+      PUBLIC_API_BASE_URL: http://127.0.0.1:18082
+    depends_on:
+      enforcement-mediation-core:
+        condition: service_started
     healthcheck:
       test:
         [
@@ -76,8 +127,13 @@ services:
           "wget",
           "-q",
           "--spider",
-          "http://127.0.0.1:18000/readyz",
+          "http://127.0.0.1/",
         ]
-      interval: 3s
+      interval: 5s
       timeout: 2s
-      retries: 30
+      retries: 12
+
+volumes:
+  demo-state:
+    name: ${DEMO_STATE_VOLUME:-ioc-scale-demo-state}
+  demo-audit-data:

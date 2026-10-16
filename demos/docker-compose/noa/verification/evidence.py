@@ -21,15 +21,6 @@ def request(path, body=None, headers=None, base=BASE):
         return error.code, json.load(error)
 
 
-def db_activity(trace, span):
-    assert re.fullmatch(r"[0-9a-f]{32}", trace) and re.fullmatch(r"[0-9a-f]{16}", span)
-    query = ("SELECT TraceId, SpanId, ParentSpanId, SpanAttributes, ResourceAttributes, ScopeName "
-             f"FROM default.otel_traces WHERE TraceId='{trace}' AND SpanId='{span}' FORMAT JSONEachRow")
-    output = subprocess.check_output(["docker", "exec", os.getenv("OXP_CLICKHOUSE_CONTAINER", "ioc-scale-oxp-clickhouse"),
-                                      "clickhouse-client", "--query", query], text=True)
-    return [json.loads(line) for line in output.splitlines() if line]
-
-
 def session_trace_ids(session):
     """Trace IDs that carry the Observe session, from ClickHouse."""
     assert re.fullmatch(r"[A-Za-z0-9_-]{1,128}", session)

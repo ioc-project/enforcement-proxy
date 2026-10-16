@@ -2,10 +2,10 @@
 
 - [Docker Compose](docker-compose/README.md): the current runnable demo profiles.
 - [Kubernetes](k8s/README.md): reserved for future Kubernetes demos; not implemented yet.
-- [Shared fixtures](shared/README.md): Fake CE, bootstrap, Envoy setup and verification helpers.
+- [NOA MAS](docker-compose/noa/README.md): bootstrap script, Envoy setup, SHADi host and verification helpers (the CE is the published `policy-ce`).
 
-Execution modes share the fixtures in `shared/`. Adapter and transport choices remain
-within each demo profile rather than defining the top-level directory layout.
+Adapter and transport choices remain within each demo profile rather than defining the
+top-level directory layout.
 
 ## Single entry point
 
@@ -20,8 +20,8 @@ make demo name=noa adapter=envoy action=down
 make demo-help
 ```
 
-`bootstrap=yes` (default) lets the `demo-bootstrap` one-shot create the MAS, register its agents and
-associate the Fake CE. For a live walkthrough that onboards the MAS in the CFN UI use `bootstrap=no`, then
+`bootstrap=yes` (default) runs `demos/docker-compose/noa/bootstrap/bootstrap.py` on the host to bind the workspace, create the MAS,
+register its agents and associate the CE. For a live walkthrough that onboards the MAS in the CFN UI use `bootstrap=no`, then
 `action=register-ce` and `action=attach mas_id=<uuid>`; see
 [Onboarding from the CFN UI](docker-compose/noa/README.md#onboarding-from-the-cfn-ui-bootstrapno).
 `up` also starts the CFN UI (http://localhost:9001) and the OXP workers of the CF deployment.
@@ -54,8 +54,8 @@ starting another. Switching adapters within a demo preserves data. Neither
 `infra=k8s` fails explicitly: Kubernetes demos are not implemented yet. The single
 [NOA MAS](docker-compose/noa/README.md) boots its shared stack directly with either
 adapter; the retired `noa-trip-planner` and `noa-a2a` selectors are rejected.
-Its source is `oxp-sample-apps/noa-trip-planner-a2a`, not the other NOA samples.
+Its application is the image published from `oxp-sample-apps/noa-trip-planner-a2a`, not the other NOA samples.
 Envoy mediates calls emitted by the MAS; UI-to-MAS is direct. The latest 16-route qualification and rename/deployment status
-are recorded in the [NOA qualification guide](docker-compose/noa/README.md#qualification-and-limits).
+are recorded in the [NOA qualification guide](docker-compose/noa/README.md).
 OXP and CFN run from published images; only the enforcement components are built
-locally. See [shared setup](shared/README.md).
+locally. See the [NOA demo](docker-compose/noa/README.md).

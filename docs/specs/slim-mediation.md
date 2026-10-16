@@ -47,7 +47,7 @@ without independent review. ADR 0041 replaces that topology for AgentBridge;
 it does not qualify production MLS, credential custody or deployment bypass
 guarantees. Those still need evidence in the target deployment.
 
-The [shared demo evidence](../../demos/shared/README.md) records real CF/OXP
+The [shared demo evidence](../../demos/docker-compose/noa/README.md) records real CF/OXP
 allow, block and outage qualification for the migrated scenarios. Controlled
 `make shadi-integration` checks also cover mTLS, direct SLIM, PostgreSQL,
 concurrent correlation and sandbox restrictions with a CF contract fixture.

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """NOA enforcement qualification with real MAS requests, for the Envoy and SHADi adapters.
 
-A BLOCK is decided by the Fake CE from the session context it reads in OXP, so every case is a
+A BLOCK is decided by policy-ce, from the session context it reads in OXP (topology profile) or from the SDK events (events profile), so every case is a
 real UI request: nothing is armed per trace and nothing is replayed. Execution is proven at the
 real protected agents through their independent counters.
 """
@@ -15,7 +15,6 @@ from urllib.request import Request, urlopen
 import uuid
 
 ROOT = Path(__file__).resolve().parents[4]
-sys.path.insert(0, str(ROOT / "demos/shared/verification/lib"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from evidence import session_trace_ids
 from shadi_audit import audit_records, route_records

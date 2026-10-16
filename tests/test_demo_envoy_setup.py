@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class DemoEnvoySetupTest(unittest.TestCase):
 
     def test_noa_declarative_routes_match_the_mediation_table(self):
-        directory = ROOT / "demos/docker-compose/noa/envoy"
+        directory = ROOT / "demos/docker-compose/noa/config/envoy"
         config = yaml.safe_load(Template((directory / "envoy.yaml").read_text()).substitute(
             GATEWAY_HOST='"gateway.example.test"', GATEWAY_PORT="443",
             GATEWAY_AUTHORITY='"gateway.example.test"', GATEWAY_PATH='"/v1/chat/completions"', GATEWAY_TLS=""))
@@ -70,8 +70,8 @@ class DemoEnvoySetupTest(unittest.TestCase):
                 # Setup owns files with the container UID; in tests retain the host UID.
                 command = ["python3", str(ROOT / "demos/docker-compose" / demo / "envoy/setup.py")]
                 if demo == "noa":
-                    command = ["python3", str(ROOT / "demos/shared/envoy/config/prepare.py"),
-                        "--config-dir", str(ROOT / "demos/docker-compose/noa/envoy")]
+                    command = ["python3", str(ROOT / "demos/docker-compose/noa/envoy-setup/config/prepare.py"),
+                        "--config-dir", str(ROOT / "demos/docker-compose/noa/config/envoy")]
                 result = subprocess.run([*command, "--root", str(root / "credentials"), "--mas-id-file", str(root / "mas-id")],
                     env=dict(os.environ, DEMO_CREDENTIAL_UID=str(os.getuid()), DEMO_CREDENTIAL_GID=str(os.getgid()),
                              PYTHONDONTWRITEBYTECODE="1", AI_GATEWAY_BASE_URL="https://gateway.example.test/v1"), text=True, capture_output=True)
