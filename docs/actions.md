@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-10-15T10:27:43Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-10-16T13:37:12Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Ready Work
@@ -15,7 +15,7 @@ This is local exported work state, not live remote state or runtime verification
 | `9xf.2` | Operator discovery + sidecar injection — bring a MAS under mediation with no application change | open | P1 | copasseron | — |
 | `9xf.2.2` | Amend Istio outbound identity after measured phase-zero incompatibility | open | P1 | — | — |
 | `bpj` | RISK: latency on the live conversation path | open | P1 | jdiaconu | — |
-| `hu3q` | Qualify local Observe pre-request evidence SDK in native NOA | open | P1 | Rafael Silva (rafaelsi) | — |
+| `goak.19` | Demo: depend on the CF stack and keep only the enforcement-specific services | open | P1 | — | — |
 | `xw9` | Sync with Pavan: how the proxy observes trace_id to coordinate spans | open | P1 | jdiaconu | — |
 | `02j.2` | SLIM group-channel hub + moderator-based admission control | open | P2 | copasseron | 2027-01-29 |
 | `02j.7` | Optional containment layer beside the AgentBridge (SHADI shadi_sandbox) | open | P2 | copasseron | 2027-01-29 |
@@ -31,10 +31,10 @@ This is local exported work state, not live remote state or runtime verification
 | `edg.1` | M7 — Cilium flavor spike | open | P2 | jdiaconu | 2027-01-15 |
 | `evl` | Locate or commit specs/architecture.pptx - cited as source of truth but absent | open | P2 | jdiaconu | — |
 | `goak.14` | Qualify the SHADi adapter after the platform change | open | P2 | — | — |
-| `goak.15` | MCP realtime event span differs from the carrier span the proxy submits | open | P2 | — | — |
+| `goak.16` | NOA: MCP pre-call event depends on a private hook of the mcp library | open | P2 | — | — |
+| `goak.17` | NOA: model and tool responses are not judged before they reach the caller | open | P2 | — | — |
 | `goak.4` | NOA UI: refresh API DNS after same-profile image recreation | open | P2 | — | — |
 | `j5d` | Confirm charter KPI targets with Area leads | open | P2 | jdiaconu | — |
-| `pcj8` | NOA: MCP and LLM content evaluation has no pre-decision evidence | open | P2 | — | — |
 | `rn7` | Tell CF: merge and hand over ioc.cf.tracing.v1, or hold it with the deferred workstream | open | P2 | — | — |
 | `ses` | RISK: L9 message schema is still evolving | open | P2 | jdiaconu | — |
 | `t5u` | RISK: the AgentBridge's 'Strong' non-bypassability rests on a SLIM subscription ACL we cannot find shipped | open | P2 | copasseron | — |
@@ -48,7 +48,6 @@ This is local exported work state, not live remote state or runtime verification
 | `9xf.2.1` | Qualify Istio Go/Wasm and identity before Kubernetes infrastructure implementation | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `9xf.2.3` | Implement Istio MAS adoption operator and Helm package | in_progress | P1 | rafaelsi | — |
 | `goak` | NOA Envoy: govern all A2A, MCP and LLM requests | in_progress | P1 | Rafael Silva (rafaelsi) | — |
-| `goak.11` | NOA: pre-call Observe evidence for LLM | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `goak.2` | Fix NOA policy-block response and adapter-aware UI evidence | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `nke` | Align AgentVerifier replacement with main and qualify demos | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `p5r` | Add Envoy flavour to internal NOA A2A demo | in_progress | P1 | Rafael Silva (rafaelsi) | — |
