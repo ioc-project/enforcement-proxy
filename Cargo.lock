@@ -3037,19 +3037,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ioc-demo-shadi-host"
-version = "0.1.0"
-dependencies = [
- "agntcy-shadi-identity",
- "anyhow",
- "ioc-shadi-host",
- "ioc-shadi-verifier",
- "reqwest 0.12.28",
- "serde_json",
- "tokio",
-]
-
-[[package]]
 name = "ioc-shadi-host"
 version = "0.1.0"
 dependencies = [

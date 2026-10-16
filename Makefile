@@ -51,7 +51,7 @@ help: demo-help
 	@echo "Runtime: make dev adapter=shadi|envoy action=up|doctor|config|build|status|logs|down build=true|false"
 	@echo "Development: make check | make build | make test | make docs-beads-check"
 	@echo "Applications: make frontend-build frontend-test | make demo-test"
-	@echo "Images: make docker-build-backend | make sidecar-build | make shadi-verifier-image | make frontend-image"
+	@echo "Images: make docker-build-backend | make sidecar-build | make shadi-verifier-image | make shadi-host-image | make frontend-image"
 	@echo "Deployment checks: make helm-lint helm-template"
 	@echo "Qualification: make integration-test | make shadi-integration (requires Docker/private access)"
 
@@ -126,12 +126,17 @@ cf-stack-down:
 
 # The Go adapter authorizes senders; the reusable Rust host owns SLIM transport.
 SHADI_VERIFIER_IMAGE ?= ioc-enforcement-shadi-verifier:dev
-.PHONY: shadi-verifier-image shadi-verifier-image-test
+SHADI_HOST_IMAGE ?= ioc-enforcement-shadi-host:dev
+.PHONY: shadi-verifier-image shadi-verifier-image-test shadi-host-image
 shadi-verifier-image: require-build-token
 	docker build $(BUILD_SECRET) --build-arg GO_VERSION=$(GO_VERSION) -f deployments/docker/Dockerfile.ioc-shadi-verifier -t $(SHADI_VERIFIER_IMAGE) .
 
 shadi-verifier-image-test: require-build-token
 	docker build $(BUILD_SECRET) --build-arg GO_VERSION=$(GO_VERSION) --target test -f deployments/docker/Dockerfile.ioc-shadi-verifier .
+
+# The trusted host is Rust and needs no private-module credentials.
+shadi-host-image:
+	docker build -f deployments/docker/Dockerfile.ioc-shadi-host -t $(SHADI_HOST_IMAGE) .
 
 # Requires Docker and private-module credentials; no required suite may skip.
 .PHONY: integration-images integration-test integration-cf integration-services integration-envoy integration-shadi

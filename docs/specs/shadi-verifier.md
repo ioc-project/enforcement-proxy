@@ -95,7 +95,10 @@ journal settings. It requires `fail_closed`, `SHADI_VERIFIER_CONFIG`, and
 `SHADI_VERIFIER_TLS_KEY_FILE`. `SHADI_VERIFIER_ADDRESS` defaults to `:8443`.
 Its `/metrics` endpoint shares the private mTLS listener.
 
-Reusable Rust code is in `crates/ioc-shadi-verifier` and `crates/ioc-shadi-host`.
+Reusable Rust code is in `crates/ioc-shadi-verifier` and `crates/ioc-shadi-host`. The latter also builds the
+`ioc-shadi-host` binary (`deployments/docker/Dockerfile.ioc-shadi-host`), a host that serves the private send socket
+(`HOST_ROLE=ingress`) or hands authorized messages to an HTTP application (`HOST_ROLE=http-executor`,
+`HOST_EXECUTOR_URL`).
 Demo orchestration and OXP instrumentation stay in `demos/docker-compose/noa`. The optional
 private Unix-socket frontend accepts only held body, registered destination and
 published activity; it is not mounted into sandboxed workers. It is operator-owned

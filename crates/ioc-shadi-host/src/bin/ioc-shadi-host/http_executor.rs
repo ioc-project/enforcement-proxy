@@ -1,4 +1,5 @@
-//! Existing SRE/NOA application callbacks. This is not a receiver policy gate.
+//! Hands an authorized message to an HTTP application: POSTs the body to the endpoint with the activity's `traceparent`
+//! and expects JSON `{"response": "<text>"}` back. This is not a receiver policy gate.
 use anyhow::{Context, Result};
 use ioc_shadi_host::MessageExecutor;
 use ioc_shadi_verifier::Activity;
@@ -17,7 +18,7 @@ impl Executor {
             matches!(endpoint.scheme(), "http" | "https")
                 && endpoint.username().is_empty()
                 && endpoint.password().is_none(),
-            "invalid demo executor endpoint"
+            "invalid executor endpoint"
         );
         Ok(Self {
             client: reqwest::blocking::Client::builder()
@@ -46,16 +47,16 @@ impl MessageExecutor for Executor {
             .send()?;
         anyhow::ensure!(
             response.status().is_success(),
-            "demo executor returned HTTP {}",
+            "executor returned HTTP {}",
             response.status()
         );
         let mut bytes = Vec::new();
         response.take(65537).read_to_end(&mut bytes)?;
-        anyhow::ensure!(bytes.len() <= 65536, "demo response too large");
+        anyhow::ensure!(bytes.len() <= 65536, "executor response too large");
         let value: Value = serde_json::from_slice(&bytes)?;
         Ok(value["response"]
             .as_str()
-            .context("missing demo response")?
+            .context("missing executor response")?
             .into())
     }
 }

@@ -29,7 +29,7 @@ def main():
         if not seed.exists():
             seed.write_text(secrets.token_hex(32))
         seed.chmod(0o600)
-        did = subprocess.check_output(["ioc-demo-shadi-host", "identity", name, str(seed)], text=True).strip()
+        did = subprocess.check_output(["ioc-shadi-host", "identity", name, str(seed)], text=True).strip()
         identities[name] = did
         (directory / "did").write_text(did)
     for name in [*agents, "verifier"]:
