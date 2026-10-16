@@ -8,10 +8,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends cmake clang lib
 WORKDIR /src
 COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
 COPY crates ./crates
+# The published image is a release build. The integration test builds this image on every run and passes
+# CARGO_PROFILE=dev: dependencies compile unoptimized, which is several minutes faster, and its commands have a time limit.
+ARG CARGO_PROFILE=release
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     --mount=type=cache,target=/src/target \
-    cargo build --locked --release -p ioc-shadi-host && cp target/release/ioc-shadi-host /usr/local/bin/
+    cargo build --locked --profile "${CARGO_PROFILE}" -p ioc-shadi-host \
+    && cp "target/$([ "${CARGO_PROFILE}" = dev ] && echo debug || echo "${CARGO_PROFILE}")/ioc-shadi-host" /usr/local/bin/
 
 FROM python:3.12-slim-bookworm
 RUN apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*
