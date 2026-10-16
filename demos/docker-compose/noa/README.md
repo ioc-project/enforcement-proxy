@@ -85,11 +85,10 @@ platform from the CF stack.
 
 Builds need `GITHUB_TOKEN` with access to the private CF Go module. They build the
 mediation core, the Envoy sidecar and Wasm filter, the Fake CE, the bootstrap, the UIs
-and the MAS. OXP and CFN are not built. The OXP event exporter is not published to a
-registry, so the launcher also builds it (`ioc-demo-event-exporter:dev`) from
-`cisco-eti/ioc-scaling-oxp`, directory `event-exporter`, from `main`, with the same
-token. `DEMO_EVENT_EXPORTER_SOURCE` overrides that source, for example with a local
-directory. Stop competing demos before startup, because CF names and ports are shared.
+and the MAS. OXP and CFN are not built. The OXP event exporter is the published image
+`ghcr.io/cisco-eti/oxp/container-images/event-exporter` at a fixed tag (`0.0.0-49-gac8dfca`), pulled by Compose when
+missing; it is amd64 only, so it runs emulated on Apple silicon. `DEMO_EVENT_EXPORTER_IMAGE` overrides it. Stop
+competing demos before startup, because CF names and ports are shared.
 
 ```sh
 make demo name=noa adapter=envoy infra=docker                    # up (default action)
@@ -154,6 +153,18 @@ itinerary lookups still complete. The moderator is an LLM, so a different wordin
 first decision after the Fake CE restarts can exceed the Envoy deadline and fail closed (`DeadlineExceeded`, a
 `403`), so send one request to warm it up before a demo.
 
+By default only the A2A delegations are judged by content, read from the session in OXP (evidence profile
+`topology`). The CE can also judge model requests, MCP tool-call arguments and A2A messages from an event published
+before the call, found by the exact span of the submit (profile `events` of the same `config/fake-ce/policy.json`, see
+the CE README). That needs an Observe SDK that emits the content before the call, which
+[agntcy/observe#140](https://github.com/agntcy/observe/pull/140) added in SDK 1.0.56 (issue
+[#138](https://github.com/agntcy/observe/issues/138)). With that SDK in the application image, `NOA_SDK_EVENTS=true`
+makes `up` start the CE with the `events` profile and `verify` also run `verification/sdk_events.py`: MCP tool calls
+and model requests, one allowed and the others blocked, each proven by the audit journal and by the refused request
+never reaching its destination. To switch a running stack, recreate only the CE with `NOA_SDK_EVENTS=true make demo
+name=noa adapter=envoy infra=docker action=register-ce`. Only the Envoy adapter has those events; the SHADi adapter
+stays on `topology`. The model's response is not judged either.
+
 For hot-reload development, run `npm run dev` from `ui/` while the demo stack is running,
 then open http://127.0.0.1:5173. Vite proxies API requests through the UI gateway on `18090`.
 
@@ -190,7 +201,8 @@ including its `noa-trip-planner-mas_` prefix, for topology queries.
 - **`envoy`:** the UI, moderator, three specialists and MCP/LLM run against real
   destinations, and their native Observe spans and events are in ClickHouse. Every
   decision in that run is an `ALLOW` from an explicit rule (`NOA_APPROVED_DELEGATION`,
-  `NOA_APPROVED_TOOLS`, `NOA_APPROVED_MODEL`). It does not exercise a BLOCK.
+  `NOA_APPROVED_TOOLS`, `NOA_APPROVED_MODEL`), and `enforcement.py` blocks a delegation with sensitive content and
+  checks the fail-closed paths. With `NOA_SDK_EVENTS=true` (see above) it also blocks MCP tool calls and model requests.
 - **`shadi`:** the same positive flow with four linked ingress/A2A pairs; four routes
   are blocked with audit, OXP and ClickHouse correlated and the protected agents'
   counters unchanged; and the flow fails closed with `ioc-scale-cfn-svc`, `ioc-scale-oxp-api`
