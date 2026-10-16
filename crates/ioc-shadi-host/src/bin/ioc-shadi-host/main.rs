@@ -3,6 +3,7 @@
 //! - `ingress` serves the private send socket (`/run/host/send.sock`) an application sends through;
 //! - `http-executor` receives authorized A2A messages over SLIM and hands each one to an HTTP endpoint
 //!   (`HOST_EXECUTOR_URL`, see `http_executor`).
+//!
 //! `identity <agent> <seed file>` prints the DID derived from a seed and exits.
 use anyhow::{Context, Result};
 use ioc_shadi_host::{Host, HostConfig};
