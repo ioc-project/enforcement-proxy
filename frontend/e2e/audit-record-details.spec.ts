@@ -206,12 +206,8 @@ test("metadata count and copy preserve the exact raw keys and values", async ({
   await page.getByRole("tab", { name: "Metadata", exact: true }).click();
   const panel = page.getByRole("tabpanel");
   await expect(panel.getByText("2 entries", { exact: true })).toBeVisible();
-  await panel
-    .getByRole("button", { name: "Copy ioc.item.kind key", exact: true })
-    .click();
-  expect(
-    await page.evaluate(() => (window as unknown as { copied: string }).copied),
-  ).toBe("ioc.item.kind");
+  await expect(panel.locator("dt").getByRole("button")).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: /^Copy / })).toHaveCount(2);
   await expect(panel.getByText("ioc.item.kind", { exact: true })).toHaveCSS(
     "text-transform",
     "none",

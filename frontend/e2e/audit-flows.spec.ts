@@ -337,9 +337,11 @@ for (const view of ["sheet", "page"] as const) {
     expect(
       Math.round((await value.boundingBox())!.width),
     ).toBeGreaterThanOrEqual(400);
+    await expect(label.getByRole("button")).toHaveCount(0);
+    await expect(label.locator("..").getByRole("button")).toHaveCount(1);
     await expect(
-      scope.getByRole("button", { name: `Copy ${key} key`, exact: true }),
-    ).toBeVisible();
+      value.getByRole("button", { name: `Copy ${key}`, exact: true }),
+    ).toHaveCount(1);
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,

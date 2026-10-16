@@ -111,7 +111,6 @@ function FactRow({ label, value, code = false, rawLabel = false, date }: Fact) {
         )}
       >
         <span className="min-w-0 self-center">{label}</span>
-        {rawLabel && <CopyValueButton label={`${label} key`} value={label} />}
       </dt>
       <dd
         className={cn(
