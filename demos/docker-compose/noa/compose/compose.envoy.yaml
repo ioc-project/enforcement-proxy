@@ -10,9 +10,10 @@
 # Shared container configuration for the MAS processes. Hardened: no
 # capabilities, read-only root filesystem, no privilege escalation.
 x-noa-common: &noa_common
-  image: ioc-noa-mas:dev
-  platform: ${DEMO_PLATFORM}
-  pull_policy: never
+  # The image the oxp-sample-apps workflow publishes; demo.sh sets DEMO_MAS_IMAGE to a fixed tag (Observe SDK 1.0.56)
+  # and lets it be overridden. It is amd64 only, so it runs emulated on Apple silicon.
+  image: ${DEMO_MAS_IMAGE:?set by demo.sh}
+  platform: linux/amd64
   command:
     - /app/bin/main
   cap_drop:
@@ -90,14 +91,11 @@ services:
       - ${DEMO_ROOT}/.local/envoy-credentials:/credentials
       - demo-state:/demo-state:ro
       - type: bind
-        source: ${DEMO_ROOT}/envoy
+        source: ${DEMO_ROOT}/config/envoy
         target: /demo-config
         read_only: true
         bind:
           create_host_path: false
-    depends_on:
-      demo-bootstrap:
-        condition: service_completed_successfully
 
   # Sidecar plugin init - one-shot: copies ioc_sidecar_core.so (the Go sidecar
   # plugin) into a volume for Envoy to load
@@ -195,9 +193,6 @@ services:
   # NOA moderator - coordinator API that delegates to the specialist agents
   noa:
     <<: *noa_common
-    build:
-      context: ${NOA_SAMPLE_SOURCE}
-      dockerfile: ${DEMO_ROOT}/docker/Dockerfile.mas
     container_name: ioc-scale-demo-noa-api
     environment:
       <<: *noa_env
@@ -267,8 +262,8 @@ services:
 
   # NOA MCP server - tools used by the specialist agents, reached through Envoy
   noa-mcp:
-    image: ioc-noa-mas:dev
-    platform: ${DEMO_PLATFORM}
+    image: ${DEMO_MAS_IMAGE:?set by demo.sh}
+    platform: linux/amd64
     container_name: ioc-scale-demo-noa-mcp
     command:
       - /app/bin/mcp-server

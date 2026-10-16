@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPT = ROOT / "demos/shared/envoy/config/prepare.py"
+SCRIPT = ROOT / "demos/docker-compose/noa/envoy-setup/config/prepare.py"
 
 
 class EnvoyPrepareTest(unittest.TestCase):

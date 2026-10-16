@@ -96,7 +96,7 @@ journal settings. It requires `fail_closed`, `SHADI_VERIFIER_CONFIG`, and
 Its `/metrics` endpoint shares the private mTLS listener.
 
 Reusable Rust code is in `crates/ioc-shadi-verifier` and `crates/ioc-shadi-host`.
-Demo orchestration and OXP instrumentation stay in `demos/shared`. The optional
+Demo orchestration and OXP instrumentation stay in `demos/docker-compose/noa`. The optional
 private Unix-socket frontend accepts only held body, registered destination and
 published activity; it is not mounted into sandboxed workers. It is operator-owned
 IPC, not an untrusted public API.
@@ -116,7 +116,7 @@ Container CI runs normal Go adapter/core tests on native AMD64 and ARM64 runners
 and the race detector separately on native AMD64. Runtime binaries cross-compile
 with CGO disabled; test stages execute on the target architecture and do not inherit
 the runtime compilation stage. Runtime images remain dual-architecture.
-The [2026-10-08 demo qualification](../../demos/shared/README.md)
+The [2026-10-08 demo qualification](../../demos/docker-compose/noa/README.md#what-verify-proves)
 separately exercised real CF/OXP, exact activity references, independent execution
 counts and allow/block/outage behavior. Do not infer production security or
 Kubernetes qualification from those bounded demo runs.

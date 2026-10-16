@@ -96,7 +96,7 @@ the operator's identity/route configuration and mTLS files read-only. The CF end
 and audit mediation-core must be reachable from the container network. Trusted Rust hosts
 own SLIM connections and call this API before sending; the Go service is not in the
 SLIM message path. See the [sender contract](../docs/specs/shadi-verifier.md) and
-[shared demo setup](../demos/shared/README.md) for the host/configuration example.
+[NOA demo setup](../demos/docker-compose/noa/README.md#what-verify-proves) for the host/configuration example.
 This image does not provision hosts or external services. Native MCP relay enforcement
 is retired; demo MCP and LLM functionality is outside sender authorization coverage.
 Accepted [ADR 0035](../docs/decisions/0035-proposed-delivery-sequencing.md) prioritizes AgentBridge

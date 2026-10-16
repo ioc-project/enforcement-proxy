@@ -34,7 +34,7 @@ def main():
     }
     # Always build the current source; do not silently test stale image tags.
     for key, file in [
-        ("host", "demos/shared/shadi-host/Dockerfile"),
+        ("host", "demos/docker-compose/noa/shadi-host/Dockerfile"),
         ("verifier", "deployments/docker/Dockerfile.ioc-shadi-verifier"),
         ("fixture", "scripts/integration/Dockerfile.fixture"),
         ("mediation-core", "deployments/docker/Dockerfile.ioc-mediation-core"),

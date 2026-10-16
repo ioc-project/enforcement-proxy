@@ -3,6 +3,12 @@ set -Eeuo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cfn_deployment_root="${DEMO_CFN_DEPLOYMENT_ROOT:-$repo_root/../ioc-scale-cf-deployment}"
+# The NOA application is the image the oxp-sample-apps workflow publishes, at a fixed tag (Observe SDK 1.0.56, which
+# emits request content before the call). amd64 only. DEMO_MAS_IMAGE overrides it, for example with a local build.
+noa_mas_image="${DEMO_MAS_IMAGE:-ghcr.io/cisco-eti/oxp/container-images/noa-trip-planner-a2a:0.0.1-rc0-26-g38ddd40}"
+# The Cognition Engine is the CF service ioc-scale-cf-policy-ce (policy-ce, published by cisco-eti/ioc-scale-cf-demo-ce)
+# at a fixed tag; CF_POLICY_CE_TAG in the shell overrides it. It loads config/policy.json.
+noa_ce_tag="${CF_POLICY_CE_TAG:-2026-10-16-3d5f7f3}"
 
 usage() {
   echo "usage: make demo name=noa adapter=<shadi|envoy> infra=<docker|k8s> action=<action>"
@@ -38,49 +44,39 @@ test -f "$demo_compose_dir/compose.yaml" || { echo "missing demo compose: $demo_
 test -f "$demo_env_file" || { echo "missing demo configuration: copy $demo_root/.env.example to $demo_root/.env" >&2; exit 2; }
 test -f "$cfn_deployment_root/.env" || { echo "missing CF configuration: $cfn_deployment_root/.env" >&2; exit 2; }
 demo_platform="${DEMO_PLATFORM:-$(awk -F= '$1 == "DEMO_PLATFORM" { print $2; exit }' "$demo_env_file")}"
-{
-  # Read only this literal setting; never source or evaluate the dotenv file.
-  configured_noa_source="$(python3 - "$demo_env_file" <<'PY'
-import shlex
-import sys
-value = ""
-with open(sys.argv[1]) as source:
-    for line in source:
-        if line.lstrip().startswith(("NOA_SAMPLE_SOURCE=", "export NOA_SAMPLE_SOURCE=")):
-            tokens = shlex.split(line, comments=True)
-            if tokens and tokens[0] == "export":
-                tokens = tokens[1:]
-            if len(tokens) != 1:
-                sys.exit("Invalid NOA_SAMPLE_SOURCE: quote paths containing spaces")
-            value = tokens[0].split("=", 1)[1]
-print(value)
-PY
-  )"
-  export NOA_SAMPLE_SOURCE="${NOA_SAMPLE_SOURCE:-${configured_noa_source:-$repo_root/../oxp-sample-apps/noa-trip-planner-a2a}}"
-}
-
-# The bootstrap container is still part of the Compose dependency graph (the adapters wait for it),
-# so with bootstrap=no it runs in skip mode and exits without touching the management plane.
-bootstrap_skip=0
-if [ "$demo_bootstrap" = no ] || [ "$action" = register-ce ] || [ "$action" = attach ]; then bootstrap_skip=1; fi
 state_volume="${DEMO_STATE_VOLUME:-ioc-scale-demo-$demo-state}"
 mgmt_url="${DEMO_MGMT_URL:-http://localhost:9000}"
+# Binds the workspace to the CFN and creates the MAS, on the host against the published management plane: standard
+# library only, so there is no image to build for it.
+bootstrap_script="$repo_root/demos/docker-compose/noa/bootstrap/bootstrap.py"
+
+# A value of the CF or the demo .env, the demo file winning like the order of the --env-file arguments; quotes removed.
+dotenv_value() {
+  local key="$1" value="" file line
+  for file in "$cfn_deployment_root/.env" "$demo_env_file"; do
+    line="$(awk -F= -v key="$key" '$1 == key { sub(/^[^=]*=/, ""); print; exit }' "$file")"
+    if [ -n "$line" ]; then value="$line"; fi
+  done
+  value="${value#\"}"; value="${value%\"}"; value="${value#\'}"; value="${value%\'}"
+  printf '%s' "$value"
+}
+# CFN_NAME narrows which online CFN the workspace is bound to; the CF .env sets the name the CFN registers with.
+cfn_name="${CFN_NAME:-$(dotenv_value CFN_NAME)}"
 
 compose() {
   local selected="${COMPOSE_ADAPTER:-$adapter}"
   local container_prefix=ioc-scale-demo-noa
   local config_root="$demo_root/config"
-  # NOA_SDK_EVENTS=true makes the CE judge A2A messages, MCP tool calls and model requests from the events the
-  # Observe SDK emits before the call (evidence profile "events"); otherwise it reads A2A content from the session in
-  # OXP ("topology"). Only the Envoy adapter has those events. DEMO_CE_EVIDENCE overrides the choice.
-  local default_evidence=topology
-  if [ "${NOA_SDK_EVENTS:-}" = true ] && [ "$selected" = envoy ]; then default_evidence=events; fi
+  # The CE judges A2A messages, MCP tool calls and model requests from the events the Observe SDK emits before the
+  # call (evidence profile "events") with the Envoy adapter, whose application image carries SDK >= 1.0.56. The SHADi
+  # adapter has no such events and reads A2A content from the session in OXP ("topology"). DEMO_CE_EVIDENCE overrides it.
+  local default_evidence=events
+  if [ "$selected" = shadi ]; then default_evidence=topology; fi
   local project_root="$cfn_deployment_root"
-  local files=(-f "$cfn_deployment_root/docker-compose.yml" -f "$repo_root/demos/shared/compose/compose.yaml")
-  # Realtime events (event exporter and collector configuration) are common to both adapters.
-  files+=(-f "$demo_compose_dir/compose.yaml")
+  # The common NOA overlay (CE, realtime events, audit services), then the adapter overlay.
+  local files=(-f "$cfn_deployment_root/docker-compose.yml" -f "$demo_compose_dir/compose.yaml")
   if [ "$selected" = shadi ]; then
-    files+=(-f "$repo_root/demos/shared/compose/compose.shadi.yaml" -f "$demo_compose_dir/compose.shadi.yaml")
+    files+=(-f "$demo_compose_dir/compose.shadi.yaml")
   else files+=(-f "$demo_compose_dir/compose.envoy.yaml"); fi
   if [ -n "${DEMO_COMPOSE_OVERRIDE:-}" ]; then
     files+=(-f "$DEMO_COMPOSE_OVERRIDE")
@@ -88,13 +84,13 @@ compose() {
   # DOCKER_DEFAULT_PLATFORM comes from the CF .env and selects the platform of the CF images
   # (their Compose reads it). Every demo service sets platform: ${DEMO_PLATFORM} explicitly,
   # so the CF value never reaches a demo image.
-  local compose_environment=(COMPOSE_PROFILES=)
+  local compose_environment=(COMPOSE_PROFILES=policy-ce)
   # Compose rejects a build whose DOCKER_DEFAULT_PLATFORM is outside the service's platform, so
   # builds run for the demo platform; the CF value is only needed by the other commands.
   if [ "${1:-}" = build ]; then compose_environment+=("DOCKER_DEFAULT_PLATFORM=$demo_platform"); fi
-  NOA_DEMO_ROOT="$demo_root" NOA_SAMPLE_SOURCE="${NOA_SAMPLE_SOURCE:-$repo_root/../oxp-sample-apps/noa-trip-planner-a2a}" \
-    DEMO_BOOTSTRAP_CONFIG_FILE="${DEMO_BOOTSTRAP_CONFIG_FILE:-$config_root/bootstrap.json}" DEMO_POLICY_CONFIG="${DEMO_POLICY_CONFIG:-$config_root/fake-ce/policy.json}" DEMO_CE_EVIDENCE="${DEMO_CE_EVIDENCE:-$default_evidence}" \
-    DEMO_STATE_VOLUME="$state_volume" DEMO_BOOTSTRAP_SKIP="$bootstrap_skip" DEMO_ADAPTER="$selected" DEMO_SCENARIO="$demo" DEMO_CONTAINER_PREFIX="$container_prefix" DEMO_PROXY_ROOT="$repo_root" DEMO_ROOT="$demo_root" DEMO_PLATFORM="$demo_platform" \
+  NOA_DEMO_ROOT="$demo_root" DEMO_MAS_IMAGE="$noa_mas_image" CF_POLICY_CE_TAG="$noa_ce_tag" POLICY_CE_NAME=noa-demo-ce \
+    POLICY_CE_CONFIG_FILE="${DEMO_POLICY_CONFIG:-$config_root/policy.json}" POLICY_CE_EVIDENCE="${DEMO_CE_EVIDENCE:-$default_evidence}" \
+    DEMO_STATE_VOLUME="$state_volume" DEMO_ADAPTER="$selected" DEMO_SCENARIO="$demo" DEMO_CONTAINER_PREFIX="$container_prefix" DEMO_PROXY_ROOT="$repo_root" DEMO_ROOT="$demo_root" DEMO_PLATFORM="$demo_platform" \
     env "${compose_environment[@]}" docker compose --env-file "$cfn_deployment_root/.env" --env-file "$demo_env_file" --project-directory "$project_root" \
       "${files[@]}" "$@"
 }
@@ -118,7 +114,6 @@ wrong = {k: env.get(k) for k, v in expected.items() if env.get(k) != v}
 if wrong:
     sys.exit("CF .env gives oxp-api %s; set IOC_SCALE_DB=ioc-scale-db, IOC_SCALE_DB_PORT=5432, CLICKHOUSE_DATABASE=default and CACHE_ENABLED=false" % wrong)
 ' || return 2
-  test -f "${NOA_SAMPLE_SOURCE:-$repo_root/../oxp-sample-apps/noa-trip-planner-a2a}/Dockerfile" || { echo "Missing upstream NOA checkout" >&2; return 2; }
 }
 
 build_preflight() {
@@ -150,16 +145,14 @@ build_shared_runtime() {
   test -n "${GITHUB_TOKEN:-}" || { echo "export GITHUB_TOKEN with read access to the private CF module" >&2; exit 2; }
   if [ "$adapter" = shadi ]; then
     build_image --secret id=github_token,env=GITHUB_TOKEN -t ioc-enforcement-shadi-verifier:dev -f "$repo_root/deployments/docker/Dockerfile.ioc-shadi-verifier" "$repo_root"
-    build_image -t ioc-demo-shadi-host:dev -f "$repo_root/demos/shared/shadi-host/Dockerfile" "$repo_root"
+    build_image -t ioc-demo-shadi-host:dev -f "$repo_root/demos/docker-compose/noa/shadi-host/Dockerfile" "$repo_root"
   else
-    build_image -t ioc-demo-envoy-setup:dev "$repo_root/demos/shared/envoy"
+    build_image -t ioc-demo-envoy-setup:dev "$repo_root/demos/docker-compose/noa/envoy-setup"
     build_image --secret id=github_token,env=GITHUB_TOKEN -t ioc-enforcement-sidecar:dev -f "$repo_root/deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar" "$repo_root"
     build_image -t ioc-enforcement-traceparent:dev -f "$repo_root/deployments/docker/Dockerfile.traceparent-wasm" "$repo_root"
   fi
   build_image --secret id=github_token,env=GITHUB_TOKEN -t ioc-scaling-enforcement-mediation:dev -f "$repo_root/deployments/docker/Dockerfile.ioc-mediation-core" "$repo_root"
   build_image -t ioc-enforcement-proxy-ui:dev -f "$repo_root/deployments/docker/Dockerfile.enforcement-proxy-frontend" "$repo_root/frontend"
-  build_image -t ioc-demo-bootstrap:dev -f "$repo_root/demos/shared/bootstrap/Dockerfile" "$repo_root/demos/shared"
-  build_image --secret id=github_token,env=GITHUB_TOKEN -t ioc-demo-fake-ce:dev -f "$repo_root/demos/shared/fake-ce/Dockerfile" "$repo_root/demos/shared"
 }
 
 build_demo_runtime() {
@@ -169,7 +162,7 @@ build_demo_runtime() {
 ensure_noa_otel_logs_schema() {
   compose exec -T clickhouse-server sh -ec '
     clickhouse-client --user "$CLICKHOUSE_USER" --password "$CLICKHOUSE_PASSWORD" --multiquery
-  ' < "$demo_root/config/otel-logs-compat.sql"
+  ' < "$demo_root/config/telemetry/otel-logs-compat.sql"
 }
 
 # Waits for services whose image has no healthcheck (OXP is CF's; the audit service is distroless).
@@ -196,10 +189,11 @@ up_cf_platform_services() {
   compose up -d --no-build --wait --wait-timeout "${DEMO_WAIT_TIMEOUT:-180}" ioc-scale-cf-mgmt-plane-ui
 }
 
-# The MAS ID the bootstrap writes to the state volume. With bootstrap=no the launcher clears a stale
-# one (up) and writes the chosen one (attach); a throwaway container is the only thing that mounts it.
+# The MAS ID in the state volume, which the CE and the Envoy preparer read. The launcher writes it after the
+# bootstrap (or the chosen one with bootstrap=no, and clears a stale one on up); a throwaway container is the only
+# thing that writes it. Creating the CE container, not starting it, makes Compose create the volume.
 mas_state() {
-  compose up --no-start --no-build --no-deps --no-recreate demo-bootstrap >/dev/null
+  compose up --no-start --no-build --no-deps --no-recreate ioc-scale-cf-policy-ce >/dev/null
   case "$1" in
     clear) docker run --rm -v "$state_volume:/demo-state" --entrypoint sh postgres:17-alpine -c 'rm -f /demo-state/mas-id' ;;
     *) docker run --rm -v "$state_volume:/demo-state" -e "MAS_ID=$1" --entrypoint sh postgres:17-alpine -c 'printf "%s\n" "$MAS_ID" > /demo-state/mas-id' ;;
@@ -212,38 +206,7 @@ mas_state() {
 # The CFN reads its workspace only at startup, so it is reloaded after a change. CFN_NAME narrows the choice.
 bind_workspace() {
   local changed
-  changed="$(python3 - "$mgmt_url" "$demo_root/config/bootstrap.json" "${CFN_NAME:-}" <<'PY'
-import json, sys, time, urllib.request
-base, config, cfn_name = sys.argv[1].rstrip("/"), sys.argv[2], sys.argv[3]
-workspace_name = json.load(open(config))["workspace_name"]
-def call(path, method="GET", body=None):
-    request = urllib.request.Request(base + path, method=method, data=None if body is None else json.dumps(body).encode(),
-                                     headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(request, timeout=5) as response:
-        return json.load(response)
-deadline, error = time.time() + 90, "no online CFN"
-while time.time() < deadline:
-    try:
-        nodes = [n for n in call("/api/cognition-fabric-nodes")["nodes"]
-                 if n["status"] == "online" and (not cfn_name or n["name"] == cfn_name)]
-        workspace = next((w for w in call("/api/workspaces")["workspaces"] if w["name"] == workspace_name), None)
-        if workspace is None:
-            error = "workspace %r not found" % workspace_name
-        elif len(nodes) == 1:
-            if workspace.get("cfn_id") == nodes[0]["id"]:
-                print("unchanged")
-            else:
-                call("/api/workspaces/" + workspace["id"], "PUT", {"cfn_id": nodes[0]["id"]})
-                print("bound")
-            sys.exit(0)
-        else:
-            error = "%d online CFNs match %r (set CFN_NAME)" % (len(nodes), cfn_name)
-    except OSError as exc:
-        error = str(exc)
-    time.sleep(2)
-sys.exit("Cannot bind the workspace to a CFN: " + error)
-PY
-  )"
+  changed="$(python3 "$bootstrap_script" bind --config "$demo_root/config/bootstrap.json" --mgmt "$mgmt_url" --cfn-name "$cfn_name")"
   if [ "$changed" = bound ]; then
     echo "Workspace bound to the CFN."
     reload_cfn
@@ -291,22 +254,26 @@ up_noa() {
   done
   ensure_cfn_audit_database
   if [ "$demo_bootstrap" = no ]; then
-    # The MAS and the Fake CE come later, from the CFN UI: stop whatever an earlier run left behind.
+    # The MAS and the CE come later, from the CFN UI: stop whatever an earlier run left behind.
     stop_noa_path "$adapter"
-    compose rm --stop --force demo-fake-ce demo-bootstrap
+    compose rm --stop --force ioc-scale-cf-policy-ce
     mas_state clear
     # Nothing in the platform depends on the CFN, and the CFN UI needs it online to show it.
     compose up -d --no-build --wait --wait-timeout "${DEMO_WAIT_TIMEOUT:-180}" ioc-scale-cfn-svc oxp-api otel-collector
   else
     # Register the MAS before specialists start governed MCP discovery.
-    compose up -d --no-build --wait --wait-timeout "${DEMO_WAIT_TIMEOUT:-180}" demo-fake-ce oxp-api otel-collector noa-mcp
+    compose up -d --no-build --wait --wait-timeout "${DEMO_WAIT_TIMEOUT:-180}" ioc-scale-cf-policy-ce oxp-api otel-collector noa-mcp
   fi
   # CF's OXP session columns: a one-shot job that waits for the collector's table.
   compose run --rm -T oxp-clickhouse-init
   wait_until "the OXP API" http_ready_from_oxp "http://127.0.0.1:8000/api/v1/sessions/?limit=1"
   ensure_noa_otel_logs_schema
   if [ "$demo_bootstrap" = yes ]; then
-    compose up --no-deps --exit-code-from demo-bootstrap demo-bootstrap
+    # Binds the workspace, creates the MAS with its agents and associates the CE (which must be registered).
+    local mas_id
+    mas_id="$(python3 "$bootstrap_script" ensure --config "$demo_root/config/bootstrap.json" --mgmt "$mgmt_url" --cfn-name "$cfn_name")"
+    echo "demo MAS ready: $mas_id"
+    mas_state "$mas_id"
     reload_cfn
   fi
   up_cf_platform_services
@@ -335,7 +302,7 @@ up_audit_services() {
   wait_until "the audit service" http_ready_from_oxp "http://enforcement-mediation-core:8082/v1/audit-records?page_size=1"
 }
 
-# The adapter workload. It needs the MAS ID in the state volume: the Envoy preparer and the Fake CE read it.
+# The adapter workload. It needs the MAS ID in the state volume: the Envoy preparer and the CE read it.
 up_noa_workload() {
   if [ "$adapter" = shadi ]; then
     # Refresh development certs before trusted hosts cache their TLS config.
@@ -435,12 +402,11 @@ for name in sorted(selected):
       NOA_ADAPTER="$adapter" python3 "$demo_root/verification/verify.py" || qualification_status=$?
       if [ "$adapter" = envoy ]; then
         NOA_ADAPTER=envoy python3 "$demo_root/verification/enforcement.py" || qualification_status=$?
-        # MCP and model-request BLOCKs need an Observe SDK that emits their content before the call (agntcy/observe#140)
-        # and the "events" evidence profile of config/fake-ce/policy.json; they do not apply to the default profile.
-        if [ "${NOA_SDK_EVENTS:-}" = true ]; then
+        # MCP and model-request BLOCKs are judged from the SDK's events, so they need the "events" profile.
+        if [ "${DEMO_CE_EVIDENCE:-events}" = events ]; then
           python3 "$demo_root/verification/sdk_events.py" || qualification_status=$?
         else
-          echo "SKIP: MCP and model-request BLOCKs (set NOA_SDK_EVENTS=true with an Observe SDK >= 1.0.56 in the application image)."
+          echo "SKIP: MCP and model-request BLOCKs (DEMO_CE_EVIDENCE=${DEMO_CE_EVIDENCE} is not the events profile)."
         fi
       fi
     fi
@@ -454,16 +420,16 @@ for name in sorted(selected):
     fi
     ;;
   register-ce)
-    # bootstrap=no: start the Fake CE now, so it registers itself in the CFN while the audience watches.
-    compose up -d --no-build --wait --wait-timeout "${DEMO_WAIT_TIMEOUT:-180}" demo-fake-ce
-    echo "Fake CE registered. Associate it with the MAS in the CFN UI, then run action=attach."
+    # bootstrap=no: start the CE now, so it registers itself in the CFN while the audience watches.
+    compose up -d --no-build --wait --wait-timeout "${DEMO_WAIT_TIMEOUT:-180}" ioc-scale-cf-policy-ce
+    echo "CE registered. Associate it with the MAS in the CFN UI, then run action=attach."
     ;;
   attach)
     # bootstrap=no: bind the MAS created in the CFN UI to the proxy and start the workload.
     resolve_mas_id
     stop_noa_path "$adapter"
     mas_state "$resolved_mas_id"
-    compose up -d --no-build --wait --wait-timeout "${DEMO_WAIT_TIMEOUT:-180}" demo-fake-ce
+    compose up -d --no-build --wait --wait-timeout "${DEMO_WAIT_TIMEOUT:-180}" ioc-scale-cf-policy-ce
     reload_cfn
     compose up -d --no-build --wait --wait-timeout "${DEMO_WAIT_TIMEOUT:-180}" noa-mcp
     up_noa_workload
@@ -480,10 +446,9 @@ for name in sorted(selected):
     stop_noa_path "$adapter"
     ;;
   test)
+    # The application is the published image and has its own tests in oxp-sample-apps; here only the demo's code.
     if [ "$adapter" = shadi ]; then
-      docker build --target test-shadi --build-context "demo_runtime=$demo_root/runtime" -f "$demo_root/docker/Dockerfile.mas" "${NOA_SAMPLE_SOURCE:-$repo_root/../oxp-sample-apps/noa-trip-planner-a2a}"
-    else
-      docker build --target test -f "$demo_root/docker/Dockerfile.mas" "${NOA_SAMPLE_SOURCE:-$repo_root/../oxp-sample-apps/noa-trip-planner-a2a}"
+      docker build --platform linux/amd64 --target test-shadi --build-arg "MAS_IMAGE=$noa_mas_image" -f "$demo_root/runtime/Dockerfile" "$demo_root/runtime"
     fi
     docker build --target test -t ioc-noa-demo-ui:test "$demo_root/ui"
     ;;

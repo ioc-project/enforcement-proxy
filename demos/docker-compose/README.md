@@ -13,5 +13,5 @@ grouping does not imply that every profile uses containment or MLS.
 
 Use the [unified launcher](../README.md#single-entry-point), for example
 `make demo name=noa adapter=envoy infra=docker action=up`. Old per-demo targets
-have been removed. Common fixtures remain in
-[demos/shared](../shared/README.md), available to these and future Kubernetes demos.
+have been removed. The bootstrap script, Envoy setup, SHADi host and verification helpers live
+with the demo in [noa](noa/README.md).

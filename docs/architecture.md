@@ -96,11 +96,11 @@ rather than infer capabilities from the flavor count.
 ## Operating models: white-box and black-box
 
 White-box applications supply instrumentation; black-box deployments do not require that
-instrumentation. The [local OXP demos](../demos/shared/README.md) previously demonstrated bounded
+instrumentation. The [local OXP demos](../demos/docker-compose/noa/README.md#what-verify-proves) previously demonstrated bounded
 white-box publication: the restored NOA SHADi fixture used the OTel SDK to export proposed
-ingress activity before interception. That publisher and the Fake CE profile that retrieved it were removed on 2026-10-14: both NOA adapters now send
-references only (including the registered `ioc.observe.session_id` key, ADR 0042) and the single Fake CE reads the
-session context from OXP live topology, matching the tool by name. The session id is sender-asserted and unconfirmed.
+ingress activity before interception. That publisher and the CE profile that retrieved it were removed on 2026-10-14: both NOA adapters now send
+references only (including the registered `ioc.observe.session_id` key, ADR 0042) and the single CE (policy-ce) reads the
+session context from OXP live topology, matching the tool by name, or, from SDK 1.0.56, the content events published before the call. The session id is sender-asserted and unconfirmed.
 AgentBridge backend-owned black-box publication and full activity trace export remain unimplemented;
 these demos do not compare both trace-production paths or prove that arbitrary third-party agents
 can be mediated without changes. State the actual configuration change and supported traffic instead.
@@ -136,7 +136,7 @@ Its UI calls the MAS directly. A centralized internal mTLS listener on `8444`
 selects `mediation.outbound` for six A2A, six MCP and four LLM routes emitted by
 the MAS. There is no Envoy ingress listener or published MAS API port in this profile.
 Native AGNTCY Observe exports to the OXP Collector; the demo CE receives normalized events.
-The consolidated [Fake CE](../demos/shared/fake-ce/README.md) implements the current
+The [policy-ce](https://github.com/cisco-eti/ioc-scale-cf-demo-ce/tree/main/policy-ce), derived from the former Fake CE, implements the current
 CF-owned RPC, registration/heartbeat, bounded native callbacks and Cognition Store
 read/write, with a single behavior: the configured MAS and literal source/destination rules,
 then the submitted session's context read from OXP, bound by tool name rather than an exact
@@ -156,7 +156,7 @@ See [current coverage and qualification](../demos/docker-compose/noa/README.md).
 See [sender contract](specs/shadi-verifier.md) and
 [ADR 0041](decisions/0041-shadi-sender-verifier-replaces-slim-relay.md).
 The old relay runtime and exclusive CI/dependencies were removed after the
-[real CF/OXP demo qualification](../demos/shared/README.md) passed on 2026-10-08.
+[real CF/OXP demo qualification](../demos/docker-compose/noa/README.md#what-verify-proves) passed on 2026-10-08.
 
 ### 2. Kubernetes — sidecar + Envoy filter, enriched by eBPF signal where the cluster produces it
 

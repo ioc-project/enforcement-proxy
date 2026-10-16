@@ -3,7 +3,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends cmake clang lib
 WORKDIR /src
 COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
 COPY crates ./crates
-COPY demos/shared/shadi-host ./demos/shared/shadi-host
+COPY demos/docker-compose/noa/shadi-host ./demos/docker-compose/noa/shadi-host
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     --mount=type=cache,target=/src/target \
@@ -12,7 +12,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 FROM python:3.12-slim-bookworm
 RUN apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*
 COPY --from=rust-build /usr/local/bin/ioc-demo-shadi-host /usr/local/bin/
-COPY demos/shared/shadi-host/config/setup.py /opt/setup.py
+COPY demos/docker-compose/noa/shadi-host/config/setup.py /opt/setup.py
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 RUN mkdir -p /run/host && chown 65532:65532 /run/host
 USER 65532:65532

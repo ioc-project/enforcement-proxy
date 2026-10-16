@@ -3,6 +3,7 @@
 
 import unittest
 import subprocess
+import sys
 import json
 import os
 import re
@@ -10,6 +11,9 @@ import secrets
 import shutil
 import tempfile
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+from management_plane_fixture import ManagementPlane  # noqa: E402
 
 
 class DevCommandsTest(unittest.TestCase):
@@ -241,8 +245,12 @@ class DevCommandsTest(unittest.TestCase):
                 encoding="utf-8",
             )
             fake_docker.chmod(0o755)
+            # The launcher's bootstrap talks to DEMO_MGMT_URL: a fake plane, never the real one on localhost:9000.
+            plane = ManagementPlane([])
+            self.addCleanup(plane.close)
             env = os.environ | {
                 "PATH": f"{fake_bin}:{os.environ['PATH']}",
+                "DEMO_MGMT_URL": plane.url,
                 "DEMO_CFN_DEPLOYMENT_ROOT": str(cfn_deployment),
                 "DEMO_SLIM_ROOT": str(slim),
                 "DEMO_ENV_FILE": str(demo_env),
@@ -311,7 +319,7 @@ class DevCommandsTest(unittest.TestCase):
         script = (root / "scripts" / "demos" / "demo.sh").read_text(encoding="utf-8")
 
         self.assertIn('demo_platform="${DEMO_PLATFORM:-$(awk', script)
-        common = (root / "demos/shared/compose/compose.yaml").read_text()
+        common = (root / "demos/docker-compose/noa/compose/compose.yaml").read_text()
         # OXP and CFN belong to the CF deployment: the overlay does not define them, and
         # the launcher runs CF's one-shot ClickHouse job itself.
         self.assertIsNone(re.search(r"(?m)^  oxp-api:", common))
@@ -349,9 +357,12 @@ if "ps" in sys.argv:
     sys.exit(int(os.environ.get("PS_EXIT", "0")))
 ''')
         docker.chmod(0o755)
+        # The launcher's bootstrap talks to DEMO_MGMT_URL: a fake plane, never the real one on localhost:9000.
+        plane = ManagementPlane([])
+        self.addCleanup(plane.close)
         self.env = dict(os.environ, PATH=str(path)+os.pathsep+os.environ["PATH"],
                         DEMO_CFN_DEPLOYMENT_ROOT=str(path), DEMO_BUILD="false",
-                        NOA_SAMPLE_SOURCE=str(path / "noa-sample"),
+                        NOA_SAMPLE_SOURCE=str(path / "noa-sample"), DEMO_MGMT_URL=plane.url,
                         DEMO_ENV_FILE=str(path / "demo.env"), DOCKER_CALL_LOG=str(self.log),
                         GITHUB_TOKEN="fixture-token", COMPOSE_PROFILES="*")
         for key in ("ADAPTER", "COMPOSE_ADAPTER", "DEMO_COMPOSE_OVERRIDE", "EXISTING_SERVICES", "PS_EXIT"):
@@ -374,7 +385,7 @@ if "ps" in sys.argv:
             self.assertFalse(calls)
 
     def test_switch_removes_only_the_previous_adapter_path_preserving_shared_services_and_data(self):
-        shared = {"enforcement-mediation-core", "enforcement-postgres", "demo-fake-ce", "ioc-scale-cfn-svc", "unrelated"}
+        shared = {"enforcement-mediation-core", "enforcement-postgres", "ioc-scale-cf-policy-ce", "ioc-scale-cfn-svc", "unrelated"}
         previous = {"enforcement-shadi-verifier", "demo-credentials", "noa-caller-host", "noa-moderator-host"}
         self.env["EXISTING_SERVICES"] = "\n".join(shared | previous)
         result, calls = self.launch("up", "envoy")
@@ -386,7 +397,8 @@ if "ps" in sys.argv:
             self.assertNotIn("--volumes", call["args"])
             self.assertNotIn("--remove-orphans", call["args"])
             if call["args"][0] == "compose":
-                self.assertEqual(call["profiles"], "")
+                # Whatever the shell exported ("*" here), the demo selects no profile or only the CF policy-ce one.
+                self.assertIn(call["profiles"], ("", "policy-ce"))
 
     def test_failed_inventory_never_starts_or_removes_services(self):
         self.env["PS_EXIT"] = "1"
