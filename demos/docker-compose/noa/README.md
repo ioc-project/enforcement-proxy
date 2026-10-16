@@ -235,7 +235,7 @@ data, because native telemetry and audit capture can retain request content.
 - `runtime/`: the `noa_demo` SHADi runtime, its tests and the Dockerfile that layers it on the published MAS image (targets `shadi`, `test-shadi`).
 - `bootstrap/`: the host-side script that binds the workspace, creates the MAS and associates the CE.
 - `envoy-setup/`: the Envoy certificate and sidecar preparer (image `ioc-demo-envoy-setup:dev`).
-- `shadi-host/`: the SHADi host binary and credential generator (image `ioc-demo-shadi-host:dev`).
+- `shadi-credentials/`: the development credential generator the SHADi variant runs as a one-shot (it ships in the SHADi host image, built from `deployments/docker/Dockerfile.ioc-shadi-host` and published as `ioc-scaling-enforcement-proxy-shadi-host`).
 - `verification/`: the `verify` drivers and the OXP evidence helper.
 - `ui/`: demo interface.
 

@@ -27,14 +27,14 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
     (output / "evidence.json").unlink(missing_ok=True)
     images = {
-        "host": "ioc-demo-shadi-host:dev",
+        "host": "ioc-enforcement-shadi-host:dev",
         "verifier": "ioc-enforcement-shadi-verifier:dev",
         "fixture": "ioc-composed-fixture:integration",
         "mediation-core": "ioc-scaling-enforcement-mediation:integration",
     }
     # Always build the current source; do not silently test stale image tags.
     for key, file in [
-        ("host", "demos/docker-compose/noa/shadi-host/Dockerfile"),
+        ("host", "deployments/docker/Dockerfile.ioc-shadi-host"),
         ("verifier", "deployments/docker/Dockerfile.ioc-shadi-verifier"),
         ("fixture", "scripts/integration/Dockerfile.fixture"),
         ("mediation-core", "deployments/docker/Dockerfile.ioc-mediation-core"),
@@ -84,9 +84,9 @@ def main():
                 "-e", "AUDIT_REDACT_PATTERNS=[]", "-e", "ENFORCEMENT_FAILURE_POSTURE=fail_closed")
             for name in hosts[1:]:
                 container = run(name, images["host"], "-v", f"{tmp}/credentials/{name}:/credentials:ro",
-                                "-e", "DEMO_ROLE=http-executor", "-e", "DEMO_EXECUTOR_URL=http://fixture:8080/agent-execute")
+                                "-e", "HOST_ROLE=http-executor", "-e", "HOST_EXECUTOR_URL=http://fixture:8080/agent-execute")
                 wait_until(lambda: docker("exec", container, "test", "-f", "/tmp/ready") or True, f"{name} receiver")
-            sender = run(hosts[0], images["host"], "-v", f"{tmp}/credentials/{hosts[0]}:/credentials:ro", "-e", "DEMO_ROLE=ingress")
+            sender = run(hosts[0], images["host"], "-v", f"{tmp}/credentials/{hosts[0]}:/credentials:ro", "-e", "HOST_ROLE=ingress")
             wait_until(lambda: docker("exec", sender, "test", "-S", "/run/host/send.sock") or True, "sender socket")
             # A private socket is used only by this trusted test driver.
             client = '''import json,socket,struct,sys

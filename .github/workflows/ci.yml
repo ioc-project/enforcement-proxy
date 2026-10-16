@@ -27,6 +27,7 @@ env:
   SIDECAR_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-sidecar
   WASM_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-wasm
   SHADI_VERIFIER_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-shadi-verifier
+  SHADI_HOST_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-shadi-host
   FRONTEND_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-ui
   HELM_CHART_REGISTRY: oci://ghcr.io/cisco-eti/charts
 
@@ -189,6 +190,12 @@ jobs:
             target: runtime
             go: true
             tag: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-shadi-verifier
+          - name: shadi-host
+            context: .
+            file: deployments/docker/Dockerfile.ioc-shadi-host
+            target: ''
+            go: false
+            tag: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-shadi-host
           - name: frontend
             context: frontend
             file: deployments/docker/Dockerfile.enforcement-proxy-frontend
@@ -622,6 +629,28 @@ jobs:
             type=gha,scope=shadi-verifier-arm64
             type=gha,scope=shadi-verifier
           cache-to: type=gha,mode=max,scope=shadi-verifier
+      - name: Publish SHADi host image
+        id: shadi_host
+        uses: docker/build-push-action@v6
+        with:
+          platforms: linux/amd64,linux/arm64
+          provenance: true
+          sbom: true
+          context: .
+          file: deployments/docker/Dockerfile.ioc-shadi-host
+          push: true
+          tags: |
+            ${{ env.SHADI_HOST_IMAGE }}:${{ steps.metadata.outputs.image_tag }}
+            ${{ env.SHADI_HOST_IMAGE }}:${{ steps.metadata.outputs.sha_tag }}
+            ${{ env.SHADI_HOST_IMAGE }}:latest
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: |
+            type=gha,scope=shadi-host-amd64
+            type=gha,scope=shadi-host-arm64
+            type=gha,scope=shadi-host
+          cache-to: type=gha,mode=max,scope=shadi-host
       - name: Publish frontend image
         id: frontend
         uses: docker/build-push-action@v6

@@ -1,4 +1,9 @@
-//! Demo orchestration only. The verifier and trusted transport live in crates/.
+//! Trusted SHADi host. The verifier and the trusted transport live in the library; this binary picks a role from
+//! `HOST_ROLE` and reads the host configuration from `/credentials/host.json`:
+//! - `ingress` serves the private send socket (`/run/host/send.sock`) an application sends through;
+//! - `http-executor` receives authorized A2A messages over SLIM and hands each one to an HTTP endpoint
+//!   (`HOST_EXECUTOR_URL`, see `http_executor`).
+//! `identity <agent> <seed file>` prints the DID derived from a seed and exits.
 use anyhow::{Context, Result};
 use ioc_shadi_host::{Host, HostConfig};
 use std::{fs, path::Path, sync::Arc};
@@ -24,15 +29,15 @@ fn main() -> Result<()> {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?;
-    if std::env::var("DEMO_ROLE").as_deref() == Ok("ingress") {
+    if std::env::var("HOST_ROLE").as_deref() == Ok("ingress") {
         fs::write("/tmp/ready", "ready")?;
         return ioc_shadi_host::local::serve(Path::new("/run/host/send.sock"), host);
     }
-    if std::env::var("DEMO_ROLE").as_deref() == Ok("http-executor") {
-        let executor = http_executor::Executor::new(&std::env::var("DEMO_EXECUTOR_URL")?)?;
+    if std::env::var("HOST_ROLE").as_deref() == Ok("http-executor") {
+        let executor = http_executor::Executor::new(&std::env::var("HOST_EXECUTOR_URL")?)?;
         ioc_shadi_host::receiver::serve(&config, Arc::new(executor), runtime.handle().clone())?;
         host.flush_observations();
         return Ok(());
     }
-    anyhow::bail!("DEMO_ROLE must be ingress or http-executor")
+    anyhow::bail!("HOST_ROLE must be ingress or http-executor")
 }

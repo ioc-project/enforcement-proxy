@@ -145,7 +145,7 @@ build_shared_runtime() {
   test -n "${GITHUB_TOKEN:-}" || { echo "export GITHUB_TOKEN with read access to the private CF module" >&2; exit 2; }
   if [ "$adapter" = shadi ]; then
     build_image --secret id=github_token,env=GITHUB_TOKEN -t ioc-enforcement-shadi-verifier:dev -f "$repo_root/deployments/docker/Dockerfile.ioc-shadi-verifier" "$repo_root"
-    build_image -t ioc-demo-shadi-host:dev -f "$repo_root/demos/docker-compose/noa/shadi-host/Dockerfile" "$repo_root"
+    build_image -t ioc-enforcement-shadi-host:dev -f "$repo_root/deployments/docker/Dockerfile.ioc-shadi-host" "$repo_root"
   else
     build_image -t ioc-demo-envoy-setup:dev "$repo_root/demos/docker-compose/noa/envoy-setup"
     build_image --secret id=github_token,env=GITHUB_TOKEN -t ioc-enforcement-sidecar:dev -f "$repo_root/deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar" "$repo_root"

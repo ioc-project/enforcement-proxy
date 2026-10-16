@@ -55,7 +55,7 @@ x-noa-common: &noa_common
 # Shared container configuration for the SHADi hosts. Hardened like the NOA
 # processes; each host is ready once its socket or readiness file exists.
 x-host: &host
-  image: ioc-demo-shadi-host:dev
+  image: ioc-enforcement-shadi-host:dev
   platform: ${DEMO_PLATFORM}
   pull_policy: never
   cap_drop:
@@ -87,7 +87,7 @@ services:
   # Demo credentials - one-shot: generates the host identities and credentials (written to
   # ${DEMO_ROOT}/.local/credentials) once the MAS is bootstrapped, for the NOA hosts and the routes allowed between them
   demo-credentials:
-    image: ioc-demo-shadi-host:dev
+    image: ioc-enforcement-shadi-host:dev
     platform: ${DEMO_PLATFORM}
     container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo}-credentials
     user: "0:0"
@@ -142,7 +142,7 @@ services:
     <<: *host
     container_name: ioc-scale-demo-noa-caller-host
     environment:
-      DEMO_ROLE: ingress
+      HOST_ROLE: ingress
     volumes:
       - ${DEMO_ROOT}/.local/credentials/noa-caller:/credentials:ro
       - noa-caller-socket:/run/host
@@ -162,7 +162,7 @@ services:
     <<: *host
     container_name: ioc-scale-demo-noa-moderator-host
     environment:
-      DEMO_ROLE: ingress
+      HOST_ROLE: ingress
     volumes:
       - ${DEMO_ROOT}/.local/credentials/noa-moderator:/credentials:ro
       - noa-moderator-socket:/run/host
@@ -182,8 +182,8 @@ services:
     <<: *host
     container_name: ioc-scale-demo-noa-planner-host
     environment:
-      DEMO_ROLE: http-executor
-      DEMO_EXECUTOR_URL: http://noa-moderator:8000/shadi/ask
+      HOST_ROLE: http-executor
+      HOST_EXECUTOR_URL: http://noa-moderator:8000/shadi/ask
     volumes:
       - ${DEMO_ROOT}/.local/credentials/noa-planner:/credentials:ro
     depends_on:
@@ -197,8 +197,8 @@ services:
     <<: *host
     container_name: ioc-scale-demo-noa-schedule-agent-host
     environment:
-      DEMO_ROLE: http-executor
-      DEMO_EXECUTOR_URL: http://noa-schedule-agent:8000/shadi/execute
+      HOST_ROLE: http-executor
+      HOST_EXECUTOR_URL: http://noa-schedule-agent:8000/shadi/execute
     volumes:
       - ${DEMO_ROOT}/.local/credentials/noa-schedule-agent:/credentials:ro
     depends_on:
@@ -212,8 +212,8 @@ services:
     <<: *host
     container_name: ioc-scale-demo-noa-itinerary-agent-host
     environment:
-      DEMO_ROLE: http-executor
-      DEMO_EXECUTOR_URL: http://noa-itinerary-agent:8000/shadi/execute
+      HOST_ROLE: http-executor
+      HOST_EXECUTOR_URL: http://noa-itinerary-agent:8000/shadi/execute
     volumes:
       - ${DEMO_ROOT}/.local/credentials/noa-itinerary-agent:/credentials:ro
     depends_on:
@@ -227,8 +227,8 @@ services:
     <<: *host
     container_name: ioc-scale-demo-noa-concierge-agent-host
     environment:
-      DEMO_ROLE: http-executor
-      DEMO_EXECUTOR_URL: http://noa-concierge-agent:8000/shadi/execute
+      HOST_ROLE: http-executor
+      HOST_EXECUTOR_URL: http://noa-concierge-agent:8000/shadi/execute
     volumes:
       - ${DEMO_ROOT}/.local/credentials/noa-concierge-agent:/credentials:ro
     depends_on:

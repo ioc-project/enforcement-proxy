@@ -12,7 +12,7 @@ import json
 
 class DemoHostnameTest(unittest.TestCase):
     def test_changing_host_dns_suffix_refreshes_certificate_but_keeps_did_seed(self):
-        source = Path(__file__).parents[1] / "demos/docker-compose/noa/shadi-host/config/setup.py"
+        source = Path(__file__).parents[1] / "demos/docker-compose/noa/shadi-credentials/setup.py"
         spec = importlib.util.spec_from_file_location("demo_credential_setup", source)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
