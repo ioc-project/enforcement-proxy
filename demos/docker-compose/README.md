@@ -13,5 +13,7 @@ grouping does not imply that every profile uses containment or MLS.
 
 Use the [unified launcher](../README.md#single-entry-point), for example
 `make demo name=noa adapter=envoy infra=docker action=up`. Old per-demo targets
-have been removed. The bootstrap script, Envoy setup, SHADi host and verification helpers live
-with the demo in [noa](noa/README.md).
+have been removed. The bootstrap script, Envoy setup, SHADi credential generator and verification helpers live
+with the demo in [noa](noa/README.md). The SHADi host itself is `ioc-shadi-host`, built from
+[`crates/ioc-shadi-host`](../../crates/ioc-shadi-host) and published as an image
+(see [deployments](../../deployments/README.md#shadi-host-image)).

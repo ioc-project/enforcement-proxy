@@ -2,7 +2,7 @@
 
 - [Docker Compose](docker-compose/README.md): the current runnable demo profiles.
 - [Kubernetes](k8s/README.md): reserved for future Kubernetes demos; not implemented yet.
-- [NOA MAS](docker-compose/noa/README.md): bootstrap script, Envoy setup, SHADi host and verification helpers (the CE is the published `policy-ce`).
+- [NOA MAS](docker-compose/noa/README.md): bootstrap script, Envoy setup, SHADi credential generator and verification helpers (the CE is the published `policy-ce`).
 
 Adapter and transport choices remain within each demo profile rather than defining the
 top-level directory layout.
@@ -58,4 +58,6 @@ Its application is the image published from `oxp-sample-apps/noa-trip-planner-a2
 Envoy mediates calls emitted by the MAS; UI-to-MAS is direct. The latest 16-route qualification and rename/deployment status
 are recorded in the [NOA qualification guide](docker-compose/noa/README.md).
 OXP and CFN run from published images; only the enforcement components are built
-locally. See the [NOA demo](docker-compose/noa/README.md).
+locally from this checkout, the SHADi host (`ioc-shadi-host`) and verifier included. The images
+CI publishes (`ioc-scaling-enforcement-proxy-*`) are for stacks outside this repository, such as
+`ioc-scale-cf-deployment`. See the [NOA demo](docker-compose/noa/README.md).

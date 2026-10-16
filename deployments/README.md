@@ -104,6 +104,26 @@ and explicit Kubernetes/Envoy manifests (`9xf.3`). Automatic injection and the s
 deferred; neither gates December delivery. The existing Compose runtime does not by itself
 establish Kubernetes qualification.
 
+## SHADi host image
+
+[`docker/Dockerfile.ioc-shadi-host`](docker/Dockerfile.ioc-shadi-host) builds the trusted SHADi host,
+`ioc-shadi-host` from [`crates/ioc-shadi-host`](../crates/ioc-shadi-host), in release mode. One binary, two roles
+chosen with `HOST_ROLE`: `ingress` serves the private send socket (`/run/host/send.sock`) an application sends
+through, and `http-executor` hands each authorized message to an HTTP endpoint (`HOST_EXECUTOR_URL`), which must
+answer JSON `{"response": "<text>"}`. The host reads its configuration from `/credentials/host.json`.
+From the repository root run `make shadi-host-image`; it needs no private-module credentials. CI builds it on
+amd64 and arm64 and publishes `ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-shadi-host` after merging to `main`.
+
+The runtime image is Python on Debian because it also carries `/opt/setup.py`
+([`demos/docker-compose/noa/shadi-credentials`](../demos/docker-compose/noa/shadi-credentials)), a development
+credential generator (a disposable CA and identities) that the NOA demo and the SHADi integration test run as a
+one-shot. Do not use it outside development. The image is not part of the Helm chart, which installs only the
+verifier; hosts are operator-supplied, see the [sender contract](../docs/specs/shadi-verifier.md).
+
+The NOA demo (`make demo`) does not pull this image: it builds `ioc-enforcement-shadi-host:dev` from the checkout, like
+the other enforcement images, so it always runs the code in front of you. The published image is for stacks outside this
+repository, such as `ioc-scale-cf-deployment`.
+
 ## Enforcement runtime Compose (opt-in)
 
 [`compose/enforcement-proxy-runtime/compose.yaml`](compose/enforcement-proxy-runtime/compose.yaml)
@@ -256,7 +276,7 @@ provide existing images through the image settings or build them first. The brow
 loopback-published mediation core BFF directly; CORS is enabled
 for its read-only routes. The explorer does not receive CF or database credentials.
 
-CI is configured to publish the private mediation-core, SHADi authorization and sidecar
+CI is configured to publish the private mediation-core, SHADi authorization, SHADi host and sidecar
 installer images to GHCR after merging to `main`. Until the new image is published,
 build locally. Authenticate to `ghcr.io` and choose a matching published tag when available:
 
