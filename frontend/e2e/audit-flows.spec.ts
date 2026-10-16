@@ -330,8 +330,13 @@ for (const view of ["sheet", "page"] as const) {
     const label = scope.locator("dt").filter({ hasText: key });
     const value = label.locator("../dd");
     await expect(label).toBeVisible();
-    expect((await label.boundingBox())!.width).toBeGreaterThanOrEqual(320);
-    expect((await value.boundingBox())!.width).toBeGreaterThanOrEqual(400);
+    // Layout widths are fractional (319.99994 happens); compare whole pixels.
+    expect(
+      Math.round((await label.boundingBox())!.width),
+    ).toBeGreaterThanOrEqual(320);
+    expect(
+      Math.round((await value.boundingBox())!.width),
+    ).toBeGreaterThanOrEqual(400);
     await expect(
       scope.getByRole("button", { name: `Copy ${key} key`, exact: true }),
     ).toBeVisible();
