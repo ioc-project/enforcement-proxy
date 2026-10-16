@@ -6,12 +6,29 @@
 FROM rust:1.98.1-bookworm AS rust-build
 RUN apt-get update && apt-get install -y --no-install-recommends cmake clang libclang-dev protobuf-compiler && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
+# The published image is a release build. The integration test builds this image on every run and passes
+# CARGO_PROFILE=dev: dependencies compile unoptimized, which is several minutes faster, and its commands have a time limit.
+ARG CARGO_PROFILE=release
+# Dependency layer: only the manifests and empty placeholder sources, so this layer (the slow part: the SHADi git
+# dependencies and their native build) is reused until Cargo.toml, Cargo.lock or the toolchain change. The target
+# directory is not a cache mount on purpose: it has to stay in the image layer for the next step to reuse it.
 COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
+COPY crates/ioc-shadi-host/Cargo.toml crates/ioc-shadi-host/Cargo.toml
+COPY crates/ioc-shadi-verifier/Cargo.toml crates/ioc-shadi-verifier/Cargo.toml
+RUN mkdir -p crates/ioc-shadi-host/src/bin/ioc-shadi-host crates/ioc-shadi-verifier/src \
+    && touch crates/ioc-shadi-host/src/lib.rs crates/ioc-shadi-verifier/src/lib.rs \
+    && echo 'fn main() {}' > crates/ioc-shadi-host/src/bin/ioc-shadi-host/main.rs
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
+    cargo build --locked --profile "${CARGO_PROFILE}" -p ioc-shadi-host
+# Only the two workspace crates compile from here. The real sources are older than the placeholders just built, so
+# they are touched: without it cargo keeps the placeholder binary.
 COPY crates ./crates
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
-    --mount=type=cache,target=/src/target \
-    cargo build --locked --release -p ioc-shadi-host && cp target/release/ioc-shadi-host /usr/local/bin/
+    find crates -name '*.rs' -exec touch {} + \
+    && cargo build --locked --profile "${CARGO_PROFILE}" -p ioc-shadi-host \
+    && cp "target/$([ "${CARGO_PROFILE}" = dev ] && echo debug || echo "${CARGO_PROFILE}")/ioc-shadi-host" /usr/local/bin/
 
 FROM python:3.12-slim-bookworm
 RUN apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*

@@ -39,7 +39,10 @@ def main():
         ("fixture", "scripts/integration/Dockerfile.fixture"),
         ("mediation-core", "deployments/docker/Dockerfile.ioc-mediation-core"),
     ]:
-        docker("build", "--secret", "id=github_token,env=GITHUB_TOKEN", "-f", str(ROOT / file), "-t", images[key], str(ROOT), capture=False)
+        # The host is Rust: a release build is slower than the 15 minute limit of each command, and this test does not
+        # need optimized code. The published image is built in release mode by CI.
+        profile = ["--build-arg", "CARGO_PROFILE=dev"] if key == "host" else []
+        docker("build", "--secret", "id=github_token,env=GITHUB_TOKEN", *profile, "-f", str(ROOT / file), "-t", images[key], str(ROOT), capture=False)
     # Exercise the actual Linux root/nonroot cleanup boundary, including failed setup.
     docker("run", "--rm", "--user", "0:0", "--entrypoint", "python",
            "-v", f"{ROOT}:/repo:ro", "-w", "/repo", images["host"],
