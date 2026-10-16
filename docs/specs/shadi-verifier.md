@@ -116,7 +116,7 @@ Container CI runs normal Go adapter/core tests on native AMD64 and ARM64 runners
 and the race detector separately on native AMD64. Runtime binaries cross-compile
 with CGO disabled; test stages execute on the target architecture and do not inherit
 the runtime compilation stage. Runtime images remain dual-architecture.
-The [2026-10-08 demo qualification](../../demos/docker-compose/noa/README.md#what-verify-proves)
+The [2026-10-08 demo qualification](../../demos/docker-compose/noa/README.md)
 separately exercised real CF/OXP, exact activity references, independent execution
 counts and allow/block/outage behavior. Do not infer production security or
 Kubernetes qualification from those bounded demo runs.

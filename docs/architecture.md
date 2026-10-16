@@ -96,7 +96,7 @@ rather than infer capabilities from the flavor count.
 ## Operating models: white-box and black-box
 
 White-box applications supply instrumentation; black-box deployments do not require that
-instrumentation. The [local OXP demos](../demos/docker-compose/noa/README.md#what-verify-proves) previously demonstrated bounded
+instrumentation. The [local OXP demos](../demos/docker-compose/noa/README.md) previously demonstrated bounded
 white-box publication: the restored NOA SHADi fixture used the OTel SDK to export proposed
 ingress activity before interception. That publisher and the CE profile that retrieved it were removed on 2026-10-14: both NOA adapters now send
 references only (including the registered `ioc.observe.session_id` key, ADR 0042) and the single CE (policy-ce) reads the
@@ -156,7 +156,7 @@ See [current coverage and qualification](../demos/docker-compose/noa/README.md).
 See [sender contract](specs/shadi-verifier.md) and
 [ADR 0041](decisions/0041-shadi-sender-verifier-replaces-slim-relay.md).
 The old relay runtime and exclusive CI/dependencies were removed after the
-[real CF/OXP demo qualification](../demos/docker-compose/noa/README.md#what-verify-proves) passed on 2026-10-08.
+[real CF/OXP demo qualification](../demos/docker-compose/noa/README.md) passed on 2026-10-08.
 
 ### 2. Kubernetes — sidecar + Envoy filter, enriched by eBPF signal where the cluster produces it
 

@@ -56,6 +56,6 @@ starting another. Switching adapters within a demo preserves data. Neither
 adapter; the retired `noa-trip-planner` and `noa-a2a` selectors are rejected.
 Its application is the image published from `oxp-sample-apps/noa-trip-planner-a2a`, not the other NOA samples.
 Envoy mediates calls emitted by the MAS; UI-to-MAS is direct. The latest 16-route qualification and rename/deployment status
-are recorded in the [NOA qualification guide](docker-compose/noa/README.md#what-verify-proves).
+are recorded in the [NOA qualification guide](docker-compose/noa/README.md).
 OXP and CFN run from published images; only the enforcement components are built
 locally. See the [NOA demo](docker-compose/noa/README.md).

@@ -22,7 +22,7 @@ The replacement AgentBridge flavor is in `crates/ioc-shadi-verifier`,
 `crates/ioc-shadi-host` and `backend/internal/shadiverifier`. It pins unmodified
 upstream SHADi and shares the existing Go core, journal and mediation-core with Envoy.
 See the [sender contract](docs/specs/shadi-verifier.md).
-The old Go relay was removed after [real CF/OXP demo qualification](demos/docker-compose/noa/README.md#what-verify-proves).
+The old Go relay was removed after [real CF/OXP demo qualification](demos/docker-compose/noa/README.md).
 The [NOA demo](demos/docker-compose/noa/README.md) builds one upstream
 `noa-trip-planner-a2a` MAS. Its UI calls the MAS directly; Envoy mediates 16
 outbound A2A/MCP/LLM routes. Evaluation by content remains pending.

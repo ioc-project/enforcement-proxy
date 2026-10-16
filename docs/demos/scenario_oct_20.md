@@ -10,7 +10,7 @@ and permitted claims. [ADR 0041](../decisions/0041-shadi-sender-verifier-replace
 changes only AgentBridge's implementation from a middle relay to a sender verifier.
 
 **Implementation evidence, 2026-10-08:** the migrated SRE harness passed real
-CF/OXP allow, block and CF-outage runs. See [NOA demo evidence](../../demos/docker-compose/noa/README.md#what-verify-proves)
+CF/OXP allow, block and CF-outage runs. See [NOA demo evidence](../../demos/docker-compose/noa/README.md)
 and the [historical runbook](https://github.com/cisco-eti/ioc-scaling-enforcement-proxy/blob/6716e73/demos/docker-compose/agentbridge-sre/README.md).
 This is a deterministic demo CE, not production semantic policy qualification.
 
@@ -98,7 +98,7 @@ The mediation-core's read-only `GET /v1/audit-records` and Explorer show complet
 sender authorizations and linked replies. Activity IDs and active-send IDs are
 distinct. Response observations do not increment authorization decision counts.
 See [request-log semantics](../specs/request-log.md) and
-[live qualification](../../demos/docker-compose/noa/README.md#what-verify-proves).
+[live qualification](../../demos/docker-compose/noa/README.md).
 
 ## What this demo does not show
 
