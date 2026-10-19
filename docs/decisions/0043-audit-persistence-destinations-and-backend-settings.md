@@ -1,8 +1,8 @@
 # 0043 — Select audit persistence destinations through backend settings
 
-**Status:** Proposed — 2026-10-19. Backend design and draft protobuf contract only;
-the runtime currently writes audit records internally.
-**Would amend:** [0029](0029-the-audit-journal-is-an-rpc-not-a-shared-database.md)'s
+**Status:** Accepted — 2026-10-19, by Rafael Silva, with direction to implement the backend.
+Backend source now implements boot configuration and runtime settings; CFN gRPC remains pending.
+**Amends:** [0029](0029-the-audit-journal-is-an-rpc-not-a-shared-database.md)'s
 mandatory internal destination and [0024](0024-tracing-leaves-december-the-audit-record-is-the-evidence.md)'s
 assumption that local audit storage is always enabled. The single schema owner and
 asynchronous, bounded, best-effort journal remain unchanged.
@@ -65,18 +65,17 @@ and failure posture remain independent of audit persistence.
 
 ### CFN gRPC — not implemented
 
-The CFN audit-ingestion gRPC service/client is not implemented. Keep its destination as a backend
-integration seam and this explicit implementation note. All four modes remain valid settings;
+The CFN audit-ingestion gRPC service/client is not implemented. Use the proxy-side `cfenforcement.AuditClient` interface in `backend/pkg/cfenforcement/audit.go`,
+with a TODO and a pending implementation that only logs the missing CFN connection. All four modes remain valid settings;
 there are no capability fields or CFN-specific activation gates in the settings API. Until the
 gRPC integration exists, CFN-selected modes do not deliver data to CFN: `CFN` stores no audit
 data, while `INTERNAL_AND_CFN` still writes internally. Do not report remote persistence as
-successful or silently fall back to internal storage. The future integration must consume the
-CFN-owned contract rather than invent a fabric proto here.
+successful or silently fall back to internal storage. The future integration will use and extend the CFN-owned contract consumed through
+`backend/pkg/cfenforcement` when the CFN gRPC service exists. No speculative fabric proto is added here.
 
 The [backend spec](../specs/audit-persistence-settings.md) and
-[draft settings proto](../specs/proto/ioc/proxy/v1/settings_service.proto) define the feature.
-The draft stays outside production generation until implementation, then moves to
-`backend/api/spec/proto/ioc/proxy/v1/settings_service.proto` as the single source.
+[settings proto](../../backend/api/spec/proto/ioc/proxy/v1/settings_service.proto) define the feature.
+The proto is now the production generation source for Go/gRPC, HTTP gateway and frontend client types.
 
 ## Consequences
 
@@ -85,7 +84,11 @@ The draft stays outside production generation until implementation, then moves t
 - The future frontend needs only the active mode and an update operation.
 - Local audit/flow/metrics APIs show only internally stored history. `CFN`/`NONE` periods create
   local evidence gaps; absence of records is not proof of absence of mediated traffic.
-- Settings mutations require administrative authorization; existing audit-writer identities
-  and permissive read CORS do not grant that permission.
-- This proposal specifies backend work. Neither the runtime feature nor CFN delivery is
-  implemented by adding these documents.
+- No separate settings admin token or CORS handling is introduced. Future CFN service work
+  uses and extends the contract consumed through `backend/pkg/cfenforcement`.
+- **Implementation refinement — 2026-10-19, by Rafael Silva:** `NONE`/`CFN` boot without DB
+  configuration or connection. Internal modes prepare PostgreSQL before activation; failed
+  activation keeps the previous mode. History reads may open the DB on demand and return
+  unavailable if no DB can be used. Helm supports disabling PostgreSQL in the no-write modes.
+- Backend configuration and settings are implemented in source. Actual CFN delivery remains
+  unimplemented and is not implied by local backend tests.

@@ -27,7 +27,8 @@ spec:
           image: {{ include "ep.image" .Values.images.frontend | quote }}
           imagePullPolicy: {{ .Values.images.frontend.pullPolicy }}
           env:
-            - {name: PUBLIC_API_BASE_URL, value: {{ required "frontend.apiBaseUrl is required when frontend.enabled=true" .Values.frontend.apiBaseUrl | quote }} }
+            - {name: PUBLIC_API_BASE_URL, value: {{ .Values.frontend.apiBaseUrl | quote }} }
+            - {name: API_UPSTREAM_URL, value: {{ default (printf "http://%s-mediation-core:8082" (include "ep.fullname" .)) .Values.frontend.apiUpstreamUrl | quote }} }
           ports: [{name: http, containerPort: 80}]
           readinessProbe:
             httpGet: {path: /, port: http}

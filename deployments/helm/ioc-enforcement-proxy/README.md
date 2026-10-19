@@ -5,7 +5,7 @@ deployment selected by ADR 0035; SHADi deploys the Go sender authorization servi
 [ADR 0041](../../../docs/decisions/0041-shadi-sender-verifier-replaces-slim-relay.md). It follows the sibling
 `ioc-proxy` chart conventions for release labels, image overrides, ConfigMaps, Deployments,
 Services and PostgreSQL storage. It installs no operator, CRDs, admission webhook, automatic
-injection, Istio resources, eBPF or CF trace exporter. The read-only explorer UI is optional and
+injection, Istio resources, eBPF or CF trace exporter. The explorer UI with runtime settings is optional and
 disabled by default; see [frontend](../../../frontend/README.md).
 
 In Envoy mode the proxy pod contains Envoy contrib 1.38.0. Init containers install the matching Go mediation
@@ -48,7 +48,9 @@ The host client URI SAN must match its registry entry. Host-facing server creden
 
 The verifier Service is `<fullname>-shadi:8443`. Its TCP probes check listener availability,
 not CF/journal health. CF TLS uses the runtime's system trust store. The optional UI is shared
-with Envoy and still needs a browser-reachable `frontend.apiBaseUrl`.
+with Envoy. It defaults to same-origin `/api`, with Nginx forwarding to the mediation-core
+Service. Set `frontend.apiUpstreamUrl` only to override that server-side target; settings PATCH
+requests need no additional backend CORS.
 
 Switching adapters preserves shared mediation-core/database/UI names and PVC identity, but requires
 an operator-controlled application cutover. A Helm upgrade does not repoint Envoy clients or
@@ -200,8 +202,9 @@ roll Envoy pods; Secret changes require a controlled rollout, during which the i
 queue can lose records.
 
 Envoy listener TCP readiness means the process has bound a listener; it does not certify CF or
-journal health. The mediation-core waits for PostgreSQL readiness before it starts, and its own
-readiness probe queries the database-backed BFF. A CF outage must exercise
+journal health. The mediation-core waits for PostgreSQL only when booting with internal storage.
+Its readiness probe queries settings, so NONE/CFN do not depend on database availability.
+A ready mediation-core is not proof of successful audit persistence. A CF outage must exercise
 the configured failure posture instead of removing Envoy from service.
 
 ## Runtime qualification required by ADR 0035
@@ -228,3 +231,19 @@ This qualification covers configured, payload-visible HTTP routes only. It does 
 automatic injection, arbitrary workload adoption, opaque TLS/CONNECT mediation, non-bypassability,
 audit crash durability, full trace export or a latency SLO. Direct-item-v1 remains blocked until CF
 publishes its accepted contract; do not use unregistered metadata or tracing events as a substitute.
+
+## Audit persistence settings
+
+`mediationCore.auditPersistenceMode` sets `AUDIT_PERSISTENCE_MODE` at every backend boot;
+the default is `AUDIT_PERSISTENCE_MODE_INTERNAL`. Other values are
+`AUDIT_PERSISTENCE_MODE_CFN`, `AUDIT_PERSISTENCE_MODE_INTERNAL_AND_CFN` and
+`AUDIT_PERSISTENCE_MODE_NONE`. `GET /v1/settings` and `PATCH /v1/settings` read/update the
+process-local mode until restart. There is no settings token or persisted override.
+CFN audit-ingestion gRPC is pending: CFN-only currently stores nothing, and
+internal-and-CFN currently stores only internally. See the [backend spec](../../../docs/specs/audit-persistence-settings.md).
+
+For a database-free deployment, set `postgres.enabled=false` together with
+`mediationCore.auditPersistenceMode=AUDIT_PERSISTENCE_MODE_NONE` or
+`AUDIT_PERSISTENCE_MODE_CFN`. This omits PostgreSQL resources and the mediation-core database
+Secret/environment/wait dependency. Readiness checks `/v1/settings`; history reads return 503
+without a database. Enabling internal persistence requires a configured reachable PostgreSQL.

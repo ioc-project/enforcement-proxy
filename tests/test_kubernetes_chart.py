@@ -8,6 +8,35 @@ CHART = ROOT / "deployments/helm/ioc-enforcement-proxy"
 
 
 class KubernetesChartTests(unittest.TestCase):
+    def test_none_and_cfn_can_render_without_postgres(self):
+        import yaml
+        for mode in ("AUDIT_PERSISTENCE_MODE_NONE", "AUDIT_PERSISTENCE_MODE_CFN"):
+            rendered = self.render(*self.shadi_args(), "--set", "postgres.enabled=false",
+                                   "--set", f"mediationCore.auditPersistenceMode={mode}")
+            documents = [item for item in yaml.safe_load_all(rendered) if item]
+            self.assertFalse(any(item["metadata"]["name"].endswith("-postgres") for item in documents))
+            core = next(item for item in documents if item.get("kind") == "Deployment"
+                        and item["metadata"]["name"].endswith("-mediation-core"))
+            pod = core["spec"]["template"]["spec"]
+            self.assertFalse(pod.get("initContainers"))
+            container = pod["containers"][0]
+            self.assertFalse(any(item["name"].startswith("DB_") for item in container["env"]))
+            self.assertEqual(container["readinessProbe"]["httpGet"]["path"], "/v1/settings")
+
+    def test_mediation_core_settings_environment(self):
+        import yaml
+        def environment(*args):
+            rendered = self.render(*self.shadi_args(), *args)
+            core = next(item for item in yaml.safe_load_all(rendered)
+                        if item and item.get("kind") == "Deployment"
+                        and item["metadata"]["name"].endswith("-mediation-core"))
+            return {item["name"]: item for item in core["spec"]["template"]["spec"]["containers"][0]["env"]}
+
+        defaults = environment()
+        self.assertEqual(defaults["AUDIT_PERSISTENCE_MODE"]["value"], "AUDIT_PERSISTENCE_MODE_INTERNAL")
+        changed = environment("--set", "mediationCore.auditPersistenceMode=AUDIT_PERSISTENCE_MODE_NONE")
+        self.assertEqual(changed["AUDIT_PERSISTENCE_MODE"]["value"], "AUDIT_PERSISTENCE_MODE_NONE")
+
     def test_published_defaults_and_local_images_render_separately(self):
         import yaml
         local_values = ROOT / "deployments/local/minikube/values.yaml"
@@ -142,7 +171,7 @@ class KubernetesChartTests(unittest.TestCase):
         self.assertIn("application requires", self.render(*base,
                       "--set", "application.name=envoy", "--set", "application.image=example/app:1", success=False))
 
-    def test_frontend_exposes_read_only_bff_when_enabled(self):
+    def test_frontend_proxies_bff_on_same_origin_when_enabled(self):
         rendered = self.render("--set-file", f"proxy.envoyConfig={CHART}/examples/envoy.yaml",
                                "--set-file", f"proxy.sidecarSpec={CHART}/examples/sidecar-spec.yaml",
                                "--set", "proxy.cfAddress=cf.example.org:443",
@@ -151,8 +180,18 @@ class KubernetesChartTests(unittest.TestCase):
         self.assertIn("name: test-ioc-enforcement-proxy-frontend", rendered)
         self.assertIn("name: PUBLIC_API_BASE_URL", rendered)
         self.assertIn('value: "https://bff.example.org"', rendered)
+        self.assertIn("name: API_UPSTREAM_URL", rendered)
+        self.assertIn('value: "http://test-ioc-enforcement-proxy-mediation-core:8082"', rendered)
         self.assertIn("name: http-bff", rendered)
         self.assertIn("port: 8082", rendered)
+
+    def test_frontend_defaults_to_same_origin_with_optional_upstream(self):
+        args = (*self.shadi_args(), "--set", "frontend.enabled=true")
+        rendered = self.render(*args)
+        self.assertIn('name: PUBLIC_API_BASE_URL, value: "/api"', rendered)
+        self.assertIn('name: API_UPSTREAM_URL, value: "http://test-ioc-enforcement-proxy-mediation-core:8082"', rendered)
+        overridden = self.render(*args, "--set", "frontend.apiUpstreamUrl=http://custom-core:8082")
+        self.assertIn('name: API_UPSTREAM_URL, value: "http://custom-core:8082"', overridden)
 
     def test_real_cf_address_is_required(self):
         error = self.render("--set-file", f"proxy.envoyConfig={CHART}/examples/envoy.yaml",

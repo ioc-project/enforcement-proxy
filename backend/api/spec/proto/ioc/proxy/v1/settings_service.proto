@@ -6,10 +6,6 @@ import "google/api/annotations.proto";
 
 option go_package = "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/api/server/ioc/proxy/v1;proxyv1";
 
-// DRAFT for ADR 0043, 2026-10-19. Not registered or generated on main.
-// Move to backend/api/spec/proto/ioc/proxy/v1 at implementation time;
-// remove this draft rather than maintaining duplicate authoritative schemas.
-// Settings updates require administrative authorization.
 service SettingsService {
   rpc GetSettings(GetSettingsRequest) returns (GetSettingsResponse) {
     option (google.api.http) = {get: "/v1/settings"};

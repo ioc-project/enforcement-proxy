@@ -9,7 +9,9 @@ The Enforcement node of the IoC Cognition Fabric: hold an in-scope interaction, 
 - Published reference-only CF `GetDisposition` client; allow/block; fail-closed by default;
   explicit unsupported-action failure.
 - Asynchronous, bounded in-memory journal to the mediation-core; best-effort delivery with drop metrics.
-- `ioc-mediation-core` owns the PostgreSQL audit store, internal gRPC append/read and read-only HTTP BFF.
+- `ioc-mediation-core` owns the PostgreSQL audit store, internal gRPC append/read, HTTP audit queries
+  and runtime settings API. [Audit persistence settings](docs/specs/audit-persistence-settings.md)
+  select `INTERNAL` (default), `CFN`, `INTERNAL_AND_CFN` or `NONE`; CFN delivery is pending.
 - React explorer over the mediation core BFF, including persisted-record metrics, audit table/detail and 404.
 - Rust Proxy-Wasm traceparent extension, local Envoy composition, Go/container/Wasm CI.
 - Upstream SHADi sender hosts: synchronous mTLS authorization, direct A2A/SLIM,

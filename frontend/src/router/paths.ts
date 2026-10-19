@@ -4,6 +4,7 @@ export const PATHS = {
   auditRecordDetail: "/audit-records/:auditRecordId",
   auditFlows: "/audit-flows",
   auditFlowDetail: "/audit-flows/:traceId",
+  settings: "/settings",
 } as const;
 
 export function auditRecordPath(id: string) {

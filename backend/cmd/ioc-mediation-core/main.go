@@ -1,5 +1,5 @@
 // ioc-mediation-core owns PostgreSQL-backed AuditRecord reads and internal
-// gRPC journal appends; its HTTP gateway is read-only.
+// gRPC journal appends; its settings API controls audit destinations at runtime.
 package main
 
 import (
@@ -9,7 +9,8 @@ import (
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/bff"
 	bffgrpc "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/bff/grpc"
 	pg "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request/postgres"
-	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/db"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/settings"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/cfenforcement"
 	"google.golang.org/grpc"
 	"log/slog"
 	"net"
@@ -23,19 +24,17 @@ import (
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	database, err := db.NewContextFromEnv()
+	mode, err := settings.ParseMode(os.Getenv("AUDIT_PERSISTENCE_MODE"))
 	if err != nil {
-		slog.Error("database configuration", "error", err)
-		return
+		slog.Error("audit persistence configuration", "error", err)
+		os.Exit(1)
 	}
-	if err = database.Connect(); err != nil {
-		slog.Error("database connection", "error", err)
-		return
-	}
-	defer database.Disconnect()
-	if err = database.AutoMigrate(&pg.AuditRecord{}, &pg.AuditInjectedForm{}); err != nil {
-		slog.Error("database migration", "error", err)
-		return
+	auditRepository := pg.NewLazyRepository()
+	defer auditRepository.Close()
+	activeSettings, err := settings.New(ctx, mode, auditRepository, cfenforcement.NewPendingAuditClient(nil))
+	if err != nil {
+		slog.Error("audit settings initialization", "error", err)
+		os.Exit(1)
 	}
 	address := os.Getenv("BFF_GRPC_ADDRESS")
 	if address == "" {
@@ -63,14 +62,19 @@ func main() {
 		serverOptions = append(serverOptions, grpc.Creds(transportCredentials), grpc.ChainUnaryInterceptor(auditmtls.AuditServiceInterceptor(journalTLS.AllowedWriterIdentities)))
 	}
 	server := grpc.NewServer(serverOptions...)
-	auditRepository := pg.NewRepository(database.Client())
-	auditServer := bffgrpc.NewAuditServer(bff.AuditService{Store: auditRepository}, auditRepository)
+	settingsServer := bffgrpc.NewSettingsServer(activeSettings)
+	auditServer := bffgrpc.NewAuditServer(bff.AuditService{Store: auditRepository}, activeSettings)
 	metricsServer := bffgrpc.NewMetricsServer(bff.MetricsService{Store: auditRepository})
 	auditFlowServer := bffgrpc.NewAuditFlowServer(bff.AuditFlowService{Store: auditRepository})
 	api.RegisterAuditServiceServer(server, auditServer)
 	api.RegisterMetricsServiceServer(server, metricsServer)
 	api.RegisterAuditFlowServiceServer(server, auditFlowServer)
+	api.RegisterSettingsServiceServer(server, settingsServer)
 	mux := bffgrpc.NewHTTPGateway()
+	if err := api.RegisterSettingsServiceHandlerServer(ctx, mux.ServeMux, settingsServer); err != nil {
+		slog.Error("settings gateway registration", "error", err)
+		return
+	}
 	if err := api.RegisterAuditServiceHandlerServer(ctx, mux.ServeMux, auditServer); err != nil {
 		slog.Error("BFF gateway registration", "error", err)
 		return

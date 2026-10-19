@@ -1,3 +1,4 @@
+{{- if .Values.postgres.enabled }}
 {{- if .Values.postgres.persistence.enabled }}
 apiVersion: v1
 kind: PersistentVolumeClaim
@@ -63,3 +64,5 @@ spec:
           {{- else }}
           emptyDir: {}
           {{- end }}
+
+{{- end }}

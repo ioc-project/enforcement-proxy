@@ -82,6 +82,8 @@ type appendStore struct {
 	err     error
 }
 
+func (s *appendStore) Prepare(context.Context) error { return nil }
+
 func (s *appendStore) Create(_ context.Context, record req.Record) error {
 	if s.err != nil {
 		return s.err

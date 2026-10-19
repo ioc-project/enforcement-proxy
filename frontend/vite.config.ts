@@ -17,10 +17,10 @@
 import path from "path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
 
 // https://vite.dev/config/
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
@@ -30,8 +30,17 @@ export default defineConfig({
   server: {
     port: 5175,
     allowedHosts: true,
+    proxy: {
+      "/api": {
+        target:
+          loadEnv(mode, process.cwd(), "API_UPSTREAM_URL").API_UPSTREAM_URL ||
+          "http://127.0.0.1:8082",
+        changeOrigin: true,
+        rewrite: (url) => url.replace(/^\/api/, ""),
+      },
+    },
   },
   preview: {
     port: 5175,
   },
-});
+}));

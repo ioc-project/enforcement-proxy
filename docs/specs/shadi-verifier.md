@@ -84,7 +84,9 @@ best-effort queue; observation failure does not retroactively change a send.
 The authorization link is asserted by the authenticated host, not checked through
 a synchronous mediation-core lookup. A reply may arrive before its authorization is
 persisted, or remain unpaired if best-effort delivery drops the authorization.
-The mediation-core's HTTP BFF remains read-only. See [Request Log](request-log.md) for
+The mediation-core's HTTP audit endpoints remain read-only. Its separate
+[settings API](audit-persistence-settings.md) selects persistence destinations for all adapters.
+See [Request Log](request-log.md) for
 storage, filtering, counts and historical-record semantics.
 
 ## Runtime Configuration

@@ -2,6 +2,7 @@
 package db
 
 import (
+	"context"
 	"fmt"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
@@ -12,6 +13,7 @@ import (
 
 type Context interface {
 	Connect() error
+	ConnectContext(context.Context) error
 	Client() *gorm.DB
 	AutoMigrate(...any) error
 	Disconnect() error
@@ -47,8 +49,19 @@ func env(k, d string) string {
 	return d
 }
 func (c *contextDB) Connect() error {
-	db, err := gorm.Open(postgres.Open(c.dsn), &gorm.Config{PrepareStmt: true, SkipDefaultTransaction: true})
+	return c.ConnectContext(context.Background())
+}
+func (c *contextDB) ConnectContext(ctx context.Context) error {
+	db, err := gorm.Open(postgres.Open(c.dsn), &gorm.Config{PrepareStmt: true, SkipDefaultTransaction: true, DisableAutomaticPing: true})
 	if err != nil {
+		return fmt.Errorf("db: connect: %w", err)
+	}
+	pool, err := db.DB()
+	if err != nil {
+		return fmt.Errorf("db: connection pool: %w", err)
+	}
+	if err := pool.PingContext(ctx); err != nil {
+		_ = pool.Close()
 		return fmt.Errorf("db: connect: %w", err)
 	}
 	c.db = db
