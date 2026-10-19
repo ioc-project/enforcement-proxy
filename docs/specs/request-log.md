@@ -3,14 +3,16 @@
 The proxy-owned `ioc.proxy.v1.AuditRecord` is the prototype's evidence surface. Its wire authority
 is [audit_service.proto](../../backend/api/spec/proto/ioc/proxy/v1/audit_service.proto).
 The mediation-core owns PostgreSQL and migrations; adapters append by internal gRPC, never directly
-through a database driver. HTTP is read-only.
+through a database driver. HTTP audit endpoints are read-only; the separate
+[settings API](audit-persistence-settings.md) controls the active persistence mode.
 The HTTP BFF returns `Access-Control-Allow-Origin: *` for browser-based explorer reads and
 answers `OPTIONS` preflight with `GET, OPTIONS`; it does not support browser credentials or writes.
 
-[Proposed ADR 0043](../decisions/0043-audit-persistence-destinations-and-backend-settings.md)
+[ADR 0043](../decisions/0043-audit-persistence-destinations-and-backend-settings.md)
 and the [persistence/settings spec](audit-persistence-settings.md) define configurable internal,
-CFN, dual and disabled audit destinations. They are not implemented; the current behavior and
-requirements below remain the accepted baseline.
+CFN, dual and disabled audit destinations. The backend implements boot/runtime selection; CFN delivery remains pending. The internal
+writer is used only in `INTERNAL` and `INTERNAL_AND_CFN`; `CFN`/`NONE` periods create local
+evidence gaps. Record validation, capture and journal loss semantics below still apply.
 
 The separate [metrics service](../../backend/api/spec/proto/ioc/proxy/v1/metrics_service.proto)
 exposes `GET /v1/metrics` from the same mediation core BFF. Its 24-hour and 7-day windows aggregate
@@ -217,7 +219,7 @@ Only trusted mTLS-bound hosts may submit observations to the private adapter.
 The host asserts the correlation; the adapter does not synchronously query the
 audit database to validate that the linked authorization survived best-effort
 delivery. Neither the private endpoint's acknowledgement nor a response implies
-lossless delivery. The HTTP BFF remains read-only.
+lossless delivery. The HTTP audit endpoints remain read-only.
 
 ## Activity reference compatibility
 

@@ -53,18 +53,23 @@ journal:
   queueCapacity: "256"
   rpcTimeout: 2s
 mediationCore:
+  auditPersistenceMode: AUDIT_PERSISTENCE_MODE_INTERNAL
   resources:
     requests: {cpu: 100m, memory: 128Mi}
     limits: {cpu: 500m, memory: 512Mi}
 frontend:
   enabled: false
-  # Browser-visible mediation core BFF origin (must not be a Kubernetes Service name).
-  apiBaseUrl: ""
+  # Browser-visible same-origin API prefix, handled by the frontend's Nginx.
+  apiBaseUrl: /api
+  # Optional server-side upstream; defaults to the mediation-core Service.
+  apiUpstreamUrl: ""
   replicaCount: 1
   resources:
     requests: {cpu: 50m, memory: 64Mi}
     limits: {cpu: 250m, memory: 256Mi}
 postgres:
+  # Can be disabled for NONE/CFN. Internal storage requires PostgreSQL.
+  enabled: true
   # Existing Secret, key password; defaults to <fullname>-database.
   existingSecret: ""
   persistence: {enabled: true, size: 1Gi, storageClass: ""}

@@ -102,6 +102,7 @@ services:
       DB_NAME: ioc_enforcement_proxy
       BFF_GRPC_ADDRESS: :8081
       BFF_HTTP_ADDRESS: :8082
+      AUDIT_PERSISTENCE_MODE: ${AUDIT_PERSISTENCE_MODE:-AUDIT_PERSISTENCE_MODE_INTERNAL}
       BFF_GRPC_ALLOW_INSECURE_LOCAL: "true"
     depends_on:
       enforcement-postgres:
@@ -116,7 +117,8 @@ services:
     ports:
       - "18091:80"
     environment:
-      PUBLIC_API_BASE_URL: http://127.0.0.1:18082
+      PUBLIC_API_BASE_URL: /api
+      API_UPSTREAM_URL: http://enforcement-mediation-core:8082
     depends_on:
       enforcement-mediation-core:
         condition: service_started

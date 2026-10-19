@@ -15,9 +15,13 @@ yarn install
 yarn dev
 ```
 
-Open <http://localhost:5175>. The browser calls `http://127.0.0.1:8082` directly. To use another
-controller origin, set `VITE_API_BASE_URL=http://127.0.0.1:18082` before starting Vite. The
-controller enables read-only CORS for the explorer.
+Open <http://localhost:5175>. The browser calls `/api` on the UI origin; Vite forwards it to
+`http://127.0.0.1:8082`, stripping `/api`. To use another controller, start Vite with
+`API_UPSTREAM_URL=http://127.0.0.1:18082 yarn dev`. This supports settings writes without adding
+backend CORS. `VITE_API_BASE_URL` remains an optional browser-side override; settings writes
+require an endpoint on the UI origin or an existing deployment boundary that permits PATCH.
+See [.env.sample](.env.sample). For an older local `.env` with a direct `VITE_API_BASE_URL`,
+move that backend URL to `API_UPSTREAM_URL` and set `VITE_API_BASE_URL=/api`.
 
 The dashboard calls `GET /v1/metrics?window=1h|12h|24h|3d|7d`. The audit table calls
 `GET /v1/audit-records` and `/v1/audit-records/filters`; detail calls
@@ -51,6 +55,18 @@ The generated `AuditFlowService` calls `GET /v1/audit-flows`, `/v1/audit-flows/f
 select complete flows, so summaries retain nonmatching members. Empty IDs are excluded;
 shared span IDs never merge records. No separate tracing service is used.
 
+Settings (`/settings`) reads `GET /v1/settings`. The Audit store tab contains the Audit persistence card, which opens a sheet form
+that uses `PATCH /v1/settings` to select Internal database, CFN, Internal database and CFN, or
+None. The active mode changes after a successful response; failed updates keep the form open
+for retry. The card shows the active mode and each destination's behavior; the sheet separates
+the current mode from the preview after saving. Shared API state components handle loading,
+errors and retry, and standard bottom-right toasts report refresh/save progress and results.
+Cancel discards unsaved edits. Changes affect only the receiving backend process
+until restart, when `AUDIT_PERSISTENCE_MODE` initializes it again (default: internal).
+CFN delivery remains unimplemented: CFN currently stores nothing, while Internal database
+and CFN currently stores only internally. The card and form make this limitation visible.
+No new credentials or frontend environment setting controls the persistence mode.
+
 ## Build and check
 
 ```sh
@@ -67,7 +83,8 @@ no persisted records from filters with no matches and a page outside the availab
 Interface copy is capitalized globally, including portals; identifiers and captured payloads retain their case.
 
 Playwright uses mocked BFF responses to verify dashboard metrics, the audit card-list/detail flow,
-Audit Flows navigation/filtering/record pagination/graph evidence, mobile layout and the 404 page.
+Audit Flows navigation/filtering/record pagination/graph evidence, Settings save/cancel/error
+recovery for all four destinations, mobile layout and the 404 page.
 Use `E2E_PORT=5186 yarn e2e` to run a separate test server without reusing another dev session.
 Backend PostgreSQL integration tests independently exercise aggregation and the real HTTP gateway.
 Activity trace/span filters are exact matches; detail shows the activity
@@ -78,10 +95,14 @@ span or “Not available” for historical records. To regenerate the checked-in
 ## Container and Kubernetes
 
 `docker build -f deployments/docker/Dockerfile.enforcement-proxy-frontend -t ioc-enforcement-proxy-ui:dev frontend` produces an Nginx image that serves the SPA and emits a runtime
-`PUBLIC_API_BASE_URL` configuration (default `http://127.0.0.1:8082`). It does not proxy API
-requests. In Kubernetes, set `frontend.enabled=true`, `frontend.apiBaseUrl` to a browser-visible
-BFF origin, and `images.frontend`; provide the image to the cluster, then port-forward the
-frontend Service. The chart does not create a public Ingress.
+`PUBLIC_API_BASE_URL` configuration (default `/api`). Nginx proxies `/api/` to
+`API_UPSTREAM_URL` (default `http://127.0.0.1:8082`), stripping `/api/` and preserving the
+HTTP method/body. Configure this server-side upstream to an address reachable from the
+frontend container. Compose/NOA configure their mediation-core service; Helm defaults to the
+chart's mediation-core Service. In Kubernetes, set `frontend.enabled=true` and `images.frontend`,
+provide the image to the cluster, then port-forward the frontend Service. The optional
+`frontend.apiUpstreamUrl` overrides its upstream; `frontend.apiBaseUrl` defaults to `/api`.
+The chart does not create a public Ingress. Vite dev and preview both use the same API proxy.
 
 The detail page shows all current AuditRecord fields, including capture flags, optional
 modified/injected forms and provenance. A returned allow is not treated as proof of forwarding;

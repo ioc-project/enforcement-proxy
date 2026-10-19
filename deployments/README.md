@@ -77,7 +77,8 @@ the shared `.github/actions/cfn-token` action; no new external secret is require
 
 The [Helm chart](helm/ioc-enforcement-proxy/README.md) packages explicit Envoy deployments,
 optional same-pod application containers, Go/Wasm init containers, the mTLS mediation-core journal
-and PostgreSQL/PVC. It follows the sibling `ioc-proxy` Helm conventions without its operator,
+and optional PostgreSQL/PVC (`postgres.enabled=false` with `NONE`/`CFN`). It follows the sibling
+`ioc-proxy` Helm conventions without its operator,
 CRDs or injection. The package requires a configured TLS CF endpoint and contains no CF fixture.
 Run `make helm-lint` and follow the chart's install and qualification guide. The `9xf.3` manifest
 increment may use a disclosed external contract fake; December release qualification remains open
@@ -129,7 +130,7 @@ repository, such as `ioc-scale-cf-deployment`.
 [`compose/enforcement-proxy-runtime/compose.yaml`](compose/enforcement-proxy-runtime/compose.yaml)
 provides two selectable adapter profiles, matching the two delivery flavors in
 [ADR 0035](../docs/decisions/0035-proposed-delivery-sequencing.md). PostgreSQL and the
-mediation-core (audit journal and read-only BFF) are shared, and the React explorer is exposed
+mediation-core (audit journal, read-only audit queries and runtime settings) are shared, and the React explorer is exposed
 at `http://127.0.0.1:${FRONTEND_PORT:-5175}`. CF and SLIM remain external;
 Compose does not create, configure or simulate CF, MAS identities or Cognition Engines.
 
@@ -272,9 +273,9 @@ make dev adapter=shadi action=up
 ```
 
 `build=true` builds the explorer image as well as the selected runtime images. With `build=false`,
-provide existing images through the image settings or build them first. The browser calls the
-loopback-published mediation core BFF directly; CORS is enabled
-for its read-only routes. The explorer does not receive CF or database credentials.
+provide existing images through the image settings or build them first. The browser calls
+same-origin `/api`; frontend Nginx forwards reads and settings PATCH to the mediation core.
+The explorer does not receive CF or database credentials.
 
 CI is configured to publish the private mediation-core, SHADi authorization, SHADi host and sidecar
 installer images to GHCR after merging to `main`. Until the new image is published,

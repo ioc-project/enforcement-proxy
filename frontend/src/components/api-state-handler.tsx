@@ -80,6 +80,7 @@ export function ApiStateHandler({
             </div>
             {onRetry && (
               <Button
+                type="button"
                 variant="outline"
                 onClick={onRetry}
                 disabled={isRetrying}

@@ -67,7 +67,10 @@ func flowSelection(in *api.AuditFlowSelection) (req.AuditFlowQuery, error) {
 	return q, nil
 }
 
-func flowReadError(err error) error {
+func flowReadError(ctx context.Context, err error) error {
+	if errors.Is(err, req.ErrStorageUnavailable) {
+		return storageError(ctx, err)
+	}
 	if errors.Is(err, req.ErrNotFound) {
 		return status.Error(codes.NotFound, "audit flow not found")
 	}
@@ -92,7 +95,7 @@ func (s *AuditFlowServer) ListAuditFlows(ctx context.Context, in *api.ListAuditF
 	}
 	page, err := s.svc.Store.ListAuditFlows(ctx, q)
 	if err != nil {
-		return nil, flowReadError(err)
+		return nil, flowReadError(ctx, err)
 	}
 	out := &api.ListAuditFlowsResponse{TotalSize: page.Total, Flows: make([]*api.AuditFlowSummary, 0, len(page.Flows))}
 	for _, summary := range page.Flows {
@@ -110,7 +113,7 @@ func (s *AuditFlowServer) GetAuditFlowDetail(ctx context.Context, in *api.GetAud
 	}
 	detail, err := s.svc.Store.GetAuditFlow(ctx, in.GetTraceId())
 	if err != nil {
-		return nil, flowReadError(err)
+		return nil, flowReadError(ctx, err)
 	}
 	out := &api.GetAuditFlowDetailResponse{Summary: flowSummaryToProto(detail.Summary), Connections: make([]*api.AuditFlowConnection, 0, len(detail.Connections))}
 	for _, c := range detail.Connections {
@@ -133,7 +136,7 @@ func (s *AuditFlowServer) ListAuditFlowRecords(ctx context.Context, in *api.List
 	}
 	page, err := s.svc.Store.ListAuditFlowRecords(ctx, in.GetTraceId(), size, offset)
 	if err != nil {
-		return nil, flowReadError(err)
+		return nil, flowReadError(ctx, err)
 	}
 	out := &api.ListAuditFlowRecordsResponse{TotalSize: page.Total, Records: make([]*api.AuditRecord, 0, len(page.Records))}
 	for _, record := range page.Records {
@@ -160,7 +163,7 @@ func (s *AuditFlowServer) ListAuditFlowFilters(ctx context.Context, in *api.List
 	}
 	filters, err := s.svc.Store.AuditFlowFilters(ctx, q)
 	if err != nil {
-		return nil, flowReadError(err)
+		return nil, flowReadError(ctx, err)
 	}
 	return &api.ListAuditFlowFiltersResponse{
 		SourceAgents: flowOptionsToProto(filters.SourceAgents), DestinationAgents: flowOptionsToProto(filters.DestinationAgents),

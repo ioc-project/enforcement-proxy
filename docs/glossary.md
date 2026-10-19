@@ -54,7 +54,8 @@ Proxy-owned final evidence, appended asynchronously to the mediation-core. Deliv
 
 ## BFF
 
-Backend for frontend. The current mediation-core exposes read-only HTTP audit queries and internal gRPC append/read.
+Backend for frontend. The mediation-core exposes read-only HTTP audit queries, internal gRPC
+append/read and a [settings API](specs/audit-persistence-settings.md) for the active audit mode.
 
 ## BHAG
 

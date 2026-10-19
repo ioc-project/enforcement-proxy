@@ -12,6 +12,9 @@ import (
 // Metrics counts only rows that reached PostgreSQL. Journal drops are not
 // represented in this table and must be monitored at the writer.
 func (r *Repository) Metrics(ctx context.Context, start, end time.Time, bucket string) (req.Metrics, error) {
+	if err := r.ensure(ctx); err != nil {
+		return req.Metrics{}, err
+	}
 	if !start.Before(end) {
 		return req.Metrics{}, fmt.Errorf("metrics: start must precede end")
 	}

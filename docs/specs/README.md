@@ -8,7 +8,7 @@
 | [Enforcement contract](enforcement-contract.md) | Published CF request/response, metadata registry and proposed extensions                         |
 | [Enforcement rules](enforcement-rules.md)       | Apply, failure posture and transport lifecycle                                                   |
 | [Request log](request-log.md)                   | Audit fields, capture/privacy, availability and loss semantics                                   |
-| [Audit persistence and settings](audit-persistence-settings.md) | Proposed destination modes, backend configuration, administrative settings API and draft protobuf |
+| [Audit persistence and settings](audit-persistence-settings.md) | Destination modes, backend boot/runtime settings API and pending CFN delivery |
 | [SHADi sender verifier](shadi-verifier.md)      | Default sender-only adapter, mTLS identity binding, activity/send correlation and linked replies |
 | [SLIM mediation](slim-mediation.md)             | Current sender scope, identity, correlation and retired relay history                            |
 | [MCP mediation](mcp-mediation.md)               | Retired native relay profile; no current sender MCP enforcement                                  |
