@@ -17,6 +17,8 @@ class CIWorkflowTest(unittest.TestCase):
         self.assertIn("shadi-cargo-v1-", workflow)
         self.assertIn("wasm, shadi-rust, frontend", workflow)
         self.assertIn("SHADI_CACHE_MOUNTS ?=", makefile)
+        # The container runs as root: without this the cache cannot be read and is silently never saved.
+        self.assertIn('sudo chown -R "$(id -u):$(id -g)" "$RUNNER_TEMP/shadi-cargo"', workflow)
         self.assertIn("make frontend-generate", workflow)
         self.assertIn("python3 scripts/integration/shadi_verifier_e2e.py", makefile)
         self.assertIn("python3 scripts/integration/composed_envoy_e2e.py", makefile)

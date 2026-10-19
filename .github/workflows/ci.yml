@@ -172,6 +172,10 @@ jobs:
           cache="$RUNNER_TEMP/shadi-cargo"
           mkdir -p "$cache/registry" "$cache/checkouts" "$cache/target"
           make shadi-test SHADI_CACHE_MOUNTS="-v $cache/registry:/usr/local/cargo/registry -v $cache/checkouts:/usr/local/cargo/git -v $cache/target:/workspace/target"
+      # The container runs as root, so its files are not readable by the runner and actions/cache would fail to save them.
+      - name: Hand the cache back to the runner user
+        if: always()
+        run: sudo chown -R "$(id -u):$(id -g)" "$RUNNER_TEMP/shadi-cargo"
 
   container-images:
     name: Container image (${{ matrix.image.name }}, ${{ matrix.arch.name }})
