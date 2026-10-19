@@ -39,9 +39,14 @@ def main():
         ("fixture", "scripts/integration/Dockerfile.fixture"),
         ("mediation-core", "deployments/docker/Dockerfile.ioc-mediation-core"),
     ]:
+        if key == "host" and os.environ.get("SHADI_HOST_IMAGE_PREBUILT"):
+            # CI builds the host from this checkout in an earlier step, with a layer cache that survives between runs
+            # (the dependency layer is several minutes of Rust). It fails here if that step did not leave the image.
+            docker("image", "inspect", images[key])
+            continue
         # The host is Rust: a release build is slower than the 15 minute limit of each command, and this test does not
         # need optimized code. The published image is built in release mode by CI.
-        profile = ["--build-arg", "CARGO_PROFILE=dev"] if key == "host" else []
+        profile =["--build-arg", "CARGO_PROFILE=dev"] if key == "host" else []
         docker("build", "--secret", "id=github_token,env=GITHUB_TOKEN", *profile, "-f", str(ROOT / file), "-t", images[key], str(ROOT), capture=False)
     # Exercise the actual Linux root/nonroot cleanup boundary, including failed setup.
     docker("run", "--rm", "--user", "0:0", "--entrypoint", "python",

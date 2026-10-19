@@ -151,8 +151,31 @@ jobs:
         run: cargo +1.91.1 test --manifest-path wasm/Cargo.toml --locked
       - name: Build Proxy-Wasm artefact
         run: cargo +1.91.1 build --manifest-path wasm/Cargo.toml --locked --release --target wasm32-unknown-unknown
+
+  # The Rust workspace of the SHADi host and verifier crates. It was the slowest step of the wasm job (a full compile in
+  # a fresh container), so it runs on its own and keeps the Cargo registry and target directory between runs.
+  shadi-rust:
+    name: SHADi Rust workspace
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cargo and target cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/shadi-cargo
+          key: shadi-cargo-v1-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'deployments/docker/Dockerfile.shadi-tools') }}
+          restore-keys: |
+            shadi-cargo-v1-${{ runner.os }}-
       - name: Test pinned upstream SHADi sender workspace
-        run: make shadi-test
+        run: |
+          cache="$RUNNER_TEMP/shadi-cargo"
+          mkdir -p "$cache/registry" "$cache/checkouts" "$cache/target"
+          make shadi-test SHADI_CACHE_MOUNTS="-v $cache/registry:/usr/local/cargo/registry -v $cache/checkouts:/usr/local/cargo/git -v $cache/target:/workspace/target"
+      # The container runs as root, so its files are not readable by the runner and actions/cache would fail to save them.
+      - name: Hand the cache back to the runner user
+        if: always()
+        run: sudo chown -R "$(id -u):$(id -g)" "$RUNNER_TEMP/shadi-cargo"
 
   container-images:
     name: Container image (${{ matrix.image.name }}, ${{ matrix.arch.name }})
@@ -425,9 +448,27 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ steps.cfn-token.outputs.token }}
         run: make integration-images
+      # The SHADi host is Rust and its dependency layer is the slow part (about 7 minutes on a cold runner). Build it
+      # here, with the dev profile the test uses, so BuildKit can keep the layers between runs.
+      - name: Set up Docker Buildx
+        if: matrix.suite == 'shadi'
+        uses: docker/setup-buildx-action@v3
+      - name: Build the SHADi host image (layer cache)
+        if: matrix.suite == 'shadi'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deployments/docker/Dockerfile.ioc-shadi-host
+          build-args: CARGO_PROFILE=dev
+          load: true
+          push: false
+          tags: ioc-enforcement-shadi-host:dev
+          cache-from: type=gha,scope=shadi-host-dev
+          cache-to: type=gha,mode=max,scope=shadi-host-dev
       - name: Run required integration suites (skips fail)
         env:
           GITHUB_TOKEN: ${{ steps.cfn-token.outputs.token }}
+          SHADI_HOST_IMAGE_PREBUILT: ${{ matrix.suite == 'shadi' && '1' || '' }}
         run: make integration-${{ matrix.suite }}
       - name: Upload integration evidence
         if: always()
@@ -501,7 +542,7 @@ jobs:
   publish:
     name: Publish GHCR images and Helm chart
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [tooling, lint, test, proto, wasm, frontend, helm, platform-validation, docker-build, integration]
+    needs: [tooling, lint, test, proto, wasm, shadi-rust, frontend, helm, platform-validation, docker-build, integration]
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:
