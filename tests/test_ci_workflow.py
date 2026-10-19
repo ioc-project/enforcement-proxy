@@ -19,6 +19,10 @@ class CIWorkflowTest(unittest.TestCase):
         self.assertIn("SHADI_CACHE_MOUNTS ?=", makefile)
         # The container runs as root: without this the cache cannot be read and is silently never saved.
         self.assertIn('sudo chown -R "$(id -u):$(id -g)" "$RUNNER_TEMP/shadi-cargo"', workflow)
+        # The integration test reuses the SHADi host image that CI built with a layer cache that survives between runs.
+        self.assertIn("cache-from: type=gha,scope=shadi-host-dev", workflow)
+        self.assertIn("SHADI_HOST_IMAGE_PREBUILT: ${{ matrix.suite == 'shadi'", workflow)
+        self.assertIn("SHADI_HOST_IMAGE_PREBUILT", (root / "scripts/integration/shadi_verifier_e2e.py").read_text())
         self.assertIn("make frontend-generate", workflow)
         self.assertIn("python3 scripts/integration/shadi_verifier_e2e.py", makefile)
         self.assertIn("python3 scripts/integration/composed_envoy_e2e.py", makefile)
