@@ -15,10 +15,10 @@ services:
       - legacy-ce
 
   # Event exporter - OXP custom exporter (cisco-eti/ioc-scaling-oxp, event-exporter).
-  # The published image at a fixed tag; DEMO_EVENT_EXPORTER_IMAGE overrides it. The image is amd64 only.
+  # The published image (latest); DEMO_EVENT_EXPORTER_IMAGE overrides it. The image is amd64 only.
   # Port Mapping: none published (OTLP gRPC 4417 on the demo network)
   event-exporter:
-    image: ${DEMO_EVENT_EXPORTER_IMAGE:-ghcr.io/cisco-eti/oxp/container-images/event-exporter:0.0.0-49-gac8dfca}
+    image: ${DEMO_EVENT_EXPORTER_IMAGE:-ghcr.io/cisco-eti/oxp/container-images/event-exporter:latest}
     platform: linux/amd64
     container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-event-exporter
     # This version also stores the normalized events in ClickHouse and creates its table at startup, so it needs the
@@ -51,17 +51,14 @@ services:
 
   # Demo CE - overlay on the CF service ioc-scale-cf-policy-ce (policy-ce, cisco-eti/ioc-scale-cf-demo-ce). The CF
   # compose defines the image, ports, health check and the registration with CFN; demo.sh selects its profile
-  # (policy-ce), its tag (CF_POLICY_CE_TAG), its name, its policy file (POLICY_CE_CONFIG_FILE) and its evidence
-  # profile (POLICY_CE_EVIDENCE: topology reads A2A content from the session in OXP; events, from the Observe SDK's
-  # events). Here only what is specific to this demo: the MAS ID that the launcher writes to the state volume, the
-  # service whose events it accepts, and the prefix of the agent identities.
+  # (policy-ce), its tag (CF_POLICY_CE_TAG), its name and its policy file (POLICY_CE_CONFIG_FILE). Here only what is
+  # specific to this demo: the MAS ID that the launcher writes to the state volume and the service whose events it
+  # accepts.
   ioc-scale-cf-policy-ce:
     environment:
       CE_CONTEXT_WAIT: ${CE_CONTEXT_WAIT:-1s}
       CE_MAS_FILE: /demo-state/mas-id
       CE_EVENT_SERVICE: noa-trip-planner-mas
-      # Stripped from a destination (noa-schedule-agent) to get the Observe tool name in the topology profile.
-      CE_TOOL_PREFIX: noa-
     volumes:
       - demo-state:/demo-state:ro
 

@@ -3,12 +3,12 @@ set -Eeuo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cfn_deployment_root="${DEMO_CFN_DEPLOYMENT_ROOT:-$repo_root/../ioc-scale-cf-deployment}"
-# The NOA application is the image the oxp-sample-apps workflow publishes, at a fixed tag (Observe SDK 1.0.56, which
-# emits request content before the call). amd64 only. DEMO_MAS_IMAGE overrides it, for example with a local build.
-noa_mas_image="${DEMO_MAS_IMAGE:-ghcr.io/cisco-eti/oxp/container-images/noa-trip-planner-a2a:0.0.1-rc0-26-g38ddd40}"
-# The Cognition Engine is the CF service ioc-scale-cf-policy-ce (policy-ce, published by cisco-eti/ioc-scale-cf-demo-ce)
-# at a fixed tag; CF_POLICY_CE_TAG in the shell overrides it. It loads config/policy.json.
-noa_ce_tag="${CF_POLICY_CE_TAG:-2026-10-16-3d5f7f3}"
+# The NOA application is the image the oxp-sample-apps workflow publishes (latest). amd64 only. DEMO_MAS_IMAGE overrides
+# it, for example with a local build.
+noa_mas_image="${DEMO_MAS_IMAGE:-ghcr.io/cisco-eti/oxp/container-images/noa-trip-planner-a2a:latest}"
+# The Cognition Engine is the CF service ioc-scale-cf-policy-ce (policy-ce, published by cisco-eti/ioc-scale-cf-demo-ce),
+# latest unless CF_POLICY_CE_TAG in the shell says otherwise. It loads config/policy.json.
+noa_ce_tag="${CF_POLICY_CE_TAG:-latest}"
 
 usage() {
   echo "usage: make demo name=noa adapter=<shadi|envoy> infra=<docker|k8s> action=<action>"
@@ -67,11 +67,6 @@ compose() {
   local selected="${COMPOSE_ADAPTER:-$adapter}"
   local container_prefix=ioc-scale-demo-noa
   local config_root="$demo_root/config"
-  # The CE judges A2A messages, MCP tool calls and model requests from the events the Observe SDK emits before the
-  # call (evidence profile "events") with the Envoy adapter, whose application image carries SDK >= 1.0.56. The SHADi
-  # adapter has no such events and reads A2A content from the session in OXP ("topology"). DEMO_CE_EVIDENCE overrides it.
-  local default_evidence=events
-  if [ "$selected" = shadi ]; then default_evidence=topology; fi
   local project_root="$cfn_deployment_root"
   # The common NOA overlay (CE, realtime events, audit services), then the adapter overlay.
   local files=(-f "$cfn_deployment_root/docker-compose.yml" -f "$demo_compose_dir/compose.yaml")
@@ -89,7 +84,7 @@ compose() {
   # builds run for the demo platform; the CF value is only needed by the other commands.
   if [ "${1:-}" = build ]; then compose_environment+=("DOCKER_DEFAULT_PLATFORM=$demo_platform"); fi
   NOA_DEMO_ROOT="$demo_root" DEMO_MAS_IMAGE="$noa_mas_image" CF_POLICY_CE_TAG="$noa_ce_tag" POLICY_CE_NAME=noa-demo-ce \
-    POLICY_CE_CONFIG_FILE="${DEMO_POLICY_CONFIG:-$config_root/policy.json}" POLICY_CE_EVIDENCE="${DEMO_CE_EVIDENCE:-$default_evidence}" \
+    POLICY_CE_CONFIG_FILE="${DEMO_POLICY_CONFIG:-$config_root/policy.json}" \
     DEMO_STATE_VOLUME="$state_volume" DEMO_ADAPTER="$selected" DEMO_SCENARIO="$demo" DEMO_CONTAINER_PREFIX="$container_prefix" DEMO_PROXY_ROOT="$repo_root" DEMO_ROOT="$demo_root" DEMO_PLATFORM="$demo_platform" \
     env "${compose_environment[@]}" docker compose --env-file "$cfn_deployment_root/.env" --env-file "$demo_env_file" --project-directory "$project_root" \
       "${files[@]}" "$@"
@@ -402,12 +397,8 @@ for name in sorted(selected):
       NOA_ADAPTER="$adapter" python3 "$demo_root/verification/verify.py" || qualification_status=$?
       if [ "$adapter" = envoy ]; then
         NOA_ADAPTER=envoy python3 "$demo_root/verification/enforcement.py" || qualification_status=$?
-        # MCP and model-request BLOCKs are judged from the SDK's events, so they need the "events" profile.
-        if [ "${DEMO_CE_EVIDENCE:-events}" = events ]; then
-          python3 "$demo_root/verification/sdk_events.py" || qualification_status=$?
-        else
-          echo "SKIP: MCP and model-request BLOCKs (DEMO_CE_EVIDENCE=${DEMO_CE_EVIDENCE} is not the events profile)."
-        fi
+        # MCP and model-request BLOCKs are judged from the SDK's events.
+        python3 "$demo_root/verification/sdk_events.py" || qualification_status=$?
       fi
     fi
     exit "$qualification_status"

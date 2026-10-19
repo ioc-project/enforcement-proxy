@@ -27,7 +27,7 @@ class DemoComposeTest(unittest.TestCase):
         ce = services["ioc-scale-cf-policy-ce"]
         self.assertEqual(ce["environment"]["CE_MAS_FILE"], "/demo-state/mas-id")
         self.assertEqual(ce["environment"]["CE_EVENT_SERVICE"], "noa-trip-planner-mas")
-        self.assertEqual(ce["environment"]["CE_TOOL_PREFIX"], "noa-")
+        self.assertNotIn("CE_TOOL_PREFIX", ce["environment"])
         self.assertNotIn("CE_PROFILE", ce["environment"])
         state = next(v for v in ce["volumes"] if v["target"] == "/demo-state")
         self.assertTrue(state["read_only"])
@@ -106,7 +106,7 @@ class DemoComposeTest(unittest.TestCase):
             with self.subTest(adapter=adapter):
                 services = self.render_noa_profile(adapter)
                 exporter = services["event-exporter"]
-                self.assertEqual(exporter["image"], "ghcr.io/cisco-eti/oxp/container-images/event-exporter:0.0.0-49-gac8dfca")
+                self.assertEqual(exporter["image"], "ghcr.io/cisco-eti/oxp/container-images/event-exporter:latest")
                 self.assertEqual(exporter["platform"], "linux/amd64")
                 self.assertNotIn("pull_policy", exporter)
                 self.assertEqual(exporter["environment"]["CLICKHOUSE_HOST"], "clickhouse-server")
@@ -258,8 +258,8 @@ class DemoComposeTest(unittest.TestCase):
         env = dict(os.environ, DEMO_ROOT=str(root), DEMO_PROXY_ROOT=str(ROOT), DEMO_PLATFORM="linux/arm64",
                    DEMO_MAS_IMAGE=MAS_FIXTURE, DEMO_AUDIT_DB_PASSWORD="fixture", CFN_NAME="fixture", COMPOSE_PROFILES="policy-ce",
                    DEMO_CONTAINER_PREFIX="ioc-scale-demo-noa", DEMO_STATE_VOLUME="fixture-state", AI_GATEWAY_API_KEY="fixture",
-                   AI_GATEWAY_BASE_URL="https://gateway.example/v1", CF_POLICY_CE_TAG="2026-10-16-3d5f7f3",
-                   POLICY_CE_NAME="noa-demo-ce", POLICY_CE_EVIDENCE="events", POLICY_CE_CONFIG_FILE=str(root / "config/policy.json"))
+                   AI_GATEWAY_BASE_URL="https://gateway.example/v1", CF_POLICY_CE_TAG="latest",
+                   POLICY_CE_NAME="noa-demo-ce", POLICY_CE_CONFIG_FILE=str(root / "config/policy.json"))
         with tempfile.TemporaryDirectory() as project:
             # The CF compose reads a .env of its project directory; use the example, never the .env of whoever runs this.
             shutil.copy(compose, Path(project) / "docker-compose.yml")
@@ -271,9 +271,9 @@ class DemoComposeTest(unittest.TestCase):
         services = json.loads(result.stdout)["services"]
         self.assertNotIn("ioc-scale-cf-demo-ce", services)
         ce = services["ioc-scale-cf-policy-ce"]
-        self.assertTrue(ce["image"].endswith("/policy-ce:2026-10-16-3d5f7f3"))
+        self.assertTrue(ce["image"].endswith("/policy-ce:latest"))
         self.assertEqual(ce["environment"]["CE_NAME"], "noa-demo-ce")
-        self.assertEqual(ce["environment"]["CE_EVIDENCE"], "events")
+        self.assertNotIn("CE_EVIDENCE", ce["environment"])
         self.assertEqual(ce["environment"]["CE_MAS_FILE"], "/demo-state/mas-id")
         self.assertEqual(ce["environment"]["CE_POLICY_FILE"], "/etc/policy-ce/policy.json")
         mounts = {v["target"]: v for v in ce["volumes"]}

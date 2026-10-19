@@ -84,17 +84,15 @@ Builds need `GITHUB_TOKEN` with access to the private CF Go module. They build t
 mediation core, the Envoy sidecar and Wasm filter and the UIs. OXP, CFN, the MAS, the CE and
 the OXP event exporter are not built; Compose pulls them when missing:
 
-- the MAS is `ghcr.io/cisco-eti/oxp/container-images/noa-trip-planner-a2a` at the tag `demo.sh` pins
-  (`0.0.1-rc0-26-g38ddd40`, Observe SDK 1.0.56); `DEMO_MAS_IMAGE` overrides it, for example with an image you built
-  from `oxp-sample-apps` yourself;
-- the event exporter is `ghcr.io/cisco-eti/oxp/container-images/event-exporter` at `0.0.0-49-gac8dfca`;
+- the MAS is `ghcr.io/cisco-eti/oxp/container-images/noa-trip-planner-a2a` at `latest`; `DEMO_MAS_IMAGE` overrides it,
+  for example with an image you built from `oxp-sample-apps` yourself;
+- the event exporter is `ghcr.io/cisco-eti/oxp/container-images/event-exporter` at `latest`;
   `DEMO_EVENT_EXPORTER_IMAGE` overrides it;
 - the CE is the CF service `ioc-scale-cf-policy-ce` (policy-ce, `ghcr.io/cisco-eti/ioc-scale-cf-demo-ce/policy-ce`),
-  defined in the CF compose, which the launcher selects by its profile `policy-ce`. `demo.sh` pins its tag
-  (`CF_POLICY_CE_TAG`, now `2026-10-16-3d5f7f3`; export it to override), names it `noa-demo-ce`, and gives it
-  `config/policy.json` (`DEMO_POLICY_CONFIG` overrides the file) and the evidence profile (`DEMO_CE_EVIDENCE`). The
-  image is multi-architecture. This repository only adds its demo settings (the MAS ID file in the state volume, the
-  event service and the tool prefix) and no longer defines or builds a CE.
+  defined in the CF compose, which the launcher selects by its profile `policy-ce`. It runs at `latest` (export
+  `CF_POLICY_CE_TAG` to override), is named `noa-demo-ce`, and gets `config/policy.json` (`DEMO_POLICY_CONFIG`
+  overrides the file). The image is multi-architecture. This repository only adds its demo settings (the MAS ID file
+  in the state volume and the event service) and no longer defines or builds a CE.
 
 The MAS and the exporter are amd64 only, so they run emulated on Apple silicon. With the SHADi adapter the launcher builds a thin layer
 on the MAS image (`runtime/Dockerfile`, the `noa_demo` runtime). Stop competing demos before startup, because CF
@@ -166,16 +164,14 @@ first decision after the CE restarts can exceed the Envoy deadline and fail clos
 `403`), so send one request to warm it up before a demo.
 
 With the Envoy adapter the CE judges A2A messages, MCP tool-call arguments and model requests by their content, from
-the events the Observe SDK emits before each call, found by the exact span of the submit (evidence profile `events`
-of `config/policy.json`, see the [policy-ce README](https://github.com/cisco-eti/ioc-scale-cf-demo-ce/tree/main/policy-ce)). The SDK emits them from 1.0.56
+the events the Observe SDK emits before each call, found by the exact span of the submit (the `evidence` of each rule
+in `config/policy.json`, see the [policy-ce README](https://github.com/cisco-eti/ioc-scale-cf-demo-ce/tree/main/policy-ce)). The SDK emits them from 1.0.56
 ([agntcy/observe#140](https://github.com/agntcy/observe/pull/140), issue
-[#138](https://github.com/agntcy/observe/issues/138)), which is what the pinned MAS image carries. `verify` also runs
+[#138](https://github.com/agntcy/observe/issues/138)), which is what the NOA image carries. `verify` also runs
 `verification/sdk_events.py`: MCP tool calls and model requests, one allowed and the others blocked, each proven by the
-audit journal and by the refused request never reaching its destination. The SHADi adapter has no such events and
-reads A2A content from the session in OXP (profile `topology`). `DEMO_CE_EVIDENCE=topology` selects that profile with
-Envoy too, for example with an older application image (the events would not exist and every judged request would
-fail closed); to switch a running stack, recreate only the CE with `make demo name=noa adapter=envoy infra=docker
-action=register-ce`. The model's response is not judged either.
+audit journal and by the refused request never reaching its destination. With the SHADi adapter the sender declares
+the delegation tool span as the activity of each send (the `a2a_shadi_send` task span is its child), and the CE finds
+the pre-call event of that exact span. The model's response is not judged either.
 
 For hot-reload development, run `npm run dev` from `ui/` while the demo stack is running,
 then open http://127.0.0.1:5173. Vite proxies API requests through the UI gateway on `18090`.
@@ -239,6 +235,4 @@ data, because native telemetry and audit capture can retain request content.
 - `verification/`: the `verify` drivers and the OXP evidence helper.
 - `ui/`: demo interface.
 
-The CE is `policy-ce` ([README](https://github.com/cisco-eti/ioc-scale-cf-demo-ce/tree/main/policy-ce)): `POLICY_CE_EVIDENCE` (the CF service's variable; `DEMO_CE_EVIDENCE` in the launcher) selects the profile and `OXP_API_URL` is needed
-only by the `topology` profile (the `events` profile starts without OXP). A test (`tests/test_demo_policy.py`) runs the
-pinned image with `config/policy.json` in both profiles.
+The CE is `policy-ce` ([README](https://github.com/cisco-eti/ioc-scale-cf-demo-ce/tree/main/policy-ce)): each content rule of `config/policy.json` has one `evidence`, and `OXP_API_URL` (set by the CF compose) gives it the session history. A test (`tests/test_demo_policy.py`) runs the policy-ce image with `config/policy.json`.

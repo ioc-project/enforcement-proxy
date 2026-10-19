@@ -38,8 +38,7 @@ class DemoLauncherTest(unittest.TestCase):
             'if [ -n "$STATE_LOG" ]; then printf "%s\\n" "$DEMO_STATE_VOLUME" >> "$STATE_LOG"; fi\n'
             'if [ -n "$IMAGE_LOG" ]; then printf "%s\\n" "$DEMO_MAS_IMAGE" >> "$IMAGE_LOG"; fi\n'
             'if [ -n "$CE_TAG_LOG" ]; then printf "%s\\n" "$CF_POLICY_CE_TAG" >> "$CE_TAG_LOG"; fi\n'
-            'if [ -n "$CE_ENV_LOG" ]; then printf "%s|%s|%s|%s\\n" "$COMPOSE_PROFILES" "$POLICY_CE_NAME" "$POLICY_CE_CONFIG_FILE" "$POLICY_CE_EVIDENCE" >> "$CE_ENV_LOG"; fi\n'
-            'if [ -n "$EVIDENCE_LOG" ]; then printf "%s\\n" "$POLICY_CE_EVIDENCE" >> "$EVIDENCE_LOG"; fi\n'
+            'if [ -n "$CE_ENV_LOG" ]; then printf "%s|%s|%s\\n" "$COMPOSE_PROFILES" "$POLICY_CE_NAME" "$POLICY_CE_CONFIG_FILE" >> "$CE_ENV_LOG"; fi\n'
             'case "$*" in *"config --quiet"*) exit "${CONFIG_EXIT:-0}";; esac\n'
             'case "$*" in inspect*) printf "true\\n";; esac\n'
         )
@@ -115,14 +114,13 @@ class DemoLauncherTest(unittest.TestCase):
             self.assertFalse(any(call.endswith("build oxp-api") for call in calls))
             self.assertFalse(any(call.startswith("build --platform") for call in calls))
 
-    def test_event_exporter_is_the_published_image_at_a_fixed_tag_and_is_not_built(self):
+    def test_event_exporter_is_the_published_image_at_latest_and_is_not_built(self):
         result = self.run_demo("noa", "build", "envoy", "docker", GITHUB_TOKEN="fixture")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(any("event-exporter" in c or "ioc-scaling-oxp" in c for c in self.calls() if c.startswith("build") or " build " in c))
         compose = (ROOT / "demos/docker-compose/noa/compose/compose.yaml").read_text()
         image = re.search(r"event-exporter:\n\s+image: \$\{DEMO_EVENT_EXPORTER_IMAGE:-([^}]+)\}", compose).group(1)
-        self.assertEqual(image, "ghcr.io/cisco-eti/oxp/container-images/event-exporter:0.0.0-49-gac8dfca")
-        self.assertNotIn(":latest", image)
+        self.assertEqual(image, "ghcr.io/cisco-eti/oxp/container-images/event-exporter:latest")
 
     def test_noa_does_not_require_a_platform_setting(self):
         Path(self.env["DEMO_ENV_FILE"]).write_text("")
@@ -138,9 +136,9 @@ class DemoLauncherTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(set(log.read_text().splitlines()), {"x:linux/amd64"})
 
-    def test_the_application_is_the_published_image_at_a_fixed_tag_unless_overridden(self):
+    def test_the_application_is_the_published_image_at_latest_unless_overridden(self):
         for name, extra, check in (
-            ("default", {}, lambda image: self.assertRegex(image, r"^ghcr\.io/cisco-eti/oxp/container-images/noa-trip-planner-a2a:\d+\.\d+\.\d+-rc\d+-\d+-g[0-9a-f]+$")),
+            ("default", {}, lambda image: self.assertEqual(image, "ghcr.io/cisco-eti/oxp/container-images/noa-trip-planner-a2a:latest")),
             ("override", {"DEMO_MAS_IMAGE": "local/noa:dev"}, lambda image: self.assertEqual(image, "local/noa:dev")),
         ):
             with self.subTest(name):
@@ -152,10 +150,10 @@ class DemoLauncherTest(unittest.TestCase):
                 self.assertEqual(len(images), 1, images)
                 check(images.pop())
 
-    def test_the_ce_is_the_cf_policy_ce_at_a_fixed_tag_selected_by_its_profile(self):
+    def test_the_ce_is_the_cf_policy_ce_at_latest_selected_by_its_profile(self):
         for name, extra, check in (
-            ("default", {}, lambda tag: self.assertRegex(tag, r"^\d{4}-\d{2}-\d{2}-[0-9a-f]+$")),
-            ("override", {"CF_POLICY_CE_TAG": "latest"}, lambda tag: self.assertEqual(tag, "latest")),
+            ("default", {}, lambda tag: self.assertEqual(tag, "latest")),
+            ("override", {"CF_POLICY_CE_TAG": "2026-10-19-7b576ae"}, lambda tag: self.assertEqual(tag, "2026-10-19-7b576ae")),
         ):
             with self.subTest(name):
                 log = self.log.with_name("ce-tag.log")
@@ -177,27 +175,13 @@ class DemoLauncherTest(unittest.TestCase):
                 log.unlink(missing_ok=True)
                 result = self.run_demo("noa", "config", "envoy", "docker", CE_ENV_LOG=str(log), **extra)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(set(log.read_text().splitlines()), {f"policy-ce|noa-demo-ce|{policy}|events"})
+                self.assertEqual(set(log.read_text().splitlines()), {f"policy-ce|noa-demo-ce|{policy}"})
 
     def test_the_demo_does_not_need_a_checkout_of_the_sample_application(self):
         result = self.run_demo("noa", "doctor", "envoy", "docker")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(any("NOA_SAMPLE_SOURCE" in c for c in self.calls()))
         self.assertNotIn("upstream NOA checkout", result.stderr)
-
-    def test_the_events_evidence_profile_is_the_default_for_envoy_and_topology_for_shadi(self):
-        for name, adapter, extra, want in (
-            ("envoy default", "envoy", {}, "events"),
-            ("shadi has no such events", "shadi", {}, "topology"),
-            ("explicit choice wins for envoy", "envoy", {"DEMO_CE_EVIDENCE": "topology"}, "topology"),
-            ("explicit events for shadi", "shadi", {"DEMO_CE_EVIDENCE": "events"}, "events"),
-        ):
-            with self.subTest(name):
-                log = self.log.with_name("evidence.log")
-                log.unlink(missing_ok=True)
-                result = self.run_demo("noa", "config", adapter, "docker", EVIDENCE_LOG=str(log), **extra)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(set(log.read_text().splitlines()), {want})
 
     def test_retired_noa_names_fail_before_docker(self):
         for name in ("noa-trip-planner", "noa-a2a"):
