@@ -2,6 +2,7 @@ import unittest
 
 from opentelemetry.sdk.trace import TracerProvider
 
+from noa_demo.shadi import _activity_traceparent
 from noa_demo.shadi_evidence import Governance
 
 
@@ -49,3 +50,22 @@ class ReferenceTest(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ActivityTraceparentTest(unittest.TestCase):
+    """The send runs in a task span under the delegation tool span; the tool span is the activity."""
+
+    def test_the_activity_is_the_parent_tool_span_of_the_send_task_span(self):
+        tracer = TracerProvider().get_tracer("test")
+        with tracer.start_as_current_span("schedule_agent.tool") as tool:
+            with tracer.start_as_current_span("a2a_shadi_send.task") as task:
+                reference = _activity_traceparent()
+        tool_context, task_context = tool.get_span_context(), task.get_span_context()
+        self.assertNotEqual(tool_context.span_id, task_context.span_id)
+        self.assertTrue(reference.startswith(f"00-{tool_context.trace_id:032x}-{tool_context.span_id:016x}-"), reference)
+
+    def test_without_a_parent_span_there_is_no_override(self):
+        tracer = TracerProvider().get_tracer("test")
+        with tracer.start_as_current_span("root"):
+            self.assertEqual(_activity_traceparent(), "")
+        self.assertEqual(_activity_traceparent(), "")

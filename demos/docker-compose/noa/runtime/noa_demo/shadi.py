@@ -9,6 +9,7 @@ from fastapi.encoders import jsonable_encoder
 import httpx
 import uvicorn
 from ioa_observe.sdk.decorators import task
+from opentelemetry import trace
 from opentelemetry.context import attach, detach, get_value, set_value
 from opentelemetry.propagate import extract
 from google.protobuf.json_format import MessageToDict
@@ -59,6 +60,20 @@ async def dispatch(governance, socket, destination, body, parent=""):
         await writer.wait_closed()
 
 
+def _activity_traceparent():
+    """The traceparent of the Observe activity this send belongs to: the delegation tool call.
+
+    The send itself runs inside the a2a_shadi_send task span, which is a child of the tool span. Observe
+    publishes its pre-call event (tool.started, with the input) for the tool span, and the CE binds an
+    intercepted call to that event by exact trace and span, so the activity has to be the tool span and
+    not the task span. Empty when there is no parent, which leaves the active span as the reference."""
+    span = trace.get_current_span()
+    parent, own = getattr(span, "parent", None), span.get_span_context()
+    if parent is None or not parent.is_valid or parent.trace_id != own.trace_id:
+        return ""
+    return f"00-{parent.trace_id:032x}-{parent.span_id:016x}-{own.trace_flags:02x}"
+
+
 class ShadiMessenger:
     def __init__(self, governance, socket="/run/host/send.sock"):
         self.governance, self.socket = governance, socket
@@ -74,7 +89,7 @@ class ShadiMessenger:
             request.message.metadata.update({"observe": {"session.id": session_id}})
         body = json.dumps(MessageToDict(request)).encode()
         return await asyncio.wait_for(dispatch(self.governance, self.socket,
-            "noa-" + name.replace("_", "-"), body), timeout=180)
+            "noa-" + name.replace("_", "-"), body, _activity_traceparent()), timeout=180)
 
     async def close(self):
         pass
