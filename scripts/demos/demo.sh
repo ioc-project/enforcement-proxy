@@ -81,9 +81,8 @@ compose() {
   # so the CF value never reaches a demo image.
   local compose_environment=(COMPOSE_PROFILES=policy-ce)
   # Compose rejects a build whose DOCKER_DEFAULT_PLATFORM is outside the service's platform, so
-  # builds run for the demo platform (COMPOSE_BUILD_PLATFORM, for a service pinned to another one); the CF value is
-  # only needed by the other commands.
-  if [ "${1:-}" = build ]; then compose_environment+=("DOCKER_DEFAULT_PLATFORM=${COMPOSE_BUILD_PLATFORM:-$demo_platform}"); fi
+  # builds run for the demo platform; the CF value is only needed by the other commands.
+  if [ "${1:-}" = build ]; then compose_environment+=("DOCKER_DEFAULT_PLATFORM=$demo_platform"); fi
   NOA_DEMO_ROOT="$demo_root" DEMO_MAS_IMAGE="$noa_mas_image" CF_POLICY_CE_TAG="$noa_ce_tag" POLICY_CE_NAME=noa-demo-ce \
     POLICY_CE_CONFIG_FILE="${DEMO_POLICY_CONFIG:-$config_root/policy.json}" \
     DEMO_STATE_VOLUME="$state_volume" DEMO_ADAPTER="$selected" DEMO_SCENARIO="$demo" DEMO_CONTAINER_PREFIX="$container_prefix" DEMO_PROXY_ROOT="$repo_root" DEMO_ROOT="$demo_root" DEMO_PLATFORM="$demo_platform" \
@@ -152,10 +151,13 @@ build_shared_runtime() {
 }
 
 build_demo_runtime() {
-  # The NOA runtime is built on the published application image, which is amd64 only, and its services are pinned to
-  # linux/amd64; Compose rejects a build whose default platform is outside the service's, so it is built apart from the UI.
-  COMPOSE_BUILD_PLATFORM=linux/amd64 compose build noa
-  compose build demo-noa-ui
+  # Compose checks the platform of every service it can build against DOCKER_DEFAULT_PLATFORM, and no single value fits
+  # here: the SHADi runtime layers on the published application image, which is amd64 only, so its services are pinned
+  # to linux/amd64, while the UI follows DEMO_PLATFORM. Both are built with docker, as the services define them.
+  if [ "$adapter" = shadi ]; then
+    build_image --platform linux/amd64 --target shadi --build-arg "MAS_IMAGE=$noa_mas_image" -t ioc-noa-mas-shadi:dev "$demo_root/runtime"
+  fi
+  build_image --platform "$demo_platform" -t ioc-noa-demo-ui:dev "$demo_root/ui"
 }
 
 ensure_noa_otel_logs_schema() {

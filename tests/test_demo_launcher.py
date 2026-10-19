@@ -107,13 +107,15 @@ class DemoLauncherTest(unittest.TestCase):
             calls = self.calls()
             for tag in (*common, *tags):
                 self.assertTrue(any("-t " + tag + " " in call for call in calls), tag)
-            self.assertTrue(any(call.endswith("build noa") for call in calls))
-            self.assertTrue(any(call.endswith("build demo-noa-ui") for call in calls))
+            self.assertTrue(any(call.startswith("build --platform ") and call.endswith(" -t ioc-noa-demo-ui:dev " + str(ROOT / "demos/docker-compose/noa/ui")) for call in calls))
             self.assertFalse(any(":clean" in call for call in calls))
             # OXP and CFN come from the CF deployment's Compose, never from a local build.
             self.assertFalse(any("ioc-scale-cfn-svc" in call and call.startswith("build") for call in calls))
             self.assertFalse(any(call.endswith("build oxp-api") for call in calls))
-            self.assertFalse(any(call.startswith("build --platform") for call in calls))
+            # Only the UI is built for an explicit platform here (Compose cannot build services of different platforms together).
+            platform_builds = [call for call in calls if call.startswith("build --platform")]
+            self.assertEqual(len(platform_builds), 1, platform_builds)
+            self.assertTrue(platform_builds[0].endswith(" -t ioc-noa-demo-ui:dev " + str(ROOT / "demos/docker-compose/noa/ui")))
 
     def test_event_exporter_is_the_published_image_at_latest_and_is_not_built(self):
         result = self.run_demo("noa", "build", "envoy", "docker", GITHUB_TOKEN="fixture")
@@ -129,17 +131,18 @@ class DemoLauncherTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_the_noa_runtime_builds_for_amd64_and_the_ui_for_the_demo_platform(self):
-        # The NOA services are pinned to linux/amd64 (the application image is amd64 only) while the other demo images
-        # follow DEMO_PLATFORM; Compose rejects a build whose default platform is outside the service's.
-        log = self.log.with_name("build-platform.log")
-        log.unlink(missing_ok=True)
-        result = self.run_demo("noa", "build", "shadi", "docker", GITHUB_TOKEN="fixture", DEMO_PLATFORM="linux/arm64",
-                               PLATFORM_LOG=str(log))
+        # The SHADi runtime layers on the amd64-only application image and its services are pinned to linux/amd64, while
+        # the other demo images follow DEMO_PLATFORM; Compose cannot build both under one DOCKER_DEFAULT_PLATFORM.
+        result = self.run_demo("noa", "build", "shadi", "docker", GITHUB_TOKEN="fixture", DEMO_PLATFORM="linux/arm64")
         self.assertEqual(result.returncode, 0, result.stderr)
-        platforms = dict(zip(self.calls(), log.read_text().splitlines()))
-        by_target = {call.rsplit(" ", 1)[1]: platform for call, platform in platforms.items() if " build " in call or call.startswith("build")}
-        self.assertEqual(by_target["noa"], "x:linux/amd64")
-        self.assertEqual(by_target["demo-noa-ui"], "x:linux/arm64")
+        calls = self.calls()
+        runtime = [c for c in calls if c.endswith(" -t ioc-noa-mas-shadi:dev " + str(ROOT / "demos/docker-compose/noa/runtime"))]
+        self.assertEqual(len(runtime), 1, calls)
+        self.assertIn("--platform linux/amd64 --target shadi --build-arg MAS_IMAGE=", runtime[0])
+        ui = [c for c in calls if c.endswith(" -t ioc-noa-demo-ui:dev " + str(ROOT / "demos/docker-compose/noa/ui"))]
+        self.assertEqual(len(ui), 1, calls)
+        self.assertIn("--platform linux/arm64", ui[0])
+        self.assertFalse(any(c.startswith("build noa") or c.endswith("build noa") or c.endswith("build demo-noa-ui") for c in calls))
 
     def test_noa_leaves_the_cf_default_platform_to_compose(self):
         # The CF images take their platform from DOCKER_DEFAULT_PLATFORM in the CF .env;
