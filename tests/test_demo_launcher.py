@@ -107,7 +107,8 @@ class DemoLauncherTest(unittest.TestCase):
             calls = self.calls()
             for tag in (*common, *tags):
                 self.assertTrue(any("-t " + tag + " " in call for call in calls), tag)
-            self.assertTrue(any(call.endswith("build noa demo-noa-ui") for call in calls))
+            self.assertTrue(any(call.endswith("build noa") for call in calls))
+            self.assertTrue(any(call.endswith("build demo-noa-ui") for call in calls))
             self.assertFalse(any(":clean" in call for call in calls))
             # OXP and CFN come from the CF deployment's Compose, never from a local build.
             self.assertFalse(any("ioc-scale-cfn-svc" in call and call.startswith("build") for call in calls))
@@ -126,6 +127,19 @@ class DemoLauncherTest(unittest.TestCase):
         Path(self.env["DEMO_ENV_FILE"]).write_text("")
         result = self.run_demo("noa", "doctor", "envoy", "docker", DEMO_PLATFORM="")
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_the_noa_runtime_builds_for_amd64_and_the_ui_for_the_demo_platform(self):
+        # The NOA services are pinned to linux/amd64 (the application image is amd64 only) while the other demo images
+        # follow DEMO_PLATFORM; Compose rejects a build whose default platform is outside the service's.
+        log = self.log.with_name("build-platform.log")
+        log.unlink(missing_ok=True)
+        result = self.run_demo("noa", "build", "shadi", "docker", GITHUB_TOKEN="fixture", DEMO_PLATFORM="linux/arm64",
+                               PLATFORM_LOG=str(log))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        platforms = dict(zip(self.calls(), log.read_text().splitlines()))
+        by_target = {call.rsplit(" ", 1)[1]: platform for call, platform in platforms.items() if " build " in call or call.startswith("build")}
+        self.assertEqual(by_target["noa"], "x:linux/amd64")
+        self.assertEqual(by_target["demo-noa-ui"], "x:linux/arm64")
 
     def test_noa_leaves_the_cf_default_platform_to_compose(self):
         # The CF images take their platform from DOCKER_DEFAULT_PLATFORM in the CF .env;
