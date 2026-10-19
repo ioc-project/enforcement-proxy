@@ -20,6 +20,9 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- define "ep.serverSecret" -}}{{ default (printf "%s-journal-server" (include "ep.fullname" .)) .Values.journal.serverSecret }}{{- end -}}
 
 {{- define "ep.validateAdapter" -}}
+{{- if and (not .Values.postgres.enabled) (has .Values.mediationCore.auditPersistenceMode (list "AUDIT_PERSISTENCE_MODE_INTERNAL" "AUDIT_PERSISTENCE_MODE_INTERNAL_AND_CFN")) -}}
+{{- fail "internal audit persistence requires postgres.enabled=true" -}}
+{{- end -}}
 {{- if not (has .Values.adapter (list "envoy" "shadi")) -}}
 {{- fail "adapter must be envoy or shadi" -}}
 {{- end -}}

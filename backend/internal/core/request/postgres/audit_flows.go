@@ -111,6 +111,9 @@ func auditFlowSelection(q req.AuditFlowQuery) (string, []any) {
 }
 
 func (r *Repository) ListAuditFlows(ctx context.Context, q req.AuditFlowQuery) (req.AuditFlowPage, error) {
+	if err := r.ensure(ctx); err != nil {
+		return req.AuditFlowPage{}, err
+	}
 	sql, args := auditFlowSelection(q)
 	var page req.AuditFlowPage
 	if err := r.db.WithContext(ctx).Raw("SELECT count(*) FROM ("+sql+") AS matching_flows", args...).Scan(&page.Total).Error; err != nil {
@@ -134,6 +137,9 @@ func (r *Repository) ListAuditFlows(ctx context.Context, q req.AuditFlowQuery) (
 }
 
 func (r *Repository) GetAuditFlow(ctx context.Context, traceID string) (req.AuditFlowDetail, error) {
+	if err := r.ensure(ctx); err != nil {
+		return req.AuditFlowDetail{}, err
+	}
 	var rows []auditFlowRow
 	err := r.db.WithContext(ctx).Raw(auditFlowSummarySQL+" AND trace_id = ? GROUP BY trace_id", traceID).Scan(&rows).Error
 	if err != nil {
@@ -174,6 +180,9 @@ func (r *Repository) GetAuditFlow(ctx context.Context, traceID string) (req.Audi
 }
 
 func (r *Repository) AuditFlowFilters(ctx context.Context, q req.AuditFlowQuery) (req.AuditFlowFilters, error) {
+	if err := r.ensure(ctx); err != nil {
+		return req.AuditFlowFilters{}, err
+	}
 	sql, args := auditFlowSelection(q)
 	var filters req.AuditFlowFilters
 	err := r.db.WithContext(ctx).Raw(`WITH matching_flows AS (`+sql+`) SELECT count(*) AS flow_count,
@@ -213,6 +222,9 @@ func auditFlowPageSize(size int) int {
 }
 
 func (r *Repository) ListAuditFlowRecords(ctx context.Context, traceID string, size, offset int) (req.Page, error) {
+	if err := r.ensure(ctx); err != nil {
+		return req.Page{}, err
+	}
 	db := r.db.WithContext(ctx).Model(&AuditRecord{}).Where("trace_id = ?", traceID)
 	page := req.Page{Records: []req.Record{}}
 	if err := db.Count(&page.Total).Error; err != nil {

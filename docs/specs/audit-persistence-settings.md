@@ -1,9 +1,10 @@
 # Spec — Audit persistence and backend settings
 
-**State:** Proposed — 2026-10-19, supporting
+**State:** Implemented in backend and frontend source — 2026-10-19, supporting
 [ADR 0043](../decisions/0043-audit-persistence-destinations-and-backend-settings.md).
-The runtime currently always writes internally. This specification and the
-[draft proto](proto/ioc/proxy/v1/settings_service.proto) describe future backend work.
+The [settings proto](../../backend/api/spec/proto/ioc/proxy/v1/settings_service.proto) is the
+generation source. Boot configuration, runtime settings and internal writer selection are
+implemented; CFN audit-ingestion gRPC remains unimplemented.
 
 ## Scope and existing seams
 
@@ -22,7 +23,7 @@ of this setting or call the database/CFN ingestion directly.
 
 ## Mode enum
 
-Use the draft protobuf's `AuditPersistenceMode` directly in backend settings and validation:
+Use the protobuf's `AuditPersistenceMode` directly in backend settings and validation:
 
 | Mode | Value | Internal audit writes | CFN destination |
 |---|---|---|---|
@@ -71,7 +72,7 @@ processes is outside this feature; do not claim an update synchronizes replicas.
 
 ## Settings protobuf API
 
-The draft `ioc.proxy.v1.SettingsService` exposes only:
+The `ioc.proxy.v1.SettingsService` exposes only:
 
 | RPC | HTTP | Behavior |
 |---|---|---|
@@ -84,10 +85,45 @@ zero/unspecified and unknown values return `INVALID_ARGUMENT` (HTTP 400) without
 active value. Use protobuf JSON symbolic enum strings. A valid update takes effect atomically;
 concurrent valid updates use last-applied-wins semantics. Reads and updates must be race-safe.
 
-The later frontend uses this API to read and change the mode; no UI is implemented here.
-Protect settings mutations through the backend's administrative authorization boundary. Existing
-audit append permissions or wildcard audit-read CORS do not authorize settings updates. Missing
-or insufficient credentials use the normal `UNAUTHENTICATED`/`PERMISSION_DENIED` errors.
+The frontend [Settings page](../../frontend/src/pages/settings-page.tsx) groups the active mode
+under the Audit store tab and opens a sheet form to update it through the generated settings client. All four concrete
+modes remain selectable, with an explicit notice for pending CFN delivery. Save updates the
+display only after success; errors retain the selection for retry and cancel discards edits.
+The card distinguishes the active mode and each destination's behavior; the sheet previews the
+selected mode separately from the current value. Shared API states cover loading/error/retry;
+standard bottom-right toasts report refresh and save results.
+Loading/unavailable/unsupported responses never imply a default active mode. The page explains
+process-local runtime scope and restart behavior. Vite/Nginx forward `/api` on the UI origin to
+the mediation-core, preserving PATCH without additional backend CORS.
+There is no separate settings admin token or new authentication mechanism. The service uses the
+existing deployment/transport boundary; this feature adds no CORS handling. Future CFN gRPC work will use and extend the
+contract consumed by `backend/pkg/cfenforcement` once that service exists.
+
+For a local mediation-core on port 8082:
+
+```sh
+curl --fail-with-body http://127.0.0.1:8082/v1/settings
+curl --fail-with-body -X PATCH http://127.0.0.1:8082/v1/settings \
+  -H 'Content-Type: application/json' \
+  -d '{"auditPersistenceMode":"AUDIT_PERSISTENCE_MODE_NONE"}'
+```
+
+The update returns `settings.auditPersistenceMode` with the active value. No ENV_VAR is
+rewritten, and a restart restores the configured boot mode. The backend does not automatically
+load `.env` files: export the values or provide them through a container's environment.
+
+Environment examples and deployment controls:
+
+| Entry point | Boot configuration |
+|---|---|
+| [Backend sample](../../backend/.env.sample) | `AUDIT_PERSISTENCE_MODE`; DB settings can be omitted for `NONE`/`CFN` |
+| [Local runtime sample](../../deployments/compose/enforcement-proxy-runtime/integration.env.sample) | Same ENV_VAR, forwarded by the runtime Compose service |
+| [NOA demo sample](../../demos/docker-compose/noa/.env.example) | Same ENV_VAR, forwarded to the demo mediation-core |
+| [Helm values](../../deployments/helm/ioc-enforcement-proxy/values.yaml) | `mediationCore.auditPersistenceMode`; optionally `postgres.enabled=false` for `NONE`/`CFN` |
+
+Runtime settings apply to one process and do not edit Compose environment files or Helm values.
+The local Compose/NOA stacks remain PostgreSQL-backed integration fixtures; selecting a no-write
+mode there does not remove their PostgreSQL service or launcher database-password requirements.
 
 ## Applying the setting
 
@@ -109,16 +145,30 @@ for a service that does not exist.
 A mode update does not delete old records, replay skipped data, change a disposition or gate
 upstream execution. `NONE` and `CFN` disable new internal audit-record/injected-form writes,
 not record validation, volatile capture, journal transport or existing historical reads.
-A retry admitted later uses the then-active mode. PostgreSQL startup/migrations and existing
-read-service dependencies remain unchanged by this setting; database-free operation is not
-part of this feature.
+A retry admitted later uses the then-active mode. When booting in `NONE` or `CFN`, PostgreSQL configuration, connection and migrations are not
+required or attempted. Enabling `INTERNAL`/`INTERNAL_AND_CFN` initializes the database and runs
+migrations before applying the new mode. A configuration/connection/migration failure returns
+`UNAVAILABLE` (HTTP 503) and leaves the current mode unchanged. Internal-mode boot still requires
+a working database. Historical reads initialize the database on demand and return `UNAVAILABLE`
+if it cannot be opened; they do not prevent settings or suppression from working. An already
+initialized connection may remain available for historical reads after switching to a no-write mode.
+
+Helm supports `postgres.enabled=false` for `NONE`/`CFN`: the mediation-core has no database
+environment/Secret dependency or PostgreSQL wait container, and readiness uses `GET /v1/settings`.
+The existing Compose/NOA integration stacks still include PostgreSQL for their internal-storage
+fixtures; the standalone backend can run without it.
 
 ## CFN gRPC — implementation note
 
 Audit-ingestion gRPC on the CFN side and its concrete proxy client are **not implemented**.
-Keep a backend integration seam for that future client and preserve the four-mode enum.
-Exact remote RPC/schema, transport configuration and delivery/retry semantics will be defined
-when that service is implemented. Do not add speculative CFN protos, capability discovery,
+The proxy-side interface is `cfenforcement.AuditClient` in
+[backend/pkg/cfenforcement/audit.go](../../backend/pkg/cfenforcement/audit.go). Its pending
+implementation has a TODO for the CFN connection and only logs that the record was not sent;
+it opens no connection, logs no captured content and does not acknowledge remote persistence.
+Both CFN-selected modes call this seam; `NONE` does not. Preserve the four-mode enum.
+The future integration will use and extend the CFN-owned contract consumed through
+`backend/pkg/cfenforcement` when that service exists. Exact RPC/schema, transport configuration
+and delivery/retry semantics are pending that work. Do not add speculative CFN protos, capability discovery,
 selectable-mode filtering, startup gates or extra ENV_VARs for that pending work.
 
 Selecting `CFN` currently results in no audit storage; selecting `INTERNAL_AND_CFN` currently
@@ -127,11 +177,12 @@ storage in `CFN`, and do not treat the existing disposition RPC as audit ingesti
 
 ## Implementation and acceptance
 
-On implementation, move the draft proto into the backend spec tree, remove the draft copy and
-update its links. Generate Go/gRPC/gateway, OpenAPI and client types through existing repository
-tooling. Add the boot parser, concurrency-safe in-memory setting, settings handlers and central
-writer selection. Wire the boot ENV_VAR through deployment examples. No runtime code is added
-by this specification change.
+The proto lives in the backend spec tree, with no duplicate draft. Existing repository tooling
+generates Go/gRPC/gateway, OpenAPI and client types. The implementation lives in
+[settings](../../backend/internal/settings/), the
+[settings server](../../backend/internal/bff/grpc/settings.go) and
+[mediation-core startup](../../backend/cmd/ioc-mediation-core/main.go). Helm/Compose and the
+NOA demo expose the boot ENV_VAR; no settings migration or CFN transport configuration is added.
 
 Required checks for that implementation:
 
@@ -139,10 +190,13 @@ Required checks for that implementation:
 - Read the boot mode, update to each concrete mode and read the new value without restarting.
 - Restart after an update and verify that the environment determines the mode again.
 - Reject invalid/missing update values without mutation; verify concurrent reads/updates with
-  the Go race detector and appropriate authorization tests.
+  the Go race detector and HTTP validation tests.
 - Verify internal audit writes only in `INTERNAL` and `INTERNAL_AND_CFN`, covering Envoy and
   SHADi records. Check valid no-write acknowledgements for `CFN`/`NONE`, with no endless retries
   for the unimplemented CFN integration and no claim of remote persistence.
+- Verify `NONE`/`CFN` boot without `DB_HOST`, history returns 503 without DB, and failed internal
+  activation leaves the previous mode intact. Helm no-DB profiles must omit PostgreSQL resources,
+  Secret dependencies and wait containers.
 - Verify an in-progress append keeps its snapshot, later appends use the new value, historical
   records remain readable and enforcement behavior is unchanged.
 - Run protobuf format/lint/build/compatibility and generated-code checks, relevant backend

@@ -47,7 +47,7 @@ func (s *AuditServer) ListAuditRecords(ctx context.Context, in *api.ListAuditRec
 	}
 	page, err := s.svc.List(ctx, query)
 	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
+		return nil, storageError(ctx, err)
 	}
 	out := &api.AuditRecordPage{TotalSize: page.Total}
 	for _, r := range page.Records {
@@ -62,7 +62,7 @@ func (s *AuditServer) GetAuditRecord(ctx context.Context, in *api.GetAuditRecord
 	r, err := s.svc.Get(ctx, in.GetAuditRecordId())
 	if err != nil {
 		if !errors.Is(err, req.ErrNotFound) {
-			return nil, status.Error(codes.Internal, err.Error())
+			return nil, storageError(ctx, err)
 		}
 		return nil, status.Error(codes.NotFound, err.Error())
 	}
@@ -71,7 +71,7 @@ func (s *AuditServer) GetAuditRecord(ctx context.Context, in *api.GetAuditRecord
 func (s *AuditServer) ListAuditFilters(ctx context.Context, _ *api.ListAuditFiltersRequest) (*api.AuditFilters, error) {
 	f, err := s.svc.Filters(ctx)
 	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
+		return nil, storageError(ctx, err)
 	}
 	out := &api.AuditFilters{}
 	for _, v := range f.SourceAgents {
@@ -101,7 +101,7 @@ func (s *AuditServer) AppendAuditRecord(ctx context.Context, in *api.AppendAudit
 		if errors.Is(err, req.ErrAlreadyExists) {
 			return nil, status.Error(codes.AlreadyExists, err.Error())
 		}
-		return nil, status.Error(codes.Internal, err.Error())
+		return nil, storageError(ctx, err)
 	}
 	return &api.AppendAuditRecordResponse{AuditRecordId: record.ID}, nil
 }

@@ -22,12 +22,22 @@ flowchart LR
     T -->|only if allowed| U[Intended peer]
     M -.->|final evidence, asynchronous| J[ioc-mediation-core journal RPC]
     J --> P[PostgreSQL]
-    P --> B[Read-only HTTP BFF]
+    P --> B[HTTP audit queries]
 ```
 
 This is the enforcement/evidence flow. No current proxy component emits content or traces into
 CF ingestion. [Accepted ADR 0036](decisions/0036-cfn-enforcement-contract-v1.md)
 selects the activity trace/span reference, published by CFN on 2026-10-02 and consumed by the proxy.
+
+Audit destinations are configurable through [ADR 0043](decisions/0043-audit-persistence-destinations-and-backend-settings.md):
+`AUDIT_PERSISTENCE_MODE` initializes the mediation-core at boot (default internal), and
+`SettingsService` changes its process-local value at runtime. Only `INTERNAL` and
+`INTERNAL_AND_CFN` write to PostgreSQL. CFN audit-ingestion gRPC is pending; selecting
+`CFN` currently stores no audit data. `NONE`/`CFN` need no DB at boot; internal modes initialize
+PostgreSQL before activation. Historical reads initialize storage on demand or return unavailable.
+Existing audit/flow/metrics reads show internal history only.
+The frontend Settings page reads and updates the active mode through a sheet form. Its Vite/Nginx
+API proxy keeps browser requests on the UI origin; no additional backend CORS is required.
 
 ## Two outbound contracts
 
@@ -80,7 +90,7 @@ The Rust Proxy-Wasm traceparent extension remains unchanged.
 | `backend/internal/envoy`, `cmd/ioc-sidecar-core` | Implemented Go HTTP filter and Envoy ABI |
 | `backend/pkg/cfenforcement` | Published CF client and registered-key allow-list |
 | `backend/internal/runtimeconfig`, `internal/auditjournal`, `internal/auditcodec` | Shared configuration, bounded journal queue/RPC delivery and canonical protobuf mapping |
-| `backend/cmd/ioc-mediation-core` | Schema owner, gRPC append/read and read-only HTTP BFF |
+| `backend/cmd/ioc-mediation-core` | Schema owner, gRPC append/read, HTTP audit queries and runtime settings API |
 | `backend/internal/shadiverifier`, `cmd/ioc-shadi-verifier` | Private mTLS sender authorization and linked response ingestion, sharing the Go core/journal |
 | `crates/ioc-shadi-verifier`, `crates/ioc-shadi-host` | Pinned upstream verifier, direct SLIM hosts and optional sandboxed stdio workers. `ioc-shadi-host` also builds the host binary (`ingress` and `http-executor` roles), image `ioc-scaling-enforcement-proxy-shadi-host` |
 | Supervisor/operator/SDK/Cilium | Targets, not implemented adapters in main |
