@@ -8,12 +8,22 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
 	"strings"
+	"sync"
 )
 
-type Repository struct{ db *gorm.DB }
+type Repository struct {
+	db      *gorm.DB
+	mu      sync.Mutex
+	open    func(context.Context) (*gorm.DB, error)
+	opening chan struct{}
+	closed  bool
+}
 
 func NewRepository(db *gorm.DB) *Repository { return &Repository{db: db} }
 func (r *Repository) Create(ctx context.Context, record req.Record) error {
+	if err := r.ensure(ctx); err != nil {
+		return err
+	}
 	m := toModel(record)
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(&m).Error; err != nil {
@@ -34,6 +44,9 @@ func (r *Repository) Create(ctx context.Context, record req.Record) error {
 	return err
 }
 func (r *Repository) Get(ctx context.Context, id string) (req.Record, error) {
+	if err := r.ensure(ctx); err != nil {
+		return req.Record{}, err
+	}
 	var m AuditRecord
 	err := r.db.WithContext(ctx).First(&m, "id = ?", id).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -49,6 +62,9 @@ func (r *Repository) Get(ctx context.Context, id string) (req.Record, error) {
 	return fromModel(m, forms[m.ID]), nil
 }
 func (r *Repository) List(ctx context.Context, q req.Query) (req.Page, error) {
+	if err := r.ensure(ctx); err != nil {
+		return req.Page{}, err
+	}
 	db := r.db.WithContext(ctx).Model(&AuditRecord{})
 	if q.AuthorizationRecordID != "" {
 		db = db.Where("response_observation ->> 'authorization_record_id' = ?", q.AuthorizationRecordID)
@@ -129,6 +145,9 @@ func isUniqueViolation(err error) bool {
 	return errors.As(err, &pgErr) && pgErr.Code == "23505"
 }
 func (r *Repository) Filters(ctx context.Context) (req.Filters, error) {
+	if err := r.ensure(ctx); err != nil {
+		return req.Filters{}, err
+	}
 	sourceAgents, err := r.options(ctx, "source_agent_id")
 	if err != nil {
 		return req.Filters{}, err

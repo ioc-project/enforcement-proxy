@@ -7,8 +7,9 @@ import (
 )
 
 var (
-	ErrNotFound      = errors.New("audit record not found")
-	ErrAlreadyExists = errors.New("audit record already exists")
+	ErrNotFound           = errors.New("audit record not found")
+	ErrAlreadyExists      = errors.New("audit record already exists")
+	ErrStorageUnavailable = errors.New("internal audit database is unavailable")
 )
 
 type Writer interface {

@@ -120,7 +120,7 @@ test("flows use cards, direct BFF calls, whole-flow counts and list defaults", a
   await page.goto("/audit-flows");
   await expect(
     page.getByRole("navigation", { name: "Main navigation" }).getByRole("link"),
-  ).toHaveText(["Dashboard", "Audit flows", "Audit records"]);
+  ).toHaveText(["Dashboard", "Audit flows", "Audit records", "Settings"]);
   await expect(
     page.getByRole("heading", { name: "Audit Flows", exact: true }),
   ).toBeVisible();

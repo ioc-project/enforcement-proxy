@@ -22,6 +22,7 @@ spec:
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets: {{ toYaml . | nindent 8 }}
       {{- end }}
+      {{- if and .Values.postgres.enabled (has .Values.mediationCore.auditPersistenceMode (list "AUDIT_PERSISTENCE_MODE_INTERNAL" "AUDIT_PERSISTENCE_MODE_INTERNAL_AND_CFN")) }}
       initContainers:
         - name: wait-for-postgres
           image: {{ include "ep.image" .Values.images.postgres | quote }}
@@ -35,12 +36,14 @@ spec:
           resources:
             requests: {cpu: 5m, memory: 8Mi}
             limits: {cpu: 50m, memory: 32Mi}
+      {{- end }}
       containers:
         - name: mediation-core
           image: {{ include "ep.image" .Values.images.mediationCore | quote }}
           imagePullPolicy: {{ .Values.images.mediationCore.pullPolicy }}
           securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
           env:
+            {{- if .Values.postgres.enabled }}
             - {name: DB_HOST, value: {{ printf "%s-postgres" (include "ep.fullname" .) | quote }}}
             - {name: DB_PORT, value: "5432"}
             - {name: DB_USERNAME, value: postgres}
@@ -48,12 +51,14 @@ spec:
             - name: DB_PASSWORD
               valueFrom:
                 secretKeyRef: {name: {{ include "ep.dbSecret" . }}, key: password}
+            {{- end }}
             - {name: BFF_GRPC_TLS_CA_FILE, value: /run/journal/ca.crt}
             - {name: BFF_GRPC_TLS_CERT_FILE, value: /run/journal/tls.crt}
             - {name: BFF_GRPC_TLS_KEY_FILE, value: /run/journal/tls.key}
             - {name: BFF_GRPC_AUDIT_WRITER_IDENTITIES, value: {{ .Values.journal.writerIdentities | quote }}}
+            - {name: AUDIT_PERSISTENCE_MODE, value: {{ .Values.mediationCore.auditPersistenceMode | quote }}}
           readinessProbe:
-            httpGet: {path: "/v1/audit-records?page_size=1", port: 8082}
+            httpGet: {path: "/v1/settings", port: 8082}
           livenessProbe:
             tcpSocket: {port: 8081}
             initialDelaySeconds: 30

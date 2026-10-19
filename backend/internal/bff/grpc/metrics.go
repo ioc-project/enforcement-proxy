@@ -48,7 +48,7 @@ func (s *MetricsServer) GetMetrics(ctx context.Context, in *api.GetMetricsReques
 	start := end.Add(-duration)
 	metrics, err := s.svc.Get(ctx, start, end, bucket)
 	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
+		return nil, storageError(ctx, err)
 	}
 	out := &api.GetMetricsResponse{
 		Window: window, GeneratedAt: timestamppb.New(end), WindowStart: timestamppb.New(start),

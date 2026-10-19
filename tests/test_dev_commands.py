@@ -105,7 +105,8 @@ class DevCommandsTest(unittest.TestCase):
         self.assertIn("dockerfile: ../deployments/docker/Dockerfile.enforcement-proxy-frontend", compose)
         self.assertTrue((root / "deployments/docker/Dockerfile.enforcement-proxy-frontend").is_file())
         self.assertFalse((root / "frontend/Dockerfile").exists())
-        self.assertIn("PUBLIC_API_BASE_URL: http://127.0.0.1:${BFF_HTTP_PORT:-8082}", compose)
+        self.assertIn("PUBLIC_API_BASE_URL: /api", compose)
+        self.assertIn("API_UPSTREAM_URL: http://mediation-core:8082", compose)
         self.assertIn('"127.0.0.1:${FRONTEND_PORT:-5175}:80"', compose)
         self.assertIn("FRONTEND_PORT=5175", sample)
 

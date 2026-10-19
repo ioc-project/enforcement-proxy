@@ -61,7 +61,7 @@ are historical.
 | [0040 — MAS-Lab is the validation venue, and NOA is the design-partner use case](0040-mas-lab-is-the-validation-venue.md) | Accepted |
 | [0041 - SHADi sender verifier replaces the SLIM relay](0041-shadi-sender-verifier-replaces-slim-relay.md) | Accepted |
 | [0042 - Observe correlation IDs travel as registered `extra` keys](0042-observe-correlation-ids-travel-as-registered-extra-keys.md) | Accepted |
-| [0043 — Select audit persistence destinations through backend settings](0043-audit-persistence-destinations-and-backend-settings.md) | Proposed |
+| [0043 — Select audit persistence destinations through backend settings](0043-audit-persistence-destinations-and-backend-settings.md) | Accepted |
 
 ## Superseded
 

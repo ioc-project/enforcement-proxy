@@ -1,6 +1,10 @@
 package db
 
-import "testing"
+import (
+	"context"
+	"errors"
+	"testing"
+)
 
 func TestNewContextFromEnvRejectsLegacyDSNWithoutDBHost(t *testing.T) {
 	t.Setenv("DB_HOST", "")
@@ -8,5 +12,14 @@ func TestNewContextFromEnvRejectsLegacyDSNWithoutDBHost(t *testing.T) {
 
 	if _, err := NewContextFromEnv(); err == nil {
 		t.Fatal("expected DB_HOST to be required when only the legacy DSN is configured")
+	}
+}
+
+func TestConnectContextHonorsCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	database := NewContext("127.0.0.1", "1", "test", "test", "test", false)
+	if err := database.ConnectContext(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled connect: %v", err)
 	}
 }
