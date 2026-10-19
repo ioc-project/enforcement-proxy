@@ -12,6 +12,11 @@ class CIWorkflowTest(unittest.TestCase):
         workflow = (root / ".github/workflows/ci.yml").read_text()
         makefile = (root / "Makefile").read_text()
         self.assertIn("make shadi-test", workflow)
+        # The Rust workspace runs on its own, keeps its Cargo directories between runs and gates the publish.
+        self.assertIn("  shadi-rust:\n", workflow)
+        self.assertIn("shadi-cargo-v1-", workflow)
+        self.assertIn("wasm, shadi-rust, frontend", workflow)
+        self.assertIn("SHADI_CACHE_MOUNTS ?=", makefile)
         self.assertIn("make frontend-generate", workflow)
         self.assertIn("python3 scripts/integration/shadi_verifier_e2e.py", makefile)
         self.assertIn("python3 scripts/integration/composed_envoy_e2e.py", makefile)
@@ -103,7 +108,7 @@ class CIWorkflowTest(unittest.TestCase):
         self.assertEqual(gate["steps"][0]["env"]["RESULT"], "${{ needs.container-images.result }}")
         self.assertEqual(gate["steps"][0]["run"], 'test "$RESULT" = success')
         self.assertIn("if: github.event_name == 'push' && github.ref == 'refs/heads/main'", publish)
-        self.assertIn("needs: [tooling, lint, test, proto, wasm, frontend, helm, platform-validation, docker-build, integration]", publish)
+        self.assertIn("needs: [tooling, lint, test, proto, wasm, shadi-rust, frontend, helm, platform-validation, docker-build, integration]", publish)
         self.assertNotIn("if: always()", publish)
         release = publish.split("- name: Publish SHADi authorization image", 1)[1]
         self.assertIn("file: deployments/docker/Dockerfile.ioc-shadi-verifier", release)

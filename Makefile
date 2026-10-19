@@ -71,8 +71,11 @@ frontend-generate:
 shadi-tools:
 	docker build -f deployments/docker/Dockerfile.shadi-tools -t ioc-enforcement-shadi-tools:dev .
 
+# Cargo registry, checkouts and target directory: named volumes locally; CI passes host directories it caches.
+SHADI_CACHE_MOUNTS ?= -v ioc-agentverifier-cargo:/usr/local/cargo/registry -v ioc-agentverifier-git:/usr/local/cargo/git -v ioc-enforcement-shadi-rust-target:/workspace/target
+
 shadi-test: shadi-tools
-	docker run --rm -v "$(CURDIR):/workspace" -v ioc-agentverifier-cargo:/usr/local/cargo/registry -v ioc-agentverifier-git:/usr/local/cargo/git -v ioc-enforcement-shadi-rust-target:/workspace/target ioc-enforcement-shadi-tools:dev sh -c 'cargo fmt --all --check && cargo test --locked --workspace && cargo clippy --locked --workspace --all-targets -- -D warnings'
+	docker run --rm -v "$(CURDIR):/workspace" $(SHADI_CACHE_MOUNTS) ioc-enforcement-shadi-tools:dev sh -c 'cargo fmt --all --check && cargo test --locked --workspace && cargo clippy --locked --workspace --all-targets -- -D warnings'
 
 frontend-build:
 	cd frontend && yarn build

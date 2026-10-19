@@ -151,8 +151,27 @@ jobs:
         run: cargo +1.91.1 test --manifest-path wasm/Cargo.toml --locked
       - name: Build Proxy-Wasm artefact
         run: cargo +1.91.1 build --manifest-path wasm/Cargo.toml --locked --release --target wasm32-unknown-unknown
+
+  # The Rust workspace of the SHADi host and verifier crates. It was the slowest step of the wasm job (a full compile in
+  # a fresh container), so it runs on its own and keeps the Cargo registry and target directory between runs.
+  shadi-rust:
+    name: SHADi Rust workspace
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cargo and target cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/shadi-cargo
+          key: shadi-cargo-v1-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'deployments/docker/Dockerfile.shadi-tools') }}
+          restore-keys: |
+            shadi-cargo-v1-${{ runner.os }}-
       - name: Test pinned upstream SHADi sender workspace
-        run: make shadi-test
+        run: |
+          cache="$RUNNER_TEMP/shadi-cargo"
+          mkdir -p "$cache/registry" "$cache/checkouts" "$cache/target"
+          make shadi-test SHADI_CACHE_MOUNTS="-v $cache/registry:/usr/local/cargo/registry -v $cache/checkouts:/usr/local/cargo/git -v $cache/target:/workspace/target"
 
   container-images:
     name: Container image (${{ matrix.image.name }}, ${{ matrix.arch.name }})
@@ -501,7 +520,7 @@ jobs:
   publish:
     name: Publish GHCR images and Helm chart
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [tooling, lint, test, proto, wasm, frontend, helm, platform-validation, docker-build, integration]
+    needs: [tooling, lint, test, proto, wasm, shadi-rust, frontend, helm, platform-validation, docker-build, integration]
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:
