@@ -1,0 +1,149 @@
+# Spec — Audit persistence and backend settings
+
+**State:** Proposed — 2026-10-19, supporting
+[ADR 0043](../decisions/0043-audit-persistence-destinations-and-backend-settings.md).
+The runtime currently always writes internally. This specification and the
+[draft proto](proto/ioc/proxy/v1/settings_service.proto) describe future backend work.
+
+## Scope and existing seams
+
+Control where the proxy-owned audit records are stored, including Envoy final records and
+SHADi authorization/response observations. Keep enforcement calls, capture/redaction and
+historical record semantics unchanged.
+
+- [Runtime journal](../../backend/internal/auditjournal/audit_journal.go): bounded asynchronous
+  adapter delivery through `AppendAuditRecord`.
+- [Audit server](../../backend/internal/bff/grpc/audit.go): canonical record validation and writer.
+- [Mediation-core startup](../../backend/cmd/ioc-mediation-core/main.go): PostgreSQL ownership,
+  migrations and gRPC/HTTP service registration.
+
+The new setting belongs to `ioc-mediation-core`. Adapter processes do not read independent copies
+of this setting or call the database/CFN ingestion directly.
+
+## Mode enum
+
+Use the draft protobuf's `AuditPersistenceMode` directly in backend settings and validation:
+
+| Mode | Value | Internal audit writes | CFN destination |
+|---|---|---|---|
+| `AUDIT_PERSISTENCE_MODE_UNSPECIFIED` | 0 | Invalid explicit choice | Invalid explicit choice |
+| `AUDIT_PERSISTENCE_MODE_INTERNAL` | 1 | Enabled | Not selected |
+| `AUDIT_PERSISTENCE_MODE_CFN` | 2 | Disabled | Selected; not implemented |
+| `AUDIT_PERSISTENCE_MODE_INTERNAL_AND_CFN` | 3 | Enabled | Selected; not implemented |
+| `AUDIT_PERSISTENCE_MODE_NONE` | 4 | Disabled | Not selected |
+
+All four concrete modes are valid choices. Do not expose independent booleans or auxiliary
+configuration-source/CFN-state enums.
+
+## Boot configuration and runtime changes
+
+Read `AUDIT_PERSISTENCE_MODE` once at every backend boot:
+
+```sh
+AUDIT_PERSISTENCE_MODE=AUDIT_PERSISTENCE_MODE_INTERNAL
+# Other values:
+# AUDIT_PERSISTENCE_MODE_CFN
+# AUDIT_PERSISTENCE_MODE_INTERNAL_AND_CFN
+# AUDIT_PERSISTENCE_MODE_NONE
+```
+
+Trim whitespace. If the value is absent or empty, use `AUDIT_PERSISTENCE_MODE_INTERNAL`.
+Accept the four exact enum symbols. Unspecified, numeric, lowercase and unknown values fail
+startup configuration validation instead of silently selecting a different mode.
+
+Initialize a process-local, concurrency-safe active setting from that value. `UpdateSettings`
+replaces the active setting without changing the environment. The value is held in memory;
+it is not persisted in PostgreSQL or restored from a previous process. Every restart reads
+the environment again. No settings migration, durable override, reset RPC, baseline field,
+revision token or replica synchronization is required.
+
+Example with the environment set to `INTERNAL` (enum symbols shortened in the table):
+
+| Operation | Active mode | Environment value |
+|---|---|---|
+| Boot | `INTERNAL` | `INTERNAL` |
+| Update settings to `NONE` | `NONE` | `INTERNAL` |
+| Read settings | `NONE` | `INTERNAL` |
+| Restart | `INTERNAL` | `INTERNAL` |
+
+The API addresses the receiving mediation-core process. Coordinating settings across multiple
+processes is outside this feature; do not claim an update synchronizes replicas.
+
+## Settings protobuf API
+
+The draft `ioc.proxy.v1.SettingsService` exposes only:
+
+| RPC | HTTP | Behavior |
+|---|---|---|
+| `GetSettings` | `GET /v1/settings` | Return the active `audit_persistence_mode` |
+| `UpdateSettings` | `PATCH /v1/settings` | Replace the active mode and return the updated settings |
+
+`Settings` contains only `AuditPersistenceMode audit_persistence_mode`.
+`UpdateSettingsRequest.audit_persistence_mode` has explicit presence; omission, JSON `null`,
+zero/unspecified and unknown values return `INVALID_ARGUMENT` (HTTP 400) without changing the
+active value. Use protobuf JSON symbolic enum strings. A valid update takes effect atomically;
+concurrent valid updates use last-applied-wins semantics. Reads and updates must be race-safe.
+
+The later frontend uses this API to read and change the mode; no UI is implemented here.
+Protect settings mutations through the backend's administrative authorization boundary. Existing
+audit append permissions or wildcard audit-read CORS do not authorize settings updates. Missing
+or insufficient credentials use the normal `UNAUTHENTICATED`/`PERMISSION_DENIED` errors.
+
+## Applying the setting
+
+At each `AppendAuditRecord`, validate the record as today and snapshot the active mode once.
+Use that snapshot for the whole append. An update affects admissions starting after the update,
+while an already started append can complete under its previous mode. Adapters need no restart.
+
+- `INTERNAL`: use the existing idempotent PostgreSQL audit writer and its acknowledgement.
+- `CFN`: do not write internal audit tables; the CFN integration seam is pending, as noted below.
+- `INTERNAL_AND_CFN`: use the existing internal writer and select the pending CFN destination.
+- `NONE`: skip both audit destinations and acknowledge deliberate suppression, not persistence.
+
+While CFN delivery is unimplemented, a valid append under `CFN` performs no audit write and
+returns the existing append response without claiming remote delivery. Under `INTERNAL_AND_CFN`,
+the response retains the existing internal-write semantics. Keep the missing CFN implementation
+visible in backend logs when a CFN-selected mode is activated; do not turn it into retry loops
+for a service that does not exist.
+
+A mode update does not delete old records, replay skipped data, change a disposition or gate
+upstream execution. `NONE` and `CFN` disable new internal audit-record/injected-form writes,
+not record validation, volatile capture, journal transport or existing historical reads.
+A retry admitted later uses the then-active mode. PostgreSQL startup/migrations and existing
+read-service dependencies remain unchanged by this setting; database-free operation is not
+part of this feature.
+
+## CFN gRPC — implementation note
+
+Audit-ingestion gRPC on the CFN side and its concrete proxy client are **not implemented**.
+Keep a backend integration seam for that future client and preserve the four-mode enum.
+Exact remote RPC/schema, transport configuration and delivery/retry semantics will be defined
+when that service is implemented. Do not add speculative CFN protos, capability discovery,
+selectable-mode filtering, startup gates or extra ENV_VARs for that pending work.
+
+Selecting `CFN` currently results in no audit storage; selecting `INTERNAL_AND_CFN` currently
+stores only internally. Neither is evidence of CFN persistence. Do not silently enable internal
+storage in `CFN`, and do not treat the existing disposition RPC as audit ingestion.
+
+## Implementation and acceptance
+
+On implementation, move the draft proto into the backend spec tree, remove the draft copy and
+update its links. Generate Go/gRPC/gateway, OpenAPI and client types through existing repository
+tooling. Add the boot parser, concurrency-safe in-memory setting, settings handlers and central
+writer selection. Wire the boot ENV_VAR through deployment examples. No runtime code is added
+by this specification change.
+
+Required checks for that implementation:
+
+- Boot with absent, empty and every valid ENV_VAR; reject invalid/unspecified values.
+- Read the boot mode, update to each concrete mode and read the new value without restarting.
+- Restart after an update and verify that the environment determines the mode again.
+- Reject invalid/missing update values without mutation; verify concurrent reads/updates with
+  the Go race detector and appropriate authorization tests.
+- Verify internal audit writes only in `INTERNAL` and `INTERNAL_AND_CFN`, covering Envoy and
+  SHADi records. Check valid no-write acknowledgements for `CFN`/`NONE`, with no endless retries
+  for the unimplemented CFN integration and no claim of remote persistence.
+- Verify an in-progress append keeps its snapshot, later appends use the new value, historical
+  records remain readable and enforcement behavior is unchanged.
+- Run protobuf format/lint/build/compatibility and generated-code checks, relevant backend
+  tests/build and `make docs-beads-check`. CFN integration tests remain future work.

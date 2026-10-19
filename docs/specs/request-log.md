@@ -7,6 +7,11 @@ through a database driver. HTTP is read-only.
 The HTTP BFF returns `Access-Control-Allow-Origin: *` for browser-based explorer reads and
 answers `OPTIONS` preflight with `GET, OPTIONS`; it does not support browser credentials or writes.
 
+[Proposed ADR 0043](../decisions/0043-audit-persistence-destinations-and-backend-settings.md)
+and the [persistence/settings spec](audit-persistence-settings.md) define configurable internal,
+CFN, dual and disabled audit destinations. They are not implemented; the current behavior and
+requirements below remain the accepted baseline.
+
 The separate [metrics service](../../backend/api/spec/proto/ioc/proxy/v1/metrics_service.proto)
 exposes `GET /v1/metrics` from the same mediation core BFF. Its 24-hour and 7-day windows aggregate
 persisted records by applied outcome, returned disposition, upstream invocation and protocol, with
