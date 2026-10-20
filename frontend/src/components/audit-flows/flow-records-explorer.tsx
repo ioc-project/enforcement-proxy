@@ -25,7 +25,11 @@ import { cn } from "@/lib/utils";
 import { AuditRecordDetailPage } from "@/pages/audit-record-detail-page";
 import { useAuditFlowRecords } from "@/queries/audit-flows";
 import { auditRecordPath } from "@/router/paths";
-import { enumLabel } from "@/types/api/audit";
+import {
+  enumLabel,
+  hasAppliedOutcome,
+  observationLabel,
+} from "@/types/api/audit";
 import { outcomeCounters } from "@/components/audit-flows/flow-overview-card";
 
 export function FlowRecordsExplorer({
@@ -112,6 +116,15 @@ export function FlowRecordsExplorer({
                         destination={record.destinationAgentId}
                       />
                       <div className="flex flex-wrap items-center gap-2">
+                        {(record.authorization ||
+                          record.responseObservation) && (
+                          <Badge
+                            variant="outline"
+                            className="text-[11px] text-muted-foreground"
+                          >
+                            {observationLabel(record)}
+                          </Badge>
+                        )}
                         <Badge
                           variant="outline"
                           className={cn(
@@ -119,16 +132,25 @@ export function FlowRecordsExplorer({
                             outcome?.badge,
                           )}
                         >
-                          {outcome?.label ??
-                            enumLabel(record.appliedOutcome).toLowerCase()}
+                          {(record.authorization ||
+                            record.responseObservation) &&
+                          !hasAppliedOutcome(record)
+                            ? "Execution not observed"
+                            : (outcome?.label ??
+                              enumLabel(record.appliedOutcome).toLowerCase())}
                         </Badge>
-                        <Badge
-                          variant="outline"
-                          className="text-[11px] text-muted-foreground capitalize"
-                        >
-                          Upstream{" "}
-                          {enumLabel(record.upstreamInvocation).toLowerCase()}
-                        </Badge>
+                        {(!(
+                          record.authorization || record.responseObservation
+                        ) ||
+                          hasAppliedOutcome(record)) && (
+                          <Badge
+                            variant="outline"
+                            className="text-[11px] text-muted-foreground capitalize"
+                          >
+                            Upstream{" "}
+                            {enumLabel(record.upstreamInvocation).toLowerCase()}
+                          </Badge>
+                        )}
                         <ChevronRight
                           className="h-3.5 w-3.5 text-muted-foreground"
                           aria-hidden="true"

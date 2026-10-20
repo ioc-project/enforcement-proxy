@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-10-20T13:28:05Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-10-20T13:40:58Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Ready Work
@@ -46,7 +46,6 @@ This is local exported work state, not live remote state or runtime verification
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
 | `19rk` | PR 333: repair GHA workspace, hermetic fixtures, UI races and runner isolation | in_progress | P1 | Rafael Silva (rafaelsi) | — |
-| `7rdi` | Launch an isolated NOA SHADi Compose demo from main | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `9xf.2.1` | Qualify Istio Go/Wasm and identity before Kubernetes infrastructure implementation | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `9xf.2.3` | Implement Istio MAS adoption operator and Helm package | in_progress | P1 | rafaelsi | — |
 | `goak` | NOA Envoy: govern all A2A, MCP and LLM requests | in_progress | P1 | Rafael Silva (rafaelsi) | — |
@@ -56,7 +55,6 @@ This is local exported work state, not live remote state or runtime verification
 | `q8vq` | Align Kubernetes NOA setup with Compose across lifecycle and traffic | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `s36` | Envoy/Kubernetes black-box activity publication | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `tzm9` | NOA PoC phases 1 and 2 with Fake CE only | in_progress | P1 | Rafael Silva (rafaelsi) | — |
-| `w694` | Report applied SHADi outcomes and fix isolated NOA delegation failures | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `hy1` | Consolidate NOA into one A2A MAS demo with SHADi and Envoy flavours | in_progress | P2 | Rafael Silva (rafaelsi) | — |
 
 ## Blocked Work

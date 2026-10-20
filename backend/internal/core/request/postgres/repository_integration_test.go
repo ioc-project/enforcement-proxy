@@ -350,4 +350,30 @@ func testAppliedSenderMetrics(t *testing.T, repo *Repository) {
 	if counts["allowed"] != 1 || counts["unspecified"] != 1 {
 		t.Fatalf("duplicate or legacy report changed outcome: %+v", after)
 	}
+	// Retain every immutable row, but count each correlated decision once.
+	flow, err := repo.GetAuditFlow(ctx, auth.TraceID)
+	if err != nil || flow.Summary.RecordCount != 8 || flow.Summary.Outcomes.Allowed != 1 || flow.Summary.Outcomes.Unspecified != 1 || flow.Summary.Outcomes.Blocked != 0 {
+		t.Fatalf("flow counted raw evidence as decisions: %+v %v", flow, err)
+	}
+	var completed, unknown int64
+	for _, c := range flow.Connections {
+		completed += c.UpstreamCompleted
+		unknown += c.UpstreamUnspecified
+	}
+	if completed != 1 || unknown != 1 {
+		t.Fatalf("flow upstream counted twice: completed=%d unknown=%d", completed, unknown)
+	}
+	filtered, err := repo.ListAuditFlows(ctx, req.AuditFlowQuery{Search: auth.TraceID, Outcome: req.OutcomeBlocked})
+	if err != nil || filtered.Total != 0 {
+		t.Fatalf("mismatched confirmation selected blocked flow: %+v %v", filtered, err)
+	}
+	facets, err := repo.AuditFlowFilters(ctx, req.AuditFlowQuery{Search: auth.TraceID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, option := range facets.Outcomes {
+		if option.Value == "blocked" {
+			t.Fatalf("mismatched confirmation leaked into facets: %+v", facets)
+		}
+	}
 }

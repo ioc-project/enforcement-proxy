@@ -16,7 +16,6 @@ ready. Existing configurations default to lazy connection. NOA derives these ent
 from its allowed outgoing routes and starts receiver hosts first. Cold TLS and
 subscription setup therefore occur before the application's unchanged 2s decision
 budget. Startup connection failure prevents readiness; no business message is retried.
-See [ADR 0045](../decisions/0045-shadi-persistent-sender-transport.md).
 
 The verifier runs synchronously before outgoing A2A transport invocation. The
 destination host uses public A2A executor APIs and verifies the destination DID,
@@ -37,7 +36,7 @@ native `tool.started` ID as the registered CF extra `ioc.observe.precall_event_i
 The demo instruments its custom transport through the SDK runtime event API before
 starting the decision budget and references that event's current task span. Reusable
 enforcement forwards the bounded ID; it does not publish content. Missing fields
-retain the legacy behavior. See [ADR 0046](../decisions/0046-shadi-sdk-precall-reference.md).
+retain the legacy behavior.
 
 The JSON request is references only. New hosts set `application_evidence=true`
 to receive `returned_disposition` and `degradation_reason` in the verdict, retaining
@@ -108,7 +107,6 @@ blocked means no transport invocation, and failed/unsupported authorization mean
 no invocation with an explicit failure classification. A transport error after an
 allow stays allowed/attempted, as in Envoy. These are host assertions, not proof of
 successful remote business execution. Older reply-only payloads remain unspecified.
-See [ADR 0044](../decisions/0044-shadi-host-application-evidence.md).
 
 Only the trusted host reports application/reply evidence. The endpoint applies the existing capture
 policy and appends a typed record to the existing asynchronous journal. HTTP 202

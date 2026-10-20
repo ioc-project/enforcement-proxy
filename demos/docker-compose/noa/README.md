@@ -244,4 +244,4 @@ host to send. The host forwards only its ID and trace/span references to CF. Thi
 requires a policy-ce version supporting `ioc.observe.precall_event_id` and OXP
 realtime event reads; a legacy CE can still use its existing fallback. Local acceptance
 must identify the CE image being tested, especially when using a newer candidate
-than the published `latest`. See [ADR 0046](../../../docs/decisions/0046-shadi-sdk-precall-reference.md).
+than the published `latest`.

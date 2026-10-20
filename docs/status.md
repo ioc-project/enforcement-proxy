@@ -2,12 +2,12 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-10-20T13:28:05Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-10-20T13:40:58Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Summary
 
-83 active, 17 blocked, 10 deferred and 229 closed records.
+81 active, 17 blocked, 10 deferred and 231 closed records.
 
 Accepted ADR 0035 sets December 15 delivery to AgentBridge and Kubernetes/Envoy via explicit manifests; supervisor remains deferred. Accepted ADR 0037 returns automatic injection to planned work after the explicit path and keeps it outside the December gate. Implementation and validation evidence live in [architecture](architecture.md#progress-against-architecture). See [team assignments](team-assignments.md#agentbridge-collaboration-with-the-core-team) for AgentBridge delivery, shared-core/security and contract/audit responsibilities.
 
@@ -16,7 +16,6 @@ Accepted ADR 0035 sets December 15 delivery to AgentBridge and Kubernetes/Envoy 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
 | `19rk` | PR 333: repair GHA workspace, hermetic fixtures, UI races and runner isolation | in_progress | P1 | Rafael Silva (rafaelsi) | — |
-| `7rdi` | Launch an isolated NOA SHADi Compose demo from main | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `9xf.2.1` | Qualify Istio Go/Wasm and identity before Kubernetes infrastructure implementation | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `9xf.2.3` | Implement Istio MAS adoption operator and Helm package | in_progress | P1 | rafaelsi | — |
 | `goak` | NOA Envoy: govern all A2A, MCP and LLM requests | in_progress | P1 | Rafael Silva (rafaelsi) | — |
@@ -26,7 +25,6 @@ Accepted ADR 0035 sets December 15 delivery to AgentBridge and Kubernetes/Envoy 
 | `q8vq` | Align Kubernetes NOA setup with Compose across lifecycle and traffic | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `s36` | Envoy/Kubernetes black-box activity publication | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `tzm9` | NOA PoC phases 1 and 2 with Fake CE only | in_progress | P1 | Rafael Silva (rafaelsi) | — |
-| `w694` | Report applied SHADi outcomes and fix isolated NOA delegation failures | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `hy1` | Consolidate NOA into one A2A MAS demo with SHADi and Envoy flavours | in_progress | P2 | Rafael Silva (rafaelsi) | — |
 
 ## Ready P1 Work
@@ -46,13 +44,13 @@ Accepted ADR 0035 sets December 15 delivery to AgentBridge and Kubernetes/Envoy 
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
+| `7rdi` | Launch an isolated NOA SHADi Compose demo from main | closed | P1 | Rafael Silva (rafaelsi) | — |
+| `w694` | Report applied SHADi outcomes and fix isolated NOA delegation failures | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `q8vq.2` | Resolve PR 347 conflicts and merge current main | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `q8vq.1` | Align NOA image selectors with CF deployment demo overlays | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `vgd0` | NOA Kubernetes SHADi Compose parity | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `erid` | Qualify native NOA demo on Minikube | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `d1uk` | Organize NOA Kubernetes documentation and rename operator command | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `993t` | Align Kubernetes branch with main and replace retired Financial demo with NOA | closed | P2 | Rafael Silva (rafaelsi) | — |
-| `xxf7` | Publish audit persistence implementation PR | closed | P2 | Rafael Silva (rafaelsi) | — |
-| `e0pu` | Clarify audit storage Settings card and sheet | closed | P2 | Rafael Silva (rafaelsi) | — |
 
 See [actions](actions.md), [issues](issues.md), [discussions](discussions.md) and [decision log](decision-log.md).

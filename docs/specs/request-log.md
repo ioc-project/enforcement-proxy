@@ -153,6 +153,15 @@ protobuf names (for example `selection.outcome=APPLIED_OUTCOME_BLOCKED`); explic
 `selection.unspecified_disposition_only=true` and `selection.unspecified_outcome_only=true`
 select unspecified values. A true selector combined with a nonzero corresponding enum is invalid.
 
+Flow outcome and upstream counters use the same fully correlated sender confirmation as
+metrics. A SHADi authorization counts as one decision; linked observations do not add
+decisions. Duplicate, legacy or mismatched confirmations cannot change an outcome.
+Outcome/disposition selectors and facets use those logical decisions. Record counts,
+chronology, identifiers and raw record pages still include every immutable evidence row,
+so a flow may contain eight audit records for four decisions. The record explorer labels
+sender authorizations separately and shows `Execution not observed` on rows without
+application evidence; only confirmed host observations claim an applied outcome.
+
 The `/audit-flows` and `/audit-flows/:traceId` UI routes reuse the IoC Proxy card-list,
 filter sheet, underline tabs, record explorer and React Flow/ELK graph layout. Record selection
 opens the existing audit inspector in an 80vw sheet; full details remain available. List filters and
@@ -206,8 +215,7 @@ A response observation records the sender's terminal response or error. It links
 to `authorization_record_id` and repeats the evaluation/message and activity/send
 identities. It includes start/completion timestamps, latency, a dedicated optional
 `response_form`, and a bounded error classification. It never declares a second
-CF decision or a receiver gate. Under [ADR 0044](../decisions/0044-shadi-host-application-evidence.md),
-new hosts repeat the received disposition and report its application in the existing
+CF decision or a receiver gate. new hosts repeat the received disposition and report its application in the existing
 `applied_outcome`/`upstream_invocation` fields: allowed with attempted/completed
 transport, blocked with no invocation, or degraded/unsupported with no invocation.
 An allowed transport error remains allowed/attempted, matching Envoy semantics; a

@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-10-20T13:28:05Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-10-20T13:40:58Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Records
@@ -52,9 +52,6 @@ This is local exported work state, not live remote state or runtime verification
 | [0041 - SHADi sender verifier replaces the SLIM relay](decisions/0041-shadi-sender-verifier-replaces-slim-relay.md) | Accepted |
 | [0042 - Observe correlation IDs travel as registered `extra` keys](decisions/0042-observe-correlation-ids-travel-as-registered-extra-keys.md) | Accepted |
 | [0043 — Select audit persistence destinations through backend settings](decisions/0043-audit-persistence-destinations-and-backend-settings.md) | Accepted |
-| [0044 - SHADi host application evidence](decisions/0044-shadi-host-application-evidence.md) | Accepted |
-| [0045 - Persistent SHADi sender transport](decisions/0045-shadi-persistent-sender-transport.md) | Accepted |
-| [0046 - SHADi SDK pre-call reference](decisions/0046-shadi-sdk-precall-reference.md) | Accepted |
 
 ## Pending Work
 
