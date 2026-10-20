@@ -45,6 +45,18 @@ echo updated
         self.assertEqual(count, 3)
         self.assertEqual(args.splitlines(), ["issue", "edit", "226", "--add-label", "beads:managed", "--remove-label", "beads:retired"])
 
+    def test_recovers_from_the_gateway_error_format_gh_prints_for_rest_updates(self):
+        message = ("failed to update https://github.com/cisco-eti/ioc-scaling-enforcement-proxy/issues/225: "
+                   "non-200 OK status code: 502 Bad Gateway body: \"<html><title>502 Bad Gateway</title></html>\"")
+        result, count, _ = self.run_edit(1, message)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(count, 2)
+
+    def test_client_error_in_that_format_fails_immediately(self):
+        result, count, _ = self.run_edit(10, "failed to update https://github.com/o/r/issues/225: non-200 OK status code: 403 Forbidden body: \"\"")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(count, 1)
+
     def test_persistent_server_failure_is_not_hidden(self):
         result, count, _ = self.run_edit(10, "HTTP 503: Service Unavailable")
         self.assertEqual(result.returncode, 1, result.stderr)

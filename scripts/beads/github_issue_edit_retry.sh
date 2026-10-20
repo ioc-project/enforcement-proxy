@@ -2,6 +2,9 @@
 
 # Label edits are idempotent. Do not use this retry loop for issue/comment
 # creation: a timed-out write may already have succeeded on GitHub.
+#
+# gh reports a transient server error in two shapes: "HTTP 504: ..." (GraphQL)
+# and "non-200 OK status code: 502 Bad Gateway ..." (REST update). Both retry.
 github_issue_edit_with_retry() (
   local attempt status errors
   errors=$(mktemp)
@@ -14,7 +17,7 @@ github_issue_edit_with_retry() (
       status=$?
     fi
     cat "$errors" >&2
-    if [ "$attempt" -eq 4 ] || ! grep -Eq 'HTTP 5[0-9]{2}:' "$errors"; then
+    if [ "$attempt" -eq 4 ] || ! grep -Eq 'HTTP 5[0-9]{2}:|non-200 OK status code: 5[0-9]{2}' "$errors"; then
       return "$status"
     fi
     echo "GitHub label edit failed temporarily; retrying (attempt $((attempt + 1))/4)." >&2
