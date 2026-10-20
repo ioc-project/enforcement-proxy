@@ -89,7 +89,14 @@ func mcpActivity(body []byte, truncated bool, httpTrace, httpSpan string) (obser
 			return observeActivity{}, fmt.Errorf("invalid MCP session ID")
 		}
 	}
-	return observeActivity{TraceID: trace, SpanID: strings.Split(carrier, "-")[2], MessageID: messageID, ForkID: forkID, SessionID: sessionID}, nil
+	// The SDK writes the event ID flat into _meta under the dotted key, like the session ID.
+	var eventID string
+	if raw, present := meta["event.id"]; present && !bytes.Equal(raw, []byte("null")) {
+		if json.Unmarshal(raw, &eventID) != nil || (eventID != "" && !cf.ValidCorrelationID(eventID)) {
+			return observeActivity{}, fmt.Errorf("invalid MCP event ID")
+		}
+	}
+	return observeActivity{TraceID: trace, SpanID: strings.Split(carrier, "-")[2], MessageID: messageID, ForkID: forkID, SessionID: sessionID, EventID: eventID}, nil
 }
 
 // mcpMessageID reads the JSON-RPC id, which is a string or a number. Absent and

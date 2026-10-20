@@ -6,6 +6,7 @@ approval is required; CEs must ignore keys they do not recognize (0031).
 Depends on [0011](0011-enforcement-submit-is-reference-only-blocking-and-proto-first.md): the
 values are provenance, never content.
 **Amended:** 2026-10-14, same day, by Rafael Silva: adds `ioc.observe.session_id`.
+**Amended:** 2026-10-20, by Rafael Silva: adds `ioc.observe.event_id` (see the section at the end).
 
 ## Context
 
@@ -60,3 +61,36 @@ Rules:
   (`cisco-eti/ioc-scaling-oxp#38`) can filter events by trace and span, a CE can read the session
   from OXP itself, which does not depend on a value the sender chose. Revisit the key then.
 - `slim.message.*` remains uncovered; the SLIM relay is retired (0041).
+
+## Amendment 2026-10-20: `ioc.observe.event_id`
+
+OXP now serves a pull interface for realtime events (`GET /api/v1/realtime/events/{event_id}`,
+`/spans/{span_id}/events`, `/sessions/{session_id}/events`). A span can hold several events, so the
+OXP owners ask for the event ID rather than the span as the key a CE reads. The Observe SDK already
+writes its `event.id` into the carrier, flat and dotted like the session ID, and the proxy ignored it.
+
+Allocate one more key, valid on every transport:
+
+| Key | Source on the wire | Value grammar |
+|---|---|---|
+| `ioc.observe.event_id` | A2A `metadata.observe["event.id"]` (REST or legacy JSON-RPC shape); MCP `params._meta["event.id"]` (flat, dotted key) | same as the other `ioc.observe.*` keys |
+
+The rules above apply unchanged: optional, absent, `null` and empty omit the key, a malformed value
+rejects the request, two A2A carriers must agree, LLM routes have no carrier and produce nothing, the
+value is sender-asserted and never replaces trace and span.
+
+What the value names: the carrier `event.id` is the ID of the `a2a.message.sent` / `mcp.message.sent`
+event of the send (Observe SDK 1.0.56 and 1.0.57). The pre-call `tool.started` event that holds the
+input is its child: its `event.parent.id` (`correlation.parent_event_id` in the OXP realtime API) is
+this ID, and it sits on the span the traceparent carries. Its own ID is not on the wire, and
+`GET /api/v1/realtime/events/{event_id}` with this key returns the `*.message.sent` event without
+`data.input`. A CE therefore pairs the key with the span: it reads
+`GET /api/v1/realtime/spans/{span_id}/events?event_types=tool.started`, selects the event whose parent is
+`event_id`, and validates trace, span, session and type before using its input. Checked against the
+local NOA stack on 2026-10-20 (one A2A and two MCP `tools/call` submits, each span holding exactly one
+`tool.started` whose parent equals the carrier `event.id`; the audit body the Envoy captured carries the
+field). `tools/list` carries it too, and `server/discover` does not, so the key is absent there. LLM
+routes have no carrier, so only a change in the SDK or a new carrier could give them an event ID.
+The key keeps the SDK's meaning, so a different carrier key for the pre-call event would need its own
+amendment.
+
