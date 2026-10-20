@@ -6,7 +6,7 @@ approval is required; CEs must ignore keys they do not recognize (0031).
 Depends on [0011](0011-enforcement-submit-is-reference-only-blocking-and-proto-first.md): the
 values are provenance, never content.
 **Amended:** 2026-10-14, same day, by Rafael Silva: adds `ioc.observe.session_id`.
-**Amended:** 2026-10-20, by Rafael Silva: adds `ioc.observe.event_id` (see the section at the end).
+**Amended:** 2026-10-20, by Rafael Silva: adds `ioc.observe.event_id` and `ioc.observe.precall_event_id` (see the sections at the end).
 
 ## Context
 
@@ -93,4 +93,29 @@ field). `tools/list` carries it too, and `server/discover` does not, so the key 
 routes have no carrier, so only a change in the SDK or a new carrier could give them an event ID.
 The key keeps the SDK's meaning, so a different carrier key for the pre-call event would need its own
 amendment.
+
+## Amendment 2026-10-20 (second): `ioc.observe.precall_event_id`
+
+`ioc.observe.event_id` names the `*.message.sent` event, so a CE needs the span to find the event that
+holds the input. A change in the Observe SDK makes the carrier also hold the ID of that pre-call event,
+under a key of its own, so the CE can read it directly and exactly.
+
+Allocate one more key, valid on every transport:
+
+| Key | Source on the wire | Value grammar |
+|---|---|---|
+| `ioc.observe.precall_event_id` | A2A `metadata.observe["precall.event.id"]` (REST or legacy JSON-RPC shape); MCP `params._meta["precall.event.id"]` (flat, dotted key) | same as the other `ioc.observe.*` keys |
+
+The rules above apply unchanged, including two A2A carriers having to agree. The two event keys are
+independent and permanent: `ioc.observe.event_id` keeps naming the `*.message.sent` event of the send,
+`ioc.observe.precall_event_id` names the pre-call event that holds the input, and the proxy sends each
+when the carrier has it. An SDK that predates the new carrier key sends only the first, so a CE reads
+the pre-call event directly when the second is there and otherwise pairs the first with the span. LLM
+routes have no carrier and produce neither. The value is sender-asserted: the CE confirms the event it
+reads against the submitted trace and span, session and type, and a mismatch is missing context, not a
+match.
+
+Status: the proxy reads and forwards the key. The SDK that emits it is a patch in review outside this
+repository and is not released, so no verified run carries the key yet; verify it end to end, with the
+event read back from OXP, before relying on it.
 

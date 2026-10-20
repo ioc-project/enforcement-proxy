@@ -89,14 +89,22 @@ func mcpActivity(body []byte, truncated bool, httpTrace, httpSpan string) (obser
 			return observeActivity{}, fmt.Errorf("invalid MCP session ID")
 		}
 	}
-	// The SDK writes the event ID flat into _meta under the dotted key, like the session ID.
+	// The SDK writes the event ID flat into _meta under the dotted key, like the session ID. It is the
+	// *.message.sent event of the send; the pre-call event ID is read next.
 	var eventID string
 	if raw, present := meta["event.id"]; present && !bytes.Equal(raw, []byte("null")) {
 		if json.Unmarshal(raw, &eventID) != nil || (eventID != "" && !cf.ValidCorrelationID(eventID)) {
 			return observeActivity{}, fmt.Errorf("invalid MCP event ID")
 		}
 	}
-	return observeActivity{TraceID: trace, SpanID: strings.Split(carrier, "-")[2], MessageID: messageID, ForkID: forkID, SessionID: sessionID, EventID: eventID}, nil
+	// The pre-call event that holds the tool arguments, under its own flat dotted key.
+	var preCallEventID string
+	if raw, present := meta["precall.event.id"]; present && !bytes.Equal(raw, []byte("null")) {
+		if json.Unmarshal(raw, &preCallEventID) != nil || (preCallEventID != "" && !cf.ValidCorrelationID(preCallEventID)) {
+			return observeActivity{}, fmt.Errorf("invalid MCP pre-call event ID")
+		}
+	}
+	return observeActivity{TraceID: trace, SpanID: strings.Split(carrier, "-")[2], MessageID: messageID, ForkID: forkID, SessionID: sessionID, EventID: eventID, PreCallEventID: preCallEventID}, nil
 }
 
 // mcpMessageID reads the JSON-RPC id, which is a string or a number. Absent and
