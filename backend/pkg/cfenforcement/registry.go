@@ -38,6 +38,10 @@ const (
 	// KeyObserveSessionID is the Observe SDK session the activity belongs to. It is a
 	// reference a CE can use to read that session from OXP, never content.
 	KeyObserveSessionID = "ioc.observe.session_id"
+	// KeyObserveEventID is the Observe SDK event ID the sender carries for the activity (`event.id` in
+	// the carrier). It is a reference a CE can use to read that event from OXP, never content, and it
+	// is sender-asserted: the CE must confirm the event it reads against the submitted trace and span.
+	KeyObserveEventID = "ioc.observe.event_id"
 )
 
 // MaxCorrelationIDLen bounds the Observe correlation ID values.
@@ -79,6 +83,7 @@ var registeredKeys = map[string]struct{}{
 	KeyObserveMessageID: {},
 	KeyObserveForkID:    {},
 	KeyObserveSessionID: {},
+	KeyObserveEventID:   {},
 }
 
 // IsRegisteredKey reports whether key appears in the enforcement contract's key
@@ -124,7 +129,7 @@ func validateExtra(extra map[string]string) (map[string]string, error) {
 			if transport != TransportSLIM || strings.TrimSpace(value) == "" || strings.ContainsFunc(value, unicode.IsControl) {
 				return invalid(key)
 			}
-		case KeyObserveMessageID, KeyObserveForkID, KeyObserveSessionID:
+		case KeyObserveMessageID, KeyObserveForkID, KeyObserveSessionID, KeyObserveEventID:
 			if !ValidCorrelationID(value) {
 				return invalid(key)
 			}

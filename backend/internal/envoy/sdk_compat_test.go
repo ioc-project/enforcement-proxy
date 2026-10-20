@@ -162,10 +162,10 @@ func TestMCPReferenceAcceptsSDKPayloads(t *testing.T) {
 		body string
 		want observeActivity
 	}{
-		"tools/call numeric id": {`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"add","arguments":{"a":1},"_meta":` + meta + `}}`, observeActivity{sdkTrace, sdkSpan, "1", "fork-1", "sess"}},
-		"tools/list string id":  {`{"jsonrpc":"2.0","id":"req-1","method":"tools/list","params":{"_meta":` + meta + `}}`, observeActivity{sdkTrace, sdkSpan, "req-1", "fork-1", "sess"}},
-		"unsampled flags":       {`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"add","_meta":{"traceparent":"00-` + sdkTrace + `-` + sdkSpan + `-00"}}}`, observeActivity{sdkTrace, sdkSpan, "2", "", ""}},
-		"notification no id":    {`{"jsonrpc":"2.0","method":"notifications/initialized","params":{"_meta":{"traceparent":"` + sdkParent + `"}}}`, observeActivity{sdkTrace, sdkSpan, "", "", ""}},
+		"tools/call numeric id": {`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"add","arguments":{"a":1},"_meta":` + meta + `}}`, observeActivity{sdkTrace, sdkSpan, "1", "fork-1", "sess", ""}},
+		"tools/list string id":  {`{"jsonrpc":"2.0","id":"req-1","method":"tools/list","params":{"_meta":` + meta + `}}`, observeActivity{sdkTrace, sdkSpan, "req-1", "fork-1", "sess", ""}},
+		"unsampled flags":       {`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"add","_meta":{"traceparent":"00-` + sdkTrace + `-` + sdkSpan + `-00"}}}`, observeActivity{sdkTrace, sdkSpan, "2", "", "", ""}},
+		"notification no id":    {`{"jsonrpc":"2.0","method":"notifications/initialized","params":{"_meta":{"traceparent":"` + sdkParent + `"}}}`, observeActivity{sdkTrace, sdkSpan, "", "", "", ""}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got, err := mcpActivity([]byte(tc.body), false, "", "")
@@ -181,7 +181,7 @@ func TestMCPReferenceAcceptsSDKPayloads(t *testing.T) {
 
 func TestMCPActivityControlKeepsHTTPReferenceAndRequestID(t *testing.T) {
 	got, err := mcpActivity([]byte(`{"jsonrpc":"2.0","id":9,"method":"tools/list","params":{}}`), false, sdkTrace, sdkSpan)
-	if err != nil || got != (observeActivity{sdkTrace, sdkSpan, "9", "", ""}) {
+	if err != nil || got != (observeActivity{sdkTrace, sdkSpan, "9", "", "", ""}) {
 		t.Fatalf("got %+v %v", got, err)
 	}
 	for _, body := range []string{
@@ -196,14 +196,14 @@ func TestMCPActivityControlKeepsHTTPReferenceAndRequestID(t *testing.T) {
 }
 
 func TestObserveCorrelationReachesCFAsRegisteredExtra(t *testing.T) {
-	observe := `{"traceparent":"` + sdkParent + `","fork_id":"fork-1"}`
+	observe := `{"traceparent":"` + sdkParent + `","fork_id":"fork-1","event.id":"` + sdkEventID + `"}`
 	for name, tc := range map[string]struct {
 		route func() RouteTable
 		body  string
 		want  map[string]string
 	}{
-		"a2a": {a2aContextRoutes2, `{"message":{"messageId":"m1","metadata":{"observe":` + observe + `}}}`, map[string]string{cf.KeyObserveMessageID: "m1", cf.KeyObserveForkID: "fork-1"}},
-		"mcp": {mcpRoutes, `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"_meta":{"traceparent":"` + sdkParent + `"}}}`, map[string]string{cf.KeyObserveMessageID: "4"}},
+		"a2a": {a2aContextRoutes2, `{"message":{"messageId":"m1","metadata":{"observe":` + observe + `}}}`, map[string]string{cf.KeyObserveMessageID: "m1", cf.KeyObserveForkID: "fork-1", cf.KeyObserveEventID: sdkEventID}},
+		"mcp": {mcpRoutes, `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"_meta":{"traceparent":"` + sdkParent + `","event.id":"` + sdkEventID + `"}}}`, map[string]string{cf.KeyObserveMessageID: "4", cf.KeyObserveEventID: sdkEventID}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			client := captureCF{requests: make(chan cf.Request, 1)}
@@ -282,5 +282,55 @@ func TestSessionIDIsOptionalValidatedAndReachesCF(t *testing.T) {
 	both := []byte(`{"message":{"messageId":"m1","metadata":{"observe":{"traceparent":"` + sdkParent + `","session_id":"a"}}},"params":{"message":{"messageId":"m1"},"metadata":{"observe":{"traceparent":"` + sdkParent + `","session_id":"b"}}}}`)
 	if _, err := a2aActivity(both, false); err == nil {
 		t.Fatal("conflicting sessions accepted")
+	}
+}
+
+const sdkEventID = "9fa4c012f9366f27bd0d69bb362fd0e540f789c395bf12cba33549e707a0e3fe"
+
+func TestEventIDIsOptionalValidatedAndReachesCF(t *testing.T) {
+	a2a := func(observe string) []byte {
+		return []byte(`{"message":{"messageId":"m1","metadata":{"observe":{"traceparent":"` + sdkParent + `"` + observe + `}}}}`)
+	}
+	mcp := func(meta string) []byte {
+		return []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"_meta":{"traceparent":"` + sdkParent + `"` + meta + `}}}`)
+	}
+	got, err := a2aActivity(a2a(`,"event.id":"`+sdkEventID+`"`), false)
+	if err != nil || got.EventID != sdkEventID || got.extra()[cf.KeyObserveEventID] != sdkEventID {
+		t.Fatalf("a2a event: %+v %v", got, err)
+	}
+	got, err = mcpActivity(mcp(`,"event.id":"`+sdkEventID+`"`), false, "", "")
+	if err != nil || got.EventID != sdkEventID || got.extra()[cf.KeyObserveEventID] != sdkEventID {
+		t.Fatalf("mcp event: %+v %v", got, err)
+	}
+	for name, b := range map[string][]byte{"a2a absent": a2a(""), "a2a null": a2a(`,"event.id":null`), "a2a empty": a2a(`,"event.id":""`)} {
+		got, err := a2aActivity(b, false)
+		if _, present := got.extra()[cf.KeyObserveEventID]; err != nil || got.EventID != "" || present {
+			t.Fatalf("%s: %+v %v", name, got, err)
+		}
+	}
+	for name, b := range map[string][]byte{"mcp absent": mcp(""), "mcp null": mcp(`,"event.id":null`)} {
+		got, err := mcpActivity(b, false, "", "")
+		if _, present := got.extra()[cf.KeyObserveEventID]; err != nil || got.EventID != "" || present {
+			t.Fatalf("%s: %+v %v", name, got, err)
+		}
+	}
+	for name, b := range map[string][]byte{
+		"a2a non-string": a2a(`,"event.id":7`),
+		"a2a control":    a2a(`,"event.id":"a\nb"`),
+		"a2a oversized":  a2a(`,"event.id":"` + strings.Repeat("x", cf.MaxCorrelationIDLen+1) + `"`),
+	} {
+		if _, err := a2aActivity(b, false); err == nil {
+			t.Fatalf("%s accepted", name)
+		}
+	}
+	for name, b := range map[string][]byte{"mcp non-string": mcp(`,"event.id":{}`), "mcp oversized": mcp(`,"event.id":"` + strings.Repeat("x", cf.MaxCorrelationIDLen+1) + `"`)} {
+		if _, err := mcpActivity(b, false, "", ""); err == nil {
+			t.Fatalf("%s accepted", name)
+		}
+	}
+	// Two carriers must agree on the event as well.
+	both := []byte(`{"message":{"messageId":"m1","metadata":{"observe":{"traceparent":"` + sdkParent + `","event.id":"a"}}},"params":{"message":{"messageId":"m1"},"metadata":{"observe":{"traceparent":"` + sdkParent + `","event.id":"b"}}}}`)
+	if _, err := a2aActivity(both, false); err == nil {
+		t.Fatal("conflicting events accepted")
 	}
 }

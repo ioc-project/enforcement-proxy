@@ -12,9 +12,9 @@ import (
 
 // observeActivity is the protocol activity a request belongs to, as the Observe
 // SDK recorded it. Trace and span select the activity; the optional message and
-// fork IDs are provenance only and travel to CF as registered extra keys.
+// fork, session and event IDs are provenance only and travel to CF as registered extra keys.
 type observeActivity struct {
-	TraceID, SpanID, MessageID, ForkID, SessionID string
+	TraceID, SpanID, MessageID, ForkID, SessionID, EventID string
 }
 
 func (a observeActivity) extra() map[string]string {
@@ -27,6 +27,9 @@ func (a observeActivity) extra() map[string]string {
 	}
 	if a.SessionID != "" {
 		extra[cf.KeyObserveSessionID] = a.SessionID
+	}
+	if a.EventID != "" {
+		extra[cf.KeyObserveEventID] = a.EventID
 	}
 	if len(extra) == 0 {
 		return nil
@@ -79,6 +82,10 @@ func a2aActivity(body []byte, truncated bool) (observeActivity, error) {
 			return observeActivity{}, err
 		}
 		if activity.SessionID, err = a2aOptionalID(body, pathWith(shape.carrier, "session_id")); err != nil {
+			return observeActivity{}, err
+		}
+		// The SDK writes the event ID flat into the carrier under the dotted key, like MCP does.
+		if activity.EventID, err = a2aOptionalID(body, pathWith(shape.carrier, "event.id")); err != nil {
 			return observeActivity{}, err
 		}
 		found = append(found, activity)
