@@ -22,8 +22,7 @@ func (r *Repository) Metrics(ctx context.Context, start, end time.Time, bucket s
 		return req.Metrics{}, fmt.Errorf("metrics: unsupported bucket %q", bucket)
 	}
 	base := func() *gorm.DB {
-		return r.db.WithContext(ctx).Model(&AuditRecord{}).
-			Where("response_observation IS NULL").
+		return r.db.WithContext(ctx).Table("("+applicationMetricsSQL+") AS decisions").
 			Where("recorded_at >= ? AND recorded_at <= ?", start, end)
 	}
 	var result req.Metrics
@@ -79,3 +78,36 @@ func metricCounts(db *gorm.DB, column string) ([]req.MetricCount, error) {
 	}
 	return rows, nil
 }
+
+// Authorization is immutable. Count it once, using a fully correlated host
+// confirmation when available (even if that confirmation arrived after the window).
+// Older reply-only hosts and lost confirmations retain an unspecified outcome.
+const applicationMetricsSQL = `SELECT * FROM (` + applicationRecordsSQL + `) decisions WHERE response_observation IS NULL`
+
+// Shared by metrics and flows; raw evidence remains separately readable.
+const applicationRecordsSQL = `
+SELECT a.id, a.recorded_at, a.trace_id, a.span_id, a.mediation_item_id,
+       a.episode_urn, a.mas_id, a.source_agent_id, a.destination_agent_id,
+       a.protocol, a.route, a.item_kind, a.operating_model,
+       a.authorization, a.response_observation, a.returned_disposition,
+       COALESCE(c.applied_outcome, a.applied_outcome) AS applied_outcome,
+       COALESCE(c.upstream_invocation, a.upstream_invocation) AS upstream_invocation
+FROM audit_records a
+LEFT JOIN LATERAL (
+ SELECT r.applied_outcome, r.upstream_invocation FROM audit_records r
+ WHERE a.authorization IS NOT NULL
+   AND r.response_observation IS NOT NULL
+   AND r.response_observation ->> 'authorization_record_id' = a.id
+   AND r.applied_outcome IN ('allowed', 'blocked', 'degraded', 'unsupported')
+   AND r.mas_id = a.mas_id AND r.source_agent_id = a.source_agent_id
+   AND r.destination_agent_id = a.destination_agent_id
+   AND r.trace_id = a.trace_id AND r.span_id = a.span_id
+   AND r.protocol = a.protocol AND r.route = a.route
+   AND r.returned_disposition = a.returned_disposition
+   AND r.degradation_reason = a.degradation_reason
+   AND r.response_observation -> 'authorization' ->> 'evaluation_id' = a.authorization ->> 'evaluation_id'
+   AND r.response_observation -> 'authorization' ->> 'message_id' = a.authorization ->> 'message_id'
+   AND r.response_observation -> 'authorization' ->> 'send_trace_id' = a.authorization ->> 'send_trace_id'
+   AND r.response_observation -> 'authorization' ->> 'send_span_id' = a.authorization ->> 'send_span_id'
+ ORDER BY r.recorded_at, r.id LIMIT 1
+) c ON TRUE`

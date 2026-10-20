@@ -153,6 +153,15 @@ protobuf names (for example `selection.outcome=APPLIED_OUTCOME_BLOCKED`); explic
 `selection.unspecified_disposition_only=true` and `selection.unspecified_outcome_only=true`
 select unspecified values. A true selector combined with a nonzero corresponding enum is invalid.
 
+Flow outcome and upstream counters use the same fully correlated sender confirmation as
+metrics. A SHADi authorization counts as one decision; linked observations do not add
+decisions. Duplicate, legacy or mismatched confirmations cannot change an outcome.
+Outcome/disposition selectors and facets use those logical decisions. Record counts,
+chronology, identifiers and raw record pages still include every immutable evidence row,
+so a flow may contain eight audit records for four decisions. The record explorer labels
+sender authorizations separately and shows `Execution not observed` on rows without
+application evidence; only confirmed host observations claim an applied outcome.
+
 The `/audit-flows` and `/audit-flows/:traceId` UI routes reuse the IoC Proxy card-list,
 filter sheet, underline tabs, record explorer and React Flow/ELK graph layout. Record selection
 opens the existing audit inspector in an 80vw sheet; full details remain available. List filters and
@@ -206,13 +215,23 @@ A response observation records the sender's terminal response or error. It links
 to `authorization_record_id` and repeats the evaluation/message and activity/send
 identities. It includes start/completion timestamps, latency, a dedicated optional
 `response_form`, and a bounded error classification. It never declares a second
-CF decision or a receiver gate. Response capture uses the existing redaction and
+CF decision or a receiver gate. new hosts repeat the received disposition and report its application in the existing
+`applied_outcome`/`upstream_invocation` fields: allowed with attempted/completed
+transport, blocked with no invocation, or degraded/unsupported with no invocation.
+An allowed transport error remains allowed/attempted, matching Envoy semantics; a
+reply does not prove successful remote business execution. Older reply-only hosts
+retain unspecified application fields. Response capture uses the existing redaction and
 truncation policy; it does not use submitted/modified-request fields.
 
 The mediation-core stores these in two nullable JSONB columns, preserving historical
 rows and their existing validation. Deploy the updated mediation-core before writers.
 `ListAuditRecordsRequest.authorization_record_id` (field 11) selects linked replies
-exactly. Decision metrics exclude response observations; general audit row counts
+exactly. Decision metrics count authorizations once and use a fully matching host application
+confirmation for outcome/upstream counts. Matching includes UUID, MAS/agents, activity,
+protocol/route, evaluation/message/send IDs and returned disposition/degradation. A
+confirmation can arrive outside the authorization time window. Duplicate confirmations
+do not multiply counts; missing, mismatched or legacy reply-only evidence remains
+unknown. Standalone response rows never add decisions. General audit row counts
 still count observations. The Explorer labels each variant explicitly.
 
 Only trusted mTLS-bound hosts may submit observations to the private adapter.

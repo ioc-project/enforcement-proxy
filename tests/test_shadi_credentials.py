@@ -32,6 +32,9 @@ class DemoHostnameTest(unittest.TestCase):
                 self.assertEqual((module.ROOT / "noa-caller/seed").read_text(), seed)
                 config = json.loads((module.ROOT / "noa-caller/host.json").read_text())
                 self.assertEqual(config["peers"]["noa-planner"]["endpoint"], "https://noa-planner-host:46357")
+                self.assertEqual(config.get("preconnect", []), ["noa-planner"])
+                receiver = json.loads((module.ROOT / "noa-planner/host.json").read_text())
+                self.assertEqual(receiver.get("preconnect", []), [])
             result = subprocess.run(["openssl", "verify", "-CAfile", str(module.ROOT / "ca.crt"),
                 "-verify_hostname", "noa-planner-host", str(module.ROOT / "noa-planner/client.crt")], capture_output=True)
             self.assertEqual(result.returncode, 0, result.stderr)

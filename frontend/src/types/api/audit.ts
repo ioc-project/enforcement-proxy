@@ -24,6 +24,8 @@ export type AuditQuery = {
 
 export function observationLabel(record: AuditRecord): string {
   if (record.authorization) return "Sender authorization";
+  if (record.responseObservation && hasAppliedOutcome(record))
+    return "Sender enforcement";
   if (record.responseObservation)
     return record.responseObservation.errorCode
       ? "Sender error"
@@ -50,4 +52,11 @@ export function formatTimestamp(value?: string): string {
 export function formatCount(value?: string): number {
   const number = Number(value ?? 0);
   return Number.isFinite(number) ? number : 0;
+}
+
+export function hasAppliedOutcome(record: AuditRecord): boolean {
+  return (
+    !!record.appliedOutcome &&
+    record.appliedOutcome !== "APPLIED_OUTCOME_UNSPECIFIED"
+  );
 }

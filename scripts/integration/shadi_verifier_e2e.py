@@ -94,7 +94,7 @@ def main():
                 container = run(name, images["host"], "-v", f"{tmp}/credentials/{name}:/credentials:ro",
                                 "-e", "HOST_ROLE=http-executor", "-e", "HOST_EXECUTOR_URL=http://fixture:8080/agent-execute")
                 wait_until(lambda: docker("exec", container, "test", "-f", "/tmp/ready") or True, f"{name} receiver")
-            sender = run(hosts[0], images["host"], "-v", f"{tmp}/credentials/{hosts[0]}:/credentials:ro", "-e", "HOST_ROLE=ingress")
+            sender = run(hosts[0], images["host"], "-v", f"{tmp}/credentials/{hosts[0]}:/credentials:ro", "-e", "HOST_ROLE=ingress", "-e", "RUST_LOG=warn,ioc_shadi_host=debug")
             wait_until(lambda: docker("exec", sender, "test", "-S", "/run/host/send.sock") or True, "sender socket")
             # A private socket is used only by this trusted test driver.
             client = '''import json,socket,struct,sys
@@ -105,7 +105,7 @@ f=s.makefile('rb');n=struct.unpack('!I',f.read(4))[0];print(f.read(n).decode())
             def send(destination):
                 trace, span = secrets.token_hex(16), secrets.token_hex(8)
                 body = json.dumps({"message": "correlation-" + trace})
-                value = {"destination": destination, "body": body, "activity": {"trace_id":trace,"span_id":span}}
+                value = {"destination": destination, "body": body, "activity": {"trace_id":trace,"span_id":span}, "decision_deadline_ms": int((time.time() + 2) * 1000), "precall_event_id": "native-" + trace}
                 result = json.loads(docker("exec", sender, "python", "-c", client, json.dumps(value)))
                 return {"destination":destination,"trace":trace,"span":span,"body":body,"result":result}
             for dest in hosts[1:]:
@@ -124,7 +124,7 @@ f=s.makefile('rb');n=struct.unpack('!I',f.read(4))[0];print(f.read(n).decode())
             report["cases"] += concurrent
             def delivered():
                 records = read(audit + "?pageSize=100").get("records", [])
-                return len(records) == 20  # 11 authorizations, 9 successful replies.
+                return len(records) == 22  # 11 authorizations and 11 host application confirmations.
             wait_until(delivered, "authorization and reply journal delivery")
             records = read(audit + "?pageSize=100")["records"]
             for case in report["cases"]:
@@ -139,14 +139,44 @@ f=s.makefile('rb');n=struct.unpack('!I',f.read(4))[0];print(f.read(n).decode())
                 assert not a.get("submittedForm", {}).get("body"), a
                 assert a.get("appliedOutcome", "APPLIED_OUTCOME_UNSPECIFIED") == "APPLIED_OUTCOME_UNSPECIFIED", a
                 assert a.get("upstreamInvocation", "UPSTREAM_INVOCATION_STATE_UNSPECIFIED") == "UPSTREAM_INVOCATION_STATE_UNSPECIFIED", a
-                assert len(replies) == (1 if case["destination"] == "inbound-allow" else 0), found
+                assert len(replies) == 1, found
+                applied = replies[0]
+                expected_outcome = {"inbound-allow":"APPLIED_OUTCOME_ALLOWED", "block":"APPLIED_OUTCOME_BLOCKED", "outage":"APPLIED_OUTCOME_DEGRADED"}[case["destination"]]
+                assert applied["appliedOutcome"] == expected_outcome, applied
+                expected_upstream = "UPSTREAM_INVOCATION_STATE_COMPLETED" if case["destination"] == "inbound-allow" else "UPSTREAM_INVOCATION_STATE_NOT_CALLED"
+                assert applied["upstreamInvocation"] == expected_upstream, applied
+                assert applied.get("returnedDisposition", "DISPOSITION_ACTION_UNSPECIFIED") == a.get("returnedDisposition", "DISPOSITION_ACTION_UNSPECIFIED"), applied
                 if replies:
                     obs = replies[0]["responseObservation"]
                     assert obs["authorizationRecordId"] == a["auditRecordId"]
                     assert obs["authorization"]["evaluationId"] == a["authorization"]["evaluationId"]
                     linked = read(audit + "?authorizationRecordId=" + a["auditRecordId"])["records"]
                     assert len(linked) == 1 and linked[0]["auditRecordId"] == replies[0]["auditRecordId"]
-            report.update(passed=True, records=records, counts=read(counts), images={k:docker("image","inspect","--format","{{.Id}}",v) for k,v in images.items()})
+            sender_logs = subprocess.check_output(["docker", "logs", sender], text=True, stderr=subprocess.STDOUT)
+            assert sender_logs.count("SHADi sender transport prepared") == len(hosts) - 1, sender_logs
+            report["prepared_connections"] = len(hosts) - 1
+            report["decision_budget"] = "2s"
+            metrics = read(audit.removesuffix("/audit-records") + "/metrics")
+            outcomes = {item["value"]: int(item["count"]) for item in metrics["outcomes"]}
+            assert int(metrics["observedRecords"]) == 11, metrics
+            assert outcomes == {"allowed":9, "blocked":1, "degraded":1}, metrics
+            # Restart only the disposable destination. A failed dispatch is never replayed;
+            # a new message must recover without restarting the trusted sender.
+            receiver = prefix + "-inbound-allow"
+            docker("exec", receiver, "rm", "-f", "/tmp/ready")
+            docker("restart", receiver)
+            wait_until(lambda: docker("exec", receiver, "test", "-f", "/tmp/ready") or True, "restarted receiver")
+            first = send("inbound-allow")
+            recovery = [first]
+            if first["result"].get("error"):
+                recovery.append(send("inbound-allow"))
+            assert recovery[-1]["result"] == {"response":recovery[-1]["body"]}, recovery
+            before_recheck = read(counts)["upstream"].get("/agent-execute", 0)
+            assert send("block")["result"] == {"error":"blocked"}
+            assert send("outage")["result"] == {"error":"authorization_unavailable"}
+            assert read(counts)["upstream"].get("/agent-execute", 0) == before_recheck
+            report["peer_restart"] = {"passed": True, "fresh_dispatches": len(recovery), "other_peers_rechecked": True}
+            report.update(passed=True, records=records, metrics=metrics, counts=read(counts), images={k:docker("image","inspect","--format","{{.Id}}",v) for k,v in images.items()})
     finally:
         for container in reversed(containers):
             logs = subprocess.run(["docker","logs",container], text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30)

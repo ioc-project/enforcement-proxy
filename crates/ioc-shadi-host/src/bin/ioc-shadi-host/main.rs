@@ -27,14 +27,15 @@ fn main() -> Result<()> {
     config.configure_identity()?;
     let _telemetry = ioc_shadi_host::telemetry::init();
     let host = Arc::new(Host::new(config.clone())?);
-    let runtime = tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .build()?;
     if std::env::var("HOST_ROLE").as_deref() == Ok("ingress") {
+        host.prepare_transports()?;
         fs::write("/tmp/ready", "ready")?;
         return ioc_shadi_host::local::serve(Path::new("/run/host/send.sock"), host);
     }
     if std::env::var("HOST_ROLE").as_deref() == Ok("http-executor") {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()?;
         let executor = http_executor::Executor::new(&std::env::var("HOST_EXECUTOR_URL")?)?;
         ioc_shadi_host::receiver::serve(&config, Arc::new(executor), runtime.handle().clone())?;
         host.flush_observations();

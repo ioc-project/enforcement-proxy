@@ -39,7 +39,7 @@ type AuditRecord struct {
 	DegradationReason          string
 	UpstreamInvocation         string
 	Authorization              json.RawMessage `gorm:"type:jsonb"`
-	ResponseObservation        json.RawMessage `gorm:"type:jsonb"`
+	ResponseObservation        json.RawMessage `gorm:"type:jsonb;index:idx_audit_authorization_record,expression:(response_observation ->> 'authorization_record_id'),where:response_observation IS NOT NULL"`
 }
 
 func (AuditRecord) TableName() string { return "audit_records" }

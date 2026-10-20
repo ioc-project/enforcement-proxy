@@ -28,7 +28,11 @@ import {
 } from "@/components/ui/sheet";
 import { useAuditFilters, useAuditRecords } from "@/queries/audit";
 import { auditRecordPath } from "@/router/paths";
-import { observationLabel, type AuditRecord } from "@/types/api/audit";
+import {
+  observationLabel,
+  hasAppliedOutcome,
+  type AuditRecord,
+} from "@/types/api/audit";
 
 const PAGE_SIZE = 10;
 const PAGE_SIZE_OPTIONS = [10, 20, 30, 40, 50];
@@ -208,7 +212,8 @@ export function AuditRecordsPage() {
         id: "disposition",
         header: "CF disposition",
         cell: ({ row }) =>
-          row.original.responseObservation ? (
+          row.original.responseObservation &&
+          !hasAppliedOutcome(row.original) ? (
             <span className="text-xs text-muted-foreground">
               Not a decision
             </span>
@@ -220,7 +225,8 @@ export function AuditRecordsPage() {
         id: "outcome",
         header: "Outcome",
         cell: ({ row }) =>
-          row.original.authorization || row.original.responseObservation ? (
+          (row.original.authorization || row.original.responseObservation) &&
+          !hasAppliedOutcome(row.original) ? (
             <span className="text-xs text-muted-foreground">
               Execution not observed
             </span>

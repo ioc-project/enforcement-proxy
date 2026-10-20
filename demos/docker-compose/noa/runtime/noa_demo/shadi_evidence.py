@@ -72,3 +72,24 @@ class Governance:
         if not match or not any(c != "0" for c in match.group(1)) or not any(c != "0" for c in match.group(2)):
             raise RuntimeError("Observe activity context unavailable; request not sent")
         return reference
+
+
+def publish_precall(tool_name, tool_input, *, call_id):
+    """Instrument the custom SHADi boundary with the SDK's native runtime event API."""
+    from opentelemetry import trace
+    from opentelemetry.context import get_value
+    session_id = get_value("session.id")
+    if not isinstance(session_id, str) or not session_id or not trace.get_current_span().get_span_context().is_valid:
+        return None
+    from ioa_observe.sdk.tracing.runtime_event_emitter import emit_runtime_event
+    from ioa_observe.sdk.tracing.runtime_events import RuntimeEventName, build_runtime_event_attributes
+    from ioa_observe.sdk.tracing.topology import next_session_event_version
+    event = emit_runtime_event(build_runtime_event_attributes(
+        RuntimeEventName.TOOL_STARTED, session_id=session_id,
+        snapshot_version=next_session_event_version(session_id),
+        **{"tool.name": tool_name, "tool.input": tool_input, "tool.call.id": call_id},
+    ))
+    event_id = event.get("event.id") if event else None
+    if not isinstance(event_id, str) or not event_id:
+        raise RuntimeError("Observe pre-call event unavailable; request not sent")
+    return event_id

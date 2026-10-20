@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-10-19T10:39:03Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-10-20T13:40:58Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Ready Work
@@ -28,6 +28,7 @@ This is local exported work state, not live remote state or runtime verification
 | `58t.1` | Demo MAS scenario with a shared intent and an intentional misalignment | open | P2 | jdiaconu | — |
 | `58t.3` | Integrate a CF-selected CE for semantic reference-demo enforcement | open | P2 | rafaelsi | — |
 | `58t.4` | Decision dashboard over audit evidence | open | P2 | rafaelsi | — |
+| `bnm1` | Investigate NOA positive-flow failures: LLM502 and sensitive tool-result match | open | P2 | — | — |
 | `edg.1` | M7 — Cilium flavor spike | open | P2 | jdiaconu | 2027-01-15 |
 | `evl` | Locate or commit specs/architecture.pptx - cited as source of truth but absent | open | P2 | jdiaconu | — |
 | `goak.14` | Qualify the SHADi adapter after the platform change | open | P2 | — | — |
@@ -51,6 +52,7 @@ This is local exported work state, not live remote state or runtime verification
 | `goak.2` | Fix NOA policy-block response and adapter-aware UI evidence | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `nke` | Align AgentVerifier replacement with main and qualify demos | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `p5r` | Add Envoy flavour to internal NOA A2A demo | in_progress | P1 | Rafael Silva (rafaelsi) | — |
+| `q8vq` | Align Kubernetes NOA setup with Compose across lifecycle and traffic | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `s36` | Envoy/Kubernetes black-box activity publication | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `tzm9` | NOA PoC phases 1 and 2 with Fake CE only | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `hy1` | Consolidate NOA into one A2A MAS demo with SHADi and Envoy flavours | in_progress | P2 | Rafael Silva (rafaelsi) | — |

@@ -1,8 +1,4 @@
 //! Trusted sender host, independent of demo business logic. No relay or receiver gate.
-use agentbridge::shadi_mas::{
-    experiments::{LiveA2ATaskAdapter, LiveA2ATaskAdapterConfig},
-    Epoch, PatternKind, TaskAdapter, TaskEnvelope,
-};
 use anyhow::{anyhow, Context, Result};
 use ioc_shadi_verifier::{Activity, DispatchVerifier, RemoteVerifier, VerifierConfig};
 use opentelemetry::trace::{SpanContext, SpanId, TraceContextExt, TraceFlags, TraceId, TraceState};
@@ -14,6 +10,7 @@ pub mod local;
 mod observation;
 pub mod receiver;
 pub mod telemetry;
+mod transport;
 pub mod worker;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -33,6 +30,8 @@ pub struct HostConfig {
     pub credentials: String,
     pub authorization_url: String,
     pub peers: BTreeMap<String, Peer>,
+    #[serde(default)]
+    pub preconnect: Vec<String>,
 }
 
 impl HostConfig {
@@ -53,6 +52,10 @@ impl HostConfig {
                 "peer must use HTTPS without URL credentials"
             );
         }
+        anyhow::ensure!(
+            self.preconnect.iter().all(|p| self.peers.contains_key(p)),
+            "unregistered preconnect peer"
+        );
         Ok(())
     }
 
@@ -93,6 +96,7 @@ pub struct Host {
     pub config: HostConfig,
     verifier: Arc<RemoteVerifier>,
     reporter: observation::Reporter,
+    transports: transport::Transports,
 }
 
 impl Host {
@@ -112,6 +116,7 @@ impl Host {
             config,
             verifier: Arc::new(verifier),
             reporter,
+            transports: transport::Transports::default(),
         })
     }
 
@@ -128,6 +133,26 @@ impl Host {
         decision_deadline_ms: Option<i64>,
         session_id: Option<String>,
     ) -> Result<String> {
+        self.dispatch_with_evidence(
+            destination,
+            body,
+            activity,
+            decision_deadline_ms,
+            session_id,
+            None,
+        )
+    }
+
+    pub fn dispatch_with_evidence(
+        &self,
+        destination: &str,
+        body: &str,
+        activity: Activity,
+        decision_deadline_ms: Option<i64>,
+        session_id: Option<String>,
+        precall_event_id: Option<String>,
+    ) -> Result<String> {
+        let dispatch_started = std::time::Instant::now();
         anyhow::ensure!(
             body.len() <= 65536 && activity.valid(),
             "invalid activity or oversized body"
@@ -153,52 +178,29 @@ impl Host {
                     activity.clone(),
                     decision_deadline_ms,
                 )
-                .with_session_id(session_id),
+                .with_session_id(session_id)
+                .with_precall_event_id(precall_event_id),
             );
-            let adapter = LiveA2ATaskAdapter::new(LiveA2ATaskAdapterConfig {
-                endpoint: peer.endpoint.clone(),
-                agent_id: self.config.local_agent.clone(),
-                local_name: Some(format!(
-                    "{}-{}",
-                    self.config.slim_name,
-                    uuid::Uuid::new_v4().simple()
-                )),
-                peer_agent_id: destination.into(),
-                destination: Some(peer.slim_name.clone()),
-                a2a_url: None,
-                a2a_binding: None,
-                peer_did: Some(peer.did.clone()),
-            })
-            .with_verifier(gate.clone());
             let started = time::OffsetDateTime::now_utc();
             let timer = std::time::Instant::now();
-            let result = adapter
-                .dispatch(TaskEnvelope {
-                    task_id: uuid::Uuid::new_v4().to_string(),
-                    pattern: PatternKind::Development,
-                    epoch: Epoch(0),
-                    correlation_id: Some(activity.trace_id),
-                    body: body.as_bytes().to_vec(),
-                })
-                .map_err(|e| anyhow!(e))
-                .and_then(|()| {
-                    adapter
-                        .dispatches()
-                        .map_err(|e| anyhow!(e))?
-                        .into_iter()
-                        .next()
-                        .map(|r| r.response)
-                        .context("dispatch returned no response")
-                });
+            let result = self
+                .transports
+                .send(&self.config, destination, peer, body, gate.clone());
             if let Some(receipt) = gate.take_receipt() {
                 self.reporter
                     .complete(receipt, started, timer.elapsed(), result.as_deref());
             }
             if let Some(error) = gate.authorization_error() {
+                tracing::warn!(error = ?error, local_agent = %self.config.local_agent,
+                    destination, elapsed_ms = dispatch_started.elapsed().as_millis() as u64,
+                    "SHADi dispatch stopped at authorization");
                 return Err(error.into());
             }
             result
         })
+    }
+    pub fn prepare_transports(&self) -> Result<()> {
+        self.transports.prepare(&self.config)
     }
     pub fn flush_observations(&self) {
         self.reporter.flush()

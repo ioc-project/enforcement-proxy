@@ -10,11 +10,11 @@ import (
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
 )
 
-const auditFlowOutcomeSQL = `count(*) FILTER (WHERE applied_outcome = 'allowed') AS allowed,
-  count(*) FILTER (WHERE applied_outcome = 'blocked') AS blocked,
-  count(*) FILTER (WHERE applied_outcome = 'degraded') AS degraded,
-  count(*) FILTER (WHERE applied_outcome = 'unsupported') AS unsupported,
-  count(*) FILTER (WHERE applied_outcome IS NULL OR applied_outcome NOT IN ('allowed','blocked','degraded','unsupported')) AS unspecified`
+const auditFlowOutcomeSQL = `count(*) FILTER (WHERE response_observation IS NULL AND applied_outcome = 'allowed') AS allowed,
+  count(*) FILTER (WHERE response_observation IS NULL AND applied_outcome = 'blocked') AS blocked,
+  count(*) FILTER (WHERE response_observation IS NULL AND applied_outcome = 'degraded') AS degraded,
+  count(*) FILTER (WHERE response_observation IS NULL AND applied_outcome = 'unsupported') AS unsupported,
+  count(*) FILTER (WHERE response_observation IS NULL AND (applied_outcome IS NULL OR applied_outcome NOT IN ('allowed','blocked','degraded','unsupported'))) AS unspecified`
 
 // Match Go strings.TrimSpace's Unicode whitespace set without changing IDs.
 const auditFlowNonblankSQL = `trace_id IS NOT NULL AND btrim(trace_id, E'\u0009\u000a\u000b\u000c\u000d\u0020\u0085\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000') <> ''`
@@ -30,7 +30,7 @@ const auditFlowSummarySQL = `SELECT trace_id,
   (array_agg(destination_agent_id ORDER BY recorded_at, id))[1] AS first_destination_agent_id,
   (array_agg(route ORDER BY recorded_at, id))[1] AS first_route,
   (array_agg(protocol ORDER BY recorded_at, id))[1] AS first_protocol,
-  ` + auditFlowOutcomeSQL + ` FROM audit_records WHERE ` + auditFlowNonblankSQL
+  ` + auditFlowOutcomeSQL + ` FROM (` + applicationRecordsSQL + `) flow_records WHERE ` + auditFlowNonblankSQL
 
 type auditFlowRow struct {
 	TraceID                                                                string
@@ -71,8 +71,15 @@ func (row auditFlowRow) summary() req.AuditFlowSummary {
 	}
 }
 
-// Historical empty/unknown enum values are exposed as unspecified, consistently
-// with the record codec and summary counts. Facets and selectors must agree.
+// Outcomes/dispositions describe decisions, never independent reply records.
+func auditFlowDecisionGuard(column, prefix string) string {
+	if column == "applied_outcome" || column == "returned_disposition" {
+		return prefix + "response_observation IS NULL AND "
+	}
+	return ""
+}
+
+// Historical empty/unknown enums share the unspecified bucket in all selectors.
 func auditFlowEnumSQL(column string) string {
 	switch strings.TrimPrefix(column, "r.") {
 	case "applied_outcome":
@@ -99,7 +106,7 @@ func auditFlowSelection(q req.AuditFlowQuery) (string, []any) {
 		{"returned_disposition", string(q.Disposition)},
 	} {
 		if filter.value != "" {
-			predicates = append(predicates, "bool_or(("+auditFlowEnumSQL(filter.column)+") = ?)")
+			predicates = append(predicates, "bool_or("+auditFlowDecisionGuard(filter.column, "")+"("+auditFlowEnumSQL(filter.column)+") = ?)")
 			args = append(args, filter.value)
 		}
 	}
@@ -157,11 +164,11 @@ func (r *Repository) GetAuditFlow(ctx context.Context, traceID string) (req.Audi
 	var connections []connectionRow
 	err = r.db.WithContext(ctx).Raw(`SELECT source_agent_id, destination_agent_id, protocol, route, count(*) AS record_count,
     `+auditFlowOutcomeSQL+`,
-    count(*) FILTER (WHERE upstream_invocation = 'not_called') AS upstream_not_called,
-    count(*) FILTER (WHERE upstream_invocation = 'attempted') AS upstream_attempted,
-    count(*) FILTER (WHERE upstream_invocation = 'completed') AS upstream_completed,
-    count(*) FILTER (WHERE upstream_invocation IS NULL OR upstream_invocation NOT IN ('not_called','attempted','completed')) AS upstream_unspecified
-    FROM audit_records WHERE trace_id = ? GROUP BY source_agent_id, destination_agent_id, protocol, route
+    count(*) FILTER (WHERE response_observation IS NULL AND upstream_invocation = 'not_called') AS upstream_not_called,
+    count(*) FILTER (WHERE response_observation IS NULL AND upstream_invocation = 'attempted') AS upstream_attempted,
+    count(*) FILTER (WHERE response_observation IS NULL AND upstream_invocation = 'completed') AS upstream_completed,
+    count(*) FILTER (WHERE response_observation IS NULL AND (upstream_invocation IS NULL OR upstream_invocation NOT IN ('not_called','attempted','completed'))) AS upstream_unspecified
+    FROM (`+applicationRecordsSQL+`) flow_records WHERE trace_id = ? GROUP BY source_agent_id, destination_agent_id, protocol, route
     ORDER BY source_agent_id, destination_agent_id, protocol, route`, traceID).Scan(&connections).Error
 	if err != nil {
 		return req.AuditFlowDetail{}, err
@@ -202,8 +209,8 @@ func (r *Repository) AuditFlowFilters(ctx context.Context, q req.AuditFlowQuery)
 	} {
 		valueSQL := auditFlowEnumSQL("r." + option.column)
 		err = r.db.WithContext(ctx).Raw(`WITH matching_flows AS (`+sql+`) SELECT `+valueSQL+` AS value,
-      count(DISTINCT r.trace_id) AS count FROM audit_records r JOIN matching_flows USING (trace_id)
-      WHERE (`+valueSQL+`) <> '' GROUP BY `+valueSQL+` ORDER BY count DESC, value`, args...).Scan(option.target).Error
+      count(DISTINCT r.trace_id) AS count FROM (`+applicationRecordsSQL+`) r JOIN matching_flows USING (trace_id)
+      WHERE `+auditFlowDecisionGuard(option.column, "r.")+`(`+valueSQL+`) <> '' GROUP BY `+valueSQL+` ORDER BY count DESC, value`, args...).Scan(option.target).Error
 		if err != nil {
 			return req.AuditFlowFilters{}, err
 		}

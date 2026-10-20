@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 from types import SimpleNamespace
 import unittest
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import httpx
 from opentelemetry.context import attach, detach, get_value, set_value
@@ -14,6 +14,28 @@ from noa_demo.shadi_evidence import Governance
 
 
 class ObserveShadiTest(unittest.IsolatedAsyncioTestCase):
+    async def test_custom_transport_publishes_sdk_precall_before_authorization(self):
+        from opentelemetry.sdk.trace import TracerProvider
+        tracer = TracerProvider().get_tracer("test")
+        token = attach(set_value("session.id", "native-session"))
+        order = []
+        def emit(attributes):
+            order.append("event")
+            return {"event.id": "native-precall-123"}
+        async def send(*args, **kwargs):
+            order.append("send")
+            self.assertEqual(kwargs.get("precall_event_id"), "native-precall-123")
+            self.assertEqual(kwargs.get("parent", ""), "")
+            return "ok"
+        try:
+            with tracer.start_as_current_span("a2a_shadi_send"), \
+                    patch("ioa_observe.sdk.tracing.runtime_event_emitter.emit_runtime_event", side_effect=emit), \
+                    patch("noa_demo.shadi.dispatch", side_effect=send):
+                self.assertEqual(await ShadiMessenger(Governance("noa-moderator")).send("schedule_agent", "Morning train?"), "ok")
+            self.assertEqual(order, ["event", "send"])
+        finally:
+            detach(token)
+
     async def test_session_crosses_held_a2a_body_into_specialist_context(self):
         app = specialist_app("schedule_agent")
         received = []

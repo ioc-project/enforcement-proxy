@@ -301,3 +301,79 @@ func TestMalformedSessionIDCannotReachCF(t *testing.T) {
 		})
 	}
 }
+
+func TestHostReportsAppliedResultWithoutCallingCF(t *testing.T) {
+	h, store := newTestHandler(t, func(context.Context, cf.Request) (req.Action, error) {
+		t.Fatal("application report called CF")
+		return req.ActionAllow, nil
+	})
+	now := time.Now().UTC()
+	text := "reply"
+	event := map[string]any{}
+	raw, _ := json.Marshal(ObservationRequest{Request: testRequest(), RecordID: uuid.NewString(), AuthorizationRecordID: uuid.NewString(), StartedAt: now, CompletedAt: now, Response: &text, OriginalResponseBytes: int64(len(text))})
+	_ = json.Unmarshal(raw, &event)
+	event["returned_disposition"] = "allow"
+	event["applied_outcome"] = "allowed"
+	event["upstream_invocation"] = "completed"
+	w := serve(h, "/observations", event, "spiffe://test/sender")
+	if w.Code != 202 {
+		t.Fatalf("status=%d body=%s", w.Code, w.Body)
+	}
+	if len(store.values) != 1 || store.values[0].AppliedOutcome != req.OutcomeAllowed || store.values[0].UpstreamInvocation != req.UpstreamCompleted {
+		t.Fatalf("records=%+v", store.values)
+	}
+}
+
+func TestApplicationReceiptFieldsAreOptInForOlderHosts(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		h, _ := newTestHandler(t, func(context.Context, cf.Request) (req.Action, error) { return req.ActionBlock, nil })
+		event := testRequest()
+		event.ApplicationEvidence = enabled
+		w := serve(h, "/evaluate", event, "spiffe://test/sender")
+		var result map[string]any
+		_ = json.Unmarshal(w.Body.Bytes(), &result)
+		_, present := result["returned_disposition"]
+		if w.Code != 200 || present != enabled {
+			t.Fatalf("opt-in=%v status=%d body=%s", enabled, w.Code, w.Body)
+		}
+		if enabled && result["returned_disposition"] != "block" {
+			t.Fatalf("wrong receipt: %s", w.Body)
+		}
+	}
+}
+
+func TestBlockAtAuthorizationDeadlineRetainsDegradedReceipt(t *testing.T) {
+	h, _ := newTestHandler(t, func(ctx context.Context, _ cf.Request) (req.Action, error) { <-ctx.Done(); return req.ActionBlock, nil })
+	event := testRequest()
+	event.ApplicationEvidence = true
+	w := serve(h, "/evaluate", event, "spiffe://test/sender")
+	var receipt Response
+	_ = json.Unmarshal(w.Body.Bytes(), &receipt)
+	if w.Code != 503 || receipt.Decision != "deny" || receipt.ReturnedDisposition != req.ActionBlock || receipt.DegradationReason != "posture=fail_closed trigger=authorization_deadline" || receipt.AuthorizationRecordID == "" {
+		t.Fatalf("invalid deadline receipt: %d %s", w.Code, w.Body)
+	}
+}
+
+func TestPrecallEventReferenceIsForwardedAndValidated(t *testing.T) {
+	calls := 0
+	h, _ := newTestHandler(t, func(_ context.Context, r cf.Request) (req.Action, error) {
+		calls++
+		if r.Extra[cf.KeyObservePreCallEventID] != "native-precall-123" {
+			t.Fatalf("missing pre-call reference: %+v", r.Extra)
+		}
+		return req.ActionAllow, nil
+	})
+	data, _ := json.Marshal(testRequest())
+	var event map[string]any
+	_ = json.Unmarshal(data, &event)
+	event["precall_event_id"] = "native-precall-123"
+	if w := serve(h, "/evaluate", event, "spiffe://test/sender"); w.Code != 200 || calls != 1 {
+		t.Fatalf("pre-call reference rejected: %d %s calls=%d", w.Code, w.Body, calls)
+	}
+	for _, id := range []string{"line\nbreak", strings.Repeat("x", 257)} {
+		event["precall_event_id"] = id
+		if w := serve(h, "/evaluate", event, "spiffe://test/sender"); w.Code != 400 || calls != 1 {
+			t.Fatalf("invalid pre-call reference reached CF: %d calls=%d", w.Code, calls)
+		}
+	}
+}

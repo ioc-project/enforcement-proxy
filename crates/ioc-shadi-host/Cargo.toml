@@ -13,6 +13,7 @@ shadi_a2a.workspace = true
 shadi_identity.workspace = true
 shadi_sandbox.workspace = true
 a2a = { package = "a2a-lf", version = "0.3.0" }
+a2a-client = { package = "a2a-client-lf", version = "=0.2.5" }
 a2a-server = { package = "a2a-server-lf", version = "0.4.4" }
 slim_bindings = { package = "agntcy-slim-bindings", version = "2.3.0" }
 slim_rpc = { package = "agntcy-slim-rpc", version = "=2.3.0" }
