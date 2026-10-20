@@ -37,8 +37,8 @@ func validActivity(traceID, spanID string) bool {
 }
 
 func fromObservation(r *api.AuditRecord) (req.Record, error) {
-	if r.GetAppliedOutcome() != api.AppliedOutcome_APPLIED_OUTCOME_UNSPECIFIED || r.GetUpstreamInvocation() != api.UpstreamInvocationState_UPSTREAM_INVOCATION_STATE_UNSPECIFIED || r.GetModifiedForm() != nil || len(r.GetInjectedForms()) != 0 {
-		return req.Record{}, errors.New("endpoint observations cannot assert applied outcomes, upstream invocation or mutation")
+	if r.GetModifiedForm() != nil || len(r.GetInjectedForms()) != 0 {
+		return req.Record{}, errors.New("sender observations cannot assert mutation")
 	}
 	if !validActivity(r.GetTraceId(), r.GetSpanId()) || strings.TrimSpace(r.GetMasId()) == "" || strings.TrimSpace(r.GetSourceAgentId()) == "" || strings.TrimSpace(r.GetDestinationAgentId()) == "" {
 		return req.Record{}, errors.New("endpoint observations require activity and workload identities")
@@ -49,6 +49,9 @@ func fromObservation(r *api.AuditRecord) (req.Record, error) {
 	}
 	out := req.Record{ID: r.GetAuditRecordId(), RecordedAt: r.GetRecordedAt().AsTime(), TraceID: r.GetTraceId(), SpanID: r.GetSpanId(), MASID: r.GetMasId(), SourceAgentID: r.GetSourceAgentId(), DestinationAgentID: r.GetDestinationAgentId(), Protocol: r.GetProtocol(), Route: r.GetRoute(), ItemKind: r.GetItemKind(), OperatingModel: r.GetOperatingModel(), Extra: r.GetExtra(), SubmittedForm: submitted, ReturnedDisposition: FromAction(r.GetReturnedDisposition()), AppliedOutcome: req.OutcomeUnspecified, UpstreamInvocation: req.UpstreamUnspecified, DegradationReason: r.GetDegradationReason()}
 	if a := r.GetAuthorization(); a != nil {
+		if r.GetAppliedOutcome() != api.AppliedOutcome_APPLIED_OUTCOME_UNSPECIFIED || r.GetUpstreamInvocation() != api.UpstreamInvocationState_UPSTREAM_INVOCATION_STATE_UNSPECIFIED {
+			return req.Record{}, errors.New("authorization alone cannot assert application")
+		}
 		out.Authorization, err = fromAuthorization(a)
 		if err != nil {
 			return req.Record{}, err
@@ -59,8 +62,8 @@ func fromObservation(r *api.AuditRecord) (req.Record, error) {
 		return out, nil
 	}
 	response := r.GetResponseObservation()
-	if response == nil || r.GetReturnedDisposition() != api.DispositionAction_DISPOSITION_ACTION_UNSPECIFIED || r.GetDegradationReason() != "" {
-		return req.Record{}, errors.New("response observations cannot declare a new CF decision")
+	if response == nil {
+		return req.Record{}, errors.New("sender response observation is required")
 	}
 	id, err := uuid.Parse(response.GetAuthorizationRecordId())
 	if err != nil || id.String() != response.GetAuthorizationRecordId() || id.String() == out.ID {
@@ -74,7 +77,7 @@ func fromObservation(r *api.AuditRecord) (req.Record, error) {
 		return req.Record{}, errors.New("response requires valid ordered timestamps and nonnegative latency")
 	}
 	switch response.GetErrorCode() {
-	case "", "transport_error", "timeout", "canceled", "remote_error":
+	case "", "transport_error", "timeout", "canceled", "remote_error", "blocked", "authorization_unavailable":
 	default:
 		return req.Record{}, errors.New("unknown response error classification")
 	}
@@ -88,6 +91,46 @@ func fromObservation(r *api.AuditRecord) (req.Record, error) {
 	} else if response.GetErrorCode() == "" {
 		return req.Record{}, errors.New("response requires a capture or error classification")
 	}
+	if r.GetAppliedOutcome() == api.AppliedOutcome_APPLIED_OUTCOME_UNSPECIFIED {
+		// Older hosts emit reply evidence only. Preserve its unknown application state.
+		if r.GetUpstreamInvocation() != api.UpstreamInvocationState_UPSTREAM_INVOCATION_STATE_UNSPECIFIED || out.ReturnedDisposition != req.ActionUnspecified || out.DegradationReason != "" || response.GetErrorCode() == "blocked" || response.GetErrorCode() == "authorization_unavailable" {
+			return req.Record{}, errors.New("legacy response cannot assert an application or decision")
+		}
+	} else {
+		out.AppliedOutcome = FromOutcome(r.GetAppliedOutcome())
+		out.UpstreamInvocation = fromUpstream(r.GetUpstreamInvocation())
+		if err := validateHostApplication(out, observation); err != nil {
+			return req.Record{}, err
+		}
+	}
 	out.ResponseObservation = observation
 	return out, nil
+}
+
+// A host reports transport application, never successful remote business execution.
+func validateHostApplication(r req.Record, o *req.ResponseObservation) error {
+	switch r.AppliedOutcome {
+	case req.OutcomeAllowed:
+		if r.ReturnedDisposition == req.ActionAllow && r.DegradationReason == "" {
+			if r.UpstreamInvocation == req.UpstreamCompleted && (o.ErrorCode == "" || o.ErrorCode == "remote_error") {
+				return nil
+			}
+			if r.UpstreamInvocation == req.UpstreamAttempted && (o.ErrorCode == "transport_error" || o.ErrorCode == "timeout" || o.ErrorCode == "canceled") {
+				return nil
+			}
+		}
+	case req.OutcomeBlocked:
+		if r.ReturnedDisposition == req.ActionBlock && r.UpstreamInvocation == req.UpstreamNotCalled && r.DegradationReason == "" && o.ErrorCode == "blocked" && o.ResponseForm == nil {
+			return nil
+		}
+	case req.OutcomeUnsupported:
+		if (r.ReturnedDisposition == req.ActionModify || r.ReturnedDisposition == req.ActionInject) && r.UpstreamInvocation == req.UpstreamNotCalled && r.DegradationReason != "" && o.ErrorCode == "authorization_unavailable" && o.ResponseForm == nil {
+			return nil
+		}
+	case req.OutcomeDegraded:
+		if (r.ReturnedDisposition == req.ActionUnspecified || r.ReturnedDisposition == req.ActionAllow || (r.ReturnedDisposition == req.ActionBlock && r.DegradationReason == "posture=fail_closed trigger=authorization_deadline")) && r.UpstreamInvocation == req.UpstreamNotCalled && r.DegradationReason != "" && o.ErrorCode == "authorization_unavailable" && o.ResponseForm == nil {
+			return nil
+		}
+	}
+	return errors.New("inconsistent sender application evidence")
 }

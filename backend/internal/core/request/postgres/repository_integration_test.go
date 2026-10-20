@@ -55,6 +55,7 @@ func TestRepositoryPostgreSQLIntegration(t *testing.T) {
 	t.Run("disposition selection", func(t *testing.T) { testPersistedDispositionSelection(t, repo) })
 	t.Run("activity references", func(t *testing.T) { testPersistedActivityReferences(t, repo) })
 	t.Run("sender observations", func(t *testing.T) { testPersistedSenderObservations(t, repo) })
+	t.Run("applied sender metrics", func(t *testing.T) { testAppliedSenderMetrics(t, repo) })
 	record := req.Record{ID: uuid.NewString(), RecordedAt: time.Now().UTC(), TraceID: "trace", SourceAgentID: "source", DestinationAgentID: "destination", Extra: map[string]string{"ioc.transport": "slim", "ioc.slim.session_id": "session-42"}, ReturnedDisposition: req.ActionModify, AppliedOutcome: req.OutcomeAllowed, SubmittedForm: req.CapturedForm{Body: []byte("redacted content")}, ModifiedForm: &req.CapturedForm{Body: []byte("modified content")}, UpstreamInvocation: req.UpstreamAttempted}
 	if err := repo.Create(context.Background(), record); err != nil {
 		t.Fatal(err)
@@ -266,5 +267,87 @@ func testPersistedActivityReferences(t *testing.T, repo *Repository) {
 	page, err := repo.List(ctx, req.Query{TraceID: traceID})
 	if err != nil || page.Total != 3 {
 		t.Fatalf("page=%#v err=%v", page, err)
+	}
+}
+
+func testAppliedSenderMetrics(t *testing.T, repo *Repository) {
+	ctx := context.Background()
+	start := time.Date(2040, 1, 1, 0, 0, 0, 0, time.UTC)
+	end := start.Add(time.Hour)
+	tx := repo.db.Begin()
+	if tx.Error != nil {
+		t.Fatal(tx.Error)
+	}
+	t.Cleanup(func() { tx.Rollback() })
+	repo = NewRepository(tx)
+	auth := req.Record{ID: uuid.NewString(), RecordedAt: start.Add(time.Minute), TraceID: uuid.NewString(), SpanID: "activity", MASID: "mas", SourceAgentID: "a", DestinationAgentID: "b", Protocol: "a2a", ReturnedDisposition: req.ActionAllow, AppliedOutcome: req.OutcomeUnspecified, UpstreamInvocation: req.UpstreamUnspecified, Authorization: &req.AuthorizationContext{EvaluationID: uuid.NewString(), MessageID: "message", SendTraceID: "trace", SendSpanID: "send"}}
+	reply := auth
+	reply.ID = uuid.NewString()
+	reply.RecordedAt = end.Add(time.Minute)
+	reply.Authorization = nil
+	reply.AppliedOutcome = req.OutcomeAllowed
+	reply.UpstreamInvocation = req.UpstreamCompleted
+	reply.ResponseObservation = &req.ResponseObservation{AuthorizationRecordID: auth.ID, Authorization: *auth.Authorization, StartedAt: auth.RecordedAt, CompletedAt: reply.RecordedAt}
+	pending := auth
+	pending.ID = uuid.NewString()
+	a := *auth.Authorization
+	a.EvaluationID = uuid.NewString()
+	pending.Authorization = &a
+	mismatch := reply
+	mismatch.ID = uuid.NewString()
+	mismatch.ResponseObservation = &req.ResponseObservation{AuthorizationRecordID: pending.ID, Authorization: *auth.Authorization}
+	spoof := mismatch
+	spoof.ID = uuid.NewString()
+	spoof.SourceAgentID = "impostor"
+	spoof.ResponseObservation = &req.ResponseObservation{AuthorizationRecordID: pending.ID, Authorization: *pending.Authorization}
+	wrongDecision := spoof
+	wrongDecision.ID = uuid.NewString()
+	wrongDecision.SourceAgentID = auth.SourceAgentID
+	wrongDecision.ReturnedDisposition = req.ActionBlock
+	wrongDecision.AppliedOutcome = req.OutcomeBlocked
+	wrongDecision.UpstreamInvocation = req.UpstreamNotCalled
+	for _, r := range []req.Record{auth, reply, pending, mismatch, spoof, wrongDecision} {
+		if err := repo.Create(ctx, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	metrics, err := repo.Metrics(ctx, start, end, "hour")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if metrics.ObservedRecords != 2 {
+		t.Fatalf("counted replies as decisions: %+v", metrics)
+	}
+	counts := map[string]int64{}
+	for _, c := range metrics.Outcomes {
+		counts[c.Value] = c.Count
+	}
+	if counts["allowed"] != 1 || counts["unspecified"] != 1 {
+		t.Fatalf("application was not correlated or was counted twice: %+v", metrics)
+	}
+	// Duplicate reports must not multiply a decision; legacy reply-only records must not hide a confirmation.
+	duplicate := reply
+	duplicate.ID = uuid.NewString()
+	if err := repo.Create(ctx, duplicate); err != nil {
+		t.Fatal(err)
+	}
+	legacy := reply
+	legacy.ID = uuid.NewString()
+	legacy.AppliedOutcome = req.OutcomeUnspecified
+	legacy.UpstreamInvocation = req.UpstreamUnspecified
+	legacy.ReturnedDisposition = req.ActionUnspecified
+	if err := repo.Create(ctx, legacy); err != nil {
+		t.Fatal(err)
+	}
+	after, err := repo.Metrics(ctx, start, end, "hour")
+	if err != nil || after.ObservedRecords != 2 {
+		t.Fatalf("duplicate report changed count: %+v %v", after, err)
+	}
+	counts = map[string]int64{}
+	for _, c := range after.Outcomes {
+		counts[c.Value] = c.Count
+	}
+	if counts["allowed"] != 1 || counts["unspecified"] != 1 {
+		t.Fatalf("duplicate or legacy report changed outcome: %+v", after)
 	}
 }

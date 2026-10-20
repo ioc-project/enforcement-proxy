@@ -143,6 +143,11 @@ services:
     container_name: ioc-scale-demo-noa-caller-host
     environment:
       HOST_ROLE: ingress
+    depends_on:
+      enforcement-shadi-verifier:
+        condition: service_started
+      noa-planner-host:
+        condition: service_healthy
     volumes:
       - ${DEMO_ROOT}/.local/credentials/noa-caller:/credentials:ro
       - noa-caller-socket:/run/host
@@ -163,6 +168,15 @@ services:
     container_name: ioc-scale-demo-noa-moderator-host
     environment:
       HOST_ROLE: ingress
+    depends_on:
+      enforcement-shadi-verifier:
+        condition: service_started
+      noa-schedule-agent-host:
+        condition: service_healthy
+      noa-itinerary-agent-host:
+        condition: service_healthy
+      noa-concierge-agent-host:
+        condition: service_healthy
     volumes:
       - ${DEMO_ROOT}/.local/credentials/noa-moderator:/credentials:ro
       - noa-moderator-socket:/run/host

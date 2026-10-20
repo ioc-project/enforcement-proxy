@@ -22,40 +22,48 @@ import (
 )
 
 // Request contains references only. The activity pair belongs to the published
-// proposal; the send pair is transport correlation, not a substitute proposal.
+// pre-call activity; the send pair is separate transport correlation.
 type Request struct {
-	EvaluationID   string `json:"evaluation_id"`
-	MessageID      string `json:"message_id"`
-	LocalAgent     string `json:"local_agent"`
-	DestinationDID string `json:"destination_did"`
-	Point          string `json:"point"`
-	TraceID        string `json:"trace_id"`
-	SpanID         string `json:"span_id"`
-	SendTraceID    string `json:"send_trace_id"`
-	SendSpanID     string `json:"send_span_id"`
+	EvaluationID        string `json:"evaluation_id"`
+	MessageID           string `json:"message_id"`
+	LocalAgent          string `json:"local_agent"`
+	DestinationDID      string `json:"destination_did"`
+	Point               string `json:"point"`
+	ApplicationEvidence bool   `json:"application_evidence,omitempty"`
+	TraceID             string `json:"trace_id"`
+	SpanID              string `json:"span_id"`
+	SendTraceID         string `json:"send_trace_id"`
+	SendSpanID          string `json:"send_span_id"`
 	// SessionID is the Observe session the activity belongs to, as the sender asserts it. It is
 	// a pointer for the CE (ADR 0042), optional, and never selects the activity.
+	PrecallEventID     string          `json:"precall_event_id,omitempty"`
 	SessionID          string          `json:"session_id,omitempty"`
 	DecisionDeadlineMS json.RawMessage `json:"decision_deadline_ms,omitempty"`
 }
 
 type Response struct {
-	EvaluationID          string `json:"evaluation_id"`
-	Decision              string `json:"decision"`
-	AuthorizationRecordID string `json:"authorization_record_id,omitempty"`
+	EvaluationID          string     `json:"evaluation_id"`
+	Decision              string     `json:"decision"`
+	AuthorizationRecordID string     `json:"authorization_record_id,omitempty"`
+	ReturnedDisposition   req.Action `json:"returned_disposition,omitempty"`
+	DegradationReason     string     `json:"degradation_reason,omitempty"`
 }
 
 type ObservationRequest struct {
 	Request
-	RecordID              string    `json:"record_id"`
-	AuthorizationRecordID string    `json:"authorization_record_id"`
-	StartedAt             time.Time `json:"started_at"`
-	CompletedAt           time.Time `json:"completed_at"`
-	LatencyMs             int64     `json:"latency_ms"`
-	Response              *string   `json:"response"`
-	ResponseTruncated     bool      `json:"response_truncated"`
-	OriginalResponseBytes int64     `json:"original_response_bytes"`
-	ErrorCode             string    `json:"error_code"`
+	RecordID              string            `json:"record_id"`
+	AuthorizationRecordID string            `json:"authorization_record_id"`
+	StartedAt             time.Time         `json:"started_at"`
+	CompletedAt           time.Time         `json:"completed_at"`
+	LatencyMs             int64             `json:"latency_ms"`
+	Response              *string           `json:"response"`
+	ResponseTruncated     bool              `json:"response_truncated"`
+	OriginalResponseBytes int64             `json:"original_response_bytes"`
+	ErrorCode             string            `json:"error_code"`
+	ReturnedDisposition   req.Action        `json:"returned_disposition,omitempty"`
+	AppliedOutcome        req.Outcome       `json:"applied_outcome,omitempty"`
+	UpstreamInvocation    req.UpstreamState `json:"upstream_invocation,omitempty"`
+	DegradationReason     string            `json:"degradation_reason,omitempty"`
 }
 
 type Handler struct {
@@ -163,6 +171,10 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	h.record(ctx, decision.Record)
 	response := Response{EvaluationID: event.EvaluationID, Decision: "deny", AuthorizationRecordID: decision.Record.ID}
+	if event.ApplicationEvidence {
+		response.ReturnedDisposition = decision.Record.ReturnedDisposition
+		response.DegradationReason = decision.Record.DegradationReason
+	}
 	if err != nil {
 		reply(w, http.StatusServiceUnavailable, response)
 		return
@@ -177,6 +189,9 @@ func input(local, peer Host, r Request) mediation.Input {
 	in := mediation.Input{Metadata: mediation.Metadata{MASID: local.MASID, SourceAgentID: local.AgentID, DestinationAgentID: peer.AgentID, Protocol: "a2a", Route: local.LocalAgent + "->" + peer.LocalAgent, ItemKind: "a2a.message", OperatingModel: "hosted", Transport: cf.TransportSLIM, Extra: map[string]string{cf.KeyAdapter: cf.AdapterSHADIVerifier, cf.KeyItemKind: cf.ItemKindL9Message, cf.KeySLIMSource: local.SLIMName, cf.KeySLIMDestination: peer.SLIMName}}, TraceID: r.TraceID, SpanID: r.SpanID, ContentType: "application/json"}
 	if r.SessionID != "" {
 		in.Metadata.Extra[cf.KeyObserveSessionID] = r.SessionID
+	}
+	if r.PrecallEventID != "" {
+		in.Metadata.Extra[cf.KeyObservePreCallEventID] = r.PrecallEventID
 	}
 	return in
 }
@@ -210,6 +225,21 @@ func (h *Handler) observe(w http.ResponseWriter, r *http.Request, local Host) {
 	if event.Response != nil {
 		capture := h.core.Capture.CaptureObserved("text/plain", []byte(*event.Response), event.OriginalResponseBytes, event.ResponseTruncated)
 		observation.ResponseForm = &capture
+	}
+	if event.AppliedOutcome != "" {
+		if (event.ReturnedDisposition != req.ActionAllow && event.ReturnedDisposition != req.ActionBlock && event.ReturnedDisposition != req.ActionUnspecified && event.ReturnedDisposition != req.ActionModify && event.ReturnedDisposition != req.ActionInject) ||
+			(event.AppliedOutcome != req.OutcomeAllowed && event.AppliedOutcome != req.OutcomeBlocked && event.AppliedOutcome != req.OutcomeDegraded && event.AppliedOutcome != req.OutcomeUnsupported) ||
+			(event.UpstreamInvocation != req.UpstreamNotCalled && event.UpstreamInvocation != req.UpstreamAttempted && event.UpstreamInvocation != req.UpstreamCompleted) {
+			reply(w, http.StatusBadRequest, map[string]string{"error": "unknown application state"})
+			return
+		}
+		record.ReturnedDisposition = event.ReturnedDisposition
+		record.AppliedOutcome = event.AppliedOutcome
+		record.UpstreamInvocation = event.UpstreamInvocation
+		record.DegradationReason = event.DegradationReason
+	} else if event.ReturnedDisposition != "" || event.UpstreamInvocation != "" || event.DegradationReason != "" {
+		reply(w, http.StatusBadRequest, map[string]string{"error": "incomplete application evidence"})
+		return
 	}
 	record.ResponseObservation = observation
 	record.Extra = in.Metadata.Extra
@@ -259,7 +289,7 @@ func validPair(t, s string) bool {
 }
 
 func (r Request) validate() error {
-	if r.SessionID != "" && !cf.ValidCorrelationID(r.SessionID) {
+	if (r.SessionID != "" && !cf.ValidCorrelationID(r.SessionID)) || (r.PrecallEventID != "" && !cf.ValidCorrelationID(r.PrecallEventID)) {
 		return errors.New("invalid sender authorization metadata")
 	}
 	if r.Point != "sender" || !validID(r.EvaluationID) || !validID(r.MessageID) || !validID(r.LocalAgent) || !validID(r.DestinationDID) || !validPair(r.TraceID, r.SpanID) || !validPair(r.SendTraceID, r.SendSpanID) || r.TraceID != r.SendTraceID || r.SpanID == r.SendSpanID {

@@ -3,10 +3,20 @@
 ## Scope
 
 The trusted host installs `DispatchVerifier` through upstream SHADi's public
-`LiveA2ATaskAdapter::with_verifier` / `AgentVerifier` extension point. The pinned,
+`A2AChannelBuilder` / `AgentVerifier` extension point. The pinned,
 unmodified revision is `9d7d3b166d5c88f033951ba0dca913c49422b75f`. It requires no
 hook fork, private executor copy or instrumentation SDK in the agent's business
 logic. The operator still supplies a trusted host and an adapter for its agent.
+
+The host retains a SLIM connection, authenticated application and runtime per peer.
+Each message gets a fresh signed envelope, channel, session and `DispatchVerifier`;
+connection reuse never caches an allow verdict. Optional `preconnect` entries in
+`host.json` name configured peers to connect before the private send socket becomes
+ready. Existing configurations default to lazy connection. NOA derives these entries
+from its allowed outgoing routes and starts receiver hosts first. Cold TLS and
+subscription setup therefore occur before the application's unchanged 2s decision
+budget. Startup connection failure prevents readiness; no business message is retried.
+See [ADR 0045](../decisions/0045-shadi-persistent-sender-transport.md).
 
 The verifier runs synchronously before outgoing A2A transport invocation. The
 destination host uses public A2A executor APIs and verifies the destination DID,
@@ -22,7 +32,19 @@ to a MAS, agent ID, local host name, DID and SLIM name. Explicit source/destinat
 routes constrain same-MAS destinations. No identity in a sandboxed payload can
 override this binding. Ambiguous certificates and unknown peers are rejected.
 
-The JSON request is references only:
+The JSON request is references only. An optional `precall_event_id` carries the SDK's
+native `tool.started` ID as the registered CF extra `ioc.observe.precall_event_id`.
+The demo instruments its custom transport through the SDK runtime event API before
+starting the decision budget and references that event's current task span. Reusable
+enforcement forwards the bounded ID; it does not publish content. Missing fields
+retain the legacy behavior. See [ADR 0046](../decisions/0046-shadi-sdk-precall-reference.md).
+
+The JSON request is references only. New hosts set `application_evidence=true`
+to receive `returned_disposition` and `degradation_reason` in the verdict, retaining
+receipts for classified denials/failures. Requests without that flag retain the
+legacy response shape, including its strict Rust decoder compatibility.
+
+The request shape is:
 
 ```json
 {
@@ -31,6 +53,8 @@ The JSON request is references only:
   "local_agent": "loan-advisor",
   "destination_did": "did:key:registered-destination",
   "point": "sender",
+  "application_evidence": true,
+  "precall_event_id": "native-sdk-tool-started-event-id",
   "trace_id": "0123456789abcdef0123456789abcdef",
   "span_id": "0123456789abcdef",
   "send_trace_id": "0123456789abcdef0123456789abcdef",
@@ -75,9 +99,18 @@ HTTPS `POST /observations` uses the same certificate/route binding. It accepts
 the authorization metadata plus `record_id`, `authorization_record_id`,
 `started_at`, `completed_at`, `latency_ms`, optional `response`,
 `response_truncated`, `original_response_bytes`, and an `error_code` from
-`transport_error`, `remote_error`, `timeout`, `canceled`, or empty on success.
+`transport_error`, `remote_error`, `timeout`, `canceled`, `blocked`,
+`authorization_unavailable`, or empty on success. New hosts additionally report
+`returned_disposition`, `applied_outcome`, `upstream_invocation` and
+`degradation_reason` from the received verdict and local application. These fields
+are validated together: allowed means transport attempted (or completed on a reply),
+blocked means no transport invocation, and failed/unsupported authorization means
+no invocation with an explicit failure classification. A transport error after an
+allow stays allowed/attempted, as in Envoy. These are host assertions, not proof of
+successful remote business execution. Older reply-only payloads remain unspecified.
+See [ADR 0044](../decisions/0044-shadi-host-application-evidence.md).
 
-Only the trusted host reports replies. The endpoint applies the existing capture
+Only the trusted host reports application/reply evidence. The endpoint applies the existing capture
 policy and appends a typed record to the existing asynchronous journal. HTTP 202
 does not acknowledge durable persistence. The host reporter also uses a bounded
 best-effort queue; observation failure does not retroactively change a send.

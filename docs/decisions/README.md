@@ -62,6 +62,9 @@ are historical.
 | [0041 - SHADi sender verifier replaces the SLIM relay](0041-shadi-sender-verifier-replaces-slim-relay.md) | Accepted |
 | [0042 - Observe correlation IDs travel as registered `extra` keys](0042-observe-correlation-ids-travel-as-registered-extra-keys.md) | Accepted |
 | [0043 — Select audit persistence destinations through backend settings](0043-audit-persistence-destinations-and-backend-settings.md) | Accepted |
+| [0044 - SHADi host application evidence](0044-shadi-host-application-evidence.md) | Accepted |
+| [0045 - Persistent SHADi sender transport](0045-shadi-persistent-sender-transport.md) | Accepted |
+| [0046 - SHADi SDK pre-call reference](0046-shadi-sdk-precall-reference.md) | Accepted |
 
 ## Superseded
 

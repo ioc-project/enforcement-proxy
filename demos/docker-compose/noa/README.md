@@ -236,3 +236,12 @@ data, because native telemetry and audit capture can retain request content.
 - `ui/`: demo interface.
 
 The CE is `policy-ce` ([README](https://github.com/cisco-eti/ioc-scale-cf-demo-ce/tree/main/policy-ce)): each content rule of `config/policy.json` has one `evidence`, and `OXP_API_URL` (set by the CF compose) gives it the session history. A test (`tests/test_demo_policy.py`) runs the policy-ce image with `config/policy.json`.
+
+### SHADi pre-call evidence
+
+The custom messenger publishes a native SDK `tool.started` before asking the trusted
+host to send. The host forwards only its ID and trace/span references to CF. This
+requires a policy-ce version supporting `ioc.observe.precall_event_id` and OXP
+realtime event reads; a legacy CE can still use its existing fallback. Local acceptance
+must identify the CE image being tested, especially when using a newer candidate
+than the published `latest`. See [ADR 0046](../../../docs/decisions/0046-shadi-sdk-precall-reference.md).

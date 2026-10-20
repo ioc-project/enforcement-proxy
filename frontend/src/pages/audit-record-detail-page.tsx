@@ -44,7 +44,11 @@ import {
 import { cn } from "@/lib/utils";
 import { useAuditRecord } from "@/queries/audit";
 import { PATHS, auditFlowPath, auditRecordPath } from "@/router/paths";
-import { enumLabel, observationLabel } from "@/types/api/audit";
+import {
+  enumLabel,
+  observationLabel,
+  hasAppliedOutcome,
+} from "@/types/api/audit";
 
 type AuditDetailTab = "record" | "captures" | "metadata";
 
@@ -535,7 +539,8 @@ export function AuditRecordDetailPage({
                 </div>
                 <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
                   <MetricTile label="Disposition" icon={ShieldCheck}>
-                    {record.responseObservation ? (
+                    {record.responseObservation &&
+                    !hasAppliedOutcome(record) ? (
                       <span>Not a decision</span>
                     ) : (
                       <RecordBadge value={record.returnedDisposition} />
@@ -551,7 +556,7 @@ export function AuditRecordDetailPage({
                           : ShieldAlert
                     }
                   >
-                    {endpointObservation ? (
+                    {endpointObservation && !hasAppliedOutcome(record) ? (
                       <span>Execution not observed</span>
                     ) : (
                       <RecordBadge value={record.appliedOutcome} />
@@ -559,7 +564,7 @@ export function AuditRecordDetailPage({
                   </MetricTile>
                   <MetricTile label="Upstream" icon={GitBranch}>
                     <span className="capitalize">
-                      {endpointObservation
+                      {endpointObservation && !hasAppliedOutcome(record)
                         ? "Not observed"
                         : readableEnum(record.upstreamInvocation)}
                     </span>
@@ -720,21 +725,25 @@ export function AuditRecordDetailPage({
                       },
                       {
                         label: "Returned disposition",
-                        value: record.responseObservation
-                          ? "Not a decision"
-                          : readableEnum(record.returnedDisposition),
+                        value:
+                          record.responseObservation &&
+                          !hasAppliedOutcome(record)
+                            ? "Not a decision"
+                            : readableEnum(record.returnedDisposition),
                       },
                       {
                         label: "Applied outcome",
-                        value: endpointObservation
-                          ? "Execution not observed"
-                          : readableEnum(record.appliedOutcome),
+                        value:
+                          endpointObservation && !hasAppliedOutcome(record)
+                            ? "Execution not observed"
+                            : readableEnum(record.appliedOutcome),
                       },
                       {
                         label: "Upstream invocation",
-                        value: endpointObservation
-                          ? "Not observed"
-                          : readableEnum(record.upstreamInvocation),
+                        value:
+                          endpointObservation && !hasAppliedOutcome(record)
+                            ? "Not observed"
+                            : readableEnum(record.upstreamInvocation),
                       },
                     ]}
                   />

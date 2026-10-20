@@ -59,7 +59,7 @@ Trace identity and Envoy `traceparent` propagation exist without full trace expo
 4. The adapter forwards unchanged for `allow`, explicitly denies for `block`, or applies the
    static failure posture when CF fails. Fail-closed is default. Unsupported actions fail explicitly.
 5. Envoy records transport completion. SHADi records authorization separately from any later
-   reply/error observation. Both enqueue evidence asynchronously; journal delivery does not gate
+   host application/reply observation ([ADR 0044](decisions/0044-shadi-host-application-evidence.md)). Both enqueue evidence asynchronously; journal delivery does not gate
    enforcement and may be lost. See [request log](specs/request-log.md).
 
 Whole-message framing does not make SLIM free: receive/decrypt, allocation, serialization, queueing,
@@ -130,10 +130,16 @@ A2A transport, the host submits references to the Go authorization endpoint over
 The shared core calls CF; only explicit allow permits sending. Hosts communicate
 directly over SLIM, without an intermediate enforcement endpoint terminating sessions.
 
+Sender transports retain per-peer SLIM connections and prepare configured outgoing
+peers before readiness; every message still receives a fresh authorization gate
+([ADR 0045](decisions/0045-shadi-persistent-sender-transport.md)).
+
 The destination verifies its DID, the sender signature and configured membership.
 There is **no external receiver authorization gate**. Sender replies/errors are linked
 observations, not receiver gates or proof that every operation executed. The protected
-activity and active send span remain distinct. Demo-owned OXP publication precedes
+activity and active send span remain distinct. The custom NOA messenger publishes
+its native SDK pre-call event before authorization and forwards its ID through the
+same registered CF extra as Envoy ([ADR 0046](decisions/0046-shadi-sdk-precall-reference.md)). Demo-owned OXP publication precedes
 authorization; reusable enforcement does not publish content or query OXP.
 
 NOA retains narrower, explicit demo boundaries. LLM and MCP operations are

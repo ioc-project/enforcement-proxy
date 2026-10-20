@@ -16,14 +16,14 @@ from google.protobuf.json_format import MessageToDict
 from a2a.helpers import new_text_message
 from a2a.types.a2a_pb2 import Role, SendMessageRequest
 
-from noa_demo.shadi_evidence import Governance, EnforcementDenied, SPECIALISTS, DecisionBudget
+from noa_demo.shadi_evidence import Governance, EnforcementDenied, SPECIALISTS, DecisionBudget, publish_precall
 from noa_trip_planner.application_runtime import ApplicationRuntime
 from noa_trip_planner.tooling.provider import McpToolProvider
 from noa_trip_planner.a2a.executor import SpecialistAgentExecutor
 from noa_trip_planner.observability import initialize_observe, COORDINATOR_APPLICATION_ID
 
 
-async def dispatch(governance, socket, destination, body, parent=""):
+async def dispatch(governance, socket, destination, body, parent="", *, precall_event_id=None):
     budget = DecisionBudget.start()
     reference = await governance.reference(destination, body, parent=parent, budget=budget)
     budget.remaining()
@@ -31,6 +31,8 @@ async def dispatch(governance, socket, destination, body, parent=""):
     request = {"destination": destination, "body": body.decode(),
         "activity": {"trace_id": trace_id, "span_id": span_id},
         "decision_deadline_ms": budget.deadline_ms}
+    if precall_event_id:
+        request["precall_event_id"] = precall_event_id
     # The Observe session is a pointer the CE uses to read the session from OXP (ADR 0042).
     session_id = get_value("session.id")
     if isinstance(session_id, str) and session_id:
@@ -61,12 +63,11 @@ async def dispatch(governance, socket, destination, body, parent=""):
 
 
 def _activity_traceparent():
-    """The traceparent of the Observe activity this send belongs to: the delegation tool call.
+    """Legacy reference when no explicit SDK pre-call event is available.
 
-    The send itself runs inside the a2a_shadi_send task span, which is a child of the tool span. Observe
-    publishes its pre-call event (tool.started, with the input) for the tool span, and the CE binds an
-    intercepted call to that event by exact trace and span, so the activity has to be the tool span and
-    not the task span. Empty when there is no parent, which leaves the active span as the reference."""
+    New sends publish their own tool.started and govern its current task span.
+    Older senders retain the delegation tool's parent span as their reference.
+    """
     span = trace.get_current_span()
     parent, own = getattr(span, "parent", None), span.get_span_context()
     if parent is None or not parent.is_valid or parent.trace_id != own.trace_id:
@@ -87,9 +88,12 @@ class ShadiMessenger:
         session_id = get_value("session.id")
         if isinstance(session_id, str) and session_id:
             request.message.metadata.update({"observe": {"session.id": session_id}})
+        # SDK event publication precedes the decision budget, as in its HTTP A2A instrumentor.
+        precall_event_id = publish_precall("a2a_shadi_send", text, call_id=request.message.message_id)
         body = json.dumps(MessageToDict(request)).encode()
         return await asyncio.wait_for(dispatch(self.governance, self.socket,
-            "noa-" + name.replace("_", "-"), body, _activity_traceparent()), timeout=180)
+            "noa-" + name.replace("_", "-"), body, parent="" if precall_event_id else _activity_traceparent(),
+            precall_event_id=precall_event_id), timeout=180)
 
     async def close(self):
         pass

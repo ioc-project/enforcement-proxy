@@ -68,17 +68,43 @@ impl Reporter {
         latency: Duration,
         result: Result<&str, &anyhow::Error>,
     ) {
-        let text = result.unwrap_or_default();
+        let remote = result
+            .as_ref()
+            .err()
+            .and_then(|e| e.downcast_ref::<crate::transport::RemoteFailure>());
+        let response = result
+            .as_ref()
+            .ok()
+            .copied()
+            .or_else(|| remote.map(|e| e.0.as_str()));
+        let text = response.unwrap_or_default();
         let mut end = text.len().min(16 * 1024);
         while !text.is_char_boundary(end) {
             end -= 1;
         }
         let mut record = serde_json::to_value(receipt.metadata).expect("string metadata");
         let format = &time::format_description::well_known::Rfc3339;
+        let (outcome, upstream, code) = if !receipt.allowed {
+            if receipt.returned_disposition == "block" && receipt.degradation_reason.is_empty() {
+                ("blocked", "not_called", "blocked")
+            } else if matches!(receipt.returned_disposition.as_str(), "modify" | "inject") {
+                ("unsupported", "not_called", "authorization_unavailable")
+            } else {
+                ("degraded", "not_called", "authorization_unavailable")
+            }
+        } else if remote.is_some() {
+            ("allowed", "completed", "remote_error")
+        } else if result.is_err() {
+            ("allowed", "attempted", "transport_error")
+        } else if text.starts_with("agent error:") {
+            ("allowed", "completed", "remote_error")
+        } else {
+            ("allowed", "completed", "")
+        };
         let fields = json!({"record_id":uuid::Uuid::new_v4().to_string(),"authorization_record_id":receipt.authorization_record_id,
             "started_at":started.format(format).expect("UTC timestamp"),"completed_at":time::OffsetDateTime::now_utc().format(format).expect("UTC timestamp"),
-            "latency_ms":latency.as_millis() as u64,"response":result.ok().map(|s|&s[..end]),"original_response_bytes":text.len(),"response_truncated":end<text.len(),
-            "error_code":if result.is_err(){"transport_error"}else if text.starts_with("agent error:"){"remote_error"}else{""}});
+            "latency_ms":latency.as_millis() as u64,"response":response.map(|s|&s[..end]),"original_response_bytes":text.len(),"response_truncated":end<text.len(),
+            "error_code":code,"returned_disposition":receipt.returned_disposition,"degradation_reason":receipt.degradation_reason,"applied_outcome":outcome,"upstream_invocation":upstream});
         record
             .as_object_mut()
             .expect("metadata object")
@@ -92,5 +118,88 @@ impl Reporter {
         if self.0.try_send(Job::Flush(send)).is_ok() {
             let _ = receive.recv_timeout(Duration::from_secs(5));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn reports_transport_application_without_claiming_business_success() {
+        let (send, receive) = mpsc::sync_channel(4);
+        let reporter = Reporter(send);
+        let metadata = ioc_shadi_verifier::Metadata {
+            evaluation_id: "eval".into(),
+            message_id: "message".into(),
+            local_agent: "sender".into(),
+            destination_did: "did:key:receiver".into(),
+            point: "sender",
+            application_evidence: true,
+            trace_id: "0123456789abcdef0123456789abcdef".into(),
+            span_id: "0123456789abcdef".into(),
+            send_trace_id: "0123456789abcdef0123456789abcdef".into(),
+            send_span_id: "fedcba9876543210".into(),
+            decision_deadline_ms: None,
+            session_id: None,
+            precall_event_id: None,
+        };
+        let receipt = AuthorizationReceipt {
+            metadata,
+            authorization_record_id: uuid::Uuid::new_v4().to_string(),
+            allowed: true,
+            returned_disposition: "allow".into(),
+            degradation_reason: String::new(),
+        };
+        reporter.complete(
+            receipt.clone(),
+            time::OffsetDateTime::now_utc(),
+            Duration::from_secs(1),
+            Ok("reply"),
+        );
+        let Job::Record(record) = receive.recv().unwrap() else {
+            panic!("not a record")
+        };
+        assert_eq!(record["applied_outcome"], "allowed");
+        assert_eq!(record["upstream_invocation"], "completed");
+        reporter.complete(
+            receipt.clone(),
+            time::OffsetDateTime::now_utc(),
+            Duration::from_secs(1),
+            Err(&anyhow::anyhow!("transport")),
+        );
+        let Job::Record(record) = receive.recv().unwrap() else {
+            panic!("not a record")
+        };
+        assert_eq!(record["applied_outcome"], "allowed");
+        assert_eq!(record["upstream_invocation"], "attempted");
+        reporter.complete(
+            receipt.clone(),
+            time::OffsetDateTime::now_utc(),
+            Duration::from_secs(1),
+            Err(&anyhow::Error::new(crate::transport::RemoteFailure(
+                "peer task failed".into(),
+            ))),
+        );
+        let Job::Record(record) = receive.recv().unwrap() else {
+            panic!("not a record")
+        };
+        assert_eq!(record["upstream_invocation"], "completed");
+        assert_eq!(record["error_code"], "remote_error");
+        assert_eq!(record["response"], "peer task failed");
+        let mut denied = receipt;
+        denied.allowed = false;
+        denied.returned_disposition = "block".into();
+        reporter.complete(
+            denied,
+            time::OffsetDateTime::now_utc(),
+            Duration::from_secs(1),
+            Err(&anyhow::anyhow!("denied")),
+        );
+        let Job::Record(record) = receive.recv().unwrap() else {
+            panic!("not a record")
+        };
+        assert_eq!(record["applied_outcome"], "blocked");
+        assert_eq!(record["upstream_invocation"], "not_called");
+        assert!(record["response"].is_null());
     }
 }

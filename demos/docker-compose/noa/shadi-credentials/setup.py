@@ -52,6 +52,7 @@ def main():
             config = {
                 "local_agent": name, "slim_name": f"ioc/demo/{name}", "listen": "0.0.0.0:46357",
                 "credentials": "/credentials", "authorization_url": "https://enforcement-shadi-verifier:8443/evaluate",
+                "preconnect": sorted({destination for source, destination in routes if source == name}),
                 "peers": {peer: {"did": did, "slim_name": f"ioc/demo/{peer}", "endpoint": f"https://{peer}{dns_suffix}:46357"} for peer, did in identities.items() if peer != name},
             }
             (directory / "host.json").write_text(json.dumps(config, indent=2))

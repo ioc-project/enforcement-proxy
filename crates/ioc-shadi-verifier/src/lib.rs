@@ -3,7 +3,9 @@
 
 mod config;
 
-pub use agent_secrets::{AgentVerifier, RequestContext, SecretError, SecretResult, SessionContext};
+pub use agent_secrets::{
+    AgentVerifier, DidProofVerifier, RequestContext, SecretError, SecretResult, SessionContext,
+};
 pub use config::{InitError, VerifierConfig};
 use opentelemetry::trace::TraceContextExt;
 use reqwest::blocking::Client;
@@ -21,6 +23,7 @@ pub struct Metadata {
     pub local_agent: String,
     pub destination_did: String,
     pub point: &'static str,
+    pub application_evidence: bool,
     pub trace_id: String,
     pub span_id: String,
     pub send_trace_id: String,
@@ -30,6 +33,14 @@ pub struct Metadata {
     /// Observe session the sender says the activity belongs to: a pointer, never content.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub session_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub precall_event_id: Option<String>,
+}
+
+#[derive(Default)]
+struct ObserveRefs<'a> {
+    session_id: Option<&'a str>,
+    precall_event_id: Option<&'a str>,
 }
 
 /// Reference to the protected activity, not the still-running transport span.
@@ -64,21 +75,40 @@ impl Activity {
 pub struct AuthorizationReceipt {
     pub metadata: Metadata,
     pub authorization_record_id: String,
+    pub allowed: bool,
+    pub returned_disposition: String,
+    pub degradation_reason: String,
 }
 
-#[derive(Deserialize)]
+impl AuthorizationReceipt {
+    fn check(&self) -> Result<(), AuthorizationError> {
+        if self.allowed {
+            Ok(())
+        } else if self.returned_disposition == "block" && self.degradation_reason.is_empty() {
+            Err(AuthorizationError::Denied)
+        } else {
+            Err(AuthorizationError::HttpStatus(503))
+        }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 enum Decision {
     Allow,
     Deny,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 struct Verdict {
     evaluation_id: String,
     decision: Decision,
     authorization_record_id: String,
+    #[serde(default)]
+    returned_disposition: String,
+    #[serde(default)]
+    degradation_reason: String,
 }
 
 /// Denial and failures have the same fail-closed effect, but remain distinguishable to the host.
@@ -108,7 +138,7 @@ pub enum AuthorizationError {
     CorrelationMismatch,
 }
 
-type Outcome = Result<String, AuthorizationError>;
+type Outcome = Result<Verdict, AuthorizationError>;
 
 struct Job {
     metadata: Metadata,
@@ -214,8 +244,34 @@ impl RemoteVerifier {
         decision_deadline_ms: Option<i64>,
         observe_session_id: Option<&str>,
     ) -> Result<AuthorizationReceipt, AuthorizationError> {
-        if observe_session_id
-            .is_some_and(|s| s.is_empty() || s.len() > 256 || s.chars().any(|c| c.is_control()))
+        let receipt = self.evaluate_dispatch(
+            session,
+            request,
+            activity,
+            send,
+            decision_deadline_ms,
+            ObserveRefs {
+                session_id: observe_session_id,
+                ..Default::default()
+            },
+        )?;
+        receipt.check()?;
+        Ok(receipt)
+    }
+
+    fn evaluate_dispatch(
+        &self,
+        session: &SessionContext,
+        request: &RequestContext,
+        activity: &Activity,
+        send: &Activity,
+        decision_deadline_ms: Option<i64>,
+        observe: ObserveRefs<'_>,
+    ) -> Result<AuthorizationReceipt, AuthorizationError> {
+        if [observe.session_id, observe.precall_event_id]
+            .into_iter()
+            .flatten()
+            .any(|s| s.is_empty() || s.len() > 256 || s.chars().any(|c| c.is_control()))
         {
             return Err(AuthorizationError::InvalidMetadata);
         }
@@ -245,17 +301,28 @@ impl RemoteVerifier {
             local_agent: self.local_agent.clone(),
             destination_did: destination.clone(),
             point: "sender",
+            application_evidence: true,
             trace_id: activity.trace_id.clone(),
             span_id: activity.span_id.clone(),
             send_trace_id: send.trace_id.clone(),
             send_span_id: send.span_id.clone(),
             decision_deadline_ms,
-            session_id: observe_session_id.map(str::to_owned),
+            session_id: observe.session_id.map(str::to_owned),
+            precall_event_id: observe.precall_event_id.map(str::to_owned),
         };
-        let authorization_record_id = self.authorize(metadata.clone())?;
+        let verdict = self.authorize(metadata.clone())?;
         Ok(AuthorizationReceipt {
             metadata,
-            authorization_record_id,
+            authorization_record_id: verdict.authorization_record_id,
+            allowed: verdict.decision == Decision::Allow,
+            returned_disposition: if verdict.returned_disposition.is_empty()
+                && verdict.decision == Decision::Allow
+            {
+                "allow".into()
+            } else {
+                verdict.returned_disposition
+            },
+            degradation_reason: verdict.degradation_reason,
         })
     }
 
@@ -323,9 +390,12 @@ fn evaluate(client: &Client, url: &reqwest::Url, max_response_bytes: usize, job:
                 AuthorizationError::Connection
             }
         })?;
-    if response.status() != reqwest::StatusCode::OK {
+    if response.status() != reqwest::StatusCode::OK
+        && response.status() != reqwest::StatusCode::SERVICE_UNAVAILABLE
+    {
         return Err(AuthorizationError::HttpStatus(response.status().as_u16()));
     }
+    let status = response.status();
     let mut bytes = Vec::new();
     response
         .take(max_response_bytes as u64 + 1)
@@ -347,10 +417,18 @@ fn evaluate(client: &Client, url: &reqwest::Url, max_response_bytes: usize, job:
     if Instant::now() >= job.deadline {
         return Err(AuthorizationError::Timeout);
     }
-    match verdict.decision {
-        Decision::Allow => Ok(verdict.authorization_record_id),
-        Decision::Deny => Err(AuthorizationError::Denied),
+    if (status != reqwest::StatusCode::OK && verdict.decision == Decision::Allow)
+        || (verdict.decision == Decision::Allow
+            && (!verdict.degradation_reason.is_empty()
+                || (!verdict.returned_disposition.is_empty()
+                    && verdict.returned_disposition != "allow")))
+        || (verdict.decision == Decision::Deny
+            && verdict.returned_disposition == "allow"
+            && verdict.degradation_reason.is_empty())
+    {
+        return Err(AuthorizationError::MalformedResponse);
     }
+    Ok(verdict)
 }
 
 /// One instance per dispatch. Approval only enables local cleanup for that channel;
@@ -360,6 +438,7 @@ pub struct DispatchVerifier {
     activity: Activity,
     decision_deadline_ms: Option<i64>,
     session_id: Option<String>,
+    precall_event_id: Option<String>,
     state: Mutex<DispatchState>,
 }
 
@@ -385,12 +464,17 @@ impl DispatchVerifier {
             activity,
             decision_deadline_ms,
             session_id: None,
+            precall_event_id: None,
             state: Mutex::new(DispatchState::default()),
         }
     }
     /// Carries the sender's Observe session ID to the authorization request.
     pub fn with_session_id(mut self, session_id: Option<String>) -> Self {
         self.session_id = session_id;
+        self
+    }
+    pub fn with_precall_event_id(mut self, id: Option<String>) -> Self {
+        self.precall_event_id = id;
         self
     }
     pub fn take_receipt(&self) -> Option<AuthorizationReceipt> {
@@ -424,16 +508,26 @@ impl AgentVerifier for DispatchVerifier {
             }
             state.started = true;
         }
-        let receipt = match self.remote.evaluate_request_with_session(
+        let send = Activity::current();
+        let started = Instant::now();
+        let receipt = match self.remote.evaluate_dispatch(
             session,
             request,
             &self.activity,
-            &Activity::current(),
+            &send,
             self.decision_deadline_ms,
-            self.session_id.as_deref(),
+            ObserveRefs {
+                session_id: self.session_id.as_deref(),
+                precall_event_id: self.precall_event_id.as_deref(),
+            },
         ) {
             Ok(receipt) => receipt,
             Err(error) => {
+                tracing::warn!(error = ?error, local_agent = %self.remote.local_agent,
+                    trace_id = %self.activity.trace_id, span_id = %self.activity.span_id,
+                    send_trace_id = %send.trace_id, send_span_id = %send.span_id,
+                    elapsed_ms = started.elapsed().as_millis() as u64,
+                    "SHADi sender authorization failed");
                 if let Ok(mut state) = self.state.lock() {
                     state.error = Some(error);
                 }
@@ -441,15 +535,26 @@ impl AgentVerifier for DispatchVerifier {
             }
         };
         let mut state = self.state.lock().map_err(|_| SecretError::NotAuthorized)?;
-        state.authorized = true;
+        let result = receipt.check();
+        state.authorized = result.is_ok();
+        state.error = result.err();
         state.receipt = Some(receipt);
-        Ok(())
+        result.map_err(|_| SecretError::NotAuthorized)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn allowed_verdict(id: String) -> Verdict {
+        Verdict {
+            evaluation_id: "evaluation".into(),
+            decision: Decision::Allow,
+            authorization_record_id: id,
+            returned_disposition: "allow".into(),
+            degradation_reason: String::new(),
+        }
+    }
 
     fn activity() -> Activity {
         Activity {
@@ -470,12 +575,14 @@ mod tests {
             local_agent: "sender".into(),
             destination_did: "did:key:receiver".into(),
             point: "sender",
+            application_evidence: true,
             trace_id: activity().trace_id,
             span_id: activity().span_id,
             send_trace_id: send().trace_id,
             send_span_id: send().span_id,
             decision_deadline_ms: None,
             session_id: None,
+            precall_event_id: None,
         }
     }
     fn request() -> RequestContext {
@@ -512,7 +619,7 @@ mod tests {
                 .unwrap()
                 .get("content")
                 .is_none());
-            job.reply.send(Ok(record)).unwrap();
+            job.reply.send(Ok(allowed_verdict(record))).unwrap();
         });
         let receipt = remote
             .evaluate_request(
@@ -525,6 +632,38 @@ mod tests {
         assert_eq!(receipt.authorization_record_id, expected);
         worker.join().unwrap();
     }
+    #[test]
+    fn explicit_denial_retains_receipt_but_never_allows_transport() {
+        let (remote, jobs) = verifier();
+        let record = uuid::Uuid::new_v4().to_string();
+        let expected = record.clone();
+        let worker = std::thread::spawn(move || {
+            let job = jobs.recv().unwrap();
+            job.reply
+                .send(Ok(Verdict {
+                    evaluation_id: job.metadata.evaluation_id.clone(),
+                    decision: Decision::Deny,
+                    authorization_record_id: record,
+                    returned_disposition: "block".into(),
+                    degradation_reason: String::new(),
+                }))
+                .unwrap();
+        });
+        let receipt = remote
+            .evaluate_dispatch(
+                &SessionContext::new("sender", "session"),
+                &request(),
+                &activity(),
+                &send(),
+                None,
+                ObserveRefs::default(),
+            )
+            .unwrap();
+        assert_eq!(receipt.authorization_record_id, expected);
+        assert_eq!(receipt.check(), Err(AuthorizationError::Denied));
+        worker.join().unwrap();
+    }
+
     #[test]
     fn invalid_identity_activity_or_content_never_enters_queue() {
         let (remote, jobs) = verifier();
@@ -580,7 +719,7 @@ mod tests {
         assert!(Instant::now() >= job.deadline);
         assert!(job
             .reply
-            .send(Ok(uuid::Uuid::new_v4().to_string()))
+            .send(Ok(allowed_verdict(uuid::Uuid::new_v4().to_string())))
             .is_err());
     }
     #[test]
@@ -618,7 +757,51 @@ mod tests {
             );
             let job = jobs.recv().unwrap();
             assert_eq!(job.metadata.session_id.as_deref(), session);
-            let _ = job.reply.send(Ok(uuid::Uuid::new_v4().to_string()));
+            let _ = job
+                .reply
+                .send(Ok(allowed_verdict(uuid::Uuid::new_v4().to_string())));
+        }
+    }
+    #[test]
+    fn precall_reference_is_optional_and_never_carries_content() {
+        for id in [Some("native-precall-123"), None] {
+            let (remote, jobs) = verifier();
+            let ms = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_millis() as i64
+                + 20;
+            let _ = remote.evaluate_dispatch(
+                &SessionContext::new("sender", "session"),
+                &request(),
+                &activity(),
+                &send(),
+                Some(ms),
+                ObserveRefs {
+                    precall_event_id: id,
+                    ..Default::default()
+                },
+            );
+            let job = jobs.recv().unwrap();
+            assert_eq!(job.metadata.precall_event_id.as_deref(), id);
+        }
+        for bad in ["".to_owned(), "line\nbreak".to_owned(), "x".repeat(257)] {
+            let (remote, jobs) = verifier();
+            assert!(matches!(
+                remote.evaluate_dispatch(
+                    &SessionContext::new("sender", "session"),
+                    &request(),
+                    &activity(),
+                    &send(),
+                    None,
+                    ObserveRefs {
+                        precall_event_id: Some(&bad),
+                        ..Default::default()
+                    }
+                ),
+                Err(AuthorizationError::InvalidMetadata)
+            ));
+            assert!(jobs.try_recv().is_err());
         }
     }
     #[test]
@@ -698,7 +881,7 @@ mod tests {
             assert_eq!(job.metadata.decision_deadline_ms, Some(ms));
             assert!(job
                 .reply
-                .send(Ok(uuid::Uuid::new_v4().to_string()))
+                .send(Ok(allowed_verdict(uuid::Uuid::new_v4().to_string())))
                 .is_err());
         }
     }
