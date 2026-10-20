@@ -39,9 +39,16 @@ const (
 	// reference a CE can use to read that session from OXP, never content.
 	KeyObserveSessionID = "ioc.observe.session_id"
 	// KeyObserveEventID is the Observe SDK event ID the sender carries for the activity (`event.id` in
-	// the carrier). It is a reference a CE can use to read that event from OXP, never content, and it
-	// is sender-asserted: the CE must confirm the event it reads against the submitted trace and span.
+	// the carrier), which names the `*.message.sent` event of the send, not the event that holds the input.
+	// That event is the parent of the one KeyObservePreCallEventID names, so a CE can pair it with the span.
+	// It is sender-asserted and never content: the CE must confirm the event it reads against the
+	// submitted trace and span.
 	KeyObserveEventID = "ioc.observe.event_id"
+	// KeyObservePreCallEventID is the ID of the pre-call event (`tool.started`) that holds the input of
+	// the request, which the SDK carries as `precall.event.id`. A CE can read that event from OXP
+	// directly. Both event keys are sent when the carrier has them. Like every ioc.observe.* key it is
+	// sender-asserted and must be confirmed against the submitted trace and span.
+	KeyObservePreCallEventID = "ioc.observe.precall_event_id"
 )
 
 // MaxCorrelationIDLen bounds the Observe correlation ID values.
@@ -84,6 +91,8 @@ var registeredKeys = map[string]struct{}{
 	KeyObserveForkID:    {},
 	KeyObserveSessionID: {},
 	KeyObserveEventID:   {},
+
+	KeyObservePreCallEventID: {},
 }
 
 // IsRegisteredKey reports whether key appears in the enforcement contract's key
@@ -129,7 +138,7 @@ func validateExtra(extra map[string]string) (map[string]string, error) {
 			if transport != TransportSLIM || strings.TrimSpace(value) == "" || strings.ContainsFunc(value, unicode.IsControl) {
 				return invalid(key)
 			}
-		case KeyObserveMessageID, KeyObserveForkID, KeyObserveSessionID, KeyObserveEventID:
+		case KeyObserveMessageID, KeyObserveForkID, KeyObserveSessionID, KeyObserveEventID, KeyObservePreCallEventID:
 			if !ValidCorrelationID(value) {
 				return invalid(key)
 			}
