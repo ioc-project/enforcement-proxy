@@ -3070,11 +3070,13 @@ name = "ioc-shadi-verifier"
 version = "0.1.0"
 dependencies = [
  "agntcy-shadi-agent-secrets",
+ "anyhow",
  "opentelemetry",
  "reqwest 0.12.28",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+ "time",
  "tracing",
  "tracing-opentelemetry",
  "uuid",

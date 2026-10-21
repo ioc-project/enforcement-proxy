@@ -21,5 +21,6 @@ deployments/compose/enforcement-proxy-runtime/shadi-verifier/
 # Disposable integration evidence (uploaded by CI).
 /integration-results/
 /target/
+/crates/ioc-slim-mcp-host/target/
 /wasm/target/
 **/.local/

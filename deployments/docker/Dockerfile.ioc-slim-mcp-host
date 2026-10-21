@@ -1,0 +1,22 @@
+FROM rust:1.98.1-bookworm AS build
+RUN apt-get update && apt-get install -y --no-install-recommends cmake clang libclang-dev protobuf-compiler && rm -rf /var/lib/apt/lists/*
+WORKDIR /src
+COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
+COPY crates/ioc-shadi-verifier ./crates/ioc-shadi-verifier
+COPY crates/ioc-slim-mcp-host ./crates/ioc-slim-mcp-host
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
+    --mount=type=cache,id=ioc-enforcement-mcp-rust198-bookworm,target=/src/crates/ioc-slim-mcp-host/target \
+    find crates/ioc-shadi-verifier/src crates/ioc-slim-mcp-host/src -name '*.rs' -exec touch {} + \
+    && cargo clean --manifest-path crates/ioc-slim-mcp-host/Cargo.toml -p ioc-slim-mcp-host -p ioc-shadi-verifier \
+    && cargo test --locked --manifest-path crates/ioc-slim-mcp-host/Cargo.toml \
+    && cargo clippy --locked --manifest-path crates/ioc-slim-mcp-host/Cargo.toml --all-targets -- -D warnings \
+    && cargo build --locked --manifest-path crates/ioc-slim-mcp-host/Cargo.toml \
+    && cp crates/ioc-slim-mcp-host/target/debug/ioc-slim-mcp-host /usr/local/bin/
+
+FROM python:3.12-slim-bookworm
+COPY --from=build /usr/local/bin/ioc-slim-mcp-host /usr/local/bin/
+RUN mkdir -p /run/host && chown 65532:65532 /run/host
+USER 65532:65532
+ENV PYTHONDONTWRITEBYTECODE=1
+ENTRYPOINT ["ioc-slim-mcp-host"]

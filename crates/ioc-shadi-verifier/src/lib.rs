@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 mod config;
+pub mod observation;
 
 pub use agent_secrets::{
     AgentVerifier, DidProofVerifier, RequestContext, SecretError, SecretResult, SessionContext,
@@ -21,7 +22,14 @@ pub struct Metadata {
     pub evaluation_id: String,
     pub message_id: String,
     pub local_agent: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub destination_did: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub protocol: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub destination: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tool_name: Option<String>,
     pub point: &'static str,
     pub application_evidence: bool,
     pub trace_id: String,
@@ -33,6 +41,8 @@ pub struct Metadata {
     /// Observe session the sender says the activity belongs to: a pointer, never content.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub session_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub event_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub precall_event_id: Option<String>,
 }
@@ -81,7 +91,7 @@ pub struct AuthorizationReceipt {
 }
 
 impl AuthorizationReceipt {
-    fn check(&self) -> Result<(), AuthorizationError> {
+    pub fn check(&self) -> Result<(), AuthorizationError> {
         if self.allowed {
             Ok(())
         } else if self.returned_disposition == "block" && self.degradation_reason.is_empty() {
@@ -300,6 +310,9 @@ impl RemoteVerifier {
             message_id: message.clone(),
             local_agent: self.local_agent.clone(),
             destination_did: destination.clone(),
+            protocol: None,
+            destination: None,
+            tool_name: None,
             point: "sender",
             application_evidence: true,
             trace_id: activity.trace_id.clone(),
@@ -308,8 +321,63 @@ impl RemoteVerifier {
             send_span_id: send.span_id.clone(),
             decision_deadline_ms,
             session_id: observe.session_id.map(str::to_owned),
+            event_id: None,
             precall_event_id: observe.precall_event_id.map(str::to_owned),
         };
+        self.evaluate_metadata(metadata)
+    }
+
+    /// Metadata-only gate shared by A2A and native MCP transports. Source identity
+    /// always comes from operator configuration, not the application's payload.
+    /// Retains denied receipts for audit; callers must check the receipt before sending.
+    pub fn evaluate_metadata(
+        &self,
+        metadata: Metadata,
+    ) -> Result<AuthorizationReceipt, AuthorizationError> {
+        if metadata.local_agent != self.local_agent {
+            return Err(AuthorizationError::IdentityMismatch);
+        }
+        let activity = Activity {
+            trace_id: metadata.trace_id.clone(),
+            span_id: metadata.span_id.clone(),
+        };
+        let send = Activity {
+            trace_id: metadata.send_trace_id.clone(),
+            span_id: metadata.send_span_id.clone(),
+        };
+        if !activity.valid()
+            || !send.valid()
+            || activity.trace_id != send.trace_id
+            || activity.span_id == send.span_id
+            || metadata.point != "sender"
+            || [&metadata.evaluation_id, &metadata.message_id]
+                .iter()
+                .any(|s| s.is_empty() || s.len() > 256 || s.chars().any(char::is_control))
+            || [
+                &metadata.session_id,
+                &metadata.event_id,
+                &metadata.precall_event_id,
+            ]
+            .iter()
+            .any(|id| {
+                id.as_ref().is_some_and(|s| {
+                    s.is_empty() || s.len() > 256 || s.chars().any(char::is_control)
+                })
+            })
+        {
+            return Err(AuthorizationError::InvalidMetadata);
+        }
+        match metadata.protocol.as_deref() {
+            None | Some("a2a")
+                if !metadata.destination_did.is_empty()
+                    && metadata.destination.is_none()
+                    && metadata.tool_name.is_none() => {}
+            Some("mcp")
+                if metadata.destination_did.is_empty()
+                    && metadata.destination.as_ref().is_some_and(|s| !s.is_empty())
+                    && metadata.tool_name.as_ref().is_some_and(|s| !s.is_empty()) => {}
+            _ => return Err(AuthorizationError::InvalidMetadata),
+        }
         let verdict = self.authorize(metadata.clone())?;
         Ok(AuthorizationReceipt {
             metadata,
@@ -574,6 +642,9 @@ mod tests {
             message_id: "caller-id".into(),
             local_agent: "sender".into(),
             destination_did: "did:key:receiver".into(),
+            protocol: None,
+            destination: None,
+            tool_name: None,
             point: "sender",
             application_evidence: true,
             trace_id: activity().trace_id,
@@ -582,6 +653,7 @@ mod tests {
             send_span_id: send().span_id,
             decision_deadline_ms: None,
             session_id: None,
+            event_id: None,
             precall_event_id: None,
         }
     }
@@ -663,7 +735,48 @@ mod tests {
         assert_eq!(receipt.check(), Err(AuthorizationError::Denied));
         worker.join().unwrap();
     }
+    #[test]
+    fn native_mcp_uses_the_same_queue_and_keeps_sdk_event_references() {
+        let (remote, jobs) = verifier();
+        let mut data = metadata();
+        data.protocol = Some("mcp".into());
+        data.destination_did.clear();
+        data.destination = Some("ioc/demo/tools".into());
+        data.tool_name = Some("calculate".into());
+        data.event_id = Some("event-1".into());
+        data.precall_event_id = Some("pre-call-1".into());
+        let worker = std::thread::spawn(move || {
+            let job = jobs.recv().unwrap();
+            assert_eq!(job.metadata.event_id.as_deref(), Some("event-1"));
+            assert_eq!(job.metadata.precall_event_id.as_deref(), Some("pre-call-1"));
+            assert!(job.metadata.destination_did.is_empty());
+            job.reply
+                .send(Ok(allowed_verdict(uuid::Uuid::new_v4().to_string())))
+                .unwrap();
+        });
+        assert!(remote.evaluate_metadata(data).is_ok());
+        worker.join().unwrap();
+    }
 
+    #[test]
+    fn metadata_cannot_mix_protocol_targets_or_malformed_event_references() {
+        let (remote, jobs) = verifier();
+        let mut mixed = metadata();
+        mixed.protocol = Some("mcp".into());
+        mixed.destination = Some("ioc/demo/tools".into());
+        mixed.tool_name = Some("calculate".into());
+        assert!(matches!(
+            remote.evaluate_metadata(mixed),
+            Err(AuthorizationError::InvalidMetadata)
+        ));
+        let mut malformed = metadata();
+        malformed.event_id = Some("event\n1".into());
+        assert!(matches!(
+            remote.evaluate_metadata(malformed),
+            Err(AuthorizationError::InvalidMetadata)
+        ));
+        assert!(jobs.try_recv().is_err());
+    }
     #[test]
     fn invalid_identity_activity_or_content_never_enters_queue() {
         let (remote, jobs) = verifier();

@@ -1,5 +1,5 @@
+use crate::AuthorizationReceipt;
 use anyhow::{Context, Result};
-use ioc_shadi_verifier::AuthorizationReceipt;
 use serde_json::{json, Value};
 use std::{sync::mpsc, time::Duration};
 
@@ -8,6 +8,15 @@ enum Job {
     Flush(mpsc::SyncSender<()>),
 }
 pub struct Reporter(mpsc::SyncSender<Job>);
+
+#[derive(Debug)]
+pub struct RemoteFailure(pub String);
+impl std::fmt::Display for RemoteFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+impl std::error::Error for RemoteFailure {}
 
 impl Reporter {
     pub fn new(evaluate_url: &str, ca: Vec<u8>, identity: Vec<u8>) -> Result<Self> {
@@ -68,15 +77,35 @@ impl Reporter {
         latency: Duration,
         result: Result<&str, &anyhow::Error>,
     ) {
-        let remote = result
+        let error_code = if result
             .as_ref()
-            .err()
-            .and_then(|e| e.downcast_ref::<crate::transport::RemoteFailure>());
-        let response = result
-            .as_ref()
-            .ok()
-            .copied()
-            .or_else(|| remote.map(|e| e.0.as_str()));
+            .is_err_and(|error| error.is::<RemoteFailure>())
+            || result.is_ok_and(|text| text.starts_with("agent error:"))
+        {
+            "remote_error"
+        } else if result.is_err() {
+            "transport_error"
+        } else {
+            ""
+        };
+        self.complete_with_error_code(receipt, started, latency, result, error_code);
+    }
+
+    pub fn complete_with_error_code(
+        &self,
+        receipt: AuthorizationReceipt,
+        started: time::OffsetDateTime,
+        latency: Duration,
+        result: Result<&str, &anyhow::Error>,
+        error_code: &'static str,
+    ) {
+        let response = result.as_ref().ok().copied().or_else(|| {
+            result
+                .as_ref()
+                .err()
+                .and_then(|e| e.downcast_ref::<RemoteFailure>())
+                .map(|e| e.0.as_str())
+        });
         let text = response.unwrap_or_default();
         let mut end = text.len().min(16 * 1024);
         while !text.is_char_boundary(end) {
@@ -92,14 +121,10 @@ impl Reporter {
             } else {
                 ("degraded", "not_called", "authorization_unavailable")
             }
-        } else if remote.is_some() {
-            ("allowed", "completed", "remote_error")
-        } else if result.is_err() {
-            ("allowed", "attempted", "transport_error")
-        } else if text.starts_with("agent error:") {
-            ("allowed", "completed", "remote_error")
+        } else if error_code == "remote_error" || result.is_ok() {
+            ("allowed", "completed", error_code)
         } else {
-            ("allowed", "completed", "")
+            ("allowed", "attempted", error_code)
         };
         let fields = json!({"record_id":uuid::Uuid::new_v4().to_string(),"authorization_record_id":receipt.authorization_record_id,
             "started_at":started.format(format).expect("UTC timestamp"),"completed_at":time::OffsetDateTime::now_utc().format(format).expect("UTC timestamp"),
@@ -128,11 +153,14 @@ mod tests {
     fn reports_transport_application_without_claiming_business_success() {
         let (send, receive) = mpsc::sync_channel(4);
         let reporter = Reporter(send);
-        let metadata = ioc_shadi_verifier::Metadata {
+        let metadata = crate::Metadata {
             evaluation_id: "eval".into(),
             message_id: "message".into(),
             local_agent: "sender".into(),
             destination_did: "did:key:receiver".into(),
+            protocol: None,
+            destination: None,
+            tool_name: None,
             point: "sender",
             application_evidence: true,
             trace_id: "0123456789abcdef0123456789abcdef".into(),
@@ -141,6 +169,7 @@ mod tests {
             send_span_id: "fedcba9876543210".into(),
             decision_deadline_ms: None,
             session_id: None,
+            event_id: None,
             precall_event_id: None,
         };
         let receipt = AuthorizationReceipt {
@@ -176,7 +205,7 @@ mod tests {
             receipt.clone(),
             time::OffsetDateTime::now_utc(),
             Duration::from_secs(1),
-            Err(&anyhow::Error::new(crate::transport::RemoteFailure(
+            Err(&anyhow::Error::new(RemoteFailure(
                 "peer task failed".into(),
             ))),
         );
