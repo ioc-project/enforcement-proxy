@@ -132,10 +132,6 @@ impl McpVerifier for Gate {
                 .get("event.id")
                 .and_then(|v| v.as_str())
                 .map(str::to_owned),
-            precall_event_id: meta
-                .get("precall.event.id")
-                .and_then(|v| v.as_str())
-                .map(str::to_owned),
             decision_deadline_ms: meta
                 .get("ioc.decision_deadline_ms")
                 .map(|v| v.as_i64().ok_or(VerificationError::Unavailable))

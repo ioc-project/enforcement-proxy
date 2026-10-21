@@ -43,14 +43,12 @@ pub struct Metadata {
     pub session_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event_id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub precall_event_id: Option<String>,
 }
 
 #[derive(Default)]
 struct ObserveRefs<'a> {
     session_id: Option<&'a str>,
-    precall_event_id: Option<&'a str>,
+    event_id: Option<&'a str>,
 }
 
 /// Reference to the protected activity, not the still-running transport span.
@@ -278,7 +276,7 @@ impl RemoteVerifier {
         decision_deadline_ms: Option<i64>,
         observe: ObserveRefs<'_>,
     ) -> Result<AuthorizationReceipt, AuthorizationError> {
-        if [observe.session_id, observe.precall_event_id]
+        if [observe.session_id, observe.event_id]
             .into_iter()
             .flatten()
             .any(|s| s.is_empty() || s.len() > 256 || s.chars().any(|c| c.is_control()))
@@ -321,8 +319,7 @@ impl RemoteVerifier {
             send_span_id: send.span_id.clone(),
             decision_deadline_ms,
             session_id: observe.session_id.map(str::to_owned),
-            event_id: None,
-            precall_event_id: observe.precall_event_id.map(str::to_owned),
+            event_id: observe.event_id.map(str::to_owned),
         };
         self.evaluate_metadata(metadata)
     }
@@ -353,13 +350,7 @@ impl RemoteVerifier {
             || [&metadata.evaluation_id, &metadata.message_id]
                 .iter()
                 .any(|s| s.is_empty() || s.len() > 256 || s.chars().any(char::is_control))
-            || [
-                &metadata.session_id,
-                &metadata.event_id,
-                &metadata.precall_event_id,
-            ]
-            .iter()
-            .any(|id| {
+            || [&metadata.session_id, &metadata.event_id].iter().any(|id| {
                 id.as_ref().is_some_and(|s| {
                     s.is_empty() || s.len() > 256 || s.chars().any(char::is_control)
                 })
@@ -506,7 +497,7 @@ pub struct DispatchVerifier {
     activity: Activity,
     decision_deadline_ms: Option<i64>,
     session_id: Option<String>,
-    precall_event_id: Option<String>,
+    event_id: Option<String>,
     state: Mutex<DispatchState>,
 }
 
@@ -532,7 +523,7 @@ impl DispatchVerifier {
             activity,
             decision_deadline_ms,
             session_id: None,
-            precall_event_id: None,
+            event_id: None,
             state: Mutex::new(DispatchState::default()),
         }
     }
@@ -541,8 +532,10 @@ impl DispatchVerifier {
         self.session_id = session_id;
         self
     }
-    pub fn with_precall_event_id(mut self, id: Option<String>) -> Self {
-        self.precall_event_id = id;
+    /// Carries the sender's Observe `event.id` (the `*.message.sent` event of the send) to the
+    /// authorization request.
+    pub fn with_event_id(mut self, event_id: Option<String>) -> Self {
+        self.event_id = event_id;
         self
     }
     pub fn take_receipt(&self) -> Option<AuthorizationReceipt> {
@@ -586,7 +579,7 @@ impl AgentVerifier for DispatchVerifier {
             self.decision_deadline_ms,
             ObserveRefs {
                 session_id: self.session_id.as_deref(),
-                precall_event_id: self.precall_event_id.as_deref(),
+                event_id: self.event_id.as_deref(),
             },
         ) {
             Ok(receipt) => receipt,
@@ -654,7 +647,6 @@ mod tests {
             decision_deadline_ms: None,
             session_id: None,
             event_id: None,
-            precall_event_id: None,
         }
     }
     fn request() -> RequestContext {
@@ -736,7 +728,7 @@ mod tests {
         worker.join().unwrap();
     }
     #[test]
-    fn native_mcp_uses_the_same_queue_and_keeps_sdk_event_references() {
+    fn native_mcp_uses_the_same_queue_and_keeps_the_sdk_event_reference() {
         let (remote, jobs) = verifier();
         let mut data = metadata();
         data.protocol = Some("mcp".into());
@@ -744,11 +736,9 @@ mod tests {
         data.destination = Some("ioc/demo/tools".into());
         data.tool_name = Some("calculate".into());
         data.event_id = Some("event-1".into());
-        data.precall_event_id = Some("pre-call-1".into());
         let worker = std::thread::spawn(move || {
             let job = jobs.recv().unwrap();
             assert_eq!(job.metadata.event_id.as_deref(), Some("event-1"));
-            assert_eq!(job.metadata.precall_event_id.as_deref(), Some("pre-call-1"));
             assert!(job.metadata.destination_did.is_empty());
             job.reply
                 .send(Ok(allowed_verdict(uuid::Uuid::new_v4().to_string())))
@@ -876,8 +866,8 @@ mod tests {
         }
     }
     #[test]
-    fn precall_reference_is_optional_and_never_carries_content() {
-        for id in [Some("native-precall-123"), None] {
+    fn sender_event_reference_is_optional_validated_and_never_carries_content() {
+        for id in [Some("native-event-123"), None] {
             let (remote, jobs) = verifier();
             let ms = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
@@ -891,12 +881,12 @@ mod tests {
                 &send(),
                 Some(ms),
                 ObserveRefs {
-                    precall_event_id: id,
+                    event_id: id,
                     ..Default::default()
                 },
             );
             let job = jobs.recv().unwrap();
-            assert_eq!(job.metadata.precall_event_id.as_deref(), id);
+            assert_eq!(job.metadata.event_id.as_deref(), id);
         }
         for bad in ["".to_owned(), "line\nbreak".to_owned(), "x".repeat(257)] {
             let (remote, jobs) = verifier();
@@ -908,7 +898,7 @@ mod tests {
                     &send(),
                     None,
                     ObserveRefs {
-                        precall_event_id: Some(&bad),
+                        event_id: Some(&bad),
                         ..Default::default()
                     }
                 ),

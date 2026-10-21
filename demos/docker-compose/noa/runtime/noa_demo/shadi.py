@@ -18,14 +18,14 @@ from google.protobuf.json_format import MessageToDict
 from a2a.helpers import new_text_message
 from a2a.types.a2a_pb2 import Role, SendMessageRequest
 
-from noa_demo.shadi_evidence import Governance, EnforcementDenied, SPECIALISTS, DecisionBudget, publish_precall
+from noa_demo.shadi_evidence import Governance, EnforcementDenied, SPECIALISTS, DecisionBudget, publish_send
 from noa_trip_planner.application_runtime import ApplicationRuntime
 from noa_trip_planner.tooling.provider import McpToolProvider
 from noa_trip_planner.a2a.executor import SpecialistAgentExecutor
 from noa_trip_planner.observability import initialize_observe, COORDINATOR_APPLICATION_ID
 
 
-async def dispatch(governance, socket, destination, body, parent="", *, precall_event_id=None):
+async def dispatch(governance, socket, destination, body, parent="", *, event_id=None):
     budget = DecisionBudget.start()
     reference = await governance.reference(destination, body, parent=parent, budget=budget)
     budget.remaining()
@@ -33,8 +33,9 @@ async def dispatch(governance, socket, destination, body, parent="", *, precall_
     request = {"destination": destination, "body": body.decode(),
         "activity": {"trace_id": trace_id, "span_id": span_id},
         "decision_deadline_ms": budget.deadline_ms}
-    if precall_event_id:
-        request["precall_event_id"] = precall_event_id
+    # The `a2a.message.sent` event ID, as the SDK's A2A client carries it for Envoy (ADR 0042).
+    if event_id:
+        request["event_id"] = event_id
     # The Observe session is a pointer the CE uses to read the session from OXP (ADR 0042).
     session_id = get_value("session.id")
     if isinstance(session_id, str) and session_id:
@@ -91,11 +92,16 @@ class ShadiMessenger:
         if isinstance(session_id, str) and session_id:
             request.message.metadata.update({"observe": {"session.id": session_id}})
         # SDK event publication precedes the decision budget, as in its HTTP A2A instrumentor.
-        precall_event_id = publish_precall("a2a_shadi_send", text, call_id=request.message.message_id)
+        # The SDK's message.input: the message without the propagation metadata, which changes after emission.
+        message = MessageToDict(request.message)
+        if isinstance(message.get("metadata"), dict):
+            message["metadata"].pop("observe", None)
+        event_id = publish_send(self.governance.identity, "noa-" + name.replace("_", "-"), text,
+                                message_input=json.dumps(message, sort_keys=True), call_id=request.message.message_id)
         body = json.dumps(MessageToDict(request)).encode()
         return await asyncio.wait_for(dispatch(self.governance, self.socket,
-            "noa-" + name.replace("_", "-"), body, parent="" if precall_event_id else _activity_traceparent(),
-            precall_event_id=precall_event_id), timeout=180)
+            "noa-" + name.replace("_", "-"), body, parent="" if event_id else _activity_traceparent(),
+            event_id=event_id), timeout=180)
 
     async def close(self):
         pass

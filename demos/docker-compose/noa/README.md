@@ -338,9 +338,9 @@ The CE is `policy-ce` ([README](https://github.com/cisco-eti/ioc-scale-cf-demo-c
 
 ### SHADi pre-call evidence
 
-The custom messenger publishes a native SDK `tool.started` before asking the trusted
-host to send. The host forwards only its ID and trace/span references to CF. This
-requires a policy-ce version supporting `ioc.observe.precall_event_id` and OXP
-realtime event reads; a legacy CE can still use its existing fallback. Local acceptance
-must identify the CE image being tested, especially when using a newer candidate
-than the published `latest`.
+The custom messenger publishes a native SDK `a2a.message.sent` event and, as its child, the
+pre-call `tool.started` that holds the text, before asking the trusted host to send. The host
+forwards only the `a2a.message.sent` event ID, which is the `event.id` the SDK carries for Envoy,
+plus the trace/span references to CF as `ioc.observe.event_id`. The CE reads that event from OXP
+realtime the same way for both adapters. Local acceptance must identify the CE image being
+tested, especially when using a newer candidate than the published `latest`.

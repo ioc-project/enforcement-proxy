@@ -105,7 +105,7 @@ f=s.makefile('rb');n=struct.unpack('!I',f.read(4))[0];print(f.read(n).decode())
             def send(destination):
                 trace, span = secrets.token_hex(16), secrets.token_hex(8)
                 body = json.dumps({"message": "correlation-" + trace})
-                value = {"destination": destination, "body": body, "activity": {"trace_id":trace,"span_id":span}, "decision_deadline_ms": int((time.time() + 2) * 1000), "precall_event_id": "native-" + trace}
+                value = {"destination": destination, "body": body, "activity": {"trace_id":trace,"span_id":span}, "decision_deadline_ms": int((time.time() + 2) * 1000), "event_id": "event-" + trace}
                 result = json.loads(docker("exec", sender, "python", "-c", client, json.dumps(value)))
                 return {"destination":destination,"trace":trace,"span":span,"body":body,"result":result}
             for dest in hosts[1:]:

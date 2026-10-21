@@ -32,7 +32,7 @@ func TestRegisteredExtraKeysReachTheWire(t *testing.T) {
 }
 
 func TestObserveCorrelationKeysAreRegisteredAndValidated(t *testing.T) {
-	for _, key := range []string{KeyObserveMessageID, KeyObserveForkID, KeyObserveSessionID, KeyObserveEventID, KeyObservePreCallEventID} {
+	for _, key := range []string{KeyObserveMessageID, KeyObserveForkID, KeyObserveSessionID, KeyObserveEventID} {
 		if !IsRegisteredKey(key) {
 			t.Fatalf("%s not registered", key)
 		}

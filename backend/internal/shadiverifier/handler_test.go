@@ -385,27 +385,3 @@ func TestBlockAtAuthorizationDeadlineRetainsDegradedReceipt(t *testing.T) {
 		t.Fatalf("invalid deadline receipt: %d %s", w.Code, w.Body)
 	}
 }
-
-func TestPrecallEventReferenceIsForwardedAndValidated(t *testing.T) {
-	calls := 0
-	h, _ := newTestHandler(t, func(_ context.Context, r cf.Request) (req.Action, error) {
-		calls++
-		if r.Extra[cf.KeyObservePreCallEventID] != "native-precall-123" {
-			t.Fatalf("missing pre-call reference: %+v", r.Extra)
-		}
-		return req.ActionAllow, nil
-	})
-	data, _ := json.Marshal(testRequest())
-	var event map[string]any
-	_ = json.Unmarshal(data, &event)
-	event["precall_event_id"] = "native-precall-123"
-	if w := serve(h, "/evaluate", event, "spiffe://test/sender"); w.Code != 200 || calls != 1 {
-		t.Fatalf("pre-call reference rejected: %d %s calls=%d", w.Code, w.Body, calls)
-	}
-	for _, id := range []string{"line\nbreak", strings.Repeat("x", 257)} {
-		event["precall_event_id"] = id
-		if w := serve(h, "/evaluate", event, "spiffe://test/sender"); w.Code != 400 || calls != 1 {
-			t.Fatalf("invalid pre-call reference reached CF: %d calls=%d", w.Code, calls)
-		}
-	}
-}
