@@ -12,10 +12,10 @@ noa_ce_tag="${CF_POLICY_CE_TAG:-latest}"
 
 usage() {
   echo "usage: make demo name=noa adapter=<shadi|envoy> infra=<docker|k8s> action=<action>"
-  echo "actions: up (default), doctor, config, images, build, verify, status, logs, down"
+  echo "actions: up (default), doctor, config, images, build, verify, mcp-verify (shadi), status, logs, down"
   echo "advanced: execution-containers, cf-stop, cf-start, reset"
   echo "live onboarding: bootstrap=no starts the platform only; then register-ce and attach mas_id=<uuid> (see the NOA README)"
-  echo "NOA: native Envoy governs MAS A2A/LLM/MCP; SHADi demo runtime governs ingress/A2A. Additional action: test."
+  echo "NOA: native Envoy governs MAS A2A/LLM/MCP; SHADi governs ingress/A2A plus native MCP tools/call. Additional action: test."
   echo "defaults: adapter=shadi infra=docker build=true; build=false reuses local images"
   echo "Kubernetes demos are not implemented. Each Docker demo boots its required shared stack."
 }
@@ -34,7 +34,7 @@ case "$demo_build" in true|false) ;; *) echo "build must be true or false" >&2; 
 case "$demo_bootstrap" in yes|no) ;; *) echo "bootstrap must be yes or no" >&2; exit 2 ;; esac
 case "$demo" in noa-trip-planner|noa-a2a) echo "Use make demo name=noa adapter=$adapter; the old NOA demos are retired" >&2; exit 2 ;; financial-assistant) echo "The Financial Assistant demo was removed; use make demo name=noa" >&2; exit 2 ;; esac
 case "$demo" in noa) demo_root="$repo_root/demos/docker-compose/noa" ;; *) usage >&2; exit 2 ;; esac
-case "$action" in config|images|build|up|verify|down|execution-containers|cf-stop|cf-start|reset|doctor|status|logs|test|register-ce|attach) ;; *) usage >&2; exit 2 ;; esac
+case "$action" in config|images|build|up|verify|mcp-verify|down|execution-containers|cf-stop|cf-start|reset|doctor|status|logs|test|register-ce|attach) ;; *) usage >&2; exit 2 ;; esac
 
 demo_env_file="${DEMO_ENV_FILE:-$demo_root/.env}"
 
@@ -141,6 +141,7 @@ build_shared_runtime() {
   if [ "$adapter" = shadi ]; then
     build_image --secret id=github_token,env=GITHUB_TOKEN -t ioc-enforcement-shadi-verifier:dev -f "$repo_root/deployments/docker/Dockerfile.ioc-shadi-verifier" "$repo_root"
     build_image -t ioc-enforcement-shadi-host:dev -f "$repo_root/deployments/docker/Dockerfile.ioc-shadi-host" "$repo_root"
+    build_image -t ioc-enforcement-slim-mcp-host:dev -f "$repo_root/deployments/docker/Dockerfile.ioc-slim-mcp-host" "$repo_root"
   else
     build_image -t ioc-demo-envoy-setup:dev "$repo_root/demos/docker-compose/noa/envoy-setup"
     build_image --secret id=github_token,env=GITHUB_TOKEN -t ioc-enforcement-sidecar:dev -f "$repo_root/deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar" "$repo_root"
@@ -310,6 +311,7 @@ up_noa_workload() {
     compose up --no-deps --exit-code-from demo-credentials demo-credentials
     compose up -d --no-deps --force-recreate enforcement-shadi-verifier
     compose rm --stop --force noa-caller-host noa-planner-host noa-moderator-host noa-schedule-agent-host noa-itinerary-agent-host noa-concierge-agent-host
+    compose rm --stop --force noa-schedule-mcp-host noa-itinerary-mcp-host noa-concierge-mcp-host noa-mcp-host
   else
     # Static files are prepared on disk; an existing process cannot reload
     # listener/route changes merely because Compose reruns the preparer.
@@ -329,7 +331,7 @@ stop_noa_path() {
   local services=(demo-noa-ui noa noa-mcp)
   services+=(noa-llm noa-moderator noa-schedule-agent noa-itinerary-agent noa-concierge-agent)
   if [ "$selected" = shadi ]; then
-    services+=(noa-caller-host noa-planner-host noa-moderator-host noa-schedule-agent-host noa-itinerary-agent-host noa-concierge-agent-host enforcement-shadi-verifier demo-credentials)
+    services+=(noa-caller-host noa-planner-host noa-moderator-host noa-schedule-agent-host noa-itinerary-agent-host noa-concierge-agent-host noa-schedule-mcp-host noa-itinerary-mcp-host noa-concierge-mcp-host noa-mcp-host enforcement-shadi-verifier demo-credentials)
   else services+=(enforcement-envoy enforcement-envoy-config enforcement-sidecar-init enforcement-traceparent-init); fi
   existing="$(COMPOSE_ADAPTER="$selected" compose ps --all --services)"
   if [ "$selected" = envoy ] && ! printf '%s\n' "$existing" | grep -Fxq enforcement-envoy; then return 0; fi
@@ -399,6 +401,7 @@ for name in sorted(selected):
     if [ "$adapter" = shadi ]; then
       NOA_ADAPTER=shadi python3 "$demo_root/verification/verify_shadi.py" || qualification_status=$?
       NOA_ADAPTER=shadi python3 "$demo_root/verification/enforcement.py" || qualification_status=$?
+      python3 "$demo_root/verification/mcp_shadi.py" || qualification_status=$?
     else
       NOA_ADAPTER="$adapter" python3 "$demo_root/verification/verify.py" || qualification_status=$?
       if [ "$adapter" = envoy ]; then
@@ -408,6 +411,10 @@ for name in sorted(selected):
       fi
     fi
     exit "$qualification_status"
+    ;;
+  mcp-verify)
+    [ "$adapter" = shadi ] || { echo "mcp-verify tests the native SLIM sender; use adapter=shadi" >&2; exit 2; }
+    python3 "$demo_root/verification/mcp_shadi.py"
     ;;
   execution-containers)
     if [ "$adapter" = envoy ]; then

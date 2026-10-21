@@ -18,6 +18,19 @@ CF_POLICY_CE_STUB = (
 
 
 class DemoComposeTest(unittest.TestCase):
+    def test_native_mcp_hosts_are_private_and_only_in_the_shadi_profile(self):
+        services = self.render_noa_profile("shadi")
+        receiver = services["noa-mcp-host"]
+        self.assertEqual(receiver["environment"]["MCP_ROLE"], "server")
+        self.assertNotIn("ports", receiver)
+        for role in ("schedule", "itinerary", "concierge"):
+            host = services[f"noa-{role}-mcp-host"]
+            self.assertEqual(host["environment"]["MCP_ROLE"], "client")
+            self.assertNotIn("ports", host)
+            self.assertIn(f"noa-{role}-mcp-host", services[f"noa-{role}-agent"]["depends_on"])
+            self.assertFalse(any("credentials" in v.get("source", "") for v in services[f"noa-{role}-agent"]["volumes"]))
+        self.assertNotIn("noa-mcp-host", self.render_noa_profile("envoy"))
+
 
     def test_noa_envoy_ce_configuration_without_content_publication(self):
         services = self.render_noa_profile("envoy")

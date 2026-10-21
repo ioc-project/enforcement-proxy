@@ -93,6 +93,7 @@ The Rust Proxy-Wasm traceparent extension remains unchanged.
 | `backend/cmd/ioc-mediation-core` | Schema owner, gRPC append/read, HTTP audit queries and runtime settings API |
 | `backend/internal/shadiverifier`, `cmd/ioc-shadi-verifier` | Private mTLS sender authorization and linked response ingestion, sharing the Go core/journal |
 | `crates/ioc-shadi-verifier`, `crates/ioc-shadi-host` | Pinned upstream verifier, direct SLIM hosts and optional sandboxed stdio workers. `ioc-shadi-host` also builds the host binary (`ingress` and `http-executor` roles), image `ioc-scaling-enforcement-proxy-shadi-host` |
+| `crates/ioc-slim-mcp-host` | Experimental native MCP sender verifier at a pinned public fork revision; reuses the Go authorization/journal path and linked responses. Separate SLIM 2.0 workspace, no SHADi source changes |
 | Supervisor/operator/SDK/Cilium | Targets, not implemented adapters in main |
 
 ### Six flavors, five adapter slots — and the arithmetic is deliberate
@@ -141,9 +142,11 @@ its native SDK pre-call event before authorization and forwards its ID through t
 same registered CF extra as Envoy. Demo-owned OXP publication precedes
 authorization; reusable enforcement does not publish content or query OXP.
 
-NOA retains narrower, explicit demo boundaries. LLM and MCP operations are
-functional but ungoverned here; native MCP relay enforcement is retired from this
-flavor. This is not a universal non-bypassability or production MLS claim.
+NOA retains narrower, explicit demo boundaries. LLM operations remain ungoverned.
+Native MCP relay enforcement is retired; this branch adds an experimental
+`tools/call` sender verifier through the same Go endpoint and CF client. It pins
+the unmerged public MCP transport extension at `39f0b849fa71b7beb124f762a75414010f180087`.
+There is no MCP receiver gate or universal non-bypassability/production MLS claim.
 
 The [NOA demo](../demos/docker-compose/noa/README.md) builds one upstream
 `noa-trip-planner-a2a` MAS and uses native `main`/`mcp-server` entrypoints.
@@ -210,7 +213,7 @@ Unscheduled cooperative target. It is not a current quickstart and supplies no b
 | Position | Main implementation | Current claim | Remaining proof |
 |---|---|---|---|
 | Envoy | Yes | Configured visible HTTP; allow/block and journal | Production CF/CE qualification, Kubernetes adoption |
-| AgentBridge | SHADi sender hosts | Sender-only A2A authorization and linked replies; real CF/OXP demos qualified | Production identity/security review; no external receiver gate or MCP enforcement |
+| AgentBridge | SHADi sender hosts; experimental native MCP sender | Sender-only A2A authorization and tools-only MCP authorization with linked replies; real CF/OXP demo evidence | Production identity/security review; no external receiver gate, universal isolation or LLM coverage |
 | Supervisor | No | Accepted design | Redirect, block form, privilege/threat model |
 | Cilium / SDK | No | Deferred targets | Design and implementation |
 | eBPF | No adapter | Possible supporting signal | No enforcement claim |
