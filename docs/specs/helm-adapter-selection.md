@@ -114,7 +114,8 @@ explicitly selected context and required inputs.
 - Invalid adapter, missing required inputs, incompatible application composition
   and invalid SHADi posture/deadline are rejected with useful errors.
 - Rendered resources never contain CF/OXP workloads, fixtures, generated Secrets
-  or plaintext authorization/journal settings.
+  or plaintext journal settings. CF TLS is on by default; `proxy.cfAllowPlaintext`
+  is a local-development switch, set only by `deployments/local/minikube/values.yaml`.
 - Tests verify SHADi identity-registry mount, distinct TLS mounts, private Service,
   security settings, probes and rollout checksum.
 - Switching rendered adapters preserves mediation-core/database/UI names and PVC;

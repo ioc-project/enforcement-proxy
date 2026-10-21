@@ -48,3 +48,20 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- if not .Values.proxy.cfAddress -}}{{- fail "proxy.cfAddress is required" -}}{{- end -}}
 {{- end -}}
 {{- end -}}
+
+{{/* Non-secret settings shared by the Envoy sidecar and the SHADi verifier. Credentials stay in Secrets. */}}
+{{- define "ep.enforcementEnv" -}}
+CF_ENFORCEMENT_ADDRESS: {{ required "proxy.cfAddress is required" .Values.proxy.cfAddress | quote }}
+CF_ENFORCEMENT_ALLOW_PLAINTEXT: {{ .Values.proxy.cfAllowPlaintext | default false | quote }}
+CF_ENFORCEMENT_TIMEOUT: {{ .Values.proxy.cfTimeout | quote }}
+MAX_MEDIATED_BODY_BYTES: {{ .Values.proxy.maxBodyBytes | quote }}
+AUDIT_CAPTURE_MAX_BYTES: {{ .Values.proxy.captureMaxBytes | quote }}
+AUDIT_REDACT_PATTERNS: {{ .Values.proxy.redactPatterns | quote }}
+AUDIT_JOURNAL_ADDRESS: {{ printf "%s-mediation-core:8081" (include "ep.fullname" .) | quote }}
+AUDIT_JOURNAL_QUEUE_CAPACITY: {{ .Values.journal.queueCapacity | quote }}
+AUDIT_JOURNAL_RPC_TIMEOUT: {{ .Values.journal.rpcTimeout | quote }}
+AUDIT_JOURNAL_TLS_CA_FILE: /run/journal/ca.crt
+AUDIT_JOURNAL_TLS_CERT_FILE: /run/journal/tls.crt
+AUDIT_JOURNAL_TLS_KEY_FILE: /run/journal/tls.key
+AUDIT_JOURNAL_TLS_SERVER_NAME: {{ .Values.journal.serverName | quote }}
+{{- end -}}
