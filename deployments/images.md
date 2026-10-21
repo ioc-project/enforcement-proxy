@@ -89,6 +89,12 @@ build, pull, load and deployment therefore use the same references, including pa
 Disabled components are not built or loaded. `make minikube-image-refs` inspects these references
 without building, pulling, loading or deploying anything. `minikube-deploy images=pull` acquires and
 loads the images before Helm installation; local deploy assumes the images were already loaded.
+The helper verifies that imported tags are present before deploying. On Docker-runtime Minikube,
+digest-pinned references are pulled directly into the node's Docker engine using the host Docker CLI
+and its registry authentication. This preserves the exact digest; Docker archive imports lose it.
+This step installs no registry credential files or registry Secrets. `images=local` reuses pinned
+references already present in that engine and fails if they are missing; use `images=pull` to acquire them. Digest preparation
+requires Minikube's Docker engine to be reachable through `minikube docker-env`.
 After loading and installing, the helper restarts the release's enforcement Deployments so a fresh
 build or pull at the same `dev`/`latest` tag reaches running pods. Only the exact rendered enforcement
 Deployment names are restarted; the PostgreSQL Deployment is excluded.

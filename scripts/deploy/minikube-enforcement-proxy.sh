@@ -203,9 +203,8 @@ pull_images() {
 
 load_images() {
   require_profile
-  images=()
-  while IFS= read -r ref; do images+=("$ref"); done < <(selected_images)
-  minikube image load -p "$PROFILE" --overwrite=true "${images[@]}"
+  python3 "$ROOT/scripts/deploy/minikube_images.py" --profile "$PROFILE" \
+    --references "$image_refs" --mode "$ENFORCEMENT_IMAGE_MODE" --platform "$(platform)"
   images_loaded=true
 }
 

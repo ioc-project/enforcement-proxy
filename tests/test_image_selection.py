@@ -104,11 +104,26 @@ import json, os, sys
 tool = os.path.basename(sys.argv[0])
 args = sys.argv[1:]
 with open(os.environ['COMMAND_LOG'], 'a') as out:
-    out.write(json.dumps({'tool': tool, 'args': args}) + '\\n')
+    out.write(json.dumps({'tool': tool, 'args': args, 'docker_host': os.environ.get('DOCKER_HOST'),
+                          'docker_context': os.environ.get('DOCKER_CONTEXT')}) + '\\n')
 if tool == 'helm' and args[0] == 'template':
     os.execv(os.environ['REAL_HELM'], ['helm', *args])
 if tool == 'docker' and args[0] == 'pull':
+    if os.environ.get('DOCKER_HOST') == 'tcp://minikube-node:2376':
+        sys.exit(int(os.environ.get('NODE_PULL_EXIT', '0')))
     sys.exit(int(os.environ.get('PULL_EXIT', '0')))
+if tool == 'minikube' and args[0] == 'docker-env':
+    print(json.dumps({'DOCKER_HOST': 'tcp://minikube-node:2376', 'DOCKER_TLS_VERIFY': '1',
+                      'DOCKER_CERT_PATH': '/minikube/certs'}))
+if tool == 'minikube' and args[:2] == ['image', 'ls']:
+    calls = [json.loads(line) for line in open(os.environ['COMMAND_LOG'])]
+    refs = [arg for call in calls if call['tool'] == 'minikube' and call['args'][:2] == ['image', 'load']
+            for arg in call['args'][2:] if ':' in arg]
+    print(json.dumps([{'repoTags': refs if not os.environ.get('MISSING_NODE_IMAGE') else [], 'repoDigests': []}]))
+if tool == 'docker' and args[:2] == ['image', 'inspect']:
+    code = int(os.environ.get('NODE_INSPECT_EXIT', '0'))
+    if not code: print('sha256:fixture')
+    sys.exit(code)
 ''')
             binary.chmod(0o755)
         self.env = {"PATH": f"{self.path}:{os.environ['PATH']}", "REAL_HELM": real_helm,
@@ -219,8 +234,50 @@ if tool == 'docker' and args[0] == 'pull':
         result, calls = self.launch("load", "shadi", KUBERNETES_IMAGES="pull")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(any(c["tool"] == "docker" and c["args"][-1] == f"registry.example/core:{ref_tag}" for c in calls))
+        node_pulls = [c for c in calls if c["tool"] == "docker" and c["args"][0] == "pull"
+                      and c["docker_host"] == "tcp://minikube-node:2376"]
+        self.assertEqual([c["args"][-1] for c in node_pulls], [f"registry.example/core:{ref_tag}"])
+        self.assertFalse(any("@sha256:" in arg for c in calls if c["tool"] == "minikube"
+                             and c["args"][:2] == ["image", "load"] for arg in c["args"]))
         self.log.unlink()
         result, calls = self.launch("build", "shadi", GITHUB_TOKEN="fixture")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("digest", result.stderr)
         self.assertFalse(any(c["tool"] == "docker" and c["args"][0] == "build" for c in calls))
+
+    def test_digest_node_inspection_failure_prevents_deploy(self):
+        self.values.write_text("images:\n  mediationCore:\n    repository: registry.example/core\n    tag: release@sha256:" + "a" * 64 + "\n")
+        result, calls = self.launch("run", "shadi", KUBERNETES_IMAGES="pull", NODE_INSPECT_EXIT="1")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(any(c["tool"] == "helm" and c["args"][0] == "upgrade" for c in calls))
+
+    def test_local_digest_reuse_does_not_pull_and_ignores_inherited_docker_context(self):
+        self.values.write_text("images:\n  mediationCore:\n    repository: registry.example/core\n    tag: release@sha256:" + "a" * 64 + "\n")
+        result, calls = self.launch("load", "shadi", DOCKER_CONTEXT="host-context")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(any(c["tool"] == "docker" and c["args"][0] == "pull" for c in calls))
+        inspections = [c for c in calls if c["tool"] == "docker" and c["args"][:2] == ["image", "inspect"]]
+        self.assertTrue(inspections)
+        self.assertTrue(all(c["docker_context"] is None for c in inspections))
+
+    def test_silent_tag_import_failure_prevents_deploy(self):
+        result, calls = self.launch("run", "shadi", KUBERNETES_BUILD="false", MISSING_NODE_IMAGE="1")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("not available", result.stderr)
+        self.assertFalse(any(c["tool"] == "helm" and c["args"][0] == "upgrade" for c in calls))
+
+    def test_missing_local_digest_never_pulls_or_deploys(self):
+        self.values.write_text("images:\n  mediationCore:\n    repository: registry.example/core\n    tag: release@sha256:" + "a" * 64 + "\n")
+        result, calls = self.launch("run", "shadi", KUBERNETES_BUILD="false", NODE_INSPECT_EXIT="1")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("images=pull", result.stderr)
+        self.assertFalse(any(c["tool"] == "docker" and c["args"][0] == "pull" for c in calls))
+        self.assertFalse(any(c["tool"] == "helm" and c["args"][0] == "upgrade" for c in calls))
+
+    def test_failed_digest_pull_into_node_prevents_deploy(self):
+        self.values.write_text("images:\n  mediationCore:\n    repository: registry.example/core\n    tag: release@sha256:" + "a" * 64 + "\n")
+        result, calls = self.launch("run", "shadi", KUBERNETES_IMAGES="pull", NODE_PULL_EXIT="1")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertTrue(any(c["tool"] == "docker" and c["args"][0] == "pull"
+                            and c["docker_host"] == "tcp://minikube-node:2376" for c in calls))
+        self.assertFalse(any(c["tool"] == "helm" and c["args"][0] == "upgrade" for c in calls))

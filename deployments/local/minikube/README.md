@@ -40,6 +40,11 @@ and `images=local|pull`. All local enforcement tags default to `dev`; published 
 Persist image settings in the optional `.env` copied from `.env.example`, or set `KUBERNETES_ENV` to a
 different literal settings file. `KUBERNETES_VALUES` is applied last for build, pull, load and deploy.
 Pull mode fetches every final enforcement reference before loading any image or changing resources.
+Digest-pinned references are acquired directly by the Minikube Docker engine through the host Docker
+CLI, preserving their digest and using the host's registry authentication without installing registry
+credential files or registry Secrets in the cluster. This requires a Docker-runtime profile. Local mode
+reuses a pinned image already present in that engine and reports missing images before deployment.
+Imported tags are also checked for presence.
 Enforcement containers default to `imagePullPolicy: Never` after loading; explicit user values can override it.
 After loading and installing, enforcement Deployments restart to pick up fresh images even when the tag is
 still `dev` or `latest`; PostgreSQL storage is retained. Local deploy without a load uses normal Helm rollouts.
@@ -56,6 +61,8 @@ still `dev` or `latest`; PostgreSQL storage is retained. Local deploy without a 
 
 Order of precedence: `values.yaml`, adapter values, resolved image settings, generated SHADi/CF values,
 then `KUBERNETES_VALUES`. Build/load read the images from the same rendered Helm configuration.
+The sample application writes its Nginx configuration under `/tmp` and listens on port 8080.
+It answers `/tools` (and other paths) with HTTP 200 and the received `traceparent` followed by a newline.
 
 ## Secrets
 

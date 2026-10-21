@@ -332,6 +332,19 @@ class KubernetesChartTests(unittest.TestCase):
         self.assertIn("name: application", envoy)
         self.assertNotIn("ALLOW_INSECURE_LOCAL", envoy)
 
+    def test_local_envoy_application_provides_the_documented_echo(self):
+        import yaml
+        documents = [item for item in yaml.safe_load_all(self.render_local("envoy")) if item]
+        proxy = next(item for item in documents if item.get("kind") == "Deployment"
+                     and item["metadata"]["name"].endswith("-proxy"))
+        application = next(c for c in proxy["spec"]["template"]["spec"]["containers"]
+                           if c["name"] == "application")
+        self.assertEqual(application.get("command"), ["/bin/sh", "-ec"])
+        config = application["args"][0]
+        self.assertIn("listen 8080;", config)
+        self.assertIn('return 200 "$http_traceparent\\n";', config)
+        self.assertIn("daemon off;", config)
+
     def test_local_image_references_match_the_rendered_values(self):
         import yaml
         images = yaml.safe_load((self.LOCAL / "values.yaml").read_text())["images"]
