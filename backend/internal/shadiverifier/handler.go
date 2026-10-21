@@ -155,16 +155,23 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reply(w, http.StatusServiceUnavailable, Response{EvaluationID: event.EvaluationID, Decision: "deny"})
 		return
 	}
+	// CF must finish before the host stops reading. Otherwise a classified
+	// timeout and its authorization link are lost, so no host observation follows.
+	// Reserve part of the existing budget; never extend the caller's deadline.
+	deadline, _ := ctx.Deadline()
+	reserve := min(time.Until(deadline)/10, 100*time.Millisecond)
+	decisionCtx, stopDecision := context.WithDeadline(ctx, deadline.Add(-reserve))
+	defer stopDecision()
 	started := time.Now()
 	var decision mediation.Decision
 	var err error
 	if !h.allowedRoute(local.LocalAgent, peer.LocalAgent, event) {
 		decision, err = h.core.RejectAuthorization(in, errors.New("unregistered route"))
 	} else {
-		decision, err = h.core.Authorize(ctx, in)
+		decision, err = h.core.Authorize(decisionCtx, in)
 	}
-	if err == nil && ctx.Err() != nil {
-		decision.Allow, err = false, ctx.Err()
+	if err == nil && decisionCtx.Err() != nil {
+		decision.Allow, err = false, decisionCtx.Err()
 		decision.Record.DegradationReason = "posture=fail_closed trigger=authorization_deadline"
 	}
 	auth := event.authorization()
