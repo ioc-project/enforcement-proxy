@@ -7,6 +7,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -126,6 +127,37 @@ func TestActivityDecisionDeadlineRejectsExpiredBeforeCFAndClampsFuture(t *testin
 		} else if calls != 1 || w.Code != 200 {
 			t.Fatalf("valid deadline rejected: %d %d %s", calls, w.Code, w.Body)
 		}
+	}
+}
+
+// The original deadline includes delivery of a classified timeout receipt.
+func TestActivityDeadlineLeavesTimeForTimeoutReceipt(t *testing.T) {
+	carrier := time.Now().Add(500 * time.Millisecond)
+	h, store := newTestHandler(t, func(ctx context.Context, _ cf.Request) (req.Action, error) {
+		deadline, _ := ctx.Deadline()
+		if carrier.Sub(deadline) < 40*time.Millisecond {
+			t.Fatal("CF consumed the response budget")
+		}
+		<-ctx.Done()
+		return req.ActionUnspecified, ctx.Err()
+	})
+	h.timeout = time.Second
+	event := testRequest()
+	event.ApplicationEvidence = true
+	event.DecisionDeadlineMS = json.RawMessage([]byte(fmt.Sprint(carrier.UnixMilli())))
+	response := serve(h, "/evaluate", event, "spiffe://test/sender")
+	var verdict Response
+	if err := json.Unmarshal(response.Body.Bytes(), &verdict); err != nil {
+		t.Fatal(err)
+	}
+	if response.Code != http.StatusServiceUnavailable || verdict.Decision != "deny" || verdict.AuthorizationRecordID == "" || verdict.DegradationReason == "" {
+		t.Fatalf("missing timeout receipt: %d %s", response.Code, response.Body)
+	}
+	if !time.Now().Before(carrier) {
+		t.Fatal("receipt arrived after host deadline")
+	}
+	if len(store.values) != 1 || store.values[0].ID != verdict.AuthorizationRecordID {
+		t.Fatal("missing authorization")
 	}
 }
 

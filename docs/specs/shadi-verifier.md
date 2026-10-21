@@ -114,6 +114,11 @@ level of the private Unix-socket frame; `activity` remains the trace/span pair.
 The host bounds queue/HTTP waiting and Go bounds CF evaluation by the earlier of
 this deadline and their configured budgets. Missing fields preserve existing
 callers; malformed or expired fields fail closed and cannot extend a budget.
+Within that bound, Go reserves 10% of the remaining time, capped at 100ms, for
+returning the classified verdict and authorization link. CF evaluation ends
+earlier so a CF timeout can still produce a host `degraded`/`not_called`
+observation before the sender stops reading. This reserve does not extend the
+decision deadline or guarantee observation delivery if the HTTP connection fails.
 This is not a deadline for later LLM execution or reply observation and adds no
 field to the CF protobuf.
 
