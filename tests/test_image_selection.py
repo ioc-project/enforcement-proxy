@@ -138,6 +138,21 @@ if tool == 'docker' and args[0] == 'pull':
         loaded = next(c["args"] for c in calls if c["tool"] == "minikube" and c["args"][:2] == ["image", "load"])
         self.assertTrue(set(refs).issubset(loaded))
 
+    def test_development_certificates_pass_strict_server_and_client_verification(self):
+        result, _ = self.launch("secrets", "shadi")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        certs = Path(self.env["KUBERNETES_DEV_CERT_DIR"])
+        for name, purpose in (("shadi-server", "sslserver"), ("sender", "sslclient")):
+            with self.subTest(name=name):
+                verified = subprocess.run(["openssl", "verify", "-x509_strict", "-purpose", purpose,
+                                           "-CAfile", str(certs / "ca.crt"), str(certs / f"{name}.crt")],
+                                          text=True, capture_output=True)
+                self.assertEqual(verified.returncode, 0, verified.stdout + verified.stderr)
+        original = {name: (certs / name).read_bytes() for name in ("ca.crt", "ca.key", "shadi-server.crt", "sender.key")}
+        result, _ = self.launch("secrets", "shadi")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(original, {name: (certs / name).read_bytes() for name in original})
+
     def test_pull_downloads_final_images_without_build_token_for_both_adapters(self):
         for adapter in ("envoy", "shadi"):
             with self.subTest(adapter=adapter):

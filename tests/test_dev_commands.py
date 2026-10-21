@@ -432,6 +432,8 @@ with open(os.environ["DOCKER_CALL_LOG"], "a") as f:
     f.write(json.dumps({"args":sys.argv[1:],"profiles":os.environ.get("COMPOSE_PROFILES"),"spec":os.environ.get("SIDECAR_SPEC"),"images":{key:os.environ.get(key) for key in ("MEDIATION_CORE_IMAGE","FRONTEND_IMAGE","SIDECAR_IMAGE","TRACEPARENT_WASM_IMAGE","SHADI_VERIFIER_IMAGE")}})+"\\n")
 if "pull" in sys.argv:
     sys.exit(int(os.environ.get("PULL_EXIT", "0")))
+if "up" in sys.argv and "--force-recreate" not in sys.argv:
+    sys.exit(int(os.environ.get("PREPARE_EXIT", "0")))
 if "--format" in sys.argv:
     print(os.environ.get("CONFIG_MODEL", json.dumps({"services": {}, "networks": {}})))
 if "network" in sys.argv:
@@ -476,6 +478,30 @@ if "ps" in sys.argv:
         result, calls = self.run_script("config", flavor="agentbridge")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(calls[0]["images"]["MEDIATION_CORE_IMAGE"], "example.test/core:exact")
+
+    def test_envoy_reloads_assets_after_preparation_without_recreating_database(self):
+        self.spec.write_text("routes: []\n")
+        for mode, build in (("local", "false"), ("local", "true"), ("pull", "false")):
+            with self.subTest(mode=mode, build=build):
+                self.log.unlink(missing_ok=True)
+                self.env.update(RUNTIME_IMAGES=mode, DEV_BUILD=build)
+                result, calls = self.run_script("up", flavor="envoy")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                starts = [c["args"] for c in calls if "up" in c["args"]]
+                self.assertEqual(len(starts), 2)
+                prepare, envoy = starts
+                self.assertEqual(prepare[-1], "--build" if build == "true" else "--no-build")
+                self.assertNotIn("--force-recreate", prepare)
+                self.assertIn("--build" if build == "true" else "--no-build", prepare)
+                self.assertEqual(envoy[-4:], ["--no-build", "--no-deps", "--force-recreate", "envoy"])
+                self.assertIn("--wait", envoy)
+
+    def test_failed_envoy_asset_preparation_never_recreates_envoy(self):
+        self.spec.write_text("routes: []\n")
+        self.env["PREPARE_EXIT"] = "1"
+        result, calls = self.run_script("up", flavor="envoy")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(any("--force-recreate" in c["args"] for c in calls))
 
     def test_make_dev_defaults_to_shadi_and_reuses_images_when_build_false(self):
         result = subprocess.run(["make", "dev", "action=config", "build=false"], cwd=self.root,

@@ -172,6 +172,9 @@ or printing configuration secrets. It does not prove CF connectivity or certific
 `action=up` waits for Compose running/health conditions with a 120-second timeout
 (`RUNTIME_WAIT_TIMEOUT` overrides it). The distroless Go services have no container health
 probe, and Envoy checks configuration validity; this is not an end-to-end readiness test.
+The Envoy path prepares shared services and installer volumes first, then recreates only Envoy
+to reload the selected filter and Wasm, even when their image tags stay unchanged. PostgreSQL
+is not force-recreated and its data volume is retained.
 `action=config` is offline but renders environment values, so do not share its output as logs.
 
 ```bash

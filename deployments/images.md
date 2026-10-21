@@ -24,6 +24,8 @@ Docker must already have access to the selected registry. A failed acquisition s
 there is no fallback to a cached image or local build. The mode still pulls with `build=false`.
 Enforcement services default to `never`/`Never` for implicit pulls after preparation, including
 `latest`, so startup uses the images just prepared. Explicit Minikube values may override that policy.
+The runtime Compose launcher prepares shared services and installer volumes before recreating only
+Envoy, so an existing process reloads the selected Go filter and Wasm. PostgreSQL is not force-recreated.
 
 NOA's unpublished demo UI, Envoy setup helper and SHADi application wrapper still build locally in
 either mode. There, `build=false` reuses these helpers. CF, OXP, the MAS, PostgreSQL and Envoy retain

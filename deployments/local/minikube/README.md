@@ -66,6 +66,9 @@ certificate per `spiffe://` URI in the host registry (`sender.crt`, `receiver.cr
 call the verifier through `make minikube-forward`. The SHADi registry defaults to the chart's
 `examples/shadi-hosts.json`, which shows structure only: set `KUBERNETES_SHADI_CONFIG` to a registry with
 your MAS, DIDs and SLIM names.
+New development CAs include critical CA constraints and certificate-signing key usage for strict
+X.509 clients. Existing certificates and Secrets are reused unchanged; use a fresh certificate
+directory and namespace for a separate test CA instead of replacing an existing trust chain.
 
 ## Checking an allow
 

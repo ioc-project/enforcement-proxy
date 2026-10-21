@@ -214,6 +214,7 @@ ensure_ca() {
   mkdir -p "$CERT_DIR"
   if [[ ! -e "$CERT_DIR/ca.crt" ]]; then
     openssl req -x509 -newkey rsa:2048 -nodes -days "${CERT_DAYS:-30}" -subj "/CN=ioc-dev-ca" \
+      -addext 'basicConstraints=critical,CA:TRUE' -addext 'keyUsage=critical,keyCertSign,cRLSign' \
       -keyout "$CERT_DIR/ca.key" -out "$CERT_DIR/ca.crt" 2>/dev/null
     chmod 600 "$CERT_DIR/ca.key"
   fi

@@ -180,6 +180,13 @@ case "${action}" in
     else
       compose_args+=(--no-build)
     fi
+    if [[ "$RUNTIME_FLAVOR" == envoy ]]; then
+      # Installer volumes can change while an existing Envoy still maps the old library/Wasm.
+      # Wait for the normal dependency graph, then reload only Envoy; PostgreSQL stays running.
+      "${compose_args[@]}"
+      exec "${compose[@]}" --profile envoy up -d --wait --wait-timeout "$wait_timeout" \
+        --no-build --no-deps --force-recreate envoy
+    fi
     exec "${compose_args[@]}"
     ;;
   down)
