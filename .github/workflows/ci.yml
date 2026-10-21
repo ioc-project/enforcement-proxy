@@ -28,6 +28,7 @@ env:
   WASM_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-wasm
   SHADI_VERIFIER_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-shadi-verifier
   SHADI_HOST_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-shadi-host
+  SLIM_MCP_HOST_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-slim-mcp-host
   FRONTEND_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-ui
   HELM_CHART_REGISTRY: oci://ghcr.io/cisco-eti/charts
 
@@ -698,6 +699,30 @@ jobs:
             type=gha,scope=shadi-host-arm64
             type=gha,scope=shadi-host
           cache-to: type=gha,mode=max,scope=shadi-host
+      - name: Publish native MCP host image
+        id: slim_mcp_host
+        uses: docker/build-push-action@v6
+        with:
+          platforms: linux/amd64,linux/arm64
+          provenance: true
+          sbom: true
+          context: .
+          file: deployments/docker/Dockerfile.ioc-slim-mcp-host
+          push: true
+          tags: |
+            ${{ env.SLIM_MCP_HOST_IMAGE }}:${{ steps.metadata.outputs.image_tag }}
+            ${{ env.SLIM_MCP_HOST_IMAGE }}:${{ steps.metadata.outputs.sha_tag }}
+            ${{ env.SLIM_MCP_HOST_IMAGE }}:latest
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ steps.metadata.outputs.image_tag }}
+            org.opencontainers.image.description=Experimental native MCP sender enforcement
+          cache-from: |
+            type=gha,scope=slim-mcp-host-amd64
+            type=gha,scope=slim-mcp-host-arm64
+            type=gha,scope=slim-mcp-host
+          cache-to: type=gha,mode=max,scope=slim-mcp-host
       - name: Publish frontend image
         id: frontend
         uses: docker/build-push-action@v6

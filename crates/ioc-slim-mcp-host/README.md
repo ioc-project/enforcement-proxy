@@ -63,3 +63,25 @@ own classifications. A received protocol error is not a successful tool executio
 
 Build: `docker build -f deployments/docker/Dockerfile.ioc-slim-mcp-host .`.
 Tests and Clippy run during the image build.
+
+## Prebuilt Image
+
+After a successful main-branch CI run, the publication workflow builds
+`ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-slim-mcp-host` for
+`linux/amd64` and `linux/arm64`. Tags follow the repository's date/short-SHA,
+`sha-<full-commit>` and `latest` convention. Pin a commit tag or image digest
+for reproducible deployments. These images remain experimental, not an upstream
+MCP release or a production security qualification. Registry access follows the
+GHCR package permissions; private packages require authenticated read access.
+
+The same image runs `MCP_ROLE=client` or `MCP_ROLE=server`. Supply the existing
+`/credentials/mcp.json`, TLS files and shared-secret mount; a client also needs
+its private writable `/run/host` socket directory. No source checkout or Rust
+compiler is needed in the consuming deployment.
+
+The NOA demo still builds its local `ioc-enforcement-slim-mcp-host:dev` image by
+default. To reuse a published native MCP image, set `SLIM_MCP_HOST_IMAGE` to its
+commit tag or digest and `SLIM_MCP_HOST_PULL_POLICY=missing` in the demo `.env`.
+The launcher skips the native MCP Rust build for that override. Other demo
+components retain their existing build/prebuilt-image requirements. A PR branch
+does not publish images; this workflow publishes only after merge to main.

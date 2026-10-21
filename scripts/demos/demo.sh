@@ -141,7 +141,9 @@ build_shared_runtime() {
   if [ "$adapter" = shadi ]; then
     build_image --secret id=github_token,env=GITHUB_TOKEN -t ioc-enforcement-shadi-verifier:dev -f "$repo_root/deployments/docker/Dockerfile.ioc-shadi-verifier" "$repo_root"
     build_image -t ioc-enforcement-shadi-host:dev -f "$repo_root/deployments/docker/Dockerfile.ioc-shadi-host" "$repo_root"
-    build_image -t ioc-enforcement-slim-mcp-host:dev -f "$repo_root/deployments/docker/Dockerfile.ioc-slim-mcp-host" "$repo_root"
+    if [ "${SLIM_MCP_HOST_IMAGE:-ioc-enforcement-slim-mcp-host:dev}" = ioc-enforcement-slim-mcp-host:dev ]; then
+      build_image -t ioc-enforcement-slim-mcp-host:dev -f "$repo_root/deployments/docker/Dockerfile.ioc-slim-mcp-host" "$repo_root"
+    fi
   else
     build_image -t ioc-demo-envoy-setup:dev "$repo_root/demos/docker-compose/noa/envoy-setup"
     build_image --secret id=github_token,env=GITHUB_TOKEN -t ioc-enforcement-sidecar:dev -f "$repo_root/deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar" "$repo_root"

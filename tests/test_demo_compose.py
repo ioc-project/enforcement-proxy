@@ -18,6 +18,15 @@ CF_POLICY_CE_STUB = (
 
 
 class DemoComposeTest(unittest.TestCase):
+    def test_native_mcp_hosts_can_use_a_published_image_without_a_source_build(self):
+        image = "ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-slim-mcp-host:sha-fixture"
+        services = self.render_noa_profile("shadi", {
+            "SLIM_MCP_HOST_IMAGE": image, "SLIM_MCP_HOST_PULL_POLICY": "missing"})
+        for name in ("noa-mcp-host", "noa-schedule-mcp-host", "noa-itinerary-mcp-host", "noa-concierge-mcp-host"):
+            self.assertEqual(services[name]["image"], image)
+            self.assertEqual(services[name]["pull_policy"], "missing")
+            self.assertNotIn("build", services[name])
+
     def test_native_mcp_hosts_are_private_and_only_in_the_shadi_profile(self):
         services = self.render_noa_profile("shadi")
         receiver = services["noa-mcp-host"]
@@ -75,7 +84,8 @@ class DemoComposeTest(unittest.TestCase):
                        AI_GATEWAY_API_KEY="fixture", AI_GATEWAY_BASE_URL="https://gateway.example/v1")
             contract_keys = ("CF_ENFORCEMENT_ADDRESS", "CF_ENFORCEMENT_TIMEOUT", "AUDIT_JOURNAL_ADDRESS",
                              "AUDIT_JOURNAL_QUEUE_CAPACITY", "AUDIT_JOURNAL_RPC_TIMEOUT",
-                             "MAX_MEDIATED_BODY_BYTES", "AUDIT_CAPTURE_MAX_BYTES", "AUDIT_REDACT_PATTERNS")
+                             "MAX_MEDIATED_BODY_BYTES", "AUDIT_CAPTURE_MAX_BYTES", "AUDIT_REDACT_PATTERNS",
+                             "SLIM_MCP_HOST_IMAGE", "SLIM_MCP_HOST_PULL_POLICY")
             for key in contract_keys:
                 env.pop(key, None)
             settings = Path(directory) / "overrides.env"

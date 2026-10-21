@@ -65,6 +65,12 @@ This is not a new SHADi release or receiver gate. The demo still has direct
 network paths and makes no universal non-bypassability claim. See the
 [native MCP host](../../../crates/ioc-slim-mcp-host/README.md).
 
+Native MCP images are published from successful main builds for amd64/arm64.
+To reuse one, set `SLIM_MCP_HOST_IMAGE` to a published commit tag or digest and
+`SLIM_MCP_HOST_PULL_POLICY=missing` in `.env`; this skips only the native MCP
+Rust build. The default remains the locally built `:dev` image. See the
+[prebuilt-image contract](../../../crates/ioc-slim-mcp-host/README.md#prebuilt-image).
+
 The current Python MCP client is configured in handshake mode, and the bridge
 advertises MCP `2025-11-25`, the common wire model supported by the pinned Rust
 transport. Discovery stays on the native path; no tool schemas are copied into

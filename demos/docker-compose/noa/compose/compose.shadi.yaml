@@ -346,9 +346,9 @@ services:
         condition: service_healthy
 
   noa-mcp-host:
-    image: ioc-enforcement-slim-mcp-host:dev
+    image: ${SLIM_MCP_HOST_IMAGE:-ioc-enforcement-slim-mcp-host:dev}
     platform: ${DEMO_PLATFORM}
-    pull_policy: never
+    pull_policy: ${SLIM_MCP_HOST_PULL_POLICY:-never}
     container_name: ioc-scale-demo-noa-mcp-host
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
@@ -367,9 +367,9 @@ services:
       retries: 30
 
   noa-schedule-mcp-host: &mcp_client
-    image: ioc-enforcement-slim-mcp-host:dev
+    image: ${SLIM_MCP_HOST_IMAGE:-ioc-enforcement-slim-mcp-host:dev}
     platform: ${DEMO_PLATFORM}
-    pull_policy: never
+    pull_policy: ${SLIM_MCP_HOST_PULL_POLICY:-never}
     container_name: ioc-scale-demo-noa-schedule-mcp-host
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
