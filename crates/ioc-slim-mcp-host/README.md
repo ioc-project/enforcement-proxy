@@ -7,6 +7,29 @@ the public `McpVerifier` extension at immutable revision
 This is an unmerged fork dependency, not a released upstream capability. Cargo
 fetches it from GitHub; no local patched checkout or sibling PoC is required.
 
+## Upstream Dependency
+
+As checked on 2026-10-21, [upstream PR #48](https://github.com/agntcy/slim-mcp-rust/pull/48)
+is closed and unmerged. The pinned `McpVerifier` API is an experimental fork
+extension, not a released or accepted upstream capability. Publishing our host
+image does not change that status. No upstream acceptance or release date is claimed.
+
+The intended migration is:
+
+1. Seek maintainer review of the minimal optional sender-verifier extension,
+   including unchanged behavior for callers that do not opt in, bounded fail-closed
+   decisions, metadata-only defaults, cancellation and protocol-error regression tests.
+2. After upstream acceptance, select an official compatible AGNTCY release that
+   contains the extension. Acceptance, merge and release are external prerequisites,
+   not outcomes this repository can guarantee.
+3. Replace the fork revision in `Cargo.toml`, regenerate `Cargo.lock` with Cargo,
+   and rerun the native MCP tests, both architecture CI builds and real CF/OXP
+   allow/block/correlation qualification before removing the experimental warning.
+
+Until then, keep the exact tested revision and lockfile. Do not silently follow
+the fork branch, switch to upstream `main`, or fall back to an unverified transport
+if the verifier is unavailable. No SHADi fork or source change is part of this dependency.
+
 The standalone workspace isolates native MCP's SLIM 2.0 dependencies from A2A's
 existing 2.3 bindings. Both reuse `ioc-shadi-verifier` for bounded, fail-closed
 mTLS authorization and best-effort linked response reporting.

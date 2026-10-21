@@ -30,6 +30,9 @@ sender transport described below is separate from SHADi's A2A extension point.
 `39f0b849fa71b7beb124f762a75414010f180087`. It calls the same Go `/evaluate`
 and `/observations` endpoints and shares the existing CF client, journal and
 capture policy. No SHADi upstream changes are needed.
+The upstream proposal is closed without merge; the current pin remains an
+experimental fork dependency. The [dependency and release path](../../crates/ioc-slim-mcp-host/README.md)
+defines the acceptance, release and requalification prerequisites for replacing it.
 
 MCP requests set `protocol=mcp`, `destination=org/namespace/server`, and
 `tool_name`, omitting `destination_did`. The authenticated certificate still
