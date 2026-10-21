@@ -219,6 +219,12 @@ jobs:
             target: ''
             go: false
             tag: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-shadi-host
+          - name: slim-mcp-host
+            context: .
+            file: deployments/docker/Dockerfile.ioc-slim-mcp-host
+            target: ''
+            go: false
+            tag: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-slim-mcp-host
           - name: frontend
             context: frontend
             file: deployments/docker/Dockerfile.enforcement-proxy-frontend

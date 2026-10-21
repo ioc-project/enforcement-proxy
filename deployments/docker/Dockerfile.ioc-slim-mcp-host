@@ -9,7 +9,8 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,id=ioc-enforcement-mcp-rust198-bookworm,target=/src/crates/ioc-slim-mcp-host/target \
     find crates/ioc-shadi-verifier/src crates/ioc-slim-mcp-host/src -name '*.rs' -exec touch {} + \
     && cargo clean --manifest-path crates/ioc-slim-mcp-host/Cargo.toml -p ioc-slim-mcp-host -p ioc-shadi-verifier \
-    && cargo test --locked --manifest-path crates/ioc-slim-mcp-host/Cargo.toml \
+    && cargo fmt --manifest-path crates/ioc-slim-mcp-host/Cargo.toml --check \
+    && cargo test --locked --manifest-path crates/ioc-slim-mcp-host/Cargo.toml --all-targets \
     && cargo clippy --locked --manifest-path crates/ioc-slim-mcp-host/Cargo.toml --all-targets -- -D warnings \
     && cargo build --locked --manifest-path crates/ioc-slim-mcp-host/Cargo.toml \
     && cp crates/ioc-slim-mcp-host/target/debug/ioc-slim-mcp-host /usr/local/bin/
