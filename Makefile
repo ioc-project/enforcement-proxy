@@ -11,8 +11,12 @@ KUBERNETES_NAMESPACE ?= ioc-enforcement
 KUBERNETES_RELEASE ?= ep
 KUBERNETES_VALUES ?=
 KUBERNETES_ADAPTER ?= envoy
-KUBERNETES_ENVOY_CONFIG ?= deployments/helm/ioc-enforcement-proxy/examples/envoy.yaml
-KUBERNETES_SIDECAR_SPEC ?= deployments/helm/ioc-enforcement-proxy/examples/sidecar-spec.yaml
+# Empty means the script's local defaults in deployments/local/minikube (plaintext, aligned with the CF stack).
+KUBERNETES_ENVOY_CONFIG ?=
+KUBERNETES_SIDECAR_SPEC ?=
+KUBERNETES_SHADI_CONFIG ?=
+KUBERNETES_PURGE ?= false
+KUBERNETES_FORWARD ?= true
 
 # Public demo interface.
 name ?=
@@ -20,7 +24,7 @@ adapter ?= $(if $(ADAPTER),$(ADAPTER),$(if $(filter noa,$(name)),envoy,shadi))
 ifneq ($(filter command line,$(origin adapter)),)
 KUBERNETES_ADAPTER := $(adapter)
 endif
-kubernetes-images minikube-load minikube-deploy minikube-run helm-template: export KUBERNETES_ADAPTER := $(KUBERNETES_ADAPTER)
+kubernetes-images minikube-images minikube-load minikube-secrets minikube-deploy minikube-run minikube-status minikube-forward minikube-down helm-template: export KUBERNETES_ADAPTER := $(KUBERNETES_ADAPTER)
 infra ?= docker
 action ?= up
 build ?= true
@@ -171,7 +175,7 @@ demo-test: demo-unit-test
 	python3 tests/test_demo_compose.py
 
 # Explicit Helm package. Rendering uses the secure example and a configured CF endpoint.
-.PHONY: helm-lint helm-template kubernetes-images minikube-load minikube-deploy minikube-run
+.PHONY: helm-lint helm-template kubernetes-images minikube-images minikube-load minikube-secrets minikube-deploy minikube-run minikube-status minikube-forward minikube-down
 helm-lint:
 	helm lint deployments/helm/ioc-enforcement-proxy \
 		--set proxy.cfAddress=cf.example.org:443 \
@@ -196,11 +200,32 @@ helm-template:
 		--set-file proxy.sidecarSpec=deployments/helm/ioc-enforcement-proxy/examples/sidecar-spec.yaml; \
 	fi
 
-kubernetes-images:
+kubernetes-images minikube-images:
 	bash scripts/deploy/minikube-enforcement-proxy.sh build
 
 minikube-load:
-	MINIKUBE_PROFILE=$(MINIKUBE_PROFILE) bash scripts/deploy/minikube-enforcement-proxy.sh load
+	MINIKUBE_PROFILE=$(MINIKUBE_PROFILE) \
+	KUBERNETES_NAMESPACE=$(KUBERNETES_NAMESPACE) \
+	KUBERNETES_RELEASE=$(KUBERNETES_RELEASE) \
+	KUBERNETES_VALUES="$(KUBERNETES_VALUES)" \
+	KUBERNETES_ENVOY_CONFIG="$(KUBERNETES_ENVOY_CONFIG)" \
+	KUBERNETES_SIDECAR_SPEC="$(KUBERNETES_SIDECAR_SPEC)" \
+	KUBERNETES_SHADI_CONFIG="$(KUBERNETES_SHADI_CONFIG)" \
+	KUBERNETES_PURGE="$(KUBERNETES_PURGE)" \
+	KUBERNETES_FORWARD="$(KUBERNETES_FORWARD)" \
+		bash scripts/deploy/minikube-enforcement-proxy.sh load
+
+minikube-secrets:
+	MINIKUBE_PROFILE=$(MINIKUBE_PROFILE) \
+	KUBERNETES_NAMESPACE=$(KUBERNETES_NAMESPACE) \
+	KUBERNETES_RELEASE=$(KUBERNETES_RELEASE) \
+	KUBERNETES_VALUES="$(KUBERNETES_VALUES)" \
+	KUBERNETES_ENVOY_CONFIG="$(KUBERNETES_ENVOY_CONFIG)" \
+	KUBERNETES_SIDECAR_SPEC="$(KUBERNETES_SIDECAR_SPEC)" \
+	KUBERNETES_SHADI_CONFIG="$(KUBERNETES_SHADI_CONFIG)" \
+	KUBERNETES_PURGE="$(KUBERNETES_PURGE)" \
+	KUBERNETES_FORWARD="$(KUBERNETES_FORWARD)" \
+		bash scripts/deploy/minikube-enforcement-proxy.sh secrets
 
 minikube-deploy:
 	MINIKUBE_PROFILE=$(MINIKUBE_PROFILE) \
@@ -209,6 +234,9 @@ minikube-deploy:
 	KUBERNETES_VALUES="$(KUBERNETES_VALUES)" \
 	KUBERNETES_ENVOY_CONFIG="$(KUBERNETES_ENVOY_CONFIG)" \
 	KUBERNETES_SIDECAR_SPEC="$(KUBERNETES_SIDECAR_SPEC)" \
+	KUBERNETES_SHADI_CONFIG="$(KUBERNETES_SHADI_CONFIG)" \
+	KUBERNETES_PURGE="$(KUBERNETES_PURGE)" \
+	KUBERNETES_FORWARD="$(KUBERNETES_FORWARD)" \
 		bash scripts/deploy/minikube-enforcement-proxy.sh deploy
 
 minikube-run:
@@ -218,4 +246,43 @@ minikube-run:
 	KUBERNETES_VALUES="$(KUBERNETES_VALUES)" \
 	KUBERNETES_ENVOY_CONFIG="$(KUBERNETES_ENVOY_CONFIG)" \
 	KUBERNETES_SIDECAR_SPEC="$(KUBERNETES_SIDECAR_SPEC)" \
+	KUBERNETES_SHADI_CONFIG="$(KUBERNETES_SHADI_CONFIG)" \
+	KUBERNETES_PURGE="$(KUBERNETES_PURGE)" \
+	KUBERNETES_FORWARD="$(KUBERNETES_FORWARD)" \
 		bash scripts/deploy/minikube-enforcement-proxy.sh run
+
+minikube-status:
+	MINIKUBE_PROFILE=$(MINIKUBE_PROFILE) \
+	KUBERNETES_NAMESPACE=$(KUBERNETES_NAMESPACE) \
+	KUBERNETES_RELEASE=$(KUBERNETES_RELEASE) \
+	KUBERNETES_VALUES="$(KUBERNETES_VALUES)" \
+	KUBERNETES_ENVOY_CONFIG="$(KUBERNETES_ENVOY_CONFIG)" \
+	KUBERNETES_SIDECAR_SPEC="$(KUBERNETES_SIDECAR_SPEC)" \
+	KUBERNETES_SHADI_CONFIG="$(KUBERNETES_SHADI_CONFIG)" \
+	KUBERNETES_PURGE="$(KUBERNETES_PURGE)" \
+	KUBERNETES_FORWARD="$(KUBERNETES_FORWARD)" \
+		bash scripts/deploy/minikube-enforcement-proxy.sh status
+
+minikube-forward:
+	MINIKUBE_PROFILE=$(MINIKUBE_PROFILE) \
+	KUBERNETES_NAMESPACE=$(KUBERNETES_NAMESPACE) \
+	KUBERNETES_RELEASE=$(KUBERNETES_RELEASE) \
+	KUBERNETES_VALUES="$(KUBERNETES_VALUES)" \
+	KUBERNETES_ENVOY_CONFIG="$(KUBERNETES_ENVOY_CONFIG)" \
+	KUBERNETES_SIDECAR_SPEC="$(KUBERNETES_SIDECAR_SPEC)" \
+	KUBERNETES_SHADI_CONFIG="$(KUBERNETES_SHADI_CONFIG)" \
+	KUBERNETES_PURGE="$(KUBERNETES_PURGE)" \
+	KUBERNETES_FORWARD="$(KUBERNETES_FORWARD)" \
+		bash scripts/deploy/minikube-enforcement-proxy.sh forward
+
+minikube-down:
+	MINIKUBE_PROFILE=$(MINIKUBE_PROFILE) \
+	KUBERNETES_NAMESPACE=$(KUBERNETES_NAMESPACE) \
+	KUBERNETES_RELEASE=$(KUBERNETES_RELEASE) \
+	KUBERNETES_VALUES="$(KUBERNETES_VALUES)" \
+	KUBERNETES_ENVOY_CONFIG="$(KUBERNETES_ENVOY_CONFIG)" \
+	KUBERNETES_SIDECAR_SPEC="$(KUBERNETES_SIDECAR_SPEC)" \
+	KUBERNETES_SHADI_CONFIG="$(KUBERNETES_SHADI_CONFIG)" \
+	KUBERNETES_PURGE="$(KUBERNETES_PURGE)" \
+	KUBERNETES_FORWARD="$(KUBERNETES_FORWARD)" \
+		bash scripts/deploy/minikube-enforcement-proxy.sh uninstall

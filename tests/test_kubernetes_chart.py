@@ -1,5 +1,6 @@
 """Offline Helm checks for deployment boundaries and secure defaults."""
 from pathlib import Path
+import os
 import subprocess
 import unittest
 
@@ -8,6 +9,12 @@ CHART = ROOT / "deployments/helm/ioc-enforcement-proxy"
 
 
 class KubernetesChartTests(unittest.TestCase):
+    @staticmethod
+    def config_env(documents, component):
+        config = next(item for item in documents if item.get("kind") == "ConfigMap"
+                      and item["metadata"]["name"].endswith(f"-{component}-env"))
+        return config["data"]
+
     def test_none_and_cfn_can_render_without_postgres(self):
         import yaml
         for mode in ("AUDIT_PERSISTENCE_MODE_NONE", "AUDIT_PERSISTENCE_MODE_CFN"):
@@ -20,22 +27,36 @@ class KubernetesChartTests(unittest.TestCase):
             pod = core["spec"]["template"]["spec"]
             self.assertFalse(pod.get("initContainers"))
             container = pod["containers"][0]
-            self.assertFalse(any(item["name"].startswith("DB_") for item in container["env"]))
+            self.assertFalse(any(item["name"].startswith("DB_") for item in container.get("env", [])))
+            self.assertFalse(any(key.startswith("DB_") for key in self.config_env(documents, "mediation-core")))
             self.assertEqual(container["readinessProbe"]["httpGet"]["path"], "/v1/settings")
 
     def test_mediation_core_settings_environment(self):
         import yaml
         def environment(*args):
             rendered = self.render(*self.shadi_args(), *args)
-            core = next(item for item in yaml.safe_load_all(rendered)
-                        if item and item.get("kind") == "Deployment"
-                        and item["metadata"]["name"].endswith("-mediation-core"))
-            return {item["name"]: item for item in core["spec"]["template"]["spec"]["containers"][0]["env"]}
+            return self.config_env([item for item in yaml.safe_load_all(rendered) if item], "mediation-core")
 
         defaults = environment()
-        self.assertEqual(defaults["AUDIT_PERSISTENCE_MODE"]["value"], "AUDIT_PERSISTENCE_MODE_INTERNAL")
+        self.assertEqual(defaults["AUDIT_PERSISTENCE_MODE"], "AUDIT_PERSISTENCE_MODE_INTERNAL")
         changed = environment("--set", "mediationCore.auditPersistenceMode=AUDIT_PERSISTENCE_MODE_NONE")
-        self.assertEqual(changed["AUDIT_PERSISTENCE_MODE"]["value"], "AUDIT_PERSISTENCE_MODE_NONE")
+        self.assertEqual(changed["AUDIT_PERSISTENCE_MODE"], "AUDIT_PERSISTENCE_MODE_NONE")
+
+    def test_environment_comes_from_configmaps_and_secrets_stay_secret_refs(self):
+        import yaml
+        documents = [item for item in yaml.safe_load_all(self.render(*self.shadi_args(), "--set", "frontend.enabled=true")) if item]
+        for component in ("shadi", "mediation-core", "frontend"):
+            deployment = next(item for item in documents if item.get("kind") == "Deployment"
+                              and item["metadata"]["name"].endswith("-" + component))
+            container = deployment["spec"]["template"]["spec"]["containers"][0]
+            self.assertEqual(container["envFrom"], [{"configMapRef": {"name": f"test-ioc-enforcement-proxy-{component}-env"}}])
+            self.assertIn("checksum/env", deployment["spec"]["template"]["metadata"]["annotations"])
+            for item in container.get("env", []):
+                self.assertIn("secretKeyRef", item["valueFrom"], item["name"])
+        core = next(item for item in documents if item.get("kind") == "Deployment"
+                    and item["metadata"]["name"].endswith("-mediation-core"))
+        self.assertEqual([item["name"] for item in core["spec"]["template"]["spec"]["containers"][0]["env"]], ["DB_PASSWORD"])
+        self.assertEqual(self.config_env(documents, "shadi")["CF_ENFORCEMENT_ALLOW_PLAINTEXT"], "false")
 
     def test_published_defaults_and_local_images_render_separately(self):
         import yaml
@@ -89,7 +110,7 @@ class KubernetesChartTests(unittest.TestCase):
         for value in ("name: envoy", "install-wasm", "install-sidecar", "sidecar-spec.yaml",
                       "kind: Secret", "ALLOW_INSECURE_LOCAL", "name: oxp", "name: fixture"):
             self.assertNotIn(value, rendered)
-        self.assertIn('CF_ENFORCEMENT_ALLOW_PLAINTEXT, value: "false"', rendered)
+        self.assertIn('CF_ENFORCEMENT_ALLOW_PLAINTEXT: "false"', rendered)
 
     def test_shadi_keeps_shared_resources_and_optional_ui(self):
         rendered = self.render(*self.shadi_args(), "--set", "frontend.enabled=true",
@@ -148,7 +169,7 @@ class KubernetesChartTests(unittest.TestCase):
                                "--set", "proxy.cfAddress=cf.example.org:443")
         self.assertNotIn("name: fixture", rendered)
         self.assertNotIn("ALLOW_INSECURE_LOCAL", rendered)
-        self.assertIn('value: "false"', rendered)
+        self.assertIn('CF_ENFORCEMENT_ALLOW_PLAINTEXT: "false"', rendered)
         self.assertIn("require_client_certificate: true", rendered)
         self.assertIn("BFF_GRPC_AUDIT_WRITER_IDENTITIES", rendered)
         self.assertIn("kind: PersistentVolumeClaim", rendered)
@@ -178,20 +199,18 @@ class KubernetesChartTests(unittest.TestCase):
                                "--set", "frontend.enabled=true",
                                "--set", "frontend.apiBaseUrl=https://bff.example.org")
         self.assertIn("name: test-ioc-enforcement-proxy-frontend", rendered)
-        self.assertIn("name: PUBLIC_API_BASE_URL", rendered)
-        self.assertIn('value: "https://bff.example.org"', rendered)
-        self.assertIn("name: API_UPSTREAM_URL", rendered)
-        self.assertIn('value: "http://test-ioc-enforcement-proxy-mediation-core:8082"', rendered)
+        self.assertIn('PUBLIC_API_BASE_URL: "https://bff.example.org"', rendered)
+        self.assertIn('API_UPSTREAM_URL: "http://test-ioc-enforcement-proxy-mediation-core:8082"', rendered)
         self.assertIn("name: http-bff", rendered)
         self.assertIn("port: 8082", rendered)
 
     def test_frontend_defaults_to_same_origin_with_optional_upstream(self):
         args = (*self.shadi_args(), "--set", "frontend.enabled=true")
         rendered = self.render(*args)
-        self.assertIn('name: PUBLIC_API_BASE_URL, value: "/api"', rendered)
-        self.assertIn('name: API_UPSTREAM_URL, value: "http://test-ioc-enforcement-proxy-mediation-core:8082"', rendered)
+        self.assertIn('PUBLIC_API_BASE_URL: "/api"', rendered)
+        self.assertIn('API_UPSTREAM_URL: "http://test-ioc-enforcement-proxy-mediation-core:8082"', rendered)
         overridden = self.render(*args, "--set", "frontend.apiUpstreamUrl=http://custom-core:8082")
-        self.assertIn('name: API_UPSTREAM_URL, value: "http://custom-core:8082"', overridden)
+        self.assertIn('API_UPSTREAM_URL: "http://custom-core:8082"', overridden)
 
     def test_real_cf_address_is_required(self):
         error = self.render("--set-file", f"proxy.envoyConfig={CHART}/examples/envoy.yaml",
@@ -209,13 +228,14 @@ class KubernetesChartTests(unittest.TestCase):
         self.assertIn("KUBERNETES_NAMESPACE=ioc-enforcement", result.stdout)
         self.assertIn("scripts/deploy/minikube-enforcement-proxy.sh deploy", result.stdout)
 
-    def test_minikube_script_rejects_deploy_without_values(self):
+    def test_minikube_script_rejects_missing_values_file(self):
         result = subprocess.run(
             ["bash", str(ROOT / "scripts/deploy/minikube-enforcement-proxy.sh"), "deploy"],
-            cwd=ROOT, text=True, capture_output=True, env={},
+            cwd=ROOT, text=True, capture_output=True,
+            env={"PATH": os.environ["PATH"], "KUBERNETES_VALUES": "/absent/values.yaml"},
         )
         self.assertEqual(result.returncode, 2)
-        self.assertIn("set KUBERNETES_VALUES", result.stderr)
+        self.assertIn("KUBERNETES_VALUES does not exist", result.stderr)
 
     def test_minikube_rejects_invalid_adapter_before_external_commands(self):
         result = subprocess.run(["bash", str(ROOT / "scripts/deploy/minikube-enforcement-proxy.sh"), "build"],
@@ -266,9 +286,141 @@ class KubernetesChartTests(unittest.TestCase):
             command = log.read_text()
             self.assertIn("--set adapter=shadi", command)
             self.assertIn("--kube-context minikube", command)
-            self.assertIn(f"-f {ROOT / 'deployments/local/minikube/values.yaml'} -f {values}", command)
+            local = ROOT / "deployments/local/minikube"
+            self.assertIn(f"-f {local / 'values.yaml'} -f {local / 'shadi.values.yaml'}", command)
+            self.assertIn(f"{local / 'shadi.values.yaml'}", command)
+            self.assertTrue(command.split(" -f ")[-1].startswith(str(values)), command)
             self.assertNotIn("envoyConfig", command)
 
+
+    LOCAL = ROOT / "deployments/local/minikube"
+
+    def render_local(self, adapter):
+        import json
+        import tempfile
+        args = ["-f", str(self.LOCAL / "values.yaml"), "-f", str(self.LOCAL / f"{adapter}.values.yaml")]
+        if adapter == "envoy":
+            args += ["--set-file", f"proxy.envoyConfig={self.LOCAL / 'envoy.yaml'}",
+                     "--set-file", f"proxy.sidecarSpec={self.LOCAL / 'sidecar-spec.yaml'}"]
+        else:
+            with tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=False) as handle:
+                json.dump({"shadi": {"config": (CHART / "examples/shadi-hosts.json").read_text()}}, handle)
+            args += ["-f", handle.name]
+        return self.render("--set", f"adapter={adapter}", *args)
+
+    def test_cf_plaintext_is_off_by_default_and_opt_in(self):
+        import yaml
+        def plaintext(*extra):
+            rendered = self.render(*self.shadi_args(), *extra)
+            return self.config_env([item for item in yaml.safe_load_all(rendered) if item], "shadi")["CF_ENFORCEMENT_ALLOW_PLAINTEXT"]
+        self.assertEqual(plaintext(), "false")
+        self.assertEqual(plaintext("--set", "proxy.cfAllowPlaintext=true"), "true")
+
+    def test_local_minikube_values_match_the_cf_compose_stack(self):
+        import yaml
+        for adapter in ("envoy", "shadi"):
+            documents = [item for item in yaml.safe_load_all(self.render_local(adapter)) if item]
+            env = self.config_env(documents, "proxy" if adapter == "envoy" else "shadi")
+            self.assertEqual(env["CF_ENFORCEMENT_ADDRESS"], "host.minikube.internal:9003")
+            self.assertEqual(env["CF_ENFORCEMENT_ALLOW_PLAINTEXT"], "true")
+            self.assertEqual(env["AUDIT_CAPTURE_MAX_BYTES"], "65536")
+            self.assertIn("token", env["AUDIT_REDACT_PATTERNS"])
+            names = {item["metadata"]["name"] for item in documents}
+            self.assertIn("ioc-scale-enforcement-proxy-mediation-core", names)
+            self.assertIn("ioc-scale-enforcement-proxy-frontend", names)
+        envoy = self.render_local("envoy")
+        self.assertIn("name: application", envoy)
+        self.assertNotIn("ALLOW_INSECURE_LOCAL", envoy)
+
+    def test_local_image_references_come_from_the_values_file(self):
+        import yaml
+        images = yaml.safe_load((self.LOCAL / "values.yaml").read_text())["images"]
+        for key in ("mediationCore", "frontend", "sidecar", "wasm", "shadi"):
+            result = subprocess.run(["bash", "-c", f'eval "$(sed -n "/^image_ref()/,/^}}/p" "{ROOT}/scripts/deploy/minikube-enforcement-proxy.sh")"; '
+                                    f'LOCAL_VALUES="{self.LOCAL / "values.yaml"}"; image_ref {key}'],
+                                    text=True, capture_output=True)
+            self.assertEqual(result.stdout.strip(), f"{images[key]['repository']}:{images[key]['tag']}", result.stderr)
+
+    def test_minikube_secrets_creates_missing_secrets_once(self):
+        import shutil
+        import tempfile
+        if not shutil.which("openssl"):
+            self.skipTest("openssl is required")
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            log = path / "kubectl.log"
+            kubectl = path / "kubectl"
+            # get secret fails (absent) so every Secret is created; other calls succeed.
+            kubectl.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$COMMAND_LOG"\ncase "$*" in *"get secret"*) exit 1;; esac\n')
+            kubectl.chmod(0o755)
+            minikube = path / "minikube"
+            minikube.write_text("#!/bin/sh\nexit 0\n")
+            minikube.chmod(0o755)
+            certs = path / "certs"
+            result = subprocess.run(["bash", str(ROOT / "scripts/deploy/minikube-enforcement-proxy.sh"), "secrets"],
+                                    env={**os.environ, "PATH": directory + ":" + os.environ["PATH"], "COMMAND_LOG": str(log),
+                                         "KUBERNETES_ADAPTER": "shadi", "KUBERNETES_DEV_CERT_DIR": str(certs)},
+                                    text=True, capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            commands = log.read_text()
+            for name in ("journal-server", "journal-client", "database", "shadi-server"):
+                self.assertIn(f"create secret generic ioc-scale-enforcement-proxy-{name}", commands)
+            for name in ("ca.crt", "journal-server.crt", "journal-client.key", "shadi-server.crt", "sender.crt", "receiver.crt"):
+                self.assertTrue((certs / name).exists(), name)
+            before = (certs / "journal-server.crt").read_text()
+            subprocess.run(["bash", str(ROOT / "scripts/deploy/minikube-enforcement-proxy.sh"), "secrets"],
+                           env={**os.environ, "PATH": directory + ":" + os.environ["PATH"], "COMMAND_LOG": str(log),
+                                "KUBERNETES_ADAPTER": "shadi", "KUBERNETES_DEV_CERT_DIR": str(certs)},
+                           text=True, capture_output=True, check=True)
+            self.assertEqual((certs / "journal-server.crt").read_text(), before)
+
+
+    def test_env_change_rolls_only_the_pods_that_read_it(self):
+        import yaml
+        def checksums(*extra):
+            documents = [item for item in yaml.safe_load_all(
+                self.render(*self.shadi_args(), "--set", "frontend.enabled=true", *extra)) if item]
+            return {item["metadata"]["name"].rsplit("-", 1)[-1]:
+                    item["spec"]["template"]["metadata"]["annotations"]["checksum/env"]
+                    for item in documents if item.get("kind") == "Deployment"
+                    and "checksum/env" in item["spec"]["template"]["metadata"]["annotations"]}
+        before = checksums()
+        after = checksums("--set", "proxy.cfTimeout=3s")
+        self.assertNotEqual(before["shadi"], after["shadi"])
+        self.assertEqual(before["core"] if "core" in before else before["mediation-core"],
+                         after["core"] if "core" in after else after["mediation-core"])
+        self.assertEqual(before["frontend"], after["frontend"])
+        core_change = checksums("--set", "mediationCore.auditPersistenceMode=AUDIT_PERSISTENCE_MODE_NONE")
+        self.assertEqual(before["shadi"], core_change["shadi"])
+
+    def test_minikube_passes_the_resolved_host_address_before_user_values(self):
+        import shutil
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            values = path / "values.yaml"
+            values.write_text("frontend:\n  enabled: false\n")
+            log = path / "helm.log"
+            real_helm = shutil.which("helm")
+            helm = path / "helm"
+            helm.write_text(f'#!/bin/sh\nif [ "$1" = template ]; then exec "{real_helm}" "$@"; fi\nprintf "%s\\n" "$*" >> "$COMMAND_LOG"\n'
+                            'for a in "$@"; do case "$prev" in -f) case "$a" in */cf-address.*) cat "$a" >> "$COMMAND_LOG";; esac;; esac; prev="$a"; done\n')
+            helm.chmod(0o755)
+            minikube = path / "minikube"
+            minikube.write_text('#!/bin/sh\ncase "$1" in status) exit 0;; ssh) echo "192.168.65.254 host.minikube.internal";; esac\n')
+            minikube.chmod(0o755)
+            env = {**os.environ, "PATH": directory + ":" + os.environ["PATH"], "COMMAND_LOG": str(log),
+                   "KUBERNETES_ADAPTER": "envoy", "KUBERNETES_VALUES": str(values)}
+            result = subprocess.run(["bash", str(ROOT / "scripts/deploy/minikube-enforcement-proxy.sh"), "deploy"],
+                                    env=env, text=True, capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            command = log.read_text()
+            self.assertIn('cfAddress: "192.168.65.254:9003"', command)
+            self.assertLess(command.index("cf-address."), command.index(f"-f {values}"))
+            override = subprocess.run(["bash", str(ROOT / "scripts/deploy/minikube-enforcement-proxy.sh"), "deploy"],
+                                      env={**env, "KUBERNETES_CF_ADDRESS": "cf.internal:9100"}, text=True, capture_output=True)
+            self.assertEqual(override.returncode, 0, override.stderr)
+            self.assertIn('cfAddress: "cf.internal:9100"', log.read_text())
 
 if __name__ == "__main__":
     unittest.main()

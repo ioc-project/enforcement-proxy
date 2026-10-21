@@ -15,7 +15,9 @@ spec:
       labels:
         {{- include "ep.selector" . | nindent 8 }}
         app.kubernetes.io/component: mediation-core
-      annotations: {sidecar.istio.io/inject: "false"}
+      annotations:
+        sidecar.istio.io/inject: "false"
+        checksum/env: {{ include (print $.Template.BasePath "/configmap-env-mediation-core.yaml") . | sha256sum }}
     spec:
       automountServiceAccountToken: false
       securityContext: {runAsNonRoot: true, runAsUser: 65532, fsGroup: 65532}
@@ -42,21 +44,14 @@ spec:
           image: {{ include "ep.image" .Values.images.mediationCore | quote }}
           imagePullPolicy: {{ .Values.images.mediationCore.pullPolicy }}
           securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          envFrom:
+            - configMapRef: {name: {{ include "ep.fullname" . }}-mediation-core-env}
+          {{- if .Values.postgres.enabled }}
           env:
-            {{- if .Values.postgres.enabled }}
-            - {name: DB_HOST, value: {{ printf "%s-postgres" (include "ep.fullname" .) | quote }}}
-            - {name: DB_PORT, value: "5432"}
-            - {name: DB_USERNAME, value: postgres}
-            - {name: DB_NAME, value: ioc_enforcement_proxy}
             - name: DB_PASSWORD
               valueFrom:
                 secretKeyRef: {name: {{ include "ep.dbSecret" . }}, key: password}
-            {{- end }}
-            - {name: BFF_GRPC_TLS_CA_FILE, value: /run/journal/ca.crt}
-            - {name: BFF_GRPC_TLS_CERT_FILE, value: /run/journal/tls.crt}
-            - {name: BFF_GRPC_TLS_KEY_FILE, value: /run/journal/tls.key}
-            - {name: BFF_GRPC_AUDIT_WRITER_IDENTITIES, value: {{ .Values.journal.writerIdentities | quote }}}
-            - {name: AUDIT_PERSISTENCE_MODE, value: {{ .Values.mediationCore.auditPersistenceMode | quote }}}
+          {{- end }}
           readinessProbe:
             httpGet: {path: "/v1/settings", port: 8082}
           livenessProbe:

@@ -1,0 +1,25 @@
+# Local Minikube route table: plaintext, so every route opts out of source authentication with
+# allow_insecure_local. Replace the identities with a MAS registered in CF. Never use this elsewhere.
+mediation:
+  inbound:
+    routes:
+      - path: /tools
+        upstream_cluster: upstream
+        allow_insecure_local: true
+        mas_id: example-mas
+        source_agent_id: example-source
+        destination_agent_id: example-destination
+        protocol: http
+        item_kind: tool_call
+        operating_model: black-box
+  outbound:
+    routes:
+      - path: /tools
+        upstream_cluster: upstream
+        allow_insecure_local: true
+        mas_id: example-mas
+        source_agent_id: example-source
+        destination_agent_id: example-destination
+        protocol: http
+        item_kind: tool_call
+        operating_model: black-box

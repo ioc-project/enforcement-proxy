@@ -1,0 +1,20 @@
+{{- /* Environment of mediation-core, read with envFrom. DB_PASSWORD stays a secretKeyRef in the Deployment. */ -}}
+{{- include "ep.validateAdapter" . }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "ep.fullname" . }}-mediation-core-env
+  labels:
+    {{- include "ep.labels" . | nindent 4 }}
+data:
+  {{- if .Values.postgres.enabled }}
+  DB_HOST: {{ printf "%s-postgres" (include "ep.fullname" .) | quote }}
+  DB_PORT: "5432"
+  DB_USERNAME: postgres
+  DB_NAME: ioc_enforcement_proxy
+  {{- end }}
+  BFF_GRPC_TLS_CA_FILE: /run/journal/ca.crt
+  BFF_GRPC_TLS_CERT_FILE: /run/journal/tls.crt
+  BFF_GRPC_TLS_KEY_FILE: /run/journal/tls.key
+  BFF_GRPC_AUDIT_WRITER_IDENTITIES: {{ .Values.journal.writerIdentities | quote }}
+  AUDIT_PERSISTENCE_MODE: {{ .Values.mediationCore.auditPersistenceMode | quote }}
