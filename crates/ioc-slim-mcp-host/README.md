@@ -49,5 +49,11 @@ existing direct HTTP MCP endpoint remains reachable. This proves configured
 mediation, not universal non-bypassability. Hosts and credential directories are
 trusted. Response/journal delivery remains bounded and best effort.
 
+Cancellation while queued removes only that call. Cancellation or timeout during
+an active call invalidates its upstream MCP session, preventing a pending SLIM
+authorization from publishing a late approval. Reconnect the MCP client after
+active cancellation; other clients' sessions are unaffected. Once a call has
+been published, cancellation is best effort and does not undo remote execution.
+
 Build: `docker build -f deployments/docker/Dockerfile.ioc-slim-mcp-host .`.
 Tests and Clippy run during the image build.

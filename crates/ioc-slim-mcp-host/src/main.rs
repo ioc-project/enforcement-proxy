@@ -16,7 +16,7 @@ use rmcp::{
     ErrorData, ServerHandler,
     model::*,
     serve_client, serve_server,
-    service::{Peer, RequestContext, RoleClient, RoleServer},
+    service::{Peer, RequestContext, RoleClient, RoleServer, ServiceError},
     transport::StreamableHttpClientTransport,
 };
 use serde::Deserialize;
@@ -35,6 +35,7 @@ use std::{
     time::{Duration, Instant},
 };
 use tokio::sync::Semaphore;
+use tokio_util::sync::CancellationToken;
 
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -174,18 +175,43 @@ struct Forwarder {
     reporter: Option<Arc<Reporter>>,
     // A session has one receipt at a time. Independent sockets remain concurrent.
     serial: tokio::sync::Mutex<()>,
+    stop: CancellationToken,
 }
 impl Forwarder {
     fn new(
         peer: Peer<RoleClient>,
         gate: Option<Arc<Gate>>,
         reporter: Option<Arc<Reporter>>,
+        stop: CancellationToken,
     ) -> Self {
         Self {
             peer,
             gate,
             reporter,
             serial: tokio::sync::Mutex::new(()),
+            stop,
+        }
+    }
+
+    async fn forward(
+        &self,
+        request: CallToolRequestParams,
+        cancellation: &CancellationToken,
+    ) -> Result<CallToolResult, ServiceError> {
+        tokio::select! {
+            biased;
+            _ = cancellation.cancelled() => {
+                // A queued rmcp send outlives its caller future. Invalidate the
+                // session so an in-progress verifier cannot publish a late allow.
+                self.stop.cancel();
+                Err(ServiceError::Cancelled { reason: Some("caller cancelled".into()) })
+            }
+            result = tokio::time::timeout(Duration::from_secs(30), self.peer.call_tool(request)) => {
+                result.unwrap_or_else(|_| {
+                    self.stop.cancel();
+                    Err(ServiceError::Timeout { timeout: Duration::from_secs(30) })
+                })
+            }
         }
     }
 }
@@ -214,7 +240,11 @@ impl ServerHandler for Forwarder {
         mut request: CallToolRequestParams,
         context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ErrorData> {
-        let _serial = self.serial.lock().await;
+        let _serial = tokio::select! {
+            biased;
+            _ = context.ct.cancelled() => return Err(ErrorData::internal_error("MCP call cancelled", None)),
+            guard = self.serial.lock() => guard,
+        };
         request.meta = Some(context.meta);
         if serde_json::to_vec(&request)
             .map_err(|_| ErrorData::invalid_params("invalid tool call", None))?
@@ -242,18 +272,17 @@ impl ServerHandler for Forwarder {
                 serde_json::json!({"event":"mcp.tool.received", "tool":request.name, "traceparent":meta.and_then(|m| m.get("traceparent")), "session":meta.and_then(|m|m.get("session.id"))})
             );
         }
-        let result =
-            tokio::time::timeout(Duration::from_secs(30), self.peer.call_tool(request)).await;
+        let result = self.forward(request, &context.ct).await;
         let error_code = match &result {
-            Err(_) => "timeout",
-            Ok(Err(_)) => "transport_error",
-            Ok(Ok(reply)) if reply.is_error.unwrap_or(false) => "remote_error",
+            Err(ServiceError::Cancelled { .. }) => "canceled",
+            Err(ServiceError::Timeout { .. }) => "timeout",
+            Err(_) => "transport_error",
+            Ok(reply) if reply.is_error.unwrap_or(false) => "remote_error",
             _ => "",
         };
         let result: Result<CallToolResult> = match result {
-            Ok(Ok(reply)) => Ok(reply),
-            Ok(Err(e)) => Err(anyhow!(e)),
-            Err(_) => Err(anyhow!("MCP timeout")),
+            Ok(reply) => Ok(reply),
+            Err(e) => Err(anyhow!(e)),
         };
         if let (Some(gate), Some(reporter)) = (&self.gate, &self.reporter) {
             if let Some(receipt) = gate.receipt.lock().ok().and_then(|mut r| r.take()) {
@@ -329,16 +358,25 @@ async fn connect(
         })
         .with_verifier(gate.clone(), Duration::from_secs(6))
         .into_transport();
+        let stop = transport.cancel_token();
         let client =
             tokio::time::timeout(Duration::from_secs(10), serve_client((), transport)).await??;
-        let handler = Forwarder::new(client.peer().clone(), Some(gate), Some(reporter));
+        let handler = Forwarder::new(
+            client.peer().clone(),
+            Some(gate),
+            Some(reporter),
+            stop.clone(),
+        );
         let (reader, writer) = stream.into_split();
         let session = tokio::time::timeout(
             Duration::from_secs(10),
             serve_server(handler, (reader, writer)),
         )
         .await??;
-        let _ = session.waiting().await;
+        tokio::select! {
+            _ = session.waiting() => {},
+            _ = stop.cancelled() => {},
+        }
         client.cancellation_token().cancel();
         Ok::<_, anyhow::Error>(())
     }
@@ -416,11 +454,15 @@ async fn server(config: Config) -> Result<()> {
                     serve_client((), StreamableHttpClientTransport::from_uri(endpoint)),
                 )
                 .await??;
-                let handler = Forwarder::new(upstream.peer().clone(), None, None);
+                let stop = CancellationToken::new();
+                let handler = Forwarder::new(upstream.peer().clone(), None, None, stop.clone());
                 let session =
                     tokio::time::timeout(Duration::from_secs(10), serve_server(handler, transport))
                         .await??;
-                let _ = session.waiting().await;
+                tokio::select! {
+                    _ = session.waiting() => {},
+                    _ = stop.cancelled() => {},
+                }
                 upstream.cancellation_token().cancel();
                 Ok::<_, anyhow::Error>(())
             }
@@ -464,14 +506,4 @@ fn main() -> Result<()> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn requires_real_activity_and_logical_destination() {
-        assert!(activity("00-0123456789abcdef0123456789abcdef-0123456789abcdef-01").is_ok());
-        assert!(activity("00-00000000000000000000000000000000-0123456789abcdef-01").is_err());
-        let name = ProtoName::parse_name("ioc/demo/noa-mcp").unwrap();
-        assert_eq!(destination_name(&name).unwrap(), "ioc/demo/noa-mcp");
-        assert_ne!(name.to_string(), "ioc/demo/noa-mcp");
-    }
-}
+mod tests;
