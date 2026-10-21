@@ -14,7 +14,15 @@ is closed and unmerged. The pinned `McpVerifier` API is an experimental fork
 extension, not a released or accepted upstream capability. Publishing our host
 image does not change that status. No upstream acceptance or release date is claimed.
 
-The intended migration is:
+The fork is temporary PoC scaffolding.
+[Follow-up #356](https://github.com/cisco-eti/ioc-scaling-enforcement-proxy/issues/356)
+(Beads `ioc-scaling-enforcement-proxy-opy`) tracks replacing it, including
+evaluation of another supported upstream integration
+if that is preferable to upstreaming this API. See the
+[temporary dependency decision](../../docs/dependencies.md#experimental-native-mcp-dependency).
+Merging the PoC does not complete that follow-up.
+
+For the verifier-extension path, the intended migration is:
 
 1. Seek maintainer review of the minimal optional sender-verifier extension,
    including unchanged behavior for callers that do not opt in, bounded fail-closed
