@@ -215,6 +215,23 @@ mod tests {
         assert_eq!(record["upstream_invocation"], "completed");
         assert_eq!(record["error_code"], "remote_error");
         assert_eq!(record["response"], "peer task failed");
+        reporter.complete_with_error_code(
+            receipt.clone(),
+            time::OffsetDateTime::now_utc(),
+            Duration::from_secs(1),
+            Ok(r#"{"code":-32042,"message":"remote MCP error","data":{"detail":"preserved"}}"#),
+            "remote_error",
+        );
+        let Job::Record(record) = receive.recv().unwrap() else {
+            panic!("not a record")
+        };
+        assert_eq!(record["applied_outcome"], "allowed");
+        assert_eq!(record["upstream_invocation"], "completed");
+        assert_eq!(record["error_code"], "remote_error");
+        assert_eq!(
+            serde_json::from_str::<Value>(record["response"].as_str().unwrap()).unwrap()["code"],
+            -32042
+        );
         let mut denied = receipt;
         denied.allowed = false;
         denied.returned_disposition = "block".into();

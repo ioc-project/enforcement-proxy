@@ -55,5 +55,11 @@ authorization from publishing a late approval. Reconnect the MCP client after
 active cancellation; other clients' sessions are unaffected. Once a call has
 been published, cancellation is best effort and does not undo remote execution.
 
+Received JSON-RPC errors retain their original code, message and data for the
+caller. Like tool-level `isError` results, they are captured as completed
+`remote_error` observations under the existing redaction/size policy. Connection
+failures remain attempted/`transport_error`; timeout and cancellation use their
+own classifications. A received protocol error is not a successful tool execution.
+
 Build: `docker build -f deployments/docker/Dockerfile.ioc-slim-mcp-host .`.
 Tests and Clippy run during the image build.

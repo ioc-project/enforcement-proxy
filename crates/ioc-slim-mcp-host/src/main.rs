@@ -177,6 +177,35 @@ struct Forwarder {
     serial: tokio::sync::Mutex<()>,
     stop: CancellationToken,
 }
+
+fn response_error_code(result: &Result<CallToolResult, ServiceError>) -> &'static str {
+    match result {
+        Err(ServiceError::Cancelled { .. }) => "canceled",
+        Err(ServiceError::Timeout { .. }) => "timeout",
+        Err(ServiceError::McpError(_)) => "remote_error",
+        Err(_) => "transport_error",
+        Ok(reply) if reply.is_error.unwrap_or(false) => "remote_error",
+        _ => "",
+    }
+}
+
+fn captured_response(result: &Result<CallToolResult, ServiceError>) -> Result<String> {
+    match result {
+        Ok(reply) => Ok(serde_json::to_string(reply)?),
+        Err(ServiceError::McpError(error)) => Ok(serde_json::to_string(error)?),
+        Err(error) => Err(anyhow!(error.to_string())),
+    }
+}
+
+fn caller_error(error: ServiceError) -> ErrorData {
+    match error {
+        ServiceError::McpError(error) => error,
+        ServiceError::Cancelled { .. } => ErrorData::internal_error("MCP call cancelled", None),
+        ServiceError::Timeout { .. } => ErrorData::internal_error("MCP call timed out", None),
+        _ => ErrorData::internal_error("MCP transport failed", None),
+    }
+}
+
 impl Forwarder {
     fn new(
         peer: Peer<RoleClient>,
@@ -273,41 +302,22 @@ impl ServerHandler for Forwarder {
             );
         }
         let result = self.forward(request, &context.ct).await;
-        let error_code = match &result {
-            Err(ServiceError::Cancelled { .. }) => "canceled",
-            Err(ServiceError::Timeout { .. }) => "timeout",
-            Err(_) => "transport_error",
-            Ok(reply) if reply.is_error.unwrap_or(false) => "remote_error",
-            _ => "",
-        };
-        let result: Result<CallToolResult> = match result {
-            Ok(reply) => Ok(reply),
-            Err(e) => Err(anyhow!(e)),
-        };
         if let (Some(gate), Some(reporter)) = (&self.gate, &self.reporter) {
             if let Some(receipt) = gate.receipt.lock().ok().and_then(|mut r| r.take()) {
-                let text = result
-                    .as_ref()
-                    .ok()
-                    .map(serde_json::to_string)
-                    .transpose()
-                    .unwrap_or_default()
-                    .unwrap_or_default();
+                let capture = captured_response(&result);
                 reporter.complete_with_error_code(
                     receipt,
                     started,
                     timer.elapsed(),
-                    result.as_ref().map(|_| text.as_str()),
-                    error_code,
+                    capture.as_deref(),
+                    response_error_code(&result),
                 );
             }
             if let Some(mut span) = gate.span.lock().ok().and_then(|mut s| s.take()) {
                 span.end();
             }
         }
-        result
-            .map(Into::into)
-            .map_err(|_| ErrorData::internal_error("MCP authorization or transport failed", None))
+        result.map(Into::into).map_err(caller_error)
     }
 }
 

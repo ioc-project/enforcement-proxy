@@ -64,12 +64,82 @@ impl ServerHandler for Tools {
     ) -> Result<CallToolResponse, ErrorData> {
         self.0.received.fetch_add(1, Ordering::SeqCst);
         self.0.entered.notify_one();
+        if request.name == "protocol-error" {
+            return Err(protocol_error());
+        }
         if request.name == "hold" {
             self.0.release.notified().await;
         }
         self.0.completed.fetch_add(1, Ordering::SeqCst);
         Ok(CallToolResult::success(vec![ContentBlock::text(request.name)]).into())
     }
+}
+
+fn protocol_error() -> ErrorData {
+    ErrorData::new(
+        ErrorCode(-32042),
+        "upstream protocol error",
+        Some(serde_json::json!({"detail":"preserved"})),
+    )
+}
+
+#[test]
+fn protocol_errors_are_captured_and_preserved_not_classified_as_transport_failures() {
+    let error = protocol_error();
+    let expected = serde_json::to_value(&error).unwrap();
+    let result = Err(ServiceError::McpError(error.clone()));
+    assert_eq!(response_error_code(&result), "remote_error");
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&captured_response(&result).unwrap()).unwrap(),
+        expected
+    );
+    assert_eq!(
+        serde_json::to_value(caller_error(ServiceError::McpError(error))).unwrap(),
+        expected
+    );
+    for (error, code) in [
+        (ServiceError::TransportClosed, "transport_error"),
+        (ServiceError::Cancelled { reason: None }, "canceled"),
+        (
+            ServiceError::Timeout {
+                timeout: Duration::from_secs(1),
+            },
+            "timeout",
+        ),
+    ] {
+        let result = Err(error);
+        assert_eq!(response_error_code(&result), code);
+        assert!(captured_response(&result).is_err());
+    }
+    let tool_error = Ok(CallToolResult::error(vec![ContentBlock::text(
+        "tool failed",
+    )]));
+    assert_eq!(response_error_code(&tool_error), "remote_error");
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&captured_response(&tool_error).unwrap())
+            .unwrap()["isError"],
+        true
+    );
+}
+
+#[tokio::test]
+async fn original_json_rpc_error_survives_the_slim_proxy_roundtrip() {
+    let fixture = fixture().await;
+    let result = fixture
+        .client
+        .peer()
+        .call_tool(CallToolRequestParams::new("protocol-error"))
+        .await;
+    let Err(ServiceError::McpError(error)) = result else {
+        panic!("expected original MCP error: {result:?}")
+    };
+    assert_eq!(
+        serde_json::to_value(error).unwrap(),
+        serde_json::to_value(protocol_error()).unwrap()
+    );
+    assert_eq!(fixture.executions.received.load(Ordering::SeqCst), 1);
+    assert_eq!(fixture.policy.calls.load(Ordering::SeqCst), 1);
+    assert!(!fixture.stop.is_cancelled());
 }
 
 struct Fixture {
