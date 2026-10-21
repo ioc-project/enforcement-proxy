@@ -74,22 +74,31 @@ class Governance:
         return reference
 
 
-def publish_precall(tool_name, tool_input, *, call_id):
-    """Instrument the custom SHADi boundary with the SDK's native runtime event API."""
+def publish_send(sender, target, tool_input, *, message_input, call_id):
+    """Instrument the custom SHADi boundary like the SDK's A2A client: emit `a2a.message.sent` and, as its
+    child, the pre-call `tool.started` that holds the text. Returns the ID of the `a2a.message.sent` event,
+    the same `event.id` the SDK writes into the carrier that Envoy reads. `message_input` is the A2A message
+    as JSON, like the SDK's `message.input`: a CE reads the parts of that object, not a bare string."""
     from opentelemetry import trace
     from opentelemetry.context import get_value
     session_id = get_value("session.id")
     if not isinstance(session_id, str) or not session_id or not trace.get_current_span().get_span_context().is_valid:
         return None
     from ioa_observe.sdk.tracing.runtime_event_emitter import emit_runtime_event
-    from ioa_observe.sdk.tracing.runtime_events import RuntimeEventName, build_runtime_event_attributes
-    from ioa_observe.sdk.tracing.topology import next_session_event_version
-    event = emit_runtime_event(build_runtime_event_attributes(
+    from ioa_observe.sdk.tracing.runtime_events import RuntimeEventAttribute, RuntimeEventName, build_runtime_event_attributes
+    from ioa_observe.sdk.tracing.topology import emit_topology_event, next_session_event_version
+    sent = emit_topology_event(
+        RuntimeEventName.A2A_MESSAGE_SENT.value, session_id=session_id, include_snapshot=True,
+        source=sender, target=target, operation="send_message", message_id=call_id, protocol="a2a",
+        message_input=message_input,
+    )
+    event_id = sent.get("event.id") if sent else None
+    if not isinstance(event_id, str) or not event_id:
+        raise RuntimeError("Observe message event unavailable; request not sent")
+    emit_runtime_event(build_runtime_event_attributes(
         RuntimeEventName.TOOL_STARTED, session_id=session_id,
         snapshot_version=next_session_event_version(session_id),
-        **{"tool.name": tool_name, "tool.input": tool_input, "tool.call.id": call_id},
+        **{"tool.name": f"a2a_message:{target}", "tool.input": tool_input, "tool.call.id": call_id,
+           RuntimeEventAttribute.EVENT_PARENT_ID.value: event_id},
     ))
-    event_id = event.get("event.id") if event else None
-    if not isinstance(event_id, str) or not event_id:
-        raise RuntimeError("Observe pre-call event unavailable; request not sent")
     return event_id

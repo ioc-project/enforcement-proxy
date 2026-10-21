@@ -7,6 +7,7 @@ Depends on [0011](0011-enforcement-submit-is-reference-only-blocking-and-proto-f
 values are provenance, never content.
 **Amended:** 2026-10-14, same day, by Rafael Silva: adds `ioc.observe.session_id`.
 **Amended:** 2026-10-20, by Rafael Silva: adds `ioc.observe.event_id` and `ioc.observe.precall_event_id` (see the sections at the end).
+**Amended:** 2026-10-21, by Rafael Silva: withdraws `ioc.observe.precall_event_id` (last section).
 
 ## Context
 
@@ -119,3 +120,33 @@ Status: the proxy reads and forwards the key. The SDK that emits it is a patch i
 repository and is not released, so no verified run carries the key yet; verify it end to end, with the
 event read back from OXP, before relying on it.
 
+Withdrawn on 2026-10-21: see the last section. This section stays as the record of the decision.
+
+## Amendment 2026-10-21 (third): `ioc.observe.precall_event_id` withdrawn
+
+The key allocated on 2026-10-20 is removed from the registry and from every sender. The SDK patch that
+would have carried `precall.event.id` (agntcy/observe#143, and the LLM header in #145) was closed, and
+the released Observe SDK 1.0.58 does not send it: the A2A carrier holds the `tool.started` ID as
+`tool.event.id` and the MCP carrier holds none. The key would therefore never be present.
+
+It is also not needed. On the local NOA stack on 2026-10-21 (proxy main a044508, Observe SDK 1.0.58, the
+published policy-ce) the CE blocked an A2A message and an MCP `tools/call` that carried a test secret
+using only `ioc.observe.event_id`; the `extra` it received held the event ID, message ID and session ID.
+With that SDK `GET /api/v1/realtime/events/{event_id}` of the `*.message.sent` event returns the content,
+so the statement in the section above that this read returns the event without `data.input` describes the
+SDK versions it names and does not hold for 1.0.58. LLM routes are unchanged: a CE resolves them by
+`span_id`.
+
+What changed:
+
+- The Envoy A2A and MCP context readers no longer read `precall.event.id`. A carrier that holds it is
+  ignored, so a malformed value no longer rejects the request.
+- The SHADi verifier request, the SHADi host socket request, the SLIM MCP host and the demo no longer
+  carry `precall_event_id`. Both request decoders refuse unknown fields, so the host, verifier and demo
+  images change together. The NOA demo still publishes its pre-call `tool.started` to OXP, where a CE reads
+  it by span; only its ID stopped travelling to CF.
+- `ioc.observe.precall_event_id` is no longer a registered key, so an `extra` that carries it is
+  rejected like any unregistered key.
+
+`ioc.observe.event_id` is unchanged. If a released SDK later carries a pre-call event ID, that is a new
+amendment with its own evidence, not a revert of this one.

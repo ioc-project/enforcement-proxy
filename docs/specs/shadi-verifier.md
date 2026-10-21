@@ -42,7 +42,7 @@ the original activity pair, `ioc.item.kind=tool_call` and configured SLIM names;
 the audit uses `protocol=mcp`, `item_kind=mcp.tool_call` and the tool name in
 its route. Tool arguments never enter CF's metadata envelope.
 
-SDK `_meta.traceparent`, optional `session.id`, `event.id` and `precall.event.id`
+SDK `_meta.traceparent`, optional `session.id` and `event.id`
 are retained as references; the host generates a distinct child send span.
 Only `tools/call` is gated. Discovery, direct unconfigured paths, LLM calls,
 receiver authorization and production isolation are outside this experiment.
@@ -56,12 +56,13 @@ to a MAS, agent ID, local host name, DID and SLIM name. Explicit source/destinat
 routes constrain same-MAS destinations. No identity in a sandboxed payload can
 override this binding. Ambiguous certificates and unknown peers are rejected.
 
-The JSON request is references only. An optional `precall_event_id` carries the SDK's
-native `tool.started` ID as the registered CF extra `ioc.observe.precall_event_id`.
-The demo instruments its custom transport through the SDK runtime event API before
-starting the decision budget and references that event's current task span. Reusable
-enforcement forwards the bounded ID; it does not publish content. Missing fields
-retain the legacy behavior.
+The JSON request is references only. An optional `event_id` carries the SDK's
+`a2a.message.sent` event ID (the `event.id` the SDK puts in the carrier Envoy reads) as the
+registered CF extra `ioc.observe.event_id`, like `session_id` for `ioc.observe.session_id`
+(ADR 0042). The demo instruments its custom transport through the SDK runtime event API before
+starting the decision budget: it emits `a2a.message.sent` and, as its child, the pre-call
+`tool.started`, and references that event's current task span. Reusable enforcement
+forwards the bounded ID; it does not publish content. Missing fields retain the legacy behavior.
 
 The JSON request is references only. New hosts set `application_evidence=true`
 to receive `returned_disposition` and `degradation_reason` in the verdict, retaining
@@ -78,7 +79,7 @@ The request shape is:
   "destination_did": "did:key:registered-destination",
   "point": "sender",
   "application_evidence": true,
-  "precall_event_id": "native-sdk-tool-started-event-id",
+  "event_id": "native-sdk-message-sent-event-id",
   "trace_id": "0123456789abcdef0123456789abcdef",
   "span_id": "0123456789abcdef",
   "send_trace_id": "0123456789abcdef0123456789abcdef",

@@ -122,7 +122,7 @@ impl Host {
 
     /// The caller owns proposal publication. No request content is sent to CF here.
     pub fn dispatch(&self, destination: &str, body: &str, activity: Activity) -> Result<String> {
-        self.dispatch_with_deadline(destination, body, activity, None, None)
+        self.dispatch_with_deadline(destination, body, activity, None, None, None)
     }
 
     pub fn dispatch_with_deadline(
@@ -132,25 +132,7 @@ impl Host {
         activity: Activity,
         decision_deadline_ms: Option<i64>,
         session_id: Option<String>,
-    ) -> Result<String> {
-        self.dispatch_with_evidence(
-            destination,
-            body,
-            activity,
-            decision_deadline_ms,
-            session_id,
-            None,
-        )
-    }
-
-    pub fn dispatch_with_evidence(
-        &self,
-        destination: &str,
-        body: &str,
-        activity: Activity,
-        decision_deadline_ms: Option<i64>,
-        session_id: Option<String>,
-        precall_event_id: Option<String>,
+        event_id: Option<String>,
     ) -> Result<String> {
         let dispatch_started = std::time::Instant::now();
         anyhow::ensure!(
@@ -179,7 +161,7 @@ impl Host {
                     decision_deadline_ms,
                 )
                 .with_session_id(session_id)
-                .with_precall_event_id(precall_event_id),
+                .with_event_id(event_id),
             );
             let started = time::OffsetDateTime::now_utc();
             let timer = std::time::Instant::now();

@@ -52,13 +52,17 @@ impl Reporter {
                 for job in receive {
                     match job {
                         Job::Record(record) => {
-                            if !client
-                                .post(endpoint.clone())
-                                .json(&record)
-                                .send()
-                                .is_ok_and(|r| r.status() == reqwest::StatusCode::ACCEPTED)
-                            {
-                                eprintln!("sender observation delivery failed");
+                            match client.post(endpoint.clone()).json(&record).send() {
+                                Ok(r) if r.status() == reqwest::StatusCode::ACCEPTED => {}
+                                // The status and the handler's error text say which check refused the record.
+                                Ok(r) => {
+                                    let status = r.status();
+                                    let detail = r.text().unwrap_or_default();
+                                    eprintln!("sender observation delivery failed: status={status} body={detail}");
+                                }
+                                Err(error) => {
+                                    eprintln!("sender observation delivery failed: {error}");
+                                }
                             }
                         }
                         Job::Flush(reply) => {
@@ -99,13 +103,20 @@ impl Reporter {
         result: Result<&str, &anyhow::Error>,
         error_code: &'static str,
     ) {
-        let response = result.as_ref().ok().copied().or_else(|| {
-            result
-                .as_ref()
-                .err()
-                .and_then(|e| e.downcast_ref::<RemoteFailure>())
-                .map(|e| e.0.as_str())
-        });
+        // A call that was not authorized never reached the upstream, so it has no response to report: what a
+        // transport captured for it is the local denial, and the audit rejects a block with a response form.
+        let response = result
+            .as_ref()
+            .ok()
+            .copied()
+            .or_else(|| {
+                result
+                    .as_ref()
+                    .err()
+                    .and_then(|e| e.downcast_ref::<RemoteFailure>())
+                    .map(|e| e.0.as_str())
+            })
+            .filter(|_| receipt.allowed);
         let text = response.unwrap_or_default();
         let mut end = text.len().min(16 * 1024);
         while !text.is_char_boundary(end) {
@@ -170,7 +181,6 @@ mod tests {
             decision_deadline_ms: None,
             session_id: None,
             event_id: None,
-            precall_event_id: None,
         };
         let receipt = AuthorizationReceipt {
             metadata,
@@ -235,6 +245,7 @@ mod tests {
         let mut denied = receipt;
         denied.allowed = false;
         denied.returned_disposition = "block".into();
+        let denied_again = denied.clone();
         reporter.complete(
             denied,
             time::OffsetDateTime::now_utc(),
@@ -247,5 +258,20 @@ mod tests {
         assert_eq!(record["applied_outcome"], "blocked");
         assert_eq!(record["upstream_invocation"], "not_called");
         assert!(record["response"].is_null());
+        // The native MCP host captures the local denial as an MCP error; it is not a response of the upstream.
+        reporter.complete_with_error_code(
+            denied_again,
+            time::OffsetDateTime::now_utc(),
+            Duration::from_secs(1),
+            Ok(r#"{"code":-32603,"message":"MCP transport failed"}"#),
+            "transport_error",
+        );
+        let Job::Record(record) = receive.recv().unwrap() else {
+            panic!("not a record")
+        };
+        assert_eq!(record["applied_outcome"], "blocked");
+        assert_eq!(record["error_code"], "blocked");
+        assert!(record["response"].is_null());
+        assert_eq!(record["original_response_bytes"], 0);
     }
 }

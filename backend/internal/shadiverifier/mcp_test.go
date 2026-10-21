@@ -34,10 +34,10 @@ func mcpHandler(t *testing.T, client cfFunc) (*Handler, *records) {
 func TestMCPAuthorizationUsesBoundSourceLogicalTargetAndToolKind(t *testing.T) {
 	calls := 0
 	event := mcpRequest()
-	event.SessionID, event.EventID, event.PrecallEventID = "sdk-session", "sdk-event", "sdk-pre-call"
+	event.SessionID, event.EventID = "sdk-session", "sdk-event"
 	h, store := mcpHandler(t, func(_ context.Context, r cf.Request) (req.Action, error) {
 		calls++
-		if r.Extra[cf.KeyObserveSessionID] != event.SessionID || r.Extra[cf.KeyObserveEventID] != event.EventID || r.Extra[cf.KeyObservePreCallEventID] != event.PrecallEventID {
+		if r.Extra[cf.KeyObserveSessionID] != event.SessionID || r.Extra[cf.KeyObserveEventID] != event.EventID {
 			t.Fatalf("lost SDK references: %+v", r.Extra)
 		}
 		if r.SourceAgentID != "agent-a" || r.DestinationAgentID != "agent-b" || r.Extra[cf.KeyItemKind] != cf.ItemKindToolCall || r.Extra[cf.KeySLIMDestination] != "test/mas/receiver" || r.Extra[cf.KeySLIMSessionID] != "" {

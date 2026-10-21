@@ -14,7 +14,7 @@ import (
 // SDK recorded it. Trace and span select the activity; the optional message and
 // fork, session and event IDs are provenance only and travel to CF as registered extra keys.
 type observeActivity struct {
-	TraceID, SpanID, MessageID, ForkID, SessionID, EventID, PreCallEventID string
+	TraceID, SpanID, MessageID, ForkID, SessionID, EventID string
 }
 
 func (a observeActivity) extra() map[string]string {
@@ -28,13 +28,8 @@ func (a observeActivity) extra() map[string]string {
 	if a.SessionID != "" {
 		extra[cf.KeyObserveSessionID] = a.SessionID
 	}
-	// The two event IDs are independent and both go out when present: the carrier event.id names the
-	// *.message.sent event of the send, PreCallEventID the pre-call event that holds the input.
 	if a.EventID != "" {
 		extra[cf.KeyObserveEventID] = a.EventID
-	}
-	if a.PreCallEventID != "" {
-		extra[cf.KeyObservePreCallEventID] = a.PreCallEventID
 	}
 	if len(extra) == 0 {
 		return nil
@@ -89,13 +84,8 @@ func a2aActivity(body []byte, truncated bool) (observeActivity, error) {
 		if activity.SessionID, err = a2aOptionalID(body, pathWith(shape.carrier, "session_id")); err != nil {
 			return observeActivity{}, err
 		}
-		// The SDK writes the event ID flat into the carrier under the dotted key, like MCP does. It
-		// is the *.message.sent event of the send; the pre-call event ID is read next.
+		// The SDK writes the event ID flat into the carrier under the dotted key, like MCP does.
 		if activity.EventID, err = a2aOptionalID(body, pathWith(shape.carrier, "event.id")); err != nil {
-			return observeActivity{}, err
-		}
-		// The pre-call event that holds the message text, carried under its own flat dotted key.
-		if activity.PreCallEventID, err = a2aOptionalID(body, pathWith(shape.carrier, "precall.event.id")); err != nil {
 			return observeActivity{}, err
 		}
 		found = append(found, activity)

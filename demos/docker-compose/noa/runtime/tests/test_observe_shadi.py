@@ -14,25 +14,37 @@ from noa_demo.shadi_evidence import Governance
 
 
 class ObserveShadiTest(unittest.IsolatedAsyncioTestCase):
-    async def test_custom_transport_publishes_sdk_precall_before_authorization(self):
+    async def test_custom_transport_publishes_sdk_events_before_authorization(self):
         from opentelemetry.sdk.trace import TracerProvider
         tracer = TracerProvider().get_tracer("test")
         token = attach(set_value("session.id", "native-session"))
-        order = []
+        order, events = [], []
         def emit(attributes):
             order.append("event")
-            return {"event.id": "native-precall-123"}
+            events.append(dict(attributes))
+            return {"event.id": f"native-event-{len(events)}"}
         async def send(*args, **kwargs):
             order.append("send")
-            self.assertEqual(kwargs.get("precall_event_id"), "native-precall-123")
+            # The ID that travels is the a2a.message.sent event, which Envoy reads from the carrier too.
+            self.assertEqual(kwargs.get("event_id"), "native-event-1")
+            self.assertNotIn("precall_event_id", kwargs)
             self.assertEqual(kwargs.get("parent", ""), "")
             return "ok"
         try:
             with tracer.start_as_current_span("a2a_shadi_send"), \
+                    patch("ioa_observe.sdk.tracing.topology.is_realtime_observability_enabled", return_value=True), \
+                    patch("ioa_observe.sdk.tracing.topology.emit_runtime_event", side_effect=emit), \
                     patch("ioa_observe.sdk.tracing.runtime_event_emitter.emit_runtime_event", side_effect=emit), \
                     patch("noa_demo.shadi.dispatch", side_effect=send):
                 self.assertEqual(await ShadiMessenger(Governance("noa-moderator")).send("schedule_agent", "Morning train?"), "ok")
-            self.assertEqual(order, ["event", "send"])
+            self.assertEqual(order, ["event", "event", "send"])
+            self.assertEqual(events[0]["event.name"], "a2a.message.sent")
+            self.assertEqual(events[1]["event.name"], "tool.started")
+            self.assertEqual(events[1]["event.parent.id"], "native-event-1")
+            # message.input is the A2A message object like the SDK's, which a CE reads by its parts.
+            message = json.loads(events[0]["message.input"])
+            self.assertEqual(message["parts"], [{"text": "Morning train?"}])
+            self.assertNotIn("observe", message.get("metadata", {}))
         finally:
             detach(token)
 

@@ -41,7 +41,6 @@ type Request struct {
 	// a pointer for the CE (ADR 0042), optional, and never selects the activity.
 	SessionID          string          `json:"session_id,omitempty"`
 	EventID            string          `json:"event_id,omitempty"`
-	PrecallEventID     string          `json:"precall_event_id,omitempty"`
 	DecisionDeadlineMS json.RawMessage `json:"decision_deadline_ms,omitempty"`
 }
 
@@ -210,9 +209,6 @@ func input(local, peer Host, r Request) mediation.Input {
 	if r.EventID != "" {
 		in.Metadata.Extra[cf.KeyObserveEventID] = r.EventID
 	}
-	if r.PrecallEventID != "" {
-		in.Metadata.Extra[cf.KeyObservePreCallEventID] = r.PrecallEventID
-	}
 	return in
 }
 
@@ -309,7 +305,7 @@ func validPair(t, s string) bool {
 }
 
 func (r Request) validate() error {
-	for _, id := range []string{r.SessionID, r.EventID, r.PrecallEventID} {
+	for _, id := range []string{r.SessionID, r.EventID} {
 		if id != "" && !cf.ValidCorrelationID(id) {
 			return errors.New("invalid sender authorization metadata")
 		}

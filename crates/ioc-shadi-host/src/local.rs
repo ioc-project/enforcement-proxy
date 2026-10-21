@@ -23,8 +23,9 @@ pub struct SendRequest {
     /// Observe session the sender says the activity belongs to; optional.
     #[serde(default)]
     pub session_id: Option<String>,
+    /// Observe `event.id` of the `*.message.sent` event of the send, as the MCP host reads it from `_meta`.
     #[serde(default)]
-    pub precall_event_id: Option<String>,
+    pub event_id: Option<String>,
 }
 
 fn optional_deadline<'de, D: serde::Deserializer<'de>>(
@@ -69,13 +70,13 @@ pub fn serve(path: &Path, host: Arc<Host>) -> Result<()> {
         let count = count.clone();
         std::thread::spawn(move || {
             let result = request(&mut stream).and_then(|r| {
-                host.dispatch_with_evidence(
+                host.dispatch_with_deadline(
                     &r.destination,
                     &r.body,
                     r.activity,
                     r.decision_deadline_ms,
                     r.session_id,
-                    r.precall_event_id,
+                    r.event_id,
                 )
             });
             let response = match result {

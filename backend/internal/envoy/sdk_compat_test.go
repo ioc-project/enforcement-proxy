@@ -162,10 +162,10 @@ func TestMCPReferenceAcceptsSDKPayloads(t *testing.T) {
 		body string
 		want observeActivity
 	}{
-		"tools/call numeric id": {`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"add","arguments":{"a":1},"_meta":` + meta + `}}`, observeActivity{sdkTrace, sdkSpan, "1", "fork-1", "sess", "", ""}},
-		"tools/list string id":  {`{"jsonrpc":"2.0","id":"req-1","method":"tools/list","params":{"_meta":` + meta + `}}`, observeActivity{sdkTrace, sdkSpan, "req-1", "fork-1", "sess", "", ""}},
-		"unsampled flags":       {`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"add","_meta":{"traceparent":"00-` + sdkTrace + `-` + sdkSpan + `-00"}}}`, observeActivity{sdkTrace, sdkSpan, "2", "", "", "", ""}},
-		"notification no id":    {`{"jsonrpc":"2.0","method":"notifications/initialized","params":{"_meta":{"traceparent":"` + sdkParent + `"}}}`, observeActivity{sdkTrace, sdkSpan, "", "", "", "", ""}},
+		"tools/call numeric id": {`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"add","arguments":{"a":1},"_meta":` + meta + `}}`, observeActivity{sdkTrace, sdkSpan, "1", "fork-1", "sess", ""}},
+		"tools/list string id":  {`{"jsonrpc":"2.0","id":"req-1","method":"tools/list","params":{"_meta":` + meta + `}}`, observeActivity{sdkTrace, sdkSpan, "req-1", "fork-1", "sess", ""}},
+		"unsampled flags":       {`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"add","_meta":{"traceparent":"00-` + sdkTrace + `-` + sdkSpan + `-00"}}}`, observeActivity{sdkTrace, sdkSpan, "2", "", "", ""}},
+		"notification no id":    {`{"jsonrpc":"2.0","method":"notifications/initialized","params":{"_meta":{"traceparent":"` + sdkParent + `"}}}`, observeActivity{sdkTrace, sdkSpan, "", "", "", ""}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got, err := mcpActivity([]byte(tc.body), false, "", "")
@@ -181,7 +181,7 @@ func TestMCPReferenceAcceptsSDKPayloads(t *testing.T) {
 
 func TestMCPActivityControlKeepsHTTPReferenceAndRequestID(t *testing.T) {
 	got, err := mcpActivity([]byte(`{"jsonrpc":"2.0","id":9,"method":"tools/list","params":{}}`), false, sdkTrace, sdkSpan)
-	if err != nil || got != (observeActivity{sdkTrace, sdkSpan, "9", "", "", "", ""}) {
+	if err != nil || got != (observeActivity{sdkTrace, sdkSpan, "9", "", "", ""}) {
 		t.Fatalf("got %+v %v", got, err)
 	}
 	for _, body := range []string{
@@ -196,14 +196,14 @@ func TestMCPActivityControlKeepsHTTPReferenceAndRequestID(t *testing.T) {
 }
 
 func TestObserveCorrelationReachesCFAsRegisteredExtra(t *testing.T) {
-	observe := `{"traceparent":"` + sdkParent + `","fork_id":"fork-1","event.id":"` + sdkEventID + `","precall.event.id":"` + sdkPreCallEventID + `"}`
+	observe := `{"traceparent":"` + sdkParent + `","fork_id":"fork-1","event.id":"` + sdkEventID + `"}`
 	for name, tc := range map[string]struct {
 		route func() RouteTable
 		body  string
 		want  map[string]string
 	}{
-		"a2a": {a2aContextRoutes2, `{"message":{"messageId":"m1","metadata":{"observe":` + observe + `}}}`, map[string]string{cf.KeyObserveMessageID: "m1", cf.KeyObserveForkID: "fork-1", cf.KeyObserveEventID: sdkEventID, cf.KeyObservePreCallEventID: sdkPreCallEventID}},
-		"mcp": {mcpRoutes, `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"_meta":{"traceparent":"` + sdkParent + `","event.id":"` + sdkEventID + `","precall.event.id":"` + sdkPreCallEventID + `"}}}`, map[string]string{cf.KeyObserveMessageID: "4", cf.KeyObserveEventID: sdkEventID, cf.KeyObservePreCallEventID: sdkPreCallEventID}},
+		"a2a": {a2aContextRoutes2, `{"message":{"messageId":"m1","metadata":{"observe":` + observe + `}}}`, map[string]string{cf.KeyObserveMessageID: "m1", cf.KeyObserveForkID: "fork-1", cf.KeyObserveEventID: sdkEventID}},
+		"mcp": {mcpRoutes, `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"_meta":{"traceparent":"` + sdkParent + `","event.id":"` + sdkEventID + `"}}}`, map[string]string{cf.KeyObserveMessageID: "4", cf.KeyObserveEventID: sdkEventID}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			client := captureCF{requests: make(chan cf.Request, 1)}
@@ -332,68 +332,5 @@ func TestEventIDIsOptionalValidatedAndReachesCF(t *testing.T) {
 	both := []byte(`{"message":{"messageId":"m1","metadata":{"observe":{"traceparent":"` + sdkParent + `","event.id":"a"}}},"params":{"message":{"messageId":"m1"},"metadata":{"observe":{"traceparent":"` + sdkParent + `","event.id":"b"}}}}`)
 	if _, err := a2aActivity(both, false); err == nil {
 		t.Fatal("conflicting events accepted")
-	}
-}
-
-const sdkPreCallEventID = "0b9bb33df3a4c1e7d6f2985b4e0a7c3d1f8e2b6a95c4d7e0f3a1b8c6d2e9f457"
-
-func TestPreCallEventIDIsOptionalValidatedAndReachesCF(t *testing.T) {
-	a2a := func(observe string) []byte {
-		return []byte(`{"message":{"messageId":"m1","metadata":{"observe":{"traceparent":"` + sdkParent + `"` + observe + `}}}}`)
-	}
-	mcp := func(meta string) []byte {
-		return []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"_meta":{"traceparent":"` + sdkParent + `"` + meta + `}}}`)
-	}
-	// Both IDs travel together and stay distinct: event.id names the message.sent event, precall.event.id the
-	// pre-call event that holds the input.
-	got, err := a2aActivity(a2a(`,"event.id":"`+sdkEventID+`","precall.event.id":"`+sdkPreCallEventID+`"`), false)
-	if err != nil || got.EventID != sdkEventID || got.PreCallEventID != sdkPreCallEventID ||
-		got.extra()[cf.KeyObserveEventID] != sdkEventID || got.extra()[cf.KeyObservePreCallEventID] != sdkPreCallEventID {
-		t.Fatalf("a2a pre-call event: %+v %v", got, err)
-	}
-	got, err = mcpActivity(mcp(`,"event.id":"`+sdkEventID+`","precall.event.id":"`+sdkPreCallEventID+`"`), false, "", "")
-	if err != nil || got.EventID != sdkEventID || got.PreCallEventID != sdkPreCallEventID ||
-		got.extra()[cf.KeyObserveEventID] != sdkEventID || got.extra()[cf.KeyObservePreCallEventID] != sdkPreCallEventID {
-		t.Fatalf("mcp pre-call event: %+v %v", got, err)
-	}
-	// The new key alone does not need event.id, and the SDK that predates it sends only event.id.
-	got, err = a2aActivity(a2a(`,"precall.event.id":"`+sdkPreCallEventID+`"`), false)
-	if _, present := got.extra()[cf.KeyObserveEventID]; err != nil || present || got.extra()[cf.KeyObservePreCallEventID] != sdkPreCallEventID {
-		t.Fatalf("a2a pre-call only: %+v %v", got, err)
-	}
-	got, err = mcpActivity(mcp(`,"event.id":"`+sdkEventID+`"`), false, "", "")
-	if _, present := got.extra()[cf.KeyObservePreCallEventID]; err != nil || present || got.extra()[cf.KeyObserveEventID] != sdkEventID {
-		t.Fatalf("mcp event only: %+v %v", got, err)
-	}
-	for name, b := range map[string][]byte{"a2a absent": a2a(""), "a2a null": a2a(`,"precall.event.id":null`), "a2a empty": a2a(`,"precall.event.id":""`)} {
-		got, err := a2aActivity(b, false)
-		if _, present := got.extra()[cf.KeyObservePreCallEventID]; err != nil || got.PreCallEventID != "" || present {
-			t.Fatalf("%s: %+v %v", name, got, err)
-		}
-	}
-	for name, b := range map[string][]byte{"mcp absent": mcp(""), "mcp null": mcp(`,"precall.event.id":null`)} {
-		got, err := mcpActivity(b, false, "", "")
-		if _, present := got.extra()[cf.KeyObservePreCallEventID]; err != nil || got.PreCallEventID != "" || present {
-			t.Fatalf("%s: %+v %v", name, got, err)
-		}
-	}
-	for name, b := range map[string][]byte{
-		"a2a non-string": a2a(`,"precall.event.id":7`),
-		"a2a control":    a2a(`,"precall.event.id":"a\nb"`),
-		"a2a oversized":  a2a(`,"precall.event.id":"` + strings.Repeat("x", cf.MaxCorrelationIDLen+1) + `"`),
-	} {
-		if _, err := a2aActivity(b, false); err == nil {
-			t.Fatalf("%s accepted", name)
-		}
-	}
-	for name, b := range map[string][]byte{"mcp non-string": mcp(`,"precall.event.id":{}`), "mcp oversized": mcp(`,"precall.event.id":"` + strings.Repeat("x", cf.MaxCorrelationIDLen+1) + `"`)} {
-		if _, err := mcpActivity(b, false, "", ""); err == nil {
-			t.Fatalf("%s accepted", name)
-		}
-	}
-	// Two carriers must agree on the pre-call event as well.
-	both := []byte(`{"message":{"messageId":"m1","metadata":{"observe":{"traceparent":"` + sdkParent + `","precall.event.id":"a"}}},"params":{"message":{"messageId":"m1"},"metadata":{"observe":{"traceparent":"` + sdkParent + `","precall.event.id":"b"}}}}`)
-	if _, err := a2aActivity(both, false); err == nil {
-		t.Fatal("conflicting pre-call events accepted")
 	}
 }
