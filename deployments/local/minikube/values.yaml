@@ -1,16 +1,16 @@
 # Local Minikube only. Never use this override for a production release. Applied first by
 # scripts/deploy/minikube-enforcement-proxy.sh, then <adapter>.values.yaml, then KUBERNETES_VALUES.
 #
-# Aligned with the ioc-scale-cf-deployment Compose stack: same image tags and local builds, same
-# defaults for capture size and redaction, and CF reached at that stack's published cfn-svc port.
+# Local dev image defaults. The helper applies shared registry/tag settings before final user values.
+# Capture/redaction defaults and the CF endpoint follow the CF deployment's enforcement flavors.
 # Start that stack first (`make up` there); Minikube reaches its host through host.minikube.internal.
 fullnameOverride: ioc-scale-enforcement-proxy
 images:
-  sidecar: {repository: ioc-composed-sidecar, tag: integration, pullPolicy: IfNotPresent}
-  wasm: {repository: ioc-composed-wasm, tag: integration, pullPolicy: IfNotPresent}
-  mediationCore: {repository: ioc-scaling-enforcement-mediation, tag: integration, pullPolicy: IfNotPresent}
-  frontend: {repository: ioc-enforcement-proxy-ui, tag: dev, pullPolicy: IfNotPresent}
-  shadi: {repository: ioc-enforcement-shadi-verifier, tag: dev, pullPolicy: IfNotPresent}
+  sidecar: {repository: ioc-enforcement-sidecar, tag: dev, pullPolicy: Never}
+  wasm: {repository: ioc-enforcement-traceparent, tag: dev, pullPolicy: Never}
+  mediationCore: {repository: ioc-scaling-enforcement-mediation, tag: dev, pullPolicy: Never}
+  frontend: {repository: ioc-enforcement-proxy-ui, tag: dev, pullPolicy: Never}
+  shadi: {repository: ioc-enforcement-shadi-verifier, tag: dev, pullPolicy: Never}
 proxy:
   # cfn-svc gRPC (published 9003 in the CF stack). Local CF is plaintext.
   cfAddress: host.minikube.internal:9003

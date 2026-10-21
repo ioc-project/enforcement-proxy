@@ -38,8 +38,10 @@ class DemoLauncherTest(unittest.TestCase):
             'if [ -n "$STATE_LOG" ]; then printf "%s\\n" "$DEMO_STATE_VOLUME" >> "$STATE_LOG"; fi\n'
             'if [ -n "$IMAGE_LOG" ]; then printf "%s\\n" "$DEMO_MAS_IMAGE" >> "$IMAGE_LOG"; fi\n'
             'if [ -n "$CE_TAG_LOG" ]; then printf "%s\\n" "$CF_POLICY_CE_TAG" >> "$CE_TAG_LOG"; fi\n'
+            'if [ -n "$ENFORCEMENT_IMAGE_LOG" ]; then printf "%s|%s|%s|%s|%s|%s|%s\\n" "$DEMO_MEDIATION_IMAGE" "$DEMO_EXPLORER_IMAGE" "$DEMO_SIDECAR_IMAGE" "$DEMO_WASM_IMAGE" "$DEMO_SHADI_VERIFIER_IMAGE" "$DEMO_SHADI_HOST_IMAGE" "$SLIM_MCP_HOST_IMAGE" >> "$ENFORCEMENT_IMAGE_LOG"; fi\n'
             'if [ -n "$CE_ENV_LOG" ]; then printf "%s|%s|%s\\n" "$COMPOSE_PROFILES" "$POLICY_CE_NAME" "$POLICY_CE_CONFIG_FILE" >> "$CE_ENV_LOG"; fi\n'
             'case "$*" in *"config --quiet"*) exit "${CONFIG_EXIT:-0}";; esac\n'
+            'case "$*" in *"pull --policy always"*) exit "${PULL_EXIT:-0}";; esac\n'
             'case "$*" in inspect*) printf "true\\n";; esac\n'
         )
         docker.chmod(0o755)
@@ -51,7 +53,12 @@ class DemoLauncherTest(unittest.TestCase):
             "GITHUB_TOKEN": "",
             "DEMO_BUILD": "true",
             "SLIM_MCP_HOST_IMAGE": "",
+            "DEMO_IMAGES": "",
         }
+        for key in ("CF_REGISTRY", "CF_POLICY_CE_TAG", "DEMO_MAS_IMAGE", "ENFORCEMENT_PROXY_MEDIATION_TAG",
+                    "ENFORCEMENT_PROXY_UI_TAG", "ENFORCEMENT_SIDECAR_TAG", "ENFORCEMENT_WASM_TAG",
+                    "ENFORCEMENT_SHADI_TAG", "ENFORCEMENT_SHADI_HOST_TAG", "ENFORCEMENT_SLIM_MCP_HOST_TAG"):
+            self.env.pop(key, None)
         # Never the real management plane on localhost:9000: the launcher's bootstrap talks to DEMO_MGMT_URL.
         self.env["DEMO_MGMT_URL"] = self.management_plane([])
 
@@ -61,6 +68,123 @@ class DemoLauncherTest(unittest.TestCase):
 
     def calls(self):
         return self.log.read_text().splitlines() if self.log.exists() else []
+
+    def test_pull_mode_uses_cf_registry_and_tags_with_demo_then_shell_precedence(self):
+        cf_env = Path(self.env["DEMO_CFN_DEPLOYMENT_ROOT"]) / ".env"
+        cf_env.write_text("CF_REGISTRY=registry.example/team\nENFORCEMENT_PROXY_MEDIATION_TAG=cf-core\n"
+                          "ENFORCEMENT_SIDECAR_TAG=cf-sidecar\nENFORCEMENT_WASM_TAG=cf-wasm\n"
+                          "ENFORCEMENT_SHADI_TAG=cf-verifier\nENFORCEMENT_SHADI_HOST_TAG=cf-host\n"
+                          "ENFORCEMENT_SLIM_MCP_HOST_TAG=cf-mcp\n")
+        Path(self.env["DEMO_ENV_FILE"]).write_text("DEMO_PLATFORM=linux/amd64\n"
+                                                  "ENFORCEMENT_PROXY_MEDIATION_TAG=demo-core\n"
+                                                  "ENFORCEMENT_PROXY_UI_TAG=demo-ui\n")
+        log = self.log.with_name("enforcement-images.log")
+        result = self.run_demo("name=noa", "images=pull", "action=config", make=True,
+                               ENFORCEMENT_PROXY_UI_TAG="shell-ui", ENFORCEMENT_IMAGE_LOG=str(log))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        expected = [f"registry.example/team/{repo}:{tag}" for repo, tag in (
+            ("ioc-scaling-enforcement-mediation", "demo-core"),
+            ("ioc-scaling-enforcement-proxy-ui", "shell-ui"),
+            ("ioc-scaling-enforcement-proxy-sidecar", "cf-sidecar"),
+            ("ioc-scaling-enforcement-proxy-wasm", "cf-wasm"),
+            ("ioc-scaling-enforcement-proxy-shadi-verifier", "cf-verifier"),
+            ("ioc-scaling-enforcement-proxy-shadi-host", "cf-host"),
+            ("ioc-scaling-enforcement-proxy-slim-mcp-host", "cf-mcp"))]
+        self.assertEqual(set(log.read_text().splitlines()), {"|".join(expected)})
+
+    def test_local_defaults_stay_dev_when_cf_config_selects_published_tags(self):
+        (Path(self.env["DEMO_CFN_DEPLOYMENT_ROOT"]) / ".env").write_text(
+            "ENFORCEMENT_PROXY_MEDIATION_TAG=latest\nENFORCEMENT_SIDECAR_TAG=release\n")
+        log = self.log.with_name("enforcement-images.log")
+        result = self.run_demo("noa", "config", "envoy", "docker", ENFORCEMENT_IMAGE_LOG=str(log))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(set(log.read_text().splitlines()), {
+            "ioc-scaling-enforcement-mediation:dev|ioc-enforcement-proxy-ui:dev|"
+            "ioc-enforcement-sidecar:dev|ioc-enforcement-traceparent:dev|"
+            "ioc-enforcement-shadi-verifier:dev|ioc-enforcement-shadi-host:dev|ioc-enforcement-slim-mcp-host:dev"})
+
+    def test_sample_configuration_allows_published_mcp_selection(self):
+        Path(self.env["DEMO_ENV_FILE"]).write_text((ROOT / "demos/docker-compose/noa/.env.example").read_text())
+        log = self.log.with_name("enforcement-images.log")
+        result = self.run_demo("name=noa", "adapter=shadi", "images=pull", "build=false", make=True,
+                               ENFORCEMENT_IMAGE_LOG=str(log), CF_REGISTRY="registry.example/team",
+                               ENFORCEMENT_SLIM_MCP_HOST_TAG="selected")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual({line.split("|")[-1] for line in log.read_text().splitlines()},
+                         {"registry.example/team/ioc-scaling-enforcement-proxy-slim-mcp-host:selected"})
+        self.assertTrue(any("pull --policy always" in c and c.endswith("noa-mcp-host") for c in self.calls()))
+        self.assertFalse(any(c.startswith("build ") for c in self.calls()))
+
+    def test_pull_mode_downloads_only_selected_enforcement_adapter_and_builds_demo_helpers(self):
+        for adapter, services in (("envoy", "enforcement-sidecar-init enforcement-traceparent-init"),
+                                  ("shadi", "enforcement-shadi-verifier demo-credentials noa-mcp-host")):
+            with self.subTest(adapter=adapter):
+                self.log.unlink(missing_ok=True)
+                result = self.run_demo("noa", "up", adapter, "docker", DEMO_IMAGES="pull")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                calls = self.calls()
+                pulls = [c for c in calls if "pull --policy always" in c]
+                self.assertEqual(len(pulls), 1, calls)
+                self.assertIn("enforcement-mediation-core enforcement-explorer-ui " + services, pulls[0])
+                self.assertFalse(any("Dockerfile.ioc-" in c or "Dockerfile.enforcement-" in c or
+                                     "Dockerfile.traceparent-wasm" in c for c in calls if c.startswith("build ")))
+                self.assertTrue(any("-t ioc-noa-demo-ui:dev " in c for c in calls))
+                helper = "ioc-demo-envoy-setup:dev" if adapter == "envoy" else "ioc-noa-mas-shadi:dev"
+                self.assertTrue(any("-t " + helper + " " in c for c in calls))
+                first_start = next(i for i, c in enumerate(calls) if " up " in c)
+                self.assertLess(calls.index(pulls[0]), first_start)
+
+    def test_pull_failure_prevents_any_start_or_build(self):
+        result = self.run_demo("noa", "up", "envoy", "docker", DEMO_IMAGES="pull", PULL_EXIT="1")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertTrue(any("pull --policy always" in c for c in self.calls()))
+        self.assertFalse(any(c.startswith("build ") or " up " in c for c in self.calls()))
+
+    def test_pull_mode_can_reuse_demo_helpers_without_a_build_token(self):
+        result = self.run_demo("name=noa", "images=pull", "build=false", make=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(any("pull --policy always" in c for c in self.calls()))
+        self.assertFalse(any(c.startswith("build ") for c in self.calls()))
+
+    def test_invalid_image_mode_fails_before_docker(self):
+        result = self.run_demo("noa", "up", "envoy", "docker", DEMO_IMAGES="typo")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("images must be local or pull", result.stderr)
+        self.assertEqual(self.calls(), [])
+
+    def test_demo_env_selects_image_mode_mas_and_ce_without_shell_exports(self):
+        Path(self.env["DEMO_ENV_FILE"]).write_text("DEMO_IMAGES=pull\nDEMO_MAS_IMAGE=example.test/noa:demo\n"
+                                                  "CF_POLICY_CE_TAG=demo-ce\n")
+        image_log = self.log.with_name("image.log")
+        ce_log = self.log.with_name("ce-tag.log")
+        result = self.run_demo("noa", "config", "envoy", "docker", IMAGE_LOG=str(image_log), CE_TAG_LOG=str(ce_log))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(set(image_log.read_text().splitlines()), {"example.test/noa:demo"})
+        self.assertEqual(set(ce_log.read_text().splitlines()), {"demo-ce"})
+
+    def test_quoted_commented_env_settings_resolve_without_executing_shell_code(self):
+        marker = self.log.with_name("must-not-exist")
+        Path(self.env["DEMO_ENV_FILE"]).write_text(
+            'export DEMO_IMAGES = "pull" # choose published images\n'
+            "CF_REGISTRY='registry.example/team' # registry\n"
+            "ENFORCEMENT_PROXY_MEDIATION_TAG=old\n"
+            'ENFORCEMENT_PROXY_MEDIATION_TAG="release" # last value wins\n'
+            f"UNRELATED=$(touch {marker})\n")
+        log = self.log.with_name("enforcement-images.log")
+        result = self.run_demo("noa", "config", "envoy", "docker", ENFORCEMENT_IMAGE_LOG=str(log))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        images = log.read_text().splitlines()[0].split("|")
+        self.assertEqual(images[0], "registry.example/team/ioc-scaling-enforcement-mediation:release")
+        self.assertEqual(images[1], "registry.example/team/ioc-scaling-enforcement-proxy-ui:latest")
+        self.assertFalse(marker.exists())
+
+    def test_local_custom_tag_is_built_at_the_same_reference_passed_to_compose(self):
+        Path(self.env["DEMO_ENV_FILE"]).write_text("DEMO_PLATFORM=linux/amd64\nENFORCEMENT_SIDECAR_TAG=local-test\n")
+        log = self.log.with_name("enforcement-images.log")
+        result = self.run_demo("noa", "build", "envoy", "docker", GITHUB_TOKEN="fixture", ENFORCEMENT_IMAGE_LOG=str(log))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(any("-t ioc-enforcement-sidecar:local-test " in c for c in self.calls()))
+        self.assertIn("ioc-enforcement-sidecar:local-test", log.read_text().splitlines()[0].split("|"))
 
     def test_canonical_noa_selects_real_envoy_enforcement_stack(self):
         result = self.run_demo("name=noa", "adapter=envoy", "action=config", make=True)
@@ -118,16 +242,23 @@ class DemoLauncherTest(unittest.TestCase):
             self.assertEqual(len(platform_builds), 1, platform_builds)
             self.assertTrue(platform_builds[0].endswith(" -t ioc-noa-demo-ui:dev " + str(ROOT / "demos/docker-compose/noa/ui")))
 
-    def test_noa_builds_native_mcp_only_for_the_local_development_image(self):
-        for image, expected in (("", True),
-                                ("ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-slim-mcp-host:sha-fixture", False)):
+    def test_noa_builds_the_selected_native_mcp_local_image(self):
+        for image in ("", "local.example/mcp:selected"):
             with self.subTest(image=image):
                 self.log.unlink(missing_ok=True)
                 result = self.run_demo("noa", "build", "shadi", "docker",
                                        GITHUB_TOKEN="fixture", SLIM_MCP_HOST_IMAGE=image)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 native = [call for call in self.calls() if "Dockerfile.ioc-slim-mcp-host" in call]
-                self.assertEqual(bool(native), expected)
+                self.assertEqual(len(native), 1)
+                self.assertIn("-t " + (image or "ioc-enforcement-slim-mcp-host:dev") + " ", native[0])
+
+    def test_native_mcp_digest_requires_pull_or_reuse_before_any_build(self):
+        result = self.run_demo("noa", "build", "shadi", "docker", GITHUB_TOKEN="fixture",
+                               SLIM_MCP_HOST_IMAGE="registry.example/mcp@sha256:" + "a" * 64)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("digest-pinned", result.stderr)
+        self.assertFalse(any(c.startswith("build ") for c in self.calls()))
 
     def test_event_exporter_is_the_published_image_at_latest_and_is_not_built(self):
         result = self.run_demo("noa", "build", "envoy", "docker", GITHUB_TOKEN="fixture")

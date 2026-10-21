@@ -2,7 +2,7 @@
 
 This demo runs one MAS (moderator, schedule, itinerary and concierge agents, plus a separate MCP tool server) on top
 of the `ioc-scale-cf-deployment` stack, with real CF and a demo CE in the path. The application is the image that
-`oxp-sample-apps/noa-trip-planner-a2a` publishes to GHCR, at a fixed tag, so this repository does not build it and
+`oxp-sample-apps/noa-trip-planner-a2a` publishes to GHCR, at `latest` by default, so this repository does not build it and
 needs no checkout of it. The other samples (`oxp-sample-apps/noa`, `noa-trip-planner`) are independent applications
 and are not inputs.
 
@@ -80,9 +80,13 @@ network paths and makes no universal non-bypassability claim. See the
 [native MCP host](../../../crates/ioc-slim-mcp-host/README.md).
 
 Native MCP images are published from successful main builds for amd64/arm64.
-To reuse one, set `SLIM_MCP_HOST_IMAGE` to a published commit tag or digest and
-`SLIM_MCP_HOST_PULL_POLICY=missing` in `.env`; this skips only the native MCP
-Rust build. The default remains the locally built `:dev` image. See the
+The host follows `images=local|pull`: local builds `ioc-enforcement-slim-mcp-host:dev`,
+while pull uses `CF_REGISTRY` and `ENFORCEMENT_SLIM_MCP_HOST_TAG` (default `latest`).
+`SLIM_MCP_HOST_IMAGE` overrides the complete reference, including a commit tag or digest.
+Use `images=pull` to fetch a published reference without a Rust build, or `build=false`
+to reuse an existing local image. Digest references cannot be build tags.
+The launcher pulls before startup; `SLIM_MCP_HOST_PULL_POLICY` defaults to `never`.
+Remove an older `.env` assignment of the local `SLIM_MCP_HOST_IMAGE` to use registry/tag selection. See the
 [prebuilt-image contract](../../../crates/ioc-slim-mcp-host/README.md#prebuilt-image).
 
 The current Python MCP client is configured in handshake mode, and the bridge
@@ -119,17 +123,49 @@ and set `AI_GATEWAY_BASE_URL`, `AI_GATEWAY_API_KEY` and `NOA_LLM_MODEL`.
 The launcher loads the CF `.env` first and the NOA `.env` second. `DEMO_PLATFORM` selects the platform of demo images;
 CF images keep the platform from the CF stack.
 
-Builds need `GITHUB_TOKEN` with access to the private CF Go module. They build the
-mediation core, the Envoy sidecar and Wasm filter and the UIs. OXP, CFN, the MAS, the CE and
-the OXP event exporter are not built; Compose pulls them when missing:
+`images=local` is the default: the launcher builds the mediation core, Explorer UI and selected enforcement adapter
+locally at `dev`. These builds need `GITHUB_TOKEN` with access to the private CF Go module. Local enforcement images
+and demo helpers have `pull_policy: never`, so a missing image fails instead of downloading a similarly named image.
+`build=false` explicitly reuses the images already built locally.
+
+Use `images=pull` to download published enforcement images before startup. It uses the same `CF_REGISTRY` and
+per-service tags as `ioc-scale-cf-deployment`: shell values override the demo `.env`, which overrides the CF `.env`;
+the defaults are `ghcr.io/cisco-eti` and `latest`. Every `up` fetches the selected enforcement tags again, including
+cached `latest`. A failed pull stops startup without falling back to a cached image or a local enforcement build.
+Enforcement services keep `pull_policy: never` during startup; only the explicit preparation step downloads them.
+Registry access must already be configured in Docker when the images require authentication.
+
+| Tag setting | Published image repository under `CF_REGISTRY` |
+|---|---|
+| `ENFORCEMENT_PROXY_MEDIATION_TAG` | `ioc-scaling-enforcement-mediation` |
+| `ENFORCEMENT_PROXY_UI_TAG` | `ioc-scaling-enforcement-proxy-ui` |
+| `ENFORCEMENT_SIDECAR_TAG` | `ioc-scaling-enforcement-proxy-sidecar` |
+| `ENFORCEMENT_WASM_TAG` | `ioc-scaling-enforcement-proxy-wasm` |
+| `ENFORCEMENT_SHADI_TAG` | `ioc-scaling-enforcement-proxy-shadi-verifier` |
+| `ENFORCEMENT_SHADI_HOST_TAG` | `ioc-scaling-enforcement-proxy-shadi-host` |
+
+In local mode these tag settings can also select the tag of each local build, using shell > demo `.env` > `dev`.
+The CF `.env` registry and enforcement tags apply only in pull mode, so its published `latest` pins do not relabel
+the demo's local builds. The local repository names stay as before (for example `ioc-enforcement-sidecar:dev`).
+`DEMO_IMAGES=local|pull` in the demo `.env` selects the mode persistently; the Make `images=` argument overrides it.
+The runtime Compose and Minikube use the same resolver and selectors; see
+[shared image selection](../../../deployments/images.md). Complete image overrides such as
+`MEDIATION_CORE_IMAGE` and `SIDECAR_IMAGE` take priority over registry/tag settings.
+
+The demo-only NOA UI, Envoy setup helper and SHADi MAS wrapper have no published images and still build locally in
+either mode. These builds need no private CF Go module token. In pull mode `build=false` reuses these helpers while
+still pulling the enforcement images. `action=build` prepares all images for the chosen mode, regardless of `build=false`.
+`action=images` lists the resolved service image references and platforms without pulling or building them.
+
+OXP, CFN, the MAS, the CE and the OXP event exporter are not built here; Compose pulls them when missing:
 
 - the MAS is `ghcr.io/cisco-eti/oxp/container-images/noa-trip-planner-a2a` at `latest`; `DEMO_MAS_IMAGE` overrides it,
   for example with an image you built from `oxp-sample-apps` yourself;
 - the event exporter is `ghcr.io/cisco-eti/oxp/container-images/event-exporter` at `latest`;
   `DEMO_EVENT_EXPORTER_IMAGE` overrides it;
 - the CE is the CF service `ioc-scale-cf-policy-ce` (policy-ce, `ghcr.io/cisco-eti/ioc-scale-cf-demo-ce/policy-ce`),
-  defined in the CF compose, which the launcher selects by its profile `policy-ce`. It runs at `latest` (export
-  `CF_POLICY_CE_TAG` to override), is named `noa-demo-ce`, and gets `config/policy.json` (`DEMO_POLICY_CONFIG`
+  defined in the CF compose, which the launcher selects by its profile `policy-ce`. It runs at `latest` unless
+  `CF_POLICY_CE_TAG` is set in the shell, demo `.env` or CF `.env`, is named `noa-demo-ce`, and gets `config/policy.json` (`DEMO_POLICY_CONFIG`
   overrides the file). The image is multi-architecture. This repository only adds its demo settings (the MAS ID file
   in the state volume and the event service) and no longer defines or builds a CE.
 
@@ -145,6 +181,10 @@ make demo name=noa adapter=shadi infra=docker                    # same, with SH
 make demo name=noa adapter=shadi infra=docker action=test        # unit tests of the MAS image
 make demo name=noa adapter=shadi infra=docker action=mcp-verify  # native MCP allow/block, no LLM
 make demo name=noa adapter=envoy infra=docker build=false        # reuse prepared images and volumes
+make demo name=noa adapter=envoy images=pull                     # pull enforcement; build demo helpers
+ENFORCEMENT_SIDECAR_TAG=<published-tag> make demo name=noa images=pull
+make demo name=noa adapter=shadi images=pull build=false         # pull enforcement; reuse demo helpers
+make demo name=noa images=pull action=images                     # inspect resolved images only
 ```
 
 ### Onboarding from the CFN UI (`bootstrap=no`)

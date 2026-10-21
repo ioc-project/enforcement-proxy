@@ -10,7 +10,7 @@ sidecar_spec="${SIDECAR_SPEC:-${root}/deployments/compose/enforcement-proxy-runt
 
 usage() {
   cat <<'EOF'
-Usage: make dev adapter=shadi|envoy infra=docker action=up|doctor|config|build|status|logs|down build=true|false
+Usage: make dev adapter=shadi|envoy infra=docker action=up|doctor|config|build|status|logs|down images=local|pull build=true|false
        make dev-help
 
 Environment:
@@ -18,12 +18,16 @@ Environment:
   RUNTIME_FLAVOR      legacy direct-script selector: envoy or agentbridge
   SIDECAR_SPEC        local route specification, required only for envoy
   RUNTIME_BUILD=1     legacy direct-script opt-in to builds
+  RUNTIME_IMAGES     local (default) or pull; make images= overrides it
+  CF_REGISTRY        Published image registry (default ghcr.io/cisco-eti)
+  ENFORCEMENT_*_TAG   Per-service tags (local default dev, published default latest)
   RUNTIME_WAIT_TIMEOUT  Compose startup timeout in seconds (default 120)
   GITHUB_TOKEN       GitHub token used only as a BuildKit secret when building
 
 `up` starts the selected adapter plus the shared audit BFF and PostgreSQL.
 It requires an already available CF endpoint configured in RUNTIME_ENV.
-Make defaults: shadi, docker, up, build=true. Use build=false to reuse images.
+Make defaults: shadi, docker, up, images=local, build=true. Use build=false to reuse local images.
+images=pull downloads selected published enforcement images, then starts with --no-build.
 The internal agentbridge profile implements the SHADi verifier, not the removed relay.
 `up` refuses an existing other flavor; run `down` before changing flavors.
 `down` covers both profiles, preserves volumes, and leaves external CF/SLIM alone.
@@ -50,7 +54,7 @@ load_github_token_from_runtime_env() {
   fi
 
   local token
-  token="$(awk -F= '/^GITHUB_TOKEN=/{sub(/^[^=]*=/, ""); print; exit}' "${runtime_env}")"
+  token="$(enforcement_dotenv GITHUB_TOKEN "$runtime_env")"
   if [[ -n "${token}" ]]; then
     export GITHUB_TOKEN="${token}"
   fi
@@ -90,6 +94,11 @@ export COMPOSE_PROFILES=""
 compose=(docker compose --env-file "${runtime_env}" -f "${runtime_compose}")
 
 if [[ "${action}" == "up" || "${action}" == "config" || "${action}" == "build" || "${action}" == "doctor" ]]; then
+  source "$root/scripts/lib/enforcement-images.sh"
+  ENFORCEMENT_ENV_FILES=("$runtime_env")
+  ENFORCEMENT_LOCAL_ENV_FILES=("$runtime_env")
+  runtime_images="${DEV_IMAGES:-$(enforcement_setting RUNTIME_IMAGES)}"
+  enforcement_resolve_images "${runtime_images:-local}"
   if [[ "${DEV_ADAPTER+x}" == x ]]; then
     case "${DEV_ADAPTER}" in
       shadi) RUNTIME_FLAVOR=agentbridge ;;
@@ -124,6 +133,20 @@ if [[ "${action}" == "up" || "${action}" == "config" || "${action}" == "build" |
   fi
 fi
 
+pull_runtime_images() {
+  local services=(mediation-core frontend)
+  if [[ "$RUNTIME_FLAVOR" == envoy ]]; then services+=(sidecar-installer traceparent-wasm-installer)
+  else services+=(agentbridge); fi
+  "${compose[@]}" --profile "$RUNTIME_FLAVOR" pull --policy always "${services[@]}"
+}
+
+require_runtime_buildable() {
+  local refs=("$MEDIATION_CORE_IMAGE" "$FRONTEND_IMAGE")
+  if [[ "$RUNTIME_FLAVOR" == envoy ]]; then refs+=("$SIDECAR_IMAGE" "$TRACEPARENT_WASM_IMAGE")
+  else refs+=("$SHADI_VERIFIER_IMAGE"); fi
+  enforcement_require_buildable "${refs[@]}"
+}
+
 case "${action}" in
   up)
     wait_timeout="${RUNTIME_WAIT_TIMEOUT:-120}"
@@ -146,10 +169,16 @@ case "${action}" in
       esac
     done <<< "${existing_services}"
     compose_args=("${compose[@]}" --profile "${RUNTIME_FLAVOR}" up -d --wait --wait-timeout "${wait_timeout}")
-    if [[ "${RUNTIME_BUILD:-0}" == "1" ]]; then
+    if [[ "$ENFORCEMENT_IMAGE_MODE" == pull ]]; then
+      pull_runtime_images
+      compose_args+=(--no-build)
+    elif [[ "${RUNTIME_BUILD:-0}" == "1" ]]; then
       load_github_token_from_runtime_env
       require_environment_variable GITHUB_TOKEN
+      require_runtime_buildable
       compose_args+=(--build)
+    else
+      compose_args+=(--no-build)
     fi
     exec "${compose_args[@]}"
     ;;
@@ -163,8 +192,10 @@ case "${action}" in
     exec "${compose[@]}" --profile '*' logs --follow --tail 100
     ;;
   build)
+    if [[ "$ENFORCEMENT_IMAGE_MODE" == pull ]]; then pull_runtime_images; exit; fi
     load_github_token_from_runtime_env
     require_environment_variable GITHUB_TOKEN
+    require_runtime_buildable
     exec "${compose[@]}" --profile "${RUNTIME_FLAVOR}" build
     ;;
   doctor)

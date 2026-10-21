@@ -2,9 +2,9 @@ SHELL := /bin/sh
 .DEFAULT_GOAL := build
 BACKEND := backend
 GO_VERSION ?= 1.25.9
-MEDIATION_CORE_IMAGE ?= ioc-scaling-enforcement-mediation:dev
-SIDECAR_IMAGE ?= ioc-sidecar-core:dev
-FRONTEND_IMAGE ?= ioc-enforcement-proxy-ui:dev
+MEDIATION_CORE_IMAGE ?= ioc-scaling-enforcement-mediation:$(if $(ENFORCEMENT_PROXY_MEDIATION_TAG),$(ENFORCEMENT_PROXY_MEDIATION_TAG),dev)
+SIDECAR_IMAGE ?= ioc-enforcement-sidecar:$(if $(ENFORCEMENT_SIDECAR_TAG),$(ENFORCEMENT_SIDECAR_TAG),dev)
+FRONTEND_IMAGE ?= ioc-enforcement-proxy-ui:$(if $(ENFORCEMENT_PROXY_UI_TAG),$(ENFORCEMENT_PROXY_UI_TAG),dev)
 BUILD_SECRET := --secret id=github_token,env=GITHUB_TOKEN
 MINIKUBE_PROFILE ?= minikube
 KUBERNETES_NAMESPACE ?= ioc-enforcement
@@ -24,10 +24,11 @@ adapter ?= $(if $(ADAPTER),$(ADAPTER),$(if $(filter noa,$(name)),envoy,shadi))
 ifneq ($(filter command line,$(origin adapter)),)
 KUBERNETES_ADAPTER := $(adapter)
 endif
-kubernetes-images minikube-images minikube-load minikube-secrets minikube-deploy minikube-run minikube-status minikube-forward minikube-down helm-template: export KUBERNETES_ADAPTER := $(KUBERNETES_ADAPTER)
+kubernetes-images minikube-images minikube-image-refs minikube-load minikube-secrets minikube-deploy minikube-run minikube-status minikube-forward minikube-down helm-template: export KUBERNETES_ADAPTER := $(KUBERNETES_ADAPTER)
 infra ?= docker
 action ?= up
 build ?= true
+images ?=
 bootstrap ?= yes
 mas_id ?=
 demo: export name := $(name)
@@ -35,6 +36,7 @@ demo: export adapter := $(adapter)
 demo: export infra := $(infra)
 demo: export action := $(action)
 demo: export DEMO_BUILD := $(build)
+demo: export DEMO_IMAGES := $(if $(images),$(images),$(DEMO_IMAGES))
 demo: export DEMO_BOOTSTRAP := $(bootstrap)
 demo: export DEMO_MAS_ID := $(mas_id)
 .PHONY: demo demo-help help
@@ -45,6 +47,7 @@ demo-help:
 dev: export DEV_ADAPTER := $(adapter)
 dev: export DEV_INFRA := $(infra)
 dev: export DEV_BUILD := $(build)
+dev: export DEV_IMAGES := $(if $(images),$(images),$(DEV_IMAGES))
 dev: export action := $(action)
 .PHONY: dev dev-help
 dev:
@@ -52,7 +55,8 @@ dev:
 dev-help:
 	bash scripts/runtime/run-enforcement-proxy-runtime.sh --help
 help: demo-help
-	@echo "Runtime: make dev adapter=shadi|envoy action=up|doctor|config|build|status|logs|down build=true|false"
+	@echo "Runtime: make dev adapter=shadi|envoy action=up|doctor|config|build|status|logs|down images=local|pull build=true|false"
+	@echo "Minikube: make minikube-run images=local|pull build=true|false | make minikube-image-refs"
 	@echo "Development: make check | make build | make test | make docs-beads-check"
 	@echo "Applications: make frontend-build frontend-test | make demo-test"
 	@echo "Images: make docker-build-backend | make sidecar-build | make shadi-verifier-image | make shadi-host-image | make frontend-image"
@@ -132,8 +136,8 @@ cf-stack-down:
 	docker compose --project-directory ../ioc-scale-cf-deployment -f ../ioc-scale-cf-deployment/docker-compose.yml down
 
 # The Go adapter authorizes senders; the reusable Rust host owns SLIM transport.
-SHADI_VERIFIER_IMAGE ?= ioc-enforcement-shadi-verifier:dev
-SHADI_HOST_IMAGE ?= ioc-enforcement-shadi-host:dev
+SHADI_VERIFIER_IMAGE ?= ioc-enforcement-shadi-verifier:$(if $(ENFORCEMENT_SHADI_TAG),$(ENFORCEMENT_SHADI_TAG),dev)
+SHADI_HOST_IMAGE ?= ioc-enforcement-shadi-host:$(if $(ENFORCEMENT_SHADI_HOST_TAG),$(ENFORCEMENT_SHADI_HOST_TAG),dev)
 .PHONY: shadi-verifier-image shadi-verifier-image-test shadi-host-image
 shadi-verifier-image: require-build-token
 	docker build $(BUILD_SECRET) --build-arg GO_VERSION=$(GO_VERSION) -f deployments/docker/Dockerfile.ioc-shadi-verifier -t $(SHADI_VERIFIER_IMAGE) .
@@ -175,7 +179,7 @@ demo-test: demo-unit-test
 	python3 tests/test_demo_compose.py
 
 # Explicit Helm package. Rendering uses the secure example and a configured CF endpoint.
-.PHONY: helm-lint helm-template kubernetes-images minikube-images minikube-load minikube-secrets minikube-deploy minikube-run minikube-status minikube-forward minikube-down
+.PHONY: helm-lint helm-template kubernetes-images minikube-images minikube-image-refs minikube-load minikube-secrets minikube-deploy minikube-run minikube-status minikube-forward minikube-down
 helm-lint:
 	helm lint deployments/helm/ioc-enforcement-proxy \
 		--set proxy.cfAddress=cf.example.org:443 \
@@ -199,6 +203,13 @@ helm-template:
 		--set-file proxy.envoyConfig=deployments/helm/ioc-enforcement-proxy/examples/envoy.yaml \
 		--set-file proxy.sidecarSpec=deployments/helm/ioc-enforcement-proxy/examples/sidecar-spec.yaml; \
 	fi
+
+kubernetes-images minikube-images minikube-image-refs minikube-load minikube-secrets minikube-deploy minikube-run minikube-status minikube-forward minikube-down: export KUBERNETES_IMAGES := $(if $(images),$(images),$(KUBERNETES_IMAGES))
+kubernetes-images minikube-images minikube-run: export KUBERNETES_BUILD := $(build)
+kubernetes-images minikube-images minikube-image-refs: export KUBERNETES_VALUES := $(KUBERNETES_VALUES)
+.PHONY: minikube-image-refs
+minikube-image-refs:
+	bash scripts/deploy/minikube-enforcement-proxy.sh images
 
 kubernetes-images minikube-images:
 	bash scripts/deploy/minikube-enforcement-proxy.sh build

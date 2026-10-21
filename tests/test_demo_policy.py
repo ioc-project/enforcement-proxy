@@ -1,6 +1,6 @@
 """The NOA policy file is loaded by the published policy-ce, not by code in this repository, so the check runs it."""
 import json
-import re
+import os
 import subprocess
 import time
 import unittest
@@ -9,12 +9,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 POLICY = ROOT / "demos/docker-compose/noa/config/policy.json"
-DEMO_SH = ROOT / "scripts/demos/demo.sh"
 
 
 def policy_ce_image():
-    tag = re.search(r'noa_ce_tag="\$\{CF_POLICY_CE_TAG:-([^}]+)\}"', DEMO_SH.read_text()).group(1)
-    return "ghcr.io/cisco-eti/ioc-scale-cf-demo-ce/policy-ce:" + tag
+    # Standalone image check: use the published default or explicit shell settings.
+    # Launcher tests cover the .env precedence; do not parse implementation text for a tag.
+    registry = os.environ.get("CF_REGISTRY") or "ghcr.io/cisco-eti"
+    tag = os.environ.get("CF_POLICY_CE_TAG") or "latest"
+    return registry.rstrip("/") + "/ioc-scale-cf-demo-ce/policy-ce:" + tag
 
 
 def docker(*args, timeout=120):

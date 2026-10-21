@@ -3,12 +3,6 @@ set -Eeuo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cfn_deployment_root="${DEMO_CFN_DEPLOYMENT_ROOT:-$repo_root/../ioc-scale-cf-deployment}"
-# The NOA application is the image the oxp-sample-apps workflow publishes (latest). amd64 only. DEMO_MAS_IMAGE overrides
-# it, for example with a local build.
-noa_mas_image="${DEMO_MAS_IMAGE:-ghcr.io/cisco-eti/oxp/container-images/noa-trip-planner-a2a:latest}"
-# The Cognition Engine is the CF service ioc-scale-cf-policy-ce (policy-ce, published by cisco-eti/ioc-scale-cf-demo-ce),
-# latest unless CF_POLICY_CE_TAG in the shell says otherwise. It loads config/policy.json.
-noa_ce_tag="${CF_POLICY_CE_TAG:-latest}"
 
 usage() {
   echo "usage: make demo name=noa adapter=<shadi|envoy> infra=<docker|k8s> action=<action>"
@@ -16,7 +10,9 @@ usage() {
   echo "advanced: execution-containers, cf-stop, cf-start, reset"
   echo "live onboarding: bootstrap=no starts the platform only; then register-ce and attach mas_id=<uuid> (see the NOA README)"
   echo "NOA: native Envoy governs MAS A2A/LLM/MCP; SHADi governs ingress/A2A plus native MCP tools/call. Additional action: test."
-  echo "defaults: adapter=shadi infra=docker build=true; build=false reuses local images"
+  echo "defaults: adapter=envoy infra=docker images=local build=true (local enforcement builds at dev)"
+  echo "images=pull downloads published enforcement images using CF_REGISTRY and ENFORCEMENT_* tags (default latest)"
+  echo "build=false reuses demo helper images; with images=local it also reuses enforcement images"
   echo "Kubernetes demos are not implemented. Each Docker demo boots its required shared stack."
 }
 if [ "${1:-}" = --help ] || [ "${1:-}" = help ]; then usage; exit 0; fi
@@ -54,16 +50,25 @@ mgmt_url="${DEMO_MGMT_URL:-http://localhost:9000}"
 # library only, so there is no image to build for it.
 bootstrap_script="$repo_root/demos/docker-compose/noa/bootstrap/bootstrap.py"
 
-# A value of the CF or the demo .env, the demo file winning like the order of the --env-file arguments; quotes removed.
+# The same image resolver is used by the local runtime and Minikube.
+source "$repo_root/scripts/lib/enforcement-images.sh"
+ENFORCEMENT_ENV_FILES=("$cfn_deployment_root/.env" "$demo_env_file")
+ENFORCEMENT_LOCAL_ENV_FILES=("$demo_env_file")
 dotenv_value() {
-  local key="$1" value="" file line
-  for file in "$cfn_deployment_root/.env" "$demo_env_file"; do
-    line="$(awk -F= -v key="$key" '$1 == key { sub(/^[^=]*=/, ""); print; exit }' "$file")"
-    if [ -n "$line" ]; then value="$line"; fi
-  done
-  value="${value#\"}"; value="${value%\"}"; value="${value#\'}"; value="${value%\'}"
-  printf '%s' "$value"
+  if [ "$#" -gt 1 ]; then enforcement_dotenv "$@"
+  else enforcement_dotenv "$1" "${ENFORCEMENT_ENV_FILES[@]}"; fi
 }
+setting() { enforcement_setting "$@"; }
+demo_images="$(setting DEMO_IMAGES)"
+demo_images="${demo_images:-local}"
+enforcement_resolve_images "$demo_images"
+export DEMO_MEDIATION_IMAGE="$MEDIATION_CORE_IMAGE" DEMO_EXPLORER_IMAGE="$FRONTEND_IMAGE"
+export DEMO_SIDECAR_IMAGE="$SIDECAR_IMAGE" DEMO_WASM_IMAGE="$TRACEPARENT_WASM_IMAGE"
+export DEMO_SHADI_VERIFIER_IMAGE="$SHADI_VERIFIER_IMAGE" DEMO_SHADI_HOST_IMAGE="$SHADI_HOST_IMAGE"
+# These upstream images remain published in both modes. Shell > demo .env > CF .env > default.
+noa_mas_image="$(setting DEMO_MAS_IMAGE)"
+noa_mas_image="${noa_mas_image:-ghcr.io/cisco-eti/oxp/container-images/noa-trip-planner-a2a:latest}"
+noa_ce_tag="$(setting CF_POLICY_CE_TAG)"; noa_ce_tag="${noa_ce_tag:-latest}"
 # CFN_NAME narrows which online CFN the workspace is bound to; the CF .env sets the name the CFN registers with.
 cfn_name="${CFN_NAME:-$(dotenv_value CFN_NAME)}"
 
@@ -108,7 +113,11 @@ preflight() {
 }
 
 build_preflight() {
-  test -n "${GITHUB_TOKEN:-}" || { echo "export GITHUB_TOKEN with read access to the private CF module (or use build=false with existing images)" >&2; return 2; }
+  test -n "${GITHUB_TOKEN:-}" || { echo "export GITHUB_TOKEN with read access to the private CF module (or use images=pull, or build=false with existing local images)" >&2; return 2; }
+  local refs=("$MEDIATION_CORE_IMAGE" "$FRONTEND_IMAGE")
+  if [ "$adapter" = shadi ]; then refs+=("$SHADI_VERIFIER_IMAGE" "$SHADI_HOST_IMAGE" "$SLIM_MCP_HOST_IMAGE")
+  else refs+=("$SIDECAR_IMAGE" "$TRACEPARENT_WASM_IMAGE"); fi
+  enforcement_require_buildable "${refs[@]}"
 }
 
 boot_failure() {
@@ -133,20 +142,16 @@ build_image() {
 }
 
 build_shared_runtime() {
-  test -n "${GITHUB_TOKEN:-}" || { echo "export GITHUB_TOKEN with read access to the private CF module" >&2; exit 2; }
   if [ "$adapter" = shadi ]; then
-    build_image --secret id=github_token,env=GITHUB_TOKEN -t ioc-enforcement-shadi-verifier:dev -f "$repo_root/deployments/docker/Dockerfile.ioc-shadi-verifier" "$repo_root"
-    build_image -t ioc-enforcement-shadi-host:dev -f "$repo_root/deployments/docker/Dockerfile.ioc-shadi-host" "$repo_root"
-    if [ "${SLIM_MCP_HOST_IMAGE:-ioc-enforcement-slim-mcp-host:dev}" = ioc-enforcement-slim-mcp-host:dev ]; then
-      build_image -t ioc-enforcement-slim-mcp-host:dev -f "$repo_root/deployments/docker/Dockerfile.ioc-slim-mcp-host" "$repo_root"
-    fi
+    build_image --secret id=github_token,env=GITHUB_TOKEN -t "$DEMO_SHADI_VERIFIER_IMAGE" -f "$repo_root/deployments/docker/Dockerfile.ioc-shadi-verifier" "$repo_root"
+    build_image -t "$DEMO_SHADI_HOST_IMAGE" -f "$repo_root/deployments/docker/Dockerfile.ioc-shadi-host" "$repo_root"
+    build_image -t "$SLIM_MCP_HOST_IMAGE" -f "$repo_root/deployments/docker/Dockerfile.ioc-slim-mcp-host" "$repo_root"
   else
-    build_image -t ioc-demo-envoy-setup:dev "$repo_root/demos/docker-compose/noa/envoy-setup"
-    build_image --secret id=github_token,env=GITHUB_TOKEN -t ioc-enforcement-sidecar:dev -f "$repo_root/deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar" "$repo_root"
-    build_image -t ioc-enforcement-traceparent:dev -f "$repo_root/deployments/docker/Dockerfile.traceparent-wasm" "$repo_root"
+    build_image --secret id=github_token,env=GITHUB_TOKEN -t "$DEMO_SIDECAR_IMAGE" -f "$repo_root/deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar" "$repo_root"
+    build_image -t "$DEMO_WASM_IMAGE" -f "$repo_root/deployments/docker/Dockerfile.traceparent-wasm" "$repo_root"
   fi
-  build_image --secret id=github_token,env=GITHUB_TOKEN -t ioc-scaling-enforcement-mediation:dev -f "$repo_root/deployments/docker/Dockerfile.ioc-mediation-core" "$repo_root"
-  build_image -t ioc-enforcement-proxy-ui:dev -f "$repo_root/deployments/docker/Dockerfile.enforcement-proxy-frontend" "$repo_root/frontend"
+  build_image --secret id=github_token,env=GITHUB_TOKEN -t "$DEMO_MEDIATION_IMAGE" -f "$repo_root/deployments/docker/Dockerfile.ioc-mediation-core" "$repo_root"
+  build_image -t "$DEMO_EXPLORER_IMAGE" -f "$repo_root/deployments/docker/Dockerfile.enforcement-proxy-frontend" "$repo_root/frontend"
 }
 
 build_demo_runtime() {
@@ -155,8 +160,23 @@ build_demo_runtime() {
   # to linux/amd64, while the UI follows DEMO_PLATFORM. Both are built with docker, as the services define them.
   if [ "$adapter" = shadi ]; then
     build_image --platform linux/amd64 --target shadi --build-arg "MAS_IMAGE=$noa_mas_image" -t ioc-noa-mas-shadi:dev "$demo_root/runtime"
+  else
+    build_image -t ioc-demo-envoy-setup:dev "$demo_root/envoy-setup"
   fi
   build_image --platform "$demo_platform" -t ioc-noa-demo-ui:dev "$demo_root/ui"
+}
+
+prepare_images() {
+  if [ "$demo_images" = pull ]; then
+    local services=(enforcement-mediation-core enforcement-explorer-ui)
+    if [ "$adapter" = shadi ]; then services+=(enforcement-shadi-verifier demo-credentials noa-mcp-host)
+    else services+=(enforcement-sidecar-init enforcement-traceparent-init); fi
+    # Fetch even a cached mutable tag; fail before building helpers or changing running services.
+    compose pull --policy always "${services[@]}"
+  elif [ "$demo_build" = true ] || [ "$action" = build ]; then
+    build_preflight; build_shared_runtime
+  fi
+  if [ "$demo_build" = true ] || [ "$action" = build ]; then build_demo_runtime; fi
 }
 
 ensure_noa_otel_logs_schema() {
@@ -375,22 +395,18 @@ for name in sorted(selected):
   doctor)
     preflight
     echo "Configuration, Docker and the CF contract ready: $demo/$adapter. This does not qualify live enforcement."
-    echo "Builds additionally require GITHUB_TOKEN (private CF Go module); build=false reuses existing images."
+    echo "Local enforcement builds require GITHUB_TOKEN; images=pull uses published images. build=false reuses helpers."
     ;;
   status) compose ps --all ;;
   logs) compose logs --follow --tail 100 ;;
   build)
     preflight
-    build_preflight; build_shared_runtime
-    build_demo_runtime
+    prepare_images
     ;;
   up)
     trap boot_failure ERR
     preflight
-    if [ "$demo_build" = true ]; then
-      build_preflight; build_shared_runtime
-      build_demo_runtime
-    fi
+    prepare_images
     up_noa
     trap - ERR
     ;;

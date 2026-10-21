@@ -429,7 +429,9 @@ class RuntimeFlavorTest(unittest.TestCase):
         docker.write_text('''#!/usr/bin/env python3
 import json, os, sys
 with open(os.environ["DOCKER_CALL_LOG"], "a") as f:
-    f.write(json.dumps({"args":sys.argv[1:],"profiles":os.environ.get("COMPOSE_PROFILES"),"spec":os.environ.get("SIDECAR_SPEC")})+"\\n")
+    f.write(json.dumps({"args":sys.argv[1:],"profiles":os.environ.get("COMPOSE_PROFILES"),"spec":os.environ.get("SIDECAR_SPEC"),"images":{key:os.environ.get(key) for key in ("MEDIATION_CORE_IMAGE","FRONTEND_IMAGE","SIDECAR_IMAGE","TRACEPARENT_WASM_IMAGE","SHADI_VERIFIER_IMAGE")}})+"\\n")
+if "pull" in sys.argv:
+    sys.exit(int(os.environ.get("PULL_EXIT", "0")))
 if "--format" in sys.argv:
     print(os.environ.get("CONFIG_MODEL", json.dumps({"services": {}, "networks": {}})))
 if "network" in sys.argv:
@@ -440,8 +442,40 @@ if "ps" in sys.argv:
 ''')
         docker.chmod(0o755)
         self.env = dict(os.environ, PATH=str(self.path)+os.pathsep+os.environ["PATH"], RUNTIME_ENV=str(self.env_file), SIDECAR_SPEC=str(self.spec), DOCKER_CALL_LOG=str(self.log), COMPOSE_PROFILES="*")
-        for key in ("DEV_ADAPTER", "DEV_INFRA", "DEV_BUILD", "RUNTIME_FLAVOR", "RUNTIME_BUILD", "RUNTIME_WAIT_TIMEOUT", "GITHUB_TOKEN", "EXISTING_SERVICES", "PS_EXIT", "CONFIG_MODEL", "NETWORK_EXIT"):
+        for key in ("DEV_ADAPTER", "DEV_INFRA", "DEV_BUILD", "DEV_IMAGES", "RUNTIME_IMAGES", "RUNTIME_FLAVOR", "RUNTIME_BUILD", "RUNTIME_WAIT_TIMEOUT", "GITHUB_TOKEN", "EXISTING_SERVICES", "PS_EXIT", "CONFIG_MODEL", "NETWORK_EXIT", "MEDIATION_CORE_IMAGE", "FRONTEND_IMAGE", "SIDECAR_IMAGE", "TRACEPARENT_WASM_IMAGE", "SHADI_VERIFIER_IMAGE"):
             self.env.pop(key, None)
+
+    def test_published_runtime_pulls_selected_images_before_start_without_a_token(self):
+        self.env_file.write_text("RUNTIME_IMAGES=pull\nCF_REGISTRY=registry.example/team\nENFORCEMENT_PROXY_MEDIATION_TAG=pinned\n")
+        for flavor, selected in (("agentbridge", ["agentbridge"]),
+                                  ("envoy", ["sidecar-installer", "traceparent-wasm-installer"])):
+            with self.subTest(flavor=flavor):
+                self.log.unlink(missing_ok=True)
+                self.spec.write_text("routes: []\n")
+                result, calls = self.run_script("up", flavor=flavor)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                pulls = [c for c in calls if "pull" in c["args"]]
+                self.assertEqual(len(pulls), 1)
+                self.assertEqual(pulls[0]["args"][-len(selected)-5:], ["pull", "--policy", "always", "mediation-core", "frontend", *selected])
+                self.assertEqual(pulls[0]["images"]["MEDIATION_CORE_IMAGE"], "registry.example/team/ioc-scaling-enforcement-mediation:pinned")
+                self.assertIn("--no-build", calls[-1]["args"])
+                self.assertNotIn("--build", calls[-1]["args"])
+
+    def test_runtime_pull_failure_prevents_startup_and_make_forwards_selector(self):
+        self.env_file.write_text("")
+        result = subprocess.run(["make", "--no-print-directory", "dev", "images=pull"], cwd=self.root,
+                                env=self.env | {"PULL_EXIT": "1"}, text=True, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        calls = [json.loads(line) for line in self.log.read_text().splitlines()]
+        self.assertTrue(any("pull" in c["args"] for c in calls))
+        self.assertFalse(any("up" in c["args"] or "build" in c["args"] for c in calls))
+
+    def test_runtime_full_image_setting_overrides_registry_and_tag(self):
+        self.env_file.write_text("RUNTIME_IMAGES=pull\nMEDIATION_CORE_IMAGE=example.test/core:exact\n"
+                                  "ENFORCEMENT_PROXY_MEDIATION_TAG=ignored\n")
+        result, calls = self.run_script("config", flavor="agentbridge")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(calls[0]["images"]["MEDIATION_CORE_IMAGE"], "example.test/core:exact")
 
     def test_make_dev_defaults_to_shadi_and_reuses_images_when_build_false(self):
         result = subprocess.run(["make", "dev", "action=config", "build=false"], cwd=self.root,
@@ -517,7 +551,7 @@ if "ps" in sys.argv:
         self.env["RUNTIME_WAIT_TIMEOUT"] = "45"
         result, calls = self.run_script("up", flavor="agentbridge")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(calls[-1]["args"][-3:], ["--wait", "--wait-timeout", "45"])
+        self.assertEqual(calls[-1]["args"][-4:], ["--wait", "--wait-timeout", "45", "--no-build"])
         self.log.unlink()
         self.env["RUNTIME_WAIT_TIMEOUT"] = "0"
         result, calls = self.run_script("up", flavor="agentbridge")
@@ -566,7 +600,7 @@ if "ps" in sys.argv:
     def test_agentbridge_needs_no_sidecar_spec_and_neutralizes_inherited_profiles(self):
         result, calls = self.run_script("up", flavor="agentbridge")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(calls[-1]["args"][-5:], ["up", "-d", "--wait", "--wait-timeout", "120"])
+        self.assertEqual(calls[-1]["args"][-6:], ["up", "-d", "--wait", "--wait-timeout", "120", "--no-build"])
         self.assertEqual(calls[-1]["args"][calls[-1]["args"].index("--profile")+1], "agentbridge")
         self.assertTrue(all(call["profiles"] == "" for call in calls))
 

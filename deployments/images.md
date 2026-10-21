@@ -1,0 +1,101 @@
+# Image selection
+
+The NOA demo, local runtime Compose and Minikube use the same image resolver,
+`scripts/lib/enforcement-images.sh`. The public Make selector is `images=local|pull`:
+
+```sh
+make demo name=noa images=local
+make dev adapter=envoy images=local
+make minikube-run adapter=envoy images=local
+
+make demo name=noa images=pull
+make dev adapter=shadi images=pull
+make minikube-run adapter=shadi images=pull
+```
+
+`local` is the default. The launchers build the selected enforcement adapter, mediation core and
+Explorer UI at `dev`. They never publish these builds. `build=false` reuses existing local images;
+Minikube still loads them from the host into its selected profile. Private CF Go module builds
+require `GITHUB_TOKEN` as a BuildKit secret.
+
+`pull` downloads the selected published enforcement images before starting the runtime or loading
+images into Minikube. It does not build enforcement images or require the Go module build token.
+Docker must already have access to the selected registry. A failed acquisition stops the operation;
+there is no fallback to a cached image or local build. The mode still pulls with `build=false`.
+Enforcement services default to `never`/`Never` for implicit pulls after preparation, including
+`latest`, so startup uses the images just prepared. Explicit Minikube values may override that policy.
+
+NOA's unpublished demo UI, Envoy setup helper and SHADi application wrapper still build locally in
+either mode. There, `build=false` reuses these helpers. CF, OXP, the MAS, PostgreSQL and Envoy retain
+their own upstream image settings and are outside this enforcement image selector.
+
+## Registry, tags and complete references
+
+Published images use `CF_REGISTRY` (default `ghcr.io/cisco-eti`) and per-service tags (default `latest`),
+matching `ioc-scale-cf-deployment`. Local tags default to `dev`.
+
+| Component | Tag selector | Complete image override | Local repository | Published repository under `CF_REGISTRY` |
+|---|---|---|---|---|
+| Mediation core | `ENFORCEMENT_PROXY_MEDIATION_TAG` | `MEDIATION_CORE_IMAGE` | `ioc-scaling-enforcement-mediation` | `ioc-scaling-enforcement-mediation` |
+| Explorer UI | `ENFORCEMENT_PROXY_UI_TAG` | `FRONTEND_IMAGE` | `ioc-enforcement-proxy-ui` | `ioc-scaling-enforcement-proxy-ui` |
+| Envoy Go filter | `ENFORCEMENT_SIDECAR_TAG` | `SIDECAR_IMAGE` | `ioc-enforcement-sidecar` | `ioc-scaling-enforcement-proxy-sidecar` |
+| Traceparent Wasm | `ENFORCEMENT_WASM_TAG` | `TRACEPARENT_WASM_IMAGE` | `ioc-enforcement-traceparent` | `ioc-scaling-enforcement-proxy-wasm` |
+| SHADi verifier | `ENFORCEMENT_SHADI_TAG` | `SHADI_VERIFIER_IMAGE` | `ioc-enforcement-shadi-verifier` | `ioc-scaling-enforcement-proxy-shadi-verifier` |
+| SHADi host (NOA only) | `ENFORCEMENT_SHADI_HOST_TAG` | `SHADI_HOST_IMAGE` | `ioc-enforcement-shadi-host` | `ioc-scaling-enforcement-proxy-shadi-host` |
+| Native MCP host (NOA SHADi only) | `ENFORCEMENT_SLIM_MCP_HOST_TAG` | `SLIM_MCP_HOST_IMAGE` | `ioc-enforcement-slim-mcp-host` | `ioc-scaling-enforcement-proxy-slim-mcp-host` |
+
+A complete image override takes precedence over registry/tag selectors, including when it contains
+a digest. Digest-pinned references can be pulled or reused; they cannot be Docker build tags.
+Existing NOA `DEMO_*_IMAGE` aliases remain supported, with the complete overrides above taking priority.
+
+The old runtime `ioc-sidecar-core:dev`/`ioc-traceparent-wasm:dev` and Minikube `ioc-composed-*:integration`
+defaults are replaced by the shared local repositories in this table. Rebuild once, or explicitly
+select an existing image with its complete image override or Minikube values.
+Existing `.env` files with complete image assignments keep those assignments as overrides, even in pull mode;
+remove them when registry/tag selectors should choose the image instead.
+This includes older demo files that assign `SLIM_MCP_HOST_IMAGE` to the local `dev` image.
+The NOA SHADi profile builds or pulls the native MCP host once for its sender and receiver services.
+It is not used by the runtime Compose or Minikube chart, which do not deploy native MCP hosts.
+
+## Settings and precedence
+
+Settings are literal values; the launchers never execute `.env` files. Shell settings override the
+corresponding file values. Quoted values, inline comments, CRLF and repeated keys are supported.
+The last assignment wins; an empty file assignment clears an earlier file's value.
+
+| Launcher | Persistent mode | Settings files, lowest to highest precedence |
+|---|---|---|
+| NOA | `DEMO_IMAGES` | CF deployment `.env`, then demo `.env` |
+| Runtime Compose | `RUNTIME_IMAGES` | `RUNTIME_ENV` (default `deployments/compose/enforcement-proxy-runtime/integration.env`) |
+| Minikube | `KUBERNETES_IMAGES` | `KUBERNETES_ENV` (default optional `deployments/local/minikube/.env`) |
+
+The Make `images=` argument overrides the persistent mode. For the demo's local builds, tags come
+only from the shell or demo `.env`; published CF `.env` pins do not relabel local builds. `CF_REGISTRY`
+only selects repositories in pull mode. Direct runtime-script users can still use `RUNTIME_BUILD=1`;
+the public `make dev` defaults to `build=true`.
+
+```sh
+ENFORCEMENT_SIDECAR_TAG=<published-tag> make minikube-run images=pull
+KUBERNETES_ENV=/path/to/ioc-scale-cf-deployment/.env make minikube-image-refs images=pull
+make minikube-run images=pull KUBERNETES_VALUES=/path/to/overrides.yaml
+```
+
+Minikube applies local values, adapter values, resolved image settings, generated CF/SHADi settings,
+then `KUBERNETES_VALUES`. That final file can override `images.<component>.repository`, `tag` and
+`pullPolicy`. The helper reads enforcement image references from the rendered Helm Deployments;
+build, pull, load and deployment therefore use the same references, including partial overrides.
+Disabled components are not built or loaded. `make minikube-image-refs` inspects these references
+without building, pulling, loading or deploying anything. `minikube-deploy images=pull` acquires and
+loads the images before Helm installation; local deploy assumes the images were already loaded.
+After loading and installing, the helper restarts the release's enforcement Deployments so a fresh
+build or pull at the same `dev`/`latest` tag reaches running pods. Only the exact rendered enforcement
+Deployment names are restarted; the PostgreSQL Deployment is excluded.
+Local `minikube-deploy` without an image preparation step retains Helm's normal selective rollout behavior.
+
+## Production Helm and releases
+
+The chart under `helm/ioc-enforcement-proxy` keeps published GHCR `latest` source defaults and its
+TLS/security requirements. Native Helm users select repository/tag through Helm values; Helm does
+not read the launchers' environment selectors. OCI release preparation still pins the release tag
+and returned image digests. Local Minikube values and resolver-generated files stay outside the
+packaged chart. Disposable integration fixtures also keep their own test image names and tags.

@@ -25,6 +25,7 @@ services:
   mediation-core:
     container_name: ioc-mediation-core
     image: ${MEDIATION_CORE_IMAGE:-ioc-scaling-enforcement-mediation:dev}
+    pull_policy: never
     build:
       context: ../../..
       dockerfile: deployments/docker/Dockerfile.ioc-mediation-core
@@ -52,6 +53,7 @@ services:
   frontend:
     container_name: enforcement-proxy-runtime-frontend
     image: ${FRONTEND_IMAGE:-ioc-enforcement-proxy-ui:dev}
+    pull_policy: never
     build:
       context: ../../../frontend
       dockerfile: ../deployments/docker/Dockerfile.enforcement-proxy-frontend
@@ -74,6 +76,7 @@ services:
     container_name: enforcement-proxy-runtime-shadi-verifier
     profiles: [agentbridge]
     image: ${SHADI_VERIFIER_IMAGE:-ioc-enforcement-shadi-verifier:dev}
+    pull_policy: never
     build:
       context: ../../..
       dockerfile: deployments/docker/Dockerfile.ioc-shadi-verifier
@@ -113,7 +116,8 @@ services:
   sidecar-installer:
     profiles: [envoy]
     container_name: enforcement-proxy-runtime-sidecar-installer
-    image: ${SIDECAR_IMAGE:-ioc-sidecar-core:dev}
+    image: ${SIDECAR_IMAGE:-ioc-enforcement-sidecar:dev}
+    pull_policy: never
     build:
       context: ../../..
       dockerfile: deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar
@@ -126,7 +130,8 @@ services:
   traceparent-wasm-installer:
     profiles: [envoy]
     container_name: enforcement-proxy-runtime-traceparent-wasm-installer
-    image: ${TRACEPARENT_WASM_IMAGE:-ioc-traceparent-wasm:dev}
+    image: ${TRACEPARENT_WASM_IMAGE:-ioc-enforcement-traceparent:dev}
+    pull_policy: never
     build:
       context: ../../..
       dockerfile: deployments/docker/Dockerfile.traceparent-wasm
