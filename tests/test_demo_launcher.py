@@ -55,7 +55,11 @@ class DemoLauncherTest(unittest.TestCase):
             "SLIM_MCP_HOST_IMAGE": "",
             "DEMO_IMAGES": "",
         }
-        for key in ("CF_REGISTRY", "CF_POLICY_CE_TAG", "DEMO_MAS_IMAGE", "ENFORCEMENT_PROXY_MEDIATION_TAG",
+        # Workflow image references must not override each test's image selection fixture.
+        for key in ("MEDIATION_CORE_IMAGE", "FRONTEND_IMAGE", "SIDECAR_IMAGE", "TRACEPARENT_WASM_IMAGE",
+                    "SHADI_VERIFIER_IMAGE", "SHADI_HOST_IMAGE", "DEMO_MEDIATION_IMAGE", "DEMO_EXPLORER_IMAGE",
+                    "DEMO_SIDECAR_IMAGE", "DEMO_WASM_IMAGE", "DEMO_SHADI_VERIFIER_IMAGE", "DEMO_SHADI_HOST_IMAGE",
+                    "CF_REGISTRY", "CF_POLICY_CE_TAG", "DEMO_MAS_IMAGE", "ENFORCEMENT_PROXY_MEDIATION_TAG",
                     "ENFORCEMENT_PROXY_UI_TAG", "ENFORCEMENT_SIDECAR_TAG", "ENFORCEMENT_WASM_TAG",
                     "ENFORCEMENT_SHADI_TAG", "ENFORCEMENT_SHADI_HOST_TAG", "ENFORCEMENT_SLIM_MCP_HOST_TAG"):
             self.env.pop(key, None)
