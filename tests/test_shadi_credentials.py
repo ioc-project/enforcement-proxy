@@ -11,6 +11,30 @@ import json
 
 
 class DemoHostnameTest(unittest.TestCase):
+    def test_mcp_identity_is_stable_and_only_given_to_explicit_participants(self):
+        source = Path(__file__).parents[1] / "demos/docker-compose/noa/shadi-credentials/setup.py"
+        spec = importlib.util.spec_from_file_location("mcp_credential_setup", source)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            mas = root / "mas-id"
+            mas.write_text("fixture-mas")
+            module.ROOT = root / "credentials"
+            env = {"DEMO_HOSTS": '["noa-schedule-agent","noa-mcp","noa-caller"]',
+                   "DEMO_ROUTES": '[["noa-caller","noa-schedule-agent"]]',
+                   "DEMO_HOST_DNS_SUFFIX": "-host", "DEMO_MCP_TOOLS": '{"noa-schedule-agent":["calculate"]}'}
+            with patch.dict(os.environ, env), patch.object(module, "Path", return_value=mas), \
+                    patch.object(module.os, "chown"), patch.object(module.subprocess, "check_output", side_effect=lambda args, **kw: "did:key:"+args[2]):
+                module.main()
+                secret = (module.ROOT / "noa-mcp/mcp-secret").read_text()
+                module.main()
+            self.assertEqual((module.ROOT / "noa-mcp/mcp-secret").read_text(), secret)
+            self.assertEqual((module.ROOT / "noa-schedule-agent/mcp-secret").read_text(), secret)
+            self.assertFalse((module.ROOT / "noa-caller/mcp-secret").exists())
+            config = json.loads((module.ROOT / "verifier/config.json").read_text())
+            self.assertIn({"source":"noa-schedule-agent", "destination":"noa-mcp", "protocol":"mcp", "tools":["calculate"]}, config["routes"])
+
     def test_changing_host_dns_suffix_refreshes_certificate_but_keeps_did_seed(self):
         source = Path(__file__).parents[1] / "demos/docker-compose/noa/shadi-credentials/setup.py"
         spec = importlib.util.spec_from_file_location("demo_credential_setup", source)

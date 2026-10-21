@@ -1,4 +1,4 @@
-"""A2A-only sender authorization through existing trusted SHADi hosts."""
+"""A2A and native MCP sender authorization through trusted hosts."""
 import asyncio
 from contextlib import asynccontextmanager
 import json
@@ -8,6 +8,8 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.encoders import jsonable_encoder
 import httpx
 import uvicorn
+from fastmcp import Client
+from fastmcp.client.transports import StdioTransport
 from ioa_observe.sdk.decorators import task
 from opentelemetry import trace
 from opentelemetry.context import attach, detach, get_value, set_value
@@ -142,11 +144,17 @@ def moderator_app():
     return app
 
 
+def native_mcp_client():
+    # The pinned native transport uses the handshake-era MCP wire model.
+    return Client(StdioTransport(command="/app/bin/python", args=["-m", "noa_demo.mcp_stdio"],
+        env={"PYTHONPATH": "/demo-runtime"}), mode="legacy")
+
+
 def specialist_app(name):
     @asynccontextmanager
     async def lifespan(app):
         initialize_observe(COORDINATOR_APPLICATION_ID)
-        provider = McpToolProvider(os.environ["MCP_SERVER_URL"])
+        provider = McpToolProvider(native_mcp_client())
         await provider.start()
         agent = ApplicationRuntime._create_specialists(provider)[name]
         app.state.executor = SpecialistAgentExecutor(agent)

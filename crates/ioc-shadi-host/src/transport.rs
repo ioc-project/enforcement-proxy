@@ -3,6 +3,7 @@ use crate::{HostConfig, Peer};
 use a2a::{Message, Part, Role, SendMessageRequest, SendMessageResponse, TaskState};
 use a2a_client::A2AClient;
 use anyhow::{anyhow, Context, Result};
+use ioc_shadi_verifier::observation::RemoteFailure;
 use ioc_shadi_verifier::{AgentVerifier, RequestContext, SecretResult, SessionContext};
 use shadi_a2a::{insert_dest_did, A2AChannelBuilder};
 use slim_bindings::{
@@ -296,12 +297,3 @@ mod tests {
         assert!(config.validate().is_err());
     }
 }
-
-#[derive(Debug)]
-pub(crate) struct RemoteFailure(pub String);
-impl std::fmt::Display for RemoteFailure {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-impl std::error::Error for RemoteFailure {}

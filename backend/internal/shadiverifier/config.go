@@ -19,8 +19,10 @@ type Host struct {
 }
 
 type Route struct {
-	Source      string `json:"source"`
-	Destination string `json:"destination"`
+	Source      string   `json:"source"`
+	Destination string   `json:"destination"`
+	Protocol    string   `json:"protocol,omitempty"`
+	Tools       []string `json:"tools,omitempty"`
 }
 
 type Config struct {
@@ -70,14 +72,32 @@ func (c Config) Validate() error {
 		locals[h.LocalAgent] = h
 		identities[h.CertificateURI], dids[h.DID], names[h.SLIMName] = true, true, true
 	}
-	seen := map[Route]bool{}
+	seen := map[[3]string]bool{}
 	for _, r := range c.Routes {
+		key := [3]string{r.Source, r.Destination, r.protocol()}
 		s, sok := locals[r.Source]
 		d, dok := locals[r.Destination]
-		if !sok || !dok || s.MASID != d.MASID || r.Source == r.Destination || seen[r] {
+		if !sok || !dok || s.MASID != d.MASID || r.Source == r.Destination || seen[key] {
 			return fmt.Errorf("routes require distinct same-MAS registered endpoints without duplicates")
 		}
-		seen[r] = true
+		if r.protocol() != "a2a" && r.protocol() != "mcp" || (r.protocol() == "mcp") != (len(r.Tools) > 0) {
+			return fmt.Errorf("MCP routes require an explicit tool allow-list; A2A routes cannot declare tools")
+		}
+		tools := map[string]bool{}
+		for _, tool := range r.Tools {
+			if !validID(tool) || strings.ContainsAny(tool, "*?#/") || tools[tool] {
+				return fmt.Errorf("invalid or duplicate MCP tool")
+			}
+			tools[tool] = true
+		}
+		seen[key] = true
 	}
 	return nil
+}
+
+func (r Route) protocol() string {
+	if r.Protocol == "" {
+		return "a2a"
+	}
+	return r.Protocol
 }

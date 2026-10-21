@@ -50,6 +50,7 @@ class DemoLauncherTest(unittest.TestCase):
             "DEMO_DOCKER_LOG": str(self.log),
             "GITHUB_TOKEN": "",
             "DEMO_BUILD": "true",
+            "SLIM_MCP_HOST_IMAGE": "",
         }
         # Never the real management plane on localhost:9000: the launcher's bootstrap talks to DEMO_MGMT_URL.
         self.env["DEMO_MGMT_URL"] = self.management_plane([])
@@ -116,6 +117,17 @@ class DemoLauncherTest(unittest.TestCase):
             platform_builds = [call for call in calls if call.startswith("build --platform")]
             self.assertEqual(len(platform_builds), 1, platform_builds)
             self.assertTrue(platform_builds[0].endswith(" -t ioc-noa-demo-ui:dev " + str(ROOT / "demos/docker-compose/noa/ui")))
+
+    def test_noa_builds_native_mcp_only_for_the_local_development_image(self):
+        for image, expected in (("", True),
+                                ("ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-slim-mcp-host:sha-fixture", False)):
+            with self.subTest(image=image):
+                self.log.unlink(missing_ok=True)
+                result = self.run_demo("noa", "build", "shadi", "docker",
+                                       GITHUB_TOKEN="fixture", SLIM_MCP_HOST_IMAGE=image)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                native = [call for call in self.calls() if "Dockerfile.ioc-slim-mcp-host" in call]
+                self.assertEqual(bool(native), expected)
 
     def test_event_exporter_is_the_published_image_at_latest_and_is_not_built(self):
         result = self.run_demo("noa", "build", "envoy", "docker", GITHUB_TOKEN="fixture")

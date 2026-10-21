@@ -7,6 +7,45 @@ import yaml
 
 
 class CIWorkflowTest(unittest.TestCase):
+    def test_native_mcp_image_publication_is_versioned_dual_arch_and_main_only(self):
+        root = Path(__file__).parents[1]
+        workflow = yaml.safe_load((root / ".github/workflows/ci.yml").read_text())
+        repository = "ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-slim-mcp-host"
+        self.assertEqual(workflow["env"]["SLIM_MCP_HOST_IMAGE"], repository)
+        publish = workflow["jobs"]["publish"]
+        self.assertEqual(publish["if"], "github.event_name == 'push' && github.ref == 'refs/heads/main'")
+        step = next(step for step in publish["steps"] if step.get("id") == "slim_mcp_host")
+        self.assertEqual(step["with"]["file"], "deployments/docker/Dockerfile.ioc-slim-mcp-host")
+        self.assertEqual(step["with"]["platforms"], "linux/amd64,linux/arm64")
+        self.assertTrue(step["with"]["push"])
+        self.assertTrue(step["with"]["provenance"])
+        self.assertTrue(step["with"]["sbom"])
+        for tag in ("image_tag", "sha_tag"):
+            self.assertIn("${{ env.SLIM_MCP_HOST_IMAGE }}:${{ steps.metadata.outputs." + tag + " }}", step["with"]["tags"])
+        dockerfile = (root / step["with"]["file"]).read_text()
+        self.assertIn("ARG TARGETARCH", dockerfile)
+        self.assertIn("id=ioc-enforcement-mcp-rust198-bookworm-${TARGETARCH},sharing=locked", dockerfile)
+
+    def test_standalone_mcp_host_checks_gate_container_publication(self):
+        root = Path(__file__).parents[1]
+        jobs = yaml.safe_load((root / ".github/workflows/ci.yml").read_text())["jobs"]
+        build = jobs["container-images"]
+        image = next(image for image in build["strategy"]["matrix"]["image"]
+                     if image["name"] == "slim-mcp-host")
+        self.assertEqual(image["file"], "deployments/docker/Dockerfile.ioc-slim-mcp-host")
+        self.assertFalse(image["go"])
+        self.assertEqual({arch["platform"] for arch in build["strategy"]["matrix"]["arch"]},
+                         {"linux/amd64", "linux/arm64"})
+        dockerfile = (root / image["file"]).read_text()
+        manifest = "--manifest-path crates/ioc-slim-mcp-host/Cargo.toml"
+        self.assertIn(f"cargo fmt {manifest} --check", dockerfile)
+        self.assertIn(f"cargo test --locked {manifest} --all-targets", dockerfile)
+        self.assertIn(f"cargo clippy --locked {manifest} --all-targets -- -D warnings", dockerfile)
+        self.assertIn(f"cargo build --locked {manifest}", dockerfile)
+        self.assertIn("container-images", jobs["docker-build"]["needs"])
+        self.assertIn("docker-build", jobs["publish"]["needs"])
+        self.assertNotIn("continue-on-error", build)
+
     def test_sender_checks_are_additive_to_envoy_and_generated_contract_gates(self):
         root = Path(__file__).parents[1]
         workflow = (root / ".github/workflows/ci.yml").read_text()

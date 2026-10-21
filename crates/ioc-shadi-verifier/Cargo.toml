@@ -17,3 +17,5 @@ uuid = { version = "1", features = ["v4"] }
 opentelemetry = "0.32"
 tracing = "0.1"
 tracing-opentelemetry = "0.33"
+anyhow = "1"
+time = { version = "0.3", features = ["formatting"] }

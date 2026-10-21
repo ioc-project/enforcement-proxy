@@ -16,6 +16,9 @@ ROUTES = (
     ("noa-moderator", "noa-schedule-agent"),
     ("noa-moderator", "noa-itinerary-agent"),
     ("noa-moderator", "noa-concierge-agent"),
+    ("noa-schedule-agent", "noa-mcp"),
+    ("noa-itinerary-agent", "noa-mcp"),
+    ("noa-concierge-agent", "noa-mcp"),
 )
 
 

@@ -52,6 +52,30 @@ September source investigation and compile spike support starting it. They do no
 current ACL capability, transparent steering or a deployed security guarantee. Record versioned
 proof before changing those claims. Existing engagement tasks do not prove contact has occurred.
 
+## Experimental Native MCP Dependency
+
+The native MCP sender host depends on the optional verifier extension in a
+commit-pinned `copasseron/slim-mcp-rust` fork. This is separate from the unmodified
+upstream SHADi A2A integration, and is not a claim that AGNTCY has released or
+accepted the MCP extension. Upstream PR #48 is closed without merge as of 2026-10-21.
+
+The [native host dependency contract](../crates/ioc-slim-mcp-host/README.md)
+owns the tested revision and intended upstream review/release path. Official
+acceptance and a compatible release remain external prerequisites. A versioned
+host image makes this experiment deployable; it does not remove the fork risk.
+Switching dependency requires an updated Cargo lockfile, both architecture checks
+and renewed live CF/OXP qualification, with no silent unverified fallback.
+
+This is a **temporary PoC choice**, not a permanent commitment to the fork or its
+`McpVerifier` API. [Follow-up #356](https://github.com/cisco-eti/ioc-scaling-enforcement-proxy/issues/356)
+tracks replacement assessment and removal (Beads `ioc-scaling-enforcement-proxy-opy`);
+Corentin is the technical contact under P9. Revisit it
+when maintainers identify a supported extension and before production qualification.
+An official compatible MCP verifier release or another validated supported approach
+may replace the fork. Merging PR #353 or publishing an image does not satisfy the
+follow-up's exit criteria. The closed upstream PR is historical context, not an
+active merge dependency.
+
 ## Retired dependencies
 
 OXP trace ingestion was replaced by CF ingestion (ADR 0009). Direct Cognition Store reads were

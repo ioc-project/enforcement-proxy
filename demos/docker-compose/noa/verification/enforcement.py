@@ -50,6 +50,39 @@ def ask(question):
         return getattr(error, "code", 0), {"error": str(error)}
 
 
+def held_shadi_delegation():
+    """Use the application's real observed tool, not an LLM's willingness to forward unsafe input."""
+    script = r'''
+import asyncio,json,sys
+from ioa_observe.sdk.tracing import session_start
+from opentelemetry.context import get_value
+from noa_trip_planner.observability import initialize_observe,COORDINATOR_APPLICATION_ID
+from noa_trip_planner.agents.delegation_tools import AgentDelegationToolset
+from noa_demo.shadi import ShadiMessenger
+from noa_demo.shadi_evidence import Governance,EnforcementDenied
+async def main():
+    initialize_observe(COORDINATOR_APPLICATION_ID)
+    session_start()
+    session=get_value("session.id")
+    messenger=ShadiMessenger(Governance("noa-moderator",tls=False))
+    tool=AgentDelegationToolset(messenger,["schedule_agent"]).tools[0]
+    refused=False
+    try:
+        await tool.ainvoke({"query":sys.argv[1]})
+    except EnforcementDenied:
+        refused=True
+    await asyncio.sleep(5)
+    print(json.dumps({"session_id":session,"refused":refused}))
+asyncio.run(main())
+'''
+    result = subprocess.run(["docker", "exec", "-i", "ioc-scale-demo-noa-moderator", "/app/bin/python", "-", SENSITIVE],
+        input=script, capture_output=True, text=True, timeout=90)
+    assert result.returncode == 0, result.stderr[-1500:]
+    payload = json.loads(result.stdout.strip().splitlines()[-1])
+    assert payload["refused"], "The sensitive delegation was not refused"
+    return None, payload  # Direct SDK-tool invocation, not an HTTP response.
+
+
 def counters():
     if ADAPTER == "envoy":
         return observe_counters()
@@ -125,7 +158,7 @@ def main():
         records = []
         for question in prompts:
             before = counters()
-            status, result = ask(question)
+            status, result = held_shadi_delegation() if ADAPTER == "shadi" else ask(question)
             chain = result.get("communication_chain", [])
             evidence["cases"].append({"case": "content block", "status": status, "chain": chain})
             if ADAPTER == "envoy" and destination.removeprefix("noa-").replace("-", "_") not in {c.get("to") for c in chain}:
@@ -152,7 +185,8 @@ def main():
         assert counters()["schedule-agent"] > safe_before["schedule-agent"], "The allowed request did not reach the schedule agent"
         print("PASS: the same route with a neutral text is allowed and executes.", flush=True)
         transport = "ioc-scale-demo-noa-enforcement-shadi-verifier"
-        dependencies = ["ioc-scale-cfn-svc", "ioc-scale-oxp-api"] + ([transport] if ADAPTER == "shadi" else [])
+        cfn = os.getenv("DEMO_CFN_CONTAINER", "ioc-scale-cfn-svc")
+        dependencies = [cfn, os.getenv("DEMO_OXP_CONTAINER", "ioc-scale-oxp-api")] + ([transport] if ADAPTER == "shadi" else [])
         for container in dependencies:
             outage_before = counters()
             try:
@@ -164,7 +198,7 @@ def main():
             finally:
                 subprocess.run(["docker", "start", container], check=True, stdout=subprocess.DEVNULL)
                 wait_healthy(container)
-                if container == "ioc-scale-cfn-svc" and ADAPTER == "shadi":
+                if container == cfn and ADAPTER == "shadi":
                     subprocess.run(["docker", "restart", transport], check=True, stdout=subprocess.DEVNULL)
             print("PASS: fail-closed with", container, "unavailable; dependency restored.", flush=True)
         evidence["passed"] = True

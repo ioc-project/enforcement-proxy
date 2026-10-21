@@ -1,0 +1,30 @@
+[package]
+name = "ioc-slim-mcp-host"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Native MCP uses SLIM 2.0; A2A retains its existing 2.3 bindings.
+[workspace]
+
+[dependencies]
+agntcy-slim-mcp-transport = { git = "https://github.com/copasseron/slim-mcp-rust.git", rev = "39f0b849fa71b7beb124f762a75414010f180087" }
+ioc-shadi-verifier = { path = "../ioc-shadi-verifier" }
+slim_config = { package = "agntcy-slim-config", version = "=0.14.5" }
+slim_datapath = { package = "agntcy-slim-datapath", version = "=0.18.2" }
+slim_service = { package = "agntcy-slim-service", version = "=0.12.6" }
+anyhow = "1"
+async-trait = "0.1"
+rmcp = { version = "=3.1.1", features = ["client", "server", "transport-async-rw", "transport-streamable-http-client-reqwest"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }
+tokio-util = { version = "0.7", features = ["rt"] }
+time = { version = "0.3", features = ["formatting"] }
+uuid = { version = "1", features = ["v4"] }
+opentelemetry = "0.32"
+opentelemetry_sdk = "0.32"
+
+[profile.dev]
+debug = 0

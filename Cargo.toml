@@ -1,6 +1,6 @@
 [workspace]
 members = ["crates/ioc-shadi-verifier", "crates/ioc-shadi-host"]
-exclude = ["wasm"]
+exclude = ["wasm", "crates/ioc-slim-mcp-host"]
 resolver = "2"
 
 [workspace.dependencies]

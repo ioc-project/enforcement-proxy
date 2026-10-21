@@ -7,7 +7,7 @@ use std::{collections::BTreeMap, fs, sync::Arc};
 use tracing_opentelemetry::OpenTelemetrySpanExt;
 
 pub mod local;
-mod observation;
+use ioc_shadi_verifier::observation;
 pub mod receiver;
 pub mod telemetry;
 mod transport;

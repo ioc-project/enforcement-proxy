@@ -21,7 +21,32 @@ The verifier runs synchronously before outgoing A2A transport invocation. The
 destination host uses public A2A executor APIs and verifies the destination DID,
 sender signature and configured membership before application execution. Those
 checks are **not an external receiver authorization gate**. A received reply is
-an observation only. Native MCP relay enforcement is not provided by this adapter.
+an observation only. Native MCP relay enforcement remains retired; the experimental
+sender transport described below is separate from SHADi's A2A extension point.
+
+### Experimental native MCP sender
+
+`crates/ioc-slim-mcp-host` pins the public, unmerged MCP verifier branch at
+`39f0b849fa71b7beb124f762a75414010f180087`. It calls the same Go `/evaluate`
+and `/observations` endpoints and shares the existing CF client, journal and
+capture policy. No SHADi upstream changes are needed.
+The upstream proposal is closed without merge; the current pin remains an
+experimental fork dependency. The [dependency and release path](../../crates/ioc-slim-mcp-host/README.md)
+defines the acceptance, release and requalification prerequisites for replacing it.
+
+MCP requests set `protocol=mcp`, `destination=org/namespace/server`, and
+`tool_name`, omitting `destination_did`. The authenticated certificate still
+binds the source. Operator routes must explicitly set `protocol=mcp` and a
+nonempty `tools` allow-list; an A2A route never grants MCP access. CF sees
+the original activity pair, `ioc.item.kind=tool_call` and configured SLIM names;
+the audit uses `protocol=mcp`, `item_kind=mcp.tool_call` and the tool name in
+its route. Tool arguments never enter CF's metadata envelope.
+
+SDK `_meta.traceparent`, optional `session.id`, `event.id` and `precall.event.id`
+are retained as references; the host generates a distinct child send span.
+Only `tools/call` is gated. Discovery, direct unconfigured paths, LLM calls,
+receiver authorization and production isolation are outside this experiment.
+See the [host contract](../../crates/ioc-slim-mcp-host/README.md).
 
 ## Authorization API
 
@@ -142,7 +167,8 @@ IPC, not an untrusted public API.
 Sender authorization does not prove delivery, execution, receiver enforcement,
 or universal non-bypassability. Hosts, credentials and operator configuration are
 trusted. NOA retains its narrower demo-specific boundary. LLM/MCP operations
-remain outside A2A enforcement. A compromised trusted host is outside this model.
+remain outside A2A enforcement. The experimental native MCP sender has its own
+explicit tools-only boundary above. A compromised trusted host is outside this model.
 
 Unit, mTLS, PostgreSQL, Explorer and actual Envoy filter/journal checks cover the
 additive contract. The isolated SHADi integration also tests Linux cleanup across

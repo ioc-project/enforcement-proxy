@@ -1,6 +1,6 @@
 # ---------------------------------------------------------------------------
 # NOA with the SHADi adapter (adapter=shadi)
-# SHADi governs ingress and A2A. Native upstream LLM/MCP remain unmediated.
+# SHADi governs ingress/A2A; the native MCP sender verifier governs tools/call. LLM stays direct.
 # Overlay on ioc-scale-cf-deployment/docker-compose.yml and compose.yaml (the common NOA overlay). It adds the
 # credential generator and the verifier, and each NOA process talks to a SHADi host over a local socket; the
 # hosts carry the authorized A2A traffic between them.
@@ -96,8 +96,9 @@ services:
       - /opt/setup.py
     environment:
       DEMO_HOST_DNS_SUFFIX: "-host"
-      DEMO_HOSTS: '["noa-caller","noa-planner","noa-moderator","noa-schedule-agent","noa-itinerary-agent","noa-concierge-agent"]'
+      DEMO_HOSTS: '["noa-caller","noa-planner","noa-moderator","noa-schedule-agent","noa-itinerary-agent","noa-concierge-agent","noa-mcp"]'
       DEMO_ROUTES: '[["noa-caller","noa-planner"],["noa-moderator","noa-schedule-agent"],["noa-moderator","noa-itinerary-agent"],["noa-moderator","noa-concierge-agent"]]'
+      DEMO_MCP_TOOLS: '{"noa-schedule-agent":["list_schedule_documents","read_schedule_document"],"noa-itinerary-agent":["query_graph_database","calculate"],"noa-concierge-agent":["list_concierge_documents","read_concierge_document","calculate"]}'
     volumes:
       - ${DEMO_ROOT}/.local/credentials:/output
       - demo-state:/demo-state:ro
@@ -311,6 +312,10 @@ services:
       NOA_ROLE: schedule_agent
     volumes:
       - demo-state:/demo-state:ro
+      - noa-schedule-mcp-socket:/run/mcp
+    depends_on:
+      noa-schedule-mcp-host:
+        condition: service_healthy
 
   # NOA itinerary agent - specialist
   noa-itinerary-agent:
@@ -321,6 +326,10 @@ services:
       NOA_ROLE: itinerary_agent
     volumes:
       - demo-state:/demo-state:ro
+      - noa-itinerary-mcp-socket:/run/mcp
+    depends_on:
+      noa-itinerary-mcp-host:
+        condition: service_healthy
 
   # NOA concierge agent - specialist
   noa-concierge-agent:
@@ -331,8 +340,69 @@ services:
       NOA_ROLE: concierge_agent
     volumes:
       - demo-state:/demo-state:ro
+      - noa-concierge-mcp-socket:/run/mcp
+    depends_on:
+      noa-concierge-mcp-host:
+        condition: service_healthy
 
-  # NOA MCP server - tools used by the specialist agents (native, unmediated)
+  noa-mcp-host:
+    image: ${SLIM_MCP_HOST_IMAGE:-ioc-enforcement-slim-mcp-host:dev}
+    platform: ${DEMO_PLATFORM}
+    pull_policy: ${SLIM_MCP_HOST_PULL_POLICY:-never}
+    container_name: ioc-scale-demo-noa-mcp-host
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      MCP_ROLE: server
+    volumes:
+      - ${DEMO_ROOT}/.local/credentials/noa-mcp:/credentials:ro
+    depends_on:
+      demo-credentials:
+        condition: service_completed_successfully
+      noa-mcp:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, python, -c, "import os; assert os.path.exists('/tmp/ready')"]
+      interval: 3s
+      retries: 30
+
+  noa-schedule-mcp-host: &mcp_client
+    image: ${SLIM_MCP_HOST_IMAGE:-ioc-enforcement-slim-mcp-host:dev}
+    platform: ${DEMO_PLATFORM}
+    pull_policy: ${SLIM_MCP_HOST_PULL_POLICY:-never}
+    container_name: ioc-scale-demo-noa-schedule-mcp-host
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      MCP_ROLE: client
+    volumes:
+      - ${DEMO_ROOT}/.local/credentials/noa-schedule-agent:/credentials:ro
+      - noa-schedule-mcp-socket:/run/host
+    depends_on:
+      noa-mcp-host:
+        condition: service_healthy
+      enforcement-shadi-verifier:
+        condition: service_started
+    healthcheck:
+      test: [CMD, python, -c, "import os; assert os.path.exists('/run/host/mcp.sock')"]
+      interval: 3s
+      retries: 30
+
+  noa-itinerary-mcp-host:
+    <<: *mcp_client
+    container_name: ioc-scale-demo-noa-itinerary-mcp-host
+    volumes:
+      - ${DEMO_ROOT}/.local/credentials/noa-itinerary-agent:/credentials:ro
+      - noa-itinerary-mcp-socket:/run/host
+
+  noa-concierge-mcp-host:
+    <<: *mcp_client
+    container_name: ioc-scale-demo-noa-concierge-mcp-host
+    volumes:
+      - ${DEMO_ROOT}/.local/credentials/noa-concierge-agent:/credentials:ro
+      - noa-concierge-mcp-socket:/run/host
+
+  # Existing HTTP MCP implementation behind the native SLIM destination; no receiver gate.
   noa-mcp:
     image: ioc-noa-mas-shadi:dev
     platform: linux/amd64
@@ -382,3 +452,6 @@ services:
 volumes:
   noa-caller-socket:
   noa-moderator-socket:
+  noa-schedule-mcp-socket:
+  noa-itinerary-mcp-socket:
+  noa-concierge-mcp-socket:

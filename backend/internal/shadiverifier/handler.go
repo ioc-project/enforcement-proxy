@@ -28,6 +28,9 @@ type Request struct {
 	MessageID           string `json:"message_id"`
 	LocalAgent          string `json:"local_agent"`
 	DestinationDID      string `json:"destination_did"`
+	Protocol            string `json:"protocol,omitempty"`
+	Destination         string `json:"destination,omitempty"`
+	ToolName            string `json:"tool_name,omitempty"`
 	Point               string `json:"point"`
 	ApplicationEvidence bool   `json:"application_evidence,omitempty"`
 	TraceID             string `json:"trace_id"`
@@ -36,8 +39,9 @@ type Request struct {
 	SendSpanID          string `json:"send_span_id"`
 	// SessionID is the Observe session the activity belongs to, as the sender asserts it. It is
 	// a pointer for the CE (ADR 0042), optional, and never selects the activity.
-	PrecallEventID     string          `json:"precall_event_id,omitempty"`
 	SessionID          string          `json:"session_id,omitempty"`
+	EventID            string          `json:"event_id,omitempty"`
+	PrecallEventID     string          `json:"precall_event_id,omitempty"`
 	DecisionDeadlineMS json.RawMessage `json:"decision_deadline_ms,omitempty"`
 }
 
@@ -154,7 +158,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	started := time.Now()
 	var decision mediation.Decision
 	var err error
-	if !h.allowedRoute(local.LocalAgent, peer.LocalAgent) {
+	if !h.allowedRoute(local.LocalAgent, peer.LocalAgent, event) {
 		decision, err = h.core.RejectAuthorization(in, errors.New("unregistered route"))
 	} else {
 		decision, err = h.core.Authorize(ctx, in)
@@ -187,8 +191,17 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func input(local, peer Host, r Request) mediation.Input {
 	in := mediation.Input{Metadata: mediation.Metadata{MASID: local.MASID, SourceAgentID: local.AgentID, DestinationAgentID: peer.AgentID, Protocol: "a2a", Route: local.LocalAgent + "->" + peer.LocalAgent, ItemKind: "a2a.message", OperatingModel: "hosted", Transport: cf.TransportSLIM, Extra: map[string]string{cf.KeyAdapter: cf.AdapterSHADIVerifier, cf.KeyItemKind: cf.ItemKindL9Message, cf.KeySLIMSource: local.SLIMName, cf.KeySLIMDestination: peer.SLIMName}}, TraceID: r.TraceID, SpanID: r.SpanID, ContentType: "application/json"}
+	if r.Protocol == "mcp" {
+		in.Metadata.Protocol = "mcp"
+		in.Metadata.ItemKind = "mcp.tool_call"
+		in.Metadata.Route += "/tools/call/" + r.ToolName
+		in.Metadata.Extra[cf.KeyItemKind] = cf.ItemKindToolCall
+	}
 	if r.SessionID != "" {
 		in.Metadata.Extra[cf.KeyObserveSessionID] = r.SessionID
+	}
+	if r.EventID != "" {
+		in.Metadata.Extra[cf.KeyObserveEventID] = r.EventID
 	}
 	if r.PrecallEventID != "" {
 		in.Metadata.Extra[cf.KeyObservePreCallEventID] = r.PrecallEventID
@@ -210,7 +223,7 @@ func (h *Handler) observe(w http.ResponseWriter, r *http.Request, local Host) {
 		return
 	}
 	peer, ok := h.resolve(local, event.Request)
-	if !ok || !h.allowedRoute(local.LocalAgent, peer.LocalAgent) {
+	if !ok || !h.allowedRoute(local.LocalAgent, peer.LocalAgent, event.Request) {
 		reply(w, http.StatusForbidden, map[string]string{"error": "unregistered observation route"})
 		return
 	}
@@ -289,10 +302,19 @@ func validPair(t, s string) bool {
 }
 
 func (r Request) validate() error {
-	if (r.SessionID != "" && !cf.ValidCorrelationID(r.SessionID)) || (r.PrecallEventID != "" && !cf.ValidCorrelationID(r.PrecallEventID)) {
-		return errors.New("invalid sender authorization metadata")
+	for _, id := range []string{r.SessionID, r.EventID, r.PrecallEventID} {
+		if id != "" && !cf.ValidCorrelationID(id) {
+			return errors.New("invalid sender authorization metadata")
+		}
 	}
-	if r.Point != "sender" || !validID(r.EvaluationID) || !validID(r.MessageID) || !validID(r.LocalAgent) || !validID(r.DestinationDID) || !validPair(r.TraceID, r.SpanID) || !validPair(r.SendTraceID, r.SendSpanID) || r.TraceID != r.SendTraceID || r.SpanID == r.SendSpanID {
+	if r.Protocol == "mcp" {
+		if r.DestinationDID != "" || !validID(r.Destination) || !validID(r.ToolName) || strings.ContainsAny(r.ToolName, "*?#/") {
+			return errors.New("invalid MCP target")
+		}
+	} else if (r.Protocol != "" && r.Protocol != "a2a") || !validID(r.DestinationDID) || r.Destination != "" || r.ToolName != "" {
+		return errors.New("invalid A2A target")
+	}
+	if r.Point != "sender" || !validID(r.EvaluationID) || !validID(r.MessageID) || !validID(r.LocalAgent) || !validPair(r.TraceID, r.SpanID) || !validPair(r.SendTraceID, r.SendSpanID) || r.TraceID != r.SendTraceID || r.SpanID == r.SendSpanID {
 		return errors.New("invalid sender authorization metadata")
 	}
 	return nil
@@ -325,17 +347,32 @@ func (h *Handler) resolve(local Host, r Request) (Host, bool) {
 		return Host{}, false
 	}
 	for _, peer := range h.config.Hosts {
-		if peer.MASID == local.MASID && peer.DID == r.DestinationDID {
+		matches := peer.DID == r.DestinationDID
+		if r.Protocol == "mcp" {
+			matches = peer.SLIMName == r.Destination
+		}
+		if peer.MASID == local.MASID && matches {
 			return peer, true
 		}
 	}
 	return Host{}, false
 }
 
-func (h *Handler) allowedRoute(source, destination string) bool {
+func (h *Handler) allowedRoute(source, destination string, request Request) bool {
+	protocol := request.Protocol
+	if protocol == "" {
+		protocol = "a2a"
+	}
 	for _, route := range h.config.Routes {
-		if route.Source == source && route.Destination == destination {
-			return true
+		if route.Source == source && route.Destination == destination && route.protocol() == protocol {
+			if protocol == "a2a" {
+				return true
+			}
+			for _, tool := range route.Tools {
+				if tool == request.ToolName {
+					return true
+				}
+			}
 		}
 	}
 	return false
