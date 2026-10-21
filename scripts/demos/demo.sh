@@ -37,6 +37,10 @@ case "$demo" in noa) demo_root="$repo_root/demos/docker-compose/noa" ;; *) usage
 case "$action" in config|images|build|up|verify|down|execution-containers|cf-stop|cf-start|reset|doctor|status|logs|test|register-ce|attach) ;; *) usage >&2; exit 2 ;; esac
 
 demo_env_file="${DEMO_ENV_FILE:-$demo_root/.env}"
+# What the demo assumes from the CF stack (see check_cf_contract.py). The Compose project is the CF stack's, pinned
+# like its own scripts do, so the demo joins that stack's network whatever the checkout directory is called.
+cf_contract="$demo_root/cf-contract.json"
+cf_project="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["project"])' "$cf_contract")"
 
 test -d "$cfn_deployment_root" || { echo "missing sibling checkout: $cfn_deployment_root" >&2; exit 2; }
 demo_compose_dir="$demo_root/compose"
@@ -86,7 +90,7 @@ compose() {
   NOA_DEMO_ROOT="$demo_root" DEMO_MAS_IMAGE="$noa_mas_image" CF_POLICY_CE_TAG="$noa_ce_tag" POLICY_CE_NAME=noa-demo-ce \
     POLICY_CE_CONFIG_FILE="${DEMO_POLICY_CONFIG:-$config_root/policy.json}" \
     DEMO_STATE_VOLUME="$state_volume" DEMO_ADAPTER="$selected" DEMO_SCENARIO="$demo" DEMO_CONTAINER_PREFIX="$container_prefix" DEMO_PROXY_ROOT="$repo_root" DEMO_ROOT="$demo_root" DEMO_PLATFORM="$demo_platform" \
-    env "${compose_environment[@]}" docker compose --env-file "$cfn_deployment_root/.env" --env-file "$demo_env_file" --project-directory "$project_root" \
+    env "${compose_environment[@]}" docker compose -p "$cf_project" --env-file "$cfn_deployment_root/.env" --env-file "$demo_env_file" --project-directory "$project_root" \
       "${files[@]}" "$@"
 }
 
@@ -97,18 +101,10 @@ preflight() {
   docker info >/dev/null
   # Validate interpolated configuration without printing credentials to the terminal.
   compose config --quiet
-  # The CF Compose hands these .env values to oxp-api; a wrong one only shows up at the first decision.
-  compose config --format json | python3 -c '
-import json, sys
-try:
-    env = json.load(sys.stdin)["services"]["oxp-api"]["environment"]
-except Exception:
-    sys.exit(0)  # nothing to check against
-expected = {"POSTGRES_HOST": "ioc-scale-db", "POSTGRES_PORT": "5432", "CLICKHOUSE_DATABASE": "default", "CACHE_ENABLED": "false"}
-wrong = {k: env.get(k) for k, v in expected.items() if env.get(k) != v}
-if wrong:
-    sys.exit("CF .env gives oxp-api %s; set IOC_SCALE_DB=ioc-scale-db, IOC_SCALE_DB_PORT=5432, CLICKHOUSE_DATABASE=default and CACHE_ENABLED=false" % wrong)
-' || return 2
+  # The rendered CF stack still offers what the demo overlays and this launcher rely on (services, ports, profile,
+  # and the .env values the CF Compose hands to oxp-api); a drift otherwise shows up late, at the first decision.
+  # All profiles, because the overlays move some CF services (the demo CE) to a profile that is off by default.
+  compose --profile "*" config --format json | python3 "$repo_root/scripts/demos/check_cf_contract.py" "$cf_contract" || return 2
 }
 
 build_preflight() {
@@ -374,7 +370,7 @@ for name in sorted(selected):
     compose config --quiet; compose config --services ;;
   doctor)
     preflight
-    echo "Configuration and Docker ready: $demo/$adapter. This does not qualify live enforcement."
+    echo "Configuration, Docker and the CF contract ready: $demo/$adapter. This does not qualify live enforcement."
     echo "Builds additionally require GITHUB_TOKEN (private CF Go module); build=false reuses existing images."
     ;;
   status) compose ps --all ;;
