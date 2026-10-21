@@ -60,4 +60,6 @@ are recorded in the [NOA qualification guide](docker-compose/noa/README.md).
 OXP and CFN run from published images; only the enforcement components are built
 locally from this checkout, the SHADi host (`ioc-shadi-host`) and verifier included. The images
 CI publishes (`ioc-scaling-enforcement-proxy-*`) are for stacks outside this repository, such as
-`ioc-scale-cf-deployment`. See the [NOA demo](docker-compose/noa/README.md).
+`ioc-scale-cf-deployment`. The demo itself runs on a sibling checkout of that repository, and
+`make demo` checks the [contract](docker-compose/noa/README.md#contract-with-the-cf-stack) it assumes from it.
+See the [NOA demo](docker-compose/noa/README.md).

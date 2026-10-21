@@ -13,8 +13,8 @@ filter and Rust traceparent Wasm module. An optional `application` container pla
 in the same pod explicitly. Envoy loads Wasm, then Go, then router on both listeners. This is
 declarative sidecar composition, not mutation of an existing Deployment.
 
-The chart requires a real CF endpoint. It has no CF fixture, simulated disposition service or
-plaintext CF mode. CF owns CE selection and orchestration; the proxy only calls the published
+The chart requires a real CF endpoint. It has no CF fixture or simulated disposition service, and CF TLS is on unless
+`proxy.cfAllowPlaintext` is set, which only the local Minikube values do. CF owns CE selection and orchestration; the proxy only calls the published
 `ioc.cf.enforcement.v1.GetDisposition` contract. The mediation-core owns audit schema and PostgreSQL
 access. Envoy appends final records over the existing `ioc.proxy.v1` journal using mTLS and a
 mediation-core-authorized client URI SAN.
@@ -109,26 +109,21 @@ helm upgrade --install enforcement-proxy \
   --values deployment-values.yaml
 ```
 
-For Minikube, create the required Secrets and a deployment-specific values file first, then build,
-load, install and wait for the release with one command:
+For Minikube, see [`deployments/local/minikube`](../../local/minikube/README.md). With the
+`ioc-scale-cf-deployment` stack running on the same host, one command builds, loads, creates the
+throwaway Secrets, installs and waits:
 
 ```sh
-make minikube-run \
-  MINIKUBE_PROFILE=ioc-enforcement-test \
-  KUBERNETES_NAMESPACE=ioc-enforcement \
-  KUBERNETES_RELEASE=ep \
-  KUBERNETES_VALUES=/absolute/path/to/deployment-values.yaml
+make minikube-run                 # Envoy; add adapter=shadi for the verifier. Ends by forwarding
+                                  # the UI, BFF and adapter on the CF stack's host ports (Ctrl-C stops)
+make minikube-forward             # just the forwards; KUBERNETES_FORWARD=false skips them in run
+make minikube-down                # helm uninstall (KUBERNETES_PURGE=true also removes PVC and namespace)
 ```
 
-`make minikube-deploy` skips the image build/load step, and `make minikube-load` loads already-built
-local images. The values file must configure the real CF address and reference existing Secrets;
-these targets do not install a CF fixture or create credentials.
-
-Use `make kubernetes-images adapter=shadi`, `make minikube-load adapter=shadi` and
-`make minikube-run adapter=shadi KUBERNETES_VALUES=...` for the verifier flavour.
-The helper defaults to Envoy and explicitly overrides `values.adapter`. It builds/loads the
-frontend image too so enabling the shared UI does not require a separate image step. SHADi
-configuration comes from the values file; Envoy bootstrap files are not required or passed.
+`make minikube-images`, `minikube-load`, `minikube-secrets`, `minikube-deploy`, `minikube-status`
+run the single steps. `KUBERNETES_VALUES` is optional and applied last. The local values point CF at
+`host.minikube.internal:9003` and set `proxy.cfAllowPlaintext=true`; they are not for any real cluster.
+The Secrets and certificates are throwaway, are never overwritten, and are not production material.
 
 The default chart refuses to render until `proxy.cfAddress`, `proxy.envoyConfig` and
 `proxy.sidecarSpec` are supplied. The example files demonstrate downstream mTLS, exact source URI
@@ -160,6 +155,26 @@ and define the intended peer as a fixed Envoy cluster. The chart installs no ipt
 transparent steering. A process that can reach the application port directly can bypass mediation;
 network isolation is a deployment responsibility. Automatic injection remains the later `9xf.2`
 increment.
+
+## Container environment
+
+Non-secret environment is rendered into one ConfigMap per component and read with `envFrom`, so the
+Deployments carry no inline `env` values (`templates/configmap-env.yaml`):
+
+| ConfigMap | Read by | Holds |
+|---|---|---|
+| `<fullname>-proxy-env` (Envoy) | Envoy container | `CF_ENFORCEMENT_*`, `ENFORCEMENT_FAILURE_POSTURE`, `MAX_MEDIATED_BODY_BYTES`, `AUDIT_CAPTURE_MAX_BYTES`, `AUDIT_REDACT_PATTERNS`, `AUDIT_JOURNAL_*` |
+| `<fullname>-shadi-env` (SHADi) | verifier container | the same settings, with `ENFORCEMENT_FAILURE_POSTURE=fail_closed`, plus `SHADI_VERIFIER_*` |
+| `<fullname>-mediation-core-env` | mediation-core | `DB_*` (when `postgres.enabled`), `BFF_GRPC_*`, `AUDIT_PERSISTENCE_MODE` |
+| `<fullname>-frontend-env` (`frontend.enabled`) | frontend | `PUBLIC_API_BASE_URL`, `API_UPSTREAM_URL` |
+
+Values come from `values.yaml`; set them there, not by editing the ConfigMaps. `DB_PASSWORD` stays a
+`secretKeyRef` into the database Secret, and certificates and keys remain Secret volume mounts.
+The `wait-for-postgres` init container keeps its own inline `DB_HOST`. `<fullname>-config` is
+separate and holds the files (`envoy.yaml`, `sidecar-spec.yaml` or the SHADi `config.json`).
+The variable names match the `ioc-scale-cf-deployment` Compose stack. This chart keeps journal mTLS on
+and has no `AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL`. CF TLS is also on, unless `proxy.cfAllowPlaintext=true`
+(local development against that stack's plaintext CF only; the Minikube values set it).
 
 ## Required Secrets
 
@@ -197,8 +212,9 @@ helm install ep deployments/helm/ioc-enforcement-proxy \
 The default PostgreSQL PVC is 1 GiB with the cluster default StorageClass. Set capacity and class
 explicitly for adoption. PostgreSQL uses `Recreate` to prevent concurrent writers on one volume.
 Backups, retention, network policy and external certificate rotation remain deployment duties.
-Uninstalling the release removes chart-managed PVCs, so back up audit data first. ConfigMap changes
-roll Envoy pods; Secret changes require a controlled rollout, during which the in-memory journal
+Uninstalling the release removes chart-managed PVCs, so back up audit data first. Changes to the
+file or environment ConfigMaps roll the pods that read them (a `checksum/config` or `checksum/env`
+annotation); Secret changes require a controlled rollout, during which the in-memory journal
 queue can lose records.
 
 Envoy listener TCP readiness means the process has bound a listener; it does not certify CF or

@@ -16,7 +16,9 @@ spec:
       labels:
         {{- include "ep.selector" . | nindent 8 }}
         app.kubernetes.io/component: frontend
-      annotations: {sidecar.istio.io/inject: "false"}
+      annotations:
+        sidecar.istio.io/inject: "false"
+        checksum/env: {{ include (print $.Template.BasePath "/configmap-env-frontend.yaml") . | sha256sum }}
     spec:
       automountServiceAccountToken: false
       {{- with .Values.imagePullSecrets }}
@@ -26,9 +28,8 @@ spec:
         - name: frontend
           image: {{ include "ep.image" .Values.images.frontend | quote }}
           imagePullPolicy: {{ .Values.images.frontend.pullPolicy }}
-          env:
-            - {name: PUBLIC_API_BASE_URL, value: {{ .Values.frontend.apiBaseUrl | quote }} }
-            - {name: API_UPSTREAM_URL, value: {{ default (printf "http://%s-mediation-core:8082" (include "ep.fullname" .)) .Values.frontend.apiUpstreamUrl | quote }} }
+          envFrom:
+            - configMapRef: {name: {{ include "ep.fullname" . }}-frontend-env}
           ports: [{name: http, containerPort: 80}]
           readinessProbe:
             httpGet: {path: /, port: http}

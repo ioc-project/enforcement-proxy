@@ -36,6 +36,9 @@ proxy:
   # Real CF endpoint. TLS is mandatory in this Kubernetes package.
   cfAddress: ""
   cfTimeout: 2s
+  # Local development only (see deployments/local/minikube): lets the proxy reach a plaintext CF such as the
+  # one in the ioc-scale-cf-deployment Compose stack. Keep false for anything else; CF TLS is the default.
+  cfAllowPlaintext: false
   failurePosture: fail_closed
   maxBodyBytes: "1048576"
   captureMaxBytes: "4096"

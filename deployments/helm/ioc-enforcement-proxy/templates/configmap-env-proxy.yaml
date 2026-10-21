@@ -1,0 +1,25 @@
+{{- /* Environment of the Envoy sidecar or the SHADi verifier, read with envFrom. One file per component so a
+       change rolls only the pods that read it. Secrets and certificates stay out of ConfigMaps. */ -}}
+{{- include "ep.validateAdapter" . }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  {{- if eq .Values.adapter "envoy" }}
+  name: {{ include "ep.fullname" . }}-proxy-env
+  {{- else }}
+  name: {{ include "ep.fullname" . }}-shadi-env
+  {{- end }}
+  labels:
+    {{- include "ep.labels" . | nindent 4 }}
+data:
+  {{- include "ep.enforcementEnv" . | nindent 2 }}
+  {{- if eq .Values.adapter "envoy" }}
+  ENFORCEMENT_FAILURE_POSTURE: {{ .Values.proxy.failurePosture | quote }}
+  {{- else }}
+  ENFORCEMENT_FAILURE_POSTURE: fail_closed
+  SHADI_VERIFIER_ADDRESS: ":8443"
+  SHADI_VERIFIER_CONFIG: /etc/shadi/config.json
+  SHADI_VERIFIER_TLS_CA_FILE: /run/host-tls/ca.crt
+  SHADI_VERIFIER_TLS_CERT_FILE: /run/host-tls/tls.crt
+  SHADI_VERIFIER_TLS_KEY_FILE: /run/host-tls/tls.key
+  {{- end }}

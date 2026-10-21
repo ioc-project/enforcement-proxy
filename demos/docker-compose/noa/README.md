@@ -6,6 +6,20 @@ of the `ioc-scale-cf-deployment` stack, with real CF and a demo CE in the path. 
 needs no checkout of it. The other samples (`oxp-sample-apps/noa`, `noa-trip-planner`) are independent applications
 and are not inputs.
 
+## Contract with the CF stack
+
+The demo runs on a sibling checkout of `ioc-scale-cf-deployment` (`DEMO_CFN_DEPLOYMENT_ROOT`, default
+`../ioc-scale-cf-deployment`) and layers its overlays on that stack's `docker-compose.yml`. What it assumes from
+that stack is written down in [`cf-contract.json`](cf-contract.json): the services it starts or overrides, the
+container and host ports it uses (management plane 9000, CFN UI 9001, CFN enforcement 9003, OXP API 8000, OTLP
+4318), the `policy-ce` profile, the `.env` values the CF Compose gives `oxp-api`, and the Compose project
+(`ioc-scale-cf-deployment`, pinned with `-p` like the CF scripts do, so the checkout directory's name does not
+matter). `make demo` (up, build and `action=doctor`) renders the real configuration and
+[`scripts/demos/check_cf_contract.py`](../../../scripts/demos/check_cf_contract.py) lists every drift at once, for
+example a renamed service or a moved port, before anything is built or started. The CF image tags stay under the CF
+`.env` (and `CF_POLICY_CE_TAG`); the demo does not pin them. If the CF stack changes on purpose, update the
+contract in the same change as the demo. This is a static check of the rendered configuration, not of a running stack.
+
 The MAS uses its native `/app/bin/main` and `/app/bin/mcp-server` entrypoints. The
 A2A HTTP and optional mTLS clients it needs are in upstream main (commit `ecfa422`,
 [oxp-sample-apps PR #40](https://github.com/cisco-eti/oxp-sample-apps/pull/40)).
