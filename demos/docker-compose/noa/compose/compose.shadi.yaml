@@ -55,7 +55,7 @@ x-noa-common: &noa_common
 # Shared container configuration for the SHADi hosts. Hardened like the NOA
 # processes; each host is ready once its socket or readiness file exists.
 x-host: &host
-  image: ioc-enforcement-shadi-host:dev
+  image: ${DEMO_SHADI_HOST_IMAGE:-ioc-enforcement-shadi-host:dev}
   platform: ${DEMO_PLATFORM}
   pull_policy: never
   cap_drop:
@@ -87,7 +87,8 @@ services:
   # Demo credentials - one-shot: generates the host identities and credentials (written to
   # ${DEMO_ROOT}/.local/credentials) once the MAS is bootstrapped, for the NOA hosts and the routes allowed between them
   demo-credentials:
-    image: ioc-enforcement-shadi-host:dev
+    image: ${DEMO_SHADI_HOST_IMAGE:-ioc-enforcement-shadi-host:dev}
+    pull_policy: never
     platform: ${DEMO_PLATFORM}
     container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo}-credentials
     user: "0:0"
@@ -106,7 +107,8 @@ services:
   # SHADi verifier - asks CF for a disposition and journals the audit record
   # Port Mapping: none published (reached by the SHADi hosts on the demo network)
   enforcement-shadi-verifier:
-    image: ioc-enforcement-shadi-verifier:dev
+    image: ${DEMO_SHADI_VERIFIER_IMAGE:-ioc-enforcement-shadi-verifier:dev}
+    pull_policy: never
     platform: ${DEMO_PLATFORM}
     container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo}-enforcement-shadi-verifier
     environment:
@@ -405,6 +407,7 @@ services:
   # Existing HTTP MCP implementation behind the native SLIM destination; no receiver gate.
   noa-mcp:
     image: ioc-noa-mas-shadi:dev
+    pull_policy: never
     platform: linux/amd64
     container_name: ioc-scale-demo-noa-mcp
     command:
@@ -428,6 +431,7 @@ services:
   # Port Mapping: ${NOA_UI_PORT:-18090}:80 (HTTP, loopback only)
   demo-noa-ui:
     image: ioc-noa-demo-ui:dev
+    pull_policy: never
     platform: ${DEMO_PLATFORM}
     build:
       context: ${DEMO_ROOT}/ui

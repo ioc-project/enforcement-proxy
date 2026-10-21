@@ -27,28 +27,40 @@ ENVOY_HTTP_PORT="${ENVOY_HTTP_PORT:-9010}"
 ENVOY_OUTBOUND_HTTP_PORT="${ENVOY_OUTBOUND_HTTP_PORT:-9011}"
 ENVOY_ADMIN_PORT="${ENVOY_ADMIN_PORT:-9012}"
 SHADI_VERIFIER_PORT="${SHADI_VERIFIER_PORT:-9013}"
+source "$ROOT/scripts/lib/enforcement-images.sh"
+image_env="${KUBERNETES_ENV:-$LOCAL/.env}"
+if [[ -n "${KUBERNETES_ENV:-}" && ! -f "$image_env" ]]; then echo "KUBERNETES_ENV does not exist: $image_env" >&2; exit 2; fi
+ENFORCEMENT_ENV_FILES=("$image_env")
+ENFORCEMENT_LOCAL_ENV_FILES=("$image_env")
+image_mode="$(enforcement_setting KUBERNETES_IMAGES)"
+enforcement_resolve_images "${image_mode:-local}"
+build_enabled="${KUBERNETES_BUILD:-true}"
+case "$build_enabled" in true|false) ;; *) echo "build must be true or false" >&2; exit 2 ;; esac
 
-# Image references come from the local values file, the single place they are defined.
+# Read the final rendered references: the same merged values control build, load and deploy.
 image_ref() {
-  awk -v key="$1" '$1 == key ":" { r = ""; t = ""; gsub(/[{},]/, "");
-    for (i = 1; i <= NF; i++) { if ($i == "repository:") r = $(i + 1); if ($i == "tag:") t = $(i + 1) }
-    if (r != "") print r ":" t }' "$LOCAL_VALUES"
+  python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get(sys.argv[2], ""))' "$image_refs" "$1"
+}
+cleanup_generated_files() {
+  rm -f "${shadi_values:-}" "${cf_values:-}" "${image_values:-}" "${image_refs:-}"
 }
 fullname() {
+  if [[ -n "${image_refs:-}" ]]; then image_ref _fullname; return; fi
   local name; name="$(awk '/^fullnameOverride:/ { print $2 }' "$LOCAL_VALUES")"
   echo "${name:-${RELEASE}-ioc-enforcement-proxy}"
 }
 
 usage() {
   cat <<'EOF'
-Usage: scripts/deploy/minikube-enforcement-proxy.sh build|load|secrets|deploy|wait|run|status|forward|uninstall
+Usage: scripts/deploy/minikube-enforcement-proxy.sh images|build|load|secrets|deploy|wait|run|status|forward|uninstall
 
-  build      build the images of the selected adapter (+ mediation-core and the UI)
-  load       load them into Minikube
+  images     list final enforcement image references without changing Docker or the cluster
+  build      prepare selected images (local build, or pull published images)
+  load       load them into Minikube (pulls first in published mode)
   secrets    create the throwaway Secrets and certificates (never overwrites; development only)
   deploy     helm upgrade --install with the local values
   wait       wait for every Deployment of the release to roll out
-  run        build, load, secrets, deploy, wait, then forward (until Ctrl-C; KUBERNETES_FORWARD=false skips)
+  run        prepare images, load, secrets, deploy, wait, then forward (until Ctrl-C; KUBERNETES_FORWARD=false skips)
   status     show the release's pods, Services and PVCs
   forward    port-forward the UI, BFF and the adapter on the Compose stack's host ports (Ctrl-C stops)
   uninstall  helm uninstall; set KUBERNETES_PURGE=true to also delete the PVC, Secrets and namespace
@@ -58,6 +70,12 @@ Environment:
   KUBERNETES_NAMESPACE      Helm namespace (default: ioc-enforcement)
   KUBERNETES_RELEASE        Helm release (default: ep)
   KUBERNETES_VALUES         Optional values file applied last
+  KUBERNETES_IMAGES         local (default) or pull; make images= overrides it
+  KUBERNETES_ENV            Optional image settings .env (default: deployments/local/minikube/.env)
+  KUBERNETES_BUILD          true (default) or false; run can reuse existing local images
+  CF_REGISTRY ENFORCEMENT_PROXY_MEDIATION_TAG ENFORCEMENT_PROXY_UI_TAG
+  ENFORCEMENT_SIDECAR_TAG ENFORCEMENT_WASM_TAG ENFORCEMENT_SHADI_TAG
+                            Registry/tags; local tags default dev, published tags default latest
   KUBERNETES_ADAPTER        envoy (default) or shadi
   KUBERNETES_ENVOY_CONFIG   Envoy bootstrap (default: deployments/local/minikube/envoy.yaml)
   KUBERNETES_SIDECAR_SPEC   Mediation routes (default: deployments/local/minikube/sidecar-spec.yaml)
@@ -112,11 +130,17 @@ shadi_config_values() {
 }
 
 require_deployment_inputs() {
+  if [[ -n "${image_refs:-}" ]]; then return; fi
   if [[ -n "${VALUES}" ]]; then
     [[ -f "${VALUES}" ]] || { echo "KUBERNETES_VALUES does not exist: ${VALUES}" >&2; exit 2; }
   fi
   require_command helm
-  chart_args=(-f "$LOCAL_VALUES" -f "$ADAPTER_VALUES")
+  require_command python3
+  image_values="$(mktemp "${TMPDIR:-/tmp}/image-values.XXXXXX")"
+  image_refs="$(mktemp "${TMPDIR:-/tmp}/image-refs.XXXXXX")"
+  trap cleanup_generated_files EXIT
+  python3 "$ROOT/scripts/deploy/image_values.py" values > "$image_values"
+  chart_args=(-f "$LOCAL_VALUES" -f "$ADAPTER_VALUES" -f "$image_values")
   if [[ "$ADAPTER" == envoy ]]; then
     [[ -f "${ENVOY_CONFIG}" ]] || { echo "Envoy config does not exist: ${ENVOY_CONFIG}" >&2; exit 2; }
     [[ -f "${SIDECAR_SPEC}" ]] || { echo "sidecar spec does not exist: ${SIDECAR_SPEC}" >&2; exit 2; }
@@ -127,23 +151,27 @@ require_deployment_inputs() {
   fi
   cf_values="$(cf_address_values)"
   if [[ -n "$cf_values" ]]; then chart_args+=(-f "$cf_values"); fi
-  trap 'rm -f "${shadi_values:-}" "${cf_values:-}"' EXIT
   if [[ -n "${VALUES}" ]]; then chart_args+=(-f "$VALUES"); fi
   chart_args+=(--set "adapter=$ADAPTER")
   if [[ "$ADAPTER" == envoy ]]; then
     chart_args+=(--set-file "proxy.envoyConfig=$ENVOY_CONFIG" --set-file "proxy.sidecarSpec=$SIDECAR_SPEC")
   fi
   # Validate required configuration before any build, image load or cluster change.
-  helm template "$RELEASE" "$CHART" "${chart_args[@]}" >/dev/null
+  helm template "$RELEASE" "$CHART" "${chart_args[@]}" | python3 "$ROOT/scripts/deploy/image_values.py" references > "$image_refs"
 }
 
 build_images() {
   require_command docker
   [[ -n "${GITHUB_TOKEN:-}" ]] || { echo "export GITHUB_TOKEN with private CF module read access" >&2; exit 2; }
+  local component ref
+  for component in mediationCore frontend sidecar wasm shadi; do
+    ref="$(image_ref "$component")"
+    enforcement_require_buildable "$ref"
+  done
   local arch; arch="$(platform)"
-  docker build --platform "$arch" --secret id=github_token,env=GITHUB_TOKEN \
+  if [[ -n "$(image_ref mediationCore)" ]]; then docker build --platform "$arch" --secret id=github_token,env=GITHUB_TOKEN \
     -f "${ROOT}/deployments/docker/Dockerfile.ioc-mediation-core" \
-    -t "$(image_ref mediationCore)" "${ROOT}"
+    -t "$(image_ref mediationCore)" "${ROOT}"; fi
   if [[ "$ADAPTER" == shadi ]]; then
     docker build --platform "$arch" --secret id=github_token,env=GITHUB_TOKEN \
       -f "$ROOT/deployments/docker/Dockerfile.ioc-shadi-verifier" -t "$(image_ref shadi)" "$ROOT"
@@ -155,15 +183,30 @@ build_images() {
     docker build --platform "$arch" -f "${ROOT}/deployments/docker/Dockerfile.traceparent-wasm" \
       -t "$(image_ref wasm)" "${ROOT}"
   fi
-  docker build --platform "$arch" -f "$ROOT/deployments/docker/Dockerfile.enforcement-proxy-frontend" \
-    -t "$(image_ref frontend)" "$ROOT/frontend"
+  if [[ -n "$(image_ref frontend)" ]]; then docker build --platform "$arch" -f "$ROOT/deployments/docker/Dockerfile.enforcement-proxy-frontend" \
+    -t "$(image_ref frontend)" "$ROOT/frontend"; fi
+}
+
+selected_images() {
+  local component ref
+  for component in mediationCore frontend sidecar wasm shadi; do
+    ref="$(image_ref "$component")"
+    if [[ -n "$ref" ]]; then printf '%s\n' "$ref"; fi
+  done
+}
+
+pull_images() {
+  require_command docker
+  local ref
+  while IFS= read -r ref; do docker pull --platform "$(platform)" "$ref"; done < <(selected_images)
 }
 
 load_images() {
   require_profile
-  images=("$(image_ref mediationCore)" "$(image_ref frontend)")
-  if [[ "$ADAPTER" == shadi ]]; then images+=("$(image_ref shadi)"); else images+=("$(image_ref sidecar)" "$(image_ref wasm)"); fi
+  images=()
+  while IFS= read -r ref; do images+=("$ref"); done < <(selected_images)
   minikube image load -p "$PROFILE" --overwrite=true "${images[@]}"
+  images_loaded=true
 }
 
 # Throwaway CA and leaf certificates under $CERT_DIR; existing files are reused, never overwritten.
@@ -171,6 +214,7 @@ ensure_ca() {
   mkdir -p "$CERT_DIR"
   if [[ ! -e "$CERT_DIR/ca.crt" ]]; then
     openssl req -x509 -newkey rsa:2048 -nodes -days "${CERT_DAYS:-30}" -subj "/CN=ioc-dev-ca" \
+      -addext 'basicConstraints=critical,CA:TRUE' -addext 'keyUsage=critical,keyCertSign,cRLSign' \
       -keyout "$CERT_DIR/ca.key" -out "$CERT_DIR/ca.crt" 2>/dev/null
     chmod 600 "$CERT_DIR/ca.key"
   fi
@@ -235,6 +279,16 @@ deploy_chart() {
     --kube-context "${PROFILE}" \
     --namespace "${NAMESPACE}" --create-namespace \
     "${chart_args[@]}"
+  if [[ "${images_loaded:-false}" == true ]]; then
+    # A new local build or latest pull can retain the same tag. Recreate enforcement pods so
+    # they actually use the images just loaded. PostgreSQL is a Deployment too, so use only
+    # the exact rendered resource names that contain our selected enforcement images.
+    local deployment deployments=()
+    while IFS= read -r deployment; do deployments+=("$deployment"); done < <(
+      python3 -c 'import json,sys; print("\n".join(json.load(open(sys.argv[1]))["_deployments"]))' "$image_refs"
+    )
+    kubectl --context "$PROFILE" -n "$NAMESPACE" rollout restart "${deployments[@]}"
+  fi
 }
 
 wait_for_release() {
@@ -255,7 +309,7 @@ forward_ports() {
   require_command kubectl
   local fn k; fn="$(fullname)"
   k=(kubectl --context "${PROFILE}" -n "${NAMESPACE}" port-forward --address 127.0.0.1)
-  trap 'kill $(jobs -p) 2>/dev/null || true' EXIT INT TERM
+  trap 'kill $(jobs -p) 2>/dev/null || true; cleanup_generated_files' EXIT INT TERM
   "${k[@]}" "svc/${fn}-frontend" "${FRONTEND_PORT}:80" &
   "${k[@]}" "svc/${fn}-mediation-core" "${BFF_HTTP_PORT}:8082" &
   if [[ "$ADAPTER" == shadi ]]; then
@@ -280,13 +334,21 @@ uninstall_release() {
 }
 
 case "${1:-}" in
-  build) build_images ;;
-  load) load_images ;;
+  images) require_deployment_inputs; selected_images ;;
+  build) require_deployment_inputs; if [[ "$ENFORCEMENT_IMAGE_MODE" == pull ]]; then pull_images; else build_images; fi ;;
+  load) require_deployment_inputs; if [[ "$ENFORCEMENT_IMAGE_MODE" == pull ]]; then pull_images; fi; load_images ;;
   secrets) create_secrets ;;
-  deploy) deploy_chart ;;
+  deploy)
+    require_deployment_inputs
+    if [[ "$ENFORCEMENT_IMAGE_MODE" == pull ]]; then require_command kubectl; pull_images; load_images; fi
+    deploy_chart ;;
   wait) wait_for_release ;;
   run)
-    require_deployment_inputs; build_images; load_images; create_secrets; deploy_chart; wait_for_release
+    require_command kubectl
+    require_deployment_inputs
+    if [[ "$ENFORCEMENT_IMAGE_MODE" == pull ]]; then pull_images
+    elif [[ "$build_enabled" == true ]]; then build_images; fi
+    load_images; create_secrets; deploy_chart; wait_for_release
     # Leave the ports open for the user; KUBERNETES_FORWARD=false ends after the rollout instead.
     if [[ "${KUBERNETES_FORWARD:-true}" == true ]]; then forward_ports; fi ;;
   status) show_status ;;

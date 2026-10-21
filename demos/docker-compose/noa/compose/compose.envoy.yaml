@@ -77,6 +77,7 @@ services:
   # configuration from the demo's envoy/ directory and the registered MAS identity
   enforcement-envoy-config:
     image: ioc-demo-envoy-setup:dev
+    pull_policy: never
     platform: ${DEMO_PLATFORM}
     container_name: ioc-scale-demo-noa-enforcement-envoy-config
     entrypoint:
@@ -100,7 +101,8 @@ services:
   # Sidecar plugin init - one-shot: copies ioc_sidecar_core.so (the Go sidecar
   # plugin) into a volume for Envoy to load
   enforcement-sidecar-init:
-    image: ioc-enforcement-sidecar:dev
+    image: ${DEMO_SIDECAR_IMAGE:-ioc-enforcement-sidecar:dev}
+    pull_policy: never
     platform: ${DEMO_PLATFORM}
     container_name: ioc-scale-demo-noa-enforcement-sidecar-init
     volumes:
@@ -109,7 +111,8 @@ services:
   # Traceparent Wasm init - one-shot: copies ioc_traceparent.wasm into a volume
   # for Envoy to load
   enforcement-traceparent-init:
-    image: ioc-enforcement-traceparent:dev
+    image: ${DEMO_WASM_IMAGE:-ioc-enforcement-traceparent:dev}
+    pull_policy: never
     platform: ${DEMO_PLATFORM}
     container_name: ioc-scale-demo-noa-enforcement-traceparent-init
     volumes:
@@ -288,6 +291,7 @@ services:
   # Port Mapping: ${NOA_UI_PORT:-18090}:80 (HTTP, loopback only)
   demo-noa-ui:
     image: ioc-noa-demo-ui:dev
+    pull_policy: never
     platform: ${DEMO_PLATFORM}
     build:
       context: ${DEMO_ROOT}/ui

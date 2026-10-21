@@ -41,6 +41,36 @@ class DemoComposeTest(unittest.TestCase):
         self.assertNotIn("noa-mcp-host", self.render_noa_profile("envoy"))
 
 
+    def test_local_enforcement_and_demo_helpers_never_pull_dev_images(self):
+        for adapter, adapter_services in (("envoy", ("enforcement-sidecar-init", "enforcement-traceparent-init", "enforcement-envoy-config")),
+                                           ("shadi", ("enforcement-shadi-verifier", "demo-credentials", "noa-caller-host", "noa",
+                                                      "noa-mcp-host", "noa-schedule-mcp-host", "noa-itinerary-mcp-host", "noa-concierge-mcp-host"))):
+            with self.subTest(adapter=adapter):
+                services = self.render_noa_profile(adapter)
+                for name in ("enforcement-mediation-core", "enforcement-explorer-ui", "demo-noa-ui", *adapter_services):
+                    self.assertEqual(services[name]["pull_policy"], "never", name)
+                    self.assertTrue(services[name]["image"].endswith(":dev"), name)
+
+    def test_published_enforcement_images_reach_both_adapter_anchors(self):
+        overrides = {
+            "DEMO_MEDIATION_IMAGE": "registry.example/core:latest",
+            "DEMO_EXPLORER_IMAGE": "registry.example/ui:latest",
+            "DEMO_SIDECAR_IMAGE": "registry.example/sidecar:latest",
+            "DEMO_WASM_IMAGE": "registry.example/wasm:latest",
+            "DEMO_SHADI_VERIFIER_IMAGE": "registry.example/verifier:latest",
+            "DEMO_SHADI_HOST_IMAGE": "registry.example/host:latest",
+        }
+        for adapter, selected in (("envoy", {"enforcement-sidecar-init": "sidecar", "enforcement-traceparent-init": "wasm"}),
+                                   ("shadi", {"enforcement-shadi-verifier": "verifier", "demo-credentials": "host",
+                                              "noa-caller-host": "host", "noa-moderator-host": "host"})):
+            with self.subTest(adapter=adapter):
+                services = self.render_noa_profile(adapter, overrides)
+                for name, image in {"enforcement-mediation-core": "core", "enforcement-explorer-ui": "ui", **selected}.items():
+                    self.assertEqual(services[name]["image"], f"registry.example/{image}:latest")
+                    # Acquisition happens explicitly before startup, even for latest.
+                    self.assertEqual(services[name]["pull_policy"], "never")
+                self.assertEqual(services["demo-noa-ui"]["pull_policy"], "never")
+
     def test_noa_envoy_ce_configuration_without_content_publication(self):
         services = self.render_noa_profile("envoy")
         # The CE is the CF service ioc-scale-cf-policy-ce; the demo only adds its own settings to it.

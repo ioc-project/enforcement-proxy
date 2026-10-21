@@ -8,6 +8,10 @@ Services and PostgreSQL storage. It installs no operator, CRDs, admission webhoo
 injection, Istio resources, eBPF or CF trace exporter. The explorer UI with runtime settings is optional and
 disabled by default; see [frontend](../../../frontend/README.md).
 
+Native Helm image overrides use `images.<component>.repository`, `tag` and `pullPolicy`. Source defaults
+select published GHCR `latest`; release preparation pins immutable tags/digests. For the repository's
+demo, runtime Compose and Minikube `images=local|pull` selectors, see [image selection](../../images.md).
+
 In Envoy mode the proxy pod contains Envoy contrib 1.38.0. Init containers install the matching Go mediation
 filter and Rust traceparent Wasm module. An optional `application` container places the workload
 in the same pod explicitly. Envoy loads Wasm, then Go, then router on both listeners. This is

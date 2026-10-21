@@ -86,7 +86,8 @@ services:
   # Mediation core - receives the sidecar's audit journal and serves the BFF
   # Port Mapping: 18082:8082 (HTTP BFF); gRPC journal on 8081 stays internal
   enforcement-mediation-core:
-    image: ioc-scaling-enforcement-mediation:dev
+    image: ${DEMO_MEDIATION_IMAGE:-ioc-scaling-enforcement-mediation:dev}
+    pull_policy: never
     platform: ${DEMO_PLATFORM}
     container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo}-enforcement-mediation-core
     ports:
@@ -108,7 +109,8 @@ services:
   # Enforcement Explorer UI - browse audit records and flows
   # Port Mapping: 18091:80 (HTTP)
   enforcement-explorer-ui:
-    image: ioc-enforcement-proxy-ui:dev
+    image: ${DEMO_EXPLORER_IMAGE:-ioc-enforcement-proxy-ui:dev}
+    pull_policy: never
     platform: ${DEMO_PLATFORM}
     container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo}-enforcement-explorer-ui
     ports:

@@ -86,7 +86,7 @@ class KubernetesChartTests(unittest.TestCase):
                 self.assertNotIn(f'image: "{local_image}"', published)
                 self.assertIn(f'image: "{local_image}"', local)
                 self.assertNotIn(f'image: "{ghcr_image}"', local)
-            for rendered, policy in ((published, "Always"), (local, "IfNotPresent")):
+            for rendered, policy in ((published, "Always"), (local, "Never")):
                 for document in yaml.safe_load_all(rendered):
                     if not document or document.get("kind") != "Deployment":
                         continue
@@ -332,14 +332,16 @@ class KubernetesChartTests(unittest.TestCase):
         self.assertIn("name: application", envoy)
         self.assertNotIn("ALLOW_INSECURE_LOCAL", envoy)
 
-    def test_local_image_references_come_from_the_values_file(self):
+    def test_local_image_references_match_the_rendered_values(self):
         import yaml
         images = yaml.safe_load((self.LOCAL / "values.yaml").read_text())["images"]
-        for key in ("mediationCore", "frontend", "sidecar", "wasm", "shadi"):
-            result = subprocess.run(["bash", "-c", f'eval "$(sed -n "/^image_ref()/,/^}}/p" "{ROOT}/scripts/deploy/minikube-enforcement-proxy.sh")"; '
-                                    f'LOCAL_VALUES="{self.LOCAL / "values.yaml"}"; image_ref {key}'],
-                                    text=True, capture_output=True)
-            self.assertEqual(result.stdout.strip(), f"{images[key]['repository']}:{images[key]['tag']}", result.stderr)
+        for adapter, keys in (("envoy", ("mediationCore", "frontend", "sidecar", "wasm")),
+                               ("shadi", ("mediationCore", "frontend", "shadi"))):
+            result = subprocess.run(["bash", "scripts/deploy/minikube-enforcement-proxy.sh", "images"], cwd=ROOT,
+                                    env={"PATH": os.environ["PATH"], "KUBERNETES_ADAPTER": adapter,
+                                         "KUBERNETES_CF_ADDRESS": "cf.example.org:9003"}, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(set(result.stdout.splitlines()), {f"{images[key]['repository']}:{images[key]['tag']}" for key in keys})
 
     def test_minikube_secrets_creates_missing_secrets_once(self):
         import shutil

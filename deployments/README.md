@@ -12,12 +12,16 @@ The deployment paths have separate image defaults:
 | Path | Image defaults and purpose |
 |---|---|
 | [helm/ioc-enforcement-proxy](helm/ioc-enforcement-proxy/) | Published GHCR packages; source defaults use `latest`, OCI releases pin their own tag/digest |
-| [local/minikube/values.yaml](local/minikube/values.yaml) | Explicit `dev/integration` overrides for locally built and loaded Minikube images |
-| [compose/enforcement-proxy-runtime](compose/enforcement-proxy-runtime/) | Local Compose development runtime with its own image/environment configuration |
+| [local/minikube/values.yaml](local/minikube/values.yaml) | Local `dev` defaults; the helper supports published images and final user values for build/pull/load/deploy |
+| [compose/enforcement-proxy-runtime](compose/enforcement-proxy-runtime/) | Local `dev` builds or explicit published image acquisition through `make dev images=pull` |
 
 The local Minikube override is outside the chart and is not packaged into OCI releases.
 The Minikube helper applies local values before operator values. Local Compose configuration
 does not configure a production Helm deployment.
+
+[Image selection](images.md) defines the shared `images=local|pull` modes, CF registry/tag names,
+complete image overrides and per-launcher configuration precedence. The NOA demo, runtime Compose
+and Minikube all use that resolver. Native Helm and immutable OCI release settings remain separate.
 
 ## Build and release entry points
 
@@ -98,8 +102,8 @@ and audit mediation-core must be reachable from the container network. Trusted R
 own SLIM connections and call this API before sending; the Go service is not in the
 SLIM message path. See the [sender contract](../docs/specs/shadi-verifier.md) and
 [NOA demo setup](../demos/docker-compose/noa/README.md) for the host/configuration example.
-This image does not provision hosts or external services. Native MCP relay enforcement
-is retired; demo MCP and LLM functionality is outside sender authorization coverage.
+This image does not provision hosts or external services. Native MCP sender hosts in the
+NOA SHADi profile also call this verifier for `tools/call`; LLM requests remain direct there.
 Accepted [ADR 0035](../docs/decisions/0035-proposed-delivery-sequencing.md) prioritizes AgentBridge
 and explicit Kubernetes/Envoy manifests (`9xf.3`). Automatic injection and the supervisor are
 deferred; neither gates December delivery. The existing Compose runtime does not by itself
@@ -121,9 +125,24 @@ credential generator (a disposable CA and identities) that the NOA demo and the 
 one-shot. Do not use it outside development. The image is not part of the Helm chart, which installs only the
 verifier; hosts are operator-supplied, see the [sender contract](../docs/specs/shadi-verifier.md).
 
-The NOA demo (`make demo`) does not pull this image: it builds `ioc-enforcement-shadi-host:dev` from the checkout, like
-the other enforcement images, so it always runs the code in front of you. The published image is for stacks outside this
-repository, such as `ioc-scale-cf-deployment`.
+The NOA demo (`make demo`) builds `ioc-enforcement-shadi-host:dev` from the checkout by default, like the other
+enforcement images. `make demo name=noa adapter=shadi images=pull` uses the published host instead, with
+`CF_REGISTRY` and `ENFORCEMENT_SHADI_HOST_TAG` from the shell or `.env`. See the
+[NOA image selection](../demos/docker-compose/noa/README.md) for tags, precedence and demo-only helper builds.
+
+## Native MCP host image
+
+[`docker/Dockerfile.ioc-slim-mcp-host`](docker/Dockerfile.ioc-slim-mcp-host) builds the
+experimental native MCP sender/receiver from [`crates/ioc-slim-mcp-host`](../crates/ioc-slim-mcp-host).
+CI publishes `ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-slim-mcp-host` for amd64/arm64
+after successful main builds. The NOA SHADi profile uses one image for both `MCP_ROLE=client`
+and `MCP_ROLE=server`, with the existing credential and private-socket mounts.
+
+`make demo name=noa adapter=shadi images=local` builds `ioc-enforcement-slim-mcp-host:dev`.
+`images=pull` selects the published image with `CF_REGISTRY` and `ENFORCEMENT_SLIM_MCP_HOST_TAG`;
+`SLIM_MCP_HOST_IMAGE` overrides the complete reference. The runtime Compose and Minikube chart
+do not install MCP hosts. See [image selection](images.md) and the
+[native host contract](../crates/ioc-slim-mcp-host/README.md) for version pins and coverage limits.
 
 ## Enforcement runtime Compose (opt-in)
 
@@ -140,8 +159,8 @@ Compose does not create, configure or simulate CF, MAS identities or Cognition E
 | `adapter=envoy` | PostgreSQL, mediation-core, explorer UI, Go filter installer, Rust traceparent installer, Envoy, HTTP test upstream |
 | Raw Compose without a profile | PostgreSQL, mediation-core and explorer UI only; no enforcement adapter |
 
-Use `make dev adapter=shadi|envoy infra=docker action=... build=true|false`,
-matching the demo launcher. Defaults are `shadi`, `docker`, `up` and `build=true`.
+Use `make dev adapter=shadi|envoy infra=docker action=... images=local|pull build=true|false`,
+matching the demo launcher. Defaults are `shadi`, `docker`, `up`, `images=local` and `build=true`.
 The Make adapter overrides the old `RUNTIME_FLAVOR` setting; direct script callers can
 still use that literal selector. The internal `agentbridge` Compose profile is preserved;
 its implementation is the SHADi authorization API, not the removed relay.
@@ -153,6 +172,9 @@ or printing configuration secrets. It does not prove CF connectivity or certific
 `action=up` waits for Compose running/health conditions with a 120-second timeout
 (`RUNTIME_WAIT_TIMEOUT` overrides it). The distroless Go services have no container health
 probe, and Envoy checks configuration validity; this is not an end-to-end readiness test.
+The Envoy path prepares shared services and installer volumes first, then recreates only Envoy
+to reload the selected filter and Wasm, even when their image tags stay unchanged. PostgreSQL
+is not force-recreated and its data volume is retained.
 `action=config` is offline but renders environment values, so do not share its output as logs.
 
 ```bash
@@ -245,7 +267,7 @@ and an independently counted HTTP upstream. Build the sidecar installer, then ru
 
 ```bash
 cd backend
-ENVOY_PEER_BINDING_IMAGE=ioc-sidecar-core:dev go test -run TestEnvoyPeerBindingIntegration -v -count=1 -timeout=90s ./cmd/ioc-sidecar-core
+ENVOY_PEER_BINDING_IMAGE=ioc-enforcement-sidecar:dev go test -run TestEnvoyPeerBindingIntegration -v -count=1 -timeout=90s ./cmd/ioc-sidecar-core
 ```
 
 It verifies missing/wrong certificate identity and wrong routed cluster make zero CF/upstream
@@ -259,7 +281,8 @@ define the deployment prerequisites.
 
 The command uses the configured or already-built `MEDIATION_CORE_IMAGE` and
 `SIDECAR_IMAGE` or `SHADI_VERIFIER_IMAGE` for the selected profile. To build the selected
-images as part of startup, use the default `build=true`; use `action=build` to build only.
+images as part of startup, use the default `build=true`; `action=build` prepares images without startup
+(a local build, or a download when `images=pull`).
 The builds consume the exact CF Go-contract version pinned in this repository's
 Go modules; they do not copy or compile a sibling `ioc-scale-cfn-svc` checkout.
 Because that module is private and not served by `proxy.golang.org`, provide a GitHub token as a
@@ -272,8 +295,10 @@ command) with read access to `ioc-scale-cfn-svc`:
 make dev adapter=shadi action=up
 ```
 
-`build=true` builds the explorer image as well as the selected runtime images. With `build=false`,
-provide existing images through the image settings or build them first. The browser calls
+In local mode, `build=true` builds the explorer image as well as the selected runtime images. With `build=false`,
+provide existing images through the image settings or build them first; missing local images are not pulled implicitly.
+`images=pull` explicitly acquires published enforcement images and starts Compose with `--no-build`, regardless of
+the build flag. See [image selection](images.md) for registry/tags and full-reference precedence. The browser calls
 same-origin `/api`; frontend Nginx forwards reads and settings PATCH to the mediation core.
 The explorer does not receive CF or database credentials.
 
@@ -282,9 +307,9 @@ installer images to GHCR after merging to `main`. Until the new image is publish
 build locally. Authenticate to `ghcr.io` and choose a matching published tag when available:
 
 ```bash
-MEDIATION_CORE_IMAGE=ghcr.io/cisco-eti/ioc-scaling-enforcement-mediation:latest
-SIDECAR_IMAGE=ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-sidecar:latest
-SHADI_VERIFIER_IMAGE=ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-shadi-verifier:latest
+make dev adapter=envoy images=pull
+# Pin the selected filter with the CF deployment's selector:
+ENFORCEMENT_SIDECAR_TAG=<published-tag> make dev adapter=envoy images=pull
 ```
 
 Run `make dev action=down` before changing flavors. It selects all

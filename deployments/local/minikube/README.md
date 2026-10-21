@@ -2,7 +2,7 @@
 
 Runs the chart in Minikube against the CF stack from `ioc-scale-cf-deployment`, with the same defaults
 and host ports as that stack's `enforcement/` flavors. Development only: plaintext CF, throwaway
-certificates, locally built images. Never use these files for a release.
+certificates, local `dev` builds or explicitly selected published images. Never use these files for a release.
 
 ## Prerequisites
 
@@ -15,14 +15,17 @@ certificates, locally built images. Never use these files for a release.
   must use that MAS and agents. The policy CE reads each trace's findings from OXP, so `oxp-api` must be
   up (`docker compose up -d oxp-api` in that repository); without it CF answers `Unavailable` and the proxy
   fails closed with `cf_error`. An unknown MAS is denied.
-- A running Minikube profile, Docker, Helm, `openssl`, and `GITHUB_TOKEN` for the private CF Go module
-  (used only by `docker build`).
+- A running Minikube profile, Docker, Helm, Python 3 and `openssl`. Local Go builds also need
+  `GITHUB_TOKEN` for the private CF module; `images=pull` needs registry access through Docker instead.
 
 ## Run
 
 ```sh
 make minikube-run                      # build, load, secrets, install, wait, then forward (Envoy)
 make minikube-run adapter=shadi        # SHADi verifier instead
+make minikube-run images=pull         # published enforcement images, no private-module builds
+make minikube-run build=false         # reuse local images, load them, then deploy
+make minikube-image-refs images=pull  # inspect final image references without Docker/cluster changes
 make minikube-forward                  # only the forwards, e.g. in a second terminal: UI 9004, BFF 9005, Envoy 9010/9011/9012 or SHADi 9013
 make minikube-status
 make minikube-down                     # add KUBERNETES_PURGE=true to remove PVC, Secrets, namespace
@@ -32,16 +35,27 @@ make minikube-down                     # add KUBERNETES_PURGE=true to remove PVC
 last), `ENFORCEMENT_PLATFORM` (build architecture, default this host's, as in the CF stack) and the host
 port variables are the same names the CF stack uses. See `scripts/deploy/minikube-enforcement-proxy.sh help`.
 
+[Shared image selection](../../images.md) defines `CF_REGISTRY`, `ENFORCEMENT_*_TAG`, complete image overrides
+and `images=local|pull`. All local enforcement tags default to `dev`; published tags default to `latest`.
+Persist image settings in the optional `.env` copied from `.env.example`, or set `KUBERNETES_ENV` to a
+different literal settings file. `KUBERNETES_VALUES` is applied last for build, pull, load and deploy.
+Pull mode fetches every final enforcement reference before loading any image or changing resources.
+Enforcement containers default to `imagePullPolicy: Never` after loading; explicit user values can override it.
+After loading and installing, enforcement Deployments restart to pick up fresh images even when the tag is
+still `dev` or `latest`; PostgreSQL storage is retained. Local deploy without a load uses normal Helm rollouts.
+
 ## Files
 
 | File | Role |
 |---|---|
-| `values.yaml` | Common overrides: local image names and tags (the one place the script reads them from), `fullnameOverride`, CF address, capture size and redaction defaults, UI on |
+| `values.yaml` | Common local `dev` defaults, `fullnameOverride`, CF address, capture size and redaction defaults, UI on |
+| `.env.example` | Optional image mode, registry, tags and complete image selectors; copy to gitignored `.env` |
 | `envoy.values.yaml` | Envoy only: an unprivileged nginx echo as the explicit `application` container |
 | `shadi.values.yaml` | SHADi only: the server Secret name |
 | `envoy.yaml`, `sidecar-spec.yaml` | Plaintext bootstrap and routes from the CF stack, retargeted at the application container. Replace the example identities with a registered MAS |
 
-Order of precedence: `values.yaml`, adapter values, SHADi host registry, then `KUBERNETES_VALUES`.
+Order of precedence: `values.yaml`, adapter values, resolved image settings, generated SHADi/CF values,
+then `KUBERNETES_VALUES`. Build/load read the images from the same rendered Helm configuration.
 
 ## Secrets
 
@@ -52,6 +66,9 @@ certificate per `spiffe://` URI in the host registry (`sender.crt`, `receiver.cr
 call the verifier through `make minikube-forward`. The SHADi registry defaults to the chart's
 `examples/shadi-hosts.json`, which shows structure only: set `KUBERNETES_SHADI_CONFIG` to a registry with
 your MAS, DIDs and SLIM names.
+New development CAs include critical CA constraints and certificate-signing key usage for strict
+X.509 clients. Existing certificates and Secrets are reused unchanged; use a fresh certificate
+directory and namespace for a separate test CA instead of replacing an existing trust chain.
 
 ## Checking an allow
 

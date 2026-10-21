@@ -110,9 +110,12 @@ The same image runs `MCP_ROLE=client` or `MCP_ROLE=server`. Supply the existing
 its private writable `/run/host` socket directory. No source checkout or Rust
 compiler is needed in the consuming deployment.
 
-The NOA demo still builds its local `ioc-enforcement-slim-mcp-host:dev` image by
-default. To reuse a published native MCP image, set `SLIM_MCP_HOST_IMAGE` to its
-commit tag or digest and `SLIM_MCP_HOST_PULL_POLICY=missing` in the demo `.env`.
-The launcher skips the native MCP Rust build for that override. Other demo
-components retain their existing build/prebuilt-image requirements. A PR branch
-does not publish images; this workflow publishes only after merge to main.
+The NOA demo builds `ioc-enforcement-slim-mcp-host:dev` in its default `images=local`
+mode. `make demo name=noa adapter=shadi images=pull` explicitly fetches the published
+image selected by `CF_REGISTRY` and `ENFORCEMENT_SLIM_MCP_HOST_TAG` (default `latest`)
+without a native MCP Rust build. `SLIM_MCP_HOST_IMAGE` overrides the complete reference,
+including a commit tag or digest. Use `build=false` to reuse already prepared local images;
+digest references require pull or reuse. Implicit pull policy defaults to `never` after
+the launcher's acquisition. Remove an older `.env` assignment of the local image when
+registry/tag selectors should apply. See [image selection](../../deployments/images.md).
+A PR branch does not publish images; this workflow publishes only after merge to main.
