@@ -1,7 +1,26 @@
 use crate::AuthorizationReceipt;
 use anyhow::{Context, Result};
 use serde_json::{json, Value};
-use std::{sync::mpsc, time::Duration};
+use std::{io::Read, sync::mpsc, time::Duration};
+
+const ERROR_BODY_PREVIEW_BYTES: usize = 1024;
+
+fn error_body_preview(reader: impl Read) -> String {
+    let mut bytes = Vec::with_capacity(ERROR_BODY_PREVIEW_BYTES);
+    if reader
+        .take(ERROR_BODY_PREVIEW_BYTES as u64)
+        .read_to_end(&mut bytes)
+        .is_err()
+    {
+        return "<unavailable>".into();
+    }
+    // Escape control/non-ASCII characters and cap the escaped output as well as the read.
+    String::from_utf8_lossy(&bytes)
+        .chars()
+        .flat_map(char::escape_default)
+        .take(ERROR_BODY_PREVIEW_BYTES)
+        .collect()
+}
 
 enum Job {
     Record(Box<Value>),
@@ -57,8 +76,8 @@ impl Reporter {
                                 // The status and the handler's error text say which check refused the record.
                                 Ok(r) => {
                                     let status = r.status();
-                                    let detail = r.text().unwrap_or_default();
-                                    eprintln!("sender observation delivery failed: status={status} body={detail}");
+                                    let detail = error_body_preview(r);
+                                    eprintln!("sender observation delivery failed: status={status} body_preview={detail}");
                                 }
                                 Err(error) => {
                                     eprintln!("sender observation delivery failed: {error}");

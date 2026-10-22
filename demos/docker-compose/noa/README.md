@@ -160,7 +160,8 @@ still pulling the enforcement images. `action=build` prepares all images for the
 OXP, CFN, the MAS, the CE and the OXP event exporter are not built here; Compose pulls them when missing:
 
 - the MAS is `ghcr.io/cisco-eti/oxp/container-images/noa-trip-planner-a2a` at `latest`; `DEMO_MAS_IMAGE` overrides it,
-  for example with an image you built from `oxp-sample-apps` yourself;
+  for example with an image you built from `oxp-sample-apps` yourself. SHADi wrapper builds (including the
+  test target) use `--pull` to refresh this base image; `build=false` still reuses the existing wrapper;
 - the event exporter is `ghcr.io/cisco-eti/oxp/container-images/event-exporter` at `latest`;
   `DEMO_EVENT_EXPORTER_IMAGE` overrides it;
 - the CE is the CF service `ioc-scale-cf-policy-ce` (policy-ce, `ghcr.io/cisco-eti/ioc-scale-cf-demo-ce/policy-ce`),

@@ -159,7 +159,7 @@ build_demo_runtime() {
   # here: the SHADi runtime layers on the published application image, which is amd64 only, so its services are pinned
   # to linux/amd64, while the UI follows DEMO_PLATFORM. Both are built with docker, as the services define them.
   if [ "$adapter" = shadi ]; then
-    build_image --platform linux/amd64 --target shadi --build-arg "MAS_IMAGE=$noa_mas_image" -t ioc-noa-mas-shadi:dev "$demo_root/runtime"
+    build_image --pull --platform linux/amd64 --target shadi --build-arg "MAS_IMAGE=$noa_mas_image" -t ioc-noa-mas-shadi:dev "$demo_root/runtime"
   else
     build_image -t ioc-demo-envoy-setup:dev "$demo_root/envoy-setup"
   fi
@@ -466,7 +466,7 @@ for name in sorted(selected):
   test)
     # The application is the published image and has its own tests in oxp-sample-apps; here only the demo's code.
     if [ "$adapter" = shadi ]; then
-      docker build --platform linux/amd64 --target test-shadi --build-arg "MAS_IMAGE=$noa_mas_image" -f "$demo_root/runtime/Dockerfile" "$demo_root/runtime"
+      docker build --pull --platform linux/amd64 --target test-shadi --build-arg "MAS_IMAGE=$noa_mas_image" -f "$demo_root/runtime/Dockerfile" "$demo_root/runtime"
     fi
     docker build --target test -t ioc-noa-demo-ui:test "$demo_root/ui"
     ;;
