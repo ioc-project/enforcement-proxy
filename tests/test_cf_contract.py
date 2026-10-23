@@ -59,8 +59,8 @@ class CfContractTest(unittest.TestCase):
         self.assertEqual(problems, ["ioc-scale-cf-mgmt-svc no longer publishes host port 9000"])
 
     def test_a_changed_profile_is_named(self):
-        problems = self.problems(lambda s: s["ioc-scale-cf-policy-ce"].update(profiles=["other"]))
-        self.assertEqual(problems, ["ioc-scale-cf-policy-ce is no longer in profile policy-ce"])
+        problems = self.problems(lambda s: s["ioc-scale-cf-demo-ce"].update(profiles=["other"]))
+        self.assertEqual(problems, ["ioc-scale-cf-demo-ce is no longer in profile demo-ce"])
 
     def test_a_wrong_environment_value_names_the_fix(self):
         problems = self.problems(lambda s: s["oxp-api"]["environment"].update(CACHE_ENABLED="true"))
@@ -99,7 +99,7 @@ class CfContractTest(unittest.TestCase):
         workers = re.search(r"cf_platform_workers=\(([^)]*)\)", launcher).group(1).split()
         for name in workers + ["ioc-scale-cf-mgmt-plane-ui", "ioc-scale-db", "oxp-api", "oxp-rabbitmq-init",
                                "oxp-clickhouse-init", "clickhouse-server", "otel-collector",
-                               "ioc-scale-cf-policy-ce", "ioc-scale-cf-demo-ce"]:
+                               "ioc-scale-cf-demo-ce"]:
             self.assertIn(name, self.contract["services"])
 
     def test_the_demo_validates_the_contract_on_every_preflight(self):

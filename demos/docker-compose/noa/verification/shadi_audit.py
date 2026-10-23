@@ -1,6 +1,6 @@
 """SHADi positive-flow evidence: audit records and execution counters.
 
-The SHADi runtime publishes no proposal: policy-ce reads the session from OXP (topology profile), so there is
+The SHADi runtime sends activity references: Demo-CE resolves evidence for its configured rules, so there is
 no published activity to correlate. Evidence is the sender authorizations and their linked
 replies in the audit journal, plus the independent execution counters of the real agents.
 """

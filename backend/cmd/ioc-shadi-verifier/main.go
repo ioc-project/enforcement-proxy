@@ -7,10 +7,17 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/logging"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/shadiverifier"
 )
 
 func main() {
+	logger, err := logging.FromEnv(os.Stderr, os.Getenv)
+	if err != nil {
+		slog.Error("logging configuration", "error", err)
+		os.Exit(1)
+	}
+	slog.SetDefault(logger)
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
 	if err := shadiverifier.Run(ctx, os.Getenv); err != nil {

@@ -68,7 +68,7 @@ export DEMO_SHADI_VERIFIER_IMAGE="$SHADI_VERIFIER_IMAGE" DEMO_SHADI_HOST_IMAGE="
 # These upstream images remain published in both modes. Shell > demo .env > CF .env > default.
 noa_mas_image="$(setting DEMO_MAS_IMAGE)"
 noa_mas_image="${noa_mas_image:-ghcr.io/cisco-eti/oxp/container-images/noa-trip-planner-a2a:latest}"
-noa_ce_tag="$(setting CF_POLICY_CE_TAG)"; noa_ce_tag="${noa_ce_tag:-latest}"
+noa_ce_tag="$(setting CF_DEMO_CE_TAG)"; noa_ce_tag="${noa_ce_tag:-latest}"
 # CFN_NAME narrows which online CFN the workspace is bound to; the CF .env sets the name the CFN registers with.
 cfn_name="${CFN_NAME:-$(dotenv_value CFN_NAME)}"
 
@@ -88,12 +88,12 @@ compose() {
   # DOCKER_DEFAULT_PLATFORM comes from the CF .env and selects the platform of the CF images
   # (their Compose reads it). Every demo service sets platform: ${DEMO_PLATFORM} explicitly,
   # so the CF value never reaches a demo image.
-  local compose_environment=(COMPOSE_PROFILES=policy-ce)
+  local compose_environment=(COMPOSE_PROFILES=demo-ce)
   # Compose rejects a build whose DOCKER_DEFAULT_PLATFORM is outside the service's platform, so
   # builds run for the demo platform; the CF value is only needed by the other commands.
   if [ "${1:-}" = build ]; then compose_environment+=("DOCKER_DEFAULT_PLATFORM=$demo_platform"); fi
-  NOA_DEMO_ROOT="$demo_root" DEMO_MAS_IMAGE="$noa_mas_image" CF_POLICY_CE_TAG="$noa_ce_tag" POLICY_CE_NAME=noa-demo-ce \
-    POLICY_CE_CONFIG_FILE="${DEMO_POLICY_CONFIG:-$config_root/policy.json}" \
+  NOA_DEMO_ROOT="$demo_root" DEMO_MAS_IMAGE="$noa_mas_image" CF_DEMO_CE_TAG="$noa_ce_tag" DEMO_CE_NAME=noa-demo-ce \
+    DEMO_CE_CONFIG_FILE="${DEMO_CONTENT_CONFIG:-$config_root/config.json}" \
     DEMO_STATE_VOLUME="$state_volume" DEMO_ADAPTER="$selected" DEMO_SCENARIO="$demo" DEMO_CONTAINER_PREFIX="$container_prefix" DEMO_PROXY_ROOT="$repo_root" DEMO_ROOT="$demo_root" DEMO_PLATFORM="$demo_platform" \
     env "${compose_environment[@]}" docker compose -p "$cf_project" --env-file "$cfn_deployment_root/.env" --env-file "$demo_env_file" --project-directory "$project_root" \
       "${files[@]}" "$@"
@@ -213,7 +213,7 @@ up_cf_platform_services() {
 # bootstrap (or the chosen one with bootstrap=no, and clears a stale one on up); a throwaway container is the only
 # thing that writes it. Creating the CE container, not starting it, makes Compose create the volume.
 mas_state() {
-  compose up --no-start --no-build --no-deps --no-recreate ioc-scale-cf-policy-ce >/dev/null
+  compose up --no-start --no-build --no-deps --no-recreate ioc-scale-cf-demo-ce >/dev/null
   case "$1" in
     clear) docker run --rm -v "$state_volume:/demo-state" --entrypoint sh postgres:17-alpine -c 'rm -f /demo-state/mas-id' ;;
     *) docker run --rm -v "$state_volume:/demo-state" -e "MAS_ID=$1" --entrypoint sh postgres:17-alpine -c 'printf "%s\n" "$MAS_ID" > /demo-state/mas-id' ;;
@@ -276,13 +276,13 @@ up_noa() {
   if [ "$demo_bootstrap" = no ]; then
     # The MAS and the CE come later, from the CFN UI: stop whatever an earlier run left behind.
     stop_noa_path "$adapter"
-    compose rm --stop --force ioc-scale-cf-policy-ce
+    compose rm --stop --force ioc-scale-cf-demo-ce
     mas_state clear
     # Nothing in the platform depends on the CFN, and the CFN UI needs it online to show it.
     compose up -d --no-build --wait --wait-timeout "${DEMO_WAIT_TIMEOUT:-180}" ioc-scale-cfn-svc oxp-api otel-collector
   else
     # Register the MAS before specialists start governed MCP discovery.
-    compose up -d --no-build --wait --wait-timeout "${DEMO_WAIT_TIMEOUT:-180}" ioc-scale-cf-policy-ce oxp-api otel-collector noa-mcp
+    compose up -d --no-build --wait --wait-timeout "${DEMO_WAIT_TIMEOUT:-180}" ioc-scale-cf-demo-ce oxp-api otel-collector noa-mcp
   fi
   # CF's OXP session columns: a one-shot job that waits for the collector's table.
   compose run --rm -T oxp-clickhouse-init
@@ -439,7 +439,7 @@ for name in sorted(selected):
     ;;
   register-ce)
     # bootstrap=no: start the CE now, so it registers itself in the CFN while the audience watches.
-    compose up -d --no-build --wait --wait-timeout "${DEMO_WAIT_TIMEOUT:-180}" ioc-scale-cf-policy-ce
+    compose up -d --no-build --wait --wait-timeout "${DEMO_WAIT_TIMEOUT:-180}" ioc-scale-cf-demo-ce
     echo "CE registered. Associate it with the MAS in the CFN UI, then run action=attach."
     ;;
   attach)
@@ -447,7 +447,7 @@ for name in sorted(selected):
     resolve_mas_id
     stop_noa_path "$adapter"
     mas_state "$resolved_mas_id"
-    compose up -d --no-build --wait --wait-timeout "${DEMO_WAIT_TIMEOUT:-180}" ioc-scale-cf-policy-ce
+    compose up -d --no-build --wait --wait-timeout "${DEMO_WAIT_TIMEOUT:-180}" ioc-scale-cf-demo-ce
     reload_cfn
     compose up -d --no-build --wait --wait-timeout "${DEMO_WAIT_TIMEOUT:-180}" noa-mcp
     up_noa_workload

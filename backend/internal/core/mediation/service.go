@@ -100,7 +100,7 @@ func (s Service) Mediate(ctx context.Context, in Input) (Decision, error) {
 
 // Authorize selects a disposition without asserting that a remote adapter
 // applied it. Both hosted sender gates and the Envoy lifecycle share this path.
-func (s Service) Authorize(ctx context.Context, in Input) (Decision, error) {
+func (s Service) Authorize(ctx context.Context, in Input) (decision Decision, resultErr error) {
 	if s.CF == nil {
 		return Decision{}, errors.New("mediation: CF client is required")
 	}
@@ -108,12 +108,20 @@ func (s Service) Authorize(ctx context.Context, in Input) (Decision, error) {
 		return Decision{}, errors.New("mediation: audit store is required")
 	}
 	record := s.newRecord(in)
+	logger := slog.Default().With("audit_record_id", record.ID, "protocol", in.Metadata.Protocol, "trace_id", in.TraceID, "span_id", in.SpanID, "mas_id", in.Metadata.MASID, "source_agent_id", in.Metadata.SourceAgentID, "destination_agent_id", in.Metadata.DestinationAgentID)
+	started := time.Now()
+	logger.InfoContext(ctx, "Enforcement authorization started", "stage", "enforcement.start", "failure_posture", s.failurePosture())
+	defer func() {
+		level := slog.LevelInfo
+		if resultErr != nil || decision.Record.DegradationReason != "" {
+			level = slog.LevelWarn
+		}
+		logger.Log(ctx, level, "Enforcement authorization completed", "stage", "enforcement.authorized", "duration_ms", time.Since(started).Milliseconds(), "permitted", decision.Allow, "returned_disposition", decision.Record.ReturnedDisposition, "degradation_reason", decision.Record.DegradationReason, "failure_posture", s.failurePosture(), "error_code", status.Code(resultErr).String())
+	}()
 	if err := validateActivity(in); err != nil {
 		return rejectRecord(record, err)
 	}
-	slog.Info("flow", "component", "enforcement", "event", "submitted", "protocol", in.Metadata.Protocol, "trace_id", in.TraceID, "span_id", in.SpanID)
 	action, err := s.CF.GetDisposition(ctx, cf.Request{MASID: in.Metadata.MASID, SourceAgentID: in.Metadata.SourceAgentID, DestinationAgentID: in.Metadata.DestinationAgentID, TraceID: in.TraceID, SpanID: in.SpanID, Extra: record.Extra})
-	slog.Info("flow", "component", "enforcement", "event", "decision", "protocol", in.Metadata.Protocol, "trace_id", in.TraceID, "span_id", in.SpanID, "action", action, "error_code", status.Code(err).String())
 	if err != nil {
 		if errors.Is(err, cf.ErrInvalidExtra) || errors.Is(err, cf.ErrUnregisteredExtraKey) {
 			return rejectRecord(record, err)

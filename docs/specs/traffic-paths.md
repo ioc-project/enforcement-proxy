@@ -53,7 +53,7 @@ The [NOA demo](../../demos/docker-compose/noa/README.md) has its own
 `ADAPTER=shadi|envoy` selector, defaulting to Envoy. Unlike the standalone runtime,
 its launcher replaces the previous NOA workload path on `up`, retaining
 the shared CF/OXP/mediation-core/database/Explorer and stored audit history. SHADi
-uses sandboxed SLIM hosts; Envoy uses ordinary HTTP A2A agents and authenticated
+uses trusted SLIM hosts; Envoy uses ordinary HTTP A2A agents and authenticated
 routes. These are alternative paths, not filters stacked on the same request.
 
 ## How the proxy gets in-path
@@ -78,7 +78,8 @@ into CF ingestion; propagation is not export and does not provide CF the held me
 TLS interception, CONNECT and other opaque transports remain out of scope. SLIM is handled as an
 endpoint rather than network ciphertext interception. The trusted sender host authorizes
 A2A before transport; there is no external receiver gate or governed agent-to-LLM HTTPS.
-The [native MCP/SLIM relay](mcp-mediation.md) is retired. MCP/LLM remain direct in
-the SHADi demos; NOA Envoy mediates their configured HTTP requests. L9 group traffic remains deferred.
+The [native MCP/SLIM relay](mcp-mediation.md) is retired. NOA SHADi separately authorizes
+experimental native MCP `tools/call`; initialization/discovery and LLM remain ungoverned.
+NOA Envoy mediates configured MCP/LLM HTTP requests. L9 group traffic remains deferred.
 Cilium is an unproven mediation target; eBPF is not an implemented mediation adapter.
 Containment can restrict where bypassed traffic goes but does not create mediation coverage.

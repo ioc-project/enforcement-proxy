@@ -8,11 +8,13 @@ import (
 	"fmt"
 	cfpb "github.com/cisco-eti/ioc-scale-cfn-svc/pkg/api/enforcement/v1"
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/logging"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
+	"log/slog"
 	"sync"
 	"time"
 )
@@ -214,10 +216,17 @@ func (c *client) GetDisposition(ctx context.Context, r Request) (req.Action, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
-	response, err := c.rpc.GetDisposition(ctx, &cfpb.GetDispositionRequest{Extra: extra, Payload: &cfpb.GetDispositionPayload{MasId: r.MASID, SourceAgentId: r.SourceAgentID, DestinationAgentId: r.DestinationAgentID, TraceId: r.TraceID, SpanId: r.SpanID}})
+	request := &cfpb.GetDispositionRequest{Extra: extra, Payload: &cfpb.GetDispositionPayload{MasId: r.MASID, SourceAgentId: r.SourceAgentID, DestinationAgentId: r.DestinationAgentID, TraceId: r.TraceID, SpanId: r.SpanID}}
+	logger := slog.Default().With("trace_id", r.TraceID, "span_id", r.SpanID, "mas_id", r.MASID, "source_agent_id", r.SourceAgentID, "destination_agent_id", r.DestinationAgentID)
+	started := time.Now()
+	deadline, _ := ctx.Deadline()
+	logger.InfoContext(ctx, "CFN disposition request", "stage", "cfn.request", "rpc", "GetDisposition", "deadline", deadline, "request", logging.Protobuf(request))
+	response, err := c.rpc.GetDisposition(ctx, request)
 	if err != nil {
+		logger.WarnContext(ctx, "CFN disposition RPC failed", "stage", "cfn.failed", "duration_ms", time.Since(started).Milliseconds(), "error_code", status.Code(err).String())
 		return req.ActionUnspecified, fmt.Errorf("cf enforcement: get disposition: %w", err)
 	}
+	logger.InfoContext(ctx, "CFN disposition received", "stage", "cfn.response", "duration_ms", time.Since(started).Milliseconds(), "response", logging.Protobuf(response))
 	switch response.GetAction() {
 	case cfpb.GetDispositionResponse_ACTION_ALLOW:
 		return req.ActionAllow, nil

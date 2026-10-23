@@ -10,7 +10,9 @@ supersedes the middle relay design for this flavor; Envoy is unchanged.
 Configured point-to-point A2A sends are held before transport until the shared
 Go enforcement core returns explicit CF allow. The sender host sends directly
 to the destination host over SLIM. There is no middle enforcement endpoint.
-LLM HTTPS, MCP operations and group channels are outside this coverage.
+LLM HTTPS, MCP operations and group channels are outside this A2A coverage.
+The [experimental native MCP sender](shadi-verifier.md#experimental-native-mcp-sender)
+separately authorizes `tools/call` through the same Go verifier.
 
 ## Naming and registration
 

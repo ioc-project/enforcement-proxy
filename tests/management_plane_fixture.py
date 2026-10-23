@@ -7,7 +7,7 @@ import json
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-CE_ADDRESS = "ioc-scale-cf-policy-ce:18001"
+CE_ADDRESS = "ioc-scale-cf-demo-ce:18001"
 
 
 class ManagementPlane:
@@ -35,7 +35,7 @@ class ManagementPlane:
                 elif self.path == "/api/cognition-fabric-nodes":
                     self.reply({"nodes": nodes})
                 elif self.path == "/api/cognition-engines":
-                    self.reply({"cognition_engines": [{"id": "ce", "ce_type": "CASA", "base_url": CE_ADDRESS}]})
+                    self.reply({"cognition_engines": [{"id": "ce", "ce_type": "CASA", "enforcing_url": CE_ADDRESS}]})
                 elif self.path == "/api/workspaces/ws/multi-agentic-systems":
                     self.reply({"systems": systems})
                 else:

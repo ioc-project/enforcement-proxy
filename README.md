@@ -15,7 +15,8 @@ The Enforcement node of the IoC Cognition Fabric: hold an in-scope interaction, 
 - React explorer over the mediation core BFF, including persisted-record metrics, audit table/detail and 404.
 - Rust Proxy-Wasm traceparent extension, local Envoy composition, Go/container/Wasm CI.
 - Upstream SHADi sender hosts: synchronous mTLS authorization, direct A2A/SLIM,
-  linked reply observations. No external receiver gate or governed MCP/LLM leg.
+  linked reply observations. Experimental native MCP sender hosts separately authorize `tools/call`;
+  no external receiver gate or governed LLM leg.
 
 The local Compose runtime selects either the SHADi authorization API or Envoy with its Go/Wasm installers
 and HTTP test upstream; PostgreSQL, the mediation-core and the explorer UI are shared. CF remains external. Start with the [runtime guide](deployments/README.md).
@@ -28,7 +29,8 @@ See the [sender contract](docs/specs/shadi-verifier.md).
 The old Go relay was removed after [real CF/OXP demo qualification](demos/docker-compose/noa/README.md).
 The [NOA demo](demos/docker-compose/noa/README.md) builds one upstream
 `noa-trip-planner-a2a` MAS. Its UI calls the MAS directly; Envoy mediates 16
-outbound A2A/MCP/LLM routes. Evaluation by content remains pending.
+outbound A2A/MCP/LLM routes. Demo CE evaluates configured content rules using SDK events
+and eligible OXP context; production semantic CE qualification remains pending.
 Trusted sender hosts run separately from the generic authorization API profile.
 Supervisor, operator/injection, Cilium and SDK remain targets. No proxy emits content
 or traces to CF ingestion. HTTP route mediation does not imply L9 classification, opaque HTTPS
@@ -39,8 +41,9 @@ visibility or non-bypassability.
 One Go core, transport adapters, CF-owned decisions, mediation-core-owned evidence. AgentBridge is the
 lead flavor; Kubernetes/Envoy remains the primary production target. Modify/inject and full tracing
 are deferred. Accepted ADR 0035 limits December 15, 2026 to AgentBridge and Kubernetes/Envoy
-through explicit manifests; supervisor and automatic injection are deferred. The CF content-input
-contract remains proposed in ADR 0033; see the [ADR index](docs/decisions/README.md).
+through explicit manifests; supervisor and automatic injection are deferred. The published CF
+request remains reference-only under [ADR 0036](docs/decisions/0036-cfn-enforcement-contract-v1.md);
+see the [ADR index](docs/decisions/README.md).
 ADR 0041 changes only AgentBridge to sender authorization and removes native-MCP
 coverage from that flavor. Envoy's release and qualification requirements remain intact.
 
@@ -75,6 +78,7 @@ PostgreSQL tests are opt-in. The [scripts guide](scripts/README.md) describes th
 - [Architecture](docs/architecture.md): current components, boundaries and evidence baseline.
 - [Charter](docs/charter.md): goals, commitments and KPI definitions.
 - [Specifications](docs/specs/README.md): current behavior and explicit implementation gaps.
+- [Proxy workflows](docs/specs/proxy-workflows.md): Mermaid sequences and a log-guided walkthrough of Envoy and SHADi.
 - [Demo scenario](docs/demos/scenario_oct_20.md): integration versus semantic claims.
 - [Status](docs/status.md), [actions](docs/actions.md), [roadmap](docs/roadmap.md): generated Beads views.
 - [Documentation ownership](docs/README.md), [agent instructions](AGENTS.md), [TOME steering](.tome/wiki.md).

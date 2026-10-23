@@ -135,6 +135,9 @@ services:
       - warn
     environment:
       CF_ENFORCEMENT_ADDRESS: ${CF_ENFORCEMENT_ADDRESS:-ioc-scale-cfn-svc:9003}
+      LOG_FORMAT: ${LOG_FORMAT:-console}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      NO_COLOR: ${NO_COLOR:-}
       CF_ENFORCEMENT_TIMEOUT: ${CF_ENFORCEMENT_TIMEOUT:-2s}
       # Paired local CF and controller listeners use explicit plaintext transport.
       CF_ENFORCEMENT_ALLOW_PLAINTEXT: "true"

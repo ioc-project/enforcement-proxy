@@ -5,13 +5,14 @@
 | Specification                                   | Owns                                                                                             |
 | ----------------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | [Traffic paths](traffic-paths.md)               | Supported visibility, routing and protocol boundaries                                            |
+| [Proxy workflows](proxy-workflows.md)           | Mermaid sequences, activity selection, decision application and log narration for Envoy and SHADi |
 | [Enforcement contract](enforcement-contract.md) | Published CF request/response, metadata registry and proposed extensions                         |
 | [Enforcement rules](enforcement-rules.md)       | Apply, failure posture and transport lifecycle                                                   |
 | [Request log](request-log.md)                   | Audit fields, capture/privacy, availability and loss semantics                                   |
 | [Audit persistence and settings](audit-persistence-settings.md) | Destination modes, backend boot/runtime settings API and pending CFN delivery |
 | [SHADi sender verifier](shadi-verifier.md)      | Default sender-only adapter, mTLS identity binding, activity/send correlation and linked replies |
 | [SLIM mediation](slim-mediation.md)             | Current sender scope, identity, correlation and retired relay history                            |
-| [MCP mediation](mcp-mediation.md)               | Retired native relay profile; no current sender MCP enforcement                                  |
+| [MCP mediation](mcp-mediation.md)               | Experimental tools-only sender, Envoy HTTP coverage and retired relay history                                  |
 | [Tracing contract](tracing-contract.md)         | Deferred trace-export architecture; no current emitter                                           |
 
 ## The two contracts

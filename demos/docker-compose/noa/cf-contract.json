@@ -3,7 +3,7 @@
   "project": "ioc-scale-cf-deployment",
   "services": [
     "analysis", "clickhouse-server", "decision-block", "embedding", "grouping", "hierarchical-grouping",
-    "ioc-scale-cf-demo-ce", "ioc-scale-cf-mgmt-plane-ui", "ioc-scale-cf-mgmt-svc", "ioc-scale-cf-policy-ce",
+    "ioc-scale-cf-demo-ce", "ioc-scale-cf-mgmt-plane-ui", "ioc-scale-cf-mgmt-svc",
     "ioc-scale-cfn-svc", "ioc-scale-db", "mce", "norm", "otel-collector", "oxp-api", "oxp-clickhouse-init",
     "oxp-rabbitmq-init", "stateful-eval"
   ],
@@ -19,7 +19,7 @@
     "ioc-scale-cf-mgmt-svc": 9000
   },
   "profiles": {
-    "ioc-scale-cf-policy-ce": ["policy-ce"]
+    "ioc-scale-cf-demo-ce": ["demo-ce"]
   },
   "environment": {
     "oxp-api": {

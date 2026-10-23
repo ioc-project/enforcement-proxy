@@ -9,11 +9,6 @@
 # the launcher binds the workspace and creates the MAS on the host (demos/docker-compose/noa/bootstrap/bootstrap.py).
 # ---------------------------------------------------------------------------
 services:
-  # Upstream demo CE - overlay: off, policy-ce below replaces it
-  ioc-scale-cf-demo-ce:
-    profiles:
-      - legacy-ce
-
   # Event exporter - OXP custom exporter (cisco-eti/ioc-scaling-oxp, event-exporter).
   # The published image (latest); DEMO_EVENT_EXPORTER_IMAGE overrides it. The image is amd64 only.
   # Port Mapping: none published (OTLP gRPC 4417 on the demo network)
@@ -49,12 +44,14 @@ services:
       event-exporter:
         condition: service_started
 
-  # Demo CE - overlay on the CF service ioc-scale-cf-policy-ce (policy-ce, cisco-eti/ioc-scale-cf-demo-ce). The CF
-  # compose defines the image, ports, health check and the registration with CFN; demo.sh selects its profile
-  # (policy-ce), its tag (CF_POLICY_CE_TAG), its name and its policy file (POLICY_CE_CONFIG_FILE). Here only what is
+  # Demo CE - overlay on the CF service ioc-scale-cf-demo-ce (demo-ce, cisco-eti/ioc-scale-cf-demo-ce). The CF
+  # Compose defines the image, ports, health check and registration with CFN. This overlay adds the profile
+  # demo.sh selects; the launcher supplies CF_DEMO_CE_TAG, DEMO_CE_NAME and DEMO_CE_CONFIG_FILE. Here only what is
   # specific to this demo: the MAS ID that the launcher writes to the state volume and the service whose events it
   # accepts.
-  ioc-scale-cf-policy-ce:
+  ioc-scale-cf-demo-ce:
+    # Keep manual onboarding (bootstrap=no) from starting the CE before register-ce.
+    profiles: ["demo-ce"]
     environment:
       CE_CONTEXT_WAIT: ${CE_CONTEXT_WAIT:-1s}
       CE_MAS_FILE: /demo-state/mas-id

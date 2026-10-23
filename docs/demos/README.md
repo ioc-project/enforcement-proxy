@@ -31,7 +31,8 @@ the deliverable rather than presenter discretion, and a scenario without them is
 
 The default governed A2A paths use direct trusted SHADi hosts and sender authorization;
 The NOA Envoy profile uses authenticated HTTP routes. Both share the journal/BFF.
-The native MCP relay is retired. SHADi demo MCP/LLM legs remain ungoverned;
-the NOA Envoy profile covers their configured HTTP routes.
+The native MCP relay is retired. The NOA SHADi profile separately authorizes experimental
+native MCP `tools/call` through its fork-backed sender host; LLM stays direct.
+The NOA Envoy profile covers configured MCP/LLM HTTP routes.
 See the [2026-10-08 live CF/OXP evidence](../../demos/docker-compose/noa/README.md), which is
 separate from unit tests and does not establish production semantic CE qualification.

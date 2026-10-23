@@ -28,6 +28,14 @@ trusted application hosts or application containers. Its private mTLS verifier a
 already-integrated hosts; installing the chart alone does not govern arbitrary application traffic.
 Host-side instrumentation publishes activity to OXP outside this chart.
 
+## Proxy logs
+
+Both adapters support `proxy.logging.format=console|json` (default `console`),
+`proxy.logging.level` (default `info`) and `proxy.logging.noColor` (default `false`).
+For structured collection, set `proxy.logging.format=json` in your values file.
+These settings configure Go proxy logs independently of Envoy's native log level.
+See [operational events](../../../docs/specs/request-log.md#operational-console-logs)
+and the [workflow diagrams](../../../docs/specs/proxy-workflows.md).
 ## SHADi mode
 
 Configure the shared `proxy.cfAddress`, capture settings and `journal.*` inputs as for Envoy.

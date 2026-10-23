@@ -2,7 +2,7 @@
 
 - [Docker Compose](docker-compose/README.md): the current runnable demo profiles.
 - [Kubernetes](k8s/README.md): reserved for future Kubernetes demos; not implemented yet.
-- [NOA MAS](docker-compose/noa/README.md): bootstrap script, Envoy setup, SHADi credential generator and verification helpers (the CE is the published `policy-ce`).
+- [NOA MAS](docker-compose/noa/README.md): bootstrap script, Envoy setup, SHADi credential generator and verification helpers (the CE is the published `demo-ce`).
 
 Adapter and transport choices remain within each demo profile rather than defining the
 top-level directory layout.

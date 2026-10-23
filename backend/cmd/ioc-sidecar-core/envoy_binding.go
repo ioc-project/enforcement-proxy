@@ -15,6 +15,7 @@ import (
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/auditjournal"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/mediation"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/envoy"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/logging"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/runtimeconfig"
 	cf "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/cfenforcement"
 )
@@ -45,6 +46,11 @@ func (c *parsedConfig) Destroy() {
 type configParser struct{}
 
 func (configParser) Parse(any *anypb.Any, callbacks envoyapi.ConfigCallbackHandler) (_ interface{}, err error) {
+	logger, err := logging.FromEnv(os.Stderr, os.Getenv)
+	if err != nil {
+		return nil, err
+	}
+	slog.SetDefault(logger)
 	plugin, err := pluginconfig.Parse(any)
 	if err != nil {
 		return nil, err
