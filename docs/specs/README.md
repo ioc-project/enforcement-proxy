@@ -12,7 +12,7 @@
 | [Audit persistence and settings](audit-persistence-settings.md) | Destination modes, backend boot/runtime settings API and pending CFN delivery |
 | [SHADi sender verifier](shadi-verifier.md)      | Default sender-only adapter, mTLS identity binding, activity/send correlation and linked replies |
 | [SLIM mediation](slim-mediation.md)             | Current sender scope, identity, correlation and retired relay history                            |
-| [MCP mediation](mcp-mediation.md)               | Retired native relay profile; no current sender MCP enforcement                                  |
+| [MCP mediation](mcp-mediation.md)               | Experimental tools-only sender, Envoy HTTP coverage and retired relay history                                  |
 | [Tracing contract](tracing-contract.md)         | Deferred trace-export architecture; no current emitter                                           |
 
 ## The two contracts

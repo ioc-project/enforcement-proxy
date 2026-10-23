@@ -77,6 +77,15 @@ PR updates cancel superseded runs. Main publications are not cancelled by this
 policy. Authentication uses the existing Vault/GitHub App configuration through
 the shared `.github/actions/cfn-token` action; no new external secret is required.
 
+## Proxy logs
+
+For runtime Compose, set `LOG_FORMAT=console|json`, `LOG_LEVEL` and `NO_COLOR` in
+`integration.env` or the shell. The defaults are `console`, `info` and colors enabled;
+a nonempty `NO_COLOR` disables console colors. For Helm use `proxy.logging.format`,
+`proxy.logging.level` and `proxy.logging.noColor`. These settings configure the Go
+Envoy filter and SHADi verifier independently of Envoy's native log level.
+See [operational events](../docs/specs/request-log.md#operational-console-logs)
+and the [workflow diagrams](../docs/specs/proxy-workflows.md) to follow a decision.
 ## Explicit Kubernetes / Envoy
 
 The [Helm chart](helm/ioc-enforcement-proxy/README.md) packages explicit Envoy deployments,

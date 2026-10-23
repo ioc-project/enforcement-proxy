@@ -12,9 +12,10 @@ certificates, local `dev` builds or explicitly selected published images. Never 
   address on the node and passes it as `proxy.cfAddress` before your `KUBERNETES_VALUES`. Set
   `KUBERNETES_CF_ADDRESS=host:port` to choose it yourself.
 - For an allow, CF needs a registered MAS and a CE that knows it, and the route in `sidecar-spec.yaml`
-  must use that MAS and agents. The policy CE reads each trace's findings from OXP, so `oxp-api` must be
-  up (`docker compose up -d oxp-api` in that repository); without it CF answers `Unavailable` and the proxy
-  fails closed with `cf_error`. An unknown MAS is denied.
+  must use that MAS and agents. Demo CE evaluates identity rules and the evidence selected by each
+  content rule. Content evaluation needs the corresponding SDK events and eligible OXP context;
+  missing context can produce a CE denial. A CF `Unavailable` response fails closed with
+  `trigger=cf_unreachable`. An unknown MAS is denied.
 - A running Minikube profile, Docker, Helm, Python 3 and `openssl`. Local Go builds also need
   `GITHUB_TOKEN` for the private CF module; `images=pull` needs registry access through Docker instead.
 
@@ -79,7 +80,9 @@ directory and namespace for a separate test CA instead of replacing an existing 
 
 ## Checking an allow
 
-With the CF stack, a policy CE and `oxp-api` up, point the route at your MAS and call it through Envoy:
+With CF and Demo CE up, configure an identity allow rule for your MAS/source/destination,
+or supply the evidence required by its content rules. Point the route at those identities
+and call it through Envoy:
 
 ```sh
 make minikube-forward &                      # Envoy on 127.0.0.1:9010, BFF on 9005
@@ -87,8 +90,8 @@ curl -i -X POST http://127.0.0.1:9010/tools -d '{"q":"x"}'
 curl -s http://127.0.0.1:9005/v1/audit-records   # appliedOutcome ALLOWED, upstreamInvocation COMPLETED
 ```
 
-An allow reaches the application container (nginx answers 404 for `/tools`, which proves the upstream
-was called). With CF down the same request returns 403 `blocked: enforcement unavailable` and the audit
+An allow reaches the application container, which answers HTTP 200 with the received
+`traceparent` and a newline. With CF down the same request returns 403 `blocked: enforcement unavailable` and the audit
 record shows `posture=fail_closed`.
 
 ## What this does not verify

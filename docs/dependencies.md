@@ -19,7 +19,7 @@ flowchart LR
     SLIM[AGNTCY SLIM: transport and bindings] --> EP
     L9[L9: semantic schemas] --> EP
     EP --> CE[Enforcing-tier consumers]
-    SHADI[SHADI: optional containment] -.-> EP
+    SHADI[SHADi: trusted sender hosts] -.-> EP
     LAB[MAS-Lab: KPI validation venue] -.-> EP
 ```
 
@@ -33,24 +33,24 @@ transport dependency. The proxy owns a separate internal audit API. No direct OX
 | P1 | L9 schemas → proxy | Jean | Semantic classification and evolving message schema; generic HTTP mediation does not settle this |
 | P2 | CF tracing → proxy | Jean/Rafael | Deferred with no date; draft on separate branch; merge-or-hold communication remains `-rn7` |
 | P3 | CF enforcement → proxy | Jean/Rafael | Published and consumed. Deadline agreement remains; metadata registry is already accepted |
-| P4 | Proxy → CASA enforcement | Jean | Production CE integration is a December target; Fake CE proves plumbing only |
+| P4 | Proxy → production CE enforcement | Jean | Production CE integration is a December target; Demo CE exercises configured identity/content rules without production semantic qualification |
 | P5 | Proxy → Detective Investigations enforcement | Jean | Target consumer; no new integration proof recorded |
 | P6 | Security Detections ↔ proxy | Rafael | Analytics relationship; not gated on mediation |
 | P7 | MAS-Lab ↔ proxy | Jean | KPI venue under ADR 0040; engagement and hosting capacity reported by the owner on 2026-10-08, no run there yet; Mycelium has no December role |
 | P8 | Proxy → Area → IoC | Jean | Organizational alignment, ADR 0005 |
-| P9 | AGNTCY SLIM → AgentBridge | Corentin (Jean: architecture sponsor) | Go runtime, image build and Compose profile are in main; live CF/SLIM, MLS and steering/ACL validation remain |
-| P10 | SHADI → optional containment | Corentin (Jean: architecture sponsor) | Optional for relay; the SRE demo starts a separately labelled containment runner; no added enforcement coverage |
-| P11 | AGNTCY agentbridge seam → hosted mode | Corentin (Jean: architecture sponsor) | Deferred feature request; no supported integration proven by the Go relay |
+| P9 | AGNTCY SLIM → AgentBridge | Corentin (Jean: architecture sponsor) | Rust SHADi hosts and the shared Go verifier run direct SLIM sender authorization; bounded real CF/OXP demo evidence exists; production MLS and steering/ACL validation remain |
+| P10 | SHADI → optional containment | Corentin (Jean: architecture sponsor) | Upstream SHADi supplies the A2A sender verifier hook; optional worker containment adds no mediation coverage |
+| P11 | AGNTCY agentbridge seam → hosted mode | Corentin (Jean: architecture sponsor) | Deferred feature request; the historical Go relay did not prove a supported hosted seam |
 
 Corentin owns technical follow-through with the AGNTCY SLIM/SHADI core team across P9–P11.
 Jean retains architecture/security review and escalation; Rafael owns API and audit interfaces.
 See [team collaboration boundaries](team-assignments.md#agentbridge-collaboration-with-the-core-team).
 This assigns responsibility without asserting upstream contact or support has been confirmed.
 
-P9 does not require unspecified new AGNTCY code merely to begin a point-to-point relay; the
-September source investigation and compile spike support starting it. They do not establish
-current ACL capability, transparent steering or a deployed security guarantee. Record versioned
-proof before changing those claims. Existing engagement tasks do not prove contact has occurred.
+P9 uses upstream SHADi's existing sender verifier hook for point-to-point A2A authorization;
+see the [current sender contract](specs/shadi-verifier.md). The September relay investigation
+is historical evidence. Neither establishes production ACL capability, transparent steering
+or universal non-bypassability. Existing engagement tasks do not prove contact has occurred.
 
 ## Experimental Native MCP Dependency
 

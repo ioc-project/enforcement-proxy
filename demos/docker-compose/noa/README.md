@@ -123,6 +123,13 @@ and set `AI_GATEWAY_BASE_URL`, `AI_GATEWAY_API_KEY` and `NOA_LLM_MODEL`.
 The launcher loads the CF `.env` first and the NOA `.env` second. `DEMO_PLATFORM` selects the platform of demo images;
 CF images keep the platform from the CF stack.
 
+Set `LOG_FORMAT=console|json` (default `console`), `LOG_LEVEL` (default `info`) and
+nonempty `NO_COLOR` in the shell or Compose `.env` to configure Go proxy logs.
+Demo CE uses the CF stack's separate `DEMO_CE_LOG_FORMAT` setting.
+Follow `make demo name=noa adapter=envoy action=logs` with the
+[proxy workflow diagrams](../../../docs/specs/proxy-workflows.md) and
+[operational event reference](../../../docs/specs/request-log.md#operational-console-logs).
+
 `images=local` is the default: the launcher builds the mediation core, Explorer UI and selected enforcement adapter
 locally at `dev`. These builds need `GITHUB_TOKEN` with access to the private CF Go module. Local enforcement images
 and demo helpers have `pull_policy: never`, so a missing image fails instead of downloading a similarly named image.
@@ -193,7 +200,10 @@ make demo name=noa images=pull action=images                     # inspect resol
 
 By default the launcher runs `demos/docker-compose/noa/bootstrap/bootstrap.py` on the host (Python standard library, against
 the management plane on `localhost:9000`, `DEMO_MGMT_URL` to change it): it binds the workspace to the CFN, creates
-the MAS with its agents, associates the CE and writes the MAS ID to the state volume. It needs no image. `CFN_NAME`
+the MAS with its agents, associates the CE and writes the MAS ID to the state volume. It needs no image.
+Bootstrap matches `config/bootstrap.json`'s `ce_address` against the management API's
+`enforcing_url` field for the configured CE type. If registration remains pending, check that
+address and the CE's registration before retrying. `CFN_NAME`
 (from the shell, the demo `.env` or the CF `.env`) narrows which online CFN is chosen. For a live walkthrough where the MAS is onboarded in the CFN UI
 (http://localhost:9001) instead, run in four steps (a fresh set of volumes gives the cleanest
 audience view; an earlier run leaves its MAS and CE records in the management plane):
@@ -275,8 +285,9 @@ The exporter normalizes them into realtime client events and POSTs those that ma
 Delivery is best effort and not durable. Envoy and the UI publish nothing to OXP.
 
 With Envoy the stream includes native A2A, LLM, MCP, tool and topology events. With
-SHADi the A2A traffic goes through the hosts and not the SDK, so there are no A2A message
-events.
+SHADi the custom messenger publishes source-side `a2a.message.sent` and pre-call tool events
+before authorization. The hosts carry the A2A transport; a native `a2a.message.received`
+event is not required by the SHADi verification driver.
 
 On startup the launcher applies [otel-logs-compat.sql](config/telemetry/otel-logs-compat.sql) after
 the collector and ClickHouse are up. It derives `otel_logs.EventName` from
@@ -286,21 +297,68 @@ including its `noa-trip-planner-mas_` prefix, for topology queries.
 
 ## What `verify` proves
 
-`action=verify` writes its evidence to `integration-results/noa/<run>/evidence.json`.
+`action=verify` runs the drivers below and writes their evidence under
+`integration-results/noa/<run>/evidence.json`. These descriptions state the current
+assertions; a successful run requires checking each driver's result and any reported skips.
+The dated results below describe the versions exercised at the time.
 
-- **`envoy`:** the UI, moderator, three specialists and MCP/LLM run against real
-  destinations, and their native Observe spans and events are in ClickHouse. Every
-  decision in that run is an `ALLOW` from an explicit rule (`NOA_APPROVED_DELEGATION`,
-  `NOA_APPROVED_TOOLS`, `NOA_APPROVED_MODEL`), and `enforcement.py` blocks a delegation with sensitive content and
-  checks the fail-closed paths. `sdk_events.py` also blocks MCP tool calls and model requests.
-- **`shadi`:** the same positive flow with four linked ingress/A2A pairs; four routes
-  are blocked with audit, OXP and ClickHouse correlated and the protected agents'
-  counters unchanged; and the flow fails closed with `ioc-scale-cfn-svc`, `ioc-scale-oxp-api`
-  or the SHADi verifier unavailable. The BLOCKs are armed per trace on the `trace-fixture`
-  CE, so they show that SHADi enforces what the CE returns. That fixture has since been removed from the CE.
+- **`envoy`:** [`verify.py`](verification/verify.py) checks the UI-to-moderator flow,
+  delegation to all three specialists, real MCP/LLM execution and native Observe telemetry
+  in ClickHouse. [`enforcement.py`](verification/enforcement.py) requests a sensitive
+  delegation, checks CF BLOCK and unchanged specialist execution evidence when the moderator
+  forwards it, then checks a neutral allowed control and specialist non-execution during
+  CFN/OXP outages. If the LLM refuses to delegate all sensitive wordings, the driver reports
+  that content case as skipped. [`sdk_events.py`](verification/sdk_events.py) separately
+  asserts five event-backed cases: neutral MCP ALLOW, credential-export and personal-data
+  MCP BLOCKs, neutral model-request ALLOW and credential-export model-request BLOCK.
+  It checks client results and audit dispositions/invocation states.
+- **`shadi`:** [`verify_shadi.py`](verification/verify_shadi.py) checks the positive UI,
+  three-specialist, MCP/LLM and telemetry flow, independent execution counters and linked
+  sender authorization/reply records for four ingress/A2A routes and three MCP routes.
+  [`enforcement.py`](verification/enforcement.py) invokes the application's existing observed
+  delegation tool directly with sensitive content, asserts a real configured CE BLOCK and
+  no schedule-agent execution, then checks a neutral allowed control. It stops CFN, OXP
+  and the verifier in turn, asserts no specialist execution, and restores each dependency.
+  [`mcp_shadi.py`](verification/mcp_shadi.py) asserts one allowed document read and two
+  content-based MCP denials, linked observations and destination logs showing only the
+  allowed tool call. Current drivers do not arm dispositions per trace. LLM execution
+  stays outside SHADi authorization.
 
-Both passed on clean stacks (containers, volumes, networks and generated credentials
-removed, launcher build enabled) on 2026-10-14. The [demo-ce README](https://github.com/cisco-eti/ioc-scale-cf-demo-ce/tree/main/demo-ce) describes the CE.
+### Local regression verification (2026-10-23)
+
+Both adapters started successfully against the existing CF/OXP stack and its current Demo CE.
+This run reused platform data and volumes. Envoy and the Go SHADi verifier were built locally
+from the proxy workflow change; the SHADi MAS wrapper used the published NOA base image.
+The unchanged Rust A2A/MCP hosts used published images pinned by digest, both labelled with
+source revision `68cc279`.
+
+| Adapter / check | Result |
+|---|---|
+| Envoy startup | UI, Explorer, audit API and all workload health checks ready |
+| Envoy `verify.py` | UI through all three specialists and MCP/LLM passed; 230 Observe spans |
+| Envoy `sdk_events.py` | All five cases passed: two ALLOWs and three content BLOCKs, with audit/client evidence |
+| SHADi startup | UI, verifier, A2A hosts, MCP hosts and workload health checks ready |
+| SHADi `verify_shadi.py` | Full positive flow passed; seven linked authorization/observation pairs and 70 Observe spans |
+| SHADi `mcp_shadi.py` | Neutral call allowed; two content denials; only the allowed tool reached the destination |
+| SHADi observed A2A delegation | Configured content BLOCK recorded; all specialist execution counters unchanged |
+
+Live proxy logs contained the expected CFN request/response and authorization stages. Envoy also
+logged header/context selection and the applied operation. UI, Explorer and audit HTTP probes
+returned 200 in both profiles. The host bootstrap now selects a CE using the management API's
+`enforcing_url`; its 13 regression tests and the full 251-test Python suite passed, with one
+Linux/root-only test skipped. No CFN/OXP outage injection or Minikube run was performed in this
+verification. Local evidence is under `integration-results/noa/`; the last active adapter was SHADi.
+
+### Historical clean-stack qualification (2026-10-14)
+
+Both adapters passed the then-current verification on clean stacks (containers, volumes,
+networks and generated credentials removed, launcher build enabled). That SHADi negative
+suite armed four route BLOCKs per trace through the former `trace-fixture` CE, correlated
+its audit/OXP/ClickHouse evidence and checked unchanged protected-agent counters, plus
+fail-closed CFN/OXP/verifier outages. The fixture has since been removed; this result
+qualifies the historical disposition-application path, not the current content-rule drivers.
+The [Demo CE README](https://github.com/cisco-eti/ioc-scale-cf-demo-ce/tree/main/demo-ce)
+describes the current CE.
 
 Limits: Demo-CE is the only CE in this demo; this is not production semantic evaluation.
 Audit delivery is best effort, and Envoy does not govern UI-to-MAS. Use synthetic

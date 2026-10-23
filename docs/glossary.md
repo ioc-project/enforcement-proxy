@@ -5,11 +5,11 @@ Project terminology. Current behavior is defined in the [architecture](architect
 
 ## A2A
 
-Agent-to-agent protocol. The AgentBridge profile mediates A2A over point-to-point SLIMRPC. MCP is a separate native JSON-RPC-over-SLIM profile; neither profile establishes L9 group support.
+Agent-to-agent protocol. The AgentBridge sender hosts authorize A2A before direct point-to-point SLIM sends. MCP is a separate native JSON-RPC-over-SLIM profile; neither profile establishes L9 group support.
 
 ## AI Agent Pod
 
-Kubernetes workload placement containing an agent and potentially an injected proxy. The AgentBridge relay can be deployed separately; not every flavor lives inside an agent pod.
+Kubernetes workload placement containing an agent and potentially an injected proxy. The trusted AgentBridge sender hosts can be deployed separately; not every flavor lives inside an agent pod.
 
 ## ADR
 
@@ -249,7 +249,7 @@ KPIs are measured (ADR 0040).
 
 ## MCP
 
-Model Context Protocol. The AgentBridge implements a bounded native JSON-RPC-over-SLIM tools profile; it does not use SLIMRPC. A2A evidence does not substitute for the separate MCP interoperability evidence, and resources, tasks and server-initiated flows remain unsupported.
+Model Context Protocol. The experimental native MCP sender authorizes `tools/call` through a pinned, unmerged `slim-mcp-rust` fork and the shared Go verifier. Initialization/discovery are ungoverned. See the [native host contract](../crates/ioc-slim-mcp-host/README.md); A2A evidence does not establish MCP compatibility or production qualification.
 
 ## Market Making / Market Serving
 
@@ -299,7 +299,7 @@ See Audit record and docs/specs/request-log.md. It describes mediated items only
 
 ## SHADI
 
-External tooling proposed for containment and hosted integration. The current A2A harness does not start its sandbox; no containment demo is claimed.
+Upstream Rust host tooling whose sender verifier hook gates the current A2A path. Hosts can also run sandboxed stdio workers; NOA does not qualify general filesystem/network containment. See the [sender boundary](specs/shadi-verifier.md#limits-and-verification).
 
 ## Sidecar
 
@@ -319,7 +319,7 @@ Historical name for AgentBridge; see ADR 0021. Old ADR filenames remain stable.
 
 ## SLIMRPC
 
-RPC over SLIM used by the relay design. The first integration profile is A2A; other carried protocols require their own tests.
+RPC over SLIM used by the retired A2A relay design. Current trusted SHADi hosts authorize sends before direct SLIM transport; the native MCP sender has a separate transport and dependency contract.
 
 ## Standalone proxy
 

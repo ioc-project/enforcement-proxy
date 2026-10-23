@@ -26,6 +26,14 @@ The script validates supported combinations and provides `doctor`, `status`,
 bounded `logs`, readiness waits and `build=false` image reuse. Kubernetes demo
 execution is not implemented; unsupported combinations fail rather than fall back.
 
+## Following proxy decisions
+
+Set `LOG_FORMAT=json` or `LOG_FORMAT=console`, `LOG_LEVEL` (default `info`), and
+nonempty `NO_COLOR` to disable console colors in the selected Compose environment.
+Use `make demo name=noa adapter=envoy action=logs` or `make dev adapter=envoy action=logs`
+to follow the running stack. The [workflow guide](../docs/specs/proxy-workflows.md)
+connects `headers.received`, CFN request/response and final application/cancellation
+logs to the implemented Envoy and SHADi paths.
 ## Runtime flavor selection
 
 The AgentBridge runtime profile runs the mTLS authorization API, not a SLIM relay.

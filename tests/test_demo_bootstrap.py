@@ -26,8 +26,8 @@ class Plane:
         self.nodes = nodes if nodes is not None else [{"id": "cfn", "name": "cfn-one", "status": "online"}]
         self.systems = systems if systems is not None else []
         self.engines = engines if engines is not None else [
-            {"id": "other", "ce_type": "CASA", "base_url": "elsewhere:18001"},
-            {"id": "ce", "ce_type": "CASA", "base_url": "selected-ce:18001"}]
+            {"id": "other", "ce_type": "CASA", "enforcing_url": "elsewhere:18001"},
+            {"id": "ce", "ce_type": "CASA", "enforcing_url": "selected-ce:18001"}]
         self.associate_status = associate_status
         self.writes = []
         plane = self
@@ -164,7 +164,7 @@ class BootstrapTest(unittest.TestCase):
         self.assertEqual((result.returncode, result.stdout.strip()), (0, "mas-demo"), result.stderr)
 
     def test_an_unregistered_ce_fails_with_the_reason(self):
-        plane = self.plane(workspace_cfn="cfn", engines=[{"id": "x", "ce_type": "CASA", "base_url": "elsewhere:18001"}])
+        plane = self.plane(workspace_cfn="cfn", engines=[{"id": "x", "ce_type": "CASA", "enforcing_url": "elsewhere:18001"}])
         result = self.run_script("ensure", plane)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("CE 'CASA' at 'selected-ce:18001' is not registered", result.stderr)
@@ -192,7 +192,7 @@ class BootstrapTest(unittest.TestCase):
 
     def test_the_noa_configuration_creates_its_mas_with_every_agent_the_proxy_submits(self):
         config = json.loads(NOA_CONFIG.read_text())
-        plane = self.plane(workspace_cfn="cfn", engines=[{"id": "ce", "ce_type": config["ce_type"], "base_url": config["ce_address"]}])
+        plane = self.plane(workspace_cfn="cfn", engines=[{"id": "ce", "ce_type": config["ce_type"], "enforcing_url": config["ce_address"]}])
         result = self.run_script("ensure", plane, config)
         self.assertEqual((result.returncode, result.stdout.strip()), (0, "new-mas"), result.stderr)
         created = plane.writes[0][2]
