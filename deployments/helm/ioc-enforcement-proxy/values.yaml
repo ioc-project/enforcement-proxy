@@ -40,6 +40,10 @@ proxy:
   # one in the ioc-scale-cf-deployment Compose stack. Keep false for anything else; CF TLS is the default.
   cfAllowPlaintext: false
   failurePosture: fail_closed
+  logging:
+    format: console
+    level: info
+    noColor: false
   maxBodyBytes: "1048576"
   captureMaxBytes: "4096"
   redactPatterns: '[]'

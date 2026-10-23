@@ -183,6 +183,52 @@ protocol/route, observed capture and disposition/outcome without inventing absen
 field-by-field mapping must be checked against the adopted tracing proto; the unmerged draft is not
 a current service dependency. Capture privacy and event timing must agree across both surfaces.
 
+## Operational console logs
+
+The [proxy workflows](proxy-workflows.md) connect these stages to Mermaid sequence diagrams and a
+recording walkthrough for the Envoy and SHADi adapters.
+
+The Go Envoy filter and SHADi verifier use `slog` with the same format controls as Demo-CE:
+`LOG_FORMAT=console|json` (default `console`), `LOG_LEVEL` (default `info`), and nonempty
+`NO_COLOR` to disable console colors. Console outcomes are green for `ALLOW`, red for `DENY`,
+and yellow for `DEGRADED`, `UNSUPPORTED` or `CANCELED`. Invalid format/level settings fail configuration.
+These controls are independent of Envoy's native `--log-level`. Compose forwards them to the
+proxy processes; Helm exposes `proxy.logging.format`, `proxy.logging.level` and
+`proxy.logging.noColor`.
+
+| Stage | Meaning |
+|---|---|
+| `headers.received` | A configured Envoy route was selected; logs configured identities, HTTP trace/span, carrier presence/generation, content type and effective decision deadline |
+| `context.resolved` | The existing protocol parser selected an activity reference, or rejected the carrier; identifies HTTP, A2A Observe or MCP metadata provenance |
+| `enforcement.start` | Shared core begins authorization with the configured failure posture |
+| `cfn.request` | The validated reference-only protobuf request is sent to `GetDisposition`; includes `payload`, registered `extra` and deadline |
+| `cfn.response` / `cfn.failed` | Full published protobuf response, or RPC status code, with elapsed milliseconds |
+| `enforcement.authorized` | Core permission result, returned disposition, elapsed time and degradation classification; this does not assert application |
+| `enforcement.applied` | Envoy returned from `Continue` or `SendLocalReply`; includes operation, local HTTP status, applied outcome and invocation state |
+| `enforcement.canceled` | Stream teardown prevented a terminal callback; a late CF disposition is logged without claiming application |
+
+Correlate activity events using the exact `trace_id`/`span_id`, MAS and source/destination
+identities. Initial header events use `http_trace_id`/`http_span_id`: protocol activity may differ
+from transport context. Core/application events also include `audit_record_id`.
+Invalid extra metadata can be rejected before an RPC, and a connection failure may occur before
+`cfn.request`; `enforcement.authorized` still reports the resulting failure classification.
+
+Request/response logs serialize only the existing CF-owned enforcement messages, including
+defaults. Header logs describe selected metadata, not all raw HTTP headers. They exclude
+authorization, cookies, query strings and message bodies. RPC failures log status codes rather
+than untrusted server diagnostic text. No headers or protobuf fields are added to CF submission.
+
+`operation=continue` means Envoy released the held request to its router; it does not prove upstream
+completion. A fail-open release remains `applied_outcome=degraded`, distinct from a CF allow.
+An ALLOW followed by peer-validation failure or stream cancellation does not log a successful
+release. The SHADi verifier logs CF exchange and authorization; these events do not claim that
+the remote sender host applied or executed the decision. Operational logs are independent of the
+best-effort audit journal and do not acknowledge database persistence.
+
+To follow an Envoy demo call: locate `headers.received`, inspect `context.resolved`, compare
+`cfn.request` with `cfn.response`, then check `enforcement.applied` for the actual local operation.
+Use JSON output for machine filtering and console output for an interactive demonstration.
+
 ## Coverage boundary
 
 Records describe mediated items only. No record for bypassed or sandbox-contained traffic proves

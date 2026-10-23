@@ -7,7 +7,7 @@ import json
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-CE_ADDRESS = "ioc-scale-cf-policy-ce:18001"
+CE_ADDRESS = "ioc-scale-cf-demo-ce:18001"
 
 
 class ManagementPlane:

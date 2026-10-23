@@ -12,12 +12,12 @@ The demo runs on a sibling checkout of `ioc-scale-cf-deployment` (`DEMO_CFN_DEPL
 `../ioc-scale-cf-deployment`) and layers its overlays on that stack's `docker-compose.yml`. What it assumes from
 that stack is written down in [`cf-contract.json`](cf-contract.json): the services it starts or overrides, the
 container and host ports it uses (management plane 9000, CFN UI 9001, CFN enforcement 9003, OXP API 8000, OTLP
-4318), the `policy-ce` profile, the `.env` values the CF Compose gives `oxp-api`, and the Compose project
+4318), the `.env` values the CF Compose gives `oxp-api`, and the Compose project
 (`ioc-scale-cf-deployment`, pinned with `-p` like the CF scripts do, so the checkout directory's name does not
 matter). `make demo` (up, build and `action=doctor`) renders the real configuration and
 [`scripts/demos/check_cf_contract.py`](../../../scripts/demos/check_cf_contract.py) lists every drift at once, for
 example a renamed service or a moved port, before anything is built or started. The CF image tags stay under the CF
-`.env` (and `CF_POLICY_CE_TAG`); the demo does not pin them. If the CF stack changes on purpose, update the
+`.env` (and `CF_DEMO_CE_TAG`); the demo does not pin them. If the CF stack changes on purpose, update the
 contract in the same change as the demo. This is a static check of the rendered configuration, not of a running stack.
 
 The MAS uses its native `/app/bin/main` and `/app/bin/mcp-server` entrypoints. The
@@ -28,7 +28,7 @@ A2A HTTP and optional mTLS clients it needs are in upstream main (commit `ecfa42
 
 | Adapter | How calls are governed | CE behavior | Image for the MAS |
 |---|---|---|---|
-| `envoy` (default) | One Envoy sidecar: moderator-to-specialist A2A, specialist MCP and the four agent LLM clients. UI-to-MAS is direct | identity policy (literal MAS/source/destination rules), then the content of the request read from the SDK's events (profile `events`); Cognition Store | the published `noa-trip-planner-a2a` image, native entrypoints |
+| `envoy` (default) | One Envoy sidecar: moderator-to-specialist A2A, specialist MCP and the four agent LLM clients. UI-to-MAS is direct | configured MAS/source/destination rules, then the per-rule content evidence resolved by Demo-CE; Cognition Store | the published `noa-trip-planner-a2a` image, native entrypoints |
 | `shadi` | SHADi hosts authorize ingress/A2A; experimental native MCP sender hosts authorize `tools/call`. LLM stays direct | the same CE and SDK activity/session references | `ioc-noa-mas-shadi:dev`, the published image wrapped by `runtime/noa_demo` |
 
 Both adapters ask the real CF for a disposition (`ALLOW` or `BLOCK`) and apply the
@@ -100,8 +100,8 @@ Compose files are layered on the CF deployment's `docker-compose.yml`, in this o
 
 1. `compose/compose.yaml`: common to both adapters. The OXP event exporter and the collector configuration that
    feeds it, the audit services (`enforcement-postgres`, `enforcement-mediation-core`, `enforcement-explorer-ui`)
-   and the settings of the CE. It overrides three CF services: `ioc-scale-cf-demo-ce` (switched off),
-   `otel-collector`, and `ioc-scale-cf-policy-ce` (the CE, see below).
+   and the settings of the CE. It extends two CF services: `otel-collector` and
+   `ioc-scale-cf-demo-ce` (the CE, see below).
 2. The adapter: `compose/compose.envoy.yaml` or `compose/compose.shadi.yaml` (which also has the SHADi credential
    generator and verifier).
 
@@ -164,9 +164,10 @@ OXP, CFN, the MAS, the CE and the OXP event exporter are not built here; Compose
   test target) use `--pull` to refresh this base image; `build=false` still reuses the existing wrapper;
 - the event exporter is `ghcr.io/cisco-eti/oxp/container-images/event-exporter` at `latest`;
   `DEMO_EVENT_EXPORTER_IMAGE` overrides it;
-- the CE is the CF service `ioc-scale-cf-policy-ce` (policy-ce, `ghcr.io/cisco-eti/ioc-scale-cf-demo-ce/policy-ce`),
-  defined in the CF compose, which the launcher selects by its profile `policy-ce`. It runs at `latest` unless
-  `CF_POLICY_CE_TAG` is set in the shell, demo `.env` or CF `.env`, is named `noa-demo-ce`, and gets `config/policy.json` (`DEMO_POLICY_CONFIG`
+- the CE is the CF service `ioc-scale-cf-demo-ce` (demo-ce, `ghcr.io/cisco-eti/ioc-scale-cf-demo-ce/demo-ce`),
+  defined in the CF Compose. The NOA overlay adds a `demo-ce` profile selected by the launcher so
+  manual onboarding can defer CE startup until `action=register-ce`. It runs at `latest` unless
+  `CF_DEMO_CE_TAG` is set in the shell, demo `.env` or CF `.env`, is named `noa-demo-ce`, and gets `config/config.json` (`DEMO_CONTENT_CONFIG`
   overrides the file). The image is multi-architecture. This repository only adds its demo settings (the MAS ID file
   in the state volume and the event service) and no longer defines or builds a CE.
 
@@ -246,7 +247,7 @@ first decision after the CE restarts can exceed the Envoy deadline and fail clos
 
 With the Envoy adapter the CE judges A2A messages, MCP tool-call arguments and model requests by their content, from
 the events the Observe SDK emits before each call, found by the exact span of the submit (the `evidence` of each rule
-in `config/policy.json`, see the [policy-ce README](https://github.com/cisco-eti/ioc-scale-cf-demo-ce/tree/main/policy-ce)). The SDK emits them from 1.0.56
+in `config/config.json`, see the [demo-ce README](https://github.com/cisco-eti/ioc-scale-cf-demo-ce/tree/main/demo-ce)). The SDK emits them from 1.0.56
 ([agntcy/observe#140](https://github.com/agntcy/observe/pull/140), issue
 [#138](https://github.com/agntcy/observe/issues/138)), which is what the NOA image carries. `verify` also runs
 `verification/sdk_events.py`: MCP tool calls and model requests, one allowed and the others blocked, each proven by the
@@ -270,7 +271,7 @@ The MAS exports AGNTCY Observe telemetry to `OTLP_HTTP_ENDPOINT=http://otel-coll
 The collector configuration in [config/telemetry/otel-collector.yaml](config/telemetry/otel-collector.yaml)
 sends traces, metrics and logs to ClickHouse, and the logs also to the event exporter.
 The exporter normalizes them into realtime client events and POSTs those that match
-[config/telemetry/event-rules.yaml](config/telemetry/event-rules.yaml) to `http://ioc-scale-cf-policy-ce:18000/events`.
+[config/telemetry/event-rules.yaml](config/telemetry/event-rules.yaml) to `http://ioc-scale-cf-demo-ce:18000/events`.
 Delivery is best effort and not durable. Envoy and the UI publish nothing to OXP.
 
 With Envoy the stream includes native A2A, LLM, MCP, tool and topology events. With
@@ -299,10 +300,10 @@ including its `noa-trip-planner-mas_` prefix, for topology queries.
   CE, so they show that SHADi enforces what the CE returns. That fixture has since been removed from the CE.
 
 Both passed on clean stacks (containers, volumes, networks and generated credentials
-removed, launcher build enabled) on 2026-10-14. The [policy-ce README](https://github.com/cisco-eti/ioc-scale-cf-demo-ce/tree/main/policy-ce) describes the CE.
+removed, launcher build enabled) on 2026-10-14. The [demo-ce README](https://github.com/cisco-eti/ioc-scale-cf-demo-ce/tree/main/demo-ce) describes the CE.
 
-Limits: CASA and Security Detection are not part of this demo, and policy-ce is its only
-CE. Audit delivery is best effort, and Envoy does not govern UI-to-MAS. Use synthetic
+Limits: Demo-CE is the only CE in this demo; this is not production semantic evaluation.
+Audit delivery is best effort, and Envoy does not govern UI-to-MAS. Use synthetic
 data, because native telemetry and audit capture can retain request content.
 
 ### Native MCP experiment (2026-10-20)
@@ -327,7 +328,7 @@ authorization and destination execution counters, not a trace-armed verdict.
 ## Layout
 
 - `compose/`: the common overlay and one overlay per adapter.
-- `config/`: what you edit: `bootstrap.json` (workspace, MAS, agents), `policy.json` (CE policy), `envoy/` (declarative Envoy and sidecar YAML) and `telemetry/` (collector, event rules, ClickHouse migration).
+- `config/`: what you edit: `bootstrap.json` (workspace, MAS, agents), `config.json` (CE policy), `envoy/` (declarative Envoy and sidecar YAML) and `telemetry/` (collector, event rules, ClickHouse migration).
 - `runtime/`: the `noa_demo` SHADi runtime, its tests and the Dockerfile that layers it on the published MAS image (targets `shadi`, `test-shadi`).
 - `bootstrap/`: the host-side script that binds the workspace, creates the MAS and associates the CE.
 - `envoy-setup/`: the Envoy certificate and sidecar preparer (image `ioc-demo-envoy-setup:dev`).
@@ -335,7 +336,7 @@ authorization and destination execution counters, not a trace-armed verdict.
 - `verification/`: the `verify` drivers and the OXP evidence helper.
 - `ui/`: demo interface.
 
-The CE is `policy-ce` ([README](https://github.com/cisco-eti/ioc-scale-cf-demo-ce/tree/main/policy-ce)): each content rule of `config/policy.json` has one `evidence`, and `OXP_API_URL` (set by the CF compose) gives it the session history. A test (`tests/test_demo_policy.py`) runs the policy-ce image with `config/policy.json`.
+The CE is `demo-ce` ([README](https://github.com/cisco-eti/ioc-scale-cf-demo-ce/tree/main/demo-ce)): each content rule of `config/config.json` has one `evidence`, and `OXP_API_URL` (set by the CF Compose) supplies runtime context. A test (`tests/test_demo_config.py`) runs the Demo CE image with `config/config.json` and checks its structured startup log.
 
 ### SHADi pre-call evidence
 

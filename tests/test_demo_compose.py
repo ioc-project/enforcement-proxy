@@ -10,11 +10,11 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 MAS_FIXTURE = "ghcr.io/example/noa:fixture"
-# The part of the CF service ioc-scale-cf-policy-ce that the demo overlay relies on: its name, and the profile
-# demo.sh selects. The real definition (image, ports, registration, health check) is in the CF compose.
-CF_POLICY_CE_STUB = (
-    '  ioc-scale-cf-policy-ce:\n    image: fixture\n    container_name: ioc-scale-cf-policy-ce\n'
-    '    profiles: ["policy-ce"]\n')
+# The CF service identity inherited by the overlay. The overlay adds its own demo-ce profile
+# for manual onboarding. Image, ports, registration and health check belong to the CF Compose.
+CF_DEMO_CE_STUB = (
+    '  ioc-scale-cf-demo-ce:\n    image: fixture\n    container_name: ioc-scale-cf-demo-ce\n'
+)
 
 
 class DemoComposeTest(unittest.TestCase):
@@ -73,10 +73,10 @@ class DemoComposeTest(unittest.TestCase):
 
     def test_noa_envoy_ce_configuration_without_content_publication(self):
         services = self.render_noa_profile("envoy")
-        # The CE is the CF service ioc-scale-cf-policy-ce; the demo only adds its own settings to it.
+        # The CE is the CF service ioc-scale-cf-demo-ce; the demo only adds its own settings to it.
         self.assertNotIn("demo-fake-ce", services)
-        self.assertNotIn("ioc-scale-cf-demo-ce", services, "the upstream demo CE stays off")
-        ce = services["ioc-scale-cf-policy-ce"]
+        self.assertNotIn("ioc-scale-cf-policy-ce", services, "the retired CE service stays absent")
+        ce = services["ioc-scale-cf-demo-ce"]
         self.assertEqual(ce["environment"]["CE_MAS_FILE"], "/demo-state/mas-id")
         self.assertEqual(ce["environment"]["CE_EVENT_SERVICE"], "noa-trip-planner-mas")
         self.assertNotIn("CE_TOOL_PREFIX", ce["environment"])
@@ -94,8 +94,8 @@ class DemoComposeTest(unittest.TestCase):
         self.assertNotIn("ports", services["enforcement-envoy"])
 
     def test_both_adapters_use_the_same_ce_configuration(self):
-        envoy = self.render_noa_profile("envoy")["ioc-scale-cf-policy-ce"]
-        shadi = self.render_noa_profile("shadi")["ioc-scale-cf-policy-ce"]
+        envoy = self.render_noa_profile("envoy")["ioc-scale-cf-demo-ce"]
+        shadi = self.render_noa_profile("shadi")["ioc-scale-cf-demo-ce"]
         self.assertEqual(envoy["environment"], shadi["environment"])
         self.assertEqual(envoy["volumes"], shadi["volumes"])
 
@@ -105,12 +105,12 @@ class DemoComposeTest(unittest.TestCase):
             base.write_text("services:\n" + "".join(
                 f'  {name}:\n    image: fixture\n    container_name: {name}\n    healthcheck:\n      test: [CMD, "true"]\n'
                 for name in ("oxp-api", "oxp-clickhouse-init", "clickhouse-server", "otel-collector", "ioc-scale-cfn-svc",
-                             "ioc-scale-cf-mgmt-svc", "ioc-scale-cf-demo-ce", "ioc-scale-db", "ioc-scale-db-init")) + CF_POLICY_CE_STUB)
+                             "ioc-scale-cf-mgmt-svc", "ioc-scale-db", "ioc-scale-db-init")) + CF_DEMO_CE_STUB)
             root = ROOT / "demos/docker-compose/noa"
             env = dict(os.environ, DEMO_ROOT=str(root), DEMO_PROXY_ROOT=str(ROOT),
                        DEMO_PLATFORM="linux/arm64",
                        DEMO_MAS_IMAGE=MAS_FIXTURE, DEMO_AUDIT_DB_PASSWORD="fixture", CFN_NAME="fixture",
-                       DEMO_CONTAINER_PREFIX="ioc-scale-demo-noa", COMPOSE_PROFILES="policy-ce",
+                       DEMO_CONTAINER_PREFIX="ioc-scale-demo-noa", COMPOSE_PROFILES="demo-ce",
                        AI_GATEWAY_API_KEY="fixture", AI_GATEWAY_BASE_URL="https://gateway.example/v1")
             contract_keys = ("CF_ENFORCEMENT_ADDRESS", "CF_ENFORCEMENT_TIMEOUT", "AUDIT_JOURNAL_ADDRESS",
                              "AUDIT_JOURNAL_QUEUE_CAPACITY", "AUDIT_JOURNAL_RPC_TIMEOUT",
@@ -142,10 +142,9 @@ class DemoComposeTest(unittest.TestCase):
             Loader.add_constructor(tag, lambda loader, node: None)
         cf_services = set(yaml.load(cf_compose.read_text(), Loader=Loader)["services"])
         # otel-collector: the demo's collector config and network reach for the event exporter.
-        # ioc-scale-cf-demo-ce: switched off, the demo CE replaces it.
         # ioc-scale-cfn-svc: the published tag that carries span_id (CF's own pin predates it).
-        # ioc-scale-cf-policy-ce: the CE of the demo; the overlay adds the MAS ID file, the event service and the tool prefix.
-        allowed = {"otel-collector", "ioc-scale-cf-demo-ce", "ioc-scale-cfn-svc", "ioc-scale-cf-policy-ce"}
+        # ioc-scale-cf-demo-ce: the CE of the demo; the overlay adds the MAS ID file, the event service and the tool prefix.
+        allowed = {"otel-collector", "ioc-scale-cfn-svc", "ioc-scale-cf-demo-ce"}
         overlays = [ROOT / "demos/docker-compose/noa/compose/compose.yaml",
                     ROOT / "demos/docker-compose/noa/compose/compose.envoy.yaml",
                     ROOT / "demos/docker-compose/noa/compose/compose.shadi.yaml"]
@@ -256,11 +255,11 @@ class DemoComposeTest(unittest.TestCase):
             base.write_text("services:\n" + "".join(
                 f'  {name}:\n    image: fixture\n    container_name: {name}\n    healthcheck:\n      test: [CMD, "true"]\n'
                 for name in ("oxp-api", "oxp-clickhouse-init", "clickhouse-server", "otel-collector", "ioc-scale-cfn-svc",
-                             "ioc-scale-cf-mgmt-svc", "ioc-scale-cf-demo-ce", "ioc-scale-db", "ioc-scale-db-init")) + CF_POLICY_CE_STUB)
+                             "ioc-scale-cf-mgmt-svc", "ioc-scale-db", "ioc-scale-db-init")) + CF_DEMO_CE_STUB)
             root = ROOT / "demos/docker-compose/noa"
             env = dict(os.environ, DEMO_ROOT=str(root), DEMO_PROXY_ROOT=str(ROOT), DEMO_PLATFORM="linux/arm64",
                 DEMO_MAS_IMAGE=MAS_FIXTURE, DEMO_AUDIT_DB_PASSWORD="fixture", CFN_NAME="fixture",
-                DEMO_CONTAINER_PREFIX="ioc-scale-demo-noa", COMPOSE_PROFILES="policy-ce", AI_GATEWAY_API_KEY="fixture", AI_GATEWAY_BASE_URL="https://gateway.example/v1")
+                DEMO_CONTAINER_PREFIX="ioc-scale-demo-noa", COMPOSE_PROFILES="demo-ce", AI_GATEWAY_API_KEY="fixture", AI_GATEWAY_BASE_URL="https://gateway.example/v1")
             for adapter in ("envoy", "shadi"):
                 with self.subTest(adapter=adapter):
                     files = [base, root / "compose/compose.yaml", root / f"compose/compose.{adapter}.yaml"]
@@ -281,7 +280,7 @@ class DemoComposeTest(unittest.TestCase):
                         self.assertEqual(services[name]["image"], mas_image)
                         self.assertEqual(services[name]["platform"], "linux/amd64")
                     # The CE is the CF service: named by CF, not by this demo.
-                    self.assertEqual(services["ioc-scale-cf-policy-ce"]["container_name"], "ioc-scale-cf-policy-ce")
+                    self.assertEqual(services["ioc-scale-cf-demo-ce"]["container_name"], "ioc-scale-cf-demo-ce")
                     for name in ("enforcement-mediation-core", "enforcement-explorer-ui"):
                         self.assertEqual(services[name]["platform"], "linux/arm64")
                     if adapter == "shadi":
@@ -294,25 +293,25 @@ class DemoComposeTest(unittest.TestCase):
     def test_common_overlay_adds_to_the_cf_ce_and_declares_the_state_volume(self):
         overlay = yaml.safe_load((ROOT / "demos/docker-compose/noa/compose/compose.yaml").read_text())
         # The CE service belongs to the CF compose: the overlay has no image or build for it, so it can only extend it.
-        ce = overlay["services"]["ioc-scale-cf-policy-ce"]
+        ce = overlay["services"]["ioc-scale-cf-demo-ce"]
         self.assertNotIn("image", ce)
         self.assertNotIn("build", ce)
         self.assertNotIn("demo-fake-ce", overlay["services"])
-        self.assertEqual(overlay["services"]["ioc-scale-cf-demo-ce"]["profiles"], ["legacy-ce"])
+        self.assertEqual(ce["profiles"], ["demo-ce"])
         # The launcher writes the MAS ID to this volume and the CE reads it; the Envoy preparer reads it too.
         self.assertEqual(overlay["volumes"]["demo-state"]["name"], "${DEMO_STATE_VOLUME:-ioc-scale-demo-state}")
 
-    def test_the_overlay_extends_the_real_cf_policy_ce_service_when_the_cf_checkout_has_it(self):
+    def test_the_overlay_extends_the_real_cf_demo_ce_service_when_the_cf_checkout_has_it(self):
         cf = Path(os.getenv("DEMO_CFN_DEPLOYMENT_ROOT", ROOT.parent / "ioc-scale-cf-deployment"))
         compose, env_file = cf / "docker-compose.yml", cf / ".env.example"
-        if not compose.is_file() or "ioc-scale-cf-policy-ce:" not in compose.read_text() or not env_file.is_file():
-            self.skipTest("the CF checkout does not define ioc-scale-cf-policy-ce yet (or is not next to this repository)")
+        if not compose.is_file() or "ioc-scale-cf-demo-ce:" not in compose.read_text() or not env_file.is_file():
+            self.skipTest("the CF checkout does not define ioc-scale-cf-demo-ce yet (or is not next to this repository)")
         root = ROOT / "demos/docker-compose/noa"
         env = dict(os.environ, DEMO_ROOT=str(root), DEMO_PROXY_ROOT=str(ROOT), DEMO_PLATFORM="linux/arm64",
-                   DEMO_MAS_IMAGE=MAS_FIXTURE, DEMO_AUDIT_DB_PASSWORD="fixture", CFN_NAME="fixture", COMPOSE_PROFILES="policy-ce",
+                   DEMO_MAS_IMAGE=MAS_FIXTURE, DEMO_AUDIT_DB_PASSWORD="fixture", CFN_NAME="fixture", COMPOSE_PROFILES="demo-ce",
                    DEMO_CONTAINER_PREFIX="ioc-scale-demo-noa", DEMO_STATE_VOLUME="fixture-state", AI_GATEWAY_API_KEY="fixture",
-                   AI_GATEWAY_BASE_URL="https://gateway.example/v1", CF_POLICY_CE_TAG="latest",
-                   POLICY_CE_NAME="noa-demo-ce", POLICY_CE_CONFIG_FILE=str(root / "config/policy.json"))
+                   AI_GATEWAY_BASE_URL="https://gateway.example/v1", CF_DEMO_CE_TAG="latest",
+                   DEMO_CE_NAME="noa-demo-ce", DEMO_CE_CONFIG_FILE=str(root / "config/config.json"))
         with tempfile.TemporaryDirectory() as project:
             # The CF compose reads a .env of its project directory; use the example, never the .env of whoever runs this.
             shutil.copy(compose, Path(project) / "docker-compose.yml")
@@ -322,20 +321,19 @@ class DemoComposeTest(unittest.TestCase):
                                      "config", "--format", "json"], env=env, text=True, capture_output=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         services = json.loads(result.stdout)["services"]
-        self.assertNotIn("ioc-scale-cf-demo-ce", services)
-        ce = services["ioc-scale-cf-policy-ce"]
-        self.assertTrue(ce["image"].endswith("/policy-ce:latest"))
+        self.assertNotIn("ioc-scale-cf-policy-ce", services)
+        ce = services["ioc-scale-cf-demo-ce"]
+        self.assertTrue(ce["image"].endswith("/demo-ce:latest"))
         self.assertEqual(ce["environment"]["CE_NAME"], "noa-demo-ce")
-        self.assertNotIn("CE_EVIDENCE", ce["environment"])
         self.assertEqual(ce["environment"]["CE_MAS_FILE"], "/demo-state/mas-id")
-        self.assertEqual(ce["environment"]["CE_POLICY_FILE"], "/etc/policy-ce/policy.json")
+        self.assertEqual(ce["environment"]["CE_CONFIG_FILE"], "/etc/demo-ce/config.json")
         mounts = {v["target"]: v for v in ce["volumes"]}
-        self.assertEqual(mounts["/etc/policy-ce/policy.json"]["source"], str(root / "config/policy.json"))
+        self.assertEqual(mounts["/etc/demo-ce/config.json"]["source"], str(root / "config/config.json"))
         self.assertTrue(mounts["/demo-state"]["read_only"])
         # What the bootstrap associates and the exporter posts to must be this service.
         bootstrap = json.loads((root / "config/bootstrap.json").read_text())
         self.assertEqual(bootstrap["ce_address"], ce["environment"]["ADVERTISED_GRPC_ADDRESS"])
-        self.assertIn("http://ioc-scale-cf-policy-ce:18000/events", (root / "config/telemetry/event-rules.yaml").read_text())
+        self.assertIn("http://ioc-scale-cf-demo-ce:18000/events", (root / "config/telemetry/event-rules.yaml").read_text())
 
     def test_execution_mode_layout(self):
         for group in ("docker-compose", "k8s"):

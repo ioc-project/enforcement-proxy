@@ -75,6 +75,7 @@ PostgreSQL tests are opt-in. The [scripts guide](scripts/README.md) describes th
 - [Architecture](docs/architecture.md): current components, boundaries and evidence baseline.
 - [Charter](docs/charter.md): goals, commitments and KPI definitions.
 - [Specifications](docs/specs/README.md): current behavior and explicit implementation gaps.
+- [Proxy workflows](docs/specs/proxy-workflows.md): Mermaid sequences and a log-guided walkthrough of Envoy and SHADi.
 - [Demo scenario](docs/demos/scenario_oct_20.md): integration versus semantic claims.
 - [Status](docs/status.md), [actions](docs/actions.md), [roadmap](docs/roadmap.md): generated Beads views.
 - [Documentation ownership](docs/README.md), [agent instructions](AGENTS.md), [TOME steering](.tome/wiki.md).

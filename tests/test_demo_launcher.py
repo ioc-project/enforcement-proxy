@@ -37,9 +37,9 @@ class DemoLauncherTest(unittest.TestCase):
             'if [ -n "$PLATFORM_LOG" ]; then printf "%s:%s\\n" "${DOCKER_DEFAULT_PLATFORM+x}" "$DOCKER_DEFAULT_PLATFORM" >> "$PLATFORM_LOG"; fi\n'
             'if [ -n "$STATE_LOG" ]; then printf "%s\\n" "$DEMO_STATE_VOLUME" >> "$STATE_LOG"; fi\n'
             'if [ -n "$IMAGE_LOG" ]; then printf "%s\\n" "$DEMO_MAS_IMAGE" >> "$IMAGE_LOG"; fi\n'
-            'if [ -n "$CE_TAG_LOG" ]; then printf "%s\\n" "$CF_POLICY_CE_TAG" >> "$CE_TAG_LOG"; fi\n'
+            'if [ -n "$CE_TAG_LOG" ]; then printf "%s\\n" "$CF_DEMO_CE_TAG" >> "$CE_TAG_LOG"; fi\n'
             'if [ -n "$ENFORCEMENT_IMAGE_LOG" ]; then printf "%s|%s|%s|%s|%s|%s|%s\\n" "$DEMO_MEDIATION_IMAGE" "$DEMO_EXPLORER_IMAGE" "$DEMO_SIDECAR_IMAGE" "$DEMO_WASM_IMAGE" "$DEMO_SHADI_VERIFIER_IMAGE" "$DEMO_SHADI_HOST_IMAGE" "$SLIM_MCP_HOST_IMAGE" >> "$ENFORCEMENT_IMAGE_LOG"; fi\n'
-            'if [ -n "$CE_ENV_LOG" ]; then printf "%s|%s|%s\\n" "$COMPOSE_PROFILES" "$POLICY_CE_NAME" "$POLICY_CE_CONFIG_FILE" >> "$CE_ENV_LOG"; fi\n'
+            'if [ -n "$CE_ENV_LOG" ]; then printf "%s|%s|%s\\n" "$COMPOSE_PROFILES" "$DEMO_CE_NAME" "$DEMO_CE_CONFIG_FILE" >> "$CE_ENV_LOG"; fi\n'
             'case "$*" in *"config --quiet"*) exit "${CONFIG_EXIT:-0}";; esac\n'
             'case "$*" in *"pull --policy always"*) exit "${PULL_EXIT:-0}";; esac\n'
             'case "$*" in inspect*) printf "true\\n";; esac\n'
@@ -59,7 +59,7 @@ class DemoLauncherTest(unittest.TestCase):
         for key in ("MEDIATION_CORE_IMAGE", "FRONTEND_IMAGE", "SIDECAR_IMAGE", "TRACEPARENT_WASM_IMAGE",
                     "SHADI_VERIFIER_IMAGE", "SHADI_HOST_IMAGE", "DEMO_MEDIATION_IMAGE", "DEMO_EXPLORER_IMAGE",
                     "DEMO_SIDECAR_IMAGE", "DEMO_WASM_IMAGE", "DEMO_SHADI_VERIFIER_IMAGE", "DEMO_SHADI_HOST_IMAGE",
-                    "CF_REGISTRY", "CF_POLICY_CE_TAG", "DEMO_MAS_IMAGE", "ENFORCEMENT_PROXY_MEDIATION_TAG",
+                    "CF_REGISTRY", "CF_DEMO_CE_TAG", "DEMO_MAS_IMAGE", "ENFORCEMENT_PROXY_MEDIATION_TAG",
                     "ENFORCEMENT_PROXY_UI_TAG", "ENFORCEMENT_SIDECAR_TAG", "ENFORCEMENT_WASM_TAG",
                     "ENFORCEMENT_SHADI_TAG", "ENFORCEMENT_SHADI_HOST_TAG", "ENFORCEMENT_SLIM_MCP_HOST_TAG"):
             self.env.pop(key, None)
@@ -158,7 +158,7 @@ class DemoLauncherTest(unittest.TestCase):
 
     def test_demo_env_selects_image_mode_mas_and_ce_without_shell_exports(self):
         Path(self.env["DEMO_ENV_FILE"]).write_text("DEMO_IMAGES=pull\nDEMO_MAS_IMAGE=example.test/noa:demo\n"
-                                                  "CF_POLICY_CE_TAG=demo-ce\n")
+                                                  "CF_DEMO_CE_TAG=demo-ce\n")
         image_log = self.log.with_name("image.log")
         ce_log = self.log.with_name("ce-tag.log")
         result = self.run_demo("noa", "config", "envoy", "docker", IMAGE_LOG=str(image_log), CE_TAG_LOG=str(ce_log))
@@ -314,10 +314,10 @@ class DemoLauncherTest(unittest.TestCase):
                 self.assertEqual(len(images), 1, images)
                 check(images.pop())
 
-    def test_the_ce_is_the_cf_policy_ce_at_latest_selected_by_its_profile(self):
+    def test_the_ce_is_the_cf_demo_ce_at_latest_selected_by_its_profile(self):
         for name, extra, check in (
             ("default", {}, lambda tag: self.assertEqual(tag, "latest")),
-            ("override", {"CF_POLICY_CE_TAG": "2026-10-19-7b576ae"}, lambda tag: self.assertEqual(tag, "2026-10-19-7b576ae")),
+            ("override", {"CF_DEMO_CE_TAG": "2026-10-19-7b576ae"}, lambda tag: self.assertEqual(tag, "2026-10-19-7b576ae")),
         ):
             with self.subTest(name):
                 log = self.log.with_name("ce-tag.log")
@@ -329,17 +329,17 @@ class DemoLauncherTest(unittest.TestCase):
                 check(tags.pop())
         built = self.run_demo("noa", "build", "envoy", "docker", GITHUB_TOKEN="fixture")
         self.assertEqual(built.returncode, 0, built.stderr)
-        self.assertFalse(any("policy-ce" in c or "fake-ce" in c for c in self.calls() if " build " in c or c.startswith("build")))
+        self.assertFalse(any("demo-ce" in c or "fake-ce" in c for c in self.calls() if " build " in c or c.startswith("build")))
 
-    def test_the_cf_policy_ce_gets_its_profile_name_and_the_shipped_policy_unless_overridden(self):
-        shipped = str(ROOT / "demos/docker-compose/noa/config/policy.json")
-        for name, extra, policy in (("default", {}, shipped), ("override", {"DEMO_POLICY_CONFIG": "/tmp/custom.json"}, "/tmp/custom.json")):
+    def test_the_cf_demo_ce_gets_its_profile_name_and_the_shipped_policy_unless_overridden(self):
+        shipped = str(ROOT / "demos/docker-compose/noa/config/config.json")
+        for name, extra, policy in (("default", {}, shipped), ("override", {"DEMO_CONTENT_CONFIG": "/tmp/custom.json"}, "/tmp/custom.json")):
             with self.subTest(name):
                 log = self.log.with_name("ce-env.log")
                 log.unlink(missing_ok=True)
                 result = self.run_demo("noa", "config", "envoy", "docker", CE_ENV_LOG=str(log), **extra)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(set(log.read_text().splitlines()), {f"policy-ce|noa-demo-ce|{policy}"})
+                self.assertEqual(set(log.read_text().splitlines()), {f"demo-ce|noa-demo-ce|{policy}"})
 
     def test_the_demo_does_not_need_a_checkout_of_the_sample_application(self):
         result = self.run_demo("noa", "doctor", "envoy", "docker")
@@ -493,8 +493,8 @@ class DemoLauncherTest(unittest.TestCase):
         self.assertTrue(any(c.endswith("restart ioc-scale-cfn-svc") for c in calls), "the CFN reads its workspace at startup")
         self.assertEqual(self.mgmt_posts, [], "the MAS and the CE association come from the CFN UI")
         # Creating the CE container without starting it only creates the state volume.
-        self.assertFalse(any(" up " in c and "--no-start" not in c and ("demo-noa-ui" in c or "noa-mcp" in c or "ioc-scale-cf-policy-ce" in c) for c in calls))
-        self.assertTrue(any("rm --stop --force ioc-scale-cf-policy-ce" in c for c in calls))
+        self.assertFalse(any(" up " in c and "--no-start" not in c and ("demo-noa-ui" in c or "noa-mcp" in c or "ioc-scale-cf-demo-ce" in c) for c in calls))
+        self.assertTrue(any("rm --stop --force ioc-scale-cf-demo-ce" in c for c in calls))
         self.assertTrue(any("rm -f /demo-state/mas-id" in c for c in calls), "a stale MAS ID must be cleared")
         self.assertTrue(any("ioc-scale-cfn-svc" in c and " up " in c for c in calls), "the CFN must be online for the UI")
         self.assertTrue(any("ioc-scale-cf-mgmt-plane-ui" in c and " up " in c for c in calls))
@@ -513,7 +513,7 @@ class DemoLauncherTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         ups = [c for c in self.calls() if " up " in c]
         self.assertEqual(len(ups), 1, ups)
-        self.assertTrue(ups[0].endswith("ioc-scale-cf-policy-ce"))
+        self.assertTrue(ups[0].endswith("ioc-scale-cf-demo-ce"))
 
     def test_attach_binds_the_ui_created_mas_and_starts_the_workload(self):
         mas = "0a0a0a0a-1111-2222-3333-444444444444"

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """NOA enforcement qualification with real MAS requests, for the Envoy and SHADi adapters.
 
-A BLOCK is decided by policy-ce, from the session context it reads in OXP (topology profile) or from the SDK events (events profile), so every case is a
+A BLOCK is decided by Demo-CE, from the evidence selected by its JSON content rules, so every case is a
 real UI request: nothing is armed per trace and nothing is replayed. Execution is proven at the
 real protected agents through their independent counters.
 """

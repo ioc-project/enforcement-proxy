@@ -5,6 +5,7 @@
 | Specification                                   | Owns                                                                                             |
 | ----------------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | [Traffic paths](traffic-paths.md)               | Supported visibility, routing and protocol boundaries                                            |
+| [Proxy workflows](proxy-workflows.md)           | Mermaid sequences, activity selection, decision application and log narration for Envoy and SHADi |
 | [Enforcement contract](enforcement-contract.md) | Published CF request/response, metadata registry and proposed extensions                         |
 | [Enforcement rules](enforcement-rules.md)       | Apply, failure posture and transport lifecycle                                                   |
 | [Request log](request-log.md)                   | Audit fields, capture/privacy, availability and loss semantics                                   |

@@ -386,7 +386,7 @@ if "ps" in sys.argv:
             self.assertFalse(calls)
 
     def test_switch_removes_only_the_previous_adapter_path_preserving_shared_services_and_data(self):
-        shared = {"enforcement-mediation-core", "enforcement-postgres", "ioc-scale-cf-policy-ce", "ioc-scale-cfn-svc", "unrelated"}
+        shared = {"enforcement-mediation-core", "enforcement-postgres", "ioc-scale-cf-demo-ce", "ioc-scale-cfn-svc", "unrelated"}
         previous = {"enforcement-shadi-verifier", "demo-credentials", "noa-caller-host", "noa-moderator-host"}
         self.env["EXISTING_SERVICES"] = "\n".join(shared | previous)
         result, calls = self.launch("up", "envoy")
@@ -398,8 +398,8 @@ if "ps" in sys.argv:
             self.assertNotIn("--volumes", call["args"])
             self.assertNotIn("--remove-orphans", call["args"])
             if call["args"][0] == "compose":
-                # Whatever the shell exported ("*" here), the demo selects no profile or only the CF policy-ce one.
-                self.assertIn(call["profiles"], ("", "policy-ce"))
+                # Whatever the shell exported ("*" here), the demo selects no profile or only the CF demo-ce one.
+                self.assertIn(call["profiles"], ("", "demo-ce"))
 
     def test_failed_inventory_never_starts_or_removes_services(self):
         self.env["PS_EXIT"] = "1"

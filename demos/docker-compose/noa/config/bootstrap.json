@@ -3,7 +3,7 @@
   "mas_name": "ioc-noa-demo",
   "mas_description": "Local NOA Trip Planner enforcement demonstration",
   "ce_type": "CASA",
-  "ce_address": "ioc-scale-cf-policy-ce:18001",
+  "ce_address": "ioc-scale-cf-demo-ce:18001",
   "agents": [
     {
       "agent_id": "noa-moderator",

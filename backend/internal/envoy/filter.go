@@ -119,6 +119,14 @@ func (f *HTTPFilter) DecodeHeaders(headers HeaderMap, endStream bool) Status {
 		f.spanID = strings.Split(parent, "-")[2]
 	}
 	f.contentType = headers.Get("content-type")
+	deadlineState := "default"
+	if present {
+		deadlineState = "received"
+	}
+	if f.deadlineError != nil {
+		deadlineState = "invalid"
+	}
+	slog.InfoContext(f.mediationCtx, "Mediated HTTP headers received", "stage", "headers.received", "adapter", "envoy", "route", f.route.Path, "protocol", metadata.Protocol, "mas_id", metadata.MASID, "source_agent_id", metadata.SourceAgentID, "destination_agent_id", metadata.DestinationAgentID, "identity_source", "configured_route", "activity_context", f.route.ActivityContext, "http_trace_id", f.traceID, "http_span_id", f.spanID, "traceparent_present", parent != "", "traceparent_generated", parent == "" && f.route.ActivityContext == "", "content_type", f.contentType, "decision_deadline_source", deadlineState, "decision_deadline", deadline)
 	if endStream {
 		return f.startMediation()
 	}
@@ -225,6 +233,11 @@ func (f *HTTPFilter) mediate() {
 		f.traceID, f.spanID = activity.TraceID, activity.SpanID
 		metadata.Extra = activity.extra()
 	}
+	level := slog.LevelInfo
+	if referenceErr != nil {
+		level = slog.LevelWarn
+	}
+	slog.Log(f.mediationCtx, level, "Enforcement activity context resolved", "stage", "context.resolved", "adapter", "envoy", "route", f.route.Path, "protocol", metadata.Protocol, "mas_id", metadata.MASID, "source_agent_id", metadata.SourceAgentID, "destination_agent_id", metadata.DestinationAgentID, "trace_id", f.traceID, "span_id", f.spanID, "context_source", contextSource(f.route.ActivityContext, f.body, referenceErr), "valid", referenceErr == nil && f.traceID != "" && f.spanID != "", "body_truncated", f.bodyTruncated)
 	in := mediation.Input{Metadata: metadata, TraceID: f.traceID, SpanID: f.spanID, ContentType: f.contentType, Body: f.body, BodyTruncated: f.bodyTruncated, OriginalBodyBytes: f.bodyBytes}
 	// Serialize access to Envoy-owned state with teardown, just like terminal
 	// callbacks. Do not hold this lock while waiting for CF.
@@ -266,6 +279,7 @@ func (f *HTTPFilter) mediate() {
 		}
 		f.completed = true
 		f.decisionMu.Unlock()
+		logApplication(decision.Record, "canceled", 0)
 		f.recordFinal(decision.Record)
 		return
 	}
@@ -287,26 +301,26 @@ func (f *HTTPFilter) mediate() {
 	if err != nil {
 		if errors.Is(err, mediation.ErrInvalidInput) {
 			f.markLocalReply()
-			f.callbacks.SendLocalReply(403, "blocked: invalid enforcement input or peer binding\n")
+			f.reply(decision, 403, "blocked: invalid enforcement input or peer binding\n")
 			return
 		}
 		if errors.Is(err, mediation.ErrUnsupportedDisposition) {
 			f.markLocalReply()
-			f.callbacks.SendLocalReply(502, "unsupported enforcement disposition\n")
+			f.reply(decision, 502, "unsupported enforcement disposition\n")
 			return
 		}
 		if decision.Record.AppliedOutcome == req.OutcomeDegraded && strings.HasPrefix(decision.Record.DegradationReason, "posture=fail_closed ") {
 			f.markLocalReply()
-			f.callbacks.SendLocalReply(403, "blocked: enforcement unavailable\n")
+			f.reply(decision, 403, "blocked: enforcement unavailable\n")
 			return
 		}
 		f.markLocalReply()
-		f.callbacks.SendLocalReply(503, "enforcement unavailable\n")
+		f.reply(decision, 503, "enforcement unavailable\n")
 		return
 	}
 	if !decision.Allow {
 		f.markLocalReply()
-		f.callbacks.SendLocalReply(403, "blocked by enforcement\n")
+		f.reply(decision, 403, "blocked by enforcement\n")
 		return
 	}
 	if removable, ok := f.headers.(interface{ Del(string) }); ok {
@@ -314,6 +328,12 @@ func (f *HTTPFilter) mediate() {
 	}
 	f.markContinued()
 	f.callbacks.Continue()
+	logApplication(decision.Record, "continue", 0)
+}
+
+func (f *HTTPFilter) reply(decision mediation.Decision, status int, body string) {
+	f.callbacks.SendLocalReply(status, body)
+	logApplication(decision.Record, "local_reply", status)
 }
 
 func (f *HTTPFilter) markLocalReply() {

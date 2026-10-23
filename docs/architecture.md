@@ -110,8 +110,10 @@ White-box applications supply instrumentation; black-box deployments do not requ
 instrumentation. The [local OXP demos](../demos/docker-compose/noa/README.md) previously demonstrated bounded
 white-box publication: the restored NOA SHADi fixture used the OTel SDK to export proposed
 ingress activity before interception. That publisher and the CE profile that retrieved it were removed on 2026-10-14: both NOA adapters now send
-references only (including the registered `ioc.observe.session_id` key, ADR 0042) and the single CE (policy-ce) reads the
-session context from OXP live topology, matching the tool by name, or, from SDK 1.0.56, the content events published before the call. The session id is sender-asserted and unconfirmed.
+references only (including the registered `ioc.observe.session_id` key, ADR 0042). The single Demo CE
+resolves content-rule evidence from realtime events, its Observe inbox and eligible OXP session/span
+context. Evidence kinds are selected per rule in the JSON configuration. The session ID is
+sender-asserted and unconfirmed.
 AgentBridge backend-owned black-box publication and full activity trace export remain unimplemented;
 these demos do not compare both trace-production paths or prove that arbitrary third-party agents
 can be mediated without changes. State the actual configuration change and supported traffic instead.
@@ -154,11 +156,11 @@ Its UI calls the MAS directly. A centralized internal mTLS listener on `8444`
 selects `mediation.outbound` for six A2A, six MCP and four LLM routes emitted by
 the MAS. There is no Envoy ingress listener or published MAS API port in this profile.
 Native AGNTCY Observe exports to the OXP Collector; the demo CE receives normalized events.
-The [policy-ce](https://github.com/cisco-eti/ioc-scale-cf-demo-ce/tree/main/policy-ce), derived from the former Fake CE, implements the current
-CF-owned RPC, registration/heartbeat, bounded native callbacks and Cognition Store
-read/write, with a single behavior: the configured MAS and literal source/destination rules,
-then the submitted session's context read from OXP, bound by tool name rather than an exact
-call identifier. Context it cannot obtain is a `MISSING_CONTEXT` denial. It does not infer
+The [Demo CE](https://github.com/cisco-eti/ioc-scale-cf-demo-ce/tree/main/demo-ce), derived from the former Fake CE, implements the current
+CF-owned RPC, health registration, bounded native callbacks and Cognition Store
+read/write. It evaluates the configured MAS and literal source/destination rules, then resolves
+the evidence kind selected by each content rule from pre-call events and eligible session/span
+context. Required context it cannot obtain is a `MISSING_CONTEXT` denial. It does not infer
 native session IDs from trace IDs or claim complete semantic context. The NOA Envoy overlay
 selects this service directly, and bootstrap associates its unique address with the MAS
 (`make demo ... bootstrap=no` leaves the MAS and that association to the CFN UI, then `attach mas_id=<uuid>`
