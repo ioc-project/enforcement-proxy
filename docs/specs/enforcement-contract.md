@@ -145,30 +145,34 @@ This profile introduces no 1 MiB content limit, 300-second retry window or new O
 The proxy submits the typed span field through Envoy and AgentBridge without an experimental flag.
 MCP prefers `params._meta.traceparent`; A2A prefers `metadata.observe.traceparent`.
 When that carrier is absent, AgentBridge uses its resolved OTel transport context.
-Envoy forwards the HTTP traceparent pair. Existing transport context generation when missing
-creates correlation IDs, not spans or OXP evidence; that fallback needs qualification as the
-protected activity. Explicit malformed protocol/HTTP carriers and invalid submitted IDs are rejected
-under either failure posture. Identity always comes from the configured/resolved route.
+Envoy preserves the original HTTP traceparent pair. Operator-managed Istio chains can use
+the HCM active trace/span IDs through a trusted native bridge when that HTTP carrier is absent;
+the router supplies the full wire carrier later. Standalone legacy generation remains unchanged.
+Neither transport fallback establishes application activity evidence; its suitability as the
+protected activity needs qualification. Explicit malformed protocol/HTTP carriers and invalid
+submitted IDs are rejected under either failure posture. Identity always comes from the configured/resolved route.
 
 #### Supported carrier paths (Envoy)
 
 The Observe SDK writes the carrier to the first of `params`, `message` or the request that has a
 `metadata` field, so the proxy inspects the transport payload rather than assuming one shape.
-Carriers are read from the request body only; the HTTP carrier is never rewritten.
+Native carriers are read from the request body only; the Go filter preserves the original HTTP carrier.
 
 | Route `activity_context` | Protocol | Carrier | Optional provenance (`extra`, 0042) |
 |---|---|---|---|
 | `a2a_observe` | A2A REST `message:send` / `message:stream` | `message.metadata.observe.traceparent` | `message.messageId`, `message.metadata.observe.fork_id`, `message.metadata.observe.session_id` |
 | `a2a_observe` | A2A legacy JSON-RPC `message/send` | `params.metadata.observe.traceparent` | `params.message.messageId`, `params.metadata.observe.fork_id`, `params.metadata.observe.session_id` |
-| `mcp_observe` | MCP | `params._meta.traceparent` (required for `tools/call`; control traffic may use an existing HTTP traceparent) | JSON-RPC `id`, `params._meta.fork_id`, `params._meta["session.id"]` |
-| `http` (required for `protocol: llm`) | LLM | HTTP `traceparent` header only; LLM bodies carry none | none |
+| `mcp_observe` | MCP | `params._meta.traceparent` (required for `tools/call`; control traffic may use the existing HTTP transport context) | JSON-RPC `id`, `params._meta.fork_id`, `params._meta["session.id"]` |
+| `http` (required for `protocol: llm`) | LLM | HTTP `traceparent`, or HCM active IDs through the operator bridge when absent; LLM bodies carry none | none |
 
 When both A2A shapes carry a carrier they must agree on every field or the request is rejected.
-Traceparent parsing is strict W3C version `00`: lowercase hex, nonzero trace and span IDs. Trace flags
+Native Observe traceparent parsing is strict W3C version `00`: lowercase hex, nonzero trace and span IDs. Trace flags
 are not an authorization input, so unsampled (`00`) contexts remain usable. Absent, malformed,
-truncated, duplicated-key or ambiguous carriers are rejected locally with 403 **under either failure
-posture**; the proxy never falls back to the HTTP header or generates a trace for these modes.
-The span used is the propagated source span, not a new proxy span. Not covered by Envoy:
+truncated, duplicated-key or ambiguous native A2A and MCP `tools/call` carriers are rejected
+locally with 403 **under either failure posture**; those activities never fall back to HTTP context
+or generated IDs. Their submitted span is the propagated source span. HTTP-reference routes
+instead use the original HTTP pair or the explicitly configured Istio transport bridge; that
+correlation is not proof of application publication. Not covered by Envoy:
 `broadcast_message` bodies and SLIM-A2A transport (conditional in the PoC plan).
 
 The proxy owns reference delivery and disposition application. Application instrumentation,

@@ -56,7 +56,9 @@ enforcement_resolve_images() {
   SHADI_VERIFIER_IMAGE="$(enforcement_image SHADI_VERIFIER_IMAGE ENFORCEMENT_SHADI_TAG ioc-enforcement-shadi-verifier ioc-scaling-enforcement-proxy-shadi-verifier DEMO_SHADI_VERIFIER_IMAGE)"
   SHADI_HOST_IMAGE="$(enforcement_image SHADI_HOST_IMAGE ENFORCEMENT_SHADI_HOST_TAG ioc-enforcement-shadi-host ioc-scaling-enforcement-proxy-shadi-host DEMO_SHADI_HOST_IMAGE)"
   SLIM_MCP_HOST_IMAGE="$(enforcement_image SLIM_MCP_HOST_IMAGE ENFORCEMENT_SLIM_MCP_HOST_TAG ioc-enforcement-slim-mcp-host ioc-scaling-enforcement-proxy-slim-mcp-host)"
-  export MEDIATION_CORE_IMAGE FRONTEND_IMAGE SIDECAR_IMAGE TRACEPARENT_WASM_IMAGE SHADI_VERIFIER_IMAGE SHADI_HOST_IMAGE SLIM_MCP_HOST_IMAGE
+  OPERATOR_IMAGE="$(enforcement_image OPERATOR_IMAGE ENFORCEMENT_OPERATOR_TAG ioc-operator ioc-scaling-enforcement-proxy-operator)"
+  MCP_GUARD_IMAGE="$(enforcement_image MCP_GUARD_IMAGE ENFORCEMENT_MCP_GUARD_TAG ioc-mcp-ingress-guard ioc-scaling-enforcement-proxy-mcp-ingress-guard)"
+  export MEDIATION_CORE_IMAGE FRONTEND_IMAGE SIDECAR_IMAGE TRACEPARENT_WASM_IMAGE SHADI_VERIFIER_IMAGE SHADI_HOST_IMAGE SLIM_MCP_HOST_IMAGE OPERATOR_IMAGE MCP_GUARD_IMAGE
 }
 
 enforcement_require_buildable() {

@@ -1,0 +1,13 @@
+FROM debian:bookworm-slim AS build
+RUN apt-get update && apt-get install -y --no-install-recommends clang linux-libc-dev libc6-dev && rm -rf /var/lib/apt/lists/*
+COPY backend/bpf/mcp_ingress/mcp_ingress.c /src/mcp_ingress.c
+COPY backend/bpf/mcp_ingress/loader.c /src/loader.c
+RUN clang -O2 -g -target bpf -I/usr/include/$(uname -m)-linux-gnu -c /src/mcp_ingress.c -o /mcp_ingress.o
+RUN clang -O2 -Wall -Wextra /src/loader.c -o /mcp-guard-load
+
+FROM debian:bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends iproute2 && rm -rf /var/lib/apt/lists/*
+COPY --from=build /mcp_ingress.o /mcp_ingress.o
+COPY --from=build /mcp-guard-load /mcp-guard-load
+COPY --chmod=555 backend/bpf/mcp_ingress/load.sh /load-mcp-guard.sh
+ENTRYPOINT ["/load-mcp-guard.sh"]

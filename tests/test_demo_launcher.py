@@ -18,6 +18,20 @@ SCRIPT = ROOT / "scripts/demos/demo.sh"
 
 
 class DemoLauncherTest(unittest.TestCase):
+    def test_both_adapters_reset_boundary_once_before_first_backend_start(self):
+        for adapter,receiver in (('envoy','enforcement-envoy'),('shadi','noa-mcp-host')):
+            with self.subTest(adapter=adapter):
+                self.log.unlink(missing_ok=True)
+                result=self.run_demo('noa','up',adapter,'docker',DEMO_BUILD='false')
+                self.assertEqual(result.returncode,0,result.stderr)
+                calls=self.calls()
+                reset=[i for i,c in enumerate(calls) if c.endswith('rm --stop --force '+receiver+' noa-mcp mcp-ingress-guard')]
+                self.assertEqual(len(reset),1,calls)
+                backend=next(i for i,c in enumerate(calls) if ' up ' in c and c.endswith(' noa-mcp'))
+                self.assertLess(reset[0],backend)
+                self.assertFalse(any('rm --stop --force mcp-network' in c for c in calls))
+                self.assertTrue(all('--volumes' not in c and '--remove-orphans' not in c for c in calls))
+
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
@@ -42,6 +56,7 @@ class DemoLauncherTest(unittest.TestCase):
             'if [ -n "$CE_ENV_LOG" ]; then printf "%s|%s|%s\\n" "$COMPOSE_PROFILES" "$DEMO_CE_NAME" "$DEMO_CE_CONFIG_FILE" >> "$CE_ENV_LOG"; fi\n'
             'case "$*" in *"config --quiet"*) exit "${CONFIG_EXIT:-0}";; esac\n'
             'case "$*" in *"pull --policy always"*) exit "${PULL_EXIT:-0}";; esac\n'
+            'case "$*" in *"ps --all --services"*) printf "%s\\n" "${EXISTING_SERVICES:-}";; esac\n'
             'case "$*" in inspect*) printf "true\\n";; esac\n'
         )
         docker.chmod(0o755)
@@ -54,6 +69,7 @@ class DemoLauncherTest(unittest.TestCase):
             "DEMO_BUILD": "true",
             "SLIM_MCP_HOST_IMAGE": "",
             "DEMO_IMAGES": "",
+            "EXISTING_SERVICES": "",
         }
         # Workflow image references must not override each test's image selection fixture.
         for key in ("MEDIATION_CORE_IMAGE", "FRONTEND_IMAGE", "SIDECAR_IMAGE", "TRACEPARENT_WASM_IMAGE",
@@ -61,7 +77,8 @@ class DemoLauncherTest(unittest.TestCase):
                     "DEMO_SIDECAR_IMAGE", "DEMO_WASM_IMAGE", "DEMO_SHADI_VERIFIER_IMAGE", "DEMO_SHADI_HOST_IMAGE",
                     "CF_REGISTRY", "CF_DEMO_CE_TAG", "DEMO_MAS_IMAGE", "ENFORCEMENT_PROXY_MEDIATION_TAG",
                     "ENFORCEMENT_PROXY_UI_TAG", "ENFORCEMENT_SIDECAR_TAG", "ENFORCEMENT_WASM_TAG",
-                    "ENFORCEMENT_SHADI_TAG", "ENFORCEMENT_SHADI_HOST_TAG", "ENFORCEMENT_SLIM_MCP_HOST_TAG"):
+                    "ENFORCEMENT_SHADI_TAG", "ENFORCEMENT_SHADI_HOST_TAG", "ENFORCEMENT_SLIM_MCP_HOST_TAG",
+                    "MCP_GUARD_IMAGE", "ENFORCEMENT_MCP_GUARD_TAG"):
             self.env.pop(key, None)
         # Never the real management plane on localhost:9000: the launcher's bootstrap talks to DEMO_MGMT_URL.
         self.env["DEMO_MGMT_URL"] = self.management_plane([])
@@ -129,7 +146,8 @@ class DemoLauncherTest(unittest.TestCase):
                 calls = self.calls()
                 pulls = [c for c in calls if "pull --policy always" in c]
                 self.assertEqual(len(pulls), 1, calls)
-                self.assertIn("enforcement-mediation-core enforcement-explorer-ui " + services, pulls[0])
+                self.assertIn("enforcement-mediation-core enforcement-explorer-ui mcp-ingress-guard " + services, pulls[0])
+                self.assertFalse(any('Dockerfile.mcp-ingress-guard' in c for c in calls if c.startswith('build ')))
                 self.assertFalse(any("Dockerfile.ioc-" in c or "Dockerfile.enforcement-" in c or
                                      "Dockerfile.traceparent-wasm" in c for c in calls if c.startswith("build ")))
                 self.assertTrue(any("-t ioc-noa-demo-ui:dev " in c for c in calls))
@@ -201,7 +219,7 @@ class DemoLauncherTest(unittest.TestCase):
         result = self.run_demo("noa", "up", "envoy", "docker", DEMO_BUILD="false")
         self.assertEqual(result.returncode, 0, result.stderr)
         calls = self.calls()
-        reloads = [i for i, call in enumerate(calls) if call.endswith("rm --stop --force enforcement-envoy")]
+        reloads = [i for i, call in enumerate(calls) if call.endswith("rm --stop --force enforcement-envoy noa-mcp mcp-ingress-guard")]
         starts = [i for i, call in enumerate(calls) if "up -d" in call and
                   call.endswith("demo-noa-ui enforcement-explorer-ui")]
         self.assertEqual(len(reloads), 1, "Envoy would keep the old on-disk listener configuration")
@@ -241,10 +259,11 @@ class DemoLauncherTest(unittest.TestCase):
             # OXP and CFN come from the CF deployment's Compose, never from a local build.
             self.assertFalse(any("ioc-scale-cfn-svc" in call and call.startswith("build") for call in calls))
             self.assertFalse(any(call.endswith("build oxp-api") for call in calls))
-            # Only the UI is built for an explicit platform here (Compose cannot build services of different platforms together).
+            # The UI and kernel guard follow the deployment platform.
             platform_builds = [call for call in calls if call.startswith("build --platform")]
-            self.assertEqual(len(platform_builds), 1, platform_builds)
-            self.assertTrue(platform_builds[0].endswith(" -t ioc-noa-demo-ui:dev " + str(ROOT / "demos/docker-compose/noa/ui")))
+            self.assertEqual(len(platform_builds), 2, platform_builds)
+            self.assertTrue(any(call.endswith(" -t ioc-noa-demo-ui:dev " + str(ROOT / "demos/docker-compose/noa/ui")) for call in platform_builds))
+            self.assertTrue(any("-t ioc-mcp-ingress-guard:dev " in call for call in platform_builds))
 
     def test_noa_builds_the_selected_native_mcp_local_image(self):
         for image in ("", "local.example/mcp:selected"):
@@ -268,9 +287,6 @@ class DemoLauncherTest(unittest.TestCase):
         result = self.run_demo("noa", "build", "envoy", "docker", GITHUB_TOKEN="fixture")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(any("event-exporter" in c or "ioc-scaling-oxp" in c for c in self.calls() if c.startswith("build") or " build " in c))
-        compose = (ROOT / "demos/docker-compose/noa/compose/compose.yaml").read_text()
-        image = re.search(r"event-exporter:\n\s+image: \$\{DEMO_EVENT_EXPORTER_IMAGE:-([^}]+)\}", compose).group(1)
-        self.assertEqual(image, "ghcr.io/cisco-eti/oxp/container-images/event-exporter:latest")
 
     def test_noa_does_not_require_a_platform_setting(self):
         Path(self.env["DEMO_ENV_FILE"]).write_text("")
@@ -377,7 +393,7 @@ class DemoLauncherTest(unittest.TestCase):
             with self.subTest(args=args):
                 result = self.run_demo(*args)
                 self.assertNotEqual(result.returncode, 0)
-        self.assertIn("not implemented", result.stderr)
+        self.assertIn("infra must be docker or mini-kube", result.stderr)
         self.assertEqual(self.calls(), [])
 
     def test_invalid_adapter_and_action_fail_before_docker(self):
@@ -532,6 +548,18 @@ class DemoLauncherTest(unittest.TestCase):
         self.assertTrue(any(" up " in c and c.endswith("noa-mcp") for c in calls))
         self.assertEqual(self.mgmt_posts, [], "attach never creates anything in the management plane")
         self.assertIn("from-the-ui", result.stderr)
+
+    def test_attach_rejects_other_adapter_before_mutating_its_namespace(self):
+        mas='0a0a0a0a-1111-2222-3333-444444444444'
+        mgmt=self.management_plane([{'id':mas,'name':'from-the-ui','agents':[],'cognition_engines':[]}])
+        for adapter,other in (('envoy','enforcement-shadi-verifier'),('shadi','enforcement-envoy')):
+            with self.subTest(adapter=adapter):
+                self.log.unlink(missing_ok=True)
+                result=self.run_demo('noa','attach',adapter,'docker',DEMO_BUILD='false',DEMO_MGMT_URL=mgmt,
+                                     DEMO_MAS_ID=mas,EXISTING_SERVICES=other+'\nnoa-mcp\nmcp-network\nmcp-ingress-guard')
+                self.assertNotEqual(result.returncode,0)
+                self.assertIn('action=up',result.stderr)
+                self.assertTrue(all(c.endswith('ps --all --services') for c in self.calls()),self.calls())
 
     def test_attach_uses_the_only_mas_when_no_id_is_given(self):
         mas = "0a0a0a0a-1111-2222-3333-444444444444"

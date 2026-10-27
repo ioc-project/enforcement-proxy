@@ -79,7 +79,9 @@ type Record struct {
 	OperatingModel     string
 	// Extra is the normalized enforcement metadata prepared for CF submission,
 	// retained as proxy-local evidence even when local validation rejects it.
-	Extra               map[string]string
+	Extra map[string]string
+	// BoundaryEvidence is proxy-local publication evidence, never sent in CF extra.
+	BoundaryEvidence    map[string]string
 	SubmittedForm       CapturedForm
 	ModifiedForm        *CapturedForm
 	InjectedForms       []CapturedForm

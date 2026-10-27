@@ -1,3 +1,4 @@
+{{- if .Values.runtime.enabled }}
 {{- if eq .Values.adapter "envoy" }}
 apiVersion: apps/v1
 kind: Deployment
@@ -27,6 +28,22 @@ spec:
       imagePullSecrets: {{ toYaml . | nindent 8 }}
       {{- end }}
       initContainers:
+        {{- if .Values.mcpIngressGuard.enabled }}
+        - name: mcp-ingress-guard
+          image: {{ include "ep.image" .Values.images.mcpGuard | quote }}
+          imagePullPolicy: {{ .Values.images.mcpGuard.pullPolicy }}
+          securityContext:
+            runAsUser: 0
+            runAsNonRoot: false
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL], add: [BPF, NET_ADMIN]}
+            seccompProfile: {type: Unconfined}
+            appArmorProfile: {type: Unconfined}
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: "1", memory: 64Mi}
+        {{- end }}
         {{- range $component, $dir := dict "sidecar" "plugins" "wasm" "wasm" }}
         - name: install-{{ $component }}
           image: {{ include "ep.image" (index $.Values.images $component) | quote }}
@@ -42,7 +59,14 @@ spec:
         {{- if or (not .name) (not .image) (eq .name "envoy") }}
         {{- fail "application requires an image and a name other than envoy" }}
         {{- end }}
-        - {{ toYaml . | nindent 10 | trim }}
+        {{- $application := deepCopy . }}
+        {{- if $.Values.mcpIngressGuard.enabled }}
+        {{- $security := $application.securityContext | default dict }}
+        {{- $_ := set $security "allowPrivilegeEscalation" false }}
+        {{- $_ := set $security "capabilities" (dict "drop" (list "ALL")) }}
+        {{- $_ := set $application "securityContext" $security }}
+        {{- end }}
+        - {{ toYaml $application | nindent 10 | trim }}
         {{- end }}
         - name: envoy
           image: {{ include "ep.image" .Values.images.envoy | quote }}
@@ -79,4 +103,6 @@ spec:
         - name: workload-tls
           secret: {secretName: {{ .Values.proxy.tlsSecret }}, defaultMode: 0440}
         {{- end }}
+{{- end }}
+
 {{- end }}

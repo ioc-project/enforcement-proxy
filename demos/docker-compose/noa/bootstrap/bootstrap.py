@@ -97,7 +97,12 @@ def ensure_mas(management, workspace_id, config):
 
 def associate_ce(management, workspace_id, mas_id, config):
     engines = management.call("/api/cognition-engines")["cognition_engines"]
-    engine = next((e for e in engines if e.get("ce_type") == config["ce_type"] and e.get("enforcing_url") == config["ce_address"]), None)
+    workspace = next((w for w in management.call("/api/workspaces")["workspaces"] if w["id"] == workspace_id), {})
+    matching = [e for e in engines if e.get("ce_type") == config["ce_type"] and e.get("enforcing_url") == config["ce_address"]
+                and (not e.get("cfn_id") or e["cfn_id"] == workspace.get("cfn_id"))]
+    # A retained management database may list the old CFN's CE at the same
+    # address. Select the workspace's registration and prefer its online entry.
+    engine = next(iter(sorted(matching, key=lambda e: e.get("status") != "online")), None)
     if engine is None:
         raise Pending(f"CE {config['ce_type']!r} at {config['ce_address']!r} is not registered")
     management.call(f"/api/workspaces/{workspace_id}/multi-agentic-systems/{mas_id}/cognition-engines",

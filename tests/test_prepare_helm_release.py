@@ -8,6 +8,21 @@ from pathlib import Path
 
 
 class PrepareHelmReleaseTest(unittest.TestCase):
+    def test_guard_digest_is_recorded_and_pinned_without_enabling_boundary(self):
+        import json
+        import yaml
+        with tempfile.TemporaryDirectory() as directory:
+            destination = Path(directory) / 'chart'
+            repository = 'ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-mcp-ingress-guard'
+            digest = 'sha256:' + 'c'*64
+            result = self.run_prepare(destination, extra=('--mcp-guard-image', repository, '--mcp-guard-digest', digest))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            values = yaml.safe_load((destination / 'values.yaml').read_text())
+            self.assertEqual(values['images']['mcpGuard']['tag'], '2026-09-22-abcdef0@' + digest)
+            self.assertFalse(values['mcpIngressGuard']['enabled'])
+            evidence = json.loads((destination / 'release.json').read_text())
+            self.assertEqual(evidence['images']['mcp-guard'], repository + ':2026-09-22-abcdef0@' + digest)
+
     def run_prepare(self, destination: Path, tag: str = "2026-09-22-abcdef0", extra=()):
         root = Path(__file__).parents[1]
         return subprocess.run(
@@ -72,14 +87,16 @@ class PrepareHelmReleaseTest(unittest.TestCase):
                 "--wasm-digest", digest, "--frontend-digest", digest,
                 "--shadi-image", "ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-shadi-verifier",
                 "--shadi-digest", digest,
+                "--operator-image", "ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-operator",
+                "--operator-digest", digest,
                 "--revision", "b" * 40,
             ))
             self.assertEqual(result.returncode, 0, result.stderr)
             values = (destination / "values.yaml").read_text()
-            self.assertEqual(values.count("@" + digest), 5)
+            self.assertEqual(values.count("@" + digest), 6)
             evidence = json.loads((destination / "release.json").read_text())
             self.assertEqual(evidence["revision"], "b" * 40)
-            self.assertEqual(len(evidence["images"]), 5)
+            self.assertEqual(len(evidence["images"]), 6)
             self.assertEqual(evidence["images"]["mediation-core"], "ghcr.io/cisco-eti/ioc-scaling-enforcement-mediation:2026-09-22-abcdef0@" + digest)
             self.assertEqual(evidence["images"]["frontend"], "ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-ui:2026-09-22-abcdef0@" + digest)
             source = Path(__file__).parents[1] / "deployments/helm/ioc-enforcement-proxy"
@@ -102,6 +119,17 @@ class PrepareHelmReleaseTest(unittest.TestCase):
             ], text=True, capture_output=True)
             self.assertEqual(shadi.returncode, 0, shadi.stderr)
             self.assertIn(evidence["images"]["shadi"], shadi.stdout)
+            import yaml
+            operator_values = yaml.safe_load((source / 'tests/operator-values.yaml').read_text())
+            operator_values['operator'].pop('image', None)
+            with tempfile.NamedTemporaryFile('w', suffix='.json') as fixture:
+                json.dump(operator_values, fixture)
+                fixture.flush()
+                operator = subprocess.run([
+                    "helm", "template", "release", str(destination), "-f", fixture.name,
+                ], text=True, capture_output=True)
+            self.assertEqual(operator.returncode, 0, operator.stderr)
+            self.assertIn(evidence['images']['operator'], operator.stdout)
 
     def test_invalid_digest_leaves_no_partial_chart(self):
         with tempfile.TemporaryDirectory() as directory:

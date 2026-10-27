@@ -649,9 +649,11 @@ type AuditRecord struct {
 	//
 	//	*AuditRecord_Authorization
 	//	*AuditRecord_ResponseObservation
-	Observation   isAuditRecord_Observation `protobuf_oneof:"observation"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Observation isAuditRecord_Observation `protobuf_oneof:"observation"`
+	// Publication evidence is proxy-local, never CF enforcement metadata.
+	BoundaryEvidence map[string]string `protobuf:"bytes,26,rep,name=boundary_evidence,json=boundaryEvidence,proto3" json:"boundary_evidence,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *AuditRecord) Reset() {
@@ -866,6 +868,13 @@ func (x *AuditRecord) GetResponseObservation() *ResponseObservation {
 		if x, ok := x.Observation.(*AuditRecord_ResponseObservation); ok {
 			return x.ResponseObservation
 		}
+	}
+	return nil
+}
+
+func (x *AuditRecord) GetBoundaryEvidence() map[string]string {
+	if x != nil {
+		return x.BoundaryEvidence
 	}
 	return nil
 }
@@ -1407,8 +1416,7 @@ const file_ioc_proxy_v1_audit_service_proto_rawDesc = "" +
 	"error_code\x18\x06 \x01(\tR\terrorCode\x12\x1d\n" +
 	"\n" +
 	"latency_ms\x18\a \x01(\x03R\tlatencyMsB\x10\n" +
-	"\x0e_response_form\"\xe6\n" +
-	"\n" +
+	"\x0e_response_form\"\x89\f\n" +
 	"\vAuditRecord\x12&\n" +
 	"\x0faudit_record_id\x18\x01 \x01(\tR\rauditRecordId\x12;\n" +
 	"\vrecorded_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
@@ -1437,9 +1445,13 @@ const file_ioc_proxy_v1_audit_service_proto_rawDesc = "" +
 	"\x05extra\x18\x16 \x03(\v2$.ioc.proxy.v1.AuditRecord.ExtraEntryR\x05extra\x12\x17\n" +
 	"\aspan_id\x18\x17 \x01(\tR\x06spanId\x12J\n" +
 	"\rauthorization\x18\x18 \x01(\v2\".ioc.proxy.v1.AuthorizationContextH\x00R\rauthorization\x12V\n" +
-	"\x14response_observation\x18\x19 \x01(\v2!.ioc.proxy.v1.ResponseObservationH\x00R\x13responseObservation\x1a8\n" +
+	"\x14response_observation\x18\x19 \x01(\v2!.ioc.proxy.v1.ResponseObservationH\x00R\x13responseObservation\x12\\\n" +
+	"\x11boundary_evidence\x18\x1a \x03(\v2/.ioc.proxy.v1.AuditRecord.BoundaryEvidenceEntryR\x10boundaryEvidence\x1a8\n" +
 	"\n" +
 	"ExtraEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1aC\n" +
+	"\x15BoundaryEvidenceEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\r\n" +
 	"\vobservationB\x10\n" +
@@ -1520,7 +1532,7 @@ func file_ioc_proxy_v1_audit_service_proto_rawDescGZIP() []byte {
 }
 
 var file_ioc_proxy_v1_audit_service_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_ioc_proxy_v1_audit_service_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
+var file_ioc_proxy_v1_audit_service_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
 var file_ioc_proxy_v1_audit_service_proto_goTypes = []any{
 	(EnforcementDecision)(0),          // 0: ioc.proxy.v1.EnforcementDecision
 	(DispositionAction)(0),            // 1: ioc.proxy.v1.DispositionAction
@@ -1541,15 +1553,16 @@ var file_ioc_proxy_v1_audit_service_proto_goTypes = []any{
 	(*AuditFilterOption)(nil),         // 16: ioc.proxy.v1.AuditFilterOption
 	(*AuditFilters)(nil),              // 17: ioc.proxy.v1.AuditFilters
 	nil,                               // 18: ioc.proxy.v1.AuditRecord.ExtraEntry
-	(*timestamppb.Timestamp)(nil),     // 19: google.protobuf.Timestamp
+	nil,                               // 19: ioc.proxy.v1.AuditRecord.BoundaryEvidenceEntry
+	(*timestamppb.Timestamp)(nil),     // 20: google.protobuf.Timestamp
 }
 var file_ioc_proxy_v1_audit_service_proto_depIdxs = []int32{
 	0,  // 0: ioc.proxy.v1.GetDispositionResponse.decision:type_name -> ioc.proxy.v1.EnforcementDecision
 	7,  // 1: ioc.proxy.v1.ResponseObservation.authorization:type_name -> ioc.proxy.v1.AuthorizationContext
-	19, // 2: ioc.proxy.v1.ResponseObservation.started_at:type_name -> google.protobuf.Timestamp
-	19, // 3: ioc.proxy.v1.ResponseObservation.completed_at:type_name -> google.protobuf.Timestamp
+	20, // 2: ioc.proxy.v1.ResponseObservation.started_at:type_name -> google.protobuf.Timestamp
+	20, // 3: ioc.proxy.v1.ResponseObservation.completed_at:type_name -> google.protobuf.Timestamp
 	6,  // 4: ioc.proxy.v1.ResponseObservation.response_form:type_name -> ioc.proxy.v1.CapturedForm
-	19, // 5: ioc.proxy.v1.AuditRecord.recorded_at:type_name -> google.protobuf.Timestamp
+	20, // 5: ioc.proxy.v1.AuditRecord.recorded_at:type_name -> google.protobuf.Timestamp
 	6,  // 6: ioc.proxy.v1.AuditRecord.submitted_form:type_name -> ioc.proxy.v1.CapturedForm
 	1,  // 7: ioc.proxy.v1.AuditRecord.returned_disposition:type_name -> ioc.proxy.v1.DispositionAction
 	2,  // 8: ioc.proxy.v1.AuditRecord.applied_outcome:type_name -> ioc.proxy.v1.AppliedOutcome
@@ -1559,29 +1572,30 @@ var file_ioc_proxy_v1_audit_service_proto_depIdxs = []int32{
 	18, // 12: ioc.proxy.v1.AuditRecord.extra:type_name -> ioc.proxy.v1.AuditRecord.ExtraEntry
 	7,  // 13: ioc.proxy.v1.AuditRecord.authorization:type_name -> ioc.proxy.v1.AuthorizationContext
 	8,  // 14: ioc.proxy.v1.AuditRecord.response_observation:type_name -> ioc.proxy.v1.ResponseObservation
-	9,  // 15: ioc.proxy.v1.AppendAuditRecordRequest.record:type_name -> ioc.proxy.v1.AuditRecord
-	1,  // 16: ioc.proxy.v1.ListAuditRecordsRequest.disposition:type_name -> ioc.proxy.v1.DispositionAction
-	2,  // 17: ioc.proxy.v1.ListAuditRecordsRequest.outcome:type_name -> ioc.proxy.v1.AppliedOutcome
-	9,  // 18: ioc.proxy.v1.AuditRecordPage.records:type_name -> ioc.proxy.v1.AuditRecord
-	16, // 19: ioc.proxy.v1.AuditFilters.source_agents:type_name -> ioc.proxy.v1.AuditFilterOption
-	16, // 20: ioc.proxy.v1.AuditFilters.destination_agents:type_name -> ioc.proxy.v1.AuditFilterOption
-	16, // 21: ioc.proxy.v1.AuditFilters.dispositions:type_name -> ioc.proxy.v1.AuditFilterOption
-	16, // 22: ioc.proxy.v1.AuditFilters.outcomes:type_name -> ioc.proxy.v1.AuditFilterOption
-	12, // 23: ioc.proxy.v1.AuditService.ListAuditRecords:input_type -> ioc.proxy.v1.ListAuditRecordsRequest
-	14, // 24: ioc.proxy.v1.AuditService.GetAuditRecord:input_type -> ioc.proxy.v1.GetAuditRecordRequest
-	15, // 25: ioc.proxy.v1.AuditService.ListAuditFilters:input_type -> ioc.proxy.v1.ListAuditFiltersRequest
-	10, // 26: ioc.proxy.v1.AuditService.AppendAuditRecord:input_type -> ioc.proxy.v1.AppendAuditRecordRequest
-	4,  // 27: ioc.proxy.v1.EnforcementService.GetDisposition:input_type -> ioc.proxy.v1.GetDispositionRequest
-	13, // 28: ioc.proxy.v1.AuditService.ListAuditRecords:output_type -> ioc.proxy.v1.AuditRecordPage
-	9,  // 29: ioc.proxy.v1.AuditService.GetAuditRecord:output_type -> ioc.proxy.v1.AuditRecord
-	17, // 30: ioc.proxy.v1.AuditService.ListAuditFilters:output_type -> ioc.proxy.v1.AuditFilters
-	11, // 31: ioc.proxy.v1.AuditService.AppendAuditRecord:output_type -> ioc.proxy.v1.AppendAuditRecordResponse
-	5,  // 32: ioc.proxy.v1.EnforcementService.GetDisposition:output_type -> ioc.proxy.v1.GetDispositionResponse
-	28, // [28:33] is the sub-list for method output_type
-	23, // [23:28] is the sub-list for method input_type
-	23, // [23:23] is the sub-list for extension type_name
-	23, // [23:23] is the sub-list for extension extendee
-	0,  // [0:23] is the sub-list for field type_name
+	19, // 15: ioc.proxy.v1.AuditRecord.boundary_evidence:type_name -> ioc.proxy.v1.AuditRecord.BoundaryEvidenceEntry
+	9,  // 16: ioc.proxy.v1.AppendAuditRecordRequest.record:type_name -> ioc.proxy.v1.AuditRecord
+	1,  // 17: ioc.proxy.v1.ListAuditRecordsRequest.disposition:type_name -> ioc.proxy.v1.DispositionAction
+	2,  // 18: ioc.proxy.v1.ListAuditRecordsRequest.outcome:type_name -> ioc.proxy.v1.AppliedOutcome
+	9,  // 19: ioc.proxy.v1.AuditRecordPage.records:type_name -> ioc.proxy.v1.AuditRecord
+	16, // 20: ioc.proxy.v1.AuditFilters.source_agents:type_name -> ioc.proxy.v1.AuditFilterOption
+	16, // 21: ioc.proxy.v1.AuditFilters.destination_agents:type_name -> ioc.proxy.v1.AuditFilterOption
+	16, // 22: ioc.proxy.v1.AuditFilters.dispositions:type_name -> ioc.proxy.v1.AuditFilterOption
+	16, // 23: ioc.proxy.v1.AuditFilters.outcomes:type_name -> ioc.proxy.v1.AuditFilterOption
+	12, // 24: ioc.proxy.v1.AuditService.ListAuditRecords:input_type -> ioc.proxy.v1.ListAuditRecordsRequest
+	14, // 25: ioc.proxy.v1.AuditService.GetAuditRecord:input_type -> ioc.proxy.v1.GetAuditRecordRequest
+	15, // 26: ioc.proxy.v1.AuditService.ListAuditFilters:input_type -> ioc.proxy.v1.ListAuditFiltersRequest
+	10, // 27: ioc.proxy.v1.AuditService.AppendAuditRecord:input_type -> ioc.proxy.v1.AppendAuditRecordRequest
+	4,  // 28: ioc.proxy.v1.EnforcementService.GetDisposition:input_type -> ioc.proxy.v1.GetDispositionRequest
+	13, // 29: ioc.proxy.v1.AuditService.ListAuditRecords:output_type -> ioc.proxy.v1.AuditRecordPage
+	9,  // 30: ioc.proxy.v1.AuditService.GetAuditRecord:output_type -> ioc.proxy.v1.AuditRecord
+	17, // 31: ioc.proxy.v1.AuditService.ListAuditFilters:output_type -> ioc.proxy.v1.AuditFilters
+	11, // 32: ioc.proxy.v1.AuditService.AppendAuditRecord:output_type -> ioc.proxy.v1.AppendAuditRecordResponse
+	5,  // 33: ioc.proxy.v1.EnforcementService.GetDisposition:output_type -> ioc.proxy.v1.GetDispositionResponse
+	29, // [29:34] is the sub-list for method output_type
+	24, // [24:29] is the sub-list for method input_type
+	24, // [24:24] is the sub-list for extension type_name
+	24, // [24:24] is the sub-list for extension extendee
+	0,  // [0:24] is the sub-list for field type_name
 }
 
 func init() { file_ioc_proxy_v1_audit_service_proto_init() }
@@ -1600,7 +1614,7 @@ func file_ioc_proxy_v1_audit_service_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_ioc_proxy_v1_audit_service_proto_rawDesc), len(file_ioc_proxy_v1_audit_service_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   15,
+			NumMessages:   16,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

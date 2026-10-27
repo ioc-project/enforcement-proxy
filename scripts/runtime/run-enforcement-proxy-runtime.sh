@@ -21,6 +21,7 @@ Environment:
   RUNTIME_IMAGES     local (default) or pull; make images= overrides it
   CF_REGISTRY        Published image registry (default ghcr.io/cisco-eti)
   ENFORCEMENT_*_TAG   Per-service tags (local default dev, published default latest)
+  MCP_GUARD_ENABLED  true enables the IPv4 loopback/TCP8001 guard (Envoy only)
   RUNTIME_WAIT_TIMEOUT  Compose startup timeout in seconds (default 120)
   GITHUB_TOKEN       GitHub token used only as a BuildKit secret when building
 
@@ -91,12 +92,30 @@ fi
 # Profiles are additive in Compose. Override both shell and dotenv selections;
 # the explicit --profile below is the only selection made by this launcher.
 export COMPOSE_PROFILES=""
+source "$root/scripts/lib/enforcement-images.sh"
+ENFORCEMENT_ENV_FILES=("$runtime_env")
+ENFORCEMENT_LOCAL_ENV_FILES=("$runtime_env")
+guard_enabled="$(enforcement_setting MCP_GUARD_ENABLED)"
+case "${guard_enabled:-false}" in true|false) guard_enabled="${guard_enabled:-false}" ;; *) echo "MCP_GUARD_ENABLED must be true or false" >&2; exit 2 ;; esac
 compose=(docker compose --env-file "${runtime_env}" -f "${runtime_compose}")
+if [[ "$action" == down || "$action" == status || "$action" == logs ]]; then
+  # Cleanup/status use project ownership, not the former bootstrap's contents.
+  # Include namespace resources even after settings or public files changed.
+  export MCP_GUARD_ENVOY_CONFIG="${runtime_compose%/*}/envoy.yaml"
+  compose+=(-f "${runtime_compose%/*}/compose.mcp-guard.yaml")
+elif [[ "$guard_enabled" == true ]]; then
+  guard_bootstrap="$(enforcement_setting MCP_GUARD_ENVOY_CONFIG)"
+  if [[ -n "$guard_bootstrap" ]]; then
+    require_file "$guard_bootstrap"
+    export MCP_GUARD_ENVOY_CONFIG="$(cd "$(dirname "$guard_bootstrap")" && pwd)/$(basename "$guard_bootstrap")"
+  else
+    export MCP_GUARD_ENVOY_CONFIG="${RUNTIME_MCP_GUARD_DIR:-$root/integration-results/runtime-mcp-guard}/envoy.yaml"
+    python3 "$root/scripts/runtime/prepare-mcp-guard.py" "${runtime_compose%/*}/envoy.yaml" "$MCP_GUARD_ENVOY_CONFIG"
+  fi
+  compose+=(-f "${runtime_compose%/*}/compose.mcp-guard.yaml")
+fi
 
 if [[ "${action}" == "up" || "${action}" == "config" || "${action}" == "build" || "${action}" == "doctor" ]]; then
-  source "$root/scripts/lib/enforcement-images.sh"
-  ENFORCEMENT_ENV_FILES=("$runtime_env")
-  ENFORCEMENT_LOCAL_ENV_FILES=("$runtime_env")
   runtime_images="${DEV_IMAGES:-$(enforcement_setting RUNTIME_IMAGES)}"
   enforcement_resolve_images "${runtime_images:-local}"
   if [[ "${DEV_ADAPTER+x}" == x ]]; then
@@ -126,6 +145,10 @@ if [[ "${action}" == "up" || "${action}" == "config" || "${action}" == "build" |
     envoy|agentbridge) ;;
     *) echo "set RUNTIME_FLAVOR=envoy or RUNTIME_FLAVOR=agentbridge explicitly" >&2; exit 2 ;;
   esac
+  if [[ "$guard_enabled" == true && "$RUNTIME_FLAVOR" != envoy ]]; then
+    echo "MCP_GUARD_ENABLED requires the colocated Envoy application profile; the SHADi verifier hosts no MCP backend" >&2
+    exit 2
+  fi
   if [[ "${RUNTIME_FLAVOR}" == "envoy" ]]; then
     require_file "${sidecar_spec}"
     # Pass the same validated path into Compose, including custom overrides.
@@ -137,6 +160,7 @@ pull_runtime_images() {
   local services=(mediation-core frontend)
   if [[ "$RUNTIME_FLAVOR" == envoy ]]; then services+=(sidecar-installer traceparent-wasm-installer)
   else services+=(agentbridge); fi
+  if [[ "$guard_enabled" == true ]]; then services+=(mcp-ingress-guard); fi
   "${compose[@]}" --profile "$RUNTIME_FLAVOR" pull --policy always "${services[@]}"
 }
 
@@ -144,6 +168,7 @@ require_runtime_buildable() {
   local refs=("$MEDIATION_CORE_IMAGE" "$FRONTEND_IMAGE")
   if [[ "$RUNTIME_FLAVOR" == envoy ]]; then refs+=("$SIDECAR_IMAGE" "$TRACEPARENT_WASM_IMAGE")
   else refs+=("$SHADI_VERIFIER_IMAGE"); fi
+  if [[ "$guard_enabled" == true ]]; then refs+=("$MCP_GUARD_IMAGE"); fi
   enforcement_require_buildable "${refs[@]}"
 }
 
@@ -162,12 +187,19 @@ case "${action}" in
     existing_services="$("${compose[@]}" --profile '*' ps --all --services)"
     while IFS= read -r service; do
       case "${RUNTIME_FLAVOR}:${service}" in
-        envoy:agentbridge|agentbridge:envoy|agentbridge:sidecar-installer|agentbridge:traceparent-wasm-installer|agentbridge:upstream)
+        envoy:agentbridge|agentbridge:envoy|agentbridge:sidecar-installer|agentbridge:traceparent-wasm-installer|agentbridge:upstream|agentbridge:mcp-network|agentbridge:mcp-ingress-guard)
           echo "existing ${service} belongs to the other flavor; run make dev action=down before switching" >&2
           exit 2
           ;;
       esac
     done <<< "${existing_services}"
+    if [[ "$RUNTIME_FLAVOR" == envoy ]]; then
+      if [[ "$guard_enabled" == false && "$existing_services" == *mcp-network* ]] ||
+         [[ "$guard_enabled" == true && "$existing_services" == *envoy* && "$existing_services" != *mcp-network* ]]; then
+        echo "changing MCP guard mode requires make dev action=down first; volumes are retained" >&2
+        exit 2
+      fi
+    fi
     compose_args=("${compose[@]}" --profile "${RUNTIME_FLAVOR}" up -d --wait --wait-timeout "${wait_timeout}")
     if [[ "$ENFORCEMENT_IMAGE_MODE" == pull ]]; then
       pull_runtime_images
@@ -176,9 +208,22 @@ case "${action}" in
       load_github_token_from_runtime_env
       require_environment_variable GITHUB_TOKEN
       require_runtime_buildable
-      compose_args+=(--build)
+      if [[ "$guard_enabled" == true ]]; then
+        # A failed build must leave the running backend/receiver intact.
+        "${compose[@]}" --profile envoy build
+        compose_args+=(--no-build)
+      else
+        compose_args+=(--build)
+      fi
     else
       compose_args+=(--no-build)
+    fi
+    if [[ "$guard_enabled" == true ]]; then
+      # The anchor may have restarted into a fresh network namespace. An old
+      # exited initializer or backend cannot authorize/reuse that namespace.
+      # Retain the anchor, database/core and volumes; roll only its dependents.
+      "${compose[@]}" --profile envoy rm --stop --force envoy upstream mcp-ingress-guard
+      exec "${compose_args[@]}"
     fi
     if [[ "$RUNTIME_FLAVOR" == envoy ]]; then
       # Installer volumes can change while an existing Envoy still maps the old library/Wasm.

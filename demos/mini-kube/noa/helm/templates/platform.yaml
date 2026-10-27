@@ -1,0 +1,17 @@
+{{- if .Values.stack.enabled }}
+{{- range $object := .Values.platformObjects }}
+{{- $resource := deepCopy $object }}
+{{- $_ := set $resource.metadata "namespace" $.Release.Namespace }}
+{{- if or (eq $resource.kind "Deployment") (eq $resource.kind "Job") }}
+{{- range $container := concat $resource.spec.template.spec.containers ($resource.spec.template.spec.initContainers | default list) }}
+{{- range $env := $container.env }}
+{{- if and $env.valueFrom $env.valueFrom.secretKeyRef }}
+{{- $_ := set $env.valueFrom.secretKeyRef "name" $.Values.credentialsSecret }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
+---
+{{ $resource | toPrettyJson }}
+{{- end }}
+{{- end }}

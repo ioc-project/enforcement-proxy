@@ -62,31 +62,37 @@ static_resources:
                           route:
                             cluster: noa-mcp
                             prefix_rewrite: "/mcp"
+                            host_rewrite_literal: "127.0.0.1:8001"
                             timeout: 240s
                         - match: { path: "/mcp-control/schedule_agent" }
                           route:
                             cluster: noa-mcp
                             prefix_rewrite: "/mcp"
+                            host_rewrite_literal: "127.0.0.1:8001"
                             timeout: 240s
                         - match: { path: "/mcp-call/itinerary_agent" }
                           route:
                             cluster: noa-mcp
                             prefix_rewrite: "/mcp"
+                            host_rewrite_literal: "127.0.0.1:8001"
                             timeout: 240s
                         - match: { path: "/mcp-control/itinerary_agent" }
                           route:
                             cluster: noa-mcp
                             prefix_rewrite: "/mcp"
+                            host_rewrite_literal: "127.0.0.1:8001"
                             timeout: 240s
                         - match: { path: "/mcp-call/concierge_agent" }
                           route:
                             cluster: noa-mcp
                             prefix_rewrite: "/mcp"
+                            host_rewrite_literal: "127.0.0.1:8001"
                             timeout: 240s
                         - match: { path: "/mcp-control/concierge_agent" }
                           route:
                             cluster: noa-mcp
                             prefix_rewrite: "/mcp"
+                            host_rewrite_literal: "127.0.0.1:8001"
                             timeout: 240s
                         - match: { path: "/llm/moderator/v1/chat/completions" }
                           route:
@@ -195,7 +201,7 @@ static_resources:
           - lb_endpoints:
               - endpoint:
                   address:
-                    socket_address: { address: noa-mcp, port_value: 8001 }
+                    socket_address: { address: 127.0.0.1, port_value: 8001 }
 
     - name: noa-llm
       type: STRICT_DNS

@@ -1,9 +1,12 @@
+{{- if .Values.runtime.enabled }}
 {{- if .Values.postgres.enabled }}
 {{- if .Values.postgres.persistence.enabled }}
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: {{ include "ep.fullname" . }}-postgres
+  annotations:
+    helm.sh/resource-policy: keep
   labels:
     {{- include "ep.labels" . | nindent 4 }}
 spec:
@@ -66,5 +69,7 @@ spec:
           {{- else }}
           emptyDir: {}
           {{- end }}
+
+{{- end }}
 
 {{- end }}

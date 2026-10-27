@@ -169,6 +169,16 @@ class BootstrapTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("CE 'CASA' at 'selected-ce:18001' is not registered", result.stderr)
 
+    def test_ce_selection_uses_enforcing_url_and_the_workspace_cfn(self):
+        plane = self.plane(workspace_cfn="cfn", engines=[
+            {"id": "old-cfn", "ce_type": "CASA", "enforcing_url": "selected-ce:18001", "cfn_id": "old", "status": "online"},
+            {"id": "wrong-field", "ce_type": "CASA", "base_url": "selected-ce:18001", "cfn_id": "cfn", "status": "online"},
+            {"id": "offline", "ce_type": "CASA", "enforcing_url": "selected-ce:18001", "cfn_id": "cfn", "status": "offline"},
+            {"id": "current", "ce_type": "CASA", "enforcing_url": "selected-ce:18001", "cfn_id": "cfn", "status": "online"}])
+        result = self.run_script("ensure", plane)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(plane.writes[-1], ("POST", "/api/workspaces/ws/multi-agentic-systems/new-mas/cognition-engines", {"ce_id": "current"}))
+
     def test_an_unreachable_management_plane_fails_after_the_timeout(self):
         plane = self.plane()
         plane.close()

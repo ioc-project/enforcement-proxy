@@ -1,3 +1,4 @@
+{{- if .Values.runtime.enabled }}
 {{- /* Environment of mediation-core, read with envFrom. DB_PASSWORD stays a secretKeyRef in the Deployment. */ -}}
 {{- include "ep.validateAdapter" . }}
 apiVersion: v1
@@ -18,3 +19,5 @@ data:
   BFF_GRPC_TLS_KEY_FILE: /run/journal/tls.key
   BFF_GRPC_AUDIT_WRITER_IDENTITIES: {{ .Values.journal.writerIdentities | quote }}
   AUDIT_PERSISTENCE_MODE: {{ .Values.mediationCore.auditPersistenceMode | quote }}
+
+{{- end }}

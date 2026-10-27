@@ -40,6 +40,16 @@ func (g *journalMetricsGate) DeliveryFailure() {
 	}
 }
 
+func (g *journalMetricsGate) Reachable(value bool) {
+	g.mu.RLock()
+	defer g.mu.RUnlock()
+	if g.active {
+		if metrics, ok := g.metrics.(auditjournal.ReachabilityMetrics); ok {
+			metrics.Reachable(value)
+		}
+	}
+}
+
 func (g *journalMetricsGate) QueueDepth(n int64) {
 	g.mu.RLock()
 	defer g.mu.RUnlock()

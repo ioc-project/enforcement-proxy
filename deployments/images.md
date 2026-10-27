@@ -42,9 +42,11 @@ matching `ioc-scale-cf-deployment`. Local tags default to `dev`.
 | Explorer UI | `ENFORCEMENT_PROXY_UI_TAG` | `FRONTEND_IMAGE` | `ioc-enforcement-proxy-ui` | `ioc-scaling-enforcement-proxy-ui` |
 | Envoy Go filter | `ENFORCEMENT_SIDECAR_TAG` | `SIDECAR_IMAGE` | `ioc-enforcement-sidecar` | `ioc-scaling-enforcement-proxy-sidecar` |
 | Traceparent Wasm | `ENFORCEMENT_WASM_TAG` | `TRACEPARENT_WASM_IMAGE` | `ioc-enforcement-traceparent` | `ioc-scaling-enforcement-proxy-wasm` |
+| Optional Helm / Minikube operator | `ENFORCEMENT_OPERATOR_TAG` | `OPERATOR_IMAGE` | `ioc-operator` | `ioc-scaling-enforcement-proxy-operator` |
 | SHADi verifier | `ENFORCEMENT_SHADI_TAG` | `SHADI_VERIFIER_IMAGE` | `ioc-enforcement-shadi-verifier` | `ioc-scaling-enforcement-proxy-shadi-verifier` |
 | SHADi host (NOA only) | `ENFORCEMENT_SHADI_HOST_TAG` | `SHADI_HOST_IMAGE` | `ioc-enforcement-shadi-host` | `ioc-scaling-enforcement-proxy-shadi-host` |
 | Native MCP host (NOA SHADi only) | `ENFORCEMENT_SLIM_MCP_HOST_TAG` | `SLIM_MCP_HOST_IMAGE` | `ioc-enforcement-slim-mcp-host` | `ioc-scaling-enforcement-proxy-slim-mcp-host` |
+| MCP ingress guard (both NOA adapters; optional standalone boundary) | `ENFORCEMENT_MCP_GUARD_TAG` | `MCP_GUARD_IMAGE` | `ioc-mcp-ingress-guard` | `ioc-scaling-enforcement-proxy-mcp-ingress-guard` |
 
 A complete image override takes precedence over registry/tag selectors, including when it contains
 a digest. Digest-pinned references can be pulled or reused; they cannot be Docker build tags.
@@ -57,7 +59,17 @@ Existing `.env` files with complete image assignments keep those assignments as 
 remove them when registry/tag selectors should choose the image instead.
 This includes older demo files that assign `SLIM_MCP_HOST_IMAGE` to the local `dev` image.
 The NOA SHADi profile builds or pulls the native MCP host once for its sender and receiver services.
-It is not used by the runtime Compose or Minikube chart, which do not deploy native MCP hosts.
+It is also used by the NOA Minikube demo. The runtime Compose and standalone
+Minikube runtime chart do not deploy native MCP hosts.
+
+Both NOA adapters always acquire the MCP ingress guard through this resolver.
+`images=local` builds it; `images=pull` downloads the selected published reference,
+including with `build=false`, and never silently builds it. Standalone deployments
+include it only when their optional boundary is enabled. Native CI builds and runs
+the isolated kernel qualification on amd64 and arm64. The existing trusted main
+publication job publishes version, commit and `latest` tags with provenance and an
+SBOM, then pins the guard digest in the Helm release manifest. A newly added image
+is available remotely only after that workflow publishes successfully.
 
 ## Settings and precedence
 
@@ -68,6 +80,7 @@ The last assignment wins; an empty file assignment clears an earlier file's valu
 | Launcher | Persistent mode | Settings files, lowest to highest precedence |
 |---|---|---|
 | NOA | `DEMO_IMAGES` | CF deployment `.env`, then demo `.env` |
+| NOA Minikube demo | `DEMO_IMAGES` | CF deployment `.env`, demo `.env`, then optional `demos/mini-kube/noa/config/.env` (`NOA_K8S_LLM_ENV`) |
 | Runtime Compose | `RUNTIME_IMAGES` | `RUNTIME_ENV` (default `deployments/compose/enforcement-proxy-runtime/integration.env`) |
 | Minikube | `KUBERNETES_IMAGES` | `KUBERNETES_ENV` (default optional `deployments/local/minikube/.env`) |
 
@@ -75,6 +88,10 @@ The Make `images=` argument overrides the persistent mode. For the demo's local 
 only from the shell or demo `.env`; published CF `.env` pins do not relabel local builds. `CF_REGISTRY`
 only selects repositories in pull mode. Direct runtime-script users can still use `RUNTIME_BUILD=1`;
 the public `make dev` defaults to `build=true`.
+
+The NOA Minikube demo retains cached Go modules for Envoy ABI fixture compilation,
+even with `images=pull`; the selected plugin is extracted from its image, not rebuilt.
+Its SHADi application wrapper is built for `linux/amd64`, matching the published MAS.
 
 ```sh
 ENFORCEMENT_SIDECAR_TAG=<published-tag> make minikube-run images=pull
@@ -86,7 +103,9 @@ Minikube applies local values, adapter values, resolved image settings, generate
 then `KUBERNETES_VALUES`. That final file can override `images.<component>.repository`, `tag` and
 `pullPolicy`. The helper reads enforcement image references from the rendered Helm Deployments;
 build, pull, load and deployment therefore use the same references, including partial overrides.
-Disabled components are not built or loaded. `make minikube-image-refs` inspects these references
+Disabled components are not built or loaded. Enabling `operator.enabled` in final
+values includes `operator.image` in this same build/pull/load/refresh pipeline;
+the image remains omitted when the option is off. `make minikube-image-refs` inspects these references
 without building, pulling, loading or deploying anything. `minikube-deploy images=pull` acquires and
 loads the images before Helm installation; local deploy assumes the images were already loaded.
 The helper verifies that imported tags are present before deploying. On Docker-runtime Minikube,

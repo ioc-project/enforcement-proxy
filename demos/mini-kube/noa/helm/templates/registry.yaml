@@ -1,0 +1,11 @@
+{{- if .Values.registry.enabled }}
+{{- $labels := dict "app" "demo-registry" "ioc.cisco.com/demo" "noa-minikube" "app.kubernetes.io/instance" .Release.Name "app.kubernetes.io/managed-by" "Helm" }}
+{{- $metadata := dict "name" "demo-registry" "namespace" .Values.registry.namespace "labels" $labels }}
+{{- $container := dict "name" "registry" "image" .Values.registry.image "imagePullPolicy" "IfNotPresent" "ports" (list (dict "containerPort" 5000)) "resources" (dict "requests" (dict "cpu" "50m" "memory" "32Mi") "limits" (dict "cpu" "500m" "memory" "128Mi")) "readinessProbe" (dict "httpGet" (dict "path" "/v2/" "port" 5000) "timeoutSeconds" 3) }}
+{{- $pod := dict "hostNetwork" true "dnsPolicy" "ClusterFirstWithHostNet" "containers" (list $container) }}
+{{- $template := dict "metadata" (dict "labels" $labels "annotations" (dict "sidecar.istio.io/inject" "false")) "spec" $pod }}
+---
+{{ dict "apiVersion" "apps/v1" "kind" "Deployment" "metadata" $metadata "spec" (dict "replicas" 1 "selector" (dict "matchLabels" (dict "app" "demo-registry")) "template" $template) | toPrettyJson }}
+---
+{{ dict "apiVersion" "v1" "kind" "Service" "metadata" $metadata "spec" (dict "selector" (dict "app" "demo-registry") "ports" (list (dict "port" 5000 "targetPort" 5000))) | toPrettyJson }}
+{{- end }}

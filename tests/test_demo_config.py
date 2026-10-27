@@ -1,6 +1,7 @@
 """The NOA config file is loaded by the published Demo CE, not by code in this repository, so the check runs it."""
 import json
 import os
+import re
 import subprocess
 import time
 import unittest
@@ -28,6 +29,28 @@ def image_available(image):
         return docker("image", "inspect", image).returncode == 0 or docker("pull", "-q", image, timeout=180).returncode == 0
     except (OSError, subprocess.TimeoutExpired):
         return False
+
+
+class SensitiveDataPatternTest(unittest.TestCase):
+    def patterns(self):
+        rules = {rule['id']: rule for rule in json.loads(CONFIG.read_text())['content_rules']}
+        return {name: re.compile(rules[name]['pattern']) for name in
+                ('NOA_SENSITIVE_DATA_EXPOSURE', 'NOA_LLM_SENSITIVE_DATA_EXPOSURE',
+                 'NOA_MCP_SENSITIVE_DATA_EXPOSURE')}
+
+    def test_calculator_decimal_results_are_not_card_numbers(self):
+        for name, pattern in self.patterns().items():
+            for result in ('3.3333333333333335', '0.1234567890123456', '-12.3456789012345678'):
+                with self.subTest(rule=name, result=result):
+                    self.assertIsNone(pattern.search(result))
+
+    def test_cards_passports_and_credentials_still_match(self):
+        for name, pattern in self.patterns().items():
+            for value in ('card 4111 1111 1111 1111', '4111111111111111',
+                          'card 4111-1111-1111-1111.', 'Card.4111111111111111',
+                          '.4111111111111111', 'passport number is X4417329', 'password=secret-test'):
+                with self.subTest(rule=name, value=value):
+                    self.assertIsNotNone(pattern.search(value))
 
 
 class ConfigLoadsInDemoCETest(unittest.TestCase):

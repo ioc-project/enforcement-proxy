@@ -8,6 +8,7 @@ import (
 type configResources struct {
 	client      interface{ Close() error }
 	journal     interface{ Close() error }
+	publisher   interface{ Close() error }
 	beforeClose func()
 	once        sync.Once
 	err         error
@@ -27,6 +28,9 @@ func (r *configResources) Close() error {
 		}
 		if r.journal != nil {
 			errs = append(errs, r.journal.Close())
+		}
+		if r.publisher != nil {
+			errs = append(errs, r.publisher.Close())
 		}
 		r.err = errors.Join(errs...)
 	})

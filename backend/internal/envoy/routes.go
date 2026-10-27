@@ -15,8 +15,9 @@ import (
 )
 
 type PluginReference struct {
-	SpecPath  string `json:"spec_path"`
-	Direction string `json:"direction"`
+	ActiveSpanBridge bool   `json:"active_span_bridge,omitempty"`
+	SpecPath         string `json:"spec_path"`
+	Direction        string `json:"direction"`
 }
 
 type SidecarSpec struct {
@@ -38,16 +39,18 @@ type RouteTable struct {
 }
 
 type Route struct {
-	Path               string `json:"path"`
-	MASID              string `json:"mas_id"`
-	SourceAgentID      string `json:"source_agent_id"`
-	DestinationAgentID string `json:"destination_agent_id"`
-	Protocol           string `json:"protocol"`
-	ItemKind           string `json:"item_kind"`
-	OperatingModel     string `json:"operating_model"`
-	SourceURISAN       string `json:"source_uri_san"`
-	UpstreamCluster    string `json:"upstream_cluster"`
-	AllowInsecureLocal bool   `json:"allow_insecure_local"`
+	Path               string   `json:"path"`
+	MASID              string   `json:"mas_id"`
+	SourceAgentID      string   `json:"source_agent_id"`
+	DestinationAgentID string   `json:"destination_agent_id"`
+	Protocol           string   `json:"protocol"`
+	ItemKind           string   `json:"item_kind"`
+	OperatingModel     string   `json:"operating_model"`
+	SourceURISAN       string   `json:"source_uri_san"`
+	UpstreamCluster    string   `json:"upstream_cluster"`
+	AllowInsecureLocal bool     `json:"allow_insecure_local"`
+	ActivityProfile    string   `json:"activity_profile"`
+	JSONRPCMethods     []string `json:"jsonrpc_methods,omitempty"`
 	// Empty retains legacy HTTP generation. Explicit modes require native context.
 	ActivityContext string `json:"activity_context,omitempty"`
 }
@@ -161,6 +164,18 @@ func (c RouteTable) validate() error {
 		if route.ItemKind != cf.ItemKindL9Message && route.ItemKind != cf.ItemKindToolCall {
 			return fmt.Errorf("sidecar config: item_kind must be l9_message or tool_call for %q", route.Path)
 		}
+		if route.ActivityProfile != "" && route.ActivityProfile != "external" && route.ActivityProfile != "boundary" {
+			return fmt.Errorf("sidecar config: unknown activity_profile for %q", route.Path)
+		}
+		if len(route.JSONRPCMethods) > 0 {
+			methods := map[string]bool{}
+			for _, method := range route.JSONRPCMethods {
+				if method == "" || strings.TrimSpace(method) != method || methods[method] {
+					return fmt.Errorf("sidecar config: invalid or duplicate JSON-RPC method")
+				}
+				methods[method] = true
+			}
+		}
 		if strings.TrimSpace(route.UpstreamCluster) == "" || strings.TrimSpace(route.UpstreamCluster) != route.UpstreamCluster {
 			return fmt.Errorf("sidecar config: upstream_cluster is required for %q", route.Path)
 		}
@@ -178,6 +193,9 @@ func (c RouteTable) validate() error {
 	}
 	return nil
 }
+
+// Validate lets deployment adapters share exactly the data-plane validation.
+func (c RouteTable) Validate() error { return c.validate() }
 
 func (c RouteTable) Resolve(requestPath string) (mediation.Metadata, bool) {
 	route, ok := c.Match(requestPath)

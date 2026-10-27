@@ -1,7 +1,7 @@
 # Executable demos
 
 - [Docker Compose](docker-compose/README.md): the current runnable demo profiles.
-- [Kubernetes](k8s/README.md): reserved for future Kubernetes demos; not implemented yet.
+- [Minikube](mini-kube/README.md): NOA with Compose-aligned Envoy and SHADi lifecycle, configuration and enforcement paths.
 - [NOA MAS](docker-compose/noa/README.md): bootstrap script, Envoy setup, SHADi credential generator and verification helpers (the CE is the published `demo-ce`).
 
 Adapter and transport choices remain within each demo profile rather than defining the
@@ -51,7 +51,7 @@ The demos share fixed CF names/ports: stop a competing demo explicitly before
 starting another. Switching adapters within a demo preserves data. Neither
 `doctor` nor startup success replaces `action=verify` for allow/block evidence.
 
-`infra=k8s` fails explicitly: Kubernetes demos are not implemented yet. The single
+`infra=mini-kube adapter=envoy|shadi` selects the [NOA Minikube demo](mini-kube/noa/README.md). It shares Compose configuration, manual onboarding and adapter scopes. Envoy combines operator A2A adoption with the MCP/LLM gateway; SHADi uses trusted sender hosts. The single
 [NOA MAS](docker-compose/noa/README.md) boots its shared stack directly with either
 adapter; the retired `noa-trip-planner` and `noa-a2a` selectors are rejected.
 Its application is the image published from `oxp-sample-apps/noa-trip-planner-a2a`, not the other NOA samples.

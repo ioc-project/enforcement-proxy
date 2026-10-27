@@ -10,9 +10,10 @@ import re
 import sys
 
 IMAGE_KEYS = {"mediationCore": "MEDIATION_CORE_IMAGE", "frontend": "FRONTEND_IMAGE",
-              "sidecar": "SIDECAR_IMAGE", "wasm": "TRACEPARENT_WASM_IMAGE", "shadi": "SHADI_VERIFIER_IMAGE"}
+              "sidecar": "SIDECAR_IMAGE", "wasm": "TRACEPARENT_WASM_IMAGE", "shadi": "SHADI_VERIFIER_IMAGE",
+              "operator": "OPERATOR_IMAGE", "mcpGuard": "MCP_GUARD_IMAGE"}
 CONTAINERS = {"mediation-core": "mediationCore", "frontend": "frontend", "install-sidecar": "sidecar",
-              "install-wasm": "wasm", "shadi-verifier": "shadi"}
+              "install-wasm": "wasm", "shadi-verifier": "shadi", "operator": "operator", "mcp-ingress-guard": "mcpGuard"}
 
 
 def values():
@@ -26,7 +27,8 @@ def values():
         if at:
             tag += "@" + digest
         images[key] = {"repository": repository, "tag": tag, "pullPolicy": "Never"}
-    return {"images": images}
+    return {"images": {key: image for key, image in images.items() if key != "operator"},
+            "operator": {"image": images["operator"]}}
 
 
 def references(rendered):
@@ -60,8 +62,13 @@ def references(rendered):
                 raise ValueError("conflicting rendered image for " + component)
             images[component] = reference
             deployments.add("deployment/" + deployment_name)
+            if component == "operator":
+                # Its chart name belongs to the Helm release, independently of the
+                # runtime fullnameOverride (and may be truncated by its helper).
+                component = None
+                continue
             suffix = {"mediationCore": "-mediation-core", "frontend": "-frontend", "shadi": "-shadi",
-                      "sidecar": "-proxy", "wasm": "-proxy"}[component]
+                      "sidecar": "-proxy", "wasm": "-proxy", "mcpGuard": "-proxy"}[component]
             if not deployment_name.endswith(suffix):
                 raise ValueError("unexpected enforcement Deployment name: " + deployment_name)
             candidate = deployment_name[:-len(suffix)]

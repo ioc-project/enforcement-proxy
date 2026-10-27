@@ -1,6 +1,11 @@
-# backend/bpf/
+# eBPF programs
 
-Retired placeholder inherited from the legacy layout. No source or runtime lives here.
-[ADR 0018](../../docs/decisions/0018-the-proxy-is-a-passive-consumer-of-ebpf-signal.md) excludes
-shipping a privileged loader/propagator DaemonSet. Optional consumption of externally produced
-signals remains deferred. eBPF is not a mediation adapter or a prerequisite to enforcement.
+Organized by feature, with each program's loader and boundary documented together.
+
+| Feature | Kernel program | Userspace lifecycle |
+|---|---|---|
+| [MCP ingress guard](mcp_ingress/README.md) | `mcp_ingress/mcp_ingress.c`: scoped NOA backend packet filter | `mcp_ingress/loader.c` loads/attaches; `mcp_ingress/load.sh` installs before applications start |
+
+Tests live in `tests/test_mcp_guard.py`; opt-in kernel qualification lives in
+`scripts/integration/mcp_guard_e2e.py`. This is not a general host tracing or
+mediation subsystem. No DaemonSet, host filesystem mount or process discovery is installed.

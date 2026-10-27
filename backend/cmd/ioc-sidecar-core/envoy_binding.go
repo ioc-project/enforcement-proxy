@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"os"
 
@@ -12,6 +13,7 @@ import (
 	"google.golang.org/protobuf/types/known/anypb"
 
 	pluginconfig "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/cmd/ioc-sidecar-core/config"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/activity"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/auditjournal"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/mediation"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/envoy"
@@ -63,7 +65,30 @@ func (configParser) Parse(any *anypb.Any, callbacks envoyapi.ConfigCallbackHandl
 	if err != nil {
 		return nil, err
 	}
-	journalMetrics := newJournalMetricsGate(envoyJournalMetrics{dropped: callbacks.DefineCounterMetric("ioc.audit_journal_dropped_total"), deliveryFailures: callbacks.DefineCounterMetric("ioc.audit_journal_delivery_failures_total"), queueDepth: callbacks.DefineGaugeMetric("ioc.audit_journal_queue_depth"), queueCapacity: callbacks.DefineGaugeMetric("ioc.audit_journal_queue_capacity")})
+	var producer *activity.Producer
+	var boundary *mediation.Boundary
+	for _, route := range routes.Routes {
+		if route.ActivityProfile == "boundary" && runtime.Boundary == nil {
+			return nil, fmt.Errorf("boundary route requires BOUNDARY_ACTIVITY_ENABLED and Collector configuration")
+		}
+	}
+	if runtime.Boundary != nil {
+		cfg := runtime.Boundary
+		producer, err = activity.New(cfg.Publisher)
+		if err != nil {
+			return nil, err
+		}
+		defer func() {
+			if err != nil {
+				_ = producer.Close()
+			}
+		}()
+		boundary, err = mediation.NewBoundary(producer, cfg.HoldBudget, cfg.ExportBudget, cfg.DecisionReserve, cfg.MaxConcurrent)
+		if err != nil {
+			return nil, err
+		}
+	}
+	journalMetrics := newJournalMetricsGate(envoyJournalMetrics{dropped: callbacks.DefineCounterMetric("ioc.audit_journal_dropped_total"), deliveryFailures: callbacks.DefineCounterMetric("ioc.audit_journal_delivery_failures_total"), queueDepth: callbacks.DefineGaugeMetric("ioc.audit_journal_queue_depth"), queueCapacity: callbacks.DefineGaugeMetric("ioc.audit_journal_queue_capacity"), reachable: callbacks.DefineGaugeMetric("ioc.audit_journal_reachable")})
 	journal, journalErr := auditjournal.DialAuditJournal(context.Background(), runtime.AuditJournalAddress, runtime.AuditJournalQueueCapacity, runtime.AuditJournalRPCTimeout, journalMetrics, runtime.AuditJournalTLS, runtime.AuditJournalAllowInsecureLocal)
 	if journalErr != nil {
 		return nil, journalErr
@@ -79,8 +104,8 @@ func (configParser) Parse(any *anypb.Any, callbacks envoyapi.ConfigCallbackHandl
 		client = cf.NewRetryingClient(runtime.CF)
 	}
 	return &parsedConfig{
-		filterConfig: envoy.Config{Routes: routes, MaxBodyBytes: runtime.MaxMediatedBodyBytes, DecisionTimeout: runtime.CF.Timeout, Mediation: mediationService(client, journal, runtime.Capture, runtime.FailurePosture)},
-		resources:    &configResources{client: client, journal: journal, beforeClose: journalMetrics.Disable},
+		filterConfig: envoy.Config{ActiveSpanBridge: plugin.ActiveSpanBridge, Routes: routes, MaxBodyBytes: runtime.MaxMediatedBodyBytes, DecisionTimeout: runtime.CF.Timeout, Mediation: mediationService(client, journal, runtime.Capture, runtime.FailurePosture), Boundary: boundary},
+		resources:    &configResources{client: client, journal: journal, publisher: producer, beforeClose: journalMetrics.Disable},
 	}, nil
 }
 
@@ -89,6 +114,15 @@ type envoyJournalMetrics struct {
 	deliveryFailures envoyapi.CounterMetric
 	queueDepth       envoyapi.GaugeMetric
 	queueCapacity    envoyapi.GaugeMetric
+	reachable        envoyapi.GaugeMetric
+}
+
+func (m envoyJournalMetrics) Reachable(value bool) {
+	var state uint64
+	if value {
+		state = 1
+	}
+	m.reachable.Record(state)
 }
 
 func (m envoyJournalMetrics) Dropped(n int64)  { m.dropped.Increment(n) }

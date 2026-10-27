@@ -25,8 +25,9 @@ flowchart LR
     P --> B[HTTP audit queries]
 ```
 
-This is the enforcement/evidence flow. No current proxy component emits content or traces into
-CF ingestion. [Accepted ADR 0036](decisions/0036-cfn-enforcement-contract-v1.md)
+This is the enforcement/evidence flow. Optional Envoy boundary routes publish completed
+proposed-activity spans through OTLP before CF evaluation; external-reference routes retain
+application-owned publication. No proxy component implements the CF tracing RPC. [Accepted ADR 0036](decisions/0036-cfn-enforcement-contract-v1.md)
 selects the activity trace/span reference, published by CFN on 2026-10-02 and consumed by the proxy.
 
 Audit destinations are configurable through [ADR 0043](decisions/0043-audit-persistence-destinations-and-backend-settings.md):
@@ -71,7 +72,7 @@ development default, not an agreed p95/p99 objective.
 | Position | Steering and boundary |
 |---|---|
 | SHADi sender verifier | Trusted sender host authorizes synchronously, then sends directly to the peer host over SLIM; no middle enforcement relay |
-| Envoy filter | Explicit inbound/outbound HTTP route table; Kubernetes injection remains to be built |
+| Envoy filter | Explicit inbound/outbound HTTP route table; scoped Istio adoption/injection is implemented and demo-qualified |
 | Supervisor target | Transparent redirect in the container network namespace; privileges and block mechanism need validation |
 | SDK target | Cooperative in-process interception; no non-bypassability claim |
 
@@ -82,7 +83,8 @@ scope. Configured HTTP mediation is not automatic L9 classification or coverage 
 
 [ADR 0041](decisions/0041-shadi-sender-verifier-replaces-slim-relay.md) keeps the Go
 core and Envoy adapter, and selects upstream SHADi Rust hosts for sender authorization.
-The Rust Proxy-Wasm traceparent extension remains unchanged.
+The Rust Proxy-Wasm traceparent extension retains legacy injection and supports
+preserve mode for operator-managed Istio chains.
 
 | Component | Evidence in this checkout |
 |---|---|
@@ -93,15 +95,17 @@ The Rust Proxy-Wasm traceparent extension remains unchanged.
 | `backend/cmd/ioc-mediation-core` | Schema owner, gRPC append/read, HTTP audit queries and runtime settings API |
 | `backend/internal/shadiverifier`, `cmd/ioc-shadi-verifier` | Private mTLS sender authorization and linked response ingestion, sharing the Go core/journal |
 | `crates/ioc-shadi-verifier`, `crates/ioc-shadi-host` | Pinned upstream verifier, direct SLIM hosts and optional sandboxed stdio workers. `ioc-shadi-host` also builds the host binary (`ingress` and `http-executor` roles), image `ioc-scaling-enforcement-proxy-shadi-host` |
+| `backend/internal/operator`, `cmd/ioc-operator` | Scoped Istio adoption and Go/Wasm composition; [NOA Minikube demo qualification](../demos/mini-kube/noa/docs/validation.md), not production qualification |
+| `backend/bpf/mcp_ingress` | Scoped NOA MCP ingress packet guard; one-shot namespace loader and isolated kernel qualification, separate from mediation |
+| Supervisor/SDK/Cilium | Targets, not implemented adapters |
 | `crates/ioc-slim-mcp-host` | Experimental native MCP sender verifier at a pinned public fork revision; reuses the Go authorization/journal path and linked responses. Separate SLIM 2.0 workspace, no SHADi source changes |
-| Supervisor/operator/SDK/Cilium | Targets, not implemented adapters in main |
 
 ### Six flavors, five adapter slots — and the arithmetic is deliberate
 
 This historical anchor is retained for existing links. ADR 0007's six-flavor vocabulary is a target
 catalog, not a count of implemented data planes. ADR 0021 names AgentBridge, Envoy and supervisor
-adapters; Cilium and SDK are future slots. eBPF has no established mediation adapter and is only a
-possible supporting signal. New documentation should name a concrete adapter and its evidence
+adapters; Cilium and SDK are future slots. eBPF is not a mediation adapter. The NOA
+MCP ingress guard uses it for packet isolation; external tracing signals remain a future integration. New documentation should name a concrete adapter and its evidence
 rather than infer capabilities from the flavor count.
 
 ## Operating models: white-box and black-box
@@ -120,10 +124,29 @@ can be mediated without changes. State the actual configuration change and suppo
 
 ## Deployment environments: constraints and degradation modes
 
-### eBPF: an addition, never a requirement
+### eBPF: scoped MCP packet isolation
 
-The proxy ships no privileged eBPF loader or propagator DaemonSet (ADR 0018). Existing external
-signals may enrich future correlation; they do not apply dispositions.
+The NOA demos include a [MCP ingress guard](../backend/bpf/mcp_ingress/README.md),
+adding a one-shot namespace loader to the historical packaging boundary in ADR 0018.
+It attaches a map-free tc ingress program to the receiver's external interfaces before
+applications start. Compose uses an unprivileged namespace anchor; Kubernetes uses an
+init container. Only the loader receives `BPF` and `NET_ADMIN`, with root and unconfined
+seccomp/AppArmor. It exits after attachment; applications drop all capabilities.
+
+The backend binds `127.0.0.1:8001` beside the trusted Envoy gateway or native MCP
+receiver. The guard rejects external TCP/8001, IPv6, VLAN frames, IPv4 fragments and
+IPv4 options. Other supported IPv4 traffic remains available. Loader failure prevents
+receiver/backend startup. This is required by the NOA demo packaging, not by the
+shared mediation core. No host loader, tracing propagator or DaemonSet is installed.
+
+The isolated Docker kernel run is recorded in
+`integration-results/mcp-ingress-guard-20261027/evidence.json`: direct wildcard-backend
+access failed after attachment, loopback and receiver access remained available, an
+unprivileged detach failed, and application restart retained the guard. This is not
+live NOA/CF qualification. New guard packaging and the Istio trace bridge require
+separate deployment evidence; earlier demo results do not qualify these changes.
+The guard does not inspect MCP content or apply CF dispositions. Node administrators,
+compromise of the trusted receiver and unrelated egress remain outside this boundary.
 
 ### 1. AgentBridge — SLIM *(the default flavor)*
 
@@ -165,13 +188,12 @@ native session IDs from trace IDs or claim complete semantic context. The NOA En
 selects this service directly, and bootstrap associates its unique address with the MAS
 (`make demo ... bootstrap=no` leaves the MAS and that association to the CFN UI, then `attach mas_id=<uuid>`
 binds the proxy to the MAS; the launcher still binds the workspace to the CFN).
-The latest 2026-10-12 native flow passed with 230 Observe spans; 48 controlled
-ALLOW/BLOCK/CF-outage cases passed across the 16 routes, with independent
-destination evidence and zero journal loss/failure/pending delivery.
-Those runs preceded the `ioc-mediation-core` service/image rename in `427e799`.
-The renamed image has build/unit/configuration validation; live redeployment
-remains unqualified. Envoy and the UI publish no OXP evidence.
-See [current coverage and qualification](../demos/docker-compose/noa/README.md).
+The [current local-image qualification](../demos/mini-kube/noa/docs/validation.md)
+records real CF/OXP Compose Envoy/SHADi verification, renamed mediation-core live
+settings/lifecycle evidence, and Minikube Envoy/SHADi enforcement, native MCP,
+settings/lifecycle and measured broker-restart recovery. It separates persisted OXP
+normalization/embeddings from unqualified semantic analysis and preserves earlier
+failed context-availability checks. Envoy and the UI publish no OXP evidence.
 
 See [sender contract](specs/shadi-verifier.md) and
 [ADR 0041](decisions/0041-shadi-sender-verifier-replaces-slim-relay.md).
@@ -180,15 +202,21 @@ The old relay runtime and exclusive CI/dependencies were removed after the
 
 ### 2. Kubernetes — sidecar + Envoy filter, enriched by eBPF signal where the cluster produces it
 
-The Go shared library loads through `envoy.filters.http.golang` before the router. A Rust
-Proxy-Wasm filter creates a missing traceparent. Both are composed in the local Compose runtime.
+The Go shared library loads through `envoy.filters.http.golang` before the router.
+Standalone legacy chains retain optional Rust Wasm/Go generation of missing traceparent.
+Operator-managed Istio chains use preserve-mode Wasm followed by a native header-mutation
+bridge, Go and the router. The bridge supplies the HCM active trace/span IDs to Go for a
+request without an original HTTP carrier; Go consumes and strips those internal headers.
+The router later injects the tracer's complete carrier, including its actual sampling
+flags. No sampled bits are inferred and the original carrier remains unchanged by the
+Wasm/Go filters. Protocol-owned Observe activity references remain application-owned.
 Configured inbound/outbound routes are mediated; unmatched paths require an Envoy forwarding route. Invalid adapter
 configuration fails explicitly. Configured sources bind to validated downstream certificate URI
 SANs, and destinations bind to resolved upstream clusters. The explicit plaintext local fixture
 exception and filter-chain requirements are described in [deployments](../deployments/README.md#http-peer-binding).
 The [explicit Helm package](../deployments/helm/ioc-enforcement-proxy/README.md) includes
 Go/Wasm init containers, optional same-pod application composition, mediation-core mTLS journal and
-PostgreSQL. Kubernetes injection, discovery and production qualification remain work. Opaque application TLS is outside the current visibility boundary.
+PostgreSQL. Its [optional operator component](../deployments/helm/ioc-enforcement-proxy/operator.md) adds scoped CASA workload adoption and Istio filter composition when `operator.enabled=true`. `runtime.enabled=false` selects operator-only packaging. The [NOA Kubernetes demo](../demos/mini-kube/noa/README.md) aligns with Compose: Envoy combines operator-managed A2A with an mTLS MCP/LLM gateway, while SHADi uses the same sender hosts and Python runtime. See its validation guide for measured qualification; production qualification remains pending. The retired Financial Assistant is not a runtime input. Opaque application TLS is outside the current visibility boundary.
 
 ### 3. Container Runtime + Supervisor adapter (non-Kubernetes)
 
@@ -214,11 +242,11 @@ Unscheduled cooperative target. It is not a current quickstart and supplies no b
 
 | Position | Main implementation | Current claim | Remaining proof |
 |---|---|---|---|
-| Envoy | Yes | Configured visible HTTP; allow/block and journal | Production CF/CE qualification, Kubernetes adoption |
+| Envoy | Yes | Configured visible HTTP; allow/block, journal and scoped Minikube adoption | Production CF/CE and Kubernetes qualification |
 | AgentBridge | SHADi sender hosts; experimental native MCP sender | Sender-only A2A authorization and tools-only MCP authorization with linked replies; real CF/OXP demo evidence | Production identity/security review; no external receiver gate, universal isolation or LLM coverage |
 | Supervisor | No | Accepted design | Redirect, block form, privilege/threat model |
 | Cilium / SDK | No | Deferred targets | Design and implementation |
-| eBPF | No adapter | Possible supporting signal | No enforcement claim |
+| eBPF | Scoped NOA MCP ingress guard; no mediation adapter | Packet isolation with isolated kernel evidence | Live demo requalification; no content decisions or tracing subsystem |
 
 ## Evidence
 
@@ -277,7 +305,11 @@ separately; its availability alone does not establish a successful deployed rele
 
 The [explicit Kubernetes chart](../deployments/helm/ioc-enforcement-proxy/README.md) renders Envoy
 with Go/Wasm init containers, optional same-pod application composition, the mTLS mediation-core
-journal and PostgreSQL. Offline chart validation passes. ADR 0035 runtime qualification remains
+journal and PostgreSQL, plus the optional operator described above. The
+[2026-10-26 local deployment run](../deployments/README.md#local-deployment-validation-2026-10-26)
+exercised both Kubernetes adapters and operator adoption/de-adoption with local
+ARM64 images and a CF contract fixture. It did not requalify NOA against real CF/OXP.
+ADR 0035 runtime qualification remains
 open until a clean installation against real CF and a production CE profile records allow, block,
 controlled CF failure, independent upstream counts and expected audit evidence. A CF contract
 fixture does not satisfy that qualification.
@@ -303,11 +335,13 @@ credential custody and bypass guarantees still require deployment evidence.
 **Accepted scope amendment (ADR 0041):** AgentBridge point-to-point A2A sender authorization,
 plus Envoy/Kubernetes through explicit manifests; allow/block and audit evidence. Native MCP
 relay enforcement is no longer part of the replacement. No full trace export is added.
-ADR 0030 also requires Envoy traceparent composition. Supervisor and automated injection are
-deferred without dates. October's integration demo remains a distinct milestone.
+ADR 0030 also requires Envoy traceparent composition. Supervisor remains deferred without a date. Scoped automated injection is implemented on this
+branch, with bounded [NOA Minikube evidence](../demos/mini-kube/noa/docs/validation.md);
+production qualification remains pending. October's integration demo remains a distinct milestone.
 
 ## Repository map
 
 `backend/` owns Go code and audit contracts; `wasm/` the traceparent extension; `deployments/`
 containers, Compose and explicit Helm packaging; `scripts/` tooling and opt-in E2E; `frontend/` is the mediation-core-backed explorer and `sdk/` remains a placeholder.
-`backend/bpf/` is a retired placeholder. See [developer entry point](../README.md).
+`backend/bpf/` groups feature-specific kernel programs and loaders; its current feature is
+the [NOA MCP ingress guard](../backend/bpf/mcp_ingress/README.md). See [developer entry point](../README.md).

@@ -7,6 +7,27 @@ import yaml
 
 
 class CIWorkflowTest(unittest.TestCase):
+    def test_mcp_guard_is_native_kernel_tested_and_published_by_trusted_workflow(self):
+        root = Path(__file__).parents[1]
+        workflow = yaml.safe_load((root / '.github/workflows/ci.yml').read_text())
+        image = 'ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-mcp-ingress-guard'
+        self.assertEqual(workflow['env'].get('MCP_GUARD_IMAGE'), image)
+        build = workflow['jobs']['container-images']
+        guard = next(entry for entry in build['strategy']['matrix']['image'] if entry['name'] == 'mcp-ingress-guard')
+        self.assertEqual(guard['tag'], image)
+        self.assertEqual(guard['file'], 'deployments/docker/Dockerfile.mcp-ingress-guard')
+        self.assertFalse(guard['go'])
+        kernel = next(step for step in build['steps'] if 'mcp_guard_e2e.py' in step.get('run', ''))
+        self.assertEqual(kernel['if'], "matrix.image.name == 'mcp-ingress-guard'")
+        self.assertIn('--python-image python:3.12-slim', kernel['run'])
+        publish = workflow['jobs']['publish']
+        step = next(step for step in publish['steps'] if step.get('id') == 'mcp_guard')
+        self.assertEqual(step['with']['platforms'], 'linux/amd64,linux/arm64')
+        self.assertTrue(step['with']['push'])
+        self.assertTrue(step['with']['provenance'])
+        self.assertTrue(step['with']['sbom'])
+        self.assertIn('--mcp-guard-digest "${{ steps.mcp_guard.outputs.digest }}"', next(step['run'] for step in publish['steps'] if step.get('name') == 'Package and publish Helm chart'))
+
     def test_native_mcp_image_publication_is_versioned_dual_arch_and_main_only(self):
         root = Path(__file__).parents[1]
         workflow = yaml.safe_load((root / ".github/workflows/ci.yml").read_text())
@@ -228,6 +249,15 @@ class CIWorkflowTest(unittest.TestCase):
         self.assertIn("helm push \"$package\" \"${HELM_CHART_REGISTRY}\"", publish)
         self.assertNotIn(":latest", publish.split("- name: Package and publish Helm chart", 1)[1])
 
+
+    def test_operator_is_built_and_published_from_the_same_dockerfile(self):
+        workflow = yaml.safe_load((Path(__file__).parents[1] / '.github/workflows/ci.yml').read_text())
+        jobs = workflow['jobs']
+        built = next(i for i in jobs['container-images']['strategy']['matrix']['image'] if i['name'] == 'operator')
+        published = next(s for s in jobs['publish']['steps'] if s.get('id') == 'operator')
+        self.assertEqual(built['file'], published['with']['file'])
+        self.assertTrue(published['with']['push'])
+        self.assertIn('${{ env.OPERATOR_IMAGE }}:latest', published['with']['tags'])
 
     def test_required_integration_and_real_cf_have_separate_gates(self):
         root = Path(__file__).parents[1]

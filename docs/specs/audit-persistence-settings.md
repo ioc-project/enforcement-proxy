@@ -119,6 +119,7 @@ Environment examples and deployment controls:
 | [Backend sample](../../backend/.env.sample) | `AUDIT_PERSISTENCE_MODE`; DB settings can be omitted for `NONE`/`CFN` |
 | [Local runtime sample](../../deployments/compose/enforcement-proxy-runtime/integration.env.sample) | Same ENV_VAR, forwarded by the runtime Compose service |
 | [NOA demo sample](../../demos/docker-compose/noa/.env.example) | Same ENV_VAR, forwarded to the demo mediation-core |
+| [NOA Minikube overrides](../../demos/mini-kube/noa/config/.env.sample) | Same ENV_VAR, inherited from shared demo settings and forwarded to mediation-core for both adapters |
 | [Helm values](../../deployments/helm/ioc-enforcement-proxy/values.yaml) | `mediationCore.auditPersistenceMode`; optionally `postgres.enabled=false` for `NONE`/`CFN` |
 
 Runtime settings apply to one process and do not edit Compose environment files or Helm values.

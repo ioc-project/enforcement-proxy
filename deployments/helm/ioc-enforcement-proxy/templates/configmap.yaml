@@ -1,3 +1,4 @@
+{{- if .Values.runtime.enabled }}
 {{- include "ep.validateAdapter" . }}
 apiVersion: v1
 kind: ConfigMap
@@ -15,3 +16,5 @@ data:
   sidecar-spec.yaml: |
     {{- required "proxy.sidecarSpec is required" .Values.proxy.sidecarSpec | nindent 4 }}
   {{- end }}
+
+{{- end }}

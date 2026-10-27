@@ -1,0 +1,18 @@
+# Build context is a directory of current-checkout Linux binaries, never secrets.
+FROM debian:bookworm-slim AS plugin
+COPY ioc_sidecar_core.so /ioc_sidecar_core.so
+CMD ["/bin/sh", "-ec", "cp /ioc_sidecar_core.so /etc/sidecar/plugins/ioc_sidecar_core.so"]
+
+FROM debian:bookworm-slim AS operator
+COPY ioc-operator /usr/local/bin/ioc-operator
+USER 65532:65532
+ENTRYPOINT ["/usr/local/bin/ioc-operator"]
+
+FROM debian:bookworm-slim AS mediation-core
+COPY mediation-core /usr/local/bin/ioc-mediation-core
+USER 65532:65532
+ENTRYPOINT ["/usr/local/bin/ioc-mediation-core"]
+
+FROM gcr.io/distroless/static-debian12:nonroot AS shadi-verifier
+COPY ioc-shadi-verifier /ioc-shadi-verifier
+ENTRYPOINT ["/ioc-shadi-verifier"]

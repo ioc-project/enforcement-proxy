@@ -114,6 +114,8 @@ export interface V1AuditRecord {
    * A transport reply does not attest successful remote business execution.
    */
   responseObservation?: V1ResponseObservation;
+  /** Publication evidence is proxy-local, never CF enforcement metadata. */
+  boundaryEvidence?: Record<string, string>;
 }
 
 export interface V1AuditRecordPage {

@@ -249,6 +249,13 @@ the real mediation-core/PostgreSQL path with a CF contract fixture.
 `response_observation` (field 25). Absence preserves the existing final-mediation
 semantics above, including Envoy's upstream-invocation validation.
 
+Optional boundary publication diagnostics use `boundary_evidence` (field 26), outside
+the observation oneof. Fields 24 and 25 remain reserved for the SHADi variants above.
+The Kubernetes NOA white-box profile does not enable boundary publication:
+its proposed activity is application-owned. Upgrade journal readers before enabling
+writers of new variants; an older Kubernetes development build used field 24 for
+boundary evidence and is not wire-compatible with this contract.
+
 An authorization record describes a completed sender authorization, **not agent
 execution**. It preserves CF's returned disposition and any failure classification,
 with applied outcome and upstream invocation unspecified. Its submitted form is

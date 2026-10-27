@@ -81,6 +81,7 @@ class DemoComposeTest(unittest.TestCase):
         self.assertEqual(ce["environment"]["CE_EVENT_SERVICE"], "noa-trip-planner-mas")
         self.assertNotIn("CE_TOOL_PREFIX", ce["environment"])
         self.assertNotIn("CE_PROFILE", ce["environment"])
+        self.assertNotIn("CE_EVIDENCE", ce["environment"])
         state = next(v for v in ce["volumes"] if v["target"] == "/demo-state")
         self.assertTrue(state["read_only"])
         for agent in ("noa", "noa-schedule-agent", "noa-itinerary-agent", "noa-concierge-agent"):
@@ -90,7 +91,8 @@ class DemoComposeTest(unittest.TestCase):
         self.assertFalse(ui.get("volumes"))
         self.assertNotIn("enforcement-envoy", ui["depends_on"])
         self.assertIn("noa-ui", services["noa"]["networks"])
-        self.assertNotIn("noa-ui", services["enforcement-envoy"]["networks"])
+        self.assertEqual(services["enforcement-envoy"]["network_mode"], "service:mcp-network")
+        self.assertNotIn("noa-ui", services["mcp-network"]["networks"])
         self.assertNotIn("ports", services["enforcement-envoy"])
 
     def test_both_adapters_use_the_same_ce_configuration(self):
@@ -249,6 +251,16 @@ class DemoComposeTest(unittest.TestCase):
         for agent in ("noa", "noa-schedule-agent", "noa-itinerary-agent", "noa-concierge-agent"):
             self.assertEqual(services[agent]["depends_on"]["enforcement-envoy"]["condition"], "service_healthy", agent)
 
+    def test_noa_envoy_runs_as_its_private_tls_key_owner_without_capabilities(self):
+        services = self.render_noa_profile("envoy")
+        owner = services["enforcement-envoy-config"]["environment"]
+        envoy = services["enforcement-envoy"]
+        identity = owner["DEMO_CREDENTIAL_UID"] + ":" + owner["DEMO_CREDENTIAL_GID"]
+        self.assertNotEqual(owner["DEMO_CREDENTIAL_UID"], "0")
+        self.assertEqual(envoy.get("user"), identity,
+                         "Envoy must read its private key without root chown or DAC override")
+        self.assertEqual(envoy["cap_drop"], ["ALL"])
+
     def test_noa_enforcement_profiles_have_explicit_unique_container_names(self):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory) / "base.yaml"
@@ -336,7 +348,7 @@ class DemoComposeTest(unittest.TestCase):
         self.assertIn("http://ioc-scale-cf-demo-ce:18000/events", (root / "config/telemetry/event-rules.yaml").read_text())
 
     def test_execution_mode_layout(self):
-        for group in ("docker-compose", "k8s"):
+        for group in ("docker-compose", "mini-kube"):
             self.assertTrue((ROOT / "demos" / group / "README.md").is_file())
         self.assertFalse((ROOT / "demos/shadi/README.md").exists())
         self.assertFalse((ROOT / "demos/shared").exists())

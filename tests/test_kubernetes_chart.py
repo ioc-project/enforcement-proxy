@@ -9,6 +9,63 @@ CHART = ROOT / "deployments/helm/ioc-enforcement-proxy"
 
 
 class KubernetesChartTests(unittest.TestCase):
+    def test_mcp_guard_gates_colocated_backend_without_runtime_privileges(self):
+        import yaml
+        args = ('--set-file', f'proxy.envoyConfig={CHART}/examples/envoy.yaml',
+                '--set-file', f'proxy.sidecarSpec={CHART}/examples/sidecar-spec.yaml',
+                '--set', 'proxy.cfAddress=cf.example.org:443',
+                '--set', 'application.name=mcp-backend,application.image=example/mcp:1')
+        for enabled in (False, True):
+            with self.subTest(enabled=enabled):
+                objects = [o for o in yaml.safe_load_all(self.render(*args, '--set',
+                    'mcpIngressGuard.enabled=' + str(enabled).lower())) if o]
+                proxy = next(o for o in objects if o['kind'] == 'Deployment' and o['metadata']['name'].endswith('-proxy'))
+                pod = proxy['spec']['template']['spec']
+                guard = [c for c in pod['initContainers'] if c['name'] == 'mcp-ingress-guard']
+                self.assertEqual(len(guard), int(enabled))
+                if enabled:
+                    self.assertEqual(pod['initContainers'][0]['name'], 'mcp-ingress-guard')
+                    self.assertEqual(guard[0]['image'], 'ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-mcp-ingress-guard:latest')
+                    self.assertEqual(set(guard[0]['securityContext']['capabilities']['add']), {'BPF', 'NET_ADMIN'})
+                    self.assertFalse(guard[0]['securityContext'].get('privileged', False))
+                    for c in pod['containers']:
+                        self.assertEqual(c['securityContext']['capabilities']['drop'], ['ALL'])
+                        self.assertFalse(c['securityContext']['allowPrivilegeEscalation'])
+                    self.assertFalse(pod.get('hostNetwork', False))
+
+    def test_mcp_guard_rejects_missing_backend_and_privileged_composition(self):
+        base = ('--set-file', f'proxy.envoyConfig={CHART}/examples/envoy.yaml',
+                '--set-file', f'proxy.sidecarSpec={CHART}/examples/sidecar-spec.yaml',
+                '--set', 'proxy.cfAddress=cf.example.org:443', '--set', 'mcpIngressGuard.enabled=true')
+        self.assertIn('mcpIngressGuard', self.render(*base, success=False))
+        for setting in ('application.securityContext.privileged=true',
+                        'application.securityContext.capabilities.add[0]=NET_ADMIN',
+                        'runtime.enabled=false'):
+            with self.subTest(setting=setting):
+                self.assertIn('mcpIngressGuard', self.render(*base, '--set',
+                    'application.name=backend,application.image=example/mcp:1', '--set', setting, success=False))
+
+    def test_postgres_claim_is_retained_on_uninstall_for_both_adapters(self):
+        import yaml
+        for adapter in ('envoy', 'shadi'):
+            with self.subTest(adapter=adapter):
+                objects = [o for o in yaml.safe_load_all(self.render_local(adapter)) if o]
+                claim = next(o for o in objects if o['kind'] == 'PersistentVolumeClaim')
+                self.assertEqual(claim['metadata'].get('annotations', {}).get('helm.sh/resource-policy'), 'keep')
+                self.assertEqual(claim['metadata']['labels']['app.kubernetes.io/instance'], 'test')
+
+    def test_optional_boundary_publisher_uses_the_proxy_environment_configmap(self):
+        import yaml
+        documents = [o for o in yaml.safe_load_all(self.render(
+            '--set-file', f'proxy.envoyConfig={CHART}/examples/envoy.yaml',
+            '--set-file', f'proxy.sidecarSpec={CHART}/examples/sidecar-spec.yaml',
+            '--set', 'proxy.cfAddress=cf.example.org:443',
+            '--set', 'boundaryActivity.enabled=true',
+            '--set', 'boundaryActivity.collectorTracesEndpoint=https://collector:4318/v1/traces')) if o]
+        environment = self.config_env(documents, 'proxy')
+        self.assertEqual(environment['BOUNDARY_ACTIVITY_ENABLED'], 'true')
+        self.assertEqual(environment['OTEL_EXPORTER_OTLP_TRACES_ENDPOINT'], 'https://collector:4318/v1/traces')
+
     @staticmethod
     def config_env(documents, component):
         config = next(item for item in documents if item.get("kind") == "ConfigMap"

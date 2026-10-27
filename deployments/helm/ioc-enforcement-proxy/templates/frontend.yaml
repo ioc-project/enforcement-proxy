@@ -1,3 +1,4 @@
+{{- if .Values.runtime.enabled }}
 {{- if .Values.frontend.enabled }}
 apiVersion: apps/v1
 kind: Deployment
@@ -49,4 +50,6 @@ spec:
     {{- include "ep.selector" . | nindent 4 }}
     app.kubernetes.io/component: frontend
   ports: [{name: http, port: 80, targetPort: http}]
+{{- end }}
+
 {{- end }}

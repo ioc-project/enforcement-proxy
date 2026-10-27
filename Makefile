@@ -95,7 +95,7 @@ frontend-image:
 	docker build -f deployments/docker/Dockerfile.enforcement-proxy-frontend -t $(FRONTEND_IMAGE) frontend
 
 build:
-	cd $(BACKEND) && go build ./api/... ./internal/... ./pkg/... ./cmd/ioc-mediation-core ./cmd/ioc-shadi-verifier
+	cd $(BACKEND) && go build ./api/... ./internal/... ./pkg/... ./cmd/ioc-mediation-core ./cmd/ioc-shadi-verifier ./cmd/ioc-operator
 
 backend-test:
 	cd $(BACKEND) && go test ./...

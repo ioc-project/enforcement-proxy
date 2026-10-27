@@ -53,6 +53,19 @@ x-noa-common: &noa_common
     start_period: 15s
 
 services:
+  mcp-network:
+    networks:
+      default: {}
+      noa-moderator:
+        aliases: [envoy]
+      noa-schedule:
+        aliases: [envoy]
+      noa-itinerary:
+        aliases: [envoy]
+      noa-concierge:
+        aliases: [envoy]
+      noa-mcp: {}
+
   # ===========================================================================
   # Overlay on the CF + OXP stack
   # ===========================================================================
@@ -126,6 +139,11 @@ services:
     platform: ${DEMO_PLATFORM}
     container_name: ioc-scale-demo-noa-enforcement-envoy
     restart: on-failure
+    # Match the private TLS key owner; the image's root entrypoint needs chown.
+    user: "1000:1000"
+    network_mode: service:mcp-network
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
     command:
       - -c
       - /etc/envoy/envoy.yaml
@@ -153,22 +171,9 @@ services:
       - noa-envoy-plugins:/etc/sidecar/plugins:ro
       - noa-envoy-wasm:/etc/sidecar/wasm:ro
       - ${DEMO_ROOT}/.local/envoy-credentials/envoy:/etc/envoy:ro
-    networks:
-      default: {}
-      noa-moderator:
-        aliases:
-          - envoy
-      noa-schedule:
-        aliases:
-          - envoy
-      noa-itinerary:
-        aliases:
-          - envoy
-      noa-concierge:
-        aliases:
-          - envoy
-      noa-mcp: {}
     depends_on:
+      mcp-ingress-guard:
+        condition: service_completed_successfully
       enforcement-sidecar-init:
         condition: service_completed_successfully
       enforcement-traceparent-init:
@@ -271,14 +276,18 @@ services:
     image: ${DEMO_MAS_IMAGE:?set by demo.sh}
     platform: linux/amd64
     container_name: ioc-scale-demo-noa-mcp
+    network_mode: service:mcp-network
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    depends_on:
+      mcp-ingress-guard:
+        condition: service_completed_successfully
     command:
       - /app/bin/mcp-server
     environment:
-      MCP_SERVER_HOST: 0.0.0.0
+      MCP_SERVER_HOST: 127.0.0.1
       MCP_SERVER_PORT: "8001"
       OTLP_HTTP_ENDPOINT: http://otel-collector:4318
-    networks:
-      - noa-mcp
     healthcheck:
       test:
         [

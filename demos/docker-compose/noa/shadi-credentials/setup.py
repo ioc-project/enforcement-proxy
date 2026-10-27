@@ -69,7 +69,7 @@ def main():
                     "local_agent": name, "slim_name": f"ioc/demo/{name}",
                     "destination": "ioc/demo/noa-mcp", "credentials": "/credentials",
                     "authorization_url": "https://enforcement-shadi-verifier:8443/evaluate",
-                    "endpoint": "http://noa-mcp:8001/mcp" if name == "noa-mcp" else "https://noa-mcp-host:46357",
+                    "endpoint": "http://127.0.0.1:8001/mcp" if name == "noa-mcp" else "https://noa-mcp-host:46357",
                 }, indent=2))
     config = {
         "hosts": [{"certificate_uri": f"spiffe://ioc.demo/host/{name}", "mas_id": mas, "agent_id": name, "local_agent": name, "did": did, "slim_name": f"ioc/demo/{name}"} for name, did in identities.items()],

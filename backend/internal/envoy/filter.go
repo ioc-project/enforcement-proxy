@@ -6,13 +6,16 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"log/slog"
+	"mime"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/activity"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/mediation"
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
 )
@@ -29,6 +32,7 @@ const (
 type HeaderMap interface {
 	Get(string) string
 	Set(string, string)
+	Del(string)
 }
 
 type Callbacks interface {
@@ -38,10 +42,12 @@ type Callbacks interface {
 }
 
 type Config struct {
-	Routes          RouteTable
-	Mediation       mediation.Service
-	MaxBodyBytes    int
-	DecisionTimeout time.Duration
+	ActiveSpanBridge bool
+	Routes           RouteTable
+	Mediation        mediation.Service
+	MaxBodyBytes     int
+	DecisionTimeout  time.Duration
+	Boundary         *mediation.Boundary
 }
 
 type HTTPFilter struct {
@@ -69,6 +75,10 @@ type HTTPFilter struct {
 	localReply      bool
 	streamEnded     bool
 	completed       bool
+	transportParent string
+	snapshot        activity.Snapshot
+	releaseSnapshot func()
+	releaseOnce     sync.Once
 }
 
 func NewHTTPFilter(cfg Config, callbacks Callbacks) *HTTPFilter {
@@ -78,13 +88,18 @@ func NewHTTPFilter(cfg Config, callbacks Callbacks) *HTTPFilter {
 
 func (f *HTTPFilter) DecodeHeaders(headers HeaderMap, endStream bool) Status {
 	f.headers = headers
+	activeTrace, activeSpan, activeValid := activeSpanReference(headers)
 	metadata, configured := f.cfg.Routes.Resolve(headers.Get(":path"))
 	if !configured {
 		return Continue
 	}
+	route, _ := f.cfg.Routes.Match(headers.Get(":path"))
+	if len(route.JSONRPCMethods) > 0 && headers.Get(":method") != "POST" {
+		return Continue
+	}
 	f.configured = true
 	f.metadata = metadata
-	f.route, _ = f.cfg.Routes.Match(headers.Get(":path"))
+	f.route = route
 	budget := f.cfg.DecisionTimeout
 	if budget <= 0 {
 		budget = 2 * time.Second
@@ -111,14 +126,63 @@ func (f *HTTPFilter) DecodeHeaders(headers HeaderMap, endStream bool) Status {
 	}
 	f.mediationCtx, f.cancelMediation = context.WithDeadline(f.mediationCtx, deadline)
 	parent := headers.Get("traceparent")
-	if parent == "" && f.route.ActivityContext == "" {
+	parentPresent, parentSingleton := parent != "", true
+	if values, ok := headers.(interface{ Values(string) []string }); ok {
+		parents := values.Values("traceparent")
+		parentPresent, parentSingleton = len(parents) > 0, len(parents) == 1
+	}
+	f.transportParent = parent
+	if !parentPresent && f.cfg.ActiveSpanBridge {
+		if activeValid {
+			f.traceID, f.spanID = activeTrace, activeSpan
+		}
+	} else if parent == "" && f.route.ActivityContext == "" && !f.cfg.ActiveSpanBridge {
 		f.traceID = ensureTraceparent(headers)
 		f.spanID = strings.Split(headers.Get("traceparent"), "-")[2]
-	} else if traceID, valid := validTraceparent(parent); valid {
+	} else if traceID, valid := validTraceparent(parent); valid && (!f.cfg.ActiveSpanBridge || parentSingleton) {
 		f.traceID = traceID
 		f.spanID = strings.Split(parent, "-")[2]
 	}
+	if parent == "" {
+		f.transportParent = headers.Get("traceparent")
+	}
 	f.contentType = headers.Get("content-type")
+	if f.route.ActivityProfile == "boundary" {
+		if f.cfg.Boundary == nil || f.cfg.MaxBodyBytes <= 0 {
+			return f.rejectAdmission(503, "boundary profile is not configured")
+		}
+		if (parent != "" || f.cfg.ActiveSpanBridge) && f.traceID == "" {
+			return f.rejectAdmission(400, "invalid transport context")
+		}
+		mediaType, _, err := mime.ParseMediaType(f.contentType)
+		if err != nil || (mediaType != "application/json" && !strings.HasSuffix(mediaType, "+json")) || headers.Get("upgrade") != "" {
+			return f.rejectAdmission(415, "unsupported boundary input profile")
+		}
+		release, ok := f.cfg.Boundary.Acquire()
+		if !ok {
+			return f.rejectAdmission(503, "snapshot capacity exhausted")
+		}
+		f.releaseSnapshot = release
+		deadline, _ := f.mediationCtx.Deadline()
+		if holdDeadline := time.Now().Add(f.cfg.Boundary.HoldBudget); holdDeadline.Before(deadline) {
+			deadline = holdDeadline
+		}
+		f.cancelMediation()
+		f.mediationCtx, f.cancelMediation = context.WithDeadline(context.Background(), deadline)
+		// Headers are captured before starting the acquisition deadline. Native
+		// callbacks are serialized against teardown by callbackMu.
+		if !parentPresent && f.cfg.ActiveSpanBridge && activeValid {
+			f.mediationCtx = activity.WithParentReference(f.mediationCtx, activity.Reference{TraceID: activeTrace, SpanID: activeSpan})
+		}
+		f.snapshot = activity.Snapshot{MASID: f.metadata.MASID, Source: f.metadata.SourceAgentID, Destination: f.metadata.DestinationAgentID, Method: headers.Get(":method"), Path: headers.Get(":path"), Authority: headers.Get(":authority"), Cluster: f.route.UpstreamCluster, ContentType: f.contentType}
+		ctx := f.mediationCtx
+		go func() {
+			<-ctx.Done()
+			if ctx.Err() == context.DeadlineExceeded {
+				f.rejectAdmission(408, "boundary input acquisition timed out")
+			}
+		}()
+	}
 	deadlineState := "default"
 	if present {
 		deadlineState = "received"
@@ -126,7 +190,8 @@ func (f *HTTPFilter) DecodeHeaders(headers HeaderMap, endStream bool) Status {
 	if f.deadlineError != nil {
 		deadlineState = "invalid"
 	}
-	slog.InfoContext(f.mediationCtx, "Mediated HTTP headers received", "stage", "headers.received", "adapter", "envoy", "route", f.route.Path, "protocol", metadata.Protocol, "mas_id", metadata.MASID, "source_agent_id", metadata.SourceAgentID, "destination_agent_id", metadata.DestinationAgentID, "identity_source", "configured_route", "activity_context", f.route.ActivityContext, "http_trace_id", f.traceID, "http_span_id", f.spanID, "traceparent_present", parent != "", "traceparent_generated", parent == "" && f.route.ActivityContext == "", "content_type", f.contentType, "decision_deadline_source", deadlineState, "decision_deadline", deadline)
+	deadline, _ = f.mediationCtx.Deadline()
+	slog.InfoContext(f.mediationCtx, "Mediated HTTP headers received", "stage", "headers.received", "adapter", "envoy", "route", f.route.Path, "protocol", metadata.Protocol, "mas_id", metadata.MASID, "source_agent_id", metadata.SourceAgentID, "destination_agent_id", metadata.DestinationAgentID, "identity_source", "configured_route", "activity_context", f.route.ActivityContext, "http_trace_id", f.traceID, "http_span_id", f.spanID, "traceparent_present", parentPresent, "traceparent_generated", parent == "" && f.route.ActivityContext == "" && !f.cfg.ActiveSpanBridge, "active_span_bridge", !parentPresent && f.cfg.ActiveSpanBridge && activeValid, "content_type", f.contentType, "decision_deadline_source", deadlineState, "decision_deadline", deadline)
 	if endStream {
 		return f.startMediation()
 	}
@@ -147,6 +212,9 @@ func (f *HTTPFilter) DecodeData(body []byte, endStream bool) Status {
 	}
 	if remaining < len(body) {
 		f.bodyTruncated = true
+		if f.route.ActivityProfile == "boundary" || len(f.route.JSONRPCMethods) > 0 {
+			return f.rejectAdmission(413, "boundary input exceeds complete snapshot limit")
+		}
 	}
 	if !endStream {
 		return StopAndBufferWatermark
@@ -161,10 +229,52 @@ func (f *HTTPFilter) DecodeTrailers() Status {
 	if !f.configured {
 		return Continue
 	}
+	if f.route.ActivityProfile == "boundary" {
+		return f.rejectAdmission(415, "trailers are outside the boundary input profile")
+	}
 	return f.startMediation()
 }
 
 func (f *HTTPFilter) startMediation() Status {
+	if len(f.route.JSONRPCMethods) > 0 {
+		// JSON-RPC member names are case-sensitive. Struct decoding folds
+		// keys such as METHOD, unlike the application's exact-key dispatch.
+		var rpc map[string]json.RawMessage
+		var selectedMethod string
+		if json.Unmarshal(f.body, &rpc) != nil || json.Unmarshal(rpc["method"], &selectedMethod) != nil || selectedMethod == "" {
+			return f.rejectAdmission(400, "invalid JSON-RPC envelope")
+		}
+		selected := false
+		for _, method := range f.route.JSONRPCMethods {
+			if method == selectedMethod {
+				selected = true
+			}
+		}
+		if !selected {
+			f.callbackMu.Lock()
+			defer f.callbackMu.Unlock()
+			f.decisionMu.Lock()
+			if f.started {
+				f.decisionMu.Unlock()
+				return Running
+			}
+			f.started, f.configured = true, false
+			f.decisionMu.Unlock()
+			f.cancelMediation()
+			f.releaseOnce.Do(func() {
+				if f.releaseSnapshot != nil {
+					f.releaseSnapshot()
+				}
+			})
+			return Continue
+		}
+	}
+	if f.route.ActivityProfile == "boundary" {
+		if !json.Valid(f.body) || hasActivityCarrier(f.body) {
+			return f.rejectAdmission(400, "invalid JSON or conflicting application activity")
+		}
+		f.snapshot.Body = append([]byte(nil), f.body...)
+	}
 	if f.start() {
 		go f.mediate()
 	}
@@ -237,8 +347,15 @@ func (f *HTTPFilter) mediate() {
 	if referenceErr != nil {
 		level = slog.LevelWarn
 	}
-	slog.Log(f.mediationCtx, level, "Enforcement activity context resolved", "stage", "context.resolved", "adapter", "envoy", "route", f.route.Path, "protocol", metadata.Protocol, "mas_id", metadata.MASID, "source_agent_id", metadata.SourceAgentID, "destination_agent_id", metadata.DestinationAgentID, "trace_id", f.traceID, "span_id", f.spanID, "context_source", contextSource(f.route.ActivityContext, f.body, referenceErr), "valid", referenceErr == nil && f.traceID != "" && f.spanID != "", "body_truncated", f.bodyTruncated)
+	source := contextSource(f.route.ActivityContext, f.body, referenceErr)
+	if f.cfg.ActiveSpanBridge && f.transportParent == "" && f.traceID != "" && (f.route.ActivityContext == "" || f.route.ActivityContext == "http") {
+		source = "envoy.active_span"
+	}
+	slog.Log(f.mediationCtx, level, "Enforcement activity context resolved", "stage", "context.resolved", "adapter", "envoy", "route", f.route.Path, "protocol", metadata.Protocol, "mas_id", metadata.MASID, "source_agent_id", metadata.SourceAgentID, "destination_agent_id", metadata.DestinationAgentID, "trace_id", f.traceID, "span_id", f.spanID, "context_source", source, "valid", referenceErr == nil && f.traceID != "" && f.spanID != "", "body_truncated", f.bodyTruncated)
 	in := mediation.Input{Metadata: metadata, TraceID: f.traceID, SpanID: f.spanID, ContentType: f.contentType, Body: f.body, BodyTruncated: f.bodyTruncated, OriginalBodyBytes: f.bodyBytes}
+	if f.route.ActivityProfile == "boundary" {
+		in.SpanID = ""
+	}
 	// Serialize access to Envoy-owned state with teardown, just like terminal
 	// callbacks. Do not hold this lock while waiting for CF.
 	f.callbackMu.Lock()
@@ -262,7 +379,11 @@ func (f *HTTPFilter) mediate() {
 	} else if peerErr != nil {
 		decision, err = f.cfg.Mediation.Reject(in, peerErr)
 	} else {
-		decision, err = f.cfg.Mediation.Mediate(f.mediationCtx, in)
+		if f.route.ActivityProfile == "boundary" {
+			decision, err = f.cfg.Boundary.Mediate(f.mediationCtx, f.cfg.Mediation, in, f.snapshot, f.transportParent)
+		} else {
+			decision, err = f.cfg.Mediation.Mediate(f.mediationCtx, in)
+		}
 	}
 	f.callbackMu.Lock()
 	defer f.callbackMu.Unlock()
@@ -287,7 +408,11 @@ func (f *HTTPFilter) mediate() {
 	// Recheck before forwarding: CF may have taken time and a changed route
 	// must never reuse a disposition for another destination.
 	if decision.Allow {
-		if peerErr := f.route.ValidatePeer(f.callbacks.PeerInfo()); peerErr != nil || f.mediationCtx.Err() != nil {
+		peerErr := f.route.ValidatePeer(f.callbacks.PeerInfo())
+		if peerErr == nil && f.route.ActivityProfile == "boundary" && (f.headers.Get(":path") != f.snapshot.Path || f.headers.Get(":method") != f.snapshot.Method || f.headers.Get(":authority") != f.snapshot.Authority || f.headers.Get("content-type") != f.snapshot.ContentType) {
+			peerErr = errors.New("forwarding snapshot changed")
+		}
+		if peerErr != nil || f.mediationCtx.Err() != nil {
 			decision.Allow = false
 			decision.Record.AppliedOutcome = req.OutcomeDegraded
 			decision.Record.DegradationReason = "local_validation"
@@ -366,6 +491,11 @@ func (f *HTTPFilter) finishStream() {
 	f.callbackMu.Lock()
 	defer f.callbackMu.Unlock()
 	f.cancelMediation()
+	f.releaseOnce.Do(func() {
+		if f.releaseSnapshot != nil {
+			f.releaseSnapshot()
+		}
+	})
 	if !f.configured {
 		return
 	}
@@ -379,6 +509,63 @@ func (f *HTTPFilter) finishStream() {
 	decision := f.decision
 	f.decisionMu.Unlock()
 	f.recordFinal(decision.Record)
+}
+
+// rejectAdmission can be called by the decoder or the bounded receive timer.
+// It never runs CF, publishes partial evidence, or applies availability fail-open.
+func (f *HTTPFilter) rejectAdmission(code int, message string) Status {
+	f.callbackMu.Lock()
+	defer f.callbackMu.Unlock()
+	f.decisionMu.Lock()
+	if f.streamEnded || f.started {
+		f.decisionMu.Unlock()
+		return Running
+	}
+	f.started = true
+	auditTraceID := f.traceID
+	if auditTraceID == "" {
+		auditTraceID = randomHex(16)
+	}
+	// Correlate the local rejection without rewriting invalid caller context
+	// or inventing a protected activity span that was never published.
+	in := mediation.Input{Metadata: f.metadata, TraceID: auditTraceID, SpanID: "", ContentType: f.contentType}
+	f.decision, _ = f.cfg.Mediation.Reject(in, errors.New(message))
+	f.decision.Record.DegradationReason = "stage=snapshot trigger=admission_failure"
+	f.decisionReady = true
+	f.localReply = true
+	f.decisionMu.Unlock()
+	f.callbacks.SendLocalReply(code, message+"\n")
+	return Running
+}
+
+func hasActivityCarrier(body []byte) bool {
+	var value map[string]any
+	if json.Unmarshal(body, &value) != nil {
+		return false
+	}
+	lookup := func(root any, keys ...string) bool {
+		for _, key := range keys {
+			m, ok := root.(map[string]any)
+			if !ok {
+				return false
+			}
+			var present bool
+			root, present = m[key]
+			if !present {
+				return false
+			}
+		}
+		return true
+	}
+	if lookup(value, "metadata", "observe", "traceparent") || lookup(value, "params", "_meta", "traceparent") {
+		return true
+	}
+	for _, shape := range a2aActivityShapes {
+		if lookup(value, pathWith(shape.carrier, "traceparent")...) {
+			return true
+		}
+	}
+	return false
 }
 
 func (f *HTTPFilter) recordFinal(record req.Record) {

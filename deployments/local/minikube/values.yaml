@@ -11,6 +11,7 @@ images:
   mediationCore: {repository: ioc-scaling-enforcement-mediation, tag: dev, pullPolicy: Never}
   frontend: {repository: ioc-enforcement-proxy-ui, tag: dev, pullPolicy: Never}
   shadi: {repository: ioc-enforcement-shadi-verifier, tag: dev, pullPolicy: Never}
+  mcpGuard: {repository: ioc-mcp-ingress-guard, tag: dev, pullPolicy: Never}
 proxy:
   # cfn-svc gRPC (published 9003 in the CF stack). Local CF is plaintext.
   cfAddress: host.minikube.internal:9003

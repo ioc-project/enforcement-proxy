@@ -13,9 +13,25 @@ images:
   frontend: {repository: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-ui, tag: latest, pullPolicy: Always}
   postgres: {repository: postgres, tag: 17-alpine, pullPolicy: IfNotPresent}
   shadi: {repository: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-shadi-verifier, tag: latest, pullPolicy: Always}
+  mcpGuard: {repository: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-mcp-ingress-guard, tag: latest, pullPolicy: Always}
 # Optional explicit application container in the Envoy pod; no workload mutation.
 # Full Kubernetes container spec. Must listen on a port distinct from proxy/admin.
 application: {}
+# Optional IPv4-only TCP/8001 boundary for a colocated MCP backend.
+# The application must bind 127.0.0.1:8001 and Envoy must forward to that address.
+# Installs a scoped init loader; no host network, host mounts or DaemonSet.
+mcpIngressGuard:
+  enabled: false
+boundaryActivity:
+  enabled: false
+  collectorTracesEndpoint: ""
+  serviceName: ioc-enforcement-boundary
+  holdTimeout: 5s
+  exportTimeout: 1s
+  decisionReserve: 1s
+  maxConcurrent: 32
+  allowInsecureLocal: false
+
 shadi:
   replicaCount: 1
   # Operator-owned JSON registry. Supply with --set-file shadi.config=...
@@ -79,7 +95,67 @@ postgres:
   enabled: true
   # Existing Secret, key password; defaults to <fullname>-database.
   existingSecret: ""
+  # Helm retains the PVC on uninstall; the local helper purges it only when requested.
   persistence: {enabled: true, size: 1Gi, storageClass: ""}
   resources:
     requests: {cpu: 100m, memory: 128Mi}
     limits: {cpu: 500m, memory: 512Mi}
+
+# Shared runtime resources can be omitted for an operator-only release.
+runtime:
+  enabled: true
+
+# Optional workload adoption operator; Istio and runtime endpoints remain external.
+operator:
+  enabled: false
+  crd:
+    create: true
+  image:
+    repository: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-operator
+    tag: latest
+    pullPolicy: Always
+  imagePullSecrets: []
+  workloadNamespaces: []
+  release:
+    # The release publisher supplies one immutable artifact-set manifest. Workload
+    # authors never configure proxy/plugin/Wasm images or checksums individually.
+    bundleConfigMap: ""
+  istio:
+    telemetryProvider: ""
+  development:
+    allowInsecure: false
+  runtime:
+    CF_ENFORCEMENT_ADDRESS: ""
+    CF_ENFORCEMENT_TIMEOUT: 2s
+    CF_ENFORCEMENT_ALLOW_PLAINTEXT: "false"
+    ENFORCEMENT_FAILURE_POSTURE: fail_closed
+    MAX_MEDIATED_BODY_BYTES: "1048576"
+    AUDIT_CAPTURE_MAX_BYTES: "65536"
+    AUDIT_REDACT_PATTERNS: "[]"
+    AUDIT_JOURNAL_ADDRESS: ""
+    AUDIT_JOURNAL_QUEUE_CAPACITY: "256"
+    AUDIT_JOURNAL_RPC_TIMEOUT: 2s
+    AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL: "false"
+    AUDIT_JOURNAL_TLS_CA_FILE: /etc/sidecar/journal/ca.crt
+    AUDIT_JOURNAL_TLS_CERT_FILE: /etc/sidecar/journal/tls.crt
+    AUDIT_JOURNAL_TLS_KEY_FILE: /etc/sidecar/journal/tls.key
+    AUDIT_JOURNAL_TLS_SERVER_NAME: ""
+    AUDIT_JOURNAL_WRITER_IDENTITIES: ""
+    BOUNDARY_ACTIVITY_ENABLED: "true"
+    BOUNDARY_HOLD_TIMEOUT: 5s
+    BOUNDARY_EXPORT_TIMEOUT: 1s
+    BOUNDARY_DECISION_RESERVE: 1s
+    BOUNDARY_MAX_CONCURRENT: "32"
+    BOUNDARY_OTLP_ALLOW_INSECURE_LOCAL: "false"
+    OTEL_SERVICE_NAME: ioc-enforcement-boundary
+    OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ""
+  # Protected catalog entries are copied byte-for-byte, not templated.
+  # Each profile data map has <deployment>.sidecar-spec.yaml and, for mTLS,
+  # <deployment>.journal-secret / <deployment>.journal-writer-uri-san entries.
+  profiles: {}
+  resources:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {cpu: 500m, memory: 512Mi}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}

@@ -337,6 +337,25 @@ class DevCommandsTest(unittest.TestCase):
 
 
 class NoaLauncherInventoryTest(unittest.TestCase):
+    def test_partial_namespace_is_cleaned_even_before_receiver_creation(self):
+        partial={'noa-mcp','mcp-network','mcp-ingress-guard'}
+        shared={'enforcement-mediation-core','enforcement-postgres','ioc-scale-cfn-svc','oxp-api'}
+        for adapter in ('envoy','shadi'):
+            with self.subTest(adapter=adapter):
+                self.env['EXISTING_SERVICES']='\n'.join(partial|shared)
+                result,calls=self.launch('down',adapter)
+                self.assertEqual(result.returncode,0,result.stderr)
+                self.assertEqual({c['args'][-1] for c in calls if 'rm' in c['args']},partial)
+                self.assertTrue(all('--volumes' not in c['args'] for c in calls))
+
+    def test_absent_selected_receiver_cannot_remove_other_adapter_namespace(self):
+        for selected,other in (('envoy','enforcement-shadi-verifier'),('shadi','enforcement-envoy')):
+            with self.subTest(selected=selected):
+                self.env['EXISTING_SERVICES']='\n'.join((other,'noa-mcp','mcp-network','mcp-ingress-guard','noa'))
+                result,calls=self.launch('down',selected)
+                self.assertEqual(result.returncode,0,result.stderr)
+                self.assertFalse(any('rm' in c['args'] for c in calls))
+
     def setUp(self):
         self.root = Path(__file__).parents[1]
         self.tmp = tempfile.TemporaryDirectory()
