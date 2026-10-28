@@ -50,7 +50,7 @@ with the [CF](#cf) and [OXP](#oxp) T3s.
 
 ## Audit record
 
-Proxy-owned final evidence, appended asynchronously to the mediation-core. Delivery is best effort; both allow and block records can be lost. See the request-log specification.
+Proxy-owned evidence, appended asynchronously to the mediation-core. Internal persistence is for local debugging; production targets CFN with no proxy database or UI. The CFN contract and delivery client remain pending (`hck.2`, `hck.3`). Delivery is best effort; both allow and block records can be lost. See the [request-log specification](specs/request-log.md).
 
 ## BFF
 
@@ -93,7 +93,7 @@ Cognition Fabric: the proxy’s fabric counterparty, owning context and CE orche
 
 ## CF ingestion
 
-Fabric-side acceptance/indexing of content or events. No current proxy component emits to it. Exact-item availability before a decision remains an unresolved contract.
+Fabric-side acceptance/indexing of content or events. No current proxy component emits to it. Pre-decision availability and exact call/session binding were confirmed proven by Rafael on 2026-10-28 (`2my.4`, `3aam` closed); production release and CFN audit-persistence qualification remain separate.
 
 ## Cilium
 
@@ -112,7 +112,8 @@ Where all CE results are stored. Offers APIs for CEs to `Publish` findings and t
 on other CEs' findings, so insights compound and *prior findings enrich the next submission*.
 
 **The proxy does not read it.** `Publish` / `Retrieve-Notify` is a CE-side exchange inside
-[CF](#cf); the proxy has only its two outbound contracts and no fabric read path. The former
+[CF](#cf); the proxy has no fabric read path. Enforcement is published; tracing is deferred,
+and CFN audit persistence requires a separate agreement. The former
 question of which CF surface exposes the Store (`ioc-scaling-enforcement-proxy-ezb`) is therefore
 not this T3's to answer — retired 2026-07-30.
 
@@ -133,7 +134,7 @@ Accepted target for a Go PID-1 process using transparent netns redirection. Not 
 
 ## Containment layer
 
-Optional SHADI-based reach restriction beside relay mode. Contains traffic without creating a CF disposition or mediation record. It adds no enforcement coverage.
+Optional SHADI-based reach restriction for sandboxed workers, distinct from sender authorization. It does not create a CF disposition or mediation record and adds no enforcement coverage. NOA does not qualify general containment.
 
 ## Delegation vs transparent interception
 
@@ -159,7 +160,9 @@ Historical target catalog in ADR 0007. Distinguish actual adapters from infrastr
 
 ## eBPF
 
-Potential external signal source. The proxy ships no privileged loader and has no established eBPF mediation adapter.
+The NOA demos use a scoped namespace MCP ingress guard with a one-shot privileged loader.
+It provides packet isolation, not CF decisions. Host tracing loaders/propagators remain retired;
+passive consumption of externally produced signals is separately deferred.
 
 ## eBPF propagator
 
@@ -167,7 +170,7 @@ Retired proxy component under ADR 0018. Not a current command, DaemonSet or impl
 
 ## Enforcement contract
 
-CF-owned ioc.cf.enforcement.v1 GetDisposition, currently reference-only. Item/content identity, workspace semantics and production deadline agreement remain open.
+CF-owned ioc.cf.enforcement.v1 GetDisposition, currently reference-only. Pre-decision evidence and exact call/session binding are confirmed complete. Workspace is no longer a pending agreement; configurable timeout and NOA measurements were accepted by Rafael on 2026-10-28 (`2my.6` closed). Proposed response enrichment and CFN audit persistence remain open.
 
 ## Enforcement Proxy
 
@@ -180,16 +183,16 @@ or modify tool calls, L9 messages or inject more messages in an L9 interaction. 
 enforcement proxy to be in-the-middle** of the agent interaction and have the ability to determine
 what to do (block/modify)."* The only tier that can change what a MAS does, and the only one that
 cannot exist without an in-path component. Named consumers: the Detective Investigations
-enforcement layer and CASA. The message shapes are **not yet specified**
-(`ioc-scaling-enforcement-proxy-2my`).
+enforcement layer and CASA. The current [reference-only enforcement request](specs/enforcement-contract.md) is published and consumed.
+Pre-decision evidence qualification was confirmed by Rafael on 2026-10-28 (`2my.4`, `3aam` closed). Proposed response extensions and remaining CF agreements stay under `ioc-scaling-enforcement-proxy-2my`.
 
 ## Envoy
 
-Host for the Go HTTP mediation shared library and Rust traceparent Wasm extension. Current Compose pins the contrib build; Kubernetes injection is target work.
+Host for the Go HTTP mediation shared library and Rust traceparent Wasm extension. Current Compose pins the contrib build; scoped Istio adoption is implemented with bounded Minikube qualification.
 
 ## Explorer UI
 
-Unimplemented audit/configuration UI target. Current evidence is available through the mediation core BFF; full traces and CE reasons cannot be assumed present.
+Implemented local debugging UI for audit records, correlated flows, metrics and audit-destination settings through the mediation-core BFF. It is not deployed in production. Rafael accepted completion of the local debug scope on 2026-10-28 (`3sm`, `3sm.1–3`, `58t.4` closed). Route/CF/security configuration remains deployment-owned; full traces and CE reasons cannot be assumed present.
 
 ## GATS
 
@@ -234,7 +237,7 @@ HTTP denial generated by Envoy for a CF block or fail-closed CF failure; audit d
 
 ## MLS
 
-Message Layer Security used by SLIM sessions. Relay termination gives the enforcement domain plaintext access; ADR 0039 accepts the trade, on the owner's review, under stated guarantees.
+Message Layer Security used by SLIM sessions. ADR 0039 records the historical relay termination trade. Current SHADi hosts authorize before direct peer transport under ADR 0041; production MLS, credential custody and bypass guarantees still require qualification.
 
 ## MAS
 
@@ -283,7 +286,9 @@ Instrumentation producing application traces; separate from the interceptor SDK.
 
 ## Operator
 
-Unimplemented Kubernetes discovery/injection/control-plane target. The current audit mediation-core is not evidence that a Kubernetes operator exists.
+Implemented scoped CASA-to-Istio adoption component on main after PR #347. The optional Helm
+component manages profiles, bindings and filter composition; production outbound identity and
+release qualification remain pending. The audit mediation-core is a separate service.
 
 ## Optionality
 

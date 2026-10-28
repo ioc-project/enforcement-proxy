@@ -8,6 +8,12 @@ implemented; CFN audit-ingestion gRPC remains unimplemented.
 
 ## Scope and existing seams
 
+The four modes describe the implemented local/debug settings surface. Production uses CFN as
+the audit destination and deploys no proxy-owned UI or database. The internal PostgreSQL writer,
+Explorer and local history reads are debugging facilities; their existence does not make them
+production storage. Current main supports no-DB boot but has no real CFN delivery client, so
+production persistence remains unqualified. `vpf.2` tracks the corresponding production profile.
+
 Control where the proxy-owned audit records are stored, including Envoy final records and
 SHADi authorization/response observations. Keep enforcement calls, capture/redaction and
 historical record semantics unchanged.
@@ -162,19 +168,144 @@ fixtures; the standalone backend can run without it.
 ## CFN gRPC — implementation note
 
 Audit-ingestion gRPC on the CFN side and its concrete proxy client are **not implemented**.
+Beads `hck.2` tracks the CF-owned contract agreement and `hck.3` tracks client implementation
+and real persisted-record qualification. Selecting a mode does not satisfy either task.
 The proxy-side interface is `cfenforcement.AuditClient` in
 [backend/pkg/cfenforcement/audit.go](../../backend/pkg/cfenforcement/audit.go). Its pending
 implementation has a TODO for the CFN connection and only logs that the record was not sent;
 it opens no connection, logs no captured content and does not acknowledge remote persistence.
 Both CFN-selected modes call this seam; `NONE` does not. Preserve the four-mode enum.
 The future integration will use and extend the CFN-owned contract consumed through
-`backend/pkg/cfenforcement` when that service exists. Exact RPC/schema, transport configuration
-and delivery/retry semantics are pending that work. Do not add speculative CFN protos, capability discovery,
+`backend/pkg/cfenforcement` when that service exists. The canonical record and delivery semantics are defined below; the CF-owned service binding,
+transport wiring and implementation remain pending. Do not add speculative CFN protos, capability discovery,
 selectable-mode filtering, startup gates or extra ENV_VARs for that pending work.
 
 Selecting `CFN` currently results in no audit storage; selecting `INTERNAL_AND_CFN` currently
 stores only internally. Neither is evidence of CFN persistence. Do not silently enable internal
 storage in `CFN`, and do not treat the existing disposition RPC as audit ingestion.
+
+## CFN audit delivery contract — defined 2026-10-28
+
+**Definition status:** Rafael selected the existing AuditRecord protobuf as the payload, confirmed
+that application authentication is not available yet, and delegated the remaining delivery semantics.
+The definition below is the proxy integration target. CF publication/adoption remains `hck.2`;
+implementation and persisted-record verification remain `hck.3`. It is not a shipped CFN service.
+
+### Payload and append operation
+
+Use the existing `ioc.proxy.v1.AuditRecord` from
+[audit_service.proto](../../backend/api/spec/proto/ioc/proxy/v1/audit_service.proto), including
+its captured forms, registered metadata and authorization/response-observation variants.
+Preserve the field numbers, enums, oneof and optional-field presence. Reuse the existing
+`AppendAuditRecordRequest` (`record`) and `AppendAuditRecordResponse` (`audit_record_id`) shapes:
+one complete record per unary append call; no batching, stream or second JSON representation.
+CF publishes the fabric-owned ingestion service binding to these versioned message definitions;
+the service package/endpoint becomes authoritative when published. Do not copy or hand-maintain
+another AuditRecord schema. Publishing it must not expose the internal proxy BFF/read/settings API.
+
+The producer generates `audit_record_id` once. Retries preserve the ID, timestamp and record
+contents. Every SHADi response observation has its own ID and links to the authorization record
+through `authorization_record_id`; CFN must accept observations arriving before their authorization.
+Do not infer global ordering, upstream execution or an enforcement disposition from that link.
+
+Schema evolution is additive and backwards compatible; never repurpose field numbers or enum
+values. Pin the schema/client version and verify all current record variants in compatibility tests.
+Captured content is already bounded/redacted by the proxy; forwarding preserves those flags and
+never reconstructs omitted bytes. CFN validates the same record semantics, preserves optional
+absence and does not invent a CF reason or deciding-component identity.
+
+### Persistence acknowledgement and idempotency
+
+CFN returns `OK` with the same `audit_record_id` only after its authoritative storage transaction
+commits. Acceptance into a CFN memory queue is insufficient. A reply with a missing or different
+ID is not a delivery receipt; the client reports it as a protocol failure and retries the same ID.
+
+CFN enforces atomic uniqueness on `audit_record_id` across its ingestion replicas. Repeating
+an identical protobuf record returns the same successful receipt without another write. Compare
+message values, including presence and byte fields, rather than serialized byte order; map order
+is not significant. Reusing an ID with different contents returns `INVALID_ARGUMENT` and never
+overwrites the stored record. It must not return `ALREADY_EXISTS` for a conflicting payload:
+the existing adapter journal treats that code as delivery success. A lost acknowledgement after
+a commit is therefore safely retried. This provides idempotent storage for delivered records,
+not exactly-once delivery or a guarantee that every produced record reaches CFN.
+
+### Queue, deadlines and retries
+
+Reuse the existing bounded in-memory adapter audit journal:
+
+`adapter → audit queue → mediation-core AppendAuditRecord → CFN append → committed receipt`
+
+The request path only enqueues; it never waits for CFN audit storage. The current journal's
+single worker holds one record until delivery, permanent rejection or shutdown. Pending entries
+remain FIFO per adapter process; there is no cross-process ordering guarantee. No second queue,
+proxy database, disk outbox or external broker is added by this definition. `GetDisposition`
+remains a synchronous decision call with a deadline; its reconnect/client lifecycle can be reused
+for the separate CFN audit connection, but disposition lookup is not an audit queue or ingestion API.
+
+Reuse `AUDIT_JOURNAL_QUEUE_CAPACITY` (default 256) and `AUDIT_JOURNAL_RPC_TIMEOUT` (default 2s).
+The journal RPC deadline bounds mediation-core validation and the CFN append together: forward
+cancellation and remaining time, and never reset the budget on the CFN hop or reconnect. The
+journal worker owns retries; the CFN client makes one append attempt per journal attempt. A shared
+connection may reconnect, but connection recovery does not create another unbounded retry loop.
+
+Reuse the journal backoff: 100ms initially, doubling to a maximum of 5s, with the same record/ID.
+Retry transient `UNAVAILABLE`, `DEADLINE_EXCEEDED`, `RESOURCE_EXHAUSTED`, `ABORTED`, `INTERNAL`
+and `UNKNOWN` failures while the journal is running. Treat invalid records, unsupported API/schema,
+permission/authentication rejection and cancellation as permanent: `INVALID_ARGUMENT`,
+`UNIMPLEMENTED`, `FAILED_PRECONDITION`, `PERMISSION_DENIED`, `UNAUTHENTICATED` and `CANCELED`.
+The implementation must propagate these gRPC codes through mediation-core and extend the current
+journal classifier for unsupported API/schema errors; it must not retry them forever.
+
+When the queue is full, drop the new record and increment the dropped counter. Shutdown cancels
+in-flight work and counts undelivered records as dropped, following the existing journal behavior.
+A crash can lose volatile records without a final metric. Report delivery failures, queue depth,
+capacity and drops; no metric or console log substitutes for the committed CFN receipt. A prolonged
+CFN outage may fill the queue and lose records; it never changes an already chosen allow/block.
+The desired production destination for all audit records is CFN, within this explicit best-effort
+transport guarantee.
+
+### Destination modes
+
+The following are the target semantics once the real client is implemented; the current placeholder
+behavior remains described above until then.
+
+- `INTERNAL`: preserve the local debug writer and its acknowledgement.
+- `CFN`: acknowledge only after CFN commits or confirms an identical stored record. Propagate errors;
+  never fall back to PostgreSQL or treat enqueue/placeholder success as persistence.
+- `INTERNAL_AND_CFN`: acknowledge only after both destinations succeed or confirm the identical
+  record. Preserve the same ID on partial success/retry, retry the failed destination, and do not let
+  an internal duplicate mask a CFN failure. There is no distributed transaction; partial writes can
+  remain if the producer stops or changes mode. Current code only logs CFN failures in this mode;
+  changing that behavior and verifying idempotent retries are explicit `hck.3` implementation work.
+- `NONE`: acknowledge deliberate suppression, not persistence; do not enqueue additional CFN work.
+
+Keep one active-mode snapshot per append as today. A later retry sees the then-current mode;
+changing mode does not backfill, delete or guarantee delivery to the previous destination. Keep
+production fixed to `CFN`; mode changes are explicit operator actions, not automatic failover.
+
+### Authentication and storage ownership
+
+The initial CFN append has no application token, API key or client-authentication exchange.
+Record identities are data, not authenticated caller identities. Reuse the existing CF transport
+policy (TLS by default, explicit plaintext only for the local profile); this adds no new certificate
+or credential rollout and does not remove the existing internal journal mTLS. Do not claim tenant
+isolation or authenticated producer attribution from the record fields. Authentication is a future
+contract extension, not part of this initial delivery implementation.
+
+CFN owns storage, backups, access and retention. Initially use append-only records with no automatic
+expiry introduced by the proxy. A later CFN retention policy must preserve deduplication IDs for
+possible retries and define how expired records are handled. Proxy production has no database/UI;
+internal storage and Explorer remain debug tools. Acknowledgement covers committed CFN storage,
+not an unstated backup, replication or disaster-recovery guarantee.
+
+### Qualification for hck.3
+
+Verify persisted Envoy records and both SHADi variants by an independent supported CFN storage
+read, not the proxy's local database. Test duplicate delivery, conflicting IDs, concurrent writers,
+lost acknowledgements after commit, out-of-order response observations, CFN outage/recovery,
+deadline propagation, permanent errors, queue overflow/shutdown and dual-destination partial
+success. Include a non-gating enforcement check while CFN audit ingestion is unavailable. The
+logging-only pending client is never sufficient evidence for these acceptance criteria.
 
 ## Implementation and acceptance
 

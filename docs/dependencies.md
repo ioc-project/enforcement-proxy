@@ -30,9 +30,9 @@ transport dependency. The proxy owns a separate internal audit API. No direct OX
 
 | ID | Relationship | Our owner | Current dependency / evidence |
 |---|---|---|---|
-| P1 | L9 schemas → proxy | Jean | Semantic classification and evolving message schema; generic HTTP mediation does not settle this |
-| P2 | CF tracing → proxy | Jean/Rafael | Deferred with no date; draft on separate branch; merge-or-hold communication remains `-rn7` |
-| P3 | CF enforcement → proxy | Jean/Rafael | Published and consumed. Deadline agreement remains; metadata registry is already accepted |
+| P1 | L9 schemas → proxy | Jean | Reference-only CF submit limits body-schema coupling; unknown L9 fields are not copied into `extra`. New metadata requires registry review. A real schema-change qualification remains `ses`; generic HTTP mediation does not prove semantic compatibility |
+| P2 | CF tracing → proxy | Jean/Rafael | Deferred with no date; historical PR #294 closed without merge (verified 2026-10-28); future adoption or continued-hold communication remains `-rn7` |
+| P3 | CF enforcement → proxy | Jean/Rafael | GetDisposition is published/consumed; configurable timeout and NOA measurements accepted (`2my.6` closed). Separate CFN audit persistence contract (`hck.2`) and delivery (`hck.3`) are pending; destination settings alone do not persist remotely; production has no proxy UI/DB (debug-only) |
 | P4 | Proxy → production CE enforcement | Jean | Production CE integration is a December target; Demo CE exercises configured identity/content rules without production semantic qualification |
 | P5 | Proxy → Detective Investigations enforcement | Jean | Target consumer; no new integration proof recorded |
 | P6 | Security Detections ↔ proxy | Rafael | Analytics relationship; not gated on mediation |
@@ -68,8 +68,9 @@ and renewed live CF/OXP qualification, with no silent unverified fallback.
 
 This is a **temporary PoC choice**, not a permanent commitment to the fork or its
 `McpVerifier` API. [Follow-up #356](https://github.com/cisco-eti/ioc-scaling-enforcement-proxy/issues/356)
-tracks replacement assessment and removal (Beads `ioc-scaling-enforcement-proxy-opy`);
-Corentin is the technical contact under P9. Revisit it
+tracks replacement assessment and removal and remains open as verified on 2026-10-28.
+The local upstream-support risk is `8gt`; the earlier `opy` reference has no record in the local
+Beads export and is not used as a task link. Corentin is the technical contact under P9. Revisit it
 when maintainers identify a supported extension and before production qualification.
 An official compatible MCP verifier release or another validated supported approach
 may replace the fork. Merging PR #353 or publishing an image does not satisfy the
@@ -92,7 +93,7 @@ contract logic. Do not describe schema evolution as six independent rewrites.
 ## Open Questions
 
 [ADR 0033](decisions/0033-content-availability-and-item-identity-before-enforcement.md) records the
-CF content/item alternatives as proposed. Remaining topics include deadline/SLO, workspace identity,
-MLS trust, protocol coverage and metadata validation. GetInfo and future modify/inject fields do
-not block basic adapter integration. Full tracing stays deferred; input needed for an actual policy
+CF content/item alternatives as proposed. Remaining topics include Area KPI targets (`j5d`),
+MLS trust, protocol coverage and metadata validation. Future modify/inject fields do not block basic adapter integration. The Enforcement
+GetInfo proposal was withdrawn as unnecessary on 2026-10-28 (`4t7`). Full tracing stays deferred; input needed for an actual policy
 decision cannot simply be assumed to arrive from that deferred workstream.

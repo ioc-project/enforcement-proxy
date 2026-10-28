@@ -6,8 +6,11 @@ types, so its pkg location is not a guarantee of an independently supported exte
 > **Status:** `cfenforcement` and `db` are implemented. CF stubs are consumed from CF's pinned
 > module rather than copied into this repository.
 
-The Envoy runtime owns a `cfenforcement` connection through the shared mediation core.
-The mediation-core owns audit persistence and does not call CF.
+Envoy and the SHADi verifier own `cfenforcement` decision connections through the shared core.
+The mediation-core selects audit destinations and owns the internal debug writer; it does not call
+`GetDisposition`. `cfenforcement.AuditClient` is a separate pending ingestion seam: its current
+implementation only logs and sends no records to CFN. Production CFN persistence remains open;
+the local database and Explorer are debug tools. See [audit settings](../../docs/specs/audit-persistence-settings.md).
 `TestGetDispositionAgainstConfiguredCF` runs only when `TEST_CF_ENFORCEMENT_ADDRESS` and its
 reference identifiers are explicitly supplied; it never starts or mocks CF.
 
@@ -22,6 +25,7 @@ TEST_CF_ENFORCEMENT_MAS_ID='<mas-id>' \
 TEST_CF_ENFORCEMENT_SOURCE_AGENT_ID='<source-agent-id>' \
 TEST_CF_ENFORCEMENT_DESTINATION_AGENT_ID='<destination-agent-id>' \
 TEST_CF_ENFORCEMENT_TRACE_ID='<trace-id>' \
+TEST_CF_ENFORCEMENT_SPAN_ID='<span-id>' \
 go test -count=1 -run '^TestGetDispositionAgainstConfiguredCF$' -v ./pkg/cfenforcement
 ```
 

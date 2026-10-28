@@ -14,6 +14,13 @@ black-box correlation. 0024 removes that remainder too: the **whole tracing work
 December**, the contract spec included, so the comparison table below should be read as a step rather
 than an end state. The passive-consumer decision itself is unchanged and still stands.
 
+> Packaging clarification — 2026-10-28: PR #347 adds a scoped one-shot namespace loader
+> for the [NOA MCP ingress guard](../../backend/bpf/mcp_ingress/README.md). The broad
+> no-loader wording below records the historical tracing decision; this newer packet-isolation
+> feature requests BPF/NET_ADMIN only during initialization and supplies neither CF decisions
+> nor trace propagation. Host tracing loaders, propagator DaemonSets and the deferred passive
+> correlation work are not reintroduced. Current boundaries are in [architecture](../architecture.md).
+
 ## Context
 
 Two things were true at once and could not both stay true.

@@ -17,7 +17,9 @@ use the Go mediation core, with transport-specific lifecycle and denial handling
 5. Enqueue evidence asynchronously. Envoy finalizes a transport outcome; SHADi records
    authorization separately from later sender response/error observations.
 
-The proxy emits no pre-decision activity evidence. Post-apply evidence must not be confused with pre-decision input. SLIM message framing avoids HTTP
+External-reference routes use application-owned evidence. Optional Envoy boundary routes publish
+a completed proposed-activity span before CF evaluation; Collector acknowledgement alone does
+not establish CF/CE readiness. Post-apply audit must not be confused with pre-decision input. SLIM message framing avoids HTTP
 stream reassembly but still has memory, crypto, serialization, scheduling and transport costs.
 
 ## Dispositions
@@ -59,8 +61,10 @@ remain outside this implementation.
 
 ## Not yet specified
 
-CF-published activity references, exact-pair evidence resolution and held-request integrity;
-production deadline/SLO; supervisor block form.
+Supervisor block form remains unresolved. CF activity references are published; Rafael confirmed
+pre-decision evidence and exact call/session binding complete (`2my.4`, `3aam`), followed by
+configurable timeout and NOA measurements (`2my.6`) on 2026-10-28. Area KPI targets remain
+separately tracked in `j5d`.
 The first-release evidence-loss posture is the bounded best-effort profile accepted in
 [ADR 0029](../decisions/0029-the-audit-journal-is-an-rpc-not-a-shared-database.md#operational-profile--accepted-2026-09-22);
 any crash-durable guarantee remains a separate future decision. HTTP peer/route binding is specified

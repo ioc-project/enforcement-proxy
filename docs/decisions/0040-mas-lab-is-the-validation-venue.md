@@ -1,5 +1,10 @@
 # 0040 — MAS-Lab is the validation venue, and NOA is the design-partner use case
 
+> Current scenario clarification — 2026-10-28: Rafael accepted NOA as the reference
+> scenario and closed `58t.1`. The SRE-scenario references below describe the earlier plan.
+> MAS-Lab remains the validation venue; its run and protocol KPI reporting remain pending
+> in `58t.8`/`58t.9`. See the [current charter](../charter.md).
+
 **Status:** Accepted — 2026-10-08 by Jean (`jdiaconu`). **Amends:**
 [0032](0032-the-reference-demo-is-a-purpose-built-slim-mas.md) by answering its open venue and
 design-partner thirds (the scenario stands), and the charter's KPI scope. Answers `-40p` and the

@@ -69,8 +69,8 @@ def render(root=ROOT):
         f"## Summary\n\n{len(active)} active, {len(blocked)} blocked, "
         f"{sum(x['status'] == 'deferred' for x in issues)} deferred and "
         f"{sum(x['status'] == 'closed' for x in issues)} closed records.\n\n"
-        "Accepted ADR 0035 sets December 15 delivery to AgentBridge and Kubernetes/Envoy via explicit manifests; supervisor remains deferred. "
-        "Accepted ADR 0037 returns automatic injection to planned work after the explicit path and keeps it outside the December gate. "
+        "Accepted ADRs 0035/0041 set December 15 delivery to SHADi AgentBridge sender authorization and Kubernetes/Envoy via explicit manifests; supervisor remains deferred. "
+        "Scoped automatic injection is implemented after PR #347; production identity/release qualification remains open and it stays outside the December gate. "
         "Implementation and validation evidence live in [architecture](architecture.md#progress-against-architecture). "
         "See [team assignments](team-assignments.md#agentbridge-collaboration-with-the-core-team) "
         "for AgentBridge delivery, shared-core/security and contract/audit responsibilities.\n\n"
@@ -88,15 +88,16 @@ def render(root=ROOT):
     epics = [x for x in issues if x["issue_type"] == "epic"]
     out["roadmap.md"] = page("Roadmap") + """## Intent
 
-Working prototype and demo on **2026-12-15**. The accepted scope remains AgentBridge relay,
+Working prototype and demo on **2026-12-15**. The accepted scope is SHADi AgentBridge sender authorization under ADR 0041 and
 Kubernetes/Envoy via explicit manifests: two flavors, allow/block and audit evidence under accepted
-ADR 0035. Supervisor remains deferred without a date. ADR 0037 returns automatic injection to
-planned implementation after the validated explicit path and keeps it outside the December gate.
+ADR 0035. Supervisor remains deferred without a date. Scoped automatic injection under ADR 0037
+is implemented after PR #347; its production qualification remains outside the December gate.
 Full trace export remains deferred; Envoy traceparent composition stays required by ADR 0030.
 October's integration profile is an intermediate demo. ADR 0033's CF content-input contract is
-still proposed. ADR 0040 makes MAS-Lab the KPI venue: the SRE scenario carries the KPIs and NOA is
-the internal design-partner use case. ADR 0039 accepts AgentBridge MLS termination on the owner's
-review.
+still proposed. MAS-Lab remains the KPI venue under ADR 0040. Rafael accepted NOA as the
+reference scenario on 2026-10-28 (`58t.1` closed), replacing the historical SRE scenario.
+ADR 0041 replaces the relay topology; production MLS and
+identity guarantees still need deployment qualification.
 
 ## Generation Rules
 
@@ -121,7 +122,7 @@ also includes its explicitly selected delivery tasks. Use `assignee`, not the re
     out["roadmap.md"] += "\n### AgentBridge delivery milestones\n\n" + issue_table([
         by_id[PREFIX + key] for key in ("02j.9", "02j.1", "02j") if PREFIX + key in by_id])
     out["roadmap.md"] += """
-The October integration qualification, relay acceptance and December flavor delivery are distinct
+Historical relay acceptance, current SHADi integration qualification and December flavor delivery are distinct
 milestones. A2A-only evidence does not close MCP acceptance. The reference-demo data path is
 tracked in `58t.2`; overall demo scope and M8 remain separate (`58t`, `58t.7`).
 The [team collaboration boundaries](team-assignments.md#agentbridge-collaboration-with-the-core-team)
@@ -135,12 +136,24 @@ under ADR 0035.
     out["roadmap.md"] += """
 ## Critical Path
 
-Adapter integration can use the published CF contract. Semantic enforcement still depends on exact
-item/content delivery, identity and deadline agreement with CF. ADR 0039 accepts MLS termination
-without independent review; its guarantees still need release verification before production SLIM
-claims. A first qualified run at MAS-Lab is needed for KPI evidence; explicit Kubernetes-manifest
-qualification (`9xf.3`) gates M8. Supervisor and automatic
-injection do not gate December; injection follows validated manifests. Full tracing is not a December blocker. Inspect [actions](actions.md) for actual issue prerequisites.
+The published CF activity trace/span contract supports current adapters. Rafael confirmed
+pre-decision evidence and exact call/session binding as proven on 2026-10-28 (`2my.4`, `3aam` closed).
+Timeout configuration and NOA measurements were confirmed complete by Rafael on 2026-10-28 (`2my.6`).
+Remaining production semantic/release qualification and identity agreements stay open.
+M8 tracks a MAS-Lab run, protocol KPI item sets/reporting, the supported CFN/production CE
+combination and both release deployment profiles. Explicit manifests (`9xf.3`) have controlled
+fixture qualification; that does not establish production CE or release qualification. SHADi
+identity/MLS and experimental MCP dependency limits remain explicit. CFN audit-record persistence
+has a defined proxy payload/delivery design; CF publication/adoption and the concrete client
+remain (`hck.2`, `hck.3`). The four-mode
+Settings feature does not prove remote storage. Production has no proxy-owned UI/database; those
+are local debug tools, and the matching release profile remains `vpf.2`. This is separate from
+deferred tracing. Supervisor and automatic
+injection do not gate December. Full tracing remains deferred, not a December prerequisite.
+PR #347 merged on 2026-10-28: scoped operator adoption, NOA Minikube parity and optional
+Envoy boundary publication now exist on main. Bounded local qualification does not close
+production outbound identity, secure-journal or CFN/CE release gates.
+Inspect [actions](actions.md) for actual issue prerequisites.
 
 ## Completed / Retired Epics
 
@@ -169,8 +182,8 @@ Regenerate this index with `python3 scripts/docs/generate_docs.py`.
 
 Read 0012/0015 for ownership, 0021/0030 for components/language, 0029 for best-effort journal
 delivery, 0031 for metadata and 0034 for demo claims. 0033 remains proposed. Accepted 0035 amends
-0016/0023 to a two-flavor December commitment; 0024 still defers tracing. 0039 owns the MLS
-trust boundary and 0040 the KPI venue. Read the charter for current KPI/coverage scope. 0027/0028
+0016/0023 to a two-flavor December commitment; 0024 still defers tracing. 0041 replaces the relay
+with SHADi sender hosts; 0039 records the historical relay MLS boundary and 0040 fixes the KPI venue. Read the charter for current KPI/coverage scope. 0027/0028
 are historical.
 
 ## Index

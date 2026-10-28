@@ -35,7 +35,19 @@ The fixed charter/roadmap/team `##` headings remain a TOME contract.
 After reconciling local Dolt and export, run:
 
 ```sh
-bd export -o .beads/issues.jsonl
+bd export -o /tmp/proxy-beads-export.jsonl
+python3 - <<'PYSAFE'
+import json
+from pathlib import Path
+current = Path(".beads/issues.jsonl")
+exported = Path("/tmp/proxy-beads-export.jsonl")
+def ids(path):
+    return {json.loads(line)["id"] for line in path.read_text().splitlines() if line.strip()}
+missing = ids(current) - ids(exported)
+if missing:
+    raise SystemExit(f"Stop: export would lose IDs: {sorted(missing)}")
+current.write_bytes(exported.read_bytes())
+PYSAFE
 python3 scripts/docs/generate_docs.py
 make docs-beads-check
 ```

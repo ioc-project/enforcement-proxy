@@ -2,7 +2,7 @@
 
 The proxy-owned `ioc.proxy.v1.AuditRecord` is the prototype's evidence surface. Its wire authority
 is [audit_service.proto](../../backend/api/spec/proto/ioc/proxy/v1/audit_service.proto).
-The mediation-core owns PostgreSQL and migrations; adapters append by internal gRPC, never directly
+The mediation-core owns PostgreSQL and migrations for local debug storage; adapters append by internal gRPC, never directly
 through a database driver. HTTP audit endpoints are read-only; the separate
 [settings API](audit-persistence-settings.md) controls the active persistence mode.
 The HTTP BFF returns `Access-Control-Allow-Origin: *` for browser-based explorer reads and
@@ -30,7 +30,7 @@ or journal health; journal drop/failure/queue counters remain runtime metrics on
 | Activity span ID | Exact protected activity span sent to CF, paired with Trace ID. Empty for historical writers or unavailable references; never reconstructed or replaced with a proxy span |
 | Mediation item ID | Optional schema field; not populated by the current core or carried by published CF request |
 | Episode URN | Optional schema field for future L9 correlation; not populated by current HTTP classification |
-| MAS/source/destination | References resolved by the adapter; CF workspace identity is not shipped |
+| MAS/source/destination | References resolved by the adapter; no workspace field is required |
 | Protocol/route/item kind/model | Deployment-supplied classification; not proof of semantic parsing |
 | Extra | Registered metadata sent to CF, retained in the local record |
 | Submitted form | Legacy field name: captured **observed message**, not the reference-only wire request sent to CF |
@@ -66,8 +66,10 @@ increase. Queue capacity must be no smaller than
 against the expected burst. The default capacity of 256 is a development default, not a production
 availability claim.
 
-There is no automatic record expiry in the mediation-core. PostgreSQL retention, backup, deletion and
-legal hold are deployment-owned and must be stated before production qualification. A durable local
+There is no automatic record expiry in the mediation-core. Internal PostgreSQL retention, backup
+and deletion belong to the local debug deployment. Production retention, deletion, access and any
+legal-hold requirements belong to the pending CFN audit-persistence agreement (`hck.2`); the proxy
+has no production database or UI. A durable local
 outbox requires a new decision if records must survive process restart or the required mediation-core
 outage window cannot fit safely in memory.
 
@@ -184,6 +186,11 @@ field-by-field mapping must be checked against the adopted tracing proto; the un
 a current service dependency. Capture privacy and event timing must agree across both surfaces.
 
 ## Operational console logs
+
+Audit records have a separate production destination: CFN. The proxy's Explorer/internal database
+are local debug tools, not production audit storage. CFN record ingestion and persistence are
+pending under `hck.2`/`hck.3`; log output and a selected `CFN` mode are not remote persistence
+receipts. See [persistence settings](audit-persistence-settings.md).
 
 The [proxy workflows](proxy-workflows.md) connect these stages to Mermaid sequence diagrams and a
 recording walkthrough for the Envoy and SHADi adapters.

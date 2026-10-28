@@ -11,6 +11,12 @@ proxy has no fabric read path: CF attaches trajectory context, the CEs read the 
 rather than pointer-annotated because it is cited elsewhere as the canonical statement of the two
 contracts.
 
+**Reference clarification — 2026-10-28:** Rafael selected the
+[current architecture](../architecture.md) as the maintained project reference in place of
+the unavailable `specs/architecture.pptx`. The July 30 attributions below are preserved as
+historical context; this change does not reconstruct or independently verify that slide deck,
+amend the decisions, or reopen the deferred tracing workstream.
+
 **Delivery scope re-targeted** 2026-08-31 by
 [0024](0024-tracing-leaves-december-the-audit-record-is-the-evidence.md) — the **destination claim
 below is untouched**: traces still reach CF ingestion over `ioc.cf.tracing.v1`, and OXP is still not a

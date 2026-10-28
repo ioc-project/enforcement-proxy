@@ -1,6 +1,12 @@
 # 0038 — Black-box activity publication at the Envoy/Kubernetes boundary
 
-**Status:** Proposed — 2026-10-06. Investigation and design only; not implemented or qualified.
+**Status:** Proposed — 2026-10-06. CF/Observe adoption and production qualification remain pending.
+
+> Implementation update — 2026-10-28: PR #347 merged optional Envoy boundary publication
+> into main (`942501b`). `backend/internal/activity` and the boundary coordinator implement
+> proposed-activity export before CF evaluation. This does not promote this proposal to
+> Accepted or prove CF/CE readiness. `s36` retains the agreement/qualification work; the
+> baseline evidence below is historical. See the [current contract](../specs/enforcement-contract.md).
 **Scope revised:** 2026-10-07 — Envoy/Kubernetes only. AgentBridge relies on external OTel
 instrumentation, including the planned SHADI integration, and does not gain a boundary publisher.
 **Would amend:** [0036](0036-cfn-enforcement-contract-v1.md)'s producer/publication path for
@@ -52,7 +58,7 @@ Neither model can reconstruct hidden application reasoning from network traffic.
 tool call alone does not supply CASA's trusted task, LLM selection, tool catalogue, prior results
 or authorization lineage. The CE must still evaluate the evidence required by its checks.
 
-### Evidence from the current implementation
+### Historical implementation baseline
 
 The baseline for this investigation is proxy commit `3cdd915` (merged PR #327):
 

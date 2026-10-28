@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-10-21T13:07:12Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-10-28T14:31:03Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Open
@@ -10,30 +10,21 @@ This is local exported work state, not live remote state or runtime verification
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
 | `2my` | Cognition Engine integration | blocked | P1 | jdiaconu | 2026-09-11 |
-| `2my.3` | Item-level correlation key for the reference-only submit (trace_id is not enough) | blocked | P1 | rafaelsi | — |
-| `2my.4` | Ingestion ordering for the reference-only submit | blocked | P1 | rafaelsi | — |
-| `2my.5` | Reserve room for modify/inject in ioc.cf.enforcement.v1 so adding them later is non-breaking | blocked | P1 | rafaelsi | — |
-| `2my.6` | Set the Enforcement call timeout from CF's aggregate verdict latency (CASA is an input) | blocked | P1 | jdiaconu | — |
-| `8gt` | RISK: SLIM pulled into December rests on AGNTCY, with no engagement opened | open | P1 | copasseron | 2026-09-25 |
-| `9fx` | RISK: modify/inject correctness has no analogue in an allow/block design | open | P1 | jdiaconu | — |
-| `bpj` | RISK: latency on the live conversation path | open | P1 | jdiaconu | — |
-| `goak.2` | Fix NOA policy-block response and adapter-aware UI evidence | in_progress | P1 | Rafael Silva (rafaelsi) | — |
-| `2my.8` | Lift the modify/inject deferral: specify and implement the content-bearing dispositions | open | P2 | rafaelsi | — |
-| `bnm1` | Investigate NOA positive-flow failures: LLM502 and sensitive tool-result match | open | P2 | — | — |
-| `goak.4` | NOA UI: refresh API DNS after same-profile image recreation | open | P2 | — | — |
+| `8gt` | RISK: upstream SLIM/SHADi support and production security remain unconfirmed | open | P1 | copasseron | 2026-09-25 |
 | `gxf` | DISAGREEMENT: does Cilium mediate, or only observe? | open | P2 | jdiaconu | — |
 | `j5d` | Confirm charter KPI targets with Area leads | open | P2 | jdiaconu | — |
 | `ses` | RISK: L9 message schema is still evolving | open | P2 | jdiaconu | — |
-| `t5u` | RISK: the AgentBridge's 'Strong' non-bypassability rests on a SLIM subscription ACL we cannot find shipped | open | P2 | copasseron | — |
-| `x8v` | Specify the supervisor's block form — docs give two incompatible mechanisms, neither specified | open | P2 | — | — |
+| `t5u` | RISK: production SLIM identity, steering and bypass controls need qualification | open | P2 | copasseron | — |
 | `4fo` | [Discussion] Cross-vendor / cross-org enforcement & trust boundaries | open | P3 | jdiaconu | — |
-| `60tu` | Investigate intermittent parallel frontend E2E worker shutdown | open | P3 | — | — |
-| `are` | [Discussion] Use cases / demos of integration | open | P3 | jdiaconu | — |
-| `jyjt` | Investigate first UI API timeout after published SHADi Helm rollout | open | P3 | — | — |
 
 ## Deferred
 
-None in this snapshot.
+| ID | Work | State | Priority | Assignee | Due |
+|---|---|---|---|---|---|
+| `2my.5` | Reserve future content-bearing disposition fields with CF | deferred | P1 | rafaelsi | — |
+| `9fx` | RISK: correctness of future modify/inject dispositions | deferred | P1 | jdiaconu | — |
+| `2my.8` | Specify and implement modify/inject if the deferral is lifted | deferred | P2 | rafaelsi | — |
+| `x8v` | Define supervisor explicit-denial semantics when the workstream resumes | deferred | P2 | — | — |
 
 ## Resolved
 
@@ -42,6 +33,9 @@ None in this snapshot.
 | `02j.6` | DECISION: mixed-transport mediation for SLIM MAS agent-to-LLM calls | closed | P1 | — | 2026-10-09 |
 | `1oa` | Fix PR323 GitHub Actions failures after main alignment | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `2my.2` | [Discussion] Event-based real-time observability in OXP: CF subscribes, calls CEs, proxy applies — what does the disposition call carry? | closed | P1 | jdiaconu | — |
+| `2my.3` | Exact activity correlation in the published Enforcement request | closed | P1 | rafaelsi | — |
+| `2my.4` | Agree pre-decision evidence availability and missing-context behavior | closed | P1 | rafaelsi | — |
+| `2my.6` | Set the Enforcement call timeout from CF's aggregate verdict latency (CASA is an input) | closed | P1 | jdiaconu | — |
 | `48o` | DECISION: an optional containment layer beside the AgentBridge, with SHADI as its first implementation | closed | P1 | jdiaconu | — |
 | `8av` | Fix MCP network outage fixture status for ADR36 fail-open | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `8l8` | Respect CF deadline and cancellation while waiting for initial connection | closed | P1 | — | — |
@@ -50,8 +44,10 @@ None in this snapshot.
 | `98p` | DECISION: which deployment flavors does the December 2026 prototype carry? | closed | P1 | jdiaconu | — |
 | `9a2` | DECISION: does the AgentBridge need a sandbox, or does SLIM alone suffice? | closed | P1 | jdiaconu | — |
 | `a37q` | Reload Compose Envoy after preparing selected filter and Wasm images | closed | P1 | Rafael Silva (rafaelsi) | — |
+| `bpj` | RISK: latency on the live conversation path | closed | P1 | jdiaconu | — |
 | `cimv` | Preserve SHADi timeout application evidence and bound authorization response | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `cuma` | Fix GHA frontend ARM64 build and Beads GitHub transient failures | closed | P1 | Rafael Silva (rafaelsi) | — |
+| `goak.2` | Fix NOA policy-block response and adapter-aware UI evidence | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `hx4f` | Isolate NOA launcher tests from workflow image environment | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `iwy` | Reject local CF metadata validation errors regardless of failure posture | closed | P1 | — | — |
 | `jgp` | Publish and verify recovered Beads state across checkouts | closed | P1 | — | — |
@@ -66,9 +62,14 @@ None in this snapshot.
 | `xu8` | Remove static passwords from disposable integration databases | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `076a` | Generate development CA certificates accepted by strict X.509 clients | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `0w8` | Date inversion: M1 (-qmp.1, 2026-09-04) is due before its blocker -2my.1 (2026-09-11) | closed | P2 | jdiaconu | — |
+| `2ji1` | Minikube digest-pinned image load reports success without populating node cache | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `2my.7` | Specify the 'extra' headers/metadata envelope in the Enforcement request | closed | P2 | rafaelsi | — |
 | `5uh` | GitHub Action: sync Beads issues to GitHub Issues | closed | P2 | — | — |
+| `7jmt` | Refresh SHADi MAS base image and bound observation error diagnostics | closed | P2 | Rafael Silva (rafaelsi) | — |
+| `7yzq` | Native MCP SHADi blocked calls lose linked response observations | closed | P2 | — | — |
 | `7zig` | Fix Rust formatting failure in SHADi session carrier test | closed | P2 | Rafael Silva (rafaelsi) | — |
+| `bnm1` | Investigate NOA positive-flow failures: LLM502 and sensitive tool-result match | closed | P2 | — | — |
+| `goak.4` | NOA UI: refresh API DNS after same-profile image recreation | closed | P2 | — | — |
 | `gql` | DECISION: mediate inside AGNTCY's agentbridge as a second AgentBridge mode? | closed | P2 | jdiaconu | — |
 | `jfb9` | Prevent PostgreSQL probe timeouts from restarting a healthy local deployment | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `ky1` | Preserve final audit evidence after local veto, cancellation or teardown | closed | P2 | — | — |
@@ -82,6 +83,10 @@ None in this snapshot.
 | `ypu` | Do not mark Envoy local reset or timeout replies as completed upstream responses | closed | P2 | — | — |
 | `z1x` | Honor cancellation and release native resources in local A2A compatibility server | closed | P2 | — | — |
 | `11l` | RISK: Beads hooks are not installed consistently across clones | closed | P3 | — | — |
+| `60tu` | Investigate intermittent parallel frontend E2E worker shutdown | closed | P3 | — | — |
+| `are` | [Discussion] Use cases / demos of integration | closed | P3 | jdiaconu | — |
 | `ezb` | [Discussion] Consuming fabric collective context for enforcement | closed | P3 | — | — |
+| `jyjt` | Investigate first UI API timeout after published SHADi Helm rollout | closed | P3 | — | — |
 | `our` | RISK: missing repository quality-gate CI | closed | P3 | — | — |
 | `qj3` | docs/README.md says architecture.md describes 'the three bands'; architecture.md says 'Two bands' | closed | P3 | jdiaconu | — |
+| `w6v8` | Minikube sample application does not implement the documented tools echo endpoint | closed | P3 | Rafael Silva (rafaelsi) | — |

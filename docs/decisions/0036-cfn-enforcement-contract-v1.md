@@ -1,5 +1,9 @@
 # 0036 — CFN enforcement contract evolution
 
+> Update 2026-10-28: Rafael withdrew the proposed Enforcement `GetInfo` RPC as
+> unnecessary (`4t7` closed). References below retain the historical proposal;
+> it is no longer a pending CF agreement. See the [current contract](../specs/enforcement-contract.md).
+
 **Status:** Accepted — 2026-09-18; amended at Rafael's request on 2026-10-02.
 **Amends:** [0011](0011-enforcement-submit-is-reference-only-blocking-and-proto-first.md),
 [0013](0013-allow-block-first-modify-and-inject-deferred.md) and

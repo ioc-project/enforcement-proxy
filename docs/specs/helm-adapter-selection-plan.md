@@ -1,6 +1,9 @@
 # Helm adapter selection implementation plan
 
-> Use superpowers:executing-plans for inline execution, as requested by Rafael.
+Historical implementation plan (2026-10-09). The sequence and execution evidence below are retained
+as history; `9ux` is closed and PR #333 was merged. Current requirements and qualification gaps
+live in the [spec](helm-adapter-selection.md) and Beads. The original pending PR/cluster notes
+below describe that execution date, not today's main status.
 
 **Goal:** Install either Envoy or the SHADi verifier with shared audit/UI resources and external CF/OXP.
 **Architecture:** Mutually exclusive templates in the existing chart. Preserve Envoy defaults and resource identities; reference existing TLS Secrets.

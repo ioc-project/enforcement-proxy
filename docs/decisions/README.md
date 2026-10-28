@@ -11,8 +11,8 @@ Regenerate this index with `python3 scripts/docs/generate_docs.py`.
 
 Read 0012/0015 for ownership, 0021/0030 for components/language, 0029 for best-effort journal
 delivery, 0031 for metadata and 0034 for demo claims. 0033 remains proposed. Accepted 0035 amends
-0016/0023 to a two-flavor December commitment; 0024 still defers tracing. 0039 owns the MLS
-trust boundary and 0040 the KPI venue. Read the charter for current KPI/coverage scope. 0027/0028
+0016/0023 to a two-flavor December commitment; 0024 still defers tracing. 0041 replaces the relay
+with SHADi sender hosts; 0039 records the historical relay MLS boundary and 0040 fixes the KPI venue. Read the charter for current KPI/coverage scope. 0027/0028
 are historical.
 
 ## Index

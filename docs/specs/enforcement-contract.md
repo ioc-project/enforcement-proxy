@@ -3,7 +3,7 @@
 Current wire authority: CF-owned `api/proto/enforcement/v1/enforcement.proto` in
 `github.com/cisco-eti/ioc-scale-cfn-svc`, consumed at
 `v0.0.0-20261002175228-d7525b9bf322` by [backend/go.mod](../../backend/go.mod).
-Use CF-generated types. The activity span is published; response enrichment and `GetInfo` below remain proposals.
+Use CF-generated types. The activity span is published; response enrichment below remains a proposal.
 
 ## The three tiers
 
@@ -79,19 +79,6 @@ enum DenialReason {
   DENIAL_REASON_MISSING_CONTEXT = 2;
   DENIAL_REASON_POLICY_VIOLATION = 3;
 }
-enum InteractionClass {
-  INTERACTION_CLASS_UNSPECIFIED = 0;
-  INTERACTION_CLASS_MCP_TOOL_CALL = 1;
-  INTERACTION_CLASS_A2A_DELEGATION = 2;
-  INTERACTION_CLASS_AGENT_RESPONSE = 3;
-}
-message GetInfoRequest {}
-message GetInfoResponse {
-  uint32 contract_version = 1;
-  repeated GetDispositionResponse.Action supported_actions = 2;
-  repeated InteractionClass supported_action_classes = 3;
-}
-// Proposed separate RPC: GetInfo(GetInfoRequest) returns (GetInfoResponse).
 ```
 
 The enclosing request retains `extra = 1` and `payload = 2`. No content, digest,
@@ -103,11 +90,10 @@ or CF aggregation component. Diagnostic text must not expose content or credenti
 CF preserves the submitted activity reference through CE invocation and correlates the result
 to the original RPC; a mismatch is a contract error.
 
-`GetInfo` describes endpoint guarantees, not private CE topology or a mechanical union/intersection
-of CE capabilities. Its three fields do not prove span support or evidence readiness.
-Required routes need a verified compatible release or separately CF-agreed discovery mechanism;
-old/rolling-incompatible endpoints must not silently ignore the span. The September discovery
-fields 4–6 are withdrawn. GetInfo is not a prerequisite for extracting OTel IDs.
+On 2026-10-28 Rafael withdrew the proposed Enforcement `GetInfo` RPC as unnecessary
+(`4t7` closed). No capability RPC is requested. Required routes still need a verified
+compatible CF release; old or rolling-incompatible endpoints must not silently ignore
+the activity span. Release qualification remains tracked under `hck.1`.
 
 ### Activity identity and evidence
 
@@ -217,7 +203,10 @@ A service failure must not be presented as a CE MISSING_CONTEXT verdict.
 Reuse the deployment collector and OXP REST API; pin compatible SDK, collector/API schema,
 database configuration and image versions. A `latest` tag is not source equivalence.
 Deploy a CFN version that requires and preserves the published span extension before updating clients.
-Before closing `2my.3` and `2my.4`, demonstrate:
+On 2026-10-28 Rafael confirmed that pre-decision evidence and exact call/session binding
+are proven, closing `2my.4` and `3aam`; `2my.3` was already closed. This records owner-confirmed
+qualification, not a new runtime run performed during documentation maintenance. Preserve the
+following acceptance criteria for subsequent releases:
 
 - Concurrent activities and equal span IDs across different traces resolve without mixing evidence.
 - The protocol activity pair survives every adapter and CF/CE hop.
@@ -235,7 +224,7 @@ Content-bearing requests, item/digest echoes, content-limit discovery and its re
 
 The enum labels already exist. Initial builds reject these actions explicitly; adding their future
 semantics requires a separate decision and compatibility review (`-2my.8`). Allocation of future
-fields and a capability RPC are not prerequisites to coding allow/block against the published API.
+fields is not a prerequisite to coding allow/block against the published API.
 
 ### The extra envelope
 
@@ -304,18 +293,20 @@ connection and prevents reopening. Cancellation and deadline expiry retain their
 status codes; other connection failures are `Unavailable`. Metadata validation still precedes
 connection acquisition and cannot be bypassed through failure posture.
 
-This timeout bounds the client operation; it is a development setting, not a production SLO or
-an agreement about CF/CE latency.
+The timeout is configured through `CF_ENFORCEMENT_TIMEOUT`. On 2026-10-28 Rafael confirmed
+that the setting and NOA latency measurements resolve `2my.6`. This records owner-accepted
+completion; it does not introduce a numeric production percentile/SLO or a new test run.
 
 ## Still open after 0011 — read as a gap list against the published v1
 
+On 2026-10-28 Rafael confirmed that workspace no longer applies; `2ex` is closed and no
+`workspace_id` extension is requested. `mas_id` remains in the published contract. Pre-decision
+evidence and exact call/session binding (`2my.4`, `3aam`) are also closed as confirmed above.
+
 | Topic | Owner/dependency | Effect |
 |---|---|---|
-| Exact activity correlation | Application/Observe, proxy, CF, OXP and CASA; ADR 0036 | Reference-only payload does not establish evidence readiness |
-| Workspace/MAS identity semantics | Portfolio and CF; `-2ex` | Requires agreement before multi-tenant claims |
-| Decision deadline | CF aggregate latency; `-2my.6`, `-bpj` | Current 2s is a development default, not an SLO |
 | Reasons and deciding-CE identity | CF response extension | Audit retains optional fields but cannot invent values |
-| Capabilities / activity-reference support | CF; `-4t7`, `-2my.5`, `-2my.8` | Required-route rollout must verify provider support; generic capability discovery alone is insufficient |
+| Release compatibility / activity-reference support | CF; `-hck.1` | Required-route rollout must verify provider support against the published contract |
 
 ## Where it lives
 
@@ -324,3 +315,17 @@ an agreement about CF/CE latency.
 [mediation core](../../backend/internal/core/mediation/service.go).
 [Enforcement rules](enforcement-rules.md) own apply semantics; [request log](request-log.md) owns
 local evidence; [tracing contract](tracing-contract.md) is deferred architecture.
+
+
+## Related CFN audit persistence agreement
+
+Published `GetDisposition` returns a decision; it is not audit ingestion or a persistence receipt.
+The separate CFN audit-record persistence contract remains open in Beads `hck.2`, with concrete
+client and real stored-record qualification in `hck.3`. [ADR 0043](../decisions/0043-audit-persistence-destinations-and-backend-settings.md)
+and the [persistence specification](audit-persistence-settings.md#cfn-grpc--implementation-note)
+define the current settings and pending seam. Rafael selected the existing AuditRecord proto on 2026-10-28. The
+[delivery definition](audit-persistence-settings.md#cfn-audit-delivery-contract--defined-2026-10-28)
+specifies committed acknowledgements, record-ID deduplication, the existing bounded journal queue,
+retries, destination modes and CFN storage ownership. Initial application authentication is absent.
+CF-owned service publication/adoption and implementation remain pending; no speculative CF proto is added.
+This work is distinct from the deferred `ioc.cf.tracing.v1` contract.

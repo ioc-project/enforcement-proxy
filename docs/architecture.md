@@ -21,8 +21,8 @@ flowchart LR
     M -->|allow or explicit denial| T
     T -->|only if allowed| U[Intended peer]
     M -.->|final evidence, asynchronous| J[ioc-mediation-core journal RPC]
-    J --> P[PostgreSQL]
-    P --> B[HTTP audit queries]
+    J --> P[Internal mode: debug PostgreSQL]
+    P --> B[Local debug audit queries]
 ```
 
 This is the enforcement/evidence flow. Optional Envoy boundary routes publish completed
@@ -40,15 +40,18 @@ Existing audit/flow/metrics reads show internal history only.
 The frontend Settings page reads and updates the active mode through a sheet form. Its Vite/Nginx
 API proxy keeps browser requests on the UI origin; no additional backend CORS is required.
 
-## Two outbound contracts
+## Fabric contracts
+
+<a id="two-outbound-contracts"></a>
 
 | Contract | Current state | Ownership |
 |---|---|---|
 | `ioc.cf.enforcement.v1` | Published and consumed from CF's pinned Go module; blocking `GetDisposition`, reference-only | CF owns schema; proxy owns client |
 | `ioc.cf.tracing.v1` | Target; draft on a separate branch, deferred with no date; no emitter on main | CF/proxy agreement required |
+| CFN audit persistence | Pending contract (`hck.2`) and delivery client (`hck.3`); no published ingestion RPC consumed on main | CF owns ingestion/storage; proxy owns delivery |
 
 The proxy has no Cognition Store or trajectory read path, CE registry or direct CE connection.
-The internal `ioc.proxy.v1` audit RPC is proxy-owned and is not a third fabric contract.
+The internal `ioc.proxy.v1` audit RPC is proxy-owned; it is not the pending CFN ingestion contract.
 Trace identity and Envoy `traceparent` propagation exist without full trace export.
 
 ## The disposition loop
@@ -63,9 +66,22 @@ Trace identity and Envoy `traceparent` propagation exist without full trace expo
    host application/reply observation. Both enqueue evidence asynchronously; journal delivery does not gate
    enforcement and may be lost. See [request log](specs/request-log.md).
 
-Whole-message framing does not make SLIM free: receive/decrypt, allocation, serialization, queueing,
-CF evaluation and transport all contribute to latency. The current 2s CF timeout is a configurable
-development default, not an agreed p95/p99 objective.
+The synchronous decision wait is `GetDisposition`: CFN waits for the CE and its OXP context work
+before the proxy can apply the disposition. Report this RPC duration separately from local proxy
+processing and end-to-end application duration. On 2026-10-28 Rafael confirmed that the proxy adds
+no latency and accepted the proxy-local latency concern as resolved. This is owner confirmation,
+not a new isolated measurement; existing NOA authorization timings include the decision wait.
+Audit delivery is asynchronous and does not gate the decision. The current 2s CF timeout is a
+configurable development default, not an agreed p95/p99 objective.
+
+### Cognitive detection belongs to CF/CE
+
+Semantic misalignment, drift, deadlock and degraded coordination are CF/CE policy concerns.
+Under ADRs 0012 and 0015, the proxy does not detect these locally, select a CE or turn content
+inspection into a policy decision. It sends activity references, applies the returned allow/block
+and records the outcome. Static failure posture handles unavailable decisions without evaluating
+item semantics. This resolves the ownership discussion `7zk`; selecting and qualifying production
+CE scenarios remains `pon`/`58t.3`. No new cognitive detector is implied.
 
 ## How the proxy gets in path
 
@@ -78,6 +94,9 @@ development default, not an agreed p95/p99 objective.
 
 Only traffic that traverses a supported adapter is mediated. TLS/CONNECT interception is out of
 scope. Configured HTTP mediation is not automatic L9 classification or coverage of opaque HTTPS.
+Cross-organization guarantees require qualified identities, credential custody and traffic steering
+for the actual deployment (`4fo`, `t5u`, `8gt`). Historical relay/channel admission assumptions
+do not establish those guarantees for current SHADi sender hosts or HTTP adapters.
 
 ## Components: one core, two implemented adapters
 
@@ -117,7 +136,9 @@ ingress activity before interception. That publisher and the CE profile that ret
 references only (including the registered `ioc.observe.session_id` key, ADR 0042). The single Demo CE
 resolves content-rule evidence from realtime events, its Observe inbox and eligible OXP session/span
 context. Evidence kinds are selected per rule in the JSON configuration. The session ID is
-sender-asserted and unconfirmed.
+sender-asserted at the proxy boundary; the proxy does not validate it through OXP reads.
+Rafael confirmed pre-decision evidence and exact call/session binding as proven on 2026-10-28
+(`2my.4`, `3aam` closed); this is owner-confirmed qualification, not a new run in this review.
 AgentBridge backend-owned black-box publication and full activity trace export remain unimplemented;
 these demos do not compare both trace-production paths or prove that arbitrary third-party agents
 can be mediated without changes. State the actual configuration change and supported traffic instead.
@@ -143,8 +164,8 @@ The isolated Docker kernel run is recorded in
 `integration-results/mcp-ingress-guard-20261027/evidence.json`: direct wildcard-backend
 access failed after attachment, loopback and receiver access remained available, an
 unprivileged detach failed, and application restart retained the guard. This is not
-live NOA/CF qualification. New guard packaging and the Istio trace bridge require
-separate deployment evidence; earlier demo results do not qualify these changes.
+live NOA/CF qualification. The later guard/trace-bridge and 2026-10-28 review-fix runs are separately recorded in
+the [NOA validation guide](../demos/mini-kube/noa/docs/validation.md); earlier runs do not qualify later changes.
 The guard does not inspect MCP content or apply CF dispositions. Node administrators,
 compromise of the trusted receiver and unrelated egress remain outside this boundary.
 
@@ -168,7 +189,7 @@ same registered CF extra as Envoy. Demo-owned OXP publication precedes
 authorization; reusable enforcement does not publish content or query OXP.
 
 NOA retains narrower, explicit demo boundaries. LLM operations remain ungoverned.
-Native MCP relay enforcement is retired; this branch adds an experimental
+Native MCP relay enforcement is retired; main includes an experimental
 `tools/call` sender verifier through the same Go endpoint and CF client. It pins
 the unmerged public MCP transport extension at `39f0b849fa71b7beb124f762a75414010f180087`.
 There is no MCP receiver gate or universal non-bypassability/production MLS claim.
@@ -246,9 +267,16 @@ Unscheduled cooperative target. It is not a current quickstart and supplies no b
 | AgentBridge | SHADi sender hosts; experimental native MCP sender | Sender-only A2A authorization and tools-only MCP authorization with linked replies; real CF/OXP demo evidence | Production identity/security review; no external receiver gate, universal isolation or LLM coverage |
 | Supervisor | No | Accepted design | Redirect, block form, privilege/threat model |
 | Cilium / SDK | No | Deferred targets | Design and implementation |
-| eBPF | Scoped NOA MCP ingress guard; no mediation adapter | Packet isolation with isolated kernel evidence | Live demo requalification; no content decisions or tracing subsystem |
+| eBPF | Scoped NOA MCP ingress guard; no mediation adapter | Packet isolation with bounded kernel/demo evidence | Deployment-specific qualification; no content decisions or tracing subsystem |
 
 ## Evidence
+
+**Production boundary:** audit records are sent to CFN; the proxy has no production UI or
+internal database. The Explorer, PostgreSQL and internal audit-history APIs are local debug
+facilities. Current main implements the mode selector/internal writer and a pending CFN client,
+not remote record persistence. `hck.2` tracks the CF-owned ingestion agreement, `hck.3` real delivery
+and storage qualification, and `vpf.2` the production package without local DB/UI. The mediation-core
+can remain a journal/forwarding boundary without owning production storage.
 
 The final record describes the observed item, submitted references, returned disposition, applied
 outcome and upstream state. Capture can redact or omit bytes. CF currently provides neither a
@@ -270,9 +298,10 @@ implement the other tiers. [Contract details](specs/enforcement-contract.md#the-
 ## Alignment to the BHAG architecture
 
 The project belongs to Cognition Fabric for Scaling within IoC. CF owns trajectories, store and
-CE orchestration. OXP is a peer without a direct proxy API dependency. Historical references to
-`specs/architecture.pptx` are not a current source: that artifact is absent from this checkout.
-The written ADRs and specifications are the available local record.
+CE orchestration. OXP is a peer without a direct proxy API dependency. This document is the
+current architecture reference, supported by the written ADRs and specifications. On 2026-10-28,
+Rafael selected it to replace the unavailable slide deck as the project's current reference.
+Historical slide-deck attributions in ADRs remain historical provenance, not current dependencies.
 
 ## Progress against architecture
 
@@ -322,8 +351,10 @@ remain historical. Factual corrections are dated; substantive reversals get a ne
 
 ## Technical risks and blockers
 
-The content/identity path to CF, production MLS guarantees, identity qualification, latency budget and
-transport-specific coverage need resolution or evidence. Audit delivery follows the accepted
+Production CF/CE release compatibility, MLS/identity guarantees, transport-specific coverage and
+CFN audit delivery still need qualification. Pre-decision evidence, call/session binding and the
+proxy-local latency concern were accepted by Rafael; Area KPI targets remain separate (`j5d`).
+Audit delivery follows the accepted
 bounded best-effort operational profile in ADR 0029; deployments that require crash-durable evidence
 need a separate durable-outbox decision. These do not prevent coding against the published CF
 contract with explicitly limited integration fixtures.
@@ -335,8 +366,7 @@ credential custody and bypass guarantees still require deployment evidence.
 **Accepted scope amendment (ADR 0041):** AgentBridge point-to-point A2A sender authorization,
 plus Envoy/Kubernetes through explicit manifests; allow/block and audit evidence. Native MCP
 relay enforcement is no longer part of the replacement. No full trace export is added.
-ADR 0030 also requires Envoy traceparent composition. Supervisor remains deferred without a date. Scoped automated injection is implemented on this
-branch, with bounded [NOA Minikube evidence](../demos/mini-kube/noa/docs/validation.md);
+ADR 0030 also requires Envoy traceparent composition. Supervisor remains deferred without a date. Scoped automated injection is implemented on main after PR #347 merged on 2026-10-28, with bounded [NOA Minikube evidence](../demos/mini-kube/noa/docs/validation.md);
 production qualification remains pending. October's integration demo remains a distinct milestone.
 
 ## Repository map

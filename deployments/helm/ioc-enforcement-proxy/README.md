@@ -1,5 +1,11 @@
 # Explicit Kubernetes deployment: Envoy or SHADi
 
+**Production boundary and current gap:** production audit records go to CFN, with no proxy-owned
+UI or database. The Explorer/internal PostgreSQL options serve local debugging. Current defaults
+use `AUDIT_PERSISTENCE_MODE_INTERNAL`, `postgres.enabled=true` and `frontend.enabled=false`;
+CFN delivery is not implemented. No-DB rendering is supported but does not prove remote audit
+persistence. `hck.2`/`hck.3` and `vpf.2` track the CFN contract/client and qualified production profile.
+
 This chart selects `adapter: envoy` (default) or `adapter: shadi`. Envoy retains the explicit
 deployment selected by ADR 0035; SHADi deploys the Go sender authorization service defined in
 [ADR 0041](../../../docs/decisions/0041-shadi-sender-verifier-replaces-slim-relay.md). It follows the sibling

@@ -17,6 +17,7 @@ Implemented Go data plane, CF client and mediation-core-owned audit service.
 - `internal/activity`: OTel SDK proposed-activity producer and bounded OTLP/HTTP export.
 - `internal/operator`, `cmd/ioc-operator`: CASA workload adoption, protected profile
   validation, Istio composition and live proxy/journal qualification.
+- `internal/settings`: boot/runtime audit-destination selection and lazy internal storage initialization.
 
 The unused earlier `core/enforcement` wrapper was removed. `core/mediation` owns the runtime
 decision lifecycle; `pkg/cfenforcement` owns the CF wire client and metadata registry.
@@ -30,6 +31,7 @@ internal/
   activity/              boundary proposed spans and OTLP export
   operator/              scoped CASA-to-Istio adoption and qualification
   runtimeconfig/         shared runtime settings
+  settings/              audit-destination mode and storage lifecycle
   auditjournal/          asynchronous journal delivery
   auditcodec/            protobuf conversion and validation
   auditmtls/             journal client/server identity
@@ -47,7 +49,11 @@ Public import paths under `pkg/` are preserved; generated code under `api/server
 
 ## Runtime and targets
 
-The Envoy filter owns the CF client and journal connection. The mediation-core owns the database.
+Envoy and the SHADi verifier own CF enforcement clients and journal connections. The mediation-core
+selects the audit destination and owns PostgreSQL only for internal modes. The database, BFF and
+Explorer are local debugging facilities; production targets CFN audit persistence with no proxy UI
+or database. CFN ingestion and its real delivery client remain pending; selecting `CFN` currently
+stores no records. See [audit persistence](../docs/specs/audit-persistence-settings.md).
 Journal mTLS is default; local plaintext requires explicit paired flags. The bounded volatile
 queue can drop any record, including a block record. Boundary routes freeze complete selected HTTP
 input, publish a completed SDK span to the Collector, then submit that activity pair to CF.
@@ -60,7 +66,7 @@ adoption, with bounded local and [NOA demo qualification](../demos/mini-kube/noa
 Production qualification remains pending. Supervisor remains a target.
 Go owns shared enforcement and Envoy; Rust owns the SHADi host/verifier and the
 traceparent extension under `wasm/` (ADR 0039 amends ADR 0030 for AgentBridge).
-The proxy ships no eBPF loader. See [architecture](../docs/architecture.md).
+NOA demos include a scoped namespace eBPF MCP ingress guard; there is no host tracing loader or propagator. See [architecture](../docs/architecture.md).
 
 ## Build and run
 

@@ -2,13 +2,18 @@
 
 **Deferred, no date.** The target is `ioc.cf.tracing.v1`, with CF as ingestion peer
 ([ADR 0009](../decisions/0009-traces-are-ingested-through-the-cf-tracing-contract.md)).
-A draft proto and generated stubs live on `feat/cf-tracing-contract`; main has no emitter.
-The draft is not a demonstrated runtime integration.
+The historical draft proto and generated stubs are recorded in
+[PR #294](https://github.com/cisco-eti/ioc-scaling-enforcement-proxy/pull/294),
+`feat/cf-tracing-contract` at `d1420e4b97fbabbe2c7ee24e3c1488cd6bfde818`.
+GitHub verification on 2026-10-28 found the PR **closed without merge**. Main has no emitter.
+The workstream remains deferred, not cancelled; resuming it requires reviewing the draft against
+current main and agreeing adoption with CF. The draft is not a demonstrated runtime integration.
 
 ## Two contracts, one counterparty
 
 Enforcement is a blocking decision request; Tracing is target event emission.
-The proxy-owned audit append RPC is separate from both. Header propagation does not supply
+The proxy-owned audit append RPC and pending [CFN audit persistence agreement](audit-persistence-settings.md)
+are separate from both. Header propagation does not supply
 decision evidence, and the proxy does not read OXP, trajectories or the Cognition Store.
 
 ## The exchange
@@ -57,16 +62,19 @@ and does not add a proxy OXP read client. Collector acknowledgement alone does n
 prove that CF/CE can retrieve semantically sufficient evidence. See the
 [activity contract](enforcement-contract.md#activity-span-reference-target).
 
-The historical local AgentBridge demo used a
-custom completed proposed span and current OXP REST reads. It did not qualify trace-pair
-validation, held-request integrity, complete semantic evidence or production latency.
+The historical AgentBridge demo used a custom completed proposed span and OXP REST reads;
+that publisher was removed on 2026-10-14. Current demo evidence comes from application/Observe
+instrumentation. Rafael confirmed pre-decision evidence and exact call/session binding on
+2026-10-28 (`2my.4`, `3aam` closed). That qualification does not deliver the deferred CF tracing
+contract or establish production CE coverage.
 
 ## Not yet specified
 
 Adopted CF tracing version, runtime support, OTel mapping, delivery/loss/backpressure,
 ordering and parity with the [audit record](request-log.md#future-traceitem-parity).
 Successful header propagation or audit append establishes none of these.
-The merge-or-hold communication to CF remains open (`-rn7`).
+The handoff-or-hold communication to CF remains open (`-rn7`); a closed draft PR does not
+establish that CF was notified or that the tracing workstream was cancelled.
 
 ## Where it lives
 

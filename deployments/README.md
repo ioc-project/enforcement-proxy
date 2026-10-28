@@ -8,6 +8,12 @@ Deployment packaging for the enforcement proxy runtime and optional Istio worklo
 
 ## Published releases and local environments
 
+The Explorer UI and internal PostgreSQL are local proxy-debug facilities. The production boundary
+is CFN audit persistence with no proxy-owned database or UI. Current chart defaults still select
+internal storage/PostgreSQL (UI is off by default), and the CFN client is only a placeholder.
+Do not treat those defaults or no-DB rendering as a qualified production deployment. The missing
+CFN contract/client and production-profile qualification are tracked by `hck.2`, `hck.3`, `vpf.2`.
+
 The deployment paths have separate image defaults:
 
 | Path | Image defaults and purpose |

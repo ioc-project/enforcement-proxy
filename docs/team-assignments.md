@@ -10,7 +10,7 @@ Project responsibility is distinct from functional reporting. Live issue assigne
 | Person | Role | Project responsibilities |
 |---|---|---|
 | Jean Diaconu (`jdiaconu`) | Lead | Global architecture, charter, shared Go core, Envoy adapter, Cilium flavor, L9 semantic enforcement and L9 relationship, CF alignment, AgentBridge architecture/MLS security review and AGNTCY escalation |
-| Corentin Passeron (`copasseron`) | Engineering | AgentBridge implementation and qualification, AGNTCY SLIM/SHADI core-team technical relationship; explicit Kubernetes manifests and packaging; deferred supervisor and operator/injection targets |
+| Corentin Passeron (`copasseron`) | Engineering | AgentBridge implementation and qualification, AGNTCY SLIM/SHADI core-team technical relationship; explicit Kubernetes manifests and packaging; deferred supervisor; operator/injection qualification outside December |
 | Rafael Silva (`rafaelsi`) | Engineering | API specifications with Jean, audit/evidence, UI, tracing and SDK targets |
 
 ## Leadership & Decision Responsibility
@@ -21,10 +21,11 @@ AgentBridge implementation and deployment/injection design. Jean retains
 the MLS/security decision (`02j.4`), overall demo scope and M8; Corentin owns `02j.9` and `58t.2`. Area leads confirm KPI and delivery changes.
 An accepted ADR does not close implementation or external-validation tasks by itself.
 
-**Ownership update — 2026-09-17:** Corentin owns relay delivery now and the later group/hosted
+**Current ownership — 2026-10-28 reconciliation of the 2026-09-17 assignment:** Corentin owns AgentBridge sender-host delivery under ADR 0041 and the later group/hosted
 modes and optional containment (`02j.2`, `02j.7`, `02j.8`) under their existing scope and dates.
-These are modes of the AgentBridge flavor, not additional flavors. His supervisor and operator assignments remain deferred under ADR 0035; explicit manifests
-and packaging are the current deployment work. Cilium (`edg`, `edg.1`, `gxf`) and L9 semantic enforcement
+These are modes of the AgentBridge flavor, not additional flavors. Supervisor remains deferred. Scoped operator implementation landed in PR #347 on 2026-10-28;
+remaining identity and secure-journal qualification follows ADR 0037 outside the December gate.
+Explicit manifests and production packaging retain their separate release qualification. Cilium (`edg`, `edg.1`, `gxf`) and L9 semantic enforcement
 (`fm0`, `ses`), including the L9 relationship, now belong to Jean (`jdiaconu`). Beads `assignee` is authoritative for individual work;
 closed decisions retain historical assignees. Capacity conflicts go to Jean for explicit sequencing.
 
@@ -52,7 +53,7 @@ No named advisors are recorded in this repository.
 
 | Relationship | Owner | Recorded state |
 |---|---|---|
-| CF contract and runtime | Jean/Rafael | Published API consumed; content/item/deadline agreement still open |
+| CF contract and runtime | Jean/Rafael | Published API consumed; evidence and configurable timeout/NOA measurements confirmed complete; audit persistence and proposed response enrichment remain open |
 | AGNTCY SLIM/SHADI | Corentin; Jean as architecture sponsor | Engagement/validation tracked by `-8gt`; do not infer external confirmation from local investigation |
 | Design partner / demo venue | Jean | ADR 0040: MAS-Lab venue and NOA owners as internal design partner, both reported 2026-10-08; named counterparts not yet recorded |
 

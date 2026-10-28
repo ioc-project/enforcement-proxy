@@ -1,5 +1,10 @@
 # Enforcement Proxy Explorer
 
+This Explorer is a **local proxy-debug tool**, backed by internal debug audit storage. It is not
+part of the production proxy deployment. Production audit records go to CFN; the proxy owns no
+production UI or database. CFN record delivery remains pending (`hck.2`, `hck.3`), independently
+of the implemented local Settings page.
+
 React 19/TypeScript explorer based on the sibling `ioc-proxy/frontend` template. It uses Vite,
 Tailwind CSS v4, shadcn/Radix components, TanStack Query and DataTable, Axios, Recharts, React
 Router, Yarn 4 and Playwright. The API clients in `src/api/generated/proxy` come from the proxy's

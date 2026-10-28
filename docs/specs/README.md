@@ -16,10 +16,15 @@
 | [MCP mediation](mcp-mediation.md)               | Experimental tools-only sender, Envoy HTTP coverage and retired relay history                                  |
 | [Tracing contract](tracing-contract.md)         | Deferred CF tracing RPC and its distinction from application/boundary OTLP publication |
 
-## The two contracts
+## Fabric contracts
 
-Enforcement is published by CF and consumed on main. Tracing is a deferred target with a draft on a
-separate branch. Current traceparent propagation is not CF export.
+<a id="the-two-contracts"></a>
+
+Enforcement is published by CF and consumed on main. Tracing is a deferred target whose historical draft PR #294 was closed without merge;
+see the [tracing contract](tracing-contract.md) for its adoption status. Current traceparent propagation is not CF export. CFN audit-record ingestion
+is a separate pending agreement (`hck.2`), followed by client/storage qualification (`hck.3`).
+The internal `ioc.proxy.v1` audit API and implemented destination selector do not establish
+remote persistence. See [audit persistence and settings](audit-persistence-settings.md).
 
 ## Naming convention for contract namespaces
 

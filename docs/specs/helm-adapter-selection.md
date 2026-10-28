@@ -11,7 +11,9 @@ Tracked by Beads `ioc-scaling-enforcement-proxy-9ux`.
 Expose the same `shadi|envoy` adapter choice as the Docker demos in the existing
 `ioc-enforcement-proxy` Helm chart. CF and OXP are external and never installed,
 configured or given credentials by this chart. Mediation-core, PostgreSQL and the
-optional Explorer UI remain shared across adapters.
+optional Explorer UI remain shared across adapters in local debug profiles. Production targets
+CFN-only audit with no proxy UI/database; the ingestion contract/client (`hck.2`, `hck.3`) and
+production profile (`vpf.2`) remain open. Current chart defaults still select internal persistence.
 
 The same chart also contains the [optional Istio adoption operator](../../deployments/helm/ioc-enforcement-proxy/operator.md).
 `operator.enabled=false` is the default; enabling it adds operator resources under
@@ -77,7 +79,8 @@ with SHADi fails explicitly rather than silently ignoring the application.
 
 With `runtime.enabled=true`, both adapters install the existing mediation-core,
 PostgreSQL Deployment/Service/PVC when `postgres.enabled=true`,
-and optional UI Deployment/Service. Preserve their resource names and selectors
+and optional UI Deployment/Service. `postgres.enabled=false` is supported for `NONE`/`CFN`;
+it does not implement CFN delivery. Preserve their resource names and selectors
 so changing adapter does not replace the database identity or storage claim.
 
 Envoy installs its current proxy Deployment/Service and ConfigMap, with Go/Wasm

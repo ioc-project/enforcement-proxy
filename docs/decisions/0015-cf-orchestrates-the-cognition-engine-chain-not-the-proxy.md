@@ -1,5 +1,9 @@
 # 0015 — CF orchestrates the Cognition Engine chain, not the proxy
 
+> Update 2026-10-28: Rafael withdrew the proposed Enforcement `GetInfo` RPC as
+> unnecessary (`4t7` closed). References below retain the historical proposal;
+> it is no longer a pending CF agreement. See the [current contract](../specs/enforcement-contract.md).
+
 **Status:** Accepted — 2026-08-13. **Supersedes**
 [0004](0004-cognition-engine-is-an-out-of-process-grpc-service.md) on chain orchestration and on the CE
 fail-mode; 0004's process-boundary and polyglot rationale stands.

@@ -5,6 +5,13 @@ The Enforcement node of the IoC Cognition Fabric: hold an in-scope interaction, 
 
 ## Current implementation
 
+The Explorer UI, internal PostgreSQL and local audit persistence are **proxy debugging tools**.
+Production audit records belong in CFN; the production proxy has no database or UI of its own.
+The current main branch implements destination settings and internal debug storage, but CFN
+record delivery is still a logging-only placeholder. Production CFN persistence and the matching
+no-UI/no-database release profile remain open (`hck.2`, `hck.3`, `vpf.2`); published images or
+selecting `CFN` mode do not establish remote storage.
+
 - Go mediation core and Envoy Go HTTP filter for explicitly configured inbound/outbound routes.
 - Published reference-only CF `GetDisposition` client; allow/block; fail-closed by default;
   explicit unsupported-action failure.
@@ -40,7 +47,8 @@ visibility or non-bypassability.
 
 ## Technical direction
 
-One Go core, transport adapters, CF-owned decisions, mediation-core-owned evidence. AgentBridge is the
+One Go core, transport adapters and CF-owned decisions. CFN owns production audit persistence;
+the mediation-core currently owns internal debug evidence and the future forwarding seam. AgentBridge is the
 lead flavor; Kubernetes/Envoy remains the primary production target. Modify/inject and full tracing
 are deferred. Accepted ADR 0035 limits December 15, 2026 to AgentBridge and Kubernetes/Envoy
 through explicit manifests. Scoped Istio adoption is additionally implemented through

@@ -7,7 +7,17 @@ mandatory internal destination and [0024](0024-tracing-leaves-december-the-audit
 assumption that local audit storage is always enabled. The single schema owner and
 asynchronous, bounded, best-effort journal remain unchanged.
 **Related:** [request log](../specs/request-log.md).
-**Tracking:** `7aal` covers this design; `hfta` tracks backend implementation.
+**Tracking:** `7aal` covers this design; `hfta` tracks the scoped settings/backend implementation.
+**Tracking clarification — 2026-10-28:** `hck.2` owns the remaining CFN audit-persistence
+contract agreement and `hck.3` its concrete delivery/qualification. Closed settings tasks
+do not establish CFN storage.
+
+> **Deployment-scope clarification — 2026-10-28, Rafael:** the Explorer UI and internal
+> database/persistence are local proxy-debug facilities. Production audit records go to CFN;
+> the production proxy includes no UI or database. Current settings/internal storage are
+> implemented, while CFN ingestion/client and a qualified production profile remain pending
+> (`hck.2`, `hck.3`, `vpf.2`). The four-mode implementation below is retained; its default
+> internal mode is not the target production deployment.
 
 ## Context
 

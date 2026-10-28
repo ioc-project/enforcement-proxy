@@ -1,5 +1,10 @@
 # 0034 — Demo profiles and permitted claims
 
+> Current scenario clarification — 2026-10-28: Rafael accepted NOA as the reference
+> scenario and closed `58t.1`. The SRE-scenario references below describe the earlier plan.
+> MAS-Lab remains the validation venue; its run and protocol KPI reporting remain pending
+> in `58t.8`/`58t.9`. See the [current charter](../charter.md).
+
 **Status:** Accepted — 2026-09-17, as part of the user-authorized documentation reconciliation.
 **Amends:** [0032](0032-the-reference-demo-is-a-purpose-built-slim-mas.md) on CE requirements,
 demonstration profiles and evidence. The two-agent SRE scenario and coverage boundary remain.

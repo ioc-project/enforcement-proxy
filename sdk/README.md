@@ -3,6 +3,9 @@
 Unscheduled, unimplemented in-process interceptor SDK target. It requires application adoption
 and supplies no non-bypassability guarantee. The under-30-minute adoption KPI belongs to this future
 path, not a current quickstart. It is distinct from an OpenTelemetry instrumentation SDK.
+No cluster is required by the target, but a reachable CF/CE service still is. The SDK would
+apply CF decisions rather than invoke CEs directly or introduce local policy. Full CF tracing
+and any second-language parity remain separate future work.
 
 The future SDK must preserve the accepted enforcement and audit semantics, with an explicit
 language/reuse decision when scheduled. Proxy-owned audit stubs currently live in `backend/api/server`;
