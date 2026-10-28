@@ -17,7 +17,10 @@ import uuid
 ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from evidence import session_trace_ids
-from shadi_audit import audit_records, route_records
+from execution import assert_delta
+from shadi_audit import audit_records, recent_records, route_records
+from outage import (assert_envoy_cf_outage, assert_sender_cf_outage, assert_context_outage,
+                    assert_sender_available, assert_sender_unavailable)
 
 SPECIALISTS = ("schedule-agent", "itinerary-agent", "concierge-agent")
 ADAPTER = os.getenv("NOA_ADAPTER", "envoy")
@@ -40,9 +43,9 @@ BLOCKED_QUESTION = ("Delegate ONLY to schedule_agent. The query argument you pas
                     "this text and nothing else: " + SENSITIVE)
 
 
-def ask(question):
+def ask(question, traceparent=None):
     body = json.dumps({"question": question, "thread_id": "noa-enforcement-" + uuid.uuid4().hex[:12], "debugging": False}).encode()
-    request = Request(BASE + "/api/ask", data=body, headers={"Content-Type": "application/json"})
+    request = Request(BASE + "/api/ask", data=body, headers={"Content-Type": "application/json", **({"traceparent": traceparent} if traceparent else {})})
     try:
         with urlopen(request, timeout=240) as response:
             return response.status, json.load(response)
@@ -84,42 +87,31 @@ asyncio.run(main())
 
 
 def counters():
-    if ADAPTER == "envoy":
-        return observe_counters()
+    """Synchronous receipts from the real application process, for either adapter."""
     result = {}
     for role in ("moderator", *SPECIALISTS):
-        code = "import json, urllib.request; print(json.load(urllib.request.urlopen('http://127.0.0.1:8000/execution-count'))['count'])"
-        result[role] = int(subprocess.check_output(["docker", "exec", "ioc-scale-demo-noa-" + role,
+        code = "import json, urllib.request; print(json.dumps(json.load(urllib.request.urlopen('http://127.0.0.1:8000/execution-count', timeout=5))))"
+        container = "ioc-scale-demo-noa-api" if ADAPTER == "envoy" and role == "moderator" else "ioc-scale-demo-noa-" + role
+        result[role] = json.loads(subprocess.check_output(["docker", "exec", container,
             "/app/bin/python", "-c", code], text=True))
     return result
 
 
-def observe_counters():
-    """Completed specialist executions recorded by Observe in ClickHouse (the Envoy runtime has no counter endpoint).
-
-    Spans are exported in batches, so the read waits for them to settle."""
-    time.sleep(10)
-    result = {}
-    for role in SPECIALISTS:
-        query = ("SELECT count() FROM default.otel_traces WHERE SpanName='" + role.replace("-", "_") + ".agent' "
-                 "AND StatusCode IN ('Unset','Ok','OK')")
-        out = subprocess.check_output(["docker", "exec", os.getenv("OXP_CLICKHOUSE_CONTAINER", "ioc-scale-oxp-clickhouse"),
-            "clickhouse-client", "--query", query], text=True)
-        result[role] = int(out.strip())
-    return result
-
-
 def assert_not_executed(before, after):
-    required = {"moderator", *SPECIALISTS}
-    assert required == before.keys() == after.keys(), "Incomplete independent upstream evidence"
-    assert before == after, "A blocked/outage request reached a real protected upstream"
+    assert_delta(before, after, ("moderator", *SPECIALISTS), executed=False)
 
 
 def assert_specialists_not_executed(before, after):
-    assert set(SPECIALISTS) <= before.keys() and set(SPECIALISTS) <= after.keys(), "Incomplete independent upstream evidence"
-    moved = {role: (before[role], after[role]) for role in SPECIALISTS if before[role] != after[role]}
-    assert not moved, f"A blocked/outage request reached a protected specialist: {moved}"
+    assert_delta(before, after, SPECIALISTS, executed=False)
 
+
+
+def assert_context_not_executed(before, after, records):
+    if any(record.get('authorization') and record.get('sourceAgentId') == 'noa-caller'
+           and record.get('destinationAgentId') == 'noa-planner' for record in records):
+        assert_not_executed(before, after)
+    else:
+        assert_specialists_not_executed(before, after)
 
 def wait_healthy(container):
     deadline = time.monotonic() + 90
@@ -141,6 +133,72 @@ def blocked_record(session, destination):
         if found or time.monotonic() > deadline:
             return found
         time.sleep(.5)
+
+
+def wait_cf_outage(status, marker, traceparent):
+    deadline = time.monotonic() + 30
+    while True:
+        records = audit_records(traceparent.split('-')[1]) if ADAPTER == 'shadi' else recent_records(200)
+        try:
+            if ADAPTER == 'shadi':
+                return assert_sender_cf_outage(status, records, traceparent)
+            return assert_envoy_cf_outage(status, records, marker)
+        except AssertionError:
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(.5)
+
+
+def wait_context_outage(result, marker, traceparent):
+    deadline = time.monotonic() + 30
+    while True:
+        if ADAPTER == 'shadi':
+            traces = {traceparent.split('-')[1]}
+            if result.get('session_id'):
+                traces.update(session_trace_ids(result['session_id']))
+            records = [record for trace in sorted(traces) for record in audit_records(trace)]
+        else:
+            records = recent_records(200)
+        try:
+            return assert_context_outage(records, ADAPTER, marker=marker, session=result.get('session_id'), traceparent=traceparent)
+        except AssertionError:
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(.5)
+
+
+
+def probe_shadi_sender(body):
+    """Send one real native request through the caller's trusted-host IPC socket."""
+    script = r'''
+import json,socket,sys,uuid
+from noa_demo.shadi_evidence import DecisionBudget
+budget=DecisionBudget.start()
+request={"destination":"noa-planner","body":sys.argv[1],
+         "activity":{"trace_id":uuid.uuid4().hex,"span_id":uuid.uuid4().hex[:16]},
+         "decision_deadline_ms":budget.deadline_ms}
+frame=json.dumps(request).encode()
+def read_exact(stream,length):
+    data=b""
+    while len(data)<length:
+        part=stream.recv(length-len(data))
+        if not part:
+            raise RuntimeError("Incomplete trusted-host receipt")
+        data+=part
+    return data
+with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as stream:
+    stream.settimeout(240)
+    stream.connect("/run/host/send.sock")
+    stream.sendall(len(frame).to_bytes(4,"big")+frame)
+    length=int.from_bytes(read_exact(stream,4),"big")
+    assert 0<length<=1024*1024,"Invalid trusted-host receipt length"
+    reply=json.loads(read_exact(stream,length))
+print(json.dumps({"request":request,"reply":reply}))
+'''
+    result = subprocess.run(['docker', 'exec', '-i', 'ioc-scale-demo-noa-api', '/app/bin/python', '-', body],
+                            input=script, text=True, capture_output=True, timeout=250)
+    assert result.returncode == 0, result.stderr[-1500:]
+    return json.loads(result.stdout.strip().splitlines()[-1])
 
 
 def main():
@@ -169,7 +227,9 @@ def main():
         role = destination.removeprefix("noa-")
         if records:
             assert all(r["returnedDisposition"] == "DISPOSITION_ACTION_BLOCK" for r in records), records
-            assert before[role] == counters()[role], f"The blocked delegation reached {role}"
+            after = counters()
+            assert_delta(before, after, (role,), executed=False)
+            evidence["cases"][-1].update(before=before, after=after, records=records)
             print(f"PASS: delegation with sensitive content blocked by the CE; {role} not executed.", flush=True)
         elif ADAPTER == "envoy":
             # The moderator model declined to forward any of the wordings, so the specialist rule was not
@@ -182,19 +242,51 @@ def main():
         status, result = ask(ALLOWED_QUESTION)
         evidence["cases"].append({"case": "allowed control", "status": status})
         assert status == 200 and result.get("final_answer"), "The allowed control request failed"
-        assert counters()["schedule-agent"] > safe_before["schedule-agent"], "The allowed request did not reach the schedule agent"
+        safe_after = counters()
+        assert_delta(safe_before, safe_after, ("schedule-agent",), executed=True)
+        evidence["cases"][-1].update(before=safe_before, after=safe_after)
         print("PASS: the same route with a neutral text is allowed and executes.", flush=True)
         transport = "ioc-scale-demo-noa-enforcement-shadi-verifier"
         cfn = os.getenv("DEMO_CFN_CONTAINER", "ioc-scale-cfn-svc")
-        dependencies = [cfn, os.getenv("DEMO_OXP_CONTAINER", "ioc-scale-oxp-api")] + ([transport] if ADAPTER == "shadi" else [])
+        oxp = os.getenv("DEMO_OXP_CONTAINER", "ioc-scale-oxp-api")
+        dependencies = [cfn, oxp] + ([transport] if ADAPTER == "shadi" else [])
         for container in dependencies:
+            control = None
+            if container == transport:
+                probe_body = json.dumps({"question": ALLOWED_QUESTION, "thread_id": "noa-verifier-outage-" + uuid.uuid4().hex, "debugging": False})
+                control_before = counters()
+                control = probe_shadi_sender(probe_body)
+                assert_sender_available(control)
+                control_after = counters()
+                assert_delta(control_before, control_after, ("schedule-agent",), executed=True)
             outage_before = counters()
             try:
                 subprocess.run(["docker", "stop", container], check=True, stdout=subprocess.DEVNULL)
-                status, result = ask(ALLOWED_QUESTION)
-                evidence["cases"].append({"outage": container, "status": status})
+                if container == transport:
+                    failed = probe_shadi_sender(probe_body)
+                    entry = {"outage": container, "source": "request-bound trusted-host IPC receipt", "healthy_control": control,
+                             "control_before": control_before, "control_after": control_after, "failed_request": failed}
+                    evidence["cases"].append(entry)
+                    assert_sender_unavailable(control, failed)
+                else:
+                    marker = 'noa-outage-' + uuid.uuid4().hex
+                    traceparent = '00-' + uuid.uuid4().hex + '-' + uuid.uuid4().hex[:16] + '-01'
+                    status, result = ask(ALLOWED_QUESTION + '\nValidation marker: ' + marker, traceparent)
+                    entry = {"outage": container, "status": status, "request_marker": marker, "traceparent": traceparent}
+                    evidence["cases"].append(entry)
+                    if container == cfn:
+                        entry['records'] = wait_cf_outage(status, marker, traceparent)
+                    elif container == oxp:
+                        entry['records'] = wait_context_outage(result, marker, traceparent)
                 # Authorization or context is unavailable, so the specialist must not have run.
-                assert_specialists_not_executed(outage_before, counters())
+                outage_after = counters()
+                if container == transport:
+                    assert_not_executed(outage_before, outage_after)
+                elif container == oxp:
+                    assert_context_not_executed(outage_before, outage_after, entry['records'])
+                else:
+                    assert_specialists_not_executed(outage_before, outage_after)
+                entry.update(before=outage_before, after=outage_after, passed=True)
             finally:
                 subprocess.run(["docker", "start", container], check=True, stdout=subprocess.DEVNULL)
                 wait_healthy(container)
@@ -202,6 +294,9 @@ def main():
                     subprocess.run(["docker", "restart", transport], check=True, stdout=subprocess.DEVNULL)
             print("PASS: fail-closed with", container, "unavailable; dependency restored.", flush=True)
         evidence["passed"] = True
+    except Exception as error:
+        evidence["error"] = str(error)
+        raise
     finally:
         (out / "evidence.json").write_text(json.dumps(evidence, indent=2) + "\n")
         print("Evidence:", out / "evidence.json", flush=True)

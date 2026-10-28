@@ -1,3 +1,4 @@
+{{- if .Values.runtime.enabled }}
 {{- $services := dict "mediation-core" (list (dict "name" "journal" "port" 8081)) "postgres" (list (dict "name" "postgres" "port" 5432)) -}}
 {{- if not .Values.postgres.enabled -}}{{- $_ := unset $services "postgres" -}}{{- end -}}
 {{- if eq .Values.adapter "envoy" -}}
@@ -23,4 +24,6 @@ spec:
     {{- if and (eq $component "mediation-core") $.Values.frontend.enabled }}
     - {name: http-bff, port: 8082, targetPort: 8082}
     {{- end }}
+{{- end }}
+
 {{- end }}

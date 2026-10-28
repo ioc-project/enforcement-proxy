@@ -1,9 +1,10 @@
 # deployments/
 
-Everything needed to deploy the enforcement proxy stack to a cluster.
+Deployment packaging for the enforcement proxy runtime and optional Istio workload operator.
 
 > **Status:** the reproducible backend builder and opt-in local enforcement runtime Compose are present.
-> An explicit Kubernetes/Envoy Helm chart is available; see the acceptance and adoption boundaries below.
+> One Helm chart supports explicit Envoy or SHADi runtimes and an optional operator.
+> CF/OXP, Istio and qualified operator bundles remain external; see the boundaries below.
 
 ## Published releases and local environments
 
@@ -15,9 +16,43 @@ The deployment paths have separate image defaults:
 | [local/minikube/values.yaml](local/minikube/values.yaml) | Local `dev` defaults; the helper supports published images and final user values for build/pull/load/deploy |
 | [compose/enforcement-proxy-runtime](compose/enforcement-proxy-runtime/) | Local `dev` builds or explicit published image acquisition through `make dev images=pull` |
 
+The proxy chart also contains the [optional operator](helm/ioc-enforcement-proxy/operator.md)
+under `templates/operator`, disabled by default with `operator.enabled=false`.
+Set `runtime.enabled=false` for an operator-only release; Istio, the CASA CRD and
+qualified bundle remain external. The former sibling operator chart is consolidated
+into this package, with scoped RBAC and retained optional binding CRD.
+
 The local Minikube override is outside the chart and is not packaged into OCI releases.
-The Minikube helper applies local values before operator values. Local Compose configuration
+The Minikube helper applies local values before final deployment overrides, including the
+[optional local operator overlay](local/minikube/README.md#optional-local-operator). Local Compose configuration
 does not configure a production Helm deployment.
+
+### Relationship to the CF deployment repository
+
+`ioc-scale-cf-deployment/enforcement` composes published proxy images into the CF
+stack. Its `demos/noa-trip-planner` overlays add the native NOA applications, policy
+CE, telemetry and development credentials. Our Compose demo layers onto that same
+CF stack, selecting local or published proxy artifacts. Our Minikube
+demo provisions an isolated CF/OXP stack and uses operator-managed A2A injection
+plus the Compose-derived MCP/LLM gateway for Envoy; SHADi uses the same native
+wrapper, trusted hosts, A2A routes and native MCP host as Compose.
+
+The NOA policy, event rules, SHADi wrapper and Envoy credential helpers match the
+CF demo sources. Collector and upstream DNS names differ with the service names.
+Our bootstrap additionally selects a CE registered with the workspace's current
+CFN, preventing association with a stale registration from another CFN.
+
+Both NOA launchers load the CF `.env` followed by the demo `.env`, with shell
+overrides winning. They accept the CF image selectors, including `OXP_REGISTRY`
+and `NOA_EVENT_EXPORTER_TAG`; an explicit `DEMO_EVENT_EXPORTER_IMAGE` wins over
+those exporter selectors. See [Kubernetes configuration](../demos/mini-kube/noa/docs/configuration.md).
+The shared enforcement image selector below applies to both infrastructures.
+
+Standalone deployment charts retain native Helm values and mandatory TLS/Secret
+configuration. Helm does not read `.env`; pass deployment values with `--values`
+or `--set`. The NOA launcher resolves its public environment expressions before
+calling Helm. Successful rendering establishes configuration compatibility, not
+live CF, OXP or application qualification.
 
 [Image selection](images.md) defines the shared `images=local|pull` modes, CF registry/tag names,
 complete image overrides and per-launcher configuration precedence. The NOA demo, runtime Compose
@@ -63,12 +98,14 @@ cache; the native-runner change applies to validation jobs, while publication re
 Buildx/QEMU for any uncached target-platform steps.
 
 After all publication dependencies pass on a main push, CI is configured
-to publish mediation-core, sidecar, Wasm installer, SHADi verifier and frontend images
+to publish mediation-core, sidecar, Wasm installer, SHADi verifier, operator, frontend,
+SHADi host and native MCP host images
 as a multi-platform manifest for `linux/amd64` and `linux/arm64`, with dated tags,
 full-commit SHA tags and `latest` for convenience. A matrix runs the real Envoy
 ABI/mTLS gate against a matching filter/image on both architectures before publication.
-The published chart references the four images it uses by returned SHA256 digest.
-Its `release.json` also records the SHADi image and source revision. The chart and
+The published chart pins all six enforcement images it can install by returned SHA256 digest:
+mediation-core, sidecar, Wasm, SHADi verifier, frontend and optional operator.
+Its `release.json` records those references and the source revision. The chart and
 manifest are retained as workflow artifacts; SBOM/provenance attestations are
 requested from BuildKit. This configuration is not proof of a successful remote
 publication. This architecture gate does not qualify real CF/CE or full SHADi containment.
@@ -91,8 +128,9 @@ and the [workflow diagrams](../docs/specs/proxy-workflows.md) to follow a decisi
 The [Helm chart](helm/ioc-enforcement-proxy/README.md) packages explicit Envoy deployments,
 optional same-pod application containers, Go/Wasm init containers, the mTLS mediation-core journal
 and optional PostgreSQL/PVC (`postgres.enabled=false` with `NONE`/`CFN`). It follows the sibling
-`ioc-proxy` Helm conventions without its operator,
-CRDs or injection. The package requires a configured TLS CF endpoint and contains no CF fixture.
+`ioc-proxy` Helm conventions. Its default runtime installs no operator, CRDs or injection;
+the operator is explicitly opt-in through `operator.enabled`. The package requires a
+configured TLS CF endpoint and contains no CF fixture.
 Run `make helm-lint` and follow the chart's install and qualification guide. The `9xf.3` manifest
 increment may use a disclosed external contract fake; December release qualification remains open
 until the ADR 0035 production CF/CE evidence is recorded for `58t.7` and `vpf`.
@@ -170,10 +208,15 @@ Compose does not create, configure or simulate CF, MAS identities or Cognition E
 
 Use `make dev adapter=shadi|envoy infra=docker action=... images=local|pull build=true|false`,
 matching the demo launcher. Defaults are `shadi`, `docker`, `up`, `images=local` and `build=true`.
+The host needs Python 3 for the shared literal dotenv reader. Compose and Minikube
+use that reader for quotes, escaped characters and inline comments; environment
+values are never sourced or evaluated as shell commands.
 The Make adapter overrides the old `RUNTIME_FLAVOR` setting; direct script callers can
 still use that literal selector. The internal `agentbridge` Compose profile is preserved;
 its implementation is the SHADi authorization API, not the removed relay.
-Kubernetes development uses the explicit Helm commands, not `infra=k8s` in this launcher.
+Standalone Kubernetes development uses `make minikube-run` and its
+[local values](local/minikube/README.md). `make demo ... infra=mini-kube` instead
+selects the complete NOA demo; `make dev` supports Docker only.
 
 `action=doctor` checks the Docker daemon, selected Compose configuration, bind sources,
 SHADi configuration/certificate files and external Docker networks without starting services
@@ -181,9 +224,12 @@ or printing configuration secrets. It does not prove CF connectivity or certific
 `action=up` waits for Compose running/health conditions with a 120-second timeout
 (`RUNTIME_WAIT_TIMEOUT` overrides it). The distroless Go services have no container health
 probe, and Envoy checks configuration validity; this is not an end-to-end readiness test.
-The Envoy path prepares shared services and installer volumes first, then recreates only Envoy
-to reload the selected filter and Wasm, even when their image tags stay unchanged. PostgreSQL
-is not force-recreated and its data volume is retained.
+The ordinary Envoy path recreates only Envoy after preparing services and installer
+volumes. With `MCP_GUARD_ENABLED=true`, the launcher instead prepares images first,
+then recreates the Envoy/backend/guard containers as one controlled boundary rollout.
+The guard must finish successfully before either application starts. The namespace
+anchor, PostgreSQL, mediation-core and data volumes are retained. Changing guard
+mode requires `action=down` first.
 `action=config` is offline but renders environment values, so do not share its output as logs.
 
 ```bash
@@ -191,6 +237,32 @@ make dev adapter=shadi action=doctor
 make dev adapter=shadi action=up
 make dev action=status
 make dev action=logs
+make dev action=down
+```
+
+### Optional Compose MCP ingress guard
+
+Set `MCP_GUARD_ENABLED=true` in the local integration environment and select
+`adapter=envoy`. The launcher adds
+[`compose.mcp-guard.yaml`](compose/enforcement-proxy-runtime/compose.mcp-guard.yaml),
+builds or pulls `MCP_GUARD_IMAGE` through the shared image selector, and runs its
+one-shot loader before the backend and Envoy. Compose v2.24+ is required for the
+overlay's reset tags. The default is disabled; the SHADi verifier-only profile
+rejects it because that package hosts no MCP backend.
+
+The standalone sample remains an HTTP echo fixture, not an MCP implementation.
+The optional overlay moves it to `127.0.0.1:8001` in the trusted gateway namespace
+and generates a matching bootstrap under ignored `integration-results/runtime-mcp-guard`.
+For a real backend, replace the application image/configuration and optionally
+supply `MCP_GUARD_ENVOY_CONFIG`, keeping the loopback endpoint. Only the namespace
+anchor publishes gateway ports. External TCP/8001 is denied by the
+[eBPF guard](../backend/bpf/mcp_ingress/README.md); its loader failure blocks startup.
+Applications retain no `BPF`/`NET_ADMIN` capabilities. No external CF/OXP services
+are installed or modified by this option.
+
+```sh
+MCP_GUARD_ENABLED=true make dev adapter=envoy images=local action=up
+MCP_GUARD_ENABLED=true make dev adapter=envoy images=pull action=up
 make dev action=down
 ```
 
@@ -374,12 +446,15 @@ environment.
 The Helm chart selects `adapter=envoy|shadi`, sharing mediation-core, PostgreSQL and optional
 Explorer UI. CF/OXP and trusted application hosts remain external. SHADi installs the private
 Go verifier, not the application hosts or a SLIM relay; see the chart README for mTLS inputs.
-Explicit Kubernetes packaging is available through the linked Helm chart. Kubernetes
-operator/injection and production qualification remain separate work. AgentBridge deployment
+Explicit Kubernetes packaging and optional scoped Istio adoption are available in the
+same chart. `operator.enabled=true` selects the operator; `runtime.enabled=false`
+can omit the runtime stack. Production qualification remains open. AgentBridge deployment
 uses trusted sender hosts configured with an external verifier API; its Compose profile
 provides that API and the shared audit Explorer. It does not repoint application traffic.
-Supervisor and Cilium packaging remain targets. No eBPF loader or propagator DaemonSet is
-planned. Full distributed trace export is not part of this stack.
+Supervisor and Cilium packaging remain targets. The optional scoped MCP ingress
+guard is packaged for Compose and the colocated Envoy Helm application; it is
+enabled automatically by both NOA demos. It installs no host propagator or
+DaemonSet. Full distributed trace export is not part of this stack.
 
 The runtime pins Envoy `contrib-v1.38.0`; build the Go plugin against the matching ABI/toolchain.
 Rust Wasm is installed separately. Source compilation and an Envoy config check do not prove a
@@ -389,18 +464,63 @@ and the [E2E guide](../scripts/README.md#envoy-composition-e2e).
 ## Coverage and evidence
 
 For Envoy, only configured visible HTTP routes are mediated. AgentBridge covers configured
-[A2A sender authorization](../docs/specs/shadi-verifier.md), not receiver authorization,
-MCP or agent-to-LLM HTTPS. Opaque application HTTPS and unmatched paths
+[A2A sender authorization](../docs/specs/shadi-verifier.md) and experimental
+[native MCP tools/call authorization](../crates/ioc-slim-mcp-host/README.md).
+It provides no external receiver gate or governed LLM leg. The standalone SHADi
+runtime installs only the verifier; applications and trusted hosts remain external.
+Opaque application HTTPS and unmatched paths
 are outside the claim. Set Envoy route `item_kind` to `tool_call` or `l9_message` according to the
 governed route; the sample uses `tool_call`. Existing local specs containing `item_kind: http`
 must be updated before startup, because that value is now rejected. Classification is configured,
-not inferred from payload content. The operator binds CF peer IDs to the authenticated
-source certificate and selected destination cluster as described above.
+not inferred from payload content. Envoy validates configured CF peer IDs against the
+authenticated source certificate and selected destination cluster as described above.
 
 The journal is best effort for allow and block. Expected records and zero observed drops are
 controlled-test requirements, not guarantees across crashes. Paired plaintext settings are a local
 exception; production needs configured trust roots, certificates and authorized writer identities.
 
+
+## Local deployment validation (2026-10-26)
+
+The local-image run used an isolated Minikube profile, `ioc-deployments-20261026`,
+and disposable Compose projects. It exercised the public local launchers and
+the current inline operator chart:
+
+- All nine deployment Dockerfiles built for `linux/arm64`; caching was allowed.
+- Both Compose adapters passed startup/repeated startup, frontend settings and
+  ALLOW/BLOCK/CF-unavailable checks, preserving PostgreSQL across repeated startup.
+- Both Minikube runtimes passed frontend settings, journal mTLS, persisted audit
+  records, NONE-mode suppression, retained rows and delivery after core restart.
+  SHADi used the verifier API here; host-to-host SLIM was checked separately in Compose.
+- The optional local operator adopted an Istio workload and reached all binding
+  conditions. ALLOW, BLOCK and CF unavailable matched independent application
+  counts; four proxy traces each had a persisted journal record. Hash-authorized
+  de-adoption restored owned template fields and removed managed Istio resources.
+- Offline checks passed 173 chart cases and 355 Python tests (354 passed, one skip).
+
+CF was a contract fixture, not real CF/CE/OXP. Local evidence is under
+`integration-results/deployments-20261026/`; it is not a checked-in fixture or a
+repeatable public demo command. The operator no-header request returned 200, but
+trace continuity between its upstream echo and audit reference was not established.
+AMD64 execution, live release migration and CRD retention after uninstall were
+not tested. Registry metadata checks do not qualify published-image execution.
+Use the [NOA validation guide](../demos/mini-kube/noa/docs/validation.md)
+for real-platform evidence and remaining demo checks.
+
+### Persistence follow-up (2026-10-26)
+
+NOA Minikube now forwards `AUDIT_PERSISTENCE_MODE` to mediation-core for both
+adapters. Launcher-rendering regressions cover all four modes and absent/empty
+defaults; live NOA settings/restart qualification remains in the demo checklist.
+
+The runtime chart's PostgreSQL PVC now has Helm's `keep` policy. A disposable
+Minikube release started with the former policy, upgraded to this chart, then
+passed public `minikube-down`, reinstall and explicit purge. The PVC UID and a
+stored SQL marker survived ordinary uninstall/reinstall; the database Secret
+was retained. `KUBERNETES_PURGE=true` removed the test PVC, Secrets and namespace.
+Existing installations need an upgrade before uninstall to record the policy.
+Evidence is under `integration-results/deployments-20261026/docs-alignment/`.
+The follow-up Python suite passed 358 tests (357 passed, one skip).
 
 ## Composed Envoy acceptance
 

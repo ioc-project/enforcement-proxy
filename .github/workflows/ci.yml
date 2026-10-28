@@ -24,11 +24,13 @@ env:
   GONOSUMDB: github.com/cisco-eti/*
   REGISTRY: ghcr.io
   MEDIATION_CORE_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-mediation
+  OPERATOR_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-operator
   SIDECAR_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-sidecar
   WASM_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-wasm
   SHADI_VERIFIER_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-shadi-verifier
   SHADI_HOST_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-shadi-host
   SLIM_MCP_HOST_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-slim-mcp-host
+  MCP_GUARD_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-mcp-ingress-guard
   FRONTEND_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-ui
   HELM_CHART_REGISTRY: oci://ghcr.io/cisco-eti/charts
 
@@ -220,6 +222,12 @@ jobs:
             target: ''
             go: false
             tag: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-shadi-host
+          - name: operator
+            context: .
+            file: deployments/docker/Dockerfile.ioc-operator
+            target: ''
+            go: true
+            tag: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-operator
           - name: slim-mcp-host
             context: .
             file: deployments/docker/Dockerfile.ioc-slim-mcp-host
@@ -232,6 +240,12 @@ jobs:
             target: ''
             go: false
             tag: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-ui
+          - name: mcp-ingress-guard
+            context: .
+            file: deployments/docker/Dockerfile.mcp-ingress-guard
+            target: ''
+            go: false
+            tag: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-mcp-ingress-guard
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
@@ -285,16 +299,35 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           platforms: ${{ matrix.arch.platform }}
-          provenance: true
-          sbom: true
+          # A local Docker export cannot retain attestations. The guard's
+          # publication below emits both after its kernel test has passed.
+          provenance: ${{ matrix.image.name != 'mcp-ingress-guard' }}
+          sbom: ${{ matrix.image.name != 'mcp-ingress-guard' }}
           context: ${{ matrix.image.context }}
           file: ${{ matrix.image.file }}
           target: ${{ matrix.image.target }}
           push: false
+          load: ${{ matrix.image.name == 'mcp-ingress-guard' }}
           tags: ${{ matrix.image.tag }}:ci-${{ github.sha }}
           secrets: ${{ matrix.image.go && format('github_token={0}', steps.cfn-token.outputs.token) || '' }}
           cache-from: type=gha,scope=${{ matrix.image.name }}-${{ matrix.arch.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image.name }}-${{ matrix.arch.name }}
+      - name: Qualify MCP guard on the native Linux kernel
+        if: matrix.image.name == 'mcp-ingress-guard'
+        run: |
+          set -o pipefail
+          mkdir -p integration-results/mcp-guard
+          docker pull python:3.12-slim
+          python3 scripts/integration/mcp_guard_e2e.py \
+            --guard-image '${{ matrix.image.tag }}:ci-${{ github.sha }}' \
+            --python-image python:3.12-slim 2>&1 | tee integration-results/mcp-guard/kernel.log
+      - name: Retain MCP kernel qualification evidence
+        if: always() && matrix.image.name == 'mcp-ingress-guard'
+        uses: actions/upload-artifact@v4
+        with:
+          name: mcp-ingress-guard-${{ matrix.arch.name }}
+          path: integration-results/mcp-guard/
+          if-no-files-found: warn
       # Extract before the actions/cache post-step saves the runner directory.
       - name: Extract Go compiler cache
         if: matrix.image.go && steps.go-cache.outputs.cache-hit != 'true'
@@ -399,6 +432,46 @@ jobs:
           ENVOY_PEER_BINDING_IMAGE: ioc-platform-sidecar:validation
           DOCKER_DEFAULT_PLATFORM: ${{ matrix.platform }}
         run: cd backend && go test -run '^TestEnvoyPeerBindingIntegration$' -v -count=1 -timeout=180s ./cmd/ioc-sidecar-core
+      - name: Load current Wasm installer for Istio tracing regression
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deployments/docker/Dockerfile.traceparent-wasm
+          platforms: ${{ matrix.platform }}
+          load: true
+          provenance: false
+          sbom: false
+          tags: ioc-platform-wasm:validation
+          cache-from: type=gha,scope=wasm-${{ matrix.arch }}
+      - name: Qualify real Istio active-span bridge and negative control
+        env:
+          DOCKER_DEFAULT_PLATFORM: ${{ matrix.platform }}
+          ISTIO_PROXY_IMAGE: docker.io/istio/proxyv2@sha256:33d4df3e5ada35be28e86fd84212cab895cd506405f3f5eb3dd4c0a33d90c881
+        run: |
+          set -euo pipefail
+          mkdir -p integration-results/istio-trace-artifacts
+          container="$(docker create ioc-platform-sidecar:validation)"
+          trap 'docker rm -f "$container" >/dev/null 2>&1 || true' EXIT
+          docker cp "$container:/ioc_sidecar_core.so" integration-results/istio-trace-artifacts/ioc_sidecar_core.so
+          (cd backend && CGO_ENABLED=0 go build -trimpath -buildvcs=false -o ../integration-results/istio-trace-artifacts/tracebridgefixture ./integration/tracebridgefixture)
+          docker pull "$ISTIO_PROXY_IMAGE"
+          python3 scripts/integration/istio_trace_bridge_e2e.py \
+            --plugin integration-results/istio-trace-artifacts/ioc_sidecar_core.so \
+            --fixture-binary integration-results/istio-trace-artifacts/tracebridgefixture \
+            --wasm-image ioc-platform-wasm:validation --envoy-image "$ISTIO_PROXY_IMAGE" \
+            --output integration-results/istio-trace-bridge-negative --without-bridge --expect-negative-control
+          python3 scripts/integration/istio_trace_bridge_e2e.py \
+            --plugin integration-results/istio-trace-artifacts/ioc_sidecar_core.so \
+            --fixture-binary integration-results/istio-trace-artifacts/tracebridgefixture \
+            --wasm-image ioc-platform-wasm:validation --envoy-image "$ISTIO_PROXY_IMAGE" \
+            --output integration-results/istio-trace-bridge-positive
+      - name: Retain real Istio tracing qualification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: istio-trace-bridge-${{ matrix.arch }}
+          path: integration-results/istio-trace-*/
+          if-no-files-found: warn
       - name: Extract Go compiler cache
         if: steps.go-cache.outputs.cache-hit != 'true'
         run: bash scripts/ci/go-build-cache.sh save "$RUNNER_TEMP/go-build-cache"
@@ -419,6 +492,11 @@ jobs:
         run: |
           make helm-lint helm-template
           make helm-template adapter=shadi
+      - name: Validate both NOA Minikube adapters and platform closure
+        run: |
+          python3 -m venv "$RUNNER_TEMP/noa-minikube-tests"
+          "$RUNNER_TEMP/noa-minikube-tests/bin/pip" install 'PyYAML==6.0.2'
+          "$RUNNER_TEMP/noa-minikube-tests/bin/python" -m unittest discover -s tests/demos/minikube -t .
 
   integration-suites:
     name: Integration suite (${{ matrix.suite }})
@@ -608,6 +686,29 @@ jobs:
             type=gha,scope=mediation-core-arm64
             type=gha,scope=mediation-core
           cache-to: type=gha,mode=max,scope=mediation-core
+      - name: Publish operator image
+        id: operator
+        uses: docker/build-push-action@v6
+        with:
+          platforms: linux/amd64,linux/arm64
+          provenance: true
+          sbom: true
+          context: .
+          file: deployments/docker/Dockerfile.ioc-operator
+          push: true
+          tags: |
+            ${{ env.OPERATOR_IMAGE }}:${{ steps.metadata.outputs.image_tag }}
+            ${{ env.OPERATOR_IMAGE }}:${{ steps.metadata.outputs.sha_tag }}
+            ${{ env.OPERATOR_IMAGE }}:latest
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          secrets: github_token=${{ steps.cfn-token.outputs.token }}
+          cache-from: |
+            type=gha,scope=operator-amd64
+            type=gha,scope=operator-arm64
+            type=gha,scope=operator
+          cache-to: type=gha,mode=max,scope=operator
       - name: Publish sidecar image
         id: sidecar
         uses: docker/build-push-action@v6
@@ -745,6 +846,29 @@ jobs:
             type=gha,scope=frontend-arm64
             type=gha,scope=frontend
           cache-to: type=gha,mode=max,scope=frontend
+      - name: Publish MCP ingress guard image
+        id: mcp_guard
+        uses: docker/build-push-action@v6
+        with:
+          platforms: linux/amd64,linux/arm64
+          provenance: true
+          sbom: true
+          context: .
+          file: deployments/docker/Dockerfile.mcp-ingress-guard
+          push: true
+          tags: |
+            ${{ env.MCP_GUARD_IMAGE }}:${{ steps.metadata.outputs.image_tag }}
+            ${{ env.MCP_GUARD_IMAGE }}:${{ steps.metadata.outputs.sha_tag }}
+            ${{ env.MCP_GUARD_IMAGE }}:latest
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.description=Scoped MCP backend tc ingress isolation
+          cache-from: |
+            type=gha,scope=mcp-ingress-guard-amd64
+            type=gha,scope=mcp-ingress-guard-arm64
+            type=gha,scope=mcp-ingress-guard
+          cache-to: type=gha,mode=max,scope=mcp-ingress-guard
       - name: Package and publish Helm chart
         run: |
           chart_dir="$RUNNER_TEMP/ioc-enforcement-proxy"
@@ -761,6 +885,10 @@ jobs:
             --frontend-digest "${{ steps.frontend.outputs.digest }}" \
             --shadi-image "${SHADI_VERIFIER_IMAGE}" \
             --shadi-digest "${{ steps.shadi.outputs.digest }}" \
+            --operator-image "${OPERATOR_IMAGE}" \
+            --operator-digest "${{ steps.operator.outputs.digest }}" \
+            --mcp-guard-image "${MCP_GUARD_IMAGE}" \
+            --mcp-guard-digest "${{ steps.mcp_guard.outputs.digest }}" \
             --revision "$GITHUB_SHA" \
             --tag "${{ steps.metadata.outputs.image_tag }}" \
             --chart-version "${{ steps.metadata.outputs.chart_version }}"

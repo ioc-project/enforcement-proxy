@@ -24,17 +24,17 @@
 
 ## Task 1: Chart selection and security
 
-Files: `values.yaml`, `templates/{_helpers.tpl,configmap.yaml,proxy.yaml,services.yaml,shadi.yaml}`, example host registry, `tests/test_kubernetes_chart.py`.
+Files: `values.yaml`, `templates/{_helpers.tpl,configmap.yaml,proxy.yaml,services.yaml,shadi.yaml}`, example host registry, `tests/deployments/test_kubernetes_chart.py`.
 Interface: `adapter`, `images.shadi`, `shadi.{config,tlsSecret,replicaCount,resources}`; existing `proxy.*` and `journal.*` settings.
 
 - [ ] Write render tests for SHADi-only resources, shared names/UI, TLS mounts, invalid adapter/config/posture/deadline and rejected application composition.
-- [ ] Run `python3 -m unittest tests.test_kubernetes_chart`: expect failures because SHADi still requires Envoy configuration.
+- [ ] Run `python3 -m unittest tests.deployments.test_kubernetes_chart`: expect failures because SHADi still requires Envoy configuration.
 - [ ] Add adapter validation and mutually exclusive resources. Render a private 8443 verifier with separate server/journal credentials, bounded settings and listener probes.
 - [ ] Run the complete Helm test module: expect success for both adapters.
 
 ## Task 2: Release and local/CI entry points
 
-Files: `scripts/deploy/{prepare_helm_release.py,minikube-enforcement-proxy.sh}`, `Makefile`, CI Helm step, `tests/test_prepare_helm_release.py`, helper tests.
+Files: `scripts/deploy/{prepare_helm_release.py,minikube-enforcement-proxy.sh}`, `Makefile`, CI Helm step, `tests/deployments/test_images.py`, helper tests.
 Interface: immutable `images.shadi`; `KUBERNETES_ADAPTER=envoy|shadi`, aligned Make `adapter` argument for Kubernetes targets.
 
 - [ ] Extend release tests to assert five image digests and render SHADi from the packaged chart; test helper command selection using controlled external command doubles.

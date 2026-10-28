@@ -1,3 +1,4 @@
+{{- if .Values.runtime.enabled }}
 {{- /* Environment of the Envoy sidecar or the SHADi verifier, read with envFrom. One file per component so a
        change rolls only the pods that read it. Secrets and certificates stay out of ConfigMaps. */ -}}
 {{- include "ep.validateAdapter" . }}
@@ -18,6 +19,16 @@ data:
   {{- include "ep.enforcementEnv" . | nindent 2 }}
   {{- if eq .Values.adapter "envoy" }}
   ENFORCEMENT_FAILURE_POSTURE: {{ .Values.proxy.failurePosture | quote }}
+  {{- if .Values.boundaryActivity.enabled }}
+  BOUNDARY_ACTIVITY_ENABLED: "true"
+  OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: {{ required "boundaryActivity.collectorTracesEndpoint is required when enabled" .Values.boundaryActivity.collectorTracesEndpoint | quote }}
+  OTEL_SERVICE_NAME: {{ .Values.boundaryActivity.serviceName | quote }}
+  BOUNDARY_HOLD_TIMEOUT: {{ .Values.boundaryActivity.holdTimeout | quote }}
+  BOUNDARY_EXPORT_TIMEOUT: {{ .Values.boundaryActivity.exportTimeout | quote }}
+  BOUNDARY_DECISION_RESERVE: {{ .Values.boundaryActivity.decisionReserve | quote }}
+  BOUNDARY_MAX_CONCURRENT: {{ .Values.boundaryActivity.maxConcurrent | quote }}
+  BOUNDARY_OTLP_ALLOW_INSECURE_LOCAL: {{ .Values.boundaryActivity.allowInsecureLocal | quote }}
+  {{- end }}
   {{- else }}
   ENFORCEMENT_FAILURE_POSTURE: fail_closed
   SHADI_VERIFIER_ADDRESS: ":8443"
@@ -26,3 +37,5 @@ data:
   SHADI_VERIFIER_TLS_CERT_FILE: /run/host-tls/tls.crt
   SHADI_VERIFIER_TLS_KEY_FILE: /run/host-tls/tls.key
   {{- end }}
+
+{{- end }}

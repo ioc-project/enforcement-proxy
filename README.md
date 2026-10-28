@@ -14,6 +14,8 @@ The Enforcement node of the IoC Cognition Fabric: hold an in-scope interaction, 
   select `INTERNAL` (default), `CFN`, `INTERNAL_AND_CFN` or `NONE`; CFN delivery is pending.
 - React explorer over the mediation core BFF, including persisted-record metrics, audit table/detail and 404.
 - Rust Proxy-Wasm traceparent extension, local Envoy composition, Go/container/Wasm CI.
+- Scoped Istio A2A adoption through `ioc-operator`, with Kubernetes NOA Envoy and SHADi setups (see the demo validation evidence).
+- Optional Envoy boundary-owned proposed-activity publication through OTLP before CF evaluation.
 - Upstream SHADi sender hosts: synchronous mTLS authorization, direct A2A/SLIM,
   linked reply observations. Experimental native MCP sender hosts separately authorize `tools/call`;
   no external receiver gate or governed LLM leg.
@@ -32,8 +34,8 @@ The [NOA demo](demos/docker-compose/noa/README.md) builds one upstream
 outbound A2A/MCP/LLM routes. Demo CE evaluates configured content rules using SDK events
 and eligible OXP context; production semantic CE qualification remains pending.
 Trusted sender hosts run separately from the generic authorization API profile.
-Supervisor, operator/injection, Cilium and SDK remain targets. No proxy emits content
-or traces to CF ingestion. HTTP route mediation does not imply L9 classification, opaque HTTPS
+Supervisor, Cilium and SDK remain targets. The optional Envoy boundary publisher exports
+selected proposed activities through Collector/OXP; the separate CF tracing RPC remains deferred. HTTP route mediation does not imply L9 classification, opaque HTTPS
 visibility or non-bypassability.
 
 ## Technical direction
@@ -41,11 +43,14 @@ visibility or non-bypassability.
 One Go core, transport adapters, CF-owned decisions, mediation-core-owned evidence. AgentBridge is the
 lead flavor; Kubernetes/Envoy remains the primary production target. Modify/inject and full tracing
 are deferred. Accepted ADR 0035 limits December 15, 2026 to AgentBridge and Kubernetes/Envoy
-through explicit manifests; supervisor and automatic injection are deferred. The published CF
+through explicit manifests. Scoped Istio adoption is additionally implemented through
+the proxy chart's [optional operator](deployments/helm/ioc-enforcement-proxy/operator.md);
+supervisor remains deferred. The published CF
 request remains reference-only under [ADR 0036](docs/decisions/0036-cfn-enforcement-contract-v1.md);
 see the [ADR index](docs/decisions/README.md).
-ADR 0041 changes only AgentBridge to sender authorization and removes native-MCP
-coverage from that flavor. Envoy's release and qualification requirements remain intact.
+ADR 0041 changes AgentBridge to sender authorization and retires the old native MCP relay.
+The current [native MCP sender experiment](crates/ioc-slim-mcp-host/README.md) uses a
+separately pinned transport extension. Envoy's release and qualification requirements remain intact.
 
 A metadata-based integration demo is possible with the published API.
 
@@ -71,7 +76,7 @@ make dev adapter=envoy action=config
 
 `make build` builds the backend module; the actual Linux Envoy shared library requires the tagged
 container build. `make test` covers both Go modules plus Python command/CI checks. Live CF and
-PostgreSQL tests are opt-in. The [scripts guide](scripts/README.md) describes the separate E2E driver.
+PostgreSQL tests are opt-in. See the [Python suite guide](tests/README.md) to run tests by area. The [scripts guide](scripts/README.md) describes the separate E2E driver.
 
 ## Documentation
 

@@ -1,0 +1,548 @@
+# NOA Minikube validation
+
+[Back to the run guide](../README.md)
+
+## Qualification status
+
+Updated 2026-10-28.
+
+### Second review: Helm upgrade and ownership regressions (2026-10-28)
+
+These checks use the local fixes following `f01741c`. Installation now resolves
+one values snapshot, checks ownership across the complete rendered release and
+delegates update validation/three-way merging to Helm. It no longer submits a
+second, JSON-merge interpretation of the workload to the API.
+
+- `pr347-second-review-20261028/helm-api-red.log` reproduces the previous failure
+  against the real API: a rendered Deployment with operator-added init container
+  and volume is rejected by the old preflight because its candidate loses the
+  volume. No live volume is deleted by that dry-run failure.
+- `pr347-second-review-20261028/helm-api-green.log` passes both real regressions:
+  installation plus two subsequent Helm upgrades preserve operator-owned volumes,
+  init containers, mounts and annotations, including a literal-env-to-Secret-ref
+  update; an unmarked ConfigMap name collision is rejected with the live resource
+  unchanged. These tests use isolated namespaces and zero workload replicas.
+- `pr347-second-review-20261028/python-summary.json` records the complete Python
+  suite; the opt-in Helm/API tests above execute separately. The full backend
+  suite is recorded in `pr347-second-review-20261028/go-final.log`.
+- `pr347-second-review-20261028/operator-api-attribution-fixed.log` passes the
+  moved opt-in controller lifecycle test with the production manager defaults.
+  Related Deployment/profile positive controls exposed indexed unstructured Lists
+  bypassing the manager cache; watch mapping now reads those indexes explicitly
+  through that cache. The test also checks unrelated Pod/Secret/Deployment mapping,
+  drift repair, bundle reload, RBAC and partial-rollout refusal. It attributes each
+  mapping directly rather than guessing its origin from later reconcile visits.
+  Preliminary mesh-startup and attribution failures remain in the same directory;
+  the global-cache diagnostic run is not production-parity evidence.
+
+This pass tests deployment semantics and operator diagnostics. It does not repeat
+the CF/OXP application E2E runs below or qualify OXP semantic analysis.
+
+### Review-fix requalification (2026-10-28)
+
+These earlier checks used the first review fixes after `86460b8`, with local
+enforcement artifacts and the existing published NOA/CF/OXP dependencies.
+
+- `noa-mini-kube-0131a90e6c48474283a19189a60093af/evidence.json` passes the
+  public Envoy verification: 26 governed ALLOW decisions, content BLOCK,
+  MCP and LLM positive/negative SDK cases, and request-correlated CF outage
+  with restoration. Synchronous application receipts identify the process and
+  count real execution attempts; negative cases do not depend on absent spans.
+- `noa-mini-kube-shadi-9217a1346d9e429f8aea0638851133e5/evidence.json`
+  passes public SHADi A2A ALLOW, protected delegation BLOCK and CF outage with
+  exact proposal/send references and unchanged execution receipts. The real
+  Envoy-to-SHADi transition drained the existing bindings before deployment.
+  Its first preflight exposed incompatible client-apply env merging; existing
+  objects now receive server dry-run merge validation, without claiming fields.
+  `pr347-review-fixes-20261028/preflight-dry-run-smoke.json` verifies env-list
+  replacement, retained PVC defaults and absence of persisted dry-run changes.
+- `pr347-review-fixes-20261028/wasm-hot-reload.json` records a same-name release
+  ConfigMap update and workload artifact rollout without restarting the operator.
+  A preliminary run exposed a stale Wasm image and failed with zero specialist
+  executions. After rebuilding the current Wasm, the full verification above
+  passed. Qualification now also requires accepted Wasm configuration and active
+  runtime signals, because the ECDS dump alone can outlive a loading failure.
+  `pr347-review-fixes-20261028/operator-runtime-rollout.json` records all three
+  proxies ready under the rebuilt operator, with unchanged application templates
+  and bundle, and matching active VM/plugin/configuration/journal metrics.
+- `pr347-review-fixes-20261028/audit-db-probe.json` records PostgreSQL stopped
+  for 70 seconds: audit history failed, while `/v1/settings` remained HTTP 200,
+  the mediation Pod UID and restart count stayed unchanged, and a changed
+  in-memory audit mode survived. PostgreSQL and the original mode were restored.
+- `pr347-review-fixes-20261028/operator-live.log` passes the opt-in operator
+  lifecycle test with a real API, manager/cache, watches and chart ServiceAccount
+  RBAC: API defaulting, empty ConfigMap recovery, mutable release rollout,
+  unrelated event isolation and rejection of an incomplete desired rollout.
+  The secure journal fixture separately exercises real TLS and credential
+  rotation; it does not qualify a deployed secure Pod/journal lifecycle.
+- The Helm-owned PostgreSQL, ClickHouse and RabbitMQ initialization Jobs
+  completed during real startup. `pr347-review-fixes-20261028/init-job-api-smoke.json`
+  separately checks failed-Job retry ownership and UID/resource-version
+  preconditions against the real API, using suspended Jobs and artificial status.
+  That smoke test creates no Pods and does not establish database recovery.
+- Compose Envoy public verification also passes with the new receipts:
+  `noa/noa-clean-086cab7c-aa0d-40ad-b46d-7c51140f31a3` (full application flow,
+  270 native spans), `noa/noa-enforcement-3c08046b-e156-4937-85b0-8c13c36f5a40`
+  (content BLOCK, neutral execution, correlated CF/OXP outages and restoration)
+  and `noa/noa-sdk-events-51d2d687-089d-4ece-a0a0-b01220ae03b7` (five MCP/LLM
+  positive/negative cases) each contain a passing `evidence.json`.
+- Compose SHADi public verification passes with the rebuilt runtime:
+  `noa/noa-clean-1161026f-47e0-4f6d-a5b6-730f1ab493df` (73 native spans and
+  seven linked route pairs), `noa/noa-enforcement-e90279b5-7e2c-4c1e-9990-9aaae4c63dfd`
+  (content BLOCK, neutral execution and CF/OXP/verifier outages with restoration)
+  and `noa/mcp-shadi-b9e30af5e76545fdb58e808dbf7e4a1e` (native MCP ALLOW and
+  two content BLOCKs with destination evidence). A preliminary OXP-outage run
+  stopped at ingress and returned no application session. The corrected verifier
+  requires the exact input trace/span, classified authorization and linked host
+  failure, with every application counter unchanged; it does not invent a session
+  or accept a generic HTTP error. The preliminary failed evidence is retained.
+
+OXP semantic analysis and production guarantees remain outside these checks.
+The historical runs below retain their original scope and source revisions.
+
+The earlier [full NOA requalification](#full-noa-requalification-2026-10-27) uses
+enforcement source `fa8e0f6` plus the Compose gateway UID correction, real CF/OXP
+and native NOA applications. Compose Envoy/SHADi and Minikube Envoy public
+`action=verify` passed on 2026-10-27. Earlier Minikube SHADi A2A/MCP, lifecycle
+and broker-recovery checks also passed within the scopes recorded below. Published enforcement-image acquisition is
+excluded from this pass (`images=local`). Demo dependencies still include published
+NOA/platform images; this is not a claim that every image was built locally.
+
+Evidence under `integration-results/` is local and ignored, not checked-in fixtures.
+Paths below name captured artifacts; inspect their contents and failed preliminary
+attempts before citing results. This page owns the cross-infrastructure qualification
+and remaining limits; the [Compose guide](../../../docker-compose/noa/README.md)
+owns its commands and topology.
+
+### Enforcement and operational evidence before the guard refresh
+
+| Infrastructure / check | Verified evidence |
+|---|---|
+| Compose Envoy public verify | `demos-20261026/docker-envoy-verify-61313456.json`: exit 0, 221.68s. Native UI → moderator → all three specialists → MCP/LLM passed with 276 Observe spans; controlled content BLOCK, neutral ALLOW, CFN/OXP fail-closed outages and five SDK event cases passed. |
+| Compose SHADi public verify | `demos-20261026/docker-shadi-verify-cc66a40b.json`: exit 0, 112.81s. Rebuilt current A2A release hosts and wrapper (`--pull`); first positive `noa/noa-clean-0696549e-e5fa-4cc0-a04d-83077e591065` executed all three specialists, with seven linked authorization/reply route pairs and 82 Observe spans. A2A content denial, neutral ALLOW, CFN/OXP/verifier outages and native MCP allow/two content denials passed. |
+| Compose settings and existing-release lifecycle | `demos-20261026/compose-envoy-extra/evidence.json` and `demos-20261026/compose-shadi-extra/evidence.json` each passed 11 cases. Both backend and Explorer API GET/PATCH exercised all four audit modes. For `INTERNAL`, `NONE`, `CFN`, `INTERNAL_AND_CFN`, per-call internal record counts were respectively `1/0/0/1` (Envoy) and `2/0/0/2` (SHADi authorization plus observation). Existing MAS UUID, PostgreSQL container/volume identity and historical audit records survived public `up`, restart and manual attach. |
+| Minikube Envoy public verify | `noa-mini-kube-cef5bc2d593148a282a872c8cdb1095f/evidence.json`: `passed: true`. First positive had 26 governed decisions and 262 spans. The first sensitive prompt produced model refusal (`passed: false`, retained); the controlled second prompt exercised a real BLOCK with three records. Five SDK cases and CFN fail-closed outage passed; three bindings were `Qualified`, with zero observed journal loss/failure/queue metrics. |
+| Minikube Envoy settings and existing-release lifecycle | Combined evidence in `demos-20261026/mini-envoy-extra/evidence.json` and `mini-envoy-extra/resume-evidence.json` qualifies four-mode GET/PATCH (`1/0/0/1` internal records), public `up` boot `NONE`, PATCH `INTERNAL` then core-only restart back to `NONE`, and platform-only `bootstrap=no` followed by manual existing-MAS `register-ce`/association/`attach` and native MCP ALLOW. MAS/PVC/resource UIDs, release ownership, images and historical audit data were retained; final state was healthy `INTERNAL`. This was an interrupted and resumed qualification, as explained below. |
+| Minikube Envoy additional OXP outage | `demos-20261026/mini-envoy-oxp-api-outage-6b6de909/assessment.json`: the same captured request returned HTTP 500 with `DEGRADED`, `posture=fail_closed trigger=cf_error` and upstream `NOT_CALLED`; all three native execution counts stayed `1/1/1`, and OXP was restored. The original harness incorrectly required content-policy BLOCK and remains failed. The corrected assessment sent zero additional requests. |
+| Minikube SHADi public verify | `noa-mini-kube-shadi-150674ecff844251af9b4ad87b4065d4/evidence.json`: `passed: true`; public command exit 0 in 67.47s. The first positive incremented moderator and all three specialist counters from zero to one, with ALLOW authorizations and successful linked replies on all four A2A routes. Controlled schedule BLOCK left its execution count unchanged; CFN outage left all four counts unchanged and CFN was restored. |
+| Minikube SHADi native MCP | `pr347-shadi-acdab0ebfcdb4b24bdd14171bf7f61d6/evidence.json`: `passed: true`. Native MCP neutral ALLOW, two content BLOCKs, linked observations and independent destination checks passed (`noa/mcp-shadi-88dc4ce9071b496f8fbca820f0aa50a2`). CFN outage refused the call with a degraded linked `NOT_CALLED` observation; recovery executed one allowed tool call. A direct HTTP MCP control still succeeded while CFN was down: this does not establish non-bypassability. |
+| Minikube SHADi OXP and verifier outages | `demos-20261026/mini-shadi-oxp-api-outage-555f43d8/assessment.json` qualifies the same captured OXP-outage request: HTTP 503, one `cf_error` authorization and linked `DEGRADED/NOT_CALLED`, unchanged four native execution counters, restored OXP. Its original marker assertion remains failed: A2A ingress authorization captured no body, so correlation uses the unique source/destination authorization in the exclusive UTC request window and exact verifier logs. No additional request was sent. `demos-20261026/mini-shadi-enforcement-shadi-verifier-outage-14e6898e/evidence.json` passed verifier outage with unchanged counters and restoration. A subsequent native MCP ALLOW in the settings suite verified functional recovery. |
+| Minikube SHADi settings and lifecycle | `demos-20261026/mini-shadi-extra/evidence.json`: all 12 cases passed, including four-mode GET/PATCH (`2/0/0/2` internal rows), boot `NONE`, PATCH `INTERNAL` then core-only restart restoring `NONE`, historical reads, existing-release upgrade and platform-only/manual `register-ce`/association/`attach` with a real native MCP ALLOW. The MAS, four PVCs, resource/release ownership, images and history were retained; the final boot/active mode was `INTERNAL`. |
+| Envoy → SHADi adapter switch | `demos-20261026/adapter-switch-envoy-shadi.json`: retained the Management MAS/agent identities, four PVC UID/PV pairs, core/operator release ownership and common immutable images. Authorized de-adoption removed the former CASA MAS and three bindings before SHADi attached. `demos-20261026/adapter-switch-old-history.json` also read the original Envoy audit record unchanged through the SHADi stack. |
+| RabbitMQ restart and first subsequent flow | `pr347-broker-e3c05937e43148899675c48fc0445175/evidence.json` replaced the broker Pod and verified automatic restoration of `claris → new_session_in`. With no intervening native warm-up request, `noa-mini-kube-shadi-f60ec34fb1314fb6bb469da9ebaf3b48/evidence.json` passed: its first ALLOW incremented all four counters `0 → 1`; controlled BLOCK and CFN outage also passed. Public verification exited 0 in 54.43s. `demos-20261026/post-broker-mcp/evidence.json` then passed one native MCP ALLOW, exactly one destination invocation and its linked successful observation. This measures the new flow and binding recovery, not lossless queues or semantic-analysis recovery. |
+| Disposable operator lifecycle | `demos-20261026/operator-lifecycle/evidence.json`: uninstall/reinstall retained CRD and binding UIDs; standalone `6ba8c84` → integrated chart upgrade in the same release/namespace retained ownership and eight resource UIDs. Controller readiness and RBAC passed. This used the existing operator binary and no istiod or governed traffic; it qualifies packaging and retention, not traffic migration. |
+
+The native MCP host used its canonical Dockerfile debug build; the release-build
+claim applies to the A2A SHADi hosts.
+
+Compose settings changes were process-local: public `up` set boot `NONE`, PATCH
+selected `INTERNAL`, and restarting the core restored boot `NONE` while historical
+records remained readable. Both adapters were restored to boot/active `INTERNAL`.
+`CFN` modes prove internal persistence selection only; CFN audit ingestion remains
+unimplemented. Manual onboarding reused an existing MAS and CE association through
+`register-ce`/Management API/`attach`; fresh MAS creation and Management UI clicks
+were not exercised. The native helpers' discovery behavior does not establish
+cold-start or retry-free first-call qualification.
+
+The first Minikube Envoy extras artifact remains `passed: false`: seven cases
+passed before an external DNS failure downloading `istiod-1.30.2.tgz` interrupted
+public `up` (`demos-20261026/mini-kube-envoy-up-b3cd1285.log`). Its `finally`
+restored healthy `INTERNAL`. The resume artifact reused the captured baseline,
+completed platform-only/manual-attach checks and retained the same identities/data;
+it records `passed: true`, `combined_qualification_passed: true` and
+`restored_healthy_internal: true`. This supports the combined checks, not an
+uninterrupted suite. Fresh MAS creation and Management UI clicks remain untested.
+
+Minikube used the isolated `ioc-istio-qualification` profile at 8 CPUs/10 GiB after
+memory pressure at 8 GiB. The initial node OOM snapshot was zero; that observation
+does not cover later child containers. At 10:37 on 2026-10-27, kernel evidence in
+`demos-20261026/neo4j-pod-oom.log` records a real Neo4j Java process cgroup OOM
+at the former 512 MiB limit. The working-tree chart raises Neo4j to 1 GiB and was
+applied live. A subsequent exit 137 at 1 GiB coincided with `SandboxChanged`;
+that exit alone does not establish another OOM.
+
+Captured `minikube start` logs show containerd, Docker and control-plane restarts
+(`demos-20261026/minikube-start-runtime-restarts.log`). The working-tree launcher
+now checks Host/Kubelet/APIServer `Running` and Kubeconfig `Configured`, reusing a
+healthy profile instead of issuing `start`; other states still start it. The regression
+test failed against the previous unconditional start; the corrected full suite passed
+360 tests with one skip. `demos-20261026/healthy-profile-reuse.json` also passed:
+the API-server UID, container and restart count stayed unchanged, no `minikube start`
+ran and no native application request was sent. The first SHADi deployment still used
+the earlier startup path; its subsequent lifecycle runs exercise this correction.
+
+Current binaries are from `f47395f5`, with an uncommitted chart correction that
+removes the duplicated `/healthz` from the registered CE base URL.
+`demos-20261026/ce-health-live.json` records the former 404/unhealthy registration
+and corrected `healthy: true`, `status: online` result. The runtime evidence therefore
+includes working-tree chart corrections; it is not qualification of unmodified HEAD.
+
+`demos-20261026/final-state.json` records the final running SHADi demo: all 36
+active deployments and 36 running pods were Ready, all four PVCs remained Bound,
+backend/Explorer Settings and the demo UI returned HTTP 200, and boot/active audit
+mode was `INTERNAL`. The API-server container/restart count stayed unchanged across
+the corrected lifecycle runs, and the user's active context remained `docker-desktop`.
+Readiness of the analysis workers is not semantic qualification. Compose was stopped
+with its containers and volumes retained while this Minikube stack ran.
+
+### OXP analysis evidence and limits
+
+The 2026-10-22 embedding 403 is historical. Current provider preflight returned
+HTTP 200; more strongly, actual OXP worker calls returned 200 and persisted 78
+`azure/text-embedding-3-small` vectors of 1536 dimensions across eight sessions.
+Native `session.end` arrived automatically after roughly five minutes idle; no
+closure event was injected. All eight sessions normalized, and native Duration/Cost
+metrics persisted. Evidence is `demos-20261026/embedding-preflight.json`,
+`demos-20261026/oxp-analysis/summary.json` and
+`demos-20261026/oxp-analysis/contract-and-graph-evidence.json`.
+
+Full semantic analysis is still **not qualified**:
+
+- The packaged MAS lookup aliases `masName`, but its DAL reader reads `masId`;
+  decision-block dropped all eight sessions despite existing MAS/`executesSession` data.
+- Session nodes lack `hasInitialState`/`hasFinalState` links required by input/output
+  embedding and grouping queries. Persisted State embeddings alone do not satisfy that contract.
+- Eight sessions are below hierarchical grouping's minimum of 20. No completed
+  SemanticGroup attachment or routed semantic analysis/stateful evaluation was observed.
+- The clean session persisted 11 LLMCall nodes, but the cost worker counted zero
+  LLM calls and stored Cost 0. Metric persistence does not prove cost correctness.
+- Trajectory is an unimplemented HTTP 200 placeholder; the execution-graph API
+  synthesized a Session with null input/output and zero edges despite persisted graph
+  nodes. Successful HTTP responses and worker readiness do not prove semantic results.
+
+### Independent HTTP trace continuity
+
+`demos-20261026/trace-correlation/summary.json` records a separate controlled CF
+contract fixture with real Istio/Go/Wasm, a counted upstream and the INTERNAL journal.
+The fixed-header control preserved its trace ID. The no-header case **failed**
+trace continuity: Wasm's injected counter increased `0 → 1`, but filter/audit trace
+`b16938f264d34778b17bb8a243459887` differed from upstream trace
+`29c0734ce1a6ef81d0117faab37bfbee`. Each request had one exact marked audit record
+and independent CF/upstream counter increments of one.
+
+`demos-20261026/trace-correlation/diagnosis.json` records the pinned Envoy source
+diagnosis: HCM creates its active span before decode
+filters; Wasm derives a separate ID from `x-request-id`, which Go/audit uses, then
+the router injects HCM's active span into the outgoing header. No configuration or
+runtime fix was qualified in that capture. The correction and requalification
+below supersede this gap. This result is separate from passing NOA routes that
+carry native application-owned Observe activity context.
+
+### Earlier qualification (2026-10-22)
+
+The Compose-aligned demo passed live enforcement checks on 2026-10-22 against
+real CF/OXP and native applications in profile `ioc-istio-qualification`:
+
+- Envoy: `noa-mini-kube-0c256b8fd6914c53a5599d3d5afaeb80` passed ALLOW
+  (26 governed decisions), controlled A2A BLOCK, five native SDK MCP/LLM
+  allow/block cases and fail-closed CFN outage. Three current bindings were
+  `Qualified`; observed journal loss/failure/queue metrics were zero.
+- SHADi A2A: `noa-mini-kube-shadi-7134474a55bc47b69b8d75644483bef3` passed
+  four-route ALLOW, sensitive schedule BLOCK and fail-closed CFN outage, with
+  independent execution counters and linked response evidence.
+- Native SHADi MCP: `noa/mcp-shadi-228143b0c77b44e7ac4f70693789c276` passed
+  one neutral ALLOW and two sensitive BLOCK cases, three linked observations
+  and exactly one destination tool invocation. This reused the Compose MCP
+  verifier with Kubernetes exec/log/audit I/O adapters; the public Minikube
+  `verify` command does not yet include this separate MCP check.
+
+Evidence paths below are relative to `integration-results/` and remain local,
+not checked-in fixtures. The Envoy run retains an unsuccessful preliminary BLOCK
+attempt where the model declined delegation; the subsequent controlled delegation
+provides the actual policy proof. A model refusal is not counted as enforcement.
+
+The full stack, including eight OXP analysis workers, was enabled. Docker limits
+for this profile were increased to 8 CPUs and 10 GiB after pressure at 6 CPUs/8 GiB.
+This qualifies the measured enforcement flows, not semantic analysis correctness.
+The first SHADi runs used published hosts from source revision `c9d9044`.
+The follow-up below rebuilt both hosts from PR source `2942b9d`, including main's
+bounded observation-error logs, and rebuilt the MAS wrapper with `--pull`.
+Selected immutable digests are in the demo image ConfigMap and operator release bundle.
+
+### Rebuilt-host and extended checks (2026-10-22)
+
+- `noa-mini-kube-shadi-a6f2a668280f4553bee42902c8e98140` passed A2A
+  allow/block/outage with rebuilt hosts and wrapper. The A2A host used the
+  Dockerfile's `CARGO_PROFILE=dev` qualification profile, not a release build.
+- A final repetition after broker restart,
+  `noa-mini-kube-shadi-e96eeb5fa4d64b5d87de461f832cdb6d`, **failed** its ALLOW
+  assertion: the concierge counter did not increase. Its authorization was
+  explicitly blocked by CE check `OXP_SESSION_CONTEXT` (missing context), and
+  the same trace recorded an OXP realtime-event read timeout. This is an open
+  context-availability/repeatability limit, not a passing E2E run or a Rust
+  transport failure. No policy or deadline was relaxed and no retry replaces it.
+- `pr347-shadi-e0c1a761095b488f96d4bdbea599bda3` passed native MCP allow/block,
+  CFN outage and recovery after a broker restart. During outage the application
+  refused the call, the authorization retained the fail-closed CF-unreachable
+  reason, its linked observation was `DEGRADED`/`NOT_CALLED`, and no native MCP
+  destination invocation occurred. CFN was restored and a subsequent allowed
+  native call executed exactly once. The separate native allow/block evidence is
+  `noa/mcp-shadi-f59e7ac7a3c74b3685cfd7221771df0f`.
+- The same run demonstrated a bypass limit: while CFN was down, a benign direct
+  HTTP MCP call to `noa-mcp:8001/mcp` read `train_table.txt`. This unmediated path
+  was reachable in that run. The guard refresh below closes this specific HTTP
+  path; the demo does **not** provide universal non-bypassability.
+- `pr347-broker-d16ccc2c10124dd08cc241355a547ac4` replaced the RabbitMQ Pod
+  and verified automatic restoration of `claris → new_session_in`. Previously
+  the ephemeral broker lost this binding while its old initialization Job stayed
+  complete. The broker now declares the compatible exchange, queue and binding
+  in a bounded `postStart` hook on every start, without waiting for workers.
+- `pr347-oxp-77012242c6374479a165b9002143e7d3` records the analysis investigation.
+  After restoring the binding, normalization processed the actual A2A session and
+  wrote graph data. This does not establish semantic correctness: embeddings
+  then returned HTTP 403 for `azure/text-embedding-3-small`, and the then-current key listed
+  no authorized embedding model. That provider blocker is superseded by the current embedding evidence above;
+  the remaining semantic limits are still explicit. API trajectory returned an unimplemented placeholder, and the
+  sampled persisted-metrics read was empty; HTTP 200 is not analysis proof.
+
+The extended MCP checks use the local Kubernetes I/O adapter described above;
+they are not yet part of the public `verify` command. Failed preliminary harness
+attempts remain alongside passing evidence, including corrections to pagination,
+the authorization-versus-observation assertion and the HTTP control port.
+
+The initial Cognition Store read exceeded the CE's 1s deadline; the earlier run
+passed with the store warmed. No timeout was relaxed for the new runs either. The launcher handles existing
+node limits and restarts CFN after first workspace binding. Cold-start availability
+and the full OXP analysis pipeline require their own evidence.
+
+## Correlation and MCP guard refresh (2026-10-27)
+
+These checks use the working-tree fixes after `f47395f5`, not unmodified HEAD.
+The operator now bridges HCM's active trace/span IDs into Go with native
+formatters. Wasm preserves incoming carriers in this composition. Go strips the
+internal headers and leaves absent wire context for the router to inject with
+the tracer's actual flags; it does not guess sampling bits. Legacy explicit
+bootstraps retain their existing default behavior.
+
+- `fixes-20261027/trace-docker-qualification.json` records ten passing cases
+  against the pinned real Istio Envoy and new Go/Wasm: missing header at 0%/100%
+  sampling, existing sampled/unsampled carriers and tracestate, malformed/empty/
+  duplicate rejection, spoofed internal headers and boundary parent linkage.
+  The negative control passes only when it reproduces the expected missing-bridge
+  failures. Actual upstream counters, CF references, exact-body audit rows,
+  structured logs and decoded OTLP spans are captured independently.
+- `fixes-20261027/trace-istio/summary.json` passes both requests through an
+  operator-injected Istio workload. Each request called CF and upstream once
+  and produced one exact-marker audit row. The missing-header trace ID now
+  matches filter, journal and upstream. The SSH harness's CRLF parser failed
+  after saving all traffic; offline Content-Length parsing assessed those same
+  requests without sending another. Hash-authorized de-adoption removed only
+  the fixture namespace/release and preserved the global CRD UID.
+- `fixes-20261027/mcp-live-cb40f5fcb69e4ad8bcc6af55eef09297/evidence.json`
+  passes real Minikube native MCP neutral ALLOW, two sensitive BLOCKs, CFN
+  outage and recovery. Independent destination checks found only allowed
+  execution. With CFN down, the receiver Pod IP's TCP/8001 timed out while
+  its SLIM port remained reachable; the retired `noa-mcp` Service was absent.
+- `fixes-20261027/guard-kernel-readback.json` records the real Pod's tc
+  `mcp_ingress_guard` program, successful init termination, permitted loopback
+  and repeated direct-port rejection with CFN available. The calling MAS
+  process had zero effective, permitted and bounding capabilities. Isolated
+  Docker controls additionally prove rejection with a deliberately wildcard-bound
+  backend, denied unprivileged detach and persistence after application restart.
+- `noa-mini-kube-shadi-c45ede60b2a54078aa0e506e4943d813/evidence.json`
+  passes the public full NOA A2A verification after the guarded deployment:
+  all specialists execute for ALLOW, the protected schedule call is blocked,
+  and CFN outage leaves all four independent counters unchanged.
+- `fixes-20261027/envoy-guard-live-authorized/sdk-summary.json` passes all five
+  native SDK cases through an isolated real Minikube Envoy gateway: neutral
+  MCP/LLM ALLOW and three content BLOCKs, using only explicitly authorized
+  fictitious inputs. Independent backend spans show execution only for the
+  allowed MCP call; denied calls have `NOT_CALLED` audit state. Direct backend
+  TCP/8001 times out while the gateway remains reachable, the tc guard is attached
+  on every external interface, and caller/backend capabilities are empty.
+  An OTLP export timeout in the SDK caller remains a telemetry limit; audit and
+  backend execution evidence do not establish complete distributed export.
+- `ioc-runtime-guard-qualification-5eed82e14e/evidence.json` passes the optional
+  standalone Compose guard with a CF contract fixture: ALLOW/BLOCK, fail-closed
+  CF outage, direct-port denial, repeated startup, namespace-anchor restart,
+  guarded-mode switch rejection and complete cleanup. Independent fixture
+  execution counters back the decisions. This is not a real CF/OXP NOA Compose
+  run. Both NOA Compose graphs render, and controlled lifecycle regressions cover
+  partial startup cleanup, resetting the receiver/backend/initializer once, and
+  rejecting cross-adapter `attach` before mutation; evidence is under
+  `noa-compose-guard-lifecycle-20261027/`.
+
+The first Envoy MCP request exposed FastMCP's HTTP 421 Host protection after moving
+the backend to loopback. All six MCP routes now rewrite Host to `127.0.0.1:8001`,
+matching that listener without weakening its protection. The same configuration
+feeds Compose and Minikube; client mTLS and LLM authorities are unchanged. The
+regression failed before the fix, then passed alongside the live SDK cases above.
+
+Final local checks passed: all Go suites and build, 384 Python tests with one
+Linux-only skip, both Helm adapter lints and 33 chart tests, six Rust tests and
+Wasm build, frontend build and 15 NOA UI tests, actionlint and documentation
+consistency. The skipped Linux credential-ownership test passed separately inside
+Docker. The pinned Istio and standalone Envoy Go plugin ABI checks also passed.
+
+The live rollout exposed an unrelated-prefix hardening bug: applying MAS
+capability restrictions to the Nginx UI caused its cache `chown` to fail.
+Hardening is now restricted to the actual MAS processes and trusted receiver;
+the regression failed first, then passed, and the UI rollout recovered.
+
+The Docker Desktop engine restarted during this qualification and its original
+profile container disappeared. Recovery reused the retained etcd, certificates,
+exact kubeadm/CNI configuration and four PVs; no datastore reset occurred.
+Original OXP image aliases were restored to the exact retained bits, with no OXP
+source/configuration changes or replacement images deployed. Kubelet briefly
+pulled public Redis 7.4.12 and a same-version Neo4j 2026.10.1 image before their
+original aliases were restored; those running instances were not downgraded.
+CFN's database-startup failure was preserved, then only CFN was restarted after
+the database became available. This recovery is not uninterrupted availability
+or a qualification of those public-image changes.
+
+The guard is a specific IPv4 TCP/8001 boundary, not a CF decision engine or a
+general egress policy. See [its threat boundary](../../../../backend/bpf/mcp_ingress/README.md).
+CI now builds and kernel-tests its image natively on AMD64/ARM64 and includes it
+in the existing trusted main publication and immutable Helm release. It also
+runs the real HCM positive/negative regression. Hosted CI and publication of this
+working tree require a later authorized push; local checks do not establish them.
+OXP semantic analysis remains unqualified and outside these changes at the
+owner's request. The earlier semantic diagnosis remains evidence, not an OXP fix.
+
+## Full NOA requalification (2026-10-27)
+
+The public commands were exercised against the real CF/OXP stack with local
+images after `fa8e0f6`, including the Compose gateway UID correction described
+below. The command logs, image IDs, boundary probes and failed attempts are under
+`integration-results/noa-complete-20261027/` (local, ignored).
+
+- Compose/Envoy `action=verify` passed the full UI/moderator/three-specialist
+  MCP/LLM flow with 270 native Observe spans
+  (`noa/noa-clean-39983297-58db-4c4d-826d-8bf1b6879df6`), content denial and
+  neutral control plus CFN/OXP outage/restoration
+  (`noa/noa-enforcement-cede94ce-e692-4063-8310-ecaf7926799a`), and all five
+  event-backed SDK cases (`noa/noa-sdk-events-402ab1d7-cd58-4f8e-8c8e-3b7ce7831367`).
+- Compose/SHADi `action=verify` passed the full flow with 76 native spans and
+  seven linked authorization/reply route pairs
+  (`noa/noa-clean-4c5cf20c-ac21-4e9d-bcdd-311a77e4b0a7`), content denial,
+  neutral control and CFN/OXP/verifier outage/restoration
+  (`noa/noa-enforcement-c8d1f35d-afd8-4195-8b27-26488ab73b6d`), and native
+  MCP ALLOW/BLOCK/BLOCK with independent destination evidence
+  (`noa/mcp-shadi-34560b1b6f194ced8349f36fc9085aa3`).
+- Minikube/Envoy `action=verify` passed
+  (`noa-mini-kube-760c0a1ed72a4845b29c78c9fe910ed4`): 26 governed ALLOW
+  decisions across the three specialists and MCP/LLM, controlled content BLOCK,
+  all five native SDK cases and fail-closed CFN outage/restoration. Native
+  Observe references/events and Audit Flows were checked; all three current
+  bindings became `Qualified=True`, with zero journal loss/failure/queue metrics.
+  The first sensitive wording was declined by the moderator; the second reached
+  enforcement and was blocked without concierge execution. Both candidates
+  remain recorded. A fresh post-recovery kernel probe passed direct-port denial,
+  receiver/loopback reachability and zero caller/backend capabilities.
+
+The initial Compose/Envoy startup failed because the image's root entrypoint
+tried to `chown` stdout/stderr after capability removal. Envoy now runs as
+`1000:1000`, the owner of its private TLS key; all capabilities remain dropped.
+The regression failed before this correction and passed afterwards. The complete
+Python suite then passed 385 tests with the existing Linux-only skip. Real guard
+probes passed in both Compose adapters: direct backend TCP/8001 timed out, the
+trusted receiver remained reachable, tc filters were attached on every external
+interface and caller/backend capabilities were empty. Before controlled shutdown,
+42 Compose containers were running and all configured healthchecks passed; named
+volumes remain.
+
+The first Minikube/Envoy run returned an application answer but failed qualification
+when ClickHouse's liveness timeout caused a restart and killed the evidence query
+with exit 137 (`noa-mini-kube-d15c4590b6a041b282ed7812fe15a7fd`). With explicit
+owner approval, only ClickHouse resources/probes in this diagnostic profile changed:
+CPU limit 2, probe timeout 5s and a bounded startup probe. Its image, memory limit,
+environment, data and CE/CF decision budgets stayed unchanged.
+
+Profile recovery required additional environment work. A normal resume disabled
+the restored bridge CNI; the exact saved configuration was reactivated. The profile
+container disappeared during the interruption while its persistent volume remained.
+An offline etcd/certificate snapshot preceded reconstruction of the missing control
+files; CA hashes and all four PVC identities were preserved. Sixteen GHCR aliases
+and seven local artifacts were restored to their exact existing image IDs/digests.
+The recreated node reused old 6 GiB/4 CPU limits despite the requested arguments,
+causing OOM kills and a disconnected request
+(`noa-mini-kube-fb08ff561526426fbf08e050a956f86b`). Its prior 10 GiB/8 CPU limits
+were restored live, and all deployments became available before the next attempt.
+These failures remain evidence; this recovery is not a cold-start availability claim.
+
+## Remaining demo qualification
+
+The [local deployment run on 2026-10-26](../../../../deployments/README.md#local-deployment-validation-2026-10-26)
+uses a CF contract fixture and remains separate from the real CF/OXP NOA evidence above.
+
+| Check | Remaining evidence / limit |
+|---|---|
+| Public verification coverage | The separate Kubernetes native-MCP adapter was exercised above; public Minikube `verify` still covers A2A only for SHADi. The extra live drivers/evidence are local, ignored qualification artifacts. |
+| Further lifecycle variants | Both Minikube adapter-switch directions, Compose Envoy → SHADi, healthy-profile reuse and existing-MAS manual attach passed. Fresh MAS/CE creation and Management UI interactions were not exercised. |
+| Activity correlation | The missing-header regression is corrected and passes real HCM/OTel plus operator-injected Istio checks above. Full distributed trace export remains outside scope. |
+| Broader availability | Earlier first flows after setup/RabbitMQ restart passed without extra warm-up or relaxed decision budgets. The latest Envoy pass required the diagnostic capacity/probe adjustments and profile recovery above. These runs do not establish universal cold-start or long-running availability. Earlier missing-context, probe and memory failures remain evidence. |
+| OXP semantics | Resolve/verify the packaged MAS lookup, Session IO links, grouping minimum/sample evidence, cost correctness and actual semantic outputs described above. Embedding authorization is no longer the blocker. |
+| Native AMD64 full demo | Run real CF/OXP NOA on native AMD64 hardware. Captured CI at `f47395f5` has 33 successful and two skipped checks, including both architectures' image builds and Envoy ABI plus controlled integration suites; these do not establish a native AMD64 full NOA run. |
+
+Disposable operator CRD retention and same-release packaging migration passed as
+bounded above. Published enforcement-image acquisition remains outside this local-image
+pass. Emulated amd64-only demo applications on ARM64 do not qualify native AMD64 runtime behavior.
+
+## Preflight checks
+
+```sh
+make demo name=noa adapter=envoy infra=mini-kube action=config
+make demo name=noa adapter=shadi infra=mini-kube action=config
+make demo name=noa adapter=envoy infra=mini-kube action=doctor
+```
+
+Rendering does not apply manifests or expose credential values. Envoy startup checks
+the current Linux plugin against the exact pinned Istio binary and gateway binary.
+Automatic startup waits for the three current operator `ProxyReady` bindings and
+for the gateway and native applications. SHADi waits for its verifier, receivers
+and applications; it does not require Istio.
+
+## Live acceptance checks
+
+After startup, with the matching adapter:
+
+```sh
+make demo name=noa adapter=envoy infra=mini-kube action=verify
+make demo name=noa adapter=shadi infra=mini-kube action=verify
+```
+
+| Adapter | Required evidence |
+|---|---|
+| Envoy ALLOW | All three specialists execute; A2A, MCP and LLM decisions match native Observe trace/span references; MCP/LLM native pre-call events are present |
+| Envoy BLOCK | Controlled specialist delegation is blocked without executing the target; native SDK MCP/LLM client controls independently exercise allow/block policies |
+| Envoy CFN outage | The first governed boundary fails closed and no protected specialist executes; CFN is restored in `finally` |
+| SHADi ALLOW | Four sender routes have ALLOW authorizations and successful linked reply observations; independent moderator/specialist counters increase |
+| SHADi BLOCK | Sensitive schedule delegation has a recorded BLOCK and the target counter does not increase |
+| SHADi CFN outage | Ingress fails with the exact request's classified CF unavailable/timeout authorization and distinct trusted-host send reference; all independent execution counters remain unchanged; CFN is restored in `finally` |
+
+The Envoy driver additionally checks Audit Flows, three current `Qualified`
+bindings and zero observed journal loss/failure/queue metrics. Model refusal alone
+is not a successful policy test. Failed attempts retain evidence.
+
+On outage, the native application's error response can omit `session_id`. The
+driver then requires a unique request marker in the captured audit body, a
+fail-closed CF degradation with upstream `NOT_CALLED`, and the exact native
+trace/span in OXP. It reads the actual published session ID, rejecting ambiguous,
+redacted or truncated evidence; it never derives a session ID from a trace ID.
+CFN restoration runs in `finally`.
+
+## Evidence output
+
+```text
+integration-results/noa-mini-kube-<run-id>/evidence.json
+integration-results/noa-mini-kube-shadi-<run-id>/evidence.json
+integration-results/noa/mcp-shadi-<run-id>/evidence.json
+```
+
+Inspect the top-level `passed`, each successful case and any failed preliminary
+attempts before citing a run. Exact image digests remain in `demo-images` and the
+operator release bundle. Configuration/unit tests do not establish live behavior.
+
+## Coverage limits
+
+Envoy governs configured A2A/MCP/LLM routes; UI ingress is direct. SHADi governs
+ingress/A2A and native MCP sender authorization, while LLM calls remain direct.
+Native MCP allow/block, CFN outage and recovery were checked separately as above.
+Development CF/journal
+plaintext exceptions are explicit. Production identity, general bypass resistance,
+NetworkPolicy and semantic CASA remain outside this evidence. The scoped eBPF
+MCP init guard is installed and measured above; no host propagator, DaemonSet,
+NetworkPolicy or production qualification is claimed.
+The full analysis
+workers are configured by default; runs with `NOA_K8S_ANALYSIS_WORKERS=false`
+qualify enforcement only, not the omitted analysis pipeline.

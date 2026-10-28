@@ -2,7 +2,8 @@
 
 <!-- kind: source -->
 
-Status: implemented packaging, 2026-10-09. Not Kubernetes runtime-qualified.
+Status: implemented packaging, updated 2026-10-26. Both local Kubernetes runtimes
+were exercised with a CF contract fixture; production qualification remains open.
 Tracked by Beads `ioc-scaling-enforcement-proxy-9ux`.
 
 ## Intent and boundary
@@ -11,6 +12,13 @@ Expose the same `shadi|envoy` adapter choice as the Docker demos in the existing
 `ioc-enforcement-proxy` Helm chart. CF and OXP are external and never installed,
 configured or given credentials by this chart. Mediation-core, PostgreSQL and the
 optional Explorer UI remain shared across adapters.
+
+The same chart also contains the [optional Istio adoption operator](../../deployments/helm/ioc-enforcement-proxy/operator.md).
+`operator.enabled=false` is the default; enabling it adds operator resources under
+`templates/operator`. `runtime.enabled=false` omits the adapter, journal, database
+and UI for an operator-only release. Istio, the CASA CRD and the qualified artifact
+bundle remain external. Operator settings live under `operator.*` and do not
+change the meaning of the runtime adapter selector.
 
 The SHADi option installs the Go authorization service, not a middle SLIM relay.
 Trusted application hosts must already use our upstream AgentVerifier integration
@@ -31,6 +39,10 @@ Only `envoy` and `shadi` are accepted; invalid values fail rendering.
 
 ```yaml
 adapter: envoy # or shadi
+runtime:
+  enabled: true
+operator:
+  enabled: false
 proxy:
   cfAddress: cf.example.org:443
   cfTimeout: 2s
@@ -63,19 +75,23 @@ with SHADi fails explicitly rather than silently ignoring the application.
 
 ## Rendered resources
 
-Both adapters install the existing mediation-core, PostgreSQL Deployment/Service/PVC
+With `runtime.enabled=true`, both adapters install the existing mediation-core,
+PostgreSQL Deployment/Service/PVC when `postgres.enabled=true`,
 and optional UI Deployment/Service. Preserve their resource names and selectors
 so changing adapter does not replace the database identity or storage claim.
 
 Envoy installs its current proxy Deployment/Service and ConfigMap, with Go/Wasm
 init containers. SHADi installs a verifier Deployment/ClusterIP Service on 8443
 and a ConfigMap containing the host/route registry. No Envoy, Go-plugin or Wasm
-resources are rendered in SHADi mode; no verifier resources in Envoy mode.
+runtime resources are rendered in SHADi mode; no verifier resources in Envoy mode.
+The independently enabled operator may govern separate Istio workloads with either
+runtime adapter selected.
 
 The verifier sets `SHADI_VERIFIER_ADDRESS=:8443`, mounts configuration and server
 mTLS credentials read-only, and consumes the shared CF and audit-journal settings.
 Journal writer credentials are a separate Secret mount from host-facing server
-credentials. TLS cannot be disabled for CF, journal or host authorization.
+credentials. Journal and host authorization require mTLS. CF uses TLS by default;
+`proxy.cfAllowPlaintext=true` is the explicit local-development exception.
 CF continues to use the runtime's existing system trust-store support; this
 change does not promise a new custom CF CA/client-certificate interface.
 
@@ -97,11 +113,15 @@ mediation-core's writer allow-list must authorize the verifier journal client.
 Adapter switching requires an operator-controlled workload cutover: repointing
 Envoy clients or configuring trusted SHADi hosts is external to this release.
 A Helm upgrade alone cannot transparently switch the application's transport.
-Database/PVC naming stays stable; chart uninstall retains its existing documented
-storage behavior and is not a supported way to switch adapters.
+Database/PVC naming stays stable. The PostgreSQL PVC uses Helm's `keep` policy,
+retaining data across uninstall/reinstall with the same release and credentials.
+Existing releases require an upgrade to record that policy before uninstall.
+The local helper removes retained storage only with `KUBERNETES_PURGE=true`;
+uninstall is not a supported way to switch adapters.
 
-OCI release preparation must apply the published SHADi digest to `images.shadi`,
-not merely list it in `release.json`. Keep amd64/arm64 image publication and add
+OCI release preparation applies the SHADi digest to `images.shadi` and the optional
+operator digest to `operator.image`, as well as recording both in `release.json`.
+Keep amd64/arm64 image publication and add
 both-adapter Helm validation to CI. Local Minikube image build/load helpers must
 make the selected adapter image available; no cluster changes run without an
 explicitly selected context and required inputs.
@@ -126,6 +146,8 @@ explicitly selected context and required inputs.
 
 ## Non-goals
 
-No CF/OXP, SLIM node, application hosts or demo MAS deployments. No automatic
-injection, operator, Istio, new public API, universal non-bypassability, native
-MCP/LLM enforcement or production security qualification.
+The runtime adapter templates install no CF/OXP, SLIM node, trusted application
+hosts or demo MAS. The optional operator composes selected workloads through an
+existing Istio installation; it does not install Istio or an admission webhook.
+No new public API, universal non-bypassability or production security qualification
+is implied. Native MCP/LLM application wiring belongs to the demos and external hosts.

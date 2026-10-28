@@ -17,7 +17,7 @@ on:
       - "wasm/README.md"
       - "scripts/README.md"
       - "scripts/docs/generate_docs.py"
-      - "tests/test_docs_generation.py"
+      - "tests/tooling/test_documentation.py"
       - "scripts/docs/check_docs_beads_consistency.py"
       - "scripts/beads/install-beads-hooks.sh"
       - ".github/workflows/docs-beads-consistency.yml"
@@ -38,7 +38,7 @@ on:
       - "wasm/README.md"
       - "scripts/README.md"
       - "scripts/docs/generate_docs.py"
-      - "tests/test_docs_generation.py"
+      - "tests/tooling/test_documentation.py"
       - "scripts/docs/check_docs_beads_consistency.py"
       - "scripts/beads/install-beads-hooks.sh"
       - ".github/workflows/docs-beads-consistency.yml"
@@ -52,8 +52,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Run Beads-to-GitHub sync policy tests
-        run: python3 -m unittest tests/test_beads_github_sync.py
+        run: python3 -m unittest tests.tooling.test_github_sync
       - name: Test documentation generation
-        run: python3 -m unittest tests/test_docs_generation.py
+        run: python3 -m unittest tests.tooling.test_documentation
       - name: Validate Beads export and documentation contracts
         run: python3 scripts/docs/check_docs_beads_consistency.py

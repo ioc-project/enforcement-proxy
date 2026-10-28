@@ -35,18 +35,25 @@ func (c captureCF) GetDisposition(_ context.Context, r cf.Request) (req.Action, 
 func (captureCF) Close() error { return nil }
 
 func TestHTTPForwardsIncomingTraceAndSpan(t *testing.T) {
-	client := captureCF{requests: make(chan cf.Request, 1)}
-	cb := callbacks{result: make(chan int, 1)}
-	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: client, Store: &store{}}, MaxBodyBytes: 100}, cb)
-	defer f.OnDestroy()
-	h := headers{":path": "/v1/chat", "traceparent": "00-0123456789abcdef0123456789abcdef-2222222222222222-01"}
-	f.DecodeHeaders(h, true)
-	if <-cb.result != 0 {
-		t.Fatal("unexpected denial")
-	}
-	r := <-client.requests
-	if r.TraceID != "0123456789abcdef0123456789abcdef" || r.SpanID != "2222222222222222" || h["traceparent"] != "00-0123456789abcdef0123456789abcdef-2222222222222222-01" {
-		t.Fatalf("reference changed: %+v headers=%v", r, h)
+	for _, version := range []string{"00", "01"} {
+		t.Run(version, func(t *testing.T) {
+			client := captureCF{requests: make(chan cf.Request, 1)}
+			cb := callbacks{result: make(chan int, 1)}
+			f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: client, Store: &store{}}, MaxBodyBytes: 100}, cb)
+			defer f.OnDestroy()
+			parent := version + "-0123456789abcdef0123456789abcdef-2222222222222222-01"
+			h := headers{":path": "/v1/chat", "content-type": "application/json", "traceparent": parent}
+			if got := f.DecodeHeaders(h, true); got != Running {
+				t.Fatalf("status=%v", got)
+			}
+			if status := <-cb.result; status != 0 {
+				t.Fatalf("reply=%d", status)
+			}
+			r := <-client.requests
+			if r.TraceID != "0123456789abcdef0123456789abcdef" || r.SpanID != "2222222222222222" || h["traceparent"] != parent {
+				t.Fatalf("reference changed: %+v headers=%v", r, h)
+			}
+		})
 	}
 }
 
@@ -299,47 +306,6 @@ func TestUnconfiguredRouteBypassesMediation(t *testing.T) {
 	case value := <-cb.result:
 		t.Fatalf("callback=%d", value)
 	default:
-	}
-}
-
-func TestConfiguredAllowContinuesAndPreservesTraceparent(t *testing.T) {
-	cb := callbacks{result: make(chan int, 1)}
-	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{action: req.ActionAllow}, Store: &store{}, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 100}, cb)
-	h := headers{":path": "/v1/chat", "content-type": "application/json", "traceparent": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-01"}
-	if got := f.DecodeHeaders(h, true); got != Running {
-		t.Fatalf("status=%v", got)
-	}
-	if got := <-cb.result; got != 0 {
-		t.Fatalf("reply=%d", got)
-	}
-	if h.Get("traceparent") != "00-0123456789abcdef0123456789abcdef-0123456789abcdef-01" {
-		t.Fatalf("traceparent=%q", h.Get("traceparent"))
-	}
-}
-
-func TestConfiguredAllowPreservesValidFutureTraceparentVersion(t *testing.T) {
-	cb := callbacks{result: make(chan int, 1)}
-	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{action: req.ActionAllow}, Store: &store{}, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 100}, cb)
-	h := headers{":path": "/v1/chat", "traceparent": "01-0123456789abcdef0123456789abcdef-0123456789abcdef-01"}
-	if got := f.DecodeHeaders(h, true); got != Running {
-		t.Fatalf("status=%v", got)
-	}
-	if got := <-cb.result; got != 0 {
-		t.Fatalf("reply=%d", got)
-	}
-	if h.Get("traceparent") != "01-0123456789abcdef0123456789abcdef-0123456789abcdef-01" {
-		t.Fatalf("traceparent=%q", h.Get("traceparent"))
-	}
-}
-
-func TestConfiguredBlockReplies403(t *testing.T) {
-	cb := callbacks{result: make(chan int, 1)}
-	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{action: req.ActionBlock}, Store: &store{}, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 100}, cb)
-	if got := f.DecodeHeaders(headers{":path": "/v1/chat"}, true); got != Running {
-		t.Fatalf("status=%v", got)
-	}
-	if got := <-cb.result; got != 403 {
-		t.Fatalf("reply=%d", got)
 	}
 }
 

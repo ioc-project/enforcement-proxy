@@ -1,3 +1,4 @@
+{{- if .Values.runtime.enabled }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -62,3 +63,5 @@ spec:
       volumes:
         - name: journal
           secret: {secretName: {{ include "ep.serverSecret" . }}, defaultMode: 0440}
+
+{{- end }}

@@ -37,6 +37,13 @@ func (a observeActivity) extra() map[string]string {
 	return extra
 }
 
+// Shared with boundary admission so native application carriers cannot be
+// mistaken for uninstrumented input and replaced with a proxy-owned activity.
+var a2aActivityShapes = []struct{ carrier, messageID []string }{
+	{[]string{"message", "metadata", "observe"}, []string{"message", "messageId"}},
+	{[]string{"params", "metadata", "observe"}, []string{"params", "message", "messageId"}},
+}
+
 // a2aActivity supports the Observe SDK's REST SendMessageRequest (message.metadata)
 // and legacy JSON-RPC message/send (params.metadata) wire shapes.
 // It selects an activity reference without modifying the body or HTTP carrier.
@@ -58,10 +65,7 @@ func a2aActivity(body []byte, truncated bool) (observeActivity, error) {
 	// request that has a metadata field, so both wire shapes are accepted. When
 	// both carry one they must agree, otherwise the activity is ambiguous.
 	var found []observeActivity
-	for _, shape := range []struct{ carrier, messageID []string }{
-		{[]string{"message", "metadata", "observe"}, []string{"message", "messageId"}},
-		{[]string{"params", "metadata", "observe"}, []string{"params", "message", "messageId"}},
-	} {
+	for _, shape := range a2aActivityShapes {
 		raw, present, err := a2aPath(json.RawMessage(body), pathWith(shape.carrier, "traceparent"))
 		if err != nil {
 			return observeActivity{}, err

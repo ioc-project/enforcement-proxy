@@ -51,7 +51,8 @@ def main():
     # Exercise the actual Linux root/nonroot cleanup boundary, including failed setup.
     docker("run", "--rm", "--user", "0:0", "--entrypoint", "python",
            "-v", f"{ROOT}:/repo:ro", "-w", "/repo", images["host"],
-           "-m", "unittest", "discover", "-s", "tests", "-p", "test_shadi_credentials.py", capture=False)
+           "-m", "unittest", "tests.demos.test_integration.DemoHostnameTest",
+           "tests.demos.test_integration.CredentialCleanupTest", capture=False)
     prefix = "ioc-shadi-test-" + secrets.token_hex(5)
     containers = []
     report = {"passed": False, "cf": "contract fixture, not real CF/OXP", "cases": []}

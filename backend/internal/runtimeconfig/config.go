@@ -24,9 +24,14 @@ type Config struct {
 	MaxMediatedBodyBytes           int
 	Capture                        mediation.CapturePolicy
 	FailurePosture                 mediation.FailurePosture
+	Boundary                       *Boundary
 }
 
 func FromEnv(getenv func(string) string) (Config, error) {
+	boundary, err := boundaryConfig(getenv)
+	if err != nil {
+		return Config{}, err
+	}
 	address := strings.TrimSpace(getenv("CF_ENFORCEMENT_ADDRESS"))
 	if address == "" {
 		return Config{}, fmt.Errorf("sidecar config: CF_ENFORCEMENT_ADDRESS is required")
@@ -91,7 +96,7 @@ func FromEnv(getenv func(string) string) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	return Config{CF: cf.Config{Address: address, Timeout: timeout, AllowPlaintext: plaintext}, AuditJournalAddress: auditJournalAddress, AuditJournalQueueCapacity: journalQueueCapacity, AuditJournalRPCTimeout: journalRPCTimeout, AuditJournalTLS: journalTLS, AuditJournalAllowInsecureLocal: journalAllowInsecureLocal, MaxMediatedBodyBytes: maxBody, Capture: mediation.CapturePolicy{MaxBytes: maxCapture, Redactors: patterns}, FailurePosture: posture}, nil
+	return Config{CF: cf.Config{Address: address, Timeout: timeout, AllowPlaintext: plaintext}, AuditJournalAddress: auditJournalAddress, AuditJournalQueueCapacity: journalQueueCapacity, AuditJournalRPCTimeout: journalRPCTimeout, AuditJournalTLS: journalTLS, AuditJournalAllowInsecureLocal: journalAllowInsecureLocal, MaxMediatedBodyBytes: maxBody, Capture: mediation.CapturePolicy{MaxBytes: maxCapture, Redactors: patterns}, FailurePosture: posture, Boundary: boundary}, nil
 }
 
 func parseFailurePosture(raw string) (mediation.FailurePosture, error) {

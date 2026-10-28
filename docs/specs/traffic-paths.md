@@ -42,8 +42,10 @@ The [local Compose workflow](../../deployments/README.md#enforcement-runtime-com
 selects one adapter per project, with shared PostgreSQL/mediation-core services. Envoy owns the
 Go/Wasm installers and HTTP test upstream; AgentBridge does not require them.
 
-Select `RUNTIME_FLAVOR=envoy` or `RUNTIME_FLAVOR=agentbridge` in `integration.env` or the shell for launcher
-`up`/`config`; an explicit shell value takes precedence. Stop the current project with `down` before switching. Raw Compose profiles are
+Use `make dev adapter=envoy|shadi action=up|config` for the public workflow.
+Direct script callers can still select `RUNTIME_FLAVOR=envoy|agentbridge` in
+`integration.env` or the shell; the public Make adapter takes precedence.
+Stop the current project with `down` before switching. Raw Compose profiles are
 additive and do not enforce mutual exclusion; the launcher checks existing adapter containers.
 This local packaging rule is not an architectural prohibition on distinct adapters serving
 different traffic paths. The [single-application requirement](enforcement-rules.md#correctness-requirements)
@@ -58,10 +60,17 @@ routes. These are alternative paths, not filters stacked on the same request.
 
 ## How the proxy gets in-path
 
-The NOA Envoy profile repoints upstream MAS A2A/MCP/LLM clients to one internal
+The NOA Compose Envoy profile repoints upstream MAS A2A/MCP/LLM clients to one internal
 mTLS listener on `8444`, with 16 `mediation.outbound` routes. The UI calls the MAS
 directly. No ingress listener or host MAS API port belongs to that profile.
 See [NOA coverage and qualification](../../demos/docker-compose/noa/README.md).
+
+The [NOA Minikube demo](../../demos/mini-kube/noa/README.md) instead uses
+operator-managed Istio inbound filters for the three specialist A2A edges and
+the Compose-derived gateway for MCP/LLM. The operator is an optional component
+of the proxy Helm chart; the demo installs an operator-only release with external
+Istio and a qualified artifact bundle. These steering paths need separate
+runtime evidence even though they share route identities and the Go core.
 
 See [architecture](../architecture.md#how-the-proxy-gets-in-path). Production Kubernetes injection
 is not implemented by the local Compose example. A deployment-only adoption claim requires a test
@@ -69,9 +78,13 @@ with the target workload, the actual redirect/injection and the supported visibi
 
 ## Trace propagation alongside mediation
 
-The Go HTTP filter preserves/creates traceparent and the composed Rust Wasm extension can create a
-missing header. Trace identity is used in CF submission and audit. No current adapter emits traces
-into CF ingestion; propagation is not export and does not provide CF the held message body.
+Standalone legacy Go/Wasm chains retain missing-traceparent generation. Operator-managed Istio
+chains preserve original carriers and use a native bridge for the HCM active trace/span IDs when
+the HTTP carrier is absent. Go consumes and strips the bridge headers without inventing sampling
+flags or a wire carrier; the router performs authoritative propagation. Native Observe activities
+retain their application-owned references. See [transport correlation](tracing-contract.md#envoy-transport-correlation).
+Trace identity is used in CF submission and audit. No current adapter emits traces into CF
+ingestion; propagation is not export and does not provide CF the held message body.
 
 ## Boundaries / needs design
 

@@ -4,11 +4,22 @@ This chart selects `adapter: envoy` (default) or `adapter: shadi`. Envoy retains
 deployment selected by ADR 0035; SHADi deploys the Go sender authorization service defined in
 [ADR 0041](../../../docs/decisions/0041-shadi-sender-verifier-replaces-slim-relay.md). It follows the sibling
 `ioc-proxy` chart conventions for release labels, image overrides, ConfigMaps, Deployments,
-Services and PostgreSQL storage. It installs no operator, CRDs, admission webhook, automatic
-injection, Istio resources, eBPF or CF trace exporter. The explorer UI with runtime settings is optional and
+Services and PostgreSQL storage. By default it installs no operator or CRDs.
+`operator.enabled=true` adds the [optional Istio workload adoption operator](operator.md)
+from `templates/operator`. Istio, the CASA CRD and a qualified release bundle remain
+external prerequisites. The chart installs no admission webhook or CF trace exporter.
+The optional MCP ingress guard below installs a scoped eBPF init loader.
+The explorer UI with runtime settings is optional and
 disabled by default; see [frontend](../../../frontend/README.md).
 
-Native Helm image overrides use `images.<component>.repository`, `tag` and `pullPolicy`. Source defaults
+`runtime.enabled=true` keeps the existing adapter/journal stack. Set it to `false`
+with `operator.enabled=true` for an operator-only installation. All operator
+configuration is under `operator`; it is not a separate chart or Helm dependency.
+See [CRD ownership and migration](operator.md#crd-ownership-and-chart-migration)
+before upgrading an existing standalone operator release.
+
+Native Helm runtime image overrides use `images.<component>.repository`, `tag` and `pullPolicy`;
+the optional operator uses `operator.image`. Source defaults
 select published GHCR `latest`; release preparation pins immutable tags/digests. For the repository's
 demo, runtime Compose and Minikube `images=local|pull` selectors, see [image selection](../../images.md).
 
@@ -23,7 +34,7 @@ The chart requires a real CF endpoint. It has no CF fixture or simulated disposi
 access. Envoy appends final records over the existing `ioc.proxy.v1` journal using mTLS and a
 mediation-core-authorized client URI SAN.
 
-CF and OXP remain external in both modes. SHADi mode installs no Envoy, plugins, SLIM node,
+CF and OXP remain external in both modes. The SHADi runtime installs no Envoy, plugins, SLIM node,
 trusted application hosts or application containers. Its private mTLS verifier authorizes
 already-integrated hosts; installing the chart alone does not govern arbitrary application traffic.
 Host-side instrumentation publishes activity to OXP outside this chart.
@@ -79,7 +90,7 @@ the previous image flags and Helm keys are retired. Local builds use
 `ioc-scaling-enforcement-mediation:dev`; CI targets `ghcr.io/cisco-eti/ioc-scaling-enforcement-mediation`.
 The rename preserves journal/BFF ports, wire contracts and database ownership.
 
-The source `values.yaml` defaults to the five published GHCR images with `latest`
+The source `values.yaml` defines seven enforcement GHCR image references with `latest`
 and `pullPolicy: Always` so new Pods resolve the current tag.
 CI release packaging replaces those tags with the release's immutable tag and digest.
 Configure `imagePullSecrets` to read the private packages.
@@ -108,7 +119,7 @@ not qualify runtime behavior or publish images.
 After the required checks pass on `main`, CI publishes an immutable chart release to
 `oci://ghcr.io/cisco-eti/charts/ioc-enforcement-proxy`. Each published chart carries the
 date-SHA image tag and immutable image digest from its release run for the mediation-core, Go sidecar,
-Wasm installer, SHADi verifier and frontend; it never
+Wasm installer, SHADi verifier, frontend, optional operator and MCP ingress guard; it never
 uses `latest` for those defaults. List available chart versions, choose one, then install it with
 the deployment-specific configuration and Secrets described below:
 
@@ -129,7 +140,8 @@ throwaway Secrets, installs and waits:
 make minikube-run                 # Envoy; add adapter=shadi for the verifier. Ends by forwarding
                                   # the UI, BFF and adapter on the CF stack's host ports (Ctrl-C stops)
 make minikube-forward             # just the forwards; KUBERNETES_FORWARD=false skips them in run
-make minikube-down                # helm uninstall (KUBERNETES_PURGE=true also removes PVC and namespace)
+make minikube-down                # helm uninstall retains PVC, helper Secrets and namespace
+                                 # KUBERNETES_PURGE=true explicitly deletes them
 ```
 
 `make minikube-images`, `minikube-load`, `minikube-secrets`, `minikube-deploy`, `minikube-status`
@@ -165,13 +177,36 @@ Configure the inbound Envoy cluster to reach `127.0.0.1:<application-port>`. Rep
 the proxy Service. For outbound mediation, configure the application to call `127.0.0.1:18081`
 and define the intended peer as a fixed Envoy cluster. The chart installs no iptables redirect or
 transparent steering. A process that can reach the application port directly can bypass mediation;
-network isolation is a deployment responsibility. Automatic injection remains the later `9xf.2`
-increment.
+network isolation is a deployment responsibility. For scoped adoption of existing
+Deployments through Istio injection, select the [optional operator](operator.md).
+
+### Optional MCP ingress guard
+
+For an MCP backend colocated with Envoy, set `mcpIngressGuard.enabled=true` and
+supply its complete `application` container spec. Bind the backend to
+`127.0.0.1:8001` and configure Envoy's upstream cluster for that same endpoint.
+The chart rejects enabling this option without an Envoy runtime and application,
+or with privileged application settings. It drops all application capabilities
+and denies privilege escalation.
+
+The `mcp-ingress-guard` init container uses `images.mcpGuard` and attaches the
+[kernel guard](../../../backend/bpf/mcp_ingress/README.md) before application
+startup. Only that init container receives `BPF`/`NET_ADMIN` and unconfined
+seccomp/AppArmor; it uses no host network or host mounts. Loading failure stops
+startup. External TCP/8001, IPv6, VLAN, fragments and IPv4 options are denied;
+ordinary IPv4 gateway traffic and loopback remain available. The program remains
+attached after init exits and across application restarts.
+
+This option protects the specified backend ingress path. It does not install a
+SHADi application host, protect external upstreams or provide universal egress
+control. The SHADi verifier-only package rejects it; the NOA SHADi demo separately
+colocates its backend and native receiver. Leave it disabled for applications
+that do not use this MCP network boundary.
 
 ## Container environment
 
 Non-secret environment is rendered into one ConfigMap per component and read with `envFrom`, so the
-Deployments carry no inline `env` values (`templates/configmap-env.yaml`):
+runtime Deployments carry no inline `env` values (`templates/configmap-env-*.yaml`):
 
 | ConfigMap | Read by | Holds |
 |---|---|---|
@@ -224,8 +259,12 @@ helm install ep deployments/helm/ioc-enforcement-proxy \
 The default PostgreSQL PVC is 1 GiB with the cluster default StorageClass. Set capacity and class
 explicitly for adoption. PostgreSQL uses `Recreate` to prevent concurrent writers on one volume.
 Backups, retention, network policy and external certificate rotation remain deployment duties.
-Uninstalling the release removes chart-managed PVCs, so back up audit data first. Changes to the
-file or environment ConfigMaps roll the pods that read them (a `checksum/config` or `checksum/env`
+The PVC has `helm.sh/resource-policy: keep`, so uninstall retains it. Reinstalling
+with the same release name/namespace can reuse it; retain the database Secret as
+well. Existing releases need an upgrade to this chart before uninstall to record
+the retention policy in Helm's manifest. Explicitly delete retained PVCs when
+retiring their data; the local helper does this only with `KUBERNETES_PURGE=true`.
+Changes to file or environment ConfigMaps roll the pods that read them (a `checksum/config` or `checksum/env`
 annotation); Secret changes require a controlled rollout, during which the in-memory journal
 queue can lose records.
 

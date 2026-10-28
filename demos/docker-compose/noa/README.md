@@ -20,15 +20,17 @@ example a renamed service or a moved port, before anything is built or started. 
 `.env` (and `CF_DEMO_CE_TAG`); the demo does not pin them. If the CF stack changes on purpose, update the
 contract in the same change as the demo. This is a static check of the rendered configuration, not of a running stack.
 
-The MAS uses its native `/app/bin/main` and `/app/bin/mcp-server` entrypoints. The
-A2A HTTP and optional mTLS clients it needs are in upstream main (commit `ecfa422`,
+Envoy starts the moderator and specialists through the mounted
+`runtime/noa_demo/execution.py` wrapper. It installs execution receipts, then calls
+the upstream HTTP entrypoint. MCP uses `/app/bin/mcp-server`. The
+A2A HTTP and optional mTLS clients are in upstream main (commit `ecfa422`,
 [oxp-sample-apps PR #40](https://github.com/cisco-eti/oxp-sample-apps/pull/40)).
 
 ## Adapters
 
 | Adapter | How calls are governed | CE behavior | Image for the MAS |
 |---|---|---|---|
-| `envoy` (default) | One Envoy sidecar: moderator-to-specialist A2A, specialist MCP and the four agent LLM clients. UI-to-MAS is direct | configured MAS/source/destination rules, then the per-rule content evidence resolved by Demo-CE; Cognition Store | the published `noa-trip-planner-a2a` image, native entrypoints |
+| `envoy` (default) | One Envoy sidecar: moderator-to-specialist A2A, specialist MCP and the four agent LLM clients. UI-to-MAS is direct | configured MAS/source/destination rules, then the per-rule content evidence resolved by Demo-CE; Cognition Store | the published `noa-trip-planner-a2a` image with the mounted execution-receipt entrypoint |
 | `shadi` | SHADi hosts authorize ingress/A2A; experimental native MCP sender hosts authorize `tools/call`. LLM stays direct | the same CE and SDK activity/session references | `ioc-noa-mas-shadi:dev`, the published image wrapped by `runtime/noa_demo` |
 
 Both adapters ask the real CF for a disposition (`ALLOW` or `BLOCK`) and apply the
@@ -42,6 +44,10 @@ Envoy mediates the calls through one internal mTLS listener, `8444`, using
 call/control paths and four LLM paths. The demo publishes no Envoy ingress port and
 configures no inbound route, and there is no catch-all forwarding route. The MAS API
 is internal. This is one centralized proxy, not one sidecar per agent.
+
+The gateway runs as UID/GID `1000:1000`, matching its generated private TLS key,
+with all capabilities dropped. Starting as this user also avoids the image
+entrypoint's privileged log-ownership setup.
 
 A2A routes set `activity_context: a2a_observe`: the Go filter reads
 `message.metadata.observe.traceparent` from the complete JSON body. Missing or invalid
@@ -118,6 +124,12 @@ response cache would otherwise serve a stale tool input).
 
 ## Run
 
+The same interface is available on [Kubernetes](../../mini-kube/noa/README.md): use
+`infra=mini-kube` with either adapter. Image/env selectors, manual onboarding commands
+and enforcement scopes are aligned; storage, service DNS and local port-forwarding
+follow the selected infrastructure. Runtime qualification is recorded per adapter.
+
+
 Configure the sibling CF deployment `.env`, copy this demo's `.env.example` to `.env`
 and set `AI_GATEWAY_BASE_URL`, `AI_GATEWAY_API_KEY` and `NOA_LLM_MODEL`.
 The launcher loads the CF `.env` first and the NOA `.env` second. `DEMO_PLATFORM` selects the platform of demo images;
@@ -150,6 +162,14 @@ Registry access must already be configured in Docker when the images require aut
 | `ENFORCEMENT_WASM_TAG` | `ioc-scaling-enforcement-proxy-wasm` |
 | `ENFORCEMENT_SHADI_TAG` | `ioc-scaling-enforcement-proxy-shadi-verifier` |
 | `ENFORCEMENT_SHADI_HOST_TAG` | `ioc-scaling-enforcement-proxy-shadi-host` |
+| `ENFORCEMENT_SLIM_MCP_HOST_TAG` | `ioc-scaling-enforcement-proxy-slim-mcp-host` |
+| `ENFORCEMENT_MCP_GUARD_TAG` | `ioc-scaling-enforcement-proxy-mcp-ingress-guard` |
+
+Both adapters include the MCP ingress guard. It builds in `images=local` and pulls
+in `images=pull`, including with `build=false`; published mode never substitutes a
+local guard build. `MCP_GUARD_IMAGE` can select a complete reference or digest. The
+image is published by the same trusted main CI workflow as the other enforcement
+images after native amd64/arm64 kernel qualification.
 
 In local mode these tag settings can also select the tag of each local build, using shell > demo `.env` > `dev`.
 The CF `.env` registry and enforcement tags apply only in pull mode, so its published `latest` pins do not relabel
@@ -181,6 +201,15 @@ OXP, CFN, the MAS, the CE and the OXP event exporter are not built here; Compose
 The MAS and the exporter are amd64 only, so they run emulated on Apple silicon. With the SHADi adapter the launcher builds a thin layer
 on the MAS image (`runtime/Dockerfile`, the `noa_demo` runtime). Stop competing demos before startup, because CF
 names and ports are shared.
+
+The Envoy variant mounts the small shared `runtime/noa_demo/execution.py` entrypoint
+into the published MAS image. It counts entry to the actual application calls and
+serves synchronous `/execution-count` receipts with a per-process identity. Both
+adapters use these receipts for execution checks; unavailable receipts, counter
+resets or process restarts fail verification. CF outage cases additionally require
+the exact request's classified unavailable/timeout authorization evidence.
+The shared dotenv reader preserves quoted hashes and handles inline comments
+without executing substitutions or expanding literal variable references.
 
 ```sh
 make demo name=noa adapter=envoy infra=docker                    # up (default action)
@@ -234,6 +263,12 @@ state volume (the Envoy preparer and the CE read it), starts the CE if needed, r
 CE in the UI. The CFN address the proxy uses stays `CF_ENFORCEMENT_ADDRESS`, read from the demo `.env`
 when the Envoy starts, so it can be edited between `bootstrap=no` and `attach`. Adapter `shadi`
 takes the same steps. `verify` assumes the default `bootstrap=yes`.
+
+For the selected adapter, `up` and `attach` recreate the MCP receiver, backend and
+guard initializer together once, retaining the namespace anchor and shared data.
+Cleanup also handles startup failures before the receiver exists. If the other
+adapter is present, `attach` stops before changing runtime state: use `action=up`
+for a cutover with image preparation, or stop the other adapter explicitly first.
 
 The UI plans journeys between Celestia, Luminos and Verdantia. Select origin,
 destination, a preferred departure and a planning goal; optional notes add preferences.
@@ -324,6 +359,39 @@ The dated results below describe the versions exercised at the time.
   allowed tool call. Current drivers do not arm dispositions per trace. LLM execution
   stays outside SHADi authorization.
 
+### Current local-image qualification (2026-10-28)
+
+Both public Compose verification commands passed again after the review fixes,
+with process-specific execution receipts and request-correlated CF/OXP failures.
+SHADi also passed the classified verifier-outage check and native MCP cases.
+The [review-fix record](../../mini-kube/noa/docs/validation.md#review-fix-requalification-2026-10-28)
+contains the new evidence and preserved preliminary failures. The dated runs
+below retain their original scope.
+
+On 2026-10-26, both public `action=verify` commands passed against real CF/OXP at enforcement
+source `f47395f5`, using `images=local`. Envoy exercised the three-specialist
+MCP/LLM flow, content denial, neutral control, CFN/OXP outages and five SDK cases.
+SHADi used rebuilt current A2A release hosts and a refreshed wrapper base (`--pull`),
+with seven linked authorization/reply route pairs, native MCP allow/block and
+CFN/OXP/verifier outage checks. Separate live settings/lifecycle suites passed
+11 cases per adapter, including four audit modes and retained existing-MAS/database
+identity. These are local-image results; published enforcement-image acquisition
+and fresh MAS/UI onboarding are not covered.
+
+The public real CF/OXP Compose `verify` commands were repeated successfully after
+the guard refresh on 2026-10-27, with the gateway UID correction above. Envoy
+produced 270 native Observe spans and passed the five SDK cases; SHADi produced
+76 spans and seven linked authorization/reply route pairs. Both passed content
+denial, neutral controls and CFN/OXP outages; SHADi also passed verifier outage
+and native MCP denials. Separate live probes confirmed direct MCP rejection and
+capability removal in both adapters. The cross-infrastructure record below owns
+the exact evidence and preserved failed attempts.
+
+The [dated cross-infrastructure validation record](../../mini-kube/noa/docs/validation.md)
+owns exact run IDs, settings/restart results, current OXP embedding evidence and
+remaining semantic/cold-start/trace limits. Historical results below retain their
+original scope.
+
 ### Local regression verification (2026-10-23)
 
 Both adapters started successfully against the existing CF/OXP stack and its current Demo CE.
@@ -387,14 +455,18 @@ authorization and destination execution counters, not a trace-armed verdict.
 
 - `compose/`: the common overlay and one overlay per adapter.
 - `config/`: what you edit: `bootstrap.json` (workspace, MAS, agents), `config.json` (CE policy), `envoy/` (declarative Envoy and sidecar YAML) and `telemetry/` (collector, event rules, ClickHouse migration).
-- `runtime/`: the `noa_demo` SHADi runtime, its tests and the Dockerfile that layers it on the published MAS image (targets `shadi`, `test-shadi`).
+- `runtime/`: the `noa_demo` SHADi runtime, shared independent execution receipts, tests and the Dockerfile that layers SHADi on the published MAS image (targets `shadi`, `test-shadi`).
 - `bootstrap/`: the host-side script that binds the workspace, creates the MAS and associates the CE.
 - `envoy-setup/`: the Envoy certificate and sidecar preparer (image `ioc-demo-envoy-setup:dev`).
 - `shadi-credentials/`: the development credential generator the SHADi variant runs as a one-shot (it ships in the SHADi host image, built from `deployments/docker/Dockerfile.ioc-shadi-host` and published as `ioc-scaling-enforcement-proxy-shadi-host`).
 - `verification/`: the `verify` drivers and the OXP evidence helper.
 - `ui/`: demo interface.
 
-The CE is `demo-ce` ([README](https://github.com/cisco-eti/ioc-scale-cf-demo-ce/tree/main/demo-ce)): each content rule of `config/config.json` has one `evidence`, and `OXP_API_URL` (set by the CF Compose) supplies runtime context. A test (`tests/test_demo_config.py`) runs the Demo CE image with `config/config.json` and checks its structured startup log.
+The CE is `demo-ce` ([README](https://github.com/cisco-eti/ioc-scale-cf-demo-ce/tree/main/demo-ce)): each content rule of `config/config.json` selects its `evidence`, and `OXP_API_URL` (set by the CF Compose) supplies runtime context. A test (`tests/demos/test_compose.py`) runs the Demo CE image with `config/config.json` and checks its structured startup log.
+
+The sensitive-data patterns exclude fractional digits in calculator results such as
+`3.3333333333333335`, while retaining compact/formatted card numbers, passports and
+credential assignments. These are bounded demo rules, not production data classification.
 
 ### SHADi pre-call evidence
 

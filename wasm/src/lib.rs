@@ -37,7 +37,11 @@ impl RootContext for TraceparentRoot {
     }
 
     fn create_http_context(&self, context_id: u32) -> Option<Box<dyn HttpContext>> {
-        Some(Box::new(TraceparentFilter { context_id, injected_metric: self.injected_metric, inject_missing: self.inject_missing }))
+        Some(Box::new(TraceparentFilter {
+            context_id,
+            injected_metric: self.injected_metric,
+            inject_missing: self.inject_missing,
+        }))
     }
 }
 
@@ -57,7 +61,10 @@ impl HttpContext for TraceparentFilter {
         if self.get_http_request_header(TRACEPARENT_HEADER).is_none() {
             let traceparent = generate_traceparent(self.get_http_request_header(REQUEST_ID_HEADER));
             if traceparent.is_empty() {
-                info!("#{} could not derive traceparent from x-request-id", self.context_id);
+                info!(
+                    "#{} could not derive traceparent from x-request-id",
+                    self.context_id
+                );
             } else {
                 self.add_http_request_header(TRACEPARENT_HEADER, &traceparent);
                 if let Some(metric_id) = self.injected_metric {
@@ -84,7 +91,20 @@ fn injection_enabled(config: &[u8]) -> Result<bool, &'static str> {
     match config {
         b"" | b"inject" => Ok(true),
         b"preserve" => Ok(false),
-        _ => Err("unknown traceparent mode"),
+        _ => {
+            #[derive(serde::Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Config {
+                mode: String,
+            }
+            let parsed: Config =
+                serde_json::from_slice(config).map_err(|_| "invalid traceparent config")?;
+            match parsed.mode.as_str() {
+                "preserve" => Ok(false),
+                "inject" => Ok(true),
+                _ => Err("unknown traceparent mode"),
+            }
+        }
     }
 }
 
@@ -109,19 +129,32 @@ fn traceparent_from_request_id(request_id: &str) -> Option<String> {
         .filter(|(index, _)| ![8, 13, 18, 23].contains(index))
         .map(|(_, byte)| *byte as char)
         .collect();
-    if !trace_id.bytes().all(|byte| byte.is_ascii_hexdigit()) || trace_id.chars().all(|character| character == '0') {
+    if !trace_id.bytes().all(|byte| byte.is_ascii_hexdigit())
+        || trace_id.chars().all(|character| character == '0')
+    {
         return None;
     }
     let span_id = &trace_id[16..];
     if span_id.chars().all(|character| character == '0') {
         return None;
     }
-    Some(format!("00-{}-{}-01", trace_id.to_ascii_lowercase(), span_id.to_ascii_lowercase()))
+    Some(format!(
+        "00-{}-{}-01",
+        trace_id.to_ascii_lowercase(),
+        span_id.to_ascii_lowercase()
+    ))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{generate_traceparent, traceparent_from_request_id, injection_enabled};
+    use super::{generate_traceparent, injection_enabled, traceparent_from_request_id};
+
+    #[test]
+    fn istio_struct_configuration_disables_synthetic_context() {
+        assert_eq!(injection_enabled(br#"{"mode": "preserve"}"#), Ok(false));
+        assert!(injection_enabled(br#"{"mode": "unknown"}"#).is_err());
+        assert!(injection_enabled(br#"{"mode": "preserve", "foreign": true}"#).is_err());
+    }
 
     #[test]
     fn preserve_configuration_disables_synthetic_context() {

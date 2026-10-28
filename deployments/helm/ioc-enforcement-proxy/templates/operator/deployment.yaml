@@ -1,0 +1,45 @@
+{{- if .Values.operator.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "operator.name" . }}
+  labels:
+    {{- include "operator.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ioc-operator
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        {{- include "operator.labels" . | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "operator.name" . }}
+      {{- with .Values.operator.imagePullSecrets }}
+      imagePullSecrets: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext: {runAsNonRoot: true, runAsUser: 65532, runAsGroup: 65532, fsGroup: 65532}
+      containers:
+        - name: operator
+          image: {{ printf "%s:%s" .Values.operator.image.repository (default "latest" .Values.operator.image.tag) | quote }}
+          imagePullPolicy: {{ .Values.operator.image.pullPolicy }}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          env:
+            - name: OPERATOR_NAMESPACE
+              valueFrom: {fieldRef: {fieldPath: metadata.namespace}}
+            - {name: RUNTIME_CONFIG_MAP, value: {{ printf "%s-runtime" (include "operator.name" .) | quote }}}
+            - {name: RELEASE_BUNDLE_CONFIG_MAP, value: {{ required "release.bundleConfigMap selects the release-owned artifact set" .Values.operator.release.bundleConfigMap | quote }}}
+            - {name: WORKLOAD_NAMESPACES, value: {{ join "," .Values.operator.workloadNamespaces | quote }}}
+            - {name: ISTIO_TELEMETRY_PROVIDER, value: {{ required "istio.telemetryProvider must already exist in the mesh" .Values.operator.istio.telemetryProvider | quote }}}
+            - {name: ALLOW_INSECURE_DEVELOPMENT, value: {{ .Values.operator.development.allowInsecure | quote }}}
+          ports: [{name: metrics, containerPort: 8080}, {name: health, containerPort: 8081}]
+          livenessProbe: {httpGet: {path: /healthz, port: health}, initialDelaySeconds: 10, periodSeconds: 10}
+          readinessProbe: {httpGet: {path: /readyz, port: health}, initialDelaySeconds: 5, periodSeconds: 5}
+          resources: {{ toYaml .Values.operator.resources | nindent 12 }}
+      nodeSelector: {{ toYaml .Values.operator.nodeSelector | nindent 8 }}
+      tolerations: {{ toYaml .Values.operator.tolerations | nindent 8 }}
+      affinity: {{ toYaml .Values.operator.affinity | nindent 8 }}
+
+{{- end }}

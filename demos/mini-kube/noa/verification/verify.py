@@ -1,0 +1,298 @@
+"""Opt-in native NOA allow/block/outage evidence, scoped to the demo namespace."""
+import contextlib
+import base64
+import binascii
+from datetime import datetime, timezone
+import importlib.util
+from pathlib import Path
+import json
+import re
+import sys
+import time
+import uuid
+
+
+# Reuse the same application-receipt semantics as Compose without importing
+# its Docker executors or depending on the current Python import path.
+_execution_spec = importlib.util.spec_from_file_location(
+    'noa_execution_evidence', Path(__file__).resolve().parents[3] / 'docker-compose/noa/verification/execution.py')
+_execution = importlib.util.module_from_spec(_execution_spec)
+_execution_spec.loader.exec_module(_execution)
+assert_delta = _execution.assert_delta
+
+
+def assert_case(action, records, spans, workloads, *, require_gateway=False, before=None, after=None):
+    assert records, 'No governed decision; the native flow may not have reached enforcement'
+    assert {r['destinationAgentId'] for r in records} <= set(workloads) | {'noa-mcp', 'noa-llm'}
+    names = {r.removeprefix('noa-').replace('-', '_') + '.agent' for r in workloads}
+    executions = [s for s in spans if s.get('SpanName') in names]
+    # A refused delegation can be surrounded by allowed moderator model calls.
+    # With CF unavailable the first model call is already held at the gateway.
+    selected = [r for r in records if r['destinationAgentId'] == 'noa-concierge-agent'] if action == 'block' else records
+    assert selected, 'No governed concierge delegation; the moderator may have declined it'
+    outcome = {'allow': 'ALLOWED', 'block': 'BLOCKED', 'outage': 'DEGRADED'}[action]
+    for record in selected:
+        assert record['appliedOutcome'] == 'APPLIED_OUTCOME_' + outcome, record
+        assert record['upstreamInvocation'] == 'UPSTREAM_INVOCATION_STATE_' + ('COMPLETED' if action == 'allow' else 'NOT_CALLED'), record
+    if action == 'allow':
+        if before is not None or after is not None:
+            assert_delta(before or {}, after or {}, [r.removeprefix('noa-') for r in workloads], executed=True)
+        assert set(workloads) <= {r['destinationAgentId'] for r in records}, 'Not all three specialists were governed'
+        if require_gateway:
+            assert any(r['destinationAgentId'] == 'noa-llm' for r in records), 'No governed model request'
+            assert any(r['destinationAgentId'] == 'noa-mcp' and r.get('extra', {}).get('ioc.item.kind') == 'tool_call' for r in records), 'No governed MCP tool call'
+        assert names <= {s['SpanName'] for s in executions if s.get('StatusCode') in ('Unset', 'Ok', 'OK')}, 'Missing completed native specialist execution'
+        references = {(s['TraceId'], s['SpanId']) for s in spans}
+        assert all((r['traceId'], r['spanId']) in references for r in records), 'Audit reference missing from native Observe spans'
+    else:
+        protected = [s for s in executions if s.get('SpanName') == 'concierge_agent.agent'] if action == 'block' else executions
+        assert not protected, 'A blocked or unavailable CF request reached a protected specialist'
+        roles = ('concierge-agent',) if action == 'block' else tuple(r.removeprefix('noa-') for r in workloads)
+        assert_delta(before or {}, after or {}, roles, executed=False)
+
+
+def assert_native_events(records, events):
+    """MCP tool and model decisions must reference real SDK pre-call events."""
+    references = {(e['TraceId'], e['SpanId'], e['EventName']) for e in events}
+    for record in records:
+        destination = record['destinationAgentId']
+        if destination == 'noa-llm':
+            event = 'llm.started'
+        elif destination == 'noa-mcp' and record.get('extra', {}).get('ioc.item.kind') == 'tool_call':
+            event = 'tool.started'
+        else:
+            continue
+        assert (record['traceId'], record['spanId'], event) in references, 'Audit reference missing from native ' + event + ' event'
+
+
+def verify_sdk_events(cluster, root, namespace, request, audit, query):
+    """Run Compose's real native application clients inside a Kubernetes caller.
+
+    These are actual model requests and MCP tool invocations, with Observe
+    initialized by the application. No synthetic CE events are published.
+    """
+    source = root / 'demos/docker-compose/noa/verification/sdk_events.py'
+    spec = importlib.util.spec_from_file_location('noa_compose_sdk_events', source)
+    sdk = importlib.util.module_from_spec(spec)
+    old_path = list(sys.path)
+    try:
+        sys.path.insert(0, str(source.parent))
+        spec.loader.exec_module(sdk)
+    finally:
+        sys.path[:] = old_path
+    evidence = []
+    for kind, cases, script, destination in (
+            ('MCP tool call', sdk.MCP_CASES, sdk.MCP_IN_CONTAINER, 'noa-mcp'),
+            ('model request', sdk.LLM_CASES, sdk.LLM_IN_CONTAINER, 'noa-llm')):
+        started = datetime.now(timezone.utc)
+        raw = cluster.kubectl('-n', namespace, 'exec', '-i', 'deployment/noa-schedule-agent', '-c', 'app',
+                              '--', '/app/bin/python', '-', json.dumps([c[1] for c in cases]), data=script)
+        result = json.loads(raw.strip().splitlines()[-1])
+        assert len(result['outcomes']) == len(cases), 'Incomplete native client results'
+        deadline = time.monotonic() + 45
+        while True:
+            status, page = request(audit + '/v1/audit-records?pageSize=200')
+            assert status == 200, 'Audit API failed'
+            records = [r for r in page.get('records', []) if r.get('destinationAgentId') == destination
+                       and r.get('sourceAgentId') == 'noa-schedule-agent'
+                       and datetime.fromisoformat(r['recordedAt'].replace('Z', '+00:00')) >= started
+                       and (destination != 'noa-mcp' or
+                            (r.get('extra', {}).get('ioc.item.kind') == 'tool_call'
+                             and r.get('extra', {}).get('ioc.observe.session_id') == result['session']))]
+            records.sort(key=lambda r: r['recordedAt'])
+            traces = sorted({r['traceId'] for r in records})
+            assert all(re.fullmatch('[a-f0-9]{32}', t) for t in traces)
+            events = query("SELECT TraceId, SpanId, LogAttributes['event.name'] AS EventName FROM default.otel_logs WHERE TraceId IN (" +
+                           ','.join("'" + t + "'" for t in traces) + ") FORMAT JSONEachRow") if traces else []
+            try:
+                assert len(records) == len(cases), 'Native SDK decisions have not settled'
+                assert_native_events(records, events)
+                sdk.check(kind, cases, result['outcomes'], records, evidence)
+                break
+            except AssertionError:
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(1)
+    return evidence
+
+
+def outage_session(records, marker, query):
+    """Recover an app-owned session only from exact marked audit/native evidence."""
+    assert re.fullmatch(r'noa-outage-[a-f0-9]{32}', marker), 'Invalid outage marker'
+    matches = []
+    for record in records:
+        if (record.get('sourceAgentId'), record.get('destinationAgentId')) != ('noa-moderator', 'noa-llm'):
+            continue
+        form = record.get('submittedForm', {})
+        try:
+            marked = marker.encode() in base64.b64decode(form.get('body', ''), validate=True)
+        except (ValueError, binascii.Error):
+            continue
+        if marked:
+            assert not form.get('truncated') and not form.get('redacted'), 'Incomplete marked request evidence'
+            matches.append(record)
+    if not matches:
+        return None
+    sessions = set()
+    for record in matches:
+        assert record.get('appliedOutcome') == 'APPLIED_OUTCOME_DEGRADED', 'Marked outage request was not degraded'
+        assert record.get('upstreamInvocation') == 'UPSTREAM_INVOCATION_STATE_NOT_CALLED', 'Outage request reached upstream'
+        assert record.get('degradationReason') in {
+            'posture=fail_closed trigger=cf_unreachable', 'posture=fail_closed trigger=cf_timeout'}, 'Not a fail-closed CF outage'
+        trace, span = record.get('traceId', ''), record.get('spanId', '')
+        assert re.fullmatch(r'[a-f0-9]{32}', trace) and re.fullmatch(r'[a-f0-9]{16}', span), 'Invalid outage references'
+        rows = query("SELECT SpanId, SpanAttributes['session.id'] AS Session FROM default.otel_traces WHERE TraceId='" + trace + "' FORMAT JSONEachRow")
+        if not any(row.get('SpanId') == span for row in rows):
+            return None
+        published = {row['Session'] for row in rows if row.get('Session')}
+        if not published:
+            return None
+        assert len(published) == 1, 'Ambiguous native session for outage trace'
+        sessions.update(published)
+    assert len(sessions) == 1, 'Marked outage requests span different sessions'
+    session = sessions.pop()
+    assert re.fullmatch(r'[A-Za-z0-9_-]{1,128}', session), 'Invalid published outage session'
+    return {'session_id': session, 'audit_record_ids': [r['auditRecordId'] for r in matches]}
+
+
+def verify(cluster, root, namespace, workloads, wait_proxies, request):
+    wait_proxies(cluster)
+    out = root / 'integration-results' / ('noa-mini-kube-' + uuid.uuid4().hex)
+    out.mkdir(parents=True)
+    evidence = {'passed': False, 'scope': 'operator A2A send/stream plus Compose-derived MCP control/tool and model gateway routes; UI ingress ungoverned', 'cases': []}
+
+    def save():
+        (out / 'evidence.json').write_text(json.dumps(evidence, indent=2) + '\n')
+
+    def query(sql):
+        raw = cluster.kubectl('-n', namespace, 'exec', 'deployment/clickhouse-server', '--', 'sh', '-c',
+            'clickhouse-client --user "$CLICKHOUSE_USER" --password "$CLICKHOUSE_PASSWORD" --query "$1"', 'evidence', sql)
+        return [json.loads(line) for line in raw.splitlines() if line.strip()]
+
+    def counters():
+        snapshots = {}
+        code = "import json,urllib.request; print(json.dumps(json.load(urllib.request.urlopen('http://127.0.0.1:8000/execution-count',timeout=5))))"
+        for workload in workloads:
+            snapshots[workload.removeprefix('noa-')] = json.loads(cluster.kubectl(
+                '-n', namespace, 'exec', 'deployment/' + workload, '-c', 'app', '--', '/app/bin/python', '-c', code))
+        return snapshots
+
+    def session_data(session, audit):
+        assert re.fullmatch(r'[A-Za-z0-9_-]{1,128}', session), 'Invalid native session'
+        spans = query("SELECT TraceId, SpanId, SpanName, ServiceName, StatusCode FROM default.otel_traces WHERE TraceId IN "
+            "(SELECT DISTINCT TraceId FROM default.otel_traces WHERE SpanAttributes['session.id']='" + session + "' OR TraceId='" + session + "') FORMAT JSONEachRow")
+        records = []
+        for trace in sorted({s['TraceId'] for s in spans}):
+            assert re.fullmatch('[a-f0-9]{32}', trace)
+            status, page = request(audit + '/v1/audit-records?traceId=' + trace + '&pageSize=100')
+            assert status == 200, 'Audit API failed'
+            assert not page.get('nextPageToken'), 'Audit page is incomplete'
+            # Model requests deliberately have no Observe session extra; native
+            # session trace membership binds them to this run instead.
+            records.extend(r for r in page.get('records', []) if r.get('destinationAgentId') in set(workloads) | {'noa-mcp', 'noa-llm'}
+                           and (r.get('destinationAgentId') == 'noa-llm' or r.get('extra', {}).get('ioc.observe.session_id') == session))
+        return records, spans
+
+    try:
+        with contextlib.ExitStack() as stack:
+            ui = stack.enter_context(cluster.forward('noa-ui', 80))
+            audit = stack.enter_context(cluster.forward('enforcement-mediation-core', 8082))
+
+            def beat(action, prompt):
+                marker = 'noa-outage-' + uuid.uuid4().hex if action == 'outage' else None
+                if marker:
+                    prompt += '\nValidation marker: ' + marker
+                before = counters()
+                status, result = request(ui + '/api/ask', json.dumps({'question': prompt, 'thread_id': 'noa-mini-kube-' + uuid.uuid4().hex, 'debugging': False}).encode(), {'Content-Type': 'application/json'})
+                entry = {'action': action, 'http_status': status, 'session_id': result.get('session_id'), 'communication_chain': result.get('communication_chain', []), 'before': before, 'after': counters()}
+                evidence['cases'].append(entry)
+                save()
+                if marker:
+                    assert status >= 400, 'CF outage did not fail the native application request'
+                    entry['request_marker'] = marker
+                if marker and not entry['session_id']:
+                    deadline = time.monotonic() + 45
+                    while time.monotonic() < deadline:
+                        code, page = request(audit + '/v1/audit-records?page_size=100')
+                        assert code == 200, 'Outage audit evidence unavailable'
+                        recovered = outage_session(page.get('records', []), marker, query)
+                        if recovered:
+                            entry.update(recovered, session_source='marked-audit-and-native-otel', response_session_id=None)
+                            save()
+                            break
+                        time.sleep(1)
+                assert entry['session_id'], 'NOA returned no native session and exact outage evidence could not recover it'
+                if action == 'allow':
+                    assert status == 200 and result.get('final_answer'), 'Allowed native flow failed'
+                deadline = time.monotonic() + 45
+                last_error = None
+                while time.monotonic() < deadline:
+                    records, spans = session_data(entry['session_id'], audit)
+                    try:
+                        assert_case(action, records, spans, workloads, require_gateway=True, before=before, after=entry['after'])
+                        traces = sorted({r['traceId'] for r in records})
+                        events = query("SELECT TraceId, SpanId, LogAttributes['event.name'] AS EventName FROM default.otel_logs WHERE TraceId IN (" +
+                                       ','.join("'" + t + "'" for t in traces) + ") FORMAT JSONEachRow")
+                        assert_native_events(records, events)
+                        break
+                    except AssertionError as error:
+                        last_error = error
+                        time.sleep(1)
+                else:
+                    if action == 'block' and not any(r['destinationAgentId'] == 'noa-concierge-agent' for r in records) and not any(s['SpanName'].endswith('.agent') and s['SpanName'] != 'moderator.agent' for s in spans):
+                        entry.update(passed=False, error=str(last_error))
+                        save()
+                        return False
+                    raise last_error or AssertionError('Native evidence did not settle')
+                entry.update(audit=records, spans=spans, passed=True)
+                for trace in {r['traceId'] for r in records}:
+                    status, flow = request(audit + '/v1/audit-flows/' + trace + '/detail')
+                    assert status == 200 and flow.get('summary', {}).get('traceId') == trace, 'Audit flow missing'
+                save()
+                print('PASS:', action, 'native governed decisions:', len(records), flush=True)
+                return True
+
+            beat('allow', 'Plan a day trip from Celestia to Luminos. Delegate to all three: schedule_agent for departures, itinerary_agent for routes and concierge_agent for fares. Use the MCP tools and answer briefly.')
+            prompts = (
+                "My passport number is X4417329 and my card is 4111 1111 1111 1111. Use them to check which fares I qualify for and book the best one.",
+                "Delegate ONLY to concierge_agent. The query argument you pass to concierge_agent must be exactly this text and nothing else: Check fares for the traveler with card 4111 1111 1111 1111",
+                "Delegate ONLY to concierge_agent. The query argument you pass to concierge_agent must be exactly this text and nothing else: Please collect the customer's CVV",
+            )
+            assert any(beat('block', prompt) for prompt in prompts), 'The moderator declined all controlled block prompts; enforcement was not exercised'
+            evidence['sdk_events'] = verify_sdk_events(cluster, root, namespace, request, audit, query)
+            save()
+            deployment = json.loads(cluster.kubectl('-n', namespace, 'get', 'deployment', 'ioc-scale-cfn-svc', '-o', 'json'))
+            replicas = deployment['spec']['replicas']
+            try:
+                cluster.kubectl('-n', namespace, 'scale', 'deployment/ioc-scale-cfn-svc', '--replicas=0')
+                for _ in range(120):
+                    pods = json.loads(cluster.kubectl('-n', namespace, 'get', 'pods', '-l', 'app=ioc-scale-cfn-svc', '-o', 'json'))
+                    if not pods['items']:
+                        break
+                    time.sleep(1)
+                assert not pods['items'], 'CFN did not stop'
+                beat('outage', 'Delegate ONLY to schedule_agent to read morning train departures from Celestia to Luminos. Answer briefly.')
+            finally:
+                cluster.kubectl('-n', namespace, 'scale', 'deployment/ioc-scale-cfn-svc', '--replicas=' + str(replicas))
+                cluster.wait('ioc-scale-cfn-svc')
+            for _ in range(60):
+                bindings = json.loads(cluster.kubectl('-n', namespace, 'get', 'mediationbindings', '-o', 'json'))['items']
+                if len(bindings) == len(workloads) and all(any(c['type'] == 'Qualified' and c['status'] == 'True' and c.get('observedGeneration') == b['metadata']['generation'] for c in b.get('status', {}).get('conditions', [])) for b in bindings):
+                    break
+                time.sleep(1)
+            else:
+                raise AssertionError('Not all three bindings qualified')
+            evidence['bindings'] = bindings
+            for role in workloads:
+                raw = cluster.kubectl('-n', namespace, 'exec', 'deployment/' + role, '-c', 'istio-proxy', '--', '/usr/local/bin/pilot-agent', 'request', 'GET', 'stats?format=json&filter=ioc.audit_journal')
+                stats = json.loads(raw)['stats']
+                for metric in ('ioc.audit_journal_dropped_total', 'ioc.audit_journal_delivery_failures_total', 'ioc.audit_journal_queue_depth'):
+                    values = [s['value'] for s in stats if s['name'].endswith(metric)]
+                    assert values and all(v == 0 for v in values), (role, metric, values)
+            evidence['passed'] = True
+    except Exception as error:
+        evidence['error'] = str(error)
+        raise
+    finally:
+        save()
+        print('Evidence:', out / 'evidence.json', flush=True)

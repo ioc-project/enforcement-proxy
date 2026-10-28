@@ -31,6 +31,10 @@ type JournalMetrics interface {
 	QueueCapacity(int64)
 }
 
+// Optional capability for proxy-local qualification. True requires an actual
+// acknowledged append from this configuration, not merely a lazy gRPC dial.
+type ReachabilityMetrics interface{ Reachable(bool) }
+
 type noopJournalMetrics struct{}
 
 func (noopJournalMetrics) Dropped(int64)       {}
@@ -161,7 +165,13 @@ func (j *auditJournal) deliver(record req.Record) {
 		_, err := j.client.AppendAuditRecord(requestCtx, &api.AppendAuditRecordRequest{Record: auditcodec.ToProto(record)})
 		cancel()
 		if err == nil || status.Code(err) == codes.AlreadyExists {
+			if metrics, ok := j.metrics.(ReachabilityMetrics); ok {
+				metrics.Reachable(true)
+			}
 			return
+		}
+		if metrics, ok := j.metrics.(ReachabilityMetrics); ok {
+			metrics.Reachable(false)
 		}
 		j.metrics.DeliveryFailure()
 		if isPermanentJournalError(err) {

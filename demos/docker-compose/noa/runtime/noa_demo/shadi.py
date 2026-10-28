@@ -3,6 +3,7 @@ import asyncio
 from contextlib import asynccontextmanager
 import json
 import os
+import uuid
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.encoders import jsonable_encoder
@@ -134,6 +135,7 @@ def moderator_app():
     from noa_trip_planner.multi_agent_system import ask_question
     app = create_app(ShadiRuntime())
     app.state.execution_count = 0
+    app.state.execution_instance_id = uuid.uuid4().hex
     @app.post("/shadi/ask")
     async def ask(payload: AskRequest, request: Request):
         token = attach(extract(dict(request.headers)))
@@ -146,7 +148,7 @@ def moderator_app():
             detach(token)
     @app.get("/execution-count")
     def count():
-        return {"count": app.state.execution_count}
+        return {"instance_id": app.state.execution_instance_id, "count": app.state.execution_count}
     return app
 
 
@@ -167,6 +169,7 @@ def specialist_app(name):
         yield
     app = FastAPI(lifespan=lifespan)
     app.state.execution_count = 0
+    app.state.execution_instance_id = uuid.uuid4().hex
     @app.post("/shadi/execute")
     async def execute(request: Request):
         payload = await request.json()
@@ -186,7 +189,7 @@ def specialist_app(name):
         return {"status": "ready"}
     @app.get("/execution-count")
     def count():
-        return {"count": app.state.execution_count}
+        return {"instance_id": app.state.execution_instance_id, "count": app.state.execution_count}
     return app
 
 

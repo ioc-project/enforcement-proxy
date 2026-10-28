@@ -180,9 +180,12 @@ pods are ready. A binding finalizer prevents deletion from bypassing this handsh
 
 ### Release and packaging relationship
 
+Naming correction, 2026-10-19: the command, binary and operator chart use `ioc-operator`.
+
+
 The explicit `ioc-enforcement-proxy` chart remains supported and remains the December Kubernetes
 release path under ADR 0035. The automatic path is packaged in a separate, opt-in
-`ioc-enforcement-operator` chart. That chart installs the operator, `MediationBinding` CRD,
+`ioc-operator` chart. That chart installs the operator, `MediationBinding` CRD,
 least-privilege RBAC and its profile and runtime ConfigMaps. It does not install Istio, the explicit
 proxy Deployment, the controller, PostgreSQL, a certificate issuer or credential values. Its
 required values reference a pre-installed compatible Istio control plane, an existing controller

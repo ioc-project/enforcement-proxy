@@ -9,12 +9,34 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/activity"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/mediation"
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
 	cf "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/cfenforcement"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
+
+func TestBoundaryHeaderLogUsesEffectiveHoldDeadline(t *testing.T) {
+	var output bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&output, nil)))
+	defer slog.SetDefault(previous)
+	f, _, _ := boundaryFilter(t, publication{calls: make(chan activity.Snapshot, 1)}, 100)
+	f.DecodeHeaders(headers{":path": "/v1/chat", ":method": "POST", "content-type": "application/json"}, false)
+	want, _ := f.mediationCtx.Deadline()
+	f.OnDestroy()
+	var event struct {
+		Stage    string    `json:"stage"`
+		Deadline time.Time `json:"decision_deadline"`
+	}
+	if err := json.Unmarshal(output.Bytes(), &event); err != nil {
+		t.Fatal(err)
+	}
+	if event.Stage != "headers.received" || !event.Deadline.Equal(want) {
+		t.Fatalf("logged deadline=%s, effective boundary deadline=%s", event.Deadline, want)
+	}
+}
 
 func TestLogsDecisionApplicationWithoutExposingBodyOrCredentials(t *testing.T) {
 	for _, tc := range []struct {

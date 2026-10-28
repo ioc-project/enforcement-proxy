@@ -9,11 +9,35 @@
 # the launcher binds the workspace and creates the MAS on the host (demos/docker-compose/noa/bootstrap/bootstrap.py).
 # ---------------------------------------------------------------------------
 services:
+  # Unprivileged namespace anchor. Only the one-shot loader receives BPF and
+  # NET_ADMIN; backend/receiver start after it succeeds and retain no caps.
+  mcp-network:
+    image: ${MCP_GUARD_IMAGE:-ioc-mcp-ingress-guard:dev}
+    pull_policy: never
+    platform: ${DEMO_PLATFORM}
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo}-mcp-network
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    entrypoint: [/bin/sh, -c, "sleep infinity"]
+
+  mcp-ingress-guard:
+    image: ${MCP_GUARD_IMAGE:-ioc-mcp-ingress-guard:dev}
+    pull_policy: never
+    platform: ${DEMO_PLATFORM}
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo}-mcp-ingress-guard
+    network_mode: service:mcp-network
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN, BPF]
+    security_opt: [no-new-privileges:true, seccomp:unconfined, apparmor:unconfined]
+    depends_on:
+      mcp-network:
+        condition: service_started
+
   # Event exporter - OXP custom exporter (cisco-eti/ioc-scaling-oxp, event-exporter).
   # The published image (latest); DEMO_EVENT_EXPORTER_IMAGE overrides it. The image is amd64 only.
   # Port Mapping: none published (OTLP gRPC 4417 on the demo network)
   event-exporter:
-    image: ${DEMO_EVENT_EXPORTER_IMAGE:-ghcr.io/cisco-eti/oxp/container-images/event-exporter:latest}
+    image: ${DEMO_EVENT_EXPORTER_IMAGE:-${OXP_REGISTRY:-ghcr.io/cisco-eti/oxp/container-images}/event-exporter:${NOA_EVENT_EXPORTER_TAG:-latest}}
     platform: linux/amd64
     container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-event-exporter
     # This version also stores the normalized events in ClickHouse and creates its table at startup, so it needs the

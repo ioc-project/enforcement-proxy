@@ -5,15 +5,15 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cfn_deployment_root="${DEMO_CFN_DEPLOYMENT_ROOT:-$repo_root/../ioc-scale-cf-deployment}"
 
 usage() {
-  echo "usage: make demo name=noa adapter=<shadi|envoy> infra=<docker|k8s> action=<action>"
-  echo "actions: up (default), doctor, config, images, build, verify, mcp-verify (shadi), status, logs, down"
+  echo "usage: make demo name=noa adapter=<shadi|envoy> infra=<docker|mini-kube> action=<action>"
+  echo "actions: up (default), doctor, config, images, build, verify, mcp-verify (shadi/Docker), status, logs, down"
   echo "advanced: execution-containers, cf-stop, cf-start, reset"
   echo "live onboarding: bootstrap=no starts the platform only; then register-ce and attach mas_id=<uuid> (see the NOA README)"
   echo "NOA: native Envoy governs MAS A2A/LLM/MCP; SHADi governs ingress/A2A plus native MCP tools/call. Additional action: test."
   echo "defaults: adapter=envoy infra=docker images=local build=true (local enforcement builds at dev)"
   echo "images=pull downloads published enforcement images using CF_REGISTRY and ENFORCEMENT_* tags (default latest)"
   echo "build=false reuses demo helper images; with images=local it also reuses enforcement images"
-  echo "Kubernetes demos are not implemented. Each Docker demo boots its required shared stack."
+  echo "Docker and Minikube support NOA with adapter=envoy or adapter=shadi."
 }
 if [ "${1:-}" = --help ] || [ "${1:-}" = help ]; then usage; exit 0; fi
 demo="${1:-}"; action="${2:-up}"
@@ -25,11 +25,16 @@ demo_build="${DEMO_BUILD:-true}"
 # bootstrap=no leaves the MAS and its Cognition Engine to be created in the CFN UI.
 demo_bootstrap="${DEMO_BOOTSTRAP:-yes}"
 case "$adapter" in shadi|envoy) ;; *) echo "ADAPTER must be shadi or envoy" >&2; exit 2 ;; esac
-case "$infra" in docker) ;; k8s) echo "Kubernetes demos are not implemented; see demos/k8s/README.md. No Docker fallback." >&2; exit 2 ;; *) echo "infra must be docker or k8s" >&2; exit 2 ;; esac
+case "$infra" in docker|mini-kube) ;; *) echo "infra must be docker or mini-kube" >&2; exit 2 ;; esac
 case "$demo_build" in true|false) ;; *) echo "build must be true or false" >&2; exit 2 ;; esac
 case "$demo_bootstrap" in yes|no) ;; *) echo "bootstrap must be yes or no" >&2; exit 2 ;; esac
 case "$demo" in noa-trip-planner|noa-a2a) echo "Use make demo name=noa adapter=$adapter; the old NOA demos are retired" >&2; exit 2 ;; financial-assistant) echo "The Financial Assistant demo was removed; use make demo name=noa" >&2; exit 2 ;; esac
 case "$demo" in noa) demo_root="$repo_root/demos/docker-compose/noa" ;; *) usage >&2; exit 2 ;; esac
+if [ "$infra" = mini-kube ]; then
+  case "$action" in config) action=template ;; up|build|verify|doctor|status|logs|template|port-forward|images|down|register-ce|attach|cf-stop|cf-start|reset|execution-containers|test) ;; *) echo "Unsupported Kubernetes demo action: $action" >&2; exit 2 ;; esac
+  export DEMO_BUILD="$demo_build" DEMO_ADAPTER="$adapter" DEMO_BOOTSTRAP="$demo_bootstrap"
+  exec bash "$repo_root/scripts/demos/run-noa-mini-kube.sh" "$action"
+fi
 case "$action" in config|images|build|up|verify|mcp-verify|down|execution-containers|cf-stop|cf-start|reset|doctor|status|logs|test|register-ce|attach) ;; *) usage >&2; exit 2 ;; esac
 
 demo_env_file="${DEMO_ENV_FILE:-$demo_root/.env}"
@@ -69,6 +74,10 @@ export DEMO_SHADI_VERIFIER_IMAGE="$SHADI_VERIFIER_IMAGE" DEMO_SHADI_HOST_IMAGE="
 noa_mas_image="$(setting DEMO_MAS_IMAGE)"
 noa_mas_image="${noa_mas_image:-ghcr.io/cisco-eti/oxp/container-images/noa-trip-planner-a2a:latest}"
 noa_ce_tag="$(setting CF_DEMO_CE_TAG)"; noa_ce_tag="${noa_ce_tag:-latest}"
+noa_event_image="$(setting DEMO_EVENT_EXPORTER_IMAGE)"
+event_registry="$(setting OXP_REGISTRY)"; event_registry="${event_registry:-ghcr.io/cisco-eti/oxp/container-images}"
+event_tag="$(setting NOA_EVENT_EXPORTER_TAG)"; event_tag="${event_tag:-$(setting DEMO_EVENT_EXPORTER_TAG)}"
+noa_event_image="${noa_event_image:-$event_registry/event-exporter:${event_tag:-latest}}"
 # CFN_NAME narrows which online CFN the workspace is bound to; the CF .env sets the name the CFN registers with.
 cfn_name="${CFN_NAME:-$(dotenv_value CFN_NAME)}"
 
@@ -92,7 +101,7 @@ compose() {
   # Compose rejects a build whose DOCKER_DEFAULT_PLATFORM is outside the service's platform, so
   # builds run for the demo platform; the CF value is only needed by the other commands.
   if [ "${1:-}" = build ]; then compose_environment+=("DOCKER_DEFAULT_PLATFORM=$demo_platform"); fi
-  NOA_DEMO_ROOT="$demo_root" DEMO_MAS_IMAGE="$noa_mas_image" CF_DEMO_CE_TAG="$noa_ce_tag" DEMO_CE_NAME=noa-demo-ce \
+  NOA_DEMO_ROOT="$demo_root" DEMO_EVENT_EXPORTER_IMAGE="$noa_event_image" DEMO_MAS_IMAGE="$noa_mas_image" CF_DEMO_CE_TAG="$noa_ce_tag" DEMO_CE_NAME=noa-demo-ce \
     DEMO_CE_CONFIG_FILE="${DEMO_CONTENT_CONFIG:-$config_root/config.json}" \
     DEMO_STATE_VOLUME="$state_volume" DEMO_ADAPTER="$selected" DEMO_SCENARIO="$demo" DEMO_CONTAINER_PREFIX="$container_prefix" DEMO_PROXY_ROOT="$repo_root" DEMO_ROOT="$demo_root" DEMO_PLATFORM="$demo_platform" \
     env "${compose_environment[@]}" docker compose -p "$cf_project" --env-file "$cfn_deployment_root/.env" --env-file "$demo_env_file" --project-directory "$project_root" \
@@ -114,7 +123,7 @@ preflight() {
 
 build_preflight() {
   test -n "${GITHUB_TOKEN:-}" || { echo "export GITHUB_TOKEN with read access to the private CF module (or use images=pull, or build=false with existing local images)" >&2; return 2; }
-  local refs=("$MEDIATION_CORE_IMAGE" "$FRONTEND_IMAGE")
+  local refs=("$MEDIATION_CORE_IMAGE" "$FRONTEND_IMAGE" "$MCP_GUARD_IMAGE")
   if [ "$adapter" = shadi ]; then refs+=("$SHADI_VERIFIER_IMAGE" "$SHADI_HOST_IMAGE" "$SLIM_MCP_HOST_IMAGE")
   else refs+=("$SIDECAR_IMAGE" "$TRACEPARENT_WASM_IMAGE"); fi
   enforcement_require_buildable "${refs[@]}"
@@ -142,6 +151,7 @@ build_image() {
 }
 
 build_shared_runtime() {
+  build_image --platform "$demo_platform" -t "$MCP_GUARD_IMAGE" -f "$repo_root/deployments/docker/Dockerfile.mcp-ingress-guard" "$repo_root"
   if [ "$adapter" = shadi ]; then
     build_image --secret id=github_token,env=GITHUB_TOKEN -t "$DEMO_SHADI_VERIFIER_IMAGE" -f "$repo_root/deployments/docker/Dockerfile.ioc-shadi-verifier" "$repo_root"
     build_image -t "$DEMO_SHADI_HOST_IMAGE" -f "$repo_root/deployments/docker/Dockerfile.ioc-shadi-host" "$repo_root"
@@ -168,7 +178,7 @@ build_demo_runtime() {
 
 prepare_images() {
   if [ "$demo_images" = pull ]; then
-    local services=(enforcement-mediation-core enforcement-explorer-ui)
+    local services=(enforcement-mediation-core enforcement-explorer-ui mcp-ingress-guard)
     if [ "$adapter" = shadi ]; then services+=(enforcement-shadi-verifier demo-credentials noa-mcp-host)
     else services+=(enforcement-sidecar-init enforcement-traceparent-init); fi
     # Fetch even a cached mutable tag; fail before building helpers or changing running services.
@@ -282,6 +292,7 @@ up_noa() {
     compose up -d --no-build --wait --wait-timeout "${DEMO_WAIT_TIMEOUT:-180}" ioc-scale-cfn-svc oxp-api otel-collector
   else
     # Register the MAS before specialists start governed MCP discovery.
+    reset_mcp_boundary
     compose up -d --no-build --wait --wait-timeout "${DEMO_WAIT_TIMEOUT:-180}" ioc-scale-cf-demo-ce oxp-api otel-collector noa-mcp
   fi
   # CF's OXP session columns: a one-shot job that waits for the collector's table.
@@ -323,17 +334,26 @@ up_audit_services() {
 }
 
 # The adapter workload. It needs the MAS ID in the state volume: the Envoy preparer and the CE read it.
+mcp_boundary_reset=false
+reset_mcp_boundary() {
+  [ "$mcp_boundary_reset" = false ] || return 0
+  local receiver=enforcement-envoy
+  if [ "$adapter" = shadi ]; then receiver=noa-mcp-host; fi
+  # A restarted anchor owns a fresh namespace. Recreate the receiver, backend
+  # and initializer together, retaining the anchor and all shared state/data.
+  # The caller has already prepared images; do this only once per invocation.
+  compose rm --stop --force "$receiver" noa-mcp mcp-ingress-guard
+  mcp_boundary_reset=true
+}
+
 up_noa_workload() {
+  reset_mcp_boundary
   if [ "$adapter" = shadi ]; then
     # Refresh development certs before trusted hosts cache their TLS config.
     compose up --no-deps --exit-code-from demo-credentials demo-credentials
     compose up -d --no-deps --force-recreate enforcement-shadi-verifier
     compose rm --stop --force noa-caller-host noa-planner-host noa-moderator-host noa-schedule-agent-host noa-itinerary-agent-host noa-concierge-agent-host
-    compose rm --stop --force noa-schedule-mcp-host noa-itinerary-mcp-host noa-concierge-mcp-host noa-mcp-host
-  else
-    # Static files are prepared on disk; an existing process cannot reload
-    # listener/route changes merely because Compose reruns the preparer.
-    compose rm --stop --force enforcement-envoy
+    compose rm --stop --force noa-schedule-mcp-host noa-itinerary-mcp-host noa-concierge-mcp-host
   fi
   up_audit_services
   compose up -d --no-build --wait --wait-timeout "${DEMO_WAIT_TIMEOUT:-180}" demo-noa-ui enforcement-explorer-ui
@@ -351,9 +371,14 @@ stop_noa_path() {
   if [ "$selected" = shadi ]; then
     services+=(noa-caller-host noa-planner-host noa-moderator-host noa-schedule-agent-host noa-itinerary-agent-host noa-concierge-agent-host noa-schedule-mcp-host noa-itinerary-mcp-host noa-concierge-mcp-host noa-mcp-host enforcement-shadi-verifier demo-credentials)
   else services+=(enforcement-envoy enforcement-envoy-config enforcement-sidecar-init enforcement-traceparent-init); fi
+  services+=(mcp-ingress-guard mcp-network)
   existing="$(COMPOSE_ADAPTER="$selected" compose ps --all --services)"
-  if [ "$selected" = envoy ] && ! printf '%s\n' "$existing" | grep -Fxq enforcement-envoy; then return 0; fi
-  if [ "$selected" = shadi ] && ! printf '%s\n' "$existing" | grep -Fxq enforcement-shadi-verifier; then return 0; fi
+  # Before receiver creation a failed startup may leave only the backend,
+  # anchor and guard. Clean those too, unless the other adapter owns the path.
+  if [ "$selected" = envoy ] && ! printf '%s\n' "$existing" | grep -Fxq enforcement-envoy &&
+       printf '%s\n' "$existing" | grep -Fxq enforcement-shadi-verifier; then return 0; fi
+  if [ "$selected" = shadi ] && ! printf '%s\n' "$existing" | grep -Fxq enforcement-shadi-verifier &&
+       printf '%s\n' "$existing" | grep -Fxq enforcement-envoy; then return 0; fi
   for service in "${services[@]}"; do
     if printf '%s\n' "$existing" | grep -Fxq "$service"; then
       COMPOSE_ADAPTER="$selected" compose rm --stop --force "$service"
@@ -445,10 +470,19 @@ for name in sorted(selected):
   attach)
     # bootstrap=no: bind the MAS created in the CFN UI to the proxy and start the workload.
     resolve_mas_id
+    existing="$(compose ps --all --services)"
+    other_adapter=shadi
+    other_receiver=enforcement-shadi-verifier
+    if [ "$adapter" = shadi ]; then other_adapter=envoy; other_receiver=enforcement-envoy; fi
+    if printf '%s\n' "$existing" | grep -Fxq "$other_receiver"; then
+      echo "The other NOA adapter is present; use action=up for a prepared adapter cutover, or adapter=$other_adapter action=down first." >&2
+      exit 2
+    fi
     stop_noa_path "$adapter"
     mas_state "$resolved_mas_id"
     compose up -d --no-build --wait --wait-timeout "${DEMO_WAIT_TIMEOUT:-180}" ioc-scale-cf-demo-ce
     reload_cfn
+    reset_mcp_boundary
     compose up -d --no-build --wait --wait-timeout "${DEMO_WAIT_TIMEOUT:-180}" noa-mcp
     up_noa_workload
     ;;

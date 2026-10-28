@@ -29,8 +29,64 @@ make minikube-run build=false         # reuse local images, load them, then depl
 make minikube-image-refs images=pull  # inspect final image references without Docker/cluster changes
 make minikube-forward                  # only the forwards, e.g. in a second terminal: UI 9004, BFF 9005, Envoy 9010/9011/9012 or SHADi 9013
 make minikube-status
-make minikube-down                     # add KUBERNETES_PURGE=true to remove PVC, Secrets, namespace
+make minikube-down                     # helm uninstall retains PVC, helper Secrets and namespace
+                                      # KUBERNETES_PURGE=true explicitly deletes them
 ```
+
+### Optional local operator
+
+The operator is part of the proxy Helm chart, not a third adapter. Enable its
+local build with the optional [operator.values.yaml](operator.values.yaml):
+
+```sh
+KUBERNETES_VALUES=deployments/local/minikube/operator.values.yaml \
+  make minikube-run adapter=envoy images=local
+```
+
+This builds/loads `ioc-operator:dev` with `imagePullPolicy: Never`, alongside the
+selected runtime. `build=false` reuses already-built local images. The default
+local deployment remains operator-disabled when this overlay is not selected.
+This overlay intentionally pins a local image; use deployment-specific values
+instead when selecting published operator images.
+
+Install Istio, the authoritative CASA CRD and the named telemetry provider first.
+Create `ioc-qualified-release` in the release namespace using a qualified,
+digest-pinned artifact bundle, then supply protected deployment profiles and
+journal Secret references before annotating a MAS. The generated journal client
+Secret can be referenced by profiles for workloads in this namespace; workloads
+in other namespaces need their own authorized Secret. Update `workloadNamespaces`,
+runtime addresses and Secret references when changing the default namespace or
+service name. See the [operator guide](../../helm/ioc-enforcement-proxy/operator.md).
+If pods cannot resolve `host.minikube.internal`, set
+`operator.runtime.CF_ENFORCEMENT_ADDRESS` to the reachable host address as well;
+the helper's automatic `proxy.cfAddress` resolution only configures the standalone runtime.
+
+For an operator-only installation, also set `runtime.enabled=false` in the final
+values and point `operator.runtime` at the existing runtime endpoints. The helper
+then omits runtime image builds, Secrets and port forwards. Existing externally
+provisioned binding CRDs require `operator.crd.create=false`.
+
+Before uninstalling an enabled operator, complete hash-authorized de-adoption as
+described in its guide. `minikube-down` does not perform that cleanup. The binding
+CRD is retained by Helm, but deleting a workload namespace removes its namespaced
+bindings. The PostgreSQL PVC has `helm.sh/resource-policy: keep`, so ordinary
+uninstall retains it. Reinstall with the same release/namespace and reuse the
+database Secret to recover the stored data. Existing releases installed before
+this retention policy must first run `minikube-deploy` to update the stored Helm
+manifest. The NOA demo's `down` differs by stopping only workloads, without uninstall.
+
+### Optional MCP ingress guard
+
+For a real MCP application colocated with Envoy, set `mcpIngressGuard.enabled=true`
+in `KUBERNETES_VALUES`, supply its `application` container spec, and bind its HTTP
+server to `127.0.0.1:8001`. Point `KUBERNETES_ENVOY_CONFIG` at a bootstrap whose
+upstream uses that same loopback endpoint. The default nginx example on 8080 is
+not an MCP server and leaves the option disabled.
+
+The helper discovers the enabled init container from the rendered chart, then
+builds or pulls and loads only the selected guard image alongside the existing
+artifacts. Local defaults use `ioc-mcp-ingress-guard:dev`; published mode uses the
+canonical GHCR image. See the [chart boundary and requirements](../../helm/ioc-enforcement-proxy/README.md#optional-mcp-ingress-guard).
 
 `MINIKUBE_PROFILE`, `KUBERNETES_NAMESPACE`, `KUBERNETES_RELEASE`, `KUBERNETES_VALUES` (optional, applied
 last), `ENFORCEMENT_PLATFORM` (build architecture, default this host's, as in the CF stack) and the host
@@ -58,6 +114,7 @@ still `dev` or `latest`; PostgreSQL storage is retained. Local deploy without a 
 | `.env.example` | Optional image mode, registry, tags and complete image selectors; copy to gitignored `.env` |
 | `envoy.values.yaml` | Envoy only: an unprivileged nginx echo as the explicit `application` container |
 | `shadi.values.yaml` | SHADi only: the server Secret name |
+| `operator.values.yaml` | Optional local operator overlay: local image, explicit scope and external prerequisites |
 | `envoy.yaml`, `sidecar-spec.yaml` | Plaintext bootstrap and routes from the CF stack, retargeted at the application container. Replace the example identities with a registered MAS |
 
 Order of precedence: `values.yaml`, adapter values, resolved image settings, generated SHADi/CF values,

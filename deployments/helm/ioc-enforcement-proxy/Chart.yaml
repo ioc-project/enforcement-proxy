@@ -1,6 +1,6 @@
 apiVersion: v2
 name: ioc-enforcement-proxy
-description: Explicit Envoy or SHADi verifier deployment with shared audit journal (no injection)
+description: Envoy or SHADi runtime with shared audit journal and optional Istio workload adoption operator
 type: application
 version: 0.1.0
 appVersion: "0.1.0"

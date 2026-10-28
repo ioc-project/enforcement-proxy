@@ -63,7 +63,7 @@ Usage: scripts/deploy/minikube-enforcement-proxy.sh images|build|load|secrets|de
   run        prepare images, load, secrets, deploy, wait, then forward (until Ctrl-C; KUBERNETES_FORWARD=false skips)
   status     show the release's pods, Services and PVCs
   forward    port-forward the UI, BFF and the adapter on the Compose stack's host ports (Ctrl-C stops)
-  uninstall  helm uninstall; set KUBERNETES_PURGE=true to also delete the PVC, Secrets and namespace
+  uninstall  helm uninstall retains the PVC/Secrets; KUBERNETES_PURGE=true deletes them and the namespace
 
 Environment:
   MINIKUBE_PROFILE          Minikube profile and kube context (default: minikube)
@@ -164,22 +164,33 @@ build_images() {
   require_command docker
   [[ -n "${GITHUB_TOKEN:-}" ]] || { echo "export GITHUB_TOKEN with private CF module read access" >&2; exit 2; }
   local component ref
-  for component in mediationCore frontend sidecar wasm shadi; do
+  for component in mediationCore frontend sidecar wasm shadi operator mcpGuard; do
     ref="$(image_ref "$component")"
     enforcement_require_buildable "$ref"
   done
   local arch; arch="$(platform)"
+  if [[ -n "$(image_ref mcpGuard)" ]]; then
+    docker build --platform "$arch" -f "$ROOT/deployments/docker/Dockerfile.mcp-ingress-guard" \
+      -t "$(image_ref mcpGuard)" "$ROOT"
+  fi
   if [[ -n "$(image_ref mediationCore)" ]]; then docker build --platform "$arch" --secret id=github_token,env=GITHUB_TOKEN \
     -f "${ROOT}/deployments/docker/Dockerfile.ioc-mediation-core" \
     -t "$(image_ref mediationCore)" "${ROOT}"; fi
-  if [[ "$ADAPTER" == shadi ]]; then
+  if [[ -n "$(image_ref operator)" ]]; then
+    docker build --platform "$arch" --secret id=github_token,env=GITHUB_TOKEN \
+      -f "$ROOT/deployments/docker/Dockerfile.ioc-operator" -t "$(image_ref operator)" "$ROOT"
+  fi
+  if [[ -n "$(image_ref shadi)" ]]; then
     docker build --platform "$arch" --secret id=github_token,env=GITHUB_TOKEN \
       -f "$ROOT/deployments/docker/Dockerfile.ioc-shadi-verifier" -t "$(image_ref shadi)" "$ROOT"
-  else
+  fi
+  if [[ -n "$(image_ref sidecar)" ]]; then
     # The Go plugin the sidecar installs must match Envoy's architecture.
     docker build --platform "$arch" --secret id=github_token,env=GITHUB_TOKEN \
       -f "${ROOT}/deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar" \
       -t "$(image_ref sidecar)" "${ROOT}"
+  fi
+  if [[ -n "$(image_ref wasm)" ]]; then
     docker build --platform "$arch" -f "${ROOT}/deployments/docker/Dockerfile.traceparent-wasm" \
       -t "$(image_ref wasm)" "${ROOT}"
   fi
@@ -189,7 +200,7 @@ build_images() {
 
 selected_images() {
   local component ref
-  for component in mediationCore frontend sidecar wasm shadi; do
+  for component in mediationCore frontend sidecar wasm shadi operator mcpGuard; do
     ref="$(image_ref "$component")"
     if [[ -n "$ref" ]]; then printf '%s\n' "$ref"; fi
   done
@@ -241,6 +252,9 @@ tls_secret() { # secret-name cert-name
 }
 
 create_secrets() {
+  require_deployment_inputs
+  # Operator-only releases reference existing workload/runtime Secrets.
+  [[ -n "$(image_ref mediationCore)" ]] || return 0
   require_command openssl
   require_command kubectl
   require_profile
@@ -305,11 +319,15 @@ show_status() {
 }
 
 forward_ports() {
+  require_deployment_inputs
+  [[ -n "$(image_ref mediationCore)" ]] || return 0
   require_command kubectl
   local fn k; fn="$(fullname)"
   k=(kubectl --context "${PROFILE}" -n "${NAMESPACE}" port-forward --address 127.0.0.1)
   trap 'kill $(jobs -p) 2>/dev/null || true; cleanup_generated_files' EXIT INT TERM
-  "${k[@]}" "svc/${fn}-frontend" "${FRONTEND_PORT}:80" &
+  if [[ -n "$(image_ref frontend)" ]]; then
+    "${k[@]}" "svc/${fn}-frontend" "${FRONTEND_PORT}:80" &
+  fi
   "${k[@]}" "svc/${fn}-mediation-core" "${BFF_HTTP_PORT}:8082" &
   if [[ "$ADAPTER" == shadi ]]; then
     "${k[@]}" "svc/${fn}-shadi" "${SHADI_VERIFIER_PORT}:8443" &

@@ -1,0 +1,144 @@
+{{- if .Values.stack.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ioc-scale-cfn-svc
+  namespace: {{ .Release.Namespace | quote }}
+  labels: &id001
+    app: ioc-scale-cfn-svc
+    ioc.cisco.com/demo: noa-minikube
+    app.kubernetes.io/instance: {{ .Release.Name | quote }}
+    app.kubernetes.io/managed-by: Helm
+spec:
+  replicas: {{ dig "ioc-scale-cfn-svc" "replicas" 1 .Values.workloads }}
+  selector:
+    matchLabels:
+      app: ioc-scale-cfn-svc
+  strategy:
+    type: RollingUpdate
+  template:
+    metadata:
+      labels: *id001
+      annotations:
+        sidecar.istio.io/inject: 'false'
+    spec:
+      enableServiceLinks: false
+      containers:
+      - name: app
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: MGMT_URL
+          value: {{ include "noa.env" (dict "root" . "name" "MGMT_URL" "default" "http://ioc-scale-cf-mgmt-svc:9000") | quote }}
+        - name: CFN_IP
+          value: {{ include "noa.env" (dict "root" . "name" "CFN_IP" "default" "ioc-scale-cfn-svc") | quote }}
+        - name: HEARTBEAT_INTERVAL_SECONDS
+          value: {{ include "noa.env" (dict "root" . "name" "HEARTBEAT_INTERVAL_SECONDS" "default" "1") | quote }}
+        - name: POSTGRES_HOST
+          value: {{ include "noa.env" (dict "root" . "name" "POSTGRES_HOST" "default" "ioc-scale-db") | quote }}
+        - name: POSTGRES_PORT
+          value: {{ include "noa.env" (dict "root" . "name" "POSTGRES_PORT" "default" "5432") | quote }}
+        - name: POSTGRES_AUDIT_DB
+          value: {{ include "noa.env" (dict "root" . "name" "POSTGRES_AUDIT_DB" "default" "cfn_audit") | quote }}
+        - name: POSTGRES_USER
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.credentialsSecret | quote }}
+              key: db-user
+        - name: POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.credentialsSecret | quote }}
+              key: db-password
+        - name: CE_PROBE_INTERVAL_SECONDS
+          value: {{ include "noa.env" (dict "root" . "name" "CE_PROBE_INTERVAL_SECONDS" "default" "2") | quote }}
+        - name: CE_PROBE_TIMEOUT_SECONDS
+          value: {{ include "noa.env" (dict "root" . "name" "CE_PROBE_TIMEOUT_SECONDS" "default" "1") | quote }}
+        - name: CE_OFFLINE_THRESHOLD_SECONDS
+          value: {{ include "noa.env" (dict "root" . "name" "CE_OFFLINE_THRESHOLD_SECONDS" "default" "6") | quote }}
+        - name: CFN_NAME
+          value: {{ include "noa.env" (dict "root" . "name" "CFN_NAME" "default" "noa-minikube") | quote }}
+        ports:
+        - name: http
+          containerPort: 9002
+        - name: port-9003
+          containerPort: 9003
+        resources:
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            cpu: '1'
+            memory: 256Mi
+        readinessProbe:
+          httpGet:
+            path: /api/internal/diagnostics/health
+            port: 9002
+          periodSeconds: 3
+          failureThreshold: 40
+          timeoutSeconds: 3
+        livenessProbe:
+          httpGet:
+            path: /api/internal/diagnostics/health
+            port: 9002
+          periodSeconds: 10
+          initialDelaySeconds: 90
+          failureThreshold: 6
+          timeoutSeconds: 3
+        startupProbe:
+          httpGet:
+            path: /api/internal/diagnostics/health
+            port: 9002
+          timeoutSeconds: 3
+          periodSeconds: 5
+          failureThreshold: 60
+        image: {{ include "noa.image" (dict "image" (index .Values.images "cfn") "environment" .Values.environment) | quote }}
+      volumes:
+      - name: platform-configs
+        configMap:
+          name: demo-platform-configs
+      initContainers:
+      - name: wait-databases
+        image: {{ include "noa.image" (dict "image" (index .Values.images "postgres") "environment" .Values.environment) | quote }}
+        command:
+        - sh
+        - /scripts/init-postgres.sh
+        - wait
+        env:
+        - name: PGHOST
+          value: ioc-scale-db
+        - name: PGUSER
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.credentialsSecret | quote }}
+              key: db-user
+        - name: PGPASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.credentialsSecret | quote }}
+              key: db-password
+        volumeMounts:
+        - name: platform-configs
+          mountPath: /scripts
+          readOnly: true
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ioc-scale-cfn-svc
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    app: ioc-scale-cfn-svc
+    ioc.cisco.com/demo: noa-minikube
+    app.kubernetes.io/instance: {{ .Release.Name | quote }}
+    app.kubernetes.io/managed-by: Helm
+spec:
+  selector:
+    app: ioc-scale-cfn-svc
+  ports:
+  - name: http
+    port: 9002
+    targetPort: 9002
+  - name: port-9003
+    port: 9003
+    targetPort: 9003
+{{- end }}

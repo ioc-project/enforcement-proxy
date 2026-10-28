@@ -138,6 +138,8 @@ message AuditRecord {
     AuthorizationContext authorization = 24;
     ResponseObservation response_observation = 25;
   }
+  // Publication evidence is proxy-local, never CF enforcement metadata.
+  map<string, string> boundary_evidence = 26;
 }
 
 // AppendAuditRecordRequest carries one complete, final mediated-item record.

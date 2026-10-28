@@ -23,6 +23,8 @@ the deliverable rather than presenter discretion, and a scenario without them is
 
 ## Executable harnesses
 
+- [NOA Minikube](../../demos/mini-kube/noa/README.md): Compose-aligned MAS, demo-ce and platform, with Envoy operator A2A plus MCP/LLM gateway or SHADi sender hosts; see its validation guide for measured evidence.
+
 - [NOA MAS](../../demos/docker-compose/noa/README.md): upstream moderator and three
   specialists with the demo UI and native Observe OTLP. The UI calls the MAS directly.
   Envoy governs 16 A2A/MCP/LLM routes emitted by the MAS through one internal outbound
@@ -34,5 +36,6 @@ The NOA Envoy profile uses authenticated HTTP routes. Both share the journal/BFF
 The native MCP relay is retired. The NOA SHADi profile separately authorizes experimental
 native MCP `tools/call` through its fork-backed sender host; LLM stays direct.
 The NOA Envoy profile covers configured MCP/LLM HTTP routes.
-See the [2026-10-08 live CF/OXP evidence](../../demos/docker-compose/noa/README.md), which is
-separate from unit tests and does not establish production semantic CE qualification.
+See the [current local-image CF/OXP qualification](../../demos/mini-kube/noa/docs/validation.md)
+for Compose and Minikube evidence and remaining limits. It is separate from unit
+tests and does not establish production semantic CE qualification.

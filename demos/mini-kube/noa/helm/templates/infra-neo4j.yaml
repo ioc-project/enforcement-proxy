@@ -1,0 +1,105 @@
+{{- if .Values.stack.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: neo4j
+  namespace: {{ .Release.Namespace | quote }}
+  labels: &id001
+    app: neo4j
+    ioc.cisco.com/demo: noa-minikube
+    app.kubernetes.io/instance: {{ .Release.Name | quote }}
+    app.kubernetes.io/managed-by: Helm
+spec:
+  replicas: {{ dig "neo4j" "replicas" 1 .Values.workloads }}
+  selector:
+    matchLabels:
+      app: neo4j
+  strategy:
+    type: Recreate
+    rollingUpdate: null
+  template:
+    metadata:
+      labels: *id001
+      annotations:
+        sidecar.istio.io/inject: 'false'
+    spec:
+      enableServiceLinks: false
+      containers:
+      - name: app
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: NEO4J_server_memory_heap_initial__size
+          value: {{ include "noa.env" (dict "root" . "name" "NEO4J_server_memory_heap_initial__size" "default" "128m") | quote }}
+        - name: NEO4J_server_memory_heap_max__size
+          value: {{ include "noa.env" (dict "root" . "name" "NEO4J_server_memory_heap_max__size" "default" "128m") | quote }}
+        - name: NEO4J_server_memory_pagecache_size
+          value: {{ include "noa.env" (dict "root" . "name" "NEO4J_server_memory_pagecache_size" "default" "64m") | quote }}
+        - name: NEO4J_AUTH
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.credentialsSecret | quote }}
+              key: neo4j-auth
+        ports:
+        - name: http
+          containerPort: 7474
+        - name: port-7687
+          containerPort: 7687
+        resources:
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            cpu: '1'
+            memory: 1Gi
+        readinessProbe:
+          httpGet:
+            path: /
+            port: 7474
+          periodSeconds: 3
+          failureThreshold: 40
+          timeoutSeconds: 3
+        livenessProbe:
+          httpGet:
+            path: /
+            port: 7474
+          periodSeconds: 10
+          initialDelaySeconds: 90
+          failureThreshold: 6
+          timeoutSeconds: 3
+        volumeMounts:
+        - name: data
+          mountPath: /data
+        startupProbe:
+          httpGet:
+            path: /
+            port: 7474
+          timeoutSeconds: 3
+          periodSeconds: 5
+          failureThreshold: 60
+        image: {{ include "noa.image" (dict "image" (index .Values.images "neo4j") "environment" .Values.environment) | quote }}
+      volumes:
+      - name: data
+        persistentVolumeClaim:
+          claimName: neo4j-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: neo4j
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    app: neo4j
+    ioc.cisco.com/demo: noa-minikube
+    app.kubernetes.io/instance: {{ .Release.Name | quote }}
+    app.kubernetes.io/managed-by: Helm
+spec:
+  selector:
+    app: neo4j
+  ports:
+  - name: http
+    port: 7474
+    targetPort: 7474
+  - name: port-7687
+    port: 7687
+    targetPort: 7687
+{{- end }}

@@ -80,6 +80,11 @@ x-host: &host
     retries: 30
 
 services:
+  mcp-network:
+    networks:
+      default:
+        aliases: [noa-mcp-host]
+
   # ===========================================================================
   # Shared SHADi services
   # ===========================================================================
@@ -103,6 +108,7 @@ services:
     volumes:
       - ${DEMO_ROOT}/.local/credentials:/output
       - demo-state:/demo-state:ro
+      - ${DEMO_ROOT}/shadi-credentials/setup.py:/opt/setup.py:ro
 
   # SHADi verifier - asks CF for a disposition and journals the audit record
   # Port Mapping: none published (reached by the SHADi hosts on the demo network)
@@ -355,6 +361,7 @@ services:
     platform: ${DEMO_PLATFORM}
     pull_policy: ${SLIM_MCP_HOST_PULL_POLICY:-never}
     container_name: ioc-scale-demo-noa-mcp-host
+    network_mode: service:mcp-network
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     environment:
@@ -362,6 +369,8 @@ services:
     volumes:
       - ${DEMO_ROOT}/.local/credentials/noa-mcp:/credentials:ro
     depends_on:
+      mcp-ingress-guard:
+        condition: service_completed_successfully
       demo-credentials:
         condition: service_completed_successfully
       noa-mcp:
@@ -413,10 +422,16 @@ services:
     pull_policy: never
     platform: linux/amd64
     container_name: ioc-scale-demo-noa-mcp
+    network_mode: service:mcp-network
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    depends_on:
+      mcp-ingress-guard:
+        condition: service_completed_successfully
     command:
       - /app/bin/mcp-server
     environment:
-      MCP_SERVER_HOST: 0.0.0.0
+      MCP_SERVER_HOST: 127.0.0.1
       MCP_SERVER_PORT: "8001"
       OTLP_HTTP_ENDPOINT: http://otel-collector:4318
     healthcheck:

@@ -1,0 +1,67 @@
+{{- define "noa.initTemplate" -}}
+{{- $root := .root -}}
+{{- $kind := .kind -}}
+metadata:
+  labels:
+    app: {{ $kind }}-init
+    ioc.cisco.com/demo: noa-minikube
+  annotations:
+    sidecar.istio.io/inject: "false"
+spec:
+  enableServiceLinks: false
+  restartPolicy: OnFailure
+  containers:
+    - name: app
+      image: {{ include "noa.image" (index $root.Values.images $kind) | quote }}
+      imagePullPolicy: IfNotPresent
+      command:
+        - /bin/sh
+        - {{ if eq $kind "postgres" }}/scripts/init-postgres.sh{{ else }}/scripts/init-oxp-{{ $kind }}.sh{{ end }}
+      env:
+        {{- if eq $kind "postgres" }}
+        - name: PGHOST
+          value: ioc-scale-db
+        - name: PGUSER
+          valueFrom:
+            secretKeyRef: {name: {{ $root.Values.credentialsSecret }}, key: db-user}
+        - name: PGPASSWORD
+          valueFrom:
+            secretKeyRef: {name: {{ $root.Values.credentialsSecret }}, key: db-password}
+        {{- else if eq $kind "clickhouse" }}
+        - name: CLICKHOUSE_HOST
+          value: clickhouse-server
+        - name: CLICKHOUSE_PORT
+          value: "8123"
+        - name: CLICKHOUSE_NATIVE_PORT
+          value: "9000"
+        - name: OXP_INIT_DELAY_SECONDS
+          value: "5"
+        - name: CLICKHOUSE_USERNAME
+          valueFrom:
+            secretKeyRef: {name: {{ $root.Values.credentialsSecret }}, key: ch-user}
+        - name: CLICKHOUSE_PASSWORD
+          valueFrom:
+            secretKeyRef: {name: {{ $root.Values.credentialsSecret }}, key: ch-password}
+        {{- else }}
+        - name: RABBITMQ_HOST
+          value: rabbitmq
+        - name: RABBITMQ_PORT
+          value: "5672"
+        - name: RABBITMQ_MANAGEMENT_PORT
+          value: "15672"
+        - name: RABBITMQ_USER
+          valueFrom:
+            secretKeyRef: {name: {{ $root.Values.credentialsSecret }}, key: rabbitmq-user}
+        - name: RABBITMQ_PASSWORD
+          valueFrom:
+            secretKeyRef: {name: {{ $root.Values.credentialsSecret }}, key: rabbitmq-password}
+        {{- end }}
+      resources:
+        requests: {cpu: 25m, memory: 64Mi}
+        limits: {cpu: "1", memory: 1Gi}
+      volumeMounts:
+        - {name: platform-configs, mountPath: /scripts, readOnly: true}
+  volumes:
+    - name: platform-configs
+      configMap: {name: demo-platform-configs}
+{{- end -}}
