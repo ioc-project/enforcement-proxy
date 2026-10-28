@@ -172,11 +172,11 @@ integration-cf:
 # Fixture gates; neither target qualifies a semantic CE or network MLS.
 .PHONY: demo-test
 demo-unit-test:
-	python3 -m unittest tests/test_noa_qualification.py
-	python3 -m unittest tests/test_demo_bootstrap.py
+	python3 -m unittest tests.demos.test_integration
+	python3 -m unittest tests.demos.test_onboarding
 demo-test: demo-unit-test
 	cd demos/docker-compose/noa/ui && npm test && npm run build && npm run lint
-	python3 tests/test_demo_compose.py
+	python3 -m unittest tests.demos.test_compose
 
 # Explicit Helm package. Rendering uses the secure example and a configured CF endpoint.
 .PHONY: helm-lint helm-template kubernetes-images minikube-images minikube-image-refs minikube-load minikube-secrets minikube-deploy minikube-run minikube-status minikube-forward minikube-down
@@ -189,7 +189,7 @@ helm-lint:
 	helm lint deployments/helm/ioc-enforcement-proxy --set adapter=shadi \
 		--set proxy.cfAddress=cf.example.org:443 --set shadi.tlsSecret=host-server \
 		--set-file shadi.config=deployments/helm/ioc-enforcement-proxy/examples/shadi-hosts.json
-	python3 -m unittest tests/test_kubernetes_chart.py
+	python3 -m unittest tests.deployments.test_kubernetes_chart
 
 helm-template:
 	@if [ "$$KUBERNETES_ADAPTER" = shadi ]; then \

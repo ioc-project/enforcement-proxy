@@ -76,7 +76,7 @@ make dev adapter=envoy action=config
 
 `make build` builds the backend module; the actual Linux Envoy shared library requires the tagged
 container build. `make test` covers both Go modules plus Python command/CI checks. Live CF and
-PostgreSQL tests are opt-in. The [scripts guide](scripts/README.md) describes the separate E2E driver.
+PostgreSQL tests are opt-in. See the [Python suite guide](tests/README.md) to run tests by area. The [scripts guide](scripts/README.md) describes the separate E2E driver.
 
 ## Documentation
 

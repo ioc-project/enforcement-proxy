@@ -6,13 +6,12 @@ import (
 	"testing"
 	"time"
 
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
-
 	api "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/api/server/ioc/proxy/v1"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/auditmtls"
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 type journalMetrics struct {
@@ -233,4 +232,28 @@ func eventually(t *testing.T, timeout time.Duration, condition func() bool) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	t.Fatal("condition was not met")
+}
+
+type reachableMetrics struct {
+	journalMetrics
+	reachable bool
+}
+
+func (m *reachableMetrics) Reachable(value bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.reachable = value
+}
+func TestJournalReachabilityRequiresAcknowledgedDelivery(t *testing.T) {
+	metrics := &reachableMetrics{}
+	c := &controlledAuditClient{requests: make(chan string, 2)}
+	journal := newAsyncAuditJournal(context.Background(), c, 2, time.Second, metrics)
+	defer journal.Close()
+	_ = journal.Create(context.Background(), req.Record{ID: "one"})
+	eventually(t, time.Second, func() bool { metrics.mu.Lock(); defer metrics.mu.Unlock(); return metrics.reachable })
+	c.mu.Lock()
+	c.fail = true
+	c.mu.Unlock()
+	_ = journal.Create(context.Background(), req.Record{ID: "two"})
+	eventually(t, time.Second, func() bool { metrics.mu.Lock(); defer metrics.mu.Unlock(); return !metrics.reachable })
 }

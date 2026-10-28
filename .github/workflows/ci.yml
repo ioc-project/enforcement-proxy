@@ -496,8 +496,7 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/noa-minikube-tests"
           "$RUNNER_TEMP/noa-minikube-tests/bin/pip" install 'PyYAML==6.0.2'
-          "$RUNNER_TEMP/noa-minikube-tests/bin/python" -m unittest discover -s tests -p 'test_noa_minikube*.py'
-          "$RUNNER_TEMP/noa-minikube-tests/bin/python" -m unittest discover -s tests -p 'test_minikube_demo_dispatch.py'
+          "$RUNNER_TEMP/noa-minikube-tests/bin/python" -m unittest discover -s tests/demos/minikube -t .
 
   integration-suites:
     name: Integration suite (${{ matrix.suite }})

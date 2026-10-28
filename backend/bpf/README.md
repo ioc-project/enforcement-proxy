@@ -6,6 +6,6 @@ Organized by feature, with each program's loader and boundary documented togethe
 |---|---|---|
 | [MCP ingress guard](mcp_ingress/README.md) | `mcp_ingress/mcp_ingress.c`: scoped NOA backend packet filter | `mcp_ingress/loader.c` loads/attaches; `mcp_ingress/load.sh` installs before applications start |
 
-Tests live in `tests/test_mcp_guard.py`; opt-in kernel qualification lives in
+Tests live in `tests/deployments/test_mcp_guard.py`; opt-in kernel qualification lives in
 `scripts/integration/mcp_guard_e2e.py`. This is not a general host tracing or
 mediation subsystem. No DaemonSet, host filesystem mount or process discovery is installed.

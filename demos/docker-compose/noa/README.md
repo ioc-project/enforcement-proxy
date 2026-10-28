@@ -444,7 +444,7 @@ authorization and destination execution counters, not a trace-armed verdict.
 - `verification/`: the `verify` drivers and the OXP evidence helper.
 - `ui/`: demo interface.
 
-The CE is `demo-ce` ([README](https://github.com/cisco-eti/ioc-scale-cf-demo-ce/tree/main/demo-ce)): each content rule of `config/config.json` selects its `evidence`, and `OXP_API_URL` (set by the CF Compose) supplies runtime context. A test (`tests/test_demo_config.py`) runs the Demo CE image with `config/config.json` and checks its structured startup log.
+The CE is `demo-ce` ([README](https://github.com/cisco-eti/ioc-scale-cf-demo-ce/tree/main/demo-ce)): each content rule of `config/config.json` selects its `evidence`, and `OXP_API_URL` (set by the CF Compose) supplies runtime context. A test (`tests/demos/test_compose.py`) runs the Demo CE image with `config/config.json` and checks its structured startup log.
 
 The sensitive-data patterns exclude fractional digits in calculator results such as
 `3.3333333333333335`, while retaining compact/formatted card numbers, passports and
