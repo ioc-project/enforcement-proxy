@@ -1,5 +1,6 @@
 """NOA onboarding, Helm ownership, cleanup and image preparation."""
 import importlib.util
+from copy import deepcopy
 import json
 from pathlib import Path
 import unittest
@@ -46,46 +47,75 @@ class AdoptionTest(unittest.TestCase):
 
 
 class HelmPreflightTest(unittest.TestCase):
-    def test_install_validates_new_env_list_without_client_apply_or_field_ownership(self):
-        desired = {'apiVersion': 'apps/v1', 'kind': 'Deployment',
-                   'metadata': {'name': 'noa-schedule-agent', 'namespace': helm.NAMESPACE},
-                   'spec': {'template': {'spec': {'containers': [{'name': 'app', 'env': [
-                       {'name': 'AI_GATEWAY_BASE_URL', 'valueFrom': {'secretKeyRef': {'name': 'demo-credentials', 'key': 'llm-base'}}}]}]}}}}
-        live = {'metadata': {'annotations': {}}}
-        calls = []
+    def test_repeated_up_does_not_submit_an_inconsistent_merge_of_operator_fields(self):
+        desired = chart_values.values(env={'DEMO_ADAPTER': 'envoy'})
+        objects = helm.documents(driver.command('helm', 'template', helm.RELEASE, helm.CHART,
+            '--namespace', helm.NAMESPACE, '--values', '-', data=json.dumps(helm.release_values(desired))))
+        deployment = next(obj for obj in objects if obj['kind'] == 'Deployment'
+                          and obj['metadata']['name'] == 'noa-schedule-agent')
+        live = deepcopy(deployment)
+        live['metadata']['annotations'] = {'meta.helm.sh/release-name': helm.RELEASE,
+                                          'meta.helm.sh/release-namespace': helm.NAMESPACE}
+        live['metadata'].setdefault('labels', {})['app.kubernetes.io/managed-by'] = 'Helm'
+        pod = live['spec']['template']['spec']
+        pod.setdefault('volumes', []).append({'name': 'ioc-plugin', 'emptyDir': {}})
+        pod['initContainers'] = [{'name': 'ioc-plugin', 'image': 'fixture/plugin:dev',
+                                 'volumeMounts': [{'name': 'ioc-plugin', 'mountPath': '/plugin'}]}]
+        def merge(target, patch):
+            if not isinstance(patch, dict):
+                return deepcopy(patch)
+            result = deepcopy(target) if isinstance(target, dict) else {}
+            for key, value in patch.items():
+                if value is None:
+                    result.pop(key, None)
+                else:
+                    result[key] = merge(result.get(key), value)
+            return result
         def kubectl(*args, data=None):
-            if '--patch-file' in args:
-                data = Path(args[args.index('--patch-file') + 1]).read_text()
-            calls.append((args, data))
-            if args[0] == 'apply':
-                raise RuntimeError('client apply without last-applied state retained value alongside valueFrom')
             if 'get' in args:
                 return json.dumps(live)
+            if '--dry-run=server' in args and '--patch-file' in args:
+                candidate = merge(live, json.loads(Path(args[args.index('--patch-file') + 1]).read_text()))
+                pod = candidate['spec']['template']['spec']
+                volumes = {volume['name'] for volume in pod.get('volumes', [])}
+                for container in pod.get('initContainers', []) + pod['containers']:
+                    for mount in container.get('volumeMounts', []):
+                        if mount['name'] not in volumes:
+                            raise RuntimeError('init container references nonexistent volume: ' + mount['name'])
             return ''
         cluster = Mock(context='ioc-istio-qualification', kubectl=Mock(side_effect=kubectl))
         command = Mock(return_value='v4.0.0')
-        with patch.object(helm, 'render', return_value=('rendered', [desired])), \
-             patch.object(helm, 'claim_demo_resources'), patch.object(helm, 'retry_failed_initializers'), \
-             patch.object(chart_values, 'values', return_value={'workloads': {}}):
+        with patch.object(helm, 'render', return_value=('rendered', [deployment])), \
+             patch.object(chart_values, 'values', return_value=desired):
             helm.install(cluster, command)
-        validations = [(args, data) for args, data in calls if '--dry-run=server' in args]
-        self.assertEqual(len(validations), 1)
-        args, data = validations[0]
-        self.assertIn('patch', args)
-        self.assertIn('--type=merge', args)
-        self.assertEqual(json.loads(data), desired)
-        self.assertFalse(any('--server-side' in arg or '--force' in arg or '--field-manager' in arg
-                             for args, data in calls for arg in args))
+        self.assertTrue(any(call.args[:3] == ('helm', 'upgrade', '--install') for call in command.call_args_list))
 
-    def test_absent_resources_are_validated_by_create_without_apply_annotations(self):
-        desired = {'apiVersion': 'v1', 'kind': 'ConfigMap',
-                   'metadata': {'name': 'new-config', 'namespace': helm.NAMESPACE}, 'data': {'config': 'public'}}
-        cluster = Mock(kubectl=Mock(return_value=''))
-        helm.validate_resources(cluster, [desired])
-        args, kwargs = cluster.kubectl.call_args
-        self.assertIn('create', args)
-        self.assertIn('--dry-run=server', args)
-        self.assertEqual(json.loads(kwargs['data']), desired)
+    def test_install_resolves_once_and_uses_the_same_configuration_for_both_helm_calls(self):
+        resolved = {'workloads': {}, 'fixture': 'one configuration'}
+        observed = {}
+        def command(*args, data=None):
+            if args[:2] == ('helm', 'version'):
+                return 'v4.0.0'
+            if args[:2] == ('helm', 'template'):
+                observed['rendered'] = json.loads(data)
+                return ''
+            if args[:3] == ('helm', 'upgrade', '--install'):
+                observed['installed'] = json.loads(Path(args[args.index('-f') + 1]).read_text())
+            return ''
+        cluster = Mock(context='ioc-istio-qualification')
+        with patch.object(chart_values, 'values', return_value=resolved) as values:
+            helm.install(cluster, command)
+        values.assert_called_once()
+        self.assertEqual(observed['rendered'], observed['installed'])
+        self.assertIsNone(observed['installed']['workloads']['noa-mcp'])
+        cluster.kubectl.assert_not_called()
+
+    def test_template_failure_precedes_any_resource_mutation(self):
+        cluster = Mock(context='ioc-istio-qualification')
+        with patch.object(chart_values, 'values', return_value={'workloads': {}}):
+            with self.assertRaisesRegex(RuntimeError, 'invalid chart'):
+                helm.install(cluster, Mock(side_effect=RuntimeError('invalid chart')))
+        cluster.kubectl.assert_not_called()
 
 
 class InitializationRetryTest(unittest.TestCase):
@@ -193,6 +223,63 @@ class InitializationRetryTest(unittest.TestCase):
                 helm.install(cluster, command)
         command.assert_not_called()
         self.assertFalse(any('patch' in call.args and '--dry-run=server' not in call.args for call in cluster.kubectl.call_args_list))
+
+
+class DemoResourceOwnershipTest(unittest.TestCase):
+    def resource(self, **metadata):
+        return {'apiVersion': 'v1', 'kind': 'ConfigMap', 'metadata': {
+            'name': 'demo-state', 'namespace': helm.NAMESPACE, 'uid': 'observed', 'resourceVersion': '7', **metadata}}
+
+    def test_unmarked_name_collision_is_rejected_without_mutation(self):
+        desired = {'apiVersion': 'v1', 'kind': 'ConfigMap',
+                   'metadata': {'name': 'demo-state', 'namespace': helm.NAMESPACE}}
+        cluster = Mock(kubectl=Mock(return_value=json.dumps({'metadata': {
+            'name': 'demo-state', 'namespace': helm.NAMESPACE, 'uid': 'manual', 'resourceVersion': '1'}})))
+        with self.assertRaisesRegex(ValueError, 'ownership|unmarked|unrelated'):
+            helm.legacy_adoptions(cluster, [desired])
+        self.assertFalse(any('patch' in call.args for call in cluster.kubectl.call_args_list))
+
+    def test_only_positive_release_ownership_or_labeled_legacy_resources_are_accepted(self):
+        own = {'meta.helm.sh/release-name': helm.RELEASE, 'meta.helm.sh/release-namespace': helm.NAMESPACE}
+        for metadata, expected in (
+            ({'annotations': own, 'labels': {'app.kubernetes.io/managed-by': 'Helm'}}, 0),
+            ({'labels': {'ioc.cisco.com/demo': 'noa-minikube'}}, 1),
+            ({'annotations': own}, None),
+            ({'labels': {'app.kubernetes.io/managed-by': 'Helm'}}, None),
+            ({'labels': {'ioc.cisco.com/demo': 'other'}}, None),
+            ({'labels': {'ioc.cisco.com/demo': 'noa-minikube', 'app.kubernetes.io/managed-by': 'other'}}, None),
+            ({'annotations': {**own, 'meta.helm.sh/release-name': 'other'}, 'labels': {'ioc.cisco.com/demo': 'noa-minikube'}}, None),
+            ({'annotations': {**own, 'meta.helm.sh/release-namespace': 'other'}, 'labels': {'ioc.cisco.com/demo': 'noa-minikube'}}, None),
+        ):
+            with self.subTest(metadata=metadata):
+                cluster = Mock(kubectl=Mock(return_value=json.dumps(self.resource(**metadata))))
+                if expected is None:
+                    with self.assertRaises(ValueError):
+                        helm.legacy_adoptions(cluster, [self.resource()])
+                else:
+                    plan = helm.legacy_adoptions(cluster, [self.resource()])
+                    self.assertEqual(len(plan), expected)
+                    cluster.kubectl.assert_called_once()
+                    helm.adopt_legacy_resources(cluster, plan)
+                    if expected:
+                        patch_data = json.loads(cluster.kubectl.call_args.args[-1])
+                        self.assertEqual(patch_data['metadata']['uid'], 'observed')
+                        self.assertEqual(patch_data['metadata']['resourceVersion'], '7')
+                    else:
+                        cluster.kubectl.assert_called_once()
+
+    def test_collision_late_in_release_stops_before_adoption_or_failed_job_retry(self):
+        first = self.resource(labels={'ioc.cisco.com/demo': 'noa-minikube'})
+        collision = self.resource(name='unmarked')
+        cluster = Mock(context='ioc-istio-qualification')
+        cluster.kubectl.side_effect = [json.dumps(first), json.dumps(collision)]
+        with patch.object(helm, 'render', return_value=('', [first, collision])), \
+             patch.object(chart_values, 'values', return_value={'workloads': {}}), \
+             patch.object(helm, 'retry_failed_initializers') as retry:
+            with self.assertRaisesRegex(ValueError, 'ownership'):
+                helm.install(cluster, Mock())
+        retry.assert_not_called()
+        self.assertTrue(all('get' in call.args for call in cluster.kubectl.call_args_list))
 
 
 class OperatorCRDOwnershipTest(unittest.TestCase):

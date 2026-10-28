@@ -17,10 +17,10 @@ import (
 func validateProfile(raw, mas string, development bool) error {
 	var spec envoy.SidecarSpec
 	if err := yaml.UnmarshalStrict([]byte(raw), &spec); err != nil {
-		return fmt.Errorf("invalid SidecarSpec: %w", err)
+		return diagnosticError("profile must be valid SidecarSpec YAML with only known fields and correctly typed values")
 	}
 	if spec.Mediation == nil || spec.Mediation.Inbound == nil || spec.Mediation.Outbound == nil || spec.Mediation.Inbound.Routes == nil || spec.Mediation.Outbound.Routes == nil {
-		return fmt.Errorf("both inbound and outbound route arrays required")
+		return diagnosticError("both inbound and outbound route arrays required")
 	}
 	count := 0
 	for _, table := range []struct {
@@ -28,25 +28,50 @@ func validateProfile(raw, mas string, development bool) error {
 		spec      *envoy.DirectionSpec
 	}{{"inbound", spec.Mediation.Inbound}, {"outbound", spec.Mediation.Outbound}} {
 		if err := (envoy.RouteTable{Direction: table.direction, Routes: table.spec.Routes}).Validate(); err != nil {
-			return err
+			return diagnosticError(table.direction + " routes: " + safeRouteDiagnostic(err))
 		}
 		for _, route := range table.spec.Routes {
 			count++
 			if route.MASID != mas {
-				return fmt.Errorf("profile MAS identity does not match adoption")
+				return diagnosticError("profile MAS identity does not match adoption")
 			}
 			if route.AllowInsecureLocal && !development {
-				return fmt.Errorf("plaintext peer binding requires explicit development mode")
+				return diagnosticError("plaintext peer binding requires explicit development mode")
 			}
 			if route.ActivityProfile != "boundary" && route.ActivityProfile != "external" {
-				return fmt.Errorf("operator routes must explicitly select boundary or external activity")
+				return diagnosticError("operator routes must explicitly select boundary or external activity")
 			}
 		}
 	}
 	if count == 0 {
-		return fmt.Errorf("profile contains no protected routes")
+		return diagnosticError("profile contains no protected routes")
 	}
 	return nil
+}
+
+// Route validation errors may contain route paths and peer identities. Match
+// known categories and return operator-owned text, never the original message.
+func safeRouteDiagnostic(err error) string {
+	for _, category := range []string{
+		"a2a_observe requires an A2A route",
+		"mcp_observe requires an MCP route",
+		"unknown activity_context",
+		"llm routes require activity_context http",
+		"route path must be absolute",
+		"complete CF and audit metadata is required",
+		"duplicate route",
+		"item_kind must be l9_message or tool_call",
+		"unknown activity_profile",
+		"invalid or duplicate JSON-RPC method",
+		"upstream_cluster is required",
+		"source_uri_san and allow_insecure_local are mutually exclusive",
+		"an absolute source_uri_san is required",
+	} {
+		if strings.HasPrefix(err.Error(), "sidecar config: "+category) {
+			return category
+		}
+	}
+	return "route validation failed"
 }
 
 func validateRuntime(values map[string]string, development bool) error {

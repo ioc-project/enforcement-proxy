@@ -32,7 +32,9 @@ bundles clear qualification and leave the existing workload template intact.
 Runtime/bundle changes enqueue the selected scope; profile, workload, Pod and
 Secret events enqueue the affected MAS/bindings. Foreign Istio selector changes
 also recheck matching workloads, including a whole namespace for an unscoped
-selector.
+selector. Indexed MAS/binding event lookups use the manager cache explicitly;
+custom field indexes are not sent to the Kubernetes API server. Normal
+reconciliation reads keep their existing client behavior.
 
 The protected `operator.profiles` catalogue maps ConfigMap names to entries named
 `<deployment>.sidecar-spec.yaml`. Routes select `activity_profile: boundary` or
@@ -142,7 +144,10 @@ EnvoyFilter, WasmPlugin, ProxyConfig and Telemetry resources. Its ownership ledg
 preserves unrelated template settings.
 
 Inspect binding conditions `ProfileResolved`, `DeploymentPatched`, `ProxyReady`,
-`JournalReachable` and `Qualified`. Proxy readiness requires active
+`JournalReachable` and `Qualified`. `InvalidRelease` and `InvalidProfile` retain
+stable reason codes; their messages and warning events include safe validation
+categories or known schema fields. Parser input, route values and credentials
+are never included in these diagnostics. Proxy readiness requires active
 inbound/outbound preserve-mode Wasm–active-span-bridge–Go–router composition,
 including the bridge's overwrite configuration, and the expected artifact.
 The configured ECDS entry alone cannot establish that its Wasm VM loaded: the
@@ -176,7 +181,8 @@ the finalizer is released.
 
 ## Focused Kubernetes controller qualification
 
-The existing Go tests include an opt-in API/cache/watch/RBAC lifecycle check.
+`backend/internal/operator/reconciler_integration_test.go` contains the opt-in
+API/cache/watch/RBAC lifecycle check.
 Run it from `backend` against an explicitly selected existing cluster:
 
 ```sh
@@ -189,8 +195,10 @@ It requires Helm, administrator access to create a temporary namespace and its
 RBAC/token, and the already-installed CASA, binding and Istio CRDs. It renders
 the chart's actual ServiceAccount/Role/RoleBinding resources into that namespace,
 runs the controller under its ServiceAccount token, and checks API defaulting,
-profile drift repair, mutable bundle watches, unrelated event routing, partial
-rollout refusal and RBAC boundaries. Cleanup removes the temporary namespace.
+profile drift repair, mutable bundle watches, production event mapping through
+the real cache and indexes, partial rollout refusal and RBAC boundaries. Related
+Deployment/profile controls must map to the adopted MAS; cached unrelated Pod,
+Secret and Deployment objects must map to no requests. Cleanup removes the temporary namespace.
 The Deployments stay paused and synthetic Pods remain unscheduled. Its successful
 test Probe isolates replica convergence; this check supplies no deployed
 Envoy/filter, journal, secure transport or CF/CE qualification evidence.

@@ -46,11 +46,12 @@ def json_stream(raw):
     return objects
 
 
-def render(command, images=None, mas_id="", registry=True, stack=True, activate=True):
-    from chart_values import values as demo_values
-    values = demo_values(images, mas_id, registry, stack, activate=activate)
+def render(command, images=None, mas_id="", registry=True, stack=True, activate=True, *, resolved=None):
+    if resolved is None:
+        from chart_values import values as demo_values
+        resolved = release_values(demo_values(images, mas_id, registry, stack, activate=activate))
     raw = command("helm", "template", RELEASE, CHART, "--namespace", NAMESPACE,
-                  "--values", "-", data=json.dumps(release_values(values)))
+                  "--values", "-", data=json.dumps(resolved))
     return raw, documents(raw)
 
 
@@ -63,8 +64,9 @@ def release_values(values):
     return result
 
 
-def claim_demo_resources(cluster, objects):
-    """Adopt only named resources of this demo; reject any other Helm owner."""
+def legacy_adoptions(cluster, objects):
+    """Check the whole release before changing any resource ownership."""
+    migrations = []
     for desired in objects:
         meta = desired["metadata"]
         namespace, name = meta["namespace"], meta["name"]
@@ -76,37 +78,38 @@ def claim_demo_resources(cluster, objects):
         if not raw.strip():
             continue
         live = json.loads(raw)
-        annotations = live["metadata"].get("annotations", {})
+        metadata = live['metadata']
+        annotations = metadata.get("annotations", {})
         owner = annotations.get("meta.helm.sh/release-name")
-        if owner and (owner != RELEASE or annotations.get("meta.helm.sh/release-namespace") != NAMESPACE):
+        owner_namespace = annotations.get('meta.helm.sh/release-namespace')
+        if owner not in (None, RELEASE) or owner_namespace not in (None, NAMESPACE):
             raise ValueError("refusing to take a resource from another Helm release: " + name)
-        label = live["metadata"].get("labels", {}).get("ioc.cisco.com/demo")
+        labels = metadata.get('labels', {})
+        label = labels.get("ioc.cisco.com/demo")
         if label and label != "noa-minikube":
             raise ValueError("refusing to take another demo's resource: " + name)
-        patch = {"metadata": {"labels": {"app.kubernetes.io/managed-by": "Helm"}, "annotations": {
+        manager = labels.get('app.kubernetes.io/managed-by')
+        if owner == RELEASE and owner_namespace == NAMESPACE and manager == 'Helm':
+            continue
+        if label != 'noa-minikube' or manager not in (None, 'Helm'):
+            raise ValueError('refusing a resource without this demo ownership: ' + name)
+        if (metadata.get('name') != name or metadata.get('namespace') != namespace
+                or not metadata.get('uid') or not metadata.get('resourceVersion')):
+            raise ValueError('legacy demo resource lacks an observed identity: ' + name)
+        patch = {"metadata": {'uid': metadata['uid'], 'resourceVersion': metadata['resourceVersion'],
+                             "labels": {"app.kubernetes.io/managed-by": "Helm"}, "annotations": {
             "meta.helm.sh/release-name": RELEASE, "meta.helm.sh/release-namespace": NAMESPACE}}}
         if desired["kind"] == "PersistentVolumeClaim":
             patch["metadata"]["annotations"]["helm.sh/resource-policy"] = "keep"
-        cluster.kubectl("-n", namespace, "patch", desired["kind"], name, "--type=merge", "--patch", json.dumps(patch))
+        migrations.append((desired['kind'], namespace, name, patch))
+    return migrations
 
 
-def validate_resources(cluster, objects):
-    """Validate intended objects without relying on kubectl client-apply ownership."""
-    for desired in objects:
-        meta = desired['metadata']
-        namespace, name = meta['namespace'], meta['name']
-        live = cluster.kubectl('-n', namespace, 'get', desired['kind'], name,
-                               '-o', 'name', '--ignore-not-found', '--request-timeout=10s')
-        if live.strip():
-            # JSON merge replaces declared arrays (notably container env) and
-            # retains unspecified API defaults such as a bound PVC's volumeName.
-            with tempfile.NamedTemporaryFile(mode='w', suffix='.json', prefix='ioc-noa-preflight-') as patch:
-                json.dump(desired, patch)
-                patch.flush()
-                cluster.kubectl('-n', namespace, 'patch', desired['kind'], name, '--type=merge',
-                                '--dry-run=server', '--patch-file', patch.name)
-        else:
-            cluster.kubectl('create', '--dry-run=server', '-f', '-', data=json.dumps(desired))
+def adopt_legacy_resources(cluster, migrations):
+    # UID and resourceVersion prevent a concurrent replacement or ownership edit
+    # from being relabelled based on an earlier observation.
+    for kind, namespace, name, patch in migrations:
+        cluster.kubectl('-n', namespace, 'patch', kind, name, '--type=merge', '--patch', json.dumps(patch))
 
 
 def retry_failed_initializers(cluster, objects):
@@ -143,17 +146,17 @@ def retry_failed_initializers(cluster, objects):
 
 
 def install(cluster, command, images=None, mas_id="", stack=True, activate=True):
-    _, objects = render(command, images, mas_id, stack=stack, activate=activate)
-    # Validation precedes retry/ownership changes. Only selected, failed init
-    # Jobs already owned by this release can be removed for an explicit retry.
-    validate_resources(cluster, objects)
-    retry_failed_initializers(cluster, objects)
-    claim_demo_resources(cluster, objects)
     from chart_values import values as demo_values
-    values = demo_values(images, mas_id, stack=stack, activate=activate)
+    values = release_values(demo_values(images, mas_id, stack=stack, activate=activate))
+    _, objects = render(command, resolved=values)
+    migrations = legacy_adoptions(cluster, objects)
+    retry_failed_initializers(cluster, objects)
+    adopt_legacy_resources(cluster, migrations)
+    # Helm owns update validation and three-way merging. A separate JSON merge
+    # simulation drops operator-owned volumes while retaining its init containers.
     with tempfile.TemporaryDirectory(prefix="ioc-noa-helm-") as temporary:
         path = Path(temporary) / "values.json"
-        path.write_text(json.dumps(release_values(values)))
+        path.write_text(json.dumps(values))
         command("helm", "upgrade", "--install", RELEASE, CHART, "--kube-context", cluster.context,
                 "--namespace", NAMESPACE, "-f", path, "--timeout=5m", *upgrade_flags(command))
 

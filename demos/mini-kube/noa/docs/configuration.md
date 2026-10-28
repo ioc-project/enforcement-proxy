@@ -202,6 +202,25 @@ The chart accepts repository/tag selectors and `credentialsSecret`. It never emi
 credential values. The operator uses the proxy chart with `operator.enabled=true`
 and `runtime.enabled=false` in a separate release. Existing resources
 must belong to this demo/release; ownership conflicts fail before installation.
+Installation resolves one configuration for both chart rendering and Helm. Before
+any retry or adoption, it checks every existing resource for the complete Helm
+release name, namespace and manager, or the legacy `ioc.cisco.com/demo=noa-minikube`
+marker without conflicting ownership. Unmarked name collisions are refused.
+Legacy metadata migration uses the observed UID and resource version; resources
+already owned by the release need no ownership patch.
+
+Helm performs the upgrade with its three-way merge, preserving operator additions
+to workload templates. The launcher does not simulate an upgrade with JSON merge
+patches. Rendering and ownership checks precede mutations; Kubernetes admission
+validation occurs during the actual Helm operation.
+
+The opt-in Helm/API regression uses a temporary namespace and zero-replica
+fixtures, without CF/OXP or LLM requests. With the qualification profile running:
+
+```sh
+TEST_NOA_HELM_KUBECONTEXT=ioc-istio-qualification \
+  python3 -m unittest tests.demos.minikube.test_helm_integration -v
+```
 
 | Resource | Scope |
 |---|---|

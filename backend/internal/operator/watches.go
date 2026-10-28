@@ -42,6 +42,11 @@ func bindingWorkload(object client.Object) []string {
 }
 
 func (r *Reconciler) requestsForObject(ctx context.Context, object client.Object) []ctrl.Request {
+	indexedReader := r.indexedReader
+	if indexedReader == nil {
+		// Unit clients can provide the same indexes without a manager.
+		indexedReader = r.Client
+	}
 	requests := map[types.NamespacedName]struct{}{}
 	add := func(namespace, name string) {
 		if name != "" {
@@ -55,7 +60,7 @@ func (r *Reconciler) requestsForObject(ctx context.Context, object client.Object
 	addMAS := func(options ...client.ListOption) {
 		list := &unstructured.UnstructuredList{}
 		list.SetGroupVersionKind(MASGVK.GroupVersion().WithKind("MultiAgentSystemList"))
-		if r.List(ctx, list, options...) == nil {
+		if indexedReader.List(ctx, list, options...) == nil {
 			for _, mas := range list.Items {
 				add(mas.GetNamespace(), mas.GetName())
 			}
@@ -64,7 +69,7 @@ func (r *Reconciler) requestsForObject(ctx context.Context, object client.Object
 	addBindings := func(options ...client.ListOption) {
 		list := &unstructured.UnstructuredList{}
 		list.SetGroupVersionKind(BindingGVK.GroupVersion().WithKind("MediationBindingList"))
-		if r.List(ctx, list, options...) == nil {
+		if indexedReader.List(ctx, list, options...) == nil {
 			for i := range list.Items {
 				addBinding(&list.Items[i])
 			}
@@ -106,7 +111,7 @@ func (r *Reconciler) requestsForObject(ctx context.Context, object client.Object
 					if strings.HasSuffix(key, ".journal-secret") && name == value.Name {
 						list := &unstructured.UnstructuredList{}
 						list.SetGroupVersionKind(MASGVK.GroupVersion().WithKind("MultiAgentSystemList"))
-						if r.List(ctx, list, client.InNamespace(value.Namespace), client.MatchingFields{masProfileIndex: profile.Name}) == nil {
+						if indexedReader.List(ctx, list, client.InNamespace(value.Namespace), client.MatchingFields{masProfileIndex: profile.Name}) == nil {
 							workload := strings.TrimSuffix(key, ".journal-secret")
 							for i := range list.Items {
 								if contains(masWorkloads(&list.Items[i]), workload) {

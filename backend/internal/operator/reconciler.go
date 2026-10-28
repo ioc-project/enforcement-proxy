@@ -3,6 +3,7 @@ package operator
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"strings"
@@ -28,9 +29,11 @@ type Probe interface {
 }
 type Reconciler struct {
 	client.Client
-	Config   Config
-	Probe    Probe
-	Recorder record.EventRecorder
+	Config        Config
+	Probe         Probe
+	Recorder      record.EventRecorder
+	releaseError  error
+	indexedReader client.Reader
 }
 
 func (r *Reconciler) SetupWithManager(manager ctrl.Manager) error {
@@ -48,6 +51,9 @@ func (r *Reconciler) SetupWithManager(manager ctrl.Manager) error {
 		}
 	}
 
+	// The normal client bypasses the cache for unstructured resources. Custom
+	// MAS/binding field indexes exist only on the manager cache, not the API.
+	r.indexedReader = manager.GetCache()
 	enqueue := handler.EnqueueRequestsFromMapFunc(r.requestsForObject)
 	builder := ctrl.NewControllerManagedBy(manager).For(Object(MASGVK, "", ""))
 	for _, object := range []client.Object{&appsv1.Deployment{}, &corev1.ConfigMap{}, &corev1.Secret{}, &corev1.Pod{}, Object(BindingGVK, "", "")} {
@@ -65,9 +71,14 @@ func (r *Reconciler) Reconcile(ctx context.Context, request ctrl.Request) (ctrl.
 	if r.Config.ReleaseBundleConfigMap != "" {
 		local := *r
 		local.Config.Release = Release{}
+		local.releaseError = nil
 		bundle := &corev1.ConfigMap{}
 		if err := r.Get(ctx, types.NamespacedName{Namespace: r.Config.Namespace, Name: r.Config.ReleaseBundleConfigMap}, bundle); err == nil {
-			local.Config.Release, _ = parseRelease(bundle.Data["bundle.json"])
+			local.Config.Release, local.releaseError = parseRelease(bundle.Data["bundle.json"])
+		} else if apierrors.IsNotFound(err) {
+			local.releaseError = diagnosticError("selected release bundle ConfigMap is missing")
+		} else {
+			local.releaseError = diagnosticError("selected release bundle ConfigMap could not be read")
 		}
 		r = &local
 	}
@@ -147,8 +158,11 @@ func (r *Reconciler) adopt(ctx context.Context, mas *unstructured.Unstructured, 
 	if uid, _, _ := unstructured.NestedString(b.Object, "spec", "masUID"); uid != string(mas.GetUID()) {
 		return r.fail(ctx, b, "MASUIDChanged")
 	}
+	if r.releaseError != nil {
+		return r.fail(ctx, b, "InvalidRelease", r.releaseError)
+	}
 	if err := r.Config.Validate(); err != nil {
-		return r.fail(ctx, b, "InvalidRelease")
+		return r.fail(ctx, b, "InvalidRelease", err)
 	}
 	dep := &appsv1.Deployment{}
 	if err := r.Get(ctx, types.NamespacedName{Namespace: mas.GetNamespace(), Name: workload}, dep); err != nil {
@@ -176,7 +190,7 @@ func (r *Reconciler) adopt(ctx context.Context, mas *unstructured.Unstructured, 
 	}
 	raw := profile.Data[workload+".sidecar-spec.yaml"]
 	if err := validateProfile(raw, mas.GetName(), r.Config.AllowInsecureDevelopment); err != nil {
-		return r.fail(ctx, b, "InvalidProfile")
+		return r.fail(ctx, b, "InvalidProfile", err)
 	}
 	values := &corev1.ConfigMap{}
 	if err := r.Get(ctx, types.NamespacedName{Namespace: r.Config.Namespace, Name: r.Config.RuntimeConfigMap}, values); err != nil {
@@ -252,14 +266,25 @@ func (r *Reconciler) adopt(ctx context.Context, mas *unstructured.Unstructured, 
 	return r.status(ctx, b, statuses, reason)
 }
 
-func (r *Reconciler) fail(ctx context.Context, b *unstructured.Unstructured, reason string) error {
+func (r *Reconciler) fail(ctx context.Context, b *unstructured.Unstructured, reason string, diagnostics ...error) error {
+	message := reason
+	for _, err := range diagnostics {
+		var safe diagnosticError
+		if errors.As(err, &safe) {
+			message += ": " + safe.Error()
+		}
+	}
 	failures.WithLabelValues(reason).Inc()
 	if r.Recorder != nil && condition(b, "Qualified") != "False" {
-		r.Recorder.Event(b, corev1.EventTypeWarning, reason, "Workload mediation is not qualified")
+		r.Recorder.Event(b, corev1.EventTypeWarning, reason, "Workload mediation is not qualified: "+message)
 	}
-	return r.status(ctx, b, map[string]bool{"ProfileResolved": false, "DeploymentPatched": false, "ProxyReady": false, "JournalReachable": false, "Qualified": false}, reason)
+	return r.statusWithMessage(ctx, b, map[string]bool{"ProfileResolved": false, "DeploymentPatched": false, "ProxyReady": false, "JournalReachable": false, "Qualified": false}, reason, message)
 }
 func (r *Reconciler) status(ctx context.Context, b *unstructured.Unstructured, values map[string]bool, reason string) error {
+	return r.statusWithMessage(ctx, b, values, reason, reason)
+}
+
+func (r *Reconciler) statusWithMessage(ctx context.Context, b *unstructured.Unstructured, values map[string]bool, reason, message string) error {
 	before := b.DeepCopy()
 	if b.Object["status"] == nil {
 		b.Object["status"] = map[string]interface{}{}
@@ -279,7 +304,7 @@ func (r *Reconciler) status(ctx context.Context, b *unstructured.Unstructured, v
 		if value {
 			state = metav1.ConditionTrue
 		}
-		meta.SetStatusCondition(&conditions, metav1.Condition{Type: kind, Status: state, Reason: reason, Message: reason, ObservedGeneration: b.GetGeneration()})
+		meta.SetStatusCondition(&conditions, metav1.Condition{Type: kind, Status: state, Reason: reason, Message: message, ObservedGeneration: b.GetGeneration()})
 	}
 	output := []interface{}{}
 	for _, c := range conditions {

@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"regexp"
@@ -31,6 +32,12 @@ var (
 	digest      = regexp.MustCompile(`^[a-f0-9]{64}$`)
 )
 
+// diagnosticError contains only operator-authored text and schema field names.
+// Raw parser/validator errors must never be converted directly to this type.
+type diagnosticError string
+
+func (e diagnosticError) Error() string { return string(e) }
+
 // Release is installed as one release-owned manifest, never environment-driven
 // image selection per MAS. Qualification is release evidence, not a default.
 type Release struct {
@@ -46,15 +53,15 @@ type Release struct {
 
 func (r Release) Validate() error {
 	if r.ID == "" || r.IstioVersion == "" || r.EnvoyVersion == "" || !r.ABIQualified {
-		return fmt.Errorf("release must contain explicit Istio/Envoy ABI qualification")
+		return diagnosticError("release must contain explicit Istio/Envoy ABI qualification")
 	}
 	for _, image := range []string{r.ProxyImage, r.GoImage, r.WasmImage} {
 		if !digestImage.MatchString(image) {
-			return fmt.Errorf("release artifacts must use immutable sha256 digests")
+			return diagnosticError("release artifacts must use immutable sha256 digests")
 		}
 	}
 	if !digest.MatchString(r.WasmSHA256) {
-		return fmt.Errorf("release must contain the Wasm file checksum")
+		return diagnosticError("release must contain the Wasm file checksum")
 	}
 	return nil
 }
@@ -68,7 +75,7 @@ type Config struct {
 
 func (c Config) Validate() error {
 	if c.Namespace == "" || c.RuntimeConfigMap == "" || c.TelemetryProvider == "" {
-		return fmt.Errorf("operator namespace, runtime ConfigMap and existing Istio telemetry provider required")
+		return diagnosticError("operator namespace, runtime ConfigMap and existing Istio telemetry provider required")
 	}
 	return c.Release.Validate()
 }
@@ -78,10 +85,23 @@ func parseRelease(raw string) (Release, error) {
 	decoder := json.NewDecoder(strings.NewReader(raw))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&release); err != nil {
-		return Release{}, fmt.Errorf("invalid release bundle: %w", err)
+		var fieldType *json.UnmarshalTypeError
+		if errors.As(err, &fieldType) {
+			// Field comes from a decoder, so publish only known schema names.
+			for _, field := range []string{"id", "istioVersion", "envoyVersion", "proxyImage", "goImage", "wasmImage", "wasmSHA256", "abiQualified"} {
+				if fieldType.Field == field {
+					return Release{}, diagnosticError("release bundle field " + field + " has an invalid type")
+				}
+			}
+			return Release{}, diagnosticError("release bundle must be a JSON object with correctly typed fields")
+		}
+		if strings.HasPrefix(err.Error(), "json: unknown field ") {
+			return Release{}, diagnosticError("release bundle contains an unknown field")
+		}
+		return Release{}, diagnosticError("release bundle must contain valid JSON")
 	}
 	if err := decoder.Decode(new(interface{})); err != io.EOF {
-		return Release{}, fmt.Errorf("release bundle must contain one JSON object")
+		return Release{}, diagnosticError("release bundle must contain one JSON object")
 	}
 	if err := release.Validate(); err != nil {
 		return Release{}, err

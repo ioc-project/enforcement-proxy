@@ -6,9 +6,41 @@
 
 Updated 2026-10-28.
 
+### Second review: Helm upgrade and ownership regressions (2026-10-28)
+
+These checks use the local fixes following `f01741c`. Installation now resolves
+one values snapshot, checks ownership across the complete rendered release and
+delegates update validation/three-way merging to Helm. It no longer submits a
+second, JSON-merge interpretation of the workload to the API.
+
+- `pr347-second-review-20261028/helm-api-red.log` reproduces the previous failure
+  against the real API: a rendered Deployment with operator-added init container
+  and volume is rejected by the old preflight because its candidate loses the
+  volume. No live volume is deleted by that dry-run failure.
+- `pr347-second-review-20261028/helm-api-green.log` passes both real regressions:
+  installation plus two subsequent Helm upgrades preserve operator-owned volumes,
+  init containers, mounts and annotations, including a literal-env-to-Secret-ref
+  update; an unmarked ConfigMap name collision is rejected with the live resource
+  unchanged. These tests use isolated namespaces and zero workload replicas.
+- `pr347-second-review-20261028/python-summary.json` records the complete Python
+  suite; the opt-in Helm/API tests above execute separately. The full backend
+  suite is recorded in `pr347-second-review-20261028/go-final.log`.
+- `pr347-second-review-20261028/operator-api-attribution-fixed.log` passes the
+  moved opt-in controller lifecycle test with the production manager defaults.
+  Related Deployment/profile positive controls exposed indexed unstructured Lists
+  bypassing the manager cache; watch mapping now reads those indexes explicitly
+  through that cache. The test also checks unrelated Pod/Secret/Deployment mapping,
+  drift repair, bundle reload, RBAC and partial-rollout refusal. It attributes each
+  mapping directly rather than guessing its origin from later reconcile visits.
+  Preliminary mesh-startup and attribution failures remain in the same directory;
+  the global-cache diagnostic run is not production-parity evidence.
+
+This pass tests deployment semantics and operator diagnostics. It does not repeat
+the CF/OXP application E2E runs below or qualify OXP semantic analysis.
+
 ### Review-fix requalification (2026-10-28)
 
-These checks use the review fixes after `86460b8`, with local
+These earlier checks used the first review fixes after `86460b8`, with local
 enforcement artifacts and the existing published NOA/CF/OXP dependencies.
 
 - `noa-mini-kube-0131a90e6c48474283a19189a60093af/evidence.json` passes the
