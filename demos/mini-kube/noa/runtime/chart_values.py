@@ -2,6 +2,7 @@
 import copy
 import json
 import hashlib
+import yaml
 from pathlib import Path
 
 import settings
@@ -23,7 +24,7 @@ def values(images=None, mas_id='', registry=True, stack=True, env=None, activate
     adapter = env.get('DEMO_ADAPTER', 'envoy')
     if adapter not in ('envoy', 'shadi'):
         raise ValueError('adapter must be envoy or shadi')
-    result = settings.expand(json.loads((DEMO / 'helm/values.yaml').read_text()), env)
+    result = settings.expand(yaml.safe_load((DEMO / 'helm/values.yaml').read_text()), env)
     result.update(adapter=adapter)
     result['mas']['id'] = mas_id
     result['registry']['enabled'] = registry
@@ -31,8 +32,6 @@ def values(images=None, mas_id='', registry=True, stack=True, env=None, activate
     result['images'] = settings.images(result['images'], env)
     from cf_platform import values as platform_values
     merge(result, platform_values(images=images, env=env))
-    if images:
-        result['images'].update(images)
     if adapter == 'envoy':
         from envoy import values_overlay
         merge(result, values_overlay(mas_id, env.get('AI_GATEWAY_BASE_URL') or 'https://gateway.example.test/v1', result['images']))
@@ -42,23 +41,15 @@ def values(images=None, mas_id='', registry=True, stack=True, env=None, activate
     from mcp_guard import protect
     protect(result, adapter)
     result['configs']['config.json'] = Path(env.get('DEMO_CONTENT_CONFIG') or settings.DEMO / 'config/config.json').read_text()
-    cfn = result['workloads']['ioc-scale-cfn-svc']['podSpec']['containers'][0]
-    cfn['env'] = [e for e in cfn['env'] if e['name'] != 'CFN_NAME'] + [{'name': 'CFN_NAME', 'value': env.get('CFN_NAME') or 'noa-minikube'}]
-    ce = result['workloads']['ioc-scale-cf-demo-ce']['podSpec']['containers'][0]
-    ce_env = {e['name']: e for e in ce['env']}
-    for key, default in {'CE_NAME': 'noa-demo-ce', 'CE_CONTEXT_WAIT': '1s'}.items():
-        ce_env[key] = {'name': key, 'value': env.get(key) or default}
-    for key in ('CE_CONTEXT_ATTEMPTS', 'CE_CONTEXT_RETRY_WAIT'):
-        if env.get(key):
-            ce_env[key] = {'name': key, 'value': env[key]}
-    for key, value in {'LOG_FORMAT': env.get('DEMO_CE_LOG_FORMAT') or 'console',
-                       'LOG_LEVEL': env.get('LOG_LEVEL') or 'info',
-                       'NO_COLOR': env.get('NO_COLOR') or ''}.items():
-        ce_env[key] = {'name': key, 'value': str(value)}
-    ce['env'] = list(ce_env.values())
+    # Only documented public selectors enter Helm; credentials remain Secret refs.
+    result['environment'] = {key: str(env[key]) for key in ('CFN_NAME', 'AUDIT_PERSISTENCE_MODE') if env.get(key)}
+    ce_keys = ('CE_NAME', 'CE_CONTEXT_WAIT', 'CE_CONTEXT_ATTEMPTS',
+               'CE_CONTEXT_RETRY_WAIT', 'CE_EVENT_SERVICE', 'DEMO_CE_LOG_FORMAT', 'LOG_LEVEL', 'NO_COLOR')
+    result['ceEnvironment'] = {key: str(env[key]) for key in ce_keys if env.get(key)}
+    result['configs']['execution.py'] = (settings.DEMO / 'runtime/noa_demo/execution.py').read_text()
     runtime = settings.runtime(env, adapter)
     for name, workload in result['workloads'].items():
-        for container in workload['podSpec']['containers']:
+        for container in workload.get('podSpec', {}).get('containers', []):
             entries = {e['name']: e for e in container.get('env', [])}
             if adapter == 'shadi' and name.startswith('noa') and container['name'] == 'app':
                 entries['NOA_DECISION_TIMEOUT'] = {'name': 'NOA_DECISION_TIMEOUT', 'value': runtime['CF_ENFORCEMENT_TIMEOUT']}
@@ -71,9 +62,9 @@ def values(images=None, mas_id='', registry=True, stack=True, env=None, activate
             workload['replicas'] = 0
     if (not mas_id or not activate) and env.get('DEMO_BOOTSTRAP', 'yes') == 'no':
         result['workloads']['ioc-scale-cf-demo-ce']['replicas'] = 0
-    for name in ('envoy', 'ioc-scale-cf-demo-ce'):
+    for name in ('envoy', 'noa', 'noa-schedule-agent', 'noa-itinerary-agent', 'noa-concierge-agent'):
         if name in result['workloads']:
-            keys = ('envoy.yaml', 'envoy-sidecar-spec.yaml') if name == 'envoy' else ('config.json',)
+            keys = ('envoy.yaml', 'envoy-sidecar-spec.yaml') if name == 'envoy' else ('execution.py',)
             bound = {'mas_id': mas_id, 'configs': {key: result['configs'].get(key) for key in keys}}
             digest = hashlib.sha256(json.dumps(bound, sort_keys=True).encode()).hexdigest()
             result['workloads'][name]['podAnnotations'] = {'checksum/demo-config': digest}

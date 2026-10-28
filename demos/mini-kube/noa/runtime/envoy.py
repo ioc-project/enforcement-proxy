@@ -1,6 +1,6 @@
 """Compose MCP/LLM routes in Kubernetes; operator retains the A2A boundary.
 
-Rendering is stdlib-only and never creates credentials. The ten gateway routes
+Rendering parses YAML structurally and never creates credentials. The ten gateway routes
 are selected from the Compose files rather than maintained as another topology.
 This config steers cooperative callers; it does not install an egress policy.
 """
@@ -9,7 +9,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
-import re
+import yaml
 from string import Template
 from urllib.parse import urlsplit
 
@@ -17,20 +17,6 @@ ROOT = Path(__file__).resolve().parents[4]
 COMPOSE = ROOT / 'demos/docker-compose/noa'
 SECRET = 'noa-envoy-credentials'
 CALLERS = ('noa', 'noa-schedule-agent', 'noa-itinerary-agent', 'noa-concierge-agent')
-
-
-def _without_a2a(text, *, envoy):
-    # These exact indentation boundaries belong to the checked-in Compose
-    # templates. Tests parse the result and compare every surviving route.
-    if envoy:
-        text = re.sub(r'^                        - match:.*?(?=^                        - match:|^                http_filters:)',
-                      lambda m: '' if '"/a2a/' in m[0] else m[0], text, flags=re.M | re.S)
-        text = re.sub(r'^    - name: noa-(?:schedule|itinerary|concierge)-agent\n.*?(?=^    - name:|\Z)',
-                      '', text, flags=re.M | re.S)
-    else:
-        text = re.sub(r'^      - path:.*?(?=^      - path:|\Z)',
-                      lambda m: '' if '"/a2a/' in m[0] else m[0], text, flags=re.M | re.S)
-    return text
 
 
 def _gateway_values(url):
@@ -75,15 +61,35 @@ def values_overlay(mas_id='', gateway_url='https://gateway.example.test/v1', ima
     selector shape (string or repository/tag). Apply credentials_secret() during
     explicit setup before starting the gateway and callers.
     """
-    base = json.loads((Path(__file__).resolve().parents[1] / 'helm/values.yaml').read_text())
+    base = yaml.safe_load((Path(__file__).resolve().parents[1] / 'helm/values.yaml').read_text())
     image_values = {**base['images'], **(images or {})}
     image_values.setdefault('envoy', {'repository': 'envoyproxy/envoy', 'tag': 'contrib-v1.38.0'})
     source = COMPOSE / 'config/envoy'
-    rendered = Template(_without_a2a((source / 'envoy.yaml').read_text(), envoy=True)).substitute(_gateway_values(gateway_url))
-    rendered = rendered.replace('/etc/envoy/sidecar-spec.yaml', '/etc/envoy/envoy-sidecar-spec.yaml')
-    spec = _without_a2a((source / 'sidecar-spec.yaml').read_text(), envoy=False)
-    # JSON quoting keeps even unusual MAS IDs from becoming YAML structure.
-    spec = spec.replace('"${MAS_ID}"', json.dumps(mas_id))
+    config = yaml.safe_load(Template((source / 'envoy.yaml').read_text()).substitute(_gateway_values(gateway_url)))
+    profile = yaml.safe_load((source / 'sidecar-spec.yaml').read_text())
+    paths, clusters = set(), set()
+    for direction in profile['mediation'].values():
+        direction['routes'] = [route for route in direction['routes'] if route['protocol'] != 'a2a']
+        for route in direction['routes']:
+            route['mas_id'] = mas_id
+            paths.add(route['path'])
+            clusters.add(route['upstream_cluster'])
+    resources = config['static_resources']
+    resources['clusters'] = [cluster for cluster in resources['clusters'] if cluster['name'] in clusters]
+    for listener in resources['listeners']:
+        for chain in listener['filter_chains']:
+            for http_filter in chain['filters']:
+                manager = http_filter.get('typed_config', {})
+                for host in manager.get('route_config', {}).get('virtual_hosts', []):
+                    host['routes'] = [route for route in host['routes'] if route['match'].get('path') in paths]
+                for item in manager.get('http_filters', []):
+                    plugin = item.get('typed_config', {}).get('plugin_config', {})
+                    if plugin.get('value'):
+                        value = json.loads(plugin['value'])
+                        value['spec_path'] = '/etc/envoy/envoy-sidecar-spec.yaml'
+                        plugin['value'] = json.dumps(value)
+    rendered = yaml.safe_dump(config, sort_keys=False)
+    spec = yaml.safe_dump(profile, sort_keys=False)
     workloads = {}
     for name in CALLERS:
         workload = copy.deepcopy(base['workloads'][name])
@@ -139,8 +145,14 @@ def credentials_secret(root, namespace='ioc-noa-demo'):
     root = Path(root)
     root.mkdir(parents=True, exist_ok=True)
     root.chmod(0o700)
-    text = (COMPOSE / 'config/envoy/sidecar-spec.yaml').read_text()
-    identities = dict(re.findall(r'source_agent_id: "([\w-]+)"\n\s+destination_agent_id: "[^"\n]+"\n\s+source_uri_san: "(spiffe://[^"\s]+)"', text))
+    profile = yaml.safe_load((COMPOSE / 'config/envoy/sidecar-spec.yaml').read_text())
+    identities = {}
+    for direction in profile['mediation'].values():
+        for route in direction['routes']:
+            source, identity = route['source_agent_id'], route['source_uri_san']
+            if source in identities and identities[source] != identity:
+                raise ValueError('Conflicting Compose certificate identity for ' + source)
+            identities[source] = identity
     expected = {_identity(name) for name in CALLERS}
     if identities.keys() != expected:
         raise ValueError('Compose certificate identities changed; review Kubernetes caller coverage')

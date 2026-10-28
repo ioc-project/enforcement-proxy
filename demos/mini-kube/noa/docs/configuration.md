@@ -34,8 +34,9 @@ Secret values are not included in Helm values or `action=config`/`action=images`
 ```yaml
 repository: "${CF_REGISTRY:-ghcr.io/cisco-eti}/ioc-scale-cfn-svc"
 tag: "${CFN_SVC_TAG:-latest}"
-# Workload environment:
-value: "${CE_CONTEXT_WAIT:-1s}"
+# Explicit public workload settings:
+environment:
+  CE_CONTEXT_WAIT: "1s"
 ```
 
 The launcher resolves these expressions from the same CF/demo `.env` files and
@@ -190,6 +191,13 @@ restarting the container runtime and control plane during an ordinary upgrade.
 Envoy startup retrieves the pinned Istio charts and requires access to their
 official chart repository.
 
+Fixed CF/OXP, telemetry and UI Deployments, Services and initialization Jobs live
+in ordinary Helm templates. `values.yaml` contains image/public settings and the
+NOA app baselines needed by the two adapter overlays. `chart_values.py` selects
+those overlays; it no longer constructs platform resources or mutates fixed
+infrastructure pod specifications. Chart-owned SQL, scripts and configuration
+live in `helm/files/`.
+
 The chart accepts repository/tag selectors and `credentialsSecret`. It never emits
 credential values. The operator uses the proxy chart with `operator.enabled=true`
 and `runtime.enabled=false` in a separate release. Existing resources
@@ -201,6 +209,38 @@ must belong to this demo/release; ownership conflicts fail before installation.
 | Demo/platform workloads | `ioc-noa-demo` |
 | Operator/local registry | `ioc-noa-operator` |
 | Database storage | Four retained PVCs, Helm `keep` policy |
+
+Initialization belongs to three Helm-owned Jobs: `demo-postgres-init-*` ensures
+`cfn_mgmt`, `cfn_audit` and `cognition_store` exist, while `oxp-clickhouse-init-*`
+and `oxp-rabbitmq-init-*` retain the existing OTLP columns and broker bridge.
+Each Job has a 900-second deadline and two retries. Its name hashes the rendered
+Pod template and script/config contents, so unchanged reruns reuse the completed
+Job; changing an image, Secret reference or script creates a new Job instead of
+patching an immutable Pod template. A repeated deployment retries only selected
+terminal failed initialization Jobs already owned by this demo's Helm release.
+Deletion checks the observed UID and resource version, then waits up to 60 seconds
+for removal before Helm recreates the Job; completed and running Jobs are reused.
+Ownership or concurrent-update conflicts stop the attempt. Database creation and
+schema DDL are idempotent.
+
+CF management, CFN and OXP init containers wait for the named databases before
+starting their own migrations. Collector waits for ClickHouse; exporter and
+analysis workers wait for the three OTLP materialized columns. Setup waits for
+Job completion and reports failed Jobs immediately. It does not use SQL over
+`kubectl exec` or unconditional rollout restarts as an initialization policy.
+
+Mounted configuration changes replace the affected Pods through checksums.
+The CE checksum also includes the MAS ID, and gateway checksums include their
+rendered routes. Native Envoy NOA processes mount the shared execution wrapper
+from `demos/docker-compose/noa/runtime/noa_demo/execution.py`; the chart's
+`helm/files/execution.py` symlink keeps that source canonical. Helm packages the
+linked file contents, so a packaged chart remains self-contained. Wrapper changes
+replace the native app Pods. SHADi certificate rotation still restarts only its
+credential consumers when a new certificate generation is created.
+
+Mediation-core startup, readiness and liveness probe `/v1/settings`. This endpoint
+remains available independently of audit storage; a failed journal read or inactive
+internal store does not make Kubernetes restart the settings/control API.
 
 `down` scales only NOA execution to zero and retains CF/OXP/audit/Explorer and data.
 The selected adapter's Helm release removes the previous adapter path on the next
@@ -252,3 +292,9 @@ not a new chart default. Check the effective Docker node limits after recovery:
 Minikube can retain older limits despite new `start` arguments. The passing run
 verified 10 GiB/8 CPUs on the actual container. Failed lower-capacity runs and
 the exact patch are recorded in [validation](validation.md#full-noa-requalification-2026-10-27).
+
+Dotenv quotes, escapes and comments use the same literal reader as Compose.
+Shell substitutions and variable references remain data. See the [Compose dotenv
+syntax](https://docs.docker.com/compose/how-tos/environment-variables/variable-interpolation/#env-file-syntax)
+for quoting and comment examples; interpolation is deliberately not performed by
+this reader.

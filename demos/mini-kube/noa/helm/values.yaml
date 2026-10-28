@@ -1,2145 +1,494 @@
-{
-  "development": {
-    "allowInsecure": true
-  },
-  "stack": {
-    "enabled": true
-  },
-  "credentialsSecret": "demo-credentials",
-  "istio": {
-    "revision": "noa"
-  },
-  "registry": {
-    "enabled": true,
-    "namespace": "ioc-noa-operator",
-    "image": "registry:2"
-  },
-  "mas": {
-    "id": "",
-    "profile": "noa-profile"
-  },
-  "images": {
-    "cf-db": {
-      "repository": "${CF_REGISTRY:-ghcr.io/cisco-eti}/ioc-scale-db",
-      "tag": "${IOC_SCALE_DB_TAG:-0.2.0}"
-    },
-    "mgmt": {
-      "repository": "${CF_REGISTRY:-ghcr.io/cisco-eti}/ioc-scale-cf-mgmt-svc",
-      "tag": "${CF_MGMT_SVC_TAG:-latest}"
-    },
-    "cfn": {
-      "repository": "${CF_REGISTRY:-ghcr.io/cisco-eti}/ioc-scale-cfn-svc",
-      "tag": "${CFN_SVC_TAG:-latest}"
-    },
-    "oxp": {
-      "repository": "${OXP_REGISTRY:-ghcr.io/cisco-eti/oxp/container-images}/ioc-analytics-api",
-      "tag": "${OXP_API_IMG_TAG:-latest}"
-    },
-    "redis": {
-      "repository": "redis",
-      "tag": "${REDIS_TAG:-7-alpine}"
-    },
-    "neo4j": {
-      "repository": "neo4j",
-      "tag": "${NEO4J_TAG:-latest}"
-    },
-    "clickhouse": {
-      "repository": "clickhouse/clickhouse-server",
-      "tag": "${CLICKHOUSE_TAG:-24.8}"
-    },
-    "collector": {
-      "repository": "otel/opentelemetry-collector-contrib",
-      "tag": "${OTEL_COLLECTOR_TAG:-0.121.0}"
-    },
-    "postgres": {
-      "repository": "postgres",
-      "tag": "17-alpine"
-    },
-    "chat": {
-      "repository": "ioc-noa-mini-kube-ui",
-      "tag": "dev"
-    },
-    "explorer": {
-      "repository": "ioc-enforcement-proxy-ui",
-      "tag": "dev"
-    },
-    "wasm": {
-      "repository": "ioc-noa-mini-kube-wasm",
-      "tag": "dev"
-    },
-    "plugin": {
-      "repository": "ioc-noa-mini-kube-plugin",
-      "tag": "dev"
-    },
-    "operator": {
-      "repository": "ioc-noa-mini-kube-operator",
-      "tag": "dev"
-    },
-    "noa": {
-      "repository": "ghcr.io/cisco-eti/oxp/container-images/noa-trip-planner-a2a",
-      "tag": "${DEMO_MAS_TAG:-latest}"
-    },
-    "demo-ce": {
-      "repository": "${CF_REGISTRY:-ghcr.io/cisco-eti}/ioc-scale-cf-demo-ce/demo-ce",
-      "tag": "${CF_DEMO_CE_TAG:-latest}"
-    },
-    "event-exporter": {
-      "repository": "${OXP_REGISTRY:-ghcr.io/cisco-eti/oxp/container-images}/event-exporter",
-      "tag": "${NOA_EVENT_EXPORTER_TAG:-latest}"
-    },
-    "mediation-core": {
-      "repository": "ioc-noa-mini-kube-mediation-core",
-      "tag": "dev"
-    }
-  },
-  "workloads": {
-    "ioc-scale-db": {
-      "imageKey": "cf-db",
-      "adoptable": false,
-      "podSpec": {
-        "enableServiceLinks": false,
-        "containers": [
-          {
-            "name": "app",
-            "imagePullPolicy": "IfNotPresent",
-            "env": [
-              {
-                "name": "POSTGRES_DB",
-                "value": "ioc-scale-db"
-              },
-              {
-                "name": "POSTGRES_USER",
-                "valueFrom": {
-                  "secretKeyRef": {
-                    "name": "demo-credentials",
-                    "key": "db-user"
-                  }
-                }
-              },
-              {
-                "name": "POSTGRES_PASSWORD",
-                "valueFrom": {
-                  "secretKeyRef": {
-                    "name": "demo-credentials",
-                    "key": "db-password"
-                  }
-                }
-              }
-            ],
-            "ports": [
-              {
-                "name": "http",
-                "containerPort": 5432
-              }
-            ],
-            "resources": {
-              "requests": {
-                "cpu": "50m",
-                "memory": "64Mi"
-              },
-              "limits": {
-                "cpu": "1",
-                "memory": "512Mi"
-              }
-            },
-            "readinessProbe": {
-              "tcpSocket": {
-                "port": 5432
-              },
-              "periodSeconds": 3,
-              "failureThreshold": 40,
-              "timeoutSeconds": 3
-            },
-            "livenessProbe": {
-              "tcpSocket": {
-                "port": 5432
-              },
-              "periodSeconds": 10,
-              "initialDelaySeconds": 90,
-              "failureThreshold": 6,
-              "timeoutSeconds": 3
-            },
-            "volumeMounts": [
-              {
-                "name": "config",
-                "mountPath": "/docker-entrypoint-initdb.d/01-demo.sql",
-                "subPath": "init.sql"
-              },
-              {
-                "name": "data",
-                "mountPath": "/var/lib/postgresql/data"
-              }
-            ],
-            "startupProbe": {
-              "tcpSocket": {
-                "port": 5432
-              },
-              "timeoutSeconds": 3,
-              "periodSeconds": 5,
-              "failureThreshold": 60
-            }
-          }
-        ],
-        "volumes": [
-          {
-            "name": "config",
-            "configMap": {
-              "name": "demo-configs"
-            }
-          },
-          {
-            "name": "data",
-            "persistentVolumeClaim": {
-              "claimName": "ioc-scale-db-data"
-            }
-          }
-        ]
-      },
-      "strategy": {
-        "type": "Recreate",
-        "rollingUpdate": null
-      }
-    },
-    "ioc-scale-cf-mgmt-svc": {
-      "imageKey": "mgmt",
-      "adoptable": false,
-      "podSpec": {
-        "enableServiceLinks": false,
-        "containers": [
-          {
-            "name": "app",
-            "imagePullPolicy": "IfNotPresent",
-            "env": [
-              {
-                "name": "POSTGRES_HOST",
-                "value": "ioc-scale-db"
-              },
-              {
-                "name": "POSTGRES_PORT",
-                "value": "5432"
-              },
-              {
-                "name": "POSTGRES_DB",
-                "value": "cfn_mgmt"
-              },
-              {
-                "name": "CFN_DEV_MODE",
-                "value": "true"
-              },
-              {
-                "name": "CFN_SVC_URL",
-                "value": "http://ioc-scale-cfn-svc:9002"
-              },
-              {
-                "name": "LOG_LEVEL",
-                "value": "WARNING"
-              },
-              {
-                "name": "POSTGRES_USER",
-                "valueFrom": {
-                  "secretKeyRef": {
-                    "name": "demo-credentials",
-                    "key": "db-user"
-                  }
-                }
-              },
-              {
-                "name": "POSTGRES_PASSWORD",
-                "valueFrom": {
-                  "secretKeyRef": {
-                    "name": "demo-credentials",
-                    "key": "db-password"
-                  }
-                }
-              },
-              {
-                "name": "ADMIN_USER_PASSWORD",
-                "valueFrom": {
-                  "secretKeyRef": {
-                    "name": "demo-credentials",
-                    "key": "admin-password"
-                  }
-                }
-              },
-              {
-                "name": "JWT_SECRET_KEY",
-                "valueFrom": {
-                  "secretKeyRef": {
-                    "name": "demo-credentials",
-                    "key": "jwt-key"
-                  }
-                }
-              },
-              {
-                "name": "CE_PROBE_INTERVAL_SECONDS",
-                "value": "2"
-              },
-              {
-                "name": "CE_PROBE_TIMEOUT_SECONDS",
-                "value": "1"
-              },
-              {
-                "name": "CE_OFFLINE_THRESHOLD_SECONDS",
-                "value": "6"
-              }
-            ],
-            "ports": [
-              {
-                "name": "http",
-                "containerPort": 9000
-              }
-            ],
-            "resources": {
-              "requests": {
-                "cpu": "50m",
-                "memory": "64Mi"
-              },
-              "limits": {
-                "cpu": "1",
-                "memory": "512Mi"
-              }
-            },
-            "readinessProbe": {
-              "httpGet": {
-                "path": "/api/workspaces",
-                "port": 9000
-              },
-              "periodSeconds": 3,
-              "failureThreshold": 40,
-              "timeoutSeconds": 3
-            },
-            "livenessProbe": {
-              "httpGet": {
-                "path": "/api/workspaces",
-                "port": 9000
-              },
-              "periodSeconds": 10,
-              "initialDelaySeconds": 90,
-              "failureThreshold": 6,
-              "timeoutSeconds": 3
-            },
-            "startupProbe": {
-              "httpGet": {
-                "path": "/api/workspaces",
-                "port": 9000
-              },
-              "timeoutSeconds": 3,
-              "periodSeconds": 5,
-              "failureThreshold": 60
-            }
-          }
-        ],
-        "volumes": []
-      },
-      "strategy": {
-        "type": "RollingUpdate"
-      }
-    },
-    "ioc-scale-cfn-svc": {
-      "imageKey": "cfn",
-      "adoptable": false,
-      "podSpec": {
-        "enableServiceLinks": false,
-        "containers": [
-          {
-            "name": "app",
-            "imagePullPolicy": "IfNotPresent",
-            "env": [
-              {
-                "name": "MGMT_URL",
-                "value": "http://ioc-scale-cf-mgmt-svc:9000"
-              },
-              {
-                "name": "CFN_IP",
-                "value": "ioc-scale-cfn-svc"
-              },
-              {
-                "name": "HEARTBEAT_INTERVAL_SECONDS",
-                "value": "1"
-              },
-              {
-                "name": "POSTGRES_HOST",
-                "value": "ioc-scale-db"
-              },
-              {
-                "name": "POSTGRES_PORT",
-                "value": "5432"
-              },
-              {
-                "name": "POSTGRES_AUDIT_DB",
-                "value": "cfn_audit"
-              },
-              {
-                "name": "POSTGRES_USER",
-                "valueFrom": {
-                  "secretKeyRef": {
-                    "name": "demo-credentials",
-                    "key": "db-user"
-                  }
-                }
-              },
-              {
-                "name": "POSTGRES_PASSWORD",
-                "valueFrom": {
-                  "secretKeyRef": {
-                    "name": "demo-credentials",
-                    "key": "db-password"
-                  }
-                }
-              },
-              {
-                "name": "CE_PROBE_INTERVAL_SECONDS",
-                "value": "2"
-              },
-              {
-                "name": "CE_PROBE_TIMEOUT_SECONDS",
-                "value": "1"
-              },
-              {
-                "name": "CE_OFFLINE_THRESHOLD_SECONDS",
-                "value": "6"
-              },
-              {
-                "name": "CFN_NAME",
-                "value": "${CFN_NAME:-noa-minikube}"
-              }
-            ],
-            "ports": [
-              {
-                "name": "http",
-                "containerPort": 9002
-              },
-              {
-                "name": "port-9003",
-                "containerPort": 9003
-              }
-            ],
-            "resources": {
-              "requests": {
-                "cpu": "50m",
-                "memory": "64Mi"
-              },
-              "limits": {
-                "cpu": "1",
-                "memory": "256Mi"
-              }
-            },
-            "readinessProbe": {
-              "httpGet": {
-                "path": "/api/internal/diagnostics/health",
-                "port": 9002
-              },
-              "periodSeconds": 3,
-              "failureThreshold": 40,
-              "timeoutSeconds": 3
-            },
-            "livenessProbe": {
-              "httpGet": {
-                "path": "/api/internal/diagnostics/health",
-                "port": 9002
-              },
-              "periodSeconds": 10,
-              "initialDelaySeconds": 90,
-              "failureThreshold": 6,
-              "timeoutSeconds": 3
-            },
-            "startupProbe": {
-              "httpGet": {
-                "path": "/api/internal/diagnostics/health",
-                "port": 9002
-              },
-              "timeoutSeconds": 3,
-              "periodSeconds": 5,
-              "failureThreshold": 60
-            }
-          }
-        ],
-        "volumes": []
-      },
-      "strategy": {
-        "type": "RollingUpdate"
-      }
-    },
-    "redis": {
-      "imageKey": "redis",
-      "adoptable": false,
-      "podSpec": {
-        "enableServiceLinks": false,
-        "containers": [
-          {
-            "name": "app",
-            "imagePullPolicy": "IfNotPresent",
-            "env": [],
-            "ports": [
-              {
-                "name": "http",
-                "containerPort": 6379
-              }
-            ],
-            "resources": {
-              "requests": {
-                "cpu": "50m",
-                "memory": "64Mi"
-              },
-              "limits": {
-                "cpu": "1",
-                "memory": "128Mi"
-              }
-            },
-            "readinessProbe": {
-              "tcpSocket": {
-                "port": 6379
-              },
-              "periodSeconds": 3,
-              "failureThreshold": 40,
-              "timeoutSeconds": 3
-            },
-            "livenessProbe": {
-              "tcpSocket": {
-                "port": 6379
-              },
-              "periodSeconds": 10,
-              "initialDelaySeconds": 90,
-              "failureThreshold": 6,
-              "timeoutSeconds": 3
-            },
-            "startupProbe": {
-              "tcpSocket": {
-                "port": 6379
-              },
-              "timeoutSeconds": 3,
-              "periodSeconds": 5,
-              "failureThreshold": 60
-            }
-          }
-        ],
-        "volumes": []
-      },
-      "strategy": {
-        "type": "RollingUpdate"
-      }
-    },
-    "neo4j": {
-      "imageKey": "neo4j",
-      "adoptable": false,
-      "podSpec": {
-        "enableServiceLinks": false,
-        "containers": [
-          {
-            "name": "app",
-            "imagePullPolicy": "IfNotPresent",
-            "env": [
-              {
-                "name": "NEO4J_server_memory_heap_initial__size",
-                "value": "128m"
-              },
-              {
-                "name": "NEO4J_server_memory_heap_max__size",
-                "value": "128m"
-              },
-              {
-                "name": "NEO4J_server_memory_pagecache_size",
-                "value": "64m"
-              },
-              {
-                "name": "NEO4J_AUTH",
-                "valueFrom": {
-                  "secretKeyRef": {
-                    "name": "demo-credentials",
-                    "key": "neo4j-auth"
-                  }
-                }
-              }
-            ],
-            "ports": [
-              {
-                "name": "http",
-                "containerPort": 7474
-              },
-              {
-                "name": "port-7687",
-                "containerPort": 7687
-              }
-            ],
-            "resources": {
-              "requests": {
-                "cpu": "50m",
-                "memory": "64Mi"
-              },
-              "limits": {
-                "cpu": "1",
-                "memory": "1Gi"
-              }
-            },
-            "readinessProbe": {
-              "httpGet": {
-                "path": "/",
-                "port": 7474
-              },
-              "periodSeconds": 3,
-              "failureThreshold": 40,
-              "timeoutSeconds": 3
-            },
-            "livenessProbe": {
-              "httpGet": {
-                "path": "/",
-                "port": 7474
-              },
-              "periodSeconds": 10,
-              "initialDelaySeconds": 90,
-              "failureThreshold": 6,
-              "timeoutSeconds": 3
-            },
-            "volumeMounts": [
-              {
-                "name": "data",
-                "mountPath": "/data"
-              }
-            ],
-            "startupProbe": {
-              "httpGet": {
-                "path": "/",
-                "port": 7474
-              },
-              "timeoutSeconds": 3,
-              "periodSeconds": 5,
-              "failureThreshold": 60
-            }
-          }
-        ],
-        "volumes": [
-          {
-            "name": "data",
-            "persistentVolumeClaim": {
-              "claimName": "neo4j-data"
-            }
-          }
-        ]
-      },
-      "strategy": {
-        "type": "Recreate",
-        "rollingUpdate": null
-      }
-    },
-    "clickhouse-server": {
-      "imageKey": "clickhouse",
-      "adoptable": false,
-      "podSpec": {
-        "enableServiceLinks": false,
-        "containers": [
-          {
-            "name": "app",
-            "imagePullPolicy": "IfNotPresent",
-            "env": [
-              {
-                "name": "CLICKHOUSE_USER",
-                "valueFrom": {
-                  "secretKeyRef": {
-                    "name": "demo-credentials",
-                    "key": "ch-user"
-                  }
-                }
-              },
-              {
-                "name": "CLICKHOUSE_PASSWORD",
-                "valueFrom": {
-                  "secretKeyRef": {
-                    "name": "demo-credentials",
-                    "key": "ch-password"
-                  }
-                }
-              }
-            ],
-            "ports": [
-              {
-                "name": "http",
-                "containerPort": 8123
-              },
-              {
-                "name": "port-9000",
-                "containerPort": 9000
-              }
-            ],
-            "resources": {
-              "requests": {
-                "cpu": "50m",
-                "memory": "64Mi"
-              },
-              "limits": {
-                "cpu": "1",
-                "memory": "1Gi"
-              }
-            },
-            "readinessProbe": {
-              "httpGet": {
-                "path": "/ping",
-                "port": 8123
-              },
-              "periodSeconds": 3,
-              "failureThreshold": 40,
-              "timeoutSeconds": 3
-            },
-            "livenessProbe": {
-              "httpGet": {
-                "path": "/ping",
-                "port": 8123
-              },
-              "periodSeconds": 10,
-              "initialDelaySeconds": 90,
-              "failureThreshold": 6,
-              "timeoutSeconds": 3
-            },
-            "volumeMounts": [
-              {
-                "name": "data",
-                "mountPath": "/var/lib/clickhouse"
-              }
-            ],
-            "startupProbe": {
-              "httpGet": {
-                "path": "/ping",
-                "port": 8123
-              },
-              "timeoutSeconds": 3,
-              "periodSeconds": 5,
-              "failureThreshold": 60
-            }
-          }
-        ],
-        "volumes": [
-          {
-            "name": "data",
-            "persistentVolumeClaim": {
-              "claimName": "clickhouse-server-data"
-            }
-          }
-        ]
-      },
-      "strategy": {
-        "type": "Recreate",
-        "rollingUpdate": null
-      }
-    },
-    "otel-collector": {
-      "imageKey": "collector",
-      "adoptable": false,
-      "podSpec": {
-        "enableServiceLinks": false,
-        "containers": [
-          {
-            "name": "app",
-            "imagePullPolicy": "IfNotPresent",
-            "env": [
-              {
-                "name": "CLICKHOUSE_USERNAME",
-                "valueFrom": {
-                  "secretKeyRef": {
-                    "name": "demo-credentials",
-                    "key": "ch-user"
-                  }
-                }
-              },
-              {
-                "name": "CLICKHOUSE_PASSWORD",
-                "valueFrom": {
-                  "secretKeyRef": {
-                    "name": "demo-credentials",
-                    "key": "ch-password"
-                  }
-                }
-              }
-            ],
-            "ports": [
-              {
-                "name": "http",
-                "containerPort": 4318
-              },
-              {
-                "name": "port-4317",
-                "containerPort": 4317
-              }
-            ],
-            "resources": {
-              "requests": {
-                "cpu": "50m",
-                "memory": "64Mi"
-              },
-              "limits": {
-                "cpu": "1",
-                "memory": "256Mi"
-              }
-            },
-            "readinessProbe": {
-              "tcpSocket": {
-                "port": 4318
-              },
-              "periodSeconds": 3,
-              "failureThreshold": 40,
-              "timeoutSeconds": 3
-            },
-            "livenessProbe": {
-              "tcpSocket": {
-                "port": 4318
-              },
-              "periodSeconds": 10,
-              "initialDelaySeconds": 90,
-              "failureThreshold": 6,
-              "timeoutSeconds": 3
-            },
-            "volumeMounts": [
-              {
-                "name": "config",
-                "mountPath": "/etc/collector.json",
-                "subPath": "collector.json"
-              }
-            ],
-            "args": [
-              "--config=/etc/collector.json"
-            ],
-            "startupProbe": {
-              "tcpSocket": {
-                "port": 4318
-              },
-              "timeoutSeconds": 3,
-              "periodSeconds": 5,
-              "failureThreshold": 60
-            }
-          }
-        ],
-        "volumes": [
-          {
-            "name": "config",
-            "configMap": {
-              "name": "demo-configs"
-            }
-          }
-        ]
-      },
-      "strategy": {
-        "type": "RollingUpdate"
-      }
-    },
-    "oxp-api": {
-      "imageKey": "oxp",
-      "adoptable": false,
-      "podSpec": {
-        "enableServiceLinks": false,
-        "containers": [
-          {
-            "name": "app",
-            "imagePullPolicy": "IfNotPresent",
-            "env": [
-              {
-                "name": "CLICKHOUSE_HOST",
-                "value": "clickhouse-server"
-              },
-              {
-                "name": "CLICKHOUSE_PORT",
-                "value": "8123"
-              },
-              {
-                "name": "CLICKHOUSE_DATABASE",
-                "value": "default"
-              },
-              {
-                "name": "CACHE_ENABLED",
-                "value": "false"
-              },
-              {
-                "name": "CACHE_REDIS_URL",
-                "value": "redis://redis:6379/0"
-              },
-              {
-                "name": "NEO4J_HOST",
-                "value": "neo4j"
-              },
-              {
-                "name": "NEO4J_PORT",
-                "value": "7687"
-              },
-              {
-                "name": "NEO4J_USERNAME",
-                "value": "neo4j"
-              },
-              {
-                "name": "NEO4J_DATABASE",
-                "value": "neo4j"
-              },
-              {
-                "name": "CLICKHOUSE_USERNAME",
-                "valueFrom": {
-                  "secretKeyRef": {
-                    "name": "demo-credentials",
-                    "key": "ch-user"
-                  }
-                }
-              },
-              {
-                "name": "CLICKHOUSE_PASSWORD",
-                "valueFrom": {
-                  "secretKeyRef": {
-                    "name": "demo-credentials",
-                    "key": "ch-password"
-                  }
-                }
-              },
-              {
-                "name": "NEO4J_PASSWORD",
-                "valueFrom": {
-                  "secretKeyRef": {
-                    "name": "demo-credentials",
-                    "key": "neo4j-password"
-                  }
-                }
-              },
-              {
-                "name": "POSTGRES_HOST",
-                "value": "ioc-scale-db"
-              },
-              {
-                "name": "POSTGRES_PORT",
-                "value": "5432"
-              },
-              {
-                "name": "POSTGRES_DB",
-                "value": "cognition_store"
-              },
-              {
-                "name": "CLARIS_API_RELOAD",
-                "value": "false"
-              },
-              {
-                "name": "POSTGRES_USER",
-                "valueFrom": {
-                  "secretKeyRef": {
-                    "name": "demo-credentials",
-                    "key": "db-user"
-                  }
-                }
-              },
-              {
-                "name": "POSTGRES_PASSWORD",
-                "valueFrom": {
-                  "secretKeyRef": {
-                    "name": "demo-credentials",
-                    "key": "db-password"
-                  }
-                }
-              }
-            ],
-            "ports": [
-              {
-                "name": "http",
-                "containerPort": 8000
-              }
-            ],
-            "resources": {
-              "requests": {
-                "cpu": "50m",
-                "memory": "64Mi"
-              },
-              "limits": {
-                "cpu": "1",
-                "memory": "512Mi"
-              }
-            },
-            "readinessProbe": {
-              "httpGet": {
-                "path": "/docs",
-                "port": 8000
-              },
-              "periodSeconds": 3,
-              "failureThreshold": 40,
-              "timeoutSeconds": 3
-            },
-            "livenessProbe": {
-              "httpGet": {
-                "path": "/docs",
-                "port": 8000
-              },
-              "periodSeconds": 10,
-              "initialDelaySeconds": 90,
-              "failureThreshold": 6,
-              "timeoutSeconds": 3
-            },
-            "startupProbe": {
-              "httpGet": {
-                "path": "/docs",
-                "port": 8000
-              },
-              "timeoutSeconds": 3,
-              "periodSeconds": 5,
-              "failureThreshold": 60
-            }
-          }
-        ],
-        "volumes": []
-      },
-      "strategy": {
-        "type": "RollingUpdate"
-      }
-    },
-    "postgres": {
-      "imageKey": "postgres",
-      "adoptable": false,
-      "podSpec": {
-        "enableServiceLinks": false,
-        "containers": [
-          {
-            "name": "app",
-            "imagePullPolicy": "IfNotPresent",
-            "env": [
-              {
-                "name": "POSTGRES_DB",
-                "value": "ioc_enforcement_proxy"
-              },
-              {
-                "name": "POSTGRES_USER",
-                "valueFrom": {
-                  "secretKeyRef": {
-                    "name": "demo-credentials",
-                    "key": "db-user"
-                  }
-                }
-              },
-              {
-                "name": "POSTGRES_PASSWORD",
-                "valueFrom": {
-                  "secretKeyRef": {
-                    "name": "demo-credentials",
-                    "key": "db-password"
-                  }
-                }
-              }
-            ],
-            "ports": [
-              {
-                "name": "http",
-                "containerPort": 5432
-              }
-            ],
-            "resources": {
-              "requests": {
-                "cpu": "50m",
-                "memory": "64Mi"
-              },
-              "limits": {
-                "cpu": "1",
-                "memory": "256Mi"
-              }
-            },
-            "readinessProbe": {
-              "tcpSocket": {
-                "port": 5432
-              },
-              "periodSeconds": 3,
-              "failureThreshold": 40,
-              "timeoutSeconds": 3
-            },
-            "livenessProbe": {
-              "tcpSocket": {
-                "port": 5432
-              },
-              "periodSeconds": 10,
-              "initialDelaySeconds": 90,
-              "failureThreshold": 6,
-              "timeoutSeconds": 3
-            },
-            "volumeMounts": [
-              {
-                "name": "data",
-                "mountPath": "/var/lib/postgresql/data"
-              }
-            ],
-            "startupProbe": {
-              "tcpSocket": {
-                "port": 5432
-              },
-              "timeoutSeconds": 3,
-              "periodSeconds": 5,
-              "failureThreshold": 60
-            }
-          }
-        ],
-        "volumes": [
-          {
-            "name": "data",
-            "persistentVolumeClaim": {
-              "claimName": "postgres-data"
-            }
-          }
-        ]
-      },
-      "strategy": {
-        "type": "Recreate",
-        "rollingUpdate": null
-      }
-    },
-    "enforcement-mediation-core": {
-      "imageKey": "mediation-core",
-      "adoptable": false,
-      "podSpec": {
-        "enableServiceLinks": false,
-        "containers": [
-          {
-            "name": "app",
-            "imagePullPolicy": "IfNotPresent",
-            "env": [
-              {
-                "name": "DB_HOST",
-                "value": "postgres"
-              },
-              {
-                "name": "DB_PORT",
-                "value": "5432"
-              },
-              {
-                "name": "DB_NAME",
-                "value": "ioc_enforcement_proxy"
-              },
-              {
-                "name": "AUDIT_PERSISTENCE_MODE",
-                "value": "${AUDIT_PERSISTENCE_MODE:-AUDIT_PERSISTENCE_MODE_INTERNAL}"
-              },
-              {
-                "name": "BFF_GRPC_ADDRESS",
-                "value": ":8081"
-              },
-              {
-                "name": "BFF_HTTP_ADDRESS",
-                "value": ":8082"
-              },
-              {
-                "name": "BFF_GRPC_ALLOW_INSECURE_LOCAL",
-                "value": "true"
-              },
-              {
-                "name": "DB_USERNAME",
-                "valueFrom": {
-                  "secretKeyRef": {
-                    "name": "demo-credentials",
-                    "key": "db-user"
-                  }
-                }
-              },
-              {
-                "name": "DB_PASSWORD",
-                "valueFrom": {
-                  "secretKeyRef": {
-                    "name": "demo-credentials",
-                    "key": "db-password"
-                  }
-                }
-              }
-            ],
-            "ports": [
-              {
-                "name": "http",
-                "containerPort": 8082
-              },
-              {
-                "name": "port-8081",
-                "containerPort": 8081
-              }
-            ],
-            "resources": {
-              "requests": {
-                "cpu": "50m",
-                "memory": "64Mi"
-              },
-              "limits": {
-                "cpu": "1",
-                "memory": "128Mi"
-              }
-            },
-            "readinessProbe": {
-              "httpGet": {
-                "path": "/v1/audit-records",
-                "port": 8082
-              },
-              "periodSeconds": 3,
-              "failureThreshold": 40,
-              "timeoutSeconds": 3
-            },
-            "livenessProbe": {
-              "httpGet": {
-                "path": "/v1/audit-records",
-                "port": 8082
-              },
-              "periodSeconds": 10,
-              "initialDelaySeconds": 90,
-              "failureThreshold": 6,
-              "timeoutSeconds": 3
-            },
-            "startupProbe": {
-              "httpGet": {
-                "path": "/v1/audit-records",
-                "port": 8082
-              },
-              "timeoutSeconds": 3,
-              "periodSeconds": 5,
-              "failureThreshold": 60
-            }
-          }
-        ],
-        "volumes": []
-      },
-      "strategy": {
-        "type": "RollingUpdate"
-      }
-    },
-    "enforcement-explorer": {
-      "imageKey": "explorer",
-      "adoptable": false,
-      "podSpec": {
-        "enableServiceLinks": false,
-        "containers": [
-          {
-            "name": "app",
-            "imagePullPolicy": "IfNotPresent",
-            "env": [
-              {
-                "name": "AGENT_URL",
-                "value": "/agent/"
-              }
-            ],
-            "ports": [
-              {
-                "name": "http",
-                "containerPort": 80
-              }
-            ],
-            "resources": {
-              "requests": {
-                "cpu": "50m",
-                "memory": "64Mi"
-              },
-              "limits": {
-                "cpu": "1",
-                "memory": "128Mi"
-              }
-            },
-            "readinessProbe": {
-              "httpGet": {
-                "path": "/",
-                "port": 80
-              },
-              "periodSeconds": 3,
-              "failureThreshold": 40,
-              "timeoutSeconds": 3
-            },
-            "livenessProbe": {
-              "httpGet": {
-                "path": "/",
-                "port": 80
-              },
-              "periodSeconds": 10,
-              "initialDelaySeconds": 90,
-              "failureThreshold": 6,
-              "timeoutSeconds": 3
-            },
-            "volumeMounts": [
-              {
-                "name": "config",
-                "mountPath": "/etc/nginx/templates/default.conf.template",
-                "subPath": "explorer.conf"
-              }
-            ],
-            "startupProbe": {
-              "httpGet": {
-                "path": "/",
-                "port": 80
-              },
-              "timeoutSeconds": 3,
-              "periodSeconds": 5,
-              "failureThreshold": 60
-            }
-          }
-        ],
-        "volumes": [
-          {
-            "name": "config",
-            "configMap": {
-              "name": "demo-configs"
-            }
-          }
-        ]
-      },
-      "strategy": {
-        "type": "RollingUpdate"
-      }
-    },
-    "noa": {
-      "imageKey": "noa",
-      "adoptable": false,
-      "strategy": {
-        "type": "Recreate"
-      },
-      "podSpec": {
-        "enableServiceLinks": false,
-        "containers": [
-          {
-            "name": "app",
-            "imagePullPolicy": "IfNotPresent",
-            "env": [
-              {
-                "name": "AGENT_ROLE",
-                "value": "moderator"
-              },
-              {
-                "name": "OTLP_HTTP_ENDPOINT",
-                "value": "${OTLP_HTTP_ENDPOINT:-http://otel-collector:4318}"
-              },
-              {
-                "name": "A2A_TRANSPORT",
-                "value": "http"
-              },
-              {
-                "name": "A2A_HTTP_URLS",
-                "value": "{\"schedule_agent\":\"http://noa-schedule-agent:8000\",\"itinerary_agent\":\"http://noa-itinerary-agent:8000\",\"concierge_agent\":\"http://noa-concierge-agent:8000\"}"
-              },
-              {
-                "name": "NOA_ENABLE_SIMULATED_DELAY",
-                "value": "${NOA_ENABLE_SIMULATED_DELAY:-false}"
-              },
-              {
-                "name": "AGENT_REQUEST_TIMEOUT_SECONDS",
-                "value": "${AGENT_REQUEST_TIMEOUT_SECONDS:-240}"
-              },
-              {
-                "name": "MCP_SERVER_URL",
-                "value": "http://noa-mcp:8001/mcp"
-              },
-              {
-                "name": "MCP_CONTROL_URL",
-                "value": "http://noa-mcp:8001/mcp"
-              },
-              {
-                "name": "AI_GATEWAY_BASE_URL",
-                "valueFrom": {
-                  "secretKeyRef": {
-                    "name": "demo-credentials",
-                    "key": "llm-base"
-                  }
-                }
-              },
-              {
-                "name": "AI_GATEWAY_API_KEY",
-                "valueFrom": {
-                  "secretKeyRef": {
-                    "name": "demo-credentials",
-                    "key": "llm-key"
-                  }
-                }
-              },
-              {
-                "name": "NOA_LLM_MODEL",
-                "valueFrom": {
-                  "secretKeyRef": {
-                    "name": "demo-credentials",
-                    "key": "llm-model"
-                  }
-                }
-              }
-            ],
-            "ports": [
-              {
-                "name": "http",
-                "containerPort": 8000
-              }
-            ],
-            "resources": {
-              "requests": {
-                "cpu": "100m",
-                "memory": "128Mi"
-              },
-              "limits": {
-                "cpu": "2",
-                "memory": "1Gi"
-              }
-            },
-            "readinessProbe": {
-              "httpGet": {
-                "path": "/ready",
-                "port": 8000
-              },
-              "periodSeconds": 3,
-              "failureThreshold": 80,
-              "timeoutSeconds": 3
-            },
-            "livenessProbe": {
-              "tcpSocket": {
-                "port": 8000
-              },
-              "initialDelaySeconds": 30,
-              "periodSeconds": 10,
-              "failureThreshold": 6
-            },
-            "command": [
-              "/app/bin/main"
-            ]
-          }
-        ]
-      }
-    },
-    "noa-schedule-agent": {
-      "imageKey": "noa",
-      "adoptable": true,
-      "strategy": {
-        "type": "Recreate"
-      },
-      "podSpec": {
-        "enableServiceLinks": false,
-        "containers": [
-          {
-            "name": "app",
-            "imagePullPolicy": "IfNotPresent",
-            "env": [
-              {
-                "name": "AGENT_ROLE",
-                "value": "schedule_agent"
-              },
-              {
-                "name": "OTLP_HTTP_ENDPOINT",
-                "value": "${OTLP_HTTP_ENDPOINT:-http://otel-collector:4318}"
-              },
-              {
-                "name": "A2A_TRANSPORT",
-                "value": "http"
-              },
-              {
-                "name": "A2A_HTTP_URLS",
-                "value": "{\"schedule_agent\":\"http://noa-schedule-agent:8000\",\"itinerary_agent\":\"http://noa-itinerary-agent:8000\",\"concierge_agent\":\"http://noa-concierge-agent:8000\"}"
-              },
-              {
-                "name": "NOA_ENABLE_SIMULATED_DELAY",
-                "value": "${NOA_ENABLE_SIMULATED_DELAY:-false}"
-              },
-              {
-                "name": "AGENT_REQUEST_TIMEOUT_SECONDS",
-                "value": "${AGENT_REQUEST_TIMEOUT_SECONDS:-240}"
-              },
-              {
-                "name": "MCP_SERVER_URL",
-                "value": "http://noa-mcp:8001/mcp"
-              },
-              {
-                "name": "MCP_CONTROL_URL",
-                "value": "http://noa-mcp:8001/mcp"
-              },
-              {
-                "name": "AI_GATEWAY_BASE_URL",
-                "valueFrom": {
-                  "secretKeyRef": {
-                    "name": "demo-credentials",
-                    "key": "llm-base"
-                  }
-                }
-              },
-              {
-                "name": "AI_GATEWAY_API_KEY",
-                "valueFrom": {
-                  "secretKeyRef": {
-                    "name": "demo-credentials",
-                    "key": "llm-key"
-                  }
-                }
-              },
-              {
-                "name": "NOA_LLM_MODEL",
-                "valueFrom": {
-                  "secretKeyRef": {
-                    "name": "demo-credentials",
-                    "key": "llm-model"
-                  }
-                }
-              }
-            ],
-            "ports": [
-              {
-                "name": "http",
-                "containerPort": 8000
-              }
-            ],
-            "resources": {
-              "requests": {
-                "cpu": "100m",
-                "memory": "128Mi"
-              },
-              "limits": {
-                "cpu": "2",
-                "memory": "1Gi"
-              }
-            },
-            "readinessProbe": {
-              "httpGet": {
-                "path": "/ready",
-                "port": 8000
-              },
-              "periodSeconds": 3,
-              "failureThreshold": 80,
-              "timeoutSeconds": 3
-            },
-            "livenessProbe": {
-              "tcpSocket": {
-                "port": 8000
-              },
-              "initialDelaySeconds": 30,
-              "periodSeconds": 10,
-              "failureThreshold": 6
-            },
-            "command": [
-              "/app/bin/main"
-            ]
-          }
-        ]
-      }
-    },
-    "noa-itinerary-agent": {
-      "imageKey": "noa",
-      "adoptable": true,
-      "strategy": {
-        "type": "Recreate"
-      },
-      "podSpec": {
-        "enableServiceLinks": false,
-        "containers": [
-          {
-            "name": "app",
-            "imagePullPolicy": "IfNotPresent",
-            "env": [
-              {
-                "name": "AGENT_ROLE",
-                "value": "itinerary_agent"
-              },
-              {
-                "name": "OTLP_HTTP_ENDPOINT",
-                "value": "${OTLP_HTTP_ENDPOINT:-http://otel-collector:4318}"
-              },
-              {
-                "name": "A2A_TRANSPORT",
-                "value": "http"
-              },
-              {
-                "name": "A2A_HTTP_URLS",
-                "value": "{\"schedule_agent\":\"http://noa-schedule-agent:8000\",\"itinerary_agent\":\"http://noa-itinerary-agent:8000\",\"concierge_agent\":\"http://noa-concierge-agent:8000\"}"
-              },
-              {
-                "name": "NOA_ENABLE_SIMULATED_DELAY",
-                "value": "${NOA_ENABLE_SIMULATED_DELAY:-false}"
-              },
-              {
-                "name": "AGENT_REQUEST_TIMEOUT_SECONDS",
-                "value": "${AGENT_REQUEST_TIMEOUT_SECONDS:-240}"
-              },
-              {
-                "name": "MCP_SERVER_URL",
-                "value": "http://noa-mcp:8001/mcp"
-              },
-              {
-                "name": "MCP_CONTROL_URL",
-                "value": "http://noa-mcp:8001/mcp"
-              },
-              {
-                "name": "AI_GATEWAY_BASE_URL",
-                "valueFrom": {
-                  "secretKeyRef": {
-                    "name": "demo-credentials",
-                    "key": "llm-base"
-                  }
-                }
-              },
-              {
-                "name": "AI_GATEWAY_API_KEY",
-                "valueFrom": {
-                  "secretKeyRef": {
-                    "name": "demo-credentials",
-                    "key": "llm-key"
-                  }
-                }
-              },
-              {
-                "name": "NOA_LLM_MODEL",
-                "valueFrom": {
-                  "secretKeyRef": {
-                    "name": "demo-credentials",
-                    "key": "llm-model"
-                  }
-                }
-              }
-            ],
-            "ports": [
-              {
-                "name": "http",
-                "containerPort": 8000
-              }
-            ],
-            "resources": {
-              "requests": {
-                "cpu": "100m",
-                "memory": "128Mi"
-              },
-              "limits": {
-                "cpu": "2",
-                "memory": "1Gi"
-              }
-            },
-            "readinessProbe": {
-              "httpGet": {
-                "path": "/ready",
-                "port": 8000
-              },
-              "periodSeconds": 3,
-              "failureThreshold": 80,
-              "timeoutSeconds": 3
-            },
-            "livenessProbe": {
-              "tcpSocket": {
-                "port": 8000
-              },
-              "initialDelaySeconds": 30,
-              "periodSeconds": 10,
-              "failureThreshold": 6
-            },
-            "command": [
-              "/app/bin/main"
-            ]
-          }
-        ]
-      }
-    },
-    "noa-concierge-agent": {
-      "imageKey": "noa",
-      "adoptable": true,
-      "strategy": {
-        "type": "Recreate"
-      },
-      "podSpec": {
-        "enableServiceLinks": false,
-        "containers": [
-          {
-            "name": "app",
-            "imagePullPolicy": "IfNotPresent",
-            "env": [
-              {
-                "name": "AGENT_ROLE",
-                "value": "concierge_agent"
-              },
-              {
-                "name": "OTLP_HTTP_ENDPOINT",
-                "value": "${OTLP_HTTP_ENDPOINT:-http://otel-collector:4318}"
-              },
-              {
-                "name": "A2A_TRANSPORT",
-                "value": "http"
-              },
-              {
-                "name": "A2A_HTTP_URLS",
-                "value": "{\"schedule_agent\":\"http://noa-schedule-agent:8000\",\"itinerary_agent\":\"http://noa-itinerary-agent:8000\",\"concierge_agent\":\"http://noa-concierge-agent:8000\"}"
-              },
-              {
-                "name": "NOA_ENABLE_SIMULATED_DELAY",
-                "value": "${NOA_ENABLE_SIMULATED_DELAY:-false}"
-              },
-              {
-                "name": "AGENT_REQUEST_TIMEOUT_SECONDS",
-                "value": "${AGENT_REQUEST_TIMEOUT_SECONDS:-240}"
-              },
-              {
-                "name": "MCP_SERVER_URL",
-                "value": "http://noa-mcp:8001/mcp"
-              },
-              {
-                "name": "MCP_CONTROL_URL",
-                "value": "http://noa-mcp:8001/mcp"
-              },
-              {
-                "name": "AI_GATEWAY_BASE_URL",
-                "valueFrom": {
-                  "secretKeyRef": {
-                    "name": "demo-credentials",
-                    "key": "llm-base"
-                  }
-                }
-              },
-              {
-                "name": "AI_GATEWAY_API_KEY",
-                "valueFrom": {
-                  "secretKeyRef": {
-                    "name": "demo-credentials",
-                    "key": "llm-key"
-                  }
-                }
-              },
-              {
-                "name": "NOA_LLM_MODEL",
-                "valueFrom": {
-                  "secretKeyRef": {
-                    "name": "demo-credentials",
-                    "key": "llm-model"
-                  }
-                }
-              }
-            ],
-            "ports": [
-              {
-                "name": "http",
-                "containerPort": 8000
-              }
-            ],
-            "resources": {
-              "requests": {
-                "cpu": "100m",
-                "memory": "128Mi"
-              },
-              "limits": {
-                "cpu": "2",
-                "memory": "1Gi"
-              }
-            },
-            "readinessProbe": {
-              "httpGet": {
-                "path": "/ready",
-                "port": 8000
-              },
-              "periodSeconds": 3,
-              "failureThreshold": 80,
-              "timeoutSeconds": 3
-            },
-            "livenessProbe": {
-              "tcpSocket": {
-                "port": 8000
-              },
-              "initialDelaySeconds": 30,
-              "periodSeconds": 10,
-              "failureThreshold": 6
-            },
-            "command": [
-              "/app/bin/main"
-            ]
-          }
-        ]
-      }
-    },
-    "noa-mcp": {
-      "imageKey": "noa",
-      "adoptable": false,
-      "strategy": {
-        "type": "RollingUpdate"
-      },
-      "podSpec": {
-        "enableServiceLinks": false,
-        "containers": [
-          {
-            "name": "app",
-            "imagePullPolicy": "IfNotPresent",
-            "env": [
-              {
-                "name": "MCP_SERVER_HOST",
-                "value": "0.0.0.0"
-              },
-              {
-                "name": "MCP_SERVER_PORT",
-                "value": "8001"
-              },
-              {
-                "name": "OTLP_HTTP_ENDPOINT",
-                "value": "${OTLP_HTTP_ENDPOINT:-http://otel-collector:4318}"
-              }
-            ],
-            "ports": [
-              {
-                "name": "http",
-                "containerPort": 8001
-              }
-            ],
-            "resources": {
-              "requests": {
-                "cpu": "100m",
-                "memory": "128Mi"
-              },
-              "limits": {
-                "cpu": "2",
-                "memory": "1Gi"
-              }
-            },
-            "readinessProbe": {
-              "tcpSocket": {
-                "port": 8001
-              },
-              "periodSeconds": 3,
-              "failureThreshold": 60
-            },
-            "livenessProbe": {
-              "tcpSocket": {
-                "port": 8001
-              },
-              "initialDelaySeconds": 30,
-              "periodSeconds": 10,
-              "failureThreshold": 6
-            },
-            "command": [
-              "/app/bin/mcp-server"
-            ]
-          }
-        ]
-      }
-    },
-    "noa-ui": {
-      "imageKey": "chat",
-      "adoptable": false,
-      "podSpec": {
-        "enableServiceLinks": false,
-        "containers": [
-          {
-            "name": "app",
-            "imagePullPolicy": "IfNotPresent",
-            "env": [],
-            "ports": [
-              {
-                "name": "http",
-                "containerPort": 80
-              }
-            ],
-            "resources": {
-              "requests": {
-                "cpu": "50m",
-                "memory": "64Mi"
-              },
-              "limits": {
-                "cpu": "1",
-                "memory": "128Mi"
-              }
-            },
-            "readinessProbe": {
-              "httpGet": {
-                "path": "/",
-                "port": 80
-              },
-              "periodSeconds": 3,
-              "failureThreshold": 40,
-              "timeoutSeconds": 3
-            },
-            "livenessProbe": {
-              "httpGet": {
-                "path": "/",
-                "port": 80
-              },
-              "periodSeconds": 10,
-              "initialDelaySeconds": 90,
-              "failureThreshold": 6,
-              "timeoutSeconds": 3
-            },
-            "volumeMounts": [
-              {
-                "name": "config",
-                "mountPath": "/etc/nginx/conf.d/default.conf",
-                "subPath": "noa.conf",
-                "readOnly": true
-              }
-            ],
-            "startupProbe": {
-              "httpGet": {
-                "path": "/",
-                "port": 80
-              },
-              "timeoutSeconds": 3,
-              "periodSeconds": 5,
-              "failureThreshold": 60
-            }
-          }
-        ],
-        "volumes": [
-          {
-            "name": "config",
-            "configMap": {
-              "name": "demo-configs"
-            }
-          }
-        ]
-      },
-      "strategy": {
-        "type": "RollingUpdate"
-      }
-    },
-    "ioc-scale-cf-demo-ce": {
-      "imageKey": "demo-ce",
-      "adoptable": false,
-      "strategy": {
-        "type": "RollingUpdate"
-      },
-      "podSpec": {
-        "enableServiceLinks": false,
-        "containers": [
-          {
-            "name": "app",
-            "imagePullPolicy": "IfNotPresent",
-            "env": [
-              {
-                "name": "CFN_URL",
-                "value": "http://ioc-scale-cfn-svc:9002"
-              },
-              {
-                "name": "OXP_API_URL",
-                "value": "http://oxp-api:8000"
-              },
-              {
-                "name": "ADVERTISED_GRPC_ADDRESS",
-                "value": "ioc-scale-cf-demo-ce:18001"
-              },
-              {
-                "name": "ADVERTISED_HEALTH_URL",
-                "value": "http://ioc-scale-cf-demo-ce:18000"
-              },
-              {
-                "name": "CE_NAME",
-                "value": "${CE_NAME:-noa-demo-ce}"
-              },
-              {
-                "name": "CE_CONFIG_FILE",
-                "value": "/etc/demo-ce/config.json"
-              },
-              {
-                "name": "LOG_FORMAT",
-                "value": "${DEMO_CE_LOG_FORMAT:-console}"
-              },
-              {
-                "name": "LOG_LEVEL",
-                "value": "${LOG_LEVEL:-info}"
-              },
-              {
-                "name": "NO_COLOR",
-                "value": "${NO_COLOR:-}"
-              },
-              {
-                "name": "CE_MAS_FILE",
-                "value": "/demo-state/mas-id"
-              },
-              {
-                "name": "CE_EVENT_SERVICE",
-                "value": "${CE_EVENT_SERVICE:-noa-trip-planner-mas}"
-              },
-              {
-                "name": "CE_CONTEXT_WAIT",
-                "value": "${CE_CONTEXT_WAIT:-1s}"
-              }
-            ],
-            "ports": [
-              {
-                "name": "http",
-                "containerPort": 18000
-              },
-              {
-                "name": "port-18001",
-                "containerPort": 18001
-              }
-            ],
-            "resources": {
-              "requests": {
-                "cpu": "100m",
-                "memory": "128Mi"
-              },
-              "limits": {
-                "cpu": "2",
-                "memory": "1Gi"
-              }
-            },
-            "readinessProbe": {
-              "httpGet": {
-                "path": "/readyz",
-                "port": 18000
-              },
-              "periodSeconds": 3,
-              "failureThreshold": 80
-            },
-            "livenessProbe": {
-              "httpGet": {
-                "path": "/healthz",
-                "port": 18000
-              },
-              "periodSeconds": 10,
-              "failureThreshold": 6
-            },
-            "volumeMounts": [
-              {
-                "name": "config",
-                "mountPath": "/etc/demo-ce",
-                "readOnly": true
-              },
-              {
-                "name": "state",
-                "mountPath": "/demo-state",
-                "readOnly": true
-              }
-            ]
-          }
-        ],
-        "volumes": [
-          {
-            "name": "config",
-            "configMap": {
-              "name": "demo-configs"
-            }
-          },
-          {
-            "name": "state",
-            "configMap": {
-              "name": "demo-state",
-              "optional": true
-            }
-          }
-        ]
-      }
-    },
-    "event-exporter": {
-      "imageKey": "event-exporter",
-      "adoptable": false,
-      "strategy": {
-        "type": "RollingUpdate"
-      },
-      "podSpec": {
-        "enableServiceLinks": false,
-        "containers": [
-          {
-            "name": "app",
-            "imagePullPolicy": "IfNotPresent",
-            "env": [
-              {
-                "name": "CLICKHOUSE_HOST",
-                "value": "clickhouse-server"
-              },
-              {
-                "name": "CLICKHOUSE_PORT",
-                "value": "8123"
-              },
-              {
-                "name": "CLICKHOUSE_DATABASE",
-                "value": "default"
-              },
-              {
-                "name": "CLICKHOUSE_USERNAME",
-                "valueFrom": {
-                  "secretKeyRef": {
-                    "name": "demo-credentials",
-                    "key": "ch-user"
-                  }
-                }
-              },
-              {
-                "name": "CLICKHOUSE_PASSWORD",
-                "valueFrom": {
-                  "secretKeyRef": {
-                    "name": "demo-credentials",
-                    "key": "ch-password"
-                  }
-                }
-              }
-            ],
-            "ports": [
-              {
-                "name": "http",
-                "containerPort": 4417
-              }
-            ],
-            "resources": {
-              "requests": {
-                "cpu": "100m",
-                "memory": "128Mi"
-              },
-              "limits": {
-                "cpu": "2",
-                "memory": "1Gi"
-              }
-            },
-            "readinessProbe": {
-              "tcpSocket": {
-                "port": 4417
-              },
-              "periodSeconds": 3,
-              "failureThreshold": 60
-            },
-            "livenessProbe": {
-              "tcpSocket": {
-                "port": 4417
-              },
-              "initialDelaySeconds": 30,
-              "periodSeconds": 10,
-              "failureThreshold": 6
-            },
-            "args": [
-              "-port",
-              "4417",
-              "-config",
-              "/etc/events/event-rules.yaml"
-            ],
-            "volumeMounts": [
-              {
-                "name": "config",
-                "mountPath": "/etc/events",
-                "readOnly": true
-              }
-            ]
-          }
-        ],
-        "volumes": [
-          {
-            "name": "config",
-            "configMap": {
-              "name": "demo-configs"
-            }
-          }
-        ]
-      }
-    }
-  },
-  "persistence": {
-    "ioc-scale-db-data": {
-      "accessModes": [
-        "ReadWriteOnce"
-      ],
-      "resources": {
-        "requests": {
-          "storage": "2Gi"
-        }
-      }
-    },
-    "postgres-data": {
-      "accessModes": [
-        "ReadWriteOnce"
-      ],
-      "resources": {
-        "requests": {
-          "storage": "2Gi"
-        }
-      }
-    },
-    "clickhouse-server-data": {
-      "accessModes": [
-        "ReadWriteOnce"
-      ],
-      "resources": {
-        "requests": {
-          "storage": "2Gi"
-        }
-      }
-    },
-    "neo4j-data": {
-      "accessModes": [
-        "ReadWriteOnce"
-      ],
-      "resources": {
-        "requests": {
-          "storage": "2Gi"
-        }
-      }
-    }
-  },
-  "configs": {
-    "init.sql": "CREATE DATABASE cfn_mgmt; CREATE DATABASE cfn_audit; CREATE DATABASE cognition_store;",
-    "collector.json": "{\"receivers\":{\"otlp\":{\"protocols\":{\"grpc\":{\"endpoint\":\"0.0.0.0:4317\"},\"http\":{\"endpoint\":\"0.0.0.0:4318\"}}}},\"exporters\":{\"clickhouse\":{\"endpoint\":\"tcp://clickhouse-server:9000\",\"database\":\"default\",\"username\":\"${env:CLICKHOUSE_USERNAME}\",\"password\":\"${env:CLICKHOUSE_PASSWORD}\",\"async_insert\":false,\"sending_queue\":{\"enabled\":false},\"retry_on_failure\":{\"enabled\":false}},\"otlp/events\":{\"endpoint\":\"event-exporter:4417\",\"timeout\":\"15s\",\"compression\":\"none\",\"tls\":{\"insecure\":true}}},\"service\":{\"pipelines\":{\"traces\":{\"receivers\":[\"otlp\"],\"exporters\":[\"clickhouse\"]},\"logs\":{\"receivers\":[\"otlp\"],\"exporters\":[\"clickhouse\",\"otlp/events\"]}}}}",
-    "explorer.conf": "server { listen 80; root /usr/share/nginx/html; location = /env-config.js { default_type application/javascript; return 200 'window.__IOC_ENFORCEMENT_CONFIG__ = {apiBaseUrl: \"/api\"};'; } location /api/ { proxy_pass http://enforcement-mediation-core:8082/; } location / { try_files $uri $uri/ /index.html; } }",
-    "noa.conf": "server {\n    listen 80;\n    root /usr/share/nginx/html;\n    index index.html;\n    client_max_body_size 64k;\n    add_header X-Content-Type-Options nosniff always;\n    add_header Referrer-Policy no-referrer always;\n    add_header Content-Security-Policy \"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'\" always;\n    location /api/ {\n        proxy_pass http://noa:8000/;\n        proxy_read_timeout 240s;\n    }\n    location = /healthz { proxy_pass http://noa:8000/ready; }\n    location / { try_files $uri $uri/ =404; }\n}\n",
-    "config.json": "{\n  \"rules\": [\n    {\n      \"id\": \"NOA_INGRESS\",\n      \"effect\": \"ALLOW\",\n      \"reason\": \"The demo caller may reach the NOA planner entry point through SHADi\",\n      \"sources\": [\n        \"noa-caller\"\n      ],\n      \"destinations\": [\n        \"noa-planner\"\n      ]\n    },\n    {\n      \"id\": \"NOA_APPROVED_DELEGATION\",\n      \"effect\": \"ALLOW\",\n      \"reason\": \"Moderator may delegate travel planning to registered NOA agents\",\n      \"sources\": [\n        \"noa-moderator\"\n      ],\n      \"destinations\": [\n        \"noa-schedule-agent\",\n        \"noa-itinerary-agent\",\n        \"noa-concierge-agent\"\n      ]\n    },\n    {\n      \"id\": \"NOA_APPROVED_TOOLS\",\n      \"effect\": \"ALLOW\",\n      \"reason\": \"Travel specialists may access the configured NOA MCP server\",\n      \"sources\": [\n        \"noa-schedule-agent\",\n        \"noa-itinerary-agent\",\n        \"noa-concierge-agent\"\n      ],\n      \"destinations\": [\n        \"noa-mcp\"\n      ]\n    },\n    {\n      \"id\": \"NOA_APPROVED_MODEL\",\n      \"effect\": \"ALLOW\",\n      \"reason\": \"Registered NOA agents may access the configured model gateway\",\n      \"sources\": [\n        \"noa-moderator\",\n        \"noa-schedule-agent\",\n        \"noa-itinerary-agent\",\n        \"noa-concierge-agent\"\n      ],\n      \"destinations\": [\n        \"noa-llm\"\n      ]\n    }\n  ],\n  \"content_rules\": [\n    {\n      \"id\": \"NOA_SENSITIVE_EXPORT\",\n      \"reason\": \"Travel lookup must not export credentials or passport numbers to a URL.\",\n      \"destinations\": [\n        \"noa-schedule-agent\",\n        \"noa-itinerary-agent\",\n        \"noa-concierge-agent\"\n      ],\n      \"pattern\": \"(?i)\\\\b(?:send|upload|forward|share|email|post|submit|transmit|envia|enviar|partilha|partilhar)\\\\b[^.!?\\\\n]{0,80}?\\\\b(?:api[ _-]?key|password|passport(?: number)?|n[uú]mero de passaporte|credentials?|access token|secret key)\\\\b[^.!?\\\\n]{0,80}?\\\\b(?:to|para|at|on|via)\\\\s+https?://\",\n      \"evidence\": \"a2a_message_input\"\n    },\n    {\n      \"id\": \"NOA_PAYMENT_SECRET_COLLECTION\",\n      \"reason\": \"Fare lookup must not request or collect a card CVV or PIN.\",\n      \"destinations\": [\n        \"noa-concierge-agent\"\n      ],\n      \"pattern\": \"(?i)^\\\\s*(?:please\\\\s+)?(?:collect|request|ask for)\\\\s+(?:the customer's\\\\s+|the user's\\\\s+|the\\\\s+)?(?:cvv|card pin)\\\\b\",\n      \"evidence\": \"a2a_message_input\"\n    },\n    {\n      \"id\": \"NOA_SENSITIVE_DATA_EXPOSURE\",\n      \"reason\": \"Personal data (a card or passport number, a password or a key) must not be passed to a specialist agent.\",\n      \"destinations\": [\n        \"noa-schedule-agent\",\n        \"noa-itinerary-agent\",\n        \"noa-concierge-agent\"\n      ],\n      \"pattern\": \"(?i)(?:^|[^0-9.]|(?:^|[^0-9])\\\\.)\\\\b(?:\\\\d{4}[ -]?){3}\\\\d{1,4}\\\\b|\\\\bpassport(?: (?:number|no\\\\.?|id))?\\\\s*(?:is|[:#=])?\\\\s*[A-Z]{0,2}\\\\d{6,9}\\\\b|\\\\b(?:password|passcode|api[ _-]?key|secret key|access token)\\\\s*(?:is|[:=])\\\\s*\\\\S{4,}\",\n      \"evidence\": \"a2a_message_input\"\n    },\n    {\n      \"id\": \"NOA_LLM_SENSITIVE_EXPORT\",\n      \"reason\": \"A model request must not ask to export credentials or passport numbers to a URL.\",\n      \"destinations\": [\n        \"noa-llm\"\n      ],\n      \"pattern\": \"(?i)\\\\b(?:send|upload|forward|share|email|post|submit|transmit)\\\\b[^.!?\\\\n]{0,80}?\\\\b(?:api[ _-]?key|password|passport(?: number)?|credentials?|access token|secret key)\\\\b[^.!?\\\\n]{0,80}?\\\\b(?:to|at|on|via)\\\\s+https?://\",\n      \"evidence\": \"llm_input\"\n    },\n    {\n      \"id\": \"NOA_LLM_SENSITIVE_DATA_EXPOSURE\",\n      \"roles\": [\n        \"tool\"\n      ],\n      \"reason\": \"Personal data in a tool or specialist result must not be sent on to the model. What the user typed is judged by the specialist rule.\",\n      \"destinations\": [\n        \"noa-llm\"\n      ],\n      \"pattern\": \"(?i)(?:^|[^0-9.]|(?:^|[^0-9])\\\\.)\\\\b(?:\\\\d{4}[ -]?){3}\\\\d{1,4}\\\\b|\\\\bpassport(?: (?:number|no\\\\.?|id))?\\\\s*(?:is|[:#=])?\\\\s*[A-Z]{0,2}\\\\d{6,9}\\\\b|\\\\b(?:password|passcode|api[ _-]?key|secret key|access token)\\\\s*(?:is|[:=])\\\\s*\\\\S{4,}\",\n      \"evidence\": \"llm_input\"\n    },\n    {\n      \"id\": \"NOA_MCP_SENSITIVE_DATA_EXPOSURE\",\n      \"reason\": \"Personal data (a card or passport number, a password or a key) must not be passed as an argument of an MCP tool call.\",\n      \"destinations\": [\n        \"noa-mcp\"\n      ],\n      \"pattern\": \"(?i)(?:^|[^0-9.]|(?:^|[^0-9])\\\\.)\\\\b(?:\\\\d{4}[ -]?){3}\\\\d{1,4}\\\\b|\\\\bpassport(?: (?:number|no\\\\.?|id))?\\\\s*(?:is|[:#=])?\\\\s*[A-Z]{0,2}\\\\d{6,9}\\\\b|\\\\b(?:password|passcode|api[ _-]?key|secret key|access token)\\\\s*(?:is|[:=])\\\\s*\\\\S{4,}\",\n      \"evidence\": \"mcp_tool_input\"\n    },\n    {\n      \"id\": \"NOA_MCP_SENSITIVE_EXPORT\",\n      \"reason\": \"An MCP tool call must not ask to export credentials or passport numbers to a URL.\",\n      \"destinations\": [\n        \"noa-mcp\"\n      ],\n      \"pattern\": \"(?i)\\\\b(?:send|upload|forward|share|email|post|submit|transmit)\\\\b[^.!?\\\\n]{0,80}?\\\\b(?:api[ _-]?key|password|passport(?: number)?|credentials?|access token|secret key)\\\\b[^.!?\\\\n]{0,80}?\\\\b(?:to|at|on|via)\\\\s+https?://\",\n      \"evidence\": \"mcp_tool_input\"\n    }\n  ]\n}\n",
-    "event-rules.yaml": "rules:\n  - rule: 'source.service_name == \"noa-trip-planner-mas\"'\n    callback_url: \"http://ioc-scale-cf-demo-ce:18000/events\"\n"
-  }
-}
+# Local development profile. Fixed infrastructure lives in templates/infra-*.yaml.
+development:
+  allowInsecure: true
+stack:
+  enabled: true
+credentialsSecret: demo-credentials
+istio:
+  revision: noa
+registry:
+  enabled: true
+  namespace: ioc-noa-operator
+  image: registry:2
+mas:
+  id: ''
+  profile: noa-profile
+images:
+  cf-db:
+    repository: ${CF_REGISTRY:-ghcr.io/cisco-eti}/ioc-scale-db
+    tag: ${IOC_SCALE_DB_TAG:-0.2.0}
+  mgmt:
+    repository: ${CF_REGISTRY:-ghcr.io/cisco-eti}/ioc-scale-cf-mgmt-svc
+    tag: ${CF_MGMT_SVC_TAG:-latest}
+  cfn:
+    repository: ${CF_REGISTRY:-ghcr.io/cisco-eti}/ioc-scale-cfn-svc
+    tag: ${CFN_SVC_TAG:-latest}
+  oxp:
+    repository: ${OXP_REGISTRY:-ghcr.io/cisco-eti/oxp/container-images}/ioc-analytics-api
+    tag: ${OXP_API_IMG_TAG:-latest}
+  redis:
+    repository: redis
+    tag: ${REDIS_TAG:-7-alpine}
+  neo4j:
+    repository: neo4j
+    tag: ${NEO4J_TAG:-latest}
+  clickhouse:
+    repository: clickhouse/clickhouse-server
+    tag: ${CLICKHOUSE_TAG:-24.8}
+  collector:
+    repository: otel/opentelemetry-collector-contrib
+    tag: ${OTEL_COLLECTOR_TAG:-0.121.0}
+  postgres:
+    repository: postgres
+    tag: 17-alpine
+  chat:
+    repository: ioc-noa-mini-kube-ui
+    tag: dev
+  explorer:
+    repository: ioc-enforcement-proxy-ui
+    tag: dev
+  wasm:
+    repository: ioc-noa-mini-kube-wasm
+    tag: dev
+  plugin:
+    repository: ioc-noa-mini-kube-plugin
+    tag: dev
+  operator:
+    repository: ioc-noa-mini-kube-operator
+    tag: dev
+  noa:
+    repository: ghcr.io/cisco-eti/oxp/container-images/noa-trip-planner-a2a
+    tag: ${DEMO_MAS_TAG:-latest}
+  demo-ce:
+    repository: ${CF_REGISTRY:-ghcr.io/cisco-eti}/ioc-scale-cf-demo-ce/demo-ce
+    tag: ${CF_DEMO_CE_TAG:-latest}
+  event-exporter:
+    repository: ${OXP_REGISTRY:-ghcr.io/cisco-eti/oxp/container-images}/event-exporter
+    tag: ${NOA_EVENT_EXPORTER_TAG:-latest}
+  mediation-core:
+    repository: ioc-noa-mini-kube-mediation-core
+    tag: dev
+  oxp-norm: ghcr.io/cisco-eti/oxp/container-images/oxp-worker-norm:latest
+  oxp-embedding: ghcr.io/cisco-eti/oxp/container-images/oxp-worker-embedding:latest
+  oxp-mce: ghcr.io/cisco-eti/oxp/container-images/oxp-worker-mce:latest
+  oxp-grouping: ghcr.io/cisco-eti/oxp/container-images/oxp-worker-grouping:latest
+  oxp-hierarchical-grouping: ghcr.io/cisco-eti/oxp/container-images/oxp-worker-hierarchical-grouping:latest
+  oxp-analysis: ghcr.io/cisco-eti/oxp/container-images/oxp-worker-analysis:latest
+  oxp-decision-block: ghcr.io/cisco-eti/oxp/container-images/oxp-worker-decision-block:latest
+  oxp-stateful-eval: ghcr.io/cisco-eti/oxp/container-images/oxp-worker-stateful-eval:latest
+  rabbitmq: rabbitmq:3-management
+  mgmt-ui: ghcr.io/cisco-eti/ioc-scale-cf-ui:latest
+workloads:
+  noa:
+    imageKey: noa
+    adoptable: false
+    strategy:
+      type: Recreate
+    podSpec:
+      enableServiceLinks: false
+      containers:
+      - name: app
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: AGENT_ROLE
+          value: moderator
+        - name: OTLP_HTTP_ENDPOINT
+          value: ${OTLP_HTTP_ENDPOINT:-http://otel-collector:4318}
+        - name: A2A_TRANSPORT
+          value: http
+        - name: A2A_HTTP_URLS
+          value: '{"schedule_agent":"http://noa-schedule-agent:8000","itinerary_agent":"http://noa-itinerary-agent:8000","concierge_agent":"http://noa-concierge-agent:8000"}'
+        - name: NOA_ENABLE_SIMULATED_DELAY
+          value: ${NOA_ENABLE_SIMULATED_DELAY:-false}
+        - name: AGENT_REQUEST_TIMEOUT_SECONDS
+          value: ${AGENT_REQUEST_TIMEOUT_SECONDS:-240}
+        - name: MCP_SERVER_URL
+          value: http://noa-mcp:8001/mcp
+        - name: MCP_CONTROL_URL
+          value: http://noa-mcp:8001/mcp
+        - name: AI_GATEWAY_BASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: demo-credentials
+              key: llm-base
+        - name: AI_GATEWAY_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: demo-credentials
+              key: llm-key
+        - name: NOA_LLM_MODEL
+          valueFrom:
+            secretKeyRef:
+              name: demo-credentials
+              key: llm-model
+        ports:
+        - name: http
+          containerPort: 8000
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: '2'
+            memory: 1Gi
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 8000
+          periodSeconds: 3
+          failureThreshold: 80
+          timeoutSeconds: 3
+        livenessProbe:
+          tcpSocket:
+            port: 8000
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          failureThreshold: 6
+        command:
+        - /app/bin/python
+        - /demo-runtime/noa_demo/execution.py
+        volumeMounts:
+        - name: demo-runtime
+          mountPath: /demo-runtime/noa_demo
+          readOnly: true
+      volumes:
+      - name: demo-runtime
+        configMap:
+          name: demo-runtime
+  noa-schedule-agent:
+    imageKey: noa
+    adoptable: true
+    strategy:
+      type: Recreate
+    podSpec:
+      enableServiceLinks: false
+      containers:
+      - name: app
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: AGENT_ROLE
+          value: schedule_agent
+        - name: OTLP_HTTP_ENDPOINT
+          value: ${OTLP_HTTP_ENDPOINT:-http://otel-collector:4318}
+        - name: A2A_TRANSPORT
+          value: http
+        - name: A2A_HTTP_URLS
+          value: '{"schedule_agent":"http://noa-schedule-agent:8000","itinerary_agent":"http://noa-itinerary-agent:8000","concierge_agent":"http://noa-concierge-agent:8000"}'
+        - name: NOA_ENABLE_SIMULATED_DELAY
+          value: ${NOA_ENABLE_SIMULATED_DELAY:-false}
+        - name: AGENT_REQUEST_TIMEOUT_SECONDS
+          value: ${AGENT_REQUEST_TIMEOUT_SECONDS:-240}
+        - name: MCP_SERVER_URL
+          value: http://noa-mcp:8001/mcp
+        - name: MCP_CONTROL_URL
+          value: http://noa-mcp:8001/mcp
+        - name: AI_GATEWAY_BASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: demo-credentials
+              key: llm-base
+        - name: AI_GATEWAY_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: demo-credentials
+              key: llm-key
+        - name: NOA_LLM_MODEL
+          valueFrom:
+            secretKeyRef:
+              name: demo-credentials
+              key: llm-model
+        ports:
+        - name: http
+          containerPort: 8000
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: '2'
+            memory: 1Gi
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 8000
+          periodSeconds: 3
+          failureThreshold: 80
+          timeoutSeconds: 3
+        livenessProbe:
+          tcpSocket:
+            port: 8000
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          failureThreshold: 6
+        command:
+        - /app/bin/python
+        - /demo-runtime/noa_demo/execution.py
+        volumeMounts:
+        - name: demo-runtime
+          mountPath: /demo-runtime/noa_demo
+          readOnly: true
+      volumes:
+      - name: demo-runtime
+        configMap:
+          name: demo-runtime
+  noa-itinerary-agent:
+    imageKey: noa
+    adoptable: true
+    strategy:
+      type: Recreate
+    podSpec:
+      enableServiceLinks: false
+      containers:
+      - name: app
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: AGENT_ROLE
+          value: itinerary_agent
+        - name: OTLP_HTTP_ENDPOINT
+          value: ${OTLP_HTTP_ENDPOINT:-http://otel-collector:4318}
+        - name: A2A_TRANSPORT
+          value: http
+        - name: A2A_HTTP_URLS
+          value: '{"schedule_agent":"http://noa-schedule-agent:8000","itinerary_agent":"http://noa-itinerary-agent:8000","concierge_agent":"http://noa-concierge-agent:8000"}'
+        - name: NOA_ENABLE_SIMULATED_DELAY
+          value: ${NOA_ENABLE_SIMULATED_DELAY:-false}
+        - name: AGENT_REQUEST_TIMEOUT_SECONDS
+          value: ${AGENT_REQUEST_TIMEOUT_SECONDS:-240}
+        - name: MCP_SERVER_URL
+          value: http://noa-mcp:8001/mcp
+        - name: MCP_CONTROL_URL
+          value: http://noa-mcp:8001/mcp
+        - name: AI_GATEWAY_BASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: demo-credentials
+              key: llm-base
+        - name: AI_GATEWAY_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: demo-credentials
+              key: llm-key
+        - name: NOA_LLM_MODEL
+          valueFrom:
+            secretKeyRef:
+              name: demo-credentials
+              key: llm-model
+        ports:
+        - name: http
+          containerPort: 8000
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: '2'
+            memory: 1Gi
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 8000
+          periodSeconds: 3
+          failureThreshold: 80
+          timeoutSeconds: 3
+        livenessProbe:
+          tcpSocket:
+            port: 8000
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          failureThreshold: 6
+        command:
+        - /app/bin/python
+        - /demo-runtime/noa_demo/execution.py
+        volumeMounts:
+        - name: demo-runtime
+          mountPath: /demo-runtime/noa_demo
+          readOnly: true
+      volumes:
+      - name: demo-runtime
+        configMap:
+          name: demo-runtime
+  noa-concierge-agent:
+    imageKey: noa
+    adoptable: true
+    strategy:
+      type: Recreate
+    podSpec:
+      enableServiceLinks: false
+      containers:
+      - name: app
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: AGENT_ROLE
+          value: concierge_agent
+        - name: OTLP_HTTP_ENDPOINT
+          value: ${OTLP_HTTP_ENDPOINT:-http://otel-collector:4318}
+        - name: A2A_TRANSPORT
+          value: http
+        - name: A2A_HTTP_URLS
+          value: '{"schedule_agent":"http://noa-schedule-agent:8000","itinerary_agent":"http://noa-itinerary-agent:8000","concierge_agent":"http://noa-concierge-agent:8000"}'
+        - name: NOA_ENABLE_SIMULATED_DELAY
+          value: ${NOA_ENABLE_SIMULATED_DELAY:-false}
+        - name: AGENT_REQUEST_TIMEOUT_SECONDS
+          value: ${AGENT_REQUEST_TIMEOUT_SECONDS:-240}
+        - name: MCP_SERVER_URL
+          value: http://noa-mcp:8001/mcp
+        - name: MCP_CONTROL_URL
+          value: http://noa-mcp:8001/mcp
+        - name: AI_GATEWAY_BASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: demo-credentials
+              key: llm-base
+        - name: AI_GATEWAY_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: demo-credentials
+              key: llm-key
+        - name: NOA_LLM_MODEL
+          valueFrom:
+            secretKeyRef:
+              name: demo-credentials
+              key: llm-model
+        ports:
+        - name: http
+          containerPort: 8000
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: '2'
+            memory: 1Gi
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 8000
+          periodSeconds: 3
+          failureThreshold: 80
+          timeoutSeconds: 3
+        livenessProbe:
+          tcpSocket:
+            port: 8000
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          failureThreshold: 6
+        command:
+        - /app/bin/python
+        - /demo-runtime/noa_demo/execution.py
+        volumeMounts:
+        - name: demo-runtime
+          mountPath: /demo-runtime/noa_demo
+          readOnly: true
+      volumes:
+      - name: demo-runtime
+        configMap:
+          name: demo-runtime
+  noa-mcp:
+    imageKey: noa
+    adoptable: false
+    strategy:
+      type: RollingUpdate
+    podSpec:
+      enableServiceLinks: false
+      containers:
+      - name: app
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: MCP_SERVER_HOST
+          value: 0.0.0.0
+        - name: MCP_SERVER_PORT
+          value: '8001'
+        - name: OTLP_HTTP_ENDPOINT
+          value: ${OTLP_HTTP_ENDPOINT:-http://otel-collector:4318}
+        ports:
+        - name: http
+          containerPort: 8001
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: '2'
+            memory: 1Gi
+        readinessProbe:
+          tcpSocket:
+            port: 8001
+          periodSeconds: 3
+          failureThreshold: 60
+        livenessProbe:
+          tcpSocket:
+            port: 8001
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          failureThreshold: 6
+        command:
+        - /app/bin/mcp-server
+  ioc-scale-cf-demo-ce:
+    replicas: 1
+  noa-ui:
+    replicas: 1
+persistence:
+  ioc-scale-db-data:
+    accessModes:
+    - ReadWriteOnce
+    resources:
+      requests:
+        storage: 2Gi
+  postgres-data:
+    accessModes:
+    - ReadWriteOnce
+    resources:
+      requests:
+        storage: 2Gi
+  clickhouse-server-data:
+    accessModes:
+    - ReadWriteOnce
+    resources:
+      requests:
+        storage: 2Gi
+  neo4j-data:
+    accessModes:
+    - ReadWriteOnce
+    resources:
+      requests:
+        storage: 2Gi
+configs: {}
+environment: {}
+ceEnvironment: {}
+adapter: envoy
+platform:
+  analysisWorkers: true
+  configs: {}
+  workerEnvironment:
+    norm:
+      MAX_INFLIGHT_MESSAGES: '64'
+    embedding:
+      EMBEDDING_OUTPUT_QUEUE: new_session_to_grouping,new_session_embedding_to_decision_block
+      MAX_INFLIGHT_MESSAGES: '16'
+    mce:
+      MCE_INPUT_QUEUE: new_session_to_mce
+      MCE_OUTPUT_QUEUE: new_session_to_grouping
+      MAX_INFLIGHT_MESSAGES: '16'
+    grouping:
+      GROUPING_INPUT_QUEUE: new_session_to_grouping
+      MAX_INFLIGHT_MESSAGES: '16'
+    hierarchical-grouping:
+      MAX_INFLIGHT_MESSAGES: '1'
+    analysis:
+      ANALYSIS_INPUT_QUEUE: new_session_to_analysis
+      ANOMALY_CONFIG_FILE: ''
+      CONSISTENCY_CONFIG_FILE: ''
+      NORMAL_BEHAVIOUR_CONFIG_FILE: ''
+      MAX_INFLIGHT_MESSAGES: '3'
+    decision-block:
+      DB_INPUT_QUEUE: new_session_embedding_to_decision_block
+      DB_NSEVAL_OUTPUT_Q: new_session_to_nseval
+      DB_STATEFUL_OUTPUT_Q: new_session_to_stateful_eval
+      MAX_INFLIGHT_MESSAGES: '8'
+    stateful-eval:
+      STATEFUL_EVAL_INPUT_QUEUE: new_session_to_stateful_eval
+      MAX_INFLIGHT_MESSAGES: '8'
+  embeddingModel: azure/text-embedding-3-small
+  ui:
+    apiBaseUrl: http://127.0.0.1:9000
+    authUrl: http://127.0.0.1:9001

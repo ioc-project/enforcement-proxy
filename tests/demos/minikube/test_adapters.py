@@ -87,10 +87,13 @@ class EnvoyParityTest(unittest.TestCase):
         blocked = {**next(r for r in records if r['destinationAgentId'] == 'noa-concierge-agent'),
                    'appliedOutcome': 'APPLIED_OUTCOME_BLOCKED', 'upstreamInvocation': 'UPSTREAM_INVOCATION_STATE_NOT_CALLED'}
         module = verification()
-        module.assert_case('block', [llm, blocked], [], roles, require_gateway=True)
+        snapshot = {role.removeprefix('noa-'): {'instance_id': 'fixture', 'count': 1} for role in roles}
+        module.assert_case('block', [llm, blocked], [], roles, require_gateway=True, before=snapshot, after=snapshot)
         with self.assertRaises(AssertionError):
-            module.assert_case('block', [llm, blocked], [{'SpanName': 'concierge_agent.agent'}], roles, require_gateway=True)
-        module.assert_case('outage', [{**llm, 'appliedOutcome': 'APPLIED_OUTCOME_DEGRADED', 'upstreamInvocation': 'UPSTREAM_INVOCATION_STATE_NOT_CALLED'}], [], roles, require_gateway=True)
+            module.assert_case('block', [llm, blocked], [], roles, require_gateway=True)
+        with self.assertRaises(AssertionError):
+            module.assert_case('block', [llm, blocked], [{'SpanName': 'concierge_agent.agent'}], roles, require_gateway=True, before=snapshot, after=snapshot)
+        module.assert_case('outage', [{**llm, 'appliedOutcome': 'APPLIED_OUTCOME_DEGRADED', 'upstreamInvocation': 'UPSTREAM_INVOCATION_STATE_NOT_CALLED'}], [], roles, require_gateway=True, before=snapshot, after=snapshot)
 
     def test_native_pre_call_events_must_match_exact_audit_references(self):
         _, records, _ = self.case_data()
@@ -161,8 +164,33 @@ class EnvoyParityTest(unittest.TestCase):
                 self.assertEqual(route['route']['host_rewrite_literal'], 'provider.example:9443')
         self.assertEqual([f['name'] for f in hcm['http_filters']], ['envoy.filters.http.wasm', 'envoy.filters.http.golang', 'envoy.filters.http.router'])
 
+    def test_gateway_selection_and_credentials_ignore_yaml_formatting(self):
+        module = driver()
+        original_read = Path.read_text
+        url = 'https://provider.example:9443/api/v1'
+        from string import Template
+        sources = {
+            COMPOSE / 'envoy.yaml': yaml.safe_dump(yaml.safe_load(Template(
+                (COMPOSE / 'envoy.yaml').read_text()).substitute(module._gateway_values(url))),
+                indent=4, sort_keys=True),
+            COMPOSE / 'sidecar-spec.yaml': yaml.safe_dump(yaml.safe_load(
+                (COMPOSE / 'sidecar-spec.yaml').read_text()), indent=4, sort_keys=True),
+        }
+        with patch.object(Path, 'read_text', lambda path, *a, **kw: sources[path]
+                          if path in sources else original_read(path, *a, **kw)):
+            overlay = module.values_overlay('mas-test', url)
+            config = yaml.safe_load(overlay['configs']['envoy.yaml'])
+            spec = yaml.safe_load(overlay['configs']['envoy-sidecar-spec.yaml'])
+            self.assertEqual({c['name'] for c in config['static_resources']['clusters']}, {'noa-mcp', 'noa-llm'})
+            routes = spec['mediation']['outbound']['routes']
+            self.assertEqual(len(routes), 10)
+            self.assertTrue(all(r['protocol'] != 'a2a' and r['mas_id'] == 'mas-test' for r in routes))
+            with tempfile.TemporaryDirectory() as directory:
+                secret = module.credentials_secret(directory)
+            self.assertEqual(len(secret['stringData']), 11)
+
     def test_adoption_and_a2a_unchanged_while_each_caller_has_private_credentials(self):
-        base = json.loads((RUNTIME.parent / 'helm/values.yaml').read_text())
+        base = yaml.safe_load((RUNTIME.parent / 'helm/values.yaml').read_text())
         overlay = driver().values_overlay('mas-test', 'http://provider.example/v1')
         for name in ('noa', 'noa-schedule-agent', 'noa-itinerary-agent', 'noa-concierge-agent'):
             workload = overlay['workloads'][name]
@@ -204,7 +232,7 @@ class EnvoyParityTest(unittest.TestCase):
         rendered = subprocess.run(['helm', 'template', 'noa-demo', str(RUNTIME.parent / 'helm'),
                                    '--namespace', 'ioc-noa-demo', '--values', '-'],
                                   input=json.dumps(overlay), text=True, capture_output=True, check=True)
-        objects = [json.loads(part[part.index('{'):]) for part in rendered.stdout.split('\n---') if '{' in part]
+        objects = [item for item in yaml.safe_load_all(rendered.stdout) if item]
         self.assertFalse(any(o['kind'] == 'Secret' for o in objects))
         service = next(o for o in objects if o['kind'] == 'Service' and o['metadata']['name'] == 'envoy')
         self.assertEqual(service['spec']['ports'], [{'name': 'https', 'port': 8444, 'targetPort': 8444}])
@@ -239,13 +267,13 @@ class ShadiTopologyTests(unittest.TestCase):
                          ROOT / 'deployments/docker/Dockerfile.ioc-slim-mcp-host')
 
     def setUp(self):
-        self.base = json.loads((ROOT / "demos/mini-kube/noa/helm/values.yaml").read_text())
+        self.base = yaml.safe_load((ROOT / "demos/mini-kube/noa/helm/values.yaml").read_text())
         self.images = {key: "test/" + key + ":verified" for key in shadi.IMAGES}
         self.values = shadi.values_overlay(self.base, self.images)
         self.workloads = self.values["workloads"]
 
     def test_six_existing_hosts_and_four_routes(self):
-        containers = [c for w in self.workloads.values() for c in w["podSpec"]["containers"]]
+        containers = [c for w in self.workloads.values() for c in w.get("podSpec", {}).get("containers", [])]
         hosts = [c for c in containers if c["name"] == "shadi-host"]
         self.assertEqual(6, len(hosts))
         ingress = [c for c in hosts if {e["name"]: e["value"] for e in c["env"]}["HOST_ROLE"] == "ingress"]
@@ -355,8 +383,8 @@ class ShadiEvidenceTests(unittest.TestCase):
         spec = importlib.util.spec_from_file_location("noa_minikube_shadi_verification", ROOT / "demos/mini-kube/noa/verification/shadi.py")
         verify = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(verify)
-        before = {name: 1 for name in verify.COUNTERS}
-        after = {name: 2 for name in verify.COUNTERS}
+        before = {name: {"instance_id": "fixture", "count": 1} for name in verify.COUNTERS}
+        after = {name: {"instance_id": "fixture", "count": 2} for name in verify.COUNTERS}
         records = []
         for index, (source, destination) in enumerate(verify.ROUTES):
             records.append({"sourceAgentId": source, "destinationAgentId": destination,

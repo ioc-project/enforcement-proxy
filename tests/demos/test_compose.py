@@ -209,7 +209,7 @@ class DemoComposeTest(unittest.TestCase):
                     self.assertEqual(services["noa"]["environment"]["AGENT_ROLE"], "moderator")
                     self.assertNotIn("ports", services["noa"])
                     for agent in ("noa", "noa-schedule-agent", "noa-itinerary-agent", "noa-concierge-agent"):
-                        self.assertEqual(services[agent]["command"], ["/app/bin/main"])
+                        self.assertEqual(services[agent]["command"], ["/app/bin/python", "/demo-runtime/noa_demo/execution.py"])
                         self.assertEqual(services[agent]["environment"]["A2A_TRANSPORT"], "http")
                         self.assertNotIn("OXP_API_URL", services[agent]["environment"])
                         self.assertNotIn("NOA_DECISION_TIMEOUT", services[agent]["environment"])
@@ -596,6 +596,69 @@ class EnvoyPrepareTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertFalse((root / "output").exists())
                 self.assertNotIn(gateway, result.stderr)
+
+
+class LiteralEnvironmentTest(unittest.TestCase):
+    def test_invalid_dotenv_cannot_silently_select_default_images(self):
+        with tempfile.TemporaryDirectory() as directory:
+            envfile = Path(directory) / 'invalid.env'
+            envfile.write_text('ENFORCEMENT_SHADI_TAG="pinned # unterminated')
+            result = subprocess.run(['bash', '-c',
+                'set -e; source "$1"; ENFORCEMENT_ENV_FILES=("$2"); ENFORCEMENT_LOCAL_ENV_FILES=("$2"); '
+                'enforcement_resolve_images pull; printf "%s" "$SHADI_VERIFIER_IMAGE"',
+                'dotenv-test', str(ROOT / 'scripts/lib/enforcement-images.sh'), str(envfile)],
+                text=True, capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertNotIn(':latest', result.stdout)
+            self.assertIn('unterminated quoted value', result.stderr)
+
+    def test_compose_and_minikube_share_literal_quote_and_comment_parsing(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('review_demo_settings', ROOT / 'demos/mini-kube/noa/runtime/settings.py')
+        settings = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(settings)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            marker = root / 'must-not-execute'
+            values = {
+                'AI_GATEWAY_API_KEY': 'fixture-key',
+                'URL': 'https://gateway.example.test/v1',
+                'HASH': 'literal # hash',
+                'RAW': 'value#suffix',
+                'ESCAPED': 'a "quote" and\nnewline',
+                'SINGLE': r'preserve\nbackslash',
+                'MULTILINE': 'first\nsecond',
+                'EMPTY': '',
+                'COMMAND': '$(touch ' + str(marker) + ')',
+                'VARIABLE': '${DO_NOT_EXPAND}',
+            }
+            text = '\n'.join([
+                'export AI_GATEWAY_API_KEY="fixture-key" # key comment',
+                'URL=https://gateway.example.test/v1 # URL comment',
+                'HASH="literal # hash" # outside comment',
+                'RAW=value#suffix',
+                r'ESCAPED="a \"quote\" and\nnewline"',
+                r"SINGLE='preserve\nbackslash'",
+                "MULTILINE='first\nsecond'",
+                'EMPTY= # empty',
+                'COMMAND=' + values['COMMAND'],
+                "VARIABLE='${DO_NOT_EXPAND}'",
+            ])
+            # Keep this fixture literal: parsing must never execute substitution.
+            envfile = root / 'demo.env'
+            envfile.write_text(text)
+            env = {'DEMO_CFN_DEPLOYMENT_ROOT': str(root / 'absent-cf'),
+                   'DEMO_ENV_FILE': str(envfile), 'NOA_K8S_LLM_ENV': str(root / 'absent.env')}
+            loaded = settings.environment(environ=env)
+            for key, want in values.items():
+                with self.subTest(key=key):
+                    self.assertEqual(loaded[key], want)
+                    result = subprocess.run(['bash', '-c',
+                        'source "$1"; enforcement_dotenv "$2" "$3"', 'dotenv-test',
+                        str(ROOT / 'scripts/lib/enforcement-images.sh'), key, str(envfile)],
+                        text=True, capture_output=True, check=True)
+                    self.assertEqual(result.stdout, want)
+            self.assertFalse(marker.exists())
 
 
 if __name__ == "__main__":

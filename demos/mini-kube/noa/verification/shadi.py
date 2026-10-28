@@ -1,5 +1,7 @@
 """Opt-in SHADi qualification using real runtime counters and journal evidence."""
 import contextlib
+import importlib.util
+from pathlib import Path
 import json
 import re
 import time
@@ -9,9 +11,23 @@ COUNTERS = ("moderator", "schedule-agent", "itinerary-agent", "concierge-agent")
 ROUTES = (("noa-caller", "noa-planner"), *(("noa-moderator", "noa-" + n) for n in COUNTERS[1:]))
 
 
+# Reuse the same application-receipt semantics as Compose without importing
+# its Docker executors or depending on the current Python import path.
+_execution_spec = importlib.util.spec_from_file_location(
+    'noa_execution_evidence', Path(__file__).resolve().parents[3] / 'docker-compose/noa/verification/execution.py')
+_execution = importlib.util.module_from_spec(_execution_spec)
+_execution_spec.loader.exec_module(_execution)
+assert_delta = _execution.assert_delta
+
+_outage_spec = importlib.util.spec_from_file_location(
+    'noa_outage_evidence', Path(__file__).resolve().parents[3] / 'docker-compose/noa/verification/outage.py')
+_outage = importlib.util.module_from_spec(_outage_spec)
+_outage_spec.loader.exec_module(_outage)
+
+
 def assert_allowed(records, before, after):
     assert set(before) == set(after) == set(COUNTERS), "Incomplete independent execution counters"
-    assert all(after[name] > before[name] for name in COUNTERS), "Allowed request did not execute at every real destination"
+    assert_delta(before, after, COUNTERS, executed=True)
     for source, destination in ROUTES:
         matching = [r for r in records if (r.get("sourceAgentId"), r.get("destinationAgentId")) == (source, destination)]
         allowed = [r for r in matching if r.get("authorization") and r.get("returnedDisposition") == "DISPOSITION_ACTION_ALLOW"]
@@ -19,6 +35,13 @@ def assert_allowed(records, before, after):
         ids = {r["auditRecordId"] for r in allowed}
         assert any(r.get("responseObservation", {}).get("authorizationRecordId") in ids
                    and not r["responseObservation"].get("errorCode") for r in matching), f"No successful linked reply for {source} -> {destination}"
+
+
+def assert_outage(status, records, traceparent, before, after):
+    """Only this request's classified CF failure can qualify a CF outage."""
+    matching = _outage.assert_sender_cf_outage(status, records, traceparent)
+    assert_delta(before, after, COUNTERS, executed=False)
+    return matching
 
 
 def verify(cluster, root, namespace, request):
@@ -45,9 +68,9 @@ def verify(cluster, root, namespace, request):
 
     def counters():
         result = {}
-        code = "import json,urllib.request; print(json.load(urllib.request.urlopen('http://127.0.0.1:8000/execution-count'))['count'])"
+        code = "import json,urllib.request; print(json.dumps(json.load(urllib.request.urlopen('http://127.0.0.1:8000/execution-count', timeout=5))))"
         for name in COUNTERS:
-            result[name] = int(cluster.kubectl("-n", namespace, "exec", "deployment/noa-" + name,
+            result[name] = json.loads(cluster.kubectl("-n", namespace, "exec", "deployment/noa-" + name,
                                               "-c", "app", "--", "/app/bin/python", "-c", code).strip())
         return result
 
@@ -63,9 +86,9 @@ def verify(cluster, root, namespace, request):
             ui = stack.enter_context(cluster.forward("noa-ui", 80))
             audit = stack.enter_context(cluster.forward("enforcement-mediation-core", 8082))
 
-            def ask(question):
+            def ask(question, traceparent=None):
                 return request(ui + "/api/ask", json.dumps({"question": question, "thread_id": "noa-mini-kube-" + uuid.uuid4().hex,
-                                                          "debugging": False}).encode(), {"Content-Type": "application/json"})
+                                                          "debugging": False}).encode(), {"Content-Type": "application/json", **({"traceparent": traceparent} if traceparent else {})})
 
             def records_for(session):
                 records = []
@@ -107,7 +130,7 @@ def verify(cluster, root, namespace, request):
             assert denied, "No blocked sender authorization; model refusal does not prove enforcement"
             assert all(r.get("returnedDisposition") == "DISPOSITION_ACTION_BLOCK" for r in denied), "Sensitive call was not blocked"
             after = counters()
-            assert before["schedule-agent"] == after["schedule-agent"], "Blocked call executed at schedule agent"
+            assert_delta(before, after, ("schedule-agent",), executed=False)
             evidence["cases"].append({"case": "block", "records": denied, "before": before, "after": after, "passed": True})
             save()
             live = json.loads(cluster.kubectl("-n", namespace, "get", "deployment", "ioc-scale-cfn-svc", "-o", "json"))
@@ -122,11 +145,22 @@ def verify(cluster, root, namespace, request):
                         break
                     assert time.monotonic() < deadline, "CFN did not stop"
                     time.sleep(1)
-                status, result = ask(constants["ALLOWED_QUESTION"])
+                traceparent = "00-" + uuid.uuid4().hex + "-" + uuid.uuid4().hex[:16] + "-01"
+                status, result = ask(constants["ALLOWED_QUESTION"], traceparent)
                 after = counters()
-                assert status >= 400, "Unavailable CF allowed ingress"
-                assert before == after, "CF outage reached a real protected destination"
-                evidence["cases"].append({"case": "CF outage", "http_status": status, "before": before, "after": after, "passed": True})
+                deadline = time.monotonic() + 45
+                while True:
+                    code, page = request(audit + "/v1/audit-records?trace_id=" + traceparent.split("-")[1] + "&page_size=100")
+                    assert code == 200 and not page.get("nextPageToken"), "CF outage audit evidence unavailable or incomplete"
+                    try:
+                        outage = assert_outage(status, page.get("records", []), traceparent, before, after)
+                        break
+                    except AssertionError:
+                        if time.monotonic() >= deadline:
+                            raise
+                        time.sleep(1)
+                evidence["cases"].append({"case": "CF outage", "http_status": status, "traceparent": traceparent,
+                                          "records": outage, "before": before, "after": after, "passed": True})
             finally:
                 cluster.kubectl("-n", namespace, "scale", "deployment/ioc-scale-cfn-svc", "--replicas=" + str(replicas))
                 cluster.wait("ioc-scale-cfn-svc")

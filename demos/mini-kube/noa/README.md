@@ -18,6 +18,10 @@ Select `adapter=shadi` for the SHADi runtime and trusted hosts. The shared
 Startup preserves the current
 kubectl context and targets only `ioc-istio-qualification`.
 
+Envoy mounts the shared `runtime/noa_demo/execution.py` wrapper in the moderator
+and three specialist Pods. It installs execution receipts before calling the
+upstream HTTP entrypoint; MCP uses `/app/bin/mcp-server`.
+
 ## Configuration
 
 Read [configuration](docs/configuration.md) for environment precedence, image
@@ -27,7 +31,7 @@ The [shared defaults](../../docker-compose/noa/config/defaults.json) pin the MAS
 demo-ce and event exporter for both infrastructures. Secrets are Kubernetes
 Secrets, separate from Helm values and rendered configuration.
 
-Prerequisites: Docker, Python 3, Go 1.25.9, Helm, kubectl, Minikube, crane,
+Prerequisites: Docker, Python 3 with PyYAML, Go 1.25.9, Helm, kubectl, Minikube, crane,
 private GHCR/module access and downloaded backend Go modules. Envoy adoption reads
 the authoritative MAS CRD from the sibling `ioc-ce-casa` checkout without editing it.
 Published amd64-only applications/workers need emulation on ARM. The isolated
@@ -37,6 +41,12 @@ profile; stopped or incomplete profiles are started before deployment.
 Envoy's ABI preflight still builds a fixture from cached Go modules in pull mode;
 it extracts the selected filter image instead of rebuilding the filter. SHADi pull
 mode does not build Go artifacts.
+
+Install the shared YAML dependency in the Python environment selected by `PYTHON`:
+
+```sh
+python3 -m pip install -r demos/docker-compose/noa/envoy-setup/requirements.txt
+```
 
 ## Manual onboarding
 
@@ -119,7 +129,7 @@ now passes both real HCM/OTel and operator-injected xDS checks.
 | [verification/](verification/verify.py) | Native Envoy/SHADi checks and evidence |
 | [images/](images/Dockerfile.artifacts) | Package current Linux binaries |
 | [helm/](helm/Chart.yaml) | Demo chart and local registry |
-| [platform/](platform/mce_config.yaml) | Public CF platform scripts/configuration |
+| [helm/files/](helm/files/mce_config.yaml) | Public CF platform scripts/configuration |
 | [docs/](docs/configuration.md) | Configuration and validation reference |
 
 The public launcher is [scripts/demos/run-noa-mini-kube.sh](../../../scripts/demos/run-noa-mini-kube.sh).

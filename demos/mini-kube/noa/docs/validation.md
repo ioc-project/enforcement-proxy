@@ -4,9 +4,71 @@
 
 ## Qualification status
 
-Updated 2026-10-27.
+Updated 2026-10-28.
 
-The latest [full NOA requalification](#full-noa-requalification-2026-10-27) uses
+### Review-fix requalification (2026-10-28)
+
+These checks use the review fixes after `86460b8`, with local
+enforcement artifacts and the existing published NOA/CF/OXP dependencies.
+
+- `noa-mini-kube-0131a90e6c48474283a19189a60093af/evidence.json` passes the
+  public Envoy verification: 26 governed ALLOW decisions, content BLOCK,
+  MCP and LLM positive/negative SDK cases, and request-correlated CF outage
+  with restoration. Synchronous application receipts identify the process and
+  count real execution attempts; negative cases do not depend on absent spans.
+- `noa-mini-kube-shadi-9217a1346d9e429f8aea0638851133e5/evidence.json`
+  passes public SHADi A2A ALLOW, protected delegation BLOCK and CF outage with
+  exact proposal/send references and unchanged execution receipts. The real
+  Envoy-to-SHADi transition drained the existing bindings before deployment.
+  Its first preflight exposed incompatible client-apply env merging; existing
+  objects now receive server dry-run merge validation, without claiming fields.
+  `pr347-review-fixes-20261028/preflight-dry-run-smoke.json` verifies env-list
+  replacement, retained PVC defaults and absence of persisted dry-run changes.
+- `pr347-review-fixes-20261028/wasm-hot-reload.json` records a same-name release
+  ConfigMap update and workload artifact rollout without restarting the operator.
+  A preliminary run exposed a stale Wasm image and failed with zero specialist
+  executions. After rebuilding the current Wasm, the full verification above
+  passed. Qualification now also requires accepted Wasm configuration and active
+  runtime signals, because the ECDS dump alone can outlive a loading failure.
+  `pr347-review-fixes-20261028/operator-runtime-rollout.json` records all three
+  proxies ready under the rebuilt operator, with unchanged application templates
+  and bundle, and matching active VM/plugin/configuration/journal metrics.
+- `pr347-review-fixes-20261028/audit-db-probe.json` records PostgreSQL stopped
+  for 70 seconds: audit history failed, while `/v1/settings` remained HTTP 200,
+  the mediation Pod UID and restart count stayed unchanged, and a changed
+  in-memory audit mode survived. PostgreSQL and the original mode were restored.
+- `pr347-review-fixes-20261028/operator-live.log` passes the opt-in operator
+  lifecycle test with a real API, manager/cache, watches and chart ServiceAccount
+  RBAC: API defaulting, empty ConfigMap recovery, mutable release rollout,
+  unrelated event isolation and rejection of an incomplete desired rollout.
+  The secure journal fixture separately exercises real TLS and credential
+  rotation; it does not qualify a deployed secure Pod/journal lifecycle.
+- The Helm-owned PostgreSQL, ClickHouse and RabbitMQ initialization Jobs
+  completed during real startup. `pr347-review-fixes-20261028/init-job-api-smoke.json`
+  separately checks failed-Job retry ownership and UID/resource-version
+  preconditions against the real API, using suspended Jobs and artificial status.
+  That smoke test creates no Pods and does not establish database recovery.
+- Compose Envoy public verification also passes with the new receipts:
+  `noa/noa-clean-086cab7c-aa0d-40ad-b46d-7c51140f31a3` (full application flow,
+  270 native spans), `noa/noa-enforcement-3c08046b-e156-4937-85b0-8c13c36f5a40`
+  (content BLOCK, neutral execution, correlated CF/OXP outages and restoration)
+  and `noa/noa-sdk-events-51d2d687-089d-4ece-a0a0-b01220ae03b7` (five MCP/LLM
+  positive/negative cases) each contain a passing `evidence.json`.
+- Compose SHADi public verification passes with the rebuilt runtime:
+  `noa/noa-clean-1161026f-47e0-4f6d-a5b6-730f1ab493df` (73 native spans and
+  seven linked route pairs), `noa/noa-enforcement-e90279b5-7e2c-4c1e-9990-9aaae4c63dfd`
+  (content BLOCK, neutral execution and CF/OXP/verifier outages with restoration)
+  and `noa/mcp-shadi-b9e30af5e76545fdb58e808dbf7e4a1e` (native MCP ALLOW and
+  two content BLOCKs with destination evidence). A preliminary OXP-outage run
+  stopped at ingress and returned no application session. The corrected verifier
+  requires the exact input trace/span, classified authorization and linked host
+  failure, with every application counter unchanged; it does not invent a session
+  or accept a generic HTTP error. The preliminary failed evidence is retained.
+
+OXP semantic analysis and production guarantees remain outside these checks.
+The historical runs below retain their original scope and source revisions.
+
+The earlier [full NOA requalification](#full-noa-requalification-2026-10-27) uses
 enforcement source `fa8e0f6` plus the Compose gateway UID correction, real CF/OXP
 and native NOA applications. Compose Envoy/SHADi and Minikube Envoy public
 `action=verify` passed on 2026-10-27. Earlier Minikube SHADi A2A/MCP, lifecycle
@@ -414,7 +476,7 @@ make demo name=noa adapter=shadi infra=mini-kube action=verify
 | Envoy CFN outage | The first governed boundary fails closed and no protected specialist executes; CFN is restored in `finally` |
 | SHADi ALLOW | Four sender routes have ALLOW authorizations and successful linked reply observations; independent moderator/specialist counters increase |
 | SHADi BLOCK | Sensitive schedule delegation has a recorded BLOCK and the target counter does not increase |
-| SHADi CFN outage | Ingress fails and all independent execution counters remain unchanged; CFN is restored in `finally` |
+| SHADi CFN outage | Ingress fails with the exact request's classified CF unavailable/timeout authorization and distinct trusted-host send reference; all independent execution counters remain unchanged; CFN is restored in `finally` |
 
 The Envoy driver additionally checks Audit Flows, three current `Qualified`
 bindings and zero observed journal loss/failure/queue metrics. Model refusal alone

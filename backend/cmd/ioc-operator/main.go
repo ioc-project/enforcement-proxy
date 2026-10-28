@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
 	"log/slog"
 	"os"
@@ -24,16 +23,6 @@ import (
 )
 
 func run() error {
-	raw, err := os.ReadFile(os.Getenv("RELEASE_BUNDLE_FILE"))
-	if err != nil {
-		return fmt.Errorf("read release bundle: %w", err)
-	}
-	var release operator.Release
-	decoder := json.NewDecoder(strings.NewReader(string(raw)))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&release); err != nil {
-		return fmt.Errorf("invalid release bundle: %w", err)
-	}
 	development, err := strconv.ParseBool(defaultEnv("ALLOW_INSECURE_DEVELOPMENT", "false"))
 	if err != nil {
 		return err
@@ -47,9 +36,9 @@ func run() error {
 		}
 		scopes[namespace] = cache.Config{}
 	}
-	cfg := operator.Config{Namespace: os.Getenv("OPERATOR_NAMESPACE"), RuntimeConfigMap: os.Getenv("RUNTIME_CONFIG_MAP"), TelemetryProvider: os.Getenv("ISTIO_TELEMETRY_PROVIDER"), Release: release, AllowInsecureDevelopment: development}
-	if err := cfg.Validate(); err != nil {
-		return err
+	cfg := operator.Config{Namespace: os.Getenv("OPERATOR_NAMESPACE"), RuntimeConfigMap: os.Getenv("RUNTIME_CONFIG_MAP"), TelemetryProvider: os.Getenv("ISTIO_TELEMETRY_PROVIDER"), ReleaseBundleConfigMap: os.Getenv("RELEASE_BUNDLE_CONFIG_MAP"), AllowInsecureDevelopment: development}
+	if cfg.Namespace == "" || cfg.RuntimeConfigMap == "" || cfg.TelemetryProvider == "" || cfg.ReleaseBundleConfigMap == "" {
+		return fmt.Errorf("operator namespace, runtime ConfigMap, release bundle ConfigMap and existing Istio telemetry provider required")
 	}
 	scheme := runtime.NewScheme()
 	if err := corev1.AddToScheme(scheme); err != nil {

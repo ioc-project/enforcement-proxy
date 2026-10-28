@@ -1,10 +1,12 @@
 """NOA configuration, assembled manifests and shared environment contracts."""
 import importlib.util
 import json
+import yaml
 import os
 from pathlib import Path
 import subprocess
 import tempfile
+import tarfile
 import unittest
 from unittest.mock import patch
 import sys
@@ -34,7 +36,7 @@ class NoaKubernetesTest(unittest.TestCase):
         self.assertTrue((DEMO / 'helm/Chart.yaml').is_file(), 'NOA Kubernetes chart is missing')
         result = subprocess.run(['helm', 'template', 'noa-demo', str(DEMO / 'helm'), '--namespace', 'ioc-noa-demo', *extra], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
-        return [json.loads(part[part.index('{'):]) for part in result.stdout.split('\n---') if '{' in part]
+        return [o for o in yaml.safe_load_all(result.stdout) if o]
 
     def test_mas_adopts_three_specialists_and_retains_stores(self):
         objects = self.render('--set', 'mas.id=12ad4567-1234-4567-8901-123456789abc')
@@ -43,6 +45,61 @@ class NoaKubernetesTest(unittest.TestCase):
         claims = [o for o in objects if o['kind'] == 'PersistentVolumeClaim']
         self.assertEqual(len(claims), 4)
         self.assertTrue(all(o['metadata']['annotations']['helm.sh/resource-policy'] == 'keep' for o in claims))
+
+    def test_mediation_probes_keep_database_free_settings_available_in_every_audit_mode(self):
+        for mode in ('AUDIT_PERSISTENCE_MODE_NONE', 'AUDIT_PERSISTENCE_MODE_INTERNAL',
+                     'AUDIT_PERSISTENCE_MODE_CFN', 'AUDIT_PERSISTENCE_MODE_INTERNAL_AND_CFN'):
+            objects = self.render('--set-string', 'environment.AUDIT_PERSISTENCE_MODE=' + mode)
+            core = next(o for o in objects if o['kind'] == 'Deployment' and o['metadata']['name'] == 'enforcement-mediation-core')
+            app = core['spec']['template']['spec']['containers'][0]
+            for probe in ('livenessProbe', 'startupProbe', 'readinessProbe'):
+                self.assertEqual(app[probe]['httpGet'], {'path': '/v1/settings', 'port': 8082})
+            self.assertIn({'name': 'AUDIT_PERSISTENCE_MODE', 'value': mode}, app['env'])
+
+    def test_packaged_chart_contains_the_exact_shared_wrapper(self):
+        with tempfile.TemporaryDirectory() as directory:
+            result = subprocess.run(['helm', 'package', str(DEMO / 'helm'), '--destination', directory],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            archive = next(Path(directory).glob('*.tgz'))
+            with tarfile.open(archive) as chart:
+                packaged = chart.extractfile('ioc-noa-demo/files/execution.py').read()
+            self.assertEqual(packaged, (ROOT / 'demos/docker-compose/noa/runtime/noa_demo/execution.py').read_bytes())
+
+    def test_fixed_workloads_are_chart_templates_with_explicit_dependency_gates(self):
+        values = yaml.safe_load((DEMO / 'helm/values.yaml').read_text())
+        self.assertNotIn('platformObjects', values)
+        self.assertNotIn('podSpec', values['workloads']['ioc-scale-cf-demo-ce'])
+        objects = self.render()
+        deployments = {o['metadata']['name']: o for o in objects if o['kind'] == 'Deployment'}
+        for name in ('ioc-scale-cf-mgmt-svc', 'ioc-scale-cfn-svc', 'oxp-api'):
+            init = deployments[name]['spec']['template']['spec']['initContainers'][0]
+            self.assertEqual(init['command'], ['sh', '/scripts/init-postgres.sh', 'wait'])
+        for name, state in (('otel-collector', 'ready'), ('event-exporter', 'schema')):
+            init = deployments[name]['spec']['template']['spec']['initContainers'][0]
+            self.assertEqual(init['command'], ['sh', '/scripts/wait-clickhouse.sh', state])
+
+    def test_native_chart_packages_the_shared_execution_wrapper_and_secret_selectors(self):
+        objects = self.render('--set', 'credentialsSecret=custom')
+        script = next(o for o in objects if o['kind'] == 'ConfigMap' and o['metadata']['name'] == 'demo-runtime')
+        canonical = ROOT / 'demos/docker-compose/noa/runtime/noa_demo/execution.py'
+        self.assertEqual(script['data']['execution.py'], canonical.read_text())
+        for workload in (o for o in objects if o['kind'] in ('Deployment', 'Job')):
+            pod = workload['spec']['template']['spec']
+            for container in pod.get('containers', []) + pod.get('initContainers', []):
+                for entry in container.get('env', []):
+                    secret = entry.get('valueFrom', {}).get('secretKeyRef')
+                    if secret:
+                        self.assertEqual(secret['name'], 'custom')
+
+    def test_mas_and_ce_content_change_rolls_ce_without_restarting_stores(self):
+        def annotations(mas_id):
+            return {o['metadata']['name']: o['spec']['template']['metadata']['annotations']
+                    for o in self.render('--set-string', 'mas.id=' + mas_id) if o['kind'] == 'Deployment'}
+        first, second = annotations('first'), annotations('second')
+        self.assertNotEqual(first['ioc-scale-cf-demo-ce'], second['ioc-scale-cf-demo-ce'])
+        self.assertEqual(first['ioc-scale-db'], second['ioc-scale-db'])
+        self.assertEqual(first['clickhouse-server'], second['clickhouse-server'])
 
     def test_routes_preserve_native_observe_context_without_duplicate_owners(self):
         profiles = self.driver().profiles('mas-id')
@@ -83,10 +140,16 @@ class NoaKubernetesTest(unittest.TestCase):
         verification.assert_case('allow', records, spans, SPECIALISTS)
         with self.assertRaises(AssertionError):
             verification.assert_case('allow', records, spans[:-1], SPECIALISTS)
-        blocked = [dict(records[0], appliedOutcome='APPLIED_OUTCOME_BLOCKED', upstreamInvocation='UPSTREAM_INVOCATION_STATE_NOT_CALLED')]
-        verification.assert_case('block', blocked, [], SPECIALISTS)
+        blocked = [dict(next(r for r in records if r['destinationAgentId'] == 'noa-concierge-agent'), appliedOutcome='APPLIED_OUTCOME_BLOCKED', upstreamInvocation='UPSTREAM_INVOCATION_STATE_NOT_CALLED')]
+        snapshot = {name.removeprefix('noa-'): {'instance_id': 'test', 'count': 1} for name in SPECIALISTS}
+        verification.assert_case('block', blocked, [], SPECIALISTS, before=snapshot, after=snapshot)
+        with self.assertRaisesRegex(AssertionError, 'independent application execution'):
+            verification.assert_case('block', blocked, [], SPECIALISTS)
+        changed = {**snapshot, 'concierge-agent': {'instance_id': 'test', 'count': 2}}
+        with self.assertRaisesRegex(AssertionError, 'real protected application'):
+            verification.assert_case('block', blocked, [], SPECIALISTS, before=snapshot, after=changed)
         with self.assertRaises(AssertionError):
-            verification.assert_case('block', blocked, spans[:1], SPECIALISTS)
+            verification.assert_case('block', blocked, spans[:1], SPECIALISTS, before=snapshot, after=snapshot)
 
     def test_helm_accepts_repository_tag_or_latest_and_exports_resolved_strings(self):
         for options, expected in [
@@ -150,6 +213,8 @@ class NoaSettingsTest(unittest.TestCase):
                 entries = {row['name']: row.get('value') for row in container.get('env', [])}
                 if deployment['metadata']['name'] == 'enforcement-mediation-core':
                     selected = entries.get('AUDIT_PERSISTENCE_MODE')
+                    for probe in ('livenessProbe', 'startupProbe', 'readinessProbe'):
+                        self.assertEqual(container[probe]['httpGet']['path'], '/v1/settings')
                 else:
                     self.assertNotIn('AUDIT_PERSISTENCE_MODE', entries, deployment['metadata']['name'])
         return selected
@@ -200,7 +265,7 @@ class NoaSettingsTest(unittest.TestCase):
             self.assertEqual(settings.images({}, env)['noa'], 'repo/mas:latest')
 
     def test_shared_pins_and_explicit_kubernetes_image_precedence(self):
-        base = json.loads((ROOT / 'demos/mini-kube/noa/helm/values.yaml').read_text())['images']
+        base = yaml.safe_load((ROOT / 'demos/mini-kube/noa/helm/values.yaml').read_text())['images']
         refs = settings.images(base, {'CF_DEMO_CE_TAG': 'latest', 'NOA_K8S_IMAGE_NOA': 'repo/mas@sha256:' + 'a' * 64})
         self.assertTrue(refs['demo-ce'].endswith(':latest'))
         self.assertEqual(refs['noa'], 'repo/mas@sha256:' + 'a' * 64)
@@ -219,7 +284,7 @@ class NoaSettingsTest(unittest.TestCase):
             settings.expand('${REQUIRED:?configure it}', {})
 
     def test_cf_event_exporter_selectors_and_full_image_precedence(self):
-        base = json.loads((ROOT / 'demos/mini-kube/noa/helm/values.yaml').read_text())['images']
+        base = yaml.safe_load((ROOT / 'demos/mini-kube/noa/helm/values.yaml').read_text())['images']
         env = {'OXP_REGISTRY': 'registry.example/oxp', 'NOA_EVENT_EXPORTER_TAG': 'latest'}
         self.assertEqual(settings.images(base, env)['event-exporter'], 'registry.example/oxp/event-exporter:latest')
         env['DEMO_EVENT_EXPORTER_IMAGE'] = 'private.example/exporter@sha256:' + 'a' * 64
@@ -231,7 +296,7 @@ class NoaSettingsTest(unittest.TestCase):
         import subprocess
         result = subprocess.run(['helm', 'template', 'noa-demo', str(ROOT / 'demos/mini-kube/noa/helm'), '--namespace', 'ioc-noa-demo', '--set-string', 'images.demo-ce.tag=custom-tag', '--set-string', 'environment.CE_CONTEXT_WAIT=2s'], text=True, capture_output=True)
         self.assertEqual(result.returncode, 0, result.stderr)
-        objects = [json.loads(part[part.index('{'):]) for part in result.stdout.split('\n---') if '{' in part]
+        objects = [o for o in yaml.safe_load_all(result.stdout) if o]
         ce = next(o for o in objects if o['kind'] == 'Deployment' and o['metadata']['name'] == 'ioc-scale-cf-demo-ce')['spec']['template']['spec']['containers'][0]
         self.assertTrue(ce['image'].endswith(':custom-tag'))
         self.assertIn({'name': 'CE_CONTEXT_WAIT', 'value': '2s'}, ce['env'])
@@ -293,7 +358,7 @@ class MinikubeDemoDispatchTest(unittest.TestCase):
                     for name in specialists | {'noa'}:
                         app = deployments[name]['spec']['template']['spec']['containers'][0]
                         self.assertEqual(app['image'], images['noa'])
-                        self.assertEqual(app['command'], ['/app/bin/main'])
+                        self.assertEqual(app['command'], ['/app/bin/python', '/demo-runtime/noa_demo/execution.py'])
                     for name in specialists:
                         self.assertEqual(deployments[name]['spec']['template']['metadata']['labels']['istio.io/rev'], 'noa')
                 def environment(name):
@@ -301,6 +366,7 @@ class MinikubeDemoDispatchTest(unittest.TestCase):
                     return {e['name']: e.get('value') for e in container['env']}
                 proxy = environment('envoy' if adapter == 'envoy' else 'enforcement-shadi-verifier')
                 ce = environment('ioc-scale-cf-demo-ce')
+                self.assertEqual(environment('ioc-scale-cf-mgmt-svc')['LOG_LEVEL'], 'WARNING')
                 self.assertEqual({k: proxy.get(k) for k in ('LOG_FORMAT', 'LOG_LEVEL', 'NO_COLOR')},
                                  {'LOG_FORMAT': 'json', 'LOG_LEVEL': 'debug', 'NO_COLOR': '1'})
                 self.assertEqual({k: ce.get(k) for k in ('LOG_FORMAT', 'LOG_LEVEL', 'NO_COLOR')},
@@ -368,15 +434,52 @@ class PlatformTest(unittest.TestCase):
                     CALLS=str(root / 'calls'), STATE=str(root / boot),
                     RABBITMQ_HOST='127.0.0.1', RABBITMQ_MANAGEMENT_PORT='15672',
                     RABBITMQ_USER='demo', RABBITMQ_PASSWORD='test-only')
-                result = subprocess.run(['sh', str(DEMO / 'platform/init-oxp-rabbitmq.sh')], env=env,
+                result = subprocess.run(['sh', str(DEMO / 'helm/files/init-oxp-rabbitmq.sh')], env=env,
                                         capture_output=True, text=True, timeout=10)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertTrue((root / (boot + '.binding')).exists(), 'Bridge missing after ' + boot)
             self.assertNotIn('list queues', (root / 'calls').read_text())
             self.assertEqual((root / 'calls').read_text().count('declare exchange'), 4)
 
-    def objects(self):
-        return platform.values(env={})['platformObjects']
+    def objects(self, images=None, env=None, overrides=None):
+        values = platform.values(images, env={} if env is None else env)
+        values.update(overrides or {})
+        result = subprocess.run(['helm', 'template', 'noa-demo', str(DEMO / 'helm'),
+                                 '--namespace', 'ioc-noa-demo', '-f', '-'],
+                                input=json.dumps(values), capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        names = set(platform.WORKERS) | {'rabbitmq', 'ioc-scale-cf-mgmt-plane-ui', 'demo-platform-configs'}
+        return [o for o in yaml.safe_load_all(result.stdout) if o and
+                (o['metadata']['name'] in names or o['kind'] == 'Job')]
+
+    def test_postgres_initializer_is_idempotent_and_wait_mode_never_creates_databases(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name, body in {
+                'pg_isready': '#!/bin/sh\nexit 0\n',
+                'sleep': '#!/bin/sh\nexit 0\n',
+                'psql': '#!/bin/sh\n'
+                        'case "$*" in\n'
+                        ' *SELECT*) for db in cfn_mgmt cfn_audit cognition_store; do case "$*" in *"$db"*) test ! -f "$STATE/$db" || echo 1 ;; esac; done ;;\n'
+                        ' *CREATE*) sql="$*"; db="${sql##*CREATE DATABASE }"; touch "$STATE/$db"; echo "$db" >> "$STATE/created" ;;\n'
+                        'esac\n',
+            }.items():
+                path = root / name
+                path.write_text(body)
+                path.chmod(0o755)
+            env = dict(os.environ, PATH=directory + os.pathsep + os.environ['PATH'],
+                       STATE=directory, PGHOST='ioc-scale-db', PGUSER='demo')
+            for mode in ('create', 'create', 'wait'):
+                result = subprocess.run(['sh', str(DEMO / 'helm/files/init-postgres.sh'), mode],
+                                        env=env, capture_output=True, text=True, timeout=10)
+                self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual((root / 'created').read_text().splitlines(),
+                             ['cfn_mgmt', 'cfn_audit', 'cognition_store'])
+            (root / 'pg_isready').write_text('#!/bin/sh\nexit 1\n')
+            failed = subprocess.run(['sh', str(DEMO / 'helm/files/init-postgres.sh'), 'wait'],
+                                    env=env, capture_output=True, text=True, timeout=10)
+            self.assertNotEqual(failed.returncode, 0)
+            self.assertIn('PostgreSQL readiness timed out', failed.stderr)
 
     def test_image_selectors_match_compose_and_explicit_override(self):
         images = platform.image_sources({'CF_REGISTRY': 'registry.example/cf', 'CF_UI_TAG': 'v2', 'OXP_REGISTRY': 'registry.example/oxp', 'OXP_IMG_TAG': 'v3', 'NOA_K8S_IMAGE_OXP_NORM': 'override/norm@sha256:abc'})
@@ -389,14 +492,17 @@ class PlatformTest(unittest.TestCase):
             root = Path(directory)
             (root / 'configs').mkdir()
             (root / 'configs/mce.yaml').write_text('engine:\n  max_workers: 2\n')
-            values = platform.values(env={'DEMO_CFN_DEPLOYMENT_ROOT': directory, 'MCE_CONFIG_FILE': './configs/mce.yaml'})
-            config = next(o['data'] for o in values['platformObjects'] if o['kind'] == 'ConfigMap')
+            objects = self.objects(env={'DEMO_CFN_DEPLOYMENT_ROOT': directory, 'MCE_CONFIG_FILE': './configs/mce.yaml'})
+            config = next(o['data'] for o in objects if o['kind'] == 'ConfigMap')
             self.assertEqual(config['mce_config.yaml'], 'engine:\n  max_workers: 2\n')
-            mce = next(o for o in values['platformObjects'] if o['kind'] == 'Deployment' and o['metadata']['name'] == 'mce')
+            mce = next(o for o in objects if o['kind'] == 'Deployment' and o['metadata']['name'] == 'mce')
             original = next(o for o in self.objects() if o['kind'] == 'Deployment' and o['metadata']['name'] == 'mce')
             self.assertNotEqual(mce['spec']['template']['metadata']['annotations'], original['spec']['template']['metadata']['annotations'])
-            absolute = platform.values(env={'MCE_CONFIG_FILE': str(root / 'configs/mce.yaml')})
-            self.assertEqual(next(o['data'] for o in absolute['platformObjects'] if o['kind'] == 'ConfigMap')['mce_config.yaml'], config['mce_config.yaml'])
+            broker = next(o for o in objects if o['kind'] == 'Deployment' and o['metadata']['name'] == 'rabbitmq')
+            original_broker = next(o for o in self.objects() if o['kind'] == 'Deployment' and o['metadata']['name'] == 'rabbitmq')
+            self.assertEqual(broker['spec']['template']['metadata']['annotations'], original_broker['spec']['template']['metadata']['annotations'])
+            absolute = self.objects(env={'MCE_CONFIG_FILE': str(root / 'configs/mce.yaml')})
+            self.assertEqual(next(o['data'] for o in absolute if o['kind'] == 'ConfigMap')['mce_config.yaml'], config['mce_config.yaml'])
             with self.assertRaisesRegex(FileNotFoundError, 'MCE_CONFIG_FILE'):
                 platform.values(env={'DEMO_CFN_DEPLOYMENT_ROOT': directory, 'MCE_CONFIG_FILE': './missing.yaml'})
 
@@ -406,7 +512,7 @@ class PlatformTest(unittest.TestCase):
                     'NORMAL_BEHAVIOUR_CONFIG_FILE': '/image-config/normal.yaml',
                     'ANALYSIS_INPUT_QUEUE': 'custom-analysis', 'MCE_INPUT_QUEUE': 'custom-mce',
                     'MCE_OUTPUT_QUEUE': 'custom-output', 'GROUPING_INPUT_QUEUE': 'custom-grouping'}
-        deployments = {o['metadata']['name']: o for o in platform.values(env=settings)['platformObjects'] if o['kind'] == 'Deployment'}
+        deployments = {o['metadata']['name']: o for o in self.objects(env=settings) if o['kind'] == 'Deployment'}
         for name, keys in {'analysis': ('ANOMALY_CONFIG_FILE', 'CONSISTENCY_CONFIG_FILE', 'NORMAL_BEHAVIOUR_CONFIG_FILE', 'ANALYSIS_INPUT_QUEUE'),
                            'mce': ('MCE_INPUT_QUEUE', 'MCE_OUTPUT_QUEUE'), 'grouping': ('GROUPING_INPUT_QUEUE',)}.items():
             container = deployments[name]['spec']['template']['spec']['containers'][0]
@@ -417,7 +523,7 @@ class PlatformTest(unittest.TestCase):
 
     def test_explicit_resource_limited_profile_omits_only_analysis_workers(self):
         default = self.objects()
-        reduced = platform.values(env={'NOA_K8S_ANALYSIS_WORKERS': 'false'})['platformObjects']
+        reduced = self.objects(env={'NOA_K8S_ANALYSIS_WORKERS': 'false'})
         omitted = {(o['kind'], o['metadata']['name']) for o in default} - {(o['kind'], o['metadata']['name']) for o in reduced}
         self.assertEqual(omitted, {('Deployment', name) for name in platform.WORKERS})
         self.assertTrue(any(o['kind'] == 'Job' for o in reduced))
@@ -429,14 +535,14 @@ class PlatformTest(unittest.TestCase):
         self.assertFalse(any(o['spec'].get('suspend') for o in default if o['kind'] == 'Job'))
         cluster = Mock()
         cluster.kubectl.return_value = json.dumps({"status": {"conditions": [{"type": "Complete", "status": "True"}]}})
-        platform.initialize(cluster, env={'NOA_K8S_ANALYSIS_WORKERS': 'false'})
-        self.assertEqual(cluster.kubectl.call_count, 1)
-        self.assertTrue(any(arg.startswith('oxp-clickhouse-init-') for arg in cluster.kubectl.call_args.args))
+        platform.initialize(cluster, self.objects(env={'NOA_K8S_ANALYSIS_WORKERS': 'false'}))
+        self.assertEqual(cluster.kubectl.call_count, 2)
+        self.assertTrue(any(arg.startswith('oxp-clickhouse-init-') for call in cluster.kubectl.call_args_list for arg in call.args))
         with self.assertRaises(ValueError):
             platform.values(env={'NOA_K8S_ANALYSIS_WORKERS': 'maybe'})
 
     def test_management_browser_urls_follow_forwarded_ports(self):
-        objects = platform.values(env={'MGMT_PORT': '19000', 'CF_UI_PORT': '19001'})['platformObjects']
+        objects = self.objects(env={'MGMT_PORT': '19000', 'CF_UI_PORT': '19001'})
         deployment = next(o for o in objects if o['kind'] == 'Deployment' and o['metadata']['name'] == 'ioc-scale-cf-mgmt-plane-ui')
         env = {e['name']: e.get('value') for e in deployment['spec']['template']['spec']['containers'][0]['env']}
         self.assertEqual(env['NEXT_PUBLIC_CFN_UI_API_BASE_URL'], 'http://127.0.0.1:19000')
@@ -446,21 +552,29 @@ class PlatformTest(unittest.TestCase):
         objects = self.objects()
         files = next(o['data'] for o in objects if o['kind'] == 'ConfigMap')
         jobs = [o for o in objects if o['kind'] == 'Job']
-        self.assertEqual(len(jobs), 2)
+        self.assertEqual(len(jobs), 3)
         for job in jobs:
             command = job['spec']['template']['spec']['containers'][0]['command']
             self.assertIn(Path(command[1]).name, files)
             self.assertEqual(job['spec']['backoffLimit'], 2)
             self.assertEqual(job['spec']['activeDeadlineSeconds'], 900)
-            self.assertRegex(job['metadata']['name'], r'oxp-(clickhouse|rabbitmq)-init-[a-f0-9]{10}$')
-        changed = platform.values({'rabbitmq': 'rabbitmq:other'}, env={})['platformObjects']
+            self.assertRegex(job['metadata']['name'], r'(oxp-(clickhouse|rabbitmq)|demo-postgres)-init-[a-f0-9]{10}$')
+        changed = self.objects({'rabbitmq': 'rabbitmq:other'})
         self.assertNotEqual([j['metadata']['name'] for j in jobs], [j['metadata']['name'] for j in changed if j['kind'] == 'Job'])
+
+    def test_initializer_names_are_stable_and_change_with_immutable_pod_inputs(self):
+        def names(objects):
+            return {o['metadata']['name'] for o in objects if o['kind'] == 'Job'}
+        original = names(self.objects())
+        self.assertEqual(original, names(self.objects()))
+        changed = names(self.objects(overrides={'credentialsSecret': 'rotated-ref'}))
+        self.assertTrue(original.isdisjoint(changed))
 
     def test_failed_initializer_is_reported_without_waiting_full_deadline(self):
         cluster = Mock()
         cluster.kubectl.return_value = json.dumps({'status': {'conditions': [{'type': 'Failed', 'status': 'True'}]}})
         with self.assertRaisesRegex(RuntimeError, 'initialization job failed'):
-            platform.initialize(cluster, env={'NOA_K8S_ANALYSIS_WORKERS': 'false'})
+            platform.initialize(cluster, self.objects(env={'NOA_K8S_ANALYSIS_WORKERS': 'false'}))
 
 
 if __name__ == "__main__":

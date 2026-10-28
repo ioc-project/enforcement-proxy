@@ -4,6 +4,7 @@ import base64
 import binascii
 from datetime import datetime, timezone
 import importlib.util
+from pathlib import Path
 import json
 import re
 import sys
@@ -11,7 +12,16 @@ import time
 import uuid
 
 
-def assert_case(action, records, spans, workloads, *, require_gateway=False):
+# Reuse the same application-receipt semantics as Compose without importing
+# its Docker executors or depending on the current Python import path.
+_execution_spec = importlib.util.spec_from_file_location(
+    'noa_execution_evidence', Path(__file__).resolve().parents[3] / 'docker-compose/noa/verification/execution.py')
+_execution = importlib.util.module_from_spec(_execution_spec)
+_execution_spec.loader.exec_module(_execution)
+assert_delta = _execution.assert_delta
+
+
+def assert_case(action, records, spans, workloads, *, require_gateway=False, before=None, after=None):
     assert records, 'No governed decision; the native flow may not have reached enforcement'
     assert {r['destinationAgentId'] for r in records} <= set(workloads) | {'noa-mcp', 'noa-llm'}
     names = {r.removeprefix('noa-').replace('-', '_') + '.agent' for r in workloads}
@@ -25,6 +35,8 @@ def assert_case(action, records, spans, workloads, *, require_gateway=False):
         assert record['appliedOutcome'] == 'APPLIED_OUTCOME_' + outcome, record
         assert record['upstreamInvocation'] == 'UPSTREAM_INVOCATION_STATE_' + ('COMPLETED' if action == 'allow' else 'NOT_CALLED'), record
     if action == 'allow':
+        if before is not None or after is not None:
+            assert_delta(before or {}, after or {}, [r.removeprefix('noa-') for r in workloads], executed=True)
         assert set(workloads) <= {r['destinationAgentId'] for r in records}, 'Not all three specialists were governed'
         if require_gateway:
             assert any(r['destinationAgentId'] == 'noa-llm' for r in records), 'No governed model request'
@@ -35,6 +47,8 @@ def assert_case(action, records, spans, workloads, *, require_gateway=False):
     else:
         protected = [s for s in executions if s.get('SpanName') == 'concierge_agent.agent'] if action == 'block' else executions
         assert not protected, 'A blocked or unavailable CF request reached a protected specialist'
+        roles = ('concierge-agent',) if action == 'block' else tuple(r.removeprefix('noa-') for r in workloads)
+        assert_delta(before or {}, after or {}, roles, executed=False)
 
 
 def assert_native_events(records, events):
@@ -155,6 +169,14 @@ def verify(cluster, root, namespace, workloads, wait_proxies, request):
             'clickhouse-client --user "$CLICKHOUSE_USER" --password "$CLICKHOUSE_PASSWORD" --query "$1"', 'evidence', sql)
         return [json.loads(line) for line in raw.splitlines() if line.strip()]
 
+    def counters():
+        snapshots = {}
+        code = "import json,urllib.request; print(json.dumps(json.load(urllib.request.urlopen('http://127.0.0.1:8000/execution-count',timeout=5))))"
+        for workload in workloads:
+            snapshots[workload.removeprefix('noa-')] = json.loads(cluster.kubectl(
+                '-n', namespace, 'exec', 'deployment/' + workload, '-c', 'app', '--', '/app/bin/python', '-c', code))
+        return snapshots
+
     def session_data(session, audit):
         assert re.fullmatch(r'[A-Za-z0-9_-]{1,128}', session), 'Invalid native session'
         spans = query("SELECT TraceId, SpanId, SpanName, ServiceName, StatusCode FROM default.otel_traces WHERE TraceId IN "
@@ -180,8 +202,9 @@ def verify(cluster, root, namespace, workloads, wait_proxies, request):
                 marker = 'noa-outage-' + uuid.uuid4().hex if action == 'outage' else None
                 if marker:
                     prompt += '\nValidation marker: ' + marker
+                before = counters()
                 status, result = request(ui + '/api/ask', json.dumps({'question': prompt, 'thread_id': 'noa-mini-kube-' + uuid.uuid4().hex, 'debugging': False}).encode(), {'Content-Type': 'application/json'})
-                entry = {'action': action, 'http_status': status, 'session_id': result.get('session_id'), 'communication_chain': result.get('communication_chain', [])}
+                entry = {'action': action, 'http_status': status, 'session_id': result.get('session_id'), 'communication_chain': result.get('communication_chain', []), 'before': before, 'after': counters()}
                 evidence['cases'].append(entry)
                 save()
                 if marker:
@@ -206,14 +229,11 @@ def verify(cluster, root, namespace, workloads, wait_proxies, request):
                 while time.monotonic() < deadline:
                     records, spans = session_data(entry['session_id'], audit)
                     try:
-                        assert_case(action, records, spans, workloads, require_gateway=True)
+                        assert_case(action, records, spans, workloads, require_gateway=True, before=before, after=entry['after'])
                         traces = sorted({r['traceId'] for r in records})
                         events = query("SELECT TraceId, SpanId, LogAttributes['event.name'] AS EventName FROM default.otel_logs WHERE TraceId IN (" +
                                        ','.join("'" + t + "'" for t in traces) + ") FORMAT JSONEachRow")
                         assert_native_events(records, events)
-                        # Wait for completed native exports before certifying non-execution.
-                        if action != 'allow' and not any(s['SpanName'].endswith('.graph') for s in spans):
-                            raise AssertionError('Native graph export has not settled')
                         break
                     except AssertionError as error:
                         last_error = error

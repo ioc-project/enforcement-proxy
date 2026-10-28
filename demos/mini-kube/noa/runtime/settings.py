@@ -1,11 +1,14 @@
-"""Compose-compatible demo environment, image selectors and public runtime settings."""
+"""Shared literal demo environment, image selectors and public runtime settings."""
 import json
 import os
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
+sys.path.insert(0, str(ROOT / 'scripts/lib'))
+from literal_dotenv import load as load_dotenv
 DEMO = ROOT / 'demos/docker-compose/noa'
 DEFAULTS = json.loads((DEMO / 'config/defaults.json').read_text())
 RUNTIME_KEYS = ('CF_ENFORCEMENT_TIMEOUT', 'AUDIT_JOURNAL_QUEUE_CAPACITY',
@@ -53,16 +56,7 @@ def environment(path=None, environ=None):
     files = [cf / '.env', Path(shell.get('DEMO_ENV_FILE', DEMO / '.env'))]
     selected = path or shell.get('NOA_K8S_LLM_ENV') or ROOT / 'demos/mini-kube/noa/config/.env'
     files.append(Path(selected))
-    result = {}
-    for file in files:
-        for line in (file.read_text().splitlines() if file.is_file() else []):
-            line = line.strip()
-            if line.startswith('export '):
-                line = line[7:]
-            if '=' not in line or line.startswith('#'):
-                continue
-            key, value = line.split('=', 1)
-            result[key.strip()] = value.strip().strip('"').strip("'")
+    result = load_dotenv(files)
     result.update(shell)
     result['_enforcement_files'] = [str(file) for file in files]
     result['_enforcement_shell'] = shell

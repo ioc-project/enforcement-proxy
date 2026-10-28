@@ -4,6 +4,7 @@
 {{- if .Values.stack.enabled }}
 {{- $labels := dict "ioc.cisco.com/demo" "noa-minikube" "app.kubernetes.io/instance" .Release.Name "app.kubernetes.io/managed-by" "Helm" }}
 {{- range $name, $workload := .Values.workloads }}
+{{- if $workload.podSpec }}
 {{- $pod := deepCopy $workload.podSpec }}
 {{- $container := index $pod.containers 0 }}
 {{- $_ := set $container "image" (include "noa.image" (dict "image" (required (printf "images.%s is required" $workload.imageKey) (index $.Values.images $workload.imageKey)) "environment" $.Values.environment)) }}
@@ -15,7 +16,7 @@
 {{- $_ := unset $env "valueFrom" }}
 {{- end }}
 {{- if eq $env.name "AI_GATEWAY_BASE_URL" }}
-{{- if $env.valueFrom }}{{ $_ := set $env "value" nil }}{{ else }}{{ $_ := set $env "valueFrom" nil }}{{ end }}
+{{- if $env.valueFrom }}{{ $_ := unset $env "value" }}{{ else }}{{ $_ := unset $env "valueFrom" }}{{ end }}
 {{- end }}
 {{- if $env.valueFrom }}
 {{- $_ := set $env.valueFrom.secretKeyRef "name" $.Values.credentialsSecret }}
@@ -42,12 +43,13 @@
 ---
 {{ dict "apiVersion" "v1" "kind" "Service" "metadata" $metadata "spec" (dict "selector" (dict "app" $name) "ports" $ports) | toPrettyJson }}
 {{- end }}
+{{- end }}
 {{- range $name, $spec := .Values.persistence }}
 ---
 {{ dict "apiVersion" "v1" "kind" "PersistentVolumeClaim" "metadata" (dict "name" $name "namespace" $.Release.Namespace "labels" $labels "annotations" (dict "helm.sh/resource-policy" "keep")) "spec" $spec | toPrettyJson }}
 {{- end }}
 ---
-{{ dict "apiVersion" "v1" "kind" "ConfigMap" "metadata" (dict "name" "demo-configs" "namespace" .Release.Namespace "labels" $labels) "data" .Values.configs | toPrettyJson }}
+{{ dict "apiVersion" "v1" "kind" "ConfigMap" "metadata" (dict "name" "demo-configs" "namespace" .Release.Namespace "labels" $labels) "data" (include "noa.configs" . | fromYaml) | toPrettyJson }}
 ---
 {{- $resolvedImages := dict }}
 {{- range $key, $image := .Values.images }}

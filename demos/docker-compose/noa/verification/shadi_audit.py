@@ -5,6 +5,7 @@ no published activity to correlate. Evidence is the sender authorizations and th
 replies in the audit journal, plus the independent execution counters of the real agents.
 """
 import json
+from execution import assert_delta
 import os
 from urllib.parse import urlencode
 from urllib.request import urlopen
@@ -24,10 +25,7 @@ ROUTES = (
 
 def validate_execution(before, after):
     assert set(before) == set(after) == set(COUNTERS), "Incomplete independent SHADi runtime execution counters"
-    for role in COUNTERS:
-        assert type(before[role]) is int and type(after[role]) is int and before[role] >= 0
-        assert after[role] > before[role], f"Allowed normal request did not execute at {role}"
-    return {role: after[role] - before[role] for role in COUNTERS}
+    return assert_delta(before, after, COUNTERS, executed=True)
 
 
 def audit_records(trace):

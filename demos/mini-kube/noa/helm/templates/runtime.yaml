@@ -1,0 +1,12 @@
+{{- if and .Values.stack.enabled (eq .Values.adapter "envoy") }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: demo-runtime
+  namespace: {{ .Release.Namespace }}
+  labels:
+    ioc.cisco.com/demo: noa-minikube
+    app.kubernetes.io/managed-by: Helm
+data:
+  execution.py: {{ index .Values.configs "execution.py" | default (.Files.Get "files/execution.py") | quote }}
+{{- end }}

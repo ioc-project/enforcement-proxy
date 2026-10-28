@@ -510,7 +510,12 @@ class OperatorChartTest(unittest.TestCase):
         self.assertIn("name: ioc-operator", rendered)
         self.assertIn("name: test-ioc-operator", rendered)
         self.assertNotIn("ioc-enforcement-operator", rendered)
-        self.assertIn("RELEASE_BUNDLE_FILE", rendered)
+        import yaml
+        deployment = next(o for o in yaml.safe_load_all(rendered) if o and o['kind'] == 'Deployment')
+        pod = deployment['spec']['template']['spec']
+        environment = {row['name']: row.get('value') for row in pod['containers'][0]['env']}
+        self.assertEqual(environment['RELEASE_BUNDLE_CONFIG_MAP'], 'qualified-test-release')
+        self.assertFalse(pod.get('volumes'))
         self.assertNotIn("ISTIO_PROXY_IMAGE", rendered)
         self.assertNotIn("GO_PLUGIN_IMAGE", rendered)
         self.assertNotIn("WASM_INSTALLER_IMAGE", rendered)

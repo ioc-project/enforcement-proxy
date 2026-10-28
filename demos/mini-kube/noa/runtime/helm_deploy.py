@@ -1,7 +1,9 @@
 """Helm lifecycle for the isolated demo; credentials remain outside release values."""
 import json
+import yaml
 from copy import deepcopy
 import tempfile
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -30,9 +32,8 @@ def upgrade_flags(command):
 
 
 def documents(raw):
-    # Our demo chart emits JSON documents, which Helm accepts as YAML. Keep the
-    # stdlib-only launcher; do not require PyYAML for rendering or migration.
-    return [json.loads(part[part.index("{"):]) for part in raw.split("\n---") if "{" in part]
+    return [document for document in yaml.safe_load_all(raw) if document]
+
 
 
 def json_stream(raw):
@@ -89,11 +90,64 @@ def claim_demo_resources(cluster, objects):
         cluster.kubectl("-n", namespace, "patch", desired["kind"], name, "--type=merge", "--patch", json.dumps(patch))
 
 
+def validate_resources(cluster, objects):
+    """Validate intended objects without relying on kubectl client-apply ownership."""
+    for desired in objects:
+        meta = desired['metadata']
+        namespace, name = meta['namespace'], meta['name']
+        live = cluster.kubectl('-n', namespace, 'get', desired['kind'], name,
+                               '-o', 'name', '--ignore-not-found', '--request-timeout=10s')
+        if live.strip():
+            # JSON merge replaces declared arrays (notably container env) and
+            # retains unspecified API defaults such as a bound PVC's volumeName.
+            with tempfile.NamedTemporaryFile(mode='w', suffix='.json', prefix='ioc-noa-preflight-') as patch:
+                json.dump(desired, patch)
+                patch.flush()
+                cluster.kubectl('-n', namespace, 'patch', desired['kind'], name, '--type=merge',
+                                '--dry-run=server', '--patch-file', patch.name)
+        else:
+            cluster.kubectl('create', '--dry-run=server', '-f', '-', data=json.dumps(desired))
+
+
+def retry_failed_initializers(cluster, objects):
+    """An explicit deployment may retry its own terminal failed initialization Jobs."""
+    for desired in objects:
+        meta = desired['metadata']
+        name, namespace = meta['name'], meta.get('namespace')
+        if desired['kind'] != 'Job' or not re.fullmatch(r'(demo-postgres|oxp-(clickhouse|rabbitmq))-init-[a-f0-9]{10}', name):
+            continue
+        if namespace != NAMESPACE:
+            raise ValueError('initialization Job crossed namespace boundary')
+        raw = cluster.kubectl('-n', namespace, 'get', 'job', name, '-o', 'json', '--ignore-not-found', '--request-timeout=10s')
+        if not raw.strip():
+            continue
+        live = json.loads(raw)
+        if not any(c.get('type') == 'Failed' and c.get('status') == 'True'
+                   for c in live.get('status', {}).get('conditions', [])):
+            continue
+        metadata = live['metadata']
+        labels, annotations = metadata.get('labels', {}), metadata.get('annotations', {})
+        owned = (metadata.get('name') == name and metadata.get('namespace') == namespace and
+                 annotations.get('meta.helm.sh/release-name') == RELEASE and
+                 annotations.get('meta.helm.sh/release-namespace') == NAMESPACE and
+                 labels.get('ioc.cisco.com/demo') == 'noa-minikube' and
+                 labels.get('app.kubernetes.io/managed-by') == 'Helm')
+        if not owned or not metadata.get('uid') or not metadata.get('resourceVersion'):
+            raise ValueError('refusing to retry a failed initialization Job without this demo release ownership: ' + name)
+        # A replacement or changed Job must not be deleted after this observation.
+        options = {'apiVersion': 'v1', 'kind': 'DeleteOptions', 'propagationPolicy': 'Foreground',
+                   'preconditions': {'uid': metadata['uid'], 'resourceVersion': metadata['resourceVersion']}}
+        cluster.kubectl('delete', '--raw', f'/apis/batch/v1/namespaces/{namespace}/jobs/{name}',
+                        '-f', '-', '--request-timeout=15s', data=json.dumps(options))
+        cluster.kubectl('-n', namespace, 'wait', '--for=delete', 'job/' + name, '--timeout=60s')
+
+
 def install(cluster, command, images=None, mas_id="", stack=True, activate=True):
-    raw, objects = render(command, images, mas_id, stack=stack, activate=activate)
-    # Validation precedes ownership metadata changes. There is no force, delete,
-    # replace, uninstall or take-ownership over unrelated cluster objects.
-    cluster.kubectl("apply", "--dry-run=server", "-f", "-", data=raw)
+    _, objects = render(command, images, mas_id, stack=stack, activate=activate)
+    # Validation precedes retry/ownership changes. Only selected, failed init
+    # Jobs already owned by this release can be removed for an explicit retry.
+    validate_resources(cluster, objects)
+    retry_failed_initializers(cluster, objects)
     claim_demo_resources(cluster, objects)
     from chart_values import values as demo_values
     values = demo_values(images, mas_id, stack=stack, activate=activate)

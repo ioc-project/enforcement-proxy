@@ -25,6 +25,15 @@ qualification. Qualification needs the exact Istio Envoy binary and plugin;
 setting the flag alone is not proof. Workload owners select the bundle instead
 of configuring four artifact environment variables.
 
+The operator watches the selected release ConfigMap and reloads `bundle.json`
+for each reconciliation. Updating that ConfigMap rolls adopted workloads to the
+new validated artifact set without restarting the operator. Missing or invalid
+bundles clear qualification and leave the existing workload template intact.
+Runtime/bundle changes enqueue the selected scope; profile, workload, Pod and
+Secret events enqueue the affected MAS/bindings. Foreign Istio selector changes
+also recheck matching workloads, including a whole namespace for an unscoped
+selector.
+
 The protected `operator.profiles` catalogue maps ConfigMap names to entries named
 `<deployment>.sidecar-spec.yaml`. Routes select `activity_profile: boundary` or
 `external`, configured MAS/source/destination IDs, direction and resolved upstream
@@ -135,9 +144,18 @@ preserves unrelated template settings.
 Inspect binding conditions `ProfileResolved`, `DeploymentPatched`, `ProxyReady`,
 `JournalReachable` and `Qualified`. Proxy readiness requires active
 inbound/outbound preserve-mode Wasm–active-span-bridge–Go–router composition,
-including the bridge's overwrite configuration, and the expected artifact. Journal
+including the bridge's overwrite configuration, and the expected artifact.
+The configured ECDS entry alone cannot establish that its Wasm VM loaded: the
+probe also requires an active VM, the binding's plugin runtime metrics, and the
+traceparent metric created after successful plugin configuration. Missing runtime
+metrics keep proxy readiness false, including a rejected plugin whose requested
+configuration still appears in the dump. Journal
 reachability requires acknowledged delivery of a real final record; idle workloads
-can remain unqualified. `Qualified` is not policy semantics, upstream counts,
+can remain unqualified. Qualification also waits for the Deployment controller
+to observe the current generation, converge updated/ready replica counts to
+`spec.replicas` (default one), and expose the same number of current, ready Pods.
+Partially created scale-ups and scaled-to-zero workloads cannot qualify.
+`Qualified` is not policy semantics, upstream counts,
 mTLS or production CF/CE qualification.
 
 Removing a MAS/profile or toggling the chart option does not de-adopt workloads.
@@ -152,6 +170,30 @@ binding with no hash can release only this operator's finalizer after checking
 that no recorded adoption, owned resource, workload ownership label or ownership
 ledger remains. Empty hash alone is not cleanup authorization; ambiguous/legacy
 partial adoptions remain protected. Foreign finalizers and fields are preserved.
+De-adoption waits for the observed generation and desired replica count too;
+an explicitly scaled-to-zero Deployment must finish its full scale-down before
+the finalizer is released.
+
+## Focused Kubernetes controller qualification
+
+The existing Go tests include an opt-in API/cache/watch/RBAC lifecycle check.
+Run it from `backend` against an explicitly selected existing cluster:
+
+```sh
+KUBECONFIG=/path/to/isolated-kubeconfig \
+TEST_OPERATOR_KUBECONTEXT=<context> \
+go test ./internal/operator -run '^TestOperatorKubernetesLifecycle$' -count=1 -v
+```
+
+It requires Helm, administrator access to create a temporary namespace and its
+RBAC/token, and the already-installed CASA, binding and Istio CRDs. It renders
+the chart's actual ServiceAccount/Role/RoleBinding resources into that namespace,
+runs the controller under its ServiceAccount token, and checks API defaulting,
+profile drift repair, mutable bundle watches, unrelated event routing, partial
+rollout refusal and RBAC boundaries. Cleanup removes the temporary namespace.
+The Deployments stay paused and synthetic Pods remain unscheduled. Its successful
+test Probe isolates replica convergence; this check supplies no deployed
+Envoy/filter, journal, secure transport or CF/CE qualification evidence.
 
 The retired Financial Assistant is not restored. The
 [NOA Minikube demo](../../../demos/mini-kube/noa/README.md) uses the current native

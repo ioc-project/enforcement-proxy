@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"regexp"
 	"strings"
 
@@ -60,6 +61,7 @@ func (r Release) Validate() error {
 
 type Config struct {
 	Namespace, RuntimeConfigMap, TelemetryProvider string
+	ReleaseBundleConfigMap                         string
 	Release                                        Release
 	AllowInsecureDevelopment                       bool
 }
@@ -69,6 +71,22 @@ func (c Config) Validate() error {
 		return fmt.Errorf("operator namespace, runtime ConfigMap and existing Istio telemetry provider required")
 	}
 	return c.Release.Validate()
+}
+
+func parseRelease(raw string) (Release, error) {
+	var release Release
+	decoder := json.NewDecoder(strings.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&release); err != nil {
+		return Release{}, fmt.Errorf("invalid release bundle: %w", err)
+	}
+	if err := decoder.Decode(new(interface{})); err != io.EOF {
+		return Release{}, fmt.Errorf("release bundle must contain one JSON object")
+	}
+	if err := release.Validate(); err != nil {
+		return Release{}, err
+	}
+	return release, nil
 }
 func Object(gvk schema.GroupVersionKind, namespace, name string) *unstructured.Unstructured {
 	o := &unstructured.Unstructured{}

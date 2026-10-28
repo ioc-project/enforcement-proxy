@@ -208,6 +208,9 @@ Compose does not create, configure or simulate CF, MAS identities or Cognition E
 
 Use `make dev adapter=shadi|envoy infra=docker action=... images=local|pull build=true|false`,
 matching the demo launcher. Defaults are `shadi`, `docker`, `up`, `images=local` and `build=true`.
+The host needs Python 3 for the shared literal dotenv reader. Compose and Minikube
+use that reader for quotes, escaped characters and inline comments; environment
+values are never sourced or evaluated as shell commands.
 The Make adapter overrides the old `RUNTIME_FLAVOR` setting; direct script callers can
 still use that literal selector. The internal `agentbridge` Compose profile is preserved;
 its implementation is the SHADi authorization API, not the removed relay.

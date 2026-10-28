@@ -1,0 +1,122 @@
+{{- if .Values.stack.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ioc-scale-cf-demo-ce
+  namespace: {{ .Release.Namespace | quote }}
+  labels: &id001
+    app: ioc-scale-cf-demo-ce
+    ioc.cisco.com/demo: noa-minikube
+    app.kubernetes.io/instance: {{ .Release.Name | quote }}
+    app.kubernetes.io/managed-by: Helm
+spec:
+  replicas: {{ dig "ioc-scale-cf-demo-ce" "replicas" 1 .Values.workloads }}
+  selector:
+    matchLabels:
+      app: ioc-scale-cf-demo-ce
+  strategy:
+    type: RollingUpdate
+  template:
+    metadata:
+      labels: *id001
+      annotations:
+        sidecar.istio.io/inject: 'false'
+        checksum/demo-config: {{ printf "%s:%s" .Values.mas.id (index (include "noa.configs" . | fromYaml) "config.json") | sha256sum | quote }}
+    spec:
+      enableServiceLinks: false
+      containers:
+      - name: app
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: CFN_URL
+          value: {{ include "noa.ceEnv" (dict "root" . "name" "CFN_URL" "default" "http://ioc-scale-cfn-svc:9002") | quote }}
+        - name: OXP_API_URL
+          value: {{ include "noa.ceEnv" (dict "root" . "name" "OXP_API_URL" "default" "http://oxp-api:8000") | quote }}
+        - name: ADVERTISED_GRPC_ADDRESS
+          value: {{ include "noa.ceEnv" (dict "root" . "name" "ADVERTISED_GRPC_ADDRESS" "default" "ioc-scale-cf-demo-ce:18001") | quote }}
+        - name: ADVERTISED_HEALTH_URL
+          value: {{ include "noa.ceEnv" (dict "root" . "name" "ADVERTISED_HEALTH_URL" "default" "http://ioc-scale-cf-demo-ce:18000") | quote }}
+        - name: CE_NAME
+          value: {{ include "noa.ceEnv" (dict "root" . "name" "CE_NAME" "default" "noa-demo-ce") | quote }}
+        - name: CE_CONFIG_FILE
+          value: {{ include "noa.ceEnv" (dict "root" . "name" "CE_CONFIG_FILE" "default" "/etc/demo-ce/config.json") | quote }}
+        - name: LOG_FORMAT
+          value: {{ include "noa.ceEnv" (dict "root" . "name" "DEMO_CE_LOG_FORMAT" "default" "console") | quote }}
+        - name: LOG_LEVEL
+          value: {{ include "noa.ceEnv" (dict "root" . "name" "LOG_LEVEL" "default" "info") | quote }}
+        - name: NO_COLOR
+          value: {{ include "noa.ceEnv" (dict "root" . "name" "NO_COLOR" "default" "") | quote }}
+        - name: CE_MAS_FILE
+          value: {{ include "noa.ceEnv" (dict "root" . "name" "CE_MAS_FILE" "default" "/demo-state/mas-id") | quote }}
+        - name: CE_EVENT_SERVICE
+          value: {{ include "noa.ceEnv" (dict "root" . "name" "CE_EVENT_SERVICE" "default" "noa-trip-planner-mas") | quote }}
+        - name: CE_CONTEXT_WAIT
+          value: {{ include "noa.ceEnv" (dict "root" . "name" "CE_CONTEXT_WAIT" "default" "1s") | quote }}
+        {{- range $name := list "CE_CONTEXT_ATTEMPTS" "CE_CONTEXT_RETRY_WAIT" }}
+        {{- with index (mergeOverwrite (deepCopy $.Values.ceEnvironment) $.Values.environment) $name }}
+        - name: {{ $name }}
+          value: {{ . | quote }}
+        {{- end }}
+        {{- end }}
+        ports:
+        - name: http
+          containerPort: 18000
+        - name: port-18001
+          containerPort: 18001
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: '2'
+            memory: 1Gi
+        readinessProbe:
+          httpGet:
+            path: /readyz
+            port: 18000
+          periodSeconds: 3
+          failureThreshold: 80
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: 18000
+          periodSeconds: 10
+          failureThreshold: 6
+        volumeMounts:
+        - name: config
+          mountPath: /etc/demo-ce
+          readOnly: true
+        - name: state
+          mountPath: /demo-state
+          readOnly: true
+        image: {{ include "noa.image" (dict "image" (index .Values.images "demo-ce") "environment" .Values.environment) | quote }}
+      volumes:
+      - name: config
+        configMap:
+          name: demo-configs
+      - name: state
+        configMap:
+          name: demo-state
+          optional: true
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ioc-scale-cf-demo-ce
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    app: ioc-scale-cf-demo-ce
+    ioc.cisco.com/demo: noa-minikube
+    app.kubernetes.io/instance: {{ .Release.Name | quote }}
+    app.kubernetes.io/managed-by: Helm
+spec:
+  selector:
+    app: ioc-scale-cf-demo-ce
+  ports:
+  - name: http
+    port: 18000
+    targetPort: 18000
+  - name: port-18001
+    port: 18001
+    targetPort: 18001
+{{- end }}

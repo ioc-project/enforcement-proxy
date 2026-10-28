@@ -43,13 +43,14 @@ class McpBoundaryTest(unittest.TestCase):
                         self.assertEqual(target.get("host_rewrite_literal"), "provider.example:9443" if target["cluster"] == "noa-llm" else None)
 
     def test_guard_does_not_change_ui_image_security_requirements(self):
-        import chart_values
-        base = json.loads((ROOT / 'demos/mini-kube/noa/helm/values.yaml').read_text())
-        original = base['workloads']['noa-ui']['podSpec']['containers'][0].get('securityContext')
+        import helm_deploy
+        def command(*args, **kwargs):
+            return subprocess.run([str(x) for x in args], input=kwargs.get('data'), capture_output=True, text=True, check=True).stdout
         for adapter in ('envoy', 'shadi'):
-            values = chart_values.values(mas_id='test-mas', env={'DEMO_ADAPTER': adapter})
-            ui = values['workloads']['noa-ui']['podSpec']['containers'][0]
-            self.assertEqual(ui.get('securityContext'), original)
+            with self.subTest(adapter=adapter), patch.dict('os.environ', {'DEMO_ADAPTER': adapter}):
+                _, objects = helm_deploy.render(command, mas_id='test-mas')
+                ui = next(o for o in objects if o['kind'] == 'Deployment' and o['metadata']['name'] == 'noa-ui')
+                self.assertNotIn('securityContext', ui['spec']['template']['spec']['containers'][0])
 
     def test_helm_merge_cannot_restore_removed_mcp_backend(self):
         import chart_values
@@ -102,7 +103,11 @@ class McpBoundaryTest(unittest.TestCase):
                     for container in values["workloads"][name]["podSpec"]["containers"]:
                         self.assertEqual(container.get("securityContext", {}).get("capabilities", {}).get("drop"), ["ALL"])
                 if adapter == "envoy":
-                    self.assertIn("address: 127.0.0.1, port_value: 8001", values["configs"]["envoy.yaml"])
+                    import yaml
+                    config = yaml.safe_load(values['configs']['envoy.yaml'])
+                    cluster = next(c for c in config['static_resources']['clusters'] if c['name'] == 'noa-mcp')
+                    address = cluster['load_assignment']['endpoints'][0]['lb_endpoints'][0]['endpoint']['address']['socket_address']
+                    self.assertEqual(address, {'address': '127.0.0.1', 'port_value': 8001})
 
     def test_packet_policy_blocks_direct_backend_including_fragments_and_ipv6(self):
         source = ROOT / "backend/bpf/mcp_ingress/mcp_ingress.c"

@@ -34,26 +34,21 @@ type Reconciler struct {
 }
 
 func (r *Reconciler) SetupWithManager(manager ctrl.Manager) error {
-	enqueue := handler.EnqueueRequestsFromMapFunc(func(ctx context.Context, _ client.Object) []ctrl.Request {
-		list := &unstructured.UnstructuredList{}
-		list.SetGroupVersionKind(MASGVK.GroupVersion().WithKind("MultiAgentSystemList"))
-		if r.List(ctx, list) != nil {
-			return nil
+	for _, index := range []struct {
+		object  client.Object
+		name    string
+		extract client.IndexerFunc
+	}{
+		{Object(MASGVK, "", ""), masWorkloadIndex, masWorkloads},
+		{Object(MASGVK, "", ""), masProfileIndex, masProfile},
+		{Object(BindingGVK, "", ""), bindingWorkloadIndex, bindingWorkload},
+	} {
+		if err := manager.GetFieldIndexer().IndexField(context.Background(), index.object, index.name, index.extract); err != nil {
+			return err
 		}
-		requests := []ctrl.Request{}
-		for _, mas := range list.Items {
-			requests = append(requests, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(&mas)})
-		}
-		bindings := &unstructured.UnstructuredList{}
-		bindings.SetGroupVersionKind(BindingGVK.GroupVersion().WithKind("MediationBindingList"))
-		if r.List(ctx, bindings) == nil {
-			for _, b := range bindings.Items {
-				name, _, _ := unstructured.NestedString(b.Object, "spec", "masName")
-				requests = append(requests, ctrl.Request{NamespacedName: types.NamespacedName{Namespace: b.GetNamespace(), Name: name}})
-			}
-		}
-		return requests
-	})
+	}
+
+	enqueue := handler.EnqueueRequestsFromMapFunc(r.requestsForObject)
 	builder := ctrl.NewControllerManagedBy(manager).For(Object(MASGVK, "", ""))
 	for _, object := range []client.Object{&appsv1.Deployment{}, &corev1.ConfigMap{}, &corev1.Secret{}, &corev1.Pod{}, Object(BindingGVK, "", "")} {
 		builder = builder.Watches(object, enqueue)
@@ -65,6 +60,17 @@ func (r *Reconciler) SetupWithManager(manager ctrl.Manager) error {
 }
 
 func (r *Reconciler) Reconcile(ctx context.Context, request ctrl.Request) (ctrl.Result, error) {
+	// Keep the selected release local to this request: the cache can deliver a
+	// new bundle while another workload is being reconciled.
+	if r.Config.ReleaseBundleConfigMap != "" {
+		local := *r
+		local.Config.Release = Release{}
+		bundle := &corev1.ConfigMap{}
+		if err := r.Get(ctx, types.NamespacedName{Namespace: r.Config.Namespace, Name: r.Config.ReleaseBundleConfigMap}, bundle); err == nil {
+			local.Config.Release, _ = parseRelease(bundle.Data["bundle.json"])
+		}
+		r = &local
+	}
 	mas := Object(MASGVK, request.Namespace, request.Name)
 	err := r.Get(ctx, request.NamespacedName, mas)
 	if err != nil && !apierrors.IsNotFound(err) {
@@ -353,6 +359,9 @@ func (r *Reconciler) upsert(ctx context.Context, desired client.Object, binding 
 	before := existing.DeepCopyObject().(client.Object)
 	switch target := existing.(type) {
 	case *corev1.ConfigMap:
+		if target.Data == nil {
+			target.Data = map[string]string{}
+		}
 		target.Data["sidecar-spec.yaml"] = desired.(*corev1.ConfigMap).Data["sidecar-spec.yaml"]
 	case *unstructured.Unstructured:
 		target.Object["spec"] = desired.(*unstructured.Unstructured).Object["spec"]
@@ -364,14 +373,18 @@ func (r *Reconciler) upsert(ctx context.Context, desired client.Object, binding 
 }
 
 func (r *Reconciler) qualify(ctx context.Context, dep *appsv1.Deployment, binding, cfgHash string) (bool, bool, error) {
-	if dep.Status.ObservedGeneration < dep.Generation || dep.Status.UpdatedReplicas == 0 || dep.Status.UpdatedReplicas != dep.Status.Replicas || dep.Status.ReadyReplicas != dep.Status.Replicas {
+	desired := int32(1)
+	if dep.Spec.Replicas != nil {
+		desired = *dep.Spec.Replicas
+	}
+	if desired <= 0 || dep.Status.ObservedGeneration < dep.Generation || dep.Status.Replicas != desired || dep.Status.UpdatedReplicas != desired || dep.Status.ReadyReplicas != desired || (dep.Status.TerminatingReplicas != nil && *dep.Status.TerminatingReplicas != 0) {
 		return false, false, nil
 	}
 	pods := &corev1.PodList{}
 	if err := r.List(ctx, pods, client.InNamespace(dep.Namespace), client.MatchingLabels{ownerLabel: binding}); err != nil {
 		return false, false, err
 	}
-	if len(pods.Items) == 0 || r.Probe == nil {
+	if len(pods.Items) != int(desired) || r.Probe == nil {
 		return false, false, nil
 	}
 	for _, pod := range pods.Items {
@@ -443,7 +456,12 @@ func (r *Reconciler) deAdopt(ctx context.Context, b *unstructured.Unstructured) 
 		}
 	}
 	if err == nil {
-		converged := dep.Status.UpdatedReplicas != 0 && dep.Status.ReadyReplicas == dep.Status.Replicas && dep.Status.UpdatedReplicas == dep.Status.Replicas
+		desired := int32(1)
+		if dep.Spec.Replicas != nil {
+			desired = *dep.Spec.Replicas
+		}
+		converged := desired > 0 && dep.Status.Replicas == desired && dep.Status.ReadyReplicas == desired && dep.Status.UpdatedReplicas == desired &&
+			(dep.Status.TerminatingReplicas == nil || *dep.Status.TerminatingReplicas == 0)
 		if dep.Spec.Replicas != nil && *dep.Spec.Replicas == 0 {
 			// Maintenance can deliberately stop a workload before de-adoption.
 			// No updated/ready replica can appear until it is started again; wait

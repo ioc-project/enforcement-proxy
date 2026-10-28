@@ -8,6 +8,7 @@ import argparse
 import contextlib
 import hashlib
 import json
+import yaml
 import os
 import secrets
 import shutil
@@ -41,7 +42,7 @@ def image_reference(value):
     return value["repository"] + ":" + (value.get("tag") or "latest")
 
 
-IMAGE_SOURCES = settings.images(json.loads((DEMO_ROOT / "helm/values.yaml").read_text())["images"], ENV)
+IMAGE_SOURCES = settings.images(yaml.safe_load((DEMO_ROOT / "helm/values.yaml").read_text())["images"], ENV)
 IMAGE_SOURCES.update(cf_platform.image_sources(ENV))
 if ADAPTER == "envoy":
     IMAGE_SOURCES["envoy"] = ENV.get("NOA_K8S_IMAGE_ENVOY") or "envoyproxy/envoy:contrib-v1.38.0"
@@ -381,31 +382,11 @@ def configure(cluster, directory, images=None):
                 images[name] = "localhost:5000/" + name + "@" + digest
     for name in ("ioc-scale-db", "postgres", "clickhouse-server", "neo4j", "redis"):
         cluster.wait(name)
-    for database in ("cfn_mgmt", "cfn_audit", "cognition_store"):
-        sql = "SELECT 1 FROM pg_database WHERE datname = '" + database + "'"
-        cluster.kubectl("-n", NAMESPACE, "exec", "deployment/ioc-scale-db", "--", "sh", "-ec",
-            'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "$1" | grep -q 1 || psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "$2"',
-            "ensure-db", sql, "CREATE DATABASE " + database)
-    # Initialize dependent migrations against the ready persistent stores,
-    # not a retiring temporary database connection during a first install.
-    for name in ("ioc-scale-cf-mgmt-svc", "enforcement-mediation-core", "ioc-scale-cfn-svc", "oxp-api", "event-exporter", *(("ioc-scale-cf-demo-ce",) if ENV.get("DEMO_BOOTSTRAP", "yes") == "yes" else ())):
-        cluster.kubectl("-n", NAMESPACE, "rollout", "restart", "deployment/" + name)
+    # Helm-owned Jobs create databases and repair the existing OTLP schema.
+    # Init containers gate dependent processes on those explicit prerequisites.
+    cf_platform.initialize(cluster, infrastructure(images))
+    for name in ("ioc-scale-cf-mgmt-svc", "enforcement-mediation-core", "ioc-scale-cfn-svc", "oxp-api", "event-exporter", "otel-collector", *(("ioc-scale-cf-demo-ce",) if ENV.get("DEMO_BOOTSTRAP", "yes") == "yes" else ())):
         cluster.wait(name)
-    # The ClickHouse exporter creates the OTLP schema at startup. Wait until
-    # the store is ready first, then restart only this demo Collector if its
-    # previous connection was established during an infrastructure replacement.
-    cluster.kubectl("-n", NAMESPACE, "rollout", "restart", "deployment/otel-collector")
-    cluster.wait("otel-collector")
-    for _ in range(100):
-        exists = cluster.kubectl("-n", NAMESPACE, "exec", "deployment/clickhouse-server", "--", "sh", "-c", 'clickhouse-client --user "$CLICKHOUSE_USER" --password "$CLICKHOUSE_PASSWORD" --query "EXISTS TABLE default.otel_traces"')
-        if exists.strip() == "1":
-            break
-        time.sleep(0.2)
-    else:
-        raise RuntimeError("Collector did not create the OTLP ClickHouse table")
-    sql = "ALTER TABLE default.otel_traces ADD COLUMN IF NOT EXISTS session_id String MATERIALIZED multiIf(position(SpanAttributes['session.id'], '_') > 0, substring(SpanAttributes['session.id'], position(SpanAttributes['session.id'], '_') + 1), SpanAttributes['session.id']);\n"
-    sql += "\n".join("ALTER TABLE default.otel_traces ADD COLUMN IF NOT EXISTS " + name + " String MATERIALIZED SpanAttributes['" + name + "'];" for name in ("application_id", "agent_id"))
-    cluster.kubectl("-n", NAMESPACE, "exec", "deployment/clickhouse-server", "--", "sh", "-c", 'clickhouse-client --user "$CLICKHOUSE_USER" --password "$CLICKHOUSE_PASSWORD" --multiquery --query "$1"', "schema", sql)
     # Persist only public run metadata; credential material stays in Kubernetes.
     if ADAPTER == "envoy":
         actual_plugin = command("minikube", "ssh", "-p", cluster.context, "--", "docker", "run", "--rm", "--network", "none", "--entrypoint", "sha256sum", images["plugin"], "/ioc_sidecar_core.so").split()[0]
@@ -414,7 +395,6 @@ def configure(cluster, directory, images=None):
         bundle = {"id": "noa-local-" + hashlib.sha256((directory / "ioc_sidecar_core.so").read_bytes()).hexdigest()[:12],
             "istioVersion": "1.30.2", "envoyVersion": "1.38.3-dev", "proxyImage": PROXY, "goImage": images["plugin"], "wasmImage": images["wasm"], "wasmSHA256": checksum, "abiQualified": True}
         cluster.apply([obj("ConfigMap", "demo-release", namespace=OPERATOR_NAMESPACE, data={"bundle.json": json.dumps(bundle)})])
-    cf_platform.initialize(cluster, images, ENV)
     if ENV.get("DEMO_BOOTSTRAP", "yes") == "no":
         import onboarding
         onboarding.bind(cluster, NAMESPACE)
@@ -465,7 +445,6 @@ def activate(cluster, images, mas_id):
             for name in names:
                 if name.startswith("noa") or name == "enforcement-shadi-verifier":
                     cluster.kubectl("-n", NAMESPACE, "rollout", "restart", "deployment/" + name)
-        cluster.kubectl("-n", NAMESPACE, "rollout", "restart", "deployment/ioc-scale-cf-demo-ce")
         cluster.wait("ioc-scale-cf-demo-ce")
         for name in ("enforcement-shadi-verifier", "noa-mcp-host", "noa-planner-host", *(name + "-host" for name in WORKLOADS), "noa-moderator", "noa", "noa-ui", *WORKLOADS):
             cluster.wait(name)

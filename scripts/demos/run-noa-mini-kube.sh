@@ -40,6 +40,10 @@ case "${ACTION}" in
 esac
 
 command -v "${PYTHON_BIN}" >/dev/null 2>&1 || { echo 'Python is required' >&2; exit 1; }
+"${PYTHON_BIN}" -c 'import yaml' >/dev/null 2>&1 || {
+  echo "PyYAML is required: ${PYTHON_BIN} -m pip install -r ${ROOT_DIR}/demos/docker-compose/noa/envoy-setup/requirements.txt" >&2
+  exit 1
+}
 # Resolve relative overrides from the caller before changing to the repository.
 [[ "${LINUX_DIR}" == /* ]] || LINUX_DIR="${PWD}/${LINUX_DIR}"
 [[ "${LLM_ENV}" == /* ]] || LLM_ENV="${PWD}/${LLM_ENV}"

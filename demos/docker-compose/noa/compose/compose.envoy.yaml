@@ -15,7 +15,10 @@ x-noa-common: &noa_common
   image: ${DEMO_MAS_IMAGE:?set by demo.sh}
   platform: linux/amd64
   command:
-    - /app/bin/main
+    - /app/bin/python
+    - /demo-runtime/noa_demo/execution.py
+  volumes:
+    - ${DEMO_ROOT}/runtime:/demo-runtime:ro
   cap_drop:
     - ALL
   security_opt:
@@ -210,6 +213,7 @@ services:
       AGENT_ROLE: moderator
       AI_GATEWAY_BASE_URL: https://envoy:8444/llm/moderator/v1
     volumes:
+      - ${DEMO_ROOT}/runtime:/demo-runtime:ro
       - ${DEMO_ROOT}/.local/envoy-credentials/noa-moderator:/credentials:ro
     networks:
       - noa-ui
@@ -237,6 +241,7 @@ services:
       MCP_SERVER_URL: https://envoy:8444/mcp-call/schedule_agent
       MCP_CONTROL_URL: https://envoy:8444/mcp-control/schedule_agent
     volumes:
+      - ${DEMO_ROOT}/runtime:/demo-runtime:ro
       - ${DEMO_ROOT}/.local/envoy-credentials/noa-schedule-agent:/credentials:ro
     networks:
       - noa-schedule
@@ -252,6 +257,7 @@ services:
       MCP_SERVER_URL: https://envoy:8444/mcp-call/itinerary_agent
       MCP_CONTROL_URL: https://envoy:8444/mcp-control/itinerary_agent
     volumes:
+      - ${DEMO_ROOT}/runtime:/demo-runtime:ro
       - ${DEMO_ROOT}/.local/envoy-credentials/noa-itinerary-agent:/credentials:ro
     networks:
       - noa-itinerary
@@ -267,6 +273,7 @@ services:
       MCP_SERVER_URL: https://envoy:8444/mcp-call/concierge_agent
       MCP_CONTROL_URL: https://envoy:8444/mcp-control/concierge_agent
     volumes:
+      - ${DEMO_ROOT}/runtime:/demo-runtime:ro
       - ${DEMO_ROOT}/.local/envoy-credentials/noa-concierge-agent:/credentials:ro
     networks:
       - noa-concierge

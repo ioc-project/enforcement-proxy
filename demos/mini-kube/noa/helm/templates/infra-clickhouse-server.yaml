@@ -1,0 +1,126 @@
+{{- if .Values.stack.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: clickhouse-server
+  namespace: {{ .Release.Namespace | quote }}
+  labels: &id001
+    app: clickhouse-server
+    ioc.cisco.com/demo: noa-minikube
+    app.kubernetes.io/instance: {{ .Release.Name | quote }}
+    app.kubernetes.io/managed-by: Helm
+spec:
+  replicas: {{ dig "clickhouse-server" "replicas" 1 .Values.workloads }}
+  selector:
+    matchLabels:
+      app: clickhouse-server
+  strategy:
+    type: Recreate
+    rollingUpdate: null
+  template:
+    metadata:
+      labels: *id001
+      annotations:
+        sidecar.istio.io/inject: 'false'
+        checksum/demo-config: {{ index (include "noa.platformConfigs" . | fromYaml) "clickhouse-rabbitmq-config.xml" | sha256sum | quote }}
+    spec:
+      enableServiceLinks: false
+      containers:
+      - name: app
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: CLICKHOUSE_USER
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.credentialsSecret | quote }}
+              key: ch-user
+        - name: CLICKHOUSE_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.credentialsSecret | quote }}
+              key: ch-password
+        - name: RABBITMQ_HOST
+          value: rabbitmq
+        - name: RABBITMQ_PORT
+          value: '5672'
+        - name: RABBITMQ_USER
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.credentialsSecret | quote }}
+              key: rabbitmq-user
+        - name: RABBITMQ_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.credentialsSecret | quote }}
+              key: rabbitmq-password
+        ports:
+        - name: http
+          containerPort: 8123
+        - name: port-9000
+          containerPort: 9000
+        resources:
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            cpu: '1'
+            memory: 1Gi
+        readinessProbe:
+          httpGet:
+            path: /ping
+            port: 8123
+          periodSeconds: 3
+          failureThreshold: 40
+          timeoutSeconds: 3
+        livenessProbe:
+          httpGet:
+            path: /ping
+            port: 8123
+          periodSeconds: 10
+          initialDelaySeconds: 90
+          failureThreshold: 6
+          timeoutSeconds: 3
+        volumeMounts:
+        - name: data
+          mountPath: /var/lib/clickhouse
+        - name: platform-configs
+          mountPath: /etc/clickhouse-server/config.d/rabbitmq.xml
+          subPath: clickhouse-rabbitmq-config.xml
+          readOnly: true
+        startupProbe:
+          httpGet:
+            path: /ping
+            port: 8123
+          timeoutSeconds: 3
+          periodSeconds: 5
+          failureThreshold: 60
+        image: {{ include "noa.image" (dict "image" (index .Values.images "clickhouse") "environment" .Values.environment) | quote }}
+      volumes:
+      - name: data
+        persistentVolumeClaim:
+          claimName: clickhouse-server-data
+      - name: platform-configs
+        configMap:
+          name: demo-platform-configs
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: clickhouse-server
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    app: clickhouse-server
+    ioc.cisco.com/demo: noa-minikube
+    app.kubernetes.io/instance: {{ .Release.Name | quote }}
+    app.kubernetes.io/managed-by: Helm
+spec:
+  selector:
+    app: clickhouse-server
+  ports:
+  - name: http
+    port: 8123
+    targetPort: 8123
+  - name: port-9000
+    port: 9000
+    targetPort: 9000
+{{- end }}

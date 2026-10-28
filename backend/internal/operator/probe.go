@@ -47,11 +47,12 @@ func (p PodProbe) Check(ctx context.Context, pod corev1.Pod, release Release) (b
 	if !validFilterChains(dump, binding) {
 		return false, false, fmt.Errorf("required active filter chain is missing or out of order")
 	}
-	stats, err := p.admin(ctx, pod, "stats?format=json&filter=ioc.audit_journal_reachable")
+	stats, err := p.admin(ctx, pod, "stats?format=json&filter=ioc.audit_journal_reachable|wasm")
 	if err != nil {
-		return true, false, err
+		return false, false, err
 	}
-	return true, journalReachable(stats), nil
+	proxy, journal := runtimeReadiness(stats, binding)
+	return proxy, journal, nil
 }
 
 type boundedBuffer struct {
@@ -210,7 +211,12 @@ func wasmFileLoaded(filter map[string]interface{}) bool {
 	}
 	return false
 }
-func journalReachable(raw []byte) bool {
+
+// ECDS can retain the requested extension config after on_configure rejects it,
+// without exposing error_state or version_info. Runtime evidence must accompany
+// the structural dump: a live VM, this binding's plugin instance, and the
+// traceparent metric defined only after its configuration is accepted.
+func runtimeReadiness(raw []byte, binding string) (bool, bool) {
 	var result struct {
 		Stats []struct {
 			Name  string  `json:"name"`
@@ -218,18 +224,31 @@ func journalReachable(raw []byte) bool {
 		} `json:"stats"`
 	}
 	if json.Unmarshal(raw, &result) != nil {
-		return false
+		return false, false
 	}
-	found := false
+	active, plugin, configured := false, false, false
+	journalFound, journal := false, true
 	for _, stat := range result.Stats {
+		if strings.HasPrefix(stat.Name, "wasm.envoy.wasm.runtime.") && strings.HasSuffix(stat.Name, ".active") && stat.Value > 0 {
+			active = true
+		}
+		if strings.HasPrefix(stat.Name, "wasm.") && strings.HasSuffix(stat.Name, ".vm_reload") && stat.Value >= 0 {
+			name := strings.TrimSuffix(strings.TrimPrefix(stat.Name, "wasm."), ".vm_reload")
+			if traceparentFilterName(name, binding) {
+				plugin = true
+			}
+		}
+		if (stat.Name == "wasmcustom.ioc_traceparent.injected" || stat.Name == "ioc_traceparent.injected") && stat.Value >= 0 {
+			configured = true
+		}
 		if strings.HasSuffix(stat.Name, "ioc.audit_journal_reachable") {
-			found = true
+			journalFound = true
 			if stat.Value != 1 {
-				return false
+				journal = false
 			}
 		}
 	}
-	return found
+	return active && plugin && configured, journalFound && journal
 }
 
 func wasmPreservesContext(filter map[string]interface{}) bool {

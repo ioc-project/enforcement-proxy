@@ -45,6 +45,156 @@ class AdoptionTest(unittest.TestCase):
         self.assertTrue(adoption.needs_rebind(c, 'other-mas'))
 
 
+class HelmPreflightTest(unittest.TestCase):
+    def test_install_validates_new_env_list_without_client_apply_or_field_ownership(self):
+        desired = {'apiVersion': 'apps/v1', 'kind': 'Deployment',
+                   'metadata': {'name': 'noa-schedule-agent', 'namespace': helm.NAMESPACE},
+                   'spec': {'template': {'spec': {'containers': [{'name': 'app', 'env': [
+                       {'name': 'AI_GATEWAY_BASE_URL', 'valueFrom': {'secretKeyRef': {'name': 'demo-credentials', 'key': 'llm-base'}}}]}]}}}}
+        live = {'metadata': {'annotations': {}}}
+        calls = []
+        def kubectl(*args, data=None):
+            if '--patch-file' in args:
+                data = Path(args[args.index('--patch-file') + 1]).read_text()
+            calls.append((args, data))
+            if args[0] == 'apply':
+                raise RuntimeError('client apply without last-applied state retained value alongside valueFrom')
+            if 'get' in args:
+                return json.dumps(live)
+            return ''
+        cluster = Mock(context='ioc-istio-qualification', kubectl=Mock(side_effect=kubectl))
+        command = Mock(return_value='v4.0.0')
+        with patch.object(helm, 'render', return_value=('rendered', [desired])), \
+             patch.object(helm, 'claim_demo_resources'), patch.object(helm, 'retry_failed_initializers'), \
+             patch.object(chart_values, 'values', return_value={'workloads': {}}):
+            helm.install(cluster, command)
+        validations = [(args, data) for args, data in calls if '--dry-run=server' in args]
+        self.assertEqual(len(validations), 1)
+        args, data = validations[0]
+        self.assertIn('patch', args)
+        self.assertIn('--type=merge', args)
+        self.assertEqual(json.loads(data), desired)
+        self.assertFalse(any('--server-side' in arg or '--force' in arg or '--field-manager' in arg
+                             for args, data in calls for arg in args))
+
+    def test_absent_resources_are_validated_by_create_without_apply_annotations(self):
+        desired = {'apiVersion': 'v1', 'kind': 'ConfigMap',
+                   'metadata': {'name': 'new-config', 'namespace': helm.NAMESPACE}, 'data': {'config': 'public'}}
+        cluster = Mock(kubectl=Mock(return_value=''))
+        helm.validate_resources(cluster, [desired])
+        args, kwargs = cluster.kubectl.call_args
+        self.assertIn('create', args)
+        self.assertIn('--dry-run=server', args)
+        self.assertEqual(json.loads(kwargs['data']), desired)
+
+
+class InitializationRetryTest(unittest.TestCase):
+    def job(self, condition='Failed', **metadata):
+        return {'apiVersion': 'batch/v1', 'kind': 'Job',
+                'metadata': {'name': 'demo-postgres-init-0123456789', 'namespace': helm.NAMESPACE,
+                             'uid': 'original-uid', 'resourceVersion': '12',
+                             'labels': {'ioc.cisco.com/demo': 'noa-minikube', 'app.kubernetes.io/managed-by': 'Helm'},
+                             'annotations': {'meta.helm.sh/release-name': helm.RELEASE,
+                                             'meta.helm.sh/release-namespace': helm.NAMESPACE}, **metadata},
+                'spec': {'activeDeadlineSeconds': 900},
+                'status': {'conditions': [{'type': condition, 'status': 'True'}]}}
+
+    def test_explicit_install_retries_failed_job_and_then_reuses_success(self):
+        desired = self.job()
+        state = {'job': desired}
+        events = []
+
+        class Cluster:
+            context = 'ioc-istio-qualification'
+
+            def kubectl(self, *args, data=None):
+                events.append(('kubectl', args))
+                if 'get' in args:
+                    return json.dumps(state['job']) if state['job'] else ''
+                if '--raw' in args:
+                    options = json.loads(data)
+                    self_case.assertEqual(options['preconditions'], {'uid': 'original-uid', 'resourceVersion': '12'})
+                    self_case.assertEqual(options['propagationPolicy'], 'Foreground')
+                    self_case.assertEqual(args[args.index('--raw') + 1],
+                                          '/apis/batch/v1/namespaces/' + helm.NAMESPACE + '/jobs/' + desired['metadata']['name'])
+                    state['job'] = None
+                return ''
+
+            def wait(self, *args):
+                pass
+
+        self_case = self
+        cluster = Cluster()
+
+        def command(*args, **kwargs):
+            events.append(('command', args))
+            if args[:2] == ('helm', 'version'):
+                return 'v4.0.0'
+            if args[:3] == ('helm', 'upgrade', '--install') and state['job'] is None:
+                state['job'] = self.job('Complete', uid='replacement-uid', resourceVersion='20')
+            return ''
+
+        with patch.object(helm, 'render', return_value=('rendered', [desired])), \
+             patch.object(chart_values, 'values', return_value={'workloads': {}}):
+            helm.install(cluster, command)
+            driver.cf_platform.initialize(cluster, [desired])
+            helm.install(cluster, command)
+            driver.cf_platform.initialize(cluster, [desired])
+        deletions = [i for i, event in enumerate(events) if '--raw' in event[1]]
+        self.assertEqual(len(deletions), 1)
+        upgrade = next(i for i, event in enumerate(events) if event[1][:3] == ('helm', 'upgrade', '--install'))
+        self.assertLess(deletions[0], upgrade)
+        self.assertEqual(state['job']['metadata']['uid'], 'replacement-uid')
+
+    def test_retry_rejects_failed_jobs_without_exact_existing_ownership(self):
+        desired = self.job()
+        cases = {
+            'release': {'annotations': {'meta.helm.sh/release-name': 'other', 'meta.helm.sh/release-namespace': helm.NAMESPACE}},
+            'release namespace': {'annotations': {'meta.helm.sh/release-name': helm.RELEASE, 'meta.helm.sh/release-namespace': 'other'}},
+            'unowned': {'annotations': {}},
+            'demo label': {'labels': {'ioc.cisco.com/demo': 'other', 'app.kubernetes.io/managed-by': 'Helm'}},
+            'manager': {'labels': {'ioc.cisco.com/demo': 'noa-minikube', 'app.kubernetes.io/managed-by': 'other'}},
+            'namespace': {'namespace': 'other'},
+            'replacement name': {'name': 'another-job'},
+            'missing UID': {'uid': ''},
+            'missing version': {'resourceVersion': ''},
+        }
+        for reason, metadata in cases.items():
+            with self.subTest(reason=reason):
+                cluster = Mock(kubectl=Mock(return_value=json.dumps(self.job(**metadata))))
+                with self.assertRaisesRegex(ValueError, 'without this demo release ownership'):
+                    helm.retry_failed_initializers(cluster, [desired])
+                self.assertFalse(any('delete' in call.args for call in cluster.kubectl.call_args_list))
+
+    def test_retry_preserves_absent_running_successful_and_unselected_jobs(self):
+        desired = self.job()
+        for live in ('', json.dumps(self.job('Complete')), json.dumps(self.job('Suspended'))):
+            with self.subTest(live=live):
+                cluster = Mock(kubectl=Mock(return_value=live))
+                helm.retry_failed_initializers(cluster, [desired])
+                self.assertFalse(any('delete' in call.args for call in cluster.kubectl.call_args_list))
+        cluster = Mock()
+        helm.retry_failed_initializers(cluster, [self.job(name='unrelated-job')])
+        cluster.kubectl.assert_not_called()
+        with self.assertRaisesRegex(ValueError, 'namespace boundary'):
+            helm.retry_failed_initializers(cluster, [self.job(namespace='other')])
+        cluster.kubectl.assert_not_called()
+
+    def test_delete_precondition_conflict_stops_before_upgrade(self):
+        desired = self.job()
+        def kubectl(*args, **kwargs):
+            if '--raw' in args:
+                raise RuntimeError('UID/resourceVersion precondition conflict')
+            return json.dumps(desired)
+        cluster = Mock(kubectl=Mock(side_effect=kubectl))
+        command = Mock()
+        with patch.object(helm, 'render', return_value=('rendered', [desired])):
+            with self.assertRaisesRegex(RuntimeError, 'precondition conflict'):
+                helm.install(cluster, command)
+        command.assert_not_called()
+        self.assertFalse(any('patch' in call.args and '--dry-run=server' not in call.args for call in cluster.kubectl.call_args_list))
+
+
 class OperatorCRDOwnershipTest(unittest.TestCase):
     def test_create_binding_crd_only_when_absent_or_owned_by_this_release(self):
         for annotations, expected in (
@@ -101,7 +251,7 @@ class OnboardingTest(unittest.TestCase):
             for name, workload in values['workloads'].items():
                 if name.startswith('noa') or name in ('envoy', 'enforcement-shadi-verifier', 'ioc-scale-cf-demo-ce'):
                     self.assertEqual(workload['replicas'], 0, name)
-            self.assertNotEqual(values['workloads']['ioc-scale-cfn-svc'].get('replicas'), 0)
+            self.assertNotIn('ioc-scale-cfn-svc', values['workloads'])
 
     def test_manual_attach_activates_apps_and_matches_timeout(self):
         values = chart_values.values(mas_id='d46ca93a-7f46-4264-92bb-f97eb3c22e8f', env={'DEMO_ADAPTER': 'shadi', 'DEMO_BOOTSTRAP': 'no', 'CF_ENFORCEMENT_TIMEOUT': '3s'})
@@ -120,11 +270,20 @@ class OnboardingTest(unittest.TestCase):
             onboarding.resolve(api, 'f46ca93a-7f46-4264-92bb-f97eb3c22e8f')
         self.assertEqual(onboarding.resolve(api, one['id']), one['id'])
 
-    def test_changed_mas_restarts_gateway_and_ce_subpath_configuration(self):
+    def test_changed_mas_restarts_gateway_subpath_configuration(self):
         first = chart_values.values(mas_id='first', env={'DEMO_ADAPTER': 'envoy'})
         second = chart_values.values(mas_id='second', env={'DEMO_ADAPTER': 'envoy'})
-        for name in ('envoy', 'ioc-scale-cf-demo-ce'):
+        for name in ('envoy',):
             self.assertNotEqual(first['workloads'][name]['podAnnotations'], second['workloads'][name]['podAnnotations'])
+
+    def test_configure_waits_owned_jobs_without_exec_schema_repairs_or_blanket_restarts(self):
+        cluster = Mock()
+        with patch.object(driver, 'ADAPTER', 'shadi'), patch.object(driver, 'ENV', {'DEMO_BOOTSTRAP': 'no'}), \
+             patch.object(driver, 'infrastructure', return_value=[{'kind': 'Job'}]) as rendered, \
+             patch.object(driver.cf_platform, 'initialize') as initialize, patch.object(onboarding, 'bind'):
+            driver.configure(cluster, Path('/tmp/unused'), {'postgres': 'postgres:17-alpine'})
+        initialize.assert_called_once_with(cluster, [{'kind': 'Job'}])
+        self.assertFalse(any('exec' in call.args or 'restart' in call.args for call in cluster.kubectl.call_args_list))
 
     def test_manual_forward_skips_stopped_ui_and_keeps_platform_forward(self):
         from unittest.mock import patch

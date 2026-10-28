@@ -1,5 +1,6 @@
 """Bound the HTTP MCP backend to the trusted receiver's network namespace."""
 from copy import deepcopy
+import yaml
 
 IMAGE = "ioc-mcp-ingress-guard:dev"
 SECURITY = {"allowPrivilegeEscalation": False, "capabilities": {"drop": ["ALL"]}}
@@ -42,5 +43,10 @@ def protect(values, adapter):
                             "seccompProfile": {"type": "Unconfined"}, "appArmorProfile": {"type": "Unconfined"}},
         "resources": {"requests": {"cpu": "10m", "memory": "16Mi"}, "limits": {"cpu": "1", "memory": "64Mi"}}})
     if adapter == "envoy":
-        values["configs"]["envoy.yaml"] = values["configs"]["envoy.yaml"].replace("address: noa-mcp, port_value: 8001", "address: 127.0.0.1, port_value: 8001")
+        config = yaml.safe_load(values["configs"]["envoy.yaml"])
+        cluster = next(c for c in config['static_resources']['clusters'] if c['name'] == 'noa-mcp')
+        for endpoint in cluster['load_assignment']['endpoints']:
+            for backend_endpoint in endpoint['lb_endpoints']:
+                backend_endpoint['endpoint']['address']['socket_address']['address'] = '127.0.0.1'
+        values["configs"]["envoy.yaml"] = yaml.safe_dump(config, sort_keys=False)
     return values

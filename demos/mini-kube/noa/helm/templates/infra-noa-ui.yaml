@@ -1,0 +1,91 @@
+{{- if .Values.stack.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: noa-ui
+  namespace: {{ .Release.Namespace | quote }}
+  labels: &id001
+    app: noa-ui
+    ioc.cisco.com/demo: noa-minikube
+    app.kubernetes.io/instance: {{ .Release.Name | quote }}
+    app.kubernetes.io/managed-by: Helm
+spec:
+  replicas: {{ dig "noa-ui" "replicas" 1 .Values.workloads }}
+  selector:
+    matchLabels:
+      app: noa-ui
+  strategy:
+    type: RollingUpdate
+  template:
+    metadata:
+      labels: *id001
+      annotations:
+        sidecar.istio.io/inject: 'false'
+        checksum/demo-config: {{ index (include "noa.configs" . | fromYaml) "noa.conf" | sha256sum | quote }}
+    spec:
+      enableServiceLinks: false
+      containers:
+      - name: app
+        imagePullPolicy: IfNotPresent
+        env: []
+        ports:
+        - name: http
+          containerPort: 80
+        resources:
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            cpu: '1'
+            memory: 128Mi
+        readinessProbe:
+          httpGet:
+            path: /
+            port: 80
+          periodSeconds: 3
+          failureThreshold: 40
+          timeoutSeconds: 3
+        livenessProbe:
+          httpGet:
+            path: /
+            port: 80
+          periodSeconds: 10
+          initialDelaySeconds: 90
+          failureThreshold: 6
+          timeoutSeconds: 3
+        volumeMounts:
+        - name: config
+          mountPath: /etc/nginx/conf.d/default.conf
+          subPath: noa.conf
+          readOnly: true
+        startupProbe:
+          httpGet:
+            path: /
+            port: 80
+          timeoutSeconds: 3
+          periodSeconds: 5
+          failureThreshold: 60
+        image: {{ include "noa.image" (dict "image" (index .Values.images "chat") "environment" .Values.environment) | quote }}
+      volumes:
+      - name: config
+        configMap:
+          name: demo-configs
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: noa-ui
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    app: noa-ui
+    ioc.cisco.com/demo: noa-minikube
+    app.kubernetes.io/instance: {{ .Release.Name | quote }}
+    app.kubernetes.io/managed-by: Helm
+spec:
+  selector:
+    app: noa-ui
+  ports:
+  - name: http
+    port: 80
+    targetPort: 80
+{{- end }}

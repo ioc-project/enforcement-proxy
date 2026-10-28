@@ -1,0 +1,33 @@
+{{- if .Values.stack.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: demo-platform-configs
+  namespace: {{ .Release.Namespace }}
+  labels:
+    ioc.cisco.com/demo: noa-minikube
+    app.kubernetes.io/managed-by: Helm
+data:
+{{ include "noa.platformConfigs" . | nindent 2 }}
+{{- range $kind := list "postgres" "clickhouse" "rabbitmq" }}
+{{- $template := include "noa.initTemplate" (dict "root" $ "kind" $kind) }}
+{{- $revision := printf "%s%s" (include "noa.platformConfigs" $) $template | sha256sum | trunc 10 }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ if eq $kind "postgres" }}demo-postgres-init{{ else }}oxp-{{ $kind }}-init{{ end }}-{{ $revision }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    ioc.cisco.com/demo: noa-minikube
+    app.kubernetes.io/managed-by: Helm
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 900
+  {{- if and (eq $kind "rabbitmq") (not $.Values.platform.analysisWorkers) }}
+  suspend: true
+  {{- end }}
+  template:
+{{ $template | nindent 4 }}
+{{- end }}
+{{- end }}
