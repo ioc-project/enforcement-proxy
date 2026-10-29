@@ -280,6 +280,12 @@ only and mutually exclusive with certificate and insecure modes. Deployment
 admission, CNI, security configuration and upstream TLS/SAN qualification are
 administrator prerequisites; the Go filter does not independently verify network
 policy. Missing or mismatched local evidence rejects before CF and forwarding.
+For this protected outbound mode, a path may repeat for distinct exact upstream
+clusters. Metadata selection uses the cluster resolved by native Envoy state;
+request headers do not select the mapping. A governed path with an unexpected
+cluster remains mediated and is rejected before CF rather than bypassing the
+filter. Duplicate path/cluster pairs are invalid; certificate-bound and insecure
+route tables retain unique paths.
 `allow_insecure_local: true` explicitly disables source authentication for local fixtures only;
 it still checks the cluster and is mutually exclusive with `source_uri_san`. Missing binding
 configuration fails startup. See [deployment configuration](../../deployments/README.md#http-peer-binding)

@@ -60,10 +60,10 @@ spec:
           containerPort: 9000
         resources:
           requests:
-            cpu: 50m
+            cpu: {{ if .Values.protectedLocal }}250m{{ else }}50m{{ end }}
             memory: 64Mi
           limits:
-            cpu: '1'
+            cpu: {{ if .Values.protectedLocal }}'4'{{ else }}'1'{{ end }}
             memory: 1Gi
         readinessProbe:
           httpGet:

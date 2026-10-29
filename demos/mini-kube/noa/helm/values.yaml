@@ -1,9 +1,12 @@
+protectedLocal: false
 # Local development profile. Fixed infrastructure lives in templates/infra-*.yaml.
 development:
   allowInsecure: true
 stack:
   enabled: true
 credentialsSecret: demo-credentials
+# Existing PKI references only; the launcher never issues journal credentials.
+journal: {}
 istio:
   revision: noa
 registry:

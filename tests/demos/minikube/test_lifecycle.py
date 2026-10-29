@@ -24,6 +24,43 @@ SPEC.loader.exec_module(driver)
 
 
 class AdoptionTest(unittest.TestCase):
+    def test_secure_activation_passes_each_writer_secret_by_reference_to_operator(self):
+        import envoy
+        captured = {}
+        def command(*args, **kwargs):
+            if args[:2] == ('helm', 'version'):
+                return 'v4.0.0'
+            if args[:3] == ('helm', 'upgrade', '--install'):
+                captured.update(json.loads(Path(args[args.index('-f') + 1]).read_text()))
+            return ''
+        cluster = Mock(context='ioc-noa-test')
+        cluster.kubectl.return_value = '{"items": []}'
+        with patch.dict(driver.ENV, {'NOA_K8S_JOURNAL_TLS': 'true', 'AI_GATEWAY_BASE_URL': 'https://example.test'}), \
+             patch.object(driver, 'ADAPTER', 'envoy'), patch.object(driver, 'command', side_effect=command), \
+             patch.object(envoy, 'credentials_secret', return_value={}), \
+             patch.object(driver.helm_deploy, 'operator_crd_create', return_value=True), \
+             patch.object(driver.helm_deploy, 'install'), patch.object(driver, 'wait_proxies'):
+            driver.activate(cluster, {'operator': 'localhost:5000/operator@sha256:' + 'a'*64}, 'real-mas')
+        operator = captured['operator']
+        runtime = operator['runtime']
+        self.assertEqual(runtime['AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL'], 'false')
+        self.assertEqual(runtime['AUDIT_JOURNAL_TLS_KEY_FILE'], '/etc/sidecar/journal/tls.key')
+        profile = operator['profiles']['noa-profile']
+        for name in driver.WORKLOADS:
+            self.assertEqual(profile[name + '.journal-secret'], 'noa-journal-' + name)
+            self.assertEqual(profile[name + '.journal-writer-uri-san'], 'spiffe://noa.local/journal/' + name)
+        self.assertNotIn('PRIVATE KEY', json.dumps(captured))
+
+    def test_cluster_accepts_only_the_explicit_demo_profile(self):
+        with patch.dict(driver.ENV, {'NOA_K8S_PROFILE': 'ioc-noa-01a1872c'}):
+            self.assertEqual(driver.Cluster('ioc-noa-01a1872c').context, 'ioc-noa-01a1872c')
+            for context in ('minikube', 'production', 'ioc-identity-01a18327', 'ioc-istio-qualification'):
+                with self.assertRaises(ValueError):
+                    driver.Cluster(context)
+        with patch.dict(driver.ENV, {'NOA_K8S_PROFILE': 'production'}):
+            with self.assertRaises(ValueError):
+                driver.Cluster('production')
+
     def test_cleanup_uses_observed_hash_and_removes_mas_before_binding(self):
         b = {'metadata': {'name': 'binding'}, 'spec': {'profileName': 'noa-profile', 'workloadName': 'noa-schedule-agent',
              'configurationHash': 'observed-hash', 'masName': 'mas', 'masUID': 'uid'},
@@ -417,6 +454,34 @@ class OnboardingTest(unittest.TestCase):
 
 
 class MinikubeImagePreparationTest(unittest.TestCase):
+    def test_refresh_preserves_immutable_images_for_init_containers(self):
+        saved = dict(driver.IMAGE_SOURCES)
+        for key in driver.LOCAL_IMAGES:
+            saved[key] = 'localhost:5000/' + key + '@sha256:' + 'a'*64
+        live = [{'kind': 'Deployment', 'metadata': {'name': 'envoy'},
+                 'spec': {'template': {'spec': {'containers': [{'image': saved['envoy']}]}}}}]
+        for name in ('noa', 'noa-schedule-agent', 'noa-itinerary-agent'):
+            live.append({'kind': 'Deployment', 'metadata': {'name': name},
+                         'spec': {'template': {'spec': {'containers': [{'image': saved['noa']}]}}}})
+        desired = deepcopy(live)
+        for workload in live[1:]:
+            workload['spec']['template']['spec']['containers'][0]['image'] = 'example/noa@sha256:' + 'b'*64
+        cluster = Mock()
+        def kubectl(*args):
+            if 'deployments' in args:
+                return json.dumps({'items': live})
+            if 'demo-images' in args:
+                return json.dumps({'data': saved})
+            return json.dumps({'data': {'mas-id': 'retained-mas'}})
+        cluster.kubectl.side_effect = kubectl
+        with patch.object(driver, 'infrastructure', return_value=desired), \
+             patch.object(driver.helm_deploy, 'install') as install:
+            driver.refresh(cluster)
+        images = install.call_args.args[2]
+        for key in driver.LOCAL_IMAGES:
+            self.assertEqual(images[key], saved[key], key)
+        self.assertEqual(images['noa'], 'example/noa@sha256:' + 'b'*64)
+
     def test_shadi_migration_pulls_selected_operator(self):
         with patch.object(driver, 'ADAPTER', 'shadi'), patch.object(driver, 'IMAGE_MODE', 'pull'), \
              patch.object(driver, 'command', return_value='') as command:

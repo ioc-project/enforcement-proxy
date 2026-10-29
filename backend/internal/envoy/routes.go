@@ -144,7 +144,8 @@ func ReadRouteTable(path, direction string) (RouteTable, error) {
 }
 
 func (c RouteTable) validate() error {
-	seen := make(map[string]struct{}, len(c.Routes))
+	seen := make(map[string]Route, len(c.Routes))
+	clusters := make(map[string]bool, len(c.Routes))
 	for _, route := range c.Routes {
 		switch route.ActivityContext {
 		case "", "http":
@@ -170,7 +171,7 @@ func (c RouteTable) validate() error {
 		if route.MASID == "" || route.SourceAgentID == "" || route.DestinationAgentID == "" || route.Protocol == "" || route.ItemKind == "" || route.OperatingModel == "" {
 			return fmt.Errorf("sidecar config: complete CF and audit metadata is required for %q", route.Path)
 		}
-		if _, duplicate := seen[route.Path]; duplicate {
+		if previous, duplicate := seen[route.Path]; duplicate && (c.Direction != "outbound" || previous.SourceMode != "istio_local_workload" || route.SourceMode != "istio_local_workload" || clusters[route.Path+"\x00"+route.UpstreamCluster]) {
 			return fmt.Errorf("sidecar config: duplicate route %q", route.Path)
 		}
 		if route.ItemKind != cf.ItemKindL9Message && route.ItemKind != cf.ItemKindToolCall {
@@ -221,7 +222,8 @@ func (c RouteTable) validate() error {
 				return fmt.Errorf("sidecar config: an absolute source_uri_san is required for %q", route.Path)
 			}
 		}
-		seen[route.Path] = struct{}{}
+		seen[route.Path] = route
+		clusters[route.Path+"\x00"+route.UpstreamCluster] = true
 	}
 	return nil
 }
@@ -237,12 +239,35 @@ func (c RouteTable) Resolve(requestPath string) (mediation.Metadata, bool) {
 	return mediation.Metadata{}, false
 }
 
-func (c RouteTable) Match(requestPath string) (Route, bool) {
+func (c RouteTable) Match(requestPath string, nativeCluster ...string) (Route, bool) {
 	path, _, _ := strings.Cut(requestPath, "?")
+	var fallback *Route
 	for _, route := range c.Routes {
 		if route.Path == path {
-			return route, true
+			if len(nativeCluster) == 0 || route.UpstreamCluster == nativeCluster[0] {
+				return route, true
+			}
+			if fallback == nil {
+				copy := route
+				fallback = &copy
+			}
 		}
 	}
+	// Preserve fail-closed handling for a governed path with an unknown cluster.
+	if fallback != nil {
+		return *fallback, true
+	}
 	return Route{}, false
+}
+
+// HasClusterVariants avoids another native peer read for ordinary single routes.
+func (c RouteTable) HasClusterVariants(requestPath string) bool {
+	path, _, _ := strings.Cut(requestPath, "?")
+	count := 0
+	for _, route := range c.Routes {
+		if route.Path == path {
+			count++
+		}
+	}
+	return count > 1
 }

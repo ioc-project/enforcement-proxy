@@ -26,6 +26,7 @@ def values(images=None, mas_id='', registry=True, stack=True, env=None, activate
         raise ValueError('adapter must be envoy or shadi')
     result = settings.expand(yaml.safe_load((DEMO / 'helm/values.yaml').read_text()), env)
     result.update(adapter=adapter)
+    result['journal'] = settings.journal(env)
     result['mas']['id'] = mas_id
     result['registry']['enabled'] = registry
     result['stack']['enabled'] = stack
@@ -38,6 +39,8 @@ def values(images=None, mas_id='', registry=True, stack=True, env=None, activate
     else:
         from shadi import values_overlay
         result = values_overlay(result, result['images'])
+    import protected
+    protected.configure(result, env)
     from mcp_guard import protect
     protect(result, adapter)
     result['configs']['config.json'] = Path(env.get('DEMO_CONTENT_CONFIG') or settings.DEMO / 'config/config.json').read_text()
@@ -48,6 +51,14 @@ def values(images=None, mas_id='', registry=True, stack=True, env=None, activate
     result['ceEnvironment'] = {key: str(env[key]) for key in ce_keys if env.get(key)}
     result['configs']['execution.py'] = (settings.DEMO / 'runtime/noa_demo/execution.py').read_text()
     runtime = settings.runtime(env, adapter)
+    if result['journal']:
+        gateway = result['workloads']['envoy']['podSpec']
+        gateway.setdefault('securityContext', {})['fsGroup'] = 65532
+        gateway['volumes'].append({'name': 'journal', 'secret': {'secretName': 'noa-journal-envoy', 'defaultMode': 0o440}})
+        gateway['containers'][0]['volumeMounts'].append({'name': 'journal', 'mountPath': '/journal', 'readOnly': True})
+        entries = {e['name']: e for e in gateway['containers'][0]['env']}
+        entries.update({k: {'name': k, 'value': v} for k, v in settings.journal_client().items()})
+        gateway['containers'][0]['env'] = list(entries.values())
     for name, workload in result['workloads'].items():
         for container in workload.get('podSpec', {}).get('containers', []):
             entries = {e['name']: e for e in container.get('env', [])}

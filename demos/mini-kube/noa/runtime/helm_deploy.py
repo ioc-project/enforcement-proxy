@@ -168,9 +168,13 @@ def install_istio(cluster, command):
     if not cluster.kubectl("get", "crd", "proxyconfigs.networking.istio.io", "-o", "name", "--ignore-not-found").strip():
         command("helm", "upgrade", "--install", "istio-base", chart_base, "--kube-context", cluster.context,
                 "--namespace", "istio-system", "--create-namespace", "--set", "defaultRevision=noa", "--wait", "--timeout=5m", *upgrade_flags(command))
+    import protected
+    import settings
+    local = protected.enabled(settings.environment())
     values = {"revision": "noa", "autoscaleEnabled": False, "resources": {"requests": {"cpu": "100m", "memory": "256Mi"}},
               "meshConfig": {"extensionProviders": [{"name": "noa-otel", "opentelemetry": {
                   "service": f"otel-collector.{NAMESPACE}.svc.cluster.local", "port": 4317}}]},
+              "cni": {"enabled": local},
               "global": {"proxy": {"resources": {"requests": {"cpu": "100m", "memory": "128Mi"}, "limits": {"cpu": "2", "memory": "1Gi"}}}}}
     with tempfile.TemporaryDirectory(prefix="ioc-noa-istio-") as temporary:
         path = Path(temporary) / "values.json"
@@ -205,3 +209,12 @@ def install_istio(cluster, command):
             cluster.kubectl(*args, "patch", desired["kind"], meta["name"], "--type=merge", "--patch", json.dumps(patch))
         command("helm", "upgrade", "--install", "istio-noa", chart_pilot, "--kube-context", cluster.context,
                 "--namespace", "istio-system", "--create-namespace", "-f", path, "--wait", "--timeout=5m", *upgrade_flags(command))
+
+    if not local:
+        return
+    # CNI owns Pod redirection; application Pods never receive NET_ADMIN.
+    command("helm", "upgrade", "--install", "istio-cni",
+            f"https://istio-release.storage.googleapis.com/charts/cni-{ISTIO_VERSION}.tgz",
+            "--kube-context", cluster.context, "--namespace", "istio-system",
+            "--set", "cni.cniBinDir=/opt/cni/bin", "--set", "cni.cniConfDir=/etc/cni/net.d",
+            "--wait", "--timeout=5m", *upgrade_flags(command))

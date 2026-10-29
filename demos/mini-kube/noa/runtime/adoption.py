@@ -3,7 +3,7 @@ import json
 import time
 
 NAMESPACE = 'ioc-noa-demo'
-SPECIALISTS = {'noa-schedule-agent', 'noa-itinerary-agent', 'noa-concierge-agent'}
+SPECIALISTS = {'noa', 'noa-schedule-agent', 'noa-itinerary-agent', 'noa-concierge-agent'}
 
 
 def bindings(cluster):

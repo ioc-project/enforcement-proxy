@@ -104,6 +104,60 @@ for its separate operator-only release.
 
 ## Runtime settings
 
+### Isolated qualification profile and journal mTLS
+
+Set `NOA_K8S_PROFILE=ioc-noa-<session>` and a private `KUBECONFIG` to run a
+separate qualification cluster. The launcher accepts only that explicitly
+selected profile (or its historical `ioc-istio-qualification` default); it
+never selects the active kubectl context. Do not reuse another session's
+profile or kubeconfig. Set distinct forwarded ports when sessions coexist.
+
+For the Envoy demo, `NOA_K8S_JOURNAL_TLS=true` selects existing journal Secrets:
+
+| Secret | Certificate identity / purpose |
+|---|---|
+| `noa-journal-server` | Server-auth certificate with DNS SAN `journal.noa.local` |
+| `noa-journal-envoy` | Client-auth URI SAN `spiffe://noa.local/journal/envoy` |
+| `noa-journal-noa-schedule-agent` | Client-auth URI SAN `spiffe://noa.local/journal/noa-schedule-agent` |
+| `noa-journal-noa-itinerary-agent` | Client-auth URI SAN `spiffe://noa.local/journal/noa-itinerary-agent` |
+| `noa-journal-noa-concierge-agent` | Client-auth URI SAN `spiffe://noa.local/journal/noa-concierge-agent` |
+| `noa-journal-noa` (protected profile only) | Client-auth URI SAN `spiffe://noa.local/journal/noa` |
+
+Provision these in the demo namespace, each containing only `ca.crt`, `tls.crt`
+and `tls.key`. Issuance belongs to the deployment's PKI. Neither the chart nor
+operator creates signing keys or certificate values. Keep signing keys outside
+Pods, release values, annotations and evidence exports. The server enforces the
+listed writer allowlist; each writer mounts only its own Secret read-only.
+The server Secret uses group-readable projection for the non-root process.
+The gateway uses a full directory mount, without `subPath`.
+
+The operator watches workload Secret resource versions and rolls the affected
+Pod configuration. TLS credentials are loaded at process/configuration startup;
+projecting new Secret bytes alone does not reload existing TLS connections.
+Restart the journal after server/trust changes and roll the gateway after its
+client changes. Coordinate trust overlap, drain and retry observation during
+rotation. Queues are bounded in-memory best effort: neither rollout nor restart
+promises crash durability or zero loss. This option secures the journal only;
+CF plaintext and the historical demo peer-binding exceptions remain separate.
+Enable `NOA_K8S_PROTECTED_LOCAL=true` as well to select the protected moderator's
+`istio_local_workload` routes and strict specialist mesh identities. That profile
+also provisions dedicated ServiceAccounts, pinned Istio CNI, Calico isolation and
+exact upstream TLS SANs. It adds the moderator writer in the table above. See
+[protected activation and qualification](../README.md#protected-local-moderator-identity).
+
+For protected Pods, run `revoke-local` before changing referenced client Secret
+bytes: it stops the moderator and removes old grants before the update. After
+`adopt` or `configure`, inspect the replacement's protections, run `approve-local`
+and verify the new Pod UID/IP/hash and acknowledged delivery. The operator
+refuses to carry a populated old grant across the credential hash change.
+Server-leaf rotation still requires a journal restart; same-CA leaf rotation
+does not establish old-leaf revocation or CA rollover.
+
+`NOA_K8S_JOURNAL_TLS=false` retains the historical local plaintext journal.
+The secure option currently rejects SHADi rather than silently ignoring it.
+
+### Shared runtime values
+
 The Compose settings `CF_ENFORCEMENT_TIMEOUT`, `AUDIT_JOURNAL_QUEUE_CAPACITY`,
 `AUDIT_JOURNAL_RPC_TIMEOUT`, `MAX_MEDIATED_BODY_BYTES`, `AUDIT_CAPTURE_MAX_BYTES`
 and `AUDIT_REDACT_PATTERNS` also configure Kubernetes. SHADi's application decision

@@ -56,6 +56,77 @@ class NoaKubernetesTest(unittest.TestCase):
                 self.assertEqual(app[probe]['httpGet'], {'path': '/v1/settings', 'port': 8082})
             self.assertIn({'name': 'AUDIT_PERSISTENCE_MODE', 'value': mode}, app['env'])
 
+    def test_secure_journal_projects_only_referenced_server_and_gateway_credentials(self):
+        driver = self.driver()
+        import chart_values
+        values = chart_values.values(env={'DEMO_ADAPTER': 'envoy', 'NOA_K8S_JOURNAL_TLS': 'true'})
+        objects = driver.helm_deploy.render(driver.command, resolved=values)[1]
+        core = next(o for o in objects if o['kind'] == 'Deployment' and o['metadata']['name'] == 'enforcement-mediation-core')
+        pod = core['spec']['template']['spec']
+        app = pod['containers'][0]
+        env = {e['name']: e.get('value') for e in app['env']}
+        self.assertEqual(env['BFF_GRPC_ALLOW_INSECURE_LOCAL'], 'false')
+        self.assertEqual(env['BFF_GRPC_TLS_CERT_FILE'], '/journal/tls.crt')
+        self.assertIn('spiffe://noa.local/journal/envoy', env['BFF_GRPC_AUDIT_WRITER_IDENTITIES'])
+        self.assertEqual(pod['securityContext']['fsGroup'], 65532)
+        self.assertEqual(pod['volumes'], [{'name': 'journal', 'secret': {'secretName': 'noa-journal-server', 'defaultMode': 288}}])
+        self.assertIn({'name': 'journal', 'mountPath': '/journal', 'readOnly': True}, app['volumeMounts'])
+        gateway = values['workloads']['envoy']['podSpec']
+        gateway_env = {e['name']: e.get('value') for e in gateway['containers'][0]['env']}
+        self.assertEqual(gateway_env['AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL'], 'false')
+        self.assertEqual(gateway_env['AUDIT_JOURNAL_TLS_CERT_FILE'], '/journal/tls.crt')
+        self.assertEqual(gateway['securityContext']['fsGroup'], 65532)
+        self.assertIn({'name': 'journal', 'secret': {'secretName': 'noa-journal-envoy', 'defaultMode': 288}}, gateway['volumes'])
+        self.assertFalse(any(o['kind'] == 'Secret' for o in objects))
+
+    def test_artifact_checksum_requires_one_exact_result_despite_docker_diagnostics(self):
+        driver = self.driver()
+        digest = 'a' * 64
+        line = digest + '  /ioc_sidecar_core.so\n'
+        self.assertEqual(driver.artifact_checksum('WARNING: platform differs\n' + line, '/ioc_sidecar_core.so'), digest)
+        for output in ('WARNING: missing checksum', line + line, digest + '  /other.so\n'):
+            with self.assertRaises(RuntimeError):
+                driver.artifact_checksum(output, '/ioc_sidecar_core.so')
+
+    def test_protected_noa_binds_moderator_and_exact_specialist_destinations(self):
+        driver = self.driver()
+        import chart_values
+        identity = {'mas_id': 'mas', 'source_agent_id': 'noa-moderator', 'namespace': 'ioc-noa-demo',
+                    'service_account': 'noa', 'deployment_uid': 'deployment-uid'}
+        profiles = driver.profiles('mas', identity)
+        self.assertEqual(set(profiles), SPECIALISTS | {'noa'})
+        outbound = profiles['noa']['mediation']['outbound']['routes']
+        self.assertEqual(len(outbound), 6)
+        for route in outbound:
+            self.assertEqual(route['source_mode'], 'istio_local_workload')
+            self.assertEqual(route['local_workload'], identity)
+            self.assertEqual(route['upstream_cluster'], 'outbound|8000||' + route['destination_agent_id'] + '.ioc-noa-demo.svc.cluster.local')
+            self.assertNotIn('allow_insecure_local', route)
+        for role in SPECIALISTS:
+            for route in profiles[role]['mediation']['inbound']['routes']:
+                self.assertEqual(route['source_uri_san'], 'spiffe://cluster.local/ns/ioc-noa-demo/sa/noa')
+                self.assertNotIn('allow_insecure_local', route)
+        values = chart_values.values(mas_id='mas', env={'DEMO_ADAPTER': 'envoy',
+                                    'NOA_K8S_PROTECTED_LOCAL': 'true', 'NOA_K8S_JOURNAL_TLS': 'true'})
+        objects = driver.helm_deploy.render(driver.command, resolved=values)[1]
+        for name in SPECIALISTS | {'noa'}:
+            pod = values['workloads'][name]['podSpec']
+            self.assertEqual(pod['serviceAccountName'], name)
+            self.assertFalse(pod['automountServiceAccountToken'])
+            for container in pod['containers'] + pod.get('initContainers', []):
+                self.assertFalse(container['securityContext']['allowPrivilegeEscalation'])
+                self.assertEqual(container['securityContext']['capabilities']['drop'], ['ALL'])
+        clickhouse = next(o for o in objects if o['kind'] == 'Deployment' and o['metadata']['name'] == 'clickhouse-server')
+        self.assertEqual(clickhouse['spec']['template']['spec']['containers'][0]['resources']['limits']['cpu'], '4')
+        self.assertEqual(len([o for o in objects if o['kind'] == 'DestinationRule']), 3)
+        self.assertEqual(len([o for o in objects if o['kind'] == 'NetworkPolicy']), 5)
+        self.assertIn('spiffe://noa.local/journal/noa', values['journal']['writerIdentities'])
+        import protected
+        for env in ({'NOA_K8S_PROTECTED_LOCAL': 'yes'}, {'NOA_K8S_PROTECTED_LOCAL': 'true'},
+                    {'NOA_K8S_PROTECTED_LOCAL': 'true', 'NOA_K8S_JOURNAL_TLS': 'true', 'DEMO_ADAPTER': 'shadi'}):
+            with self.assertRaises(ValueError):
+                protected.enabled(env)
+
     def test_packaged_chart_contains_the_exact_shared_wrapper(self):
         with tempfile.TemporaryDirectory() as directory:
             result = subprocess.run(['helm', 'package', str(DEMO / 'helm'), '--destination', directory],

@@ -535,6 +535,20 @@ Existing installations need an upgrade before uninstall to record the policy.
 Evidence is under `integration-results/deployments-20261026/docs-alignment/`.
 The follow-up Python suite passed 358 tests (357 passed, one skip).
 
+## Secure Kubernetes journal lifecycle (2026-10-29)
+
+The [secure-journal qualification](../demos/mini-kube/noa/docs/validation.md)
+now records real CF/CE/OXP NOA with mTLS journal credentials, all four writers,
+leaf rotation, application/proxy/journal restarts and bounded outage recovery.
+Deliberate capacity-2 saturation and a rollout with pending records demonstrate
+the accepted drop/volatile-loss behavior rather than strengthen durability.
+The shared chart itself also passed journal mTLS and versioned Secret rotation
+with a non-root process and no DB/UI; that server-only `NONE` check is not CFN
+audit-ingestion or production enforcement qualification. The shared chart already
+requires mTLS; the local runtime Compose file retains its explicit plaintext exception.
+Use the [shared runbook](helm/ioc-enforcement-proxy/README.md#journal-credential-rotation-and-restart)
+for both explicit Deployments and the operator's referenced credentials.
+
 ## Composed Envoy acceptance
 
 ```sh

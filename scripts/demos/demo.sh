@@ -31,7 +31,7 @@ case "$demo_bootstrap" in yes|no) ;; *) echo "bootstrap must be yes or no" >&2; 
 case "$demo" in noa-trip-planner|noa-a2a) echo "Use make demo name=noa adapter=$adapter; the old NOA demos are retired" >&2; exit 2 ;; financial-assistant) echo "The Financial Assistant demo was removed; use make demo name=noa" >&2; exit 2 ;; esac
 case "$demo" in noa) demo_root="$repo_root/demos/docker-compose/noa" ;; *) usage >&2; exit 2 ;; esac
 if [ "$infra" = mini-kube ]; then
-  case "$action" in config) action=template ;; up|build|verify|doctor|status|logs|template|port-forward|images|down|register-ce|attach|cf-stop|cf-start|reset|execution-containers|test) ;; *) echo "Unsupported Kubernetes demo action: $action" >&2; exit 2 ;; esac
+  case "$action" in config) action=template ;; up|build|verify|doctor|status|logs|template|port-forward|images|down|register-ce|attach|cf-stop|cf-start|reset|execution-containers|test|approve-local|revoke-local) ;; *) echo "Unsupported Kubernetes demo action: $action" >&2; exit 2 ;; esac
   export DEMO_BUILD="$demo_build" DEMO_ADAPTER="$adapter" DEMO_BOOTSTRAP="$demo_bootstrap"
   exec bash "$repo_root/scripts/demos/run-noa-mini-kube.sh" "$action"
 fi

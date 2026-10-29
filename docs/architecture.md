@@ -343,6 +343,23 @@ journal and PostgreSQL, plus the optional operator described above. The
 [2026-10-26 local deployment run](../deployments/README.md#local-deployment-validation-2026-10-26)
 exercised both Kubernetes adapters and operator adoption/de-adoption with local
 ARM64 images and a CF contract fixture. It did not requalify NOA against real CF/OXP.
+
+The [2026-10-29 secure-journal run](../demos/mini-kube/noa/docs/validation.md)
+uses actual NOA/CFN/Demo CE/OXP services and separate mTLS journal credentials.
+It records writer/server leaf rotation, application/proxy/journal restarts,
+all-writer outage/requalification, bounded overflow and observed volatile loss
+during rollout. The shared chart's journal server also passed TLS and versioned
+Secret rotation without DB/UI in a separate server-only NONE-mode check. These
+earlier results predate the PR #360 identity merge. PR #361 additionally qualifies
+the combined opt-in protected NOA profile: dedicated ServiceAccounts, admitted
+Pod UID/IP/hash grants, Calico/Istio CNI, strict specialist mTLS and exact upstream
+SANs. Real CF/CE/OXP flows passed ALLOW/BLOCK/CF failure with independent execution
+receipts, client/server leaf rotation, an app-only restart and five-writer journal
+outage/recovery with all four bindings requalified. The qualification record
+separates failed attempts, historical queue-loss tests and current combined
+proof. It does not establish production PKI/CF/CE acceptance, universal bypass
+resistance, crash durability or CFN audit delivery.
+
 ADR 0035 runtime qualification remains
 open until a clean installation against real CF and a production CE profile records allow, block,
 controlled CF failure, independent upstream counts and expected audit evidence. A CF contract

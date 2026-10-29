@@ -4,7 +4,7 @@
 
 ## Qualification status
 
-Updated 2026-10-28.
+Updated 2026-10-29.
 
 ### Second review: Helm upgrade and ownership regressions (2026-10-28)
 
@@ -460,6 +460,118 @@ causing OOM kills and a disconnected request
 were restored live, and all deployments became available before the next attempt.
 These failures remain evidence; this recovery is not a cold-start availability claim.
 
+## Secure journal lifecycle qualification (2026-10-29)
+
+This isolated runtime run used main `3a36f0f` plus the local NOA journal/profile
+and refresh changes, before PR #360 was merged. The change is now rebased onto
+main `931aa7e`; the historical runtime artifacts do not represent a fresh run of
+that combined bundle. The cluster is
+`ioc-noa-01a1872c`, Kubernetes `v1.35.1` on ARM64 with Calico and pinned Istio
+`1.30.2`. Current-main Linux Go artifacts passed both Istio and standalone Envoy
+ABI preflights; those preflights use protocol fixtures. The subsequent NOA
+checks use actual CFN, Demo CE, OXP, Collector and published native NOA processes.
+Exact running image IDs and node versions are in
+`integration-results/noa-secure-01a1872c/runtime-versions.json`.
+
+The journal uses a session-owned disposable PKI. The CA signing key remains on
+the host; each Kubernetes journal Secret contains only `ca.crt`, `tls.crt` and
+`tls.key`. The server and four writers have separate Secret references. Native
+application containers do not mount journal credentials. Public certificate
+fingerprints and Secret/Pod metadata are retained without credential values.
+TLS probes use fresh loopback tunnels per case and require an explicit TLS error
+for negative transport cases, excluding a dead tunnel as a false-positive result.
+
+| Runtime check | Observed result |
+|---|---|
+| Real NOA baseline | ALLOW persisted 26 unique final records; each specialist executed once. Controlled A2A BLOCK retained three records and did not execute the target. CFN outage retained one classified fail-closed record and did not execute protected specialists; CFN was restored. The first block prompt was declined by the model and remains a failed preliminary case. |
+| Native SDK evidence | MCP ALLOW/BLOCK/BLOCK and LLM ALLOW/BLOCK passed with exact pre-call event references. Native Observe and HTTP carrier ownership were retained; no sampling flags or replacement carriers were fabricated. |
+| Writer authorization | The authorized writer reached record validation; a trusted but unlisted URI SAN received PermissionDenied. Wrong server SAN and missing client certificate failed at TLS. Empty diagnostic appends wrote no synthetic records. |
+| Writer leaf/Secret rotation | Updating the schedule writer Secret changed its binding hash and replaced its Pod. The projected public certificate hash matched the new leaf. A native ALLOW then persisted 26 records. Gateway leaf rotation plus explicit rollout also delivered five controlled native records. |
+| Journal server rotation | After explicit journal restart, fresh connections observed the new server certificate fingerprint. All authorization controls still passed, and a native ALLOW persisted 26 records. The CA stayed unchanged; old-leaf revocation and CA rollover were not qualified. |
+| Application restart | Only the concierge application container restarted. Pod UID and proxy restart count stayed unchanged; the application receipt instance changed. Subsequent native execution and delivery succeeded. |
+| Bounded normal outage | With capacity 256, the full NOA request completed while the journal was stopped. All four writers recorded delivery failures without drops; all three bindings became unqualified. After recovery, 26 unique native records persisted, queues emptied and all bindings qualified again. |
+| Deliberate saturation | With gateway capacity 2 and journal unavailable, eight native MCP tool calls completed and generated 26 final-record IDs. There were 23 observed overflow drops, two queued records and one in-flight record. Recovery persisted exactly the three retained IDs, with no duplicates or late additions during quiescence. |
+| Rollout with pending records | Three native tool calls generated 11 records: eight overflow drops and three pending records. Replacing the gateway Pod lost those three volatile records; old IDs remained absent and metrics reset with the process. New native calls then persisted five records. This is expected bounded-best-effort loss, not a durability guarantee. |
+| Shared deployment chart | In `ioc-noa-deployment-01a1872c`, the actual chart ran the journal as UID/GID 65532, without an API token, DB or UI. Switching `journal.serverSecret` to a versioned Secret replaced the Pod and served the new certificate. The dereferenced key projection was `0440`. Proxy replicas were zero and audit mode was NONE, so this checks server TLS/lifecycle only. |
+
+The final successful evidence files are `rotation-evidence.json`,
+`queue-lifecycle-evidence.json`, `full-outage-and-app-restart.json` and
+`shared-chart-journal.json` under `integration-results/noa-secure-01a1872c/`.
+The baseline real NOA evidence is
+`integration-results/noa-mini-kube-8d595f2893134c3a84b4a2e9a5b28e78/evidence.json`.
+Queue stress temporarily enabled an Envoy admin listener on Pod loopback only;
+it had no Service and was removed afterward. Journal replicas, gateway capacity
+256 and the original bootstrap were restored.
+
+Preliminary setup/driver failures remain in the same directory. In particular,
+`refresh` originally restored host-local tags for init-only images; the fix
+retains the deployed immutable image catalogue, with a regression for helpers
+and multiple workloads sharing one image key. A driver stdin error and a
+permission check of the projection symlink rather than its target were corrected;
+their failed attempts were retained. The shared chart's explicit UID originally
+left its primary GID at zero, with credential access through supplemental
+`fsGroup=65532`. The runtime templates now also set `runAsGroup=65532`; the final
+chart check repeats versioned-Secret rotation and TLS controls with both UID and
+primary GID 65532. Historical pre-fix evidence is retained separately. Preliminary
+failures are not successful qualification cases.
+
+This is local development qualification with real services and a secure journal.
+That earlier run used CF plaintext and the historical development A2A binding
+exception. It excluded the protected identity/approval path subsequently merged
+through PR #360; the combined profile is qualified separately below. No production
+PKI, production CE semantics, native AMD64 full-demo acceptance, universal bypass
+resistance, crash durability, full CF tracing or CFN audit ingestion is claimed.
+Internal PostgreSQL/Explorer remain local debug facilities.
+
+## Combined protected NOA and journal qualification (2026-10-29)
+
+PR #361 combines `NOA_K8S_PROTECTED_LOCAL=true` and
+`NOA_K8S_JOURNAL_TLS=true` on an isolated Calico/Istio-CNI profile. The runtime
+uses the current Go plugin, operator and journal with actual NOA, CFN, Demo CE
+and OXP. It reuses the protected identity implementation from PR #360 and adds
+native-cluster selection for the moderator's repeated A2A paths. Caller service
+addresses and native SDK publication remain unchanged.
+
+The moderator has a dedicated ServiceAccount and approved Pod UID/IP/hash;
+its outbound rules use `istio_local_workload`. Specialist inbound gates require
+the exact moderator mesh SAN under STRICT mTLS. The active outbound clusters
+carry each specialist's exact SAN. Calico denied a separate, unmeshed probe to
+all three specialist Pod IPs. Applications drop capabilities and do not mount
+proxy identity/journal volumes or API tokens.
+
+| Check | Observed result |
+|---|---|
+| No local grants | A real native delegation was rejected by the local identity gate; all three specialist execution receipts stayed unchanged. |
+| Integrated native flow | `noa-mini-kube-5edd23d9a4d74a188d5d750aa2e2675e/evidence.json` passed 33 ALLOW records, three BLOCK records, classified CF failure with no specialist execution, MCP ALLOW/BLOCK/BLOCK and model ALLOW/BLOCK. All records reference native spans/pre-call SDK events; all four bindings qualified. |
+| Moderator credential rotation | Drain/revoke preceded the same-name client Secret update. The replacement had a new Pod UID and configuration hash, mounted the new certificate fingerprint and received a fresh individual grant. The old UID was absent. The integrated flow above used the replacement. |
+| Server leaf rotation | An explicit journal restart served the new DER fingerprint. Authorized-writer, unauthorized-SAN, wrong-server-SAN and missing-certificate controls passed again. The CA was unchanged; no revocation/CA-rollover claim is made. |
+| Application-only restart | The moderator app instance and container restart count changed, while Pod UID, hash, proxy restart count and mounted grant stayed unchanged. The subsequent native flow completed. |
+| Combined journal outage | With capacity 256, all five writers observed delivery failures without new drops, while a real three-specialist flow completed. All four bindings became unqualified. Recovery persisted 35 unique records, emptied all queues and requalified all four bindings. The temporary loopback-only gateway admin was removed and the gateway restarted. |
+
+The combined artifacts are under `integration-results/noa-protected-01a1872c/`:
+`network-isolation.json`, `no-grants.json`, `combined-rotation.json`,
+`app-only-restart.json`, `combined-journal-outage.json` and
+`tls-authorization.json`. They are local ignored qualification evidence, not
+published credentials. The earlier saturation/volatile-loss cases above remain
+separate historical journal evidence; best-effort queues have no crash-durability
+or zero-loss guarantee.
+
+Failed attempts remain available: the first integrated driver still expected
+three bindings; a later nominal flow lost causal OXP context during synchronous
+ClickHouse publication and the Demo CE correctly denied it. Docker cache cleanup
+recovered disk space. Measured ClickHouse CPU throttling motivated the protected
+profile's four-CPU burst limit; the successful combined run used that capacity.
+Publication and decision deadlines, native SDKs and sampling carriers were not
+relaxed or fabricated. These bounded passes do not establish cold-start or
+long-running availability.
+
+The UI-to-moderator HTTP hop remains a local development exception; protected
+A2A delegation has no `allow_insecure_local` substitute. CF transport remains
+explicit development plaintext. Production PKI/CE semantics, native AMD64
+full-demo acceptance, universal bypass resistance, full tracing and CFN audit
+ingestion remain outside this qualification. PostgreSQL/Explorer are local debug
+facilities.
+
 ## Remaining demo qualification
 
 The [local deployment run on 2026-10-26](../../../../deployments/README.md#local-deployment-validation-2026-10-26)
@@ -510,8 +622,10 @@ make demo name=noa adapter=shadi infra=mini-kube action=verify
 | SHADi BLOCK | Sensitive schedule delegation has a recorded BLOCK and the target counter does not increase |
 | SHADi CFN outage | Ingress fails with the exact request's classified CF unavailable/timeout authorization and distinct trusted-host send reference; all independent execution counters remain unchanged; CFN is restored in `finally` |
 
-The Envoy driver additionally checks Audit Flows, three current `Qualified`
-bindings and zero observed journal loss/failure/queue metrics. Model refusal alone
+The Envoy driver additionally checks Audit Flows and all current `Qualified`
+bindings: three specialists, plus the moderator in the protected profile. A
+normal verification requires no increase in journal drop/failure counters and
+empty final queues; deliberate earlier outage counters remain visible. Model refusal alone
 is not a successful policy test. Failed attempts retain evidence.
 
 On outage, the native application's error response can omit `session_id`. The

@@ -23,6 +23,10 @@ spec:
         sidecar.istio.io/inject: 'false'
     spec:
       enableServiceLinks: false
+      {{- if .Values.journal.serverSecret }}
+      securityContext:
+        fsGroup: 65532
+      {{- end }}
       containers:
       - name: app
         imagePullPolicy: IfNotPresent
@@ -40,7 +44,19 @@ spec:
         - name: BFF_HTTP_ADDRESS
           value: {{ include "noa.env" (dict "root" . "name" "BFF_HTTP_ADDRESS" "default" ":8082") | quote }}
         - name: BFF_GRPC_ALLOW_INSECURE_LOCAL
+          {{- if .Values.journal.serverSecret }}
+          value: 'false'
+        - name: BFF_GRPC_TLS_CA_FILE
+          value: /journal/ca.crt
+        - name: BFF_GRPC_TLS_CERT_FILE
+          value: /journal/tls.crt
+        - name: BFF_GRPC_TLS_KEY_FILE
+          value: /journal/tls.key
+        - name: BFF_GRPC_AUDIT_WRITER_IDENTITIES
+          value: {{ required "journal.writerIdentities is required" .Values.journal.writerIdentities | quote }}
+          {{- else }}
           value: {{ include "noa.env" (dict "root" . "name" "BFF_GRPC_ALLOW_INSECURE_LOCAL" "default" "true") | quote }}
+          {{- end }}
         - name: DB_USERNAME
           valueFrom:
             secretKeyRef:
@@ -86,7 +102,19 @@ spec:
           periodSeconds: 5
           failureThreshold: 60
         image: {{ include "noa.image" (dict "image" (index .Values.images "mediation-core") "environment" .Values.environment) | quote }}
+        {{- if .Values.journal.serverSecret }}
+        volumeMounts:
+        - name: journal
+          mountPath: /journal
+          readOnly: true
+      volumes:
+      - name: journal
+        secret:
+          secretName: {{ .Values.journal.serverSecret | quote }}
+          defaultMode: 0440
+        {{- else }}
       volumes: []
+        {{- end }}
 ---
 apiVersion: v1
 kind: Service

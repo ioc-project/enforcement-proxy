@@ -95,7 +95,11 @@ enabling this operator is only for separately selected Istio workloads.
 ## Inbound TLS compatibility
 
 The operator disables stateful and stateless session resumption on its selected
-inbound TLS filter chains. Envoy reports certificate validation as false for
+certificate-bound inbound TLS filter chains, which require administrator-qualified
+STRICT mesh TLS. Outbound-only and explicit insecure inbound profiles leave
+inbound transport sockets unchanged; the probe applies the same profile-aware
+requirement. This avoids creating a server TLS context on an opaque passthrough
+chain in a permissive listener. Envoy reports certificate validation as false for
 resumed client sessions; accepting a retained SAN would weaken the binding gate.
 The probe checks both active resumption settings, while full client certificate
 validation and exact SAN matching remain mandatory. New TLS connections perform
@@ -136,6 +140,32 @@ old grants to the new hash or weaken the source binding to bypass the refusal.
 Scale-down or Pod replacement also requires removing obsolete UID grants from
 the catalogue and qualifying new instances. This workflow has an availability
 cost; no zero-gap upgrade or automatic production qualification is claimed.
+
+## Journal credential lifecycle
+
+The protected profile references each workload's existing journal Secret and
+writer URI SAN. The operator validates trust, client-auth usage and the exact
+authorized identity, then mounts only that workload's credentials into
+`istio-proxy`. It does not issue certificates; keep the CA signing key with the
+issuer, outside the referenced Secrets.
+
+Changing the referenced Secret's resource version or the profile's Secret
+reference changes the configuration hash. For protected local-workload routes,
+follow the [approved-workload upgrade](#upgrading-an-approved-local-workload)
+procedure above: drain and clear grants before rotation, qualify replacement
+Pods, then approve their new UID/IP/hash bindings. Existing grants cannot carry
+across the change. Profiles without local-workload grants roll after validation.
+A ready replacement must deliver an acknowledged final record before journal qualification succeeds. An invalid replacement
+credential leaves the binding unqualified; it does not enable plaintext.
+
+The journal server and standalone gateway load TLS credentials at startup and
+need their own controlled restart after an in-place Secret update. Plan trust
+overlap and drain, then verify replacement Pod UIDs, hashes, mounted public
+certificate fingerprints, writer authorization and recovered delivery. Zero
+queue depth alone excludes an in-flight record and cannot establish a full drain.
+Pending records may be lost when the configuration or process is destroyed.
+See the [shared rotation runbook](README.md#journal-credential-rotation-and-restart)
+and [bounded runtime evidence](../../../demos/mini-kube/noa/docs/validation.md).
 
 ## Istio transport correlation
 

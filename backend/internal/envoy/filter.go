@@ -89,11 +89,14 @@ func NewHTTPFilter(cfg Config, callbacks Callbacks) *HTTPFilter {
 func (f *HTTPFilter) DecodeHeaders(headers HeaderMap, endStream bool) Status {
 	f.headers = headers
 	activeTrace, activeSpan, activeValid := activeSpanReference(headers)
-	metadata, configured := f.cfg.Routes.Resolve(headers.Get(":path"))
+	route, configured := f.cfg.Routes.Match(headers.Get(":path"))
+	if f.cfg.Routes.HasClusterVariants(headers.Get(":path")) {
+		route, configured = f.cfg.Routes.Match(headers.Get(":path"), f.callbacks.PeerInfo().UpstreamCluster)
+	}
 	if !configured {
 		return Continue
 	}
-	route, _ := f.cfg.Routes.Match(headers.Get(":path"))
+	metadata := route.metadata()
 	if len(route.JSONRPCMethods) > 0 && headers.Get(":method") != "POST" {
 		return Continue
 	}

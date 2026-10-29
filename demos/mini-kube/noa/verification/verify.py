@@ -155,7 +155,8 @@ def outage_session(records, marker, query):
     return {'session_id': session, 'audit_record_ids': [r['auditRecordId'] for r in matches]}
 
 
-def verify(cluster, root, namespace, workloads, wait_proxies, request):
+def verify(cluster, root, namespace, workloads, wait_proxies, request, *, binding_workloads=None):
+    binding_workloads = tuple(binding_workloads or workloads)
     wait_proxies(cluster)
     out = root / 'integration-results' / ('noa-mini-kube-' + uuid.uuid4().hex)
     out.mkdir(parents=True)
@@ -177,6 +178,13 @@ def verify(cluster, root, namespace, workloads, wait_proxies, request):
                 '-n', namespace, 'exec', 'deployment/' + workload, '-c', 'app', '--', '/app/bin/python', '-c', code))
         return snapshots
 
+    def writer_metrics():
+        result = {}
+        for role in binding_workloads:
+            raw = cluster.kubectl('-n', namespace, 'exec', 'deployment/' + role, '-c', 'istio-proxy', '--', '/usr/local/bin/pilot-agent', 'request', 'GET', 'stats?format=json&filter=ioc.audit_journal')
+            result[role] = {s['name']: s['value'] for s in json.loads(raw)['stats']}
+        return result
+
     def session_data(session, audit):
         assert re.fullmatch(r'[A-Za-z0-9_-]{1,128}', session), 'Invalid native session'
         spans = query("SELECT TraceId, SpanId, SpanName, ServiceName, StatusCode FROM default.otel_traces WHERE TraceId IN "
@@ -194,6 +202,7 @@ def verify(cluster, root, namespace, workloads, wait_proxies, request):
         return records, spans
 
     try:
+        evidence["initial_writer_metrics"] = writer_metrics()
         with contextlib.ExitStack() as stack:
             ui = stack.enter_context(cluster.forward('noa-ui', 80))
             audit = stack.enter_context(cluster.forward('enforcement-mediation-core', 8082))
@@ -277,18 +286,18 @@ def verify(cluster, root, namespace, workloads, wait_proxies, request):
                 cluster.wait('ioc-scale-cfn-svc')
             for _ in range(60):
                 bindings = json.loads(cluster.kubectl('-n', namespace, 'get', 'mediationbindings', '-o', 'json'))['items']
-                if len(bindings) == len(workloads) and all(any(c['type'] == 'Qualified' and c['status'] == 'True' and c.get('observedGeneration') == b['metadata']['generation'] for c in b.get('status', {}).get('conditions', [])) for b in bindings):
+                if {b["spec"]["workloadName"] for b in bindings} == set(binding_workloads) and len(bindings) == len(binding_workloads) and all(any(c['type'] == 'Qualified' and c['status'] == 'True' and c.get('observedGeneration') == b['metadata']['generation'] for c in b.get('status', {}).get('conditions', [])) for b in bindings):
                     break
                 time.sleep(1)
             else:
-                raise AssertionError('Not all three bindings qualified')
+                raise AssertionError('Not all current bindings qualified')
             evidence['bindings'] = bindings
-            for role in workloads:
-                raw = cluster.kubectl('-n', namespace, 'exec', 'deployment/' + role, '-c', 'istio-proxy', '--', '/usr/local/bin/pilot-agent', 'request', 'GET', 'stats?format=json&filter=ioc.audit_journal')
-                stats = json.loads(raw)['stats']
-                for metric in ('ioc.audit_journal_dropped_total', 'ioc.audit_journal_delivery_failures_total', 'ioc.audit_journal_queue_depth'):
-                    values = [s['value'] for s in stats if s['name'].endswith(metric)]
-                    assert values and all(v == 0 for v in values), (role, metric, values)
+            evidence['final_writer_metrics'] = writer_metrics()
+            for role, stats in evidence['final_writer_metrics'].items():
+                for metric in ('ioc.audit_journal_dropped_total', 'ioc.audit_journal_delivery_failures_total'):
+                    before = evidence['initial_writer_metrics'][role]
+                    assert metric in stats and metric in before and stats[metric] == before[metric], (role, metric, before, stats)
+                assert stats.get('ioc.audit_journal_queue_depth') == 0, (role, stats)
             evidence['passed'] = True
     except Exception as error:
         evidence['error'] = str(error)
