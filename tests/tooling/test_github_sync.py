@@ -246,8 +246,16 @@ class WorkflowPublicationTests(unittest.TestCase):
             fake.write_text("#!" + sys.executable + "\n" + '''import json,os,sys
 args=sys.argv[1:]
 if args[0]=="api":
+ if "--slurp" in args and any(flag in args for flag in ("--jq", "-q", "--template", "-t")):
+  sys.exit("the --slurp option is not supported with --jq or --template")
  if "commits/main" in args[1]:print(os.environ["LATEST"])
- else:print(json.dumps([{"number":25,"state":os.environ["ISSUE_STATE"],"title":"done","body":""}]))
+ else:
+  pages = [
+   [{"number":24,"state":"closed","title":"unrelated","body":"","labels":[]},
+    {"number":26,"state":"open","title":"pull request","body":"","labels":[],"pull_request":{}}],
+   [{"number":25,"state":os.environ["ISSUE_STATE"].lower(),"title":"done","body":"","labels":[]}],
+  ]
+  print(json.dumps(pages if "--slurp" in args else pages[0]))
 else:
  with open(os.environ["CALLS"],"a") as out:out.write(json.dumps(args)+"\\n")
 ''')
@@ -262,6 +270,13 @@ else:
                        RUNNER_TEMP=str(root), GITHUB_STEP_SUMMARY=str(root / "summary"))
             result = subprocess.run(["bash", "-c", command], cwd=root, env=env, text=True, capture_output=True)
             writes = [json.loads(x) for x in calls.read_text().splitlines()] if calls.exists() else []
+            if result.returncode == 0:
+                # Exercise the real workflow's page flattening, PR filtering and
+                # REST state normalization before the publisher reads its input.
+                self.assertEqual(json.loads((root / "github-issues.json").read_text()), [
+                    {"number":24,"state":"CLOSED","title":"unrelated","body":"","labels":[]},
+                    {"number":25,"state":github_state,"title":"done","body":"","labels":[]},
+                ])
             return result, writes
 
     def test_push_automatically_closes_from_the_committed_export(self):
