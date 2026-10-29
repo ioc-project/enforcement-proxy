@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Build a curated publication plan for Beads → GitHub Issues.
+"""Publish the committed Beads export to GitHub, without a CI Dolt database.
 
-The workflow owns side effects. This helper only reads Beads and GitHub JSON and
-emits a deterministic plan, which makes the publication policy testable.
+Existing links are updated automatically. Only publish:github opts an unlinked
+Bead into creation. A marker in the created issue makes retries idempotent even
+before its URL is copied back into the local Beads database.
 """
 
 from __future__ import annotations
@@ -10,131 +11,172 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import subprocess
+import tempfile
 from pathlib import Path
 from typing import Any
 
-
 ISSUE_URL = re.compile(r"^https://github\.com/(?P<repo>[^/]+/[^/]+)/issues/(?P<number>\d+)$")
-AUTO_TYPES = {"epic", "bug", "decision"}
-MANAGED_LABEL = "beads:managed"
-RETIRED_LABEL = "beads:retired"
+IDENTITY = re.compile(r"<!-- beads-github-sync:id=([^\s<>]+) -->")
+PUBLISHED_STATE = re.compile(r"<!-- beads-github-sync:state=([a-z_]+) -->")
 MARKER = "<!-- beads-github-sync:metadata -->"
-BATCH_SIZE = 50
+MANAGED_LABEL = "beads:managed"
+ACTIVE = {"open", "in_progress", "blocked"}
 
 
-def load(path: str) -> list[dict[str, Any]]:
-    return json.loads(Path(path).read_text())
+def load_export(path: str) -> list[dict[str, Any]]:
+    records = [json.loads(line) for line in Path(path).read_text().splitlines() if line.strip()]
+    seen = set()
+    for record in records:
+        identifier = record.get("id")
+        if not isinstance(identifier, str) or not identifier or re.search(r"[\s<>]", identifier):
+            raise ValueError("invalid Beads ID")
+        if identifier in seen:
+            raise ValueError("duplicate Beads ID: " + identifier)
+        seen.add(identifier)
+    return records
 
 
 def issue_number(bead: dict[str, Any], repository: str) -> int | None:
     value = bead.get("external_ref")
-    if not isinstance(value, str):
-        return None
-    match = ISSUE_URL.match(value)
-    if not match or match.group("repo") != repository:
-        return None
-    return int(match.group("number"))
-
-
-def is_eligible(bead: dict[str, Any]) -> bool:
-    if bead.get("status") != "open":
-        return False
-    labels = set(bead.get("labels") or [])
-    return (
-        bead.get("issue_type") in AUTO_TYPES
-        or "risk" in labels
-        or "publish:github" in labels
-    )
+    match = ISSUE_URL.match(value) if isinstance(value, str) else None
+    return int(match.group("number")) if match and match.group("repo") == repository else None
 
 
 def metadata(bead: dict[str, Any]) -> str:
-    labels = set(bead.get("labels") or [])
-    parent = bead.get("parent") or "—"
-    due = bead.get("due_at") or "—"
-    owner = bead.get("owner") or "unassigned"
-    return "\n".join(
-        [
-            MARKER,
-            "**Managed by Beads.** Beads is the canonical source for this work item; GitHub is for visibility and comments.",
-            f"- Beads ID: `{bead['id']}`",
-            f"- Type: `{bead.get('issue_type', 'task')}` · Priority: `P{bead.get('priority', '—')}`",
-            f"- Owner: {owner}",
-            f"- Parent: `{parent}` · Due: {due}",
-            f"- Publication: {'explicit (`publish:github`)' if 'publish:github' in labels else 'policy-selected'}",
-        ]
-    )
+    return "\n".join([
+        f"<!-- beads-github-sync:id={bead['id']} -->",
+        f"<!-- beads-github-sync:state={bead['status']} -->",
+        MARKER,
+        f"Beads: `{bead['id']}` · State: `{bead['status']}` · Priority: `P{bead.get('priority', '—')}`",
+        "Managed from the Beads export committed to main. Update work state in Beads, then commit/export it; GitHub comments remain available for discussion.",
+    ])
 
 
-def batches(items: list[str], size: int = BATCH_SIZE) -> list[list[str]]:
-    return [items[start : start + size] for start in range(0, len(items), size)]
+def body(bead: dict[str, Any]) -> str:
+    parts = [bead.get("description") or ""]
+    if bead.get("acceptance_criteria"):
+        parts.append("## Acceptance criteria\n\n" + bead["acceptance_criteria"])
+    parts.append(metadata(bead))
+    return "\n\n".join(part for part in parts if part)
 
 
-def plan(beads: list[dict[str, Any]], issues: list[dict[str, Any]], repository: str, scope: set[str], cleanup_legacy: bool) -> dict[str, Any]:
+def plan(beads: list[dict[str, Any]], issues: list[dict[str, Any]], repository: str, scope: set[str]) -> dict[str, Any]:
     by_number = {item["number"]: item for item in issues}
-    linked_numbers = {number for bead in beads if (number := issue_number(bead, repository)) is not None}
-    candidates = [bead for bead in beads if is_eligible(bead) and (not scope or bead["id"] in scope)]
-    # A manual `only_issues` dispatch is a safe smoke-test scope: do not
-    # reconcile or retire unrelated linked records during that run.
-    linked = [
-        bead for bead in beads
-        if issue_number(bead, repository) is not None and (not scope or bead["id"] in scope)
-    ]
+    by_id = {}
+    for github in issues:
+        for identifier in IDENTITY.findall(github.get("body") or ""):
+            if identifier in by_id:
+                raise ValueError("duplicate publication marker: " + identifier)
+            by_id[identifier] = github["number"]
 
-    managed = []
-    retire = []
-    for bead in linked:
-        number = issue_number(bead, repository)
-        assert number is not None
-        github = by_number.get(number)
-        if not github:
+    managed, creates = [], []
+    linked_numbers = set()
+    for bead in beads:
+        identifier = bead["id"]
+        if scope and identifier not in scope:
             continue
-        # A linked closed Bead is legitimate history. Keep it visibly managed;
-        # only *unlinked* closed records are candidates for legacy retirement.
-        if is_eligible(bead) or bead.get("status") == "closed":
-            managed.append({"id": bead["id"], "number": number, "state": bead["status"], "metadata": metadata(bead)})
-        elif bead.get("status") == "open":
-            retire.append({"id": bead["id"], "number": number, "close": github.get("state") == "OPEN", "reason": "no longer eligible for automatic publication"})
+        status = bead.get("status")
+        if status not in ACTIVE | {"closed", "deferred"}:
+            raise ValueError("invalid Beads status: " + identifier)
+        explicit = "publish:github" in (bead.get("labels") or [])
+        reference, marked = issue_number(bead, repository), by_id.get(identifier)
+        if reference is not None and marked is not None and reference != marked:
+            raise ValueError("conflicting publication links: " + identifier)
+        number = reference if reference is not None else marked
+        if number is None:
+            if explicit and status in ACTIVE:
+                if bead.get("external_ref"):
+                    raise ValueError("publication reference belongs to another tracker: " + identifier)
+                creates.append({"id": identifier, "title": bead["title"], "body": body(bead)})
+            continue
+        if number in linked_numbers:
+            raise ValueError("multiple Beads link the same GitHub issue")
+        linked_numbers.add(number)
+        github = by_number.get(number)
+        if github is None:
+            raise ValueError("linked GitHub issue is missing: " + identifier)
+        markers = IDENTITY.findall(github.get("body") or "")
+        if markers and markers != [identifier]:
+            raise ValueError("conflicting publication links: " + identifier)
+        # Deferral is not completion; preserve its existing GitHub state.
+        state = github["state"].lower()
+        if status == "closed":
+            state = "closed"
+        elif status in ACTIVE and (explicit or PUBLISHED_STATE.findall(github.get("body") or "") == ["closed"]):
+            # Intent survives skipped runs. Explicit publication remains
+            # canonical; otherwise only undo a closure published by this tool.
+            state = "open"
+        title, rendered = bead["title"], body(bead)
+        # Existing human/legacy text is left alone when it already carries
+        # the current description. A real field change remains detectable even
+        # when several main pushes occur before the next publication.
+        plain = rendered.split("<!-- beads-github-sync:id=", 1)[0].strip()
+        legacy_current = (github.get("body") or "").strip() == plain
+        edit = title != github.get("title") or (rendered != github.get("body") if markers else not legacy_current)
+        if state == "closed" and state != github["state"].lower():
+            edit = True  # Persist the tool-owned closure for future resumption.
+        managed.append({
+            "id": identifier, "number": number, "state": state,
+            "title": title, "body": rendered,
+            "edit": edit,
+            "change_state": state != github["state"].lower(),
+        })
+    return {"candidate_ids": [item["id"] for item in creates], "creates": creates,
+            "managed": managed, "retire": [],
+            "summary": {"create": len(creates), "linked": len(managed),
+                        "edit": sum(item["edit"] for item in managed),
+                        "change_state": sum(item["change_state"] for item in managed)}}
 
-    # Legacy records have no Beads link. Only a manual migration may touch them,
-    # and only if they carry the labels produced by the old mirror.
-    # Legacy records have no Bead ID, so they cannot participate in a scoped
-    # smoke test. Require an unscoped, explicitly opted-in migration.
-    if cleanup_legacy and not scope:
-        for github in issues:
-            labels = {label["name"] for label in github.get("labels", [])}
-            if (
-                github["number"] not in linked_numbers
-                and github.get("state") == "CLOSED"
-                and ("type::task" in labels or "type::epic" in labels or "type::decision" in labels)
-                and any(label.startswith("priority::") for label in labels)
-            ):
-                retire.append({"id": None, "number": github["number"], "close": False, "reason": "legacy unlinked Beads mirror"})
 
-    return {
-        "candidate_ids": [bead["id"] for bead in candidates],
-        "candidate_batches": batches([bead["id"] for bead in candidates]),
-        "managed": managed,
-        "retire": retire,
-        "summary": {
-            "candidates": len(candidates),
-            "managed": len(managed),
-            "retire": len(retire),
-            "retire_open": sum(item["close"] for item in retire),
-            "scope_skipped": sum(1 for bead in beads if is_eligible(bead) and scope and bead["id"] not in scope),
-        },
-    }
+def apply(publication: dict[str, Any], repository: str) -> None:
+    def gh(*args: str) -> None:
+        # Keep stdout reserved for the JSON plan, including when gh prints a URL.
+        result = subprocess.run(["gh", *args], text=True, capture_output=True)
+        if result.returncode:
+            raise RuntimeError(result.stderr.strip() or "GitHub update failed")
+
+    with tempfile.TemporaryDirectory(prefix="beads-github-") as directory:
+        path = Path(directory) / "body.md"
+        if publication["creates"]:
+            gh("label", "create", MANAGED_LABEL, "--repo", repository, "--color", "1d76db",
+               "--description", "Published and managed by Beads", "--force")
+        for item in publication["managed"]:
+            number = str(item["number"])
+            edit_args = ("issue", "edit", number, "--repo", repository, "--title", item["title"], "--body-file", str(path))
+            if item["edit"]:
+                path.write_text(item["body"])
+            # Persist close intent before closing. Retain it during a reopen
+            # until the state change succeeds, so partial retries cannot lose it.
+            if item["edit"] and item["state"] == "closed":
+                gh(*edit_args)
+            if item["change_state"]:
+                command = "close" if item["state"] == "closed" else "reopen"
+                gh("issue", command, number, "--repo", repository)
+            if item["edit"] and item["state"] != "closed":
+                gh(*edit_args)
+        for item in publication["creates"]:
+            path.write_text(item["body"])
+            gh("issue", "create", "--repo", repository, "--title", item["title"],
+               "--body-file", str(path), "--label", MANAGED_LABEL)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--beads", required=True)
+    parser.add_argument("--export", required=True, dest="export_path")
     parser.add_argument("--issues", required=True)
     parser.add_argument("--repository", required=True)
     parser.add_argument("--only-issues", default="")
-    parser.add_argument("--cleanup-legacy", action="store_true")
+    parser.add_argument("--apply", action="store_true", help="write the validated plan; default is read-only")
     args = parser.parse_args()
     scope = {item.strip() for item in args.only_issues.split(",") if item.strip()}
-    print(json.dumps(plan(load(args.beads), load(args.issues), args.repository, scope, args.cleanup_legacy), indent=2, sort_keys=True))
+    try:
+        publication = plan(load_export(args.export_path), json.loads(Path(args.issues).read_text()), args.repository, scope)
+        if args.apply:
+            apply(publication, args.repository)
+    except (ValueError, RuntimeError) as error:
+        parser.exit(1, f"Publication refused: {error}\n")
+    print(json.dumps(publication, indent=2, sort_keys=True))
 
 
 if __name__ == "__main__":
