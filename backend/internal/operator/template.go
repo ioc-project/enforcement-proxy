@@ -55,7 +55,7 @@ func patchTemplate(dep *appsv1.Deployment, binding, configHash, cm, secret strin
 		userMounts = append(userMounts, map[string]interface{}{"name": "ioc-journal", "mountPath": "/etc/sidecar/journal", "readOnly": true})
 	}
 	// Kubelet projects the actual Pod instance; a replacement cannot choose its UID.
-	podVolume := corev1.Volume{Name: "ioc-pod", VolumeSource: corev1.VolumeSource{DownwardAPI: &corev1.DownwardAPIVolumeSource{Items: []corev1.DownwardAPIVolumeFile{{Path: "hash", FieldRef: &corev1.ObjectFieldSelector{APIVersion: "v1", FieldPath: "metadata.annotations['ioc.cisco.com/configuration-hash']"}}, {Path: "uid", FieldRef: &corev1.ObjectFieldSelector{APIVersion: "v1", FieldPath: "metadata.uid"}}, {Path: "namespace", FieldRef: &corev1.ObjectFieldSelector{APIVersion: "v1", FieldPath: "metadata.namespace"}}}}}}
+	podVolume := localIdentityVolume()
 	volumes = append(volumes, podVolume)
 	podRaw, _ := json.Marshal(podVolume)
 	var podMap map[string]interface{}
@@ -533,4 +533,8 @@ func removeTemplate(dep *appsv1.Deployment, binding string) error {
 	t.Spec.Volumes = volumes
 	delete(t.Annotations, ownershipAnnotation)
 	return nil
+}
+
+func localIdentityVolume() corev1.Volume {
+	return corev1.Volume{Name: "ioc-pod", VolumeSource: corev1.VolumeSource{DownwardAPI: &corev1.DownwardAPIVolumeSource{Items: []corev1.DownwardAPIVolumeFile{{Path: "hash", FieldRef: &corev1.ObjectFieldSelector{APIVersion: "v1", FieldPath: "metadata.annotations['ioc.cisco.com/configuration-hash']"}}, {Path: "uid", FieldRef: &corev1.ObjectFieldSelector{APIVersion: "v1", FieldPath: "metadata.uid"}}, {Path: "namespace", FieldRef: &corev1.ObjectFieldSelector{APIVersion: "v1", FieldPath: "metadata.namespace"}}}}}}
 }

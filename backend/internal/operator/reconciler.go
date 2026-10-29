@@ -190,34 +190,41 @@ func (r *Reconciler) adopt(ctx context.Context, mas *unstructured.Unstructured, 
 		return err
 	}
 	raw := profile.Data[workload+".sidecar-spec.yaml"]
-	if err := validateProfile(raw, mas.GetName(), r.Config.AllowInsecureDevelopment); err != nil {
+	parsedProfile, err := parseProfile(raw, mas.GetName(), r.Config.AllowInsecureDevelopment)
+	if err != nil {
 		return r.fail(ctx, b, "InvalidProfile", err)
 	}
-	localIdentity, localErr := localRouteIdentity(raw)
+	localIdentity, localErr := parsedLocalRouteIdentity(parsedProfile)
 	if localErr != nil {
 		return r.fail(ctx, b, "InvalidLocalIdentity")
 	}
-	localBinding := ""
+	var localBinding *envoy.LocalWorkloadBinding
 	if localIdentity != nil {
-		localBinding = profile.Data[workload+".local-workload.json"]
-		if localBinding == "" {
-			empty, _ := json.Marshal(envoy.LocalWorkloadBinding{BindingUID: string(b.GetUID()), Identity: *localIdentity, Pods: map[string][]string{}})
-			localBinding = string(empty)
-		}
-		if err := r.validateLocalApprovals(ctx, dep, localBinding); err != nil {
-			return r.fail(ctx, b, "InvalidLocalIdentity")
-		}
-		var binding envoy.LocalWorkloadBinding
-		_ = json.Unmarshal([]byte(localBinding), &binding)
-		if binding.Identity != *localIdentity || binding.BindingUID != string(b.GetUID()) {
-			return r.fail(ctx, b, "InvalidLocalIdentity")
+		localBinding = &envoy.LocalWorkloadBinding{BindingUID: string(b.GetUID()), Identity: *localIdentity, Pods: map[string][]string{}}
+		if rawBinding := profile.Data[workload+".local-workload.json"]; rawBinding != "" {
+			localBinding = &envoy.LocalWorkloadBinding{}
+			if err := json.Unmarshal([]byte(rawBinding), localBinding); err != nil {
+				return r.fail(ctx, b, "InvalidLocalBinding")
+			}
 		}
 	}
+	if err := r.revokeLocalApprovals(ctx, dep.Namespace, name, localBinding); err != nil {
+		return r.fail(ctx, b, "LocalRevocationFailed")
+	}
+	if localBinding != nil {
+		if localBinding.Identity != *localIdentity || localBinding.BindingUID != string(b.GetUID()) {
+			return r.fail(ctx, b, "LocalBindingIdentityMismatch")
+		}
+		if err := r.validateLocalApprovals(ctx, dep, *localBinding); err != nil {
+			return r.fail(ctx, b, localApprovalReason(err))
+		}
+	}
+
 	values := &corev1.ConfigMap{}
 	if err := r.Get(ctx, types.NamespacedName{Namespace: r.Config.Namespace, Name: r.Config.RuntimeConfigMap}, values); err != nil {
 		return r.fail(ctx, b, "RuntimeMissing")
 	}
-	if err := validateProfileRuntime(raw, values.Data, r.Config.AllowInsecureDevelopment); err != nil {
+	if err := validateParsedProfileRuntime(parsedProfile, values.Data, r.Config.AllowInsecureDevelopment); err != nil {
 		return r.fail(ctx, b, "InvalidRuntime")
 	}
 	secretName := profile.Data[workload+".journal-secret"]
@@ -243,6 +250,10 @@ func (r *Reconciler) adopt(ctx context.Context, mas *unstructured.Unstructured, 
 		secretName = ""
 	}
 	cfgHash := configurationHash(raw, values.Data, r.Config.Release, secretVersion)
+	if localBinding != nil && len(localBinding.Pods) > 0 && localBinding.ConfigurationHash != cfgHash {
+		return r.fail(ctx, b, "LocalApprovalHashMismatch")
+	}
+
 	base := dep.DeepCopy()
 	if err := patchTemplate(dep, name, cfgHash, name+"-profile", secretName, r.Config.Release, values.Data); err != nil {
 		return r.fail(ctx, b, "OwnershipConflict")
@@ -262,16 +273,12 @@ func (r *Reconciler) adopt(ctx context.Context, mas *unstructured.Unstructured, 
 		}
 	}
 	cm := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: name + "-profile", Namespace: dep.Namespace, Labels: map[string]string{ownerLabel: name}}, Data: map[string]string{"sidecar-spec.yaml": raw}}
-	if localIdentity != nil {
-		var binding envoy.LocalWorkloadBinding
-		_ = json.Unmarshal([]byte(localBinding), &binding)
-		if len(binding.Pods) > 0 && binding.ConfigurationHash != cfgHash {
-			return r.fail(ctx, b, "InvalidLocalIdentity")
-		}
-		binding.ConfigurationHash = cfgHash
-		rendered, _ := json.Marshal(binding)
+	if localBinding != nil {
+		localBinding.ConfigurationHash = cfgHash
+		rendered, _ := json.Marshal(localBinding)
 		cm.Data["local-workload.json"] = string(rendered)
 	}
+
 	if err := r.upsert(ctx, cm, name); err != nil {
 		return r.fail(ctx, b, "ResourceConflict")
 	}

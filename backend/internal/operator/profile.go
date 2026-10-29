@@ -14,13 +14,13 @@ import (
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/runtimeconfig"
 )
 
-func validateProfile(raw, mas string, development bool) error {
+func parseProfile(raw, mas string, development bool) (envoy.SidecarSpec, error) {
 	var spec envoy.SidecarSpec
 	if err := yaml.UnmarshalStrict([]byte(raw), &spec); err != nil {
-		return diagnosticError("profile must be valid SidecarSpec YAML with only known fields and correctly typed values")
+		return spec, diagnosticError("profile must be valid SidecarSpec YAML with only known fields and correctly typed values")
 	}
 	if spec.Mediation == nil || spec.Mediation.Inbound == nil || spec.Mediation.Outbound == nil || spec.Mediation.Inbound.Routes == nil || spec.Mediation.Outbound.Routes == nil {
-		return diagnosticError("both inbound and outbound route arrays required")
+		return spec, diagnosticError("both inbound and outbound route arrays required")
 	}
 	count := 0
 	for _, table := range []struct {
@@ -28,25 +28,25 @@ func validateProfile(raw, mas string, development bool) error {
 		spec      *envoy.DirectionSpec
 	}{{"inbound", spec.Mediation.Inbound}, {"outbound", spec.Mediation.Outbound}} {
 		if err := (envoy.RouteTable{Direction: table.direction, Routes: table.spec.Routes}).Validate(); err != nil {
-			return diagnosticError(table.direction + " routes: " + safeRouteDiagnostic(err))
+			return spec, diagnosticError(table.direction + " routes: " + safeRouteDiagnostic(err))
 		}
 		for _, route := range table.spec.Routes {
 			count++
 			if route.MASID != mas {
-				return diagnosticError("profile MAS identity does not match adoption")
+				return spec, diagnosticError("profile MAS identity does not match adoption")
 			}
 			if route.AllowInsecureLocal && !development {
-				return diagnosticError("plaintext peer binding requires explicit development mode")
+				return spec, diagnosticError("plaintext peer binding requires explicit development mode")
 			}
 			if route.ActivityProfile != "boundary" && route.ActivityProfile != "external" {
-				return diagnosticError("operator routes must explicitly select boundary or external activity")
+				return spec, diagnosticError("operator routes must explicitly select boundary or external activity")
 			}
 		}
 	}
 	if count == 0 {
-		return diagnosticError("profile contains no protected routes")
+		return spec, diagnosticError("profile contains no protected routes")
 	}
-	return nil
+	return spec, nil
 }
 
 // Route validation errors may contain route paths and peer identities. Match
@@ -74,7 +74,7 @@ func safeRouteDiagnostic(err error) string {
 	return "route validation failed"
 }
 
-func validateRuntime(values map[string]string, development bool) error {
+func validateParsedProfileRuntime(spec envoy.SidecarSpec, values map[string]string, development bool) error {
 	cfg, err := runtimeconfig.FromEnv(func(key string) string { return values[key] })
 	if err != nil {
 		return err
@@ -82,20 +82,8 @@ func validateRuntime(values map[string]string, development bool) error {
 	if !development && (cfg.CF.AllowPlaintext || cfg.AuditJournalAllowInsecureLocal || (cfg.Boundary != nil && cfg.Boundary.Publisher.AllowInsecure)) {
 		return fmt.Errorf("plaintext transports require explicit development mode")
 	}
-	return nil
-}
-
-func validateProfileRuntime(raw string, values map[string]string, development bool) error {
-	if err := validateRuntime(values, development); err != nil {
-		return err
-	}
-	cfg, err := runtimeconfig.FromEnv(func(key string) string { return values[key] })
-	if err != nil {
-		return err
-	}
-	var spec envoy.SidecarSpec
-	if err := yaml.UnmarshalStrict([]byte(raw), &spec); err != nil {
-		return err
+	if spec.Mediation == nil || spec.Mediation.Inbound == nil || spec.Mediation.Outbound == nil {
+		return fmt.Errorf("missing mediation directions")
 	}
 	for _, direction := range []*envoy.DirectionSpec{spec.Mediation.Inbound, spec.Mediation.Outbound} {
 		for _, route := range direction.Routes {
