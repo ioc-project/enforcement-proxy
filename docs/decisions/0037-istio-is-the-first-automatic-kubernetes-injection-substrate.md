@@ -85,6 +85,40 @@ This gate also proves the Go shared-library ABI, Wasm loading and filter order i
 Failure stops `9xf.2`; it does not permit a header fallback or a different interception mechanism
 under this ADR. Selecting another mechanism requires amending or superseding this decision.
 
+### Accepted outbound identity amendment — 2026-10-28
+
+Rafael explicitly approved the protected Pod/ServiceAccount outbound design on
+2026-10-28 and requested implementation. At his direction this is a dated
+amendment to this ADR, without a new ADR. It replaces the earlier requirement
+for an outbound **downstream** certificate; the inbound certificate/SAN gate
+remains unchanged. See the [approved source contract](../specs/enforcement-contract.md#istio-local-outbound-identity).
+
+Transparent local outbound HTTP uses an explicit `istio_local_workload` route
+mode, protected mapping of namespace/Deployment UID/ServiceAccount/MAS/source,
+kubelet-projected Pod UID and configuration hash, individual administrator
+approval of the admitted Pod and its IPs, and native physical connection origin.
+The binding must match before CF and again before forwarding. It must not use
+caller identity headers, missing-TLS inference or `allow_insecure_local`.
+Exact resolved upstream cluster and qualified destination TLS/SAN configuration
+remain required. Traceparent composition remains Wasm → active-span bridge → Go
+→ router; a native local-origin metadata accessor may precede Go.
+
+The trusted Pod and sidecar share one identity boundary. This does not provide
+isolation from a compromised application in that Pod or universal egress capture.
+Administrators own admission, enforced CNI/network policy and mesh security;
+activation requires qualification of the actual admitted Pod and configuration.
+A replacement Pod inherits no approval. Disabling/draining is required before
+changing protections; status reconciliation is not instantaneous revocation.
+
+The earlier phase-zero and validation-gate references to downstream URI SAN in
+both directions now mean authenticated inbound SAN and the protected local
+outbound binding respectively. Acceptance of this amendment does not establish
+implementation or deployed qualification. The specification records those states
+separately. The [2026-10-29 run](../specs/enforcement-contract.md#integrated-kubernetes-identity-qualification--2026-10-29)
+subsequently passed the scoped identity/transport gate with real admitted Pods,
+Calico/Istio CNI and mesh mTLS. Production CF/CE and secure journal lifecycle
+remain separate gates; this does not close the parent deployment qualification.
+
 ### The mediation configuration remains explicit
 
 Automatic injection does not make route configuration implicit. Each adopted MAS names one

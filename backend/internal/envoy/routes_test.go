@@ -1,6 +1,7 @@
 package envoy
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -168,5 +169,51 @@ func TestActivityContextModesAreBoundToTheirProtocol(t *testing.T) {
 		if err := (RouteTable{Routes: []Route{route}}).validate(); (err == nil) != tc.valid {
 			t.Fatalf("mode=%s protocol=%s err=%v", tc.mode, tc.protocol, err)
 		}
+	}
+}
+
+func TestLocalWorkloadBindingRequiresCurrentPodAndPhysicalOrigin(t *testing.T) {
+	d := t.TempDir()
+	identity := WorkloadIdentity{MASID: "mas", SourceAgentID: "src", Namespace: "team", ServiceAccount: "agent", DeploymentUID: "dep"}
+	raw, _ := json.Marshal(LocalWorkloadBinding{BindingUID: "binding", ConfigurationHash: "hash", Identity: identity, Pods: map[string][]string{"pod-1": {"10.0.0.2", "fd00::2"}}})
+	for name, value := range map[string]string{"binding": string(raw), "uid": "pod-1", "namespace": "team", "hash": "hash"} {
+		if err := os.WriteFile(filepath.Join(d, name), []byte(value), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reader := LocalIdentityReader{BindingPath: filepath.Join(d, "binding"), UIDPath: filepath.Join(d, "uid"), NamespacePath: filepath.Join(d, "namespace"), HashPath: filepath.Join(d, "hash")}
+	route := Route{SourceMode: "istio_local_workload", LocalWorkload: &identity, UpstreamCluster: "exact"}
+	for _, tc := range []struct {
+		name, address string
+		ok            bool
+	}{{"pod", "10.0.0.2:123", true}, {"ipv6", "[fd00::2]:123", true}, {"loopback", "127.0.0.1:123", true}, {"remote", "10.0.0.3:123", false}, {"absent", "", false}, {"bad", "10.0.0.2", false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			peer := reader.Bind(PeerInfo{PhysicalRemoteAddress: tc.address, UpstreamCluster: "exact"})
+			if (route.ValidatePeer(peer) == nil) != tc.ok {
+				t.Fatalf("peer=%+v", peer)
+			}
+		})
+	}
+	for _, tc := range []struct{ file, value string }{{"uid", "replacement"}, {"uid", "pod-1"}, {"binding", `{}`}} {
+		os.WriteFile(filepath.Join(d, tc.file), []byte(tc.value), 0600)
+		if tc.value != "pod-1" && route.ValidatePeer(reader.Bind(PeerInfo{PhysicalRemoteAddress: "10.0.0.2:123", UpstreamCluster: "exact"})) == nil {
+			t.Fatal("stale or revoked approval accepted")
+		}
+	}
+}
+func TestLocalSourceModeIsOutboundOnlyAndExplicit(t *testing.T) {
+	base := Route{Path: "/call", MASID: "mas", SourceAgentID: "src", DestinationAgentID: "dst", Protocol: "http", ItemKind: "tool_call", OperatingModel: "blackbox", UpstreamCluster: "outbound|8080||peer.team.svc.cluster.local", SourceMode: "istio_local_workload", LocalWorkload: &WorkloadIdentity{MASID: "mas", SourceAgentID: "src", Namespace: "team", ServiceAccount: "agent", DeploymentUID: "dep"}}
+	for _, tc := range []struct {
+		name, direction string
+		change          func(*Route)
+		ok              bool
+	}{{"valid", "outbound", func(*Route) {}, true}, {"inbound", "inbound", func(*Route) {}, false}, {"tls", "outbound", func(r *Route) { r.SourceURISAN = "spiffe://test/source" }, false}, {"insecure", "outbound", func(r *Route) { r.AllowInsecureLocal = true }, false}, {"implicit", "outbound", func(r *Route) { r.SourceMode = "" }, false}, {"unknown", "outbound", func(r *Route) { r.SourceMode = "guess" }, false}, {"missing", "outbound", func(r *Route) { r.LocalWorkload = nil }, false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := base
+			tc.change(&r)
+			if ((RouteTable{Direction: tc.direction, Routes: []Route{r}}).Validate() == nil) != tc.ok {
+				t.Fatal("wrong validation")
+			}
+		})
 	}
 }

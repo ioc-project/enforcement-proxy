@@ -17,7 +17,7 @@ func desiredResources(namespace, binding string, values map[string]string, cfg C
 		if direction == "outbound" {
 			context = "SIDECAR_OUTBOUND"
 		}
-		plugin, _ := json.Marshal(map[string]interface{}{"spec_path": "/etc/sidecar/profile/sidecar-spec.yaml", "direction": direction, "active_span_bridge": true})
+		plugin, _ := json.Marshal(map[string]interface{}{"spec_path": "/etc/sidecar/profile/sidecar-spec.yaml", "direction": direction, "active_span_bridge": true, "local_workload_binding": direction == "outbound"})
 		ef := Object(resourceGVKs[0], namespace, binding+"-"+direction)
 		typedConfig := map[string]interface{}{
 			"@type":      "type.googleapis.com/envoy.extensions.filters.http.golang.v3alpha.Config",
@@ -33,6 +33,14 @@ func desiredResources(namespace, binding string, values map[string]string, cfg C
 			"operation": "INSERT_BEFORE", "value": map[string]interface{}{"name": "envoy.filters.http.golang", "typed_config": typedConfig},
 		}}
 		ef.Object["spec"] = map[string]interface{}{"workloadSelector": map[string]interface{}{"labels": selector}, "configPatches": []interface{}{patch, activeSpanBridgePatch(context)}}
+		if direction == "outbound" {
+			patches := ef.Object["spec"].(map[string]interface{})["configPatches"].([]interface{})
+			ef.Object["spec"].(map[string]interface{})["configPatches"] = append(patches, localOriginPatch(context))
+		}
+		if direction == "inbound" {
+			patches := ef.Object["spec"].(map[string]interface{})["configPatches"].([]interface{})
+			ef.Object["spec"].(map[string]interface{})["configPatches"] = append(patches, freshInboundTLSPatch())
+		}
 		objects = append(objects, ef)
 	}
 	wasm := Object(resourceGVKs[1], namespace, binding+"-traceparent")
@@ -74,4 +82,26 @@ func activeSpanBridgePatch(context string) map[string]interface{} {
 			"mutations": map[string]interface{}{"request_mutations": mutations},
 		},
 	}}}
+}
+
+// Direct connection state is copied into native metadata, never HTTP headers.
+func localOriginPatch(context string) map[string]interface{} {
+	patch := activeSpanBridgePatch(context)
+	patch["patch"].(map[string]interface{})["value"] = map[string]interface{}{"name": "ioc.local_origin", "typed_config": map[string]interface{}{"@type": "type.googleapis.com/envoy.extensions.filters.http.lua.v3.Lua", "inline_code": localOriginLua}}
+	return patch
+}
+
+const localOriginLua = `function envoy_on_request(h)
+ h:streamInfo():dynamicMetadata():set("ioc.local_origin", "direct_remote", h:streamInfo():downstreamDirectRemoteAddress())
+end`
+
+// Envoy reports peerCertificateValidated=false for resumed sessions. The
+// certificate-bound inbound gate requires a fresh verified client handshake;
+// never substitute an asserted SAN for that validation result.
+func freshInboundTLSPatch() map[string]interface{} {
+	return map[string]interface{}{
+		"applyTo": "FILTER_CHAIN",
+		"match":   map[string]interface{}{"context": "SIDECAR_INBOUND", "listener": map[string]interface{}{"filterChain": map[string]interface{}{"transportProtocol": "tls"}}},
+		"patch":   map[string]interface{}{"operation": "MERGE", "value": map[string]interface{}{"transport_socket": map[string]interface{}{"name": "envoy.transport_sockets.tls", "typed_config": map[string]interface{}{"@type": "type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext", "disable_stateless_session_resumption": true, "disable_stateful_session_resumption": true}}}},
+	}
 }

@@ -199,3 +199,15 @@ but its output must not be presented as Kubernetes or production CF/CE qualifica
 `wait` and `run` commands for the explicit chart. `run` performs the full local sequence and is
 exposed as `make minikube-run`. It requires a deployment values file plus pre-created referenced
 Secrets and never installs credentials or a CF fixture.
+
+### Protected Istio local outbound identity
+
+`integration/istio_trace_bridge_e2e.py --local-workload` runs the current Linux plugin and
+preserve-mode Wasm in unique disposable Docker resources using the pinned Istio
+Envoy binary. Supply `--plugin`, `--wasm`, `--fixture-binary` (built from
+`backend/integration/tracebridgefixture`) and a new `--output` directory. It
+checks local origin, remote spoofing, Pod replacement/revocation and sampled,
+unsampled, original and malformed HTTP carriers, with independent CF/upstream
+counts and final journal records. The CF and journal are fixtures; this is not
+Kubernetes admission/CNI, real mesh mTLS or production release qualification.
+See the [identity contract](../docs/specs/enforcement-contract.md#istio-local-outbound-identity).

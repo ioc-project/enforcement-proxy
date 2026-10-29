@@ -271,6 +271,15 @@ must equal `upstream_cluster`. These checks run before CF and again before forwa
 HTTP headers (including forwarded certificate headers) cannot supply this evidence. The operator
 owns the mapping from URI SAN/cluster to CF IDs and the cluster's endpoint/TLS configuration.
 The Go filter must immediately precede the router; later route mutation is unsupported.
+The accepted [Istio outbound source mode](#istio-local-outbound-identity) is a separate
+explicit exception: `istio_local_workload` authenticates a protected local Pod
+binding rather than a downstream certificate. It requires an exact configured
+namespace/Deployment UID/ServiceAccount/MAS/source, current Pod UID and hash,
+individual approved IPs and native physical connection origin. It is outbound
+only and mutually exclusive with certificate and insecure modes. Deployment
+admission, CNI, security configuration and upstream TLS/SAN qualification are
+administrator prerequisites; the Go filter does not independently verify network
+policy. Missing or mismatched local evidence rejects before CF and forwarding.
 `allow_insecure_local: true` explicitly disables source authentication for local fixtures only;
 it still checks the cluster and is mutually exclusive with `source_uri_san`. Missing binding
 configuration fails startup. See [deployment configuration](../../deployments/README.md#http-peer-binding)
@@ -329,3 +338,93 @@ specifies committed acknowledgements, record-ID deduplication, the existing boun
 retries, destination modes and CFN storage ownership. Initial application authentication is absent.
 CF-owned service publication/adoption and implementation remain pending; no speculative CF proto is added.
 This work is distinct from the deferred `ioc.cf.tracing.v1` contract.
+
+## Istio local outbound identity
+
+Accepted by Rafael on 2026-10-28 through the dated ADR 0037 amendment. The
+explicit `istio_local_workload` mode binds one namespace/Deployment UID/
+ServiceAccount/MAS/source to the trusted Pod boundary. It does not authenticate
+individual processes in that Pod or protect against compromise of its application.
+Inbound retains validated downstream certificate and exact URI SAN checks.
+
+The Go adapter reads kubelet-projected Pod UID, namespace and configuration hash
+and an operator-owned read-only binding with individually approved Pod UIDs/IPs.
+A native Lua accessor supplies physical connection origin through dynamic
+metadata, never request identity headers. The adapter requires that origin to
+be loopback or an approved local Pod IP, with exact workload/cluster matching
+before CF and again before forwarding. Missing, foreign, stale or revoked
+bindings fail closed regardless of CF posture. Replacements inherit no approval.
+
+The protected catalogue contains the mapping and administrator approvals. The
+operator validates actual Pod ServiceAccount, owner chain, IPs, configuration hash,
+privileges, trusted helper artifacts/mounts and native filter composition before
+projecting approvals. Approval changes do not roll Pods. The first implementation
+requires administrator-qualified Istio CNI; Pods using `istio-init` cannot activate
+this source mode. Administrators qualify enforced network/admission protections
+and exact destination TLS/SAN configuration. Configuration/status checks alone
+are not proof of those protections. Disable/drain Pods before changing them;
+projected-volume refresh and reconciliation do not provide immediate revocation.
+Approvals pin the old configuration: drain and clear grants before changing
+bundle/profile/runtime/Secret inputs, then qualify and approve the replacement
+Pods. See the [operator upgrade sequence](../../deployments/helm/ioc-enforcement-proxy/operator.md#upgrading-an-approved-local-workload).
+
+Implementation evidence (2026-10-28): build and Go tests passed; Python suite
+371 tests with three opt-in skips; standalone Envoy TLS/route regression passed.
+The current Linux plugin passed eleven origin/carrier cases on pinned Istio
+`proxyv2@sha256:33d4df3e5ada35be28e86fd84212cab895cd506405f3f5eb3dd4c0a33d90c881`,
+with five CF requests, five independent upstream calls and eleven final records.
+Artifacts and plugin/Wasm hashes are in
+`integration-results/istio-identity/native-istio-final/`. Those Docker results alone did not qualify Kubernetes. The subsequent integrated
+run below supplies the bounded Pod/CNI and mesh identity evidence.
+
+### Integrated Kubernetes identity qualification — 2026-10-29
+
+The isolated `ioc-identity-01a18327` Minikube profile ran Kubernetes 1.35.1,
+Calico and Istio CNI/istiod 1.30.2 with the pinned proxy image recorded above.
+The chart's operator adopted real Deployments; actual admitted Pod ownership,
+ServiceAccount, configuration hash, individual UID/IP approvals, application
+capabilities and proxy-only mounts were checked. The source ServiceAccount had
+no permission to mutate Deployments, catalogue/configuration, EnvoyFilters or
+bindings, create Pods or read Secrets.
+
+Inbound accepted the expected mesh certificate and rejected a different trusted
+ServiceAccount despite spoofed headers; plaintext without a client certificate
+was reset. Local outbound denied before individual approval and allowed after it.
+A new replica with the same ServiceAccount inherited no grant; explicit approval
+activated it and revocation denied again after projected-volume propagation
+(measured 14 seconds in this run, not a revocation SLO). Calico NetworkPolicy
+blocked remote access to the outbound listener, including from a same-SA Pod.
+Each final negative identity/destination control produced zero additional CF and
+independent backend calls. Exact cluster mismatches denied locally. A wrong-SAN
+backend failed TLS; changing only the expected SAN for that same endpoint allowed
+it, after which the original selector and TLS policy were restored.
+
+The run exercised eleven routed carrier cases across both directions and two
+missing-carrier cases at zero sampling. Six additional raw mTLS inbound cases
+avoided sender-side normalization: absent/valid sampled/valid unsampled carriers
+allowed, malformed/empty/duplicate carriers denied. The raw client used a
+short-lived test certificate issued with Rafael's explicit authorization from
+this disposable mesh CA; private material existed only in private temporary
+locations and was deleted. Each case produced one final record, and the six raw
+requests produced exactly three CF calls. CF references, independent backend
+responses and exported HCM parent/child linkage were checked; no bridge headers
+reached the application. Both workload bindings reached `Qualified=True`.
+
+Two runtime defects were corrected with tests in existing files: API-defaulted
+DownwardAPI `defaultMode: 0644` had caused false ownership conflicts, and resumed
+TLS sessions made Envoy report `PeerCertificateValidated=false` despite retaining
+the SAN. The operator now disables both stateful and stateless resumption on
+selected inbound TLS chains, and its probe verifies the active settings. Full
+certificate/SAN validation remains required. Eight consecutive sampled inbound
+connections passed after confirming the loaded policy.
+
+Evidence is under `integration-results/istio-identity/kubernetes/`, especially
+`qualification-summary.json`, `complete-evidence.json`, active proxy dumps,
+`qualified-negative-counts.json`, `raw-mtls-inbound-carriers.json`, approval
+lifecycle and admitted-Pod/RBAC snapshots. Earlier failed attempts remain there.
+The MAS CRD surface was test-owned; the operator/Go/Wasm were current local
+artifacts. A fixture image needed an explicit operator command override; this
+was not a published-image packaging qualification. CF and the acknowledged
+plaintext journal were contract fixtures. This closes the scoped `9xf.2.2`
+identity/transport gate, not real CF/production-CE compatibility, secure journal
+lifecycle (`9xf.2.1`), production CFN audit delivery or universal bypass resistance.

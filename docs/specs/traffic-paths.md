@@ -25,7 +25,10 @@ The route table supplies protocol, item kind, MAS and configured peer IDs. `item
 not semantic payload parsing. Caller headers cannot replace configured IDs. The HTTP filter binds
 the source to a validated certificate's exact URI SAN and the destination to Envoy's resolved
 cluster before CF and before forwarding. The explicit local insecure mode skips only source
-authentication. See [binding requirements](enforcement-contract.md#the-key-registry).
+authentication. Operator-managed outbound may instead select the explicit
+[protected local-workload mode](enforcement-contract.md#istio-local-outbound-identity), with per-Pod approval
+and native connection origin; bounded integrated Kubernetes identity qualification
+is recorded in the contract, with production CF/CE and secure-journal gates separate. See [binding requirements](enforcement-contract.md#the-key-registry).
 
 ## Interception modes
 

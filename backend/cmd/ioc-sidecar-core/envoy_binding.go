@@ -35,6 +35,7 @@ func main() {}
 type parsedConfig struct {
 	filterConfig envoy.Config
 	resources    *configResources
+	localBinding bool
 }
 
 // Destroy releases resources created while parsing this Envoy configuration.
@@ -64,6 +65,11 @@ func (configParser) Parse(any *anypb.Any, callbacks envoyapi.ConfigCallbackHandl
 	runtime, err := runtimeconfig.FromEnv(os.Getenv)
 	if err != nil {
 		return nil, err
+	}
+	for _, route := range routes.Routes {
+		if route.SourceMode == "istio_local_workload" && (!plugin.LocalWorkloadBinding || plugin.Direction != "outbound") {
+			return nil, fmt.Errorf("local workload routes require protected outbound binding")
+		}
 	}
 	var producer *activity.Producer
 	var boundary *mediation.Boundary
@@ -104,6 +110,7 @@ func (configParser) Parse(any *anypb.Any, callbacks envoyapi.ConfigCallbackHandl
 		client = cf.NewRetryingClient(runtime.CF)
 	}
 	return &parsedConfig{
+		localBinding: plugin.LocalWorkloadBinding,
 		filterConfig: envoy.Config{ActiveSpanBridge: plugin.ActiveSpanBridge, Routes: routes, MaxBodyBytes: runtime.MaxMediatedBodyBytes, DecisionTimeout: runtime.CF.Timeout, Mediation: mediationService(client, journal, runtime.Capture, runtime.FailurePosture), Boundary: boundary},
 		resources:    &configResources{client: client, journal: journal, publisher: producer, beforeClose: journalMetrics.Disable},
 	}, nil
@@ -151,7 +158,7 @@ func configFactory(config interface{}, callbacks envoyapi.FilterCallbackHandler)
 	if !ok || parsed == nil {
 		return &rejectFilter{callbacks: callbacks}
 	}
-	return &streamFilter{inner: envoy.NewHTTPFilter(parsed.filterConfig, envoyCallbacks{callbacks: callbacks}), callbacks: callbacks}
+	return &streamFilter{inner: envoy.NewHTTPFilter(parsed.filterConfig, envoyCallbacks{callbacks: callbacks, localBinding: parsed.localBinding}), callbacks: callbacks}
 }
 
 type streamFilter struct {
@@ -214,7 +221,8 @@ func (h requestHeaders) Set(key, value string) { h.RequestHeaderMap.Set(key, val
 func (h requestHeaders) Del(key string)        { h.RequestHeaderMap.Del(key) }
 
 type envoyCallbacks struct {
-	callbacks envoyapi.FilterCallbackHandler
+	localBinding bool
+	callbacks    envoyapi.FilterCallbackHandler
 }
 
 func (c envoyCallbacks) Continue() {
@@ -222,7 +230,12 @@ func (c envoyCallbacks) Continue() {
 	defer decoder.RecoverPanic()
 	decoder.Continue(envoyapi.Continue)
 }
-func (c envoyCallbacks) PeerInfo() envoy.PeerInfo { return readPeerInfo(c.callbacks) }
+func (c envoyCallbacks) PeerInfo() envoy.PeerInfo {
+	if c.localBinding {
+		return readLocalPeerInfo(c.callbacks, envoy.LocalIdentityReader{BindingPath: "/etc/sidecar/profile/local-workload.json", UIDPath: "/etc/sidecar/pod/uid", NamespacePath: "/etc/sidecar/pod/namespace", HashPath: "/etc/sidecar/pod/hash"})
+	}
+	return readPeerInfo(c.callbacks)
+}
 func (c envoyCallbacks) SendLocalReply(status int, body string) {
 	decoder := c.callbacks.DecoderFilterCallbacks()
 	defer decoder.RecoverPanic()

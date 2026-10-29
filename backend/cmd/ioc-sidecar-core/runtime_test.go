@@ -161,3 +161,25 @@ func (f closerFunc) Close() error { return f() }
 type errorCloser struct{ err error }
 
 func (c errorCloser) Close() error { return c.err }
+
+type originMetadata struct {
+	envoyapi.DynamicMetadata
+	value map[string]interface{}
+}
+
+func (m originMetadata) Get(namespace string) map[string]interface{} {
+	if namespace != "ioc.local_origin" {
+		panic("wrong namespace")
+	}
+	return m.value
+}
+func TestPhysicalOriginRequiresNativeMetadata(t *testing.T) {
+	for _, tc := range []struct {
+		value map[string]interface{}
+		want  string
+	}{{nil, ""}, {map[string]interface{}{"direct_remote": "10.0.0.2:123"}, "10.0.0.2:123"}, {map[string]interface{}{"direct_remote": 123}, ""}} {
+		if got := physicalOrigin(originMetadata{value: tc.value}); got != tc.want {
+			t.Fatalf("got %q", got)
+		}
+	}
+}

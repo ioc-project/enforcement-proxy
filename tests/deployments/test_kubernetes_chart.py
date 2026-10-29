@@ -230,6 +230,8 @@ class KubernetesChartTests(unittest.TestCase):
         self.assertNotIn("ALLOW_INSECURE_LOCAL", rendered)
         self.assertIn('CF_ENFORCEMENT_ALLOW_PLAINTEXT: "false"', rendered)
         self.assertIn("require_client_certificate: true", rendered)
+        self.assertIn("disable_stateless_session_resumption: true", rendered)
+        self.assertIn("disable_stateful_session_resumption: true", rendered)
         self.assertIn("BFF_GRPC_AUDIT_WRITER_IDENTITIES", rendered)
         self.assertIn("kind: PersistentVolumeClaim", rendered)
         self.assertIn("name: wait-for-postgres", rendered)

@@ -333,6 +333,13 @@ source_uri_san: spiffe://example.org/agents/source
 
 Envoy must validate the client's certificate against the deployment's trusted CA. Configure
 the TLS listener with a trusted validation context and `require_client_certificate: true`.
+Set both `disable_stateless_session_resumption: true` and
+`disable_stateful_session_resumption: true` on its `DownstreamTlsContext`.
+Envoy reports client certificate validation as false for resumed sessions; the
+strict binding gate rejects those sessions. The operator applies this setting to
+its workload-scoped inbound TLS chains and checks the active configuration.
+This requires a full client-certificate handshake for each new TLS connection;
+it does not relax certificate or SAN validation.
 The filter checks certificate presence, successful validation and an exact URI SAN match;
 `x-forwarded-client-cert` and other caller headers are not identity inputs. The operator maps
 this authenticated source and the selected cluster to the route's CF agent IDs.

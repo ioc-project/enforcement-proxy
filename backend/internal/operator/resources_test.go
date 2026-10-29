@@ -9,6 +9,7 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"fmt"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"math/big"
 	"net"
 	"net/url"
@@ -172,7 +173,7 @@ func TestQualificationRequiresOrderedLoadedFiltersAndJournalEvidence(t *testing.
 	}
 	wasm := map[string]interface{}{"name": "binding-traceparent.team", "typed_config": map[string]interface{}{"config": map[string]interface{}{"configuration": map[string]interface{}{"value": `{"mode":"preserve"}`}, "vm_config": map[string]interface{}{"code": map[string]interface{}{"local": map[string]interface{}{"filename": "/etc/sidecar/wasm/ioc_traceparent.wasm"}}}}}}
 	goFilter := func(direction string) map[string]interface{} {
-		return map[string]interface{}{"name": "envoy.filters.http.golang", "typed_config": map[string]interface{}{"library_path": "/etc/sidecar/plugins/ioc_sidecar_core.so", "plugin_name": "ioc_sidecar_core", "plugin_config": map[string]interface{}{"value": `{"active_span_bridge":true,"spec_path":"/etc/sidecar/profile/sidecar-spec.yaml","direction":"` + direction + `"}`}}}
+		return map[string]interface{}{"name": "envoy.filters.http.golang", "typed_config": map[string]interface{}{"library_path": "/etc/sidecar/plugins/ioc_sidecar_core.so", "plugin_name": "ioc_sidecar_core", "plugin_config": map[string]interface{}{"value": `{"local_workload_binding":` + fmt.Sprint(direction == "outbound") + `,"active_span_bridge":true,"spec_path":"/etc/sidecar/profile/sidecar-spec.yaml","direction":"` + direction + `"}`}}}
 	}
 	router := map[string]interface{}{"name": "envoy.filters.http.router"}
 	for _, tc := range []struct {
@@ -180,8 +181,9 @@ func TestQualificationRequiresOrderedLoadedFiltersAndJournalEvidence(t *testing.
 		filters []interface{}
 		valid   bool
 	}{
-		{"both directions", []interface{}{wasm, bridgeTestFilter(), goFilter("inbound"), goFilter("outbound"), router}, true},
-		{"one direction only", []interface{}{wasm, bridgeTestFilter(), goFilter("inbound"), router}, false},
+		{"both directions", []interface{}{wasm, bridgeTestFilter(), localOriginTestFilter(), goFilter("inbound"), goFilter("outbound"), router}, true},
+		{"missing native origin", []interface{}{wasm, bridgeTestFilter(), goFilter("inbound"), goFilter("outbound"), router}, false},
+		{"one direction only", []interface{}{wasm, bridgeTestFilter(), localOriginTestFilter(), goFilter("inbound"), router}, false},
 		{"wrong order", []interface{}{goFilter("inbound"), wasm, router}, false},
 		{"no wasm", []interface{}{goFilter("inbound"), router}, false},
 		{"no go", []interface{}{wasm, router}, false},
@@ -192,6 +194,18 @@ func TestQualificationRequiresOrderedLoadedFiltersAndJournalEvidence(t *testing.
 			}
 		})
 	}
+	for _, tc := range []struct {
+		name                      string
+		stateless, stateful, want bool
+	}{{"fresh handshake", true, true, true}, {"tickets enabled", false, true, false}, {"stateful cache enabled", true, false, false}, {"both enabled", false, false, false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			tls := map[string]interface{}{"@type": "type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext", "require_client_certificate": true, "disable_stateless_session_resumption": tc.stateless, "disable_stateful_session_resumption": tc.stateful}
+			raw, _ := json.Marshal(map[string]interface{}{"configs": []interface{}{map[string]interface{}{"filter_chains": []interface{}{map[string]interface{}{"transport_socket": map[string]interface{}{"typed_config": tls}, "http_filters": []interface{}{wasm, bridgeTestFilter(), localOriginTestFilter(), goFilter("inbound"), goFilter("outbound"), router}}}}}})
+			if got := validFilterChains(raw, "binding"); got != tc.want {
+				t.Fatalf("qualification=%v want %v", got, tc.want)
+			}
+		})
+	}
 	if _, journal := runtimeReadiness([]byte(`{"stats":[{"name":"ioc.audit_journal_reachable","value":0}]}`), "binding"); journal {
 		t.Fatal("unreachable journal qualified")
 	}
@@ -199,7 +213,7 @@ func TestQualificationRequiresOrderedLoadedFiltersAndJournalEvidence(t *testing.
 		t.Fatal("successful journal delivery not recognized")
 	}
 	for _, key := range []string{"error_state", "errorState"} {
-		rejected := map[string]interface{}{"http_filters": []interface{}{wasm, bridgeTestFilter(), goFilter("inbound"), goFilter("outbound"), router}}
+		rejected := map[string]interface{}{"http_filters": []interface{}{wasm, bridgeTestFilter(), localOriginTestFilter(), goFilter("inbound"), goFilter("outbound"), router}}
 		raw, _ := json.Marshal(map[string]interface{}{"configs": []interface{}{map[string]interface{}{
 			"active_state": map[string]interface{}{"listener": map[string]interface{}{"http_filters": []interface{}{router}}},
 			key:            map[string]interface{}{"failed_configuration": rejected}}}})
@@ -213,8 +227,8 @@ func TestQualificationResolvesActiveIstioTrafficExtensionWasm(t *testing.T) {
 	name := "extensions.istio.io/trafficextension/team.binding-traceparent~istio-translated-wasmplugin"
 	wasm := map[string]interface{}{"name": name, "config_discovery": map[string]interface{}{"type_urls": []interface{}{"type.googleapis.com/envoy.extensions.filters.http.wasm.v3.Wasm"}}}
 	chain := func(direction string) map[string]interface{} {
-		return map[string]interface{}{"http_filters": []interface{}{wasm, bridgeTestFilter(),
-			map[string]interface{}{"name": "envoy.filters.http.golang", "typed_config": map[string]interface{}{"library_path": "/etc/sidecar/plugins/ioc_sidecar_core.so", "plugin_name": "ioc_sidecar_core", "plugin_config": map[string]interface{}{"value": `{"active_span_bridge":true,"spec_path":"/etc/sidecar/profile/sidecar-spec.yaml","direction":"` + direction + `"}`}}},
+		return map[string]interface{}{"http_filters": []interface{}{wasm, bridgeTestFilter(), localOriginTestFilter(),
+			map[string]interface{}{"name": "envoy.filters.http.golang", "typed_config": map[string]interface{}{"library_path": "/etc/sidecar/plugins/ioc_sidecar_core.so", "plugin_name": "ioc_sidecar_core", "plugin_config": map[string]interface{}{"value": `{"local_workload_binding":` + fmt.Sprint(direction == "outbound") + `,"active_span_bridge":true,"spec_path":"/etc/sidecar/profile/sidecar-spec.yaml","direction":"` + direction + `"}`}}},
 			map[string]interface{}{"name": "envoy.filters.http.router"}}}
 	}
 	for _, tc := range []struct {
@@ -531,5 +545,35 @@ func TestRuntimeReadinessRejectsConfiguredButUnloadedWasm(t *testing.T) {
 				t.Fatalf("runtime readiness = (%v, %v); want (%v, %v)", proxy, journal, tt.proxy, tt.journal)
 			}
 		})
+	}
+}
+
+func localOriginTestFilter() map[string]interface{} {
+	return localOriginPatch("SIDECAR_OUTBOUND")["patch"].(map[string]interface{})["value"].(map[string]interface{})
+}
+
+func TestInboundRequiresFreshTLSCertificateValidation(t *testing.T) {
+	resources := desiredResources("team", "binding", runtimeValues(), Config{Release: release()})
+	found := false
+	for _, resource := range resources {
+		if resource.GetName() != "binding-inbound" {
+			continue
+		}
+		patches, _, _ := unstructured.NestedSlice(resource.Object, "spec", "configPatches")
+		for _, value := range patches {
+			patch := value.(map[string]interface{})
+			if patch["applyTo"] != "FILTER_CHAIN" {
+				continue
+			}
+			context, _, _ := unstructured.NestedString(patch, "match", "context")
+			tlsProtocol, _, _ := unstructured.NestedString(patch, "match", "listener", "filterChain", "transportProtocol")
+			tls, _, _ := unstructured.NestedMap(patch, "patch", "value", "transport_socket", "typed_config")
+			if context == "SIDECAR_INBOUND" && tlsProtocol == "tls" && tls["@type"] == "type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext" && tls["disable_stateless_session_resumption"] == true && tls["disable_stateful_session_resumption"] == true {
+				found = true
+			}
+		}
+	}
+	if !found {
+		t.Fatal("mediated inbound TLS allows resumption without fresh client certificate validation")
 	}
 }

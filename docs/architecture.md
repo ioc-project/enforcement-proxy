@@ -232,8 +232,13 @@ The router later injects the tracer's complete carrier, including its actual sam
 flags. No sampled bits are inferred and the original carrier remains unchanged by the
 Wasm/Go filters. Protocol-owned Observe activity references remain application-owned.
 Configured inbound/outbound routes are mediated; unmatched paths require an Envoy forwarding route. Invalid adapter
-configuration fails explicitly. Configured sources bind to validated downstream certificate URI
-SANs, and destinations bind to resolved upstream clusters. The explicit plaintext local fixture
+configuration fails explicitly. Certificate-bound routes validate downstream certificate URI SANs; destinations
+bind to resolved upstream clusters. Operator-managed outbound may explicitly use
+the protected local Pod/ServiceAccount binding accepted in the dated ADR 0037
+amendment. The [2026-10-29 integrated identity run](specs/enforcement-contract.md#integrated-kubernetes-identity-qualification--2026-10-29)
+qualified real admitted Pods, Calico/Istio CNI, authenticated inbound and exact
+upstream mesh TLS, individual Pod approvals and both trace directions with CF/
+journal fixtures. It does not qualify production CF/CE or secure journal lifecycle. The explicit plaintext local fixture
 exception and filter-chain requirements are described in [deployments](../deployments/README.md#http-peer-binding).
 The [explicit Helm package](../deployments/helm/ioc-enforcement-proxy/README.md) includes
 Go/Wasm init containers, optional same-pod application composition, mediation-core mTLS journal and

@@ -122,6 +122,21 @@ func validFilterChains(raw []byte, binding string) bool {
 	walk = func(value interface{}) {
 		switch v := value.(type) {
 		case map[string]interface{}:
+			if v["@type"] == "type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext" {
+				stateless, _ := v["disable_stateless_session_resumption"].(bool)
+				stateful, _ := v["disable_stateful_session_resumption"].(bool)
+				// Accept both Envoy protobuf JSON naming conventions.
+				if v["disableStatelessSessionResumption"] == true {
+					stateless = true
+				}
+				if v["disableStatefulSessionResumption"] == true {
+					stateful = true
+				}
+				if !stateless || !stateful {
+					valid = false
+				}
+			}
+
 			for key, child := range v {
 				if key == "warming_state" || key == "warmingState" || key == "draining_state" || key == "drainingState" || key == "error_state" || key == "errorState" {
 					continue
@@ -133,12 +148,27 @@ func validFilterChains(raw []byte, binding string) bool {
 						continue
 					}
 					goIndex, wasmIndex, bridgeIndex, routerIndex := -1, -1, -1, -1
+					localIndex := -1
+					localRequired := false
 					for i, item := range filters {
 						filter, ok := item.(map[string]interface{})
 						if !ok {
 							continue
 						}
 						name, _ := filter["name"].(string)
+						if name == "ioc.local_origin" {
+							typed, _ := filter["typed_config"].(map[string]interface{})
+							if typed == nil {
+								typed, _ = filter["typedConfig"].(map[string]interface{})
+							}
+							code, _ := typed["inline_code"].(string)
+							if code == "" {
+								code, _ = typed["inlineCode"].(string)
+							}
+							if typed["@type"] == "type.googleapis.com/envoy.extensions.filters.http.lua.v3.Lua" && code == localOriginLua {
+								localIndex = i
+							}
+						}
 						if name == "envoy.filters.http.router" {
 							routerIndex = i
 						}
@@ -167,18 +197,26 @@ func validFilterChains(raw []byte, binding string) bool {
 							}
 							value, _ := plugin["value"].(string)
 							var reference struct {
-								SpecPath         string `json:"spec_path"`
-								Direction        string `json:"direction"`
-								ActiveSpanBridge bool   `json:"active_span_bridge"`
+								LocalWorkloadBinding bool   `json:"local_workload_binding"`
+								SpecPath             string `json:"spec_path"`
+								Direction            string `json:"direction"`
+								ActiveSpanBridge     bool   `json:"active_span_bridge"`
 							}
 							if json.Unmarshal([]byte(value), &reference) != nil || reference.SpecPath != "/etc/sidecar/profile/sidecar-spec.yaml" || !reference.ActiveSpanBridge || (reference.Direction != "inbound" && reference.Direction != "outbound") {
 								valid = false
 							} else {
 								directions[reference.Direction] = true
+								localRequired = reference.LocalWorkloadBinding
+								if localRequired != (reference.Direction == "outbound") {
+									valid = false
+								}
 							}
 						}
 					}
 					if goIndex >= 0 {
+						if localRequired && (localIndex < 0 || localIndex >= goIndex) {
+							valid = false
+						}
 						if wasmIndex < 0 || bridgeIndex < 0 || routerIndex < 0 || !(wasmIndex < bridgeIndex && bridgeIndex < goIndex && goIndex < routerIndex) {
 							valid = false
 						}

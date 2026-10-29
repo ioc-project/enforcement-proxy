@@ -54,10 +54,21 @@ func patchTemplate(dep *appsv1.Deployment, binding, configHash, cm, secret strin
 		userVolumes = append(userVolumes, map[string]interface{}{"name": "ioc-journal", "secret": map[string]interface{}{"secretName": secret}})
 		userMounts = append(userMounts, map[string]interface{}{"name": "ioc-journal", "mountPath": "/etc/sidecar/journal", "readOnly": true})
 	}
+	// Kubelet projects the actual Pod instance; a replacement cannot choose its UID.
+	podVolume := localIdentityVolume()
+	volumes = append(volumes, podVolume)
+	podRaw, _ := json.Marshal(podVolume)
+	var podMap map[string]interface{}
+	_ = json.Unmarshal(podRaw, &podMap)
+	userVolumes = append(userVolumes, podMap)
+	userMounts = append(userMounts, map[string]interface{}{"name": "ioc-pod", "mountPath": "/etc/sidecar/pod", "readOnly": true})
 	mode := int32(0644)
 	for i := range volumes {
 		if volumes[i].ConfigMap != nil {
 			volumes[i].ConfigMap.DefaultMode = &mode
+		}
+		if volumes[i].DownwardAPI != nil {
+			volumes[i].DownwardAPI.DefaultMode = &mode
 		}
 		if volumes[i].Secret != nil {
 			volumes[i].Secret.DefaultMode = &mode
@@ -331,6 +342,18 @@ func ownedContainer(previous []corev1.Container, value corev1.Container) bool {
 func ownedVolume(previous []corev1.Volume, value corev1.Volume) bool {
 	for _, v := range previous {
 		if v.Name == value.Name {
+			// Kubernetes defaults an omitted downward-API mode to 0644. Accept
+			// exactly that default for ledgers from the initial implementation.
+			if v.DownwardAPI != nil && v.DownwardAPI.DefaultMode == nil {
+				v = *v.DeepCopy()
+				mode := int32(0644)
+				v.DownwardAPI.DefaultMode = &mode
+			}
+			if value.DownwardAPI != nil && value.DownwardAPI.DefaultMode == nil {
+				value = *value.DeepCopy()
+				mode := int32(0644)
+				value.DownwardAPI.DefaultMode = &mode
+			}
 			return reflect.DeepEqual(v, value)
 		}
 	}
@@ -510,4 +533,8 @@ func removeTemplate(dep *appsv1.Deployment, binding string) error {
 	t.Spec.Volumes = volumes
 	delete(t.Annotations, ownershipAnnotation)
 	return nil
+}
+
+func localIdentityVolume() corev1.Volume {
+	return corev1.Volume{Name: "ioc-pod", VolumeSource: corev1.VolumeSource{DownwardAPI: &corev1.DownwardAPIVolumeSource{Items: []corev1.DownwardAPIVolumeFile{{Path: "hash", FieldRef: &corev1.ObjectFieldSelector{APIVersion: "v1", FieldPath: "metadata.annotations['ioc.cisco.com/configuration-hash']"}}, {Path: "uid", FieldRef: &corev1.ObjectFieldSelector{APIVersion: "v1", FieldPath: "metadata.uid"}}, {Path: "namespace", FieldRef: &corev1.ObjectFieldSelector{APIVersion: "v1", FieldPath: "metadata.namespace"}}}}}}
 }

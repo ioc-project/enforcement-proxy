@@ -32,3 +32,23 @@ func readPeerInfo(callbacks peerCallbacks) (result envoy.PeerInfo) {
 	}
 	return peer
 }
+
+// physicalOrigin consumes only the native Lua direct-connection accessor. Neither
+// XFF nor any request identity header participates in this value.
+func physicalOrigin(metadata envoyapi.DynamicMetadata) string {
+	if metadata == nil {
+		return ""
+	}
+	value, _ := metadata.Get("ioc.local_origin")["direct_remote"].(string)
+	return value
+}
+func readLocalPeerInfo(callbacks peerCallbacks, reader envoy.LocalIdentityReader) (result envoy.PeerInfo) {
+	defer func() {
+		if recover() != nil {
+			result = envoy.PeerInfo{}
+		}
+	}()
+	peer := readPeerInfo(callbacks)
+	peer.PhysicalRemoteAddress = physicalOrigin(callbacks.StreamInfo().DynamicMetadata())
+	return reader.Bind(peer)
+}

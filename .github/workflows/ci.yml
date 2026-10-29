@@ -465,6 +465,11 @@ jobs:
             --fixture-binary integration-results/istio-trace-artifacts/tracebridgefixture \
             --wasm-image ioc-platform-wasm:validation --envoy-image "$ISTIO_PROXY_IMAGE" \
             --output integration-results/istio-trace-bridge-positive
+          python3 scripts/integration/istio_trace_bridge_e2e.py --local-workload \
+            --plugin integration-results/istio-trace-artifacts/ioc_sidecar_core.so \
+            --fixture-binary integration-results/istio-trace-artifacts/tracebridgefixture \
+            --wasm integration-results/istio-trace-bridge-positive/traceparent.wasm --envoy-image "$ISTIO_PROXY_IMAGE" \
+            --output integration-results/istio-trace-local-workload
       - name: Retain real Istio tracing qualification evidence
         if: always()
         uses: actions/upload-artifact@v4

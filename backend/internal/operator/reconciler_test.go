@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/envoy"
 	"reflect"
 	"sort"
 	"strings"
@@ -471,6 +472,9 @@ func TestAPIDefaultsDoNotBreakReconciliationOrCleanup(t *testing.T) {
 		if v := got.Spec.Template.Spec.Volumes[i].ConfigMap; v != nil {
 			v.DefaultMode = &mode
 		}
+		if v := got.Spec.Template.Spec.Volumes[i].DownwardAPI; v != nil {
+			v.DefaultMode = &mode
+		}
 		if v := got.Spec.Template.Spec.Volumes[i].Secret; v != nil {
 			v.DefaultMode = &mode
 		}
@@ -553,6 +557,9 @@ func TestQualificationRequiresDesiredReplicaAndPodCounts(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			r, c, dep, _ := fixture(t)
 			r.Probe = qualificationProbe{}
+			if err := c.Create(context.Background(), &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: "team", Name: "binding-profile"}}); err != nil {
+				t.Fatal(err)
+			}
 			dep.Generation = 2
 			dep.Spec.Replicas = tt.desired
 			dep.Status = appsv1.DeploymentStatus{ObservedGeneration: tt.observed, Replicas: tt.replicas, UpdatedReplicas: tt.replicas, ReadyReplicas: tt.replicas}
@@ -808,5 +815,537 @@ func TestWatchEventsEnqueueOnlyAffectedMAS(t *testing.T) {
 				t.Fatalf("requests = %v; want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestLocalApprovalCannotGrantUnknownReplacementPod(t *testing.T) {
+	r, _, dep, _ := fixture(t)
+	grant := envoy.LocalWorkloadBinding{Identity: envoy.WorkloadIdentity{MASID: "mas", SourceAgentID: "src", Namespace: dep.Namespace, DeploymentUID: string(dep.UID), ServiceAccount: "default"}, Pods: map[string][]string{"not-an-admitted-pod": {"10.0.0.2"}}}
+	if err := r.validateLocalApprovals(context.Background(), dep, grant); err == nil {
+		t.Fatal("approved nonexistent Pod")
+	}
+	grant = envoy.LocalWorkloadBinding{Identity: envoy.WorkloadIdentity{MASID: "mas", SourceAgentID: "src", Namespace: dep.Namespace, DeploymentUID: string(dep.UID), ServiceAccount: "wrong"}}
+	if err := r.validateLocalApprovals(context.Background(), dep, grant); err == nil {
+		t.Fatal("accepted foreign ServiceAccount")
+	}
+}
+func TestLocalPodProtectionRejectsMissingContainersAndHostNetwork(t *testing.T) {
+	pod := corev1.Pod{}
+	if err := validateLocalPodProtection(pod); err == nil {
+		t.Fatal("empty Pod accepted")
+	}
+	pod.Spec.HostNetwork = true
+	if err := validateLocalPodProtection(pod); err == nil {
+		t.Fatal("hostNetwork accepted")
+	}
+}
+
+func TestUpsertProjectsLocalBindingData(t *testing.T) {
+	r, c, _, _ := fixture(t)
+	ctx := context.Background()
+	cm := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "binding-profile", Namespace: "team", Labels: map[string]string{ownerLabel: "binding"}}, Data: map[string]string{"sidecar-spec.yaml": "unchanged", "local-workload.json": "empty"}}
+	if err := r.upsert(ctx, cm, "binding"); err != nil {
+		t.Fatal(err)
+	}
+	for _, value := range []string{"approved", "revoked"} {
+		cm.Data["local-workload.json"] = value
+		if err := r.upsert(ctx, cm, "binding"); err != nil {
+			t.Fatal(err)
+		}
+		got := &corev1.ConfigMap{}
+		if err := c.Get(ctx, client.ObjectKeyFromObject(cm), got); err != nil {
+			t.Fatal(err)
+		}
+		if got.Data["local-workload.json"] != value {
+			t.Fatal("approval change was not projected")
+		}
+	}
+}
+
+func TestLocalApprovalPinsAdmittedPodOwnerIPsAndHash(t *testing.T) {
+	r, c, dep, _ := fixture(t)
+	ctx := context.Background()
+	r.Probe = qualificationProbe{}
+	bindingName := "binding"
+	dep.Spec.Template.Labels[ownerLabel] = bindingName
+	controller := true
+	disabled := false
+	rs := &appsv1.ReplicaSet{ObjectMeta: metav1.ObjectMeta{Name: "rs", Namespace: dep.Namespace, UID: "rs-uid", OwnerReferences: []metav1.OwnerReference{{Kind: "Deployment", UID: dep.UID, Controller: &controller}}}}
+	if err := patchTemplate(dep, bindingName, "hash", "binding-profile", "", r.Config.Release, runtimeValues()); err != nil {
+		t.Fatal(err)
+	}
+	pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "pod", Namespace: dep.Namespace, UID: "pod-uid", Labels: map[string]string{ownerLabel: bindingName}, Annotations: map[string]string{hashAnnotation: "hash"}, OwnerReferences: []metav1.OwnerReference{{Kind: "ReplicaSet", Name: rs.Name, UID: rs.UID, Controller: &controller}}}, Spec: corev1.PodSpec{ServiceAccountName: "default", Containers: []corev1.Container{{Name: "istio-proxy", Image: r.Config.Release.ProxyImage}, {Name: "app", SecurityContext: &corev1.SecurityContext{AllowPrivilegeEscalation: &disabled, Capabilities: &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}}}}}}, Status: corev1.PodStatus{PodIPs: []corev1.PodIP{{IP: "10.0.0.2"}, {IP: "fd00::2"}}}}
+	pod.Spec.Volumes = dep.Spec.Template.Spec.Volumes
+	pod.Spec.InitContainers = dep.Spec.Template.Spec.InitContainers
+	pod.Spec.Containers[0].VolumeMounts = []corev1.VolumeMount{{Name: "ioc-pod", MountPath: "/etc/sidecar/pod", ReadOnly: true}, {Name: "ioc-profile", MountPath: "/etc/sidecar/profile", ReadOnly: true}, {Name: "ioc-plugins", MountPath: "/etc/sidecar/plugins", ReadOnly: true}, {Name: "ioc-wasm", MountPath: "/etc/sidecar/wasm", ReadOnly: true}}
+
+	if err := c.Create(ctx, rs); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Create(ctx, pod); err != nil {
+		t.Fatal(err)
+	}
+	grant := envoy.LocalWorkloadBinding{BindingUID: "binding-uid", ConfigurationHash: "hash", Identity: envoy.WorkloadIdentity{MASID: "mas", SourceAgentID: "src", Namespace: dep.Namespace, DeploymentUID: string(dep.UID), ServiceAccount: "default"}, Pods: map[string][]string{string(pod.UID): {"10.0.0.2", "fd00::2"}}}
+	if err := r.validateLocalApprovals(ctx, dep, grant); err != nil {
+		t.Fatal(err)
+	}
+	grant.ConfigurationHash = "old"
+	if err := r.validateLocalApprovals(ctx, dep, grant); err == nil {
+		t.Fatal("stale configuration accepted")
+	}
+}
+func TestProtectedVolumeAliasesCompareReferencedObjects(t *testing.T) {
+	protected := corev1.VolumeSource{ConfigMap: &corev1.ConfigMapVolumeSource{LocalObjectReference: corev1.LocalObjectReference{Name: "profile"}}}
+	projected := corev1.VolumeSource{Projected: &corev1.ProjectedVolumeSource{Sources: []corev1.VolumeProjection{{ConfigMap: &corev1.ConfigMapProjection{LocalObjectReference: corev1.LocalObjectReference{Name: "profile"}, Items: []corev1.KeyToPath{{Key: "secret", Path: "x"}}}}}}}
+	if !sharesCredentialSource(protected, projected) {
+		t.Fatal("projection alias missed")
+	}
+	if sharesCredentialSource(corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{}}, corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{}}) {
+		t.Fatal("independent emptyDirs conflated")
+	}
+}
+
+type localLifecycleProbe struct{ failedPod string }
+
+func (p *localLifecycleProbe) Check(_ context.Context, pod corev1.Pod, _ Release) (bool, bool, error) {
+	if pod.Name == p.failedPod {
+		return false, false, fmt.Errorf("probe unavailable")
+	}
+	return true, true, nil
+}
+
+func localLifecycleFixture(t *testing.T) (*Reconciler, client.Client, *localLifecycleProbe, envoy.LocalWorkloadBinding) {
+	t.Helper()
+	r, c, dep, _ := fixture(t)
+	ctx := context.Background()
+	disabled, controller := false, true
+	dep.Spec.Template.Spec.Containers[0].SecurityContext = &corev1.SecurityContext{AllowPrivilegeEscalation: &disabled, Capabilities: &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}}}
+	if err := c.Update(ctx, dep); err != nil {
+		t.Fatal(err)
+	}
+	catalog := &corev1.ConfigMap{}
+	if err := c.Get(ctx, types.NamespacedName{Namespace: "operator", Name: "trusted"}, catalog); err != nil {
+		t.Fatal(err)
+	}
+	catalog.Data["agent.sidecar-spec.yaml"] = `mediation:
+  inbound:
+    routes: []
+  outbound:
+    routes:
+    - path: /call
+      mas_id: mas
+      source_agent_id: source
+      destination_agent_id: dest
+      protocol: http
+      item_kind: tool_call
+      operating_model: blackbox
+      upstream_cluster: outbound|8080||dest.team.svc.cluster.local
+      activity_profile: boundary
+      source_mode: istio_local_workload
+      local_workload:
+        mas_id: mas
+        source_agent_id: source
+        namespace: team
+        service_account: default
+        deployment_uid: deployment-uid
+`
+	if err := c.Update(ctx, catalog); err != nil {
+		t.Fatal(err)
+	}
+	probe := &localLifecycleProbe{}
+	r.Probe = probe
+	reconcile(t, r)
+	b := Object(BindingGVK, "team", BindingName("mas", "agent"))
+	if err := c.Get(ctx, client.ObjectKeyFromObject(b), b); err != nil {
+		t.Fatal(err)
+	}
+	b.SetUID("binding-uid")
+	if err := c.Update(ctx, b); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Get(ctx, client.ObjectKeyFromObject(dep), dep); err != nil {
+		t.Fatal(err)
+	}
+	hash, _, _ := unstructured.NestedString(b.Object, "spec", "configurationHash")
+	if hash == "" {
+		t.Fatalf("fixture not adopted: %#v", b.Object)
+	}
+	rs := &appsv1.ReplicaSet{ObjectMeta: metav1.ObjectMeta{Name: "rs", Namespace: "team", UID: "rs-uid", OwnerReferences: []metav1.OwnerReference{{Kind: "Deployment", UID: dep.UID, Controller: &controller}}}}
+	if err := c.Create(ctx, rs); err != nil {
+		t.Fatal(err)
+	}
+	grant := envoy.LocalWorkloadBinding{BindingUID: string(b.GetUID()), ConfigurationHash: hash, Identity: envoy.WorkloadIdentity{MASID: "mas", SourceAgentID: "source", Namespace: "team", ServiceAccount: "default", DeploymentUID: string(dep.UID)}, Pods: map[string][]string{}}
+	for i, name := range []string{"agent-a", "agent-b"} {
+		ip := fmt.Sprintf("10.0.0.%d", i+2)
+		pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "team", UID: types.UID(name), Labels: map[string]string{ownerLabel: b.GetName()}, Annotations: map[string]string{hashAnnotation: hash}, OwnerReferences: []metav1.OwnerReference{{Kind: "ReplicaSet", Name: rs.Name, UID: rs.UID, Controller: &controller}}}, Spec: *dep.Spec.Template.Spec.DeepCopy(), Status: corev1.PodStatus{PodIPs: []corev1.PodIP{{IP: ip}}, Conditions: []corev1.PodCondition{{Type: corev1.PodReady, Status: corev1.ConditionTrue}}}}
+		pod.Spec.ServiceAccountName = "default"
+		pod.Spec.Containers = append(pod.Spec.Containers, corev1.Container{Name: "istio-proxy", Image: r.Config.Release.ProxyImage, VolumeMounts: []corev1.VolumeMount{{Name: "ioc-pod", MountPath: "/etc/sidecar/pod", ReadOnly: true}, {Name: "ioc-profile", MountPath: "/etc/sidecar/profile", ReadOnly: true}, {Name: "ioc-plugins", MountPath: "/etc/sidecar/plugins", ReadOnly: true}, {Name: "ioc-wasm", MountPath: "/etc/sidecar/wasm", ReadOnly: true}}})
+		if err := c.Create(ctx, pod); err != nil {
+			t.Fatal(err)
+		}
+		grant.Pods[name] = []string{ip}
+	}
+	setLocalCatalogueGrant(t, c, grant)
+	reconcile(t, r)
+	if got := projectedLocalGrant(t, c); len(got.Pods) != 2 {
+		t.Fatalf("fixture grants missing: %+v", got)
+	}
+	return r, c, probe, grant
+}
+func setLocalCatalogueGrant(t *testing.T, c client.Client, grant envoy.LocalWorkloadBinding) {
+	t.Helper()
+	cm := &corev1.ConfigMap{}
+	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "operator", Name: "trusted"}, cm); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(grant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cm.Data["agent.local-workload.json"] = string(raw)
+	if err := c.Update(context.Background(), cm); err != nil {
+		t.Fatal(err)
+	}
+}
+func projectedLocalGrant(t *testing.T, c client.Client) envoy.LocalWorkloadBinding {
+	t.Helper()
+	cm := &corev1.ConfigMap{}
+	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "team", Name: BindingName("mas", "agent") + "-profile"}, cm); err != nil {
+		t.Fatal(err)
+	}
+	var grant envoy.LocalWorkloadBinding
+	if err := json.Unmarshal([]byte(cm.Data["local-workload.json"]), &grant); err != nil {
+		t.Fatal(err)
+	}
+	return grant
+}
+func TestRevocationPublishesWhileRemainingPodProbeFails(t *testing.T) {
+	r, c, probe, grant := localLifecycleFixture(t)
+	probe.failedPod = "agent-b"
+	delete(grant.Pods, "agent-a")
+	setLocalCatalogueGrant(t, c, grant)
+	reconcile(t, r)
+	got := projectedLocalGrant(t, c)
+	if _, ok := got.Pods["agent-a"]; ok {
+		t.Fatal("revoked Pod still authorized during unrelated probe outage")
+	}
+	if _, ok := got.Pods["agent-b"]; !ok {
+		t.Fatal("unrelated grant changed")
+	}
+}
+func TestRejectedLocalUpdatePreservesBindingHash(t *testing.T) {
+	r, c, _, grant := localLifecycleFixture(t)
+	beforeDep := &appsv1.Deployment{}
+	beforeCM := &corev1.ConfigMap{}
+	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "team", Name: "agent"}, beforeDep); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "team", Name: BindingName("mas", "agent") + "-profile"}, beforeCM); err != nil {
+		t.Fatal(err)
+	}
+	values := &corev1.ConfigMap{}
+	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "operator", Name: "runtime"}, values); err != nil {
+		t.Fatal(err)
+	}
+	values.Data["CF_ENFORCEMENT_TIMEOUT"] = "3s"
+	if err := c.Update(context.Background(), values); err != nil {
+		t.Fatal(err)
+	}
+	reconcile(t, r)
+	b := Object(BindingGVK, "team", BindingName("mas", "agent"))
+	if err := c.Get(context.Background(), client.ObjectKeyFromObject(b), b); err != nil {
+		t.Fatal(err)
+	}
+	hash, _, _ := unstructured.NestedString(b.Object, "spec", "configurationHash")
+	if hash != grant.ConfigurationHash {
+		t.Fatal("refused update advanced binding hash")
+	}
+	afterDep := &appsv1.Deployment{}
+	afterCM := &corev1.ConfigMap{}
+	if err := c.Get(context.Background(), client.ObjectKeyFromObject(beforeDep), afterDep); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Get(context.Background(), client.ObjectKeyFromObject(beforeCM), afterCM); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(beforeDep, afterDep) || !reflect.DeepEqual(beforeCM, afterCM) {
+		t.Fatal("refused update changed projected configuration or Deployment")
+	}
+}
+
+func TestLocalApprovalRejectsRewrittenIdentityProjection(t *testing.T) {
+	r, c, _, grant := localLifecycleFixture(t)
+	pod := &corev1.Pod{}
+	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "team", Name: "agent-a"}, pod); err != nil {
+		t.Fatal(err)
+	}
+	for i := range pod.Spec.Volumes {
+		if pod.Spec.Volumes[i].Name == "ioc-pod" {
+			pod.Spec.Volumes[i].VolumeSource = corev1.VolumeSource{ConfigMap: &corev1.ConfigMapVolumeSource{LocalObjectReference: corev1.LocalObjectReference{Name: "asserted-identity"}}}
+		}
+	}
+	if err := c.Update(context.Background(), pod); err != nil {
+		t.Fatal(err)
+	}
+	empty := grant
+	empty.Pods = map[string][]string{}
+	setLocalCatalogueGrant(t, c, empty)
+	reconcile(t, r)
+	setLocalCatalogueGrant(t, c, grant)
+	reconcile(t, r)
+	if len(projectedLocalGrant(t, c).Pods) != 0 {
+		t.Fatal("rewritten admitted identity projection accepted")
+	}
+}
+
+func TestAdmittedLocalArtifactsRejectAdmissionRewrites(t *testing.T) {
+	r, c, _, _ := localLifecycleFixture(t)
+	ctx := context.Background()
+	dep := &appsv1.Deployment{}
+	pod := &corev1.Pod{}
+	if err := c.Get(ctx, types.NamespacedName{Namespace: "team", Name: "agent"}, dep); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Get(ctx, types.NamespacedName{Namespace: "team", Name: "agent-a"}, pod); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateAdmittedLocalArtifacts(*pod, dep, r.Config.Release); err != nil {
+		t.Fatal(err)
+	}
+	cases := map[string]func(*corev1.Pod){
+		"identity field": func(p *corev1.Pod) {
+			for i := range p.Spec.Volumes {
+				if p.Spec.Volumes[i].Name == "ioc-pod" {
+					p.Spec.Volumes[i].DownwardAPI.Items[1].FieldRef.FieldPath = "metadata.name"
+				}
+			}
+		},
+		"identity file path": func(p *corev1.Pod) {
+			for i := range p.Spec.Volumes {
+				if p.Spec.Volumes[i].Name == "ioc-pod" {
+					p.Spec.Volumes[i].DownwardAPI.Items[1].Path = "asserted-uid"
+				}
+			}
+		},
+		"profile source": func(p *corev1.Pod) {
+			for i := range p.Spec.Volumes {
+				if p.Spec.Volumes[i].Name == "ioc-profile" {
+					p.Spec.Volumes[i].ConfigMap.Name = "foreign"
+				}
+			}
+		},
+		"proxy mount writable":     func(p *corev1.Pod) { p.Spec.Containers[1].VolumeMounts[0].ReadOnly = false },
+		"proxy mount moved":        func(p *corev1.Pod) { p.Spec.Containers[1].VolumeMounts[0].MountPath = "/asserted" },
+		"proxy subpath":            func(p *corev1.Pod) { p.Spec.Containers[1].VolumeMounts[0].SubPath = "uid" },
+		"proxy subpath expression": func(p *corev1.Pod) { p.Spec.Containers[1].VolumeMounts[0].SubPathExpr = "$(UID)" },
+		"proxy missing mount":      func(p *corev1.Pod) { p.Spec.Containers[1].VolumeMounts = p.Spec.Containers[1].VolumeMounts[1:] },
+		"shadow directory": func(p *corev1.Pod) {
+			p.Spec.Containers[1].VolumeMounts = append(p.Spec.Containers[1].VolumeMounts, corev1.VolumeMount{Name: "other", MountPath: "/etc/sidecar"})
+		},
+		"shadow file": func(p *corev1.Pod) {
+			p.Spec.Containers[1].VolumeMounts = append(p.Spec.Containers[1].VolumeMounts, corev1.VolumeMount{Name: "other", MountPath: "/etc/sidecar/pod/uid"})
+		},
+		"proxy image":           func(p *corev1.Pod) { p.Spec.Containers[1].Image = "foreign" },
+		"installer image":       func(p *corev1.Pod) { p.Spec.InitContainers[0].Image = "foreign" },
+		"installer command":     func(p *corev1.Pod) { p.Spec.InitContainers[0].Command = []string{"other"} },
+		"installer args":        func(p *corev1.Pod) { p.Spec.InitContainers[0].Args = []string{"other"} },
+		"installer environment": func(p *corev1.Pod) { p.Spec.InitContainers[0].Env = []corev1.EnvVar{{Name: "OTHER", Value: "x"}} },
+		"installer mount":       func(p *corev1.Pod) { p.Spec.InitContainers[0].VolumeMounts[0].SubPath = "other" },
+		"installer missing":     func(p *corev1.Pod) { p.Spec.InitContainers = p.Spec.InitContainers[1:] },
+		"installer privilege": func(p *corev1.Pod) {
+			enabled := true
+			p.Spec.InitContainers[0].SecurityContext = &corev1.SecurityContext{Privileged: &enabled}
+		},
+		"CNI bypass": func(p *corev1.Pod) {
+			p.Spec.InitContainers = append(p.Spec.InitContainers, corev1.Container{Name: "istio-init"})
+		},
+	}
+	for name, mutate := range cases {
+		t.Run(name, func(t *testing.T) {
+			changed := pod.DeepCopy()
+			mutate(changed)
+			if err := validateAdmittedLocalArtifacts(*changed, dep, r.Config.Release); err == nil {
+				t.Fatal("admission rewrite accepted")
+			}
+		})
+	}
+	// Kubernetes' default service-account mount is expected admission behavior.
+	admitted := pod.DeepCopy()
+	admitted.Spec.InitContainers[0].VolumeMounts = append(admitted.Spec.InitContainers[0].VolumeMounts, corev1.VolumeMount{Name: "kube-api-access-default", MountPath: "/var/run/secrets/kubernetes.io/serviceaccount", ReadOnly: true})
+	if err := validateAdmittedLocalArtifacts(*admitted, dep, r.Config.Release); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestApplicationPrivilegeAndIsolationChecks(t *testing.T) {
+	disabled := false
+	pod := corev1.Pod{Spec: corev1.PodSpec{Containers: []corev1.Container{{Name: "istio-proxy"}, {Name: "app", SecurityContext: &corev1.SecurityContext{AllowPrivilegeEscalation: &disabled, Capabilities: &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}}}}}}}
+	if err := validateLocalPodProtection(pod); err != nil {
+		t.Fatal(err)
+	}
+	cases := map[string]func(*corev1.Pod){
+		"capability added": func(p *corev1.Pod) {
+			p.Spec.Containers[1].SecurityContext.Capabilities.Add = []corev1.Capability{"NET_ADMIN"}
+		},
+		"capabilities retained": func(p *corev1.Pod) { p.Spec.Containers[1].SecurityContext.Capabilities.Drop = nil },
+		"privilege escalation": func(p *corev1.Pod) {
+			enabled := true
+			p.Spec.Containers[1].SecurityContext.AllowPrivilegeEscalation = &enabled
+		},
+		"privileged":               func(p *corev1.Pod) { enabled := true; p.Spec.Containers[1].SecurityContext.Privileged = &enabled },
+		"missing security context": func(p *corev1.Pod) { p.Spec.Containers[1].SecurityContext = nil },
+		"host network":             func(p *corev1.Pod) { p.Spec.HostNetwork = true },
+		"host PID":                 func(p *corev1.Pod) { p.Spec.HostPID = true },
+		"host IPC":                 func(p *corev1.Pod) { p.Spec.HostIPC = true },
+		"shared process namespace": func(p *corev1.Pod) { enabled := true; p.Spec.ShareProcessNamespace = &enabled },
+		"ephemeral container":      func(p *corev1.Pod) { p.Spec.EphemeralContainers = []corev1.EphemeralContainer{{}} },
+		"host path": func(p *corev1.Pod) {
+			p.Spec.Volumes = []corev1.Volume{{Name: "host", VolumeSource: corev1.VolumeSource{HostPath: &corev1.HostPathVolumeSource{Path: "/"}}}}
+		},
+		"protected mount": func(p *corev1.Pod) {
+			p.Spec.Containers[1].VolumeMounts = []corev1.VolumeMount{{Name: "ioc-pod", MountPath: "/identity"}}
+		},
+	}
+	for name, mutate := range cases {
+		t.Run(name, func(t *testing.T) {
+			changed := pod.DeepCopy()
+			mutate(changed)
+			if err := validateLocalPodProtection(*changed); err == nil {
+				t.Fatal("unsafe application accepted")
+			}
+		})
+	}
+}
+
+func TestRevokeAndReapproveDoesNotRollDeployment(t *testing.T) {
+	r, c, _, grant := localLifecycleFixture(t)
+	ctx := context.Background()
+	before := &appsv1.Deployment{}
+	if err := c.Get(ctx, types.NamespacedName{Namespace: "team", Name: "agent"}, before); err != nil {
+		t.Fatal(err)
+	}
+	empty := grant
+	empty.Pods = map[string][]string{}
+	setLocalCatalogueGrant(t, c, empty)
+	reconcile(t, r)
+	if len(projectedLocalGrant(t, c).Pods) != 0 {
+		t.Fatal("revocation not published")
+	}
+	setLocalCatalogueGrant(t, c, grant)
+	reconcile(t, r)
+	if !reflect.DeepEqual(projectedLocalGrant(t, c).Pods, grant.Pods) {
+		t.Fatal("reapproval not published")
+	}
+	after := &appsv1.Deployment{}
+	if err := c.Get(ctx, client.ObjectKeyFromObject(before), after); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(before, after) {
+		t.Fatal("approval lifecycle changed Deployment")
+	}
+}
+
+func TestRevocationCannotPublishUnvalidatedAdditions(t *testing.T) {
+	r, c, probe, grant := localLifecycleFixture(t)
+	probe.failedPod = "agent-b"
+	delete(grant.Pods, "agent-a")
+	grant.Pods["unadmitted"] = []string{"10.0.0.99"}
+	grant.Pods["agent-b"] = append(grant.Pods["agent-b"], "10.0.0.100")
+	setLocalCatalogueGrant(t, c, grant)
+	reconcile(t, r)
+	want := map[string][]string{"agent-b": {"10.0.0.3"}}
+	if got := projectedLocalGrant(t, c); !reflect.DeepEqual(got.Pods, want) {
+		t.Fatalf("revocation granted unvalidated permission: %+v", got.Pods)
+	}
+}
+
+func TestLocalRejectionReasonsAreSafe(t *testing.T) {
+	for _, tc := range []struct{ message, reason string }{
+		{"admitted identity projection differs from protected template", "LocalProjectionMismatch"},
+		{"unsafe admitted proxy mount", "LocalProxyMountMismatch"},
+		{"trusted installer does not match protected template", "LocalInstallerMismatch"},
+		{"approved Pod does not exist", "LocalPodNotCurrent"},
+		{"approved Pod IPs mismatch", "LocalPodIPMismatch"},
+		{"local activation requires native proxy probe", "LocalProxyUnqualified"},
+		{"local workload mode requires administrator-qualified Istio CNI, not Pod iptables init", "LocalCNIRequired"},
+		{"API failure containing private admission response", "InvalidLocalIdentity"},
+	} {
+		if got := localApprovalReason(fmt.Errorf("%s", tc.message)); got != tc.reason {
+			t.Fatalf("unexpected rejection category %q", got)
+		}
+	}
+}
+
+func TestExplicitLocalGrantMustIdentifyItsBinding(t *testing.T) {
+	for _, field := range []string{"binding_uid", "identity"} {
+		t.Run(field, func(t *testing.T) {
+			r, c, _, grant := localLifecycleFixture(t)
+			raw, err := json.Marshal(grant)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var supplied map[string]interface{}
+			if err := json.Unmarshal(raw, &supplied); err != nil {
+				t.Fatal(err)
+			}
+			delete(supplied, field)
+			raw, err = json.Marshal(supplied)
+			if err != nil {
+				t.Fatal(err)
+			}
+			catalog := &corev1.ConfigMap{}
+			if err := c.Get(context.Background(), types.NamespacedName{Namespace: "operator", Name: "trusted"}, catalog); err != nil {
+				t.Fatal(err)
+			}
+			catalog.Data["agent.local-workload.json"] = string(raw)
+			if err := c.Update(context.Background(), catalog); err != nil {
+				t.Fatal(err)
+			}
+			reconcile(t, r)
+			if len(projectedLocalGrant(t, c).Pods) != 0 {
+				t.Fatal("incomplete grant was implicitly authorized")
+			}
+		})
+	}
+}
+
+type staleLocalProfileClient struct {
+	client.Client
+	stale *corev1.ConfigMap
+}
+
+func (c staleLocalProfileClient) Get(ctx context.Context, key client.ObjectKey, object client.Object, options ...client.GetOption) error {
+	if cm, ok := object.(*corev1.ConfigMap); ok && key == client.ObjectKeyFromObject(c.stale) {
+		c.stale.DeepCopyInto(cm)
+		return nil
+	}
+	return c.Client.Get(ctx, key, object, options...)
+}
+
+func TestRevocationDoesNotRestoreGrantsFromStaleCache(t *testing.T) {
+	r, c, _, grant := localLifecycleFixture(t)
+	ctx := context.Background()
+	cm := &corev1.ConfigMap{}
+	if err := c.Get(ctx, types.NamespacedName{Namespace: "team", Name: BindingName("mas", "agent") + "-profile"}, cm); err != nil {
+		t.Fatal(err)
+	}
+	stale := cm.DeepCopy()
+	empty := grant
+	empty.Pods = map[string][]string{}
+	raw, err := json.Marshal(empty)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cm.Data["local-workload.json"] = string(raw)
+	if err := c.Update(ctx, cm); err != nil {
+		t.Fatal(err)
+	}
+	r.Client = staleLocalProfileClient{Client: c, stale: stale}
+	delete(grant.Pods, "agent-a")
+	if err := r.revokeLocalApprovals(ctx, "team", BindingName("mas", "agent"), &grant); !apierrors.IsConflict(err) {
+		t.Fatalf("expected stale update conflict, got %v", err)
+	}
+	if got := projectedLocalGrant(t, c); len(got.Pods) != 0 {
+		t.Fatalf("stale cache restored grants: %+v", got.Pods)
 	}
 }
