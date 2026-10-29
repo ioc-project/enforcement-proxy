@@ -137,6 +137,32 @@ Scale-down or Pod replacement also requires removing obsolete UID grants from
 the catalogue and qualifying new instances. This workflow has an availability
 cost; no zero-gap upgrade or automatic production qualification is claimed.
 
+## Journal credential lifecycle
+
+The protected profile references each workload's existing journal Secret and
+writer URI SAN. The operator validates trust, client-auth usage and the exact
+authorized identity, then mounts only that workload's credentials into
+`istio-proxy`. It does not issue certificates; keep the CA signing key with the
+issuer, outside the referenced Secrets.
+
+Changing the referenced Secret's resource version or the profile's Secret
+reference changes the configuration hash. For protected local-workload routes,
+follow the [approved-workload upgrade](#upgrading-an-approved-local-workload)
+procedure above: drain and clear grants before rotation, qualify replacement
+Pods, then approve their new UID/IP/hash bindings. Existing grants cannot carry
+across the change. Profiles without local-workload grants roll after validation.
+A ready replacement must deliver an acknowledged final record before journal qualification succeeds. An invalid replacement
+credential leaves the binding unqualified; it does not enable plaintext.
+
+The journal server and standalone gateway load TLS credentials at startup and
+need their own controlled restart after an in-place Secret update. Plan trust
+overlap and drain, then verify replacement Pod UIDs, hashes, mounted public
+certificate fingerprints, writer authorization and recovered delivery. Zero
+queue depth alone excludes an in-flight record and cannot establish a full drain.
+Pending records may be lost when the configuration or process is destroyed.
+See the [shared rotation runbook](README.md#journal-credential-rotation-and-restart)
+and [bounded runtime evidence](../../../demos/mini-kube/noa/docs/validation.md).
+
 ## Istio transport correlation
 
 Native outbound now supports explicit `source_mode: istio_local_workload` with a

@@ -22,7 +22,8 @@ usage() {
     'port-forward  Open chat/explorer locally; Ctrl-C stops only these port-forwards.' \
     '' \
     'Configuration: copy demos/mini-kube/noa/config/.env.sample to demos/mini-kube/noa/config/.env and set the LLM settings.' \
-    'Overrides: NOA_K8S_LLM_ENV, NOA_K8S_LINUX_DIR, PYTHON.' \
+    'Overrides: NOA_K8S_LLM_ENV, NOA_K8S_LINUX_DIR, NOA_K8S_PROFILE=ioc-noa-<session>, PYTHON.' \
+    'Envoy journal mTLS: NOA_K8S_JOURNAL_TLS=true requires existing per-writer/server Secrets.' \
     'Both adapters: DEMO_ADAPTER=envoy|shadi; DEMO_BOOTSTRAP=yes|no and DEMO_MAS_ID for attach.' \
     'Actions also include images, register-ce, attach, cf-stop, cf-start, reset, down and test.' \
     'down stops only NOA workloads; reset explicitly clears only audit records.'

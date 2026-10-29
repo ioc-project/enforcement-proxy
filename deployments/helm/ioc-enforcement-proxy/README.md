@@ -280,6 +280,45 @@ Its readiness probe queries settings, so NONE/CFN do not depend on database avai
 A ready mediation-core is not proof of successful audit persistence. A CF outage must exercise
 the configured failure posture instead of removing Envoy from service.
 
+## Journal credential rotation and restart
+
+The shared chart already requires journal mTLS. It mounts separate server and
+writer Secrets read-only, with `0440` projection, UID and primary group `65532`
+and `fsGroup=65532`; the application
+container does not receive the journal mount. Issuance and signing-key custody
+belong to the deployment's PKI. Never place private keys in Helm values or release
+annotations, and never put a CA signing key in a workload Secret.
+
+For leaf rotation under the same trust root, issue the expected server DNS SAN
+and client-auth writer URI SAN, preserving the authorized writer list. Prefer
+new Secret names, then update `journal.serverSecret` and/or `journal.clientSecret`
+in the deployment values and upgrade the release. A server reference change
+rolls mediation-core; a client reference change rolls the selected Envoy or
+SHADi verifier Deployment. It does not roll PostgreSQL or the other consumer.
+The chart does not fetch Secret contents during rendering or generate credentials.
+
+If updating a Secret in place, explicitly restart the affected process after
+projection. The Go TLS configurations load credentials at startup; mounted bytes
+alone do not replace credentials on established connections. Replacing a leaf
+under the same CA does not revoke the old leaf. Revocation and CA rollover require
+an externally coordinated trust-overlap procedure and is not established by the
+leaf-rotation checks below. Workload admission and protected Pod approvals must
+also follow the selected identity mode's own lifecycle.
+
+Drain before planned replacement and verify acknowledged record IDs. Queue depth
+alone excludes the record currently being delivered, so zero depth is not proof
+of complete delivery. Observe delivery failures, drops, reachability and final
+records through recovery. A restart can lose pending records; counters from a
+terminated process can disappear too. The journal remains bounded, volatile and
+best effort, without crash durability or a zero-loss promise.
+
+The [2026-10-29 qualification](../../../demos/mini-kube/noa/docs/validation.md)
+includes the actual shared chart's non-root journal server, mTLS authorization and
+versioned server-Secret rollout. That isolated chart check uses `NONE`, no DB/UI
+and zero proxy replicas; it does not qualify CF enforcement or CFN audit delivery.
+Separate real NOA checks exercise all four writers, persistence, restarts,
+bounded outage recovery and deliberate overflow/rollout loss.
+
 ## Runtime qualification required by ADR 0035
 
 The `9xf.3` explicit-manifest increment is complete after a clean Kubernetes installation,
@@ -302,8 +341,9 @@ the independent upstream counter separate from proxy audit evidence.
 
 This qualification covers configured, payload-visible HTTP routes only. It does not establish
 automatic injection, arbitrary workload adoption, opaque TLS/CONNECT mediation, non-bypassability,
-audit crash durability, full trace export or a latency SLO. Direct-item-v1 remains blocked until CF
-publishes its accepted contract; do not use unregistered metadata or tracing events as a substitute.
+audit crash durability, full trace export or a latency SLO. The current CF contract is
+reference-only under [ADR 0036](../../../docs/decisions/0036-cfn-enforcement-contract-v1.md);
+do not add message bodies, unregistered metadata or tracing events to that request.
 
 ## Audit persistence settings
 

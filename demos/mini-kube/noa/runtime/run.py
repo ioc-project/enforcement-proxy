@@ -10,6 +10,7 @@ import hashlib
 import json
 import yaml
 import os
+import re
 import secrets
 import shutil
 import socket
@@ -80,8 +81,10 @@ def command(*args, data=None, check=True):
 
 class Cluster:
     def __init__(self, context):
-        if context != "ioc-istio-qualification":
-            raise ValueError("this local harness targets only ioc-istio-qualification; it never uses the current context")
+        selected = ENV.get("NOA_K8S_PROFILE") or "ioc-istio-qualification"
+        if (context != selected or (selected != "ioc-istio-qualification" and
+                not re.fullmatch(r"ioc-noa-[a-z0-9][a-z0-9-]{0,39}", selected))):
+            raise ValueError("select an isolated ioc-noa-* profile explicitly with NOA_K8S_PROFILE; the current context is never used")
         self.context = context
 
     def kubectl(self, *args, **kwargs):
@@ -405,6 +408,11 @@ def configure(cluster, directory, images=None):
 
 def refresh(cluster):
     images = dict(IMAGE_SOURCES)
+    # The release catalogue includes helpers used only by init containers. They
+    # cannot be recovered from the first application image of each Deployment.
+    catalogue = json.loads(cluster.kubectl("-n", NAMESPACE, "get", "configmap", "demo-images", "-o", "json"))
+    images.update(catalogue["data"])
+    sources = dict(images)
     live = json.loads(cluster.kubectl("-n", NAMESPACE, "get", "deployments", "-o", "json"))["items"]
     desired = infrastructure(images)
     for item in live:
@@ -412,7 +420,7 @@ def refresh(cluster):
         if original is None:
             raise ValueError("legacy demo workload requires explicit migration before refresh: " + item["metadata"]["name"])
         old_image = original["spec"]["template"]["spec"]["containers"][0]["image"]
-        key = next(key for key, value in IMAGE_SOURCES.items() if value == old_image)
+        key = next(key for key, value in sources.items() if value == old_image)
         images[key] = item["spec"]["template"]["spec"]["containers"][0]["image"]
     for name in ("ioc-scale-db", "postgres", "clickhouse-server", "neo4j"):
         # The API-server owns defaulted rollingUpdate fields; an explicit
@@ -462,6 +470,14 @@ def activate(cluster, images, mas_id):
         "istio": {"telemetryProvider": "noa-otel"}, "development": {"allowInsecure": True},
         "runtime": {"CF_ENFORCEMENT_ADDRESS": f"ioc-scale-cfn-svc.{NAMESPACE}.svc.cluster.local:9003", "CF_ENFORCEMENT_ALLOW_PLAINTEXT": "true", "AUDIT_JOURNAL_ADDRESS": f"enforcement-mediation-core.{NAMESPACE}.svc.cluster.local:8081", "AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL": "true", "BOUNDARY_ACTIVITY_ENABLED": "false", **settings.runtime(ENV, ADAPTER)},
         "profiles": {"noa-profile": {name + ".sidecar-spec.yaml": json.dumps(value) for name, value in profile.items()}}}
+    journal = settings.journal(ENV)
+    if journal:
+        operator_values['runtime'].update(settings.journal_client('/etc/sidecar/journal'))
+        operator_values['runtime']['AUDIT_JOURNAL_WRITER_IDENTITIES'] = journal['writerIdentities']
+        for name in profile:
+            operator_values['profiles']['noa-profile'].update({
+                name + '.journal-secret': 'noa-journal-' + name,
+                name + '.journal-writer-uri-san': 'spiffe://noa.local/journal/' + name})
     values = {"runtime": {"enabled": False}, "operator": operator_values}
     # The tag is local-only. Seed it in the node; the actual runtime bundle uses
     # digests, while the chart's own operator image accepts a tag.
@@ -588,7 +604,7 @@ def lifecycle(cluster, action):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("build", "prepare", "cluster-up", "up", "refresh", "configure", "adopt", "status", "logs", "template", "verify", "serve", "doctor", "images", "register-ce", "attach", "down", "cf-stop", "cf-start", "reset", "execution-containers", "test"))
-    parser.add_argument("--context", default="ioc-istio-qualification")
+    parser.add_argument("--context", default=ENV.get("NOA_K8S_PROFILE") or "ioc-istio-qualification")
     parser.add_argument("--linux-dir", type=Path)
     parser.add_argument("--llm-env", type=Path)
     args = parser.parse_args()

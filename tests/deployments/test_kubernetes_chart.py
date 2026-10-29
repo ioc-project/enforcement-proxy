@@ -11,6 +11,38 @@ CHART = ROOT / "deployments/helm/ioc-enforcement-proxy"
 
 
 class KubernetesChartTests(unittest.TestCase):
+    def test_versioned_journal_secret_rotation_rolls_only_its_consumers(self):
+        import yaml
+        envoy = ('--set-file', f'proxy.envoyConfig={CHART}/examples/envoy.yaml',
+                 '--set-file', f'proxy.sidecarSpec={CHART}/examples/sidecar-spec.yaml',
+                 '--set', 'proxy.cfAddress=cf.example.org:443')
+        for adapter, args, writer in (('envoy', envoy, 'proxy'), ('shadi', self.shadi_args(), 'shadi')):
+            def templates(client, server):
+                objects = [o for o in yaml.safe_load_all(self.render(*args,
+                    '--set', 'journal.clientSecret=' + client, '--set', 'journal.serverSecret=' + server)) if o]
+                self.assertFalse(any(o['kind'] == 'Secret' for o in objects))
+                deployments = {o['metadata']['name'].removeprefix('test-ioc-enforcement-proxy-'):
+                               o['spec']['template'] for o in objects if o['kind'] == 'Deployment'}
+                for component in (writer, 'mediation-core'):
+                    pod = deployments[component]['spec']
+                    self.assertEqual(pod['securityContext']['fsGroup'], 65532)
+                    self.assertEqual(pod['securityContext'].get('runAsGroup'), 65532)
+                    volume = next(v for v in pod['volumes'] if v['name'] == 'journal')
+                    self.assertEqual(volume['secret']['defaultMode'], 0o440)
+                    mounts = [m for c in pod['containers'] for m in c.get('volumeMounts', []) if m['name'] == 'journal']
+                    self.assertTrue(mounts and all(m['readOnly'] and 'subPath' not in m for m in mounts))
+                return deployments
+            with self.subTest(adapter=adapter):
+                first = templates('writer-v1', 'server-v1')
+                client = templates('writer-v2', 'server-v1')
+                server = templates('writer-v1', 'server-v2')
+                self.assertNotEqual(first[writer], client[writer])
+                self.assertEqual(first['mediation-core'], client['mediation-core'])
+                self.assertEqual(first[writer], server[writer])
+                self.assertNotEqual(first['mediation-core'], server['mediation-core'])
+                self.assertEqual(first['postgres'], client['postgres'])
+                self.assertEqual(first['postgres'], server['postgres'])
+
     def test_mcp_guard_gates_colocated_backend_without_runtime_privileges(self):
         import yaml
         args = ('--set-file', f'proxy.envoyConfig={CHART}/examples/envoy.yaml',

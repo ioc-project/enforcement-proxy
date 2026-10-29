@@ -135,6 +135,15 @@ New development CAs include critical CA constraints and certificate-signing key 
 X.509 clients. Existing certificates and Secrets are reused unchanged; use a fresh certificate
 directory and namespace for a separate test CA instead of replacing an existing trust chain.
 
+For a planned journal leaf rotation, provision versioned Secrets externally and
+select them with `journal.serverSecret` / `journal.clientSecret` in
+`KUBERNETES_VALUES`, then upgrade. The `secrets` helper deliberately does not
+overwrite existing Secrets and is not a rotation controller. Follow the
+[shared rotation/restart procedure](../../helm/ioc-enforcement-proxy/README.md#journal-credential-rotation-and-restart),
+including drain, acknowledged IDs and loss metrics. The
+[2026-10-29 secure-journal qualification](../../../demos/mini-kube/noa/docs/validation.md)
+records the actual shared chart and real NOA results separately.
+
 ## Checking an allow
 
 With CF and Demo CE up, configure an identity allow rule for your MAS/source/destination,

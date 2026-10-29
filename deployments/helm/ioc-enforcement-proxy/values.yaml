@@ -69,6 +69,8 @@ proxy:
 journal:
   # Defaults: <fullname>-journal-client / <fullname>-journal-server.
   # Each Secret contains ca.crt, tls.crt, tls.key. No plaintext journal option.
+  # Prefer versioned Secret names for rotation: a reference change rolls its consumer.
+  # In-place Secret updates require an explicit controlled restart; TLS is loaded at startup.
   clientSecret: ""
   serverSecret: ""
   serverName: journal.internal

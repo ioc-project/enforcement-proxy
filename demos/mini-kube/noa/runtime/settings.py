@@ -22,6 +22,27 @@ ENFORCEMENT_IMAGES = {'mediation-core': 'MEDIATION_CORE_IMAGE', 'explorer': 'FRO
                       'mcp-guard': 'MCP_GUARD_IMAGE'}
 
 
+def journal(env):
+    selected = env.get('NOA_K8S_JOURNAL_TLS', 'false')
+    if selected not in ('true', 'false'):
+        raise ValueError('NOA_K8S_JOURNAL_TLS must be true or false')
+    if selected == 'false':
+        return {}
+    if env.get('DEMO_ADAPTER', 'envoy') != 'envoy':
+        raise ValueError('NOA_K8S_JOURNAL_TLS currently qualifies only Envoy')
+    writers = ('envoy', 'noa-schedule-agent', 'noa-itinerary-agent', 'noa-concierge-agent')
+    return {'serverSecret': 'noa-journal-server', 'serverName': 'journal.noa.local',
+            'writerIdentities': ','.join('spiffe://noa.local/journal/' + name for name in writers)}
+
+
+def journal_client(directory='/journal'):
+    return {'AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL': 'false',
+            'AUDIT_JOURNAL_TLS_CA_FILE': directory + '/ca.crt',
+            'AUDIT_JOURNAL_TLS_CERT_FILE': directory + '/tls.crt',
+            'AUDIT_JOURNAL_TLS_KEY_FILE': directory + '/tls.key',
+            'AUDIT_JOURNAL_TLS_SERVER_NAME': 'journal.noa.local'}
+
+
 def enforcement_selection(env):
     """Use the shared deployment resolver; never acquire images during rendering."""
     script = '''source "$1"

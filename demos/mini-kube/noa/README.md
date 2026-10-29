@@ -15,8 +15,13 @@ Select `adapter=shadi` for the SHADi runtime and trusted hosts. The shared
 `images=local|pull` selector also applies here: local builds are the default;
 `images=pull` acquires published enforcement images, including the native MCP host.
 `build=false` reuses demo helper images but still pulls enforcement in pull mode.
-Startup preserves the current
-kubectl context and targets only `ioc-istio-qualification`.
+Startup preserves the current kubectl context and targets the selected demo
+profile, defaulting to `ioc-istio-qualification`.
+
+For a separate session, explicitly set `NOA_K8S_PROFILE=ioc-noa-<session>` and
+its own `KUBECONFIG`. The optional `NOA_K8S_JOURNAL_TLS=true` Envoy profile uses
+externally issued, per-writer journal Secrets. See
+[credential references and rotation](docs/configuration.md#isolated-qualification-profile-and-journal-mtls).
 
 Envoy mounts the shared `runtime/noa_demo/execution.py` wrapper in the moderator
 and three specialist Pods. It installs execution receipts before calling the

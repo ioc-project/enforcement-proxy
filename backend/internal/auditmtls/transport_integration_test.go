@@ -6,6 +6,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
@@ -15,6 +16,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -26,6 +28,62 @@ import (
 )
 
 const journalTestServerName = "journal.test"
+
+// TestDeployedJournalMTLSAuthorization probes an explicitly forwarded real journal.
+// The empty append deliberately reaches validation without writing synthetic data.
+// Deployed Envoy delivery and persistence are qualified separately by NOA.
+func TestDeployedJournalMTLSAuthorization(t *testing.T) {
+	address := os.Getenv("TEST_DEPLOYED_JOURNAL_ADDRESS")
+	if address == "" {
+		t.Skip("set TEST_DEPLOYED_JOURNAL_ADDRESS and TEST_DEPLOYED_JOURNAL_PKI for the isolated deployed journal")
+	}
+	directory := os.Getenv("TEST_DEPLOYED_JOURNAL_PKI")
+	if directory == "" {
+		t.Fatal("TEST_DEPLOYED_JOURNAL_PKI is required")
+	}
+	for _, test := range []struct {
+		name, writer, serverName string
+		want                     codes.Code
+		noCertificate            bool
+	}{
+		{"authorized writer reaches record validation", "envoy", "journal.noa.local", codes.InvalidArgument, false},
+		{"trusted unauthorized SAN is denied", "unauthorized", "journal.noa.local", codes.PermissionDenied, false},
+		{"wrong server SAN cannot connect", "envoy", "wrong.noa.local", codes.Unavailable, false},
+		{"missing writer certificate cannot connect", "envoy", "journal.noa.local", codes.Unavailable, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			config, err := clientTLSConfig(filepath.Join(directory, "ca.crt"), filepath.Join(directory, test.writer, "tls.crt"), filepath.Join(directory, test.writer, "tls.key"), test.serverName)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if test.noCertificate {
+				config.Certificates = nil
+			}
+			conn, err := grpc.NewClient(address, grpc.WithTransportCredentials(credentials.NewTLS(config)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer conn.Close()
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_, err = api.NewAuditServiceClient(conn).AppendAuditRecord(ctx, &api.AppendAuditRecordRequest{})
+			if status.Code(err) != test.want {
+				t.Fatalf("code = %s, want %s", status.Code(err), test.want)
+			}
+			if test.want == codes.Unavailable && !strings.Contains(err.Error(), "tls:") {
+				t.Fatal("negative TLS probe failed without an explicit TLS error")
+			}
+			if test.want == codes.InvalidArgument {
+				connection, err := tls.DialWithDialer(&net.Dialer{Timeout: 5 * time.Second}, "tcp", address, config)
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Logf("verified server certificate SHA256=%x", sha256.Sum256(connection.ConnectionState().PeerCertificates[0].Raw))
+				_ = connection.Close()
+			}
+		})
+	}
+}
 
 func TestAuditJournalMTLSTransportAndAuthorization(t *testing.T) {
 	trustedCA := newTestCA(t, "trusted journal CA")
