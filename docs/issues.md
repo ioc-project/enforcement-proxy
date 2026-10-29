@@ -2,13 +2,14 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-10-29T10:55:06Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-10-29T13:48:37Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Open
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
+| `18ba` | Publish main Beads export automatically without stale Dolt or unintended reopening | in_progress | P1 | rafaelsi | — |
 | `2my` | Cognition Engine integration | blocked | P1 | jdiaconu | 2026-09-11 |
 | `8gt` | RISK: upstream SLIM/SHADi support and production security remain unconfirmed | open | P1 | copasseron | 2026-09-25 |
 | `gxf` | DISAGREEMENT: does Cilium mediate, or only observe? | open | P2 | jdiaconu | — |

@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-10-29T10:55:06Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-10-29T13:48:37Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Intent
@@ -41,7 +41,7 @@ also includes its explicitly selected delivery tasks. Use `assignee`, not the re
 |---|---|---|---|---|---|
 | `02j` | AgentBridge flavor: SHADi sender authorization over direct SLIM | open | P1 | copasseron | 2026-12-15 |
 | `2my` | Cognition Engine integration | blocked | P1 | jdiaconu | 2026-09-11 |
-| `9xf` | Kubernetes deployment foundation and later operator | open | P1 | copasseron | 2026-10-16 |
+| `9xf` | Kubernetes deployment foundation and later operator | open | P1 | rafaelsi | 2026-10-16 |
 | `edg` | Cilium flavor | open | P1 | jdiaconu | 2027-01-29 |
 | `fm0` | L9 semantic allow/block qualification through CF | open | P1 | jdiaconu | 2026-12-15 |
 | `hck` | Cognition Fabric enforcement integration and release compatibility | open | P1 | jdiaconu | 2026-12-15 |
