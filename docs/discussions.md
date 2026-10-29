@@ -18,7 +18,5 @@ This is local exported work state, not live remote state or runtime verification
 
 | Record | State |
 |---|---|
-| [0033 — Content availability and item identity before enforcement](decisions/0033-content-availability-and-item-identity-before-enforcement.md) | Proposed |
-| [0038 — Black-box activity publication at the Envoy/Kubernetes boundary](decisions/0038-black-box-activity-publication-at-the-mediation-boundary.md) | Proposed |
 
 Beads topics may include implementation/validation beyond an ADR decision; inspect acceptance criteria before closure.

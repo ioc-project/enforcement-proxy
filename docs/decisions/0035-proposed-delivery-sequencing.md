@@ -58,8 +58,9 @@ Expected audit records must be queryable with zero observed drops in controlled 
 this is not a crash-durability guarantee. The production-CE target remains unchanged.
 
 Numeric latency targets, venue evidence and Area KPI sign-off remain open in `j5d`; this local
-scope approval does not represent external confirmation. The CF exact-item input agreement in
-[proposed ADR 0033](0033-content-availability-and-item-identity-before-enforcement.md) is unchanged.
+scope approval does not represent external confirmation. The CF exact-item input alternatives in
+[ADR 0033](0033-content-availability-and-item-identity-before-enforcement.md) are superseded by ADR 0036
+(recorded 2026-10-29).
 
 ## Consequences
 

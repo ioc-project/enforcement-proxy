@@ -51,12 +51,12 @@ are historical.
 | [0030 — Go is the data-plane language; Rust is an Envoy-hosted extension](0030-go-is-the-data-plane-language-rust-is-an-envoy-extension.md) | Accepted |
 | [0031 — SLIM addressing travels as registered `extra` keys, not as typed fields](0031-slim-addressing-travels-as-registered-extra-keys.md) | Accepted |
 | [0032 — The reference demo is a purpose-built SLIM MAS mediated by the AgentBridge relay](0032-the-reference-demo-is-a-purpose-built-slim-mas.md) | Accepted |
-| [0033 — Content availability and item identity before enforcement](0033-content-availability-and-item-identity-before-enforcement.md) | Proposed |
+| [0033 — Content availability and item identity before enforcement](0033-content-availability-and-item-identity-before-enforcement.md) | Superseded |
 | [0034 — Demo profiles and permitted claims](0034-demo-profiles-and-permitted-claims.md) | Accepted |
 | [0035 — Delivery sequencing around proven adapters](0035-proposed-delivery-sequencing.md) | Accepted |
 | [0036 — CFN enforcement contract evolution](0036-cfn-enforcement-contract-v1.md) | Accepted |
 | [0037 — Istio is the first automatic Kubernetes injection substrate](0037-istio-is-the-first-automatic-kubernetes-injection-substrate.md) | Accepted |
-| [0038 — Black-box activity publication at the Envoy/Kubernetes boundary](0038-black-box-activity-publication-at-the-mediation-boundary.md) | Proposed |
+| [0038 — Black-box activity publication at the Envoy/Kubernetes boundary](0038-black-box-activity-publication-at-the-mediation-boundary.md) | Accepted |
 | [0039 — The AgentBridge terminates MLS at the enforcement domain](0039-the-agentbridge-terminates-mls-at-the-enforcement-domain.md) | Accepted |
 | [0040 — MAS-Lab is the validation venue, and NOA is the design-partner use case](0040-mas-lab-is-the-validation-venue.md) | Accepted |
 | [0041 - SHADi sender verifier replaces the SLIM relay](0041-shadi-sender-verifier-replaces-slim-relay.md) | Accepted |
@@ -70,3 +70,4 @@ are historical.
 | [0002 — eBPF and Envoy filters are the black-box trace-propagation path to OXP](0002-ebpf-and-envoy-filters-propagate-traces-to-oxp.md) | Superseded |
 | [0027 — The AgentBridge runs natively in Rust](0027-the-agentbridge-runs-natively-in-rust.md) | Superseded |
 | [0028 — Rust is the data-plane language; Go is the control plane and the BFF](0028-rust-is-the-data-plane-language.md) | Superseded |
+| [0033 — Content availability and item identity before enforcement](0033-content-availability-and-item-identity-before-enforcement.md) | Superseded |

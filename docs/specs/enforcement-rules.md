@@ -58,6 +58,11 @@ remain outside this implementation.
   metadata is not authenticated identity merely because it reached an adapter.
 - Modify/inject remain deferred. Future semantics must specify content, ordering and attribution;
   no current adapter may claim them.
+- Enforcement is request-only for the December release (Jean, 2026-10-29, `goak.17`). CF judges
+  the held request before execution. Model and tool responses may be captured for audit, but no
+  response is withheld pending a decision, and audit capture must not be described as response
+  enforcement. A pre-delivery response gate (which needs a new CF contract) or post-hoc CE
+  evaluation (which cannot stop the first delivery) is future scope.
 
 ## Not yet specified
 

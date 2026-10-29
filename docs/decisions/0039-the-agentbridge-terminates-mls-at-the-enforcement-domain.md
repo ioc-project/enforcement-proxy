@@ -52,7 +52,7 @@ duration of the hold; and the audit journal's observed-message capture, bounded 
 `AUDIT_CAPTURE_MAX_BYTES`, redacted by `AUDIT_REDACT_PATTERNS`, and readable through the controller
 BFF and Explorer. Plaintext does not go to CF, which receives references only (0036), nor to OXP:
 the AgentBridge publishes nothing, and
-[proposed 0038](0038-black-box-activity-publication-at-the-mediation-boundary.md) limits boundary
+[0038](0038-black-box-activity-publication-at-the-mediation-boundary.md) (experimental) limits boundary
 publication to Envoy.
 
 The route credentials are symmetric. The bridge's ingress app is created with the source route's

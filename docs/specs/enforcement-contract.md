@@ -320,7 +320,7 @@ evidence and exact call/session binding (`2my.4`, `3aam`) are also closed as con
 
 | Topic | Owner/dependency | Effect |
 |---|---|---|
-| Reasons and deciding-CE identity | CF response extension | Audit retains optional fields but cannot invent values |
+| Reasons and deciding-CE identity | CF response extension; Jean decided on 2026-10-29 to request it as a compatible, non-blocking v1 extension (`2my.1`) | Not a December prerequisite. Audit retains optional fields but cannot invent values |
 | Release compatibility / activity-reference support | CF; `-hck.1` | Required-route rollout must verify provider support against the published contract |
 
 ## Where it lives

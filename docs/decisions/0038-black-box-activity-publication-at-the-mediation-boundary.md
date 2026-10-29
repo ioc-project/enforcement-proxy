@@ -1,27 +1,42 @@
 # 0038 — Black-box activity publication at the Envoy/Kubernetes boundary
 
-**Status:** Proposed — 2026-10-06. CF/Observe adoption and production qualification remain pending.
+**Status:** Accepted as an experimental, opt-in profile — 2026-10-29, by Jean. Proposed
+2026-10-06. CF/Observe agreement and production qualification remain open (`s36`).
 
 > Implementation update — 2026-10-28: PR #347 merged optional Envoy boundary publication
 > into main (`942501b`). `backend/internal/activity` and the boundary coordinator implement
-> proposed-activity export before CF evaluation. This does not promote this proposal to
-> Accepted or prove CF/CE readiness. `s36` retains the agreement/qualification work; the
-> baseline evidence below is historical. See the [current contract](../specs/enforcement-contract.md).
+> proposed-activity export before CF evaluation. It does not prove CF/CE readiness. `s36`
+> retains the agreement/qualification work; the baseline evidence below is historical.
+> See the [current contract](../specs/enforcement-contract.md).
 **Scope revised:** 2026-10-07 — Envoy/Kubernetes only. AgentBridge relies on external OTel
 instrumentation, including the planned SHADI integration, and does not gain a boundary publisher.
-**Would amend:** [0036](0036-cfn-enforcement-contract-v1.md)'s producer/publication path for
-uninstrumented Envoy workloads, and [0009](0009-traces-are-ingested-through-the-cf-tracing-contract.md)'s
-CF-only trace-ingestion destination for protected boundary activities. This profile publishes
+**Amends, for the experimental profile only:** [0036](0036-cfn-enforcement-contract-v1.md)'s
+producer/publication path for uninstrumented Envoy workloads, and
+[0009](0009-traces-are-ingested-through-the-cf-tracing-contract.md)'s CF-only trace-ingestion
+destination for protected boundary activities. This profile publishes
 through the deployment's OTLP Collector to OXP and retains CF as the enforcement counterparty.
 The prohibition on proxy evidence reads and the application/Observe white-box path remain supported.
+
 **Review ownership:** shared-core/Envoy architecture and proxy API/audit owners, with CF and
 Observe/CE agreement on the span schema, evidence scope and bounded lookup during evaluation.
-This proposal adds no CF ingestion RPC or readiness acknowledgement. Tracked by `s36`; `xw9`
+This record adds no CF ingestion RPC or readiness acknowledgement. Tracked by `s36`; `xw9`
 carries counterpart alignment.
 
-This proposal does not supersede an accepted ADR, schedule tracing, change a release commitment,
-or authorize implementation. In particular, [0024](0024-tracing-leaves-december-the-audit-record-is-the-evidence.md)
+Beyond the scoped amendments above, this record does not supersede an accepted ADR, schedule
+tracing or change a release commitment. In particular, [0024](0024-tracing-leaves-december-the-audit-record-is-the-evidence.md)
 and [0035](0035-proposed-delivery-sequencing.md) remain in force.
+
+## Acceptance — 2026-10-29
+
+Jean accepted this record with a narrower scope than full adoption. The boundary publisher
+on main is an **experimental, opt-in** Envoy/Kubernetes profile. It is not a supported or
+default profile. Acceptance acknowledges the scoped amendments to 0009 and 0036 above, and
+only for deployments that explicitly enable the profile. It does not establish the CF/Observe
+span schema, producer identity, bounded evidence lookup or readiness semantics, or production
+CE qualification; those remain in `s36`. [Acceptance before adoption](#acceptance-before-adoption)
+is now the bar for promoting the profile from experimental to supported. Acceptance makes no
+December delivery claim: 0024 and 0035 remain in force, the AgentBridge exclusion stands, and
+the deferred tracing programme is not resumed.
 
 ## Context
 
@@ -364,7 +379,8 @@ not a substitute for CE evidence validation before the decision.
 
 ## Acceptance before adoption
 
-Before accepting this record, resolve producer responsibility and the OTLP evidence schema/scope
+Since the 2026-10-29 experimental acceptance, this list is the bar for promoting the profile to
+supported. Before that promotion, resolve producer responsibility and the OTLP evidence schema/scope
 with Observe. Agree bounded evidence lookup/retry and error semantics with CF/CE owners while
 retaining the published `GetDisposition` API. Confirm deployed behavior rather than assuming the
 demo OTLP path establishes CE support. Record exact versions, scope/authentication, content
