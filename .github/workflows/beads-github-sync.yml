@@ -1,587 +1,79 @@
 name: Beads → GitHub Issues sync
 
-# Publishes curated Beads work as GitHub Issues so people outside the `bd`
-# workflow can see and comment on meaningful delivery work. Beads remains the
-# source of truth: open epics, bugs, decisions, risks, and explicit
-# `publish:github` items are published; ordinary internal tasks are not.
-# See docs/roadmap.md for the roadmap itself and .beads/README.md for wiring.
-#
-# HOW THIS WORKS, AND WHY IT LOOKS LIKE THIS
-#
-#   * `.beads/embeddeddolt/` is gitignored, so a CI checkout has NO database —
-#     only the passive `.beads/issues.jsonl` export. `bd bootstrap` is what
-#     fixes that: it adopts the Dolt history from `refs/dolt/data` on this same
-#     remote. (`bd init --from-jsonl` is deliberately REFUSED by bd when the
-#     remote already has Dolt history, so don't reach for it.)
-#
-#   * Idempotency comes from `external_ref` on each bead, which bd sets to the
-#     GitHub issue it created. That field lives in Dolt and survives into the
-#     JSONL export, so a later run updates an existing issue instead of opening
-#     a duplicate. This is ONLY true if the run pushes its state back — hence
-#     the `bd dolt commit` + `bd dolt push` steps. `.beads/sync-state.json` is
-#     gitignored and does not travel; never rely on it here.
-#
-#     Persisting that state is the whole ballgame, and it is fragile in three
-#     ways that have each been hit or nearly hit:
-#       - `bd dolt push` writes ORDINARY GIT COMMITS to refs/dolt/data, so the
-#         runner needs a git author identity. actions/checkout does not set one.
-#       - dolt.auto-commit defaults to `off`, so writes can sit in the working
-#         set and push silently sends nothing.
-#       - both failures are invisible in the moment; you learn about them on the
-#         NEXT run, as a second copy of the entire backlog.
-#     Hence: the identity step, the explicit commit, and the check that
-#     refs/dolt/data actually moved. Verify with `git log refs/dolt/data` — the
-#     tip should be authored by github-actions[bot] after a live run.
-#
-#     That movement check is conditional, and must stay that way. Once every
-#     bead carries an external_ref, a live run assigns nothing and correctly
-#     leaves refs/dolt/data alone; requiring it to move made every push to main
-#     fail while the sync was working. So the sync step fingerprints the
-#     id -> external_ref mapping before and after, and only a change obliges the
-#     ref to advance. Do not "simplify" this back into an unconditional check.
-#     Note `bd dolt commit` exits 0 on "Nothing to commit", so it cannot serve
-#     as that signal.
-#
-#   * A divergence to recognise: `.beads/issues.jsonl` can reach `main` while the
-#     Dolt history behind it has not been pushed (`bd export` without
-#     `bd dolt push`). CI bootstraps from Dolt, so it then sees FEWER beads than
-#     the JSONL holds, bd refuses to auto-export ("JSONL-only issue records"),
-#     and the missing beads never get issues. Fix it from a machine with the
-#     beads: `bd dolt push`, then re-run this workflow.
-#
-#   * `main` is branch-protected ("changes must be made through a pull
-#     request"), so this workflow must NOT commit a refreshed `issues.jsonl`.
-#     It pushes only `refs/dolt/data`, which protection does not cover. The
-#     JSONL is refreshed the next time someone runs `bd export` locally.
-#
-#   * `concurrency` is not optional. Two overlapping syncs can both decide a
-#     bead has no `external_ref` yet and open two GitHub issues for it.
-#
-# FIRST RUN: trigger manually with dry_run = true (the default) and read the
-# log before letting it write anything.
-
+# Publish the export reviewed in this main commit. A runner must never replace
+# that work state with a separately bootstrapped, potentially older Dolt store.
+# Existing issues follow their Bead; new issues require publish:github.
 on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: "Show what would sync, without writing to GitHub"
+        description: "Show the publication plan without changing GitHub"
         type: boolean
         default: true
-      allow_initial_create:
-        description: "Allow a live run to CREATE issues when NO bead is linked yet (first publish only)"
-        type: boolean
-        default: false
       only_issues:
-        description: "Limit the sync to these bead IDs (comma-separated). Use ONE id to smoke-test state persistence."
+        description: "Optionally limit a manual run to comma-separated Bead IDs"
         type: string
         default: ""
-      cleanup_legacy:
-        description: "Retire closed, unlinked records created by the previous full-mirror policy"
-        type: boolean
-        default: false
   push:
     branches: [main]
     paths:
       - ".beads/issues.jsonl"
-      # Changes to this workflow exercise it too. The sync is a no-op when
-      # nothing is dirty and the reconcile step is idempotent, so the cost is a
-      # ~40s run; the benefit is that a broken edit surfaces here rather than on
-      # whichever unrelated commit next touches the JSONL.
       - ".github/workflows/beads-github-sync.yml"
       - "scripts/beads/beads_github_sync.py"
-      - "scripts/beads/github_issue_edit_retry.sh"
 
-# One sync at a time, repo-wide. Queue rather than cancel: a half-finished sync
-# that gets cancelled mid-write is how duplicates get created.
+# Serialize writes so two runs cannot create the same marked issue concurrently.
 concurrency:
   group: beads-github-sync
   cancel-in-progress: false
 
 permissions:
-  contents: write # bd dolt push -> refs/dolt/data
-  issues: write # create and update GitHub Issues
-
-env:
-  # Pin for reproducibility. Must be >= the version that created the database
-  # (see .beads/.local_version) — an older bd hitting a newer schema fails.
-  BD_VERSION: "1.1.2"
-  CI: "true"
-  BEADS_ACTOR: github-actions
+  contents: read
+  issues: write
 
 jobs:
   sync:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
-
     steps:
-      - name: Check out repository
+      - name: Check out the committed export
         uses: actions/checkout@v4
         with:
-          # Full history: bd bootstrap reads refs/dolt/data from this remote.
-          fetch-depth: 0
-          # Keep the token in .git/config so bd's HTTPS clone and `bd dolt
-          # push` authenticate without extra wiring.
-          persist-credentials: true
+          persist-credentials: false
 
-      - name: Install bd ${{ env.BD_VERSION }}
-        run: |
-          set -euo pipefail
-          case "$(uname -m)" in
-            x86_64)  arch=amd64 ;;
-            aarch64) arch=arm64 ;;
-            *) echo "::error::unsupported runner arch $(uname -m)"; exit 1 ;;
-          esac
-          url="https://github.com/gastownhall/beads/releases/download/v${BD_VERSION}/beads_${BD_VERSION}_linux_${arch}.tar.gz"
-          echo "Downloading $url"
-          curl -fsSL --retry 3 "$url" -o /tmp/beads.tgz
-          # `bd` sits at the tarball root.
-          tar -xzf /tmp/beads.tgz -C /tmp bd
-          install -m 0755 /tmp/bd /usr/local/bin/bd
-          bd version
-
-      - name: Give git an author identity for Dolt's commits
-        run: |
-          set -euo pipefail
-          # bd stores the Dolt database in git as a blobstore, and `bd dolt push`
-          # creates REAL git commits on refs/dolt/data — inspect them with
-          # `git log refs/dolt/data` and you'll see ordinary git authors.
-          #
-          # Those commits need an identity. actions/checkout does NOT set one,
-          # and BEADS_ACTOR is a beads audit-trail actor, not a git identity —
-          # it does not substitute. Without this, `bd dolt push` cannot commit,
-          # the external_ref values assigned by this run die with the runner, and
-          # the NEXT run re-creates every GitHub issue from scratch. That is the
-          # duplicate-issue bug; do not remove this step.
-          git config --global user.name "github-actions[bot]"
-          git config --global user.email \
-            "41898282+github-actions[bot]@users.noreply.github.com"
-
-      - name: Authenticate git for Dolt's HTTPS remote
+      - name: Publish the committed Beads state
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          # bd's Dolt remote is `git+https://github.com/...`, cloned by a `git`
-          # subprocess into `.beads/embeddeddolt/`. actions/checkout only writes
-          # its credentials into the *repo-local* .git/config, which does not
-          # apply there — so the clone hits an interactive username prompt and
-          # dies with "could not read Username for 'https://github.com'".
-          #
-          # A --global insteadOf rewrite authenticates any git invocation from
-          # any directory, which covers both `bd bootstrap` and `bd dolt push`.
-          git config --global \
-            url."https://x-access-token:${GH_TOKEN}@github.com/".insteadOf \
-            "https://github.com/"
-          # Confirm it took, with the token redacted (Actions also masks it).
-          git config --global --get-regexp '^url\.' | sed 's#//[^@]*@#//***@#'
-
-      - name: Bootstrap the Beads database from refs/dolt/data
-        run: |
-          set -euo pipefail
-          # bd warns (harmlessly) if .beads is group-readable; checkout makes it 0755.
-          chmod 700 .beads || true
-          echo "--- plan ---"
-          bd bootstrap --dry-run
-          echo "--- executing ---"
-          bd bootstrap --yes
-          echo "--- result ---"
-          bd stats
-
-      - name: Census the bootstrapped database
-        id: census
-        run: |
-          set -euo pipefail
-          # How much of the backlog does this snapshot believe is already
-          # published? `linked` counts beads carrying an external_ref. If the
-          # previous run's state persisted, this is non-zero; if it is 0 on a
-          # repo that already has synced issues, the state did NOT persist and a
-          # live run would duplicate the entire backlog.
-          total=$(bd list --all --json | jq 'length')
-          linked=$(bd list --all --json | jq '[.[] | select(.external_ref != null and .external_ref != "")] | length')
-          echo "total=$total"   >> "$GITHUB_OUTPUT"
-          echo "linked=$linked" >> "$GITHUB_OUTPUT"
-          echo "beads: $total total, $linked already linked to a GitHub issue"
-          # Remember where refs/dolt/data starts, so the push step can prove it moved.
-          echo "dolt_before=$(git ls-remote origin refs/dolt/data | cut -f1)" >> "$GITHUB_OUTPUT"
-
-          # Fingerprint the id -> external_ref mapping, so the push step can tell
-          # "this run assigned links and we failed to persist them" (real data
-          # loss, worth failing the job over) from "this run had nothing to
-          # assign" (a no-op, and the NORMAL case once the whole backlog is
-          # published). Nothing else available here answers that question:
-          #   - the `linked` count misses a re-link, which changes a value
-          #     without changing the count;
-          #   - `bd dolt commit` prints "Nothing to commit" and still exits 0,
-          #     and bd commits its own writes as it goes — so a no-op commit
-          #     does NOT imply a no-op push, and vice versa.
-          echo "linkmap=$(bd list --all --json \
-            | jq -S -c '[.[] | {id, external_ref}] | sort_by(.id)' \
-            | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-
-      - name: Show GitHub sync configuration
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        # bd reads GITHUB_REPOSITORY ("owner/repo"), which Actions sets for us.
-        run: bd github status
-
-      - name: Build curated publication plan
-        id: publication
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PAUSED: ${{ vars.BEADS_GITHUB_SYNC_PAUSED }}
+          DRY_RUN: ${{ inputs.dry_run || false }}
           ONLY_ISSUES: ${{ inputs.only_issues || '' }}
-          CLEANUP_LEGACY: ${{ inputs.cleanup_legacy || false }}
         run: |
           set -euo pipefail
-          bd list --all --json > "$RUNNER_TEMP/beads.json"
-          gh issue list --state all --limit 1000 --json number,state,labels \
-            > "$RUNNER_TEMP/issues.json"
+          # Include every issue, including closed ones. Markers in issue bodies
+          # let a retry reuse a newly created issue before external_ref is saved.
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues?state=all&per_page=100" \
+            --jq '[.[][] | select(has("pull_request") | not) | {number,title,body,state:(.state|ascii_upcase),labels}]' \
+            > "$RUNNER_TEMP/github-issues.json"
           args=(
-            --beads "$RUNNER_TEMP/beads.json"
-            --issues "$RUNNER_TEMP/issues.json"
+            --export .beads/issues.jsonl
+            --issues "$RUNNER_TEMP/github-issues.json"
             --repository "$GITHUB_REPOSITORY"
             --only-issues "$ONLY_ISSUES"
           )
-          if [ "$CLEANUP_LEGACY" = "true" ]; then
-            args+=(--cleanup-legacy)
-          fi
-          python3 scripts/beads/beads_github_sync.py "${args[@]}" > "$RUNNER_TEMP/publication.json"
-          cat "$RUNNER_TEMP/publication.json"
-          echo "candidates=$(jq '.summary.candidates' "$RUNNER_TEMP/publication.json")" >> "$GITHUB_OUTPUT"
-          echo "retire=$(jq '.summary.retire' "$RUNNER_TEMP/publication.json")" >> "$GITHUB_OUTPUT"
-
-      - name: Decide whether this run may write
-        id: gate
-        env:
-          ENABLED: ${{ vars.BEADS_GITHUB_SYNC_ENABLED }}
-          LINKED: ${{ steps.census.outputs.linked }}
-          TOTAL: ${{ steps.census.outputs.total }}
-          CANDIDATES: ${{ steps.publication.outputs.candidates }}
-        run: |
-          set -euo pipefail
-          # Three independent brakes, because a live run that has lost its state
-          # opens one issue per bead (~58) in a shared org repo:
-          #
-          #   1. Repo variable BEADS_GITHUB_SYNC_ENABLED must be "true".
-          #      Until someone sets it, every run is a dry run — including the
-          #      automatic `push` trigger. Set it in
-          #      Settings → Secrets and variables → Actions → Variables.
-          #   2. Manual runs additionally honour the dry_run input.
-          #   3. If NO bead is linked yet, this run can only create — never
-          #      update. That is indistinguishable from "the previous run's
-          #      external_ref values were lost", which is precisely how the
-          #      backlog gets duplicated. So refuse unless a human says this
-          #      really is the first publish, via allow_initial_create.
-          if [ "${ENABLED:-}" != "true" ]; then
-            echo "Repo variable BEADS_GITHUB_SYNC_ENABLED is not 'true' — forcing dry run."
-            echo "dry=true" >> "$GITHUB_OUTPUT"
-          elif [ "${{ inputs.dry_run }}" = "true" ]; then
-            echo "dry_run input set — dry run."
-            echo "dry=true" >> "$GITHUB_OUTPUT"
-          elif [ "${LINKED:-0}" = "0" ] && [ "${{ inputs.allow_initial_create }}" != "true" ]; then
-            echo "::error::No bead carries an external_ref, so a live push would CREATE" \
-                 "${CANDIDATES:-?} selected issues — a second copy of the backlog if the repo already" \
-                 "has synced issues. Do NOT reach for allow_initial_create yet. First prove" \
-                 "state survives a run: dispatch with only_issues = <one bead id> and" \
-                 "allow_initial_create = true, then re-run dry and confirm this census reports" \
-                 "1 linked bead. Once it does, a full run is safe. Forcing dry run."
-            echo "dry=true" >> "$GITHUB_OUTPUT"
+          # Queued runs for superseded main commits must never publish old state.
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [ "$PAUSED" = "true" ] || [ "$DRY_RUN" = "true" ]; then
+            echo "Read-only publication plan (paused or manual dry run)."
+          elif [ "$latest" != "$GITHUB_SHA" ]; then
+            echo "Main has advanced; this superseded snapshot will not write."
           else
-            echo "Live sync enabled ($LINKED of $TOTAL beads already linked)."
-            echo "dry=false" >> "$GITHUB_OUTPUT"
+            args+=(--apply)
           fi
-
-      - name: Sync
-        id: sync
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          BEFORE_MAP: ${{ steps.census.outputs.linkmap }}
-        run: |
-          set -euo pipefail
-          mapfile -t batches < <(jq -r '.candidate_batches[] | join(",")' "$RUNNER_TEMP/publication.json")
-          if [ "${#batches[@]}" -eq 0 ]; then
-            echo "No Beads meet the publication policy."
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          # The selector is authoritative: a manual scope can narrow the set,
-          # but cannot make an internal task publishable.
-          if [ "${{ steps.gate.outputs.dry }}" = "true" ]; then
-            echo "DRY RUN — ${#batches[@]} batch(es) of selected Beads"
-            for batch in "${batches[@]}"; do
-              bd github sync --push-only --issues="$batch" --dry-run
-            done
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          # Beads is canonical. GitHub never writes task fields or state back.
-          for batch in "${batches[@]}"; do
-            bd github sync --push-only --issues="$batch" --prefer-local
-          done
-          # "changed" means "this run was live", so the push step still runs and
-          # carries any incidental state. Whether the run actually assigned links
-          # is a different question, answered next.
-          echo "changed=true" >> "$GITHUB_OUTPUT"
-
-          # Re-fingerprint the id -> external_ref mapping and compare with the
-          # census. Only a change here obliges refs/dolt/data to move; without
-          # this, a live run that found nothing to link would report the
-          # "state was LOST" error even though it had no state to lose. That
-          # false failure is what made every push-triggered run red once the
-          # backlog was fully published.
-          after_map=$(bd list --all --json \
-            | jq -S -c '[.[] | {id, external_ref}] | sort_by(.id)' \
-            | sha256sum | cut -d' ' -f1)
-          if [ "$after_map" = "${BEFORE_MAP:-}" ]; then
-            echo "No external_ref changed — this run has no sync state to persist."
-            echo "refs_changed=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "external_ref values changed — this run's state MUST reach refs/dolt/data."
-            echo "refs_changed=true" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Push sync state back to refs/dolt/data
-        # Without this, the external_ref values bd just assigned are discarded
-        # with the runner and the next run opens duplicate issues.
-        if: steps.sync.outputs.changed == 'true'
-        env:
-          BEFORE: ${{ steps.census.outputs.dolt_before }}
-          REFS_CHANGED: ${{ steps.sync.outputs.refs_changed }}
-        run: |
-          set -euo pipefail
-
-          # `bd dolt push` pushes COMMITS. dolt.auto-commit defaults to `off`, so
-          # the external_ref writes may still be sitting in the working set — in
-          # which case push has nothing to send and exits 0, silently losing the
-          # state. Commit explicitly first. Tolerate "nothing to commit".
-          bd dolt commit -m "github sync: link beads to GitHub issues [skip ci]" || \
-            echo "note: bd dolt commit reported nothing to commit"
-
-          # A push can be rejected non-fast-forward because the remote moved
-          # between this job's bootstrap and now — most often somebody's laptop,
-          # since bd auto-pushes Dolt state on a ~5-minute debounce. `concurrency`
-          # cannot help: it serialises CI against CI, not against a developer.
-          # This is what actually broke run 30443271290 and cost 58 duplicate
-          # issues, so integrate the remote state and retry rather than dying.
-          if ! bd dolt push; then
-            echo "::warning::bd dolt push was rejected; pulling remote Dolt state and retrying"
-            bd dolt pull
-            bd dolt push
-          fi
-
-          # Prove it landed. A silent no-op here is the duplicate-issue bug, and
-          # it is far cheaper to fail this job than to discover it as 58 new
-          # issues on the next run.
-          #
-          # But only when there was something to land. Once every bead carries an
-          # external_ref, the steady state is a live run that assigns nothing,
-          # commits nothing, and legitimately leaves refs/dolt/data where it was.
-          # Demanding movement unconditionally turned that healthy no-op into a
-          # red build on every push to main, while the sync itself was working
-          # fine — so gate the check on the fingerprint comparison in the sync
-          # step. A real lost write still fails the job, loudly.
-          after=$(git ls-remote origin refs/dolt/data | cut -f1)
-          echo "refs/dolt/data: ${BEFORE:-<none>} -> ${after:-<none>}"
-          if [ "${REFS_CHANGED:-}" != "true" ]; then
-            echo "No external_ref changed this run, so refs/dolt/data is expected to" \
-                 "stand still. Not a failure."
-            echo "Sync ran live with no new links to persist." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          if [ -z "$after" ] || [ "$after" = "${BEFORE:-}" ]; then
-            echo "::error::bd dolt push did not advance refs/dolt/data, so the" \
-                 "external_ref values from this run are LOST. The next run will" \
-                 "re-create every issue it just created. Check the git identity and" \
-                 "Dolt remote configuration before re-running."
-            exit 1
-          fi
-          echo "Pushed Dolt state ($after); refresh the JSONL locally with 'bd export'." \
-            >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Reconcile curated GitHub lifecycle
-        id: lifecycle
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          DRY: ${{ steps.gate.outputs.dry }}
-          ONLY_ISSUES: ${{ inputs.only_issues || '' }}
-          CLEANUP_LEGACY: ${{ inputs.cleanup_legacy || false }}
-        run: |
-          set -euo pipefail
-          source scripts/beads/github_issue_edit_retry.sh
-          if [ "$DRY" != "true" ]; then
-            gh label create "beads:managed" --color 1d76db --description "Published and managed by Beads" --force
-            gh label create "beads:retired" --color 6e7781 --description "Historical Beads mirror; not active GitHub work" --force
-          fi
-
-          bd list --all --json > "$RUNNER_TEMP/beads-after-sync.json"
-          gh issue list --state all --limit 1000 --json number,state,labels > "$RUNNER_TEMP/issues-after-sync.json"
-          args=(
-            --beads "$RUNNER_TEMP/beads-after-sync.json"
-            --issues "$RUNNER_TEMP/issues-after-sync.json"
-            --repository "$GITHUB_REPOSITORY"
-            --only-issues "$ONLY_ISSUES"
-          )
-          if [ "$CLEANUP_LEGACY" = "true" ]; then args+=(--cleanup-legacy); fi
-          python3 scripts/beads/beads_github_sync.py "${args[@]}" > "$RUNNER_TEMP/lifecycle.json"
-
-          managed=0; reopened=0; retired=0; closed=0
-          while read -r item; do
-            row=$(echo "$item" | base64 --decode)
-            number=$(jq -r '.number' <<<"$row")
-            desired=$(jq -r '.state' <<<"$row")
-            body=$(jq -r '.metadata' <<<"$row")
-            current=$(jq -r --argjson n "$number" '.[] | select(.number == $n) | .state' "$RUNNER_TEMP/issues-after-sync.json")
-            if [ "$DRY" != "true" ] && [ "$desired" = "open" ] && [ "$current" = "CLOSED" ]; then
-              gh issue reopen "$number" --comment "Reopened because the linked Bead is again eligible for publication."
-              reopened=$((reopened + 1))
-            fi
-            if [ "$DRY" != "true" ] && [ "$desired" = "closed" ] && [ "$current" = "OPEN" ]; then
-              gh issue close "$number" --comment "Closed to match the linked Bead, which is closed in Beads."
-              closed=$((closed + 1))
-            fi
-            if [ "$DRY" != "true" ]; then
-              github_issue_edit_with_retry "$number" --add-label "beads:managed" --remove-label "beads:retired"
-              comment_id=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$number/comments" \
-                --jq '.[] | select(.body | contains("<!-- beads-github-sync:metadata -->")) | .id' | head -n1)
-              if [ -n "$comment_id" ]; then
-                gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$comment_id" -f body="$body" >/dev/null
-              else
-                gh issue comment "$number" --body "$body"
-              fi
-            fi
-            managed=$((managed + 1))
-          done < <(jq -r '.managed[] | @base64' "$RUNNER_TEMP/lifecycle.json")
-
-          while read -r item; do
-            row=$(echo "$item" | base64 --decode)
-            number=$(jq -r '.number' <<<"$row")
-            should_close=$(jq -r '.close' <<<"$row")
-            reason=$(jq -r '.reason' <<<"$row")
-            if [ "$DRY" != "true" ]; then
-              if [ "$should_close" = "true" ]; then
-                gh issue close "$number" --comment "Retired from automatic Beads publication: $reason. The Bead remains the canonical record."
-                closed=$((closed + 1))
-              fi
-              github_issue_edit_with_retry "$number" --add-label "beads:retired" --remove-label "beads:managed"
-            fi
-            retired=$((retired + 1))
-          done < <(jq -r '.retire[] | @base64' "$RUNNER_TEMP/lifecycle.json")
-
+          python3 scripts/beads/beads_github_sync.py "${args[@]}" > "$RUNNER_TEMP/beads-publication.json"
+          jq '.summary' "$RUNNER_TEMP/beads-publication.json"
           {
-            echo "managed=$managed"
-            echo "reopened=$reopened"
-            echo "retired=$retired"
-            echo "closed=$closed"
-          } >> "$GITHUB_OUTPUT"
-          echo "- curated lifecycle: ${managed} managed, ${reopened} reopened, ${retired} retired, ${closed} closed" >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Reconcile closed beads whose issue is still open
-        id: reconcile
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          DRY: ${{ steps.gate.outputs.dry }}
-        # `bd github sync` decides what to push by comparing the bead's
-        # `updated_at` against the GitHub issue's. That comparison has a hole,
-        # and it is not self-healing:
-        #
-        #   Close a bead BEFORE its issue exists — the normal rhythm here, since
-        #   work gets closed locally and published on the next sync — and bd
-        #   creates the issue OPEN, without carrying the closed state over. It
-        #   then stamps the bead's `updated_at` with the creation time, so bead
-        #   and issue timestamps end up IDENTICAL. The bead now reads as clean
-        #   forever and no later run ever revisits it. The issue stays open for
-        #   work that is done.
-        #
-        # This bit us on #209, #243 and #255 (beads -4cp.5, -7q6, -42l); 23 other
-        # closed beads only escaped because an unrelated edit happened to dirty
-        # them before the freeze set in.
-        #
-        # So reconcile the end state directly instead of trusting the delta.
-        # Close-only is deliberate and not merely cautious: the freeze can only
-        # produce open-issue-for-closed-bead, because it happens at CREATE time
-        # and creates are always open. The reverse (bead reopened after its issue
-        # closed) goes through `bd update`, which advances `updated_at` past the
-        # issue and leaves the bead genuinely dirty for bd to handle. Reopening
-        # here would instead risk resurrecting issues a human closed on purpose,
-        # so that case is reported and left alone.
-        run: |
-          set -euo pipefail
-
-          bd list --all --json > "$RUNNER_TEMP/beads.json"
-          # --state all: an issue we need to close is open, but the reverse-drift
-          # report needs the closed ones too.
-          gh issue list --state all --limit 1000 --json number,state,labels \
-            > "$RUNNER_TEMP/issues.json"
-
-          # Match external_ref against this repo's exact issue-URL prefix. A bead
-          # may legitimately point at another repository; those are not ours to
-          # touch, and a loose match would close someone else's issue number.
-          drift() {
-            jq -r \
-              --slurpfile gh "$RUNNER_TEMP/issues.json" \
-              --arg base "https://github.com/${GITHUB_REPOSITORY}/issues/" \
-              --arg want_bead "$1" --arg want_gh "$2" '
-              ($gh[0] | map({key: (.number|tostring), value: {state: .state, retired: ([.labels[].name] | index("beads:retired") != null)}}) | from_entries) as $state
-              | .[]
-              | select(.external_ref != null and (.external_ref | startswith($base)))
-              | (.external_ref | split("/") | last) as $n
-              | select($state[$n] != null)
-              | select($state[$n].retired | not)
-              | select((if .status == "closed" then "closed" else "open" end) == $want_bead)
-              | select($state[$n].state == $want_gh)
-              | "\($n)\t\(.id)\t\(.title)"
-            ' "$RUNNER_TEMP/beads.json"
-          }
-
-          drift closed OPEN   > "$RUNNER_TEMP/to-close.tsv"
-          drift open   CLOSED > "$RUNNER_TEMP/reopened.tsv"
-
-          while IFS=$'\t' read -r n id title; do
-            [ -n "${n:-}" ] || continue
-            echo "::warning::bead $id is open but issue #$n is closed ($title)." \
-                 "Not reopening automatically — close the bead or reopen the issue by hand."
-          done < "$RUNNER_TEMP/reopened.tsv"
-
-          closed=0
-          while IFS=$'\t' read -r n id title; do
-            [ -n "${n:-}" ] || continue
-            if [ "${DRY:-true}" = "true" ]; then
-              echo "[dry-run] would close #$n ($id) — $title"
-            else
-              echo "Closing #$n to match closed bead $id — $title"
-              gh issue close "$n" \
-                --comment "Closed to match bead \`$id\`, which is closed in Beads. (Automated reconcile: the issue was created after the bead was already closed, so the initial sync published it open.)"
-            fi
-            closed=$((closed + 1))
-          done < "$RUNNER_TEMP/to-close.tsv"
-
-          echo "closed=$closed" >> "$GITHUB_OUTPUT"
-          if [ "$closed" -eq 0 ]; then
-            echo "No closed-bead/open-issue drift."
-            echo "- state reconcile: nothing to do" >> "$GITHUB_STEP_SUMMARY"
-          elif [ "${DRY:-true}" = "true" ]; then
-            echo "- state reconcile: \`$closed\` issue(s) would be closed (dry run)" \
-              >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "- state reconcile: closed \`$closed\` issue(s) to match their beads" \
-              >> "$GITHUB_STEP_SUMMARY"
-          fi
-
-      - name: Summarize
-        if: always()
-        run: |
-          {
-            echo "### Beads → GitHub Issues"
-            echo
-            echo "- direction: \`Beads → GitHub only\`"
-            echo "- dry run: \`${{ steps.gate.outputs.dry }}\`"
-            echo "- bd: \`${BD_VERSION}\`"
-            echo "- beads linked to an issue on entry: \`${{ steps.census.outputs.linked }}\` of \`${{ steps.census.outputs.total }}\`"
-            echo "- publication candidates: \`${{ steps.publication.outputs.candidates }}\`"
-            echo "- retirement candidates: \`${{ steps.publication.outputs.retire }}\`"
-            if [ "${{ steps.gate.outputs.dry }}" = "true" ]; then
-              echo "- to enable live syncing, set repo variable \`BEADS_GITHUB_SYNC_ENABLED=true\`"
-            fi
-            echo
-            bd stats 2>/dev/null || true
+            echo "## Beads publication"
+            echo "- Export commit: $GITHUB_SHA"
+            jq -r '.summary | "- Linked: \(.linked); new opt-ins: \(.create); body/title updates: \(.edit); state changes: \(.change_state)"' \
+              "$RUNNER_TEMP/beads-publication.json"
           } >> "$GITHUB_STEP_SUMMARY"

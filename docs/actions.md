@@ -29,7 +29,9 @@ This is local exported work state, not live remote state or runtime verification
 
 ## In Progress
 
-None in this snapshot.
+| ID | Work | State | Priority | Assignee | Due |
+|---|---|---|---|---|---|
+| `18ba` | Publish main Beads export automatically without stale Dolt or unintended reopening | in_progress | P1 | rafaelsi | — |
 
 ## Blocked Work
 

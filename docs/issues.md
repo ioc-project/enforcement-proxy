@@ -9,6 +9,7 @@ This is local exported work state, not live remote state or runtime verification
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
+| `18ba` | Publish main Beads export automatically without stale Dolt or unintended reopening | in_progress | P1 | rafaelsi | — |
 | `2my` | Cognition Engine integration | blocked | P1 | jdiaconu | 2026-09-11 |
 | `8gt` | RISK: upstream SLIM/SHADi support and production security remain unconfirmed | open | P1 | copasseron | 2026-09-25 |
 | `gxf` | DISAGREEMENT: does Cilium mediate, or only observe? | open | P2 | jdiaconu | — |
