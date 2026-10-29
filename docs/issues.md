@@ -2,15 +2,14 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-10-29T14:41:53Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-10-29T15:25:50Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Open
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
-| `18ba` | Publish main Beads export automatically without stale Dolt or unintended reopening | in_progress | P1 | rafaelsi | — |
-| `2my` | Cognition Engine integration | blocked | P1 | jdiaconu | 2026-09-11 |
+| `2my` | Cognition Engine integration | blocked | P1 | rafaelsi | 2026-09-11 |
 | `8gt` | RISK: upstream SLIM/SHADi support and production security remain unconfirmed | open | P1 | copasseron | 2026-09-25 |
 | `gxf` | DISAGREEMENT: does Cilium mediate, or only observe? | open | P2 | jdiaconu | — |
 | `j5d` | Confirm charter KPI targets with Area leads | open | P2 | jdiaconu | — |
@@ -31,12 +30,13 @@ This is local exported work state, not live remote state or runtime verification
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
-| `02j.6` | DECISION: mixed-transport mediation for SLIM MAS agent-to-LLM calls | closed | P1 | — | 2026-10-09 |
+| `02j.6` | DECISION: mixed-transport mediation for SLIM MAS agent-to-LLM calls | closed | P1 | copasseron | 2026-10-09 |
+| `18ba` | Publish main Beads export automatically without stale Dolt or unintended reopening | closed | P1 | rafaelsi | — |
 | `1oa` | Fix PR323 GitHub Actions failures after main alignment | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `2my.2` | [Discussion] Event-based real-time observability in OXP: CF subscribes, calls CEs, proxy applies — what does the disposition call carry? | closed | P1 | jdiaconu | — |
 | `2my.3` | Exact activity correlation in the published Enforcement request | closed | P1 | rafaelsi | — |
 | `2my.4` | Agree pre-decision evidence availability and missing-context behavior | closed | P1 | rafaelsi | — |
-| `2my.6` | Set the Enforcement call timeout from CF's aggregate verdict latency (CASA is an input) | closed | P1 | jdiaconu | — |
+| `2my.6` | Set the Enforcement call timeout from CF's aggregate verdict latency (CASA is an input) | closed | P1 | rafaelsi | — |
 | `48o` | DECISION: an optional containment layer beside the AgentBridge, with SHADI as its first implementation | closed | P1 | jdiaconu | — |
 | `8av` | Fix MCP network outage fixture status for ADR36 fail-open | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `8l8` | Respect CF deadline and cancellation while waiting for initial connection | closed | P1 | — | — |
@@ -45,7 +45,7 @@ This is local exported work state, not live remote state or runtime verification
 | `98p` | DECISION: which deployment flavors does the December 2026 prototype carry? | closed | P1 | jdiaconu | — |
 | `9a2` | DECISION: does the AgentBridge need a sandbox, or does SLIM alone suffice? | closed | P1 | jdiaconu | — |
 | `a37q` | Reload Compose Envoy after preparing selected filter and Wasm images | closed | P1 | Rafael Silva (rafaelsi) | — |
-| `bpj` | RISK: latency on the live conversation path | closed | P1 | jdiaconu | — |
+| `bpj` | RISK: latency on the live conversation path | closed | P1 | rafaelsi | — |
 | `cimv` | Preserve SHADi timeout application evidence and bound authorization response | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `cuma` | Fix GHA frontend ARM64 build and Beads GitHub transient failures | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `goak.2` | Fix NOA policy-block response and adapter-aware UI evidence | closed | P1 | Rafael Silva (rafaelsi) | — |
@@ -55,9 +55,9 @@ This is local exported work state, not live remote state or runtime verification
 | `k1t` | DECISION: the mediation adapter is the only per-flavor component, and the SLIM one is the AgentBridge | closed | P1 | jdiaconu | — |
 | `nhg` | Fix CFN registration and audit database bootstrap for demos | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `pvoc` | Persist the final policy-ce decision after content evaluation | closed | P1 | Rafael Silva (rafaelsi) | — |
-| `qmp.3` | Which Envoy integration path hosts a Rust mediation core | closed | P1 | jdiaconu | — |
+| `qmp.3` | Which Envoy integration path hosts a Rust mediation core | closed | P1 | rafaelsi | — |
 | `sef` | DECISION: the AgentBridge is the default flavor and December's lead deliverable | closed | P1 | jdiaconu | — |
-| `ukb` | Verify remaining CI integration coverage and document fork limitations | closed | P1 | — | — |
+| `ukb` | Verify remaining CI integration coverage and document fork limitations | closed | P1 | rafaelsi | — |
 | `w694` | Report applied SHADi outcomes and fix isolated NOA delegation failures | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `x3h` | DISAGREEMENT: should the proxy ever decide, or only apply? | closed | P1 | jdiaconu | 2026-09-04 |
 | `xu8` | Remove static passwords from disposable integration databases | closed | P1 | Rafael Silva (rafaelsi) | — |
@@ -65,12 +65,12 @@ This is local exported work state, not live remote state or runtime verification
 | `0w8` | Date inversion: M1 (-qmp.1, 2026-09-04) is due before its blocker -2my.1 (2026-09-11) | closed | P2 | jdiaconu | — |
 | `2ji1` | Minikube digest-pinned image load reports success without populating node cache | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `2my.7` | Specify the 'extra' headers/metadata envelope in the Enforcement request | closed | P2 | rafaelsi | — |
-| `5uh` | GitHub Action: sync Beads issues to GitHub Issues | closed | P2 | — | — |
+| `5uh` | GitHub Action: sync Beads issues to GitHub Issues | closed | P2 | rafaelsi | — |
 | `7jmt` | Refresh SHADi MAS base image and bound observation error diagnostics | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `7yzq` | Native MCP SHADi blocked calls lose linked response observations | closed | P2 | — | — |
 | `7zig` | Fix Rust formatting failure in SHADi session carrier test | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `bnm1` | Investigate NOA positive-flow failures: LLM502 and sensitive tool-result match | closed | P2 | — | — |
-| `goak.4` | NOA UI: refresh API DNS after same-profile image recreation | closed | P2 | — | — |
+| `goak.4` | NOA UI: refresh API DNS after same-profile image recreation | closed | P2 | rafaelsi | — |
 | `gql` | DECISION: mediate inside AGNTCY's agentbridge as a second AgentBridge mode? | closed | P2 | jdiaconu | — |
 | `jfb9` | Prevent PostgreSQL probe timeouts from restarting a healthy local deployment | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `ky1` | Preserve final audit evidence after local veto, cancellation or teardown | closed | P2 | — | — |
@@ -83,11 +83,11 @@ This is local exported work state, not live remote state or runtime verification
 | `v77` | Fix Envoy journal healthcheck panic | closed | P2 | — | — |
 | `ypu` | Do not mark Envoy local reset or timeout replies as completed upstream responses | closed | P2 | — | — |
 | `z1x` | Honor cancellation and release native resources in local A2A compatibility server | closed | P2 | — | — |
-| `11l` | RISK: Beads hooks are not installed consistently across clones | closed | P3 | — | — |
-| `60tu` | Investigate intermittent parallel frontend E2E worker shutdown | closed | P3 | — | — |
+| `11l` | RISK: Beads hooks are not installed consistently across clones | closed | P3 | rafaelsi | — |
+| `60tu` | Investigate intermittent parallel frontend E2E worker shutdown | closed | P3 | rafaelsi | — |
 | `are` | [Discussion] Use cases / demos of integration | closed | P3 | jdiaconu | — |
 | `ezb` | [Discussion] Consuming fabric collective context for enforcement | closed | P3 | — | — |
 | `jyjt` | Investigate first UI API timeout after published SHADi Helm rollout | closed | P3 | — | — |
-| `our` | RISK: missing repository quality-gate CI | closed | P3 | — | — |
+| `our` | RISK: missing repository quality-gate CI | closed | P3 | rafaelsi | — |
 | `qj3` | docs/README.md says architecture.md describes 'the three bands'; architecture.md says 'Two bands' | closed | P3 | jdiaconu | — |
 | `w6v8` | Minikube sample application does not implement the documented tools echo endpoint | closed | P3 | Rafael Silva (rafaelsi) | — |

@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-10-29T14:41:53Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-10-29T15:25:50Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Ready Work
@@ -29,9 +29,7 @@ This is local exported work state, not live remote state or runtime verification
 
 ## In Progress
 
-| ID | Work | State | Priority | Assignee | Due |
-|---|---|---|---|---|---|
-| `18ba` | Publish main Beads export automatically without stale Dolt or unintended reopening | in_progress | P1 | rafaelsi | — |
+None in this snapshot.
 
 ## Blocked Work
 

@@ -350,7 +350,7 @@ It records writer/server leaf rotation, application/proxy/journal restarts,
 all-writer outage/requalification, bounded overflow and observed volatile loss
 during rollout. The shared chart's journal server also passed TLS and versioned
 Secret rotation without DB/UI in a separate server-only NONE-mode check. These
-earlier results predate the PR #360 identity merge. PR #361 additionally qualifies
+earlier results predate the PR #360 identity merge. PR #361, merged on 2026-10-29, additionally qualifies
 the combined opt-in protected NOA profile: dedicated ServiceAccounts, admitted
 Pod UID/IP/hash grants, Calico/Istio CNI, strict specialist mTLS and exact upstream
 SANs. Real CF/CE/OXP flows passed ALLOW/BLOCK/CF failure with independent execution

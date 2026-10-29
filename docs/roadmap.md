@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-10-29T14:41:53Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-10-29T15:25:50Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Intent
@@ -40,13 +40,13 @@ also includes its explicitly selected delivery tasks. Use `assignee`, not the re
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
 | `02j` | AgentBridge flavor: SHADi sender authorization over direct SLIM | open | P1 | copasseron | 2026-12-15 |
-| `2my` | Cognition Engine integration | blocked | P1 | jdiaconu | 2026-09-11 |
+| `2my` | Cognition Engine integration | blocked | P1 | rafaelsi | 2026-09-11 |
 | `9xf` | Kubernetes deployment foundation and later operator | open | P1 | rafaelsi | 2026-10-16 |
 | `edg` | Cilium flavor | open | P1 | jdiaconu | 2027-01-29 |
 | `fm0` | L9 semantic allow/block qualification through CF | open | P1 | jdiaconu | 2026-12-15 |
-| `hck` | Cognition Fabric enforcement integration and release compatibility | open | P1 | jdiaconu | 2026-12-15 |
-| `58t` | Reference demo — cognition-level guardrails on a MAS | open | P2 | jdiaconu | 2026-12-15 |
-| `vpf` | Deployments | open | P2 | copasseron | 2026-12-15 |
+| `hck` | Cognition Fabric enforcement integration and release compatibility | open | P1 | rafaelsi | 2026-12-15 |
+| `58t` | Reference demo — cognition-level guardrails on a MAS | open | P2 | rafaelsi | 2026-12-15 |
+| `vpf` | Deployments | open | P2 | rafaelsi | 2026-12-15 |
 
 ### AgentBridge delivery milestones
 
@@ -102,7 +102,7 @@ Inspect [actions](actions.md) for actual issue prerequisites.
 |---|---|---|---|---|---|
 | `06w` | Request logging and best-effort audit | closed | P1 | rafaelsi | 2026-10-30 |
 | `4cp` | Docs & charter realignment to the GATS architecture | closed | P1 | — | 2026-07-31 |
-| `qmp` | Enforcement proxy core | closed | P1 | jdiaconu | 2026-11-13 |
+| `qmp` | Enforcement proxy core | closed | P1 | rafaelsi | 2026-11-13 |
 | `3sm` | Explorer UI for local proxy debugging | closed | P2 | rafaelsi | 2026-12-15 |
 | `j3c` | Interceptor SDK implementation work (recovered parent) | closed | P2 | — | — |
 

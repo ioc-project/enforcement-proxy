@@ -9,25 +9,27 @@ Project responsibility is distinct from functional reporting. Live issue assigne
 
 | Person | Role | Project responsibilities |
 |---|---|---|
-| Jean Diaconu (`jdiaconu`) | Lead | Global architecture, charter, shared Go core, Envoy adapter, Cilium flavor, L9 semantic enforcement and L9 relationship, CF alignment, AgentBridge architecture/MLS security review and AGNTCY escalation |
-| Corentin Passeron (`copasseron`) | Engineering | AgentBridge implementation and qualification, AGNTCY SLIM/SHADI core-team technical relationship; explicit Kubernetes manifests and packaging; deferred supervisor; operator/injection qualification outside December |
-| Rafael Silva (`rafaelsi`) | Engineering | API specifications with Jean, audit/evidence, UI, tracing and SDK targets |
+| Jean Diaconu (`jdiaconu`) | Lead | Global architecture, charter, shared-core/Envoy architecture review, Cilium flavor, L9 semantic enforcement and L9 relationship, CF alignment, AgentBridge architecture/MLS security review and AGNTCY escalation |
+| Corentin Passeron (`copasseron`) | Engineering | SLIM/SHADi AgentBridge implementation and qualification, AGNTCY SLIM/SHADI core-team technical relationship, AgentBridge deployment qualification and deferred supervisor |
+| Rafael Silva (`rafaelsi`; GitHub `rafaelsilva29`) | Engineering | Shared Go core and Envoy implementation, Kubernetes/operator and packaging integration, CF/CE integration and API specifications with Jean, audit/evidence, local Explorer UI, CI, NOA demo integration and walkthrough; existing tracing and SDK targets |
 
 ## Leadership & Decision Responsibility
 
 Jean owns project architecture, ADR adoption, the Cilium flavor and L9-facing semantics/relationship. Rafael owns contract specifications jointly with
 Jean; CF owns its published API, so proposed cross-team changes require CF agreement. Corentin owns
-AgentBridge implementation and deployment/injection design. Jean retains
+AgentBridge implementation and its transport/deployment design. Rafael owns Kubernetes/operator implementation and qualification. Jean retains
 the MLS/security decision (`02j.4`), overall demo scope and M8; Corentin owns `02j.9` and `58t.2`. Area leads confirm KPI and delivery changes.
 An accepted ADR does not close implementation or external-validation tasks by itself.
 
 **Current ownership — 2026-10-28 reconciliation of the 2026-09-17 assignment:** Corentin owns AgentBridge sender-host delivery under ADR 0041 and the later group/hosted
 modes and optional containment (`02j.2`, `02j.7`, `02j.8`) under their existing scope and dates.
 These are modes of the AgentBridge flavor, not additional flavors. Supervisor remains deferred. Scoped operator implementation landed in PR #347 on 2026-10-28;
-remaining identity and secure-journal qualification follows ADR 0037 outside the December gate.
+the accepted identity amendment and bounded protected-NOA/secure-journal qualification followed in PRs #360 and #361, merged on 2026-10-29. Production PKI/CF/CE acceptance remains separate.
 Explicit manifests and production packaging retain their separate release qualification. Cilium (`edg`, `edg.1`, `gxf`) and L9 semantic enforcement
 (`fm0`, `ses`), including the L9 relationship, now belong to Jean (`jdiaconu`). Beads `assignee` is authoritative for individual work;
-closed decisions retain historical assignees. Capacity conflicts go to Jean for explicit sequencing.
+historical decision provenance remains in issue history and ADRs. Capacity conflicts go to Jean for explicit sequencing.
+
+**Delivery attribution — 2026-10-28:** At Rafael's request, GitHub assignments include both open work and closed delivery issues backed by his merged PRs and Codex sessions. This corrects the earlier implementation assignments for the shared Go/Envoy core, Kubernetes/operator, CF integration, CI and NOA walkthrough. Examples include PRs #297/#300 (core), #305/#267 (CI), #320/#347 (Kubernetes), #322/#334/#345 (Explorer/audit), #326/#340/#341 (CF/demo integration) and #359 (workflow logs). SLIM/SHADi remains Corentin's responsibility, as Rafael explicitly confirmed. Jean retains architecture, external relationships, Area KPI agreement and MAS-Lab coordination. An assignee identifies delivery responsibility; it does not change issue status, establish production qualification or rewrite authorship.
 
 Jean defines L9 semantic requirements; Corentin implements their AgentBridge transport mapping,
 and Rafael owns the corresponding API/audit fields. Review changes across these boundaries jointly.
