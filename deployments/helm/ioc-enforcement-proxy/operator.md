@@ -95,7 +95,11 @@ enabling this operator is only for separately selected Istio workloads.
 ## Inbound TLS compatibility
 
 The operator disables stateful and stateless session resumption on its selected
-inbound TLS filter chains. Envoy reports certificate validation as false for
+certificate-bound inbound TLS filter chains, which require administrator-qualified
+STRICT mesh TLS. Outbound-only and explicit insecure inbound profiles leave
+inbound transport sockets unchanged; the probe applies the same profile-aware
+requirement. This avoids creating a server TLS context on an opaque passthrough
+chain in a permissive listener. Envoy reports certificate validation as false for
 resumed client sessions; accepting a retained SAN would weaken the binding gate.
 The probe checks both active resumption settings, while full client certificate
 validation and exact SAN matching remain mandatory. New TLS connections perform

@@ -350,9 +350,15 @@ It records writer/server leaf rotation, application/proxy/journal restarts,
 all-writer outage/requalification, bounded overflow and observed volatile loss
 during rollout. The shared chart's journal server also passed TLS and versioned
 Secret rotation without DB/UI in a separate server-only NONE-mode check. These
-runtime results predate the PR #360 identity merge and do not qualify the
-combined protected NOA profile, production PKI, CF/CE semantics or CFN audit
-delivery. That demo profile migration remains separate.
+earlier results predate the PR #360 identity merge. PR #361 additionally qualifies
+the combined opt-in protected NOA profile: dedicated ServiceAccounts, admitted
+Pod UID/IP/hash grants, Calico/Istio CNI, strict specialist mTLS and exact upstream
+SANs. Real CF/CE/OXP flows passed ALLOW/BLOCK/CF failure with independent execution
+receipts, client/server leaf rotation, an app-only restart and five-writer journal
+outage/recovery with all four bindings requalified. The qualification record
+separates failed attempts, historical queue-loss tests and current combined
+proof. It does not establish production PKI/CF/CE acceptance, universal bypass
+resistance, crash durability or CFN audit delivery.
 
 ADR 0035 runtime qualification remains
 open until a clean installation against real CF and a production CE profile records allow, block,

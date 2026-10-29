@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-10-29T13:14:08Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-10-29T14:41:53Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Ready Work
@@ -11,7 +11,6 @@ This is local exported work state, not live remote state or runtime verification
 |---|---|---|---|---|---|
 | `58t.8` | Provision MAS-Lab and record the first versioned enforcement run | open | P1 | jdiaconu | — |
 | `8gt` | RISK: upstream SLIM/SHADi support and production security remain unconfirmed | open | P1 | copasseron | 2026-09-25 |
-| `9xf.2` | Operator discovery + sidecar injection — bring a MAS under mediation with no application change | open | P1 | copasseron | — |
 | `goak` | NOA Envoy mediation: current coverage and remaining qualification | open | P1 | Rafael Silva (rafaelsi) | — |
 | `hck.1` | Qualify the supported CFN and production CE release combination | open | P1 | jdiaconu | — |
 | `hck.2` | Publish and adopt the defined CFN audit-record ingestion contract | open | P1 | rafaelsi | — |
@@ -30,11 +29,7 @@ This is local exported work state, not live remote state or runtime verification
 
 ## In Progress
 
-| ID | Work | State | Priority | Assignee | Due |
-|---|---|---|---|---|---|
-| `9xf.2.1` | Qualify Istio Go/Wasm and identity before Kubernetes infrastructure implementation | in_progress | P1 | rafaelsi | — |
-| `9xf.2.2` | Amend Istio outbound identity after measured phase-zero incompatibility | in_progress | P1 | rafaelsi | — |
-| `goak.23` | NOA demos: adopt qualified Istio outbound identity in a separate PR | in_progress | P2 | rafaelsi | — |
+None in this snapshot.
 
 ## Blocked Work
 
@@ -42,12 +37,10 @@ This is local exported work state, not live remote state or runtime verification
 |---|---|---|
 | 2my.1 | Resolve remaining CF enforcement and audit-persistence agreements | hck.2 |
 | 58t.7 | M8 — Two-flavor December prototype and enforcement demo | hck.1, 58t.9, vpf.1, 58t.8 |
-| 9xf.2.1 | Qualify Istio Go/Wasm and identity before Kubernetes infrastructure implementation | 9xf.2.2 |
 | hck.3 | Implement and qualify CFN audit-record delivery after contract publication | hck.2 |
 | vpf.1 | Qualify both release deployment profiles with real CF and production CE | vpf.2, 58t.3 |
 | vpf.2 | Align production packaging with CFN-only audit and no local UI/database | hck.3 |
 | 02j.8 | Review and qualify hosted mediation inside AGNTCY AgentBridge | 8gt |
-| goak.23 | NOA demos: adopt qualified Istio outbound identity in a separate PR | 9xf.2.2 |
 | gxf | DISAGREEMENT: does Cilium mediate, or only observe? | edg.1 |
 | qpc | Trigger Tome ingestion after merges to main | Explicit blocked status; inspect issue |
 

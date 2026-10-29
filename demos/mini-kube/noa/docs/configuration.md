@@ -121,6 +121,7 @@ For the Envoy demo, `NOA_K8S_JOURNAL_TLS=true` selects existing journal Secrets:
 | `noa-journal-noa-schedule-agent` | Client-auth URI SAN `spiffe://noa.local/journal/noa-schedule-agent` |
 | `noa-journal-noa-itinerary-agent` | Client-auth URI SAN `spiffe://noa.local/journal/noa-itinerary-agent` |
 | `noa-journal-noa-concierge-agent` | Client-auth URI SAN `spiffe://noa.local/journal/noa-concierge-agent` |
+| `noa-journal-noa` (protected profile only) | Client-auth URI SAN `spiffe://noa.local/journal/noa` |
 
 Provision these in the demo namespace, each containing only `ca.crt`, `tls.crt`
 and `tls.key`. Issuance belongs to the deployment's PKI. Neither the chart nor
@@ -138,9 +139,19 @@ client changes. Coordinate trust overlap, drain and retry observation during
 rotation. Queues are bounded in-memory best effort: neither rollout nor restart
 promises crash durability or zero loss. This option secures the journal only;
 CF plaintext and the historical demo peer-binding exceptions remain separate.
-It does not select `istio_local_workload`, which is available in main after
-PR #360. Migrating the NOA adoption profile to that protected identity mode
-remains the separate `goak.23` scope.
+Enable `NOA_K8S_PROTECTED_LOCAL=true` as well to select the protected moderator's
+`istio_local_workload` routes and strict specialist mesh identities. That profile
+also provisions dedicated ServiceAccounts, pinned Istio CNI, Calico isolation and
+exact upstream TLS SANs. It adds the moderator writer in the table above. See
+[protected activation and qualification](../README.md#protected-local-moderator-identity).
+
+For protected Pods, run `revoke-local` before changing referenced client Secret
+bytes: it stops the moderator and removes old grants before the update. After
+`adopt` or `configure`, inspect the replacement's protections, run `approve-local`
+and verify the new Pod UID/IP/hash and acknowledged delivery. The operator
+refuses to carry a populated old grant across the credential hash change.
+Server-leaf rotation still requires a journal restart; same-CA leaf rotation
+does not establish old-leaf revocation or CA rollover.
 
 `NOA_K8S_JOURNAL_TLS=false` retains the historical local plaintext journal.
 The secure option currently rejects SHADi rather than silently ignoring it.

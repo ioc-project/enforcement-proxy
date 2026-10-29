@@ -4,7 +4,7 @@
 
 ## Qualification status
 
-Updated 2026-10-28.
+Updated 2026-10-29.
 
 ### Second review: Helm upgrade and ownership regressions (2026-10-28)
 
@@ -516,13 +516,61 @@ primary GID 65532. Historical pre-fix evidence is retained separately. Prelimina
 failures are not successful qualification cases.
 
 This is local development qualification with real services and a secure journal.
-CF plaintext and the historical development A2A peer-binding exception remain.
-The runtime run excluded the protected identity/approval path subsequently
-merged through PR #360. The NOA profile migration and its combined runtime
-qualification remain separate under `goak.23`. No production
+That earlier run used CF plaintext and the historical development A2A binding
+exception. It excluded the protected identity/approval path subsequently merged
+through PR #360; the combined profile is qualified separately below. No production
 PKI, production CE semantics, native AMD64 full-demo acceptance, universal bypass
 resistance, crash durability, full CF tracing or CFN audit ingestion is claimed.
 Internal PostgreSQL/Explorer remain local debug facilities.
+
+## Combined protected NOA and journal qualification (2026-10-29)
+
+PR #361 combines `NOA_K8S_PROTECTED_LOCAL=true` and
+`NOA_K8S_JOURNAL_TLS=true` on an isolated Calico/Istio-CNI profile. The runtime
+uses the current Go plugin, operator and journal with actual NOA, CFN, Demo CE
+and OXP. It reuses the protected identity implementation from PR #360 and adds
+native-cluster selection for the moderator's repeated A2A paths. Caller service
+addresses and native SDK publication remain unchanged.
+
+The moderator has a dedicated ServiceAccount and approved Pod UID/IP/hash;
+its outbound rules use `istio_local_workload`. Specialist inbound gates require
+the exact moderator mesh SAN under STRICT mTLS. The active outbound clusters
+carry each specialist's exact SAN. Calico denied a separate, unmeshed probe to
+all three specialist Pod IPs. Applications drop capabilities and do not mount
+proxy identity/journal volumes or API tokens.
+
+| Check | Observed result |
+|---|---|
+| No local grants | A real native delegation was rejected by the local identity gate; all three specialist execution receipts stayed unchanged. |
+| Integrated native flow | `noa-mini-kube-5edd23d9a4d74a188d5d750aa2e2675e/evidence.json` passed 33 ALLOW records, three BLOCK records, classified CF failure with no specialist execution, MCP ALLOW/BLOCK/BLOCK and model ALLOW/BLOCK. All records reference native spans/pre-call SDK events; all four bindings qualified. |
+| Moderator credential rotation | Drain/revoke preceded the same-name client Secret update. The replacement had a new Pod UID and configuration hash, mounted the new certificate fingerprint and received a fresh individual grant. The old UID was absent. The integrated flow above used the replacement. |
+| Server leaf rotation | An explicit journal restart served the new DER fingerprint. Authorized-writer, unauthorized-SAN, wrong-server-SAN and missing-certificate controls passed again. The CA was unchanged; no revocation/CA-rollover claim is made. |
+| Application-only restart | The moderator app instance and container restart count changed, while Pod UID, hash, proxy restart count and mounted grant stayed unchanged. The subsequent native flow completed. |
+| Combined journal outage | With capacity 256, all five writers observed delivery failures without new drops, while a real three-specialist flow completed. All four bindings became unqualified. Recovery persisted 35 unique records, emptied all queues and requalified all four bindings. The temporary loopback-only gateway admin was removed and the gateway restarted. |
+
+The combined artifacts are under `integration-results/noa-protected-01a1872c/`:
+`network-isolation.json`, `no-grants.json`, `combined-rotation.json`,
+`app-only-restart.json`, `combined-journal-outage.json` and
+`tls-authorization.json`. They are local ignored qualification evidence, not
+published credentials. The earlier saturation/volatile-loss cases above remain
+separate historical journal evidence; best-effort queues have no crash-durability
+or zero-loss guarantee.
+
+Failed attempts remain available: the first integrated driver still expected
+three bindings; a later nominal flow lost causal OXP context during synchronous
+ClickHouse publication and the Demo CE correctly denied it. Docker cache cleanup
+recovered disk space. Measured ClickHouse CPU throttling motivated the protected
+profile's four-CPU burst limit; the successful combined run used that capacity.
+Publication and decision deadlines, native SDKs and sampling carriers were not
+relaxed or fabricated. These bounded passes do not establish cold-start or
+long-running availability.
+
+The UI-to-moderator HTTP hop remains a local development exception; protected
+A2A delegation has no `allow_insecure_local` substitute. CF transport remains
+explicit development plaintext. Production PKI/CE semantics, native AMD64
+full-demo acceptance, universal bypass resistance, full tracing and CFN audit
+ingestion remain outside this qualification. PostgreSQL/Explorer are local debug
+facilities.
 
 ## Remaining demo qualification
 
@@ -574,8 +622,10 @@ make demo name=noa adapter=shadi infra=mini-kube action=verify
 | SHADi BLOCK | Sensitive schedule delegation has a recorded BLOCK and the target counter does not increase |
 | SHADi CFN outage | Ingress fails with the exact request's classified CF unavailable/timeout authorization and distinct trusted-host send reference; all independent execution counters remain unchanged; CFN is restored in `finally` |
 
-The Envoy driver additionally checks Audit Flows, three current `Qualified`
-bindings and zero observed journal loss/failure/queue metrics. Model refusal alone
+The Envoy driver additionally checks Audit Flows and all current `Qualified`
+bindings: three specialists, plus the moderator in the protected profile. A
+normal verification requires no increase in journal drop/failure counters and
+empty final queues; deliberate earlier outage counters remain visible. Model refusal alone
 is not a successful policy test. Failed attempts retain evidence.
 
 On outage, the native application's error response can omit `session_id`. The

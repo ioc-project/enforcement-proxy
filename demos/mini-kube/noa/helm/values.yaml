@@ -1,3 +1,4 @@
+protectedLocal: false
 # Local development profile. Fixed infrastructure lives in templates/infra-*.yaml.
 development:
   allowInsecure: true

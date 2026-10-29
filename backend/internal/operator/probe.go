@@ -9,12 +9,15 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/envoy"
 	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/remotecommand"
+	"sigs.k8s.io/yaml"
 )
 
 // PodProbe runs only fixed read-only pilot-agent admin requests in istio-proxy.
@@ -44,7 +47,15 @@ func (p PodProbe) Check(ctx context.Context, pod corev1.Pod, release Release) (b
 	if err != nil {
 		return false, false, err
 	}
-	if !validFilterChains(dump, binding) {
+	profile, err := p.Client.CoreV1().ConfigMaps(pod.Namespace).Get(ctx, binding+"-profile", metav1.GetOptions{})
+	if err != nil {
+		return false, false, fmt.Errorf("protected profile is unavailable")
+	}
+	var spec envoy.SidecarSpec
+	if yaml.UnmarshalStrict([]byte(profile.Data["sidecar-spec.yaml"]), &spec) != nil || spec.Mediation == nil {
+		return false, false, fmt.Errorf("protected profile is invalid")
+	}
+	if !validFilterChains(dump, binding, requiresInboundTLS(spec)) {
 		return false, false, fmt.Errorf("required active filter chain is missing or out of order")
 	}
 	stats, err := p.admin(ctx, pod, "stats?format=json&filter=ioc.audit_journal_reachable|wasm")
@@ -80,7 +91,7 @@ func (p PodProbe) admin(ctx context.Context, pod corev1.Pod, path string) ([]byt
 	return output.Bytes(), nil
 }
 
-func validFilterChains(raw []byte, binding string) bool {
+func validFilterChains(raw []byte, binding string, inboundTLS ...bool) bool {
 	var root interface{}
 	if json.Unmarshal(raw, &root) != nil {
 		return false
@@ -132,7 +143,7 @@ func validFilterChains(raw []byte, binding string) bool {
 				if v["disableStatefulSessionResumption"] == true {
 					stateful = true
 				}
-				if !stateless || !stateful {
+				if (len(inboundTLS) == 0 || inboundTLS[0]) && (!stateless || !stateful) {
 					valid = false
 				}
 			}

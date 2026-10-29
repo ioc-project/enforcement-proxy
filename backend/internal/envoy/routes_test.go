@@ -217,3 +217,29 @@ func TestLocalSourceModeIsOutboundOnlyAndExplicit(t *testing.T) {
 		})
 	}
 }
+
+func TestLocalRoutesSelectRepeatedPathByNativeCluster(t *testing.T) {
+	identity := &WorkloadIdentity{MASID: "mas", SourceAgentID: "src", Namespace: "team", ServiceAccount: "agent", DeploymentUID: "dep"}
+	first := Route{Path: "/message:send", MASID: "mas", SourceAgentID: "src", DestinationAgentID: "one", Protocol: "a2a", ItemKind: "l9_message", OperatingModel: "white-box", UpstreamCluster: "outbound|8000||one.team.svc.cluster.local", SourceMode: "istio_local_workload", LocalWorkload: identity}
+	second := first
+	second.DestinationAgentID = "two"
+	second.UpstreamCluster = "outbound|8000||two.team.svc.cluster.local"
+	table := RouteTable{Direction: "outbound", Routes: []Route{first, second}}
+	if err := table.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	route, ok := table.Match("/message:send?stream=true", second.UpstreamCluster)
+	if !ok || route.DestinationAgentID != "two" {
+		t.Fatalf("route=%+v configured=%v", route, ok)
+	}
+	// A known path with an unexpected native destination must still be mediated
+	// and rejected by peer validation, rather than silently bypassing the filter.
+	route, ok = table.Match("/message:send", "outbound|8000||attacker.team.svc.cluster.local")
+	if !ok || route.ValidatePeer(PeerInfo{UpstreamCluster: "attacker", LocalWorkload: identity}) == nil {
+		t.Fatal("unexpected destination bypassed mediation")
+	}
+	table.Routes = append(table.Routes, first)
+	if table.Validate() == nil {
+		t.Fatal("duplicate path and cluster accepted")
+	}
+}

@@ -31,6 +31,8 @@ def journal(env):
     if env.get('DEMO_ADAPTER', 'envoy') != 'envoy':
         raise ValueError('NOA_K8S_JOURNAL_TLS currently qualifies only Envoy')
     writers = ('envoy', 'noa-schedule-agent', 'noa-itinerary-agent', 'noa-concierge-agent')
+    if env.get('NOA_K8S_PROTECTED_LOCAL') == 'true':
+        writers += ('noa',)
     return {'serverSecret': 'noa-journal-server', 'serverName': 'journal.noa.local',
             'writerIdentities': ','.join('spiffe://noa.local/journal/' + name for name in writers)}
 

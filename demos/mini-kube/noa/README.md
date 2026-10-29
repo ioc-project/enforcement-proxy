@@ -141,3 +141,41 @@ The public launcher is [scripts/demos/run-noa-mini-kube.sh](../../../scripts/dem
 The reusable operator is an [optional component of the proxy chart](../../../deployments/helm/ioc-enforcement-proxy/operator.md).
 The demo installs an operator-only release (`runtime.enabled=false`, `operator.enabled=true`),
 preserving its existing release name and separate namespace without duplicating the demo stack.
+
+### Protected local moderator identity
+
+Set `NOA_K8S_PROTECTED_LOCAL=true` together with `NOA_K8S_JOURNAL_TLS=true`
+for the Envoy profile. `cluster-up` provisions Calico and the pinned Istio CNI;
+existing profiles must already have working Calico policy enforcement. The
+moderator and specialists use dedicated ServiceAccounts, applications drop all
+capabilities, and the application does not mount a Kubernetes API token. Helm
+owns the ingress/egress policies, strict specialist mTLS, exact destination SANs
+and the moderator-only specialist authorization policies. The UI-to-moderator
+hop remains a local development HTTP hop with permissive inbound mesh TLS.
+CF transport remains the explicit development plaintext setting. The protected
+profile gives ClickHouse a four-CPU burst limit for synchronous native evidence
+publication; SDK publication and CF decision deadlines remain unchanged.
+
+The moderator's six outbound A2A rules bind the same two HTTP paths to three
+exact native Envoy clusters. No request header supplies source identity or
+selects a destination. Specialist inbound rules independently require the
+moderator's mesh URI SAN. Both boundaries enforce and journal their decisions.
+The existing specialist-to-gateway MCP/model mTLS configuration is retained.
+
+After `up` or a configuration update, moderator Pods have **no local grants**.
+Inspect the admitted Pods, active filters, CNI/network policy enforcement and
+exact upstream TLS/SAN configuration before running
+`action=approve-local`. This is the administrator's qualification attestation;
+the action checks current CNI readiness, configured protections, binding hash and
+Pod UID/IPs, while the operator checks admitted custody and active artifacts
+before projecting grants. It does not grant future replicas. Confirm projection
+and real allow/block/journal behavior before resuming traffic. Never treat
+configuration presence or `ProxyReady` alone as proof of network enforcement.
+
+Use `action=revoke-local` to stop the UI and moderator, wait for the old moderator
+Pods to disappear, then remove grants. The protected `up`, `configure`, `adopt`
+and `refresh` paths use this drain/revoke barrier before changing protected
+configuration. Rotate a journal credential only after that barrier, update the
+profile, inspect the new admitted Pods, approve their new UID/IP/hash and verify
+acknowledged delivery. A Pod replacement requires fresh qualification and
+approval even when its configuration hash is unchanged.

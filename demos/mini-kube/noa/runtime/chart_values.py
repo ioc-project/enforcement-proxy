@@ -39,6 +39,8 @@ def values(images=None, mas_id='', registry=True, stack=True, env=None, activate
     else:
         from shadi import values_overlay
         result = values_overlay(result, result['images'])
+    import protected
+    protected.configure(result, env)
     from mcp_guard import protect
     protect(result, adapter)
     result['configs']['config.json'] = Path(env.get('DEMO_CONTENT_CONFIG') or settings.DEMO / 'config/config.json').read_text()

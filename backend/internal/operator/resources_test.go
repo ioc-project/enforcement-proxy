@@ -204,6 +204,9 @@ func TestQualificationRequiresOrderedLoadedFiltersAndJournalEvidence(t *testing.
 			if got := validFilterChains(raw, "binding"); got != tc.want {
 				t.Fatalf("qualification=%v want %v", got, tc.want)
 			}
+			if !validFilterChains(raw, "binding", false) {
+				t.Fatal("outbound-only profile requires unrelated inbound TLS resumption settings")
+			}
 		})
 	}
 	if _, journal := runtimeReadiness([]byte(`{"stats":[{"name":"ioc.audit_journal_reachable","value":0}]}`), "binding"); journal {
@@ -575,5 +578,16 @@ func TestInboundRequiresFreshTLSCertificateValidation(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("mediated inbound TLS allows resumption without fresh client certificate validation")
+	}
+}
+
+func TestOutboundOnlyProfilePreservesOpaqueInboundTLS(t *testing.T) {
+	for _, object := range desiredResources("team", "binding", runtimeValues(), Config{Release: release()}, false) {
+		patches, _, _ := unstructured.NestedSlice(object.Object, "spec", "configPatches")
+		for _, value := range patches {
+			if value.(map[string]interface{})["applyTo"] == "FILTER_CHAIN" {
+				t.Fatal("outbound-only profile changes inbound TLS")
+			}
+		}
 	}
 }

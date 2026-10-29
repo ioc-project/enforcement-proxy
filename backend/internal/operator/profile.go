@@ -135,3 +135,15 @@ func validateJournalSecret(secret *corev1.Secret, identity, allowlist string) er
 	}
 	return nil
 }
+
+func requiresInboundTLS(spec envoy.SidecarSpec) bool {
+	if spec.Mediation == nil || spec.Mediation.Inbound == nil {
+		return false
+	}
+	for _, route := range spec.Mediation.Inbound.Routes {
+		if !route.AllowInsecureLocal {
+			return true
+		}
+	}
+	return false
+}

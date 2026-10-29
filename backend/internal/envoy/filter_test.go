@@ -607,3 +607,34 @@ func TestEnvoyFinalEvidenceThroughController(t *testing.T) {
 		})
 	}
 }
+
+func TestRepeatedLocalPathUsesNativeDestinationBeforeCF(t *testing.T) {
+	identity := &WorkloadIdentity{MASID: "mas", SourceAgentID: "src", Namespace: "team", ServiceAccount: "agent", DeploymentUID: "dep"}
+	routes := RouteTable{Direction: "outbound"}
+	for _, name := range []string{"one", "two"} {
+		routes.Routes = append(routes.Routes, Route{Path: "/message:send", MASID: "mas", SourceAgentID: "src", DestinationAgentID: name, Protocol: "http", ItemKind: "tool_call", OperatingModel: "black-box", SourceMode: "istio_local_workload", LocalWorkload: identity, UpstreamCluster: "outbound|8000||" + name + ".team.svc.cluster.local"})
+	}
+	for _, destination := range []string{"one", "two", "attacker"} {
+		t.Run(destination, func(t *testing.T) {
+			client := captureCF{requests: make(chan cf.Request, 1)}
+			cb := boundCallbacks{callbacks{result: make(chan int, 1)}, PeerInfo{LocalWorkload: identity, UpstreamCluster: "outbound|8000||" + destination + ".team.svc.cluster.local"}}
+			f := NewHTTPFilter(Config{Routes: routes, Mediation: mediation.Service{CF: client, Store: &store{}}}, cb)
+			f.DecodeHeaders(headers{":path": "/message:send", "upstream_cluster": "outbound|8000||one.team.svc.cluster.local"}, true)
+			code := <-cb.result
+			if destination == "attacker" {
+				if code != 403 || len(client.requests) != 0 {
+					t.Fatal("unexpected native cluster reached CF")
+				}
+			} else {
+				if code != 0 || len(client.requests) != 1 {
+					t.Fatalf("reply=%d requests=%d", code, len(client.requests))
+				}
+				request := <-client.requests
+				if request.DestinationAgentID != destination {
+					t.Fatalf("wrong destination: %+v", request)
+				}
+			}
+			f.OnDestroy()
+		})
+	}
+}

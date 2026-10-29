@@ -282,7 +282,7 @@ func (r *Reconciler) adopt(ctx context.Context, mas *unstructured.Unstructured, 
 	if err := r.upsert(ctx, cm, name); err != nil {
 		return r.fail(ctx, b, "ResourceConflict")
 	}
-	for _, object := range desiredResources(dep.Namespace, name, values.Data, r.Config) {
+	for _, object := range desiredResources(dep.Namespace, name, values.Data, r.Config, requiresInboundTLS(parsedProfile)) {
 		if err := r.upsert(ctx, object, name); err != nil {
 			return r.fail(ctx, b, "IstioResourceFailure")
 		}

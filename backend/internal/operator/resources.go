@@ -9,7 +9,7 @@ import (
 
 var resourceGVKs = []schema.GroupVersionKind{{Group: "networking.istio.io", Version: "v1alpha3", Kind: "EnvoyFilter"}, {Group: "extensions.istio.io", Version: "v1alpha1", Kind: "WasmPlugin"}, {Group: "networking.istio.io", Version: "v1beta1", Kind: "ProxyConfig"}, {Group: "telemetry.istio.io", Version: "v1", Kind: "Telemetry"}}
 
-func desiredResources(namespace, binding string, values map[string]string, cfg Config) []*unstructured.Unstructured {
+func desiredResources(namespace, binding string, values map[string]string, cfg Config, inboundTLS ...bool) []*unstructured.Unstructured {
 	selector := map[string]interface{}{ownerLabel: binding}
 	objects := []*unstructured.Unstructured{}
 	for _, direction := range []string{"inbound", "outbound"} {
@@ -37,7 +37,7 @@ func desiredResources(namespace, binding string, values map[string]string, cfg C
 			patches := ef.Object["spec"].(map[string]interface{})["configPatches"].([]interface{})
 			ef.Object["spec"].(map[string]interface{})["configPatches"] = append(patches, localOriginPatch(context))
 		}
-		if direction == "inbound" {
+		if direction == "inbound" && (len(inboundTLS) == 0 || inboundTLS[0]) {
 			patches := ef.Object["spec"].(map[string]interface{})["configPatches"].([]interface{})
 			ef.Object["spec"].(map[string]interface{})["configPatches"] = append(patches, freshInboundTLSPatch())
 		}
@@ -97,7 +97,9 @@ end`
 
 // Envoy reports peerCertificateValidated=false for resumed sessions. The
 // certificate-bound inbound gate requires a fresh verified client handshake;
-// never substitute an asserted SAN for that validation result.
+// never substitute an asserted SAN for that validation result. This is emitted
+// only for certificate-bound inbound profiles, whose qualification requires
+// STRICT mesh TLS. Outbound-only and explicit insecure profiles need no patch.
 func freshInboundTLSPatch() map[string]interface{} {
 	return map[string]interface{}{
 		"applyTo": "FILTER_CHAIN",
