@@ -61,7 +61,7 @@ constrains reach but does not mediate or add to the coverage numerator.
 CF submissions are reference-only; the application trace/span pair is published and consumed
 under ADR 0036. On 2026-10-28 Rafael confirmed pre-decision evidence and exact call/session
 binding as proven (`2my.4`, `3aam` closed). Production release qualification remains separate;
-proposed ADR 0033 does not block current adapter integration. The journal is best effort,
+ADR 0033 is superseded by ADR 0036 (recorded 2026-10-29). The journal is best effort,
 not guaranteed complete durable evidence.
 ADR 0041 replaces the former MLS-terminating relay with trusted sender hosts. ADR 0039 records
 the historical relay trade; current sender identity, credential custody and MLS guarantees still

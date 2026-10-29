@@ -1,13 +1,14 @@
 # 0033 — Content availability and item identity before enforcement
 
-**Status:** Proposed — 2026-09-17. Owner: Jean and Rafael, jointly with CF.
-**Would amend:** [0011](0011-enforcement-submit-is-reference-only-blocking-and-proto-first.md)
-and clarify [0024](0024-tracing-leaves-december-the-audit-record-is-the-evidence.md).
+**Status:** **Superseded by [0036](0036-cfn-enforcement-contract-v1.md)** — recorded 2026-10-29
+by Jean. Proposed 2026-09-17 (owner: Jean and Rafael, jointly with CF) and never accepted.
+**Would have amended:** [0011](0011-enforcement-submit-is-reference-only-blocking-and-proto-first.md)
+and clarified [0024](0024-tracing-leaves-december-the-audit-record-is-the-evidence.md).
 [Accepted ADR 0036](0036-cfn-enforcement-contract-v1.md) selected this ADR's direct-input path
 on 2026-09-18, then replaced that selection on 2026-10-02 with application OTel activity
-references and CASA/OXP lookup. The alternatives below remain historical proposals; the current
+references and CASA/OXP lookup. The alternatives below are historical only; the current
 target and pre-decision evidence requirements are in 0036 and the enforcement specification.
-CF implementation and publication remain required. Tracked by `-2my.3`, `-2my.4` and `-2my.1`.
+Tracking items `-2my.3` and `-2my.4` closed on 2026-10-28; remaining CF agreements are in `-2my.1`.
 
 ## Context
 

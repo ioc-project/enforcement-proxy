@@ -92,8 +92,8 @@ contract logic. Do not describe schema evolution as six independent rewrites.
 
 ## Open Questions
 
-[ADR 0033](decisions/0033-content-availability-and-item-identity-before-enforcement.md) records the
-CF content/item alternatives as proposed. Remaining topics include Area KPI targets (`j5d`),
+[ADR 0033](decisions/0033-content-availability-and-item-identity-before-enforcement.md)'s CF content/item
+alternatives are superseded by ADR 0036 (recorded 2026-10-29). Remaining topics include Area KPI targets (`j5d`),
 MLS trust, protocol coverage and metadata validation. Future modify/inject fields do not block basic adapter integration. The Enforcement
 GetInfo proposal was withdrawn as unnecessary on 2026-10-28 (`4t7`). Full tracing stays deferred; input needed for an actual policy
 decision cannot simply be assumed to arrive from that deferred workstream.
