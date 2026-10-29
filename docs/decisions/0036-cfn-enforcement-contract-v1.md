@@ -4,6 +4,12 @@
 > unnecessary (`4t7` closed). References below retain the historical proposal;
 > it is no longer a pending CF agreement. See the [current contract](../specs/enforcement-contract.md).
 
+> Update 2026-10-29: [0038](0038-black-box-activity-publication-at-the-mediation-boundary.md) was
+> accepted as an experimental, opt-in Envoy/Kubernetes profile. For uninstrumented Envoy workloads
+> in that profile only, the proxy boundary may produce the referenced activity. The application
+> producer rule below is otherwise unchanged. [0033](0033-content-availability-and-item-identity-before-enforcement.md)
+> is now recorded as superseded by this ADR.
+
 **Status:** Accepted — 2026-09-18; amended at Rafael's request on 2026-10-02.
 **Amends:** [0011](0011-enforcement-submit-is-reference-only-blocking-and-proto-first.md),
 [0013](0013-allow-block-first-modify-and-inject-deferred.md) and

@@ -11,6 +11,12 @@ proxy has no fabric read path: CF attaches trajectory context, the CEs read the 
 rather than pointer-annotated because it is cited elsewhere as the canonical statement of the two
 contracts.
 
+**Experimental-profile amendment — 2026-10-29:** [0038](0038-black-box-activity-publication-at-the-mediation-boundary.md)
+was accepted as an opt-in, experimental Envoy/Kubernetes profile that publishes protected boundary
+activities through the deployment's OTLP Collector to OXP. Only for deployments that enable that
+profile, the CF-only ingestion destination below does not apply to those activities. CF remains the
+enforcement counterparty, and every other path is unchanged.
+
 **Reference clarification — 2026-10-28:** Rafael selected the
 [current architecture](../architecture.md) as the maintained project reference in place of
 the unavailable `specs/architecture.pptx`. The July 30 attributions below are preserved as
