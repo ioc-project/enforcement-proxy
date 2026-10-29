@@ -51,8 +51,8 @@ jobs:
           set -euo pipefail
           # Include every issue, including closed ones. Markers in issue bodies
           # let a retry reuse a newly created issue before external_ref is saved.
-          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues?state=all&per_page=100" \
-            --jq '[.[][] | select(has("pull_request") | not) | {number,title,body,state:(.state|ascii_upcase),labels}]' \
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues?state=all&per_page=100" |
+            jq '[.[][] | select(has("pull_request") | not) | {number,title,body,state:(.state|ascii_upcase),labels}]' \
             > "$RUNNER_TEMP/github-issues.json"
           args=(
             --export .beads/issues.jsonl
