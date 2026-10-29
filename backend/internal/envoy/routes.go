@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 
 	"sigs.k8s.io/yaml"
@@ -15,9 +16,10 @@ import (
 )
 
 type PluginReference struct {
-	ActiveSpanBridge bool   `json:"active_span_bridge,omitempty"`
-	SpecPath         string `json:"spec_path"`
-	Direction        string `json:"direction"`
+	ActiveSpanBridge     bool   `json:"active_span_bridge,omitempty"`
+	LocalWorkloadBinding bool   `json:"local_workload_binding,omitempty"`
+	SpecPath             string `json:"spec_path"`
+	Direction            string `json:"direction"`
 }
 
 type SidecarSpec struct {
@@ -39,32 +41,42 @@ type RouteTable struct {
 }
 
 type Route struct {
-	Path               string   `json:"path"`
-	MASID              string   `json:"mas_id"`
-	SourceAgentID      string   `json:"source_agent_id"`
-	DestinationAgentID string   `json:"destination_agent_id"`
-	Protocol           string   `json:"protocol"`
-	ItemKind           string   `json:"item_kind"`
-	OperatingModel     string   `json:"operating_model"`
-	SourceURISAN       string   `json:"source_uri_san"`
-	UpstreamCluster    string   `json:"upstream_cluster"`
-	AllowInsecureLocal bool     `json:"allow_insecure_local"`
-	ActivityProfile    string   `json:"activity_profile"`
-	JSONRPCMethods     []string `json:"jsonrpc_methods,omitempty"`
+	SourceMode         string            `json:"source_mode,omitempty"`
+	LocalWorkload      *WorkloadIdentity `json:"local_workload,omitempty"`
+	Path               string            `json:"path"`
+	MASID              string            `json:"mas_id"`
+	SourceAgentID      string            `json:"source_agent_id"`
+	DestinationAgentID string            `json:"destination_agent_id"`
+	Protocol           string            `json:"protocol"`
+	ItemKind           string            `json:"item_kind"`
+	OperatingModel     string            `json:"operating_model"`
+	SourceURISAN       string            `json:"source_uri_san"`
+	UpstreamCluster    string            `json:"upstream_cluster"`
+	AllowInsecureLocal bool              `json:"allow_insecure_local"`
+	ActivityProfile    string            `json:"activity_profile"`
+	JSONRPCMethods     []string          `json:"jsonrpc_methods,omitempty"`
 	// Empty retains legacy HTTP generation. Explicit modes require native context.
 	ActivityContext string `json:"activity_context,omitempty"`
 }
 
 // PeerInfo comes from Envoy stream/TLS state, never from HTTP headers.
 type PeerInfo struct {
-	CertificateValidated bool
-	URISANs              []string
-	UpstreamCluster      string
+	PhysicalRemoteAddress string
+	LocalWorkload         *WorkloadIdentity
+	CertificateValidated  bool
+	URISANs               []string
+	UpstreamCluster       string
 }
 
 func (r Route) ValidatePeer(peer PeerInfo) error {
 	if r.UpstreamCluster == "" || peer.UpstreamCluster != r.UpstreamCluster {
 		return fmt.Errorf("sidecar: routed upstream does not match configured destination")
+	}
+	if r.SourceMode == "istio_local_workload" {
+		if r.LocalWorkload == nil || peer.LocalWorkload == nil || *r.LocalWorkload != *peer.LocalWorkload {
+			return fmt.Errorf("sidecar: protected local workload identity is required")
+		}
+		return nil
 	}
 	if r.AllowInsecureLocal {
 		return nil
@@ -179,7 +191,27 @@ func (c RouteTable) validate() error {
 		if strings.TrimSpace(route.UpstreamCluster) == "" || strings.TrimSpace(route.UpstreamCluster) != route.UpstreamCluster {
 			return fmt.Errorf("sidecar config: upstream_cluster is required for %q", route.Path)
 		}
-		if route.AllowInsecureLocal {
+		if route.SourceMode != "" && route.SourceMode != "istio_local_workload" {
+			return fmt.Errorf("sidecar config: unknown source_mode")
+		}
+		if route.SourceMode == "istio_local_workload" {
+			if c.Direction != "outbound" || route.AllowInsecureLocal || route.SourceURISAN != "" || route.LocalWorkload == nil || !route.LocalWorkload.Valid() || route.LocalWorkload.MASID != route.MASID || route.LocalWorkload.SourceAgentID != route.SourceAgentID {
+				return fmt.Errorf("sidecar config: local workload mode requires outbound direction and exclusive complete binding")
+			}
+			parts := strings.Split(route.UpstreamCluster, "|")
+			port := 0
+			if len(parts) == 4 {
+				port, _ = strconv.Atoi(parts[1])
+			}
+			if len(parts) != 4 || parts[0] != "outbound" || port < 1 || port > 65535 || parts[3] == "" || strings.ContainsAny(route.UpstreamCluster, "* \t\r\n") {
+				return fmt.Errorf("sidecar config: local workload requires exact Istio outbound cluster")
+			}
+		} else if route.LocalWorkload != nil {
+			return fmt.Errorf("sidecar config: local_workload requires explicit source_mode")
+		}
+		if route.SourceMode == "istio_local_workload" {
+			// This source is checked against protected Pod state, not downstream TLS.
+		} else if route.AllowInsecureLocal {
 			if route.SourceURISAN != "" {
 				return fmt.Errorf("sidecar config: source_uri_san and allow_insecure_local are mutually exclusive for %q", route.Path)
 			}

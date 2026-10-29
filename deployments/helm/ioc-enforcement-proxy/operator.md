@@ -27,7 +27,10 @@ of configuring four artifact environment variables.
 
 The operator watches the selected release ConfigMap and reloads `bundle.json`
 for each reconciliation. Updating that ConfigMap rolls adopted workloads to the
-new validated artifact set without restarting the operator. Missing or invalid
+new validated artifact set without restarting the operator when no local-source
+approvals pin the previous configuration. Approved `istio_local_workload` workloads
+require the staged upgrade below; stale approvals stop reconciliation with
+`InvalidLocalIdentity` and keep the previous configuration. Missing or invalid
 bundles clear qualification and leave the existing workload template intact.
 Runtime/bundle changes enqueue the selected scope; profile, workload, Pod and
 Secret events enqueue the affected MAS/bindings. Foreign Istio selector changes
@@ -89,7 +92,81 @@ not use the chart's test values in production. Rendering checks neither running
 filter order nor CF/CE evidence support. SHADi uses its own sender verifier/hosts;
 enabling this operator is only for separately selected Istio workloads.
 
+## Inbound TLS compatibility
+
+The operator disables stateful and stateless session resumption on its selected
+inbound TLS filter chains. Envoy reports certificate validation as false for
+resumed client sessions; accepting a retained SAN would weaken the binding gate.
+The probe checks both active resumption settings, while full client certificate
+validation and exact SAN matching remain mandatory. New TLS connections perform
+full handshakes; existing connections retain their usual lifecycle. See the
+[Envoy API documentation](https://www.envoyproxy.io/docs/envoy/v1.38.0/configuration/http/http_filters/lua_filter#peercertificatevalidated).
+
+The [integrated identity qualification](../../../docs/specs/enforcement-contract.md#integrated-kubernetes-identity-qualification--2026-10-29)
+records the real admitted-Pod/CNI/mesh run, negative controls, carrier tests and
+remaining production boundaries. `Qualified` still does not establish production
+CF/CE semantics, secure-journal lifecycle or general non-bypassability.
+
+## Upgrading an approved local workload
+
+Individual local-source grants pin the current configuration hash and admitted
+Pods. They are deliberately not carried across a release, profile, runtime or
+journal Secret change. The operator validates existing grants before changing
+the workload and does not automatically revoke them to force an upgrade.
+
+1. Stop new application calls and drain existing mediated requests on the affected
+   workload. Do not rely on a status condition or ConfigMap edit for immediate
+   revocation; workload containment is an administrator prerequisite.
+2. In the protected catalogue, remove `<deployment>.local-workload.json` or set its
+   `pods` map to `{}` while keeping the existing identity/binding fields. Wait for
+   the per-workload ConfigMap and projected binding to contain no grants (or
+   verify all previous Pods are stopped). Clear grants **before** selecting the
+   new release, changing profile/runtime bytes or rotating the referenced Secret.
+3. Apply the qualified bundle/profile/runtime/Secret update. Let the operator roll
+   the workload, and inspect its new hash, current admitted Pods, active filter
+   composition, CNI/network protections and exact upstream TLS/SAN configuration.
+   Replacement Pods remain unable to forward protected local outbound routes.
+4. Add individual UID/IP approvals for the qualified replacement Pods using the
+   new binding hash. Wait for projection, verify allow/deny and acknowledged
+   journal delivery for each current replica, and then resume application calls.
+
+If configuration was changed before clearing grants, `InvalidLocalIdentity` is
+expected. Drain, clear the old grants and let reconciliation proceed; do not copy
+old grants to the new hash or weaken the source binding to bypass the refusal.
+Scale-down or Pod replacement also requires removing obsolete UID grants from
+the catalogue and qualifying new instances. This workflow has an availability
+cost; no zero-gap upgrade or automatic production qualification is claimed.
+
 ## Istio transport correlation
+
+Native outbound now supports explicit `source_mode: istio_local_workload` with a
+complete `local_workload` mapping (`namespace`, `deployment_uid`,
+`service_account`, `mas_id`, `source_agent_id`). Inbound retains downstream
+certificate/SAN authentication. See the [accepted source contract](../../../docs/specs/enforcement-contract.md#istio-local-outbound-identity)
+for its trusted Pod boundary and bounded Kubernetes identity qualification;
+production release qualification remains separate.
+
+Prepare the profile with this mapping and no approvals first. Qualify the actual
+admitted Pod, enforced Istio CNI/network isolation and exact upstream TLS/SAN
+configuration before activation. In the protected catalogue, supply
+`<deployment>.local-workload.json` containing `binding_uid` (MediationBinding UID),
+`configuration_hash` (current binding hash), `identity` (the exact local_workload
+mapping) and `pods` (map of individually approved Pod UIDs to their complete IP
+arrays). Empty/missing approvals authorize no local Pod. A new rollout needs new
+UID approvals. The operator checks the admitted ServiceAccount, owner chain, IPs,
+hash, privileges, helper artifacts and active filter composition before projecting
+approvals. It rejects local-source activation with a Pod `istio-init` helper;
+this mode currently requires a qualified Istio CNI deployment.
+
+The proxy gets kubelet-projected UID/namespace/hash at `/etc/sidecar/pod` and the
+binding at `/etc/sidecar/profile/local-workload.json`, both read-only. A native Lua
+accessor writes physical connection origin to reserved dynamic metadata before
+Go. Identity never passes through HTTP headers. ConfigMap approval changes do
+not roll Pods. Projection refresh is asynchronous: disable/drain affected Pods
+before changing security protections or requiring immediate revocation. This
+activation is an administrator attestation of the qualified deployment, not an
+automatic network-policy/CNI verifier. The current `Qualified` status still does
+not establish production CF/CE or non-bypassability.
 
 The operator composes preserve-mode Wasm, `ioc.active_span_bridge`, Go and the
 router. The native bridge uses the HCM's active `%TRACE_ID%` and `%SPAN_ID%`

@@ -366,7 +366,8 @@ func (f *HTTPFilter) mediate() {
 		f.callbackMu.Unlock()
 		return
 	}
-	peerErr := f.route.ValidatePeer(f.callbacks.PeerInfo())
+	peer := f.callbacks.PeerInfo()
+	peerErr := f.route.ValidatePeer(peer)
 	f.callbackMu.Unlock()
 	var decision mediation.Decision
 	var err error
@@ -377,6 +378,7 @@ func (f *HTTPFilter) mediate() {
 	} else if f.mediationCtx.Err() != nil {
 		decision, err = f.cfg.Mediation.Reject(in, f.mediationCtx.Err())
 	} else if peerErr != nil {
+		slog.Warn("Envoy peer binding rejected", "stage", "peer.rejected", "cause", peerErr, "certificate_validated", peer.CertificateValidated, "uri_san_count", len(peer.URISANs), "upstream_cluster", peer.UpstreamCluster)
 		decision, err = f.cfg.Mediation.Reject(in, peerErr)
 	} else {
 		if f.route.ActivityProfile == "boundary" {

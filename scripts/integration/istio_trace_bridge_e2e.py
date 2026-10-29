@@ -5,6 +5,7 @@ Uses protocol-fixture CF, journal, upstream and OTLP collectors. No Kubernetes,
 real CF/CE, OXP or production deployment qualification is implied.
 """
 import argparse
+import sys
 import base64
 import datetime
 import hashlib
@@ -343,5 +344,117 @@ def validate_result(result, evidence):
         assert audit["spanId"] != span_id, (name, "boundary used transport span instead of activity")
 
 
+def local_identity_main():
+    """Native physical-origin and carrier checks with per-Pod approvals; fixture services only."""
+    trace = sys.modules[__name__]
+    p = argparse.ArgumentParser(description=local_identity_main.__doc__)
+    p.add_argument('--plugin', type=Path, required=True)
+    p.add_argument('--fixture-binary', type=Path, required=True)
+    p.add_argument('--wasm', type=Path, required=True)
+    p.add_argument('--output', type=Path, required=True)
+    p.add_argument('--envoy-image', default=trace.PINNED_ISTIO)
+    args = p.parse_args()
+    out = args.output.resolve()
+    out.mkdir(parents=True, exist_ok=False)
+    (out/'pod').mkdir()
+    name = 'ioc-local-identity-' + secrets.token_hex(6)
+    created = []
+    def docker(*cmd):
+        return subprocess.check_output(['docker', *map(str, cmd)], text=True).strip()
+    cluster = 'outbound|8080||peer.team.svc.cluster.local'
+    identity = dict(namespace='team', service_account='agent', deployment_uid='deployment', mas_id='test-mas', source_agent_id='source')
+    binding = dict(binding_uid='binding', configuration_hash='hash', identity=identity, pods={'pod-1':['10.0.0.2']})
+    for key, value in dict(uid='pod-1', namespace='team', hash='hash').items():
+        (out/'pod'/key).write_text(value)
+    def approve(value):
+        (out/'local-workload.json').write_text(json.dumps(value))
+    approve(binding)
+    config = trace.bootstrap()
+    for c in config['static_resources']['clusters']:
+        if c['name']=='fixture': c['name']=cluster
+    for listener in config['static_resources']['listeners']:
+        hcm = listener['filter_chains'][0]['filters'][0]['typed_config']
+        hcm['route_config']['virtual_hosts'][0]['routes'][0]['route']['cluster']=cluster
+        filters=hcm['http_filters']
+        plugin=filters[-2]['typed_config']['plugin_config']
+        plugin['value']=json.dumps(dict(spec_path='/config/profile.json', direction='outbound', active_span_bridge=True, local_workload_binding=True))
+        filters.insert(-2, dict(name='ioc.local_origin', typed_config={'@type':'type.googleapis.com/envoy.extensions.filters.http.lua.v3.Lua','inline_code':'function envoy_on_request(h)\n h:streamInfo():dynamicMetadata():set("ioc.local_origin", "direct_remote", h:streamInfo():downstreamDirectRemoteAddress())\nend'}))
+    profile=trace.profile()
+    routes=[r for r in profile['mediation']['inbound']['routes'] if r['activity_profile']=='external']
+    for route in routes:
+        route.pop('allow_insecure_local')
+        route.update(source_mode='istio_local_workload',local_workload=identity,upstream_cluster=cluster)
+    profile['mediation']=dict(inbound=dict(routes=[]),outbound=dict(routes=routes))
+    (out/'envoy.json').write_text(json.dumps(config))
+    (out/'profile.json').write_text(json.dumps(profile))
+    try:
+        docker('network','create',name)
+        fixture=name+'-fixture'; created.append(fixture)
+        docker('run','-d','--name',fixture,'--network',name,'--network-alias','fixture','-v',str(args.fixture_binary.resolve())+':/fixture:ro','debian:bookworm-slim','/fixture')
+        proxy=name+'-envoy';created.append(proxy)
+        env=dict(MAX_MEDIATED_BODY_BYTES='65536',AUDIT_CAPTURE_MAX_BYTES='65536', CF_ENFORCEMENT_TIMEOUT='2s',CF_ENFORCEMENT_ADDRESS='fixture:50051', CF_ENFORCEMENT_ALLOW_PLAINTEXT='true',AUDIT_JOURNAL_ADDRESS='fixture:50051',AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL='true',BOUNDARY_ACTIVITY_ENABLED='false',ENFORCEMENT_FAILURE_POSTURE='fail_closed',AUDIT_REDACT_PATTERNS='[]')
+        envargs=[x for k,v in env.items() for x in ('-e',k+'='+v)]
+        wasm=args.wasm.resolve()
+        docker('run','-d','--name',proxy,'--network',name,'--entrypoint','/usr/local/bin/envoy','-v',str(out)+':/config:ro','-v',str(out)+':/etc/sidecar/profile:ro','-v',str(out/'pod')+':/etc/sidecar/pod:ro','-v',str(args.plugin.resolve())+':/plugin.so:ro','-v',str(wasm)+':/wasm.wasm:ro',*envargs,args.envoy_image,'-c','/config/envoy.json','--concurrency','1','--log-level','warn')
+        code='import http.client,json; c=http.client.HTTPConnection("127.0.0.1",18080,timeout=5);c.request("POST","/no-header-sampled",b"{}",{"content-type":"application/json"});r=c.getresponse();print(r.status);print(r.read().decode())'
+        def local(): return docker('run','--rm','--network','container:'+proxy,'python:3.12-slim','python','-c',code)
+        for attempt in range(40):
+            try:
+                result=local()
+                if result.startswith('200'): break
+            except subprocess.CalledProcessError: pass
+            time.sleep(.25)
+        else: raise AssertionError('local request failed: '+docker('logs',proxy))
+        results=[dict(case='approved local plaintext, missing carrier',result=result)]
+        # Remote callers cannot acquire the workload by forging forwarding headers.
+        remote=code.replace('"127.0.0.1"',repr(proxy)).replace('{"content-type":"application/json"}','{"content-type":"application/json","x-forwarded-for":"127.0.0.1","x-forwarded-client-cert":"spiffe://team/agent"}')
+        result=docker('run','--rm','--network',name,'python:3.12-slim','python','-c',remote)
+        assert result.startswith('403'),result
+        results.append(dict(case='remote and forged headers',result=result))
+        (out/'pod'/'uid').write_text('replacement')
+        result=local(); assert result.startswith('403'),result
+        results.append(dict(case='replacement UID',result=result))
+        (out/'pod'/'uid').write_text('pod-1')
+        approve({})
+        result=local(); assert result.startswith('403'),result
+        results.append(dict(case='approval revoked',result=result))
+        approve(binding)
+        for case,sampling,kind,headers,status,flags in trace.CASES:
+            if kind!='external' or case=='no-header-sampled': continue
+            request_code='import http.client,json; c=http.client.HTTPConnection("127.0.0.1",'+str(18080 if sampling else 18081)+',timeout=5);c.putrequest("POST",'+repr('/'+case)+');c.putheader("content-type","application/json");c.putheader("content-length","2");'
+            request_code+=''.join('c.putheader('+repr(k)+','+repr(v)+');' for k,v in headers)
+            request_code+='c.endheaders(b"{}");r=c.getresponse();print(r.status);print(r.read().decode())'
+            result=docker('run','--rm','--network','container:'+proxy,'python:3.12-slim','python','-c',request_code)
+            assert result.startswith(str(status)),(case,result)
+            if status==200:
+                carrier=json.loads(result.split('\n',1)[1])['traceparent'].split('-')
+                assert carrier[3]==flags,(case,carrier)
+                if case.startswith('fixed'):
+                    assert carrier[1]==trace.TRACE,(case,carrier)
+                    assert json.loads(result.split('\n',1)[1])['tracestate']=='fixture=preserved'
+                assert 'X-Ioc-Active-Trace-Id' not in json.loads(result.split('\n',1)[1])['headers']
+            results.append(dict(case=case,result=result))
+        evidence=json.loads(docker('run','--rm','--network',name,'python:3.12-slim','python','-c','import urllib.request;print(urllib.request.urlopen("http://fixture:8080/evidence").read().decode())'))
+        assert len(evidence['cfRequests'])==5,evidence['cfRequests']
+        assert len(evidence['upstream'])==5,evidence['upstream']
+        carrier=evidence['upstream'][0]['headers']['Traceparent'][0].split('-')
+        payload=evidence['cfRequests'][0]['payload']
+        assert carrier[1]==payload['traceId'] and carrier[2]==payload['spanId'],(carrier,payload)
+        assert 'X-Ioc-Active-Trace-Id' not in evidence['upstream'][0]['headers']
+        assert evidence['cfRequests'][-1]['payload']['traceId']!=trace.SPOOF_TRACE
+        assert len(evidence['records'])==11,evidence['records']
+        (out/'evidence.json').write_text(json.dumps(evidence,indent=2))
+        (out/'summary.json').write_text(json.dumps(dict(passed=True,scope=local_identity_main.__doc__,envoyImage=args.envoy_image,pluginSHA256=hashlib.sha256(args.plugin.read_bytes()).hexdigest(),wasmSHA256=hashlib.sha256(args.wasm.read_bytes()).hexdigest(),cases=results),indent=2))
+        print(json.dumps(results,indent=2))
+    finally:
+        for c in reversed(created):
+            subprocess.run(['docker','rm','-f',c],stdout=subprocess.DEVNULL,check=False)
+        subprocess.run(['docker','network','rm',name],stdout=subprocess.DEVNULL,check=False)
+
+
 if __name__ == "__main__":
-    main()
+    if "--local-workload" in sys.argv:
+        sys.argv.remove("--local-workload")
+        local_identity_main()
+    else:
+        main()

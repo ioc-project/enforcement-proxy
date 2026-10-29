@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/envoy"
 	"reflect"
 	"sort"
 	"strings"
@@ -471,6 +472,9 @@ func TestAPIDefaultsDoNotBreakReconciliationOrCleanup(t *testing.T) {
 		if v := got.Spec.Template.Spec.Volumes[i].ConfigMap; v != nil {
 			v.DefaultMode = &mode
 		}
+		if v := got.Spec.Template.Spec.Volumes[i].DownwardAPI; v != nil {
+			v.DefaultMode = &mode
+		}
 		if v := got.Spec.Template.Spec.Volumes[i].Secret; v != nil {
 			v.DefaultMode = &mode
 		}
@@ -553,6 +557,9 @@ func TestQualificationRequiresDesiredReplicaAndPodCounts(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			r, c, dep, _ := fixture(t)
 			r.Probe = qualificationProbe{}
+			if err := c.Create(context.Background(), &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: "team", Name: "binding-profile"}}); err != nil {
+				t.Fatal(err)
+			}
 			dep.Generation = 2
 			dep.Spec.Replicas = tt.desired
 			dep.Status = appsv1.DeploymentStatus{ObservedGeneration: tt.observed, Replicas: tt.replicas, UpdatedReplicas: tt.replicas, ReadyReplicas: tt.replicas}
@@ -808,5 +815,87 @@ func TestWatchEventsEnqueueOnlyAffectedMAS(t *testing.T) {
 				t.Fatalf("requests = %v; want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestLocalApprovalCannotGrantUnknownReplacementPod(t *testing.T) {
+	r, _, dep, _ := fixture(t)
+	raw, _ := json.Marshal(envoy.LocalWorkloadBinding{Identity: envoy.WorkloadIdentity{MASID: "mas", SourceAgentID: "src", Namespace: dep.Namespace, DeploymentUID: string(dep.UID), ServiceAccount: "default"}, Pods: map[string][]string{"not-an-admitted-pod": {"10.0.0.2"}}})
+	if err := r.validateLocalApprovals(context.Background(), dep, string(raw)); err == nil {
+		t.Fatal("approved nonexistent Pod")
+	}
+	raw, _ = json.Marshal(envoy.LocalWorkloadBinding{Identity: envoy.WorkloadIdentity{MASID: "mas", SourceAgentID: "src", Namespace: dep.Namespace, DeploymentUID: string(dep.UID), ServiceAccount: "wrong"}})
+	if err := r.validateLocalApprovals(context.Background(), dep, string(raw)); err == nil {
+		t.Fatal("accepted foreign ServiceAccount")
+	}
+}
+func TestLocalPodProtectionRejectsApplicationPrivileges(t *testing.T) {
+	pod := corev1.Pod{}
+	if err := validateLocalPodProtection(pod); err == nil {
+		t.Fatal("empty Pod accepted")
+	}
+	pod.Spec.HostNetwork = true
+	if err := validateLocalPodProtection(pod); err == nil {
+		t.Fatal("hostNetwork accepted")
+	}
+}
+
+func TestLocalApprovalsUpdateAndRevokeWithoutRollout(t *testing.T) {
+	r, c, _, _ := fixture(t)
+	ctx := context.Background()
+	cm := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "binding-profile", Namespace: "team", Labels: map[string]string{ownerLabel: "binding"}}, Data: map[string]string{"sidecar-spec.yaml": "unchanged", "local-workload.json": "empty"}}
+	if err := r.upsert(ctx, cm, "binding"); err != nil {
+		t.Fatal(err)
+	}
+	for _, value := range []string{"approved", "revoked"} {
+		cm.Data["local-workload.json"] = value
+		if err := r.upsert(ctx, cm, "binding"); err != nil {
+			t.Fatal(err)
+		}
+		got := &corev1.ConfigMap{}
+		if err := c.Get(ctx, client.ObjectKeyFromObject(cm), got); err != nil {
+			t.Fatal(err)
+		}
+		if got.Data["local-workload.json"] != value {
+			t.Fatal("approval change was not projected")
+		}
+	}
+}
+
+func TestLocalApprovalPinsAdmittedPodOwnerIPsAndHash(t *testing.T) {
+	r, c, dep, _ := fixture(t)
+	ctx := context.Background()
+	r.Probe = qualificationProbe{}
+	bindingName := "binding"
+	dep.Spec.Template.Labels[ownerLabel] = bindingName
+	controller := true
+	disabled := false
+	rs := &appsv1.ReplicaSet{ObjectMeta: metav1.ObjectMeta{Name: "rs", Namespace: dep.Namespace, UID: "rs-uid", OwnerReferences: []metav1.OwnerReference{{Kind: "Deployment", UID: dep.UID, Controller: &controller}}}}
+	pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "pod", Namespace: dep.Namespace, UID: "pod-uid", Labels: map[string]string{ownerLabel: bindingName}, Annotations: map[string]string{hashAnnotation: "hash"}, OwnerReferences: []metav1.OwnerReference{{Kind: "ReplicaSet", Name: rs.Name, UID: rs.UID, Controller: &controller}}}, Spec: corev1.PodSpec{ServiceAccountName: "default", Containers: []corev1.Container{{Name: "istio-proxy", Image: r.Config.Release.ProxyImage}, {Name: "app", SecurityContext: &corev1.SecurityContext{AllowPrivilegeEscalation: &disabled, Capabilities: &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}}}}}}, Status: corev1.PodStatus{PodIPs: []corev1.PodIP{{IP: "10.0.0.2"}, {IP: "fd00::2"}}}}
+	if err := c.Create(ctx, rs); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Create(ctx, pod); err != nil {
+		t.Fatal(err)
+	}
+	grant := envoy.LocalWorkloadBinding{BindingUID: "binding-uid", ConfigurationHash: "hash", Identity: envoy.WorkloadIdentity{MASID: "mas", SourceAgentID: "src", Namespace: dep.Namespace, DeploymentUID: string(dep.UID), ServiceAccount: "default"}, Pods: map[string][]string{string(pod.UID): {"10.0.0.2", "fd00::2"}}}
+	raw, _ := json.Marshal(grant)
+	if err := r.validateLocalApprovals(ctx, dep, string(raw)); err != nil {
+		t.Fatal(err)
+	}
+	grant.ConfigurationHash = "old"
+	raw, _ = json.Marshal(grant)
+	if err := r.validateLocalApprovals(ctx, dep, string(raw)); err == nil {
+		t.Fatal("stale configuration accepted")
+	}
+}
+func TestProtectedVolumeAliasesCompareReferencedObjects(t *testing.T) {
+	protected := corev1.VolumeSource{ConfigMap: &corev1.ConfigMapVolumeSource{LocalObjectReference: corev1.LocalObjectReference{Name: "profile"}}}
+	projected := corev1.VolumeSource{Projected: &corev1.ProjectedVolumeSource{Sources: []corev1.VolumeProjection{{ConfigMap: &corev1.ConfigMapProjection{LocalObjectReference: corev1.LocalObjectReference{Name: "profile"}, Items: []corev1.KeyToPath{{Key: "secret", Path: "x"}}}}}}}
+	if !sharesCredentialSource(protected, projected) {
+		t.Fatal("projection alias missed")
+	}
+	if sharesCredentialSource(corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{}}, corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{}}) {
+		t.Fatal("independent emptyDirs conflated")
 	}
 }
