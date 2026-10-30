@@ -10,6 +10,7 @@
 | [Enforcement rules](enforcement-rules.md)       | Apply, failure posture and transport lifecycle                                                   |
 | [Request log](request-log.md)                   | Audit fields, capture/privacy, availability and loss semantics                                   |
 | [Audit persistence and settings](audit-persistence-settings.md) | Destination modes, backend boot/runtime settings API and pending CFN delivery |
+| [Automatic adapter setup](adapter-setup.md) | Accepted target: deployment-supplied IDs, workload propagation, generated Envoy/SHADi setup and deployment reconciliation; not yet implemented |
 | [Helm adapter selection](helm-adapter-selection.md) | Shared runtime chart, optional operator, image preparation and deployment boundaries |
 | [SHADi sender verifier](shadi-verifier.md)      | Default sender-only adapter, mTLS identity binding, activity/send correlation and linked replies |
 | [SLIM mediation](slim-mediation.md)             | Current sender scope, identity, correlation and retired relay history                            |

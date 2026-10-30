@@ -6,6 +6,11 @@ Status: implemented packaging, updated 2026-10-26. Both local Kubernetes runtime
 were exercised with a CF contract fixture; production qualification remains open.
 Tracked by Beads `ioc-scaling-enforcement-proxy-9ux`.
 
+The accepted [automatic setup target](adapter-setup.md) will generate these adapter inputs from
+deployment-supplied canonical IDs and discovered topology, including workload propagation and
+continuous updates without CFN discovery. That controller is not yet implemented; the values and
+manual configuration requirements below describe the current chart, not the target automation.
+
 ## Intent and boundary
 
 Expose the same `shadi|envoy` adapter choice as the Docker demos in the existing

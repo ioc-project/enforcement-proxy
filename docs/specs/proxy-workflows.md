@@ -6,6 +6,11 @@ Envoy HTTP and SHADi sender adapters, sharing the Go mediation core and the publ
 [CFN enforcement contract](enforcement-contract.md). CFN selects the CE and owns evaluation;
 the proxy submits references and applies the returned disposition.
 
+Deployment setup and updates are specified separately in [automatic adapter setup](adapter-setup.md):
+the accepted target supplies IDs once at deployment, propagates them to workloads and generates
+both adapters without CFN discovery. That controller is not implemented; these diagrams describe
+the current per-request path, not evidence of automatic setup.
+
 ## Envoy HTTP mediation
 
 This diagram covers the external-reference profile on explicitly configured inbound/outbound

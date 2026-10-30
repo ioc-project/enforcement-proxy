@@ -40,6 +40,22 @@ All five payload fields are required by CFN. It preserves `span_id` in CE `Evalu
 field 18. The published module has no reason, deciding-component identity or `GetInfo`.
 Its commented `reserved 3` is not an active protobuf reservation.
 
+### Deployment identity source
+
+[ADR 0044](../decisions/0044-automatic-adapter-discovery-and-continuous-reconciliation.md) and the
+[adapter setup specification](adapter-setup.md) select deployment-supplied canonical MAS, agent and
+MCP server IDs, propagated to workloads and generated adapter configuration. This automation remains
+unimplemented; existing routes and SHADi trusted-host registries still supply runtime identity.
+The target controller performs no CFN registry read, name/URL resolution or membership validation.
+No `GetMASIdentity` or other discovery RPC is requested, and this decision adds no wire fields.
+
+Workspace stays fixed `default`; the request has no `workspace_id`. CFN uses its configured workspace
+internally. The inspected CFN handler forwards submitted source/destination references to its CE;
+a disposition is not proof of registry membership. The deployer owns ID correctness and must reflect
+CFN-only changes/deletions in deployment configuration. For MCP, the target uses the supplied server
+ID in `destination_agent_id` with MCP metadata; activation requires qualification of those reference
+semantics with the deployed CE, not merely successful protobuf parsing.
+
 ## Activity-span reference target
 
 [ADR 0036](../decisions/0036-cfn-enforcement-contract-v1.md), amended 2026-10-02, selects

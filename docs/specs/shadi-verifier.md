@@ -1,5 +1,11 @@
 # SHADi Sender Authorization
 
+The [automatic setup specification](adapter-setup.md) defines the accepted, unimplemented target
+for generating host/verifier configuration and propagating deployment-supplied MAS/agent/MCP IDs.
+It uses no CFN discovery or name matching. The verifier continues to derive `mas_id` and member
+identity from its authenticated host registry, not from application assertions. Runtime behavior
+below describes the current adapter; controller implementation is tracked separately.
+
 ## Scope
 
 The trusted host installs `DispatchVerifier` through upstream SHADi's public

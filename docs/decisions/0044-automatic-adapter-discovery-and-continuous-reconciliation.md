@@ -1,21 +1,32 @@
 # 0044 — Automatically discover and continuously reconcile Envoy and SHADi deployments
 
-**Status:** Accepted — 2026-10-30, by Rafael Silva: discover existing CFN records and automate the
-complete adapter setup and lifecycle. This is the final design decision; implementation and runtime
-qualification remain separate and are not claimed by this document.
+**Status:** Accepted — 2026-10-30, by Rafael Silva. Amended the same day at Rafael's request:
+the deployer supplies the existing canonical MAS, agent and MCP server IDs in one deployment
+identity configuration. The controller propagates those IDs to workloads and generates the complete
+adapter setup from deployment discovery. It does not query CFN for identity, membership or lifecycle.
+Implementation is tracked separately; this document records the selected target, not shipped behavior.
+
+**Amendment scope — 2026-10-30:** This replaces the original management REST discovery and the
+subsequent proposed CFN gRPC identity lookup. `GetMASIdentity` is withdrawn; no discovery contract
+expansion or CFN team delivery is required. Automatic detection of deletions made only in CFN is
+also withdrawn: the deployment owner must reflect registry changes in the identity configuration.
+The original decision remains in [PR #364](https://github.com/cisco-eti/ioc-scaling-enforcement-proxy/pull/364)
+and git history. At Rafael's explicit request, this amendment stays in ADR 0044.
+
 **Amends:** [0037](0037-istio-is-the-first-automatic-kubernetes-injection-substrate.md)'s
 manually authored mediation profiles, individual administrator Pod approvals, existing-secret-only
 integration and manual de-adoption; [0041](0041-shadi-sender-verifier-replaces-slim-relay.md)'s
 operator-supplied host and route configuration becomes controller-generated trusted configuration.
 Existing deployments retain their current controls until the automated replacements are qualified.
+
 **Preserves:** [0021](0021-the-mediation-adapter-is-the-only-per-flavor-component.md)'s shared core,
 [0030](0030-go-is-the-data-plane-language-rust-is-an-envoy-extension.md)'s filter composition,
 [0036](0036-cfn-enforcement-contract-v1.md)'s enforcement contract and
 [0043](0043-audit-persistence-destinations-and-backend-settings.md)'s audit ownership.
-**Tracking:** `x0rg` covers this document only. This ADR does not implement or qualify the controller,
-change CFN or its wire schema, or add a delivery commitment to [0035](0035-proposed-delivery-sequencing.md).
-**Scope clarification:** CFN registration already exists. The controller reads it; it does not
-create, update or delete MAS/agent records, bind workspaces or select Cognition Engines.
+
+**Tracking:** `x0rg` covers the original document; `n0fd` covers this amendment and its
+[behavioral specification](../specs/adapter-setup.md). Implementation is tracked by `lqyw` and is not yet delivered.
+No new wire schema, implementation completion or delivery date is claimed.
 
 ## Context
 
@@ -23,181 +34,178 @@ The current demo setup combines a resolved MAS ID with separately configured age
 route tables. The [Envoy setup](../../demos/docker-compose/noa/envoy-setup/config/prepare.py) replaces
 `mas_id` but retains configured `source_agent_id` and `destination_agent_id`. The
 [SHADi setup](../../demos/docker-compose/noa/shadi-credentials/setup.py) uses host names as agent IDs
-and explicit demo host/route lists. The [bootstrap](../../demos/docker-compose/noa/bootstrap/bootstrap.py)
-compares supplied agent IDs when registering missing agents; a display-name alias is not a reliable
-way to reuse an existing CFN agent UUID. Configuring only `MAS_ID` cannot establish consistent
-identity in disposition requests and the records eventually published to CFN.
+and explicit demo host/route lists. Configuring only `MAS_ID` cannot make all identity fields match
+the existing CFN records.
 
-The inspected NOA deployment illustrates the problem; its service names, fixed routes and setup
-scripts must not become the generic discovery contract. The older IoC proxy/CASA deployment
-associated declared MAS applications with Kubernetes workloads and endpoints before resolving
-registered identities. Retain that separation between deployment provenance, runtime addresses
-and registered identity; do not reuse an old registry's IDs as CFN IDs.
+Inspection of the running NOA Docker deployment on 2026-10-30 found both UUID-based registrations
+and legacy alias registrations, while the verifier used aliases. The inspected agent registrations
+had no usable endpoint/provider-identity association. Names and URLs therefore cannot establish
+which canonical record a workload should use. This inspection does not select or repair those IDs.
+The deployer must provide the intended existing IDs; the controller must not create duplicate
+registrations, merge aliases, or invent an identity from a service name.
 
-Automatic Kubernetes injection already has a scoped implementation under ADR 0037. It consumes
-an explicit protected profile, rather than deriving all identities and routes. A deployment-time
-script alone would also leave a running adapter stale after an agent, endpoint or MAS changes.
+The older IoC proxy/CASA deployment had a prior association stored in the CASA Auth Server. Its
+`MultiAgentSystem` declaration carried `baseUrl` and `kubernetesWorkloadName`; the operator synchronized
+that declaration and CASA looked it up by namespace plus host/workload. Application-name joins and
+first-match lookups were part of that integration, not a way to infer arbitrary CFN IDs. CASA app
+IDs are not CFN IDs. See the
+[legacy binding storage](https://github.com/cisco-eti/ioc-ce-casa/blob/main/src/casa_auth_server/k8s/k8s_crd_service.py)
+and [lookup implementation](https://github.com/cisco-eti/ioc-ce-casa/blob/main/src/casa_auth_server/k8s/repository.py).
+
+The existing CFN enforcement handler looks up the submitted `mas_id`, selects the MAS's CE and
+forwards the supplied source/destination IDs. Its `CE_INVOKED` audit carries those references;
+this is not a workload resolver or proof that the supplied agents belong to the MAS. The inspected
+handler requires nonempty agent IDs without verifying membership. These CFN-created CE invocation
+events are distinct from proxy mediation records and the pending audit-ingestion work in ADR 0043.
+See the [CFN handler](https://github.com/cisco-eti/ioc-scale-cfn-svc/blob/d7525b9bf3228b65fd37c1b39d968cce869594d3/pkg/app/grpc_enforcement.go).
+
+Current scoped Istio adoption consumes an explicit protected profile. Deployment-time scripts
+alone also leave installed adapters stale after endpoint, credential or configuration changes.
+Both setup and subsequent reconciliation must use the same declared identities and discovered topology.
 
 ## Decision
 
-Introduce a shared discovery and reconciliation control plane with platform-specific discoverers
-and adapter-specific renderers/appliers. It performs initial setup and continuously brings the
-installed configuration into agreement with authoritative management and deployment state.
-The first targets are Docker/Compose and Kubernetes/Minikube, for both Envoy + sidecar and SHADi.
-The existing scoped Istio operator is the starting point for Kubernetes application, not a second
-independent writer of the same resources.
+Introduce a shared controller with platform discoverers and adapter renderers/appliers for
+Docker/Compose and Kubernetes/Minikube. The deployer supplies existing canonical IDs once in an
+authoritative deployment identity configuration. The controller binds those IDs to exact local
+workload references, propagates them to supported workloads and generates Envoy + sidecar or SHADi
+configuration. It watches that configuration and deployment state for subsequent changes.
 
-No per-MAS adapter file, copied UUID, handwritten route table, certificate binding or NOA-specific
-setup script is required in the supported automatic path. A platform installation still supplies
-management access, trust roots/issuer integration, adoption scope, adapter selection and a qualified
-release/runtime policy. These reusable installation inputs are distinct from per-agent setup.
-Automatic adapter adoption is restricted to that authorized scope; discovery does not adopt every
-container or namespace it can see.
+The deployer does not maintain per-MAS Envoy YAML, SidecarSpec, SHADi host/route tables or duplicated
+adapter identity settings. Supplying the IDs is an explicit deployment input, not identity discovery.
+This applies equally to a new deployment or adoption after the MAS was already onboarded in CFN.
+Adoption may require a coordinated workload rollout; it does not recreate CFN records.
 
 ### One controller, no additional external service
 
-Implement the common Go logic in `backend/internal/reconciler`, with platform discovery clients and
-Envoy/SHADi configuration renderers and appliers. Run it through the existing `ioc-operator` binary,
-extended with `--platform=kubernetes|docker`. Kubernetes uses the existing operator deployment;
-Docker runs the same controller in one container for its authorized deployment scope. There is no
-new controller per MAS, separate discovery API, message broker, external registry, database service
-or OXP/SDK dependency. The watcher is the controller's long-running reconciliation loop.
+Implement common Go logic in `backend/internal/reconciler` and extend the existing `ioc-operator`
+with `--platform=kubernetes|docker`. Kubernetes uses the existing operator deployment; Docker runs
+the same controller in one container for its authorized scope. The watcher is this controller's
+reconciliation loop. There is no separate backend discovery service, per-MAS controller, broker,
+external registry or database, and no OXP/SDK discovery dependency.
 
-The controller polls existing CF management endpoints. It does not wait for a CFN changefeed,
-idempotency API, new identity fields or enforcement protobuf changes. Its durable mapping, generated
-configuration and runtime validity checks belong to this repository. New internal code is required;
-the existing components do not already implement this design.
+The controller has no CFN discovery/read/validation path: no `GetMASIdentity`, management REST,
+database access, background membership checks or name/URL fallback. No new CFN token or contract is
+needed for setup. Platform access, trust material, adapter selection and compatible images remain
+reusable installation inputs. Existing CFN access for `GetDisposition` remains necessary for normal
+enforcement; its schema and authentication behavior are unchanged. Audit delivery remains ADR 0043's
+separate responsibility.
 
 The request path stays Envoy/SHADi -> shared Go mediation -> CFN. In SHADi, the authenticated host
-calls the Go verifier; the verifier resolves MAS/agent IDs from its trusted host registry and sends
-them to CFN. The controller generates that registry. The host does not become authoritative by
-asserting a `mas_id` in a request.
+calls the verifier, which selects MAS/agent IDs from its generated trusted registry. An ID supplied
+by an application in a request cannot override that registry.
 
 ### Sources of truth and discovery boundaries
 
-| Information | Authority and resolution |
+| Information | Authority |
 |---|---|
-| Workspace | CFN's fixed `default` workspace; resolve its persisted ID through management. Do not hardcode a UUID or ask each MAS to select a workspace. |
-| MAS and agent IDs | CFN-backed management API and its persisted records. Never generate local substitutes or derive IDs from names, URLs, traces or DIDs. |
-| Logical MAS/application association | Existing deployment ownership/topology plus durable, controller-recorded provenance associated with the CFN entities. |
-| Workload instances and reachable endpoints | Docker/Compose inventory or Kubernetes owners, Services, EndpointSlices, Pods and ServiceAccounts, within scope. |
-| Protocol, capabilities and eligible routes | Supported deployment metadata/application connection settings and supported protocol discovery, such as A2A cards or MCP capabilities. Validate against trusted scope and the adapter's supported profile. |
-| Credentials and physical source binding | Platform PKI/workload identity and the actual admitted workload instance; never an application-supplied agent ID. |
-| Runtime defaults and release compatibility | Reusable installation policy: CF/journal endpoints, limits, failure posture, credential references and qualified artifact versions. |
-| Per-call disposition | CFN and its selected Cognition Engines, through the existing shared mediation core. |
+| Workspace | Fixed `default`; no workspace lookup, selection or persisted UUID is required for setup. CFN supplies its workspace internally during enforcement. |
+| MAS, agent and MCP server IDs | Existing CFN IDs supplied by the deployer in one versioned deployment identity configuration. The deployer owns correctness and registry membership. |
+| Logical workload association | Explicit local workload reference in that configuration, resolved inside the adopted platform scope. No join to CFN display names, URLs or provider identities. |
+| Instances and endpoints | Scoped Docker/Compose inventory or Kubernetes owners, Services, EndpointSlices, Pods and ServiceAccounts. |
+| Protocols and routes | Existing deployment connections, supported application settings and protocol discovery; reusable installation policy supplies common defaults. |
+| Physical source binding and credentials | Actual admitted workload ownership and installation trust; application claims cannot grant an identity. |
+| Runtime defaults and compatibility | Installation policy: CF/journal endpoints, limits, failure posture, credential references and qualified versions. |
+| Per-call disposition | Existing CFN `GetDisposition` and its selected CEs. |
 
-Management is accessed through supported authenticated, read-only APIs, not by giving the controller
-direct database access. A CFN management identity or deletion overrides a cached mapping. Runtime endpoint
-changes cannot rename that identity. Conflicting authoritative inputs stop the affected binding;
-the controller does not silently pick whichever source was most recently observed.
+Discovery must use deployment descriptions and declared connections, not a new handwritten adapter
+route file. A running container or port alone cannot reveal an agent role, rewrite rule, valid tool
+set or caller identity. Missing or ambiguous routing/integration information leaves the affected
+binding `Pending`. Supporting another application convention can require a reusable discoverer;
+this design does not infer arbitrary opaque applications.
 
-Discovery uses existing deployment descriptions and declared connections; it must not introduce a
-new handwritten topology file disguised as automatic setup. Supported discoverers may interpret
-documented application settings and advertised protocol metadata. A port number or a running
-container alone does not reveal an agent role, HTTP rewrite, valid tool set or caller identity.
-Absent or ambiguous information produces `Pending` with a specific reason and no activation.
-Supporting a new application convention can require a reusable discoverer or host integration;
-this ADR does not promise inference of arbitrary applications.
-
-An advertised endpoint is not a trust grant. Validate discovery destinations against the adopted
-scope and approved external-service policy; bound discovery calls and do not follow arbitrary
-advertised URLs or turn discovered data into executable templates. Read only the workload settings
-needed for association and routing; do not copy secret values into the inventory or diagnostics.
-
-Route discovery establishes which supported traffic can be mediated. It neither creates an
-all-to-all business permission graph nor learns authorization from observed successful traffic.
-Transport eligibility and per-call CFN authorization remain separate. OXP, Observe SDK data and
-session traces are **not setup/discovery dependencies**. Existing per-request activity correlation
-and evidence requirements remain unchanged.
+Validate advertised discovery destinations against adopted scope and approved external-service
+policy. Bound discovery reads, do not follow arbitrary URLs or execute discovered templates, and
+read only necessary settings without copying secrets into inventory or status. Transport eligibility
+is not an all-to-all permission graph or learned authorization: CFN still decides each call.
+OXP, Observe SDK data and traces are not setup inputs. Existing activity evidence rules are unchanged.
 
 ```mermaid
 flowchart TB
-    D["Docker / Compose inventory"] --> R["Shared resolver and reconciler"]
-    K["Kubernetes inventory and existing MAS declarations"] --> R
-    P["Scoped deployment metadata and protocol discovery"] --> R
-    I["Installation scope, runtime policy and PKI"] --> R
-    C["Existing CFN records: default workspace, IDs and lifecycle"] -->|"Read-only polling"| R
-    R <--> S["Durable associations, generations and tombstones"]
-    R --> G["Validated immutable desired generation"]
-    G --> E["Envoy renderer and applier"]
-    G --> H["SHADi renderer and applier"]
-    E --> ES["Envoy + Go sidecar filter + traffic steering"]
-    H --> HS["Trusted hosts + sender verifier + traffic steering"]
-    ES --> M["Shared Go mediation core"]
-    HS --> M
-    M --> F["CFN GetDisposition"]
-    M -.-> A["Existing asynchronous audit path; CFN ingestion pending"]
-    ES -.-> V["Applied-generation and readiness verification"]
-    HS -.-> V
+    U["Deployer: canonical MAS, agent and MCP IDs"] --> I["Versioned deployment identity configuration"]
+    I --> R["Shared controller and watcher"]
+    D["Docker / Compose or Kubernetes inventory and connections"] --> R
+    P["Installation scope, runtime policy and PKI"] --> R
+    R <--> S["Durable bindings, generations and retirement records"]
+    R --> G["Validated desired generation"]
+    G --> W["Workload metadata and supported environment settings"]
+    G --> E["Generated Envoy + SidecarSpec + steering"]
+    G --> H["Generated SHADi hosts + verifier + steering"]
+    E --> M["Shared Go mediation core"]
+    H --> M
+    M --> F["Existing CFN GetDisposition"]
+    M -.-> A["Existing audit path, CFN ingestion pending"]
+    W -.-> V["Applied generation and physical binding checks"]
+    E -.-> V
+    H -.-> V
     V --> R
 ```
 
-The controller is not a request-path policy engine, CE orchestrator or audit database. Durable
-controller state is deployment metadata, stored through the platform's controller persistence
-mechanism; it does not require the local proxy-debug PostgreSQL or Explorer UI in production.
+The controller is not a policy engine, CE orchestrator or audit database. Its state is deployment
+metadata, persisted through the platform; it does not require production proxy-debug PostgreSQL or UI.
 
-### Read existing records and resolve the binding deterministically
+### Declarative identity input and workload propagation
 
-Use the existing management API surface, with `/api/workspaces/{workspace_id}/multi-agentic-systems`
-abbreviated below as `MAS collection`:
+The [adapter setup specification](../specs/adapter-setup.md) defines the selected input and lifecycle.
+This illustrative target format is not a shipped CLI or CRD:
 
-| Read | Purpose |
-|---|---|
-| `GET /api/workspaces` | Select the fixed default workspace (`Default Workspace` in the current API) and verify its CFN association; never rebind it. |
-| `GET MAS collection` | Read the registered MAS, agent and MCP definitions in scope. |
-| `GET MAS collection/{mas_id}` | Verify the exact identity and its current members; confirm deletion with correctly scoped access. |
+```yaml
+workspace: default
+mas_id: "<existing CFN MAS ID>"
+workloads:
+  - workload_ref: "compose:travel-prod/service:planner-api"
+    kind: agent
+    agent_id: "<existing CFN agent ID>"
+  - workload_ref: "compose:travel-prod/service:tools-api"
+    kind: mcp_server
+    mcp_server_id: "<existing CFN MCP server ID>"
+```
 
-The existing management response includes MAS `id`, agents' `agent_id`, `name`, `url`, `identity`
-and `config`, plus MCP servers' `id`, `name`, `transport`, `config` and tools. These fields already
-exist in the [management schemas](https://github.com/cisco-eti/ioc-scale-cf-mgmt-svc/blob/4618800217c05058028ddaa9c6ec47a45dffc394/src/server/schemas/multi_agentic_system.py)
-and [read endpoints](https://github.com/cisco-eti/ioc-scale-cf-mgmt-svc/blob/4618800217c05058028ddaa9c6ec47a45dffc394/src/server/api/endpoints/multi_agentic_system.py).
-Read the collection and details; no new query API or CFN schema is needed.
+The Compose reference selects an exact project/service in the authorized Docker installation.
+Kubernetes uses namespace, owning workload kind and name, scoped to the selected cluster; physical
+UIDs are recorded when binding actual instances. These are local object selectors, not CFN names.
+The MAS may be named `Holiday Assistant` and the agent `Trip Planner` in CFN while the deployed
+service is `planner-api`. Only the supplied canonical IDs enter the generated identity envelope.
 
-Build a logical deployment/application key from the installation identity, authorized deployment
-owner and logical service/application name. Docker uses the Compose project and service ownership;
-Kubernetes uses the namespace, MAS/application declaration and owning workload. Runtime container
-IDs, Pod UIDs, IPs, certificate serials and SLIM DIDs remain instance bindings.
+Validate required IDs, resource kind, unique workload selection, conflicting assignments, ownership
+and compatible integration locally. Preserve IDs exactly; do not generate substitutes or infer
+resource type from UUID shape. The controller cannot verify CFN existence or membership without a
+CFN lookup. `Active` therefore means the declared binding is installed and qualified, not that the
+registry has been checked. Incorrect supplied IDs require correction at the deployment source.
 
-Resolve in this order, requiring exactly one consistent result:
+The controller attaches the logical IDs to protected workload templates/metadata and supported
+runtime settings (`MAS_ID`, `AGENT_ID` or `MCP_SERVER_ID`). It injects `WORKSPACE=default` only where
+the integration consumes it. Applications need not interpret these variables themselves; the
+trusted wrapper/host and adapter configuration consume the same generation. Existing containers
+may need recreation and Pods a rolling replacement to receive environment changes. Untrusted
+labels, request headers or self-asserted IDs cannot change the declared binding.
 
-1. Revalidate the controller's persisted deployment-to-CFN association if one exists.
-2. Match existing registry `identity`/`config` provenance or a declared endpoint to the trusted
-   deployment inventory. Do not require new metadata fields to be added to CFN.
-3. For existing registrations without provenance, use exact logical application names within a
-   uniquely matched MAS deployment, checked against its declared endpoints/protocol roles. Existing
-   deployment MAS names or the complete logical application set can establish that MAS match.
-   Never use fuzzy names, arbitrary prefixes, container position or the first matching record.
+All replicas of one declared logical workload share its canonical ID. Each physical instance has
+its own qualified owner/endpoint and credential binding; a wrapper/executor is not a new logical
+agent merely because it is another process. Explicitly grouped replicas/hosts may share an ID;
+independent workload declarations must not accidentally claim the same logical identity.
 
-Names help associate records inside the trusted deployment scope; they do not authenticate callers.
-Physical workload binding is still validated before activation. If zero or multiple candidates
-remain, set `Pending` with the conflicting evidence and leave the affected route inactive. An
-unregistered or ambiguous application is invalid input, not a reason to create aliases, introduce
-a new external dependency or require handwritten adapter configuration. Corrections belong to the
-existing application/CFN records. Do not merge or delete legacy duplicate records automatically.
+An agent destination uses the supplied `agent_id`; an MCP destination retains kind `mcp_server`
+and the supplied `mcp_server_id`. The selected representation uses that exact MCP ID in the existing
+`destination_agent_id` string field, preserving MCP protocol/item-kind metadata and not creating a
+shadow agent. The inspected CFN handler forwards this field unchanged; that alone does not prove CE
+interpretation. Qualify the deployed MCP profile against the existing CE contract before activating
+it. An unsupported profile or destination with no supplied identity stays inactive; do not substitute
+the source agent ID for an external LLM/provider destination. No discovery RPC is required for this
+compatibility check or for configuration generation.
 
-Persist the resolved association before activation. Restarts and scale changes reuse canonical
-IDs, while every new physical instance is requalified. Multiple trusted hosts can represent one
-logical agent; a wrapper and executor do not become separate agents simply because both run.
-
-For an agent destination, use its stored `agent_id`. For an MCP destination, retain its registered
-resource kind internally and use that exact MCP server `id` as the destination reference in the
-existing `destination_agent_id` string field. This is an explicit adapter mapping for that legacy
-field name, not creation of a shadow agent. Preserve MCP protocol/item-kind metadata in the existing
-request/audit representation. The current [CFN handler](https://github.com/cisco-eti/ioc-scale-cfn-svc/blob/d7525b9bf3228b65fd37c1b39d968cce869594d3/pkg/app/grpc_enforcement.go)
-checks the reference is nonempty and forwards it unchanged to the CE; no new protobuf field is
-required. Qualification must verify interpretation with the deployed CE, rather than infer it
-from successful parsing. A resource without a persisted supported destination reference remains
-inactive; do not substitute the source agent ID for an external LLM/provider destination.
-
-The same resolved identity envelope reaches `GetDisposition` and the final audit record.
-Correlation identifiers remain separate from registered identity. This setup decision does not
-wait for the separate CFN audit-ingestion implementation in ADR 0043.
+Persist the declared association and input revision before activation. Endpoints, replica counts
+and display names never change canonical IDs. An identity replacement requires an explicit new
+configuration revision, followed by the coordinated update below. The same immutable identity
+envelope reaches disposition and final audit; correlation IDs remain separate.
 
 ### Generate the complete adapter setup
 
 Both renderers consume one normalized desired generation, including provenance, canonical IDs,
 instance bindings, topology, supported coverage, credentials by reference, runtime settings and
-qualified versions. They must not resolve identities independently.
+qualified versions. They must not resolve identities independently. Join the declared identity configuration
+with the platform inventory. A deployment route change triggers a new generation even when the
+declared IDs are unchanged. Neither renderer queries CFN for setup.
 
 This includes the complete equivalent of the current
 [`envoy.yaml`](../../demos/docker-compose/noa/config/envoy/envoy.yaml) and its
@@ -248,11 +256,11 @@ flowchart TB
     C -->|"Generate and reconcile"| SV
     subgraph MA["Docker MAS A"]
         AA["Agents A"] --> EA["Envoy A + Go filter"]
-        EA --> TA["Registered destinations A"]
+        EA --> TA["Configured destinations A"]
     end
     subgraph MB["Docker MAS B"]
         AB["Agents B"] --> EB["Envoy B + Go filter"]
-        EB --> TB["Registered destinations B"]
+        EB --> TB["Configured destinations B"]
     end
     subgraph MS["MAS using SHADi"]
         H["Trusted sender hosts"] -->|"Authorize"| SV["Verifier for this MAS"]
@@ -308,227 +316,212 @@ an unsupported route is not fully `Active`. Independent qualified bindings may r
 
 ```mermaid
 sequenceDiagram
+    participant U as Deployment owner
     participant P as Deployment platform
-    participant R as Reconciler
-    participant C as CFN-backed management
-    participant A as Adapter applier
+    participant R as Controller and watcher
+    participant A as Workload and adapter appliers
     participant V as Installed runtime
-    P->>R: Authorized deployment inventory and connection metadata
-    R->>C: GET default workspace and existing MAS details
-    C-->>R: Persisted MAS, agent and MCP identities
-    R->>R: Resolve unique deployment-to-registry association
-    alt Missing, ambiguous, unsupported or unauthorized
+    U->>P: Identity configuration with MAS and member IDs
+    P->>R: Configuration revision, workload inventory and connections
+    R->>R: Validate local associations, topology and supported coverage
+    alt Missing, conflicting or unsupported input
         R-->>P: Pending with reason, no activation
-    else Unique supported association
-        R->>R: Persist resolved IDs and deployment provenance locally
-    end
-    opt All identities, routes and trust bindings resolved
-        R->>R: Persist association, render and validate generation
-        R->>A: Prepare configuration, credentials and steering
-        A->>V: Install safely, hold affected admissions
-        V-->>R: Applied generation, source binding and readiness evidence
-        R->>R: Recheck authority and generation validity
-        R->>A: Activate validated generation
+    else Complete desired generation
+        R->>R: Persist binding and immutable generation
+        R->>A: Propagate workload IDs and generate full adapter setup
+        A->>V: Stage credentials, settings and steering with admissions held
+        V-->>R: Applied generation, physical binding and readiness evidence
+        R->>R: Recheck current configuration and deployment observation
+        R->>A: Activate generation and issue bounded validity
         A-->>P: Active coverage and conditions
     end
-    loop Events plus periodic authoritative resynchronization
-        P-->>R: Workload, endpoint or credential change
-        R->>C: Refresh identity and lifecycle state
-        R->>R: Compare desired and applied generations
-        R->>A: No-op, safe update, suspend or retire
+    loop Events and periodic resynchronization
+        P-->>R: Identity configuration, endpoint or credential change
+        R->>R: Compare desired and installed state
+        R->>A: No-op, coordinated update, suspend or retire
     end
 ```
 
 ### Continuous reconciliation and safe activation
 
-Perform a complete inventory at startup. Poll management every 5 seconds with up to 20% jitter,
-consume Docker events or Kubernetes watches, and perform a full platform resynchronization every
-30 seconds. Coalesce bursts for at most 250ms. Bound each management request to 3 seconds and
-retry with bounded backoff without extending binding validity. Events are hints, not the sole
-source of truth. A missed event, watch restart or controller restart converges through full resync.
-No management notification service or CFN changefeed is required.
+Read a complete identity configuration and platform inventory at startup. Watch configuration
+revisions and Docker events or Kubernetes watches. Recheck configuration/control state every
+5 seconds with up to 20% jitter; perform a full platform resynchronization every 30 seconds.
+Coalesce bursts for at most 250ms and bound platform API reads to 3 seconds, with bounded retry.
+Events are hints; a missed event or restart must converge through resynchronization. No CFN polling,
+changefeed or management notification is used. Unchanged IDs must not suppress endpoint updates.
 
-For each logical binding, reconcile in this order:
+For each binding:
 
-1. Observe management, workload, route, credential and installed-runtime state within scope.
-2. Resolve identities and produce a deterministic desired snapshot. Record input versions or
-   fingerprints and reject partial, conflicting or invalid inventories.
-3. Diff against the applied generation. A stable input produces a no-op, not repeated rollouts.
-4. Render an immutable candidate and validate route completeness, identity/trust bindings,
-   protocol coverage, dependency readiness and release compatibility.
-5. Apply owned changes with admissions held where cross-component consistency requires it.
-   Use acknowledged reload where qualified; otherwise coordinated drain and rolling restart.
-6. Verify the actual configuration and dependencies, recheck that no observed revocation or newer
-   generation invalidated the candidate, then activate and record the applied receipt.
+1. Observe the complete configuration revision, platform inventory, credentials and installed state.
+2. Validate locally and record input revisions/fingerprints; reject partial or conflicting inputs.
+3. Compare the desired generation with the applied one. Stable inputs produce a no-op.
+4. Render an immutable candidate and validate IDs, routes, source binding, coverage and compatibility.
+5. Apply owned changes with affected admissions held. Use acknowledged reload only where qualified;
+   otherwise drain and coordinate workload/adapter replacement.
+6. Verify matching applied receipts and actual traffic steering. Recheck that no newer desired
+   revision or revocation invalidates the candidate, then activate and record its receipt.
 
-This is a coordinated transition, not an assumed transaction across Docker, Kubernetes, CFN and
-every adapter. A partial apply cannot be reported as `Active`. Keep an unaffected, still-valid
-generation serving when safe, or suspend affected traffic until convergence. Rollback may restore
-only a configuration whose identities, routes and credentials remain authorized and fresh; it
-must never undo a deletion or revocation. Controller-owned field drift is repaired; unrelated
-application fields/resources are not overwritten.
+This is a coordinated transition, not a transaction across all containers and platform resources.
+Partial application cannot become `Active`. For an explicit identity replacement or removal, stop
+new affected admissions on observing the valid desired revision and invalidate the old generation;
+do not keep using an old ID while the replacement is prepared. An unrelated endpoint update may
+retain a still-valid serving generation where safe. Rollback cannot restore a retired generation,
+revoked identity assignment or expired credential. Never overwrite unrelated application fields.
 
-Persist logical associations, input revisions/fingerprints, desired/applied generation, ownership
-records, activation receipts and deletion tombstones. Kubernetes extends the existing
-`MediationBinding` resources and uses Kubernetes Lease-based leader election. Docker uses one
-controller with an exclusive file lock and an fsync/atomic-rename state journal in a named persistent
-volume, plus immutable per-generation configuration directories. No additional database is deployed.
-Appliers reject writes/activation from an older controller epoch or generation. On restart, inspect
-actual runtime state and refresh authority before issuing new activation leases. Never assume the
-last write completed. Loss of durable state suspends adoption until it is recovered from backup;
-it must not reset deletion history. Keep tombstones for the lifetime of the installation identity.
+Persist associations, input revisions, desired/applied generations, ownership, activation receipts
+and retirement records. Kubernetes extends `MediationBinding` and uses Lease-based leader election.
+Docker uses an exclusive controller file lock and an fsync/atomic-rename journal in a persistent
+volume, with immutable generation directories. No additional database is deployed. Appliers reject
+older controller epochs/generations. On restart, inspect actual runtime state and current desired
+configuration before issuing fresh validity. Loss of durable state suspends adoption until recovery;
+it must not erase retirement history or let cached receipts reactivate old configurations.
 
-Runtime settings have explicit field ownership. For automatically managed fields, installation
-policy is the desired value for both boot and live reconciliation; an independent process-local
-settings write is drift, not a second authority. Applying these values must respect ADR 0043's
-validation and per-append snapshot behavior. This does not add global consistency to the existing
-Settings API; coordinating multiple runtime instances is new controller work.
+Retirement records fence old bindings and generations; they are not CFN identity-deletion records
+or a permanent blacklist of a UUID. A later explicit deployment revision can create a new binding,
+with a new generation and full qualification, even if an ID is reused. Stale configuration and
+receipts alone cannot recreate it. Keep this history for the installation's lifetime.
+
+Automatically managed runtime settings have one owner: installation policy and the declared
+configuration. Independent process-local writes to those fields are drift. Reconciliation respects
+ADR 0043's validation and per-append audit setting snapshots; coordinating runtime instances is new
+controller work, not a consistency guarantee already provided by the current Settings API.
 
 ### Change and failure behavior
 
-| Observed change | Required reconciliation |
+| Observed change | Required behavior |
 |---|---|
-| Endpoint/path/tool set changes | Revalidate affected routes and trust targets; remove obsolete access, then activate a verified generation. Never broaden tool access implicitly. |
-| Container/Pod restart, scale or reschedule | Retain logical CFN IDs; refresh physical endpoint/identity bindings and qualify each new instance before use. |
-| Agent removal or route revocation | Stop new affected admissions when confirmed, invalidate pending activation/allow receipts, and remove owned bindings safely. |
-| MAS deleted in CFN | Suspend all its mediated admissions, persist a tombstone and retire owned adapter resources once safe; do not delete the application or historical audit. |
-| Same MAS name created with a new CFN ID | Treat the new management registration as a new lifecycle; resolve and qualify it independently. The old UUID remains tombstoned. |
-| Credential rotation or expiry | Stage valid replacements and revalidate bindings; accept overlap only when authorized, revoke old trust and suspend if no valid credential remains. |
-| Runtime/image policy changes | Apply only a qualified version combination through the same rollout process; reconciliation is not an automatic upgrade to arbitrary `latest` images. |
-| Management/network outage, authorization failure or incomplete listing | Record degraded observation; do not infer deletion or renew authority from a partial result. Bound use of still-valid configuration as below. |
-| Apply failure or controller crash | Preserve owned-state evidence, reject partial activation, and recover through reconciliation; runtime validity must not depend on a living controller. |
+| Endpoint, path or supported tool set changes | Revalidate routes and trust targets, remove obsolete access and install a verified generation. No implicit widening of tool permissions. |
+| Restart, scale or reschedule | Keep declared logical IDs; qualify each replacement physical instance and update endpoints/credentials. |
+| Explicit agent/MCP ID replacement | Revoke the affected old generation, propagate the new ID to workloads and adapters, then qualify and activate together. Preserve historical IDs. |
+| Explicit MAS ID replacement | Retire old MAS bindings, drain affected traffic and qualify a new MAS generation/resources. No rebinding by display name. |
+| Removal from the identity configuration or deployment | Stop affected admissions, retire owned bindings and clean up without opening a bypass. Application data remains untouched. |
+| ID changed/deleted only in CFN | Not observed by this controller. The deployment owner must update/remove its configuration. No automatic registry revocation guarantee. |
+| Credential rotation/expiry | Stage replacements, qualify them, revoke old trust and suspend if no valid credential remains. |
+| Qualified runtime policy/version change | Use coordinated rollout; never upgrade automatically to arbitrary `latest` images. |
+| Invalid/incomplete/unreadable configuration or lost platform observation | Report the reason; do not infer deletion from a failed read. Do not renew affected validity until inputs can be verified. |
+| CFN enforcement failure | Existing per-call contract/failure posture applies. Do not change IDs, infer deletion or create a retirement record from a disposition/error. |
+| Apply failure or controller crash | Reject partial activation and recover using durable state and fencing. Unrenewed validity expires at the data-plane boundary. |
 
-A confirmed deletion requires an authoritative, correctly scoped management response under valid
-access; an empty partial page, timeout or loss of authorization is not a tombstone. Once confirmed,
-the still-running workload must **not** cause recreation of the MAS or agent: this controller has
-no management write path. A durable tombstone prevents reuse of the deleted identity across
-restarts. A new registration in management with a different UUID supplies a new lifecycle intent;
-the controller can discover and qualify it automatically using the same binding rules, without a
-manual adapter approval. A familiar name alone does not bypass those rules. Kubernetes garbage
-collection must not erase the tombstone for the old UUID.
+A removal requires a valid complete desired revision or confirmed platform removal, not an API
+error or partial inventory. The controller never creates/deletes CFN registrations. CFN success is
+also not proof of agent membership. This is the explicit trade-off of removing CFN discovery:
+configuration updates can revoke local bindings, but the controller cannot react to a registry-only
+change it never receives. Registry updates must be paired with deployment configuration changes by
+the owner or its existing deployment pipeline; this ADR adds no required registry-sync service.
 
-Retirement must not reopen a direct unmediated path. Keep the necessary deny/steering protection
-while removing obsolete owned routes, credentials and adapter components. If removing a component
-would expose a backend, retain a quiescent guard until a verified alternative protection exists.
-An explicitly authorized application de-adoption is a separate operation with a documented loss
-of mediation; deletion in CFN alone does not authorize bypass. The application and its data remain
-outside automatic adapter garbage collection.
+Retirement must not reopen an unmediated path. Keep deny/steering protection while removing obsolete
+routes, credentials and adapter components. Retain a quiescent guard if removing a component would
+expose its backend. Explicit de-adoption is a separate operation with documented loss of mediation;
+removing an identity entry alone does not authorize bypass or deletion of the application/data.
 
-Every active binding has a 30-second validity/freshness lease enforced at the data-plane boundary,
-bounded further by credential expiry. Renew only from complete, successful authoritative
-verification. A cached last-known-good
-generation may operate during a transient management outage only within that lease and while its
-credentials remain valid. At expiry, suspend affected admissions under **either** CF decision
-failure posture. Invalid/stale identity is not a CF timeout that can use fail-open. A restart cannot
-reset the lease age; issue a fresh lease only after verification, and use monotonic elapsed-time
-checks within each running instance. The default drain bound is 10 seconds. These are concrete
-controller defaults, not a claim of a measured production SLO; installation policy may tighten
-them. Polling implies bounded detection delay, not instantaneous revocation. Runtime lease/revocation
-enforcement is implemented in the existing adapter boundary and trusted hosts, with no external
-lease service. It remains work to implement under this ADR.
+Every active binding has a 30-second runtime validity lease, bounded further by credential expiry.
+This proves recent observation of deployment configuration and physical bindings, **not** CFN
+existence or membership. Renew only after a complete valid configuration read and a healthy scoped
+platform observation stream/resync with no unresolved gaps. Disconnects or partial reads do not
+extend validity. A cached generation can serve only until its existing lease expires. At expiry,
+suspend affected admissions under either CF failure posture; this local control-state failure is
+not a CF timeout eligible for fail-open. A restart cannot reset lease age. Use monotonic elapsed-time
+checks within each instance; the default drain bound is 10 seconds. These are selected defaults,
+not measured production SLOs, and installation policy may tighten them.
 
-Distribute validity through the platform already in use: Docker publishes an atomic control-state
-file in a controller-writable, runtime-read-only volume; Kubernetes publishes it on the binding
-resource. An in-process reader in the Go filter/verifier and trusted SHADi host watches that exact
-binding through the existing Kubernetes API with narrowly scoped read access. Do not rely on
-eventual projected-ConfigMap refresh for a 30-second bound. The reader updates a local generation
-gate; business requests check that gate without network discovery. Control state carries epoch,
-generation, revocation and absolute validity, and rereading an old value cannot renew it. Readers
-recover through watch/list resync; loss of updates expires the gate. This introduces no controller
-HTTP/gRPC service or independent watcher process.
+Docker publishes epoch, generation, revocation and absolute validity in an atomic control-state
+file on a controller-writable, runtime-read-only volume. Kubernetes publishes them on the binding
+resource; in-process Go filter/verifier and trusted-host readers watch that resource through the
+existing platform API with narrow access. Do not rely on eventual projected-ConfigMap refresh for
+the lease bound. Readers resync after gaps, update a local gate and cannot renew it by rereading an
+old value. Business requests check that gate without discovery/network reads. Runtime enforcement
+of these gates is implementation work; it needs no new controller HTTP/gRPC or lease service.
 
-In-flight work retains the immutable identity/configuration snapshot used for its decision and
-audit; never relabel historical records with a replacement agent or MAS ID. Before a held request
-causes a new upstream effect, the adapter must also verify that its generation/lease is still valid.
-A known revocation prevents a pending allow from being used. Cancel pending work and bound draining;
-already-sent remote effects cannot be undone. Preserve their original references and actual outcome
-when finalizing records. This ADR does not add guaranteed audit delivery or permit resubmitting
-business requests automatically during rollout.
+In-flight work retains its decision-time identity/configuration snapshot for the final audit.
+Before a held request causes an upstream effect, recheck its generation and lease. A retired
+assignment invalidates pending allows. Cancel pending work and bound draining; already-sent effects
+cannot be undone or relabeled. Do not automatically resubmit business requests during rollout.
+This ADR does not add guaranteed audit delivery.
 
 ```mermaid
 stateDiagram-v2
     [*] --> Discovered
-    Discovered --> Pending: Resolve identity, routes and trust
+    Discovered --> Pending: Validate declared IDs, routes and trust
     Pending --> Prepared: Complete validated generation
     Prepared --> Active: Applied and verified, lease valid
-    Prepared --> Suspended: Partial apply or authority lost
-    Active --> Updating: Desired state changed
+    Prepared --> Suspended: Partial apply or observation lost
+    Active --> Updating: Desired configuration or deployment changed
     Updating --> Active: New generation verified
     Updating --> Suspended: No valid serving generation
-    Active --> Suspended: Revocation or validity expiry
-    Suspended --> Pending: Authority restored, no tombstone
-    Pending --> Retired: Confirmed deletion
-    Prepared --> Retired: Confirmed deletion and safe retirement
-    Updating --> Retired: Confirmed deletion and safe retirement
-    Active --> Retired: Suspend admissions, safe retirement
-    Suspended --> Retired: Confirmed deletion and safe retirement
-    Retired --> Discovered: New CFN UUID and independently resolved binding
+    Active --> Suspended: Assignment revoked or validity expired
+    Suspended --> Pending: Valid desired configuration and platform observation
+    Pending --> Retired: Explicit removal
+    Prepared --> Retired: Removal and safe retirement
+    Updating --> Retired: Removal and safe retirement
+    Active --> Retired: Suspend admissions and retire safely
+    Suspended --> Retired: Removal and safe retirement
+    Retired --> Discovered: Explicit new revision and new binding generation
 ```
 
-These are the selected per-binding states; they are not yet implemented API enum values. Status must identify the
-desired/applied generation, observation freshness, coverage and actionable failure reason. Aggregate
-MAS health must expose partial coverage rather than hiding failed bindings behind healthy ones.
-No business payloads or credential material belong in reconciliation events or status.
+These are selected per-binding states, not shipped API enum values. Status exposes desired/applied
+generation, configuration revision, platform freshness, coverage and actionable reasons. Aggregate
+MAS health must expose partial coverage. No payloads or credential material belong in status/events.
 
 ## Alternatives considered
 
 | Alternative | Reason for not selecting it |
 |---|---|
-| Copy IDs or extend the NOA scripts | Retains demo topology and manual drift; does not handle arbitrary MAS or lifecycle changes. |
-| Resolve only `MAS_ID` at boot | Leaves agent IDs, routes, credentials and steering inconsistent, and never reconciles later changes. |
-| Separate discovery logic in each adapter | Duplicates association rules and can give Envoy and SHADi different identities for the same agent. |
-| Use Observe/OXP traces or SDK session topology | Couples setup to instrumentation and traffic history; these are not authoritative registry or workload identities. |
-| Watch the CFN database directly | Couples deployment to storage internals and bypasses management authorization/lifecycle semantics. |
-| Automatically trust names, ports or all discovered connections | Cannot establish identity, required routing semantics or permitted adoption scope. |
-| Events without periodic full reconciliation | Missed events and controller downtime can leave stale configuration indefinitely. |
+| Copy IDs into each adapter or extend NOA setup scripts | Duplicates inputs and retains demo topology. Selected input supplies IDs once; the controller generates every consumer. |
+| Supply only `MAS_ID` | Does not identify which agent/MCP each workload represents. |
+| Resolve through CFN REST or a new `GetMASIdentity` RPC | Withdrawn by the owner in favor of explicit deployment identity. Adds registry integration and cannot invent a missing workload association. |
+| Match CFN names, URLs or Observe/OXP/SDK references | Ambiguous, incomplete or not authoritative. Exact local object selection is not cross-catalog identity matching. |
+| Validate membership through `GetDisposition` | The current handler forwards submitted member IDs; a verdict is not a discovery or registry-validation contract. |
+| Separate setup logic per adapter | Can assign different identities and topology to the same workload. |
+| Watch CFN storage directly | Adds storage coupling and violates the selected no-registry-read boundary. |
+| One-time setup or events without full resync | Leaves configuration stale after missed events, restarts or identity changes. |
 
 ## Consequences and implementation scope
 
-The same logical agent keeps its persisted CFN identity across adapters and runtime replacement.
-Both adapters receive a complete generated configuration and an explicit update/removal lifecycle.
-The cost is a durable control plane, trusted discovery rules, automated credential/admission
-integration and runtime support for safe activation, revocation and freshness enforcement.
-Missing facts become visible onboarding failures rather than guessed configuration.
+Both adapters use the same declared canonical identities and receive complete generated setup.
+The association is deterministic without CFN name matching or an additional external contract.
+The deployer takes responsibility for correct IDs and keeping configuration aligned with CFN.
+Incorrect membership cannot be detected locally; CFN-only deletion is outside controller visibility.
 
-The implementation is owned here: extend `ioc-operator`, add the shared resolver/state loop,
-implement the two platform clients and two adapter renderers/appliers, generate credential/binding
-configuration, and enforce generation validity in the existing data-plane components. Initial
-application uses coordinated restart; add hot reload only where already supported and qualified.
-Applied receipts contain installation epoch, generation hash and instance identity; activation
-requires matching receipts from the affected route's host/filter/verifier and steering checks.
+Implementation extends `ioc-operator`, adds shared state/reconciliation, two platform clients,
+workload ID propagation, two adapter renderers/appliers, credentials and runtime generation gates.
+Initial changes use coordinated restart unless a reload path is already supported and qualified.
+Receipts include installation epoch, generation hash and physical instance identity. Activation
+requires matching affected workload/host/filter/verifier receipts and steering evidence.
 
-There is no external design decision or new CFN API left as a prerequisite. Access to the existing
-CFN registry, the deployment platform and its trust credentials is an installation input. Missing
-registrations, ambiguous topology, incompatible protocols or invalid credentials have the defined
-`Pending`/`Suspended` result; automatic discovery does not manufacture missing truth. This is a
-complete solution for supported, registered deployments, not a claim to infer arbitrary opaque
-applications. Production audit still targets CFN without the local Explorer/database; actual CFN
-ingestion and delivery remain separate work in ADR 0043 and do not block adapter setup.
+Implementation remains to be delivered and qualified. No CFN discovery contract, token acquisition,
+team request or new standalone service is pending for this setup design. Existing platform access,
+qualified adapter integrations and runtime enforcement/transport dependencies still apply. Unsupported
+protocols or incomplete deployment facts have explicit inactive status; automatic setup does not
+expand mediation coverage. CFN audit ingestion remains separate ADR 0043 work and does not gate setup.
 
 ## Acceptance evidence
 
-Qualify both adapters on Docker/Compose and Kubernetes/Minikube within their stated coverage:
+Qualify both adapters on Docker/Compose and Kubernetes/Minikube within their supported coverage:
 
-1. Deploy NOA and an unrelated MAS with existing application deployment metadata and reusable
-   platform policy, with no copied IDs or handwritten adapter routes. Inspect the actual generated
-   setup, traffic steering, CFN disposition envelope and final record identity for each route.
-2. Reuse existing registered MAS/agent/MCP IDs without duplicate aliases or management writes.
-   Test missing records, ambiguous matches, typed endpoints and two deployments using equal display
-   names. Verify MCP reference interpretation through the deployed CE and record path. Unsupported
-   inputs stay inactive with reasons.
-3. Change endpoints, paths, tools and runtime settings; restart/scale workloads and rotate credentials.
-   Verify convergence, preserved logical IDs, exact physical bindings and no-op reconciliation.
-4. Delete an agent, route and MAS in management. Verify bounded admission shutdown, owned-resource
-   cleanup without bypass, preserved history and tombstones that survive restart. Recreate a name
-   with a new ID and verify independent automatic binding and qualification before activation.
-5. Lose management access, omit an event and return partial inventories. Verify that outages do not
-   become deletions, full resync repairs drift, and expired leases stop mediation even if the
-   controller is down. Measure the configured detection and staleness bounds.
-6. Interrupt each rollout stage, run competing reconcilers and crash/restart components. Verify
-   fencing, recovery, no partial activation, and no rollback to revoked identities or credentials.
-7. Hold concurrent requests across an update/revocation. Verify that pending revoked work cannot
-   forward, records keep original IDs, and independent execution counts corroborate allow/block
-   outcomes. Report coverage and audit delivery limits separately from controller readiness.
+1. Set up NOA and an unrelated MAS using declared IDs, existing deployment connections and reusable
+   installation policy. Verify no CFN registry/read/validation calls or new discovery RPCs occur
+   during startup or updates; the existing enforcement path remains unchanged.
+2. Inspect generated workload settings, full Envoy/SidecarSpec and SHADi host/verifier setup. Prove
+   exact MAS/source/destination IDs reach dispositions and final records without handwritten adapter
+   route files or duplicate ID inputs. Also adopt a previously running, already-onboarded MAS.
+3. Test missing/conflicting IDs, invalid kinds, duplicate/ambiguous local selectors and unauthorized
+   workloads. Keep affected bindings inactive. Different CFN/deployment names and equal display names
+   must not influence association. Correct-looking IDs for the wrong registry member must not be
+   falsely reported as registry-validated. Qualify MCP interpretation through the existing CE path.
+4. Change endpoints, paths/tools and settings; restart/scale workloads and rotate credentials while
+   IDs stay fixed. Verify convergence, physical qualification, no-op reconciliation and coverage.
+5. Explicitly replace/remove MAS, agent and MCP IDs in configuration. Verify coordinated propagation,
+   bounded admission shutdown, preserved audit identity, cleanup without bypass and generation fencing
+   across restart. A new explicit revision must be required to adopt a retired binding again.
+6. In a disposable qualification fixture, change/delete a record only in CFN. Verify the controller
+   makes no registry query and claims no automatic detection. Then update deployment configuration
+   and verify local revocation. Disposition errors must not become inferred deletion events.
+7. Lose configuration/platform access, omit events and return partial inventories. Verify bounded
+   stale operation, expiry with the controller down, resync recovery and no false removals.
+8. Interrupt each rollout stage, run competing reconcilers and hold concurrent requests during an
+   update. Verify fencing, no partial activation, no use of pending retired allows and immutable
+   decision-time audit IDs. Independently verify execution counts and report audit-delivery limits.
 
-Documentation checks validate this ADR and its links only. Passing them does not constitute any
-of the runtime evidence above.
+Documentation checks validate consistency and diagrams only. They do not establish this runtime
+acceptance evidence.
