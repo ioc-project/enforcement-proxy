@@ -1,0 +1,48 @@
+name: Promote versioned GHCR images
+
+on:
+  push:
+    tags: ['[0-9]*', 'v[0-9]*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag to promote (retry)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+  packages: write
+
+concurrency:
+  group: promote-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: imjasonh/setup-crane@v0.4
+      - name: Authenticate GHCR
+        env:
+          REGISTRY_TOKEN: ${{ github.token }}
+        run: printf '%s' "$REGISTRY_TOKEN" | crane auth login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Resolve tag and promote validated digests
+        run: |
+          git fetch origin main --tags
+          revision="$(git rev-parse "refs/tags/${VERSION}^{commit}")"
+          python3 scripts/deploy/promote_release.py --tag "$VERSION" --sha "$revision"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-images-${{ env.VERSION }}
+          path: release-images.json
+          if-no-files-found: error

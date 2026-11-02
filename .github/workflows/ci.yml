@@ -50,6 +50,8 @@ jobs:
           GOBIN="$RUNNER_TEMP/bin" go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
           "$RUNNER_TEMP/bin/actionlint" -shellcheck='' .github/workflows/*.yml
           find scripts -name '*.sh' -exec bash -n {} \;
+      - name: Test release promotion gates
+        run: python3 -m unittest discover -s scripts/deploy/tests -v
   lint:
     name: Go lint
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false

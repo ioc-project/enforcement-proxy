@@ -211,3 +211,24 @@ unsampled, original and malformed HTTP carriers, with independent CF/upstream
 counts and final journal records. The CF and journal are fixtures; this is not
 Kubernetes admission/CNI, real mesh mTLS or production release qualification.
 See the [identity contract](../docs/specs/enforcement-contract.md#istio-local-outbound-identity).
+
+## Versioned GHCR promotion
+
+The `Promote versioned GHCR images` workflow runs on tag creation, using the
+workflow present in the tagged commit. It also supports manual retry against
+main with an existing version tag. A tag on an older commit that does not contain
+this workflow needs this one-time manual dispatch; checkout cannot change which
+workflow GitHub discovers for a tag event.
+
+Create a version tag such as `0.0.1-alpha` (optional `v` prefix is preserved in the
+image tag). The tagged commit must be an ancestor of main and have a successful
+main-push CI run whose GHCR publication job completed successfully. Promotion
+waits up to 40 minutes for that publication, then copies the nine exact
+`sha-<commit>` image indexes to the version tag and verifies all digests. It does
+not rebuild images, change `latest`, or version the Helm chart. An existing
+version tag pointing to different content fails before promotion begins.
+
+The run retains `release-images.json` as evidence. A failed partial promotion can
+be retried: already-matching tags are accepted. Git tags created using an Actions
+`GITHUB_TOKEN` do not trigger another workflow; use a user/app token for that case
+or dispatch the retry explicitly. GitHub release notes/publication are separate.
