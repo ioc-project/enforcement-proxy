@@ -271,9 +271,14 @@ already-forwarded work. Automatic setup does not change audit delivery guarantee
 
 Expose `Pending`, `Prepared`, `Active`, `Updating`, `Suspended` and `Retired` binding states with
 configuration revision, desired/applied generation, platform observation freshness and coverage.
-These are target semantics, not implemented API enum values. Distinguish missing IDs, conflicting
+The controller reports these as status strings; they add no CFN wire enum. Distinguish missing IDs, conflicting
 assignment, absent workload, unsupported route/integration, stale observation and failed apply.
 Partial MAS coverage must remain visible; no payloads or credential secrets belong in diagnostics.
+Effective readiness also requires a matching, nonrevoked and unexpired runtime grant. A controller
+that stops cannot update its last reported `Active` phase, but that stale phase cannot extend the
+lease. Hosts may reject locally while first observing a fresh grant during rollout. Neither setup
+nor those observations authorize automatic replay of a business request, and `Active` cannot
+guarantee that a later permitted transport invocation succeeds.
 
 The [ADR acceptance evidence](../decisions/0044-automatic-adapter-discovery-and-continuous-reconciliation.md#acceptance-evidence)
 is required for both adapters on Docker and Kubernetes. It includes two unrelated MAS, exact ID

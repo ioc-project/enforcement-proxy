@@ -27,6 +27,9 @@ type ownership struct {
 }
 
 func patchTemplate(dep *appsv1.Deployment, binding, configHash, cm, secret string, release Release, values map[string]string) error {
+	if err := validateProxyInjectionOwner(dep.Spec.Template.Spec); err != nil {
+		return err
+	}
 	template := &dep.Spec.Template
 	if template.Labels == nil {
 		template.Labels = map[string]string{}

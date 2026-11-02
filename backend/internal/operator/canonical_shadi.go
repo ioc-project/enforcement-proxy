@@ -321,9 +321,16 @@ func (r *Reconciler) writeCanonicalSHADiGrant(ctx context.Context, source *corev
 	if err := r.writeCanonicalGrant(ctx, binding, pods, revoked, phase, expiry...); err != nil {
 		return err
 	}
+	qualified := phase == "Active" && !revoked && len(pods) > 0
 	reason := "AwaitingSHADiPhysicalQualification"
-	if phase == "Active" {
+	if qualified {
 		reason = "VerifiedSHADiGeneration"
+	}
+	// These calls follow staging of the generated configuration. Physical
+	// qualification is reported only after the fresh grant was published;
+	// SHADi journal reachability has no probe here and is not asserted.
+	if err := r.status(ctx, binding, map[string]bool{"ProfileResolved": true, "DeploymentPatched": true, "ProxyReady": qualified, "Qualified": qualified}, reason); err != nil {
+		return err
 	}
 	return r.reportIdentity(ctx, source, phase, reason)
 }

@@ -55,6 +55,9 @@ func volumeIndex(volumes []corev1.Volume) map[string]corev1.Volume {
 }
 
 func validateAdmittedLocalArtifacts(pod corev1.Pod, dep *appsv1.Deployment, release Release) error {
+	if err := validateProxyInjectionOwner(dep.Spec.Template.Spec); err != nil {
+		return err
+	}
 	if err := validateQualifiedRedirectAnnotations(dep.Spec.Template.Annotations); err != nil {
 		return err
 	}
@@ -140,6 +143,20 @@ func validateAdmittedLocalArtifacts(pod corev1.Pod, dep *appsv1.Deployment, rele
 	for _, name := range []string{"ioc-go-install", "ioc-wasm-install"} {
 		if !seen[name] {
 			return fmt.Errorf("missing trusted installer")
+		}
+	}
+	return nil
+}
+
+// The qualified mesh injects the proxy into Pods, never the owner's Deployment
+// template. An owner-defined proxy can merge arbitrary execution hooks into that
+// privileged transport role even while retaining the qualified image and filters.
+func validateProxyInjectionOwner(spec corev1.PodSpec) error {
+	for _, containers := range [][]corev1.Container{spec.Containers, spec.InitContainers} {
+		for _, container := range containers {
+			if container.Name == "istio-proxy" {
+				return fmt.Errorf("native proxy must be supplied by qualified mesh injection")
+			}
 		}
 	}
 	return nil

@@ -1,5 +1,6 @@
 import importlib.util
 from pathlib import Path
+import re
 import unittest
 from unittest.mock import patch
 
@@ -8,6 +9,13 @@ p = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(p)
 
 class PromotionTest(unittest.TestCase):
+    def test_every_ci_tested_image_variant_is_promoted(self):
+        workflow = (Path(__file__).parents[3] / '.github/workflows/ci.yml').read_text()
+        tested = set(re.findall(r'^\s+tag:\s+ghcr\.io/cisco-eti/(\S+)\s*$', workflow, re.MULTILINE))
+        self.assertTrue(tested)
+        self.assertEqual(set(p.IMAGES), tested)
+        self.assertEqual(len(p.IMAGES), len(tested))
+
     def test_version_validation(self):
         for value in ('0.0.1-alpha', 'v1.2.3', '1.2.3-rc.1'):
             self.assertEqual(p.version(value), value)

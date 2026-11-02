@@ -211,7 +211,7 @@ workflow GitHub discovers for a tag event.
 Create a version tag such as `0.0.1-alpha` (optional `v` prefix is preserved in the
 image tag). The tagged commit must be an ancestor of main and have a successful
 main-push CI run whose GHCR publication job completed successfully. Promotion
-waits up to 40 minutes for that publication, then copies the nine exact
+waits up to 40 minutes for that publication, then copies the ten exact
 `sha-<commit>` image indexes to the version tag and verifies all digests. It does
 not rebuild images, change `latest`, or version the Helm chart. An existing
 version tag pointing to different content fails before promotion begins.

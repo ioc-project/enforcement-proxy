@@ -264,6 +264,17 @@ explicitly controlled test double. It did not establish production CF/CE policy 
 | Public Docker lifecycle, Envoy and SHADi | Ten cases each: native-volume setup, live IDs/configuration, process restart, membership removal, controller restart with durable revision, and stopped-controller retirement after source/env/identity deletion |
 | Public Docker MCP, Envoy and native SHADi/SLIM | Seven cases and fourteen calls per adapter; two MAS in one supervisor, exact CF/audit IDs, independent tool effects, journal outage, invalid-leaf isolation, ID/configuration/restart/removal and scoped down |
 | Persistent Docker Desktop backing store | 427 atomic renewals in five seconds, zero missing/rollback reads; replacement container read persisted state through the same native mountpoint |
+| Kubernetes API/cache/watch/RBAC | Real separate operator/workload namespaces, drift repair and a partial one-of-three rollout remaining unqualified; race-enabled lifecycle passed |
+| Native Kubernetes Envoy | Actual Istio/CNI redirect and Go/Wasm filters, allow/block/CF outage, destination-ID changes, individually qualified replicas, lease expiry and fresh recovery |
+| Native Kubernetes SHADi | Real Pod credential delivery, private IPC/SLIM/verifier path, allow/block/CF outage, individual replicas, lease expiry/recovery, removal and same-name/new-UID replacement excluding all old Pod grants |
+
+The isolated Kubernetes run also proved enforced NetworkPolicy with an allow/deny/allow control.
+Direct receiver application access was refused, and application containers had neither host seeds
+nor trusted API tokens. SHADi rollout observations remain explicit: pre-observation gates rejected
+without CF/upstream effects; one authorized dispatch had a transport error and zero effects, and
+a later independent operation recovered. The failed request was not replayed. `Active` is a fresh
+configuration/physical-grant observation, not a promise of future upstream success. Kubernetes
+journal persistence and production CF/CE behavior were not qualified by these runs.
 
 The required drivers are [canonical lifecycle](../scripts/integration/canonical_controller_e2e.py)
 and [MCP lifecycle](../scripts/integration/canonical_mcp_e2e.py). They write scoped artifact and

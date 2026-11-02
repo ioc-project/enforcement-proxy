@@ -432,6 +432,10 @@ the socket's primary GID and is not rejected. Unsupported traffic-exclusion or i
 overrides also prevent qualification. Revoking a proxy grant does not block raw traffic that an
 unsafe configuration excludes from the kernel redirect; such a workload is outside this profile,
 not a successfully protected application.
+The qualified mesh supplies the `istio-proxy` container at Pod injection time. Owner-defined
+containers or initializers with that reserved name are unsupported and rejected before template
+staging and during admission qualification; retaining the correct image does not authorize custom
+execution hooks in the trusted proxy role.
 
 Changes revoke affected admissions before staging replacements and automatically qualifying
 current Pods. Runtime readers use the protected API grant with a maximum 30-second lease;
