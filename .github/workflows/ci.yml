@@ -533,6 +533,12 @@ jobs:
       GIT_CONFIG_GLOBAL: /tmp/cfn-integration-gitconfig
     steps:
       - uses: actions/checkout@v4
+      - name: Free disk space for integration builds
+        run: |
+          # These hosted-runner SDKs are unused by the Go/Rust container suites.
+          df -h / /var/lib/docker
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost
+          df -h / /var/lib/docker
       - uses: actions/setup-go@v5
         with:
           go-version: '1.25.9'
@@ -572,6 +578,13 @@ jobs:
           tags: ioc-enforcement-shadi-host:dev
           cache-from: type=gha,scope=shadi-host-dev
           cache-to: type=gha,mode=max,scope=shadi-host-dev
+      - name: Release SHADi build cache before controller builds
+        if: matrix.suite == 'shadi'
+        run: |
+          # The runtime image is loaded in Docker and the layer cache is exported
+          # to GHA. Drop local intermediate Rust layers before the next builds.
+          docker buildx prune --all --force
+          df -h / /var/lib/docker
       - name: Run required integration suites (skips fail)
         env:
           GITHUB_TOKEN: ${{ steps.cfn-token.outputs.token }}
