@@ -26,12 +26,12 @@ stream reassembly but still has memory, crypto, serialization, scheduling and tr
 
 | Result | Apply | Current HTTP response | Evidence |
 |---|---|---|---|
-| CF allow | Forward original item while transport and peer binding remain valid | Upstream response | `allowed`, attempted/completed upstream |
+| CF allow | Forward original item while transport, peer binding and any configured generation gate remain valid | Upstream response | `allowed`, attempted/completed upstream |
 | CF block | Explicit denial, no upstream | Local 403 | `blocked`, upstream not called |
 | CF failure, fail-closed | Explicit denial, no upstream | Local 403 | `degraded`, posture and trigger; no invented CF verdict |
-| CF unavailable/timeout, explicit fail-open | Forward original item | Upstream response | `degraded`, posture/trigger and upstream state |
+| CF unavailable/timeout, explicit fail-open | Forward original item after local validity checks | Upstream response | `degraded`, posture/trigger and upstream state |
 | CF validation, authorization or contract error | Reject under either posture | Local error | `degraded`, upstream not called |
-| Local metadata or peer-binding failure | Explicit denial regardless of failure posture | Local 403 | `degraded`, `local_validation`, upstream not called; retain CF allow if already returned |
+| Local metadata, peer-binding or configured generation-gate failure | Explicit denial regardless of failure posture | Local 403 | `degraded`, `local_validation`, upstream not called; retain CF allow if already returned |
 | Cancellation/teardown before an allowed or fail-open invocation | Do not invoke upstream or resume a destroyed transport | No upstream response | `degraded`, `canceled_before_upstream`, upstream not called; retain returned CF disposition |
 | Modify/inject/unknown | Explicit unsupported failure | Local 502 | `unsupported`; never silently treated as allow/block |
 
@@ -41,6 +41,11 @@ Its authorization record keeps applied outcome/upstream invocation unknown; link
 are observations, not receiver gates. A silent timeout is not reported as a CF block.
 Native MCP relay enforcement is retired. Group semantics and the supervisor's block form
 remain outside this implementation.
+
+The Docker/Envoy [automatic setup](adapter-setup.md) always supplies the local generation gate.
+Expiry, revocation or replacement prevents both a new CF submission and release of a pending allow.
+The filter keeps decision-time identities in final evidence. Automatic SHADi setup also requires
+matching verifier and trusted-host gates under its [sender contract](shadi-verifier.md).
 
 ## Correctness requirements
 

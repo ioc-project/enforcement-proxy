@@ -1,15 +1,16 @@
 # Image selection
 
-The NOA demo, local runtime Compose and Minikube use the same image resolver,
-`scripts/lib/enforcement-images.sh`. The public Make selector is `images=local|pull`:
+The NOA demo, local runtime Compose and Minikube use the same image-selection policy. Shell launchers use
+`scripts/lib/enforcement-images.sh`; the backend re-reads standalone installation policy natively. Demos and Minikube use `images=local|pull`; the standalone runtime uses the
+protected installation env's `RUNTIME_IMAGES=local|pull`:
 
 ```sh
 make demo name=noa images=local
-make dev adapter=envoy images=local
+make dev action=up # RUNTIME_IMAGES=local in the installation env
 make minikube-run adapter=envoy images=local
 
 make demo name=noa images=pull
-make dev adapter=shadi images=pull
+make dev action=up # RUNTIME_IMAGES=pull in the installation env
 make minikube-run adapter=shadi images=pull
 ```
 
@@ -24,8 +25,9 @@ Docker must already have access to the selected registry. A failed acquisition s
 there is no fallback to a cached image or local build. The mode still pulls with `build=false`.
 Enforcement services default to `never`/`Never` for implicit pulls after preparation, including
 `latest`, so startup uses the images just prepared. Explicit Minikube values may override that policy.
-The runtime Compose launcher prepares shared services and installer volumes before recreating only
-Envoy, so an existing process reloads the selected Go filter and Wasm. PostgreSQL is not force-recreated.
+The runtime Compose launcher prepares selected component images before starting the canonical
+controller. The controller resolves actual image IDs, stages immutable generations and coordinates
+the affected workloads and adapter before qualification. It preserves application data.
 
 NOA's unpublished demo UI, Envoy setup helper and SHADi application wrapper still build locally in
 either mode. There, `build=false` reuses these helpers. CF, OXP, the MAS, PostgreSQL and Envoy retain
@@ -42,10 +44,11 @@ matching `ioc-scale-cf-deployment`. Local tags default to `dev`.
 | Explorer UI | `ENFORCEMENT_PROXY_UI_TAG` | `FRONTEND_IMAGE` | `ioc-enforcement-proxy-ui` | `ioc-scaling-enforcement-proxy-ui` |
 | Envoy Go filter | `ENFORCEMENT_SIDECAR_TAG` | `SIDECAR_IMAGE` | `ioc-enforcement-sidecar` | `ioc-scaling-enforcement-proxy-sidecar` |
 | Traceparent Wasm | `ENFORCEMENT_WASM_TAG` | `TRACEPARENT_WASM_IMAGE` | `ioc-enforcement-traceparent` | `ioc-scaling-enforcement-proxy-wasm` |
-| Optional Helm / Minikube operator | `ENFORCEMENT_OPERATOR_TAG` | `OPERATOR_IMAGE` | `ioc-operator` | `ioc-scaling-enforcement-proxy-operator` |
+| Docker native controller | `ENFORCEMENT_OPERATOR_TAG` | `OPERATOR_DOCKER_IMAGE` | `ioc-operator-docker` | `ioc-scaling-enforcement-proxy-operator-docker` |
+| Helm / Minikube operator | `ENFORCEMENT_OPERATOR_TAG` | `OPERATOR_IMAGE` | `ioc-operator` | `ioc-scaling-enforcement-proxy-operator` |
 | SHADi verifier | `ENFORCEMENT_SHADI_TAG` | `SHADI_VERIFIER_IMAGE` | `ioc-enforcement-shadi-verifier` | `ioc-scaling-enforcement-proxy-shadi-verifier` |
-| SHADi host (NOA only) | `ENFORCEMENT_SHADI_HOST_TAG` | `SHADI_HOST_IMAGE` | `ioc-enforcement-shadi-host` | `ioc-scaling-enforcement-proxy-shadi-host` |
-| Native MCP host (NOA SHADi only) | `ENFORCEMENT_SLIM_MCP_HOST_TAG` | `SLIM_MCP_HOST_IMAGE` | `ioc-enforcement-slim-mcp-host` | `ioc-scaling-enforcement-proxy-slim-mcp-host` |
+| SHADi host | `ENFORCEMENT_SHADI_HOST_TAG` | `SHADI_HOST_IMAGE` | `ioc-enforcement-shadi-host` | `ioc-scaling-enforcement-proxy-shadi-host` |
+| Native MCP host | `ENFORCEMENT_SLIM_MCP_HOST_TAG` | `SLIM_MCP_HOST_IMAGE` | `ioc-enforcement-slim-mcp-host` | `ioc-scaling-enforcement-proxy-slim-mcp-host` |
 | MCP ingress guard (both NOA adapters; optional standalone boundary) | `ENFORCEMENT_MCP_GUARD_TAG` | `MCP_GUARD_IMAGE` | `ioc-mcp-ingress-guard` | `ioc-scaling-enforcement-proxy-mcp-ingress-guard` |
 
 A complete image override takes precedence over registry/tag selectors, including when it contains
@@ -59,8 +62,8 @@ Existing `.env` files with complete image assignments keep those assignments as 
 remove them when registry/tag selectors should choose the image instead.
 This includes older demo files that assign `SLIM_MCP_HOST_IMAGE` to the local `dev` image.
 The NOA SHADi profile builds or pulls the native MCP host once for its sender and receiver services.
-It is also used by the NOA Minikube demo. The runtime Compose and standalone
-Minikube runtime chart do not deploy native MCP hosts.
+It is also used by the NOA Minikube demo. Canonical Docker and Kubernetes controllers
+generate native MCP hosts for supported declared SHADi integrations.
 
 Both NOA adapters always acquire the MCP ingress guard through this resolver.
 `images=local` builds it; `images=pull` downloads the selected published reference,
@@ -84,10 +87,13 @@ The last assignment wins; an empty file assignment clears an earlier file's valu
 | Runtime Compose | `RUNTIME_IMAGES` | `RUNTIME_ENV` (default `deployments/compose/enforcement-proxy-runtime/integration.env`) |
 | Minikube | `KUBERNETES_IMAGES` | `KUBERNETES_ENV` (default optional `deployments/local/minikube/.env`) |
 
-The Make `images=` argument overrides the persistent mode. For the demo's local builds, tags come
+For demos and Minikube, Make `images=` overrides the persistent mode. The standalone
+runtime takes image mode, registry, tags and complete references only from its
+protected installation env; inherited derived image values cannot shadow edits. For the demo's local builds, tags come
 only from the shell or demo `.env`; published CF `.env` pins do not relabel local builds. `CF_REGISTRY`
-only selects repositories in pull mode. Direct runtime-script users can still use `RUNTIME_BUILD=1`;
-the public `make dev` defaults to `build=true`.
+only selects repositories in pull mode. Direct runtime-script users select `DEV_BUILD=true|false`;
+the public `make dev` forwards `build=true|false` (default `true`). Adapter selection comes from
+the protected installation env, without a parallel adapter or runtime flavor selector.
 
 The NOA Minikube demo retains cached Go modules for Envoy ABI fixture compilation,
 even with `images=pull`; the selected plugin is extracted from its image, not rebuilt.
@@ -99,10 +105,16 @@ KUBERNETES_ENV=/path/to/ioc-scale-cf-deployment/.env make minikube-image-refs im
 make minikube-run images=pull KUBERNETES_VALUES=/path/to/overrides.yaml
 ```
 
-Minikube applies local values, adapter values, resolved image settings, generated CF/SHADi settings,
-then `KUBERNETES_VALUES`. That final file can override `images.<component>.repository`, `tag` and
-`pullPolicy`. The helper reads enforcement image references from the rendered Helm Deployments;
-build, pull, load and deployment therefore use the same references, including partial overrides.
+The standalone Minikube installer applies local operator values, resolved image settings,
+the reachable CF address and finally `KUBERNETES_VALUES`. That final file controls the installation
+and canonical identity inputs. The helper reads image references from rendered Helm Deployments
+and explicit generated SHADi/guard image fields in the operator runtime ConfigMap; build, pull,
+load and deployment use the same references, including partial overrides.
+SHADi requires qualified digest references in `operator.runtime.SHADI_HOST_IMAGE`,
+`SHADI_MCP_HOST_IMAGE` and `SHADI_VERIFIER_IMAGE`; use `images=pull build=false` or pre-acquire those
+exact digests in the node engine. Envoy's external qualified release bundle is supplied separately;
+its native artifacts must already be available or pullable under the bundle's policy. The offline
+image helper does not read that external cluster ConfigMap.
 Disabled components are not built or loaded. Enabling `operator.enabled` in final
 values includes `operator.image` in this same build/pull/load/refresh pipeline;
 the image remains omitted when the option is off. `make minikube-image-refs` inspects these references

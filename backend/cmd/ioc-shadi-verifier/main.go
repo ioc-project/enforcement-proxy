@@ -12,6 +12,12 @@ import (
 )
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--healthcheck" {
+		if err := shadiverifier.CheckHealth(os.Getenv); err != nil {
+			os.Exit(1)
+		}
+		return
+	}
 	logger, err := logging.FromEnv(os.Stderr, os.Getenv)
 	if err != nil {
 		slog.Error("logging configuration", "error", err)

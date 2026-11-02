@@ -287,8 +287,9 @@ mod tests {
         assert_eq!(calls.load(Ordering::SeqCst), 0);
     }
     #[test]
-    fn old_host_config_stays_valid_but_unknown_preconnect_peer_is_rejected() {
+    fn generated_host_config_requires_known_preconnect_peer() {
         let mut config: HostConfig = serde_json::from_value(serde_json::json!({
+            "activation":{"path":"/tmp/host-test-control.json","epoch":"test","generation":"test"},
             "local_agent":"source", "slim_name":"ioc/demo/source", "listen":"0.0.0.0:46357",
             "credentials":"/credentials", "authorization_url":"https://verifier/evaluate", "peers":{}
         })).unwrap();

@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-10-30T12:54:20Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-11-02T13:30:20Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Ready Work
@@ -29,7 +29,10 @@ This is local exported work state, not live remote state or runtime verification
 
 ## In Progress
 
-None in this snapshot.
+| ID | Work | State | Priority | Assignee | Due |
+|---|---|---|---|---|---|
+| `lqyw` | Implement ADR 0044 automatic adapter reconciliation | in_progress | P1 | Rafael Silva (rafaelsi) | — |
+| `lqyw.8` | Complete live adapter qualification and open implementation draft PR | in_progress | P1 | — | — |
 
 ## Blocked Work
 

@@ -17,6 +17,9 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	authenticationv1 "k8s.io/api/authentication/v1"
 	corev1 "k8s.io/api/core/v1"
+	discoveryv1 "k8s.io/api/discovery/v1"
+	networkingv1 "k8s.io/api/networking/v1"
+	rbacv1 "k8s.io/api/rbac/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -59,12 +62,17 @@ func TestOperatorKubernetesLifecycle(t *testing.T) {
 	if err := appsv1.AddToScheme(scheme); err != nil {
 		t.Fatal(err)
 	}
+	for _, register := range []func(*runtime.Scheme) error{discoveryv1.AddToScheme, networkingv1.AddToScheme, rbacv1.AddToScheme} {
+		if err := register(scheme); err != nil {
+			t.Fatal(err)
+		}
+	}
 	admin, err := client.New(adminConfig, client.Options{Scheme: scheme})
 	if err != nil {
 		t.Fatal(err)
 	}
 	// Discovery and existing CRD checks precede the first mutation.
-	for _, gvk := range append([]schema.GroupVersionKind{MASGVK, BindingGVK}, resourceGVKs...) {
+	for _, gvk := range append([]schema.GroupVersionKind{BindingGVK}, resourceGVKs...) {
 		if _, err := admin.RESTMapper().RESTMapping(gvk.GroupKind(), gvk.Version); err != nil {
 			t.Fatalf("existing %s CRD required: %v", gvk.Kind, err)
 		}
@@ -74,6 +82,7 @@ func TestOperatorKubernetesLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	ns := namespace.Name
+	catalogNamespace := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{GenerateName: "ioc-operator-catalog-qualification-", Labels: map[string]string{"istio-injection": "disabled"}}}
 	t.Logf("context=%s isolated_namespace=%s", kubeContext, ns)
 	managerCtx, stopManager := context.WithCancel(ctx)
 	var managerDone chan error
@@ -106,30 +115,41 @@ func TestOperatorKubernetesLifecycle(t *testing.T) {
 		if err := admin.DeleteAllOf(cleanupCtx, &corev1.Pod{}, client.InNamespace(ns), client.GracePeriodSeconds(0)); err != nil {
 			t.Errorf("delete isolated test Pods: %v", err)
 		}
-		if err := admin.Delete(cleanupCtx, namespace); err != nil && !apierrors.IsNotFound(err) {
-			t.Errorf("delete namespace: %v", err)
-			return
-		}
-		if err := wait.PollUntilContextCancel(cleanupCtx, 100*time.Millisecond, true, func(ctx context.Context) (bool, error) {
-			err := admin.Get(ctx, types.NamespacedName{Name: ns}, &corev1.Namespace{})
-			if apierrors.IsNotFound(err) {
-				return true, nil
+		for _, selected := range []*corev1.Namespace{namespace, catalogNamespace} {
+			if selected.UID == "" {
+				continue
 			}
-			return false, err
-		}); err != nil {
-			t.Errorf("namespace cleanup: %v", err)
-		} else {
-			t.Logf("removed isolated namespace %s", ns)
+			if err := admin.Delete(cleanupCtx, selected); err != nil && !apierrors.IsNotFound(err) {
+				t.Errorf("delete isolated namespace: %v", err)
+				continue
+			}
+			if err := wait.PollUntilContextCancel(cleanupCtx, 100*time.Millisecond, true, func(ctx context.Context) (bool, error) {
+				err := admin.Get(ctx, types.NamespacedName{Name: selected.Name}, &corev1.Namespace{})
+				if apierrors.IsNotFound(err) {
+					return true, nil
+				}
+				return false, err
+			}); err != nil {
+				t.Errorf("namespace cleanup: %v", err)
+			} else {
+				t.Logf("removed isolated namespace %s", selected.Name)
+			}
 		}
+
 	})
 
-	serviceAccount := installQualificationRBAC(t, ctx, admin, ns)
+	if err := admin.Create(ctx, catalogNamespace); err != nil {
+		t.Fatal(err)
+	}
+	catalogNS := catalogNamespace.Name
+	t.Logf("protected_catalog_namespace=%s workload_namespace=%s", catalogNS, ns)
+	serviceAccount := installQualificationRBAC(t, ctx, admin, catalogNS, ns)
 	kube, err := kubernetes.NewForConfig(adminConfig)
 	if err != nil {
 		t.Fatal(err)
 	}
 	expiration := int64(600)
-	token, err := kube.CoreV1().ServiceAccounts(ns).CreateToken(ctx, serviceAccount, &authenticationv1.TokenRequest{Spec: authenticationv1.TokenRequestSpec{ExpirationSeconds: &expiration}}, metav1.CreateOptions{})
+	token, err := kube.CoreV1().ServiceAccounts(catalogNS).CreateToken(ctx, serviceAccount, &authenticationv1.TokenRequest{Spec: authenticationv1.TokenRequestSpec{ExpirationSeconds: &expiration}}, metav1.CreateOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,66 +167,73 @@ func TestOperatorKubernetesLifecycle(t *testing.T) {
 	if err := restricted.Get(ctx, types.NamespacedName{Namespace: "default", Name: "outside-scope"}, &corev1.ConfigMap{}); !apierrors.IsForbidden(err) {
 		t.Fatalf("cross-namespace ConfigMap access = %v; want Forbidden", err)
 	}
-	if err := restricted.Create(ctx, &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: "write-forbidden"}}); !apierrors.IsForbidden(err) {
-		t.Fatalf("operator Secret creation = %v; want Forbidden", err)
+	if err := restricted.Create(ctx, &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: ns + "-write-forbidden"}}); !apierrors.IsForbidden(err) {
+		t.Fatalf("out-of-scope Secret creation = %v; want Forbidden", err)
 	}
-	t.Log("chart ServiceAccount RBAC denies out-of-scope ConfigMap reads and Secret writes")
+	if err := restricted.Create(ctx, &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: "scoped-credential"}}); err != nil {
+		t.Fatalf("canonical scoped credential creation: %v", err)
+	}
+	t.Log("chart RBAC permits scoped canonical credentials and denies out-of-scope reads/writes")
 
 	bundleRaw, err := json.Marshal(release())
 	if err != nil {
 		t.Fatal(err)
 	}
-	bundle := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: "release"}, Data: map[string]string{"bundle.json": string(bundleRaw)}}
+	bundle := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: catalogNS, Name: "release"}, Data: map[string]string{"bundle.json": string(bundleRaw)}}
 	for _, object := range []client.Object{
 		bundle,
-		&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: "runtime"}, Data: runtimeValues()},
-		&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: "trusted"}, Data: map[string]string{"agent.sidecar-spec.yaml": spec}},
+		&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: catalogNS, Name: "runtime"}, Data: runtimeValues()},
 	} {
 		if err := admin.Create(ctx, object); err != nil {
 			t.Fatal(err)
 		}
 	}
-	dep := &appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: "agent"}, Spec: appsv1.DeploymentSpec{Paused: true, Selector: &metav1.LabelSelector{MatchLabels: map[string]string{"app": "agent"}}, Template: corev1.PodTemplateSpec{ObjectMeta: metav1.ObjectMeta{Labels: map[string]string{"app": "agent"}}, Spec: corev1.PodSpec{Containers: []corev1.Container{{Name: "app", Image: "registry.invalid/qualification:unused"}}}}}}
+	disabled := false
+	dep := &appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: "agent"}, Spec: appsv1.DeploymentSpec{Paused: true, Selector: &metav1.LabelSelector{MatchLabels: map[string]string{"app": "agent"}}, Template: corev1.PodTemplateSpec{ObjectMeta: metav1.ObjectMeta{Labels: map[string]string{"app": "agent"}}, Spec: corev1.PodSpec{ServiceAccountName: "agent", Containers: []corev1.Container{{Name: "app", Image: "registry.invalid/qualification:unused", Env: []corev1.EnvVar{{Name: "OPENAI_BASE_URL", Value: "http://provider:8000/v1"}}, SecurityContext: &corev1.SecurityContext{AllowPrivilegeEscalation: &disabled, Capabilities: &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}}}}}}}}}
+	if err := admin.Create(ctx, &corev1.ServiceAccount{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: "agent"}}); err != nil {
+		t.Fatal(err)
+	}
 	if err := admin.Create(ctx, dep); err != nil {
 		t.Fatal(err)
 	}
 	if dep.Spec.Replicas == nil || *dep.Spec.Replicas != 1 || dep.Spec.Template.Spec.DNSPolicy != corev1.DNSClusterFirst {
 		t.Fatal("real API did not default Deployment replicas/DNS policy")
 	}
-	mas := Object(MASGVK, ns, "mas")
-	mas.SetAnnotations(map[string]string{ProfileAnnotation: "trusted"})
-	mas.Object["spec"] = map[string]interface{}{"name": "Operator controller qualification", "apps": []interface{}{map[string]interface{}{"name": "agent", "type": "agent", "baseUrl": map[string]interface{}{"scheme": "http", "host": "agent:8080"}, "kubernetesWorkloadName": "agent"}}}
-	if err := admin.Create(ctx, mas); err != nil {
+	source := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: catalogNS, Name: "canonical", Labels: map[string]string{IdentityConfigLabel: "true"}}, Data: map[string]string{"namespace": ns, "adapter": "envoy", "identity.yaml": "workspace: default\nmas_id: qualification-mas\nworkloads:\n- workload_ref: kubernetes:" + ns + "/Deployment:agent\n  kind: agent\n  agent_id: qualification-agent\nexternal_destinations:\n- setting: OPENAI_BASE_URL\n  agent_id: qualification-provider\n"}}
+	if err := admin.Create(ctx, source); err != nil {
 		t.Fatal(err)
 	}
 	ctrl.SetLogger(logr.FromSlogHandler(slog.NewTextHandler(os.Stderr, nil)))
-	manager, err := ctrl.NewManager(restrictedConfig, ctrl.Options{Scheme: scheme, Cache: cache.Options{DefaultNamespaces: map[string]cache.Config{ns: {}}}, Metrics: metricsserver.Options{BindAddress: "0"}, HealthProbeBindAddress: "0"})
+	manager, err := ctrl.NewManager(restrictedConfig, ctrl.Options{Scheme: scheme, Cache: cache.Options{DefaultNamespaces: map[string]cache.Config{ns: {}}, ByObject: map[client.Object]cache.ByObject{&corev1.ConfigMap{}: {Namespaces: map[string]cache.Config{ns: {}, catalogNS: {}}}}}, Metrics: metricsserver.Options{BindAddress: "0"}, HealthProbeBindAddress: "0"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	visits := make(chan types.NamespacedName, 1000)
 	partialSeen := make(chan struct{}, 1)
-	r := &Reconciler{Client: qualificationObservedClient{Client: manager.GetClient(), visits: visits, partialSeen: partialSeen}, Config: Config{Namespace: ns, RuntimeConfigMap: "runtime", ReleaseBundleConfigMap: "release", TelemetryProvider: "otel", AllowInsecureDevelopment: true}, Probe: qualificationProbe{}}
+	r := &Reconciler{Client: qualificationObservedClient{Client: manager.GetClient(), visits: visits, partialSeen: partialSeen}, Config: Config{Installation: "qualification-installation", WorkloadNamespaces: []string{ns}, Namespace: catalogNS, RuntimeConfigMap: "runtime", ReleaseBundleConfigMap: "release", TelemetryProvider: "otel", AllowInsecureDevelopment: true}, Probe: qualificationProbe{}}
 	if err := r.SetupWithManager(manager); err != nil {
 		t.Fatal(err)
 	}
+	// Production reconciliation reads directly from the API; instrument that
+	// boundary rather than mistaking cache-client reads for fresh observations.
+	r.observationReader = qualificationObservedClient{Client: restricted, visits: visits, partialSeen: partialSeen}
 	managerDone = make(chan error, 1)
 	go func() { managerDone <- manager.Start(managerCtx) }()
 	if !manager.GetCache().WaitForCacheSync(ctx) {
 		t.Fatal("manager cache failed to synchronize")
 	}
-	binding := Object(BindingGVK, ns, BindingName("mas", "agent"))
+	binding := Object(BindingGVK, ns, BindingName(source.Name, "agent"))
 	t.Cleanup(func() {
 		if !t.Failed() {
 			return
 		}
 		diagnosticCtx, diagnosticCancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer diagnosticCancel()
-		currentMAS := Object(MASGVK, ns, "mas")
-		masErr := admin.Get(diagnosticCtx, client.ObjectKeyFromObject(currentMAS), currentMAS)
+		currentSource := &corev1.ConfigMap{}
+		sourceErr := admin.Get(diagnosticCtx, client.ObjectKeyFromObject(source), currentSource)
 		currentBinding := Object(BindingGVK, ns, binding.GetName())
 		bindingErr := admin.Get(diagnosticCtx, client.ObjectKeyFromObject(currentBinding), currentBinding)
-		t.Logf("reconcile visits=%d MAS=%v MAS_error=%v binding=%v binding_error=%v", len(visits), currentMAS.Object["spec"], masErr, currentBinding.Object["status"], bindingErr)
+		t.Logf("reconcile visits=%d source_annotations=%v source_error=%v binding=%v binding_error=%v", len(visits), currentSource.Annotations, sourceErr, currentBinding.Object["status"], bindingErr)
 	})
 	liveEventually(t, ctx, "adoption through cache/index/watch and chart RBAC", func() (bool, error) {
 		if err := admin.Get(ctx, client.ObjectKeyFromObject(dep), dep); err != nil {
@@ -224,6 +251,10 @@ func TestOperatorKubernetesLifecycle(t *testing.T) {
 	if err := admin.Get(ctx, profileKey, profile); err != nil {
 		t.Fatal(err)
 	}
+	generatedProfile := profile.Data["sidecar-spec.yaml"]
+	if !strings.Contains(generatedProfile, "qualification-mas") || !strings.Contains(generatedProfile, "qualification-provider") {
+		t.Fatal("generated profile does not carry canonical owner IDs")
+	}
 	profile.Data = nil
 	if err := admin.Update(ctx, profile); err != nil {
 		t.Fatal(err)
@@ -232,7 +263,7 @@ func TestOperatorKubernetesLifecycle(t *testing.T) {
 		if err := admin.Get(ctx, profileKey, profile); err != nil {
 			return false, err
 		}
-		return profile.Data["sidecar-spec.yaml"] == spec, nil
+		return profile.Data["sidecar-spec.yaml"] == generatedProfile, nil
 	})
 	t.Log("owned ConfigMap nil-data drift recovered through its watch")
 	next := release()
@@ -263,6 +294,10 @@ func TestOperatorKubernetesLifecycle(t *testing.T) {
 	other.Spec.Template.Annotations = nil
 	other.Spec.Template.Spec.InitContainers = nil
 	other.Spec.Template.Spec.Volumes = nil
+	// The unrelated workload must not borrow the adopted app's protected
+	// runtime ServiceAccount; that would correctly suspend canonical admission.
+	other.Spec.Template.Spec.ServiceAccountName = ""
+	other.Spec.Template.Spec.DeprecatedServiceAccount = ""
 	other.Status = appsv1.DeploymentStatus{}
 	unrelated := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: "unrelated", Labels: map[string]string{"sidecar.istio.io/inject": "false"}}, Spec: corev1.PodSpec{SchedulerName: "qualification-no-scheduler", Containers: []corev1.Container{{Name: "unused", Image: "registry.invalid/qualification:unused"}}}}
 	unrelatedObjects := []client.Object{unrelated, &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: "unrelated"}}, other}
@@ -283,24 +318,19 @@ func TestOperatorKubernetesLifecycle(t *testing.T) {
 		})
 		cachedObjects = append(cachedObjects, cached)
 	}
-	// Positive controls ensure the same real cache and registered indexes map
-	// known related objects before accepting empty results for unrelated ones.
-	for _, object := range []client.Object{dep, &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: "trusted"}}} {
-		cached := object.DeepCopyObject().(client.Object)
-		if err := manager.GetClient().Get(ctx, client.ObjectKeyFromObject(object), cached); err != nil {
-			t.Fatal(err)
-		}
-		requests := r.requestsForObject(ctx, cached)
-		if len(requests) != 1 || requests[0].NamespacedName != (types.NamespacedName{Namespace: ns, Name: "mas"}) {
-			t.Fatalf("related %T %s mapped to %v; want the adopted MAS", cached, client.ObjectKeyFromObject(cached), requests)
+	// Canonical topology watches intentionally enqueue scoped declarations for
+	// same-namespace events; authoritative direct reads decide whether to update.
+	for _, object := range append([]client.Object{dep, source}, cachedObjects...) {
+		requests := r.requestsForObject(ctx, object)
+		if len(requests) != 1 || requests[0].NamespacedName != (types.NamespacedName{Namespace: catalogNS, Name: identityRequestPrefix + source.Name}) {
+			t.Fatalf("scoped %T %s mapped to %v", object, client.ObjectKeyFromObject(object), requests)
 		}
 	}
-	for _, object := range cachedObjects {
-		if requests := r.requestsForObject(ctx, object); len(requests) != 0 {
-			t.Fatalf("unrelated %T %s mapped to %v", object, client.ObjectKeyFromObject(object), requests)
-		}
+	outside := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "outside"}}
+	if requests := r.requestsForObject(ctx, outside); len(requests) != 0 {
+		t.Fatalf("out-of-scope event mapped to %v", requests)
 	}
-	t.Log("production watch mapper returned no requests for unrelated Pod, Secret and Deployment through the real cache and indexes")
+	t.Log("production watch mapping selects only explicit canonical namespace scope")
 
 	// A synthetic ready Pod and successful test Probe make the 1/3 case able
 	// to expose a controller bug. The Deployment is paused, so no real proxy
@@ -383,7 +413,7 @@ func (c qualificationObservedClient) Create(ctx context.Context, object client.O
 
 func (c qualificationObservedClient) Get(ctx context.Context, key client.ObjectKey, object client.Object, options ...client.GetOption) error {
 	err := c.Client.Get(ctx, key, object, options...)
-	if err == nil && object.GetObjectKind().GroupVersionKind() == MASGVK {
+	if source, ok := object.(*corev1.ConfigMap); err == nil && ok && source.Labels[IdentityConfigLabel] == "true" {
 		select {
 		case c.visits <- key:
 		default:
@@ -398,6 +428,22 @@ func (c qualificationObservedClient) Get(ctx context.Context, key client.ObjectK
 	return err
 }
 
+// Canonical discovery reads complete owner inventories through List.
+func (c qualificationObservedClient) List(ctx context.Context, list client.ObjectList, options ...client.ListOption) error {
+	err := c.Client.List(ctx, list, options...)
+	if deps, ok := list.(*appsv1.DeploymentList); err == nil && ok {
+		for _, dep := range deps.Items {
+			if dep.Spec.Replicas != nil && *dep.Spec.Replicas == 3 && dep.Status.Replicas == 1 && dep.Status.ReadyReplicas == 1 && dep.Status.UpdatedReplicas == 1 && dep.Status.ObservedGeneration >= dep.Generation {
+				select {
+				case c.partialSeen <- struct{}{}:
+				default:
+				}
+			}
+		}
+	}
+	return err
+}
+
 func liveEventually(t *testing.T, ctx context.Context, description string, condition func() (bool, error)) {
 	t.Helper()
 	if err := wait.PollUntilContextTimeout(ctx, 100*time.Millisecond, 15*time.Second, true, func(context.Context) (bool, error) { return condition() }); err != nil {
@@ -405,10 +451,10 @@ func liveEventually(t *testing.T, ctx context.Context, description string, condi
 	}
 }
 
-func installQualificationRBAC(t *testing.T, ctx context.Context, admin client.Client, namespace string) string {
+func installQualificationRBAC(t *testing.T, ctx context.Context, admin client.Client, catalogNamespace, namespace string) string {
 	t.Helper()
 	chart := filepath.Join("..", "..", "..", "deployments", "helm", "ioc-enforcement-proxy")
-	command := exec.CommandContext(ctx, "helm", "template", "qualification", chart, "--namespace", namespace, "-f", filepath.Join(chart, "tests", "operator-values.yaml"), "--set-json", `operator.workloadNamespaces=["`+namespace+`"]`)
+	command := exec.CommandContext(ctx, "helm", "template", "qualification", chart, "--namespace", catalogNamespace, "-f", filepath.Join(chart, "tests", "operator-values.yaml"), "--set-json", `operator.workloadNamespaces=["`+namespace+`"]`)
 	raw, err := command.CombinedOutput()
 	if err != nil {
 		t.Fatalf("render actual operator RBAC: %v: %s", err, raw)
@@ -432,9 +478,9 @@ func installQualificationRBAC(t *testing.T, ctx context.Context, admin client.Cl
 			continue
 		}
 		if object.GetNamespace() == "" {
-			object.SetNamespace(namespace)
+			object.SetNamespace(catalogNamespace)
 		}
-		if object.GetNamespace() != namespace {
+		if object.GetNamespace() != namespace && object.GetNamespace() != catalogNamespace {
 			t.Fatalf("RBAC escaped isolated namespace: %s", object.GetNamespace())
 		}
 		if err := admin.Create(ctx, object); err != nil {

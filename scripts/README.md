@@ -12,10 +12,10 @@ from the repository root; the Make targets remain the main entry points.
 | [deploy/](deploy/) | Minikube qualification commands and Helm release staging |
 | [proto/](proto/) | Generate proxy-owned audit stubs through pinned tooling containers |
 | [ci/go-build-cache.sh](ci/go-build-cache.sh) | Restore/save the BuildKit Go compiler cache through the runner filesystem |
-| [integration/](integration/) | Provision disposable integration fixtures and exercise Envoy/SHADi gates |
+| [integration/](integration/) | Offline regression checks and explicit real-deployment qualification |
 
 Tests for these helpers live in [`tests/`](../tests/), including
-`test_dev_commands.py` and `test_demo_compose.py`.
+the runtime command, deployment image and chart regression suites.
 
 ## Demo launcher
 
@@ -31,56 +31,45 @@ the [runbook](../demos/mini-kube/noa/README.md). Unsupported combinations fail w
 
 Set `LOG_FORMAT=json` or `LOG_FORMAT=console`, `LOG_LEVEL` (default `info`), and
 nonempty `NO_COLOR` to disable console colors in the selected Compose environment.
-Use `make demo name=noa adapter=envoy action=logs` or `make dev adapter=envoy action=logs`
-to follow the running stack. The [workflow guide](../docs/specs/proxy-workflows.md)
+Use `make demo name=noa adapter=envoy action=logs` for the existing demo stack.
+`make dev action=logs` follows the automatic setup controller; generated adapter containers
+retain their per-request Docker logs. The [workflow guide](../docs/specs/proxy-workflows.md)
 connects `headers.received`, CFN request/response and final application/cancellation
 logs to the implemented Envoy and SHADi paths.
-## Runtime flavor selection
+## Automatic adapter runtime
 
-The AgentBridge runtime profile runs the mTLS authorization API, not a SLIM relay.
-Trusted hosts are provisioned separately. For a full local setup use `make demo name=noa action=up` (Envoy by default, or
-`ADAPTER=shadi`). Re-running `up` switches NOA workloads without deleting shared
-audit history; repeat the selection for `verify`.
-See the [NOA demo commands](../demos/docker-compose/noa/README.md).
-`adapter=envoy` continues to use the existing filter and Wasm path.
+Use `make dev action=up|doctor|config|build|status|logs|down` with `RUNTIME_ENV`
+selecting the protected installation env. That file owns `RUNTIME_ADAPTER`,
+`RUNTIME_IDENTITY_FILE` and `RUNTIME_IMAGES`; there are no parallel adapter/image
+CLI selectors. The owner supplies one canonical identity YAML and existing native
+Compose context (`COMPOSE_FILE`, `COMPOSE_PROJECT_NAME`, `COMPOSE_ENV_FILES`).
+The backend compiles and continuously reloads private setup; no owner setup JSON,
+route table, host registry or flavor variable is required.
 
-Use `make dev adapter=shadi|envoy action=up|doctor|config|build|status|logs|down`.
-Defaults match demos: SHADi, Docker, `up`, `build=true`; use `build=false` for existing images.
-The launcher requires a sidecar route specification only for Envoy. It refuses
-mixed existing adapter containers in this project; use
-`make dev action=down` before switching. Down includes both profiles
-and retains data volumes. `doctor` performs read-only prerequisite checks, not live CF validation.
-See the [deployment guide](../deployments/README.md#enforcement-runtime-compose-opt-in).
+`doctor`/`config` validate native Compose and print scoped metadata without contacting
+CF or starting services. `up` prepares the selected images and enrolls the context
+in one shared supervisor. `down` unenrolls only that project and waits for retirement,
+retaining application data and unrelated MAS workers. Private launch metadata lives
+under `.ioc-runtime` beside the installation env, or `RUNTIME_STATE_DIRECTORY`.
+Authoritative inventory, credentials, generations and control state stay on a native
+persistent Docker volume. Linux and Docker Desktop use the same packaged controller;
+the public launcher needs no host Go/Cargo toolchain. See the
+[installation guide](../deployments/compose/enforcement-proxy-runtime/README.md).
 
 ## Envoy composition E2E
 
-Run `python3 scripts/integration/composed_envoy_e2e.py` with Docker and `GITHUB_TOKEN`
-available. It builds current-source Go mediation-core/filter, Rust Wasm and the published-CF-contract
-fixture, then provisions isolated containers, a disposable PostgreSQL database and random loopback
-ports. `--output PATH` selects the evidence directory (default `integration-results/composed`).
-All containers and the private network are removed on success or failure; failure logs are retained.
+`python3 scripts/integration/composed_envoy_e2e.py` creates an isolated
+Envoy/Go/Wasm, journal and PostgreSQL adapter test. It uses the published CF
+protocol test double and independent upstream execution counts. It requires no
+NOA deployment, real CF/CE, owner credentials or application data. The harness
+uses test-only configuration under `scripts/integration/config`; these files are
+never deployment templates.
 
-The driver verifies inbound/outbound traceparent injection, allow, explicit block and fail-closed
-CF `Unavailable`, connected upstream reset/timeout as attempted, real upstream 503 as completed,
-independent upstream invocation counts (zero on denial), exactly seven final
-mediation-core/PostgreSQL records and zero observed journal drops/failures/depth after drain. It writes
-per-request latency observations without inventing a production SLO. The CF fixture uses the pinned
-published Go contract; **this is integration acceptance, not production CF/CE qualification**.
-See [deployment acceptance](../deployments/README.md#composed-envoy-acceptance).
-
-`--skip-build` uses prebuilt images; the caller must establish source freshness. Override tags with
-`COMPOSED_MEDIATION_CORE_IMAGE`, `COMPOSED_SIDECAR_IMAGE`, `COMPOSED_WASM_IMAGE` and
-`COMPOSED_FIXTURE_IMAGE`. The low-level `envoy_composition_e2e.py` driver also accepts a prepared
-isolated fixture through `ENVOY_COMPOSITION_E2E=1`, `ENVOY_E2E_JOURNAL_URL`,
-`ENVOY_E2E_ADMIN_URL`, `ENVOY_E2E_COUNTS_URL` and seven route settings:
-`ENVOY_E2E_INBOUND_ALLOW_URL`, `ENVOY_E2E_OUTBOUND_ALLOW_URL`, `ENVOY_E2E_BLOCK_URL`,
-`ENVOY_E2E_CF_FAILURE_URL`, `ENVOY_E2E_UPSTREAM_RESET_URL`, `ENVOY_E2E_UPSTREAM_TIMEOUT_URL`
-and `ENVOY_E2E_UPSTREAM_503_URL`. The reset handler closes an established connection without
-response headers; the timeout handler waits for cancellation without responding. The route
-timeout must expire before the driver’s 10-second HTTP deadline.
-Its counter endpoint must expose `upstream` path counts and `cf` destination counts, starting empty;
-it expects the fixture routes and identities generated by the provisioner. It is not an arbitrary
-production probe and does not test every shutdown/cancellation path or establish SLIM support.
+Both native filter directions bind the exact SidecarSpec checksum and a bounded,
+atomically renewed test activation lease. Checks cover allow/block, CF errors,
+upstream reset/timeout/503, exact final records and zero journal drops. Required CI
+suites fail on missing/skipped tests. These protocol tests do not establish
+physical controller qualification, real CF policy behavior or demo acceptance.
 
 ## Istio active-span bridge regression
 
@@ -120,17 +109,19 @@ carrier controls. Setup errors or unrelated test failures do not satisfy the con
 
 ## SHADi sender E2E
 
-`make shadi-integration` builds the current sender host, mTLS adapter, mediation-core
-and CF-contract fixture, then creates a disposable SLIM/PostgreSQL environment.
-It requires Docker and `GITHUB_TOKEN` with private CF module read access. No sibling
-PoC checkout or SHADi fork is used. `make shadi-test` checks the Rust workspace.
+`make shadi-integration` creates isolated real SHADi/SLIM hosts, mTLS Go
+verifier, journal and PostgreSQL resources. Its test-only setup command uses the
+production planner/materializer and real DID implementation. The protocol CF
+test double remains confined to this harness; no demo credential generator or
+active NOA installation is required. The test checks canonical IDs, concurrent
+allow/block/CF-error calls, linked records, peer restart recovery and activation
+revocation, then removes its own resources.
 
-The gate verifies allow, deny, CF outage, concurrent correlation, distinct activity
-and send spans, linked replies through the real BFF, and independent receiver
-execution counts.
-Evidence goes to `integration-results/shadi-verifier/`; containers are removed
-on success or failure. This does not prove real CF/OXP demo qualification, external
-receiver authorization, universal containment, or governed LLM/MCP traffic.
+`make shadi-test` exercises the Rust sender/verification code. Offline checks cover
+real cryptographic issuance, unique physical mTLS bindings, immutable startup
+artifacts and independent file/Kubernetes generation gates. Held allows are rejected
+on revocation, replacement or expiry. These checks do not establish live runtime
+qualification, receiver authorization, universal containment or governed model traffic.
 
 ## Documentation generation
 
@@ -159,12 +150,9 @@ Tests run with `-count=1`; missing, skipped or failed required tests fail the ga
 - Envoy contrib 1.38.0: the freshly built Go filter installer, real TLS peer binding,
   route/cluster binding and independent CF/upstream counters. Its CF is a controlled
   implementation of the published contract, not a production CF deployment.
-- SHADi: direct host-to-host SLIM, synchronous sender authorization, linked replies
-  through the real mediation-core/PostgreSQL path, using a CF contract fixture.
-  See the sender E2E section above. Retired native MCP relay tests are no longer a gate.
-- Composed Envoy: `scripts/integration/composed_envoy_e2e.py` provisions the published-CF-
-  contract fixture, real mediation-core/journal/PostgreSQL and composed filters; see its
-  runner output and the deployment guide for the measured acceptance boundary.
+- SHADi and composed Envoy: the qualification entry points require active canonical
+  deployments and real CF/CE dependencies. They do not provision an alternate adapter
+  setup or test MAS. Offline mocks remain confined to tests.
 
 For a focused run use `python3 scripts/integration/run_integration.py postgres` or `envoy`.
 Envoy requires the image built by `make integration-images` (override:

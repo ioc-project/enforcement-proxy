@@ -70,7 +70,7 @@ func fixture(t *testing.T) (*Reconciler, client.Client, *appsv1.Deployment, *uns
 }
 func reconcile(t *testing.T, r *Reconciler) {
 	t.Helper()
-	if _, err := r.Reconcile(context.Background(), ctrl.Request{NamespacedName: types.NamespacedName{Namespace: "team", Name: "mas"}}); err != nil {
+	if _, err := r.reconcileLegacyFixture(context.Background(), ctrl.Request{NamespacedName: types.NamespacedName{Namespace: "team", Name: "mas"}}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -226,7 +226,7 @@ func TestPartialAdoptionRetainsHashAuthorizedCleanup(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.Client = failWorkloadPatch{c}
-	_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: types.NamespacedName{Namespace: "team", Name: "mas"}})
+	_, err := r.reconcileLegacyFixture(ctx, ctrl.Request{NamespacedName: types.NamespacedName{Namespace: "team", Name: "mas"}})
 	if err == nil || !strings.Contains(err.Error(), "injected workload patch failure") {
 		t.Fatalf("failure not exercised: %v", err)
 	}
@@ -748,7 +748,7 @@ func TestWatchMappingUsesIndexedReaderWhenLiveClientRejectsFieldSelectors(t *tes
 		profile,
 		&corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: "team", Name: "writer"}},
 	} {
-		requests := r.requestsForObject(context.Background(), object)
+		requests := r.legacyRequestsForObject(context.Background(), object)
 		if len(requests) != 1 || requests[0].NamespacedName != (types.NamespacedName{Namespace: "team", Name: "mas"}) {
 			t.Errorf("related %T mapped to %v; want team/mas", object, requests)
 		}
@@ -757,7 +757,7 @@ func TestWatchMappingUsesIndexedReaderWhenLiveClientRejectsFieldSelectors(t *tes
 	if err := c.Delete(context.Background(), mas); err != nil {
 		t.Fatal(err)
 	}
-	requests := r.requestsForObject(context.Background(), dep)
+	requests := r.legacyRequestsForObject(context.Background(), dep)
 	if len(requests) != 1 || requests[0].NamespacedName != (types.NamespacedName{Namespace: "team", Name: "mas"}) {
 		t.Errorf("orphaned workload mapped to %v; want its retained binding's MAS", requests)
 	}
@@ -805,7 +805,7 @@ func TestWatchEventsEnqueueOnlyAffectedMAS(t *testing.T) {
 		{name: "runtime", object: &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "runtime", Namespace: "operator"}}, want: []string{"team/mas", "team/other"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			requests := r.requestsForObject(ctx, tt.object)
+			requests := r.legacyRequestsForObject(ctx, tt.object)
 			got := []string{}
 			for _, request := range requests {
 				got = append(got, request.String())
@@ -874,7 +874,7 @@ func TestLocalApprovalPinsAdmittedPodOwnerIPsAndHash(t *testing.T) {
 	if err := patchTemplate(dep, bindingName, "hash", "binding-profile", "", r.Config.Release, runtimeValues()); err != nil {
 		t.Fatal(err)
 	}
-	pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "pod", Namespace: dep.Namespace, UID: "pod-uid", Labels: map[string]string{ownerLabel: bindingName}, Annotations: map[string]string{hashAnnotation: "hash"}, OwnerReferences: []metav1.OwnerReference{{Kind: "ReplicaSet", Name: rs.Name, UID: rs.UID, Controller: &controller}}}, Spec: corev1.PodSpec{ServiceAccountName: "default", Containers: []corev1.Container{{Name: "istio-proxy", Image: r.Config.Release.ProxyImage}, {Name: "app", SecurityContext: &corev1.SecurityContext{AllowPrivilegeEscalation: &disabled, Capabilities: &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}}}}}}, Status: corev1.PodStatus{PodIPs: []corev1.PodIP{{IP: "10.0.0.2"}, {IP: "fd00::2"}}}}
+	pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "pod", Namespace: dep.Namespace, UID: "pod-uid", Labels: map[string]string{ownerLabel: bindingName}, Annotations: map[string]string{hashAnnotation: "hash"}, OwnerReferences: []metav1.OwnerReference{{Kind: "ReplicaSet", Name: rs.Name, UID: rs.UID, Controller: &controller}}}, Spec: corev1.PodSpec{SecurityContext: qualifiedApplicationTestSecurityContext(), ServiceAccountName: "default", Containers: []corev1.Container{{Name: "istio-proxy", SecurityContext: qualifiedProxyTestSecurityContext(), Image: r.Config.Release.ProxyImage}, {Name: "app", SecurityContext: &corev1.SecurityContext{AllowPrivilegeEscalation: &disabled, Capabilities: &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}}}}}}, Status: corev1.PodStatus{PodIPs: []corev1.PodIP{{IP: "10.0.0.2"}, {IP: "fd00::2"}}}}
 	pod.Spec.Volumes = dep.Spec.Template.Spec.Volumes
 	pod.Spec.InitContainers = dep.Spec.Template.Spec.InitContainers
 	pod.Spec.Containers[0].VolumeMounts = []corev1.VolumeMount{{Name: "ioc-pod", MountPath: "/etc/sidecar/pod", ReadOnly: true}, {Name: "ioc-profile", MountPath: "/etc/sidecar/profile", ReadOnly: true}, {Name: "ioc-plugins", MountPath: "/etc/sidecar/plugins", ReadOnly: true}, {Name: "ioc-wasm", MountPath: "/etc/sidecar/wasm", ReadOnly: true}}
@@ -919,6 +919,7 @@ func localLifecycleFixture(t *testing.T) (*Reconciler, client.Client, *localLife
 	r, c, dep, _ := fixture(t)
 	ctx := context.Background()
 	disabled, controller := false, true
+	dep.Spec.Template.Spec.SecurityContext = qualifiedApplicationTestSecurityContext()
 	dep.Spec.Template.Spec.Containers[0].SecurityContext = &corev1.SecurityContext{AllowPrivilegeEscalation: &disabled, Capabilities: &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}}}
 	if err := c.Update(ctx, dep); err != nil {
 		t.Fatal(err)
@@ -979,7 +980,7 @@ func localLifecycleFixture(t *testing.T) (*Reconciler, client.Client, *localLife
 		ip := fmt.Sprintf("10.0.0.%d", i+2)
 		pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "team", UID: types.UID(name), Labels: map[string]string{ownerLabel: b.GetName()}, Annotations: map[string]string{hashAnnotation: hash}, OwnerReferences: []metav1.OwnerReference{{Kind: "ReplicaSet", Name: rs.Name, UID: rs.UID, Controller: &controller}}}, Spec: *dep.Spec.Template.Spec.DeepCopy(), Status: corev1.PodStatus{PodIPs: []corev1.PodIP{{IP: ip}}, Conditions: []corev1.PodCondition{{Type: corev1.PodReady, Status: corev1.ConditionTrue}}}}
 		pod.Spec.ServiceAccountName = "default"
-		pod.Spec.Containers = append(pod.Spec.Containers, corev1.Container{Name: "istio-proxy", Image: r.Config.Release.ProxyImage, VolumeMounts: []corev1.VolumeMount{{Name: "ioc-pod", MountPath: "/etc/sidecar/pod", ReadOnly: true}, {Name: "ioc-profile", MountPath: "/etc/sidecar/profile", ReadOnly: true}, {Name: "ioc-plugins", MountPath: "/etc/sidecar/plugins", ReadOnly: true}, {Name: "ioc-wasm", MountPath: "/etc/sidecar/wasm", ReadOnly: true}}})
+		pod.Spec.Containers = append(pod.Spec.Containers, corev1.Container{Name: "istio-proxy", SecurityContext: qualifiedProxyTestSecurityContext(), Image: r.Config.Release.ProxyImage, VolumeMounts: []corev1.VolumeMount{{Name: "ioc-pod", MountPath: "/etc/sidecar/pod", ReadOnly: true}, {Name: "ioc-profile", MountPath: "/etc/sidecar/profile", ReadOnly: true}, {Name: "ioc-plugins", MountPath: "/etc/sidecar/plugins", ReadOnly: true}, {Name: "ioc-wasm", MountPath: "/etc/sidecar/wasm", ReadOnly: true}}})
 		if err := c.Create(ctx, pod); err != nil {
 			t.Fatal(err)
 		}
@@ -1145,8 +1146,24 @@ func TestAdmittedLocalArtifactsRejectAdmissionRewrites(t *testing.T) {
 		"shadow file": func(p *corev1.Pod) {
 			p.Spec.Containers[1].VolumeMounts = append(p.Spec.Containers[1].VolumeMounts, corev1.VolumeMount{Name: "other", MountPath: "/etc/sidecar/pod/uid"})
 		},
-		"proxy image":           func(p *corev1.Pod) { p.Spec.Containers[1].Image = "foreign" },
-		"installer image":       func(p *corev1.Pod) { p.Spec.InitContainers[0].Image = "foreign" },
+		"proxy image":     func(p *corev1.Pod) { p.Spec.Containers[1].Image = "foreign" },
+		"installer image": func(p *corev1.Pod) { p.Spec.InitContainers[0].Image = "foreign" },
+		"installer restartable": func(p *corev1.Pod) {
+			v := corev1.ContainerRestartPolicyAlways
+			p.Spec.InitContainers[0].RestartPolicy = &v
+		},
+		"installer lifecycle": func(p *corev1.Pod) {
+			p.Spec.InitContainers[0].Lifecycle = &corev1.Lifecycle{PostStart: &corev1.LifecycleHandler{Exec: &corev1.ExecAction{Command: []string{"sh", "-c", "other"}}}}
+		},
+		"installer readiness": func(p *corev1.Pod) {
+			p.Spec.InitContainers[0].ReadinessProbe = &corev1.Probe{ProbeHandler: corev1.ProbeHandler{Exec: &corev1.ExecAction{Command: []string{"other"}}}}
+		},
+		"installer liveness": func(p *corev1.Pod) {
+			p.Spec.InitContainers[0].LivenessProbe = &corev1.Probe{ProbeHandler: corev1.ProbeHandler{Exec: &corev1.ExecAction{Command: []string{"other"}}}}
+		},
+		"installer startup": func(p *corev1.Pod) {
+			p.Spec.InitContainers[0].StartupProbe = &corev1.Probe{ProbeHandler: corev1.ProbeHandler{Exec: &corev1.ExecAction{Command: []string{"other"}}}}
+		},
 		"installer command":     func(p *corev1.Pod) { p.Spec.InitContainers[0].Command = []string{"other"} },
 		"installer args":        func(p *corev1.Pod) { p.Spec.InitContainers[0].Args = []string{"other"} },
 		"installer environment": func(p *corev1.Pod) { p.Spec.InitContainers[0].Env = []corev1.EnvVar{{Name: "OTHER", Value: "x"}} },
@@ -1179,7 +1196,7 @@ func TestAdmittedLocalArtifactsRejectAdmissionRewrites(t *testing.T) {
 
 func TestApplicationPrivilegeAndIsolationChecks(t *testing.T) {
 	disabled := false
-	pod := corev1.Pod{Spec: corev1.PodSpec{Containers: []corev1.Container{{Name: "istio-proxy"}, {Name: "app", SecurityContext: &corev1.SecurityContext{AllowPrivilegeEscalation: &disabled, Capabilities: &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}}}}}}}
+	pod := corev1.Pod{Spec: corev1.PodSpec{SecurityContext: qualifiedApplicationTestSecurityContext(), Containers: []corev1.Container{{Name: "istio-proxy", SecurityContext: qualifiedProxyTestSecurityContext()}, {Name: "app", SecurityContext: &corev1.SecurityContext{AllowPrivilegeEscalation: &disabled, Capabilities: &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}}}}}}}
 	if err := validateLocalPodProtection(pod); err != nil {
 		t.Fatal(err)
 	}

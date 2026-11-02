@@ -2,6 +2,7 @@ use std::time::Duration;
 
 /// Host-owned configuration. PEM bytes are intentionally not Debug/Serialize.
 pub struct VerifierConfig {
+    pub activation: Option<crate::ActivationConfig>,
     pub endpoint: String,
     /// Stable identity of this trusted host, checked against SessionContext.agent_id.
     pub local_agent: String,
@@ -36,6 +37,7 @@ impl VerifierConfig {
         identity_pem: Vec<u8>,
     ) -> Self {
         Self {
+            activation: None,
             endpoint: endpoint.into(),
             local_agent: local_agent.into(),
             ca_pem,
@@ -44,6 +46,11 @@ impl VerifierConfig {
             queue_capacity: 8,
             max_response_bytes: 16 * 1024,
         }
+    }
+
+    pub fn with_activation(mut self, activation: crate::ActivationConfig) -> Self {
+        self.activation = Some(activation);
+        self
     }
 
     pub(crate) fn validate(&self) -> Result<reqwest::Url, InitError> {

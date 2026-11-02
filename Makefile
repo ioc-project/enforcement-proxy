@@ -10,21 +10,12 @@ MINIKUBE_PROFILE ?= minikube
 KUBERNETES_NAMESPACE ?= ioc-enforcement
 KUBERNETES_RELEASE ?= ep
 KUBERNETES_VALUES ?=
-KUBERNETES_ADAPTER ?= envoy
-# Empty means the script's local defaults in deployments/local/minikube (plaintext, aligned with the CF stack).
-KUBERNETES_ENVOY_CONFIG ?=
-KUBERNETES_SIDECAR_SPEC ?=
-KUBERNETES_SHADI_CONFIG ?=
 KUBERNETES_PURGE ?= false
 KUBERNETES_FORWARD ?= true
 
 # Public demo interface.
 name ?=
 adapter ?= $(if $(ADAPTER),$(ADAPTER),$(if $(filter noa,$(name)),envoy,shadi))
-ifneq ($(filter command line,$(origin adapter)),)
-KUBERNETES_ADAPTER := $(adapter)
-endif
-kubernetes-images minikube-images minikube-image-refs minikube-load minikube-secrets minikube-deploy minikube-run minikube-status minikube-forward minikube-down helm-template: export KUBERNETES_ADAPTER := $(KUBERNETES_ADAPTER)
 infra ?= docker
 action ?= up
 build ?= true
@@ -44,18 +35,19 @@ demo:
 	bash scripts/demos/demo.sh "$$name" "$$action" "$$adapter" "$$infra"
 demo-help:
 	bash scripts/demos/demo.sh --help
-dev: export DEV_ADAPTER := $(adapter)
+dev: build = false
 dev: export DEV_INFRA := $(infra)
 dev: export DEV_BUILD := $(build)
-dev: export DEV_IMAGES := $(if $(images),$(images),$(DEV_IMAGES))
 dev: export action := $(action)
 .PHONY: dev dev-help
 dev:
+	$(if $(filter command line environment override,$(origin adapter)),$(if $(strip $(adapter)),$(error Set RUNTIME_ADAPTER in the installation environment; dev accepts no adapter override)))
+	$(if $(strip $(images)),$(error Set RUNTIME_IMAGES in the installation environment; dev accepts no image-mode override))
 	bash scripts/runtime/run-enforcement-proxy-runtime.sh "$$action"
 dev-help:
 	bash scripts/runtime/run-enforcement-proxy-runtime.sh --help
 help: demo-help
-	@echo "Runtime: make dev adapter=shadi|envoy action=up|doctor|config|build|status|logs|down images=local|pull build=true|false"
+	@echo "Runtime: make dev action=up|doctor|config|build|status|logs|down build=true|false"
 	@echo "Minikube: make minikube-run images=local|pull build=true|false | make minikube-image-refs"
 	@echo "Development: make check | make build | make test | make docs-beads-check"
 	@echo "Applications: make frontend-build frontend-test | make demo-test"
@@ -150,7 +142,7 @@ shadi-host-image:
 	docker build -f deployments/docker/Dockerfile.ioc-shadi-host -t $(SHADI_HOST_IMAGE) .
 
 # Requires Docker and private-module credentials; no required suite may skip.
-.PHONY: integration-images integration-test integration-cf integration-services integration-envoy integration-shadi
+.PHONY: integration-images integration-test integration-cf integration-services integration-envoy integration-shadi integration-controller-image integration-mcp-image
 integration-images:
 	@test -n "$$GITHUB_TOKEN" || { echo "export GITHUB_TOKEN with private CF module read access" >&2; exit 2; }
 	docker build --secret id=github_token,env=GITHUB_TOKEN -f deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar -t ioc-integration-sidecar:dev .
@@ -160,11 +152,28 @@ integration-test: integration-services integration-envoy integration-shadi
 integration-services:
 	python3 scripts/integration/run_integration.py all
 
+CONTROLLER_OPERATOR_DOCKER_IMAGE ?= ioc-operator-docker:integration
+CONTROLLER_APPLICATION_IMAGE ?= ioc-controller-application:integration
+integration-controller-image: require-build-token
+	docker build $(BUILD_SECRET) --target docker-runtime -f deployments/docker/Dockerfile.ioc-operator -t $(CONTROLLER_OPERATOR_DOCKER_IMAGE) .
+	docker build $(BUILD_SECRET) --target posix-runtime -f scripts/integration/Dockerfile.fixture -t $(CONTROLLER_APPLICATION_IMAGE) .
+
+SLIM_MCP_HOST_IMAGE ?= ioc-enforcement-slim-mcp-host:dev
+integration-mcp-image:
+	docker build -f deployments/docker/Dockerfile.ioc-slim-mcp-host -t $(SLIM_MCP_HOST_IMAGE) .
+
 integration-envoy:
 	python3 scripts/integration/composed_envoy_e2e.py
+	$(MAKE) integration-controller-image
+	CONTROLLER_APPLICATION_IMAGE=$(CONTROLLER_APPLICATION_IMAGE) CONTROLLER_OPERATOR_DOCKER_IMAGE=$(CONTROLLER_OPERATOR_DOCKER_IMAGE) python3 scripts/integration/canonical_controller_e2e.py --adapter envoy
+	CONTROLLER_APPLICATION_IMAGE=$(CONTROLLER_APPLICATION_IMAGE) CONTROLLER_OPERATOR_DOCKER_IMAGE=$(CONTROLLER_OPERATOR_DOCKER_IMAGE) python3 scripts/integration/canonical_mcp_e2e.py --adapter envoy
 
 integration-shadi:
 	python3 scripts/integration/shadi_verifier_e2e.py
+	$(MAKE) integration-controller-image
+	CONTROLLER_APPLICATION_IMAGE=$(CONTROLLER_APPLICATION_IMAGE) CONTROLLER_OPERATOR_DOCKER_IMAGE=$(CONTROLLER_OPERATOR_DOCKER_IMAGE) python3 scripts/integration/canonical_controller_e2e.py --adapter shadi
+	$(MAKE) integration-mcp-image
+	CONTROLLER_APPLICATION_IMAGE=$(CONTROLLER_APPLICATION_IMAGE) CONTROLLER_OPERATOR_DOCKER_IMAGE=$(CONTROLLER_OPERATOR_DOCKER_IMAGE) SLIM_MCP_HOST_IMAGE=$(SLIM_MCP_HOST_IMAGE) python3 scripts/integration/canonical_mcp_e2e.py --adapter shadi
 
 integration-cf:
 	python3 scripts/integration/run_integration.py live-cf
@@ -178,31 +187,15 @@ demo-test: demo-unit-test
 	cd demos/docker-compose/noa/ui && npm test && npm run build && npm run lint
 	python3 -m unittest tests.demos.test_compose
 
-# Explicit Helm package. Rendering uses the secure example and a configured CF endpoint.
+# Offline chart checks use test inputs; deployments always require owner inputs.
 .PHONY: helm-lint helm-template kubernetes-images minikube-images minikube-image-refs minikube-load minikube-secrets minikube-deploy minikube-run minikube-status minikube-forward minikube-down
 helm-lint:
-	helm lint deployments/helm/ioc-enforcement-proxy \
-		--set proxy.cfAddress=cf.example.org:443 \
-		--set proxy.tlsSecret=workload-tls \
-		--set-file proxy.envoyConfig=deployments/helm/ioc-enforcement-proxy/examples/envoy.yaml \
-		--set-file proxy.sidecarSpec=deployments/helm/ioc-enforcement-proxy/examples/sidecar-spec.yaml
-	helm lint deployments/helm/ioc-enforcement-proxy --set adapter=shadi \
-		--set proxy.cfAddress=cf.example.org:443 --set shadi.tlsSecret=host-server \
-		--set-file shadi.config=deployments/helm/ioc-enforcement-proxy/examples/shadi-hosts.json
+	helm lint deployments/helm/ioc-enforcement-proxy -f deployments/helm/ioc-enforcement-proxy/tests/operator-values.yaml
 	python3 -m unittest tests.deployments.test_kubernetes_chart
 
 helm-template:
-	@if [ "$$KUBERNETES_ADAPTER" = shadi ]; then \
-	  helm template enforcement-proxy deployments/helm/ioc-enforcement-proxy --set adapter=shadi \
-	    --set proxy.cfAddress=cf.example.org:443 --set shadi.tlsSecret=host-server \
-	    --set-file shadi.config=deployments/helm/ioc-enforcement-proxy/examples/shadi-hosts.json; \
-	else \
-	  helm template enforcement-proxy deployments/helm/ioc-enforcement-proxy --set "adapter=$$KUBERNETES_ADAPTER" \
-		--set proxy.cfAddress=cf.example.org:443 \
-		--set proxy.tlsSecret=workload-tls \
-		--set-file proxy.envoyConfig=deployments/helm/ioc-enforcement-proxy/examples/envoy.yaml \
-		--set-file proxy.sidecarSpec=deployments/helm/ioc-enforcement-proxy/examples/sidecar-spec.yaml; \
-	fi
+	@test -n "$(KUBERNETES_VALUES)" -a -f "$(KUBERNETES_VALUES)" || { echo "KUBERNETES_VALUES must select authoritative identity/controller installation values" >&2; exit 2; }
+	helm template enforcement-proxy deployments/helm/ioc-enforcement-proxy -f "$(KUBERNETES_VALUES)"
 
 kubernetes-images minikube-images minikube-image-refs minikube-load minikube-secrets minikube-deploy minikube-run minikube-status minikube-forward minikube-down: export KUBERNETES_IMAGES := $(if $(images),$(images),$(KUBERNETES_IMAGES))
 kubernetes-images minikube-images minikube-run: export KUBERNETES_BUILD := $(build)
@@ -219,9 +212,6 @@ minikube-load:
 	KUBERNETES_NAMESPACE=$(KUBERNETES_NAMESPACE) \
 	KUBERNETES_RELEASE=$(KUBERNETES_RELEASE) \
 	KUBERNETES_VALUES="$(KUBERNETES_VALUES)" \
-	KUBERNETES_ENVOY_CONFIG="$(KUBERNETES_ENVOY_CONFIG)" \
-	KUBERNETES_SIDECAR_SPEC="$(KUBERNETES_SIDECAR_SPEC)" \
-	KUBERNETES_SHADI_CONFIG="$(KUBERNETES_SHADI_CONFIG)" \
 	KUBERNETES_PURGE="$(KUBERNETES_PURGE)" \
 	KUBERNETES_FORWARD="$(KUBERNETES_FORWARD)" \
 		bash scripts/deploy/minikube-enforcement-proxy.sh load
@@ -231,9 +221,6 @@ minikube-secrets:
 	KUBERNETES_NAMESPACE=$(KUBERNETES_NAMESPACE) \
 	KUBERNETES_RELEASE=$(KUBERNETES_RELEASE) \
 	KUBERNETES_VALUES="$(KUBERNETES_VALUES)" \
-	KUBERNETES_ENVOY_CONFIG="$(KUBERNETES_ENVOY_CONFIG)" \
-	KUBERNETES_SIDECAR_SPEC="$(KUBERNETES_SIDECAR_SPEC)" \
-	KUBERNETES_SHADI_CONFIG="$(KUBERNETES_SHADI_CONFIG)" \
 	KUBERNETES_PURGE="$(KUBERNETES_PURGE)" \
 	KUBERNETES_FORWARD="$(KUBERNETES_FORWARD)" \
 		bash scripts/deploy/minikube-enforcement-proxy.sh secrets
@@ -243,9 +230,6 @@ minikube-deploy:
 	KUBERNETES_NAMESPACE=$(KUBERNETES_NAMESPACE) \
 	KUBERNETES_RELEASE=$(KUBERNETES_RELEASE) \
 	KUBERNETES_VALUES="$(KUBERNETES_VALUES)" \
-	KUBERNETES_ENVOY_CONFIG="$(KUBERNETES_ENVOY_CONFIG)" \
-	KUBERNETES_SIDECAR_SPEC="$(KUBERNETES_SIDECAR_SPEC)" \
-	KUBERNETES_SHADI_CONFIG="$(KUBERNETES_SHADI_CONFIG)" \
 	KUBERNETES_PURGE="$(KUBERNETES_PURGE)" \
 	KUBERNETES_FORWARD="$(KUBERNETES_FORWARD)" \
 		bash scripts/deploy/minikube-enforcement-proxy.sh deploy
@@ -255,9 +239,6 @@ minikube-run:
 	KUBERNETES_NAMESPACE=$(KUBERNETES_NAMESPACE) \
 	KUBERNETES_RELEASE=$(KUBERNETES_RELEASE) \
 	KUBERNETES_VALUES="$(KUBERNETES_VALUES)" \
-	KUBERNETES_ENVOY_CONFIG="$(KUBERNETES_ENVOY_CONFIG)" \
-	KUBERNETES_SIDECAR_SPEC="$(KUBERNETES_SIDECAR_SPEC)" \
-	KUBERNETES_SHADI_CONFIG="$(KUBERNETES_SHADI_CONFIG)" \
 	KUBERNETES_PURGE="$(KUBERNETES_PURGE)" \
 	KUBERNETES_FORWARD="$(KUBERNETES_FORWARD)" \
 		bash scripts/deploy/minikube-enforcement-proxy.sh run
@@ -267,9 +248,6 @@ minikube-status:
 	KUBERNETES_NAMESPACE=$(KUBERNETES_NAMESPACE) \
 	KUBERNETES_RELEASE=$(KUBERNETES_RELEASE) \
 	KUBERNETES_VALUES="$(KUBERNETES_VALUES)" \
-	KUBERNETES_ENVOY_CONFIG="$(KUBERNETES_ENVOY_CONFIG)" \
-	KUBERNETES_SIDECAR_SPEC="$(KUBERNETES_SIDECAR_SPEC)" \
-	KUBERNETES_SHADI_CONFIG="$(KUBERNETES_SHADI_CONFIG)" \
 	KUBERNETES_PURGE="$(KUBERNETES_PURGE)" \
 	KUBERNETES_FORWARD="$(KUBERNETES_FORWARD)" \
 		bash scripts/deploy/minikube-enforcement-proxy.sh status
@@ -279,9 +257,6 @@ minikube-forward:
 	KUBERNETES_NAMESPACE=$(KUBERNETES_NAMESPACE) \
 	KUBERNETES_RELEASE=$(KUBERNETES_RELEASE) \
 	KUBERNETES_VALUES="$(KUBERNETES_VALUES)" \
-	KUBERNETES_ENVOY_CONFIG="$(KUBERNETES_ENVOY_CONFIG)" \
-	KUBERNETES_SIDECAR_SPEC="$(KUBERNETES_SIDECAR_SPEC)" \
-	KUBERNETES_SHADI_CONFIG="$(KUBERNETES_SHADI_CONFIG)" \
 	KUBERNETES_PURGE="$(KUBERNETES_PURGE)" \
 	KUBERNETES_FORWARD="$(KUBERNETES_FORWARD)" \
 		bash scripts/deploy/minikube-enforcement-proxy.sh forward
@@ -291,9 +266,6 @@ minikube-down:
 	KUBERNETES_NAMESPACE=$(KUBERNETES_NAMESPACE) \
 	KUBERNETES_RELEASE=$(KUBERNETES_RELEASE) \
 	KUBERNETES_VALUES="$(KUBERNETES_VALUES)" \
-	KUBERNETES_ENVOY_CONFIG="$(KUBERNETES_ENVOY_CONFIG)" \
-	KUBERNETES_SIDECAR_SPEC="$(KUBERNETES_SIDECAR_SPEC)" \
-	KUBERNETES_SHADI_CONFIG="$(KUBERNETES_SHADI_CONFIG)" \
 	KUBERNETES_PURGE="$(KUBERNETES_PURGE)" \
 	KUBERNETES_FORWARD="$(KUBERNETES_FORWARD)" \
 		bash scripts/deploy/minikube-enforcement-proxy.sh uninstall

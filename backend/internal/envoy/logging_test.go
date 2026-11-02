@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -12,10 +13,55 @@ import (
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/activity"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/mediation"
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/runtimegate"
 	cf "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/cfenforcement"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
+
+func TestReleaseRejectionLogsOnlyValidationResults(t *testing.T) {
+	var output bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&output, nil)))
+	defer slog.SetDefault(previous)
+	path := filepath.Join(t.TempDir(), "private-controller-state.json")
+	state := runtimegate.State{Epoch: "epoch", Generation: "generation", Revision: 1, ExpiresAt: time.Now().Add(20 * time.Second)}
+	writeActivation(t, path, state)
+	gate, err := runtimegate.NewFile(path, state.Epoch, state.Generation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := finalCF(func(context.Context, cf.Request) (req.Action, error) {
+		state.Revision++
+		state.Revoked = true
+		writeActivation(t, path, state)
+		return req.ActionAllow, nil
+	})
+	cb := callbacks{result: make(chan int, 1)}
+	f := NewHTTPFilter(Config{Routes: routeConfig(), ActivationGate: gate, Mediation: mediation.Service{CF: client, Store: &store{}}}, cb)
+	f.DecodeHeaders(headers{":path": "/v1/chat", "traceparent": "00-0123456789abcdef0123456789abcdef-2222222222222222-01"}, true)
+	if code := awaitActivationReply(t, cb.result); code != 403 {
+		t.Fatalf("revoked allow returned %d", code)
+	}
+	f.OnDestroy()
+	if strings.Contains(output.String(), path) {
+		t.Fatal("private control path leaked")
+	}
+	decoder := json.NewDecoder(&output)
+	for decoder.More() {
+		var event map[string]any
+		if err := decoder.Decode(&event); err != nil {
+			t.Fatal(err)
+		}
+		if event["stage"] == "enforcement.release_rejected" {
+			if event["peer_binding_valid"] != true || event["activation_valid"] != false || event["decision_context_valid"] != true || event["trace_id"] != "0123456789abcdef0123456789abcdef" || event["span_id"] != "2222222222222222" {
+				t.Fatalf("release diagnostics are incomplete: %v", event)
+			}
+			return
+		}
+	}
+	t.Fatal("missing release rejection diagnostics")
+}
 
 func TestBoundaryHeaderLogUsesEffectiveHoldDeadline(t *testing.T) {
 	var output bytes.Buffer
@@ -58,7 +104,7 @@ func TestLogsDecisionApplicationWithoutExposingBodyOrCredentials(t *testing.T) {
 			slog.SetDefault(slog.New(slog.NewJSONHandler(&output, nil)))
 			defer slog.SetDefault(previous)
 			cb := callbacks{result: make(chan int, 1)}
-			f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: tc.client, Store: &store{}, FailurePosture: tc.posture}, MaxBodyBytes: 100}, cb)
+			f := newTestHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: tc.client, Store: &store{}, FailurePosture: tc.posture}, MaxBodyBytes: 100}, cb)
 			f.DecodeHeaders(headers{":path": "/v1/chat?secret=query-secret", "traceparent": "00-0123456789abcdef0123456789abcdef-2222222222222222-01", "authorization": "Bearer credential-secret", "cookie": "cookie-secret", "content-type": "application/json"}, false)
 			f.DecodeData([]byte(`{"message":"body-secret"}`), true)
 			select {
@@ -119,7 +165,7 @@ func TestLateBlockLogsCancellationWithoutClaimingApplication(t *testing.T) {
 	client := lateDisposition{started: make(chan struct{}), release: make(chan struct{})}
 	events := make(chan string, 1)
 	cb := callbacks{result: make(chan int, 1)}
-	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: client, Store: orderedStore{events: events}}}, cb)
+	f := newTestHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: client, Store: orderedStore{events: events}}}, cb)
 	f.DecodeHeaders(headers{":path": "/v1/chat"}, true)
 	select {
 	case <-client.started:

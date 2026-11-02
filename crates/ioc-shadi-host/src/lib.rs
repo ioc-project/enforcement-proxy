@@ -24,6 +24,7 @@ pub struct Peer {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct HostConfig {
+    pub activation: ioc_shadi_verifier::ActivationConfig,
     pub local_agent: String,
     pub slim_name: String,
     pub listen: String,
@@ -105,12 +106,15 @@ impl Host {
         let ca = fs::read(format!("{}/ca.crt", config.credentials))?;
         let mut identity = fs::read(format!("{}/client.crt", config.credentials))?;
         identity.extend(fs::read(format!("{}/client.key", config.credentials))?);
-        let verifier = RemoteVerifier::new(VerifierConfig::new(
-            &config.authorization_url,
-            &config.local_agent,
-            ca.clone(),
-            identity.clone(),
-        ))?;
+        let verifier = RemoteVerifier::new(
+            VerifierConfig::new(
+                &config.authorization_url,
+                &config.local_agent,
+                ca.clone(),
+                identity.clone(),
+            )
+            .with_activation(config.activation.clone()),
+        )?;
         let reporter = observation::Reporter::new(&config.authorization_url, ca, identity)?;
         Ok(Self {
             config,

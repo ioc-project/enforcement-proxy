@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import yaml
 from scripts.deploy.minikube_images import canonical
 import sys
 
@@ -16,6 +17,32 @@ HELPER = ROOT / "scripts/lib/enforcement-images.sh"
 
 
 class OperatorImageValuesTest(unittest.TestCase):
+    def test_generated_adapter_images_are_selected_from_protected_runtime(self):
+        rendered = '''kind: Deployment
+metadata:
+  name: test-ioc-operator
+spec:
+        - name: operator
+          image: "registry.example/operator:release"
+---
+kind: ConfigMap
+metadata:
+  name: test-ioc-operator-runtime
+data:
+  SHADI_HOST_IMAGE: "registry.example/host@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  SHADI_MCP_HOST_IMAGE: "registry.example/mcp@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  SHADI_VERIFIER_IMAGE: "registry.example/verifier@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+  MCP_GUARD_IMAGE: ""
+'''
+        images = self.bridge.references(rendered)
+        self.assertEqual(images['shadiHost'], 'registry.example/host@sha256:' + 'a' * 64)
+        self.assertEqual(images['slimMcpHost'], 'registry.example/mcp@sha256:' + 'b' * 64)
+        self.assertEqual(images['shadi'], 'registry.example/verifier@sha256:' + 'c' * 64)
+        self.assertNotIn('mcpGuard', images)
+        self.assertEqual(images['_deployments'], ['deployment/test-ioc-operator'])
+        unrelated = rendered.replace('name: test-ioc-operator-runtime', 'name: arbitrary-identity')
+        self.assertNotIn('shadiHost', self.bridge.references(unrelated))
+
     def test_guard_image_is_selected_only_when_rendered(self):
         rendered = '''kind: Deployment
 metadata:
@@ -172,6 +199,7 @@ if tool == 'docker' and args[:2] == ['image', 'inspect']:
         self.env = {"PATH": f"{self.path}:{os.environ['PATH']}", "REAL_HELM": real_helm,
                     "COMMAND_LOG": str(self.log), "KUBERNETES_VALUES": str(self.values),
                     "KUBERNETES_ENV": str(self.settings), "KUBERNETES_CF_ADDRESS": "cf.example.org:9003",
+                    "JOURNAL_CLIENT_URI": "spiffe://isolated-test/journal-writer",
                     "KUBERNETES_FORWARD": "false", "KUBERNETES_DEV_CERT_DIR": str(self.path / "certs")}
 
     def launch(self, action, adapter="envoy", make=False, **extra):
@@ -189,12 +217,30 @@ if tool == 'docker' and args[:2] == ['image', 'inspect']:
         self.assertEqual(result.returncode, 0, result.stderr)
         refs = [c["args"][c["args"].index("-t") + 1] for c in calls if c["tool"] == "docker"]
         self.assertIn("local/custom-core:selected", refs)
-        self.assertIn("local/custom-sidecar:selected", refs)
+        self.assertIn("ioc-operator:dev", refs)
+        self.assertNotIn("local/custom-sidecar:selected", refs)
         self.log.unlink()
         result, calls = self.launch("load")
         self.assertEqual(result.returncode, 0, result.stderr)
         loaded = next(c["args"] for c in calls if c["tool"] == "minikube" and c["args"][:2] == ["image", "load"])
         self.assertTrue(set(refs).issubset(loaded))
+
+    def test_generated_shadi_images_are_pulled_and_qualified_on_node(self):
+        refs = {key: 'registry.example/' + key.lower() + '@sha256:' + letter * 64
+                for key, letter in (('SHADI_HOST_IMAGE', 'a'),
+                                    ('SHADI_MCP_HOST_IMAGE', 'b'),
+                                    ('SHADI_VERIFIER_IMAGE', 'c'))}
+        self.values.write_text(yaml.safe_dump({'operator': {'runtime': refs}}))
+        result, calls = self.launch('run', KUBERNETES_IMAGES='pull', KUBERNETES_BUILD='false')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for ref in refs.values():
+            with self.subTest(ref=ref):
+                self.assertTrue(any(c['tool'] == 'docker' and c['args'][0] == 'pull'
+                                    and ref in c['args'] and c['docker_host'] == 'tcp://minikube-node:2376'
+                                    for c in calls))
+                self.assertTrue(any(c['tool'] == 'docker' and c['args'][:2] == ['image', 'inspect']
+                                    and ref in c['args'] and c['docker_host'] == 'tcp://minikube-node:2376'
+                                    for c in calls))
 
     def operator_values(self, runtime=True, override=""):
         content = (ROOT / "deployments/helm/ioc-enforcement-proxy/tests/operator-values.yaml").read_text()
@@ -214,7 +260,7 @@ if tool == 'docker' and args[:2] == ['image', 'inspect']:
                     refs = [line for line in result.stdout.splitlines() if line.startswith(("ioc-", "registry.example/"))]
                     operator = "ioc-operator:dev" if mode == "local" else "registry.example/team/ioc-scaling-enforcement-proxy-operator:latest"
                     self.assertIn(operator, refs)
-                    self.assertEqual(len(refs), 5 if runtime else 1)
+                    self.assertEqual(len(refs), 2 if runtime else 1)
                     self.assertFalse(any(c["tool"] in {"docker", "kubectl"} for c in calls))
                     self.log.unlink(missing_ok=True)
 
@@ -229,6 +275,7 @@ if tool == 'docker' and args[:2] == ['image', 'inspect']:
 
     def test_disabled_operator_override_never_builds_or_loads_operator(self):
         pinned = "registry.example/operator@sha256:" + "b" * 64
+        self.values.write_text("operator:\n  enabled: false\n")
         result, calls = self.launch("build", GITHUB_TOKEN="fixture", OPERATOR_IMAGE=pinned)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(any("Dockerfile.ioc-operator" in " ".join(c["args"]) for c in calls))
@@ -291,13 +338,13 @@ if tool == 'docker' and args[:2] == ['image', 'inspect']:
         result, _ = self.launch("secrets", "shadi")
         self.assertEqual(result.returncode, 0, result.stderr)
         certs = Path(self.env["KUBERNETES_DEV_CERT_DIR"])
-        for name, purpose in (("shadi-server", "sslserver"), ("sender", "sslclient")):
+        for name, purpose in (("journal-server", "sslserver"), ("journal-client", "sslclient")):
             with self.subTest(name=name):
                 verified = subprocess.run(["openssl", "verify", "-x509_strict", "-purpose", purpose,
                                            "-CAfile", str(certs / "ca.crt"), str(certs / f"{name}.crt")],
                                           text=True, capture_output=True)
                 self.assertEqual(verified.returncode, 0, verified.stdout + verified.stderr)
-        original = {name: (certs / name).read_bytes() for name in ("ca.crt", "ca.key", "shadi-server.crt", "sender.key")}
+        original = {name: (certs / name).read_bytes() for name in ("ca.crt", "ca.key", "journal-server.crt", "journal-client.key")}
         result, _ = self.launch("secrets", "shadi")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(original, {name: (certs / name).read_bytes() for name in original})
@@ -307,7 +354,7 @@ if tool == 'docker' and args[:2] == ['image', 'inspect']:
             with self.subTest(adapter=adapter):
                 self.log.unlink(missing_ok=True)
                 self.settings.write_text("CF_REGISTRY=registry.example/team\nENFORCEMENT_PROXY_MEDIATION_TAG=pinned\n")
-                self.values.write_text("images:\n  frontend:\n    repository: registry.example/custom-ui\n    tag: selected\n")
+                self.values.write_text("frontend:\n  enabled: true\nimages:\n  frontend:\n    repository: registry.example/custom-ui\n    tag: selected\n")
                 result, calls = self.launch("load", adapter, KUBERNETES_IMAGES="pull")
                 self.assertEqual(result.returncode, 0, result.stderr)
                 pulled = [c["args"][-1] for c in calls if c["tool"] == "docker" and c["args"][0] == "pull"]
@@ -341,8 +388,8 @@ if tool == 'docker' and args[:2] == ['image', 'inspect']:
         self.assertLess(deployed, restarted)
         restarted_args = calls[restarted]["args"]
         self.assertEqual({a for a in restarted_args if a.startswith("deployment/")}, {
-            "deployment/custom-enforcement-mediation-core", "deployment/custom-enforcement-frontend",
-            "deployment/custom-enforcement-shadi"})
+            "deployment/custom-enforcement-mediation-core",
+            "deployment/ep-ioc-operator"})
         self.assertNotIn("postgres", " ".join(restarted_args))
         self.assertTrue(any("custom-enforcement-database" in c["args"] for c in calls if c["tool"] == "kubectl"))
 
@@ -443,7 +490,7 @@ class PrepareHelmReleaseTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             values = yaml.safe_load((destination / 'values.yaml').read_text())
             self.assertEqual(values['images']['mcpGuard']['tag'], '2026-09-22-abcdef0@' + digest)
-            self.assertFalse(values['mcpIngressGuard']['enabled'])
+            self.assertNotIn("mcpIngressGuard", values)
             evidence = json.loads((destination / 'release.json').read_text())
             self.assertEqual(evidence['images']['mcp-guard'], repository + ':2026-09-22-abcdef0@' + digest)
 
@@ -491,7 +538,7 @@ class PrepareHelmReleaseTest(unittest.TestCase):
             source_values = (Path(__file__).parents[2] / "deployments/helm/ioc-enforcement-proxy/values.yaml").read_text(
                 encoding="utf-8"
             )
-            self.assertIn("repository: ghcr.io/cisco-eti/ioc-scaling-enforcement-mediation, tag: latest", source_values)
+            self.assertEqual(yaml.safe_load(source_values)["images"]["mediationCore"]["tag"], "latest")
 
     def test_rejects_mutable_latest_tag(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -526,34 +573,23 @@ class PrepareHelmReleaseTest(unittest.TestCase):
             source = Path(__file__).parents[2] / "deployments/helm/ioc-enforcement-proxy"
             render = subprocess.run([
                 "helm", "template", "release", str(destination),
-                "--set", "proxy.cfAddress=cf.example.org:443",
-                "--set-file", f"proxy.envoyConfig={source}/examples/envoy.yaml",
-                "--set-file", f"proxy.sidecarSpec={source}/examples/sidecar-spec.yaml",
+                "--set", "operator.installationID=release-test",
+                "--set", "operator.workloadNamespaces={application}",
+                "--set", "operator.release.bundleConfigMap=qualified-release",
+                "--set", "operator.istio.telemetryProvider=otel",
+                "--set-string", "operator.runtime.BOUNDARY_ACTIVITY_ENABLED=false",
+                "--set", "operator.runtime.CF_ENFORCEMENT_ADDRESS=cf.example.org:443",
+                "--set", "operator.runtime.AUDIT_JOURNAL_ADDRESS=journal.example.org:443",
                 "--set", "frontend.enabled=true",
                 "--set", "frontend.apiBaseUrl=https://bff.example.org",
             ], text=True, capture_output=True)
             self.assertEqual(render.returncode, 0, render.stderr)
-            for name in ("mediation-core", "sidecar", "wasm", "frontend"):
+            for name in ("mediation-core", "operator", "frontend"):
                 self.assertIn(evidence["images"][name], render.stdout)
-            shadi = subprocess.run([
-                "helm", "template", "release", str(destination),
-                "--set", "adapter=shadi", "--set", "proxy.cfAddress=cf.example.org:443",
-                "--set", "shadi.tlsSecret=host-server",
-                "--set-file", f"shadi.config={source}/examples/shadi-hosts.json",
-            ], text=True, capture_output=True)
-            self.assertEqual(shadi.returncode, 0, shadi.stderr)
-            self.assertIn(evidence["images"]["shadi"], shadi.stdout)
-            import yaml
-            operator_values = yaml.safe_load((source / 'tests/operator-values.yaml').read_text())
-            operator_values['operator'].pop('image', None)
-            with tempfile.NamedTemporaryFile('w', suffix='.json') as fixture:
-                json.dump(operator_values, fixture)
-                fixture.flush()
-                operator = subprocess.run([
-                    "helm", "template", "release", str(destination), "-f", fixture.name,
-                ], text=True, capture_output=True)
-            self.assertEqual(operator.returncode, 0, operator.stderr)
-            self.assertIn(evidence['images']['operator'], operator.stdout)
+            # Adapter artifacts are immutable release inputs; the controller
+            # creates their per-MAS resources, rather than static Helm proxies.
+            self.assertNotIn("name: proxy\n", render.stdout)
+            self.assertNotIn("name: shadi-verifier\n", render.stdout)
 
     def test_invalid_digest_leaves_no_partial_chart(self):
         with tempfile.TemporaryDirectory() as directory:

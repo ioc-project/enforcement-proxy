@@ -1971,6 +1971,7 @@ version = "0.1.0"
 dependencies = [
  "agntcy-shadi-agent-secrets",
  "anyhow",
+ "libc",
  "opentelemetry",
  "reqwest 0.12.28",
  "serde",
@@ -4157,6 +4158,7 @@ dependencies = [
  "bytes",
  "futures-core",
  "futures-sink",
+ "futures-util",
  "pin-project-lite",
  "tokio",
 ]

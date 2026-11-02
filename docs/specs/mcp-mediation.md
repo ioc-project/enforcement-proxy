@@ -20,8 +20,17 @@ experimental PoC dependency, with replacement tracked in
 [host dependency and release contract](../../crates/ioc-slim-mcp-host/README.md).
 It does not require a SHADi fork or restore the retired middle relay.
 
-The NOA Envoy profile separately mediates six configured MCP call/control paths as
-part of its 16 MAS HTTP routes. See [NOA coverage](../../demos/docker-compose/noa/README.md).
+The existing NOA Envoy demo separately mediates configured MCP HTTP paths.
+See its dated [coverage](../../demos/docker-compose/noa/README.md); migration of the demo
+to automatic setup is deferred to a separate PR.
+
+The shared controller generates MCP HTTP paths from supported
+`MCP_SERVER_URL` connections and selects JSON-RPC `tools/call` for mediation. The owner declares the
+source agent and destination `mcp_server` with their existing canonical IDs. The renderer preserves
+MCP resource kind and copies the supplied `mcp_server_id` into the existing
+`destination_agent_id` field with MCP metadata. It does not register a shadow agent, reuse a caller
+ID or query CFN. The deployed CE must still qualify those destination semantics.
+See [automatic adapter setup](adapter-setup.md) and the [specification index](README.md).
 
 ## Enforcement and evidence
 
@@ -36,6 +45,17 @@ The sender certificate binds its source; configured SLIM destinations and explic
 tool allow-lists limit permitted calls. The trusted host and its credentials remain
 inside the enforcement boundary. See the [current sender contract](shadi-verifier.md).
 Production MLS, security and Kubernetes qualification remain separate requirements.
+
+The same canonical identity generation supplies SHADi/native MCP host and verifier configurations.
+The controller discovers the supported MCP connection, trusted sender/receiver integration and
+application tool set from scoped deployment facts. It issues credentials and preserves the exact
+MCP server ID; it does not derive that ID from a service or create a shadow agent.
+
+Native MCP sender hosts require a generated activation reference, independently check the local
+file or exact protected Kubernetes binding, and validate the verifier's matching generation/expiry
+proof before publication. An allow held across revocation, replacement or lease expiry cannot be
+released. Generation fencing does not broaden MCP discovery, receiver authorization or transport
+coverage, and current offline tests do not establish live production/Minikube qualification.
 
 The previous tools-only JSON-RPC-over-SLIM relay is available in Git history.
 Its credentials, tests and capabilities do not qualify the current sender implementation.

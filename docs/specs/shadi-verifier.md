@@ -1,10 +1,12 @@
 # SHADi Sender Authorization
 
-The [automatic setup specification](adapter-setup.md) defines the accepted, unimplemented target
-for generating host/verifier configuration and propagating deployment-supplied MAS/agent/MCP IDs.
-It uses no CFN discovery or name matching. The verifier continues to derive `mas_id` and member
-identity from its authenticated host registry, not from application assertions. Runtime behavior
-below describes the current adapter; controller implementation is tracked separately.
+The [automatic setup specification](adapter-setup.md) defines the canonical deployment input
+and lifecycle implemented by the shared Docker/Kubernetes controller. It generates the trusted
+host registry, peer/route configuration and cryptographic credentials from supplied MAS, agent
+and MCP IDs plus supported deployment facts. Both the verifier and trusted hosts enforce a
+matching generation lease. Application assertions cannot override the authenticated registry.
+Offline tests establish implementation checks; live deployment acceptance remains a separate
+qualification. See the [specification index](README.md) for adapter coverage.
 
 ## Scope
 
@@ -158,6 +160,45 @@ See [Request Log](request-log.md) for
 storage, filtering, counts and historical-record semantics.
 
 ## Runtime Configuration
+
+### Deployment identities and generated setup
+
+The deployment owner supplies existing canonical IDs in one versioned identity configuration
+and selects exact local workloads. Workspace remains `default`. `ioc-operator` joins those
+references with scoped Docker/Compose or Kubernetes deployment facts and propagates `MAS_ID`,
+`AGENT_ID` or `MCP_SERVER_ID`. It generates the certificate-to-identity registry, trusted host
+roles, private IPC/executor settings, peer connections, supported routes/tool constraints and
+preconnect entries from one immutable generation. Local aliases, DIDs and SLIM addresses remain
+transport identifiers; none establishes a CFN ID. MCP destinations retain resource kind and the
+supplied server ID in the existing destination string field.
+
+The controller does not query CFN, resolve identities by name/URL, inspect SDK/OXP data for setup,
+or validate registry membership. Owners reflect CFN-only changes in the deployment input.
+`GetDisposition` remains the per-message enforcement exchange. Unsupported integration stays
+inactive; configuration generation does not expand the A2A or native MCP coverage above.
+
+Owned credentials use the installation signer and the actual SHADi identity implementation.
+Physical hosts receive distinct mTLS keys/certificate URI bindings. Explicitly grouped replicas
+can retain their shared logical transport identity without independently claiming another CFN ID.
+The controller stages immutable artifacts, qualifies physical bindings and steering, then renews
+bounded activation. Changes and credential rotation follow the same fenced replacement path.
+
+A runnable verifier requires a controller activation reference. It checks that grant before CF
+and before releasing an allow, and includes its epoch/generation/revision/absolute validity in
+the private response. Trusted sender hosts require their own generated activation reference;
+they independently read the protected Docker control file or watch the exact Kubernetes binding
+using a host-only projected token, CA and Pod UID. Receipt checks before transport reject a
+mismatched generation, revoked/expired grant or expired held allow. Monotonic deadlines prevent
+wall-clock rollback or renewal from extending an already issued receipt. This is independent of
+CF failure posture and introduces no CFN discovery API or additional controller service.
+
+The [Docker guide](../../deployments/compose/enforcement-proxy-runtime/README.md) describes the
+canonical deployment workflow. The old standalone alias registry/credential generator is removed.
+NOA demo migration is deferred to a separate PR. Offline renderer, real-identity
+issuance, gate and cancellation tests do not establish the full live Docker/Minikube acceptance
+matrix; runtime qualification must use actual deployment identities and real CF/CE behavior.
+
+### Current verifier settings
 
 `ioc-shadi-verifier` consumes the existing CF, failure-posture, capture and audit
 journal settings. It requires `fail_closed`, `SHADI_VERIFIER_CONFIG`, and

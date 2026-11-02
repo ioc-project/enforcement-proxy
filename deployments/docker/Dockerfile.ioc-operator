@@ -9,8 +9,40 @@ RUN --mount=type=secret,id=github_token,required=true \
 COPY backend ./
 RUN CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /out/ioc-operator ./cmd/ioc-operator
 
-FROM gcr.io/distroless/static-debian12:nonroot
+# Build the real pinned trusted-host executable directly from this checkout.
+# Neither target depends on a separately built or published SHADi host image.
+FROM rust:1.98.1-bookworm AS identity-build
+ARG TARGETARCH
+RUN apt-get update && apt-get install -y --no-install-recommends cmake clang libclang-dev protobuf-compiler && rm -rf /var/lib/apt/lists/*
+WORKDIR /src
+COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
+COPY crates/ioc-shadi-host ./crates/ioc-shadi-host
+COPY crates/ioc-shadi-verifier ./crates/ioc-shadi-verifier
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
+    --mount=type=cache,id=ioc-operator-shadi-${TARGETARCH},target=/src/target \
+    cargo build --locked --release -p ioc-shadi-host \
+    && mkdir -p /out \
+    && cp target/release/ioc-shadi-host /out/ioc-shadi-host
+
+# Both operator targets carry the helper and its matching native runtime.
+FROM python:3.12-slim-bookworm AS operator-base
+RUN apt-get update && apt-get install -y --no-install-recommends openssl libgcc-s1 libstdc++6 && rm -rf /var/lib/apt/lists/*
+COPY --from=identity-build /out/ioc-shadi-host /usr/local/bin/ioc-shadi-host
 COPY --from=build /out/ioc-operator /ioc-operator
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 USER 65532:65532
-EXPOSE 8080 8081
 ENTRYPOINT ["/ioc-operator"]
+
+# Docker/Compose controller packaging. The CLI and bundled Compose plugin come
+# from one fixed release; never fetch a mutable binary at container startup.
+FROM docker:27.5.1-cli AS docker-tools
+
+FROM operator-base AS docker-runtime
+LABEL ioc.cisco.com/operator-platform="docker"
+COPY --from=docker-tools /usr/local/bin/docker /usr/local/bin/docker
+COPY --from=docker-tools /usr/local/libexec/docker/cli-plugins/docker-compose /usr/local/libexec/docker/cli-plugins/docker-compose
+
+# Kubernetes keeps the same helper without the Docker client/plugin.
+FROM operator-base AS runtime
+EXPOSE 8080 8081

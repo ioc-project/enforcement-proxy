@@ -6,6 +6,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
@@ -21,11 +22,14 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	cfpb "github.com/cisco-eti/ioc-scale-cfn-svc/pkg/api/enforcement/v1"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/envoy"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/runtimegate"
 	"google.golang.org/grpc"
 )
 
@@ -68,14 +72,97 @@ func TestPeerCommandOutputRetainsFailureDiagnostics(t *testing.T) {
 	}
 }
 
+// This isolated ABI test owns its explicit admission state. It exercises the
+// production gate, including revocation, instead of bypassing controller fencing.
+func peerActivationLease(t *testing.T, dir string) func(bool) {
+	t.Helper()
+	var mu sync.Mutex
+	state := runtimegate.State{Epoch: "peer-test-epoch", Generation: "peer-test-generation"}
+	publish := func(revoked *bool) {
+		mu.Lock()
+		defer mu.Unlock()
+		if revoked != nil {
+			state.Revoked = *revoked
+		}
+		state.Revision++
+		state.ExpiresAt = time.Now().UTC().Add(15 * time.Second)
+		body, err := json.Marshal(state)
+		if err == nil {
+			err = os.WriteFile(filepath.Join(dir, "activation.pending"), body, 0644)
+		}
+		if err == nil {
+			err = os.Rename(filepath.Join(dir, "activation.pending"), filepath.Join(dir, "activation.json"))
+		}
+		if err != nil {
+			t.Errorf("publish test admission: %v", err)
+		}
+	}
+	publish(nil)
+	stop, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		ticker := time.NewTicker(time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-ticker.C:
+				publish(nil)
+			}
+		}
+	}()
+	t.Cleanup(func() { close(stop); <-done })
+	return func(revoked bool) { publish(&revoked) }
+}
+
+func peerBootstrap(t *testing.T, spec []byte, port int) []byte {
+	t.Helper()
+	config, err := os.ReadFile("testdata/peer-binding-envoy.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	config = []byte(strings.ReplaceAll(string(config), "__UPSTREAM_PORT__", fmt.Sprint(port)))
+	return []byte(strings.ReplaceAll(string(config), "__SPEC_SHA256__", fmt.Sprintf("%x", sha256.Sum256(spec))))
+}
+
+func TestPeerBootstrapRequiresActivation(t *testing.T) {
+	spec := []byte(`{"mediation":{"inbound":{"routes":[]}}}`)
+	config := peerBootstrap(t, spec, 8080)
+	_, reference, ok := strings.Cut(string(config), "value: '")
+	if !ok {
+		t.Fatal("missing fixture plugin reference")
+	}
+	reference, _, _ = strings.Cut(reference, "'")
+	plugin, err := envoy.ParsePluginReference([]byte(reference))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plugin.SpecSHA256 != fmt.Sprintf("%x", sha256.Sum256(spec)) || plugin.ActivationFile != "/test/activation.json" {
+		t.Fatal("fixture must bind exact spec and mounted admission state")
+	}
+	dir := t.TempDir()
+	revoke := peerActivationLease(t, dir)
+	plugin.ActivationFile = filepath.Join(dir, "activation.json")
+	gate, err := activationGate(plugin)
+	if err != nil || gate.Check() != nil {
+		t.Fatalf("fixture admission unavailable: %v", err)
+	}
+	revoke(true)
+	if gate.Check() == nil {
+		t.Fatal("fixture cannot override production revocation")
+	}
+}
+
 // Opt-in real Envoy ABI/TLS/routing test. CF is an in-process fixture; this is
 // not production CF/CE or durable journal acceptance. Build the installer image
 // first and set ENVOY_PEER_BINDING_IMAGE to its tag. Docker Desktop is supported;
 // Linux Docker uses the explicit host-gateway mapping below.
 func TestEnvoyPeerBindingIntegration(t *testing.T) {
 	installer := os.Getenv("ENVOY_PEER_BINDING_IMAGE")
-	if installer == "" {
-		t.Skip("set ENVOY_PEER_BINDING_IMAGE to a built sidecar installer image")
+	pluginArtifact := os.Getenv("ENVOY_PEER_BINDING_PLUGIN")
+	if installer == "" && pluginArtifact == "" {
+		t.Skip("set ENVOY_PEER_BINDING_IMAGE or ENVOY_PEER_BINDING_PLUGIN to a current Linux plugin artifact")
 	}
 	dir := t.TempDir()
 	command := func(args ...string) string {
@@ -94,10 +181,20 @@ func TestEnvoyPeerBindingIntegration(t *testing.T) {
 	if _, err := rand.Read(token[:]); err != nil {
 		t.Fatal(err)
 	}
-	id := fmt.Sprintf("ioc-binding-installer-%x", token)
-	t.Cleanup(func() { exec.Command("docker", "rm", "-f", id).Run() })
-	command("create", "--name", id, installer)
-	command("cp", id+":/ioc_sidecar_core.so", filepath.Join(dir, "plugin.so"))
+	if pluginArtifact != "" {
+		plugin, err := os.ReadFile(pluginArtifact)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "plugin.so"), plugin, 0644); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		id := fmt.Sprintf("ioc-binding-installer-%x", token)
+		t.Cleanup(func() { exec.Command("docker", "rm", "-f", id).Run() })
+		command("create", "--name", id, installer)
+		command("cp", id+":/ioc_sidecar_core.so", filepath.Join(dir, "plugin.so"))
+	}
 	write := func(name string, value any) {
 		t.Helper()
 		body, err := json.Marshal(value)
@@ -175,11 +272,12 @@ func TestEnvoyPeerBindingIntegration(t *testing.T) {
 		routes = append(routes, map[string]any{"path": path, "mas_id": "mas", "source_agent_id": "source", "destination_agent_id": "destination", "protocol": "http", "item_kind": "tool_call", "operating_model": "black-box", "source_uri_san": "spiffe://test/source", "upstream_cluster": "upstream"})
 	}
 	write("spec.json", map[string]any{"mediation": map[string]any{"inbound": map[string]any{"routes": routes}}})
-	config, err := os.ReadFile("testdata/peer-binding-envoy.yaml")
+	spec, err := os.ReadFile(filepath.Join(dir, "spec.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	config = []byte(strings.ReplaceAll(string(config), "__UPSTREAM_PORT__", fmt.Sprint(port(upstreamListener))))
+	revoke := peerActivationLease(t, dir)
+	config := peerBootstrap(t, spec, port(upstreamListener))
 	if err := os.WriteFile(filepath.Join(dir, "envoy.yaml"), config, 0644); err != nil {
 		t.Fatal(err)
 	}
@@ -217,13 +315,18 @@ func TestEnvoyPeerBindingIntegration(t *testing.T) {
 		certs      []tls.Certificate
 		status     int
 		calls      int32
+		revoked    bool
 	}{
-		{"missing certificate", "/ok", nil, 403, 0},
-		{"wrong authenticated source", "/ok", []tls.Certificate{wrong}, 403, 0},
-		{"wrong routed destination", "/wrong", []tls.Certificate{good}, 403, 0},
-		{"bound source and destination", "/ok", []tls.Certificate{good}, 200, 1},
+		{"missing certificate", "/ok", nil, 403, 0, false},
+		{"wrong authenticated source", "/ok", []tls.Certificate{wrong}, 403, 0, false},
+		{"wrong routed destination", "/wrong", []tls.Certificate{good}, 403, 0, false},
+		{"bound source and destination", "/ok", []tls.Certificate{good}, 200, 1, false},
+		{"revoked despite CF fail open", "/ok", []tls.Certificate{good}, 403, 0, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			if tc.revoked {
+				revoke(true)
+			}
 			transport := &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, ServerName: "localhost", Certificates: tc.certs, MinVersion: tls.VersionTLS12}}
 			defer transport.CloseIdleConnections()
 			client := &http.Client{Transport: transport, Timeout: 5 * time.Second}

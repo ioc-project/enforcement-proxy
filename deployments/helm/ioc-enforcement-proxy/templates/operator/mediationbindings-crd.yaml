@@ -35,10 +35,39 @@ spec:
                 deploymentUID: {type: string}
                 profileName: {type: string}
                 configurationHash: {type: string}
+                identityRevision: {type: string}
+                masID: {type: string}
             status:
               type: object
               properties:
                 observedGeneration: {type: integer, format: int64}
+                phase:
+                  type: string
+                  enum: [Pending, Prepared, Active, Updating, Suspended, Retired]
+                desiredGeneration: {type: string}
+                appliedGeneration: {type: string}
+                observedAt: {type: string}
+                coverage:
+                  type: object
+                  properties:
+                    mediated: {type: integer, minimum: 0}
+                    unsupported:
+                      type: array
+                      items: {type: string}
+                runtimeGate:
+                  type: object
+                  required: [epoch, generation, revision, revoked, expires_at]
+                  properties:
+                    epoch: {type: string, minLength: 1}
+                    generation: {type: string, minLength: 1}
+                    revision: {type: integer, format: int64, minimum: 1}
+                    revoked: {type: boolean}
+                    expires_at: {type: string, format: date-time}
+                    pods:
+                      type: object
+                      additionalProperties:
+                        type: array
+                        items: {type: string}
                 conditions:
                   type: array
                   x-kubernetes-list-type: map

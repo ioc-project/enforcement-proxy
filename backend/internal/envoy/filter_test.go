@@ -10,6 +10,7 @@ import (
 
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/mediation"
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/runtimegate"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/testutil/auditpipeline"
 	cf "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/cfenforcement"
 	"google.golang.org/grpc/codes"
@@ -39,7 +40,7 @@ func TestHTTPForwardsIncomingTraceAndSpan(t *testing.T) {
 		t.Run(version, func(t *testing.T) {
 			client := captureCF{requests: make(chan cf.Request, 1)}
 			cb := callbacks{result: make(chan int, 1)}
-			f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: client, Store: &store{}}, MaxBodyBytes: 100}, cb)
+			f := newTestHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: client, Store: &store{}}, MaxBodyBytes: 100}, cb)
 			defer f.OnDestroy()
 			parent := version + "-0123456789abcdef0123456789abcdef-2222222222222222-01"
 			h := headers{":path": "/v1/chat", "content-type": "application/json", "traceparent": parent}
@@ -60,7 +61,7 @@ func TestHTTPForwardsIncomingTraceAndSpan(t *testing.T) {
 func TestMalformedHTTPReferenceCannotFailOpen(t *testing.T) {
 	client := captureCF{requests: make(chan cf.Request, 1)}
 	cb := callbacks{result: make(chan int, 1)}
-	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: client, Store: &store{}, FailurePosture: mediation.FailOpen}}, cb)
+	f := newTestHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: client, Store: &store{}, FailurePosture: mediation.FailOpen}}, cb)
 	defer f.OnDestroy()
 	h := headers{":path": "/v1/chat", "traceparent": "00-0123456789abcdef0123456789abcdef-0000000000000000-01"}
 	f.DecodeHeaders(h, true)
@@ -75,7 +76,7 @@ func TestRouteClassificationAndSubjectsIgnoreCallerHeaders(t *testing.T) {
 		routes := routeConfig()
 		routes.Routes[0].ItemKind = kind
 		cb := callbacks{result: make(chan int, 1)}
-		f := NewHTTPFilter(Config{Routes: routes, Mediation: mediation.Service{CF: client, Store: &store{}}, MaxBodyBytes: 100}, cb)
+		f := newTestHTTPFilter(Config{Routes: routes, Mediation: mediation.Service{CF: client, Store: &store{}}, MaxBodyBytes: 100}, cb)
 		defer f.OnDestroy()
 		h := headers{":path": "/v1/chat?source_agent_id=attacker", ":authority": "attacker", "source_agent_id": "attacker", "destination_agent_id": "attacker", "ioc.item.kind": "spoofed", "ioc.transport": "slim"}
 		if f.DecodeHeaders(h, true) != Running {
@@ -132,7 +133,7 @@ func TestDecisionDeadlineCannotReachCFOrUpstreamWhenInvalid(t *testing.T) {
 		for _, deadline := range []string{"", "bad", "0", "-1", "1.5", strconv.FormatInt(time.Now().Add(-time.Second).UnixMilli(), 10)} {
 			client := captureCF{requests: make(chan cf.Request, 1)}
 			cb := callbacks{result: make(chan int, 1)}
-			f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: client, Store: &store{}, FailurePosture: posture}}, cb)
+			f := newTestHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: client, Store: &store{}, FailurePosture: posture}}, cb)
 			f.DecodeHeaders(headers{":path": "/v1/chat", "x-ioc-decision-deadline-ms": deadline}, true)
 			if code := <-cb.result; code != 403 || len(client.requests) != 0 {
 				t.Fatalf("deadline=%q posture=%s code=%d CF=%d", deadline, posture, code, len(client.requests))
@@ -151,7 +152,7 @@ func TestDecisionDeadlineIncludesBodyWaitAndDiscardsLateAllow(t *testing.T) {
 			<-ctx.Done()
 			return req.ActionAllow, nil
 		})
-		f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: client, Store: &store{}, FailurePosture: mediation.FailOpen}}, cb)
+		f := newTestHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: client, Store: &store{}, FailurePosture: mediation.FailOpen}}, cb)
 		h := headers{":path": "/v1/chat", "x-ioc-decision-deadline-ms": strconv.FormatInt(time.Now().Add(30*time.Millisecond).UnixMilli(), 10)}
 		f.DecodeHeaders(h, stage == "cf")
 		if stage == "body" {
@@ -177,7 +178,7 @@ func TestDecisionDeadlineClampsServerLimitAndIsRemovedBeforeForward(t *testing.T
 		}
 		return req.ActionAllow, nil
 	})
-	f := NewHTTPFilter(Config{Routes: routeConfig(), DecisionTimeout: 50 * time.Millisecond, Mediation: mediation.Service{CF: client, Store: &store{}}}, cb)
+	f := newTestHTTPFilter(Config{Routes: routeConfig(), DecisionTimeout: 50 * time.Millisecond, Mediation: mediation.Service{CF: client, Store: &store{}}}, cb)
 	h := headers{":path": "/v1/chat", "x-ioc-decision-deadline-ms": strconv.FormatInt(time.Now().Add(time.Hour).UnixMilli(), 10)}
 	f.DecodeHeaders(h, true)
 	if <-cb.result != 0 || h.Get("x-ioc-decision-deadline-ms") != "" {
@@ -241,7 +242,7 @@ func TestChangedDestinationCannotReuseAllowDisposition(t *testing.T) {
 	client := captureCF{requests: make(chan cf.Request, 1)}
 	audit := &store{}
 	cb := &changingPeerCallbacks{callbacks: callbacks{result: make(chan int, 1)}}
-	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: client, Store: audit}}, cb)
+	f := newTestHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: client, Store: audit}}, cb)
 	f.DecodeHeaders(headers{":path": "/v1/chat"}, true)
 	if code := <-cb.result; code != 403 {
 		t.Fatalf("reply=%d", code)
@@ -264,7 +265,7 @@ func TestPeerBindingRejectsBeforeCFDespiteFailOpenAndSpoofedHeaders(t *testing.T
 		client := captureCF{requests: make(chan cf.Request, 1)}
 		audit := &store{}
 		cb := boundCallbacks{callbacks{result: make(chan int, 1)}, peer}
-		f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: client, Store: audit, FailurePosture: mediation.FailOpen}}, cb)
+		f := newTestHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: client, Store: audit, FailurePosture: mediation.FailOpen}}, cb)
 		f.DecodeHeaders(headers{":path": "/v1/chat", "x-forwarded-client-cert": "URI=spiffe://test/source", "source_agent_id": "source", "upstream_cluster": "upstream"}, true)
 		if code := <-cb.result; code != 403 {
 			t.Fatalf("reply=%d", code)
@@ -284,7 +285,7 @@ func TestLocalMetadataErrorsReturnExplicitDenialDespiteFailOpen(t *testing.T) {
 	for _, cause := range []error{cf.ErrInvalidExtra, cf.ErrUnregisteredExtraKey} {
 		cb := callbacks{result: make(chan int, 1)}
 		audit := &store{}
-		f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{err: cause}, Store: audit, FailurePosture: mediation.FailOpen}}, cb)
+		f := newTestHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{err: cause}, Store: audit, FailurePosture: mediation.FailOpen}}, cb)
 		f.DecodeHeaders(headers{":path": "/v1/chat"}, true)
 		if code := <-cb.result; code != 403 {
 			t.Fatalf("reply=%d", code)
@@ -298,7 +299,7 @@ func TestLocalMetadataErrorsReturnExplicitDenialDespiteFailOpen(t *testing.T) {
 
 func TestUnconfiguredRouteBypassesMediation(t *testing.T) {
 	cb := callbacks{result: make(chan int, 1)}
-	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{action: req.ActionAllow}, Store: &store{}, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 100}, cb)
+	f := newTestHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{action: req.ActionAllow}, Store: &store{}, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 100}, cb)
 	if got := f.DecodeHeaders(headers{":path": "/health"}, true); got != Continue {
 		t.Fatalf("status=%v", got)
 	}
@@ -312,7 +313,7 @@ func TestUnconfiguredRouteBypassesMediation(t *testing.T) {
 func TestConfiguredBlockRecordsOnlyAfterLocalReply(t *testing.T) {
 	events := make(chan string, 2)
 	cb := orderedCallbacks{result: make(chan int, 1), events: events}
-	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{action: req.ActionBlock}, Store: orderedStore{events: events}, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 100}, cb)
+	f := newTestHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{action: req.ActionBlock}, Store: orderedStore{events: events}, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 100}, cb)
 	if got := f.DecodeHeaders(headers{":path": "/v1/chat"}, true); got != Running {
 		t.Fatalf("status=%v", got)
 	}
@@ -337,7 +338,7 @@ func TestStreamCompletionCancelsMediationWithoutCallingEnvoyAndRecordsFinalOutco
 	started := make(chan struct{}, 1)
 	cb := callbacks{result: make(chan int, 1)}
 	audit := &store{}
-	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: blockingCFClient{started: started}, Store: audit, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 100}, cb)
+	f := newTestHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: blockingCFClient{started: started}, Store: audit, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 100}, cb)
 	if got := f.DecodeHeaders(headers{":path": "/v1/chat"}, true); got != Running {
 		t.Fatalf("status=%v", got)
 	}
@@ -362,7 +363,7 @@ func TestStreamCompletionCancelsMediationWithoutCallingEnvoyAndRecordsFinalOutco
 func TestConfiguredCFErrorFailsClosedWithAudited403(t *testing.T) {
 	cb := callbacks{result: make(chan int, 1)}
 	audit := &store{}
-	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{err: errors.New("unavailable")}, Store: audit, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 100}, cb)
+	f := newTestHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{err: errors.New("unavailable")}, Store: audit, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 100}, cb)
 	if got := f.DecodeHeaders(headers{":path": "/v1/chat"}, true); got != Running {
 		t.Fatalf("status=%v", got)
 	}
@@ -380,7 +381,7 @@ func TestConfiguredCFErrorFailsClosedWithAudited403(t *testing.T) {
 func TestConfiguredCFErrorFailsOpenWhenExplicitlyConfigured(t *testing.T) {
 	cb := callbacks{result: make(chan int, 1)}
 	audit := &store{}
-	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{err: status.Error(codes.Unavailable, "unavailable")}, Store: audit, Capture: mediation.CapturePolicy{MaxBytes: 100}, FailurePosture: mediation.FailOpen}, MaxBodyBytes: 100}, cb)
+	f := newTestHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{err: status.Error(codes.Unavailable, "unavailable")}, Store: audit, Capture: mediation.CapturePolicy{MaxBytes: 100}, FailurePosture: mediation.FailOpen}, MaxBodyBytes: 100}, cb)
 	if got := f.DecodeHeaders(headers{":path": "/v1/chat"}, true); got != Running {
 		t.Fatalf("status=%v", got)
 	}
@@ -398,7 +399,7 @@ func TestConfiguredCFErrorFailsOpenWhenExplicitlyConfigured(t *testing.T) {
 
 func TestConfiguredDeferredActionReplies502(t *testing.T) {
 	cb := callbacks{result: make(chan int, 1)}
-	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{action: req.ActionInject}, Store: &store{}, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 100}, cb)
+	f := newTestHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{action: req.ActionInject}, Store: &store{}, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 100}, cb)
 	if got := f.DecodeHeaders(headers{":path": "/v1/chat"}, true); got != Running {
 		t.Fatalf("status=%v", got)
 	}
@@ -410,7 +411,7 @@ func TestConfiguredDeferredActionReplies502(t *testing.T) {
 func TestConfiguredBodyAboveLimitIsTruncatedButStillMediatedAndAudited(t *testing.T) {
 	cb := callbacks{result: make(chan int, 1)}
 	audit := &store{}
-	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{action: req.ActionBlock}, Store: audit, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 3}, cb)
+	f := newTestHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{action: req.ActionBlock}, Store: audit, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 3}, cb)
 	if got := f.DecodeHeaders(headers{":path": "/v1/chat"}, false); got != StopAndBufferWatermark {
 		t.Fatalf("status=%v", got)
 	}
@@ -433,7 +434,7 @@ func TestConfiguredBodyAboveLimitIsTruncatedButStillMediatedAndAudited(t *testin
 
 func TestConfiguredRequestWithTrailersIsMediated(t *testing.T) {
 	cb := callbacks{result: make(chan int, 1)}
-	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{action: req.ActionAllow}, Store: &store{}, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 100}, cb)
+	f := newTestHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{action: req.ActionAllow}, Store: &store{}, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 100}, cb)
 	if got := f.DecodeHeaders(headers{":path": "/v1/chat"}, false); got != StopAndBufferWatermark {
 		t.Fatalf("headers status=%v", got)
 	}
@@ -451,7 +452,7 @@ func TestConfiguredRequestWithTrailersIsMediated(t *testing.T) {
 func TestResponseBodyMarksAllowedAuditCompleted(t *testing.T) {
 	cb := callbacks{result: make(chan int, 1)}
 	audit := &store{}
-	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{action: req.ActionAllow}, Store: audit, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 100}, cb)
+	f := newTestHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{action: req.ActionAllow}, Store: audit, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 100}, cb)
 	if got := f.DecodeHeaders(headers{":path": "/v1/chat"}, true); got != Running {
 		t.Fatalf("status=%v", got)
 	}
@@ -475,7 +476,7 @@ func TestResponseBodyMarksAllowedAuditCompleted(t *testing.T) {
 func TestResponseTrailersMarkAllowedAuditCompleted(t *testing.T) {
 	cb := callbacks{result: make(chan int, 1)}
 	audit := &store{}
-	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{action: req.ActionAllow}, Store: audit, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 100}, cb)
+	f := newTestHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{action: req.ActionAllow}, Store: audit, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 100}, cb)
 	if f.DecodeHeaders(headers{":path": "/v1/chat"}, true) != Running || <-cb.result != 0 {
 		t.Fatal("allow mediation did not continue")
 	}
@@ -492,7 +493,7 @@ func TestResponseTrailersMarkAllowedAuditCompleted(t *testing.T) {
 func TestLocalResponseAfterAllowKeepsAuditAttempted(t *testing.T) {
 	cb := callbacks{result: make(chan int, 1)}
 	audit := &store{}
-	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{action: req.ActionAllow}, Store: audit, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 100}, cb)
+	f := newTestHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{action: req.ActionAllow}, Store: audit, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 100}, cb)
 	if f.DecodeHeaders(headers{":path": "/v1/chat"}, true) != Running || <-cb.result != 0 {
 		t.Fatal("allow mediation did not continue")
 	}
@@ -510,7 +511,7 @@ func TestLocalResponseAfterAllowKeepsAuditAttempted(t *testing.T) {
 func TestAbortedUpstreamRecordsAllowedAttempt(t *testing.T) {
 	cb := callbacks{result: make(chan int, 1)}
 	audit := &store{}
-	f := NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{action: req.ActionAllow}, Store: audit, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 100}, cb)
+	f := newTestHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: cfClient{action: req.ActionAllow}, Store: audit, Capture: mediation.CapturePolicy{MaxBytes: 100}}, MaxBodyBytes: 100}, cb)
 	if f.DecodeHeaders(headers{":path": "/v1/chat"}, true) != Running || <-cb.result != 0 {
 		t.Fatal("allow mediation did not continue")
 	}
@@ -570,7 +571,7 @@ func TestEnvoyFinalEvidenceThroughController(t *testing.T) {
 				}
 				return action, nil
 			})
-			f = NewHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: client, Store: pipeline.Journal, FailurePosture: posture}}, callbacksImpl)
+			f = newTestHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: client, Store: pipeline.Journal, FailurePosture: posture}}, callbacksImpl)
 			f.DecodeHeaders(headers{":path": "/v1/chat"}, true)
 			if mode != "destroy_allow" && mode != "destroy_fail_open" {
 				select {
@@ -618,7 +619,7 @@ func TestRepeatedLocalPathUsesNativeDestinationBeforeCF(t *testing.T) {
 		t.Run(destination, func(t *testing.T) {
 			client := captureCF{requests: make(chan cf.Request, 1)}
 			cb := boundCallbacks{callbacks{result: make(chan int, 1)}, PeerInfo{LocalWorkload: identity, UpstreamCluster: "outbound|8000||" + destination + ".team.svc.cluster.local"}}
-			f := NewHTTPFilter(Config{Routes: routes, Mediation: mediation.Service{CF: client, Store: &store{}}}, cb)
+			f := newTestHTTPFilter(Config{Routes: routes, Mediation: mediation.Service{CF: client, Store: &store{}}}, cb)
 			f.DecodeHeaders(headers{":path": "/message:send", "upstream_cluster": "outbound|8000||one.team.svc.cluster.local"}, true)
 			code := <-cb.result
 			if destination == "attacker" {
@@ -637,4 +638,28 @@ func TestRepeatedLocalPathUsesNativeDestinationBeforeCF(t *testing.T) {
 			f.OnDestroy()
 		})
 	}
+}
+
+// Transport tests isolate mediation from controller admission; activation tests
+// exercise the real gate and call the production constructor directly.
+type testActiveGate struct{}
+
+func (testActiveGate) Check() error { return nil }
+func newTestHTTPFilter(cfg Config, callbacks Callbacks) *HTTPFilter {
+	if cfg.ActivationGate == nil {
+		cfg.ActivationGate = testActiveGate{}
+	}
+	return NewHTTPFilter(cfg, callbacks)
+}
+
+func (testActiveGate) Checkpoint() (uint64, error) { return 1, nil }
+func (testActiveGate) CheckCheckpoint(token uint64) error {
+	if token != 1 {
+		return errors.New("invalid test admission")
+	}
+	return nil
+}
+
+func (testActiveGate) Grant() (runtimegate.State, error) {
+	return runtimegate.State{Epoch: "test", Generation: "test", Revision: 1, ExpiresAt: time.Now().Add(20 * time.Second)}, nil
 }

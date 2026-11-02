@@ -188,7 +188,7 @@ def main():
                        "cf": {case[0]: 1 for case in cases}}
     if counts != expected_counts:
         raise AssertionError(f"final independent counts={counts}, want {expected_counts}")
-    report = {"scope": "real Envoy Go+Wasm/controller/Postgres; published CF contract TEST FIXTURE, not production CF",
+    report = {"scope": "real Envoy Go+Wasm/journal/Postgres; published CF contract TEST FIXTURE, not production CF",
               "cases": evidence, "counts": counts, "final_records": len(final),
               "journal_metrics": journal_metrics(admin_url),
               "latency_note": "One observed HTTP round trip per case; no production SLO or percentile claim."}

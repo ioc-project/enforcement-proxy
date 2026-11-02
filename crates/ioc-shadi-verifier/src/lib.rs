@@ -1,7 +1,9 @@
 #![doc = include_str!("../README.md")]
 #![forbid(unsafe_code)]
 
+mod activation;
 mod config;
+pub use activation::{ActivationConfig, ActivationGate, ActivationProof, KubernetesActivation};
 pub mod observation;
 
 pub use agent_secrets::{
@@ -86,12 +88,33 @@ pub struct AuthorizationReceipt {
     pub allowed: bool,
     pub returned_disposition: String,
     pub degradation_reason: String,
+    pub activation: Option<ActivationProof>,
+    gate: Arc<ActivationGate>,
+    activation_deadline: Option<Instant>,
+    generation_rejected: Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl AuthorizationReceipt {
     pub fn check(&self) -> Result<(), AuthorizationError> {
         if self.allowed {
-            Ok(())
+            let result = (|| {
+                if self
+                    .activation_deadline
+                    .is_none_or(|deadline| Instant::now() >= deadline)
+                {
+                    return Err(AuthorizationError::InactiveGeneration);
+                }
+                self.gate.check_receipt(
+                    self.activation
+                        .as_ref()
+                        .ok_or(AuthorizationError::InactiveGeneration)?,
+                )
+            })();
+            if result.is_err() {
+                self.generation_rejected
+                    .store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+            result
         } else if self.returned_disposition == "block" && self.degradation_reason.is_empty() {
             Err(AuthorizationError::Denied)
         } else {
@@ -117,11 +140,15 @@ struct Verdict {
     returned_disposition: String,
     #[serde(default)]
     degradation_reason: String,
+    #[serde(default)]
+    activation: Option<ActivationProof>,
 }
 
 /// Denial and failures have the same fail-closed effect, but remain distinguishable to the host.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum AuthorizationError {
+    #[error("inactive_generation")]
+    InactiveGeneration,
     #[error("denied")]
     Denied,
     #[error("invalid_metadata")]
@@ -160,12 +187,17 @@ pub struct RemoteVerifier {
     queue: SyncSender<Job>,
     budget: Duration,
     local_agent: String,
+    gate: Arc<ActivationGate>,
 }
 
 impl RemoteVerifier {
     /// Validate configuration and construct the mTLS client on its own worker thread.
-    pub fn new(config: VerifierConfig) -> Result<Self, InitError> {
+    pub fn new(mut config: VerifierConfig) -> Result<Self, InitError> {
         let endpoint = config.validate()?;
+        let gate = ActivationGate::new(config.activation.take().ok_or(
+            InitError::InvalidConfig("controller activation is required"),
+        )?)
+        .map_err(|_| InitError::InvalidConfig("invalid controller activation"))?;
         let budget = config.timeout;
         let local_agent = config.local_agent.clone();
         let (queue, jobs) = mpsc::sync_channel::<Job>(config.queue_capacity);
@@ -209,6 +241,7 @@ impl RemoteVerifier {
             queue,
             budget,
             local_agent,
+            gate,
         })
     }
 
@@ -369,10 +402,20 @@ impl RemoteVerifier {
                     && metadata.tool_name.as_ref().is_some_and(|s| !s.is_empty()) => {}
             _ => return Err(AuthorizationError::InvalidMetadata),
         }
+        self.gate.check()?;
         let verdict = self.authorize(metadata.clone())?;
+        let activation_deadline = verdict
+            .activation
+            .as_ref()
+            .and_then(|proof| proof.remaining().ok())
+            .and_then(|remaining| Instant::now().checked_add(remaining));
         Ok(AuthorizationReceipt {
             metadata,
             authorization_record_id: verdict.authorization_record_id,
+            activation: verdict.activation,
+            activation_deadline,
+            gate: self.gate.clone(),
+            generation_rejected: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             allowed: verdict.decision == Decision::Allow,
             returned_disposition: if verdict.returned_disposition.is_empty()
                 && verdict.decision == Decision::Allow
@@ -548,13 +591,21 @@ impl DispatchVerifier {
 
 impl AgentVerifier for DispatchVerifier {
     fn verify(&self, session: &SessionContext) -> SecretResult<()> {
-        if session.agent_id == self.remote.local_agent
-            && self.state.lock().is_ok_and(|s| s.authorized)
-        {
-            Ok(())
-        } else {
-            Err(SecretError::NotAuthorized)
+        let mut state = self.state.lock().map_err(|_| SecretError::NotAuthorized)?;
+        if session.agent_id != self.remote.local_agent || !state.authorized {
+            return Err(SecretError::NotAuthorized);
         }
+        let result = state
+            .receipt
+            .as_ref()
+            .ok_or(AuthorizationError::InactiveGeneration)
+            .and_then(|receipt| receipt.check());
+        if let Err(error) = result {
+            state.authorized = false;
+            state.error = Some(error);
+            return Err(SecretError::NotAuthorized);
+        }
+        Ok(())
     }
 
     fn verify_request(
@@ -614,6 +665,7 @@ mod tests {
             authorization_record_id: id,
             returned_disposition: "allow".into(),
             degradation_reason: String::new(),
+            activation: Some(ActivationGate::fixture().check().unwrap()),
         }
     }
 
@@ -662,6 +714,7 @@ mod tests {
                 queue,
                 budget: Duration::from_secs(1),
                 local_agent: "sender".into(),
+                gate: ActivationGate::fixture(),
             },
             jobs,
         )
@@ -710,6 +763,7 @@ mod tests {
                     authorization_record_id: record,
                     returned_disposition: "block".into(),
                     degradation_reason: String::new(),
+                    activation: None,
                 }))
                 .unwrap();
         });
@@ -800,6 +854,7 @@ mod tests {
             queue,
             budget: Duration::from_secs(1),
             local_agent: "sender".into(),
+            gate: ActivationGate::fixture(),
         };
         assert_eq!(
             remote.authorize(metadata()),
@@ -813,6 +868,7 @@ mod tests {
             queue,
             budget: Duration::from_millis(20),
             local_agent: "sender".into(),
+            gate: ActivationGate::fixture(),
         };
         assert_eq!(
             remote.authorize(metadata()),
@@ -928,12 +984,15 @@ mod tests {
     #[test]
     fn invalid_pem_fails_at_startup() {
         assert!(matches!(
-            RemoteVerifier::new(VerifierConfig::new(
-                "https://policy.test/evaluate",
-                "sender",
-                vec![1],
-                vec![1]
-            )),
+            RemoteVerifier::new(
+                VerifierConfig::new("https://policy.test/evaluate", "sender", vec![1], vec![1])
+                    .with_activation(ActivationConfig {
+                        path: "/tmp/invalid-pem-fixture.json".into(),
+                        epoch: "test".into(),
+                        generation: "test".into(),
+                        kubernetes: None
+                    })
+            ),
             Err(InitError::Client(_))
         ));
     }
@@ -987,5 +1046,54 @@ mod tests {
                 .send(Ok(allowed_verdict(uuid::Uuid::new_v4().to_string())))
                 .is_err());
         }
+    }
+    #[test]
+    fn held_allow_is_cancelled_before_effect_on_file_and_kubernetes_gates() {
+        for kubernetes in [false, true] {
+            let (mut remote, jobs) = verifier();
+            remote.gate = ActivationGate::fixture_platform(kubernetes);
+            let worker = std::thread::spawn(move || {
+                let job = jobs.recv().unwrap();
+                job.reply
+                    .send(Ok(allowed_verdict(uuid::Uuid::new_v4().to_string())))
+                    .unwrap();
+            });
+            let receipt = remote
+                .evaluate_request(
+                    &SessionContext::new("sender", "session"),
+                    &request(),
+                    &activity(),
+                    &send(),
+                )
+                .unwrap();
+            worker.join().unwrap();
+            assert!(receipt.check().is_ok());
+            let gate = remote.gate.clone();
+            let (done, revoked) = mpsc::sync_channel(1);
+            let cancel = std::thread::spawn(move || {
+                gate.revoke_fixture();
+                done.send(()).unwrap();
+            });
+            revoked.recv().unwrap();
+            assert_eq!(receipt.check(), Err(AuthorizationError::InactiveGeneration));
+            assert!(receipt
+                .generation_rejected
+                .load(std::sync::atomic::Ordering::SeqCst));
+            cancel.join().unwrap();
+        }
+    }
+    #[test]
+    fn missing_generation_gate_is_never_a_runtime_compatibility_mode() {
+        assert!(matches!(
+            RemoteVerifier::new(VerifierConfig::new(
+                "https://policy.test/evaluate",
+                "sender",
+                vec![1],
+                vec![1]
+            )),
+            Err(InitError::InvalidConfig(
+                "controller activation is required"
+            ))
+        ));
     }
 }

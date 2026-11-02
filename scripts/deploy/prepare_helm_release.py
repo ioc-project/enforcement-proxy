@@ -33,23 +33,15 @@ def parse_args() -> argparse.Namespace:
 
 
 def replace_image(values: str, name: str, repository: str, tag: str) -> str:
-    if name == "operator":
-        pattern = re.compile(r"(^operator:\n(?:[^\n]*\n)*?  image:\n)    repository: [^\n]+\n    tag: [^\n]+\n", re.MULTILINE)
-        values, replaced = pattern.subn(lambda match: match.group(1) +
-            f"    repository: {repository}\n    tag: {tag}\n", values)
-        if replaced != 1:
-            raise ValueError("expected exactly one operator image entry")
-        return values
-    pattern = re.compile(
-        rf"^  {re.escape(name)}: \{{repository: [^,]+, tag: [^,]+, pullPolicy: ([^}}]+)\}}$",
-        re.MULTILINE,
-    )
-    values, replaced = pattern.subn(
-        f"  {name}: {{repository: {repository}, tag: {tag}, pullPolicy: \\1}}", values
-    )
-    if replaced != 1:
+    # Work against the canonical nested image mapping. The release package
+    # must not depend on whether YAML entries happen to use inline formatting.
+    import yaml
+    document = yaml.safe_load(values)
+    image = document.get("operator", {}).get("image") if name == "operator" else document.get("images", {}).get(name)
+    if not isinstance(image, dict) or "repository" not in image or "tag" not in image:
         raise ValueError(f"expected exactly one {name} image entry")
-    return values
+    image["repository"], image["tag"] = repository, tag
+    return yaml.safe_dump(document, sort_keys=False)
 
 
 def replace_field(chart: str, field: str, value: str) -> str:

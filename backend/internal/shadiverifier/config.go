@@ -4,12 +4,14 @@ package shadiverifier
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/runtimegate"
 	"io"
 	"net/url"
 	"strings"
 )
 
 type Host struct {
+	Kind           string `json:"kind,omitempty"`
 	CertificateURI string `json:"certificate_uri"`
 	MASID          string `json:"mas_id"`
 	AgentID        string `json:"agent_id"`
@@ -26,8 +28,9 @@ type Route struct {
 }
 
 type Config struct {
-	Hosts  []Host  `json:"hosts"`
-	Routes []Route `json:"routes"`
+	Activation *runtimegate.Reference `json:"activation,omitempty"`
+	Hosts      []Host                 `json:"hosts"`
+	Routes     []Route                `json:"routes"`
 }
 
 func ReadConfig(r io.Reader) (Config, error) {
@@ -44,18 +47,34 @@ func ReadConfig(r io.Reader) (Config, error) {
 }
 
 func (c Config) Validate() error {
+	for _, h := range c.Hosts {
+		if !strings.HasPrefix(h.DID, "did:key:") || !validID(h.DID) {
+			return fmt.Errorf("issued host requires its cryptographic DID")
+		}
+	}
+	return c.ValidateTopology()
+}
+
+// ValidateTopology checks declared identities and discovered connections before
+// cryptographic issuance. Missing DIDs represent unissued material, never a
+// transport identity; Validate is mandatory for every runnable verifier config.
+func (c Config) ValidateTopology() error {
 	if len(c.Hosts) == 0 || len(c.Routes) == 0 {
 		return fmt.Errorf("hosts and routes are required")
 	}
 	locals := map[string]Host{}
-	identities, dids, names := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	identities := map[string]bool{}
+	dids, names := map[string]string{}, map[string]string{}
 	for _, h := range c.Hosts {
 		u, err := url.Parse(h.CertificateURI)
 		if err != nil || u.Scheme != "spiffe" || u.Host == "" || u.Path == "" || u.RawQuery != "" || u.Fragment != "" || u.User != nil {
 			return fmt.Errorf("host requires a SPIFFE certificate URI")
 		}
-		if !validID(h.MASID) || !validID(h.AgentID) || !validID(h.LocalAgent) || !strings.HasPrefix(h.DID, "did:key:") || !validID(h.DID) {
+		if !validID(h.MASID) || !validID(h.AgentID) || !validID(h.LocalAgent) || h.DID != "" && (!strings.HasPrefix(h.DID, "did:key:") || !validID(h.DID)) {
 			return fmt.Errorf("host requires MAS, agent, local identity and DID")
+		}
+		if h.Kind != "" && h.Kind != "agent" && h.Kind != "mcp_server" {
+			return fmt.Errorf("invalid declared host resource kind")
 		}
 		parts := strings.Split(h.SLIMName, "/")
 		if len(parts) != 3 {
@@ -66,11 +85,30 @@ func (c Config) Validate() error {
 				return fmt.Errorf("invalid slim_name")
 			}
 		}
-		if _, exists := locals[h.LocalAgent]; exists || identities[h.CertificateURI] || dids[h.DID] || names[h.SLIMName] {
-			return fmt.Errorf("duplicate host identity")
+		if identities[h.CertificateURI] {
+			return fmt.Errorf("duplicate physical host identity")
+		}
+		if previous, exists := locals[h.LocalAgent]; exists {
+			// Replicas may share one declared logical transport identity only
+			// when every logical field agrees. Each admitted physical instance
+			// still presents a unique, generation-scoped certificate URI.
+			previous.CertificateURI = h.CertificateURI
+			if previous != h {
+				return fmt.Errorf("conflicting replicated host identity")
+			}
+		}
+		if alias, exists := dids[h.DID]; h.DID != "" && exists && alias != h.LocalAgent {
+			return fmt.Errorf("DID belongs to a different logical host")
+		}
+		if alias, exists := names[h.SLIMName]; exists && alias != h.LocalAgent {
+			return fmt.Errorf("SLIM name belongs to a different logical host")
 		}
 		locals[h.LocalAgent] = h
-		identities[h.CertificateURI], dids[h.DID], names[h.SLIMName] = true, true, true
+		identities[h.CertificateURI] = true
+		if h.DID != "" {
+			dids[h.DID] = h.LocalAgent
+		}
+		names[h.SLIMName] = h.LocalAgent
 	}
 	seen := map[[3]string]bool{}
 	for _, r := range c.Routes {
@@ -82,6 +120,9 @@ func (c Config) Validate() error {
 		}
 		if r.protocol() != "a2a" && r.protocol() != "mcp" || (r.protocol() == "mcp") != (len(r.Tools) > 0) {
 			return fmt.Errorf("MCP routes require an explicit tool allow-list; A2A routes cannot declare tools")
+		}
+		if s.Kind == "mcp_server" || r.protocol() == "mcp" && d.Kind != "" && d.Kind != "mcp_server" || r.protocol() == "a2a" && d.Kind == "mcp_server" {
+			return fmt.Errorf("route protocol is incompatible with declared resource kinds")
 		}
 		tools := map[string]bool{}
 		for _, tool := range r.Tools {

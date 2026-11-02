@@ -1,9 +1,10 @@
-# Optional local operator overlay. Use as KUBERNETES_VALUES with images=local.
+# Local controller installation defaults. Merge with owner-supplied canonical identities.
 # Build/load ioc-operator:dev first, or let make minikube-run build it.
-# Requires existing Istio, CASA CRD, telemetry provider and a qualified bundle
-# ConfigMap in the Helm release namespace. It does not create these prerequisites.
+# Envoy requires the existing Istio telemetry provider and qualified release bundle.
+# Select installation scope, runtime endpoints and identities explicitly.
 operator:
   enabled: true
+  installationID: local-minikube
   image: {repository: ioc-operator, tag: dev, pullPolicy: Never}
   # Match KUBERNETES_NAMESPACE (and create any other selected namespaces first).
   workloadNamespaces: [ioc-enforcement]
@@ -19,10 +20,9 @@ operator:
     CF_ENFORCEMENT_ALLOW_PLAINTEXT: "true"
     AUDIT_JOURNAL_ADDRESS: ioc-scale-enforcement-proxy-mediation-core.ioc-enforcement.svc.cluster.local:8081
     AUDIT_JOURNAL_TLS_SERVER_NAME: journal.internal
-    AUDIT_JOURNAL_WRITER_IDENTITIES: spiffe://ioc.example/enforcement-proxy
     # Native application-owned context. Boundary publication additionally needs
     # the Collector settings documented in the operator guide.
     BOUNDARY_ACTIVITY_ENABLED: "false"
-  # Add deployment profiles and journal Secret references before annotating a MAS.
+  # Supply operator.identities and the installation journal credential references.
   # The default journal client Secret is ioc-scale-enforcement-proxy-journal-client.
-  profiles: {}
+  identities: {}

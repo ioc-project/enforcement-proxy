@@ -11,6 +11,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"os"
 	"sync"
 	"time"
 
@@ -25,10 +26,15 @@ type fixture struct {
 	mu       sync.Mutex
 	upstream map[string]int
 	cf       map[string]int
+	verdicts map[string]controlledVerdict
+	requests []referenceObservation
 }
 
 func (f *fixture) GetDisposition(_ context.Context, in *cfpb.GetDispositionRequest) (*cfpb.GetDispositionResponse, error) {
 	p := in.GetPayload()
+	if reply, handled, err := f.controlledDisposition(in); handled {
+		return reply, err
+	}
 	if p.GetMasId() != "fixture-mas" || p.GetSourceAgentId() != "fixture-source" || p.GetTraceId() == "" {
 		return nil, status.Error(codes.InvalidArgument, "unexpected fixture references")
 	}
@@ -50,16 +56,10 @@ func (f *fixture) GetDisposition(_ context.Context, in *cfpb.GetDispositionReque
 	}
 }
 
-func main() {
-	f := &fixture{upstream: map[string]int{}, cf: map[string]int{}}
-	listener, err := net.Listen("tcp", ":50051")
-	if err != nil {
-		log.Fatal(err)
-	}
-	server := grpc.NewServer()
-	cfpb.RegisterEnforcementServer(server, f)
-	go func() { log.Fatal(server.Serve(listener)) }()
+func (f *fixture) handler() http.Handler {
 	mux := http.NewServeMux()
+	f.registerMCP(mux)
+	f.registerControls(mux)
 	mux.HandleFunc("/counts", func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
@@ -95,6 +95,45 @@ func main() {
 		}
 		_, _ = fmt.Fprintln(w, r.Header.Get("traceparent"))
 	})
+
+	return mux
+}
+
+func main() {
+	if len(os.Args) == 3 && os.Args[1] == "--mcp-call" {
+		response, err := runMCPCall([]byte(os.Args[2]))
+		if err != nil {
+			log.Fatal(err)
+		}
+		if err = json.NewEncoder(os.Stdout).Encode(response); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+	if len(os.Args) == 2 && os.Args[1] == "--healthcheck" {
+		client := &http.Client{Timeout: 2 * time.Second}
+		response, err := client.Get("http://127.0.0.1:8080/counts")
+		if err != nil {
+			os.Exit(1)
+		}
+		response.Body.Close()
+		if response.StatusCode != http.StatusOK {
+			os.Exit(1)
+		}
+		return
+	}
+	f := newFixture()
+	listener, err := net.Listen("tcp", ":50051")
+	if err != nil {
+		log.Fatal(err)
+	}
+	server := grpc.NewServer()
+	cfpb.RegisterEnforcementServer(server, f)
+	go func() { log.Fatal(server.Serve(listener)) }()
 	log.Print("TEST FIXTURE ONLY: published CF allow/block/Unavailable contract and counted upstream")
-	log.Fatal((&http.Server{Addr: ":8080", Handler: mux, ReadHeaderTimeout: 5 * time.Second}).ListenAndServe())
+	log.Fatal((&http.Server{Addr: ":8080", Handler: f.handler(), ReadHeaderTimeout: 5 * time.Second}).ListenAndServe())
+}
+
+func newFixture() *fixture {
+	return &fixture{upstream: map[string]int{}, cf: map[string]int{}, verdicts: map[string]controlledVerdict{}}
 }

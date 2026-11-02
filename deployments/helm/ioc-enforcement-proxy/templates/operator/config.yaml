@@ -20,16 +20,5 @@ data:
   {{- range $key, $value := .Values.operator.runtime }}
   {{ $key }}: {{ $value | toString | quote }}
   {{- end }}
-{{- range $name, $data := .Values.operator.profiles }}
----
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: {{ $name }}
-  labels:
-    {{- include "operator.labels" $ | nindent 4 }}
-data:
-  {{- toYaml $data | nindent 2 }}
-{{- end }}
 
 {{- end }}

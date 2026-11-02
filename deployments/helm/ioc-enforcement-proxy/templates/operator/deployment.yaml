@@ -29,15 +29,23 @@ spec:
           env:
             - name: OPERATOR_NAMESPACE
               valueFrom: {fieldRef: {fieldPath: metadata.namespace}}
+            {{- with .Values.operator.installationID }}
+            - {name: INSTALLATION_ID, value: {{ . | quote }}}
+            {{- end }}
             - {name: RUNTIME_CONFIG_MAP, value: {{ printf "%s-runtime" (include "operator.name" .) | quote }}}
-            - {name: RELEASE_BUNDLE_CONFIG_MAP, value: {{ required "release.bundleConfigMap selects the release-owned artifact set" .Values.operator.release.bundleConfigMap | quote }}}
+            - {name: RELEASE_BUNDLE_CONFIG_MAP, value: {{ .Values.operator.release.bundleConfigMap | quote }}}
             - {name: WORKLOAD_NAMESPACES, value: {{ join "," .Values.operator.workloadNamespaces | quote }}}
-            - {name: ISTIO_TELEMETRY_PROVIDER, value: {{ required "istio.telemetryProvider must already exist in the mesh" .Values.operator.istio.telemetryProvider | quote }}}
+            - {name: ISTIO_TELEMETRY_PROVIDER, value: {{ .Values.operator.istio.telemetryProvider | quote }}}
             - {name: ALLOW_INSECURE_DEVELOPMENT, value: {{ .Values.operator.development.allowInsecure | quote }}}
+          # The real identity helper reads a short-lived private seed file.
+          volumeMounts: [{name: identity-scratch, mountPath: /tmp}]
           ports: [{name: metrics, containerPort: 8080}, {name: health, containerPort: 8081}]
           livenessProbe: {httpGet: {path: /healthz, port: health}, initialDelaySeconds: 10, periodSeconds: 10}
           readinessProbe: {httpGet: {path: /readyz, port: health}, initialDelaySeconds: 5, periodSeconds: 5}
           resources: {{ toYaml .Values.operator.resources | nindent 12 }}
+      volumes:
+        - name: identity-scratch
+          emptyDir: {medium: Memory, sizeLimit: 16Mi}
       nodeSelector: {{ toYaml .Values.operator.nodeSelector | nindent 8 }}
       tolerations: {{ toYaml .Values.operator.tolerations | nindent 8 }}
       affinity: {{ toYaml .Values.operator.affinity | nindent 8 }}

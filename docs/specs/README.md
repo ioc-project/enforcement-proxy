@@ -10,12 +10,21 @@
 | [Enforcement rules](enforcement-rules.md)       | Apply, failure posture and transport lifecycle                                                   |
 | [Request log](request-log.md)                   | Audit fields, capture/privacy, availability and loss semantics                                   |
 | [Audit persistence and settings](audit-persistence-settings.md) | Destination modes, backend boot/runtime settings API and pending CFN delivery |
-| [Automatic adapter setup](adapter-setup.md) | Accepted target: deployment-supplied IDs, workload propagation, generated Envoy/SHADi setup and deployment reconciliation; not yet implemented |
+| [Automatic adapter setup](adapter-setup.md) | Deployment-supplied IDs, both adapter renderers, Docker/Kubernetes reconciliation and runtime qualification boundaries |
 | [Helm adapter selection](helm-adapter-selection.md) | Shared runtime chart, optional operator, image preparation and deployment boundaries |
 | [SHADi sender verifier](shadi-verifier.md)      | Default sender-only adapter, mTLS identity binding, activity/send correlation and linked replies |
 | [SLIM mediation](slim-mediation.md)             | Current sender scope, identity, correlation and retired relay history                            |
 | [MCP mediation](mcp-mediation.md)               | Experimental tools-only sender, Envoy HTTP coverage and retired relay history                                  |
 | [Tracing contract](tracing-contract.md)         | Deferred CF tracing RPC and its distinction from application/boundary OTLP publication |
+
+The [Docker deployment launcher](../../deployments/compose/enforcement-proxy-runtime/README.md)
+captures the native Compose context and starts the shared controller. It consumes supplied
+canonical IDs and connection settings, generates adapter/workload configuration and checks a
+bounded activation lease. Kubernetes uses the same canonical identity model through protected
+ConfigMaps. The existing [NOA demos](../../demos/docker-compose/noa/README.md) retain their dated
+setup and evidence; migration to this deployment workflow is deferred to a separate PR.
+[Documentation ownership](../README.md) separates implementation and named runtime evidence
+from the complete ADR 0044 acceptance requirements.
 
 ## Fabric contracts
 

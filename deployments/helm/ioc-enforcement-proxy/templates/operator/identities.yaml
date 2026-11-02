@@ -1,0 +1,40 @@
+{{- if .Values.operator.enabled }}
+{{- if and (not (empty .Values.operator.identities)) (empty .Values.operator.installationID) }}{{ fail "operator.installationID is required for canonical automatic identities" }}{{ end }}
+{{- range $name, $entry := .Values.operator.identities }}
+{{- if not (has $entry.namespace $.Values.operator.workloadNamespaces) }}{{ fail "identity namespace must be selected by operator.workloadNamespaces" }}{{ end }}
+{{- $adapter := required "identity adapter must be explicit" $entry.adapter }}
+{{- if not (has $adapter (list "envoy" "shadi")) }}{{ fail "identity adapter must be envoy or shadi" }}{{ end }}
+{{- if eq $adapter "envoy" }}
+{{- $bundle := required "Envoy identity requires a qualified release.bundleConfigMap" $.Values.operator.release.bundleConfigMap }}
+{{- $provider := required "Envoy identity requires an existing istio.telemetryProvider" $.Values.operator.istio.telemetryProvider }}
+{{- end }}
+{{- $identity := required "identity input must contain canonical MAS and workload IDs" $entry.identity }}
+{{- $parsed := fromYaml $identity }}
+{{- if not (hasKey $parsed "mas_id") }}{{ fail "identity input requires mas_id" }}{{ end }}
+{{- if ne (default "default" $parsed.workspace) "default" }}{{ fail "identity workspace must be default" }}{{ end }}
+{{- if not (hasKey $parsed "workloads") }}{{ fail "identity input requires explicit workloads array" }}{{ end }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "operator.labels" $ | nindent 4 }}
+    ioc.cisco.com/identity-config: "true"
+data:
+  namespace: {{ $entry.namespace | quote }}
+  adapter: {{ $adapter | quote }}
+  identity.yaml: |
+    {{- $identity | nindent 4 }}
+  {{- range $workload, $journal := $entry.journalSecrets }}
+  {{ printf "%s.journal-secret" $workload }}: {{ required "journal secret name is required" $journal.name | quote }}
+  {{ printf "%s.journal-writer-uri-san" $workload }}: {{ required "journal writer URI SAN is required" $journal.writerURISAN | quote }}
+  {{- end }}
+  {{- with $entry.journalSecret }}
+  journal-secret: {{ . | quote }}
+  {{- end }}
+  {{- with $entry.journalWriterURISAN }}
+  journal-writer-uri-san: {{ . | quote }}
+  {{- end }}
+{{- end }}
+{{- end }}

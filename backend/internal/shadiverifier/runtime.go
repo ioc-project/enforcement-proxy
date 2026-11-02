@@ -54,6 +54,7 @@ func Run(ctx context.Context, getenv func(string) string) error {
 	if err != nil {
 		return err
 	}
+	defer handler.Close()
 	address := getenv("SHADI_VERIFIER_ADDRESS")
 	if address == "" {
 		address = ":8443"

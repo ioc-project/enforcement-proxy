@@ -18,6 +18,7 @@ import (
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/auditcodec"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/mediation"
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/runtimegate"
 	cf "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/cfenforcement"
 )
 
@@ -45,11 +46,12 @@ type Request struct {
 }
 
 type Response struct {
-	EvaluationID          string     `json:"evaluation_id"`
-	Decision              string     `json:"decision"`
-	AuthorizationRecordID string     `json:"authorization_record_id,omitempty"`
-	ReturnedDisposition   req.Action `json:"returned_disposition,omitempty"`
-	DegradationReason     string     `json:"degradation_reason,omitempty"`
+	Activation            *runtimegate.State `json:"activation,omitempty"`
+	EvaluationID          string             `json:"evaluation_id"`
+	Decision              string             `json:"decision"`
+	AuthorizationRecordID string             `json:"authorization_record_id,omitempty"`
+	ReturnedDisposition   req.Action         `json:"returned_disposition,omitempty"`
+	DegradationReason     string             `json:"degradation_reason,omitempty"`
 }
 
 type ObservationRequest struct {
@@ -70,6 +72,7 @@ type ObservationRequest struct {
 }
 
 type Handler struct {
+	gate    runtimegate.Checker
 	config  Config
 	core    mediation.Service
 	maxBody int64
@@ -78,6 +81,10 @@ type Handler struct {
 }
 
 func NewHandler(c Config, core mediation.Service, maxBody int, timeout time.Duration) (*Handler, error) {
+	return newHandler(c, core, maxBody, timeout, nil)
+}
+
+func newHandler(c Config, core mediation.Service, maxBody int, timeout time.Duration, gate runtimegate.Checker) (*Handler, error) {
 	if err := c.Validate(); err != nil {
 		return nil, err
 	}
@@ -88,7 +95,18 @@ func NewHandler(c Config, core mediation.Service, maxBody int, timeout time.Dura
 		return nil, fmt.Errorf("SHADi sender authorization requires fail_closed")
 	}
 	core.FailurePosture = mediation.FailClosed
-	return &Handler{config: c, core: core, maxBody: int64(maxBody), timeout: timeout, slots: make(chan struct{}, 128)}, nil
+	if gate == nil {
+		if c.Activation == nil {
+			return nil, fmt.Errorf("SHADi verifier requires a controller activation reference")
+		}
+		var err error
+		gate, err = c.Activation.New()
+		if err != nil {
+			return nil, err
+		}
+	}
+	h := &Handler{config: c, core: core, maxBody: int64(maxBody), timeout: timeout, slots: make(chan struct{}, 128), gate: gate}
+	return h, nil
 }
 
 func reply(w http.ResponseWriter, status int, value any) {
@@ -138,6 +156,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in := input(local, peer, event)
+	admission, activationErr := runtimegate.Begin(h.gate)
+	if activationErr != nil {
+		reply(w, http.StatusServiceUnavailable, Response{EvaluationID: event.EvaluationID, Decision: "deny"})
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), h.timeout)
 	defer cancel()
 	if len(event.DecisionDeadlineMS) != 0 {
@@ -173,6 +196,20 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		decision.Allow, err = false, decisionCtx.Err()
 		decision.Record.DegradationReason = "posture=fail_closed trigger=authorization_deadline"
 	}
+	var activation *runtimegate.State
+	if decision.Allow {
+		proofErr := admission.Check(h.gate)
+		grant := admission.Proof
+		if proofErr != nil {
+			decision.Allow = false
+			err = runtimegate.ErrInactive
+			decision.Record.AppliedOutcome = req.OutcomeBlocked
+			decision.Record.UpstreamInvocation = req.UpstreamNotCalled
+			decision.Record.DegradationReason = "activation_expired_or_replaced"
+		} else {
+			activation = &grant
+		}
+	}
 	auth := event.authorization()
 	auth.LatencyMs = time.Since(started).Milliseconds()
 	decision.Record.Authorization = &auth
@@ -191,6 +228,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if decision.Allow {
 		response.Decision = "allow"
+		response.Activation = activation
 	}
 	reply(w, http.StatusOK, response)
 }
@@ -379,4 +417,11 @@ func (h *Handler) allowedRoute(source, destination string, request Request) bool
 		}
 	}
 	return false
+}
+
+// Close releases a platform gate watcher when the verifier shuts down.
+func (h *Handler) Close() {
+	if closer, ok := h.gate.(interface{ Close() error }); ok {
+		_ = closer.Close()
+	}
 }

@@ -17,7 +17,11 @@ func desiredResources(namespace, binding string, values map[string]string, cfg C
 		if direction == "outbound" {
 			context = "SIDECAR_OUTBOUND"
 		}
-		plugin, _ := json.Marshal(map[string]interface{}{"spec_path": "/etc/sidecar/profile/sidecar-spec.yaml", "direction": direction, "active_span_bridge": true, "local_workload_binding": direction == "outbound"})
+		pluginValues := map[string]interface{}{"spec_sha256": cfg.ProfileSHA256, "spec_path": "/etc/sidecar/profile/sidecar-spec.yaml", "direction": direction, "active_span_bridge": true, "local_workload_binding": direction == "outbound"}
+		if cfg.RuntimeActivation != nil {
+			pluginValues["activation_kubernetes"] = cfg.RuntimeActivation
+		}
+		plugin, _ := json.Marshal(pluginValues)
 		ef := Object(resourceGVKs[0], namespace, binding+"-"+direction)
 		typedConfig := map[string]interface{}{
 			"@type":      "type.googleapis.com/envoy.extensions.filters.http.golang.v3alpha.Config",
@@ -36,6 +40,10 @@ func desiredResources(namespace, binding string, values map[string]string, cfg C
 		if direction == "outbound" {
 			patches := ef.Object["spec"].(map[string]interface{})["configPatches"].([]interface{})
 			ef.Object["spec"].(map[string]interface{})["configPatches"] = append(patches, localOriginPatch(context))
+		}
+		if direction == "inbound" && values["IOC_MCP_LOOPBACK_GUARD"] != "" {
+			patches := ef.Object["spec"].(map[string]interface{})["configPatches"].([]interface{})
+			ef.Object["spec"].(map[string]interface{})["configPatches"] = append(patches, mcpLoopbackPatch(mcpLoopback{ListenerPort: 8002, BackendPort: 8001}), mcpLoopbackAuthorityPatch(mcpLoopback{ListenerPort: 8002, BackendPort: 8001}))
 		}
 		if direction == "inbound" && (len(inboundTLS) == 0 || inboundTLS[0]) {
 			patches := ef.Object["spec"].(map[string]interface{})["configPatches"].([]interface{})

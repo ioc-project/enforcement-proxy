@@ -2,11 +2,40 @@
 
 <!-- kind: source -->
 
-Status: accepted target, updated 2026-10-30 under
+Status: accepted contract, implementation updated 2026-11-02 under
 [ADR 0044](../decisions/0044-automatic-adapter-discovery-and-continuous-reconciliation.md).
-Implementation is tracked separately under `lqyw` and is not yet delivered. The existing Helm chart, demo setup scripts and scoped
-Istio operator do not yet implement this complete contract. Examples below define the target
-input; they are not currently accepted CLI, Helm or CRD syntax.
+The shared `ioc-operator` now has Docker/Compose and Kubernetes reconciliation paths for
+Envoy/sidecar and SHADi. Code, offline validation and live qualification are separate evidence;
+Beads `lqyw` tracks the runtime acceptance matrix.
+
+Docker owners provide one identity YAML and the installation environment. The reusable launcher
+captures the native Compose project, working directory, files and env-file inputs and enrolls
+that deployment into the shared controller. The controller recompiles its protected environment
+on authoritative resync. The strict versioned descriptor is generated internal state, never an
+owner-authored setup file. Kubernetes consumes protected, labelled identity ConfigMaps in its
+explicit namespace scope. Both generate adapter configuration and workload identity settings;
+neither reads the CFN registry. There is no manual adapter-config compatibility path.
+The [existing Compose deployment](../../deployments/compose/enforcement-proxy-runtime/README.md)
+contains the controller, installation environment sample and
+[identity template](../../deployments/compose/enforcement-proxy-runtime/identities.yaml.sample).
+The [Helm chart](../../deployments/helm/ioc-enforcement-proxy/README.md) installs the Kubernetes controller.
+
+Docker watches projected lifecycle events and performs periodic complete observations. A durable
+multi-installation supervisor handles configuration replacement, removal and restart. Selected
+Linux application images require the supported POSIX integration: `/bin/sh`, `/bin/sleep`, Linux
+PID-1 metadata and a configured, effective application readiness probe. The controller selects
+that integration and generates the known adapter probes; owners do not configure adapter healthchecks. The controller resolves actual image IDs/commands, creates physical replica slots,
+unique credentials and immutable startup scripts, then qualifies the actual container before
+releasing its process. Recreated instances cannot reuse a prior startup receipt. Original Compose
+services remain the authoritative logical references; replicas share the supplied member ID.
+
+Kubernetes discovers exact workload owners, Services, EndpointSlices and Pods. It propagates the
+identity envelope, generates profiles and qualified per-Pod bindings, and stages trusted SHADi
+hosts or native Istio integration according to the selected adapter. Runtime gates recheck the
+current generation before CF and immediately before releasing an ALLOW. Leases expire within
+30 seconds of lost authoritative observation. Audit delivery health is reported separately and
+never gates enforcement. Live Docker and Minikube acceptance must be recorded for the rebuilt
+images; passing unit tests or rendering manifests does not establish that evidence.
 
 ## Ownership and boundary
 
@@ -26,6 +55,39 @@ Platform permissions, trust material, compatible adapter images and CF access fo
 remain installation inputs. Automatic setup does not infer arbitrary opaque application behavior
 or add protocol coverage beyond the installed, qualified integrations.
 
+## Installation input and native deployment context
+
+The public Docker inputs are the existing application Compose context, one canonical identity
+file and the installation environment. `RUNTIME_IDENTITY_FILE` selects that file;
+`RUNTIME_ADAPTER=envoy|shadi` selects the supported adapter. CF/journal endpoints, trust,
+qualified images and storage remain installation policy. Existing native `COMPOSE_FILE`,
+`COMPOSE_PROJECT_NAME` and `COMPOSE_ENV_FILES` provide deployment context without a parallel
+handwritten manifest. Local references still select exact workload owners; these are never CFN
+name or URL joins.
+
+The backend derives descriptor version, POSIX integration, gateway component name/host/port and
+per-installation output paths from that context and the supported component recipe. Image, CF,
+journal and trust settings are reread from the protected environment for each authoritative Docker
+command; inherited image exports must not shadow updated registry, tags or complete references.
+`RUNTIME_IMAGES` is the image-policy source. The controller never implicitly pulls/builds an
+unavailable artifact during apply; qualified images and tools remain installation prerequisites. Generated
+enrollment state contains original input paths, not copied credentials or rendered environments.
+A stable installation key is independent of MAS and member IDs. Multi-MAS enrollment updates one
+protected internal manifest atomically; restart preserves the other enrolled deployments. A missing
+or invalid independent environment suspends only that deployment and retains its last known scope;
+it cannot imply removal or stop an unrelated MAS. Invalid shared inventory suspends the full scope.
+Explicit unenrollment retires the selected installation even if its former source files disappear.
+The recorded Docker daemon identity is checked before mutation, renewal and retirement. Source
+policy cannot redirect the Docker client; a different engine requires deliberate state recovery.
+
+The descriptor must not become a second configuration source. The backend rereads each protected
+installation environment during authoritative resync, so supported adapter, identity-file and
+native Compose input changes produce a new desired setup. Source Compose and identity contents
+are also observed directly. The original native invocation is recorded by the launcher for
+restart and provenance checks. Runtime labels may corroborate that binding, but cannot replace
+the desired Compose context: they may not exist before creation, contain generated overrides or
+omit interpolation inputs. There is no public `setup.json.sample` or owner-managed `RUNTIME_SETUP`.
+
 ## Deployment identity input
 
 One versioned identity configuration covers one MAS and explicitly selects its logical workloads.
@@ -41,6 +103,9 @@ workloads:
   - workload_ref: "compose:travel-prod/service:tools-api"
     kind: mcp_server
     mcp_server_id: "<existing CFN MCP server ID>"
+external_destinations:
+  - setting: AI_GATEWAY_BASE_URL
+    agent_id: "<existing CFN provider agent ID>"
 ```
 
 | Field | Required meaning and validation |
@@ -51,6 +116,7 @@ workloads:
 | `workloads[].kind` | `agent` or `mcp_server`, independent of ID shape. |
 | `workloads[].agent_id` | Required for `agent`; mutually exclusive with `mcp_server_id`. |
 | `workloads[].mcp_server_id` | Required for `mcp_server`; mutually exclusive with `agent_id`. |
+| `external_destinations[]` | Optional explicit provider identity for an application connection setting (`AI_GATEWAY_BASE_URL` or `OPENAI_BASE_URL`). Its `agent_id` must not reuse a caller ID. This selects a deployment setting, never a CFN name/URL match. |
 
 The controller records the configuration revision/content hash and selected object/owner UIDs.
 An empty workload list is valid desired removal of all managed members, not an incomplete inventory.
@@ -124,6 +190,14 @@ matching applied-generation receipts and actual steering, then activates. No par
 is `Active`. Hot reload is allowed only where qualified; coordinated drain/restart is the initial
 general mechanism. Unsupported application integrations stay `Pending` with an actionable reason.
 
+Kubernetes does not support changing an already owned workload in place between native Istio
+Envoy and SHADi. The controller reports `UnsupportedAdapterTransition`, revokes the prior bindings
+and retains their interception and trusted-host setup. A new unowned workload reference can use
+the selected adapter and receive generated configuration and credentials after qualification;
+this requires no hand-written adapter routes or credential files. Namespace moves retire prior
+namespace bindings before staging replacements. Docker adapter replacement remains coordinated
+by its installation supervisor and scoped container recreation.
+
 Owned component credentials use an installation-scoped signer and platform secret distribution;
 an approved existing signer may be supplied, otherwise an internal CA is bootstrapped. Rotation
 starts at two-thirds of credential lifetime. That signer cannot grant external CFN/upstream access.
@@ -152,13 +226,38 @@ from a complete valid configuration read and healthy scoped platform observation
 gaps. This lease says nothing about registry freshness. Cached state cannot extend it; expiry suspends
 admissions under either CF failure posture. Restart cannot reset its age. Default drain bound is
 10 seconds; already-sent effects cannot be undone and business requests are not resubmitted by setup.
+Journal-only availability is separate from physical admission validity: its outage cannot revoke
+a healthy generation. A dependency that also serves an application or transport role remains
+subject to that role's qualification checks.
 
 Kubernetes persists bindings/control state in `MediationBinding` and fences leaders with Leases.
-Docker uses an exclusive controller lock, atomic durable state and immutable generation directories
-on a persistent volume. Applied receipts include installation epoch, generation and physical
+The public Docker launcher runs the packaged controller on a native persistent Docker volume,
+with an exclusive controller lock, atomic durable state and immutable generation directories.
+It derives read-only input mounts, socket access and nonroot state ownership; Linux and Docker
+Desktop use the same flow without a host Go/Cargo toolchain or storage-mode selector. The private
+host locator contains no copied credentials. Enrollment and its retirement journal remain on
+the native volume. Missing or corrupt enrollment cannot be recreated as an empty desired set
+once the volume has been initialized. Applied receipts include installation epoch, generation and physical
 instance identity. Runtime readers consume platform binding watches or an atomic read-only control
 file and enforce a local generation gate; no new controller network service is introduced. Eventual
 ConfigMap volume projection alone is insufficient for the validity bound.
+
+File-based control and durable state require a coherent filesystem that preserves atomic
+replacement for every writer and runtime reader. Generated state must not use Docker Desktop
+host-shared bind mounts. Native checks on 2026-11-02 observed
+transient `ENOENT` while atomically replacing an otherwise valid lease on a host share, including
+when both writer and reader ran inside the VM. The native persistent named-volume probe completed
+427 revisions in five seconds without missing reads, and a replacement container read the persisted
+marker through the same daemon mountpoint. This establishes the backing-store probe, separately
+from the complete controller/adapter lifecycle matrix. Runtime bind sources use that exact native
+mountpoint; host shares carry original owner inputs and private, nonsecret launch metadata.
+Deployments must still qualify the actual daemon and persistent filesystem; tmpfs success alone
+cannot establish durability.
+
+An actual missing observation still invalidates the lease and held ALLOW results. Do not retry
+through that loss, extend cached validity, or interpret subsequent renewal as permission to release
+an old result. This preserves fail-closed safety on an unqualified filesystem, while availability
+remains a separate deployment qualification requirement.
 
 Retirement records fence bindings/generations, not CFN UUIDs forever. Only an explicit new desired
 revision can create a replacement binding, subject to full qualification. Cached old configuration

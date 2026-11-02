@@ -24,6 +24,7 @@ env:
   GONOSUMDB: github.com/cisco-eti/*
   REGISTRY: ghcr.io
   MEDIATION_CORE_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-mediation
+  OPERATOR_DOCKER_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-operator-docker
   OPERATOR_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-operator
   SIDECAR_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-sidecar
   WASM_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-wasm
@@ -120,8 +121,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Install declarative Envoy test dependencies
-        run: python3 -m pip install -r demos/docker-compose/noa/envoy-setup/requirements.txt
+      - name: Install shared Python test dependencies
+        run: python3 -m pip install -r tests/requirements.txt
       - name: Run tests
         run: make test
       - name: Remove CFN module credentials
@@ -230,6 +231,12 @@ jobs:
             target: ''
             go: true
             tag: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-operator
+          - name: operator-docker
+            context: .
+            file: deployments/docker/Dockerfile.ioc-operator
+            target: docker-runtime
+            go: true
+            tag: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-operator-docker
           - name: slim-mcp-host
             context: .
             file: deployments/docker/Dockerfile.ioc-slim-mcp-host
@@ -495,14 +502,22 @@ jobs:
       - uses: azure/setup-helm@v4
         with:
           version: v3.16.3
-      - name: Validate secure chart and rendering
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install shared chart test dependencies
+        run: python3 -m pip install -r tests/requirements.txt
+      - name: Validate secure chart and canonical adapter rendering
         run: |
-          make helm-lint helm-template
-          make helm-template adapter=shadi
+          make helm-lint helm-template KUBERNETES_VALUES=deployments/helm/ioc-enforcement-proxy/tests/operator-values.yaml
+          helm template shadi deployments/helm/ioc-enforcement-proxy \
+            -f deployments/helm/ioc-enforcement-proxy/tests/operator-values.yaml \
+            -f deployments/helm/ioc-enforcement-proxy/examples/automatic-identities.values.yaml \
+            --set operator.identities.travel-prod-identity.adapter=shadi
       - name: Validate both NOA Minikube adapters and platform closure
         run: |
           python3 -m venv "$RUNNER_TEMP/noa-minikube-tests"
-          "$RUNNER_TEMP/noa-minikube-tests/bin/pip" install 'PyYAML==6.0.2'
+          "$RUNNER_TEMP/noa-minikube-tests/bin/pip" install -r tests/requirements.txt
           "$RUNNER_TEMP/noa-minikube-tests/bin/python" -m unittest discover -s tests/demos/minikube -t .
 
   integration-suites:
@@ -679,6 +694,7 @@ jobs:
           sbom: true
           context: .
           file: deployments/docker/Dockerfile.ioc-mediation-core
+          target: runtime
           push: true
           tags: |
             ${{ env.MEDIATION_CORE_IMAGE }}:${{ steps.metadata.outputs.image_tag }}
@@ -716,6 +732,30 @@ jobs:
             type=gha,scope=operator-arm64
             type=gha,scope=operator
           cache-to: type=gha,mode=max,scope=operator
+      - name: Publish Docker operator image
+        id: operator-docker
+        uses: docker/build-push-action@v6
+        with:
+          platforms: linux/amd64,linux/arm64
+          provenance: true
+          sbom: true
+          context: .
+          file: deployments/docker/Dockerfile.ioc-operator
+          target: docker-runtime
+          push: true
+          tags: |
+            ${{ env.OPERATOR_DOCKER_IMAGE }}:${{ steps.metadata.outputs.image_tag }}
+            ${{ env.OPERATOR_DOCKER_IMAGE }}:${{ steps.metadata.outputs.sha_tag }}
+            ${{ env.OPERATOR_DOCKER_IMAGE }}:latest
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          secrets: github_token=${{ steps.cfn-token.outputs.token }}
+          cache-from: |
+            type=gha,scope=operator-docker-amd64
+            type=gha,scope=operator-docker-arm64
+            type=gha,scope=operator-docker
+          cache-to: type=gha,mode=max,scope=operator-docker
       - name: Publish sidecar image
         id: sidecar
         uses: docker/build-push-action@v6
@@ -879,6 +919,7 @@ jobs:
       - name: Package and publish Helm chart
         run: |
           chart_dir="$RUNNER_TEMP/ioc-enforcement-proxy"
+          python3 -m pip install -r tests/requirements.txt
           python3 scripts/deploy/prepare_helm_release.py \
             --source deployments/helm/ioc-enforcement-proxy \
             --destination "$chart_dir" \

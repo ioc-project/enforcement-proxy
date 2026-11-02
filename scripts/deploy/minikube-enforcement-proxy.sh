@@ -1,32 +1,22 @@
 #!/usr/bin/env bash
-# Build, load and deploy the explicitly selected adapter package to Minikube, aligned with the
-# ioc-scale-cf-deployment Compose stack (CF endpoint, defaults, host ports). Local development only.
+# Build/load/deploy the canonical identity controller and optional shared audit services.
+# Per-MAS adapter resources, credentials and routes are owned by the controller.
 
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 CHART="${ROOT}/deployments/helm/ioc-enforcement-proxy"
 LOCAL="${ROOT}/deployments/local/minikube"
-LOCAL_VALUES="${LOCAL}/values.yaml"
+LOCAL_VALUES="${LOCAL}/operator.values.yaml"
 PROFILE="${MINIKUBE_PROFILE:-minikube}"
 NAMESPACE="${KUBERNETES_NAMESPACE:-ioc-enforcement}"
 RELEASE="${KUBERNETES_RELEASE:-ep}"
 VALUES="${KUBERNETES_VALUES:-}"
-ADAPTER="${KUBERNETES_ADAPTER:-envoy}"
-case "$ADAPTER" in envoy|shadi) ;; *) echo "KUBERNETES_ADAPTER must be envoy or shadi" >&2; exit 2 ;; esac
-ADAPTER_VALUES="${LOCAL}/${ADAPTER}.values.yaml"
-ENVOY_CONFIG="${KUBERNETES_ENVOY_CONFIG:-${LOCAL}/envoy.yaml}"
-SIDECAR_SPEC="${KUBERNETES_SIDECAR_SPEC:-${LOCAL}/sidecar-spec.yaml}"
-SHADI_CONFIG="${KUBERNETES_SHADI_CONFIG:-${CHART}/examples/shadi-hosts.json}"
 CERT_DIR="${KUBERNETES_DEV_CERT_DIR:-${LOCAL}/.certs}"
 WAIT_TIMEOUT="${KUBERNETES_WAIT_TIMEOUT:-180s}"
 # Same variable, host ports and 127.0.0.1 binding as the Compose stack's enforcement flavors.
 FRONTEND_PORT="${FRONTEND_PORT:-9004}"
 BFF_HTTP_PORT="${BFF_HTTP_PORT:-9005}"
-ENVOY_HTTP_PORT="${ENVOY_HTTP_PORT:-9010}"
-ENVOY_OUTBOUND_HTTP_PORT="${ENVOY_OUTBOUND_HTTP_PORT:-9011}"
-ENVOY_ADMIN_PORT="${ENVOY_ADMIN_PORT:-9012}"
-SHADI_VERIFIER_PORT="${SHADI_VERIFIER_PORT:-9013}"
 source "$ROOT/scripts/lib/enforcement-images.sh"
 image_env="${KUBERNETES_ENV:-$LOCAL/.env}"
 if [[ -n "${KUBERNETES_ENV:-}" && ! -f "$image_env" ]]; then echo "KUBERNETES_ENV does not exist: $image_env" >&2; exit 2; fi
@@ -42,7 +32,7 @@ image_ref() {
   python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get(sys.argv[2], ""))' "$image_refs" "$1"
 }
 cleanup_generated_files() {
-  rm -f "${shadi_values:-}" "${cf_values:-}" "${image_values:-}" "${image_refs:-}"
+  rm -f "${cf_values:-}" "${image_values:-}" "${image_refs:-}"
 }
 fullname() {
   if [[ -n "${image_refs:-}" ]]; then image_ref _fullname; return; fi
@@ -57,12 +47,12 @@ Usage: scripts/deploy/minikube-enforcement-proxy.sh images|build|load|secrets|de
   images     list final enforcement image references without changing Docker or the cluster
   build      prepare selected images (local build, or pull published images)
   load       load them into Minikube (pulls first in published mode)
-  secrets    create the throwaway Secrets and certificates (never overwrites; development only)
-  deploy     helm upgrade --install with the local values
+  secrets    prepare optional shared journal/database installation credentials
+  deploy     install the controller with authoritative identity/install values
   wait       wait for every Deployment of the release to roll out
   run        prepare images, load, secrets, deploy, wait, then forward (until Ctrl-C; KUBERNETES_FORWARD=false skips)
   status     show the release's pods, Services and PVCs
-  forward    port-forward the UI, BFF and the adapter on the Compose stack's host ports (Ctrl-C stops)
+  forward    port-forward the optional shared UI/BFF (Ctrl-C stops)
   uninstall  helm uninstall retains the PVC/Secrets; KUBERNETES_PURGE=true deletes them and the namespace
 
 Environment:
@@ -76,17 +66,13 @@ Environment:
   CF_REGISTRY ENFORCEMENT_PROXY_MEDIATION_TAG ENFORCEMENT_PROXY_UI_TAG
   ENFORCEMENT_SIDECAR_TAG ENFORCEMENT_WASM_TAG ENFORCEMENT_SHADI_TAG
                             Registry/tags; local tags default dev, published tags default latest
-  KUBERNETES_ADAPTER        envoy (default) or shadi
-  KUBERNETES_ENVOY_CONFIG   Envoy bootstrap (default: deployments/local/minikube/envoy.yaml)
-  KUBERNETES_SIDECAR_SPEC   Mediation routes (default: deployments/local/minikube/sidecar-spec.yaml)
-  KUBERNETES_SHADI_CONFIG   SHADi host registry JSON (default: the chart's examples/shadi-hosts.json)
   KUBERNETES_DEV_CERT_DIR   Where `secrets` writes certificates (default: deployments/local/minikube/.certs)
   KUBERNETES_WAIT_TIMEOUT   Rollout timeout (default: 180s)
   KUBERNETES_FORWARD        run: keep port-forwards open after the rollout (default: true)
   ENFORCEMENT_PLATFORM      Build architecture (default: this host's; same name as in the CF stack)
   GITHUB_TOKEN              Required by build for the private CF Go module
-  FRONTEND_PORT BFF_HTTP_PORT ENVOY_HTTP_PORT ENVOY_OUTBOUND_HTTP_PORT ENVOY_ADMIN_PORT SHADI_VERIFIER_PORT
-                            Host ports for `forward` (defaults match the CF stack: 9004 9005 9010 9011 9012 9013)
+  FRONTEND_PORT BFF_HTTP_PORT
+                            Shared UI/BFF host ports (defaults: 9004 and 9005)
 
 CF is expected from the ioc-scale-cf-deployment stack on this host (host.minikube.internal:9003, plaintext).
 EOF
@@ -117,45 +103,23 @@ cf_address_values() {
   fi
   [[ -n "$address" ]] || return 0
   out="$(mktemp "${TMPDIR:-/tmp}/cf-address.XXXXXX")"
-  printf 'proxy:\n  cfAddress: "%s"\n' "$address" > "$out"
-  echo "$out"
-}
-
-# shadi.config as a values file, so a KUBERNETES_VALUES file can still override it.
-shadi_config_values() {
-  require_command python3
-  local out; out="$(mktemp "${TMPDIR:-/tmp}/shadi-config.XXXXXX")"
-  python3 -c 'import json, sys; print(json.dumps({"shadi": {"config": open(sys.argv[1]).read()}}))' "$SHADI_CONFIG" > "$out"
+  printf 'operator:\n  runtime:\n    CF_ENFORCEMENT_ADDRESS: "%s"\n' "$address" > "$out"
   echo "$out"
 }
 
 require_deployment_inputs() {
   if [[ -n "${image_refs:-}" ]]; then return; fi
-  if [[ -n "${VALUES}" ]]; then
-    [[ -f "${VALUES}" ]] || { echo "KUBERNETES_VALUES does not exist: ${VALUES}" >&2; exit 2; }
-  fi
+  [[ -n "${VALUES}" && -f "${VALUES}" ]] || { echo "KUBERNETES_VALUES must select canonical identity/controller installation values" >&2; exit 2; }
   require_command helm
   require_command python3
   image_values="$(mktemp "${TMPDIR:-/tmp}/image-values.XXXXXX")"
   image_refs="$(mktemp "${TMPDIR:-/tmp}/image-refs.XXXXXX")"
   trap cleanup_generated_files EXIT
   python3 "$ROOT/scripts/deploy/image_values.py" values > "$image_values"
-  chart_args=(-f "$LOCAL_VALUES" -f "$ADAPTER_VALUES" -f "$image_values")
-  if [[ "$ADAPTER" == envoy ]]; then
-    [[ -f "${ENVOY_CONFIG}" ]] || { echo "Envoy config does not exist: ${ENVOY_CONFIG}" >&2; exit 2; }
-    [[ -f "${SIDECAR_SPEC}" ]] || { echo "sidecar spec does not exist: ${SIDECAR_SPEC}" >&2; exit 2; }
-  else
-    [[ -f "${SHADI_CONFIG}" ]] || { echo "SHADi config does not exist: ${SHADI_CONFIG}" >&2; exit 2; }
-    [[ -n "${shadi_values:-}" ]] || shadi_values="$(shadi_config_values)"
-    chart_args+=(-f "$shadi_values")
-  fi
+  chart_args=(-f "$LOCAL_VALUES" -f "$image_values")
   cf_values="$(cf_address_values)"
   if [[ -n "$cf_values" ]]; then chart_args+=(-f "$cf_values"); fi
   if [[ -n "${VALUES}" ]]; then chart_args+=(-f "$VALUES"); fi
-  chart_args+=(--set "adapter=$ADAPTER")
-  if [[ "$ADAPTER" == envoy ]]; then
-    chart_args+=(--set-file "proxy.envoyConfig=$ENVOY_CONFIG" --set-file "proxy.sidecarSpec=$SIDECAR_SPEC")
-  fi
   # Validate required configuration before any build, image load or cluster change.
   helm template "$RELEASE" "$CHART" "${chart_args[@]}" | python3 "$ROOT/scripts/deploy/image_values.py" references > "$image_refs"
 }
@@ -164,7 +128,7 @@ build_images() {
   require_command docker
   [[ -n "${GITHUB_TOKEN:-}" ]] || { echo "export GITHUB_TOKEN with private CF module read access" >&2; exit 2; }
   local component ref
-  for component in mediationCore frontend sidecar wasm shadi operator mcpGuard; do
+  for component in mediationCore frontend sidecar wasm shadi shadiHost slimMcpHost operator mcpGuard; do
     ref="$(image_ref "$component")"
     enforcement_require_buildable "$ref"
   done
@@ -184,6 +148,14 @@ build_images() {
     docker build --platform "$arch" --secret id=github_token,env=GITHUB_TOKEN \
       -f "$ROOT/deployments/docker/Dockerfile.ioc-shadi-verifier" -t "$(image_ref shadi)" "$ROOT"
   fi
+  if [[ -n "$(image_ref shadiHost)" ]]; then
+    docker build --platform "$arch" -f "$ROOT/deployments/docker/Dockerfile.ioc-shadi-host" \
+      -t "$(image_ref shadiHost)" "$ROOT"
+  fi
+  if [[ -n "$(image_ref slimMcpHost)" ]]; then
+    docker build --platform "$arch" -f "$ROOT/deployments/docker/Dockerfile.ioc-slim-mcp-host" \
+      -t "$(image_ref slimMcpHost)" "$ROOT"
+  fi
   if [[ -n "$(image_ref sidecar)" ]]; then
     # The Go plugin the sidecar installs must match Envoy's architecture.
     docker build --platform "$arch" --secret id=github_token,env=GITHUB_TOKEN \
@@ -200,7 +172,7 @@ build_images() {
 
 selected_images() {
   local component ref
-  for component in mediationCore frontend sidecar wasm shadi operator mcpGuard; do
+  for component in mediationCore frontend sidecar wasm shadi shadiHost slimMcpHost operator mcpGuard; do
     ref="$(image_ref "$component")"
     if [[ -n "$ref" ]]; then printf '%s\n' "$ref"; fi
   done
@@ -259,12 +231,13 @@ create_secrets() {
   require_command kubectl
   require_profile
   local fn; fn="$(fullname)"
+  [[ -n "${JOURNAL_CLIENT_URI:-}" ]] || { echo "JOURNAL_CLIENT_URI must select the configured installation journal writer identity" >&2; exit 2; }
   ensure_ca
   kubectl --context "$PROFILE" create namespace "$NAMESPACE" --dry-run=client -o yaml \
     | kubectl --context "$PROFILE" apply -f - >/dev/null
   # Journal: server name journal.internal; the client URI SAN is the chart's journal.writerIdentities default.
   issue_cert journal-server "DNS:journal.internal" serverAuth
-  issue_cert journal-client "URI:${JOURNAL_CLIENT_URI:-spiffe://ioc.example/enforcement-proxy}" clientAuth
+  issue_cert journal-client "URI:${JOURNAL_CLIENT_URI}" clientAuth
   tls_secret "${fn}-journal-server" journal-server
   tls_secret "${fn}-journal-client" journal-client
   if ! kubectl --context "$PROFILE" -n "$NAMESPACE" get secret "${fn}-database" >/dev/null 2>&1; then
@@ -273,17 +246,7 @@ create_secrets() {
   else
     echo "secret exists, left unchanged: ${fn}-database"
   fi
-  if [[ "$ADAPTER" == shadi ]]; then
-    local svc="${fn}-shadi"
-    issue_cert shadi-server "DNS:${svc},DNS:${svc}.${NAMESPACE},DNS:${svc}.${NAMESPACE}.svc,DNS:${svc}.${NAMESPACE}.svc.cluster.local,DNS:localhost,IP:127.0.0.1" serverAuth
-    tls_secret "${fn}-shadi-server" shadi-server
-    # One client certificate per registered host, named after its URI's last path segment.
-    local uri
-    while read -r uri; do
-      [[ -n "$uri" ]] && issue_cert "$(basename "$uri")" "URI:${uri}" clientAuth
-    done < <(grep -o 'spiffe://[^"]*' "$SHADI_CONFIG" | sort -u)
-    echo "host client certificates and ca.crt are in ${CERT_DIR}"
-  fi
+
 }
 
 deploy_chart() {
@@ -329,11 +292,6 @@ forward_ports() {
     "${k[@]}" "svc/${fn}-frontend" "${FRONTEND_PORT}:80" &
   fi
   "${k[@]}" "svc/${fn}-mediation-core" "${BFF_HTTP_PORT}:8082" &
-  if [[ "$ADAPTER" == shadi ]]; then
-    "${k[@]}" "svc/${fn}-shadi" "${SHADI_VERIFIER_PORT}:8443" &
-  else
-    "${k[@]}" "deploy/${fn}-proxy" "${ENVOY_HTTP_PORT}:18080" "${ENVOY_OUTBOUND_HTTP_PORT}:18081" "${ENVOY_ADMIN_PORT}:19000" &
-  fi
   echo "UI http://127.0.0.1:${FRONTEND_PORT}  BFF http://127.0.0.1:${BFF_HTTP_PORT}"
   wait
 }

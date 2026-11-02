@@ -2,24 +2,33 @@
 package envoy
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
 	"sigs.k8s.io/yaml"
 
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/mediation"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/runtimegate"
 	cf "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/cfenforcement"
 )
 
 type PluginReference struct {
-	ActiveSpanBridge     bool   `json:"active_span_bridge,omitempty"`
-	LocalWorkloadBinding bool   `json:"local_workload_binding,omitempty"`
-	SpecPath             string `json:"spec_path"`
-	Direction            string `json:"direction"`
+	SpecSHA256           string                        `json:"spec_sha256"`
+	ActivationKubernetes *runtimegate.KubernetesConfig `json:"activation_kubernetes,omitempty"`
+	ActiveSpanBridge     bool                          `json:"active_span_bridge,omitempty"`
+	LocalWorkloadBinding bool                          `json:"local_workload_binding,omitempty"`
+	SpecPath             string                        `json:"spec_path"`
+	Direction            string                        `json:"direction"`
+	ActivationFile       string                        `json:"activation_file,omitempty"`
+	ActivationEpoch      string                        `json:"activation_epoch,omitempty"`
+	ActivationGeneration string                        `json:"activation_generation,omitempty"`
 }
 
 type SidecarSpec struct {
@@ -105,26 +114,65 @@ func ParsePluginReference(raw []byte) (PluginReference, error) {
 	if err := json.Unmarshal(raw, &cfg); err != nil {
 		return PluginReference{}, fmt.Errorf("sidecar config: parse JSON: %w", err)
 	}
+	digestBytes, digestErr := hex.DecodeString(cfg.SpecSHA256)
+	if digestErr != nil || len(digestBytes) != 32 || cfg.SpecSHA256 != strings.ToLower(cfg.SpecSHA256) {
+		return PluginReference{}, fmt.Errorf("sidecar config: exact spec_sha256 is required")
+	}
 	if strings.TrimSpace(cfg.SpecPath) == "" {
 		return PluginReference{}, fmt.Errorf("sidecar config: spec_path is required")
 	}
 	if cfg.Direction != "inbound" && cfg.Direction != "outbound" {
 		return PluginReference{}, fmt.Errorf("sidecar config: direction must be inbound or outbound")
 	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return PluginReference{}, fmt.Errorf("sidecar config: invalid plugin object")
+	}
+	if cfg.ActivationKubernetes == nil && cfg.ActivationFile == "" {
+		return PluginReference{}, fmt.Errorf("sidecar config: controller-owned activation source is required")
+	}
+	_, fileSet := fields["activation_file"]
+	_, epochSet := fields["activation_epoch"]
+	_, generationSet := fields["activation_generation"]
+	if cfg.ActivationKubernetes != nil && (fileSet || epochSet || generationSet) {
+		return PluginReference{}, fmt.Errorf("sidecar config: activation must select one control source")
+	}
+	if fileSet || epochSet || generationSet {
+		if !filepath.IsAbs(cfg.ActivationFile) || strings.ContainsRune(cfg.ActivationFile, 0) || strings.TrimSpace(cfg.ActivationEpoch) == "" || strings.TrimSpace(cfg.ActivationGeneration) == "" {
+			return PluginReference{}, fmt.Errorf("sidecar config: activation requires an absolute file path, epoch and generation")
+		}
+	}
 	return cfg, nil
 }
 
 func ReadRouteTable(path, direction string) (RouteTable, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return RouteTable{}, fmt.Errorf("sidecar config: read spec: %w", err)
+	}
+	return parseRouteTable(raw, direction)
+}
+
+// ReadBoundRouteTable verifies and decodes the same immutable bytes. A delayed
+// projected volume cannot load a different generation under an active lease.
+func ReadBoundRouteTable(path, direction, digest string) (RouteTable, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return RouteTable{}, fmt.Errorf("sidecar config: protected spec is unavailable")
+	}
+	sum := sha256.Sum256(raw)
+	if hex.EncodeToString(sum[:]) != digest {
+		return RouteTable{}, fmt.Errorf("sidecar config: protected spec digest differs from the active generation")
+	}
+	return parseRouteTable(raw, direction)
+}
+func parseRouteTable(raw []byte, direction string) (RouteTable, error) {
 	if direction != "inbound" && direction != "outbound" {
 		return RouteTable{}, fmt.Errorf("sidecar config: direction must be inbound or outbound")
 	}
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return RouteTable{}, fmt.Errorf("sidecar config: read spec %q: %w", path, err)
-	}
 	var spec SidecarSpec
 	if err := yaml.UnmarshalStrict(raw, &spec); err != nil {
-		return RouteTable{}, fmt.Errorf("sidecar config: parse spec %q: %w", path, err)
+		return RouteTable{}, fmt.Errorf("sidecar config: parse spec: %w", err)
 	}
 	if spec.Mediation == nil {
 		return RouteTable{}, fmt.Errorf("sidecar config: mediation is required")
@@ -146,6 +194,7 @@ func ReadRouteTable(path, direction string) (RouteTable, error) {
 func (c RouteTable) validate() error {
 	seen := make(map[string]Route, len(c.Routes))
 	clusters := make(map[string]bool, len(c.Routes))
+	peers := make(map[string]bool, len(c.Routes))
 	for _, route := range c.Routes {
 		switch route.ActivityContext {
 		case "", "http":
@@ -171,8 +220,12 @@ func (c RouteTable) validate() error {
 		if route.MASID == "" || route.SourceAgentID == "" || route.DestinationAgentID == "" || route.Protocol == "" || route.ItemKind == "" || route.OperatingModel == "" {
 			return fmt.Errorf("sidecar config: complete CF and audit metadata is required for %q", route.Path)
 		}
-		if previous, duplicate := seen[route.Path]; duplicate && (c.Direction != "outbound" || previous.SourceMode != "istio_local_workload" || route.SourceMode != "istio_local_workload" || clusters[route.Path+"\x00"+route.UpstreamCluster]) {
-			return fmt.Errorf("sidecar config: duplicate route %q", route.Path)
+		if previous, duplicate := seen[route.Path]; duplicate {
+			outboundVariant := c.Direction == "outbound" && previous.SourceMode == "istio_local_workload" && route.SourceMode == "istio_local_workload" && !clusters[route.Path+"\x00"+route.UpstreamCluster]
+			inboundVariant := c.Direction == "inbound" && !previous.AllowInsecureLocal && !route.AllowInsecureLocal && previous.SourceURISAN != "" && route.SourceURISAN != "" && !peers[route.Path+"\x00"+route.UpstreamCluster+"\x00"+route.SourceURISAN]
+			if !outboundVariant && !inboundVariant {
+				return fmt.Errorf("sidecar config: duplicate route %q", route.Path)
+			}
 		}
 		if route.ItemKind != cf.ItemKindL9Message && route.ItemKind != cf.ItemKindToolCall {
 			return fmt.Errorf("sidecar config: item_kind must be l9_message or tool_call for %q", route.Path)
@@ -224,6 +277,7 @@ func (c RouteTable) validate() error {
 		}
 		seen[route.Path] = route
 		clusters[route.Path+"\x00"+route.UpstreamCluster] = true
+		peers[route.Path+"\x00"+route.UpstreamCluster+"\x00"+route.SourceURISAN] = true
 	}
 	return nil
 }
@@ -270,4 +324,26 @@ func (c RouteTable) HasClusterVariants(requestPath string) bool {
 		}
 	}
 	return count > 1
+}
+
+// MatchPeer selects canonical inbound metadata from the verified mesh caller.
+// Unknown callers retain a configured route so the later peer check denies;
+// absence of a valid SAN must never turn a protected path into a bypass.
+func (c RouteTable) MatchPeer(requestPath string, peer PeerInfo) (Route, bool) {
+	path, _, _ := strings.Cut(requestPath, "?")
+	var first Route
+	found := false
+	for _, route := range c.Routes {
+		if route.Path != path {
+			continue
+		}
+		if !found {
+			first = route
+			found = true
+		}
+		if route.ValidatePeer(peer) == nil {
+			return route, true
+		}
+	}
+	return first, found
 }

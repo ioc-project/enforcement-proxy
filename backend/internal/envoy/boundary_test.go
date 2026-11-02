@@ -90,7 +90,7 @@ func boundaryFilter(t *testing.T, p activity.Publisher, limit int) (*HTTPFilter,
 	routes.Routes[0].ActivityProfile = "boundary"
 	cb := callbacks{result: make(chan int, 2)}
 	client := captureCF{requests: make(chan cf.Request, 2)}
-	f := NewHTTPFilter(Config{Routes: routes, Mediation: mediation.Service{CF: client, Store: &store{}, FailurePosture: mediation.FailOpen}, MaxBodyBytes: limit, Boundary: b}, cb)
+	f := newTestHTTPFilter(Config{Routes: routes, Mediation: mediation.Service{CF: client, Store: &store{}, FailurePosture: mediation.FailOpen}, MaxBodyBytes: limit, Boundary: b}, cb)
 	t.Cleanup(f.OnDestroy)
 	return f, cb, client
 }

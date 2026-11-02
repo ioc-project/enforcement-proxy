@@ -18,8 +18,22 @@ separately authorizes `tools/call` through the same Go verifier.
 
 Operator configuration binds each host certificate to its MAS, source identity
 and permitted destination DIDs. Receivers retain DID/signature/membership checks.
-There is no external receiver authorization gate. Automatic name steering and
-universal non-bypassability remain outside this configuration.
+There is no external receiver authorization gate. Universal non-bypassability
+remains outside this supported deployment boundary.
+
+The [automatic setup contract](adapter-setup.md) requires the owner to supply the existing
+canonical MAS, agent and MCP server IDs and exact workload references. Workspace stays `default`.
+The shared Docker/Kubernetes controller propagates those IDs to supported host/workload settings
+and generates the trusted registry, credentials and transport configuration without CFN reads or
+name/URL matching. Host names, DIDs, SLIM names and activity references cannot supply missing
+canonical IDs. Exact local references and supported deployment connections determine association.
+See the [sender setup boundary](shadi-verifier.md#deployment-identities-and-generated-setup) and
+[specification index](README.md).
+
+Both the verifier and trusted sender host enforce the generated activation reference. A held allow
+carries an epoch/generation and bounded validity; the host independently checks the protected file
+or name-scoped Kubernetes binding before transport. Revocation, replacement and expiry reject that
+allow, independently of CF failure posture.
 
 ## Admission control and non-bypassability
 
@@ -50,9 +64,14 @@ it does not qualify production MLS, credential custody or deployment bypass
 guarantees. Those still need evidence in the target deployment.
 
 The [shared demo evidence](../../demos/docker-compose/noa/README.md) records real CF/OXP
-allow, block and outage qualification for the migrated scenarios. Controlled
-`make shadi-integration` checks also cover mTLS, direct SLIM, PostgreSQL,
-concurrent correlation and sandbox restrictions with a CF contract fixture.
+allow, block and outage qualification for their dated scenarios. `make shadi-integration`
+uses isolated real SHADi/SLIM, mTLS, Go authorization, journal and PostgreSQL with a
+published-contract CF test double. It obtains generated configuration and real
+cryptographic material through the production planner/materializer, and checks
+activation revocation, concurrency and peer restart recovery. Test-only protocol
+fixtures never participate in production setup. These results do not establish
+real CF/CE policy acceptance or deployment-controller qualification. Current
+unit tests separately cover physical credential binding and file/Kubernetes gates.
 
 The old Go A2A/MCP relay, its images, exclusive dependencies and tests were
 removed after that qualification on 2026-10-08. Historical implementation and

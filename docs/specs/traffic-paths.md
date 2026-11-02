@@ -30,6 +30,12 @@ authentication. Operator-managed outbound may instead select the explicit
 and native connection origin; bounded integrated Kubernetes identity qualification
 is recorded in the contract, with production CF/CE and secure-journal gates separate. See [binding requirements](enforcement-contract.md#the-key-registry).
 
+The [automatic setup flow](adapter-setup.md) generates this explicit route table for supported
+Docker/Compose applications from deployment-supplied IDs and connection settings. It uses no CFN
+registry lookup or SDK/OXP correlation. Its local generation gate must also pass before CF and
+before forwarding, including when CF failure posture is fail-open. See the
+[sidecar gate contract](enforcement-contract.md#envoy-sidecar-generation-gate).
+
 ## Interception modes
 
 Envoy supplies inbound/outbound listeners and the explicit route table. AgentBridge's demonstrated
@@ -41,18 +47,12 @@ not environment-variable delegation. Its implementation and explicit block respo
 [ADR 0035](../decisions/0035-proposed-delivery-sequencing.md) commits two delivery flavors:
 AgentBridge/SLIM and Kubernetes/Envoy. [ADR 0021](../decisions/0021-the-mediation-adapter-is-the-only-per-flavor-component.md)
 keeps the core shared; `ioc-mediation-core` owns the journal/database and is not a second adapter.
-The [local Compose workflow](../../deployments/README.md#enforcement-runtime-compose-opt-in)
-selects one adapter per project, with shared PostgreSQL/mediation-core services. Envoy owns the
-Go/Wasm installers and HTTP test upstream; AgentBridge does not require them.
-
-Use `make dev adapter=envoy|shadi action=up|config` for the public workflow.
-Direct script callers can still select `RUNTIME_FLAVOR=envoy|agentbridge` in
-`integration.env` or the shell; the public Make adapter takes precedence.
-Stop the current project with `down` before switching. Raw Compose profiles are
-additive and do not enforce mutual exclusion; the launcher checks existing adapter containers.
-This local packaging rule is not an architectural prohibition on distinct adapters serving
-different traffic paths. The [single-application requirement](enforcement-rules.md#correctness-requirements)
-still applies to each logical mediation; composing both on the same path needs explicit ownership.
+The [local Compose workflow](../../deployments/compose/enforcement-proxy-runtime/README.md)
+contains shared services, controller and adapter component recipes. The installation environment
+selects `RUNTIME_ADAPTER=envoy|shadi` and the canonical identity file. Native Compose inputs supply
+the application context; the backend descriptor is internal generated state. The controller
+generates routes, credentials and application/host settings, and reloads authoritative inputs.
+The runtime launcher accepts no owner-authored setup JSON, manual SidecarSpec or SHADi registry.
 
 The [NOA demo](../../demos/docker-compose/noa/README.md) has its own
 `ADAPTER=shadi|envoy` selector, defaulting to Envoy. Unlike the standalone runtime,
@@ -63,21 +63,33 @@ routes. These are alternative paths, not filters stacked on the same request.
 
 ## How the proxy gets in-path
 
-The NOA Compose Envoy profile repoints upstream MAS A2A/MCP/LLM clients to one internal
-mTLS listener on `8444`, with 16 `mediation.outbound` routes. The UI calls the MAS
-directly. No ingress listener or host MAS API port belongs to that profile.
-See [NOA coverage and qualification](../../demos/docker-compose/noa/README.md).
+In the automatic Docker deployment, the owner supplies canonical MAS/member IDs and external
+provider IDs for supported connection
+settings. The controller reads the normalized Compose model and generates listeners, routes,
+rewrites, upstream clusters, SidecarSpec identities, mTLS credentials and application connection
+overrides. Its route count follows discovered supported connections. It supports A2A HTTP,
+MCP HTTP `tools/call` and OpenAI-compatible HTTP connections;
+an unsupported or unidentified destination cannot acquire a fallback identity.
 
-The [NOA Minikube demo](../../demos/mini-kube/noa/README.md) instead uses
-operator-managed Istio inbound filters for the three specialist A2A edges and
-the Compose-derived gateway for MCP/LLM. The operator is an optional component
-of the proxy Helm chart; the demo installs an operator-only release with external
-Istio and a qualified artifact bundle. These steering paths need separate
-runtime evidence even though they share route identities and the Go core.
+The controller recreates selected workloads to apply identity and connection settings. It qualifies
+actual image IDs, per-instance startup receipts, healthy containers, protected mounts, generated
+identity values and topology before renewing its bounded generation gate. One manifest can manage
+multiple independent MAS installations; each owns a separate Compose project and gateway/verifier.
+Scaled instances share their declared logical ID and receive distinct physical credential bindings.
 
-See [architecture](../architecture.md#how-the-proxy-gets-in-path). Production Kubernetes injection
-is not implemented by the local Compose example. A deployment-only adoption claim requires a test
-with the target workload, the actual redirect/injection and the supported visibility boundary.
+The automatic Kubernetes deployment uses native per-workload Istio Envoy
+injection for supported HTTP paths, or generated SHADi hosts and a per-MAS verifier. Protected
+identity ConfigMaps select exact owners. The controller creates the adapter profiles, credentials
+and bindings; manual approvals and Compose-derived Kubernetes gateways are removed.
+
+The existing [NOA Docker](../../demos/docker-compose/noa/README.md) and
+[NOA Minikube](../../demos/mini-kube/noa/README.md) demos retain their prior deployment setup
+and dated qualification. Their migration to this automatic workflow is deferred to a separate PR.
+
+Unsupported protocols and opaque HTTPS are recorded as coverage limitations. Neither environment
+can claim full activation from incomplete qualification. Unit tests and offline rendering verify
+implementation behavior; the [setup contract](adapter-setup.md) and Beads `lqyw` retain the separate
+live Docker/Minikube acceptance requirements.
 
 ## Trace propagation alongside mediation
 

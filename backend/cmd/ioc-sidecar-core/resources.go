@@ -6,6 +6,7 @@ import (
 )
 
 type configResources struct {
+	activation  interface{ Close() error }
 	client      interface{ Close() error }
 	journal     interface{ Close() error }
 	publisher   interface{ Close() error }
@@ -22,6 +23,9 @@ func (r *configResources) Close() error {
 		var errs []error
 		if r.beforeClose != nil {
 			r.beforeClose()
+		}
+		if r.activation != nil {
+			errs = append(errs, r.activation.Close())
 		}
 		if r.client != nil {
 			errs = append(errs, r.client.Close())

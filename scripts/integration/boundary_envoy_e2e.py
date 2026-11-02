@@ -26,6 +26,7 @@ def get(url):
 
 
 def main():
+    from activation import ActivationLease
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--plugin", type=Path, required=True)
     parser.add_argument("--fixture-binary", type=Path, required=True)
@@ -38,7 +39,7 @@ def main():
     try:
         docker("network", "create", prefix)
         network = True
-        with tempfile.TemporaryDirectory(prefix=prefix) as temporary:
+        with tempfile.TemporaryDirectory(prefix=prefix) as temporary, ActivationLease(Path(temporary)) as lease:
             directory = Path(temporary)
             directory.chmod(0o755)
             routes = []
@@ -52,7 +53,7 @@ def main():
                 "@type": "type.googleapis.com/envoy.extensions.filters.http.golang.v3alpha.Config",
                 "library_id": "ioc-sidecar-core", "library_path": "/plugin.so", "plugin_name": "ioc_sidecar_core",
                 "plugin_config": {"@type": "type.googleapis.com/google.protobuf.StringValue",
-                                  "value": json.dumps({"spec_path": "/config/profile.json", "direction": "inbound"})}}}
+                                  "value": json.dumps(lease.reference('/config/profile.json') | {"direction": "inbound"})}}}
             config = {"admin": {"address": {"socket_address": {"address": "0.0.0.0", "port_value": 9901}}},
                       "static_resources": {"listeners": [{"name": "boundary", "address": {"socket_address": {"address": "0.0.0.0", "port_value": 18080}},
                           "filter_chains": [{"filters": [{"name": "envoy.filters.network.http_connection_manager", "typed_config": {
