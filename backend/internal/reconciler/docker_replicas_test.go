@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -121,12 +122,18 @@ func replicaProcessOutput(id, ticks string) []byte {
 	}
 	fields[0] = "S"
 	fields[19] = ticks
-	return []byte(id[:12] + "\n1 (sh) " + strings.Join(fields, " ") + "\n")
+	number, _ := strconv.ParseUint(id[len(id)-8:], 16, 64)
+	return []byte(id[:12] + "\n1 (sh) " + strings.Join(fields, " ") + fmt.Sprintf("\npid:[%d]\n00000000-0000-4000-8000-%012d\n", number+1, number+1))
 }
 
 func replicaRuntimeFixture(t *testing.T) (*DockerRuntime, HTTPPlan, map[string]string) {
 	t.Helper()
 	plan, setup := buildReplicaFixture(t)
+	return replicaRuntimePlanFixture(t, plan, setup)
+}
+
+func replicaRuntimePlanFixture(t *testing.T, plan HTTPPlan, setup DockerSetup) (*DockerRuntime, HTTPPlan, map[string]string) {
+	t.Helper()
 	ticks := map[string]string{}
 	items := []runtimeInspection{}
 	index := 0
@@ -135,9 +142,13 @@ func replicaRuntimeFixture(t *testing.T) (*DockerRuntime, HTTPPlan, map[string]s
 		id := fmt.Sprintf("%064x", index)
 		ticks[id] = "12345"
 		yes, no := true, false
-		item := runtimeInspection{ID: id, ImageID: plan.Replicas.Model.Services[service].ImageID, Project: setup.Project, Service: service, WorkingDir: setup.ProjectDirectory, ConfigFiles: strings.Join(append(slices.Clone(setup.Files), filepath.Join(setup.OutputDirectory, "generations", plan.Generation, "compose.override.json")), ","), Oneoff: "false", State: "running", Running: &yes, Health: "healthy", Errored: &no, StartedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), NetworkMode: "project_default", Networks: []DockerNetwork{{Name: "project_default", IPAddress: "10.0.0.2"}}, Path: "/bin/sh", Args: []string{"/ioc-startup/start.sh"}}
+		privatePIDMode := ""
+		processTmpfs := replicaProcessTmpfsOptions
+		item := runtimeInspection{ID: id, ImageID: plan.Replicas.Model.Services[service].ImageID, Project: setup.Project, Service: service, WorkingDir: setup.ProjectDirectory, ConfigFiles: strings.Join(append(slices.Clone(setup.Files), filepath.Join(setup.OutputDirectory, "generations", plan.Generation, "compose.override.json")), ","), Oneoff: "false", State: "running", Running: &yes, Health: "healthy", Errored: &no, StartedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), NetworkMode: "project_default", PIDMode: &privatePIDMode, StartupTmpfs: &processTmpfs, TmpfsTargets: []string{replicaProcessDirectory}, Networks: []DockerNetwork{{Name: "project_default", IPAddress: "10.0.0.2"}}, Path: "/bin/sh", Args: []string{"/ioc-startup/start.sh"}}
 		want := plan.Workloads[service]
-		if service == setup.GatewayService {
+		if service == setup.GatewayService && plan.SHADi != nil {
+			want = plan.SHADi.Verifier
+		} else if service == setup.GatewayService {
 			want.Volumes = []VolumeMount{{Type: "bind", Source: filepath.Join(setup.OutputDirectory, "generations", plan.Generation, "envoy"), Target: "/etc/envoy", ReadOnly: true}, {Type: "bind", Source: filepath.Join(setup.OutputDirectory, "control"), Target: "/etc/ioc/control", ReadOnly: true}}
 		}
 		for key, value := range want.Environment {
@@ -468,16 +479,11 @@ func TestEnvoyAdapterHealthcheckIsGeneratedWithoutManualRecipe(t *testing.T) {
 }
 
 func TestSHADiReceiversAndBackendsBecomeReadyBeforeSendersRelease(t *testing.T) {
-	for _, fail := range []bool{false, true} {
-		t.Run(fmt.Sprint("cancel=", fail), func(t *testing.T) {
-			runtime, plan, _ := replicaRuntimeFixture(t)
-			names := materialSortedNames(plan.Replicas.Startup)
-			names = slices.DeleteFunc(names, func(name string) bool { return name == runtime.Setup.GatewayService })
-			receiver, backend, sender := names[0], names[1], names[2]
-			plan.SHADi = &SHADiPlan{Hosts: map[string]SHADiHost{receiver: {Role: "http-executor", Workload: backend}}, Verifier: WorkloadOverride{Volumes: []VolumeMount{
-				{Type: "bind", Source: filepath.Join(runtime.Setup.OutputDirectory, "generations", plan.Generation, "envoy"), Target: "/etc/envoy", ReadOnly: true},
-				{Type: "bind", Source: filepath.Join(runtime.Setup.OutputDirectory, "control"), Target: "/etc/ioc/control", ReadOnly: true},
-			}}}
+	for _, failure := range []string{"none", "cancel", "namespace-change"} {
+		fail := failure != "none"
+		t.Run(failure, func(t *testing.T) {
+			runtime, plan := shadiStagedRuntimeFixture(t)
+			receiver, backend, sender := "worker-host", "worker", "planner-host"
 			original := runtime.run
 			observations := 0
 			sawReceiverStage := false
@@ -487,21 +493,27 @@ func TestSHADiReceiversAndBackendsBecomeReadyBeforeSendersRelease(t *testing.T) 
 				raw, err := original(ctx, command)
 				if command.Args[0] == "container" {
 					observations++
-					if observations > 1 {
-						sawReceiverStage = true
-						for _, service := range []string{receiver, backend} {
-							if _, err := os.Stat(filepath.Join(plan.Replicas.Startup[service].ControlDirectory, "ready")); err != nil {
-								t.Fatalf("receiver/backend not staged before readiness observation: %s", service)
-							}
+					receiving := true
+					for _, service := range []string{receiver, backend} {
+						if _, err := os.Stat(filepath.Join(plan.Replicas.Startup[service].ControlDirectory, "ready")); err != nil {
+							receiving = false
 						}
+					}
+					if receiving {
+						sawReceiverStage = true
 						if _, err := os.Stat(filepath.Join(plan.Replicas.Startup[sender].ControlDirectory, "ready")); !os.IsNotExist(err) {
 							t.Fatal("sender released before receiver readiness")
 						}
-						if fail {
+						if failure == "cancel" {
 							cancel()
 							raw = []byte(strings.ReplaceAll(string(raw), `"health":"healthy"`, `"health":"starting"`))
 						}
 					}
+				}
+				if command.Args[0] == "exec" && sawReceiverStage && failure == "namespace-change" {
+					lines := strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n")
+					lines[2] = "pid:[4026533999]"
+					raw = []byte(strings.Join(lines, "\n") + "\n")
 				}
 				return raw, err
 			}
@@ -511,7 +523,7 @@ func TestSHADiReceiversAndBackendsBecomeReadyBeforeSendersRelease(t *testing.T) 
 			}
 			if fail {
 				if err == nil {
-					t.Fatal("canceled receiver readiness stage succeeded")
+					t.Fatal("changed or canceled receiver readiness stage succeeded")
 				}
 				if _, err := os.Stat(filepath.Join(plan.Replicas.Startup[sender].ControlDirectory, "ready")); !os.IsNotExist(err) {
 					t.Fatal("failed receiver stage released sender")
@@ -604,5 +616,93 @@ func TestDockerReplicaRenewalJournalOnlyFailureDoesNotFenceAdmission(t *testing.
 	}
 	if err := runtime.VerifyReplicaFences(context.Background(), plan); err == nil {
 		t.Fatal("explicit application dependency on journal was excluded")
+	}
+}
+
+func TestEnvoyGatewayAndMCPBackendsBecomeReadyBeforeCallersRelease(t *testing.T) {
+	for _, scenario := range []string{"ready", "cancel", "proof-change"} {
+		t.Run(scenario, func(t *testing.T) {
+			runtime, plan, _ := replicaRuntimeFixture(t)
+			passive := map[string]bool{runtime.Setup.GatewayService: true}
+			targetID := ""
+			for index, service := range materialSortedNames(plan.Replicas.Startup) {
+				if plan.Workloads[service].Environment["MCP_SERVER_ID"] != "" {
+					passive[service] = true
+					if targetID == "" {
+						targetID = fmt.Sprintf("%064x", index+1)
+					}
+				}
+			}
+			if len(passive) != 4 {
+				t.Fatal("fixture did not retain all three declared MCP replicas and gateway")
+			}
+			control := filepath.Join(runtime.Setup.OutputDirectory, "control", "control.json")
+			if err := os.MkdirAll(filepath.Dir(control), 0755); err != nil {
+				t.Fatal(err)
+			}
+			revoked := []byte(`{"revoked":true}`)
+			if err := os.WriteFile(control, revoked, 0600); err != nil {
+				t.Fatal(err)
+			}
+			original := runtime.run
+			observations := 0
+			waited := false
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			runtime.run = func(ctx context.Context, cmd dockerRuntimeCommand) ([]byte, error) {
+				raw, err := original(ctx, cmd)
+				if cmd.Args[0] == "container" {
+					observations++
+					if observations > 1 {
+						waited = true
+						for service, fence := range plan.Replicas.Startup {
+							_, err := os.Stat(filepath.Join(fence.ControlDirectory, "ready"))
+							if passive[service] && err != nil {
+								t.Fatalf("passive MCP/gateway was not released before readiness: %s", service)
+							}
+							if !passive[service] && !os.IsNotExist(err) {
+								t.Fatalf("caller %s released before MCP/gateway readiness", service)
+							}
+						}
+						actual, err := os.ReadFile(control)
+						if err != nil || string(actual) != string(revoked) {
+							t.Fatal("startup staging changed revoked business admission")
+						}
+						if scenario == "cancel" {
+							cancel()
+						}
+						if scenario == "cancel" || (scenario == "ready" && observations == 2) {
+							raw = []byte(strings.ReplaceAll(string(raw), `"health":"healthy"`, `"health":"starting"`))
+						}
+					}
+				}
+				if scenario == "proof-change" && observations > 1 && cmd.Args[0] == "exec" && cmd.Args[1] == targetID {
+					lines := strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n")
+					lines[3] = "00000000-0000-4000-8000-999999999999"
+					raw = []byte(strings.Join(lines, "\n") + "\n")
+				}
+				return raw, err
+			}
+			err := runtime.StageReplicaFences(ctx, plan)
+			if !waited {
+				t.Fatalf("Envoy MCP/gateway readiness was never staged separately: %v", err)
+			}
+			if scenario == "ready" {
+				if err != nil {
+					t.Fatal(err)
+				}
+			} else if err == nil {
+				t.Fatal("failed passive startup stage succeeded")
+			}
+			for service, fence := range plan.Replicas.Startup {
+				_, observed := os.Stat(filepath.Join(fence.ControlDirectory, "ready"))
+				if scenario == "ready" && observed != nil {
+					t.Fatalf("ready caller was not released: %s", service)
+				}
+				if scenario != "ready" && !passive[service] && !os.IsNotExist(observed) {
+					t.Fatalf("failed passive stage released caller: %s", service)
+				}
+			}
+		})
 	}
 }

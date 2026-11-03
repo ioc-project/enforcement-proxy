@@ -87,6 +87,21 @@ class AutomaticSetupTests(unittest.TestCase):
                     client=services['envoy' if adapter=='envoy' else 'agentbridge']
                     self.assertEqual(client['environment']['AUDIT_JOURNAL_TLS_SERVER_NAME'],'journal.internal')
                     self.assertTrue(next(v for v in client['volumes'] if v['target']=='/run/journal/client')['read_only'])
+                    if adapter == 'envoy':
+                        native = root / 'native-network.yaml'
+                        native.write_text(yaml.safe_dump({'services': {
+                            'transport-network': {'image': 'busybox:1.37'},
+                            'envoy': {'network_mode': 'service:transport-network'},
+                        }}))
+                        merged = subprocess.run([
+                            'docker', 'compose', '--env-file', '/dev/null',
+                            '-f', str(RUNTIME / 'compose.yaml'), '-f', str(native),
+                            '--profile', 'envoy', 'config', '--format', 'json',
+                        ], env=env, text=True, capture_output=True)
+                        self.assertEqual(merged.returncode, 0, merged.stderr)
+                        gateway = json.loads(merged.stdout)['services']['envoy']
+                        self.assertEqual(gateway['network_mode'], 'service:transport-network')
+                        self.assertNotIn('networks', gateway)
 
     def test_clean_operator_targets_need_only_checkout_and_public_build_bases(self):
         import re

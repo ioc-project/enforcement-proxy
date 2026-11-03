@@ -43,7 +43,7 @@ func desiredResources(namespace, binding string, values map[string]string, cfg C
 		}
 		if direction == "inbound" && values["IOC_MCP_LOOPBACK_GUARD"] != "" {
 			patches := ef.Object["spec"].(map[string]interface{})["configPatches"].([]interface{})
-			ef.Object["spec"].(map[string]interface{})["configPatches"] = append(patches, mcpLoopbackPatch(mcpLoopback{ListenerPort: 8002, BackendPort: 8001}), mcpLoopbackAuthorityPatch(mcpLoopback{ListenerPort: 8002, BackendPort: 8001}))
+			ef.Object["spec"].(map[string]interface{})["configPatches"] = append(append(patches, mcpLoopbackPatch(mcpLoopback{ListenerPort: 8002, BackendPort: 8001})...), mcpLoopbackAuthorityPatch(mcpLoopback{ListenerPort: 8002, BackendPort: 8001}))
 		}
 		if direction == "inbound" && (len(inboundTLS) == 0 || inboundTLS[0]) {
 			patches := ef.Object["spec"].(map[string]interface{})["configPatches"].([]interface{})

@@ -15,6 +15,12 @@ import (
 // ReplicaExpansion is internal physical association produced only after the
 // original public canonical identity document has passed strict validation.
 // It never adds an independently declared logical member or a synthetic ID.
+// Changing the startup protocol must invalidate active desired input before
+// new immutable scripts or readiness receipts can be installed.
+const dockerStartupIntegrationRevision = "posix-pidns-nonce-v3"
+const replicaProcessDirectory = "/ioc-startup/process"
+const replicaProcessTmpfsOptions = "rw,nosuid,nodev,noexec,size=4096,mode=1777"
+
 type ReplicaExpansion struct {
 	Model            ComposeModel
 	ReplicaSources   map[string]string
@@ -34,6 +40,25 @@ type ReplicaOptions struct{ Bootstrap, Installation, Epoch, OutputDirectory, Gat
 type DockerStartupFence struct {
 	Service, Epoch, Generation, ScriptPath, ControlDirectory string
 	Argv                                                     []string
+}
+
+func validateReplicaStartupMountSources(service ComposeService) error {
+	targets := []string{}
+	for _, mount := range service.Volumes {
+		targets = append(targets, mount.Target)
+	}
+	for _, mount := range service.Tmpfs {
+		target, _, _ := strings.Cut(mount, ":")
+		targets = append(targets, target)
+	}
+	for _, target := range targets {
+		for _, reserved := range []string{"/ioc-startup", "/etc/ioc/startup", "/etc/hostname", "/proc"} {
+			if runtimePathContains(target, reserved) || runtimePathContains(reserved, target) {
+				return errors.New("owner mount shadows a protected startup identity source")
+			}
+		}
+	}
+	return nil
 }
 
 func replicaServiceName(installation, original string, index int) string {
@@ -63,6 +88,7 @@ func cloneComposeService(original ComposeService) ComposeService {
 		next.Environment[key] = value
 	}
 	next.Volumes = slices.Clone(original.Volumes)
+	next.Tmpfs = slices.Clone(original.Tmpfs)
 	next.Networks = map[string]ComposeNetwork{}
 	for key, value := range original.Networks {
 		value.Aliases = slices.Clone(value.Aliases)
@@ -240,6 +266,9 @@ func ExpandDockerReplicas(ids IdentityConfig, model ComposeModel, opts ReplicaOp
 		}
 		for _, slot := range all[original] {
 			next := cloneComposeService(base)
+			if err := validateReplicaStartupMountSources(next); err != nil {
+				return nil, err
+			}
 			one := 1
 			next.Scale = &one
 			next.Deploy.Replicas = &one
@@ -510,6 +539,7 @@ func MergeReplicaOverride(plan HTTPPlan, exp *ReplicaExpansion, outputDirectory 
 			service["healthcheck"] = map[string]any{"test": composeReplace{Value: health}, "disable": false, "interval": "1s", "timeout": "3s", "retries": 20, "start_period": "5s"}
 		}
 		service["entrypoint"] = composeReplace{Value: []string{"/bin/sh", "/ioc-startup/start.sh"}}
+		service["tmpfs"] = []string{replicaProcessDirectory + ":" + replicaProcessTmpfsOptions}
 		service["command"] = composeReplace{Value: []string{}}
 		volumes := []any{}
 		switch prior := service["volumes"].(type) {
@@ -563,14 +593,23 @@ process_fields=${process_stat##*) }
 set -- $process_fields
 shift 19
 physical_ticks=$1
+physical_namespace=$(/bin/readlink /proc/1/ns/pid) || exit 70
+case "$physical_namespace" in pid:\[*\]) ;; *) exit 70;; esac
+IFS= read -r physical_nonce < /proc/sys/kernel/random/uuid || exit 70
+case "$physical_nonce" in ????????-????-????-????-????????????) ;; *) exit 70;; esac
+case "$physical_nonce" in *[!0-9a-f-]*) exit 70;; esac
+# A fresh process nonce outlives exec but never a container restart. Keep the
+# authoritative copy in this shell, so the application cannot rewrite it while
+# waiting for the controller's protected readiness grant.
+(umask 077; set -C; printf '%s\n' "$physical_nonce" > /ioc-startup/process/nonce) || exit 70
 case "$physical_ticks" in ''|*[!0-9]*) exit 70;; esac
 while :; do
  if [ -f /etc/ioc/startup/ready ]; then
-  token_epoch= token_generation= token_hostname= token_ticks= token_id=
-  if IFS=' ' read -r token_epoch token_generation token_hostname token_ticks token_id < /etc/ioc/startup/ready; then
+  token_epoch= token_generation= token_hostname= token_ticks= token_id= token_namespace= token_nonce= token_extra=
+  if IFS=' ' read -r token_epoch token_generation token_hostname token_ticks token_id token_namespace token_nonce token_extra < /etc/ioc/startup/ready; then
    case "$token_id" in ''|*[!0-9a-f]*) token_id=;; esac
-   if [ "$token_epoch" = ` + shellWord(fence.Epoch) + ` ] && [ "$token_generation" = ` + shellWord(fence.Generation) + ` ] && [ "$token_hostname" = "$physical_hostname" ] && [ "$token_ticks" = "$physical_ticks" ] && [ "${#token_id}" -eq 64 ]; then
-    case "$token_id" in "$physical_hostname"*) break;; esac
+   if [ "$token_epoch" = ` + shellWord(fence.Epoch) + ` ] && [ "$token_generation" = ` + shellWord(fence.Generation) + ` ] && [ "$token_hostname" = "$physical_hostname" ] && [ "$token_ticks" = "$physical_ticks" ] && [ "${#token_id}" -eq 64 ] && [ "$token_namespace" = "$physical_namespace" ] && [ "$token_nonce" = "$physical_nonce" ] && [ -z "$token_extra" ]; then
+    break
    fi
   fi
  fi

@@ -304,6 +304,10 @@ func (c *DockerController) buildPlan(ctx context.Context, ids IdentityConfig, mo
 			return HTTPPlan{}, err
 		}
 	}
+	// Compiler protocol changes are desired input changes: Reconcile revokes
+	// the prior grant, rotates epoch and chooses fresh immutable artifact paths.
+	plan.InputFingerprint = shortHash(plan.InputFingerprint + "|" + dockerStartupIntegrationRevision)
+
 	return plan, nil
 }
 func (c *DockerController) shadiOptions() SHADiOptions {

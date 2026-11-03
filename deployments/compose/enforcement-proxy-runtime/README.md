@@ -56,7 +56,8 @@ controller restart, including explicit removals; invalid source reads suspend
 admission without silently discarding the desired deployment. Changing the state
 root requires deliberate recovery rather than moving it under a running writer.
 
-Selected images must support `/bin/sh`, `/bin/sleep` and `/proc/1/stat`; this is the
+Selected images must support `/bin/sh`, `/bin/sleep`, `/bin/readlink`, `/proc/1/stat`,
+`/proc/1/ns/pid` and `/proc/sys/kernel/random/uuid`; this is the
 supported POSIX integration, selected by the backend. Each application must also
 provide a meaningful enabled healthcheck through its image or Compose service;
 missing/disabled checks are rejected rather than remaining Prepared indefinitely.
@@ -64,8 +65,14 @@ The controller generates adapter probes, including receiver staging probes, and
 waits for real application readiness before activation. The controller pins actual
 image IDs and creates internal replica slots, private host IPC and per-slot
 credentials. A protected startup fence holds each new process until its actual
-Docker ID and PID 1 start time are qualified. Replicas retain their declared
+Docker ID, private PID namespace, PID 1 start time and fresh process nonce are qualified.
+The backend owns a private nonce tmpfs and rejects conflicting native mounts. Shared network
+namespaces are supported where qualified; host/shared PID namespaces are rejected. Replicas retain their declared
 logical identity. Unsupported shared-namespace or fixed-IP scaling stays inactive.
+
+Startup releases the verifier and MCP backends before their server hosts, then MCP
+client IPC hosts, application receivers and remaining senders. Each stage must become
+healthy with the same qualified process identity before the next stage is released.
 
 Existing SHADi wrappers declare `SHADI_HOST_SERVICE`, optional
 `SHADI_RECEIVER_SERVICE`, `SHADI_MCP_HOST_SERVICE` and source `SHADI_MCP_TOOLS`.

@@ -76,7 +76,7 @@ prepare_images() {
     for ((i=0;i<${#refs[@]};i++)); do
       local target=()
       if [[ "${files[$i]}" == Dockerfile.ioc-operator ]]; then target=(--target docker-runtime); fi
-      docker build "${target[@]}" --secret id=github_token,env=GITHUB_TOKEN -f "$root/deployments/docker/${files[$i]}" -t "${refs[$i]}" "$root"
+      docker build ${target[@]+"${target[@]}"} --secret id=github_token,env=GITHUB_TOKEN -f "$root/deployments/docker/${files[$i]}" -t "${refs[$i]}" "$root"
     done
   else
     for ref in "${refs[@]}"; do docker image inspect "$ref" >/dev/null; done

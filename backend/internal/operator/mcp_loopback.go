@@ -79,9 +79,27 @@ func validateCanonicalPodProtection(pod corev1.Pod, dep *appsv1.Deployment, imag
 	return validateLocalPodProtection(*copy)
 }
 
-func mcpLoopbackPatch(config mcpLoopback) map[string]interface{} {
+func mcpLoopbackPatch(config mcpLoopback) []interface{} {
 	cluster := fmt.Sprintf("inbound|%d||", config.ListenerPort)
-	return map[string]interface{}{"applyTo": "CLUSTER", "match": map[string]interface{}{"context": "SIDECAR_INBOUND", "cluster": map[string]interface{}{"name": cluster}}, "patch": map[string]interface{}{"operation": "MERGE", "value": map[string]interface{}{"load_assignment": map[string]interface{}{"cluster_name": cluster, "endpoints": []interface{}{map[string]interface{}{"lb_endpoints": []interface{}{map[string]interface{}{"endpoint": map[string]interface{}{"address": map[string]interface{}{"socket_address": map[string]interface{}{"address": "127.0.0.1", "port_value": int64(config.BackendPort)}}}}}}}}}}}
+	match := map[string]interface{}{"context": "SIDECAR_INBOUND", "cluster": map[string]interface{}{"name": cluster}}
+	// Istio's inbound cluster may use ORIGINAL_DST/CLUSTER_PROVIDED. A proto
+	// MERGE preserves default enum fields, so ROUND_ROBIN (zero) cannot clear
+	// that policy. Remove and add the exact named cluster instead; this also
+	// discards incompatible original_dst_lb_config without changing route refs.
+	replacement := map[string]interface{}{
+		"name": cluster, "type": "STATIC", "lb_policy": "ROUND_ROBIN", "connect_timeout": "10s",
+		"load_assignment": map[string]interface{}{"cluster_name": cluster, "endpoints": []interface{}{
+			map[string]interface{}{"lb_endpoints": []interface{}{
+				map[string]interface{}{"endpoint": map[string]interface{}{"address": map[string]interface{}{
+					"socket_address": map[string]interface{}{"address": "127.0.0.1", "port_value": int64(config.BackendPort)},
+				}}},
+			}},
+		}},
+	}
+	return []interface{}{
+		map[string]interface{}{"applyTo": "CLUSTER", "match": match, "patch": map[string]interface{}{"operation": "REMOVE"}},
+		map[string]interface{}{"applyTo": "CLUSTER", "match": match, "patch": map[string]interface{}{"operation": "ADD", "value": replacement}},
+	}
 }
 func validMCPLoopbackDump(raw []byte, config mcpLoopback) bool {
 	var root interface{}
@@ -108,6 +126,18 @@ func validMCPLoopbackDump(raw []byte, config mcpLoopback) bool {
 				}
 			}
 			if node["name"] == fmt.Sprintf("inbound|%d||", config.ListenerPort) {
+				// Proto JSON may omit default STATIC/ROUND_ROBIN enum values.
+				// Explicit alternatives cannot qualify as the protected endpoint.
+				for key, expected := range map[string]interface{}{"type": "STATIC", "lb_policy": "ROUND_ROBIN", "lbPolicy": "ROUND_ROBIN"} {
+					if actual, exists := node[key]; exists && actual != expected {
+						valid = false
+					}
+				}
+				for _, key := range []string{"original_dst_lb_config", "originalDstLbConfig", "load_balancing_policy", "loadBalancingPolicy"} {
+					if _, exists := node[key]; exists {
+						valid = false
+					}
+				}
 				load, _ := node["load_assignment"].(map[string]interface{})
 				if load == nil {
 					load, _ = node["loadAssignment"].(map[string]interface{})

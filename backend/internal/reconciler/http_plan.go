@@ -29,6 +29,7 @@ type ComposeHealthcheck struct {
 
 type ComposeService struct {
 	JournalOnlyDependency string                       `json:"-"` // Gateway endpoint role, projected without credentials.
+	Tmpfs                 []string                     `json:"tmpfs,omitempty"`
 	Healthcheck           *ComposeHealthcheck          `json:"healthcheck,omitempty"`
 	Image                 string                       `json:"image"`
 	ImageID               string                       `json:"-"`

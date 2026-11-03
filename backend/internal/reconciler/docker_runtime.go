@@ -355,6 +355,9 @@ type runtimeInspection struct {
 	StartedAt    time.Time       `json:"started_at"`
 	RestartCount int             `json:"restart_count"`
 	NetworkMode  string          `json:"network_mode"`
+	PIDMode      *string         `json:"pid_mode"`
+	TmpfsTargets []string        `json:"tmpfs_targets"`
+	StartupTmpfs *string         `json:"startup_tmpfs"`
 	Networks     []DockerNetwork `json:"networks"`
 	Environment  []string        `json:"environment"`
 	Mounts       []runtimeMount  `json:"mounts"`
@@ -539,8 +542,16 @@ func (d *DockerRuntime) verifyContainer(item runtimeInspection, plan HTTPPlan) e
 	if item.State != "running" || item.Running == nil || !*item.Running || item.Health != "healthy" || item.Errored == nil || *item.Errored || item.StartedAt.IsZero() || item.RestartCount < 0 || item.NetworkMode == "" || item.Networks == nil {
 		return errors.New("selected container is not running and healthy")
 	}
+	if item.PIDMode == nil || *item.PIDMode != "" {
+		return errors.New("selected container requires a private PID namespace")
+	}
 	if err := runtimeValidateNetworks(item.Networks); err != nil {
 		return err
+	}
+	if _, fenced := dockerStartupFor(plan, item.Service); fenced {
+		if err := verifyReplicaProcessTmpfs(item); err != nil {
+			return err
+		}
 	}
 	if plan.SHADi != nil {
 		return d.verifySHADiContainer(item, plan)
@@ -660,7 +671,7 @@ func runtimeInspectFormat(gateway string, protectedServices ...string) string {
 	for _, key := range runtimeEnvironmentKeys {
 		selected = append(selected, "(eq (index (split . \"=\") 0) "+strconv.Quote(key)+")")
 	}
-	format := `{"image_id":{{json .Image}},"id":{{json .Id}},"project":{{json (index .Config.Labels "com.docker.compose.project")}},"service":{{json (index .Config.Labels "com.docker.compose.service")}},"working_dir":{{json (index .Config.Labels "com.docker.compose.project.working_dir")}},"config_files":{{json (index .Config.Labels "com.docker.compose.project.config_files")}},"oneoff":{{json (index .Config.Labels "com.docker.compose.oneoff")}},"state":{{json .State.Status}},"running":{{json .State.Running}},"health":{{with (index .State "Health")}}{{json (index . "Status")}}{{else}}""{{end}},"errored":{{if .State.Error}}true{{else}}false{{end}},"started_at":{{json .State.StartedAt}},"restart_count":{{json .RestartCount}},"network_mode":{{json .HostConfig.NetworkMode}},"networks":[{{$first := true}}{{range $name, $network := .NetworkSettings.Networks}}{{if $first}}{{$first = false}}{{else}},{{end}}{"name":{{json $name}},"network_id":{{json $network.NetworkID}},"endpoint_id":{{json $network.EndpointID}},"ip_address":{{json $network.IPAddress}},"global_ipv6_address":{{json $network.GlobalIPv6Address}},"aliases":{{json $network.Aliases}}}{{end}}],"environment":[{{$firstEnv := true}}{{range .Config.Env}}{{if or ` + strings.Join(selected, " ") + `}}{{if $firstEnv}}{{$firstEnv = false}}{{else}},{{end}}{{json .}}{{end}}{{end}}],"mounts":[{{range $i,$mount := .Mounts}}{{if $i}},{{end}}{"type":{{json $mount.Type}},"source":{{json $mount.Source}},"target":{{json $mount.Destination}},"rw":{{json $mount.RW}}}{{end}}],"path":{{if eq (index .Config.Labels "com.docker.compose.service") ` + strconv.Quote(gateway) + `}}{{json .Path}}{{else}}""{{end}},"args":{{if eq (index .Config.Labels "com.docker.compose.service") ` + strconv.Quote(gateway) + `}}{{json .Args}}{{else}}[]{{end}}}`
+	format := `{"image_id":{{json .Image}},"id":{{json .Id}},"project":{{json (index .Config.Labels "com.docker.compose.project")}},"service":{{json (index .Config.Labels "com.docker.compose.service")}},"working_dir":{{json (index .Config.Labels "com.docker.compose.project.working_dir")}},"config_files":{{json (index .Config.Labels "com.docker.compose.project.config_files")}},"oneoff":{{json (index .Config.Labels "com.docker.compose.oneoff")}},"state":{{json .State.Status}},"running":{{json .State.Running}},"health":{{with (index .State "Health")}}{{json (index . "Status")}}{{else}}""{{end}},"errored":{{if .State.Error}}true{{else}}false{{end}},"started_at":{{json .State.StartedAt}},"restart_count":{{json .RestartCount}},"network_mode":{{json .HostConfig.NetworkMode}},"pid_mode":{{json .HostConfig.PidMode}},"startup_tmpfs":{{json (index .HostConfig.Tmpfs "/ioc-startup/process")}},"tmpfs_targets":[{{$firstTmpfs := true}}{{range $target, $options := .HostConfig.Tmpfs}}{{if $firstTmpfs}}{{$firstTmpfs = false}}{{else}},{{end}}{{json $target}}{{end}}],"networks":[{{$first := true}}{{range $name, $network := .NetworkSettings.Networks}}{{if $first}}{{$first = false}}{{else}},{{end}}{"name":{{json $name}},"network_id":{{json $network.NetworkID}},"endpoint_id":{{json $network.EndpointID}},"ip_address":{{json $network.IPAddress}},"global_ipv6_address":{{json $network.GlobalIPv6Address}},"aliases":{{json $network.Aliases}}}{{end}}],"environment":[{{$firstEnv := true}}{{range .Config.Env}}{{if or ` + strings.Join(selected, " ") + `}}{{if $firstEnv}}{{$firstEnv = false}}{{else}},{{end}}{{json .}}{{end}}{{end}}],"mounts":[{{range $i,$mount := .Mounts}}{{if $i}},{{end}}{"type":{{json $mount.Type}},"source":{{json $mount.Source}},"target":{{json $mount.Destination}},"rw":{{json $mount.RW}}}{{end}}],"path":{{if eq (index .Config.Labels "com.docker.compose.service") ` + strconv.Quote(gateway) + `}}{{json .Path}}{{else}}""{{end}},"args":{{if eq (index .Config.Labels "com.docker.compose.service") ` + strconv.Quote(gateway) + `}}{{json .Args}}{{else}}[]{{end}}}`
 	if len(protectedServices) > 0 {
 		original := `eq (index .Config.Labels "com.docker.compose.service") ` + strconv.Quote(gateway)
 		terms := []string{"(" + original + ")"}

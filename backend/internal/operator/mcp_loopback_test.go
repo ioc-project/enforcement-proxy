@@ -122,3 +122,97 @@ func TestCanonicalProtectionCannotAuthorizeForeignGuardOrTokenAliases(t *testing
 		t.Fatal("application can alias the protected API token")
 	}
 }
+
+// Istio 1.29 preserves absent/default proto fields during CLUSTER MERGE. Its
+// inbound listener without an application socket uses ORIGINAL_DST and
+// CLUSTER_PROVIDED; attaching a static endpoint to that cluster is invalid.
+func TestMCPLoopbackReplacesOriginalDestinationCluster(t *testing.T) {
+	cfg := mcpLoopback{ListenerPort: 8002, BackendPort: 8001}
+	original := map[string]interface{}{
+		"name": "inbound|8002||", "type": "ORIGINAL_DST", "lb_policy": "CLUSTER_PROVIDED",
+		"connect_timeout": "10s", "original_dst_lb_config": map[string]interface{}{"use_http_header": true},
+	}
+	// Apply the subset of Istio's ordered CLUSTER operations used here. The
+	// original producer emits a MERGE and retains incompatible behavior.
+	raw, _ := json.Marshal(mcpLoopbackPatch(cfg))
+	var one map[string]interface{}
+	var patches []map[string]interface{}
+	if json.Unmarshal(raw, &one) == nil {
+		patches = append(patches, one)
+	} else if err := json.Unmarshal(raw, &patches); err != nil {
+		t.Fatal(err)
+	}
+	current := original
+	for _, item := range patches {
+		match := item["match"].(map[string]interface{})
+		if item["applyTo"] != "CLUSTER" || match["context"] != "SIDECAR_INBOUND" || match["cluster"].(map[string]interface{})["name"] != "inbound|8002||" {
+			t.Fatal("cluster replacement escaped its exact inbound scope")
+		}
+		patch := item["patch"].(map[string]interface{})
+		value, _ := patch["value"].(map[string]interface{})
+		switch patch["operation"] {
+		case "REMOVE":
+			current = nil
+		case "ADD":
+			if current != nil {
+				t.Fatal("duplicate cluster added")
+			}
+			current = value
+		case "MERGE":
+			for key, value := range value {
+				current[key] = value
+			}
+		default:
+			t.Fatal("unsupported cluster operation")
+		}
+	}
+	if current["type"] != "STATIC" || current["lb_policy"] != "ROUND_ROBIN" {
+		t.Fatalf("loopback endpoint retained incompatible cluster type/LB policy: %v", current)
+	}
+	if _, exists := current["original_dst_lb_config"]; exists {
+		t.Fatal("original destination LB options retained")
+	}
+	if current["name"] != original["name"] || current["connect_timeout"] != "10s" {
+		t.Fatal("replacement lost the route's exact cluster name or bounded connection timeout")
+	}
+	route := map[string]interface{}{"cluster": "inbound|8002||", "host_rewrite_literal": "127.0.0.1:8001"}
+	dump, _ := json.Marshal(map[string]interface{}{"configs": []interface{}{current, route}})
+	if !validMCPLoopbackDump(dump, cfg) {
+		t.Fatal("valid replacement did not qualify")
+	}
+	current["type"] = "ORIGINAL_DST"
+	dump, _ = json.Marshal(map[string]interface{}{"configs": []interface{}{current, route}})
+	if validMCPLoopbackDump(dump, cfg) {
+		t.Fatal("incompatible active cluster type qualified")
+	}
+}
+
+func TestMCPLoopbackRejectsIncompatibleActiveClusterPolicies(t *testing.T) {
+	cfg := mcpLoopback{ListenerPort: 8002, BackendPort: 8001}
+	patches := mcpLoopbackPatch(cfg)
+	cluster := patches[1].(map[string]interface{})["patch"].(map[string]interface{})["value"].(map[string]interface{})
+	route := map[string]interface{}{"cluster": "inbound|8002||", "host_rewrite_literal": "127.0.0.1:8001"}
+	for _, changed := range []map[string]interface{}{
+		{"type": "ORIGINAL_DST"}, {"type": 3}, {"lb_policy": "CLUSTER_PROVIDED"},
+		{"lbPolicy": "CLUSTER_PROVIDED"}, {"original_dst_lb_config": map[string]interface{}{}},
+		{"originalDstLbConfig": map[string]interface{}{}}, {"load_balancing_policy": map[string]interface{}{}},
+	} {
+		candidate := map[string]interface{}{}
+		for key, value := range cluster {
+			candidate[key] = value
+		}
+		for key, value := range changed {
+			candidate[key] = value
+		}
+		dump, _ := json.Marshal(map[string]interface{}{"configs": []interface{}{candidate, route}})
+		if validMCPLoopbackDump(dump, cfg) {
+			t.Fatalf("incompatible cluster qualified: %v", changed)
+		}
+	}
+	delete(cluster, "type")
+	delete(cluster, "lb_policy")
+	dump, _ := json.Marshal(map[string]interface{}{"configs": []interface{}{cluster, route}})
+	if !validMCPLoopbackDump(dump, cfg) {
+		t.Fatal("omitted default STATIC/ROUND_ROBIN proto enums rejected")
+	}
+}

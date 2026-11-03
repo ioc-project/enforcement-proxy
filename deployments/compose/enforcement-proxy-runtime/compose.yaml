@@ -216,8 +216,6 @@ services:
       read_only: true
       bind:
         create_host_path: false
-    networks:
-    - default
   shadi-host-template:
     profiles:
     - component-recipe

@@ -230,6 +230,24 @@ mod tests {
         };
         assert_eq!(record["applied_outcome"], "allowed");
         assert_eq!(record["upstream_invocation"], "completed");
+        // The request was already forwarded under a valid receipt. Its response
+        // remains execution evidence after the original admission expires.
+        let mut expired = receipt.clone();
+        expired.activation_deadline = Some(std::time::Instant::now());
+        expired.activation.as_mut().unwrap().expires_at = "2000-01-01T00:00:00Z".into();
+        reporter.complete(
+            expired,
+            time::OffsetDateTime::now_utc(),
+            Duration::from_secs(31),
+            Ok("late completed reply"),
+        );
+        let Job::Record(record) = receive.recv().unwrap() else {
+            panic!("not a record")
+        };
+        assert_eq!(record["applied_outcome"], "allowed");
+        assert_eq!(record["upstream_invocation"], "completed");
+        assert_eq!(record["response"], "late completed reply");
+        assert_eq!(record["error_code"], "");
         reporter.complete(
             receipt.clone(),
             time::OffsetDateTime::now_utc(),

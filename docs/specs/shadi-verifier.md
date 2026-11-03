@@ -197,6 +197,11 @@ mismatched generation, revoked/expired grant or expired held allow. Monotonic de
 wall-clock rollback or renewal from extending an already issued receipt. This is independent of
 CF failure posture and introduces no CFN discovery API or additional controller service.
 
+After a send finishes, channel cleanup enters a terminal phase. It still requires DID proof,
+but does not re-evaluate the original admission receipt or change the recorded execution outcome.
+The channel rejects any further business request. A response that arrives after admission expiry
+therefore remains evidence of work already forwarded; expiry before forwarding still prevents execution.
+
 The [Docker guide](../../deployments/compose/enforcement-proxy-runtime/README.md) describes the
 canonical deployment workflow. The old standalone alias registry/credential generator is removed.
 NOA demo migration is deferred to a separate PR. Offline renderer, real-identity

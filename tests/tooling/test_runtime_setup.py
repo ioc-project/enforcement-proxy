@@ -93,6 +93,24 @@ class RuntimeSetupCommandsTest(unittest.TestCase):
         self.assertIn('ioc-enforcement-shadi-verifier:dev', images)
         self.assertNotIn('ioc-enforcement-slim-mcp-host:dev', images)
 
+    def test_build_passes_a_target_only_to_the_docker_operator(self):
+        result = subprocess.run(
+            ['/bin/bash', str(ROOT / 'scripts/runtime/run-enforcement-proxy-runtime.sh'), 'build'],
+            cwd=self.root, env=self.env | {'GITHUB_TOKEN': 'unit-build-secret'},
+            capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        builds = [call['args'] for call in self.log()
+                  if call['tool'] == 'docker' and call['args'][:1] == ['build']]
+        self.assertEqual(len(builds), 4)
+        for args in builds:
+            self.assertNotIn('', args)
+            dockerfile = Path(args[args.index('-f') + 1]).name
+            if dockerfile == 'Dockerfile.ioc-operator':
+                self.assertEqual(args[args.index('--target') + 1], 'docker-runtime')
+            else:
+                self.assertNotIn('--target', args)
+        self.assertFalse(any(call['args'][1:2] == ['enroll'] for call in self.log()))
+
     def test_inspection_and_retirement_need_no_source_env_or_adapter(self):
         self.environment.unlink()
         for action in ('status', 'down', 'logs'):

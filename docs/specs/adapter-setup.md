@@ -22,11 +22,15 @@ The [Helm chart](../../deployments/helm/ioc-enforcement-proxy/README.md) install
 
 Docker watches projected lifecycle events and performs periodic complete observations. A durable
 multi-installation supervisor handles configuration replacement, removal and restart. Selected
-Linux application images require the supported POSIX integration: `/bin/sh`, `/bin/sleep`, Linux
-PID-1 metadata and a configured, effective application readiness probe. The controller selects
+Linux application images require the supported POSIX integration: `/bin/sh`, `/bin/sleep`,
+`/bin/readlink`, private Linux PID namespaces and PID-1 metadata and a configured, effective application readiness probe. The controller selects
 that integration and generates the known adapter probes; owners do not configure adapter healthchecks. The controller resolves actual image IDs/commands, creates physical replica slots,
 unique credentials and immutable startup scripts, then qualifies the actual container before
-releasing its process. Recreated instances cannot reuse a prior startup receipt. Original Compose
+releasing its process. Startup receipts bind the exact Docker container, PID namespace and
+PID-1 start time and a fresh kernel-generated process nonce kept in a private container tmpfs.
+Sharing a network namespace does not share that process identity; a reboot cannot revive an
+old receipt by reusing kernel namespace numbers. Host/shared
+PID namespaces are unsupported. Recreated instances cannot reuse a prior startup receipt. Original Compose
 services remain the authoritative logical references; replicas share the supplied member ID.
 
 Kubernetes discovers exact workload owners, Services, EndpointSlices and Pods. It propagates the
@@ -36,6 +40,11 @@ current generation before CF and immediately before releasing an ALLOW. Leases e
 30 seconds of lost authoritative observation. Audit delivery health is reported separately and
 never gates enforcement. Live Docker and Minikube acceptance must be recorded for the rebuilt
 images; passing unit tests or rendering manifests does not establish that evidence.
+
+For a guarded native MCP backend, the generated Istio configuration replaces the exact
+inbound cluster with a `STATIC` loopback endpoint and `ROUND_ROBIN` policy. It does not
+merge an endpoint into an incompatible `ORIGINAL_DST` cluster. Qualification checks
+the active cluster type, load-balancing policy and protected backend address.
 
 ## Ownership and boundary
 

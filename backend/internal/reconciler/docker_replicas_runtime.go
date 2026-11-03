@@ -17,12 +17,12 @@ import (
 	"time"
 )
 
-const replicaProcessIdentityCommand = `IFS= read -r h < /etc/hostname; IFS= read -r s < /proc/1/stat; printf '%s\n%s\n' "$h" "$s"`
+const replicaProcessIdentityCommand = `set -eu; IFS= read -r h < /etc/hostname; IFS= read -r s < /proc/1/stat; n=$(/bin/readlink /proc/1/ns/pid); IFS= read -r u < /ioc-startup/process/nonce; printf '%s\n%s\n%s\n%s\n' "$h" "$s" "$n" "$u"`
 
-type DockerStartupReceipt struct{ Epoch, Generation, Hostname, Ticks, ContainerID string }
+type DockerStartupReceipt struct{ Epoch, Generation, Hostname, Ticks, ContainerID, PIDNamespace, Nonce string }
 
 func replicaReceiptLine(receipt DockerStartupReceipt) string {
-	return strings.Join([]string{receipt.Epoch, receipt.Generation, receipt.Hostname, receipt.Ticks, receipt.ContainerID}, " ") + "\n"
+	return strings.Join([]string{receipt.Epoch, receipt.Generation, receipt.Hostname, receipt.Ticks, receipt.ContainerID, receipt.PIDNamespace, receipt.Nonce}, " ") + "\n"
 }
 func ReplicaFenceProcess(path string, args []string) bool {
 	return path == "/bin/sh" && slices.Equal(args, []string{"/ioc-startup/start.sh"})
@@ -42,13 +42,21 @@ func parseReplicaProcessIdentity(raw []byte, id string) (DockerStartupReceipt, e
 	if len(raw) > 65536 || !dockerContainerID.MatchString(id) {
 		return DockerStartupReceipt{}, errors.New("invalid physical startup observation")
 	}
-	lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
-	if len(lines) != 2 {
+	lines := strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n")
+	if len(lines) != 4 {
 		return DockerStartupReceipt{}, errors.New("incomplete physical process observation")
 	}
 	hostname := lines[0]
-	if hostname != id[:12] && hostname != id {
-		return DockerStartupReceipt{}, errors.New("qualified startup requires the Docker-bound container hostname")
+	if !materialComponent(hostname) {
+		return DockerStartupReceipt{}, errors.New("physical startup hostname is invalid")
+	}
+	namespace := lines[2]
+	nonce := lines[3]
+	if !validReplicaProcessNonce(nonce) {
+		return DockerStartupReceipt{}, errors.New("physical process nonce is invalid")
+	}
+	if !validReplicaPIDNamespace(namespace) {
+		return DockerStartupReceipt{}, errors.New("physical PID namespace is invalid")
 	}
 	split := strings.LastIndex(lines[1], ") ")
 	if split < 2 || !strings.HasPrefix(lines[1], "1 (") {
@@ -62,7 +70,34 @@ func parseReplicaProcessIdentity(raw []byte, id string) (DockerStartupReceipt, e
 	if err != nil || ticks == 0 {
 		return DockerStartupReceipt{}, errors.New("PID 1 start time is invalid")
 	}
-	return DockerStartupReceipt{Hostname: hostname, Ticks: strconv.FormatUint(ticks, 10), ContainerID: id}, nil
+	return DockerStartupReceipt{Hostname: hostname, Ticks: strconv.FormatUint(ticks, 10), ContainerID: id, PIDNamespace: namespace, Nonce: nonce}, nil
+}
+
+// The kernel link is independent of the hostname inherited by shared network
+// namespaces. Canonical decimal inodes keep the protected receipt unambiguous.
+func validReplicaPIDNamespace(value string) bool {
+	if !strings.HasPrefix(value, "pid:[") || !strings.HasSuffix(value, "]") {
+		return false
+	}
+	inode := strings.TrimSuffix(strings.TrimPrefix(value, "pid:["), "]")
+	number, err := strconv.ParseUint(inode, 10, 64)
+	return err == nil && number > 0 && strconv.FormatUint(number, 10) == inode
+}
+
+func validReplicaProcessNonce(value string) bool {
+	if len(value) != 36 || value[14] != '4' || !strings.ContainsRune("89ab", rune(value[19])) {
+		return false
+	}
+	for i, char := range value {
+		if i == 8 || i == 13 || i == 18 || i == 23 {
+			if char != '-' {
+				return false
+			}
+		} else if !(char >= '0' && char <= '9' || char >= 'a' && char <= 'f') {
+			return false
+		}
+	}
+	return true
 }
 
 // StageReplicaFences releases only a fully scoped, generation-matched candidate.
@@ -76,6 +111,7 @@ func (d *DockerRuntime) StageReplicaFences(ctx context.Context, plan HTTPPlan) e
 		return err
 	}
 	receipts := map[string]DockerStartupReceipt{}
+	namespaces := map[string]bool{}
 	for _, service := range materialSortedNames(candidates) {
 		item := candidates[service]
 		raw, err := d.execute(ctx, "read bound PID 1 startup metadata", dockerReadTimeout, "exec", item.ID, "/bin/sh", "-c", replicaProcessIdentityCommand)
@@ -86,40 +122,76 @@ func (d *DockerRuntime) StageReplicaFences(ctx context.Context, plan HTTPPlan) e
 		if err != nil {
 			return err
 		}
+		if namespaces[receipt.PIDNamespace] {
+			return errors.New("startup candidates share a PID namespace")
+		}
+		namespaces[receipt.PIDNamespace] = true
 		fence := plan.Replicas.Startup[service]
 		receipt.Epoch = fence.Epoch
 		receipt.Generation = plan.Generation
 		receipts[service] = receipt
 	}
-	// Every physical candidate was proved before any release. Receivers and
-	// their application backends start first: sender preconnect must not race
-	// a receiver that has not yet bound its real transport listener. Admission
-	// remains revoked until the complete generation is subsequently qualified.
-	receivers := map[string]bool{}
+	// Prove every physical candidate before releasing any process. Native MCP
+	// application startup performs control discovery through its client IPC host;
+	// receiver applications therefore cannot precede those client listeners.
+	passive := map[string]bool{d.Setup.GatewayService: true}
+	for service, workload := range plan.Workloads {
+		if workload.Environment["MCP_SERVER_ID"] != "" {
+			if plan.SHADi != nil {
+				if _, host := plan.SHADi.Hosts[service]; host {
+					continue
+				}
+			}
+			passive[service] = true
+		}
+	}
+	stages := []map[string]bool{passive}
 	if plan.SHADi != nil {
+		servers, clients, receivers := map[string]bool{}, map[string]bool{}, map[string]bool{}
 		for service, host := range plan.SHADi.Hosts {
-			if host.Role == "http-executor" || host.Role == "server" {
-				receivers[service] = true
-				receivers[host.Workload] = true
+			switch host.Role {
+			case "server":
+				servers[service] = true
+			case "client":
+				clients[service] = true
+			case "http-executor":
+				receivers[service], receivers[host.Workload] = true, true
+			}
+		}
+		stages = append(stages, servers, clients, receivers)
+	}
+	// Validate every planned phase before publishing even the first grant.
+	for _, stage := range stages {
+		for service := range stage {
+			if _, exists := receipts[service]; !exists {
+				return errors.New("startup readiness phase has no qualified physical member")
 			}
 		}
 	}
-	for _, service := range materialSortedNames(receivers) {
-		receipt, exists := receipts[service]
-		if !exists {
-			return errors.New("receiver startup stage has no qualified physical member")
+	released := map[string]bool{}
+	for _, stage := range stages {
+		selected := map[string]bool{}
+		for _, service := range materialSortedNames(stage) {
+			if released[service] {
+				continue
+			}
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if err := d.publishReplicaReady(plan.Replicas.Startup[service], receipts[service]); err != nil {
+				return err
+			}
+			released[service], selected[service] = true, true
 		}
-		if err := d.publishReplicaReady(plan.Replicas.Startup[service], receipt); err != nil {
-			return err
+		if len(selected) > 0 {
+			if err := d.waitReceiverStage(ctx, plan, selected, receipts); err != nil {
+				return err
+			}
 		}
 	}
-	if len(receivers) > 0 {
-		if err := d.waitReceiverStage(ctx, plan, receivers, receipts); err != nil {
-			return err
-		}
-	}
+
 	for _, service := range materialSortedNames(receipts) {
-		if receivers[service] {
+		if released[service] {
 			continue
 		}
 		if err := ctx.Err(); err != nil {
@@ -161,7 +233,7 @@ func (d *DockerRuntime) waitReceiverStage(ctx context.Context, plan HTTPPlan, se
 					return err
 				}
 				actual, err := parseReplicaProcessIdentity(raw, expected.ContainerID)
-				if err != nil || actual.Hostname != expected.Hostname || actual.Ticks != expected.Ticks {
+				if err != nil || actual.Hostname != expected.Hostname || actual.Ticks != expected.Ticks || actual.PIDNamespace != expected.PIDNamespace || actual.Nonce != expected.Nonce {
 					return errors.New("receiver restarted before sender release")
 				}
 			}
@@ -171,7 +243,7 @@ func (d *DockerRuntime) waitReceiverStage(ctx context.Context, plan HTTPPlan, se
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-deadline.C:
-			return errors.New("receiving trusted hosts and application backends did not become healthy before sender startup")
+			return errors.New("adapter receivers and passive backends did not become healthy before sender startup")
 		case <-ticker.C:
 		}
 	}
@@ -310,6 +382,12 @@ func (d *DockerRuntime) validateReplicaCandidate(item runtimeInspection, plan HT
 	if item.State != "running" || item.Running == nil || !*item.Running || item.Errored == nil || *item.Errored || item.StartedAt.IsZero() || item.RestartCount < 0 || item.NetworkMode == "" || healthy && item.Health != "healthy" {
 		return errors.New("startup candidate is not running in its required state")
 	}
+	if item.PIDMode == nil || *item.PIDMode != "" {
+		return errors.New("startup candidate requires a private PID namespace")
+	}
+	if err := verifyReplicaProcessTmpfs(item); err != nil {
+		return err
+	}
 	if !ReplicaFenceProcess(item.Path, item.Args) {
 		return errors.New("candidate does not use the qualified immutable startup fence")
 	}
@@ -351,6 +429,44 @@ func (d *DockerRuntime) validateReplicaCandidate(item runtimeInspection, plan HT
 		return errors.New("candidate has conflicting identity kinds")
 	}
 	return runtimeValidateNetworks(item.Networks)
+}
+
+// The nonce publication directory is a daemon-created, container-private tmpfs,
+// separate from both owner mounts and the controller's read-only grant directory.
+func verifyReplicaProcessTmpfs(item runtimeInspection) error {
+	if item.StartupTmpfs == nil || *item.StartupTmpfs != replicaProcessTmpfsOptions {
+		return errors.New("startup nonce requires the qualified private tmpfs")
+	}
+	found := false
+	for _, target := range item.TmpfsTargets {
+		if target == replicaProcessDirectory {
+			if found {
+				return errors.New("duplicate startup nonce tmpfs")
+			}
+			found = true
+			continue
+		}
+		for _, reserved := range []string{"/ioc-startup", "/etc/ioc/startup", "/etc/hostname", "/proc"} {
+			if runtimePathContains(target, reserved) || runtimePathContains(reserved, target) {
+				return errors.New("tmpfs shadows a protected startup identity source")
+			}
+		}
+	}
+	if !found {
+		return errors.New("startup nonce private tmpfs is missing")
+	}
+	// Docker exposes --tmpfs in HostConfig.Tmpfs, often omitting it from
+	// .Mounts. That authoritative declaration above proves a private tmpfs;
+	// any additional bind/volume at its target or procfs source is rejected.
+	for _, mount := range item.Mounts {
+		for _, reserved := range []string{replicaProcessDirectory, "/proc", "/etc/hostname"} {
+			if runtimePathContains(mount.Target, reserved) || runtimePathContains(reserved, mount.Target) {
+				return errors.New("container mount shadows a startup identity source")
+			}
+		}
+	}
+
+	return nil
 }
 
 func (d *DockerRuntime) publishReplicaReady(fence DockerStartupFence, receipt DockerStartupReceipt) error {
