@@ -1,0 +1,19 @@
+version: v2
+managed:
+  enabled: true
+  override:
+    - file_option: go_package
+      path: extension.proto
+      value: github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/api/openshell/extensionv1;extensionv1
+    - file_option: go_package
+      path: supervisor_middleware.proto
+      value: github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/api/openshell/middlewarev1;middlewarev1
+plugins:
+  - local: protoc-gen-go
+    out: ../../api/openshell
+    opt:
+      - module=github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/api/openshell
+  - local: protoc-gen-go-grpc
+    out: ../../api/openshell
+    opt:
+      - module=github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/api/openshell

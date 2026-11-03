@@ -22,15 +22,16 @@ import (
 //   - Values carry addressing and provenance, never content. ADR 0011 keeps the
 //     submit reference-only, and this envelope is not a loophole in it.
 const (
-	KeyTransport         = "ioc.transport"
-	KeyItemKind          = "ioc.item.kind"
-	KeySLIMSource        = "ioc.slim.source"
-	KeySLIMDestination   = "ioc.slim.destination"
-	KeySLIMSessionID     = "ioc.slim.session_id"
-	KeySLIMChannel       = "ioc.slim.channel"
-	KeyL9EpisodeURN      = "ioc.l9.episode_urn"
-	KeyAdapter           = "ioc.adapter"
-	AdapterSHADIVerifier = "shadi_verifier"
+	KeyTransport               = "ioc.transport"
+	KeyItemKind                = "ioc.item.kind"
+	KeySLIMSource              = "ioc.slim.source"
+	KeySLIMDestination         = "ioc.slim.destination"
+	KeySLIMSessionID           = "ioc.slim.session_id"
+	KeySLIMChannel             = "ioc.slim.channel"
+	KeyL9EpisodeURN            = "ioc.l9.episode_urn"
+	KeyAdapter                 = "ioc.adapter"
+	AdapterSHADIVerifier       = "shadi_verifier"
+	AdapterOpenShellMiddleware = "openshell_middleware"
 	// Observe SDK correlation IDs: provenance for pairing send/receive activity
 	// and grouping fan-out, never content (ADR 0042).
 	KeyObserveMessageID = "ioc.observe.message_id"
@@ -114,7 +115,7 @@ func validateExtra(extra map[string]string) (map[string]string, error) {
 	for key, value := range extra {
 		switch key {
 		case KeyAdapter:
-			if value != AdapterSHADIVerifier || transport != TransportSLIM {
+			if (value != AdapterSHADIVerifier || transport != TransportSLIM) && (value != AdapterOpenShellMiddleware || transport != TransportHTTP) {
 				return invalid(key)
 			}
 		case KeyItemKind:

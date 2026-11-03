@@ -1,4 +1,4 @@
-package envoy
+package protocolcontext
 
 import (
 	"bytes"
@@ -13,40 +13,40 @@ import (
 // Native MCP requests carry their context in params._meta. Control traffic
 // without metadata can use an existing HTTP context, but never a fabricated one.
 // The JSON-RPC id and _meta.fork_id are optional provenance for CF.
-func mcpActivity(body []byte, truncated bool, httpTrace, httpSpan string) (observeActivity, error) {
+func MCP(body []byte, truncated bool, httpTrace, httpSpan string) (Reference, error) {
 	if truncated {
-		return observeActivity{}, fmt.Errorf("truncated MCP context")
+		return Reference{}, fmt.Errorf("truncated MCP context")
 	}
 	if len(body) == 0 {
-		return observeActivity{TraceID: httpTrace, SpanID: httpSpan}, nil
+		return Reference{TraceID: httpTrace, SpanID: httpSpan}, nil
 	}
 	if !json.Valid(body) {
-		return observeActivity{}, fmt.Errorf("invalid MCP context JSON")
+		return Reference{}, fmt.Errorf("invalid MCP context JSON")
 	}
 	decoder := json.NewDecoder(bytes.NewReader(body))
 	if err := uniqueJSONValue(decoder); err != nil {
-		return observeActivity{}, err
+		return Reference{}, err
 	}
 	if _, err := decoder.Token(); err != io.EOF {
-		return observeActivity{}, fmt.Errorf("multiple MCP JSON values")
+		return Reference{}, fmt.Errorf("multiple MCP JSON values")
 	}
 	var object map[string]json.RawMessage
 	if json.Unmarshal(body, &object) != nil || object == nil {
-		return observeActivity{}, fmt.Errorf("invalid MCP request object")
+		return Reference{}, fmt.Errorf("invalid MCP request object")
 	}
 	var method string
 	if json.Unmarshal(object["method"], &method) != nil || method == "" {
-		return observeActivity{}, fmt.Errorf("missing MCP method")
+		return Reference{}, fmt.Errorf("missing MCP method")
 	}
 	messageID, err := mcpMessageID(object["id"])
 	if err != nil {
-		return observeActivity{}, err
+		return Reference{}, err
 	}
-	fallback := func() (observeActivity, error) {
+	fallback := func() (Reference, error) {
 		if method == "tools/call" {
-			return observeActivity{}, fmt.Errorf("missing native MCP tool context")
+			return Reference{}, fmt.Errorf("missing native MCP tool context")
 		}
-		return observeActivity{TraceID: httpTrace, SpanID: httpSpan, MessageID: messageID}, nil
+		return Reference{TraceID: httpTrace, SpanID: httpSpan, MessageID: messageID}, nil
 	}
 	paramsRaw, present := object["params"]
 	if !present || bytes.Equal(paramsRaw, []byte("null")) {
@@ -54,7 +54,7 @@ func mcpActivity(body []byte, truncated bool, httpTrace, httpSpan string) (obser
 	}
 	var params map[string]json.RawMessage
 	if json.Unmarshal(paramsRaw, &params) != nil || params == nil {
-		return observeActivity{}, fmt.Errorf("invalid MCP params")
+		return Reference{}, fmt.Errorf("invalid MCP params")
 	}
 	metaRaw, present := params["_meta"]
 	if !present {
@@ -62,7 +62,7 @@ func mcpActivity(body []byte, truncated bool, httpTrace, httpSpan string) (obser
 	}
 	var meta map[string]json.RawMessage
 	if json.Unmarshal(metaRaw, &meta) != nil || meta == nil {
-		return observeActivity{}, fmt.Errorf("invalid MCP metadata")
+		return Reference{}, fmt.Errorf("invalid MCP metadata")
 	}
 	carrierRaw, present := meta["traceparent"]
 	if !present {
@@ -70,33 +70,33 @@ func mcpActivity(body []byte, truncated bool, httpTrace, httpSpan string) (obser
 	}
 	var carrier string
 	if json.Unmarshal(carrierRaw, &carrier) != nil {
-		return observeActivity{}, fmt.Errorf("invalid MCP traceparent type")
+		return Reference{}, fmt.Errorf("invalid MCP traceparent type")
 	}
-	trace, valid := validTraceparent(carrier)
+	trace, valid := ValidTraceparent(carrier)
 	if !valid || len(carrier) != 55 || !strings.HasPrefix(carrier, "00-") || carrier != strings.ToLower(carrier) {
-		return observeActivity{}, fmt.Errorf("invalid MCP traceparent")
+		return Reference{}, fmt.Errorf("invalid MCP traceparent")
 	}
 	var forkID string
 	if raw, present := meta["fork_id"]; present && !bytes.Equal(raw, []byte("null")) {
 		if json.Unmarshal(raw, &forkID) != nil || (forkID != "" && !cf.ValidCorrelationID(forkID)) {
-			return observeActivity{}, fmt.Errorf("invalid MCP fork ID")
+			return Reference{}, fmt.Errorf("invalid MCP fork ID")
 		}
 	}
 	// The SDK writes the session ID flat into _meta under the dotted OTel key.
 	var sessionID string
 	if raw, present := meta["session.id"]; present && !bytes.Equal(raw, []byte("null")) {
 		if json.Unmarshal(raw, &sessionID) != nil || (sessionID != "" && !cf.ValidCorrelationID(sessionID)) {
-			return observeActivity{}, fmt.Errorf("invalid MCP session ID")
+			return Reference{}, fmt.Errorf("invalid MCP session ID")
 		}
 	}
 	// The SDK writes the event ID flat into _meta under the dotted key, like the session ID.
 	var eventID string
 	if raw, present := meta["event.id"]; present && !bytes.Equal(raw, []byte("null")) {
 		if json.Unmarshal(raw, &eventID) != nil || (eventID != "" && !cf.ValidCorrelationID(eventID)) {
-			return observeActivity{}, fmt.Errorf("invalid MCP event ID")
+			return Reference{}, fmt.Errorf("invalid MCP event ID")
 		}
 	}
-	return observeActivity{TraceID: trace, SpanID: strings.Split(carrier, "-")[2], MessageID: messageID, ForkID: forkID, SessionID: sessionID, EventID: eventID}, nil
+	return Reference{TraceID: trace, SpanID: strings.Split(carrier, "-")[2], MessageID: messageID, ForkID: forkID, SessionID: sessionID, EventID: eventID}, nil
 }
 
 // mcpMessageID reads the JSON-RPC id, which is a string or a number. Absent and
