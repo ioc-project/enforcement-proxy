@@ -10,7 +10,7 @@ import (
 )
 
 func TestAdmittedLocalProxyMustComeFromQualifiedInjection(t *testing.T) {
-	r, c, _, _ := localLifecycleFixture(t)
+	r, c, _, _, _ := canonicalPodFixture(t)
 	dep, pod := &appsv1.Deployment{}, &corev1.Pod{}
 	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "team", Name: "agent"}, dep); err != nil {
 		t.Fatal(err)

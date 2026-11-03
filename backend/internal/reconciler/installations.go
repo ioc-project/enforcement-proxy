@@ -177,6 +177,12 @@ type installationJournal struct {
 	Pending        []DockerSetup `json:"pending_retirement"`
 }
 
+// Retirement failures retain their installation scope. Shared authority and
+// journal failures suspend the whole supervisor.
+type installationRetirementError struct{ error }
+
+func (e *installationRetirementError) Unwrap() error { return e.error }
+
 func (s *installationSupervisor) persist() error {
 	if s.journalPath == "" {
 		return nil
@@ -236,6 +242,17 @@ func (s *installationSupervisor) suspend() {
 		s.stop(id)
 	}
 }
+
+func (s *installationSupervisor) suspendOnError(err error) {
+	var retirementError *installationRetirementError
+	if errors.As(err, &retirementError) {
+		return // Each failed installation was stopped and reported individually.
+	}
+	s.suspend()
+	if s.report != nil {
+		s.report("Suspended", err)
+	}
+}
 func (s *installationSupervisor) update(ctx context.Context, configs []DockerSetup) error {
 	return s.updateAvailable(ctx, configs, nil)
 }
@@ -248,16 +265,6 @@ func (s *installationSupervisor) updateAvailable(ctx context.Context, configs []
 	}
 	if s.known == nil {
 		s.known = map[string]DockerSetup{}
-	}
-	for id, config := range s.pendingRetirement {
-		if err := s.retire(ctx, config); err != nil {
-			return fmt.Errorf("retire installation %s: %w", id, err)
-		}
-		delete(s.pendingRetirement, id)
-		delete(s.known, id)
-		if err := s.persist(); err != nil {
-			return err
-		}
 	}
 	desired := map[string]DockerSetup{}
 	for _, config := range configs {
@@ -277,6 +284,9 @@ func (s *installationSupervisor) updateAvailable(ctx context.Context, configs []
 		}
 	}
 	for id, previous := range s.known {
+		if _, pending := s.pendingRetirement[id]; pending {
+			continue
+		}
 		if _, blocked := unavailable[filepath.Dir(previous.OutputDirectory)]; blocked {
 			if _, running := s.workers[id]; running {
 				s.stop(id)
@@ -294,8 +304,19 @@ func (s *installationSupervisor) updateAvailable(ctx context.Context, configs []
 		if _, running := s.workers[id]; running {
 			s.stop(id)
 		}
+	}
+	var retirementErrors []error
+	for id, previous := range s.pendingRetirement {
+		if _, running := s.workers[id]; running {
+			s.stop(id)
+		}
 		if err := s.retire(ctx, previous); err != nil {
-			return fmt.Errorf("retire installation %s: %w", id, err)
+			failure := fmt.Errorf("retire installation %s: %w", id, err)
+			retirementErrors = append(retirementErrors, failure)
+			if s.report != nil {
+				s.report(id+"/Suspended", failure)
+			}
+			continue
 		}
 		delete(s.pendingRetirement, id)
 		delete(s.known, id)
@@ -303,9 +324,17 @@ func (s *installationSupervisor) updateAvailable(ctx context.Context, configs []
 			return err
 		}
 	}
+startDesired:
 	for id, config := range desired {
 		if _, exists := s.workers[id]; exists {
 			continue
+		}
+		// A failed retirement reserves the old physical scope even when a
+		// new enrollment changes its logical installation identity.
+		for _, previous := range s.pendingRetirement {
+			if id == previous.Installation || config.Project == previous.Project || runtimePathContains(config.OutputDirectory, previous.OutputDirectory) || runtimePathContains(previous.OutputDirectory, config.OutputDirectory) {
+				continue startDesired
+			}
 		}
 		s.known[id] = config
 		if err := s.persist(); err != nil {
@@ -336,6 +365,9 @@ func (s *installationSupervisor) updateAvailable(ctx context.Context, configs []
 				}
 			}
 		}(config)
+	}
+	if len(retirementErrors) > 0 {
+		return &installationRetirementError{errors.Join(retirementErrors...)}
 	}
 	return nil
 }
@@ -436,10 +468,7 @@ func runDockerSetupFile(ctx context.Context, path string, report func(string, er
 			}
 		}
 		if err != nil {
-			supervisor.suspend()
-			if report != nil {
-				report("Suspended", err)
-			}
+			supervisor.suspendOnError(err)
 		}
 		timer := time.NewTimer(5 * time.Second)
 		select {

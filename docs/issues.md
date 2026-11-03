@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-11-02T13:53:15Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-11-03T10:02:56Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Open
@@ -11,6 +11,7 @@ This is local exported work state, not live remote state or runtime verification
 |---|---|---|---|---|---|
 | `2my` | Cognition Engine integration | blocked | P1 | rafaelsi | 2026-09-11 |
 | `8gt` | RISK: upstream SLIM/SHADi support and production security remain unconfirmed | open | P1 | copasseron | 2026-09-25 |
+| `yb4e` | Fix PR 365 integration runner disk exhaustion | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `gxf` | DISAGREEMENT: does Cilium mediate, or only observe? | open | P2 | jdiaconu | — |
 | `j5d` | Confirm charter KPI targets with Area leads | open | P2 | jdiaconu | — |
 | `ses` | RISK: L9 message schema is still evolving | open | P2 | jdiaconu | — |
@@ -50,6 +51,7 @@ This is local exported work state, not live remote state or runtime verification
 | `cuma` | Fix GHA frontend ARM64 build and Beads GitHub transient failures | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `goak.2` | Fix NOA policy-block response and adapter-aware UI evidence | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `hx4f` | Isolate NOA launcher tests from workflow image environment | closed | P1 | Rafael Silva (rafaelsi) | — |
+| `i34y` | Address PR 365 lifecycle isolation and review feedback | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `iwy` | Reject local CF metadata validation errors regardless of failure posture | closed | P1 | — | — |
 | `jgp` | Publish and verify recovered Beads state across checkouts | closed | P1 | — | — |
 | `k1t` | DECISION: the mediation adapter is the only per-flavor component, and the SLIM one is the AgentBridge | closed | P1 | jdiaconu | — |

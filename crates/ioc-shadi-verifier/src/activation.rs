@@ -78,10 +78,14 @@ struct Observation {
     deadline: Option<Instant>,
     inactive: bool,
     invalidated_revision: u64,
+    receipt_revision: u64,
 }
 impl Observation {
     fn invalidate(&mut self) {
         self.inactive = true;
+        // A verifier receipt can be ahead of our independent poll. Once held,
+        // it must be fenced along with locally observed grants after any loss.
+        self.invalidated_revision = self.invalidated_revision.max(self.receipt_revision);
         if let Some(proof) = &self.proof {
             self.invalidated_revision = self.invalidated_revision.max(proof.revision);
         }
@@ -205,28 +209,30 @@ impl ActivationGate {
     }
     /// A held allow remains usable only within both independent leases. A newer
     /// renewal cannot extend the already issued receipt's absolute validity.
+    /// Independent readers may observe renewals in either order; matching active
+    /// generations do not require the host to have polled the receipt's revision.
     pub fn check_receipt(&self, receipt: &ActivationProof) -> Result<(), AuthorizationError> {
-        let current = self.check()?;
+        self.check()?;
         let observation = match &self.backend {
             Backend::File(_, observation) => observation,
             Backend::Kubernetes { observation, .. } => observation,
             #[cfg(test)]
             Backend::Test(observation) => observation,
         };
-        let invalidated = observation
+        let mut observation = observation
             .lock()
-            .map_err(|_| AuthorizationError::InactiveGeneration)?
-            .invalidated_revision;
+            .map_err(|_| AuthorizationError::InactiveGeneration)?;
+        let current = observation.check((&self.epoch, &self.generation))?;
         if receipt.revoked
             || receipt.revision == 0
-            || receipt.revision <= invalidated
+            || receipt.revision <= observation.invalidated_revision
             || receipt.epoch != current.epoch
             || receipt.generation != current.generation
-            || receipt.revision > current.revision
             || receipt.remaining()?.is_zero()
         {
             return Err(AuthorizationError::InactiveGeneration);
         }
+        observation.receipt_revision = observation.receipt_revision.max(receipt.revision);
         Ok(())
     }
     fn kubernetes(mut config: KubernetesActivation) -> Result<Arc<Self>, AuthorizationError> {
@@ -553,6 +559,95 @@ mod tests {
         gate.check_receipt(&old).unwrap();
     }
     #[test]
+    fn independently_polled_host_accepts_newer_receipt_without_renewing_local_lease() {
+        for kubernetes in [false, true] {
+            let gate = ActivationGate::fixture_platform(kubernetes);
+            let local = gate.check().unwrap();
+            let mut receipt = local.clone();
+            receipt.revision += 1;
+            receipt.expires_at = (time::OffsetDateTime::now_utc() + time::Duration::seconds(25))
+                .format(&time::format_description::well_known::Rfc3339)
+                .unwrap();
+            gate.check_receipt(&receipt).unwrap();
+            assert_eq!(gate.check().unwrap(), local);
+
+            let state = match &gate.backend {
+                Backend::Test(state) => state,
+                Backend::Kubernetes { observation, .. } => observation,
+                Backend::File(_, _) => unreachable!(),
+            };
+            state.lock().unwrap().deadline = Some(Instant::now());
+            assert!(gate.check_receipt(&receipt).is_err());
+        }
+    }
+    #[test]
+    fn newer_receipt_cannot_override_inactive_local_observation() {
+        for kubernetes in [false, true] {
+            for failure in [
+                "revoked",
+                "expired",
+                "observation_lost",
+                "epoch",
+                "generation",
+            ] {
+                let gate = ActivationGate::fixture_platform(kubernetes);
+                let local = gate.check().unwrap();
+                let mut receipt = local.clone();
+                receipt.revision += 2;
+                let state = match &gate.backend {
+                    Backend::Test(state) => state,
+                    Backend::Kubernetes { observation, .. } => observation,
+                    Backend::File(_, _) => unreachable!(),
+                };
+                {
+                    let mut state = state.lock().unwrap();
+                    if failure == "observation_lost" {
+                        // API errors, including rejected physical binding/Pod identity,
+                        // invalidate the independent host observation.
+                        state.invalidate();
+                    } else {
+                        let mut next = local.clone();
+                        next.revision += 1;
+                        match failure {
+                            "revoked" => next.revoked = true,
+                            "expired" => next.expires_at = "2000-01-01T00:00:00Z".into(),
+                            "epoch" => next.epoch = "replacement".into(),
+                            "generation" => next.generation = "replacement".into(),
+                            _ => unreachable!(),
+                        }
+                        assert!(state
+                            .observe(next, (&gate.epoch, &gate.generation))
+                            .is_err());
+                    }
+                }
+                assert!(gate.check_receipt(&receipt).is_err(), "{failure}");
+            }
+        }
+    }
+    #[test]
+    fn newer_receipt_still_requires_valid_identity_and_lease() {
+        let gate = ActivationGate::fixture();
+        for failure in [
+            "revoked",
+            "expired",
+            "malformed_expiry",
+            "epoch",
+            "generation",
+        ] {
+            let mut receipt = gate.check().unwrap();
+            receipt.revision += 1;
+            match failure {
+                "revoked" => receipt.revoked = true,
+                "expired" => receipt.expires_at = "2000-01-01T00:00:00Z".into(),
+                "malformed_expiry" => receipt.expires_at = "invalid".into(),
+                "epoch" => receipt.epoch = "replacement".into(),
+                "generation" => receipt.generation = "replacement".into(),
+                _ => unreachable!(),
+            }
+            assert!(gate.check_receipt(&receipt).is_err(), "{failure}");
+        }
+    }
+    #[test]
     fn resumed_generation_cannot_resurrect_receipt_from_before_revocation() {
         for kubernetes in [false, true] {
             let gate = ActivationGate::fixture_platform(kubernetes);
@@ -571,6 +666,31 @@ mod tests {
                 .unwrap();
             gate.check_receipt(&resumed).unwrap();
             assert!(gate.check_receipt(&old).is_err());
+        }
+    }
+    #[test]
+    fn recovered_host_cannot_resurrect_previously_accepted_newer_receipt() {
+        for kubernetes in [false, true] {
+            let gate = ActivationGate::fixture_platform(kubernetes);
+            let mut receipt = gate.check().unwrap();
+            receipt.revision += 1;
+            gate.check_receipt(&receipt).unwrap();
+            let state = match &gate.backend {
+                Backend::Test(state) => state,
+                Backend::Kubernetes { observation, .. } => observation,
+                Backend::File(_, _) => unreachable!(),
+            };
+            state.lock().unwrap().invalidate();
+            assert!(gate.check_receipt(&receipt).is_err());
+            let mut recovered = receipt.clone();
+            recovered.revision += 1;
+            state
+                .lock()
+                .unwrap()
+                .observe(recovered.clone(), (&gate.epoch, &gate.generation))
+                .unwrap();
+            gate.check_receipt(&recovered).unwrap();
+            assert!(gate.check_receipt(&receipt).is_err());
         }
     }
     #[test]
@@ -698,7 +818,8 @@ mod file_tests {
     #[test]
     fn observed_file_loss_permanently_invalidates_held_receipt() {
         for malformed in [false, true] {
-            let (directory, gate, receipt) = file_gate();
+            let (directory, gate, mut receipt) = file_gate();
+            receipt.revision += 1;
             gate.check_receipt(&receipt).unwrap();
             let path = directory.join("control.json");
             if malformed {

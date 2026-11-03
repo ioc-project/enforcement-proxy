@@ -185,6 +185,19 @@ func TestCanonicalAutomaticallyQualifiesEachActualPodWithoutAuditAndRetires(t *t
 	if len(pods) != 1 || pods["pod-uid"] == nil || grant["revoked"] != false {
 		t.Fatalf("actual qualified Pod did not get its own lease: %+v", grant)
 	}
+	// An unrelated invalid deployment input must not revoke an active MAS.
+	other := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "other-invalid", Namespace: r.Config.Namespace, Labels: map[string]string{IdentityConfigLabel: "true"}}, Data: map[string]string{"namespace": "unrelated", "identity.yaml": "[invalid"}}
+	if err := c.Create(context.Background(), other); err != nil {
+		t.Fatal(err)
+	}
+	canonicalReconcile(t, r, cm.Name)
+	if err := c.Get(context.Background(), client.ObjectKeyFromObject(binding), binding); err != nil {
+		t.Fatal(err)
+	}
+	grant, _, _ = unstructured.NestedMap(binding.Object, "status", "runtimeGate")
+	if grant["revoked"] != false {
+		t.Fatal("unrelated invalid configuration revoked active binding", grant)
+	}
 	if err := c.Delete(context.Background(), cm); err != nil {
 		t.Fatal(err)
 	}

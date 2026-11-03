@@ -128,7 +128,7 @@ func (r *Reconciler) rejectCanonicalConflicts(ctx context.Context, source *corev
 		references[member.Reference] = true
 	}
 	for _, other := range configs.Items {
-		if other.Name == source.Name {
+		if other.Name == source.Name || other.Data["namespace"] != source.Data["namespace"] {
 			continue
 		}
 		config, err := reconciler.DecodeIdentity(strings.NewReader(other.Data["identity.yaml"]))
@@ -211,7 +211,79 @@ func (r *Reconciler) retireCanonicalBinding(ctx context.Context, binding *unstru
 	if err := r.writeCanonicalGrant(ctx, binding, nil, true, "Retired"); err != nil {
 		return err
 	}
-	return r.status(ctx, binding, map[string]bool{"Qualified": false}, "DesiredMemberRemoved")
+	if err := r.status(ctx, binding, map[string]bool{"Qualified": false}, "DesiredMemberRemoved"); err != nil {
+		return err
+	}
+	return r.finishCanonicalRetirement(ctx, binding)
+}
+
+// Keep interception until the workload and its last Pods are gone.
+func (r *Reconciler) finishCanonicalRetirement(ctx context.Context, binding *unstructured.Unstructured) error {
+	workload, _, _ := unstructured.NestedString(binding.Object, "spec", "workloadName")
+	dep := &appsv1.Deployment{}
+	if err := r.Get(ctx, types.NamespacedName{Namespace: binding.GetNamespace(), Name: workload}, dep); err == nil {
+		return nil
+	} else if !apierrors.IsNotFound(err) {
+		return err
+	}
+	pods := &corev1.PodList{}
+	if err := r.List(ctx, pods, client.InNamespace(binding.GetNamespace())); err != nil {
+		return err
+	}
+	// Labels alone cannot prove that every former application Pod is gone.
+	// Retain the guard for Pods of the recorded Deployment's ReplicaSets too.
+	deploymentUID, _, _ := unstructured.NestedString(binding.Object, "spec", "deploymentUID")
+	replicas := &appsv1.ReplicaSetList{}
+	if err := r.List(ctx, replicas, client.InNamespace(binding.GetNamespace())); err != nil {
+		return err
+	}
+	ownedReplicas := map[types.UID]bool{}
+	for _, replica := range replicas.Items {
+		for _, owner := range replica.OwnerReferences {
+			if owner.Kind == "Deployment" && string(owner.UID) == deploymentUID && deploymentUID != "" {
+				ownedReplicas[replica.UID] = true
+			}
+		}
+	}
+	for _, pod := range pods.Items {
+		if pod.Labels[ownerLabel] == binding.GetName() {
+			return nil
+		}
+		for _, owner := range pod.OwnerReferences {
+			if owner.Kind == "ReplicaSet" && ownedReplicas[owner.UID] {
+				return nil
+			}
+		}
+	}
+	for _, gvk := range append(resourceGVKs, corev1.SchemeGroupVersion.WithKind("ConfigMap")) {
+		objects := &unstructured.UnstructuredList{}
+		objects.SetGroupVersionKind(gvk.GroupVersion().WithKind(gvk.Kind + "List"))
+		if err := r.List(ctx, objects, client.InNamespace(binding.GetNamespace()), client.MatchingLabels{ownerLabel: binding.GetName()}); err != nil {
+			return err
+		}
+		for i := range objects.Items {
+			if err := r.Delete(ctx, &objects.Items[i]); err != nil && !apierrors.IsNotFound(err) {
+				return err
+			}
+		}
+	}
+	// A retained retirement record may be explicitly adopted again. Keep its
+	// cleanup finalizer until deletion is actually requested.
+	if binding.GetDeletionTimestamp() == nil {
+		return nil
+	}
+	base := binding.DeepCopy()
+	retained := []string{}
+	for _, value := range binding.GetFinalizers() {
+		if value != finalizer {
+			retained = append(retained, value)
+		}
+	}
+	binding.SetFinalizers(retained)
+	if reflect.DeepEqual(base.GetFinalizers(), retained) {
+		return nil
+	}
+	return r.Patch(ctx, binding, client.MergeFrom(base))
 }
 
 // Retire prior namespace/adapters before creating any replacement component.
@@ -593,9 +665,28 @@ func (r *Reconciler) canonicalRequestsForObject(ctx context.Context, object clie
 		return nil
 	}
 	var requests []ctrl.Request
+	seen := map[string]bool{}
+	enqueue := func(name string) {
+		if name != "" && !seen[name] {
+			seen[name] = true
+			requests = append(requests, ctrl.Request{NamespacedName: types.NamespacedName{Namespace: r.Config.Namespace, Name: identityRequestPrefix + name}})
+		}
+	}
 	for _, config := range configs.Items {
 		if object.GetNamespace() == r.Config.Namespace || config.Data["namespace"] == object.GetNamespace() {
-			requests = append(requests, ctrl.Request{NamespacedName: types.NamespacedName{Namespace: r.Config.Namespace, Name: identityRequestPrefix + config.Name}})
+			enqueue(config.Name)
+		}
+	}
+	// A deleted identity ConfigMap cannot route the subsequent Deployment/Pod
+	// deletion events. Retained bindings must keep their retirement queue alive.
+	if contains(r.Config.WorkloadNamespaces, object.GetNamespace()) {
+		bindings := &unstructured.UnstructuredList{}
+		bindings.SetGroupVersionKind(BindingGVK.GroupVersion().WithKind("MediationBindingList"))
+		if err := r.List(ctx, bindings, client.InNamespace(object.GetNamespace())); err != nil {
+			return requests
+		}
+		for _, binding := range bindings.Items {
+			enqueue(binding.GetAnnotations()[canonicalSourceAnnotation])
 		}
 	}
 	return requests

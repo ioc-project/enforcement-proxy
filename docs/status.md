@@ -2,12 +2,12 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-11-02T13:53:15Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-11-03T10:02:56Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Summary
 
-45 active, 14 blocked, 14 deferred and 315 closed records.
+46 active, 14 blocked, 14 deferred and 316 closed records.
 
 Accepted ADRs 0035/0041 set December 15 delivery to SHADi AgentBridge sender authorization and Kubernetes/Envoy via explicit manifests; supervisor remains deferred. Scoped automatic injection is implemented after PR #347; production identity/release qualification remains open and it stays outside the December gate. Implementation and validation evidence live in [architecture](architecture.md#progress-against-architecture). See [team assignments](team-assignments.md#agentbridge-collaboration-with-the-core-team) for AgentBridge delivery, shared-core/security and contract/audit responsibilities.
 
@@ -16,6 +16,7 @@ Accepted ADRs 0035/0041 set December 15 delivery to SHADi AgentBridge sender aut
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
 | `lqyw` | Implement ADR 0044 automatic adapter reconciliation | in_progress | P1 | Rafael Silva (rafaelsi) | — |
+| `yb4e` | Fix PR 365 integration runner disk exhaustion | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 
 ## Ready P1 Work
 
@@ -32,6 +33,7 @@ Accepted ADRs 0035/0041 set December 15 delivery to SHADi AgentBridge sender aut
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
+| `i34y` | Address PR 365 lifecycle isolation and review feedback | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `lqyw.8` | Complete live adapter qualification and open implementation draft PR | closed | P1 | — | — |
 | `lqyw.7` | Validate ADR0044 implementation outside demo deployments | closed | P1 | — | — |
 | `8x76` | Automate version-tag promotion of validated GHCR images | closed | P1 | Rafael Silva (rafaelsi) | — |
@@ -39,6 +41,5 @@ Accepted ADRs 0035/0041 set December 15 delivery to SHADi AgentBridge sender aut
 | `lqyw.6` | Complete shared setup reload and lifecycle coverage | closed | P1 | — | — |
 | `lqyw.1` | Validate and bind deployment-supplied canonical identities | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `lqyw.3` | Complete SHADi automatic setup and runtime fencing | closed | P1 | — | — |
-| `lqyw.4` | Complete Kubernetes deployment identity reconciliation | closed | P1 | — | — |
 
 See [actions](actions.md), [issues](issues.md), [discussions](discussions.md) and [decision log](decision-log.md).
