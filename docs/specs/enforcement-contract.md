@@ -44,17 +44,27 @@ Its commented `reserved 3` is not an active protobuf reservation.
 
 [ADR 0044](../decisions/0044-automatic-adapter-discovery-and-continuous-reconciliation.md) and the
 [adapter setup specification](adapter-setup.md) select deployment-supplied canonical MAS, agent and
-MCP server IDs, propagated to workloads and generated adapter configuration. This automation remains
-unimplemented; existing routes and SHADi trusted-host registries still supply runtime identity.
-The target controller performs no CFN registry read, name/URL resolution or membership validation.
+MCP server IDs, propagated to workloads and generated adapter configuration. The shared controller implements this flow for
+Docker/Compose and Kubernetes with both adapters. The Docker launcher compiles a private
+enrollment descriptor from the native Compose context and protected installation environment;
+Kubernetes uses protected identity ConfigMaps. Renderers produce full Envoy/sidecar or SHADi host/verifier
+configuration, credentials and workload settings from one desired generation. Selected instances
+must pass physical qualification and runtime generation gates. There is no manual registry or
+static-route deployment fallback. Live qualification of the rebuilt adapters remains separate.
+The controller performs no CFN registry read, name/URL resolution or membership validation.
 No `GetMASIdentity` or other discovery RPC is requested, and this decision adds no wire fields.
 
 Workspace stays fixed `default`; the request has no `workspace_id`. CFN uses its configured workspace
 internally. The inspected CFN handler forwards submitted source/destination references to its CE;
 a disposition is not proof of registry membership. The deployer owns ID correctness and must reflect
-CFN-only changes/deletions in deployment configuration. For MCP, the target uses the supplied server
-ID in `destination_agent_id` with MCP metadata; activation requires qualification of those reference
-semantics with the deployed CE, not merely successful protobuf parsing.
+CFN-only changes/deletions in deployment configuration. The Docker renderer copies a declared MCP
+server's exact `mcp_server_id` into `destination_agent_id` with MCP metadata. The deployer supplies
+an external provider's canonical ID through the supported connection setting in
+`external_destinations`; a caller ID is not a provider fallback. Qualification must establish the
+deployed CE's interpretation of these references. Successful protobuf parsing does not establish it.
+See the [Docker setup guide](../../deployments/compose/enforcement-proxy-runtime/README.md)
+for the deployment workflow and generated adapter specifications,
+and [specification index](README.md) for the related adapter contracts.
 
 ## Activity-span reference target
 
@@ -286,6 +296,8 @@ presented, validated by Envoy, and contain the route's exact `source_uri_san`. I
 must equal `upstream_cluster`. These checks run before CF and again before forwarding an allow.
 HTTP headers (including forwarded certificate headers) cannot supply this evidence. The operator
 owns the mapping from URI SAN/cluster to CF IDs and the cluster's endpoint/TLS configuration.
+In the automatic Docker profile, the controller generates that mapping from declared IDs and
+supported Compose connections. The filter still consumes an explicit immutable route table.
 The Go filter must immediately precede the router; later route mutation is unsupported.
 The accepted [Istio outbound source mode](#istio-local-outbound-identity) is a separate
 explicit exception: `istio_local_workload` authenticates a protected local Pod
@@ -311,6 +323,36 @@ Local metadata validation errors never invoke failure posture: both `fail_closed
 reject them without an upstream call. Evidence is `degraded`, `local_validation`, with no invented
 CF disposition. An identity mismatch before CF follows the same rule. A binding change detected
 after CF preserves the returned disposition but records that it was not forwarded.
+
+### Envoy sidecar generation gate
+
+The Docker renderer sets three optional Go-plugin fields together: `activation_file`,
+`activation_epoch` and `activation_generation`. The file path must be absolute. Existing plugin
+configurations with all three fields absent retain their current behavior; a partial configuration
+fails parsing. These fields configure the local adapter and add nothing to the CF request.
+
+The controller publishes the read-only control file with `epoch`, `generation`, positive `revision`,
+`revoked` and `expires_at` fields. The Go filter checks the file before mediation and checks again
+before releasing an allowed request to the router. The gate rejects missing, malformed or oversized
+state, a mismatched epoch/generation, revocation and expiry. It also rejects revision rollback and
+changes to an observed revision. Rereading identical state cannot extend its observed monotonic
+deadline: the timestamp and a maximum 30-second local lease both bound validity.
+
+A gate failure returns a local rejection under either CF failure posture. If CF already returned
+ALLOW, the final record retains that disposition and the decision-time MAS/source/destination IDs,
+with `degraded`, `local_validation` and `not_called`. Requests already released retain their actual
+transport outcome. The gate performs bounded local-file reads without a network service or polling
+goroutine; the [setup contract](adapter-setup.md) owns controller renewal and retirement behavior.
+
+The [gate tests](../../backend/internal/runtimegate/file_test.go) and
+[filter tests](../../backend/internal/envoy/activation_test.go) cover local expiry/revocation,
+revision and clock rollback, and a held ALLOW rejected before `Continue`. On 2026-10-30, the rebuilt
+Go filter loaded in actual Envoy. On 2026-11-02, the public Docker drivers passed ten lifecycle
+cases per adapter and seven MCP/two-MAS cases per adapter, with real forwarding effects and
+received/stored canonical IDs. These runs use an explicit published-contract CF test double;
+they do not establish production CF/CE policy acceptance. See the named
+[architecture evidence](../architecture.md#deployment-environments-constraints-and-degradation-modes)
+and the separate native Kubernetes qualification boundary.
 
 ## Connection and decision deadline
 
@@ -377,18 +419,29 @@ be loopback or an approved local Pod IP, with exact workload/cluster matching
 before CF and again before forwarding. Missing, foreign, stale or revoked
 bindings fail closed regardless of CF posture. Replacements inherit no approval.
 
-The protected catalogue contains the mapping and administrator approvals. The
-operator validates actual Pod ServiceAccount, owner chain, IPs, configuration hash,
-privileges, trusted helper artifacts/mounts and native filter composition before
-projecting approvals. Approval changes do not roll Pods. The first implementation
-requires administrator-qualified Istio CNI; Pods using `istio-init` cannot activate
-this source mode. Administrators qualify enforced network/admission protections
-and exact destination TLS/SAN configuration. Configuration/status checks alone
-are not proof of those protections. Disable/drain Pods before changing them;
-projected-volume refresh and reconciliation do not provide immediate revocation.
-Approvals pin the old configuration: drain and clear grants before changing
-bundle/profile/runtime/Secret inputs, then qualify and approve the replacement
-Pods. See the [operator upgrade sequence](../../deployments/helm/ioc-enforcement-proxy/operator.md#upgrading-an-approved-local-workload).
+Protected canonical inputs bind the supplied IDs to exact workload owners. The controller
+qualifies actual Pod ServiceAccounts, owner chains, IPs, configuration hashes, privileges,
+trusted artifacts/mounts, filter composition and selected endpoint ports before publishing
+per-Pod grants. Istio CNI and the ABI-qualified integration remain installation requirements;
+Pods using an unqualified redirect path cannot activate this source mode.
+The qualified native Istio/CNI profile uses proxy UID/GID `1337`. Each application
+must declare its effective UID and primary GID in the container or inherited Pod security context;
+unknown image defaults and either excluded ID cannot qualify. An overridden proxy identity cannot
+redefine the qualified kernel exclusions. Supplementary/FSGroup membership alone does not change
+the socket's primary GID and is not rejected. Unsupported traffic-exclusion or interception
+overrides also prevent qualification. Revoking a proxy grant does not block raw traffic that an
+unsafe configuration excludes from the kernel redirect; such a workload is outside this profile,
+not a successfully protected application.
+The qualified mesh supplies the `istio-proxy` container at Pod injection time. Owner-defined
+containers or initializers with that reserved name are unsupported and rejected before template
+staging and during admission qualification; retaining the correct image does not authorize custom
+execution hooks in the trusted proxy role.
+
+Changes revoke affected admissions before staging replacements and automatically qualifying
+current Pods. Runtime readers use the protected API grant with a maximum 30-second lease;
+projected-volume refresh cannot renew it. Held authorizations retain their original expiry
+and become invalid after observed revocation. There is no administrator approval or manual
+profile deployment path. See [configuration updates](../../deployments/helm/ioc-enforcement-proxy/operator.md#configuration-updates).
 
 Implementation evidence (2026-10-28): build and Go tests passed; Python suite
 371 tests with three opt-in skips; standalone Envoy TLS/route regression passed.

@@ -48,7 +48,7 @@ def bridge_filter():
         }} for key, value in (("x-ioc-active-trace-id", "%TRACE_ID%"), ("x-ioc-active-span-id", "%SPAN_ID%"))]}}}
 
 
-def bootstrap(without_bridge=False):
+def bootstrap(plugin_reference, without_bridge=False):
     listeners = []
     for sampling, port in ((100, 18080), (0, 18081)):
         filters = [{"name": "ioc.traceparent", "typed_config": {
@@ -62,8 +62,8 @@ def bootstrap(without_bridge=False):
         filters += [{"name": "envoy.filters.http.golang", "typed_config": {
             "@type": "type.googleapis.com/envoy.extensions.filters.http.golang.v3alpha.Config",
             "library_id": "ioc-sidecar-core", "library_path": "/plugin.so", "plugin_name": "ioc_sidecar_core",
-            "plugin_config": {"@type": "type.googleapis.com/google.protobuf.StringValue", "value": json.dumps({
-                "spec_path": "/config/profile.json", "direction": "inbound", "active_span_bridge": True})}}},
+            "plugin_config": {"@type": "type.googleapis.com/google.protobuf.StringValue", "value": json.dumps(
+                plugin_reference | {"direction": "inbound", "active_span_bridge": True})}}},
             {"name": "envoy.filters.http.router", "typed_config": {"@type": "type.googleapis.com/envoy.extensions.filters.http.router.v3.Router"}}]
         hcm = {"@type": "type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager",
                "stat_prefix": f"trace_bridge_{sampling}", "tracing": {
@@ -145,6 +145,7 @@ def wait_ready(evidence_url, admin):
 
 
 def main():
+    from activation import ActivationLease
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--plugin", required=True, type=Path)
     parser.add_argument("--fixture-binary", required=True, type=Path)
@@ -162,6 +163,7 @@ def main():
     prefix = "ioc-istio-trace-bridge-" + secrets.token_hex(6)
     containers = []
     network = False
+    lease = None
     summary = {"passed": False, "scope": __doc__, "negativeControl": args.without_bridge, "cases": []}
 
     def save(name, value):
@@ -171,8 +173,9 @@ def main():
 
     try:
         save("started-utc.txt", datetime.datetime.now(datetime.timezone.utc).isoformat())
-        save("envoy.json", bootstrap(args.without_bridge))
         save("profile.json", profile())
+        lease = ActivationLease(output).__enter__()
+        save("envoy.json", bootstrap(lease.reference('/config/profile.json'), args.without_bridge))
         artifact_metadata = {"envoyImage": args.envoy_image, "wasmImage": args.wasm_image,
                              "pluginSHA256": hashlib.sha256(args.plugin.read_bytes()).hexdigest(),
                              "fixtureSHA256": hashlib.sha256(args.fixture_binary.read_bytes()).hexdigest()}
@@ -293,6 +296,8 @@ def main():
             save(container + ".log", docker("logs", container, check=False))
         raise
     finally:
+        if lease is not None:
+            lease.__exit__(None, None, None)
         for container in reversed(containers):
             docker("rm", "-f", container, check=False)
         if network:
@@ -356,6 +361,7 @@ def validate_result(result, evidence):
 
 def local_identity_main():
     """Native physical-origin and carrier checks with per-Pod approvals; fixture services only."""
+    from activation import ActivationLease
     p = argparse.ArgumentParser(description=local_identity_main.__doc__)
     p.add_argument('--plugin', type=Path, required=True)
     p.add_argument('--fixture-binary', type=Path, required=True)
@@ -377,7 +383,16 @@ def local_identity_main():
     def approve(value):
         (out/'local-workload.json').write_text(json.dumps(value))
     approve(binding)
-    config = bootstrap()
+    local_profile=profile()
+    routes=[r for r in local_profile['mediation']['inbound']['routes'] if r['activity_profile']=='external']
+    for route in routes:
+        route.pop('allow_insecure_local')
+        route.update(source_mode='istio_local_workload',local_workload=identity,upstream_cluster=cluster)
+    local_profile['mediation']=dict(inbound=dict(routes=[]),outbound=dict(routes=routes))
+    (out/'profile.json').write_text(json.dumps(local_profile))
+    lease = ActivationLease(out).__enter__()
+    reference = lease.reference('/config/profile.json')
+    config = bootstrap(reference)
     for c in config['static_resources']['clusters']:
         if c['name']=='fixture': c['name']=cluster
     for listener in config['static_resources']['listeners']:
@@ -385,16 +400,9 @@ def local_identity_main():
         hcm['route_config']['virtual_hosts'][0]['routes'][0]['route']['cluster']=cluster
         filters=hcm['http_filters']
         plugin=filters[-2]['typed_config']['plugin_config']
-        plugin['value']=json.dumps(dict(spec_path='/config/profile.json', direction='outbound', active_span_bridge=True, local_workload_binding=True))
+        plugin['value']=json.dumps(reference | dict(direction='outbound', active_span_bridge=True, local_workload_binding=True))
         filters.insert(-2, dict(name='ioc.local_origin', typed_config={'@type':'type.googleapis.com/envoy.extensions.filters.http.lua.v3.Lua','inline_code':'function envoy_on_request(h)\n h:streamInfo():dynamicMetadata():set("ioc.local_origin", "direct_remote", h:streamInfo():downstreamDirectRemoteAddress())\nend'}))
-    local_profile=profile()
-    routes=[r for r in local_profile['mediation']['inbound']['routes'] if r['activity_profile']=='external']
-    for route in routes:
-        route.pop('allow_insecure_local')
-        route.update(source_mode='istio_local_workload',local_workload=identity,upstream_cluster=cluster)
-    local_profile['mediation']=dict(inbound=dict(routes=[]),outbound=dict(routes=routes))
     (out/'envoy.json').write_text(json.dumps(config))
-    (out/'profile.json').write_text(json.dumps(local_profile))
     try:
         docker('network','create',name)
         fixture=name+'-fixture'; created.append(fixture)
@@ -459,6 +467,7 @@ def local_identity_main():
         (out/'summary.json').write_text(json.dumps(dict(passed=True,scope=local_identity_main.__doc__,envoyImage=args.envoy_image,pluginSHA256=hashlib.sha256(args.plugin.read_bytes()).hexdigest(),wasmSHA256=hashlib.sha256(args.wasm.read_bytes()).hexdigest(),cases=results),indent=2))
         print(json.dumps(results,indent=2))
     finally:
+        lease.__exit__(None, None, None)
         for c in reversed(created):
             docker('rm', '-f', c, check=False)
         docker('network', 'rm', name, check=False)

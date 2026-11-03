@@ -1,7 +1,8 @@
 # Python test suite
 
 Run commands from the repository root. The suite uses standard-library `unittest`;
-manifest checks also require Helm, PyYAML and the Docker Compose CLI. Launcher
+manifest checks also require Helm, the Docker Compose CLI and the pinned dependencies
+in `tests/requirements.txt` (`python3 -m pip install -r tests/requirements.txt`). Launcher
 fixtures use local HTTP sockets and fake Docker/Kubernetes commands. Some checks
 require a C compiler for packet-policy fixtures. The Demo CE configuration check
 starts a disposable Docker container and skips if its image is unavailable;

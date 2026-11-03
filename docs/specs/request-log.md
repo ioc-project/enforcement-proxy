@@ -50,6 +50,11 @@ permanent delivery failure, shutdown or crash. Running-process drop/failure/dept
 observed conditions; a crash may lose both records and unsampled metrics. ADR 0029 keeps enforcement
 independent of journal availability. Stronger guarantees require a new durability/backpressure decision.
 
+Continuous deployment qualification preserves this separation: loss of a journal-only dependency
+cannot revoke an otherwise valid admission lease. Application and transport dependencies retain
+their checks. Initial deployment still follows its declared startup prerequisites; ongoing journal
+delivery remains asynchronous and cannot become a controller-imposed per-request gate.
+
 ### Operational guarantee
 
 The accepted first-release profile is bounded, volatile and best effort. It guarantees that audit
@@ -81,7 +86,8 @@ When an allow is applied, the original is forwarded; there is no separate popula
 there is no upstream applied form. Never fabricate a CE reason, attestation or identity.
 
 The returned CF disposition is preserved independently of the final adapter outcome. A CF `allow`
-does not prove that forwarding occurred: Envoy rechecks peer binding after CF, and every adapter
+does not prove that forwarding occurred: Envoy rechecks peer binding and any configured
+[generation gate](enforcement-contract.md#envoy-sidecar-generation-gate) after CF, and every adapter
 can observe cancellation or teardown before invoking upstream. Those final records retain `allow`,
 use `degraded` with `local_validation` or `canceled_before_upstream`, and declare `not_called`.
 Cancellation before a fail-open invocation likewise uses `canceled_before_upstream`, with an
@@ -89,6 +95,11 @@ unspecified CF disposition; the final cancellation reason replaces the provision
 A cancellation after invocation does not erase `attempted` evidence. Envoy continuation records an
 attempt; only a transport-confirmed upstream response establishes `completed`. A router-generated
 reset or timeout reply remains `attempted`, even if Envoy reports an upstream address.
+
+Automatic setup preserves the decision-time MAS/source/destination IDs in these records. A
+controller identity replacement or retirement can stop a held request through the local gate;
+it cannot relabel that request or erase effects already sent upstream. The
+[setup lifecycle](adapter-setup.md) changes admission, not audit delivery guarantees.
 
 The mediation-core accepts these explicit local-stop combinations only with `degraded`, `not_called`
 and an allow or unspecified disposition. An `allowed` record requires attempted/completed upstream;

@@ -13,6 +13,20 @@ also withdrawn: the deployment owner must reflect registry changes in the identi
 The original decision remains in [PR #364](https://github.com/cisco-eti/ioc-scaling-enforcement-proxy/pull/364)
 and git history. At Rafael's explicit request, this amendment stays in ADR 0044.
 
+**Input clarification — 2026-11-02, at Rafael's request:** Do not require an additional
+owner-authored setup JSON. Docker uses the existing native Compose context, one canonical identity
+YAML and installation environment. The launcher records that exact context; the backend derives
+and reloads its protected internal descriptor. Kubernetes keeps its native identity ConfigMaps
+and installation values. Generated configuration and enrollment state are implementation artifacts,
+not another manual source of IDs, routes or adapter settings.
+
+The public Docker launcher uses the packaged controller with native persistent Docker volume
+storage on Linux and Docker Desktop. State, enrollment, credentials, generations and leases stay
+on that volume; the host retains original authoritative inputs and private, nonsecret launch metadata.
+The launcher derives mounts and socket access. No owner-written controller Compose file,
+host Go/Cargo toolchain or storage-mode selector is required. Missing or corrupt durable enrollment
+requires recovery; it must never become an empty desired set.
+
 **Amends:** [0037](0037-istio-is-the-first-automatic-kubernetes-injection-substrate.md)'s
 manually authored mediation profiles, individual administrator Pod approvals, existing-secret-only
 integration and manual de-adoption; [0041](0041-shadi-sender-verifier-replaces-slim-relay.md)'s
@@ -25,8 +39,8 @@ Existing deployments retain their current controls until the automated replaceme
 [0043](0043-audit-persistence-destinations-and-backend-settings.md)'s audit ownership.
 
 **Tracking:** `x0rg` covers the original document; `n0fd` covers this amendment and its
-[behavioral specification](../specs/adapter-setup.md). Implementation is tracked by `lqyw` and is not yet delivered.
-No new wire schema, implementation completion or delivery date is claimed.
+[behavioral specification](../specs/adapter-setup.md). Implementation and live qualification are tracked separately by `lqyw`.
+This amendment introduces no CFN wire schema or delivery date.
 
 > **Delivery-scope amendment — 2026-11-03:** Accepted [ADR 0045](0045-december-releases-sidecar-and-openshell-shadi-follows.md) postpones SHADi. The SHADi host and
 > route generation described here follows SHADi's later release; the Envoy scope is unchanged.
@@ -34,12 +48,17 @@ No new wire schema, implementation completion or delivery date is claimed.
 
 ## Context
 
-The current demo setup combines a resolved MAS ID with separately configured agent aliases and
-route tables. The [Envoy setup](../../demos/docker-compose/noa/envoy-setup/config/prepare.py) replaces
-`mas_id` but retains configured `source_agent_id` and `destination_agent_id`. The
-[SHADi setup](../../demos/docker-compose/noa/shadi-credentials/setup.py) uses host names as agent IDs
+At decision time, the demo setup combined a resolved MAS ID with separately configured agent aliases and
+route tables. The former Docker Envoy preparer replaced
+`mas_id` but retained configured `source_agent_id` and `destination_agent_id`. The
+SHADi setup (`shadi-credentials/setup.py`, retained in Git history) used host names as agent IDs
 and explicit demo host/route lists. Configuring only `MAS_ID` cannot make all identity fields match
 the existing CFN records.
+
+Repository maintenance note (2026-10-30): the shared controller replaces the former Docker
+preparers and Minikube manual profiles. Static route/host files, credential generators and
+manual approval deployment paths have been removed. Current inputs and qualification boundaries
+are documented in [automatic adapter setup](../specs/adapter-setup.md).
 
 Inspection of the running NOA Docker deployment on 2026-10-30 found both UUID-based registrations
 and legacy alias registrations, while the verifier used aliases. The inspected agent registrations
@@ -211,9 +230,8 @@ qualified versions. They must not resolve identities independently. Join the dec
 with the platform inventory. A deployment route change triggers a new generation even when the
 declared IDs are unchanged. Neither renderer queries CFN for setup.
 
-This includes the complete equivalent of the current
-[`envoy.yaml`](../../demos/docker-compose/noa/config/envoy/envoy.yaml) and its
-[`sidecar-spec.yaml`](../../demos/docker-compose/noa/config/envoy/sidecar-spec.yaml), not only
+This includes the complete equivalent of the former static `envoy.yaml` and
+`sidecar-spec.yaml` (retained in Git history), not only
 `MAS_ID` substitution. Listeners, virtual hosts, clusters/endpoints, route matches, path/host
 rewrites, upstream/downstream TLS, timeouts, Wasm/Go/router placement, plugin paths and logging
 configuration are generated from the same snapshot. Existing application/provider settings supply
@@ -493,7 +511,12 @@ Initial changes use coordinated restart unless a reload path is already supporte
 Receipts include installation epoch, generation hash and physical instance identity. Activation
 requires matching affected workload/host/filter/verifier receipts and steering evidence.
 
-Implementation remains to be delivered and qualified. No CFN discovery contract, token acquisition,
+Implementation now includes the shared Docker supervisor, both adapter renderers/materializers,
+Kubernetes canonical reconciliation and runtime gates. The complete live acceptance matrix for
+the rebuilt images remains to be qualified under `lqyw`. The installation environment, identity template and
+controller belong to the existing Compose deployment. Its versioned descriptor is internal generated
+state; no separate deployment stack or owner-authored setup JSON is required.
+No CFN discovery contract, token acquisition,
 team request or new standalone service is pending for this setup design. Existing platform access,
 qualified adapter integrations and runtime enforcement/transport dependencies still apply. Unsupported
 protocols or incomplete deployment facts have explicit inactive status; automatic setup does not

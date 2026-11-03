@@ -40,7 +40,7 @@ static_resources:
                       plugin_name: ioc_sidecar_core
                       plugin_config:
                         "@type": type.googleapis.com/google.protobuf.StringValue
-                        value: '{"spec_path":"/test/spec.json","direction":"inbound"}'
+                        value: '{"spec_path":"/test/spec.json","spec_sha256":"__SPEC_SHA256__","direction":"inbound","activation_file":"/test/activation.json","activation_epoch":"peer-test-epoch","activation_generation":"peer-test-generation"}'
                   - name: envoy.filters.http.router
                     typed_config:
                       "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router

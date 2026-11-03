@@ -116,7 +116,7 @@ preserve mode for operator-managed Istio chains.
 | `backend/cmd/ioc-mediation-core` | Schema owner, gRPC append/read, HTTP audit queries and runtime settings API |
 | `backend/internal/shadiverifier`, `cmd/ioc-shadi-verifier` | Private mTLS sender authorization and linked response ingestion, sharing the Go core/journal |
 | `crates/ioc-shadi-verifier`, `crates/ioc-shadi-host` | Pinned upstream verifier, direct SLIM hosts and optional sandboxed stdio workers. `ioc-shadi-host` also builds the host binary (`ingress` and `http-executor` roles), image `ioc-scaling-enforcement-proxy-shadi-host` |
-| `backend/internal/operator`, `cmd/ioc-operator` | Scoped Istio adoption and Go/Wasm composition; [NOA Minikube demo qualification](../demos/mini-kube/noa/docs/validation.md), not production qualification |
+| `backend/internal/reconciler`, `backend/internal/operator`, `cmd/ioc-operator` | Shared Docker/Kubernetes identity propagation, generated adapter setup and fenced reconciliation; dated [NOA Minikube evidence](../demos/mini-kube/noa/docs/validation.md) qualifies its earlier demo profile |
 | `backend/bpf/mcp_ingress` | Scoped NOA MCP ingress packet guard; one-shot namespace loader and isolated kernel qualification, separate from mediation |
 | OpenShell middleware adapter | December target under ADR 0045, replacing the proxy-owned supervisor; not implemented on main |
 | SDK/Cilium | Targets, not implemented adapters |
@@ -248,9 +248,46 @@ qualified real admitted Pods, Calico/Istio CNI, authenticated inbound and exact
 upstream mesh TLS, individual Pod approvals and both trace directions with CF/
 journal fixtures. It does not qualify production CF/CE or secure journal lifecycle. The explicit plaintext local fixture
 exception and filter-chain requirements are described in [deployments](../deployments/README.md#http-peer-binding).
-The [explicit Helm package](../deployments/helm/ioc-enforcement-proxy/README.md) includes
-Go/Wasm init containers, optional same-pod application composition, mediation-core mTLS journal and
-PostgreSQL. Its [optional operator component](../deployments/helm/ioc-enforcement-proxy/operator.md) adds scoped CASA workload adoption and Istio filter composition when `operator.enabled=true`. `runtime.enabled=false` selects operator-only packaging. The [NOA Kubernetes demo](../demos/mini-kube/noa/README.md) aligns with Compose: Envoy combines operator-managed A2A with an mTLS MCP/LLM gateway, while SHADi uses the same sender hosts and Python runtime. See its validation guide for measured qualification; production qualification remains pending. The retired Financial Assistant is not a runtime input. Opaque application TLS is outside the current visibility boundary.
+The [Helm package](../deployments/helm/ioc-enforcement-proxy/README.md) installs the
+canonical identity controller and optional shared audit services. Protected identity ConfigMaps
+select exact workload owners and supplied MAS/member IDs. The controller generates native
+Istio profiles and per-Pod bindings or trusted SHADi hosts with a per-MAS verifier. Manual
+CASA adoption, profile approvals and the Compose-derived Kubernetes gateway are removed from
+the supported deployment path. See [automatic setup](specs/adapter-setup.md) for discovery,
+credential rotation, physical qualification and bounded runtime gates.
+
+The [existing Compose deployment](../deployments/compose/enforcement-proxy-runtime/README.md)
+contains the Docker controller, reusable adapter components and installation environment/identity
+templates. The launcher derives its private enrollment descriptor from the native Compose context.
+Docker events and periodic full observations reconcile independent MAS projects;
+physical replica slots preserve canonical logical IDs and have distinct credentials and startup
+receipts. Neither platform reads CFN for discovery. Opaque application TLS remains outside the
+current visibility boundary. Demo migration is deferred to a separate PR.
+
+Isolated qualification on 2026-11-02 used actual adapters and the published CF protocol with an
+explicitly controlled test double. It did not establish production CF/CE policy acceptance:
+
+| Run | Verified behavior |
+|---|---|
+| Public Docker lifecycle, Envoy and SHADi | Ten cases each: native-volume setup, live IDs/configuration, process restart, membership removal, controller restart with durable revision, and stopped-controller retirement after source/env/identity deletion |
+| Public Docker MCP, Envoy and native SHADi/SLIM | Seven cases and fourteen calls per adapter; two MAS in one supervisor, exact CF/audit IDs, independent tool effects, journal outage, invalid-leaf isolation, ID/configuration/restart/removal and scoped down |
+| Persistent Docker Desktop backing store | 427 atomic renewals in five seconds, zero missing/rollback reads; replacement container read persisted state through the same native mountpoint |
+| Kubernetes API/cache/watch/RBAC | Real separate operator/workload namespaces, drift repair and a partial one-of-three rollout remaining unqualified; race-enabled lifecycle passed |
+| Native Kubernetes Envoy | Actual Istio/CNI redirect and Go/Wasm filters, allow/block/CF outage, destination-ID changes, individually qualified replicas, lease expiry and fresh recovery |
+| Native Kubernetes SHADi | Real Pod credential delivery, private IPC/SLIM/verifier path, allow/block/CF outage, individual replicas, lease expiry/recovery, removal and same-name/new-UID replacement excluding all old Pod grants |
+
+The isolated Kubernetes run also proved enforced NetworkPolicy with an allow/deny/allow control.
+Direct receiver application access was refused, and application containers had neither host seeds
+nor trusted API tokens. SHADi rollout observations remain explicit: pre-observation gates rejected
+without CF/upstream effects; one authorized dispatch had a transport error and zero effects, and
+a later independent operation recovered. The failed request was not replayed. `Active` is a fresh
+configuration/physical-grant observation, not a promise of future upstream success. Kubernetes
+journal persistence and production CF/CE behavior were not qualified by these runs.
+
+The required drivers are [canonical lifecycle](../scripts/integration/canonical_controller_e2e.py)
+and [MCP lifecycle](../scripts/integration/canonical_mcp_e2e.py). They write scoped artifact and
+effect evidence under ignored `integration-results/`, and clean only their own test resources.
+The [setup contract](specs/adapter-setup.md) retains the wider acceptance and coverage boundaries.
 
 ### 3. Container Runtime — OpenShell supervisor middleware (non-Kubernetes)
 

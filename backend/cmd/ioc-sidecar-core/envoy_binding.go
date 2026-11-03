@@ -58,7 +58,20 @@ func (configParser) Parse(any *anypb.Any, callbacks envoyapi.ConfigCallbackHandl
 	if err != nil {
 		return nil, err
 	}
-	routes, err := envoy.ReadRouteTable(plugin.SpecPath, plugin.Direction)
+	activation, err := activationGate(plugin)
+	if err != nil {
+		return nil, err
+	}
+	var activationCloser interface{ Close() error }
+	if closer, ok := activation.(interface{ Close() error }); ok {
+		activationCloser = closer
+		defer func() {
+			if err != nil {
+				_ = closer.Close()
+			}
+		}()
+	}
+	routes, err := envoy.ReadBoundRouteTable(plugin.SpecPath, plugin.Direction, plugin.SpecSHA256)
 	if err != nil {
 		return nil, err
 	}
@@ -111,8 +124,8 @@ func (configParser) Parse(any *anypb.Any, callbacks envoyapi.ConfigCallbackHandl
 	}
 	return &parsedConfig{
 		localBinding: plugin.LocalWorkloadBinding,
-		filterConfig: envoy.Config{ActiveSpanBridge: plugin.ActiveSpanBridge, Routes: routes, MaxBodyBytes: runtime.MaxMediatedBodyBytes, DecisionTimeout: runtime.CF.Timeout, Mediation: mediationService(client, journal, runtime.Capture, runtime.FailurePosture), Boundary: boundary},
-		resources:    &configResources{client: client, journal: journal, publisher: producer, beforeClose: journalMetrics.Disable},
+		filterConfig: envoy.Config{ActiveSpanBridge: plugin.ActiveSpanBridge, Routes: routes, MaxBodyBytes: runtime.MaxMediatedBodyBytes, DecisionTimeout: runtime.CF.Timeout, Mediation: mediationService(client, journal, runtime.Capture, runtime.FailurePosture), Boundary: boundary, ActivationGate: activation},
+		resources:    &configResources{activation: activationCloser, client: client, journal: journal, publisher: producer, beforeClose: journalMetrics.Disable},
 	}, nil
 }
 

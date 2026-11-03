@@ -1,9 +1,11 @@
 package main
 
 import (
+	"flag"
 	"fmt"
 	"log/slog"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -11,6 +13,9 @@ import (
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	discoveryv1 "k8s.io/api/discovery/v1"
+	networkingv1 "k8s.io/api/networking/v1"
+	rbacv1 "k8s.io/api/rbac/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -20,9 +25,39 @@ import (
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/reconciler"
 )
 
 func run() error {
+	platform := flag.String("platform", "kubernetes", "deployment platform: kubernetes or docker")
+	setup := flag.String("setup", "", "private launcher-generated Docker enrollment receipt")
+	retire := flag.Bool("retire-setup", false, "retire controller-owned Docker installations without deleting application data")
+	flag.Parse()
+	if *retire && *platform != "docker" {
+		return fmt.Errorf("--retire-setup requires --platform=docker")
+	}
+	if *platform == "docker" {
+		if *setup == "" {
+			return fmt.Errorf("--setup is required for Docker")
+		}
+		runner := reconciler.RunDockerSetupFile
+		if *retire {
+			runner = reconciler.RetireDockerSetupFile
+		}
+		return runner(ctrl.SetupSignalHandler(), *setup, func(phase string, err error) {
+			if err != nil {
+				slog.Error("Docker setup suspended", "phase", phase, "error", err)
+				return
+			}
+			slog.Info("Docker setup reconciled", "phase", phase)
+		})
+	}
+	if *platform != "kubernetes" {
+		return fmt.Errorf("unsupported deployment platform")
+	}
+	if *setup != "" {
+		return fmt.Errorf("--setup applies only to Docker")
+	}
 	development, err := strconv.ParseBool(defaultEnv("ALLOW_INSECURE_DEVELOPMENT", "false"))
 	if err != nil {
 		return err
@@ -36,15 +71,29 @@ func run() error {
 		}
 		scopes[namespace] = cache.Config{}
 	}
-	cfg := operator.Config{Namespace: os.Getenv("OPERATOR_NAMESPACE"), RuntimeConfigMap: os.Getenv("RUNTIME_CONFIG_MAP"), TelemetryProvider: os.Getenv("ISTIO_TELEMETRY_PROVIDER"), ReleaseBundleConfigMap: os.Getenv("RELEASE_BUNDLE_CONFIG_MAP"), AllowInsecureDevelopment: development}
-	if cfg.Namespace == "" || cfg.RuntimeConfigMap == "" || cfg.TelemetryProvider == "" || cfg.ReleaseBundleConfigMap == "" {
-		return fmt.Errorf("operator namespace, runtime ConfigMap, release bundle ConfigMap and existing Istio telemetry provider required")
+	selectedNamespaces := make([]string, 0, len(scopes))
+	for namespace := range scopes {
+		selectedNamespaces = append(selectedNamespaces, namespace)
+	}
+	sort.Strings(selectedNamespaces)
+	cfg := operator.Config{Installation: os.Getenv("INSTALLATION_ID"), WorkloadNamespaces: selectedNamespaces, Namespace: os.Getenv("OPERATOR_NAMESPACE"), RuntimeConfigMap: os.Getenv("RUNTIME_CONFIG_MAP"), TelemetryProvider: os.Getenv("ISTIO_TELEMETRY_PROVIDER"), ReleaseBundleConfigMap: os.Getenv("RELEASE_BUNDLE_CONFIG_MAP"), AllowInsecureDevelopment: development}
+	if cfg.Namespace == "" || cfg.RuntimeConfigMap == "" || cfg.Installation == "" {
+		return fmt.Errorf("operator namespace, runtime ConfigMap and INSTALLATION_ID required")
 	}
 	scheme := runtime.NewScheme()
 	if err := corev1.AddToScheme(scheme); err != nil {
 		return err
 	}
 	if err := appsv1.AddToScheme(scheme); err != nil {
+		return err
+	}
+	if err := discoveryv1.AddToScheme(scheme); err != nil {
+		return err
+	}
+	if err := rbacv1.AddToScheme(scheme); err != nil {
+		return err
+	}
+	if err := networkingv1.AddToScheme(scheme); err != nil {
 		return err
 	}
 	configMaps := map[string]cache.Config{}

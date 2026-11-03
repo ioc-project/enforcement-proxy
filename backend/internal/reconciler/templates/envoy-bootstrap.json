@@ -1,0 +1,125 @@
+{
+  "static_resources": {
+    "listeners": [
+      {
+        "name": "ioc_outbound_enforcement",
+        "address": {
+          "socket_address": {
+            "address": "0.0.0.0",
+            "port_value": 8444
+          }
+        },
+        "filter_chains": [
+          {
+            "transport_socket": {
+              "name": "envoy.transport_sockets.tls",
+              "typed_config": {
+                "@type": "type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext",
+                "require_client_certificate": true,
+                "common_tls_context": {
+                  "tls_certificates": [
+                    {
+                      "certificate_chain": {
+                        "filename": "/etc/envoy/server.crt"
+                      },
+                      "private_key": {
+                        "filename": "/etc/envoy/server.key"
+                      }
+                    }
+                  ],
+                  "validation_context": {
+                    "trusted_ca": {
+                      "filename": "/etc/envoy/ca.crt"
+                    }
+                  }
+                }
+              }
+            },
+            "filters": [
+              {
+                "name": "envoy.filters.network.http_connection_manager",
+                "typed_config": {
+                  "@type": "type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager",
+                  "stat_prefix": "ioc_outbound",
+                  "route_config": {
+                    "name": "ioc_outbound",
+                    "virtual_hosts": [
+                      {
+                        "name": "ioc_outbound",
+                        "domains": [
+                          "*"
+                        ],
+                        "routes": []
+                      }
+                    ]
+                  },
+                  "http_filters": [
+                    {
+                      "name": "envoy.filters.http.wasm",
+                      "typed_config": {
+                        "@type": "type.googleapis.com/envoy.extensions.filters.http.wasm.v3.Wasm",
+                        "config": {
+                          "name": "ioc.traceparent",
+                          "root_id": "ioc_traceparent",
+                          "configuration": {
+                            "@type": "type.googleapis.com/google.protobuf.StringValue",
+                            "value": "preserve"
+                          },
+                          "vm_config": {
+                            "vm_id": "ioc_traceparent_vm",
+                            "runtime": "envoy.wasm.runtime.v8",
+                            "code": {
+                              "local": {
+                                "filename": "/etc/sidecar/wasm/ioc_traceparent.wasm"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "name": "envoy.filters.http.golang",
+                      "typed_config": {
+                        "@type": "type.googleapis.com/envoy.extensions.filters.http.golang.v3alpha.Config",
+                        "library_id": "ioc-sidecar-core",
+                        "library_path": "/etc/sidecar/plugins/ioc_sidecar_core.so",
+                        "plugin_name": "ioc_sidecar_core",
+                        "plugin_config": {
+                          "@type": "type.googleapis.com/google.protobuf.StringValue",
+                          "value": "{\"spec_path\":\"/etc/envoy/sidecar-spec.yaml\",\"direction\":\"outbound\"}"
+                        }
+                      }
+                    },
+                    {
+                      "name": "envoy.filters.http.router",
+                      "typed_config": {
+                        "@type": "type.googleapis.com/envoy.extensions.filters.http.router.v3.Router"
+                      }
+                    }
+                  ],
+                  "access_log": [
+                    {
+                      "name": "envoy.access_loggers.stdout",
+                      "typed_config": {
+                        "@type": "type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog",
+                        "log_format": {
+                          "json_format": {
+                            "path": "%REQ(:PATH)%",
+                            "status": "%RESPONSE_CODE%",
+                            "upstream": "%UPSTREAM_CLUSTER%",
+                            "traceparent": "%REQ(TRACEPARENT)%"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "clusters": []
+  }
+}

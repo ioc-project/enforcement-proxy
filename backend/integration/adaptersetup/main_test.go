@@ -1,0 +1,27 @@
+package main
+
+import (
+	"path/filepath"
+	"testing"
+)
+
+func TestProtocolPlanRetainsExplicitCanonicalIDsAndRealTransportIntegration(t *testing.T) {
+	plan, _, err := fixturePlan(filepath.Join(t.TempDir(), "material"), "unique-epoch", "/real-host")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.SHADi.Hosts) != 4 || len(plan.SHADi.Routes) != 3 {
+		t.Fatal("incomplete protocol topology")
+	}
+	for name, host := range plan.SHADi.Hosts {
+		if host.Identity.MASID != "fixture-mas" || host.Identity.AgentID != name || host.Identity.DID != "" {
+			t.Fatalf("unissued or incorrect canonical host: %+v", host)
+		}
+		if name != "fixture-source" && host.Executor != "http://"+name+"-app:8080/agent-execute" {
+			t.Fatal("executor not scoped to explicit workload")
+		}
+	}
+	if plan.Generation == "" {
+		t.Fatal("missing immutable generation")
+	}
+}

@@ -1,0 +1,2 @@
+# Shared offline deployment and tooling tests; independent of demo packaging.
+PyYAML==6.0.2

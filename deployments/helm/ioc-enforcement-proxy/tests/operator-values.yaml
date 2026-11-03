@@ -2,6 +2,7 @@ runtime:
   enabled: false
 operator:
   enabled: true
+  installationID: qualification-installation
   image: {tag: test}
   workloadNamespaces: [agents]
   release: {bundleConfigMap: qualified-test-release}

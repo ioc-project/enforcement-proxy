@@ -1,0 +1,27 @@
+# Fill canonical IDs before use; the unmodified template stays inactive.
+# Merge with your operator installation values (runtime, qualified release, scope).
+runtime:
+  enabled: false
+operator:
+  enabled: true
+  installationID: production-agents
+  workloadNamespaces: [agents]
+  identities:
+    travel-prod-identity:
+      namespace: agents
+      adapter: envoy
+      journalSecret: travel-journal-writer-v1
+      journalWriterURISAN: spiffe://ioc.example/travel-prod
+      identity: |
+        workspace: default
+        mas_id: ""
+        workloads:
+          - workload_ref: kubernetes:agents/Deployment:planner-api
+            kind: agent
+            agent_id: ""
+          - workload_ref: kubernetes:agents/Deployment:tools-api
+            kind: mcp_server
+            mcp_server_id: ""
+        external_destinations:
+          - setting: AI_GATEWAY_BASE_URL
+            agent_id: ""

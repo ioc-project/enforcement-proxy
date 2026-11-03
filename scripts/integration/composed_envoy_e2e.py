@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Provision an isolated real Envoy/Go/Wasm/controller/Postgres acceptance run.
+"""Provision an isolated real Envoy/Go/Wasm/journal/Postgres adapter contract run.
 
 Requires Docker and (unless --skip-build) GITHUB_TOKEN for the pinned private CF
 Go module. The CF contract fixture is NOT a production CF/CE deployment.
 """
 import argparse
+from contextlib import ExitStack
 import importlib.util
 import json
 import os
@@ -18,6 +19,22 @@ import urllib.error
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[2]
+_activation_spec = importlib.util.spec_from_file_location('integration_activation', ROOT / 'scripts/integration/activation.py')
+_activation = importlib.util.module_from_spec(_activation_spec)
+_activation_spec.loader.exec_module(_activation)
+ActivationLease = _activation.ActivationLease
+
+
+def render_config(directory, lease):
+    config = (ROOT / 'scripts/integration/config/composed-envoy.yaml').read_text()
+    config = config.replace('/etc/sidecar/wasm/ioc_traceparent.wasm', '/test/traceparent.wasm')
+    config = config.replace('/etc/sidecar/plugins/ioc_sidecar_core.so', '/test/plugin.so')
+    for direction in ('inbound', 'outbound'):
+        old = json.dumps({'spec_path': '/etc/sidecar/sidecar-spec.yaml', 'direction': direction}, separators=(',', ':'))
+        reference = dict(lease.reference('/test/spec.json'), direction=direction)
+        config = config.replace(old, json.dumps(reference, separators=(',', ':')))
+    config = config.replace('address: upstream,', 'address: fixture,')
+    return config.replace('route: { cluster: upstream }', 'route: { cluster: upstream, timeout: 0.5s }')
 
 
 def command(*args, capture=True, check=True):
@@ -84,7 +101,7 @@ def main():
     try:
         docker("network", "create", prefix)
         network_created = True
-        with tempfile.TemporaryDirectory(prefix=prefix) as temp:
+        with tempfile.TemporaryDirectory(prefix=prefix) as temp, ExitStack() as controls:
             directory = Path(temp)
             # Envoy's image runs nonroot on some platforms; mount inputs must be traversable.
             directory.chmod(0o755)
@@ -103,13 +120,6 @@ def main():
                 containers.append(container)
                 docker("create", "--name", container, images[component])
                 docker("cp", container + ":" + source, str(directory / target))
-            config = (ROOT / "deployments/compose/enforcement-proxy-runtime/envoy.yaml").read_text()
-            config = config.replace("/etc/sidecar/wasm/ioc_traceparent.wasm", "/test/traceparent.wasm")
-            config = config.replace("/etc/sidecar/plugins/ioc_sidecar_core.so", "/test/plugin.so")
-            config = config.replace("/etc/sidecar/sidecar-spec.yaml", "/test/spec.json")
-            config = config.replace("address: upstream,", "address: fixture,")
-            config = config.replace("route: { cluster: upstream }", "route: { cluster: upstream, timeout: 0.5s }")
-            (directory / "envoy.yaml").write_text(config)
             def route(destination):
                 return {"path": "/" + destination, "mas_id": "fixture-mas", "source_agent_id": "fixture-source",
                         "destination_agent_id": destination, "protocol": "http", "item_kind": "tool_call",
@@ -117,6 +127,8 @@ def main():
             spec = {"mediation": {"inbound": {"routes": [route(x) for x in ("inbound-allow", "block", "outage", "upstream-reset", "upstream-timeout", "upstream-503")]},
                                   "outbound": {"routes": [route("outbound-allow")]}}}
             (directory / "spec.json").write_text(json.dumps(spec))
+            lease = controls.enter_context(ActivationLease(directory))
+            (directory / 'envoy.yaml').write_text(render_config(directory, lease))
             # Disposable credentials are unique to this run and never committed.
             postgres_password = secrets.token_hex(32)
             postgres = run("postgres", images["postgres"], "-e", f"POSTGRES_PASSWORD={postgres_password}",

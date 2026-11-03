@@ -1,5 +1,0 @@
-# SHADi adapter on Minikube. The server Secret is created by `make minikube-secrets`. The host registry
-# defaults to the chart's examples/shadi-hosts.json (structure only: register your MAS, DIDs and SLIM
-# names, then pass KUBERNETES_SHADI_CONFIG).
-shadi:
-  tlsSecret: ioc-scale-enforcement-proxy-shadi-server

@@ -27,6 +27,9 @@ type ownership struct {
 }
 
 func patchTemplate(dep *appsv1.Deployment, binding, configHash, cm, secret string, release Release, values map[string]string) error {
+	if err := validateProxyInjectionOwner(dep.Spec.Template.Spec); err != nil {
+		return err
+	}
 	template := &dep.Spec.Template
 	if template.Labels == nil {
 		template.Labels = map[string]string{}
@@ -49,6 +52,17 @@ func patchTemplate(dep *appsv1.Deployment, binding, configHash, cm, secret strin
 	volumes := []corev1.Volume{{Name: "ioc-plugins", VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{}}}, {Name: "ioc-wasm", VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{}}}, {Name: "ioc-profile", VolumeSource: corev1.VolumeSource{ConfigMap: &corev1.ConfigMapVolumeSource{LocalObjectReference: corev1.LocalObjectReference{Name: cm}}}}}
 	userVolumes := []map[string]interface{}{{"name": "ioc-plugins", "emptyDir": map[string]interface{}{}}, {"name": "ioc-wasm", "emptyDir": map[string]interface{}{}}, {"name": "ioc-profile", "configMap": map[string]interface{}{"name": cm}}}
 	userMounts := []map[string]interface{}{{"name": "ioc-plugins", "mountPath": "/etc/sidecar/plugins", "readOnly": true}, {"name": "ioc-wasm", "mountPath": "/etc/sidecar/wasm", "readOnly": true}, {"name": "ioc-profile", "mountPath": "/etc/sidecar/profile", "readOnly": true}}
+	if values["IOC_KUBERNETES_ACTIVATION"] == "true" {
+		tokenExpiration := int64(600)
+		mode := int32(0444)
+		api := corev1.Volume{Name: "ioc-api", VolumeSource: corev1.VolumeSource{Projected: &corev1.ProjectedVolumeSource{DefaultMode: &mode, Sources: []corev1.VolumeProjection{{ServiceAccountToken: &corev1.ServiceAccountTokenProjection{Path: "token", ExpirationSeconds: &tokenExpiration}}, {ConfigMap: &corev1.ConfigMapProjection{LocalObjectReference: corev1.LocalObjectReference{Name: "kube-root-ca.crt"}, Items: []corev1.KeyToPath{{Key: "ca.crt", Path: "ca.crt"}}}}}}}}
+		volumes = append(volumes, api)
+		raw, _ := json.Marshal(api)
+		var apiMap map[string]interface{}
+		_ = json.Unmarshal(raw, &apiMap)
+		userVolumes = append(userVolumes, apiMap)
+		userMounts = append(userMounts, map[string]interface{}{"name": "ioc-api", "mountPath": "/etc/sidecar/api", "readOnly": true})
+	}
 	if secret != "" {
 		volumes = append(volumes, corev1.Volume{Name: "ioc-journal", VolumeSource: corev1.VolumeSource{Secret: &corev1.SecretVolumeSource{SecretName: secret}}})
 		userVolumes = append(userVolumes, map[string]interface{}{"name": "ioc-journal", "secret": map[string]interface{}{"secretName": secret}})

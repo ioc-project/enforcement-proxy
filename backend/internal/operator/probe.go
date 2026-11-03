@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/envoy"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/runtimegate"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -17,6 +18,7 @@ import (
 	"k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/remotecommand"
+	"reflect"
 	"sigs.k8s.io/yaml"
 )
 
@@ -54,6 +56,18 @@ func (p PodProbe) Check(ctx context.Context, pod corev1.Pod, release Release) (b
 	var spec envoy.SidecarSpec
 	if yaml.UnmarshalStrict([]byte(profile.Data["sidecar-spec.yaml"]), &spec) != nil || spec.Mediation == nil {
 		return false, false, fmt.Errorf("protected profile is invalid")
+	}
+	if expected := profile.Data["mcp-loopback.json"]; expected != "" {
+		var integration mcpLoopback
+		if json.Unmarshal([]byte(expected), &integration) != nil || !validMCPLoopbackDump(dump, integration) {
+			return false, false, fmt.Errorf("MCP loopback upstream is not installed")
+		}
+	}
+	if expected := profile.Data["activation-kubernetes.json"]; expected != "" {
+		var activation runtimegate.KubernetesConfig
+		if json.Unmarshal([]byte(expected), &activation) != nil || !validRuntimeGateDump(dump, activation, hash([]byte(profile.Data["sidecar-spec.yaml"]))) {
+			return false, false, fmt.Errorf("active filter generation gate differs from the protected binding")
+		}
 	}
 	if !validFilterChains(dump, binding, requiresInboundTLS(spec)) {
 		return false, false, fmt.Errorf("required active filter chain is missing or out of order")
@@ -342,4 +356,55 @@ func validActiveSpanBridge(filter map[string]interface{}) bool {
 		delete(expected, append.Header.Key)
 	}
 	return len(expected) == 0
+}
+
+// A ready proxy must load the immutable generation gate in every active Go
+// direction. Warming or draining configurations are not installation receipts.
+func validRuntimeGateDump(raw []byte, expected runtimegate.KubernetesConfig, profileSHA ...string) bool {
+	var root interface{}
+	if json.Unmarshal(raw, &root) != nil {
+		return false
+	}
+	directions := map[string]bool{}
+	valid := true
+	var walk func(interface{}, string)
+	walk = func(value interface{}, path string) {
+		switch node := value.(type) {
+		case map[string]interface{}:
+			if node["name"] == "envoy.filters.http.golang" {
+				typed, _ := node["typed_config"].(map[string]interface{})
+				if typed == nil {
+					typed, _ = node["typedConfig"].(map[string]interface{})
+				}
+				plugin, _ := typed["plugin_config"].(map[string]interface{})
+				if plugin == nil {
+					plugin, _ = typed["pluginConfig"].(map[string]interface{})
+				}
+				text, _ := plugin["value"].(string)
+				reference, err := envoy.ParsePluginReference([]byte(text))
+				if err != nil || reference.ActivationKubernetes == nil || !reflect.DeepEqual(*reference.ActivationKubernetes, expected) || (len(profileSHA) > 0 && reference.SpecSHA256 != profileSHA[0]) {
+					valid = false
+				} else {
+					directions[reference.Direction] = true
+				}
+			}
+			for key, child := range node {
+				// Bootstrap node.extensions describes binary capabilities. Its
+				// named entries are not installed HTTP filter configurations.
+				if key == "extensions" && strings.HasSuffix(path, "/bootstrap/node") {
+					continue
+				}
+				if key == "warming_state" || key == "warmingState" || key == "draining_state" || key == "drainingState" || key == "error_state" || key == "errorState" {
+					continue
+				}
+				walk(child, path+"/"+key)
+			}
+		case []interface{}:
+			for _, child := range node {
+				walk(child, path)
+			}
+		}
+	}
+	walk(root, "")
+	return valid && directions["inbound"] && directions["outbound"]
 }

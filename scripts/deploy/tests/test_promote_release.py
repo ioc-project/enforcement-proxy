@@ -1,5 +1,6 @@
 import importlib.util
 from pathlib import Path
+import re
 import unittest
 from unittest.mock import patch
 
@@ -8,6 +9,30 @@ p = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(p)
 
 class PromotionTest(unittest.TestCase):
+    def test_every_ci_tested_image_variant_is_promoted(self):
+        workflow = (Path(__file__).parents[3] / '.github/workflows/ci.yml').read_text()
+        tested = set(re.findall(r'^\s+tag:\s+ghcr\.io/cisco-eti/(\S+)\s*$', workflow, re.MULTILINE))
+        # The Docker operator now shares the native operator matrix builder.
+        shared = re.search(r'      - name: Build Docker operator from the shared native build\n(.*?)(?=      - name:)', workflow, re.DOTALL)
+        self.assertIsNotNone(shared)
+        self.assertIn("if: matrix.image.name == 'operator'", shared.group(1))
+        self.assertIn('target: docker-runtime', shared.group(1))
+        self.assertIn('tags: ${{ env.OPERATOR_DOCKER_IMAGE }}:ci-${{ github.sha }}', shared.group(1))
+        docker_operator = re.search(r'^  OPERATOR_DOCKER_IMAGE: ghcr\.io/cisco-eti/(\S+)$', workflow, re.MULTILINE)
+        self.assertIsNotNone(docker_operator)
+        tested.add(docker_operator.group(1))
+        host = re.search(r'      - name: Build SHADi host from the shared native build\n(.*?)(?=      - name:)', workflow, re.DOTALL)
+        self.assertIsNotNone(host)
+        self.assertIn("if: matrix.image.name == 'operator'", host.group(1))
+        self.assertIn('target: shadi-runtime', host.group(1))
+        self.assertIn('tags: ${{ env.SHADI_HOST_IMAGE }}:ci-${{ github.sha }}', host.group(1))
+        host_image = re.search(r'^  SHADI_HOST_IMAGE: ghcr\.io/cisco-eti/(\S+)$', workflow, re.MULTILINE)
+        self.assertIsNotNone(host_image)
+        tested.add(host_image.group(1))
+        self.assertTrue(tested)
+        self.assertEqual(set(p.IMAGES), tested)
+        self.assertEqual(len(p.IMAGES), len(tested))
+
     def test_version_validation(self):
         for value in ('0.0.1-alpha', 'v1.2.3', '1.2.3-rc.1'):
             self.assertEqual(p.version(value), value)

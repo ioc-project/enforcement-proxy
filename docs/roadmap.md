@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-11-03T09:13:07Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-11-03T13:14:55Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Intent
@@ -73,7 +73,7 @@ outside the December gate. OpenShell replaces the proxy-owned supervisor under A
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
 | `02j` | AgentBridge flavor: SHADi sender authorization over direct SLIM | deferred | P1 | copasseron | — |
-| `lqyw` | Implement ADR 0044 automatic adapter reconciliation | deferred | P1 | Rafael Silva (rafaelsi) | — |
+| `lqyw` | Implement ADR 0044 automatic adapter reconciliation | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `15c` | Trace correlation — traceparent propagation | deferred | P2 | rafaelsi | — |
 | `3dz` | CF trace ingestion — the Tracing contract (ioc.cf.tracing.v1) | deferred | P2 | rafaelsi | — |
 | `ifh` | Interceptor SDK data path | open | P3 | rafaelsi | — |

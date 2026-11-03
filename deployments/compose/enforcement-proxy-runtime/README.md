@@ -1,0 +1,125 @@
+# Installation runtime
+
+This folder has one Compose recipe for the controller, generated Envoy or SHADi
+components and optional shared audit services. Journal trust is supplied as
+`JOURNAL_TLS_DIRECTORY/server` and `/client`, each with `ca.crt`, `tls.crt`,
+`tls.key`; configure the actual server DNS SAN and allowed writer URI SANs. It contains no handwritten routes,
+host lists, mock upstreams or runnable identity defaults.
+
+1. Copy `identities.yaml.sample` and `integration.env.sample` beside the
+   application's existing Compose files. Fill the exact local workload references
+   and canonical MAS/agent/MCP/provider IDs in the identity artifact. Workspace is
+   always `default`; unchanged identity examples cannot activate.
+2. In the installation env select `RUNTIME_ADAPTER=envoy|shadi` and
+   `RUNTIME_IDENTITY_FILE=identities.yaml`, then configure CF, journal trust and
+   image policy. Those control values are literal data; they are never sourced
+   or evaluated. `RUNTIME_IMAGES=local|pull` owns image acquisition policy.
+3. Run the reusable launcher from the application directory with `RUNTIME_ENV`
+   selecting that env file. Existing native `COMPOSE_FILE`, `COMPOSE_PROJECT_NAME`
+   and `COMPOSE_ENV_FILES` settings select the application's normal Compose
+   context. The first file determines the native project directory. Absolute
+   paths are appropriate when invoking `make -C` from another repository.
+
+```sh
+cd /absolute/path/to/application
+RUNTIME_ENV="$PWD/integration.env" /absolute/path/to/proxy/scripts/runtime/run-enforcement-proxy-runtime.sh up
+# Or use the repository Make entry point with an explicit native file.
+make -C /absolute/path/to/proxy dev action=up build=false \
+  COMPOSE_FILE="$PWD/compose.yaml" RUNTIME_ENV="$PWD/integration.env"
+```
+
+The launcher validates the actual Compose project before deployment mutation and
+adds this folder's reusable component recipe exactly once. The backend generates
+all routes, clusters, credentials, identity settings and runtime paths. There is
+no owner-authored setup JSON, registry lookup or display-name association.
+The installation env and identity artifact remain authoritative and are re-read
+on every backend snapshot. Image or transport prerequisites must already be
+qualified; changing policy cannot implicitly build or pull artifacts during apply.
+
+The default private state root is `.ioc-runtime` beside the installation env.
+Set `RUNTIME_STATE_DIRECTORY` to one stable private root to enroll several
+Compose projects into a shared supervisor. A stable local installation identifier
+is derived from the native project directory and env path, independently of MAS
+IDs; `RUNTIME_INSTALLATION_ID` optionally supplies that local identifier. Normal
+`up` enrolls/updates only its context and leaves unrelated workers running.
+Docker names the operator `ioc-enforcement-proxy-operator-<scope>`.
+For an operator owned by one application stack, set `RUNTIME_CONTROLLER_NAME`
+and `RUNTIME_CONTROLLER_PROJECT` in its protected installation env to select the
+container name and Compose group. These values are fixed for that private state
+root; a shared supervisor retains its single selected name and group across MAS.
+Helm uses the same runtime prefix as the other proxy resources, followed by
+`-operator`, including `fullnameOverride`. Long prefixes are shortened
+to keep the operator and its RBAC resource names within Kubernetes limits.
+`down` explicitly unenrolls that context and waits for retirement without deleting
+application data. When an env file is shared by several projects, run `down` from
+the exact application directory or pass its native `COMPOSE_FILE`; ambiguous
+scope is rejected. Inspection, logs and explicit retirement remain available if
+the source env is missing or malformed. If a custom state root cannot be read
+from that file, pass `RUNTIME_STATE_DIRECTORY=/known/private/root` for those
+recovery actions; the captured inventory defines the removal scope.
+
+The supervisor inventory and compiled setup descriptors are private generated
+state. Do not author or edit them. They preserve all enrolled contexts across
+controller restart, including explicit removals; invalid source reads suspend
+admission without silently discarding the desired deployment. Changing the state
+root requires deliberate recovery rather than moving it under a running writer.
+
+Selected images must support `/bin/sh`, `/bin/sleep`, `/bin/readlink`, `/proc/1/stat`,
+`/proc/1/ns/pid` and `/proc/sys/kernel/random/uuid`; this is the
+supported POSIX integration, selected by the backend. Each application must also
+provide a meaningful enabled healthcheck through its image or Compose service;
+missing/disabled checks are rejected rather than remaining Prepared indefinitely.
+The controller generates adapter probes, including receiver staging probes, and
+waits for real application readiness before activation. The controller pins actual
+image IDs and creates internal replica slots, private host IPC and per-slot
+credentials. A protected startup fence holds each new process until its actual
+Docker ID, private PID namespace, PID 1 start time and fresh process nonce are qualified.
+The backend owns a private nonce tmpfs and rejects conflicting native mounts. Shared network
+namespaces are supported where qualified; host/shared PID namespaces are rejected. Replicas retain their declared
+logical identity. Unsupported shared-namespace or fixed-IP scaling stays inactive.
+
+Startup releases the verifier and MCP backends before their server hosts, then MCP
+client IPC hosts, application receivers and remaining senders. Each stage must become
+healthy with the same qualified process identity before the next stage is released.
+
+Existing SHADi wrappers declare `SHADI_HOST_SERVICE`, optional
+`SHADI_RECEIVER_SERVICE`, `SHADI_MCP_HOST_SERVICE` and source `SHADI_MCP_TOOLS`.
+A2A uses existing `A2A_HTTP_URLS`; MCP uses `MCP_SERVER_URL`. The controller generates
+all trusted host/peer/verifier configuration for the supported application integration. Provider/LLM traffic remains outside the
+native SHADi coverage.
+
+The public Docker launcher runs the existing controller in the qualified
+`docker-runtime` operator image on Linux and Docker Desktop. It needs no host Go
+or Cargo toolchain. The image includes the real pinned SHADi identity helper and
+Docker/Compose tooling. Its image follows `RUNTIME_IMAGES`, registry and operator
+tag policy; `OPERATOR_DOCKER_IMAGE` supplies an explicit qualified reference.
+
+Authoritative enrollment, supervisor state, signing material, generated artifacts
+and control files live in one persistent native Docker named volume. The launcher
+inspects the daemon's mountpoint and uses that same path inside the controller and
+runtime mounts. Generated private host files contain only a nonsecret locator and
+controller recipe; do not edit them. Docker Desktop host-shared output is unsuitable
+for control renewal: qualification observed transient missing paths during atomic
+rename. Native-volume renewal and restart/persistence probes avoid that host-share
+boundary while preserving immediate fail-closed behavior on actual loss.
+
+The launcher initializes a new empty volume for a nonroot controller, discovers
+the actual socket group, and checks existing volume ownership and daemon identity.
+Inputs are directory-mounted read-only, so atomic owner-file replacements remain
+visible. The default authorized input namespace is the parent of the private host
+state root; keep shared MAS projects within that installation namespace to enroll
+without changing the controller mount scope. Additional initially selected input
+roots are derived from native Compose and trust paths. Only the controller receives
+the Docker socket and signing key. `OPERATOR_UID`/`OPERATOR_GID` optionally select
+platform ownership; those IDs must read protected inputs. Preserve restrictive
+permissions rather than making inputs or state world-readable.
+
+Normal `down` retires only the selected context and retains the native volume,
+application data and other MAS. Retirement can restart a stopped owned controller
+even after source inputs disappear. Missing/corrupt initialized enrollment is a
+recovery error; it never becomes an empty desired inventory. Keep the volume and
+private locator together during deliberate recovery. Kubernetes uses Helm and its
+own protected identity ConfigMaps, independently of these Docker inputs.
+
+Offline Compose/Helm rendering and unit tests establish input compatibility.
+Live adapter, trust, CF/CE and failure-matrix qualification is separate.

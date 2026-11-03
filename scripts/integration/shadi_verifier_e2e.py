@@ -4,6 +4,8 @@
 Uses the published CF contract TEST FIXTURE, not CF/OXP or an LLM demo.
 All resources are disposable and isolated from running demos.
 """
+import argparse
+from contextlib import ExitStack
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
@@ -15,6 +17,7 @@ import time
 import urllib.request
 
 from composed_envoy_e2e import docker, wait_until, http_ready, ROOT
+from activation import ActivationLease
 
 
 def read(url):
@@ -23,14 +26,17 @@ def read(url):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--skip-build", action="store_true", help="use explicitly rebuilt current-source images")
+    args = parser.parse_args()
     output = ROOT / "integration-results/shadi-verifier"
     output.mkdir(parents=True, exist_ok=True)
     (output / "evidence.json").unlink(missing_ok=True)
     images = {
-        "host": "ioc-enforcement-shadi-host:dev",
-        "verifier": "ioc-enforcement-shadi-verifier:dev",
-        "fixture": "ioc-composed-fixture:integration",
-        "mediation-core": "ioc-scaling-enforcement-mediation:integration",
+        "host": os.environ.get("SHADI_TEST_HOST_IMAGE", "ioc-enforcement-shadi-host:dev"),
+        "verifier": os.environ.get("SHADI_TEST_VERIFIER_IMAGE", "ioc-enforcement-shadi-verifier:dev"),
+        "fixture": os.environ.get("COMPOSED_FIXTURE_IMAGE", "ioc-composed-fixture:integration"),
+        "mediation-core": os.environ.get("COMPOSED_MEDIATION_CORE_IMAGE", "ioc-scaling-enforcement-mediation:integration"),
     }
     # Always build the current source; do not silently test stale image tags.
     for key, file in [
@@ -39,7 +45,7 @@ def main():
         ("fixture", "scripts/integration/Dockerfile.fixture"),
         ("mediation-core", "deployments/docker/Dockerfile.ioc-mediation-core"),
     ]:
-        if key == "host" and os.environ.get("SHADI_HOST_IMAGE_PREBUILT"):
+        if args.skip_build or key == "host" and os.environ.get("SHADI_HOST_IMAGE_PREBUILT"):
             # CI builds the host from this checkout in an earlier step, with a layer cache that survives between runs
             # (the dependency layer is several minutes of Rust). It fails here if that step did not leave the image.
             docker("image", "inspect", images[key])
@@ -48,21 +54,14 @@ def main():
         # need optimized code. The published image is built in release mode by CI.
         profile =["--build-arg", "CARGO_PROFILE=dev"] if key == "host" else []
         docker("build", "--secret", "id=github_token,env=GITHUB_TOKEN", *profile, "-f", str(ROOT / file), "-t", images[key], str(ROOT), capture=False)
-    # Exercise the actual Linux root/nonroot cleanup boundary, including failed setup.
-    docker("run", "--rm", "--user", "0:0", "--entrypoint", "python",
-           "-v", f"{ROOT}:/repo:ro", "-w", "/repo", images["host"],
-           "-m", "unittest", "tests.demos.test_integration.DemoHostnameTest",
-           "tests.demos.test_integration.CredentialCleanupTest", capture=False)
     prefix = "ioc-shadi-test-" + secrets.token_hex(5)
     containers = []
     report = {"passed": False, "cf": "contract fixture, not real CF/OXP", "cases": []}
     docker("network", "create", prefix)
     try:
-        with tempfile.TemporaryDirectory(prefix=prefix) as tmp:
+        with tempfile.TemporaryDirectory(prefix=prefix) as tmp, ExitStack() as resources:
             tmp = Path(tmp)
             tmp.chmod(0o755)
-            (tmp / "mas-id").write_text("fixture-mas")
-            (tmp / "credentials").mkdir()
             def run(name, image, *args):
                 container = prefix + "-" + name
                 containers.append(container)
@@ -70,10 +69,22 @@ def main():
                 return container
 
             hosts = ["fixture-source", "inbound-allow", "block", "outage"]
-            docker("run", "--rm", "--user", "0:0", "--entrypoint", "python", "-v", f"{tmp}/credentials:/output", "-v", f"{tmp}:/demo-state:ro",
-                   "-v", f"{ROOT}/scripts/integration/credential_setup.py:/opt/integration-credential-setup.py:ro",
-                   "-e", "DEMO_HOSTS=" + json.dumps(hosts), "-e", "DEMO_ROUTES=" + json.dumps([[hosts[0], n] for n in hosts[1:]]),
-                   images["host"], "/opt/integration-credential-setup.py", "/opt/setup.py", "/output", str(os.getuid()), str(os.getgid()))
+            epoch = "integration-" + secrets.token_hex(12)
+            architecture = docker("image", "inspect", "--format", "{{.Architecture}}", images["host"])
+            helper = tmp / "adaptersetup"
+            build_env = os.environ | {"CGO_ENABLED": "0", "GOOS": "linux", "GOARCH": architecture}
+            subprocess.run(["go", "build", "-o", str(helper), "./integration/adaptersetup"],
+                           cwd=ROOT / "backend", env=build_env, check=True)
+            setup_container = prefix + "-setup"
+            containers.append(setup_container)
+            prepared = json.loads(docker("run", "--name", setup_container, "--user", "0:0",
+                "--entrypoint", "/setup", "--network", "none", "-v", f"{helper}:/setup:ro",
+                images["host"], "--epoch", epoch))
+            docker("cp", setup_container + ":" + prepared["directory"], str(tmp / "credentials"))
+            control = tmp / "control"
+            lease = ActivationLease(control, epoch, prepared["generation"])
+            resources.enter_context(lease)
+            control_mount = ["-v", f"{control}:/etc/ioc/control:ro"]
             password = secrets.token_hex(24)
             db = run("postgres", "postgres:17-alpine", "-e", "POSTGRES_DB=ioc_enforcement_proxy", "-e", f"POSTGRES_PASSWORD={password}", "--tmpfs", "/var/lib/postgresql/data")
             wait_until(lambda: docker("exec", db, "pg_isready", "-h", "127.0.0.1", "-U", "postgres"), "Postgres")
@@ -81,21 +92,23 @@ def main():
                              "-e", "DB_NAME=ioc_enforcement_proxy", "-e", "BFF_GRPC_ALLOW_INSECURE_LOCAL=true", "-p", "127.0.0.1::8082")
             audit = "http://" + docker("port", controller, "8082/tcp") + "/v1/audit-records"
             wait_until(lambda: http_ready(audit), "journal")
-            fixture = run("fixture", images["fixture"], "-p", "127.0.0.1::8080")
+            fixture = run("fixture", images["fixture"], "-p", "127.0.0.1::8080",
+                          *[arg for name in hosts[1:] for arg in ("--network-alias", name + "-app")])
             counts = "http://" + docker("port", fixture, "8080/tcp") + "/counts"
             wait_until(lambda: http_ready(counts), "CF fixture")
-            verifier = run("enforcement-shadi-verifier", images["verifier"], "-v", f"{tmp}/credentials/verifier:/credentials:ro",
+            verifier = run("enforcement-shadi-verifier", images["verifier"], "-v", f"{tmp}/credentials/verifier:/credentials:ro", *control_mount,
                 "-e", "SHADI_VERIFIER_CONFIG=/credentials/config.json", "-e", "SHADI_VERIFIER_TLS_CA_FILE=/credentials/ca.crt",
                 "-e", "SHADI_VERIFIER_TLS_CERT_FILE=/credentials/client.crt", "-e", "SHADI_VERIFIER_TLS_KEY_FILE=/credentials/client.key",
                 "-e", "CF_ENFORCEMENT_ADDRESS=fixture:50051", "-e", "CF_ENFORCEMENT_ALLOW_PLAINTEXT=true",
                 "-e", "AUDIT_JOURNAL_ADDRESS=mediation-core:8081", "-e", "AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL=true",
                 "-e", "MAX_MEDIATED_BODY_BYTES=65536", "-e", "AUDIT_CAPTURE_MAX_BYTES=4096",
                 "-e", "AUDIT_REDACT_PATTERNS=[]", "-e", "ENFORCEMENT_FAILURE_POSTURE=fail_closed")
+            wait_until(lambda: docker("exec", verifier, "/ioc-shadi-verifier", "--healthcheck") or True, "verifier mTLS listener")
             for name in hosts[1:]:
-                container = run(name, images["host"], "-v", f"{tmp}/credentials/{name}:/credentials:ro",
-                                "-e", "HOST_ROLE=http-executor", "-e", "HOST_EXECUTOR_URL=http://fixture:8080/agent-execute")
+                container = run(name, images["host"], "-v", f"{tmp}/credentials/hosts/{name}:/credentials:ro", *control_mount,
+                                "-e", "HOST_ROLE=http-executor", "-e", "HOST_EXECUTOR_URL=http://" + name + "-app:8080/agent-execute")
                 wait_until(lambda: docker("exec", container, "test", "-f", "/tmp/ready") or True, f"{name} receiver")
-            sender = run(hosts[0], images["host"], "-v", f"{tmp}/credentials/{hosts[0]}:/credentials:ro", "-e", "HOST_ROLE=ingress", "-e", "RUST_LOG=warn,ioc_shadi_host=debug")
+            sender = run(hosts[0], images["host"], "-v", f"{tmp}/credentials/hosts/{hosts[0]}:/credentials:ro", *control_mount, "-e", "HOST_ROLE=ingress", "-e", "RUST_LOG=warn,ioc_shadi_host=debug")
             wait_until(lambda: docker("exec", sender, "test", "-S", "/run/host/send.sock") or True, "sender socket")
             # A private socket is used only by this trusted test driver.
             client = '''import json,socket,struct,sys
@@ -177,6 +190,12 @@ f=s.makefile('rb');n=struct.unpack('!I',f.read(4))[0];print(f.read(n).decode())
             assert send("outage")["result"] == {"error":"authorization_unavailable"}
             assert read(counts)["upstream"].get("/agent-execute", 0) == before_recheck
             report["peer_restart"] = {"passed": True, "fresh_dispatches": len(recovery), "other_peers_rechecked": True}
+            before_revocation = read(counts)
+            lease.revoke()
+            retired = send("inbound-allow")
+            assert retired["result"] == {"error": "authorization_unavailable"}, retired
+            assert read(counts) == before_revocation, "revoked admission reached CF or an executor"
+            report["activation_revocation"] = {"passed": True, "cf_and_upstream_unchanged": True}
             report.update(passed=True, records=records, metrics=metrics, counts=read(counts), images={k:docker("image","inspect","--format","{{.Id}}",v) for k,v in images.items()})
     finally:
         for container in reversed(containers):

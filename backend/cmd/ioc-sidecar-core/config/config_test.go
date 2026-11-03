@@ -7,7 +7,7 @@ import (
 	"google.golang.org/protobuf/types/known/wrapperspb"
 )
 
-const validPluginJSON = `{"spec_path":"/etc/sidecar/sidecar-spec.yaml","direction":"inbound"}`
+const validPluginJSON = `{"spec_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","activation_file":"/control/activation.json","activation_epoch":"epoch","activation_generation":"generation","spec_path":"/etc/sidecar/sidecar-spec.yaml","direction":"inbound"}`
 
 func TestParseAcceptsEnvoyStringValue(t *testing.T) {
 	any, err := anypb.New(wrapperspb.String(validPluginJSON))
@@ -44,7 +44,7 @@ func TestParseRejectsInvalidRawJSON(t *testing.T) {
 func TestParseRejectsMissingSpecPathAndInvalidDirection(t *testing.T) {
 	for _, raw := range []string{
 		`{"direction":"inbound"}`,
-		`{"spec_path":"/etc/sidecar/sidecar-spec.yaml","direction":"both"}`,
+		`{"spec_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","spec_path":"/etc/sidecar/sidecar-spec.yaml","direction":"both"}`,
 	} {
 		any, err := anypb.New(wrapperspb.String(raw))
 		if err != nil {
@@ -57,7 +57,7 @@ func TestParseRejectsMissingSpecPathAndInvalidDirection(t *testing.T) {
 }
 
 func TestParseActiveSpanBridgeOptIn(t *testing.T) {
-	any, err := anypb.New(wrapperspb.String(`{"spec_path":"/etc/sidecar/profile/sidecar-spec.yaml","direction":"inbound","active_span_bridge":true}`))
+	any, err := anypb.New(wrapperspb.String(`{"spec_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","activation_file":"/control/activation.json","activation_epoch":"epoch","activation_generation":"generation","spec_path":"/etc/sidecar/profile/sidecar-spec.yaml","direction":"inbound","active_span_bridge":true}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,6 +68,6 @@ func TestParseActiveSpanBridgeOptIn(t *testing.T) {
 	legacy, _ := anypb.New(wrapperspb.String(validPluginJSON))
 	cfg, err = Parse(legacy)
 	if err != nil || cfg.ActiveSpanBridge {
-		t.Fatalf("legacy bootstrap changed: %+v %v", cfg, err)
+		t.Fatalf("configured bootstrap changed: %+v %v", cfg, err)
 	}
 }

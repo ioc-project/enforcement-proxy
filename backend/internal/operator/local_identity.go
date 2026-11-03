@@ -2,7 +2,6 @@ package operator
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/netip"
 	"reflect"
@@ -11,9 +10,8 @@ import (
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/envoy"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/types"
-	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/yaml"
 )
 
 func parsedLocalRouteIdentity(spec envoy.SidecarSpec) (*envoy.WorkloadIdentity, error) {
@@ -30,54 +28,6 @@ func parsedLocalRouteIdentity(spec envoy.SidecarSpec) (*envoy.WorkloadIdentity, 
 		}
 	}
 	return identity, nil
-}
-
-// Administrator attestations authorize individual admitted Pod instances.
-func (r *Reconciler) validateLocalApprovals(ctx context.Context, dep *appsv1.Deployment, binding envoy.LocalWorkloadBinding) error {
-	sa := dep.Spec.Template.Spec.ServiceAccountName
-	if sa == "" {
-		sa = "default"
-	}
-	if !binding.Identity.Valid() || binding.Identity.Namespace != dep.Namespace || binding.Identity.DeploymentUID != string(dep.UID) || binding.Identity.ServiceAccount != sa {
-		return fmt.Errorf("local binding does not match Deployment")
-	}
-	pods := &corev1.PodList{}
-	if err := r.List(ctx, pods, client.InNamespace(dep.Namespace)); err != nil {
-		return err
-	}
-	byUID := map[string]corev1.Pod{}
-	for _, pod := range pods.Items {
-		byUID[string(pod.UID)] = pod
-	}
-	for uid, ips := range binding.Pods {
-		pod, ok := byUID[uid]
-		if !ok {
-			return fmt.Errorf("approved Pod does not exist")
-		}
-		if pod.Annotations[hashAnnotation] != binding.ConfigurationHash || pod.DeletionTimestamp != nil || pod.Spec.ServiceAccountName != sa || pod.Labels[ownerLabel] != dep.Spec.Template.Labels[ownerLabel] {
-			return fmt.Errorf("approved Pod is not current workload")
-		}
-		if err := r.validateLocalPodOwner(ctx, pod, dep); err != nil {
-			return err
-		}
-		if err := validateLocalPodProtection(pod); err != nil {
-			return err
-		}
-		if err := validateAdmittedLocalArtifacts(pod, dep, r.Config.Release); err != nil {
-			return err
-		}
-		if r.Probe == nil {
-			return fmt.Errorf("local activation requires native proxy probe")
-		}
-		proxy, _, err := r.Probe.Check(ctx, pod, r.Config.Release)
-		if err != nil || !proxy {
-			return fmt.Errorf("local activation requires active qualified filter composition")
-		}
-		if err := validateApprovedIPs(ips, pod.Status.PodIPs); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 func (r *Reconciler) validateLocalPodOwner(ctx context.Context, pod corev1.Pod, dep *appsv1.Deployment) error {
@@ -105,6 +55,15 @@ func volumeIndex(volumes []corev1.Volume) map[string]corev1.Volume {
 }
 
 func validateAdmittedLocalArtifacts(pod corev1.Pod, dep *appsv1.Deployment, release Release) error {
+	if err := validateProxyInjectionOwner(dep.Spec.Template.Spec); err != nil {
+		return err
+	}
+	if err := validateQualifiedRedirectAnnotations(dep.Spec.Template.Annotations); err != nil {
+		return err
+	}
+	if err := validateQualifiedRedirectAnnotations(pod.Annotations); err != nil {
+		return err
+	}
 	volumes := volumeIndex(pod.Spec.Volumes)
 	expectedVolumes := volumeIndex(dep.Spec.Template.Spec.Volumes)
 	// The UID/hash/namespace files must be kubelet facts, not asserted files.
@@ -120,7 +79,11 @@ func validateAdmittedLocalArtifacts(pod corev1.Pod, dep *appsv1.Deployment, rele
 	if proxy.Image != release.ProxyImage {
 		return fmt.Errorf("unexpected proxy artifact")
 	}
-	for name, path := range map[string]string{"ioc-pod": "/etc/sidecar/pod", "ioc-profile": "/etc/sidecar/profile", "ioc-plugins": "/etc/sidecar/plugins", "ioc-wasm": "/etc/sidecar/wasm"} {
+	paths := map[string]string{"ioc-pod": "/etc/sidecar/pod", "ioc-profile": "/etc/sidecar/profile", "ioc-plugins": "/etc/sidecar/plugins", "ioc-wasm": "/etc/sidecar/wasm"}
+	if _, exists := expectedVolumes["ioc-api"]; exists {
+		paths["ioc-api"] = "/etc/sidecar/api"
+	}
+	for name, path := range paths {
 		expected, ok := expectedVolumes[name]
 		if !ok || !ownedVolume(pod.Spec.Volumes, expected) {
 			return fmt.Errorf("admitted protected volume differs from protected template")
@@ -163,7 +126,7 @@ func validateAdmittedLocalArtifacts(pod corev1.Pod, dep *appsv1.Deployment, rele
 			}
 			mounts = append(mounts, mount)
 		}
-		if expected.Image != actual.Image || !reflect.DeepEqual(expected.Command, actual.Command) || !reflect.DeepEqual(expected.Args, actual.Args) || !reflect.DeepEqual(expected.VolumeMounts, mounts) || !reflect.DeepEqual(expected.Env, actual.Env) || !reflect.DeepEqual(expected.EnvFrom, actual.EnvFrom) || !reflect.DeepEqual(expected.VolumeDevices, actual.VolumeDevices) || expected.WorkingDir != actual.WorkingDir || !reflect.DeepEqual(expected.SecurityContext, actual.SecurityContext) {
+		if !reflect.DeepEqual(expected.RestartPolicy, actual.RestartPolicy) || !reflect.DeepEqual(expected.Lifecycle, actual.Lifecycle) || !reflect.DeepEqual(expected.ReadinessProbe, actual.ReadinessProbe) || !reflect.DeepEqual(expected.LivenessProbe, actual.LivenessProbe) || !reflect.DeepEqual(expected.StartupProbe, actual.StartupProbe) || expected.Image != actual.Image || !reflect.DeepEqual(expected.Command, actual.Command) || !reflect.DeepEqual(expected.Args, actual.Args) || !reflect.DeepEqual(expected.VolumeMounts, mounts) || !reflect.DeepEqual(expected.Env, actual.Env) || !reflect.DeepEqual(expected.EnvFrom, actual.EnvFrom) || !reflect.DeepEqual(expected.VolumeDevices, actual.VolumeDevices) || expected.WorkingDir != actual.WorkingDir || !reflect.DeepEqual(expected.SecurityContext, actual.SecurityContext) {
 			return fmt.Errorf("trusted installer does not match protected template")
 		}
 		for _, mount := range mounts {
@@ -180,6 +143,20 @@ func validateAdmittedLocalArtifacts(pod corev1.Pod, dep *appsv1.Deployment, rele
 	for _, name := range []string{"ioc-go-install", "ioc-wasm-install"} {
 		if !seen[name] {
 			return fmt.Errorf("missing trusted installer")
+		}
+	}
+	return nil
+}
+
+// The qualified mesh injects the proxy into Pods, never the owner's Deployment
+// template. An owner-defined proxy can merge arbitrary execution hooks into that
+// privileged transport role even while retaining the qualified image and filters.
+func validateProxyInjectionOwner(spec corev1.PodSpec) error {
+	for _, containers := range [][]corev1.Container{spec.Containers, spec.InitContainers} {
+		for _, container := range containers {
+			if container.Name == "istio-proxy" {
+				return fmt.Errorf("native proxy must be supplied by qualified mesh injection")
+			}
 		}
 	}
 	return nil
@@ -207,57 +184,15 @@ func validateApprovedIPs(ips []string, actual []corev1.PodIP) error {
 	return nil
 }
 
-// Publish only intersections with the previous grants. Revocation never depends
-// on Pod health, and this path cannot add a UID, IP or identity permission.
-func (r *Reconciler) revokeLocalApprovals(ctx context.Context, namespace, name string, desired *envoy.LocalWorkloadBinding) error {
-	cm := &corev1.ConfigMap{}
-	if err := r.Get(ctx, types.NamespacedName{Namespace: namespace, Name: name + "-profile"}, cm); err != nil {
-		if apierrors.IsNotFound(err) {
-			return nil
-		}
-		return err
-	}
-	if cm.Labels[ownerLabel] != name {
-		return fmt.Errorf("profile ownership conflict")
-	}
-	raw := cm.Data["local-workload.json"]
-	if raw == "" {
-		return nil
-	}
-	var old envoy.LocalWorkloadBinding
-	if err := json.Unmarshal([]byte(raw), &old); err != nil {
-		return err
-	}
-	retained := map[string][]string{}
-	if desired != nil && desired.BindingUID == old.BindingUID && desired.Identity == old.Identity && desired.ConfigurationHash == old.ConfigurationHash {
-		for uid, ips := range old.Pods {
-			for _, ip := range ips {
-				if contains(desired.Pods[uid], ip) {
-					retained[uid] = append(retained[uid], ip)
-				}
-			}
-		}
-	}
-	if reflect.DeepEqual(old.Pods, retained) {
-		return nil
-	}
-	before := cm.DeepCopy()
-	old.Pods = retained
-	rendered, err := json.Marshal(old)
-	if err != nil {
-		return err
-	}
-	cm.Data["local-workload.json"] = string(rendered)
-	// A stale cache read must not restore a permission removed by another update.
-	return r.Patch(ctx, cm, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{}))
-}
-
 var protectedVolumeNames = map[string]bool{
-	"ioc-profile": true, "ioc-pod": true, "ioc-plugins": true, "ioc-wasm": true, "ioc-journal": true,
+	"ioc-api": true, "ioc-profile": true, "ioc-pod": true, "ioc-plugins": true, "ioc-wasm": true, "ioc-journal": true,
 	"istio-envoy": true, "istio-data": true, "istio-token": true, "workload-socket": true, "credential-socket": true, "workload-certs": true,
 }
 
 func validateLocalPodProtection(pod corev1.Pod) error {
+	if err := validateQualifiedRedirectAnnotations(pod.Annotations); err != nil {
+		return err
+	}
 	if pod.Spec.HostNetwork || pod.Spec.HostPID || pod.Spec.HostIPC || pod.Spec.ShareProcessNamespace != nil && *pod.Spec.ShareProcessNamespace || len(pod.Spec.Containers) < 2 || len(pod.Spec.EphemeralContainers) > 0 {
 		return fmt.Errorf("unsafe local Pod isolation")
 	}
@@ -265,6 +200,9 @@ func validateLocalPodProtection(pod corev1.Pod) error {
 		if volume.HostPath != nil {
 			return fmt.Errorf("host mounts cannot protect local identity")
 		}
+	}
+	if err := validateQualifiedRedirectIdentities(pod); err != nil {
+		return err
 	}
 	volumes := volumeIndex(pod.Spec.Volumes)
 	protected := []corev1.Volume{}
@@ -310,6 +248,13 @@ func validateApplicationProtection(c corev1.Container, volumes map[string]corev1
 			return fmt.Errorf("application mounts protected proxy volume")
 		}
 		v, ok := volumes[mount.Name]
+		if ok && v.Projected != nil {
+			for _, projection := range v.Projected.Sources {
+				if projection.ServiceAccountToken != nil {
+					return fmt.Errorf("application mounts a service account token")
+				}
+			}
+		}
 		if !ok {
 			continue
 		}
@@ -354,23 +299,132 @@ func sharesCredentialSource(a, b corev1.VolumeSource) bool {
 
 // Only fixed operator-owned categories may enter status; API errors can contain
 // object names or admission response data and must never be reflected verbatim.
-func localApprovalReason(err error) string {
-	switch err.Error() {
-	case "admitted identity projection differs from protected template", "admitted protected volume differs from protected template":
-		return "LocalProjectionMismatch"
-	case "unsafe admitted proxy mount", "missing admitted proxy mount", "admitted proxy mount shadows protected path":
-		return "LocalProxyMountMismatch"
-	case "local activation requires native proxy probe", "local activation requires active qualified filter composition":
-		return "LocalProxyUnqualified"
-	case "trusted installer does not match protected template", "trusted installer volume differs from protected template", "unexpected trusted installer", "missing trusted installer", "unexpected trusted init artifact":
-		return "LocalInstallerMismatch"
-	case "approved Pod does not exist", "approved Pod is not current workload":
-		return "LocalPodNotCurrent"
-	case "approved Pod IPs mismatch", "invalid approved Pod IP":
-		return "LocalPodIPMismatch"
-	case "local workload mode requires administrator-qualified Istio CNI, not Pod iptables init":
-		return "LocalCNIRequired"
-	default:
-		return "InvalidLocalIdentity"
+
+// The qualified Istio/CNI native profile programs these numeric skuid/skgid
+// exclusions. A changed proxy declaration cannot redefine the kernel rules.
+const qualifiedIstioProxyUID int64 = 1337
+const qualifiedIstioProxyGID int64 = 1337
+
+func effectiveDeclaredProcessIdentity(pod corev1.Pod, c corev1.Container) (*int64, *int64) {
+	var uid, gid *int64
+	if pod.Spec.SecurityContext != nil {
+		uid, gid = pod.Spec.SecurityContext.RunAsUser, pod.Spec.SecurityContext.RunAsGroup
 	}
+	if c.SecurityContext != nil {
+		if c.SecurityContext.RunAsUser != nil {
+			uid = c.SecurityContext.RunAsUser
+		}
+		if c.SecurityContext.RunAsGroup != nil {
+			gid = c.SecurityContext.RunAsGroup
+		}
+	}
+	return uid, gid
+}
+
+func validateQualifiedRedirectIdentities(pod corev1.Pod) error {
+	var proxy *corev1.Container
+	for i := range pod.Spec.Containers {
+		if pod.Spec.Containers[i].Name == "istio-proxy" {
+			proxy = &pod.Spec.Containers[i]
+		}
+	}
+	if proxy == nil {
+		return fmt.Errorf("qualified native proxy missing")
+	}
+	uid, gid := effectiveDeclaredProcessIdentity(pod, *proxy)
+	if uid == nil || gid == nil || *uid != qualifiedIstioProxyUID || *gid != qualifiedIstioProxyGID {
+		return fmt.Errorf("unsupported native proxy process identity")
+	}
+	check := func(c corev1.Container) error {
+		uid, gid := effectiveDeclaredProcessIdentity(pod, c)
+		// Unknown image defaults cannot establish that the process traverses redirect.
+		if uid == nil || gid == nil || *uid == qualifiedIstioProxyUID || *gid == qualifiedIstioProxyGID {
+			return fmt.Errorf("application process identity cannot qualify native redirect")
+		}
+		return nil
+	}
+	for _, c := range pod.Spec.Containers {
+		if c.Name != "istio-proxy" {
+			if err := check(c); err != nil {
+				return err
+			}
+		}
+	}
+	for _, c := range pod.Spec.InitContainers {
+		// Artifact qualification independently checks the controller-owned installers.
+		if c.Name == "ioc-go-install" || c.Name == "ioc-wasm-install" {
+			continue
+		}
+		if c.Name == "istio-validation" {
+			validation, skip := false, false
+			for _, arg := range c.Args {
+				if strings.HasPrefix(arg, "--run-validation=") || strings.HasPrefix(arg, "--skip-rule-apply=") {
+					return fmt.Errorf("unsupported native CNI validation process")
+				}
+				validation = validation || arg == "--run-validation"
+				skip = skip || arg == "--skip-rule-apply"
+			}
+			u, g := effectiveDeclaredProcessIdentity(pod, c)
+			if c.RestartPolicy != nil || c.Image != proxy.Image || len(c.Command) != 0 || len(c.Args) == 0 || c.Args[0] != "istio-iptables" || !validation || !skip || u == nil || g == nil || *u != qualifiedIstioProxyUID || *g != qualifiedIstioProxyGID {
+				return fmt.Errorf("unsupported native CNI validation process")
+			}
+			continue
+		}
+		if err := check(c); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Restrict the native integration to its qualified REDIRECT/CNI interception
+// settings. Filter presence alone does not prove traffic reaches those filters.
+func validateQualifiedRedirectAnnotations(annotations map[string]string) error {
+	allowed := map[string]map[string]bool{
+		"traffic.sidecar.istio.io/includeInboundPorts":     {"*": true},
+		"traffic.sidecar.istio.io/includeOutboundIPRanges": {"*": true},
+		"traffic.sidecar.istio.io/excludeInboundPorts":     {"15020": true},
+		"sidecar.istio.io/interceptionMode":                {"REDIRECT": true},
+		"inject.istio.io/templates":                        {"sidecar": true},
+	}
+	for key, value := range annotations {
+		if value == "" && key != "traffic.sidecar.istio.io/includeInboundPorts" && key != "traffic.sidecar.istio.io/includeOutboundIPRanges" && key != "sidecar.istio.io/interceptionMode" && key != "inject.istio.io/templates" {
+			continue
+		}
+		if strings.HasPrefix(key, "traffic.sidecar.istio.io/") || key == "sidecar.istio.io/interceptionMode" || key == "inject.istio.io/templates" {
+			if !allowed[key][value] {
+				return fmt.Errorf("unsupported native redirect annotation")
+			}
+		}
+		if key == "sidecar.istio.io/bootstrapOverride" || key == "sidecar.istio.io/discoveryAddress" {
+			return fmt.Errorf("unsupported native proxy steering annotation")
+		}
+	}
+	if raw := annotations[proxyConfigAnnotation]; raw != "" {
+		var config map[string]interface{}
+		if err := yaml.UnmarshalStrict([]byte(raw), &config); err != nil || config == nil {
+			return fmt.Errorf("invalid native proxy configuration")
+		}
+		for key, value := range config {
+			switch key {
+			case "interceptionMode":
+				if value != "REDIRECT" {
+					return fmt.Errorf("unsupported native interception mode")
+				}
+			case "customConfigFile", "proxyBootstrapTemplatePath", "binaryPath", "configPath":
+				return fmt.Errorf("unsupported native proxy bootstrap override")
+			case "proxyMetadata":
+				metadata, ok := value.(map[string]interface{})
+				if !ok {
+					return fmt.Errorf("invalid native proxy metadata")
+				}
+				for name := range metadata {
+					if strings.HasPrefix(name, "ISTIO_META_") {
+						return fmt.Errorf("unsupported native proxy steering metadata")
+					}
+				}
+			}
+		}
+	}
+	return nil
 }

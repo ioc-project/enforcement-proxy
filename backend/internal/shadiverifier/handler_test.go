@@ -20,9 +20,17 @@ import (
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/auditcodec"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/mediation"
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/runtimegate"
 	cf "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/cfenforcement"
 	"github.com/google/uuid"
 )
+
+type testActiveGate struct{}
+
+func (testActiveGate) Check() error { return nil }
+func (testActiveGate) Grant() (runtimegate.State, error) {
+	return runtimegate.State{Epoch: "test-epoch", Generation: "test-generation", Revision: 1, ExpiresAt: time.Now().Add(20 * time.Second)}, nil
+}
 
 type cfFunc func(context.Context, cf.Request) (req.Action, error)
 
@@ -53,7 +61,7 @@ func testRequest() Request {
 func newTestHandler(t *testing.T, client cfFunc) (*Handler, *records) {
 	t.Helper()
 	store := new(records)
-	h, err := NewHandler(testConfig(), mediation.Service{CF: client, Store: store, Capture: mediation.CapturePolicy{MaxBytes: 1024, Redactors: []*regexp.Regexp{regexp.MustCompile(`secret`)}}}, 4096, 100*time.Millisecond)
+	h, err := newHandler(testConfig(), mediation.Service{CF: client, Store: store, Capture: mediation.CapturePolicy{MaxBytes: 1024, Redactors: []*regexp.Regexp{regexp.MustCompile(`secret`)}}}, 4096, 100*time.Millisecond, testActiveGate{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -397,7 +405,7 @@ func mcpHandler(t *testing.T, client cfFunc) (*Handler, *records) {
 	c := testConfig()
 	c.Routes = append(c.Routes, Route{Source: "sender", Destination: "receiver", Protocol: "mcp", Tools: []string{"calculate"}})
 	store := new(records)
-	h, err := NewHandler(c, mediation.Service{CF: client, Store: store, Capture: mediation.CapturePolicy{MaxBytes: 16}}, 4096, 100*time.Millisecond)
+	h, err := newHandler(c, mediation.Service{CF: client, Store: store, Capture: mediation.CapturePolicy{MaxBytes: 16}}, 4096, 100*time.Millisecond, testActiveGate{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -486,4 +494,12 @@ func TestMCPRouteConfigRequiresExplicitBoundedTools(t *testing.T) {
 			t.Fatalf("accepted %+v", route)
 		}
 	}
+}
+
+func (testActiveGate) Checkpoint() (uint64, error) { return 1, nil }
+func (testActiveGate) CheckCheckpoint(token uint64) error {
+	if token != 1 {
+		return runtimegate.ErrInactive
+	}
+	return nil
 }

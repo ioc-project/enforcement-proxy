@@ -23,7 +23,7 @@ enforcement_image() {
   local full_key="$1" tag_key="$2" local_repository="$3" published_repository="$4" legacy_key="${5:-}"
   local ref tag registry
   ref="$(enforcement_setting "$full_key")" || return
-  if [[ -z "$ref" && -n "$legacy_key" ]]; then ref="$(enforcement_setting "$legacy_key")" || return; fi
+  if [[ -z "$ref" && -n "$legacy_key" && "${ENFORCEMENT_DISABLE_LEGACY_IMAGES:-false}" != true ]]; then ref="$(enforcement_setting "$legacy_key")" || return; fi
   if [[ -n "$ref" ]]; then printf '%s' "$ref"; return; fi
   if [[ "$ENFORCEMENT_IMAGE_MODE" == local ]]; then
     tag="$(enforcement_setting "$tag_key" "${ENFORCEMENT_LOCAL_ENV_FILES[@]}")" || return

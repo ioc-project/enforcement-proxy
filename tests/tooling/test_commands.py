@@ -1,5 +1,6 @@
 """Commands contracts."""
 import unittest
+import yaml
 import subprocess
 import sys
 import json
@@ -10,7 +11,8 @@ import shutil
 import tempfile
 from pathlib import Path
 from tests.support.management_plane_fixture import ManagementPlane
-import yaml
+
+
 
 
 class DevCommandsTest(unittest.TestCase):
@@ -52,8 +54,11 @@ class DevCommandsTest(unittest.TestCase):
         self.assertIn("SHADI_VERIFIER_TLS_CA_FILE:", compose)
         self.assertIn("SHADI_VERIFIER_TLS_CERT_FILE:", compose)
         self.assertIn("SHADI_VERIFIER_TLS_KEY_FILE:", compose)
-        self.assertIn("create_host_path: false", compose)
-        self.assertIn("SHADI_VERIFIER_CONFIG_DIR=", sample)
+        mounts = yaml.safe_load(compose)["services"]["agentbridge"].get("volumes", [])
+        self.assertTrue(all(mount["target"] == "/run/journal/client" and mount["read_only"] for mount in mounts), "SHADi identity/config mounts must come from generated setup; external journal trust remains installation-owned")
+        self.assertIn("RUNTIME_IDENTITY_FILE=identities.yaml", sample)
+        self.assertIn("RUNTIME_ADAPTER=envoy", sample)
+        self.assertNotIn("RUNTIME_SETUP=", sample)
         self.assertNotIn("SLIM_URL", compose)
         self.assertNotIn("SLIM_SOURCE_SECRET", sample)
 
@@ -61,10 +66,8 @@ class DevCommandsTest(unittest.TestCase):
         root = Path(__file__).parents[2]
         compose = (root / "deployments" / "compose" / "enforcement-proxy-runtime" / "compose.yaml").read_text(encoding="utf-8")
 
-        self.assertIn(
-            "CF_ENFORCEMENT_ADDRESS: ${CF_ENFORCEMENT_ADDRESS:?set the external CF address in the local integration env file}",
-            compose,
-        )
+        value=yaml.safe_load(compose)["services"]["agentbridge"]["environment"]["CF_ENFORCEMENT_ADDRESS"]
+        self.assertTrue(value.startswith("${CF_ENFORCEMENT_ADDRESS:?"))
         self.assertNotIn("CF_ENFORCEMENT_ADDRESS:-", compose)
 
     def test_enforcement_proxy_runtime_script_help_needs_no_local_env(self):
@@ -151,6 +154,7 @@ class DevCommandsTest(unittest.TestCase):
         self.assertLess(database_start, database_create)
         self.assertLess(database_create, demo_start)
 
+
     def test_demos_do_not_require_the_sibling_poc_checkout(self):
         root = Path(__file__).parents[2]
         script = root / "scripts" / "demos" / "demo.sh"
@@ -179,6 +183,7 @@ class DevCommandsTest(unittest.TestCase):
             noa = subprocess.run(["bash", str(script), "noa", "config", "envoy"], cwd=root, env=env, text=True, capture_output=True)
 
         self.assertEqual(noa.returncode, 0, noa.stderr)
+
 
 
 class NoaLauncherInventoryTest(unittest.TestCase):
@@ -279,296 +284,18 @@ if "ps" in sys.argv:
         self.assertTrue(all("--volumes" not in c["args"] for c in calls))
 
 
-class RuntimeFlavorTest(unittest.TestCase):
-    def setUp(self):
-        self.root = Path(__file__).parents[2]
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        self.path = Path(self.tmp.name)
-        self.env_file = self.path / "runtime.env"
-        self.env_file.write_text("GITHUB_TOKEN=fixture-build-token\nCOMPOSE_PROFILES=envoy,agentbridge\n")
-        self.spec = self.path / "custom-spec.yaml"
-        self.log = self.path / "calls.jsonl"
-        docker = self.path / "docker"
-        docker.write_text('''#!/usr/bin/env python3
-import json, os, sys
-with open(os.environ["DOCKER_CALL_LOG"], "a") as f:
-    f.write(json.dumps({"args":sys.argv[1:],"profiles":os.environ.get("COMPOSE_PROFILES"),"spec":os.environ.get("SIDECAR_SPEC"),"images":{key:os.environ.get(key) for key in ("MEDIATION_CORE_IMAGE","FRONTEND_IMAGE","SIDECAR_IMAGE","TRACEPARENT_WASM_IMAGE","SHADI_VERIFIER_IMAGE")}})+"\\n")
-if "pull" in sys.argv:
-    sys.exit(int(os.environ.get("PULL_EXIT", "0")))
-if "up" in sys.argv and "--force-recreate" not in sys.argv:
-    sys.exit(int(os.environ.get("PREPARE_EXIT", "0")))
-if "--format" in sys.argv:
-    print(os.environ.get("CONFIG_MODEL", json.dumps({"services": {}, "networks": {}})))
-if "network" in sys.argv:
-    sys.exit(int(os.environ.get("NETWORK_EXIT", "0")))
-if "ps" in sys.argv:
-    print(os.environ.get("EXISTING_SERVICES", ""))
-    sys.exit(int(os.environ.get("PS_EXIT", "0")))
-''')
-        docker.chmod(0o755)
-        self.env = dict(os.environ, PATH=str(self.path)+os.pathsep+os.environ["PATH"], RUNTIME_ENV=str(self.env_file), SIDECAR_SPEC=str(self.spec), DOCKER_CALL_LOG=str(self.log), COMPOSE_PROFILES="*")
-        for key in ("DEV_ADAPTER", "DEV_INFRA", "DEV_BUILD", "DEV_IMAGES", "RUNTIME_IMAGES", "RUNTIME_FLAVOR", "RUNTIME_BUILD", "RUNTIME_WAIT_TIMEOUT", "GITHUB_TOKEN", "EXISTING_SERVICES", "PS_EXIT", "CONFIG_MODEL", "NETWORK_EXIT", "MEDIATION_CORE_IMAGE", "FRONTEND_IMAGE", "SIDECAR_IMAGE", "TRACEPARENT_WASM_IMAGE", "SHADI_VERIFIER_IMAGE"):
-            self.env.pop(key, None)
-
-    def test_published_runtime_pulls_selected_images_before_start_without_a_token(self):
-        self.env_file.write_text("RUNTIME_IMAGES=pull\nCF_REGISTRY=registry.example/team\nENFORCEMENT_PROXY_MEDIATION_TAG=pinned\n")
-        for flavor, selected in (("agentbridge", ["agentbridge"]),
-                                  ("envoy", ["sidecar-installer", "traceparent-wasm-installer"])):
-            with self.subTest(flavor=flavor):
-                self.log.unlink(missing_ok=True)
-                self.spec.write_text("routes: []\n")
-                result, calls = self.run_script("up", flavor=flavor)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                pulls = [c for c in calls if "pull" in c["args"]]
-                self.assertEqual(len(pulls), 1)
-                self.assertEqual(pulls[0]["args"][-len(selected)-5:], ["pull", "--policy", "always", "mediation-core", "frontend", *selected])
-                self.assertEqual(pulls[0]["images"]["MEDIATION_CORE_IMAGE"], "registry.example/team/ioc-scaling-enforcement-mediation:pinned")
-                self.assertIn("--no-build", calls[-1]["args"])
-                self.assertNotIn("--build", calls[-1]["args"])
-
-    def test_runtime_pull_failure_prevents_startup_and_make_forwards_selector(self):
-        self.env_file.write_text("")
-        result = subprocess.run(["make", "--no-print-directory", "dev", "images=pull"], cwd=self.root,
-                                env=self.env | {"PULL_EXIT": "1"}, text=True, capture_output=True)
-        self.assertNotEqual(result.returncode, 0)
-        calls = [json.loads(line) for line in self.log.read_text().splitlines()]
-        self.assertTrue(any("pull" in c["args"] for c in calls))
-        self.assertFalse(any("up" in c["args"] or "build" in c["args"] for c in calls))
-
-    def test_runtime_full_image_setting_overrides_registry_and_tag(self):
-        self.env_file.write_text("RUNTIME_IMAGES=pull\nMEDIATION_CORE_IMAGE=example.test/core:exact\n"
-                                  "ENFORCEMENT_PROXY_MEDIATION_TAG=ignored\n")
-        result, calls = self.run_script("config", flavor="agentbridge")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(calls[0]["images"]["MEDIATION_CORE_IMAGE"], "example.test/core:exact")
-
-    def test_envoy_reloads_assets_after_preparation_without_recreating_database(self):
-        self.spec.write_text("routes: []\n")
-        for mode, build in (("local", "false"), ("local", "true"), ("pull", "false")):
-            with self.subTest(mode=mode, build=build):
-                self.log.unlink(missing_ok=True)
-                self.env.update(RUNTIME_IMAGES=mode, DEV_BUILD=build)
-                result, calls = self.run_script("up", flavor="envoy")
-                self.assertEqual(result.returncode, 0, result.stderr)
-                starts = [c["args"] for c in calls if "up" in c["args"]]
-                self.assertEqual(len(starts), 2)
-                prepare, envoy = starts
-                self.assertEqual(prepare[-1], "--build" if build == "true" else "--no-build")
-                self.assertNotIn("--force-recreate", prepare)
-                self.assertIn("--build" if build == "true" else "--no-build", prepare)
-                self.assertEqual(envoy[-4:], ["--no-build", "--no-deps", "--force-recreate", "envoy"])
-                self.assertIn("--wait", envoy)
-
-    def test_failed_envoy_asset_preparation_never_recreates_envoy(self):
-        self.spec.write_text("routes: []\n")
-        self.env["PREPARE_EXIT"] = "1"
-        result, calls = self.run_script("up", flavor="envoy")
-        self.assertNotEqual(result.returncode, 0)
-        self.assertFalse(any("--force-recreate" in c["args"] for c in calls))
-
-    def test_make_dev_defaults_to_shadi_and_reuses_images_when_build_false(self):
-        result = subprocess.run(["make", "dev", "action=config", "build=false"], cwd=self.root,
-                                env=self.env, capture_output=True, text=True)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        calls = [json.loads(line) for line in self.log.read_text().splitlines()]
-        self.assertEqual(calls[-1]["args"][-3:], ["--profile", "agentbridge", "config"])
-
-    def test_make_dev_build_flag_controls_selected_startup(self):
-        for build in ("true", "false"):
-            self.log.unlink(missing_ok=True)
-            result = subprocess.run(["make", "dev", "action=up", "build=" + build], cwd=self.root,
-                                    env=self.env, capture_output=True, text=True)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            calls = [json.loads(line) for line in self.log.read_text().splitlines()]
-            self.assertEqual("--build" in calls[-1]["args"], build == "true")
-            self.assertIn("agentbridge", calls[-1]["args"])
-
-    def test_public_adapter_and_invalid_infra_are_validated(self):
-        self.env["DEV_ADAPTER"] = "envoy"
-        self.spec.write_text("routes: []\n")
-        result, calls = self.run_script("config")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("envoy", calls[-1]["args"])
-        self.log.unlink()
-        self.env["DEV_INFRA"] = "k8s"
-        result, calls = self.run_script("up")
-        self.assertEqual(result.returncode, 2)
-        self.assertEqual(calls, [])
-
-    def test_status_and_logs_need_neither_adapter_spec_nor_build_token(self):
-        for action, suffix in (("status", ["ps", "--all"]), ("logs", ["logs", "--follow", "--tail", "100"])):
-            with self.subTest(action=action):
-                result, calls = self.run_script(action)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(calls[-1]["args"][-len(suffix):], suffix)
-                self.assertIn("*", calls[-1]["args"])
-
-    def test_down_refuses_volume_deletion(self):
-        result, calls = self.run_script("down", "--volumes")
-        self.assertEqual(result.returncode, 2)
-        self.assertEqual(calls, [])
-
-    def test_build_requires_token_and_selects_only_one_adapter(self):
-        result, calls = self.run_script("build", flavor="agentbridge")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(calls[-1]["args"][-3:], ["--profile", "agentbridge", "build"])
-        self.env_file.write_text("")
-        self.log.unlink()
-        result, calls = self.run_script("build", flavor="agentbridge")
-        self.assertEqual(result.returncode, 2)
-        self.assertEqual(calls, [])
-
-    def test_doctor_checks_missing_verifier_files_without_starting_services(self):
-        self.env["CONFIG_MODEL"] = json.dumps({"services": {"agentbridge": {"volumes": [
-            {"type": "bind", "source": str(self.path), "target": "/run/shadi-verifier"}]}}, "networks": {}})
-        result, calls = self.run_script("doctor", flavor="agentbridge")
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("config.json", result.stderr)
-        self.assertTrue(all("up" not in call["args"] for call in calls))
-
-    def test_doctor_checks_external_network_without_printing_config_secrets(self):
-        self.env["CONFIG_MODEL"] = json.dumps({"services": {}, "networks": {"cf": {"external": True, "name": "fixture-cf"}}, "secret": "never-print-me"})
-        result, calls = self.run_script("doctor", flavor="agentbridge")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(calls[-1]["args"], ["network", "inspect", "fixture-cf"])
-        self.assertNotIn("never-print-me", result.stdout + result.stderr)
-        self.env["NETWORK_EXIT"] = "1"
-        result, calls = self.run_script("doctor", flavor="agentbridge")
-        self.assertNotEqual(result.returncode, 0)
-
-    def test_up_waits_with_bounded_timeout_and_rejects_invalid_values(self):
-        self.env["RUNTIME_WAIT_TIMEOUT"] = "45"
-        result, calls = self.run_script("up", flavor="agentbridge")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(calls[-1]["args"][-4:], ["--wait", "--wait-timeout", "45", "--no-build"])
-        self.log.unlink()
-        self.env["RUNTIME_WAIT_TIMEOUT"] = "0"
-        result, calls = self.run_script("up", flavor="agentbridge")
-        self.assertEqual(result.returncode, 2)
-        self.assertEqual(calls, [])
-
-    def run_script(self, action, *args, flavor=None):
-        env = dict(self.env)
-        if flavor is not None:
-            env["RUNTIME_FLAVOR"] = flavor
-        result = subprocess.run([str(self.root / "scripts/runtime/run-enforcement-proxy-runtime.sh"), action, *args], env=env, capture_output=True, text=True)
-        calls = [json.loads(line) for line in self.log.read_text().splitlines()] if self.log.exists() else []
-        return result, calls
-
-    def test_selection_is_explicit_and_single(self):
-        for flavor in (None, "", "both", "envoy,agentbridge", "*"):
-            with self.subTest(flavor=flavor):
-                result, calls = self.run_script("up", flavor=flavor)
-                self.assertEqual(result.returncode, 2, result.stderr)
-                self.assertIn("RUNTIME_FLAVOR", result.stderr)
-                self.assertEqual(calls, [])
-
-    def test_flavor_from_env_file_and_shell_override(self):
-        self.env_file.write_text('RUNTIME_FLAVOR="agentbridge" # local choice\n')
-        result, calls = self.run_script("up")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("agentbridge", calls[-1]["args"])
-        self.spec.write_text("routes: []\n")
-        result, calls = self.run_script("config", flavor="envoy")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(calls[-1]["args"][-3:], ["--profile", "envoy", "config"])
-        result, _ = self.run_script("up", flavor="")
-        self.assertEqual(result.returncode, 2)
-
-    def test_env_flavor_is_literal_and_validated(self):
-        for value in ("both", "envoy,agentbridge", "$(touch sentinel)"):
-            self.env_file.write_text("RUNTIME_FLAVOR=" + value + "\n")
-            result, calls = self.run_script("up")
-            self.assertEqual(result.returncode, 2, result.stderr)
-            self.assertEqual(calls, [])
-        self.env_file.write_text("export RUNTIME_FLAVOR = 'envoy'  # first\r\n RUNTIME_FLAVOR = agentbridge\r\n")
-        result, calls = self.run_script("up")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("agentbridge", calls[-1]["args"])
-
-    def test_agentbridge_needs_no_sidecar_spec_and_neutralizes_inherited_profiles(self):
-        result, calls = self.run_script("up", flavor="agentbridge")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(calls[-1]["args"][-6:], ["up", "-d", "--wait", "--wait-timeout", "120", "--no-build"])
-        self.assertEqual(calls[-1]["args"][calls[-1]["args"].index("--profile")+1], "agentbridge")
-        self.assertTrue(all(call["profiles"] == "" for call in calls))
-
-    def test_envoy_requires_and_mounts_selected_spec(self):
-        result, calls = self.run_script("up", flavor="envoy")
-        self.assertEqual(result.returncode, 2)
-        self.assertIn(str(self.spec), result.stderr)
-        self.assertEqual(calls, [])
-        self.spec.write_text("routes: []\n")
-        result, calls = self.run_script("up", flavor="envoy")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(calls[-1]["spec"], str(self.spec))
-        self.assertEqual(calls[-1]["args"][calls[-1]["args"].index("--profile")+1], "envoy")
-
-    def test_switch_refuses_existing_other_flavor_including_stopped_containers(self):
-        self.spec.write_text("routes: []\n")
-        for flavor, existing in (("agentbridge", "envoy"), ("agentbridge", "sidecar-installer"), ("envoy", "agentbridge")):
-            with self.subTest(flavor=flavor, existing=existing):
-                self.log.unlink(missing_ok=True)
-                self.env["EXISTING_SERVICES"] = "postgres\nmediation-core\n"+existing
-                result, calls = self.run_script("up", flavor=flavor)
-                self.assertEqual(result.returncode, 2, result.stderr)
-                self.assertIn("down", result.stderr)
-                self.assertEqual(len(calls), 1)
-                self.assertIn("--all", calls[0]["args"])
-                self.assertNotIn("up", calls[0]["args"])
-
-    def test_status_failure_never_starts_runtime(self):
-        self.env["PS_EXIT"] = "1"
-        result, calls = self.run_script("up", flavor="agentbridge")
-        self.assertNotEqual(result.returncode, 0)
-        self.assertEqual(len(calls), 1)
-        self.assertIn("ps", calls[0]["args"])
-
-    def test_up_cannot_target_another_service(self):
-        result, calls = self.run_script("up", "envoy", flavor="agentbridge")
-        self.assertEqual(result.returncode, 2, result.stderr)
-        self.assertEqual(calls, [])
-
-    def test_config_is_offline_and_down_covers_all_profiles_without_selection(self):
-        result, calls = self.run_script("config", "--services", flavor="agentbridge")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(len(calls), 1)
-        self.assertEqual(calls[0]["args"][-2:], ["config", "--services"])
-        self.log.unlink()
-        result, calls = self.run_script("down")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("*", calls[0]["args"])
-        self.assertNotIn("--volumes", calls[0]["args"])
-        self.assertEqual(calls[0]["args"][-1], "down")
-
-    def test_build_uses_only_selected_profile(self):
-        self.env["RUNTIME_BUILD"] = "1"
-        result, calls = self.run_script("up", flavor="agentbridge")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(calls[-1]["args"][-6:], ["up", "-d", "--wait", "--wait-timeout", "120", "--build"])
-
 
 class ComposeFlavorGraphTest(unittest.TestCase):
-    def test_rendered_profiles_have_only_their_own_adapter_and_dependencies(self):
-        if not shutil.which("docker"):
-            self.skipTest("Docker Compose CLI required for offline graph validation")
+    def test_runtime_components_require_controller_generated_configuration(self):
+        import yaml
         root = Path(__file__).parents[2]
-        runtime = root / "deployments/compose/enforcement-proxy-runtime"
-        env = dict(os.environ, COMPOSE_PROFILES="", DB_PASSWORD=secrets.token_hex(32))
-        common = {"postgres", "mediation-core", "frontend"}
-        for flavor, expected in ((None, common), ("agentbridge", common | {"agentbridge"}), ("envoy", common | {"envoy", "sidecar-installer", "traceparent-wasm-installer", "upstream"})):
-            with self.subTest(flavor=flavor):
-                command = ["docker", "compose", "--env-file", str(runtime / "integration.env.sample"), "-f", str(runtime / "compose.yaml")]
-                if flavor:
-                    command += ["--profile", flavor]
-                result = subprocess.run(command+["config", "--format", "json"], env=env, text=True, capture_output=True)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                model = json.loads(result.stdout)
-                self.assertEqual(set(model["services"]), expected)
-                self.assertEqual(set(model["services"]["frontend"]["depends_on"]), {"mediation-core"})
-                for service in model["services"].values():
-                    self.assertTrue(set(service.get("depends_on", {})).issubset(expected))
+        config = yaml.safe_load((root / "deployments/compose/enforcement-proxy-runtime/compose.yaml").read_text())
+        self.assertNotIn("upstream", config["services"])
+        for name in ("envoy", "agentbridge"):
+            for volume in config["services"][name].get("volumes", []):
+                self.assertNotIn("./envoy.yaml", str(volume))
+                self.assertNotIn("sidecar-spec.yaml", str(volume))
+        self.assertNotIn("SIDECAR_SPEC", (root / "scripts/runtime/run-enforcement-proxy-runtime.sh").read_text())
 
 
 class CIWorkflowTest(unittest.TestCase):
@@ -578,26 +305,55 @@ class CIWorkflowTest(unittest.TestCase):
         publish = workflow['jobs']['publish']
         self.assertEqual(publish['if'], "github.event_name == 'push' && github.ref == 'refs/heads/main'")
         self.assertIn('docker-build', publish['needs'])
-        images = {image['file']: image for image in build['strategy']['matrix']['image']}
+        image_jobs = [job for name, job in workflow['jobs'].items() if name.startswith('container-images')]
+        images = {(image['file'], image.get('target') or ''): image for job in image_jobs for image in job['strategy']['matrix']['image']}
+        # Both operator targets share one native matrix job and builder.
+        shared = next(step for step in build['steps'] if step.get('with', {}).get('target') == 'docker-runtime')
+        self.assertEqual(shared['if'], "matrix.image.name == 'operator'")
+        self.assertEqual(shared['with']['platforms'], '${{ matrix.arch.platform }}')
+        self.assertIn('scope=operator-runtime-', shared['with']['cache-to'])
+        primary = next(step for step in build['steps'] if step.get('name') == 'Build runtime image')
+        self.assertIn('scope=operator-runtime-', primary['with']['cache-from'])
+        images[(shared['with']['file'], shared['with']['target'])] = shared['with']
+        host = next(step for step in build['steps'] if step.get('with', {}).get('target') == 'shadi-runtime')
+        self.assertEqual(host['if'], "matrix.image.name == 'operator'")
+        images[(host['with']['file'], host['with']['target'])] = host['with']
+        self.assertFalse(any(image['name'] == 'shadi-host' for job in image_jobs for image in job['strategy']['matrix']['image']))
         releases = [step['with'] for step in publish['steps'] if step.get('with', {}).get('push')]
-        self.assertEqual({release['file'] for release in releases}, images.keys())
-        self.assertEqual({arch['platform'] for arch in build['strategy']['matrix']['arch']},
+        self.assertEqual({(release['file'], release.get('target') or '') for release in releases}, images.keys())
+        self.assertEqual({arch['platform'] for job in image_jobs for arch in job['strategy']['matrix']['arch']},
                          {'linux/amd64', 'linux/arm64'})
         for release in releases:
             with self.subTest(dockerfile=release['file']):
                 if release.get('target'):
-                    self.assertEqual(release['target'], images[release['file']].get('target'))
+                    self.assertEqual(release['target'], images[(release['file'], release.get('target') or '')].get('target'))
                 self.assertEqual(release['platforms'], 'linux/amd64,linux/arm64')
                 self.assertTrue(release['provenance'])
                 self.assertTrue(release['sbom'])
                 self.assertIn('steps.metadata.outputs.image_tag', release['tags'])
+
+    def test_integration_artifacts_are_run_scoped_and_override_global_mcp_tag(self):
+        workflow = yaml.safe_load((Path(__file__).parents[2] / '.github/workflows/ci.yml').read_text())
+        integration = workflow['jobs']['integration-suites']
+        self.assertIn('container-images', integration['needs'])
+        self.assertIn('integration-fixtures', integration['needs'])
+        self.assertNotIn('container-images-arm64', integration['needs'])
+        self.assertNotIn('container-images-other', integration['needs'])
+        self.assertEqual({arch['name'] for arch in workflow['jobs']['container-images']['strategy']['matrix']['arch']}, {'amd64'})
+        self.assertEqual(set(workflow['jobs']['docker-build']['needs']), {'container-images','container-images-other','container-images-arm64'})
+        download = next(step for step in integration['steps'] if step.get('uses', '').startswith('actions/download-artifact@'))
+        self.assertEqual(download['with']['pattern'], 'integration-image-*-${{ github.sha }}')
+        self.assertNotIn('run-id', download['with'])
+        run = next(step for step in integration['steps'] if step.get('run') == 'make integration-${{ matrix.suite }}')
+        self.assertEqual(run['env']['SLIM_MCP_HOST_IMAGE'], 'ioc-enforcement-slim-mcp-host:dev')
+        self.assertIn('INTEGRATION_IMAGES_PREBUILT', run['env'])
 
     def test_mcp_guard_is_native_kernel_tested_and_published_by_trusted_workflow(self):
         root = Path(__file__).parents[2]
         workflow = yaml.safe_load((root / '.github/workflows/ci.yml').read_text())
         image = 'ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-mcp-ingress-guard'
         self.assertEqual(workflow['env'].get('MCP_GUARD_IMAGE'), image)
-        build = workflow['jobs']['container-images']
+        build = workflow['jobs']['container-images-other']
         guard = next(entry for entry in build['strategy']['matrix']['image'] if entry['name'] == 'mcp-ingress-guard')
         self.assertEqual(guard['tag'], image)
         self.assertEqual(guard['file'], 'deployments/docker/Dockerfile.mcp-ingress-guard')

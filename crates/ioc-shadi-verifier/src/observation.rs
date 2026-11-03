@@ -116,7 +116,7 @@ impl Reporter {
 
     pub fn complete_with_error_code(
         &self,
-        receipt: AuthorizationReceipt,
+        mut receipt: AuthorizationReceipt,
         started: time::OffsetDateTime,
         latency: Duration,
         result: Result<&str, &anyhow::Error>,
@@ -124,6 +124,13 @@ impl Reporter {
     ) {
         // A call that was not authorized never reached the upstream, so it has no response to report: what a
         // transport captured for it is the local denial, and the audit rejects a block with a response form.
+        if receipt
+            .generation_rejected
+            .load(std::sync::atomic::Ordering::SeqCst)
+        {
+            receipt.allowed = false;
+            receipt.degradation_reason = "activation_expired_or_replaced".into();
+        }
         let response = result
             .as_ref()
             .ok()
@@ -205,6 +212,10 @@ mod tests {
             metadata,
             authorization_record_id: uuid::Uuid::new_v4().to_string(),
             allowed: true,
+            activation: Some(crate::ActivationGate::fixture().check().unwrap()),
+            gate: crate::ActivationGate::fixture(),
+            activation_deadline: Some(std::time::Instant::now() + Duration::from_secs(20)),
+            generation_rejected: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
             returned_disposition: "allow".into(),
             degradation_reason: String::new(),
         };
@@ -219,6 +230,24 @@ mod tests {
         };
         assert_eq!(record["applied_outcome"], "allowed");
         assert_eq!(record["upstream_invocation"], "completed");
+        // The request was already forwarded under a valid receipt. Its response
+        // remains execution evidence after the original admission expires.
+        let mut expired = receipt.clone();
+        expired.activation_deadline = Some(std::time::Instant::now());
+        expired.activation.as_mut().unwrap().expires_at = "2000-01-01T00:00:00Z".into();
+        reporter.complete(
+            expired,
+            time::OffsetDateTime::now_utc(),
+            Duration::from_secs(31),
+            Ok("late completed reply"),
+        );
+        let Job::Record(record) = receive.recv().unwrap() else {
+            panic!("not a record")
+        };
+        assert_eq!(record["applied_outcome"], "allowed");
+        assert_eq!(record["upstream_invocation"], "completed");
+        assert_eq!(record["response"], "late completed reply");
+        assert_eq!(record["error_code"], "");
         reporter.complete(
             receipt.clone(),
             time::OffsetDateTime::now_utc(),

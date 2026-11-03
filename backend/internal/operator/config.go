@@ -1,4 +1,4 @@
-// Package operator adopts CASA workloads into the existing Istio data plane.
+// Package operator reconciles canonical deployment identities into supported adapters.
 // It owns neither the CF policy plane nor the controller's audit database.
 package operator
 
@@ -12,13 +12,12 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/runtimegate"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 )
 
 const (
-	ProfileAnnotation   = "ioc.cisco.com/mediation-profile"
-	DeAdoptAnnotation   = "ioc.cisco.com/de-adopt"
 	ownerLabel          = "ioc.cisco.com/binding"
 	hashAnnotation      = "ioc.cisco.com/configuration-hash"
 	finalizer           = "ioc.cisco.com/mediation-protection"
@@ -26,7 +25,6 @@ const (
 )
 
 var (
-	MASGVK      = schema.GroupVersionKind{Group: "casa.io", Version: "v1alpha1", Kind: "MultiAgentSystem"}
 	BindingGVK  = schema.GroupVersionKind{Group: "ioc.cisco.com", Version: "v1alpha1", Kind: "MediationBinding"}
 	digestImage = regexp.MustCompile(`^[^\s@]+@sha256:[a-f0-9]{64}$`)
 	digest      = regexp.MustCompile(`^[a-f0-9]{64}$`)
@@ -67,6 +65,10 @@ func (r Release) Validate() error {
 }
 
 type Config struct {
+	ProfileSHA256                                  string
+	RuntimeActivation                              *runtimegate.KubernetesConfig
+	Installation                                   string
+	WorkloadNamespaces                             []string
 	Namespace, RuntimeConfigMap, TelemetryProvider string
 	ReleaseBundleConfigMap                         string
 	Release                                        Release

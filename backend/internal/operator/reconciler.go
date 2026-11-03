@@ -2,16 +2,21 @@ package operator
 
 import (
 	"context"
+	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/envoy"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/reconciler"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/runtimegate"
 	"reflect"
 	"strings"
 	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	discoveryv1 "k8s.io/api/discovery/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -21,6 +26,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/tools/record"
 	ctrl "sigs.k8s.io/controller-runtime"
+	ctrlbuilder "sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 )
@@ -30,40 +36,40 @@ type Probe interface {
 }
 type Reconciler struct {
 	client.Client
-	Config        Config
-	Probe         Probe
-	Recorder      record.EventRecorder
-	releaseError  error
-	indexedReader client.Reader
+	canonical         *canonicalContext
+	Config            Config
+	Probe             Probe
+	Recorder          record.EventRecorder
+	releaseError      error
+	indexedReader     client.Reader
+	observationReader client.Reader
 }
 
 func (r *Reconciler) SetupWithManager(manager ctrl.Manager) error {
-	for _, index := range []struct {
-		object  client.Object
-		name    string
-		extract client.IndexerFunc
-	}{
-		{Object(MASGVK, "", ""), masWorkloadIndex, masWorkloads},
-		{Object(MASGVK, "", ""), masProfileIndex, masProfile},
-		{Object(BindingGVK, "", ""), bindingWorkloadIndex, bindingWorkload},
-	} {
-		if err := manager.GetFieldIndexer().IndexField(context.Background(), index.object, index.name, index.extract); err != nil {
-			return err
+	if r.Config.Installation == "" || r.Config.Namespace == "" || len(r.Config.WorkloadNamespaces) == 0 {
+		return diagnosticError("installation, operator namespace and workload namespace scopes are required")
+	}
+	{
+		r.indexedReader = manager.GetCache()
+		r.observationReader = manager.GetAPIReader()
+		enqueue := handler.EnqueueRequestsFromMapFunc(r.requestsForObject)
+		builder := ctrl.NewControllerManagedBy(manager).For(&corev1.ConfigMap{}).Watches(&corev1.ConfigMap{}, enqueue)
+		builder = builder.Watches(Object(BindingGVK, "", ""), enqueue, ctrlbuilder.WithPredicates(bindingWatchPredicate()))
+		for _, object := range []client.Object{&appsv1.Deployment{}, &appsv1.ReplicaSet{}, &corev1.Service{}, &discoveryv1.EndpointSlice{}, &corev1.Secret{}, &corev1.Pod{}} {
+			builder = builder.Watches(object, enqueue)
 		}
+		for _, gvk := range resourceGVKs {
+			if _, err := manager.GetRESTMapper().RESTMapping(gvk.GroupKind(), gvk.Version); err != nil {
+				if meta.IsNoMatchError(err) {
+					continue
+				}
+				return err
+			}
+			builder = builder.Watches(Object(gvk, "", ""), enqueue)
+		}
+		return builder.Complete(r)
 	}
 
-	// The normal client bypasses the cache for unstructured resources. Custom
-	// MAS/binding field indexes exist only on the manager cache, not the API.
-	r.indexedReader = manager.GetCache()
-	enqueue := handler.EnqueueRequestsFromMapFunc(r.requestsForObject)
-	builder := ctrl.NewControllerManagedBy(manager).For(Object(MASGVK, "", ""))
-	for _, object := range []client.Object{&appsv1.Deployment{}, &corev1.ConfigMap{}, &corev1.Secret{}, &corev1.Pod{}, Object(BindingGVK, "", "")} {
-		builder = builder.Watches(object, enqueue)
-	}
-	for _, gvk := range resourceGVKs {
-		builder = builder.Watches(Object(gvk, "", ""), enqueue)
-	}
-	return builder.Complete(r)
 }
 
 func (r *Reconciler) Reconcile(ctx context.Context, request ctrl.Request) (ctrl.Result, error) {
@@ -83,68 +89,27 @@ func (r *Reconciler) Reconcile(ctx context.Context, request ctrl.Request) (ctrl.
 		}
 		r = &local
 	}
-	mas := Object(MASGVK, request.Namespace, request.Name)
-	err := r.Get(ctx, request.NamespacedName, mas)
-	if err != nil && !apierrors.IsNotFound(err) {
-		return ctrl.Result{}, err
+	if r.Config.Installation == "" {
+		return ctrl.Result{}, diagnosticError("canonical installation identity is required")
 	}
-	absent := apierrors.IsNotFound(err)
-	existing := &unstructured.UnstructuredList{}
-	existing.SetGroupVersionKind(BindingGVK.GroupVersion().WithKind("MediationBindingList"))
-	if err := r.List(ctx, existing, client.InNamespace(request.Namespace)); err != nil {
-		return ctrl.Result{}, err
+	if request.Namespace != r.Config.Namespace {
+		return ctrl.Result{}, nil
 	}
-	workloads := map[string]bool{}
-	if !absent {
-		apps, found, err := unstructured.NestedSlice(mas.Object, "spec", "apps")
-		if err != nil || !found {
-			return ctrl.Result{}, fmt.Errorf("MAS spec.apps must be an array")
-		}
-		for _, value := range apps {
-			app, ok := value.(map[string]interface{})
-			if !ok {
-				return ctrl.Result{}, fmt.Errorf("invalid MAS app")
-			}
-			name, ok := app["kubernetesWorkloadName"].(string)
-			if !ok || !safeName(name) || workloads[name] {
-				return ctrl.Result{}, fmt.Errorf("workload names must be explicit and unique")
-			}
-			workloads[name] = true
-		}
-	}
-	for _, binding := range existing.Items {
-		name, _, _ := unstructured.NestedString(binding.Object, "spec", "masName")
-		if name != request.Name {
-			continue
-		}
-		if binding.GetAnnotations()[DeAdoptAnnotation] != "" || binding.GetDeletionTimestamp() != nil {
-			if err := r.deAdopt(ctx, &binding); err != nil {
-				return ctrl.Result{}, err
-			}
-			workload, _, _ := unstructured.NestedString(binding.Object, "spec", "workloadName")
-			delete(workloads, workload)
-			continue
-		}
-		workload, _, _ := unstructured.NestedString(binding.Object, "spec", "workloadName")
-		if absent || !workloads[workload] {
-			if err := r.fail(ctx, &binding, "Orphaned"); err != nil {
-				return ctrl.Result{}, err
-			}
-		}
-	}
-	for workload := range workloads {
-		if err := r.adopt(ctx, mas, workload); err != nil {
-			return ctrl.Result{}, err
-		}
-	}
-	return ctrl.Result{RequeueAfter: 30 * time.Second}, nil
+	return r.reconcileIdentity(ctx, strings.TrimPrefix(request.Name, identityRequestPrefix))
 }
 
 func (r *Reconciler) adopt(ctx context.Context, mas *unstructured.Unstructured, workload string) error {
+	if r.canonical == nil {
+		return diagnosticError("controller-generated canonical configuration is required")
+	}
 	name := BindingName(mas.GetName(), workload)
 	b := Object(BindingGVK, mas.GetNamespace(), name)
 	err := r.Get(ctx, client.ObjectKeyFromObject(b), b)
 	if apierrors.IsNotFound(err) {
+		existing := &appsv1.Deployment{}
+		if err := r.Get(ctx, types.NamespacedName{Namespace: mas.GetNamespace(), Name: workload}, existing); err == nil && (existing.Spec.Template.Labels[ownerLabel] != "" || existing.Spec.Template.Annotations[ownershipAnnotation] != "") {
+			return diagnosticError("durable canonical binding state is missing; recovery is required")
+		}
 		b.Object["spec"] = map[string]interface{}{"masName": mas.GetName(), "masUID": string(mas.GetUID()), "workloadName": workload, "deploymentUID": "", "profileName": "", "configurationHash": ""}
 		b.SetFinalizers([]string{finalizer})
 		if err := r.Create(ctx, b); err != nil {
@@ -152,6 +117,29 @@ func (r *Reconciler) adopt(ctx context.Context, mas *unstructured.Unstructured, 
 		}
 	} else if err != nil {
 		return err
+	}
+	if r.canonical != nil {
+		previousOwner, _, _ := unstructured.NestedString(b.Object, "spec", "masUID")
+		if previousOwner != "" && previousOwner != string(mas.GetUID()) {
+			if err := r.writeCanonicalGrant(ctx, b, nil, true, "Updating"); err != nil {
+				return err
+			}
+		}
+		base := b.DeepCopy()
+		_ = unstructured.SetNestedField(b.Object, string(mas.GetUID()), "spec", "masUID")
+		annotations := b.GetAnnotations()
+		if annotations == nil {
+			annotations = map[string]string{}
+		}
+		annotations[canonicalSourceAnnotation] = r.canonical.source.Name
+		b.SetAnnotations(annotations)
+		_ = unstructured.SetNestedField(b.Object, r.canonical.revision, "spec", "identityRevision")
+		_ = unstructured.SetNestedField(b.Object, r.canonical.ids.MASID, "spec", "masID")
+		if !reflect.DeepEqual(base.Object, b.Object) {
+			if err := r.Patch(ctx, b, client.MergeFrom(base)); err != nil {
+				return err
+			}
+		}
 	}
 	if condition(b, "DeAdopted") == "True" {
 		return nil
@@ -172,27 +160,31 @@ func (r *Reconciler) adopt(ctx context.Context, mas *unstructured.Unstructured, 
 		}
 		return err
 	}
+	if dep.UID == "" || dep.DeletionTimestamp != nil {
+		return r.fail(ctx, b, "DeploymentOwnerUnavailable")
+	}
 	if uid, _, _ := unstructured.NestedString(b.Object, "spec", "deploymentUID"); uid != "" && uid != string(dep.UID) {
-		return r.fail(ctx, b, "DeploymentUIDChanged")
+		// The protected declaration selects this exact owner reference. Revoke
+		// its previous physical grants before staging the new UID; template and
+		// Pod provenance checks still have to qualify the replacement in full.
+		if err := r.writeCanonicalGrant(ctx, b, nil, true, "Updating"); err != nil {
+			return err
+		}
 	}
 	if err := r.validateSelector(ctx, dep); err != nil {
 		return r.fail(ctx, b, "AmbiguousSelector")
 	}
-	profileName := mas.GetAnnotations()[ProfileAnnotation]
-	if !safeName(profileName) {
-		return r.fail(ctx, b, "ProfileMissing")
-	}
-	profile := &corev1.ConfigMap{}
-	if err := r.Get(ctx, types.NamespacedName{Namespace: r.Config.Namespace, Name: profileName}, profile); err != nil {
-		if apierrors.IsNotFound(err) {
-			return r.fail(ctx, b, "ProfileMissing")
+	profileName := r.canonical.source.Name
+	profile := &corev1.ConfigMap{Data: map[string]string{workload + ".sidecar-spec.yaml": r.canonical.profiles[workload], workload + ".journal-secret": r.canonical.source.Data["journal-secret"], workload + ".journal-writer-uri-san": r.canonical.source.Data["journal-writer-uri-san"]}}
+	for _, field := range []string{"journal-secret", "journal-writer-uri-san"} {
+		if value := r.canonical.source.Data[workload+"."+field]; value != "" {
+			profile.Data[workload+"."+field] = value
 		}
-		return err
 	}
 	raw := profile.Data[workload+".sidecar-spec.yaml"]
-	parsedProfile, err := parseProfile(raw, mas.GetName(), r.Config.AllowInsecureDevelopment)
+	parsedProfile, err := parseProfile(raw, r.canonical.ids.MASID, r.Config.AllowInsecureDevelopment)
 	if err != nil {
-		return r.fail(ctx, b, "InvalidProfile", err)
+		return r.fail(ctx, b, "InvalidGeneratedProfile", err)
 	}
 	localIdentity, localErr := parsedLocalRouteIdentity(parsedProfile)
 	if localErr != nil {
@@ -201,34 +193,33 @@ func (r *Reconciler) adopt(ctx context.Context, mas *unstructured.Unstructured, 
 	var localBinding *envoy.LocalWorkloadBinding
 	if localIdentity != nil {
 		localBinding = &envoy.LocalWorkloadBinding{BindingUID: string(b.GetUID()), Identity: *localIdentity, Pods: map[string][]string{}}
-		if rawBinding := profile.Data[workload+".local-workload.json"]; rawBinding != "" {
-			localBinding = &envoy.LocalWorkloadBinding{}
-			if err := json.Unmarshal([]byte(rawBinding), localBinding); err != nil {
-				return r.fail(ctx, b, "InvalidLocalBinding")
-			}
-		}
-	}
-	if err := r.revokeLocalApprovals(ctx, dep.Namespace, name, localBinding); err != nil {
-		return r.fail(ctx, b, "LocalRevocationFailed")
-	}
-	if localBinding != nil {
-		if localBinding.Identity != *localIdentity || localBinding.BindingUID != string(b.GetUID()) {
-			return r.fail(ctx, b, "LocalBindingIdentityMismatch")
-		}
-		if err := r.validateLocalApprovals(ctx, dep, *localBinding); err != nil {
-			return r.fail(ctx, b, localApprovalReason(err))
-		}
 	}
 
 	values := &corev1.ConfigMap{}
 	if err := r.Get(ctx, types.NamespacedName{Namespace: r.Config.Namespace, Name: r.Config.RuntimeConfigMap}, values); err != nil {
 		return r.fail(ctx, b, "RuntimeMissing")
 	}
+	if r.canonical != nil {
+		if values.Data == nil {
+			values.Data = map[string]string{}
+		}
+		values.Data["IOC_KUBERNETES_ACTIVATION"] = "true"
+		if r.canonical.members[workload].Kind == reconciler.MCPResource {
+			integration, err := r.mcpLoopbackIntegration(ctx, dep)
+			if err != nil {
+				return r.fail(ctx, b, "InvalidMCPLoopbackIntegration", err)
+			}
+			if integration != nil {
+				values.Data["IOC_MCP_LOOPBACK_GUARD"] = integration.GuardImage
+			}
+		}
+	}
 	if err := validateParsedProfileRuntime(parsedProfile, values.Data, r.Config.AllowInsecureDevelopment); err != nil {
 		return r.fail(ctx, b, "InvalidRuntime")
 	}
 	secretName := profile.Data[workload+".journal-secret"]
 	secretVersion := ""
+	credentialExpiry := time.Time{}
 	if values.Data["AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL"] != "true" {
 		if !safeName(secretName) {
 			return r.fail(ctx, b, "JournalSecretMissing")
@@ -241,6 +232,11 @@ func (r *Reconciler) adopt(ctx context.Context, mas *unstructured.Unstructured, 
 			return r.fail(ctx, b, "InvalidJournalIdentity")
 		}
 		secretVersion = secret.ResourceVersion
+		if block, _ := pem.Decode(secret.Data["tls.crt"]); block != nil {
+			if leaf, err := x509.ParseCertificate(block.Bytes); err == nil {
+				credentialExpiry = leaf.NotAfter
+			}
+		}
 		for key, path := range map[string]string{"AUDIT_JOURNAL_TLS_CA_FILE": "/etc/sidecar/journal/ca.crt", "AUDIT_JOURNAL_TLS_CERT_FILE": "/etc/sidecar/journal/tls.crt", "AUDIT_JOURNAL_TLS_KEY_FILE": "/etc/sidecar/journal/tls.key"} {
 			if values.Data[key] != path {
 				return r.fail(ctx, b, "InvalidJournalMount")
@@ -249,14 +245,43 @@ func (r *Reconciler) adopt(ctx context.Context, mas *unstructured.Unstructured, 
 	} else {
 		secretName = ""
 	}
-	cfgHash := configurationHash(raw, values.Data, r.Config.Release, secretVersion)
+	hashProfile := raw
+	if r.canonical != nil {
+		hashProfile = string(r.canonical.source.UID) + "\x00" + r.canonical.revision + "\x00" + string(dep.UID) + "\x00" + raw
+	}
+	cfgHash := configurationHash(hashProfile, values.Data, r.Config.Release, secretVersion)
 	if localBinding != nil && len(localBinding.Pods) > 0 && localBinding.ConfigurationHash != cfgHash {
 		return r.fail(ctx, b, "LocalApprovalHashMismatch")
 	}
 
 	base := dep.DeepCopy()
+	if r.canonical != nil {
+		previous, _, _ := unstructured.NestedString(b.Object, "spec", "configurationHash")
+		if previous != "" && previous != cfgHash {
+			if err := r.writeCanonicalGrant(ctx, b, nil, true, "Updating"); err != nil {
+				return err
+			}
+		}
+		if err := r.ensureCanonicalRuntimeAccess(ctx, dep, name); err != nil {
+			return r.fail(ctx, b, "RuntimeAccessConflict", err)
+		}
+		if err := patchCanonicalEnvironment(dep, r.canonical.members[workload], r.canonical.ids.MASID); err != nil {
+			return r.fail(ctx, b, "IdentityOwnershipConflict", err)
+		}
+	}
 	if err := patchTemplate(dep, name, cfgHash, name+"-profile", secretName, r.Config.Release, values.Data); err != nil {
 		return r.fail(ctx, b, "OwnershipConflict")
+	}
+	if r.canonical != nil {
+		if err := patchCanonicalRuntimeTemplate(dep); err != nil {
+			return r.fail(ctx, b, "RuntimeProjectionConflict", err)
+		}
+		if localIdentity != nil {
+			localBinding, err = r.autoLocalApprovals(ctx, dep, b, *localIdentity, cfgHash)
+			if err != nil {
+				return r.fail(ctx, b, "IncompletePodObservation")
+			}
+		}
 	}
 	if err := r.rejectConflictingIstioSelectors(ctx, dep, name); err != nil {
 		return r.fail(ctx, b, "IstioSelectorConflict")
@@ -279,10 +304,24 @@ func (r *Reconciler) adopt(ctx context.Context, mas *unstructured.Unstructured, 
 		cm.Data["local-workload.json"] = string(rendered)
 	}
 
+	if r.canonical != nil {
+		activation := runtimegate.KubernetesConfig{Namespace: dep.Namespace, Binding: name, BindingUID: string(b.GetUID()), Epoch: r.Config.Installation + ":" + string(b.GetUID()), Generation: cfgHash, PodUIDPath: "/etc/sidecar/pod/uid", TokenPath: "/etc/sidecar/api/token", CAPath: "/etc/sidecar/api/ca.crt"}
+		raw, _ := json.Marshal(activation)
+		cm.Data["activation-kubernetes.json"] = string(raw)
+		if image := values.Data["IOC_MCP_LOOPBACK_GUARD"]; image != "" {
+			raw, _ := json.Marshal(mcpLoopback{GuardImage: image, ListenerPort: 8002, BackendPort: 8001})
+			cm.Data["mcp-loopback.json"] = string(raw)
+		}
+	}
 	if err := r.upsert(ctx, cm, name); err != nil {
 		return r.fail(ctx, b, "ResourceConflict")
 	}
-	for _, object := range desiredResources(dep.Namespace, name, values.Data, r.Config, requiresInboundTLS(parsedProfile)) {
+	resourceConfig := r.Config
+	resourceConfig.ProfileSHA256 = hash([]byte(raw))
+	if r.canonical != nil {
+		resourceConfig.RuntimeActivation = &runtimegate.KubernetesConfig{Namespace: dep.Namespace, Binding: name, BindingUID: string(b.GetUID()), Epoch: r.Config.Installation + ":" + string(b.GetUID()), Generation: cfgHash, PodUIDPath: "/etc/sidecar/pod/uid", TokenPath: "/etc/sidecar/api/token", CAPath: "/etc/sidecar/api/ca.crt"}
+	}
+	for _, object := range desiredResources(dep.Namespace, name, values.Data, resourceConfig, requiresInboundTLS(parsedProfile)) {
 		if err := r.upsert(ctx, object, name); err != nil {
 			return r.fail(ctx, b, "IstioResourceFailure")
 		}
@@ -297,11 +336,44 @@ func (r *Reconciler) adopt(ctx context.Context, mas *unstructured.Unstructured, 
 	ready, journal, probeErr := r.qualify(ctx, dep, name, cfgHash)
 	statuses["ProxyReady"] = ready
 	statuses["JournalReachable"] = journal
-	statuses["Qualified"] = ready && journal && probeErr == nil
-	if statuses["Qualified"] {
-		reason = "VerifiedProxyAndJournal"
+	participantsReady, participantErr := r.qualifyRouteParticipants(ctx, workload, parsedProfile)
+	if participantErr != nil {
+		participantsReady = false
 	}
-	return r.status(ctx, b, statuses, reason)
+	statuses["Qualified"] = ready && probeErr == nil && participantsReady
+	if !participantsReady {
+		reason = "AwaitingParticipantQualification"
+	}
+	if r.canonical != nil && len(r.canonical.unsupported[workload]) > 0 {
+		statuses["Qualified"] = false
+		reason = "PartialUnsupportedCoverage"
+	}
+	if statuses["Qualified"] {
+		reason = "VerifiedProxyGeneration"
+	}
+	if err := r.status(ctx, b, statuses, reason); err != nil {
+		return err
+	}
+	if r.canonical != nil {
+		pods := map[string][]string{}
+		if localBinding != nil {
+			pods = localBinding.Pods
+		} else {
+			pods, err = r.autoInboundApprovals(ctx, dep, b, cfgHash)
+			if err != nil {
+				return err
+			}
+		}
+		if !participantsReady {
+			pods = map[string][]string{}
+		}
+		phase := "Prepared"
+		if statuses["Qualified"] {
+			phase = "Active"
+		}
+		return r.writeCanonicalGrant(ctx, b, pods, len(pods) == 0, phase, credentialExpiry)
+	}
+	return nil
 }
 
 func (r *Reconciler) fail(ctx context.Context, b *unstructured.Unstructured, reason string, diagnostics ...error) error {
@@ -426,6 +498,16 @@ func (r *Reconciler) upsert(ctx context.Context, desired client.Object, binding 
 			target.Data = map[string]string{}
 		}
 		target.Data["sidecar-spec.yaml"] = desired.(*corev1.ConfigMap).Data["sidecar-spec.yaml"]
+		if value, present := desired.(*corev1.ConfigMap).Data["mcp-loopback.json"]; present {
+			target.Data["mcp-loopback.json"] = value
+		} else {
+			delete(target.Data, "mcp-loopback.json")
+		}
+		if value, present := desired.(*corev1.ConfigMap).Data["activation-kubernetes.json"]; present {
+			target.Data["activation-kubernetes.json"] = value
+		} else {
+			delete(target.Data, "activation-kubernetes.json")
+		}
 		if value, present := desired.(*corev1.ConfigMap).Data["local-workload.json"]; present {
 			target.Data["local-workload.json"] = value
 		} else {
@@ -466,6 +548,7 @@ func (r *Reconciler) qualify(ctx context.Context, dep *appsv1.Deployment, bindin
 			return false, false, fmt.Errorf("invalid local identity")
 		}
 	}
+	allJournal := true
 	for _, pod := range pods.Items {
 		if localEnabled && len(local.Pods[string(pod.UID)]) == 0 {
 			return false, false, nil
@@ -483,138 +566,10 @@ func (r *Reconciler) qualify(ctx context.Context, dep *appsv1.Deployment, bindin
 			return false, false, nil
 		}
 		proxy, journal, err := r.Probe.Check(ctx, pod, r.Config.Release)
-		if err != nil || !proxy || !journal {
+		if err != nil || !proxy {
 			return proxy, journal, err
 		}
+		allJournal = allJournal && journal
 	}
-	return true, true, nil
-}
-
-func (r *Reconciler) deAdopt(ctx context.Context, b *unstructured.Unstructured) error {
-	cfgHash, _, _ := unstructured.NestedString(b.Object, "spec", "configurationHash")
-	if cfgHash == "" && b.GetDeletionTimestamp() != nil {
-		empty, err := r.neverAdopted(ctx, b)
-		if err != nil {
-			return err
-		}
-		if empty {
-			return r.finishDeAdoption(ctx, b, "NeverAdopted")
-		}
-	}
-	if cfgHash == "" || b.GetAnnotations()[DeAdoptAnnotation] != cfgHash {
-		return r.fail(ctx, b, "DeAdoptHashMismatch")
-	}
-	workload, _, _ := unstructured.NestedString(b.Object, "spec", "workloadName")
-	dep := &appsv1.Deployment{}
-	err := r.Get(ctx, types.NamespacedName{Namespace: b.GetNamespace(), Name: workload}, dep)
-	if err != nil && !apierrors.IsNotFound(err) {
-		return err
-	}
-	if err == nil {
-		uid, _, _ := unstructured.NestedString(b.Object, "spec", "deploymentUID")
-		if uid != string(dep.UID) {
-			return r.fail(ctx, b, "DeploymentUIDChanged")
-		}
-		if dep.Spec.Template.Labels[ownerLabel] == b.GetName() {
-			base := dep.DeepCopy()
-			if err := removeTemplate(dep, b.GetName()); err != nil {
-				return r.fail(ctx, b, "OwnershipConflict")
-			}
-			if err := r.Patch(ctx, dep, client.MergeFrom(base)); err != nil {
-				return err
-			}
-		}
-	}
-	for _, gvk := range append(resourceGVKs, corev1.SchemeGroupVersion.WithKind("ConfigMap")) {
-		list := &unstructured.UnstructuredList{}
-		list.SetGroupVersionKind(gvk.GroupVersion().WithKind(gvk.Kind + "List"))
-		if err := r.List(ctx, list, client.InNamespace(b.GetNamespace()), client.MatchingLabels{ownerLabel: b.GetName()}); err != nil {
-			return err
-		}
-		for _, o := range list.Items {
-			if err := r.Delete(ctx, &o); err != nil && !apierrors.IsNotFound(err) {
-				return err
-			}
-		}
-	}
-	if err == nil {
-		desired := int32(1)
-		if dep.Spec.Replicas != nil {
-			desired = *dep.Spec.Replicas
-		}
-		converged := desired > 0 && dep.Status.Replicas == desired && dep.Status.ReadyReplicas == desired && dep.Status.UpdatedReplicas == desired &&
-			(dep.Status.TerminatingReplicas == nil || *dep.Status.TerminatingReplicas == 0)
-		if dep.Spec.Replicas != nil && *dep.Spec.Replicas == 0 {
-			// Maintenance can deliberately stop a workload before de-adoption.
-			// No updated/ready replica can appear until it is started again; wait
-			// instead for the deployment controller to observe full scale-down.
-			converged = dep.Status.Replicas == 0 && dep.Status.UpdatedReplicas == 0 && dep.Status.ReadyReplicas == 0 &&
-				dep.Status.AvailableReplicas == 0 && dep.Status.UnavailableReplicas == 0 &&
-				(dep.Status.TerminatingReplicas == nil || *dep.Status.TerminatingReplicas == 0)
-		}
-		if dep.Status.ObservedGeneration < dep.Generation || !converged {
-			return r.status(ctx, b, map[string]bool{"Qualified": false, "DeAdopted": false}, "AwaitingDeAdoptionRollout")
-		}
-	}
-	return r.finishDeAdoption(ctx, b, "DeAdopted")
-}
-
-// An empty hash alone is not proof: older partial adoptions may have created
-// resources or patched a workload before the binding metadata was committed.
-func (r *Reconciler) neverAdopted(ctx context.Context, b *unstructured.Unstructured) (bool, error) {
-	for _, field := range []string{"deploymentUID", "profileName"} {
-		value, _, err := unstructured.NestedString(b.Object, "spec", field)
-		if err != nil || value != "" {
-			return false, err
-		}
-	}
-	deployments := &appsv1.DeploymentList{}
-	if err := r.List(ctx, deployments, client.InNamespace(b.GetNamespace())); err != nil {
-		return false, err
-	}
-	workload, _, _ := unstructured.NestedString(b.Object, "spec", "workloadName")
-	for _, dep := range deployments.Items {
-		if dep.Spec.Template.Labels[ownerLabel] == b.GetName() {
-			return false, nil
-		}
-		if raw := dep.Spec.Template.Annotations[ownershipAnnotation]; raw != "" {
-			var ledger ownership
-			if err := json.Unmarshal([]byte(raw), &ledger); err != nil {
-				if dep.Name == workload {
-					return false, nil
-				}
-			} else if ledger.Applied["label:"+ownerLabel] == b.GetName() {
-				return false, nil
-			}
-		}
-	}
-	for _, gvk := range append(resourceGVKs, corev1.SchemeGroupVersion.WithKind("ConfigMap")) {
-		list := &unstructured.UnstructuredList{}
-		list.SetGroupVersionKind(gvk.GroupVersion().WithKind(gvk.Kind + "List"))
-		if err := r.List(ctx, list, client.InNamespace(b.GetNamespace()), client.MatchingLabels{ownerLabel: b.GetName()}); err != nil {
-			return false, err
-		}
-		if len(list.Items) != 0 {
-			return false, nil
-		}
-	}
-	return true, nil
-}
-
-func (r *Reconciler) finishDeAdoption(ctx context.Context, b *unstructured.Unstructured, reason string) error {
-	if err := r.status(ctx, b, map[string]bool{"Qualified": false, "DeAdopted": true}, reason); err != nil {
-		return err
-	}
-	base := b.DeepCopy()
-	retained := []string{}
-	for _, f := range b.GetFinalizers() {
-		if f != finalizer {
-			retained = append(retained, f)
-		}
-	}
-	b.SetFinalizers(retained)
-	if strings.Join(base.GetFinalizers(), ",") == strings.Join(retained, ",") {
-		return nil
-	}
-	return r.Patch(ctx, b, client.MergeFrom(base))
+	return true, allJournal, nil
 }

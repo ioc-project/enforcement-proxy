@@ -7,9 +7,14 @@ Envoy HTTP and SHADi sender adapters, sharing the Go mediation core and the publ
 the proxy submits references and applies the returned disposition.
 
 Deployment setup and updates are specified separately in [automatic adapter setup](adapter-setup.md):
-the accepted target supplies IDs once at deployment, propagates them to workloads and generates
-both adapters without CFN discovery. That controller is not implemented; these diagrams describe
-the current per-request path, not evidence of automatic setup.
+the owner supplies IDs once at deployment and the controller propagates them without CFN discovery.
+The shared controller generates Envoy/sidecar or SHADi configuration, scoped credentials and
+workload settings on Docker/Compose and Kubernetes. Physical qualification and bounded runtime
+gates control activation; live acceptance of rebuilt images remains separately tracked. These
+diagrams describe per-request behavior. The [deployment guide](../../deployments/README.md)
+owns setup; the [NOA guide](../../demos/docker-compose/noa/README.md) retains its dated demo
+evidence, with migration deferred to a separate PR. The [specification index](README.md)
+links the separate contracts.
 
 ## Envoy HTTP mediation
 
@@ -17,6 +22,9 @@ This diagram covers the external-reference profile on explicitly configured inbo
 routes. The optional boundary-publication profile adds the stage described below. The filter holds the request
 before the router can invoke its upstream. Headers and protocol metadata supply activity context;
 MAS and agent identities come from the configured route and peer binding.
+For the generated Docker configuration, the filter also checks the optional
+[generation gate](enforcement-contract.md#envoy-sidecar-generation-gate) before evaluation and
+before releasing a pending allow. Legacy configurations without gate fields retain their behavior.
 
 ```mermaid
 sequenceDiagram
@@ -32,8 +40,8 @@ sequenceDiagram
     envoy->>envoy: Hold request, select route and decision deadline
     envoy->>envoy: headers.received - inspect HTTP trace context
     envoy->>envoy: context.resolved - select HTTP, A2A or MCP activity
-    envoy->>envoy: Validate configured peer binding
-    alt Invalid carrier, deadline or peer binding
+    envoy->>envoy: Validate peer binding and configured generation gate
+    alt Invalid carrier, deadline, peer binding or activation
         envoy->>core: Reject locally without a CFN call
         core-->>envoy: Local validation rejection
         envoy-->>caller: HTTP 403
@@ -49,8 +57,8 @@ sequenceDiagram
             envoy->>envoy: enforcement.canceled - no terminal callback
         else Request can still be applied
             alt Permission allows release
-                envoy->>envoy: Recheck peer binding and cancellation
-                alt Peer and deadline still valid
+                envoy->>envoy: Recheck peer, generation gate and cancellation
+                alt Peer, activation and deadline still valid
                     envoy->>envoy: Continue request to router
                     envoy->>envoy: enforcement.applied - continue
                     envoy->>peer: Original HTTP request
@@ -144,13 +152,13 @@ and [transport correlation](tracing-contract.md#envoy-transport-correlation).
 
 | Condition | Envoy behavior | Log evidence |
 |---|---|---|
-| CFN ALLOW and final peer/deadline check passes | Release unchanged to the router | `returned_disposition=allow`, `operation=continue`, `applied_outcome=allowed` |
+| CFN ALLOW and final peer/deadline/generation checks pass | Release unchanged to the router | `returned_disposition=allow`, `operation=continue`, `applied_outcome=allowed` |
 | CFN BLOCK | Local HTTP 403, no upstream call | `returned_disposition=block`, `operation=local_reply`, `applied_outcome=blocked` |
 | MODIFY, INJECT or unknown action | Local HTTP 502, no upstream call | `applied_outcome=unsupported` |
 | CFN unavailable or timed out, fail-closed | Local HTTP 403, no upstream call | `cfn.failed`, `applied_outcome=degraded`, fail-closed reason |
-| CFN unavailable or timed out, explicitly configured fail-open | Release after final peer/deadline check | `operation=continue`, `applied_outcome=degraded`; this is not a CFN ALLOW |
+| CFN unavailable or timed out, explicitly configured fail-open | Release after final peer/deadline/generation checks | `operation=continue`, `applied_outcome=degraded`; this is not a CFN ALLOW |
 | Other CFN RPC error | Local HTTP 503, no upstream call | RPC status and `applied_outcome=degraded` |
-| Invalid local input or changed peer | Local HTTP 403, no upstream call | `operation=local_reply`, `degradation_reason=local_validation` |
+| Invalid local input, changed peer or failed configured generation gate | Local HTTP 403, no upstream call | `operation=local_reply`, `degradation_reason=local_validation` |
 | Stream teardown wins before the terminal callback | No forwarding or local-reply callback | `enforcement.canceled`; a late CFN response is not logged as applied |
 
 A decision deadline that is already expired during header admission is invalid input. If the
@@ -158,6 +166,10 @@ mediation context expires before CFN submission, the adapter rejects locally; if
 CFN permission but before release, final revalidation prevents forwarding. Neither case is a
 fail-open release. A CFN timeout can permit fail-open only while the adapter's enclosing budget
 still permits its final checks.
+
+Generation expiry, revocation or replacement also prevents release under either CF failure posture.
+The filter preserves the returned disposition and decision-time IDs in the final audit record;
+reconciliation cannot rewrite an in-flight request as a decision for a new identity.
 
 `Continue` releases the request to Envoy's router. It does not establish upstream completion.
 Only a confirmed upstream response marks invocation completed; router-local errors and teardown

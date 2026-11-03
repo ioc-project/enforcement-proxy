@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Bridge resolved image references to Helm values and read images from our rendered containers.
+"""Bridge resolved image references to Helm values and read rendered installation images.
 
-Helm merges user YAML. Only its canonical container name/image lines are read here, so deployment
-helpers need Python's standard library rather than a second YAML parser with different merge rules.
+Helm merges user YAML. Read its canonical quoted container and protected runtime
+image fields so generated SHADi resources are prepared before adoption too.
 """
 import json
 import os
@@ -14,6 +14,8 @@ IMAGE_KEYS = {"mediationCore": "MEDIATION_CORE_IMAGE", "frontend": "FRONTEND_IMA
               "operator": "OPERATOR_IMAGE", "mcpGuard": "MCP_GUARD_IMAGE"}
 CONTAINERS = {"mediation-core": "mediationCore", "frontend": "frontend", "install-sidecar": "sidecar",
               "install-wasm": "wasm", "shadi-verifier": "shadi", "operator": "operator", "mcp-ingress-guard": "mcpGuard"}
+RUNTIME_IMAGES = {"SHADI_HOST_IMAGE": "shadiHost", "SHADI_MCP_HOST_IMAGE": "slimMcpHost",
+                  "SHADI_VERIFIER_IMAGE": "shadi", "MCP_GUARD_IMAGE": "mcpGuard"}
 
 
 def values():
@@ -38,6 +40,7 @@ def references(rendered):
     fullname = None
     component = None
     deployment = False
+    runtime_names = set()
     for line in rendered.splitlines():
         if line == "---":
             deployment = False
@@ -63,8 +66,9 @@ def references(rendered):
             images[component] = reference
             deployments.add("deployment/" + deployment_name)
             if component == "operator":
-                # Its chart name belongs to the Helm release, independently of the
-                # runtime fullnameOverride (and may be truncated by its helper).
+                runtime_names.add(deployment_name + "-runtime")
+                # Its name uses the runtime prefix and may be shortened by the
+                # controller helper to leave room for RBAC suffixes.
                 component = None
                 continue
             suffix = {"mediationCore": "-mediation-core", "frontend": "-frontend", "shadi": "-shadi",
@@ -76,6 +80,24 @@ def references(rendered):
                 raise ValueError("conflicting enforcement release names")
             fullname = candidate
             component = None
+    # These exact runtime ConfigMaps belong to the rendered operator Deployments.
+    # Other ConfigMaps (including literal identity YAML) cannot select images.
+    for document in re.split(r"^---\s*$", rendered, flags=re.MULTILINE):
+        if not re.search(r"^kind: ConfigMap\s*$", document, re.MULTILINE):
+            continue
+        name = re.search(r"^  name: (\S+)\s*$", document, re.MULTILINE)
+        if not name or name[1] not in runtime_names:
+            continue
+        for key, value in re.findall(r"^  (\w+): (\".*\")\s*$", document, re.MULTILINE):
+            component = RUNTIME_IMAGES.get(key)
+            if not component:
+                continue
+            reference = json.loads(value)
+            if not reference:
+                continue
+            if component in images and images[component] != reference:
+                raise ValueError("conflicting rendered image for " + component)
+            images[component] = reference
     if not images:
         raise ValueError("no enforcement images in the rendered chart")
     images["_deployments"] = sorted(deployments)

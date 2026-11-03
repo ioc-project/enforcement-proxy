@@ -65,12 +65,12 @@ A metadata-based integration demo is possible with the published API.
 
 ## Development
 
-Install the declarative Envoy parser in your Python environment before Python tests:
+Install the shared deployment test dependencies in your Python environment before Python tests:
 
 ```sh
 python3 -m venv .venv
 . .venv/bin/activate
-python3 -m pip install -r demos/docker-compose/noa/envoy-setup/requirements.txt
+python3 -m pip install -r tests/requirements.txt
 ```
 
 ```sh
@@ -80,7 +80,7 @@ make docs-beads-check
 make sidecar-build
 make shadi-test
 make shadi-integration  # real SLIM/mediation-core/Postgres, CF contract test fixture
-make dev adapter=envoy action=config
+make dev action=config  # RUNTIME_ENV selects adapter, identity file and installation policy
 ```
 
 `make build` builds the backend module; the actual Linux Envoy shared library requires the tagged

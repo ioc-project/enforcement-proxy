@@ -30,7 +30,7 @@ func TestA2AObservePayloadControlsCFReference(t *testing.T) {
 	body := []byte(fmt.Sprintf(`{"message":{"messageId":"synthetic","parts":[{"text":"safe"}],"metadata":{"observe":{"traceparent":%q}}}}`, parent))
 	client := captureCF{requests: make(chan cf.Request, 1)}
 	cb := callbacks{result: make(chan int, 1)}
-	f := NewHTTPFilter(Config{Routes: a2aContextRoutes(t), Mediation: mediation.Service{CF: client, Store: &store{}}, MaxBodyBytes: 65536}, cb)
+	f := newTestHTTPFilter(Config{Routes: a2aContextRoutes(t), Mediation: mediation.Service{CF: client, Store: &store{}}, MaxBodyBytes: 65536}, cb)
 	defer f.OnDestroy()
 	h := headers{":path": "/v1/chat", "traceparent": "00-0123456789abcdef0123456789abcdef-2222222222222222-01", "content-type": "application/json"}
 	f.DecodeHeaders(h, false)
@@ -57,7 +57,7 @@ func TestA2AInvalidPayloadNeverFallsBackOrFailsOpen(t *testing.T) {
 		t.Run(body, func(t *testing.T) {
 			client := captureCF{requests: make(chan cf.Request, 1)}
 			cb := callbacks{result: make(chan int, 1)}
-			f := NewHTTPFilter(Config{Routes: a2aContextRoutes(t), Mediation: mediation.Service{CF: client, Store: &store{}, FailurePosture: mediation.FailOpen}, MaxBodyBytes: 65536}, cb)
+			f := newTestHTTPFilter(Config{Routes: a2aContextRoutes(t), Mediation: mediation.Service{CF: client, Store: &store{}, FailurePosture: mediation.FailOpen}, MaxBodyBytes: 65536}, cb)
 			defer f.OnDestroy()
 			f.DecodeHeaders(headers{":path": "/v1/chat", "traceparent": "00-0123456789abcdef0123456789abcdef-2222222222222222-01"}, false)
 			f.DecodeData([]byte(body), true)
@@ -85,7 +85,7 @@ func TestA2AObservePathIsCaseSensitive(t *testing.T) {
 func TestTruncatedA2AContextNeverReachesCF(t *testing.T) {
 	client := captureCF{requests: make(chan cf.Request, 1)}
 	cb := callbacks{result: make(chan int, 1)}
-	f := NewHTTPFilter(Config{Routes: a2aContextRoutes(t), Mediation: mediation.Service{CF: client, Store: &store{}, FailurePosture: mediation.FailOpen}, MaxBodyBytes: 32}, cb)
+	f := newTestHTTPFilter(Config{Routes: a2aContextRoutes(t), Mediation: mediation.Service{CF: client, Store: &store{}, FailurePosture: mediation.FailOpen}, MaxBodyBytes: 32}, cb)
 	defer f.OnDestroy()
 	f.DecodeHeaders(headers{":path": "/v1/chat", "traceparent": "00-0123456789abcdef0123456789abcdef-2222222222222222-01"}, false)
 	f.DecodeData([]byte(`{"message":{"metadata":{"observe":{"traceparent":"00-0123456789abcdef0123456789abcdef-1111111111111111-01"}}}}`), true)
@@ -106,7 +106,7 @@ func TestConcurrentA2ACallsKeepTheirOwnPayloadSpan(t *testing.T) {
 			t.Parallel()
 			client := captureCF{requests: make(chan cf.Request, 1)}
 			cb := callbacks{result: make(chan int, 1)}
-			f := NewHTTPFilter(Config{Routes: routes, Mediation: mediation.Service{CF: client, Store: &store{}}, MaxBodyBytes: 65536}, cb)
+			f := newTestHTTPFilter(Config{Routes: routes, Mediation: mediation.Service{CF: client, Store: &store{}}, MaxBodyBytes: 65536}, cb)
 			defer f.OnDestroy()
 			f.DecodeHeaders(headers{":path": "/v1/chat", "traceparent": "00-0123456789abcdef0123456789abcdef-aaaaaaaaaaaaaaaa-01"}, false)
 			f.DecodeData([]byte(fmt.Sprintf(`{"message":{"metadata":{"observe":{"traceparent":"00-0123456789abcdef0123456789abcdef-%s-01"}}}}`, span)), true)
@@ -132,7 +132,7 @@ func TestMCPObservePayloadReferenceAndNoHeaderGeneration(t *testing.T) {
 		routes.Routes[0].ActivityContext = "mcp_observe"
 		client := captureCF{requests: make(chan cf.Request, 1)}
 		cb := callbacks{result: make(chan int, 1)}
-		f := NewHTTPFilter(Config{Routes: routes, Mediation: mediation.Service{CF: client, Store: &store{}}, MaxBodyBytes: 65536}, cb)
+		f := newTestHTTPFilter(Config{Routes: routes, Mediation: mediation.Service{CF: client, Store: &store{}}, MaxBodyBytes: 65536}, cb)
 		h := headers{":path": "/v1/chat"}
 		if transport != "" {
 			h["traceparent"] = transport
@@ -165,7 +165,7 @@ func TestMCPObserveInvalidContextCannotFallbackOrFailOpen(t *testing.T) {
 		client := captureCF{requests: make(chan cf.Request, 1)}
 		cb := callbacks{result: make(chan int, 1)}
 		saved := &store{}
-		f := NewHTTPFilter(Config{Routes: routes, Mediation: mediation.Service{CF: client, Store: saved, FailurePosture: mediation.FailOpen}, MaxBodyBytes: 65536}, cb)
+		f := newTestHTTPFilter(Config{Routes: routes, Mediation: mediation.Service{CF: client, Store: saved, FailurePosture: mediation.FailOpen}, MaxBodyBytes: 65536}, cb)
 		f.DecodeHeaders(headers{":path": "/v1/chat", "traceparent": "00-0123456789abcdef0123456789abcdef-2222222222222222-01"}, false)
 		f.DecodeData([]byte(body), true)
 		if <-cb.result != 403 || len(client.requests) != 0 {
@@ -184,7 +184,7 @@ func TestMCPControlUsesOnlyExistingHeaderWithoutMetadata(t *testing.T) {
 		routes.Routes[0].ActivityContext = "mcp_observe"
 		client := captureCF{requests: make(chan cf.Request, 1)}
 		cb := callbacks{result: make(chan int, 1)}
-		f := NewHTTPFilter(Config{Routes: routes, Mediation: mediation.Service{CF: client, Store: &store{}}, MaxBodyBytes: 65536}, cb)
+		f := newTestHTTPFilter(Config{Routes: routes, Mediation: mediation.Service{CF: client, Store: &store{}}, MaxBodyBytes: 65536}, cb)
 		f.DecodeHeaders(headers{":path": "/v1/chat", "traceparent": "00-0123456789abcdef0123456789abcdef-2222222222222222-01"}, false)
 		f.DecodeData([]byte(body), true)
 		if <-cb.result != 0 {
@@ -209,7 +209,7 @@ func TestObserveModesNeverGenerateMissingHTTPContext(t *testing.T) {
 		}
 		client := captureCF{requests: make(chan cf.Request, 1)}
 		cb := callbacks{result: make(chan int, 1)}
-		f := NewHTTPFilter(Config{Routes: routes, Mediation: mediation.Service{CF: client, Store: &store{}, FailurePosture: mediation.FailOpen}, MaxBodyBytes: 65536}, cb)
+		f := newTestHTTPFilter(Config{Routes: routes, Mediation: mediation.Service{CF: client, Store: &store{}, FailurePosture: mediation.FailOpen}, MaxBodyBytes: 65536}, cb)
 		h := headers{":path": "/v1/chat"}
 		f.DecodeHeaders(h, true)
 		if <-cb.result != 403 || len(client.requests) != 0 || h["traceparent"] != "" {
@@ -226,7 +226,7 @@ func TestActiveSpanBridgeCorrelatesWithoutInventingCarrier(t *testing.T) {
 			cb := callbacks{result: make(chan int, 1)}
 			cfg := Config{ActiveSpanBridge: true, Routes: routeConfig(), Mediation: mediation.Service{CF: client, Store: &store{}}, MaxBodyBytes: 100}
 			cfg.Routes.Routes[0].ActivityContext = "http"
-			f := NewHTTPFilter(cfg, cb)
+			f := newTestHTTPFilter(cfg, cb)
 			defer f.OnDestroy()
 			h := headers{":path": "/v1/chat", "x-ioc-active-trace-id": "0123456789abcdef0123456789abcdef", "x-ioc-active-span-id": "2222222222222222", "tracestate": "vendor=value"}
 			if parent != "" {
@@ -267,7 +267,7 @@ func TestActiveSpanBridgeCorrelatesWithoutInventingCarrier(t *testing.T) {
 
 func TestActiveSpanBridgeStripsUnmatchedHeaders(t *testing.T) {
 	h := headers{":path": "/unmatched", "x-ioc-active-trace-id": "spoof", "x-ioc-active-span-id": "spoof"}
-	f := NewHTTPFilter(Config{Routes: routeConfig()}, callbacks{})
+	f := newTestHTTPFilter(Config{Routes: routeConfig()}, callbacks{})
 	defer f.OnDestroy()
 	if f.DecodeHeaders(h, true) != Continue || h.Get("x-ioc-active-trace-id") != "" || h.Get("x-ioc-active-span-id") != "" {
 		t.Fatalf("internal header leaked %v", h)
@@ -278,7 +278,7 @@ func TestActiveSpanBridgeMissingContextCannotFailOpen(t *testing.T) {
 	for _, ids := range [][2]string{{"", ""}, {"00000000000000000000000000000000", "2222222222222222"}, {"0123456789abcdef0123456789abcdef", "spoof"}} {
 		client := captureCF{requests: make(chan cf.Request, 1)}
 		cb := callbacks{result: make(chan int, 1)}
-		f := NewHTTPFilter(Config{ActiveSpanBridge: true, Routes: routeConfig(), Mediation: mediation.Service{CF: client, Store: &store{}, FailurePosture: mediation.FailOpen}}, cb)
+		f := newTestHTTPFilter(Config{ActiveSpanBridge: true, Routes: routeConfig(), Mediation: mediation.Service{CF: client, Store: &store{}, FailurePosture: mediation.FailOpen}}, cb)
 		h := headers{":path": "/v1/chat", ActiveTraceIDHeader: ids[0], ActiveSpanIDHeader: ids[1]}
 		f.DecodeHeaders(h, true)
 		if got := <-cb.result; got != 403 || len(client.requests) != 0 || h.Get("traceparent") != "" {
@@ -293,7 +293,7 @@ func TestUnconfiguredBridgeHeadersCannotSupplyHTTPActivity(t *testing.T) {
 	cb := callbacks{result: make(chan int, 1)}
 	routes := routeConfig()
 	routes.Routes[0].ActivityContext = "http"
-	f := NewHTTPFilter(Config{Routes: routes, Mediation: mediation.Service{CF: client, Store: &store{}}}, cb)
+	f := newTestHTTPFilter(Config{Routes: routes, Mediation: mediation.Service{CF: client, Store: &store{}}}, cb)
 	defer f.OnDestroy()
 	h := headers{":path": "/v1/chat", ActiveTraceIDHeader: "0123456789abcdef0123456789abcdef", ActiveSpanIDHeader: "2222222222222222"}
 	f.DecodeHeaders(h, true)
@@ -317,7 +317,7 @@ func TestActiveSpanBridgeDoesNotRepairEmptyOrDuplicateOriginalCarrier(t *testing
 		cb := callbacks{result: make(chan int, 1)}
 		routes := routeConfig()
 		routes.Routes[0].ActivityContext = "http"
-		f := NewHTTPFilter(Config{ActiveSpanBridge: true, Routes: routes, Mediation: mediation.Service{CF: client, Store: &store{}}}, cb)
+		f := newTestHTTPFilter(Config{ActiveSpanBridge: true, Routes: routes, Mediation: mediation.Service{CF: client, Store: &store{}}}, cb)
 		h := headers{":path": "/v1/chat", "traceparent": "", ActiveTraceIDHeader: "0123456789abcdef0123456789abcdef", ActiveSpanIDHeader: "2222222222222222"}
 		var request HeaderMap = h
 		if duplicate {
@@ -468,7 +468,7 @@ const llmChatBody = `{"model":"azure/gpt-4o","messages":[{"role":"user","content
 func TestLLMRouteUsesHTTPTraceparentWithoutRewriting(t *testing.T) {
 	client := captureCF{requests: make(chan cf.Request, 1)}
 	cb := callbacks{result: make(chan int, 1)}
-	f := NewHTTPFilter(Config{Routes: llmRoutes(), Mediation: mediation.Service{CF: client, Store: &store{}}, MaxBodyBytes: 65536}, cb)
+	f := newTestHTTPFilter(Config{Routes: llmRoutes(), Mediation: mediation.Service{CF: client, Store: &store{}}, MaxBodyBytes: 65536}, cb)
 	defer f.OnDestroy()
 	h := headers{":path": "/llm/moderator/v1/chat/completions", "traceparent": sdkParent, "content-type": "application/json"}
 	f.DecodeHeaders(h, false)
@@ -503,7 +503,7 @@ func TestLLMRouteWithoutTraceparentIsRejected(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			client := captureCF{requests: make(chan cf.Request, 1)}
 			cb := callbacks{result: make(chan int, 1)}
-			f := NewHTTPFilter(Config{Routes: llmRoutes(), Mediation: mediation.Service{CF: client, Store: &store{}, FailurePosture: mediation.FailOpen}, MaxBodyBytes: 65536}, cb)
+			f := newTestHTTPFilter(Config{Routes: llmRoutes(), Mediation: mediation.Service{CF: client, Store: &store{}, FailurePosture: mediation.FailOpen}, MaxBodyBytes: 65536}, cb)
 			defer f.OnDestroy()
 			h := headers{":path": "/llm/moderator/v1/chat/completions"}
 			if tp != "" {
@@ -573,7 +573,7 @@ func TestObserveCorrelationReachesCFAsRegisteredExtra(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			client := captureCF{requests: make(chan cf.Request, 1)}
 			cb := callbacks{result: make(chan int, 1)}
-			f := NewHTTPFilter(Config{Routes: tc.route(), Mediation: mediation.Service{CF: client, Store: &store{}}, MaxBodyBytes: 65536}, cb)
+			f := newTestHTTPFilter(Config{Routes: tc.route(), Mediation: mediation.Service{CF: client, Store: &store{}}, MaxBodyBytes: 65536}, cb)
 			defer f.OnDestroy()
 			f.DecodeHeaders(headers{":path": "/v1/chat", "traceparent": "00-0123456789abcdef0123456789abcdef-2222222222222222-01"}, false)
 			f.DecodeData([]byte(tc.body), true)
@@ -711,7 +711,7 @@ func TestExternalJSONRPCPollingDoesNotAuthorizeAgain(t *testing.T) {
 			}
 			client := captureCF{requests: make(chan cf.Request, 1)}
 			cb := callbacks{result: make(chan int, 1)}
-			f := NewHTTPFilter(Config{Routes: routes, Mediation: mediation.Service{CF: client, Store: &store{}}, MaxBodyBytes: 200}, cb)
+			f := newTestHTTPFilter(Config{Routes: routes, Mediation: mediation.Service{CF: client, Store: &store{}}, MaxBodyBytes: 200}, cb)
 			defer f.OnDestroy()
 			f.DecodeHeaders(headers{":path": "/v1/chat", ":method": "POST", "content-type": "application/json", "traceparent": "00-0123456789abcdef0123456789abcdef-2222222222222222-01"}, false)
 			status := f.DecodeData([]byte(`{"jsonrpc":"2.0","method":"`+method+`","params":{}}`), true)

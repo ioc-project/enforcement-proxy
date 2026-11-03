@@ -2,18 +2,21 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-11-03T09:13:07Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-11-03T13:14:55Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Summary
 
-50 active, 18 blocked, 13 deferred and 311 closed records.
+52 active, 18 blocked, 12 deferred and 323 closed records.
 
 Accepted ADR 0045 sets December 15 delivery to Sidecar (Kubernetes/Envoy via explicit manifests), an OpenShell middleware adapter and AgentBridge A2A/MCP over HTTP/1.x on OpenShell; SHADi follows in a later release and OpenShell replaces the supervisor. Scoped automatic injection is implemented after PR #347; production identity/release qualification remains open and it stays outside the December gate. Implementation and validation evidence live in [architecture](architecture.md#progress-against-architecture). See [team assignments](team-assignments.md#agentbridge-collaboration-with-the-core-team) for AgentBridge delivery, shared-core/security and contract/audit responsibilities.
 
 ## In Progress
 
-None in this snapshot.
+| ID | Work | State | Priority | Assignee | Due |
+|---|---|---|---|---|---|
+| `lqyw` | Implement ADR 0044 automatic adapter reconciliation | in_progress | P1 | Rafael Silva (rafaelsi) | — |
+| `yb4e` | Fix PR 365 integration runner disk exhaustion | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 
 ## Ready P1 Work
 
@@ -32,13 +35,13 @@ None in this snapshot.
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
+| `f2he` | Reduce cold adapter CI critical path and identity build dependencies | closed | P1 | Rafael Silva (rafaelsi) | — |
+| `iu1h` | Fix remaining PR365 retirement ownership and watch gaps | closed | P1 | Rafael Silva (rafaelsi) | — |
+| `bxlq` | Reuse current-run images and caches in adapter CI | closed | P1 | Rafael Silva (rafaelsi) | — |
+| `i34y` | Address PR 365 lifecycle isolation and review feedback | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `85cr` | Record ADR 0045 December re-scope (Sidecar/OpenShell/AgentBridge; SHADi postponed) | closed | P1 | jdiaconu | — |
 | `df5.2` | Supervisor core: PID-1 process supervision + mediation entrypoint | closed | P1 | copasseron | — |
 | `x8v` | Define supervisor explicit-denial semantics when the workstream resumes | closed | P2 | — | — |
 | `df5` | [epic] Container supervisor flavor | closed | P1 | copasseron | — |
-| `n0fd` | Align ADR 0044 and specs with deployment-supplied identities | closed | P1 | Rafael Silva (rafaelsi) | — |
-| `11g0` | Remove obsolete docs/superpowers plans from main | closed | P2 | Rafael Silva (rafaelsi) | — |
-| `x0rg` | Document automatic adapter discovery and continuous reconciliation in ADR 0044 | closed | P2 | Rafael Silva (rafaelsi) | — |
-| `18ba` | Publish main Beads export automatically without stale Dolt or unintended reopening | closed | P1 | rafaelsi | — |
 
 See [actions](actions.md), [issues](issues.md), [discussions](discussions.md) and [decision log](decision-log.md).

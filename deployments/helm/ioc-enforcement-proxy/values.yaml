@@ -1,115 +1,87 @@
-# Published GHCR image defaults. CI release packaging replaces latest with immutable tag/digest.
-# Explicit deployment only. See README.md for required configuration and Secrets.
-# Local Minikube overrides live in deployments/local/minikube/values.yaml.
-nameOverride: ""
-fullnameOverride: ""
-adapter: envoy
+# Canonical identity-driven controller installation. No per-MAS adapter route files.
+nameOverride: ''
+fullnameOverride: ''
 imagePullSecrets: []
 images:
-  envoy: {repository: envoyproxy/envoy, tag: contrib-v1.38.0, pullPolicy: IfNotPresent}
-  sidecar: {repository: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-sidecar, tag: latest, pullPolicy: Always}
-  wasm: {repository: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-wasm, tag: latest, pullPolicy: Always}
-  mediationCore: {repository: ghcr.io/cisco-eti/ioc-scaling-enforcement-mediation, tag: latest, pullPolicy: Always}
-  frontend: {repository: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-ui, tag: latest, pullPolicy: Always}
-  postgres: {repository: postgres, tag: 17-alpine, pullPolicy: IfNotPresent}
-  shadi: {repository: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-shadi-verifier, tag: latest, pullPolicy: Always}
-  mcpGuard: {repository: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-mcp-ingress-guard, tag: latest, pullPolicy: Always}
-# Optional explicit application container in the Envoy pod; no workload mutation.
-# Full Kubernetes container spec. Must listen on a port distinct from proxy/admin.
-application: {}
-# Optional IPv4-only TCP/8001 boundary for a colocated MCP backend.
-# The application must bind 127.0.0.1:8001 and Envoy must forward to that address.
-# Installs a scoped init loader; no host network, host mounts or DaemonSet.
-mcpIngressGuard:
-  enabled: false
-boundaryActivity:
-  enabled: false
-  collectorTracesEndpoint: ""
-  serviceName: ioc-enforcement-boundary
-  holdTimeout: 5s
-  exportTimeout: 1s
-  decisionReserve: 1s
-  maxConcurrent: 32
-  allowInsecureLocal: false
-
-shadi:
-  replicaCount: 1
-  # Operator-owned JSON registry. Supply with --set-file shadi.config=...
-  config: ""
-  # Existing server TLS Secret: ca.crt, tls.crt, tls.key. Separate from journal client.
-  tlsSecret: ""
-  resources:
-    requests: {cpu: 100m, memory: 128Mi}
-    limits: {cpu: 500m, memory: 512Mi}
-proxy:
-  replicaCount: 1
-  # Supply complete bootstrap and mediation route spec (e.g. --set-file).
-  # Keep Go immediately before router and Wasm before Go on BOTH listeners.
-  envoyConfig: ""
-  sidecarSpec: ""
-  # Optional workload TLS Secret mounted at /etc/workload-tls (bootstrap owns use).
-  tlsSecret: ""
-  # Real CF endpoint. TLS is mandatory in this Kubernetes package.
-  cfAddress: ""
-  cfTimeout: 2s
-  # Local development only (see deployments/local/minikube): lets the proxy reach a plaintext CF such as the
-  # one in the ioc-scale-cf-deployment Compose stack. Keep false for anything else; CF TLS is the default.
-  cfAllowPlaintext: false
-  failurePosture: fail_closed
-  logging:
-    format: console
-    level: info
-    noColor: false
-  maxBodyBytes: "1048576"
-  captureMaxBytes: "4096"
-  redactPatterns: '[]'
-  resources:
-    requests: {cpu: 100m, memory: 256Mi}
-    limits: {cpu: "1", memory: 1Gi}
+  envoy:
+    repository: envoyproxy/envoy
+    tag: contrib-v1.38.0
+    pullPolicy: IfNotPresent
+  sidecar:
+    repository: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-sidecar
+    tag: latest
+    pullPolicy: Always
+  wasm:
+    repository: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-wasm
+    tag: latest
+    pullPolicy: Always
+  mediationCore:
+    repository: ghcr.io/cisco-eti/ioc-scaling-enforcement-mediation
+    tag: latest
+    pullPolicy: Always
+  frontend:
+    repository: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-ui
+    tag: latest
+    pullPolicy: Always
+  postgres:
+    repository: postgres
+    tag: 17-alpine
+    pullPolicy: IfNotPresent
+  shadi:
+    repository: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-shadi-verifier
+    tag: latest
+    pullPolicy: Always
+  mcpGuard:
+    repository: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-mcp-ingress-guard
+    tag: latest
+    pullPolicy: Always
 journal:
-  # Defaults: <fullname>-journal-client / <fullname>-journal-server.
-  # Each Secret contains ca.crt, tls.crt, tls.key. No plaintext journal option.
-  # Prefer versioned Secret names for rotation: a reference change rolls its consumer.
-  # In-place Secret updates require an explicit controlled restart; TLS is loaded at startup.
-  clientSecret: ""
-  serverSecret: ""
+  clientSecret: ''
+  serverSecret: ''
   serverName: journal.internal
   writerIdentities: spiffe://ioc.example/enforcement-proxy
-  queueCapacity: "256"
+  queueCapacity: '256'
   rpcTimeout: 2s
 mediationCore:
   auditPersistenceMode: AUDIT_PERSISTENCE_MODE_INTERNAL
   resources:
-    requests: {cpu: 100m, memory: 128Mi}
-    limits: {cpu: 500m, memory: 512Mi}
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
 frontend:
   enabled: false
-  # Browser-visible same-origin API prefix, handled by the frontend's Nginx.
   apiBaseUrl: /api
-  # Optional server-side upstream; defaults to the mediation-core Service.
-  apiUpstreamUrl: ""
+  apiUpstreamUrl: ''
   replicaCount: 1
   resources:
-    requests: {cpu: 50m, memory: 64Mi}
-    limits: {cpu: 250m, memory: 256Mi}
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 250m
+      memory: 256Mi
 postgres:
-  # Can be disabled for NONE/CFN. Internal storage requires PostgreSQL.
   enabled: true
-  # Existing Secret, key password; defaults to <fullname>-database.
-  existingSecret: ""
-  # Helm retains the PVC on uninstall; the local helper purges it only when requested.
-  persistence: {enabled: true, size: 1Gi, storageClass: ""}
+  existingSecret: ''
+  persistence:
+    enabled: true
+    size: 1Gi
+    storageClass: ''
   resources:
-    requests: {cpu: 100m, memory: 128Mi}
-    limits: {cpu: 500m, memory: 512Mi}
-
-# Shared runtime resources can be omitted for an operator-only release.
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
 runtime:
   enabled: true
-
-# Optional workload adoption operator; Istio and runtime endpoints remain external.
 operator:
-  enabled: false
+  enabled: true
+  installationID: ''
   crd:
     create: true
   image:
@@ -119,45 +91,50 @@ operator:
   imagePullSecrets: []
   workloadNamespaces: []
   release:
-    # The release publisher supplies one immutable artifact-set manifest. Workload
-    # authors never configure proxy/plugin/Wasm images or checksums individually.
-    bundleConfigMap: ""
+    bundleConfigMap: ''
   istio:
-    telemetryProvider: ""
+    telemetryProvider: ''
   development:
     allowInsecure: false
   runtime:
-    CF_ENFORCEMENT_ADDRESS: ""
+    SHADI_IDENTITY_BINARY: /usr/local/bin/ioc-shadi-identity
+    # Native SHADi: qualified immutable repository@sha256:... references.
+    # Empty values keep SHADi bindings inactive; no image/name inference.
+    SHADI_HOST_IMAGE: ''
+    SHADI_MCP_HOST_IMAGE: ''
+    SHADI_VERIFIER_IMAGE: ''
+    CF_ENFORCEMENT_ADDRESS: ''
     CF_ENFORCEMENT_TIMEOUT: 2s
-    CF_ENFORCEMENT_ALLOW_PLAINTEXT: "false"
+    CF_ENFORCEMENT_ALLOW_PLAINTEXT: 'false'
     ENFORCEMENT_FAILURE_POSTURE: fail_closed
-    MAX_MEDIATED_BODY_BYTES: "1048576"
-    AUDIT_CAPTURE_MAX_BYTES: "65536"
-    AUDIT_REDACT_PATTERNS: "[]"
-    AUDIT_JOURNAL_ADDRESS: ""
-    AUDIT_JOURNAL_QUEUE_CAPACITY: "256"
+    MAX_MEDIATED_BODY_BYTES: '1048576'
+    AUDIT_CAPTURE_MAX_BYTES: '65536'
+    AUDIT_REDACT_PATTERNS: '[]'
+    AUDIT_JOURNAL_ADDRESS: ''
+    AUDIT_JOURNAL_QUEUE_CAPACITY: '256'
     AUDIT_JOURNAL_RPC_TIMEOUT: 2s
-    AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL: "false"
+    AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL: 'false'
     AUDIT_JOURNAL_TLS_CA_FILE: /etc/sidecar/journal/ca.crt
     AUDIT_JOURNAL_TLS_CERT_FILE: /etc/sidecar/journal/tls.crt
     AUDIT_JOURNAL_TLS_KEY_FILE: /etc/sidecar/journal/tls.key
-    AUDIT_JOURNAL_TLS_SERVER_NAME: ""
-    AUDIT_JOURNAL_WRITER_IDENTITIES: ""
-    BOUNDARY_ACTIVITY_ENABLED: "true"
+    AUDIT_JOURNAL_TLS_SERVER_NAME: ''
+    AUDIT_JOURNAL_WRITER_IDENTITIES: ''
+    BOUNDARY_ACTIVITY_ENABLED: 'false'
     BOUNDARY_HOLD_TIMEOUT: 5s
     BOUNDARY_EXPORT_TIMEOUT: 1s
     BOUNDARY_DECISION_RESERVE: 1s
-    BOUNDARY_MAX_CONCURRENT: "32"
-    BOUNDARY_OTLP_ALLOW_INSECURE_LOCAL: "false"
+    BOUNDARY_MAX_CONCURRENT: '32'
+    BOUNDARY_OTLP_ALLOW_INSECURE_LOCAL: 'false'
     OTEL_SERVICE_NAME: ioc-enforcement-boundary
-    OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ""
-  # Protected catalog entries are copied byte-for-byte, not templated.
-  # Each profile data map has <deployment>.sidecar-spec.yaml and, for mTLS,
-  # <deployment>.journal-secret / <deployment>.journal-writer-uri-san entries.
-  profiles: {}
+    OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ''
+  identities: {}
   resources:
-    requests: {cpu: 100m, memory: 128Mi}
-    limits: {cpu: 500m, memory: 512Mi}
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
   nodeSelector: {}
   tolerations: []
   affinity: {}

@@ -18,6 +18,7 @@ import (
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/activity"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/mediation"
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/runtimegate"
 )
 
 type Status int
@@ -41,6 +42,12 @@ type Callbacks interface {
 	PeerInfo() PeerInfo
 }
 
+// ActivationGate validates local controller state before evaluation and release.
+// It is independent of the CF failure posture and shared across filter streams.
+type ActivationGate interface {
+	Check() error
+}
+
 type Config struct {
 	ActiveSpanBridge bool
 	Routes           RouteTable
@@ -48,6 +55,7 @@ type Config struct {
 	MaxBodyBytes     int
 	DecisionTimeout  time.Duration
 	Boundary         *mediation.Boundary
+	ActivationGate   ActivationGate
 }
 
 type HTTPFilter struct {
@@ -92,6 +100,9 @@ func (f *HTTPFilter) DecodeHeaders(headers HeaderMap, endStream bool) Status {
 	route, configured := f.cfg.Routes.Match(headers.Get(":path"))
 	if f.cfg.Routes.HasClusterVariants(headers.Get(":path")) {
 		route, configured = f.cfg.Routes.Match(headers.Get(":path"), f.callbacks.PeerInfo().UpstreamCluster)
+	}
+	if f.cfg.Routes.Direction == "inbound" {
+		route, configured = f.cfg.Routes.MatchPeer(headers.Get(":path"), f.callbacks.PeerInfo())
 	}
 	if !configured {
 		return Continue
@@ -371,6 +382,7 @@ func (f *HTTPFilter) mediate() {
 	}
 	peer := f.callbacks.PeerInfo()
 	peerErr := f.route.ValidatePeer(peer)
+	admission, activationErr := runtimegate.Begin(f.cfg.ActivationGate)
 	f.callbackMu.Unlock()
 	var decision mediation.Decision
 	var err error
@@ -380,6 +392,8 @@ func (f *HTTPFilter) mediate() {
 		decision, err = f.cfg.Mediation.Reject(in, f.deadlineError)
 	} else if f.mediationCtx.Err() != nil {
 		decision, err = f.cfg.Mediation.Reject(in, f.mediationCtx.Err())
+	} else if activationErr != nil {
+		decision, err = f.cfg.Mediation.Reject(in, activationErr)
 	} else if peerErr != nil {
 		slog.Warn("Envoy peer binding rejected", "stage", "peer.rejected", "cause", peerErr, "certificate_validated", peer.CertificateValidated, "uri_san_count", len(peer.URISANs), "upstream_cluster", peer.UpstreamCluster)
 		decision, err = f.cfg.Mediation.Reject(in, peerErr)
@@ -417,7 +431,8 @@ func (f *HTTPFilter) mediate() {
 		if peerErr == nil && f.route.ActivityProfile == "boundary" && (f.headers.Get(":path") != f.snapshot.Path || f.headers.Get(":method") != f.snapshot.Method || f.headers.Get(":authority") != f.snapshot.Authority || f.headers.Get("content-type") != f.snapshot.ContentType) {
 			peerErr = errors.New("forwarding snapshot changed")
 		}
-		if peerErr != nil || f.mediationCtx.Err() != nil {
+		if activationErr := admission.Check(f.cfg.ActivationGate); peerErr != nil || activationErr != nil || f.mediationCtx.Err() != nil {
+			slog.Warn("Enforcement release validation rejected", "stage", "enforcement.release_rejected", "adapter", "envoy", "trace_id", decision.Record.TraceID, "span_id", decision.Record.SpanID, "peer_binding_valid", peerErr == nil, "activation_valid", activationErr == nil, "decision_context_valid", f.mediationCtx.Err() == nil)
 			decision.Allow = false
 			decision.Record.AppliedOutcome = req.OutcomeDegraded
 			decision.Record.DegradationReason = "local_validation"

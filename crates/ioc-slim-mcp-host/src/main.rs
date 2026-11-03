@@ -40,6 +40,7 @@ use tokio_util::sync::CancellationToken;
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Config {
+    activation: ioc_shadi_verifier::ActivationConfig,
     local_agent: String,
     slim_name: String,
     destination: String,
@@ -501,12 +502,15 @@ fn main() -> Result<()> {
     let ca = fs::read(format!("{}/ca.crt", config.credentials))?;
     let mut identity = fs::read(format!("{}/client.crt", config.credentials))?;
     identity.extend(fs::read(format!("{}/client.key", config.credentials))?);
-    let verifier = Arc::new(RemoteVerifier::new(VerifierConfig::new(
-        &config.authorization_url,
-        &config.local_agent,
-        ca.clone(),
-        identity.clone(),
-    ))?);
+    let verifier = Arc::new(RemoteVerifier::new(
+        VerifierConfig::new(
+            &config.authorization_url,
+            &config.local_agent,
+            ca.clone(),
+            identity.clone(),
+        )
+        .with_activation(config.activation.clone()),
+    )?);
     let reporter = Arc::new(Reporter::new(&config.authorization_url, ca, identity)?);
     runtime.block_on(client(config, verifier, reporter))
 }

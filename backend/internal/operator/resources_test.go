@@ -279,7 +279,7 @@ func TestFailureMetricHasOnlyFixedReasonLabels(t *testing.T) {
 // transport. Reconciliation still cannot qualify Pods without their admin probe.
 func TestSecureJournalCredentialsMountRotateAndFailClosed(t *testing.T) {
 	ctx := context.Background()
-	r, c, dep, _ := fixture(t)
+	r, c, dep, source := canonicalInputFixture(t)
 	r.Config.AllowInsecureDevelopment = false
 	identity := "spiffe://test.example/agent"
 	secret, serverCertificate := journalTestMaterial(t, identity, time.Now().Add(time.Hour))
@@ -287,14 +287,9 @@ func TestSecureJournalCredentialsMountRotateAndFailClosed(t *testing.T) {
 	if err := c.Create(ctx, secret); err != nil {
 		t.Fatal(err)
 	}
-	profile := &corev1.ConfigMap{}
-	if err := c.Get(ctx, types.NamespacedName{Namespace: "operator", Name: "trusted"}, profile); err != nil {
-		t.Fatal(err)
-	}
-	profile.Data["agent.sidecar-spec.yaml"] = strings.ReplaceAll(strings.ReplaceAll(spec, "allow_insecure_local: true", "source_uri_san: spiffe://test.example/source"), "activity_profile: boundary", "activity_profile: external")
-	profile.Data["agent.journal-secret"] = secret.Name
-	profile.Data["agent.journal-writer-uri-san"] = identity
-	if err := c.Update(ctx, profile); err != nil {
+	source.Data["journal-secret"] = secret.Name
+	source.Data["journal-writer-uri-san"] = identity
+	if err := c.Update(ctx, source); err != nil {
 		t.Fatal(err)
 	}
 	values := &corev1.ConfigMap{}
@@ -314,7 +309,7 @@ func TestSecureJournalCredentialsMountRotateAndFailClosed(t *testing.T) {
 	if err := c.Update(ctx, values); err != nil {
 		t.Fatal(err)
 	}
-	reconcile(t, r)
+	canonicalReconcile(t, r, source.Name)
 	if err := c.Get(ctx, client.ObjectKeyFromObject(dep), dep); err != nil {
 		t.Fatal(err)
 	}
@@ -348,7 +343,7 @@ func TestSecureJournalCredentialsMountRotateAndFailClosed(t *testing.T) {
 	if !found {
 		t.Fatal("journal credentials are not mounted read-only at validated paths")
 	}
-	b := Object(BindingGVK, "team", BindingName("mas", "agent"))
+	b := Object(BindingGVK, "team", BindingName(source.Name, "agent"))
 	if err := c.Get(ctx, client.ObjectKeyFromObject(b), b); err != nil {
 		t.Fatal(err)
 	}
@@ -403,7 +398,7 @@ func TestSecureJournalCredentialsMountRotateAndFailClosed(t *testing.T) {
 	if err := c.Update(ctx, secret); err != nil {
 		t.Fatal(err)
 	}
-	reconcile(t, r)
+	canonicalReconcile(t, r, source.Name)
 	if err := c.Get(ctx, client.ObjectKeyFromObject(dep), dep); err != nil {
 		t.Fatal(err)
 	}
@@ -415,7 +410,7 @@ func TestSecureJournalCredentialsMountRotateAndFailClosed(t *testing.T) {
 	if err := c.Update(ctx, values); err != nil {
 		t.Fatal(err)
 	}
-	reconcile(t, r)
+	canonicalReconcile(t, r, source.Name)
 	if err := c.Get(ctx, client.ObjectKeyFromObject(dep), dep); err != nil {
 		t.Fatal(err)
 	}
@@ -430,7 +425,7 @@ func TestSecureJournalCredentialsMountRotateAndFailClosed(t *testing.T) {
 	if err := c.Update(ctx, secret); err != nil {
 		t.Fatal(err)
 	}
-	reconcile(t, r)
+	canonicalReconcile(t, r, source.Name)
 	if err := c.Get(ctx, client.ObjectKeyFromObject(b), b); err != nil {
 		t.Fatal(err)
 	}

@@ -243,3 +243,26 @@ func TestLocalRoutesSelectRepeatedPathByNativeCluster(t *testing.T) {
 		t.Fatal("duplicate path and cluster accepted")
 	}
 }
+
+func TestInboundVariantsUseValidatedNativeSourceIdentity(t *testing.T) {
+	first := Route{Path: "/mcp", MASID: "mas", SourceAgentID: "one", DestinationAgentID: "tools", Protocol: "mcp", ItemKind: "tool_call", OperatingModel: "white-box", ActivityProfile: "external", ActivityContext: "mcp_observe", SourceURISAN: "spiffe://cluster.local/ns/team/sa/one", UpstreamCluster: "inbound|8001||"}
+	second := first
+	second.SourceAgentID = "two"
+	second.SourceURISAN = "spiffe://cluster.local/ns/team/sa/two"
+	table := RouteTable{Direction: "inbound", Routes: []Route{first, second}}
+	if err := table.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	route, ok := table.MatchPeer("/mcp", PeerInfo{CertificateValidated: true, URISANs: []string{second.SourceURISAN}, UpstreamCluster: second.UpstreamCluster})
+	if !ok || route.SourceAgentID != "two" {
+		t.Fatal("validated source selected wrong canonical ID")
+	}
+	route, ok = table.MatchPeer("/mcp", PeerInfo{CertificateValidated: false, URISANs: []string{second.SourceURISAN}, UpstreamCluster: second.UpstreamCluster})
+	if !ok || route.ValidatePeer(PeerInfo{UpstreamCluster: second.UpstreamCluster}) == nil {
+		t.Fatal("unverified source bypassed configured protection")
+	}
+	table.Routes = append(table.Routes, second)
+	if table.Validate() == nil {
+		t.Fatal("duplicate native peer route accepted")
+	}
+}

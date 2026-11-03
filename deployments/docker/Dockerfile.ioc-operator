@@ -7,10 +7,81 @@ RUN --mount=type=secret,id=github_token,required=true \
     git config --global url."https://x-access-token:$(cat /run/secrets/github_token)@github.com/".insteadOf "https://github.com/" && \
     go mod download && git config --global --unset-all url."https://x-access-token:$(cat /run/secrets/github_token)@github.com/".insteadOf
 COPY backend ./
-RUN CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /out/ioc-operator ./cmd/ioc-operator
+RUN --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /out/ioc-operator ./cmd/ioc-operator
 
-FROM gcr.io/distroless/static-debian12:nonroot
+# Build only identity issuance for operators. The pinned upstream identity crate
+# retains native SLIM dependencies even though this executable does not run hosts.
+FROM rust:1.98.1-bookworm AS identity-build
+RUN apt-get update && apt-get install -y --no-install-recommends cmake clang libclang-dev protobuf-compiler && rm -rf /var/lib/apt/lists/*
+WORKDIR /src
+COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
+COPY crates/ioc-shadi-identity/Cargo.toml crates/ioc-shadi-identity/Cargo.toml
+COPY crates/ioc-shadi-host/Cargo.toml crates/ioc-shadi-host/Cargo.toml
+COPY crates/ioc-shadi-verifier/Cargo.toml crates/ioc-shadi-verifier/Cargo.toml
+RUN mkdir -p crates/ioc-shadi-identity/src crates/ioc-shadi-host/src/bin/ioc-shadi-host crates/ioc-shadi-verifier/src \
+    && echo 'fn main() {}' > crates/ioc-shadi-identity/src/main.rs \
+    && touch crates/ioc-shadi-host/src/lib.rs crates/ioc-shadi-verifier/src/lib.rs \
+    && echo 'fn main() {}' > crates/ioc-shadi-host/src/bin/ioc-shadi-host/main.rs
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
+    cargo build --locked --release -p ioc-shadi-identity
+COPY crates/ioc-shadi-identity ./crates/ioc-shadi-identity
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
+    find crates/ioc-shadi-identity -name '*.rs' -exec touch {} + \
+    && cargo build --locked --release -p ioc-shadi-identity \
+    && mkdir -p /out \
+    && cp target/release/ioc-shadi-identity /out/ioc-shadi-identity
+
+# The host reuses compiled identity dependencies and adds its transport stack.
+# Operator targets stop at identity-build and never compile the trusted host.
+FROM identity-build AS host-build
+# Keep compiled dependencies in an image layer so the GHA cache can restore them
+# on a fresh runner. A target cache mount would only persist on the same builder.
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
+    cargo build --locked --release -p ioc-shadi-host
+COPY crates/ioc-shadi-host ./crates/ioc-shadi-host
+COPY crates/ioc-shadi-verifier ./crates/ioc-shadi-verifier
+# Invalidate placeholder crate fingerprints even when checkout mtimes predate
+# the cached dependency build, ensuring the packaged binary uses real sources.
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
+    find crates -name '*.rs' -exec touch {} + \
+    && cargo build --locked --release -p ioc-shadi-host \
+    && mkdir -p /out \
+    && cp target/release/ioc-shadi-host /out/ioc-shadi-host
+
+# Both operator targets carry the helper and its matching native runtime.
+FROM python:3.12-slim-bookworm AS operator-base
+RUN apt-get update && apt-get install -y --no-install-recommends openssl libgcc-s1 libstdc++6 && rm -rf /var/lib/apt/lists/*
+COPY --from=identity-build /out/ioc-shadi-identity /usr/local/bin/ioc-shadi-identity
 COPY --from=build /out/ioc-operator /ioc-operator
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 USER 65532:65532
-EXPOSE 8080 8081
 ENTRYPOINT ["/ioc-operator"]
+
+# Docker/Compose controller packaging. The CLI and bundled Compose plugin come
+# from one fixed release; never fetch a mutable binary at container startup.
+FROM docker:27.5.1-cli AS docker-tools
+
+FROM operator-base AS docker-runtime
+LABEL ioc.cisco.com/operator-platform="docker"
+COPY --from=docker-tools /usr/local/bin/docker /usr/local/bin/docker
+COPY --from=docker-tools /usr/local/libexec/docker/cli-plugins/docker-compose /usr/local/libexec/docker/cli-plugins/docker-compose
+
+# CI builds the host alongside both operator variants using this build graph.
+# Keep the same runtime contract as the standalone local-development Dockerfile.
+FROM python:3.12-slim-bookworm AS shadi-runtime
+RUN apt-get update && apt-get install -y --no-install-recommends openssl libgcc-s1 libstdc++6 && rm -rf /var/lib/apt/lists/*
+COPY --from=host-build /out/ioc-shadi-host /usr/local/bin/ioc-shadi-host
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+RUN mkdir -p /run/host && chown 65532:65532 /run/host
+USER 65532:65532
+WORKDIR /app
+ENTRYPOINT ["ioc-shadi-host"]
+
+# Kubernetes keeps the same helper without the Docker client/plugin.
+FROM operator-base AS runtime
+EXPOSE 8080 8081
