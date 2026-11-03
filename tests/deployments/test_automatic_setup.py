@@ -141,10 +141,19 @@ class AutomaticSetupTests(unittest.TestCase):
         self.assertNotIn('docker:27.5.1-cli',prerequisites('runtime'))
         self.assertIn('docker:27.5.1-cli',prerequisites('docker-runtime'))
         self.assertNotIn('SHADI_HOST_IMAGE',source)
-        self.assertNotIn('fn main()',source,'build substitutes a dummy identity helper')
-        build=source.index('cargo build --locked --release -p ioc-shadi-host')
+        # A placeholder may seed the dependency cache, but must never be the
+        # packaged helper: real sources replace it and force the final rebuild.
+        dependency_build=source.index('cargo build --locked --release -p ioc-shadi-host')
+        build=source.rindex('cargo build --locked --release -p ioc-shadi-host')
+        invalidate=source.index("find crates -name '*.rs' -exec touch {} +")
+        self.assertLess(dependency_build,invalidate)
+        self.assertLess(invalidate,build)
+        self.assertLess(build,source.index('&& cp target/release/ioc-shadi-host /out/ioc-shadi-host'))
         for crate in ('ioc-shadi-host','ioc-shadi-verifier'):
-            self.assertLess(source.index('COPY crates/'+crate+' ./crates/'+crate),build)
+            copy=source.index('COPY crates/'+crate+' ./crates/'+crate)
+            self.assertLess(dependency_build,copy)
+            self.assertLess(copy,invalidate)
+            self.assertNotIn('fn main()',source[copy:],'final sources replaced by dummy identity helper')
             self.assertTrue((ROOT/'crates'/crate/'src').is_dir())
         workspace=tomllib.loads((ROOT/'Cargo.toml').read_text())['workspace']['members']
         self.assertEqual(set(workspace),{'crates/ioc-shadi-host','crates/ioc-shadi-verifier'})
