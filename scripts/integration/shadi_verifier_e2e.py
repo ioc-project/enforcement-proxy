@@ -79,7 +79,10 @@ def main():
             containers.append(setup_container)
             prepared = json.loads(docker("run", "--name", setup_container, "--user", "0:0",
                 "--entrypoint", "/setup", "--network", "none", "-v", f"{helper}:/setup:ro",
-                images["host"], "--epoch", epoch))
+                # This fixture runs in the host image, which exposes its own
+                # pinned identity command; the dedicated helper lives in operators.
+                images["host"], "--epoch", epoch,
+                "--identity-binary", "/usr/local/bin/ioc-shadi-host"))
             docker("cp", setup_container + ":" + prepared["directory"], str(tmp / "credentials"))
             control = tmp / "control"
             lease = ActivationLease(control, epoch, prepared["generation"])
