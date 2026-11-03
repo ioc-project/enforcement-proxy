@@ -165,7 +165,7 @@ class AutomaticSetupTests(unittest.TestCase):
         result=subprocess.run(['helm','template','test',str(CHART),'-f',str(CHART/'tests/operator-values.yaml')],text=True,capture_output=True)
         self.assertEqual(result.returncode,0,result.stderr)
         docs=[o for o in yaml.safe_load_all(result.stdout) if o]
-        operator=next(o for o in docs if o['kind']=='Deployment' and o['metadata']['name'].endswith('-ioc-operator'))
+        operator=next(o for o in docs if o['kind']=='Deployment' and o['metadata']['name'].endswith('-adapter-controller'))
         pod=operator['spec']['template']['spec'];container=pod['containers'][0]
         self.assertTrue(container['securityContext']['readOnlyRootFilesystem'])
         scratch=next(v for v in pod['volumes'] if v['name']=='identity-scratch')

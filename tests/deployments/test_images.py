@@ -22,7 +22,7 @@ class OperatorImageValuesTest(unittest.TestCase):
 metadata:
   name: test-ioc-operator
 spec:
-        - name: operator
+        - name: adapter-controller
           image: "registry.example/operator:release"
 ---
 kind: ConfigMap
@@ -298,7 +298,7 @@ if tool == 'docker' and args[:2] == ['image', 'inspect']:
                         self.assertIn(expected, result.stdout.splitlines())
                         self.assertFalse(any(c["tool"] in {"docker", "kubectl"} for c in calls))
 
-    def test_operator_pull_load_restart_uses_independent_release_name(self):
+    def test_controller_pull_load_restart_uses_runtime_prefix_override(self):
         for runtime in (False, True):
             with self.subTest(runtime=runtime):
                 self.log.unlink(missing_ok=True)
@@ -311,10 +311,10 @@ if tool == 'docker' and args[:2] == ['image', 'inspect']:
                 loaded = next(c["args"] for c in calls if c["tool"] == "minikube" and c["args"][:2] == ["image", "load"])
                 self.assertIn("registry.example/operator:chosen", loaded)
                 restart = next(c["args"] for c in calls if c["tool"] == "kubectl" and "restart" in c["args"])
-                self.assertIn("deployment/selected-ioc-operator", restart)
+                self.assertIn("deployment/custom-runtime-adapter-controller", restart)
                 if not runtime:
                     self.assertEqual(pulled, ["registry.example/operator:chosen"])
-                    self.assertEqual({a for a in restart if a.startswith("deployment/")}, {"deployment/selected-ioc-operator"})
+                    self.assertEqual({a for a in restart if a.startswith("deployment/")}, {"deployment/custom-runtime-adapter-controller"})
                     self.assertFalse(any("secret" in c["args"] for c in calls if c["tool"] == "kubectl"))
                     self.assertFalse(any("port-forward" in c["args"] for c in calls if c["tool"] == "kubectl"))
                     self.assertFalse(Path(self.env["KUBERNETES_DEV_CERT_DIR"]).exists())
@@ -389,7 +389,7 @@ if tool == 'docker' and args[:2] == ['image', 'inspect']:
         restarted_args = calls[restarted]["args"]
         self.assertEqual({a for a in restarted_args if a.startswith("deployment/")}, {
             "deployment/custom-enforcement-mediation-core",
-            "deployment/ep-ioc-operator"})
+            "deployment/custom-enforcement-adapter-controller"})
         self.assertNotIn("postgres", " ".join(restarted_args))
         self.assertTrue(any("custom-enforcement-database" in c["args"] for c in calls if c["tool"] == "kubectl"))
 

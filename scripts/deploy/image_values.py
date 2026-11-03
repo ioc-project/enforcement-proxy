@@ -13,7 +13,7 @@ IMAGE_KEYS = {"mediationCore": "MEDIATION_CORE_IMAGE", "frontend": "FRONTEND_IMA
               "sidecar": "SIDECAR_IMAGE", "wasm": "TRACEPARENT_WASM_IMAGE", "shadi": "SHADI_VERIFIER_IMAGE",
               "operator": "OPERATOR_IMAGE", "mcpGuard": "MCP_GUARD_IMAGE"}
 CONTAINERS = {"mediation-core": "mediationCore", "frontend": "frontend", "install-sidecar": "sidecar",
-              "install-wasm": "wasm", "shadi-verifier": "shadi", "operator": "operator", "mcp-ingress-guard": "mcpGuard"}
+              "install-wasm": "wasm", "shadi-verifier": "shadi", "adapter-controller": "operator", "mcp-ingress-guard": "mcpGuard"}
 RUNTIME_IMAGES = {"SHADI_HOST_IMAGE": "shadiHost", "SHADI_MCP_HOST_IMAGE": "slimMcpHost",
                   "SHADI_VERIFIER_IMAGE": "shadi", "MCP_GUARD_IMAGE": "mcpGuard"}
 
@@ -67,8 +67,8 @@ def references(rendered):
             deployments.add("deployment/" + deployment_name)
             if component == "operator":
                 runtime_names.add(deployment_name + "-runtime")
-                # Its chart name belongs to the Helm release, independently of the
-                # runtime fullnameOverride (and may be truncated by its helper).
+                # Its name uses the runtime prefix and may be shortened by the
+                # controller helper to leave room for RBAC suffixes.
                 component = None
                 continue
             suffix = {"mediationCore": "-mediation-core", "frontend": "-frontend", "shadi": "-shadi",

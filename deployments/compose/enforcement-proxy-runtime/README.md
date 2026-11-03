@@ -42,6 +42,14 @@ Compose projects into a shared supervisor. A stable local installation identifie
 is derived from the native project directory and env path, independently of MAS
 IDs; `RUNTIME_INSTALLATION_ID` optionally supplies that local identifier. Normal
 `up` enrolls/updates only its context and leaves unrelated workers running.
+Docker names the controller `ioc-enforcement-proxy-adapter-controller-<scope>`.
+For a controller owned by one application stack, set `RUNTIME_CONTROLLER_NAME`
+and `RUNTIME_CONTROLLER_PROJECT` in its protected installation env to select the
+container name and Compose group. These values are fixed for that private state
+root; a shared supervisor retains its single selected name and group across MAS.
+Helm uses the same runtime prefix as the other proxy resources, followed by
+`-adapter-controller`, including `fullnameOverride`. Long prefixes are shortened
+to keep the controller and its RBAC resource names within Kubernetes limits.
 `down` explicitly unenrolls that context and waits for retirement without deleting
 application data. When an env file is shared by several projects, run `down` from
 the exact application directory or pass its native `COMPOSE_FILE`; ambiguous

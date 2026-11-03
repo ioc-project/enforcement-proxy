@@ -22,7 +22,7 @@ spec:
       {{- end }}
       securityContext: {runAsNonRoot: true, runAsUser: 65532, runAsGroup: 65532, fsGroup: 65532}
       containers:
-        - name: operator
+        - name: adapter-controller
           image: {{ printf "%s:%s" .Values.operator.image.repository (default "latest" .Values.operator.image.tag) | quote }}
           imagePullPolicy: {{ .Values.operator.image.pullPolicy }}
           securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}

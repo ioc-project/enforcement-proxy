@@ -20,7 +20,7 @@ class KubernetesChartTests(unittest.TestCase):
         docs=self.render()
         deployments=[o for o in docs if o['kind']=='Deployment']
         self.assertEqual(len(deployments),1)
-        self.assertTrue(deployments[0]['metadata']['name'].endswith('-ioc-operator'))
+        self.assertTrue(deployments[0]['metadata']['name'].endswith('-adapter-controller'))
         self.assertFalse(any(o['kind'] in ('ClusterRole','Secret') for o in docs))
         self.assertFalse(any('sidecar-spec.yaml' in o.get('data',{}) for o in docs))
         self.assertFalse(any('casa.io' in rule['apiGroups']
@@ -40,10 +40,23 @@ class KubernetesChartTests(unittest.TestCase):
     def test_optional_shared_runtime_has_no_handwritten_adapter_requirements(self):
         docs=self.render('--set','runtime.enabled=true')
         deployments=[o['metadata']['name'] for o in docs if o['kind']=='Deployment']
-        self.assertEqual(set(deployments),{'test-ioc-operator','test-ioc-enforcement-proxy-mediation-core','test-ioc-enforcement-proxy-postgres'})
+        self.assertEqual(set(deployments),{'test-ioc-enforcement-proxy-adapter-controller','test-ioc-enforcement-proxy-mediation-core','test-ioc-enforcement-proxy-postgres'})
         claim=next(o for o in docs if o['kind']=='PersistentVolumeClaim')
         self.assertEqual(claim['metadata']['annotations']['helm.sh/resource-policy'],'keep')
         self.assertFalse(any(o['metadata']['name'].endswith(('-proxy','-shadi')) for o in docs))
+
+    def test_controller_uses_runtime_prefix_override_with_valid_rbac_names(self):
+        docs = self.render('--set', 'fullnameOverride=custom-enforcement,runtime.enabled=true')
+        names = {o['metadata']['name'] for o in docs if o['kind'] == 'Deployment'}
+        self.assertEqual(names, {'custom-enforcement-adapter-controller',
+                                'custom-enforcement-mediation-core', 'custom-enforcement-postgres'})
+        long_docs = self.render('--set', 'fullnameOverride=' + 'x' * 48)
+        for obj in long_docs:
+            self.assertLessEqual(len(obj.get('metadata', {}).get('name', '')), 63)
+        account = next(o['metadata']['name'] for o in long_docs if o['kind'] == 'ServiceAccount')
+        for obj in long_docs:
+            if obj['kind'] == 'RoleBinding':
+                self.assertEqual(obj['subjects'][0]['name'], account)
 
     def test_no_database_modes_and_internal_requirement(self):
         for mode in ['AUDIT_PERSISTENCE_MODE_NONE','AUDIT_PERSISTENCE_MODE_CFN']:

@@ -120,8 +120,10 @@ class StateReader:
         self.locator = json.loads(path.read_text()) if path.is_file() else None
         if self.locator is not None:
             value = self.locator
-            if value.get('version') != 1 or value.get('kind') != 'docker-volume' or not re.fullmatch(r'ioc-adapter-controller-[a-f0-9]{20}', value.get('container', '')) or not Path(value.get('mountpoint', '')).is_absolute():
+            if value.get('version') != 1 or value.get('kind') != 'docker-volume' or not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}', value.get('container', '')) or not Path(value.get('mountpoint', '')).is_absolute():
                 raise ValueError('invalid native controller locator')
+            if not re.fullmatch(r'[a-z0-9][a-z0-9_-]{0,127}', value.get('project', value['container'])):
+                raise ValueError('invalid native controller Compose project')
             if not set(value.get('transport', {})) <= TRANSPORT_KEYS or (value.get('transport', {}).get('DOCKER_HOST') and urlsplit(value['transport']['DOCKER_HOST']).password is not None):
                 raise ValueError('native locator contains an unsafe transport setting')
 
@@ -216,16 +218,29 @@ class NativeController:
         self.environment.pop('GITHUB_TOKEN', None)
         self.engine = command(['info', '--format', '{{.ID}}'], environment=self.environment)
         self.scope = hashlib.sha256((self.engine+'\0'+str(self.root)).encode()).hexdigest()
-        self.name = 'ioc-adapter-controller-'+self.scope[:20]
+        self.name = 'ioc-enforcement-proxy-adapter-controller-'+self.scope[:20]
+        self.project = self.name
         self.volume = 'ioc-adapter-state-'+self.scope[:20]
         self.reader = StateReader(self.root)
         if self.reader.locator and (self.reader.locator['engine_id'] != self.engine or self.reader.locator['scope'] != self.scope):
             raise ValueError('private native state belongs to another Docker engine')
+        if self.reader.locator:
+            self.name = self.reader.locator['container']
+            self.project = self.reader.locator.get('project', self.name)
         if not self.reader.locator and self._docker('volume', 'ls', '--filter', 'name=^'+self.volume+'$', '--format', '{{.Name}}'):
             raise ValueError('native storage exists without its private locator; recovery is required')
 
     def _docker(self, *args, input=None, timeout=15):
         return command(args, environment=self.environment, input=input, timeout=timeout)
+
+    def _configure_identity(self, owner):
+        name = owner.get('RUNTIME_CONTROLLER_NAME') or self.name
+        project = owner.get('RUNTIME_CONTROLLER_PROJECT') or self.project
+        if not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}', name) or not re.fullmatch(r'[a-z0-9][a-z0-9_-]{0,127}', project):
+            raise ValueError('invalid native controller container name or Compose project')
+        if self.reader.locator and (name != self.name or project != self.project):
+            raise ValueError('controller name and project are immutable for existing native state')
+        self.name, self.project = name, project
 
     def _image(self, owner):
         reference = owner.get('OPERATOR_DOCKER_IMAGE')
@@ -313,11 +328,11 @@ class NativeController:
         existing = self._docker('ps', '--all', '--filter', 'name=^/'+self.name+'$', '--format', '{{.ID}}')
         if existing:
             inspected = json.loads(self._docker('inspect', '--format', '{{json .}}', self.name))
-            if inspected.get('Config', {}).get('Labels', {}).get(LABEL) != self.scope or inspected.get('Config', {}).get('Labels', {}).get('com.docker.compose.project') != self.name or not any(mount.get('Type') == 'volume' and mount.get('Name') == self.volume and mount.get('Destination') == point for mount in inspected.get('Mounts', [])):
+            if inspected.get('Config', {}).get('Labels', {}).get(LABEL) != self.scope or inspected.get('Config', {}).get('Labels', {}).get('com.docker.compose.project') != self.project or not any(mount.get('Type') == 'volume' and mount.get('Name') == self.volume and mount.get('Destination') == point for mount in inspected.get('Mounts', [])):
                 raise ValueError('native controller name belongs to another owner')
-        self._docker('compose', '--project-name', self.name, '-f', str(path), 'up', '-d', '--no-deps', '--no-build', '--pull', 'never', 'operator', timeout=60)
+        self._docker('compose', '--project-name', self.project, '-f', str(path), 'up', '-d', '--no-deps', '--no-build', '--pull', 'never', 'operator', timeout=60)
         locator = {'version': 1, 'kind': 'docker-volume', 'scope': self.scope, 'engine_id': self.engine,
-            'container': self.name, 'volume': self.volume, 'mountpoint': point, 'image_id': image,
+            'container': self.name, 'project': self.project, 'volume': self.volume, 'mountpoint': point, 'image_id': image,
             'user': str(uid)+':'+str(gid), 'transport': {key: value for key, value in self.environment.items() if key in TRANSPORT_KEYS},
             'service': service}
         self.helpers.atomic_document(self.root / LOCATOR, locator)
@@ -348,6 +363,7 @@ class NativeController:
             if (self.root / 'controller/controller-process.json').exists() and not self.reader.locator:
                 raise ValueError('retire the former host controller before adopting native storage')
             owner = self.helpers.load_environment([entry['environment_file']])
+            self._configure_identity(owner)
             image = self._image(owner)
             point, uid, gid, socket_gid = self._volume(image, owner)
             base = self._base_service(entry['environment_file'])

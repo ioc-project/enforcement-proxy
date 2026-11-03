@@ -1,5 +1,5 @@
 {{- define "operator.name" -}}
-{{- printf "%s-ioc-operator" .Release.Name | trunc 50 | trimSuffix "-" -}}
+{{- printf "%s-adapter-controller" (include "ep.fullname" . | trunc 29 | trimSuffix "-") -}}
 {{- end -}}
 {{- define "operator.labels" -}}
 app.kubernetes.io/name: ioc-operator

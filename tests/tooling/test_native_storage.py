@@ -16,6 +16,51 @@ spec.loader.exec_module(native)
 
 
 class NativeStorageTests(unittest.TestCase):
+    def test_owner_can_select_controller_container_and_compose_group(self):
+        from types import SimpleNamespace
+        controller = native.NativeController.__new__(native.NativeController)
+        controller.name = 'ioc-adapter-controller-01234567890123456789'
+        controller.project = controller.name
+        controller.reader = SimpleNamespace(locator=None)
+        controller._configure_identity({'RUNTIME_CONTROLLER_NAME': 'demo-enforcement-adapter-controller',
+                                        'RUNTIME_CONTROLLER_PROJECT': 'demo-stack'})
+        self.assertEqual(controller.name, 'demo-enforcement-adapter-controller')
+        self.assertEqual(controller.project, 'demo-stack')
+
+    def test_controller_names_cannot_retarget_existing_native_state(self):
+        from types import SimpleNamespace
+        for changes in ({'RUNTIME_CONTROLLER_NAME': 'other-controller'},
+                        {'RUNTIME_CONTROLLER_PROJECT': 'other-stack'},
+                        {'RUNTIME_CONTROLLER_NAME': '../unsafe'},
+                        {'RUNTIME_CONTROLLER_PROJECT': 'invalid/project'}):
+            controller = native.NativeController.__new__(native.NativeController)
+            controller.name, controller.project = 'owned-controller', 'owned-stack'
+            controller.reader = SimpleNamespace(locator={'container': 'owned-controller', 'project': 'owned-stack'})
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                controller._configure_identity(changes)
+            self.assertEqual((controller.name, controller.project), ('owned-controller', 'owned-stack'))
+
+    def test_selected_compose_group_is_used_by_launcher_and_persisted(self):
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as temporary:
+            controller = native.NativeController.__new__(native.NativeController)
+            controller.root = Path(temporary)
+            controller.name, controller.project = 'owned-controller', 'owned-stack'
+            controller.scope, controller.engine, controller.volume = 'scope', 'engine', 'owned-volume'
+            controller.environment = {}
+            def write(path, document):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(json.dumps(document))
+            controller.helpers = SimpleNamespace(atomic_document=write)
+            commands = []
+            controller._docker = lambda *args, **kwargs: (commands.append(args) or '')
+            with patch.object(native.StateReader, '_inspect', return_value={}):
+                controller._ensure_container({'container_name': 'owned-controller'}, '/native', 'sha256:image', 501, 20)
+            compose = next(args for args in commands if args[0] == 'compose')
+            self.assertEqual(compose[1:3], ('--project-name', 'owned-stack'))
+            self.assertEqual(controller.reader.locator['project'], 'owned-stack')
+            self.assertEqual(controller.reader.locator['container'], 'owned-controller')
+
     def read(self, root, name):
         return json.loads(subprocess.check_output([sys.executable, '-c', native.READ_METADATA, str(root / name), str(root)]))
 
