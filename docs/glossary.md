@@ -17,7 +17,7 @@ Architecture Decision Record. Proposed, Accepted and Superseded describe decisio
 
 ## AgentBridge
 
-The proxy's SHADi sender-authorization flavor. Trusted hosts invoke the shared Go CF core before configured A2A sends, then communicate directly over SLIM. ADR 0041 replaces the historical middle relay and retires its native MCP enforcement. Distinct from AGNTCY's separately named agentbridge. ADR 0039 accepted the former relay's MLS termination boundary on the owner's review, without independent review; production MLS and bypass qualification remain separate requirements.
+The proxy's agent-to-agent flavor. For December, ADR 0045 runs AgentBridge agents in OpenShell sandboxes and authorizes their A2A/MCP calls over HTTP/1.x through the OpenShell middleware adapter. The SHADi sender-authorization implementation, postponed to a later release, has trusted hosts invoke the shared Go CF core before configured A2A sends, then communicate directly over SLIM. ADR 0041 replaces the historical middle relay and retires its native MCP enforcement. Distinct from AGNTCY's separately named agentbridge. ADR 0039 accepted the former relay's MLS termination boundary on the owner's review, without independent review; production MLS and bypass qualification remain separate requirements.
 
 ## Active Cognition Fabric APIs
 
@@ -130,7 +130,7 @@ record and trace identity; full event/trajectory export to CF remains deferred.
 
 ## Container supervisor
 
-Accepted target for a Go PID-1 process using transparent netns redirection. Not implemented on main; privileges, explicit block form and threat model need proof.
+Historical target for a proxy-owned Go PID-1 process using transparent netns redirection (ADR 0017). ADR 0045 replaces it with OpenShell's supervisor and its egress middleware hook; no proxy-owned supervisor will be built.
 
 ## Containment layer
 
@@ -265,7 +265,7 @@ Holding a supported interaction, requesting CF disposition, applying it before u
 
 ## Mediation adapter
 
-Transport-specific arrival, identity resolution, forwarding/denial and lifecycle around the shared Go core. Named targets: Envoy, AgentBridge and supervisor.
+Transport-specific arrival, identity resolution, forwarding/denial and lifecycle around the shared Go core. Named targets: Envoy, AgentBridge and supervisor; ADR 0045 fills the supervisor slot with OpenShell middleware.
 
 ## Moderator
 
@@ -279,6 +279,10 @@ Deferred disposition changing an item. Replacement/patch semantics and content a
 
 The IoC reference implementation and playground. Considered as a venue; it has no December role
 under ADR 0040.
+
+## OpenShell
+
+NVIDIA's sandboxed agent runtime. Its supervisor owns the sandbox network namespace and routes egress through a proxy that can call supervisor middleware. Under ADR 0045 it is the December non-Kubernetes runtime flavor and hosts AgentBridge agents. The middleware contract is a research preview; no OpenShell adapter is implemented on main.
 
 ## OpenTelemetry-based SDK
 
@@ -304,11 +308,11 @@ See Audit record and docs/specs/request-log.md. It describes mediated items only
 
 ## SHADI
 
-Upstream Rust host tooling whose sender verifier hook gates the current A2A path. Hosts can also run sandboxed stdio workers; NOA does not qualify general filesystem/network containment. See the [sender boundary](specs/shadi-verifier.md#limits-and-verification).
+Upstream Rust host tooling whose sender verifier hook gates the SHADi A2A path, implemented on main and postponed from the December release by ADR 0045. Hosts can also run sandboxed stdio workers; NOA does not qualify general filesystem/network containment. See the [sender boundary](specs/shadi-verifier.md#limits-and-verification).
 
 ## Sidecar
 
-Deployment placement beside a workload. The implemented ioc-sidecar-core is a shared library loaded by Envoy, not an independent server process.
+Deployment placement beside a workload, and the December release name for the Kubernetes/Envoy flavor (ADR 0045). The implemented ioc-sidecar-core is a shared library loaded by Envoy, not an independent server process.
 
 ## SLIM
 
@@ -328,7 +332,11 @@ RPC over SLIM used by the retired A2A relay design. Current trusted SHADi hosts 
 
 ## Standalone proxy
 
-Future non-Envoy HTTP mediation implementation for the supervisor. Not an implemented command on main.
+Historical non-Envoy HTTP mediation implementation planned for the proxy-owned supervisor; ADR 0045 replaces that path with OpenShell middleware. Not an implemented command on main.
+
+## Supervisor middleware
+
+OpenShell RFC 0009 extension point (`openshell.middleware.v1`). Before forwarding an admitted HTTP/1.x egress request, the supervisor calls registered middleware and enforces its allow/deny result, failing closed by default. HTTP/2/gRPC, post-upgrade WebSocket frames, `tls: skip` and opaque TLS are not inspected.
 
 ## T3
 

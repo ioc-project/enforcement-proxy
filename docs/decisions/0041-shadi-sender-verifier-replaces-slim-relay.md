@@ -8,6 +8,12 @@
 [0031](0031-slim-addressing-travels-as-registered-extra-keys.md) and
 [0035](0035-proposed-delivery-sequencing.md), only for the AgentBridge flavor.
 
+> **Delivery-timing amendment — 2026-11-03:** Accepted [ADR 0045](0045-december-releases-sidecar-and-openshell-shadi-follows.md) postpones SHADi sender authorization
+> to a later, undated release: A2A is done, while the MCP support being developed with the SHADi
+> maintainers needs more time than December allows. This design, its code and its evidence remain
+> accepted and on main; AgentBridge's December enforcement point is the OpenShell adapter. SHADi
+> returns once MCP support is in a supported upstream revision, with renewed CF/OXP qualification.
+
 ## Context
 
 Unmodified upstream SHADi exposes a synchronous sender `AgentVerifier`. The

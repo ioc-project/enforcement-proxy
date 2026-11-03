@@ -28,6 +28,10 @@ Existing deployments retain their current controls until the automated replaceme
 [behavioral specification](../specs/adapter-setup.md). Implementation is tracked by `lqyw` and is not yet delivered.
 No new wire schema, implementation completion or delivery date is claimed.
 
+> **Delivery-scope amendment — 2026-11-03:** Accepted [ADR 0045](0045-december-releases-sidecar-and-openshell-shadi-follows.md) postpones SHADi. The SHADi host and
+> route generation described here follows SHADi's later release; the Envoy scope is unchanged.
+> OpenShell middleware registration is not covered by this ADR.
+
 ## Context
 
 The current demo setup combines a resolved MAS ID with separately configured agent aliases and

@@ -32,17 +32,19 @@ UI or database. The local Explorer/internal database exist for proxy debugging. 
 contract/client and production packaging remain explicit implementation gaps on current main
 (`hck.2`, `hck.3`, `vpf.2`), distinct from the implemented settings and internal debug writer.
 
-**Accepted delivery:** working prototype and demo on **2026-12-15**, with SHADi AgentBridge sender authorization as lead (ADR 0041),
-Kubernetes/Envoy as the second flavor, deployed through explicit manifests. Initial outcomes are allow/block.
-AgentBridge uses trusted sender hosts over direct point-to-point SLIM. Native MCP tools use a
-separate experimental sender extension and need their own dependency/release qualification;
-group channels are deferred. The first integration demo is A2A only.
+**Accepted delivery:** working prototype and demo on **2026-12-15** under [ADR 0045](decisions/0045-december-releases-sidecar-and-openshell-shadi-follows.md):
+Sidecar (Kubernetes/Envoy through explicit manifests), an OpenShell supervisor-middleware adapter that
+replaces the proxy-owned supervisor, and AgentBridge A2A/MCP over HTTP/1.x running in OpenShell
+sandboxes. Initial outcomes are allow/block. SHADi sender authorization over direct SLIM (ADR 0041) is
+postponed to a later release: A2A is done, and MCP support is in progress with the SHADi maintainers
+but needs more time than December allows. Its code stays on main without a release claim. The experimental native MCP sender and group channels follow SHADi.
+The first integration demo was A2A only.
 
 Full tracing and modify/inject are deferred. Trace identity stays in enforcement/audit; ADR 0030
 requires traceparent propagation in the Envoy composition. These are not claims of CF trace export.
-[ADR 0035](decisions/0035-proposed-delivery-sequencing.md) removes the supervisor and automatic
-injection from December. Supervisor remains deferred; re-entry requires a named adopter, validated
-implementation and an explicit scope/capacity decision. [ADR 0037](decisions/0037-istio-is-the-first-automatic-kubernetes-injection-substrate.md)
+[ADR 0035](decisions/0035-proposed-delivery-sequencing.md) removed the proxy-owned supervisor and automatic
+injection from December; ADR 0045 replaces that supervisor with OpenShell's supervisor middleware rather
+than building one. [ADR 0037](decisions/0037-istio-is-the-first-automatic-kubernetes-injection-substrate.md)
 restores automatic injection as a separate planned workstream after explicit manifests and its
 phase-zero qualification gate. Scoped operator implementation and bounded NOA Minikube
 qualification landed on main with PR #347 on 2026-10-28; production outbound identity and
@@ -55,7 +57,9 @@ A deterministic external CE is a disclosed integration fixture under ADR 0034.
 
 “All configured traffic” is bounded by the supported transport, direction, visible payload and
 actual interception path. An unmatched route, opaque HTTPS or a different SLIM node is not
-silently counted as covered. Agent-to-LLM HTTPS is outside the AgentBridge boundary. Containment
+silently counted as covered. Agent-to-LLM HTTPS is outside the AgentBridge boundary. OpenShell
+coverage is limited to HTTP/1.x requests its supervisor terminates, parses and selects for middleware;
+HTTP/2/gRPC (including SLIM), WebSocket frames, `tls: skip` and opaque TLS are excluded. Containment
 constrains reach but does not mediate or add to the coverage numerator.
 
 CF submissions are reference-only; the application trace/span pair is published and consumed
@@ -64,8 +68,8 @@ binding as proven (`2my.4`, `3aam` closed). Production release qualification rem
 ADR 0033 is superseded by ADR 0036 (recorded 2026-10-29). The journal is best effort,
 not guaranteed complete durable evidence.
 ADR 0041 replaces the former MLS-terminating relay with trusted sender hosts. ADR 0039 records
-the historical relay trade; current sender identity, credential custody and MLS guarantees still
-need deployment qualification.
+the historical relay trade; SHADi sender identity, credential custody and MLS guarantees still
+need deployment qualification before its later release.
 
 ## Ideal Customer Profile (ICP)
 
@@ -88,7 +92,7 @@ validation is claimed, and NOA, a modified white-box sample, does not show third
 
 | Metric | Definition and target | Scope / status |
 |---|---|---|
-| Mediation coverage | 100% of independently enumerated supported/configured test items enter mediation; report decision failures separately | MAS-Lab is the validation venue (ADR 0040); NOA replaces the historical SRE scenario (`58t.1` closed). The lab run and MCP/Envoy HTTP item sets remain owed by M8; reported per flavor/protocol; excludes supervisor, groups/hosted mode, opaque HTTPS and unmatched routes |
+| Mediation coverage | 100% of independently enumerated supported/configured test items enter mediation; report decision failures separately | MAS-Lab is the validation venue (ADR 0040); NOA replaces the historical SRE scenario (`58t.1` closed). The lab run and MCP/Envoy HTTP item sets remain owed by M8; reported per flavor/protocol (Envoy HTTP; OpenShell A2A/MCP over HTTP/1.x); excludes SHADi/SLIM, groups/hosted mode, HTTP/2, opaque HTTPS and unmatched routes |
 | Disposition fidelity | 100% of supported returned allow/block dispositions applied correctly; zero upstream calls for denied items | Independently instrument upstream; audit alone is insufficient |
 | Decision timing | Report CF `GetDisposition` wait separately from local processing and end-to-end duration | Rafael accepted the proxy-local latency concern as resolved on 2026-10-28 (`bpj`, `2my.6` closed); no new isolated measurement is claimed. Area KPI targets remain `j5d`; a timeout is not a percentile SLO |
 | Evidence completeness in acceptance runs | Expected final records queryable, no duplicates, zero observed drops for the controlled run | Release validation, not a crash-durability guarantee |
@@ -104,7 +108,8 @@ KPI's measurement inside the scenario. Numeric targets and Area sign-off remain 
 Trace completeness in CF and modify/inject fidelity left the dated prototype under ADRs 0024 and
 0013. They remain future targets. The earlier eBPF propagation delivery was retired by ADR 0018.
 The supervisor and automatic injection left December under ADR 0035; explicit Kubernetes
-manifests now satisfy the deployment requirement. No historical commitment is silently deleted; the ADRs retain the rationale and dates.
+manifests now satisfy the deployment requirement. ADR 0045 replaces the proxy-owned supervisor with
+OpenShell and moves SHADi sender authorization to a later release. No historical commitment is silently deleted; the ADRs retain the rationale and dates.
 
 ## Blast Radius
 
@@ -112,12 +117,14 @@ The proxy can deny or delay every configured interaction. Fail-closed CF failure
 availability; fail-open must be explicit and auditable. Audit capture can contain sensitive data,
 so bounds/redaction and access control matter. The NOA demos additionally install a scoped
 namespace eBPF MCP ingress guard; it provides packet isolation, not CF policy decisions or tracing. Evidence loss and uncovered routes limit claims.
-Trusted sender hosts handle application plaintext and credentials; identity/MLS and isolation
-guarantees require deployment evidence. Historical relay termination is recorded in ADR 0039.
+The OpenShell supervisor proxy and our middleware receive raw request content, so both are trusted
+components and middleware transport must be authenticated and encrypted. Postponed SHADi sender hosts
+handle application plaintext and credentials; identity/MLS and isolation guarantees require deployment evidence. Historical relay termination is recorded in ADR 0039.
 
 ## Optionality
 
-Retain the shared Go core, Go/Envoy filter and Rust SHADi sender hosts. Optional containment
+Retain the shared Go core, Go/Envoy filter, OpenShell middleware adapter and the Rust SHADi sender
+hosts for their later release. Optional containment
 adds no mediation coverage. Hosted mode, Cilium, SDK, group mediation and richer dispositions remain
 separate investments. Scope changes require an accepted ADR and corresponding Beads/KPI update.
 

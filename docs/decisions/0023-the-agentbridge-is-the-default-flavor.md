@@ -28,6 +28,10 @@ ADR's flavor sequencing is unchanged.
 > unchanged. Earlier three-flavor/dated-supervisor statements below are historical; remaining
 > architecture and behavior decisions are retained.
 
+> **Delivery-scope amendment — 2026-11-03:** Accepted [ADR 0045](0045-december-releases-sidecar-and-openshell-shadi-follows.md) delivers the AgentBridge in December
+> through OpenShell sandboxes and the OpenShell middleware adapter, for A2A/MCP over HTTP/1.x only.
+> SLIM transport enforcement leaves December with SHADi. Lead-flavor statements below are historical.
+
 ## Context
 
 [0016](0016-december-carries-three-flavors-and-the-ebpf-trace-path.md) says the thing this ADR relies

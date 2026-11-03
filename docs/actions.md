@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-10-30T12:54:20Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-11-03T09:13:07Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Ready Work
@@ -11,14 +11,16 @@ This is local exported work state, not live remote state or runtime verification
 |---|---|---|---|---|---|
 | `58t.8` | Provision MAS-Lab and record the first versioned enforcement run | open | P1 | jdiaconu | — |
 | `8gt` | RISK: upstream SLIM/SHADi support and production security remain unconfirmed | open | P1 | copasseron | 2026-09-25 |
+| `e4hu` | RISK: OpenShell middleware is a research-preview, HTTP/1.x-only contract | open | P1 | copasseron | — |
 | `goak` | NOA Envoy mediation: current coverage and remaining qualification | open | P1 | Rafael Silva (rafaelsi) | — |
 | `hck.1` | Qualify the supported CFN and production CE release combination | open | P1 | jdiaconu | — |
 | `hck.2` | Publish and adopt the defined CFN audit-record ingestion contract | open | P1 | rafaelsi | — |
+| `qri3.1` | Pin an OpenShell revision with supervisor middleware and record contract risk | open | P1 | copasseron | — |
 | `s36` | Proposed Envoy boundary evidence publication — scope and readiness review | open | P1 | Rafael Silva (rafaelsi) | — |
 | `02j.2` | Review and qualify SLIM group-channel mediation with SHADi | open | P2 | copasseron | 2027-01-29 |
 | `02j.7` | Review and qualify optional SHADi containment | open | P2 | copasseron | 2027-01-29 |
 | `58t.3` | Qualify a CF-selected production CE for semantic enforcement | open | P2 | rafaelsi | — |
-| `58t.9` | Define MCP and Envoy HTTP KPI item sets and reporting | open | P2 | rafaelsi | — |
+| `58t.9` | Define Envoy HTTP and OpenShell A2A/MCP KPI item sets and reporting | open | P2 | rafaelsi | — |
 | `edg.1` | M7 — Cilium flavor spike | open | P2 | jdiaconu | 2027-01-15 |
 | `goak.16` | NOA: MCP pre-call event depends on a private hook of the mcp library | open | P2 | — | — |
 | `goak.17` | NOA: model and tool responses are not judged before they reach the caller | open | P2 | — | — |
@@ -36,9 +38,13 @@ None in this snapshot.
 | ID | Work | Unmet prerequisite IDs |
 |---|---|---|
 | 2my.1 | Resolve remaining CF enforcement and audit-persistence agreements | hck.2 |
-| 58t.7 | M8 — Two-flavor December prototype and enforcement demo | hck.1, 58t.9, vpf.1, 58t.8 |
+| 58t.7 | M8 — December prototype: Sidecar, OpenShell and AgentBridge on OpenShell | hck.1, 58t.9, qri3.5, vpf.1, 58t.8 |
 | hck.3 | Implement and qualify CFN audit-record delivery after contract publication | hck.2 |
-| vpf.1 | Qualify both release deployment profiles with real CF and production CE | vpf.2, 58t.3 |
+| qri3.2 | Specify the OpenShell middleware adapter contract | qri3.1 |
+| qri3.3 | Implement the Go OpenShell middleware service | qri3.2 |
+| qri3.4 | Package the OpenShell profile and AgentBridge-on-OpenShell demo | qri3.3 |
+| qri3.5 | Qualify AgentBridge A2A/MCP over HTTP/1.x on OpenShell with real CF | qri3.4 |
+| vpf.1 | Qualify both release deployment profiles with real CF and production CE | qri3.4, vpf.2, 58t.3 |
 | vpf.2 | Align production packaging with CFN-only audit and no local UI/database | hck.3 |
 | 02j.8 | Review and qualify hosted mediation inside AGNTCY AgentBridge | 8gt |
 | gxf | DISAGREEMENT: does Cilium mediate, or only observe? | edg.1 |

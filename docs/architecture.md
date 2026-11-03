@@ -87,9 +87,9 @@ CE scenarios remains `pon`/`58t.3`. No new cognitive detector is implied.
 
 | Position | Steering and boundary |
 |---|---|
-| SHADi sender verifier | Trusted sender host authorizes synchronously, then sends directly to the peer host over SLIM; no middle enforcement relay |
+| SHADi sender verifier | Trusted sender host authorizes synchronously, then sends directly to the peer host over SLIM; no middle enforcement relay. Implemented on main; postponed from the December release (ADR 0045) |
 | Envoy filter | Explicit inbound/outbound HTTP route table; scoped Istio adoption/injection is implemented and demo-qualified |
-| Supervisor target | Transparent redirect in the container network namespace; privileges and block mechanism need validation |
+| OpenShell supervisor middleware | OpenShell's supervisor owns sandbox egress and calls our middleware before forwarding each admitted HTTP/1.x request; allow/deny only. Replaces the supervisor target; not implemented on main |
 | SDK target | Cooperative in-process interception; no non-bypassability claim |
 
 Only traffic that traverses a supported adapter is mediated. TLS/CONNECT interception is out of
@@ -102,6 +102,8 @@ do not establish those guarantees for current SHADi sender hosts or HTTP adapter
 
 [ADR 0041](decisions/0041-shadi-sender-verifier-replaces-slim-relay.md) keeps the Go
 core and Envoy adapter, and selects upstream SHADi Rust hosts for sender authorization.
+[ADR 0045](decisions/0045-december-releases-sidecar-and-openshell-shadi-follows.md) releases Envoy in December alongside a new OpenShell middleware
+adapter and postpones the SHADi adapter, which stays on main, to a later release.
 The Rust Proxy-Wasm traceparent extension retains legacy injection and supports
 preserve mode for operator-managed Istio chains.
 
@@ -116,14 +118,15 @@ preserve mode for operator-managed Istio chains.
 | `crates/ioc-shadi-verifier`, `crates/ioc-shadi-host` | Pinned upstream verifier, direct SLIM hosts and optional sandboxed stdio workers. `ioc-shadi-host` also builds the host binary (`ingress` and `http-executor` roles), image `ioc-scaling-enforcement-proxy-shadi-host` |
 | `backend/internal/operator`, `cmd/ioc-operator` | Scoped Istio adoption and Go/Wasm composition; [NOA Minikube demo qualification](../demos/mini-kube/noa/docs/validation.md), not production qualification |
 | `backend/bpf/mcp_ingress` | Scoped NOA MCP ingress packet guard; one-shot namespace loader and isolated kernel qualification, separate from mediation |
-| Supervisor/SDK/Cilium | Targets, not implemented adapters |
+| OpenShell middleware adapter | December target under ADR 0045, replacing the proxy-owned supervisor; not implemented on main |
+| SDK/Cilium | Targets, not implemented adapters |
 | `crates/ioc-slim-mcp-host` | Experimental native MCP sender verifier at a pinned public fork revision; reuses the Go authorization/journal path and linked responses. Separate SLIM 2.0 workspace, no SHADi source changes |
 
 ### Six flavors, five adapter slots — and the arithmetic is deliberate
 
 This historical anchor is retained for existing links. ADR 0007's six-flavor vocabulary is a target
 catalog, not a count of implemented data planes. ADR 0021 names AgentBridge, Envoy and supervisor
-adapters; Cilium and SDK are future slots. eBPF is not a mediation adapter. The NOA
+adapters; ADR 0045 fills the supervisor slot with OpenShell middleware. Cilium and SDK are future slots. eBPF is not a mediation adapter. The NOA
 MCP ingress guard uses it for packet isolation; external tracing signals remain a future integration. New documentation should name a concrete adapter and its evidence
 rather than infer capabilities from the flavor count.
 
@@ -171,7 +174,12 @@ compromise of the trusted receiver and unrelated egress remain outside this boun
 
 ### 1. AgentBridge — SLIM *(the default flavor)*
 
-The default flavor now uses trusted sender hosts with upstream SHADi `AgentVerifier`,
+**December delivery ([ADR 0045](decisions/0045-december-releases-sidecar-and-openshell-shadi-follows.md)):** AgentBridge agents run in OpenShell sandboxes, and the
+OpenShell middleware adapter ([§3](#3-container-runtime--openshell-supervisor-middleware-non-kubernetes))
+authorizes their A2A and MCP calls over HTTP/1.x. SLIM transport enforcement is not in the December
+release. The SHADi implementation below remains on main and is postponed to a later release.
+
+The SHADi implementation uses trusted sender hosts with upstream SHADi `AgentVerifier`,
 pinned to unmodified commit `9d7d3b166d5c88f033951ba0dca913c49422b75f`. Before invoking
 A2A transport, the host submits references to the Go authorization endpoint over mTLS.
 The shared core calls CF; only explicit allow permits sending. Hosts communicate
@@ -244,16 +252,22 @@ The [explicit Helm package](../deployments/helm/ioc-enforcement-proxy/README.md)
 Go/Wasm init containers, optional same-pod application composition, mediation-core mTLS journal and
 PostgreSQL. Its [optional operator component](../deployments/helm/ioc-enforcement-proxy/operator.md) adds scoped CASA workload adoption and Istio filter composition when `operator.enabled=true`. `runtime.enabled=false` selects operator-only packaging. The [NOA Kubernetes demo](../demos/mini-kube/noa/README.md) aligns with Compose: Envoy combines operator-managed A2A with an mTLS MCP/LLM gateway, while SHADi uses the same sender hosts and Python runtime. See its validation guide for measured qualification; production qualification remains pending. The retired Financial Assistant is not a runtime input. Opaque application TLS is outside the current visibility boundary.
 
-### 3. Container Runtime + Supervisor adapter (non-Kubernetes)
+### 3. Container Runtime — OpenShell supervisor middleware (non-Kubernetes)
 
-A Go PID-1 supervisor with transparent network-namespace redirect is accepted design (ADR 0017),
-but deferred without a date under ADR 0035. Re-entry requires a named adopter and validated
-implementation with an explicit capacity/scope decision.
-A refused listener is not an explicit application-level denial. The transport-native block form
-remains unspecified (`-x8v`), and no runtime implementation is established here. Owning PID 1
-alone proves neither complete traffic interception nor resistance to a privileged child. A threat
-model must cover child capabilities, alternate paths/protocols and encrypted traffic before any
-non-bypassability rating. Hosts that refuse required capabilities cannot use this flavor.
+A proxy-owned Go PID-1 supervisor (ADR 0017) will not be built. [ADR 0045](decisions/0045-december-releases-sidecar-and-openshell-shadi-follows.md) realizes
+this flavor through NVIDIA OpenShell: its supervisor owns the sandbox network namespace and routes
+egress through its proxy, and RFC 0009 supervisor egress middleware calls a registered gRPC service
+(`openshell.middleware.v1`) before forwarding each admitted HTTP/1.x request. The planned Go
+middleware service reuses the shared CF client, mediation core and journal, returns only allow or
+deny, and relies on `on_error: fail_closed`. Block is OpenShell's platform-owned denial of the
+request. **No adapter is implemented on main.**
+
+The v1 hook does not see HTTP/2 or HTTP/3 (and therefore gRPC and SLIM), post-upgrade WebSocket
+frames, `tls: skip` endpoints or opaque TCP/TLS, and it buffers bodies up to 4 MiB. The middleware
+contract is a research preview whose plaintext transport exception is removed in its phase 2.
+Identity binding from sandbox context, activity references for the reference-only submit, timeout
+fit with the CF deadline and real CF qualification remain gates. OpenShell placing the hook is not
+a non-bypassability rating; coverage claims need enumerated items and independent upstream counts.
 
 ### 4. Kubernetes + Cilium
 
@@ -269,8 +283,8 @@ Unscheduled cooperative target. It is not a current quickstart and supplies no b
 | Position | Main implementation | Current claim | Remaining proof |
 |---|---|---|---|
 | Envoy | Yes | Configured visible HTTP; allow/block, journal and scoped Minikube adoption | Production CF/CE and Kubernetes qualification |
-| AgentBridge | SHADi sender hosts; experimental native MCP sender | Sender-only A2A authorization and tools-only MCP authorization with linked replies; real CF/OXP demo evidence | Production identity/security review; no external receiver gate, universal isolation or LLM coverage |
-| Supervisor | No | Accepted design | Redirect, block form, privilege/threat model |
+| AgentBridge (SHADi) | SHADi sender hosts; experimental native MCP sender | Sender-only A2A authorization and tools-only MCP authorization with linked replies; real CF/OXP demo evidence. Postponed from December | Supported upstream MCP revision (in progress with the maintainers), production identity/security review; no external receiver gate, universal isolation or LLM coverage |
+| OpenShell, incl. AgentBridge on OpenShell | No | December target: A2A/MCP over HTTP/1.x, allow/deny | Adapter, pinned OpenShell revision, identity binding, real CF qualification |
 | Cilium / SDK | No | Deferred targets | Design and implementation |
 | eBPF | Scoped NOA MCP ingress guard; no mediation adapter | Packet isolation with bounded kernel/demo evidence | Deployment-specific qualification; no content decisions or tracing subsystem |
 
@@ -360,7 +374,7 @@ separates failed attempts, historical queue-loss tests and current combined
 proof. It does not establish production PKI/CF/CE acceptance, universal bypass
 resistance, crash durability or CFN audit delivery.
 
-ADR 0035 runtime qualification remains
+December release qualification (ADR 0035 as amended by ADR 0045) remains
 open until a clean installation against real CF and a production CE profile records allow, block,
 controlled CF failure, independent upstream counts and expected audit evidence. A CF contract
 fixture does not satisfy that qualification.
@@ -385,10 +399,12 @@ ADR 0039 accepted the historical relay MLS termination boundary on the owner's r
 without independent review. ADR 0041 replaces that relay topology; production MLS,
 credential custody and bypass guarantees still require deployment evidence.
 
-**Accepted scope amendment (ADR 0041):** AgentBridge point-to-point A2A sender authorization,
-plus Envoy/Kubernetes through explicit manifests; allow/block and audit evidence. Native MCP
-relay enforcement is no longer part of the replacement. No full trace export is added.
-ADR 0030 also requires Envoy traceparent composition. Supervisor remains deferred without a date. Scoped automated injection is implemented on main after PR #347 merged on 2026-10-28, with bounded [NOA Minikube evidence](../demos/mini-kube/noa/docs/validation.md);
+**Accepted scope (ADR 0045):** Sidecar (Envoy/Kubernetes through explicit manifests), the OpenShell
+middleware adapter and AgentBridge A2A/MCP over HTTP/1.x on OpenShell; allow/block and audit evidence.
+SHADi sender authorization (ADR 0041) is postponed to a later release. No full trace export is added.
+ADR 0030 also requires Envoy traceparent composition. The proxy-owned supervisor is replaced by OpenShell.
+OpenShell middleware is a research-preview, HTTP/1.x-only contract: an upstream breaking change or
+missing identity/activity context in middleware requests can block the December adapter. Scoped automated injection is implemented on main after PR #347 merged on 2026-10-28, with bounded [NOA Minikube evidence](../demos/mini-kube/noa/docs/validation.md);
 production qualification remains pending. October's integration demo remains a distinct milestone.
 
 ## Repository map
