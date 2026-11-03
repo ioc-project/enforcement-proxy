@@ -114,6 +114,16 @@ export interface V1AuditRecord {
    * A transport reply does not attest successful remote business execution.
    */
   responseObservation?: V1ResponseObservation;
+  /**
+   * Request authorization only. The top-level submitted_form may retain bounded,
+   * redacted observed request content; applied/upstream states stay unspecified.
+   */
+  middlewareAuthorization?: V1MiddlewareAuthorization;
+  /**
+   * Supervisor response evidence, not a second CF decision or receiver claim.
+   * Captures belong only here; top-level disposition/applied/upstream stay unspecified.
+   */
+  middlewareResponseObservation?: V1MiddlewareResponseObservation;
   /** Publication evidence is proxy-local, never CF enforcement metadata. */
   boundaryEvidence?: Record<string, string>;
 }
@@ -153,6 +163,62 @@ export interface V1CapturedForm {
 
 export interface V1GetDispositionResponse {
   decision?: V1EnforcementDecision;
+}
+
+/**
+ * Request authorization only. The top-level submitted_form may retain bounded,
+ * redacted observed request content; applied/upstream states stay unspecified.
+ */
+export interface V1MiddlewareAuthorization {
+  /**
+   * OpenShell supervisor request identity and observed HTTP target. These are
+   * correlation fields, not proof of forwarding or receiver execution.
+   */
+  context?: V1MiddlewareContext;
+  /** @format int64 */
+  latencyMs?: string;
+}
+
+/**
+ * OpenShell supervisor request identity and observed HTTP target. These are
+ * correlation fields, not proof of forwarding or receiver execution.
+ */
+export interface V1MiddlewareContext {
+  evaluationId?: string;
+  requestId?: string;
+  gatewayId?: string;
+  sandboxId?: string;
+  method?: string;
+  scheme?: string;
+  host?: string;
+  path?: string;
+  /** @format int64 */
+  port?: number;
+}
+
+/**
+ * Supervisor response evidence, not a second CF decision or receiver claim.
+ * Captures belong only here; top-level disposition/applied/upstream stay unspecified.
+ */
+export interface V1MiddlewareResponseObservation {
+  /**
+   * OpenShell supervisor request identity and observed HTTP target. These are
+   * correlation fields, not proof of forwarding or receiver execution.
+   */
+  context?: V1MiddlewareContext;
+  authorizationRecordId?: string;
+  /** @format date-time */
+  startedAt?: string;
+  /** @format date-time */
+  completedAt?: string;
+  /** @format int64 */
+  latencyMs?: string;
+  /** @format int64 */
+  statusCode?: number;
+  terminal?: string;
+  bodyObserved?: boolean;
+  streamComplete?: boolean;
+  responseForm?: V1CapturedForm;
 }
 
 /**
@@ -404,7 +470,7 @@ export class Api<
         search?: string;
         /** Exact activity span filter; combine with trace_id to identify an activity. */
         spanId?: string;
-        /** Exact link to an authorization record; selects its sender reply/error records. */
+        /** Exact, context-correlated link to a sender or middleware authorization record. */
         authorizationRecordId?: string;
       },
       params: RequestParams = {},

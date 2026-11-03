@@ -82,14 +82,15 @@ func metricCounts(db *gorm.DB, column string) ([]req.MetricCount, error) {
 // Authorization is immutable. Count it once, using a fully correlated host
 // confirmation when available (even if that confirmation arrived after the window).
 // Older reply-only hosts and lost confirmations retain an unspecified outcome.
-const applicationMetricsSQL = `SELECT * FROM (` + applicationRecordsSQL + `) decisions WHERE response_observation IS NULL`
+const applicationMetricsSQL = `SELECT * FROM (` + applicationRecordsSQL + `) decisions WHERE response_observation IS NULL AND middleware_response_observation IS NULL`
 
 // Shared by metrics and flows; raw evidence remains separately readable.
 const applicationRecordsSQL = `
 SELECT a.id, a.recorded_at, a.trace_id, a.span_id, a.mediation_item_id,
        a.episode_urn, a.mas_id, a.source_agent_id, a.destination_agent_id,
        a.protocol, a.route, a.item_kind, a.operating_model,
-       a.authorization, a.response_observation, a.returned_disposition,
+       a.authorization, a.response_observation, a.middleware_authorization,
+       a.middleware_response_observation, a.returned_disposition,
        COALESCE(c.applied_outcome, a.applied_outcome) AS applied_outcome,
        COALESCE(c.upstream_invocation, a.upstream_invocation) AS upstream_invocation
 FROM audit_records a

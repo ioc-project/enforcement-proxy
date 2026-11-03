@@ -54,6 +54,38 @@ type ResponseObservation struct {
 	LatencyMs             int64                `json:"latency_ms"`
 }
 
+// MiddlewareContext identifies the OpenShell request observed by the supervisor.
+// It is not an assertion of receiver execution or a substitute for OTel context.
+type MiddlewareContext struct {
+	EvaluationID string `json:"evaluation_id"`
+	RequestID    string `json:"request_id"`
+	GatewayID    string `json:"gateway_id"`
+	SandboxID    string `json:"sandbox_id"`
+	Method       string `json:"method"`
+	Scheme       string `json:"scheme"`
+	Host         string `json:"host"`
+	Path         string `json:"path"`
+	Port         uint32 `json:"port"`
+}
+
+type MiddlewareAuthorization struct {
+	Context   MiddlewareContext `json:"context"`
+	LatencyMs int64             `json:"latency_ms"`
+}
+
+type MiddlewareResponseObservation struct {
+	Context               MiddlewareContext `json:"context"`
+	AuthorizationRecordID string            `json:"authorization_record_id"`
+	StartedAt             time.Time         `json:"started_at"`
+	CompletedAt           time.Time         `json:"completed_at"`
+	LatencyMs             int64             `json:"latency_ms"`
+	StatusCode            uint32            `json:"status_code"`
+	Terminal              string            `json:"terminal"`
+	BodyObserved          bool              `json:"body_observed"`
+	StreamComplete        bool              `json:"stream_complete"`
+	ResponseForm          *CapturedForm     `json:"response_form,omitempty"`
+}
+
 type CapturedForm struct {
 	ContentType             string
 	Body                    []byte
@@ -81,18 +113,20 @@ type Record struct {
 	// retained as proxy-local evidence even when local validation rejects it.
 	Extra map[string]string
 	// BoundaryEvidence is proxy-local publication evidence, never sent in CF extra.
-	BoundaryEvidence    map[string]string
-	SubmittedForm       CapturedForm
-	ModifiedForm        *CapturedForm
-	InjectedForms       []CapturedForm
-	ReturnedDisposition Action
-	AppliedOutcome      Outcome
-	DispositionReason   string
-	DecidingCFIdentity  string
-	DegradationReason   string
-	UpstreamInvocation  UpstreamState
-	Authorization       *AuthorizationContext
-	ResponseObservation *ResponseObservation
+	BoundaryEvidence              map[string]string
+	SubmittedForm                 CapturedForm
+	ModifiedForm                  *CapturedForm
+	InjectedForms                 []CapturedForm
+	ReturnedDisposition           Action
+	AppliedOutcome                Outcome
+	DispositionReason             string
+	DecidingCFIdentity            string
+	DegradationReason             string
+	UpstreamInvocation            UpstreamState
+	Authorization                 *AuthorizationContext
+	ResponseObservation           *ResponseObservation
+	MiddlewareAuthorization       *MiddlewareAuthorization
+	MiddlewareResponseObservation *MiddlewareResponseObservation
 }
 type Query struct {
 	AuthorizationRecordID                              string

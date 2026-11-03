@@ -24,6 +24,12 @@ func FromProto(r *api.AuditRecord) (req.Record, error) {
 	if r.GetRecordedAt() == nil || r.GetRecordedAt().CheckValid() != nil {
 		return req.Record{}, errors.New("recorded_at must be a valid timestamp")
 	}
+	if r.GetMiddlewareAuthorization() != nil || r.GetMiddlewareResponseObservation() != nil {
+		if !knownAction(r.GetReturnedDisposition()) || !knownOutcome(r.GetAppliedOutcome()) || !knownUpstreamState(r.GetUpstreamInvocation()) {
+			return req.Record{}, errors.New("record contains an unknown enum value")
+		}
+		return fromMiddlewareObservation(r)
+	}
 	if strings.TrimSpace(r.GetTraceId()) == "" {
 		// A request rejected before CF can lack any native context. Keep its
 		// audit UUID without manufacturing a trace that has no OTel span.
@@ -209,6 +215,17 @@ func ToProto(r req.Record) *api.AuditRecord {
 			response.ResponseForm = toProtoForm(*observation.ResponseForm)
 		}
 		out.Observation = &api.AuditRecord_ResponseObservation{ResponseObservation: response}
+	}
+	if r.MiddlewareAuthorization != nil {
+		out.Observation = &api.AuditRecord_MiddlewareAuthorization{MiddlewareAuthorization: &api.MiddlewareAuthorization{Context: middlewareContextToProto(r.MiddlewareAuthorization.Context), LatencyMs: r.MiddlewareAuthorization.LatencyMs}}
+	}
+	if r.MiddlewareResponseObservation != nil {
+		o := r.MiddlewareResponseObservation
+		response := &api.MiddlewareResponseObservation{Context: middlewareContextToProto(o.Context), AuthorizationRecordId: o.AuthorizationRecordID, StartedAt: timestamppb.New(o.StartedAt), CompletedAt: timestamppb.New(o.CompletedAt), LatencyMs: o.LatencyMs, StatusCode: o.StatusCode, Terminal: o.Terminal, BodyObserved: o.BodyObserved, StreamComplete: o.StreamComplete}
+		if o.ResponseForm != nil {
+			response.ResponseForm = toProtoForm(*o.ResponseForm)
+		}
+		out.Observation = &api.AuditRecord_MiddlewareResponseObservation{MiddlewareResponseObservation: response}
 	}
 	if r.ModifiedForm != nil {
 		out.ModifiedForm = toProtoForm(*r.ModifiedForm)
