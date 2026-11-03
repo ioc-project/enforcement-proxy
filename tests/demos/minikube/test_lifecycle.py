@@ -9,9 +9,6 @@ from unittest.mock import Mock, patch
 
 
 ROOT = Path(__file__).resolve().parents[3]
-spec = importlib.util.spec_from_file_location('noa_adoption', ROOT / 'demos/mini-kube/noa/runtime/adoption.py')
-adoption = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(adoption)
 spec = importlib.util.spec_from_file_location('noa_helm_ownership', ROOT / 'demos/mini-kube/noa/runtime/helm_deploy.py')
 helm = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(helm)
@@ -24,32 +21,6 @@ SPEC.loader.exec_module(driver)
 
 
 class AdoptionTest(unittest.TestCase):
-    def test_secure_activation_passes_each_writer_secret_by_reference_to_operator(self):
-        import envoy
-        captured = {}
-        def command(*args, **kwargs):
-            if args[:2] == ('helm', 'version'):
-                return 'v4.0.0'
-            if args[:3] == ('helm', 'upgrade', '--install'):
-                captured.update(json.loads(Path(args[args.index('-f') + 1]).read_text()))
-            return ''
-        cluster = Mock(context='ioc-noa-test')
-        cluster.kubectl.return_value = '{"items": []}'
-        with patch.dict(driver.ENV, {'NOA_K8S_JOURNAL_TLS': 'true', 'AI_GATEWAY_BASE_URL': 'https://example.test'}), \
-             patch.object(driver, 'ADAPTER', 'envoy'), patch.object(driver, 'command', side_effect=command), \
-             patch.object(envoy, 'credentials_secret', return_value={}), \
-             patch.object(driver.helm_deploy, 'operator_crd_create', return_value=True), \
-             patch.object(driver.helm_deploy, 'install'), patch.object(driver, 'wait_proxies'):
-            driver.activate(cluster, {'operator': 'localhost:5000/operator@sha256:' + 'a'*64}, 'real-mas')
-        operator = captured['operator']
-        runtime = operator['runtime']
-        self.assertEqual(runtime['AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL'], 'false')
-        self.assertEqual(runtime['AUDIT_JOURNAL_TLS_KEY_FILE'], '/etc/sidecar/journal/tls.key')
-        profile = operator['profiles']['noa-profile']
-        for name in driver.WORKLOADS:
-            self.assertEqual(profile[name + '.journal-secret'], 'noa-journal-' + name)
-            self.assertEqual(profile[name + '.journal-writer-uri-san'], 'spiffe://noa.local/journal/' + name)
-        self.assertNotIn('PRIVATE KEY', json.dumps(captured))
 
     def test_cluster_accepts_only_the_explicit_demo_profile(self):
         with patch.dict(driver.ENV, {'NOA_K8S_PROFILE': 'ioc-noa-01a1872c'}):
@@ -61,26 +32,7 @@ class AdoptionTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 driver.Cluster('production')
 
-    def test_cleanup_uses_observed_hash_and_removes_mas_before_binding(self):
-        b = {'metadata': {'name': 'binding'}, 'spec': {'profileName': 'noa-profile', 'workloadName': 'noa-schedule-agent',
-             'configurationHash': 'observed-hash', 'masName': 'mas', 'masUID': 'uid'},
-             'status': {'conditions': [{'type': 'DeAdopted', 'status': 'True'}]}}
-        c = Mock()
-        c.kubectl.side_effect = lambda *args: json.dumps({'items': [b]}) if 'mediationbindings' in args else 'exists'
-        adoption.deactivate(c)
-        calls = [call.args for call in c.kubectl.call_args_list]
-        self.assertTrue(any('ioc.cisco.com/de-adopt=observed-hash' in args for args in calls))
-        deletes = [args for args in calls if 'delete' in args]
-        self.assertIn('multiagentsystem', deletes[0])
-        self.assertIn('mediationbinding', deletes[1])
-        self.assertFalse(any('finalizers' in str(args) or '--force' in args for args in calls))
 
-    def test_retained_cr_uid_does_not_need_rebinding(self):
-        b = {'metadata': {'name': 'binding'}, 'spec': {'profileName': 'noa-profile', 'workloadName': 'noa-schedule-agent', 'masName': 'mas', 'masUID': 'uid'}}
-        c = Mock()
-        c.kubectl.side_effect = lambda *args: json.dumps({'items': [b]}) if 'mediationbindings' in args else json.dumps({'metadata': {'uid': 'uid'}})
-        self.assertFalse(adoption.needs_rebind(c, 'mas'))
-        self.assertTrue(adoption.needs_rebind(c, 'other-mas'))
 
 
 class HelmPreflightTest(unittest.TestCase):
@@ -123,7 +75,8 @@ class HelmPreflightTest(unittest.TestCase):
         cluster = Mock(context='ioc-istio-qualification', kubectl=Mock(side_effect=kubectl))
         command = Mock(return_value='v4.0.0')
         with patch.object(helm, 'render', return_value=('rendered', [deployment])), \
-             patch.object(chart_values, 'values', return_value=desired):
+             patch.object(chart_values, 'values', return_value=desired), \
+             patch.object(helm, 'discover_api_server_egress', return_value=[{'cidr': '172.17.0.2/32', 'port': 8443}]):
             helm.install(cluster, command)
         self.assertTrue(any(call.args[:3] == ('helm', 'upgrade', '--install') for call in command.call_args_list))
 
@@ -144,7 +97,7 @@ class HelmPreflightTest(unittest.TestCase):
             helm.install(cluster, command)
         values.assert_called_once()
         self.assertEqual(observed['rendered'], observed['installed'])
-        self.assertIsNone(observed['installed']['workloads']['noa-mcp'])
+        self.assertEqual(observed['installed']['workloads'], {})
         cluster.kubectl.assert_not_called()
 
     def test_template_failure_precedes_any_resource_mutation(self):
@@ -255,7 +208,8 @@ class InitializationRetryTest(unittest.TestCase):
             return json.dumps(desired)
         cluster = Mock(kubectl=Mock(side_effect=kubectl))
         command = Mock()
-        with patch.object(helm, 'render', return_value=('rendered', [desired])):
+        with patch.object(helm, 'render', return_value=('rendered', [desired])), \
+             patch.object(helm, 'discover_api_server_egress', return_value=[{'cidr': '172.17.0.2/32', 'port': 8443}]):
             with self.assertRaisesRegex(RuntimeError, 'precondition conflict'):
                 helm.install(cluster, command)
         command.assert_not_called()
@@ -273,40 +227,31 @@ class DemoResourceOwnershipTest(unittest.TestCase):
         cluster = Mock(kubectl=Mock(return_value=json.dumps({'metadata': {
             'name': 'demo-state', 'namespace': helm.NAMESPACE, 'uid': 'manual', 'resourceVersion': '1'}})))
         with self.assertRaisesRegex(ValueError, 'ownership|unmarked|unrelated'):
-            helm.legacy_adoptions(cluster, [desired])
+            helm.check_ownership(cluster, [desired])
         self.assertFalse(any('patch' in call.args for call in cluster.kubectl.call_args_list))
 
-    def test_only_positive_release_ownership_or_labeled_legacy_resources_are_accepted(self):
+    def test_only_exact_release_ownership_is_accepted(self):
         own = {'meta.helm.sh/release-name': helm.RELEASE, 'meta.helm.sh/release-namespace': helm.NAMESPACE}
-        for metadata, expected in (
-            ({'annotations': own, 'labels': {'app.kubernetes.io/managed-by': 'Helm'}}, 0),
-            ({'labels': {'ioc.cisco.com/demo': 'noa-minikube'}}, 1),
-            ({'annotations': own}, None),
-            ({'labels': {'app.kubernetes.io/managed-by': 'Helm'}}, None),
-            ({'labels': {'ioc.cisco.com/demo': 'other'}}, None),
-            ({'labels': {'ioc.cisco.com/demo': 'noa-minikube', 'app.kubernetes.io/managed-by': 'other'}}, None),
-            ({'annotations': {**own, 'meta.helm.sh/release-name': 'other'}, 'labels': {'ioc.cisco.com/demo': 'noa-minikube'}}, None),
-            ({'annotations': {**own, 'meta.helm.sh/release-namespace': 'other'}, 'labels': {'ioc.cisco.com/demo': 'noa-minikube'}}, None),
+        for metadata, accepted in (
+            ({'annotations': own, 'labels': {'app.kubernetes.io/managed-by': 'Helm'}}, True),
+            ({'labels': {'ioc.cisco.com/demo': 'noa-minikube'}}, False),
+            ({'annotations': own}, False),
+            ({'labels': {'app.kubernetes.io/managed-by': 'Helm'}}, False),
+            ({'annotations': {**own,'meta.helm.sh/release-name':'other'},'labels':{'app.kubernetes.io/managed-by':'Helm'}},False),
+            ({'annotations': {**own,'meta.helm.sh/release-namespace':'other'},'labels':{'app.kubernetes.io/managed-by':'Helm'}},False),
         ):
             with self.subTest(metadata=metadata):
                 cluster = Mock(kubectl=Mock(return_value=json.dumps(self.resource(**metadata))))
-                if expected is None:
-                    with self.assertRaises(ValueError):
-                        helm.legacy_adoptions(cluster, [self.resource()])
+                if accepted:
+                    helm.check_ownership(cluster, [self.resource()])
                 else:
-                    plan = helm.legacy_adoptions(cluster, [self.resource()])
-                    self.assertEqual(len(plan), expected)
-                    cluster.kubectl.assert_called_once()
-                    helm.adopt_legacy_resources(cluster, plan)
-                    if expected:
-                        patch_data = json.loads(cluster.kubectl.call_args.args[-1])
-                        self.assertEqual(patch_data['metadata']['uid'], 'observed')
-                        self.assertEqual(patch_data['metadata']['resourceVersion'], '7')
-                    else:
-                        cluster.kubectl.assert_called_once()
+                    with self.assertRaises(ValueError):
+                        helm.check_ownership(cluster, [self.resource()])
+                cluster.kubectl.assert_called_once()
+                self.assertFalse(any('patch' in call.args for call in cluster.kubectl.call_args_list))
 
     def test_collision_late_in_release_stops_before_adoption_or_failed_job_retry(self):
-        first = self.resource(labels={'ioc.cisco.com/demo': 'noa-minikube'})
+        first = self.resource(labels={'ioc.cisco.com/demo': 'noa-minikube', 'app.kubernetes.io/managed-by': 'Helm'}, annotations={'meta.helm.sh/release-name':helm.RELEASE,'meta.helm.sh/release-namespace':helm.NAMESPACE})
         collision = self.resource(name='unmarked')
         cluster = Mock(context='ioc-istio-qualification')
         cluster.kubectl.side_effect = [json.dumps(first), json.dumps(collision)]
@@ -373,31 +318,23 @@ class OnboardingTest(unittest.TestCase):
             values = chart_values.values(env={'DEMO_ADAPTER': adapter, 'DEMO_BOOTSTRAP': 'no'})
             self.assertEqual(values['mas']['id'], '')
             for name, workload in values['workloads'].items():
-                if name.startswith('noa') or name in ('envoy', 'enforcement-shadi-verifier', 'ioc-scale-cf-demo-ce'):
+                if name.startswith('noa') or name == 'ioc-scale-cf-demo-ce':
                     self.assertEqual(workload['replicas'], 0, name)
             self.assertNotIn('ioc-scale-cfn-svc', values['workloads'])
 
-    def test_manual_attach_activates_apps_and_matches_timeout(self):
-        values = chart_values.values(mas_id='d46ca93a-7f46-4264-92bb-f97eb3c22e8f', env={'DEMO_ADAPTER': 'shadi', 'DEMO_BOOTSTRAP': 'no', 'CF_ENFORCEMENT_TIMEOUT': '3s'})
-        self.assertNotEqual(values['workloads']['ioc-scale-cf-demo-ce'].get('replicas'), 0)
-        env = {e['name']: e for e in values['workloads']['noa-moderator']['podSpec']['containers'][0]['env']}
-        self.assertEqual(env['NOA_DECISION_TIMEOUT']['value'], '3s')
 
-    def test_resolve_requires_explicit_selection_and_known_uuid(self):
-        one = {'id': 'd46ca93a-7f46-4264-92bb-f97eb3c22e8f', 'cognition_engines': ['ce']}
-        two = {'id': 'e46ca93a-7f46-4264-92bb-f97eb3c22e8f'}
-        api = Mock()
-        api.call.side_effect = lambda path: {'workspaces': [{'id': 'w'}]} if path == '/api/workspaces' else {'systems': [one, two]}
-        with self.assertRaisesRegex(ValueError, 'lists 2 MAS'):
-            onboarding.resolve(api)
-        with self.assertRaisesRegex(ValueError, 'not in the management'):
-            onboarding.resolve(api, 'f46ca93a-7f46-4264-92bb-f97eb3c22e8f')
-        self.assertEqual(onboarding.resolve(api, one['id']), one['id'])
+    def test_attach_requires_complete_identity_artifact_before_any_registry_read(self):
+        cluster = Mock()
+        with patch.object(driver, 'ENV', {}):
+            with self.assertRaisesRegex(ValueError, 'ADAPTER_IDENTITY_CONFIG'):
+                driver.lifecycle(cluster, 'attach')
+        cluster.forward.assert_not_called()
+        cluster.kubectl.assert_not_called()
 
-    def test_changed_mas_restarts_gateway_subpath_configuration(self):
+    def test_changed_mas_rolls_declared_application_configuration(self):
         first = chart_values.values(mas_id='first', env={'DEMO_ADAPTER': 'envoy'})
         second = chart_values.values(mas_id='second', env={'DEMO_ADAPTER': 'envoy'})
-        for name in ('envoy',):
+        for name in ('noa', 'noa-schedule-agent', 'noa-mcp'):
             self.assertNotEqual(first['workloads'][name]['podAnnotations'], second['workloads'][name]['podAnnotations'])
 
     def test_configure_waits_owned_jobs_without_exec_schema_repairs_or_blanket_restarts(self):
@@ -426,25 +363,7 @@ class OnboardingTest(unittest.TestCase):
         self.assertFalse(any('service/noa-ui' in command for command in services))
         self.assertTrue(any('service/ioc-scale-cf-mgmt-plane-ui' in command for command in services))
 
-    def test_legacy_demo_name_migration_preserves_uuid_and_agent_ownership(self):
-        api = Mock()
-        wanted = onboarding.config()
-        legacy = {'id': 'retained-id', 'name': 'ioc-noa-kubernetes-demo', 'agents': wanted['agents']}
-        api.call.return_value = {'systems': [legacy]}
-        onboarding.migrate_legacy_mas(api, 'workspace', wanted)
-        api.call.assert_called_with('/api/workspaces/workspace/multi-agentic-systems/retained-id', 'PUT', {'name': wanted['mas_name'], 'description': wanted['mas_description']})
 
-    def test_ce_association_uses_workspace_cfn_after_node_name_migration(self):
-        api = Mock()
-        wanted = onboarding.config()
-        engines = [{'id': 'old', 'ce_type': wanted['ce_type'], 'enforcing_url': wanted['ce_address'], 'cfn_id': 'old-node', 'status': 'online'},
-                   {'id': 'current', 'ce_type': wanted['ce_type'], 'enforcing_url': wanted['ce_address'], 'cfn_id': 'new-node', 'status': 'online'}]
-        def call(path, *args, **kwargs):
-            if path == '/api/workspaces': return {'workspaces': [{'id': 'w', 'cfn_id': 'new-node'}]}
-            if path == '/api/cognition-engines': return {'cognition_engines': engines}
-        api.call.side_effect = call
-        onboarding.bootstrap.associate_ce(api, 'w', 'mas', wanted)
-        api.call.assert_called_with('/api/workspaces/w/multi-agentic-systems/mas/cognition-engines', 'POST', {'ce_id': 'current'}, accept=(409,))
 
     def test_platform_restart_retains_mas_uid_input_but_stops_ce_for_manual_mode(self):
         values = chart_values.values(mas_id='retained', activate=False, env={'DEMO_ADAPTER': 'envoy', 'DEMO_BOOTSTRAP': 'no'})
@@ -458,13 +377,13 @@ class MinikubeImagePreparationTest(unittest.TestCase):
         saved = dict(driver.IMAGE_SOURCES)
         for key in driver.LOCAL_IMAGES:
             saved[key] = 'localhost:5000/' + key + '@sha256:' + 'a'*64
-        live = [{'kind': 'Deployment', 'metadata': {'name': 'envoy'},
-                 'spec': {'template': {'spec': {'containers': [{'image': saved['envoy']}]}}}}]
+        live = [{'kind': 'Deployment', 'metadata': {'name': 'noa-mcp'},
+                 'spec': {'template': {'spec': {'containers': [{'image': saved['noa']}]}}}}]
         for name in ('noa', 'noa-schedule-agent', 'noa-itinerary-agent'):
             live.append({'kind': 'Deployment', 'metadata': {'name': name},
                          'spec': {'template': {'spec': {'containers': [{'image': saved['noa']}]}}}})
         desired = deepcopy(live)
-        for workload in live[1:]:
+        for workload in live:
             workload['spec']['template']['spec']['containers'][0]['image'] = 'example/noa@sha256:' + 'b'*64
         cluster = Mock()
         def kubectl(*args):
@@ -475,53 +394,111 @@ class MinikubeImagePreparationTest(unittest.TestCase):
             return json.dumps({'data': {'mas-id': 'retained-mas'}})
         cluster.kubectl.side_effect = kubectl
         with patch.object(driver, 'infrastructure', return_value=desired), \
-             patch.object(driver.helm_deploy, 'install') as install:
+             patch.object(__import__('identity'),'config',return_value={'mas_id':'retained-mas','workloads':[]}), \
+             patch.object(driver, 'activate') as install:
             driver.refresh(cluster)
-        images = install.call_args.args[2]
+        images = install.call_args.args[1]
         for key in driver.LOCAL_IMAGES:
             self.assertEqual(images[key], saved[key], key)
         self.assertEqual(images['noa'], 'example/noa@sha256:' + 'b'*64)
 
-    def test_shadi_migration_pulls_selected_operator(self):
-        with patch.object(driver, 'ADAPTER', 'shadi'), patch.object(driver, 'IMAGE_MODE', 'pull'), \
-             patch.object(driver, 'command', return_value='') as command:
-            driver.prepare_migration_operator(Path('/tmp/unused'))
-        command.assert_called_once_with('docker', 'pull', driver.IMAGE_SOURCES['operator'])
 
-    def test_up_prepares_migration_operator_only_for_existing_envoy_installation(self):
-        for existing in ('', '{"spec":{"template":{"spec":{"containers":[{"name":"operator"}]}}}}'):
-            cluster = Mock(context='ioc-istio-qualification')
-            cluster.kubectl.return_value = existing
-            with self.subTest(existing=bool(existing)), patch.object(driver, 'ADAPTER', 'shadi'), \
-                 patch.object(driver, 'prepare_migration_operator') as prepare, \
-                 patch.object(driver, 'command', return_value=''), \
-                 patch.object(driver, 'registry', side_effect=RuntimeError('stop before deployment')):
-                with self.assertRaisesRegex(RuntimeError, 'stop before deployment'):
-                    driver.up(cluster, Path('/tmp/unused'))
-                self.assertEqual(prepare.call_count, bool(existing))
+
+    def test_image_enumeration_excludes_only_disabled_analysis_workers(self):
+        workers = {'oxp-' + name for name in driver.cf_platform.WORKERS}
+        required = {'cfn', 'oxp', 'collector', 'demo-ce', 'mediation-core', 'operator'}
+        sources = {key: key + ':qualified' for key in
+                   workers | required | set(driver.settings.ENFORCEMENT_IMAGES)}
+        for adapter in ('envoy', 'shadi'):
+            for enabled in ('false', 'true'):
+                with self.subTest(adapter=adapter, analysis=enabled), \
+                     patch.object(driver, 'IMAGE_SOURCES', sources), \
+                     patch.object(driver, 'ADAPTER', adapter), \
+                     patch.dict(driver.ENV, {'NOA_K8S_ANALYSIS_WORKERS': enabled}):
+                    keys = driver.deployment_image_keys()
+                    self.assertTrue(required <= keys)
+                    self.assertEqual(keys & workers, workers if enabled == 'true' else set())
+                    inactive = set(driver.settings.ENFORCEMENT_IMAGES) - set(driver.enforcement_keys())
+                    self.assertFalse(keys & inactive)
+
+    def test_identity_helper_is_extracted_from_current_public_build_by_immutable_image(self):
+        calls = []
+        image = 'sha256:' + 'a' * 64
+        container = 'b' * 64
+        def command(*args, **kwargs):
+            calls.append(args)
+            if args[:2] == ('docker', 'build'):
+                return image + '\n'
+            if args[:2] == ('docker', 'create'):
+                return container + '\n'
+            return ''
+        with patch.object(driver, 'command', command):
+            driver.build_identity_binary(Path('/tmp/current-binaries'))
+        build = next(call for call in calls if call[:2] == ('docker', 'build'))
+        self.assertEqual(build[build.index('--target') + 1], 'identity-build')
+        self.assertIn(ROOT / 'deployments/docker/Dockerfile.ioc-operator', build)
+        create = next(call for call in calls if call[:2] == ('docker', 'create'))
+        self.assertEqual(create[-1], image)
+        self.assertIn(('docker', 'cp', container + ':/out/ioc-shadi-identity',
+                       Path('/tmp/current-binaries/ioc-shadi-identity')), calls)
+        self.assertEqual(calls[-1], ('docker', 'rm', '--force', container))
+        self.assertFalse(any(call[:2] in (('docker', 'run'), ('docker', 'start')) for call in calls))
+
+    def test_identity_build_rejects_mutable_or_missing_image_results_before_container_creation(self):
+        for result in ('registry.example/helper:latest', '', 'sha256:not-a-digest'):
+            with self.subTest(result=result), patch.object(driver, 'command', return_value=result) as command, \
+                 self.assertRaisesRegex(ValueError, 'immutable image ID'):
+                driver.build_identity_binary(Path('/tmp/current-binaries'))
+            self.assertEqual(command.call_count, 1)
+
+    def test_identity_extraction_failure_removes_unstarted_build_container(self):
+        calls = []
+        def command(*args, **kwargs):
+            calls.append(args)
+            if args[:2] == ('docker', 'build'):
+                return 'sha256:' + 'a' * 64
+            if args[:2] == ('docker', 'create'):
+                return 'b' * 64
+            if args[:2] == ('docker', 'cp'):
+                raise RuntimeError('copy failed')
+            return ''
+        with patch.object(driver, 'command', command), self.assertRaisesRegex(RuntimeError, 'copy failed'):
+            driver.build_identity_binary(Path('/tmp/current-binaries'))
+        self.assertEqual(calls[-1], ('docker', 'rm', '--force', 'b' * 64))
+
+    def test_envoy_local_build_packages_identity_without_building_trusted_transport_host(self):
+        with patch.object(driver, 'ADAPTER', 'envoy'), patch.object(driver, 'build_binaries'), \
+             patch.object(driver, 'build_identity_binary', create=True) as identity, \
+             patch.object(driver, 'build_apps'), patch.object(driver.shutil, 'copy2') as copy, \
+             patch.object(driver, 'command', return_value='') as command:
+            driver.build_local(Path('/tmp/current-binaries'))
+        identity.assert_called_once_with(Path('/tmp/current-binaries'))
+        self.assertTrue(any(call.args[0] == Path('/tmp/current-binaries/ioc-shadi-identity').resolve() for call in copy.call_args_list))
+        self.assertFalse(any(ROOT / 'deployments/docker/Dockerfile.ioc-shadi-host' in call.args
+                             for call in command.call_args_list))
 
     def test_local_shadi_wrapper_targets_published_mas_architecture(self):
-        sources = driver.IMAGE_SOURCES | {'shadi-mas': 'ioc-noa-mas-shadi:dev'}
+        sources = driver.IMAGE_SOURCES | {'shadi-mas': 'ioc-noa-mini-kube-shadi-mas:dev'}
         with patch.object(driver, 'ADAPTER', 'shadi'), patch.object(driver, 'IMAGE_SOURCES', sources), \
-             patch.object(driver, 'build_binaries'), patch.object(driver, 'build_apps'), \
+             patch.object(driver, 'build_binaries'), patch.object(driver, 'build_identity_binary', create=True), patch.object(driver, 'build_apps'), \
              patch.object(driver.shutil, 'copy2'), patch.object(driver, 'command', return_value='') as command:
             driver.build_local(Path('/tmp/unused'))
-        wrapper = next(call.args for call in command.call_args_list if 'ioc-noa-mas-shadi:dev' in call.args)
+        wrapper = next(call.args for call in command.call_args_list if 'ioc-noa-mini-kube-shadi-mas:dev' in call.args)
         self.assertIn('--platform', wrapper)
         self.assertEqual(wrapper[wrapper.index('--platform') + 1], 'linux/amd64')
         self.assertIn('--pull', wrapper)
 
     def test_pull_with_build_false_acquires_only_selected_enforcement_images(self):
         for adapter, selected in (
-                ('envoy', ('plugin', 'wasm', 'operator')),
-                ('shadi', ('shadi-verifier', 'shadi-host', 'slim-mcp-host'))):
+                ('envoy', ('plugin', 'wasm', 'operator', 'mcp-guard')),
+                ('shadi', ('operator', 'shadi-verifier', 'shadi-host', 'slim-mcp-host'))):
             with self.subTest(adapter=adapter), patch.object(driver, 'IMAGE_MODE', 'pull'), \
                  patch.object(driver, 'ADAPTER', adapter), patch.object(driver, 'ENV', {'DEMO_BUILD': 'false'}), \
                  patch.object(driver, 'command', return_value='') as command:
                 driver.prepare_images(Path('/tmp/unused'))
                 calls = [call.args for call in command.call_args_list]
                 self.assertEqual({call[2] for call in calls}, {driver.IMAGE_SOURCES[key] for key in
-                    ('mediation-core', 'explorer', 'mcp-guard', *selected)})
+                    ('mediation-core', 'explorer', *selected)})
                 self.assertTrue(all(call[:2] == ('docker', 'pull') for call in calls))
 
     def test_failed_pull_stops_before_helpers_build_or_cluster_changes(self):

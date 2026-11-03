@@ -202,21 +202,25 @@ Native MCP relay enforcement is retired; main includes an experimental
 the unmerged public MCP transport extension at `39f0b849fa71b7beb124f762a75414010f180087`.
 There is no MCP receiver gate or universal non-bypassability/production MLS claim.
 
-The [NOA demo](../demos/docker-compose/noa/README.md) builds one upstream
-`noa-trip-planner-a2a` MAS and uses native `main`/`mcp-server` entrypoints.
-Its UI calls the MAS directly. A centralized internal mTLS listener on `8444`
-selects `mediation.outbound` for six A2A, six MCP and four LLM routes emitted by
-the MAS. There is no Envoy ingress listener or published MAS API port in this profile.
+The [Docker NOA demo](../demos/docker-compose/noa/README.md) runs the published
+`noa-trip-planner-a2a` application through its execution and transport wrappers.
+Both adapters retain `noa` as caller and `noa-moderator` as moderator, with one
+canonical MAS, owner identity artifact and logical CE policy across switches.
+The Envoy caller forwards HTTP ingress without mediation. The ADR0044 controller derives an internal outbound gateway, routes, clusters
+and `mediation.outbound` specification from native A2A/MCP/LLM connections and
+canonical owner identities. There is no Envoy ingress listener or published MAS API port in this profile.
 Native AGNTCY Observe exports to the OXP Collector; the demo CE receives normalized events.
 The [Demo CE](https://github.com/cisco-eti/ioc-scale-cf-demo-ce/tree/main/demo-ce), derived from the former Fake CE, implements the current
 CF-owned RPC, health registration, bounded native callbacks and Cognition Store
 read/write. It evaluates the configured MAS and literal source/destination rules, then resolves
 the evidence kind selected by each content rule from pre-call events and eligible session/span
 context. Required context it cannot obtain is a `MISSING_CONTEXT` denial. It does not infer
-native session IDs from trace IDs or claim complete semantic context. The NOA Envoy overlay
-selects this service directly, and bootstrap associates its unique address with the MAS
-(`make demo ... bootstrap=no` leaves the MAS and that association to the CFN UI, then `attach mas_id=<uuid>`
-binds the proxy to the MAS; the launcher still binds the workspace to the CFN).
+native session IDs from trace IDs or claim complete semantic context. Explicit demo provisioning captures the exact canonical MAS, agent and MCP IDs,
+renders CE identity rules and associates the registered CE with that MAS.
+`make demo ... bootstrap=no` leaves onboarding and CE association to the owner;
+`attach identity=/absolute/identities.yaml` requires the complete canonical artifact.
+The runtime controller never resolves identities through the CFN registry. Docker
+and Kubernetes use independent native setup inputs with generated adapter configuration.
 The [current local-image qualification](../demos/mini-kube/noa/docs/validation.md)
 records real CF/OXP Compose Envoy/SHADi verification, renamed mediation-core live
 settings/lifecycle evidence, and Minikube Envoy/SHADi enforcement, native MCP,

@@ -7,6 +7,7 @@ real protected agents through their independent counters.
 """
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -16,11 +17,13 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from docker_context import container_for_service
 from evidence import session_trace_ids
+from deployment_identity import load_deployment_identity
 from execution import assert_delta
 from shadi_audit import audit_records, recent_records, route_records
 from outage import (assert_envoy_cf_outage, assert_sender_cf_outage, assert_context_outage,
-                    assert_sender_available, assert_sender_unavailable)
+                    assert_sender_available, assert_sender_unavailable, temporarily_unavailable)
 
 SPECIALISTS = ("schedule-agent", "itinerary-agent", "concierge-agent")
 ADAPTER = os.getenv("NOA_ADAPTER", "envoy")
@@ -78,7 +81,7 @@ async def main():
     print(json.dumps({"session_id":session,"refused":refused}))
 asyncio.run(main())
 '''
-    result = subprocess.run(["docker", "exec", "-i", "ioc-scale-demo-noa-moderator", "/app/bin/python", "-", SENSITIVE],
+    result = subprocess.run(["docker", "exec", "-i", container_for_service("noa-moderator"), "/app/bin/python", "-", SENSITIVE],
         input=script, capture_output=True, text=True, timeout=90)
     assert result.returncode == 0, result.stderr[-1500:]
     payload = json.loads(result.stdout.strip().splitlines()[-1])
@@ -91,7 +94,7 @@ def counters():
     result = {}
     for role in ("moderator", *SPECIALISTS):
         code = "import json, urllib.request; print(json.dumps(json.load(urllib.request.urlopen('http://127.0.0.1:8000/execution-count', timeout=5))))"
-        container = "ioc-scale-demo-noa-api" if ADAPTER == "envoy" and role == "moderator" else "ioc-scale-demo-noa-" + role
+        container = container_for_service("noa-" + role)
         result[role] = json.loads(subprocess.check_output(["docker", "exec", container,
             "/app/bin/python", "-c", code], text=True))
     return result
@@ -106,50 +109,131 @@ def assert_specialists_not_executed(before, after):
 
 
 
-def assert_context_not_executed(before, after, records):
-    if any(record.get('authorization') and record.get('sourceAgentId') == 'noa-caller'
-           and record.get('destinationAgentId') == 'noa-planner' for record in records):
+def assert_context_not_executed(before, after, records, identities):
+    if any(record.get('authorization') and identities.matches(record, 'noa-caller', 'noa-planner') for record in records):
         assert_not_executed(before, after)
     else:
         assert_specialists_not_executed(before, after)
 
-def wait_healthy(container):
-    deadline = time.monotonic() + 90
-    while True:
-        state = json.loads(subprocess.check_output(["docker", "inspect", "--format", "{{json .State}}", container], text=True))
-        if state["Running"] and state.get("Health", {}).get("Status", "healthy") == "healthy":
-            return
-        assert time.monotonic() < deadline, f"Dependency did not recover: {container}"
-        time.sleep(1)
+def wait_deployment_ready(timeout=None):
+    """Observe current controller qualification and six healthy native workloads.
+
+    Recovery may replace containers. Never carry the faulted generation's IDs
+    into this check, and never send a business request to warm the deployment.
+    Public status uses the shared enrollment_ready contract, which compares
+    current owner inputs and compiled generation before accepting Active leases.
+    """
+    timeout = float(os.getenv("DEMO_WAIT_TIMEOUT", "180")) if timeout is None else float(timeout)
+    if not 0 < timeout <= 180:
+        raise ValueError("demo recovery timeout must be positive and at most 180 seconds")
+    owner = os.getenv("RUNTIME_ENV")
+    project = os.getenv("COMPOSE_PROJECT_NAME", "")
+    if not owner or not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", project):
+        raise ValueError("demo recovery requires the protected owner environment and exact Compose project")
+    environment = dict(os.environ)
+    environment["RUNTIME_ENV"] = str(Path(owner).resolve())
+    # Status must read the protected owner's state location, not a stale export.
+    environment.pop("RUNTIME_STATE_DIRECTORY", None)
+    environment["DEV_INFRA"] = "docker"
+    mas_id = load_deployment_identity(ADAPTER).mas_id
+    deadline = time.monotonic() + timeout
+    services = {"noa", "noa-moderator", "noa-schedule-agent", "noa-itinerary-agent", "noa-concierge-agent", "noa-mcp"}
+
+    def read(argv):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError()
+        result = subprocess.run(argv, capture_output=True, text=True, env=environment,
+                                timeout=min(20, remaining), check=True)
+        return result.stdout
+
+    def containers():
+        raw = read(["docker", "ps", "--no-trunc", "--filter", "label=com.docker.compose.project=" + project,
+                    "--filter", "label=com.docker.compose.oneoff=False", "--format",
+                    '{"id":"{{.ID}}","service":"{{.Label "com.docker.compose.service"}}"}'])
+        selected = {}
+        for line in raw.splitlines():
+            item = json.loads(line)
+            service = item["service"]
+            if service not in services:
+                continue
+            if service in selected or not isinstance(item["id"], str) or not item["id"]:
+                return None
+            selected[service] = item["id"]
+        return selected if set(selected) == services else None
+
+    while time.monotonic() < deadline:
+        try:
+            selected = containers()
+            if selected:
+                inspected = json.loads(read(["docker", "inspect", *selected.values()]))
+                healthy = set()
+                for item in inspected:
+                    labels = item["Config"]["Labels"]
+                    service = labels.get("com.docker.compose.service")
+                    state = item["State"]
+                    if (labels.get("com.docker.compose.project") == project and service in selected
+                            and item["Id"] == selected[service] and state.get("Running") is True
+                            and state.get("Health", {}).get("Status") == "healthy"):
+                        healthy.add(service)
+                if len(inspected) == len(services) and healthy == services:
+                    status = json.loads(read(["bash", str(ROOT / "scripts/runtime/run-enforcement-proxy-runtime.sh"), "status"]))
+                    matches = [entry for entry in status.get("deployments", [])
+                               if entry.get("project") == project and entry.get("desired_project") == project]
+                    if (status.get("controller_running") is True and len(matches) == 1
+                            and matches[0].get("installation_env_valid") is True and matches[0].get("active") is True
+                            and containers() == selected):
+                        # OXP health can pass before its Cognition Store recovers.
+                        # Match the CE's read-only dependency, not a business call.
+                        oxp = read(["docker", "ps", "--filter", "label=com.docker.compose.project=" + project,
+                                    "--filter", "label=com.docker.compose.service=oxp-api",
+                                    "--filter", "label=com.docker.compose.oneoff=False", "--format", "{{.ID}}"]).splitlines()
+                        if len(oxp) == 1:
+                            check = ("import json,sys,urllib.parse,urllib.request; "
+                                     "query=urllib.parse.urlencode({'mas_id':sys.argv[1],'trace_id':sys.argv[2],'limit':1}); "
+                                     "value=json.load(urllib.request.urlopen('http://127.0.0.1:8000/api/v1/cognition-store/findings?'+query,timeout=5)); "
+                                     "assert isinstance(value.get('findings'),list)")
+                            read(["docker", "exec", oxp[0], "python", "-c", check, mas_id, uuid.uuid4().hex])
+                            if containers() == selected:
+                                return
+        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError, TimeoutError):
+            # Errors can contain environment values. Preserve only a bounded,
+            # nonsecret failure here; the public status remains inspectable.
+            pass
+        remaining = deadline - time.monotonic()
+        if remaining > 0:
+            time.sleep(min(2, remaining))
+    raise AssertionError("Timed out waiting for qualified demo readiness: current controller Active, six healthy workloads and readable OXP Cognition Store required")
 
 
-def blocked_record(session, destination):
+def blocked_record(session, destination, identities=None):
     """The sender authorization for the delegation to `destination` in this session."""
     deadline = time.monotonic() + 30
     while True:
         records = [r for trace in session_trace_ids(session) for r in audit_records(trace)
                    if r.get("authorization") or ADAPTER == "envoy"]
-        found = route_records(records, ("noa-moderator", destination))
+        assert identities is not None, "Authoritative deployment identities are required"
+        found = [record for record in records if identities.matches(record, "noa-moderator", destination)]
         if found or time.monotonic() > deadline:
             return found
         time.sleep(.5)
 
 
-def wait_cf_outage(status, marker, traceparent):
+def wait_cf_outage(status, marker, traceparent, identities=None):
     deadline = time.monotonic() + 30
     while True:
         records = audit_records(traceparent.split('-')[1]) if ADAPTER == 'shadi' else recent_records(200)
         try:
             if ADAPTER == 'shadi':
-                return assert_sender_cf_outage(status, records, traceparent)
-            return assert_envoy_cf_outage(status, records, marker)
+                return assert_sender_cf_outage(status, records, traceparent, identities)
+            return assert_envoy_cf_outage(status, records, marker, identities)
         except AssertionError:
             if time.monotonic() >= deadline:
                 raise
             time.sleep(.5)
 
 
-def wait_context_outage(result, marker, traceparent):
+def wait_context_outage(result, marker, traceparent, identities=None):
     deadline = time.monotonic() + 30
     while True:
         if ADAPTER == 'shadi':
@@ -160,7 +244,7 @@ def wait_context_outage(result, marker, traceparent):
         else:
             records = recent_records(200)
         try:
-            return assert_context_outage(records, ADAPTER, marker=marker, session=result.get('session_id'), traceparent=traceparent)
+            return assert_context_outage(records, ADAPTER, marker=marker, session=result.get('session_id'), traceparent=traceparent, identities=identities)
         except AssertionError:
             if time.monotonic() >= deadline:
                 raise
@@ -171,10 +255,10 @@ def wait_context_outage(result, marker, traceparent):
 def probe_shadi_sender(body):
     """Send one real native request through the caller's trusted-host IPC socket."""
     script = r'''
-import json,socket,sys,uuid
+import json,os,socket,sys,uuid
 from noa_demo.shadi_evidence import DecisionBudget
 budget=DecisionBudget.start()
-request={"destination":"noa-planner","body":sys.argv[1],
+request={"destination":json.loads(os.environ["SHADI_PEERS"])["planner"],"body":sys.argv[1],
          "activity":{"trace_id":uuid.uuid4().hex,"span_id":uuid.uuid4().hex[:16]},
          "decision_deadline_ms":budget.deadline_ms}
 frame=json.dumps(request).encode()
@@ -195,7 +279,7 @@ with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as stream:
     reply=json.loads(read_exact(stream,length))
 print(json.dumps({"request":request,"reply":reply}))
 '''
-    result = subprocess.run(['docker', 'exec', '-i', 'ioc-scale-demo-noa-api', '/app/bin/python', '-', body],
+    result = subprocess.run(['docker', 'exec', '-i', container_for_service('noa'), '/app/bin/python', '-', body],
                             input=script, text=True, capture_output=True, timeout=250)
     assert result.returncode == 0, result.stderr[-1500:]
     return json.loads(result.stdout.strip().splitlines()[-1])
@@ -203,6 +287,7 @@ print(json.dumps({"request":request,"reply":reply}))
 
 def main():
     assert ADAPTER in ("envoy", "shadi"), "Enforcement qualification needs the envoy or shadi adapter"
+    identities = load_deployment_identity(ADAPTER)
     out = ROOT / "integration-results/noa" / ("noa-enforcement-" + str(uuid.uuid4()))
     out.mkdir(parents=True)
     evidence = {"adapter": ADAPTER, "passed": False, "cases": []}
@@ -221,7 +306,7 @@ def main():
             evidence["cases"].append({"case": "content block", "status": status, "chain": chain})
             if ADAPTER == "envoy" and destination.removeprefix("noa-").replace("-", "_") not in {c.get("to") for c in chain}:
                 continue  # the moderator, an LLM, did not forward the text; try the next wording
-            records = blocked_record(result.get("session_id", ""), destination)
+            records = blocked_record(result.get("session_id", ""), destination, identities)
             if records:
                 break
         role = destination.removeprefix("noa-")
@@ -246,9 +331,9 @@ def main():
         assert_delta(safe_before, safe_after, ("schedule-agent",), executed=True)
         evidence["cases"][-1].update(before=safe_before, after=safe_after)
         print("PASS: the same route with a neutral text is allowed and executes.", flush=True)
-        transport = "ioc-scale-demo-noa-enforcement-shadi-verifier"
-        cfn = os.getenv("DEMO_CFN_CONTAINER", "ioc-scale-cfn-svc")
-        oxp = os.getenv("DEMO_OXP_CONTAINER", "ioc-scale-oxp-api")
+        transport = container_for_service("agentbridge") if ADAPTER == "shadi" else None
+        cfn = container_for_service("ioc-scale-cfn-svc")
+        oxp = container_for_service("oxp-api")
         dependencies = [cfn, oxp] + ([transport] if ADAPTER == "shadi" else [])
         for container in dependencies:
             control = None
@@ -256,12 +341,12 @@ def main():
                 probe_body = json.dumps({"question": ALLOWED_QUESTION, "thread_id": "noa-verifier-outage-" + uuid.uuid4().hex, "debugging": False})
                 control_before = counters()
                 control = probe_shadi_sender(probe_body)
+                evidence["verifier_healthy_control"] = {"receipt": control, "counters_before": control_before}
                 assert_sender_available(control)
                 control_after = counters()
                 assert_delta(control_before, control_after, ("schedule-agent",), executed=True)
             outage_before = counters()
-            try:
-                subprocess.run(["docker", "stop", container], check=True, stdout=subprocess.DEVNULL)
+            with temporarily_unavailable(container, managed=container == transport):
                 if container == transport:
                     failed = probe_shadi_sender(probe_body)
                     entry = {"outage": container, "source": "request-bound trusted-host IPC receipt", "healthy_control": control,
@@ -275,23 +360,19 @@ def main():
                     entry = {"outage": container, "status": status, "request_marker": marker, "traceparent": traceparent}
                     evidence["cases"].append(entry)
                     if container == cfn:
-                        entry['records'] = wait_cf_outage(status, marker, traceparent)
+                        entry['records'] = wait_cf_outage(status, marker, traceparent, identities)
                     elif container == oxp:
-                        entry['records'] = wait_context_outage(result, marker, traceparent)
+                        entry['records'] = wait_context_outage(result, marker, traceparent, identities)
                 # Authorization or context is unavailable, so the specialist must not have run.
                 outage_after = counters()
                 if container == transport:
                     assert_not_executed(outage_before, outage_after)
                 elif container == oxp:
-                    assert_context_not_executed(outage_before, outage_after, entry['records'])
+                    assert_context_not_executed(outage_before, outage_after, entry['records'], identities)
                 else:
                     assert_specialists_not_executed(outage_before, outage_after)
                 entry.update(before=outage_before, after=outage_after, passed=True)
-            finally:
-                subprocess.run(["docker", "start", container], check=True, stdout=subprocess.DEVNULL)
-                wait_healthy(container)
-                if container == cfn and ADAPTER == "shadi":
-                    subprocess.run(["docker", "restart", transport], check=True, stdout=subprocess.DEVNULL)
+            wait_deployment_ready()
             print("PASS: fail-closed with", container, "unavailable; dependency restored.", flush=True)
         evidence["passed"] = True
     except Exception as error:

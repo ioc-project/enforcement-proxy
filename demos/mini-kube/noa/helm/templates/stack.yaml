@@ -6,12 +6,12 @@
 {{- range $name, $workload := .Values.workloads }}
 {{- if $workload.podSpec }}
 {{- $pod := deepCopy $workload.podSpec }}
-{{- $protected := and $.Values.protectedLocal (has $name (list "noa" "noa-schedule-agent" "noa-itinerary-agent" "noa-concierge-agent")) }}
+{{- $protected := and $.Values.protectedLocal (has $name (list "noa" "noa-schedule-agent" "noa-itinerary-agent" "noa-concierge-agent" "noa-mcp")) }}
 {{- if $protected }}
 {{- $_ := set $pod "serviceAccountName" $name }}
 {{- $_ := set $pod "automountServiceAccountToken" false }}
-{{- range $app := concat $pod.containers ($pod.initContainers | default list) }}
-{{- $_ := set $app "securityContext" (dict "privileged" false "allowPrivilegeEscalation" false "capabilities" (dict "drop" (list "ALL"))) }}
+{{- range $app := $pod.containers }}
+{{- $_ := set $app "securityContext" (merge (dict "privileged" false "allowPrivilegeEscalation" false "capabilities" (dict "drop" (list "ALL"))) ($app.securityContext | default dict)) }}
 {{- end }}
 {{- end }}
 {{- $container := index $pod.containers 0 }}
@@ -44,9 +44,11 @@
 {{- $spec := dict "replicas" $replicas "selector" (dict "matchLabels" (dict "app" $name)) "strategy" $workload.strategy "template" $template }}
 ---
 {{ dict "apiVersion" "apps/v1" "kind" "Deployment" "metadata" $metadata "spec" $spec | toPrettyJson }}
-{{- $ports := list }}
+{{- $ports := $workload.servicePorts | default list }}
+{{- if not $workload.servicePorts }}
 {{- range $port := $container.ports }}
 {{- $ports = append $ports (dict "name" $port.name "port" $port.containerPort "targetPort" $port.containerPort) }}
+{{- end }}
 {{- end }}
 ---
 {{ dict "apiVersion" "v1" "kind" "Service" "metadata" $metadata "spec" (dict "selector" (dict "app" $name) "ports" $ports) | toPrettyJson }}
@@ -65,19 +67,6 @@
 {{- end }}
 {{ dict "apiVersion" "v1" "kind" "ConfigMap" "metadata" (dict "name" "demo-images" "namespace" .Release.Namespace "labels" $labels) "data" $resolvedImages | toPrettyJson }}
 {{- if .Values.mas.id }}
-{{- if ne $.Values.adapter "shadi" }}
-{{- $apps := list }}
-{{- range $name, $workload := .Values.workloads }}
-{{- if or $workload.adoptable (and $.Values.protectedLocal (has $name (list "noa" "noa-schedule-agent" "noa-itinerary-agent" "noa-concierge-agent"))) }}
-{{- $port := (index $workload.podSpec.containers 0).ports | first }}
-{{- $type := "agent" }}
-{{- if hasSuffix "-mcp" $name }}{{ $type = "mcp_server" }}{{- end }}
-{{- $apps = append $apps (dict "name" $name "type" $type "baseUrl" (dict "scheme" "http" "host" (printf "%s:%v" $name $port.containerPort)) "kubernetesWorkloadName" $name) }}
-{{- end }}
-{{- end }}
----
-{{ dict "apiVersion" "casa.io/v1alpha1" "kind" "MultiAgentSystem" "metadata" (dict "name" .Values.mas.id "namespace" .Release.Namespace "labels" $labels "annotations" (dict "ioc.cisco.com/mediation-profile" .Values.mas.profile)) "spec" (dict "name" "NOA Kubernetes demo" "apps" $apps) | toPrettyJson }}
-{{- end }}
 ---
 {{ dict "apiVersion" "v1" "kind" "ConfigMap" "metadata" (dict "name" "demo-state" "namespace" .Release.Namespace "labels" $labels) "data" (dict "mas-id" .Values.mas.id) | toPrettyJson }}
 {{- end }}

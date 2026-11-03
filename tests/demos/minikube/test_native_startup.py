@@ -1,0 +1,73 @@
+"""Production demo startup delegates qualification to the native controller."""
+import contextlib
+import importlib.util
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+
+ROOT=Path(__file__).resolve().parents[3]
+sys.path.insert(0,str(ROOT/'demos/mini-kube/noa/runtime'))
+
+
+def driver():
+    spec=importlib.util.spec_from_file_location('native_startup_driver',ROOT/'demos/mini-kube/noa/runtime/run.py')
+    result=importlib.util.module_from_spec(spec);spec.loader.exec_module(result)
+    return result
+
+
+class NativeStartupTest(unittest.TestCase):
+    def test_pull_up_does_not_build_or_execute_boundary_fixture(self):
+        current=driver();cluster=Mock(context='ioc-noa-test')
+        cluster.forward.return_value=contextlib.nullcontext('http://127.0.0.1:5000')
+        cluster.kubectl.return_value=''
+        with tempfile.TemporaryDirectory() as directory,patch.object(current,'ADAPTER','envoy'),patch.object(current,'IMAGE_MODE','pull'),patch.object(current,'ENV',{}),patch.object(current,'LOCAL_IMAGES',()),patch.object(current,'IMAGE_SOURCES',{}),patch.object(current,'deployment_image_keys',return_value=set()),patch.object(current,'resolve_identity'),patch.object(current,'require_fresh_installation'),patch.object(current,'require_network_policy'),patch.object(current,'registry'),patch.object(current,'credentials',return_value={'llm-base':'https://provider/v1','llm-key':'key','llm-model':'model'}),patch.object(current.helm_deploy,'install'),patch.object(current,'configure'),patch.object(current,'build_binaries') as build,patch.object(current,'prepare_qualification') as qualification,patch.object(current,'command',return_value='') as command:
+            current.up(cluster,Path(directory))
+        build.assert_not_called();qualification.assert_not_called()
+        self.assertFalse(any('boundary' in str(call.args) or 'go' in call.args for call in command.call_args_list))
+
+    def test_startup_reuses_only_an_existing_digest_qualified_bundle(self):
+        import json
+        current=driver();images={'plugin':'registry/filter@sha256:'+'a'*64,'wasm':'registry/wasm@sha256:'+'b'*64}
+        cluster=Mock()
+        for raw in ('',json.dumps({'data':{'bundle.json':json.dumps({'abiQualified':True})}})):
+            cluster.kubectl.return_value=raw
+            with self.assertRaisesRegex(ValueError,'measured qualification'):
+                current.require_release_bundle(cluster,images)
+        bundle={'id':'qualified','istioVersion':current.helm_deploy.ISTIO_VERSION,'envoyVersion':'1.38.3-dev','abiQualified':True,'proxyImage':current.PROXY,'goImage':images['plugin'],'wasmImage':images['wasm'],'wasmSHA256':'c'*64}
+        cluster.kubectl.return_value=json.dumps({'data':{'bundle.json':json.dumps(bundle)}})
+        self.assertEqual(current.require_release_bundle(cluster,images),bundle)
+        cluster.apply.assert_not_called()
+        self.assertTrue(all('get' in call.args for call in cluster.kubectl.call_args_list))
+
+    def test_fresh_install_automatically_measures_in_isolated_phase(self):
+        current=driver();cluster=Mock();images={'plugin':'selected-filter'}
+        bundle={'qualified':'exact-digests'}
+        with patch.object(current,'require_release_bundle',side_effect=[ValueError('missing'),bundle]),patch.object(current,'qualify_release') as qualify:
+            self.assertEqual(current.ensure_release_bundle(cluster,images),bundle)
+        qualify.assert_called_once_with(cluster,images)
+
+    def test_qualification_uses_only_container_go_with_separate_output(self):
+        current=driver()
+        with tempfile.TemporaryDirectory() as directory,patch.object(current,'ENV',{'NOA_K8S_GO_MODULE_CACHE':directory}),patch.object(current,'command',return_value='') as command:
+            output=Path(directory)/'qualification'
+            current.build_qualification_fixture(output)
+        command.assert_called_once()
+        args=command.call_args.args
+        self.assertEqual(args[:4],('docker','run','--rm','--network'))
+        self.assertIn('golang:1.25.9-bookworm',args)
+        self.assertIn('/out/boundaryfixture',args[-1])
+        self.assertFalse(any(call.args[:2]==('go','env') for call in command.call_args_list))
+
+    def test_application_binary_build_contains_no_test_fixture(self):
+        current=driver()
+        with tempfile.TemporaryDirectory() as directory:
+            def command(*args):
+                return directory if args[:2]==('go','env') else ''
+            with patch.object(current,'ADAPTER','envoy'),patch.object(current,'command',side_effect=command) as run:
+                current.build_binaries(Path(directory))
+        commands=[call.args[-1] for call in run.call_args_list if call.args[:2]==('docker','run')]
+        self.assertEqual(len(commands),1)
+        self.assertNotIn('boundaryfixture',commands[0])
+        self.assertIn('ioc-sidecar-core',commands[0])

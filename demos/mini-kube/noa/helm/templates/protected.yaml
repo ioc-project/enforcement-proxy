@@ -1,14 +1,6 @@
 {{- if and .Values.stack.enabled .Values.protectedLocal }}
 {{- if ne .Values.adapter "envoy" }}{{ fail "protectedLocal requires the Envoy adapter" }}{{ end }}
-{{- if not (index (.Values.journal | default dict) "serverSecret") }}{{ fail "protectedLocal requires referenced journal TLS credentials" }}{{ end }}
-{{- range $name := list "noa" "noa-schedule-agent" "noa-itinerary-agent" "noa-concierge-agent" }}
----
-apiVersion: v1
-kind: ServiceAccount
-metadata:
-  name: {{ $name }}
-  namespace: {{ $.Release.Namespace }}
-automountServiceAccountToken: false
+{{- range $name := list "noa" "noa-schedule-agent" "noa-itinerary-agent" "noa-concierge-agent" "noa-mcp" }}
 ---
 apiVersion: security.istio.io/v1
 kind: PeerAuthentication
@@ -49,10 +41,10 @@ spec:
   rules:
   - from:
     - source:
-        principals: ["cluster.local/ns/{{ $.Release.Namespace }}/sa/noa"]
+        principals: ["cluster.local/ns/{{ $.Release.Namespace }}/sa/noa", "cluster.local/ns/{{ $.Release.Namespace }}/sa/noa-schedule-agent", "cluster.local/ns/{{ $.Release.Namespace }}/sa/noa-itinerary-agent", "cluster.local/ns/{{ $.Release.Namespace }}/sa/noa-concierge-agent"]
     to:
     - operation:
-        ports: ["8000"]
+        ports: [{{ if eq $name "noa-mcp" }}"8002"{{ else }}"8000"{{ end }}]
 {{- end }}
 ---
 apiVersion: networking.k8s.io/v1
@@ -68,11 +60,18 @@ spec:
   ingress:
   - from:
     - podSelector:
+        {{- if eq $name "noa-mcp" }}
+        matchExpressions:
+        - key: app
+          operator: In
+          values: [noa, noa-schedule-agent, noa-itinerary-agent, noa-concierge-agent]
+        {{- else }}
         matchLabels:
           app: {{ if eq $name "noa" }}noa-ui{{ else }}noa{{ end }}
+        {{- end }}
     ports:
     - protocol: TCP
-      port: 8000
+      port: {{ if eq $name "noa-mcp" }}8002{{ else }}8000{{ end }}
 {{- end }}
 ---
 apiVersion: networking.k8s.io/v1
@@ -86,6 +85,17 @@ spec:
       app: noa
   policyTypes: [Egress]
   egress:
+  - ports:
+    - protocol: TCP
+      port: 443
+  {{- range .Values.apiServerEgress }}
+  - to:
+    - ipBlock:
+        cidr: {{ .cidr | quote }}
+    ports:
+    - protocol: TCP
+      port: {{ .port }}
+  {{- end }}
   - to:
     - namespaceSelector:
         matchLabels:
@@ -107,17 +117,19 @@ spec:
         matchExpressions:
         - key: app
           operator: In
-          values: [noa-schedule-agent, noa-itinerary-agent, noa-concierge-agent]
+          values: [noa-schedule-agent, noa-itinerary-agent, noa-concierge-agent, noa-mcp]
     ports:
     - protocol: TCP
       port: 8000
+    - protocol: TCP
+      port: 8002
   - to:
     - podSelector:
         matchLabels:
-          app: envoy
+          app: noa-mcp
     ports:
     - protocol: TCP
-      port: 8444
+      port: 8002
   - to:
     - podSelector:
         matchLabels:

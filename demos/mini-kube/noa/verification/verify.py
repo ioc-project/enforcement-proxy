@@ -9,25 +9,30 @@ import json
 import re
 import sys
 import time
+from urllib.parse import urlencode
 import uuid
 
+_identity_spec = importlib.util.spec_from_file_location('noa_minikube_identities', Path(__file__).with_name('identities.py'))
+_identity = importlib.util.module_from_spec(_identity_spec)
+_identity_spec.loader.exec_module(_identity)
 
-# Reuse the same application-receipt semantics as Compose without importing
-# its Docker executors or depending on the current Python import path.
+
+# This demo owns its application-receipt assertions and execution probes.
 _execution_spec = importlib.util.spec_from_file_location(
-    'noa_execution_evidence', Path(__file__).resolve().parents[3] / 'docker-compose/noa/verification/execution.py')
+    'noa_execution_evidence', Path(__file__).with_name('execution.py'))
 _execution = importlib.util.module_from_spec(_execution_spec)
 _execution_spec.loader.exec_module(_execution)
 assert_delta = _execution.assert_delta
 
 
-def assert_case(action, records, spans, workloads, *, require_gateway=False, before=None, after=None):
+def assert_case(action, records, spans, workloads, *, require_gateway=False, require_mcp=False, before=None, after=None, identities=None):
+    records = _identity.as_roles(records, identities)
     assert records, 'No governed decision; the native flow may not have reached enforcement'
     assert {r['destinationAgentId'] for r in records} <= set(workloads) | {'noa-mcp', 'noa-llm'}
     names = {r.removeprefix('noa-').replace('-', '_') + '.agent' for r in workloads}
     executions = [s for s in spans if s.get('SpanName') in names]
-    # A refused delegation can be surrounded by allowed moderator model calls.
-    # With CF unavailable the first model call is already held at the gateway.
+    # A refusal can be surrounded by other allowed activities. With CF unavailable,
+    # the first mediated A2A or MCP request is held at its native boundary.
     selected = [r for r in records if r['destinationAgentId'] == 'noa-concierge-agent'] if action == 'block' else records
     assert selected, 'No governed concierge delegation; the moderator may have declined it'
     outcome = {'allow': 'ALLOWED', 'block': 'BLOCKED', 'outage': 'DEGRADED'}[action]
@@ -38,6 +43,8 @@ def assert_case(action, records, spans, workloads, *, require_gateway=False, bef
         if before is not None or after is not None:
             assert_delta(before or {}, after or {}, [r.removeprefix('noa-') for r in workloads], executed=True)
         assert set(workloads) <= {r['destinationAgentId'] for r in records}, 'Not all three specialists were governed'
+        if require_mcp:
+            assert any(r['destinationAgentId']=='noa-mcp' and r.get('protocol')=='mcp' and r.get('extra',{}).get('ioc.item.kind')=='tool_call' for r in records), 'No governed MCP tool call'
         if require_gateway:
             assert any(r['destinationAgentId'] == 'noa-llm' for r in records), 'No governed model request'
             assert any(r['destinationAgentId'] == 'noa-mcp' and r.get('extra', {}).get('ioc.item.kind') == 'tool_call' for r in records), 'No governed MCP tool call'
@@ -51,8 +58,9 @@ def assert_case(action, records, spans, workloads, *, require_gateway=False, bef
         assert_delta(before or {}, after or {}, roles, executed=False)
 
 
-def assert_native_events(records, events):
+def assert_native_events(records, events, identities=None):
     """MCP tool and model decisions must reference real SDK pre-call events."""
+    records = _identity.as_roles(records, identities)
     references = {(e['TraceId'], e['SpanId'], e['EventName']) for e in events}
     for record in records:
         destination = record['destinationAgentId']
@@ -65,14 +73,14 @@ def assert_native_events(records, events):
         assert (record['traceId'], record['spanId'], event) in references, 'Audit reference missing from native ' + event + ' event'
 
 
-def verify_sdk_events(cluster, root, namespace, request, audit, query):
-    """Run Compose's real native application clients inside a Kubernetes caller.
+def verify_sdk_events(cluster, root, namespace, request, audit, query, *, include_llm=True, identities=None, evidence=None):
+    """Run the owned real application clients inside a Kubernetes caller.
 
     These are actual model requests and MCP tool invocations, with Observe
     initialized by the application. No synthetic CE events are published.
     """
-    source = root / 'demos/docker-compose/noa/verification/sdk_events.py'
-    spec = importlib.util.spec_from_file_location('noa_compose_sdk_events', source)
+    source = Path(__file__).with_name('sdk_events.py')
+    spec = importlib.util.spec_from_file_location('noa_minikube_sdk_events', source)
     sdk = importlib.util.module_from_spec(spec)
     old_path = list(sys.path)
     try:
@@ -80,48 +88,76 @@ def verify_sdk_events(cluster, root, namespace, request, audit, query):
         spec.loader.exec_module(sdk)
     finally:
         sys.path[:] = old_path
-    evidence = []
-    for kind, cases, script, destination in (
+    evidence = [] if evidence is None else evidence
+    cases_to_run = (
             ('MCP tool call', sdk.MCP_CASES, sdk.MCP_IN_CONTAINER, 'noa-mcp'),
-            ('model request', sdk.LLM_CASES, sdk.LLM_IN_CONTAINER, 'noa-llm')):
-        started = datetime.now(timezone.utc)
-        raw = cluster.kubectl('-n', namespace, 'exec', '-i', 'deployment/noa-schedule-agent', '-c', 'app',
-                              '--', '/app/bin/python', '-', json.dumps([c[1] for c in cases]), data=script)
-        result = json.loads(raw.strip().splitlines()[-1])
-        assert len(result['outcomes']) == len(cases), 'Incomplete native client results'
-        deadline = time.monotonic() + 45
-        while True:
-            status, page = request(audit + '/v1/audit-records?pageSize=200')
-            assert status == 200, 'Audit API failed'
-            records = [r for r in page.get('records', []) if r.get('destinationAgentId') == destination
-                       and r.get('sourceAgentId') == 'noa-schedule-agent'
-                       and datetime.fromisoformat(r['recordedAt'].replace('Z', '+00:00')) >= started
-                       and (destination != 'noa-mcp' or
-                            (r.get('extra', {}).get('ioc.item.kind') == 'tool_call'
-                             and r.get('extra', {}).get('ioc.observe.session_id') == result['session']))]
-            records.sort(key=lambda r: r['recordedAt'])
-            traces = sorted({r['traceId'] for r in records})
-            assert all(re.fullmatch('[a-f0-9]{32}', t) for t in traces)
-            events = query("SELECT TraceId, SpanId, LogAttributes['event.name'] AS EventName FROM default.otel_logs WHERE TraceId IN (" +
-                           ','.join("'" + t + "'" for t in traces) + ") FORMAT JSONEachRow") if traces else []
-            try:
-                assert len(records) == len(cases), 'Native SDK decisions have not settled'
-                assert_native_events(records, events)
-                sdk.check(kind, cases, result['outcomes'], records, evidence)
-                break
-            except AssertionError:
-                if time.monotonic() >= deadline:
-                    raise
-                time.sleep(1)
+            ('model request', sdk.LLM_CASES, sdk.LLM_IN_CONTAINER, 'noa-llm'))
+    for kind,cases,script,destination in cases_to_run:
+        if destination=='noa-llm' and not include_llm:
+            continue
+        entry = {'kind': kind, 'passed': False, 'records': [], 'events': [], 'cases': []}
+        evidence.append(entry)
+        try:
+            started = datetime.now(timezone.utc)
+            raw = cluster.kubectl('-n', namespace, 'exec', '-i', 'deployment/noa-schedule-agent', '-c', 'app',
+                                  '--', '/app/bin/python', '-', json.dumps([c[1] for c in cases]), data=script)
+            result = json.loads(raw.strip().splitlines()[-1])
+            entry['client'] = result
+            assert len(result['outcomes']) == len(cases), 'Incomplete native client results'
+            deadline = time.monotonic() + 45
+            while True:
+                records, token = [], ''
+                for _ in range(20):
+                    status, page = request(audit + '/v1/audit-records?' + urlencode({'pageSize': 200, 'pageToken': token}))
+                    assert status == 200, 'Audit API failed'
+                    for record in page.get('records', []):
+                        if destination == 'noa-mcp':
+                            selected = (record.get('protocol') == 'mcp'
+                                and record.get('extra', {}).get('ioc.item.kind') == 'tool_call'
+                                and record.get('extra', {}).get('ioc.observe.session_id') == result['session'])
+                        else:
+                            selected = (identities.matches(record, 'noa-schedule-agent', destination)
+                                and datetime.fromisoformat(record['recordedAt'].replace('Z', '+00:00')) >= started)
+                        if selected:
+                            records.append(record)
+                    next_token = page.get('nextPageToken')
+                    if not next_token:
+                        break
+                    assert isinstance(next_token, str) and next_token != token, 'Invalid audit pagination'
+                    token = next_token
+                else:
+                    raise AssertionError('Native SDK journal evidence exceeded the bounded page limit')
+                entry['records'] = records
+                traces = sorted({r['traceId'] for r in records})
+                assert all(re.fullmatch('[a-f0-9]{32}', t) for t in traces)
+                events = query("SELECT TraceId, SpanId, LogAttributes['event.name'] AS EventName, "
+                    "LogAttributes['event.id'] AS EventId, LogAttributes['event.parent.id'] AS ParentEventId, "
+                    "LogAttributes['event.time'] AS EventTime FROM default.otel_logs WHERE TraceId IN (" +
+                    ','.join("'" + t + "'" for t in traces) + ") FORMAT JSONEachRow") if traces else []
+                entry['events'] = events
+                try:
+                    sdk.check(kind, cases, result['outcomes'], records, entry['cases'], events=events,
+                              expected_identity=(identities.mas_id, *identities.route('noa-schedule-agent', destination)))
+                    entry['passed'] = True
+                    break
+                except AssertionError:
+                    if time.monotonic() >= deadline:
+                        raise
+                    time.sleep(1)
+        except Exception as error:
+            entry['error'] = str(error)
+            raise
     return evidence
 
 
-def outage_session(records, marker, query):
+def outage_session(records, marker, query, destinations=None, identities=None):
     """Recover an app-owned session only from exact marked audit/native evidence."""
+    records = [r for r in records if r.get('masId') == identities.mas_id and r.get('sourceAgentId') == _identity.member(identities, 'noa-moderator') and r.get('destinationAgentId') in {_identity.member(identities, role) for role in (destinations or {'noa-llm'})}]
+    records = _identity.as_roles(records, identities)
     assert re.fullmatch(r'noa-outage-[a-f0-9]{32}', marker), 'Invalid outage marker'
     matches = []
     for record in records:
-        if (record.get('sourceAgentId'), record.get('destinationAgentId')) != ('noa-moderator', 'noa-llm'):
+        if record.get('sourceAgentId')!='noa-moderator' or record.get('destinationAgentId') not in (destinations or {'noa-llm'}):
             continue
         form = record.get('submittedForm', {})
         try:
@@ -155,12 +191,65 @@ def outage_session(records, marker, query):
     return {'session_id': session, 'audit_record_ids': [r['auditRecordId'] for r in matches]}
 
 
-def verify(cluster, root, namespace, workloads, wait_proxies, request, *, binding_workloads=None):
-    binding_workloads = tuple(binding_workloads or workloads)
+def assert_binding_coverage(bindings, expected, identities, *, now=None):
+    """Describe supported grants without promoting opaque HTTPS to qualification."""
+    now = now or datetime.now(timezone.utc)
+    expected = set(expected)
+    assert len(bindings) == len(expected) and {b['spec']['workloadName'] for b in bindings} == expected, 'Unexpected native binding scope'
+    coverage = []
+    for binding in bindings:
+        meta, spec, status = binding['metadata'], binding['spec'], binding['status']
+        assert meta.get('uid') and not meta.get('deletionTimestamp'), 'Binding identity is unavailable'
+        assert spec.get('masID') == identities.mas_id, 'Binding MAS differs from the canonical deployment'
+        generation = spec.get('configurationHash')
+        assert generation and status.get('desiredGeneration') == generation, 'Binding desired generation differs'
+        assert status.get('observedGeneration') == meta['generation'], 'Binding status is stale'
+        conditions = {c['type']: c for c in status.get('conditions', [])
+                      if c.get('observedGeneration') == meta['generation']}
+        assert all(conditions.get(kind, {}).get('status') == 'True'
+                   for kind in ('ProxyReady', 'DeploymentPatched')), 'Native proxy generation is not ready'
+        scope = status.get('coverage', {})
+        unsupported = scope.get('unsupported', [])
+        assert isinstance(unsupported, list) and len(unsupported) == len(set(unsupported)), 'Invalid unsupported coverage'
+        assert set(unsupported) <= {'OpaqueHTTPSProvider:AI_GATEWAY_BASE_URL'}, 'Unexpected unsupported native integration'
+        if unsupported:
+            assert _identity.member(identities, 'noa-llm'), 'Opaque provider has no declared canonical identity'
+            assert conditions.get('Qualified', {}).get('status') == 'False' and conditions['Qualified'].get('reason') == 'PartialUnsupportedCoverage', 'Partial coverage must remain explicitly unqualified'
+        else:
+            assert conditions.get('Qualified', {}).get('status') == 'True', 'Supported native profile is not qualified'
+        mediated = scope.get('mediated')
+        assert type(mediated) is int and mediated > 0, 'Binding has no supported mediated connection'
+        gate = status.get('runtimeGate', {})
+        assert gate.get('generation') == generation and gate.get('epoch') == 'noa-minikube:' + meta['uid'], 'Runtime gate belongs to another configuration or binding UID'
+        assert gate.get('revoked') is False and type(gate.get('revision')) is int and gate['revision'] > 0, 'Runtime gate is revoked or missing'
+        try:
+            expires = datetime.fromisoformat(gate['expires_at'].replace('Z', '+00:00'))
+            assert expires.tzinfo is not None and expires > now, 'Runtime gate expired'
+        except (KeyError, TypeError, ValueError):
+            raise AssertionError('Runtime gate expiry is invalid') from None
+        assert isinstance(gate.get('pods'), dict) and gate['pods'], 'Runtime gate has no physical Pod bindings'
+        coverage.append({'workload': spec['workloadName'], 'binding_uid': meta['uid'],
+                         'configuration_hash': generation, 'mediated': mediated,
+                         'unsupported': unsupported, 'fully_qualified': not unsupported,
+                         'runtime_gate_revision': gate['revision']})
+    return coverage
+
+
+def current_bindings(cluster, namespace, expected, identities, wait_proxies, runtime_ready):
+    """Reuse the live Pod/UID/generation/projection barrier before assessment."""
+    assert callable(runtime_ready), 'A native runtime readiness barrier is required'
+    runtime_ready()
     wait_proxies(cluster)
+    bindings = json.loads(cluster.kubectl('-n', namespace, 'get', 'mediationbindings', '-o', 'json'))['items']
+    return bindings, assert_binding_coverage(bindings, expected, identities)
+
+
+def verify(cluster, root, namespace, workloads, wait_proxies, request, *, binding_workloads=None, runtime_ready=None):
+    binding_workloads = tuple(binding_workloads or workloads)
+    identities = _identity.load('envoy', namespace)
     out = root / 'integration-results' / ('noa-mini-kube-' + uuid.uuid4().hex)
     out.mkdir(parents=True)
-    evidence = {'passed': False, 'scope': 'operator A2A send/stream plus Compose-derived MCP control/tool and model gateway routes; UI ingress ungoverned', 'cases': []}
+    evidence = {'passed': False, 'scope': 'controller-generated transparent Istio A2A and MCP tools/call; opaque HTTPS model traffic and UI ingress are unmediated', 'cases': []}
 
     def save():
         (out / 'evidence.json').write_text(json.dumps(evidence, indent=2) + '\n')
@@ -197,11 +286,13 @@ def verify(cluster, root, namespace, workloads, wait_proxies, request, *, bindin
             assert not page.get('nextPageToken'), 'Audit page is incomplete'
             # Model requests deliberately have no Observe session extra; native
             # session trace membership binds them to this run instead.
-            records.extend(r for r in page.get('records', []) if r.get('destinationAgentId') in set(workloads) | {'noa-mcp', 'noa-llm'}
-                           and (r.get('destinationAgentId') == 'noa-llm' or r.get('extra', {}).get('ioc.observe.session_id') == session))
+            records.extend(r for r in page.get('records', []) if r.get('masId') == identities.mas_id and r.get('destinationAgentId') in {_identity.member(identities, role) for role in (*workloads, 'noa-mcp', 'noa-llm')}
+                           and (r.get('destinationAgentId') == _identity.member(identities, 'noa-llm') or r.get('extra', {}).get('ioc.observe.session_id') == session))
         return records, spans
 
     try:
+        initial, coverage = current_bindings(cluster, namespace, binding_workloads, identities, wait_proxies, runtime_ready)
+        evidence.update(initial_bindings=initial, initial_coverage=coverage)
         evidence["initial_writer_metrics"] = writer_metrics()
         with contextlib.ExitStack() as stack:
             ui = stack.enter_context(cluster.forward('noa-ui', 80))
@@ -224,7 +315,7 @@ def verify(cluster, root, namespace, workloads, wait_proxies, request, *, bindin
                     while time.monotonic() < deadline:
                         code, page = request(audit + '/v1/audit-records?page_size=100')
                         assert code == 200, 'Outage audit evidence unavailable'
-                        recovered = outage_session(page.get('records', []), marker, query)
+                        recovered = outage_session(page.get('records', []), marker, query,set(workloads)|{'noa-mcp'}, identities)
                         if recovered:
                             entry.update(recovered, session_source='marked-audit-and-native-otel', response_session_id=None)
                             save()
@@ -238,17 +329,17 @@ def verify(cluster, root, namespace, workloads, wait_proxies, request, *, bindin
                 while time.monotonic() < deadline:
                     records, spans = session_data(entry['session_id'], audit)
                     try:
-                        assert_case(action, records, spans, workloads, require_gateway=True, before=before, after=entry['after'])
+                        assert_case(action, records, spans, workloads, require_mcp=True, before=before, after=entry['after'], identities=identities)
                         traces = sorted({r['traceId'] for r in records})
                         events = query("SELECT TraceId, SpanId, LogAttributes['event.name'] AS EventName FROM default.otel_logs WHERE TraceId IN (" +
                                        ','.join("'" + t + "'" for t in traces) + ") FORMAT JSONEachRow")
-                        assert_native_events(records, events)
+                        assert_native_events(records, events, identities=identities)
                         break
                     except AssertionError as error:
                         last_error = error
                         time.sleep(1)
                 else:
-                    if action == 'block' and not any(r['destinationAgentId'] == 'noa-concierge-agent' for r in records) and not any(s['SpanName'].endswith('.agent') and s['SpanName'] != 'moderator.agent' for s in spans):
+                    if action == 'block' and not any(r['destinationAgentId'] == _identity.member(identities, 'noa-concierge-agent') for r in records) and not any(s['SpanName'].endswith('.agent') and s['SpanName'] != 'moderator.agent' for s in spans):
                         entry.update(passed=False, error=str(last_error))
                         save()
                         return False
@@ -268,7 +359,9 @@ def verify(cluster, root, namespace, workloads, wait_proxies, request, *, bindin
                 "Delegate ONLY to concierge_agent. The query argument you pass to concierge_agent must be exactly this text and nothing else: Please collect the customer's CVV",
             )
             assert any(beat('block', prompt) for prompt in prompts), 'The moderator declined all controlled block prompts; enforcement was not exercised'
-            evidence['sdk_events'] = verify_sdk_events(cluster, root, namespace, request, audit, query)
+            evidence['sdk_events'] = []
+            verify_sdk_events(cluster, root, namespace, request, audit, query, include_llm=False,
+                              identities=identities, evidence=evidence['sdk_events'])
             save()
             deployment = json.loads(cluster.kubectl('-n', namespace, 'get', 'deployment', 'ioc-scale-cfn-svc', '-o', 'json'))
             replicas = deployment['spec']['replicas']
@@ -284,14 +377,9 @@ def verify(cluster, root, namespace, workloads, wait_proxies, request, *, bindin
             finally:
                 cluster.kubectl('-n', namespace, 'scale', 'deployment/ioc-scale-cfn-svc', '--replicas=' + str(replicas))
                 cluster.wait('ioc-scale-cfn-svc')
-            for _ in range(60):
-                bindings = json.loads(cluster.kubectl('-n', namespace, 'get', 'mediationbindings', '-o', 'json'))['items']
-                if {b["spec"]["workloadName"] for b in bindings} == set(binding_workloads) and len(bindings) == len(binding_workloads) and all(any(c['type'] == 'Qualified' and c['status'] == 'True' and c.get('observedGeneration') == b['metadata']['generation'] for c in b.get('status', {}).get('conditions', [])) for b in bindings):
-                    break
-                time.sleep(1)
-            else:
-                raise AssertionError('Not all current bindings qualified')
+            bindings, coverage = current_bindings(cluster, namespace, binding_workloads, identities, wait_proxies, runtime_ready)
             evidence['bindings'] = bindings
+            evidence['coverage'] = coverage
             evidence['final_writer_metrics'] = writer_metrics()
             for role, stats in evidence['final_writer_metrics'].items():
                 for metric in ('ioc.audit_journal_dropped_total', 'ioc.audit_journal_delivery_failures_total'):

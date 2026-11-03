@@ -1,4 +1,6 @@
 protectedLocal: false
+# Populated from the selected API Service and ready EndpointSlices during install.
+apiServerEgress: []
 # Local development profile. Fixed infrastructure lives in templates/infra-*.yaml.
 development:
   allowInsecure: true
@@ -15,7 +17,6 @@ registry:
   image: registry:2
 mas:
   id: ''
-  profile: noa-profile
 images:
   cf-db:
     repository: ${CF_REGISTRY:-ghcr.io/cisco-eti}/ioc-scale-db
@@ -48,7 +49,7 @@ images:
     repository: ioc-noa-mini-kube-ui
     tag: dev
   explorer:
-    repository: ioc-enforcement-proxy-ui
+    repository: ioc-noa-mini-kube-explorer
     tag: dev
   wasm:
     repository: ioc-noa-mini-kube-wasm

@@ -1,591 +1,464 @@
-"""Exercise the public launcher without starting or stopping real containers."""
+"""Exercise demo lifecycle delegation with isolated native inputs and fake Docker.
+
+The public runtime's capture/controller protocol has its own integration suite.
+Here its entry point records the authoritative owner env; real provisioning calls
+use the management API fixture and actual demo identity validation.
+"""
 import json
 import os
-import re
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
-from tests.support.management_plane_fixture import ManagementPlane
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
+from tests.demos.test_deployment_identity_provision import ManagementFixture
 
 ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = ROOT / "scripts/demos/demo.sh"
 
 
 class DemoLauncherTest(unittest.TestCase):
-    def test_both_adapters_reset_boundary_once_before_first_backend_start(self):
-        for adapter,receiver in (('envoy','enforcement-envoy'),('shadi','noa-mcp-host')):
-            with self.subTest(adapter=adapter):
-                self.log.unlink(missing_ok=True)
-                result=self.run_demo('noa','up',adapter,'docker',DEMO_BUILD='false')
-                self.assertEqual(result.returncode,0,result.stderr)
-                calls=self.calls()
-                reset=[i for i,c in enumerate(calls) if c.endswith('rm --stop --force '+receiver+' noa-mcp mcp-ingress-guard')]
-                self.assertEqual(len(reset),1,calls)
-                backend=next(i for i,c in enumerate(calls) if ' up ' in c and c.endswith(' noa-mcp'))
-                self.assertLess(reset[0],backend)
-                self.assertFalse(any('rm --stop --force mcp-network' in c for c in calls))
-                self.assertTrue(all('--volumes' not in c and '--remove-orphans' not in c for c in calls))
-
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
-        fixture = Path(self.directory.name)
-        deployment = fixture / "cf"
-        deployment.mkdir()
-        (deployment / ".env").write_text("")
-        (deployment / "docker-compose.yml").write_text("services: {}\n")
-        config = fixture / "demo.env"
-        config.write_text("DEMO_PLATFORM=linux/amd64\n")
-        tools = fixture / "bin"
+        self.fixture = Path(self.directory.name).resolve()
+        self.repo = self.fixture / "repo"
+        self.repo.mkdir()
+        subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
+        shutil.copy(ROOT / "Makefile", self.repo / "Makefile")
+        shutil.copytree(ROOT / "scripts", self.repo / "scripts")
+        self.demo = self.repo / "demos/docker-compose/noa"
+        self.demo.mkdir(parents=True)
+        for name in ("bootstrap", "config", "compose", "verification"):
+            shutil.copytree(ROOT / "demos/docker-compose/noa" / name, self.demo / name,
+                            ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        shutil.copy(ROOT / "demos/docker-compose/noa/cf-contract.json", self.demo / "cf-contract.json")
+        self.cf = self.fixture / "cf"
+        self.cf.mkdir()
+        (self.cf / ".env").write_text("CFN_NAME=fixture\n")
+        (self.cf / "docker-compose.yml").write_text("services: {}\n")
+        self.owner = self.fixture / "owner.env"
+        self.owner.write_text("DEMO_PLATFORM=linux/amd64\nAI_GATEWAY_API_KEY='secret-fixture'\n")
+        self.log = self.fixture / "docker.jsonl"
+        self.runtime_log = self.fixture / "runtime.jsonl"
+        tools = self.fixture / "bin"
         tools.mkdir()
-        self.log = fixture / "docker.log"
+        (tools / "python3").symlink_to(sys.executable)
         docker = tools / "docker"
-        docker.write_text(
-            '#!/bin/sh\nprintf "%s\\n" "$*" >> "$DEMO_DOCKER_LOG"\n'
-            'if [ -n "$PLATFORM_LOG" ]; then printf "%s:%s\\n" "${DOCKER_DEFAULT_PLATFORM+x}" "$DOCKER_DEFAULT_PLATFORM" >> "$PLATFORM_LOG"; fi\n'
-            'if [ -n "$STATE_LOG" ]; then printf "%s\\n" "$DEMO_STATE_VOLUME" >> "$STATE_LOG"; fi\n'
-            'if [ -n "$IMAGE_LOG" ]; then printf "%s\\n" "$DEMO_MAS_IMAGE" >> "$IMAGE_LOG"; fi\n'
-            'if [ -n "$CE_TAG_LOG" ]; then printf "%s\\n" "$CF_DEMO_CE_TAG" >> "$CE_TAG_LOG"; fi\n'
-            'if [ -n "$ENFORCEMENT_IMAGE_LOG" ]; then printf "%s|%s|%s|%s|%s|%s|%s\\n" "$DEMO_MEDIATION_IMAGE" "$DEMO_EXPLORER_IMAGE" "$DEMO_SIDECAR_IMAGE" "$DEMO_WASM_IMAGE" "$DEMO_SHADI_VERIFIER_IMAGE" "$DEMO_SHADI_HOST_IMAGE" "$SLIM_MCP_HOST_IMAGE" >> "$ENFORCEMENT_IMAGE_LOG"; fi\n'
-            'if [ -n "$CE_ENV_LOG" ]; then printf "%s|%s|%s\\n" "$COMPOSE_PROFILES" "$DEMO_CE_NAME" "$DEMO_CE_CONFIG_FILE" >> "$CE_ENV_LOG"; fi\n'
-            'case "$*" in *"config --quiet"*) exit "${CONFIG_EXIT:-0}";; esac\n'
-            'case "$*" in *"pull --policy always"*) exit "${PULL_EXIT:-0}";; esac\n'
-            'case "$*" in *"ps --all --services"*) printf "%s\\n" "${EXISTING_SERVICES:-}";; esac\n'
-            'case "$*" in inspect*) printf "true\\n";; esac\n'
-        )
+        docker.write_text('''#!''' + sys.executable + '''
+import json, os, sys
+args = sys.argv[1:]
+if os.getenv('TEST_ENV_LOG'):
+    with open(os.environ['TEST_ENV_LOG'], 'a') as envlog:
+        envlog.write(json.dumps({key: os.environ.get(key) for key in ('AI_GATEWAY_API_KEY', 'AI_GATEWAY_BASE_URL', 'DEMO_CE_CONFIG_FILE')}) + '\\n')
+with open(os.environ['DEMO_DOCKER_LOG'], 'a') as log:
+    log.write(json.dumps(args) + '\\n')
+if args[0] == 'pull':
+    sys.exit(int(os.getenv('PULL_EXIT', '0')))
+if args[0] == 'compose':
+    if args[-2:] == ['config', '--quiet']:
+        sys.exit(int(os.getenv('CONFIG_EXIT', '0')))
+    if args[-3:] == ['config', '--format', 'json']:
+        contract = json.load(open(os.environ['TEST_CF_CONTRACT']))
+        services = {name: {} for name in contract['services']}
+        for name, ports in contract['listens'].items():
+            services[name]['ports'] = [{'target': p, 'published': str(p)} for p in ports]
+        for name, profiles in contract['profiles'].items():
+            services[name]['profiles'] = profiles
+        for name, env in contract['environment'].items():
+            services[name]['environment'] = env
+        print(json.dumps({'services': services}))
+    if args[-3:] == ['ps', '--all', '--services']:
+        print(os.getenv('EXISTING_SERVICES', ''))
+    if args[-2:] == ['config', '--services']:
+        print('envoy\\nagentbridge\\nmediation-core\\npostgres\\nfrontend')
+''')
         docker.chmod(0o755)
-        self.env = os.environ | {
-            "PATH": f"{tools}:{os.environ['PATH']}",
-            "DEMO_CFN_DEPLOYMENT_ROOT": str(deployment),
-            "DEMO_ENV_FILE": str(config),
-            "DEMO_DOCKER_LOG": str(self.log),
-            "GITHUB_TOKEN": "",
-            "DEMO_BUILD": "true",
-            "SLIM_MCP_HOST_IMAGE": "",
-            "DEMO_IMAGES": "",
-            "EXISTING_SERVICES": "",
-        }
-        # Workflow image references must not override each test's image selection fixture.
-        for key in ("MEDIATION_CORE_IMAGE", "FRONTEND_IMAGE", "SIDECAR_IMAGE", "TRACEPARENT_WASM_IMAGE",
-                    "SHADI_VERIFIER_IMAGE", "SHADI_HOST_IMAGE", "DEMO_MEDIATION_IMAGE", "DEMO_EXPLORER_IMAGE",
-                    "DEMO_SIDECAR_IMAGE", "DEMO_WASM_IMAGE", "DEMO_SHADI_VERIFIER_IMAGE", "DEMO_SHADI_HOST_IMAGE",
-                    "CF_REGISTRY", "CF_DEMO_CE_TAG", "DEMO_MAS_IMAGE", "ENFORCEMENT_PROXY_MEDIATION_TAG",
-                    "ENFORCEMENT_PROXY_UI_TAG", "ENFORCEMENT_SIDECAR_TAG", "ENFORCEMENT_WASM_TAG",
-                    "ENFORCEMENT_SHADI_TAG", "ENFORCEMENT_SHADI_HOST_TAG", "ENFORCEMENT_SLIM_MCP_HOST_TAG",
-                    "MCP_GUARD_IMAGE", "ENFORCEMENT_MCP_GUARD_TAG"):
-            self.env.pop(key, None)
-        # Never the real management plane on localhost:9000: the launcher's bootstrap talks to DEMO_MGMT_URL.
-        self.env["DEMO_MGMT_URL"] = self.management_plane([])
+        runtime = self.repo / "scripts/runtime/run-enforcement-proxy-runtime.sh"
+        runtime.write_text('''#!/bin/sh
+exec "$TEST_PYTHON" "$TEST_RUNTIME_RECORDER" "$@"
+''')
+        recorder = self.fixture / "record_runtime.py"
+        recorder.write_text('''import json, os, sys
+from pathlib import Path
+sys.path.insert(0, os.environ['TEST_LITERAL_LIBRARY'])
+from literal_dotenv import load
+with open(os.environ['TEST_RUNTIME_LOG'], 'a') as log:
+    log.write(json.dumps({'action': sys.argv[1], 'env': os.environ['RUNTIME_ENV'],
+        'build': os.environ['DEV_BUILD'], 'owner': load([Path(os.environ['RUNTIME_ENV'])])}) + '\\n')
+sys.exit(int(os.getenv('RUNTIME_EXIT', '0')))
+''')
+        self.env = {key: value for key, value in os.environ.items()
+                    if not key.startswith(('DEMO_', 'RUNTIME_', 'ENFORCEMENT_', 'COMPOSE_'))}
+        self.env.update(PATH=str(tools) + os.pathsep + os.environ['PATH'],
+                        DEMO_CFN_DEPLOYMENT_ROOT=str(self.cf), DEMO_ENV_FILE=str(self.owner),
+                        DEMO_DOCKER_LOG=str(self.log), DEMO_MGMT_URL='http://127.0.0.1:9',
+                        DEMO_BUILD='false', DEMO_IMAGES='', GITHUB_TOKEN='', PYTHON=sys.executable,
+                        TEST_CF_CONTRACT=str(self.demo / 'cf-contract.json'), TEST_PYTHON=sys.executable,
+                        TEST_RUNTIME_RECORDER=str(recorder), TEST_RUNTIME_LOG=str(self.runtime_log),
+                        TEST_LITERAL_LIBRARY=str(self.repo / 'scripts/lib'))
+        self.script = self.repo / "scripts/demos/demo.sh"
 
-    def run_demo(self, *args, make=False, **env):
-        command = ["make", "--no-print-directory", "demo", *args] if make else ["bash", str(SCRIPT), *args]
-        return subprocess.run(command, cwd=ROOT, env=self.env | env, text=True, capture_output=True)
+    def run_demo(self, action='config', adapter='envoy', make=False, **env):
+        command = (["make", "--no-print-directory", "demo", "name=noa", f"action={action}", f"adapter={adapter}", "infra=docker"]
+                   if make else ["/bin/bash", str(self.script), "noa", action, adapter, "docker"])
+        return subprocess.run(command, cwd=self.repo, env=self.env | env, text=True, capture_output=True, timeout=30)
 
     def calls(self):
-        return self.log.read_text().splitlines() if self.log.exists() else []
+        return [json.loads(line) for line in self.log.read_text().splitlines()] if self.log.exists() else []
 
-    def test_pull_mode_uses_cf_registry_and_tags_with_demo_then_shell_precedence(self):
-        cf_env = Path(self.env["DEMO_CFN_DEPLOYMENT_ROOT"]) / ".env"
-        cf_env.write_text("CF_REGISTRY=registry.example/team\nENFORCEMENT_PROXY_MEDIATION_TAG=cf-core\n"
-                          "ENFORCEMENT_SIDECAR_TAG=cf-sidecar\nENFORCEMENT_WASM_TAG=cf-wasm\n"
-                          "ENFORCEMENT_SHADI_TAG=cf-verifier\nENFORCEMENT_SHADI_HOST_TAG=cf-host\n"
-                          "ENFORCEMENT_SLIM_MCP_HOST_TAG=cf-mcp\n")
-        Path(self.env["DEMO_ENV_FILE"]).write_text("DEMO_PLATFORM=linux/amd64\n"
-                                                  "ENFORCEMENT_PROXY_MEDIATION_TAG=demo-core\n"
-                                                  "ENFORCEMENT_PROXY_UI_TAG=demo-ui\n")
-        log = self.log.with_name("enforcement-images.log")
-        result = self.run_demo("name=noa", "images=pull", "action=config", make=True,
-                               ENFORCEMENT_PROXY_UI_TAG="shell-ui", ENFORCEMENT_IMAGE_LOG=str(log))
+    def runtime_calls(self):
+        return [json.loads(line) for line in self.runtime_log.read_text().splitlines()] if self.runtime_log.exists() else []
+
+    def values(self):
+        sys.path.insert(0, str(ROOT / 'scripts/lib'))
+        from literal_dotenv import load
+        return load([self.owner])
+
+    def management(self):
+        fixture = ManagementFixture()
+        class Handler(BaseHTTPRequestHandler):
+            def api(self):
+                body = json.loads(self.rfile.read(int(self.headers['Content-Length']))) if self.command == 'POST' else None
+                result = fixture.call(self.path, self.command, body,
+                                      (409,) if self.path.endswith('/cognition-engines') else ())
+                raw = json.dumps(result).encode()
+                self.send_response(201 if self.command == 'POST' else 200)
+                self.send_header('Content-Length', str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+            do_GET = do_POST = api
+            def log_message(self, *args):
+                pass
+        server = HTTPServer(('127.0.0.1', 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, kwargs={'poll_interval': .01}, daemon=True)
+        thread.start()
+        def close():
+            server.shutdown()
+            server.server_close()
+            thread.join()
+        self.addCleanup(close)
+        return fixture, f'http://127.0.0.1:{server.server_port}'
+
+    def owner_identity(self):
+        services = ['noa', 'noa-moderator', 'noa-schedule-agent', 'noa-itinerary-agent', 'noa-concierge-agent']
+        project = json.loads((self.demo / 'cf-contract.json').read_text())['project']
+        identity = dict(workspace='default', mas_id='owner-mas', workloads=[
+            dict(workload_ref=f'compose:{project}/service:{name}', kind='agent', agent_id=f'canonical-{name}')
+            for name in services] + [dict(workload_ref=f'compose:{project}/service:noa-mcp', kind='mcp_server', mcp_server_id='canonical-mcp')],
+            external_destinations=[dict(setting='AI_GATEWAY_BASE_URL', agent_id='canonical-provider')])
+        path = self.fixture / 'owner-identities.json'
+        path.write_text(json.dumps(identity))
+        return path
+
+    def test_readonly_default_uses_owner_adapter_without_changing_live_desired_policy(self):
+        self.owner.write_text(self.owner.read_text() + "RUNTIME_ADAPTER=shadi\nRUNTIME_IMAGES=local\n")
+        original = self.owner.read_bytes()
+        for action in ('config', 'doctor', 'status', 'logs'):
+            with self.subTest(action=action):
+                self.log.unlink(missing_ok=True)
+                result = self.run_demo(action, adapter='')
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self.owner.read_bytes(), original)
+                self.assertTrue(all(str(self.demo / 'compose/compose.shadi.yaml') in call for call in self.calls() if call[0] == 'compose'))
+        self.assertFalse((self.demo / '.local').exists())
+
+    def test_explicit_live_adapter_mismatch_fails_before_observation_or_retirement(self):
+        self.owner.write_text(self.owner.read_text() + "RUNTIME_ADAPTER=shadi\n")
+        original = self.owner.read_bytes()
+        for action in ('status', 'verify', 'down'):
+            with self.subTest(action=action):
+                result = self.run_demo(action, 'envoy')
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(self.owner.read_bytes(), original)
+        self.assertEqual(self.calls(), [])
+        self.assertEqual(self.runtime_calls(), [])
+
+    def test_up_after_external_attach_keeps_that_identity_as_authority_without_new_mas(self):
+        identity = self.owner_identity()
+        self.owner.write_text(self.owner.read_text() + "RUNTIME_ADAPTER=envoy\nRUNTIME_IDENTITY_FILE='" + str(identity) + "'\n")
+        fixture, url = self.management()
+        result = self.run_demo('up', DEMO_MGMT_URL=url)
         self.assertEqual(result.returncode, 0, result.stderr)
-        expected = [f"registry.example/team/{repo}:{tag}" for repo, tag in (
-            ("ioc-scaling-enforcement-mediation", "demo-core"),
-            ("ioc-scaling-enforcement-proxy-ui", "shell-ui"),
-            ("ioc-scaling-enforcement-proxy-sidecar", "cf-sidecar"),
-            ("ioc-scaling-enforcement-proxy-wasm", "cf-wasm"),
-            ("ioc-scaling-enforcement-proxy-shadi-verifier", "cf-verifier"),
-            ("ioc-scaling-enforcement-proxy-shadi-host", "cf-host"),
-            ("ioc-scaling-enforcement-proxy-slim-mcp-host", "cf-mcp"))]
-        self.assertEqual(set(log.read_text().splitlines()), {"|".join(expected)})
+        self.assertEqual(fixture.created, [])
+        self.assertEqual(self.runtime_calls()[0]['owner']['RUNTIME_IDENTITY_FILE'], str(identity))
+        self.assertEqual((Path(self.values()['DEMO_IDENTITY_DIRECTORY']) / 'mas-id').read_text(), 'owner-mas\n')
+        self.assertFalse((Path(self.values()['DEMO_IDENTITY_DIRECTORY']) / 'provisioning-receipt.json').exists())
 
-    def test_local_defaults_stay_dev_when_cf_config_selects_published_tags(self):
-        (Path(self.env["DEMO_CFN_DEPLOYMENT_ROOT"]) / ".env").write_text(
-            "ENFORCEMENT_PROXY_MEDIATION_TAG=latest\nENFORCEMENT_SIDECAR_TAG=release\n")
-        log = self.log.with_name("enforcement-images.log")
-        result = self.run_demo("noa", "config", "envoy", "docker", ENFORCEMENT_IMAGE_LOG=str(log))
+    def test_compose_child_receives_literal_owner_credentials_and_generated_paths(self):
+        observed = self.fixture / 'observed-environment.jsonl'
+        self.owner.write_text("AI_GATEWAY_API_KEY='owner-$KEY\nsecond literal line'\nAI_GATEWAY_BASE_URL='https://owner/v1'\n")
+        original = self.owner.read_bytes()
+        result = self.run_demo('config', TEST_ENV_LOG=str(observed), AI_GATEWAY_API_KEY='stale-key',
+                               AI_GATEWAY_BASE_URL='https://stale/v1', DEMO_CE_CONFIG_FILE='/stale/config')
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(set(log.read_text().splitlines()), {
-            "ioc-scaling-enforcement-mediation:dev|ioc-enforcement-proxy-ui:dev|"
-            "ioc-enforcement-sidecar:dev|ioc-enforcement-traceparent:dev|"
-            "ioc-enforcement-shadi-verifier:dev|ioc-enforcement-shadi-host:dev|ioc-enforcement-slim-mcp-host:dev"})
+        rows = [json.loads(line) for line in observed.read_text().splitlines()]
+        self.assertTrue(rows)
+        for row in rows:
+            self.assertEqual(row['AI_GATEWAY_API_KEY'], 'owner-$KEY\nsecond literal line')
+            self.assertEqual(row['AI_GATEWAY_BASE_URL'], 'https://owner/v1')
+            self.assertEqual(row['DEMO_CE_CONFIG_FILE'], str(self.demo / '.local/automatic/ce-config.json'))
+        self.assertEqual(self.owner.read_bytes(), original)
+        self.assertNotIn('owner-$KEY', result.stdout + result.stderr)
 
-    def test_sample_configuration_allows_published_mcp_selection(self):
-        Path(self.env["DEMO_ENV_FILE"]).write_text((ROOT / "demos/docker-compose/noa/.env.example").read_text())
-        log = self.log.with_name("enforcement-images.log")
-        result = self.run_demo("name=noa", "adapter=shadi", "images=pull", "build=false", make=True,
-                               ENFORCEMENT_IMAGE_LOG=str(log), CF_REGISTRY="registry.example/team",
-                               ENFORCEMENT_SLIM_MCP_HOST_TAG="selected")
+    def test_invalid_explicit_identity_does_not_change_owner_even_for_up(self):
+        invalid = self.fixture / 'incomplete-owner.yaml'
+        invalid.write_text('mas_id: owner-only\nworkloads: []\n')
+        original = self.owner.read_bytes()
+        result = self.run_demo('up', DEMO_IDENTITY_FILE=str(invalid))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.owner.read_bytes(), original)
+        self.assertEqual(self.calls(), [])
+        self.assertEqual(self.runtime_calls(), [])
+        self.assertFalse((self.demo / '.local').exists())
+
+    def test_helpers_build_before_platform_database_mutation(self):
+        fixture, url = self.management()
+        result = self.run_demo('up', DEMO_MGMT_URL=url, DEMO_BUILD='true')
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual({line.split("|")[-1] for line in log.read_text().splitlines()},
-                         {"registry.example/team/ioc-scaling-enforcement-proxy-slim-mcp-host:selected"})
-        self.assertTrue(any("pull --policy always" in c and c.endswith("noa-mcp-host") for c in self.calls()))
-        self.assertFalse(any(c.startswith("build ") for c in self.calls()))
+        calls = self.calls()
+        database = next(i for i, call in enumerate(calls) if call[-4:] == ['up', '-d', '--wait', 'ioc-scale-db'])
+        builds = [i for i, call in enumerate(calls) if call[0] == 'build']
+        self.assertTrue(builds)
+        self.assertTrue(all(index < database for index in builds))
+        self.assertEqual(len(fixture.created), 1)
+        self.assertEqual(self.runtime_calls()[0]['build'], 'true')
 
-    def test_pull_mode_downloads_only_selected_enforcement_adapter_and_builds_demo_helpers(self):
-        for adapter, services in (("envoy", "enforcement-sidecar-init enforcement-traceparent-init"),
-                                  ("shadi", "enforcement-shadi-verifier demo-credentials noa-mcp-host")):
+    def test_public_config_selects_native_context_and_one_canonical_recipe_for_both_adapters(self):
+        for adapter in ('envoy', 'shadi'):
             with self.subTest(adapter=adapter):
                 self.log.unlink(missing_ok=True)
-                result = self.run_demo("noa", "up", adapter, "docker", DEMO_IMAGES="pull")
+                result = self.run_demo(adapter=adapter, make=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                calls = self.calls()
-                pulls = [c for c in calls if "pull --policy always" in c]
-                self.assertEqual(len(pulls), 1, calls)
-                self.assertIn("enforcement-mediation-core enforcement-explorer-ui mcp-ingress-guard " + services, pulls[0])
-                self.assertFalse(any('Dockerfile.mcp-ingress-guard' in c for c in calls if c.startswith('build ')))
-                self.assertFalse(any("Dockerfile.ioc-" in c or "Dockerfile.enforcement-" in c or
-                                     "Dockerfile.traceparent-wasm" in c for c in calls if c.startswith("build ")))
-                self.assertTrue(any("-t ioc-noa-demo-ui:dev " in c for c in calls))
-                helper = "ioc-demo-envoy-setup:dev" if adapter == "envoy" else "ioc-noa-mas-shadi:dev"
-                self.assertTrue(any("-t " + helper + " " in c for c in calls))
-                first_start = next(i for i, c in enumerate(calls) if " up " in c)
-                self.assertLess(calls.index(pulls[0]), first_start)
+                recipe = str(self.repo / 'deployments/compose/enforcement-proxy-runtime/compose.yaml')
+                for call in self.calls():
+                    self.assertEqual(call.count(recipe), 1)
+                    self.assertIn(str(self.demo / f'compose/compose.{adapter}.yaml'), call)
+                    self.assertIn(str(self.cf / 'docker-compose.yml'), call)
+                self.assertNotIn('RUNTIME_ADAPTER', self.values())
+                self.assertFalse((self.demo / '.local').exists())
+                self.assertEqual(self.runtime_calls(), [])
 
-    def test_pull_failure_prevents_any_start_or_build(self):
-        result = self.run_demo("noa", "up", "envoy", "docker", DEMO_IMAGES="pull", PULL_EXIT="1")
-        self.assertNotEqual(result.returncode, 0)
-        self.assertTrue(any("pull --policy always" in c for c in self.calls()))
-        self.assertFalse(any(c.startswith("build ") or " up " in c for c in self.calls()))
-
-    def test_pull_mode_can_reuse_demo_helpers_without_a_build_token(self):
-        result = self.run_demo("name=noa", "images=pull", "build=false", make=True)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertTrue(any("pull --policy always" in c for c in self.calls()))
-        self.assertFalse(any(c.startswith("build ") for c in self.calls()))
-
-    def test_invalid_image_mode_fails_before_docker(self):
-        result = self.run_demo("noa", "up", "envoy", "docker", DEMO_IMAGES="typo")
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("images must be local or pull", result.stderr)
-        self.assertEqual(self.calls(), [])
-
-    def test_demo_env_selects_image_mode_mas_and_ce_without_shell_exports(self):
-        Path(self.env["DEMO_ENV_FILE"]).write_text("DEMO_IMAGES=pull\nDEMO_MAS_IMAGE=example.test/noa:demo\n"
-                                                  "CF_DEMO_CE_TAG=demo-ce\n")
-        image_log = self.log.with_name("image.log")
-        ce_log = self.log.with_name("ce-tag.log")
-        result = self.run_demo("noa", "config", "envoy", "docker", IMAGE_LOG=str(image_log), CE_TAG_LOG=str(ce_log))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(set(image_log.read_text().splitlines()), {"example.test/noa:demo"})
-        self.assertEqual(set(ce_log.read_text().splitlines()), {"demo-ce"})
-
-    def test_quoted_commented_env_settings_resolve_without_executing_shell_code(self):
-        marker = self.log.with_name("must-not-exist")
-        Path(self.env["DEMO_ENV_FILE"]).write_text(
-            'export DEMO_IMAGES = "pull" # choose published images\n'
-            "CF_REGISTRY='registry.example/team' # registry\n"
-            "ENFORCEMENT_PROXY_MEDIATION_TAG=old\n"
-            'ENFORCEMENT_PROXY_MEDIATION_TAG="release" # last value wins\n'
-            f"UNRELATED=$(touch {marker})\n")
-        log = self.log.with_name("enforcement-images.log")
-        result = self.run_demo("noa", "config", "envoy", "docker", ENFORCEMENT_IMAGE_LOG=str(log))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        images = log.read_text().splitlines()[0].split("|")
-        self.assertEqual(images[0], "registry.example/team/ioc-scaling-enforcement-mediation:release")
-        self.assertEqual(images[1], "registry.example/team/ioc-scaling-enforcement-proxy-ui:latest")
-        self.assertFalse(marker.exists())
-
-    def test_local_custom_tag_is_built_at_the_same_reference_passed_to_compose(self):
-        Path(self.env["DEMO_ENV_FILE"]).write_text("DEMO_PLATFORM=linux/amd64\nENFORCEMENT_SIDECAR_TAG=local-test\n")
-        log = self.log.with_name("enforcement-images.log")
-        result = self.run_demo("noa", "build", "envoy", "docker", GITHUB_TOKEN="fixture", ENFORCEMENT_IMAGE_LOG=str(log))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertTrue(any("-t ioc-enforcement-sidecar:local-test " in c for c in self.calls()))
-        self.assertIn("ioc-enforcement-sidecar:local-test", log.read_text().splitlines()[0].split("|"))
-
-    def test_canonical_noa_selects_real_envoy_enforcement_stack(self):
-        result = self.run_demo("name=noa", "adapter=envoy", "action=config", make=True)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        calls = self.calls()
-        self.assertTrue(all("noa/compose/compose.envoy.yaml" in c for c in calls))
-        self.assertTrue(all("/cf/docker-compose.yml" in c and "noa/compose/compose.yaml" in c for c in calls))
-
-    def test_noa_envoy_reloads_disk_configuration_before_clients_start(self):
-        result = self.run_demo("noa", "up", "envoy", "docker", DEMO_BUILD="false")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        calls = self.calls()
-        reloads = [i for i, call in enumerate(calls) if call.endswith("rm --stop --force enforcement-envoy noa-mcp mcp-ingress-guard")]
-        starts = [i for i, call in enumerate(calls) if "up -d" in call and
-                  call.endswith("demo-noa-ui enforcement-explorer-ui")]
-        self.assertEqual(len(reloads), 1, "Envoy would keep the old on-disk listener configuration")
-        self.assertEqual(len(starts), 1)
-        self.assertLess(reloads[0], starts[0])
-        self.assertFalse(any("--volumes" in call or "down -v" in call for call in calls))
-
-    def test_noa_does_not_silently_ignore_unsupported_adapter_or_infra(self):
-        for adapter, infra in (("typo", "docker"), ("envoy", "k8s")):
-            result = self.run_demo("noa", "up", adapter, infra, DEMO_BUILD="false")
-            self.assertNotEqual(result.returncode, 0)
-        self.assertEqual(self.calls(), [])
-
-    def test_noa_selects_restored_shadi_profile(self):
-        result = self.run_demo("noa", "config", "shadi", "docker")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertTrue(self.calls())
-        self.assertTrue(all("noa/compose/compose.shadi.yaml" in call for call in self.calls()))
-        self.assertFalse(any("noa/compose/compose.envoy.yaml" in call for call in self.calls()))
-
-    def test_retired_sre_name_fails_before_docker(self):
-        result = self.run_demo("sre", "status", "envoy", "docker")
-        self.assertEqual(result.returncode, 2)
-        self.assertEqual(self.calls(), [])
-
-    def test_noa_builds_local_images_for_native_envoy(self):
-        common = ("ioc-scaling-enforcement-mediation:dev",
-                  "ioc-enforcement-proxy-ui:dev")
-        for adapter, tags in (("envoy", ("ioc-demo-envoy-setup:dev", "ioc-enforcement-sidecar:dev", "ioc-enforcement-traceparent:dev")),):
-            result = self.run_demo("noa", "build", adapter, "docker", GITHUB_TOKEN="fixture")
+    def test_owner_environment_is_protected_literal_and_reused_without_secret_output(self):
+        marker = self.fixture / 'must-not-execute'
+        secret = 'token-$(touch ' + str(marker) + ')'
+        self.owner.write_text("# keep owner comments\nAI_GATEWAY_API_KEY='" + secret + "'\n")
+        original = self.owner.read_bytes()
+        for _ in range(2):
+            result = self.run_demo()
             self.assertEqual(result.returncode, 0, result.stderr)
-            calls = self.calls()
-            for tag in (*common, *tags):
-                self.assertTrue(any("-t " + tag + " " in call for call in calls), tag)
-            self.assertTrue(any(call.startswith("build --platform ") and call.endswith(" -t ioc-noa-demo-ui:dev " + str(ROOT / "demos/docker-compose/noa/ui")) for call in calls))
-            self.assertFalse(any(":clean" in call for call in calls))
-            # OXP and CFN come from the CF deployment's Compose, never from a local build.
-            self.assertFalse(any("ioc-scale-cfn-svc" in call and call.startswith("build") for call in calls))
-            self.assertFalse(any(call.endswith("build oxp-api") for call in calls))
-            # The UI and kernel guard follow the deployment platform.
-            platform_builds = [call for call in calls if call.startswith("build --platform")]
-            self.assertEqual(len(platform_builds), 2, platform_builds)
-            self.assertTrue(any(call.endswith(" -t ioc-noa-demo-ui:dev " + str(ROOT / "demos/docker-compose/noa/ui")) for call in platform_builds))
-            self.assertTrue(any("-t ioc-mcp-ingress-guard:dev " in call for call in platform_builds))
+            self.assertNotIn(secret, result.stdout + result.stderr)
+        self.assertFalse(marker.exists())
+        self.assertEqual(self.values()['AI_GATEWAY_API_KEY'], secret)
+        self.assertEqual(self.owner.read_bytes(), original)
+        self.assertIn('# keep owner comments', self.owner.read_text())
+        self.assertFalse((self.demo / '.local/integration.env').exists())
 
-    def test_noa_builds_the_selected_native_mcp_local_image(self):
-        for image in ("", "local.example/mcp:selected"):
-            with self.subTest(image=image):
-                self.log.unlink(missing_ok=True)
-                result = self.run_demo("noa", "build", "shadi", "docker",
-                                       GITHUB_TOKEN="fixture", SLIM_MCP_HOST_IMAGE=image)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                native = [call for call in self.calls() if "Dockerfile.ioc-slim-mcp-host" in call]
-                self.assertEqual(len(native), 1)
-                self.assertIn("-t " + (image or "ioc-enforcement-slim-mcp-host:dev") + " ", native[0])
+    def test_doctor_checks_cf_contract_without_building_or_starting(self):
+        result = self.run_demo('doctor')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(any(call[-2:] == ['config', '--quiet'] for call in self.calls()))
+        self.assertFalse(any(call[0] in ('build', 'pull') or 'up' in call for call in self.calls()))
+        self.assertEqual(self.runtime_calls(), [])
 
-    def test_native_mcp_digest_requires_pull_or_reuse_before_any_build(self):
-        result = self.run_demo("noa", "build", "shadi", "docker", GITHUB_TOKEN="fixture",
-                               SLIM_MCP_HOST_IMAGE="registry.example/mcp@sha256:" + "a" * 64)
+    def test_invalid_compose_prevents_builds_provisioning_and_runtime_enrollment(self):
+        result = self.run_demo('up', CONFIG_EXIT='1')
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("digest-pinned", result.stderr)
-        self.assertFalse(any(c.startswith("build ") for c in self.calls()))
+        self.assertFalse(any(call[0] in ('build', 'pull') or 'up' in call for call in self.calls()))
+        self.assertEqual(self.runtime_calls(), [])
 
-    def test_event_exporter_is_the_published_image_at_latest_and_is_not_built(self):
-        result = self.run_demo("noa", "build", "envoy", "docker", GITHUB_TOKEN="fixture")
+    def test_cf_restart_does_not_manually_restart_an_adapter(self):
+        for adapter in ('envoy', 'shadi'):
+            self.log.unlink(missing_ok=True)
+            result = self.run_demo('cf-start', adapter)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(len(self.calls()), 1)
+            self.assertEqual(self.calls()[0][-5:], ['up', '-d', '--wait', '--no-deps', 'ioc-scale-cfn-svc'])
+            self.assertEqual(self.runtime_calls(), [])
+
+    def test_down_retires_only_the_selected_runtime_and_preserves_data(self):
+        result = self.run_demo('down', 'shadi', EXISTING_SERVICES='noa\nnoa-moderator\nmcp-network\nioc-scale-db\nother-app')
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertFalse(any("event-exporter" in c or "ioc-scaling-oxp" in c for c in self.calls() if c.startswith("build") or " build " in c))
+        runtime = self.runtime_calls()
+        self.assertEqual([(call['action'], call['env']) for call in runtime], [('down', str(self.owner))])
+        removed = [call[-1] for call in self.calls() if 'rm' in call]
+        self.assertEqual(set(removed), {'noa', 'noa-moderator', 'mcp-network'})
+        for call in self.calls():
+            self.assertFalse(any(arg in call for arg in ('--volumes', '--remove-orphans', '-v', 'down')))
+        self.assertNotIn('other-app', removed)
 
-    def test_noa_does_not_require_a_platform_setting(self):
-        Path(self.env["DEMO_ENV_FILE"]).write_text("")
-        result = self.run_demo("noa", "doctor", "envoy", "docker", DEMO_PLATFORM="")
-        self.assertEqual(result.returncode, 0, result.stderr)
-
-    def test_the_noa_runtime_builds_for_amd64_and_the_ui_for_the_demo_platform(self):
-        # The SHADi runtime layers on the amd64-only application image and its services are pinned to linux/amd64, while
-        # the other demo images follow DEMO_PLATFORM; Compose cannot build both under one DOCKER_DEFAULT_PLATFORM.
-        result = self.run_demo("noa", "build", "shadi", "docker", GITHUB_TOKEN="fixture", DEMO_PLATFORM="linux/arm64")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        calls = self.calls()
-        runtime = [c for c in calls if c.endswith(" -t ioc-noa-mas-shadi:dev " + str(ROOT / "demos/docker-compose/noa/runtime"))]
-        self.assertEqual(len(runtime), 1, calls)
-        self.assertIn("--platform linux/amd64 --target shadi --build-arg MAS_IMAGE=", runtime[0])
-        ui = [c for c in calls if c.endswith(" -t ioc-noa-demo-ui:dev " + str(ROOT / "demos/docker-compose/noa/ui"))]
-        self.assertEqual(len(ui), 1, calls)
-        self.assertIn("--platform linux/arm64", ui[0])
-        self.assertFalse(any(c.startswith("build noa") or c.endswith("build noa") or c.endswith("build demo-noa-ui") for c in calls))
-
-    def test_noa_leaves_the_cf_default_platform_to_compose(self):
-        # The CF images take their platform from DOCKER_DEFAULT_PLATFORM in the CF .env;
-        # every demo service sets platform explicitly, so the launcher must not blank it.
-        log = self.log.with_name("platform.log")
-        result = self.run_demo("noa", "config", "envoy", "docker",
-            DOCKER_DEFAULT_PLATFORM="linux/amd64", PLATFORM_LOG=str(log))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(set(log.read_text().splitlines()), {"x:linux/amd64"})
-
-    def test_the_application_is_the_published_image_at_latest_unless_overridden(self):
-        for name, extra, check in (
-            ("default", {}, lambda image: self.assertEqual(image, "ghcr.io/cisco-eti/oxp/container-images/noa-trip-planner-a2a:latest")),
-            ("override", {"DEMO_MAS_IMAGE": "local/noa:dev"}, lambda image: self.assertEqual(image, "local/noa:dev")),
-        ):
-            with self.subTest(name):
-                log = self.log.with_name("image.log")
-                log.unlink(missing_ok=True)
-                result = self.run_demo("noa", "config", "envoy", "docker", IMAGE_LOG=str(log), **extra)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                images = set(log.read_text().splitlines())
-                self.assertEqual(len(images), 1, images)
-                check(images.pop())
-
-    def test_the_ce_is_the_cf_demo_ce_at_latest_selected_by_its_profile(self):
-        for name, extra, check in (
-            ("default", {}, lambda tag: self.assertEqual(tag, "latest")),
-            ("override", {"CF_DEMO_CE_TAG": "2026-10-19-7b576ae"}, lambda tag: self.assertEqual(tag, "2026-10-19-7b576ae")),
-        ):
-            with self.subTest(name):
-                log = self.log.with_name("ce-tag.log")
-                log.unlink(missing_ok=True)
-                result = self.run_demo("noa", "config", "envoy", "docker", CE_TAG_LOG=str(log), **extra)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                tags = set(log.read_text().splitlines())
-                self.assertEqual(len(tags), 1, tags)
-                check(tags.pop())
-        built = self.run_demo("noa", "build", "envoy", "docker", GITHUB_TOKEN="fixture")
-        self.assertEqual(built.returncode, 0, built.stderr)
-        self.assertFalse(any("demo-ce" in c or "fake-ce" in c for c in self.calls() if " build " in c or c.startswith("build")))
-
-    def test_the_cf_demo_ce_gets_its_profile_name_and_the_shipped_policy_unless_overridden(self):
-        shipped = str(ROOT / "demos/docker-compose/noa/config/config.json")
-        for name, extra, policy in (("default", {}, shipped), ("override", {"DEMO_CONTENT_CONFIG": "/tmp/custom.json"}, "/tmp/custom.json")):
-            with self.subTest(name):
-                log = self.log.with_name("ce-env.log")
-                log.unlink(missing_ok=True)
-                result = self.run_demo("noa", "config", "envoy", "docker", CE_ENV_LOG=str(log), **extra)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(set(log.read_text().splitlines()), {f"demo-ce|noa-demo-ce|{policy}"})
-
-    def test_the_demo_does_not_need_a_checkout_of_the_sample_application(self):
-        result = self.run_demo("noa", "doctor", "envoy", "docker")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertFalse(any("NOA_SAMPLE_SOURCE" in c for c in self.calls()))
-        self.assertNotIn("upstream NOA checkout", result.stderr)
-
-    def test_retired_noa_names_fail_before_docker(self):
-        for name in ("noa-trip-planner", "noa-a2a"):
-            self.assertNotEqual(self.run_demo(name, "status", "shadi", "docker").returncode, 0)
-        self.assertEqual(self.calls(), [])
-
-    def test_removed_financial_demo_fails_before_docker(self):
-        for args in (["financial-assistant", "status", "envoy", "docker"], ["name=financial-assistant", "adapter=envoy", "action=status"]):
-            result = self.run_demo(*args, make=args[0].startswith("name="))
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("removed", result.stderr)
-        self.assertEqual(self.calls(), [])
-
-    def test_make_selects_envoy_for_noa(self):
-        result = self.run_demo("name=noa", "adapter=envoy", "infra=docker", "action=status", make=True)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertTrue(any("noa/compose/compose.envoy.yaml" in call and call.endswith("ps --all") for call in self.calls()))
-        self.assertFalse(any("compose.shadi.yaml" in call for call in self.calls()))
-
-    def test_noa_has_its_own_mas_state_volume(self):
-        log = self.log.with_name("state.log")
-        result = self.run_demo("name=noa", "adapter=envoy", "action=status", make=True,
-                               STATE_LOG=str(log), DEMO_STATE_VOLUME="")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(log.read_text().splitlines(), ["ioc-scale-demo-noa-state"])
-
-    def test_missing_name_and_unsupported_k8s_do_not_touch_docker(self):
-        for args in ([], ["noa", "up", "shadi", "k8s"]):
-            with self.subTest(args=args):
-                result = self.run_demo(*args)
-                self.assertNotEqual(result.returncode, 0)
-        self.assertIn("infra must be docker or mini-kube", result.stderr)
-        self.assertEqual(self.calls(), [])
-
-    def test_invalid_adapter_and_action_fail_before_docker(self):
-        for args in (["noa", "up", "typo", "docker"], ["noa", "typo", "envoy", "docker"]):
-            with self.subTest(args=args):
-                self.assertNotEqual(self.run_demo(*args).returncode, 0)
-        self.assertEqual(self.calls(), [])
-
-    def test_logs_are_bounded_and_do_not_require_source_or_token(self):
-        result = self.run_demo("noa", "logs", "shadi", "docker")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertTrue(any(call.endswith("logs --follow --tail 100") for call in self.calls()))
-
-    def test_doctor_validates_compose_without_building_or_starting(self):
-        result = self.run_demo("noa", "doctor", "envoy", "docker")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertTrue(any(call.endswith("config --quiet") for call in self.calls()))
-        self.assertFalse(any(call.startswith("build ") or " up " in call for call in self.calls()))
-
-    def test_reuse_images_starts_shared_stack_without_build_credentials(self):
-        result = self.run_demo("name=noa", "adapter=envoy", "build=false", make=True)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertFalse(any(call.startswith("build ") for call in self.calls()))
-        self.assertTrue(any("CREATE DATABASE cfn_audit" in call for call in self.calls()))
-        self.assertTrue(any("--wait-timeout 180" in call for call in self.calls()))
-
-    def test_invalid_compose_prevents_any_start_or_build(self):
-        result = self.run_demo("noa", "up", "envoy", "docker", DEMO_BUILD="false", CONFIG_EXIT="1")
+    def test_failed_retirement_prevents_manual_namespace_removal(self):
+        result = self.run_demo('down', RUNTIME_EXIT='1', EXISTING_SERVICES='noa\nmcp-network')
         self.assertNotEqual(result.returncode, 0)
-        self.assertFalse(any(call.startswith("build ") or " up " in call for call in self.calls()))
-
-    def test_down_never_deletes_volumes(self):
-        result = self.run_demo("noa", "down", "shadi", "docker")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertTrue(any(call.endswith("ps --all --services") for call in self.calls()))
-        self.assertFalse(any("--volumes" in call or " -v" in call for call in self.calls()))
-
-    def test_noa_reuses_images_when_build_is_disabled(self):
-        result = self.run_demo("noa", "up", "envoy", "docker", DEMO_BUILD="false")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertTrue(any("--no-build" in call and "--wait-timeout 180" in call for call in self.calls()))
-        self.assertFalse(any("--build" in call for call in self.calls()))
-
-    def test_help_does_not_require_any_environment(self):
-        result = self.run_demo("--help")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("action=", result.stdout)
         self.assertEqual(self.calls(), [])
 
-    def test_help_does_not_offer_retired_noa_enforcement_actions(self):
-        result = self.run_demo("--help")
+    def test_bootstrap_no_starts_only_the_platform_and_does_not_delete_previous_ids(self):
+        fixture, url = self.management()
+        result = self.run_demo('up', DEMO_BOOTSTRAP='no', DEMO_MGMT_URL=url)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertNotIn("fail-closed", result.stdout)
-        self.assertIn("NOA", result.stdout)
-        self.assertEqual(self.calls(), [])
+        self.assertEqual(fixture.created, [])
+        self.assertEqual(self.runtime_calls(), [])
+        self.assertIn('Platform ready', result.stdout)
+        self.assertFalse(any('rm' in call for call in self.calls()))
+        self.assertFalse(any('up' in call and any(name in call for name in ('noa', 'noa-mcp', 'demo-noa-ui', 'ioc-scale-cf-demo-ce')) for call in self.calls()))
 
-    def test_retired_lifecycle_targets_are_not_accepted(self):
-        for target in ("demo-sre-up", "demo-financial-up", "demo-noa-a2a-up"):
-            with self.subTest(target=target):
-                result = subprocess.run(["make", "-n", target], cwd=ROOT, text=True, capture_output=True)
-                self.assertNotEqual(result.returncode, 0)
-
-    def management_plane(self, systems, workspace_cfn="cfn", nodes=None):
-        """A fake management plane; the PUTs it received are in self.mgmt_puts and the POSTs in self.mgmt_posts."""
-        plane = ManagementPlane(systems, workspace_cfn, nodes)
-        self.addCleanup(plane.close)
-        self.mgmt_puts, self.mgmt_posts = plane.puts, plane.posts
-        return plane.url
-
-    def test_invalid_bootstrap_value_fails_before_docker(self):
-        result = self.run_demo("noa", "up", "envoy", "docker", DEMO_BOOTSTRAP="maybe")
-        self.assertEqual(result.returncode, 2)
-        self.assertIn("bootstrap must be yes or no", result.stderr)
-        self.assertEqual(self.calls(), [])
-
-    def test_bootstrap_defaults_to_yes_and_creates_the_mas_before_the_mas_workload(self):
-        mgmt = self.management_plane([])
-        result = self.run_demo("name=noa", "adapter=envoy", "build=false", make=True, DEMO_MGMT_URL=mgmt)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        calls = self.calls()
-        # The bootstrap runs on the host: it creates the MAS with its agents and associates the registered CE ...
-        self.assertEqual([path for path, _ in self.mgmt_posts], [
-            "/api/workspaces/ws/multi-agentic-systems",
-            "/api/workspaces/ws/multi-agentic-systems/created-mas/cognition-engines"])
-        self.assertEqual(self.mgmt_posts[0][1]["name"], "ioc-noa-demo")
-        self.assertEqual(self.mgmt_posts[1][1], {"ce_id": "ce"})
-        # ... and the launcher writes its id to the state volume, then reloads the CFN, then starts the workload.
-        write = next(i for i, c in enumerate(calls) if "MAS_ID=created-mas" in c and "/demo-state/mas-id" in c)
-        restart = next(i for i, c in enumerate(calls) if c.endswith("restart ioc-scale-cfn-svc"))
-        workload = next(i for i, c in enumerate(calls) if " up " in c and "demo-noa-ui" in c)
-        self.assertLess(write, restart)
-        self.assertLess(restart, workload)
-        self.assertFalse(any("demo-bootstrap" in c for c in calls), "there is no bootstrap container")
-
-    def test_the_cfn_name_of_the_cf_env_chooses_the_cfn_the_workspace_is_bound_to(self):
-        (Path(self.env["DEMO_CFN_DEPLOYMENT_ROOT"]) / ".env").write_text('CFN_NAME="the chosen one"\n')
-        mgmt = self.management_plane([], workspace_cfn=None, nodes=[
-            {"id": "other", "name": "another node", "status": "online"},
-            {"id": "cfn", "name": "the chosen one", "status": "online"}])
-        result = self.run_demo("noa", "up", "envoy", "docker", DEMO_BUILD="false", DEMO_BOOTSTRAP="no", DEMO_MGMT_URL=mgmt)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.mgmt_puts, [("/api/workspaces/ws", {"cfn_id": "cfn"})])
-
-    def test_bootstrap_no_starts_the_platform_only_and_skips_the_bootstrap(self):
-        mgmt = self.management_plane([], workspace_cfn=None)
-        result = self.run_demo("name=noa", "adapter=envoy", "build=false", "bootstrap=no", make=True,
-                               DEMO_MGMT_URL=mgmt)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        calls = self.calls()
-        # The CFN UI cannot bind the workspace, and the management plane refuses CE associations without it.
-        self.assertEqual(self.mgmt_puts, [("/api/workspaces/ws", {"cfn_id": "cfn"})])
-        self.assertTrue(any(c.endswith("restart ioc-scale-cfn-svc") for c in calls), "the CFN reads its workspace at startup")
-        self.assertEqual(self.mgmt_posts, [], "the MAS and the CE association come from the CFN UI")
-        # Creating the CE container without starting it only creates the state volume.
-        self.assertFalse(any(" up " in c and "--no-start" not in c and ("demo-noa-ui" in c or "noa-mcp" in c or "ioc-scale-cf-demo-ce" in c) for c in calls))
-        self.assertTrue(any("rm --stop --force ioc-scale-cf-demo-ce" in c for c in calls))
-        self.assertTrue(any("rm -f /demo-state/mas-id" in c for c in calls), "a stale MAS ID must be cleared")
-        self.assertTrue(any("ioc-scale-cfn-svc" in c and " up " in c for c in calls), "the CFN must be online for the UI")
-        self.assertTrue(any("ioc-scale-cf-mgmt-plane-ui" in c and " up " in c for c in calls))
-        self.assertTrue(any("enforcement-explorer-ui" in c and " up " in c for c in calls))
-        self.assertIn("Platform ready (bootstrap=no)", result.stdout)
-
-    def test_bootstrap_no_leaves_an_already_bound_workspace_alone(self):
-        mgmt = self.management_plane([], workspace_cfn="cfn")
-        result = self.run_demo("noa", "up", "envoy", "docker", DEMO_BUILD="false", DEMO_BOOTSTRAP="no", DEMO_MGMT_URL=mgmt)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.mgmt_puts, [])
-        self.assertFalse(any(c.endswith("restart ioc-scale-cfn-svc") for c in self.calls()))
-
-    def test_register_ce_starts_only_the_ce(self):
-        result = self.run_demo("noa", "register-ce", "envoy", "docker", DEMO_BUILD="false")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        ups = [c for c in self.calls() if " up " in c]
-        self.assertEqual(len(ups), 1, ups)
-        self.assertTrue(ups[0].endswith("ioc-scale-cf-demo-ce"))
-
-    def test_attach_binds_the_ui_created_mas_and_starts_the_workload(self):
-        mas = "0a0a0a0a-1111-2222-3333-444444444444"
-        mgmt = self.management_plane([
-            {"id": mas, "name": "from-the-ui", "agents": [], "cognition_engines": [{"ce_id": "ce"}]},
-            {"id": "99999999-1111-2222-3333-444444444444", "name": "other", "agents": [], "cognition_engines": []}])
-        result = self.run_demo("noa", "attach", "envoy", "docker", DEMO_BUILD="false", DEMO_MGMT_URL=mgmt,
-                               DEMO_MAS_ID=mas)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        calls = self.calls()
-        write = next(i for i, c in enumerate(calls) if f"MAS_ID={mas}" in c and "/demo-state/mas-id" in c)
-        restart = next(i for i, c in enumerate(calls) if c.endswith("restart ioc-scale-cfn-svc"))
-        workload = next(i for i, c in enumerate(calls) if " up " in c and "demo-noa-ui" in c)
-        self.assertLess(write, restart)
-        self.assertLess(restart, workload)
-        self.assertTrue(any(" up " in c and c.endswith("noa-mcp") for c in calls))
-        self.assertEqual(self.mgmt_posts, [], "attach never creates anything in the management plane")
-        self.assertIn("from-the-ui", result.stderr)
-
-    def test_attach_rejects_other_adapter_before_mutating_its_namespace(self):
-        mas='0a0a0a0a-1111-2222-3333-444444444444'
-        mgmt=self.management_plane([{'id':mas,'name':'from-the-ui','agents':[],'cognition_engines':[]}])
-        for adapter,other in (('envoy','enforcement-shadi-verifier'),('shadi','enforcement-envoy')):
+    def test_fresh_provisioning_captures_one_mas_before_enrollment_and_reuses_it_across_adapter_switches(self):
+        fixture, url = self.management()
+        canonical = None
+        for adapter in ('envoy', 'shadi', 'envoy'):
             with self.subTest(adapter=adapter):
                 self.log.unlink(missing_ok=True)
-                result=self.run_demo('noa','attach',adapter,'docker',DEMO_BUILD='false',DEMO_MGMT_URL=mgmt,
-                                     DEMO_MAS_ID=mas,EXISTING_SERVICES=other+'\nnoa-mcp\nmcp-network\nmcp-ingress-guard')
-                self.assertNotEqual(result.returncode,0)
-                self.assertIn('action=up',result.stderr)
-                self.assertTrue(all(c.endswith('ps --all --services') for c in self.calls()),self.calls())
+                self.runtime_log.unlink(missing_ok=True)
+                result = self.run_demo('up', adapter, DEMO_MGMT_URL=url)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(len(fixture.created), 1)
+                calls = self.calls()
+                database = next(
+                    i for i, call in enumerate(calls) if call[-4:] == ['up', '-d', '--wait', 'ioc-scale-db'])
+                createdb = next(i for i, call in enumerate(calls) if any('CREATE DATABASE cfn_audit' in arg for arg in call))
+                cfn = next(i for i, call in enumerate(calls) if 'up' in call and 'ioc-scale-cfn-svc' in call)
+                self.assertLess(database, createdb)
+                self.assertLess(createdb, cfn)
 
-    def test_attach_uses_the_only_mas_when_no_id_is_given(self):
-        mas = "0a0a0a0a-1111-2222-3333-444444444444"
-        mgmt = self.management_plane([{"id": mas, "name": "only", "agents": [], "cognition_engines": []}])
-        result = self.run_demo("noa", "attach", "envoy", "docker", DEMO_BUILD="false", DEMO_MGMT_URL=mgmt)
+                runtime = self.runtime_calls()
+                self.assertEqual([(call['action'], call['build']) for call in runtime], [('up', 'false')])
+                self.assertEqual(runtime[0]['env'], str(self.owner))
+                interfaces = [call for call in self.calls() if 'up' in call and call[-2:] == ['demo-noa-ui', 'frontend']]
+                self.assertEqual(len(interfaces), 1)
+                self.assertIn('--no-deps', interfaces[0], 'UI startup must not recreate controller-owned workloads from their unsteered source definitions')
+                values = runtime[0]['owner']
+                identity = Path(values['RUNTIME_IDENTITY_FILE'])
+                directory = Path(values['DEMO_IDENTITY_DIRECTORY'])
+                self.assertEqual(directory, self.demo / '.local/automatic')
+                self.assertEqual(identity, directory / 'identities.json')
+                current = {name: (directory / name).read_bytes() for name in ('identities.json', 'mas-id', 'ce-config.json')}
+                canonical = canonical or current
+                self.assertEqual(current, canonical)
+                policy = json.loads((directory / 'ce-config.json').read_text())
+                by_rule = {rule['id']: rule for rule in policy['rules']}
+                self.assertIn('NOA_INGRESS', by_rule)
+                artifact = json.loads(identity.read_text())
+                self.assertEqual(len(artifact['workloads']), 6)
+                self.assertEqual(artifact['mas_id'], 'fresh-mas-id')
+                self.assertEqual(next(item['mcp_server_id'] for item in artifact['workloads'] if item['kind'] == 'mcp_server'), 'server-generated-mcp-id')
+                returned_agents = {item['agent_id'] for item in fixture.detail['agents']}
+                artifact_agents = {item['agent_id'] for item in artifact['workloads'] if item['kind'] == 'agent'} | {artifact['external_destinations'][0]['agent_id']}
+                self.assertEqual(artifact_agents, returned_agents)
+                legacy = {'enforcement-envoy', 'enforcement-mediation-core', 'enforcement-postgres',
+                          'enforcement-shadi-verifier', 'enforcement-explorer-ui', 'demo-credentials'}
+                self.assertFalse(any(legacy.intersection(call) for call in self.calls()))
+                self.assertFalse(any('/multi-agentic-systems' in path and path.endswith('systems') and method == 'GET' for method, path, _ in fixture.calls))
+
+    def test_attach_requires_a_complete_artifact_and_never_looks_up_a_mas(self):
+        original = self.owner.read_bytes()
+        for identity in (None, self.fixture / 'incomplete.json'):
+            if identity:
+                identity.write_text('{"mas_id":"alone"}')
+            result = self.run_demo('attach', **({'DEMO_IDENTITY_FILE': str(identity)} if identity else {}))
+            self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.calls(), [])
+        self.assertEqual(self.runtime_calls(), [])
+        self.assertEqual(self.owner.read_bytes(), original)
+
+    def test_attach_uses_same_owner_canonical_ids_with_no_management_access(self):
+        identity = self.owner_identity()
+        original = identity.read_bytes()
+        for adapter in ('envoy', 'shadi', 'envoy'):
+            with self.subTest(adapter=adapter):
+                self.runtime_log.unlink(missing_ok=True)
+                result = self.run_demo('attach', adapter, DEMO_IDENTITY_FILE=str(identity))
+                self.assertEqual(identity.read_bytes(), original)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self.runtime_calls()[0]['action'], 'up')
+                self.assertEqual(self.runtime_calls()[0]['owner']['RUNTIME_IDENTITY_FILE'], str(identity))
+                self.assertEqual((Path(self.values()['DEMO_IDENTITY_DIRECTORY']) / 'mas-id').read_text(), 'owner-mas\n')
+
+    def test_image_policy_is_persisted_in_the_same_owner_env(self):
+        _, url = self.management()
+        result = self.run_demo('up', DEMO_BOOTSTRAP='no', DEMO_MGMT_URL=url, DEMO_IMAGES='pull')
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertTrue(any(f"MAS_ID={mas}" in c for c in self.calls()))
-        self.assertIn("warning: no Cognition Engine is associated", result.stderr)
-
-    def test_attach_rejects_unknown_or_ambiguous_mas_before_touching_docker(self):
-        one = {"id": "0a0a0a0a-1111-2222-3333-444444444444", "name": "one", "agents": [], "cognition_engines": []}
-        two = {"id": "0b0b0b0b-1111-2222-3333-444444444444", "name": "two", "agents": [], "cognition_engines": []}
-        for systems, mas_id, message in (
-            ([one], "0c0c0c0c-1111-2222-3333-444444444444", "is not in the management plane"),
-            ([one, two], "", "Pass mas_id=<uuid>"),
-            ([one], "not-a-uuid", "must be the MAS UUID"),
-        ):
-            with self.subTest(mas_id=mas_id):
-                self.log.unlink(missing_ok=True)
-                result = self.run_demo("noa", "attach", "envoy", "docker", DEMO_BUILD="false",
-                                       DEMO_MGMT_URL=self.management_plane(systems), DEMO_MAS_ID=mas_id)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn(message, result.stderr)
-                self.assertFalse(any(" up " in c or "restart" in c for c in self.calls()))
-
-    def test_attach_reports_an_unreachable_management_plane(self):
-        result = self.run_demo("noa", "attach", "envoy", "docker", DEMO_BUILD="false", DEMO_MGMT_URL="http://127.0.0.1:9")
+        self.assertEqual(self.values()['RUNTIME_IMAGES'], 'pull')
+        self.assertEqual(self.run_demo().returncode, 0)
+        self.assertEqual(self.values()['RUNTIME_IMAGES'], 'pull')
+        result = self.run_demo(DEMO_IMAGES='typo')
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("Cannot read the MAS list", result.stderr)
+
+    def test_build_prepares_selected_canonical_images_without_enrollment_or_identity(self):
+        for adapter in ('envoy', 'shadi'):
+            with self.subTest(adapter=adapter):
+                self.runtime_log.unlink(missing_ok=True)
+                self.log.unlink(missing_ok=True)
+                result = self.run_demo('build', adapter, DEMO_BUILD='true', GITHUB_TOKEN='fixture')
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self.runtime_calls(), [])
+                builds = [call for call in self.calls() if call[0] == 'build']
+                self.assertTrue(any('--target' in call and call[call.index('--target') + 1] == adapter for call in builds))
+                operator = next(call for call in builds if any(arg.endswith('/Dockerfile.ioc-operator') for arg in call))
+                self.assertEqual(operator[operator.index('--target') + 1], 'docker-runtime')
+                expected = ('Dockerfile.enforcement-proxy-runtime-sidecar', 'Dockerfile.traceparent-wasm') if adapter == 'envoy' else (
+                    'Dockerfile.ioc-shadi-verifier', 'Dockerfile.ioc-shadi-host', 'Dockerfile.ioc-slim-mcp-host')
+                for name in expected:
+                    self.assertTrue(any(any(arg.endswith('/' + name) for arg in call) for call in builds))
+                self.assertFalse(any(any('envoy-setup' in arg or 'shadi-credentials' in arg for arg in call) for call in builds))
+                self.assertNotIn('RUNTIME_IDENTITY_FILE', self.values())
+                self.assertFalse((self.demo / '.local').exists())
+
+    def test_status_and_bounded_logs_keep_the_public_runtime_inspection_path(self):
+        result = self.run_demo('status', 'shadi')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.runtime_calls()[0]['action'], 'status')
+        self.assertEqual(self.calls()[-1][-2:], ['ps', '--all'])
+        self.log.unlink()
+        result = self.run_demo('logs', 'shadi')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.calls()[-1][-4:], ['logs', '--follow', '--tail', '100'])
+        self.assertEqual(len(self.runtime_calls()), 1)
+
+    def test_images_lists_references_without_rendering_secret_configuration(self):
+        result = self.run_demo('images')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.calls()[0][-2:], ['config', '--images'])
+        self.assertNotIn('secret-fixture', result.stdout + result.stderr)
+        self.assertEqual(self.runtime_calls(), [])
+
+    def test_both_verification_profiles_keep_all_existing_coverage_and_propagate_failure(self):
+        checks = self.fixture / 'checks.jsonl'
+        for name in ('verify.py', 'verify_shadi.py', 'enforcement.py', 'sdk_events.py', 'mcp_shadi.py'):
+            (self.demo / 'verification' / name).write_text(
+                "import os,sys\nfrom pathlib import Path\n"
+                "with open(os.environ['TEST_CHECK_LOG'],'a') as out: out.write(Path(__file__).name+'\\n')\n"
+                "sys.exit(7 if Path(__file__).name == 'enforcement.py' else 0)\n")
+        for adapter, expected in (('envoy', ['verify.py', 'enforcement.py', 'sdk_events.py']),
+                                  ('shadi', ['verify_shadi.py', 'enforcement.py', 'mcp_shadi.py'])):
+            checks.unlink(missing_ok=True)
+            result = self.run_demo('verify', adapter, TEST_CHECK_LOG=str(checks))
+            self.assertEqual(result.returncode, 7, result.stderr)
+            self.assertEqual(checks.read_text().splitlines(), expected)
+        self.assertEqual(self.calls(), [])
+
+    def test_execution_receipts_select_real_application_services(self):
+        result = self.run_demo('execution-containers', 'shadi')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.calls()[0][-7:], ['ps', '-q', 'noa-moderator', 'noa-schedule-agent',
+                                               'noa-itinerary-agent', 'noa-concierge-agent', 'noa-mcp'])
+        self.assertEqual(self.runtime_calls(), [])
+
+    def test_invalid_public_selections_fail_before_docker(self):
+        for adapter, options in (('typo', {}), ('envoy', {'DEMO_BOOTSTRAP': 'maybe'}), ('shadi', {'DEMO_BUILD': 'maybe'})):
+            result = self.run_demo('up', adapter, **options)
+            self.assertEqual(result.returncode, 2)
+        self.assertEqual(self.calls(), [])
+
+    def test_help_requires_no_owner_environment(self):
+        self.owner.unlink()
+        result = subprocess.run(['/bin/bash', str(self.script), '--help'], env=self.env, text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('identity=', result.stdout)
+        self.assertEqual(self.calls(), [])
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     unittest.main()

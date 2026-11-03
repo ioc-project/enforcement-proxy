@@ -204,7 +204,8 @@ therefore remains evidence of work already forwarded; expiry before forwarding s
 
 The [Docker guide](../../deployments/compose/enforcement-proxy-runtime/README.md) describes the
 canonical deployment workflow. The old standalone alias registry/credential generator is removed.
-NOA demo migration is deferred to a separate PR. Offline renderer, real-identity
+NOA Docker and Minikube now consume generated setup and canonical identity artifacts;
+the manual demo credential and registry generators are removed. Offline renderer, real-identity
 issuance, gate and cancellation tests do not establish the full live Docker/Minikube acceptance
 matrix; runtime qualification must use actual deployment identities and real CF/CE behavior.
 

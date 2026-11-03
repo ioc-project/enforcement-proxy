@@ -1,6 +1,27 @@
+> Update, 2026-11-02: the measurements below describe the historical demo profiles
+> on their recorded dates. The native canonical identity migration now removes
+> manual profiles/approvals, CASA, static gateways and SHADi setup generators.
+> Offline checks of the new packaging do not replace these historical results
+> or establish live qualification of rebuilt images. A new live acceptance run
+> must record both adapters, physical Pod qualification, enforced NetworkPolicy,
+> canonical MCP identity/CE interpretation, update/revocation and stale-lease failure.
+
 # NOA Minikube validation
 
 [Back to the run guide](../README.md)
+
+## Migration packaging checks (2026-11-03)
+
+The native demo now owns its application wrappers and tests, UI and lockfile,
+management provisioning client, identity loader, verification modules, environment
+and Helm assets. It consumes reusable backend/operator build tools and published
+application/SDK/CE dependencies. It has no cross-demo file imports or symlinks.
+
+`test_setup.py` passed all five ownership checks, including rendering both adapters
+in an isolated temporary repository with no Docker demo directory. Native Helm
+lint and Python compilation passed. The independently owned UI passed clean
+lockfile installation, ESLint, 15 Vitest tests, TypeScript compilation and the
+Vite production build. These offline checks establish packaging and input ownership; they do not establish a new live Minikube acceptance run.
 
 ## Qualification status
 
@@ -649,7 +670,11 @@ operator release bundle. Configuration/unit tests do not establish live behavior
 
 ## Coverage limits
 
-Envoy governs configured A2A/MCP/LLM routes; UI ingress is direct. SHADi governs
+The current automatic Envoy profile governs supported A2A and MCP tool-call HTTP
+routes. Provider HTTP routes are supported when visible to Istio; the configured
+HTTPS model endpoint remains opaque and unmediated, as does UI ingress. The native
+verification excludes LLM enforcement probes and records this scope explicitly.
+Earlier dated LLM results above belong to their former gateway setup. SHADi governs
 ingress/A2A and native MCP sender authorization, while LLM calls remain direct.
 Native MCP allow/block, CFN outage and recovery were checked separately as above.
 Development CF/journal
