@@ -142,6 +142,8 @@ shadi-host-image:
 	docker build -f deployments/docker/Dockerfile.ioc-shadi-host -t $(SHADI_HOST_IMAGE) .
 
 # Requires Docker and private-module credentials; no required suite may skip.
+# CI may explicitly reuse images loaded from its current-source build artifacts.
+INTEGRATION_IMAGES_PREBUILT ?= 0
 .PHONY: integration-images integration-test integration-cf integration-services integration-envoy integration-shadi integration-controller-image integration-mcp-image
 integration-images:
 	@test -n "$$GITHUB_TOKEN" || { echo "export GITHUB_TOKEN with private CF module read access" >&2; exit 2; }
@@ -154,22 +156,32 @@ integration-services:
 
 CONTROLLER_OPERATOR_DOCKER_IMAGE ?= ioc-operator-docker:integration
 CONTROLLER_APPLICATION_IMAGE ?= ioc-controller-application:integration
+ifeq ($(INTEGRATION_IMAGES_PREBUILT),1)
+integration-controller-image:
+	docker image inspect $(CONTROLLER_OPERATOR_DOCKER_IMAGE)
+	docker image inspect $(CONTROLLER_APPLICATION_IMAGE)
+else
 integration-controller-image: require-build-token
 	docker build $(BUILD_SECRET) --target docker-runtime -f deployments/docker/Dockerfile.ioc-operator -t $(CONTROLLER_OPERATOR_DOCKER_IMAGE) .
 	docker build $(BUILD_SECRET) --target posix-runtime -f scripts/integration/Dockerfile.fixture -t $(CONTROLLER_APPLICATION_IMAGE) .
+endif
 
 SLIM_MCP_HOST_IMAGE ?= ioc-enforcement-slim-mcp-host:dev
 integration-mcp-image:
+ifeq ($(INTEGRATION_IMAGES_PREBUILT),1)
+	docker image inspect $(SLIM_MCP_HOST_IMAGE)
+else
 	docker build -f deployments/docker/Dockerfile.ioc-slim-mcp-host -t $(SLIM_MCP_HOST_IMAGE) .
+endif
 
 integration-envoy:
-	python3 scripts/integration/composed_envoy_e2e.py
+	python3 scripts/integration/composed_envoy_e2e.py$(if $(filter 1,$(INTEGRATION_IMAGES_PREBUILT)), --skip-build)
 	$(MAKE) integration-controller-image
 	CONTROLLER_APPLICATION_IMAGE=$(CONTROLLER_APPLICATION_IMAGE) CONTROLLER_OPERATOR_DOCKER_IMAGE=$(CONTROLLER_OPERATOR_DOCKER_IMAGE) python3 scripts/integration/canonical_controller_e2e.py --adapter envoy
 	CONTROLLER_APPLICATION_IMAGE=$(CONTROLLER_APPLICATION_IMAGE) CONTROLLER_OPERATOR_DOCKER_IMAGE=$(CONTROLLER_OPERATOR_DOCKER_IMAGE) python3 scripts/integration/canonical_mcp_e2e.py --adapter envoy
 
 integration-shadi:
-	python3 scripts/integration/shadi_verifier_e2e.py
+	python3 scripts/integration/shadi_verifier_e2e.py$(if $(filter 1,$(INTEGRATION_IMAGES_PREBUILT)), --skip-build)
 	$(MAKE) integration-controller-image
 	CONTROLLER_APPLICATION_IMAGE=$(CONTROLLER_APPLICATION_IMAGE) CONTROLLER_OPERATOR_DOCKER_IMAGE=$(CONTROLLER_OPERATOR_DOCKER_IMAGE) python3 scripts/integration/canonical_controller_e2e.py --adapter shadi
 	$(MAKE) integration-mcp-image

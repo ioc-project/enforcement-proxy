@@ -231,12 +231,6 @@ jobs:
             target: ''
             go: true
             tag: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-operator
-          - name: operator-docker
-            context: .
-            file: deployments/docker/Dockerfile.ioc-operator
-            target: docker-runtime
-            go: true
-            tag: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-operator-docker
           - name: slim-mcp-host
             context: .
             file: deployments/docker/Dockerfile.ioc-slim-mcp-host
@@ -257,6 +251,8 @@ jobs:
             tag: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-mcp-ingress-guard
     steps:
       - uses: actions/checkout@v4
+      - name: Reserve disk for native image builds
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost
       - uses: docker/setup-buildx-action@v3
       - name: Restore Go compiler cache
         if: matrix.image.go
@@ -308,19 +304,51 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           platforms: ${{ matrix.arch.platform }}
-          # A local Docker export cannot retain attestations. The guard's
-          # publication below emits both after its kernel test has passed.
-          provenance: ${{ matrix.image.name != 'mcp-ingress-guard' }}
-          sbom: ${{ matrix.image.name != 'mcp-ingress-guard' }}
+          # Local Docker archives cannot retain attestations. Publication
+          # generates them separately after every qualification gate passes.
+          provenance: ${{ matrix.image.name != 'mcp-ingress-guard' && !(matrix.arch.name == 'amd64' && contains(fromJSON('["mediation-core","sidecar","wasm","shadi-verifier","shadi-host","slim-mcp-host"]'), matrix.image.name)) }}
+          sbom: ${{ matrix.image.name != 'mcp-ingress-guard' && !(matrix.arch.name == 'amd64' && contains(fromJSON('["mediation-core","sidecar","wasm","shadi-verifier","shadi-host","slim-mcp-host"]'), matrix.image.name)) }}
           context: ${{ matrix.image.context }}
           file: ${{ matrix.image.file }}
           target: ${{ matrix.image.target }}
           push: false
-          load: ${{ matrix.image.name == 'mcp-ingress-guard' }}
+          load: ${{ matrix.image.name == 'mcp-ingress-guard' || (matrix.arch.name == 'amd64' && contains(fromJSON('["mediation-core","sidecar","wasm","shadi-verifier","shadi-host","slim-mcp-host"]'), matrix.image.name)) }}
           tags: ${{ matrix.image.tag }}:ci-${{ github.sha }}
           secrets: ${{ matrix.image.go && format('github_token={0}', steps.cfn-token.outputs.token) || '' }}
           cache-from: type=gha,scope=${{ matrix.image.name }}-${{ matrix.arch.name }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.image.name }}-${{ matrix.arch.name }}
+          cache-to: ${{ matrix.image.name != 'operator' && format('type=gha,mode=max,scope={0}-{1}', matrix.image.name, matrix.arch.name) || '' }}
+      - name: Build Docker operator from the shared native build
+        if: matrix.image.name == 'operator'
+        uses: docker/build-push-action@v6
+        with:
+          platforms: ${{ matrix.arch.platform }}
+          context: .
+          file: deployments/docker/Dockerfile.ioc-operator
+          target: docker-runtime
+          provenance: ${{ matrix.arch.name != 'amd64' }}
+          sbom: ${{ matrix.arch.name != 'amd64' }}
+          load: ${{ matrix.arch.name == 'amd64' }}
+          push: false
+          tags: ${{ env.OPERATOR_DOCKER_IMAGE }}:ci-${{ github.sha }}
+          secrets: github_token=${{ steps.cfn-token.outputs.token }}
+          cache-to: type=gha,mode=max,scope=operator-${{ matrix.arch.name }}
+      - name: Archive current-run integration image
+        if: matrix.arch.name == 'amd64' && contains(fromJSON('["mediation-core","sidecar","wasm","shadi-verifier","shadi-host","slim-mcp-host","operator"]'), matrix.image.name)
+        env:
+          IMAGE: ${{ matrix.image.name == 'operator' && env.OPERATOR_DOCKER_IMAGE || matrix.image.tag }}:ci-${{ github.sha }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/integration-images"
+          docker image inspect "$IMAGE"
+          docker save "$IMAGE" | gzip -1 > "$RUNNER_TEMP/integration-images/${{ matrix.image.name }}.tar.gz"
+      - name: Share current-run integration image
+        if: matrix.arch.name == 'amd64' && contains(fromJSON('["mediation-core","sidecar","wasm","shadi-verifier","shadi-host","slim-mcp-host","operator"]'), matrix.image.name)
+        uses: actions/upload-artifact@v4
+        with:
+          name: integration-image-${{ matrix.image.name }}-${{ github.sha }}
+          path: ${{ runner.temp }}/integration-images/*.tar.gz
+          compression-level: 0
+          retention-days: 1
       - name: Qualify MCP guard on the native Linux kernel
         if: matrix.image.name == 'mcp-ingress-guard'
         run: |
@@ -520,7 +548,57 @@ jobs:
           "$RUNNER_TEMP/noa-minikube-tests/bin/pip" install -r tests/requirements.txt
           "$RUNNER_TEMP/noa-minikube-tests/bin/python" -m unittest discover -s tests/demos/minikube -t .
 
+  integration-fixtures:
+    name: Shared integration fixtures
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Generate CFN module token
+        id: cfn-token
+        uses: ./.github/actions/cfn-token
+        with:
+          vault-url: ${{ vars.KEEPER_URL }}
+          vault-namespace: ${{ vars.VAULT_NAMESPACE }}
+          vault-secret-path: ${{ vars.VAULT_SECRET_PATH }}
+          role-id: ${{ secrets.VAULT_APPROLE_ROLE_ID }}
+          secret-id: ${{ secrets.VAULT_APPROLE_SECRET_ID }}
+      - name: Build POSIX application fixture
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: scripts/integration/Dockerfile.fixture
+          target: posix-runtime
+          load: true
+          tags: ioc-controller-application:ci-${{ github.sha }}
+          secrets: github_token=${{ steps.cfn-token.outputs.token }}
+          cache-from: type=gha,scope=integration-fixtures
+      - name: Build protocol fixture from shared build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: scripts/integration/Dockerfile.fixture
+          target: runtime
+          load: true
+          tags: ioc-composed-fixture:ci-${{ github.sha }}
+          secrets: github_token=${{ steps.cfn-token.outputs.token }}
+          cache-to: type=gha,mode=max,scope=integration-fixtures
+      - name: Archive fixtures from this commit
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/integration-images"
+          docker save ioc-controller-application:ci-${{ github.sha }} ioc-composed-fixture:ci-${{ github.sha }} | gzip -1 > "$RUNNER_TEMP/integration-images/fixtures.tar.gz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: integration-image-fixtures-${{ github.sha }}
+          path: ${{ runner.temp }}/integration-images/*.tar.gz
+          compression-level: 0
+          retention-days: 1
+
   integration-suites:
+    needs: [container-images, integration-fixtures]
     name: Integration suite (${{ matrix.suite }})
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
     runs-on: ubuntu-latest
@@ -561,34 +639,23 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ steps.cfn-token.outputs.token }}
         run: make integration-images
-      # The SHADi host is Rust and its dependency layer is the slow part (about 7 minutes on a cold runner). Build it
-      # here, with the dev profile the test uses, so BuildKit can keep the layers between runs.
-      - name: Set up Docker Buildx
-        if: matrix.suite == 'shadi'
-        uses: docker/setup-buildx-action@v3
-      - name: Build the SHADi host image (layer cache)
-        if: matrix.suite == 'shadi'
-        uses: docker/build-push-action@v6
+      - name: Download images built by this run
+        if: matrix.suite != 'services'
+        uses: actions/download-artifact@v4
         with:
-          context: .
-          file: deployments/docker/Dockerfile.ioc-shadi-host
-          build-args: CARGO_PROFILE=dev
-          load: true
-          push: false
-          tags: ioc-enforcement-shadi-host:dev
-          cache-from: type=gha,scope=shadi-host-dev
-          cache-to: type=gha,mode=max,scope=shadi-host-dev
-      - name: Release SHADi build cache before controller builds
-        if: matrix.suite == 'shadi'
-        run: |
-          # The runtime image is loaded in Docker and the layer cache is exported
-          # to GHA. Drop local intermediate Rust layers before the next builds.
-          docker buildx prune --all --force
-          df -h / /var/lib/docker
+          pattern: integration-image-*-${{ github.sha }}
+          path: ${{ runner.temp }}/integration-images
+          merge-multiple: true
+      - name: Load exact current-commit integration images
+        if: matrix.suite != 'services'
+        env:
+          CI_IMAGE_SHA: ${{ github.sha }}
+        run: bash scripts/ci/load-integration-images.sh "$RUNNER_TEMP/integration-images"
       - name: Run required integration suites (skips fail)
         env:
           GITHUB_TOKEN: ${{ steps.cfn-token.outputs.token }}
-          SHADI_HOST_IMAGE_PREBUILT: ${{ matrix.suite == 'shadi' && '1' || '' }}
+          INTEGRATION_IMAGES_PREBUILT: ${{ matrix.suite != 'services' && '1' || '' }}
+          SLIM_MCP_HOST_IMAGE: ioc-enforcement-slim-mcp-host:dev
         run: make integration-${{ matrix.suite }}
       - name: Upload integration evidence
         if: always()
@@ -765,8 +832,8 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
           secrets: github_token=${{ steps.cfn-token.outputs.token }}
           cache-from: |
-            type=gha,scope=operator-docker-amd64
-            type=gha,scope=operator-docker-arm64
+            type=gha,scope=operator-amd64
+            type=gha,scope=operator-arm64
             type=gha,scope=operator-docker
           cache-to: type=gha,mode=max,scope=operator-docker
       - name: Publish sidecar image

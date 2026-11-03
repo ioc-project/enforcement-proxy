@@ -7,21 +7,33 @@ RUN --mount=type=secret,id=github_token,required=true \
     git config --global url."https://x-access-token:$(cat /run/secrets/github_token)@github.com/".insteadOf "https://github.com/" && \
     go mod download && git config --global --unset-all url."https://x-access-token:$(cat /run/secrets/github_token)@github.com/".insteadOf
 COPY backend ./
-RUN CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /out/ioc-operator ./cmd/ioc-operator
+RUN --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /out/ioc-operator ./cmd/ioc-operator
 
 # Build the real pinned trusted-host executable directly from this checkout.
 # Neither target depends on a separately built or published SHADi host image.
 FROM rust:1.98.1-bookworm AS identity-build
-ARG TARGETARCH
 RUN apt-get update && apt-get install -y --no-install-recommends cmake clang libclang-dev protobuf-compiler && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
+# Keep compiled dependencies in an image layer so the GHA cache can restore them
+# on a fresh runner. A target cache mount would only persist on the same builder.
 COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
-COPY crates/ioc-shadi-host ./crates/ioc-shadi-host
-COPY crates/ioc-shadi-verifier ./crates/ioc-shadi-verifier
+COPY crates/ioc-shadi-host/Cargo.toml crates/ioc-shadi-host/Cargo.toml
+COPY crates/ioc-shadi-verifier/Cargo.toml crates/ioc-shadi-verifier/Cargo.toml
+RUN mkdir -p crates/ioc-shadi-host/src/bin/ioc-shadi-host crates/ioc-shadi-verifier/src \
+    && touch crates/ioc-shadi-host/src/lib.rs crates/ioc-shadi-verifier/src/lib.rs \
+    && echo 'fn main() {}' > crates/ioc-shadi-host/src/bin/ioc-shadi-host/main.rs
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
-    --mount=type=cache,id=ioc-operator-shadi-${TARGETARCH},target=/src/target \
-    cargo build --locked --release -p ioc-shadi-host \
+    cargo build --locked --release -p ioc-shadi-host
+COPY crates/ioc-shadi-host ./crates/ioc-shadi-host
+COPY crates/ioc-shadi-verifier ./crates/ioc-shadi-verifier
+# Invalidate placeholder crate fingerprints even when checkout mtimes predate
+# the cached dependency build, ensuring the packaged binary uses real sources.
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
+    find crates -name '*.rs' -exec touch {} + \
+    && cargo build --locked --release -p ioc-shadi-host \
     && mkdir -p /out \
     && cp target/release/ioc-shadi-host /out/ioc-shadi-host
 

@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Artifacts must come from this workflow run and the exact checkout revision.
+set -euo pipefail
+: "${CI_IMAGE_SHA:?current commit required}"
+: "${MEDIATION_CORE_IMAGE:?image required}"
+: "${OPERATOR_DOCKER_IMAGE:?image required}"
+: "${SIDECAR_IMAGE:?image required}"
+: "${WASM_IMAGE:?image required}"
+: "${SHADI_VERIFIER_IMAGE:?image required}"
+: "${SHADI_HOST_IMAGE:?image required}"
+: "${SLIM_MCP_HOST_IMAGE:?image required}"
+[[ "$CI_IMAGE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo 'Invalid commit SHA' >&2; exit 2; }
+for image in operator mediation-core sidecar wasm shadi-verifier shadi-host slim-mcp-host fixtures; do
+  gzip -dc "$1/$image.tar.gz" | docker load
+done
+while read -r source destination; do
+  docker image inspect "$source:ci-$CI_IMAGE_SHA" > /dev/null
+  docker tag "$source:ci-$CI_IMAGE_SHA" "$destination"
+done <<IMAGES
+$OPERATOR_DOCKER_IMAGE ioc-operator-docker:integration
+$MEDIATION_CORE_IMAGE ioc-scaling-enforcement-mediation:integration
+$SIDECAR_IMAGE ioc-composed-sidecar:integration
+$WASM_IMAGE ioc-composed-wasm:integration
+$SHADI_VERIFIER_IMAGE ioc-enforcement-shadi-verifier:dev
+$SHADI_HOST_IMAGE ioc-enforcement-shadi-host:dev
+$SLIM_MCP_HOST_IMAGE ioc-enforcement-slim-mcp-host:dev
+ioc-controller-application ioc-controller-application:integration
+ioc-composed-fixture ioc-composed-fixture:integration
+IMAGES

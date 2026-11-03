@@ -43,6 +43,12 @@ for Docker. Both compile the real pinned SHADi identity executable from this che
 include its native runtime. Neither requires a separately built/published SHADi
 host image. The Docker target additionally bundles Docker CLI/Compose from fixed
 `docker:27.5.1-cli`.
+CI builds both operator targets on the same native builder per architecture, sharing
+Go and Rust compilation. Envoy and SHADi integration jobs load exact-commit images
+from artifacts of the same workflow run, including shared application fixtures;
+missing artifacts fail the job. Local integration commands still build by default.
+Rust dependency outputs stay in cacheable image layers so fresh runners can reuse them.
+
 Private Go module access is a BuildKit secret, never a runtime environment value.
 No credential service, registry-discovery service, broker or database is added by
 automatic setup.

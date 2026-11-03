@@ -12,6 +12,15 @@ class PromotionTest(unittest.TestCase):
     def test_every_ci_tested_image_variant_is_promoted(self):
         workflow = (Path(__file__).parents[3] / '.github/workflows/ci.yml').read_text()
         tested = set(re.findall(r'^\s+tag:\s+ghcr\.io/cisco-eti/(\S+)\s*$', workflow, re.MULTILINE))
+        # The Docker operator now shares the native operator matrix builder.
+        shared = re.search(r'      - name: Build Docker operator from the shared native build\n(.*?)(?=      - name:)', workflow, re.DOTALL)
+        self.assertIsNotNone(shared)
+        self.assertIn("if: matrix.image.name == 'operator'", shared.group(1))
+        self.assertIn('target: docker-runtime', shared.group(1))
+        self.assertIn('tags: ${{ env.OPERATOR_DOCKER_IMAGE }}:ci-${{ github.sha }}', shared.group(1))
+        docker_operator = re.search(r'^  OPERATOR_DOCKER_IMAGE: ghcr\.io/cisco-eti/(\S+)$', workflow, re.MULTILINE)
+        self.assertIsNotNone(docker_operator)
+        tested.add(docker_operator.group(1))
         self.assertTrue(tested)
         self.assertEqual(set(p.IMAGES), tested)
         self.assertEqual(len(p.IMAGES), len(tested))

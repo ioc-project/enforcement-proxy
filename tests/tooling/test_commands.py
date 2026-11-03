@@ -306,6 +306,11 @@ class CIWorkflowTest(unittest.TestCase):
         self.assertEqual(publish['if'], "github.event_name == 'push' && github.ref == 'refs/heads/main'")
         self.assertIn('docker-build', publish['needs'])
         images = {(image['file'], image.get('target') or ''): image for image in build['strategy']['matrix']['image']}
+        # Both operator targets share one native matrix job and builder.
+        shared = next(step for step in build['steps'] if step.get('with', {}).get('target') == 'docker-runtime')
+        self.assertEqual(shared['if'], "matrix.image.name == 'operator'")
+        self.assertEqual(shared['with']['platforms'], '${{ matrix.arch.platform }}')
+        images[(shared['with']['file'], shared['with']['target'])] = shared['with']
         releases = [step['with'] for step in publish['steps'] if step.get('with', {}).get('push')]
         self.assertEqual({(release['file'], release.get('target') or '') for release in releases}, images.keys())
         self.assertEqual({arch['platform'] for arch in build['strategy']['matrix']['arch']},
@@ -318,6 +323,18 @@ class CIWorkflowTest(unittest.TestCase):
                 self.assertTrue(release['provenance'])
                 self.assertTrue(release['sbom'])
                 self.assertIn('steps.metadata.outputs.image_tag', release['tags'])
+
+    def test_integration_artifacts_are_run_scoped_and_override_global_mcp_tag(self):
+        workflow = yaml.safe_load((Path(__file__).parents[2] / '.github/workflows/ci.yml').read_text())
+        integration = workflow['jobs']['integration-suites']
+        self.assertIn('container-images', integration['needs'])
+        self.assertIn('integration-fixtures', integration['needs'])
+        download = next(step for step in integration['steps'] if step.get('uses', '').startswith('actions/download-artifact@'))
+        self.assertEqual(download['with']['pattern'], 'integration-image-*-${{ github.sha }}')
+        self.assertNotIn('run-id', download['with'])
+        run = next(step for step in integration['steps'] if step.get('run') == 'make integration-${{ matrix.suite }}')
+        self.assertEqual(run['env']['SLIM_MCP_HOST_IMAGE'], 'ioc-enforcement-slim-mcp-host:dev')
+        self.assertIn('INTEGRATION_IMAGES_PREBUILT', run['env'])
 
     def test_mcp_guard_is_native_kernel_tested_and_published_by_trusted_workflow(self):
         root = Path(__file__).parents[2]
