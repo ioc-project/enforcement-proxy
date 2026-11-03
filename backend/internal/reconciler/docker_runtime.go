@@ -62,7 +62,9 @@ func (d *DockerRuntime) Model(ctx context.Context) (ComposeModel, string, error)
 				selected[key] = value
 			}
 		}
-		service.Environment = selected
+		if d.Setup.Adapter != "openshell" {
+			service.Environment = selected
+		}
 		model.Services[name] = service
 	}
 	digest := sha256.Sum256(raw)
@@ -70,6 +72,9 @@ func (d *DockerRuntime) Model(ctx context.Context) (ComposeModel, string, error)
 }
 
 func (d *DockerRuntime) Apply(ctx context.Context, plan HTTPPlan, overridePath string, retired []string) error {
+	if plan.OpenShell != nil {
+		return d.ApplyOpenShell(ctx, plan, overridePath, retired)
+	}
 	services, err := d.planServices(plan)
 	if err != nil {
 		return err
@@ -126,6 +131,16 @@ func (d *DockerRuntime) Apply(ctx context.Context, plan HTTPPlan, overridePath s
 // Stop always has an explicit service selection. An empty selection is a no-op;
 // it must never become an unqualified project-wide Compose stop.
 func (d *DockerRuntime) Stop(ctx context.Context, services []string) error {
+	if d.Setup.Adapter == "openshell" {
+		if err := d.RetireOpenShell(ctx); err != nil {
+			return err
+		}
+		services = append(slices.Clone(services), "openshell-client")
+	}
+	return d.stopCompose(ctx, services)
+}
+
+func (d *DockerRuntime) stopCompose(ctx context.Context, services []string) error {
 	if len(services) == 0 {
 		return nil
 	}
@@ -209,7 +224,7 @@ func (d *DockerRuntime) composeArgs(override string) ([]string, error) {
 	if !runtimeServiceName(d.Setup.Project) || !filepath.IsAbs(d.Setup.ProjectDirectory) || len(d.Setup.Files) == 0 {
 		return nil, errors.New("complete scoped Compose installation required")
 	}
-	if d.Setup.Adapter != "envoy" && d.Setup.Adapter != "shadi" {
+	if d.Setup.Adapter != "envoy" && d.Setup.Adapter != "shadi" && d.Setup.Adapter != "openshell" {
 		return nil, errors.New("explicit adapter profile required")
 	}
 	args := []string{"compose", "--project-name", d.Setup.Project, "--project-directory", d.Setup.ProjectDirectory, "--profile", d.Setup.Adapter}
@@ -374,6 +389,9 @@ type runtimeReceipt struct {
 }
 
 func (d *DockerRuntime) Verify(ctx context.Context, plan HTTPPlan) (string, error) {
+	if plan.OpenShell != nil {
+		return d.VerifyOpenShell(ctx, plan)
+	}
 	if plan.Replicas != nil {
 		if err := d.VerifyReplicaFences(ctx, plan); err != nil {
 			return "", err

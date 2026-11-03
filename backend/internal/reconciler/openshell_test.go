@@ -1,0 +1,480 @@
+package reconciler
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/openshellmiddleware"
+)
+
+func openShellFixture(t *testing.T) (IdentityConfig, ComposeModel, EnvoyOptions, OpenShellOptions) {
+	t.Helper()
+	ids, model, opts := httpFixture(t)
+	for name, service := range model.Services {
+		service.Image, service.ImageID = "fixture:local", "sha256:"+strings.Repeat("a", 64)
+		service.NetworkMode = ""
+		service.Entrypoint = []string{"/usr/local/bin/python3"}
+		service.Command = []string{"app.py"}
+		service.Healthcheck = &ComposeHealthcheck{Test: []string{"CMD", "/bin/true"}}
+		model.Services[name] = service
+	}
+	model.Services[openShellClient] = model.Services["gateway"]
+	policy := OpenShellOptions{Gateway: "test", Endpoint: "https://host.docker.internal:18820", GatewayID: "gateway-actual", Audience: "urn:ioc:openshell:mediation", Middleware: "ioc-mediation", ConfigDirectory: "/trust/cli", PublicKeyFile: "/trust/gateway-public.pem", TLSDirectory: "/trust/middleware"}
+	return ids, model, opts, policy
+}
+
+func TestOpenShellPlanCanonicalReplicasAndExactRoutes(t *testing.T) {
+	ids, model, opts, policy := openShellFixture(t)
+	first, err := BuildOpenShellPlan(ids, model, opts, policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(first.OpenShell.Sandboxes) != 3 || len(first.OpenShell.Tunnels) != 2 {
+		t.Fatal("missing physical sandboxes/tunnels")
+	}
+	for _, w := range first.OpenShell.Sandboxes {
+		if w.Image != model.Services[w.Service].ImageID || w.Environment["MAS_ID"] != ids.MASID || !strings.HasPrefix(w.AgentID, "canonical-") {
+			t.Fatal("inferred identity or unpinned image")
+		}
+		for _, route := range w.Routes {
+			if route.Method != "POST" || !strings.HasPrefix(route.DestinationAgentID, "canonical-") {
+				t.Fatal("unbound HTTP destination")
+			}
+			if route.Protocol == "mcp" && !route.Control && !slices.Equal(route.JSONRPCMethods, []string{"tools/call"}) {
+				t.Fatal("ungoverned tool call")
+			}
+		}
+	}
+	n := 2
+	s := model.Services["worker"]
+	s.Scale = &n
+	model.Services["worker"] = s
+	scaled, err := BuildOpenShellPlan(ids, model, opts, policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(scaled.OpenShell.Sandboxes) != 4 || scaled.Generation == first.Generation || scaled.InputFingerprint == first.InputFingerprint {
+		t.Fatal("scale did not replace physical generation")
+	}
+	if scaled.OpenShell.Sandboxes["worker-0"].AgentID != scaled.OpenShell.Sandboxes["worker-1"].AgentID || scaled.OpenShell.Sandboxes["worker-0"].Name == scaled.OpenShell.Sandboxes["worker-1"].Name {
+		t.Fatal("replicas lost shared canonical identity or unique physical name")
+	}
+	otherEpoch := opts
+	otherEpoch.Epoch = "new-writer"
+	restarted, err := BuildOpenShellPlan(ids, model, otherEpoch, policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if restarted.InputFingerprint != scaled.InputFingerprint || restarted.Generation == scaled.Generation {
+		t.Fatal("epoch incorrectly became logical input or reused generation")
+	}
+	for _, w := range restarted.OpenShell.Sandboxes {
+		if openShellUUID.MatchString(w.Name) {
+			t.Fatal("planned name masquerades as authenticated UUID")
+		}
+	}
+}
+
+func TestOpenShellRejectsUnsupportedComposeAndMissingDestinations(t *testing.T) {
+	for _, change := range []func(*IdentityConfig, *ComposeModel){
+		func(_ *IdentityConfig, m *ComposeModel) {
+			s := m.Services["worker"]
+			s.Unsupported = []string{"privileged"}
+			m.Services["worker"] = s
+		},
+		func(_ *IdentityConfig, m *ComposeModel) {
+			s := m.Services["worker"]
+			s.Volumes = []VolumeMount{{"bind", "/data", "/data", false}}
+			m.Services["worker"] = s
+		},
+		func(_ *IdentityConfig, m *ComposeModel) {
+			s := m.Services["worker"]
+			s.Healthcheck.Disable = true
+			m.Services["worker"] = s
+		},
+		func(_ *IdentityConfig, m *ComposeModel) {
+			s := m.Services["worker"]
+			n := 0
+			s.Scale = &n
+			m.Services["worker"] = s
+		},
+		func(i *IdentityConfig, _ *ComposeModel) { i.ExternalDestinations = nil },
+		func(_ *IdentityConfig, m *ComposeModel) {
+			m.Services["worker"].Environment["MCP_SERVER_URL"] = "http://unknown:8001/mcp"
+		},
+		func(_ *IdentityConfig, m *ComposeModel) {
+			m.Services["worker"].Environment["OTLP_HTTP_ENDPOINT"] = "https://provider.example/v1/traces"
+		},
+	} {
+		ids, model, opts, policy := openShellFixture(t)
+		change(&ids, &model)
+		if _, err := BuildOpenShellPlan(ids, model, opts, policy); err == nil {
+			t.Fatal("unsupported or ambiguous input accepted")
+		}
+	}
+	var service ComposeService
+	if err := json.Unmarshal([]byte(`{"image":"app","privileged":true,"deploy":{"resources":{"limits":{"memory":"1G"}}}}`), &service); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(service.Unsupported, "privileged") || !slices.Contains(service.Unsupported, "deploy.resources") {
+		t.Fatal("unknown Compose semantics silently discarded")
+	}
+}
+
+func TestOpenShellPolicyInspectedRequiredAndTelemetrySeparate(t *testing.T) {
+	routes := []openshellmiddleware.Route{{Scheme: "https", Host: "business.example", Port: 443, Method: "POST", Path: "/v1/chat/completions"}}
+	telemetry := []openshellmiddleware.Route{{Scheme: "http", Host: "telemetry.example", Port: 4318, Method: "POST", Path: "/v1/traces"}}
+	policy := openShellPolicy(routes, telemetry, "ioc-mediation")
+	stage := policy["network_middlewares"].(map[string]any)["ioc"].(map[string]any)
+	if stage["on_error"] != "fail_closed" || !reflect.DeepEqual(stage["endpoints"].(map[string]any)["include"], []string{"business.example"}) {
+		t.Fatal("middleware optional or telemetry selector shares business")
+	}
+	for _, p := range policy["network_policies"].(map[string]any) {
+		for _, endpoint := range p.(map[string]any)["endpoints"].([]any) {
+			if e := endpoint.(map[string]any); e["protocol"] != "rest" || e["enforcement"] != "enforce" {
+				t.Fatal("opaque network grant")
+			}
+		}
+	}
+	raw, _ := json.Marshal(policy)
+	if !openShellPolicyMatches(raw, raw) {
+		t.Fatal("generated policy rejects itself")
+	}
+	policy["network_policies"].(map[string]any)["bypass"] = map[string]any{"endpoints": []any{}}
+	changed, _ := json.Marshal(policy)
+	if openShellPolicyMatches(raw, changed) {
+		t.Fatal("additional network grant accepted")
+	}
+}
+
+func TestOpenShellImmutableMaterialAndSharedControllerLifecycle(t *testing.T) {
+	ids, model, opts, policy := openShellFixture(t)
+	path := filepath.Join(t.TempDir(), "identities.json")
+	saveIdentity(t, path, ids)
+	setup := DockerSetup{Version: 1, Bootstrap: "posix", Adapter: "openshell", Installation: opts.Installation, Project: model.Name, ProjectDirectory: t.TempDir(), Files: []string{"/deployment/compose.yaml"}, IdentityFile: path, OutputDirectory: opts.OutputDirectory, GatewayService: opts.GatewayService, GatewayHost: opts.GatewayHost, ListenerPort: opts.ListenerPort, OpenShell: &policy}
+	fake := &fakeDockerPlatform{model: model, digest: "model", physical: "sandbox-instance-one"}
+	c, err := openDockerController(setup, fake)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	fake.beforeApply = func() {
+		if !readControl(t, c).Revoked {
+			t.Fatal("applied before common lease revocation")
+		}
+	}
+	if err := c.Reconcile(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	first := readControl(t, c)
+	fake.physical = "sandbox-restarted"
+	if c.Reconcile(context.Background()) == nil || !readControl(t, c).Revoked {
+		t.Fatal("restarted sandbox renewed old generation")
+	}
+	if err := c.Reconcile(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if first.Generation == readControl(t, c).Generation {
+		t.Fatal("restart reused activation generation")
+	}
+	if fake.applies != 2 {
+		t.Fatal("replacement not applied")
+	}
+	n := 2
+	service := fake.model.Services["worker"]
+	service.Scale = &n
+	fake.model.Services["worker"] = service
+	fake.digest = "scaled"
+	if err := c.Reconcile(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if fake.applies != 3 {
+		t.Fatal("scaling did not reconcile")
+	}
+	prior := readControl(t, c)
+	c.Close()
+	reopened, err := openDockerController(setup, fake)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	c = reopened
+	if !readControl(t, c).Revoked {
+		t.Fatal("writer restart did not revoke")
+	}
+	if err := c.Reconcile(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if readControl(t, c).Generation == prior.Generation || fake.applies != 4 {
+		t.Fatal("writer restart reused prior generation")
+	}
+	ids.Workloads = []WorkloadIdentity{}
+	saveIdentity(t, path, ids)
+	if err := c.Reconcile(context.Background()); err != nil || c.state.Phase != "Retired" || !readControl(t, c).Revoked {
+		t.Fatal("removal did not retire common lease", err)
+	}
+	plan, err := BuildOpenShellPlan(func() IdentityConfig { i, _, _, _ := openShellFixture(t); return i }(), model, opts, policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	material, err := MaterializeOpenShellPlan(plan, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(material.OverridePath, []byte(`{"services":{}}`), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := MaterializeOpenShellPlan(plan, opts); err == nil {
+		t.Fatal("mutated generation accepted")
+	}
+}
+
+func TestOpenShellApplierUsesActualUUIDAndNoUnconfinedOriginal(t *testing.T) {
+	ids, model, opts, policy := openShellFixture(t)
+	model.Services["coordinator"].Environment["PRIVATE_APP_TOKEN"] = "never-persist-this"
+	plan, err := BuildOpenShellPlan(ids, model, opts, policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	material, err := MaterializeOpenShellPlan(plan, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := &DockerRuntime{Setup: DockerSetup{Adapter: "openshell", Installation: opts.Installation, Project: model.Name, ProjectDirectory: t.TempDir(), Files: []string{"/compose.yaml"}, OutputDirectory: opts.OutputDirectory, GatewayService: opts.GatewayService, OpenShell: &policy}}
+	clientID := strings.Repeat("b", 64)
+	originalID := strings.Repeat("c", 64)
+	created := map[string]openShellStatus{}
+	physicalContainers := map[string]string{}
+	removed := false
+	seenCreate := false
+	d.run = func(_ context.Context, cmd dockerRuntimeCommand) ([]byte, error) {
+		a := cmd.Args
+		joined := strings.Join(a, " ")
+		encode := func(v any) ([]byte, error) { raw, err := json.Marshal(v); return raw, err }
+		if a[0] == "compose" {
+			if slices.Contains(a, "config") {
+				return encode(model)
+			}
+			if slices.Contains(a, "ps") {
+				return []byte(clientID), nil
+			}
+			return nil, nil
+		}
+		if len(a) > 1 && a[0] == "container" && a[1] == "ls" {
+			for _, arg := range a {
+				if strings.HasPrefix(arg, "label=openshell.ai/sandbox-id=") {
+					uuid := strings.TrimPrefix(arg, "label=openshell.ai/sandbox-id=")
+					id := materialDigest([]byte(uuid))
+					physicalContainers[id] = uuid
+					return []byte(id), nil
+				}
+			}
+			if slices.Contains(a, "{{.ID}}") {
+				if strings.Contains(joined, "service=worker") && !removed {
+					return []byte(originalID), nil
+				}
+				return nil, nil
+			}
+			if removed {
+				return nil, nil
+			}
+			return encode(map[string]any{"id": originalID, "service": "worker", "working_dir": d.Setup.ProjectDirectory, "oneoff": "false"})
+		}
+		if len(a) > 1 && a[0] == "container" && a[1] == "rm" {
+			removed = true
+			return nil, nil
+		}
+		if len(a) > 1 && a[0] == "container" && a[1] == "stop" {
+			return nil, nil
+		}
+		if len(a) > 1 && a[0] == "container" && a[1] == "inspect" {
+			id := a[len(a)-1]
+			if id == originalID {
+				return encode(map[string]any{"project": d.Setup.Project, "service": "worker", "directory": d.Setup.ProjectDirectory, "oneoff": "false", "running": false})
+			}
+			if uuid, ok := physicalContainers[id]; ok {
+				return encode(map[string]any{"id": id, "image": model.Services["worker"].ImageID, "running": true, "network": "none", "privileged": false, "pid": "", "sandbox": uuid, "started": "2026-11-03T00:00:00Z", "restarts": 0, "mounts": []any{}})
+			}
+			return encode(map[string]any{"id": clientID, "project": d.Setup.Project, "service": openShellClient, "directory": d.Setup.ProjectDirectory, "running": true, "ip": "172.17.0.20"})
+		}
+		if a[0] == "exec" && slices.Contains(a, "--version") {
+			return []byte("openshell 0.1.6\n"), nil
+		}
+		if a[0] == "exec" && strings.Contains(joined, "sandbox create") {
+			if !removed {
+				t.Fatal("created sandbox before removing unconfined original")
+			}
+			seenCreate = true
+			name := a[slices.Index(a, "--name")+1]
+			var service string
+			for _, w := range plan.OpenShell.Sandboxes {
+				if w.Name == name {
+					service = w.Service
+				}
+			}
+			status := openShellStatus{ID: fmt.Sprintf("11111111-2222-4333-8444-%012d", len(created)+1), Name: name, Workspace: "default", Labels: map[string]string{openShellOwnerLabel: d.openShellOwner(), openShellGenerationLabel: plan.Generation, openShellServiceLabel: service}}
+			created[name] = status
+			return encode(status)
+		}
+		if a[0] == "exec" && strings.Contains(joined, "sandbox get") {
+			name := a[slices.Index(a, "get")+1]
+			status := created[name]
+			for key, w := range plan.OpenShell.Sandboxes {
+				if w.Name == name {
+					raw, err := os.ReadFile(filepath.Join(opts.OutputDirectory, "openshell", plan.Generation, key+".json"))
+					if err != nil {
+						return nil, err
+					}
+					status.Policy = raw
+				}
+			}
+			status.PolicySource, status.Admission.State, status.Revision, status.Admission.PolicyVersion = "sandbox", "accepted", 2, 2
+			return encode(status)
+		}
+		if a[0] == "exec" {
+			return nil, nil
+		}
+		return nil, errors.New("unexpected fixture command")
+	}
+	if err := d.ApplyOpenShell(context.Background(), plan, material.OverridePath, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !removed || !seenCreate {
+		t.Fatal("missing real sandbox creation/removal path")
+	}
+	r, err := d.readOpenShellReceipt()
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(opts.OutputDirectory, "openshell", plan.Generation, "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	config, err := openshellmiddleware.ReadConfig(strings.NewReader(string(raw)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if config.Activation == nil || config.Activation.Generation != plan.Generation || config.GatewayID != policy.GatewayID || len(config.Sandboxes) != 3 {
+		t.Fatal("incomplete actual mapping")
+	}
+	for _, bound := range config.Sandboxes {
+		found := false
+		for _, actual := range r.Sandboxes {
+			if actual.ID == bound.ID {
+				found = true
+			}
+		}
+		if !found || !openShellUUID.MatchString(bound.ID) {
+			t.Fatal("invented sandbox mapping")
+		}
+	}
+	for _, file := range []string{"plan.json", "compose.override.json", "deny.json"} {
+		b, err := os.ReadFile(filepath.Join(opts.OutputDirectory, "generations", plan.Generation, file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(b), "never-persist-this") {
+			t.Fatal("application secret persisted")
+		}
+	}
+	files, _ := filepath.Glob(filepath.Join(opts.OutputDirectory, "openshell", ".environment-*"))
+	if len(files) != 0 {
+		t.Fatal("temporary application environment retained")
+	}
+}
+
+func TestOpenShellMalformedCLIAndPrivateEnvironment(t *testing.T) {
+	for _, raw := range []string{`{"id":"a","id":"b"}`, `table sandbox UUID`, `{} {}`} {
+		var v openShellStatus
+		if decodeOpenShell([]byte(raw), &v) == nil {
+			t.Fatal("unstructured/ambiguous CLI data accepted")
+		}
+	}
+	path, err := openShellEnvironmentFile(t.TempDir(), map[string]string{"APP_TOKEN": "private=value"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.Remove(path)
+	info, _ := os.Stat(path)
+	if info.Mode().Perm() != 0600 {
+		t.Fatal("environment file not private")
+	}
+	if _, err := openShellEnvironmentFile(t.TempDir(), map[string]string{"TOKEN": "secret\nINJECT=bad"}); err == nil {
+		t.Fatal("multiline CLI environment accepted")
+	}
+}
+
+func TestOpenShellPinnedInventorySelectorAndPagination(t *testing.T) {
+	_, _, opts, policy := openShellFixture(t)
+	d := &DockerRuntime{Setup: DockerSetup{Installation: opts.Installation, Project: "sample", OutputDirectory: opts.OutputDirectory}}
+	r := openShellReceipt{ClientID: strings.Repeat("b", 64), Gateway: policy}
+	pages := 0
+	d.run = func(_ context.Context, cmd dockerRuntimeCommand) ([]byte, error) {
+		a := cmd.Args
+		if !slices.Contains(a, "--selector") || !slices.Contains(a, "--page-size") || !slices.Contains(a, "--page-token") || slices.Contains(a, "--label-selector") {
+			t.Fatal("unpinned inventory flags", a)
+		}
+		if a[slices.Index(a, "--selector")+1] != openShellOwnerLabel+"="+d.openShellOwner() {
+			t.Fatal("unscoped gateway inventory")
+		}
+		pages++
+		if pages == 1 {
+			return []byte(`{"sandboxes":[],"next_page_token":"next"}`), nil
+		}
+		if a[slices.Index(a, "--page-token")+1] != "next" {
+			t.Fatal("pagination lost")
+		}
+		return []byte(`{"sandboxes":[],"next_page_token":""}`), nil
+	}
+	items, err := d.openShellInventory(context.Background(), r)
+	if err != nil || len(items) != 0 || pages != 2 {
+		t.Fatal("incomplete inventory", err)
+	}
+}
+
+func TestOpenShellPhysicalProofRejectsUnconfinedNetworkAndKeyMounts(t *testing.T) {
+	_, model, opts, policy := openShellFixture(t)
+	uuid := "11111111-2222-4333-8444-555555555555"
+	id := strings.Repeat("d", 64)
+	image := model.Services["worker"].ImageID
+	d := &DockerRuntime{Setup: DockerSetup{OutputDirectory: opts.OutputDirectory, OpenShell: &policy}}
+	for _, invalid := range []string{"", "network", "pid", "privileged", "control", "keys", "socket"} {
+		d.run = func(_ context.Context, cmd dockerRuntimeCommand) ([]byte, error) {
+			if cmd.Args[1] == "ls" {
+				return []byte(id), nil
+			}
+			value := map[string]any{"id": id, "image": image, "running": true, "network": "none", "pid": "", "privileged": false, "sandbox": uuid, "started": "2026-11-03T00:00:00Z", "restarts": 0, "mounts": []any{}}
+			switch invalid {
+			case "network":
+				value["network"] = "bridge"
+			case "pid":
+				value["pid"] = "host"
+			case "privileged":
+				value["privileged"] = true
+			case "control":
+				value["mounts"] = []any{map[string]any{"type": "bind", "source": opts.OutputDirectory, "target": "/control", "rw": false}}
+			case "keys":
+				value["mounts"] = []any{map[string]any{"type": "bind", "source": policy.ConfigDirectory, "target": "/keys", "rw": false}}
+			case "socket":
+				value["mounts"] = []any{map[string]any{"type": "bind", "source": "/var/run/docker.sock", "target": "/var/run/docker.sock", "rw": true}}
+			}
+			return json.Marshal(value)
+		}
+		proof, err := d.verifyOpenShellContainer(context.Background(), uuid, image)
+		if invalid == "" {
+			if err != nil || proof == "" {
+				t.Fatal("valid sandbox rejected", err)
+			}
+		} else if err == nil {
+			t.Fatalf("unsafe sandbox accepted: %s", invalid)
+		}
+	}
+}

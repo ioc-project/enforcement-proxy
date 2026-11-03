@@ -133,6 +133,7 @@ func (d *DockerRuntime) ResolveReplicaMetadata(ctx context.Context, ids Identity
 			}
 		}
 		value.ImageID = image.ID
+		value.ImagePlatform = image.OS + "/" + image.Architecture
 		inheritCommand := value.Entrypoint == nil
 		if value.Entrypoint == nil {
 			value.Entrypoint = slices.Clone(image.Entrypoint)

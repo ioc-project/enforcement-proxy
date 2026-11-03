@@ -1,0 +1,441 @@
+package reconciler
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"net/url"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/openshellmiddleware"
+)
+
+const openShellClient = "openshell-client"
+const openShellIngressHost = "ioc-ingress.invalid"
+const openShellCompilerRevision = "openshell-docker-v1"
+
+// Gateway installation policy is protected input, not discovered CFN identity.
+// The gateway must use the same Docker engine and register Middleware with JWT
+// authentication, exact bindings, and a TLS endpoint for this installation.
+type OpenShellOptions struct {
+	Gateway         string    `json:"gateway"`
+	Endpoint        string    `json:"endpoint"`
+	GatewayID       string    `json:"gateway_id"`
+	Audience        string    `json:"audience"`
+	Middleware      string    `json:"middleware"`
+	ConfigDirectory string    `json:"config_directory"`
+	PublicKeyFile   string    `json:"public_key_file"`
+	TLSDirectory    string    `json:"tls_directory"`
+	TrustDigest     string    `json:"trust_digest,omitempty"`
+	ExpiresAt       time.Time `json:"expires_at,omitempty"`
+}
+
+func (o OpenShellOptions) Validate() error {
+	u, err := url.Parse(o.Endpoint)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || !materialComponent(o.Gateway) || !validIdentity(o.GatewayID) || !validIdentity(o.Audience) || !materialComponent(o.Middleware) || !deploymentPath(o.ConfigDirectory) || !deploymentPath(o.PublicKeyFile) || !deploymentPath(o.TLSDirectory) {
+		return errors.New("OpenShell requires an authenticated HTTPS gateway, exact registration and absolute CLI/public-key trust paths")
+	}
+	if len(o.GatewayID) > 256 || len(o.Audience) > 256 || strings.ContainsFunc(o.GatewayID+o.Audience, unicode.IsSpace) {
+		return errors.New("OpenShell gateway identity and audience must be bounded unspaced identifiers")
+	}
+	return nil
+}
+
+type OpenShellPlan struct {
+	Options         OpenShellOptions
+	Epoch           string
+	MASID           string
+	Sandboxes       map[string]OpenShellWorkload
+	Tunnels         map[string]OpenShellTunnel
+	ClientImage     string
+	MiddlewareImage string
+}
+type OpenShellWorkload struct {
+	Service     string
+	Name        string
+	Image       string
+	AgentID     string
+	Argv        []string
+	Healthcheck []string
+	Routes      []openshellmiddleware.Route
+	Environment map[string]string // Canonical identity and supported connection overrides only.
+	Telemetry   []openshellmiddleware.Route
+}
+type OpenShellTunnel struct {
+	Service               string
+	TargetPort, LocalPort int
+	Published             []json.RawMessage
+}
+
+// Preserve unknown normalized Compose fields so this adapter can reject rather
+// than silently discard unsupported runtime/security/storage semantics.
+func (s *ComposeService) UnmarshalJSON(raw []byte) error {
+	type plain ComposeService
+	var p plain
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return err
+	}
+	*s = ComposeService(p)
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return err
+	}
+	allowed := []string{"image", "entrypoint", "command", "environment", "healthcheck", "scale", "deploy", "networks", "depends_on", "profiles", "build", "pull_policy", "ports", "platform"}
+	for key := range fields {
+		if !slices.Contains(allowed, key) {
+			s.Unsupported = append(s.Unsupported, key)
+		}
+	}
+	slices.Sort(s.Unsupported)
+	if value, ok := fields["deploy"]; ok {
+		var deploy map[string]json.RawMessage
+		if err := json.Unmarshal(value, &deploy); err != nil {
+			return err
+		}
+		for key := range deploy {
+			if key != "replicas" {
+				s.Unsupported = append(s.Unsupported, "deploy."+key)
+			}
+		}
+	}
+	if value, ok := fields["networks"]; ok {
+		var networks map[string]map[string]json.RawMessage
+		if err := json.Unmarshal(value, &networks); err != nil {
+			return err
+		}
+		for _, network := range networks {
+			for key := range network {
+				if key != "ipv4_address" && key != "ipv6_address" && key != "aliases" {
+					s.Unsupported = append(s.Unsupported, "networks."+key)
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func BuildOpenShellPlan(ids IdentityConfig, model ComposeModel, opts EnvoyOptions, policy OpenShellOptions) (HTTPPlan, error) {
+	if err := ids.Validate(); err != nil {
+		return HTTPPlan{}, err
+	}
+	if err := policy.Validate(); err != nil {
+		return HTTPPlan{}, err
+	}
+	if model.Name == "" || opts.Epoch == "" || !materialComponent(opts.Installation) || !deploymentPath(opts.OutputDirectory) {
+		return HTTPPlan{}, errors.New("complete OpenShell Docker installation required")
+	}
+	if _, ok := model.Services[opts.GatewayService]; !ok {
+		return HTTPPlan{}, errors.New("OpenShell middleware recipe absent")
+	}
+	if _, ok := model.Services[openShellClient]; !ok {
+		return HTTPPlan{}, errors.New("packaged OpenShell CLI recipe absent")
+	}
+	p := HTTPPlan{Workloads: map[string]WorkloadOverride{}, OpenShell: &OpenShellPlan{Options: policy, Epoch: opts.Epoch, MASID: ids.MASID, Sandboxes: map[string]OpenShellWorkload{}, Tunnels: map[string]OpenShellTunnel{}}}
+	p.OpenShell.ClientImage, p.OpenShell.MiddlewareImage = model.Services[openShellClient].ImageID, model.Services[opts.GatewayService].ImageID
+	if !dockerImageID(p.OpenShell.ClientImage) || !dockerImageID(p.OpenShell.MiddlewareImage) {
+		return HTTPPlan{}, errors.New("OpenShell components require inspected immutable images")
+	}
+	byService := map[string]WorkloadIdentity{}
+	for _, id := range ids.Workloads {
+		platform, owner, err := parseWorkloadRef(id.Reference)
+		if err != nil || platform != "docker" || owner != model.Name {
+			return HTTPPlan{}, errors.New("OpenShell identity outside exact Compose scope")
+		}
+		name := strings.SplitN(id.Reference, "/service:", 2)[1]
+		if name == opts.GatewayService || name == openShellClient {
+			return HTTPPlan{}, errors.New("application conflicts with OpenShell component")
+		}
+		s, ok := model.Services[name]
+		if !ok {
+			return HTTPPlan{}, errors.New("OpenShell application absent")
+		}
+		if len(s.Unsupported) > 0 || len(s.Volumes) > 0 || s.NetworkMode != "" || s.ContainerName != "" || len(s.Tmpfs) > 0 {
+			return HTTPPlan{}, fmt.Errorf("OpenShell application %s has unsupported Compose runtime settings", name)
+		}
+		if _, err := openShellReplicas(s); err != nil {
+			return HTTPPlan{}, err
+		}
+		if s.Platform != "" && s.Platform != s.ImagePlatform {
+			return HTTPPlan{}, errors.New("OpenShell requested platform differs from inspected Linux image")
+		}
+		for _, network := range s.Networks {
+			if network.IPv4Address != "" || network.IPv6Address != "" || len(network.Aliases) != 0 {
+				return HTTPPlan{}, errors.New("OpenShell does not support custom application network attachments")
+			}
+		}
+		for _, value := range s.Environment {
+			if len(value) > 8192 || strings.ContainsAny(value, "\x00\r\n") {
+				return HTTPPlan{}, errors.New("OpenShell environment value exceeds CLI limits")
+			}
+		}
+		argv := append(slices.Clone(s.Entrypoint), s.Command...)
+		if !dockerImageID(s.ImageID) || len(argv) == 0 || argv[0] == "" || s.Healthcheck == nil || s.Healthcheck.Disable || len(s.Healthcheck.Test) < 2 || !slices.Contains([]string{"CMD", "CMD-SHELL"}, s.Healthcheck.Test[0]) {
+			return HTTPPlan{}, errors.New("OpenShell requires an inspected Linux image, executable command and effective readiness probe")
+		}
+		idValue := id.AgentID
+		if id.Kind == MCPResource {
+			idValue = id.MCPServerID
+		}
+		env := map[string]string{"MAS_ID": ids.MASID, "WORKSPACE": "default", "AGENT_ID": "", "MCP_SERVER_ID": ""}
+		if id.Kind == AgentResource {
+			env["AGENT_ID"] = id.AgentID
+		} else {
+			env["MCP_SERVER_ID"] = id.MCPServerID
+		}
+		p.OpenShell.Sandboxes[name] = OpenShellWorkload{Service: name, Image: s.ImageID, AgentID: idValue, Argv: argv, Healthcheck: slices.Clone(s.Healthcheck.Test), Environment: env}
+		p.Workloads[name] = WorkloadOverride{Environment: env}
+		byService[name] = id
+	}
+	for name := range byService {
+		for dependency := range model.Services[name].DependsOn {
+			if _, ok := byService[dependency]; !ok {
+				return HTTPPlan{}, errors.New("OpenShell application has an unsupported non-sandbox dependency")
+			}
+		}
+	}
+	external := map[string]string{}
+	for _, id := range ids.ExternalDestinations {
+		external[id.Setting] = id.AgentID
+	}
+	// Allocate deterministic tunnel slots, independent of map traversal order.
+	targets := map[string]HTTPUpstream{}
+	local := func(raw string, kind ResourceKind) (HTTPUpstream, string, error) {
+		u, err := parseHTTPAddress(raw)
+		if err != nil {
+			return u, "", err
+		}
+		id, ok := byService[u.Host]
+		if !ok || id.Kind != kind || u.TLS {
+			return u, "", errors.New("OpenShell local route needs an exact declared HTTP sandbox destination")
+		}
+		key := net.JoinHostPort(u.Host, strconv.Itoa(u.Port))
+		targets[key] = u
+		if kind == MCPResource {
+			return u, id.MCPServerID, nil
+		}
+		return u, id.AgentID, nil
+	}
+	connections := map[string]map[string]string{}
+	for _, name := range materialSortedNames(byService) {
+		s := model.Services[name]
+		for _, raw := range s.Ports {
+			var port struct {
+				Target    int    `json:"target"`
+				Published string `json:"published"`
+				HostIP    string `json:"host_ip"`
+				Protocol  string `json:"protocol"`
+				Mode      string `json:"mode"`
+			}
+			if strictJSON(raw, &port) != nil || port.Target < 1 || port.Target > 65535 || port.Protocol != "tcp" || (port.HostIP != "127.0.0.1" && port.HostIP != "0.0.0.0") || port.Mode != "ingress" {
+				return HTTPPlan{}, errors.New("OpenShell ingress requires exact IPv4 TCP Compose port publication")
+			}
+			if n, err := strconv.Atoi(port.Published); err != nil || n < 1 || n > 65535 {
+				return HTTPPlan{}, errors.New("OpenShell ingress requires a fixed published port")
+			}
+			key := net.JoinHostPort(name, strconv.Itoa(port.Target))
+			targets[key] = HTTPUpstream{Host: name, Port: port.Target}
+		}
+		if raw := s.Environment["A2A_HTTP_URLS"]; raw != "" {
+			var urls map[string]string
+			if uniqueJSONKeys([]byte(raw)) != nil || json.Unmarshal([]byte(raw), &urls) != nil || urls == nil {
+				return HTTPPlan{}, errors.New("A2A_HTTP_URLS must be an unambiguous URL map")
+			}
+			connections[name] = urls
+			for _, raw := range urls {
+				if _, _, err := local(raw, AgentResource); err != nil {
+					return HTTPPlan{}, err
+				}
+			}
+		}
+		if raw := s.Environment["MCP_SERVER_URL"]; raw != "" {
+			if _, _, err := local(raw, MCPResource); err != nil {
+				return HTTPPlan{}, err
+			}
+		}
+		if raw := s.Environment["MCP_CONTROL_URL"]; raw != "" && raw != s.Environment["MCP_SERVER_URL"] {
+			return HTTPPlan{}, errors.New("OpenShell requires MCP control and calls on the same inspected endpoint")
+		}
+	}
+	for i, key := range materialSortedNames(targets) {
+		u := targets[key]
+		t := OpenShellTunnel{Service: u.Host, TargetPort: u.Port, LocalPort: 20000 + i}
+		for _, raw := range model.Services[u.Host].Ports {
+			var port map[string]any
+			_ = json.Unmarshal(raw, &port)
+			if port["target"] == float64(u.Port) {
+				port["target"] = t.LocalPort
+				raw, _ = json.Marshal(port)
+				t.Published = append(t.Published, raw)
+			}
+		}
+		p.OpenShell.Tunnels[key] = t
+	}
+	rewrite := func(u HTTPUpstream) (HTTPUpstream, string) {
+		tunnel := p.OpenShell.Tunnels[net.JoinHostPort(u.Host, strconv.Itoa(u.Port))]
+		u.Host, u.Port, u.Authority = openShellIngressHost, tunnel.LocalPort, net.JoinHostPort(openShellIngressHost, strconv.Itoa(tunnel.LocalPort))
+		return u, "http://" + u.Authority + u.Path
+	}
+	for _, name := range materialSortedNames(byService) {
+		w := p.OpenShell.Sandboxes[name]
+		add := func(u HTTPUpstream, dest, protocol, item, activity string, methods []string, control bool) {
+			scheme := "http"
+			if u.TLS {
+				scheme = "https"
+			}
+			path := u.Path
+			if path == "" {
+				path = "/"
+			}
+			w.Routes = append(w.Routes, openshellmiddleware.Route{Scheme: scheme, Host: strings.ToLower(u.Host), Port: uint32(u.Port), Method: "POST", Path: path, DestinationAgentID: dest, Protocol: protocol, ItemKind: item, ActivityContext: activity, JSONRPCMethods: methods, Control: control})
+		}
+		urls := map[string]string{}
+		for _, alias := range materialSortedNames(connections[name]) {
+			u, dest, _ := local(connections[name][alias], AgentResource)
+			u, urls[alias] = rewrite(u)
+			for _, method := range []string{"message:send", "message:stream"} {
+				route := u
+				route.Path += "/" + method
+				add(route, dest, "a2a", "l9_message", "a2a_observe", nil, false)
+			}
+		}
+		if len(urls) > 0 {
+			raw, _ := json.Marshal(urls)
+			w.Environment["A2A_HTTP_URLS"] = string(raw)
+		}
+		settings := model.Services[name].Environment
+		if raw := settings["MCP_SERVER_URL"]; raw != "" {
+			u, dest, _ := local(raw, MCPResource)
+			var endpoint string
+			u, endpoint = rewrite(u)
+			w.Environment["MCP_SERVER_URL"], w.Environment["MCP_CONTROL_URL"] = endpoint, endpoint
+			add(u, dest, "mcp", "tool_call", "mcp_observe", []string{"tools/call"}, false)
+			add(u, dest, "mcp", "tool_call", "mcp_observe", []string{"initialize", "notifications/initialized", "tools/list", "ping"}, true)
+		}
+		for _, setting := range []string{"AI_GATEWAY_BASE_URL", "OPENAI_BASE_URL"} {
+			if raw := settings[setting]; raw != "" {
+				if external[setting] == "" {
+					return HTTPPlan{}, errors.New("OpenShell LLM connection lacks explicit canonical provider identity")
+				}
+				u, err := parseHTTPAddress(raw)
+				if err != nil {
+					return HTTPPlan{}, err
+				}
+				u.Path += "/chat/completions"
+				add(u, external[setting], "llm", "l9_message", "http", nil, false)
+			}
+		}
+		for _, setting := range []string{"OTLP_HTTP_ENDPOINT", "OTEL_EXPORTER_OTLP_ENDPOINT"} {
+			if raw := settings[setting]; raw != "" {
+				u, err := parseHTTPAddress(raw)
+				if err != nil {
+					return HTTPPlan{}, err
+				}
+				if u.Path == "" {
+					u.Path = "/v1/traces"
+				}
+				scheme := "http"
+				if u.TLS {
+					scheme = "https"
+				}
+				for _, route := range w.Routes {
+					if strings.EqualFold(route.Host, u.Host) {
+						return HTTPPlan{}, errors.New("OpenShell telemetry must use a distinct non-business host")
+					}
+				}
+				w.Telemetry = append(w.Telemetry, openshellmiddleware.Route{Scheme: scheme, Host: u.Host, Port: uint32(u.Port), Method: "POST", Path: u.Path})
+			}
+		}
+		p.OpenShell.Sandboxes[name] = w
+	}
+	physical := map[string]OpenShellWorkload{}
+	for _, service := range materialSortedNames(p.OpenShell.Sandboxes) {
+		count, _ := openShellReplicas(model.Services[service])
+		for slot := 0; slot < count; slot++ {
+			physical[service+"-"+strconv.Itoa(slot)] = p.OpenShell.Sandboxes[service]
+		}
+	}
+	p.OpenShell.Sandboxes = physical
+	if len(physical) > 128 || len(p.OpenShell.Tunnels) > 256 {
+		return HTTPPlan{}, errors.New("OpenShell physical sandbox or tunnel capacity exceeded")
+	}
+	forwardCount := 0
+	for _, tunnel := range p.OpenShell.Tunnels {
+		for _, w := range physical {
+			if w.Service == tunnel.Service {
+				forwardCount++
+			}
+		}
+	}
+	if forwardCount > 512 {
+		return HTTPPlan{}, errors.New("OpenShell service forward capacity exceeded")
+	}
+	revision, _ := ids.Revision()
+	raw, _ := json.Marshal(struct {
+		Revision, Compiler string
+		Plan               *OpenShellPlan
+	}{revision, openShellCompilerRevision, p.OpenShell})
+	// Epoch distinguishes physical generations but must not force stable-input rollouts.
+	var stable map[string]any
+	_ = json.Unmarshal(raw, &stable)
+	stable["Plan"].(map[string]any)["Epoch"] = ""
+	input, _ := json.Marshal(stable)
+	p.InputFingerprint = shortHash(string(input))
+	p.Generation = shortHash(string(raw))
+	for name, w := range p.OpenShell.Sandboxes {
+		w.Name = "ioc-" + shortHash(opts.Installation+"|"+p.Generation+"|"+name)
+		p.OpenShell.Sandboxes[name] = w
+	}
+	applied := filepath.Join(opts.OutputDirectory, "openshell", p.Generation)
+	ports := []json.RawMessage{}
+	for _, key := range materialSortedNames(p.OpenShell.Tunnels) {
+		ports = append(ports, p.OpenShell.Tunnels[key].Published...)
+	}
+	overrides := map[string]any{
+		openShellClient:     map[string]any{"image": p.OpenShell.ClientImage, "user": openShellClientUser(), "ports": ports, "volumes": []VolumeMount{{"bind", opts.OutputDirectory, opts.OutputDirectory, true}, {"bind", policy.ConfigDirectory, "/run/openshell-cli", true}}},
+		opts.GatewayService: map[string]any{"image": p.OpenShell.MiddlewareImage, "user": openShellClientUser(), "volumes": []VolumeMount{{"bind", applied, "/run/openshell", true}, {"bind", filepath.Join(opts.OutputDirectory, "control"), "/etc/ioc/control", true}, {"bind", policy.PublicKeyFile, "/run/openshell-trust/gateway-public.pem", true}}},
+	}
+	p.ComposeOverride, _ = json.MarshalIndent(map[string]any{"services": overrides}, "", "  ")
+	return p, nil
+}
+
+func openShellReplicas(s ComposeService) (int, error) {
+	n := 1
+	if s.Scale != nil {
+		n = *s.Scale
+	}
+	if s.Deploy.Replicas != nil {
+		if s.Scale != nil && *s.Scale != *s.Deploy.Replicas {
+			return 0, errors.New("conflicting OpenShell replica counts")
+		}
+		n = *s.Deploy.Replicas
+	}
+	if n < 1 || n > 64 {
+		return 0, errors.New("OpenShell supports 1..64 physical replicas per logical service; use identity removal for retirement")
+	}
+	return n, nil
+}
+
+// All network grants are HTTP inspected and every grant traverses the required
+// JWT-authenticated middleware. Binary ancestry is not a logical identity source.
+func openShellPolicy(routes, telemetry []openshellmiddleware.Route, middleware string) map[string]any {
+	policies := map[string]any{}
+	for _, r := range append(slices.Clone(routes), telemetry...) {
+		key := shortHash(r.Scheme + "|" + r.Host + "|" + strconv.Itoa(int(r.Port)) + "|" + r.Method + "|" + r.Path)
+		policies[key] = map[string]any{"endpoints": []any{map[string]any{"host": r.Host, "port": r.Port, "protocol": "rest", "tls": "terminate", "enforcement": "enforce", "rules": []any{map[string]any{"allow": map[string]any{"method": r.Method, "path": r.Path}}}}}, "binaries": []any{map[string]any{"path": "/**"}}}
+	}
+	hosts := map[string]bool{}
+	for _, r := range routes {
+		hosts[r.Host] = true
+	}
+	include := materialSortedNames(hosts)
+	if len(include) == 0 {
+		include = []string{"ioc-denied.invalid"}
+	}
+	return map[string]any{"version": 1, "filesystem_policy": map[string]any{"include_workdir": true, "read_only": []string{"/"}, "read_write": []string{"/tmp"}}, "landlock": map[string]any{"compatibility": "hard_requirement"}, "network_policies": policies, "network_middlewares": map[string]any{"ioc": map[string]any{"middleware": middleware, "order": 10, "on_error": "fail_closed", "config": map[string]any{}, "endpoints": map[string]any{"include": include}}}}
+}

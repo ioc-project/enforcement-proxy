@@ -282,10 +282,13 @@ class NativeController:
                 roots.add(Path(value).parent)
             try:
                 owner = self.helpers.load_environment([entry['environment_file']])
-                for key in ('JOURNAL_TLS_DIRECTORY',):
+                for key in ('JOURNAL_TLS_DIRECTORY', 'OPENSHELL_CLI_CONFIG_DIRECTORY', 'OPENSHELL_MIDDLEWARE_TLS_DIRECTORY'):
                     if owner.get(key):
                         value = Path(owner[key])
                         roots.add((Path(entry['project_directory']) / value).resolve() if not value.is_absolute() else value)
+                if owner.get('OPENSHELL_GATEWAY_PUBLIC_KEY_FILE'):
+                    value = Path(owner['OPENSHELL_GATEWAY_PUBLIC_KEY_FILE'])
+                    roots.add(((Path(entry['project_directory']) / value).resolve() if not value.is_absolute() else value).parent)
             except (OSError, ValueError):
                 pass
         if Path('/') in roots:

@@ -240,6 +240,79 @@ services:
     - no-new-privileges:true
     tmpfs:
     - /tmp
+  openshell-client:
+    profiles: [openshell]
+    image: ${OPERATOR_DOCKER_IMAGE:-ioc-operator-docker:dev}
+    pull_policy: never
+    entrypoint: [python3, /usr/local/libexec/ioc-openshell-tunnels.py, --client]
+    network_mode: bridge
+    extra_hosts: [host.docker.internal:host-gateway]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: [/tmp:rw,noexec,nosuid,size=32m,mode=1777]
+    environment:
+      XDG_CONFIG_HOME: /tmp/openshell-cli
+      HOME: /tmp
+    healthcheck:
+      test: [CMD, python3, /usr/local/libexec/ioc-openshell-tunnels.py, --client-healthcheck]
+      interval: 2s
+      timeout: 6s
+      retries: 15
+  openshell-middleware:
+    profiles: [openshell]
+    image: ${OPENSHELL_MIDDLEWARE_IMAGE:-ioc-enforcement-openshell-middleware:dev}
+    pull_policy: never
+    entrypoint: [/ioc-openshell-middleware]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      OPENSHELL_MIDDLEWARE_CONFIG: /run/openshell/config.json
+      OPENSHELL_MIDDLEWARE_TLS_CERT_FILE: /run/openshell-tls/tls.crt
+      OPENSHELL_MIDDLEWARE_TLS_KEY_FILE: /run/openshell-tls/tls.key
+      OPENSHELL_MIDDLEWARE_TLS_CA_FILE: /run/openshell-tls/ca.crt
+      OPENSHELL_MIDDLEWARE_TLS_SERVER_NAME: ${OPENSHELL_MIDDLEWARE_TLS_SERVER_NAME:-localhost}
+      OPENSHELL_MIDDLEWARE_ADDRESS: :15090
+      OPENSHELL_MIDDLEWARE_TIMEOUT: ${OPENSHELL_MIDDLEWARE_TIMEOUT:-4s}
+      CF_ENFORCEMENT_ADDRESS: ${CF_ENFORCEMENT_ADDRESS:?set the external CF address}
+      CF_ENFORCEMENT_TIMEOUT: ${CF_ENFORCEMENT_TIMEOUT:-2s}
+      CF_ENFORCEMENT_ALLOW_PLAINTEXT: ${CF_ENFORCEMENT_ALLOW_PLAINTEXT:?set explicitly for CF}
+      ENFORCEMENT_FAILURE_POSTURE: fail_closed
+      AUDIT_JOURNAL_ADDRESS: ${AUDIT_JOURNAL_ADDRESS:-mediation-core:8081}
+      AUDIT_JOURNAL_QUEUE_CAPACITY: ${AUDIT_JOURNAL_QUEUE_CAPACITY:-256}
+      AUDIT_JOURNAL_RPC_TIMEOUT: ${AUDIT_JOURNAL_RPC_TIMEOUT:-2s}
+      AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL: ${AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL:?set explicitly for journal}
+      AUDIT_JOURNAL_TLS_CA_FILE: /run/journal/client/ca.crt
+      AUDIT_JOURNAL_TLS_CERT_FILE: /run/journal/client/tls.crt
+      AUDIT_JOURNAL_TLS_KEY_FILE: /run/journal/client/tls.key
+      AUDIT_JOURNAL_TLS_SERVER_NAME: ${AUDIT_JOURNAL_TLS_SERVER_NAME:-}
+      MAX_MEDIATED_BODY_BYTES: ${MAX_MEDIATED_BODY_BYTES:?set a positive body limit}
+      AUDIT_CAPTURE_MAX_BYTES: ${AUDIT_CAPTURE_MAX_BYTES:?set a positive audit capture limit}
+      AUDIT_REDACT_PATTERNS: ${AUDIT_REDACT_PATTERNS:?set a non-empty JSON array, or []}
+      LOG_FORMAT: ${LOG_FORMAT:-console}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      NO_COLOR: ${NO_COLOR:-}
+    ports:
+    - ${OPENSHELL_MIDDLEWARE_PORT:-15091}:15090
+    volumes:
+    - type: bind
+      source: ${OPENSHELL_MIDDLEWARE_TLS_DIRECTORY:-/ioc-not-configured}
+      target: /run/openshell-tls
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${JOURNAL_TLS_DIRECTORY:?set the existing journal trust directory}/client
+      target: /run/journal/client
+      read_only: true
+      bind:
+        create_host_path: false
+    healthcheck:
+      test: [CMD, /ioc-openshell-middleware, --healthcheck]
+      interval: 2s
+      timeout: 3s
+      retries: 30
   operator:
     image: ${OPERATOR_DOCKER_IMAGE:-ioc-operator-docker:dev}
     pull_policy: never

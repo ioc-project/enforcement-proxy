@@ -1,6 +1,6 @@
 # Installation runtime
 
-This folder has one Compose recipe for the controller, generated Envoy or SHADi
+This folder has one Compose recipe for the controller, generated Envoy, SHADi or OpenShell
 components and optional shared audit services. Journal trust is supplied as
 `JOURNAL_TLS_DIRECTORY/server` and `/client`, each with `ca.crt`, `tls.crt`,
 `tls.key`; configure the actual server DNS SAN and allowed writer URI SANs. It contains no handwritten routes,
@@ -10,7 +10,7 @@ host lists, mock upstreams or runnable identity defaults.
    application's existing Compose files. Fill the exact local workload references
    and canonical MAS/agent/MCP/provider IDs in the identity artifact. Workspace is
    always `default`; unchanged identity examples cannot activate.
-2. In the installation env select `RUNTIME_ADAPTER=envoy|shadi` and
+2. In the installation env select `RUNTIME_ADAPTER=envoy|shadi|openshell` and
    `RUNTIME_IDENTITY_FILE=identities.yaml`, then configure CF, journal trust and
    image policy. Those control values are literal data; they are never sourced
    or evaluated. `RUNTIME_IMAGES=local|pull` owns image acquisition policy.
@@ -123,3 +123,59 @@ own protected identity ConfigMaps, independently of these Docker inputs.
 
 Offline Compose/Helm rendering and unit tests establish input compatibility.
 Live adapter, trust, CF/CE and failure-matrix qualification is separate.
+
+## OpenShell Docker Profile
+
+OpenShell is Docker-only. The operator image packages upstream CLI v0.1.6 at
+`ac7f615cd12d5cc49cb16eb1f5f10ffeb1e90f47`, with fixed amd64/arm64 archive
+checksums. No Go SDK or host OpenShell/Go/Rust toolchain is needed. The shared
+operator image retains its existing SHADi identity helper; OpenShell starts no
+SHADi host or verifier.
+
+The installation supplies an HTTPS/mTLS gateway on the same Docker daemon, its
+gateway JWT public key/ID, exact middleware registration and TLS trust. See the
+commented `OPENSHELL_*` inputs in `integration.env.sample`. The CLI XDG root
+contains `openshell/gateways/<gateway>/mtls/{ca.crt,tls.crt,tls.key}`. It is mounted
+read-only and copied to private client tmpfs for upstream CLI last-used/cache
+writes. The gateway's middleware registration must point at this installation's
+TLS endpoint, use the configured audience and required request binding. New
+installations should select separate ports; the recipe defaults to middleware
+15091, leaving the standalone reference's 15090 untouched. Gateway bootstrap may
+use an empty, inactive middleware registry; it must not invent sandbox UUIDs.
+
+The controller resolves actual Linux images, commands and readiness probes,
+removes the selected unconfined Compose originals without removing volumes,
+creates real OpenShell sandboxes with deny-all egress and held startup, then
+records the actual gateway-returned UUIDs. It generates immutable exact-target
+middleware configuration and inspected fail-closed policies, confirms policy
+admission, checks Docker `network=none` and private PID isolation, and releases
+the applications. The common generation gate stays revoked until full physical
+and application-readiness qualification. Restart, identity, scale and route
+changes require replacement qualification; old held ALLOW results cannot gain
+validity from a later lease. This bounds admission through middleware response
+release, not a supervisor-side controller-proof check after ALLOW delivery.
+
+Physical replicas share the supplied canonical identity but have distinct names
+and gateway UUIDs. The initial bounded profile supports 1..64 replicas per
+logical service, 128 total sandboxes and 512 native service forwards. HTTP A2A
+and MCP destinations use controller-owned native OpenShell service tunnels with
+bounded TCP fanout. Explicit IPv4 TCP Compose port publications are preserved as
+ungated application ingress. HTTPS/HTTP LLM routes retain explicit provider IDs.
+MCP `tools/call` is governed; only enumerated initialize/initialized/tools-list/ping
+control operations bypass CF. Optional HTTP trace export requires a distinct,
+gateway-resolvable telemetry hostname and never shares a business host selector.
+
+Custom application mounts, network/PID sharing, fixed network addresses/aliases,
+runtime/security overrides, unsupported dependencies and other unhandled Compose
+features fail closed. Linux images must supply `/bin/sh`, `/bin/sleep`, the actual
+application command and an effective healthcheck. This profile does not claim
+arbitrary Compose compatibility or migrate application data into sandboxes.
+
+Generated state remains under the common native named-volume installation root:
+`generations/<generation>/` holds immutable planning input;
+`openshell/<generation>/config.json` holds real UUID mappings and sibling generated
+policies; private `openshell/receipt.json` records physical names/UUIDs, tunnels and
+artifact digests. Applications receive neither the control volume, signing/client
+keys nor Docker socket. Missing administrative-client state keeps retirement
+pending rather than guessing ownership. Unit/packaging checks do not establish
+live OpenShell kernel, gateway, CF or end-to-end qualification.

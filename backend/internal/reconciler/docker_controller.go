@@ -39,6 +39,7 @@ type DockerSetup struct {
 	GatewayService       string            `json:"gateway_service"`
 	GatewayHost          string            `json:"gateway_host"`
 	ListenerPort         int               `json:"listener_port"`
+	OpenShell            *OpenShellOptions `json:"openshell,omitempty"`
 }
 
 func LoadDockerSetup(path string) (DockerSetup, error) {
@@ -79,8 +80,18 @@ func (c DockerSetup) Validate() error {
 	if c.Version != 1 {
 		return errors.New("unsupported setup version")
 	}
-	if c.Adapter != "envoy" && c.Adapter != "shadi" {
+	if c.Adapter != "envoy" && c.Adapter != "shadi" && c.Adapter != "openshell" {
 		return errors.New("unsupported adapter")
+	}
+	if c.Adapter == "openshell" {
+		if c.OpenShell == nil {
+			return errors.New("OpenShell gateway installation policy required")
+		}
+		if err := c.OpenShell.Validate(); err != nil {
+			return err
+		}
+	} else if c.OpenShell != nil {
+		return errors.New("OpenShell policy requires the Docker openshell adapter")
 	}
 	if c.StateDirectory != "" && (!filepath.IsAbs(c.StateDirectory) || filepath.Clean(c.StateDirectory) != c.StateDirectory || c.StateDirectory == "/") {
 		return errors.New("state_directory must be an absolute clean directory")
@@ -182,6 +193,11 @@ func openDockerController(config DockerSetup, platform dockerPlatform) (*DockerC
 		return nil, err
 	}
 	// A restarted writer never extends a lease before fresh complete observation.
+	// OpenShell also replaces the physical generation on writer restart: a held
+	// middleware ALLOW must not survive an unobserved revoke/renew interval.
+	if config.Adapter == "openshell" {
+		c.reapply = true
+	}
 	if err = c.publish(true, time.Now()); err != nil {
 		return nil, err
 	}
@@ -253,6 +269,21 @@ func (c *DockerController) options() EnvoyOptions {
 }
 
 func (c *DockerController) buildPlan(ctx context.Context, ids IdentityConfig, model ComposeModel) (HTTPPlan, error) {
+	if c.config.Adapter == "openshell" {
+		policy := *c.config.OpenShell
+		if runtime, ok := c.platform.(*DockerRuntime); ok {
+			var err error
+			model, err = runtime.ResolveOpenShellMetadata(ctx, ids, model)
+			if err != nil {
+				return HTTPPlan{}, err
+			}
+			policy, err = openShellTrust(policy)
+			if err != nil {
+				return HTTPPlan{}, err
+			}
+		}
+		return BuildOpenShellPlan(ids, model, c.options(), policy)
+	}
 	var expansion *ReplicaExpansion
 	if runtime, ok := c.platform.(*DockerRuntime); ok {
 		resolved, err := runtime.ResolveReplicaMetadata(ctx, ids, model)
@@ -314,6 +345,9 @@ func (c *DockerController) shadiOptions() SHADiOptions {
 	return SHADiOptions{Installation: c.config.Installation, Epoch: c.state.Epoch, OutputDirectory: c.config.OutputDirectory, VerifierService: c.config.GatewayService, VerifierHost: c.config.GatewayHost, ListenerPort: c.config.ListenerPort, IdentityBinary: c.config.IdentityBinary}
 }
 func (c *DockerController) materialize(plan HTTPPlan) (MaterializedPlan, error) {
+	if plan.OpenShell != nil {
+		return MaterializeOpenShellPlan(plan, c.options())
+	}
 	if plan.SHADi != nil {
 		return MaterializeSHADiPlan(plan, c.shadiOptions())
 	}
