@@ -358,12 +358,14 @@ func (r *Reconciler) buildCanonicalTopology(ctx context.Context, namespace strin
 		}
 	}
 	profiles := map[string]string{}
+	mediated := 0
 	for name, spec := range specs {
-		// Unsupported/unconnected members remain visible instead of silently emitting
-		// an empty profile that could be mistaken for complete coverage.
-		if len(spec.Mediation.Inbound.Routes)+len(spec.Mediation.Outbound.Routes) == 0 {
+		count := len(spec.Mediation.Inbound.Routes) + len(spec.Mediation.Outbound.Routes)
+		mediated += count
+		// Identity propagation also applies to route-free declared members. Keep
+		// their lack of mediated coverage explicit through qualification and status.
+		if count == 0 {
 			unsupported[name] = append(unsupported[name], "NoSupportedMediatedConnection")
-			continue
 		}
 		for _, direction := range []struct {
 			name   string
@@ -378,6 +380,9 @@ func (r *Reconciler) buildCanonicalTopology(ctx context.Context, namespace strin
 			return nil, nil, nil, err
 		}
 		profiles[name] = string(raw)
+	}
+	if len(members) > 0 && mediated == 0 {
+		return nil, nil, nil, diagnosticError("deployment has no supported declared connections")
 	}
 	return profiles, members, unsupported, nil
 }

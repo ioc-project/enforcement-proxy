@@ -182,7 +182,7 @@ func (r *Reconciler) adopt(ctx context.Context, mas *unstructured.Unstructured, 
 		}
 	}
 	raw := profile.Data[workload+".sidecar-spec.yaml"]
-	parsedProfile, err := parseProfile(raw, r.canonical.ids.MASID, r.Config.AllowInsecureDevelopment)
+	parsedProfile, err := parseCanonicalProfile(raw, r.canonical.ids.MASID, r.Config.AllowInsecureDevelopment)
 	if err != nil {
 		return r.fail(ctx, b, "InvalidGeneratedProfile", err)
 	}

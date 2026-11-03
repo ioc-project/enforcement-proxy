@@ -187,6 +187,13 @@ successful traffic cannot establish business permissions or missing rewrite/tool
 untrusted discovery targets and keep incomplete coverage explicit. No per-MAS adapter route file
 is required in the supported automatic path.
 
+A declared Envoy member without a supported route still receives its canonical identity settings
+when the MAS has at least one supported connection. Kubernetes qualifies its actual installed Pod
+generation through the same owner, admission, artifact and lease checks. Its coverage remains zero
+with `NoSupportedMediatedConnection`, `Qualified=false` and a non-`Active` phase; a physical lease
+does not establish mediated coverage. Empty route tables leave its HTTP traffic unmediated.
+An entirely route-free nonempty MAS is rejected. An empty member list remains desired removal.
+
 ## Placement and activation
 
 Docker uses one Envoy gateway per MAS; Kubernetes/Minikube uses an injected Istio Envoy per adopted
