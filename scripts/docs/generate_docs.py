@@ -69,7 +69,7 @@ def render(root=ROOT):
         f"## Summary\n\n{len(active)} active, {len(blocked)} blocked, "
         f"{sum(x['status'] == 'deferred' for x in issues)} deferred and "
         f"{sum(x['status'] == 'closed' for x in issues)} closed records.\n\n"
-        "Accepted ADRs 0035/0041 set December 15 delivery to SHADi AgentBridge sender authorization and Kubernetes/Envoy via explicit manifests; supervisor remains deferred. "
+        "Accepted ADR 0045 sets December 15 delivery to Sidecar (Kubernetes/Envoy via explicit manifests), an OpenShell middleware adapter and AgentBridge A2A/MCP over HTTP/1.x on OpenShell; SHADi follows in a later release and OpenShell replaces the supervisor. "
         "Scoped automatic injection is implemented after PR #347; production identity/release qualification remains open and it stays outside the December gate. "
         "Implementation and validation evidence live in [architecture](architecture.md#progress-against-architecture). "
         "See [team assignments](team-assignments.md#agentbridge-collaboration-with-the-core-team) "
@@ -88,23 +88,24 @@ def render(root=ROOT):
     epics = [x for x in issues if x["issue_type"] == "epic"]
     out["roadmap.md"] = page("Roadmap") + """## Intent
 
-Working prototype and demo on **2026-12-15**. The accepted scope is SHADi AgentBridge sender authorization under ADR 0041 and
-Kubernetes/Envoy via explicit manifests: two flavors, allow/block and audit evidence under accepted
-ADR 0035. Supervisor remains deferred without a date. Scoped automatic injection under ADR 0037
+Working prototype and demo on **2026-12-15**. Accepted ADR 0045 amends ADR 0035: Sidecar
+(Kubernetes/Envoy via explicit manifests), an OpenShell supervisor-middleware adapter and AgentBridge
+A2A/MCP over HTTP/1.x on OpenShell, with allow/block and audit evidence. SHADi sender authorization
+(ADR 0041) is postponed to a later release; OpenShell replaces the supervisor. Scoped automatic injection under ADR 0037
 is implemented after PR #347; its production qualification remains outside the December gate.
 Full trace export remains deferred; Envoy traceparent composition stays required by ADR 0030.
 October's integration profile is an intermediate demo. ADR 0033's CF content-input contract is
 still proposed. MAS-Lab remains the KPI venue under ADR 0040. Rafael accepted NOA as the
 reference scenario on 2026-10-28 (`58t.1` closed), replacing the historical SRE scenario.
-ADR 0041 replaces the relay topology; production MLS and
-identity guarantees still need deployment qualification.
+ADR 0041 replaced the relay topology; SHADi production MLS and identity guarantees still need
+deployment qualification before its later release.
 
 ## Generation Rules
 
 Epic status, dates and assignees come from Beads. Overdue dates are preserved, not silently moved.
 Accepted scope comes from charter/ADRs. Proposals do not override it. Parent-child edges group work;
 only active `blocks` prerequisites determine the blocker table. The AgentBridge milestone view
-also includes its explicitly selected delivery tasks. Use `assignee`, not the record's `owner`.
+also includes its explicitly selected delivery tasks, including the OpenShell epic that carries AgentBridge in December. Use `assignee`, not the record's `owner`.
 
 ## Delivery Shape
 
@@ -112,25 +113,24 @@ also includes its explicitly selected delivery tasks. Use `assignee`, not the re
 |---|---|
 | Current foundation | Shared Go/Envoy enforcement, mediation-core audit and local Compose |
 | October integration demo | A2A sender authorization and NOA Envoy through real CF with disclosed deterministic CE; release evidence required |
-| December prototype | AgentBridge and Kubernetes/Envoy via explicit manifests, real CE enforcement at their specified coverage; KPIs measured at MAS-Lab (ADR 0040) |
+| December prototype | Sidecar (Kubernetes/Envoy via explicit manifests), OpenShell middleware and AgentBridge A2A/MCP over HTTP/1.x on OpenShell, real CE enforcement at their specified coverage; KPIs measured at MAS-Lab (ADR 0040) |
 | Planned outside December | Automatic injection after the ADR 0037 phase-zero compatibility gate |
-| Later / deferred | Supervisor, group/hosted SLIM, Cilium, SDK, full tracing and richer dispositions according to Beads |
+| Later / deferred | SHADi sender authorization and its group/hosted SLIM modes, Cilium, SDK, full tracing and richer dispositions according to Beads |
 
 ## Active Epics
 
 """ + issue_table([x for x in epics if x["status"] not in {"closed", "deferred"} and x.get("due_at")])
     out["roadmap.md"] += "\n### AgentBridge delivery milestones\n\n" + issue_table([
-        by_id[PREFIX + key] for key in ("02j.9", "02j.1", "02j") if PREFIX + key in by_id])
+        by_id[PREFIX + key] for key in ("02j.9", "02j.1", "02j", "qri3", "qri3.5") if PREFIX + key in by_id])
     out["roadmap.md"] += """
-Historical relay acceptance, current SHADi integration qualification and December flavor delivery are distinct
-milestones. A2A-only evidence does not close MCP acceptance. The reference-demo data path is
+Historical relay acceptance and SHADi integration qualification are distinct from December delivery,
+which ADR 0045 moves to AgentBridge on OpenShell. A2A-only evidence does not close MCP acceptance. The reference-demo data path is
 tracked in `58t.2`; overall demo scope and M8 remain separate (`58t`, `58t.7`).
 The [team collaboration boundaries](team-assignments.md#agentbridge-collaboration-with-the-core-team)
 define the implementation lead, AGNTCY technical relationship, shared-core/security review and
-API/audit review. Current capacity is focused on AgentBridge and explicit manifests; supervisor
-remains deferred, while operator automation is planned outside the December gate. Reintroducing
-supervisor requires a named adopter, validated implementation and explicit capacity/scope decision
-under ADR 0035.
+API/audit review. Current capacity is focused on OpenShell and explicit manifests; SHADi A2A is done
+and its MCP support is in progress with the maintainers for a later release, and operator automation is planned
+outside the December gate. OpenShell replaces the proxy-owned supervisor under ADR 0045.
 """
     out["roadmap.md"] += "\n## Planned (Unscheduled)\n\n" + issue_table([x for x in epics if x["status"] == "deferred" or (x["status"] != "closed" and not x.get("due_at"))])
     out["roadmap.md"] += """
@@ -142,14 +142,15 @@ Timeout configuration and NOA measurements were confirmed complete by Rafael on 
 Remaining production semantic/release qualification and identity agreements stay open.
 M8 tracks a MAS-Lab run, protocol KPI item sets/reporting, the supported CFN/production CE
 combination and both release deployment profiles. Explicit manifests (`9xf.3`) have controlled
-fixture qualification; that does not establish production CE or release qualification. SHADi
-identity/MLS and experimental MCP dependency limits remain explicit. CFN audit-record persistence
+fixture qualification; that does not establish production CE or release qualification. OpenShell
+middleware needs a pinned revision, identity binding and real CF qualification; SHADi identity/MLS
+and experimental MCP dependency limits follow its later release. CFN audit-record persistence
 has a defined proxy payload/delivery design; CF publication/adoption and the concrete client
 remain (`hck.2`, `hck.3`). The four-mode
 Settings feature does not prove remote storage. Production has no proxy-owned UI/database; those
 are local debug tools, and the matching release profile remains `vpf.2`. This is separate from
-deferred tracing. Supervisor and automatic
-injection do not gate December. Full tracing remains deferred, not a December prerequisite.
+deferred tracing. Automatic
+injection does not gate December. Full tracing remains deferred, not a December prerequisite.
 PR #347 merged on 2026-10-28: scoped operator adoption, NOA Minikube parity and optional
 Envoy boundary publication now exist on main. Bounded local qualification does not close
 production outbound identity, secure-journal or CFN/CE release gates.
@@ -183,7 +184,8 @@ Regenerate this index with `python3 scripts/docs/generate_docs.py`.
 Read 0012/0015 for ownership, 0021/0030 for components/language, 0029 for best-effort journal
 delivery, 0031 for metadata and 0034 for demo claims. 0033 remains proposed. Accepted 0035 amends
 0016/0023 to a two-flavor December commitment; 0024 still defers tracing. 0041 replaces the relay
-with SHADi sender hosts; 0039 records the historical relay MLS boundary and 0040 fixes the KPI venue. Read the charter for current KPI/coverage scope. 0027/0028
+with SHADi sender hosts; 0039 records the historical relay MLS boundary and 0040 fixes the KPI venue.
+0045 sets December to Sidecar, OpenShell and AgentBridge on OpenShell and postpones SHADi. Read the charter for current KPI/coverage scope. 0027/0028
 are historical.
 
 ## Index

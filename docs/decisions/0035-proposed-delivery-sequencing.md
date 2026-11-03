@@ -7,6 +7,11 @@ The December commitment is now **two flavors: AgentBridge relay and Kubernetes/E
 on **2026-12-15**. The filename is retained for existing links.
 Tracked by `-df5`, `-58t.7`, `-9xf.3` and `-j5d`.
 
+> **Delivery-scope amendment — 2026-11-03:** Accepted [ADR 0045](0045-december-releases-sidecar-and-openshell-shadi-follows.md) replaces the December flavor set:
+> Sidecar (Kubernetes/Envoy via explicit manifests), an OpenShell supervisor-middleware adapter and
+> AgentBridge A2A/MCP over HTTP/1.x on OpenShell. SHADi sender authorization moves to a later
+> release. December 15 stays unchanged. Two-flavor and SHADi-lead statements below are historical.
+
 ## Context
 
 Envoy mediation is implemented on main. AgentBridge integration exists on a separate demo branch.

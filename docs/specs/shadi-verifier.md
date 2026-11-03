@@ -1,5 +1,9 @@
 # SHADi Sender Authorization
 
+**Release status — 2026-11-03:** Implemented on main and postponed from the December release by
+[ADR 0045](../decisions/0045-december-releases-sidecar-and-openshell-shadi-follows.md); AgentBridge's December enforcement point is the OpenShell
+middleware adapter. The contract below still governs this adapter.
+
 The [automatic setup specification](adapter-setup.md) defines the accepted, unimplemented target
 for generating host/verifier configuration and propagating deployment-supplied MAS/agent/MCP IDs.
 It uses no CFN discovery or name matching. The verifier continues to derive `mas_id` and member

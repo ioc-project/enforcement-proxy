@@ -139,7 +139,7 @@ the operator is explicitly opt-in through `operator.enabled`. The package requir
 configured TLS CF endpoint and contains no CF fixture.
 Run `make helm-lint` and follow the chart's install and qualification guide. The `9xf.3` manifest
 increment may use a disclosed external contract fake; December release qualification remains open
-until the ADR 0035 production CF/CE evidence is recorded for `58t.7` and `vpf`.
+until the ADR 0035/0045 production CF/CE evidence is recorded for `58t.7` and `vpf`.
 
 ## SHADi authorization image
 
@@ -157,9 +157,10 @@ SLIM message path. See the [sender contract](../docs/specs/shadi-verifier.md) an
 [NOA demo setup](../demos/docker-compose/noa/README.md) for the host/configuration example.
 This image does not provision hosts or external services. Native MCP sender hosts in the
 NOA SHADi profile also call this verifier for `tools/call`; LLM requests remain direct there.
-Accepted [ADR 0035](../docs/decisions/0035-proposed-delivery-sequencing.md) prioritizes AgentBridge
-and explicit Kubernetes/Envoy manifests (`9xf.3`). Automatic injection and the supervisor are
-deferred; neither gates December delivery. The existing Compose runtime does not by itself
+Accepted [ADR 0045](../docs/decisions/0045-december-releases-sidecar-and-openshell-shadi-follows.md)
+postpones this SHADi image from the December release, which carries explicit Kubernetes/Envoy
+manifests (`9xf.3`) and a planned OpenShell middleware adapter. Automatic injection does not gate
+December delivery, and OpenShell replaces the supervisor. The existing Compose runtime does not by itself
 establish Kubernetes qualification.
 
 ## SHADi host image

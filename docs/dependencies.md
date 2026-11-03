@@ -19,7 +19,8 @@ flowchart LR
     SLIM[AGNTCY SLIM: transport and bindings] --> EP
     L9[L9: semantic schemas] --> EP
     EP --> CE[Enforcing-tier consumers]
-    SHADI[SHADi: trusted sender hosts] -.-> EP
+    OPENSHELL[NVIDIA OpenShell: supervisor middleware] --> EP
+    SHADI[SHADi: trusted sender hosts, later release] -.-> EP
     LAB[MAS-Lab: KPI validation venue] -.-> EP
 ```
 
@@ -38,11 +39,13 @@ transport dependency. The proxy owns a separate internal audit API. No direct OX
 | P6 | Security Detections ↔ proxy | Rafael | Analytics relationship; not gated on mediation |
 | P7 | MAS-Lab ↔ proxy | Jean | KPI venue under ADR 0040; engagement and hosting capacity reported by the owner on 2026-10-08, no run there yet; Mycelium has no December role |
 | P8 | Proxy → Area → IoC | Jean | Organizational alignment, ADR 0005 |
-| P9 | AGNTCY SLIM → AgentBridge | Corentin (Jean: architecture sponsor) | Rust SHADi hosts and the shared Go verifier run direct SLIM sender authorization; bounded real CF/OXP demo evidence exists; production MLS and steering/ACL validation remain |
-| P10 | SHADI → optional containment | Corentin (Jean: architecture sponsor) | Upstream SHADi supplies the A2A sender verifier hook; optional worker containment adds no mediation coverage |
+| P9 | AGNTCY SLIM → AgentBridge | Corentin (Jean: architecture sponsor) | Rust SHADi hosts and the shared Go verifier run direct SLIM sender authorization; bounded real CF/OXP demo evidence exists; production MLS and steering/ACL validation remain. Postponed from December by ADR 0045: A2A is done; MCP support is in progress with the SHADi maintainers and extends past December |
+| P10 | SHADI → optional containment | Corentin (Jean: architecture sponsor) | Upstream SHADi supplies the A2A sender verifier hook; optional worker containment adds no mediation coverage. Follows SHADi's later release |
 | P11 | AGNTCY agentbridge seam → hosted mode | Corentin (Jean: architecture sponsor) | Deferred feature request; the historical Go relay did not prove a supported hosted seam |
+| P12 | NVIDIA OpenShell → OpenShell flavor and AgentBridge | Corentin (Jean: architecture sponsor) | December runtime and AgentBridge host under ADR 0045 through RFC 0009 supervisor middleware. Research-preview, HTTP/1.x-only contract; revision not yet pinned; no adapter on main and no upstream engagement recorded |
 
-Corentin owns technical follow-through with the AGNTCY SLIM/SHADI core team across P9–P11.
+Corentin owns technical follow-through with the AGNTCY SLIM/SHADI core team across P9–P11
+and with the OpenShell maintainers for P12.
 Jean retains architecture/security review and escalation; Rafael owns API and audit interfaces.
 See [team collaboration boundaries](team-assignments.md#agentbridge-collaboration-with-the-core-team).
 This assigns responsibility without asserting upstream contact or support has been confirmed.
@@ -53,6 +56,10 @@ is historical evidence. Neither establishes production ACL capability, transpare
 or universal non-bypassability. Existing engagement tasks do not prove contact has occurred.
 
 ## Experimental Native MCP Dependency
+
+**Status — 2026-11-03:** the team is working with the SHADi maintainers to unlock supported MCP
+sender authorization. Work is progressing but extends past December, so SHADi follows in a later
+release under [ADR 0045](decisions/0045-december-releases-sidecar-and-openshell-shadi-follows.md).
 
 The native MCP sender host depends on the optional verifier extension in a
 commit-pinned `copasseron/slim-mcp-rust` fork. This is separate from the unmodified
