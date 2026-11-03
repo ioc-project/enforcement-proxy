@@ -14,6 +14,12 @@ supervisor's December bar. Does **not** change the six-flavor set in 0007. Close
 > unchanged. Earlier three-flavor/dated-supervisor statements below are historical; remaining
 > architecture and behavior decisions are retained.
 
+> **Implementation amendment — 2026-11-03:** Accepted [ADR 0045](0045-december-releases-sidecar-and-openshell-shadi-follows.md) realizes the non-Kubernetes runtime
+> flavor through NVIDIA OpenShell's supervisor and its egress middleware hook instead of a
+> proxy-owned Go PID-1 supervisor, which will not be built. The transparent-only principle below is
+> retained: OpenShell policy routes sandbox egress through its proxy, and no delegated mode ships.
+> The block form becomes OpenShell's platform-owned denial, subject to qualification.
+
 ## Context
 
 [0007](0007-deployment-flavors.md) added the container supervisor as the **no-Kubernetes production

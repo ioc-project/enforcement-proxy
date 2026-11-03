@@ -35,6 +35,9 @@ mediates**, and `-02j.7`'s scope and 2027-01-29 date are unchanged. Body unedite
 supersedes the native-Rust AgentBridge placement in the historical analysis below. The containment
 layer remains optional and is not made in-process by this decision.
 
+> **Delivery-scope amendment — 2026-11-03:** Accepted [ADR 0045](0045-december-releases-sidecar-and-openshell-shadi-follows.md) postpones SHADi, including this optional
+> containment layer. OpenShell's own sandbox is not this layer and adds no mediation coverage.
+
 ## Context
 
 [0019](0019-agent-to-llm-http-is-outside-the-slim-coverage-boundary.md) drew a boundary around the

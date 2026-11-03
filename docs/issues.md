@@ -11,6 +11,7 @@ This is local exported work state, not live remote state or runtime verification
 |---|---|---|---|---|---|
 | `2my` | Cognition Engine integration | blocked | P1 | rafaelsi | 2026-09-11 |
 | `8gt` | RISK: upstream SLIM/SHADi support and production security remain unconfirmed | open | P1 | copasseron | 2026-09-25 |
+| `e4hu` | RISK: OpenShell middleware is a research-preview, HTTP/1.x-only contract | open | P1 | copasseron | — |
 | `yb4e` | Fix PR 365 integration runner disk exhaustion | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `gxf` | DISAGREEMENT: does Cilium mediate, or only observe? | open | P2 | jdiaconu | — |
 | `j5d` | Confirm charter KPI targets with Area leads | open | P2 | jdiaconu | — |
@@ -25,7 +26,6 @@ This is local exported work state, not live remote state or runtime verification
 | `2my.5` | Reserve future content-bearing disposition fields with CF | deferred | P1 | rafaelsi | — |
 | `9fx` | RISK: correctness of future modify/inject dispositions | deferred | P1 | jdiaconu | — |
 | `2my.8` | Specify and implement modify/inject if the deferral is lifted | deferred | P2 | rafaelsi | — |
-| `x8v` | Define supervisor explicit-denial semantics when the workstream resumes | deferred | P2 | — | — |
 
 ## Resolved
 
@@ -83,6 +83,7 @@ This is local exported work state, not live remote state or runtime verification
 | `slj` | Settle the route table's item_kind vocabulary and correct the sample | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `t9w` | Allow filtering audit records with unspecified returned disposition | closed | P2 | — | — |
 | `v77` | Fix Envoy journal healthcheck panic | closed | P2 | — | — |
+| `x8v` | Define supervisor explicit-denial semantics when the workstream resumes | closed | P2 | — | — |
 | `ypu` | Do not mark Envoy local reset or timeout replies as completed upstream responses | closed | P2 | — | — |
 | `z1x` | Honor cancellation and release native resources in local A2A compatibility server | closed | P2 | — | — |
 | `11l` | RISK: Beads hooks are not installed consistently across clones | closed | P3 | rafaelsi | — |

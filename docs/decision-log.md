@@ -53,6 +53,7 @@ This is local exported work state, not live remote state or runtime verification
 | [0042 - Observe correlation IDs travel as registered `extra` keys](decisions/0042-observe-correlation-ids-travel-as-registered-extra-keys.md) | Accepted |
 | [0043 — Select audit persistence destinations through backend settings](decisions/0043-audit-persistence-destinations-and-backend-settings.md) | Accepted |
 | [0044 — Automatically discover and continuously reconcile Envoy and SHADi deployments](decisions/0044-automatic-adapter-discovery-and-continuous-reconciliation.md) | Accepted |
+| [0045 — December releases Sidecar and OpenShell; AgentBridge runs on OpenShell and SHADi follows later](decisions/0045-december-releases-sidecar-and-openshell-shadi-follows.md) | Accepted |
 
 ## Pending Work
 

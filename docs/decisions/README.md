@@ -12,7 +12,8 @@ Regenerate this index with `python3 scripts/docs/generate_docs.py`.
 Read 0012/0015 for ownership, 0021/0030 for components/language, 0029 for best-effort journal
 delivery, 0031 for metadata and 0034 for demo claims. 0033 remains proposed. Accepted 0035 amends
 0016/0023 to a two-flavor December commitment; 0024 still defers tracing. 0041 replaces the relay
-with SHADi sender hosts; 0039 records the historical relay MLS boundary and 0040 fixes the KPI venue. Read the charter for current KPI/coverage scope. 0027/0028
+with SHADi sender hosts; 0039 records the historical relay MLS boundary and 0040 fixes the KPI venue.
+0045 sets December to Sidecar, OpenShell and AgentBridge on OpenShell and postpones SHADi. Read the charter for current KPI/coverage scope. 0027/0028
 are historical.
 
 ## Index
@@ -63,6 +64,7 @@ are historical.
 | [0042 - Observe correlation IDs travel as registered `extra` keys](0042-observe-correlation-ids-travel-as-registered-extra-keys.md) | Accepted |
 | [0043 — Select audit persistence destinations through backend settings](0043-audit-persistence-destinations-and-backend-settings.md) | Accepted |
 | [0044 — Automatically discover and continuously reconcile Envoy and SHADi deployments](0044-automatic-adapter-discovery-and-continuous-reconciliation.md) | Accepted |
+| [0045 — December releases Sidecar and OpenShell; AgentBridge runs on OpenShell and SHADi follows later](0045-december-releases-sidecar-and-openshell-shadi-follows.md) | Accepted |
 
 ## Superseded
 

@@ -7,9 +7,9 @@ This is local exported work state, not live remote state or runtime verification
 
 ## Summary
 
-46 active, 14 blocked, 14 deferred and 316 closed records.
+52 active, 18 blocked, 12 deferred and 320 closed records.
 
-Accepted ADRs 0035/0041 set December 15 delivery to SHADi AgentBridge sender authorization and Kubernetes/Envoy via explicit manifests; supervisor remains deferred. Scoped automatic injection is implemented after PR #347; production identity/release qualification remains open and it stays outside the December gate. Implementation and validation evidence live in [architecture](architecture.md#progress-against-architecture). See [team assignments](team-assignments.md#agentbridge-collaboration-with-the-core-team) for AgentBridge delivery, shared-core/security and contract/audit responsibilities.
+Accepted ADR 0045 sets December 15 delivery to Sidecar (Kubernetes/Envoy via explicit manifests), an OpenShell middleware adapter and AgentBridge A2A/MCP over HTTP/1.x on OpenShell; SHADi follows in a later release and OpenShell replaces the supervisor. Scoped automatic injection is implemented after PR #347; production identity/release qualification remains open and it stays outside the December gate. Implementation and validation evidence live in [architecture](architecture.md#progress-against-architecture). See [team assignments](team-assignments.md#agentbridge-collaboration-with-the-core-team) for AgentBridge delivery, shared-core/security and contract/audit responsibilities.
 
 ## In Progress
 
@@ -24,9 +24,11 @@ Accepted ADRs 0035/0041 set December 15 delivery to SHADi AgentBridge sender aut
 |---|---|---|---|---|---|
 | `58t.8` | Provision MAS-Lab and record the first versioned enforcement run | open | P1 | jdiaconu | — |
 | `8gt` | RISK: upstream SLIM/SHADi support and production security remain unconfirmed | open | P1 | copasseron | 2026-09-25 |
+| `e4hu` | RISK: OpenShell middleware is a research-preview, HTTP/1.x-only contract | open | P1 | copasseron | — |
 | `goak` | NOA Envoy mediation: current coverage and remaining qualification | open | P1 | Rafael Silva (rafaelsi) | — |
 | `hck.1` | Qualify the supported CFN and production CE release combination | open | P1 | jdiaconu | — |
 | `hck.2` | Publish and adopt the defined CFN audit-record ingestion contract | open | P1 | rafaelsi | — |
+| `qri3.1` | Pin an OpenShell revision with supervisor middleware and record contract risk | open | P1 | copasseron | — |
 | `s36` | Proposed Envoy boundary evidence publication — scope and readiness review | open | P1 | Rafael Silva (rafaelsi) | — |
 
 ## Recently Resolved
@@ -34,12 +36,12 @@ Accepted ADRs 0035/0041 set December 15 delivery to SHADi AgentBridge sender aut
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
 | `i34y` | Address PR 365 lifecycle isolation and review feedback | closed | P1 | Rafael Silva (rafaelsi) | — |
+| `85cr` | Record ADR 0045 December re-scope (Sidecar/OpenShell/AgentBridge; SHADi postponed) | closed | P1 | jdiaconu | — |
+| `df5.2` | Supervisor core: PID-1 process supervision + mediation entrypoint | closed | P1 | copasseron | — |
+| `x8v` | Define supervisor explicit-denial semantics when the workstream resumes | closed | P2 | — | — |
+| `df5` | [epic] Container supervisor flavor | closed | P1 | copasseron | — |
 | `lqyw.8` | Complete live adapter qualification and open implementation draft PR | closed | P1 | — | — |
 | `lqyw.7` | Validate ADR0044 implementation outside demo deployments | closed | P1 | — | — |
 | `8x76` | Automate version-tag promotion of validated GHCR images | closed | P1 | Rafael Silva (rafaelsi) | — |
-| `lqyw.5` | Publish automatic adapter setup templates and deployments | closed | P1 | — | — |
-| `lqyw.6` | Complete shared setup reload and lifecycle coverage | closed | P1 | — | — |
-| `lqyw.1` | Validate and bind deployment-supplied canonical identities | closed | P1 | Rafael Silva (rafaelsi) | — |
-| `lqyw.3` | Complete SHADi automatic setup and runtime fencing | closed | P1 | — | — |
 
 See [actions](actions.md), [issues](issues.md), [discussions](discussions.md) and [decision log](decision-log.md).

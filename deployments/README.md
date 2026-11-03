@@ -4,6 +4,10 @@ One installation controller generates adapter setup from declared canonical IDs
 and existing supported application connections. No deployment input contains
 handwritten Envoy routes, SidecarSpec or SHADi host lists.
 
+**Release scope:** [ADR 0045](../docs/decisions/0045-december-releases-sidecar-and-openshell-shadi-follows.md)
+selects Sidecar and OpenShell for December; SHADi and its reconciliation follow in a later release.
+The implemented setup below does not imply release qualification.
+
 ## Automatic setup
 
 [Identity and installation environment templates](compose/enforcement-proxy-runtime/README.md) cover

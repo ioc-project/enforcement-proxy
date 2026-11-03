@@ -1,5 +1,10 @@
 # SHADi Sender Authorization
 
+**Release status — 2026-11-03:** SHADi is postponed from the December release by
+[ADR 0045](../decisions/0045-december-releases-sidecar-and-openshell-shadi-follows.md);
+AgentBridge's December enforcement point is the OpenShell middleware adapter.
+The contract below still governs SHADi.
+
 The [automatic setup specification](adapter-setup.md) defines the canonical deployment input
 and lifecycle implemented by the shared Docker/Kubernetes controller. It generates the trusted
 host registry, peer/route configuration and cryptographic credentials from supplied MAS, agent

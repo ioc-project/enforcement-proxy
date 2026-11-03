@@ -12,7 +12,7 @@
 | [Audit persistence and settings](audit-persistence-settings.md) | Destination modes, backend boot/runtime settings API and pending CFN delivery |
 | [Automatic adapter setup](adapter-setup.md) | Deployment-supplied IDs, both adapter renderers, Docker/Kubernetes reconciliation and runtime qualification boundaries |
 | [Helm adapter selection](helm-adapter-selection.md) | Shared runtime chart, optional operator, image preparation and deployment boundaries |
-| [SHADi sender verifier](shadi-verifier.md)      | Default sender-only adapter, mTLS identity binding, activity/send correlation and linked replies |
+| [SHADi sender verifier](shadi-verifier.md)      | Sender-only adapter postponed from the December release (ADR 0045), mTLS identity binding, activity/send correlation and linked replies |
 | [SLIM mediation](slim-mediation.md)             | Current sender scope, identity, correlation and retired relay history                            |
 | [MCP mediation](mcp-mediation.md)               | Experimental tools-only sender, Envoy HTTP coverage and retired relay history                                  |
 | [Tracing contract](tracing-contract.md)         | Deferred CF tracing RPC and its distinction from application/boundary OTLP publication |
