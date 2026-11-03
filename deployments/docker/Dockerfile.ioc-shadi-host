@@ -12,9 +12,11 @@ ARG CARGO_PROFILE=release
 # dependencies and their native build) is reused until Cargo.toml, Cargo.lock or the toolchain change. The target
 # directory is not a cache mount on purpose: it has to stay in the image layer for the next step to reuse it.
 COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
+COPY crates/ioc-shadi-identity/Cargo.toml crates/ioc-shadi-identity/Cargo.toml
 COPY crates/ioc-shadi-host/Cargo.toml crates/ioc-shadi-host/Cargo.toml
 COPY crates/ioc-shadi-verifier/Cargo.toml crates/ioc-shadi-verifier/Cargo.toml
-RUN mkdir -p crates/ioc-shadi-host/src/bin/ioc-shadi-host crates/ioc-shadi-verifier/src \
+RUN mkdir -p crates/ioc-shadi-identity/src crates/ioc-shadi-host/src/bin/ioc-shadi-host crates/ioc-shadi-verifier/src \
+    && echo 'fn main() {}' > crates/ioc-shadi-identity/src/main.rs \
     && touch crates/ioc-shadi-host/src/lib.rs crates/ioc-shadi-verifier/src/lib.rs \
     && echo 'fn main() {}' > crates/ioc-shadi-host/src/bin/ioc-shadi-host/main.rs
 RUN --mount=type=cache,target=/usr/local/cargo/registry \

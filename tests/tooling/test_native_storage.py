@@ -16,15 +16,37 @@ spec.loader.exec_module(native)
 
 
 class NativeStorageTests(unittest.TestCase):
+    def test_new_operator_name_preserves_existing_locator_identity(self):
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as temporary:
+            reader = SimpleNamespace(locator=None)
+            with patch.object(native, 'frozen_transport', return_value={}), \
+                    patch.object(native, 'command', return_value='engine'), \
+                    patch.object(native, 'StateReader', return_value=reader):
+                # No native volume exists before this installation enrolls.
+                with patch.object(native.NativeController, '_docker', return_value=''):
+                    controller = native.NativeController(ROOT, temporary, None)
+                self.assertTrue(controller.name.startswith('ioc-enforcement-proxy-operator-'))
+                self.assertEqual(controller.project, controller.name)
+                self.assertEqual(controller.volume, 'ioc-adapter-state-' + controller.scope[:20])
+                reader.locator = {'engine_id': controller.engine, 'scope': controller.scope,
+                                  'container': 'ioc-enforcement-proxy-adapter-controller-legacy',
+                                  'project': 'existing-stack'}
+                restored = native.NativeController(ROOT, temporary, None)
+                self.assertEqual(restored.name, 'ioc-enforcement-proxy-adapter-controller-legacy')
+                self.assertEqual(restored.project, 'existing-stack')
+                restored._configure_identity({})
+                self.assertEqual(restored.name, 'ioc-enforcement-proxy-adapter-controller-legacy')
+
     def test_owner_can_select_controller_container_and_compose_group(self):
         from types import SimpleNamespace
         controller = native.NativeController.__new__(native.NativeController)
-        controller.name = 'ioc-adapter-controller-01234567890123456789'
+        controller.name = 'ioc-enforcement-proxy-operator-01234567890123456789'
         controller.project = controller.name
         controller.reader = SimpleNamespace(locator=None)
-        controller._configure_identity({'RUNTIME_CONTROLLER_NAME': 'demo-enforcement-adapter-controller',
+        controller._configure_identity({'RUNTIME_CONTROLLER_NAME': 'demo-enforcement-operator',
                                         'RUNTIME_CONTROLLER_PROJECT': 'demo-stack'})
-        self.assertEqual(controller.name, 'demo-enforcement-adapter-controller')
+        self.assertEqual(controller.name, 'demo-enforcement-operator')
         self.assertEqual(controller.project, 'demo-stack')
 
     def test_controller_names_cannot_retarget_existing_native_state(self):

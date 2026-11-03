@@ -305,15 +305,23 @@ class CIWorkflowTest(unittest.TestCase):
         publish = workflow['jobs']['publish']
         self.assertEqual(publish['if'], "github.event_name == 'push' && github.ref == 'refs/heads/main'")
         self.assertIn('docker-build', publish['needs'])
-        images = {(image['file'], image.get('target') or ''): image for image in build['strategy']['matrix']['image']}
+        image_jobs = [job for name, job in workflow['jobs'].items() if name.startswith('container-images')]
+        images = {(image['file'], image.get('target') or ''): image for job in image_jobs for image in job['strategy']['matrix']['image']}
         # Both operator targets share one native matrix job and builder.
         shared = next(step for step in build['steps'] if step.get('with', {}).get('target') == 'docker-runtime')
         self.assertEqual(shared['if'], "matrix.image.name == 'operator'")
         self.assertEqual(shared['with']['platforms'], '${{ matrix.arch.platform }}')
+        self.assertIn('scope=operator-runtime-', shared['with']['cache-to'])
+        primary = next(step for step in build['steps'] if step.get('name') == 'Build runtime image')
+        self.assertIn('scope=operator-runtime-', primary['with']['cache-from'])
         images[(shared['with']['file'], shared['with']['target'])] = shared['with']
+        host = next(step for step in build['steps'] if step.get('with', {}).get('target') == 'shadi-runtime')
+        self.assertEqual(host['if'], "matrix.image.name == 'operator'")
+        images[(host['with']['file'], host['with']['target'])] = host['with']
+        self.assertFalse(any(image['name'] == 'shadi-host' for job in image_jobs for image in job['strategy']['matrix']['image']))
         releases = [step['with'] for step in publish['steps'] if step.get('with', {}).get('push')]
         self.assertEqual({(release['file'], release.get('target') or '') for release in releases}, images.keys())
-        self.assertEqual({arch['platform'] for arch in build['strategy']['matrix']['arch']},
+        self.assertEqual({arch['platform'] for job in image_jobs for arch in job['strategy']['matrix']['arch']},
                          {'linux/amd64', 'linux/arm64'})
         for release in releases:
             with self.subTest(dockerfile=release['file']):
@@ -329,6 +337,10 @@ class CIWorkflowTest(unittest.TestCase):
         integration = workflow['jobs']['integration-suites']
         self.assertIn('container-images', integration['needs'])
         self.assertIn('integration-fixtures', integration['needs'])
+        self.assertNotIn('container-images-arm64', integration['needs'])
+        self.assertNotIn('container-images-other', integration['needs'])
+        self.assertEqual({arch['name'] for arch in workflow['jobs']['container-images']['strategy']['matrix']['arch']}, {'amd64'})
+        self.assertEqual(set(workflow['jobs']['docker-build']['needs']), {'container-images','container-images-other','container-images-arm64'})
         download = next(step for step in integration['steps'] if step.get('uses', '').startswith('actions/download-artifact@'))
         self.assertEqual(download['with']['pattern'], 'integration-image-*-${{ github.sha }}')
         self.assertNotIn('run-id', download['with'])
@@ -341,7 +353,7 @@ class CIWorkflowTest(unittest.TestCase):
         workflow = yaml.safe_load((root / '.github/workflows/ci.yml').read_text())
         image = 'ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-mcp-ingress-guard'
         self.assertEqual(workflow['env'].get('MCP_GUARD_IMAGE'), image)
-        build = workflow['jobs']['container-images']
+        build = workflow['jobs']['container-images-other']
         guard = next(entry for entry in build['strategy']['matrix']['image'] if entry['name'] == 'mcp-ingress-guard')
         self.assertEqual(guard['tag'], image)
         self.assertEqual(guard['file'], 'deployments/docker/Dockerfile.mcp-ingress-guard')

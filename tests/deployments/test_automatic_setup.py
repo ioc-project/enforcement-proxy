@@ -141,31 +141,31 @@ class AutomaticSetupTests(unittest.TestCase):
         self.assertNotIn('docker:27.5.1-cli',prerequisites('runtime'))
         self.assertIn('docker:27.5.1-cli',prerequisites('docker-runtime'))
         self.assertNotIn('SHADI_HOST_IMAGE',source)
-        # A placeholder may seed the dependency cache, but must never be the
-        # packaged helper: real sources replace it and force the final rebuild.
-        dependency_build=source.index('cargo build --locked --release -p ioc-shadi-host')
-        build=source.rindex('cargo build --locked --release -p ioc-shadi-host')
-        invalidate=source.index("find crates -name '*.rs' -exec touch {} +")
-        self.assertLess(dependency_build,invalidate)
+        # The operator packages the small identity CLI, never a placeholder or
+        # the full transport host. The host target reuses its compiled deps.
+        dependency_build=source.index('cargo build --locked --release -p ioc-shadi-identity')
+        build=source.rindex('cargo build --locked --release -p ioc-shadi-identity')
+        invalidate=source.index("find crates/ioc-shadi-identity -name '*.rs' -exec touch {} +")
+        copy=source.index('COPY crates/ioc-shadi-identity ./crates/ioc-shadi-identity')
+        self.assertLess(dependency_build,copy)
+        self.assertLess(copy,invalidate)
         self.assertLess(invalidate,build)
-        self.assertLess(build,source.index('&& cp target/release/ioc-shadi-host /out/ioc-shadi-host'))
-        for crate in ('ioc-shadi-host','ioc-shadi-verifier'):
-            copy=source.index('COPY crates/'+crate+' ./crates/'+crate)
-            self.assertLess(dependency_build,copy)
-            self.assertLess(copy,invalidate)
-            self.assertNotIn('fn main()',source[copy:],'final sources replaced by dummy identity helper')
-            self.assertTrue((ROOT/'crates'/crate/'src').is_dir())
+        self.assertLess(build,source.index('&& cp target/release/ioc-shadi-identity /out/ioc-shadi-identity'))
+        identity_stage=source.split('AS identity-build',1)[1].split('FROM identity-build AS host-build',1)[0]
+        self.assertNotIn('fn main()',identity_stage.split('COPY crates/ioc-shadi-identity ./crates/ioc-shadi-identity',1)[1])
+        self.assertNotIn('cargo build --locked --release -p ioc-shadi-host',identity_stage)
         workspace=tomllib.loads((ROOT/'Cargo.toml').read_text())['workspace']['members']
-        self.assertEqual(set(workspace),{'crates/ioc-shadi-host','crates/ioc-shadi-verifier'})
-        self.assertIn('COPY --from=identity-build /out/ioc-shadi-host /usr/local/bin/ioc-shadi-host',source)
-        self.assertIn('&& cp target/release/ioc-shadi-host /out/ioc-shadi-host',source)
+        self.assertEqual(set(workspace),{'crates/ioc-shadi-host','crates/ioc-shadi-verifier','crates/ioc-shadi-identity'})
+        self.assertIn('COPY --from=identity-build /out/ioc-shadi-identity /usr/local/bin/ioc-shadi-identity',source)
+        self.assertEqual(prerequisites('shadi-runtime'), {'rust:1.98.1-bookworm','python:3.12-slim-bookworm'})
+        self.assertIn('COPY --from=host-build /out/ioc-shadi-host /usr/local/bin/ioc-shadi-host',source)
 
 
     def test_readonly_operator_has_bounded_private_identity_scratch(self):
         result=subprocess.run(['helm','template','test',str(CHART),'-f',str(CHART/'tests/operator-values.yaml')],text=True,capture_output=True)
         self.assertEqual(result.returncode,0,result.stderr)
         docs=[o for o in yaml.safe_load_all(result.stdout) if o]
-        operator=next(o for o in docs if o['kind']=='Deployment' and o['metadata']['name'].endswith('-adapter-controller'))
+        operator=next(o for o in docs if o['kind']=='Deployment' and o['metadata']['name'].endswith('-operator'))
         pod=operator['spec']['template']['spec'];container=pod['containers'][0]
         self.assertTrue(container['securityContext']['readOnlyRootFilesystem'])
         scratch=next(v for v in pod['volumes'] if v['name']=='identity-scratch')

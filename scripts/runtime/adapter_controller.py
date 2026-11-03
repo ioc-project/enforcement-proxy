@@ -286,13 +286,13 @@ def active(setup, minimum_revision=0, read_json=None):
 
 
 def prepare_identity_tool(repo, directory):
-    installed = shutil.which('ioc-shadi-host')
+    installed = shutil.which('ioc-shadi-identity')
     if installed:
         return installed
     target = directory / 'shadi-tools'
-    identity = target / 'release/ioc-shadi-host'
+    identity = target / 'release/ioc-shadi-identity'
     if not identity.is_file():
-        subprocess.run(['cargo', 'build', '--locked', '--release', '-p', 'ioc-shadi-host',
+        subprocess.run(['cargo', 'build', '--locked', '--release', '-p', 'ioc-shadi-identity',
                         '--target-dir', str(target)], cwd=repo, check=True)
     return str(identity)
 

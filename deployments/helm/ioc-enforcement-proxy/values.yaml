@@ -97,6 +97,7 @@ operator:
   development:
     allowInsecure: false
   runtime:
+    SHADI_IDENTITY_BINARY: /usr/local/bin/ioc-shadi-identity
     # Native SHADi: qualified immutable repository@sha256:... references.
     # Empty values keep SHADi bindings inactive; no image/name inference.
     SHADI_HOST_IMAGE: ''

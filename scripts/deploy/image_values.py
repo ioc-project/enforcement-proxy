@@ -13,7 +13,7 @@ IMAGE_KEYS = {"mediationCore": "MEDIATION_CORE_IMAGE", "frontend": "FRONTEND_IMA
               "sidecar": "SIDECAR_IMAGE", "wasm": "TRACEPARENT_WASM_IMAGE", "shadi": "SHADI_VERIFIER_IMAGE",
               "operator": "OPERATOR_IMAGE", "mcpGuard": "MCP_GUARD_IMAGE"}
 CONTAINERS = {"mediation-core": "mediationCore", "frontend": "frontend", "install-sidecar": "sidecar",
-              "install-wasm": "wasm", "shadi-verifier": "shadi", "adapter-controller": "operator", "mcp-ingress-guard": "mcpGuard"}
+              "install-wasm": "wasm", "shadi-verifier": "shadi", "operator": "operator", "mcp-ingress-guard": "mcpGuard"}
 RUNTIME_IMAGES = {"SHADI_HOST_IMAGE": "shadiHost", "SHADI_MCP_HOST_IMAGE": "slimMcpHost",
                   "SHADI_VERIFIER_IMAGE": "shadi", "MCP_GUARD_IMAGE": "mcpGuard"}
 

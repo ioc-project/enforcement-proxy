@@ -39,12 +39,14 @@ native MCP and verifier images; it does not require Istio or an Envoy release.
 ## Build and release entry points
 
 The canonical operator Dockerfile has `runtime` for Kubernetes and `docker-runtime`
-for Docker. Both compile the real pinned SHADi identity executable from this checkout and
-include its native runtime. Neither requires a separately built/published SHADi
+for Docker. Both compile the dedicated `ioc-shadi-identity` executable from this checkout
+using the pinned upstream identity implementation and include its native runtime. Neither requires a separately built/published SHADi
 host image. The Docker target additionally bundles Docker CLI/Compose from fixed
 `docker:27.5.1-cli`.
-CI builds both operator targets on the same native builder per architecture, sharing
-Go and Rust compilation. Envoy and SHADi integration jobs load exact-commit images
+CI builds both operator targets and `shadi-runtime` on the same native builder per
+architecture. The host extends the helper build's compiled dependencies, so it is built
+once per architecture. Integration jobs depend only on the required amd64 image group;
+arm64, frontend and kernel-guard checks remain mandatory publication gates in parallel. Envoy and SHADi integration jobs load exact-commit images
 from artifacts of the same workflow run, including shared application fixtures;
 missing artifacts fail the job. Local integration commands still build by default.
 Rust dependency outputs stay in cacheable image layers so fresh runners can reuse them.
@@ -225,7 +227,10 @@ separate evidence; the demos are deferred to a follow-up PR.
 
 ## SHADi host image
 
-The trusted host is built from [Dockerfile.ioc-shadi-host](docker/Dockerfile.ioc-shadi-host)
-and the pinned workspace sources. Select its compatible immutable image for the generated
-host components. The operator separately builds the same real identity helper from source;
-it does not require the host image to exist before its own build.
+Local development builds the trusted host from [Dockerfile.ioc-shadi-host](docker/Dockerfile.ioc-shadi-host).
+CI validates and publishes the equivalent `shadi-runtime` target from
+[Dockerfile.ioc-operator](docker/Dockerfile.ioc-operator), reusing the operator helper's compiled
+dependencies. Select its compatible immutable image for generated host components.
+The operator uses `ioc-shadi-identity` and does not compile the host transport stack or
+require a separately published host image. The pinned upstream identity library still
+has native SLIM dependencies; separating the CLI does not remove those dependencies.

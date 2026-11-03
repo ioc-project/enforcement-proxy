@@ -218,7 +218,7 @@ class NativeController:
         self.environment.pop('GITHUB_TOKEN', None)
         self.engine = command(['info', '--format', '{{.ID}}'], environment=self.environment)
         self.scope = hashlib.sha256((self.engine+'\0'+str(self.root)).encode()).hexdigest()
-        self.name = 'ioc-enforcement-proxy-adapter-controller-'+self.scope[:20]
+        self.name = 'ioc-enforcement-proxy-operator-'+self.scope[:20]
         self.project = self.name
         self.volume = 'ioc-adapter-state-'+self.scope[:20]
         self.reader = StateReader(self.root)

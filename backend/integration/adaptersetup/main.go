@@ -41,7 +41,7 @@ func fixturePlan(output, epoch, identityBinary string) (reconciler.HTTPPlan, rec
 func main() {
 	output := flag.String("output", "/output", "disposable material root")
 	epoch := flag.String("epoch", "", "unique test activation epoch")
-	identity := flag.String("identity-binary", "/usr/local/bin/ioc-shadi-host", "real pinned DID implementation")
+	identity := flag.String("identity-binary", "/usr/local/bin/ioc-shadi-identity", "real pinned DID implementation")
 	flag.Parse()
 	if *epoch == "" {
 		log.Fatal("unique epoch required")

@@ -275,7 +275,7 @@ func shadiSeed() (string, error) {
 }
 func deriveSHADiDID(binary, alias, seed string) (string, error) {
 	if binary == "" {
-		binary = "ioc-shadi-host"
+		binary = "ioc-shadi-identity"
 	}
 	f, err := os.CreateTemp("", "ioc-shadi-seed-")
 	if err != nil {

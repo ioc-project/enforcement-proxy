@@ -98,7 +98,7 @@ func TestSHADiImmutableMaterialAndRealTLS(t *testing.T) {
 		t.Fatal(err)
 	}
 	// This adapter stub isolates the installed Rust identity command. The
-	// production path always executes the pinned ioc-shadi-host identity helper.
+	// production path always executes the pinned ioc-shadi-identity helper.
 	// Use actual valid Ed25519 did:key fixtures, never workload aliases as DIDs.
 	binary := filepath.Join(t.TempDir(), "identity-helper")
 	script := "#!/bin/sh\ncase \"$2\" in\n"
@@ -218,7 +218,7 @@ func TestSHADiPhysicalCredentialsFencePodReplacement(t *testing.T) {
 func TestSHADiMaterializerWithInstalledIdentityImplementation(t *testing.T) {
 	binary := os.Getenv("SHADI_IDENTITY_BINARY")
 	if binary == "" {
-		t.Skip("set SHADI_IDENTITY_BINARY to the built pinned host CLI for cryptographic identity integration")
+		t.Skip("set SHADI_IDENTITY_BINARY to the built pinned identity CLI for cryptographic identity integration")
 	}
 	ids, model, opts := shadiFixture(t)
 	opts.IdentityBinary = binary

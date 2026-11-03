@@ -193,63 +193,50 @@ jobs:
       matrix:
         arch:
           - {name: amd64, platform: linux/amd64, runner: ubuntu-24.04}
-          - {name: arm64, platform: linux/arm64, runner: ubuntu-24.04-arm}
         image:
-          - name: mediation-core
+          - &image-mediation-core
+            name: mediation-core
             context: .
             file: deployments/docker/Dockerfile.ioc-mediation-core
             target: runtime
             go: true
             tag: ghcr.io/cisco-eti/ioc-scaling-enforcement-mediation
-          - name: sidecar
+          - &image-sidecar
+            name: sidecar
             context: .
             file: deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar
             target: ''
             go: true
             tag: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-sidecar
-          - name: wasm
+          - &image-wasm
+            name: wasm
             context: .
             file: deployments/docker/Dockerfile.traceparent-wasm
             target: ''
             go: false
             tag: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-wasm
-          - name: shadi-verifier
+          - &image-shadi-verifier
+            name: shadi-verifier
             context: .
             file: deployments/docker/Dockerfile.ioc-shadi-verifier
             target: runtime
             go: true
             tag: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-shadi-verifier
-          - name: shadi-host
-            context: .
-            file: deployments/docker/Dockerfile.ioc-shadi-host
-            target: ''
-            go: false
-            tag: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-shadi-host
-          - name: operator
+          - &image-operator
+            name: operator
             context: .
             file: deployments/docker/Dockerfile.ioc-operator
             target: ''
             go: true
             tag: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-operator
-          - name: slim-mcp-host
+          - &image-slim-mcp-host
+            name: slim-mcp-host
             context: .
             file: deployments/docker/Dockerfile.ioc-slim-mcp-host
             target: ''
             go: false
             tag: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-slim-mcp-host
-          - name: frontend
-            context: frontend
-            file: deployments/docker/Dockerfile.enforcement-proxy-frontend
-            target: ''
-            go: false
-            tag: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-ui
-          - name: mcp-ingress-guard
-            context: .
-            file: deployments/docker/Dockerfile.mcp-ingress-guard
-            target: ''
-            go: false
-            tag: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-mcp-ingress-guard
-    steps:
+    steps: &native-image-steps
       - uses: actions/checkout@v4
       - name: Reserve disk for native image builds
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost
@@ -315,7 +302,9 @@ jobs:
           load: ${{ matrix.image.name == 'mcp-ingress-guard' || (matrix.arch.name == 'amd64' && contains(fromJSON('["mediation-core","sidecar","wasm","shadi-verifier","shadi-host","slim-mcp-host"]'), matrix.image.name)) }}
           tags: ${{ matrix.image.tag }}:ci-${{ github.sha }}
           secrets: ${{ matrix.image.go && format('github_token={0}', steps.cfn-token.outputs.token) || '' }}
-          cache-from: type=gha,scope=${{ matrix.image.name }}-${{ matrix.arch.name }}
+          cache-from: |
+            type=gha,scope=${{ matrix.image.name }}-${{ matrix.arch.name }}
+            ${{ matrix.image.name == 'operator' && format('type=gha,scope=operator-runtime-{0}', matrix.arch.name) || '' }}
           cache-to: ${{ matrix.image.name != 'operator' && format('type=gha,mode=max,scope={0}-{1}', matrix.image.name, matrix.arch.name) || '' }}
       - name: Build Docker operator from the shared native build
         if: matrix.image.name == 'operator'
@@ -331,6 +320,20 @@ jobs:
           push: false
           tags: ${{ env.OPERATOR_DOCKER_IMAGE }}:ci-${{ github.sha }}
           secrets: github_token=${{ steps.cfn-token.outputs.token }}
+          cache-to: type=gha,mode=max,scope=operator-runtime-${{ matrix.arch.name }}
+      - name: Build SHADi host from the shared native build
+        if: matrix.image.name == 'operator'
+        uses: docker/build-push-action@v6
+        with:
+          platforms: ${{ matrix.arch.platform }}
+          context: .
+          file: deployments/docker/Dockerfile.ioc-operator
+          target: shadi-runtime
+          provenance: ${{ matrix.arch.name != 'amd64' }}
+          sbom: ${{ matrix.arch.name != 'amd64' }}
+          load: ${{ matrix.arch.name == 'amd64' }}
+          push: false
+          tags: ${{ env.SHADI_HOST_IMAGE }}:ci-${{ github.sha }}
           cache-to: type=gha,mode=max,scope=operator-${{ matrix.arch.name }}
       - name: Archive current-run integration image
         if: matrix.arch.name == 'amd64' && contains(fromJSON('["mediation-core","sidecar","wasm","shadi-verifier","shadi-host","slim-mcp-host","operator"]'), matrix.image.name)
@@ -341,6 +344,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/integration-images"
           docker image inspect "$IMAGE"
           docker save "$IMAGE" | gzip -1 > "$RUNNER_TEMP/integration-images/${{ matrix.image.name }}.tar.gz"
+          if [[ '${{ matrix.image.name }}' == operator ]]; then
+            docker save '${{ env.SHADI_HOST_IMAGE }}:ci-${{ github.sha }}' | gzip -1 > "$RUNNER_TEMP/integration-images/shadi-host.tar.gz"
+          fi
       - name: Share current-run integration image
         if: matrix.arch.name == 'amd64' && contains(fromJSON('["mediation-core","sidecar","wasm","shadi-verifier","shadi-host","slim-mcp-host","operator"]'), matrix.image.name)
         uses: actions/upload-artifact@v4
@@ -370,18 +376,68 @@ jobs:
         if: matrix.image.go && steps.go-cache.outputs.cache-hit != 'true'
         run: bash scripts/ci/go-build-cache.sh save "$RUNNER_TEMP/go-build-cache"
 
+  container-images-other:
+    name: Container image (${{ matrix.image.name }}, ${{ matrix.arch.name }})
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
+    runs-on: ${{ matrix.arch.runner }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        arch:
+          - {name: amd64, platform: linux/amd64, runner: ubuntu-24.04}
+        image:
+          - &image-frontend
+            name: frontend
+            context: frontend
+            file: deployments/docker/Dockerfile.enforcement-proxy-frontend
+            target: ''
+            go: false
+            tag: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-ui
+          - &image-mcp-ingress-guard
+            name: mcp-ingress-guard
+            context: .
+            file: deployments/docker/Dockerfile.mcp-ingress-guard
+            target: ''
+            go: false
+            tag: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-mcp-ingress-guard
+    steps: *native-image-steps
+
+  container-images-arm64:
+    name: Container image (${{ matrix.image.name }}, ${{ matrix.arch.name }})
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
+    runs-on: ${{ matrix.arch.runner }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        arch:
+          - {name: arm64, platform: linux/arm64, runner: ubuntu-24.04-arm}
+        image:
+          - *image-mediation-core
+          - *image-sidecar
+          - *image-wasm
+          - *image-shadi-verifier
+          - *image-operator
+          - *image-slim-mcp-host
+          - *image-frontend
+          - *image-mcp-ingress-guard
+    steps: *native-image-steps
+
   # Preserve the existing required check and publication dependency.
   docker-build:
     name: Container build
     if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false)
-    needs: [container-images]
+    needs: [container-images, container-images-other, container-images-arm64]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Require every container image to pass
         env:
           RESULT: ${{ needs.container-images.result }}
-        run: test "$RESULT" = success
+          OTHER_RESULT: ${{ needs.container-images-other.result }}
+          ARM_RESULT: ${{ needs.container-images-arm64.result }}
+        run: test "$RESULT" = success && test "$OTHER_RESULT" = success && test "$ARM_RESULT" = success
 
   frontend:
     name: Frontend and demo applications
@@ -808,6 +864,8 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
           secrets: github_token=${{ steps.cfn-token.outputs.token }}
           cache-from: |
+            type=gha,scope=operator-runtime-amd64
+            type=gha,scope=operator-runtime-arm64
             type=gha,scope=operator-amd64
             type=gha,scope=operator-arm64
             type=gha,scope=operator
@@ -832,6 +890,8 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
           secrets: github_token=${{ steps.cfn-token.outputs.token }}
           cache-from: |
+            type=gha,scope=operator-runtime-amd64
+            type=gha,scope=operator-runtime-arm64
             type=gha,scope=operator-amd64
             type=gha,scope=operator-arm64
             type=gha,scope=operator-docker
@@ -913,7 +973,8 @@ jobs:
           provenance: true
           sbom: true
           context: .
-          file: deployments/docker/Dockerfile.ioc-shadi-host
+          file: deployments/docker/Dockerfile.ioc-operator
+          target: shadi-runtime
           push: true
           tags: |
             ${{ env.SHADI_HOST_IMAGE }}:${{ steps.metadata.outputs.image_tag }}
@@ -923,8 +984,8 @@ jobs:
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
           cache-from: |
-            type=gha,scope=shadi-host-amd64
-            type=gha,scope=shadi-host-arm64
+            type=gha,scope=operator-amd64
+            type=gha,scope=operator-arm64
             type=gha,scope=shadi-host
           cache-to: type=gha,mode=max,scope=shadi-host
       - name: Publish native MCP host image

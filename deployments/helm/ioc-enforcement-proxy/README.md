@@ -36,8 +36,8 @@ refresh is not its validity source. See the [operator guide](operator.md).
 
 Use immutable qualified release images. For Envoy, the Go/Wasm/Istio ABI
 release manifest remains required; canonical identity generation does not replace
-that qualification. `operator.image` includes the compatible trusted-host identity
-helper for SHADi generation. Helm only renders configuration; rendering alone does
+that qualification. `operator.image` includes the pinned `ioc-shadi-identity` helper
+for SHADi generation. Helm only renders configuration; rendering alone does
 not prove live CF/CE, application, trust or audit-delivery acceptance.
 
 Production audit delivery to CFN is pending. PostgreSQL and Explorer serve local
