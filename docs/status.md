@@ -2,12 +2,12 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-11-03T10:45:40Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-11-03T11:25:45Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Summary
 
-52 active, 18 blocked, 12 deferred and 321 closed records.
+52 active, 18 blocked, 12 deferred and 322 closed records.
 
 Accepted ADR 0045 sets December 15 delivery to Sidecar (Kubernetes/Envoy via explicit manifests), an OpenShell middleware adapter and AgentBridge A2A/MCP over HTTP/1.x on OpenShell; SHADi follows in a later release and OpenShell replaces the supervisor. Scoped automatic injection is implemented after PR #347; production identity/release qualification remains open and it stays outside the December gate. Implementation and validation evidence live in [architecture](architecture.md#progress-against-architecture). See [team assignments](team-assignments.md#agentbridge-collaboration-with-the-core-team) for AgentBridge delivery, shared-core/security and contract/audit responsibilities.
 
@@ -35,6 +35,7 @@ Accepted ADR 0045 sets December 15 delivery to Sidecar (Kubernetes/Envoy via exp
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
+| `iu1h` | Fix remaining PR365 retirement ownership and watch gaps | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `bxlq` | Reuse current-run images and caches in adapter CI | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `i34y` | Address PR 365 lifecycle isolation and review feedback | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `85cr` | Record ADR 0045 December re-scope (Sidecar/OpenShell/AgentBridge; SHADi postponed) | closed | P1 | jdiaconu | — |
@@ -42,6 +43,5 @@ Accepted ADR 0045 sets December 15 delivery to Sidecar (Kubernetes/Envoy via exp
 | `x8v` | Define supervisor explicit-denial semantics when the workstream resumes | closed | P2 | — | — |
 | `df5` | [epic] Container supervisor flavor | closed | P1 | copasseron | — |
 | `lqyw.8` | Complete live adapter qualification and open implementation draft PR | closed | P1 | — | — |
-| `lqyw.7` | Validate ADR0044 implementation outside demo deployments | closed | P1 | — | — |
 
 See [actions](actions.md), [issues](issues.md), [discussions](discussions.md) and [decision log](decision-log.md).

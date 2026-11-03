@@ -26,6 +26,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/tools/record"
 	ctrl "sigs.k8s.io/controller-runtime"
+	ctrlbuilder "sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 )
@@ -53,6 +54,7 @@ func (r *Reconciler) SetupWithManager(manager ctrl.Manager) error {
 		r.observationReader = manager.GetAPIReader()
 		enqueue := handler.EnqueueRequestsFromMapFunc(r.requestsForObject)
 		builder := ctrl.NewControllerManagedBy(manager).For(&corev1.ConfigMap{}).Watches(&corev1.ConfigMap{}, enqueue)
+		builder = builder.Watches(Object(BindingGVK, "", ""), enqueue, ctrlbuilder.WithPredicates(bindingWatchPredicate()))
 		for _, object := range []client.Object{&appsv1.Deployment{}, &appsv1.ReplicaSet{}, &corev1.Service{}, &discoveryv1.EndpointSlice{}, &corev1.Secret{}, &corev1.Pod{}} {
 			builder = builder.Watches(object, enqueue)
 		}

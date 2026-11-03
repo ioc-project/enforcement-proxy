@@ -16,6 +16,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
@@ -238,8 +239,12 @@ func (r *Reconciler) finishCanonicalRetirement(ctx context.Context, binding *uns
 		return err
 	}
 	ownedReplicas := map[types.UID]bool{}
+	resolvedReplicas := map[types.UID]bool{}
 	for _, replica := range replicas.Items {
 		for _, owner := range replica.OwnerReferences {
+			if owner.Kind == "Deployment" && owner.UID != "" && replica.UID != "" {
+				resolvedReplicas[replica.UID] = true
+			}
 			if owner.Kind == "Deployment" && string(owner.UID) == deploymentUID && deploymentUID != "" {
 				ownedReplicas[replica.UID] = true
 			}
@@ -250,7 +255,11 @@ func (r *Reconciler) finishCanonicalRetirement(ctx context.Context, binding *uns
 			return nil
 		}
 		for _, owner := range pod.OwnerReferences {
-			if owner.Kind == "ReplicaSet" && ownedReplicas[owner.UID] {
+			if owner.Kind == "ReplicaSet" && (ownedReplicas[owner.UID] || !resolvedReplicas[owner.UID]) {
+				// After a ReplicaSet disappears, this Pod may still execute the
+				// application. We cannot prove it unrelated from a missing owner.
+				// Keep namespace-local protection until ownership resolves or the
+				// orphan is removed; do not revoke any other MAS's runtime grants.
 				return nil
 			}
 		}
@@ -259,6 +268,11 @@ func (r *Reconciler) finishCanonicalRetirement(ctx context.Context, binding *uns
 		objects := &unstructured.UnstructuredList{}
 		objects.SetGroupVersionKind(gvk.GroupVersion().WithKind(gvk.Kind + "List"))
 		if err := r.List(ctx, objects, client.InNamespace(binding.GetNamespace()), client.MatchingLabels{ownerLabel: binding.GetName()}); err != nil {
+			// Istio is optional for native SHADi. Missing optional mappings do
+			// not imply a cleanup failure; real read/authorization errors do.
+			if gvk.Group != "" && meta.IsNoMatchError(err) {
+				continue
+			}
 			return err
 		}
 		for i := range objects.Items {

@@ -268,6 +268,12 @@ through that loss, extend cached validity, or interpret subsequent renewal as pe
 an old result. This preserves fail-closed safety on an unqualified filesystem, while availability
 remains a separate deployment qualification requirement.
 
+Kubernetes retains cleanup protection while a remaining Pod's ReplicaSet-to-Deployment
+ownership cannot be resolved. This can keep cleanup pending in that namespace until the orphan
+is removed or its ownership resolves; it does not suspend another MAS's runtime grants. Pods
+with resolved ownership of another Deployment do not block cleanup. Optional Istio APIs are
+not required for native SHADi retirement; authorization and observation failures still block cleanup.
+
 Retirement records fence bindings/generations, not CFN UUIDs forever. Only an explicit new desired
 revision can create a replacement binding, subject to full qualification. Cached old configuration
 or receipts cannot resurrect retired state. Loss of durable state suspends adoption until recovery.
