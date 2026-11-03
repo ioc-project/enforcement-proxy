@@ -413,7 +413,9 @@ func (c *DockerController) Reconcile(ctx context.Context) (result error) {
 		if err != nil {
 			return err
 		}
-		if time.Until(material.ExpiresAt) < 8*time.Hour {
+		// OpenShell credentials are installation-issued. Replacement observes
+		// changed trust input; recreating sandboxes cannot renew a short certificate.
+		if plan.OpenShell == nil && time.Until(material.ExpiresAt) < 8*time.Hour {
 			changed = true
 		}
 	}

@@ -370,13 +370,13 @@ func (d *DockerRuntime) ApplyOpenShell(ctx context.Context, plan HTTPPlan, overr
 		for key, value := range w.Environment {
 			environment[key] = strings.ReplaceAll(value, openShellIngressHost, clientIP)
 		}
-		path, err := openShellEnvironmentFile(base, environment)
+		path, bindings, err := openShellApplicationEnvironment(base, environment)
 		if err != nil {
 			return err
 		}
 		command := []string{"sandbox", "create", "--name", w.Name, "--from", w.Image, "--policy", filepath.Join(d.Setup.OutputDirectory, "generations", plan.Generation, "deny.json"), "--output", "json", "--detach", "--no-auto-providers", "--restart-policy", "never", "--approval-mode", "manual", "--label", openShellOwnerLabel + "=" + d.openShellOwner(), "--label", openShellGenerationLabel + "=" + plan.Generation, "--label", openShellServiceLabel + "=" + w.Service}
-		for _, key := range materialSortedNames(environment) {
-			command = append(command, "--env-from", key)
+		for _, binding := range bindings {
+			command = append(command, "--env-from", binding)
 		}
 		command = append(command, "--", "/bin/sh", "-c", `while [ ! -f "$1" ]; do /bin/sleep 0.1; done; shift; exec "$@"`, "ioc-startup", "/tmp/ioc-release-"+plan.Generation)
 		command = append(command, w.Argv...)
@@ -512,6 +512,23 @@ func (d *DockerRuntime) waitOpenShellPolicies(ctx context.Context, plan HTTPPlan
 		case <-time.After(250 * time.Millisecond):
 		}
 	}
+}
+
+// Only synthetic keys enter the administrative CLI environment. --env-from
+// maps them back to the original sandbox keys without altering CLI trust/PATH.
+func openShellApplicationEnvironment(directory string, values map[string]string) (string, []string, error) {
+	aliases := map[string]string{}
+	bindings := make([]string, 0, len(values))
+	for i, key := range materialSortedNames(values) {
+		if !openShellEnvKey.MatchString(key) {
+			return "", nil, errors.New("unsupported OpenShell environment key")
+		}
+		alias := fmt.Sprintf("IOC_OPENSHELL_APP_ENV_%d", i)
+		aliases[alias] = values[key]
+		bindings = append(bindings, key+"="+alias)
+	}
+	path, err := openShellEnvironmentFile(directory, aliases)
+	return path, bindings, err
 }
 
 func openShellEnvironmentFile(directory string, values map[string]string) (string, error) {

@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/openshellmiddleware"
 )
@@ -134,10 +135,13 @@ func TestOpenShellPolicyInspectedRequiredAndTelemetrySeparate(t *testing.T) {
 	telemetry := []openshellmiddleware.Route{{Scheme: "http", Host: "telemetry.example", Port: 4318, Method: "POST", Path: "/v1/traces"}}
 	policy := openShellPolicy(routes, telemetry, "ioc-mediation")
 	stage := policy["network_middlewares"].(map[string]any)["ioc"].(map[string]any)
-	if stage["on_error"] != "fail_closed" || !reflect.DeepEqual(stage["endpoints"].(map[string]any)["include"], []string{"business.example"}) {
+	if stage["name"] != "ioc" || stage["on_error"] != "fail_closed" || !reflect.DeepEqual(stage["endpoints"].(map[string]any)["include"], []string{"business.example"}) {
 		t.Fatal("middleware optional or telemetry selector shares business")
 	}
-	for _, p := range policy["network_policies"].(map[string]any) {
+	for key, p := range policy["network_policies"].(map[string]any) {
+		if p.(map[string]any)["name"] != key {
+			t.Fatal("generated policy omits canonical name")
+		}
 		for _, endpoint := range p.(map[string]any)["endpoints"].([]any) {
 			if e := endpoint.(map[string]any); e["protocol"] != "rest" || e["enforcement"] != "enforce" {
 				t.Fatal("opaque network grant")
@@ -145,14 +149,40 @@ func TestOpenShellPolicyInspectedRequiredAndTelemetrySeparate(t *testing.T) {
 		}
 	}
 	raw, _ := json.Marshal(policy)
-	if !openShellPolicyMatches(raw, raw) {
-		t.Fatal("generated policy rejects itself")
+	if !openShellPolicyMatches(raw, openShellCanonicalPolicyFixture(t, raw)) {
+		t.Fatal("generated policy rejects pinned canonical response")
 	}
 	policy["network_policies"].(map[string]any)["bypass"] = map[string]any{"endpoints": []any{}}
 	changed, _ := json.Marshal(policy)
 	if openShellPolicyMatches(raw, changed) {
 		t.Fatal("additional network grant accepted")
 	}
+}
+
+// Pinned get serializes names derived from map keys and omits empty config.
+func openShellCanonicalPolicyFixture(t *testing.T, raw []byte) []byte {
+	t.Helper()
+	var policy map[string]any
+	if err := json.Unmarshal(raw, &policy); err != nil {
+		t.Fatal(err)
+	}
+	for _, field := range []string{"network_policies", "network_middlewares"} {
+		entries, _ := policy[field].(map[string]any)
+		for key, value := range entries {
+			entry := value.(map[string]any)
+			if entry["name"] == nil || entry["name"] == "" {
+				entry["name"] = key
+			}
+			if config, ok := entry["config"].(map[string]any); ok && len(config) == 0 {
+				delete(entry, "config")
+			}
+		}
+	}
+	canonical, err := json.Marshal(policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return canonical
 }
 
 func TestOpenShellImmutableMaterialAndSharedControllerLifecycle(t *testing.T) {
@@ -240,6 +270,9 @@ func TestOpenShellImmutableMaterialAndSharedControllerLifecycle(t *testing.T) {
 func TestOpenShellApplierUsesActualUUIDAndNoUnconfinedOriginal(t *testing.T) {
 	ids, model, opts, policy := openShellFixture(t)
 	model.Services["coordinator"].Environment["PRIVATE_APP_TOKEN"] = "never-persist-this"
+	model.Services["coordinator"].Environment["PATH"] = "/app/bin"
+	model.Services["coordinator"].Environment["XDG_CONFIG_HOME"] = "/app/config"
+	model.Services["coordinator"].Environment["OPENSHELL_GATEWAY_INSECURE"] = "true"
 	plan, err := BuildOpenShellPlan(ids, model, opts, policy)
 	if err != nil {
 		t.Fatal(err)
@@ -313,6 +346,24 @@ func TestOpenShellApplierUsesActualUUIDAndNoUnconfinedOriginal(t *testing.T) {
 				t.Fatal("created sandbox before removing unconfined original")
 			}
 			seenCreate = true
+			envPath := a[slices.Index(a, "--env-file")+1]
+			envRaw, err := os.ReadFile(envPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, line := range strings.Split(strings.TrimSpace(string(envRaw)), "\n") {
+				if !strings.HasPrefix(line, "IOC_OPENSHELL_APP_ENV_") {
+					t.Fatal("application variable entered CLI environment", line)
+				}
+			}
+			for i, arg := range a {
+				if arg == "--env-from" {
+					_, alias, ok := strings.Cut(a[i+1], "=")
+					if !ok || !strings.HasPrefix(alias, "IOC_OPENSHELL_APP_ENV_") {
+						t.Fatal("sandbox binding lost CLI isolation")
+					}
+				}
+			}
 			name := a[slices.Index(a, "--name")+1]
 			var service string
 			for _, w := range plan.OpenShell.Sandboxes {
@@ -333,7 +384,7 @@ func TestOpenShellApplierUsesActualUUIDAndNoUnconfinedOriginal(t *testing.T) {
 					if err != nil {
 						return nil, err
 					}
-					status.Policy = raw
+					status.Policy = openShellCanonicalPolicyFixture(t, raw)
 				}
 			}
 			status.PolicySource, status.Admission.State, status.Revision, status.Admission.PolicyVersion = "sandbox", "accepted", 2, 2
@@ -409,6 +460,82 @@ func TestOpenShellMalformedCLIAndPrivateEnvironment(t *testing.T) {
 	}
 	if _, err := openShellEnvironmentFile(t.TempDir(), map[string]string{"TOKEN": "secret\nINJECT=bad"}); err == nil {
 		t.Fatal("multiline CLI environment accepted")
+	}
+}
+
+func TestOpenShellApplicationEnvironmentAliasesPreserveValuesWithoutCLIOverrides(t *testing.T) {
+	values := map[string]string{"PATH": "/app/bin", "HOME": "/home/app", "XDG_CONFIG_HOME": "/app/config", "OPENSHELL_GATEWAY_INSECURE": "true", "SSL_CERT_FILE": "/app/ca.crt", "IOC_OPENSHELL_APP_ENV_0": "app-prefix-collision", "API_KEY": "private=value"}
+	path, bindings, err := openShellApplicationEnvironment(t.TempDir(), values)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.Remove(path)
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	aliases := map[string]string{}
+	for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+		key, value, ok := strings.Cut(line, "=")
+		if !ok || !strings.HasPrefix(key, "IOC_OPENSHELL_APP_ENV_") {
+			t.Fatal("unsafe CLI environment key")
+		}
+		aliases[key] = value
+	}
+	if len(aliases) != len(values) || len(bindings) != len(values) {
+		t.Fatal("lost application environment")
+	}
+	for _, binding := range bindings {
+		key, alias, ok := strings.Cut(binding, "=")
+		if !ok || aliases[alias] != values[key] {
+			t.Fatal("sandbox environment alias lost original value")
+		}
+	}
+	for _, key := range []string{"PATH", "HOME", "XDG_CONFIG_HOME", "OPENSHELL_GATEWAY_INSECURE", "SSL_CERT_FILE"} {
+		if _, exists := aliases[key]; exists {
+			t.Fatal("application overrides CLI environment")
+		}
+	}
+	if _, _, err := openShellApplicationEnvironment(t.TempDir(), map[string]string{"BAD=KEY": "value"}); err == nil {
+		t.Fatal("invalid application environment key accepted")
+	}
+}
+
+func TestOpenShellShortExternalCertificateDoesNotChurnAndStillBoundsLease(t *testing.T) {
+	ids, model, opts, policy := openShellFixture(t)
+	policy.ExpiresAt = time.Now().Add(10 * time.Second).UTC()
+	path := filepath.Join(t.TempDir(), "identities.json")
+	saveIdentity(t, path, ids)
+	setup := DockerSetup{Version: 1, Bootstrap: "posix", Adapter: "openshell", Installation: opts.Installation, Project: model.Name, ProjectDirectory: t.TempDir(), Files: []string{"/compose.yaml"}, IdentityFile: path, OutputDirectory: opts.OutputDirectory, GatewayService: opts.GatewayService, GatewayHost: opts.GatewayHost, ListenerPort: opts.ListenerPort, OpenShell: &policy}
+	fake := &fakeDockerPlatform{model: model, digest: "unchanged", physical: "same-sandboxes"}
+	c, err := openDockerController(setup, fake)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	ctx := context.Background()
+	if err := c.Reconcile(ctx); err != nil {
+		t.Fatal(err)
+	}
+	first := readControl(t, c)
+	for range 3 {
+		if err := c.Reconcile(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	current := readControl(t, c)
+	if fake.applies != 1 || current.Generation != first.Generation || current.Revoked {
+		t.Fatal("short external certificate caused replacement churn")
+	}
+	if current.ExpiresAt.After(policy.ExpiresAt) {
+		t.Fatal("lease outlived external certificate")
+	}
+	policy.ExpiresAt = time.Now().Add(-time.Second).UTC()
+	if err := c.Reconcile(ctx); err == nil || !readControl(t, c).Revoked {
+		t.Fatal("expired external certificate remained active")
+	}
+	if fake.applies != 1 {
+		t.Fatal("expired certificate reached apply")
 	}
 }
 

@@ -18,7 +18,7 @@ import (
 
 const openShellClient = "openshell-client"
 const openShellIngressHost = "ioc-ingress.invalid"
-const openShellCompilerRevision = "openshell-docker-v1"
+const openShellCompilerRevision = "openshell-docker-v2"
 
 // Gateway installation policy is protected input, not discovered CFN identity.
 // The gateway must use the same Docker engine and register Middleware with JWT
@@ -427,7 +427,7 @@ func openShellPolicy(routes, telemetry []openshellmiddleware.Route, middleware s
 	policies := map[string]any{}
 	for _, r := range append(slices.Clone(routes), telemetry...) {
 		key := shortHash(r.Scheme + "|" + r.Host + "|" + strconv.Itoa(int(r.Port)) + "|" + r.Method + "|" + r.Path)
-		policies[key] = map[string]any{"endpoints": []any{map[string]any{"host": r.Host, "port": r.Port, "protocol": "rest", "tls": "terminate", "enforcement": "enforce", "rules": []any{map[string]any{"allow": map[string]any{"method": r.Method, "path": r.Path}}}}}, "binaries": []any{map[string]any{"path": "/**"}}}
+		policies[key] = map[string]any{"name": key, "endpoints": []any{map[string]any{"host": r.Host, "port": r.Port, "protocol": "rest", "tls": "terminate", "enforcement": "enforce", "rules": []any{map[string]any{"allow": map[string]any{"method": r.Method, "path": r.Path}}}}}, "binaries": []any{map[string]any{"path": "/**"}}}
 	}
 	hosts := map[string]bool{}
 	for _, r := range routes {
@@ -437,5 +437,5 @@ func openShellPolicy(routes, telemetry []openshellmiddleware.Route, middleware s
 	if len(include) == 0 {
 		include = []string{"ioc-denied.invalid"}
 	}
-	return map[string]any{"version": 1, "filesystem_policy": map[string]any{"include_workdir": true, "read_only": []string{"/"}, "read_write": []string{"/tmp"}}, "landlock": map[string]any{"compatibility": "hard_requirement"}, "network_policies": policies, "network_middlewares": map[string]any{"ioc": map[string]any{"middleware": middleware, "order": 10, "on_error": "fail_closed", "config": map[string]any{}, "endpoints": map[string]any{"include": include}}}}
+	return map[string]any{"version": 1, "filesystem_policy": map[string]any{"include_workdir": true, "read_only": []string{"/"}, "read_write": []string{"/tmp"}}, "landlock": map[string]any{"compatibility": "hard_requirement"}, "network_policies": policies, "network_middlewares": map[string]any{"ioc": map[string]any{"name": "ioc", "middleware": middleware, "order": 10, "on_error": "fail_closed", "config": map[string]any{}, "endpoints": map[string]any{"include": include}}}}
 }
