@@ -187,7 +187,8 @@ jobs:
     name: Container image (${{ matrix.image.name }}, ${{ matrix.arch.name }})
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
     runs-on: ${{ matrix.arch.runner }}
-    timeout-minutes: 40
+    # The operator builds helper, both operator variants and host on a cold runner.
+    timeout-minutes: ${{ matrix.image.name == 'operator' && 60 || 40 }}
     strategy:
       fail-fast: false
       matrix:
@@ -407,7 +408,8 @@ jobs:
     name: Container image (${{ matrix.image.name }}, ${{ matrix.arch.name }})
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
     runs-on: ${{ matrix.arch.runner }}
-    timeout-minutes: 40
+    # The operator builds helper, both operator variants and host on a cold runner.
+    timeout-minutes: ${{ matrix.image.name == 'operator' && 60 || 40 }}
     strategy:
       fail-fast: false
       matrix:
