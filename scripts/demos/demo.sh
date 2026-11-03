@@ -5,7 +5,8 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cfn_deployment_root="${DEMO_CFN_DEPLOYMENT_ROOT:-$repo_root/../ioc-scale-cf-deployment}"
 
 usage() {
-  echo "usage: make demo name=noa adapter=<shadi|envoy> infra=<docker|mini-kube> action=<action>"
+  echo "usage: make demo name=noa adapter=<shadi|envoy|openshell> infra=<docker|mini-kube> action=<action>"
+  echo "OpenShell: Docker only; up, verify, down, doctor, config, status; automatic setup, native HTTP clients."
   echo "actions: up (default), doctor, config, images, build, verify, mcp-verify (shadi/Docker), status, logs, down"
   echo "advanced: execution-containers, cf-stop, cf-start, reset"
   echo "live onboarding: bootstrap=no starts the platform only; then register-ce and attach mas_id=<uuid> (see the NOA README)"
@@ -24,12 +25,16 @@ infra="${4:-docker}"
 demo_build="${DEMO_BUILD:-true}"
 # bootstrap=no leaves the MAS and its Cognition Engine to be created in the CFN UI.
 demo_bootstrap="${DEMO_BOOTSTRAP:-yes}"
-case "$adapter" in shadi|envoy) ;; *) echo "ADAPTER must be shadi or envoy" >&2; exit 2 ;; esac
+case "$adapter" in shadi|envoy|openshell) ;; *) echo "ADAPTER must be shadi, envoy or openshell" >&2; exit 2 ;; esac
 case "$infra" in docker|mini-kube) ;; *) echo "infra must be docker or mini-kube" >&2; exit 2 ;; esac
 case "$demo_build" in true|false) ;; *) echo "build must be true or false" >&2; exit 2 ;; esac
 case "$demo_bootstrap" in yes|no) ;; *) echo "bootstrap must be yes or no" >&2; exit 2 ;; esac
 case "$demo" in noa-trip-planner|noa-a2a) echo "Use make demo name=noa adapter=$adapter; the old NOA demos are retired" >&2; exit 2 ;; financial-assistant) echo "The Financial Assistant demo was removed; use make demo name=noa" >&2; exit 2 ;; esac
 case "$demo" in noa) demo_root="$repo_root/demos/docker-compose/noa" ;; *) usage >&2; exit 2 ;; esac
+if [ "$adapter" = openshell ]; then
+  [ "$infra" = docker ] || { echo "OpenShell NOA supports infra=docker only" >&2; exit 2; }
+  exec python3 "$repo_root/scripts/demos/noa_openshell.py" "$action"
+fi
 if [ "$infra" = mini-kube ]; then
   case "$action" in config) action=template ;; up|build|verify|doctor|status|logs|template|port-forward|images|down|register-ce|attach|cf-stop|cf-start|reset|execution-containers|test|approve-local|revoke-local) ;; *) echo "Unsupported Kubernetes demo action: $action" >&2; exit 2 ;; esac
   export DEMO_BUILD="$demo_build" DEMO_ADAPTER="$adapter" DEMO_BOOTSTRAP="$demo_bootstrap"
@@ -431,6 +436,11 @@ for name in sorted(selected):
   up)
     trap boot_failure ERR
     preflight
+    # Retire only the recorded third-adapter installation before switching NOA.
+    openshell_state="${NOA_OPENSHELL_STATE_DIRECTORY:-$demo_root/.local/openshell}"
+    if [ -f "$openshell_state/installation.env" ]; then
+      python3 "$repo_root/scripts/demos/noa_openshell.py" down
+    fi
     prepare_images
     up_noa
     trap - ERR

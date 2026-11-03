@@ -1,5 +1,8 @@
 # Behavioral specifications
 
+The [OpenShell middleware contract](openshell-middleware.md) pins the development integration to
+official v0.1.6 and distinguishes authenticated business egress, telemetry and ungated ingress.
+
 ## Index
 
 | Specification                                   | Owns                                                                                             |

@@ -1,0 +1,99 @@
+# OpenShell Middleware Integration
+
+<!-- kind: source -->
+
+Updated 2026-11-03. Development integration on `feat/openshell-middleware-enforcement`;
+not a claim that main, published images or the December release are qualified.
+[ADR 0045](../decisions/0045-december-releases-sidecar-and-openshell-shadi-follows.md) owns accepted
+scope; the [LLM amendment](../decisions/0046-proposed-december-llm-http-coverage.md) remains Proposed.
+
+## Pinned upstream
+
+Official NVIDIA OpenShell v0.1.6, revision `ac7f615cd12d5cc49cb16eb1f5f10ffeb1e90f47`.
+No upstream code patches. The reference checkout is read-only input, not a build dependency.
+Use released CLI artifacts with checksum verification and official gateway/supervisor/sandbox
+images; record all resolved image digests in runtime evidence. The reference pins gateway
+`ghcr.io/nvidia/openshell/gateway:0.1.6@sha256:f0b36dba21d282c52e498c25289658cfd6cd4f343b0069fde5609e25b002cdea`.
+The locally acquired official sandbox reports
+`ghcr.io/nvidia/openshell/sandbox@sha256:1038eb5c1f191fa3c34684fd7041b891c78ec570979d487f36e06e08f91bfb63`.
+The official supervisor index is pinned at
+`sha256:ce859a7d77ee515d3fe0b3c7dc61286516f402eb1d25c761d806d9ae5ed96c0b`;
+the complete references are in the demo's [pin file](../../demos/docker-compose/noa/openshell/upstream.json).
+Acquisition pins artifacts; it does not qualify their live isolation or middleware behavior.
+
+The current [v0.1.6 extension contract](https://docs.nvidia.com/openshell/v0.1.6/extensibility/overview)
+differs from the older RFC description in ADR 0045. Validate against the
+[pinned protobuf](https://github.com/NVIDIA/OpenShell/blob/ac7f615cd12d5cc49cb16eb1f5f10ffeb1e90f47/proto/supervisor_middleware.proto),
+not a moving development branch.
+
+## Authentication and identity
+
+The gateway discovers middleware through authenticated `Describe`/`ValidateConfig`. TLS verifies
+the middleware server using normal hostname checks; `tls_ca_cert_path` supports a public CA-only
+bundle. Gateway-signed EdDSA extension JWTs authenticate gateway and supervisor calls. Validate
+`typ=openshell-ext+jwt`, EdDSA signature, issuer `openshell-gateway:<gateway_id>`, exact audience,
+expiry/not-before claims and caller kind. Unsupported critical JWS headers and `b64` are rejected.
+The adapter pins one operator-provided Ed25519 public key; `kid` is not a trust selector and no
+JWKS lookup or overlapping signing-key rotation is implemented. Supervisor calls bind sandbox ID to request context and to
+the controller's canonical MAS/member mapping. Application headers cannot select a caller.
+Repeated valid tokens are allowed by the upstream contract, not single-use challenges.
+
+There is no upstream middleware mTLS-client support or overlapping signing-key rotation.
+Plaintext `allow_insecure_transport` sends no credentials and is excluded from packaged setup.
+Service trust, gateway signing trust, supervised upstream TLS trust and native client trust are
+different inputs. No client may disable certificate verification to make the demo work.
+See [v0.1.6 configuration](https://docs.nvidia.com/openshell/v0.1.6/how-it-works/gateways/configuration).
+
+## Authorization and evidence
+
+`HTTP_REQUEST/PRE_CREDENTIALS` runs after OpenShell network/L7 admission and before credentials or
+upstream transmission. The Go middleware calls the same CF client/core/journal as Envoy and SHADi.
+Only explicit CF ALLOW permits forwarding. Denial, unsupported actions, invalid references,
+timeouts and errors deny. Generated registrations select `on_error: fail_closed`; the middleware
+does not implement a second decision engine or forward requests itself.
+
+`HTTP_RESPONSE/PRE_RETURN` is a separate event stream correlated by gateway, sandbox and request
+IDs. Its bounded, expiring observations are not a receiver execution receipt. No response callback
+is another authorization. Missing callbacks, compressed/partial/no-transform bodies and lost
+terminal events must not become fabricated response content or a client-delivery guarantee.
+The shared journal remains asynchronous and best effort; its outage does not gate enforcement.
+
+Native activity trace/span IDs remain distinct from OpenShell request, sandbox and evaluation IDs.
+Resolve real activity records in OXP; matching a trace ID alone, a generated UUID or an HTTP error
+does not prove reference availability, CF evaluation or destination non-execution.
+
+## Installed boundary
+
+The initial NOA profile selects exact method/scheme/host/port/path HTTP/1.x targets with no query:
+configured A2A sends, MCP `tools/call` and configured LLM HTTP requests. MCP control methods are
+explicit protocol-only routes. Telemetry has a distinct endpoint and is not presented as governed
+business traffic. Browser ingress reaches the moderator via upstream OpenShell forwards and is
+ungated. Routing-only ingress may terminate TLS, but makes no CF or policy decision.
+
+HTTP/2/3, gRPC and SLIM, opaque TLS, `tls: skip`, unselected hosts, WebSocket frames and arbitrary
+application egress are not covered by this profile. Sandbox containment and middleware selection
+are separate properties; neither establishes universal non-bypassability. Privileged Docker/host
+operators remain outside the boundary. The gateway needs trusted Docker access; workloads must
+not receive the Docker socket, signer, middleware keys or installation state.
+
+## Setup and qualification
+
+The [automatic setup contract](adapter-setup.md) remains canonical: supplied existing MAS/member
+IDs, native deployment context and protected installation policy, never CFN name/URL lookup or an
+owner-maintained adapter route table. The controller owns native CLI provisioning, middleware
+configuration, credentials, forwards, physical bindings and scoped retirement. The
+[NOA guide](../../demos/docker-compose/noa/openshell/README.md) describes its development input.
+
+`OPENSHELL_MIDDLEWARE_IMAGE` selects the shared image (`ENFORCEMENT_OPENSHELL_TAG` in registry/tag
+mode). The command consumes `OPENSHELL_MIDDLEWARE_CONFIG`,
+`OPENSHELL_MIDDLEWARE_TLS_CERT_FILE`, `OPENSHELL_MIDDLEWARE_TLS_KEY_FILE`,
+`OPENSHELL_MIDDLEWARE_ADDRESS` (default `:15090`) and `OPENSHELL_MIDDLEWARE_TIMEOUT` (default `3s`).
+Health-check trust uses `OPENSHELL_MIDDLEWARE_TLS_CA_FILE` and
+`OPENSHELL_MIDDLEWARE_TLS_SERVER_NAME`. Existing CF and journal settings are unchanged.
+Generated binding deadlines must leave time for the configured CF deadline and denial handling.
+
+Offline tests establish syntax and local contracts only. Require named real CF/CE/OXP runs for
+allow/block, independent agent/tool effects, CF and middleware outages, concurrent correlation,
+exact native activity references and actual image/isolation evidence. Outage tests need explicit
+coordination because CF/OXP services can be shared. No such live run was performed by the demo/docs
+implementation task; absence of a required observation is an incomplete qualification, not success.

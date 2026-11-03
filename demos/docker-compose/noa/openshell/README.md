@@ -1,0 +1,111 @@
+# NOA on OpenShell
+
+Development integration, 2026-11-03. The existing NOA moderator, three specialists and native MCP
+server run in actual NVIDIA OpenShell sandboxes. The application keeps its native HTTP A2A,
+FastMCP and model clients. The existing demo UI reaches the moderator through an upstream
+OpenShell forward; browser ingress is deliberately ungated.
+
+## Run
+
+Use the same CF and NOA `.env` inputs as the other NOA adapters. Configure the real model gateway,
+key/model and local `DEMO_AUDIT_DB_PASSWORD`. No handwritten gateway TOML, adapter routes, identity
+aliases or extra mandatory installation environment is needed.
+
+```sh
+make demo name=noa adapter=openshell infra=docker action=doctor
+make demo name=noa adapter=openshell infra=docker action=up
+make demo name=noa adapter=openshell infra=docker action=status
+NOA_OPENSHELL_ALLOW_OUTAGE_TESTS=true make demo name=noa adapter=openshell infra=docker action=verify
+make demo name=noa adapter=openshell infra=docker action=down
+```
+
+Coordinate `up`, switching and `verify` before using a shared Docker engine. Verification stops
+only the recorded NOA middleware and isolated NOA CF service, then starts fresh recovery calls.
+It refuses unrelated CF project labels. It never targets the reference Financial demo or its
+ports. `doctor`/`config` render inputs only; no runtime success is implied. OpenShell supports
+Docker and `bootstrap=yes` here; existing Envoy/SHADi and Minikube actions are unchanged.
+
+`build=true` builds the native NOA wrapper/UI and the shared middleware, mediation-core and
+operator images. Private Go dependencies require `GITHUB_TOKEN` as a BuildKit secret.
+`images=pull` uses the shared resolver, including `OPENSHELL_MIDDLEWARE_IMAGE` and
+`ENFORCEMENT_OPENSHELL_TAG`; `build=false` reuses prepared local helpers. Official NVIDIA
+[v0.1.6 images](upstream.json) are digest-pinned; the packaged CLI verifies release checksums.
+
+## Isolation and lifecycle
+
+The launcher renders the existing CF deployment with the NOA CE/events overlay, removes fixed
+container names, scopes volume/network names and publishes separate management/OXP ports.
+`DEMO_COMPOSE_OVERRIDE` participates in that render. No unrelated CF containers are stopped or
+recreated. The CF services retain their original internal DNS and the real Demo CE/OXP contracts.
+
+| Surface | Default |
+|---|---|
+| Existing NOA UI | `127.0.0.1:18190` (`NOA_UI_PORT` override) |
+| Isolated CF management / UI | `127.0.0.1:19000` / `127.0.0.1:19001` |
+| Isolated OXP API | `127.0.0.1:19081` |
+| Shared mediation audit HTTP | `127.0.0.1:18182` |
+| New authenticated gateway / health | `18820` / `127.0.0.1:18821` |
+| New TLS+JWT middleware | `15091` |
+| Ungated moderator native forward | `18830` |
+| Distinct ungoverned OTLP/HTTP receiver | `19318` |
+
+Gateway/middleware are host-reachable for Docker default-bridge supervisors and authenticate
+their callers. The moderator forward and OTLP receiver are unauthenticated development surfaces
+published on all host interfaces for cross-bridge reachability. Run on a trusted local host with
+appropriate firewall restrictions, not an untrusted shared network. No client disables TLS
+certificate verification. The reference's `18800/18801`, `15090`, `18443`, `5174` and `18090` are
+not used by the new default profile.
+
+Generated private state is `.local/openshell` (`NOA_OPENSHELL_STATE_DIRECTORY` override). Official
+gateway certificate generation supplies mTLS trust and an Ed25519 signer. The same authenticated
+middleware service first starts with an empty sandbox map and inactive gate, enabling gateway
+discovery without granting a caller. The controller then creates deny-all staging sandboxes,
+binds actual gateway UUIDs to canonical NOA identities, installs inspected policies and releases
+the native processes only after qualification. Keys and gateway Docker access never reach NOA.
+The CLI receives only its own client credential bundle, not the signer.
+
+The launcher generates the canonical identity input from the MAS returned by the existing
+bootstrap and the existing `noa-*` IDs. There is no CFN registry/name lookup or parallel identity
+registry. The controller owns routes, generations, leases, native forwards and scoped retirement.
+NVIDIA's gateway retains its native SQLite **lifecycle metadata** only; there is no separate SQLite
+observation store, local policy engine, Financial clone, SHADi host dependency or new Explorer.
+The existing shared PostgreSQL journal remains debug evidence, not the decision backend.
+
+Switching removes only a previous NOA path whose Compose project/source-file/working-directory
+labels match this checkout. Shared CF/OXP services and volumes remain. `down` retires this
+installation's sandbox/controller path, UI and gateway; it retains shared platform data and trust.
+
+## Verification
+
+The driver requires real native sessions/events and exact trace **and span** resolution in OXP,
+real CF decisions, full moderator/specialist/MCP/model ALLOW flow, A2A/MCP content denial,
+independent agent/tool execution receipts, concurrent session/request correlation, and CF/middleware
+outage plus fresh recovery. No blocked request is replayed. An LLM refusal to delegate is not an
+A2A enforcement pass. Missing native evidence fails qualification.
+
+LLM denial additionally needs an independent receiver-owned counter. For a controlled model HTTP
+upstream or a provider exposing that receipt, `NOA_OPENSHELL_LLM_RECEIPT_URL` must return
+`{"instance_id":"stable-receiver-instance","count":42}`. A positive control must increment it;
+the blocked request must leave it unchanged. Do not point it at a proxy journal/SDK counter.
+Without that receipt, the driver records the missing LLM qualification and does **not** mark the
+complete suite passed. Native completed model spans/HTTP response observations can establish
+separate real-provider ALLOW evidence; they do not prove zero provider requests on denial.
+
+Evidence is written under ignored `integration-results/noa/openshell-*/evidence.json`, including
+failures. Authorization/response journal entries are best effort and not independent execution
+receipts. Response callbacks never prove guaranteed client delivery. Offline tests and successful
+startup are not production semantic CF/CE or live NOA qualification. No new live run is claimed
+by this implementation task.
+
+## Scope
+
+Only exact configured A2A sends, MCP `tools/call` and model HTTP requests are governed. MCP
+initialize/discovery/ping are protocol control. Telemetry has its own host/port outside business
+selectors. HTTP/2/3, gRPC/SLIM, opaque TLS, `tls: skip`, unselected endpoints and WebSocket frames
+are excluded. No universal non-bypassability or guaranteed-audit claim.
+
+The [pinned middleware specification](../../../../docs/specs/openshell-middleware.md) owns auth
+and contract details. [ADR 0045](../../../../docs/decisions/0045-december-releases-sidecar-and-openshell-shadi-follows.md)
+still excludes LLM from December's denominator; the
+[dated amendment](../../../../docs/decisions/0046-proposed-december-llm-http-coverage.md) is Proposed,
+not Accepted. SHADi scope is unchanged.

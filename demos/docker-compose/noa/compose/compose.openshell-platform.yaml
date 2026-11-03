@@ -1,0 +1,28 @@
+# CF/OXP overlay only. Do not layer the legacy Envoy/SHADi demo services here.
+services:
+  event-exporter:
+    image: ${DEMO_EVENT_EXPORTER_IMAGE:-ghcr.io/cisco-eti/oxp/container-images/event-exporter:latest}
+    platform: linux/amd64
+    environment:
+      CLICKHOUSE_HOST: ${CLICKHOUSE_HOST:-clickhouse-server}
+      CLICKHOUSE_PORT: ${CLICKHOUSE_PORT:-8123}
+      CLICKHOUSE_DATABASE: ${CLICKHOUSE_DATABASE:-default}
+      CLICKHOUSE_USERNAME: ${CLICKHOUSE_USERNAME:-admin}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-admin}
+    command: [-port, "4417", -config, /rules.yaml]
+    volumes: ["${DEMO_ROOT}/config/telemetry/event-rules.yaml:/rules.yaml:ro"]
+    depends_on:
+      clickhouse-server:
+        condition: service_healthy
+  otel-collector:
+    volumes: ["${DEMO_ROOT}/config/telemetry/otel-collector.yaml:/etc/otel-collector-config.yaml:ro"]
+    depends_on:
+      event-exporter:
+        condition: service_started
+  ioc-scale-cf-demo-ce:
+    profiles: [demo-ce]
+    environment:
+      CE_CONTEXT_WAIT: ${CE_CONTEXT_WAIT:-1s}
+      CE_MAS_FILE: /demo-state/mas-id
+      CE_EVENT_SERVICE: noa-trip-planner-mas
+    volumes: ["${NOA_OPENSHELL_STATE_DIRECTORY:?set by the launcher}/ce:/demo-state:ro"]

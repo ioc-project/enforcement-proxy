@@ -1,0 +1,410 @@
+"""Offline NOA OpenShell contracts. No Docker processes or live CF calls."""
+import asyncio
+import copy
+import importlib.util
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import tomllib
+import unittest
+from unittest.mock import patch
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+DEMO = ROOT / 'demos/docker-compose/noa'
+sys.path.insert(0, str(DEMO / 'verification'))
+
+
+def load(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+launcher = load('noa_openshell_launcher', ROOT / 'scripts/demos/noa_openshell.py')
+fixture = load('noa_openshell_fixture', DEMO / 'openshell/setup.py')
+evidence = load('noa_openshell_evidence', DEMO / 'verification/openshell_evidence.py')
+
+
+class OpenShellConfigurationTest(unittest.TestCase):
+    def test_five_native_workloads_and_only_existing_canonical_identities(self):
+        source = yaml.safe_load((DEMO / 'compose/compose.openshell.yaml').read_text())
+        identities = launcher.identities('canonical-noa-mas')
+        known = {row['agent_id'] for row in json.loads((DEMO / 'config/bootstrap.json').read_text())['agents']}
+        self.assertEqual(len(identities['workloads']), 5)
+        self.assertEqual(identities['mas_id'], 'canonical-noa-mas')
+        for entry in identities['workloads']:
+            name = entry['workload_ref'].split('/service:')[1]
+            service = source['services'][name]
+            self.assertEqual(service['command'], ['/app/bin/python', '-m', 'noa_demo.openshell'])
+            self.assertIn(entry.get('agent_id', entry.get('mcp_server_id')), known)
+            self.assertFalse({'volumes', 'tmpfs', 'network_mode', 'container_name', 'security_opt'} & service.keys())
+        self.assertEqual(identities['external_destinations'], [{'setting': 'AI_GATEWAY_BASE_URL', 'agent_id': 'noa-llm'}])
+        self.assertEqual(identities['workloads'][-1]['kind'], 'mcp_server')
+        with self.assertRaises(ValueError):
+            launcher.identities(' ')
+
+    def test_native_business_and_telemetry_settings_are_distinct(self):
+        source = yaml.safe_load((DEMO / 'compose/compose.openshell.yaml').read_text())
+        for name in launcher.SERVICES:
+            env = source['services'][name]['environment']
+            self.assertIn('OTLP_HTTP_ENDPOINT', env)
+            if name == 'noa-mcp':
+                continue
+            self.assertEqual(env['A2A_TRANSPORT'], 'http')
+            self.assertNotIn('HTTP_CA_FILE', env)
+            self.assertNotIn('SHADI', json.dumps(env))
+            if name != 'noa':
+                self.assertEqual(env['MCP_SERVER_URL'], env['MCP_CONTROL_URL'])
+        runtime = (DEMO / 'runtime/Dockerfile').read_text().split('FROM ${MAS_IMAGE} AS shadi')[0]
+        self.assertNotIn('shadi.py', runtime)
+        self.assertIn('AS openshell', runtime)
+
+    def test_pinned_authenticated_gateway_config(self):
+        pins = fixture.PINS
+        self.assertEqual(pins['version'], '0.1.6')
+        for name in ('gateway', 'supervisor', 'sandbox'):
+            self.assertRegex(pins[name], r'^ghcr.io/nvidia/openshell/[^:]+:0\.1\.6@sha256:[0-9a-f]{64}$')
+        config = tomllib.loads(fixture.gateway_config(Path('/private/noa')))
+        gateway = config['openshell']['gateway']
+        self.assertFalse(gateway['auth']['allow_unauthenticated_users'])
+        self.assertTrue(gateway['mtls_auth']['enabled'])
+        self.assertNotIn('disable_tls', gateway)
+        registration = config['openshell']['supervisor']['middleware'][0]
+        self.assertEqual(registration['binding_policy'], 'exact')
+        self.assertEqual(registration['bindings'], ['http_request_pre_credentials', 'http_response_pre_return'])
+        self.assertTrue(registration['grpc_endpoint'].startswith('https://'))
+        self.assertNotIn('allow_insecure_transport', registration)
+        self.assertEqual(config['openshell']['drivers']['docker']['supervisor_network_mode'], 'bridge')
+
+    def test_isolated_cf_never_reuses_global_container_names_ports_or_storage(self):
+        raw = {'name': 'unrelated', 'services': {
+            'ioc-scale-cf-mgmt-svc': {'container_name': 'global-mgmt', 'ports': [{'target': 9000, 'published': '9000'}]},
+            'clickhouse-server': {'container_name': 'global-ch', 'ports': [{'target': 8123, 'published': '8123'}]},
+            'otel-collector': {}}, 'volumes': {'data': {'name': 'shared'}}, 'networks': {'default': {'name': 'shared'}}}
+        original = copy.deepcopy(raw)
+        safe = launcher.isolate_platform(raw)
+        self.assertEqual(raw, original)
+        self.assertFalse(any('container_name' in item for item in safe['services'].values()))
+        self.assertEqual(safe['services']['ioc-scale-cf-mgmt-svc']['ports'][0]['published'], '19000')
+        self.assertNotIn('ports', safe['services']['clickhouse-server'])
+        self.assertEqual(safe['services']['otel-collector']['ports'][0]['published'], '19318')
+        self.assertEqual(safe['volumes']['data']['name'], 'ioc-noa-openshell-cf_data')
+        raw['volumes']['data']['external'] = True
+        with self.assertRaisesRegex(ValueError, 'external'):
+            launcher.isolate_platform(raw)
+
+    def test_browser_ingress_is_routing_only_and_has_separate_ui_port(self):
+        source = yaml.safe_load((DEMO / 'compose/compose.openshell.yaml').read_text())
+        ui = source['services']['demo-noa-ui']
+        self.assertIn('18190', ui['ports'][0])
+        self.assertNotIn('demo-noa-ui', launcher.SERVICES)
+        config = (DEMO / 'openshell/ui.conf').read_text()
+        self.assertIn('proxy_pass http://host.docker.internal:18830/', config)
+        self.assertNotIn('auth_request', config)
+        platform = yaml.safe_load((DEMO / 'compose/compose.openshell-platform.yaml').read_text())
+        self.assertFalse(any('shadi' in name or 'explorer' in name for name in platform['services']))
+
+    def test_bootstrap_generates_no_policy_engine_or_fake_caller(self):
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory)
+            for name in ('ca.crt', 'client/tls.crt', 'client/tls.key'):
+                path = state / 'tls' / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text('certificate fixture')
+            (state / 'middleware-tls').mkdir()
+            (state / 'middleware-tls/tls.crt').write_text('certificate fixture')
+            install = fixture.Installation(state, {}, {'OPERATOR_DOCKER_IMAGE': 'operator:fixture'})
+            with patch.object(install, 'run'), patch.object(install, 'journal'):
+                install.prepare()
+            config = json.loads((state / 'bootstrap/config.json').read_text())
+            self.assertEqual(config['sandboxes'], [])
+            self.assertFalse((state / 'inactive-control/control.json').exists())
+            gateway = json.loads((state / 'gateway.compose.json').read_text())
+            self.assertEqual(set(gateway['services']), {'gateway'})
+            self.assertTrue(gateway['services']['gateway']['environment']['OPENSHELL_DB_URL'].startswith('sqlite:'))
+            self.assertEqual((state / 'bootstrap/config.json').stat().st_mode & 0o777, 0o600)
+
+    def test_fixture_requires_journal_mtls_even_with_stale_plaintext_environment(self):
+        settings = fixture.installation_settings({'AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL': 'true',
+            'BFF_GRPC_ALLOW_INSECURE_LOCAL': 'true'}, Path('/private/noa'))
+        self.assertEqual(settings['AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL'], 'false')
+        self.assertEqual(settings['BFF_GRPC_ALLOW_INSECURE_LOCAL'], 'false')
+        self.assertEqual(settings['AUDIT_JOURNAL_TLS_SERVER_NAME'], fixture.JOURNAL_SERVER)
+        self.assertEqual(settings['AUDIT_JOURNAL_WRITER_IDENTITIES'], fixture.JOURNAL_WRITER)
+
+
+@unittest.skipUnless(shutil.which('openssl'), 'OpenSSL is required for certificate fixture checks')
+class OpenShellCredentialTest(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.state = Path(self.directory.name)
+        self.install = fixture.Installation(self.state, {}, {'OPERATOR_DOCKER_IMAGE': 'operator:fixture'})
+        # Execute the exact packaged OpenSSL scripts locally; only ownership differs from the container UID.
+        def crypto(script, *arguments, **kwargs):
+            return self.command('/bin/sh', '-ec', script, 'setup', *arguments)
+        self.crypto = patch.object(self.install, 'crypto', side_effect=crypto).start()
+        self.addCleanup(patch.stopall)
+        patch.object(fixture, 'JOURNAL_SERVER_OWNER', f'{os.getuid()}:{os.getgid()}').start()
+
+    def command(self, *args, check=True):
+        return subprocess.run([str(item) for item in args], check=check, capture_output=True, text=True)
+
+    def create_ca(self, path):
+        path.mkdir(exist_ok=True)
+        self.command('openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '30',
+            '-subj', '/CN=Gateway test CA', '-addext', 'basicConstraints=critical,CA:TRUE',
+            '-addext', 'keyUsage=critical,keyCertSign,cRLSign', '-keyout', path / 'ca.key', '-out', path / 'ca.crt')
+
+    def snapshot(self, directory):
+        return {str(path.relative_to(directory)): path.read_bytes() for path in directory.rglob('*')
+                if path.is_file() and path.name in ('tls.crt', 'tls.key', 'ca.crt', 'ca.key')}
+
+    def test_journal_server_and_client_have_valid_purposes_and_stable_private_keys(self):
+        self.install.journal()
+        journal = self.state / 'journal'
+        for name, purpose in (('server', 'sslserver'), ('client', 'sslclient')):
+            self.command('openssl', 'verify', '-x509_strict', '-purpose', purpose, '-CAfile',
+                         journal / 'ca.crt', journal / name / 'tls.crt')
+            self.assertEqual((journal / name / 'tls.key').stat().st_mode & 0o777, 0o600)
+            self.assertFalse((journal / name / 'ca.key').exists())
+        self.command('openssl', 'verify', '-verify_hostname', fixture.JOURNAL_SERVER,
+            '-CAfile', journal / 'ca.crt', journal / 'server/tls.crt')
+        identity = self.command('openssl', 'x509', '-in', journal / 'client/tls.crt', '-noout', '-ext', 'subjectAltName').stdout
+        self.assertIn('URI:' + fixture.JOURNAL_WRITER, identity)
+        self.assertEqual((journal / 'server').stat().st_mode & 0o777, 0o755)
+        self.assertEqual((journal / 'client').stat().st_mode & 0o777, 0o700)
+        original = self.snapshot(journal)
+        self.install.journal()
+        self.assertEqual(original, self.snapshot(journal))
+        self.assertTrue(any(call.kwargs.get('root') for call in self.crypto.call_args_list))
+
+    def test_middleware_leaf_is_reused_until_ca_changes_then_reissued(self):
+        ca = self.state / 'tls'
+        directory = self.state / 'middleware-tls'
+        self.create_ca(ca)
+        def leaf():
+            self.install.leaf(directory, ca, 'host.docker.internal', 'DNS:host.docker.internal', 'serverAuth')
+        leaf()
+        original = self.snapshot(directory)
+        leaf()
+        self.assertEqual(original, self.snapshot(directory))
+        self.create_ca(ca)
+        leaf()
+        self.assertNotEqual(original['tls.crt'], (directory / 'tls.crt').read_bytes())
+        self.assertEqual((ca / 'ca.crt').read_bytes(), (directory / 'ca.crt').read_bytes())
+        self.command('openssl', 'verify', '-x509_strict', '-verify_hostname', 'host.docker.internal',
+                     '-CAfile', ca / 'ca.crt', directory / 'tls.crt')
+
+    def test_mismatched_leaf_key_is_repaired_not_reused(self):
+        self.install.journal()
+        journal = self.state / 'journal'
+        key = journal / 'client/tls.key'
+        self.command('openssl', 'genpkey', '-algorithm', 'RSA', '-pkeyopt', 'rsa_keygen_bits:2048', '-out', key)
+        mismatched = key.read_bytes()
+        self.install.journal()
+        self.assertNotEqual(mismatched, key.read_bytes())
+        self.command('openssl', 'verify', '-x509_strict', '-purpose', 'sslclient',
+                     '-CAfile', journal / 'ca.crt', journal / 'client/tls.crt')
+
+    def test_partial_journal_ca_fails_without_replacing_existing_trust(self):
+        self.create_ca(self.state / 'source')
+        journal = self.state / 'journal'
+        journal.mkdir()
+        original = (self.state / 'source/ca.crt').read_bytes()
+        (journal / 'ca.crt').write_bytes(original)
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.install.journal()
+        self.assertEqual((journal / 'ca.crt').read_bytes(), original)
+        self.assertFalse((journal / 'ca.key').exists())
+
+
+class OpenShellLauncherTest(unittest.TestCase):
+    def mocked_main(self, action, root, **overrides):
+        cf = root / 'cf'
+        cf.mkdir(exist_ok=True)
+        (cf / '.env').write_text('')
+        config = root / 'demo.env'
+        config.write_text('DEMO_AUDIT_DB_PASSWORD=local-test-password\nAI_GATEWAY_BASE_URL=https://provider.example/v1\nAI_GATEWAY_API_KEY=fixture-only\n')
+        state = root / 'state'
+        commands = []
+        raw = {'services': {'ioc-scale-cf-mgmt-svc': {'container_name': 'global', 'ports': [{'target': 9000, 'published': '9000'}]}},
+               'networks': {'default': {}}, 'volumes': {}}
+        def execute(command, **kwargs):
+            command = [str(item) for item in command]
+            commands.append((command, kwargs))
+            output = json.dumps(raw) if 'config' in command and '--format' in command else ''
+            if 'ensure' in command:
+                output = 'canonical-noa-mas\n'
+            return subprocess.CompletedProcess(command, 0, output, '')
+        env = {'PATH': os.environ['PATH'], 'DEMO_ENV_FILE': str(config), 'DEMO_CFN_DEPLOYMENT_ROOT': str(cf),
+               'NOA_OPENSHELL_STATE_DIRECTORY': str(state), 'DEMO_BUILD': 'false', **overrides}
+        images = {'MEDIATION_CORE_IMAGE': 'core:fixture', 'OPENSHELL_MIDDLEWARE_IMAGE': 'middleware:fixture',
+                  'OPERATOR_DOCKER_IMAGE': 'operator:fixture', 'FRONTEND_IMAGE': 'frontend:fixture'}
+        with patch.dict(os.environ, env, clear=True), patch.object(sys, 'argv', ['noa_openshell.py', action]), \
+                patch.object(launcher.subprocess, 'run', side_effect=execute), \
+                patch.object(launcher, 'resolve_images', return_value=images), patch.object(launcher, 'Installation') as installation:
+            launcher.main()
+        return state, commands, installation
+
+    def test_up_generates_installation_and_uses_same_middleware_before_gateway_then_controller(self):
+        with tempfile.TemporaryDirectory() as directory:
+            state, calls, fixture_class = self.mocked_main('up', Path(directory))
+            self.assertEqual(fixture_class.return_value.prepare.call_count, 1)
+            self.assertEqual(fixture_class.return_value.start_gateway.call_count, 1)
+            settings = launcher.load_environment([state / 'installation.env'])
+            self.assertEqual(settings['RUNTIME_ADAPTER'], 'openshell')
+            self.assertEqual(settings['OPENSHELL_MIDDLEWARE_PORT'], '15091')
+            self.assertEqual(settings['FRONTEND_IMAGE'], 'frontend:fixture')
+            self.assertEqual(settings['FRONTEND_PORT'], '18191')
+            self.assertEqual(settings['AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL'], 'false')
+            self.assertEqual(json.loads((state / 'identities.yaml').read_text())['mas_id'], 'canonical-noa-mas')
+            self.assertEqual((state / 'installation.env').stat().st_mode & 0o777, 0o600)
+            self.assertFalse((state / 'cf.compose.json').read_text().find('container_name') >= 0)
+            stage = next(i for i, (command, _) in enumerate(calls) if command[-1] == 'openshell-middleware')
+            enroll = next(i for i, (command, _) in enumerate(calls) if command[-2:] == [str(ROOT / 'scripts/runtime/run-enforcement-proxy-runtime.sh'), 'up'])
+            ui = next(i for i, (command, _) in enumerate(calls) if command[-1] == 'demo-noa-ui')
+            self.assertLess(stage, enroll)
+            self.assertLess(enroll, ui)
+            frontend = next(i for i, (command, _) in enumerate(calls) if command[-1] == 'frontend')
+            self.assertLess(enroll, frontend)
+            self.assertFalse(any('down' in command or '--volumes' in command or '--remove-orphans' in command for command, _ in calls))
+
+    def test_frontend_image_is_built_or_pulled_with_selected_mode(self):
+        for overrides, operation in (({'DEMO_BUILD': 'true', 'GITHUB_TOKEN': 'fixture'}, 'build'),
+                                     ({'DEMO_IMAGES': 'pull'}, 'pull')):
+            with self.subTest(operation=operation), tempfile.TemporaryDirectory() as directory:
+                _, calls, _ = self.mocked_main('up', Path(directory), **overrides)
+                self.assertTrue(any(command[:2] == ['docker', operation] and 'frontend:fixture' in command for command, _ in calls))
+
+    def test_generated_journal_tls_and_frontend_port_override_stale_compose_environment(self):
+        with tempfile.TemporaryDirectory() as directory:
+            _, calls, _ = self.mocked_main('up', Path(directory),
+                BFF_GRPC_ALLOW_INSECURE_LOCAL='true', AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL='true', FRONTEND_PORT='5175')
+            for command, options in calls:
+                if command[-1] in ('mediation-core', 'openshell-middleware', 'frontend'):
+                    self.assertEqual(options['env']['BFF_GRPC_ALLOW_INSECURE_LOCAL'], 'false')
+                    self.assertEqual(options['env']['AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL'], 'false')
+                    self.assertEqual(options['env']['FRONTEND_PORT'], '18191')
+
+    def test_doctor_passes_platform_override_without_writing_state_or_starting(self):
+        with tempfile.TemporaryDirectory() as directory:
+            state, calls, fixture_class = self.mocked_main('doctor', Path(directory), DEMO_COMPOSE_OVERRIDE='/fixture/isolated.yaml')
+            self.assertFalse(state.exists())
+            self.assertFalse(fixture_class.called)
+            self.assertEqual(len(calls), 1)
+            self.assertIn('/fixture/isolated.yaml', calls[0][0])
+            self.assertNotIn('up', calls[0][0])
+
+    def test_switch_rejects_unrelated_legacy_source_and_never_stops_it(self):
+        calls = []
+        def run(command, **kwargs):
+            calls.append(command)
+            output = 'container-id' if 'ps' in command else json.dumps([{'Config': {'Labels': {
+                'com.docker.compose.project.config_files': '/unrelated/compose.yaml',
+                'com.docker.compose.project.working_dir': '/unrelated'}}}])
+            return subprocess.CompletedProcess(command, 0, output, '')
+        with self.assertRaisesRegex(ValueError, 'unrelated'):
+            launcher.switch_from_legacy({}, run, Path('/fixture/cf'))
+        self.assertTrue(all('down' not in command for command in calls))
+
+    def test_unsupported_infra_and_action_fail_before_docker(self):
+        for args in (('noa', 'up', 'openshell', 'mini-kube'), ('noa', 'mcp-verify', 'openshell', 'docker')):
+            with self.subTest(args=args):
+                result = subprocess.run(['bash', str(ROOT / 'scripts/demos/demo.sh'), *args],
+                                        cwd=ROOT, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 2)
+
+    def test_images_use_shared_resolver_not_a_demo_fork(self):
+        images = launcher.resolve_images(dict(os.environ, DEMO_IMAGES='pull', CF_REGISTRY='registry.example.test/team',
+            ENFORCEMENT_OPENSHELL_TAG='approved', OPENSHELL_MIDDLEWARE_IMAGE=''))
+        self.assertEqual(images['OPENSHELL_MIDDLEWARE_IMAGE'],
+                         'registry.example.test/team/ioc-scaling-enforcement-proxy-openshell-middleware:approved')
+        self.assertTrue(images['FRONTEND_IMAGE'].startswith('registry.example.test/team/'))
+
+    def test_cleanup_refuses_unrecorded_scope(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for action in ('down', 'status'):
+                result = subprocess.run([sys.executable, str(ROOT / 'scripts/demos/noa_openshell.py'), action],
+                    env=dict(os.environ, NOA_OPENSHELL_STATE_DIRECTORY=directory), capture_output=True, text=True)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn('refusing unscoped', result.stderr)
+
+    def test_verification_cannot_stop_services_without_coordination(self):
+        result = subprocess.run([sys.executable, str(DEMO / 'verification/verify_openshell.py')],
+            env=dict(os.environ, NOA_OPENSHELL_ALLOW_OUTAGE_TESTS='false'), capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('Coordinate live verification', result.stderr)
+
+
+class IndependentToolReceiptTest(unittest.TestCase):
+    def test_receipt_counts_real_native_tool_entry_and_failure(self):
+        runtime = load('noa_openshell_runtime', DEMO / 'runtime/noa_demo/openshell.py')
+        class Tool:
+            async def run(self, argument):
+                if argument == 'fail':
+                    raise RuntimeError('native tool failed')
+                return argument
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'receipt.json'
+            runtime.instrument_tools(Tool, path)
+            initial = json.loads(path.read_text())
+            self.assertEqual(initial['count'], 0)
+            self.assertEqual(asyncio.run(Tool().run('native result')), 'native result')
+            with self.assertRaises(RuntimeError):
+                asyncio.run(Tool().run('fail'))
+            self.assertEqual(json.loads(path.read_text()), dict(initial, count=2))
+
+
+class NativeEvidenceTest(unittest.TestCase):
+    def setUp(self):
+        self.spans = [{'TraceId': 'a' * 32, 'SpanId': 'b' * 16}]
+        self.record = {'auditRecordId': 'record', 'traceId': 'a' * 32, 'spanId': 'b' * 16,
+            'sourceAgentId': 'noa-moderator', 'destinationAgentId': 'noa-schedule-agent', 'protocol': 'a2a',
+            'extra': {'ioc.adapter': 'openshell_middleware'}, 'returnedDisposition': 'DISPOSITION_ACTION_BLOCK',
+            'middlewareAuthorization': {'context': {'evaluationId': 'eval', 'requestId': 'request', 'gatewayId': 'gateway',
+                'sandboxId': 'actual-sandbox', 'method': 'POST', 'scheme': 'http', 'host': 'real', 'port': 8000, 'path': '/schedule_agent/message:send'}}}
+        self.before = {role: {'instance_id': role, 'count': 1} for role in (*evidence.AGENTS, 'mcp')}
+
+    def test_content_denial_needs_native_ref_cf_block_and_no_execution(self):
+        evidence.validate_block([self.record], self.spans, self.before, self.before, 'noa-schedule-agent', 'a2a')
+        for records, spans, after in (([], self.spans, self.before), ([self.record], [], self.before),
+            ([dict(self.record, returnedDisposition='DISPOSITION_ACTION_ALLOW')], self.spans, self.before),
+            ([dict(self.record, degradationReason='cf_error')], self.spans, self.before),
+            ([self.record], self.spans, dict(self.before, **{'schedule-agent': {'instance_id': 'schedule-agent', 'count': 2}}))):
+            with self.subTest(records=records), self.assertRaises(AssertionError):
+                evidence.validate_block(records, spans, self.before, after, 'noa-schedule-agent', 'a2a')
+
+    def test_native_ref_must_match_exact_span_not_just_trace(self):
+        with self.assertRaises(AssertionError):
+            evidence.native_reference(self.record, [{'TraceId': 'a' * 32, 'SpanId': 'c' * 16}])
+
+    def test_outage_requires_classified_failure_and_stable_execution_receipts(self):
+        record = dict(self.record, returnedDisposition='DISPOSITION_ACTION_UNSPECIFIED', degradationReason='posture=fail_closed trigger=cf_timeout')
+        evidence.validate_cf_outage([record], self.spans, self.before, self.before)
+        with self.assertRaises(AssertionError):
+            evidence.validate_cf_outage([self.record], self.spans, self.before, self.before)
+        changed = dict(self.before, mcp={'instance_id': 'restarted', 'count': 1})
+        with self.assertRaises(AssertionError):
+            evidence.validate_cf_outage([record], self.spans, self.before, changed)
+
+    def test_concurrency_rejects_shared_sessions_references_and_request_ids(self):
+        first = {'session_id': 'native-1', 'qualification': {'references': [['a', 'b']], 'requests': [['gateway', 'sandbox', 'request']]}}
+        second = {'session_id': 'native-2', 'qualification': {'references': [['c', 'd']], 'requests': [['gateway', 'sandbox', 'request-2']]}}
+        evidence.validate_concurrent([first, second])
+        for invalid in (dict(second, session_id=first['session_id']),
+                        dict(second, qualification=dict(second['qualification'], references=[['a', 'b']])),
+                        dict(second, qualification=dict(second['qualification'], requests=[['gateway', 'sandbox', 'request']]))):
+            with self.assertRaises(AssertionError):
+                evidence.validate_concurrent([first, invalid])
+
+
+if __name__ == '__main__':
+    unittest.main()

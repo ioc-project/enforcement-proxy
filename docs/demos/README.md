@@ -31,8 +31,12 @@ the deliverable rather than presenter discretion, and a scenario without them is
   listener. The former SHADi proposal fixture is retired from the NOA demo. See
   [current requirements and evidence](../../demos/docker-compose/noa/README.md).
 
-The December release moves AgentBridge enforcement to OpenShell (ADR 0045); no OpenShell harness
-exists yet, and the SHADi harnesses below remain for its later release.
+The December release moves AgentBridge enforcement to OpenShell (ADR 0045). This development
+branch adds the [NOA OpenShell harness](../../demos/docker-compose/noa/openshell/README.md), with
+generated authenticated gateway setup, native HTTP A2A/MCP/model clients and explicit real
+CF/OXP verification requirements. No live run is claimed by its implementation. The
+[LLM release amendment](../decisions/0046-proposed-december-llm-http-coverage.md) remains Proposed;
+SHADi harnesses remain for its later release.
 The SHADi profile's governed A2A paths use direct trusted SHADi hosts and sender authorization;
 The NOA Envoy profile uses authenticated HTTP routes. Both share the journal/BFF.
 The native MCP relay is retired. The NOA SHADi profile separately authorizes experimental

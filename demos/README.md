@@ -9,6 +9,12 @@ top-level directory layout.
 
 ## Single entry point
 
+The third Docker profile is [NOA OpenShell](docker-compose/noa/openshell/README.md):
+`make demo name=noa adapter=openshell infra=docker action=up|verify|down`.
+It generates an isolated authenticated v0.1.6 gateway and real CF/OXP deployment from existing
+demo inputs. The UI defaults to `18190`. Coordinate live startup/outage verification first;
+the current reference Financial/OpenShell stack and unrelated CF containers are not its targets.
+
 Run from the repository root:
 
 ```sh

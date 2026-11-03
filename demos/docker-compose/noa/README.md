@@ -1,5 +1,11 @@
 # NOA A2A MAS
 
+The [OpenShell Docker profile](openshell/README.md) adds `adapter=openshell` with the same native
+NOA HTTP clients/UI, actual sandboxes, generated authenticated gateway setup and isolated CF/OXP.
+It defaults to UI port `18190` and does not operate the standalone reference demo. Its guide owns
+the third profile's setup and verification limits; the existing Envoy/SHADi instructions below
+retain their original lifecycle and scope. LLM December scope remains Proposed, not Accepted.
+
 This demo runs one MAS (moderator, schedule, itinerary and concierge agents, plus a separate MCP tool server) on top
 of the `ioc-scale-cf-deployment` stack, with real CF and a demo CE in the path. The application is the image that
 `oxp-sample-apps/noa-trip-planner-a2a` publishes to GHCR, at `latest` by default, so this repository does not build it and
