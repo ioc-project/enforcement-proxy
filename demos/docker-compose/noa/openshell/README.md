@@ -91,6 +91,12 @@ Without that receipt, the driver records the missing LLM qualification and does 
 complete suite passed. Native completed model spans/HTTP response observations can establish
 separate real-provider ALLOW evidence; they do not prove zero provider requests on denial.
 
+The qualification-only [receiver fixture](../../../../tests/integration/fixtures/llm_receipt.py)
+can provide this independent counter while forwarding to a real provider with verified HTTPS.
+Its environment retains the original provider URL/key; only the sandbox's configured model URL
+is pointed at the fixture. Model and receipt listeners are separate. Restore the normal model
+route after testing. The fixture is not a policy engine or a normal demo dependency.
+
 Evidence is written under ignored `integration-results/noa/openshell-*/evidence.json`, including
 failures. Authorization/response journal entries are best effort and not independent execution
 receipts. Response callbacks never prove guaranteed client delivery. Offline tests and successful
