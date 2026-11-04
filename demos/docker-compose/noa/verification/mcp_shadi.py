@@ -7,6 +7,8 @@ import subprocess
 import time
 import uuid
 
+from docker_context import container_for_service
+from deployment_identity import load_deployment_identity
 from sdk_events import MCP_CASES, in_container, wait_for_records
 
 IN_CONTAINER = r'''
@@ -38,10 +40,12 @@ asyncio.run(main(json.loads(sys.argv[1])))
 
 
 def main():
+    identities = load_deployment_identity("shadi")
     result = in_container(IN_CONTAINER, [c[1] for c in MCP_CASES])
     session = result["session"]
     records = wait_for_records(lambda r: r.get("protocol") == "mcp"
-        and r.get("extra", {}).get("ioc.observe.session_id") == session, 6)
+        and r.get("extra", {}).get("ioc.observe.session_id") == session
+        and identities.matches(r, "noa-schedule-agent", "noa-mcp"), 6)
     auth = sorted((r for r in records if r.get("authorization")), key=lambda r:r["recordedAt"])
     replies = [r for r in records if r.get("responseObservation")]
     assert len(auth) == len(MCP_CASES), f"Expected three native MCP decisions, got {len(auth)}: {records}"
@@ -58,7 +62,7 @@ def main():
         assert linked[0]["upstreamInvocation"] == ("UPSTREAM_INVOCATION_STATE_COMPLETED" if expected == "ALLOW" else "UPSTREAM_INVOCATION_STATE_NOT_CALLED"), linked
         print(f"PASS native MCP: {name}: {expected}", flush=True)
     # This is destination evidence, not the authorization record's upstream field.
-    logs = subprocess.check_output(["docker","logs",os.getenv("DEMO_MCP_HOST_CONTAINER","ioc-scale-demo-noa-mcp-host")], text=True, stderr=subprocess.STDOUT)
+    logs = subprocess.check_output(["docker","logs",container_for_service("noa-mcp-host")], text=True, stderr=subprocess.STDOUT)
     received = []
     for line in logs.splitlines():
         try: row=json.loads(line)

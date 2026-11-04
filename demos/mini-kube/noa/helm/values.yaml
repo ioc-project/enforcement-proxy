@@ -1,4 +1,6 @@
 protectedLocal: false
+# Populated from the selected API Service and ready EndpointSlices during install.
+apiServerEgress: []
 # Local development profile. Fixed infrastructure lives in templates/infra-*.yaml.
 development:
   allowInsecure: true
@@ -15,7 +17,6 @@ registry:
   image: registry:2
 mas:
   id: ''
-  profile: noa-profile
 images:
   cf-db:
     repository: ${CF_REGISTRY:-ghcr.io/cisco-eti}/ioc-scale-db
@@ -48,7 +49,7 @@ images:
     repository: ioc-noa-mini-kube-ui
     tag: dev
   explorer:
-    repository: ioc-enforcement-proxy-ui
+    repository: ioc-noa-mini-kube-explorer
     tag: dev
   wasm:
     repository: ioc-noa-mini-kube-wasm
@@ -82,7 +83,55 @@ images:
   rabbitmq: rabbitmq:3-management
   mgmt-ui: ghcr.io/cisco-eti/ioc-scale-cf-ui:latest
 workloads:
+  # One stable caller identity for both adapters. Envoy forwards native HTTP;
+  # the operator still owns its identity, proxy and physical admission.
   noa:
+    imageKey: noa
+    adoptable: false
+    strategy:
+      type: Recreate
+    podSpec:
+      enableServiceLinks: false
+      serviceAccountName: noa
+      automountServiceAccountToken: false
+      containers:
+      - name: app
+        imagePullPolicy: IfNotPresent
+        command: [/app/bin/python, /demo-runtime/noa_demo/ingress.py]
+        env:
+        - name: NOA_MODERATOR_URL
+          value: http://noa-moderator:8000
+        ports:
+        - name: http
+          containerPort: 8000
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: '2'
+            memory: 1Gi
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 8000
+          periodSeconds: 3
+          failureThreshold: 80
+        livenessProbe:
+          tcpSocket:
+            port: 8000
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          failureThreshold: 6
+        volumeMounts:
+        - name: demo-runtime
+          mountPath: /demo-runtime/noa_demo
+          readOnly: true
+      volumes:
+      - name: demo-runtime
+        configMap:
+          name: demo-runtime
+  noa-moderator:
     imageKey: noa
     adoptable: false
     strategy:

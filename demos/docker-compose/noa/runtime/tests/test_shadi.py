@@ -16,6 +16,11 @@ from noa_demo.shadi_evidence import Governance, EnforcementDenied
 
 
 class ShadiTest(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        binding = patch.dict(os.environ, {"SHADI_PEERS": '{"schedule_agent":"noa-schedule-agent"}'})
+        binding.start()
+        self.addCleanup(binding.stop)
+
     async def test_moderator_runtime_supports_upstream_api_lifecycle(self):
         from noa_demo.shadi import moderator_app
         with patch("noa_demo.shadi.initialize_observe"):
@@ -34,6 +39,7 @@ class ShadiTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(json.loads(response.json()["response"])["final_answer"], "Trip planned")
 
     async def test_private_host_receives_exact_body_and_activity_reference(self):
+        os.environ["SHADI_PEERS"] = '{"schedule_agent":"selected-schedule-slot"}'
         received = []
         async def host(reader, writer):
             length = int.from_bytes(await reader.readexactly(4), "big")
@@ -50,7 +56,7 @@ class ShadiTest(unittest.IsolatedAsyncioTestCase):
             try:
                 reply = await ShadiMessenger(governance, socket).send("schedule_agent", "Morning train?")
                 self.assertEqual(reply, "Train at 09:00")
-                self.assertEqual(received[0]["destination"], "noa-schedule-agent")
+                self.assertEqual(received[0]["destination"], "selected-schedule-slot")
                 self.assertEqual(received[0]["activity"], {"trace_id": "1" * 32, "span_id": "2" * 16})
                 self.assertGreater(received[0]["decision_deadline_ms"], int(time.time()*1000))
                 self.assertLessEqual(received[0]["decision_deadline_ms"], int((time.time()+2)*1000))

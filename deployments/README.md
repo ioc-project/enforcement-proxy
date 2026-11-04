@@ -223,7 +223,8 @@ Compose deployment and never provide a production identity or policy fallback.
 `make integration-shadi` similarly checks real SHADi/SLIM and generated credentials
 through the production planner/materializer. Neither required suite needs an
 active NOA demo. Real CF/CE and full deployment-controller acceptance remain
-separate evidence; the demos are deferred to a follow-up PR.
+separate evidence. The [NOA demos](../demos/README.md) now consume the public automatic
+setup workflow, with their own explicit provisioning and native platform inputs.
 
 ## SHADi host image
 

@@ -82,9 +82,11 @@ injection for supported HTTP paths, or generated SHADi hosts and a per-MAS verif
 identity ConfigMaps select exact owners. The controller creates the adapter profiles, credentials
 and bindings; manual approvals and Compose-derived Kubernetes gateways are removed.
 
-The existing [NOA Docker](../../demos/docker-compose/noa/README.md) and
-[NOA Minikube](../../demos/mini-kube/noa/README.md) demos retain their prior deployment setup
-and dated qualification. Their migration to this automatic workflow is deferred to a separate PR.
+The [NOA Docker](../../demos/docker-compose/noa/README.md) and
+[NOA Minikube](../../demos/mini-kube/noa/README.md) demos use this automatic workflow
+with independent native topology. Explicit onboarding captures canonical IDs, while
+existing-MAS adoption requires the complete owner artifact. Historical qualification
+retains its original scope and does not prove the migrated runtime.
 
 Unsupported protocols and opaque HTTPS are recorded as coverage limitations. Neither environment
 can claim full activation from incomplete qualification. Unit tests and offline rendering verify

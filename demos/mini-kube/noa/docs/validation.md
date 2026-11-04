@@ -1,6 +1,27 @@
+> Update, 2026-11-02: the measurements below describe the historical demo profiles
+> on their recorded dates. The native canonical identity migration now removes
+> manual profiles/approvals, CASA, static gateways and SHADi setup generators.
+> Offline checks of the new packaging do not replace these historical results
+> or establish live qualification of rebuilt images. A new live acceptance run
+> must record both adapters, physical Pod qualification, enforced NetworkPolicy,
+> canonical MCP identity/CE interpretation, update/revocation and stale-lease failure.
+
 # NOA Minikube validation
 
 [Back to the run guide](../README.md)
+
+## Migration packaging checks (2026-11-03)
+
+The native demo now owns its application wrappers and tests, UI and lockfile,
+management provisioning client, identity loader, verification modules, environment
+and Helm assets. It consumes reusable backend/operator build tools and published
+application/SDK/CE dependencies. It has no cross-demo file imports or symlinks.
+
+`test_setup.py` passed all five ownership checks, including rendering both adapters
+in an isolated temporary repository with no Docker demo directory. Native Helm
+lint and Python compilation passed. The independently owned UI passed clean
+lockfile installation, ESLint, 15 Vitest tests, TypeScript compilation and the
+Vite production build. These offline checks establish packaging and input ownership; they do not establish a new live Minikube acceptance run.
 
 ## Qualification status
 
@@ -572,6 +593,64 @@ full-demo acceptance, universal bypass resistance, full tracing and CFN audit
 ingestion remain outside this qualification. PostgreSQL/Explorer are local debug
 facilities.
 
+## Automatic adapter setup qualification (2026-11-04)
+
+The native demo now uses one six-member canonical identity artifact for both
+adapters: a thin `noa` caller, `noa-moderator`, three specialists and the MCP
+server. Real CFN onboarding with bootstrap and attachment to an existing MAS
+with an external YAML both passed. The protected operator reads the supplied
+IDs and deployment configuration; it does not discover CFN membership.
+
+The latest local qualification used the real CFN, demo CE, OXP and NOA
+applications with analysis workers disabled:
+
+- SHADi A2A ALLOW, sensitive BLOCK and CF outage passed in
+  `noa-mini-kube-shadi-481394c59cfd4e199ac9e44cef17d0ee`; native MCP ALLOW
+  and two BLOCK cases passed in `noa-mini-kube-shadi-mcp-5ea905cfc4de4af1992a2e9740a69ec0`.
+- SHADi → Envoy preserved the external YAML bytes, MAS/member IDs, CE policy,
+  protected source UID and PVC UIDs. The reverse transition drained old physical
+  generations and qualified new Pods before completing.
+- Envoy ALLOW/BLOCK, three MCP cases and fail-closed CF outage passed in
+  `noa-mini-kube-8079416074e64776bcb72e81ec02c500`. The final replacement-MAS
+  campaign `noa-mini-kube-64aac22f081d4265bf67e627b0924b29` passed 24 allowed
+  decisions, one blocked decision, MCP ALLOW/two BLOCK cases and the CF outage.
+- For each adapter, the developer deleted the exact existing MAS, confirmed no
+  protected execution, created a replacement and published its explicit IDs in
+  the same owner YAML and protected ConfigMap. All six actual workload
+  environments, current grants and Envoy projections matched the replacement.
+  Operator Pod UIDs/restart counters, native Deployment UIDs and the protected
+  source UID stayed unchanged during each watcher cycle. Only the external CE
+  was separately restarted to reload its policy. Evidence is under
+  `noa-mini-kube-pr367/watcher-20261104/{shadi,envoy}/`.
+
+CFN deletion alone is not an operator watch event. Existing disposition calls
+fail closed until the developer publishes the replacement identity revision.
+The YAML remains ignored at `.local/identities.test.yaml`; no registered IDs or
+qualification fixtures were added to runtime implementation.
+
+Live checks exposed and corrected SHADi private-socket UID ownership, caller
+readiness through an unmediated HTTP route and the rollout wait budget. The
+separate operator fix recovers a completed credential init whose acknowledgement
+was lost: admission stays revoked while the exact UID/version-qualified Pod is
+replaced and fresh installation receipts are required. A new independent
+operation recovered after a stale SLIM connection failed; business dispatches
+were not replayed. Failed qualification artifacts remain preserved.
+
+The full native stack now automatically reserves 8 CPUs/10 GiB, with a 2 GiB
+ClickHouse limit. Earlier 6 CPU/8 GiB runs hit memory pressure and Kubernetes API
+timeouts; ClickHouse also rejected telemetry at its former 1 GiB limit. The
+collector now has a bounded in-memory ClickHouse queue and retries transient
+exports for up to 60 seconds. Its actual 0.121.0 binary validated this config.
+A SHADi verifier false negative from delayed span export was corrected by
+correlating the request trace directly with complete journal pages; linked
+reply and independent execution checks remain mandatory. The public Envoy
+verifier still requires its native span/event correlations.
+
+A stopped Docker Desktop node resumed with the same data volumes. These checks
+establish the scoped adapter/setup lifecycle above; analysis-worker semantics,
+universal cold-start availability, native AMD64 qualification and durable trace
+recovery across collector restarts remain outside this run.
+
 ## Remaining demo qualification
 
 The [local deployment run on 2026-10-26](../../../../deployments/README.md#local-deployment-validation-2026-10-26)
@@ -579,10 +658,10 @@ uses a CF contract fixture and remains separate from the real CF/OXP NOA evidenc
 
 | Check | Remaining evidence / limit |
 |---|---|
-| Public verification coverage | The separate Kubernetes native-MCP adapter was exercised above; public Minikube `verify` still covers A2A only for SHADi. The extra live drivers/evidence are local, ignored qualification artifacts. |
-| Further lifecycle variants | Both Minikube adapter-switch directions, Compose Envoy → SHADi, healthy-profile reuse and existing-MAS manual attach passed. Fresh MAS/CE creation and Management UI interactions were not exercised. |
-| Activity correlation | The missing-header regression is corrected and passes real HCM/OTel plus operator-injected Istio checks above. Full distributed trace export remains outside scope. |
-| Broader availability | Earlier first flows after setup/RabbitMQ restart passed without extra warm-up or relaxed decision budgets. The latest Envoy pass required the diagnostic capacity/probe adjustments and profile recovery above. These runs do not establish universal cold-start or long-running availability. Earlier missing-context, probe and memory failures remain evidence. |
+| Public verification coverage | Public Minikube `verify` covers A2A and native MCP for both adapters. The 2026-11-04 runs above exercised the real CFN/CE/OXP stack; lifecycle drivers and generated evidence remain local and ignored. |
+| Further lifecycle variants | Both Minikube adapter-switch directions, shared identity/policy across adapters, real MAS bootstrap, external-YAML attach and replacement-ID watcher cycles passed. Management UI form interactions and fresh standalone CE administration remain separate. |
+| Activity correlation | Native Envoy span/event references and SHADi request-trace journal correlations passed with real execution receipts. The CFN tracing RPC and broader distributed-trace contract remain outside scope. |
+| Broader availability | The current launcher provisions the qualified capacity and bounded collector retry defaults. Node/data recovery and complete adapter campaigns passed. Universal cold-start or long-running availability remains unqualified; earlier context races, telemetry loss and resource failures remain preserved evidence. |
 | OXP semantics | Resolve/verify the packaged MAS lookup, Session IO links, grouping minimum/sample evidence, cost correctness and actual semantic outputs described above. Embedding authorization is no longer the blocker. |
 | Native AMD64 full demo | Run real CF/OXP NOA on native AMD64 hardware. Captured CI at `f47395f5` has 33 successful and two skipped checks, including both architectures' image builds and Envoy ABI plus controlled integration suites; these do not establish a native AMD64 full NOA run. |
 
@@ -649,7 +728,11 @@ operator release bundle. Configuration/unit tests do not establish live behavior
 
 ## Coverage limits
 
-Envoy governs configured A2A/MCP/LLM routes; UI ingress is direct. SHADi governs
+The current automatic Envoy profile governs supported A2A and MCP tool-call HTTP
+routes. Provider HTTP routes are supported when visible to Istio; the configured
+HTTPS model endpoint remains opaque and unmediated, as does UI ingress. The native
+verification excludes LLM enforcement probes and records this scope explicitly.
+Earlier dated LLM results above belong to their former gateway setup. SHADi governs
 ingress/A2A and native MCP sender authorization, while LLM calls remain direct.
 Native MCP allow/block, CFN outage and recovery were checked separately as above.
 Development CF/journal

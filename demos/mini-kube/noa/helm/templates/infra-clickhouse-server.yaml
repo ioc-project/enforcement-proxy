@@ -64,7 +64,7 @@ spec:
             memory: 64Mi
           limits:
             cpu: {{ if .Values.protectedLocal }}'4'{{ else }}'1'{{ end }}
-            memory: 1Gi
+            memory: 2Gi
         readinessProbe:
           httpGet:
             path: /ping

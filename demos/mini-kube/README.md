@@ -1,7 +1,6 @@
 # Minikube demos
 
-The [NOA demo](noa/README.md) uses the same public commands, configuration and
-onboarding as Compose, with `infra=mini-kube` and either `adapter=envoy` or `adapter=shadi`.
-Envoy preserves operator A2A adoption and adds the MCP/LLM gateway; SHADi reuses its
-trusted sender hosts and native demo runtime. See the linked validation guide for
-actual qualification and limits.
+The [NOA demo](noa/README.md) deploys its own native Helm application and platform
+resources. The shared operator consumes protected canonical identity ConfigMaps
+and generates Istio Envoy or native SHADi integration. Kubernetes setup does not
+read Compose services, static gateway routes, host registries or credentials.

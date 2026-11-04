@@ -1,11 +1,23 @@
 # syntax=docker/dockerfile:1.7
-# The SHADi demo runtime on top of the published NOA image (the build context is this directory).
-# The application itself is not built here: MAS_IMAGE is the image the oxp-sample-apps workflow publishes.
+# Keep the published application and Observe SDK; add only demo transport and
+# execution receipts. Both native adapters use the controller's POSIX fence.
 ARG MAS_IMAGE
-FROM ${MAS_IMAGE} AS shadi
+FROM ${MAS_IMAGE} AS runtime
 COPY --chown=user:user . /demo-runtime
-ENV PYTHONPATH=/demo-runtime
+ENV PYTHONPATH=/demo-runtime PYTHONDONTWRITEBYTECODE=1
+RUN test -x /bin/sh && test -x /bin/sleep
+HEALTHCHECK --interval=3s --timeout=3s --start-period=15s --retries=60 \
+  CMD ["/app/bin/python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=2)"]
+
+FROM runtime AS envoy
+CMD ["/app/bin/python", "/demo-runtime/noa_demo/execution.py"]
+
+FROM runtime AS shadi
 CMD ["/app/bin/python", "-m", "noa_demo.shadi"]
+
+FROM envoy AS test-envoy
+RUN /app/bin/python -m unittest discover -s /demo-runtime/tests -p test_execution.py -v \
+    && /app/bin/python -m unittest discover -s /demo-runtime/tests -p test_ingress.py -v
 
 FROM shadi AS test-shadi
 RUN /app/bin/python -m unittest discover -s /demo-runtime/tests -v

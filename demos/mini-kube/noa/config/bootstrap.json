@@ -1,0 +1,7 @@
+{
+  "workspace": "default",
+  "mas_name": "ioc-noa-minikube-demo",
+  "mas_description": "Native Kubernetes NOA adapter qualification demo",
+  "ce_type": "CASA",
+  "ce_address": "ioc-scale-cf-demo-ce:18001"
+}

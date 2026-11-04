@@ -1,5 +1,6 @@
 import asyncio
 import json
+import os
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
@@ -14,6 +15,11 @@ from noa_demo.shadi_evidence import Governance
 
 
 class ObserveShadiTest(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        binding = patch.dict(os.environ, {"SHADI_PEERS": '{"schedule_agent":"noa-schedule-agent"}'})
+        binding.start()
+        self.addCleanup(binding.stop)
+
     async def test_custom_transport_publishes_sdk_events_before_authorization(self):
         from opentelemetry.sdk.trace import TracerProvider
         tracer = TracerProvider().get_tracer("test")

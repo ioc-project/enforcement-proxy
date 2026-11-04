@@ -15,13 +15,14 @@ KUBERNETES_FORWARD ?= true
 
 # Public demo interface.
 name ?=
-adapter ?= $(if $(ADAPTER),$(ADAPTER),$(if $(filter noa,$(name)),envoy,shadi))
+adapter ?=
 infra ?= docker
 action ?= up
 build ?= true
 images ?=
 bootstrap ?= yes
-mas_id ?=
+identity ?=
+recover_mas_id ?=
 demo: export name := $(name)
 demo: export adapter := $(adapter)
 demo: export infra := $(infra)
@@ -29,7 +30,8 @@ demo: export action := $(action)
 demo: export DEMO_BUILD := $(build)
 demo: export DEMO_IMAGES := $(if $(images),$(images),$(DEMO_IMAGES))
 demo: export DEMO_BOOTSTRAP := $(bootstrap)
-demo: export DEMO_MAS_ID := $(mas_id)
+demo: export DEMO_IDENTITY_FILE := $(identity)
+demo: export DEMO_RECOVER_MAS_ID := $(recover_mas_id)
 .PHONY: demo demo-help help
 demo:
 	bash scripts/demos/demo.sh "$$name" "$$action" "$$adapter" "$$infra"

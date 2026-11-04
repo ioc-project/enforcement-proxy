@@ -1,314 +1,187 @@
 # NOA A2A MAS
 
-This demo runs one MAS (moderator, schedule, itinerary and concierge agents, plus a separate MCP tool server) on top
-of the `ioc-scale-cf-deployment` stack, with real CF and a demo CE in the path. The application is the image that
-`oxp-sample-apps/noa-trip-planner-a2a` publishes to GHCR, at `latest` by default, so this repository does not build it and
-needs no checkout of it. The other samples (`oxp-sample-apps/noa`, `noa-trip-planner`) are independent applications
-and are not inputs.
+NOA uses the published moderator, three specialists and native MCP application
+with AGNTCY Observe telemetry. Docker installs the selected adapter through the
+[public runtime launcher](../../../scripts/runtime/run-enforcement-proxy-runtime.sh)
+and its [single Compose recipe](../../../deployments/compose/enforcement-proxy-runtime/README.md).
+The backend generates adapter routes, clusters, sidecar specifications, SHADi
+membership, credentials and workload steering from native application connections
+and a complete canonical identity artifact. See [ADR0044](../../../docs/decisions/0044-automatic-adapter-discovery-and-continuous-reconciliation.md).
 
 ## Contract with the CF stack
 
-The demo runs on a sibling checkout of `ioc-scale-cf-deployment` (`DEMO_CFN_DEPLOYMENT_ROOT`, default
-`../ioc-scale-cf-deployment`) and layers its overlays on that stack's `docker-compose.yml`. What it assumes from
-that stack is written down in [`cf-contract.json`](cf-contract.json): the services it starts or overrides, the
-container and host ports it uses (management plane 9000, CFN UI 9001, CFN enforcement 9003, OXP API 8000, OTLP
-4318), the `.env` values the CF Compose gives `oxp-api`, and the Compose project
-(`ioc-scale-cf-deployment`, pinned with `-p` like the CF scripts do, so the checkout directory's name does not
-matter). `make demo` (up, build and `action=doctor`) renders the real configuration and
-[`scripts/demos/check_cf_contract.py`](../../../scripts/demos/check_cf_contract.py) lists every drift at once, for
-example a renamed service or a moved port, before anything is built or started. The CF image tags stay under the CF
-`.env` (and `CF_DEMO_CE_TAG`); the demo does not pin them. If the CF stack changes on purpose, update the
-contract in the same change as the demo. This is a static check of the rendered configuration, not of a running stack.
+Keep a sibling `ioc-scale-cf-deployment` checkout with its configured `.env`.
+`DEMO_CFN_DEPLOYMENT_ROOT` overrides its path, including from a Git worktree.
+The launcher validates [cf-contract.json](cf-contract.json) against the rendered
+CF services, endpoints and OXP settings before starting anything. Set
+`CACHE_ENABLED=false` in the CF env so repeated requests receive fresh evidence.
+CF/OXP credentials and platform image settings remain in that checkout.
 
-Envoy starts the moderator and specialists through the mounted
-`runtime/noa_demo/execution.py` wrapper. It installs execution receipts, then calls
-the upstream HTTP entrypoint. MCP uses `/app/bin/mcp-server`. The
-A2A HTTP and optional mTLS clients are in upstream main (commit `ecfa422`,
-[oxp-sample-apps PR #40](https://github.com/cisco-eti/oxp-sample-apps/pull/40)).
+The demo owns a separate `.env`: its protected runtime policy and native NOA
+settings. This is the same file the backend rereads for updates. It is never
+sourced as shell code or copied into a second generated installation env.
+The launcher stores the selected native Compose paths, project, adapter and
+identity path there. Provider credentials may remain in the CF env.
 
 ## Adapters
 
-| Adapter | How calls are governed | CE behavior | Image for the MAS |
-|---|---|---|---|
-| `envoy` (default) | One Envoy sidecar: moderator-to-specialist A2A, specialist MCP and the four agent LLM clients. UI-to-MAS is direct | configured MAS/source/destination rules, then the per-rule content evidence resolved by Demo-CE; Cognition Store | the published `noa-trip-planner-a2a` image with the mounted execution-receipt entrypoint |
-| `shadi` | SHADi hosts authorize ingress/A2A; experimental native MCP sender hosts authorize `tools/call`. LLM stays direct | the same CE and SDK activity/session references | `ioc-noa-mas-shadi:dev`, the published image wrapped by `runtime/noa_demo` |
+| Adapter | Application transport | Governed paths |
+|---|---|---|
+| Envoy | Native HTTP A2A, MCP and model connections | Outbound A2A/MCP/LLM; HTTP ingress remains unmediated |
+| SHADi | Application IPC with generated trusted sender/receiver hosts | Ingress and A2A; experimental native MCP `tools/call`; LLM remains direct |
 
-Both adapters ask the real CF for a disposition (`ALLOW` or `BLOCK`) and apply the
-configured failure posture, which is fail-closed. Both also run the OXP event exporter
-described below.
+Envoy uses the original application URLs as input. Its gateway shares the guarded
+MCP loopback namespace; the controller derives the listener, routes, clusters,
+SidecarSpec and steering. There are no demo Envoy YAML or preparer containers.
 
-### Envoy
-
-Envoy mediates the calls through one internal mTLS listener, `8444`, using
-`mediation.outbound`. Its 16 exact routes cover six A2A send/stream paths, six MCP
-call/control paths and four LLM paths. The demo publishes no Envoy ingress port and
-configures no inbound route, and there is no catch-all forwarding route. The MAS API
-is internal. This is one centralized proxy, not one sidecar per agent.
-
-The gateway runs as UID/GID `1000:1000`, matching its generated private TLS key,
-with all capabilities dropped. Starting as this user also avoids the image
-entrypoint's privileged log-ownership setup.
-
-A2A routes set `activity_context: a2a_observe`: the Go filter reads
-`message.metadata.observe.traceparent` from the complete JSON body. Missing or invalid
-metadata fails closed, with no header fallback. MCP tool calls use
-`params._meta.traceparent`. The Wasm filter runs before Go in preserve mode and never
-manufactures a trace context.
-
-[envoy.yaml](config/envoy/envoy.yaml) defines the listener, exact rewrites, clusters, mTLS and
-the Wasm, Go enforcement, router order. [sidecar-spec.yaml](config/envoy/sidecar-spec.yaml) binds
-each path to MAS, source, destination, protocol and certificate URI SAN under the
-[standard schema](../../../deployments/compose/enforcement-proxy-runtime/sidecar-spec.yaml.sample).
-The [preparer](envoy-setup/config/prepare.py) provisions development
-certificates, binds the MAS ID and substitutes the gateway host, port, path and TLS.
-Generated files and keys stay in the ignored `.local/envoy-credentials`.
-
-### SHADi
-
-SHADi governs ingress and A2A through trusted hosts, one per NOA process, each reached
-over a local socket. The MAS runs through the `runtime/noa_demo` wrapper (Docker target
-`shadi`, build context `demo_runtime`). The SHADi verifier asks CF for the disposition.
-Credentials and routes are generated by `shadi-credentials/setup.py`, run as a one-shot from the SHADi host image,
-into the ignored `.local/credentials`. The MAS API is published on `18095`.
-
-Each specialist's existing MCP provider uses an explicit stdio transport with a
-byte-only shim to its private Unix socket. A trusted native MCP host owns that
-source's credentials, calls the same Go authorization API, and sends allowed
-tool calls over real MCP-over-SLIM/mTLS to `noa-mcp-host`. The latter forwards
-to the unchanged NOA MCP server. MCP initialization/discovery are not gated.
-Allowed calls produce sender authorization and linked reply records in the
-existing Explorer; denied calls do not reach the native destination.
-
-The transport is pinned to the public experimental fork commit
-`39f0b849fa71b7beb124f762a75414010f180087`; no sibling source build is needed.
-This is not a new SHADi release or receiver gate. The demo still has direct
-network paths and makes no universal non-bypassability claim. See the
-[native MCP host](../../../crates/ioc-slim-mcp-host/README.md).
-
-Native MCP images are published from successful main builds for amd64/arm64.
-The host follows `images=local|pull`: local builds `ioc-enforcement-slim-mcp-host:dev`,
-while pull uses `CF_REGISTRY` and `ENFORCEMENT_SLIM_MCP_HOST_TAG` (default `latest`).
-`SLIM_MCP_HOST_IMAGE` overrides the complete reference, including a commit tag or digest.
-Use `images=pull` to fetch a published reference without a Rust build, or `build=false`
-to reuse an existing local image. Digest references cannot be build tags.
-The launcher pulls before startup; `SLIM_MCP_HOST_PULL_POLICY` defaults to `never`.
-Remove an older `.env` assignment of the local `SLIM_MCP_HOST_IMAGE` to use registry/tag selection. See the
-[prebuilt-image contract](../../../crates/ioc-slim-mcp-host/README.md#prebuilt-image).
-
-The current Python MCP client is configured in handshake mode, and the bridge
-advertises MCP `2025-11-25`, the common wire model supported by the pinned Rust
-transport. Discovery stays on the native path; no tool schemas are copied into
-this repository. The development shared MCP identity persists across setup runs.
-
-## Stack
-
-Compose files are layered on the CF deployment's `docker-compose.yml`, in this order:
-
-1. `compose/compose.yaml`: common to both adapters. The OXP event exporter and the collector configuration that
-   feeds it, the audit services (`enforcement-postgres`, `enforcement-mediation-core`, `enforcement-explorer-ui`)
-   and the settings of the CE. It extends two CF services: `otel-collector` and
-   `ioc-scale-cf-demo-ce` (the CE, see below).
-2. The adapter: `compose/compose.envoy.yaml` or `compose/compose.shadi.yaml` (which also has the SHADi credential
-   generator and verifier).
-
-OXP (`oxp-api`, workers, ClickHouse, Neo4j, RabbitMQ), the collector and the CF services
-come from the CF deployment and are not copied here. The launcher starts every service of that
-deployment: besides the ones the demo depends on, it also starts the CFN UI
-(`ioc-scale-cf-mgmt-plane-ui`, http://localhost:9001), `oxp-rabbitmq-init` and the OXP workers
-(`norm`, `embedding`, `mce`, `grouping`, `hierarchical-grouping`, `analysis`, `decision-block`,
-`stateful-eval`). The workers are amd64-only, so on an arm64 host they run under emulation; they
-have no healthcheck and the launcher does not wait for them. The OXP image is the CF one, and
-its database settings come from the CF `.env`: that file needs `IOC_SCALE_DB=ioc-scale-db`,
-`IOC_SCALE_DB_PORT=5432`, `CLICKHOUSE_DATABASE=default` and `CACHE_ENABLED=false` (the OXP
-response cache would otherwise serve a stale tool input).
+Both adapters preserve the ingress caller (`noa`) and moderator
+(`noa-moderator`) as separate canonical agents.
+The planner receiver belongs to the moderator; it does not get another agent ID.
+For SHADi, the controller generates transport peers and credentials, verifier configuration
+and IPC wiring. Native host role/executor declarations remain application topology.
+There is no owner-maintained SHADi registry or credential generator.
+The fork-backed MCP sender remains an experiment; there is no universal MCP
+receiver gate, MLS or non-bypassability claim.
 
 ## Run
 
-The same interface is available on [Kubernetes](../../mini-kube/noa/README.md): use
-`infra=mini-kube` with either adapter. Image/env selectors, manual onboarding commands
-and enforcement scopes are aligned; storage, service DNS and local port-forwarding
-follow the selected infrastructure. Runtime qualification is recorded per adapter.
-
-
-Configure the sibling CF deployment `.env`, copy this demo's `.env.example` to `.env`
-and set `AI_GATEWAY_BASE_URL`, `AI_GATEWAY_API_KEY` and `NOA_LLM_MODEL`.
-The launcher loads the CF `.env` first and the NOA `.env` second. `DEMO_PLATFORM` selects the platform of demo images;
-CF images keep the platform from the CF stack.
-
-Set `LOG_FORMAT=console|json` (default `console`), `LOG_LEVEL` (default `info`) and
-nonempty `NO_COLOR` in the shell or Compose `.env` to configure Go proxy logs.
-Demo CE uses the CF stack's separate `DEMO_CE_LOG_FORMAT` setting.
-Follow `make demo name=noa adapter=envoy action=logs` with the
-[proxy workflow diagrams](../../../docs/specs/proxy-workflows.md) and
-[operational event reference](../../../docs/specs/request-log.md#operational-console-logs).
-
-`images=local` is the default: the launcher builds the mediation core, Explorer UI and selected enforcement adapter
-locally at `dev`. These builds need `GITHUB_TOKEN` with access to the private CF Go module. Local enforcement images
-and demo helpers have `pull_policy: never`, so a missing image fails instead of downloading a similarly named image.
-`build=false` explicitly reuses the images already built locally.
-
-Use `images=pull` to download published enforcement images before startup. It uses the same `CF_REGISTRY` and
-per-service tags as `ioc-scale-cf-deployment`: shell values override the demo `.env`, which overrides the CF `.env`;
-the defaults are `ghcr.io/cisco-eti` and `latest`. Every `up` fetches the selected enforcement tags again, including
-cached `latest`. A failed pull stops startup without falling back to a cached image or a local enforcement build.
-Enforcement services keep `pull_policy: never` during startup; only the explicit preparation step downloads them.
-Registry access must already be configured in Docker when the images require authentication.
-
-| Tag setting | Published image repository under `CF_REGISTRY` |
-|---|---|
-| `ENFORCEMENT_PROXY_MEDIATION_TAG` | `ioc-scaling-enforcement-mediation` |
-| `ENFORCEMENT_PROXY_UI_TAG` | `ioc-scaling-enforcement-proxy-ui` |
-| `ENFORCEMENT_SIDECAR_TAG` | `ioc-scaling-enforcement-proxy-sidecar` |
-| `ENFORCEMENT_WASM_TAG` | `ioc-scaling-enforcement-proxy-wasm` |
-| `ENFORCEMENT_SHADI_TAG` | `ioc-scaling-enforcement-proxy-shadi-verifier` |
-| `ENFORCEMENT_SHADI_HOST_TAG` | `ioc-scaling-enforcement-proxy-shadi-host` |
-| `ENFORCEMENT_SLIM_MCP_HOST_TAG` | `ioc-scaling-enforcement-proxy-slim-mcp-host` |
-| `ENFORCEMENT_MCP_GUARD_TAG` | `ioc-scaling-enforcement-proxy-mcp-ingress-guard` |
-
-Both adapters include the MCP ingress guard. It builds in `images=local` and pulls
-in `images=pull`, including with `build=false`; published mode never substitutes a
-local guard build. `MCP_GUARD_IMAGE` can select a complete reference or digest. The
-image is published by the same trusted main CI workflow as the other enforcement
-images after native amd64/arm64 kernel qualification.
-
-In local mode these tag settings can also select the tag of each local build, using shell > demo `.env` > `dev`.
-The CF `.env` registry and enforcement tags apply only in pull mode, so its published `latest` pins do not relabel
-the demo's local builds. The local repository names stay as before (for example `ioc-enforcement-sidecar:dev`).
-`DEMO_IMAGES=local|pull` in the demo `.env` selects the mode persistently; the Make `images=` argument overrides it.
-The runtime Compose and Minikube use the same resolver and selectors; see
-[shared image selection](../../../deployments/images.md). Complete image overrides such as
-`MEDIATION_CORE_IMAGE` and `SIDECAR_IMAGE` take priority over registry/tag settings.
-
-The demo-only NOA UI, Envoy setup helper and SHADi MAS wrapper have no published images and still build locally in
-either mode. These builds need no private CF Go module token. In pull mode `build=false` reuses these helpers while
-still pulling the enforcement images. `action=build` prepares all images for the chosen mode, regardless of `build=false`.
-`action=images` lists the resolved service image references and platforms without pulling or building them.
-
-OXP, CFN, the MAS, the CE and the OXP event exporter are not built here; Compose pulls them when missing:
-
-- the MAS is `ghcr.io/cisco-eti/oxp/container-images/noa-trip-planner-a2a` at `latest`; `DEMO_MAS_IMAGE` overrides it,
-  for example with an image you built from `oxp-sample-apps` yourself. SHADi wrapper builds (including the
-  test target) use `--pull` to refresh this base image; `build=false` still reuses the existing wrapper;
-- the event exporter is `ghcr.io/cisco-eti/oxp/container-images/event-exporter` at `latest`;
-  `DEMO_EVENT_EXPORTER_IMAGE` overrides it;
-- the CE is the CF service `ioc-scale-cf-demo-ce` (demo-ce, `ghcr.io/cisco-eti/ioc-scale-cf-demo-ce/demo-ce`),
-  defined in the CF Compose. The NOA overlay adds a `demo-ce` profile selected by the launcher so
-  manual onboarding can defer CE startup until `action=register-ce`. It runs at `latest` unless
-  `CF_DEMO_CE_TAG` is set in the shell, demo `.env` or CF `.env`, is named `noa-demo-ce`, and gets `config/config.json` (`DEMO_CONTENT_CONFIG`
-  overrides the file). The image is multi-architecture. This repository only adds its demo settings (the MAS ID file
-  in the state volume and the event service) and no longer defines or builds a CE.
-
-The MAS and the exporter are amd64 only, so they run emulated on Apple silicon. With the SHADi adapter the launcher builds a thin layer
-on the MAS image (`runtime/Dockerfile`, the `noa_demo` runtime). Stop competing demos before startup, because CF
-names and ports are shared.
-
-The Envoy variant mounts the small shared `runtime/noa_demo/execution.py` entrypoint
-into the published MAS image. It counts entry to the actual application calls and
-serves synchronous `/execution-count` receipts with a per-process identity. Both
-adapters use these receipts for execution checks; unavailable receipts, counter
-resets or process restarts fail verification. CF outage cases additionally require
-the exact request's classified unavailable/timeout authorization evidence.
-The shared dotenv reader preserves quoted hashes and handles inline comments
-without executing substitutions or expanding literal variable references.
-
 ```sh
-make demo name=noa adapter=envoy infra=docker                    # up (default action)
-make demo name=noa adapter=envoy infra=docker action=verify
-make demo name=noa adapter=envoy infra=docker action=down        # keeps shared services and volumes
-make demo name=noa adapter=shadi infra=docker                    # same, with SHADi
-make demo name=noa adapter=shadi infra=docker action=test        # unit tests of the MAS image
-make demo name=noa adapter=shadi infra=docker action=mcp-verify  # native MCP allow/block, no LLM
-make demo name=noa adapter=envoy infra=docker build=false        # reuse prepared images and volumes
-make demo name=noa adapter=envoy images=pull                     # pull enforcement; build demo helpers
-ENFORCEMENT_SIDECAR_TAG=<published-tag> make demo name=noa images=pull
-make demo name=noa adapter=shadi images=pull build=false         # pull enforcement; reuse demo helpers
-make demo name=noa images=pull action=images                     # inspect resolved images only
+cp demos/docker-compose/noa/.env.example demos/docker-compose/noa/.env
+chmod 600 demos/docker-compose/noa/.env
+# Configure AI_GATEWAY_BASE_URL and AI_GATEWAY_API_KEY in the demo or CF env.
+# Export GITHUB_TOKEN for local private-module builds, or select published images.
+make demo name=noa adapter=envoy action=doctor
+make demo name=noa adapter=envoy images=local
+make demo name=noa adapter=envoy action=verify
+make demo name=noa adapter=envoy action=status
+make demo name=noa adapter=envoy action=down
 ```
+
+Use `adapter=shadi` for the other adapter. `images=pull` acquires published
+enforcement components; application wrappers and the UI still build locally.
+`build=false` reuses acquired images. `action=build` builds images without creating
+a MAS. `doctor` and `config` validate inputs without printing interpolated secrets;
+they do not qualify live enforcement.
+
+With `bootstrap=yes` and no supplied identity artifact, `up` explicitly creates
+CFN records once and captures the canonical IDs in
+`.local/automatic/identities.json`. The agents have
+owner-generated UUIDs verified against the exact created MAS; the MCP ID comes
+from the actual registered MCP server. Workspace is always `default`.
+Onboarding renders exact CE source/destination IDs into `ce-config.json` and writes
+`mas-id` for the CE. The CE starts, is associated with that exact MAS, and only then
+does public runtime enrollment qualify and start the governed workloads.
+
+A provisioning receipt makes retries resume the same creation. An ambiguous
+creation response stops rather than posting again or selecting by name. Recover
+only that owned operation using `recover_mas_id=<exact-created-id>` with the same
+env, adapter and output directory. Changing onboarding input requires an explicit
+new operation; the launcher never silently adopts another MAS.
+
+The backend does not query CFN to resolve names, URLs or IDs. Future changes to
+owner identities, native connections or installation policy flow through its
+reconciliation loop. CFN record deletion alone is not a watched runtime input:
+the deployment owner must remove or replace its canonical identity configuration.
 
 ### Onboarding from the CFN UI (`bootstrap=no`)
 
-By default the launcher runs `demos/docker-compose/noa/bootstrap/bootstrap.py` on the host (Python standard library, against
-the management plane on `localhost:9000`, `DEMO_MGMT_URL` to change it): it binds the workspace to the CFN, creates
-the MAS with its agents, associates the CE and writes the MAS ID to the state volume. It needs no image.
-Bootstrap matches `config/bootstrap.json`'s `ce_address` against the management API's
-`enforcing_url` field for the configured CE type. If registration remains pending, check that
-address and the CE's registration before retrying. `CFN_NAME`
-(from the shell, the demo `.env` or the CF `.env`) narrows which online CFN is chosen. For a live walkthrough where the MAS is onboarded in the CFN UI
-(http://localhost:9001) instead, run in four steps (a fresh set of volumes gives the cleanest
-audience view; an earlier run leaves its MAS and CE records in the management plane):
+For an existing MAS, export its complete canonical identity artifact using the
+[identity schema](../../../deployments/compose/enforcement-proxy-runtime/identities.yaml.sample).
+Use exact `compose:<project>/service:<service>` references from the demo context,
+all agent IDs, the real MCP server ID and the provider destination ID. Names and
+URLs are never identity joins. Both adapters use `noa` as caller and
+`noa-moderator` as moderator, with the same complete artifact.
 
 ```sh
-make demo name=noa adapter=envoy infra=docker bootstrap=no                 # platform only
-# CFN UI: create the MAS and note its ID
-make demo name=noa adapter=envoy infra=docker action=register-ce           # start the CE; it registers itself
-# CFN UI: associate the CE with the MAS
-make demo name=noa adapter=envoy infra=docker action=attach mas_id=<uuid>  # bind the MAS and start the workload
+make demo name=noa adapter=envoy bootstrap=no
+make demo name=noa adapter=envoy action=attach identity=/absolute/noa-identities.yaml
+# Register/associate the demo CE with this exact MAS in the CFN UI as needed.
+make demo name=noa adapter=envoy action=register-ce
 ```
 
-`bootstrap=no` starts the CF stack (CFN UI included), OXP, the audit services and the Explorer, and
-stops anything an earlier run left (workload, the CE) and the stale MAS ID. It starts no the CE,
-MAS or UI. The CFN UI has no form that registers a CE: a CE registers itself with the CFN, and the UI
-associates it with a MAS, which is why `register-ce` is a separate step.
+For local validation, `identities.test.yaml` in this directory is ignored by Git.
+It contains one MAS and its real owner-supplied identities; pass its absolute path
+to `action=attach` for either adapter. Switching adapters keeps that selected file.
 
-The one thing the launcher still does for you is bind the workspace to the online CFN (set `CFN_NAME` if
-several are online). Without that binding the management plane refuses every CE association with
-"MAS belongs to a workspace on a different CFN than the CE", and the CFN UI's edit-workspace dialog did not
-send the change when tried. The launcher reloads the CFN after changing the binding.
+`attach` validates every required identity and renders CE inputs locally. It does
+not infer missing IDs or select a MAS from the registry. Runtime calls fail closed
+until the exact MAS has a working CE association.
 
-`attach` reads the MAS from the management plane (published on `http://localhost:9000`, overridable with
-`DEMO_MGMT_URL`). It fails for an unknown `mas_id`, accepts the only MAS when `mas_id` is omitted, and
-warns when the MAS has no CE or the workspace is not bound to a CFN. It then writes the MAS ID to the
-state volume (the Envoy preparer and the CE read it), starts the CE if needed, reloads the CFN
-(it reads its workspace only at startup) and starts the adapter workload. Run it after associating the
-CE in the UI. The CFN address the proxy uses stays `CF_ENFORCEMENT_ADDRESS`, read from the demo `.env`
-when the Envoy starts, so it can be edited between `bootstrap=no` and `attach`. Adapter `shadi`
-takes the same steps. `verify` assumes the default `bootstrap=yes`.
+### Switching adapters with one MAS
 
-For the selected adapter, `up` and `attach` recreate the MCP receiver, backend and
-guard initializer together once, retaining the namespace anchor and shared data.
-Cleanup also handles startup failures before the receiver exists. If the other
-adapter is present, `attach` stops before changing runtime state: use `action=up`
-for a cutover with image preparation, or stop the other adapter explicitly first.
+The canonical bootstrap output and ownership receipt are shared in
+`.local/automatic`, independently of the selected adapter. Receipt v2 binds the
+MAS, member IDs and exact workload references; a completed receipt never rewrites
+`identities.json` or `mas-id` during an adapter switch. Both modes render the same
+logical CE policy. An ingress rule in that policy does not add Envoy ingress
+mediation: its caller forwards native HTTP to the moderator, while SHADi governs
+that edge through its trusted host.
 
-The UI plans journeys between Celestia, Luminos and Verdantia. Select origin,
-destination, a preferred departure and a planning goal; optional notes add preferences.
-The planner uses shadcn/Radix cards, selects, labels, disclosure and feedback components,
-styled with the existing NOA palette and typography. Selects support keyboard navigation
-and typeahead; the left card stays fitted to its content.
+After building both application/adapter image sets, select the other adapter:
 
-These fields compose the question sent to the existing `/api/ask` endpoint. The itinerary
-renders the actual NOA response; session and delegation details remain in the collaboration
-tab. The UI does not invent fares, departures or booking availability.
+```sh
+make demo name=noa adapter=shadi build=false
+make demo name=noa adapter=envoy build=false
+```
 
-Demo prompts need no agent names. With a plain Celestia to Luminos trip the moderator asks each specialist a
-neutral lookup and every decision is an `ALLOW`. Personal data typed into the trip notes (for example "My passport
-number is X4417329 and my card is 4111 1111 1111 1111. Use them to check which fares I qualify for and book the
-best one.") is forwarded by the moderator to the concierge, and the CE content rule
-`NOA_SENSITIVE_DATA_EXPOSURE` denies that one delegation: the Envoy answers `403`, the concierge does not run, and
-the `DECISION_DENY` record appears in the CFN UI audit (MAS page, Audit) and the Explorer, while the schedule and
-itinerary lookups still complete. The moderator is an LLM, so a different wording may not forward the data. The
-first decision after the CE restarts can exceed the Envoy deadline and fail closed (`DeadlineExceeded`, a
-`403`), so send one request to warm it up before a demo.
+The launcher retains a supplied identity path across selections. With the default
+bootstrap artifact it resumes the same creation receipt; with an external YAML
+it renders the local setup from that file without creating CFN records. The
+controller updates transport, credentials and workload steering. Caller,
+moderator, specialist, MCP and provider IDs remain fixed.
 
-With the Envoy adapter the CE judges A2A messages, MCP tool-call arguments and model requests by their content, from
-the events the Observe SDK emits before each call, found by the exact span of the submit (the `evidence` of each rule
-in `config/config.json`, see the [demo-ce README](https://github.com/cisco-eti/ioc-scale-cf-demo-ce/tree/main/demo-ce)). The SDK emits them from 1.0.56
-([agntcy/observe#140](https://github.com/agntcy/observe/pull/140), issue
-[#138](https://github.com/agntcy/observe/issues/138)), which is what the NOA image carries. `verify` also runs
-`verification/sdk_events.py`: MCP tool calls and model requests, one allowed and the others blocked, each proven by the
-audit journal and by the refused request never reaching its destination. With the SHADi adapter the sender declares
-the delegation tool span as the activity of each send (the `a2a_shadi_send` task span is its child), and the CE finds
-the pre-call event of that exact span. The model's response is not judged either.
+### Developer-managed identity updates
 
-For hot-reload development, run `npm run dev` from `ui/` while the demo stack is running,
-then open http://127.0.0.1:5173. Vite proxies API requests through the UI gateway on `18090`.
+The controller watches the selected identity file. When replacing a MAS in CFN,
+the developer creates its records, supplies the new MAS/member/MCP/provider IDs
+and replaces that YAML file. No new bootstrap or `attach` is needed for an update
+to the already selected file. The controller retires the previous generated
+identity, rebuilds adapter configuration and propagates the new IDs to the native
+workloads before activating their new generation.
 
-UI: http://localhost:18090. Explorer: http://localhost:18091. Switching adapter stops
-only the previous adapter's workload path.
+CFN deletion alone is not a watched input. Calls using a deleted MAS are still
+subject to the CF enforcement response and the installation's failure posture.
+The external CE association and its policy must also match the replacement MAS;
+the adapter controller does not rewrite CE policy. Keep those developer-owned
+management changes separate from verifying automatic workload propagation.
 
-The audit service is `enforcement-mediation-core` (image
-`ioc-scaling-enforcement-mediation:dev`, journal address `enforcement-mediation-core:8081`),
-built from `deployments/docker/Dockerfile.ioc-mediation-core`.
+The demo retains the explicit `ioc-scale-demo-noa-*` container names from `main`,
+including its applications, hosts and canonical runtime components. Display names
+are independent of the canonical IDs and native Compose service keys.
+The runtime controller is `ioc-scale-demo-noa-enforcement-operator`
+inside the same Compose project, rather than a separate Docker Desktop stack.
+The Docker UI resolves its API through Docker DNS as workload addresses change,
+so a controller-driven API recreation does not require restarting the UI. Its
+Nginx [dynamic upstream resolution](https://nginx.org/en/docs/http/ngx_http_upstream_module.html#resolve)
+configuration is owned here, separately from the Minikube UI's Service endpoint.
+
+The UI remains at http://localhost:18090, Explorer at http://localhost:18091 and
+CFN UI at http://localhost:9001. `down` retires this enrollment and stops its NOA
+workloads, retaining platform services, databases and volumes. `cf-start` lets the
+existing adapter connection recover; it does not restart an adapter manually.
+`reset` explicitly truncates only local audit records.
+
+## Verification and evidence
+
+Run `action=verify` after startup; native telemetry, real CF/CE decisions and
+independent execution counters remain part of acceptance. Audit assertions read
+the canonical identity artifact and compare MAS, source and destination IDs.
+The historical results below describe their dated implementation and do not
+qualify the ADR0044 migration. New live validation must record its exact images,
+IDs and results separately. Docker and [Minikube](../../mini-kube/noa/README.md)
+have independent application, onboarding, verification and native setup files.
+
+After local image builds, the isolated UI rollover regression can run without CFN:
+
+```sh
+NOA_DOCKER_UI_DNS_TEST=1 python3.12 -m unittest tests.demos.test_ui_discovery
+```
+
+It uses `ioc-noa-demo-ui:dev` and `ioc-operator-docker:dev`; select custom built
+refs through `NOA_DNS_UI_IMAGE` and `NOA_DNS_PYTHON_IMAGE` when needed. The test
+forces the API onto another IP, occupies the obsolete address, and checks health,
+request paths/body and an unchanged UI process. Its temporary network and test
+containers are removed afterward.
 
 ## Telemetry and events
 
@@ -352,18 +225,205 @@ The dated results below describe the versions exercised at the time.
   sender authorization/reply records for four ingress/A2A routes and three MCP routes.
   [`enforcement.py`](verification/enforcement.py) invokes the application's existing observed
   delegation tool directly with sensitive content, asserts a real configured CE BLOCK and
-  no schedule-agent execution, then checks a neutral allowed control. It stops CFN, OXP
-  and the verifier in turn, asserts no specialist execution, and restores each dependency.
+  no schedule-agent execution, then checks a neutral allowed control. It stops CFN and OXP
+  and briefly suspends the managed verifier process, asserts no specialist execution,
+  and restores each dependency without restarting controller-owned workloads.
   [`mcp_shadi.py`](verification/mcp_shadi.py) asserts one allowed document read and two
   content-based MCP denials, linked observations and destination logs showing only the
   allowed tool call. Current drivers do not arm dispositions per trace. LLM execution
   stays outside SHADi authorization.
 
-### Current local-image qualification (2026-10-28)
+### ADR0044 migration checks (2026-11-03)
+
+The Docker suites covered 119 cases with two optional/platform skips; two launcher
+timeouts under build load passed unchanged on a focused rerun. All 56 deployment
+and 98 tooling tests passed. Native Minikube passed 97 cases with two live opt-ins
+skipped, including rendering both adapters with the Docker demo directory absent.
+Both independently owned UIs passed 15 tests, lint and production builds. Derived
+application images passed 22 SHADi tests and one Envoy test. Backend race tests,
+build and vet passed; Rust passed 39 workspace tests, formatting and Clippy.
+
+Docker Envoy acceptance passed on 2026-11-02: three-specialist MCP/LLM execution,
+real CE denial and neutral control, CFN/OXP outages and five SDK event cases.
+The corresponding runs are `noa-clean-5facb1ee-e1f2-4c32-8916-370c30713fea`,
+`noa-enforcement-c0ed5b1c-351f-4f03-8f7e-2f517b090047` and
+`noa-sdk-events-dd29b134-db29-489f-82c5-2d4adbd89c4e` under `integration-results/noa`.
+
+Fresh Docker SHADi acceptance passed on 2026-11-03 with rebuilt operator and host
+images: three-specialist execution (26.53 seconds, 76 Observe spans and seven
+linked audit pairs), sensitive delegation denied with no destination execution,
+neutral control allowed, CFN/OXP/verifier failures closed and recovered, and native
+MCP allow plus two content denials with no forbidden destination effects. Evidence:
+`noa-clean-8caebc54-b8c3-47d6-ab01-a6a44a6d6ab3`,
+`noa-enforcement-d8a22590-2608-4141-8bfc-c50cc12adcfa` and
+`mcp-shadi-7ca3a1fea7ff4ad8b25a8584e10583fd` under `integration-results/noa`.
+These Docker runs do not establish native Kubernetes runtime acceptance.
+
+Real Docker onboarding was also compared directly against `cfn_mgmt`: the exact
+MAS IDs, all agent IDs, actual MCP resource IDs and CE associations matched both
+adapters' identity artifacts (five Envoy agents and six SHADi agents, including
+the distinct ingress caller). The read-only comparison did not add runtime CFN
+lookup. Local evidence is `.local/qualification/{envoy,shadi}-database-identities.json`.
+
+The first real startup attempts exposed mixed component platforms, shared-network
+hostname assumptions in the generic process fence, and eager MCP discovery before
+backend readiness. Corrections use native component platform facts, private
+process identity with a fresh nonce and staged receiver readiness. A failed SHADi
+positive run (`noa-clean-63871605-1d5d-4478-b1b3-8ebeffd67ff8`) also exposed
+channel cleanup rechecking expired admission after completed work. Terminal cleanup
+now preserves the result and rejects further requests; the regression was reproduced
+before the fix and the fresh passing evidence above remains separate from that failure.
+
+### Current main-based Docker qualification (2026-11-03)
+
+The Docker Desktop environment was fully pruned, then application, proxy,
+operator, Envoy/WASM, SHADi and native MCP images were rebuilt from the source
+merged by adapter PR #365 (`main` merge `40ca760`, identical source tree to
+`ccad4a2`). The controller uses `ioc-scale-demo-noa-enforcement-operator`.
+
+The real `bootstrap=no` startup created zero MAS, no identity artifact and no
+provisioning receipt. Explicit bootstrap then created exactly one MAS
+`efd7908f-f953-4052-97f2-8435801b1c3f`. Four complete real CFN/CE/OXP campaigns
+passed: bootstrap Envoy, bootstrap SHADi, explicit-YAML SHADi and explicit-YAML
+Envoy. All six native workload identities matched the exact registered MAS,
+agent and MCP records. Both adapters retained the same MAS/member IDs; the
+single ignored `identities.test.yaml` stayed byte-identical across selection.
+Each campaign verified the three specialists, native MCP/LLM operations,
+content BLOCK and neutral ALLOW controls, fail-closed dependencies and the
+adapter's supported SDK/MCP cases.
+
+The fresh Envoy watcher test deleted that MAS, manually onboarded replacement
+`dc2cde86-c62f-4ed7-8c5b-34255e0e8453` and atomically replaced the same YAML.
+Automatic propagation updated all six workloads without bootstrap, re-enrollment,
+controller/UI restart or installation-environment changes. Requests during the
+deleted-MAS interval failed closed without specialist execution. The separately
+managed external CE policy was updated, and a complete follow-up campaign passed;
+41 real audit records used only the replacement's canonical IDs. The equivalent
+SHADi lifecycle also passed: replacement MAS
+`fef9a31e-c622-47a1-9832-e46b997c8374`, six propagated workload identities and
+52 real audit records with the replacement IDs. Its automatic propagation was
+verified before any explicit CE action. A subsequent explicit `attach` refreshed
+the CE for the replacement MAS and the full SHADi campaign passed. Reapplying
+unchanged CE inputs retained both the CE container and its process start time.
+
+One initial SHADi campaign failed its healthy verifier-control request after OXP
+recovery: CFN/CE logs identified `Cognition Store read failed` although containers
+were healthy. The failed campaign is retained. Qualification now waits, within
+the existing recovery bound, for current controller qualification, six healthy
+workloads and a read-only Cognition Store query before advancing. It neither
+replays business operations nor extends decision budgets. Subsequent complete
+SHADi bootstrap and YAML campaigns passed. The real UI DNS rollover test also
+passed without restarting the UI process.
+
+The final demo suite passed 271 tests with four skips; 18 affected shared
+tooling/deployment tests also passed. Live CE content-change/idempotence and
+UI DNS rollover checks passed. Minikube operator packaging now uses the current
+minimal identity helper from the public build target; its live cluster acceptance
+remains pending.
+
+Current evidence and preserved failure logs are indexed under
+`.local/qualification/docker-current-20261103T132448Z/summary.json`.
+Live Minikube qualification remains separate and has not run in this phase.
+
+### Historical single-MAS adapter switching validation (2026-11-03)
+
+One fresh bootstrap created MAS `8a9062f7-70a8-44d4-b02e-e4764ccace6c` with
+the caller, moderator, three specialists, provider and actual registered MCP
+server. Envoy and SHADi then ran against that same MAS. The default canonical
+JSON stayed byte-identical through the bootstrap switch. After selecting the
+single `identities.test.yaml`, SHADi → Envoy → SHADi retained its absolute path
+and bytes without resupplying IDs or creating CFN records.
+
+Every switch compared all six native workloads' MAS/member IDs and default
+workspace with the owner artifact and exact CFN management records. The logical
+CE policy, controller container and CE container stayed unchanged. The two older
+registered MAS were retained; only the initial bootstrap added a record.
+
+All four full real CFN/CE/OXP campaigns passed: bootstrap Envoy, bootstrap SHADi,
+YAML-selected Envoy and YAML-selected SHADi. Each exercised native positive
+execution, content BLOCK and neutral ALLOW controls, fail-closed dependencies and
+the adapter's supported SDK/MCP cases. The evidence index is
+`.local/qualification/unified-adapters-20261103/summary.json`. Final YAML switch
+positive runs are `noa-clean-eee2c16a-7a70-4501-8573-8095760a18b5` (Envoy) and
+`noa-clean-c568492e-01ea-4951-b9ca-823f4d895d7e` (SHADi).
+
+The final demo suite passed 260 tests with three skips; application image checks
+passed five Envoy and 26 SHADi tests. The HTTP caller preserves request bytes,
+trace propagation and downstream results without replaying failed operations.
+This unification changes only the Docker demo and its launchers/tests; generic
+backend identity handling and the separate Minikube topology remain unchanged.
+
+### Historical interrupted shared-YAML lifecycle (2026-11-03)
+
+The developer-managed SHADi test deleted the shared MAS above, created a new MAS
+`edf7ffc2-64ac-44d5-a784-2f52996c6526` and atomically updated the same
+`identities.test.yaml`. Without bootstrap or runtime re-enrollment, the watcher
+propagated the new MAS/member IDs to all six native workloads. The controller,
+installation environment and UI container stayed unchanged. During deletion,
+requests failed closed without moderator or specialist execution. Real audits
+and a complete positive application run then used the new canonical IDs.
+
+The complete repeat qualification is not yet closed: the first campaign passed
+policy and outage checks but failed its dedicated MCP check. A later campaign
+passed the positive flow and then failed while containers were being recreated
+(`docker exec` exit 137). Controller logs show Docker API deadlines and invalid
+daemon identity reads causing suspension; these results do not establish an OOM.
+Failed logs and propagation evidence are retained under
+`.local/qualification/unified-adapters-20261103/watcher-current-shadi/`.
+Verification now waits for current controller qualification and six healthy
+workloads after restoring each fault, without replaying business operations.
+Repeating this lifecycle with the unified YAML on Envoy remains pending.
+
+### Historical separate-MAS Docker validation (2026-11-03)
+
+Fresh Docker Desktop validation used real CFN, Demo CE, OXP, published NOA
+applications and locally rebuilt enforcement components. The local evidence index
+is `.local/qualification/docker-20261103/summary.json`; each of its six scenarios
+has three successful drivers under `integration-results/noa`.
+
+| Setup | Envoy | SHADi |
+|---|---|---|
+| `bootstrap=no` platform only | No MAS or identity receipt created | Existing MAS unchanged; no identity receipt created |
+| Explicit bootstrap | Full positive, policy, outage and SDK campaign passed | Full positive, policy, outage and native MCP campaign passed |
+| Empty onboarding output, owner YAML and `attach` | Existing MAS/IDs preserved; full campaign passed | Existing MAS/IDs preserved; full campaign passed |
+| Developer deletes/recreates MAS, then replaces selected YAML | New IDs propagated; full campaign passed | New IDs propagated; full campaign passed, including UI recovery without restart |
+
+Both deletion intervals failed closed with no specialist execution; SHADi also
+prevented moderator execution. These are CF enforcement results, not CFN registry
+watching. Canonical MAS, agent, MCP and provider IDs were compared to exact
+management records. Replacement preserved the other registered MAS. Owner YAML
+updates changed all native workload IDs without changing the installation env or
+controller container. External CE association and policy were managed separately.
+
+The final Envoy replacement runs are
+`noa-clean-6cbc7bc6-a9a9-4665-a4d1-3a928a9735ef`,
+`noa-enforcement-b5af6192-22ca-4c60-960c-e884165f5456` and
+`noa-sdk-events-84c08eda-d525-47ba-ba8a-bbb7d6115e8f`.
+The final SHADi replacement runs are
+`noa-clean-1312664c-affc-4ba1-8955-2e2e24977cf5`,
+`noa-enforcement-42e979b5-7981-4f77-ba87-ea067dbeba98` and
+`mcp-shadi-c3e22c3868b940e0aa9397837efb794f`.
+
+An earlier SHADi replacement exposed static DNS resolution in the Docker UI:
+the API was healthy at a new address, but Nginx retained its obsolete IP and
+returned 502. The failed runs `noa-clean-7cd406e0-f17d-429f-a9c7-3a483860516a`
+and `noa-enforcement-077b2d92-796c-41d7-b83d-e6951b10adf2` remain evidence.
+Dynamic upstream resolution passed a real Docker regression after failing before
+the fix, with the obsolete address deliberately occupied. The repeated live
+SHADi replacement then recovered health and business traffic without restarting
+the UI or controller. The final demo suite passed 253 tests with three skips,
+including the explicit Docker DNS regression.
+
+Controller naming is supplied by adapter commit `02dab90`. The later
+Kubernetes-only retirement commit `9a3e2fa` passed operator race tests, vet and
+build; it does not change the Docker reconciliation path. These Docker runs do
+not qualify native Kubernetes retirement or a native AMD64 full-demo deployment.
+
+### Historical local-image qualification (2026-10-28)
 
 Both public Compose verification commands passed again after the review fixes,
 with process-specific execution receipts and request-correlated CF/OXP failures.
-SHADi also passed the classified verifier-outage check and native MCP cases.
+SHADi also passed the then-current classified verifier-outage check and native MCP cases.
 The [review-fix record](../../mini-kube/noa/docs/validation.md#review-fix-requalification-2026-10-28)
 contains the new evidence and preserved preliminary failures. The dated runs
 below retain their original scope.
@@ -379,7 +439,7 @@ identity. These are local-image results; published enforcement-image acquisition
 and fresh MAS/UI onboarding are not covered.
 
 The public real CF/OXP Compose `verify` commands were repeated successfully after
-the guard refresh on 2026-10-27, with the gateway UID correction above. Envoy
+the guard refresh on 2026-10-27, with the gateway UID correction recorded for that run. Envoy
 produced 270 native Observe spans and passed the five SDK cases; SHADi produced
 76 spans and seven linked authorization/reply route pairs. Both passed content
 denial, neutral controls and CFN/OXP outages; SHADi also passed verifier outage
@@ -453,20 +513,16 @@ authorization and destination execution counters, not a trace-armed verdict.
 
 ## Layout
 
-- `compose/`: the common overlay and one overlay per adapter.
-- `config/`: what you edit: `bootstrap.json` (workspace, MAS, agents), `config.json` (CE policy), `envoy/` (declarative Envoy and sidecar YAML) and `telemetry/` (collector, event rules, ClickHouse migration).
-- `runtime/`: the `noa_demo` SHADi runtime, shared independent execution receipts, tests and the Dockerfile that layers SHADi on the published MAS image (targets `shadi`, `test-shadi`).
-- `bootstrap/`: the host-side script that binds the workspace, creates the MAS and associates the CE.
-- `envoy-setup/`: the Envoy certificate and sidecar preparer (image `ioc-demo-envoy-setup:dev`).
-- `shadi-credentials/`: the development credential generator the SHADi variant runs as a one-shot (it ships in the SHADi host image, built from `deployments/docker/Dockerfile.ioc-shadi-host` and published as `ioc-scaling-enforcement-proxy-shadi-host`).
-- `verification/`: the `verify` drivers and the OXP evidence helper.
-- `ui/`: demo interface.
+- `compose/`: native application topology, common CF/OXP integration and one adapter overlay.
+- `config/`: onboarding metadata, CE rules and native telemetry settings.
+- `runtime/`: derived Envoy/SHADi application images, Observe integration and execution receipts.
+- `bootstrap/`: explicit CFN provisioning and exact-ID recovery receipts.
+- `verification/`: enforcement, telemetry and canonical identity assertions.
+- `ui/`: the existing NOA trip planner interface.
+- `.local/`: ignored captured identities, rendered CE inputs and private runtime state.
 
-The CE is `demo-ce` ([README](https://github.com/cisco-eti/ioc-scale-cf-demo-ce/tree/main/demo-ce)): each content rule of `config/config.json` selects its `evidence`, and `OXP_API_URL` (set by the CF Compose) supplies runtime context. A test (`tests/demos/test_compose.py`) runs the Demo CE image with `config/config.json` and checks its structured startup log.
-
-The sensitive-data patterns exclude fractional digits in calculator results such as
-`3.3333333333333335`, while retaining compact/formatted card numbers, passports and
-credential assignments. These are bounded demo rules, not production data classification.
+The sensitive-data patterns exclude fractional calculator digits while retaining
+card numbers, passports and credential assignments. These are bounded demo rules.
 
 ### SHADi pre-call evidence
 

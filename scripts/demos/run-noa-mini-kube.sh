@@ -23,10 +23,9 @@ usage() {
     '' \
     'Configuration: copy demos/mini-kube/noa/config/.env.sample to demos/mini-kube/noa/config/.env and set the LLM settings.' \
     'Overrides: NOA_K8S_LLM_ENV, NOA_K8S_LINUX_DIR, NOA_K8S_PROFILE=ioc-noa-<session>, PYTHON.' \
-    'Protected moderator: NOA_K8S_PROTECTED_LOCAL=true; qualify admitted Pods before approve-local.' \
     'Envoy journal mTLS: NOA_K8S_JOURNAL_TLS=true requires existing per-writer/server Secrets.' \
-    'Both adapters: DEMO_ADAPTER=envoy|shadi; DEMO_BOOTSTRAP=yes|no and DEMO_MAS_ID for attach.' \
-    'Actions also include images, register-ce, attach, cf-stop, cf-start, reset, down, test, approve-local and revoke-local.' \
+    'Both adapters: DEMO_ADAPTER=envoy|shadi; DEMO_BOOTSTRAP=yes|no; attach requires DEMO_IDENTITY_FILE with complete canonical IDs.' \
+    'Actions also include images, register-ce, attach, cf-stop, cf-start, reset, down, test.' \
     'down stops only NOA workloads; reset explicitly clears only audit records.'
 }
 
@@ -37,13 +36,13 @@ fi
 ACTION="${1:-run}"
 case "${ACTION}" in
   -h|--help|help) usage; exit 0 ;;
-  run|up|build|cluster-up|verify|smoke|status|logs|template|port-forward|doctor|images|register-ce|attach|down|cf-stop|cf-start|reset|execution-containers|test|approve-local|revoke-local) ;;
+  run|up|build|cluster-up|verify|smoke|status|logs|template|port-forward|doctor|images|register-ce|attach|down|cf-stop|cf-start|reset|execution-containers|test) ;;
   *) usage >&2; exit 2 ;;
 esac
 
 command -v "${PYTHON_BIN}" >/dev/null 2>&1 || { echo 'Python is required' >&2; exit 1; }
 "${PYTHON_BIN}" -c 'import yaml' >/dev/null 2>&1 || {
-  echo "PyYAML is required: ${PYTHON_BIN} -m pip install -r ${ROOT_DIR}/demos/docker-compose/noa/envoy-setup/requirements.txt" >&2
+  echo "PyYAML is required: ${PYTHON_BIN} -m pip install -r ${DEMO_DIR}/requirements.txt" >&2
   exit 1
 }
 # Resolve relative overrides from the caller before changing to the repository.
@@ -51,6 +50,7 @@ command -v "${PYTHON_BIN}" >/dev/null 2>&1 || { echo 'Python is required' >&2; e
 [[ "${LLM_ENV}" == /* ]] || LLM_ENV="${PWD}/${LLM_ENV}"
 cd "${ROOT_DIR}"
 export NOA_K8S_LLM_ENV="${LLM_ENV}"
+if [[ -n "${DEMO_IDENTITY_FILE:-}" ]]; then export ADAPTER_IDENTITY_CONFIG="${DEMO_IDENTITY_FILE}"; fi
 
 driver() { "${PYTHON_BIN}" "${DEMO_DIR}/runtime/run.py" "$@"; }
 start() {
@@ -62,12 +62,8 @@ start() {
 case "${ACTION}" in
   run)
     start
-    if [[ "$("${PYTHON_BIN}" -c 'import sys; sys.path.insert(0, sys.argv[1]); import settings, protected; print(str(protected.enabled(settings.environment())).lower())' "${DEMO_DIR}/runtime")" == true ]]; then
-      echo 'Protected Pods deployed without local grants. Qualify CNI/network/TLS, then run approve-local and verify.'
-    else
-      if [[ "${DEMO_BOOTSTRAP:-yes}" == yes ]]; then driver verify; fi
-      driver serve
-    fi
+    if [[ "${DEMO_BOOTSTRAP:-yes}" == yes ]]; then driver verify; fi
+    driver serve
     ;;
   up) start ;;
   build) driver build --linux-dir "${LINUX_DIR}" ;;

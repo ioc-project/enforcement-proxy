@@ -1,33 +1,7 @@
 {
-  "workspace_name": "Default Workspace",
+  "workspace": "default",
   "mas_name": "ioc-noa-demo",
   "mas_description": "Local NOA Trip Planner enforcement demonstration",
   "ce_type": "CASA",
-  "ce_address": "ioc-scale-cf-demo-ce:18001",
-  "agents": [
-    {
-      "agent_id": "noa-moderator",
-      "name": "NOA moderator"
-    },
-    {
-      "agent_id": "noa-schedule-agent",
-      "name": "NOA schedule agent"
-    },
-    {
-      "agent_id": "noa-itinerary-agent",
-      "name": "NOA itinerary agent"
-    },
-    {
-      "agent_id": "noa-concierge-agent",
-      "name": "NOA concierge agent"
-    },
-    {
-      "agent_id": "noa-mcp",
-      "name": "NOA MCP tool server"
-    },
-    {
-      "agent_id": "noa-llm",
-      "name": "NOA model gateway"
-    }
-  ]
+  "ce_address": "ioc-scale-cf-demo-ce:18001"
 }
