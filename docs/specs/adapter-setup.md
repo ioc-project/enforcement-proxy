@@ -219,6 +219,12 @@ an approved existing signer may be supplied, otherwise an internal CA is bootstr
 starts at two-thirds of credential lifetime. That signer cannot grant external CFN/upstream access.
 No new certificate service is required, and private keys never appear in public configuration/status.
 
+SHADi credential installation requires an acknowledged receipt for each exact Pod UID. If the
+trusted init finishes successfully before that acknowledgement is persisted, the controller revokes
+the binding and replaces that owner-validated Pod using UID and resource-version preconditions.
+The replacement receives fresh physical credentials and must qualify normally; init exit status
+alone never establishes installation proof.
+
 ## Watcher and updates
 
 Watch the identity configuration and platform events. Recheck configuration/control state every
