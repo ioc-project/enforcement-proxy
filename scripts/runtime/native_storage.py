@@ -83,6 +83,28 @@ socket=os.stat('/run/ioc-docker.sock')
 print(json.dumps({'socket_gid':socket.st_gid}))
 '''
 
+VERIFY_VIRGIN_VOLUME = r'''import json,os,stat,sys
+root,uid,gid,scope=sys.argv[1:];uid,gid=int(uid),int(gid)
+def strict(pairs):
+ result={}
+ for key,value in pairs:
+  if key in result:raise ValueError('duplicate ownership field')
+  result[key]=value
+ return result
+s=os.stat(root,follow_symlinks=False)
+if not stat.S_ISDIR(s.st_mode) or (s.st_uid,s.st_gid,stat.S_IMODE(s.st_mode))!=(uid,gid,0o700):raise SystemExit('state ownership mismatch')
+if os.listdir(root)!=['storage-owner.json']:raise SystemExit('native state is not virgin; recovery is required')
+fd=os.open(os.path.join(root,'storage-owner.json'),os.O_RDONLY|os.O_NONBLOCK|os.O_NOFOLLOW)
+with os.fdopen(fd,'rb') as f:
+ s=os.fstat(f.fileno())
+ if not stat.S_ISREG(s.st_mode) or s.st_size>4096 or (s.st_uid,s.st_gid,stat.S_IMODE(s.st_mode))!=(uid,gid,0o600):raise SystemExit('invalid storage ownership marker')
+ raw=f.read(4097)
+ if len(raw)>4096:raise SystemExit('invalid storage ownership marker')
+ value=json.loads(raw,object_pairs_hook=strict)
+if value!={'version':1,'scope':scope,'uid':uid,'gid':gid}:raise SystemExit('state ownership mismatch')
+print(json.dumps({'virgin':True}))
+'''
+
 WAIT_FOR_MANIFEST = r'''import os,sys,time
 path=sys.argv[1]
 deadline=time.monotonic()+60
@@ -211,8 +233,9 @@ class StateReader:
 
 
 class NativeController:
-    def __init__(self, repo, root, helpers):
+    def __init__(self, repo, root, helpers, *, recover_virgin=False):
         self.repo, self.root, self.helpers = Path(repo), Path(root).resolve(), helpers
+        self.recover_virgin = recover_virgin
         transport = frozen_transport()
         self.environment = os.environ | transport
         self.environment.pop('GITHUB_TOKEN', None)
@@ -227,7 +250,7 @@ class NativeController:
         if self.reader.locator:
             self.name = self.reader.locator['container']
             self.project = self.reader.locator.get('project', self.name)
-        if not self.reader.locator and self._docker('volume', 'ls', '--filter', 'name=^'+self.volume+'$', '--format', '{{.Name}}'):
+        if not self.reader.locator and not recover_virgin and self._docker('volume', 'ls', '--filter', 'name=^'+self.volume+'$', '--format', '{{.Name}}'):
             raise ValueError('native storage exists without its private locator; recovery is required')
 
     def _docker(self, *args, input=None, timeout=15):
@@ -266,6 +289,16 @@ class NativeController:
         gid = int(owner.get('OPERATOR_GID') or os.getgid())
         if uid <= 0 or gid < 0:
             raise ValueError('native controller requires nonroot platform ownership')
+        if listed and not self.reader.locator:
+            if not self.recover_virgin:
+                raise ValueError('native storage exists without its private locator; recovery is required')
+            # Only an interrupted first enrollment may reconstruct launch metadata.
+            # Inspect before any initialization, controller recreation or publish.
+            proof = json.loads(self._docker('run', '--rm', '--network', 'none', '--read-only', '--cap-drop', 'ALL', '--user', str(uid)+':'+str(gid),
+                '--mount', 'type=volume,source='+self.volume+',target='+point+',readonly',
+                '--entrypoint', 'python3', image, '-c', VERIFY_VIRGIN_VOLUME, point, str(uid), str(gid), self.scope, timeout=5))
+            if proof != {'virgin': True}:
+                raise ValueError('native enrollment state requires recovery')
         prepared = json.loads(self._docker('run', '--rm', '--network', 'none', '--read-only', '--user', '0:0', '--cap-drop', 'ALL', '--cap-add', 'CHOWN',
             '--mount', 'type=volume,source='+self.volume+',target='+point,
             '--mount', 'type=bind,source=/var/run/docker.sock,target=/run/ioc-docker.sock,readonly',
@@ -363,6 +396,8 @@ class NativeController:
 
     def enroll(self, entry, timeout):
         with self.helpers.enrollment_lock(self.root):
+            if not self.reader.locator and (self.root / LOCATOR).exists():
+                raise ValueError('native controller locator changed; retry enrollment')
             if (self.root / 'controller/controller-process.json').exists() and not self.reader.locator:
                 raise ValueError('retire the former host controller before adopting native storage')
             owner = self.helpers.load_environment([entry['environment_file']])

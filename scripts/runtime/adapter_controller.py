@@ -621,7 +621,7 @@ def main():
             context = json.loads(args.context.read_text())
             from native_storage import NativeController
             root = Path(context['state_directory'])
-            NativeController(args.repo.resolve(), root, sys.modules[__name__]).enroll(context['deployment'], args.timeout)
+            NativeController(args.repo.resolve(), root, sys.modules[__name__], recover_virgin=True).enroll(context['deployment'], args.timeout)
         elif args.action in ('unenroll', 'status', 'logs'):
             if args.environment is None:
                 raise ValueError('installation environment is required')
