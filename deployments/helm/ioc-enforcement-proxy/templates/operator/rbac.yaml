@@ -46,7 +46,8 @@ rules:
     verbs: [get, list, watch]
   - apiGroups: [""]
     resources: [pods]
-    verbs: [get, list, watch]
+    # Replace only owner-validated Pods with unacknowledged completed SHADi init.
+    verbs: [get, list, watch, delete]
   - apiGroups: [""]
     resources: [services, serviceaccounts]
     verbs: [get, list, watch, create, update, patch]

@@ -123,18 +123,37 @@ class CIWorkflowTest(unittest.TestCase):
         self.assertEqual(host['if'], "matrix.image.name == 'operator'")
         images[(host['with']['file'], host['with']['target'])] = host['with']
         self.assertFalse(any(image['name'] == 'shadi-host' for job in image_jobs for image in job['strategy']['matrix']['image']))
-        releases = [step['with'] for step in publish['steps'] if step.get('with', {}).get('push')]
-        self.assertEqual({(release['file'], release.get('target') or '') for release in releases}, images.keys())
+        # Publication only copies qualified native archives; no build/cache/QEMU.
+        self.assertFalse(any(step.get('uses', '').startswith(('docker/build-push-action@', 'docker/setup-qemu-action@')) for step in publish['steps']))
+        exports = [step for step in build['steps'] if step.get('uses') == './.github/actions/export-native-image']
+        self.assertEqual(len(exports), 3)
+        self.assertTrue(all("github.event_name == 'push' && github.ref == 'refs/heads/main'" in step['if'] for step in exports))
+        runtime_export = exports[0]['with']
+        for field in ('context', 'file', 'target'):
+            self.assertEqual(runtime_export[field], primary['with'][field])
+        self.assertEqual(exports[1]['with']['target'], shared['with']['target'])
+        self.assertEqual(exports[2]['with']['target'], host['with']['target'])
+        action = yaml.safe_load((Path(__file__).parents[2] / '.github/actions/export-native-image/action.yml').read_text())
+        export = next(step['with'] for step in action['runs']['steps'] if step.get('uses') == 'docker/build-push-action@v6')
+        self.assertTrue(export['provenance'])
+        self.assertTrue(export['sbom'])
+        self.assertIn('type=oci,', export['outputs'])
+        self.assertNotIn('cache-from', export)
+        self.assertNotIn('push', export)
+        releases = [step for step in publish['steps'] if '--name ' in step.get('run', '')]
+        self.assertEqual(len(releases), 10)
+        names = {step['run'].split('--name ', 1)[1].split()[0] for step in releases}
+        self.assertEqual(names, {image['name'] for job in image_jobs for image in job['strategy']['matrix']['image']} | {'operator-docker', 'shadi-host'})
+        self.assertEqual(export['labels'], primary['with']['labels'])
+        self.assertEqual(export['labels'], shared['with']['labels'])
+        self.assertEqual(export['labels'], host['with']['labels'])
+        download = next(step for step in publish['steps'] if step.get('uses') == 'actions/download-artifact@v4')
+        self.assertEqual(download['with']['pattern'], 'release-image-*-${{ github.sha }}')
+        self.assertNotIn('run-id', download['with'])
+        check = next(i for i, step in enumerate(publish['steps']) if '--check' in step.get('run', ''))
+        self.assertTrue(all(check < publish['steps'].index(step) for step in releases))
         self.assertEqual({arch['platform'] for job in image_jobs for arch in job['strategy']['matrix']['arch']},
                          {'linux/amd64', 'linux/arm64'})
-        for release in releases:
-            with self.subTest(dockerfile=release['file']):
-                if release.get('target'):
-                    self.assertEqual(release['target'], images[(release['file'], release.get('target') or '')].get('target'))
-                self.assertEqual(release['platforms'], 'linux/amd64,linux/arm64')
-                self.assertTrue(release['provenance'])
-                self.assertTrue(release['sbom'])
-                self.assertIn('steps.metadata.outputs.image_tag', release['tags'])
 
     def test_integration_artifacts_are_run_scoped_and_override_global_mcp_tag(self):
         workflow = yaml.safe_load((Path(__file__).parents[2] / '.github/workflows/ci.yml').read_text())
@@ -167,10 +186,8 @@ class CIWorkflowTest(unittest.TestCase):
         self.assertIn('--python-image python:3.12-slim', kernel['run'])
         publish = workflow['jobs']['publish']
         step = next(step for step in publish['steps'] if step.get('id') == 'mcp_guard')
-        self.assertEqual(step['with']['platforms'], 'linux/amd64,linux/arm64')
-        self.assertTrue(step['with']['push'])
-        self.assertTrue(step['with']['provenance'])
-        self.assertTrue(step['with']['sbom'])
+        self.assertIn('--name mcp-ingress-guard', step['run'])
+        self.assertIn('${MCP_GUARD_IMAGE}', step['run'])
         self.assertIn('--mcp-guard-digest "${{ steps.mcp_guard.outputs.digest }}"', next(step['run'] for step in publish['steps'] if step.get('name') == 'Package and publish Helm chart'))
 
     def test_main_publication_packages_an_immutable_oci_helm_chart(self):
@@ -186,7 +203,7 @@ class CIWorkflowTest(unittest.TestCase):
         self.assertIn("--chart-version \"${{ steps.metadata.outputs.chart_version }}\"", publish)
         self.assertIn("--wasm-image \"${WASM_IMAGE}\"", publish)
         for image in ("MEDIATION_CORE_IMAGE", "SIDECAR_IMAGE", "WASM_IMAGE"):
-            self.assertIn(f"${{{{ env.{image} }}}}:${{{{ steps.metadata.outputs.image_tag }}}}", publish)
+            self.assertIn(f'--image "${{{image}}}"', publish)
         self.assertIn("helm lint \"$chart_dir\"", publish)
         self.assertIn("helm package \"$chart_dir\" --destination \"$RUNNER_TEMP\"", publish)
         self.assertIn("helm push \"$package\" \"${HELM_CHART_REGISTRY}\"", publish)

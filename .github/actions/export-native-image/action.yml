@@ -1,0 +1,52 @@
+name: Export native release image
+description: Retain the local native build and its attestations for gated publication
+inputs:
+  name:
+    required: true
+    description: Logical release image name
+  image:
+    required: true
+    description: Image repository
+  context:
+    required: true
+    description: Docker build context
+  file:
+    required: true
+    description: Dockerfile path
+  target:
+    default: ''
+    description: Runtime stage
+  arch:
+    required: true
+    description: Native architecture
+  token:
+    default: ''
+    description: Private module token when required
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: mkdir -p "$RUNNER_TEMP/release-images"
+    # Same builder, source and target as the preceding native build. No remote
+    # cache import or recompilation on a separate runner; OCI retains attestations.
+    - uses: docker/build-push-action@v6
+      with:
+        context: ${{ inputs.context }}
+        file: ${{ inputs.file }}
+        target: ${{ inputs.target }}
+        platforms: linux/${{ inputs.arch }}
+        tags: ${{ inputs.image }}:ci-${{ github.sha }}
+        labels: |
+          org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          org.opencontainers.image.revision=${{ github.sha }}
+        secrets: ${{ inputs.token != '' && format('github_token={0}', inputs.token) || '' }}
+        provenance: true
+        sbom: true
+        outputs: type=oci,dest=${{ runner.temp }}/release-images/${{ inputs.name }}-${{ inputs.arch }}.tar
+    - uses: actions/upload-artifact@v4
+      with:
+        name: release-image-${{ inputs.name }}-${{ inputs.arch }}-${{ github.sha }}
+        path: ${{ runner.temp }}/release-images/${{ inputs.name }}-${{ inputs.arch }}.tar
+        if-no-files-found: error
+        compression-level: 0
+        retention-days: 2
