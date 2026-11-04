@@ -84,7 +84,10 @@ class Cluster:
         return self.kubectl("apply", "--server-side", "--field-manager=ioc-noa-demo", "-f", "-", data=json.dumps({"apiVersion": "v1", "kind": "List", "items": objects}))
 
     def wait(self, name, namespace=NAMESPACE):
-        self.kubectl("-n", namespace, "rollout", "status", "deployment/" + name, "--timeout=240s")
+        # A SHADi sender can enter kubelet's 300s restart backoff before its
+        # downstream receiver becomes Ready. Keep waiting for actual readiness.
+        timeout = 600 if ADAPTER == "shadi" and name in ("noa", "noa-moderator", *WORKLOADS, "noa-mcp") else 240
+        self.kubectl("-n", namespace, "rollout", "status", "deployment/" + name, f"--timeout={timeout}s")
         print("ready:", namespace + "/" + name, flush=True)
 
     @contextlib.contextmanager
@@ -180,14 +183,14 @@ def cluster_up(cluster):
     # Starting an already running Docker profile can restart containerd, Docker
     # and the control plane. Reuse it during a demo upgrade or adapter switch.
     if not healthy:
-        command("minikube", "start", "-p", cluster.context, "--keep-context", "--driver=docker", "--cpus=6", "--memory=8192", "--cni=calico")
+        command("minikube", "start", "-p", cluster.context, "--keep-context", "--driver=docker", "--cpus=8", "--memory=10240", "--cni=calico")
     # minikube start keeps the old resource limits when a profile already exists.
     limits = json.loads(command("docker", "inspect", cluster.context, "--format", '{"memory":{{.HostConfig.Memory}},"cpus":{{.HostConfig.NanoCpus}}}'))
     update = ["docker", "update"]
-    if 0 < limits["memory"] < 8 * 1024**3:
-        update.extend(["--memory", "8g", "--memory-swap", "8g"])
-    if 0 < limits["cpus"] < 6 * 10**9:
-        update.extend(["--cpus", "6"])
+    if 0 < limits["memory"] < 10 * 1024**3:
+        update.extend(["--memory", "10g", "--memory-swap", "10g"])
+    if 0 < limits["cpus"] < 8 * 10**9:
+        update.extend(["--cpus", "8"])
     if len(update) > 2:
         command(*update, cluster.context)
     if ADAPTER == "envoy":
@@ -388,6 +391,9 @@ def up(cluster, directory, llm_env=None):
         mas_id = identity.config(env=ENV)["mas_id"]
     else:
         mas_id = json.loads(state)["data"]["mas-id"] if state.strip() else ""
+    if ENV.get("ADAPTER_IDENTITY_CONFIG"):
+        import identity
+        prepare_adapter_transition(cluster, identity.demo_config(env=ENV))
     helm_deploy.install(cluster, command, images, mas_id, activate=False)
     print("demo Helm release installed", flush=True)
     configure(cluster, directory, images)
@@ -514,7 +520,7 @@ def provisioning_output(cluster):
         if not result.is_absolute():
             raise ValueError("DEMO_IDENTITY_DIRECTORY must be absolute")
         return result
-    return DEMO_ROOT / ".local" / "provisioning" / cluster.context / ADAPTER
+    return DEMO_ROOT / ".local" / "provisioning" / cluster.context
 
 
 def select_artifacts(directory):
@@ -525,7 +531,7 @@ def select_artifacts(directory):
 
 
 def selection_file(cluster):
-    return DEMO_ROOT / '.local' / 'selections' / cluster.context / (ADAPTER + '.json')
+    return DEMO_ROOT / '.local' / 'selections' / (cluster.context + '.json')
 
 
 def resolve_identity(cluster):
@@ -536,7 +542,7 @@ def resolve_identity(cluster):
     if selected.exists():
         try:
             value = json.loads(selected.read_text())
-            expected = {'version': 1, 'context': cluster.context, 'namespace': NAMESPACE, 'adapter': ADAPTER}
+            expected = {'version': 2, 'context': cluster.context, 'namespace': NAMESPACE}
             if (not isinstance(value, dict) or set(value) != {*expected, 'identityFile'}
                     or any(value.get(key) != item for key, item in expected.items())
                     or not isinstance(value['identityFile'], str) or not Path(value['identityFile']).is_absolute()):
@@ -571,7 +577,7 @@ def require_fresh_installation(cluster):
         supplied = onboarding.provisioner.validate_local_artifacts(
             onboarding.config(), NAMESPACE, output,
             cfn_name=ENV.get('CFN_NAME') or 'noa-minikube', adapter=ADAPTER,
-            ce_template_path=DEMO_ROOT / 'helm/files' / ('provision-policy-' + ADAPTER + '.json'),
+            ce_template_path=DEMO_ROOT / 'helm/files' / ('provision-policy.json'),
             management_origin='kubernetes:' + cluster.context + '/namespace:' + NAMESPACE + '/service:ioc-scale-cf-mgmt-svc:9000')
         owner = {'ADAPTER_IDENTITY_CONFIG': str((output / 'identities.json').resolve()),
                  'DEMO_ADAPTER': ADAPTER}
@@ -602,11 +608,25 @@ def remember_identity(cluster):
     import identity
     identity.config(env=ENV)
     import onboarding
-    value = {'version': 1, 'context': cluster.context, 'namespace': NAMESPACE,
-             'adapter': ADAPTER, 'identityFile': str(Path(ENV['ADAPTER_IDENTITY_CONFIG']).resolve())}
+    value = {'version': 2, 'context': cluster.context, 'namespace': NAMESPACE,
+             'identityFile': str(Path(ENV['ADAPTER_IDENTITY_CONFIG']).resolve())}
     target = selection_file(cluster)
     target.parent.mkdir(parents=True, exist_ok=True)
     onboarding.provisioner._atomic_write(target, (json.dumps(value, sort_keys=True) + '\n').encode())
+
+
+def transition_file(cluster):
+    return DEMO_ROOT / '.local' / 'transitions' / (cluster.context + '.json')
+
+
+def prepare_adapter_transition(cluster, supplied):
+    from adapter_transition import prepare
+    return prepare(cluster, supplied, ADAPTER, transition_file(cluster))
+
+
+def complete_adapter_transition(cluster, supplied):
+    from adapter_transition import complete
+    complete(cluster, supplied, ADAPTER, transition_file(cluster))
 
 
 def adopt(cluster, images=None):
@@ -622,6 +642,7 @@ def adopt(cluster, images=None):
         onboarding.prepare(cluster, NAMESPACE, output, ADAPTER, ENV)
         select_artifacts(output)
     supplied = identity.demo_config(env=ENV)
+    prepare_adapter_transition(cluster, supplied)
     # Register the real CE with the exact canonical policy before association.
     helm_deploy.install(cluster, command, images, supplied["mas_id"], activate=False, ce_active=True)
     # OXP initializes its PostgreSQL connector lazily. Its real owner-scoped
@@ -641,6 +662,10 @@ def activate(cluster, images, mas_id):
         if not re.fullmatch(r"[^\s]+@sha256:[a-f0-9]{64}", images.get(name, "")):
             raise ValueError("native adapter activation requires an immutable qualified image: " + name)
     require_network_policy(cluster)
+    if prepare_adapter_transition(cluster, supplied):
+        # A direct refresh also needs new stopped native templates before the
+        # operator can stage its target integration. Old Pods are already gone.
+        helm_deploy.install(cluster, command, images, mas_id, activate=False, ce_active=True)
     if not ENV.get("AI_GATEWAY_BASE_URL"):
         import base64
         secret = json.loads(cluster.kubectl("-n", NAMESPACE, "get", "secret", "demo-credentials", "-o", "json"))
@@ -694,9 +719,10 @@ def activate(cluster, images, mas_id):
     if ADAPTER == "envoy":
         wait_proxies(cluster)
     wait_runtime_grants(cluster, supplied)
+    complete_adapter_transition(cluster, supplied)
     remember_identity(cluster)
     print("Canonical MAS bindings prepared:", mas_id,
-          "(inspect coverage; opaque HTTPS remains unsupported)", flush=True)
+          "(inspect coverage; HTTP ingress and opaque HTTPS remain unmediated)", flush=True)
 
 
 def wait_runtime_grants(cluster, supplied):
@@ -841,7 +867,7 @@ def lifecycle(cluster, action):
         cluster.kubectl("-n", NAMESPACE, "exec", "deployment/postgres", "--", "sh", "-ec", 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "TRUNCATE TABLE audit_records"')
     elif action == "execution-containers":
         pods = json.loads(cluster.kubectl("-n", NAMESPACE, "get", "pods", "-l", "ioc.cisco.com/demo=noa-minikube", "-o", "json"))["items"]
-        names = {"noa", "noa-mcp", *WORKLOADS, *(("noa-moderator",) if ADAPTER == "shadi" else ())}
+        names = {"noa", "noa-moderator", "noa-mcp", *WORKLOADS}
         print("\n".join("pod/" + pod["metadata"]["name"] for pod in pods if pod["metadata"].get("labels", {}).get("app") in names))
     elif action == "images":
         for key, image in sorted(IMAGE_SOURCES.items()):
@@ -850,8 +876,7 @@ def lifecycle(cluster, action):
         if ADAPTER == 'envoy':
             qualify_release(cluster)
         demo = DEMO_ROOT
-        if ADAPTER == "shadi":
-            print(command("docker", "build", "--pull", "--platform", "linux/amd64", "--target", "test-shadi", "--build-arg", "MAS_IMAGE=" + IMAGE_SOURCES["noa"], "-f", demo / "application/Dockerfile", demo / "application"))
+        print(command("docker", "build", "--pull", "--platform", "linux/amd64", "--target", "test-" + ADAPTER, "--build-arg", "MAS_IMAGE=" + IMAGE_SOURCES["noa"], "-f", demo / "application/Dockerfile", demo / "application"))
         print(command("docker", "build", "--target", "test", "-t", "ioc-noa-demo-ui:test", demo / "ui"))
 
 

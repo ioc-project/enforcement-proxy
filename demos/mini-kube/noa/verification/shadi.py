@@ -6,6 +6,7 @@ import json
 import re
 import time
 import uuid
+from urllib.parse import urlencode
 
 _identity_spec = importlib.util.spec_from_file_location('noa_minikube_identities', Path(__file__).with_name('identities.py'))
 _identity = importlib.util.module_from_spec(_identity_spec)
@@ -48,6 +49,27 @@ def assert_outage(status, records, traceparent, before, after, identities=None):
     return matching
 
 
+def trace_records(request, audit, trace_id):
+    """Read this request's complete journal without waiting for span export."""
+    assert re.fullmatch(r"[a-f0-9]{32}", trace_id), "Invalid request trace"
+    records, seen, token = {}, set(), ""
+    for _ in range(100):
+        query = {"traceId": trace_id, "pageSize": 100}
+        if token:
+            query["pageToken"] = token
+        status, page = request(audit + "/v1/audit-records?" + urlencode(query))
+        assert status == 200, "Audit evidence unavailable"
+        for record in page.get("records", []):
+            assert record.get("traceId") == trace_id, "Unrelated audit evidence"
+            records[record["auditRecordId"]] = record
+        token = page.get("nextPageToken", "")
+        if not token:
+            return list(records.values())
+        assert token not in seen, "Audit pagination repeated"
+        seen.add(token)
+    raise AssertionError("Audit evidence incomplete")
+
+
 def verify(cluster, root, namespace, request):
     """Exercise all four authorized edges, content block, and fail-closed CF outage."""
     identities = _identity.load("shadi", namespace)
@@ -71,39 +93,27 @@ def verify(cluster, root, namespace, request):
                                               "-c", "app", "--", "/app/bin/python", "-c", code).strip())
         return result
 
-    def traces(session):
-        assert re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", session), "Invalid native Observe session"
-        sql = ("SELECT DISTINCT TraceId FROM default.otel_traces WHERE SpanAttributes['session.id']='" + session + "' OR TraceId='" + session + "' FORMAT JSONEachRow")
-        raw = cluster.kubectl("-n", namespace, "exec", "deployment/clickhouse-server", "--", "sh", "-c",
-                              'clickhouse-client --user "$CLICKHOUSE_USER" --password "$CLICKHOUSE_PASSWORD" --query "$1"', "evidence", sql)
-        return [json.loads(line)["TraceId"] for line in raw.splitlines() if line.strip()]
-
     try:
         with contextlib.ExitStack() as stack:
             ui = stack.enter_context(cluster.forward("noa-ui", 80))
             audit = stack.enter_context(cluster.forward("enforcement-mediation-core", 8082))
 
             def ask(question, traceparent=None):
-                return request(ui + "/api/ask", json.dumps({"question": question, "thread_id": "noa-mini-kube-" + uuid.uuid4().hex,
-                                                          "debugging": False}).encode(), {"Content-Type": "application/json", **({"traceparent": traceparent} if traceparent else {})})
-
-            def records_for(session):
-                records = []
-                for trace in traces(session):
-                    assert re.fullmatch(r"[a-f0-9]{32}", trace)
-                    status, page = request(audit + "/v1/audit-records?trace_id=" + trace + "&page_size=100")
-                    assert status == 200 and not page.get("nextPageToken"), "Audit evidence unavailable or incomplete"
-                    records += page.get("records", [])
-                return records
+                traceparent = traceparent or "00-" + uuid.uuid4().hex + "-" + uuid.uuid4().hex[:16] + "-01"
+                status, result = request(ui + "/api/ask", json.dumps({"question": question, "thread_id": "noa-mini-kube-" + uuid.uuid4().hex,
+                                                          "debugging": False}).encode(), {"Content-Type": "application/json", "traceparent": traceparent})
+                return status, result, traceparent
 
             before = counters()
-            status, result = ask("Plan a day trip from Celestia to Luminos. Delegate to all three: schedule_agent for departures, itinerary_agent for routes and concierge_agent for fares. Use MCP tools and answer briefly.")
-            assert status == 200 and result.get("final_answer") and result.get("session_id"), "Allowed real MAS flow failed"
-            positive = {"case": "allow", "session_id": result["session_id"], "before": before, "after": counters()}
+            status, result, traceparent = ask("Plan a day trip from Celestia to Luminos. Delegate to all three: schedule_agent for departures, itinerary_agent for routes and concierge_agent for fares. Use MCP tools and answer briefly.")
+            positive = {"case": "allow", "http_status": status, "result": result, "traceparent": traceparent,
+                        "before": before, "after": counters()}
             evidence["cases"].append(positive)
+            assert status == 200 and result.get("final_answer") and result.get("session_id"), "Allowed real MAS flow failed"
+            positive["session_id"] = result["session_id"]
             deadline = time.monotonic() + 45
             while True:
-                records = records_for(result["session_id"])
+                records = trace_records(request, audit, traceparent.split("-")[1])
                 try:
                     assert_allowed(records, before, positive["after"], identities)
                     break
@@ -114,12 +124,12 @@ def verify(cluster, root, namespace, request):
             positive.update(records=records, passed=True)
             save()
             before = counters()
-            status, result = ask(blocked)
+            status, result, traceparent = ask(blocked)
             assert result.get("session_id"), "Blocked flow returned no session; policy was not exercised"
             deadline = time.monotonic() + 45
             denied = []
             while time.monotonic() < deadline:
-                denied = [r for r in records_for(result["session_id"]) if r.get("authorization") and
+                denied = [r for r in trace_records(request, audit, traceparent.split("-")[1]) if r.get("authorization") and
                           identities.matches(r, "noa-moderator", "noa-schedule-agent")]
                 if denied:
                     break
@@ -128,7 +138,8 @@ def verify(cluster, root, namespace, request):
             assert all(r.get("returnedDisposition") == "DISPOSITION_ACTION_BLOCK" for r in denied), "Sensitive call was not blocked"
             after = counters()
             assert_delta(before, after, ("schedule-agent",), executed=False)
-            evidence["cases"].append({"case": "block", "records": denied, "before": before, "after": after, "passed": True})
+            evidence["cases"].append({"case": "block", "traceparent": traceparent, "session_id": result["session_id"],
+                                      "records": denied, "before": before, "after": after, "passed": True})
             save()
             live = json.loads(cluster.kubectl("-n", namespace, "get", "deployment", "ioc-scale-cfn-svc", "-o", "json"))
             replicas = live["spec"]["replicas"]
@@ -143,14 +154,13 @@ def verify(cluster, root, namespace, request):
                     assert time.monotonic() < deadline, "CFN did not stop"
                     time.sleep(1)
                 traceparent = "00-" + uuid.uuid4().hex + "-" + uuid.uuid4().hex[:16] + "-01"
-                status, result = ask(prompts.ALLOWED_QUESTION, traceparent)
+                status, result, _ = ask(prompts.ALLOWED_QUESTION, traceparent)
                 after = counters()
                 deadline = time.monotonic() + 45
                 while True:
-                    code, page = request(audit + "/v1/audit-records?trace_id=" + traceparent.split("-")[1] + "&page_size=100")
-                    assert code == 200 and not page.get("nextPageToken"), "CF outage audit evidence unavailable or incomplete"
+                    records = trace_records(request, audit, traceparent.split("-")[1])
                     try:
-                        outage = assert_outage(status, page.get("records", []), traceparent, before, after, identities)
+                        outage = assert_outage(status, records, traceparent, before, after, identities)
                         break
                     except AssertionError:
                         if time.monotonic() >= deadline:

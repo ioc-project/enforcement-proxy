@@ -31,7 +31,6 @@ def values_overlay(base_values, images=None, namespace=NAMESPACE):
     resolved = {**IMAGES, **(images or {})}
     result.setdefault('images', {}).update({key: resolved[key] for key in IMAGES})
     workloads = result['workloads']
-    workloads['noa-moderator'] = deepcopy(workloads['noa'])
     roles = [('noa', 'ingress'), ('noa-moderator', 'moderator'),
              *((name, name.removeprefix('noa-').replace('-', '_')) for name in MCP_TOOLS)]
     for name, role in roles:
@@ -39,12 +38,13 @@ def values_overlay(base_values, images=None, namespace=NAMESPACE):
         workload.update(imageKey='shadi-mas', adoptable=False)
         pod = workload['podSpec']
         pod.update(serviceAccountName=name, automountServiceAccountToken=False,
-                   securityContext={'fsGroup': 65532})
+                   securityContext={'fsGroup': 65532, 'runAsUser': 65532,
+                                    'runAsGroup': 65532, 'runAsNonRoot': True})
         app = pod['containers'][0]
         app['command'] = ['/app/bin/python', '-m', 'noa_demo.shadi']
         app.pop('args', None)
         obsolete = {'AGENT_ROLE', 'A2A_TRANSPORT', 'A2A_HTTP_URLS', 'NOA_ROLE', 'OXP_API_URL',
-                    'NOA_DECISION_TIMEOUT', 'MCP_SERVER_URL', 'MCP_CONTROL_URL'}
+                    'NOA_DECISION_TIMEOUT', 'MCP_SERVER_URL', 'MCP_CONTROL_URL', 'NOA_MODERATOR_URL'}
         app['env'] = [entry for entry in app.get('env', []) if entry['name'] not in obsolete]
         facts = {'NOA_ROLE': role, 'OXP_API_URL': 'http://oxp-api:8000', 'NOA_DECISION_TIMEOUT': '2s'}
         if role == 'ingress':

@@ -9,6 +9,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 import yaml
+from datetime import datetime, timedelta, timezone
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -101,7 +102,49 @@ class EnvoyParityTest(unittest.TestCase):
             module.assert_case('block', [llm, blocked], [], roles, require_gateway=True)
         with self.assertRaises(AssertionError):
             module.assert_case('block', [llm, blocked], [{'SpanName': 'concierge_agent.agent'}], roles, require_gateway=True, before=snapshot, after=snapshot)
-        module.assert_case('outage', [{**llm, 'appliedOutcome': 'APPLIED_OUTCOME_DEGRADED', 'upstreamInvocation': 'UPSTREAM_INVOCATION_STATE_NOT_CALLED'}], [], roles, require_gateway=True, before=snapshot, after=snapshot)
+        module.assert_case('outage', [{**llm, 'returnedDisposition': 'DISPOSITION_ACTION_UNSPECIFIED', 'appliedOutcome': 'APPLIED_OUTCOME_DEGRADED', 'upstreamInvocation': 'UPSTREAM_INVOCATION_STATE_NOT_CALLED', 'degradationReason': 'posture=fail_closed trigger=cf_unreachable'}], [], roles, require_gateway=True, before=snapshot, after=snapshot, http_status=503)
+
+    def test_cf_outage_can_return_http_200_only_with_real_failure_and_no_execution(self):
+        roles, records, _ = self.case_data()
+        snapshot = {role.removeprefix('noa-'): {'instance_id': 'fixture', 'count': 1} for role in roles}
+        failed = {**records[0], 'appliedOutcome': 'APPLIED_OUTCOME_DEGRADED',
+                  'returnedDisposition': 'DISPOSITION_ACTION_UNSPECIFIED',
+                  'upstreamInvocation': 'UPSTREAM_INVOCATION_STATE_NOT_CALLED',
+                  'degradationReason': 'posture=fail_closed trigger=cf_unreachable'}
+        module = verification()
+        module.assert_case('outage', [failed], [], roles, before=snapshot, after=snapshot, http_status=200)
+        for bad in (dict(failed, degradationReason='local_validation'),
+                    dict(failed, upstreamInvocation='UPSTREAM_INVOCATION_STATE_COMPLETED'),
+                    records[0]):
+            with self.subTest(record=bad), self.assertRaises(AssertionError):
+                module.assert_case('outage', [bad], [], roles, before=snapshot, after=snapshot, http_status=200)
+        changed = {role: dict(receipt, count=receipt['count'] + 1) for role, receipt in snapshot.items()}
+        with self.assertRaises(AssertionError):
+            module.assert_case('outage', [failed], [], roles, before=snapshot, after=changed, http_status=200)
+        with self.assertRaises(AssertionError):
+            module.assert_case('outage', [], [], roles, before=snapshot, after=snapshot, http_status=200)
+
+    def test_identity_only_caller_keeps_zero_coverage_and_fresh_physical_grant(self):
+        module = verification()
+        now = datetime.now(timezone.utc)
+        binding = {'metadata': {'uid': 'caller-binding', 'generation': 2},
+            'spec': {'workloadName': 'noa', 'masID': 'fixture-mas', 'configurationHash': 'current'},
+            'status': {'observedGeneration': 2, 'desiredGeneration': 'current', 'phase': 'Prepared',
+                'coverage': {'mediated': 0, 'unsupported': ['NoSupportedMediatedConnection']},
+                'conditions': [{'type': kind, 'status': status, 'reason': 'PartialUnsupportedCoverage', 'observedGeneration': 2}
+                    for kind, status in [('ProxyReady', 'True'), ('DeploymentPatched', 'True'), ('Qualified', 'False')]],
+                'runtimeGate': {'generation': 'current', 'epoch': 'noa-minikube:caller-binding', 'revision': 1,
+                    'revoked': False, 'expires_at': (now + timedelta(seconds=30)).isoformat(),
+                    'pods': {'actual-pod-uid': ['10.0.0.2']}}}}
+        identities = fixture_identities(module)
+        result = module.assert_binding_coverage([binding], ['noa'], identities, now=now)
+        self.assertEqual(result[0]['mediated'], 0)
+        self.assertFalse(result[0]['fully_qualified'])
+        for field, value in [('phase', 'Active'), ('runtimeGate', {**binding['status']['runtimeGate'], 'revoked': True}),
+                             ('coverage', {'mediated': 0, 'unsupported': []})]:
+            bad = json.loads(json.dumps(binding)); bad['status'][field] = value
+            with self.subTest(field=field), self.assertRaises(AssertionError):
+                module.assert_binding_coverage([bad], ['noa'], identities, now=now)
 
     def test_native_pre_call_events_must_match_exact_audit_references(self):
         _, records, _ = self.case_data()
@@ -173,6 +216,39 @@ class EnvoyParityTest(unittest.TestCase):
 
 
 class ShadiEvidenceTests(unittest.TestCase):
+    def verifier(self):
+        spec = importlib.util.spec_from_file_location("shadi_trace_verification", ROOT / "demos/mini-kube/noa/verification/shadi.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    def test_request_trace_reads_complete_journal_before_span_export(self):
+        from urllib.parse import parse_qs, urlsplit
+        trace = 'a' * 32
+        urls = []
+        def request(url):
+            urls.append(url)
+            query = parse_qs(urlsplit(url).query)
+            self.assertEqual(query['traceId'], [trace])
+            self.assertEqual(query['pageSize'], ['100'])
+            if 'pageToken' not in query:
+                return 200, {'records': [{'auditRecordId': 'first', 'traceId': trace}], 'nextPageToken': 'next'}
+            self.assertEqual(query['pageToken'], ['next'])
+            return 200, {'records': [{'auditRecordId': 'second', 'traceId': trace}]}
+        records = self.verifier().trace_records(request, 'http://journal', trace)
+        self.assertEqual([r['auditRecordId'] for r in records], ['first', 'second'])
+        self.assertEqual(len(urls), 2)
+
+    def test_trace_reader_rejects_unrelated_records_and_incomplete_pagination(self):
+        trace = 'a' * 32
+        module = self.verifier()
+        with self.assertRaises(AssertionError):
+            module.trace_records(lambda url: (200, {'records': [{'auditRecordId': 'other', 'traceId': 'b' * 32}]}), 'http://journal', trace)
+        with self.assertRaises(AssertionError):
+            module.trace_records(lambda url: (200, {'records': [], 'nextPageToken': 'repeated'}), 'http://journal', trace)
+        with self.assertRaises(AssertionError):
+            module.trace_records(lambda url: (503, {}), 'http://journal', trace)
+
     def test_all_routes_require_linked_authorization_and_real_execution(self):
         spec = importlib.util.spec_from_file_location("noa_minikube_shadi_verification", ROOT / "demos/mini-kube/noa/verification/shadi.py")
         verify = importlib.util.module_from_spec(spec)

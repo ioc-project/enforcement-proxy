@@ -36,16 +36,23 @@ amd64 application/worker images need emulation on ARM.
 Default `bootstrap=yes` explicitly provisions canonical agent records, a separate
 MCP server and provider record, and binds the real CE policy to the returned IDs.
 It writes `identities.json`, `ce-config.json`, `mas-id` and a durable provisioning
-receipt under `.local/provisioning/<profile>/<adapter>`. These are generated
+receipt under `.local/provisioning/<profile>`. These are generated
 public deployment inputs. The receipt enables exact creation recovery; setup
 never selects an existing MAS by name or URL. `DEMO_IDENTITY_DIRECTORY` selects
 an absolute artifact directory. An ambiguous creation requires
 `recover_mas_id=<exact-id>` against that directory's pending owned receipt.
 The controller itself never reads CFN registrations.
 
-For an already onboarded MAS, supply every intended existing canonical ID in one
-artifact, following [Envoy](config/identities.yaml) or
-[SHADi](config/shadi-identities.yaml). Empty placeholder IDs are rejected.
+The profile owns one v2 provisioning receipt and one saved identity selection.
+Switching adapters preserves the MAS, all six workload IDs and the logical CE
+policy. Completed bootstrap artifacts remain byte-identical. Envoy keeps the
+caller’s HTTP `/ask` forwarding unmediated while retaining its native proxy and
+physical admission; a policy rule alone does not add ingress coverage.
+
+For an already onboarded MAS, supply every intended existing canonical ID in the
+shared [identity artifact](config/identities.yaml). Both adapters use `noa` as
+caller, `noa-moderator` as moderator, the same three specialists and the same MCP
+server. Empty placeholder IDs are rejected.
 
 ```sh
 make demo name=noa adapter=envoy infra=mini-kube bootstrap=no action=up

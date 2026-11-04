@@ -216,9 +216,8 @@ def ingress_app():
             raise HTTPException(503, "SHADi authorization or execution unavailable")
     @app.get("/ready")
     async def ready():
-        async with httpx.AsyncClient(timeout=3, trust_env=False) as client:
-            response = await client.get("http://noa-moderator:8000/ready")
-        response.raise_for_status()
+        # The colocated trusted host has its own transport readiness probe.
+        # Direct peer HTTP is outside this application's SHADi boundary.
         return {"status": "ready"}
     return app
 

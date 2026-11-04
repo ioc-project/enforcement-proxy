@@ -1,6 +1,6 @@
 """Dedicated, isolated application Pods for controller-owned per-Pod admission."""
-CALLERS = ('noa', 'noa-schedule-agent', 'noa-itinerary-agent', 'noa-concierge-agent')
-WORKLOADS = ('noa', 'noa-schedule-agent', 'noa-itinerary-agent', 'noa-concierge-agent', 'noa-mcp')
+CALLERS = ('noa', 'noa-moderator', 'noa-schedule-agent', 'noa-itinerary-agent', 'noa-concierge-agent')
+WORKLOADS = ('noa', 'noa-moderator', 'noa-schedule-agent', 'noa-itinerary-agent', 'noa-concierge-agent', 'noa-mcp')
 NAMESPACE = 'ioc-noa-demo'
 
 

@@ -21,7 +21,7 @@ class CanonicalSetupTest(unittest.TestCase):
         temporary=tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.owner_files={}
-        for adapter,filename in [('envoy','identities.yaml'),('shadi','shadi-identities.yaml')]:
+        for adapter,filename in [('envoy','identities.yaml'),('shadi','identities.yaml')]:
             supplied=yaml.safe_load((RUNTIME.parent/'config'/filename).read_text())
             supplied['mas_id']='canonical-mas'
             for i,item in enumerate(supplied['workloads']):
@@ -50,7 +50,7 @@ class CanonicalSetupTest(unittest.TestCase):
             pod = values['workloads'][name]['podSpec']
             self.assertEqual(pod['serviceAccountName'], name)
             self.assertFalse(pod['automountServiceAccountToken'])
-        for name in ('noa', 'noa-schedule-agent'):
+        for name in ('noa-moderator', 'noa-schedule-agent'):
             app = values['workloads'][name]['podSpec']['containers'][0]
             env = {e['name']: e.get('value') for e in app['env']}
             self.assertEqual(env['MCP_SERVER_URL'], 'http://noa-mcp:8001/mcp')
@@ -74,7 +74,7 @@ class CanonicalSetupTest(unittest.TestCase):
     def test_rendered_envoy_owners_keep_uid_gid_and_exact_one_shot_guard(self):
         _, objects = self.render('envoy')
         deployments={item['metadata']['name']: item for item in objects if item['kind']=='Deployment'}
-        for name in ('noa','noa-schedule-agent','noa-itinerary-agent','noa-concierge-agent','noa-mcp'):
+        for name in ('noa','noa-moderator','noa-schedule-agent','noa-itinerary-agent','noa-concierge-agent','noa-mcp'):
             template=deployments[name]['spec']['template']
             app=template['spec']['containers'][0]
             self.assertEqual(app['securityContext']['runAsUser'],10001)
@@ -107,11 +107,11 @@ class CanonicalSetupTest(unittest.TestCase):
     def test_owner_declares_all_canonical_ids_in_exact_platform_references(self):
         envoy = identity.config('canonical-mas', self.owner_env('envoy'))
         shadi = identity.config('canonical-mas', self.owner_env('shadi'))
-        self.assertEqual(len(envoy['workloads']), 5)
+        self.assertEqual(len(envoy['workloads']), 6)
         self.assertEqual(len(shadi['workloads']), 6)
         self.assertEqual(envoy['workloads'][0]['agent_id'], 'owner-member-0')
         self.assertEqual(shadi['workloads'][0]['agent_id'], 'owner-member-0')
-        self.assertEqual(envoy['workloads'][-1]['mcp_server_id'], 'owner-member-4')
+        self.assertEqual(envoy['workloads'][-1]['mcp_server_id'], 'owner-member-5')
         self.assertTrue(all(i['workload_ref'].startswith('kubernetes:ioc-noa-demo/Deployment:') for i in shadi['workloads']))
 
     def test_invalid_owner_input_is_not_replaced_with_inferred_names(self):
@@ -139,14 +139,14 @@ class CanonicalSetupTest(unittest.TestCase):
                                    'AI_GATEWAY_BASE_URL': 'https://provider.example/v1', 'ADAPTER_IDENTITY_CONFIG':self.owner_files['envoy']}, clear=True), \
              patch.object(driver, 'ADAPTER', 'envoy'), patch.object(driver, 'command', side_effect=command), \
              patch.object(driver.helm_deploy, 'operator_crd_create', return_value=True), \
-             patch.object(driver.helm_deploy, 'install'), patch.object(driver, 'wait_proxies'), patch.object(driver, 'wait_runtime_grants'), patch.object(driver,'wait_prepared_config'), patch.object(driver,'require_network_policy'), patch.object(driver,'remember_identity'):
+             patch.object(driver.helm_deploy, 'install'), patch.object(driver, 'wait_proxies'), patch.object(driver, 'wait_runtime_grants'), patch.object(driver,'wait_prepared_config'), patch.object(driver,'require_network_policy'), patch.object(driver,'remember_identity'), patch.object(driver,'prepare_adapter_transition',return_value=False), patch.object(driver,'complete_adapter_transition'):
             driver.activate(cluster, images, 'canonical-mas')
         operator = captured['operator']
         self.assertEqual(operator['installationID'], 'noa-minikube')
         self.assertNotIn('profiles', operator)
         entry = operator['identities']['noa-identities']
         self.assertEqual(json.loads(entry['identity'])['mas_id'], 'canonical-mas')
-        self.assertEqual(len(entry['journalSecrets']), 5)
+        self.assertEqual(len(entry['journalSecrets']), 6)
         self.assertEqual(entry['journalSecrets']['noa-mcp']['name'], 'noa-journal-noa-mcp')
         self.assertNotIn('PRIVATE KEY', json.dumps(captured))
         self.assertFalse(any('multiagentsystem' in str(call) for call in cluster.kubectl.call_args_list))
@@ -165,13 +165,15 @@ class CanonicalSetupTest(unittest.TestCase):
              patch.object(driver.helm_deploy, 'install'), patch.object(driver, 'wait_proxies'), \
              patch.object(driver, 'wait_prepared_config'), patch.object(driver, 'require_network_policy'), \
              patch.object(driver, 'remember_identity') as remember, \
+             patch.object(driver, 'prepare_adapter_transition', return_value=False), \
+             patch.object(driver, 'complete_adapter_transition'), \
              patch.object(driver.time, 'monotonic', side_effect=[0, 241]):
             with self.assertRaisesRegex(RuntimeError, 'runtime grants'):
                 driver.activate(cluster, images, 'canonical-mas')
         remember.assert_not_called()
 
     def test_unmodified_samples_cannot_start_with_placeholder_ids(self):
-        for adapter,filename in [('envoy','identities.yaml'),('shadi','shadi-identities.yaml')]:
+        for adapter,filename in [('envoy','identities.yaml'),('shadi','identities.yaml')]:
             with self.assertRaisesRegex(ValueError,'owner identity'):
                 identity.config(env={'ADAPTER_IDENTITY_CONFIG':str(RUNTIME.parent/'config'/filename)})
         with self.assertRaisesRegex(ValueError,'ADAPTER_IDENTITY_CONFIG'):

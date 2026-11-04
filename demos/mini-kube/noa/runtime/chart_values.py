@@ -63,6 +63,7 @@ def values(images=None, mas_id='', registry=True, stack=True, env=None, activate
     result['ceEnvironment'] = {key: str(env[key]) for key in ce_keys if env.get(key)}
     # Package this native demo's application execution instrumentation.
     result['configs']['execution.py'] = (DEMO / 'helm/files/execution.py').read_text()
+    result['configs']['ingress.py'] = (DEMO / 'application/noa_demo/ingress.py').read_text()
     runtime = settings.runtime(env, adapter)
     for name, workload in result['workloads'].items():
         for container in workload.get('podSpec', {}).get('containers', []):
@@ -76,7 +77,7 @@ def values(images=None, mas_id='', registry=True, stack=True, env=None, activate
         result['workloads']['ioc-scale-cf-demo-ce']['replicas'] = 0
     for name in ('noa', 'noa-moderator', 'noa-mcp', 'noa-schedule-agent', 'noa-itinerary-agent', 'noa-concierge-agent'):
         if name in result['workloads']:
-            keys = ('execution.py',)
+            keys = ('ingress.py',) if name == 'noa' and adapter == 'envoy' else ('execution.py',)
             bound = {'mas_id': mas_id, 'configs': {key: result['configs'].get(key) for key in keys}}
             digest = hashlib.sha256(json.dumps(bound, sort_keys=True).encode()).hexdigest()
             result['workloads'][name]['podAnnotations'] = {'checksum/demo-config': digest}

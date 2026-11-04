@@ -6,7 +6,7 @@
 {{- range $name, $workload := .Values.workloads }}
 {{- if $workload.podSpec }}
 {{- $pod := deepCopy $workload.podSpec }}
-{{- $protected := and $.Values.protectedLocal (has $name (list "noa" "noa-schedule-agent" "noa-itinerary-agent" "noa-concierge-agent" "noa-mcp")) }}
+{{- $protected := and $.Values.protectedLocal (has $name (list "noa" "noa-moderator" "noa-schedule-agent" "noa-itinerary-agent" "noa-concierge-agent" "noa-mcp")) }}
 {{- if $protected }}
 {{- $_ := set $pod "serviceAccountName" $name }}
 {{- $_ := set $pod "automountServiceAccountToken" false }}

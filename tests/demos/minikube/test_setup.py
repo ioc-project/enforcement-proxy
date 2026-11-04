@@ -55,9 +55,9 @@ class SetupOwnershipTest(unittest.TestCase):
             self.assertEqual(args[3], '/fixture/artifacts')
             self.assertEqual(kwargs['management_origin'], 'kubernetes:ioc-noa-fixture/namespace:ioc-noa-demo/service:ioc-scale-cf-mgmt-svc:9000')
             self.assertTrue(kwargs['defer_ce_association'])
-            self.assertEqual(kwargs['ce_template_path'], DEMO/'helm/files'/('provision-policy-'+adapter+'.json'))
+            self.assertEqual(kwargs['ce_template_path'], DEMO/'helm/files/provision-policy.json')
             policy=json.loads(kwargs['ce_template_path'].read_text())
-            self.assertEqual(any(rule['id']=='NOA_INGRESS' for rule in policy['rules']),adapter=='shadi')
+            self.assertTrue(any(rule['id']=='NOA_INGRESS' for rule in policy['rules']))
 
 
     def test_blank_owner_recovery_setting_means_fresh_provisioning(self):

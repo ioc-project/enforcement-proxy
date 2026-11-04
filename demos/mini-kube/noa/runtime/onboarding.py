@@ -40,7 +40,7 @@ def prepare(cluster, namespace, output, adapter, env):
             adapter=adapter,
             recover_mas_id=env.get('DEMO_RECOVER_MAS_ID') or None,
             management_origin='kubernetes:' + cluster.context + '/namespace:' + namespace + '/service:ioc-scale-cf-mgmt-svc:9000',
-            ce_template_path=DEMO / 'helm/files' / ('provision-policy-' + adapter + '.json'))
+            ce_template_path=DEMO / 'helm/files' / 'provision-policy.json')
 
 
 def associate(cluster, namespace, mas_id, env):

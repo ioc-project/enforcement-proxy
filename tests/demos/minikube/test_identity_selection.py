@@ -21,6 +21,9 @@ import chart_values
 def driver():
     spec=importlib.util.spec_from_file_location('noa_selection_driver',DEMO/'runtime/run.py')
     result=importlib.util.module_from_spec(spec);spec.loader.exec_module(result)
+    # These tests isolate owner selection; transition teardown has its own suite.
+    result.prepare_adapter_transition=Mock(return_value=False)
+    result.complete_adapter_transition=Mock()
     return result
 
 
@@ -43,12 +46,12 @@ class IdentitySelectionTest(unittest.TestCase):
         output = self.directory / 'pending'
         output.mkdir()
         config = onboarding.config()
-        template = json.loads((DEMO / 'helm/files/provision-policy-envoy.json').read_text())
+        template = json.loads((DEMO / 'helm/files/provision-policy.json').read_text())
         operation = str(uuid.uuid4())
         mapping = {alias: str(uuid.uuid4()) for alias, _, _ in provisioner._agents('envoy')}
         mapping['noa-mcp'] = str(uuid.uuid4())
-        receipt = {'version': 1, 'state': 'created', 'operation_id': operation,
-                   'platform': 'kubernetes', 'scope': current.NAMESPACE, 'adapter': 'envoy',
+        receipt = {'version': 2, 'state': 'created', 'operation_id': operation,
+                   'platform': 'kubernetes', 'scope': current.NAMESPACE,
                    'management_origin': 'kubernetes:' + cluster.context + '/namespace:' + current.NAMESPACE + '/service:ioc-scale-cf-mgmt-svc:9000',
                    'input_hash': hashlib.sha256(provisioner._json_bytes(
                        {'config': config, 'ce_template': template, 'cfn_name': 'noa-minikube'})).hexdigest(),

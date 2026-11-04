@@ -17,7 +17,8 @@ CMD ["/app/bin/python", "-m", "noa_demo.shadi"]
 
 FROM envoy AS test-envoy
 COPY --chown=user:user tests /demo-runtime/tests
-RUN /app/bin/python -m unittest discover -s /demo-runtime/tests -p test_execution.py -v
+RUN /app/bin/python -m unittest discover -s /demo-runtime/tests -p test_execution.py -v \
+    && /app/bin/python -m unittest discover -s /demo-runtime/tests -p test_ingress.py -v
 
 FROM shadi AS test-shadi
 COPY --chown=user:user tests /demo-runtime/tests

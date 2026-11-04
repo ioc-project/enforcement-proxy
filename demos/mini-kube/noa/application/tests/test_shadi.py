@@ -21,6 +21,16 @@ class ShadiTest(unittest.IsolatedAsyncioTestCase):
         binding.start()
         self.addCleanup(binding.stop)
 
+    async def test_ingress_readiness_does_not_call_unmediated_moderator_http(self):
+        from noa_demo.shadi import ingress_app
+        client = httpx.AsyncClient(transport=httpx.ASGITransport(app=ingress_app()),
+                                   base_url="http://test")
+        async with client:
+            with patch("noa_demo.shadi.httpx.AsyncClient", side_effect=AssertionError("direct peer HTTP")):
+                response = await client.get("/ready")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"status": "ready"})
+
     async def test_moderator_runtime_supports_upstream_api_lifecycle(self):
         from noa_demo.shadi import moderator_app
         with patch("noa_demo.shadi.initialize_observe"):

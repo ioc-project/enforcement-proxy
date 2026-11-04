@@ -15,7 +15,7 @@ class NativeBoundaryTest(unittest.TestCase):
     def test_envoy_owner_templates_have_explicit_nonproxy_uid_and_primary_gid(self):
         values = chart_values.values(env={'DEMO_ADAPTER': 'envoy'})
         self.assertNotIn('envoy', values['workloads'])
-        for name in ('noa','noa-schedule-agent','noa-itinerary-agent','noa-concierge-agent','noa-mcp'):
+        for name in ('noa','noa-moderator','noa-schedule-agent','noa-itinerary-agent','noa-concierge-agent','noa-mcp'):
             pod = values['workloads'][name]['podSpec']
             self.assertFalse(any(c['name']=='istio-proxy' for c in pod['containers']))
             app = pod['containers'][0]

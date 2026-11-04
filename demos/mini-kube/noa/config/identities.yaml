@@ -5,6 +5,9 @@ workloads:
 - workload_ref: kubernetes:ioc-noa-demo/Deployment:noa
   kind: agent
   agent_id: ""
+- workload_ref: kubernetes:ioc-noa-demo/Deployment:noa-moderator
+  kind: agent
+  agent_id: ""
 - workload_ref: kubernetes:ioc-noa-demo/Deployment:noa-schedule-agent
   kind: agent
   agent_id: ""

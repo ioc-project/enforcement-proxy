@@ -7,6 +7,15 @@ Minikube owns its application, UI, provisioning, verification and Helm assets.
 Native defaults live in
 `config/defaults.json` and `helm/values.yaml`.
 
+The full native stack reserves 8 CPUs and 10 GiB for its Docker-backed Minikube
+node. Docker Desktop needs additional memory outside that node. The launcher
+raises smaller existing profile limits without recreating the node or its data;
+the former 6 CPU/8 GiB limits caused API timeouts under the Envoy workload.
+ClickHouse has a 2 GiB memory limit for trace ingestion and evidence queries.
+The collector buffers at most 64 ClickHouse export requests with one consumer
+and retries transient failures for up to 60 seconds. This queue is in memory;
+it does not provide durable trace storage across collector restarts.
+
 `DEMO_ADAPTER=envoy|shadi`, `DEMO_IMAGES=local|pull` and `DEMO_BUILD=true|false`
 select the adapter and image lifecycle. `NOA_K8S_IMAGE_<COMPONENT>` overrides a
 component's full image reference, including `SHADI_HOST`, `SLIM_MCP_HOST`,
@@ -63,22 +72,25 @@ CFN setup/read access and no CASA CRD dependency.
 
 `DEMO_IDENTITY_FILE` selects a complete canonical artifact for attach. It is
 internally exposed as `ADAPTER_IDENTITY_CONFIG`. Use exact
-`kubernetes:ioc-noa-demo/Deployment:<name>` references. Envoy adopts `noa`, the
-three specialist Deployments and `noa-mcp`. SHADi additionally adopts
-`noa-moderator`; its ingress caller is `noa`, and planner execution shares the
-moderator identity. `external_destinations` supplies the separate provider ID.
+`kubernetes:ioc-noa-demo/Deployment:<name>` references. Both adapters adopt all
+six workloads: `noa` is always the caller, `noa-moderator` is always the moderator,
+followed by the three specialists and `noa-mcp`. The same owner YAML remains valid
+through adapter switches; planner execution shares the moderator identity.
+`external_destinations` supplies the separate provider ID.
 `DEMO_IDENTITY_DIRECTORY` selects the absolute directory for explicitly provisioned
-artifacts. The default directory is scoped to profile and adapter. Receipt-backed
+artifacts. The default directory is scoped only to profile and uses receipt v2.
+The receipt binds canonical identity and the shared policy, independently of the
+adapter. Legacy per-adapter receipts are rejected without creating new records.
+Receipt-backed
 recovery uses the exact `DEMO_RECOVER_MAS_ID`; it never joins names or endpoints.
 
 The native CE source policy uses explicit local role tokens in
 `helm/files/config.json`; binding replaces only source/destination IDs. Canonical
 CFN provisioning consumes the independent native policy template
-`helm/files/provision-policy-<adapter>.json`. Policy text and regular expressions are not
+`helm/files/provision-policy.json`. Policy text and regular expressions are not
 rewritten. The CE policy is derived from these canonical IDs; inherited
 `DEMO_CONTENT_CONFIG` overrides are rejected before provisioning or deployment.
-Successful activation persists the exact owner artifact selection per profile and
-adapter. Later lifecycle actions reuse it before considering generated artifacts;
+Successful activation persists the exact owner artifact selection per profile. Later lifecycle actions reuse it before considering generated artifacts;
 inspection and build commands never publish a new selection.
 A failed initial activation can resume automatically only when its local scoped
 provisioning receipt, every artifact hash and the current protected identity
@@ -88,7 +100,24 @@ publishes no saved selection. The launcher commits that selection only after
 fresh nonrevoked grants cover the current physical participants, including the
 SHADi verifier. Supported Envoy routes can have valid grants while opaque HTTPS
 remains explicitly unsupported; this does not turn partial coverage into full
-qualification.
+qualification. The thin Envoy caller has no governed routes: it retains full
+proxy/Pod admission, with zero mediated routes and explicit
+`NoSupportedMediatedConnection` coverage. Its HTTP forwarding preserves request
+bytes, trace headers, downstream status and errors without business retries.
+
+SHADi applications run as UID/GID `65532`, matching their trusted hosts so
+they can use the private `0600` Unix sockets. A filesystem group alone does
+not grant access to these owner-only sockets.
+The caller application's readiness is local; the trusted host separately checks
+its transport. It does not probe the moderator over an unmediated HTTP route.
+The launcher allows up to ten minutes per SHADi workload rollout, including
+kubelet restart backoff while downstream receivers start; readiness and current
+physical grants must still pass before activation is reported as successful.
+
+The SHADi verifier propagates a unique trace for each test request and reads
+all matching journal pages. It checks linked authorization/reply records and
+independent application counters without waiting for later span export. The CE
+still requires its configured pre-call context before granting a call.
 
 LLM/database credentials live in Kubernetes Secrets outside Helm values and
 rendered public configuration. Application settings use references to

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Explicit fresh adapter demo provisioning, separate from the CFN-free runtime controller.
 
-Creates five agent records and one actual MCP server, then writes identities.json,
-ce-config.json, provisioning-receipt.json and mas-id. SHADi adds a canonical
-ingress caller; its planner receiver shares the moderator workload identity.
+Creates the canonical caller, moderator, specialist and provider records plus one
+actual MCP server. Both adapters share identities.json, ce-config.json,
+provisioning-receipt.json and mas-id; transport selection never changes identity.
 An ambiguous creation response requires exact-ID recovery from the saved receipt;
 the tool never retries creation or selects an existing MAS by name.
 """
@@ -29,7 +29,8 @@ bootstrap = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(bootstrap)
 
 LOCAL_AGENTS = (
-    ("noa-moderator", "noa", "NOA moderator"),
+    ("noa-caller", "noa", "NOA ingress caller"),
+    ("noa-moderator", "noa-moderator", "NOA moderator"),
     ("noa-schedule-agent", "noa-schedule-agent", "NOA schedule agent"),
     ("noa-itinerary-agent", "noa-itinerary-agent", "NOA itinerary agent"),
     ("noa-concierge-agent", "noa-concierge-agent", "NOA concierge agent"),
@@ -57,12 +58,10 @@ def render_ce(value, identity_map):
 
 
 def render_demo_ce(template, identity_map, adapter):
-    """Select adapter coverage, then bind every demo identity field exactly."""
+    """Bind the shared logical policy without claiming additional adapter coverage."""
     if adapter not in ("envoy", "shadi") or not isinstance(template, dict):
         raise ProvisioningError("a supported adapter and CE policy object are required")
     selected = dict(template)
-    if adapter == "envoy" and isinstance(selected.get("rules"), list):
-        selected["rules"] = [rule for rule in selected["rules"] if not isinstance(rule, dict) or rule.get("id") != "NOA_INGRESS"]
     roles = {"noa-caller", "noa-planner", "noa-moderator", "noa-schedule-agent",
              "noa-itinerary-agent", "noa-concierge-agent", "noa-mcp", "noa-llm"}
     def verify(value):
@@ -152,9 +151,6 @@ def _verify_owned_records(detail, receipt):
 
 
 def _local_agents(adapter):
-    if adapter == "shadi":
-        return (("noa-caller", "noa", "NOA ingress caller"),
-                ("noa-moderator", "noa-moderator", "NOA moderator"), *LOCAL_AGENTS[1:])
     return LOCAL_AGENTS
 
 
@@ -174,14 +170,14 @@ def _artifacts(receipt, ce_template):
     ], "external_destinations": [{"setting": "AI_GATEWAY_BASE_URL", "agent_id": mapping["noa-llm"]}]}
     identity["workloads"].append({"workload_ref": _workload_ref(receipt, "noa-mcp"),
                                   "kind": "mcp_server", "mcp_server_id": mapping["noa-mcp"]})
-    return {"identities.json": _json_bytes(identity), "ce-config.json": _json_bytes(render_demo_ce(ce_template, mapping | ({"noa-planner": mapping["noa-moderator"]} if receipt.get("adapter") == "shadi" else {}), receipt["adapter"])),
+    return {"identities.json": _json_bytes(identity), "ce-config.json": _json_bytes(render_demo_ce(ce_template, mapping | {"noa-planner": mapping["noa-moderator"]}, "envoy")),
             "mas-id": (receipt["mas_id"] + "\n").encode("utf-8")}
 
 
 def _load_receipt(path, platform, scope, management_origin, input_hash):
     try:
         receipt = json.loads(path.read_text(encoding="utf-8"))
-        if not isinstance(receipt, dict) or receipt.get("version") != 1 or receipt.get("platform") != platform or receipt.get("scope") != scope or \
+        if not isinstance(receipt, dict) or receipt.get("version") != 2 or "adapter" in receipt or receipt.get("platform") != platform or receipt.get("scope") != scope or \
                 receipt.get("management_origin") != management_origin or receipt.get("input_hash") != input_hash:
             raise ValueError()
         if receipt.get("state") not in ("creation_pending", "created", "complete") or not _valid_id(receipt.get("workspace_id")):
@@ -205,8 +201,6 @@ def _load_receipt(path, platform, scope, management_origin, input_hash):
 
 def _input_hash(config, ce_template, cfn_name, adapter):
     inputs = {"config": config, "ce_template": ce_template, "cfn_name": cfn_name}
-    if adapter != "envoy":
-        inputs["adapter"] = adapter
     return _digest(_json_bytes(inputs))
 
 
@@ -218,8 +212,7 @@ def validate_local_artifacts(config, namespace, output, *, cfn_name, adapter,
         directory = Path(output)
         receipt = _load_receipt(directory / RECEIPT_NAME, 'kubernetes', namespace,
                                 management_origin, _input_hash(config, template, cfn_name, adapter))
-        if (receipt['state'] not in ('created', 'complete') or receipt.get('workspace') != 'default'
-                or receipt.get('adapter') != adapter):
+        if receipt['state'] not in ('created', 'complete') or receipt.get('workspace') != 'default':
             raise ValueError()
         artifacts = _artifacts(receipt, template)
         if (receipt.get('artifact_hashes') != {name: _digest(raw) for name, raw in artifacts.items()}
@@ -257,7 +250,7 @@ def provision(management, config, namespace, output, timeout=90, cfn_name="", de
         management_origin = management_url
     elif not _valid_id(management_origin) or any(c.isspace() for c in management_origin):
         raise ProvisioningError("management origin must be an exact stable platform reference")
-    ce_template = json.loads(Path(ce_template_path or DEMO / "helm/files" / ("provision-policy-" + adapter + ".json")).read_text(encoding="utf-8"))
+    ce_template = json.loads(Path(ce_template_path or DEMO / "helm/files" / "provision-policy.json").read_text(encoding="utf-8"))
     input_hash = _input_hash(config, ce_template, cfn_name, adapter)
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
@@ -292,11 +285,9 @@ def provision(management, config, namespace, output, timeout=90, cfn_name="", de
                        "agents": [{"agent_id": mapping[alias], "name": name} for alias, _, name in agents],
                        "mcp_servers": [{"name": f"NOA MCP tool server {operation_id}", "transport": "streamable-http",
                                         "config": {"url": "http://noa-mcp:8001/mcp"}}]}
-            receipt = {"version": 1, "state": "creation_pending", "operation_id": operation_id, "platform": platform, "scope": scope, "adapter": adapter,
+            receipt = {"version": 2, "state": "creation_pending", "operation_id": operation_id, "platform": platform, "scope": scope,
                        "management_origin": management_origin, "input_hash": input_hash, "workspace_id": workspace_id,
                        "workspace": "default", "request": request, "identity_map": mapping}
-            if adapter != "envoy":
-                receipt["adapter"] = adapter
             _atomic_write(receipt_path, _json_bytes(receipt))
             try:
                 created = management.call(collection, "POST", request)
@@ -321,6 +312,9 @@ def provision(management, config, namespace, output, timeout=90, cfn_name="", de
                     (output / name).read_bytes() != raw for name, raw in artifacts.items()):
                 raise ProvisioningError("completed provisioning artifacts changed; refusing to silently replace authoritative identity")
         else:
+            if receipt.get("artifact_hashes") is not None and (receipt["artifact_hashes"] != hashes or any(
+                    (output / name).exists() and (output / name).read_bytes() != raw for name, raw in artifacts.items())):
+                raise ProvisioningError("provisioning artifacts changed; refusing to replace authoritative identity")
             receipt.update(state="created", artifact_hashes=hashes)
             _atomic_write(receipt_path, _json_bytes(receipt))
             for name, raw in artifacts.items():

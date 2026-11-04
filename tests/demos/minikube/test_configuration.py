@@ -190,6 +190,10 @@ class NoaKubernetesTest(unittest.TestCase):
         with patch.object(demo, 'command', command), patch.object(demo.helm_deploy, 'install_istio'):
             demo.cluster_up(SimpleNamespace(context='ioc-istio-qualification'))
         self.assertTrue(any(c[:2] == ('docker', 'update') and '--memory' in c and '--cpus' in c for c in calls))
+        update = next(c for c in calls if c[:2] == ('docker', 'update'))
+        self.assertEqual(update[update.index('--memory') + 1], '10g')
+        self.assertEqual(update[update.index('--memory-swap') + 1], '10g')
+        self.assertEqual(update[update.index('--cpus') + 1], '8')
         self.assertFalse(any('delete' in c for c in calls))
 
     def test_healthy_minikube_profile_is_reused_and_incomplete_profiles_start(self):
@@ -421,10 +425,11 @@ class MinikubeDemoDispatchTest(unittest.TestCase):
                 self.assertTrue(any(m.get('subPath') == 'clickhouse-rabbitmq-config.xml' for m in clickhouse['volumeMounts']))
                 if adapter == 'envoy':
                     self.assertNotEqual(deployments['noa']['spec']['template']['metadata']['annotations'].get('sidecar.istio.io/inject'), 'false')
-                    for name in specialists | {'noa'}:
+                    for name in specialists | {'noa-moderator'}:
                         app = deployments[name]['spec']['template']['spec']['containers'][0]
                         self.assertEqual(app['image'], images['noa'])
                         self.assertEqual(app['command'], ['/app/bin/python', '/demo-runtime/noa_demo/execution.py'])
+                    self.assertEqual(deployments['noa']['spec']['template']['spec']['containers'][0]['command'], ['/app/bin/python', '/demo-runtime/noa_demo/ingress.py'])
                     for name in specialists:
                         self.assertEqual(deployments[name]['spec']['template']['metadata']['labels']['istio.io/rev'], 'noa')
                 def environment(name):

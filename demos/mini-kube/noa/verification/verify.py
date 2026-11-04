@@ -25,9 +25,17 @@ _execution_spec.loader.exec_module(_execution)
 assert_delta = _execution.assert_delta
 
 
-def assert_case(action, records, spans, workloads, *, require_gateway=False, require_mcp=False, before=None, after=None, identities=None):
+def assert_case(action, records, spans, workloads, *, require_gateway=False, require_mcp=False, before=None, after=None, identities=None, http_status=None):
     records = _identity.as_roles(records, identities)
     assert records, 'No governed decision; the native flow may not have reached enforcement'
+    if action == 'outage':
+        # The unmediated moderator can report a failed SDK delegation in HTTP 200.
+        # Proof is the correlated CF transport failure and zero protected work.
+        assert type(http_status) is int and (http_status == 200 or 400 <= http_status < 600), 'Invalid outage response status'
+        assert all(r.get('degradationReason') in {
+            'posture=fail_closed trigger=cf_unreachable', 'posture=fail_closed trigger=cf_timeout'}
+            and r.get('returnedDisposition') == 'DISPOSITION_ACTION_UNSPECIFIED'
+            for r in records), 'Missing fail-closed CF transport failure'
     assert {r['destinationAgentId'] for r in records} <= set(workloads) | {'noa-mcp', 'noa-llm'}
     names = {r.removeprefix('noa-').replace('-', '_') + '.agent' for r in workloads}
     executions = [s for s in spans if s.get('SpanName') in names]
@@ -211,14 +219,20 @@ def assert_binding_coverage(bindings, expected, identities, *, now=None):
         scope = status.get('coverage', {})
         unsupported = scope.get('unsupported', [])
         assert isinstance(unsupported, list) and len(unsupported) == len(set(unsupported)), 'Invalid unsupported coverage'
-        assert set(unsupported) <= {'OpaqueHTTPSProvider:AI_GATEWAY_BASE_URL'}, 'Unexpected unsupported native integration'
-        if unsupported:
+        assert set(unsupported) <= {'OpaqueHTTPSProvider:AI_GATEWAY_BASE_URL', 'NoSupportedMediatedConnection'}, 'Unexpected unsupported native integration'
+        if 'OpaqueHTTPSProvider:AI_GATEWAY_BASE_URL' in unsupported:
             assert _identity.member(identities, 'noa-llm'), 'Opaque provider has no declared canonical identity'
+        if unsupported:
             assert conditions.get('Qualified', {}).get('status') == 'False' and conditions['Qualified'].get('reason') == 'PartialUnsupportedCoverage', 'Partial coverage must remain explicitly unqualified'
         else:
             assert conditions.get('Qualified', {}).get('status') == 'True', 'Supported native profile is not qualified'
         mediated = scope.get('mediated')
-        assert type(mediated) is int and mediated > 0, 'Binding has no supported mediated connection'
+        identity_only = 'NoSupportedMediatedConnection' in unsupported
+        if identity_only:
+            assert spec['workloadName'] == 'noa' and type(mediated) is int and mediated == 0, 'Unexpected identity-only member'
+            assert status.get('phase') == 'Prepared', 'Identity-only member must not claim active mediation'
+        else:
+            assert type(mediated) is int and mediated > 0, 'Binding has no supported mediated connection'
         gate = status.get('runtimeGate', {})
         assert gate.get('generation') == generation and gate.get('epoch') == 'noa-minikube:' + meta['uid'], 'Runtime gate belongs to another configuration or binding UID'
         assert gate.get('revoked') is False and type(gate.get('revision')) is int and gate['revision'] > 0, 'Runtime gate is revoked or missing'
@@ -308,7 +322,6 @@ def verify(cluster, root, namespace, workloads, wait_proxies, request, *, bindin
                 evidence['cases'].append(entry)
                 save()
                 if marker:
-                    assert status >= 400, 'CF outage did not fail the native application request'
                     entry['request_marker'] = marker
                 if marker and not entry['session_id']:
                     deadline = time.monotonic() + 45
@@ -329,7 +342,7 @@ def verify(cluster, root, namespace, workloads, wait_proxies, request, *, bindin
                 while time.monotonic() < deadline:
                     records, spans = session_data(entry['session_id'], audit)
                     try:
-                        assert_case(action, records, spans, workloads, require_mcp=True, before=before, after=entry['after'], identities=identities)
+                        assert_case(action, records, spans, workloads, require_mcp=True, before=before, after=entry['after'], identities=identities, http_status=status)
                         traces = sorted({r['traceId'] for r in records})
                         events = query("SELECT TraceId, SpanId, LogAttributes['event.name'] AS EventName FROM default.otel_logs WHERE TraceId IN (" +
                                        ','.join("'" + t + "'" for t in traces) + ") FORMAT JSONEachRow")

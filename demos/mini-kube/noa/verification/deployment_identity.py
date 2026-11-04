@@ -9,7 +9,8 @@ from pathlib import Path
 
 DEMO_ROOT = Path(__file__).resolve().parents[1]
 SERVICES = {
-    "noa-moderator": "noa",
+    "noa-caller": "noa",
+    "noa-moderator": "noa-moderator",
     "noa-schedule-agent": "noa-schedule-agent",
     "noa-itinerary-agent": "noa-itinerary-agent",
     "noa-concierge-agent": "noa-concierge-agent",
@@ -74,8 +75,6 @@ def load_deployment_identity(adapter, path=None, *, namespace='ioc-noa-demo'):
         raise ValueError("authoritative identity requires workloads and external destinations")
     aliases = {}
     services = dict(SERVICES)
-    if adapter == "shadi":
-        services.update({"noa-caller": "noa", "noa-moderator": "noa-moderator"})
     if len(workloads) != len(services) or len(external) != 1:
         raise ValueError("authoritative demo identity must contain exactly the adopted workloads and provider")
     for alias, service in services.items():
@@ -95,8 +94,7 @@ def load_deployment_identity(adapter, path=None, *, namespace='ioc-noa-demo'):
         aliases["noa-llm"] = _identifier(providers[0].get("agent_id"))
     if len(set(value for alias, value in aliases.items() if alias != "noa-mcp")) != len(aliases) - 1:
         raise ValueError("authoritative identity reuses a canonical ID across distinct demo roles")
-    if adapter == "shadi":
-        aliases["noa-planner"] = aliases["noa-moderator"]
+    aliases["noa-planner"] = aliases["noa-moderator"]
     return DeploymentIdentity(mas_id, aliases)
 
 

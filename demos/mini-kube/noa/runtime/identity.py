@@ -86,10 +86,8 @@ def demo_config(mas_id=None, env=None):
     result = config(mas_id, env)
     if not result['workloads']:
         return result  # Explicit safe retirement is a complete desired revision.
-    expected = {'noa': 'agent', 'noa-schedule-agent': 'agent', 'noa-itinerary-agent': 'agent',
+    expected = {'noa': 'agent', 'noa-moderator': 'agent', 'noa-schedule-agent': 'agent', 'noa-itinerary-agent': 'agent',
                 'noa-concierge-agent': 'agent', 'noa-mcp': 'mcp_server'}
-    if env.get('DEMO_ADAPTER', 'envoy') == 'shadi':
-        expected['noa-moderator'] = 'agent'
     prefix = 'kubernetes:' + NAMESPACE + '/Deployment:'
     actual = {item['workload_ref']: item['kind'] for item in result['workloads']}
     if actual != {prefix + name: kind for name, kind in expected.items()}:
@@ -111,8 +109,8 @@ def policy(raw, supplied, adapter):
     members = {item['workload_ref']: item.get('agent_id') or item.get('mcp_server_id')
                for item in supplied['workloads']}
     roles = {name: members.get(prefix + deployment) for name, deployment in {
-        'moderator': 'noa-moderator' if adapter == 'shadi' else 'noa',
-        'caller': 'noa' if adapter == 'shadi' else '',
+        'moderator': 'noa-moderator',
+        'caller': 'noa',
         'schedule_agent': 'noa-schedule-agent', 'itinerary_agent': 'noa-itinerary-agent',
         'concierge_agent': 'noa-concierge-agent', 'mcp': 'noa-mcp'}.items()}
     roles['llm'] = next((item['agent_id'] for item in supplied.get('external_destinations', [])
