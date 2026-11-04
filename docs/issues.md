@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-11-04T14:16:19Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-11-04T14:33:10Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Open
@@ -23,6 +23,7 @@ This is local exported work state, not live remote state or runtime verification
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
 | `2my.5` | Reserve future content-bearing disposition fields with CF | deferred | P1 | rafaelsi | — |
+| `4q0t` | Track rustls alerts blocked by pinned SLIM/MLS crypto dependencies | deferred | P1 | — | — |
 | `9fx` | RISK: correctness of future modify/inject dispositions | deferred | P1 | jdiaconu | — |
 | `2my.8` | Specify and implement modify/inject if the deferral is lifted | deferred | P2 | rafaelsi | — |
 
@@ -66,6 +67,7 @@ This is local exported work state, not live remote state or runtime verification
 | `qmp.3` | Which Envoy integration path hosts a Rust mediation core | closed | P1 | rafaelsi | — |
 | `sef` | DECISION: the AgentBridge is the default flavor and December's lead deliverable | closed | P1 | jdiaconu | — |
 | `ukb` | Verify remaining CI integration coverage and document fork limitations | closed | P1 | rafaelsi | — |
+| `vw0c` | Resolve current Dependabot vulnerability alerts across main manifests | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `w694` | Report applied SHADi outcomes and fix isolated NOA delegation failures | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `x3h` | DISAGREEMENT: should the proxy ever decide, or only apply? | closed | P1 | jdiaconu | 2026-09-04 |
 | `xu8` | Remove static passwords from disposable integration databases | closed | P1 | Rafael Silva (rafaelsi) | — |
