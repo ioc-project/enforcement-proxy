@@ -795,6 +795,12 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v4
+      - name: Free disk space for publication
+        run: |
+          # Multi-arch Rust/Go cache imports need the space occupied by unused SDKs.
+          df -h / /var/lib/docker
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost
+          df -h / /var/lib/docker
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - uses: azure/setup-helm@v4
@@ -823,6 +829,13 @@ jobs:
           chart_base_version="$(awk '$1 == "version:" { print $2; exit }' deployments/helm/ioc-enforcement-proxy/Chart.yaml)"
           test -n "$chart_base_version"
           echo "chart_version=${chart_base_version}-$(date -u +'%Y%m%d').${GITHUB_SHA:0:7}" >> "$GITHUB_OUTPUT"
+      # Images are already pushed and their digests live in step outputs. Discard
+      # local build records before the next image group; GHA caches remain intact.
+      - &publish-cache-cleanup
+        name: Reclaim local publication build cache
+        run: |
+          docker buildx prune --all --force
+          df -h / /var/lib/docker
       - name: Publish mediation core image
         id: mediation_core
         uses: docker/build-push-action@v6
@@ -847,6 +860,7 @@ jobs:
             type=gha,scope=mediation-core-arm64
             type=gha,scope=mediation-core
           cache-to: type=gha,mode=max,scope=mediation-core
+      - *publish-cache-cleanup
       - name: Publish operator image
         id: operator
         uses: docker/build-push-action@v6
@@ -872,6 +886,7 @@ jobs:
             type=gha,scope=operator-arm64
             type=gha,scope=operator
           cache-to: type=gha,mode=max,scope=operator
+      # Keep the two operator variants adjacent so they share local layers.
       - name: Publish Docker operator image
         id: operator-docker
         uses: docker/build-push-action@v6
@@ -898,6 +913,7 @@ jobs:
             type=gha,scope=operator-arm64
             type=gha,scope=operator-docker
           cache-to: type=gha,mode=max,scope=operator-docker
+      - *publish-cache-cleanup
       - name: Publish sidecar image
         id: sidecar
         uses: docker/build-push-action@v6
@@ -921,6 +937,7 @@ jobs:
             type=gha,scope=sidecar-arm64
             type=gha,scope=sidecar
           cache-to: type=gha,mode=max,scope=sidecar
+      - *publish-cache-cleanup
       - name: Publish Wasm installer image
         id: wasm
         uses: docker/build-push-action@v6
@@ -943,6 +960,7 @@ jobs:
             type=gha,scope=wasm-arm64
             type=gha,scope=wasm
           cache-to: type=gha,mode=max,scope=wasm
+      - *publish-cache-cleanup
       - name: Publish SHADi authorization image
         id: shadi
         uses: docker/build-push-action@v6
@@ -967,6 +985,7 @@ jobs:
             type=gha,scope=shadi-verifier-arm64
             type=gha,scope=shadi-verifier
           cache-to: type=gha,mode=max,scope=shadi-verifier
+      - *publish-cache-cleanup
       - name: Publish SHADi host image
         id: shadi_host
         uses: docker/build-push-action@v6
@@ -990,6 +1009,7 @@ jobs:
             type=gha,scope=operator-arm64
             type=gha,scope=shadi-host
           cache-to: type=gha,mode=max,scope=shadi-host
+      - *publish-cache-cleanup
       - name: Publish native MCP host image
         id: slim_mcp_host
         uses: docker/build-push-action@v6
@@ -1014,6 +1034,7 @@ jobs:
             type=gha,scope=slim-mcp-host-arm64
             type=gha,scope=slim-mcp-host
           cache-to: type=gha,mode=max,scope=slim-mcp-host
+      - *publish-cache-cleanup
       - name: Publish frontend image
         id: frontend
         uses: docker/build-push-action@v6
@@ -1036,6 +1057,7 @@ jobs:
             type=gha,scope=frontend-arm64
             type=gha,scope=frontend
           cache-to: type=gha,mode=max,scope=frontend
+      - *publish-cache-cleanup
       - name: Publish MCP ingress guard image
         id: mcp_guard
         uses: docker/build-push-action@v6

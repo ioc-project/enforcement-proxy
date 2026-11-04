@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-11-03T15:45:56Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-11-04T08:11:21Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Open
@@ -38,6 +38,7 @@ This is local exported work state, not live remote state or runtime verification
 | `2my.3` | Exact activity correlation in the published Enforcement request | closed | P1 | rafaelsi | — |
 | `2my.4` | Agree pre-decision evidence availability and missing-context behavior | closed | P1 | rafaelsi | — |
 | `2my.6` | Set the Enforcement call timeout from CF's aggregate verdict latency (CASA is an input) | closed | P1 | rafaelsi | — |
+| `3tjw` | Bound publication runner disk usage between multi-arch images | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `48o` | DECISION: an optional containment layer beside the AgentBridge, with SHADI as its first implementation | closed | P1 | jdiaconu | — |
 | `8av` | Fix MCP network outage fixture status for ADR36 fail-open | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `8l8` | Respect CF deadline and cancellation while waiting for initial connection | closed | P1 | — | — |
