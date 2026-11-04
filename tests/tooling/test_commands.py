@@ -121,6 +121,8 @@ class CIWorkflowTest(unittest.TestCase):
         images[(shared['with']['file'], shared['with']['target'])] = shared['with']
         host = next(step for step in build['steps'] if step.get('with', {}).get('target') == 'shadi-runtime')
         self.assertEqual(host['if'], "matrix.image.name == 'operator'")
+        self.assertIn('type=gha,scope=operator-${{ matrix.arch.name }}', host['with']['cache-from'])
+        self.assertIn('type=gha,scope=operator-runtime-${{ matrix.arch.name }}', host['with']['cache-from'])
         images[(host['with']['file'], host['with']['target'])] = host['with']
         self.assertFalse(any(image['name'] == 'shadi-host' for job in image_jobs for image in job['strategy']['matrix']['image']))
         # Publication only copies qualified native archives; no build/cache/QEMU.

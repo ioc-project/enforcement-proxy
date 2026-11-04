@@ -366,6 +366,11 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
           push: false
           tags: ${{ env.SHADI_HOST_IMAGE }}:ci-${{ github.sha }}
+          # The earlier runtime solve does not import unused host build records
+          # into this solve. Restore the host graph explicitly on each runner.
+          cache-from: |
+            type=gha,scope=operator-${{ matrix.arch.name }}
+            type=gha,scope=operator-runtime-${{ matrix.arch.name }}
           cache-to: type=gha,mode=max,scope=operator-${{ matrix.arch.name }}
       - name: Export native SHADi host release image
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.image.name == 'operator'
