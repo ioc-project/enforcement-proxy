@@ -286,6 +286,10 @@ func TestOpenShellApplierUsesActualUUIDAndNoUnconfinedOriginal(t *testing.T) {
 	originalID := strings.Repeat("c", 64)
 	created := map[string]openShellStatus{}
 	physicalContainers := map[string]string{}
+	clientRunning := false
+	clientStarts := 0
+	createdCount := 0
+	stoppedUnrelated := false
 	removed := false
 	seenCreate := false
 	d.run = func(_ context.Context, cmd dockerRuntimeCommand) ([]byte, error) {
@@ -298,6 +302,13 @@ func TestOpenShellApplierUsesActualUUIDAndNoUnconfinedOriginal(t *testing.T) {
 			}
 			if slices.Contains(a, "ps") {
 				return []byte(clientID), nil
+			}
+			if slices.Contains(a, "up") && a[len(a)-1] == openShellClient {
+				clientStarts++
+				if clientStarts > 1 {
+					clientID = strings.Repeat("e", 64)
+				}
+				clientRunning = true
 			}
 			return nil, nil
 		}
@@ -317,7 +328,12 @@ func TestOpenShellApplierUsesActualUUIDAndNoUnconfinedOriginal(t *testing.T) {
 				return nil, nil
 			}
 			if removed {
-				return nil, nil
+				var rows []string
+				for _, item := range []struct{ id, service string }{{clientID, openShellClient}, {strings.Repeat("f", 64), d.Setup.GatewayService}, {strings.Repeat("9", 64), "unrelated-service"}} {
+					row, _ := json.Marshal(map[string]string{"id": item.id, "service": item.service, "working_dir": d.Setup.ProjectDirectory, "oneoff": "false"})
+					rows = append(rows, string(row))
+				}
+				return []byte(strings.Join(rows, "\n")), nil
 			}
 			return encode(map[string]any{"id": originalID, "service": "worker", "working_dir": d.Setup.ProjectDirectory, "oneoff": "false"})
 		}
@@ -326,6 +342,12 @@ func TestOpenShellApplierUsesActualUUIDAndNoUnconfinedOriginal(t *testing.T) {
 			return nil, nil
 		}
 		if len(a) > 1 && a[0] == "container" && a[1] == "stop" {
+			if slices.Contains(a, clientID) {
+				clientRunning = false
+			}
+			if slices.Contains(a, strings.Repeat("9", 64)) {
+				stoppedUnrelated = true
+			}
 			return nil, nil
 		}
 		if len(a) > 1 && a[0] == "container" && a[1] == "inspect" {
@@ -336,7 +358,7 @@ func TestOpenShellApplierUsesActualUUIDAndNoUnconfinedOriginal(t *testing.T) {
 			if uuid, ok := physicalContainers[id]; ok {
 				return encode(map[string]any{"id": id, "image": model.Services["worker"].ImageID, "running": true, "network": "none", "privileged": false, "pid": "", "sandbox": uuid, "started": "2026-11-03T00:00:00Z", "restarts": 0, "mounts": []any{}})
 			}
-			return encode(map[string]any{"id": clientID, "project": d.Setup.Project, "service": openShellClient, "directory": d.Setup.ProjectDirectory, "running": true, "ip": "172.17.0.20"})
+			return encode(map[string]any{"id": clientID, "project": d.Setup.Project, "service": openShellClient, "directory": d.Setup.ProjectDirectory, "running": clientRunning, "ip": "172.17.0.20"})
 		}
 		if a[0] == "exec" && slices.Contains(a, "--version") {
 			return []byte("openshell 0.1.6\n"), nil
@@ -371,7 +393,8 @@ func TestOpenShellApplierUsesActualUUIDAndNoUnconfinedOriginal(t *testing.T) {
 					service = w.Service
 				}
 			}
-			status := openShellStatus{ID: fmt.Sprintf("11111111-2222-4333-8444-%012d", len(created)+1), Name: name, Workspace: "default", Labels: map[string]string{openShellOwnerLabel: d.openShellOwner(), openShellGenerationLabel: plan.Generation, openShellServiceLabel: service}}
+			createdCount++
+			status := openShellStatus{ID: fmt.Sprintf("11111111-2222-4333-8444-%012d", createdCount), Name: name, Workspace: "default", Labels: map[string]string{openShellOwnerLabel: d.openShellOwner(), openShellGenerationLabel: plan.Generation, openShellServiceLabel: service}}
 			created[name] = status
 			return encode(status)
 		}
@@ -389,6 +412,20 @@ func TestOpenShellApplierUsesActualUUIDAndNoUnconfinedOriginal(t *testing.T) {
 			}
 			status.PolicySource, status.Admission.State, status.Revision, status.Admission.PolicyVersion = "sandbox", "accepted", 2, 2
 			return encode(status)
+		}
+		if a[0] == "exec" && strings.Contains(joined, "sandbox list") {
+			if !clientRunning {
+				t.Fatal("retirement used stopped client")
+			}
+			items := []openShellStatus{}
+			for _, item := range created {
+				items = append(items, item)
+			}
+			return encode(map[string]any{"sandboxes": items, "next_page_token": ""})
+		}
+		if a[0] == "exec" && strings.Contains(joined, "sandbox delete") {
+			delete(created, a[slices.Index(a, "delete")+1])
+			return nil, nil
 		}
 		if a[0] == "exec" {
 			return nil, nil
@@ -439,6 +476,42 @@ func TestOpenShellApplierUsesActualUUIDAndNoUnconfinedOriginal(t *testing.T) {
 	files, _ := filepath.Glob(filepath.Join(opts.OutputDirectory, "openshell", ".environment-*"))
 	if len(files) != 0 {
 		t.Fatal("temporary application environment retained")
+	}
+	previous := r
+	for range 2 {
+		if err := d.Stop(context.Background(), []string{d.Setup.GatewayService}); err != nil {
+			t.Fatal("down is not repeatable", err)
+		}
+	}
+	if clientRunning || stoppedUnrelated || len(created) != 0 {
+		t.Fatal("retirement left owned resources or stopped unrelated container")
+	}
+	if _, err := os.Stat(d.openShellReceiptPath()); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("retirement retained receipt", err)
+	}
+	opts.Epoch = "re-enrolled"
+	plan, err = BuildOpenShellPlan(ids, model, opts, policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	material, err = MaterializeOpenShellPlan(plan, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.ApplyOpenShell(context.Background(), plan, material.OverridePath, nil); err != nil {
+		t.Fatal("down/up could not create fresh generation", err)
+	}
+	replacement, err := d.readOpenShellReceipt()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !clientRunning || replacement.SandboxesRetired || replacement.Generation == previous.Generation || replacement.ClientID == previous.ClientID || len(replacement.Sandboxes) != len(previous.Sandboxes) {
+		t.Fatal("down/up reused retired physical receipt")
+	}
+	for key, bound := range replacement.Sandboxes {
+		if bound.ID == previous.Sandboxes[key].ID {
+			t.Fatal("down/up reused sandbox UUID")
+		}
 	}
 }
 

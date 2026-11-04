@@ -136,6 +136,10 @@ func (d *DockerRuntime) Stop(ctx context.Context, services []string) error {
 			return err
 		}
 		services = append(slices.Clone(services), "openshell-client")
+		if err := d.stopCompose(ctx, services); err != nil {
+			return err
+		}
+		return d.clearRetiredOpenShellReceipt()
 	}
 	return d.stopCompose(ctx, services)
 }

@@ -35,14 +35,15 @@ type openShellSandbox struct {
 	Service string `json:"service"`
 }
 type openShellReceipt struct {
-	Version    int                         `json:"version"`
-	Generation string                      `json:"generation"`
-	ClientID   string                      `json:"client_id"`
-	ClientIP   string                      `json:"client_ip"`
-	Gateway    OpenShellOptions            `json:"gateway"`
-	Sandboxes  map[string]openShellSandbox `json:"sandboxes"`
-	Tunnels    map[string]OpenShellTunnel  `json:"tunnels"`
-	Files      map[string]string           `json:"files"`
+	Version          int                         `json:"version"`
+	Generation       string                      `json:"generation"`
+	ClientID         string                      `json:"client_id"`
+	ClientIP         string                      `json:"client_ip"`
+	Gateway          OpenShellOptions            `json:"gateway"`
+	Sandboxes        map[string]openShellSandbox `json:"sandboxes"`
+	Tunnels          map[string]OpenShellTunnel  `json:"tunnels"`
+	Files            map[string]string           `json:"files"`
+	SandboxesRetired bool                        `json:"sandboxes_retired,omitempty"`
 }
 type openShellStatus struct {
 	ID                    string            `json:"id"`
@@ -248,6 +249,9 @@ func (d *DockerRuntime) RetireOpenShell(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if r.SandboxesRetired {
+		return nil
+	}
 	if _, _, err := d.inspectOpenShellClient(ctx, r.ClientID); err != nil {
 		return err
 	}
@@ -272,7 +276,32 @@ func (d *DockerRuntime) RetireOpenShell(ctx context.Context) error {
 	if len(remaining) > 0 {
 		return errors.New("OpenShell sandbox retirement still pending")
 	}
-	return nil
+	// Persist native retirement before stopping its administrative client. A
+	// retry after a partial container stop no longer needs that client running.
+	r.SandboxesRetired = true
+	return atomicControlFile(d.openShellReceiptPath(), r, 0600)
+}
+
+func (d *DockerRuntime) clearRetiredOpenShellReceipt() error {
+	r, err := d.readOpenShellReceipt()
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err == nil && !r.SandboxesRetired {
+		return errors.New("OpenShell retirement has no confirmed empty native inventory")
+	}
+	root, err := os.OpenRoot(filepath.Dir(d.openShellReceiptPath()))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	if err := root.Remove(filepath.Base(d.openShellReceiptPath())); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return materialSyncDirectory(root, ".")
 }
 
 func (d *DockerRuntime) removeOpenShellOriginals(ctx context.Context, services []string) error {
@@ -578,7 +607,7 @@ func (d *DockerRuntime) VerifyOpenShell(ctx context.Context, plan HTTPPlan) (str
 	if err != nil {
 		return "", err
 	}
-	if r.Generation != plan.Generation || !reflect.DeepEqual(r.Gateway, plan.OpenShell.Options) || len(r.Sandboxes) != len(plan.OpenShell.Sandboxes) {
+	if r.SandboxesRetired || r.Generation != plan.Generation || !reflect.DeepEqual(r.Gateway, plan.OpenShell.Options) || len(r.Sandboxes) != len(plan.OpenShell.Sandboxes) {
 		return "", errors.New("OpenShell applied generation mismatch")
 	}
 	id, ip, err := d.inspectOpenShellClient(ctx, r.ClientID)
