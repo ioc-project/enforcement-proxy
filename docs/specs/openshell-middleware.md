@@ -52,6 +52,11 @@ Only explicit CF ALLOW permits forwarding. Denial, unsupported actions, invalid 
 timeouts and errors deny. Generated registrations select `on_error: fail_closed`; the middleware
 does not implement a second decision engine or forward requests itself.
 
+After authentication binds a known workload, local admission failures (body limits, saturation,
+inactive bindings and invalid deadlines) enqueue authorization-rejection evidence without a CF
+call or body capture. Unauthenticated or unregistered callers cannot create trusted workload
+records. This uses the same best-effort journal, not a separate failure store.
+
 `HTTP_RESPONSE/PRE_RETURN` is a separate event stream correlated by gateway, sandbox and request
 IDs. Its bounded, expiring observations are not a receiver execution receipt. No response callback
 is another authorization. Missing callbacks, compressed/partial/no-transform bodies and lost

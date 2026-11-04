@@ -165,7 +165,7 @@ func TestNonAllowAndLateApprovalFailClosed(t *testing.T) {
 
 func TestJWTAndIdentityBinding(t *testing.T) {
 	var calls atomic.Int32
-	h, _, key, _ := fixture(t, func(context.Context, cf.Request) (req.Action, error) { calls.Add(1); return req.ActionAllow, nil })
+	h, store, key, _ := fixture(t, func(context.Context, cf.Request) (req.Action, error) { calls.Add(1); return req.ActionAllow, nil })
 	for _, changes := range []map[string]any{{"iss": "other"}, {"aud": "other"}, {"aud": []string{"audience"}}, {"exp": 1}, {"iat": nil}, {"iat": time.Now().Add(-2 * time.Hour).Unix()}, {"sub": "other"}, {"jti": ""}, {"sandbox_id": "other"}, {"caller_kind": "gateway"}, {"nbf": time.Now().Add(time.Hour).Unix()}} {
 		ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs("authorization", "Bearer "+token(key, changes)))
 		if _, err := h.EvaluateHttpRequest(ctx, request("id")); status.Code(err) != codes.Unauthenticated {
@@ -183,6 +183,9 @@ func TestJWTAndIdentityBinding(t *testing.T) {
 	if calls.Load() != 0 {
 		t.Fatal("invalid caller reached CF")
 	}
+	if len(store.all()) != 0 {
+		t.Fatal("unverified identity produced trusted audit evidence")
+	}
 }
 
 func TestManifestAndConfig(t *testing.T) {
@@ -199,11 +202,12 @@ func TestManifestAndConfig(t *testing.T) {
 }
 
 func TestInvalidCarrierRouteLimitAndCapacity(t *testing.T) {
-	for _, tc := range []string{"missing", "duplicate", "malformed", "target", "body", "capacity", "deadline"} {
+	for _, tc := range []string{"missing", "duplicate", "malformed", "target", "body", "capacity", "deadline", "phase", "inactive", "canceled", "target control character"} {
 		t.Run(tc, func(t *testing.T) {
 			calls := 0
-			h, _, key, _ := fixture(t, func(context.Context, cf.Request) (req.Action, error) { calls++; return req.ActionAllow, nil })
+			h, store, key, gate := fixture(t, func(context.Context, cf.Request) (req.Action, error) { calls++; return req.ActionAllow, nil })
 			in := request("id")
+			ctx := authContext(key)
 			switch tc {
 			case "missing":
 				in.Headers = in.Headers[1:]
@@ -213,6 +217,8 @@ func TestInvalidCarrierRouteLimitAndCapacity(t *testing.T) {
 				in.Headers[0].Value = "bad"
 			case "target":
 				in.Target.Host = "other.example"
+			case "target control character":
+				in.Target.Path = "/bad\npath"
 			case "body":
 				in.Body = make([]byte, 4097)
 			case "capacity":
@@ -221,13 +227,31 @@ func TestInvalidCarrierRouteLimitAndCapacity(t *testing.T) {
 				}
 			case "deadline":
 				in.Headers = append(in.Headers, &pb.HttpHeader{Name: "x-ioc-decision-deadline-ms", Value: "1"})
+			case "phase":
+				in.Phase = pb.SupervisorMiddlewarePhase_SUPERVISOR_MIDDLEWARE_PHASE_UNSPECIFIED
+			case "inactive":
+				gate.revoked.Store(true)
+			case "canceled":
+				var cancel context.CancelFunc
+				ctx, cancel = context.WithCancel(ctx)
+				cancel()
 			}
-			out, err := h.EvaluateHttpRequest(authContext(key), in)
+			out, err := h.EvaluateHttpRequest(ctx, in)
 			if err == nil && out.Decision == pb.Decision_DECISION_ALLOW {
 				t.Fatal("invalid request allowed")
 			}
 			if calls != 0 {
 				t.Fatal("invalid request reached CF")
+			}
+			rows := store.all()
+			if len(rows) != 1 || rows[0].MiddlewareAuthorization == nil || rows[0].DegradationReason != "local_validation" || rows[0].ReturnedDisposition != req.ActionUnspecified || rows[0].AppliedOutcome != req.OutcomeUnspecified || rows[0].UpstreamInvocation != req.UpstreamUnspecified {
+				t.Fatalf("missing or dishonest local rejection: %+v", rows)
+			}
+			if _, err := auditcodec.FromProto(auditcodec.ToProto(rows[0])); err != nil {
+				t.Fatal(err)
+			}
+			if (tc == "body" || tc == "capacity" || tc == "inactive" || tc == "canceled" || tc == "deadline" || tc == "phase") && len(rows[0].SubmittedForm.Body) != 0 {
+				t.Fatal("early admission failure captured a rejected body")
 			}
 		})
 	}

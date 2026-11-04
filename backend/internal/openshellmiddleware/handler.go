@@ -10,6 +10,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
 
 	"github.com/google/uuid"
 	"google.golang.org/grpc/codes"
@@ -188,11 +189,19 @@ func reference(route Route, body []byte, headers []*pb.HttpHeader) (protocolcont
 	}
 }
 
-func (h *Handler) EvaluateHttpRequest(ctx context.Context, in *pb.HttpRequestEvaluation) (*pb.HttpRequestResult, error) {
+func (h *Handler) EvaluateHttpRequest(ctx context.Context, in *pb.HttpRequestEvaluation) (result *pb.HttpRequestResult, resultErr error) {
 	sandbox, err := h.sandbox(ctx, in.GetContext())
 	if err != nil {
 		return nil, err
 	}
+	recorded := false
+	// Authentication establishes the workload identity first. Local admission
+	// failures must remain visible without calling CF or capturing a rejected body.
+	defer func() {
+		if !recorded && resultErr != nil {
+			h.rejectInput(ctx, sandbox, in, resultErr)
+		}
+	}()
 	if in.Phase != pb.SupervisorMiddlewarePhase_SUPERVISOR_MIDDLEWARE_PHASE_PRE_CREDENTIALS || len(in.GetConfig().GetFields()) != 0 {
 		return nil, status.Error(codes.InvalidArgument, "unsupported phase or config")
 	}
@@ -216,7 +225,7 @@ func (h *Handler) EvaluateHttpRequest(ctx context.Context, in *pb.HttpRequestEva
 	}
 	route, err := sandbox.route(in.Target, in.Body)
 	if err != nil {
-		h.rejectRoute(ctx, sandbox, in)
+		h.rejectInput(ctx, sandbox, in, err)
 		return &pb.HttpRequestResult{Decision: pb.Decision_DECISION_DENY, ReasonCode: "unregistered_route"}, nil
 	}
 	if route.Control {
@@ -267,7 +276,8 @@ func (h *Handler) EvaluateHttpRequest(ctx context.Context, in *pb.HttpRequestEva
 	mc := req.MiddlewareContext{EvaluationID: uuid.NewString(), RequestID: in.Context.RequestId, GatewayID: h.config.GatewayID, SandboxID: sandbox.ID, Method: route.Method, Scheme: route.Scheme, Host: route.Host, Port: route.Port, Path: route.Path}
 	decision.Record.MiddlewareAuthorization = &req.MiddlewareAuthorization{Context: mc, LatencyMs: time.Since(started).Milliseconds()}
 	h.record(ctx, decision.Record)
-	result := &pb.HttpRequestResult{Decision: pb.Decision_DECISION_DENY, ReasonCode: "cf_denied"}
+	recorded = true
+	result = &pb.HttpRequestResult{Decision: pb.Decision_DECISION_DENY, ReasonCode: "cf_denied"}
 	if err != nil {
 		result.ReasonCode = "authorization_failed"
 	}
@@ -280,12 +290,12 @@ func (h *Handler) EvaluateHttpRequest(ctx context.Context, in *pb.HttpRequestEva
 	return result, nil
 }
 
-func (h *Handler) rejectRoute(ctx context.Context, sandbox Sandbox, in *pb.HttpRequestEvaluation) {
+func (h *Handler) rejectInput(ctx context.Context, sandbox Sandbox, in *pb.HttpRequestEvaluation, cause error) {
 	ref, _ := reference(Route{ActivityContext: "http"}, nil, in.Headers)
 	input := mediation.Input{Metadata: mediation.Metadata{MASID: sandbox.MASID, SourceAgentID: sandbox.AgentID, Transport: cf.TransportHTTP, Extra: map[string]string{cf.KeyAdapter: cf.AdapterOpenShellMiddleware}}, TraceID: ref.TraceID, SpanID: ref.SpanID}
-	decision, _ := h.core.RejectAuthorization(input, errors.New("unregistered route"))
+	decision, _ := h.core.RejectAuthorization(input, cause)
 	mc := req.MiddlewareContext{EvaluationID: uuid.NewString(), RequestID: in.Context.RequestId, GatewayID: h.config.GatewayID, SandboxID: sandbox.ID}
-	if t := in.Target; t != nil && len(t.Method)+len(t.Scheme)+len(t.Host)+len(t.Path) <= 8192 {
+	if t := in.Target; t != nil && len(t.Method)+len(t.Scheme)+len(t.Host)+len(t.Path) <= 8192 && !strings.ContainsFunc(t.Method+t.Scheme+t.Host+t.Path, unicode.IsControl) {
 		mc.Method, mc.Scheme, mc.Host, mc.Path, mc.Port = t.Method, t.Scheme, t.Host, t.Path, t.Port
 	}
 	decision.Record.MiddlewareAuthorization = &req.MiddlewareAuthorization{Context: mc}
