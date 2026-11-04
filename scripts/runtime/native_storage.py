@@ -138,6 +138,7 @@ def frozen_transport():
 class StateReader:
     def __init__(self, root):
         self.root = Path(root).resolve()
+        self.metadata_image = None
         path = self.root / LOCATOR
         self.locator = json.loads(path.read_text()) if path.is_file() else None
         if self.locator is not None:
@@ -208,7 +209,7 @@ class StateReader:
         else:
             args = ['run', '--rm', '--network', 'none', '--read-only', '--cap-drop', 'ALL', '--user', self.locator['user'],
                 '--mount', 'type=volume,source='+self.locator['volume']+',target='+str(base)+',readonly',
-                '--entrypoint', 'python3', self.locator['image_id'], '-c', READ_METADATA, str(path), str(base)]
+                '--entrypoint', 'python3', self.metadata_image or self.locator['image_id'], '-c', READ_METADATA, str(path), str(base)]
         value = json.loads(command(args, environment=self._environment(), timeout=5))
         if not value.get('ok'):
             if value.get('missing'):
@@ -404,6 +405,9 @@ class NativeController:
             self._configure_identity(owner)
             image = self._image(owner)
             point, uid, gid, socket_gid = self._volume(image, owner)
+            # Rebuilds may remove the old image while its stopped container remains.
+            # This changes only read-only helpers, not the locator's ownership proof.
+            self.reader.metadata_image = image
             base = self._base_service(entry['environment_file'])
             if not self.reader.locator:
                 self._ensure_container(self._service(base, {'deployments': [entry]}, image, point, uid, gid, socket_gid), point, image, uid, gid)

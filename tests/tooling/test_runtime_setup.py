@@ -159,6 +159,99 @@ class VirginNativeRecoveryTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'locator.*recovery'):
                 self.fixture(Path(temporary), recover=False)
 
+    def test_enrollment_reads_existing_inventory_with_qualified_rebuild_image(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            controller, calls, point = self.fixture(root)
+            entry = {'project': 'owned', 'environment_file': str(root / 'owner.env'),
+                'output_directory': str(root / 'installations/context/mas')}
+            old = {'version': 1, 'kind': 'docker-volume', 'container': controller.name,
+                'project': controller.project, 'scope': controller.scope, 'engine_id': controller.engine,
+                'volume': controller.volume, 'mountpoint': point, 'image_id': 'sha256:removed', 'user': '501:20'}
+            (root / native.LOCATOR).write_text(json.dumps(old))
+            controller.reader = native.StateReader(root)
+            controller._base_service = lambda _: {}
+            controller._service = lambda *args: {'container_name': controller.name}
+            published = []
+            controller._publish = published.append
+            manifest = {'version': 1, 'state_directory': point + '/supervisor',
+                'deployments': [{'project': 'unrelated', 'output_directory': point + '/installations/other'}]}
+            reads = []
+
+            def read(args, **kwargs):
+                self.assertEqual(args[0], 'run')
+                self.assertIn(native.READ_METADATA, args)
+                self.assertIn('sha256:image', args)
+                self.assertNotIn('sha256:removed', args)
+                self.assertEqual(controller.reader.locator, old)
+                self.assertTrue(any(native.INITIALIZE_VOLUME in call for call in calls))
+                self.assertFalse(any(call[0] == 'compose' for call in calls))
+                reads.append(args)
+                return json.dumps({'ok': True, 'value': manifest})
+
+            def inspect(reader, **kwargs):
+                return {'State': {'Running': reader.locator['image_id'] != 'sha256:removed'}}
+
+            with patch.object(native, 'command', side_effect=read), \
+                    patch.object(native.StateReader, '_inspect', autospec=True, side_effect=inspect):
+                controller.enroll(entry, 1)
+            self.assertEqual(len(reads), 1)
+            self.assertEqual({entry['project'] for entry in published[0]['deployments']}, {'owned', 'unrelated'})
+            self.assertEqual(controller.reader.locator['image_id'], 'sha256:image')
+
+
+class NativeMetadataImageTests(unittest.TestCase):
+    def reader(self, root):
+        locator = {'version': 1, 'kind': 'docker-volume', 'container': 'owned-controller',
+            'scope': 'scope', 'engine_id': 'engine', 'volume': 'owned-volume',
+            'mountpoint': '/native', 'image_id': 'sha256:removed', 'user': '501:20'}
+        (root / native.LOCATOR).write_text(json.dumps(locator))
+        return native.StateReader(root), locator
+
+    def test_only_enrollment_override_changes_stopped_readonly_helper_image(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            reader, locator = self.reader(Path(temporary))
+            with patch.object(reader, '_inspect', return_value={'State': {'Running': False}}), \
+                    patch.object(native, 'command', side_effect=OSError('old image missing')) as command:
+                with self.assertRaises(OSError):
+                    reader.manifest()
+                self.assertIn('sha256:removed', command.call_args.args[0])
+            reader.metadata_image = 'sha256:qualified'
+            with patch.object(reader, '_inspect', return_value={'State': {'Running': False}}), \
+                    patch.object(native, 'command', return_value='{"ok":true,"value":{"deployments":["retained"]}}') as command:
+                self.assertEqual(reader.manifest(), {'deployments': ['retained']})
+            args = command.call_args.args[0]
+            self.assertIn('sha256:qualified', args)
+            self.assertNotIn('sha256:removed', args)
+            self.assertEqual(args[args.index('--user') + 1], locator['user'])
+            self.assertIn('type=volume,source=owned-volume,target=/native,readonly', args)
+            self.assertIn('--read-only', args)
+            self.assertEqual(args[args.index('--network') + 1], 'none')
+            self.assertEqual(reader.locator, locator)
+            self.assertEqual(json.loads((Path(temporary) / native.LOCATOR).read_text()), locator)
+            with patch.object(reader, '_inspect', return_value={'State': {'Running': True}}), \
+                    patch.object(native, 'command', return_value='{"ok":true,"value":{}}') as command:
+                reader.manifest()
+                self.assertEqual(command.call_args.args[0][:2], ['exec', 'owned-controller'])
+
+    def test_metadata_image_override_preserves_engine_and_container_ownership_checks(self):
+        for mismatch in ('engine', 'scope', 'image', 'volume'):
+            with self.subTest(mismatch=mismatch), tempfile.TemporaryDirectory() as temporary:
+                reader, _ = self.reader(Path(temporary))
+                reader.metadata_image = 'sha256:qualified'
+
+                def docker(args, **kwargs):
+                    if args[0] == 'info':
+                        return 'foreign' if mismatch == 'engine' else 'engine'
+                    if args[0] == 'inspect':
+                        return json.dumps({'Image': 'foreign' if mismatch == 'image' else 'sha256:removed',
+                            'Config': {'Labels': {native.LABEL: 'foreign' if mismatch == 'scope' else 'scope'}},
+                            'Mounts': [{'Type': 'volume', 'Name': 'foreign' if mismatch == 'volume' else 'owned-volume', 'Destination': '/native'}]})
+                    raise AssertionError('unverified metadata helper must not start')
+
+                with patch.object(native, 'command', side_effect=docker), self.assertRaises(ValueError):
+                    reader.manifest()
+
 
 class RuntimeSetupCommandsTest(unittest.TestCase):
     def setUp(self):
