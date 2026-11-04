@@ -25,13 +25,13 @@ def store(path, value, mode=0o600):
     pending.replace(path)
 
 
-def gateway_config(state):
+def gateway_config(state, max_payload_bytes=65536):
+    if type(max_payload_bytes) is not int or not 0 < max_payload_bytes <= 4 * 1024 * 1024:
+        raise ValueError('MAX_MEDIATED_BODY_BYTES must be between 1 and 4194304 bytes')
     quote = lambda value: json.dumps(str(value))
     return f'''[openshell]
 version = 2
 [openshell.gateway]
-bind_address = "0.0.0.0:18820"
-health_bind_address = "0.0.0.0:18821"
 compute_driver = "docker"
 [openshell.gateway.auth]
 allow_unauthenticated_users = false
@@ -51,7 +51,7 @@ audience = "urn:ioc:openshell:mediation"
 binding_policy = "exact"
 bindings = ["http_request_pre_credentials", "http_response_pre_return"]
 timeout = "4s"
-max_payload_bytes = 1048576
+max_payload_bytes = {max_payload_bytes}
 [openshell.drivers.docker]
 sandbox_runtime_image = "{PINS['sandbox']}"
 supervisor_image = "{PINS['supervisor']}"
@@ -97,6 +97,7 @@ class Installation:
 
     def run(self, *command, **kwargs):
         environment = {key: value for key, value in self.env.items() if key != 'DOCKER_DEFAULT_PLATFORM'}
+        kwargs.setdefault('timeout', int(self.env.get('DEMO_COMMAND_TIMEOUT', '300')))
         return subprocess.run([str(item) for item in command], env=environment, cwd=ROOT, check=True, **kwargs)
 
     def compose(self, *command):
@@ -168,6 +169,7 @@ chmod 600 "$1/ca.key"
 
     def prepare(self):
         state = self.state
+        configuration = gateway_config(state, int(self.env.get('MAX_MEDIATED_BODY_BYTES', '65536')))
         state.mkdir(parents=True, exist_ok=True, mode=0o700)
         certs = state / 'tls'
         # Upstream generates its own mTLS bundle and Ed25519 sandbox/extension signer.
@@ -184,11 +186,12 @@ chmod 600 "$1/ca.key"
                              (certs / 'client/tls.key', 'tls.key')):
             shutil.copyfile(source, mtls / name)
             (mtls / name).chmod(0o600)
-        store(state / 'gateway.toml', gateway_config(state))
+        store(state / 'gateway.toml', configuration)
         self.journal()
         # This is NVIDIA's own gateway lifecycle metadata, not another audit/policy store.
         services = {
-            'gateway': {'image': PINS['gateway'], 'user': '0', 'command': [],
+            'gateway': {'image': PINS['gateway'], 'user': '0',
+                'command': ['--bind-address', '0.0.0.0', '--port', '18820', '--health-port', '18821'],
                 'ports': ['0.0.0.0:18820:18820', '127.0.0.1:18821:18821'],
                 'extra_hosts': ['host.docker.internal:host-gateway'],
                 'networks': {'default': {}, 'cf': {'aliases': ['noa-openshell-gateway']}},
@@ -210,7 +213,7 @@ chmod 600 "$1/ca.key"
             f'{certs / "jwt/public.pem"}:/run/openshell-trust/gateway-public.pem:ro']}}}))
 
     def start_gateway(self):
-        self.compose('up', '-d', '--no-build', 'gateway')
+        self.compose('up', '-d', '--no-build', '--pull', 'never', 'gateway')
         state = self.state
         # The runtime client later copies this protected XDG tree to its private tmpfs.
         metadata = state / 'cli/openshell/gateways' / GATEWAY / 'metadata.json'

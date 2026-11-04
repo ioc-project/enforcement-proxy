@@ -32,6 +32,22 @@ fixture = load('noa_openshell_fixture', DEMO / 'openshell/setup.py')
 evidence = load('noa_openshell_evidence', DEMO / 'verification/openshell_evidence.py')
 
 
+def current_cf_model():
+    contract = json.loads((DEMO / 'cf-contract.json').read_text())
+    services = {name: {} for name in contract['services']}
+    for name, ports in contract['listens'].items():
+        services[name]['ports'] = [{'target': port, 'published': str(contract['host_ports'].get(name, port))} for port in ports]
+    for name, profiles in contract['profiles'].items():
+        services[name]['profiles'] = profiles
+    for name, environment in contract['environment'].items():
+        services[name]['environment'] = environment
+    services['ioc-scale-cf-demo-ce'].update(image='ghcr.io/cisco-eti/ioc-scale-cf-demo-ce/demo-ce:latest',
+        environment={'ADVERTISED_GRPC_ADDRESS': 'ioc-scale-cf-demo-ce:18001', 'CE_CONFIG_FILE': '/etc/demo-ce/config.json'},
+        ports=[{'target': 18000}, {'target': 18001}],
+        volumes=[{'type': 'bind', 'source': str(DEMO / 'config/config.json'), 'target': '/etc/demo-ce/config.json', 'read_only': True}])
+    return {'services': services, 'networks': {'default': {}}, 'volumes': {}}
+
+
 class OpenShellConfigurationTest(unittest.TestCase):
     def test_five_native_workloads_and_only_existing_canonical_identities(self):
         source = yaml.safe_load((DEMO / 'compose/compose.openshell.yaml').read_text())
@@ -77,11 +93,22 @@ class OpenShellConfigurationTest(unittest.TestCase):
         self.assertTrue(gateway['mtls_auth']['enabled'])
         self.assertNotIn('disable_tls', gateway)
         registration = config['openshell']['supervisor']['middleware'][0]
+        self.assertEqual(registration['max_payload_bytes'], 65536)
         self.assertEqual(registration['binding_policy'], 'exact')
         self.assertEqual(registration['bindings'], ['http_request_pre_credentials', 'http_response_pre_return'])
         self.assertTrue(registration['grpc_endpoint'].startswith('https://'))
         self.assertNotIn('allow_insecure_transport', registration)
         self.assertEqual(config['openshell']['drivers']['docker']['supervisor_network_mode'], 'bridge')
+        self.assertNotIn('bind_address', gateway)
+        self.assertNotIn('health_bind_address', gateway)
+
+    def test_gateway_registration_matches_middleware_capacity_and_bounds_it(self):
+        for limit in (1, 65536, 4 * 1024 * 1024):
+            config = tomllib.loads(fixture.gateway_config(Path('/private/noa'), limit))
+            self.assertEqual(config['openshell']['supervisor']['middleware'][0]['max_payload_bytes'], limit)
+        for invalid in (0, -1, 4 * 1024 * 1024 + 1, True, '65536'):
+            with self.subTest(limit=invalid), self.assertRaises(ValueError):
+                fixture.gateway_config(Path('/private/noa'), invalid)
 
     def test_isolated_cf_never_reuses_global_container_names_ports_or_storage(self):
         raw = {'name': 'unrelated', 'services': {
@@ -103,6 +130,7 @@ class OpenShellConfigurationTest(unittest.TestCase):
     def test_browser_ingress_is_routing_only_and_has_separate_ui_port(self):
         source = yaml.safe_load((DEMO / 'compose/compose.openshell.yaml').read_text())
         ui = source['services']['demo-noa-ui']
+        self.assertNotIn('platform', ui)
         self.assertIn('18190', ui['ports'][0])
         self.assertNotIn('demo-noa-ui', launcher.SERVICES)
         config = (DEMO / 'openshell/ui.conf').read_text()
@@ -110,6 +138,28 @@ class OpenShellConfigurationTest(unittest.TestCase):
         self.assertNotIn('auth_request', config)
         platform = yaml.safe_load((DEMO / 'compose/compose.openshell-platform.yaml').read_text())
         self.assertFalse(any('shadi' in name or 'explorer' in name for name in platform['services']))
+
+    def test_platform_overlay_keeps_only_noa_specific_ce_settings(self):
+        service = yaml.safe_load((DEMO / 'compose/compose.openshell-platform.yaml').read_text())['services']['ioc-scale-cf-demo-ce']
+        self.assertEqual(set(service), {'profiles', 'environment', 'volumes'})
+        self.assertEqual(set(service['environment']), {'CE_MAS_FILE', 'CE_CONTEXT_WAIT', 'CE_EVENT_SERVICE'})
+        self.assertEqual(service['environment']['CE_MAS_FILE'], '/demo-state/mas-id')
+
+    def test_cf_preflight_reuses_shared_contract_and_rejects_ce_drift(self):
+        env = {'DEMO_CE_CONFIG_FILE': str(DEMO / 'config/config.json')}
+        valid = current_cf_model()
+        launcher.validate_platform(valid, env)
+        for kind in ('legacy image', 'wrong address', 'missing port', 'wrong config mount', 'writable config', 'missing service'):
+            changed = copy.deepcopy(valid)
+            ce = changed['services']['ioc-scale-cf-demo-ce']
+            if kind == 'legacy image': ce['image'] = 'ghcr.io/cisco-eti/ioc-scale-cf-demo-ce/ce-demo:latest'
+            elif kind == 'wrong address': ce['environment']['ADVERTISED_GRPC_ADDRESS'] = 'ioc-scale-cf-demo-ce:50051'
+            elif kind == 'missing port': ce['ports'] = [{'target': 18000}]
+            elif kind == 'wrong config mount': ce['volumes'][0]['source'] = '/unrelated/config.json'
+            elif kind == 'writable config': ce['volumes'][0]['read_only'] = False
+            else: del changed['services']['oxp-api']
+            with self.subTest(kind=kind), self.assertRaisesRegex(ValueError, 'CF contract mismatch before startup'):
+                launcher.validate_platform(changed, env)
 
     def test_bootstrap_generates_no_policy_engine_or_fake_caller(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -128,6 +178,8 @@ class OpenShellConfigurationTest(unittest.TestCase):
             self.assertFalse((state / 'inactive-control/control.json').exists())
             gateway = json.loads((state / 'gateway.compose.json').read_text())
             self.assertEqual(set(gateway['services']), {'gateway'})
+            self.assertEqual(gateway['services']['gateway']['command'],
+                ['--bind-address', '0.0.0.0', '--port', '18820', '--health-port', '18821'])
             self.assertTrue(gateway['services']['gateway']['environment']['OPENSHELL_DB_URL'].startswith('sqlite:'))
             self.assertEqual((state / 'bootstrap/config.json').stat().st_mode & 0o777, 0o600)
 
@@ -235,8 +287,7 @@ class OpenShellLauncherTest(unittest.TestCase):
         config.write_text('DEMO_AUDIT_DB_PASSWORD=local-test-password\nAI_GATEWAY_BASE_URL=https://provider.example/v1\nAI_GATEWAY_API_KEY=fixture-only\n')
         state = root / 'state'
         commands = []
-        raw = {'services': {'ioc-scale-cf-mgmt-svc': {'container_name': 'global', 'ports': [{'target': 9000, 'published': '9000'}]}},
-               'networks': {'default': {}}, 'volumes': {}}
+        raw = current_cf_model()
         def execute(command, **kwargs):
             command = [str(item) for item in command]
             commands.append((command, kwargs))
@@ -264,6 +315,7 @@ class OpenShellLauncherTest(unittest.TestCase):
             self.assertEqual(settings['OPENSHELL_MIDDLEWARE_PORT'], '15091')
             self.assertEqual(settings['FRONTEND_IMAGE'], 'frontend:fixture')
             self.assertEqual(settings['FRONTEND_PORT'], '18191')
+            self.assertEqual(settings['DOCKER_DEFAULT_PLATFORM'], '')
             self.assertEqual(settings['AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL'], 'false')
             self.assertEqual(json.loads((state / 'identities.yaml').read_text())['mas_id'], 'canonical-noa-mas')
             self.assertEqual((state / 'installation.env').stat().st_mode & 0o777, 0o600)
@@ -293,6 +345,31 @@ class OpenShellLauncherTest(unittest.TestCase):
                     self.assertEqual(options['env']['BFF_GRPC_ALLOW_INSECURE_LOCAL'], 'false')
                     self.assertEqual(options['env']['AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL'], 'false')
                     self.assertEqual(options['env']['FRONTEND_PORT'], '18191')
+
+    def test_up_bounds_subprocesses_pulls_and_compose_health_waits(self):
+        with tempfile.TemporaryDirectory() as directory:
+            _, calls, _ = self.mocked_main('up', Path(directory),
+                DEMO_COMMAND_TIMEOUT='300', DEMO_PULL_TIMEOUT='90', DEMO_WAIT_TIMEOUT='60')
+            for command, options in calls:
+                self.assertGreater(options['timeout'], 0)
+                if command[:2] == ['docker', 'pull']:
+                    self.assertEqual(options['timeout'], 90)
+                if command[:2] == ['docker', 'compose'] and '--wait' in command:
+                    self.assertEqual(command[command.index('--wait-timeout') + 1], '60')
+                if command[:2] == ['docker', 'compose'] and '--profile' in command and 'up' in command:
+                    self.assertEqual(command[command.index('--pull') + 1], 'never')
+
+    def test_controller_reads_application_compose_inputs_only_from_protected_runtime(self):
+        with tempfile.TemporaryDirectory() as directory:
+            state, calls, _ = self.mocked_main('up', Path(directory), DOCKER_DEFAULT_PLATFORM='linux/amd64')
+            command, options = next((command, options) for command, options in calls
+                if command[-2:] == [str(ROOT / 'scripts/runtime/run-enforcement-proxy-runtime.sh'), 'up'])
+            self.assertEqual(Path(options['env']['RUNTIME_ENV']), (state / 'installation.env').resolve())
+            self.assertNotIn('DOCKER_DEFAULT_PLATFORM', options['env'])
+            self.assertFalse(any(key.startswith('COMPOSE_') for key in options['env']))
+            settings = launcher.load_environment([state / 'installation.env'])
+            self.assertEqual(settings['COMPOSE_PROJECT_NAME'], launcher.PROJECT)
+            self.assertEqual(settings['DOCKER_DEFAULT_PLATFORM'], '')
 
     def test_doctor_passes_platform_override_without_writing_state_or_starting(self):
         with tempfile.TemporaryDirectory() as directory:

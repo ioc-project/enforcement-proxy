@@ -12,6 +12,8 @@ ROOT = Path(__file__).resolve().parents[2]
 DEMO = ROOT / 'demos/docker-compose/noa'
 sys.path.insert(0, str(ROOT / 'scripts/lib'))
 sys.path.insert(0, str(DEMO / 'openshell'))
+sys.path.insert(0, str(ROOT / 'scripts/demos'))
+from check_cf_contract import violations as cf_contract_violations
 from literal_dotenv import load as load_environment
 from setup import Installation, PINS, installation_settings, store
 
@@ -21,6 +23,28 @@ SERVICES = {'noa': 'noa-moderator', 'noa-schedule-agent': 'noa-schedule-agent',
 PROJECT = 'ioc-noa-openshell'
 CF_PROJECT = 'ioc-noa-openshell-cf'
 RECIPE = ROOT / 'deployments/compose/enforcement-proxy-runtime/compose.yaml'
+
+
+def validate_platform(value, env):
+    contract = json.loads((DEMO / 'cf-contract.json').read_text())
+    contract['listens']['ioc-scale-cf-demo-ce'] = [18000, 18001]
+    problems = cf_contract_violations(contract, value)
+    ce = value.get('services', {}).get('ioc-scale-cf-demo-ce', {})
+    repository = ce.get('image', '').split('@', 1)[0].rsplit(':', 1)[0]
+    if not repository.endswith('/ioc-scale-cf-demo-ce/demo-ce'):
+        problems.append('ioc-scale-cf-demo-ce must select the current Go demo-ce image, not legacy Python ce-demo')
+    settings = ce.get('environment', {})
+    if settings.get('ADVERTISED_GRPC_ADDRESS') != 'ioc-scale-cf-demo-ce:18001':
+        problems.append('Go Demo CE must advertise ioc-scale-cf-demo-ce:18001')
+    target = settings.get('CE_CONFIG_FILE')
+    expected = str(Path(env['DEMO_CE_CONFIG_FILE']).resolve())
+    mounts = [mount for mount in ce.get('volumes', []) if mount.get('target') == target]
+    if not target or len(mounts) != 1 or mounts[0].get('type') != 'bind' or \
+            mounts[0].get('source') != expected or not mounts[0].get('read_only'):
+        problems.append('Go Demo CE must mount the selected NOA content config read-only at CE_CONFIG_FILE')
+    if problems:
+        raise ValueError('CF contract mismatch before startup: ' + '; '.join(problems) +
+                         '. Select the current CF deployment checkout; no deployment was changed.')
 
 
 def identities(mas_id):
@@ -62,6 +86,8 @@ def installation(owner, state, cf, demo_env):
     return owner | {'RUNTIME_ADAPTER': 'openshell', 'RUNTIME_IDENTITY_FILE': str(state / 'identities.yaml'),
         'COMPOSE_PROJECT_NAME': PROJECT, 'COMPOSE_FILE': str(DEMO / 'compose/compose.openshell.yaml'),
         'COMPOSE_ENV_FILES': ','.join(str(path) for path in (cf / '.env', demo_env)),
+        # CF's amd64 default must not constrain the native shared runtime images.
+        'DOCKER_DEFAULT_PLATFORM': '',
         'DEMO_ROOT': str(DEMO), 'NOA_OPENSHELL_STATE_DIRECTORY': str(state),
         'NOA_OPENSHELL_UID': str(os.getuid()), 'NOA_OPENSHELL_GID': str(os.getgid()),
         'NOA_OPENSHELL_OTLP_HTTP_ENDPOINT': 'http://host.openshell.internal:19318'}
@@ -126,24 +152,41 @@ def main():
         DEMO_MGMT_URL=env.get('DEMO_MGMT_URL', 'http://127.0.0.1:19000'),
         NOA_DEMO_BASE_URL=env.get('NOA_DEMO_BASE_URL', 'http://127.0.0.1:' + env.get('NOA_UI_PORT', '18190')),
         DEMO_AUDIT_BASE_URL=env.get('DEMO_AUDIT_BASE_URL', 'http://127.0.0.1:18182'))
+    command_timeout = int(env.get('DEMO_COMMAND_TIMEOUT', '300'))
+    pull_timeout = int(env.get('DEMO_PULL_TIMEOUT', '180'))
+    wait_timeout = int(env.get('DEMO_WAIT_TIMEOUT', '180'))
+    if min(command_timeout, pull_timeout, wait_timeout) <= 0:
+        raise ValueError('Demo command, pull and wait timeouts must be positive seconds')
 
     def run(command, **kwargs):
+        default_timeout = pull_timeout if list(command[:2]) == ['docker', 'pull'] else command_timeout
+        kwargs.setdefault('timeout', default_timeout)
         return subprocess.run([str(item) for item in command], cwd=ROOT, env=kwargs.pop('env', env), check=True, **kwargs)
 
     def platform(*command, **kwargs):
+        if command and command[0] == 'up' and '--wait' in command:
+            command = (command[0], '--wait-timeout', str(wait_timeout), *command[1:])
         return run(['docker', 'compose', '-p', CF_PROJECT, '-f', state / 'cf.compose.json', *command], **kwargs)
 
     def application(*command, bootstrap=False):
         files = ['-f', DEMO / 'compose/compose.openshell.yaml', '-f', RECIPE]
         if bootstrap:
             files += ['-f', state / 'bootstrap.compose.json']
+        if command and command[0] == 'up':
+            command = (command[0], '--pull', 'never', *command[1:])
+            if '--wait' in command:
+                command = (command[0], '--wait-timeout', str(wait_timeout), *command[1:])
         return run(['docker', 'compose', '-p', PROJECT, '--profile', 'openshell',
                     '--env-file', cf / '.env', '--env-file', demo_env, '--env-file', runtime_env,
                     *files, *command], env={key: value for key, value in env.items() if key != 'DOCKER_DEFAULT_PLATFORM'})
 
     def controller(action):
+        # The protected runtime file owns application Compose inputs, not the
+        # separate controller container's Compose invocation.
         return subprocess.run(['bash', str(ROOT / 'scripts/runtime/run-enforcement-proxy-runtime.sh'), action],
-            cwd=ROOT, check=True, env={key: value for key, value in env.items() if key != 'DOCKER_DEFAULT_PLATFORM'} |
+            cwd=ROOT, check=True, timeout=command_timeout,
+            env={key: value for key, value in env.items()
+                 if key != 'DOCKER_DEFAULT_PLATFORM' and not key.startswith('COMPOSE_')} |
                 {'RUNTIME_ENV': str(runtime_env), 'DEV_BUILD': 'false'})
 
     if args.action in ('down', 'status'):
@@ -163,7 +206,7 @@ def main():
             env[key] = platform('ps', '-q', service, capture_output=True, text=True).stdout.strip()
             if not env[key] or '\n' in env[key]:
                 raise ValueError('Missing unique isolated CF service: ' + service)
-        run([sys.executable, DEMO / 'verification/verify_openshell.py'])
+        run([sys.executable, DEMO / 'verification/verify_openshell.py'], timeout=int(env.get('DEMO_VERIFY_TIMEOUT', '1800')))
         return
 
     if env.get('DEMO_BOOTSTRAP', 'yes') != 'yes':
@@ -176,7 +219,9 @@ def main():
         '-f', DEMO / 'compose/compose.openshell-platform.yaml', *overrides,
         '--profile', '*', 'config', '--format', 'json'],
         capture_output=True, text=True)
-    platform_config = isolate_platform(json.loads(rendered.stdout))
+    rendered_platform = json.loads(rendered.stdout)
+    validate_platform(rendered_platform, env)
+    platform_config = isolate_platform(rendered_platform)
     if args.action in ('doctor', 'config'):
         print('Isolated NOA CF/OXP render ready; gateway and native sandboxes are not live-qualified.')
         return
@@ -201,9 +246,11 @@ def main():
                 raise ValueError('Cannot build a digest image; use images=pull or build=false')
             command = ['docker', 'build', '--secret', 'id=github_token,env=GITHUB_TOKEN', '-t', images[key],
                        '-f', ROOT / 'deployments/docker' / dockerfile]
-            run([*command, *(['--target', target] if target else []), ROOT], env=tool_environment)
+            run([*command, *(['--target', target] if target else []), ROOT], env=tool_environment,
+                timeout=int(env.get('DEMO_BUILD_TIMEOUT', '1800')))
         run(['docker', 'build', '-t', images['FRONTEND_IMAGE'],
-             '-f', ROOT / 'deployments/docker/Dockerfile.enforcement-proxy-frontend', ROOT / 'frontend'], env=tool_environment)
+             '-f', ROOT / 'deployments/docker/Dockerfile.enforcement-proxy-frontend', ROOT / 'frontend'], env=tool_environment,
+             timeout=int(env.get('DEMO_BUILD_TIMEOUT', '1800')))
     else:
         for image in images.values():
             run(['docker', 'image', 'inspect', image], stdout=subprocess.DEVNULL)
@@ -213,7 +260,7 @@ def main():
         run(['docker', 'build', '--platform', 'linux/amd64', '--target', 'openshell', '--build-arg',
             'MAS_IMAGE=' + env.get('DEMO_MAS_IMAGE', 'ghcr.io/cisco-eti/oxp/container-images/noa-trip-planner-a2a:latest'),
             '-t', env.get('NOA_OPENSHELL_MAS_IMAGE', 'ioc-noa-mas-openshell:dev'), DEMO / 'runtime'])
-        run(['docker', 'build', '--platform', env.get('DEMO_PLATFORM', 'linux/amd64'), '-t', 'ioc-noa-demo-ui:dev', DEMO / 'ui'])
+        run(['docker', 'build', '-t', 'ioc-noa-demo-ui:dev', DEMO / 'ui'], env=tool_environment)
     fixture = Installation(state, env, images)
     fixture.prepare()
     settings = installation(installation_settings(env, state) | images, state, cf, demo_env)
@@ -264,4 +311,7 @@ if __name__ == '__main__':
         main()
     except (ValueError, subprocess.CalledProcessError) as error:
         print(str(error) if isinstance(error, ValueError) else 'NOA OpenShell command failed; state retained.', file=sys.stderr)
+        raise SystemExit(2)
+    except subprocess.TimeoutExpired:
+        print('NOA OpenShell command timed out; containers and all data volumes retained.', file=sys.stderr)
         raise SystemExit(2)

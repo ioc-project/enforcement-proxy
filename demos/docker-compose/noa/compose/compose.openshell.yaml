@@ -72,7 +72,6 @@ services:
   # The controller preserves browser ingress via its native moderator forward.
   demo-noa-ui:
     image: ioc-noa-demo-ui:dev
-    platform: ${DEMO_PLATFORM:-linux/amd64}
     ports: ["127.0.0.1:${NOA_UI_PORT:-18190}:80"]
     extra_hosts: ["host.docker.internal:host-gateway"]
     volumes: ["${DEMO_ROOT}/openshell/ui.conf:/etc/nginx/conf.d/default.conf:ro"]
