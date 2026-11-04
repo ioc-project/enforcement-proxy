@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-11-04T10:29:54Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-11-04T11:47:39Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Open
@@ -12,6 +12,7 @@ This is local exported work state, not live remote state or runtime verification
 | `2my` | Cognition Engine integration | blocked | P1 | rafaelsi | 2026-09-11 |
 | `8gt` | RISK: upstream SLIM/SHADi support and production security remain unconfirmed | open | P1 | copasseron | 2026-09-25 |
 | `e4hu` | RISK: OpenShell middleware is a research-preview, HTTP/1.x-only contract | open | P1 | copasseron | — |
+| `k3ds` | Import the SHADi host cache in its own native build step | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `o8o7` | Publish qualified native OCI images without QEMU rebuilds | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `yb4e` | Fix PR 365 integration runner disk exhaustion | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `gxf` | DISAGREEMENT: does Cilium mediate, or only observe? | open | P2 | jdiaconu | — |
