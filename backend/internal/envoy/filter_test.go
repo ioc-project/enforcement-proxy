@@ -310,6 +310,25 @@ func TestUnconfiguredRouteBypassesMediation(t *testing.T) {
 	}
 }
 
+func TestEmptyRouteDirectionsLeaveCallerHTTPUnmediated(t *testing.T) {
+	for _, direction := range []string{"inbound", "outbound"} {
+		t.Run(direction, func(t *testing.T) {
+			client := captureCF{requests: make(chan cf.Request, 1)}
+			audit := &store{}
+			cb := callbacks{result: make(chan int, 1)}
+			f := newTestHTTPFilter(Config{Routes: RouteTable{Direction: direction, Routes: []Route{}}, Mediation: mediation.Service{CF: client, Store: audit}, MaxBodyBytes: 100}, cb)
+			defer f.OnDestroy()
+			h := headers{":path": "/ask", ":method": "POST", "content-type": "application/json"}
+			if f.DecodeHeaders(h, false) != Continue || f.DecodeData([]byte(`{"question":"trip"}`), true) != Continue {
+				t.Fatal("empty route direction intercepted caller HTTP")
+			}
+			if len(client.requests) != 0 || len(cb.result) != 0 || len(audit.records) != 0 {
+				t.Fatal("empty route direction emitted mediation or audit")
+			}
+		})
+	}
+}
+
 func TestConfiguredBlockRecordsOnlyAfterLocalReply(t *testing.T) {
 	events := make(chan string, 2)
 	cb := orderedCallbacks{result: make(chan int, 1), events: events}

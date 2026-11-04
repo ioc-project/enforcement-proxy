@@ -187,6 +187,13 @@ successful traffic cannot establish business permissions or missing rewrite/tool
 untrusted discovery targets and keep incomplete coverage explicit. No per-MAS adapter route file
 is required in the supported automatic path.
 
+A declared Envoy member without a supported route still receives its canonical identity settings
+when the MAS has at least one supported connection. Kubernetes qualifies its actual installed Pod
+generation through the same owner, admission, artifact and lease checks. Its coverage remains zero
+with `NoSupportedMediatedConnection`, `Qualified=false` and a non-`Active` phase; a physical lease
+does not establish mediated coverage. Empty route tables leave its HTTP traffic unmediated.
+An entirely route-free nonempty MAS is rejected. An empty member list remains desired removal.
+
 ## Placement and activation
 
 Docker uses one Envoy gateway per MAS; Kubernetes/Minikube uses an injected Istio Envoy per adopted
@@ -211,6 +218,12 @@ Owned component credentials use an installation-scoped signer and platform secre
 an approved existing signer may be supplied, otherwise an internal CA is bootstrapped. Rotation
 starts at two-thirds of credential lifetime. That signer cannot grant external CFN/upstream access.
 No new certificate service is required, and private keys never appear in public configuration/status.
+
+SHADi credential installation requires an acknowledged receipt for each exact Pod UID. If the
+trusted init finishes successfully before that acknowledgement is persisted, the controller revokes
+the binding and replaces that owner-validated Pod using UID and resource-version preconditions.
+The replacement receives fresh physical credentials and must qualify normally; init exit status
+alone never establishes installation proof.
 
 ## Watcher and updates
 
