@@ -18,7 +18,7 @@ import (
 
 const openShellClient = "openshell-client"
 const openShellIngressHost = "ioc-ingress.invalid"
-const openShellCompilerRevision = "openshell-docker-v2"
+const openShellCompilerRevision = "openshell-docker-v3"
 
 // Gateway installation policy is protected input, not discovered CFN identity.
 // The gateway must use the same Docker engine and register Middleware with JWT
@@ -388,7 +388,8 @@ func BuildOpenShellPlan(ids IdentityConfig, model ComposeModel, opts EnvoyOption
 	p.InputFingerprint = shortHash(string(input))
 	p.Generation = shortHash(string(raw))
 	for name, w := range p.OpenShell.Sandboxes {
-		w.Name = "ioc-" + shortHash(opts.Installation+"|"+p.Generation+"|"+name)
+		// Pinned v0.1.6 routable sandbox names are DNS labels of at most 19 bytes.
+		w.Name = "ioc-" + shortHash(opts.Installation + "|" + p.Generation + "|" + name)[:15]
 		p.OpenShell.Sandboxes[name] = w
 	}
 	applied := filepath.Join(opts.OutputDirectory, "openshell", p.Generation)

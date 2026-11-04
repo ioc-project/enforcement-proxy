@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -80,6 +81,41 @@ func TestOpenShellPlanCanonicalReplicasAndExactRoutes(t *testing.T) {
 	for _, w := range restarted.OpenShell.Sandboxes {
 		if openShellUUID.MatchString(w.Name) {
 			t.Fatal("planned name masquerades as authenticated UUID")
+		}
+	}
+}
+
+func TestOpenShellPhysicalNamesFitPinnedGatewayContract(t *testing.T) {
+	ids, model, opts, policy := openShellFixture(t)
+	n := 2
+	worker := model.Services["worker"]
+	worker.Scale = &n
+	model.Services["worker"] = worker
+	first, err := BuildOpenShellPlan(ids, model, opts, policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repeated, err := BuildOpenShellPlan(ids, model, opts, policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts.Epoch = "replacement-writer"
+	replacement, err := BuildOpenShellPlan(ids, model, opts, policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	validName := regexp.MustCompile(`^ioc-[0-9a-f]{15}$`)
+	seen := map[string]bool{}
+	for key, sandbox := range first.OpenShell.Sandboxes {
+		if len(sandbox.Name) > 19 || !validName.MatchString(sandbox.Name) || seen[sandbox.Name] {
+			t.Fatalf("sandbox name violates pinned routable-name contract: %q", sandbox.Name)
+		}
+		seen[sandbox.Name] = true
+		if repeated.OpenShell.Sandboxes[key].Name != sandbox.Name || replacement.OpenShell.Sandboxes[key].Name == sandbox.Name {
+			t.Fatal("physical names must be stable within a generation and change on replacement")
+		}
+		if replacement.OpenShell.Sandboxes[key].AgentID != sandbox.AgentID {
+			t.Fatal("physical name replacement changed canonical identity")
 		}
 	}
 }
