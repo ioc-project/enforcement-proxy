@@ -9,6 +9,8 @@ import tempfile
 import unittest
 from unittest.mock import MagicMock, patch
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -24,6 +26,11 @@ TUNNELS = module('openshell_adapter_tunnels', 'scripts/runtime/openshell_tunnels
 
 
 class OpenShellAdapterRuntimeTests(unittest.TestCase):
+    def test_client_tmpfs_options_are_one_absolute_mount(self):
+        recipe = yaml.safe_load((ROOT / 'deployments/compose/enforcement-proxy-runtime/compose.yaml').read_text())
+        self.assertEqual(recipe['services']['openshell-client']['tmpfs'],
+                         ['/tmp:rw,noexec,nosuid,size=32m,mode=1777'])
+
     def test_cli_release_checksums_are_fixed_for_both_linux_targets(self):
         self.assertEqual(INSTALLER.VERSION, '0.1.6')
         self.assertEqual(INSTALLER.REVISION, 'ac7f615cd12d5cc49cb16eb1f5f10ffeb1e90f47')

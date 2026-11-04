@@ -250,7 +250,7 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-    tmpfs: [/tmp:rw,noexec,nosuid,size=32m,mode=1777]
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=32m,mode=1777"]
     environment:
       XDG_CONFIG_HOME: /tmp/openshell-cli
       HOME: /tmp
