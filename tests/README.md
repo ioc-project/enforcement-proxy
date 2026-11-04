@@ -47,3 +47,9 @@ The backend keeps Go tests in their package, grouped into behavioral files such 
 `context_test.go`, `reconciler_test.go` and `resources_test.go`. Related input cases
 use table tests. Tests requiring external CF/PostgreSQL services remain in
 `*_integration_test.go` with their existing opt-in environment settings.
+
+The main-based Beads tests use real temporary Git repositories and the embedded Beads database.
+Run `python3 -m unittest tests.tooling.test_beads_main_sync` with Beads 1.1.2 installed.
+Database integration cases skip when `bd` is unavailable; snapshot-comparison tests still run.
+The fixtures include an advertised legacy Dolt ref, pending task edits, failed bootstrap,
+main advancing before export, stale relationships and Git hook guards.

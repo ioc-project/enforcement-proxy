@@ -7,7 +7,8 @@ Accepted decisions, implemented code and verified runtime behavior are separate 
 ## Beads workflow
 
 This repository uses Beads (`bd`) for durable task tracking.
-Read [.agents/skills/beads/SKILL.md](.agents/skills/beads/SKILL.md), then run `bd prime` and `bd ready`.
+Read [.agents/skills/beads/SKILL.md](.agents/skills/beads/SKILL.md), run
+`python3 scripts/beads/main_sync.py sync`, then `bd prime` and `bd ready`.
 Create/claim work before coding. Durable context belongs in committed tasks or canonical docs;
 `bd remember` is disposable local context, not an independent project memory or backlog.
 The Beads snapshot committed on `main` (`.beads/issues.jsonl`) is the shared source of truth.
@@ -21,7 +22,8 @@ Publish intentional Beads changes with the related code/docs through the authori
 
 The conservative profile is default: do not commit, push code, publish external docs
 without user authorization. A local issue update is not publication to main. Run relevant checks,
-close completed work only, export safely, regenerate views, inspect `git status` and report remaining
+close completed work only, run `python3 scripts/beads/main_sync.py export`, regenerate views,
+inspect `git status` and report remaining
 work/sync needs. User instructions take precedence. Do not treat old schedule/prose as authorization.
 
 ## Documentation conventions

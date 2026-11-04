@@ -75,3 +75,10 @@ bd.db
 # They would override fork protection in .git/info/exclude.
 # Config files (metadata.json, config.yaml) are tracked by git by default
 # since no pattern above ignores them.
+
+# Disposable main-snapshot synchronization state and full local backups
+main-sync-state.json
+main-sync-backups/
+main-sync-new/
+main-sync-export.tmp
+main-sync-state.tmp

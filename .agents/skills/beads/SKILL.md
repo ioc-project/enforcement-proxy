@@ -9,21 +9,12 @@ Use Beads as the shared project task system. The snapshot on main is authoritati
 
 ## First Step
 
-For this repository, synchronize the disposable local database from the authoritative main
-snapshot using [docs/README.md](../../../docs/README.md#beads-synchronization) before reading task
-state. Do not use an independent Dolt remote or publish unrelated local-only records.
-
-Run:
-
-```bash
-bd prime
-```
-
-If that prints nothing, check whether the repository has an active Beads workspace:
-
-```bash
-bd where
-```
+From the primary checkout, run `python3 scripts/beads/main_sync.py sync` before `bd prime`
+and `bd ready`. Main is authoritative. A refusal means pending work or Git integration needs
+attention; do not bypass it with a raw import/export or a Dolt remote pull.
+See [synchronization](../../../docs/README.md#beads-synchronization).
+After intentional updates use `python3 scripts/beads/main_sync.py export`, regenerate docs,
+and review the diff. A local update is not published until its authorized commit reaches main.
 
 ## Preferred Route
 

@@ -2,7 +2,8 @@
 
 The `.beads/issues.jsonl` snapshot committed on `main` is the shared task state.
 Local Dolt is a disposable working copy used by `bd`; it is not a separate backlog.
-Follow [synchronization and safe export](../docs/README.md#beads-synchronization) before
+Use `python3 scripts/beads/main_sync.py sync` and follow
+[synchronization and guarded export](../docs/README.md#beads-synchronization) before
 reading or changing task state. Auto-export is disabled. Do not use `bd dolt pull/push`.
 
 Use `bd list`, `bd show <id>`, `bd update <id> --claim` and `bd close <id>` after

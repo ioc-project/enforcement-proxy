@@ -2,12 +2,12 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-11-04T13:48:41Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-11-04T14:16:19Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Summary
 
-50 active, 18 blocked, 11 deferred and 334 closed records.
+50 active, 18 blocked, 11 deferred and 335 closed records.
 
 Accepted ADR 0045 sets December 15 delivery to Sidecar (Kubernetes/Envoy via explicit manifests), an OpenShell middleware adapter and AgentBridge A2A/MCP over HTTP/1.x on OpenShell; SHADi follows in a later release and OpenShell replaces the supervisor. Scoped automatic injection is implemented after PR #347; production identity/release qualification remains open and it stays outside the December gate. Implementation and validation evidence live in [architecture](architecture.md#progress-against-architecture). See [team assignments](team-assignments.md#agentbridge-collaboration-with-the-core-team) for AgentBridge delivery, shared-core/security and contract/audit responsibilities.
 
@@ -32,6 +32,7 @@ None in this snapshot.
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
+| `yjtu` | Make main-based Beads synchronization reproducible and guarded | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `jxuc` | Align main documentation and Beads after adapter and CI merges | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `lqyw` | Implement ADR 0044 automatic adapter reconciliation | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `yb4e` | Fix PR 365 integration runner disk exhaustion | closed | P1 | Rafael Silva (rafaelsi) | — |
@@ -39,6 +40,5 @@ None in this snapshot.
 | `df5` | [epic] Container supervisor flavor | closed | P1 | copasseron | — |
 | `df5.2` | Supervisor core: PID-1 process supervision + mediation entrypoint | closed | P1 | copasseron | — |
 | `x8v` | Supervisor explicit-denial decision superseded by OpenShell | closed | P2 | — | — |
-| `o8o7` | Publish qualified native OCI images without QEMU rebuilds | closed | P1 | Rafael Silva (rafaelsi) | — |
 
 See [actions](actions.md), [issues](issues.md), [discussions](discussions.md) and [decision log](decision-log.md).
