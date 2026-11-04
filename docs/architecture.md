@@ -266,7 +266,9 @@ templates. The launcher derives its private enrollment descriptor from the nativ
 Docker events and periodic full observations reconcile independent MAS projects;
 physical replica slots preserve canonical logical IDs and have distinct credentials and startup
 receipts. Neither platform reads CFN for discovery. Opaque application TLS remains outside the
-current visibility boundary. Demo migration is deferred to a separate PR.
+current visibility boundary. The NOA Compose and Minikube demos now use this canonical setup
+path (PR #367, merged 2026-11-04); see the [demo overview](demos/README.md) for
+scenario coverage and qualification evidence.
 
 Isolated qualification on 2026-11-02 used actual adapters and the published CF protocol with an
 explicitly controlled test double. It did not establish production CF/CE policy acceptance:

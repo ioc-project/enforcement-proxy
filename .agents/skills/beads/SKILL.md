@@ -5,9 +5,13 @@ description: Use when working in a repository that uses bd or Beads for durable 
 
 # Beads
 
-Use Beads as the shared project task system. Local plans, scratch files, and personal memories are useful, but they are not the durable source of truth for project work.
+Use Beads as the shared project task system. The snapshot on main is authoritative; local plans, scratch files and database memories cannot override it.
 
 ## First Step
+
+For this repository, synchronize the disposable local database from the authoritative main
+snapshot using [docs/README.md](../../../docs/README.md#beads-synchronization) before reading task
+state. Do not use an independent Dolt remote or publish unrelated local-only records.
 
 Run:
 

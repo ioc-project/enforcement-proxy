@@ -159,7 +159,7 @@ Inspect [actions](actions.md) for actual issue prerequisites.
 ## Completed / Retired Epics
 
 """ + issue_table([x for x in epics if x["status"] == "closed"])
-    out["roadmap.md"] += "\n## How To Regenerate\n\nSafely export reconciled Dolt state, then run `python3 scripts/docs/generate_docs.py` and `make docs-beads-check`.\n"
+    out["roadmap.md"] += "\n## How To Regenerate\n\nSynchronize the working copy from main, safely export intentional Beads updates, then run `python3 scripts/docs/generate_docs.py` and `make docs-beads-check`.\n"
     risk = lambda x: (x["issue_type"] in {"bug", "decision"} or bool(set(x.get("labels", [])) & {"risk", "disagreement"}) or "RISK:" in x["title"])
     out["issues.md"] = page("Issues and Risks") + "## Open\n\n" + issue_table([x for x in active if risk(x)])
     out["issues.md"] += "\n## Deferred\n\n" + issue_table([x for x in issues if x["status"] == "deferred" and risk(x)])

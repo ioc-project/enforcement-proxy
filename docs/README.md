@@ -18,7 +18,8 @@ Start with [architecture](architecture.md) for current components and evidence, 
 | [roadmap](roadmap.md), [status](status.md), [actions](actions.md) | Generated | Dated Beads snapshots |
 | [issues](issues.md), [discussions](discussions.md), [decision log](decision-log.md) | Generated | Risks, pending topics and ADR status |
 
-Beads/Dolt owns work state. JSONL is its passive export. Specs own requirements; code and named
+The Beads snapshot committed on `main` owns shared work state. Local Dolt is a disposable working
+copy of that snapshot. Specs own requirements; code and named
 runs establish implementation/verification. A conflict between them is an explicit implementation
 gap, not permission to silently weaken a requirement. Accepted ADRs may be unimplemented;
 Proposed ADRs do not supersede accepted decisions. CF owns its published schema.
@@ -32,7 +33,7 @@ The fixed charter/roadmap/team `##` headings remain a TOME contract.
 
 ## Generation and checks
 
-After reconciling local Dolt and export, run:
+After synchronizing from main and making intentional task changes with `bd`, run:
 
 ```sh
 bd export -o /tmp/proxy-beads-export.jsonl
@@ -57,8 +58,30 @@ validates export IDs, generated views, local Markdown links/anchors, matching ag
 and required headings. It cannot prove architectural truth or live runtime behavior.
 The generated timestamp is derived from the exported records, not the machine clock.
 
-Normal issue synchronization uses Dolt. Never run an export that erases missing local records;
-recover first. A local export is not a Dolt push, and neither is a code commit.
+## Beads synchronization
+
+As selected by Rafael on 2026-11-04, `.beads/issues.jsonl` on `main` is authoritative.
+The independent `refs/dolt/data` workflow is retired for this repository. Do not run
+`bd dolt pull/push`; local database history and memories cannot override main.
+Keep `export.auto` disabled so reads or task edits cannot silently replace the tracked snapshot.
+
+Before using a local database, fetch main and compare its snapshot with a temporary `bd export`.
+On a clean main checkout, fast-forward to `origin/main`. In a feature worktree, bring the latest
+main snapshot into the branch through the normal Git integration workflow. Preserve intentional
+uncommitted work before replacing anything. Import the reviewed snapshot with
+`bd import .beads/issues.jsonl --dry-run`, then `bd import .beads/issues.jsonl --allow-stale`:
+main wins over local timestamps. Import is an upsert, so it does **not** remove local-only records.
+If such records exist, stop using that divergent copy, back it up, and obtain authorization to
+discard them or explicitly include them in the proposed change. After authorized removal, verify
+that exported IDs, fields and dependencies match the committed snapshot before resuming work.
+Do not use destructive `bd init --discard-remote`; this workflow does not replace remote Dolt history.
+
+Use `bd` for intentional task updates, export safely using the guard above, regenerate views,
+and review the diff against main. The guard protects committed records from accidental loss;
+it does not authorize adding unrelated local-only work. Include Beads changes in the same Git
+commit/PR as the work they describe. A local update or export is not published until its commit
+reaches main. Local-only memories are disposable context; durable project facts belong in the
+reviewed task records or canonical documentation.
 
 ## Publication
 

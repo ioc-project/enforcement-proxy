@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-11-04T11:47:39Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-11-04T13:48:41Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Intent
@@ -73,7 +73,6 @@ outside the December gate. OpenShell replaces the proxy-owned supervisor under A
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
 | `02j` | AgentBridge flavor: SHADi sender authorization over direct SLIM | deferred | P1 | copasseron | — |
-| `lqyw` | Implement ADR 0044 automatic adapter reconciliation | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `15c` | Trace correlation — traceparent propagation | deferred | P2 | rafaelsi | — |
 | `3dz` | CF trace ingestion — the Tracing contract (ioc.cf.tracing.v1) | deferred | P2 | rafaelsi | — |
 | `ifh` | Interceptor SDK data path | open | P3 | rafaelsi | — |
@@ -107,10 +106,11 @@ Inspect [actions](actions.md) for actual issue prerequisites.
 | `06w` | Request logging and best-effort audit | closed | P1 | rafaelsi | 2026-10-30 |
 | `4cp` | Docs & charter realignment to the GATS architecture | closed | P1 | — | 2026-07-31 |
 | `df5` | [epic] Container supervisor flavor | closed | P1 | copasseron | — |
+| `lqyw` | Implement ADR 0044 automatic adapter reconciliation | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `qmp` | Enforcement proxy core | closed | P1 | rafaelsi | 2026-11-13 |
 | `3sm` | Explorer UI for local proxy debugging | closed | P2 | rafaelsi | 2026-12-15 |
 | `j3c` | Interceptor SDK implementation work (recovered parent) | closed | P2 | — | — |
 
 ## How To Regenerate
 
-Safely export reconciled Dolt state, then run `python3 scripts/docs/generate_docs.py` and `make docs-beads-check`.
+Synchronize the working copy from main, safely export intentional Beads updates, then run `python3 scripts/docs/generate_docs.py` and `make docs-beads-check`.
