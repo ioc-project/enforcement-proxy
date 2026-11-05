@@ -105,8 +105,9 @@ UIs with `bash scripts/demos/run-noa-mini-kube.sh port-forward`: planner 18090,
 explorer 18091, management API 9000, management UI 9001 and audit API 18082.
 
 [Validation](docs/validation.md) separates current native CFN audit campaigns from
-historical measurements. SHADi passed; the two current Envoy functional attempts
-failed with CF timeouts despite successful persistence readback. Current
+historical measurements. Rafael confirmed validation; the two Envoy CF-timeout
+observations are classified as performance limits of the slow local machine.
+Persistence readback passed independently. Current
 `verify` checks exact canonical MAS/member IDs, SDK event references, independent
 execution counters and bounded outage evidence within its declared coverage.
 

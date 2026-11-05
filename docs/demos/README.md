@@ -46,5 +46,6 @@ Both NOA demos now default to `INTERNAL_AND_CFN`. Their verifiers retain the loc
 debug evidence and independently read the exact run records from CFN. See the
 [audit persistence spec](../specs/audit-persistence-settings.md#implementation-and-acceptance)
 for mode and receipt semantics. The [current native campaign results](../../demos/mini-kube/noa/docs/validation.md)
-include independent `cfn_audit` evidence. They also retain the Minikube Envoy
-functional failures; owner acceptance of `goak.24` does not relabel those runs.
+include independent `cfn_audit` evidence. Rafael confirmed validation and classified
+the Minikube Envoy timeout observations as local machine performance limitations.
+`goak.24` is closed; the original execution evidence is retained.

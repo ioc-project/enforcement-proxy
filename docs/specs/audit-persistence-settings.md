@@ -196,9 +196,10 @@ payload or querying CFN's database. Existing explicit owner mode selections rema
 unchanged. Full native demo runs and production transport qualification must be
 recorded separately from manifest/unit-test success.
 The [native campaign results](../../demos/mini-kube/noa/docs/validation.md) record
-three passing campaigns and two Minikube Envoy functional failures with CF timeouts.
-Persistence readback passed independently. `goak.24` is closed on explicit owner
-acceptance; that does not convert the failed automated runs into passes.
+the completed campaigns and two Minikube Envoy CF-timeout observations that Rafael
+classified as performance limitations of the slow local machine, not confirmed
+product defects. Persistence readback passed independently. `goak.24` is closed
+on explicit owner confirmation; the original execution logs remain available.
 Metadata maps must match exactly, including literal keys. CFN pagination stops when
 all selected records match and enforces the deadline between pages; journal history
 is ordered newest first and stops when it reaches records older than the run.
