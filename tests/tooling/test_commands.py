@@ -103,6 +103,35 @@ class ComposeFlavorGraphTest(unittest.TestCase):
 
 
 class CIWorkflowTest(unittest.TestCase):
+    def test_optional_go_cache_export_is_bounded_and_discards_partial_results(self):
+        root = Path(__file__).parents[2]
+        workflow = yaml.safe_load((root / '.github/workflows/ci.yml').read_text())
+        steps = [step for job in workflow['jobs'].values() for step in job.get('steps', [])
+                 if step.get('name') == 'Extract Go compiler cache']
+        self.assertTrue(steps)
+        for step in steps:
+            self.assertIn('timeout ', step['run'], 'optional exporter must not hold the image/integration gate')
+            for outcome in ('success', 'failure', 'hang'):
+                with self.subTest(outcome=outcome), tempfile.TemporaryDirectory() as temporary:
+                    folder = Path(temporary)
+                    docker = folder / 'docker'
+                    docker.write_text('#!' + sys.executable + '\n' +
+                        'import os, pathlib, sys\n' +
+                        'cache = pathlib.Path(os.environ["RUNNER_TEMP"]) / "go-build-cache"\n' +
+                        'cache.mkdir(exist_ok=True)\n(cache / "entry").write_text("cache")\n' +
+                        'mode = os.environ["CACHE_TEST_OUTCOME"]\n' +
+                        'if mode == "hang": os.execvp("sleep", ["sleep", "30"])\n' +
+                        'sys.exit(23 if mode == "failure" else 0)\n')
+                    docker.chmod(0o755)
+                    command = step['run'].replace('120s', '1s')
+                    result = subprocess.run(['bash', '-c', command], cwd=root,
+                        env=os.environ | {'PATH': str(folder) + os.pathsep + os.environ['PATH'],
+                            'RUNNER_TEMP': temporary, 'CACHE_TEST_OUTCOME': outcome},
+                        text=True, capture_output=True, timeout=5)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual((folder / 'go-build-cache/entry').exists(), outcome == 'success')
+                    self.assertEqual('::warning::' in result.stdout, outcome != 'success')
+
     def test_published_images_match_tested_builds_and_require_main(self):
         workflow = yaml.safe_load((Path(__file__).parents[2] / '.github/workflows/ci.yml').read_text())
         build = workflow['jobs']['container-images']
