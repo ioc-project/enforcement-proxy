@@ -144,7 +144,8 @@ class Runtime:
             assert sandbox['mas_id'] == self.identity.mas_id, 'Sandbox belongs to another canonical MAS'
             role = self.identity.role(sandbox['agent_id'])
             assert role in (*AGENTS, 'mcp') and role not in self.sandboxes
-            actual = by_id[sandbox['sandbox_id']]
+            actual = by_id.get(sandbox['sandbox_id'])
+            assert actual is not None, 'Sandbox inventory changed during qualification'
             assert actual['phase'].lower() == 'ready', 'Sandbox is not ready'
             ids = run(['docker', 'ps', '-q', '--filter', 'label=openshell.ai/managed-by=openshell',
                 '--filter', 'label=openshell.ai/isolation-role=sandbox',

@@ -744,6 +744,27 @@ class IndependentToolReceiptTest(unittest.TestCase):
 
 
 class NativeEvidenceTest(unittest.TestCase):
+    def test_replaced_sandbox_is_a_readiness_failure_not_an_unhandled_lookup(self):
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory).resolve()
+            canonical_fixture(state / 'provisioning')
+            identity = launcher.OpenShellIdentity(state / 'provisioning', launcher.PROJECT)
+            projected = state / 'identities.yaml'
+            projected.write_text(json.dumps(identity.projection()))
+            (state / 'installation.env').write_text('RUNTIME_ADAPTER=openshell\n'
+                f'COMPOSE_PROJECT_NAME={launcher.PROJECT}\nDEMO_IDENTITY_DIRECTORY={state / "provisioning"}\n'
+                f'RUNTIME_IDENTITY_FILE={projected}\n')
+            inspection = [{'Config': {'Env': ['OPENSHELL_MIDDLEWARE_CONFIG=/config.json']}}]
+            config = {'sandboxes': [{'mas_id': identity.mas_id,
+                'agent_id': identity.aliases['noa-moderator'], 'sandbox_id': 'replaced'}]}
+            with patch.dict(os.environ, NOA_OPENSHELL_STATE_DIRECTORY=str(state)), \
+                    patch.object(verification.Runtime, 'service', return_value='owned'), \
+                    patch.object(verification.Runtime, 'cli', return_value=SimpleNamespace(stdout='{"sandboxes":[]}')), \
+                    patch.object(verification, 'run', return_value=SimpleNamespace(stdout=json.dumps(inspection))), \
+                    patch.object(verification, 'container_file', return_value=config):
+                with self.assertRaisesRegex(AssertionError, 'inventory changed'):
+                    verification.Runtime()
+
     def test_concurrency_keeps_all_a2a_gates_and_never_masks_authorization_failure(self):
         records, spans = [], []
         for index, (source, destination, protocol) in enumerate(sorted(evidence.canonical_routes(self.identity)), 1):
