@@ -29,6 +29,7 @@ import helm_deploy
 import settings
 import cf_platform
 import protected
+import names
 
 ENV = settings.environment()
 ADAPTER = ENV.get("DEMO_ADAPTER", "envoy")
@@ -86,9 +87,10 @@ class Cluster:
     def wait(self, name, namespace=NAMESPACE):
         # A SHADi sender can enter kubelet's 300s restart backoff before its
         # downstream receiver becomes Ready. Keep waiting for actual readiness.
-        timeout = 600 if ADAPTER == "shadi" and name in ("noa", "noa-moderator", *WORKLOADS, "noa-mcp") else 240
-        self.kubectl("-n", namespace, "rollout", "status", "deployment/" + name, f"--timeout={timeout}s")
-        print("ready:", namespace + "/" + name, flush=True)
+        timeout = 600 if ADAPTER == "shadi" and names.role(name, ENV) in ("noa", "noa-moderator", *WORKLOADS, "noa-mcp") else 240
+        physical = names.deployment(name, ENV)
+        self.kubectl("-n", namespace, "rollout", "status", "deployment/" + physical, f"--timeout={timeout}s")
+        print("ready:", namespace + "/" + physical, flush=True)
 
     @contextlib.contextmanager
     def forward(self, service, port, namespace=NAMESPACE):
@@ -330,6 +332,7 @@ def prepare_qualification(directory):
 
 
 def up(cluster, directory, llm_env=None):
+    names.prefix(ENV)
     resolve_identity(cluster)
     if ENV.get('DEMO_CONTENT_CONFIG'):
         raise ValueError('DEMO_CONTENT_CONFIG cannot override the native canonical identity policy')
@@ -472,7 +475,7 @@ def configure(cluster, directory, images=None):
     # Helm-owned Jobs create databases and repair the existing OTLP schema.
     # Init containers gate dependent processes on those explicit prerequisites.
     cf_platform.initialize(cluster, infrastructure(images))
-    for name in ("ioc-scale-cf-mgmt-svc", "enforcement-mediation-core", "ioc-scale-cfn-svc", "oxp-api", "event-exporter", "otel-collector"):
+    for name in ("ioc-scale-cf-mgmt-svc", "mediation-core", "ioc-scale-cfn-svc", "oxp-api", "event-exporter", "otel-collector"):
         cluster.wait(name)
     # Persist only public run metadata; credential material stays in Kubernetes.
     if ADAPTER == 'envoy':
@@ -508,7 +511,7 @@ def refresh(cluster):
     for name in ("ioc-scale-db", "postgres", "clickhouse-server", "neo4j"):
         # The API-server owns defaulted rollingUpdate fields; an explicit
         # targeted merge patch removes them before the SSA manifest update.
-        cluster.kubectl("-n", NAMESPACE, "patch", "deployment/" + name, "--type=merge", "--patch", json.dumps({"spec": {"strategy": {"type": "Recreate", "rollingUpdate": None}}}))
+        cluster.kubectl("-n", NAMESPACE, "patch", "deployment/" + names.deployment(name), "--type=merge", "--patch", json.dumps({"spec": {"strategy": {"type": "Recreate", "rollingUpdate": None}}}))
     state = json.loads(cluster.kubectl("-n", NAMESPACE, "get", "configmap", "demo-state", "-o", "json"))
     activate(cluster, images, identity.config(env=ENV)["mas_id"])
 
@@ -580,15 +583,15 @@ def require_fresh_installation(cluster):
             ce_template_path=DEMO_ROOT / 'helm/files' / ('provision-policy.json'),
             management_origin='kubernetes:' + cluster.context + '/namespace:' + NAMESPACE + '/service:ioc-scale-cf-mgmt-svc:9000')
         owner = {'ADAPTER_IDENTITY_CONFIG': str((output / 'identities.json').resolve()),
-                 'DEMO_ADAPTER': ADAPTER}
+                 'DEMO_ADAPTER': ADAPTER, 'DEMO_CONTAINER_PREFIX': names.prefix(ENV)}
         if identity.demo_config(env=owner) != supplied:
             raise ValueError()
         expected = {'namespace': NAMESPACE, 'adapter': ADAPTER}
         if settings.journal(ENV):
             for item in supplied['workloads']:
                 name = item['workload_ref'].split('/Deployment:', 1)[1]
-                expected[name + '.journal-secret'] = 'noa-journal-' + name
-                expected[name + '.journal-writer-uri-san'] = 'spiffe://noa.local/journal/' + name
+                expected[name + '.journal-secret'] = 'noa-journal-' + names.role(name, ENV)
+                expected[name + '.journal-writer-uri-san'] = 'spiffe://noa.local/journal/' + names.role(name, ENV)
         data = live['data']
         if (set(data) != {*expected, 'identity.yaml'}
                 or any(data.get(key) != value for key, value in expected.items())
@@ -679,7 +682,7 @@ def activate(cluster, images, mas_id):
         "workloadNamespaces": [NAMESPACE], "release": {"bundleConfigMap": "demo-release"},
         "istio": {"telemetryProvider": "noa-otel"}, "development": {"allowInsecure": True},
         "runtime": {"CF_ENFORCEMENT_ADDRESS": f"ioc-scale-cfn-svc.{NAMESPACE}.svc.cluster.local:9003",
-            "CF_ENFORCEMENT_ALLOW_PLAINTEXT": "true", "AUDIT_JOURNAL_ADDRESS": f"enforcement-mediation-core.{NAMESPACE}.svc.cluster.local:8081",
+            "CF_ENFORCEMENT_ALLOW_PLAINTEXT": "true", "AUDIT_JOURNAL_ADDRESS": f"mediation-core.{NAMESPACE}.svc.cluster.local:8081",
             "AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL": "true", "BOUNDARY_ACTIVITY_ENABLED": "false",
             **settings.runtime(ENV, ADAPTER)},
         "identities": {"noa-identities": declaration}}
@@ -692,10 +695,10 @@ def activate(cluster, images, mas_id):
         operator_values['runtime'].update(settings.journal_client('/etc/sidecar/journal'))
         operator_values['runtime']['AUDIT_JOURNAL_WRITER_IDENTITIES'] = journal['writerIdentities']
         declaration['journalSecrets'] = {item['workload_ref'].split('/Deployment:', 1)[1]: {
-            'name': 'noa-journal-' + item['workload_ref'].split('/Deployment:', 1)[1],
-            'writerURISAN': 'spiffe://noa.local/journal/' + item['workload_ref'].split('/Deployment:', 1)[1]}
+            'name': 'noa-journal-' + names.role(item['workload_ref'].split('/Deployment:', 1)[1], ENV),
+            'writerURISAN': 'spiffe://noa.local/journal/' + names.role(item['workload_ref'].split('/Deployment:', 1)[1], ENV)}
             for item in identity.config(mas_id, ENV)['workloads']}
-    values = {"fullnameOverride": "enforcement", "runtime": {"enabled": False}, "operator": operator_values}
+    values = {"fullnameOverride": names.prefix(ENV) + "-enforcement", "runtime": {"enabled": False}, "operator": operator_values}
     command("minikube", "ssh", "-p", cluster.context, "--", "docker", "tag", images["operator"], "localhost:5000/operator:" + operator_tag)
     with tempfile.TemporaryDirectory(prefix="ioc-noa-values-") as temp:
         file = Path(temp) / "values.json"
@@ -705,7 +708,7 @@ def activate(cluster, images, mas_id):
         rendered = command("helm", "template", "noa", chart, "--namespace", OPERATOR_NAMESPACE, "-f", file, "--include-crds")
         cluster.kubectl("apply", "--dry-run=server", "-f", "-", data=rendered)
         command("helm", "upgrade", "--install", "noa", chart, "--kube-context", cluster.context, "--namespace", OPERATOR_NAMESPACE, "-f", file, *helm_deploy.upgrade_flags(command))
-    cluster.wait("enforcement-operator", OPERATOR_NAMESPACE)
+    cluster.wait(names.deployment("operator", ENV), OPERATOR_NAMESPACE)
     wait_prepared_config(cluster,supplied)
     helm_deploy.install(cluster, command, images, mas_id,activate=bool(supplied["workloads"]))
     if not supplied["workloads"]:
@@ -714,7 +717,7 @@ def activate(cluster, images, mas_id):
         return
     for item in identity.config(mas_id, ENV)['workloads']:
         cluster.wait(item['workload_ref'].split('/Deployment:', 1)[1])
-    for name in ("noa-ui", "enforcement-explorer"):
+    for name in ("noa-ui", "frontend"):
         cluster.wait(name)
     if ADAPTER == "envoy":
         wait_proxies(cluster)
@@ -764,7 +767,7 @@ def wait_prepared_config(cluster,supplied):
             staged=bool(prepared) if ADAPTER=='shadi' else expected.keys()<=prepared
             if staged:
                 for name,member in expected.items():
-                    deployment=json.loads(cluster.kubectl('-n',NAMESPACE,'get','deployment/'+name,'-o','json'))
+                    deployment=json.loads(cluster.kubectl('-n',NAMESPACE,'get','deployment/'+names.deployment(name),'-o','json'))
                     apps=[c for c in deployment['spec']['template']['spec']['containers'] if c['name']=='app']
                     identity_values={'MAS_ID':supplied['mas_id'],'WORKSPACE':'default'}
                     key='agent_id' if member['kind']=='agent' else 'mcp_server_id'
@@ -784,7 +787,7 @@ def wait_proxies(cluster):
     # reference. ProxyReady records native artifact/filter observations.
     for _ in range(120):
         bindings = json.loads(cluster.kubectl("-n", NAMESPACE, "get", "mediationbindings", "-o", "json"))["items"]
-        expected = set(protected.WORKLOADS)
+        expected = {names.deployment(role, ENV) for role in protected.WORKLOADS}
         if len(bindings) == len(expected) and {b["spec"]["workloadName"] for b in bindings} == expected:
             if all(all(any(c["type"] == kind and c["status"] == "True"
                            and c.get("observedGeneration") == b["metadata"]["generation"]
@@ -813,10 +816,10 @@ def verify(cluster):
 def serve(cluster):
     # Keep platform forwards alive during manual onboarding; NOA UI starts after attach.
     ports = (("noa-ui", int(ENV.get("NOA_UI_PORT", 18090)), 80),
-             ("enforcement-explorer", int(ENV.get("EXPLORER_UI_PORT", 18091)), 80),
+             ("frontend", int(ENV.get("EXPLORER_UI_PORT", 18091)), 80),
              ("ioc-scale-cf-mgmt-svc", int(ENV.get("MGMT_PORT", 9000)), 9000),
              ("ioc-scale-cf-mgmt-plane-ui", int(ENV.get("CF_UI_PORT", 9001)), 9001),
-             ("enforcement-mediation-core", int(ENV.get("AUDIT_HTTP_PORT", 18082)), 8082))
+             ("mediation-core", int(ENV.get("AUDIT_HTTP_PORT", 18082)), 8082))
     processes = {}
     try:
         while True:
@@ -843,12 +846,12 @@ def attached_images(cluster):
 
 def workload_names(cluster):
     objects = json.loads(cluster.kubectl("-n", NAMESPACE, "get", "deployments", "-l", "ioc.cisco.com/demo=noa-minikube", "-o", "json"))["items"]
-    return [o["metadata"]["name"] for o in objects if o["metadata"]["name"].startswith("noa")]
+    return [o["metadata"]["name"] for o in objects if names.role(o["metadata"]["name"], ENV).startswith("noa")]
 
 
 def lifecycle(cluster, action):
     if action == "register-ce":
-        cluster.kubectl("-n", NAMESPACE, "scale", "deployment/ioc-scale-cf-demo-ce", "--replicas=1")
+        cluster.kubectl("-n", NAMESPACE, "scale", "deployment/" + names.deployment("ioc-scale-cf-demo-ce"), "--replicas=1")
         cluster.wait("ioc-scale-cf-demo-ce")
         print("CE registered. Associate it with the MAS in CFN UI, then action=attach with ADAPTER_IDENTITY_CONFIG.")
     elif action == "attach":
@@ -857,18 +860,18 @@ def lifecycle(cluster, action):
         adopt(cluster, attached_images(cluster))
     elif action == "down":
         for name in workload_names(cluster):
-            cluster.kubectl("-n", NAMESPACE, "scale", "deployment/" + name, "--replicas=0")
+            cluster.kubectl("-n", NAMESPACE, "scale", "deployment/" + names.deployment(name), "--replicas=0")
         print("NOA workload stopped; shared platform, audit records and PVCs retained.")
     elif action in ("cf-stop", "cf-start"):
-        cluster.kubectl("-n", NAMESPACE, "scale", "deployment/ioc-scale-cfn-svc", "--replicas=" + ("0" if action == "cf-stop" else "1"))
+        cluster.kubectl("-n", NAMESPACE, "scale", "deployment/" + names.deployment("ioc-scale-cfn-svc"), "--replicas=" + ("0" if action == "cf-stop" else "1"))
         if action == "cf-start":
             cluster.wait("ioc-scale-cfn-svc")
     elif action == "reset":
-        cluster.kubectl("-n", NAMESPACE, "exec", "deployment/postgres", "--", "sh", "-ec", 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "TRUNCATE TABLE audit_records"')
+        cluster.kubectl("-n", NAMESPACE, "exec", "deployment/" + names.deployment("postgres"), "--", "sh", "-ec", 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "TRUNCATE TABLE audit_records"')
     elif action == "execution-containers":
         pods = json.loads(cluster.kubectl("-n", NAMESPACE, "get", "pods", "-l", "ioc.cisco.com/demo=noa-minikube", "-o", "json"))["items"]
-        names = {"noa", "noa-moderator", "noa-mcp", *WORKLOADS}
-        print("\n".join("pod/" + pod["metadata"]["name"] for pod in pods if pod["metadata"].get("labels", {}).get("app") in names))
+        roles = {"noa", "noa-moderator", "noa-mcp", *WORKLOADS}
+        print("\n".join("pod/" + pod["metadata"]["name"] for pod in pods if pod["metadata"].get("labels", {}).get("app") in roles))
     elif action == "images":
         for key, image in sorted(IMAGE_SOURCES.items()):
             print(key + "\t" + image)
@@ -887,6 +890,7 @@ def main():
     parser.add_argument("--linux-dir", type=Path)
     parser.add_argument("--llm-env", type=Path)
     args = parser.parse_args()
+    names.prefix(ENV)
     cluster = Cluster(args.context)
     if args.action in ('up', 'configure', 'adopt', 'attach', 'refresh', 'verify'):
         resolve_identity(cluster)
@@ -930,9 +934,9 @@ def main():
         # Bounded app/operator logs only; do not dump credentials or database env.
         for name, namespace, container in (
                 *((role, NAMESPACE, "app") for role in WORKLOADS),
-                *(("enforcement-operator", OPERATOR_NAMESPACE, None),)):
+                *(("operator", OPERATOR_NAMESPACE, None),)):
             print("==>", namespace + "/" + name, flush=True)
-            arguments = ["-n", namespace, "logs", "deployment/" + name, "--tail=100"]
+            arguments = ["-n", namespace, "logs", "deployment/" + names.deployment(name), "--tail=100"]
             if container:
                 arguments.extend(["-c", container])
             print(cluster.kubectl(*arguments))

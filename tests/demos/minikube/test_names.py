@@ -1,0 +1,58 @@
+"""Visible Kubernetes names follow the Compose container_name contract."""
+import importlib.util
+from pathlib import Path
+import unittest
+import subprocess
+import yaml
+import json
+import tempfile
+from unittest.mock import Mock
+
+ROOT = Path(__file__).resolve().parents[3]
+
+class NamesTest(unittest.TestCase):
+    def test_compose_names_and_explicit_installation_prefix(self):
+        spec = importlib.util.spec_from_file_location('native_names', ROOT/'demos/mini-kube/noa/runtime/names.py')
+        names = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(names)
+        for role, suffix in {'noa':'api', 'noa-moderator':'moderator', 'noa-mcp':'mcp',
+                             'noa-ui':'ui', 'frontend':'enforcement-explorer-ui',
+                             'operator':'enforcement-operator', 'postgres':'enforcement-postgres',
+                             'mediation-core':'enforcement-mediation-core', 'event-exporter':'event-exporter'}.items():
+            self.assertEqual(names.deployment(role, {}), 'ioc-scale-demo-noa-'+suffix)
+            self.assertEqual(names.deployment(role, {'DEMO_CONTAINER_PREFIX':'team-demo'}), 'team-demo-'+suffix)
+            self.assertEqual(names.role('team-demo-'+suffix, {'DEMO_CONTAINER_PREFIX':'team-demo'}), role)
+        for prefix in ('', 'UPPER', 'bad/name', 'x'*28):
+            with self.assertRaises(ValueError): names.prefix({'DEMO_CONTAINER_PREFIX':prefix})
+        # Invalid naming input must fail before creating CF records or a receipt.
+        spec = importlib.util.spec_from_file_location('native_provision', ROOT/'demos/mini-kube/noa/bootstrap/provision.py')
+        provision = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(provision)
+        config = json.loads((ROOT/'demos/mini-kube/noa/config/bootstrap.json').read_text())
+        config['deployment_prefix'] = 'bad/name'
+        management = Mock(base='http://127.0.0.1:9000')
+        management.call.side_effect = AssertionError('invalid prefix reached the registry')
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)/'owner'
+            with self.assertRaises(ValueError):
+                provision.provision(management, config, 'ioc-noa-demo', output)
+            management.call.assert_not_called()
+            self.assertFalse(output.exists())
+
+    def test_helm_physical_names_and_stable_dns_and_storage(self):
+        for prefix in ('ioc-scale-demo-noa', 'team-demo'):
+            result = subprocess.run(['helm', 'template', 'noa-demo', str(ROOT/'demos/mini-kube/noa/helm'),
+                                     '--set', 'deploymentPrefix='+prefix], text=True, capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            objects = [o for o in yaml.safe_load_all(result.stdout) if o]
+            deployments = {o['metadata']['name'] for o in objects if o['kind'] == 'Deployment'}
+            self.assertTrue({prefix+'-'+s for s in ('api', 'moderator', 'schedule-agent', 'itinerary-agent',
+                                                   'concierge-agent', 'mcp', 'ui', 'enforcement-mediation-core',
+                                                   'enforcement-explorer-ui', 'enforcement-postgres')} <= deployments)
+            services = {o['metadata']['name'] for o in objects if o['kind'] == 'Service'}
+            self.assertTrue({'noa', 'noa-mcp', 'mediation-core', 'frontend', 'postgres'} <= services)
+            pvc = {o['metadata']['name'] for o in objects if o['kind'] == 'PersistentVolumeClaim'}
+            self.assertIn('postgres-data', pvc)
+            self.assertTrue({'ioc-scale-oxp-api', 'ioc-scale-oxp-rabbitmq', 'ioc-scale-oxp-clickhouse',
+                             'ioc-scale-oxp-otel-collector', 'ioc-scale-oxp-analysis'} <= deployments)
+            self.assertIn(prefix+'-event-exporter', deployments)

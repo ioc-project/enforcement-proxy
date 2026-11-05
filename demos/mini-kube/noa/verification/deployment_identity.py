@@ -1,5 +1,6 @@
 """Expected native Kubernetes audit identities from the owner's local deployment artifact."""
 import json
+import importlib.util
 import os
 import re
 import unicodedata
@@ -8,6 +9,9 @@ from pathlib import Path
 
 
 DEMO_ROOT = Path(__file__).resolve().parents[1]
+_naming_spec = importlib.util.spec_from_file_location("noa_physical_names", DEMO_ROOT / "runtime/names.py")
+naming = importlib.util.module_from_spec(_naming_spec)
+_naming_spec.loader.exec_module(naming)
 SERVICES = {
     "noa-caller": "noa",
     "noa-moderator": "noa-moderator",
@@ -78,7 +82,7 @@ def load_deployment_identity(adapter, path=None, *, namespace='ioc-noa-demo'):
     if len(workloads) != len(services) or len(external) != 1:
         raise ValueError("authoritative demo identity must contain exactly the adopted workloads and provider")
     for alias, service in services.items():
-        reference = prefix + service
+        reference = prefix + naming.deployment(service)
         matches = [item for item in workloads if isinstance(item, dict) and item.get("workload_ref") == reference]
         if len(matches) != 1:
             raise ValueError(f"authoritative identity requires exactly one {reference}")

@@ -20,7 +20,7 @@ class KubernetesChartTests(unittest.TestCase):
         docs=self.render()
         deployments=[o for o in docs if o['kind']=='Deployment']
         self.assertEqual(len(deployments),1)
-        self.assertTrue(deployments[0]['metadata']['name'].endswith('-operator'))
+        self.assertEqual(deployments[0]['metadata']['name'], 'ioc-enforcement-proxy-operator')
         self.assertEqual(deployments[0]['spec']['template']['spec']['containers'][0]['name'], 'operator')
         self.assertFalse(any(o['kind'] in ('ClusterRole','Secret') for o in docs))
         self.assertFalse(any('sidecar-spec.yaml' in o.get('data',{}) for o in docs))
@@ -41,16 +41,29 @@ class KubernetesChartTests(unittest.TestCase):
     def test_optional_shared_runtime_has_no_handwritten_adapter_requirements(self):
         docs=self.render('--set','runtime.enabled=true')
         deployments=[o['metadata']['name'] for o in docs if o['kind']=='Deployment']
-        self.assertEqual(set(deployments),{'test-ioc-enforcement-proxy-operator','test-ioc-enforcement-proxy-mediation-core','test-ioc-enforcement-proxy-postgres'})
+        self.assertEqual(set(deployments),{'ioc-enforcement-proxy-operator','ioc-enforcement-proxy-mediation-core','ioc-enforcement-proxy-postgres'})
         claim=next(o for o in docs if o['kind']=='PersistentVolumeClaim')
         self.assertEqual(claim['metadata']['annotations']['helm.sh/resource-policy'],'keep')
         self.assertFalse(any(o['metadata']['name'].endswith(('-proxy','-shadi')) for o in docs))
+
+    def test_compose_names_resolve_services_without_renaming_persistent_storage(self):
+        docs = self.render('--set', 'runtime.enabled=true,frontend.enabled=true')
+        deployments = {o['metadata']['name'] for o in docs if o['kind'] == 'Deployment'}
+        self.assertEqual(deployments, {'ioc-enforcement-proxy-operator', 'ioc-enforcement-proxy-mediation-core', 'ioc-enforcement-proxy-explorer-ui', 'ioc-enforcement-proxy-postgres'})
+        services = {o['metadata']['name'] for o in docs if o['kind'] == 'Service'}
+        self.assertEqual(services, {'ioc-enforcement-proxy-mediation-core', 'ioc-enforcement-proxy-explorer-ui', 'ioc-enforcement-proxy-postgres'})
+        claim = next(o for o in docs if o['kind'] == 'PersistentVolumeClaim')
+        self.assertEqual(claim['metadata']['name'], 'test-ioc-enforcement-proxy-postgres')
+        config = next(o['data'] for o in docs if o['kind'] == 'ConfigMap' and 'API_UPSTREAM_URL' in o.get('data', {}))
+        self.assertEqual(config['API_UPSTREAM_URL'], 'http://ioc-enforcement-proxy-mediation-core:8082')
 
     def test_controller_uses_runtime_prefix_override_with_valid_rbac_names(self):
         docs = self.render('--set', 'fullnameOverride=custom-enforcement,runtime.enabled=true')
         names = {o['metadata']['name'] for o in docs if o['kind'] == 'Deployment'}
         self.assertEqual(names, {'custom-enforcement-operator',
                                 'custom-enforcement-mediation-core', 'custom-enforcement-postgres'})
+        self.assertEqual({o['metadata']['name'] for o in docs if o['kind'] == 'Service'},
+                         {'custom-enforcement-mediation-core', 'custom-enforcement-postgres'})
         long_docs = self.render('--set', 'fullnameOverride=' + 'x' * 48)
         for obj in long_docs:
             self.assertLessEqual(len(obj.get('metadata', {}).get('name', '')), 63)
@@ -63,7 +76,7 @@ class KubernetesChartTests(unittest.TestCase):
         for mode in ['AUDIT_PERSISTENCE_MODE_NONE','AUDIT_PERSISTENCE_MODE_CFN']:
             docs=self.render('--set','runtime.enabled=true,postgres.enabled=false','--set','mediationCore.auditPersistenceMode='+mode)
             self.assertFalse(any(o['kind']=='PersistentVolumeClaim' for o in docs))
-            core=next(o for o in docs if o['kind']=='Deployment' and o['metadata']['name'].endswith('-mediation-core'))
+            core=next(o for o in docs if o['kind']=='Deployment' and o['metadata']['name'] == 'ioc-enforcement-proxy-mediation-core')
             self.assertFalse(core['spec']['template']['spec'].get('initContainers'))
         self.assertIn('internal audit',self.render('--set','runtime.enabled=true,postgres.enabled=false',success=False))
 
@@ -127,7 +140,7 @@ class KubernetesChartTests(unittest.TestCase):
     def test_shared_journal_secret_is_readonly_and_server_rotation_changes_template(self):
         def core(secret):
             docs=self.render('--set','runtime.enabled=true','--set','journal.serverSecret='+secret)
-            return next(o['spec']['template'] for o in docs if o['kind']=='Deployment' and o['metadata']['name'].endswith('-mediation-core'))
+            return next(o['spec']['template'] for o in docs if o['kind']=='Deployment' and o['metadata']['name'] == 'ioc-enforcement-proxy-mediation-core')
         first=core('journal-v1');second=core('journal-v2')
         self.assertNotEqual(first,second)
         mount=next(m for m in first['spec']['containers'][0]['volumeMounts'] if m['name']=='journal')

@@ -2,7 +2,7 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: redis
+  name: {{ include "noa.deployment" (dict "root" . "name" "redis") }}
   namespace: {{ .Release.Namespace | quote }}
   labels: &id001
     app: redis

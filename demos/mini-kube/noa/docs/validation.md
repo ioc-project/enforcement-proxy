@@ -10,6 +10,55 @@
 
 [Back to the run guide](../README.md)
 
+## Compose naming and native functional checks (2026-11-04)
+
+Base source: `afb06057d42c74c9e38aaef8bcc6436e592ec9c9`, with the local Compose-name
+alignment. The isolated profile `ioc-noa-main-afb0605` used Kubernetes 1.35.1,
+Calico, Istio 1.30.2 for Envoy, eight reserved CPUs and 10 GiB. The global
+`kubectl` context remained `docker-desktop`; the Compose stack was paused while
+its containers and volumes were retained.
+
+Physical NOA names now follow `ioc-scale-demo-noa-*`, shared enforcement names
+follow `ioc-scale-demo-noa-enforcement-*`, and OXP follows the CF Compose
+`ioc-scale-oxp-*` names. The generic deployment chart uses
+`ioc-enforcement-proxy-*` by default. Prefix selectors, logical Service aliases
+and resource replacement requirements are documented in the run guides.
+
+The old protected generation was retired through the production transition
+helper: revoke admission, observe zero old Pods, delete exact owned Deployments
+and let finalizers clean retired bindings. A new explicit owner artifact changed
+only workload refs, retaining the MAS and all agent/MCP/provider IDs. The original
+provisioning receipt/artifacts were retained. Old database writers were stopped
+before replacing their Deployments; PVC UIDs and credential references were kept.
+
+Validation:
+
+- Native Python suite: 167 cases, passing with two opt-in live cases skipped.
+  Deployment/Helm/tooling suite: 50 passing cases. Helm lint, Python compilation,
+  shell syntax and documentation consistency checks passed.
+- SHADi: real ALLOW, BLOCK and CF-unavailable cases passed after migration, followed
+  by three independent native MCP probes: neutral arguments allowed, credential
+  export blocked and personal-data arguments blocked. The evidence checks exact
+  canonical IDs and destination execution effects. LLM traffic is unmediated;
+  native SHADi MCP remains experimental.
+- The first run after the OXP restart failed the allowed-flow assertion because CF
+  timed out on the concierge delegation. The destination counter did not advance.
+  The warm repeat passed; the failing evidence was retained and no deadlines were
+  relaxed. This is functional evidence, not a reliability or load qualification.
+- Envoy's exact-artifact ABI phase passed; the earlier native flow passed ALLOW,
+  BLOCK and the three MCP probes. Full verification did not pass: the CF-outage
+  assertion saw local validation rejection, and a repeat rejected a CF ALLOW when
+  activation became invalid before forwarding. No protected upstream execution
+  was observed for those rejected requests. Availability investigation remains
+  open as Bead `qljy`; this run does not claim complete Envoy requalification.
+  Opaque HTTPS model traffic and UI ingress remain unmediated.
+
+The host-local evidence summary is
+`integration-results/main-minikube-afb0605/qualification-summary.json`, with the
+individual native, MCP, failed-run and resource-identity records referenced there.
+Runtime evidence and the protected local environment are not release inputs.
+This run does not add a live held-allow/stale-lease or adversarial bypass claim.
+
 ## Migration packaging checks (2026-11-03)
 
 The native demo now owns its application wrappers and tests, UI and lockfile,

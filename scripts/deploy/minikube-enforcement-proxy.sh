@@ -285,13 +285,13 @@ forward_ports() {
   require_deployment_inputs
   [[ -n "$(image_ref mediationCore)" ]] || return 0
   require_command kubectl
-  local fn k; fn="$(fullname)"
+  local k
   k=(kubectl --context "${PROFILE}" -n "${NAMESPACE}" port-forward --address 127.0.0.1)
   trap 'kill $(jobs -p) 2>/dev/null || true; cleanup_generated_files' EXIT INT TERM
   if [[ -n "$(image_ref frontend)" ]]; then
-    "${k[@]}" "svc/${fn}-frontend" "${FRONTEND_PORT}:80" &
+    "${k[@]}" "svc/$(image_ref _frontendService)" "${FRONTEND_PORT}:80" &
   fi
-  "${k[@]}" "svc/${fn}-mediation-core" "${BFF_HTTP_PORT}:8082" &
+  "${k[@]}" "svc/$(image_ref _mediationCoreService)" "${BFF_HTTP_PORT}:8082" &
   echo "UI http://127.0.0.1:${FRONTEND_PORT}  BFF http://127.0.0.1:${BFF_HTTP_PORT}"
   wait
 }

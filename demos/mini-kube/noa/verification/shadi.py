@@ -11,6 +11,7 @@ from urllib.parse import urlencode
 _identity_spec = importlib.util.spec_from_file_location('noa_minikube_identities', Path(__file__).with_name('identities.py'))
 _identity = importlib.util.module_from_spec(_identity_spec)
 _identity_spec.loader.exec_module(_identity)
+names = _identity.names
 
 COUNTERS = ("moderator", "schedule-agent", "itinerary-agent", "concierge-agent")
 ROUTES = (("noa-caller", "noa-moderator"), *(("noa-moderator", "noa-" + n) for n in COUNTERS[1:]))
@@ -89,14 +90,14 @@ def verify(cluster, root, namespace, request):
         result = {}
         code = "import json,urllib.request; print(json.dumps(json.load(urllib.request.urlopen('http://127.0.0.1:8000/execution-count', timeout=5))))"
         for name in COUNTERS:
-            result[name] = json.loads(cluster.kubectl("-n", namespace, "exec", "deployment/noa-" + name,
+            result[name] = json.loads(cluster.kubectl("-n", namespace, "exec", "deployment/" + names.deployment("noa-" + name),
                                               "-c", "app", "--", "/app/bin/python", "-c", code).strip())
         return result
 
     try:
         with contextlib.ExitStack() as stack:
             ui = stack.enter_context(cluster.forward("noa-ui", 80))
-            audit = stack.enter_context(cluster.forward("enforcement-mediation-core", 8082))
+            audit = stack.enter_context(cluster.forward("mediation-core", 8082))
 
             def ask(question, traceparent=None):
                 traceparent = traceparent or "00-" + uuid.uuid4().hex + "-" + uuid.uuid4().hex[:16] + "-01"
@@ -145,7 +146,7 @@ def verify(cluster, root, namespace, request):
             replicas = live["spec"]["replicas"]
             before = counters()
             try:
-                cluster.kubectl("-n", namespace, "scale", "deployment/ioc-scale-cfn-svc", "--replicas=0")
+                cluster.kubectl("-n", namespace, "scale", "deployment/" + names.deployment("ioc-scale-cfn-svc"), "--replicas=0")
                 deadline = time.monotonic() + 120
                 while True:
                     pods = json.loads(cluster.kubectl("-n", namespace, "get", "pods", "-l", "app=ioc-scale-cfn-svc", "-o", "json"))
@@ -169,7 +170,7 @@ def verify(cluster, root, namespace, request):
                 evidence["cases"].append({"case": "CF outage", "http_status": status, "traceparent": traceparent,
                                           "records": outage, "before": before, "after": after, "passed": True})
             finally:
-                cluster.kubectl("-n", namespace, "scale", "deployment/ioc-scale-cfn-svc", "--replicas=" + str(replicas))
+                cluster.kubectl("-n", namespace, "scale", "deployment/" + names.deployment("ioc-scale-cfn-svc"), "--replicas=" + str(replicas))
                 cluster.wait("ioc-scale-cfn-svc")
             evidence["passed"] = True
     except Exception as error:

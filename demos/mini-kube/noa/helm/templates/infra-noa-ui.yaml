@@ -2,7 +2,7 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: noa-ui
+  name: {{ include "noa.deployment" (dict "root" . "name" "noa-ui") }}
   namespace: {{ .Release.Namespace | quote }}
   labels: &id001
     app: noa-ui

@@ -3,6 +3,7 @@ from pathlib import Path
 import json
 import unicodedata
 import yaml
+import names
 
 NAMESPACE = 'ioc-noa-demo'
 
@@ -90,7 +91,7 @@ def demo_config(mas_id=None, env=None):
                 'noa-concierge-agent': 'agent', 'noa-mcp': 'mcp_server'}
     prefix = 'kubernetes:' + NAMESPACE + '/Deployment:'
     actual = {item['workload_ref']: item['kind'] for item in result['workloads']}
-    if actual != {prefix + name: kind for name, kind in expected.items()}:
+    if actual != {prefix + names.deployment(name, env): kind for name, kind in expected.items()}:
         raise ValueError('complete canonical demo identity requires every exact workload and resource kind')
     providers = result.get('external_destinations', [])
     if len(providers) != 1 or providers[0]['setting'] != 'AI_GATEWAY_BASE_URL':
@@ -103,12 +104,12 @@ def entry(mas_id, env=None, adapter='envoy'):
             'identity': json.dumps(config(mas_id, env), sort_keys=True)}
 
 
-def policy(raw, supplied, adapter):
+def policy(raw, supplied, adapter, env=None):
     """Bind the demo's explicit local roles to owner IDs, without registry reads."""
     prefix = 'kubernetes:' + NAMESPACE + '/Deployment:'
     members = {item['workload_ref']: item.get('agent_id') or item.get('mcp_server_id')
                for item in supplied['workloads']}
-    roles = {name: members.get(prefix + deployment) for name, deployment in {
+    roles = {name: members.get(prefix + names.deployment(deployment, env)) for name, deployment in {
         'moderator': 'noa-moderator',
         'caller': 'noa',
         'schedule_agent': 'noa-schedule-agent', 'itinerary_agent': 'noa-itinerary-agent',

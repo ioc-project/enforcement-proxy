@@ -14,7 +14,10 @@ bootstrap = provisioner.bootstrap
 
 
 def config():
-    return bootstrap.load_config(DEMO / 'config/bootstrap.json')
+    import names
+    result = bootstrap.load_config(DEMO / 'config/bootstrap.json')
+    result['deployment_prefix'] = names.prefix(settings.environment())
+    return result
 
 
 def bind(cluster, namespace):

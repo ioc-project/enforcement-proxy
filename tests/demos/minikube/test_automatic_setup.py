@@ -73,7 +73,7 @@ class CanonicalSetupTest(unittest.TestCase):
 
     def test_rendered_envoy_owners_keep_uid_gid_and_exact_one_shot_guard(self):
         _, objects = self.render('envoy')
-        deployments={item['metadata']['name']: item for item in objects if item['kind']=='Deployment'}
+        deployments={item['spec']['template']['metadata']['labels']['app']: item for item in objects if item['kind']=='Deployment'}
         for name in ('noa','noa-moderator','noa-schedule-agent','noa-itinerary-agent','noa-concierge-agent','noa-mcp'):
             template=deployments[name]['spec']['template']
             app=template['spec']['containers'][0]
@@ -147,7 +147,7 @@ class CanonicalSetupTest(unittest.TestCase):
         entry = operator['identities']['noa-identities']
         self.assertEqual(json.loads(entry['identity'])['mas_id'], 'canonical-mas')
         self.assertEqual(len(entry['journalSecrets']), 6)
-        self.assertEqual(entry['journalSecrets']['noa-mcp']['name'], 'noa-journal-noa-mcp')
+        self.assertEqual(entry['journalSecrets']['ioc-scale-demo-noa-mcp']['name'], 'noa-journal-noa-mcp')
         self.assertNotIn('PRIVATE KEY', json.dumps(captured))
         self.assertFalse(any('multiagentsystem' in str(call) for call in cluster.kubectl.call_args_list))
 
@@ -189,8 +189,8 @@ class CanonicalSetupTest(unittest.TestCase):
     def test_template_stage_wait_checks_real_ids_and_current_conditions(self):
         spec=importlib.util.spec_from_file_location('mini_staged_owner_driver',RUNTIME/'run.py')
         driver=importlib.util.module_from_spec(spec);spec.loader.exec_module(driver)
-        supplied={'mas_id':'canonical-mas','workloads':[{'workload_ref':'kubernetes:ioc-noa-demo/Deployment:noa','kind':'agent','agent_id':'owner-agent'}]}
-        binding={'metadata':{'uid':'binding','generation':2,'annotations':{'ioc.cisco.com/identity-source':'noa-identities'}},'spec':{'masUID':'source','workloadName':'noa'},'status':{'conditions':[{'type':'DeploymentPatched','status':'True','observedGeneration':2}]}}
+        supplied={'mas_id':'canonical-mas','workloads':[{'workload_ref':'kubernetes:ioc-noa-demo/Deployment:ioc-scale-demo-noa-api','kind':'agent','agent_id':'owner-agent'}]}
+        binding={'metadata':{'uid':'binding','generation':2,'annotations':{'ioc.cisco.com/identity-source':'noa-identities'}},'spec':{'masUID':'source','workloadName':'ioc-scale-demo-noa-api'},'status':{'conditions':[{'type':'DeploymentPatched','status':'True','observedGeneration':2}]}}
         app={'spec':{'template':{'spec':{'containers':[{'name':'app','env':[{'name':'MAS_ID','value':'canonical-mas'},{'name':'WORKSPACE','value':'default'},{'name':'AGENT_ID','value':'owner-agent'}]}]}}}}
         cluster=Mock()
         def kubectl(*args):

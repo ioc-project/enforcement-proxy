@@ -108,3 +108,42 @@ explorer 18091, management API 9000, management UI 9001 and audit API 18082.
 measured. Those results do not qualify the rebuilt canonical setup. Current
 `verify` checks exact canonical MAS/member IDs, SDK event references, independent
 execution counters and bounded outage evidence within its declared coverage.
+
+## Names shared with Compose
+
+Physical Deployment/Pod names follow the Compose `container_name` pattern.
+`DEMO_CONTAINER_PREFIX` defaults to `ioc-scale-demo-noa` and accepts a lowercase
+DNS label of 1–27 characters. Direct Helm renders use `deploymentPrefix`.
+
+| Logical service | Deployment / Pod prefix |
+|---|---|
+| `operator` | `ioc-scale-demo-noa-enforcement-operator` |
+| `mediation-core` | `ioc-scale-demo-noa-enforcement-mediation-core` |
+| `frontend` | `ioc-scale-demo-noa-enforcement-explorer-ui` |
+| `postgres` | `ioc-scale-demo-noa-enforcement-postgres` |
+| `noa` | `ioc-scale-demo-noa-api` |
+| `noa-moderator` | `ioc-scale-demo-noa-moderator` |
+| `noa-schedule-agent` | `ioc-scale-demo-noa-schedule-agent` |
+| `noa-itinerary-agent` | `ioc-scale-demo-noa-itinerary-agent` |
+| `noa-concierge-agent` | `ioc-scale-demo-noa-concierge-agent` |
+| `noa-mcp` | `ioc-scale-demo-noa-mcp` |
+| `noa-ui` | `ioc-scale-demo-noa-ui` |
+| `event-exporter` | `ioc-scale-demo-noa-event-exporter` |
+
+OXP keeps the CF Compose names: `ioc-scale-oxp-api`, `ioc-scale-oxp-clickhouse`,
+`ioc-scale-oxp-rabbitmq`, `ioc-scale-oxp-redis`, `ioc-scale-oxp-neo4j`,
+`ioc-scale-oxp-otel-collector` and `ioc-scale-oxp-<worker>`. CFN/management names
+already match Compose. Kubernetes registry and content-addressed initializer Jobs
+retain their native infrastructure names.
+
+Kubernetes adds ReplicaSet and Pod suffixes. Services, ServiceAccounts and application labels use logical role aliases
+without the physical Pod prefix; PVC and credential names stay
+stable. Istio proxies and SHADi hosts remain sidecars of their application Pods.
+Generated per-MAS verifier names remain controller-owned and binding-scoped.
+
+Provisioning receipts record the selected deployment prefix. Owner artifacts must
+use the exact Deployment names above (or the configured prefix). Older short-name
+receipts and workload refs are not supported. Changing the prefix recreates
+Deployments: retire protected workloads and stop database/operator writers first,
+retain PVCs and Secrets, and attach the same canonical MAS/member IDs with updated
+workload refs. This does not change the database schema.

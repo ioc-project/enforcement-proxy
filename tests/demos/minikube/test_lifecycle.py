@@ -41,7 +41,7 @@ class HelmPreflightTest(unittest.TestCase):
         objects = helm.documents(driver.command('helm', 'template', helm.RELEASE, helm.CHART,
             '--namespace', helm.NAMESPACE, '--values', '-', data=json.dumps(helm.release_values(desired))))
         deployment = next(obj for obj in objects if obj['kind'] == 'Deployment'
-                          and obj['metadata']['name'] == 'noa-schedule-agent')
+                          and obj['metadata']['name'] == 'ioc-scale-demo-noa-schedule-agent')
         live = deepcopy(deployment)
         live['metadata']['annotations'] = {'meta.helm.sh/release-name': helm.RELEASE,
                                           'meta.helm.sh/release-namespace': helm.NAMESPACE}
