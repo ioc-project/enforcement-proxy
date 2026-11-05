@@ -2,20 +2,18 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-11-05T10:16:28Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-11-05T10:57:01Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Summary
 
-52 active, 18 blocked, 12 deferred and 338 closed records.
+50 active, 18 blocked, 12 deferred and 340 closed records.
 
 Accepted ADR 0045 sets December 15 delivery to Sidecar (Kubernetes/Envoy via explicit manifests), an OpenShell middleware adapter and AgentBridge A2A/MCP over HTTP/1.x on OpenShell; SHADi follows in a later release and OpenShell replaces the supervisor. Scoped automatic injection is implemented after PR #347; production identity/release qualification remains open and it stays outside the December gate. Implementation and validation evidence live in [architecture](architecture.md#progress-against-architecture). See [team assignments](team-assignments.md#agentbridge-collaboration-with-the-core-team) for AgentBridge delivery, shared-core/security and contract/audit responsibilities.
 
 ## In Progress
 
-| ID | Work | State | Priority | Assignee | Due |
-|---|---|---|---|---|---|
-| `1bt2` | Qualify current main demos on isolated Minikube with Envoy and SHADi | in_progress | P1 | Rafael Silva (rafaelsi) | — |
+None in this snapshot.
 
 ## Ready P1 Work
 
@@ -34,13 +32,13 @@ Accepted ADR 0045 sets December 15 delivery to Sidecar (Kubernetes/Envoy via exp
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
+| `1bt2` | Qualify current main demos on isolated Minikube with Envoy and SHADi | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `tfo7` | Align Kubernetes demo and deployment component names with Compose | closed | P2 | Rafael Silva (rafaelsi) | — |
+| `qljy` | Investigate intermittent native Envoy activation rejection during live Minikube qualification | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `10dw` | Qualify main NOA Compose with Envoy and SHADi | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `vw0c` | Resolve current Dependabot vulnerability alerts across main manifests | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `yjtu` | Make main-based Beads synchronization reproducible and guarded | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `jxuc` | Align main documentation and Beads after adapter and CI merges | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `lqyw` | Implement ADR 0044 automatic adapter reconciliation | closed | P1 | Rafael Silva (rafaelsi) | — |
-| `yb4e` | Fix PR 365 integration runner disk exhaustion | closed | P1 | Rafael Silva (rafaelsi) | — |
-| `k3ds` | Import the SHADi host cache in its own native build step | closed | P1 | Rafael Silva (rafaelsi) | — |
 
 See [actions](actions.md), [issues](issues.md), [discussions](discussions.md) and [decision log](decision-log.md).
