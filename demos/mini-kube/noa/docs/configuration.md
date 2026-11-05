@@ -132,3 +132,10 @@ the configured trust root and writer URI SAN. The launcher references those
 credentials and never issues them. Automatic adapter PKI is owned by the shared
 operator's installation signer. Journal TLS is separately qualified from request
 mediation, physical source protection and canonical identity propagation.
+
+Physical Pod names use the Compose container-name pattern, configured by
+`DEMO_CONTAINER_PREFIX` (default `ioc-scale-demo-noa`, 1–27 lowercase DNS-label
+characters). Helm uses `deploymentPrefix`. This setting is part of the explicit
+workload identity/provisioning inputs. Changing it on an existing installation
+requires retiring the old generation and supplying new exact workload refs with
+the same canonical IDs; see [resource naming](../README.md#names-shared-with-compose).

@@ -3,7 +3,7 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ include "ep.fullname" . }}-frontend
+  name: {{ include "ep.component" (dict "root" . "name" "frontend") }}
   labels:
     {{- include "ep.labels" . | nindent 4 }}
 spec:
@@ -41,7 +41,7 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ include "ep.fullname" . }}-frontend
+  name: {{ include "ep.component" (dict "root" . "name" "frontend") }}
   labels:
     {{- include "ep.labels" . | nindent 4 }}
 spec:

@@ -43,7 +43,7 @@
 {{- if hasKey $workload "replicas" }}{{ $replicas = int $workload.replicas }}{{- end }}
 {{- $spec := dict "replicas" $replicas "selector" (dict "matchLabels" (dict "app" $name)) "strategy" $workload.strategy "template" $template }}
 ---
-{{ dict "apiVersion" "apps/v1" "kind" "Deployment" "metadata" $metadata "spec" $spec | toPrettyJson }}
+{{ dict "apiVersion" "apps/v1" "kind" "Deployment" "metadata" (merge (dict "name" (include "noa.deployment" (dict "root" $ "name" $name))) (deepCopy $metadata)) "spec" $spec | toPrettyJson }}
 {{- $ports := $workload.servicePorts | default list }}
 {{- if not $workload.servicePorts }}
 {{- range $port := $container.ports }}

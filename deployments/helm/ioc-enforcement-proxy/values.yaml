@@ -1,5 +1,7 @@
 # Canonical identity-driven controller installation. No per-MAS adapter route files.
 nameOverride: ''
+# Optional component prefix; empty uses ioc-enforcement-proxy. Also controls the
+# existing installation storage/Secret prefix. Keep it unchanged on upgrades.
 fullnameOverride: ''
 imagePullSecrets: []
 images:

@@ -2,7 +2,7 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ include "ep.fullname" . }}-mediation-core
+  name: {{ include "ep.component" (dict "root" . "name" "mediation-core") }}
   labels:
     {{- include "ep.labels" . | nindent 4 }}
 spec:
@@ -34,7 +34,7 @@ spec:
           args:
             - until pg_isready -h "$DB_HOST" -p 5432 -U postgres -d ioc_enforcement_proxy; do sleep 1; done
           env:
-            - {name: DB_HOST, value: {{ printf "%s-postgres" (include "ep.fullname" .) | quote }}}
+            - {name: DB_HOST, value: {{ include "ep.component" (dict "root" . "name" "postgres") | quote }}}
           securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
           resources:
             requests: {cpu: 5m, memory: 8Mi}

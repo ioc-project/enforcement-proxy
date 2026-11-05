@@ -1,3 +1,4 @@
+deploymentPrefix: ioc-scale-demo-noa
 protectedLocal: false
 # Populated from the selected API Service and ready EndpointSlices during install.
 apiServerEgress: []

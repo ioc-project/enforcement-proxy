@@ -71,14 +71,17 @@ def references(rendered):
                 # controller helper to leave room for RBAC suffixes.
                 component = None
                 continue
-            suffix = {"mediationCore": "-mediation-core", "frontend": "-frontend", "shadi": "-shadi",
+            if component in ("mediationCore", "frontend"):
+                images["_" + component + "Service"] = deployment_name
+            suffix = {"mediationCore": "-mediation-core", "frontend": "-explorer-ui", "shadi": "-shadi",
                       "sidecar": "-proxy", "wasm": "-proxy", "mcpGuard": "-proxy"}[component]
-            if not deployment_name.endswith(suffix):
-                raise ValueError("unexpected enforcement Deployment name: " + deployment_name)
-            candidate = deployment_name[:-len(suffix)]
-            if fullname and fullname != candidate:
-                raise ValueError("conflicting enforcement release names")
-            fullname = candidate
+            if deployment_name != suffix.removeprefix("-"):
+                if not deployment_name.endswith(suffix):
+                    raise ValueError("unexpected enforcement Deployment name: " + deployment_name)
+                candidate = deployment_name[:-len(suffix)]
+                if fullname and fullname != candidate:
+                    raise ValueError("conflicting enforcement release names")
+                fullname = candidate
             component = None
     # These exact runtime ConfigMaps belong to the rendered operator Deployments.
     # Other ConfigMaps (including literal identity YAML) cannot select images.
@@ -86,6 +89,8 @@ def references(rendered):
         if not re.search(r"^kind: ConfigMap\s*$", document, re.MULTILINE):
             continue
         name = re.search(r"^  name: (\S+)\s*$", document, re.MULTILINE)
+        if name and name[1].endswith("-mediation-core-env"):
+            fullname = name[1].removesuffix("-mediation-core-env")
         if not name or name[1] not in runtime_names:
             continue
         for key, value in re.findall(r"^  (\w+): (\".*\")\s*$", document, re.MULTILINE):

@@ -6,7 +6,7 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: oxp-api
+  name: {{ include "noa.deployment" (dict "root" . "name" "oxp-api") }}
   namespace: {{ .Release.Namespace | quote }}
   labels: &id001
     app: oxp-api

@@ -84,6 +84,7 @@ func (r *Reconciler) reconcileIdentity(ctx context.Context, name string) (ctrl.R
 	if err != nil {
 		return ctrl.Result{RequeueAfter: 5 * time.Second}, r.suspendCanonical(ctx, name, "IncompleteOrUnsupportedTopology")
 	}
+	local.Probe = observeProbe(r.Probe, observedAt, r)
 	local.canonical.profiles = profiles
 	local.canonical.members = members
 	local.canonical.unsupported = unsupported

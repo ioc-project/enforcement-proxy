@@ -2,7 +2,7 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: clickhouse-server
+  name: {{ include "noa.deployment" (dict "root" . "name" "clickhouse-server") }}
   namespace: {{ .Release.Namespace | quote }}
   labels: &id001
     app: clickhouse-server

@@ -59,6 +59,17 @@ spec:
         without_guard = rendered.replace('        - name: mcp-ingress-guard\n          image: "registry.example/guard:release"\n', '')
         self.assertNotIn('mcpGuard', self.bridge.references(without_guard))
 
+    def test_compose_names_keep_storage_prefix_and_forward_targets(self):
+        result = subprocess.run(['helm', 'template', 'ep', str(ROOT / 'deployments/helm/ioc-enforcement-proxy'),
+                                 '-f', str(ROOT / 'deployments/helm/ioc-enforcement-proxy/tests/operator-values.yaml'),
+                                 '--set', 'runtime.enabled=true,frontend.enabled=true'], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        actual = self.bridge.references(result.stdout)
+        self.assertEqual(actual['_deployments'], ['deployment/ioc-enforcement-proxy-explorer-ui', 'deployment/ioc-enforcement-proxy-mediation-core', 'deployment/ioc-enforcement-proxy-operator'])
+        self.assertEqual(actual['_mediationCoreService'], 'ioc-enforcement-proxy-mediation-core')
+        self.assertEqual(actual['_frontendService'], 'ioc-enforcement-proxy-explorer-ui')
+        self.assertEqual(actual['_fullname'], 'ep-ioc-enforcement-proxy')
+
     def setUp(self):
         spec = importlib.util.spec_from_file_location("image_values", ROOT / "scripts/deploy/image_values.py")
         self.bridge = importlib.util.module_from_spec(spec)

@@ -2,7 +2,7 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: postgres
+  name: {{ include "noa.deployment" (dict "root" . "name" "postgres") }}
   namespace: {{ .Release.Namespace | quote }}
   labels: &id001
     app: postgres

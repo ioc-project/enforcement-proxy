@@ -2,18 +2,18 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: enforcement-mediation-core
+  name: {{ include "noa.deployment" (dict "root" . "name" "mediation-core") }}
   namespace: {{ .Release.Namespace | quote }}
   labels: &id001
-    app: enforcement-mediation-core
+    app: mediation-core
     ioc.cisco.com/demo: noa-minikube
     app.kubernetes.io/instance: {{ .Release.Name | quote }}
     app.kubernetes.io/managed-by: Helm
 spec:
-  replicas: {{ dig "enforcement-mediation-core" "replicas" 1 .Values.workloads }}
+  replicas: {{ dig "mediation-core" "replicas" 1 .Values.workloads }}
   selector:
     matchLabels:
-      app: enforcement-mediation-core
+      app: mediation-core
   strategy:
     type: RollingUpdate
   template:
@@ -119,16 +119,16 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: enforcement-mediation-core
+  name: mediation-core
   namespace: {{ .Release.Namespace | quote }}
   labels:
-    app: enforcement-mediation-core
+    app: mediation-core
     ioc.cisco.com/demo: noa-minikube
     app.kubernetes.io/instance: {{ .Release.Name | quote }}
     app.kubernetes.io/managed-by: Helm
 spec:
   selector:
-    app: enforcement-mediation-core
+    app: mediation-core
   ports:
   - name: http
     port: 8082

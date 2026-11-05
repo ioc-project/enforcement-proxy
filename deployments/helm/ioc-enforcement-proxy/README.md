@@ -57,3 +57,17 @@ physical bindings before granting another lease. Do not manually approve Pods or
 adapter profiles. Recheck TLS delivery with the actual deployment; listener availability alone
 is not delivery proof. Journal queues are volatile, so restarting a process may lose queued
 records under the accepted best-effort audit contract. Rotation does not imply CFN ingestion.
+
+## Component names
+
+Default Deployments and Services use the Compose component naming pattern:
+`ioc-enforcement-proxy-operator`, `ioc-enforcement-proxy-mediation-core`,
+`ioc-enforcement-proxy-explorer-ui` and `ioc-enforcement-proxy-postgres`.
+Optional components must be enabled. `fullnameOverride` selects the installation
+prefix; long prefixes are shortened to keep operator RBAC names within limits.
+Namespaces isolate installations. PVCs, ConfigMaps and installation Secrets retain
+their existing release prefix. Port-forwards resolve the rendered Service names.
+
+Changing the installation prefix recreates Deployments. Stop database/operator
+writers before replacement and retain PVCs, Secrets and the release/namespace.
+Older workload names are not supported.

@@ -104,5 +104,13 @@ Generated binding deadlines must leave time for the configured CF deadline and d
 Offline tests establish syntax and local contracts only. Require named real CF/CE/OXP runs for
 allow/block, independent agent/tool effects, CF and middleware outages, concurrent correlation,
 exact native activity references and actual image/isolation evidence. Outage tests need explicit
-coordination because CF/OXP services can be shared. No such live run was performed by the demo/docs
-implementation task; absence of a required observation is an incomplete qualification, not success.
+coordination because CF/OXP services can be shared. Absence of a required observation is an
+incomplete qualification, not success.
+
+The 2026-11-05 local NOA qualification passed the complete controlled suite against real CF/OXP,
+including independent effects, exact references, focused concurrent A2A, selected bypass probes
+and both outage/recovery cases. The [development guide](../../demos/docker-compose/noa/openshell/README.md)
+records the evidence and separate direct-provider HTTPS positive flow. This is not production,
+performance/SLO or release acceptance. An earlier two-full-fan-out burst hit the unchanged CF
+deadline and failed closed; that stress profile is not qualified. The research-preview dependency,
+best-effort audit and Proposed LLM scope amendment remain unchanged.

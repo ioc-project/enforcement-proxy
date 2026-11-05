@@ -40,11 +40,18 @@ class NoaKubernetesTest(unittest.TestCase):
         return [o for o in yaml.safe_load_all(result.stdout) if o]
 
 
+    def test_shared_components_use_compose_service_names(self):
+        objects = self.render()
+        for kind in ('Deployment', 'Service'):
+            names = {o['metadata']['name'] for o in objects if o['kind'] == kind}
+            self.assertTrue(({'ioc-scale-demo-noa-enforcement-mediation-core', 'ioc-scale-demo-noa-enforcement-explorer-ui', 'ioc-scale-demo-noa-enforcement-postgres'} if kind == 'Deployment' else {'mediation-core', 'frontend', 'postgres'}) <= names)
+            self.assertFalse(any(n.startswith('enforcement-') for n in names))
+
     def test_mediation_probes_keep_database_free_settings_available_in_every_audit_mode(self):
         for mode in ('AUDIT_PERSISTENCE_MODE_NONE', 'AUDIT_PERSISTENCE_MODE_INTERNAL',
                      'AUDIT_PERSISTENCE_MODE_CFN', 'AUDIT_PERSISTENCE_MODE_INTERNAL_AND_CFN'):
             objects = self.render('--set-string', 'environment.AUDIT_PERSISTENCE_MODE=' + mode)
-            core = next(o for o in objects if o['kind'] == 'Deployment' and o['metadata']['name'] == 'enforcement-mediation-core')
+            core = next(o for o in objects if o['kind'] == 'Deployment' and o['spec']['template']['metadata']['labels']['app'] == 'mediation-core')
             app = core['spec']['template']['spec']['containers'][0]
             for probe in ('livenessProbe', 'startupProbe', 'readinessProbe'):
                 self.assertEqual(app[probe]['httpGet'], {'path': '/v1/settings', 'port': 8082})
@@ -55,7 +62,7 @@ class NoaKubernetesTest(unittest.TestCase):
         from urllib.parse import parse_qs, urlsplit
         for mas_id in ('', 'canonical-owner/mas?scope=one&two'):
             objects = self.render('--set-string', 'mas.id=' + mas_id)
-            app = next(o for o in objects if o['kind'] == 'Deployment' and o['metadata']['name'] == 'oxp-api')['spec']['template']['spec']['containers'][0]
+            app = next(o for o in objects if o['kind'] == 'Deployment' and o['spec']['template']['metadata']['labels']['app'] == 'oxp-api')['spec']['template']['spec']['containers'][0]
             self.assertEqual(app['livenessProbe']['httpGet']['path'], '/docs')
             for probe in ('startupProbe', 'readinessProbe'):
                 path = app[probe]['httpGet']['path']
@@ -92,7 +99,7 @@ class NoaKubernetesTest(unittest.TestCase):
         self.assertNotIn('platformObjects', values)
         self.assertNotIn('podSpec', values['workloads']['ioc-scale-cf-demo-ce'])
         objects = self.render()
-        deployments = {o['metadata']['name']: o for o in objects if o['kind'] == 'Deployment'}
+        deployments = {o['spec']['template']['metadata']['labels']['app']: o for o in objects if o['kind'] == 'Deployment'}
         for name in ('ioc-scale-cf-mgmt-svc', 'ioc-scale-cfn-svc', 'oxp-api'):
             init = deployments[name]['spec']['template']['spec']['initContainers'][0]
             self.assertEqual(init['command'], ['sh', '/scripts/init-postgres.sh', 'wait'])
@@ -115,7 +122,7 @@ class NoaKubernetesTest(unittest.TestCase):
 
     def test_mas_and_ce_content_change_rolls_ce_without_restarting_stores(self):
         def annotations(mas_id):
-            return {o['metadata']['name']: o['spec']['template']['metadata']['annotations']
+            return {o['spec']['template']['metadata']['labels']['app']: o['spec']['template']['metadata']['annotations']
                     for o in self.render('--set-string', 'mas.id=' + mas_id) if o['kind'] == 'Deployment'}
         first, second = annotations('first'), annotations('second')
         self.assertNotEqual(first['ioc-scale-cf-demo-ce'], second['ioc-scale-cf-demo-ce'])
@@ -136,7 +143,7 @@ class NoaKubernetesTest(unittest.TestCase):
 
     def test_image_overrides_and_boundary_disabled_reach_render(self):
         objects = self.render('--set-string', 'images.noa=example/noa@sha256:'+'a'*64, '--set', 'credentialsSecret=custom')
-        noa = next(o for o in objects if o['kind'] == 'Deployment' and o['metadata']['name'] == 'noa')
+        noa = next(o for o in objects if o['kind'] == 'Deployment' and o['spec']['template']['metadata']['labels']['app'] == 'noa')
         container = noa['spec']['template']['spec']['containers'][0]
         self.assertEqual(container['image'], 'example/noa@sha256:'+'a'*64)
         self.assertTrue(all(e['valueFrom']['secretKeyRef']['name'] == 'custom' for e in container['env'] if 'valueFrom' in e))
@@ -172,7 +179,7 @@ class NoaKubernetesTest(unittest.TestCase):
             (['--set-string', 'images.noa.repository=example/noa', '--set-string', 'images.noa.tag=release-test'], 'example/noa:release-test'),
             (['--set-string', 'images.noa.repository=example/noa', '--set-string', 'images.noa.tag='], 'example/noa:latest')]:
             objects = self.render(*options)
-            noa = next(o for o in objects if o['kind'] == 'Deployment' and o['metadata']['name'] == 'noa')
+            noa = next(o for o in objects if o['kind'] == 'Deployment' and o['spec']['template']['metadata']['labels']['app'] == 'noa')
             self.assertEqual(noa['spec']['template']['spec']['containers'][0]['image'], expected)
             images = next(o['data'] for o in objects if o['kind'] == 'ConfigMap' and o['metadata']['name'] == 'demo-images')
             self.assertEqual(images['noa'], expected)
@@ -256,7 +263,7 @@ class NoaSettingsTest(unittest.TestCase):
         for deployment in deployments:
             for container in deployment['spec']['template']['spec']['containers']:
                 entries = {row['name']: row.get('value') for row in container.get('env', [])}
-                if deployment['metadata']['name'] == 'enforcement-mediation-core':
+                if deployment['spec']['template']['metadata']['labels']['app'] == 'mediation-core':
                     selected = entries.get('AUDIT_PERSISTENCE_MODE')
                     for probe in ('livenessProbe', 'startupProbe', 'readinessProbe'):
                         self.assertEqual(container[probe]['httpGet']['path'], '/v1/settings')
@@ -367,7 +374,7 @@ class NoaSettingsTest(unittest.TestCase):
         result = subprocess.run(['helm', 'template', 'noa-demo', str(ROOT / 'demos/mini-kube/noa/helm'), '--namespace', 'ioc-noa-demo', '--set-string', 'images.demo-ce.tag=custom-tag', '--set-string', 'environment.CE_CONTEXT_WAIT=2s'], text=True, capture_output=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         objects = [o for o in yaml.safe_load_all(result.stdout) if o]
-        ce = next(o for o in objects if o['kind'] == 'Deployment' and o['metadata']['name'] == 'ioc-scale-cf-demo-ce')['spec']['template']['spec']['containers'][0]
+        ce = next(o for o in objects if o['kind'] == 'Deployment' and o['spec']['template']['metadata']['labels']['app'] == 'ioc-scale-cf-demo-ce')['spec']['template']['spec']['containers'][0]
         self.assertTrue(ce['image'].endswith(':custom-tag'))
         self.assertIn({'name': 'CE_CONTEXT_WAIT', 'value': '2s'}, ce['env'])
 
@@ -400,10 +407,10 @@ class MinikubeDemoDispatchTest(unittest.TestCase):
             with self.subTest(adapter=adapter):
                 objects = self.render(adapter, LOG_FORMAT='json', LOG_LEVEL='debug',
                                       NO_COLOR='1', DEMO_CE_LOG_FORMAT='console')
-                deployments = {o['metadata']['name']: o for o in objects if o['kind'] == 'Deployment'}
+                deployments = {o['spec']['template']['metadata']['labels']['app']: o for o in objects if o['kind'] == 'Deployment'}
                 self.assertTrue(workers | specialists | {'noa', 'noa-ui', receiver,
                     'ioc-scale-cf-demo-ce', 'event-exporter', 'otel-collector',
-                    'enforcement-mediation-core', 'rabbitmq', 'ioc-scale-cf-mgmt-plane-ui'} <= deployments.keys())
+                    'mediation-core', 'rabbitmq', 'ioc-scale-cf-mgmt-plane-ui'} <= deployments.keys())
                 images = next(o['data'] for o in objects if o['kind'] == 'ConfigMap' and o['metadata']['name'] == 'demo-images')
                 self.assertEqual(images['noa'], 'ghcr.io/cisco-eti/oxp/container-images/noa-trip-planner-a2a:latest')
                 self.assertEqual(images['demo-ce'], 'ghcr.io/cisco-eti/ioc-scale-cf-demo-ce/demo-ce:latest')
@@ -470,14 +477,14 @@ class MinikubeDemoDispatchTest(unittest.TestCase):
                 if adapter == 'shadi':
                     self.assertEqual(images['shadi-host'], 'registry.example/team/ioc-scaling-enforcement-proxy-shadi-host:latest')
                     self.assertEqual(images['shadi-mas'], 'ioc-noa-mini-kube-shadi-mas:dev')
-                    destination = next(o for o in objects if o['kind'] == 'Deployment' and o['metadata']['name'] == 'noa-mcp')
+                    destination = next(o for o in objects if o['kind'] == 'Deployment' and o['spec']['template']['metadata']['labels']['app'] == 'noa-mcp')
                     self.assertEqual(destination['spec']['template']['spec']['containers'][0]['image'], images['noa'])
                     self.assertEqual(next(e['value'] for e in destination['spec']['template']['spec']['containers'][0]['env'] if e['name']=='SHADI_MCP_HOST_SERVICE'),'noa-mcp-host')
 
 
 class PlatformTest(unittest.TestCase):
     def test_broker_recreates_bridge_on_every_start_without_waiting_for_workers(self):
-        broker = next(o for o in self.objects() if o['kind'] == 'Deployment' and o['metadata']['name'] == 'rabbitmq')
+        broker = next(o for o in self.objects() if o['kind'] == 'Deployment' and o['spec']['template']['metadata']['labels']['app'] == 'rabbitmq')
         pod = broker['spec']['template']['spec']
         container = pod['containers'][0]
         self.assertEqual(container['lifecycle']['postStart']['exec']['command'], ['sh', '/scripts/init-oxp-rabbitmq.sh'])
@@ -523,7 +530,7 @@ class PlatformTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         names = set(platform.WORKERS) | {'rabbitmq', 'ioc-scale-cf-mgmt-plane-ui', 'demo-platform-configs'}
         return [o for o in yaml.safe_load_all(result.stdout) if o and
-                (o['metadata']['name'] in names or o['kind'] == 'Job')]
+                (o.get('spec', {}).get('template', {}).get('metadata', {}).get('labels', {}).get('app', o['metadata']['name']) in names or o['kind'] == 'Job')]
 
     def test_postgres_initializer_is_idempotent_and_wait_mode_never_creates_databases(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -548,8 +555,11 @@ class PlatformTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual((root / 'created').read_text().splitlines(),
                              ['cfn_mgmt', 'cfn_audit', 'cognition_store'])
-            (root / 'pg_isready').write_text('#!/bin/sh\nexit 1\n')
-            failed = subprocess.run(['sh', str(DEMO / 'helm/files/init-postgres.sh'), 'wait'],
+            # Keep the negative readiness probe in-process: 180 external stubs
+            # can exceed the test deadline on sandboxed or loaded runners.
+            failed = subprocess.run(['sh', '-c',
+                                     'pg_isready() { return 1; }; sleep() { :; }; . "$1"',
+                                     'readiness-test', str(DEMO / 'helm/files/init-postgres.sh')],
                                     env=env, capture_output=True, text=True, timeout=10)
             self.assertNotEqual(failed.returncode, 0)
             self.assertIn('PostgreSQL readiness timed out', failed.stderr)
@@ -569,11 +579,11 @@ class PlatformTest(unittest.TestCase):
                 objects = self.objects(env={'MCE_CONFIG_FILE': './configs/mce.yaml'})
             config = next(o['data'] for o in objects if o['kind'] == 'ConfigMap')
             self.assertEqual(config['mce_config.yaml'], 'engine:\n  max_workers: 2\n')
-            mce = next(o for o in objects if o['kind'] == 'Deployment' and o['metadata']['name'] == 'mce')
-            original = next(o for o in self.objects() if o['kind'] == 'Deployment' and o['metadata']['name'] == 'mce')
+            mce = next(o for o in objects if o['kind'] == 'Deployment' and o['spec']['template']['metadata']['labels']['app'] == 'mce')
+            original = next(o for o in self.objects() if o['kind'] == 'Deployment' and o['spec']['template']['metadata']['labels']['app'] == 'mce')
             self.assertNotEqual(mce['spec']['template']['metadata']['annotations'], original['spec']['template']['metadata']['annotations'])
-            broker = next(o for o in objects if o['kind'] == 'Deployment' and o['metadata']['name'] == 'rabbitmq')
-            original_broker = next(o for o in self.objects() if o['kind'] == 'Deployment' and o['metadata']['name'] == 'rabbitmq')
+            broker = next(o for o in objects if o['kind'] == 'Deployment' and o['spec']['template']['metadata']['labels']['app'] == 'rabbitmq')
+            original_broker = next(o for o in self.objects() if o['kind'] == 'Deployment' and o['spec']['template']['metadata']['labels']['app'] == 'rabbitmq')
             self.assertEqual(broker['spec']['template']['metadata']['annotations'], original_broker['spec']['template']['metadata']['annotations'])
             absolute = self.objects(env={'MCE_CONFIG_FILE': str(root / 'configs/mce.yaml')})
             self.assertEqual(next(o['data'] for o in absolute if o['kind'] == 'ConfigMap')['mce_config.yaml'], config['mce_config.yaml'])
@@ -586,7 +596,7 @@ class PlatformTest(unittest.TestCase):
                     'NORMAL_BEHAVIOUR_CONFIG_FILE': '/image-config/normal.yaml',
                     'ANALYSIS_INPUT_QUEUE': 'custom-analysis', 'MCE_INPUT_QUEUE': 'custom-mce',
                     'MCE_OUTPUT_QUEUE': 'custom-output', 'GROUPING_INPUT_QUEUE': 'custom-grouping'}
-        deployments = {o['metadata']['name']: o for o in self.objects(env=settings) if o['kind'] == 'Deployment'}
+        deployments = {o['spec']['template']['metadata']['labels']['app']: o for o in self.objects(env=settings) if o['kind'] == 'Deployment'}
         for name, keys in {'analysis': ('ANOMALY_CONFIG_FILE', 'CONSISTENCY_CONFIG_FILE', 'NORMAL_BEHAVIOUR_CONFIG_FILE', 'ANALYSIS_INPUT_QUEUE'),
                            'mce': ('MCE_INPUT_QUEUE', 'MCE_OUTPUT_QUEUE'), 'grouping': ('GROUPING_INPUT_QUEUE',)}.items():
             container = deployments[name]['spec']['template']['spec']['containers'][0]
@@ -599,10 +609,10 @@ class PlatformTest(unittest.TestCase):
         default = self.objects()
         reduced = self.objects(env={'NOA_K8S_ANALYSIS_WORKERS': 'false'})
         omitted = {(o['kind'], o['metadata']['name']) for o in default} - {(o['kind'], o['metadata']['name']) for o in reduced}
-        self.assertEqual(omitted, {('Deployment', name) for name in platform.WORKERS})
+        self.assertEqual(omitted, {('Deployment', 'ioc-scale-oxp-' + name) for name in platform.WORKERS})
         self.assertTrue(any(o['kind'] == 'Job' for o in reduced))
         self.assertTrue(any(o['metadata']['name'] == 'rabbitmq' for o in reduced))
-        reduced_broker = next(o for o in reduced if o['kind'] == 'Deployment' and o['metadata']['name'] == 'rabbitmq')
+        reduced_broker = next(o for o in reduced if o['kind'] == 'Deployment' and o['spec']['template']['metadata']['labels']['app'] == 'rabbitmq')
         self.assertNotIn('lifecycle', reduced_broker['spec']['template']['spec']['containers'][0])
         binding = next(o for o in reduced if o['kind'] == 'Job' and o['metadata']['name'].startswith('oxp-rabbitmq-init-'))
         self.assertTrue(binding['spec']['suspend'])
@@ -617,7 +627,7 @@ class PlatformTest(unittest.TestCase):
 
     def test_management_browser_urls_follow_forwarded_ports(self):
         objects = self.objects(env={'MGMT_PORT': '19000', 'CF_UI_PORT': '19001'})
-        deployment = next(o for o in objects if o['kind'] == 'Deployment' and o['metadata']['name'] == 'ioc-scale-cf-mgmt-plane-ui')
+        deployment = next(o for o in objects if o['kind'] == 'Deployment' and o['spec']['template']['metadata']['labels']['app'] == 'ioc-scale-cf-mgmt-plane-ui')
         env = {e['name']: e.get('value') for e in deployment['spec']['template']['spec']['containers'][0]['env']}
         self.assertEqual(env['NEXT_PUBLIC_CFN_UI_API_BASE_URL'], 'http://127.0.0.1:19000')
         self.assertEqual(env['NEXTAUTH_URL'], 'http://127.0.0.1:19001')

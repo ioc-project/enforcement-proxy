@@ -123,12 +123,12 @@ class NativeMCPQualificationTest(unittest.TestCase):
         cluster.forward.return_value = contextlib.nullcontext('http://127.0.0.1:49999')
 
         def kubectl(*args, **kwargs):
-            if 'deployment/noa-mcp' in args:
+            if 'deployment/ioc-scale-demo-noa-mcp' in args:
                 return json.dumps(deployment)
             if 'pods' in args:
                 return json.dumps({'items': [pod]})
             if 'exec' in args:
-                self.assertIn('deployment/noa-schedule-agent', args)
+                self.assertIn('deployment/ioc-scale-demo-noa-schedule-agent', args)
                 self.assertIn('native_mcp_client', kwargs['data'])
                 return json.dumps(result)
             if 'logs' in args:

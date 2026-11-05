@@ -17,6 +17,7 @@ def _module(name, filename):
 
 
 _identity = _module('noa_native_mcp_identities', 'identities.py')
+names = _identity.names
 MCP_CASES = _module('noa_native_mcp_cases', 'sdk_events.py').MCP_CASES
 
 IN_CONTAINER = r'''
@@ -157,7 +158,7 @@ def verify(cluster, root, namespace, request):
     evidence = {'passed': False, 'scope': 'native MCP tools/call sender authorization and independent destination effects; LLM unmediated'}
     try:
         identities = _identity.load('shadi', namespace)
-        deployment = json.loads(cluster.kubectl('-n', namespace, 'get', 'deployment/noa-mcp', '-o', 'json'))
+        deployment = json.loads(cluster.kubectl('-n', namespace, 'get', 'deployment/' + names.deployment('noa-mcp'), '-o', 'json'))
         selector = deployment['spec']['selector']
         assert not selector.get('matchExpressions') and selector.get('matchLabels'), 'Exact MCP selector required'
         labels = ','.join(k + '=' + v for k, v in sorted(selector['matchLabels'].items()))
@@ -165,11 +166,11 @@ def verify(cluster, root, namespace, request):
         pod, server, uid = destination_binding(deployment, pods, identities)
         evidence['destination_binding'] = {'pod': pod, 'container': server, 'pod_uid': uid}
         started = datetime.now(timezone.utc).isoformat().replace('+00:00', 'Z')
-        raw = cluster.kubectl('-n', namespace, 'exec', '-i', 'deployment/noa-schedule-agent', '-c', 'app',
+        raw = cluster.kubectl('-n', namespace, 'exec', '-i', 'deployment/' + names.deployment('noa-schedule-agent'), '-c', 'app',
                               '--', '/app/bin/python', '-', json.dumps([c[1] for c in MCP_CASES]), data=IN_CONTAINER)
         result = json.loads(raw.strip().splitlines()[-1])
         evidence['client'] = result
-        with cluster.forward('enforcement-mediation-core', 8082) as audit:
+        with cluster.forward('mediation-core', 8082) as audit:
             deadline = time.monotonic() + 45
             while True:
                 records = _journal(request, audit, result['session'])

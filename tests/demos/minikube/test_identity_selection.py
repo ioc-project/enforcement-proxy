@@ -51,7 +51,7 @@ class IdentitySelectionTest(unittest.TestCase):
         mapping = {alias: str(uuid.uuid4()) for alias, _, _ in provisioner._agents('envoy')}
         mapping['noa-mcp'] = str(uuid.uuid4())
         receipt = {'version': 2, 'state': 'created', 'operation_id': operation,
-                   'platform': 'kubernetes', 'scope': current.NAMESPACE,
+                   'platform': 'kubernetes', 'scope': current.NAMESPACE, 'deployment_prefix': config['deployment_prefix'],
                    'management_origin': 'kubernetes:' + cluster.context + '/namespace:' + current.NAMESPACE + '/service:ioc-scale-cf-mgmt-svc:9000',
                    'input_hash': hashlib.sha256(provisioner._json_bytes(
                        {'config': config, 'ce_template': template, 'cfn_name': 'noa-minikube'})).hexdigest(),
@@ -117,6 +117,36 @@ class IdentitySelectionTest(unittest.TestCase):
         provision.assert_not_called()
         self.assertFalse(selected.exists())
         self.assertTrue(all('get' in call.args for call in cluster.kubectl.call_args_list))
+
+    def test_custom_prefix_pending_installation_resumes(self):
+        current = driver()
+        env = {'DEMO_CONTAINER_PREFIX': 'team-demo'}
+        with patch.dict(os.environ, env), patch.object(current, 'ENV', env):
+            cluster, output, receipt, live = self.pending_installation(current)
+            with patch.object(current, 'provisioning_output', return_value=output):
+                self.assertTrue(current.require_fresh_installation(cluster))
+            self.assertEqual(current.ENV['ADAPTER_IDENTITY_CONFIG'], str((output / 'identities.json').resolve()))
+
+    def test_prefixless_receipt_is_rejected(self):
+        current = driver()
+        cluster, output, receipt, live = self.pending_installation(current)
+        del receipt['deployment_prefix']
+        (output / 'provisioning-receipt.json').write_text(json.dumps(receipt))
+        with patch.object(current, 'ENV', {}), patch.object(current, 'provisioning_output', return_value=output):
+            with self.assertRaisesRegex(ValueError, 'existing canonical installation'):
+                current.require_fresh_installation(cluster)
+
+    def test_invalid_prefix_fails_before_launcher_side_effects(self):
+        current = driver()
+        cluster = Mock()
+        with patch.object(current, 'ENV', {'DEMO_CONTAINER_PREFIX': 'bad/name'}), \
+             patch.object(current, 'resolve_identity') as resolve, \
+             patch.object(current, 'command') as command:
+            with self.assertRaisesRegex(ValueError, 'DEMO_CONTAINER_PREFIX'):
+                current.up(cluster, self.directory)
+        resolve.assert_not_called()
+        command.assert_not_called()
+        self.assertEqual(cluster.mock_calls, [])
 
     def test_pending_resume_rejects_foreign_or_modified_live_declaration(self):
         current = driver()

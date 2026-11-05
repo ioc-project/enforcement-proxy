@@ -27,7 +27,7 @@ class McpBoundaryTest(unittest.TestCase):
         for adapter in ('envoy', 'shadi'):
             with self.subTest(adapter=adapter), patch.dict('os.environ', {'DEMO_ADAPTER': adapter}):
                 _, objects = helm_deploy.render(command, mas_id='test-mas')
-                ui = next(o for o in objects if o['kind'] == 'Deployment' and o['metadata']['name'] == 'noa-ui')
+                ui = next(o for o in objects if o['kind'] == 'Deployment' and o['spec']['template']['metadata']['labels'].get('app') == 'noa-ui')
                 self.assertNotIn('securityContext', ui['spec']['template']['spec']['containers'][0])
 
 
@@ -46,7 +46,7 @@ class McpBoundaryTest(unittest.TestCase):
                 self.assertEqual(len(matches),1)
                 self.assertEqual(matches[0]['spec']['ports'],[{'name':'http-mcp','port':8001,'targetPort':8002 if adapter=='envoy' else 8001}])
                 self.assertNotIn('envoy',values['workloads'])
-                pod=next(o for o in objects if o['kind']=='Deployment' and o['metadata']['name']=='noa-mcp')['spec']['template']['spec']
+                pod=next(o for o in objects if o['kind']=='Deployment' and o['spec']['template']['metadata']['labels'].get('app')=='noa-mcp')['spec']['template']['spec']
                 self.assertEqual([c['name'] for c in pod['containers']],['app'])
                 backend=pod['containers'][0]
                 env={item['name']:item.get('value') for item in backend['env']}

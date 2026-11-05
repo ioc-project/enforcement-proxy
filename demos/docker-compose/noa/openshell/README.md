@@ -125,6 +125,12 @@ independent agent/tool execution receipts, concurrent session/request correlatio
 outage plus fresh recovery. No blocked request is replayed. An LLM refusal to delegate is not an
 A2A enforcement pass. Missing native evidence fails qualification.
 
+The full chat flow must cover all ten configured business routes. Concurrency uses two native
+`HttpA2AMessenger` requests with exact specialist execution counts, rather than asking the model
+to repeat a complete tool fan-out. Content-denial probes use the same existing native clients.
+Outages have a positive control and fresh recovery on the same model route, with independent
+receiver receipts; recovery waits for the controller's genuine activation lease.
+
 LLM denial additionally needs an independent receiver-owned counter. For a controlled model HTTP
 upstream or a provider exposing that receipt, `NOA_OPENSHELL_LLM_RECEIPT_URL` must return
 `{"instance_id":"stable-receiver-instance","count":42}`. A positive control must increment it;
@@ -142,8 +148,27 @@ route after testing. The fixture is not a policy engine or a normal demo depende
 Evidence is written under ignored `integration-results/noa/openshell-*/evidence.json`, including
 failures. Authorization/response journal entries are best effort and not independent execution
 receipts. Response callbacks never prove guaranteed client delivery. Offline tests and successful
-startup are not production semantic CF/CE or live NOA qualification. No new live run is claimed
-by this implementation task.
+startup are not production semantic CF/CE or live NOA qualification. Live evidence is recorded
+separately below.
+
+### Local qualification (2026-11-05)
+
+The branch integrates main `afb0605` and passed the complete controlled suite against real
+CF/OXP: ten-route flow, concurrent native A2A, A2A/MCP/LLM content denial, selected raw-TCP and
+alternate-path probes, middleware/CF outages and fresh recovery. The full flow produced 21
+authorizations, 21 linked responses and 272 native spans. Independent receiver counts stayed
+unchanged for denied and outage calls and increased for allow/recovery controls. Local evidence
+is `integration-results/noa/openshell-e3cba7afa65b42709c2a509b527184e2/evidence.json`.
+A separate direct-provider run also covered all ten routes with HTTPS LLM observations.
+Later main `8aa6a5a` (Kubernetes naming and Envoy renewal-probe fixes) was integrated before
+publication; the complete Go race suite and 570 Python tests passed again (five opt-in skips).
+That rerun is offline regression evidence, not a new Kubernetes or performance qualification.
+
+This is development evidence on an ARM64 Docker host, not a performance/SLO or release sign-off.
+CF/OXP still use AMD64 images here. An earlier burst of two complete model fan-outs hit the
+unchanged two-second CF deadline and failed closed; that stress profile is not qualified.
+Earlier failed runs remain recorded, including harness corrections and resource-pressure issues.
+Live Kubernetes qualification was not run; its offline regressions remain separate.
 
 ## Scope
 

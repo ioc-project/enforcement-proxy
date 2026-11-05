@@ -9,7 +9,7 @@ metadata:
     {{- include "ep.labels" . | nindent 4 }}
 data:
   {{- if .Values.postgres.enabled }}
-  DB_HOST: {{ printf "%s-postgres" (include "ep.fullname" .) | quote }}
+  DB_HOST: {{ include "ep.component" (dict "root" . "name" "postgres") | quote }}
   DB_PORT: "5432"
   DB_USERNAME: postgres
   DB_NAME: ioc_enforcement_proxy

@@ -89,16 +89,17 @@ CE scenarios remains `pon`/`58t.3`. No new cognitive detector is implied.
 |---|---|
 | SHADi sender verifier | Trusted sender host authorizes synchronously, then sends directly to the peer host over SLIM; no middle enforcement relay. Implemented on main; postponed from the December release (ADR 0045) |
 | Envoy filter | Explicit inbound/outbound HTTP route table; scoped Istio adoption/injection is implemented and demo-qualified |
-| OpenShell supervisor middleware | Implemented experimental v0.1.6 adapter and Docker planner. OpenShell owns sandbox egress and calls the middleware before selected HTTP/1.x requests; allow/deny only. Real CF/OXP qualification pending |
+| OpenShell supervisor middleware | Experimental v0.1.6 adapter and Docker planner. OpenShell owns sandbox egress and calls the middleware before selected HTTP/1.x requests; allow/deny only. Local real CF/OXP qualification passed on 2026-11-05; not production or release acceptance |
 | SDK target | Cooperative in-process interception; no non-bypassability claim |
 
-Only traffic that traverses a supported adapter is mediated. TLS/CONNECT interception is out of
-scope. Configured HTTP mediation is not automatic L9 classification or coverage of opaque HTTPS.
+Only traffic that traverses a supported adapter is mediated. The Go adapters do not implement
+TLS/CONNECT interception; OpenShell owns TLS termination for its selected inspected routes.
+Configured HTTP mediation is not automatic L9 classification or coverage of opaque HTTPS.
 Cross-organization guarantees require qualified identities, credential custody and traffic steering
 for the actual deployment (`4fo`, `t5u`, `8gt`). Historical relay/channel admission assumptions
 do not establish those guarantees for current SHADi sender hosts or HTTP adapters.
 
-## Components: one core, two implemented adapters
+## Components: one core, three implemented adapters
 
 [ADR 0041](decisions/0041-shadi-sender-verifier-replaces-slim-relay.md) keeps the Go
 core and Envoy adapter, and selects upstream SHADi Rust hosts for sender authorization.
@@ -118,7 +119,7 @@ preserve mode for operator-managed Istio chains.
 | `crates/ioc-shadi-verifier`, `crates/ioc-shadi-host` | Pinned upstream verifier, direct SLIM hosts and optional sandboxed stdio workers. `ioc-shadi-host` also builds the host binary (`ingress` and `http-executor` roles), image `ioc-scaling-enforcement-proxy-shadi-host` |
 | `backend/internal/reconciler`, `backend/internal/operator`, `cmd/ioc-operator` | Shared Docker/Kubernetes identity propagation, generated adapter setup and fenced reconciliation; dated [NOA Minikube evidence](../demos/mini-kube/noa/docs/validation.md) qualifies its earlier demo profile |
 | `backend/bpf/mcp_ingress` | Scoped NOA MCP ingress packet guard; one-shot namespace loader and isolated kernel qualification, separate from mediation |
-| OpenShell middleware adapter | Experimental Go v0.1.6 middleware and Docker sandbox planner/applier implemented; replaces the proxy-owned supervisor. Real CF/OXP qualification pending |
+| OpenShell middleware adapter | Experimental Go v0.1.6 middleware and Docker sandbox planner/applier; replaces the proxy-owned supervisor. Local NOA real CF/OXP qualification passed; scope and limits are in the development guide |
 | SDK/Cilium | Targets, not implemented adapters |
 | `crates/ioc-slim-mcp-host` | Experimental native MCP sender verifier at a pinned public fork revision; reuses the Go authorization/journal path and linked responses. Separate SLIM 2.0 workspace, no SHADi source changes |
 
@@ -303,7 +304,8 @@ egress through its proxy, and RFC 0009 supervisor egress middleware calls a regi
 (`openshell.middleware.v1`) before forwarding each admitted HTTP/1.x request. The experimental Go
 middleware service reuses the shared CF client, mediation core and journal, returns only allow or
 deny, and relies on `on_error: fail_closed`. Block is OpenShell's platform-owned denial of the
-request. The adapter and Docker planner/applier are implemented; real CF/OXP qualification is pending.
+request. The adapter and Docker planner/applier have local real CF/OXP qualification, not production
+or release acceptance.
 
 **Pinned-contract correction - 2026-11-03:** The development implementation targets official
 OpenShell v0.1.6, not the older RFC transport sketch: server TLS plus gateway-signed extension
@@ -322,8 +324,12 @@ model requests are selected; query-bearing targets, HTTP/2/3, gRPC/SLIM, post-up
 `tls: skip` and opaque TLS are excluded. This branch's LLM demonstration is outside December's
 accepted denominator pending [the Proposed amendment](decisions/0046-proposed-december-llm-http-coverage.md).
 
-No new real CF/OXP run is claimed here. Qualification still needs exact native activity references,
-independent destination counts, outage/recovery, concurrent correlation and pinned-image evidence.
+On 2026-11-05, the controlled NOA suite passed against real CF/OXP after integration of main
+`afb0605`: ten business routes, exact native activity references, independent destination counts,
+A2A/MCP/LLM denial, focused concurrent A2A, selected bypass probes and middleware/CF outage/recovery.
+The [development guide](../demos/docker-compose/noa/openshell/README.md)
+records evidence and the separate real-provider HTTPS positive flow. A burst of two full model
+fan-outs hit the existing CF deadline and failed closed; that stress profile is not qualified.
 OpenShell placing a hook is not a universal non-bypassability rating or a guaranteed audit channel.
 
 ### 4. Kubernetes + Cilium
@@ -341,7 +347,7 @@ Unscheduled cooperative target. It is not a current quickstart and supplies no b
 |---|---|---|---|
 | Envoy | Yes | Configured visible HTTP; allow/block, journal and scoped Minikube adoption | Production CF/CE and Kubernetes qualification |
 | AgentBridge (SHADi) | SHADi sender hosts; experimental native MCP sender | Sender-only A2A authorization and tools-only MCP authorization with linked replies; real CF/OXP demo evidence. Postponed from December | Supported upstream MCP revision (in progress with the maintainers), production identity/security review; no external receiver gate, universal isolation or LLM coverage |
-| OpenShell, incl. AgentBridge on OpenShell | Experimental v0.1.6 Go adapter and Docker planner/applier | Configured HTTP/1.x allow/deny; accepted December scope A2A/MCP. LLM scope remains Proposed | Real CF/OXP qualification, independent effects and production identity/security review |
+| OpenShell, incl. AgentBridge on OpenShell | Experimental v0.1.6 Go adapter and Docker planner/applier | Local real CF/OXP HTTP/1.x allow/deny and independent effects; accepted December scope A2A/MCP. LLM scope remains Proposed | Release/SLO qualification, upstream change-notice agreement and production identity/security review |
 | Cilium / SDK | No | Deferred targets | Design and implementation |
 | eBPF | Scoped NOA MCP ingress guard; no mediation adapter | Packet isolation with bounded kernel/demo evidence | Deployment-specific qualification; no content decisions or tracing subsystem |
 

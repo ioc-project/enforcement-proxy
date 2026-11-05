@@ -2,7 +2,7 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: otel-collector
+  name: {{ include "noa.deployment" (dict "root" . "name" "otel-collector") }}
   namespace: {{ .Release.Namespace | quote }}
   labels: &id001
     app: otel-collector
