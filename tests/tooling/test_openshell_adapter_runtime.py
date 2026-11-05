@@ -26,6 +26,18 @@ TUNNELS = module('openshell_adapter_tunnels', 'scripts/runtime/openshell_tunnels
 
 
 class OpenShellAdapterRuntimeTests(unittest.TestCase):
+    def test_relay_bounds_idle_connections_without_cutting_off_native_agent_turns(self):
+        request, upstream = MagicMock(), MagicMock()
+        server = MagicMock(targets=[30000], next_target=0)
+        connection = object.__new__(TUNNELS.Connection)
+        connection.server, connection.request = server, request
+        upstream.__enter__.return_value = upstream
+        with patch.object(TUNNELS.socket, 'create_connection', return_value=upstream), \
+                patch.object(TUNNELS.select, 'select', return_value=([], [], [])) as select:
+            connection.handle()
+        self.assertEqual(TUNNELS.IDLE_TIMEOUT_SECONDS, 300)
+        select.assert_called_once_with([request, upstream], [], [], 300)
+
     def test_client_tmpfs_options_are_one_absolute_mount(self):
         recipe = yaml.safe_load((ROOT / 'deployments/compose/enforcement-proxy-runtime/compose.yaml').read_text())
         self.assertEqual(recipe['services']['openshell-client']['tmpfs'],

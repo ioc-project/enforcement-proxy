@@ -15,6 +15,8 @@ import time
 
 STATUS = Path('/tmp/ioc-openshell-tunnels.json')
 CONNECTIONS = threading.BoundedSemaphore(128)
+# Native agent turns can be quiet while awaiting several downstream model calls.
+IDLE_TIMEOUT_SECONDS = 300
 
 
 def client():
@@ -65,7 +67,7 @@ class Connection(socketserver.BaseRequestHandler):
                 upstream.setblocking(False)
                 peers = {self.request: upstream, upstream: self.request}
                 while True:
-                    ready, _, _ = select.select(list(peers), [], [], 30)
+                    ready, _, _ = select.select(list(peers), [], [], IDLE_TIMEOUT_SECONDS)
                     if not ready:
                         return
                     for source in ready:
