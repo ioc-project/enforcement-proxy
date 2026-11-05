@@ -66,14 +66,16 @@ class Connection(socketserver.BaseRequestHandler):
                 self.request.setblocking(False)
                 upstream.setblocking(False)
                 peers = {self.request: upstream, upstream: self.request}
-                while True:
+                while peers:
                     ready, _, _ = select.select(list(peers), [], [], IDLE_TIMEOUT_SECONDS)
                     if not ready:
                         return
                     for source in ready:
                         data = source.recv(65536)
                         if not data:
-                            return
+                            # EOF ends only this direction; the peer may still reply.
+                            peers.pop(source).shutdown(socket.SHUT_WR)
+                            continue
                         destination = peers[source]
                         view = memoryview(data)
                         deadline = time.monotonic() + 3

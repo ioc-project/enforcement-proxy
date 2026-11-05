@@ -18,7 +18,7 @@ import (
 
 const openShellClient = "openshell-client"
 const openShellIngressHost = "ioc-ingress.invalid"
-const openShellCompilerRevision = "openshell-docker-v7"
+const openShellCompilerRevision = "openshell-docker-v8"
 
 // Gateway installation policy is protected input, not discovered CFN identity.
 // The gateway must use the same Docker engine and register Middleware with JWT
@@ -159,8 +159,12 @@ func BuildOpenShellPlan(ids IdentityConfig, model ComposeModel, opts EnvoyOption
 		if len(s.Unsupported) > 0 || len(s.Volumes) > 0 || s.NetworkMode != "" || s.ContainerName != "" || len(s.Tmpfs) > 0 {
 			return HTTPPlan{}, fmt.Errorf("OpenShell application %s has unsupported Compose runtime settings", name)
 		}
-		if _, err := openShellReplicas(s); err != nil {
+		replicas, err := openShellReplicas(s)
+		if err != nil {
 			return HTTPPlan{}, err
+		}
+		if id.Kind == MCPResource && replicas != 1 {
+			return HTTPPlan{}, fmt.Errorf("OpenShell MCP service %s requires exactly one replica: ingress tunnels do not provide session affinity", name)
 		}
 		if s.Platform != "" && s.Platform != s.ImagePlatform {
 			return HTTPPlan{}, errors.New("OpenShell requested platform differs from inspected Linux image")

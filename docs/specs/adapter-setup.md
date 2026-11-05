@@ -42,6 +42,8 @@ Sharing a network namespace does not share that process identity; a reboot canno
 old receipt by reusing kernel namespace numbers. Host/shared
 PID namespaces are unsupported. Recreated instances cannot reuse a prior startup receipt. Original Compose
 services remain the authoritative logical references; replicas share the supplied member ID.
+OpenShell currently requires one replica per MCP service because its TCP ingress tunnels have
+no MCP session affinity; other adapters retain their existing replica behavior.
 
 Kubernetes discovers exact workload owners, Services, EndpointSlices and Pods. It propagates the
 identity envelope, generates profiles and qualified per-Pod bindings, and stages trusted SHADi

@@ -112,6 +112,8 @@ Only configured HTTP/1.x A2A sends, MCP `tools/call` and model requests are gove
 ingress, telemetry and exact MCP discovery/control methods are not CF-authorized business calls.
 HTTP/2/3, gRPC/SLIM, opaque/skip TLS, WebSockets and response enforcement are excluded.
 Response callbacks are best-effort observations, not guaranteed execution or client delivery.
+MCP services are limited to one replica: native ingress tunnels do not provide session affinity.
+The controller rejects replicated MCP services before provisioning; no session router is added.
 Audit is asynchronous/best effort, and selected sandbox probes are not universal non-bypassability.
 [ADR 0046](../../../../docs/decisions/0046-proposed-december-llm-http-coverage.md) remains a
 Proposed LLM release-scope amendment.
