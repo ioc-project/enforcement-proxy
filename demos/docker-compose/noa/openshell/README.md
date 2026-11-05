@@ -22,6 +22,10 @@ make demo name=noa adapter=openshell infra=docker action=down
 Coordinate `up`, switching and `verify` before using a shared Docker engine. Verification pauses
 only the recorded NOA middleware (to hold its identity stable), stops the isolated NOA CF service,
 then restores each dependency and starts fresh recovery calls.
+For the middleware fault, a native probe is prepared before a brief maintenance hold of this
+installation's dedicated controller. The real existing lease must remain valid before and after
+the attempted call; no lease is written or extended. This distinguishes an unavailable authorization
+endpoint from the controller retiring the sender first. Shared controllers are refused by this test.
 It refuses unrelated CF project labels. It never targets the reference Financial demo or its
 ports. `doctor`/`config` render inputs only; no runtime success is implied. OpenShell supports
 Docker and `bootstrap=yes` here; existing Envoy/SHADi and Minikube actions are unchanged.

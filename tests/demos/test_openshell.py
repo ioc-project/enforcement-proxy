@@ -108,6 +108,57 @@ class NativeModelProbeTest(unittest.TestCase):
         self.assertIs(constructor.call_args.kwargs['http_async_client'], transport)
         invoke.assert_awaited_once_with('synthetic')
 
+    def test_prepared_probe_waits_for_readiness_before_trigger_and_cleans_up(self):
+        runtime = SimpleNamespace(cli_command=lambda *args: ['docker', 'owned-probe'],
+            sandboxes={'schedule-agent': {'name': 'owned-sandbox'}})
+        process = MagicMock()
+        process.stdout.fileno.return_value = 42
+        process.poll.return_value = 0
+        process.returncode = 0
+        process.communicate.return_value = (b'{"outcome":"refused: Fixture"}\n', b'')
+        with patch.object(verification.subprocess, 'Popen', return_value=process), \
+                patch.object(verification.select, 'select', return_value=([process.stdout], [], [])), \
+                patch.object(verification.os, 'read', return_value=b'IOC_PROBE_READY\n'):
+            with verification.prepared_model_probe(runtime) as trigger:
+                process.communicate.assert_not_called()
+                self.assertEqual(trigger()['outcome'], 'refused: Fixture')
+        process.communicate.assert_called_once_with(input=b'go\n', timeout=20)
+        process.terminate.assert_not_called()
+        process.reset_mock()
+        process.poll.return_value = None
+        with patch.object(verification.subprocess, 'Popen', return_value=process), \
+                patch.object(verification.select, 'select', return_value=([], [], [])):
+            with self.assertRaisesRegex(AssertionError, 'preparation timed out'):
+                with verification.prepared_model_probe(runtime):
+                    self.fail('unprepared probe was released')
+        process.terminate.assert_called_once()
+
+    def test_controller_maintenance_refuses_other_or_shared_installations(self):
+        runtime = object.__new__(verification.Runtime)
+        runtime.state_directory, runtime.project = Path('/private/owned-state'), 'ioc-noa-openshell'
+        for deployments in ([{'project': 'another'}], [{'project': runtime.project}, {'project': 'another'}]):
+            reader = MagicMock()
+            reader.manifest.return_value = {'deployments': deployments}
+            with patch.object(verification, 'StateReader', return_value=reader):
+                with self.assertRaisesRegex(AssertionError, 'shared controller'):
+                    runtime.dedicated_controller()
+            reader.controller_identity.assert_not_called()
+
+    def test_middleware_outage_requires_a_matching_unexpired_real_lease(self):
+        runtime = object.__new__(verification.Runtime)
+        runtime.middleware = 'owned-middleware'
+        runtime.config = {'activation': {'path': '/control/control.json', 'epoch': 'epoch', 'generation': 'generation'}}
+        now = verification.datetime(2026, 11, 5, tzinfo=verification.timezone.utc)
+        state = {'epoch': 'epoch', 'generation': 'generation', 'revoked': False, 'expires_at': '2026-11-05T00:00:20Z'}
+        with patch.object(verification, 'datetime', wraps=verification.datetime) as clock, \
+                patch.object(verification, 'container_file', return_value=state):
+            clock.now.return_value = now
+            self.assertEqual(runtime.active_lease(12), state)
+            for changes in ({'revoked': True}, {'generation': 'another'}, {'expires_at': '2026-11-05T00:00:00Z'}):
+                with patch.dict(state, changes):
+                    with self.assertRaises(AssertionError):
+                        runtime.active_lease()
+
 
 def current_cf_model():
     contract = json.loads((DEMO / 'cf-contract.json').read_text())

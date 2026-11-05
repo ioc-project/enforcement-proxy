@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Opt-in real NOA/CF/OXP qualification; never use the standalone OpenShell fixture."""
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from datetime import datetime, timezone
 from io import BytesIO
 import json
 import os
 from pathlib import Path
 import subprocess
+import select
 import sys
 import tarfile
 import time
@@ -22,7 +25,9 @@ import verify as native
 ROOT = Path(__file__).resolve().parents[4]
 DEMO = ROOT / 'demos/docker-compose/noa'
 sys.path.insert(0, str(ROOT / 'scripts/lib'))
+sys.path.insert(0, str(ROOT / 'scripts/runtime'))
 from literal_dotenv import load as load_environment
+from native_storage import StateReader
 
 QUESTION = ('Plan a day trip from Celestia to Luminos. Delegate to ALL THREE: schedule_agent for morning '
             'departures, itinerary_agent for routes and travel times, concierge_agent for fares. '
@@ -37,6 +42,11 @@ async def main():
     initialize_observe(COORDINATOR_APPLICATION_ID)
     session_start()
     session=get_value('session.id')
+    if len(sys.argv)>3 and sys.argv[3]=='prepared':
+        from langchain_openai import ChatOpenAI
+        from noa_trip_planner.http_clients import model_client_options
+        print('IOC_PROBE_READY',flush=True)
+        assert sys.stdin.readline().strip()=='go', 'No test trigger'
     try:
         if sys.argv[1]=='mcp':
             from fastmcp.client.transports import StreamableHttpTransport
@@ -111,6 +121,7 @@ class Runtime:
     def __init__(self):
         state = Path(os.getenv('NOA_OPENSHELL_STATE_DIRECTORY', DEMO / '.local/openshell')).resolve()
         self.environment = load_environment([state / 'installation.env'])
+        self.state_directory = Path(self.environment.get('RUNTIME_STATE_DIRECTORY') or state / '.ioc-runtime')
         assert self.environment.get('RUNTIME_ADAPTER') == 'openshell', 'Not the recorded NOA OpenShell installation'
         self.project = self.environment['COMPOSE_PROJECT_NAME']
         assert self.project == 'ioc-noa-openshell', 'Refusing unrelated project'
@@ -154,8 +165,29 @@ class Runtime:
         return output[0]
 
     def cli(self, *args):
-        return run(['docker', 'exec', '-i', self.client, 'openshell', '--gateway',
-                    self.environment['OPENSHELL_GATEWAY'], *args], text=True)
+        return run(self.cli_command(*args), text=True)
+
+    def cli_command(self, *args):
+        return ['docker', 'exec', '-i', self.client, 'openshell', '--gateway',
+                self.environment['OPENSHELL_GATEWAY'], *args]
+
+    def dedicated_controller(self):
+        reader = StateReader(self.state_directory)
+        deployments = reader.manifest()['deployments']
+        assert len(deployments) == 1 and deployments[0]['project'] == self.project, \
+            'Refusing maintenance of a shared controller'
+        identity = reader.controller_identity()
+        assert identity['kind'] == 'docker-volume', 'Native controller required'
+        return identity['container_id']
+
+    def active_lease(self, minimum_seconds=0):
+        activation = self.config['activation']
+        state = container_file(self.middleware, activation['path'])
+        assert not state['revoked'] and all(state[key] == activation[key] for key in ('epoch', 'generation')), \
+            'No matching active lease'
+        remaining = (datetime.fromisoformat(state['expires_at'].replace('Z', '+00:00')) - datetime.now(timezone.utc)).total_seconds()
+        assert remaining > minimum_seconds, 'Lease expiry would confound the middleware outage'
+        return state
 
     def execute(self, role, code, *args):
         result = self.cli('sandbox', 'exec', '--name', self.sandboxes[role]['name'], '--no-tty', '--no-login-shell',
@@ -169,6 +201,38 @@ class Runtime:
                     "import json,urllib.request; print(json.dumps(json.load(urllib.request.urlopen('http://127.0.0.1:8000/execution-count',timeout=3))))")
             result[role] = self.execute(role, code)
         return result
+
+
+@contextmanager
+def prepared_model_probe(runtime):
+    command = runtime.cli_command('sandbox', 'exec', '--name', runtime.sandboxes['schedule-agent']['name'],
+        '--no-tty', '--no-login-shell', '--', '/app/bin/python', '-c', CLIENT,
+        'llm', 'List morning departures briefly.', 'prepared')
+    process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    try:
+        output, deadline = b'', time.monotonic() + 90
+        while b'IOC_PROBE_READY\n' not in output:
+            remaining = deadline - time.monotonic()
+            assert remaining > 0 and len(output) < 65536, 'Native probe did not prepare within bounds'
+            ready, _, _ = select.select([process.stdout], [], [], remaining)
+            assert ready, 'Native probe preparation timed out'
+            chunk = os.read(process.stdout.fileno(), 4096)
+            assert chunk, 'Native probe exited before preparation'
+            output += chunk
+        def trigger():
+            stdout, stderr = process.communicate(input=b'go\n', timeout=20)
+            if process.returncode:
+                raise subprocess.CalledProcessError(process.returncode, command, stdout, stderr)
+            return json.loads(stdout.strip().splitlines()[-1])
+        yield trigger
+    finally:
+        if process.poll() is None:
+            process.terminate()
+            try:
+                process.communicate(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.communicate(timeout=5)
 
 
 def audits(trace_ids):
@@ -219,6 +283,51 @@ def model_receipt():
                              'set NOA_OPENSHELL_LLM_RECEIPT_URL only for an actual receiver counter')
     with urlopen(endpoint, timeout=5) as response:
         return {'llm': json.load(response)}
+
+
+def dependency_outage(runtime, container):
+    pause = container == runtime.middleware
+    if not pause:
+        labels = json.loads(run(['docker', 'inspect', '--format', '{{json .Config.Labels}}', container], text=True).stdout)
+        assert labels.get('com.docker.compose.project') == 'ioc-noa-openshell-cf' and \
+            labels.get('com.docker.compose.service') == 'ioc-scale-cfn-svc', 'Refusing unrelated CF outage'
+    controller = runtime.dedicated_controller() if pause else None
+    before, provider_before = runtime.counters(), model_receipt()
+    held, unavailable = False, False
+    with prepared_model_probe(runtime) as trigger:
+        try:
+            if controller:
+                held = True
+                run(['docker', 'pause', controller], text=True)
+                lease_before = runtime.active_lease(12)
+            unavailable = True
+            run(['docker', 'pause' if pause else 'stop', container], text=True)
+            state = json.loads(run(['docker', 'inspect', '--format', '{{json .State}}', container], text=True).stdout)
+            assert (state['Paused'] if pause else not state['Running']), 'Dependency was not actually unavailable'
+            reply = trigger()
+            assert reply['outcome'].startswith('refused:'), 'Outage request was not refused'
+            lease_after = runtime.active_lease() if controller else None
+            after, provider_after = runtime.counters(), model_receipt()
+            assert_delta(provider_before, provider_after, ('llm',), executed=False)
+            assert_delta(before, after, PROTECTED, executed=False)
+            case = {'case': 'middleware outage' if pause else 'CF outage', 'dependency': container,
+                'unavailable_state': state, 'reply': reply, 'before': before, 'after': after,
+                'provider_before': provider_before, 'provider_after': provider_after}
+            if controller:
+                case.update(controller_maintenance=controller, lease_before=lease_before, lease_after=lease_after)
+            else:
+                spans, rows, _ = evidence_for(reply.get('session_id'),
+                    lambda rows, spans: validate_cf_outage(rows, spans, before, after))
+                case.update(records=rows, spans=spans)
+            case['passed'] = True
+            return case
+        finally:
+            try:
+                if unavailable:
+                    run(['docker', 'unpause' if pause else 'start', container], text=True)
+            finally:
+                if held:
+                    run(['docker', 'unpause', controller], text=True)
 
 
 def healthy(runtime):
@@ -310,37 +419,12 @@ def main():
         for container in (runtime.middleware, cfn):
             # A same-route positive control immediately precedes each outage, with recovery afterward.
             healthy(runtime)
-            before = runtime.counters()
-            provider_before = model_receipt()
-            pause = container == runtime.middleware
-            try:
-                # Freeze middleware to keep the tested identity/generation stable;
-                # the controller must not replace it before the outage call.
-                run(['docker', 'pause' if pause else 'stop', container], text=True)
-                state = json.loads(run(['docker', 'inspect', '--format', '{{json .State}}', container], text=True).stdout)
-                assert state['Paused'] if pause else not state['Running'], 'Dependency was not actually unavailable'
-                reply = runtime.execute('schedule-agent', CLIENT, 'llm', 'List morning departures briefly.')
-                assert reply['outcome'].startswith('refused:'), 'Request was not refused during the dependency outage'
-                after = runtime.counters()
-                provider_after = model_receipt()
-                assert_delta(provider_before, provider_after, ('llm',), executed=False)
-                assert_delta(before, after, PROTECTED, executed=False)
-                case = {'case': 'middleware outage' if container == runtime.middleware else 'CF outage',
-                        'dependency': container, 'unavailable_state': state, 'reply': reply, 'before': before, 'after': after,
-                        'provider_before': provider_before, 'provider_after': provider_after}
-                evidence['cases'].append(case)
-                if container != runtime.middleware:
-                    spans, rows, _ = evidence_for(reply.get('session_id'),
-                        lambda rows, spans: validate_cf_outage(rows, spans, before, after))
-                    case.update(records=rows, spans=spans)
-                # Middleware transport failures need not produce a journal record.
-                case['passed'] = True
-            finally:
-                run(['docker', 'unpause' if pause else 'start', container], text=True)
+            evidence['cases'].append(dependency_outage(runtime, container))
             # Do not replay the interrupted request. A fresh operation must recover.
-            deadline = time.monotonic() + 90
+            deadline = time.monotonic() + 180
             while True:
                 try:
+                    runtime = Runtime()
                     evidence['cases'].append({'case': 'fresh recovery', **healthy(runtime)})
                     break
                 except (AssertionError, OSError, subprocess.CalledProcessError):
