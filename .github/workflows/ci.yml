@@ -422,7 +422,14 @@ jobs:
       # Extract before the actions/cache post-step saves the runner directory.
       - name: Extract Go compiler cache
         if: matrix.image.go && steps.go-cache.outputs.cache-hit != 'true'
-        run: bash scripts/ci/go-build-cache.sh save "$RUNNER_TEMP/go-build-cache"
+        # Cache transfer is optional: a stalled local exporter must not cancel
+        # successful builds or prevent the integration suites from starting.
+        timeout-minutes: 3
+        run: |
+          if ! timeout --kill-after=10s 120s bash scripts/ci/go-build-cache.sh save "$RUNNER_TEMP/go-build-cache"; then
+            rm -rf -- "$RUNNER_TEMP/go-build-cache"
+            echo "::warning::Go compiler cache export failed or timed out; discarding partial cache."
+          fi
 
   container-images-other:
     name: Container image (${{ matrix.image.name }}, ${{ matrix.arch.name }})
@@ -621,7 +628,14 @@ jobs:
           if-no-files-found: warn
       - name: Extract Go compiler cache
         if: steps.go-cache.outputs.cache-hit != 'true'
-        run: bash scripts/ci/go-build-cache.sh save "$RUNNER_TEMP/go-build-cache"
+        # Cache transfer is optional: a stalled local exporter must not cancel
+        # successful builds or prevent the integration suites from starting.
+        timeout-minutes: 3
+        run: |
+          if ! timeout --kill-after=10s 120s bash scripts/ci/go-build-cache.sh save "$RUNNER_TEMP/go-build-cache"; then
+            rm -rf -- "$RUNNER_TEMP/go-build-cache"
+            echo "::warning::Go compiler cache export failed or timed out; discarding partial cache."
+          fi
       - name: Remove CFN module credentials
         if: always()
         run: rm -f "$GIT_CONFIG_GLOBAL"
