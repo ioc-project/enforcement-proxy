@@ -5,21 +5,16 @@ description: Use when working in a repository that uses bd or Beads for durable 
 
 # Beads
 
-Use Beads as the shared project task system. Local plans, scratch files, and personal memories are useful, but they are not the durable source of truth for project work.
+Use Beads as the shared project task system. The snapshot on main is authoritative; local plans, scratch files and database memories cannot override it.
 
 ## First Step
 
-Run:
-
-```bash
-bd prime
-```
-
-If that prints nothing, check whether the repository has an active Beads workspace:
-
-```bash
-bd where
-```
+From the primary checkout, run `python3 scripts/beads/main_sync.py sync` before `bd prime`
+and `bd ready`. Main is authoritative. A refusal means pending work or Git integration needs
+attention; do not bypass it with a raw import/export or a Dolt remote pull.
+See [synchronization](../../../docs/README.md#beads-synchronization).
+After intentional updates use `python3 scripts/beads/main_sync.py export`, regenerate docs,
+and review the diff. A local update is not published until its authorized commit reaches main.
 
 ## Preferred Route
 

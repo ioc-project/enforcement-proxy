@@ -14,7 +14,7 @@ class ImageLoaderTest(unittest.TestCase):
             path = Path(directory)
             calls = path / 'calls'
             docker = path / 'docker'
-            docker.write_text('#!/bin/sh\necho "$*" >> "$CALLS"\n')
+            docker.write_text('#!/bin/sh\necho "$*" >> "$CALLS"\nif [ "$1" = load ]; then cat >/dev/null; fi\n')
             docker.chmod(0o755)
             for name in ('operator', 'mediation-core', 'sidecar', 'wasm', 'shadi-verifier', 'shadi-host', 'slim-mcp-host', 'fixtures'):
                 if name != missing:

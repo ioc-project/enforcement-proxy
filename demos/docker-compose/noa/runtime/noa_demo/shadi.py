@@ -20,6 +20,7 @@ from a2a.helpers import new_text_message
 from a2a.types.a2a_pb2 import Role, SendMessageRequest
 
 from noa_demo.shadi_evidence import Governance, EnforcementDenied, SPECIALISTS, DecisionBudget, publish_send
+from noa_demo.transport import peer
 from noa_trip_planner.application_runtime import ApplicationRuntime
 from noa_trip_planner.tooling.provider import McpToolProvider
 from noa_trip_planner.a2a.executor import SpecialistAgentExecutor
@@ -88,6 +89,7 @@ class ShadiMessenger:
     async def send(self, name, text):
         if name not in SPECIALISTS:
             raise ValueError("Unknown SHADi specialist")
+        destination = peer(name)
         request = SendMessageRequest(message=new_text_message(text, role=Role.ROLE_USER))
         session_id = get_value("session.id")
         if isinstance(session_id, str) and session_id:
@@ -101,7 +103,7 @@ class ShadiMessenger:
                                 message_input=json.dumps(message, sort_keys=True), call_id=request.message.message_id)
         body = json.dumps(MessageToDict(request)).encode()
         return await asyncio.wait_for(dispatch(self.governance, self.socket,
-            "noa-" + name.replace("_", "-"), body, parent="" if event_id else _activity_traceparent(),
+            destination, body, parent="" if event_id else _activity_traceparent(),
             event_id=event_id), timeout=180)
 
     async def close(self):
@@ -203,7 +205,7 @@ def ingress_app():
     @app.post("/ask")
     async def ask(request: Request):
         try:
-            result = await asyncio.wait_for(dispatch(governance, "/run/host/send.sock", "noa-planner",
+            result = await asyncio.wait_for(dispatch(governance, "/run/host/send.sock", peer("planner"),
                 await request.body(), request.headers.get("traceparent", "")), timeout=180)
             return json.loads(result)
         except EnforcementDenied:

@@ -15,6 +15,16 @@ import (
 )
 
 func parseProfile(raw, mas string, development bool) (envoy.SidecarSpec, error) {
+	return parseProfileRoutes(raw, mas, development, false)
+}
+
+// Only controller-generated canonical topology may contain route-free members.
+// Such profiles propagate identity without claiming supported mediation coverage.
+func parseCanonicalProfile(raw, mas string, development bool) (envoy.SidecarSpec, error) {
+	return parseProfileRoutes(raw, mas, development, true)
+}
+
+func parseProfileRoutes(raw, mas string, development, allowEmpty bool) (envoy.SidecarSpec, error) {
 	var spec envoy.SidecarSpec
 	if err := yaml.UnmarshalStrict([]byte(raw), &spec); err != nil {
 		return spec, diagnosticError("profile must be valid SidecarSpec YAML with only known fields and correctly typed values")
@@ -43,7 +53,7 @@ func parseProfile(raw, mas string, development bool) (envoy.SidecarSpec, error) 
 			}
 		}
 	}
-	if count == 0 {
+	if count == 0 && !allowEmpty {
 		return spec, diagnosticError("profile contains no protected routes")
 	}
 	return spec, nil

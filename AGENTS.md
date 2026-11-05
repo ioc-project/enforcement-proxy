@@ -6,20 +6,24 @@ Accepted decisions, implemented code and verified runtime behavior are separate 
 
 ## Beads workflow
 
-This repository uses Beads (`bd`) for all durable task tracking and persistent project memory.
-Read [.agents/skills/beads/SKILL.md](.agents/skills/beads/SKILL.md), then run `bd prime` and `bd ready`.
-Create/claim work before coding; use `bd remember` for memory, not ad hoc MEMORY/TODO files.
-Local Dolt owns issue state; `.beads/issues.jsonl` is a passive export for readers without `bd`.
-Normal cross-machine sync is `bd dolt pull/push` over `refs/dolt/data`, separate from code branches.
-Do not use JSONL import for normal synchronization or `bd init --from-jsonl` over existing history.
-For exceptional recovery, snapshot first, attempt Dolt pull, isolate missing records, dry-run and
-verify any recovery before refreshing the export. Never erase JSONL-only records by exporting.
+This repository uses Beads (`bd`) for durable task tracking.
+Read [.agents/skills/beads/SKILL.md](.agents/skills/beads/SKILL.md), run
+`python3 scripts/beads/main_sync.py sync`, then `bd prime` and `bd ready`.
+Create/claim work before coding. Durable context belongs in committed tasks or canonical docs;
+`bd remember` is disposable local context, not an independent project memory or backlog.
+The Beads snapshot committed on `main` (`.beads/issues.jsonl`) is the shared source of truth.
+Local Dolt is a disposable working copy, not an independent backlog. Before using `bd`, align
+with the latest main snapshot as described in [docs/README.md](docs/README.md#beads-synchronization).
+Do not pull/push `refs/dolt/data` or let local auto-export overwrite the committed snapshot.
+Discard stale local-only state only with user authorization; never silently publish it.
+Publish intentional Beads changes with the related code/docs through the authorized Git branch.
 
 ## Authority and session completion
 
-The conservative profile is default: do not commit, push code, publish external docs or push Dolt
-without user authorization. A local issue update is not remote synchronization. Run relevant checks,
-close completed work only, export safely, regenerate views, inspect `git status` and report remaining
+The conservative profile is default: do not commit, push code, publish external docs
+without user authorization. A local issue update is not publication to main. Run relevant checks,
+close completed work only, run `python3 scripts/beads/main_sync.py export`, regenerate views,
+inspect `git status` and report remaining
 work/sync needs. User instructions take precedence. Do not treat old schedule/prose as authorization.
 
 ## Documentation conventions

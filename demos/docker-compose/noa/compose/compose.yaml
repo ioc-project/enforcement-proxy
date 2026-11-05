@@ -4,8 +4,9 @@
 # (compose.envoy.yaml or compose.shadi.yaml). It adds what both adapters need on top of the CF + OXP
 # stack (whose own oxp-api is not redefined here): the CE settings, the realtime events (the MAS exports OTLP
 # logs to the OTel collector, which also forwards them to the OXP event exporter; the exporter normalizes
-# them into client events and POSTs the ones matching config/telemetry/event-rules.yaml to the CE), the audit
-# database, the mediation core and the enforcement explorer UI. The MAS and its bootstrap are not here:
+# them into client events and POSTs the ones matching config/telemetry/event-rules.yaml to the CE).
+# The audit database, mediation core and Explorer come from the public installation recipe.
+# The MAS and its bootstrap are not here:
 # the launcher binds the workspace and creates the MAS on the host (demos/docker-compose/noa/bootstrap/bootstrap.py).
 # ---------------------------------------------------------------------------
 services:
@@ -71,91 +72,47 @@ services:
   # Demo CE - overlay on the CF service ioc-scale-cf-demo-ce (demo-ce, cisco-eti/ioc-scale-cf-demo-ce). The CF
   # Compose defines the image, ports, health check and registration with CFN. This overlay adds the profile
   # demo.sh selects; the launcher supplies CF_DEMO_CE_TAG, DEMO_CE_NAME and DEMO_CE_CONFIG_FILE. Here only what is
-  # specific to this demo: the MAS ID that the launcher writes to the state volume and the service whose events it
-  # accepts.
+  # specific to this demo: the MAS ID in the protected identity directory and the
+  # service whose events it accepts.
   ioc-scale-cf-demo-ce:
     # Keep manual onboarding (bootstrap=no) from starting the CE before register-ce.
     profiles: ["demo-ce"]
+    # Recreate only when the policy or MAS loaded at CE startup changes.
+    labels:
+      ioc.cisco.com/demo-ce-input-digest: ${DEMO_CE_INPUT_DIGEST:-unconfigured}
     environment:
       CE_CONTEXT_WAIT: ${CE_CONTEXT_WAIT:-1s}
       CE_MAS_FILE: /demo-state/mas-id
       CE_EVENT_SERVICE: noa-trip-planner-mas
     volumes:
-      - demo-state:/demo-state:ro
+      - type: bind
+        source: ${DEMO_IDENTITY_DIRECTORY:?set the canonical identity directory}
+        target: /demo-state
+        read_only: true
+        bind:
+          create_host_path: false
 
-  # Audit database - Postgres for the mediation core's request log
-  enforcement-postgres:
-    image: postgres:17-alpine
+  # The public installation recipe supplies these services. Keep the existing
+  # demo ports while using its canonical component names.
+  # CF's DOCKER_DEFAULT_PLATFORM remains valid for its published images; the
+  # local adapter artifacts use the platform selected for this installation.
+  sidecar-installer:
     platform: ${DEMO_PLATFORM}
-    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo}-enforcement-postgres
-    environment:
-      POSTGRES_DB: ioc_enforcement_proxy
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${DEMO_AUDIT_DB_PASSWORD:?configure the local audit database password}
-    volumes:
-      - demo-audit-data:/var/lib/postgresql/data
-    healthcheck:
-      test:
-        [
-          "CMD-SHELL",
-          "pg_isready -U postgres -d ioc_enforcement_proxy",
-        ]
-      interval: 2s
-      timeout: 3s
-      retries: 15
-
-  # Mediation core - receives the sidecar's audit journal and serves the BFF
-  # Port Mapping: 18082:8082 (HTTP BFF); gRPC journal on 8081 stays internal
-  enforcement-mediation-core:
-    image: ${DEMO_MEDIATION_IMAGE:-ioc-scaling-enforcement-mediation:dev}
-    pull_policy: never
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-enforcement-sidecar-init
+  traceparent-wasm-installer:
     platform: ${DEMO_PLATFORM}
-    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo}-enforcement-mediation-core
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-enforcement-traceparent-init
+  agentbridge:
+    platform: ${DEMO_PLATFORM}
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-enforcement-shadi-verifier
+  postgres:
+    platform: ${DEMO_PLATFORM}
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-enforcement-postgres
+  mediation-core:
+    platform: ${DEMO_PLATFORM}
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-enforcement-mediation-core
     ports:
-      - "18082:8082"
-    environment:
-      DB_HOST: enforcement-postgres
-      DB_PORT: "5432"
-      DB_USERNAME: postgres
-      DB_PASSWORD: ${DEMO_AUDIT_DB_PASSWORD:?configure the local audit database password}
-      DB_NAME: ioc_enforcement_proxy
-      BFF_GRPC_ADDRESS: :8081
-      BFF_HTTP_ADDRESS: :8082
-      AUDIT_PERSISTENCE_MODE: ${AUDIT_PERSISTENCE_MODE:-AUDIT_PERSISTENCE_MODE_INTERNAL}
-      BFF_GRPC_ALLOW_INSECURE_LOCAL: "true"
-    depends_on:
-      enforcement-postgres:
-        condition: service_healthy
-
-  # Enforcement Explorer UI - browse audit records and flows
-  # Port Mapping: 18091:80 (HTTP)
-  enforcement-explorer-ui:
-    image: ${DEMO_EXPLORER_IMAGE:-ioc-enforcement-proxy-ui:dev}
-    pull_policy: never
+      - "127.0.0.1:18082:8082"
+  frontend:
     platform: ${DEMO_PLATFORM}
-    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo}-enforcement-explorer-ui
-    ports:
-      - "18091:80"
-    environment:
-      PUBLIC_API_BASE_URL: /api
-      API_UPSTREAM_URL: http://enforcement-mediation-core:8082
-    depends_on:
-      enforcement-mediation-core:
-        condition: service_started
-    healthcheck:
-      test:
-        [
-          "CMD",
-          "wget",
-          "-q",
-          "--spider",
-          "http://127.0.0.1/",
-        ]
-      interval: 5s
-      timeout: 2s
-      retries: 12
-
-volumes:
-  demo-state:
-    name: ${DEMO_STATE_VOLUME:-ioc-scale-demo-state}
-  demo-audit-data:
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-enforcement-explorer-ui

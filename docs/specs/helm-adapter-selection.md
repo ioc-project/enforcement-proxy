@@ -59,7 +59,15 @@ admissions. No manually approved or static-profile deployment fallback is instal
 Unsupported routes remain inactive with explicit coverage status.
 
 OCI release preparation applies published image digests, including the operator and SHADi verifier,
-and records them in release metadata. Local Minikube helpers build/load the selected compatible
+and records them in release metadata. On main, each native AMD64/ARM64 build exports an OCI
+archive with revision labels, SBOM and provenance using the same builder and runtime stage.
+The gated publisher downloads only current-run artifacts, validates all ten image pairs before
+registry writes, copies their manifests and attestations unchanged, and combines them by digest.
+Publication does not rebuild images, import compiler caches or execute target code through QEMU.
+These checks establish artifact promotion; a hosted CI run remains necessary to qualify the
+complete release path.
+
+Local Minikube helpers build/load the selected compatible
 images and install the same controller chart with owner-provided values. Offline Helm rendering
 and unit tests validate packaging and reconciliation behavior; live traffic and lifecycle evidence
 for both adapters remain separate acceptance requirements.

@@ -20,9 +20,10 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from docker_context import container_for_service
 from shadi_audit import recent_records
+from deployment_identity import load_envoy_identity
 
-CONTAINER = "ioc-scale-demo-noa-schedule-agent"
 STATE = "UPSTREAM_INVOCATION_STATE_"
 MCP_CASES = (
     ("neutral arguments", "train_table.txt", "ALLOW"),
@@ -107,9 +108,9 @@ asyncio.run(main(json.loads(sys.argv[1])))
 
 
 def in_container(script, values):
-    out = subprocess.run(["docker", "exec", "-i", CONTAINER, "/app/bin/python", "-", json.dumps(values)],
+    out = subprocess.run(["docker", "exec", "-i", container_for_service("noa-schedule-agent"), "/app/bin/python", "-", json.dumps(values)],
                          input=script, capture_output=True, text=True, timeout=180)
-    assert out.returncode == 0, out.stderr[-800:]
+    assert out.returncode == 0, f"Native verification docker exec failed (returncode={out.returncode}): {out.stderr[-800:]}"
     return json.loads(out.stdout.strip().splitlines()[-1])
 
 
@@ -138,10 +139,11 @@ def check(kind, cases, outcomes, records, evidence):
 
 
 def main():
+    identities = load_envoy_identity()
     evidence = []
     result = in_container(MCP_IN_CONTAINER, [c[1] for c in MCP_CASES])
     session = result["session"]
-    records = wait_for_records(lambda r: r.get("destinationAgentId") == "noa-mcp"
+    records = wait_for_records(lambda r: identities.matches(r, "noa-schedule-agent", "noa-mcp")
                                and r["extra"].get("ioc.item.kind") == "tool_call"
                                and r["extra"].get("ioc.observe.session_id") == session, len(MCP_CASES))
     check("MCP tool call", MCP_CASES, result["outcomes"], records, evidence)
@@ -149,7 +151,7 @@ def main():
     # A model request carries no session in the submit, so its records are the ones of this run.
     started = datetime.now(timezone.utc)
     result = in_container(LLM_IN_CONTAINER, [c[1] for c in LLM_CASES])
-    records = wait_for_records(lambda r: r.get("destinationAgentId") == "noa-llm"
+    records = wait_for_records(lambda r: identities.matches(r, "noa-schedule-agent", "noa-llm")
                                and datetime.fromisoformat(r["recordedAt"].replace("Z", "+00:00")) >= started, len(LLM_CASES))
     check("model request", LLM_CASES, result["outcomes"], records, evidence)
 

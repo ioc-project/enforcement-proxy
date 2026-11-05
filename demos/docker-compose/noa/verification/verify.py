@@ -7,10 +7,10 @@ import subprocess
 import time
 from urllib.request import Request, urlopen
 import uuid
+from docker_context import container_for_service
 from native_execution import native_execution_ready, validate_native_execution
 ROOT = Path(__file__).resolve().parents[4]
 BASE = os.getenv('NOA_DEMO_BASE_URL', 'http://127.0.0.1:18090')
-CLICKHOUSE = os.getenv('OXP_CLICKHOUSE_CONTAINER', 'ioc-scale-oxp-clickhouse')
 NATIVE_EVENTS = frozenset({'llm.started', 'llm.completed', 'topology.node.started', 'topology.node.completed', 'a2a.message.sent', 'a2a.message.received', 'mcp.message.sent'})
 
 def request(path, body=None):
@@ -23,7 +23,7 @@ def traces(session):
     if not re.fullmatch('[a-zA-Z0-9_-]{1,128}', session):
         raise RuntimeError('Invalid session identifier')
     query = f"SELECT TraceId, SpanId, ParentSpanId, ServiceName, SpanName, StatusCode, SpanAttributes, ResourceAttributes, `Events.Name` AS event_names, SpanAttributes['gen_ai.operation.name'] AS operation, SpanAttributes['agent.name'] AS agent FROM default.otel_traces WHERE TraceId IN (SELECT DISTINCT TraceId FROM default.otel_traces WHERE SpanAttributes['session.id']='{session}' OR TraceId='{session}') ORDER BY Timestamp FORMAT JSONEachRow"
-    output = subprocess.check_output(['docker', 'exec', CLICKHOUSE, 'clickhouse-client', '--query', query], text=True)
+    output = subprocess.check_output(['docker', 'exec', container_for_service('clickhouse-server'), 'clickhouse-client', '--query', query], text=True)
     return [json.loads(line) for line in output.splitlines() if line]
 
 def native_events(session):
@@ -31,7 +31,7 @@ def native_events(session):
     if not re.fullmatch('[a-zA-Z0-9_-]{1,128}', session):
         raise RuntimeError('Invalid session identifier')
     query = f"SELECT LogAttributes['event.name'] AS event, count() AS count FROM default.otel_logs WHERE LogAttributes['session.id']='{session}' GROUP BY event ORDER BY event FORMAT JSONEachRow"
-    output = subprocess.check_output(['docker', 'exec', CLICKHOUSE, 'clickhouse-client', '--query', query], text=True)
+    output = subprocess.check_output(['docker', 'exec', container_for_service('clickhouse-server'), 'clickhouse-client', '--query', query], text=True)
     return {row['event']: int(row['count']) for line in output.splitlines() if line for row in [json.loads(line)]}
 
 def main():

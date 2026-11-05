@@ -18,6 +18,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/client-go/tools/remotecommand"
@@ -203,6 +204,27 @@ func (r *Reconciler) canonicalSHADiPhysical(ctx context.Context, binding string,
 					}
 					complete = false
 					continue
+				}
+				if status.State.Terminated != nil && status.State.Terminated.ExitCode == 0 && receipt.Annotations["installed"] != "true" {
+					// The ready write can complete before exec returns its acknowledgement.
+					// A finished init cannot accept another install. Never infer proof from
+					// exit status: revoke admission, then replace only this observed Pod.
+					b := Object(BindingGVK, pod.Namespace, binding)
+					if err := r.Get(ctx, client.ObjectKeyFromObject(b), b); err != nil {
+						return nil, false, err
+					}
+					generation, _, _ := unstructured.NestedString(b.Object, "spec", "configurationHash")
+					if generation != plan.Generation || pod.ResourceVersion == "" {
+						return nil, false, fmt.Errorf("unacknowledged physical installation generation changed")
+					}
+					if err := r.writeCanonicalGrant(ctx, b, nil, true, "Prepared"); err != nil {
+						return nil, false, err
+					}
+					uid, version := pod.UID, pod.ResourceVersion
+					if err := r.Delete(ctx, &pod, client.Preconditions{UID: &uid, ResourceVersion: &version}); err != nil && !apierrors.IsNotFound(err) {
+						return nil, false, err
+					}
+					return nil, false, nil
 				}
 				if status.State.Terminated == nil || status.State.Terminated.ExitCode != 0 || receipt.Annotations["installed"] != "true" {
 					complete = false

@@ -1,6 +1,7 @@
 """Strict NOA OpenShell evidence checks, independent of disposition application claims."""
 import re
 from execution import assert_delta
+from openshell_identity import COUNTER_ROLES
 
 AGENTS = ('moderator', 'schedule-agent', 'itinerary-agent', 'concierge-agent')
 PROTECTED = (*AGENTS[1:], 'mcp')
@@ -8,6 +9,17 @@ SOURCES = ('noa-moderator', 'noa-schedule-agent', 'noa-itinerary-agent', 'noa-co
 ROUTES = ({('noa-moderator', 'noa-' + role, 'a2a') for role in AGENTS[1:]} |
           {('noa-' + role, 'noa-mcp', 'mcp') for role in AGENTS[1:]} |
           {(source, 'noa-llm', 'llm') for source in SOURCES})
+
+
+def canonical_routes(identity):
+    return {(*identity.route(source, destination), protocol) for source, destination, protocol in ROUTES}
+
+
+def native_route(record, identity):
+    assert record.get('masId') == identity.mas_id, 'Audit belongs to a different canonical MAS'
+    route = (record.get('sourceAgentId'), record.get('destinationAgentId'), record.get('protocol'))
+    assert route in canonical_routes(identity), 'Audit does not match a provisioned native business route'
+    return route
 
 
 def native_reference(record, spans):
@@ -28,7 +40,7 @@ def context(record):
     return value
 
 
-def validate_allowed(records, spans, before, after, *, all_routes=True):
+def validate_allowed(records, spans, before, after, *, identity, all_routes=True):
     assert_delta(before, after, (*AGENTS, 'mcp'), executed=True)
     authorizations = [r for r in records if r.get('middlewareAuthorization')]
     assert authorizations, 'No native middleware authorizations'
@@ -42,9 +54,10 @@ def validate_allowed(records, spans, before, after, *, all_routes=True):
         key = (value['gatewayId'], value['sandboxId'], value['requestId'])
         assert key not in requests, 'Duplicate or ambiguously correlated authorization'
         requests.add(key)
-        routes.add((record.get('sourceAgentId'), record.get('destinationAgentId'), record.get('protocol')))
+        routes.add(native_route(record, identity))
     if all_routes:
-        assert ROUTES <= routes, 'Missing actual native route authorizations: ' + repr(ROUTES - routes)
+        expected = canonical_routes(identity)
+        assert expected <= routes, 'Missing actual native route authorizations: ' + repr(expected - routes)
     by_id = {r['auditRecordId']: r for r in authorizations}
     for record in records:
         response = record.get('middlewareResponseObservation')
@@ -52,31 +65,36 @@ def validate_allowed(records, spans, before, after, *, all_routes=True):
             continue
         authorization = by_id.get(response.get('authorizationRecordId'))
         assert authorization, 'Response linked to a different authorization/session'
+        assert all(record.get(key) == authorization.get(key) for key in
+                   ('masId', 'sourceAgentId', 'destinationAgentId', 'protocol')), 'Mismatched canonical response identities'
         assert response['context'] == authorization['middlewareAuthorization']['context'], 'Mismatched native response context'
         assert (record['traceId'], record['spanId']) == (authorization['traceId'], authorization['spanId'])
     return {'routes': sorted(routes), 'references': sorted(references), 'requests': sorted(requests)}
 
 
-def validate_block(records, spans, before, after, destination, protocol):
+def validate_block(records, spans, before, after, destination, protocol, *, identity):
+    canonical_destination = identity.route(destination, destination)[0]
     held = [r for r in records if r.get('middlewareAuthorization') and
-            r.get('destinationAgentId') == destination and r.get('protocol') == protocol]
+            r.get('destinationAgentId') == canonical_destination and r.get('protocol') == protocol]
     assert held, 'No request-correlated CF content denial (an LLM refusal is not enforcement)'
     for record in held:
+        native_route(record, identity)
         assert record.get('returnedDisposition') == 'DISPOSITION_ACTION_BLOCK'
         assert not record.get('degradationReason'), 'Content denial was actually an authorization failure'
         native_reference(record, spans)
         context(record)
-    role = 'mcp' if destination == 'noa-mcp' else destination.removeprefix('noa-')
+    role = COUNTER_ROLES.get(destination)
     if role in PROTECTED:
         assert_delta(before, after, (role,), executed=False)
     return held
 
 
-def validate_cf_outage(records, spans, before, after):
+def validate_cf_outage(records, spans, before, after, *, identity):
     held = [r for r in records if r.get('middlewareAuthorization') and
             any(reason in r.get('degradationReason', '') for reason in ('cf_timeout', 'cf_unreachable', 'cf_error'))]
     assert held, 'No request-correlated classified CF failure'
     for record in held:
+        native_route(record, identity)
         assert record.get('returnedDisposition') != 'DISPOSITION_ACTION_ALLOW'
         native_reference(record, spans)
         context(record)

@@ -18,7 +18,8 @@ Start with [architecture](architecture.md) for current components and evidence, 
 | [roadmap](roadmap.md), [status](status.md), [actions](actions.md) | Generated | Dated Beads snapshots |
 | [issues](issues.md), [discussions](discussions.md), [decision log](decision-log.md) | Generated | Risks, pending topics and ADR status |
 
-Beads/Dolt owns work state. JSONL is its passive export. Specs own requirements; code and named
+The Beads snapshot committed on `main` owns shared work state. Local Dolt is a disposable working
+copy of that snapshot. Specs own requirements; code and named
 runs establish implementation/verification. A conflict between them is an explicit implementation
 gap, not permission to silently weaken a requirement. Accepted ADRs may be unimplemented;
 Proposed ADRs do not supersede accepted decisions. CF owns its published schema.
@@ -32,33 +33,70 @@ The fixed charter/roadmap/team `##` headings remain a TOME contract.
 
 ## Generation and checks
 
-After reconciling local Dolt and export, run:
+After synchronizing and making intentional task changes with `bd`, run:
 
 ```sh
-bd export -o /tmp/proxy-beads-export.jsonl
-python3 - <<'PYSAFE'
-import json
-from pathlib import Path
-current = Path(".beads/issues.jsonl")
-exported = Path("/tmp/proxy-beads-export.jsonl")
-def ids(path):
-    return {json.loads(line)["id"] for line in path.read_text().splitlines() if line.strip()}
-missing = ids(current) - ids(exported)
-if missing:
-    raise SystemExit(f"Stop: export would lose IDs: {sorted(missing)}")
-current.write_bytes(exported.read_bytes())
-PYSAFE
+python3 scripts/beads/main_sync.py export
 python3 scripts/docs/generate_docs.py
 make docs-beads-check
 ```
+
+The export command fetches main and compares complete records against the synchronization
+baseline. It refuses a changed main, manual edits to the snapshot, or missing main IDs.
+Review the resulting diff before an authorized commit/push.
 
 `generate_docs.py --check` compares deterministic output without writing. The consistency checker
 validates export IDs, generated views, local Markdown links/anchors, matching agent instructions
 and required headings. It cannot prove architectural truth or live runtime behavior.
 The generated timestamp is derived from the exported records, not the machine clock.
 
-Normal issue synchronization uses Dolt. Never run an export that erases missing local records;
-recover first. A local export is not a Dolt push, and neither is a code commit.
+## Beads synchronization
+
+As selected by Rafael on 2026-11-04, `.beads/issues.jsonl` on `main` is authoritative.
+The independent `refs/dolt/data` workflow is retired for this repository. Do not run
+`bd dolt pull/push`; local database history and memories cannot override main.
+Keep `export.auto` disabled so reads or task edits cannot silently replace the tracked snapshot.
+
+Use the single command from the primary checkout:
+
+```sh
+python3 scripts/beads/main_sync.py sync
+python3 scripts/beads/main_sync.py check
+```
+
+Both fetch `origin/main` by default. `--offline` explicitly uses the last fetched ref.
+The checkout's snapshot must match main before `sync`; update Git with a fast-forward or
+normal integration first. The tool does not overwrite tracked file edits or update your branch.
+A verified local baseline distinguishes an unchanged older database from pending task changes.
+Pending changes stop synchronization. Export/review them, or use `sync --discard-local` only
+when their removal is intended; that option never discards edits to the tracked snapshot.
+
+On a new clone, `sync` bootstraps from the committed snapshot in a temporary Git repository
+without a remote, verifies all fields and relationships, then installs the embedded database.
+It does not adopt or modify the old `refs/dolt/data`. Rebuilding removes obsolete local IDs,
+labels and dependencies, unlike incremental import. Before replacement, the old database and
+export are backed up under `.beads/main-sync-backups/`. A failed build keeps the old database.
+Beads 1.1.2 with its embedded backend is qualified; redirected/linked worktrees and server-mode
+databases are refused rather than resetting a shared store. Run Beads operations in the primary
+checkout. Do not run other `bd` writers concurrently with synchronization.
+
+Install the versioned Git hooks once per clone:
+
+```sh
+sh scripts/beads/install-beads-hooks.sh
+```
+
+The installer verifies an existing export or synchronizes a fresh copy first.
+Post-merge/branch-checkout hooks synchronize a clean local
+copy using the fetched ref; with pending changes they warn and retain the work. Pre-commit
+checks the staged snapshot; pre-push fetches main and checks the committed snapshot. These
+hooks require `bd` and Python and are local safeguards, not a replacement for CI or review.
+A new clone needs the installer: Git does not automatically enable versioned hooks.
+
+Use `bd` for task updates, then guarded export and documentation generation. The local baseline
+and backups are ignored by Git. Local-only memories are disposable; durable project context
+belongs in reviewed task records or canonical documentation. Changes become shared work state
+when the authorized Git commit reaches main.
 
 ## Publication
 

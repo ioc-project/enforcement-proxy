@@ -1,5 +1,6 @@
 """NOA configuration, assembled manifests and shared environment contracts."""
 import importlib.util
+import functools
 import json
 import yaml
 import os
@@ -38,13 +39,6 @@ class NoaKubernetesTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return [o for o in yaml.safe_load_all(result.stdout) if o]
 
-    def test_mas_adopts_three_specialists_and_retains_stores(self):
-        objects = self.render('--set', 'mas.id=12ad4567-1234-4567-8901-123456789abc')
-        mas = next(o for o in objects if o['kind'] == 'MultiAgentSystem')
-        self.assertEqual({a['kubernetesWorkloadName'] for a in mas['spec']['apps']}, SPECIALISTS)
-        claims = [o for o in objects if o['kind'] == 'PersistentVolumeClaim']
-        self.assertEqual(len(claims), 4)
-        self.assertTrue(all(o['metadata']['annotations']['helm.sh/resource-policy'] == 'keep' for o in claims))
 
     def test_mediation_probes_keep_database_free_settings_available_in_every_audit_mode(self):
         for mode in ('AUDIT_PERSISTENCE_MODE_NONE', 'AUDIT_PERSISTENCE_MODE_INTERNAL',
@@ -56,28 +50,22 @@ class NoaKubernetesTest(unittest.TestCase):
                 self.assertEqual(app[probe]['httpGet'], {'path': '/v1/settings', 'port': 8082})
             self.assertIn({'name': 'AUDIT_PERSISTENCE_MODE', 'value': mode}, app['env'])
 
-    def test_secure_journal_projects_only_referenced_server_and_gateway_credentials(self):
-        driver = self.driver()
-        import chart_values
-        values = chart_values.values(env={'DEMO_ADAPTER': 'envoy', 'NOA_K8S_JOURNAL_TLS': 'true'})
-        objects = driver.helm_deploy.render(driver.command, resolved=values)[1]
-        core = next(o for o in objects if o['kind'] == 'Deployment' and o['metadata']['name'] == 'enforcement-mediation-core')
-        pod = core['spec']['template']['spec']
-        app = pod['containers'][0]
-        env = {e['name']: e.get('value') for e in app['env']}
-        self.assertEqual(env['BFF_GRPC_ALLOW_INSECURE_LOCAL'], 'false')
-        self.assertEqual(env['BFF_GRPC_TLS_CERT_FILE'], '/journal/tls.crt')
-        self.assertIn('spiffe://noa.local/journal/envoy', env['BFF_GRPC_AUDIT_WRITER_IDENTITIES'])
-        self.assertEqual(pod['securityContext']['fsGroup'], 65532)
-        self.assertEqual(pod['volumes'], [{'name': 'journal', 'secret': {'secretName': 'noa-journal-server', 'defaultMode': 288}}])
-        self.assertIn({'name': 'journal', 'mountPath': '/journal', 'readOnly': True}, app['volumeMounts'])
-        gateway = values['workloads']['envoy']['podSpec']
-        gateway_env = {e['name']: e.get('value') for e in gateway['containers'][0]['env']}
-        self.assertEqual(gateway_env['AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL'], 'false')
-        self.assertEqual(gateway_env['AUDIT_JOURNAL_TLS_CERT_FILE'], '/journal/tls.crt')
-        self.assertEqual(gateway['securityContext']['fsGroup'], 65532)
-        self.assertIn({'name': 'journal', 'secret': {'secretName': 'noa-journal-envoy', 'defaultMode': 288}}, gateway['volumes'])
-        self.assertFalse(any(o['kind'] == 'Secret' for o in objects))
+
+    def test_oxp_store_probe_uses_real_owner_id_after_bootstrap_and_keeps_process_liveness(self):
+        from urllib.parse import parse_qs, urlsplit
+        for mas_id in ('', 'canonical-owner/mas?scope=one&two'):
+            objects = self.render('--set-string', 'mas.id=' + mas_id)
+            app = next(o for o in objects if o['kind'] == 'Deployment' and o['metadata']['name'] == 'oxp-api')['spec']['template']['spec']['containers'][0]
+            self.assertEqual(app['livenessProbe']['httpGet']['path'], '/docs')
+            for probe in ('startupProbe', 'readinessProbe'):
+                path = app[probe]['httpGet']['path']
+                if not mas_id:
+                    self.assertEqual(path, '/docs')
+                else:
+                    parsed = urlsplit(path)
+                    self.assertEqual(parsed.path, '/api/v1/cognition-store/findings')
+                    self.assertEqual(parse_qs(parsed.query), {'mas_id': [mas_id], 'limit': ['1']})
+                    self.assertEqual(app[probe]['timeoutSeconds'], 5)
 
     def test_artifact_checksum_requires_one_exact_result_despite_docker_diagnostics(self):
         driver = self.driver()
@@ -88,46 +76,8 @@ class NoaKubernetesTest(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 driver.artifact_checksum(output, '/ioc_sidecar_core.so')
 
-    def test_protected_noa_binds_moderator_and_exact_specialist_destinations(self):
-        driver = self.driver()
-        import chart_values
-        identity = {'mas_id': 'mas', 'source_agent_id': 'noa-moderator', 'namespace': 'ioc-noa-demo',
-                    'service_account': 'noa', 'deployment_uid': 'deployment-uid'}
-        profiles = driver.profiles('mas', identity)
-        self.assertEqual(set(profiles), SPECIALISTS | {'noa'})
-        outbound = profiles['noa']['mediation']['outbound']['routes']
-        self.assertEqual(len(outbound), 6)
-        for route in outbound:
-            self.assertEqual(route['source_mode'], 'istio_local_workload')
-            self.assertEqual(route['local_workload'], identity)
-            self.assertEqual(route['upstream_cluster'], 'outbound|8000||' + route['destination_agent_id'] + '.ioc-noa-demo.svc.cluster.local')
-            self.assertNotIn('allow_insecure_local', route)
-        for role in SPECIALISTS:
-            for route in profiles[role]['mediation']['inbound']['routes']:
-                self.assertEqual(route['source_uri_san'], 'spiffe://cluster.local/ns/ioc-noa-demo/sa/noa')
-                self.assertNotIn('allow_insecure_local', route)
-        values = chart_values.values(mas_id='mas', env={'DEMO_ADAPTER': 'envoy',
-                                    'NOA_K8S_PROTECTED_LOCAL': 'true', 'NOA_K8S_JOURNAL_TLS': 'true'})
-        objects = driver.helm_deploy.render(driver.command, resolved=values)[1]
-        for name in SPECIALISTS | {'noa'}:
-            pod = values['workloads'][name]['podSpec']
-            self.assertEqual(pod['serviceAccountName'], name)
-            self.assertFalse(pod['automountServiceAccountToken'])
-            for container in pod['containers'] + pod.get('initContainers', []):
-                self.assertFalse(container['securityContext']['allowPrivilegeEscalation'])
-                self.assertEqual(container['securityContext']['capabilities']['drop'], ['ALL'])
-        clickhouse = next(o for o in objects if o['kind'] == 'Deployment' and o['metadata']['name'] == 'clickhouse-server')
-        self.assertEqual(clickhouse['spec']['template']['spec']['containers'][0]['resources']['limits']['cpu'], '4')
-        self.assertEqual(len([o for o in objects if o['kind'] == 'DestinationRule']), 3)
-        self.assertEqual(len([o for o in objects if o['kind'] == 'NetworkPolicy']), 5)
-        self.assertIn('spiffe://noa.local/journal/noa', values['journal']['writerIdentities'])
-        import protected
-        for env in ({'NOA_K8S_PROTECTED_LOCAL': 'yes'}, {'NOA_K8S_PROTECTED_LOCAL': 'true'},
-                    {'NOA_K8S_PROTECTED_LOCAL': 'true', 'NOA_K8S_JOURNAL_TLS': 'true', 'DEMO_ADAPTER': 'shadi'}):
-            with self.assertRaises(ValueError):
-                protected.enabled(env)
 
-    def test_packaged_chart_contains_the_exact_shared_wrapper(self):
+    def test_packaged_chart_contains_the_exact_native_wrapper(self):
         with tempfile.TemporaryDirectory() as directory:
             result = subprocess.run(['helm', 'package', str(DEMO / 'helm'), '--destination', directory],
                                     capture_output=True, text=True)
@@ -135,7 +85,7 @@ class NoaKubernetesTest(unittest.TestCase):
             archive = next(Path(directory).glob('*.tgz'))
             with tarfile.open(archive) as chart:
                 packaged = chart.extractfile('ioc-noa-demo/files/execution.py').read()
-            self.assertEqual(packaged, (ROOT / 'demos/docker-compose/noa/runtime/noa_demo/execution.py').read_bytes())
+            self.assertEqual(packaged, (DEMO / 'application/noa_demo/execution.py').read_bytes())
 
     def test_fixed_workloads_are_chart_templates_with_explicit_dependency_gates(self):
         values = yaml.safe_load((DEMO / 'helm/values.yaml').read_text())
@@ -150,10 +100,10 @@ class NoaKubernetesTest(unittest.TestCase):
             init = deployments[name]['spec']['template']['spec']['initContainers'][0]
             self.assertEqual(init['command'], ['sh', '/scripts/wait-clickhouse.sh', state])
 
-    def test_native_chart_packages_the_shared_execution_wrapper_and_secret_selectors(self):
+    def test_native_chart_packages_its_execution_wrapper_and_secret_selectors(self):
         objects = self.render('--set', 'credentialsSecret=custom')
         script = next(o for o in objects if o['kind'] == 'ConfigMap' and o['metadata']['name'] == 'demo-runtime')
-        canonical = ROOT / 'demos/docker-compose/noa/runtime/noa_demo/execution.py'
+        canonical = DEMO / 'application/noa_demo/execution.py'
         self.assertEqual(script['data']['execution.py'], canonical.read_text())
         for workload in (o for o in objects if o['kind'] in ('Deployment', 'Job')):
             pod = workload['spec']['template']['spec']
@@ -172,14 +122,6 @@ class NoaKubernetesTest(unittest.TestCase):
         self.assertEqual(first['ioc-scale-db'], second['ioc-scale-db'])
         self.assertEqual(first['clickhouse-server'], second['clickhouse-server'])
 
-    def test_routes_preserve_native_observe_context_without_duplicate_owners(self):
-        profiles = self.driver().profiles('mas-id')
-        self.assertEqual(set(profiles), SPECIALISTS)
-        for name, spec in profiles.items():
-            self.assertEqual(spec['mediation']['outbound']['routes'], [])
-            routes = spec['mediation']['inbound']['routes']
-            self.assertEqual({r['path'] for r in routes}, {'/message:send', '/message:stream'})
-            self.assertTrue(all(r['activity_context'] == 'a2a_observe' and r['activity_profile'] == 'external' and r['source_agent_id'] == 'noa-moderator' and r['destination_agent_id'] == name and r['upstream_cluster'] == 'inbound|8000||' for r in routes))
 
     def test_llm_settings_are_data_and_shell_overrides_file(self):
         demo = self.driver()
@@ -204,7 +146,10 @@ class NoaKubernetesTest(unittest.TestCase):
         spec = importlib.util.spec_from_file_location('noa_minikube_verification', DEMO / 'verification/verify.py')
         verification = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(verification)
-        records = [{'traceId': 'a'*32, 'spanId': str(i)*16, 'destinationAgentId': role,
+        aliases = {name:name for name in (*SPECIALISTS, 'noa-moderator','noa-mcp','noa-llm')}
+        identities = verification._identity.DeploymentIdentity('fixture-mas', aliases)
+        verification.assert_case = functools.partial(verification.assert_case, identities=identities)
+        records = [{'masId':'fixture-mas', 'sourceAgentId':'noa-moderator', 'traceId': 'a'*32, 'spanId': str(i)*16, 'destinationAgentId': role,
                     'appliedOutcome': 'APPLIED_OUTCOME_ALLOWED', 'upstreamInvocation': 'UPSTREAM_INVOCATION_STATE_COMPLETED'}
                    for i, role in enumerate(sorted(SPECIALISTS), 1)]
         spans = [{'TraceId': r['traceId'], 'SpanId': r['spanId'], 'SpanName': r['destinationAgentId'].removeprefix('noa-').replace('-', '_')+'.agent', 'StatusCode': 'Ok'} for r in records]
@@ -245,6 +190,10 @@ class NoaKubernetesTest(unittest.TestCase):
         with patch.object(demo, 'command', command), patch.object(demo.helm_deploy, 'install_istio'):
             demo.cluster_up(SimpleNamespace(context='ioc-istio-qualification'))
         self.assertTrue(any(c[:2] == ('docker', 'update') and '--memory' in c and '--cpus' in c for c in calls))
+        update = next(c for c in calls if c[:2] == ('docker', 'update'))
+        self.assertEqual(update[update.index('--memory') + 1], '10g')
+        self.assertEqual(update[update.index('--memory-swap') + 1], '10g')
+        self.assertEqual(update[update.index('--cpus') + 1], '8')
         self.assertFalse(any('delete' in c for c in calls))
 
     def test_healthy_minikube_profile_is_reused_and_incomplete_profiles_start(self):
@@ -269,6 +218,31 @@ class NoaKubernetesTest(unittest.TestCase):
 
 
 class NoaSettingsTest(unittest.TestCase):
+    def test_local_build_defaults_have_native_repositories_for_both_adapters(self):
+        refs = settings.images({}, {'DEMO_IMAGES': 'local'})
+        for key in settings.ENFORCEMENT_IMAGES:
+            self.assertEqual(refs[key], 'ioc-noa-mini-kube-' + key + ':dev', key)
+        spec = importlib.util.spec_from_file_location('native_image_facts', DEMO / 'runtime/shadi.py')
+        facts = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(facts)
+        self.assertEqual(facts.IMAGES['shadi-mas'], 'ioc-noa-mini-kube-shadi-mas:dev')
+
+    def test_native_local_defaults_preserve_tags_explicit_owners_and_pull_references(self):
+        refs = settings.images({}, {'DEMO_IMAGES': 'local', 'ENFORCEMENT_OPERATOR_TAG': 'current',
+                                    'SHADI_HOST_IMAGE': 'owner/host:qualified',
+                                    'NOA_K8S_IMAGE_PLUGIN': 'owner/plugin:native'})
+        self.assertEqual(refs['operator'], 'ioc-noa-mini-kube-operator:current')
+        self.assertEqual(refs['shadi-host'], 'owner/host:qualified')
+        self.assertEqual(refs['plugin'], 'owner/plugin:native')
+        refs = settings.images({}, {'DEMO_IMAGES': 'pull', 'CF_REGISTRY': 'registry.example/team',
+                                    'ENFORCEMENT_OPERATOR_TAG': 'published'})
+        self.assertEqual(refs['operator'], 'registry.example/team/ioc-scaling-enforcement-proxy-operator:published')
+        with tempfile.TemporaryDirectory() as temporary:
+            owner = Path(temporary) / 'native.env'
+            owner.write_text('DEMO_IMAGES=local\nOPERATOR_IMAGE=owner/operator:explicit\n')
+            refs = settings.images({}, settings.environment(owner, {}))
+            self.assertEqual(refs['operator'], 'owner/operator:explicit')
+
     def rendered_backend_mode(self, adapter, mode=None):
         env = {'PATH': os.environ['PATH'], 'DEMO_ADAPTER': adapter,
                'DEMO_CFN_DEPLOYMENT_ROOT': '/absent/cf',
@@ -305,32 +279,57 @@ class NoaSettingsTest(unittest.TestCase):
         self.assertEqual(mode, 'pull')
         self.assertEqual(refs['shadi-verifier'], 'registry.example/team/ioc-scaling-enforcement-proxy-shadi-verifier:latest')
 
-    def test_shared_resolver_keeps_cf_pins_out_of_local_tags_and_reads_demo_mode(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            (root / '.env').write_text('ENFORCEMENT_SHADI_TAG=cf-release\nCF_REGISTRY=registry.example/team\n')
-            demo = root / 'demo.env'
-            demo.write_text('DEMO_IMAGES="pull" # published enforcement\nENFORCEMENT_SLIM_MCP_HOST_TAG=demo-release\n')
-            env = settings.environment(root / 'missing.env', {'DEMO_CFN_DEPLOYMENT_ROOT': str(root),
-                                       'DEMO_ENV_FILE': str(demo), 'DEMO_IMAGES': ''})
-            refs = settings.images({}, env)
-            self.assertEqual(refs['shadi-verifier'], 'registry.example/team/ioc-scaling-enforcement-proxy-shadi-verifier:cf-release')
-            self.assertEqual(refs['slim-mcp-host'], 'registry.example/team/ioc-scaling-enforcement-proxy-slim-mcp-host:demo-release')
-            env = settings.environment(root / 'missing.env', {'DEMO_CFN_DEPLOYMENT_ROOT': str(root),
-                                       'DEMO_ENV_FILE': str(demo), 'DEMO_IMAGES': 'local'})
-            self.assertEqual(settings.images({}, env)['shadi-verifier'], 'ioc-enforcement-shadi-verifier:dev')
+    def test_legacy_enforcement_image_aliases_are_ignored_in_shell_and_files(self):
+        legacy = {name: 'registry.invalid/legacy:must-not-select' for name in (
+            'DEMO_MEDIATION_IMAGE', 'DEMO_EXPLORER_IMAGE', 'DEMO_SIDECAR_IMAGE',
+            'DEMO_WASM_IMAGE', 'DEMO_SHADI_VERIFIER_IMAGE', 'DEMO_SHADI_HOST_IMAGE')}
+        canonical = {name: 'registry.example/current-' + key + ':selected'
+                     for key, name in settings.ENFORCEMENT_IMAGES.items()}
+        with tempfile.TemporaryDirectory() as directory:
+            legacy_file = Path(directory) / 'legacy.env'
+            legacy_file.write_text(''.join(name + '=' + value + '\n' for name, value in legacy.items()))
+            for mode in ('local', 'pull'):
+                _, expected = settings.enforcement_selection({'DEMO_IMAGES': mode})
+                with self.subTest(mode=mode, source='shell'):
+                    _, actual = settings.enforcement_selection({'DEMO_IMAGES': mode,
+                        'ENFORCEMENT_DISABLE_LEGACY_IMAGES': 'false', **legacy})
+                    self.assertEqual(actual, expected)
+                with self.subTest(mode=mode, source='dotenv'):
+                    _, actual = settings.enforcement_selection({'_enforcement_files': [str(legacy_file)],
+                        '_enforcement_shell': {'DEMO_IMAGES': mode, 'ENFORCEMENT_DISABLE_LEGACY_IMAGES': 'false'}})
+                    self.assertEqual(actual, expected)
+                with self.subTest(mode=mode, source='canonical'):
+                    _, actual = settings.enforcement_selection({'DEMO_IMAGES': mode, **legacy, **canonical})
+                    self.assertEqual(actual, {key: canonical[name] for key, name in settings.ENFORCEMENT_IMAGES.items()})
 
-    def test_cf_demo_kubernetes_and_shell_precedence_is_data_only(self):
+    def test_event_exporter_ignores_removed_demo_tag_alias(self):
+        base = {'event-exporter': 'registry.example/native-exporter:pinned'}
+        self.assertEqual(settings.images(base, {'DEMO_EVENT_EXPORTER_TAG': 'obsolete'})['event-exporter'], base['event-exporter'])
+        self.assertEqual(settings.images({}, {'DEMO_EVENT_EXPORTER_TAG': 'obsolete'})['event-exporter'], settings.DEFAULTS['event_exporter_image'])
+        env = {'DEMO_EVENT_EXPORTER_TAG': 'obsolete', 'NOA_EVENT_EXPORTER_TAG': 'native', 'OXP_REGISTRY': 'registry.example/oxp'}
+        self.assertEqual(settings.images(base, env)['event-exporter'], 'registry.example/oxp/event-exporter:native')
+
+    def test_native_owner_file_controls_published_and_local_image_selection(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            owner = Path(temporary) / 'native.env'
+            owner.write_text('DEMO_IMAGES="pull" # native published images\nCF_REGISTRY=registry.example/team\nENFORCEMENT_SHADI_TAG=native-release\nENFORCEMENT_SLIM_MCP_HOST_TAG=mcp-release\n')
+            env = settings.environment(owner, {})
+            refs = settings.images({}, env)
+            self.assertEqual(refs['shadi-verifier'], 'registry.example/team/ioc-scaling-enforcement-proxy-shadi-verifier:native-release')
+            self.assertEqual(refs['slim-mcp-host'], 'registry.example/team/ioc-scaling-enforcement-proxy-slim-mcp-host:mcp-release')
+            env = settings.environment(owner, {'DEMO_IMAGES': 'local'})
+            self.assertEqual(settings.images({}, env)['shadi-verifier'], 'ioc-noa-mini-kube-shadi-verifier:native-release')
+
+    def test_native_file_and_shell_precedence_is_data_only(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            (root / '.env').write_text('AI_GATEWAY_BASE_URL=https://cf/v1\nAI_GATEWAY_API_KEY=cf\n')
-            demo = root / 'demo.env'
-            demo.write_text("AI_GATEWAY_API_KEY='$(never-execute)'\nDEMO_MAS_IMAGE=repo/mas:latest\n")
-            k8s = root / 'k8s.env'
-            k8s.write_text('NOA_LLM_MODEL=demo-model\nCE_CONTEXT_WAIT=1s\n')
-            env = settings.environment(k8s, {'DEMO_CFN_DEPLOYMENT_ROOT': str(root), 'DEMO_ENV_FILE': str(demo), 'NOA_LLM_MODEL': 'shell-model'})
+            foreign = root / 'foreign.env'
+            foreign.write_text('AI_GATEWAY_BASE_URL=https://foreign/v1\nAI_GATEWAY_API_KEY=foreign\n')
+            native = root / 'native.env'
+            native.write_text("AI_GATEWAY_API_KEY='$(never-execute)'\nDEMO_MAS_IMAGE=repo/mas:latest\nNOA_LLM_MODEL=native-model\nCE_CONTEXT_WAIT=1s\n")
+            env = settings.environment(native, {'DEMO_CFN_DEPLOYMENT_ROOT': str(root), 'DEMO_ENV_FILE': str(foreign), 'NOA_LLM_MODEL': 'shell-model'})
             self.assertEqual(env['AI_GATEWAY_API_KEY'], '$(never-execute)')
-            self.assertEqual(env['AI_GATEWAY_BASE_URL'], 'https://cf/v1')
+            self.assertNotIn('AI_GATEWAY_BASE_URL', env)
             self.assertEqual(env['NOA_LLM_MODEL'], 'shell-model')
             self.assertEqual(env['CE_CONTEXT_WAIT'], '1s')
             self.assertEqual(settings.images({}, env)['noa'], 'repo/mas:latest')
@@ -380,7 +379,7 @@ class MinikubeDemoDispatchTest(unittest.TestCase):
                       'SHADI_HOST_IMAGE', 'SLIM_MCP_HOST_IMAGE', 'MCP_GUARD_IMAGE'}
         self.env = {key: value for key, value in os.environ.items()
                     if key not in image_keys and not key.startswith(('DEMO_', 'NOA_K8S_', 'ENFORCEMENT_', 'CF_', 'OXP_'))}
-        self.env.update(DEMO_ENV_FILE='/dev/null', NOA_K8S_LLM_ENV='/dev/null',
+        self.env.update(PYTHON=sys.executable, DEMO_ENV_FILE='/dev/null', NOA_K8S_LLM_ENV='/dev/null',
                         DEMO_CFN_DEPLOYMENT_ROOT=str(ROOT / 'tests/nonexistent-cf-fixture'))
 
     def render(self, adapter, mode='local', **environment):
@@ -397,7 +396,7 @@ class MinikubeDemoDispatchTest(unittest.TestCase):
         workers = {'norm', 'embedding', 'mce', 'grouping', 'hierarchical-grouping',
                    'analysis', 'decision-block', 'stateful-eval'}
         specialists = {'noa-schedule-agent', 'noa-itinerary-agent', 'noa-concierge-agent'}
-        for adapter, receiver in (('envoy', 'envoy'), ('shadi', 'noa-mcp-host')):
+        for adapter, receiver in (('envoy', 'noa-mcp'), ('shadi', 'noa-mcp')):
             with self.subTest(adapter=adapter):
                 objects = self.render(adapter, LOG_FORMAT='json', LOG_LEVEL='debug',
                                       NO_COLOR='1', DEMO_CE_LOG_FORMAT='console')
@@ -418,28 +417,30 @@ class MinikubeDemoDispatchTest(unittest.TestCase):
                     self.assertEqual(entries['API_BASE_URL']['value'], 'http://oxp-api:8000')
                     self.assertEqual(entries['RABBITMQ_PASSWORD']['valueFrom']['secretKeyRef']['key'], 'rabbitmq-password')
                 receiver_containers = deployments[receiver]['spec']['template']['spec']['containers']
-                mcp = next(c for c in receiver_containers if c['name'] == 'mcp-backend')
+                mcp = next(c for c in receiver_containers if c['name'] == 'app')
                 self.assertEqual(mcp['image'], images['noa'])
                 self.assertEqual(mcp['command'], ['/app/bin/mcp-server'])
                 clickhouse = deployments['clickhouse-server']['spec']['template']['spec']['containers'][0]
                 self.assertTrue(any(e['name'] == 'RABBITMQ_PASSWORD' for e in clickhouse['env']))
                 self.assertTrue(any(m.get('subPath') == 'clickhouse-rabbitmq-config.xml' for m in clickhouse['volumeMounts']))
                 if adapter == 'envoy':
-                    self.assertEqual(deployments['noa']['spec']['template']['metadata']['annotations']['sidecar.istio.io/inject'], 'false')
-                    for name in specialists | {'noa'}:
+                    self.assertNotEqual(deployments['noa']['spec']['template']['metadata']['annotations'].get('sidecar.istio.io/inject'), 'false')
+                    for name in specialists | {'noa-moderator'}:
                         app = deployments[name]['spec']['template']['spec']['containers'][0]
                         self.assertEqual(app['image'], images['noa'])
                         self.assertEqual(app['command'], ['/app/bin/python', '/demo-runtime/noa_demo/execution.py'])
+                    self.assertEqual(deployments['noa']['spec']['template']['spec']['containers'][0]['command'], ['/app/bin/python', '/demo-runtime/noa_demo/ingress.py'])
                     for name in specialists:
                         self.assertEqual(deployments[name]['spec']['template']['metadata']['labels']['istio.io/rev'], 'noa')
                 def environment(name):
                     container = deployments[name]['spec']['template']['spec']['containers'][0]
                     return {e['name']: e.get('value') for e in container['env']}
-                proxy = environment('envoy' if adapter == 'envoy' else 'enforcement-shadi-verifier')
                 ce = environment('ioc-scale-cf-demo-ce')
                 self.assertEqual(environment('ioc-scale-cf-mgmt-svc')['LOG_LEVEL'], 'WARNING')
-                self.assertEqual({k: proxy.get(k) for k in ('LOG_FORMAT', 'LOG_LEVEL', 'NO_COLOR')},
-                                 {'LOG_FORMAT': 'json', 'LOG_LEVEL': 'debug', 'NO_COLOR': '1'})
+                for name in specialists|{'noa'}:
+                    self.assertNotIn('CF_ENFORCEMENT_ADDRESS',environment(name))
+                self.assertNotIn('envoy',deployments)
+                self.assertNotIn('enforcement-shadi-verifier',deployments)
                 self.assertEqual({k: ce.get(k) for k in ('LOG_FORMAT', 'LOG_LEVEL', 'NO_COLOR')},
                                  {'LOG_FORMAT': 'console', 'LOG_LEVEL': 'debug', 'NO_COLOR': '1'})
                 self.assertFalse({'CE_EVIDENCE', 'CE_TOOL_PREFIX', 'CE_POLICY_FILE'} & ce.keys())
@@ -450,7 +451,7 @@ class MinikubeDemoDispatchTest(unittest.TestCase):
                 health = deployments['ioc-scale-cf-demo-ce']['spec']['template']['spec']['containers'][0]['livenessProbe']
                 self.assertEqual(health['httpGet']['path'], '/healthz')
                 configs = next(o['data'] for o in objects if o['kind'] == 'ConfigMap' and o['metadata']['name'] == 'demo-configs')
-                self.assertEqual(json.loads(configs['config.json']), json.loads((ROOT / 'demos/docker-compose/noa/config/config.json').read_text()))
+                self.assertEqual(json.loads(configs['config.json']), {'rules': [], 'content_rules': []})
                 self.assertIn('http://ioc-scale-cf-demo-ce:18000/events', configs['event-rules.yaml'])
                 self.assertIn('otlp/events', json.loads(configs['collector.json'])['service']['pipelines']['logs']['exporters'])
 
@@ -468,9 +469,10 @@ class MinikubeDemoDispatchTest(unittest.TestCase):
                 self.assertEqual(images['mediation-core'], 'registry.example/team/ioc-scaling-enforcement-mediation:latest')
                 if adapter == 'shadi':
                     self.assertEqual(images['shadi-host'], 'registry.example/team/ioc-scaling-enforcement-proxy-shadi-host:latest')
-                    self.assertEqual(images['shadi-mas'], 'ioc-noa-mas-shadi:dev')
-                    destination = next(o for o in objects if o['kind'] == 'Deployment' and o['metadata']['name'] == 'noa-mcp-host')
-                    self.assertEqual(destination['spec']['template']['spec']['containers'][0]['image'], images[component])
+                    self.assertEqual(images['shadi-mas'], 'ioc-noa-mini-kube-shadi-mas:dev')
+                    destination = next(o for o in objects if o['kind'] == 'Deployment' and o['metadata']['name'] == 'noa-mcp')
+                    self.assertEqual(destination['spec']['template']['spec']['containers'][0]['image'], images['noa'])
+                    self.assertEqual(next(e['value'] for e in destination['spec']['template']['spec']['containers'][0]['env'] if e['name']=='SHADI_MCP_HOST_SERVICE'),'noa-mcp-host')
 
 
 class PlatformTest(unittest.TestCase):
@@ -558,12 +560,13 @@ class PlatformTest(unittest.TestCase):
         self.assertEqual(images['oxp-embedding'], 'registry.example/oxp/oxp-worker-embedding:v3')
         self.assertEqual(images['oxp-norm'], 'override/norm@sha256:abc')
 
-    def test_custom_mce_config_is_relative_to_cf_compose_directory(self):
+    def test_custom_mce_config_is_relative_to_native_demo_directory(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / 'configs').mkdir()
             (root / 'configs/mce.yaml').write_text('engine:\n  max_workers: 2\n')
-            objects = self.objects(env={'DEMO_CFN_DEPLOYMENT_ROOT': directory, 'MCE_CONFIG_FILE': './configs/mce.yaml'})
+            with patch.object(platform, 'DEMO', root):
+                objects = self.objects(env={'MCE_CONFIG_FILE': './configs/mce.yaml'})
             config = next(o['data'] for o in objects if o['kind'] == 'ConfigMap')
             self.assertEqual(config['mce_config.yaml'], 'engine:\n  max_workers: 2\n')
             mce = next(o for o in objects if o['kind'] == 'Deployment' and o['metadata']['name'] == 'mce')
@@ -575,7 +578,7 @@ class PlatformTest(unittest.TestCase):
             absolute = self.objects(env={'MCE_CONFIG_FILE': str(root / 'configs/mce.yaml')})
             self.assertEqual(next(o['data'] for o in absolute if o['kind'] == 'ConfigMap')['mce_config.yaml'], config['mce_config.yaml'])
             with self.assertRaisesRegex(FileNotFoundError, 'MCE_CONFIG_FILE'):
-                platform.values(env={'DEMO_CFN_DEPLOYMENT_ROOT': directory, 'MCE_CONFIG_FILE': './missing.yaml'})
+                platform.values(env={'MCE_CONFIG_FILE': str(root / 'missing.yaml')})
 
     def test_analysis_container_paths_and_queue_overrides_match_compose(self):
         settings = {'ANOMALY_CONFIG_FILE': '/image-config/anomaly.yaml',

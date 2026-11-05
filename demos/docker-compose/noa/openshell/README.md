@@ -1,6 +1,6 @@
 # NOA on OpenShell
 
-Development integration, 2026-11-03. The existing NOA moderator, three specialists and native MCP
+Development integration, updated 2026-11-05. The existing NOA moderator, three specialists and native MCP
 server run in actual NVIDIA OpenShell sandboxes. The application keeps its native HTTP A2A,
 MCP and model clients. The existing demo UI reaches the moderator through an upstream
 OpenShell forward; browser ingress is deliberately ungated.
@@ -8,7 +8,8 @@ OpenShell forward; browser ingress is deliberately ungated.
 ## Run
 
 Use the same CF and NOA `.env` inputs as the other NOA adapters. Configure the real model gateway,
-key/model and local `DEMO_AUDIT_DB_PASSWORD`. No handwritten gateway TOML, adapter routes, identity
+key/model and local `DB_PASSWORD` (legacy `DEMO_AUDIT_DB_PASSWORD` is also accepted).
+The audit password comes from the NOA owner env, not the CF env. No handwritten gateway TOML, adapter routes, identity
 aliases or extra mandatory installation environment is needed.
 
 ```sh
@@ -97,9 +98,17 @@ HTTP client's trace-carrier hook enabled; the adapter does not fabricate activit
 OTLP base endpoints admit only their standard traces, logs and metrics POST paths on the
 distinct telemetry host. Native Observe logs are required for CF/OXP content context.
 
-The launcher generates the canonical identity input from the MAS returned by the existing
-bootstrap and the existing `noa-*` IDs. There is no CFN registry/name lookup or parallel identity
-registry. The controller owns routes, generations, leases, native forwards and scoped retirement.
+The launcher reuses the unchanged shared Docker `bootstrap/provision.py` flow. It provisions
+the exact MAS, canonical agent/provider IDs and the actual registered MCP server ID once,
+then retains its receipt and generated CE config under `.local/openshell/provisioning`.
+It does not adopt the older `ce/mas-id` file or infer ownership from display names. An ambiguous
+creation response requires explicit `recover_mas_id=<exact-created-id>` for that owned operation.
+Only the workload references are projected for OpenShell: the moderator runs as `noa` and
+browser ingress has no separately governed caller. Logical `noa-*` names remain verification
+labels, never replacements for canonical IDs in CF or audit records. Both provisioning
+phases complete before activation: render CE artifacts, start CE, associate it with the exact MAS.
+There is no runtime CFN registry/name lookup or parallel identity registry.
+The controller owns routes, generations, leases, native forwards and scoped retirement.
 NVIDIA's gateway retains its native SQLite **lifecycle metadata** only; there is no separate SQLite
 observation store, local policy engine, Financial clone, SHADi host dependency or new Explorer.
 The existing shared PostgreSQL journal remains debug evidence, not the decision backend.

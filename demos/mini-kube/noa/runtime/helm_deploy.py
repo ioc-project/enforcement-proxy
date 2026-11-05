@@ -1,5 +1,6 @@
 """Helm lifecycle for the isolated demo; credentials remain outside release values."""
 import json
+import ipaddress
 import yaml
 from copy import deepcopy
 import tempfile
@@ -56,60 +57,30 @@ def render(command, images=None, mas_id="", registry=True, stack=True, activate=
 
 
 def release_values(values):
-    # Helm merges omitted keys back from chart defaults. Explicit null deletes
-    # the former standalone MCP deployment/service instead of resurrecting it.
-    result = deepcopy(values)
-    if "noa-mcp" not in result["workloads"]:
-        result["workloads"]["noa-mcp"] = None
-    return result
+    """Keep the single resolved native values snapshot stable across Helm calls."""
+    return deepcopy(values)
 
 
-def legacy_adoptions(cluster, objects):
-    """Check the whole release before changing any resource ownership."""
-    migrations = []
+def check_ownership(cluster, objects):
+    """Reject every existing object that is not owned by this exact Helm release."""
     for desired in objects:
-        meta = desired["metadata"]
-        namespace, name = meta["namespace"], meta["name"]
+        meta = desired['metadata']
+        namespace, name = meta['namespace'], meta['name']
         if namespace not in (NAMESPACE, OPERATOR_NAMESPACE):
-            raise ValueError("demo chart crossed namespace boundary")
-        if namespace == OPERATOR_NAMESPACE and name != "demo-registry":
-            raise ValueError("demo chart attempted to own operator resources")
-        raw = cluster.kubectl("-n", namespace, "get", desired["kind"], name, "-o", "json", "--ignore-not-found")
+            raise ValueError('demo chart crossed namespace boundary')
+        if namespace == OPERATOR_NAMESPACE and name != 'demo-registry':
+            raise ValueError('demo chart attempted to own operator resources')
+        raw = cluster.kubectl('-n', namespace, 'get', desired['kind'], name, '-o', 'json', '--ignore-not-found')
         if not raw.strip():
             continue
-        live = json.loads(raw)
-        metadata = live['metadata']
-        annotations = metadata.get("annotations", {})
-        owner = annotations.get("meta.helm.sh/release-name")
-        owner_namespace = annotations.get('meta.helm.sh/release-namespace')
-        if owner not in (None, RELEASE) or owner_namespace not in (None, NAMESPACE):
-            raise ValueError("refusing to take a resource from another Helm release: " + name)
-        labels = metadata.get('labels', {})
-        label = labels.get("ioc.cisco.com/demo")
-        if label and label != "noa-minikube":
-            raise ValueError("refusing to take another demo's resource: " + name)
-        manager = labels.get('app.kubernetes.io/managed-by')
-        if owner == RELEASE and owner_namespace == NAMESPACE and manager == 'Helm':
-            continue
-        if label != 'noa-minikube' or manager not in (None, 'Helm'):
-            raise ValueError('refusing a resource without this demo ownership: ' + name)
-        if (metadata.get('name') != name or metadata.get('namespace') != namespace
-                or not metadata.get('uid') or not metadata.get('resourceVersion')):
-            raise ValueError('legacy demo resource lacks an observed identity: ' + name)
-        patch = {"metadata": {'uid': metadata['uid'], 'resourceVersion': metadata['resourceVersion'],
-                             "labels": {"app.kubernetes.io/managed-by": "Helm"}, "annotations": {
-            "meta.helm.sh/release-name": RELEASE, "meta.helm.sh/release-namespace": NAMESPACE}}}
-        if desired["kind"] == "PersistentVolumeClaim":
-            patch["metadata"]["annotations"]["helm.sh/resource-policy"] = "keep"
-        migrations.append((desired['kind'], namespace, name, patch))
-    return migrations
-
-
-def adopt_legacy_resources(cluster, migrations):
-    # UID and resourceVersion prevent a concurrent replacement or ownership edit
-    # from being relabelled based on an earlier observation.
-    for kind, namespace, name, patch in migrations:
-        cluster.kubectl('-n', namespace, 'patch', kind, name, '--type=merge', '--patch', json.dumps(patch))
+        live = json.loads(raw)['metadata']
+        annotations = live.get('annotations', {})
+        labels = live.get('labels', {})
+        if (annotations.get('meta.helm.sh/release-name') != RELEASE
+                or annotations.get('meta.helm.sh/release-namespace') != NAMESPACE
+                or labels.get('app.kubernetes.io/managed-by') != 'Helm'
+                or labels.get('ioc.cisco.com/demo') not in (None, 'noa-minikube')):
+            raise ValueError('refusing a resource without this exact demo Helm ownership: ' + name)
 
 
 def retry_failed_initializers(cluster, objects):
@@ -145,13 +116,75 @@ def retry_failed_initializers(cluster, objects):
         cluster.kubectl('-n', namespace, 'wait', '--for=delete', 'job/' + name, '--timeout=60s')
 
 
-def install(cluster, command, images=None, mas_id="", stack=True, activate=True):
+def api_server_egress(service, slices):
+    """Derive exact pre/post-DNAT API destinations from the selected cluster."""
+    def cidr(value, version=None):
+        if not isinstance(value, str):
+            raise ValueError()
+        address = ipaddress.ip_address(value)
+        if (address.is_unspecified or address.is_loopback or address.is_multicast
+                or address.is_link_local or (version and address.version != version)):
+            raise ValueError()
+        return str(address) + '/' + str(address.max_prefixlen)
+
+    try:
+        metadata, spec = service['metadata'], service['spec']
+        ports = spec['ports']
+        if metadata.get('name') != 'kubernetes' or metadata.get('namespace') != 'default' or len(ports) != 1:
+            raise ValueError()
+        port = ports[0]
+        target = port.get('targetPort', port['port'])
+        if (port['port'] != 443 or port.get('protocol', 'TCP') != 'TCP'
+                or not isinstance(port.get('name'), str) or not port['name']
+                or type(target) is not int or not 1 <= target <= 65535):
+            raise ValueError()
+        cluster_ips = spec.get('clusterIPs') or [spec['clusterIP']]
+        if not isinstance(cluster_ips, list) or spec['clusterIP'] != cluster_ips[0]:
+            raise ValueError()
+        destinations = {(cidr(address), 443) for address in cluster_ips}
+        backends = set()
+        for item in slices['items']:
+            meta = item['metadata']
+            version = {'IPv4': 4, 'IPv6': 6}.get(item['addressType'])
+            matching = [entry for entry in item['ports'] if entry.get('name') == port['name']]
+            if (meta.get('namespace') != 'default' or meta.get('deletionTimestamp')
+                    or meta.get('labels', {}).get('kubernetes.io/service-name') != 'kubernetes'
+                    or not version or len(matching) != 1
+                    or matching[0].get('protocol', 'TCP') != 'TCP'
+                    or type(matching[0].get('port')) is not int or matching[0]['port'] != target):
+                raise ValueError()
+            for endpoint in item['endpoints']:
+                conditions = endpoint.get('conditions', {})
+                if (conditions.get('ready') is not True or conditions.get('terminating') is True
+                        or conditions.get('serving') is False):
+                    continue
+                if not isinstance(endpoint['addresses'], list) or not endpoint['addresses']:
+                    raise ValueError()
+                backends.update((cidr(address, version), target) for address in endpoint['addresses'])
+        if not backends:
+            raise ValueError()
+        return [{'cidr': address, 'port': port} for address, port in sorted(destinations | backends)]
+    except (ValueError, KeyError, TypeError, AttributeError, IndexError):
+        raise ValueError('selected cluster API server Service and ready endpoints are missing or invalid') from None
+
+
+def discover_api_server_egress(cluster):
+    service = json.loads(cluster.kubectl('-n', 'default', 'get', 'service/kubernetes',
+                                        '-o', 'json', '--request-timeout=5s'))
+    slices = json.loads(cluster.kubectl('-n', 'default', 'get', 'endpointslices',
+                                       '-l', 'kubernetes.io/service-name=kubernetes',
+                                       '-o', 'json', '--request-timeout=5s'))
+    return api_server_egress(service, slices)
+
+
+def install(cluster, command, images=None, mas_id="", stack=True, activate=True, ce_active=False):
     from chart_values import values as demo_values
-    values = release_values(demo_values(images, mas_id, stack=stack, activate=activate))
+    values = release_values(demo_values(images, mas_id, stack=stack, activate=activate, ce_active=ce_active))
+    if values.get('protectedLocal') and values.get('stack', {}).get('enabled'):
+        values['apiServerEgress'] = discover_api_server_egress(cluster)
     _, objects = render(command, resolved=values)
-    migrations = legacy_adoptions(cluster, objects)
+    check_ownership(cluster, objects)
     retry_failed_initializers(cluster, objects)
-    adopt_legacy_resources(cluster, migrations)
     # Helm owns update validation and three-way merging. A separate JSON merge
     # simulation drops operator-owned volumes while retaining its init containers.
     with tempfile.TemporaryDirectory(prefix="ioc-noa-helm-") as temporary:

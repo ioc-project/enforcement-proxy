@@ -23,12 +23,12 @@ the deliverable rather than presenter discretion, and a scenario without them is
 
 ## Executable harnesses
 
-- [NOA Minikube](../../demos/mini-kube/noa/README.md): Compose-aligned MAS, demo-ce and platform, with Envoy operator A2A plus MCP/LLM gateway or SHADi sender hosts; see its validation guide for measured evidence.
+- [NOA Minikube](../../demos/mini-kube/noa/README.md): native Kubernetes MAS, demo-ce and platform with ADR0044 automatic Envoy or SHADi setup; see its validation guide for measured evidence.
 
 - [NOA MAS](../../demos/docker-compose/noa/README.md): upstream moderator and three
   specialists with the demo UI and native Observe OTLP. The UI calls the MAS directly.
-  Envoy governs 16 A2A/MCP/LLM routes emitted by the MAS through one internal outbound
-  listener. The former SHADi proposal fixture is retired from the NOA demo. See
+  Envoy governs 16 A2A/MCP/LLM routes emitted by the MAS through a controller-generated outbound
+  gateway. The former SHADi proposal fixture is retired from the NOA demo. See
   [current requirements and evidence](../../demos/docker-compose/noa/README.md).
 
 The December release moves AgentBridge enforcement to OpenShell (ADR 0045). This development

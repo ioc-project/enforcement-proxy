@@ -25,4 +25,4 @@ services:
       CE_CONTEXT_WAIT: ${CE_CONTEXT_WAIT:-1s}
       CE_MAS_FILE: /demo-state/mas-id
       CE_EVENT_SERVICE: noa-trip-planner-mas
-    volumes: ["${NOA_OPENSHELL_STATE_DIRECTORY:?set by the launcher}/ce:/demo-state:ro"]
+    volumes: ["${DEMO_IDENTITY_DIRECTORY:?set by the launcher}:/demo-state:ro"]

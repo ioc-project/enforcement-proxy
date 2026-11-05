@@ -29,8 +29,9 @@ The runtime Compose launcher prepares selected component images before starting 
 controller. The controller resolves actual image IDs, stages immutable generations and coordinates
 the affected workloads and adapter before qualification. It preserves application data.
 
-NOA's unpublished demo UI, Envoy setup helper and SHADi application wrapper still build locally in
-either mode. There, `build=false` reuses these helpers. CF, OXP, the MAS, PostgreSQL and Envoy retain
+NOA's unpublished demo UI and application runtime wrappers still build locally in either mode.
+There, `build=false` reuses these local images. Envoy setup is owned by the canonical controller;
+there is no separate demo Envoy setup helper. CF, OXP, the MAS, PostgreSQL and Envoy retain
 their own upstream image settings and are outside this enforcement image selector.
 
 ## Registry, tags and complete references

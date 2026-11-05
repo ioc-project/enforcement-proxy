@@ -3,6 +3,7 @@ package operator
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -17,6 +18,7 @@ import (
 	discoveryv1 "k8s.io/api/discovery/v1"
 	networkingv1 "k8s.io/api/networking/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
@@ -148,6 +150,7 @@ func TestCanonicalSHADiVerifierHasOnlyNameScopedRuntimeToken(t *testing.T) {
 type shadiInstallerFixture struct {
 	calls       int
 	directories []map[string][]byte
+	err         error
 }
 
 func (p *shadiInstallerFixture) Check(context.Context, corev1.Pod, Release) (bool, bool, error) {
@@ -156,13 +159,13 @@ func (p *shadiInstallerFixture) Check(context.Context, corev1.Pod, Release) (boo
 func (p *shadiInstallerFixture) InstallSHADiCredentials(_ context.Context, _ corev1.Pod, _ string, files map[string][]byte) error {
 	p.calls++
 	p.directories = append(p.directories, files)
-	return nil
+	return p.err
 }
 
-func TestCanonicalSHADiPhysicalCredentialsWaitForOwnedInitAndPersistReceipt(t *testing.T) {
+func shadiPhysicalFixture(t *testing.T, installer *shadiInstallerFixture) (*Reconciler, reconciler.HTTPPlan, reconciler.SHADiOptions, map[string]*appsv1.Deployment, map[string][]byte) {
+	t.Helper()
 	r, ids, plan, opts, deps, images := shadiFixture(t)
 	ctx := context.Background()
-	installer := &shadiInstallerFixture{}
 	r.Probe = installer
 	helper := filepath.Join(t.TempDir(), "identity")
 	// Isolated fake identity helper exercises applier mechanics; crypto derivation
@@ -201,6 +204,13 @@ func TestCanonicalSHADiPhysicalCredentialsWaitForOwnedInitAndPersistReceipt(t *t
 			t.Fatal(err)
 		}
 	}
+	return r, plan, opts, deps, stable
+}
+
+func TestCanonicalSHADiPhysicalCredentialsWaitForOwnedInitAndPersistReceipt(t *testing.T) {
+	installer := &shadiInstallerFixture{}
+	r, plan, opts, deps, stable := shadiPhysicalFixture(t, installer)
+	ctx := context.Background()
 	_, complete, err := r.canonicalSHADiPhysical(ctx, "binding", plan, opts, deps, stable)
 	if err != nil {
 		t.Fatal(err)
@@ -227,6 +237,157 @@ func TestCanonicalSHADiPhysicalCredentialsWaitForOwnedInitAndPersistReceipt(t *t
 		if !strings.Contains(identity["certificate_uri"].(string), "/pod/") {
 			t.Fatal("physical certificate SAN lacks Pod UID")
 		}
+	}
+}
+
+type shadiRecoveryClient struct {
+	client.Client
+	deletePod func(context.Context, client.Object, ...client.DeleteOption) error
+}
+
+func (c shadiRecoveryClient) Delete(ctx context.Context, object client.Object, options ...client.DeleteOption) error {
+	if _, ok := object.(*corev1.Pod); ok {
+		return c.deletePod(ctx, object, options...)
+	}
+	return c.Client.Delete(ctx, object, options...)
+}
+
+func TestCanonicalSHADiLostCredentialAcknowledgementReplacesOnlyRevokedExactPod(t *testing.T) {
+	ctx := context.Background()
+	installer := &shadiInstallerFixture{err: errors.New("ready write completed but exec acknowledgement lost")}
+	r, plan, opts, deps, stable := shadiPhysicalFixture(t, installer)
+	registry, complete, err := r.canonicalSHADiPhysical(ctx, "binding", plan, opts, deps, stable)
+	if err == nil || complete || len(registry) != 0 {
+		t.Fatal("lost acknowledgement was accepted")
+	}
+	receipts := &corev1.SecretList{}
+	if err := r.List(ctx, receipts, client.InNamespace(r.Config.Namespace), client.MatchingLabels{ownerLabel: "binding"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(receipts.Items) != 1 {
+		t.Fatal("expected one unacknowledged installation")
+	}
+	receipt := receipts.Items[0]
+	var pod corev1.Pod
+	pods := &corev1.PodList{}
+	if err := r.List(ctx, pods, client.InNamespace("team")); err != nil {
+		t.Fatal(err)
+	}
+	for _, candidate := range pods.Items {
+		if string(candidate.UID) == receipt.Annotations["pod-uid"] {
+			pod = candidate
+		}
+	}
+	if pod.UID == "" {
+		t.Fatal("receipt lost exact physical owner")
+	}
+	pod.Status.InitContainerStatuses[0].State = corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{ExitCode: 0}}
+	if err := r.Status().Update(ctx, &pod); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Get(ctx, client.ObjectKeyFromObject(&pod), &pod); err != nil {
+		t.Fatal(err)
+	}
+	binding := Object(BindingGVK, "team", "binding")
+	binding.SetUID("binding-uid")
+	binding.Object["spec"] = map[string]interface{}{"configurationHash": plan.Generation}
+	if err := r.Create(ctx, binding); err != nil {
+		t.Fatal(err)
+	}
+	binding.Object["status"] = map[string]interface{}{"runtimeGate": map[string]interface{}{"revoked": false, "pods": map[string]interface{}{string(pod.UID): []interface{}{"10.0.0.1"}}}}
+	if err := r.Status().Update(ctx, binding); err != nil {
+		t.Fatal(err)
+	}
+	base := r.Client
+	deletes := 0
+	conflict := true
+	r.Client = shadiRecoveryClient{Client: base, deletePod: func(ctx context.Context, object client.Object, options ...client.DeleteOption) error {
+		deletes++
+		if err := base.Get(ctx, client.ObjectKeyFromObject(binding), binding); err != nil {
+			t.Fatal(err)
+		}
+		if revoked, _, _ := unstructured.NestedBool(binding.Object, "status", "runtimeGate", "revoked"); !revoked {
+			t.Fatal("Pod replacement preceded grant revocation")
+		}
+		deleteOptions := (&client.DeleteOptions{}).ApplyOptions(options)
+		if object.GetUID() != pod.UID || deleteOptions.Preconditions == nil || deleteOptions.Preconditions.UID == nil || *deleteOptions.Preconditions.UID != pod.UID || deleteOptions.Preconditions.ResourceVersion == nil || *deleteOptions.Preconditions.ResourceVersion != pod.ResourceVersion {
+			t.Fatal("Pod replacement lacks exact UID/RV preconditions")
+		}
+		if conflict {
+			return apierrors.NewConflict(corev1.Resource("pods"), pod.Name, errors.New("concurrent Pod update"))
+		}
+		return base.Delete(ctx, object, options...)
+	}}
+	installer.err = nil
+	owners := append([]metav1.OwnerReference(nil), pod.OwnerReferences...)
+	pod.OwnerReferences[0].UID = "foreign-replica"
+	if err := base.Update(ctx, &pod); err != nil {
+		t.Fatal(err)
+	}
+	registry, complete, err = r.canonicalSHADiPhysical(ctx, "binding", plan, opts, deps, stable)
+	if err != nil || complete || len(registry) != 0 || deletes != 0 {
+		t.Fatal("unowned unacknowledged Pod was replaced or qualified")
+	}
+	pod.OwnerReferences = owners
+	if err := base.Update(ctx, &pod); err != nil {
+		t.Fatal(err)
+	}
+	registry, complete, err = r.canonicalSHADiPhysical(ctx, "binding", plan, opts, deps, stable)
+	if err == nil || complete || len(registry) != 0 || deletes != 1 {
+		t.Fatalf("expected safe replacement conflict, got complete=%v err=%v deletes=%d", complete, err, deletes)
+	}
+	if err := base.Get(ctx, client.ObjectKeyFromObject(&pod), &corev1.Pod{}); err != nil {
+		t.Fatal("conflict deleted Pod")
+	}
+	conflict = false
+	registry, complete, err = r.canonicalSHADiPhysical(ctx, "binding", plan, opts, deps, stable)
+	if err != nil || complete || len(registry) != 0 || deletes != 2 {
+		t.Fatalf("unacknowledged completed init did not recover: complete=%v err=%v deletes=%d", complete, err, deletes)
+	}
+	if err := base.Get(ctx, client.ObjectKeyFromObject(&pod), &corev1.Pod{}); !apierrors.IsNotFound(err) {
+		t.Fatal("unacknowledged physical Pod retained")
+	}
+	if err := base.Get(ctx, client.ObjectKeyFromObject(&receipt), &receipt); err != nil || receipt.Annotations["installed"] == "true" {
+		t.Fatal("exit0 was promoted to installation proof")
+	}
+	oldUID := pod.UID
+	pod.UID, pod.ResourceVersion = oldUID+"-replacement", ""
+	pod.Status.InitContainerStatuses[0].State = corev1.ContainerState{Running: &corev1.ContainerStateRunning{}}
+	if err := base.Create(ctx, &pod); err != nil {
+		t.Fatal(err)
+	}
+	_, complete, err = r.canonicalSHADiPhysical(ctx, "binding", plan, opts, deps, stable)
+	if err != nil || complete {
+		t.Fatalf("replacement installation failed or prematurely qualified: %v", err)
+	}
+	if err := base.List(ctx, receipts, client.InNamespace(r.Config.Namespace), client.MatchingLabels{ownerLabel: "binding"}); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, item := range receipts.Items {
+		if item.Annotations["pod-uid"] == string(pod.UID) {
+			found = item.Annotations["installed"] == "true" && item.Name != receipt.Name
+			if reflect.DeepEqual(item.Data["client.key"], receipt.Data["client.key"]) {
+				t.Fatal("replacement reused old physical credentials")
+			}
+		}
+	}
+	if !found {
+		t.Fatal("replacement did not receive its own acknowledged physical receipt")
+	}
+	if err := base.List(ctx, pods, client.InNamespace("team")); err != nil {
+		t.Fatal(err)
+	}
+	for i := range pods.Items {
+		candidate := &pods.Items[i]
+		candidate.Status.InitContainerStatuses[0].State = corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{ExitCode: 0}}
+		if err := base.Status().Update(ctx, candidate); err != nil {
+			t.Fatal(err)
+		}
+	}
+	registry, complete, err = r.canonicalSHADiPhysical(ctx, "binding", plan, opts, deps, stable)
+	if err != nil || !complete || len(registry) != len(plan.SHADi.Hosts) {
+		t.Fatalf("new acknowledged physical generation failed qualification: complete=%v err=%v", complete, err)
 	}
 }
 

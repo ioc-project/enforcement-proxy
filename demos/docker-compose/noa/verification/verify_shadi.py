@@ -11,11 +11,11 @@ import uuid
 
 from enforcement import counters
 from shadi_audit import qualify_shadi_audits, validate_execution
+from docker_context import container_for_service
 from native_execution import native_execution_ready, validate_native_execution
 
 ROOT = Path(__file__).resolve().parents[4]
 BASE = os.getenv("NOA_DEMO_BASE_URL", "http://127.0.0.1:18090")
-CLICKHOUSE = os.getenv("OXP_CLICKHOUSE_CONTAINER", "ioc-scale-oxp-clickhouse")
 NATIVE_EVENTS = frozenset({
     "llm.started", "llm.completed", "topology.node.started", "topology.node.completed",
     "a2a.message.sent", "a2a.message.received", "mcp.message.sent",
@@ -43,7 +43,7 @@ def traces(session):
         "ORDER BY Timestamp FORMAT JSONEachRow"
     )
     output = subprocess.check_output(
-        ["docker", "exec", CLICKHOUSE, "clickhouse-client", "--query", query], text=True
+        ["docker", "exec", container_for_service("clickhouse-server"), "clickhouse-client", "--query", query], text=True
     )
     return [json.loads(line) for line in output.splitlines() if line]
 
@@ -59,7 +59,7 @@ def native_events(session):
         "GROUP BY event ORDER BY event FORMAT JSONEachRow"
     )
     output = subprocess.check_output(
-        ["docker", "exec", CLICKHOUSE, "clickhouse-client", "--query", query], text=True
+        ["docker", "exec", container_for_service("clickhouse-server"), "clickhouse-client", "--query", query], text=True
     )
     return {row["event"]: int(row["count"]) for line in output.splitlines() if line
             for row in [json.loads(line)]}

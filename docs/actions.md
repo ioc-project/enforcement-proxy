@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-11-03T16:54:39Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-11-05T10:01:05Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Ready Work
@@ -33,22 +33,20 @@ This is local exported work state, not live remote state or runtime verification
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
-| `lqyw` | Implement ADR 0044 automatic adapter reconciliation | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `qri3` | OpenShell flavor: supervisor middleware adapter and AgentBridge on OpenShell | in_progress | P1 | copasseron | 2026-12-15 |
-| `yb4e` | Fix PR 365 integration runner disk exhaustion | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 
 ## Blocked Work
 
 | ID | Work | Unmet prerequisite IDs |
 |---|---|---|
 | 2my.1 | Resolve remaining CF enforcement and audit-persistence agreements | hck.2 |
-| 58t.7 | M8 — December prototype: Sidecar, OpenShell and AgentBridge on OpenShell | hck.1, 58t.9, qri3.5, vpf.1, 58t.8 |
+| 58t.7 | M8 — December prototype: Sidecar, OpenShell and AgentBridge on OpenShell | 58t.8, 58t.9, hck.1, qri3.5, vpf.1 |
 | hck.3 | Implement and qualify CFN audit-record delivery after contract publication | hck.2 |
 | qri3.2 | Specify the OpenShell middleware adapter contract | qri3.1 |
 | qri3.3 | Implement the Go OpenShell middleware service | qri3.2 |
 | qri3.4 | Package the OpenShell profile and AgentBridge-on-OpenShell demo | qri3.3 |
 | qri3.5 | Qualify AgentBridge A2A/MCP over HTTP/1.x on OpenShell with real CF | qri3.4 |
-| vpf.1 | Qualify both release deployment profiles with real CF and production CE | qri3.4, vpf.2, 58t.3 |
+| vpf.1 | Qualify both release deployment profiles with real CF and production CE | 58t.3, qri3.4, vpf.2 |
 | vpf.2 | Align production packaging with CFN-only audit and no local UI/database | hck.3 |
 | 02j.8 | Review and qualify hosted mediation inside AGNTCY AgentBridge | 8gt |
 | gxf | DISAGREEMENT: does Cilium mediate, or only observe? | edg.1 |

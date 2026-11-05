@@ -5,6 +5,7 @@ import copy
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -12,14 +13,15 @@ ROOT = Path(__file__).resolve().parents[2]
 DEMO = ROOT / 'demos/docker-compose/noa'
 sys.path.insert(0, str(ROOT / 'scripts/lib'))
 sys.path.insert(0, str(DEMO / 'openshell'))
+sys.path.insert(0, str(DEMO / 'verification'))
 sys.path.insert(0, str(ROOT / 'scripts/demos'))
+sys.path.insert(0, str(ROOT / 'scripts/runtime'))
 from check_cf_contract import violations as cf_contract_violations
 from literal_dotenv import load as load_environment
 from setup import Installation, PINS, installation_settings, store
+from openshell_identity import OpenShellIdentity, SERVICES
+from native_storage import StateReader
 
-SERVICES = {'noa': 'noa-moderator', 'noa-schedule-agent': 'noa-schedule-agent',
-            'noa-itinerary-agent': 'noa-itinerary-agent', 'noa-concierge-agent': 'noa-concierge-agent',
-            'noa-mcp': 'noa-mcp'}
 PROJECT = 'ioc-noa-openshell'
 CF_PROJECT = 'ioc-noa-openshell-cf'
 RECIPE = ROOT / 'deployments/compose/enforcement-proxy-runtime/compose.yaml'
@@ -47,15 +49,8 @@ def validate_platform(value, env):
                          '. Select the current CF deployment checkout; no deployment was changed.')
 
 
-def identities(mas_id):
-    if not isinstance(mas_id, str) or not mas_id.strip():
-        raise ValueError('A canonical MAS ID is required')
-    return {'workspace': 'default', 'mas_id': mas_id, 'workloads': [
-        {'workload_ref': f'compose:{PROJECT}/service:{service}',
-         **({'kind': 'mcp_server', 'mcp_server_id': identity} if service == 'noa-mcp'
-            else {'kind': 'agent', 'agent_id': identity})}
-        for service, identity in SERVICES.items()],
-        'external_destinations': [{'setting': 'AI_GATEWAY_BASE_URL', 'agent_id': 'noa-llm'}]}
+def identities(directory):
+    return OpenShellIdentity(directory, PROJECT).projection()
 
 
 def isolate_platform(value):
@@ -78,12 +73,16 @@ def isolate_platform(value):
         for name, resource in result.get(category, {}).items():
             if resource.get('external'):
                 raise ValueError('Isolated NOA CF refuses external ' + category)
-            resource['name'] = CF_PROJECT + '_' + name
+            scoped = resource.get('name', '')
+            if category != 'volumes' or not scoped.startswith(CF_PROJECT + '_') or not re.fullmatch(r'[A-Za-z0-9_.-]+', scoped):
+                resource['name'] = CF_PROJECT + '_' + name
     return result
 
 
 def installation(owner, state, cf, demo_env):
     return owner | {'RUNTIME_ADAPTER': 'openshell', 'RUNTIME_IDENTITY_FILE': str(state / 'identities.yaml'),
+        'DEMO_IDENTITY_DIRECTORY': str(state / 'provisioning'),
+        'DEMO_CE_CONFIG_FILE': str(state / 'provisioning/ce-config.json'),
         'COMPOSE_PROJECT_NAME': PROJECT, 'COMPOSE_FILE': str(DEMO / 'compose/compose.openshell.yaml'),
         'COMPOSE_ENV_FILES': ','.join(str(path) for path in (cf / '.env', demo_env)),
         # CF's amd64 default must not constrain the native shared runtime images.
@@ -109,19 +108,62 @@ export OPERATOR_DOCKER_IMAGE
 
 def switch_from_legacy(env, run, cf):
     contract = json.loads((DEMO / 'cf-contract.json').read_text())
-    for adapter, service in (('envoy', 'enforcement-envoy'), ('shadi', 'enforcement-shadi-verifier')):
-        ids = run(['docker', 'ps', '-aq', '--filter', f'label=com.docker.compose.project={contract["project"]}',
-                   '--filter', f'label=com.docker.compose.service={service}'], capture_output=True, text=True).stdout.splitlines()
+    native_services = {'envoy', 'agentbridge', 'noa', 'noa-moderator', 'noa-schedule-agent',
+                       'noa-itinerary-agent', 'noa-concierge-agent', 'noa-mcp',
+                       'enforcement-envoy', 'enforcement-shadi-verifier'}
+
+    def candidates(running=False):
+        ids = run(['docker', 'ps', '-q' if running else '-aq', '--filter', f'label=com.docker.compose.project={contract["project"]}'],
+                  capture_output=True, text=True).stdout.splitlines()
         if not ids:
-            continue
+            return []
         actual = json.loads(run(['docker', 'inspect', *ids], capture_output=True, text=True).stdout)
-        for container in actual:
-            labels = container['Config']['Labels']
-            files = labels.get('com.docker.compose.project.config_files', '').split(',')
-            if str(DEMO / f'compose/compose.{adapter}.yaml') not in files or \
-                    Path(labels.get('com.docker.compose.project.working_dir', '/')).resolve() != cf:
-                raise ValueError('Refusing to switch an unrelated legacy deployment')
-        run(['bash', ROOT / 'scripts/demos/demo.sh', 'noa', 'down', adapter, 'docker'])
+        return [item['Config']['Labels'] for item in actual
+                if item.get('Config', {}).get('Labels', {}).get('com.docker.compose.service') in native_services]
+
+    observed = candidates(running=True)
+    owner_path = Path(env.get('DEMO_ENV_FILE') or DEMO / '.env').resolve()
+    owner = load_environment([owner_path])
+    if not observed and not owner.get('COMPOSE_FILE'):
+        return
+    adapter = owner.get('RUNTIME_ADAPTER')
+    files = owner.get('COMPOSE_FILE', '').split(os.pathsep)
+    required = [str(cf / 'docker-compose.yml'), str(DEMO / 'compose/compose.yaml'),
+                str(DEMO / f'compose/compose.{adapter}.yaml')]
+    if adapter not in ('envoy', 'shadi') or owner.get('COMPOSE_PROJECT_NAME') != contract['project'] or \
+            files[:3] != required or not Path(owner.get('RUNTIME_STATE_DIRECTORY', '')).is_absolute():
+        raise ValueError('Refusing unrelated or unrecorded native NOA retirement')
+    reader = StateReader(owner['RUNTIME_STATE_DIRECTORY'])
+    if not reader.locator or run(['docker', 'info', '--format', '{{.ID}}'],
+                                capture_output=True, text=True).stdout.strip() != reader.locator['engine_id']:
+        raise ValueError('Refusing native NOA retirement on another Docker engine')
+    entries = [entry for entry in reader.manifest()['deployments']
+               if entry.get('project') == contract['project'] and entry.get('environment_file') == str(owner_path)]
+    if not entries and not observed:
+        return
+    expected = [*files, str(RECIPE)]
+    if len(entries) != 1 or entries[0].get('project_directory') != str(cf) or entries[0].get('files') != expected:
+        raise ValueError('Refusing unrelated or ambiguous native NOA controller scope')
+    generations = Path(entries[0]['output_directory']) / 'generations'
+    for labels in observed:
+        actual = labels.get('com.docker.compose.project.config_files', '').split(',')
+        generated = Path(actual[-1])
+        qualified = actual == expected or (actual[:-1] == expected and
+            generated.name == 'compose.override.json' and generated.parent.parent == generations and
+            re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,127}', generated.parent.name))
+        if labels.get('com.docker.compose.project') != contract['project'] or \
+                labels.get('com.docker.compose.project.working_dir') != str(cf) or \
+                labels.get('com.docker.compose.oneoff', '').lower() != 'false' or not qualified:
+            raise ValueError('Refusing to switch an unrelated native NOA container')
+    # Main's down path retires only this recorded installation, then removes its
+    # native workloads. Do not inherit this isolated OpenShell Compose context.
+    retirement_env = {key: value for key, value in os.environ.items()
+                      if not key.startswith(('COMPOSE_', 'RUNTIME_', 'DEMO_', 'NOA_OPENSHELL_', 'DOCKER_'))}
+    retirement_env.update(reader.locator.get('transport', {}))
+    retirement_env.update(DEMO_ENV_FILE=str(owner_path), DEMO_CFN_DEPLOYMENT_ROOT=str(cf), PYTHON=sys.executable)
+    run(['bash', ROOT / 'scripts/demos/demo.sh', 'noa', 'down', adapter, 'docker'], env=retirement_env)
+    if candidates(running=True):
+        raise ValueError('Native NOA retirement left owned workloads or adapters; refusing isolated startup')
 
 
 def retire_ui(run):
@@ -145,9 +187,13 @@ def main():
     demo_env = Path(os.getenv('DEMO_ENV_FILE', DEMO / '.env')).resolve()
     state = Path(os.getenv('NOA_OPENSHELL_STATE_DIRECTORY', DEMO / '.local/openshell')).resolve()
     runtime_env = state / 'installation.env'
+    provisioned = state / 'provisioning'
+    owner_policy = load_environment([demo_env])
     env = load_environment([cf / '.env', demo_env]) | dict(os.environ)
+    env['DEMO_IMAGES'] = os.environ.get('DEMO_IMAGES') or owner_policy.get('RUNTIME_IMAGES') or owner_policy.get('DEMO_IMAGES') or 'local'
+    ce_template = str(Path(env.get('DEMO_CONTENT_CONFIG') or DEMO / 'config/config.json').resolve())
     env.update(DEMO_ROOT=str(DEMO), NOA_OPENSHELL_STATE_DIRECTORY=str(state),
-        DEMO_CE_CONFIG_FILE=env.get('DEMO_CONTENT_CONFIG', str(DEMO / 'config/config.json')),
+        DEMO_IDENTITY_DIRECTORY=str(provisioned), DEMO_CE_CONFIG_FILE=str(provisioned / 'ce-config.json'),
         DEMO_CE_NAME='noa-demo-ce', COMPOSE_PROFILES='demo-ce',
         DEMO_MGMT_URL=env.get('DEMO_MGMT_URL', 'http://127.0.0.1:19000'),
         NOA_DEMO_BASE_URL=env.get('NOA_DEMO_BASE_URL', 'http://127.0.0.1:' + env.get('NOA_UI_PORT', '18190')),
@@ -211,6 +257,8 @@ def main():
 
     if env.get('DEMO_BOOTSTRAP', 'yes') != 'yes':
         raise ValueError('OpenShell NOA supports bootstrap=yes only; Envoy/SHADi onboarding is unchanged')
+    if env.get('DEMO_IDENTITY_FILE') or env.get('DEMO_MAS_ID'):
+        raise ValueError('OpenShell bootstrap does not accept identity/mas_id overrides; use owned provisioning recovery')
     if not demo_env.is_file() or not (cf / '.env').is_file():
         raise ValueError('Configure the CF and NOA .env files before OpenShell setup')
     overrides = ['-f', env['DEMO_COMPOSE_OVERRIDE']] if env.get('DEMO_COMPOSE_OVERRIDE') else []
@@ -264,38 +312,52 @@ def main():
     fixture = Installation(state, env, images)
     fixture.prepare()
     settings = installation(installation_settings(env, state) | images, state, cf, demo_env)
+    settings['DB_PASSWORD'] = owner_policy.get('DB_PASSWORD') or owner_policy.get('DEMO_AUDIT_DB_PASSWORD') or os.environ.get('DEMO_AUDIT_DB_PASSWORD', '')
     for key in ('DEMO_PLATFORM', 'NOA_UI_PORT', 'NOA_OPENSHELL_MAS_IMAGE', 'LOG_FORMAT', 'LOG_LEVEL', 'NO_COLOR',
                 'AUDIT_JOURNAL_QUEUE_CAPACITY', 'AUDIT_JOURNAL_RPC_TIMEOUT', 'MAX_MEDIATED_BODY_BYTES',
                 'AUDIT_CAPTURE_MAX_BYTES', 'AUDIT_REDACT_PATTERNS'):
         if key in env:
             settings[key] = env[key]
     if not settings['DB_PASSWORD']:
-        raise ValueError('Set DEMO_AUDIT_DB_PASSWORD in the existing NOA .env')
+        raise ValueError('Set DB_PASSWORD or DEMO_AUDIT_DB_PASSWORD in the existing NOA .env')
     if any("'" in str(value) or '\n' in str(value) or '\r' in str(value) for value in settings.values()):
         raise ValueError('Installation values cannot contain single quotes or newlines')
     store(runtime_env, ''.join(f"{key}='{value}'\n" for key, value in settings.items()))
     # Compose process variables take precedence over --env-file, including stale plaintext flags.
     env.update(settings)
     store(state / 'cf.compose.json', json.dumps(platform_config))
-    (state / 'ce').mkdir(exist_ok=True, mode=0o755)
+    provisioned.mkdir(exist_ok=True, mode=0o755)
     switch_from_legacy(env, run, cf)
     platform('up', '-d', '--no-build', '--wait', 'ioc-scale-db')
     platform('exec', '-T', 'ioc-scale-db', 'sh', '-ec',
         'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "SELECT 1 FROM pg_database WHERE datname=\'cfn_audit\'" | '
         'grep -q 1 || psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "CREATE DATABASE cfn_audit"')
-    platform('up', '-d', '--no-build', '--wait', 'ioc-scale-cf-demo-ce', 'oxp-api', 'otel-collector')
+    platform('up', '-d', '--no-build', '--wait', 'ioc-scale-cfn-svc', 'ioc-scale-cf-mgmt-svc', 'oxp-api', 'otel-collector')
     platform('run', '--rm', '-T', 'oxp-clickhouse-init')
     platform('exec', '-T', 'clickhouse-server', 'sh', '-ec',
         'clickhouse-client --user "$CLICKHOUSE_USER" --password "$CLICKHOUSE_PASSWORD" --multiquery',
         input=(DEMO / 'config/telemetry/otel-logs-compat.sql').read_text(), text=True)
-    mas = run([sys.executable, DEMO / 'bootstrap/bootstrap.py', 'ensure', '--config', DEMO / 'config/bootstrap.json',
-        '--mgmt', env['DEMO_MGMT_URL'], '--cfn-name', env.get('CFN_NAME', '')], capture_output=True, text=True).stdout.strip()
-    store(state / 'ce/mas-id', mas + '\n', mode=0o644)
-    store(state / 'identities.yaml', json.dumps(identities(mas), indent=2) + '\n')
-    platform('restart', 'ioc-scale-cfn-svc')
     platform('up', '-d', '--no-build', 'ioc-scale-cf-mgmt-plane-ui', 'norm', 'embedding', 'mce',
              'grouping', 'hierarchical-grouping', 'analysis', 'decision-block', 'stateful-eval')
     platform('up', '-d', '--no-build', 'oxp-rabbitmq-init')
+    binding = run([sys.executable, DEMO / 'bootstrap/bootstrap.py', 'bind', '--config', DEMO / 'config/bootstrap.json',
+        '--mgmt', env['DEMO_MGMT_URL'], '--cfn-name', env.get('CFN_NAME', '')], capture_output=True, text=True).stdout.strip()
+    if binding == 'bound':
+        platform('restart', 'ioc-scale-cfn-svc')
+        platform('up', '-d', '--no-build', '--wait', '--no-deps', 'ioc-scale-cfn-svc')
+    # Reuse main's identical Docker provisioning layout, not its transport.
+    # A second invocation associates the now-online CE and completes the receipt.
+    provision = [sys.executable, DEMO / 'bootstrap/provision.py', '--platform', 'docker', '--project', PROJECT,
+        '--config', DEMO / 'config/bootstrap.json', '--output', provisioned, '--ce-template', ce_template,
+        '--mgmt', env['DEMO_MGMT_URL'], '--cfn-name', env.get('CFN_NAME', ''),
+        '--management-origin', f'compose:{CF_PROJECT}/service:ioc-scale-cf-mgmt-svc']
+    recovery = ['--recover-mas-id', env['DEMO_RECOVER_MAS_ID']] if env.get('DEMO_RECOVER_MAS_ID') else []
+    run([*provision, '--defer-ce-association', *recovery], capture_output=True, text=True)
+    platform('up', '-d', '--no-build', '--wait', 'ioc-scale-cf-demo-ce')
+    run(provision, capture_output=True, text=True)
+    store(state / 'identities.yaml', json.dumps(identities(provisioned), indent=2) + '\n')
+    platform('restart', 'ioc-scale-cfn-svc')
+    platform('up', '-d', '--no-build', '--wait', '--no-deps', 'ioc-scale-cfn-svc')
     application('up', '-d', '--no-build', '--wait', 'mediation-core')
     application('up', '-d', '--no-build', '--wait', 'openshell-middleware', bootstrap=True)
     fixture.start_gateway()

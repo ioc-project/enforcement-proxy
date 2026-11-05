@@ -31,8 +31,12 @@ class OpenShellContractTest(unittest.TestCase):
             self.assertTrue(any('openshell-middleware' in step.get('if', '') for step in tests))
         publication = workflow['jobs']['publish']['steps']
         image = next(step for step in publication if step.get('id') == 'openshell')
-        self.assertEqual(image['with']['platforms'], 'linux/amd64,linux/arm64')
-        self.assertTrue(image['with']['push'])
+        self.assertIn('--name openshell-middleware', image['run'])
+        self.assertIn('${OPENSHELL_MIDDLEWARE_IMAGE}', image['run'])
+        self.assertNotIn('uses', image)
+        exports = [step for step in workflow['jobs']['container-images']['steps']
+                   if step.get('uses') == './.github/actions/export-native-image']
+        self.assertTrue(any(step['with']['name'] == '${{ matrix.image.name }}' for step in exports))
 
     def test_same_image_resolver_supports_local_and_published_modes(self):
         script = '''set -eu

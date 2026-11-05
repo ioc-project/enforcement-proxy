@@ -1,20 +1,25 @@
 # Docker Compose demos
 
-These runnable profiles are grouped by execution mode. The NOA MAS
-supports `ADAPTER=shadi` (direct SLIM) and `ADAPTER=envoy` (HTTP/mTLS) and defaults
-to Envoy. NOA Envoy mediates 16
-MAS A2A/MCP/LLM routes, while its UI calls the MAS directly. The retained NOA
-SHADi adapter covers ingress/A2A and experimental native MCP `tools/call`; LLM stays direct.
-See the NOA guide for dated qualification evidence and the MCP fork dependency.
-SHADi containment is profile-specific; this
-grouping does not imply that every profile uses containment or MLS.
+[NOA](noa/README.md) runs the published moderator, three specialists, native MCP
+and Observe SDK with Envoy or SHADi. The launcher overlays the configured sibling
+CF/OXP deployment and enrolls its native context through the
+[public runtime](../../deployments/compose/enforcement-proxy-runtime/README.md).
 
-- [NOA MAS](noa/README.md)
-- [Controlled sender integration](../../scripts/README.md#shadi-sender-e2e)
+```sh
+make demo name=noa adapter=envoy infra=docker
+make demo name=noa adapter=shadi infra=docker
+```
 
-Use the [unified launcher](../README.md#single-entry-point), for example
-`make demo name=noa adapter=envoy infra=docker action=up`. Old per-demo targets
-have been removed. The bootstrap script, Envoy setup, SHADi credential generator and verification helpers live
-with the demo in [noa](noa/README.md). The SHADi host itself is `ioc-shadi-host`, built from
-[`crates/ioc-shadi-host`](../../crates/ioc-shadi-host) and published as an image
-(see [deployments](../../deployments/README.md#shadi-host-image)).
+The backend generates all adapter routes, clusters, SidecarSpec, hosts and
+credentials from original connections and canonical owner IDs. Explicit demo
+onboarding creates and captures CFN IDs; existing MAS adoption requires the full
+identity artifact. No static adapter setup or name-based identity resolution is
+retained. Installation policy stays in the demo's protected `.env`.
+
+Envoy covers outbound A2A/MCP/LLM and leaves UI-to-MAS direct. SHADi covers ingress
+and A2A, plus experimental fork-backed native MCP `tools/call`; LLM stays direct.
+Neither profile implies universal containment, receiver enforcement or MLS.
+
+See the [unified launcher](../README.md#single-entry-point),
+[NOA verification guide](noa/README.md#what-verify-proves) and
+[controlled sender integration](../../scripts/README.md#shadi-sender-e2e).

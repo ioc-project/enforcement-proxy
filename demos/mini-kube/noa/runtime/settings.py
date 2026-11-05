@@ -1,4 +1,4 @@
-"""Shared literal demo environment, image selectors and public runtime settings."""
+"""Minikube-owned literal environment, image selectors and public settings."""
 import json
 import os
 import re
@@ -9,7 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT / 'scripts/lib'))
 from literal_dotenv import load as load_dotenv
-DEMO = ROOT / 'demos/docker-compose/noa'
+DEMO = Path(__file__).resolve().parents[1]
 DEFAULTS = json.loads((DEMO / 'config/defaults.json').read_text())
 RUNTIME_KEYS = ('CF_ENFORCEMENT_TIMEOUT', 'AUDIT_JOURNAL_QUEUE_CAPACITY',
                 'AUDIT_JOURNAL_RPC_TIMEOUT', 'MAX_MEDIATED_BODY_BYTES',
@@ -30,9 +30,7 @@ def journal(env):
         return {}
     if env.get('DEMO_ADAPTER', 'envoy') != 'envoy':
         raise ValueError('NOA_K8S_JOURNAL_TLS currently qualifies only Envoy')
-    writers = ('envoy', 'noa-schedule-agent', 'noa-itinerary-agent', 'noa-concierge-agent')
-    if env.get('NOA_K8S_PROTECTED_LOCAL') == 'true':
-        writers += ('noa',)
+    writers = ('noa', 'noa-moderator', 'noa-mcp', 'noa-schedule-agent', 'noa-itinerary-agent', 'noa-concierge-agent')
     return {'serverSecret': 'noa-journal-server', 'serverName': 'journal.noa.local',
             'writerIdentities': ','.join('spiffe://noa.local/journal/' + name for name in writers)}
 
@@ -51,9 +49,9 @@ def enforcement_selection(env):
 file_count="$2"
 shift 2
 ENFORCEMENT_ENV_FILES=("${@:1:file_count}")
-ENFORCEMENT_LOCAL_ENV_FILES=()
-if (( file_count > 1 )); then ENFORCEMENT_LOCAL_ENV_FILES=("${ENFORCEMENT_ENV_FILES[@]:1}"); fi
+ENFORCEMENT_LOCAL_ENV_FILES=("${ENFORCEMENT_ENV_FILES[@]}")
 shift "$file_count"
+ENFORCEMENT_DISABLE_LEGACY_IMAGES=true
 mode="$(enforcement_setting DEMO_IMAGES)"
 enforcement_resolve_images "${mode:-local}" || exit $?
 printf '%s\\n' "$ENFORCEMENT_IMAGE_MODE"
@@ -73,14 +71,14 @@ for key in "$@"; do printf '%s\\n' "${!key}"; done
 
 
 def environment(path=None, environ=None):
-    """Load CF then demo then optional K8s overrides, followed by the shell. Never execute dotenv."""
+    """Load only the native owner file, followed by explicit shell inputs."""
     shell = dict(os.environ if environ is None else environ)
-    cf = Path(shell.get('DEMO_CFN_DEPLOYMENT_ROOT', ROOT.parent / 'ioc-scale-cf-deployment'))
-    files = [cf / '.env', Path(shell.get('DEMO_ENV_FILE', DEMO / '.env'))]
-    selected = path or shell.get('NOA_K8S_LLM_ENV') or ROOT / 'demos/mini-kube/noa/config/.env'
-    files.append(Path(selected))
+    selected = path or shell.get('NOA_K8S_LLM_ENV') or DEMO / 'config/.env'
+    files = [Path(selected)]
     result = load_dotenv(files)
     result.update(shell)
+    if result.get('DEMO_IDENTITY_FILE'):
+        result['ADAPTER_IDENTITY_CONFIG'] = result['DEMO_IDENTITY_FILE']
     result['_enforcement_files'] = [str(file) for file in files]
     result['_enforcement_shell'] = shell
     result.setdefault('NOA_LLM_MODEL', 'azure/gpt-4o')
@@ -101,11 +99,24 @@ def images(base, env):
     event_repository, event_tag = DEFAULTS['event_exporter_image'].rsplit(':', 1)
     event_registry = env.get('OXP_REGISTRY') or event_repository.rsplit('/', 1)[0]
     refs['event-exporter'] = env.get('DEMO_EVENT_EXPORTER_IMAGE') or (
-        event_registry + '/event-exporter:' + (env.get('NOA_EVENT_EXPORTER_TAG') or env.get('DEMO_EVENT_EXPORTER_TAG') or event_tag)
-        if any(env.get(key) for key in ('OXP_REGISTRY', 'NOA_EVENT_EXPORTER_TAG', 'DEMO_EVENT_EXPORTER_TAG'))
+        event_registry + '/event-exporter:' + (env.get('NOA_EVENT_EXPORTER_TAG') or event_tag)
+        if any(env.get(key) for key in ('OXP_REGISTRY', 'NOA_EVENT_EXPORTER_TAG'))
         else refs.get('event-exporter', DEFAULTS['event_exporter_image']))
     refs['demo-ce'] = cf + '/ioc-scale-cf-demo-ce/demo-ce:' + (env.get('CF_DEMO_CE_TAG') or DEFAULTS['demo_ce_tag'])
-    refs.update(enforcement_selection(env)[1])
+    mode, enforcement = enforcement_selection(env)
+    if mode == 'local':
+        # Native build targets can differ from the reusable Docker images (the
+        # Kubernetes operator omits Docker CLI; its plugin targets native Istio).
+        # Never overwrite their generic tags just by running this demo's build.
+        configured = load_dotenv(env.get('_enforcement_files', []))
+        shell = env.get('_enforcement_shell', env)
+        configured.update({key: value for key, value in shell.items()
+                           if isinstance(value, str) and value})
+        for key, setting in ENFORCEMENT_IMAGES.items():
+            if not configured.get(setting):
+                tag = enforcement[key].rsplit(':', 1)[1]
+                enforcement[key] = 'ioc-noa-mini-kube-' + key + ':' + tag
+    refs.update(enforcement)
     for key in refs:
         refs[key] = env.get('NOA_K8S_IMAGE_' + key.upper().replace('-', '_')) or refs[key]
     return refs

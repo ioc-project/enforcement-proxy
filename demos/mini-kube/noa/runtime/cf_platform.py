@@ -43,7 +43,7 @@ def _mce_config(env):
         return (DEMO / 'helm/files/mce_config.yaml').read_text()
     path = Path(selected).expanduser()
     if not path.is_absolute():
-        path = Path(env.get('DEMO_CFN_DEPLOYMENT_ROOT') or DEMO.parents[2].parent / 'ioc-scale-cf-deployment') / path
+        path = DEMO / path
     if not path.is_file():
         raise FileNotFoundError('MCE_CONFIG_FILE does not name a file: ' + str(path))
     return path.read_text()

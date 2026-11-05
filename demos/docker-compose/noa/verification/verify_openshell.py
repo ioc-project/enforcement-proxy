@@ -20,6 +20,7 @@ os.environ.setdefault('NOA_DEMO_BASE_URL', 'http://127.0.0.1:' + os.getenv('NOA_
 from execution import assert_delta
 from openshell_evidence import (AGENTS, PROTECTED, native_reference, validate_allowed, validate_block,
                                validate_cf_outage, validate_concurrent)
+from openshell_identity import OpenShellIdentity
 import verify as native
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -125,6 +126,9 @@ class Runtime:
         assert self.environment.get('RUNTIME_ADAPTER') == 'openshell', 'Not the recorded NOA OpenShell installation'
         self.project = self.environment['COMPOSE_PROJECT_NAME']
         assert self.project == 'ioc-noa-openshell', 'Refusing unrelated project'
+        self.identity = OpenShellIdentity(self.environment['DEMO_IDENTITY_DIRECTORY'], self.project)
+        projected = json.loads(Path(self.environment['RUNTIME_IDENTITY_FILE']).read_text())
+        assert projected == self.identity.projection(), 'Applied identity input differs from canonical provisioning'
         self.middleware = self.service('openshell-middleware')
         self.client = self.service('openshell-client')
         inspection = json.loads(run(['docker', 'inspect', self.middleware], text=True).stdout)[0]
@@ -137,7 +141,8 @@ class Runtime:
         by_id = {item['id']: item for item in listing['sandboxes']}
         self.sandboxes = {}
         for sandbox in config['sandboxes']:
-            role = sandbox['agent_id'].removeprefix('noa-')
+            assert sandbox['mas_id'] == self.identity.mas_id, 'Sandbox belongs to another canonical MAS'
+            role = self.identity.role(sandbox['agent_id'])
             assert role in (*AGENTS, 'mcp') and role not in self.sandboxes
             actual = by_id[sandbox['sandbox_id']]
             assert actual['phase'].lower() == 'ready', 'Sandbox is not ready'
@@ -317,7 +322,7 @@ def dependency_outage(runtime, container):
                 case.update(controller_maintenance=controller, lease_before=lease_before, lease_after=lease_after)
             else:
                 spans, rows, _ = evidence_for(reply.get('session_id'),
-                    lambda rows, spans: validate_cf_outage(rows, spans, before, after))
+                    lambda rows, spans: validate_cf_outage(rows, spans, before, after, identity=runtime.identity))
                 case.update(records=rows, spans=spans)
             case['passed'] = True
             return case
@@ -336,7 +341,7 @@ def healthy(runtime):
     assert response.get('final_answer'), 'Allowed native moderator request failed'
     after = runtime.counters()
     spans, records, qualification = evidence_for(response['session_id'],
-        lambda rows, spans: validate_allowed(rows, spans, before, after))
+        lambda rows, spans: validate_allowed(rows, spans, before, after, identity=runtime.identity))
     native.validate_native_execution(spans)
     events = native.native_events(response['session_id'])
     assert native.NATIVE_EVENTS <= events.keys(), 'Missing actual native Observe events'
@@ -357,6 +362,7 @@ def main():
         labels = json.loads(run(['docker', 'inspect', '--format', '{{json .Config.Labels}}', cfn], text=True).stdout)
         assert labels.get('com.docker.compose.project') == 'ioc-noa-openshell-cf', 'Refusing to stop an unrelated CF stack'
         evidence['native_sandboxes'] = runtime.sandboxes
+        evidence['mas_id'], evidence['canonical_ids'] = runtime.identity.mas_id, runtime.identity.aliases
         evidence['cases'].append({'case': 'native full flow', **healthy(runtime)})
         with ThreadPoolExecutor(max_workers=2) as pool:
             concurrent = list(pool.map(lambda _: healthy(runtime), range(2)))
@@ -368,7 +374,7 @@ def main():
             'thread_id': 'noa-os-block-' + uuid.uuid4().hex, 'debugging': False})
         after = runtime.counters()
         spans, rows, _ = evidence_for(denied.get('session_id'),
-            lambda rows, spans: validate_block(rows, spans, before, after, 'noa-concierge-agent', 'a2a'))
+            lambda rows, spans: validate_block(rows, spans, before, after, 'noa-concierge-agent', 'a2a', identity=runtime.identity))
         evidence['cases'].append({'case': 'native A2A content denial', 'before': before, 'after': after,
                                   'reply': denied, 'records': rows, 'spans': spans})
         # Exercise native MCP clients, with actual independent tool receipts.
@@ -381,9 +387,10 @@ def main():
                 assert_delta(before, after, ('mcp',), executed=True)
                 check = lambda rows, spans: [native_reference(row, spans) for row in rows
                     if row.get('middlewareAuthorization') and row.get('protocol') == 'mcp'
+                    and runtime.identity.matches(row, 'noa-schedule-agent', 'noa-mcp')
                     and row.get('returnedDisposition') == 'DISPOSITION_ACTION_ALLOW']
             else:
-                check = lambda rows, spans: validate_block(rows, spans, before, after, 'noa-mcp', 'mcp')
+                check = lambda rows, spans: validate_block(rows, spans, before, after, 'noa-mcp', 'mcp', identity=runtime.identity)
             spans, rows, checked = evidence_for(reply['session_id'], check)
             assert checked, 'Missing native MCP CF evidence'
             evidence['cases'].append({'case': 'native MCP allow' if allowed else 'native MCP content denial',
@@ -401,9 +408,10 @@ def main():
                 if allowed:
                     check = lambda rows, spans: [native_reference(row, spans) for row in rows
                         if row.get('middlewareAuthorization') and row.get('protocol') == 'llm'
+                        and runtime.identity.matches(row, 'noa-schedule-agent', 'noa-llm')
                         and row.get('returnedDisposition') == 'DISPOSITION_ACTION_ALLOW']
                 else:
-                    check = lambda rows, spans: validate_block(rows, spans, {}, {}, 'noa-llm', 'llm')
+                    check = lambda rows, spans: validate_block(rows, spans, {}, {}, 'noa-llm', 'llm', identity=runtime.identity)
                 spans, rows, checked = evidence_for(reply['session_id'], check)
                 assert checked, 'Missing actual model CF activity evidence'
                 evidence['cases'].append({'case': 'LLM allow' if allowed else 'LLM content denial', **reply,

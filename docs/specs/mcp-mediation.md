@@ -20,9 +20,9 @@ experimental PoC dependency, with replacement tracked in
 [host dependency and release contract](../../crates/ioc-slim-mcp-host/README.md).
 It does not require a SHADi fork or restore the retired middle relay.
 
-The existing NOA Envoy demo separately mediates configured MCP HTTP paths.
-See its dated [coverage](../../demos/docker-compose/noa/README.md); migration of the demo
-to automatic setup is deferred to a separate PR.
+The NOA Envoy demo derives MCP HTTP paths from native application settings and a
+canonical MCP resource ID. Its [guide](../../demos/docker-compose/noa/README.md) separates
+current automatic setup from dated coverage evidence.
 
 The shared controller generates MCP HTTP paths from supported
 `MCP_SERVER_URL` connections and selects JSON-RPC `tools/call` for mediation. The owner declares the

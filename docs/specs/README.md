@@ -24,8 +24,9 @@ The [Docker deployment launcher](../../deployments/compose/enforcement-proxy-run
 captures the native Compose context and starts the shared controller. It consumes supplied
 canonical IDs and connection settings, generates adapter/workload configuration and checks a
 bounded activation lease. Kubernetes uses the same canonical identity model through protected
-ConfigMaps. The existing [NOA demos](../../demos/docker-compose/noa/README.md) retain their dated
-setup and evidence; migration to this deployment workflow is deferred to a separate PR.
+ConfigMaps. The [NOA demos](../../demos/docker-compose/noa/README.md) now use this setup workflow,
+with independent native Docker and Kubernetes inputs. Their historical evidence remains
+dated; the migration requires new live qualification.
 [Documentation ownership](../README.md) separates implementation and named runtime evidence
 from the complete ADR 0044 acceptance requirements.
 

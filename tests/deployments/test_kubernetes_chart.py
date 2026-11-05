@@ -86,6 +86,19 @@ class KubernetesChartTests(unittest.TestCase):
                 # deletes exact owned immutable artifacts with UID/RV guards.
                 self.assertTrue({'get', 'list', 'delete'} <= allowed)
 
+    def test_pod_recovery_delete_is_limited_to_workload_namespace_roles(self):
+        docs = self.render('--namespace', 'catalog', '--set-json', 'operator.workloadNamespaces=["agents"]')
+        workload = next(o for o in docs if o['kind'] == 'Role'
+                        and o['metadata'].get('namespace') == 'agents')
+        verbs = {v for rule in workload['rules']
+                 if '' in rule['apiGroups'] and 'pods' in rule['resources']
+                 for v in rule['verbs']}
+        self.assertEqual(verbs, {'get', 'list', 'watch', 'delete'})
+        for role in (o for o in docs if o['kind'] in ('Role', 'ClusterRole')
+                     and o['metadata'].get('namespace') != 'agents'):
+            self.assertFalse(any('delete' in rule['verbs'] and 'pods' in rule['resources']
+                                 for rule in role['rules']))
+
     def test_shadi_runtime_exposes_explicit_qualified_image_inputs(self):
         values = yaml.safe_load((CHART / 'values.yaml').read_text())
         keys = ('SHADI_HOST_IMAGE', 'SHADI_MCP_HOST_IMAGE', 'SHADI_VERIFIER_IMAGE')

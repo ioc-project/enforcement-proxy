@@ -8,7 +8,6 @@ import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 import copy
-import re
 from scripts.demos import check_cf_contract
 
 
@@ -16,9 +15,8 @@ ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "demos/docker-compose/noa/bootstrap/bootstrap.py"
 NOA_CONFIG = ROOT / "demos/docker-compose/noa/config/bootstrap.json"
 CONFIG = {
-    "workspace_name": "Default Workspace", "mas_name": "demo", "mas_description": "fixture",
+    "workspace": "default", "mas_name": "demo", "mas_description": "fixture",
     "ce_type": "CASA", "ce_address": "selected-ce:18001",
-    "agents": [{"agent_id": "a", "name": "A"}, {"agent_id": "b", "name": "B", "url": "http://b"}],
 }
 CONTRACT = ROOT / "demos/docker-compose/noa/cf-contract.json"
 CHECKER = ROOT / "scripts/demos/check_cf_contract.py"
@@ -123,99 +121,27 @@ class BootstrapTest(unittest.TestCase):
         self.assertIn("2 online CFNs", result.stderr)
         self.assertEqual(ambiguous.writes, [])
 
-    def test_a_missing_workspace_or_cfn_fails_with_the_reason(self):
-        for kwargs, config, reason in (({"nodes": []}, CONFIG, "0 online CFNs"),
-                                       ({}, {**CONFIG, "workspace_name": "Other"}, "workspace 'Other' not found")):
-            with self.subTest(reason=reason):
-                result = self.run_script("ensure", self.plane(**kwargs), config)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn(reason, result.stderr)
-
-    def test_ensure_creates_the_mas_with_its_agents_and_associates_the_ce(self):
-        plane = self.plane(workspace_cfn="cfn", systems=[{"id": "old", "name": "someone-elses"}])
-        result = self.run_script("ensure", plane)
-        self.assertEqual((result.returncode, result.stdout.strip()), (0, "new-mas"), result.stderr)
-        self.assertEqual(plane.writes, [
-            ("POST", "/api/workspaces/ws/multi-agentic-systems",
-             {"name": "demo", "description": "fixture", "agents": CONFIG["agents"]}),
-            ("POST", "/api/workspaces/ws/multi-agentic-systems/new-mas/cognition-engines", {"ce_id": "ce"})])
-
-    def test_ensure_binds_an_unbound_workspace_before_anything_else(self):
-        plane = self.plane()
-        self.assertEqual(self.run_script("ensure", plane).returncode, 0)
-        self.assertEqual(plane.writes[0], ("PUT", "/api/workspaces/ws", {"cfn_id": "cfn"}))
-
-    def test_ensure_reuses_the_mas_of_its_own_name_and_keeps_the_others(self):
-        systems = [{"id": "mas-other", "name": "other", "agents": []}, {"id": "mas-demo", "name": "demo", "agents": [
-            {"agent_id": "a", "name": "A"}, {"agent_id": "by-hand", "name": "Added in the UI"}]}]
-        plane = self.plane(workspace_cfn="cfn", systems=systems)
-        result = self.run_script("ensure", plane)
-        self.assertEqual((result.returncode, result.stdout.strip()), (0, "mas-demo"), result.stderr)
-        # the agents it already had come first and unchanged, then only the missing one
-        self.assertEqual(plane.writes[0], ("PUT", "/api/workspaces/ws/multi-agentic-systems/mas-demo", {"agents": [
-            {"agent_id": "a", "name": "A"}, {"agent_id": "by-hand", "name": "Added in the UI"},
-            {"agent_id": "b", "name": "B", "url": "http://b"}]}))
-        self.assertEqual(len(plane.writes), 2)
-
-    def test_ensure_does_not_update_the_mas_when_every_agent_is_listed(self):
-        systems = [{"id": "mas-demo", "name": "demo", "agents": CONFIG["agents"]}]
-        plane = self.plane(workspace_cfn="cfn", systems=systems)
-        self.assertEqual(self.run_script("ensure", plane).returncode, 0)
-        self.assertEqual([w[0] for w in plane.writes], ["POST"])
-        self.assertTrue(plane.writes[0][1].endswith("/cognition-engines"))
-
-    def test_an_association_that_already_exists_is_not_an_error(self):
-        plane = self.plane(workspace_cfn="cfn", systems=[{"id": "mas-demo", "name": "demo", "agents": CONFIG["agents"]}],
-                           associate_status=409)
-        result = self.run_script("ensure", plane)
-        self.assertEqual((result.returncode, result.stdout.strip()), (0, "mas-demo"), result.stderr)
-
-    def test_an_unregistered_ce_fails_with_the_reason(self):
-        plane = self.plane(workspace_cfn="cfn", engines=[{"id": "x", "ce_type": "CASA", "enforcing_url": "elsewhere:18001"}])
-        result = self.run_script("ensure", plane)
+    def test_missing_default_workspace_or_cfn_fails_without_creating_records(self):
+        result = self.run_script("bind", self.plane(nodes=[]))
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("CE 'CASA' at 'selected-ce:18001' is not registered", result.stderr)
+        self.assertIn("0 online CFNs", result.stderr)
 
-    def test_ce_selection_uses_enforcing_url_and_the_workspace_cfn(self):
-        plane = self.plane(workspace_cfn="cfn", engines=[
-            {"id": "old-cfn", "ce_type": "CASA", "enforcing_url": "selected-ce:18001", "cfn_id": "old", "status": "online"},
-            {"id": "wrong-field", "ce_type": "CASA", "base_url": "selected-ce:18001", "cfn_id": "cfn", "status": "online"},
-            {"id": "offline", "ce_type": "CASA", "enforcing_url": "selected-ce:18001", "cfn_id": "cfn", "status": "offline"},
-            {"id": "current", "ce_type": "CASA", "enforcing_url": "selected-ce:18001", "cfn_id": "cfn", "status": "online"}])
-        result = self.run_script("ensure", plane)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(plane.writes[-1], ("POST", "/api/workspaces/ws/multi-agentic-systems/new-mas/cognition-engines", {"ce_id": "current"}))
-
-    def test_an_unreachable_management_plane_fails_after_the_timeout(self):
-        plane = self.plane()
-        plane.close()
-        result = self.run_script("bind", plane)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("bootstrap failed", result.stderr)
-
-    def test_incomplete_or_unknown_configuration_is_rejected_before_any_request(self):
-        for name, config in (
-            ("missing key", {k: v for k, v in CONFIG.items() if k != "ce_address"}),
-            ("blank key", {**CONFIG, "mas_name": " "}),
-            ("unknown field", {**CONFIG, "mas_id_file": "/demo-state/mas-id"}),
-            ("agent without a name", {**CONFIG, "agents": [{"agent_id": "a"}]}),
-            ("duplicate agent", {**CONFIG, "agents": [{"agent_id": "a", "name": "A"}, {"agent_id": "a", "name": "B"}]}),
-        ):
-            with self.subTest(name):
+    def test_only_fixed_default_workspace_and_known_provisioning_fields_are_accepted(self):
+        for config in ({**CONFIG, "workspace": "other"},
+                       {**CONFIG, "workspace_name": "Other"},
+                       {**CONFIG, "agents": [{"agent_id": "alias", "name": "Alias"}]},
+                       {key: value for key, value in CONFIG.items() if key != "ce_address"}):
+            with self.subTest(config=config):
                 plane = self.plane()
-                result = self.run_script("ensure", plane, config)
+                result = self.run_script("bind", plane, config)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(plane.writes, [])
 
-    def test_the_noa_configuration_creates_its_mas_with_every_agent_the_proxy_submits(self):
-        config = json.loads(NOA_CONFIG.read_text())
-        plane = self.plane(workspace_cfn="cfn", engines=[{"id": "ce", "ce_type": config["ce_type"], "enforcing_url": config["ce_address"]}])
-        result = self.run_script("ensure", plane, config)
-        self.assertEqual((result.returncode, result.stdout.strip()), (0, "new-mas"), result.stderr)
-        created = plane.writes[0][2]
-        self.assertEqual(created["name"], "ioc-noa-demo")
-        self.assertEqual([a["agent_id"] for a in created["agents"]], [a["agent_id"] for a in config["agents"]])
-        self.assertGreaterEqual(len(created["agents"]), 6)
+    def test_legacy_ensure_command_is_rejected_without_any_writes(self):
+        plane = self.plane()
+        result = self.run_script("ensure", plane)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(plane.writes, [])
 
 
 def conforming(contract):
@@ -297,20 +223,6 @@ class CfContractTest(unittest.TestCase):
         malformed = subprocess.run([sys.executable, str(CHECKER), str(CONTRACT)], input="{not json", text=True, capture_output=True)
         self.assertNotEqual(malformed.returncode, 0)
 
-    def test_every_cf_service_the_launcher_names_is_in_the_contract(self):
-        """A service added to demo.sh or an overlay without updating the contract would go unchecked."""
-        launcher = (ROOT / "scripts/demos/demo.sh").read_text()
-        workers = re.search(r"cf_platform_workers=\(([^)]*)\)", launcher).group(1).split()
-        for name in workers + ["ioc-scale-cf-mgmt-plane-ui", "ioc-scale-db", "oxp-api", "oxp-rabbitmq-init",
-                               "oxp-clickhouse-init", "clickhouse-server", "otel-collector",
-                               "ioc-scale-cf-demo-ce"]:
-            self.assertIn(name, self.contract["services"])
-
-    def test_the_demo_validates_the_contract_on_every_preflight(self):
-        launcher = (ROOT / "scripts/demos/demo.sh").read_text()
-        preflight = launcher[launcher.index("preflight() {"):launcher.index("build_preflight() {")]
-        self.assertIn('check_cf_contract.py" "$cf_contract"', preflight)
-        self.assertIn('docker compose -p "$cf_project"', launcher)
 
 
 if __name__ == "__main__":

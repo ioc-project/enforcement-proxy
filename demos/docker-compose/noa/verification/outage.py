@@ -1,19 +1,38 @@
 """Correlate outage evidence to the request which exercised enforcement."""
 import base64
 import binascii
+from contextlib import contextmanager
 import re
+import subprocess
 
 CF_FAILURES = {'posture=fail_closed trigger=cf_unreachable', 'posture=fail_closed trigger=cf_timeout'}
 
 
-def _sender_authorization(records, traceparent):
+@contextmanager
+def temporarily_unavailable(container, *, managed=False):
+    """Fault a process without fighting the controller's component recovery.
+
+    CF/OXP are external dependencies. The managed verifier keeps its physical
+    container and startup identity during this short RPC-unavailability check.
+    Restoration is guaranteed even when the request assertion fails.
+    """
+    interrupt = ['docker', 'kill', '--signal', 'STOP', container] if managed else ['docker', 'stop', container]
+    restore = ['docker', 'kill', '--signal', 'CONT', container] if managed else ['docker', 'start', container]
+    subprocess.run(interrupt, check=True, stdout=subprocess.DEVNULL)
+    try:
+        yield
+    finally:
+        subprocess.run(restore, check=True, stdout=subprocess.DEVNULL)
+
+
+def _sender_authorization(records, traceparent, identities):
+    assert identities is not None, "Authoritative deployment identities are required"
     assert isinstance(traceparent, str), 'Missing outage correlation reference'
     match = re.fullmatch(r'00-([a-f0-9]{32})-([a-f0-9]{16})-01', traceparent)
     assert match and int(match[1], 16) and int(match[2], 16), 'Invalid outage correlation reference'
     matching = [record for record in records
                 if record.get('traceId') == match[1] and record.get('spanId') == match[2]
-                and record.get('sourceAgentId') == 'noa-caller'
-                and record.get('destinationAgentId') == 'noa-planner'
+                and identities.matches(record, 'noa-caller', 'noa-planner')
                 and record.get('authorization')]
     assert len(matching) == 1, 'Missing or duplicate request-correlated sender authorization for CF outage'
     authorization = matching[0]['authorization']
@@ -30,19 +49,20 @@ def _sender_authorization(records, traceparent):
     return matching[0]
 
 
-def assert_sender_cf_outage(status, records, traceparent):
+def assert_sender_cf_outage(status, records, traceparent, identities=None):
     assert 400 <= status < 600, 'Unavailable CF did not fail the application request'
-    authorization = _sender_authorization(records, traceparent)
+    authorization = _sender_authorization(records, traceparent, identities)
     assert authorization.get('degradationReason') in CF_FAILURES, 'Sender authorization did not identify CF unavailable or timeout'
     return [authorization]
 
 
-def assert_envoy_cf_outage(status, records, marker):
+def assert_envoy_cf_outage(status, records, marker, identities):
+    assert identities is not None, 'Authoritative Envoy identities are required'
     assert re.fullmatch(r'noa-outage-[a-f0-9]{32}', marker), 'Invalid outage marker'
     assert 400 <= status < 600, 'Unavailable CF did not fail the application request'
     matching = []
     for record in records:
-        if (record.get('sourceAgentId'), record.get('destinationAgentId')) != ('noa-moderator', 'noa-llm'):
+        if not identities.matches(record, 'noa-moderator', 'noa-llm'):
             continue
         form = record.get('submittedForm', {})
         try:
@@ -62,7 +82,7 @@ def assert_envoy_cf_outage(status, records, marker):
     return matching
 
 
-def assert_context_outage(records, adapter, *, marker=None, session=None, traceparent=None):
+def assert_context_outage(records, adapter, *, marker=None, session=None, traceparent=None, identities=None):
     """A stopped context service qualifies only if this request was held.
 
     This proves a correlated fail-closed enforcement result while the context
@@ -70,14 +90,15 @@ def assert_context_outage(records, adapter, *, marker=None, session=None, tracep
     """
     matching = []
     if adapter == 'shadi':
+        assert identities is not None, 'Authoritative deployment identities are required'
         if not session:
-            authorization = _sender_authorization(records, traceparent)
+            authorization = _sender_authorization(records, traceparent, identities)
             reason = 'posture=fail_closed trigger=cf_error'
             assert authorization.get('degradationReason') == reason, 'Ingress authorization did not identify a fail-closed context failure'
             assert authorization.get('returnedDisposition') == 'DISPOSITION_ACTION_UNSPECIFIED', 'Context-failure authorization returned a disposition'
             linked = [record for record in records
                       if record.get('traceId') == authorization['traceId'] and record.get('spanId') == authorization['spanId']
-                      and record.get('sourceAgentId') == 'noa-caller' and record.get('destinationAgentId') == 'noa-planner'
+                      and identities.matches(record, 'noa-caller', 'noa-planner')
                       and (record.get('responseObservation') or {}).get('authorizationRecordId') == authorization.get('auditRecordId')]
             assert authorization.get('auditRecordId') and len(linked) == 1, 'Missing or duplicate linked context-outage response observation'
             reply = linked[0]['responseObservation']
@@ -88,8 +109,7 @@ def assert_context_outage(records, adapter, *, marker=None, session=None, tracep
             return [authorization, linked[0]]
         assert isinstance(session, str) and re.fullmatch(r'[A-Za-z0-9_-]{1,128}', session), 'No application-owned context-outage session'
         for record in records:
-            if (record.get('sourceAgentId') != 'noa-moderator'
-                    or record.get('destinationAgentId') != 'noa-schedule-agent'
+            if (not identities.matches(record, 'noa-moderator', 'noa-schedule-agent')
                     or not record.get('authorization')
                     or record.get('extra', {}).get('ioc.observe.session_id') != session):
                 continue
@@ -98,9 +118,10 @@ def assert_context_outage(records, adapter, *, marker=None, session=None, tracep
             matching.append(record)
     else:
         assert adapter == 'envoy' and re.fullmatch(r'noa-outage-[a-f0-9]{32}', marker or ''), 'Invalid context-outage marker'
+        assert identities is not None, 'Authoritative Envoy identities are required'
         for record in records:
-            if (record.get('sourceAgentId') != 'noa-moderator'
-                    or record.get('destinationAgentId') not in {'noa-llm', 'noa-schedule-agent'}):
+            if not any(identities.matches(record, 'noa-moderator', destination)
+                       for destination in ('noa-llm', 'noa-schedule-agent')):
                 continue
             form = record.get('submittedForm', {})
             try:
@@ -123,7 +144,7 @@ def assert_sender_available(receipt):
     """A real successful reply establishes the healthy sender probe's validity."""
     import json
     request = receipt.get('request', {})
-    assert request.get('destination') == 'noa-planner', 'Wrong sender probe destination'
+    assert isinstance(request.get('destination'), str) and request['destination'] and not any(c.isspace() or ord(c) < 32 for c in request['destination']), 'Missing generated sender transport destination'
     activity = request.get('activity', {})
     assert re.fullmatch(r'[a-f0-9]{32}', activity.get('trace_id', '')) and int(activity['trace_id'], 16), 'Invalid sender probe trace'
     assert re.fullmatch(r'[a-f0-9]{16}', activity.get('span_id', '')) and int(activity['span_id'], 16), 'Invalid sender probe span'

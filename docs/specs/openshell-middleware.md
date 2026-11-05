@@ -2,7 +2,7 @@
 
 <!-- kind: source -->
 
-Updated 2026-11-03. Development integration on `feat/openshell-middleware-enforcement`;
+Updated 2026-11-05. Development integration on `feat/openshell-middleware-enforcement`;
 not a claim that main, published images or the December release are qualified.
 [ADR 0045](../decisions/0045-december-releases-sidecar-and-openshell-shadi-follows.md) owns accepted
 scope; the [LLM amendment](../decisions/0046-proposed-december-llm-http-coverage.md) remains Proposed.
