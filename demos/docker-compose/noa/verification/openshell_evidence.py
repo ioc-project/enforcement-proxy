@@ -55,9 +55,10 @@ def validate_allowed(records, spans, before, after, *, identity, all_routes=True
         assert key not in requests, 'Duplicate or ambiguously correlated authorization'
         requests.add(key)
         routes.add(native_route(record, identity))
-    if all_routes:
-        expected = canonical_routes(identity)
-        assert expected <= routes, 'Missing actual native route authorizations: ' + repr(expected - routes)
+    expected = canonical_routes(identity)
+    if not all_routes:
+        expected = {route for route in expected if route[2] == 'a2a'}
+    assert expected <= routes, 'Missing actual native route authorizations: ' + repr(expected - routes)
     by_id = {r['auditRecordId']: r for r in authorizations}
     for record in records:
         response = record.get('middlewareResponseObservation')

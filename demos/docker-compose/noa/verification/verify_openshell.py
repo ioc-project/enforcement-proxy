@@ -335,13 +335,13 @@ def dependency_outage(runtime, container):
                     run(['docker', 'unpause', controller], text=True)
 
 
-def healthy(runtime):
+def healthy(runtime, *, all_routes=True):
     before = runtime.counters()
     response = ask()
     assert response.get('final_answer'), 'Allowed native moderator request failed'
     after = runtime.counters()
     spans, records, qualification = evidence_for(response['session_id'],
-        lambda rows, spans: validate_allowed(rows, spans, before, after, identity=runtime.identity))
+        lambda rows, spans: validate_allowed(rows, spans, before, after, identity=runtime.identity, all_routes=all_routes))
     native.validate_native_execution(spans)
     events = native.native_events(response['session_id'])
     assert native.NATIVE_EVENTS <= events.keys(), 'Missing actual native Observe events'
@@ -365,7 +365,9 @@ def main():
         evidence['mas_id'], evidence['canonical_ids'] = runtime.identity.mas_id, runtime.identity.aliases
         evidence['cases'].append({'case': 'native full flow', **healthy(runtime)})
         with ThreadPoolExecutor(max_workers=2) as pool:
-            concurrent = list(pool.map(lambda _: healthy(runtime), range(2)))
+            # Full coverage is checked above. Concurrent tool selection is
+            # nondeterministic; every A2A gate and observed call still qualifies.
+            concurrent = list(pool.map(lambda _: healthy(runtime, all_routes=False), range(2)))
         validate_concurrent(concurrent)
         evidence['cases'].append({'case': 'concurrent native sessions', 'runs': concurrent})
         before = runtime.counters()

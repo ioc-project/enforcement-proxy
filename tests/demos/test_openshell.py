@@ -744,6 +744,31 @@ class IndependentToolReceiptTest(unittest.TestCase):
 
 
 class NativeEvidenceTest(unittest.TestCase):
+    def test_concurrency_keeps_all_a2a_gates_and_never_masks_authorization_failure(self):
+        records, spans = [], []
+        for index, (source, destination, protocol) in enumerate(sorted(evidence.canonical_routes(self.identity)), 1):
+            if protocol == 'mcp' and destination == self.identity.aliases['noa-mcp'] and source == self.identity.aliases['noa-concierge-agent']:
+                continue
+            span = f'{index:016x}'
+            spans.append({'TraceId': 'a' * 32, 'SpanId': span})
+            records.append({'auditRecordId': str(index), 'traceId': 'a' * 32, 'spanId': span,
+                'masId': self.identity.mas_id, 'sourceAgentId': source, 'destinationAgentId': destination,
+                'protocol': protocol, 'extra': {'ioc.adapter': 'openshell_middleware'},
+                'returnedDisposition': 'DISPOSITION_ACTION_ALLOW', 'middlewareAuthorization': {'context': {
+                    'evaluationId': str(index), 'requestId': str(index), 'gatewayId': 'gateway',
+                    'sandboxId': source, 'method': 'POST', 'scheme': 'http', 'host': 'peer', 'path': '/', 'port': 80}}})
+        after = {role: {'instance_id': value['instance_id'], 'count': value['count'] + 1}
+                 for role, value in self.before.items()}
+        evidence.validate_allowed(records, spans, self.before, after, identity=self.identity, all_routes=False)
+        with self.assertRaisesRegex(AssertionError, 'Missing actual native route'):
+            evidence.validate_allowed(records, spans, self.before, after, identity=self.identity)
+        with self.assertRaisesRegex(AssertionError, 'Missing actual native route'):
+            evidence.validate_allowed([r for r in records if r['protocol'] != 'a2a'], spans, self.before, after,
+                                      identity=self.identity, all_routes=False)
+        records[0]['degradationReason'] = 'cf_timeout'
+        with self.assertRaises(AssertionError):
+            evidence.validate_allowed(records, spans, self.before, after, identity=self.identity, all_routes=False)
+
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
