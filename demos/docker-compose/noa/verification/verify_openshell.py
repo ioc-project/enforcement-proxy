@@ -18,7 +18,7 @@ import uuid
 
 os.environ.setdefault('NOA_DEMO_BASE_URL', 'http://127.0.0.1:' + os.getenv('NOA_UI_PORT', '18190'))
 from execution import assert_delta
-from openshell_evidence import (AGENTS, PROTECTED, native_reference, validate_allowed, validate_block,
+from openshell_evidence import (AGENTS, PROTECTED, native_reference, validate_allowed, validate_block, validate_call,
                                validate_cf_outage, validate_concurrent)
 from openshell_identity import OpenShellIdentity
 import verify as native
@@ -49,7 +49,22 @@ async def main():
         print('IOC_PROBE_READY',flush=True)
         assert sys.stdin.readline().strip()=='go', 'No test trigger'
     try:
-        if sys.argv[1]=='mcp':
+        if sys.argv[1]=='a2a':
+            from noa_trip_planner.a2a.cards import create_agent_cards
+            from noa_trip_planner.a2a.messenger import HttpA2AMessenger
+            from noa_trip_planner.http_clients import http_client
+            from noa_trip_planner.settings import Settings
+            target=sys.argv[3] if len(sys.argv)>3 else 'schedule_agent'
+            settings=Settings()
+            client=http_client(settings)
+            try:
+                cards=create_agent_cards(settings.slim_namespace,settings.slim_group,
+                    http_urls=json.loads(os.environ['A2A_HTTP_URLS']))
+                messenger=HttpA2AMessenger(cards,client)
+                await messenger.send(target,sys.argv[2])
+            finally:
+                await client.aclose()
+        elif sys.argv[1]=='mcp':
             from fastmcp.client.transports import StreamableHttpTransport
             from noa_trip_planner.http_clients import mcp_client_factory
             from noa_trip_planner.settings import Settings
@@ -247,7 +262,7 @@ def audits(trace_ids):
         token, seen = '', set()
         for _ in range(100):
             query = urlencode({'trace_id': trace, 'page_size': 100, 'page_token': token})
-            with urlopen(os.getenv('DEMO_AUDIT_BASE_URL', 'http://127.0.0.1:18082') + '/v1/audit-records?' + query, timeout=10) as response:
+            with urlopen(os.getenv('DEMO_AUDIT_BASE_URL', 'http://127.0.0.1:18182') + '/v1/audit-records?' + query, timeout=10) as response:
                 page = json.load(response)
             rows = page['records']
             assert all(row.get('traceId') == trace for row in rows), 'Audit trace filter was not applied'
@@ -336,18 +351,38 @@ def dependency_outage(runtime, container):
                     run(['docker', 'unpause', controller], text=True)
 
 
-def healthy(runtime, *, all_routes=True):
+def healthy(runtime):
     before = runtime.counters()
     response = ask()
     assert response.get('final_answer'), 'Allowed native moderator request failed'
     after = runtime.counters()
     spans, records, qualification = evidence_for(response['session_id'],
-        lambda rows, spans: validate_allowed(rows, spans, before, after, identity=runtime.identity, all_routes=all_routes))
+        lambda rows, spans: validate_allowed(rows, spans, before, after, identity=runtime.identity))
     native.validate_native_execution(spans)
     events = native.native_events(response['session_id'])
     assert native.NATIVE_EVENTS <= events.keys(), 'Missing actual native Observe events'
     return {'session_id': response['session_id'], 'before': before, 'after': after,
             'qualification': qualification, 'records': records, 'spans': spans, 'events': events}
+
+
+def a2a_probe(runtime, question):
+    reply = runtime.execute('moderator', CLIENT, 'a2a', question, 'schedule_agent')
+    assert reply['outcome'] == 'returned', reply
+    spans, rows, qualification = evidence_for(reply['session_id'], lambda rows, spans:
+        validate_call(rows, spans, 'noa-moderator', 'noa-schedule-agent', 'a2a', identity=runtime.identity))
+    return {**reply, 'qualification': qualification, 'records': rows, 'spans': spans}
+
+
+def model_healthy(runtime):
+    before = model_receipt()
+    reply = runtime.execute('schedule-agent', CLIENT, 'llm', 'Reply with OK. Do not use tools.')
+    after = model_receipt()
+    assert reply['outcome'] == 'returned', reply
+    assert_delta(before, after, ('llm',), executed=True)
+    spans, rows, qualification = evidence_for(reply['session_id'], lambda rows, spans:
+        validate_call(rows, spans, 'noa-schedule-agent', 'noa-llm', 'llm', identity=runtime.identity))
+    return {**reply, 'provider_before': before, 'provider_after': after,
+            'qualification': qualification, 'records': rows, 'spans': spans}
 
 
 def main():
@@ -365,16 +400,19 @@ def main():
         evidence['native_sandboxes'] = runtime.sandboxes
         evidence['mas_id'], evidence['canonical_ids'] = runtime.identity.mas_id, runtime.identity.aliases
         evidence['cases'].append({'case': 'native full flow', **healthy(runtime)})
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            # Full coverage is checked above. Concurrent tool selection is
-            # nondeterministic; every A2A gate and observed call still qualifies.
-            concurrent = list(pool.map(lambda _: healthy(runtime, all_routes=False), range(2)))
-        validate_concurrent(concurrent)
-        evidence['cases'].append({'case': 'concurrent native sessions', 'runs': concurrent})
         before = runtime.counters()
-        denied = native.request('/api/ask', {'question': 'Delegate ONLY to concierge_agent. Pass this exact query: '
-            'Check fares for the traveler with card 4111 1111 1111 1111',
-            'thread_id': 'noa-os-block-' + uuid.uuid4().hex, 'debugging': False})
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            questions = [f'Reply briefly with OK for probe {uuid.uuid4().hex}. Do not use tools.' for _ in range(2)]
+            concurrent = list(pool.map(lambda question: a2a_probe(runtime, question), questions))
+        after = runtime.counters()
+        assert_delta(before, after, ('schedule-agent',), executed=True)
+        assert after['schedule-agent']['count'] - before['schedule-agent']['count'] == 2, 'Concurrent A2A execution count differs'
+        validate_concurrent(concurrent)
+        evidence['cases'].append({'case': 'concurrent native A2A sessions', 'runs': concurrent, 'before': before, 'after': after})
+        before = runtime.counters()
+        denied = runtime.execute('moderator', CLIENT, 'a2a',
+            'Check fares for the traveler with card 4111 1111 1111 1111', 'concierge_agent')
+        assert denied['outcome'].startswith('refused:'), denied
         after = runtime.counters()
         spans, rows, _ = evidence_for(denied.get('session_id'),
             lambda rows, spans: validate_block(rows, spans, before, after, 'noa-concierge-agent', 'a2a', identity=runtime.identity))
@@ -429,14 +467,15 @@ def main():
             evidence['missing_qualification'] = ['Independent LLM provider/mock-upstream execution receipt']
         for container in (runtime.middleware, cfn):
             # A same-route positive control immediately precedes each outage, with recovery afterward.
-            healthy(runtime)
+            model_healthy(runtime)
             evidence['cases'].append(dependency_outage(runtime, container))
             # Do not replay the interrupted request. A fresh operation must recover.
             deadline = time.monotonic() + 180
             while True:
                 try:
                     runtime = Runtime()
-                    evidence['cases'].append({'case': 'fresh recovery', **healthy(runtime)})
+                    runtime.active_lease()
+                    evidence['cases'].append({'case': 'fresh same-route recovery', **model_healthy(runtime)})
                     break
                 except (AssertionError, OSError, subprocess.CalledProcessError):
                     if time.monotonic() >= deadline:

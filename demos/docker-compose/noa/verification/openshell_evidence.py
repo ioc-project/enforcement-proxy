@@ -40,8 +40,7 @@ def context(record):
     return value
 
 
-def validate_allowed(records, spans, before, after, *, identity, all_routes=True):
-    assert_delta(before, after, (*AGENTS, 'mcp'), executed=True)
+def validate_observations(records, spans, *, identity):
     authorizations = [r for r in records if r.get('middlewareAuthorization')]
     assert authorizations, 'No native middleware authorizations'
     routes, references, requests = set(), set(), set()
@@ -55,10 +54,6 @@ def validate_allowed(records, spans, before, after, *, identity, all_routes=True
         assert key not in requests, 'Duplicate or ambiguously correlated authorization'
         requests.add(key)
         routes.add(native_route(record, identity))
-    expected = canonical_routes(identity)
-    if not all_routes:
-        expected = {route for route in expected if route[2] == 'a2a'}
-    assert expected <= routes, 'Missing actual native route authorizations: ' + repr(expected - routes)
     by_id = {r['auditRecordId']: r for r in authorizations}
     for record in records:
         response = record.get('middlewareResponseObservation')
@@ -71,6 +66,21 @@ def validate_allowed(records, spans, before, after, *, identity, all_routes=True
         assert response['context'] == authorization['middlewareAuthorization']['context'], 'Mismatched native response context'
         assert (record['traceId'], record['spanId']) == (authorization['traceId'], authorization['spanId'])
     return {'routes': sorted(routes), 'references': sorted(references), 'requests': sorted(requests)}
+
+
+def validate_allowed(records, spans, before, after, *, identity):
+    assert_delta(before, after, (*AGENTS, 'mcp'), executed=True)
+    qualification = validate_observations(records, spans, identity=identity)
+    missing = canonical_routes(identity) - set(qualification['routes'])
+    assert not missing, 'Missing actual native route authorizations: ' + repr(missing)
+    return qualification
+
+
+def validate_call(records, spans, source, destination, protocol, *, identity):
+    qualification = validate_observations(records, spans, identity=identity)
+    expected = (*identity.route(source, destination), protocol)
+    assert expected in qualification['routes'], 'Missing actual native route authorization'
+    return qualification
 
 
 def validate_block(records, spans, before, after, destination, protocol, *, identity):

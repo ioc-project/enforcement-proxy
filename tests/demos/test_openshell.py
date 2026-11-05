@@ -104,6 +104,37 @@ class RawBypassProbeTest(unittest.TestCase):
 
 
 class NativeModelProbeTest(unittest.TestCase):
+    def test_a2a_probe_reuses_native_static_cards_and_always_closes_its_client(self):
+        def module(**values):
+            value = ModuleType('fixture')
+            value.__dict__.update(values)
+            return value
+        for failure in (None, RuntimeError('refused')):
+            client = SimpleNamespace(aclose=AsyncMock())
+            send = AsyncMock(side_effect=failure)
+            cards = {'schedule_agent': object()}
+            create_cards = MagicMock(return_value=cards)
+            messenger = MagicMock(return_value=SimpleNamespace(send=send))
+            settings = SimpleNamespace(slim_namespace='native', slim_group='native')
+            modules = {
+                'ioa_observe.sdk.tracing': module(session_start=lambda: None),
+                'opentelemetry.context': module(get_value=lambda _: 'native-session'),
+                'noa_trip_planner.observability': module(initialize_observe=lambda _: None, COORDINATOR_APPLICATION_ID='native'),
+                'noa_trip_planner.a2a.cards': module(create_agent_cards=create_cards),
+                'noa_trip_planner.a2a.messenger': module(HttpA2AMessenger=messenger),
+                'noa_trip_planner.http_clients': module(http_client=lambda _: client),
+                'noa_trip_planner.settings': module(Settings=lambda: settings),
+            }
+            with patch.dict(sys.modules, modules), patch.object(sys, 'argv', ['probe', 'a2a', 'query', 'schedule_agent']), \
+                    patch.dict(os.environ, A2A_HTTP_URLS='{"schedule_agent":"http://configured:8000"}'), \
+                    patch('asyncio.sleep', new=AsyncMock()), redirect_stdout(StringIO()) as output:
+                exec(verification.CLIENT, {})
+            create_cards.assert_called_once_with('native', 'native', http_urls={'schedule_agent': 'http://configured:8000'})
+            messenger.assert_called_once_with(cards, client)
+            send.assert_awaited_once_with('schedule_agent', 'query')
+            client.aclose.assert_awaited_once()
+            self.assertEqual(json.loads(output.getvalue())['outcome'], 'refused: RuntimeError' if failure else 'returned')
+
     def test_native_options_keep_one_explicit_no_retry_setting(self):
         def module(**values):
             value = ModuleType('fixture')
@@ -815,7 +846,7 @@ class NativeEvidenceTest(unittest.TestCase):
                 with self.assertRaisesRegex(AssertionError, 'inventory changed'):
                     verification.Runtime()
 
-    def test_concurrency_keeps_all_a2a_gates_and_never_masks_authorization_failure(self):
+    def test_focused_probe_keeps_its_a2a_gate_and_never_masks_authorization_failure(self):
         records, spans = [], []
         for index, (source, destination, protocol) in enumerate(sorted(evidence.canonical_routes(self.identity)), 1):
             if protocol == 'mcp' and destination == self.identity.aliases['noa-mcp'] and source == self.identity.aliases['noa-concierge-agent']:
@@ -830,15 +861,15 @@ class NativeEvidenceTest(unittest.TestCase):
                     'sandboxId': source, 'method': 'POST', 'scheme': 'http', 'host': 'peer', 'path': '/', 'port': 80}}})
         after = {role: {'instance_id': value['instance_id'], 'count': value['count'] + 1}
                  for role, value in self.before.items()}
-        evidence.validate_allowed(records, spans, self.before, after, identity=self.identity, all_routes=False)
+        evidence.validate_call(records, spans, 'noa-moderator', 'noa-schedule-agent', 'a2a', identity=self.identity)
         with self.assertRaisesRegex(AssertionError, 'Missing actual native route'):
             evidence.validate_allowed(records, spans, self.before, after, identity=self.identity)
         with self.assertRaisesRegex(AssertionError, 'Missing actual native route'):
-            evidence.validate_allowed([r for r in records if r['protocol'] != 'a2a'], spans, self.before, after,
-                                      identity=self.identity, all_routes=False)
+            evidence.validate_call([r for r in records if r['protocol'] != 'a2a'], spans,
+                                   'noa-moderator', 'noa-schedule-agent', 'a2a', identity=self.identity)
         records[0]['degradationReason'] = 'cf_timeout'
         with self.assertRaises(AssertionError):
-            evidence.validate_allowed(records, spans, self.before, after, identity=self.identity, all_routes=False)
+            evidence.validate_call(records, spans, 'noa-moderator', 'noa-schedule-agent', 'a2a', identity=self.identity)
 
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
