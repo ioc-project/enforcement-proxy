@@ -467,6 +467,8 @@ class OpenShellLauncherTest(unittest.TestCase):
                 rendered = copy.deepcopy(raw)
                 rendered['services']['ioc-scale-cf-demo-ce']['volumes'][0]['source'] = kwargs['env']['DEMO_CE_CONFIG_FILE']
                 output = json.dumps(rendered)
+            if command[:2] == ['docker', 'compose'] and 'ps' in command:
+                output = command[-1] + '-fixture\n'
             if str(DEMO / 'bootstrap/provision.py') in command:
                 option = lambda key: command[command.index(key) + 1]
                 output = provision.provision(management, BOOTSTRAP_CONFIG, option('--project'), option('--output'),
@@ -483,6 +485,18 @@ class OpenShellLauncherTest(unittest.TestCase):
                 patch.object(launcher, 'resolve_images', return_value=images), patch.object(launcher, 'Installation') as installation:
             launcher.main()
         return state, commands, installation
+
+    def test_verification_queries_cf_scope_without_replacing_application_scope(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            state, _, _ = self.mocked_main('up', root)
+            _, calls, _ = self.mocked_main('verify', root)
+            _, options = next((command, options) for command, options in calls
+                              if str(DEMO / 'verification/verify_openshell.py') in command)
+            self.assertEqual(options['env']['COMPOSE_PROJECT_NAME'], launcher.CF_PROJECT)
+            self.assertEqual(options['env']['OXP_CLICKHOUSE_CONTAINER'], 'clickhouse-server-fixture')
+            settings = launcher.load_environment([state / 'installation.env'])
+            self.assertEqual(settings['COMPOSE_PROJECT_NAME'], launcher.PROJECT)
 
     def test_up_generates_installation_and_uses_same_middleware_before_gateway_then_controller(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -247,6 +247,9 @@ def main():
     if args.action == 'verify':
         if not runtime_env.is_file():
             raise ValueError('Run OpenShell NOA up before verification')
+        # Native trace queries use main's exact Compose service resolver. The
+        # application scope still comes from the protected installation file.
+        env['COMPOSE_PROJECT_NAME'] = CF_PROJECT
         # Resolve only this isolated CF stack; never use global legacy container names.
         for key, service in (('OXP_CLICKHOUSE_CONTAINER', 'clickhouse-server'), ('DEMO_CFN_CONTAINER', 'ioc-scale-cfn-svc')):
             env[key] = platform('ps', '-q', service, capture_output=True, text=True).stdout.strip()
