@@ -67,6 +67,27 @@ Native activity trace/span IDs remain distinct from OpenShell request, sandbox a
 Resolve real activity records in OXP; matching a trace ID alone, a generated UUID or an HTTP error
 does not prove reference availability, CF evaluation or destination non-execution.
 
+### CFN audit compatibility
+
+Do not qualify OpenShell with the CFN destination introduced by
+[PR #372](https://github.com/cisco-eti/ioc-scaling-enforcement-proxy/pull/372) until its pinned
+[CFN schema](https://github.com/cisco-eti/ioc-scale-cfn-svc/blob/2fbeba462aac/api/proto/enforcement/v1/enforcement.proto)
+supports the middleware variants. At that revision, strict conversion rejects
+`middleware_authorization` (field 27) and `middleware_response_observation` (field 28); the journal
+treats this as a permanent failure. Internal PostgreSQL storage is unaffected. Dual mode may
+retain an internal copy, but does not deliver these records to CFN.
+
+The additive CFN update must preserve `MiddlewareContext`, `MiddlewareAuthorization` and
+`MiddlewareResponseObservation` from the [proxy schema](../../backend/api/spec/proto/ioc/proxy/v1/audit_service.proto),
+including response linking and bounded capture. Variant validation must retain unknown
+execution/upstream states, permit local admission rejection without fabricated activity IDs,
+and keep responses separate from decisions. Strict decoding must remain enabled; neither
+discard unknown fields nor encode these observations as SHADi or completed-execution records.
+Before combining the PRs, pin the updated CFN contract and extend #372's conversion tests with
+authorization, local rejection and linked response fixtures, then verify CFN persistence/readback
+and unchanged decision counts. This branch's older CFN dependency has no audit-ingestion API,
+so its existing codec tests are not evidence of cross-PR compatibility.
+
 ## Installed boundary
 
 The initial NOA profile selects exact method/scheme/host/port/path HTTP/1.x targets with no query:
@@ -78,6 +99,13 @@ control methods before business activation, so native discovery can complete dur
 These control calls do not consult CF or represent a business authorization; A2A, `tools/call`
 and LLM requests still require the active runtime grant. Browser ingress reaches the moderator via upstream OpenShell forwards and is
 ungated. Routing-only ingress may terminate TLS, but makes no CF or policy decision.
+
+MCP services require exactly one replica, including when replicas are set through Compose
+`scale` or `deploy.replicas`. The ingress tunnel selects a backend per TCP connection, not by
+MCP session; replicating a stateful server could send an initialized session to another server.
+The planner rejects this configuration before provisioning instead of implementing session-aware
+routing. TCP half-close is directional: the tunnel forwards EOF while draining the other
+direction under its existing connection and timeout limits.
 
 HTTP/2/3, gRPC and SLIM, opaque TLS, `tls: skip`, unselected hosts, WebSocket frames and arbitrary
 application egress are not covered by this profile. Sandbox containment and middleware selection
