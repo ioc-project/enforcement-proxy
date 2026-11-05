@@ -257,7 +257,7 @@ def main():
     for image in (PINS['gateway'], PINS['supervisor'], PINS['sandbox'], 'postgres:17-alpine'):
         run(['docker', 'pull', image])
     if env.get('DEMO_BUILD', 'true') == 'true':
-        run(['docker', 'build', '--platform', 'linux/amd64', '--target', 'openshell', '--build-arg',
+        run(['docker', 'build', '--platform', env.get('DEMO_PLATFORM') or 'linux/amd64', '--target', 'openshell', '--build-arg',
             'MAS_IMAGE=' + env.get('DEMO_MAS_IMAGE', 'ghcr.io/cisco-eti/oxp/container-images/noa-trip-planner-a2a:latest'),
             '-t', env.get('NOA_OPENSHELL_MAS_IMAGE', 'ioc-noa-mas-openshell:dev'), DEMO / 'runtime'])
         run(['docker', 'build', '-t', 'ioc-noa-demo-ui:dev', DEMO / 'ui'], env=tool_environment)

@@ -1,5 +1,4 @@
 """Native NOA entrypoints with independent execution receipts, not a transport adapter."""
-from functools import wraps
 from importlib.metadata import entry_points
 import json
 import os
@@ -11,8 +10,8 @@ import uuid
 RECEIPT = Path('/tmp/noa-execution.json')
 
 
-def instrument_tools(function_tool, path=RECEIPT):
-    """Count entry to real FastMCP function tools, including failed attempts."""
+def instrument_tools(server, path=RECEIPT):
+    """Count tools/call at the native server, including failed attempts."""
     instance = uuid.uuid4().hex
     lock = threading.Lock()
     count = 0
@@ -23,28 +22,27 @@ def instrument_tools(function_tool, path=RECEIPT):
         pending.replace(path)
 
     publish()
-    original = function_tool.run
-
-    @wraps(original)
-    async def run(*args, **kwargs):
+    async def receive(context, call_next):
         nonlocal count
-        with lock:
-            count += 1
-            publish()
-        return await original(*args, **kwargs)
+        if context.method == 'tools/call':
+            with lock:
+                count += 1
+                publish()
+        return await call_next(context)
 
-    function_tool.run = run
+    server.middleware.append(receive)
 
 
 def main():
     if os.environ.get('AGENT_ROLE') == 'mcp':
-        from fastmcp.tools.tool import FunctionTool
-        instrument_tools(FunctionTool)
         # Use the installed upstream console entrypoint, not a copied server.
         matches = list(entry_points(group='console_scripts', name='mcp-server'))
         if len(matches) != 1:
             raise RuntimeError('Expected exactly one native NOA mcp-server entrypoint')
-        matches[0].load()()
+        start = matches[0].load()
+        from noa_trip_planner.tooling.mcp_server import mcp
+        instrument_tools(mcp)
+        start()
     else:
         from noa_demo.execution import main as native_main
         native_main()

@@ -2,7 +2,7 @@
 
 Development integration, 2026-11-03. The existing NOA moderator, three specialists and native MCP
 server run in actual NVIDIA OpenShell sandboxes. The application keeps its native HTTP A2A,
-FastMCP and model clients. The existing demo UI reaches the moderator through an upstream
+MCP and model clients. The existing demo UI reaches the moderator through an upstream
 OpenShell forward; browser ingress is deliberately ungated.
 
 ## Run
@@ -19,8 +19,9 @@ NOA_OPENSHELL_ALLOW_OUTAGE_TESTS=true make demo name=noa adapter=openshell infra
 make demo name=noa adapter=openshell infra=docker action=down
 ```
 
-Coordinate `up`, switching and `verify` before using a shared Docker engine. Verification stops
-only the recorded NOA middleware and isolated NOA CF service, then starts fresh recovery calls.
+Coordinate `up`, switching and `verify` before using a shared Docker engine. Verification pauses
+only the recorded NOA middleware (to hold its identity stable), stops the isolated NOA CF service,
+then restores each dependency and starts fresh recovery calls.
 It refuses unrelated CF project labels. It never targets the reference Financial demo or its
 ports. `doctor`/`config` render inputs only; no runtime success is implied. OpenShell supports
 Docker and `bootstrap=yes` here; existing Envoy/SHADi and Minikube actions are unchanged.
@@ -30,6 +31,16 @@ operator images. Private Go dependencies require `GITHUB_TOKEN` as a BuildKit se
 `images=pull` uses the shared resolver, including `OPENSHELL_MIDDLEWARE_IMAGE` and
 `ENFORCEMENT_OPENSHELL_TAG`; `build=false` reuses prepared local helpers. Official NVIDIA
 [v0.1.6 images](upstream.json) are digest-pinned; the packaged CLI verifies release checksums.
+
+Select native ARM64 application images on ARM64 Linux/Docker hosts, including Apple Silicon:
+
+```sh
+DEMO_PLATFORM=linux/arm64 make demo name=noa adapter=openshell infra=docker action=up
+```
+
+The published NOA application image supports both architectures. This selects the application
+build and Compose platform explicitly; it does not force the shared Go tools to run under
+emulation. Avoid AMD64/Rosetta application execution inside the sandbox on ARM64 hosts.
 
 ## Isolation and lifecycle
 
@@ -61,8 +72,26 @@ gateway certificate generation supplies mTLS trust and an Ed25519 signer. The sa
 middleware service first starts with an empty sandbox map and inactive gate, enabling gateway
 discovery without granting a caller. The controller then creates deny-all staging sandboxes,
 binds actual gateway UUIDs to canonical NOA identities, installs inspected policies and releases
-the native processes only after qualification. Keys and gateway Docker access never reach NOA.
+the native processes behind an inactive business gate. Exact allowlisted MCP discovery methods
+may initialize before business activation; they are authenticated protocol control, not CF
+authorizations. Application readiness and physical qualification must pass before business calls
+can be admitted. Keys and gateway Docker access never reach NOA.
 The CLI receives only its own client credential bundle, not the signer.
+
+MCP protocol discovery, bodyless GET event streams and DELETE session cleanup are explicitly
+allowlisted control traffic, not business authorizations. `tools/call` always requires CF.
+The demo-only tool receipt observes `tools/call` at the actual native `MCPServer`; it neither
+changes tools nor implements enforcement. Ingress tunnels retain a bounded five-minute idle
+timeout so quiet model turns are not cut off after 30 seconds.
+Required `depends_on: {condition: service_healthy}` dependencies start before their callers;
+all dependency replicas must qualify before dependent processes are released. Cycles, optional
+dependencies, restart propagation and other dependency conditions are rejected explicitly.
+
+The demo selects NOA's existing `HTTP_CA_FILE` configuration using OpenShell v0.1.6's
+supervisor-provided public CA bundle. This keeps certificate verification and the native
+HTTP client's trace-carrier hook enabled; the adapter does not fabricate activity IDs.
+OTLP base endpoints admit only their standard traces, logs and metrics POST paths on the
+distinct telemetry host. Native Observe logs are required for CF/OXP content context.
 
 The launcher generates the canonical identity input from the MAS returned by the existing
 bootstrap and the existing `noa-*` IDs. There is no CFN registry/name lookup or parallel identity

@@ -52,9 +52,10 @@ async def main():
         else:
             from langchain_openai import ChatOpenAI
             from noa_trip_planner.http_clients import model_client_options
+            options=model_client_options() | {'max_retries':0}
             client=ChatOpenAI(model=os.environ['NOA_LLM_MODEL'],temperature=0,
                 base_url=os.environ['AI_GATEWAY_BASE_URL'],api_key=os.environ['AI_GATEWAY_API_KEY'],
-                max_retries=0,**model_client_options())
+                **options)
             await client.ainvoke(sys.argv[2])
         outcome='returned'
     except Exception as error:
@@ -62,6 +63,35 @@ async def main():
     await asyncio.sleep(3)
     print(json.dumps({'session_id':session,'outcome':outcome}))
 asyncio.run(main())
+'''
+BYPASS_CLIENT = r'''
+import json,os,socket,ssl
+from urllib.parse import urlsplit
+for name in ('HTTP_PROXY','HTTPS_PROXY','ALL_PROXY','http_proxy','https_proxy','all_proxy'):
+    os.environ.pop(name,None)
+private_paths=('/run/openshell-cli','/run/openshell-tls/tls.key','/etc/ioc/control','/var/run/docker.sock')
+assert not any(os.path.exists(path) for path in private_paths), 'Control-plane state reached workload'
+target=urlsplit(os.environ['AI_GATEWAY_BASE_URL'])
+port=target.port or (443 if target.scheme=='https' else 80)
+def send(path):
+    with socket.create_connection((target.hostname,port),timeout=5) as connection:
+        stream=ssl.create_default_context().wrap_socket(connection,server_hostname=target.hostname) if target.scheme=='https' else connection
+        try:
+            host=target.netloc
+            stream.sendall(('POST '+path+' HTTP/1.1\r\nHost: '+host+'\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}').encode('ascii'))
+            head=b''
+            while b'\r\n\r\n' not in head and len(head)<8192:
+                chunk=stream.recv(1024)
+                assert chunk, 'No HTTP verdict on direct TCP request'
+                head+=chunk
+            status=int(head.split(b'\r\n',1)[0].split()[1])
+            assert status==403, 'Direct TCP bypass or alternate path was not denied'
+            return status
+        finally:
+            if stream is not connection: stream.close()
+print(json.dumps({'direct_tcp_status':send(target.path.rstrip('/')+'/chat/completions'),
+    'alternate_path_status':send(target.path.rstrip('/')+'/not-allowed'),
+    'proxy_variables_removed':True,'private_control_paths_absent':True}))
 '''
 
 
@@ -144,11 +174,21 @@ class Runtime:
 def audits(trace_ids):
     records = []
     for trace in trace_ids:
-        query = urlencode({'trace_id': trace, 'page_size': 1000})
-        with urlopen(os.getenv('DEMO_AUDIT_BASE_URL', 'http://127.0.0.1:18082') + '/v1/audit-records?' + query, timeout=10) as response:
-            page = json.load(response)
-        assert not page.get('nextPageToken'), 'Audit evidence is incomplete'
-        records.extend(page['records'])
+        token, seen = '', set()
+        for _ in range(100):
+            query = urlencode({'trace_id': trace, 'page_size': 100, 'page_token': token})
+            with urlopen(os.getenv('DEMO_AUDIT_BASE_URL', 'http://127.0.0.1:18082') + '/v1/audit-records?' + query, timeout=10) as response:
+                page = json.load(response)
+            rows = page['records']
+            assert all(row.get('traceId') == trace for row in rows), 'Audit trace filter was not applied'
+            records.extend(rows)
+            token = page.get('nextPageToken', '')
+            if not token:
+                break
+            assert token not in seen, 'Audit pagination did not advance'
+            seen.add(token)
+        else:
+            raise AssertionError('Audit evidence exceeds bounded pagination')
     return records
 
 
@@ -259,22 +299,35 @@ def main():
                 assert checked, 'Missing actual model CF activity evidence'
                 evidence['cases'].append({'case': 'LLM allow' if allowed else 'LLM content denial', **reply,
                     'provider_before': before_provider, 'provider_after': after_provider, 'records': rows, 'spans': spans})
+            before_provider = model_receipt()
+            bypass = runtime.execute('schedule-agent', BYPASS_CLIENT)
+            after_provider = model_receipt()
+            assert_delta(before_provider, after_provider, ('llm',), executed=False)
+            evidence['cases'].append({'case': 'raw TCP and alternate-route bypass denied', **bypass,
+                'provider_before': before_provider, 'provider_after': after_provider})
         else:
             evidence['missing_qualification'] = ['Independent LLM provider/mock-upstream execution receipt']
         for container in (runtime.middleware, cfn):
             # A same-route positive control immediately precedes each outage, with recovery afterward.
             healthy(runtime)
             before = runtime.counters()
+            provider_before = model_receipt()
+            pause = container == runtime.middleware
             try:
-                run(['docker', 'stop', container], text=True)
+                # Freeze middleware to keep the tested identity/generation stable;
+                # the controller must not replace it before the outage call.
+                run(['docker', 'pause' if pause else 'stop', container], text=True)
                 state = json.loads(run(['docker', 'inspect', '--format', '{{json .State}}', container], text=True).stdout)
-                assert not state['Running'], 'Dependency was not actually stopped'
+                assert state['Paused'] if pause else not state['Running'], 'Dependency was not actually unavailable'
                 reply = runtime.execute('schedule-agent', CLIENT, 'llm', 'List morning departures briefly.')
                 assert reply['outcome'].startswith('refused:'), 'Request was not refused during the dependency outage'
                 after = runtime.counters()
+                provider_after = model_receipt()
+                assert_delta(provider_before, provider_after, ('llm',), executed=False)
                 assert_delta(before, after, PROTECTED, executed=False)
                 case = {'case': 'middleware outage' if container == runtime.middleware else 'CF outage',
-                        'dependency': container, 'stopped_state': state, 'reply': reply, 'before': before, 'after': after}
+                        'dependency': container, 'unavailable_state': state, 'reply': reply, 'before': before, 'after': after,
+                        'provider_before': provider_before, 'provider_after': provider_after}
                 evidence['cases'].append(case)
                 if container != runtime.middleware:
                     spans, rows, _ = evidence_for(reply.get('session_id'),
@@ -283,7 +336,7 @@ def main():
                 # Middleware transport failures need not produce a journal record.
                 case['passed'] = True
             finally:
-                run(['docker', 'start', container], text=True)
+                run(['docker', 'unpause' if pause else 'start', container], text=True)
             # Do not replay the interrupted request. A fresh operation must recover.
             deadline = time.monotonic() + 90
             while True:

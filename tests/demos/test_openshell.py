@@ -1,7 +1,9 @@
 """Offline NOA OpenShell contracts. No Docker processes or live CF calls."""
 import asyncio
 import copy
+from contextlib import redirect_stdout
 import importlib.util
+from io import BytesIO, StringIO
 import json
 import os
 from pathlib import Path
@@ -10,8 +12,10 @@ import subprocess
 import sys
 import tempfile
 import tomllib
+from types import ModuleType, SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, MagicMock, patch
+from urllib.parse import parse_qs, urlsplit
 
 import yaml
 
@@ -30,6 +34,79 @@ def load(name, path):
 launcher = load('noa_openshell_launcher', ROOT / 'scripts/demos/noa_openshell.py')
 fixture = load('noa_openshell_fixture', DEMO / 'openshell/setup.py')
 evidence = load('noa_openshell_evidence', DEMO / 'verification/openshell_evidence.py')
+verification = load('noa_openshell_verification', DEMO / 'verification/verify_openshell.py')
+
+
+class OpenShellAuditPaginationTest(unittest.TestCase):
+    def test_follows_supported_pages_for_each_native_trace(self):
+        pages = [{'records': [{'traceId': 'one'}], 'nextPageToken': '100'},
+                 {'records': [{'traceId': 'one'}]}, {'records': [{'traceId': 'two'}]}]
+        with patch.object(verification, 'urlopen', side_effect=[BytesIO(json.dumps(p).encode()) for p in pages]) as read:
+            self.assertEqual([r['traceId'] for r in verification.audits(['one', 'two'])], ['one', 'one', 'two'])
+        queries = [parse_qs(urlsplit(call.args[0]).query, keep_blank_values=True) for call in read.call_args_list]
+        self.assertEqual([q['page_size'] for q in queries], [['100']] * 3)
+        self.assertEqual([q['page_token'] for q in queries], [[''], ['100'], ['']])
+        self.assertEqual([q['trace_id'] for q in queries], [['one'], ['one'], ['two']])
+
+    def test_rejects_mixed_traces_and_repeated_tokens(self):
+        page = {'records': [{'traceId': 'another'}]}
+        with patch.object(verification, 'urlopen', return_value=BytesIO(json.dumps(page).encode())):
+            with self.assertRaisesRegex(AssertionError, 'trace filter'):
+                verification.audits(['one'])
+        page = {'records': [], 'nextPageToken': '100'}
+        with patch.object(verification, 'urlopen', side_effect=lambda *a, **kw: BytesIO(json.dumps(page).encode())):
+            with self.assertRaisesRegex(AssertionError, 'did not advance'):
+                verification.audits(['one'])
+
+
+class RawBypassProbeTest(unittest.TestCase):
+    def test_raw_probe_uses_no_proxy_or_instrumentation_and_requires_http_denial(self):
+        for status in (403, 200):
+            connection = MagicMock()
+            connection.__enter__.return_value = connection
+            connection.recv.return_value = f'HTTP/1.1 {status} Result\r\nContent-Length: 0\r\n\r\n'.encode()
+            with patch.dict(os.environ, {'AI_GATEWAY_BASE_URL': 'http://target.test:19444/v1',
+                                        'HTTP_PROXY': 'http://must-not-use.test:1'}), \
+                    patch('socket.create_connection', return_value=connection), \
+                    patch('os.path.exists', return_value=False), redirect_stdout(StringIO()) as output:
+                if status == 200:
+                    with self.assertRaisesRegex(AssertionError, 'was not denied'):
+                        exec(verification.BYPASS_CLIENT, {})
+                else:
+                    exec(verification.BYPASS_CLIENT, {})
+                    self.assertNotIn('HTTP_PROXY', os.environ)
+                    self.assertTrue(json.loads(output.getvalue())['proxy_variables_removed'])
+                    sent = [call.args[0] for call in connection.sendall.call_args_list]
+                    self.assertEqual(len(sent), 2)
+                    self.assertTrue(sent[0].startswith(b'POST /v1/chat/completions HTTP/1.1'))
+                    self.assertTrue(sent[1].startswith(b'POST /v1/not-allowed HTTP/1.1'))
+                    self.assertFalse(any(b'traceparent' in payload for payload in sent))
+
+
+class NativeModelProbeTest(unittest.TestCase):
+    def test_native_options_keep_one_explicit_no_retry_setting(self):
+        def module(**values):
+            value = ModuleType('fixture')
+            value.__dict__.update(values)
+            return value
+        invoke = AsyncMock()
+        constructor = MagicMock(return_value=SimpleNamespace(ainvoke=invoke))
+        transport = object()
+        modules = {
+            'ioa_observe.sdk.tracing': module(session_start=lambda: None),
+            'opentelemetry.context': module(get_value=lambda key: 'native-session'),
+            'noa_trip_planner.observability': module(initialize_observe=lambda _: None, COORDINATOR_APPLICATION_ID='native'),
+            'noa_trip_planner.http_clients': module(model_client_options=lambda: {'http_async_client': transport, 'max_retries': 0}),
+            'langchain_openai': module(ChatOpenAI=constructor),
+        }
+        with patch.dict(sys.modules, modules), patch.object(sys, 'argv', ['probe', 'llm', 'synthetic']), \
+                patch.dict(os.environ, NOA_LLM_MODEL='fixture', AI_GATEWAY_BASE_URL='http://fixture/v1', AI_GATEWAY_API_KEY='test-only'), \
+                patch('asyncio.sleep', new=AsyncMock()), redirect_stdout(StringIO()) as output:
+            exec(verification.CLIENT, {})
+        self.assertEqual(json.loads(output.getvalue())['outcome'], 'returned')
+        self.assertEqual(constructor.call_args.kwargs['max_retries'], 0)
+        self.assertIs(constructor.call_args.kwargs['http_async_client'], transport)
+        invoke.assert_awaited_once_with('synthetic')
 
 
 def current_cf_model():
@@ -58,9 +135,12 @@ class OpenShellConfigurationTest(unittest.TestCase):
         for entry in identities['workloads']:
             name = entry['workload_ref'].split('/service:')[1]
             service = source['services'][name]
+            self.assertEqual(service['platform'], '${DEMO_PLATFORM:-linux/amd64}')
             self.assertEqual(service['command'], ['/app/bin/python', '-m', 'noa_demo.openshell'])
             self.assertIn(entry.get('agent_id', entry.get('mcp_server_id')), known)
             self.assertFalse({'volumes', 'tmpfs', 'network_mode', 'container_name', 'security_opt'} & service.keys())
+            if name in ('noa-schedule-agent', 'noa-itinerary-agent', 'noa-concierge-agent'):
+                self.assertEqual(service['depends_on'], {'noa-mcp': {'condition': 'service_healthy'}})
         self.assertEqual(identities['external_destinations'], [{'setting': 'AI_GATEWAY_BASE_URL', 'agent_id': 'noa-llm'}])
         self.assertEqual(identities['workloads'][-1]['kind'], 'mcp_server')
         with self.assertRaises(ValueError):
@@ -74,7 +154,9 @@ class OpenShellConfigurationTest(unittest.TestCase):
             if name == 'noa-mcp':
                 continue
             self.assertEqual(env['A2A_TRANSPORT'], 'http')
-            self.assertNotIn('HTTP_CA_FILE', env)
+            self.assertEqual(env['HTTP_CA_FILE'], '/run/openshell-supervisor-ca/material/ca-bundle.crt')
+            self.assertNotIn('HTTP_CERT_FILE', env)
+            self.assertNotIn('HTTP_KEY_FILE', env)
             self.assertNotIn('SHADI', json.dumps(env))
             if name != 'noa':
                 self.assertEqual(env['MCP_SERVER_URL'], env['MCP_CONTROL_URL'])
@@ -139,6 +221,14 @@ class OpenShellConfigurationTest(unittest.TestCase):
         platform = yaml.safe_load((DEMO / 'compose/compose.openshell-platform.yaml').read_text())
         self.assertFalse(any('shadi' in name or 'explorer' in name for name in platform['services']))
 
+    def test_native_a2a_targets_need_no_envoy_path_rewrite(self):
+        source = yaml.safe_load((DEMO / 'compose/compose.openshell.yaml').read_text())
+        targets = json.loads(source['services']['noa']['environment']['A2A_HTTP_URLS'])
+        self.assertEqual(targets, {role: f'http://noa-{role.replace("_", "-")}:8000'
+                                  for role in ('schedule_agent', 'itinerary_agent', 'concierge_agent')})
+        self.assertEqual(source['services']['noa']['environment']['HTTP_CA_FILE'],
+                         '/run/openshell-supervisor-ca/material/ca-bundle.crt')
+
     def test_platform_overlay_keeps_only_noa_specific_ce_settings(self):
         service = yaml.safe_load((DEMO / 'compose/compose.openshell-platform.yaml').read_text())['services']['ioc-scale-cf-demo-ce']
         self.assertEqual(set(service), {'profiles', 'environment', 'volumes'})
@@ -185,11 +275,13 @@ class OpenShellConfigurationTest(unittest.TestCase):
 
     def test_fixture_requires_journal_mtls_even_with_stale_plaintext_environment(self):
         settings = fixture.installation_settings({'AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL': 'true',
-            'BFF_GRPC_ALLOW_INSECURE_LOCAL': 'true'}, Path('/private/noa'))
+            'BFF_GRPC_ALLOW_INSECURE_LOCAL': 'true',
+            'AUDIT_JOURNAL_ADDRESS': 'enforcement-mediation-core:8081'}, Path('/private/noa'))
         self.assertEqual(settings['AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL'], 'false')
         self.assertEqual(settings['BFF_GRPC_ALLOW_INSECURE_LOCAL'], 'false')
         self.assertEqual(settings['AUDIT_JOURNAL_TLS_SERVER_NAME'], fixture.JOURNAL_SERVER)
         self.assertEqual(settings['AUDIT_JOURNAL_WRITER_IDENTITIES'], fixture.JOURNAL_WRITER)
+        self.assertEqual(settings['AUDIT_JOURNAL_ADDRESS'], 'mediation-core:8081')
 
 
 @unittest.skipUnless(shutil.which('openssl'), 'OpenSSL is required for certificate fixture checks')
@@ -336,6 +428,30 @@ class OpenShellLauncherTest(unittest.TestCase):
                 _, calls, _ = self.mocked_main('up', Path(directory), **overrides)
                 self.assertTrue(any(command[:2] == ['docker', operation] and 'frontend:fixture' in command for command, _ in calls))
 
+    def test_application_build_platform_is_explicit_and_cf_default_cannot_override_it(self):
+        for selected in (None, '', 'linux/amd64', 'linux/arm64'):
+            with self.subTest(platform=selected), tempfile.TemporaryDirectory() as directory:
+                overrides = {'DEMO_BUILD': 'true', 'GITHUB_TOKEN': 'fixture',
+                    'DOCKER_DEFAULT_PLATFORM': 'linux/amd64'}
+                if selected is not None:
+                    overrides['DEMO_PLATFORM'] = selected
+                state, calls, _ = self.mocked_main('up', Path(directory), **overrides)
+                application = next(command for command, _ in calls
+                    if command[:2] == ['docker', 'build'] and '--target' in command
+                    and command[command.index('--target') + 1] == 'openshell')
+                self.assertEqual(application.count('--platform'), 1)
+                self.assertEqual(application[application.index('--platform') + 1], selected or 'linux/amd64')
+                settings = launcher.load_environment([state / 'installation.env'])
+                self.assertEqual(settings.get('DEMO_PLATFORM'), selected)
+                self.assertEqual(settings['DOCKER_DEFAULT_PLATFORM'], '')
+                for command, options in calls:
+                    if command[:2] == ['docker', 'build'] and '--secret' in command:
+                        self.assertNotIn('--platform', command)
+                        self.assertNotIn('DOCKER_DEFAULT_PLATFORM', options['env'])
+                    if command[-2:] == [str(ROOT / 'scripts/runtime/run-enforcement-proxy-runtime.sh'), 'up']:
+                        self.assertNotIn('DOCKER_DEFAULT_PLATFORM', options['env'])
+                        self.assertEqual(options['env'].get('DEMO_PLATFORM'), selected)
+
     def test_generated_journal_tls_and_frontend_port_override_stale_compose_environment(self):
         with tempfile.TemporaryDirectory() as directory:
             _, calls, _ = self.mocked_main('up', Path(directory),
@@ -422,21 +538,37 @@ class OpenShellLauncherTest(unittest.TestCase):
 
 
 class IndependentToolReceiptTest(unittest.TestCase):
+    def test_native_entrypoint_observes_the_actual_upstream_mcp_server(self):
+        runtime = load('noa_openshell_runtime_entrypoint', DEMO / 'runtime/noa_demo/openshell.py')
+        server = ModuleType('noa_trip_planner.tooling.mcp_server')
+        server.mcp = SimpleNamespace(middleware=[])
+        started = []
+        entrypoint = SimpleNamespace(load=lambda: lambda: started.append(True))
+        with patch.dict(sys.modules, {'noa_trip_planner.tooling.mcp_server': server}), \
+                patch.dict(os.environ, {'AGENT_ROLE': 'mcp'}), \
+                patch.object(runtime, 'instrument_tools') as instrument, \
+                patch.object(runtime, 'entry_points', return_value=[entrypoint]):
+            runtime.main()
+        instrument.assert_called_once_with(server.mcp)
+        self.assertEqual(started, [True])
+
     def test_receipt_counts_real_native_tool_entry_and_failure(self):
         runtime = load('noa_openshell_runtime', DEMO / 'runtime/noa_demo/openshell.py')
-        class Tool:
-            async def run(self, argument):
-                if argument == 'fail':
-                    raise RuntimeError('native tool failed')
-                return argument
+        server = SimpleNamespace(middleware=[])
+        async def call_next(context):
+            if context.method == 'tools/call' and context.fail:
+                raise RuntimeError('native tool failed')
+            return 'native result'
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'receipt.json'
-            runtime.instrument_tools(Tool, path)
+            runtime.instrument_tools(server, path)
+            receive = server.middleware[0]
             initial = json.loads(path.read_text())
             self.assertEqual(initial['count'], 0)
-            self.assertEqual(asyncio.run(Tool().run('native result')), 'native result')
+            self.assertEqual(asyncio.run(receive(SimpleNamespace(method='tools/call', fail=False), call_next)), 'native result')
             with self.assertRaises(RuntimeError):
-                asyncio.run(Tool().run('fail'))
+                asyncio.run(receive(SimpleNamespace(method='tools/call', fail=True), call_next))
+            asyncio.run(receive(SimpleNamespace(method='server/discover'), call_next))
             self.assertEqual(json.loads(path.read_text()), dict(initial, count=2))
 
 

@@ -3,13 +3,14 @@
 name: ioc-noa-openshell
 x-noa: &noa
   image: ${NOA_OPENSHELL_MAS_IMAGE:-ioc-noa-mas-openshell:dev}
-  platform: linux/amd64
+  platform: ${DEMO_PLATFORM:-linux/amd64}
   command: [/app/bin/python, -m, noa_demo.openshell]
   environment: &environment
     A2A_TRANSPORT: http
-    A2A_HTTP_URLS: '{"schedule_agent":"http://noa-schedule-agent:8000/schedule_agent","itinerary_agent":"http://noa-itinerary-agent:8000/itinerary_agent","concierge_agent":"http://noa-concierge-agent:8000/concierge_agent"}'
+    A2A_HTTP_URLS: '{"schedule_agent":"http://noa-schedule-agent:8000","itinerary_agent":"http://noa-itinerary-agent:8000","concierge_agent":"http://noa-concierge-agent:8000"}'
     AI_GATEWAY_BASE_URL: ${AI_GATEWAY_BASE_URL:?configure the real model gateway}
     AI_GATEWAY_API_KEY: ${AI_GATEWAY_API_KEY:?configure model credentials}
+    HTTP_CA_FILE: /run/openshell-supervisor-ca/material/ca-bundle.crt
     NOA_LLM_MODEL: ${NOA_LLM_MODEL:-azure/gpt-4o}
     NOA_ENABLE_SIMULATED_DELAY: "false"
     AGENT_REQUEST_TIMEOUT_SECONDS: "240"
@@ -36,6 +37,8 @@ services:
       AGENT_ROLE: moderator
   noa-schedule-agent:
     <<: *noa
+    depends_on:
+      noa-mcp: {condition: service_healthy}
     environment:
       <<: *environment
       AGENT_ROLE: schedule_agent
@@ -43,6 +46,8 @@ services:
       MCP_CONTROL_URL: http://noa-mcp:8001/mcp
   noa-itinerary-agent:
     <<: *noa
+    depends_on:
+      noa-mcp: {condition: service_healthy}
     environment:
       <<: *environment
       AGENT_ROLE: itinerary_agent
@@ -50,6 +55,8 @@ services:
       MCP_CONTROL_URL: http://noa-mcp:8001/mcp
   noa-concierge-agent:
     <<: *noa
+    depends_on:
+      noa-mcp: {condition: service_healthy}
     environment:
       <<: *environment
       AGENT_ROLE: concierge_agent
