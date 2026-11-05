@@ -108,8 +108,8 @@ export OPERATOR_DOCKER_IMAGE
 
 def switch_from_legacy(env, run, cf):
     contract = json.loads((DEMO / 'cf-contract.json').read_text())
-    native_services = {'envoy', 'agentbridge', 'noa', 'noa-moderator', 'noa-schedule-agent',
-                       'noa-itinerary-agent', 'noa-concierge-agent', 'noa-mcp',
+    native_services = {'envoy', 'agentbridge', 'demo-noa-ui', 'noa', 'noa-moderator', 'noa-schedule-agent',
+                       'noa-itinerary-agent', 'noa-concierge-agent', 'noa-mcp', 'mcp-ingress-guard', 'mcp-network',
                        'enforcement-envoy', 'enforcement-shadi-verifier'}
 
     def candidates(running=False):
@@ -121,7 +121,8 @@ def switch_from_legacy(env, run, cf):
         return [item['Config']['Labels'] for item in actual
                 if item.get('Config', {}).get('Labels', {}).get('com.docker.compose.service') in native_services]
 
-    observed = candidates(running=True)
+    # Main's stop_workload also removes stopped containers and ingress helpers.
+    observed = candidates()
     owner_path = Path(env.get('DEMO_ENV_FILE') or DEMO / '.env').resolve()
     owner = load_environment([owner_path])
     if not observed and not owner.get('COMPOSE_FILE'):

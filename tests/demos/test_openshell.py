@@ -644,16 +644,25 @@ class OpenShellLauncherTest(unittest.TestCase):
                               'com.docker.compose.project.working_dir': str(cf),
                               'com.docker.compose.project.config_files': ','.join(expected +
                                   ['/fixture/output/generations/current/compose.override.json'])}
+                    services = ('demo-noa-ui', 'noa', 'noa-moderator', 'noa-schedule-agent',
+                                'noa-itinerary-agent', 'noa-concierge-agent', 'noa-mcp',
+                                'mcp-ingress-guard', 'mcp-network')
+                    containers = {'owned': labels, **{service: dict(labels,
+                        **{'com.docker.compose.service': service,
+                           'com.docker.compose.project.config_files': ','.join(expected)}) for service in services},
+                        'cf': {'com.docker.compose.service': 'ioc-scale-cfn-svc',
+                               'com.docker.compose.project.config_files': '/independent/cf.yaml'}}
                     calls, retired = [], False
                     def run(command, **kwargs):
                         nonlocal retired
                         calls.append((command, kwargs))
                         output = ''
                         if command[:2] == ['docker', 'ps']:
-                            self.assertIn('-q', command)
-                            output = 'owned' if not retired or remains else ''
+                            self.assertIn('-q' if retired else '-aq', command)
+                            self.assertEqual(command[-1], 'label=com.docker.compose.project=ioc-scale-cf-deployment')
+                            output = '\n'.join(containers if not retired else (['owned', 'cf'] if remains else ['cf']))
                         elif command[:2] == ['docker', 'inspect']:
-                            output = json.dumps([{'Config': {'Labels': labels}}])
+                            output = json.dumps([{'Config': {'Labels': containers[key]}} for key in command[2:]])
                         elif command[:2] == ['docker', 'info']:
                             output = 'engine'
                         elif 'down' in command:
@@ -672,6 +681,47 @@ class OpenShellLauncherTest(unittest.TestCase):
                         else:
                             launcher.switch_from_legacy({'DEMO_ENV_FILE': str(owner)}, run, cf)
                     self.assertEqual(sum('down' in command for command, _ in calls), 1)
+
+    def test_switch_rejects_foreign_removal_candidates_before_down(self):
+        for service, stopped in (('demo-noa-ui', False), ('demo-noa-ui', True),
+                                 ('mcp-ingress-guard', False), ('mcp-network', True),
+                                 ('noa-schedule-agent', True)):
+            with self.subTest(service=service, stopped=stopped), tempfile.TemporaryDirectory() as directory:
+                owner = Path(directory).resolve() / 'owner.env'
+                cf = Path('/fixture/cf')
+                files = [str(cf / 'docker-compose.yml'), str(DEMO / 'compose/compose.yaml'),
+                         str(DEMO / 'compose/compose.envoy.yaml')]
+                expected = [*files, str(launcher.RECIPE)]
+                owner.write_text('RUNTIME_ADAPTER=envoy\nCOMPOSE_PROJECT_NAME=ioc-scale-cf-deployment\n'
+                    f'COMPOSE_FILE={os.pathsep.join(files)}\nRUNTIME_STATE_DIRECTORY=/fixture/state\n')
+                entry = {'project': 'ioc-scale-cf-deployment', 'environment_file': str(owner),
+                         'project_directory': str(cf), 'files': expected, 'output_directory': '/fixture/output'}
+                labels = {'com.docker.compose.project': entry['project'], 'com.docker.compose.service': 'envoy',
+                          'com.docker.compose.oneoff': 'False', 'com.docker.compose.project.working_dir': str(cf),
+                          'com.docker.compose.project.config_files': ','.join(expected)}
+                containers = {'owned': labels, 'foreign': dict(labels, **{'com.docker.compose.service': service,
+                    'com.docker.compose.project.config_files': '/another-checkout/compose.yaml'})}
+                calls, retired = [], False
+                def run(command, **kwargs):
+                    nonlocal retired
+                    calls.append(command)
+                    output = ''
+                    if command[:2] == ['docker', 'ps']:
+                        ids = ['owned'] if stopped and '-q' in command else list(containers)
+                        output = '' if retired else '\n'.join(ids)
+                    elif command[:2] == ['docker', 'inspect']:
+                        output = json.dumps([{'Config': {'Labels': containers[key]}} for key in command[2:]])
+                    elif command[:2] == ['docker', 'info']:
+                        output = 'engine'
+                    elif 'down' in command:
+                        retired = True
+                    return subprocess.CompletedProcess(command, 0, output, '')
+                reader = SimpleNamespace(locator={'engine_id': 'engine', 'transport': {}},
+                                         manifest=lambda: {'deployments': [entry]})
+                with patch.object(launcher, 'StateReader', return_value=reader):
+                    with self.assertRaisesRegex(ValueError, 'unrelated native NOA container'):
+                        launcher.switch_from_legacy({'DEMO_ENV_FILE': str(owner)}, run, cf)
+                self.assertFalse(any('down' in command for command in calls))
 
     def test_isolated_render_preserves_explicit_scoped_recovery_volume(self):
         name = launcher.CF_PROJECT + '_ioc_scale_db_data_recovery'
