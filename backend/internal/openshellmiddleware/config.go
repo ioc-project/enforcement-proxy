@@ -99,8 +99,11 @@ func (c Config) Validate() error {
 			if (r.Protocol == "mcp" && (r.ItemKind != "tool_call" || r.ActivityContext != "mcp_observe")) || (r.Protocol == "a2a" && (r.ItemKind != "l9_message" || r.ActivityContext != "a2a_observe")) || (r.Protocol == "llm" && (r.ItemKind != "l9_message" || r.ActivityContext != "http")) {
 				return errors.New("protocol, item kind and activity context must agree")
 			}
-			if r.Control && (r.Protocol != "mcp" || len(r.JSONRPCMethods) == 0) {
-				return errors.New("only explicitly enumerated MCP control methods may bypass CF")
+			if r.Control && (r.Protocol != "mcp" || !((r.Method == "POST" && len(r.JSONRPCMethods) > 0) || ((r.Method == "GET" || r.Method == "DELETE") && len(r.JSONRPCMethods) == 0))) {
+				return errors.New("only enumerated MCP discovery or stream/session control may bypass CF")
+			}
+			if r.Protocol == "mcp" && !r.Control && (r.Method != "POST" || len(r.JSONRPCMethods) == 0) {
+				return errors.New("MCP business routes require explicit tools/call selection")
 			}
 			methods := r.JSONRPCMethods
 			base := r.Scheme + "://" + net.JoinHostPort(r.Host, stringPort(r.Port)) + "/" + r.Method + r.Path + "|"
@@ -113,7 +116,7 @@ func (c Config) Validate() error {
 				methods = []string{""}
 			}
 			for _, method := range methods {
-				if (r.Control && method != "initialize" && method != "notifications/initialized" && method != "tools/list" && method != "ping") || (!r.Control && r.Protocol == "mcp" && method != "tools/call") {
+				if (r.Control && r.Method == "POST" && method != "server/discover" && method != "initialize" && method != "notifications/initialized" && method != "tools/list" && method != "ping") || (!r.Control && r.Protocol == "mcp" && method != "tools/call") {
 					return errors.New("unsupported MCP method selection")
 				}
 				key := base + method

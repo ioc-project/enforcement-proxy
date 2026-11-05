@@ -70,9 +70,13 @@ does not prove reference availability, CF evaluation or destination non-executio
 ## Installed boundary
 
 The initial NOA profile selects exact method/scheme/host/port/path HTTP/1.x targets with no query:
-configured A2A sends, MCP `tools/call` and configured LLM HTTP requests. MCP control methods are
-explicit protocol-only routes. Telemetry has a distinct endpoint and is not presented as governed
-business traffic. Browser ingress reaches the moderator via upstream OpenShell forwards and is
+configured A2A sends, MCP `tools/call` and configured LLM HTTP requests. MCP discovery (including
+`server/discover`), bodyless GET event streams and DELETE session termination are explicit
+protocol-only routes; none permits a message-bearing request to bypass CF. Telemetry has a distinct endpoint and is not presented as governed
+business traffic. Authenticated, registered sandboxes may use only their exact allowlisted MCP
+control methods before business activation, so native discovery can complete during startup.
+These control calls do not consult CF or represent a business authorization; A2A, `tools/call`
+and LLM requests still require the active runtime grant. Browser ingress reaches the moderator via upstream OpenShell forwards and is
 ungated. Routing-only ingress may terminate TLS, but makes no CF or policy decision.
 
 HTTP/2/3, gRPC and SLIM, opaque TLS, `tls: skip`, unselected hosts, WebSocket frames and arbitrary

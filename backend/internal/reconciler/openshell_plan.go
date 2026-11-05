@@ -18,7 +18,7 @@ import (
 
 const openShellClient = "openshell-client"
 const openShellIngressHost = "ioc-ingress.invalid"
-const openShellCompilerRevision = "openshell-docker-v3"
+const openShellCompilerRevision = "openshell-docker-v7"
 
 // Gateway installation policy is protected input, not discovered CFN identity.
 // The gateway must use the same Docker engine and register Middleware with JWT
@@ -57,15 +57,16 @@ type OpenShellPlan struct {
 	MiddlewareImage string
 }
 type OpenShellWorkload struct {
-	Service     string
-	Name        string
-	Image       string
-	AgentID     string
-	Argv        []string
-	Healthcheck []string
-	Routes      []openshellmiddleware.Route
-	Environment map[string]string // Canonical identity and supported connection overrides only.
-	Telemetry   []openshellmiddleware.Route
+	Service      string
+	Name         string
+	Image        string
+	AgentID      string
+	Argv         []string
+	Healthcheck  []string
+	Dependencies []string
+	Routes       []openshellmiddleware.Route
+	Environment  map[string]string // Canonical identity and supported connection overrides only.
+	Telemetry    []openshellmiddleware.Route
 }
 type OpenShellTunnel struct {
 	Service               string
@@ -193,11 +194,18 @@ func BuildOpenShellPlan(ids IdentityConfig, model ComposeModel, opts EnvoyOption
 		byService[name] = id
 	}
 	for name := range byService {
-		for dependency := range model.Services[name].DependsOn {
+		w := p.OpenShell.Sandboxes[name]
+		for dependency, setting := range model.Services[name].DependsOn {
 			if _, ok := byService[dependency]; !ok {
 				return HTTPPlan{}, errors.New("OpenShell application has an unsupported non-sandbox dependency")
 			}
+			if setting.Condition != "service_healthy" || setting.Restart || (setting.Required != nil && !*setting.Required) {
+				return HTTPPlan{}, errors.New("OpenShell supports required service_healthy dependencies only")
+			}
+			w.Dependencies = append(w.Dependencies, dependency)
 		}
+		slices.Sort(w.Dependencies)
+		p.OpenShell.Sandboxes[name] = w
 	}
 	external := map[string]string{}
 	for _, id := range ids.ExternalDestinations {
@@ -315,7 +323,11 @@ func BuildOpenShellPlan(ids IdentityConfig, model ComposeModel, opts EnvoyOption
 			u, endpoint = rewrite(u)
 			w.Environment["MCP_SERVER_URL"], w.Environment["MCP_CONTROL_URL"] = endpoint, endpoint
 			add(u, dest, "mcp", "tool_call", "mcp_observe", []string{"tools/call"}, false)
-			add(u, dest, "mcp", "tool_call", "mcp_observe", []string{"initialize", "notifications/initialized", "tools/list", "ping"}, true)
+			add(u, dest, "mcp", "tool_call", "mcp_observe", []string{"server/discover", "initialize", "notifications/initialized", "tools/list", "ping"}, true)
+			for _, method := range []string{"GET", "DELETE"} {
+				add(u, dest, "mcp", "tool_call", "mcp_observe", nil, true)
+				w.Routes[len(w.Routes)-1].Method = method
+			}
 		}
 		for _, setting := range []string{"AI_GATEWAY_BASE_URL", "OPENAI_BASE_URL"} {
 			if raw := settings[setting]; raw != "" {
@@ -336,9 +348,6 @@ func BuildOpenShellPlan(ids IdentityConfig, model ComposeModel, opts EnvoyOption
 				if err != nil {
 					return HTTPPlan{}, err
 				}
-				if u.Path == "" {
-					u.Path = "/v1/traces"
-				}
 				scheme := "http"
 				if u.TLS {
 					scheme = "https"
@@ -348,7 +357,9 @@ func BuildOpenShellPlan(ids IdentityConfig, model ComposeModel, opts EnvoyOption
 						return HTTPPlan{}, errors.New("OpenShell telemetry must use a distinct non-business host")
 					}
 				}
-				w.Telemetry = append(w.Telemetry, openshellmiddleware.Route{Scheme: scheme, Host: u.Host, Port: uint32(u.Port), Method: "POST", Path: u.Path})
+				for _, signal := range []string{"traces", "logs", "metrics"} {
+					w.Telemetry = append(w.Telemetry, openshellmiddleware.Route{Scheme: scheme, Host: u.Host, Port: uint32(u.Port), Method: "POST", Path: u.Path + "/v1/" + signal})
+				}
 			}
 		}
 		p.OpenShell.Sandboxes[name] = w
@@ -361,6 +372,9 @@ func BuildOpenShellPlan(ids IdentityConfig, model ComposeModel, opts EnvoyOption
 		}
 	}
 	p.OpenShell.Sandboxes = physical
+	if _, err := openShellStartupGroups(physical); err != nil {
+		return HTTPPlan{}, err
+	}
 	if len(physical) > 128 || len(p.OpenShell.Tunnels) > 256 {
 		return HTTPPlan{}, errors.New("OpenShell physical sandbox or tunnel capacity exceeded")
 	}
@@ -405,6 +419,42 @@ func BuildOpenShellPlan(ids IdentityConfig, model ComposeModel, opts EnvoyOption
 	return p, nil
 }
 
+func openShellStartupGroups(workloads map[string]OpenShellWorkload) ([][]string, error) {
+	remaining := map[string]OpenShellWorkload{}
+	services := map[string]bool{}
+	for key, w := range workloads {
+		remaining[key], services[w.Service] = w, true
+	}
+	for _, w := range workloads {
+		for _, dependency := range w.Dependencies {
+			if !services[dependency] {
+				return nil, errors.New("OpenShell startup dependency is absent")
+			}
+		}
+	}
+	var groups [][]string
+	for len(remaining) > 0 {
+		pending := map[string]bool{}
+		for _, w := range remaining {
+			pending[w.Service] = true
+		}
+		var group []string
+		for _, key := range materialSortedNames(remaining) {
+			if !slices.ContainsFunc(remaining[key].Dependencies, func(service string) bool { return pending[service] }) {
+				group = append(group, key)
+			}
+		}
+		if len(group) == 0 {
+			return nil, errors.New("OpenShell startup dependencies contain a cycle")
+		}
+		groups = append(groups, group)
+		for _, key := range group {
+			delete(remaining, key)
+		}
+	}
+	return groups, nil
+}
+
 func openShellReplicas(s ComposeService) (int, error) {
 	n := 1
 	if s.Scale != nil {
@@ -428,7 +478,7 @@ func openShellPolicy(routes, telemetry []openshellmiddleware.Route, middleware s
 	policies := map[string]any{}
 	for _, r := range append(slices.Clone(routes), telemetry...) {
 		key := shortHash(r.Scheme + "|" + r.Host + "|" + strconv.Itoa(int(r.Port)) + "|" + r.Method + "|" + r.Path)
-		policies[key] = map[string]any{"name": key, "endpoints": []any{map[string]any{"host": r.Host, "port": r.Port, "protocol": "rest", "tls": "terminate", "enforcement": "enforce", "rules": []any{map[string]any{"allow": map[string]any{"method": r.Method, "path": r.Path}}}}}, "binaries": []any{map[string]any{"path": "/**"}}}
+		policies[key] = map[string]any{"name": key, "endpoints": []any{map[string]any{"host": r.Host, "port": r.Port, "protocol": "rest", "enforcement": "enforce", "rules": []any{map[string]any{"allow": map[string]any{"method": r.Method, "path": r.Path}}}}}, "binaries": []any{map[string]any{"path": "/**"}}}
 	}
 	hosts := map[string]bool{}
 	for _, r := range routes {

@@ -470,7 +470,7 @@ func (d *DockerRuntime) ApplyOpenShell(ctx context.Context, plan HTTPPlan, overr
 	}
 	for _, key := range materialSortedNames(plan.OpenShell.Sandboxes) {
 		sandbox := r.Sandboxes[key]
-		if _, err := d.openShellCommand(ctx, r, 30*time.Second, "", false, "policy", "set", sandbox.Name, "--policy", filepath.Join(applied, key+".json")); err != nil {
+		if err := d.installOpenShellPolicy(ctx, r, sandbox.Name, filepath.Join(applied, key+".json")); err != nil {
 			return err
 		}
 	}
@@ -485,25 +485,52 @@ func (d *DockerRuntime) ApplyOpenShell(ctx context.Context, plan HTTPPlan, overr
 	if _, err := d.executePlatform(ctx, "start OpenShell service tunnels", 10*time.Second, "exec", "--detach", clientID, "python3", "/usr/local/libexec/ioc-openshell-tunnels.py", d.openShellReceiptPath()); err != nil {
 		return err
 	}
-	for _, key := range materialSortedNames(plan.OpenShell.Sandboxes) {
-		if _, err := d.openShellCommand(ctx, r, 10*time.Second, "", false, "sandbox", "exec", r.Sandboxes[key].Name, "--no-tty", "--no-login-shell", "--timeout", "5", "--", "/bin/sh", "-c", `: > "$1"`, "ioc-release", "/tmp/ioc-release-"+plan.Generation); err != nil {
-			return err
+	groups, err := openShellStartupGroups(plan.OpenShell.Sandboxes)
+	if err != nil {
+		return err
+	}
+	deadline := time.Now().Add(90 * time.Second)
+	for _, group := range groups {
+		for _, key := range group {
+			if _, err := d.openShellCommand(ctx, r, 10*time.Second, "", false, "sandbox", "exec", r.Sandboxes[key].Name, "--no-tty", "--no-login-shell", "--timeout", "5", "--", "/bin/sh", "-c", `: > "$1"`, "ioc-release", "/tmp/ioc-release-"+plan.Generation); err != nil {
+				return err
+			}
+		}
+		// A dependent process is never released before every dependency replica
+		// is healthy. Failure leaves the business lease inactive.
+		for {
+			if err := d.checkOpenShellProbeGroup(ctx, plan, r, group); err == nil {
+				break
+			}
+			if !time.Now().Before(deadline) {
+				return errors.New("OpenShell application readiness did not qualify")
+			}
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(time.Second):
+			}
 		}
 	}
-	// Readiness failure never activates the lease. Subsequent reconciliation
-	// retires the failed candidate before creating a fresh physical generation.
-	deadline := time.Now().Add(90 * time.Second)
+	return nil
+}
+
+func (d *DockerRuntime) installOpenShellPolicy(ctx context.Context, r openShellReceipt, name, path string) error {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
 	for {
-		if err := d.checkOpenShellProbes(ctx, plan, r); err == nil {
-			return nil
+		if err := ctx.Err(); err != nil {
+			return err
 		}
-		if !time.Now().Before(deadline) {
-			return errors.New("OpenShell application readiness did not qualify")
+		// The gateway's middleware channel may still be backing off after restart.
+		// Reinstall only the same immutable policy; qualification remains separate.
+		if _, err := d.openShellCommand(ctx, r, 10*time.Second, "", false, "policy", "set", name, "--policy", path); err == nil {
+			return nil
 		}
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-time.After(time.Second):
+		case <-time.After(500 * time.Millisecond):
 		}
 	}
 }
@@ -588,7 +615,11 @@ func openShellEnvironmentFile(directory string, values map[string]string) (strin
 }
 
 func (d *DockerRuntime) checkOpenShellProbes(ctx context.Context, plan HTTPPlan, r openShellReceipt) error {
-	for _, key := range materialSortedNames(plan.OpenShell.Sandboxes) {
+	return d.checkOpenShellProbeGroup(ctx, plan, r, materialSortedNames(plan.OpenShell.Sandboxes))
+}
+
+func (d *DockerRuntime) checkOpenShellProbeGroup(ctx context.Context, plan HTTPPlan, r openShellReceipt, keys []string) error {
+	for _, key := range keys {
 		w := plan.OpenShell.Sandboxes[key]
 		command := slices.Clone(w.Healthcheck[1:])
 		if w.Healthcheck[0] == "CMD-SHELL" {
@@ -702,17 +733,28 @@ func (d *DockerRuntime) verifyOpenShellContainer(ctx context.Context, uuid, imag
 	if decodeOpenShell(raw, &observed) != nil || observed.ID != ids[0] || observed.Image != image || !observed.Running || observed.Privileged || observed.Network != "none" || observed.PID != "" || observed.Sandbox != uuid || observed.Started == "" || observed.Mounts == nil {
 		return "", errors.New("OpenShell Docker isolation/image proof failed")
 	}
+	if err := d.normalizeOpenShellMounts(ctx, observed.Mounts); err != nil {
+		return "", err
+	}
+	targets := map[string]bool{}
 	for _, mount := range observed.Mounts {
-		if mount.Source == "" || mount.Target == "" || mount.RW == nil || strings.HasSuffix(mount.Source, "docker.sock") || strings.HasSuffix(mount.Target, "docker.sock") {
+		if mount.Source == "" || mount.Target == "" || targets[mount.Target] || mount.RW == nil || strings.HasSuffix(mount.Source, "docker.sock") || strings.HasSuffix(mount.Target, "docker.sock") {
 			return "", errors.New("OpenShell sandbox has unsafe administrative mount")
 		}
+		targets[mount.Target] = true
 		for _, protected := range []string{d.Setup.OutputDirectory, d.Setup.OpenShell.ConfigDirectory, d.Setup.OpenShell.TLSDirectory, filepath.Dir(d.Setup.OpenShell.PublicKeyFile)} {
 			if runtimePathContains(protected, mount.Source) || runtimePathContains(mount.Source, protected) {
 				return "", errors.New("OpenShell sandbox exposes installation trust or control state")
 			}
 		}
 	}
-	return materialDigest(raw), nil
+	// Docker builds this array from a map; ordering is not an instance change.
+	slices.SortFunc(observed.Mounts, func(a, b runtimeMount) int { return strings.Compare(a.Target, b.Target) })
+	canonical, err := json.Marshal(observed)
+	if err != nil {
+		return "", err
+	}
+	return materialDigest(canonical), nil
 }
 
 func (d *DockerRuntime) verifyOpenShellMiddleware(ctx context.Context, plan HTTPPlan) error {
@@ -741,12 +783,24 @@ func (d *DockerRuntime) verifyOpenShellMiddleware(ctx context.Context, plan HTTP
 	if decodeOpenShell(raw, &v) != nil || v.Project != d.Setup.Project || v.Service != d.Setup.GatewayService || v.Directory != d.Setup.ProjectDirectory || v.Image != plan.OpenShell.MiddlewareImage || !v.Running {
 		return errors.New("OpenShell middleware physical ownership mismatch")
 	}
+	if err := d.normalizeOpenShellMounts(ctx, v.Mounts); err != nil {
+		return err
+	}
 	expected := []VolumeMount{{"bind", filepath.Join(d.Setup.OutputDirectory, "openshell", plan.Generation), "/run/openshell", true}, {"bind", filepath.Join(d.Setup.OutputDirectory, "control"), "/etc/ioc/control", true}, {"bind", plan.OpenShell.Options.PublicKeyFile, "/run/openshell-trust/gateway-public.pem", true}, {"bind", plan.OpenShell.Options.TLSDirectory, "/run/openshell-tls", true}}
 	if err := d.verifyMounts(v.Mounts, expected); err != nil {
 		return err
 	}
 	_, err = d.executePlatform(ctx, "probe OpenShell middleware", dockerReadTimeout, "exec", id, "/ioc-openshell-middleware", "--healthcheck")
 	return err
+}
+
+func (d *DockerRuntime) normalizeOpenShellMounts(ctx context.Context, mounts []runtimeMount) error {
+	daemonOS, err := d.executePlatform(ctx, "identify Docker mount namespace", dockerReadTimeout, "info", "--format", "{{.OperatingSystem}}")
+	if err != nil {
+		return err
+	}
+	normalizeDesktopMounts(mounts, strings.TrimSpace(string(daemonOS)) == "Docker Desktop")
+	return nil
 }
 
 // Upstream canonical serialization adds default fields. Compare generated

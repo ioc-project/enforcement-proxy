@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -313,6 +314,87 @@ func TestNativeA2AAndMCPReferenceAndControl(t *testing.T) {
 	}
 }
 
+func TestMCPDiscoveryBeforeBusinessActivation(t *testing.T) {
+	calls := 0
+	h, store, key, gate := fixture(t, func(context.Context, cf.Request) (req.Action, error) {
+		calls++
+		return req.ActionAllow, nil
+	})
+	gate.revoked.Store(true)
+	control := h.config.Sandboxes[0].Routes[0]
+	control.Protocol, control.ItemKind, control.ActivityContext = "mcp", "tool_call", "mcp_observe"
+	control.Control = true
+	control.JSONRPCMethods = []string{"server/discover", "initialize", "notifications/initialized", "tools/list", "ping"}
+	business := control
+	business.Control, business.JSONRPCMethods = false, []string{"tools/call"}
+	h.config.Sandboxes[0].Routes = []Route{control, business}
+	if err := h.config.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	for _, method := range control.JSONRPCMethods {
+		in := request(method)
+		in.Body = []byte(fmt.Sprintf(`{"method":%q}`, method))
+		out, err := h.EvaluateHttpRequest(authContext(key), in)
+		if err != nil || out.Decision != pb.Decision_DECISION_ALLOW || out.ReasonCode != "protocol_control" {
+			t.Fatal("registered discovery could not initialize before readiness", out, err)
+		}
+	}
+	for _, method := range []string{"GET", "DELETE"} {
+		transport := control
+		transport.Method, transport.JSONRPCMethods = method, nil
+		h.config.Sandboxes[0].Routes = append(h.config.Sandboxes[0].Routes, transport)
+		if err := h.config.Validate(); err != nil {
+			t.Fatal(err)
+		}
+		in := request(method)
+		in.Target.Method, in.Body = method, nil
+		out, err := h.EvaluateHttpRequest(authContext(key), in)
+		if err != nil || out.Decision != pb.Decision_DECISION_ALLOW || out.ReasonCode != "protocol_control" {
+			t.Fatal("registered stream/session control rejected", out, err)
+		}
+		in.Body = []byte(`{"method":"tools/call"}`)
+		if out, err := h.EvaluateHttpRequest(authContext(key), in); err != nil || out.Decision != pb.Decision_DECISION_DENY || calls != 0 {
+			t.Fatal("message-bearing control request bypassed authorization", out, err)
+		}
+	}
+	if calls != 0 || len(store.all()) != 2 {
+		t.Fatal("discovery was represented as a CF authorization")
+	}
+	in := request("business")
+	in.Body = []byte(`{"method":"tools/call"}`)
+	if _, err := h.EvaluateHttpRequest(authContext(key), in); status.Code(err) != codes.Unavailable || calls != 0 {
+		t.Fatal("inactive business request bypassed activation", err, calls)
+	}
+	in.Body = []byte(`{"method":"initialize"}`)
+	ctx, cancel := context.WithCancel(authContext(key))
+	cancel()
+	if _, err := h.EvaluateHttpRequest(ctx, in); status.Code(err) != codes.DeadlineExceeded {
+		t.Fatal("canceled discovery was admitted", err)
+	}
+	if _, err := h.EvaluateHttpRequest(context.Background(), in); status.Code(err) != codes.Unauthenticated {
+		t.Fatal("discovery bypassed authentication", err)
+	}
+	in.Target.Host = "unregistered.example"
+	if out, err := h.EvaluateHttpRequest(authContext(key), in); err != nil || out.Decision != pb.Decision_DECISION_DENY {
+		t.Fatal("discovery bypassed its exact route", out, err)
+	}
+}
+
+func TestMCPControlConfigurationCannotAdmitBusinessOrArbitraryHTTP(t *testing.T) {
+	for _, method := range []string{"POST", "GET", "DELETE", "PUT"} {
+		for _, rpc := range [][]string{nil, {"tools/call"}, {"unknown"}} {
+			h, _, _, _ := fixture(t, func(context.Context, cf.Request) (req.Action, error) { return req.ActionAllow, nil })
+			r := &h.config.Sandboxes[0].Routes[0]
+			r.Protocol, r.ItemKind, r.ActivityContext = "mcp", "tool_call", "mcp_observe"
+			r.Control, r.Method, r.JSONRPCMethods = true, method, rpc
+			valid := (method == "GET" || method == "DELETE") && len(rpc) == 0
+			if err := h.config.Validate(); (err == nil) != valid {
+				t.Fatalf("unexpected control validation: method=%s rpc=%v err=%v", method, rpc, err)
+			}
+		}
+	}
+}
+
 func TestConcurrentCorrelation(t *testing.T) {
 	h, store, key, _ := fixture(t, func(context.Context, cf.Request) (req.Action, error) { return req.ActionAllow, nil })
 	var wg sync.WaitGroup
@@ -398,19 +480,59 @@ func TestStreamingResponsePassesThroughAndLinks(t *testing.T) {
 
 type responseFixture struct {
 	grpc.ServerStream
-	ctx    context.Context
-	events []*pb.HttpResponseEvent
+	ctx      context.Context
+	events   []*pb.HttpResponseEvent
+	sent     []*pb.HttpResponseEventResult
+	heldOpen bool
 }
 
-func (s *responseFixture) Context() context.Context               { return s.ctx }
-func (s *responseFixture) Send(*pb.HttpResponseEventResult) error { return nil }
+func (s *responseFixture) Context() context.Context { return s.ctx }
+func (s *responseFixture) Send(result *pb.HttpResponseEventResult) error {
+	s.sent = append(s.sent, result)
+	return nil
+}
 func (s *responseFixture) Recv() (*pb.HttpResponseEvent, error) {
 	if len(s.events) == 0 {
+		if s.heldOpen {
+			return nil, errors.New("unexpected read from held-open control stream")
+		}
 		return nil, io.EOF
 	}
 	event := s.events[0]
 	s.events = s.events[1:]
 	return event, nil
+}
+
+func TestUnlinkedControlStreamsAndCaptureOverflowPassWithoutObservation(t *testing.T) {
+	h, store, key, _ := fixture(t, func(context.Context, cf.Request) (req.Action, error) { return req.ActionAllow, nil })
+	for i := 0; i < cap(h.responseSlots)+1; i++ {
+		in := request(fmt.Sprintf("control-%d", i))
+		in.Target.Method = "GET"
+		stream := &responseFixture{ctx: authContext(key), heldOpen: true, events: []*pb.HttpResponseEvent{
+			{Event: &pb.HttpResponseEvent_Preflight{Preflight: &pb.HttpResponsePreflight{Context: in.Context, Target: in.Target, StatusCode: 200,
+				MaxPayloadBytes: 4096, PermittedBodyModes: []pb.HttpResponseBodyMode{pb.HttpResponseBodyMode_HTTP_RESPONSE_BODY_MODE_STREAM_BYTES}}}},
+		}}
+		if err := h.Evaluate(stream); err != nil || len(stream.sent) != 1 || stream.sent[0].GetPreflightResult().GetSkip() == nil || len(h.responseSlots) != 0 {
+			t.Fatal("unlinked SSE control acquired capture capacity or awaited its body", err)
+		}
+	}
+	if len(store.all()) != 0 {
+		t.Fatal("unlinked control fabricated an execution observation")
+	}
+	in := request("business")
+	if _, err := h.EvaluateHttpRequest(authContext(key), in); err != nil {
+		t.Fatal(err)
+	}
+	for range cap(h.responseSlots) {
+		h.responseSlots <- struct{}{}
+	}
+	stream := &responseFixture{ctx: authContext(key), heldOpen: true, events: []*pb.HttpResponseEvent{
+		{Event: &pb.HttpResponseEvent_Preflight{Preflight: &pb.HttpResponsePreflight{Context: in.Context, Target: in.Target, StatusCode: 200,
+			MaxPayloadBytes: 4096, PermittedBodyModes: []pb.HttpResponseBodyMode{pb.HttpResponseBodyMode_HTTP_RESPONSE_BODY_MODE_STREAM_BYTES}}}},
+	}}
+	if err := h.Evaluate(stream); err != nil || len(stream.sent) != 1 || stream.sent[0].GetPreflightResult().GetSkip() == nil || len(store.all()) != 1 {
+		t.Fatal("best-effort capture overflow failed a response or fabricated completion", err)
+	}
 }
 
 func TestHeadersOnlyResponseAndIndependentCapacity(t *testing.T) {

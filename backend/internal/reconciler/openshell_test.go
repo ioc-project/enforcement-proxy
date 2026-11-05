@@ -47,8 +47,11 @@ func TestOpenShellPlanCanonicalReplicasAndExactRoutes(t *testing.T) {
 			t.Fatal("inferred identity or unpinned image")
 		}
 		for _, route := range w.Routes {
-			if route.Method != "POST" || !strings.HasPrefix(route.DestinationAgentID, "canonical-") {
+			if !strings.HasPrefix(route.DestinationAgentID, "canonical-") {
 				t.Fatal("unbound HTTP destination")
+			}
+			if route.Method != "POST" && !(route.Protocol == "mcp" && route.Control && (route.Method == "GET" || route.Method == "DELETE") && len(route.JSONRPCMethods) == 0) {
+				t.Fatal("non-message HTTP route is not exact MCP stream/session control")
 			}
 			if route.Protocol == "mcp" && !route.Control && !slices.Equal(route.JSONRPCMethods, []string{"tools/call"}) {
 				t.Fatal("ungoverned tool call")
@@ -120,6 +123,34 @@ func TestOpenShellPhysicalNamesFitPinnedGatewayContract(t *testing.T) {
 	}
 }
 
+func TestOpenShellOTLPBaseIncludesAllNativeSignals(t *testing.T) {
+	for _, setting := range []string{"OTLP_HTTP_ENDPOINT", "OTEL_EXPORTER_OTLP_ENDPOINT"} {
+		for _, prefix := range []string{"", "/collector"} {
+			t.Run(setting+prefix, func(t *testing.T) {
+				ids, model, opts, policy := openShellFixture(t)
+				worker := model.Services["worker"]
+				worker.Environment[setting] = "https://telemetry.example:4318" + prefix
+				model.Services["worker"] = worker
+				plan, err := BuildOpenShellPlan(ids, model, opts, policy)
+				if err != nil {
+					t.Fatal(err)
+				}
+				telemetry := plan.OpenShell.Sandboxes["worker-0"].Telemetry
+				paths := []string{}
+				for _, route := range telemetry {
+					if route.Host != "telemetry.example" || route.Port != 4318 || route.Method != "POST" || route.Scheme != "https" {
+						t.Fatal("telemetry escaped the configured receiver", route)
+					}
+					paths = append(paths, route.Path)
+				}
+				if !slices.Equal(paths, []string{prefix + "/v1/traces", prefix + "/v1/logs", prefix + "/v1/metrics"}) {
+					t.Fatal("native OTLP signals were omitted", paths)
+				}
+			})
+		}
+	}
+}
+
 func TestOpenShellRejectsUnsupportedComposeAndMissingDestinations(t *testing.T) {
 	for _, change := range []func(*IdentityConfig, *ComposeModel){
 		func(_ *IdentityConfig, m *ComposeModel) {
@@ -171,7 +202,7 @@ func TestOpenShellPolicyInspectedRequiredAndTelemetrySeparate(t *testing.T) {
 	telemetry := []openshellmiddleware.Route{{Scheme: "http", Host: "telemetry.example", Port: 4318, Method: "POST", Path: "/v1/traces"}}
 	policy := openShellPolicy(routes, telemetry, "ioc-mediation")
 	stage := policy["network_middlewares"].(map[string]any)["ioc"].(map[string]any)
-	if stage["name"] != "ioc" || stage["on_error"] != "fail_closed" || !reflect.DeepEqual(stage["endpoints"].(map[string]any)["include"], []string{"business.example"}) {
+	if stage["name"] != "ioc" || stage["middleware"] != "ioc-mediation" || stage["on_error"] != "fail_closed" || !reflect.DeepEqual(stage["endpoints"].(map[string]any)["include"], []string{"business.example"}) {
 		t.Fatal("middleware optional or telemetry selector shares business")
 	}
 	for key, p := range policy["network_policies"].(map[string]any) {
@@ -181,6 +212,9 @@ func TestOpenShellPolicyInspectedRequiredAndTelemetrySeparate(t *testing.T) {
 		for _, endpoint := range p.(map[string]any)["endpoints"].([]any) {
 			if e := endpoint.(map[string]any); e["protocol"] != "rest" || e["enforcement"] != "enforce" {
 				t.Fatal("opaque network grant")
+			}
+			if _, present := endpoint.(map[string]any)["tls"]; present {
+				t.Fatal("authored policy must omit TLS mode to retain pinned automatic termination")
 			}
 		}
 	}
@@ -305,6 +339,9 @@ func TestOpenShellImmutableMaterialAndSharedControllerLifecycle(t *testing.T) {
 
 func TestOpenShellApplierUsesActualUUIDAndNoUnconfinedOriginal(t *testing.T) {
 	ids, model, opts, policy := openShellFixture(t)
+	worker := model.Services["worker"]
+	worker.DependsOn = map[string]ComposeDependency{"coordinator": {Condition: "service_healthy"}}
+	model.Services["worker"] = worker
 	model.Services["coordinator"].Environment["PRIVATE_APP_TOKEN"] = "never-persist-this"
 	model.Services["coordinator"].Environment["PATH"] = "/app/bin"
 	model.Services["coordinator"].Environment["XDG_CONFIG_HOME"] = "/app/config"
@@ -328,10 +365,14 @@ func TestOpenShellApplierUsesActualUUIDAndNoUnconfinedOriginal(t *testing.T) {
 	stoppedUnrelated := false
 	removed := false
 	seenCreate := false
+	probed := map[string]bool{}
 	d.run = func(_ context.Context, cmd dockerRuntimeCommand) ([]byte, error) {
 		a := cmd.Args
 		joined := strings.Join(a, " ")
 		encode := func(v any) ([]byte, error) { raw, err := json.Marshal(v); return raw, err }
+		if a[0] == "info" {
+			return []byte("Linux"), nil
+		}
 		if a[0] == "compose" {
 			if slices.Contains(a, "config") {
 				return encode(model)
@@ -461,6 +502,24 @@ func TestOpenShellApplierUsesActualUUIDAndNoUnconfinedOriginal(t *testing.T) {
 		}
 		if a[0] == "exec" && strings.Contains(joined, "sandbox delete") {
 			delete(created, a[slices.Index(a, "delete")+1])
+			return nil, nil
+		}
+		if a[0] == "exec" && slices.Contains(a, "ioc-release") {
+			name := a[slices.Index(a, "sandbox")+2]
+			for _, w := range plan.OpenShell.Sandboxes {
+				if w.Name != name {
+					continue
+				}
+				for _, other := range plan.OpenShell.Sandboxes {
+					if slices.Contains(w.Dependencies, other.Service) && !probed[other.Name] {
+						t.Fatal("released dependent before dependency readiness")
+					}
+				}
+			}
+			return nil, nil
+		}
+		if a[0] == "exec" && slices.Contains(a, "/bin/true") {
+			probed[a[slices.Index(a, "sandbox")+2]] = true
 			return nil, nil
 		}
 		if a[0] == "exec" {
@@ -684,6 +743,9 @@ func TestOpenShellPhysicalProofRejectsUnconfinedNetworkAndKeyMounts(t *testing.T
 	d := &DockerRuntime{Setup: DockerSetup{OutputDirectory: opts.OutputDirectory, OpenShell: &policy}}
 	for _, invalid := range []string{"", "network", "pid", "privileged", "control", "keys", "socket"} {
 		d.run = func(_ context.Context, cmd dockerRuntimeCommand) ([]byte, error) {
+			if cmd.Args[0] == "info" {
+				return []byte("Docker Desktop"), nil
+			}
 			if cmd.Args[1] == "ls" {
 				return []byte(id), nil
 			}
@@ -698,7 +760,7 @@ func TestOpenShellPhysicalProofRejectsUnconfinedNetworkAndKeyMounts(t *testing.T
 			case "control":
 				value["mounts"] = []any{map[string]any{"type": "bind", "source": opts.OutputDirectory, "target": "/control", "rw": false}}
 			case "keys":
-				value["mounts"] = []any{map[string]any{"type": "bind", "source": policy.ConfigDirectory, "target": "/keys", "rw": false}}
+				value["mounts"] = []any{map[string]any{"type": "bind", "source": "/host_mnt" + policy.ConfigDirectory, "target": "/keys", "rw": false}}
 			case "socket":
 				value["mounts"] = []any{map[string]any{"type": "bind", "source": "/var/run/docker.sock", "target": "/var/run/docker.sock", "rw": true}}
 			}

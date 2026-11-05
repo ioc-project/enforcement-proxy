@@ -27,15 +27,21 @@ func (h *Handler) Evaluate(stream pb.HttpResponsePreReturn_EvaluateServer) (resu
 	if err != nil {
 		return err
 	}
+	p, linked := h.take(head.Context.SandboxId, head.Context.RequestId)
+	skip := &pb.HttpResponseEventResult{Result: &pb.HttpResponseEventResult_PreflightResult{PreflightResult: &pb.HttpResponsePreflightResult{Action: &pb.HttpResponsePreflightResult_Skip{Skip: &pb.HttpResponsePreflightSkip{}}}}}
+	if !linked {
+		h.droppedResponses.Add(1)
+		return stream.Send(skip)
+	}
+	if head.Target == nil || head.Target.Scheme != p.context.Scheme || head.Target.Host != p.context.Host || head.Target.Port != p.context.Port || head.Target.Method != p.context.Method || head.Target.Path != p.context.Path {
+		return status.Error(codes.InvalidArgument, "response target differs from authorized target")
+	}
 	select {
 	case h.responseSlots <- struct{}{}:
 		defer func() { <-h.responseSlots }()
 	default:
-		return status.Error(codes.ResourceExhausted, "middleware capacity exhausted")
-	}
-	p, linked := h.take(head.Context.SandboxId, head.Context.RequestId)
-	if linked && (head.Target == nil || head.Target.Scheme != p.context.Scheme || head.Target.Host != p.context.Host || head.Target.Port != p.context.Port || head.Target.Method != p.context.Method || head.Target.Path != p.context.Path) {
-		return status.Error(codes.InvalidArgument, "response target differs from authorized target")
+		h.droppedResponses.Add(1)
+		return stream.Send(skip)
 	}
 	mode := pb.HttpResponseBodyMode_HTTP_RESPONSE_BODY_MODE_HEADERS_ONLY
 	for _, permitted := range head.PermittedBodyModes {
@@ -50,10 +56,6 @@ func (h *Handler) Evaluate(stream pb.HttpResponsePreReturn_EvaluateServer) (resu
 	bodyObserved, eos, trailers, complete := false, false, false, false
 	terminal := "not_reported"
 	defer func() {
-		if !linked {
-			h.droppedResponses.Add(1)
-			return
-		}
 		if resultErr != nil {
 			terminal = "stream_error"
 			complete = false

@@ -360,6 +360,17 @@ type runtimeMount struct {
 	RW     *bool  `json:"rw"`
 }
 
+func normalizeDesktopMounts(mounts []runtimeMount, desktop bool) {
+	if !desktop {
+		return
+	}
+	for i := range mounts {
+		if mounts[i].Type == "bind" && strings.HasPrefix(mounts[i].Source, "/host_mnt/") {
+			mounts[i].Source = strings.TrimPrefix(mounts[i].Source, "/host_mnt")
+		}
+	}
+}
+
 type runtimeInspection struct {
 	ID           string          `json:"id"`
 	Project      string          `json:"project"`
@@ -464,13 +475,7 @@ func (d *DockerRuntime) verifyApplied(ctx context.Context, plan HTTPPlan) (strin
 			return "", errors.New("Docker returned unexpected or duplicate scoped containers")
 		}
 		delete(expectedIDs, item.ID)
-		if desktopMounts {
-			for i := range item.Mounts {
-				if item.Mounts[i].Type == "bind" && strings.HasPrefix(item.Mounts[i].Source, "/host_mnt/") {
-					item.Mounts[i].Source = strings.TrimPrefix(item.Mounts[i].Source, "/host_mnt")
-				}
-			}
-		}
+		normalizeDesktopMounts(item.Mounts, desktopMounts)
 		if err := d.verifyContainer(item, plan); err != nil {
 			return "", fmt.Errorf("qualify service %s: %w", item.Service, err)
 		}

@@ -128,6 +128,9 @@ func (s Sandbox) route(target *pb.HttpRequestTarget, body []byte) (Route, error)
 			continue
 		}
 		if len(route.JSONRPCMethods) == 0 {
+			if route.Control && len(body) != 0 {
+				return Route{}, errors.New("MCP stream/session control must not carry a message")
+			}
 			return route, nil
 		}
 		object, err := protocolcontext.Object(body)
@@ -214,10 +217,6 @@ func (h *Handler) EvaluateHttpRequest(ctx context.Context, in *pb.HttpRequestEva
 	default:
 		return nil, status.Error(codes.ResourceExhausted, "authorization capacity exhausted")
 	}
-	admission, err := runtimegate.Begin(h.gate)
-	if err != nil {
-		return nil, status.Error(codes.Unavailable, "inactive middleware binding")
-	}
 	ctx, cancel := context.WithTimeout(ctx, h.timeout)
 	defer cancel()
 	if ctx.Err() != nil {
@@ -229,10 +228,16 @@ func (h *Handler) EvaluateHttpRequest(ctx context.Context, in *pb.HttpRequestEva
 		return &pb.HttpRequestResult{Decision: pb.Decision_DECISION_DENY, ReasonCode: "unregistered_route"}, nil
 	}
 	if route.Control {
-		if ctx.Err() != nil || admission.Check(h.gate) != nil {
-			return nil, status.Error(codes.Unavailable, "inactive middleware binding")
+		// Native startup needs discovery before business admission is activated.
+		// Config validation restricts this exception to exact MCP control methods.
+		if ctx.Err() != nil {
+			return nil, status.Error(codes.DeadlineExceeded, "protocol control deadline expired")
 		}
 		return &pb.HttpRequestResult{Decision: pb.Decision_DECISION_ALLOW, ReasonCode: "protocol_control"}, nil
+	}
+	admission, err := runtimegate.Begin(h.gate)
+	if err != nil {
+		return nil, status.Error(codes.Unavailable, "inactive middleware binding")
 	}
 	started := time.Now()
 	if deadline, e := header(in.Headers, "x-ioc-decision-deadline-ms"); e != nil {
