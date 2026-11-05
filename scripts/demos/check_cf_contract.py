@@ -25,7 +25,10 @@ def _same_record(expected, stored, path='record'):
             actual = stored.get(key, stored.get(field))
             if actual is None and value in ('', False, 0, []):
                 continue  # omitted proto scalar defaults
-            _same_record(value, actual, path + '.' + key)
+            if field in ('extra', 'boundary_evidence'):
+                assert value == ({} if actual is None else actual), 'CFN metadata differs at ' + path + '.' + key
+            else:
+                _same_record(value, actual, path + '.' + key)
     elif isinstance(expected, list):
         assert isinstance(stored, list) and len(expected) == len(stored), 'CFN record differs at ' + path
         for i, (left, right) in enumerate(zip(expected, stored)):
@@ -41,12 +44,18 @@ def verify_proxy_audits(request, base, records, *, timeout=45):
     expected = {r['auditRecordId']: r for r in records}
     assert expected and all(expected), 'No exact audit records selected for CFN verification'
     deadline = time.monotonic() + timeout
+    first_attempt = True
     while True:
+        assert first_attempt or time.monotonic() < deadline, 'CFN pagination deadline exceeded'
+        first_attempt = False
         try:
             found = {}
-            for page in range(100):
+            page = 0
+            while True:
+                assert page == 0 or time.monotonic() < deadline, 'CFN pagination deadline exceeded'
                 status, result = request(base.rstrip('/') + '/api/internal/mgmt/audit?' + urlencode({
                     'resource_type': 'ENFORCEMENT_PROXY', 'page': page, 'pageSize': 100}))
+                assert timeout <= 0 or time.monotonic() < deadline, 'CFN pagination deadline exceeded'
                 assert status == 200, 'CFN audit readback unavailable'
                 rows, info = result['data'], result['pageInfo']
                 assert info['page'] == page and info['pageSize'] > 0, 'Invalid CFN pagination'
@@ -59,17 +68,18 @@ def verify_proxy_audits(request, base, records, *, timeout=45):
                     assert record_id not in found, 'Duplicate CFN audit record'
                     _same_record(expected[record_id], record)
                     found[record_id] = record
+                if found.keys() == expected.keys():
+                    return {'passed': True, 'source': 'CFN persisted audit API', 'audit_record_ids': sorted(found)}
                 if (page + 1) * info['pageSize'] >= info['totalElements']:
                     break
                 assert rows, 'Incomplete CFN pagination'
-            else:
-                raise AssertionError('CFN audit pagination exceeded the bounded page limit')
+                page += 1
             assert found.keys() == expected.keys(), 'CFN has not persisted every selected record'
             return {'passed': True, 'source': 'CFN persisted audit API', 'audit_record_ids': sorted(found)}
         except (AssertionError, OSError) as error:
             if time.monotonic() >= deadline:
                 raise AssertionError(str(error)) from error
-            time.sleep(1)
+            time.sleep(min(1, max(0, deadline - time.monotonic())))
 
 
 def verify_demo_audits(request, audit, cfn, records, *, timeout=45):
@@ -87,8 +97,12 @@ def audit_since(request, base, since):
     for _ in range(100):
         status, result = request(base + '/v1/audit-records?' + urlencode({'pageSize': 200, 'pageToken': token}))
         assert status == 200, 'Local audit evidence unavailable'
-        records.extend(r for r in result.get('records', [])
+        page = result.get('records', [])
+        records.extend(r for r in page
                        if datetime.fromisoformat(r['recordedAt'].replace('Z', '+00:00')) >= started)
+        # The journal orders records by recorded_at descending.
+        if any(datetime.fromisoformat(r['recordedAt'].replace('Z', '+00:00')) < started for r in page):
+            return records
         token = result.get('nextPageToken', '')
         if not token:
             return records

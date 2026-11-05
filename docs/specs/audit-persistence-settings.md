@@ -195,8 +195,13 @@ The shared verification helper consumes CFN's audit read API without defining a 
 payload or querying CFN's database. Existing explicit owner mode selections remain
 unchanged. Full native demo runs and production transport qualification must be
 recorded separately from manifest/unit-test success.
-`goak.24` tracks those fresh native campaigns; the shared demo checker has separate
-live proof against actual dual-mode mediation-core and CFN `latest` for all three variants.
+The [native campaign results](../../demos/mini-kube/noa/docs/validation.md) record
+three passing campaigns and two Minikube Envoy functional failures with CF timeouts.
+Persistence readback passed independently. `goak.24` is closed on explicit owner
+acceptance; that does not convert the failed automated runs into passes.
+Metadata maps must match exactly, including literal keys. CFN pagination stops when
+all selected records match and enforces the deadline between pages; journal history
+is ordered newest first and stops when it reaches records older than the run.
 
 Tests belong in existing files. Relevant checks include CF client/codec/settings/journal race tests,
 real CFN/PostgreSQL integration, shared Compose/Helm environment rendering, frontend settings E2E,

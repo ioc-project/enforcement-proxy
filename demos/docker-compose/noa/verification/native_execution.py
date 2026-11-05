@@ -5,7 +5,8 @@ def validate_native_execution(spans):
     completed = [span for span in spans if span.get("StatusCode") in ("Unset", "Ok", "OK")]
     successful = {span["SpanName"] for span in completed if span.get("ServiceName") == "noa-trip-planner-mas"}
     for name in SPECIALISTS:
-        assert name + ".agent" in successful, f"No completed native specialist execution: {name}"
+        aliases = {name + ".agent", name.replace('_', ' ').title() + ".agent"}
+        assert aliases & successful, f"No completed native specialist execution: {name}"
     assert "ChatOpenAI.chat" in successful, "No completed native LLM execution"
     assert any(span.get("ServiceName") == "noa-trip-planner-mcp" and span["SpanName"].endswith(".tool")
                for span in completed), "No completed tool execution at native MCP destination"

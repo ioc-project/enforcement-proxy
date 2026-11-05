@@ -10,23 +10,51 @@
 
 [Back to the run guide](../README.md)
 
-## CFN audit verification added (2026-11-05)
+## CFN audit native campaigns (2026-11-05)
 
-The current Compose and Minikube source selects `INTERNAL_AND_CFN` by default and
-adds independent CFN audit API readback to Envoy, SHADi A2A and native MCP
-verification. The shared checker rejects absent/duplicate IDs, changed identities,
-variants and contents, follows both pagination formats and checks the active mode.
-The checker also passed against pulled CFN/management `latest` images and an actual
-dual-mode mediation-core: all three variants were appended through its gRPC journal
-and independently matched through the local debug and CFN HTTP APIs. Evidence is
-in the ignored `integration-results/noa-cfn-audit-8f809606d103449fabc364b7f54c5238/`
-directory of the local integration worktree. This is functional ingestion proof,
-not a full native NOA run.
+The campaign used PR commit `44a7b3c`, rebuilt proxy images and pulled
+CFN/management/Demo CE `latest`. Compose used a disposable copy with only
+project/container/volume namespace overrides and the existing
+`OXP_CLICKHOUSE_CONTAINER` verification input. The latest NOA SDK uses specialist
+display names in its spans; the existing verifier was corrected to accept those
+names while still requiring all completed specialists, LLM and MCP execution.
+Minikube used profile `ioc-noa-cfn-372`, its own kubeconfig, Calico and the same
+MAS across SHADi → Envoy transition. Existing profiles and data were preserved.
 
-These source and automated-test changes do not upgrade any historical run below
-into CFN ingestion evidence. A fresh full native NOA campaign with the rebuilt
-proxy and current CFN images remains under `goak.24`; production TLS/CE acceptance
-remains separate under `hck.1`/`vpf.2`.
+| Campaign | Measured result | Independent CFN readback |
+|---|---|---|
+| Compose Envoy | Passed full native verifier, content BLOCK/neutral, CFN/OXP outage recovery and five SDK cases | 41 selected records |
+| Compose SHADi | Passed graph, content BLOCK/neutral, CFN/OXP/verifier outages and native MCP | 52 selected records |
+| Minikube SHADi | Passed A2A ALLOW/BLOCK and CFN recovery; native MCP separately passed all three cases | 22 A2A-run records and 6 MCP-run records |
+| Minikube Envoy | ABI and startup passed. First functional run passed ALLOW/BLOCK then failed an SDK case with `cf_timeout`; a second run failed an ALLOW `tools/call` with the same trigger | A separate persistence-only check matched all 67 records produced in this Minikube profile, including SHADi and Envoy; this does not pass the functional campaign |
+
+The two Envoy failures retained the configured 2-second CF budget and refused the
+upstream call. No timeout or assertion was relaxed. The node was observed using
+about 6 CPU cores and 8 GiB; this is context, not proof of the timeout's cause.
+Some binding snapshots also reported `RuntimeAccessConflict` without a specific
+safe reason; ownership/RoleBinding checks showed no shared ServiceAccount or
+ownership mismatch. Further cause analysis remains separate from persistence proof.
+
+`goak.24` is closed on Rafael's explicit acceptance after these measured results
+were reported. That owner acceptance does not relabel the failed automated runs.
+Production CFN/CE release and TLS/profile qualification remain under `hck.1`/`vpf.2`.
+The isolated Minikube profile was stopped, then removed after private PVC and etcd
+backups were verified, to recover Docker disk space. Evidence and backups remain
+local. Docker build cache was reclaimed after a disk-full interruption; no pre-existing
+profiles or data volumes were removed. Calico was allowed to become ready before admission continued.
+
+Evidence is preserved locally under the ignored
+`integration-results/native-cfn-20261105/` directory. The measured run IDs include:
+
+- Compose Envoy: `noa-cfn-audit-705ee20a920a4fbe958cd0eb34acb239`.
+- Compose SHADi: `noa-cfn-audit-d9d2b7ee2cef492691e851fbc36fe9c5`.
+- Minikube SHADi: `noa-mini-kube-shadi-53c16bd3e279437bb060b6dd8c9165b3` and `noa-mini-kube-shadi-mcp-483b4844931843f1800a5dec08c6b9eb`.
+- Minikube Envoy failures: `noa-mini-kube-10f2cd7b019d4ca28ac1d8a48f1f2cc5` and `noa-mini-kube-077b10f39bae4c6196cce4aa8745e528`.
+
+Review of the demo reader then added exact metadata-map comparison and bounded
+pagination that stops once selected records are found. Regression coverage uses
+existing test files, including 10,001 historical CFN records and deadline expiry.
+These reader corrections are verified separately from the dated native runs above.
 
 ## Envoy renewal regression and CI follow-up (2026-11-05)
 

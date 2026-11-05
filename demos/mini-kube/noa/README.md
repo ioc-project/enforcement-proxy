@@ -104,8 +104,9 @@ and retains platform/data; `reset` explicitly clears audit records. Open local
 UIs with `bash scripts/demos/run-noa-mini-kube.sh port-forward`: planner 18090,
 explorer 18091, management API 9000, management UI 9001 and audit API 18082.
 
-[Historical validation](docs/validation.md) records the profiles and dates actually
-measured. Those results do not qualify the rebuilt canonical setup. Current
+[Validation](docs/validation.md) separates current native CFN audit campaigns from
+historical measurements. SHADi passed; the two current Envoy functional attempts
+failed with CF timeouts despite successful persistence readback. Current
 `verify` checks exact canonical MAS/member IDs, SDK event references, independent
 execution counters and bounded outage evidence within its declared coverage.
 
