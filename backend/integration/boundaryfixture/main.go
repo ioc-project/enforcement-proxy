@@ -25,13 +25,23 @@ import (
 )
 
 type fixture struct {
-	cf.UnimplementedEnforcementServer
 	api.UnimplementedAuditServiceServer
 	mu         sync.Mutex
 	activities map[string]string
 	records    []*api.AuditRecord
 	calls      map[string]int
 	upstream   map[string]string
+}
+
+// Keep the CF and proxy journal servers distinct: their append RPCs use
+// different generated message types despite sharing the method name.
+type dispositionServer struct {
+	cf.UnimplementedEnforcementServer
+	fixture *fixture
+}
+
+func (s *dispositionServer) GetDisposition(ctx context.Context, in *cf.GetDispositionRequest) (*cf.GetDispositionResponse, error) {
+	return s.fixture.GetDisposition(ctx, in)
 }
 
 func (f *fixture) GetDisposition(_ context.Context, in *cf.GetDispositionRequest) (*cf.GetDispositionResponse, error) {
@@ -95,7 +105,7 @@ func main() {
 		log.Fatal(err)
 	}
 	server := grpc.NewServer()
-	cf.RegisterEnforcementServer(server, f)
+	cf.RegisterEnforcementServer(server, &dispositionServer{fixture: f})
 	api.RegisterAuditServiceServer(server, f)
 	go func() { log.Fatal(server.Serve(listener)) }()
 	mux := http.NewServeMux()

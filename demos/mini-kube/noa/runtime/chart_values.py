@@ -66,6 +66,7 @@ def values(images=None, mas_id='', registry=True, stack=True, env=None, activate
     result['configs']['execution.py'] = (DEMO / 'helm/files/execution.py').read_text()
     result['configs']['ingress.py'] = (DEMO / 'application/noa_demo/ingress.py').read_text()
     runtime = settings.runtime(env, adapter)
+    result['environment'].update({key: value for key, value in runtime.items() if key.startswith('CF_ENFORCEMENT_')})
     for name, workload in result['workloads'].items():
         for container in workload.get('podSpec', {}).get('containers', []):
             entries = {e['name']: e for e in container.get('env', [])}

@@ -96,7 +96,7 @@ func TestUnreferencedLocalRejectionCanBeAuditedWithoutSyntheticTrace(t *testing.
 }
 
 func authorizationRecord() req.Record {
-	return req.Record{ID: uuid.NewString(), RecordedAt: time.Now().UTC(), TraceID: "0123456789abcdef0123456789abcdef", SpanID: "0123456789abcdef", MASID: "mas", SourceAgentID: "a", DestinationAgentID: "b", SubmittedForm: req.CapturedForm{ContentType: "application/json"}, ReturnedDisposition: req.ActionAllow, AppliedOutcome: req.OutcomeUnspecified, UpstreamInvocation: req.UpstreamUnspecified, Authorization: &req.AuthorizationContext{EvaluationID: uuid.NewString(), MessageID: "repeated-id", SendTraceID: "0123456789abcdef0123456789abcdef", SendSpanID: "fedcba9876543210", LatencyMs: 5}}
+	return req.Record{ID: uuid.NewString(), RecordedAt: time.Now().UTC(), TraceID: "0123456789abcdef0123456789abcdef", SpanID: "0123456789abcdef", MASID: "mas", SourceAgentID: "a", DestinationAgentID: "b", MediationItemID: "item", EpisodeURN: "urn:episode:one", DispositionReason: "CF reason", DecidingCFIdentity: "CF", BoundaryEvidence: map[string]string{"publisher": "proxy"}, Extra: map[string]string{"ioc.transport": "slim"}, SubmittedForm: req.CapturedForm{ContentType: "application/json"}, ReturnedDisposition: req.ActionAllow, AppliedOutcome: req.OutcomeUnspecified, UpstreamInvocation: req.UpstreamUnspecified, Authorization: &req.AuthorizationContext{EvaluationID: uuid.NewString(), MessageID: "repeated-id", SendTraceID: "0123456789abcdef0123456789abcdef", SendSpanID: "fedcba9876543210", LatencyMs: 5}}
 }
 
 func TestEndpointObservationsRoundTrip(t *testing.T) {

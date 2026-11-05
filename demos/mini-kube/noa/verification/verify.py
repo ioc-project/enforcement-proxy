@@ -12,6 +12,9 @@ import time
 from urllib.parse import urlencode
 import uuid
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / 'scripts/demos'))
+from check_cf_contract import verify_demo_audits
+
 _identity_spec = importlib.util.spec_from_file_location('noa_minikube_identities', Path(__file__).with_name('identities.py'))
 _identity = importlib.util.module_from_spec(_identity_spec)
 _identity_spec.loader.exec_module(_identity)
@@ -391,6 +394,10 @@ def verify(cluster, root, namespace, workloads, wait_proxies, request, *, bindin
             finally:
                 cluster.kubectl('-n', namespace, 'scale', 'deployment/' + names.deployment('ioc-scale-cfn-svc'), '--replicas=' + str(replicas))
                 cluster.wait('ioc-scale-cfn-svc')
+            selected = [r for case in evidence['cases'] for r in case.get('audit', [])]
+            selected += [r for case in evidence['sdk_events'] for r in case.get('records', [])]
+            with cluster.forward('ioc-scale-cfn-svc', 9002) as cfn:
+                evidence['cfn_audit'] = verify_demo_audits(request, audit, cfn, selected)
             bindings, coverage = current_bindings(cluster, namespace, binding_workloads, identities, wait_proxies, runtime_ready)
             evidence['bindings'] = bindings
             evidence['coverage'] = coverage

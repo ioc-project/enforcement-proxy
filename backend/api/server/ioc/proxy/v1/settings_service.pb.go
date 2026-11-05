@@ -22,7 +22,7 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// Controls audit destinations. CFN audit-ingestion gRPC is not implemented yet.
+// Controls audit destinations. CFN acknowledges committed remote storage.
 type AuditPersistenceMode int32
 
 const (

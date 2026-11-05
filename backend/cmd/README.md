@@ -2,7 +2,7 @@
 
 | Implemented entry point | Role |
 |---|---|
-| `ioc-mediation-core` | Audit-destination settings, internal debug PostgreSQL, gRPC audit append/read and read-only HTTP gateway; CFN delivery pending |
+| `ioc-mediation-core` | Audit-destination settings, internal debug PostgreSQL, gRPC audit append/read and read-only HTTP gateway; CF-owned audit forwarding with committed receipts |
 | `ioc-shadi-verifier` | Private mTLS sender authorization and observations; shared CF core and journal |
 | `ioc-operator` | Scoped CASA workload adoption, protected profiles and Istio composition/qualification |
 | `ioc-sidecar-core` | Envoy Go shared library; configured HTTP mediation, CF submission, final journal evidence |

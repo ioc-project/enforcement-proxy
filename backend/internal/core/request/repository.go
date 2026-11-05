@@ -8,6 +8,7 @@ import (
 
 var (
 	ErrNotFound           = errors.New("audit record not found")
+	ErrRecordConflict     = errors.New("audit record ID has different contents")
 	ErrAlreadyExists      = errors.New("audit record already exists")
 	ErrStorageUnavailable = errors.New("internal audit database is unavailable")
 )

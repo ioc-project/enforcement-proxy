@@ -5,24 +5,87 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	api "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/api/server/ioc/proxy/v1"
+	"google.golang.org/protobuf/proto"
 	"log/slog"
 	"net"
+	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	cfpb "github.com/cisco-eti/ioc-scale-cfn-svc/pkg/api/enforcement/v1"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/auditcodec"
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
+	"github.com/google/uuid"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
 	"google.golang.org/grpc/test/bufconn"
+	"google.golang.org/protobuf/encoding/protojson"
 )
 
 type fakeRPC struct {
+	cfpb.EnforcementClient
 	got      *cfpb.GetDispositionRequest
 	response *cfpb.GetDispositionResponse
+	append   func(context.Context, *cfpb.AppendAuditRecordRequest) (*cfpb.AppendAuditRecordResponse, error)
+}
+
+func (f *fakeRPC) AppendAuditRecord(ctx context.Context, in *cfpb.AppendAuditRecordRequest, _ ...grpc.CallOption) (*cfpb.AppendAuditRecordResponse, error) {
+	return f.append(ctx, in)
+}
+
+func auditRecord() req.Record {
+	return req.Record{ID: uuid.NewString(), RecordedAt: time.Now().UTC(), MASID: "mas", SourceAgentID: "source", DestinationAgentID: "destination", TraceID: "0123456789abcdef0123456789abcdef", SpanID: "0123456789abcdef", Protocol: "http", Extra: map[string]string{KeyTransport: TransportHTTP}, BoundaryEvidence: map[string]string{"publisher": "proxy"}, SubmittedForm: req.CapturedForm{ContentType: "text/plain", Body: []byte{0, 1, 2}, OriginalBodyBytes: 3}, ReturnedDisposition: req.ActionBlock, AppliedOutcome: req.OutcomeBlocked, UpstreamInvocation: req.UpstreamNotCalled}
+}
+
+func TestAuditAppendUsesPublishedTypesAndChecksReceipt(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		receipt string
+		failure codes.Code
+	}{
+		{"committed", "same", codes.OK}, {"missing receipt", "", codes.Unknown}, {"wrong receipt", "other", codes.Unknown},
+		{"unavailable", "", codes.Unavailable}, {"conflict", "", codes.InvalidArgument},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			record := auditRecord()
+			calls := 0
+			rpc := &fakeRPC{append: func(ctx context.Context, in *cfpb.AppendAuditRecordRequest) (*cfpb.AppendAuditRecordResponse, error) {
+				calls++
+				wire, _ := protojson.Marshal(in.Record)
+				local, _ := protojson.Marshal(auditcodec.ToProto(record))
+				var a, b any
+				_ = json.Unmarshal(wire, &a)
+				_ = json.Unmarshal(local, &b)
+				if !reflect.DeepEqual(a, b) {
+					t.Fatalf("record changed in conversion: %s / %s", wire, local)
+				}
+				if deadline, ok := ctx.Deadline(); !ok || time.Until(deadline) > time.Second {
+					t.Fatal("missing bounded RPC deadline")
+				}
+				if tc.name == "unavailable" || tc.name == "conflict" {
+					return nil, status.Error(tc.failure, "CF rejected")
+				}
+				id := tc.receipt
+				if id == "same" {
+					id = record.ID
+				}
+				return &cfpb.AppendAuditRecordResponse{AuditRecordId: id}, nil
+			}}
+			client, ok := NewForClient(rpc, time.Second).(AuditClient)
+			if !ok {
+				t.Fatal("CF client does not implement published audit append")
+			}
+			err := client.AppendAuditRecord(context.Background(), record)
+			if status.Code(err) != tc.failure || calls != 1 {
+				t.Fatalf("code=%s calls=%d, want %s and one attempt", status.Code(err), calls, tc.failure)
+			}
+		})
+	}
 }
 
 func (f *fakeRPC) GetDisposition(_ context.Context, in *cfpb.GetDispositionRequest, _ ...grpc.CallOption) (*cfpb.GetDispositionResponse, error) {
@@ -130,16 +193,21 @@ func TestPublishedSpanSurvivesGRPCSerialization(t *testing.T) {
 	}
 }
 
-func TestPendingAuditClientLogsWithoutExposingCapturedContent(t *testing.T) {
+func TestAuditClientLogsReceiptWithoutCapturedContent(t *testing.T) {
 	var output bytes.Buffer
-	client := NewPendingAuditClient(slog.New(slog.NewJSONHandler(&output, nil)))
-	err := client.AppendAuditRecord(context.Background(), req.Record{ID: "audit-id", SubmittedForm: req.CapturedForm{Body: []byte("captured-secret")}})
-	if err != nil {
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&output, nil)))
+	defer slog.SetDefault(old)
+	r := auditRecord()
+	r.SubmittedForm = req.CapturedForm{Body: []byte("captured-secret"), OriginalBodyBytes: 15}
+	rpc := &fakeRPC{append: func(_ context.Context, in *cfpb.AppendAuditRecordRequest) (*cfpb.AppendAuditRecordResponse, error) {
+		return &cfpb.AppendAuditRecordResponse{AuditRecordId: in.Record.AuditRecordId}, nil
+	}}
+	if err := NewForClient(rpc, time.Second).(AuditClient).AppendAuditRecord(context.Background(), r); err != nil {
 		t.Fatal(err)
 	}
-	log := output.String()
-	if !strings.Contains(log, "not implemented") || !strings.Contains(log, "audit-id") || strings.Contains(log, "captured-secret") {
-		t.Fatalf("unexpected pending audit log: %s", log)
+	if !strings.Contains(output.String(), r.ID) || strings.Contains(output.String(), "captured-secret") {
+		t.Fatal("audit log omitted receipt or exposed capture")
 	}
 }
 
@@ -172,5 +240,206 @@ func TestLogsExactPublishedExchange(t *testing.T) {
 	response, ok := received["response"].(map[string]any)
 	if !ok || received["stage"] != "cfn.response" || response["action"] != "ACTION_BLOCK" || response["modify"] != false || received["duration_ms"] == nil {
 		t.Fatalf("response log: %v", received)
+	}
+}
+
+func auditVariants() []req.Record {
+	base := auditRecord()
+	auth := base
+	auth.ID = uuid.NewString()
+	auth.SubmittedForm = req.CapturedForm{ContentType: "application/json"}
+	auth.ReturnedDisposition = req.ActionAllow
+	auth.AppliedOutcome = req.OutcomeUnspecified
+	auth.UpstreamInvocation = req.UpstreamUnspecified
+	auth.Authorization = &req.AuthorizationContext{EvaluationID: uuid.NewString(), MessageID: "message", SendTraceID: base.TraceID, SendSpanID: base.SpanID, LatencyMs: 5}
+	reply := auth
+	reply.ID = uuid.NewString()
+	reply.Authorization = nil
+	reply.ReturnedDisposition = req.ActionUnspecified
+	reply.ResponseObservation = &req.ResponseObservation{AuthorizationRecordID: auth.ID, Authorization: *auth.Authorization, StartedAt: base.RecordedAt, CompletedAt: base.RecordedAt.Add(time.Second), LatencyMs: 1000, ResponseForm: &req.CapturedForm{}}
+	modified := base
+	modified.ID = uuid.NewString()
+	modified.ReturnedDisposition = req.ActionModify
+	modified.AppliedOutcome = req.OutcomeAllowed
+	modified.UpstreamInvocation = req.UpstreamCompleted
+	modified.ModifiedForm = &req.CapturedForm{Body: []byte("modified"), OriginalBodyBytes: 8}
+	injected := modified
+	injected.ID = uuid.NewString()
+	injected.ModifiedForm = nil
+	injected.ReturnedDisposition = req.ActionInject
+	injected.InjectedForms = []req.CapturedForm{{Body: []byte("injected"), OriginalBodyBytes: 8, FabricOriginID: "CF", FabricOriginAttestation: "assertion"}}
+	rejected := base
+	rejected.ID = uuid.NewString()
+	rejected.TraceID = ""
+	rejected.SpanID = ""
+	rejected.ReturnedDisposition = req.ActionUnspecified
+	rejected.AppliedOutcome = req.OutcomeDegraded
+	rejected.DegradationReason = "local_validation"
+	return []req.Record{base, auth, reply, modified, injected, rejected}
+}
+
+func TestPublishedAuditConversionPreservesAllVariants(t *testing.T) {
+	// Compatibility is by field/enum names, not protobuf package or wire numbers.
+	for _, pair := range [][2]proto.Message{{&api.AuditRecord{}, &cfpb.AuditRecord{}}, {&api.CapturedForm{}, &cfpb.CapturedForm{}}, {&api.AuthorizationContext{}, &cfpb.AuthorizationContext{}}, {&api.ResponseObservation{}, &cfpb.ResponseObservation{}}} {
+		local, remote := pair[0].ProtoReflect().Descriptor().Fields(), pair[1].ProtoReflect().Descriptor().Fields()
+		for i := 0; i < local.Len(); i++ {
+			a := local.Get(i)
+			b := remote.ByName(a.Name())
+			if b == nil || a.Kind() != b.Kind() || a.IsList() != b.IsList() || a.IsMap() != b.IsMap() || a.HasPresence() != b.HasPresence() {
+				t.Fatalf("incompatible CF field: %s", a.FullName())
+			}
+			if a.Enum() != nil {
+				for j := 0; j < a.Enum().Values().Len(); j++ {
+					if b.Enum().Values().ByName(a.Enum().Values().Get(j).Name()) == nil {
+						t.Fatalf("CF enum is missing %s", a.Enum().Values().Get(j).Name())
+					}
+				}
+			}
+		}
+	}
+
+	for _, record := range auditVariants() {
+		wire, err := auditRequest(record)
+		if err != nil {
+			t.Fatal(err)
+		}
+		encoded, err := protojson.Marshal(wire.Record)
+		if err != nil {
+			t.Fatal(err)
+		}
+		restored := new(api.AuditRecord)
+		if err = protojson.Unmarshal(encoded, restored); err != nil {
+			t.Fatal(err)
+		}
+		if !proto.Equal(restored, auditcodec.ToProto(record)) {
+			t.Fatalf("conversion lost fields/presence: %v", restored)
+		}
+	}
+}
+
+func TestAuditInvalidOrOversizedRecordsNeverReachCF(t *testing.T) {
+	for _, change := range []func(*req.Record){
+		func(r *req.Record) {
+			r.SubmittedForm.Body = make([]byte, MaxAuditCaptureBytes+1)
+			r.SubmittedForm.OriginalBodyBytes = int64(len(r.SubmittedForm.Body))
+		},
+		func(r *req.Record) { r.Extra = map[string]string{"large": strings.Repeat("x", MaxAuditRequestBytes)} },
+	} {
+		r := auditRecord()
+		change(&r)
+		rpc := &fakeRPC{append: func(context.Context, *cfpb.AppendAuditRecordRequest) (*cfpb.AppendAuditRecordResponse, error) {
+			t.Fatal("invalid record reached CF")
+			return nil, nil
+		}}
+		if err := NewForClient(rpc, time.Second).(AuditClient).AppendAuditRecord(context.Background(), r); status.Code(err) != codes.InvalidArgument {
+			t.Fatalf("got %v", err)
+		}
+	}
+}
+
+type auditContractServer struct {
+	cfpb.UnimplementedEnforcementServer
+	block atomic.Bool
+}
+
+func (s *auditContractServer) GetDisposition(context.Context, *cfpb.GetDispositionRequest) (*cfpb.GetDispositionResponse, error) {
+	return &cfpb.GetDispositionResponse{Action: cfpb.GetDispositionResponse_ACTION_ALLOW}, nil
+}
+func (s *auditContractServer) AppendAuditRecord(ctx context.Context, r *cfpb.AppendAuditRecordRequest) (*cfpb.AppendAuditRecordResponse, error) {
+	if s.block.Load() {
+		<-ctx.Done()
+		return nil, status.FromContextError(ctx.Err()).Err()
+	}
+	return &cfpb.AppendAuditRecordResponse{AuditRecordId: r.Record.AuditRecordId}, nil
+}
+func TestAuditAndDispositionShareConnectionAndCallerBudget(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := grpc.NewServer()
+	provider := &auditContractServer{}
+	cfpb.RegisterEnforcementServer(server, provider)
+	go server.Serve(listener)
+	defer server.Stop()
+	c := NewRetryingClient(Config{Address: listener.Addr().String(), AllowPlaintext: true, Timeout: time.Second})
+	defer c.Close()
+	var dials atomic.Int32
+	c.dial = func(ctx context.Context, cfg Config) (Client, error) { dials.Add(1); return Dial(ctx, cfg) }
+	if _, err = c.GetDisposition(context.Background(), Request{Extra: map[string]string{KeyTransport: TransportHTTP}}); err != nil {
+		t.Fatal(err)
+	}
+	provider.block.Store(true)
+	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Millisecond)
+	defer cancel()
+	started := time.Now()
+	if err = c.AppendAuditRecord(ctx, auditRecord()); status.Code(err) != codes.DeadlineExceeded {
+		t.Fatalf("lost caller deadline: %v", err)
+	}
+	if time.Since(started) > 300*time.Millisecond {
+		t.Fatal("audit reset caller timeout")
+	}
+	provider.block.Store(false)
+	if err = c.AppendAuditRecord(context.Background(), auditRecord()); err != nil {
+		t.Fatal(err)
+	}
+	if dials.Load() != 1 {
+		t.Fatalf("RPCs used %d dials", dials.Load())
+	}
+	_ = c.Close()
+	if err = c.AppendAuditRecord(context.Background(), auditRecord()); status.Code(err) != codes.Unavailable {
+		t.Fatalf("closed client: %v", err)
+	}
+}
+func TestSharedCFEnvironmentConfiguration(t *testing.T) {
+	env := map[string]string{"CF_ENFORCEMENT_ADDRESS": " cf:9003 ", "CF_ENFORCEMENT_TIMEOUT": "50ms", "CF_ENFORCEMENT_ALLOW_PLAINTEXT": "true"}
+	c, err := ConfigFromEnv(func(k string) string { return env[k] })
+	if err != nil || c.Address != "cf:9003" || c.Timeout != 50*time.Millisecond || !c.AllowPlaintext {
+		t.Fatalf("%+v %v", c, err)
+	}
+	for k, v := range map[string]string{"CF_ENFORCEMENT_TIMEOUT": "0s", "CF_ENFORCEMENT_ALLOW_PLAINTEXT": "maybe"} {
+		old := env[k]
+		env[k] = v
+		if _, err = ConfigFromEnv(func(k string) string { return env[k] }); err == nil {
+			t.Fatal("invalid config accepted")
+		}
+		env[k] = old
+	}
+	defaults, err := ConfigFromEnv(func(string) string { return "" })
+	if err != nil || defaults.AllowPlaintext || defaults.Timeout != 2*time.Second {
+		t.Fatalf("defaults=%+v %v", defaults, err)
+	}
+	if err = NewRetryingClient(defaults).AppendAuditRecord(context.Background(), auditRecord()); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("unconfigured client acknowledged: %v", err)
+	}
+}
+
+func TestCFNAlreadyExistsCannotBeJournalSuccess(t *testing.T) {
+	rpc := &fakeRPC{append: func(context.Context, *cfpb.AppendAuditRecordRequest) (*cfpb.AppendAuditRecordResponse, error) {
+		return nil, status.Error(codes.AlreadyExists, "unexpected old server")
+	}}
+	err := NewForClient(rpc, time.Second).(AuditClient).AppendAuditRecord(context.Background(), auditRecord())
+	if status.Code(err) != codes.Unknown {
+		t.Fatalf("unexpected CF duplicate can masquerade as delivery: %v", err)
+	}
+}
+
+func TestCancelledAuditNeverStartsADial(t *testing.T) {
+	c := NewRetryingClient(Config{Address: "cf:9003"})
+	defer c.Close()
+	started := make(chan struct{}, 1)
+	c.dial = func(context.Context, Config) (Client, error) {
+		started <- struct{}{}
+		return nil, errors.New("should not dial")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := c.AppendAuditRecord(ctx, auditRecord()); status.Code(err) != codes.Canceled {
+		t.Fatalf("canceled audit: %v", err)
+	}
+	select {
+	case <-started:
+		t.Fatal("canceled append started a connection attempt")
+	case <-time.After(20 * time.Millisecond):
 	}
 }

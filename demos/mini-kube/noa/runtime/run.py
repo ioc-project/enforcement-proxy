@@ -681,8 +681,7 @@ def activate(cluster, images, mas_id):
         "image": {"repository": "localhost:5000/operator", "tag": operator_tag, "pullPolicy": "IfNotPresent"},
         "workloadNamespaces": [NAMESPACE], "release": {"bundleConfigMap": "demo-release"},
         "istio": {"telemetryProvider": "noa-otel"}, "development": {"allowInsecure": True},
-        "runtime": {"CF_ENFORCEMENT_ADDRESS": f"ioc-scale-cfn-svc.{NAMESPACE}.svc.cluster.local:9003",
-            "CF_ENFORCEMENT_ALLOW_PLAINTEXT": "true", "AUDIT_JOURNAL_ADDRESS": f"mediation-core.{NAMESPACE}.svc.cluster.local:8081",
+        "runtime": {"AUDIT_JOURNAL_ADDRESS": f"mediation-core.{NAMESPACE}.svc.cluster.local:8081",
             "AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL": "true", "BOUNDARY_ACTIVITY_ENABLED": "false",
             **settings.runtime(ENV, ADAPTER)},
         "identities": {"noa-identities": declaration}}

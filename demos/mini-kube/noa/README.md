@@ -109,6 +109,18 @@ measured. Those results do not qualify the rebuilt canonical setup. Current
 `verify` checks exact canonical MAS/member IDs, SDK event references, independent
 execution counters and bounded outage evidence within its declared coverage.
 
+Audit defaults to `AUDIT_PERSISTENCE_MODE_INTERNAL_AND_CFN`. The same resolved CFN
+destination and timeout feed the operator's adapters and mediation-core; no extra
+registry lookup or identity configuration is introduced. Local PostgreSQL/Explorer
+remain debug facilities. Use rebuilt proxy images and the updated CFN (`latest` by
+default), refreshing cached infrastructure images when reusing a profile.
+
+Envoy, SHADi A2A and native SHADi MCP verifiers require active `INTERNAL_AND_CFN`
+settings and independently read the selected records back from CFN after restoring
+outage dependencies. Their evidence includes `cfn_audit` with exact record IDs;
+missing, duplicate or changed records fail verification. This shares the CFN contract
+checker with Compose. It does not establish production TLS or CE-release qualification.
+
 ## Names shared with Compose
 
 Physical Deployment/Pod names follow the Compose `container_name` pattern.

@@ -6,7 +6,11 @@ import json
 import re
 import time
 import uuid
+import sys
 from urllib.parse import urlencode
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / 'scripts/demos'))
+from check_cf_contract import verify_demo_audits
 
 _identity_spec = importlib.util.spec_from_file_location('noa_minikube_identities', Path(__file__).with_name('identities.py'))
 _identity = importlib.util.module_from_spec(_identity_spec)
@@ -172,6 +176,9 @@ def verify(cluster, root, namespace, request):
             finally:
                 cluster.kubectl("-n", namespace, "scale", "deployment/" + names.deployment("ioc-scale-cfn-svc"), "--replicas=" + str(replicas))
                 cluster.wait("ioc-scale-cfn-svc")
+            selected = [r for case in evidence['cases'] for r in case.get('records', [])]
+            with cluster.forward('ioc-scale-cfn-svc', 9002) as cfn:
+                evidence['cfn_audit'] = verify_demo_audits(request, audit, cfn, selected)
             evidence["passed"] = True
     except Exception as error:
         evidence["error"] = str(error)

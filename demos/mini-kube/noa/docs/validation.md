@@ -10,6 +10,24 @@
 
 [Back to the run guide](../README.md)
 
+## CFN audit verification added (2026-11-05)
+
+The current Compose and Minikube source selects `INTERNAL_AND_CFN` by default and
+adds independent CFN audit API readback to Envoy, SHADi A2A and native MCP
+verification. The shared checker rejects absent/duplicate IDs, changed identities,
+variants and contents, follows both pagination formats and checks the active mode.
+The checker also passed against pulled CFN/management `latest` images and an actual
+dual-mode mediation-core: all three variants were appended through its gRPC journal
+and independently matched through the local debug and CFN HTTP APIs. Evidence is
+in the ignored `integration-results/noa-cfn-audit-8f809606d103449fabc364b7f54c5238/`
+directory of the local integration worktree. This is functional ingestion proof,
+not a full native NOA run.
+
+These source and automated-test changes do not upgrade any historical run below
+into CFN ingestion evidence. A fresh full native NOA campaign with the rebuilt
+proxy and current CFN images remains under `goak.24`; production TLS/CE acceptance
+remains separate under `hck.1`/`vpf.2`.
+
 ## Envoy renewal regression and CI follow-up (2026-11-05)
 
 Follow-up on PR #370 retained the same isolated profile, canonical MAS/member

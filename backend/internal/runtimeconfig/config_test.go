@@ -1,6 +1,8 @@
 package runtimeconfig
 
 import (
+	cf "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/cfenforcement"
+	"strconv"
 	"testing"
 	"time"
 
@@ -97,5 +99,17 @@ func TestBoundaryConfigurationRejectsMissingEndpointAndInvalidBudgets(t *testing
 	env["BOUNDARY_DECISION_RESERVE"] = "1s"
 	if _, err := FromEnv(get); err == nil {
 		t.Fatal("budgets exceed total hold")
+	}
+}
+
+func TestCaptureCannotExceedPublishedCFNBound(t *testing.T) {
+	env := map[string]string{"CF_ENFORCEMENT_ADDRESS": "cf:9003", "AUDIT_JOURNAL_ADDRESS": "journal:8081", "AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL": "true", "MAX_MEDIATED_BODY_BYTES": "2097152", "AUDIT_REDACT_PATTERNS": "[]"}
+	env["AUDIT_CAPTURE_MAX_BYTES"] = strconv.Itoa(cf.MaxAuditCaptureBytes)
+	if _, err := FromEnv(func(k string) string { return env[k] }); err != nil {
+		t.Fatal(err)
+	}
+	env["AUDIT_CAPTURE_MAX_BYTES"] = strconv.Itoa(cf.MaxAuditCaptureBytes + 1)
+	if _, err := FromEnv(func(k string) string { return env[k] }); err == nil {
+		t.Fatal("capture configuration can exceed CFN limit")
 	}
 }

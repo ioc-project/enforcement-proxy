@@ -40,9 +40,11 @@ that qualification. `operator.image` includes the pinned `ioc-shadi-identity` he
 for SHADi generation. Helm only renders configuration; rendering alone does
 not prove live CF/CE, application, trust or audit-delivery acceptance.
 
-Production audit delivery to CFN is pending. PostgreSQL and Explorer serve local
-proxy debugging; rendering with `NONE`/`CFN` and no database does not establish
-remote audit persistence.
+CFN audit forwarding uses the same protected `operator.runtime.CF_ENFORCEMENT_*` settings
+as the runtimes. Set `mediationCore.auditPersistenceMode=AUDIT_PERSISTENCE_MODE_CFN` and
+`postgres.enabled=false` for forwarding without local storage. PostgreSQL and Explorer are debug
+tools. Manifest rendering alone does not qualify live delivery or production TLS; see the
+[audit integration contract](../../../docs/specs/audit-persistence-settings.md).
 
 ## Journal credential rotation and restart
 

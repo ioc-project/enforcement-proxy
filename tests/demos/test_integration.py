@@ -44,6 +44,83 @@ class DemoEvidenceTest(unittest.TestCase):
     def setUp(self):
         self.identities = test_identity()
 
+    def test_cfn_readback_requires_each_exact_record_and_follows_actual_row_pagination(self):
+        spec = importlib.util.spec_from_file_location('demo_cf_contract', ROOT / 'scripts/demos/check_cf_contract.py')
+        contract = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(contract)
+        records = [{'auditRecordId': 'a', 'masId': 'mas', 'traceId': 'trace',
+                    'recordedAt': '2026-11-05T12:00:00.123456Z',
+                    'responseObservation': {'authorizationRecordId': 'authorization',
+                                            'observedResponse': {'body': 'AAEC'}}},
+                   {'auditRecordId': 'b', 'masId': 'mas', 'authorization': {}}]
+        rows = [{'source': 'PROXY', 'resource_type': 'ENFORCEMENT_PROXY',
+                 'audit_information': {'audit_record_id': 'a', 'mas_id': 'mas', 'trace_id': 'trace',
+                   'recorded_at': '2026-11-05T12:00:00.123456789Z',
+                   'response_observation': {'authorization_record_id': 'authorization',
+                                           'observed_response': {'body': 'AAEC'}}}},
+                {'source': 'PROXY', 'resource_type': 'ENFORCEMENT_PROXY',
+                 'audit_information': {'audit_record_id': 'b', 'mas_id': 'mas', 'authorization': {}}}]
+        def request(url):
+            from urllib.parse import parse_qs, urlsplit
+            query = parse_qs(urlsplit(url).query)
+            self.assertEqual(query['resource_type'], ['ENFORCEMENT_PROXY'])
+            page = int(query['page'][0])
+            return 200, {'data': [rows[page]], 'pageInfo': {
+                'page': page, 'pageSize': 1, 'pageCount': 1, 'totalElements': 2}}
+        result = contract.verify_proxy_audits(request, 'http://cfn', records + [records[0]], timeout=0)
+        self.assertEqual(result['audit_record_ids'], ['a', 'b'])
+        for mutation in ('missing', 'duplicate', 'identity', 'body', 'variant'):
+            broken = json.loads(json.dumps(rows))
+            if mutation == 'missing':
+                broken.pop()
+            elif mutation == 'duplicate':
+                broken.append(broken[0])
+            elif mutation == 'identity':
+                broken[0]['audit_information']['mas_id'] = 'other'
+            elif mutation == 'body':
+                broken[0]['audit_information']['response_observation']['observed_response']['body'] = 'AQ=='
+            else:
+                del broken[0]['audit_information']['response_observation']
+            with self.subTest(mutation=mutation), self.assertRaises(AssertionError):
+                contract.verify_proxy_audits(lambda url: (200, {'data': broken, 'pageInfo': {
+                    'page': 0, 'pageSize': 100, 'pageCount': len(broken), 'totalElements': len(broken)}}),
+                    'http://cfn', records, timeout=0)
+        with self.assertRaises(AssertionError):
+            contract.verify_proxy_audits(request, 'http://cfn', [], timeout=0)
+        with self.assertRaises(AssertionError):
+            contract.verify_proxy_audits(lambda url: (503, {}), 'http://cfn', records, timeout=0)
+
+    def test_cfn_demo_verification_checks_active_settings_before_accepting_readback(self):
+        spec = importlib.util.spec_from_file_location('demo_cf_contract', ROOT / 'scripts/demos/check_cf_contract.py')
+        contract = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(contract)
+        record = {'auditRecordId': 'current-run', 'authorization': {}}
+        def request(url):
+            if url.endswith('/v1/settings'):
+                return 200, {'settings': {'auditPersistenceMode': 'AUDIT_PERSISTENCE_MODE_INTERNAL_AND_CFN'}}
+            return 200, {'data': [{'source': 'PROXY', 'resource_type': 'ENFORCEMENT_PROXY',
+                'audit_information': {'audit_record_id': 'current-run', 'authorization': {}}}],
+                'pageInfo': {'page': 0, 'pageSize': 100, 'totalElements': 1}}
+        self.assertTrue(contract.verify_demo_audits(request, 'http://audit', 'http://cfn', [record], timeout=0)['passed'])
+        with self.assertRaisesRegex(AssertionError, 'requires INTERNAL_AND_CFN'):
+            contract.verify_demo_audits(lambda url: (200, {'settings': {
+                'auditPersistenceMode': 'AUDIT_PERSISTENCE_MODE_INTERNAL'}}), 'http://audit', 'http://cfn', [record], timeout=0)
+
+    def test_cfn_run_selection_uses_start_time_and_all_journal_pages(self):
+        spec = importlib.util.spec_from_file_location('demo_cf_contract', ROOT / 'scripts/demos/check_cf_contract.py')
+        contract = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(contract)
+        from unittest.mock import Mock
+        old = {'auditRecordId': 'old', 'recordedAt': '2026-11-05T11:59:59Z'}
+        current = {'auditRecordId': 'current', 'recordedAt': '2026-11-05T12:00:00Z'}
+        request = Mock(side_effect=[(200, {'records': [current], 'nextPageToken': 'opaque/+'}),
+                                    (200, {'records': [old]})])
+        self.assertEqual(contract.audit_since(request, 'http://audit', '2026-11-05T12:00:00+00:00'), [current])
+        self.assertIn('pageToken=opaque%2F%2B', request.call_args.args[0])
+        with self.assertRaisesRegex(AssertionError, 'pagination'):
+            contract.audit_since(Mock(return_value=(200, {'records': [], 'nextPageToken': 'same'})),
+                                 'http://audit', '2026-11-05T12:00:00Z')
+
     def test_shadi_blocks_require_independent_ingress_and_a2a_evidence(self):
         enforcement = load("enforcement")
         snapshot = {role: {"instance_id": role, "count": 1} for role in

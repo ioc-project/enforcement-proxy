@@ -31,7 +31,14 @@ func main() {
 	}
 	auditRepository := pg.NewLazyRepository()
 	defer auditRepository.Close()
-	activeSettings, err := settings.New(ctx, mode, auditRepository, cfenforcement.NewPendingAuditClient(nil))
+	cfConfig, err := cfenforcement.ConfigFromEnv(os.Getenv)
+	if err != nil {
+		slog.Error("CF transport configuration", "error", err)
+		os.Exit(1)
+	}
+	cfClient := cfenforcement.NewRetryingClient(cfConfig)
+	defer cfClient.Close()
+	activeSettings, err := settings.New(ctx, mode, auditRepository, cfClient)
 	if err != nil {
 		slog.Error("audit settings initialization", "error", err)
 		os.Exit(1)
@@ -50,7 +57,7 @@ func main() {
 		slog.Error("BFF audit journal transport configuration", "error", err)
 		return
 	}
-	serverOptions := make([]grpc.ServerOption, 0, 2)
+	serverOptions := []grpc.ServerOption{grpc.MaxRecvMsgSize(cfenforcement.MaxAuditRequestBytes)}
 	if journalTLS.AllowInsecureLocal {
 		slog.Warn("BFF audit journal is using explicit insecure local-development mode")
 	} else {

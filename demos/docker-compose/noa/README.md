@@ -17,6 +17,24 @@ CF services, endpoints and OXP settings before starting anything. Set
 `CACHE_ENABLED=false` in the CF env so repeated requests receive fresh evidence.
 CF/OXP credentials and platform image settings remain in that checkout.
 
+The demo defaults to `AUDIT_PERSISTENCE_MODE_INTERNAL_AND_CFN`: Explorer and local
+checks retain debug history, while mediation-core forwards the same records to CFN
+using the adapters' existing `CF_ENFORCEMENT_*` destination. Rebuild the proxy
+images for this change and pull the selected CFN image (`latest` by default);
+cached older images may not implement the append RPC. CF owns the
+[ingestion contract](../../../docs/specs/audit-persistence-settings.md#cfn-grpc--implementation-note).
+There is no second adapter queue or CFN record schema in the demo.
+
+`action=verify` and SHADi `action=mcp-verify` require the active backend mode to be
+`INTERNAL_AND_CFN`. After the native checks and dependency restoration, they read
+CFN's audit API through its actual published HTTP port and require every selected
+record ID exactly once, with matching identity, variant and contents. Selection is
+limited to records written since that invocation began. A local row alone cannot
+pass CFN qualification. Results are saved under `integration-results/noa-cfn-audit-*`.
+Existing owner files that explicitly select `INTERNAL` retain that choice; change
+`AUDIT_PERSISTENCE_MODE` and restart mediation-core before running this verification.
+The other storage modes remain available for separate settings/debug exercises.
+
 The demo owns a separate `.env`: its protected runtime policy and native NOA
 settings. This is the same file the backend rereads for updates. It is never
 sourced as shell code or copied into a second generated installation env.

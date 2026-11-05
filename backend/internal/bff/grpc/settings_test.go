@@ -3,7 +3,6 @@ package grpc
 import (
 	"context"
 	"fmt"
-	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/cfenforcement"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -25,7 +24,7 @@ func (*timedOutDatabase) Prepare(context.Context) error {
 }
 
 func TestDatabaseTimeoutIsUnavailableWhileCallerIsStillActive(t *testing.T) {
-	store, err := settings.New(context.Background(), 4, &timedOutDatabase{}, cfenforcement.NewPendingAuditClient(nil))
+	store, err := settings.New(context.Background(), 4, &timedOutDatabase{}, successfulAuditClient{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +47,7 @@ func TestSettingsWithoutDatabaseKeepServingAfterFailedInternalActivation(t *test
 	t.Setenv("DB_HOST", "")
 	repository := pg.NewLazyRepository()
 	defer repository.Close()
-	store, err := settings.New(context.Background(), 4, repository, cfenforcement.NewPendingAuditClient(nil))
+	store, err := settings.New(context.Background(), 4, repository, successfulAuditClient{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +90,7 @@ func TestSettingsWithoutDatabaseKeepServingAfterFailedInternalActivation(t *test
 }
 
 func TestSettingsRPCValidation(t *testing.T) {
-	store, err := settings.New(context.Background(), 1, &appendStore{}, cfenforcement.NewPendingAuditClient(nil))
+	store, err := settings.New(context.Background(), 1, &appendStore{}, successfulAuditClient{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,9 +119,13 @@ func TestSettingsRPCValidation(t *testing.T) {
 	}
 }
 
+type successfulAuditClient struct{}
+
+func (successfulAuditClient) AppendAuditRecord(context.Context, req.Record) error { return nil }
+
 func TestSettingsHTTPGatewayChangesAuditRouting(t *testing.T) {
 	writer := &appendStore{}
-	store, err := settings.New(context.Background(), 1, writer, cfenforcement.NewPendingAuditClient(nil))
+	store, err := settings.New(context.Background(), 1, writer, successfulAuditClient{})
 	if err != nil {
 		t.Fatal(err)
 	}

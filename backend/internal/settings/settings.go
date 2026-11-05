@@ -3,6 +3,7 @@ package settings
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -45,7 +46,7 @@ func New(ctx context.Context, mode api.AuditPersistenceMode, writer LocalWriter,
 		return nil, fmt.Errorf("internal audit writer is required")
 	}
 	if cfn == nil {
-		return nil, fmt.Errorf("CFN audit client is required; use the pending client until the service exists")
+		return nil, fmt.Errorf("CFN audit client is required")
 	}
 	store := &Store{writer: writer, cfn: cfn}
 	if err := store.Update(ctx, mode); err != nil {
@@ -62,6 +63,13 @@ func (s *Store) Update(ctx context.Context, mode api.AuditPersistenceMode) error
 	}
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if mode == api.AuditPersistenceMode_AUDIT_PERSISTENCE_MODE_CFN || mode == api.AuditPersistenceMode_AUDIT_PERSISTENCE_MODE_INTERNAL_AND_CFN {
+		if validator, ok := s.cfn.(interface{ ValidateAuditDestination() error }); ok {
+			if err := validator.ValidateAuditDestination(); err != nil {
+				return err
+			}
+		}
 	}
 	if mode == api.AuditPersistenceMode_AUDIT_PERSISTENCE_MODE_INTERNAL || mode == api.AuditPersistenceMode_AUDIT_PERSISTENCE_MODE_INTERNAL_AND_CFN {
 		if err := s.writer.Prepare(ctx); err != nil {
@@ -83,13 +91,16 @@ func (s *Store) Create(ctx context.Context, record req.Record) error {
 		localErr = s.writer.Create(ctx, record)
 	}
 	if mode == api.AuditPersistenceMode_AUDIT_PERSISTENCE_MODE_CFN || mode == api.AuditPersistenceMode_AUDIT_PERSISTENCE_MODE_INTERNAL_AND_CFN {
-		if err := s.cfn.AppendAuditRecord(ctx, record); err != nil {
-			if mode == api.AuditPersistenceMode_AUDIT_PERSISTENCE_MODE_CFN {
-				return err
-			}
-			slog.WarnContext(ctx, "CFN audit append failed", "error", err)
+		// A local duplicate must not mask a remote failure on a partial-write retry.
+		remoteErr := s.cfn.AppendAuditRecord(ctx, record)
+		if remoteErr != nil {
+			return remoteErr
+		}
+		if errors.Is(localErr, req.ErrAlreadyExists) {
+			return nil
 		}
 	}
+
 	return localErr
 }
 
@@ -107,7 +118,4 @@ func validMode(mode api.AuditPersistenceMode) bool {
 
 func logMode(mode api.AuditPersistenceMode) {
 	slog.Info("audit persistence mode activated", "mode", mode.String())
-	if mode == api.AuditPersistenceMode_AUDIT_PERSISTENCE_MODE_CFN || mode == api.AuditPersistenceMode_AUDIT_PERSISTENCE_MODE_INTERNAL_AND_CFN {
-		slog.Warn("CFN audit-ingestion gRPC is not implemented; records are not delivered to CFN", "mode", mode.String())
-	}
 }

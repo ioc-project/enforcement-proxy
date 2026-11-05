@@ -33,8 +33,8 @@ selects the activity trace/span reference, published by CFN on 2026-10-02 and co
 Audit destinations are configurable through [ADR 0043](decisions/0043-audit-persistence-destinations-and-backend-settings.md):
 `AUDIT_PERSISTENCE_MODE` initializes the mediation-core at boot (default internal), and
 `SettingsService` changes its process-local value at runtime. Only `INTERNAL` and
-`INTERNAL_AND_CFN` write to PostgreSQL. CFN audit-ingestion gRPC is pending; selecting
-`CFN` currently stores no audit data. `NONE`/`CFN` need no DB at boot; internal modes initialize
+`INTERNAL_AND_CFN` write to PostgreSQL. `CFN` forwards through the published CF-owned
+append API and acknowledges committed storage; dual mode requires both destinations. `NONE`/`CFN` need no DB at boot; internal modes initialize
 PostgreSQL before activation. Historical reads initialize storage on demand or return unavailable.
 Existing audit/flow/metrics reads show internal history only.
 The frontend Settings page reads and updates the active mode through a sheet form. Its Vite/Nginx
@@ -48,10 +48,10 @@ API proxy keeps browser requests on the UI origin; no additional backend CORS is
 |---|---|---|
 | `ioc.cf.enforcement.v1` | Published and consumed from CF's pinned Go module; blocking `GetDisposition`, reference-only | CF owns schema; proxy owns client |
 | `ioc.cf.tracing.v1` | Target; draft on a separate branch, deferred with no date; no emitter on main | CF/proxy agreement required |
-| CFN audit persistence | Pending contract (`hck.2`) and delivery client (`hck.3`); no published ingestion RPC consumed on main | CF owns ingestion/storage; proxy owns delivery |
+| CFN audit persistence | Pinned CF-owned append RPC with committed receipts, bounded journal retries and independent CFN readback qualification | CF owns ingestion/storage; proxy owns delivery |
 
 The proxy has no Cognition Store or trajectory read path, CE registry or direct CE connection.
-The internal `ioc.proxy.v1` audit RPC is proxy-owned; it is not the pending CFN ingestion contract.
+The internal `ioc.proxy.v1` audit RPC is proxy-owned; the external CFN ingestion API uses CF-owned generated types.
 Trace identity and Envoy `traceparent` propagation exist without full trace export.
 
 ## The disposition loop
@@ -335,10 +335,14 @@ Unscheduled cooperative target. It is not a current quickstart and supplies no b
 
 **Production boundary:** audit records are sent to CFN; the proxy has no production UI or
 internal database. The Explorer, PostgreSQL and internal audit-history APIs are local debug
-facilities. Current main implements the mode selector/internal writer and a pending CFN client,
-not remote record persistence. `hck.2` tracks the CF-owned ingestion agreement, `hck.3` real delivery
-and storage qualification, and `vpf.2` the production package without local DB/UI. The mediation-core
+facilities. The implementation includes mode selection, internal debug writes and a CF-owned generated append client. The existing bounded journal forwards receipts only after CFN commits. `hck.2` tracks contract adoption, `hck.3` delivery qualification, and `vpf.2` the production package without local DB/UI. The mediation-core
 can remain a journal/forwarding boundary without owning production storage.
+
+The NOA demos default to `INTERNAL_AND_CFN`, preserving Explorer/debug history.
+Their verification reads exact run records independently from CFN after outage
+restoration. The [audit spec](specs/audit-persistence-settings.md#implementation-and-acceptance)
+and [demo validation guide](../demos/mini-kube/noa/docs/validation.md)
+separate these source checks from historical native runs and pending production qualification.
 
 The final record describes the observed item, submitted references, returned disposition, applied
 outcome and upstream state. Capture can redact or omit bytes. CF currently provides neither a

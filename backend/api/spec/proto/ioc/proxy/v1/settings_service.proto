@@ -18,7 +18,7 @@ service SettingsService {
   }
 }
 
-// Controls audit destinations. CFN audit-ingestion gRPC is not implemented yet.
+// Controls audit destinations. CFN acknowledges committed remote storage.
 enum AuditPersistenceMode {
   // Invalid as an explicit API or environment choice.
   AUDIT_PERSISTENCE_MODE_UNSPECIFIED = 0;

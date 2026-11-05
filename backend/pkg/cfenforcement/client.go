@@ -15,6 +15,8 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
 	"log/slog"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -110,7 +112,7 @@ func NewForClient(rpc cfpb.EnforcementClient, timeout time.Duration) Client {
 // NewRetryingClient permits the sidecar to start while CF is unavailable.
 // Concurrent mediations share one bounded connection attempt. A later mediation
 // retries after a failed attempt; each mediation has one total wait/dial/RPC budget.
-func NewRetryingClient(config Config) Client {
+func NewRetryingClient(config Config) *retryingClient {
 	return &retryingClient{config: config, dial: Dial}
 }
 
@@ -123,15 +125,28 @@ func (c *retryingClient) GetDisposition(ctx context.Context, r Request) (req.Act
 	if err := ctx.Err(); err != nil {
 		return req.ActionUnspecified, status.FromContextError(err).Err()
 	}
+	connected, err := c.connection(ctx)
+	if err != nil {
+		return req.ActionUnspecified, err
+	}
+	return connected.GetDisposition(ctx, r)
+}
+
+// connection shares one bounded dial across both CF-owned RPCs. Callers retain
+// their original total deadline while waiting for the connection.
+func (c *retryingClient) connection(ctx context.Context) (Client, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, status.FromContextError(err).Err()
+	}
 	c.mu.Lock()
 	if c.closed {
 		c.mu.Unlock()
-		return req.ActionUnspecified, status.Error(codes.Unavailable, "cf enforcement: client closed")
+		return nil, status.Error(codes.Unavailable, "cf enforcement: client closed")
 	}
 	connected := c.client
 	if connected != nil {
 		c.mu.Unlock()
-		return connected.GetDisposition(ctx, r)
+		return connected, nil
 	}
 	if c.closedCh == nil {
 		c.closedCh = make(chan struct{})
@@ -145,14 +160,14 @@ func (c *retryingClient) GetDisposition(ctx context.Context, r Request) (req.Act
 	c.mu.Unlock()
 	select {
 	case <-ctx.Done():
-		return req.ActionUnspecified, status.FromContextError(ctx.Err()).Err()
+		return nil, status.FromContextError(ctx.Err()).Err()
 	case <-closedCh:
-		return req.ActionUnspecified, status.Error(codes.Unavailable, "cf enforcement: client closed")
+		return nil, status.Error(codes.Unavailable, "cf enforcement: client closed")
 	case <-attempt.done:
 	}
 	// Cancellation wins even if the shared dial completed at the same instant.
 	if err := ctx.Err(); err != nil {
-		return req.ActionUnspecified, status.FromContextError(err).Err()
+		return nil, status.FromContextError(err).Err()
 	}
 	if attempt.err != nil {
 		code := codes.Unavailable
@@ -162,9 +177,9 @@ func (c *retryingClient) GetDisposition(ctx context.Context, r Request) (req.Act
 		if errors.Is(attempt.err, context.DeadlineExceeded) || status.Code(attempt.err) == codes.DeadlineExceeded {
 			code = codes.DeadlineExceeded
 		}
-		return req.ActionUnspecified, status.Errorf(code, "cf enforcement: dial: %v", attempt.err)
+		return nil, status.Errorf(code, "cf enforcement: dial: %v", attempt.err)
 	}
-	return attempt.client.GetDisposition(ctx, r)
+	return attempt.client, nil
 }
 
 func (c *retryingClient) connect(ctx context.Context, attempt *dialAttempt) {
@@ -245,4 +260,25 @@ func (c *client) Close() error {
 		return nil
 	}
 	return c.conn.Close()
+}
+
+// ConfigFromEnv is shared by disposition runtimes and mediation-core audit
+// delivery. An absent address is allowed at boot for INTERNAL/NONE mode.
+func ConfigFromEnv(getenv func(string) string) (Config, error) {
+	c := Config{Address: strings.TrimSpace(getenv("CF_ENFORCEMENT_ADDRESS")), Timeout: 2 * time.Second}
+	if raw := strings.TrimSpace(getenv("CF_ENFORCEMENT_TIMEOUT")); raw != "" {
+		value, err := time.ParseDuration(raw)
+		if err != nil || value <= 0 {
+			return Config{}, fmt.Errorf("invalid CF_ENFORCEMENT_TIMEOUT")
+		}
+		c.Timeout = value
+	}
+	if raw := strings.TrimSpace(getenv("CF_ENFORCEMENT_ALLOW_PLAINTEXT")); raw != "" {
+		value, err := strconv.ParseBool(raw)
+		if err != nil {
+			return Config{}, fmt.Errorf("invalid CF_ENFORCEMENT_ALLOW_PLAINTEXT")
+		}
+		c.AllowPlaintext = value
+	}
+	return c, nil
 }

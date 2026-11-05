@@ -94,7 +94,7 @@ func TestInternalReactivationChecksPreviouslyOpenedDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store, err := settings.New(context.Background(), 1, NewRepository(client), cfenforcement.NewPendingAuditClient(nil))
+	store, err := settings.New(context.Background(), 1, NewRepository(client), cfenforcement.NewRetryingClient(cfenforcement.Config{}))
 	if err != nil {
 		t.Fatal(err)
 	}

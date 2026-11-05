@@ -7,11 +7,13 @@ import (
 	"sync/atomic"
 	"time"
 
+	cf "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/cfenforcement"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 
 	api "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/api/server/ioc/proxy/v1"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/auditcodec"
@@ -111,6 +113,12 @@ func newAsyncAuditJournal(ctx context.Context, client api.AuditServiceClient, ca
 }
 
 func (j *auditJournal) Create(_ context.Context, record req.Record) error {
+	// Drop locally before a permanent transport-size rejection can hold the worker.
+	if proto.Size(&api.AppendAuditRecordRequest{Record: auditcodec.ToProto(record)}) > cf.MaxAuditRequestBytes {
+		j.metrics.Dropped(1)
+		return nil
+	}
+
 	j.closedMu.Lock()
 	if j.closed {
 		j.closedMu.Unlock()
@@ -152,7 +160,7 @@ func (j *auditJournal) run() {
 
 func isPermanentJournalError(err error) bool {
 	switch status.Code(err) {
-	case codes.PermissionDenied, codes.InvalidArgument, codes.Unauthenticated, codes.Canceled:
+	case codes.PermissionDenied, codes.InvalidArgument, codes.Unauthenticated, codes.Canceled, codes.Unimplemented, codes.FailedPrecondition:
 		return true
 	}
 	return false
@@ -162,8 +170,11 @@ func (j *auditJournal) deliver(record req.Record) {
 	backoff := journalRetryInitial
 	for {
 		requestCtx, cancel := context.WithTimeout(j.ctx, j.timeout)
-		_, err := j.client.AppendAuditRecord(requestCtx, &api.AppendAuditRecordRequest{Record: auditcodec.ToProto(record)})
+		receipt, err := j.client.AppendAuditRecord(requestCtx, &api.AppendAuditRecordRequest{Record: auditcodec.ToProto(record)})
 		cancel()
+		if err == nil && (receipt.GetAuditRecordId() == "" || receipt.GetAuditRecordId() != record.ID) {
+			err = status.Error(codes.Unknown, "journal receipt ID mismatch")
+		}
 		if err == nil || status.Code(err) == codes.AlreadyExists {
 			if metrics, ok := j.metrics.(ReachabilityMetrics); ok {
 				metrics.Reachable(true)

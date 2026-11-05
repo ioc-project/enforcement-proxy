@@ -1,6 +1,9 @@
 {{- if .Values.runtime.enabled }}
 {{- /* Environment of mediation-core, read with envFrom. DB_PASSWORD stays a secretKeyRef in the Deployment. */ -}}
 {{- include "ep.validateAdapter" . }}
+{{- if has .Values.mediationCore.auditPersistenceMode (list "AUDIT_PERSISTENCE_MODE_CFN" "AUDIT_PERSISTENCE_MODE_INTERNAL_AND_CFN") }}
+{{- $cf := required "operator.runtime.CF_ENFORCEMENT_ADDRESS is required for CFN audit delivery" .Values.operator.runtime.CF_ENFORCEMENT_ADDRESS }}
+{{- end }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -18,6 +21,10 @@ data:
   BFF_GRPC_TLS_CERT_FILE: /run/journal/tls.crt
   BFF_GRPC_TLS_KEY_FILE: /run/journal/tls.key
   BFF_GRPC_AUDIT_WRITER_IDENTITIES: {{ .Values.journal.writerIdentities | quote }}
+  {{- /* Reuse the protected CF settings already supplied to the runtimes. */}}
+  {{- range $key := list "CF_ENFORCEMENT_ADDRESS" "CF_ENFORCEMENT_TIMEOUT" "CF_ENFORCEMENT_ALLOW_PLAINTEXT" }}
+  {{ $key }}: {{ index $.Values.operator.runtime $key | toString | quote }}
+  {{- end }}
   AUDIT_PERSISTENCE_MODE: {{ .Values.mediationCore.auditPersistenceMode | quote }}
 
 {{- end }}

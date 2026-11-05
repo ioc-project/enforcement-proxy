@@ -69,6 +69,7 @@ def configure(owner, repo, cf, adapter, images=None, identity=None, *, preview=F
         'DEMO_CE_CONFIG_FILE': str(directory / 'ce-config.json'),
         'DEMO_CE_INPUT_DIGEST': ce_input_digest(directory),
         'DEMO_CE_NAME': 'noa-demo-ce',
+        'AUDIT_PERSISTENCE_MODE': values.get('AUDIT_PERSISTENCE_MODE') or 'AUDIT_PERSISTENCE_MODE_INTERNAL_AND_CFN',
     }
     if not values.get('DEMO_MAS_IMAGE'):
         context['DEMO_MAS_IMAGE'] = 'ghcr.io/cisco-eti/oxp/container-images/noa-trip-planner-a2a:latest'

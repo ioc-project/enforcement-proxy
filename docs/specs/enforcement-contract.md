@@ -54,8 +54,8 @@ static-route deployment fallback. Live qualification of the rebuilt adapters rem
 The controller performs no CFN registry read, name/URL resolution or membership validation.
 No `GetMASIdentity` or other discovery RPC is requested, and this decision adds no wire fields.
 
-Workspace stays fixed `default`; the request has no `workspace_id`. CFN uses its configured workspace
-internally. The inspected CFN handler forwards submitted source/destination references to its CE;
+The request has no `workspace_id`. CFN resolves the submitted MAS through its assigned
+workspace/configuration snapshot; the proxy adds no workspace lookup or registry read. The inspected CFN handler forwards submitted source/destination references to its CE;
 a disposition is not proof of registry membership. The deployer owns ID correctness and must reflect
 CFN-only changes/deletions in deployment configuration. The Docker renderer copies a declared MCP
 server's exact `mcp_server_id` into `destination_agent_id` with MCP metadata. The deployer supplies
@@ -393,8 +393,8 @@ local evidence; [tracing contract](tracing-contract.md) is deferred architecture
 ## Related CFN audit persistence agreement
 
 Published `GetDisposition` returns a decision; it is not audit ingestion or a persistence receipt.
-The separate CFN audit-record persistence contract remains open in Beads `hck.2`, with concrete
-client and real stored-record qualification in `hck.3`. [ADR 0043](../decisions/0043-audit-persistence-destinations-and-backend-settings.md)
+The separate CFN-owned append contract is adopted under `hck.2`, with the real forwarding client
+and local journal-to-CFN stored-record qualification under `hck.3`. [ADR 0043](../decisions/0043-audit-persistence-destinations-and-backend-settings.md)
 and the [persistence specification](audit-persistence-settings.md#cfn-grpc--implementation-note)
 define the current settings and pending seam. Rafael selected the existing AuditRecord proto on 2026-10-28. The
 [delivery definition](audit-persistence-settings.md#cfn-audit-delivery-contract--defined-2026-10-28)

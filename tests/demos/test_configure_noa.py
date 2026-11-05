@@ -16,6 +16,15 @@ SPEC.loader.exec_module(configure)
 
 
 class ConfigureNoaTest(unittest.TestCase):
+    def test_demo_audit_default_is_dual_and_explicit_owner_mode_is_preserved(self):
+        with patch.dict(os.environ, {}, clear=True):
+            context = configure.configure(self.owner, self.repo, self.cf, 'envoy', preview=True)
+        self.assertEqual(context['AUDIT_PERSISTENCE_MODE'], 'AUDIT_PERSISTENCE_MODE_INTERNAL_AND_CFN')
+        self.owner.write_text('AUDIT_PERSISTENCE_MODE=AUDIT_PERSISTENCE_MODE_INTERNAL\n')
+        with patch.dict(os.environ, {}, clear=True):
+            context = configure.configure(self.owner, self.repo, self.cf, 'envoy', preview=True)
+        self.assertEqual(context['AUDIT_PERSISTENCE_MODE'], 'AUDIT_PERSISTENCE_MODE_INTERNAL')
+
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)

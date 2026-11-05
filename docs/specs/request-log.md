@@ -10,7 +10,7 @@ answers `OPTIONS` preflight with `GET, OPTIONS`; it does not support browser cre
 
 [ADR 0043](../decisions/0043-audit-persistence-destinations-and-backend-settings.md)
 and the [persistence/settings spec](audit-persistence-settings.md) define configurable internal,
-CFN, dual and disabled audit destinations. The backend implements boot/runtime selection; CFN delivery remains pending. The internal
+CFN, dual and disabled audit destinations. The backend implements boot/runtime selection and committed CFN delivery through the published CF-owned contract. The internal
 writer is used only in `INTERNAL` and `INTERNAL_AND_CFN`; `CFN`/`NONE` periods create local
 evidence gaps. Record validation, capture and journal loss semantics below still apply.
 
@@ -73,7 +73,7 @@ availability claim.
 
 There is no automatic record expiry in the mediation-core. Internal PostgreSQL retention, backup
 and deletion belong to the local debug deployment. Production retention, deletion, access and any
-legal-hold requirements belong to the pending CFN audit-persistence agreement (`hck.2`); the proxy
+legal-hold requirements belong to the CF-owned audit storage policy; the proxy
 has no production database or UI. A durable local
 outbox requires a new decision if records must survive process restart or the required mediation-core
 outage window cannot fit safely in memory.
@@ -199,8 +199,8 @@ a current service dependency. Capture privacy and event timing must agree across
 ## Operational console logs
 
 Audit records have a separate production destination: CFN. The proxy's Explorer/internal database
-are local debug tools, not production audit storage. CFN record ingestion and persistence are
-pending under `hck.2`/`hck.3`; log output and a selected `CFN` mode are not remote persistence
+are local debug tools, not production audit storage. CFN record ingestion uses the pinned CF-owned append API and committed receipts; log output and
+a selected `CFN` mode alone are not remote persistence
 receipts. See [persistence settings](audit-persistence-settings.md).
 
 The [proxy workflows](proxy-workflows.md) connect these stages to Mermaid sequence diagrams and a

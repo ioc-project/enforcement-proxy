@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/cfenforcement"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"sync"
 	"testing"
 
@@ -133,8 +135,8 @@ func TestBothDestinationsAreAttemptedIndependently(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := store.Create(context.Background(), req.Record{}); !errors.Is(err, localErr) || calls != 1 {
-			t.Fatalf("both append = %v, remote attempts %d; want %v, 1", err, calls, localErr)
+		if err := store.Create(context.Background(), req.Record{}); !errors.Is(err, remoteErr) || calls != 1 {
+			t.Fatalf("both append = %v, remote attempts %d; want remote failure, 1", err, calls)
 		}
 		if err := store.Update(context.Background(), 2); err != nil {
 			t.Fatal(err)
@@ -190,7 +192,7 @@ func TestInternalWriterErrorsArePreserved(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, mode := range []api.AuditPersistenceMode{1, 3} {
+		for _, mode := range []api.AuditPersistenceMode{1} {
 			if err := store.Update(context.Background(), mode); err != nil {
 				t.Fatal(err)
 			}
@@ -253,5 +255,60 @@ func TestConcurrentReadsUpdatesAndAppends(t *testing.T) {
 }
 
 func newStore(ctx context.Context, mode api.AuditPersistenceMode, writer LocalWriter) (*Store, error) {
-	return New(ctx, mode, writer, cfenforcement.NewPendingAuditClient(nil))
+	return New(ctx, mode, writer, auditClientFunc(func(context.Context, req.Record) error { return nil }))
+}
+
+func TestDualDestinationPartialWritesNeedBothReceipts(t *testing.T) {
+	for _, first := range []string{"local", "CFN"} {
+		t.Run(first, func(t *testing.T) {
+			localStored, remoteStored := false, false
+			attempt := 0
+			store, err := New(context.Background(), 3, writerFunc(func(context.Context, req.Record) error {
+				if attempt == 1 && first == "CFN" {
+					return status.Error(codes.Unavailable, "local offline")
+				}
+				if localStored {
+					return req.ErrAlreadyExists
+				}
+				localStored = true
+				return nil
+			}), auditClientFunc(func(context.Context, req.Record) error {
+				if attempt == 1 && first == "local" {
+					return status.Error(codes.Unavailable, "CF offline")
+				}
+				remoteStored = true
+				return nil
+			}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			attempt = 1
+			if err = store.Create(context.Background(), req.Record{ID: "stable"}); status.Code(err) != codes.Unavailable {
+				t.Fatalf("partial write acknowledged: %v", err)
+			}
+			attempt = 2
+			if err = store.Create(context.Background(), req.Record{ID: "stable"}); err != nil {
+				t.Fatal(err)
+			}
+			if !localStored || !remoteStored {
+				t.Fatal("missing destination")
+			}
+		})
+	}
+}
+
+func TestCFNModeRequiresConfiguredDestination(t *testing.T) {
+	writer := writerFunc(func(context.Context, req.Record) error { return nil })
+	client := cfenforcement.NewRetryingClient(cfenforcement.Config{})
+	defer client.Close()
+	store, err := New(context.Background(), 4, writer, client)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = store.Update(context.Background(), 2); status.Code(err) != codes.FailedPrecondition || store.Mode() != 4 {
+		t.Fatalf("unconfigured destination activated: %v, %v", err, store.Mode())
+	}
+	if _, err = New(context.Background(), 3, writer, client); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("unconfigured dual boot accepted: %v", err)
+	}
 }

@@ -26,6 +26,17 @@ spec.loader.exec_module(platform)
 
 
 class NoaKubernetesTest(unittest.TestCase):
+    def test_demo_core_defaults_to_dual_audit_and_uses_the_adapter_cf_destination(self):
+        objects = self.render('--set-string', 'environment.CF_ENFORCEMENT_ADDRESS=other-cf:9003',
+                              '--set-string', 'environment.CF_ENFORCEMENT_TIMEOUT=750ms')
+        core = next(o for o in objects if o['kind'] == 'Deployment' and
+                    o['spec']['template']['metadata']['labels']['app'] == 'mediation-core')
+        env = {e['name']: e.get('value') for e in core['spec']['template']['spec']['containers'][0]['env']}
+        self.assertEqual(env['AUDIT_PERSISTENCE_MODE'], 'AUDIT_PERSISTENCE_MODE_INTERNAL_AND_CFN')
+        self.assertEqual(env['CF_ENFORCEMENT_ADDRESS'], 'other-cf:9003')
+        self.assertEqual(env['CF_ENFORCEMENT_TIMEOUT'], '750ms')
+        self.assertEqual(env['CF_ENFORCEMENT_ALLOW_PLAINTEXT'], 'true')
+
     def driver(self):
         self.assertTrue((DEMO / 'runtime/run.py').is_file(), 'NOA Kubernetes driver is missing')
         spec = importlib.util.spec_from_file_location('noa_minikube', DEMO / 'runtime/run.py')
@@ -278,7 +289,7 @@ class NoaSettingsTest(unittest.TestCase):
             for mode in (*modes, None, ''):
                 with self.subTest(adapter=adapter, mode=mode):
                     self.assertEqual(self.rendered_backend_mode(adapter, mode),
-                                     mode or 'AUDIT_PERSISTENCE_MODE_INTERNAL')
+                                     mode or 'AUDIT_PERSISTENCE_MODE_INTERNAL_AND_CFN')
 
     def test_explicit_environment_does_not_inherit_process_image_overrides(self):
         with patch.dict(settings.os.environ, {'SHADI_VERIFIER_IMAGE': 'registry.invalid/ambient:latest'}):
@@ -406,7 +417,7 @@ class MinikubeDemoDispatchTest(unittest.TestCase):
         for adapter, receiver in (('envoy', 'noa-mcp'), ('shadi', 'noa-mcp')):
             with self.subTest(adapter=adapter):
                 objects = self.render(adapter, LOG_FORMAT='json', LOG_LEVEL='debug',
-                                      NO_COLOR='1', DEMO_CE_LOG_FORMAT='console')
+                                      NO_COLOR='1', DEMO_CE_LOG_FORMAT='console', CF_ENFORCEMENT_TIMEOUT='750ms')
                 deployments = {o['spec']['template']['metadata']['labels']['app']: o for o in objects if o['kind'] == 'Deployment'}
                 self.assertTrue(workers | specialists | {'noa', 'noa-ui', receiver,
                     'ioc-scale-cf-demo-ce', 'event-exporter', 'otel-collector',
@@ -442,6 +453,9 @@ class MinikubeDemoDispatchTest(unittest.TestCase):
                 def environment(name):
                     container = deployments[name]['spec']['template']['spec']['containers'][0]
                     return {e['name']: e.get('value') for e in container['env']}
+                cf_runtime = settings.runtime({'CF_ENFORCEMENT_TIMEOUT': '750ms'}, adapter)
+                for key in ('CF_ENFORCEMENT_ADDRESS', 'CF_ENFORCEMENT_TIMEOUT', 'CF_ENFORCEMENT_ALLOW_PLAINTEXT'):
+                    self.assertEqual(environment('mediation-core')[key], cf_runtime[key])
                 ce = environment('ioc-scale-cf-demo-ce')
                 self.assertEqual(environment('ioc-scale-cf-mgmt-svc')['LOG_LEVEL'], 'WARNING')
                 for name in specialists|{'noa'}:

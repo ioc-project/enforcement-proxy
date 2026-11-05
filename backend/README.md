@@ -52,8 +52,8 @@ Public import paths under `pkg/` are preserved; generated code under `api/server
 Envoy and the SHADi verifier own CF enforcement clients and journal connections. The mediation-core
 selects the audit destination and owns PostgreSQL only for internal modes. The database, BFF and
 Explorer are local debugging facilities; production targets CFN audit persistence with no proxy UI
-or database. CFN ingestion and its real delivery client remain pending; selecting `CFN` currently
-stores no records. See [audit persistence](../docs/specs/audit-persistence-settings.md).
+or database. CFN delivery consumes the pinned CF-owned generated append client and acknowledges
+committed storage through the existing bounded journal. See [audit persistence](../docs/specs/audit-persistence-settings.md).
 Journal mTLS is default; local plaintext requires explicit paired flags. The bounded volatile
 queue can drop any record, including a block record. Boundary routes freeze complete selected HTTP
 input, publish a completed SDK span to the Collector, then submit that activity pair to CF.

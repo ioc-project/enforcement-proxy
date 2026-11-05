@@ -43,10 +43,10 @@ function CfnNotice({ internal }: { internal: boolean }) {
     <div className="flex gap-2 rounded-md border border-amber-400/25 bg-amber-400/5 p-3 text-sm text-amber-200">
       <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
       <p>
-        CFN delivery is not implemented.{" "}
+        Delivery is best effort.{" "}
         {internal
-          ? "This mode currently stores records only in the internal database."
-          : "This mode currently stores no audit records."}
+          ? "Both destinations must confirm storage; unsent records may be lost during outages or restarts."
+          : "CFN confirms delivery after saving each record; unsent records may be lost during outages or restarts."}
       </p>
     </div>
   );
@@ -75,9 +75,9 @@ function StorageDestinations({
     {
       label: "CFN delivery",
       icon: Cloud,
-      status: selected.usesCfn ? "Not implemented" : "Not selected",
+      status: selected.usesCfn ? "Selected" : "Not selected",
       description: selected.usesCfn
-        ? "Selected, but no records are sent to CFN yet."
+        ? "New records are delivered to CFN and acknowledged after storage."
         : "CFN is not a destination for new records.",
       tone: selected.usesCfn
         ? "border-amber-400/25 bg-amber-400/10 text-amber-200"

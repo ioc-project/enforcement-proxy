@@ -38,7 +38,13 @@ spec:
         - name: DB_NAME
           value: {{ include "noa.env" (dict "root" . "name" "DB_NAME" "default" "ioc_enforcement_proxy") | quote }}
         - name: AUDIT_PERSISTENCE_MODE
-          value: {{ include "noa.env" (dict "root" . "name" "AUDIT_PERSISTENCE_MODE" "default" "AUDIT_PERSISTENCE_MODE_INTERNAL") | quote }}
+          value: {{ include "noa.env" (dict "root" . "name" "AUDIT_PERSISTENCE_MODE" "default" "AUDIT_PERSISTENCE_MODE_INTERNAL_AND_CFN") | quote }}
+        - name: CF_ENFORCEMENT_ADDRESS
+          value: {{ include "noa.env" (dict "root" . "name" "CF_ENFORCEMENT_ADDRESS" "default" "ioc-scale-cfn-svc:9003") | quote }}
+        - name: CF_ENFORCEMENT_TIMEOUT
+          value: {{ include "noa.env" (dict "root" . "name" "CF_ENFORCEMENT_TIMEOUT" "default" "2s") | quote }}
+        - name: CF_ENFORCEMENT_ALLOW_PLAINTEXT
+          value: {{ include "noa.env" (dict "root" . "name" "CF_ENFORCEMENT_ALLOW_PLAINTEXT" "default" "true") | quote }}
         - name: BFF_GRPC_ADDRESS
           value: {{ include "noa.env" (dict "root" . "name" "BFF_GRPC_ADDRESS" "default" ":8081") | quote }}
         - name: BFF_HTTP_ADDRESS

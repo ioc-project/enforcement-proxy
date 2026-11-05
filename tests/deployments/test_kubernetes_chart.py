@@ -72,6 +72,19 @@ class KubernetesChartTests(unittest.TestCase):
             if obj['kind'] == 'RoleBinding':
                 self.assertEqual(obj['subjects'][0]['name'], account)
 
+    def test_cfn_forwarder_reuses_protected_disposition_connection(self):
+        docs = self.render('--set', 'runtime.enabled=true,postgres.enabled=false',
+                           '--set', 'mediationCore.auditPersistenceMode=AUDIT_PERSISTENCE_MODE_CFN',
+                           '--set-string', 'operator.runtime.CF_ENFORCEMENT_ADDRESS=cf.example:9003')
+        configs = [obj['data'] for obj in docs if obj['kind'] == 'ConfigMap']
+        core = next(data for data in configs if 'AUDIT_PERSISTENCE_MODE' in data)
+        runtime = next(data for data in configs if 'AUDIT_JOURNAL_ADDRESS' in data)
+        for key in ('CF_ENFORCEMENT_ADDRESS', 'CF_ENFORCEMENT_TIMEOUT',
+                    'CF_ENFORCEMENT_ALLOW_PLAINTEXT'):
+            self.assertEqual(core[key], runtime[key])
+        self.assertEqual(core['CF_ENFORCEMENT_ADDRESS'], 'cf.example:9003')
+        self.assertNotIn('DB_HOST', core)
+
     def test_no_database_modes_and_internal_requirement(self):
         for mode in ['AUDIT_PERSISTENCE_MODE_NONE','AUDIT_PERSISTENCE_MODE_CFN']:
             docs=self.render('--set','runtime.enabled=true,postgres.enabled=false','--set','mediationCore.auditPersistenceMode='+mode)
