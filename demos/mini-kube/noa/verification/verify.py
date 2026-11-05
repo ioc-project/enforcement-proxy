@@ -15,6 +15,7 @@ import uuid
 _identity_spec = importlib.util.spec_from_file_location('noa_minikube_identities', Path(__file__).with_name('identities.py'))
 _identity = importlib.util.module_from_spec(_identity_spec)
 _identity_spec.loader.exec_module(_identity)
+names = _identity.names
 
 
 # This demo owns its application-receipt assertions and execution probes.
@@ -107,7 +108,7 @@ def verify_sdk_events(cluster, root, namespace, request, audit, query, *, includ
         evidence.append(entry)
         try:
             started = datetime.now(timezone.utc)
-            raw = cluster.kubectl('-n', namespace, 'exec', '-i', 'deployment/noa-schedule-agent', '-c', 'app',
+            raw = cluster.kubectl('-n', namespace, 'exec', '-i', 'deployment/' + names.deployment('noa-schedule-agent'), '-c', 'app',
                                   '--', '/app/bin/python', '-', json.dumps([c[1] for c in cases]), data=script)
             result = json.loads(raw.strip().splitlines()[-1])
             entry['client'] = result
@@ -203,7 +204,7 @@ def assert_binding_coverage(bindings, expected, identities, *, now=None):
     """Describe supported grants without promoting opaque HTTPS to qualification."""
     now = now or datetime.now(timezone.utc)
     expected = set(expected)
-    assert len(bindings) == len(expected) and {b['spec']['workloadName'] for b in bindings} == expected, 'Unexpected native binding scope'
+    assert len(bindings) == len(expected) and {names.role(b['spec']['workloadName']) for b in bindings} == expected, 'Unexpected native binding scope'
     coverage = []
     for binding in bindings:
         meta, spec, status = binding['metadata'], binding['spec'], binding['status']
@@ -229,7 +230,7 @@ def assert_binding_coverage(bindings, expected, identities, *, now=None):
         mediated = scope.get('mediated')
         identity_only = 'NoSupportedMediatedConnection' in unsupported
         if identity_only:
-            assert spec['workloadName'] == 'noa' and type(mediated) is int and mediated == 0, 'Unexpected identity-only member'
+            assert names.role(spec['workloadName']) == 'noa' and type(mediated) is int and mediated == 0, 'Unexpected identity-only member'
             assert status.get('phase') == 'Prepared', 'Identity-only member must not claim active mediation'
         else:
             assert type(mediated) is int and mediated > 0, 'Binding has no supported mediated connection'
@@ -269,7 +270,7 @@ def verify(cluster, root, namespace, workloads, wait_proxies, request, *, bindin
         (out / 'evidence.json').write_text(json.dumps(evidence, indent=2) + '\n')
 
     def query(sql):
-        raw = cluster.kubectl('-n', namespace, 'exec', 'deployment/clickhouse-server', '--', 'sh', '-c',
+        raw = cluster.kubectl('-n', namespace, 'exec', 'deployment/' + names.deployment('clickhouse-server'), '--', 'sh', '-c',
             'clickhouse-client --user "$CLICKHOUSE_USER" --password "$CLICKHOUSE_PASSWORD" --query "$1"', 'evidence', sql)
         return [json.loads(line) for line in raw.splitlines() if line.strip()]
 
@@ -278,13 +279,13 @@ def verify(cluster, root, namespace, workloads, wait_proxies, request, *, bindin
         code = "import json,urllib.request; print(json.dumps(json.load(urllib.request.urlopen('http://127.0.0.1:8000/execution-count',timeout=5))))"
         for workload in workloads:
             snapshots[workload.removeprefix('noa-')] = json.loads(cluster.kubectl(
-                '-n', namespace, 'exec', 'deployment/' + workload, '-c', 'app', '--', '/app/bin/python', '-c', code))
+                '-n', namespace, 'exec', 'deployment/' + names.deployment(workload), '-c', 'app', '--', '/app/bin/python', '-c', code))
         return snapshots
 
     def writer_metrics():
         result = {}
         for role in binding_workloads:
-            raw = cluster.kubectl('-n', namespace, 'exec', 'deployment/' + role, '-c', 'istio-proxy', '--', '/usr/local/bin/pilot-agent', 'request', 'GET', 'stats?format=json&filter=ioc.audit_journal')
+            raw = cluster.kubectl('-n', namespace, 'exec', 'deployment/' + names.deployment(role), '-c', 'istio-proxy', '--', '/usr/local/bin/pilot-agent', 'request', 'GET', 'stats?format=json&filter=ioc.audit_journal')
             result[role] = {s['name']: s['value'] for s in json.loads(raw)['stats']}
         return result
 
@@ -310,7 +311,7 @@ def verify(cluster, root, namespace, workloads, wait_proxies, request, *, bindin
         evidence["initial_writer_metrics"] = writer_metrics()
         with contextlib.ExitStack() as stack:
             ui = stack.enter_context(cluster.forward('noa-ui', 80))
-            audit = stack.enter_context(cluster.forward('enforcement-mediation-core', 8082))
+            audit = stack.enter_context(cluster.forward('mediation-core', 8082))
 
             def beat(action, prompt):
                 marker = 'noa-outage-' + uuid.uuid4().hex if action == 'outage' else None
@@ -379,7 +380,7 @@ def verify(cluster, root, namespace, workloads, wait_proxies, request, *, bindin
             deployment = json.loads(cluster.kubectl('-n', namespace, 'get', 'deployment', 'ioc-scale-cfn-svc', '-o', 'json'))
             replicas = deployment['spec']['replicas']
             try:
-                cluster.kubectl('-n', namespace, 'scale', 'deployment/ioc-scale-cfn-svc', '--replicas=0')
+                cluster.kubectl('-n', namespace, 'scale', 'deployment/' + names.deployment('ioc-scale-cfn-svc'), '--replicas=0')
                 for _ in range(120):
                     pods = json.loads(cluster.kubectl('-n', namespace, 'get', 'pods', '-l', 'app=ioc-scale-cfn-svc', '-o', 'json'))
                     if not pods['items']:
@@ -388,7 +389,7 @@ def verify(cluster, root, namespace, workloads, wait_proxies, request, *, bindin
                 assert not pods['items'], 'CFN did not stop'
                 beat('outage', 'Delegate ONLY to schedule_agent to read morning train departures from Celestia to Luminos. Answer briefly.')
             finally:
-                cluster.kubectl('-n', namespace, 'scale', 'deployment/ioc-scale-cfn-svc', '--replicas=' + str(replicas))
+                cluster.kubectl('-n', namespace, 'scale', 'deployment/' + names.deployment('ioc-scale-cfn-svc'), '--replicas=' + str(replicas))
                 cluster.wait('ioc-scale-cfn-svc')
             bindings, coverage = current_bindings(cluster, namespace, binding_workloads, identities, wait_proxies, runtime_ready)
             evidence['bindings'] = bindings

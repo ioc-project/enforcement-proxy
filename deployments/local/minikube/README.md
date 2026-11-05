@@ -1,6 +1,10 @@
 # Local Minikube controller installation
 
 This installs the canonical identity controller in an existing Minikube profile.
+Default workload/Service names use the `ioc-enforcement-proxy-` prefix with
+`operator`, `mediation-core`, `explorer-ui` and `postgres` suffixes, matching the
+Compose component pattern. See the [chart component names](../../helm/ioc-enforcement-proxy/README.md#component-names).
+PVCs and Secrets retain their release names.
 The same operator reconciles Envoy and SHADi identities; it generates adapter
 resources, routes and credentials from scoped workloads and their supported
 connection settings. It does not install a sample MAS or read CFN registrations.

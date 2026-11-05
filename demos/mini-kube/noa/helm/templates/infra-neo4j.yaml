@@ -2,7 +2,7 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: neo4j
+  name: {{ include "noa.deployment" (dict "root" . "name" "neo4j") }}
   namespace: {{ .Release.Namespace | quote }}
   labels: &id001
     app: neo4j

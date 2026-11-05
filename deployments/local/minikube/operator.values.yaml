@@ -18,11 +18,11 @@ operator:
     # Replace with the reachable host IP if cluster DNS cannot resolve this name.
     CF_ENFORCEMENT_ADDRESS: host.minikube.internal:9003
     CF_ENFORCEMENT_ALLOW_PLAINTEXT: "true"
-    AUDIT_JOURNAL_ADDRESS: ioc-scale-enforcement-proxy-mediation-core.ioc-enforcement.svc.cluster.local:8081
+    AUDIT_JOURNAL_ADDRESS: ioc-enforcement-proxy-mediation-core.ioc-enforcement.svc.cluster.local:8081
     AUDIT_JOURNAL_TLS_SERVER_NAME: journal.internal
     # Native application-owned context. Boundary publication additionally needs
     # the Collector settings documented in the operator guide.
     BOUNDARY_ACTIVITY_ENABLED: "false"
   # Supply operator.identities and the installation journal credential references.
-  # The default journal client Secret is ioc-scale-enforcement-proxy-journal-client.
+  # The default journal client Secret is <release>-ioc-enforcement-proxy-journal-client.
   identities: {}

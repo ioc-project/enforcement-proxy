@@ -142,7 +142,7 @@ spec:
   - to:
     - podSelector:
         matchLabels:
-          app: enforcement-mediation-core
+          app: mediation-core
     ports:
     - protocol: TCP
       port: 8081
@@ -199,7 +199,7 @@ spec:
   - to:
     - podSelector:
         matchLabels:
-          app: enforcement-mediation-core
+          app: mediation-core
     ports:
     - protocol: TCP
       port: 8081

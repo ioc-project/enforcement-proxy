@@ -2,18 +2,18 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: enforcement-explorer
+  name: {{ include "noa.deployment" (dict "root" . "name" "frontend") }}
   namespace: {{ .Release.Namespace | quote }}
   labels: &id001
-    app: enforcement-explorer
+    app: frontend
     ioc.cisco.com/demo: noa-minikube
     app.kubernetes.io/instance: {{ .Release.Name | quote }}
     app.kubernetes.io/managed-by: Helm
 spec:
-  replicas: {{ dig "enforcement-explorer" "replicas" 1 .Values.workloads }}
+  replicas: {{ dig "frontend" "replicas" 1 .Values.workloads }}
   selector:
     matchLabels:
-      app: enforcement-explorer
+      app: frontend
   strategy:
     type: RollingUpdate
   template:
@@ -75,16 +75,16 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: enforcement-explorer
+  name: frontend
   namespace: {{ .Release.Namespace | quote }}
   labels:
-    app: enforcement-explorer
+    app: frontend
     ioc.cisco.com/demo: noa-minikube
     app.kubernetes.io/instance: {{ .Release.Name | quote }}
     app.kubernetes.io/managed-by: Helm
 spec:
   selector:
-    app: enforcement-explorer
+    app: frontend
   ports:
   - name: http
     port: 80

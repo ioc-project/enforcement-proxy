@@ -25,7 +25,7 @@ metadata:
   labels:
     app.kubernetes.io/managed-by: Helm
     ioc.cisco.com/demo: noa-minikube
-  name: rabbitmq
+  name: {{ include "noa.deployment" (dict "root" . "name" "rabbitmq") }}
   namespace: {{ .Release.Namespace | quote }}
 spec:
   replicas: 1
@@ -199,7 +199,7 @@ metadata:
   labels:
     app.kubernetes.io/managed-by: Helm
     ioc.cisco.com/demo: noa-minikube
-  name: {{ $name }}
+  name: {{ include "noa.deployment" (dict "root" $ "name" $name) }}
   namespace: {{ $.Release.Namespace | quote }}
 spec:
   replicas: 1

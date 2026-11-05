@@ -25,7 +25,8 @@ def values(images=None, mas_id='', registry=True, stack=True, env=None, activate
     if adapter not in ('envoy', 'shadi'):
         raise ValueError('adapter must be envoy or shadi')
     result = settings.expand(yaml.safe_load((DEMO / 'helm/values.yaml').read_text()), env)
-    result.update(adapter=adapter)
+    import names
+    result.update(adapter=adapter, deploymentPrefix=names.prefix(env))
     result['journal'] = settings.journal(env)
     result['mas']['id'] = mas_id
     result['registry']['enabled'] = registry
@@ -53,7 +54,7 @@ def values(images=None, mas_id='', registry=True, stack=True, env=None, activate
         raise ValueError('DEMO_CONTENT_CONFIG cannot override the native canonical identity policy')
     if mas_id and env.get('ADAPTER_IDENTITY_CONFIG'):
         import identity
-        result['configs']['config.json'] = identity.policy((DEMO / 'helm/files/config.json').read_text(), identity.config(mas_id,env), adapter)
+        result['configs']['config.json'] = identity.policy((DEMO / 'helm/files/config.json').read_text(), identity.config(mas_id,env), adapter, env)
     else:
         result['configs']['config.json'] = json.dumps({'rules': [], 'content_rules': []})
     # Only documented public selectors enter Helm; credentials remain Secret refs.

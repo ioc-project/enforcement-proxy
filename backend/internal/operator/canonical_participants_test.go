@@ -97,6 +97,29 @@ func TestCanonicalGroupBarrierRequiresCurrentNativeDestinationAndEndpoints(t *te
 	if ready, err := local.qualifyRouteParticipants(ctx, "agent", parsed); err != nil || !ready {
 		t.Fatalf("current native destination did not release source: ready=%v err=%v", ready, err)
 	}
+	// The destination is checked both as an adopted owner and as a route peer.
+	// One canonical cycle must not repeat its expensive native admin probes.
+	counter := &countingObservationProbe{ready: true}
+	r.Probe = counter
+	canonicalReconcile(t, r, cm.Name) // First publish the new Pod membership/profile.
+	// The fake API does not assign UIDs to controller-created ConfigMaps.
+	profile := &corev1.ConfigMap{}
+	if err := c.Get(ctx, client.ObjectKey{Namespace: "team", Name: BindingName(cm.Name, "peer") + "-profile"}, profile); err != nil {
+		t.Fatal(err)
+	}
+	profile.UID = "peer-profile"
+	if err := c.Update(ctx, profile); err != nil {
+		t.Fatal(err)
+	}
+	counter.calls = 0
+	canonicalReconcile(t, r, cm.Name)
+	if counter.calls != 1 {
+		t.Fatalf("one cycle probed an unchanged destination %d times", counter.calls)
+	}
+	canonicalReconcile(t, r, cm.Name)
+	if counter.calls != 2 {
+		t.Fatalf("next cycle reused a previous native observation: %d probes", counter.calls)
+	}
 	wrongPort := int32(9000)
 	slice.Ports[0].Port = &wrongPort
 	if err := c.Update(ctx, slice); err != nil {

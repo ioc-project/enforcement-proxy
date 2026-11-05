@@ -4,6 +4,13 @@
 {{- define "ep.fullname" -}}
 {{- default (printf "%s-%s" .Release.Name (include "ep.name" .)) .Values.fullnameOverride | trunc 48 | trimSuffix "-" -}}
 {{- end -}}
+{{/* Scoped Compose component names; persistent installation references remain stable. */}}
+{{- define "ep.component" -}}
+{{- $prefix := default "ioc-enforcement-proxy" .root.Values.fullnameOverride -}}
+{{- $suffix := .name -}}
+{{- if eq .name "frontend" -}}{{- $suffix = "explorer-ui" -}}{{- end -}}
+{{- printf "%s-%s" ($prefix | trunc (int (default 48 .prefixLimit)) | trimSuffix "-") $suffix -}}
+{{- end -}}
 {{- define "ep.selector" -}}
 app.kubernetes.io/name: {{ include "ep.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}

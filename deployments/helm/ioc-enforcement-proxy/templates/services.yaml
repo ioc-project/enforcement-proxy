@@ -6,7 +6,7 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ include "ep.fullname" $ }}-{{ $component }}
+  name: {{ include "ep.component" (dict "root" $ "name" $component) }}
   labels:
     {{- include "ep.labels" $ | nindent 4 }}
 spec:

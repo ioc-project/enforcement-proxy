@@ -37,6 +37,9 @@ LOCAL_AGENTS = (
 )
 AGENTS = (*LOCAL_AGENTS, ("noa-llm", None, "NOA model gateway"))
 DEMO = Path(__file__).resolve().parents[1]
+_NAMES_SPEC = importlib.util.spec_from_file_location("noa_physical_names", DEMO / "runtime/names.py")
+names = importlib.util.module_from_spec(_NAMES_SPEC)
+_NAMES_SPEC.loader.exec_module(names)
 RECEIPT_NAME = "provisioning-receipt.json"
 ARTIFACT_NAMES = ("identities.json", "ce-config.json", "mas-id")
 
@@ -159,7 +162,8 @@ def _agents(adapter):
 
 
 def _workload_ref(receipt, service):
-    return f"kubernetes:{receipt['scope']}/Deployment:{service}"
+    name = names.deployment(service, {"DEMO_CONTAINER_PREFIX": receipt["deployment_prefix"]})
+    return f"kubernetes:{receipt['scope']}/Deployment:{name}"
 
 
 def _artifacts(receipt, ce_template):
@@ -182,6 +186,7 @@ def _load_receipt(path, platform, scope, management_origin, input_hash):
             raise ValueError()
         if receipt.get("state") not in ("creation_pending", "created", "complete") or not _valid_id(receipt.get("workspace_id")):
             raise ValueError()
+        names.prefix({"DEMO_CONTAINER_PREFIX": receipt["deployment_prefix"]})
         uuid.UUID(receipt["operation_id"])
         mapping = receipt["identity_map"]
         agents = _agents(receipt.get("adapter", "envoy"))
@@ -237,10 +242,11 @@ def provision(management, config, namespace, output, timeout=90, cfn_name="", de
         raise ProvisioningError("recovery requires an exact canonical MAS ID")
     if not isinstance(timeout, (int, float)) or not math.isfinite(timeout) or timeout < 0:
         raise ProvisioningError("timeout must be finite and nonnegative")
-    if not isinstance(config, dict) or config.get("workspace") != "default" or set(config) != set(bootstrap.REQUIRED) or any(not _valid_id(config.get(key)) for key in bootstrap.REQUIRED):
+    if not isinstance(config, dict) or config.get("workspace") != "default" or set(config) - {"deployment_prefix"} != set(bootstrap.REQUIRED) or any(not _valid_id(config.get(key)) for key in bootstrap.REQUIRED):
         raise ProvisioningError("bootstrap configuration is incomplete")
     if adapter not in ("envoy", "shadi"):
         raise ProvisioningError("adapter must be envoy or shadi")
+    deployment_prefix = names.prefix({"DEMO_CONTAINER_PREFIX": config.get("deployment_prefix", "ioc-scale-demo-noa")})
     agents = _agents(adapter)
     management_url = management.base.rstrip("/")
     url = urlsplit(management_url)
@@ -287,7 +293,8 @@ def provision(management, config, namespace, output, timeout=90, cfn_name="", de
                                         "config": {"url": "http://noa-mcp:8001/mcp"}}]}
             receipt = {"version": 2, "state": "creation_pending", "operation_id": operation_id, "platform": platform, "scope": scope,
                        "management_origin": management_origin, "input_hash": input_hash, "workspace_id": workspace_id,
-                       "workspace": "default", "request": request, "identity_map": mapping}
+                       "workspace": "default", "request": request, "identity_map": mapping,
+                       "deployment_prefix": deployment_prefix}
             _atomic_write(receipt_path, _json_bytes(receipt))
             try:
                 created = management.call(collection, "POST", request)

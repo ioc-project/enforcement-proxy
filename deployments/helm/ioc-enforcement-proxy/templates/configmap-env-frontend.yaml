@@ -10,7 +10,7 @@ metadata:
     {{- include "ep.labels" . | nindent 4 }}
 data:
   PUBLIC_API_BASE_URL: {{ .Values.frontend.apiBaseUrl | quote }}
-  API_UPSTREAM_URL: {{ default (printf "http://%s-mediation-core:8082" (include "ep.fullname" .)) .Values.frontend.apiUpstreamUrl | quote }}
+  API_UPSTREAM_URL: {{ default (printf "http://%s:8082" (include "ep.component" (dict "root" . "name" "mediation-core"))) .Values.frontend.apiUpstreamUrl | quote }}
 {{- end }}
 
 {{- end }}

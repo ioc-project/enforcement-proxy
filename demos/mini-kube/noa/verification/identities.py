@@ -10,6 +10,7 @@ _spec = importlib.util.spec_from_file_location('noa_canonical_evidence', Path(__
 _canonical = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_canonical)
 DeploymentIdentity = _canonical.DeploymentIdentity
+names = _canonical.naming
 
 
 def member(identities, alias):

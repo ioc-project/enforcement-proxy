@@ -1,5 +1,5 @@
 {{- define "operator.name" -}}
-{{- printf "%s-operator" (include "ep.fullname" . | trunc 29 | trimSuffix "-") -}}
+{{- include "ep.component" (dict "root" . "name" "operator" "prefixLimit" 39) -}}
 {{- end -}}
 {{- define "operator.labels" -}}
 app.kubernetes.io/name: ioc-operator
