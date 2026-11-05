@@ -403,7 +403,7 @@ func (d *DockerRuntime) ApplyOpenShell(ctx context.Context, plan HTTPPlan, overr
 		if err != nil {
 			return err
 		}
-		command := []string{"sandbox", "create", "--name", w.Name, "--from", w.Image, "--policy", filepath.Join(d.Setup.OutputDirectory, "generations", plan.Generation, "deny.json"), "--output", "json", "--detach", "--no-auto-providers", "--restart-policy", "never", "--approval-mode", "manual", "--label", openShellOwnerLabel + "=" + d.openShellOwner(), "--label", openShellGenerationLabel + "=" + plan.Generation, "--label", openShellServiceLabel + "=" + w.Service}
+		command := []string{"sandbox", "create", "--name", w.Name, "--from", w.Image, "--policy", filepath.Join(d.Setup.OutputDirectory, openShellGenerations, plan.Generation, "deny.json"), "--output", "json", "--detach", "--no-auto-providers", "--restart-policy", "never", "--approval-mode", "manual", "--label", openShellOwnerLabel + "=" + d.openShellOwner(), "--label", openShellGenerationLabel + "=" + plan.Generation, "--label", openShellServiceLabel + "=" + w.Service}
 		for _, binding := range bindings {
 			command = append(command, "--env-from", binding)
 		}

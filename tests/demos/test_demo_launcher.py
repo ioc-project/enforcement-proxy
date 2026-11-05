@@ -32,7 +32,7 @@ class DemoLauncherTest(unittest.TestCase):
         shutil.copytree(ROOT / "scripts", self.repo / "scripts")
         self.demo = self.repo / "demos/docker-compose/noa"
         self.demo.mkdir(parents=True)
-        for name in ("bootstrap", "config", "compose", "verification"):
+        for name in ("bootstrap", "config", "compose", "verification", "openshell"):
             shutil.copytree(ROOT / "demos/docker-compose/noa" / name, self.demo / name,
                             ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
         shutil.copy(ROOT / "demos/docker-compose/noa/cf-contract.json", self.demo / "cf-contract.json")
@@ -458,6 +458,117 @@ sys.exit(int(os.getenv('RUNTIME_EXIT', '0')))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('identity=', result.stdout)
         self.assertEqual(self.calls(), [])
+
+
+class SharedBackendFlavorsTest(unittest.TestCase):
+    def setUp(self):
+        self.demo = DemoLauncherTest()
+        self.demo.setUp()
+        self.addCleanup(self.demo.doCleanups)
+        helper = self.demo.repo / 'scripts/demos/noa_openshell.py'
+        helper.write_text('''import json,os,sys
+from pathlib import Path
+root=Path(__file__).resolve().parents[2]
+sys.path.insert(0,str(root/'scripts/demos'))
+sys.path.insert(0,str(root/'demos/docker-compose/noa/verification'))
+from configure_noa import configure
+from openshell_identity import OpenShellIdentity
+context=configure(os.environ['DEMO_ENV_FILE'],root,os.environ['DEMO_CFN_DEPLOYMENT_ROOT'],'openshell',preview=True)
+with open(os.environ['TEST_RUNTIME_LOG'],'a') as log:
+    log.write(json.dumps({'native_hook':sys.argv[1]})+'\\n')
+if sys.argv[1]=='project':
+    path=Path(context['RUNTIME_IDENTITY_FILE']);path.parent.mkdir(parents=True,exist_ok=True)
+    path.write_text(json.dumps(OpenShellIdentity(context['DEMO_IDENTITY_DIRECTORY'],context['COMPOSE_PROJECT_NAME']).projection()))
+''')
+
+    def test_switches_reuse_owner_state_canonical_ids_and_backend_context(self):
+        fixture, url = self.demo.management()
+        override = self.demo.fixture / 'shared-backend.yaml'
+        override.write_text('volumes: {postgres: {name: existing-audit-data}}\n')
+        stable = None
+        for adapter in ('envoy', 'openshell', 'shadi', 'openshell'):
+            with self.subTest(adapter=adapter):
+                self.demo.runtime_log.unlink(missing_ok=True)
+                self.demo.log.unlink(missing_ok=True)
+                options = {'DEMO_COMPOSE_OVERRIDE': str(override)} if stable is None else {}
+                result = self.demo.run_demo('up', adapter, DEMO_MGMT_URL=url, **options)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                owner = self.demo.values()
+                current = {key: owner[key] for key in ('COMPOSE_PROJECT_NAME', 'RUNTIME_STATE_DIRECTORY',
+                    'DEMO_CANONICAL_IDENTITY_FILE', 'DEMO_IDENTITY_DIRECTORY', 'JOURNAL_TLS_DIRECTORY')}
+                if stable is None:
+                    stable = current
+                self.assertEqual(current, stable)
+                self.assertEqual(owner['COMPOSE_FILE'].split(os.pathsep)[-1], str(override))
+                self.assertEqual(len(fixture.created), 1)
+                canonical = json.loads(Path(owner['DEMO_CANONICAL_IDENTITY_FILE']).read_text())
+                if adapter == 'openshell':
+                    projected = json.loads(Path(owner['RUNTIME_IDENTITY_FILE']).read_text())
+                    self.assertEqual(projected['mas_id'], canonical['mas_id'])
+                    self.assertEqual(len(projected['workloads']), 5)
+                    self.assertEqual(owner['AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL'], 'false')
+                    self.assertEqual(owner['BFF_GRPC_ALLOW_INSECURE_LOCAL'], 'false')
+                else:
+                    self.assertEqual(owner['RUNTIME_IDENTITY_FILE'], owner['DEMO_CANONICAL_IDENTITY_FILE'])
+                runtime = [row for row in self.demo.runtime_calls() if row.get('action') == 'up']
+                self.assertEqual(len(runtime), 1)
+                self.assertEqual(runtime[0]['env'], str(self.demo.owner))
+                calls = self.demo.calls()
+                self.assertFalse(any(arg in ('down', '--volumes', '--remove-orphans') for call in calls for arg in call))
+                self.assertFalse(any('ioc-noa-openshell-cf' in arg for call in calls for arg in call))
+
+    def test_retry_finishes_native_cleanup_only_after_replacement_is_active(self):
+        _, url = self.demo.management()
+        native = self.demo.demo / '.local/openshell'
+        native.mkdir(parents=True)
+        (native / 'gateway.compose.json').write_text('{}')
+        with self.demo.owner.open('a') as owner:
+            owner.write('RUNTIME_ADAPTER=envoy\n')
+        result = self.demo.run_demo('up', 'envoy', DEMO_MGMT_URL=url)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = self.demo.runtime_calls()
+        active = next(i for i, row in enumerate(calls) if row.get('action') == 'up')
+        cleanup = next(i for i, row in enumerate(calls) if row.get('native_hook') == 'gateway-down')
+        self.assertLess(active, cleanup)
+
+    def test_down_retires_only_open_shell_workloads_and_gateway(self):
+        _, url = self.demo.management()
+        result = self.demo.run_demo('up', 'openshell', DEMO_MGMT_URL=url)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.demo.log.unlink()
+        self.demo.runtime_log.unlink()
+        result = self.demo.run_demo('down', 'openshell',
+            EXISTING_SERVICES='demo-noa-ui\nnoa\npostgres\nmediation-core\nfrontend\nioc-scale-cfn-svc')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        removed = [call[-1] for call in self.demo.calls() if 'rm' in call]
+        self.assertEqual(set(removed), {'demo-noa-ui', 'noa'})
+        self.assertTrue(any(row.get('native_hook') == 'gateway-down' for row in self.demo.runtime_calls()))
+
+    def test_interrupted_switch_down_also_retires_the_recorded_native_gateway(self):
+        _, url = self.demo.management()
+        result = self.demo.run_demo('up', 'envoy', DEMO_MGMT_URL=url)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        native = self.demo.demo / '.local/openshell'
+        native.mkdir(parents=True)
+        (native / 'gateway.compose.json').write_text('{}')
+        self.demo.runtime_log.unlink()
+        result = self.demo.run_demo('down', 'envoy')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = self.demo.runtime_calls()
+        self.assertEqual(calls[0]['action'], 'down')
+        self.assertEqual(calls[-1]['native_hook'], 'gateway-down')
+
+    def test_openshell_external_attach_is_rejected_before_platform_or_owner_mutation(self):
+        identity = self.demo.fixture / 'external.json'
+        identity.write_text('{}')
+        before = self.demo.owner.read_bytes()
+        for action in ('up', 'attach'):
+            result = self.demo.run_demo(action, 'openshell', DEMO_IDENTITY_FILE=str(identity))
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn('external identity attachment is not supported', result.stderr)
+            self.assertEqual(self.demo.owner.read_bytes(), before)
+            self.assertEqual(self.demo.calls(), [])
+            self.assertEqual(self.demo.runtime_calls(), [])
 
 
 if __name__ == '__main__':

@@ -560,7 +560,7 @@ func TestOpenShellApplierUsesActualUUIDAndNoUnconfinedOriginal(t *testing.T) {
 		}
 	}
 	for _, file := range []string{"plan.json", "compose.override.json", "deny.json"} {
-		b, err := os.ReadFile(filepath.Join(opts.OutputDirectory, "generations", plan.Generation, file))
+		b, err := os.ReadFile(filepath.Join(opts.OutputDirectory, openShellGenerations, plan.Generation, file))
 		if err != nil {
 			t.Fatal(err)
 		}

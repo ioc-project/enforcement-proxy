@@ -171,7 +171,7 @@ func openDockerController(config DockerSetup, platform dockerPlatform) (*DockerC
 	}()
 	raw, err := os.ReadFile(filepath.Join(config.OutputDirectory, "state.json"))
 	if errors.Is(err, os.ErrNotExist) {
-		for _, name := range []string{"generations", "control"} {
+		for _, name := range []string{"generations", openShellGenerations, "openshell", "control"} {
 			if _, err := os.Lstat(filepath.Join(config.OutputDirectory, name)); !errors.Is(err, os.ErrNotExist) {
 				return nil, errors.New("durable state missing; recover installation before adoption")
 			}

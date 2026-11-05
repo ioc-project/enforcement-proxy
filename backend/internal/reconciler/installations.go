@@ -374,7 +374,7 @@ startDesired:
 
 func retireDockerInstallation(ctx context.Context, config DockerSetup) error {
 	if _, err := os.Stat(filepath.Join(config.OutputDirectory, "state.json")); errors.Is(err, os.ErrNotExist) {
-		for _, name := range []string{"generations", "control"} {
+		for _, name := range []string{"generations", openShellGenerations, "openshell", "control"} {
 			if _, err := os.Stat(filepath.Join(config.OutputDirectory, name)); !errors.Is(err, os.ErrNotExist) {
 				return errors.New("owned runtime lost its durable state; recovery required")
 			}

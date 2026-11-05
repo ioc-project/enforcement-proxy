@@ -1,7 +1,6 @@
 """Offline NOA OpenShell contracts. No Docker processes or live CF calls."""
 import asyncio
-import copy
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 import importlib.util
 from io import BytesIO, StringIO
 import json
@@ -23,6 +22,9 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 DEMO = ROOT / 'demos/docker-compose/noa'
 sys.path.insert(0, str(DEMO / 'verification'))
+from openshell_identity import OpenShellIdentity, SERVICES
+
+PROJECT = json.loads((DEMO / 'cf-contract.json').read_text())['project']
 
 
 def load(name, path):
@@ -33,6 +35,7 @@ def load(name, path):
 
 
 launcher = load('noa_openshell_launcher', ROOT / 'scripts/demos/noa_openshell.py')
+configuration = load('noa_openshell_configuration', ROOT / 'scripts/demos/configure_noa.py')
 fixture = load('noa_openshell_fixture', DEMO / 'openshell/setup.py')
 evidence = load('noa_openshell_evidence', DEMO / 'verification/openshell_evidence.py')
 verification = load('noa_openshell_verification', DEMO / 'verification/verify_openshell.py')
@@ -52,7 +55,7 @@ class CanonicalManagement(ManagementFixture):
 
 def canonical_fixture(directory, *, deferred=False):
     api = CanonicalManagement()
-    provision.provision(api, BOOTSTRAP_CONFIG, launcher.PROJECT, directory, timeout=0,
+    provision.provision(api, BOOTSTRAP_CONFIG, PROJECT, directory, timeout=0,
                         defer_ce_association=deferred)
     return api
 
@@ -186,7 +189,7 @@ class NativeModelProbeTest(unittest.TestCase):
 
     def test_controller_maintenance_refuses_other_or_shared_installations(self):
         runtime = object.__new__(verification.Runtime)
-        runtime.state_directory, runtime.project = Path('/private/owned-state'), 'ioc-noa-openshell'
+        runtime.state_directory, runtime.project = Path('/private/owned-state'), PROJECT
         for deployments in ([{'project': 'another'}], [{'project': runtime.project}, {'project': 'another'}]):
             reader = MagicMock()
             reader.manifest.return_value = {'deployments': deployments}
@@ -211,30 +214,14 @@ class NativeModelProbeTest(unittest.TestCase):
                         runtime.active_lease()
 
 
-def current_cf_model():
-    contract = json.loads((DEMO / 'cf-contract.json').read_text())
-    services = {name: {} for name in contract['services']}
-    for name, ports in contract['listens'].items():
-        services[name]['ports'] = [{'target': port, 'published': str(contract['host_ports'].get(name, port))} for port in ports]
-    for name, profiles in contract['profiles'].items():
-        services[name]['profiles'] = profiles
-    for name, environment in contract['environment'].items():
-        services[name]['environment'] = environment
-    services['ioc-scale-cf-demo-ce'].update(image='ghcr.io/cisco-eti/ioc-scale-cf-demo-ce/demo-ce:latest',
-        environment={'ADVERTISED_GRPC_ADDRESS': 'ioc-scale-cf-demo-ce:18001', 'CE_CONFIG_FILE': '/etc/demo-ce/config.json'},
-        ports=[{'target': 18000}, {'target': 18001}],
-        volumes=[{'type': 'bind', 'source': str(DEMO / 'config/config.json'), 'target': '/etc/demo-ce/config.json', 'read_only': True}])
-    return {'services': services, 'networks': {'default': {}}, 'volumes': {}}
-
-
 class OpenShellConfigurationTest(unittest.TestCase):
     def test_five_native_workloads_and_only_existing_canonical_identities(self):
         source = yaml.safe_load((DEMO / 'compose/compose.openshell.yaml').read_text())
         with tempfile.TemporaryDirectory() as directory:
             canonical_fixture(directory)
-            identity = launcher.OpenShellIdentity(directory, launcher.PROJECT)
+            identity = OpenShellIdentity(directory, PROJECT)
             original = (Path(directory) / 'identities.json').read_bytes()
-            identities = launcher.identities(directory)
+            identities = identity.projection()
             self.assertEqual((Path(directory) / 'identities.json').read_bytes(), original)
             self.assertEqual(len(json.loads(original)['workloads']), 6)
         known = set(identity.aliases.values())
@@ -256,7 +243,7 @@ class OpenShellConfigurationTest(unittest.TestCase):
 
     def test_native_business_and_telemetry_settings_are_distinct(self):
         source = yaml.safe_load((DEMO / 'compose/compose.openshell.yaml').read_text())
-        for name in launcher.SERVICES:
+        for name in SERVICES:
             env = source['services'][name]['environment']
             self.assertIn('OTLP_HTTP_ENDPOINT', env)
             if name == 'noa-mcp':
@@ -300,34 +287,15 @@ class OpenShellConfigurationTest(unittest.TestCase):
             with self.subTest(limit=invalid), self.assertRaises(ValueError):
                 fixture.gateway_config(Path('/private/noa'), invalid)
 
-    def test_isolated_cf_never_reuses_global_container_names_ports_or_storage(self):
-        raw = {'name': 'unrelated', 'services': {
-            'ioc-scale-cf-mgmt-svc': {'container_name': 'global-mgmt', 'ports': [{'target': 9000, 'published': '9000'}]},
-            'clickhouse-server': {'container_name': 'global-ch', 'ports': [{'target': 8123, 'published': '8123'}]},
-            'otel-collector': {}}, 'volumes': {'data': {'name': 'shared'}}, 'networks': {'default': {'name': 'shared'}}}
-        original = copy.deepcopy(raw)
-        safe = launcher.isolate_platform(raw)
-        self.assertEqual(raw, original)
-        self.assertFalse(any('container_name' in item for item in safe['services'].values()))
-        self.assertEqual(safe['services']['ioc-scale-cf-mgmt-svc']['ports'][0]['published'], '19000')
-        self.assertNotIn('ports', safe['services']['clickhouse-server'])
-        self.assertEqual(safe['services']['otel-collector']['ports'][0]['published'], '19318')
-        self.assertEqual(safe['volumes']['data']['name'], 'ioc-noa-openshell-cf_data')
-        raw['volumes']['data']['external'] = True
-        with self.assertRaisesRegex(ValueError, 'external'):
-            launcher.isolate_platform(raw)
-
-    def test_browser_ingress_is_routing_only_and_has_separate_ui_port(self):
+    def test_browser_ingress_is_routing_only_and_uses_the_shared_ui_port(self):
         source = yaml.safe_load((DEMO / 'compose/compose.openshell.yaml').read_text())
         ui = source['services']['demo-noa-ui']
-        self.assertNotIn('platform', ui)
-        self.assertIn('18190', ui['ports'][0])
-        self.assertNotIn('demo-noa-ui', launcher.SERVICES)
+        self.assertEqual(ui['platform'], '${DEMO_PLATFORM}')
+        self.assertEqual(ui['ports'], ['127.0.0.1:${NOA_UI_PORT:-18090}:80'])
+        self.assertNotIn('demo-noa-ui', SERVICES)
         config = (DEMO / 'openshell/ui.conf').read_text()
         self.assertIn('proxy_pass http://host.docker.internal:18830/', config)
         self.assertNotIn('auth_request', config)
-        platform = yaml.safe_load((DEMO / 'compose/compose.openshell-platform.yaml').read_text())
-        self.assertFalse(any('shadi' in name or 'explorer' in name for name in platform['services']))
 
     def test_native_a2a_targets_need_no_envoy_path_rewrite(self):
         source = yaml.safe_load((DEMO / 'compose/compose.openshell.yaml').read_text())
@@ -337,28 +305,30 @@ class OpenShellConfigurationTest(unittest.TestCase):
         self.assertEqual(source['services']['noa']['environment']['HTTP_CA_FILE'],
                          '/run/openshell-supervisor-ca/material/ca-bundle.crt')
 
-    def test_platform_overlay_keeps_only_noa_specific_ce_settings(self):
-        service = yaml.safe_load((DEMO / 'compose/compose.openshell-platform.yaml').read_text())['services']['ioc-scale-cf-demo-ce']
-        self.assertEqual(set(service), {'profiles', 'environment', 'volumes'})
+    def test_shared_overlay_owns_backend_ce_and_stable_collector_networks(self):
+        common = yaml.safe_load((DEMO / 'compose/compose.yaml').read_text())
+        shared = {'postgres', 'mediation-core', 'frontend', 'ioc-scale-cf-demo-ce', 'otel-collector'}
+        self.assertTrue(shared <= common['services'].keys())
+        for adapter in ('envoy', 'shadi', 'openshell'):
+            source = yaml.safe_load((DEMO / f'compose/compose.{adapter}.yaml').read_text())
+            self.assertFalse(shared & source['services'].keys(), adapter)
+        service = common['services']['ioc-scale-cf-demo-ce']
         self.assertEqual(set(service['environment']), {'CE_MAS_FILE', 'CE_CONTEXT_WAIT', 'CE_EVENT_SERVICE'})
         self.assertEqual(service['environment']['CE_MAS_FILE'], '/demo-state/mas-id')
-        self.assertEqual(service['volumes'], ['${DEMO_IDENTITY_DIRECTORY:?set by the launcher}:/demo-state:ro'])
-
-    def test_cf_preflight_reuses_shared_contract_and_rejects_ce_drift(self):
-        env = {'DEMO_CE_CONFIG_FILE': str(DEMO / 'config/config.json')}
-        valid = current_cf_model()
-        launcher.validate_platform(valid, env)
-        for kind in ('legacy image', 'wrong address', 'missing port', 'wrong config mount', 'writable config', 'missing service'):
-            changed = copy.deepcopy(valid)
-            ce = changed['services']['ioc-scale-cf-demo-ce']
-            if kind == 'legacy image': ce['image'] = 'ghcr.io/cisco-eti/ioc-scale-cf-demo-ce/ce-demo:latest'
-            elif kind == 'wrong address': ce['environment']['ADVERTISED_GRPC_ADDRESS'] = 'ioc-scale-cf-demo-ce:50051'
-            elif kind == 'missing port': ce['ports'] = [{'target': 18000}]
-            elif kind == 'wrong config mount': ce['volumes'][0]['source'] = '/unrelated/config.json'
-            elif kind == 'writable config': ce['volumes'][0]['read_only'] = False
-            else: del changed['services']['oxp-api']
-            with self.subTest(kind=kind), self.assertRaisesRegex(ValueError, 'CF contract mismatch before startup'):
-                launcher.validate_platform(changed, env)
+        mount, = service['volumes']
+        self.assertEqual(mount['source'], '${DEMO_IDENTITY_DIRECTORY:?set the canonical identity directory}')
+        self.assertEqual(mount['target'], '/demo-state')
+        self.assertTrue(mount['read_only'])
+        self.assertFalse(mount['bind']['create_host_path'])
+        collector = common['services']['otel-collector']
+        self.assertEqual(set(collector['networks']), {'default', 'noa-moderator', 'noa-schedule',
+                                                    'noa-itinerary', 'noa-concierge', 'noa-mcp'})
+        for network in set(collector['networks']) - {'default'}:
+            self.assertTrue(common['networks'][network]['internal'])
+        self.assertEqual(common['services']['agentbridge']['user'],
+                         '${NOA_RUNTIME_UID:-65532}:${NOA_RUNTIME_GID:-65532}')
+        middleware = yaml.safe_load((DEMO / 'compose/compose.openshell.yaml').read_text())['services']['openshell-middleware']
+        self.assertEqual(middleware['user'], '${NOA_RUNTIME_UID:?set by demo setup}:${NOA_RUNTIME_GID:?set by demo setup}')
 
     def test_bootstrap_generates_no_policy_engine_or_fake_caller(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -391,6 +361,17 @@ class OpenShellConfigurationTest(unittest.TestCase):
         self.assertEqual(settings['AUDIT_JOURNAL_TLS_SERVER_NAME'], fixture.JOURNAL_SERVER)
         self.assertEqual(settings['AUDIT_JOURNAL_WRITER_IDENTITIES'], fixture.JOURNAL_WRITER)
         self.assertEqual(settings['AUDIT_JOURNAL_ADDRESS'], 'mediation-core:8081')
+
+    def test_native_settings_preserve_shared_journal_selection_without_forking_backend(self):
+        env = {'JOURNAL_TLS_DIRECTORY': '/shared/noa/journal',
+               'AUDIT_JOURNAL_WRITER_IDENTITIES': 'spiffe://noa/journal/shared-writer',
+               'DB_PASSWORD': 'shared-db', 'FRONTEND_PORT': '18091',
+               'CF_ENFORCEMENT_ADDRESS': 'ioc-scale-cfn-svc:9003'}
+        settings = fixture.installation_settings(env, Path('/private/nvidia'))
+        for key in ('JOURNAL_TLS_DIRECTORY', 'AUDIT_JOURNAL_WRITER_IDENTITIES'):
+            self.assertEqual(settings[key], env[key])
+        self.assertFalse({'DB_PASSWORD', 'FRONTEND_PORT', 'CF_ENFORCEMENT_ADDRESS', 'RUNTIME_ADAPTER',
+                          'RUNTIME_STATE_DIRECTORY', 'COMPOSE_PROJECT_NAME', 'DEMO_CE_CONFIG_FILE'} & settings.keys())
 
 
 @unittest.skipUnless(shutil.which('openssl'), 'OpenSSL is required for certificate fixture checks')
@@ -479,308 +460,154 @@ class OpenShellCredentialTest(unittest.TestCase):
         self.assertFalse((journal / 'ca.key').exists())
 
 
-class OpenShellLauncherTest(unittest.TestCase):
-    def mocked_main(self, action, root, **overrides):
-        cf = root / 'cf'
-        cf.mkdir(exist_ok=True)
-        (cf / '.env').write_text('')
-        config = root / 'demo.env'
-        config.write_text('DEMO_AUDIT_DB_PASSWORD=local-test-password\nAI_GATEWAY_BASE_URL=https://provider.example/v1\nAI_GATEWAY_API_KEY=fixture-only\n')
-        state = root / 'state'
-        commands = []
-        raw = current_cf_model()
-        management = CanonicalManagement()
-        def execute(command, **kwargs):
-            command = [str(item) for item in command]
-            commands.append((command, kwargs))
-            output = ''
-            if 'config' in command and '--format' in command:
-                rendered = copy.deepcopy(raw)
-                rendered['services']['ioc-scale-cf-demo-ce']['volumes'][0]['source'] = kwargs['env']['DEMO_CE_CONFIG_FILE']
-                output = json.dumps(rendered)
-            if command[:2] == ['docker', 'compose'] and 'ps' in command:
-                output = command[-1] + '-fixture\n'
-            if str(DEMO / 'bootstrap/provision.py') in command:
-                option = lambda key: command[command.index(key) + 1]
-                output = provision.provision(management, BOOTSTRAP_CONFIG, option('--project'), option('--output'),
-                    timeout=0, defer_ce_association='--defer-ce-association' in command,
-                    recover_mas_id=option('--recover-mas-id') if '--recover-mas-id' in command else None,
-                    ce_template_path=option('--ce-template'), management_origin=option('--management-origin')) + '\n'
-            return subprocess.CompletedProcess(command, 0, output, '')
-        env = {'PATH': os.environ['PATH'], 'DEMO_ENV_FILE': str(config), 'DEMO_CFN_DEPLOYMENT_ROOT': str(cf),
-               'NOA_OPENSHELL_STATE_DIRECTORY': str(state), 'DEMO_BUILD': 'false', **overrides}
-        images = {'MEDIATION_CORE_IMAGE': 'core:fixture', 'OPENSHELL_MIDDLEWARE_IMAGE': 'middleware:fixture',
-                  'OPERATOR_DOCKER_IMAGE': 'operator:fixture', 'FRONTEND_IMAGE': 'frontend:fixture'}
-        with patch.dict(os.environ, env, clear=True), patch.object(sys, 'argv', ['noa_openshell.py', action]), \
-                patch.object(launcher.subprocess, 'run', side_effect=execute), \
-                patch.object(launcher, 'resolve_images', return_value=images), patch.object(launcher, 'Installation') as installation:
+class OpenShellSharedSetupTest(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name).resolve()
+        self.repo = self.root / 'repo'
+        self.demo = self.repo / 'demos/docker-compose/noa'
+        self.demo.mkdir(parents=True)
+        shutil.copy(DEMO / 'cf-contract.json', self.demo / 'cf-contract.json')
+        self.cf = self.root / 'cf'
+        self.cf.mkdir()
+        (self.cf / '.env').write_text('DB_PASSWORD=cf-database-only\n')
+        self.owner = self.root / 'owner.env'
+        self.runtime = self.root / 'native-runtime'
+        self.nvidia = self.root / 'nvidia'
+        self.journal = self.root / 'shared-journal'
+        self.owner.write_text(f'RUNTIME_STATE_DIRECTORY={self.runtime}\n'
+            f'NOA_OPENSHELL_STATE_DIRECTORY={self.nvidia}\nJOURNAL_TLS_DIRECTORY={self.journal}\n'
+            'DB_PASSWORD=shared-audit-db\nFRONTEND_PORT=18091\nNOA_UI_PORT=18190\n'
+            'AUDIT_JOURNAL_ADDRESS=mediation-core:8081\nAUDIT_JOURNAL_TLS_SERVER_NAME=mediation-core\n'
+            'AUDIT_JOURNAL_WRITER_IDENTITIES=spiffe://noa/journal/shared-writer\n'
+            'AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL=false\nBFF_GRPC_ALLOW_INSECURE_LOCAL=false\n'
+            'CF_ENFORCEMENT_ADDRESS=ioc-scale-cfn-svc:9003\n')
+        environment = patch.dict(os.environ, {'PATH': os.environ['PATH'], 'PYTHON': sys.executable,
+            'PYTHONDONTWRITEBYTECODE': '1'}, clear=True)
+        environment.start()
+        self.addCleanup(environment.stop)
+
+    def invoke(self, action):
+        with patch.object(launcher, 'ROOT', self.repo), patch.object(launcher, 'DEMO', self.demo), \
+                patch.dict(os.environ, DEMO_ENV_FILE=str(self.owner), DEMO_CFN_DEPLOYMENT_ROOT=str(self.cf)), \
+                patch.object(sys, 'argv', ['noa_openshell.py', action]), \
+                patch.object(launcher, 'Installation') as installation:
             launcher.main()
-        return state, commands, installation
+        return installation
 
-    def test_verification_queries_cf_scope_without_replacing_application_scope(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            state, _, _ = self.mocked_main('up', root)
-            _, calls, _ = self.mocked_main('verify', root)
-            _, options = next((command, options) for command, options in calls
-                              if str(DEMO / 'verification/verify_openshell.py') in command)
-            self.assertEqual(options['env']['COMPOSE_PROJECT_NAME'], launcher.CF_PROJECT)
-            self.assertEqual(options['env']['OXP_CLICKHOUSE_CONTAINER'], 'clickhouse-server-fixture')
-            settings = launcher.load_environment([state / 'installation.env'])
-            self.assertEqual(settings['COMPOSE_PROJECT_NAME'], launcher.PROJECT)
+    def test_flavor_changes_keep_one_owner_project_state_and_shared_database_ui(self):
+        directory = self.demo / '.local/automatic'
+        canonical_fixture(directory)
+        artifacts = {name: (directory / name).read_bytes() for name in
+                     ('identities.json', 'mas-id', 'ce-config.json', 'provisioning-receipt.json')}
+        canonical = str(directory / 'identities.json')
+        for adapter in ('envoy', 'openshell', 'shadi', 'openshell', 'envoy'):
+            with self.subTest(adapter=adapter):
+                context = configuration.configure(self.owner, self.repo, self.cf, adapter, require_identity=True)
+                self.assertEqual(context['COMPOSE_PROJECT_NAME'], PROJECT)
+                self.assertEqual(context['RUNTIME_CONTROLLER_PROJECT'], PROJECT)
+                self.assertEqual(context['RUNTIME_CONTROLLER_NAME'], 'ioc-scale-demo-noa-enforcement-operator')
+                self.assertEqual(context['RUNTIME_STATE_DIRECTORY'], str(self.runtime))
+                self.assertEqual(context['NOA_RUNTIME_UID'], str(os.getuid()))
+                self.assertEqual(context['NOA_RUNTIME_GID'], str(os.getgid()))
+                self.assertEqual(context['DEMO_CANONICAL_IDENTITY_FILE'], canonical)
+                expected = str(self.nvidia / 'identities.yaml') if adapter == 'openshell' else canonical
+                self.assertEqual(context['RUNTIME_IDENTITY_FILE'], expected)
+                self.assertEqual(context['DEMO_IDENTITY_DIRECTORY'], str(directory))
+                self.assertEqual(context['DEMO_CE_CONFIG_FILE'], str(directory / 'ce-config.json'))
+                self.assertEqual(context['COMPOSE_FILE'].split(os.pathsep), [
+                    str(self.cf / 'docker-compose.yml'), str(self.demo / 'compose/compose.yaml'),
+                    str(self.demo / f'compose/compose.{adapter}.yaml')])
+                self.assertEqual(context['COMPOSE_ENV_FILES'], str(self.cf / '.env'))
+                environment = configuration.execution_environment(self.owner, self.cf, context,
+                    {'DB_PASSWORD': 'stale-shell', 'FRONTEND_PORT': '9999', 'JOURNAL_TLS_DIRECTORY': '/wrong/trust'})
+                for key, value in {'DB_PASSWORD': 'shared-audit-db', 'FRONTEND_PORT': '18091',
+                    'NOA_UI_PORT': '18190', 'JOURNAL_TLS_DIRECTORY': str(self.journal),
+                    'AUDIT_JOURNAL_ADDRESS': 'mediation-core:8081',
+                    'AUDIT_JOURNAL_TLS_SERVER_NAME': 'mediation-core',
+                    'AUDIT_JOURNAL_WRITER_IDENTITIES': 'spiffe://noa/journal/shared-writer',
+                    'AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL': 'false', 'BFF_GRPC_ALLOW_INSECURE_LOCAL': 'false',
+                    'CF_ENFORCEMENT_ADDRESS': 'ioc-scale-cfn-svc:9003'}.items():
+                    self.assertEqual(environment[key], value)
+                owner = configuration.load([self.owner])
+                self.assertEqual(owner['RUNTIME_ADAPTER'], adapter)
+                self.assertEqual(owner['DEMO_CANONICAL_IDENTITY_FILE'], canonical)
+                self.assertEqual(self.owner.stat().st_mode & 0o777, 0o600)
+                self.assertEqual({name: (directory / name).read_bytes() for name in artifacts}, artifacts)
+        self.assertFalse((self.nvidia / 'installation.env').exists())
 
-    def test_up_generates_installation_and_uses_same_middleware_before_gateway_then_controller(self):
-        with tempfile.TemporaryDirectory() as directory:
-            state, calls, fixture_class = self.mocked_main('up', Path(directory))
-            self.assertEqual(fixture_class.return_value.prepare.call_count, 1)
-            self.assertEqual(fixture_class.return_value.start_gateway.call_count, 1)
-            settings = launcher.load_environment([state / 'installation.env'])
-            self.assertEqual(settings['RUNTIME_ADAPTER'], 'openshell')
-            self.assertEqual(settings['OPENSHELL_MIDDLEWARE_PORT'], '15091')
-            self.assertEqual(settings['FRONTEND_IMAGE'], 'frontend:fixture')
-            self.assertEqual(settings['FRONTEND_PORT'], '18191')
-            self.assertEqual(settings['DOCKER_DEFAULT_PLATFORM'], '')
-            self.assertEqual(settings['AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL'], 'false')
-            self.assertEqual(json.loads((state / 'identities.yaml').read_text())['mas_id'], 'fresh-mas-id')
-            self.assertEqual(settings['DEMO_CE_CONFIG_FILE'], str((state / 'provisioning/ce-config.json').resolve()))
-            self.assertEqual(json.loads((state / 'provisioning/provisioning-receipt.json').read_text())['state'], 'complete')
-            bootstrap = [i for i, (command, _) in enumerate(calls) if str(DEMO / 'bootstrap/provision.py') in command]
-            ce = next(i for i, (command, _) in enumerate(calls) if command[-1] == 'ioc-scale-cf-demo-ce' and 'up' in command)
-            cfn = next(i for i, (command, _) in enumerate(calls) if 'up' in command and 'ioc-scale-cf-mgmt-svc' in command)
-            self.assertLess(cfn, bootstrap[0])
-            self.assertLess(bootstrap[0], ce)
-            self.assertLess(ce, bootstrap[1])
-            self.assertIn('--defer-ce-association', calls[bootstrap[0]][0])
-            self.assertNotIn('--defer-ce-association', calls[bootstrap[1]][0])
-            self.assertFalse(any('ensure' in command or '--adapter' in command for command, _ in calls if 'provision.py' in ' '.join(command)))
-            self.assertEqual((state / 'installation.env').stat().st_mode & 0o777, 0o600)
-            self.assertFalse((state / 'cf.compose.json').read_text().find('container_name') >= 0)
-            stage = next(i for i, (command, _) in enumerate(calls) if command[-1] == 'openshell-middleware')
-            enroll = next(i for i, (command, _) in enumerate(calls) if command[-2:] == [str(ROOT / 'scripts/runtime/run-enforcement-proxy-runtime.sh'), 'up'])
-            ui = next(i for i, (command, _) in enumerate(calls) if command[-1] == 'demo-noa-ui')
-            self.assertLess(stage, enroll)
-            self.assertLess(enroll, ui)
-            frontend = next(i for i, (command, _) in enumerate(calls) if command[-1] == 'frontend')
-            self.assertLess(enroll, frontend)
-            self.assertFalse(any('down' in command or '--volumes' in command or '--remove-orphans' in command for command, _ in calls))
+    def test_openshell_preview_does_not_write_owner_or_create_another_installation(self):
+        original = self.owner.read_bytes()
+        context = configuration.configure(self.owner, self.repo, self.cf, 'openshell', preview=True)
+        self.assertEqual(context['COMPOSE_PROJECT_NAME'], PROJECT)
+        self.assertEqual(context['RUNTIME_STATE_DIRECTORY'], str(self.runtime))
+        self.assertEqual(context['JOURNAL_TLS_DIRECTORY'], str(self.journal))
+        self.assertEqual(self.owner.read_bytes(), original)
+        for path in (self.runtime, self.nvidia, self.journal, self.demo / '.local'):
+            self.assertFalse(path.exists())
 
-    def test_frontend_image_is_built_or_pulled_with_selected_mode(self):
-        for overrides, operation in (({'DEMO_BUILD': 'true', 'GITHUB_TOKEN': 'fixture'}, 'build'),
-                                     ({'DEMO_IMAGES': 'pull'}, 'pull')):
-            with self.subTest(operation=operation), tempfile.TemporaryDirectory() as directory:
-                _, calls, _ = self.mocked_main('up', Path(directory), **overrides)
-                self.assertTrue(any(command[:2] == ['docker', operation] and 'frontend:fixture' in command for command, _ in calls))
+    def test_helper_dispatches_only_native_setup_and_gateway_actions(self):
+        original = self.owner.read_bytes()
+        methods = {'prepare': 'prepare', 'gateway-up': 'start_gateway', 'gateway-down': 'down'}
+        for action, method in methods.items():
+            with self.subTest(action=action):
+                installation = self.invoke(action)
+                state, environment, images = installation.call_args.args
+                self.assertEqual(state, self.nvidia)
+                self.assertEqual(environment['DEMO_ENV_FILE'], str(self.owner))
+                self.assertEqual(environment['COMPOSE_PROJECT_NAME'], PROJECT)
+                self.assertEqual(environment['RUNTIME_STATE_DIRECTORY'], str(self.runtime))
+                self.assertEqual(environment['DB_PASSWORD'], 'shared-audit-db')
+                self.assertEqual(environment['FRONTEND_PORT'], '18091')
+                self.assertEqual(images, {'OPERATOR_DOCKER_IMAGE': 'ioc-operator-docker:dev'})
+                getattr(installation.return_value, method).assert_called_once_with()
+                for other in set(methods.values()) - {method}:
+                    getattr(installation.return_value, other).assert_not_called()
+                self.assertEqual(self.owner.read_bytes(), original)
+        self.assertFalse((self.nvidia / 'installation.env').exists())
 
-    def test_application_build_platform_is_explicit_and_cf_default_cannot_override_it(self):
-        for selected in (None, '', 'linux/amd64', 'linux/arm64'):
-            with self.subTest(platform=selected), tempfile.TemporaryDirectory() as directory:
-                overrides = {'DEMO_BUILD': 'true', 'GITHUB_TOKEN': 'fixture',
-                    'DOCKER_DEFAULT_PLATFORM': 'linux/amd64'}
-                if selected is not None:
-                    overrides['DEMO_PLATFORM'] = selected
-                state, calls, _ = self.mocked_main('up', Path(directory), **overrides)
-                application = next(command for command, _ in calls
-                    if command[:2] == ['docker', 'build'] and '--target' in command
-                    and command[command.index('--target') + 1] == 'openshell')
-                self.assertEqual(application.count('--platform'), 1)
-                self.assertEqual(application[application.index('--platform') + 1], selected or 'linux/amd64')
-                settings = launcher.load_environment([state / 'installation.env'])
-                self.assertEqual(settings.get('DEMO_PLATFORM'), selected)
-                self.assertEqual(settings['DOCKER_DEFAULT_PLATFORM'], '')
-                for command, options in calls:
-                    if command[:2] == ['docker', 'build'] and '--secret' in command:
-                        self.assertNotIn('--platform', command)
-                        self.assertNotIn('DOCKER_DEFAULT_PLATFORM', options['env'])
-                    if command[-2:] == [str(ROOT / 'scripts/runtime/run-enforcement-proxy-runtime.sh'), 'up']:
-                        self.assertNotIn('DOCKER_DEFAULT_PLATFORM', options['env'])
-                        self.assertEqual(options['env'].get('DEMO_PLATFORM'), selected)
+    def test_project_preserves_canonical_receipt_ce_and_exact_ids(self):
+        directory = self.demo / '.local/automatic'
+        canonical_fixture(directory)
+        configuration.configure(self.owner, self.repo, self.cf, 'envoy', require_identity=True)
+        original = {name: (directory / name).read_bytes() for name in
+                    ('identities.json', 'mas-id', 'ce-config.json', 'provisioning-receipt.json')}
+        owner = self.owner.read_bytes()
+        installation = self.invoke('project')
+        projected = self.nvidia / 'identities.yaml'
+        identity = OpenShellIdentity(directory, PROJECT)
+        self.assertEqual(json.loads(projected.read_text()), identity.projection())
+        self.assertEqual(projected.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(self.owner.read_bytes(), owner)
+        self.assertEqual({name: (directory / name).read_bytes() for name in original}, original)
+        installation.return_value.prepare.assert_not_called()
+        installation.return_value.start_gateway.assert_not_called()
+        installation.return_value.down.assert_not_called()
 
-    def test_generated_journal_tls_and_frontend_port_override_stale_compose_environment(self):
-        with tempfile.TemporaryDirectory() as directory:
-            _, calls, _ = self.mocked_main('up', Path(directory),
-                BFF_GRPC_ALLOW_INSECURE_LOCAL='true', AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL='true', FRONTEND_PORT='5175')
-            for command, options in calls:
-                if command[-1] in ('mediation-core', 'openshell-middleware', 'frontend'):
-                    self.assertEqual(options['env']['BFF_GRPC_ALLOW_INSECURE_LOCAL'], 'false')
-                    self.assertEqual(options['env']['AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL'], 'false')
-                    self.assertEqual(options['env']['FRONTEND_PORT'], '18191')
+    def test_project_rejects_incomplete_owned_provisioning(self):
+        directory = self.demo / '.local/automatic'
+        canonical_fixture(directory, deferred=True)
+        with self.assertRaisesRegex(ValueError, 'complete owned canonical provisioning receipt'):
+            self.invoke('project')
+        self.assertFalse((self.nvidia / 'identities.yaml').exists())
 
-    def test_up_bounds_subprocesses_pulls_and_compose_health_waits(self):
-        with tempfile.TemporaryDirectory() as directory:
-            _, calls, _ = self.mocked_main('up', Path(directory),
-                DEMO_COMMAND_TIMEOUT='300', DEMO_PULL_TIMEOUT='90', DEMO_WAIT_TIMEOUT='60')
-            for command, options in calls:
-                self.assertGreater(options['timeout'], 0)
-                if command[:2] == ['docker', 'pull']:
-                    self.assertEqual(options['timeout'], 90)
-                if command[:2] == ['docker', 'compose'] and '--wait' in command:
-                    self.assertEqual(command[command.index('--wait-timeout') + 1], '60')
-                if command[:2] == ['docker', 'compose'] and '--profile' in command and 'up' in command:
-                    self.assertEqual(command[command.index('--pull') + 1], 'never')
+    def test_project_rejects_receipt_artifact_drift_without_writing_projection(self):
+        directory = self.demo / '.local/automatic'
+        canonical_fixture(directory)
+        (directory / 'mas-id').write_text('different-mas\n')
+        with self.assertRaisesRegex(ValueError, 'artifact differs from its receipt'):
+            self.invoke('project')
+        self.assertFalse((self.nvidia / 'identities.yaml').exists())
 
-    def test_controller_reads_application_compose_inputs_only_from_protected_runtime(self):
-        with tempfile.TemporaryDirectory() as directory:
-            state, calls, _ = self.mocked_main('up', Path(directory), DOCKER_DEFAULT_PLATFORM='linux/amd64')
-            command, options = next((command, options) for command, options in calls
-                if command[-2:] == [str(ROOT / 'scripts/runtime/run-enforcement-proxy-runtime.sh'), 'up'])
-            self.assertEqual(Path(options['env']['RUNTIME_ENV']), (state / 'installation.env').resolve())
-            self.assertNotIn('DOCKER_DEFAULT_PLATFORM', options['env'])
-            self.assertFalse(any(key.startswith('COMPOSE_') for key in options['env']))
-            settings = launcher.load_environment([state / 'installation.env'])
-            self.assertEqual(settings['COMPOSE_PROJECT_NAME'], launcher.PROJECT)
-            self.assertEqual(settings['DOCKER_DEFAULT_PLATFORM'], '')
-
-    def test_doctor_passes_platform_override_without_writing_state_or_starting(self):
-        with tempfile.TemporaryDirectory() as directory:
-            state, calls, fixture_class = self.mocked_main('doctor', Path(directory), DEMO_COMPOSE_OVERRIDE='/fixture/isolated.yaml')
-            self.assertFalse(state.exists())
-            self.assertFalse(fixture_class.called)
-            self.assertEqual(len(calls), 1)
-            self.assertIn('/fixture/isolated.yaml', calls[0][0])
-            self.assertNotIn('up', calls[0][0])
-
-    def test_switch_rejects_unrelated_legacy_source_and_never_stops_it(self):
-        calls = []
-        def run(command, **kwargs):
-            calls.append(command)
-            output = 'container-id' if 'ps' in command else json.dumps([{'Config': {'Labels': {
-                'com.docker.compose.service': 'envoy',
-                'com.docker.compose.project': 'ioc-scale-cf-deployment',
-                'com.docker.compose.project.config_files': '/unrelated/compose.yaml',
-                'com.docker.compose.project.working_dir': '/unrelated'}}}])
-            return subprocess.CompletedProcess(command, 0, output, '')
-        with tempfile.TemporaryDirectory() as directory:
-            owner = Path(directory) / 'owner.env'
-            owner.write_text('RUNTIME_ADAPTER=envoy\n')
-            with self.assertRaisesRegex(ValueError, 'unrelated'):
-                launcher.switch_from_legacy({'DEMO_ENV_FILE': str(owner)}, run, Path('/fixture/cf'))
-        self.assertTrue(all('down' not in command for command in calls))
-
-    def test_switch_retires_only_proven_native_scope_and_checks_running_remainder(self):
-        for adapter in ('envoy', 'shadi'):
-            for remains in (False, True):
-                with self.subTest(adapter=adapter, remains=remains), tempfile.TemporaryDirectory() as directory:
-                    owner = Path(directory).resolve() / 'owner.env'
-                    cf = Path('/fixture/cf')
-                    files = [str(cf / 'docker-compose.yml'), str(DEMO / 'compose/compose.yaml'),
-                             str(DEMO / f'compose/compose.{adapter}.yaml')]
-                    expected = [*files, str(launcher.RECIPE)]
-                    owner.write_text(f'RUNTIME_ADAPTER={adapter}\nCOMPOSE_PROJECT_NAME=ioc-scale-cf-deployment\n'
-                        f'COMPOSE_FILE={os.pathsep.join(files)}\nRUNTIME_STATE_DIRECTORY=/fixture/state\n')
-                    entry = {'project': 'ioc-scale-cf-deployment', 'environment_file': str(owner),
-                             'project_directory': str(cf), 'files': expected, 'output_directory': '/fixture/output'}
-                    labels = {'com.docker.compose.project': entry['project'],
-                              'com.docker.compose.service': 'envoy' if adapter == 'envoy' else 'agentbridge',
-                              'com.docker.compose.oneoff': 'False',
-                              'com.docker.compose.project.working_dir': str(cf),
-                              'com.docker.compose.project.config_files': ','.join(expected +
-                                  ['/fixture/output/generations/current/compose.override.json'])}
-                    services = ('demo-noa-ui', 'noa', 'noa-moderator', 'noa-schedule-agent',
-                                'noa-itinerary-agent', 'noa-concierge-agent', 'noa-mcp',
-                                'mcp-ingress-guard', 'mcp-network')
-                    containers = {'owned': labels, **{service: dict(labels,
-                        **{'com.docker.compose.service': service,
-                           'com.docker.compose.project.config_files': ','.join(expected)}) for service in services},
-                        'cf': {'com.docker.compose.service': 'ioc-scale-cfn-svc',
-                               'com.docker.compose.project.config_files': '/independent/cf.yaml'}}
-                    calls, retired = [], False
-                    def run(command, **kwargs):
-                        nonlocal retired
-                        calls.append((command, kwargs))
-                        output = ''
-                        if command[:2] == ['docker', 'ps']:
-                            self.assertIn('-q' if retired else '-aq', command)
-                            self.assertEqual(command[-1], 'label=com.docker.compose.project=ioc-scale-cf-deployment')
-                            output = '\n'.join(containers if not retired else (['owned', 'cf'] if remains else ['cf']))
-                        elif command[:2] == ['docker', 'inspect']:
-                            output = json.dumps([{'Config': {'Labels': containers[key]}} for key in command[2:]])
-                        elif command[:2] == ['docker', 'info']:
-                            output = 'engine'
-                        elif 'down' in command:
-                            retired = True
-                            self.assertEqual(command[-4:], ['noa', 'down', adapter, 'docker'])
-                            self.assertEqual(kwargs['env']['DEMO_ENV_FILE'], str(owner))
-                            self.assertNotIn('RUNTIME_ENV', kwargs['env'])
-                            self.assertNotIn('COMPOSE_PROJECT_NAME', kwargs['env'])
-                        return subprocess.CompletedProcess(command, 0, output, '')
-                    reader = SimpleNamespace(locator={'engine_id': 'engine', 'transport': {}},
-                                             manifest=lambda: {'deployments': [entry]})
-                    with patch.object(launcher, 'StateReader', return_value=reader):
-                        if remains:
-                            with self.assertRaisesRegex(ValueError, 'left owned'):
-                                launcher.switch_from_legacy({'DEMO_ENV_FILE': str(owner)}, run, cf)
-                        else:
-                            launcher.switch_from_legacy({'DEMO_ENV_FILE': str(owner)}, run, cf)
-                    self.assertEqual(sum('down' in command for command, _ in calls), 1)
-
-    def test_switch_rejects_foreign_removal_candidates_before_down(self):
-        for service, stopped in (('demo-noa-ui', False), ('demo-noa-ui', True),
-                                 ('mcp-ingress-guard', False), ('mcp-network', True),
-                                 ('noa-schedule-agent', True)):
-            with self.subTest(service=service, stopped=stopped), tempfile.TemporaryDirectory() as directory:
-                owner = Path(directory).resolve() / 'owner.env'
-                cf = Path('/fixture/cf')
-                files = [str(cf / 'docker-compose.yml'), str(DEMO / 'compose/compose.yaml'),
-                         str(DEMO / 'compose/compose.envoy.yaml')]
-                expected = [*files, str(launcher.RECIPE)]
-                owner.write_text('RUNTIME_ADAPTER=envoy\nCOMPOSE_PROJECT_NAME=ioc-scale-cf-deployment\n'
-                    f'COMPOSE_FILE={os.pathsep.join(files)}\nRUNTIME_STATE_DIRECTORY=/fixture/state\n')
-                entry = {'project': 'ioc-scale-cf-deployment', 'environment_file': str(owner),
-                         'project_directory': str(cf), 'files': expected, 'output_directory': '/fixture/output'}
-                labels = {'com.docker.compose.project': entry['project'], 'com.docker.compose.service': 'envoy',
-                          'com.docker.compose.oneoff': 'False', 'com.docker.compose.project.working_dir': str(cf),
-                          'com.docker.compose.project.config_files': ','.join(expected)}
-                containers = {'owned': labels, 'foreign': dict(labels, **{'com.docker.compose.service': service,
-                    'com.docker.compose.project.config_files': '/another-checkout/compose.yaml'})}
-                calls, retired = [], False
-                def run(command, **kwargs):
-                    nonlocal retired
-                    calls.append(command)
-                    output = ''
-                    if command[:2] == ['docker', 'ps']:
-                        ids = ['owned'] if stopped and '-q' in command else list(containers)
-                        output = '' if retired else '\n'.join(ids)
-                    elif command[:2] == ['docker', 'inspect']:
-                        output = json.dumps([{'Config': {'Labels': containers[key]}} for key in command[2:]])
-                    elif command[:2] == ['docker', 'info']:
-                        output = 'engine'
-                    elif 'down' in command:
-                        retired = True
-                    return subprocess.CompletedProcess(command, 0, output, '')
-                reader = SimpleNamespace(locator={'engine_id': 'engine', 'transport': {}},
-                                         manifest=lambda: {'deployments': [entry]})
-                with patch.object(launcher, 'StateReader', return_value=reader):
-                    with self.assertRaisesRegex(ValueError, 'unrelated native NOA container'):
-                        launcher.switch_from_legacy({'DEMO_ENV_FILE': str(owner)}, run, cf)
-                self.assertFalse(any('down' in command for command in calls))
-
-    def test_isolated_render_preserves_explicit_scoped_recovery_volume(self):
-        name = launcher.CF_PROJECT + '_ioc_scale_db_data_recovery'
-        raw = {'services': {}, 'volumes': {'ioc_scale_db_data_recovery': {'name': name}}}
-        self.assertEqual(launcher.isolate_platform(raw)['volumes']['ioc_scale_db_data_recovery']['name'], name)
-        self.assertEqual(raw['volumes']['ioc_scale_db_data_recovery']['name'], name)
-
-    def test_unsupported_infra_and_action_fail_before_docker(self):
-        for args in (('noa', 'up', 'openshell', 'mini-kube'), ('noa', 'mcp-verify', 'openshell', 'docker')):
-            with self.subTest(args=args):
-                result = subprocess.run(['bash', str(ROOT / 'scripts/demos/demo.sh'), *args],
-                                        cwd=ROOT, env=dict(os.environ, PYTHON=sys.executable), capture_output=True, text=True)
-                self.assertEqual(result.returncode, 2)
-
-    def test_images_use_shared_resolver_not_a_demo_fork(self):
-        images = launcher.resolve_images(dict(os.environ, DEMO_IMAGES='pull', CF_REGISTRY='registry.example.test/team',
-            ENFORCEMENT_OPENSHELL_TAG='approved', OPENSHELL_MIDDLEWARE_IMAGE=''))
-        self.assertEqual(images['OPENSHELL_MIDDLEWARE_IMAGE'],
-                         'registry.example.test/team/ioc-scaling-enforcement-proxy-openshell-middleware:approved')
-        self.assertTrue(images['FRONTEND_IMAGE'].startswith('registry.example.test/team/'))
-
-    def test_cleanup_refuses_unrecorded_scope(self):
-        with tempfile.TemporaryDirectory() as directory:
-            for action in ('down', 'status'):
-                result = subprocess.run([sys.executable, str(ROOT / 'scripts/demos/noa_openshell.py'), action],
-                    env=dict(os.environ, NOA_OPENSHELL_STATE_DIRECTORY=directory), capture_output=True, text=True)
-                self.assertEqual(result.returncode, 2)
-                self.assertIn('refusing unscoped', result.stderr)
+    def test_helper_rejects_shared_lifecycle_actions_before_setup(self):
+        for action in ('up', 'down', 'verify', 'status', 'doctor'):
+            with self.subTest(action=action), patch.object(sys, 'argv', ['noa_openshell.py', action]), \
+                    patch.object(launcher, 'configure') as configure, redirect_stderr(StringIO()):
+                with self.assertRaises(SystemExit) as result:
+                    launcher.main()
+                self.assertEqual(result.exception.code, 2)
+                configure.assert_not_called()
 
     def test_verification_cannot_stop_services_without_coordination(self):
         result = subprocess.run([sys.executable, str(DEMO / 'verification/verify_openshell.py')],
@@ -829,16 +656,17 @@ class NativeEvidenceTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             state = Path(directory).resolve()
             canonical_fixture(state / 'provisioning')
-            identity = launcher.OpenShellIdentity(state / 'provisioning', launcher.PROJECT)
+            identity = OpenShellIdentity(state / 'provisioning', PROJECT)
             projected = state / 'identities.yaml'
             projected.write_text(json.dumps(identity.projection()))
-            (state / 'installation.env').write_text('RUNTIME_ADAPTER=openshell\n'
-                f'COMPOSE_PROJECT_NAME={launcher.PROJECT}\nDEMO_IDENTITY_DIRECTORY={state / "provisioning"}\n'
+            owner = state / 'owner.env'
+            owner.write_text('RUNTIME_ADAPTER=openshell\n'
+                f'COMPOSE_PROJECT_NAME={PROJECT}\nDEMO_IDENTITY_DIRECTORY={state / "provisioning"}\n'
                 f'RUNTIME_IDENTITY_FILE={projected}\n')
             inspection = [{'Config': {'Env': ['OPENSHELL_MIDDLEWARE_CONFIG=/config.json']}}]
             config = {'sandboxes': [{'mas_id': identity.mas_id,
                 'agent_id': identity.aliases['noa-moderator'], 'sandbox_id': 'replaced'}]}
-            with patch.dict(os.environ, NOA_OPENSHELL_STATE_DIRECTORY=str(state)), \
+            with patch.dict(os.environ, DEMO_ENV_FILE=str(owner), NOA_OPENSHELL_STATE_DIRECTORY=str(state)), \
                     patch.object(verification.Runtime, 'service', return_value='owned'), \
                     patch.object(verification.Runtime, 'cli', return_value=SimpleNamespace(stdout='{"sandboxes":[]}')), \
                     patch.object(verification, 'run', return_value=SimpleNamespace(stdout=json.dumps(inspection))), \
@@ -875,7 +703,7 @@ class NativeEvidenceTest(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         canonical_fixture(directory.name)
-        self.identity = launcher.OpenShellIdentity(directory.name, launcher.PROJECT)
+        self.identity = OpenShellIdentity(directory.name, PROJECT)
         source, destination = self.identity.route('noa-moderator', 'noa-schedule-agent')
         self.spans = [{'TraceId': 'a' * 32, 'SpanId': 'b' * 16}]
         self.record = {'auditRecordId': 'record', 'traceId': 'a' * 32, 'spanId': 'b' * 16,

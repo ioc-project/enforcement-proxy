@@ -16,7 +16,7 @@ from urllib.parse import urlencode
 from urllib.request import urlopen
 import uuid
 
-os.environ.setdefault('NOA_DEMO_BASE_URL', 'http://127.0.0.1:' + os.getenv('NOA_UI_PORT', '18190'))
+os.environ.setdefault('NOA_DEMO_BASE_URL', 'http://127.0.0.1:' + os.getenv('NOA_UI_PORT', '18090'))
 from execution import assert_delta
 from openshell_evidence import (AGENTS, PROTECTED, native_reference, validate_allowed, validate_block, validate_call,
                                validate_cf_outage, validate_concurrent)
@@ -136,11 +136,11 @@ def container_file(container, path):
 class Runtime:
     def __init__(self):
         state = Path(os.getenv('NOA_OPENSHELL_STATE_DIRECTORY', DEMO / '.local/openshell')).resolve()
-        self.environment = load_environment([state / 'installation.env'])
+        self.environment = load_environment([Path(os.getenv('DEMO_ENV_FILE', DEMO / '.env'))])
         self.state_directory = Path(self.environment.get('RUNTIME_STATE_DIRECTORY') or state / '.ioc-runtime')
         assert self.environment.get('RUNTIME_ADAPTER') == 'openshell', 'Not the recorded NOA OpenShell installation'
         self.project = self.environment['COMPOSE_PROJECT_NAME']
-        assert self.project == 'ioc-noa-openshell', 'Refusing unrelated project'
+        assert self.project == json.loads((DEMO / 'cf-contract.json').read_text())['project'], 'Refusing unrelated project'
         self.identity = OpenShellIdentity(self.environment['DEMO_IDENTITY_DIRECTORY'], self.project)
         projected = json.loads(Path(self.environment['RUNTIME_IDENTITY_FILE']).read_text())
         assert projected == self.identity.projection(), 'Applied identity input differs from canonical provisioning'
@@ -262,7 +262,7 @@ def audits(trace_ids):
         token, seen = '', set()
         for _ in range(100):
             query = urlencode({'trace_id': trace, 'page_size': 100, 'page_token': token})
-            with urlopen(os.getenv('DEMO_AUDIT_BASE_URL', 'http://127.0.0.1:18182') + '/v1/audit-records?' + query, timeout=10) as response:
+            with urlopen(os.getenv('DEMO_AUDIT_BASE_URL', 'http://127.0.0.1:18082') + '/v1/audit-records?' + query, timeout=10) as response:
                 page = json.load(response)
             rows = page['records']
             assert all(row.get('traceId') == trace for row in rows), 'Audit trace filter was not applied'
@@ -310,7 +310,7 @@ def dependency_outage(runtime, container):
     pause = container == runtime.middleware
     if not pause:
         labels = json.loads(run(['docker', 'inspect', '--format', '{{json .Config.Labels}}', container], text=True).stdout)
-        assert labels.get('com.docker.compose.project') == 'ioc-noa-openshell-cf' and \
+        assert labels.get('com.docker.compose.project') == runtime.project and \
             labels.get('com.docker.compose.service') == 'ioc-scale-cfn-svc', 'Refusing unrelated CF outage'
     controller = runtime.dedicated_controller() if pause else None
     before, provider_before = runtime.counters(), model_receipt()
@@ -394,9 +394,9 @@ def main():
     evidence = {'passed': False, 'adapter': 'openshell', 'cases': []}
     try:
         runtime = Runtime()
-        cfn = os.environ['DEMO_CFN_CONTAINER']
+        cfn = runtime.service('ioc-scale-cfn-svc')
         labels = json.loads(run(['docker', 'inspect', '--format', '{{json .Config.Labels}}', cfn], text=True).stdout)
-        assert labels.get('com.docker.compose.project') == 'ioc-noa-openshell-cf', 'Refusing to stop an unrelated CF stack'
+        assert labels.get('com.docker.compose.project') == runtime.project, 'Refusing to stop an unrelated CF stack'
         evidence['native_sandboxes'] = runtime.sandboxes
         evidence['mas_id'], evidence['canonical_ids'] = runtime.identity.mas_id, runtime.identity.aliases
         evidence['cases'].append({'case': 'native full flow', **healthy(runtime)})

@@ -34,7 +34,8 @@ the deliverable rather than presenter discretion, and a scenario without them is
 The December release moves AgentBridge enforcement to OpenShell (ADR 0045). This development
 branch adds the [NOA OpenShell harness](../../demos/docker-compose/noa/openshell/README.md), with
 generated authenticated gateway setup, native HTTP A2A/MCP/model clients and explicit real
-CF/OXP verification requirements. No live run is claimed by its implementation. The
+CF/OXP verification requirements. The three Docker flavors now share one running backend,
+owner environment, canonical provisioning and controller state rather than per-flavor CF/audit stacks. The
 [LLM release amendment](../decisions/0046-proposed-december-llm-http-coverage.md) remains Proposed;
 SHADi harnesses remain for its later release.
 The SHADi profile's governed A2A paths use direct trusted SHADi hosts and sender authorization;

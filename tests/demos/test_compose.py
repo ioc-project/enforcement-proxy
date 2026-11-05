@@ -44,7 +44,8 @@ class DemoComposeTest(unittest.TestCase):
                           MAX_MEDIATED_BODY_BYTES="65536", AUDIT_CAPTURE_MAX_BYTES="4096", AUDIT_REDACT_PATTERNS="[]",
                           DB_PASSWORD="fixture", JOURNAL_TLS_DIRECTORY=str(directory / "trust"),
                           FRONTEND_PORT="18091", CFN_NAME="fixture", CF_DEMO_CE_TAG="latest",
-                          DEMO_CE_NAME="noa-demo-ce", DEMO_CE_CONFIG_FILE=str(CONFIG))
+                          DEMO_CE_NAME="noa-demo-ce", DEMO_CE_CONFIG_FILE=str(CONFIG),
+                          NOA_RUNTIME_UID="1000", NOA_RUNTIME_GID="1000")
             values.update(overrides or {})
             settings = directory / "integration.env"
             settings.write_text("".join(f"{key}={value}\n" for key, value in values.items()))
@@ -68,7 +69,7 @@ class DemoComposeTest(unittest.TestCase):
         return self.render_noa(adapter, overrides)["services"]
 
     def test_native_files_use_one_public_component_recipe(self):
-        for adapter, gateway in (("envoy", "envoy"), ("shadi", "agentbridge")):
+        for adapter, gateway in (("envoy", "envoy"), ("shadi", "agentbridge"), ("openshell", "openshell-middleware")):
             with self.subTest(adapter=adapter):
                 services = self.render_noa_profile(adapter)
                 self.assertIn(gateway, services)
@@ -79,6 +80,19 @@ class DemoComposeTest(unittest.TestCase):
                 self.assertNotIn("demo-credentials", services)
                 self.assertEqual(services["frontend"]["environment"]["API_UPSTREAM_URL"], "http://mediation-core:8082")
                 self.assertEqual(services["mediation-core"]["environment"]["DB_HOST"], "postgres")
+
+    def test_all_flavors_have_identical_shared_service_and_volume_definitions(self):
+        settings = {'JOURNAL_TLS_DIRECTORY': '/private/shared/journal',
+                    'BFF_GRPC_ALLOW_INSECURE_LOCAL': 'false', 'AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL': 'false'}
+        models = [self.render_noa(adapter, settings) for adapter in ('envoy', 'shadi', 'openshell')]
+        for name in ('postgres', 'mediation-core', 'frontend', 'ioc-scale-db', 'ioc-scale-cfn-svc',
+                     'ioc-scale-cf-mgmt-svc', 'oxp-api', 'clickhouse-server', 'otel-collector', 'event-exporter'):
+            with self.subTest(service=name):
+                self.assertEqual(models[0]['services'][name], models[1]['services'][name])
+                self.assertEqual(models[0]['services'][name], models[2]['services'][name])
+        # Socket and plugin volumes belong to adapters; backend storage does not.
+        for model in models[1:]:
+            self.assertEqual(models[0]['volumes']['postgres'], model['volumes']['postgres'])
 
     def test_container_display_names_match_main_without_changing_native_service_keys(self):
         common = {
@@ -186,7 +200,7 @@ class DemoComposeTest(unittest.TestCase):
             for name in names:
                 with self.subTest(adapter=adapter, service=name):
                     self.assertEqual(services[name]["image"], f"ioc-noa-mas-{adapter}:dev")
-                    self.assertEqual(services[name]["platform"], "linux/amd64")
+                    self.assertEqual(services[name]["platform"], "linux/arm64")
                     self.assertTrue(services[name]["healthcheck"]["test"])
                     self.assertFalse(services[name]["healthcheck"].get("disable", False))
                     self.assertNotEqual(services[name]["healthcheck"]["test"], ["CMD", "true"])
@@ -217,7 +231,7 @@ class DemoComposeTest(unittest.TestCase):
             for name in ("postgres", "mediation-core", "frontend", *components):
                 with self.subTest(adapter=adapter, service=name):
                     self.assertEqual(services[name].get("platform"), "linux/arm64")
-            self.assertEqual(services["noa"]["platform"], "linux/amd64")
+            self.assertEqual(services["noa"]["platform"], "linux/arm64")
 
     def test_public_audit_database_does_not_duplicate_or_redefine_the_cf_database(self):
         for adapter in ("envoy", "shadi"):

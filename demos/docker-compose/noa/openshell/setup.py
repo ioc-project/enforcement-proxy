@@ -10,7 +10,7 @@ PINS = json.loads(Path(__file__).with_name('upstream.json').read_text())
 GATEWAY = 'noa-demo'
 GATEWAY_ID = 'ioc-noa-openshell'
 ENDPOINT = 'https://host.docker.internal:18820'
-CF_NETWORK = 'ioc-noa-openshell-cf_default'
+CF_NETWORK = json.loads((ROOT / 'demos/docker-compose/noa/cf-contract.json').read_text())['project'] + '_default'
 JOURNAL_SERVER = 'mediation-core'
 JOURNAL_WRITER = 'spiffe://ioc-noa-openshell/journal/openshell-middleware'
 JOURNAL_SERVER_OWNER = '65532:65532'
@@ -65,7 +65,6 @@ app_armor_profile = "Unconfined"
 
 def installation_settings(env, state):
     return {
-        'RUNTIME_ADAPTER': 'openshell', 'RUNTIME_IMAGES': env.get('DEMO_IMAGES') or 'local',
         'OPENSHELL_GATEWAY': GATEWAY, 'OPENSHELL_GATEWAY_ENDPOINT': ENDPOINT,
         'OPENSHELL_GATEWAY_ID': GATEWAY_ID, 'OPENSHELL_MIDDLEWARE_PORT': '15091',
         'OPENSHELL_MIDDLEWARE_TLS_DIRECTORY': str(state / 'middleware-tls'),
@@ -73,22 +72,14 @@ def installation_settings(env, state):
         'OPENSHELL_CLI_CONFIG_DIRECTORY': str(state / 'cli'),
         'OPENSHELL_MIDDLEWARE_AUDIENCE': 'urn:ioc:openshell:mediation',
         'OPENSHELL_MIDDLEWARE_NAME': 'ioc-mediation',
-        'CF_ENFORCEMENT_ADDRESS': env.get('CF_ENFORCEMENT_ADDRESS', 'ioc-scale-cfn-svc:9003'),
-        'CF_ENFORCEMENT_TIMEOUT': env.get('CF_ENFORCEMENT_TIMEOUT', '2s'),
-        'CF_ENFORCEMENT_ALLOW_PLAINTEXT': env.get('CF_ENFORCEMENT_ALLOW_PLAINTEXT', 'true'),
         'AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL': 'false',
         'AUDIT_JOURNAL_ADDRESS': JOURNAL_SERVER + ':8081',
         'BFF_GRPC_ALLOW_INSECURE_LOCAL': 'false',
         'AUDIT_JOURNAL_TLS_SERVER_NAME': JOURNAL_SERVER,
-        'AUDIT_JOURNAL_WRITER_IDENTITIES': JOURNAL_WRITER,
+        'AUDIT_JOURNAL_WRITER_IDENTITIES': env.get('AUDIT_JOURNAL_WRITER_IDENTITIES') or JOURNAL_WRITER,
         'ENFORCEMENT_FAILURE_POSTURE': 'fail_closed',
-        'OPENSHELL_MIDDLEWARE_TIMEOUT': '3s', 'DB_PASSWORD': env.get('DEMO_AUDIT_DB_PASSWORD', ''),
-        'MAX_MEDIATED_BODY_BYTES': env.get('MAX_MEDIATED_BODY_BYTES', '65536'),
-        'AUDIT_CAPTURE_MAX_BYTES': env.get('AUDIT_CAPTURE_MAX_BYTES', '65536'),
-        'AUDIT_REDACT_PATTERNS': env.get('AUDIT_REDACT_PATTERNS', '[]'),
-        'AUDIT_PERSISTENCE_MODE': env.get('AUDIT_PERSISTENCE_MODE', 'AUDIT_PERSISTENCE_MODE_INTERNAL'),
-        'FRONTEND_PORT': '18191',
-        'JOURNAL_TLS_DIRECTORY': str(state / 'journal'),
+        'OPENSHELL_MIDDLEWARE_TIMEOUT': '3s',
+        'JOURNAL_TLS_DIRECTORY': env.get('JOURNAL_TLS_DIRECTORY') or str(ROOT / 'demos/docker-compose/noa/.local/journal'),
     }
 
 
@@ -106,8 +97,13 @@ class Installation:
                         '-f', self.state / 'gateway.compose.json', *command)
 
     def crypto(self, script, *arguments, root=False):
+        journal = Path(self.env.get('JOURNAL_TLS_DIRECTORY') or self.state / 'journal')
+        mounts = ['-v', f'{self.state}:{self.state}']
+        if not journal.is_relative_to(self.state):
+            journal.mkdir(parents=True, exist_ok=True, mode=0o700)
+            mounts += ['-v', f'{journal}:{journal}']
         return self.run('docker', 'run', '--rm', '--user', '0:0' if root else f'{os.getuid()}:{os.getgid()}',
-            '-v', f'{self.state}:{self.state}', '--entrypoint', '/bin/sh', self.images['OPERATOR_DOCKER_IMAGE'],
+            *mounts, '--entrypoint', '/bin/sh', self.images['OPERATOR_DOCKER_IMAGE'],
             '-ec', script, 'setup', *arguments, capture_output=True, text=True)
 
     def leaf(self, directory, ca, name, san, purpose, *, owner=''):
@@ -151,8 +147,26 @@ fi
         store(previous, profile)
 
     def journal(self):
-        ca = self.state / 'journal'
+        ca = Path(self.env.get('JOURNAL_TLS_DIRECTORY') or self.state / 'journal')
         ca.mkdir(exist_ok=True, mode=0o700)
+        bundle = [ca / role / name for role in ('server', 'client') for name in ('ca.crt', 'tls.crt', 'tls.key')]
+        if any(path.exists() for path in bundle) and not (ca / 'ca.key').exists():
+            if not all(path.is_file() for path in bundle) or not self.env.get('AUDIT_JOURNAL_WRITER_IDENTITIES'):
+                raise ValueError('Existing shared journal trust must be complete with explicit writer identities')
+            # Existing operator-owned trust is verified, never silently reissued.
+            self.crypto('''set -eu
+for role in server client; do
+    purpose=sslclient; [ "$role" != server ] || purpose=sslserver
+    openssl verify -x509_strict -purpose "$purpose" -CAfile "$1/$role/ca.crt" "$1/$role/tls.crt"
+    openssl x509 -checkend 3600 -noout -in "$1/$role/tls.crt"
+    cert=$(openssl x509 -pubkey -noout -in "$1/$role/tls.crt")
+    key=$(openssl pkey -in "$1/$role/tls.key" -pubout)
+    [ "$cert" = "$key" ]
+done
+openssl x509 -checkhost mediation-core -noout -in "$1/server/tls.crt"
+openssl verify -x509_strict -purpose sslclient -CAfile "$1/server/ca.crt" "$1/client/tls.crt"
+''', ca, root=True)
+            return
         self.crypto('''set -eu
 umask 077
 if [ ! -e "$1/ca.crt" ] && [ ! -e "$1/ca.key" ]; then

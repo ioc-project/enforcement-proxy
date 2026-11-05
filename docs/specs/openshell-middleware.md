@@ -87,6 +87,15 @@ not receive the Docker socket, signer, middleware keys or installation state.
 
 ## Setup and qualification
 
+Keep the flavor boundary narrow: OpenShell owns transport authentication, sandbox/policy
+translation and middleware mapping. Authorization, CF configuration/client, capture, journal,
+controller reconciliation, persistence and read/UI surfaces remain common. The NOA Docker profile uses
+the same running CF/OXP, mediation core, PostgreSQL and Explorer as the Envoy and SHADi Docker
+demos. One protected owner file, canonical provisioning and controller installation survive
+adapter switches; only adapter/workload resources are retired. There is no parallel backend
+or per-flavor database. Native OpenShell generation files are separate from application PKI
+artifacts so switching to Envoy/SHADi does not create unused credentials or relax key-loss checks.
+
 The [automatic setup contract](adapter-setup.md) remains canonical: supplied existing MAS/member
 IDs, native deployment context and protected installation policy, never CFN name/URL lookup or an
 owner-maintained adapter route table. The controller owns native CLI provisioning, middleware
@@ -107,7 +116,7 @@ exact native activity references and actual image/isolation evidence. Outage tes
 coordination because CF/OXP services can be shared. Absence of a required observation is an
 incomplete qualification, not success.
 
-The 2026-11-05 local NOA qualification passed the complete controlled suite against real CF/OXP,
+Before shared-stack consolidation, the 2026-11-05 local NOA qualification passed the complete controlled suite against real CF/OXP,
 including independent effects, exact references, focused concurrent A2A, selected bypass probes
 and both outage/recovery cases. The [development guide](../../demos/docker-compose/noa/openshell/README.md)
 records the evidence and separate direct-provider HTTPS positive flow. This is not production,

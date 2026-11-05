@@ -26,6 +26,11 @@ func openShellRetirementFixture(t *testing.T) (*DockerRuntime, *openShellRetirem
 	identity := filepath.Join(t.TempDir(), "identities.json")
 	saveIdentity(t, identity, ids)
 	d := &DockerRuntime{Setup: DockerSetup{Version: 1, Bootstrap: "posix", Adapter: "openshell", Installation: opts.Installation, Project: model.Name, ProjectDirectory: t.TempDir(), Files: []string{"/compose.yaml"}, IdentityFile: identity, OutputDirectory: opts.OutputDirectory, GatewayService: opts.GatewayService, GatewayHost: opts.GatewayHost, ListenerPort: opts.ListenerPort, OpenShell: &policy}}
+	c, err := openDockerController(d.Setup, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Close()
 	client, gateway, foreign := strings.Repeat("b", 64), strings.Repeat("f", 64), strings.Repeat("9", 64)
 	owned := openShellStatus{ID: "11111111-2222-4333-8444-555555555555", Name: "owned-sandbox", Workspace: "default", Labels: map[string]string{openShellOwnerLabel: d.openShellOwner()}}
 	unrelated := openShellStatus{ID: "99999999-2222-4333-8444-555555555555", Name: "unrelated-sandbox", Workspace: "default", Labels: map[string]string{openShellOwnerLabel: "unrelated-installation"}}

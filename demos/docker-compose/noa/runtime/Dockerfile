@@ -24,3 +24,6 @@ RUN /app/bin/python -m unittest discover -s /demo-runtime/tests -p test_executio
 
 FROM shadi AS test-shadi
 RUN /app/bin/python -m unittest discover -s /demo-runtime/tests -v
+
+FROM openshell AS test-openshell
+RUN /app/bin/python -m unittest discover -s /demo-runtime/tests -p test_execution.py -v

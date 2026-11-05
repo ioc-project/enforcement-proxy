@@ -197,6 +197,9 @@ func (d *DockerRuntime) stopCompose(ctx context.Context, services []string) erro
 }
 
 func (d *DockerRuntime) overridePath(plan HTTPPlan) string {
+	if plan.OpenShell != nil {
+		return filepath.Join(d.Setup.OutputDirectory, openShellGenerations, plan.Generation, "compose.override.json")
+	}
 	return filepath.Join(d.Setup.OutputDirectory, "generations", plan.Generation, "compose.override.json")
 }
 

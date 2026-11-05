@@ -9,6 +9,8 @@ import (
 	"time"
 )
 
+const openShellGenerations = "openshell-generations"
+
 // OpenShell does not issue application credentials. Immutable controller input
 // and applied UUID mappings stay on the same native volume as the common gate.
 func MaterializeOpenShellPlan(plan HTTPPlan, opts EnvoyOptions) (MaterializedPlan, error) {
@@ -20,10 +22,10 @@ func MaterializeOpenShellPlan(plan HTTPPlan, opts EnvoyOptions) (MaterializedPla
 		return MaterializedPlan{}, err
 	}
 	defer root.Close()
-	if err := materialDirectory(root, "generations", 0700); err != nil {
+	if err := materialDirectory(root, openShellGenerations, 0700); err != nil {
 		return MaterializedPlan{}, err
 	}
-	name := filepath.Join("generations", plan.Generation)
+	name := filepath.Join(openShellGenerations, plan.Generation)
 	raw, err := json.MarshalIndent(plan.OpenShell, "", "  ")
 	if err != nil {
 		return MaterializedPlan{}, err
@@ -43,7 +45,7 @@ func MaterializeOpenShellPlan(plan HTTPPlan, opts EnvoyOptions) (MaterializedPla
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return MaterializedPlan{}, err
 	} else {
-		stage, err := materialTempDirectory(root, "generations", ".pending-")
+		stage, err := materialTempDirectory(root, openShellGenerations, ".pending-")
 		if err != nil {
 			return MaterializedPlan{}, err
 		}
@@ -64,7 +66,7 @@ func MaterializeOpenShellPlan(plan HTTPPlan, opts EnvoyOptions) (MaterializedPla
 		if err := root.Rename(stage, name); err != nil {
 			return MaterializedPlan{}, err
 		}
-		if err := materialSyncDirectory(root, "generations"); err != nil {
+		if err := materialSyncDirectory(root, openShellGenerations); err != nil {
 			return MaterializedPlan{}, err
 		}
 	}

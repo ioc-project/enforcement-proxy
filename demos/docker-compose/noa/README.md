@@ -1,9 +1,10 @@
 # NOA A2A MAS
 
 The [OpenShell Docker profile](openshell/README.md) adds `adapter=openshell` with
-native NOA HTTP clients/UI, real sandboxes and an isolated authenticated gateway
-and CF/OXP stack. That guide owns its setup and qualification boundaries. LLM
-December scope remains Proposed, not Accepted; Envoy/SHADi retain the lifecycle below.
+native NOA HTTP clients/UI, real sandboxes and an authenticated NVIDIA gateway.
+All three flavors use the same running CF/OXP, PostgreSQL, mediation core and Explorer,
+the same protected `.env`, canonical IDs and controller state. Only the adapter and
+application runtime change. LLM December scope remains Proposed, not Accepted.
 
 NOA uses the published moderator, three specialists and native MCP application
 with AGNTCY Observe telemetry. Docker installs the selected adapter through the
@@ -34,6 +35,7 @@ identity path there. Provider credentials may remain in the CF env.
 |---|---|---|
 | Envoy | Native HTTP A2A, MCP and model connections | Outbound A2A/MCP/LLM; HTTP ingress remains unmediated |
 | SHADi | Application IPC with generated trusted sender/receiver hosts | Ingress and A2A; experimental native MCP `tools/call`; LLM remains direct |
+| OpenShell | Native HTTP clients in NVIDIA sandboxes | Configured HTTP/1.x A2A/MCP/LLM egress; browser ingress remains unmediated |
 
 Envoy uses the original application URLs as input. Its gateway shares the guarded
 MCP loopback namespace; the controller derives the listener, routes, clusters,
