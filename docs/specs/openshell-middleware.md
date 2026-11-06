@@ -157,6 +157,10 @@ and verified trust, without application services or ingress ports. A matching re
 be adopted after a lost creation acknowledgement. The receipt is updated before native deletion;
 all sandbox inventory, label and UUID checks still apply. Missing/corrupt generation state,
 changed trust, ambiguous or foreign clients leave retirement pending, never discard its receipt.
+Saved `plan.json` has a dedicated 16 MiB limit, shared by materialization and recovery. Oversized
+plans are rejected before publication/provisioning; recovery bounds its file read and still
+rejects duplicate keys, unknown fields and trailing JSON. Other configuration files retain
+their existing 1 MiB limit.
 
 `OPENSHELL_MIDDLEWARE_IMAGE` selects the shared image (`ENFORCEMENT_OPENSHELL_TAG` in registry/tag
 mode). The command consumes `OPENSHELL_MIDDLEWARE_CONFIG`,

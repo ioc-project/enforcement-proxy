@@ -54,7 +54,11 @@ func LoadDockerSetup(path string) (DockerSetup, error) {
 	return config, config.Validate()
 }
 func strictJSON(raw []byte, value any) error {
-	if len(raw) > 1024*1024 {
+	return strictJSONLimit(raw, value, 1<<20)
+}
+
+func strictJSONLimit(raw []byte, value any, limit int) error {
+	if len(raw) > limit {
 		return errors.New("configuration exceeds limit")
 	}
 	if err := uniqueJSONKeys(raw); err != nil {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -78,9 +79,14 @@ func (d *DockerRuntime) recreateOpenShellClient(ctx context.Context, r openShell
 		return "", err
 	}
 	defer root.Close()
-	raw, err := root.ReadFile(filepath.Join(openShellGenerations, r.Generation, "plan.json"))
+	file, err := root.Open(filepath.Join(openShellGenerations, r.Generation, "plan.json"))
+	if err != nil {
+		return "", err
+	}
+	defer file.Close()
+	raw, err := io.ReadAll(io.LimitReader(file, maxOpenShellPlanBytes+1))
 	var plan OpenShellPlan
-	if err != nil || strictJSON(raw, &plan) != nil || !dockerImageID(plan.ClientImage) || !reflect.DeepEqual(plan.Options, r.Gateway) {
+	if err != nil || strictJSONLimit(raw, &plan, maxOpenShellPlanBytes) != nil || !dockerImageID(plan.ClientImage) || !reflect.DeepEqual(plan.Options, r.Gateway) {
 		return "", errors.New("OpenShell client recovery requires the recorded immutable plan")
 	}
 	// Do not switch gateway trust while retiring an older generation.

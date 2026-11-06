@@ -19,6 +19,7 @@ type openShellRetirementFixtureState struct {
 	stops           []string
 	cliCalls        int
 	client          string
+	generation      string
 	starts, creates int
 }
 
@@ -73,6 +74,7 @@ func openShellRetirementFixture(t *testing.T) (*DockerRuntime, *openShellRetirem
 	unrelated := openShellStatus{ID: "99999999-2222-4333-8444-555555555555", Name: "unrelated-sandbox", Workspace: "default", Labels: map[string]string{openShellOwnerLabel: "unrelated-installation"}}
 	state := &openShellRetirementFixtureState{client: client, running: map[string]bool{client: true, gateway: true, foreign: true}, native: map[string]openShellStatus{owned.Name: owned, unrelated.Name: unrelated}}
 	r := openShellReceipt{Version: 1, Generation: "generation", ClientID: client, ClientIP: "172.17.0.20", Gateway: policy, Sandboxes: map[string]openShellSandbox{"worker-0": {ID: owned.ID, Name: owned.Name, Service: "worker"}}}
+	state.generation = r.Generation
 	if err := os.MkdirAll(filepath.Dir(d.openShellReceiptPath()), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +102,7 @@ func openShellRetirementFixture(t *testing.T) (*DockerRuntime, *openShellRetirem
 			if state.failure == "client-ownership" {
 				project = "foreign"
 			}
-			return encode(map[string]any{"id": state.client, "project": project, "service": openShellClient, "directory": d.Setup.ProjectDirectory, "running": state.running[state.client], "ip": "172.17.0.20", "image": model.Services[openShellClient].ImageID, "owner": d.openShellOwner(), "generation": r.Generation})
+			return encode(map[string]any{"id": state.client, "project": project, "service": openShellClient, "directory": d.Setup.ProjectDirectory, "running": state.running[state.client], "ip": "172.17.0.20", "image": model.Services[openShellClient].ImageID, "owner": d.openShellOwner(), "generation": state.generation})
 		}
 		if len(a) > 1 && a[0] == "container" && a[1] == "ls" {
 			if slices.Contains(a, "{{.ID}}") {

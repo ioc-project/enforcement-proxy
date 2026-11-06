@@ -11,11 +11,22 @@ import (
 
 const openShellGenerations = "openshell-generations"
 
+// Replicated routes expand beyond the setup-file limit. Publication and recovery
+// must share a bound so an accepted generation remains recoverable.
+const maxOpenShellPlanBytes = 16 << 20
+
 // OpenShell does not issue application credentials. Immutable controller input
 // and applied UUID mappings stay on the same native volume as the common gate.
 func MaterializeOpenShellPlan(plan HTTPPlan, opts EnvoyOptions) (MaterializedPlan, error) {
 	if plan.OpenShell == nil || !materialComponent(plan.Generation) || !deploymentPath(opts.OutputDirectory) {
 		return MaterializedPlan{}, errMaterialIntegrity
+	}
+	raw, err := json.MarshalIndent(plan.OpenShell, "", "  ")
+	if err != nil {
+		return MaterializedPlan{}, err
+	}
+	if len(raw) > maxOpenShellPlanBytes {
+		return MaterializedPlan{}, errors.New("OpenShell plan exceeds 16 MiB limit")
 	}
 	root, err := os.OpenRoot(opts.OutputDirectory)
 	if err != nil {
@@ -26,10 +37,6 @@ func MaterializeOpenShellPlan(plan HTTPPlan, opts EnvoyOptions) (MaterializedPla
 		return MaterializedPlan{}, err
 	}
 	name := filepath.Join(openShellGenerations, plan.Generation)
-	raw, err := json.MarshalIndent(plan.OpenShell, "", "  ")
-	if err != nil {
-		return MaterializedPlan{}, err
-	}
 	// A staging sandbox has no network grants and no middleware dependency.
 	deny := openShellPolicy(nil, nil, plan.OpenShell.Options.Middleware)
 	delete(deny, "network_middlewares")
