@@ -1,7 +1,7 @@
 # ---------------------------------------------------------------------------
-# NOA common overlay (adapter=envoy and adapter=shadi)
+# NOA common overlay (adapter=envoy, adapter=shadi and adapter=openshell)
 # Overlay on ioc-scale-cf-deployment/docker-compose.yml, layered before the adapter overlay
-# (compose.envoy.yaml or compose.shadi.yaml). It adds what both adapters need on top of the CF + OXP
+# (compose.envoy.yaml, compose.shadi.yaml or compose.openshell.yaml). It adds shared services to CF + OXP
 # stack (whose own oxp-api is not redefined here): the CE settings, the realtime events (the MAS exports OTLP
 # logs to the OTel collector, which also forwards them to the OXP event exporter; the exporter normalizes
 # them into client events and POSTs the ones matching config/telemetry/event-rules.yaml to the CE).
@@ -63,6 +63,10 @@ services:
   # OTel collector - overlay on the CF service: the demo's collector configuration
   # forwards logs to the event exporter as well as to ClickHouse
   otel-collector:
+    networks: [default, noa-moderator, noa-schedule, noa-itinerary, noa-concierge, noa-mcp]
+    # Native OpenShell sandboxes reach this common telemetry endpoint via the host.
+    ports:
+      - "0.0.0.0:19318:4318"
     volumes:
       - ${DEMO_ROOT}/config/telemetry/otel-collector.yaml:/etc/otel-collector-config.yaml:ro
     depends_on:
@@ -103,8 +107,11 @@ services:
     platform: ${DEMO_PLATFORM}
     container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-enforcement-traceparent-init
   agentbridge:
+    user: "${NOA_RUNTIME_UID:-65532}:${NOA_RUNTIME_GID:-65532}"
     platform: ${DEMO_PLATFORM}
     container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-enforcement-shadi-verifier
+  envoy:
+    user: "${NOA_RUNTIME_UID:-65532}:${NOA_RUNTIME_GID:-65532}"
   postgres:
     platform: ${DEMO_PLATFORM}
     container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-enforcement-postgres
@@ -116,3 +123,16 @@ services:
   frontend:
     platform: ${DEMO_PLATFORM}
     container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-enforcement-explorer-ui
+
+# Keep the shared collector's network attachments stable across adapter switches.
+networks:
+  noa-moderator:
+    internal: true
+  noa-schedule:
+    internal: true
+  noa-itinerary:
+    internal: true
+  noa-concierge:
+    internal: true
+  noa-mcp:
+    internal: true

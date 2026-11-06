@@ -15,6 +15,7 @@ var ownerImagePolicy = []struct{ reference, tag, local, published string }{
 	{"SLIM_MCP_HOST_IMAGE", "ENFORCEMENT_SLIM_MCP_HOST_TAG", "ioc-enforcement-slim-mcp-host", "ioc-scaling-enforcement-proxy-slim-mcp-host"},
 	{"OPERATOR_IMAGE", "ENFORCEMENT_OPERATOR_TAG", "ioc-operator", "ioc-scaling-enforcement-proxy-operator"},
 	{"MCP_GUARD_IMAGE", "ENFORCEMENT_MCP_GUARD_TAG", "ioc-mcp-ingress-guard", "ioc-scaling-enforcement-proxy-mcp-ingress-guard"},
+	{"OPENSHELL_MIDDLEWARE_IMAGE", "ENFORCEMENT_OPENSHELL_TAG", "ioc-enforcement-openshell-middleware", "ioc-scaling-enforcement-proxy-openshell-middleware"},
 }
 
 func applyOwnerCommandEnvironment(environment map[string]string, path string) error {

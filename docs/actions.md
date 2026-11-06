@@ -2,19 +2,19 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-11-05T17:16:38Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-11-06T14:34:48Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Ready Work
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
-| `2my.1` | Resolve remaining CF enforcement and audit-persistence agreements | open | P1 | rafaelsi | 2026-09-11 |
 | `58t.8` | Provision MAS-Lab and record the first versioned enforcement run | open | P1 | jdiaconu | — |
 | `8gt` | RISK: upstream SLIM/SHADi support and production security remain unconfirmed | open | P1 | copasseron | 2026-09-25 |
 | `e4hu` | RISK: OpenShell middleware is a research-preview, HTTP/1.x-only contract | open | P1 | copasseron | — |
 | `goak` | NOA Envoy mediation: current coverage and remaining qualification | open | P1 | Rafael Silva (rafaelsi) | — |
 | `hck.1` | Qualify the supported CFN and production CE release combination | open | P1 | jdiaconu | — |
+| `hck.2` | Publish and adopt the defined CFN audit-record ingestion contract | open | P1 | rafaelsi | — |
 | `qri3.1` | Pin an OpenShell revision with supervisor middleware and record contract risk | open | P1 | copasseron | — |
 | `s36` | Proposed Envoy boundary evidence publication — scope and readiness review | open | P1 | Rafael Silva (rafaelsi) | — |
 | `vpf.2` | Align production packaging with CFN-only audit and no local UI/database | open | P1 | copasseron | — |
@@ -32,12 +32,15 @@ This is local exported work state, not live remote state or runtime verification
 
 ## In Progress
 
-None in this snapshot.
+| ID | Work | State | Priority | Assignee | Due |
+|---|---|---|---|---|---|
+| `qri3` | OpenShell flavor: supervisor middleware adapter and AgentBridge on OpenShell | in_progress | P1 | copasseron | 2026-12-15 |
 
 ## Blocked Work
 
 | ID | Work | Unmet prerequisite IDs |
 |---|---|---|
+| 2my.1 | Resolve remaining CF enforcement and audit-persistence agreements | hck.2 |
 | 58t.7 | M8 — December prototype: Sidecar, OpenShell and AgentBridge on OpenShell | hck.1, 58t.9, qri3.5, vpf.1, 58t.8 |
 | qri3.2 | Specify the OpenShell middleware adapter contract | qri3.1 |
 | qri3.3 | Implement the Go OpenShell middleware service | qri3.2 |

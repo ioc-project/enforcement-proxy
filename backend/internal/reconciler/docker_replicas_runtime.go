@@ -358,11 +358,7 @@ func (d *DockerRuntime) replicaCandidates(ctx context.Context, plan HTTPPlan, he
 		}
 		delete(expected, item.ID)
 		// Docker Desktop reports bind sources in its daemon-side /host_mnt view.
-		for i, mount := range item.Mounts {
-			if desktopMounts && mount.Type == "bind" && strings.HasPrefix(mount.Source, "/host_mnt/") {
-				item.Mounts[i].Source = strings.TrimPrefix(mount.Source, "/host_mnt")
-			}
-		}
+		normalizeDesktopMounts(item.Mounts, desktopMounts)
 		if err := d.validateReplicaCandidate(item, plan, healthy); err != nil {
 			return nil, err
 		}

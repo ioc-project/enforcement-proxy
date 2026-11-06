@@ -22,7 +22,42 @@ export type AuditQuery = {
   outcome?: string;
 };
 
+export type RequestStatus = {
+  isObservation: boolean;
+  isDecision: boolean;
+  applicationObserved: boolean;
+  authorizationRecordId?: string;
+  statusCode?: number;
+  latencyMs?: string;
+};
+
+export function requestStatus(record: AuditRecord): RequestStatus {
+  const response = record.middlewareResponseObservation;
+  return {
+    isObservation: Boolean(
+      record.authorization ||
+      record.responseObservation ||
+      record.middlewareAuthorization ||
+      response,
+    ),
+    isDecision: !response && !record.responseObservation,
+    applicationObserved: hasAppliedOutcome(record),
+    authorizationRecordId:
+      response?.authorizationRecordId ||
+      record.responseObservation?.authorizationRecordId,
+    statusCode: response?.statusCode || undefined,
+    latencyMs:
+      response?.latencyMs ??
+      record.middlewareAuthorization?.latencyMs ??
+      record.responseObservation?.latencyMs ??
+      record.authorization?.latencyMs,
+  };
+}
+
 export function observationLabel(record: AuditRecord): string {
+  if (record.middlewareAuthorization) return "OpenShell request authorization";
+  if (record.middlewareResponseObservation)
+    return "OpenShell response observation";
   if (record.authorization) return "Sender authorization";
   if (record.responseObservation && hasAppliedOutcome(record))
     return "Sender enforcement";
@@ -31,6 +66,43 @@ export function observationLabel(record: AuditRecord): string {
       ? "Sender error"
       : "Sender reply";
   return "Mediation";
+}
+
+export function isObservation(record: AuditRecord): boolean {
+  return requestStatus(record).isObservation;
+}
+
+export function isResponseObservation(record: AuditRecord): boolean {
+  return Boolean(
+    record.middlewareResponseObservation ||
+    (record.responseObservation && !requestStatus(record).applicationObserved),
+  );
+}
+
+export function middlewareTarget(record: AuditRecord): string {
+  const context =
+    record.middlewareAuthorization?.context ||
+    record.middlewareResponseObservation?.context;
+  if (!context) return "";
+  const host =
+    context.host?.includes(":") && !context.host.startsWith("[")
+      ? `[${context.host}]`
+      : context.host || "";
+  const port = context.port ? `:${context.port}` : "";
+  const scheme = context.scheme ? `${context.scheme}://` : "";
+  return `${context.method || ""} ${scheme}${host}${port}${context.path || ""}`.trim();
+}
+
+export function middlewareSummary(record: AuditRecord): string {
+  if (!record.middlewareAuthorization && !record.middlewareResponseObservation)
+    return "";
+  const status = requestStatus(record);
+  return [
+    status.statusCode ? `HTTP ${status.statusCode}` : "",
+    status.latencyMs !== undefined ? `${status.latencyMs} ms` : "",
+  ]
+    .filter(Boolean)
+    .join(" / ");
 }
 
 export function enumLabel(value?: string): string {
@@ -56,6 +128,8 @@ export function formatCount(value?: string): number {
 
 export function hasAppliedOutcome(record: AuditRecord): boolean {
   return (
+    !record.middlewareAuthorization &&
+    !record.middlewareResponseObservation &&
     !!record.appliedOutcome &&
     record.appliedOutcome !== "APPLIED_OUTCOME_UNSPECIFIED"
   );

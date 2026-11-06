@@ -10,8 +10,10 @@ import (
 	"time"
 
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/activity"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/auditcodec"
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
 	cf "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/cfenforcement"
+	"github.com/google/uuid"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -379,5 +381,25 @@ func TestBoundaryRejectsTruncatedOrDifferentSnapshot(t *testing.T) {
 	d, err := b.Mediate(context.Background(), Service{Store: &memoryStore{}, FailurePosture: FailOpen}, in, activity.Snapshot{MASID: "m", Source: "s", Destination: "other", Body: in.Body}, "")
 	if !errors.Is(err, ErrInvalidInput) || d.Allow || len(calls) != 0 || d.Record.SpanID != "" {
 		t.Fatalf("invalid snapshot admitted: %+v %v", d, err)
+	}
+}
+
+func TestMiddlewareRejectedRouteRoundTrip(t *testing.T) {
+	for _, referenced := range []bool{false, true} {
+		input := Input{Metadata: Metadata{MASID: "canonical-mas", SourceAgentID: "canonical-source", Transport: "http", Extra: map[string]string{"ioc.adapter": "openshell_middleware"}}}
+		if referenced {
+			input.TraceID, input.SpanID = "0123456789abcdef0123456789abcdef", "0123456789abcdef"
+		}
+		decision, _ := (Service{}).RejectAuthorization(input, errors.New("unregistered route"))
+		r := decision.Record
+		r.RecordedAt = r.RecordedAt.UTC()
+		r.MiddlewareAuthorization = &req.MiddlewareAuthorization{Context: req.MiddlewareContext{EvaluationID: uuid.NewString(), RequestID: "request-1", GatewayID: "gateway", SandboxID: "sandbox", Method: "POST", Scheme: "https", Host: "unknown.example", Port: 443, Path: "/unknown"}}
+		got, err := auditcodec.FromProto(auditcodec.ToProto(r))
+		if err != nil || !reflect.DeepEqual(got, r) {
+			t.Fatalf("rejected route roundtrip referenced=%v: %+v %v", referenced, got, err)
+		}
+		if got.DestinationAgentID != "" || len(got.SubmittedForm.Body) != 0 || got.TraceID != input.TraceID || got.SpanID != input.SpanID {
+			t.Fatalf("rejected route fabricated destination/activity/content: %+v", got)
+		}
 	}
 }

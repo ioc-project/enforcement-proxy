@@ -7,41 +7,43 @@ import (
 )
 
 type AuditRecord struct {
-	ContentHash                string    `gorm:"size:64"`
-	ID                         string    `gorm:"primaryKey;size:36"`
-	RecordedAt                 time.Time `gorm:"index"`
-	TraceID                    string    `gorm:"index;index:idx_audit_activity,priority:1"`
-	SpanID                     string    `gorm:"not null;default:'';index:idx_audit_activity,priority:2"`
-	MediationItemID            string
-	EpisodeURN                 string
-	MASID                      string
-	SourceAgentID              string `gorm:"index"`
-	DestinationAgentID         string `gorm:"index"`
-	Protocol                   string
-	Route                      string
-	ItemKind                   string
-	OperatingModel             string
-	Extra                      json.RawMessage `gorm:"type:jsonb;not null;default:'{}'"`
-	BoundaryEvidence           json.RawMessage `gorm:"type:jsonb;not null;default:'{}'"`
-	SubmittedContentType       string
-	SubmittedBody              []byte
-	SubmittedTruncated         bool
-	SubmittedRedacted          bool
-	SubmittedOriginalBodyBytes int64
-	HasModifiedForm            bool
-	ModifiedContentType        string
-	ModifiedBody               []byte
-	ModifiedTruncated          bool
-	ModifiedRedacted           bool
-	ModifiedOriginalBodyBytes  int64
-	ReturnedDisposition        string `gorm:"index"`
-	AppliedOutcome             string `gorm:"index"`
-	DispositionReason          string
-	DecidingCFIdentity         string
-	DegradationReason          string
-	UpstreamInvocation         string
-	Authorization              json.RawMessage `gorm:"type:jsonb"`
-	ResponseObservation        json.RawMessage `gorm:"type:jsonb;index:idx_audit_authorization_record,expression:(response_observation ->> 'authorization_record_id'),where:response_observation IS NOT NULL"`
+	ContentHash                   string    `gorm:"size:64"`
+	ID                            string    `gorm:"primaryKey;size:36"`
+	RecordedAt                    time.Time `gorm:"index"`
+	TraceID                       string    `gorm:"index;index:idx_audit_activity,priority:1"`
+	SpanID                        string    `gorm:"not null;default:'';index:idx_audit_activity,priority:2"`
+	MediationItemID               string
+	EpisodeURN                    string
+	MASID                         string
+	SourceAgentID                 string `gorm:"index"`
+	DestinationAgentID            string `gorm:"index"`
+	Protocol                      string
+	Route                         string
+	ItemKind                      string
+	OperatingModel                string
+	Extra                         json.RawMessage `gorm:"type:jsonb;not null;default:'{}'"`
+	BoundaryEvidence              json.RawMessage `gorm:"type:jsonb;not null;default:'{}'"`
+	SubmittedContentType          string
+	SubmittedBody                 []byte
+	SubmittedTruncated            bool
+	SubmittedRedacted             bool
+	SubmittedOriginalBodyBytes    int64
+	HasModifiedForm               bool
+	ModifiedContentType           string
+	ModifiedBody                  []byte
+	ModifiedTruncated             bool
+	ModifiedRedacted              bool
+	ModifiedOriginalBodyBytes     int64
+	ReturnedDisposition           string `gorm:"index"`
+	AppliedOutcome                string `gorm:"index"`
+	DispositionReason             string
+	DecidingCFIdentity            string
+	DegradationReason             string
+	UpstreamInvocation            string
+	Authorization                 json.RawMessage `gorm:"type:jsonb"`
+	ResponseObservation           json.RawMessage `gorm:"type:jsonb;index:idx_audit_authorization_record,expression:(response_observation ->> 'authorization_record_id'),where:response_observation IS NOT NULL"`
+	MiddlewareAuthorization       json.RawMessage `gorm:"type:jsonb"`
+	MiddlewareResponseObservation json.RawMessage `gorm:"type:jsonb;index:idx_audit_middleware_authorization_record,expression:(middleware_response_observation ->> 'authorization_record_id'),where:middleware_response_observation IS NOT NULL"`
 }
 
 func (AuditRecord) TableName() string { return "audit_records" }
@@ -69,6 +71,12 @@ func toModel(r req.Record) AuditRecord {
 	if r.ResponseObservation != nil {
 		m.ResponseObservation, _ = json.Marshal(r.ResponseObservation)
 	}
+	if r.MiddlewareAuthorization != nil {
+		m.MiddlewareAuthorization, _ = json.Marshal(r.MiddlewareAuthorization)
+	}
+	if r.MiddlewareResponseObservation != nil {
+		m.MiddlewareResponseObservation, _ = json.Marshal(r.MiddlewareResponseObservation)
+	}
 	if r.ModifiedForm != nil {
 		m.HasModifiedForm = true
 		m.ModifiedContentType = r.ModifiedForm.ContentType
@@ -87,6 +95,12 @@ func fromModel(m AuditRecord, injected []AuditInjectedForm) req.Record {
 	}
 	if len(m.ResponseObservation) != 0 {
 		_ = json.Unmarshal(m.ResponseObservation, &r.ResponseObservation)
+	}
+	if len(m.MiddlewareAuthorization) != 0 {
+		_ = json.Unmarshal(m.MiddlewareAuthorization, &r.MiddlewareAuthorization)
+	}
+	if len(m.MiddlewareResponseObservation) != 0 {
+		_ = json.Unmarshal(m.MiddlewareResponseObservation, &r.MiddlewareResponseObservation)
 	}
 	if m.HasModifiedForm {
 		r.ModifiedForm = &req.CapturedForm{ContentType: m.ModifiedContentType, Body: m.ModifiedBody, Truncated: m.ModifiedTruncated, Redacted: m.ModifiedRedacted, OriginalBodyBytes: m.ModifiedOriginalBodyBytes}

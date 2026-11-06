@@ -285,6 +285,14 @@ func TestPublishedAuditConversionPreservesAllVariants(t *testing.T) {
 		for i := 0; i < local.Len(); i++ {
 			a := local.Get(i)
 			b := remote.ByName(a.Name())
+			// OpenShell's additive variants await publication by CFN (hck.2).
+			// Keep their rejection explicit; never silently drop these fields.
+			if a.FullName() == "ioc.proxy.v1.AuditRecord.middleware_authorization" || a.FullName() == "ioc.proxy.v1.AuditRecord.middleware_response_observation" {
+				if b != nil {
+					t.Fatalf("CFN now publishes %s; remove the compatibility exception and qualify delivery", a.FullName())
+				}
+				continue
+			}
 			if b == nil || a.Kind() != b.Kind() || a.IsList() != b.IsList() || a.IsMap() != b.IsMap() || a.HasPresence() != b.HasPresence() {
 				t.Fatalf("incompatible CF field: %s", a.FullName())
 			}
@@ -295,6 +303,26 @@ func TestPublishedAuditConversionPreservesAllVariants(t *testing.T) {
 					}
 				}
 			}
+		}
+	}
+
+	for _, response := range []bool{false, true} {
+		r := auditVariants()[1]
+		r.Authorization = nil
+		r.Protocol, r.Route = "http", "/rpc"
+		ctx := req.MiddlewareContext{EvaluationID: uuid.NewString(), RequestID: "request", GatewayID: "gateway", SandboxID: "sandbox", Method: "POST", Scheme: "https", Host: "tool.example", Path: "/rpc", Port: 443}
+		if response {
+			r.ReturnedDisposition = req.ActionUnspecified
+			r.SubmittedForm = req.CapturedForm{}
+			r.MiddlewareResponseObservation = &req.MiddlewareResponseObservation{Context: ctx, AuthorizationRecordID: uuid.NewString(), StartedAt: r.RecordedAt, CompletedAt: r.RecordedAt.Add(time.Second), LatencyMs: 1000, StatusCode: 200, Terminal: "not_reported"}
+		} else {
+			r.MiddlewareAuthorization = &req.MiddlewareAuthorization{Context: ctx}
+		}
+		if _, err := auditcodec.FromProto(auditcodec.ToProto(r)); err != nil {
+			t.Fatalf("invalid local middleware fixture: %v", err)
+		}
+		if _, err := auditRequest(r); status.Code(err) != codes.InvalidArgument {
+			t.Fatalf("unpublished middleware variant response=%v must be rejected: %v", response, err)
 		}
 	}
 

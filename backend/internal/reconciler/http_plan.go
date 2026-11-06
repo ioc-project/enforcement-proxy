@@ -28,11 +28,14 @@ type ComposeHealthcheck struct {
 }
 
 type ComposeService struct {
+	Unsupported           []string                     `json:"-"`
 	JournalOnlyDependency string                       `json:"-"` // Gateway endpoint role, projected without credentials.
 	Tmpfs                 []string                     `json:"tmpfs,omitempty"`
 	Healthcheck           *ComposeHealthcheck          `json:"healthcheck,omitempty"`
 	Image                 string                       `json:"image"`
 	ImageID               string                       `json:"-"`
+	ImagePlatform         string                       `json:"-"`
+	Platform              string                       `json:"platform,omitempty"`
 	Entrypoint            []string                     `json:"entrypoint"`
 	Command               []string                     `json:"command"`
 	Scale                 *int                         `json:"scale,omitempty"`
@@ -89,6 +92,7 @@ type WorkloadOverride struct {
 	Volumes     []VolumeMount     `json:"volumes,omitempty"`
 }
 type HTTPPlan struct {
+	OpenShell        *OpenShellPlan
 	Replicas         *ReplicaExpansion
 	SHADi            *SHADiPlan
 	InputFingerprint string

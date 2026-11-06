@@ -7,7 +7,7 @@ primary_root="$(dirname "$common_dir")"
 cfn_deployment_root="${DEMO_CFN_DEPLOYMENT_ROOT:-$(dirname "$primary_root")/ioc-scale-cf-deployment}"
 usage() {
   cat <<'HELP'
-usage: make demo name=noa adapter=envoy|shadi infra=docker|mini-kube action=<action>
+usage: make demo name=noa adapter=envoy|shadi|openshell infra=docker|mini-kube action=<action>
 actions: up, doctor, config, images, build, verify, mcp-verify, status, logs, down
 advanced: execution-containers, cf-stop, cf-start, reset, test, register-ce, attach
 bootstrap=yes explicitly provisions canonical CFN records once and captures their IDs.
@@ -15,6 +15,7 @@ bootstrap=no starts the platform; attach identity=/absolute/identities.json adop
 recover_mas_id=<exact-id> recovers only an owned pending provisioning receipt.
 Docker owner policy: demos/docker-compose/noa/.env; no setup JSON or route tables.
 up/attach persist images=local|pull there. build=false reuses acquired images.
+OpenShell: Docker only; same backend, owner env and lifecycle. See noa/openshell/README.md.
 HELP
 }
 case "${1:-}" in --help|help) usage; exit 0;; esac
@@ -22,12 +23,13 @@ python="${PYTHON:-python3}"
 export PYTHON="$python"
 demo="${1:-}"; action="${2:-up}"; adapter="${3:-}"; infra="${4:-docker}"
 [[ "$demo" == noa ]] || { usage >&2; exit 2; }
-case "$adapter" in ''|envoy|shadi) ;; *) echo 'adapter must be envoy or shadi' >&2; exit 2;; esac
+case "$adapter" in ''|envoy|shadi|openshell) ;; *) echo 'adapter must be envoy, shadi or openshell' >&2; exit 2;; esac
 case "$infra" in docker|mini-kube) ;; *) echo 'infra must be docker or mini-kube' >&2; exit 2;; esac
 demo_build="${DEMO_BUILD:-true}"; demo_bootstrap="${DEMO_BOOTSTRAP:-yes}"
 case "$demo_build" in true|false) ;; *) echo 'build must be true or false' >&2; exit 2;; esac
 case "$demo_bootstrap" in yes|no) ;; *) echo 'bootstrap must be yes or no' >&2; exit 2;; esac
 if [[ "$infra" == mini-kube ]]; then
+  [[ "$adapter" != openshell ]] || { echo 'OpenShell supports infra=docker only' >&2; exit 2; }
   adapter="${adapter:-envoy}"
   [[ "$action" != config ]] || action=template
   export DEMO_BUILD="$demo_build" DEMO_ADAPTER="$adapter" DEMO_BOOTSTRAP="$demo_bootstrap"
@@ -41,7 +43,7 @@ demo_env_file="${DEMO_ENV_FILE:-$demo_root/.env}"
 owner_adapter="$("$python" "$repo_root/scripts/lib/literal_dotenv.py" --key RUNTIME_ADAPTER "$demo_env_file")"
 explicit_adapter="$adapter"
 adapter="${adapter:-${owner_adapter:-envoy}}"
-case "$adapter" in envoy|shadi) ;; *) echo 'owner RUNTIME_ADAPTER must be envoy or shadi' >&2; exit 2;; esac
+case "$adapter" in envoy|shadi|openshell) ;; *) echo 'owner RUNTIME_ADAPTER must be envoy, shadi or openshell' >&2; exit 2;; esac
 case "$action" in
   status|logs|verify|mcp-verify|down|execution-containers|register-ce)
     if [[ -n "$explicit_adapter" && -n "$owner_adapter" && "$adapter" != "$owner_adapter" ]]; then
@@ -64,9 +66,14 @@ fi
 configuration_context="$("$python" "$repo_root/scripts/demos/configure_noa.py" "${configuration[@]}" --preview)"
 context_key() { printf '%s' "$configuration_context" | "$python" -c 'import json,sys; print(json.load(sys.stdin).get(sys.argv[1], ""))' "$1"; }
 identity_file="$(context_key RUNTIME_IDENTITY_FILE)"
+canonical_identity_file="$(context_key DEMO_CANONICAL_IDENTITY_FILE)"
 identity_directory="$(context_key DEMO_IDENTITY_DIRECTORY)"
 external_identity=false
-if [[ "$identity_file" != "$identity_directory/identities.json" || -n "${DEMO_IDENTITY_FILE:-}" ]]; then external_identity=true; fi
+if [[ "$canonical_identity_file" != "$identity_directory/identities.json" || -n "${DEMO_IDENTITY_FILE:-}" ]]; then external_identity=true; fi
+if [[ "$adapter" == openshell && ( "$action" == attach || "$external_identity" == true ) ]]; then
+  echo 'The OpenShell demo requires its complete owned canonical provisioning receipt; external identity attachment is not supported.' >&2
+  exit 2
+fi
 persist_configuration() {
   local validation=()
   [[ "$external_identity" != true ]] || validation=(--require-identity)
@@ -85,8 +92,10 @@ setting() { enforcement_dotenv "$1" "$cfn_deployment_root/.env" "$demo_env_file"
 demo_images="$(context_key RUNTIME_IMAGES)"
 # The same resolver as the public runtime, without shell/CF aliases overriding policy.
 while IFS= read -r key; do [[ -z "$key" ]] || unset "$key"; done < <(compgen -v | "$python" -c 'import sys; print("\n".join(k.strip() for k in sys.stdin if k.startswith("ENFORCEMENT_") and k.strip().endswith("_TAG")))')
-for key in CF_REGISTRY MEDIATION_CORE_IMAGE FRONTEND_IMAGE SIDECAR_IMAGE TRACEPARENT_WASM_IMAGE SHADI_VERIFIER_IMAGE SHADI_HOST_IMAGE SLIM_MCP_HOST_IMAGE OPERATOR_IMAGE OPERATOR_DOCKER_IMAGE MCP_GUARD_IMAGE; do unset "$key"; done
+for key in CF_REGISTRY MEDIATION_CORE_IMAGE FRONTEND_IMAGE SIDECAR_IMAGE TRACEPARENT_WASM_IMAGE SHADI_VERIFIER_IMAGE SHADI_HOST_IMAGE SLIM_MCP_HOST_IMAGE OPERATOR_IMAGE OPERATOR_DOCKER_IMAGE MCP_GUARD_IMAGE OPENSHELL_MIDDLEWARE_IMAGE; do unset "$key"; done
 enforcement_resolve_images "$demo_images"
+OPERATOR_DOCKER_IMAGE="$(enforcement_image OPERATOR_DOCKER_IMAGE ENFORCEMENT_OPERATOR_TAG ioc-operator-docker ioc-scaling-enforcement-proxy-operator-docker)"
+export OPERATOR_DOCKER_IMAGE
 demo_platform="$(owner DEMO_PLATFORM)"; demo_platform="${demo_platform:-linux/arm64}"
 export RUNTIME_ENV="$demo_env_file" DEMO_IDENTITY_DIRECTORY="$identity_directory" RUNTIME_IDENTITY_FILE="$identity_file"
 mgmt_url="$(setting DEMO_MGMT_URL)"; mgmt_url="${DEMO_MGMT_URL:-${mgmt_url:-http://localhost:9000}}"
@@ -111,42 +120,32 @@ qualify_audits() {
   "$python" "$repo_root/scripts/demos/check_cf_contract.py" --audit-since "$1" --cfn-url "http://$cfn_binding"
 }
 runtime() { DEV_BUILD="${1:-false}" bash "$repo_root/scripts/runtime/run-enforcement-proxy-runtime.sh" "$2"; }
+openshell() {
+  DEMO_ENV_FILE="$demo_env_file" DEMO_CFN_DEPLOYMENT_ROOT="$cfn_deployment_root" "$python" "$repo_root/scripts/demos/noa_openshell.py" "$1"
+}
 preflight() {
   command -v docker >/dev/null
   docker info >/dev/null
   compose config --quiet
   compose --profile '*' config --format json | "$python" "$repo_root/scripts/demos/check_cf_contract.py" "$demo_root/cf-contract.json"
 }
-wait_until() {
-  local label="$1" deadline=$((SECONDS + ${DEMO_WAIT_TIMEOUT:-180})); shift
-  until "$@" >/dev/null 2>&1; do
-    [[ "$SECONDS" -lt "$deadline" ]] || { echo "Timed out waiting for $label" >&2; return 1; }
-    sleep 2
-  done
-}
-http_from_oxp() { compose exec -T oxp-api python -c "import urllib.request; urllib.request.urlopen('$1', timeout=4)"; }
-reload_cfn() { compose restart ioc-scale-cfn-svc; compose up -d --wait --no-deps ioc-scale-cfn-svc; }
-bind_workspace() {
-  local changed
-  changed="$("$python" "$demo_root/bootstrap/bootstrap.py" bind --config "$demo_root/config/bootstrap.json" --mgmt "$mgmt_url" --cfn-name "$cfn_name")"
-  [[ "$changed" != bound ]] || reload_cfn
-}
+source "$demo_root/bootstrap/platform.sh"
 prepare_helpers() {
   local mas="$(setting DEMO_MAS_IMAGE)" ref
   mas="${mas:-ghcr.io/cisco-eti/oxp/container-images/noa-trip-planner-a2a:latest}"
-  local refs=("$MCP_GUARD_IMAGE" "$FRONTEND_IMAGE")
-  local files=("$repo_root/deployments/docker/Dockerfile.mcp-ingress-guard" "$repo_root/deployments/docker/Dockerfile.enforcement-proxy-frontend")
+  local refs=("$FRONTEND_IMAGE")
+  [[ "$adapter" == openshell ]] || refs+=("$MCP_GUARD_IMAGE")
   if [[ "$demo_images" == pull ]]; then
     for ref in "${refs[@]}"; do docker pull "$ref"; done
   elif [[ "$demo_build" == true || "$action" == build ]]; then
     enforcement_require_buildable "${refs[@]}"
-    docker build --platform "$demo_platform" -t "${refs[0]}" -f "${files[0]}" "$repo_root"
-    docker build --platform "$demo_platform" -t "${refs[1]}" -f "${files[1]}" "$repo_root/frontend"
+    [[ "$adapter" == openshell ]] || docker build --platform "$demo_platform" -t "$MCP_GUARD_IMAGE" -f "$repo_root/deployments/docker/Dockerfile.mcp-ingress-guard" "$repo_root"
+    docker build --platform "$demo_platform" -t "$FRONTEND_IMAGE" -f "$repo_root/deployments/docker/Dockerfile.enforcement-proxy-frontend" "$repo_root/frontend"
   else
     for ref in "${refs[@]}"; do docker image inspect "$ref" >/dev/null; done
   fi
   if [[ "$demo_build" == true || "$action" == build ]]; then
-    docker build --pull --platform linux/amd64 --target "$adapter" --build-arg "MAS_IMAGE=$mas" -t "ioc-noa-mas-$adapter:dev" "$demo_root/runtime"
+    docker build --pull --platform "$demo_platform" --target "$adapter" --build-arg "MAS_IMAGE=$mas" -t "ioc-noa-mas-$adapter:dev" "$demo_root/runtime"
     docker build --platform "$demo_platform" -t ioc-noa-demo-ui:dev "$demo_root/ui"
   else
     docker image inspect "ioc-noa-mas-$adapter:dev" >/dev/null
@@ -160,9 +159,12 @@ build_runtime_images() {
   if [[ "$adapter" == envoy ]]; then
     refs+=("$SIDECAR_IMAGE" "$TRACEPARENT_WASM_IMAGE")
     files+=(Dockerfile.enforcement-proxy-runtime-sidecar Dockerfile.traceparent-wasm)
-  else
+  elif [[ "$adapter" == shadi ]]; then
     refs+=("$SHADI_VERIFIER_IMAGE" "$SHADI_HOST_IMAGE" "$SLIM_MCP_HOST_IMAGE")
     files+=(Dockerfile.ioc-shadi-verifier Dockerfile.ioc-shadi-host Dockerfile.ioc-slim-mcp-host)
+  else
+    refs+=("$OPENSHELL_MIDDLEWARE_IMAGE")
+    files+=(Dockerfile.ioc-openshell-middleware)
   fi
   if [[ "$demo_images" == pull ]]; then
     for ref in "${refs[@]}"; do docker pull "$ref"; done
@@ -180,21 +182,6 @@ build_runtime_images() {
   done
   unset GITHUB_TOKEN
 }
-up_platform() {
-  compose up -d --wait ioc-scale-db
-  compose exec -T ioc-scale-db sh -ec '
-    if ! psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "SELECT 1 FROM pg_database WHERE datname = '\''cfn_audit'\''" | grep -q 1; then
-      psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "CREATE DATABASE cfn_audit"
-    fi'
-  compose up -d --no-build --wait ioc-scale-cfn-svc oxp-api otel-collector
-  compose run --rm -T oxp-clickhouse-init
-  wait_until 'OXP API' http_from_oxp 'http://127.0.0.1:8000/api/v1/sessions/?limit=1'
-  compose exec -T clickhouse-server sh -ec 'clickhouse-client --user "$CLICKHOUSE_USER" --password "$CLICKHOUSE_PASSWORD" --multiquery' < "$demo_root/config/telemetry/otel-logs-compat.sql"
-  compose up -d --no-build ioc-scale-cf-mgmt-plane-ui norm embedding mce grouping hierarchical-grouping analysis decision-block stateful-eval
-  compose up -d --no-build oxp-rabbitmq-init
-  compose up -d --no-build --wait ioc-scale-cf-mgmt-plane-ui
-  bind_workspace
-}
 validate_identity() {
   "$python" - "$demo_root/verification" "$adapter" "$identity_file" "$cf_project" <<'PY'
 import sys
@@ -204,17 +191,30 @@ load_deployment_identity(sys.argv[2], sys.argv[3], project=sys.argv[4])
 PY
 }
 start_workload() {
+  [[ "$adapter" != openshell ]] || openshell project
   validate_identity
   persist_configuration
   compose up -d --no-build --wait ioc-scale-cf-demo-ce
   reload_cfn
   # Public enrollment builds/acquires the controller and selected adapters,
   # then waits for Active. It creates routes/hosts/credentials and steers apps.
-  runtime "$demo_build" up
+  if [[ "$adapter" == openshell ]]; then
+    compose up -d --no-build --wait mediation-core
+    compose -f "$(context_key NOA_OPENSHELL_STATE_DIRECTORY)/bootstrap.compose.json" up -d --no-build --wait openshell-middleware
+    openshell gateway-up
+    runtime false up
+  else
+    runtime "$demo_build" up
+    local native_state="$(owner NOA_OPENSHELL_STATE_DIRECTORY)"
+    if [[ "$owner_adapter" == openshell || -f "${native_state:-$demo_root/.local/openshell}/gateway.compose.json" ]]; then
+      openshell gateway-down
+    fi
+  fi
   # The controller already qualified all governed dependencies. Letting this
   # source-only Compose call recreate them would remove generated steering.
   compose up -d --no-deps --no-build --wait demo-noa-ui frontend
-  echo "NOA ready ($adapter). UI http://localhost:18090 | Explorer http://localhost:18091 | CFN UI http://localhost:9001"
+  local ui_port="$(setting NOA_UI_PORT)" explorer_port="$(setting FRONTEND_PORT)"
+  echo "NOA ready ($adapter). UI http://localhost:${ui_port:-18090} | Explorer http://localhost:${explorer_port:-18091} | CFN UI http://localhost:9001"
 }
 stop_workload() {
   runtime false down
@@ -223,6 +223,10 @@ stop_workload() {
   for service in demo-noa-ui noa noa-moderator noa-schedule-agent noa-itinerary-agent noa-concierge-agent noa-mcp mcp-ingress-guard mcp-network; do
     if printf '%s\n' "$existing" | grep -Fxq "$service"; then compose rm --stop --force "$service"; fi
   done
+  local native_state="$(owner NOA_OPENSHELL_STATE_DIRECTORY)"
+  if [[ "$adapter" == openshell || -f "${native_state:-$demo_root/.local/openshell}/gateway.compose.json" ]]; then
+    openshell gateway-down
+  fi
 }
 case "$action" in
   config) compose config --quiet; compose config --services;;
@@ -233,7 +237,16 @@ case "$action" in
   build) preflight; prepare_helpers; build_runtime_images;;
   up)
     trap 'echo "NOA startup failed; application data and volumes retained." >&2' ERR
-    preflight; prepare_helpers; persist_configuration; up_platform
+    preflight; prepare_helpers
+    if [[ "$adapter" == openshell ]]; then
+      if [[ "$demo_build" == true || "$demo_images" == pull ]]; then build_runtime_images
+      else
+        for ref in "$MEDIATION_CORE_IMAGE" "$OPERATOR_DOCKER_IMAGE" "$OPENSHELL_MIDDLEWARE_IMAGE"; do docker image inspect "$ref" >/dev/null; done
+      fi
+    fi
+    persist_configuration
+    [[ "$adapter" != openshell ]] || openshell prepare
+    up_platform
     if [[ "$demo_bootstrap" == no ]]; then
       echo 'Platform ready. Supply complete canonical identities with action=attach identity=/absolute/identities.json; register and associate the CE explicitly.'
     else
@@ -271,7 +284,8 @@ case "$action" in
   verify)
     audit_since="$("$python" -c 'from datetime import datetime,timezone; print(datetime.now(timezone.utc).isoformat())')"
     qualification_status=0
-    if [[ "$adapter" == shadi ]]; then checks=(verify_shadi.py enforcement.py mcp_shadi.py)
+    if [[ "$adapter" == openshell ]]; then checks=(verify_openshell.py)
+    elif [[ "$adapter" == shadi ]]; then checks=(verify_shadi.py enforcement.py mcp_shadi.py)
     else checks=(verify.py enforcement.py sdk_events.py); fi
     for check in "${checks[@]}"; do NOA_ADAPTER="$adapter" "$python" "$demo_root/verification/$check" || qualification_status=$?; done
     if [[ "$qualification_status" == 0 ]]; then
@@ -285,6 +299,6 @@ case "$action" in
     qualify_audits "$audit_since";;
   test)
     mas="$(setting DEMO_MAS_IMAGE)"; mas="${mas:-ghcr.io/cisco-eti/oxp/container-images/noa-trip-planner-a2a:latest}"
-    docker build --pull --platform linux/amd64 --target "test-$adapter" --build-arg "MAS_IMAGE=$mas" "$demo_root/runtime"
+    docker build --pull --platform "$demo_platform" --target "test-$adapter" --build-arg "MAS_IMAGE=$mas" "$demo_root/runtime"
     docker build --target test -t ioc-noa-demo-ui:test "$demo_root/ui";;
 esac

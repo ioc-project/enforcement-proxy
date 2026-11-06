@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-11-05T17:16:38Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-11-06T14:34:48Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Intent
@@ -45,7 +45,7 @@ also includes its explicitly selected delivery tasks, including the OpenShell ep
 | `edg` | Cilium flavor | open | P1 | jdiaconu | 2027-01-29 |
 | `fm0` | L9 semantic allow/block qualification through CF | open | P1 | jdiaconu | 2026-12-15 |
 | `hck` | Cognition Fabric enforcement integration and release compatibility | open | P1 | rafaelsi | 2026-12-15 |
-| `qri3` | OpenShell flavor: supervisor middleware adapter and AgentBridge on OpenShell | open | P1 | copasseron | 2026-12-15 |
+| `qri3` | OpenShell flavor: supervisor middleware adapter and AgentBridge on OpenShell | in_progress | P1 | copasseron | 2026-12-15 |
 | `58t` | Reference demo — cognition-level guardrails on a MAS | open | P2 | rafaelsi | 2026-12-15 |
 | `vpf` | Deployments | open | P2 | rafaelsi | 2026-12-15 |
 
@@ -56,7 +56,7 @@ also includes its explicitly selected delivery tasks, including the OpenShell ep
 | `02j.9` | Oct 20 integration-profile demo — qualify the existing A2A/SLIM harness | closed | P1 | copasseron | 2026-10-20 |
 | `02j.1` | AgentBridge relay: A2A/SLIMRPC and native MCP/SLIM | closed | P1 | copasseron | 2026-11-27 |
 | `02j` | AgentBridge flavor: SHADi sender authorization over direct SLIM | deferred | P1 | copasseron | — |
-| `qri3` | OpenShell flavor: supervisor middleware adapter and AgentBridge on OpenShell | open | P1 | copasseron | 2026-12-15 |
+| `qri3` | OpenShell flavor: supervisor middleware adapter and AgentBridge on OpenShell | in_progress | P1 | copasseron | 2026-12-15 |
 | `qri3.5` | Qualify AgentBridge A2A/MCP over HTTP/1.x on OpenShell with real CF | open | P1 | copasseron | — |
 
 Historical relay acceptance and SHADi integration qualification are distinct from December delivery,

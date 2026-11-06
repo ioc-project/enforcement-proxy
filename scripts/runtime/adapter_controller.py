@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
 from literal_dotenv import load as load_environment
 
 IMAGE_VARIABLES = ('MEDIATION_CORE_IMAGE', 'FRONTEND_IMAGE', 'SIDECAR_IMAGE', 'TRACEPARENT_WASM_IMAGE',
-                   'SHADI_VERIFIER_IMAGE', 'SHADI_HOST_IMAGE', 'SLIM_MCP_HOST_IMAGE', 'OPERATOR_IMAGE', 'MCP_GUARD_IMAGE')
+                   'SHADI_VERIFIER_IMAGE', 'SHADI_HOST_IMAGE', 'SLIM_MCP_HOST_IMAGE', 'OPERATOR_IMAGE', 'MCP_GUARD_IMAGE', 'OPENSHELL_MIDDLEWARE_IMAGE')
 
 
 def image_policy_environment(repo, environment_file):
@@ -71,8 +71,8 @@ def capture_context(repo, environment_file, invocation_directory, state_director
     invocation_directory = invocation_directory.resolve(strict=True)
     owner = load_environment([environment_file])
     adapter = owner.get('RUNTIME_ADAPTER', '')
-    if adapter not in ('envoy', 'shadi'):
-        raise ValueError('RUNTIME_ADAPTER must explicitly select envoy or shadi in the installation env')
+    if adapter not in ('envoy', 'shadi', 'openshell'):
+        raise ValueError('RUNTIME_ADAPTER must explicitly select envoy, shadi or openshell in the installation env')
     settings = load_environment([invocation_directory / '.env', environment_file])
     def native(key, default=''):
         return owner.get(key, os.environ.get(key, settings.get(key, default)))
@@ -451,7 +451,7 @@ def enrollment_ready(root, entry, minimum, read_json=None):
         owner = load_environment([entry['environment_file']])
         current = installations({'version': 1, 'deployments': [entry]})[0]
         adapter = owner.get('RUNTIME_ADAPTER')
-        if adapter not in ('envoy', 'shadi'):
+        if adapter not in ('envoy', 'shadi', 'openshell'):
             return False
         invocation = Path(entry.get('invocation_directory', entry['project_directory']))
         def resolve(value, base):
@@ -583,7 +583,7 @@ def status_records(root, read_json=None, manifest=None):
         observed = next((record for record in known if Path(record['output_directory']).parent == anchor), None)
         try:
             owner = load_environment([entry['environment_file']])
-            valid = Path(entry['environment_file']).is_file() and owner.get('RUNTIME_ADAPTER') in ('envoy', 'shadi')
+            valid = Path(entry['environment_file']).is_file() and owner.get('RUNTIME_ADAPTER') in ('envoy', 'shadi', 'openshell')
         except (OSError, ValueError):
             owner, valid = {}, False
         current = observed or entry
@@ -621,7 +621,7 @@ def main():
             context = json.loads(args.context.read_text())
             from native_storage import NativeController
             root = Path(context['state_directory'])
-            NativeController(args.repo.resolve(), root, sys.modules[__name__]).enroll(context['deployment'], args.timeout)
+            NativeController(args.repo.resolve(), root, sys.modules[__name__], recover_virgin=True).enroll(context['deployment'], args.timeout)
         elif args.action in ('unenroll', 'status', 'logs'):
             if args.environment is None:
                 raise ValueError('installation environment is required')

@@ -29,6 +29,9 @@ import {
   enumLabel,
   hasAppliedOutcome,
   observationLabel,
+  isObservation,
+  middlewareTarget,
+  middlewareSummary,
 } from "@/types/api/audit";
 import { outcomeCounters } from "@/components/audit-flows/flow-overview-card";
 
@@ -116,8 +119,7 @@ export function FlowRecordsExplorer({
                         destination={record.destinationAgentId}
                       />
                       <div className="flex flex-wrap items-center gap-2">
-                        {(record.authorization ||
-                          record.responseObservation) && (
+                        {isObservation(record) && (
                           <Badge
                             variant="outline"
                             className="text-[11px] text-muted-foreground"
@@ -132,16 +134,12 @@ export function FlowRecordsExplorer({
                             outcome?.badge,
                           )}
                         >
-                          {(record.authorization ||
-                            record.responseObservation) &&
-                          !hasAppliedOutcome(record)
+                          {isObservation(record) && !hasAppliedOutcome(record)
                             ? "Execution not observed"
                             : (outcome?.label ??
                               enumLabel(record.appliedOutcome).toLowerCase())}
                         </Badge>
-                        {(!(
-                          record.authorization || record.responseObservation
-                        ) ||
+                        {(!isObservation(record) ||
                           hasAppliedOutcome(record)) && (
                           <Badge
                             variant="outline"
@@ -166,8 +164,15 @@ export function FlowRecordsExplorer({
                           {record.protocol || "—"}
                         </Badge>
                         <span className="break-all font-mono normal-case">
-                          {record.route || "Route not recorded"}
+                          {middlewareTarget(record) ||
+                            record.route ||
+                            "Route not recorded"}
                         </span>
+                        {middlewareSummary(record) && (
+                          <span className="normal-case">
+                            {middlewareSummary(record)}
+                          </span>
+                        )}
                       </div>
                       <DateHover
                         date={record.recordedAt}

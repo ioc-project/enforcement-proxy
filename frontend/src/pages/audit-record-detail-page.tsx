@@ -47,6 +47,10 @@ import { PATHS, auditFlowPath, auditRecordPath } from "@/router/paths";
 import {
   enumLabel,
   observationLabel,
+  isObservation,
+  isResponseObservation,
+  middlewareTarget,
+  requestStatus,
   hasAppliedOutcome,
 } from "@/types/api/audit";
 
@@ -349,7 +353,11 @@ export function AuditRecordDetailPage({
   const record = recordQuery.data;
   const authorization =
     record?.authorization || record?.responseObservation?.authorization;
-  const endpointObservation = Boolean(authorization);
+  const endpointObservation = record ? isObservation(record) : false;
+  const middleware =
+    record?.middlewareAuthorization || record?.middlewareResponseObservation;
+  const middlewareResponse = record?.middlewareResponseObservation;
+  const status = record ? requestStatus(record) : undefined;
   const [params, setParams] = useSearchParams();
   const tabKey = embedded ? "record_tab" : "tab";
   const selectedTab = params.get(tabKey);
@@ -533,14 +541,15 @@ export function AuditRecordDetailPage({
                       {record.protocol || "Unknown protocol"}
                     </Badge>
                     <p className="break-all font-mono text-xs text-muted-foreground normal-case">
-                      {record.route || "Route not recorded"}
+                      {middlewareTarget(record) ||
+                        record.route ||
+                        "Route not recorded"}
                     </p>
                   </div>
                 </div>
                 <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
                   <MetricTile label="Disposition" icon={ShieldCheck}>
-                    {record.responseObservation &&
-                    !hasAppliedOutcome(record) ? (
+                    {isResponseObservation(record) ? (
                       <span>Not a decision</span>
                     ) : (
                       <RecordBadge value={record.returnedDisposition} />
@@ -585,6 +594,88 @@ export function AuditRecordDetailPage({
                 </div>
               </div>
             </SectionCard>
+
+            {middleware && (
+              <SectionCard title={observationLabel(record)} icon={GitBranch}>
+                <FactList
+                  facts={[
+                    {
+                      label: "Evaluation ID",
+                      value: middleware.context?.evaluationId,
+                      code: true,
+                    },
+                    {
+                      label: "Request ID",
+                      value: middleware.context?.requestId,
+                      code: true,
+                    },
+                    {
+                      label: "Gateway ID",
+                      value: middleware.context?.gatewayId,
+                      code: true,
+                    },
+                    {
+                      label: "Sandbox ID",
+                      value: middleware.context?.sandboxId,
+                      code: true,
+                    },
+                    {
+                      label: "Target",
+                      value: middlewareTarget(record),
+                      code: true,
+                    },
+                    { label: "Latency (ms)", value: status?.latencyMs },
+                    ...(middlewareResponse
+                      ? [
+                          {
+                            label: "HTTP status",
+                            value: status?.statusCode || "Not observed",
+                          },
+                          {
+                            label: "Terminal",
+                            value: middlewareResponse.terminal,
+                          },
+                          {
+                            label: "Body observed",
+                            value: middlewareResponse.bodyObserved
+                              ? "Yes"
+                              : "No",
+                          },
+                          {
+                            label: "Stream complete",
+                            value: middlewareResponse.streamComplete
+                              ? "Yes"
+                              : "No",
+                          },
+                          {
+                            label: "Started at",
+                            date: middlewareResponse.startedAt,
+                          },
+                          {
+                            label: "Completed at",
+                            date: middlewareResponse.completedAt,
+                          },
+                        ]
+                      : []),
+                  ]}
+                />
+                {(!middlewareResponse || status?.authorizationRecordId) && (
+                  <Link
+                    className="mt-3 inline-flex items-center gap-2 text-sm text-cyan-300 underline"
+                    to={
+                      middlewareResponse
+                        ? auditRecordPath(status?.authorizationRecordId || "")
+                        : `${PATHS.auditRecords}?authorization_record_id=${encodeURIComponent(record.auditRecordId || "")}`
+                    }
+                  >
+                    <ArrowRight className="h-4 w-4" />
+                    {middlewareResponse
+                      ? "View authorization"
+                      : "View linked observations"}
+                  </Link>
+                )}
+              </SectionCard>
+            )}
 
             {authorization && (
               <SectionCard title={observationLabel(record)} icon={GitBranch}>
@@ -725,11 +816,9 @@ export function AuditRecordDetailPage({
                       },
                       {
                         label: "Returned disposition",
-                        value:
-                          record.responseObservation &&
-                          !hasAppliedOutcome(record)
-                            ? "Not a decision"
-                            : readableEnum(record.returnedDisposition),
+                        value: isResponseObservation(record)
+                          ? "Not a decision"
+                          : readableEnum(record.returnedDisposition),
                       },
                       {
                         label: "Applied outcome",
@@ -769,7 +858,20 @@ export function AuditRecordDetailPage({
               </TabsContent>
 
               <TabsContent value="captures" className="space-y-4">
-                {endpointObservation ? (
+                {middleware ? (
+                  <CapturedFormCard
+                    title={
+                      middlewareResponse
+                        ? "OpenShell response capture"
+                        : "Observed request capture"
+                    }
+                    form={
+                      middlewareResponse
+                        ? middlewareResponse.responseForm
+                        : record.submittedForm
+                    }
+                  />
+                ) : endpointObservation ? (
                   record.responseObservation ? (
                     <CapturedFormCard
                       title="Sender response capture"

@@ -71,6 +71,7 @@ func TestRepositoryPostgreSQLIntegration(t *testing.T) {
 	t.Run("activity references", func(t *testing.T) { testPersistedActivityReferences(t, repo) })
 	t.Run("sender observations", func(t *testing.T) { testPersistedSenderObservations(t, repo) })
 	t.Run("applied sender metrics", func(t *testing.T) { testAppliedSenderMetrics(t, repo) })
+	t.Run("middleware observations", func(t *testing.T) { testPersistedMiddlewareObservations(t, repo) })
 	record := req.Record{ID: uuid.NewString(), RecordedAt: time.Now().UTC(), TraceID: "trace", SourceAgentID: "source", DestinationAgentID: "destination", Extra: map[string]string{"ioc.transport": "slim", "ioc.slim.session_id": "session-42"}, ReturnedDisposition: req.ActionModify, AppliedOutcome: req.OutcomeAllowed, SubmittedForm: req.CapturedForm{Body: []byte("redacted content")}, ModifiedForm: &req.CapturedForm{Body: []byte("modified content")}, UpstreamInvocation: req.UpstreamAttempted}
 	if err := repo.Create(context.Background(), record); err != nil {
 		t.Fatal(err)

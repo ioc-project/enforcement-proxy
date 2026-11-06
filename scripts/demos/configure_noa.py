@@ -31,14 +31,14 @@ def configure(owner, repo, cf, adapter, images=None, identity=None, *, preview=F
     owner, repo, cf = (Path(path).resolve() for path in (owner, repo, cf))
     values = load([owner])
     mode = images or values.get('RUNTIME_IMAGES', 'local')
-    if adapter not in ('envoy', 'shadi') or mode not in ('local', 'pull'):
-        raise ValueError('adapter must be envoy or shadi; images must be local or pull')
+    if adapter not in ('envoy', 'shadi', 'openshell') or mode not in ('local', 'pull'):
+        raise ValueError('adapter must be envoy, shadi or openshell; images must be local or pull')
     demo = repo / 'demos/docker-compose/noa'
     directory = demo / '.local/automatic'
     if identity:
         identity = Path(identity).resolve(strict=True)
-    elif values.get('RUNTIME_IDENTITY_FILE'):
-        identity = Path(values['RUNTIME_IDENTITY_FILE'])
+    elif values.get('DEMO_CANONICAL_IDENTITY_FILE') or values.get('RUNTIME_IDENTITY_FILE'):
+        identity = Path(values.get('DEMO_CANONICAL_IDENTITY_FILE') or values['RUNTIME_IDENTITY_FILE'])
         identity = identity if identity.is_absolute() else owner.parent / identity
         identity = identity.resolve()
     else:
@@ -46,9 +46,10 @@ def configure(owner, repo, cf, adapter, images=None, identity=None, *, preview=F
     files = [cf / 'docker-compose.yml', demo / 'compose/compose.yaml', demo / f'compose/compose.{adapter}.yaml']
     if os.environ.get('DEMO_COMPOSE_OVERRIDE'):
         files.append(Path(os.environ['DEMO_COMPOSE_OVERRIDE']).resolve(strict=True))
-    elif values.get('RUNTIME_ADAPTER') == adapter and values.get('COMPOSE_FILE'):
+    elif values.get('COMPOSE_FILE'):
         captured = values['COMPOSE_FILE'].split(os.pathsep)
-        if captured[:3] == [str(path) for path in files]:
+        native = {str(demo / f'compose/compose.{name}.yaml') for name in ('envoy', 'shadi', 'openshell')}
+        if captured[:2] == [str(path) for path in files[:2]] and len(captured) >= 3 and captured[2] in native:
             files.extend(Path(path) for path in captured[3:])
     state = Path(values.get('RUNTIME_STATE_DIRECTORY') or demo / '.local/runtime')
     if not state.is_absolute():
@@ -56,6 +57,7 @@ def configure(owner, repo, cf, adapter, images=None, identity=None, *, preview=F
     context = {
         'RUNTIME_ADAPTER': adapter, 'RUNTIME_IMAGES': mode,
         'RUNTIME_IDENTITY_FILE': str(identity),
+        'DEMO_CANONICAL_IDENTITY_FILE': str(identity),
         'RUNTIME_STATE_DIRECTORY': str(state),
         'RUNTIME_CONTROLLER_NAME': 'ioc-scale-demo-noa-enforcement-operator',
         'RUNTIME_CONTROLLER_PROJECT': json.loads((demo / 'cf-contract.json').read_text())['project'],
@@ -64,22 +66,32 @@ def configure(owner, repo, cf, adapter, images=None, identity=None, *, preview=F
         'COMPOSE_FILE': os.pathsep.join(str(path) for path in files),
         'COMPOSE_ENV_FILES': str(cf / '.env'),
         'DEMO_ROOT': str(demo), 'DEMO_PROXY_ROOT': str(repo),
-        'DEMO_CONTAINER_PREFIX': 'ioc-scale-demo-noa',
+        'DEMO_CONTAINER_PREFIX': values.get('DEMO_CONTAINER_PREFIX') or 'ioc-scale-demo-noa',
         'DEMO_IDENTITY_DIRECTORY': str(directory),
         'DEMO_CE_CONFIG_FILE': str(directory / 'ce-config.json'),
         'DEMO_CE_INPUT_DIGEST': ce_input_digest(directory),
         'DEMO_CE_NAME': 'noa-demo-ce',
         'AUDIT_PERSISTENCE_MODE': values.get('AUDIT_PERSISTENCE_MODE') or 'AUDIT_PERSISTENCE_MODE_INTERNAL_AND_CFN',
+        'NOA_RUNTIME_UID': str(os.getuid()), 'NOA_RUNTIME_GID': str(os.getgid()),
     }
     if not values.get('DEMO_MAS_IMAGE'):
         context['DEMO_MAS_IMAGE'] = 'ghcr.io/cisco-eti/oxp/container-images/noa-trip-planner-a2a:latest'
     if not values.get('JOURNAL_TLS_DIRECTORY'):
         journal = demo / '.local/journal'
         context['JOURNAL_TLS_DIRECTORY'] = str(journal)
+    if adapter == 'openshell':
+        state = Path(values.get('NOA_OPENSHELL_STATE_DIRECTORY') or demo / '.local/openshell').resolve()
+        sys.path.insert(0, str(demo / 'openshell'))
+        from setup import installation_settings
+        context.update(installation_settings(values | context, state))
+        context.update(RUNTIME_IDENTITY_FILE=str(state / 'identities.yaml'),
+                       NOA_OPENSHELL_STATE_DIRECTORY=str(state),
+                       NOA_OPENSHELL_OTLP_HTTP_ENDPOINT='http://host.openshell.internal:19318')
     if require_identity:
         sys.path.insert(0, str(repo / 'demos/docker-compose/noa/verification'))
         from deployment_identity import load_deployment_identity
-        load_deployment_identity(adapter, identity, project=context['COMPOSE_PROJECT_NAME'])
+        load_deployment_identity('envoy' if adapter == 'openshell' else adapter, identity,
+                                 project=context['COMPOSE_PROJECT_NAME'])
     if preview:
         return context
     directory.mkdir(parents=True, exist_ok=True)
@@ -133,7 +145,7 @@ def configure(owner, repo, cf, adapter, images=None, identity=None, *, preview=F
 
 _IMAGE_KEYS = ('MEDIATION_CORE_IMAGE', 'FRONTEND_IMAGE', 'SIDECAR_IMAGE', 'TRACEPARENT_WASM_IMAGE',
                'SHADI_VERIFIER_IMAGE', 'SHADI_HOST_IMAGE', 'SLIM_MCP_HOST_IMAGE', 'OPERATOR_IMAGE',
-               'OPERATOR_DOCKER_IMAGE', 'MCP_GUARD_IMAGE')
+               'OPERATOR_DOCKER_IMAGE', 'MCP_GUARD_IMAGE', 'OPENSHELL_MIDDLEWARE_IMAGE')
 
 
 def execution_environment(owner, cf, context, inherited=None):

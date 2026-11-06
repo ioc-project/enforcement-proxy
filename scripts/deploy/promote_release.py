@@ -10,7 +10,7 @@ import time
 
 IMAGES = ['ioc-scaling-enforcement-mediation'] + [
     'ioc-scaling-enforcement-proxy-' + name for name in
-    ('operator', 'operator-docker', 'sidecar', 'wasm', 'shadi-verifier', 'shadi-host',
+    ('operator', 'operator-docker', 'sidecar', 'wasm', 'openshell-middleware', 'shadi-verifier', 'shadi-host',
      'slim-mcp-host', 'mcp-ingress-guard', 'ui')]
 
 
