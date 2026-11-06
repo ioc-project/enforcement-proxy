@@ -74,7 +74,7 @@ class NativePublicationTest(unittest.TestCase):
             self.assertEqual(run.call_count, 1)
             self.assertEqual(run.call_args.args[0][0], 'skopeo')
 
-    def test_preflight_requires_all_twenty_current_revision_archives(self):
+    def test_preflight_requires_all_current_revision_archives(self):
         import os
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -86,6 +86,15 @@ class NativePublicationTest(unittest.TestCase):
                 (root / 'shadi-host-arm64.tar').unlink()
                 with self.assertRaises(FileNotFoundError):
                     self.module.main()
+
+    def test_openshell_requires_both_qualified_architectures(self):
+        self.assertIn('openshell-middleware', self.module.IMAGES)
+        with tempfile.TemporaryDirectory() as temp, patch.object(self.module.subprocess, 'run') as run:
+            root = Path(temp)
+            archive(root / 'openshell-middleware-amd64.tar')
+            with self.assertRaises(FileNotFoundError):
+                self.module.publish(root, 'openshell-middleware', 'registry/openshell', 'release', SHA)
+            run.assert_not_called()
 
     def test_promotion_copies_all_attestations_and_combines_immutable_digests(self):
         with tempfile.TemporaryDirectory() as temp:

@@ -39,13 +39,15 @@ def _identifier(value):
 
 def load_deployment_identity(adapter, path=None, *, project=None, platform="docker", namespace=None):
     """Require exact Compose references; never resolve CFN records or display names."""
-    if adapter not in ("envoy", "shadi"):
-        raise ValueError("adapter must be envoy or shadi")
+    if adapter not in ("envoy", "shadi", "openshell"):
+        raise ValueError("adapter must be envoy, shadi or openshell")
     if path is None:
         directory = Path(os.getenv("DEMO_IDENTITY_DIRECTORY", str(DEMO_ROOT / ".local/automatic")))
         path = os.getenv("RUNTIME_IDENTITY_FILE") or directory / "identities.json"
     if platform not in ("docker", "kubernetes"):
         raise ValueError("platform must be docker or kubernetes")
+    if platform == "kubernetes" and adapter == "openshell":
+        raise ValueError("OpenShell supports Docker only")
     if platform == "docker" and project is None:
         project = os.getenv("COMPOSE_PROJECT_NAME") or json.loads((DEMO_ROOT / "cf-contract.json").read_text())["project"]
     scope = project if platform == "docker" else namespace
@@ -80,7 +82,7 @@ def load_deployment_identity(adapter, path=None, *, project=None, platform="dock
         raise ValueError("authoritative identity requires workloads and external destinations")
     aliases = {}
     services = dict(SERVICES)
-    if platform == "kubernetes" and adapter == "envoy":
+    if platform == "kubernetes" and adapter == "envoy" or platform == "docker" and adapter == "openshell":
         services.pop("noa-caller")
         services["noa-moderator"] = "noa"
     if len(workloads) != len(services) or len(external) != 1:

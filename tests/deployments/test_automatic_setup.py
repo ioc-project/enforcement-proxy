@@ -10,6 +10,20 @@ RUNTIME=ROOT/'deployments/compose/enforcement-proxy-runtime'
 CHART=ROOT/'deployments/helm/ioc-enforcement-proxy'
 
 class AutomaticSetupTests(unittest.TestCase):
+    def test_openshell_is_docker_only_and_uses_packaged_pinned_cli(self):
+        source=(ROOT/'deployments/docker/Dockerfile.ioc-operator').read_text()
+        self.assertIn('FROM python:3.12-slim-bookworm AS openshell-tools',source)
+        self.assertIn('COPY --from=openshell-tools /out/openshell /usr/local/bin/openshell',source)
+        services=yaml.safe_load((RUNTIME/'compose.yaml').read_text())['services']
+        client,middleware=services['openshell-client'],services['openshell-middleware']
+        self.assertEqual(client['profiles'],['openshell'])
+        self.assertEqual(client['network_mode'],'bridge')
+        self.assertEqual(client['environment']['XDG_CONFIG_HOME'],'/tmp/openshell-cli')
+        self.assertNotIn('volumes',client)
+        self.assertEqual(middleware['environment']['ENFORCEMENT_FAILURE_POSTURE'],'fail_closed')
+        self.assertEqual(middleware['healthcheck']['test'],['CMD','/ioc-openshell-middleware','--healthcheck'])
+        self.assertIn('15091',middleware['ports'][0])
+        self.assertNotIn('openshell', yaml.safe_load((CHART/'values.yaml').read_text())['images'])
     def test_owner_supplies_only_env_and_unresolved_identity_input(self):
         self.assertFalse((RUNTIME/'setup.json.sample').exists())
         environment=(RUNTIME/'integration.env.sample').read_text()
@@ -68,7 +82,7 @@ class AutomaticSetupTests(unittest.TestCase):
                 'AUDIT_JOURNAL_WRITER_IDENTITIES':'spiffe://unit/qualified-writer',
                 'MAX_MEDIATED_BODY_BYTES':'65536','AUDIT_CAPTURE_MAX_BYTES':'4096','AUDIT_REDACT_PATTERNS':'[]',
                 'RUNTIME_STATE_DIRECTORY':str(root/'state')}
-            for adapter in ('envoy','shadi'):
+            for adapter in ('envoy','shadi','openshell'):
                 with self.subTest(adapter=adapter):
                     result=subprocess.run(['docker','compose','--env-file','/dev/null','-f',str(RUNTIME/'compose.yaml'),
                         '--profile',adapter,'--profile','controller','config','--format','json'],env=env,text=True,capture_output=True)
@@ -84,7 +98,7 @@ class AutomaticSetupTests(unittest.TestCase):
                     server=services['mediation-core']
                     self.assertEqual(server['environment']['BFF_GRPC_AUDIT_WRITER_IDENTITIES'],'spiffe://unit/qualified-writer')
                     self.assertTrue(next(v for v in server['volumes'] if v['target']=='/run/journal/server')['read_only'])
-                    client=services['envoy' if adapter=='envoy' else 'agentbridge']
+                    client=services[{'envoy':'envoy','shadi':'agentbridge','openshell':'openshell-middleware'}[adapter]]
                     self.assertEqual(client['environment']['AUDIT_JOURNAL_TLS_SERVER_NAME'],'journal.internal')
                     self.assertTrue(next(v for v in client['volumes'] if v['target']=='/run/journal/client')['read_only'])
                     if adapter == 'envoy':

@@ -11,7 +11,8 @@ import tarfile
 import tempfile
 
 IMAGES = ('mediation-core', 'operator', 'operator-docker', 'sidecar', 'wasm',
-          'shadi-verifier', 'shadi-host', 'slim-mcp-host', 'frontend', 'mcp-ingress-guard')
+          'shadi-verifier', 'shadi-host', 'slim-mcp-host', 'frontend', 'mcp-ingress-guard',
+          'openshell-middleware')
 ARCHES = ('amd64', 'arm64')
 
 
@@ -107,7 +108,7 @@ def main():
         for name in IMAGES:
             for arch in ARCHES:
                 validate_archive(args.directory / f'{name}-{arch}.tar', arch, sha)
-        print('Validated all 20 current-revision native images and attestations')
+        print(f'Validated all {len(IMAGES) * len(ARCHES)} current-revision native images and attestations')
     else:
         if not all((args.name, args.image, args.tag)):
             parser.error('--name, --image and --tag are required for publication')

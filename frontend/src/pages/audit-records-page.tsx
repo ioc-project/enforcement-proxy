@@ -30,6 +30,10 @@ import { useAuditFilters, useAuditRecords } from "@/queries/audit";
 import { auditRecordPath } from "@/router/paths";
 import {
   observationLabel,
+  isObservation,
+  isResponseObservation,
+  middlewareTarget,
+  middlewareSummary,
   hasAppliedOutcome,
   type AuditRecord,
 } from "@/types/api/audit";
@@ -205,15 +209,26 @@ export function AuditRecordsPage() {
         id: "observation",
         header: "Observation",
         cell: ({ row }) => (
-          <span className="text-xs">{observationLabel(row.original)}</span>
+          <div className="min-w-0 space-y-1 text-xs">
+            <span>{observationLabel(row.original)}</span>
+            {middlewareTarget(row.original) && (
+              <p className="max-w-64 break-all font-mono normal-case">
+                {middlewareTarget(row.original)}
+              </p>
+            )}
+            {middlewareSummary(row.original) && (
+              <p className="text-muted-foreground normal-case">
+                {middlewareSummary(row.original)}
+              </p>
+            )}
+          </div>
         ),
       },
       {
         id: "disposition",
         header: "CF disposition",
         cell: ({ row }) =>
-          row.original.responseObservation &&
-          !hasAppliedOutcome(row.original) ? (
+          isResponseObservation(row.original) ? (
             <span className="text-xs text-muted-foreground">
               Not a decision
             </span>
@@ -225,8 +240,7 @@ export function AuditRecordsPage() {
         id: "outcome",
         header: "Outcome",
         cell: ({ row }) =>
-          (row.original.authorization || row.original.responseObservation) &&
-          !hasAppliedOutcome(row.original) ? (
+          isObservation(row.original) && !hasAppliedOutcome(row.original) ? (
             <span className="text-xs text-muted-foreground">
               Execution not observed
             </span>

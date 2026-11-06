@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-11-05T10:57:01Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-11-06T14:34:48Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Ready Work
@@ -31,7 +31,9 @@ This is local exported work state, not live remote state or runtime verification
 
 ## In Progress
 
-None in this snapshot.
+| ID | Work | State | Priority | Assignee | Due |
+|---|---|---|---|---|---|
+| `qri3` | OpenShell flavor: supervisor middleware adapter and AgentBridge on OpenShell | in_progress | P1 | copasseron | 2026-12-15 |
 
 ## Blocked Work
 

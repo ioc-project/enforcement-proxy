@@ -8,6 +8,16 @@ The shared `ioc-operator` now has Docker/Compose and Kubernetes reconciliation p
 Envoy/sidecar and SHADi. Code, offline validation and live qualification are separate evidence;
 Beads `lqyw` tracks the runtime acceptance matrix.
 
+**Development extension - 2026-11-03:** This branch adds Docker `RUNTIME_ADAPTER=openshell` using
+the same identity input, protected native Compose context and generation/lease ownership. The
+controller provisions actual v0.1.6 sandboxes through the pinned CLI and binds authenticated
+gateway UUIDs, rather than leaving selected original containers running. Gateway installation
+trust is a prerequisite for generic adoption; the [NOA demo](../../demos/docker-compose/noa/openshell/README.md)
+generates its own scoped gateway, TLS/JWT trust and registration from existing demo inputs.
+No owner-maintained adapter routes or additional CFN registry queries are added. Its
+[middleware contract](openshell-middleware.md) is separately pinned; this extension does not imply
+Kubernetes OpenShell support, live CF/OXP qualification or acceptance of the Proposed LLM release amendment.
+
 Docker owners provide one identity YAML and the installation environment. The reusable launcher
 captures the native Compose project, working directory, files and env-file inputs and enrolls
 that deployment into the shared controller. The controller recompiles its protected environment
@@ -32,6 +42,8 @@ Sharing a network namespace does not share that process identity; a reboot canno
 old receipt by reusing kernel namespace numbers. Host/shared
 PID namespaces are unsupported. Recreated instances cannot reuse a prior startup receipt. Original Compose
 services remain the authoritative logical references; replicas share the supplied member ID.
+OpenShell currently requires one replica per MCP service because its TCP ingress tunnels have
+no MCP session affinity; other adapters retain their existing replica behavior.
 
 Kubernetes discovers exact workload owners, Services, EndpointSlices and Pods. It propagates the
 identity envelope, generates profiles and qualified per-Pod bindings, and stages trusted SHADi

@@ -165,3 +165,12 @@ func TestHostedVerifierMayOmitSessionButDoesNotRelaxRelay(t *testing.T) {
 		t.Fatal("hosted profile on HTTP accepted")
 	}
 }
+
+func TestOpenShellAdapterIsHTTPOnly(t *testing.T) {
+	if _, err := validateExtra(map[string]string{KeyTransport: TransportHTTP, KeyAdapter: AdapterOpenShellMiddleware}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := validateExtra(map[string]string{KeyTransport: TransportSLIM, KeyAdapter: AdapterOpenShellMiddleware, KeySLIMSource: "org/ns/a", KeySLIMDestination: "org/ns/b", KeySLIMSessionID: "session"}); err == nil {
+		t.Fatal("OpenShell cannot claim SLIM mediation")
+	}
+}

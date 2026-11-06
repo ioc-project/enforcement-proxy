@@ -10,11 +10,13 @@ import (
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
 )
 
-const auditFlowOutcomeSQL = `count(*) FILTER (WHERE response_observation IS NULL AND applied_outcome = 'allowed') AS allowed,
-  count(*) FILTER (WHERE response_observation IS NULL AND applied_outcome = 'blocked') AS blocked,
-  count(*) FILTER (WHERE response_observation IS NULL AND applied_outcome = 'degraded') AS degraded,
-  count(*) FILTER (WHERE response_observation IS NULL AND applied_outcome = 'unsupported') AS unsupported,
-  count(*) FILTER (WHERE response_observation IS NULL AND (applied_outcome IS NULL OR applied_outcome NOT IN ('allowed','blocked','degraded','unsupported'))) AS unspecified`
+const auditFlowDecisionSQL = `response_observation IS NULL AND middleware_response_observation IS NULL`
+
+const auditFlowOutcomeSQL = `count(*) FILTER (WHERE ` + auditFlowDecisionSQL + ` AND applied_outcome = 'allowed') AS allowed,
+  count(*) FILTER (WHERE ` + auditFlowDecisionSQL + ` AND applied_outcome = 'blocked') AS blocked,
+  count(*) FILTER (WHERE ` + auditFlowDecisionSQL + ` AND applied_outcome = 'degraded') AS degraded,
+  count(*) FILTER (WHERE ` + auditFlowDecisionSQL + ` AND applied_outcome = 'unsupported') AS unsupported,
+  count(*) FILTER (WHERE ` + auditFlowDecisionSQL + ` AND (applied_outcome IS NULL OR applied_outcome NOT IN ('allowed','blocked','degraded','unsupported'))) AS unspecified`
 
 // Match Go strings.TrimSpace's Unicode whitespace set without changing IDs.
 const auditFlowNonblankSQL = `trace_id IS NOT NULL AND btrim(trace_id, E'\u0009\u000a\u000b\u000c\u000d\u0020\u0085\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000') <> ''`
@@ -74,7 +76,7 @@ func (row auditFlowRow) summary() req.AuditFlowSummary {
 // Outcomes/dispositions describe decisions, never independent reply records.
 func auditFlowDecisionGuard(column, prefix string) string {
 	if column == "applied_outcome" || column == "returned_disposition" {
-		return prefix + "response_observation IS NULL AND "
+		return prefix + "response_observation IS NULL AND " + prefix + "middleware_response_observation IS NULL AND "
 	}
 	return ""
 }
@@ -97,7 +99,7 @@ func auditFlowSelection(q req.AuditFlowQuery) (string, []any) {
 	args := []any{}
 	if search := strings.TrimSpace(q.Search); search != "" {
 		pattern := strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(strings.ToLower(search))
-		predicates = append(predicates, `bool_or(lower(concat_ws(' ', trace_id, span_id, id, mediation_item_id, episode_urn, mas_id, source_agent_id, destination_agent_id, protocol, route, item_kind, operating_model)) LIKE ?)`)
+		predicates = append(predicates, `bool_or(lower(concat_ws(' ', trace_id, span_id, id, mediation_item_id, episode_urn, mas_id, source_agent_id, destination_agent_id, protocol, route, item_kind, operating_model, COALESCE(middleware_authorization -> 'context', middleware_response_observation -> 'context')::text)) LIKE ?)`)
 		args = append(args, "%"+pattern+"%")
 	}
 	for _, filter := range []struct{ column, value string }{
@@ -164,10 +166,10 @@ func (r *Repository) GetAuditFlow(ctx context.Context, traceID string) (req.Audi
 	var connections []connectionRow
 	err = r.db.WithContext(ctx).Raw(`SELECT source_agent_id, destination_agent_id, protocol, route, count(*) AS record_count,
     `+auditFlowOutcomeSQL+`,
-    count(*) FILTER (WHERE response_observation IS NULL AND upstream_invocation = 'not_called') AS upstream_not_called,
-    count(*) FILTER (WHERE response_observation IS NULL AND upstream_invocation = 'attempted') AS upstream_attempted,
-    count(*) FILTER (WHERE response_observation IS NULL AND upstream_invocation = 'completed') AS upstream_completed,
-    count(*) FILTER (WHERE response_observation IS NULL AND (upstream_invocation IS NULL OR upstream_invocation NOT IN ('not_called','attempted','completed'))) AS upstream_unspecified
+    count(*) FILTER (WHERE `+auditFlowDecisionSQL+` AND upstream_invocation = 'not_called') AS upstream_not_called,
+    count(*) FILTER (WHERE `+auditFlowDecisionSQL+` AND upstream_invocation = 'attempted') AS upstream_attempted,
+    count(*) FILTER (WHERE `+auditFlowDecisionSQL+` AND upstream_invocation = 'completed') AS upstream_completed,
+    count(*) FILTER (WHERE `+auditFlowDecisionSQL+` AND (upstream_invocation IS NULL OR upstream_invocation NOT IN ('not_called','attempted','completed'))) AS upstream_unspecified
     FROM (`+applicationRecordsSQL+`) flow_records WHERE trace_id = ? GROUP BY source_agent_id, destination_agent_id, protocol, route
     ORDER BY source_agent_id, destination_agent_id, protocol, route`, traceID).Scan(&connections).Error
 	if err != nil {

@@ -62,7 +62,11 @@ func (d *DockerRuntime) Model(ctx context.Context) (ComposeModel, string, error)
 				selected[key] = value
 			}
 		}
-		service.Environment = selected
+		if d.Setup.Adapter == "openshell" {
+			service = openShellComposeValues(service)
+		} else {
+			service.Environment = selected
+		}
 		model.Services[name] = service
 	}
 	digest := sha256.Sum256(raw)
@@ -70,6 +74,9 @@ func (d *DockerRuntime) Model(ctx context.Context) (ComposeModel, string, error)
 }
 
 func (d *DockerRuntime) Apply(ctx context.Context, plan HTTPPlan, overridePath string, retired []string) error {
+	if plan.OpenShell != nil {
+		return d.ApplyOpenShell(ctx, plan, overridePath, retired)
+	}
 	services, err := d.planServices(plan)
 	if err != nil {
 		return err
@@ -126,6 +133,20 @@ func (d *DockerRuntime) Apply(ctx context.Context, plan HTTPPlan, overridePath s
 // Stop always has an explicit service selection. An empty selection is a no-op;
 // it must never become an unqualified project-wide Compose stop.
 func (d *DockerRuntime) Stop(ctx context.Context, services []string) error {
+	if d.Setup.Adapter == "openshell" {
+		if err := d.RetireOpenShell(ctx); err != nil {
+			return err
+		}
+		services = append(slices.Clone(services), "openshell-client")
+		if err := d.stopCompose(ctx, services); err != nil {
+			return err
+		}
+		return d.clearRetiredOpenShellReceipt()
+	}
+	return d.stopCompose(ctx, services)
+}
+
+func (d *DockerRuntime) stopCompose(ctx context.Context, services []string) error {
 	if len(services) == 0 {
 		return nil
 	}
@@ -178,6 +199,9 @@ func (d *DockerRuntime) Stop(ctx context.Context, services []string) error {
 }
 
 func (d *DockerRuntime) overridePath(plan HTTPPlan) string {
+	if plan.OpenShell != nil {
+		return filepath.Join(d.Setup.OutputDirectory, openShellGenerations, plan.Generation, "compose.override.json")
+	}
 	return filepath.Join(d.Setup.OutputDirectory, "generations", plan.Generation, "compose.override.json")
 }
 
@@ -209,7 +233,7 @@ func (d *DockerRuntime) composeArgs(override string) ([]string, error) {
 	if !runtimeServiceName(d.Setup.Project) || !filepath.IsAbs(d.Setup.ProjectDirectory) || len(d.Setup.Files) == 0 {
 		return nil, errors.New("complete scoped Compose installation required")
 	}
-	if d.Setup.Adapter != "envoy" && d.Setup.Adapter != "shadi" {
+	if d.Setup.Adapter != "envoy" && d.Setup.Adapter != "shadi" && d.Setup.Adapter != "openshell" {
 		return nil, errors.New("explicit adapter profile required")
 	}
 	args := []string{"compose", "--project-name", d.Setup.Project, "--project-directory", d.Setup.ProjectDirectory, "--profile", d.Setup.Adapter}
@@ -341,6 +365,17 @@ type runtimeMount struct {
 	RW     *bool  `json:"rw"`
 }
 
+func normalizeDesktopMounts(mounts []runtimeMount, desktop bool) {
+	if !desktop {
+		return
+	}
+	for i := range mounts {
+		if mounts[i].Type == "bind" && strings.HasPrefix(mounts[i].Source, "/host_mnt/") {
+			mounts[i].Source = strings.TrimPrefix(mounts[i].Source, "/host_mnt")
+		}
+	}
+}
+
 type runtimeInspection struct {
 	ID           string          `json:"id"`
 	Project      string          `json:"project"`
@@ -374,6 +409,9 @@ type runtimeReceipt struct {
 }
 
 func (d *DockerRuntime) Verify(ctx context.Context, plan HTTPPlan) (string, error) {
+	if plan.OpenShell != nil {
+		return d.VerifyOpenShell(ctx, plan)
+	}
 	if plan.Replicas != nil {
 		if err := d.VerifyReplicaFences(ctx, plan); err != nil {
 			return "", err
@@ -442,13 +480,7 @@ func (d *DockerRuntime) verifyApplied(ctx context.Context, plan HTTPPlan) (strin
 			return "", errors.New("Docker returned unexpected or duplicate scoped containers")
 		}
 		delete(expectedIDs, item.ID)
-		if desktopMounts {
-			for i := range item.Mounts {
-				if item.Mounts[i].Type == "bind" && strings.HasPrefix(item.Mounts[i].Source, "/host_mnt/") {
-					item.Mounts[i].Source = strings.TrimPrefix(item.Mounts[i].Source, "/host_mnt")
-				}
-			}
-		}
+		normalizeDesktopMounts(item.Mounts, desktopMounts)
 		if err := d.verifyContainer(item, plan); err != nil {
 			return "", fmt.Errorf("qualify service %s: %w", item.Service, err)
 		}

@@ -18,6 +18,7 @@ import (
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/activity"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/mediation"
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/protocolcontext"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/runtimegate"
 )
 
@@ -604,14 +605,7 @@ func ensureTraceparent(headers HeaderMap) string {
 }
 
 func validTraceparent(value string) (string, bool) {
-	parts := strings.Split(value, "-")
-	if len(parts) != 4 || len(parts[0]) != 2 || len(parts[1]) != 32 || len(parts[2]) != 16 || len(parts[3]) != 2 || strings.EqualFold(parts[0], "ff") {
-		return "", false
-	}
-	if _, err := hex.DecodeString(parts[0] + parts[1] + parts[2] + parts[3]); err != nil || strings.Trim(parts[1], "0") == "" || strings.Trim(parts[2], "0") == "" {
-		return "", false
-	}
-	return parts[1], true
+	return protocolcontext.ValidTraceparent(value)
 }
 
 func randomHex(size int) string {

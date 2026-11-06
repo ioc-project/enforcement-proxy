@@ -28,7 +28,7 @@ case "$action" in
   up|build|doctor|config)
     [[ -f "$runtime_env" ]] || { echo "missing RUNTIME_ENV: $runtime_env" >&2; exit 2; }
     adapters="$(enforcement_dotenv RUNTIME_ADAPTER "$runtime_env")"
-    case "$adapters" in envoy|shadi) ;; *) echo "set RUNTIME_ADAPTER=envoy or shadi in RUNTIME_ENV" >&2; exit 2;; esac
+    case "$adapters" in envoy|shadi|openshell) ;; *) echo "set RUNTIME_ADAPTER=envoy, shadi or openshell in RUNTIME_ENV" >&2; exit 2;; esac
     state_root="$(enforcement_dotenv RUNTIME_STATE_DIRECTORY "$runtime_env")"
     ;;
   down|status|logs)
@@ -47,7 +47,7 @@ prepare_images() {
   local mode="$(enforcement_dotenv RUNTIME_IMAGES "$runtime_env")" ref file key
   # This protected file owns image policy. Derived shell values cannot shadow
   # a later registry/tag/full-reference edit in the backend's fresh snapshots.
-  for key in CF_REGISTRY MEDIATION_CORE_IMAGE FRONTEND_IMAGE SIDECAR_IMAGE TRACEPARENT_WASM_IMAGE SHADI_VERIFIER_IMAGE SHADI_HOST_IMAGE SLIM_MCP_HOST_IMAGE OPERATOR_IMAGE OPERATOR_DOCKER_IMAGE MCP_GUARD_IMAGE \
+  for key in CF_REGISTRY MEDIATION_CORE_IMAGE FRONTEND_IMAGE SIDECAR_IMAGE TRACEPARENT_WASM_IMAGE SHADI_VERIFIER_IMAGE SHADI_HOST_IMAGE SLIM_MCP_HOST_IMAGE OPERATOR_IMAGE OPERATOR_DOCKER_IMAGE MCP_GUARD_IMAGE OPENSHELL_MIDDLEWARE_IMAGE ENFORCEMENT_OPENSHELL_TAG \
       ENFORCEMENT_PROXY_MEDIATION_TAG ENFORCEMENT_PROXY_UI_TAG ENFORCEMENT_SIDECAR_TAG ENFORCEMENT_WASM_TAG ENFORCEMENT_SHADI_TAG ENFORCEMENT_SHADI_HOST_TAG ENFORCEMENT_SLIM_MCP_HOST_TAG ENFORCEMENT_OPERATOR_TAG ENFORCEMENT_MCP_GUARD_TAG \
       DEMO_MEDIATION_IMAGE DEMO_EXPLORER_IMAGE DEMO_SIDECAR_IMAGE DEMO_WASM_IMAGE DEMO_SHADI_VERIFIER_IMAGE DEMO_SHADI_HOST_IMAGE; do unset "$key"; done
   local vendor_refs=("postgres:17-alpine")
@@ -58,6 +58,7 @@ prepare_images() {
   local files=(Dockerfile.ioc-mediation-core)
   refs+=("$(enforcement_image OPERATOR_DOCKER_IMAGE ENFORCEMENT_OPERATOR_TAG ioc-operator-docker ioc-scaling-enforcement-proxy-operator-docker)")
   files+=(Dockerfile.ioc-operator)
+  if [[ "$adapters" == openshell ]]; then refs+=("$OPENSHELL_MIDDLEWARE_IMAGE"); files+=(Dockerfile.ioc-openshell-middleware); fi
   if [[ " $adapters " == *" envoy "* ]]; then refs+=("$SIDECAR_IMAGE" "$TRACEPARENT_WASM_IMAGE"); files+=(Dockerfile.enforcement-proxy-runtime-sidecar Dockerfile.traceparent-wasm); fi
   if [[ " $adapters " == *" shadi "* ]]; then
     refs+=("$SHADI_VERIFIER_IMAGE" "$SHADI_HOST_IMAGE"); files+=(Dockerfile.ioc-shadi-verifier Dockerfile.ioc-shadi-host)

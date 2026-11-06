@@ -41,7 +41,10 @@ The [NOA demo](demos/docker-compose/noa/README.md) builds one upstream
 outbound A2A/MCP/LLM routes. Demo CE evaluates configured content rules using SDK events
 and eligible OXP context; production semantic CE qualification remains pending.
 Trusted sender hosts run separately from the generic authorization API profile.
-Cilium and SDK remain targets; OpenShell middleware (ADR 0045) replaces the supervisor target and is not implemented yet. The optional Envoy boundary publisher exports
+Cilium and SDK remain targets. This development branch adds the
+[NOA OpenShell profile](demos/docker-compose/noa/openshell/README.md), with native HTTP clients,
+actual sandbox provisioning and the shared middleware/core/journal. It is not live qualification
+or a claim about published/main release artifacts. The optional Envoy boundary publisher exports
 selected proposed activities through Collector/OXP; the separate CF tracing RPC remains deferred. HTTP route mediation does not imply L9 classification, opaque HTTPS
 visibility or non-bypassability.
 
@@ -52,7 +55,8 @@ the mediation-core currently owns internal debug evidence and the future forward
 remains the primary production target. Modify/inject and full tracing are deferred.
 [Accepted ADR 0045](docs/decisions/0045-december-releases-sidecar-and-openshell-shadi-follows.md) sets December 15, 2026 to Sidecar
 (Kubernetes/Envoy through explicit manifests), an OpenShell supervisor-middleware adapter and AgentBridge
-A2A/MCP over HTTP/1.x on OpenShell; SHADi follows in a later release. No OpenShell adapter exists on main yet. Scoped Istio adoption is additionally implemented through
+A2A/MCP over HTTP/1.x on OpenShell; SHADi follows in a later release. The experimental OpenShell
+adapter and Docker planner are implemented; real CF/OXP qualification remains pending. Scoped Istio adoption is additionally implemented through
 the proxy chart's [optional operator](deployments/helm/ioc-enforcement-proxy/operator.md);
 the proxy-owned supervisor is replaced by OpenShell. The published CF
 request remains reference-only under [ADR 0036](docs/decisions/0036-cfn-enforcement-contract-v1.md);
@@ -62,6 +66,13 @@ The current [native MCP sender experiment](crates/ioc-slim-mcp-host/README.md) u
 separately pinned transport extension. Envoy's release and qualification requirements remain intact.
 
 A metadata-based integration demo is possible with the published API.
+
+The third Docker selector is `make demo name=noa adapter=openshell infra=docker action=up|verify|down`.
+It prepares a separate authenticated gateway and isolated real CF/OXP stack from existing `.env`
+inputs. The UI defaults to `18190`; the running standalone reference is not its lifecycle target.
+Coordinate startup/outage verification first. See the [pinned v0.1.6 contract](docs/specs/openshell-middleware.md)
+and [Proposed LLM scope amendment](docs/decisions/0046-proposed-december-llm-http-coverage.md);
+SHADi coverage and ADR 0045's accepted December exclusions are unchanged.
 
 ## Development
 

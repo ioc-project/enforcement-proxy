@@ -77,7 +77,7 @@ func (d DockerDeploymentContext) compile(stateDirectory string) (DockerSetup, er
 		return DockerSetup{}, errInstallationEnvironment
 	}
 	adapter := values["RUNTIME_ADAPTER"]
-	if adapter != "envoy" && adapter != "shadi" {
+	if adapter != "envoy" && adapter != "shadi" && adapter != "openshell" {
 		return DockerSetup{}, errInstallationEnvironment
 	}
 	installation := d.Installation
@@ -155,6 +155,16 @@ func (d DockerDeploymentContext) compile(stateDirectory string) (DockerSetup, er
 		gateway, port = "agentbridge", 8443
 	}
 	config := DockerSetup{Version: 1, Bootstrap: "posix", Adapter: adapter, OwnerEnvironmentFile: d.EnvironmentFile, Installation: installation, StateDirectory: stateDirectory, Project: project, ProjectDirectory: d.ProjectDirectory, Files: files, EnvFiles: envFiles, IdentityFile: identity, OutputDirectory: filepath.Join(filepath.Dir(d.OutputDirectory), installation), GatewayService: gateway, GatewayHost: gateway, ListenerPort: port}
+	if adapter == "openshell" {
+		config.GatewayService, config.GatewayHost, config.ListenerPort = "openshell-middleware", "openshell-middleware", 15090
+		config.OpenShell = &OpenShellOptions{Gateway: values["OPENSHELL_GATEWAY"], Endpoint: values["OPENSHELL_GATEWAY_ENDPOINT"], GatewayID: values["OPENSHELL_GATEWAY_ID"], Audience: values["OPENSHELL_MIDDLEWARE_AUDIENCE"], Middleware: values["OPENSHELL_MIDDLEWARE_NAME"], ConfigDirectory: values["OPENSHELL_CLI_CONFIG_DIRECTORY"], PublicKeyFile: values["OPENSHELL_GATEWAY_PUBLIC_KEY_FILE"], TLSDirectory: values["OPENSHELL_MIDDLEWARE_TLS_DIRECTORY"]}
+		if config.OpenShell.Audience == "" {
+			config.OpenShell.Audience = "urn:ioc:openshell:mediation"
+		}
+		if config.OpenShell.Middleware == "" {
+			config.OpenShell.Middleware = "ioc-mediation"
+		}
+	}
 	if binary := values["SHADI_IDENTITY_BINARY"]; binary != "" {
 		if !deploymentPath(binary) {
 			return DockerSetup{}, errInstallationEnvironment

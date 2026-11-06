@@ -3,7 +3,7 @@
 # remain direct; native A2A and the declared MCP tools use trusted sender hosts.
 x-noa-common: &noa_common
   image: ioc-noa-mas-shadi:dev
-  platform: linux/amd64
+  platform: ${DEMO_PLATFORM}
   pull_policy: never
   user: "65532:65532"
   command: [/app/bin/python, -m, noa_demo.shadi]
@@ -232,7 +232,7 @@ services:
     image: ioc-noa-mas-shadi:dev
     container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-mcp
     pull_policy: never
-    platform: linux/amd64
+    platform: ${DEMO_PLATFORM}
     network_mode: service:mcp-network
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]

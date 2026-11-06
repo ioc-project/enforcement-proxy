@@ -45,6 +45,17 @@ range from 10 ms to 30 s with a 500 ms default; `on_error` defaults to `fail_clo
 
 ## Decision
 
+> **Factual correction - 2026-11-03:** The implementation target is official OpenShell v0.1.6,
+> revision `ac7f615cd12d5cc49cb16eb1f5f10ffeb1e90f47`, not the older RFC transport sketch above.
+> It uses server TLS plus gateway-signed short-lived extension JWTs, with private CA bundles
+> supported by `tls_ca_cert_path`; it has no middleware mTLS client authentication. Plaintext
+> registration uses the explicit `allow_insecure_transport` exception and sends no JWT; it is
+> not the packaged path. Response PRE_RETURN is a separate stream with best-effort terminal
+> observations, not guaranteed delivery receipts. The selected integration advertises no
+> WebSocket binding. See the [pinned contract and boundaries](../specs/openshell-middleware.md).
+> This corrects upstream facts, not accepted protocol/release scope. The separate
+> [LLM proposal](0046-proposed-december-llm-http-coverage.md) is not accepted.
+
 The December 15 release carries three named deliverables:
 
 1. **Sidecar** — Kubernetes/Envoy through explicit manifests, unchanged from ADR 0035.

@@ -3,7 +3,7 @@
 # these original connections plus the protected canonical identity artifact.
 x-noa-common: &noa_common
   image: ioc-noa-mas-envoy:dev
-  platform: linux/amd64
+  platform: ${DEMO_PLATFORM}
   pull_policy: never
   command: [/app/bin/python, /demo-runtime/noa_demo/execution.py]
   cap_drop: [ALL]
@@ -39,9 +39,6 @@ services:
       noa-concierge:
         aliases: [envoy]
       noa-mcp: {}
-
-  otel-collector:
-    networks: [default, noa-moderator, noa-schedule, noa-itinerary, noa-concierge, noa-mcp]
 
   # Loopback MCP and the generated gateway share the guarded namespace.
   envoy:
@@ -107,7 +104,7 @@ services:
     image: ioc-noa-mas-envoy:dev
     container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-mcp
     pull_policy: never
-    platform: linux/amd64
+    platform: ${DEMO_PLATFORM}
     network_mode: service:mcp-network
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
@@ -153,13 +150,3 @@ networks:
   noa-ingress:
     internal: true
   noa-ui:
-  noa-moderator:
-    internal: true
-  noa-schedule:
-    internal: true
-  noa-itinerary:
-    internal: true
-  noa-concierge:
-    internal: true
-  noa-mcp:
-    internal: true
