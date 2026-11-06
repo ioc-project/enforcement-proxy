@@ -83,6 +83,33 @@ class OpenShellAuditPaginationTest(unittest.TestCase):
                 verification.audits(['one'])
 
 
+class OpenShellVerifierConfigurationTest(unittest.TestCase):
+    def test_ui_requests_use_owner_port_not_import_or_process_environment(self):
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory).resolve()
+            canonical_fixture(state / 'provisioning')
+            identity = OpenShellIdentity(state / 'provisioning', PROJECT)
+            projected = state / 'identities.yaml'
+            projected.write_text(json.dumps(identity.projection()))
+            owner = state / 'owner.env'
+            for setting, expected in (('NOA_UI_PORT=18190\n', 18190), ('', 18090), ('NOA_UI_PORT=\n', 18090)):
+                with self.subTest(setting=setting):
+                    owner.write_text('RUNTIME_ADAPTER=openshell\n'
+                        f'COMPOSE_PROJECT_NAME={PROJECT}\nDEMO_IDENTITY_DIRECTORY={state / "provisioning"}\n'
+                        f'RUNTIME_IDENTITY_FILE={projected}\n' + setting)
+                    original = owner.read_bytes()
+                    with patch.dict(os.environ, DEMO_ENV_FILE=str(owner), NOA_UI_PORT='19000',
+                                    NOA_DEMO_BASE_URL='http://stale-service:19001'), \
+                            patch.object(verification.native, 'BASE', 'http://import-time-default:18090'), \
+                            patch.object(verification.Runtime, 'service', side_effect=RuntimeError('stop before Docker')):
+                        with self.assertRaisesRegex(RuntimeError, 'stop before Docker'):
+                            verification.Runtime()
+                        with patch.object(verification.native, 'urlopen', return_value=BytesIO(b'{"status":"ready"}')) as http:
+                            self.assertEqual(verification.native.request('/healthz'), {'status': 'ready'})
+                        self.assertEqual(http.call_args.args[0].full_url, f'http://127.0.0.1:{expected}/healthz')
+                    self.assertEqual(owner.read_bytes(), original)
+
+
 class RawBypassProbeTest(unittest.TestCase):
     def test_raw_probe_uses_no_proxy_or_instrumentation_and_requires_http_denial(self):
         for status in (403, 200):
@@ -492,6 +519,33 @@ class OpenShellCredentialTest(unittest.TestCase):
         self.assertNotEqual(mismatched, key.read_bytes())
         self.command('openssl', 'verify', '-x509_strict', '-purpose', 'sslclient',
                      '-CAfile', journal / 'ca.crt', journal / 'client/tls.crt')
+
+    def test_external_journal_validation_mounts_only_existing_read_only_trust(self):
+        self.install.journal()
+        journal = self.state / 'journal'
+        (journal / 'ca.key').unlink()
+        original = self.snapshot(journal)
+        native_state = self.state / 'not-created-yet'
+        install = fixture.Installation(native_state, {
+            'JOURNAL_TLS_DIRECTORY': str(journal),
+            'AUDIT_JOURNAL_WRITER_IDENTITIES': fixture.JOURNAL_WRITER,
+        }, self.install.images)
+
+        def run(*args, **kwargs):
+            self.assertNotIn('-v', args)
+            self.assertEqual(args.count('--mount'), 1)
+            self.assertEqual(args[args.index('--mount') + 1],
+                             f'type=bind,src={journal},dst={journal},readonly')
+            self.assertNotIn(str(native_state), args)
+            self.assertFalse(native_state.exists())
+            return self.command('/bin/sh', *args[args.index('-ec'):])
+
+        with patch.object(install, 'run', side_effect=run) as docker:
+            install.validate_journal_writer()
+            install.journal()
+        self.assertEqual(docker.call_count, 3)
+        self.assertFalse(native_state.exists())
+        self.assertEqual(self.snapshot(journal), original)
 
     def test_partial_journal_ca_fails_without_replacing_existing_trust(self):
         self.create_ca(self.state / 'source')

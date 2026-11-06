@@ -103,12 +103,16 @@ class Installation:
         return self.run('docker', 'compose', '-p', 'ioc-noa-openshell-installation',
                         '-f', self.state / 'gateway.compose.json', *command)
 
-    def crypto(self, script, *arguments, root=False):
+    def crypto(self, script, *arguments, root=False, read_only_journal=False):
         journal = Path(self.env.get('JOURNAL_TLS_DIRECTORY') or self.state / 'journal')
-        mounts = ['-v', f'{self.state}:{self.state}']
-        if not journal.is_relative_to(self.state):
-            journal.mkdir(parents=True, exist_ok=True, mode=0o700)
-            mounts += ['-v', f'{journal}:{journal}']
+        if read_only_journal:
+            # Validation must not let Docker create an absent native state directory as root.
+            mounts = ['--mount', f'type=bind,src={journal},dst={journal},readonly']
+        else:
+            mounts = ['-v', f'{self.state}:{self.state}']
+            if not journal.is_relative_to(self.state):
+                journal.mkdir(parents=True, exist_ok=True, mode=0o700)
+                mounts += ['-v', f'{journal}:{journal}']
         return self.run('docker', 'run', '--rm', '--user', '0:0' if root else f'{os.getuid()}:{os.getgid()}',
             *mounts, '--entrypoint', '/bin/sh', self.images['OPERATOR_DOCKER_IMAGE'],
             '-ec', script, 'setup', *arguments, capture_output=True, text=True)
@@ -161,7 +165,8 @@ fi
         if any(path.exists() for path in bundle) and not (ca / 'ca.key').exists():
             if not all(path.is_file() for path in bundle) or not self.env.get('AUDIT_JOURNAL_WRITER_IDENTITIES'):
                 raise ValueError('Existing shared journal trust must be complete with explicit writer identities')
-            output = self.crypto('openssl x509 -in "$1/client/tls.crt" -noout -ext subjectAltName', ca, root=True)
+            output = self.crypto('openssl x509 -in "$1/client/tls.crt" -noout -ext subjectAltName', ca,
+                                 root=True, read_only_journal=True)
             identities = {journal_identity(uri) for uri in re.findall(r'URI:([^,\s]+)', output.stdout)}
         else:
             identities = {JOURNAL_WRITER}
@@ -186,7 +191,7 @@ for role in server client; do
 done
 openssl x509 -checkhost mediation-core -noout -in "$1/server/tls.crt"
 openssl verify -x509_strict -purpose sslclient -CAfile "$1/server/ca.crt" "$1/client/tls.crt"
-''', ca, root=True)
+''', ca, root=True, read_only_journal=True)
             return
         self.crypto('''set -eu
 umask 077

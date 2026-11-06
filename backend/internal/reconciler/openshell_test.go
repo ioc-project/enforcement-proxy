@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -383,6 +384,8 @@ func TestOpenShellApplierUsesActualUUIDAndNoUnconfinedOriginal(t *testing.T) {
 	model.Services["coordinator"].Environment["PATH"] = "/app/bin"
 	model.Services["coordinator"].Environment["XDG_CONFIG_HOME"] = "/app/config"
 	model.Services["coordinator"].Environment["OPENSHELL_GATEWAY_INSECURE"] = "true"
+	model.Services["coordinator"].Environment["COMPOSE_PORT"] = "8081"
+	model.Services["coordinator"].Healthcheck.Test = []string{"CMD-SHELL", `test "$IMAGE_PORT" = 8080 && test "$IMAGE_LITERAL" = 'literal$$image=value' && test "$COMPOSE_PORT" = 8081`}
 	plan, err := BuildOpenShellPlan(ids, model, opts, policy)
 	if err != nil {
 		t.Fatal(err)
@@ -403,12 +406,19 @@ func TestOpenShellApplierUsesActualUUIDAndNoUnconfinedOriginal(t *testing.T) {
 	removed := false
 	seenCreate := false
 	probed := map[string]bool{}
+	probeEnvironments := map[string][]string{}
 	d.run = func(_ context.Context, cmd dockerRuntimeCommand) ([]byte, error) {
 		a := cmd.Args
 		joined := strings.Join(a, " ")
 		encode := func(v any) ([]byte, error) { raw, err := json.Marshal(v); return raw, err }
 		if a[0] == "info" {
 			return []byte("Linux"), nil
+		}
+		if a[0] == "image" && slices.Contains(a, "{{json .Config.Env}}") {
+			if a[len(a)-1] != model.Services["worker"].ImageID {
+				t.Fatal("image environment not read from pinned image")
+			}
+			return encode([]string{"IMAGE_PORT=8080", "IMAGE_LITERAL=literal$$image=value", "COMPOSE_PORT=9090", "IMAGE_PRIVATE=never-persist-image-secret"})
 		}
 		if a[0] == "compose" {
 			if slices.Contains(a, "config") {
@@ -487,20 +497,25 @@ func TestOpenShellApplierUsesActualUUIDAndNoUnconfinedOriginal(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			aliases := map[string]string{}
 			for _, line := range strings.Split(strings.TrimSpace(string(envRaw)), "\n") {
 				if !strings.HasPrefix(line, "IOC_OPENSHELL_APP_ENV_") {
 					t.Fatal("application variable entered CLI environment", line)
 				}
+				key, value, _ := strings.Cut(line, "=")
+				aliases[key] = value
 			}
+			name := a[slices.Index(a, "--name")+1]
+			probeEnvironments[name] = nil
 			for i, arg := range a {
 				if arg == "--env-from" {
-					_, alias, ok := strings.Cut(a[i+1], "=")
+					key, alias, ok := strings.Cut(a[i+1], "=")
 					if !ok || !strings.HasPrefix(alias, "IOC_OPENSHELL_APP_ENV_") {
 						t.Fatal("sandbox binding lost CLI isolation")
 					}
+					probeEnvironments[name] = append(probeEnvironments[name], key+"="+aliases[alias])
 				}
 			}
-			name := a[slices.Index(a, "--name")+1]
 			var service string
 			for _, w := range plan.OpenShell.Sandboxes {
 				if w.Name == name {
@@ -555,9 +570,18 @@ func TestOpenShellApplierUsesActualUUIDAndNoUnconfinedOriginal(t *testing.T) {
 			}
 			return nil, nil
 		}
-		if a[0] == "exec" && slices.Contains(a, "/bin/true") {
-			probed[a[slices.Index(a, "sandbox")+2]] = true
-			return nil, nil
+		if a[0] == "exec" && strings.Contains(joined, "sandbox exec") {
+			name := a[slices.Index(a, "sandbox")+2]
+			argv := a[slices.Index(a, "--")+1:]
+			probe := exec.Command(argv[0], argv[1:]...)
+			// Match OpenShell exec: no inherited image/process environment.
+			probe.Env = probeEnvironments[name]
+			output, err := probe.CombinedOutput()
+			if err != nil {
+				t.Fatalf("readiness without inherited image ENV failed: %v", err)
+			}
+			probed[name] = true
+			return output, nil
 		}
 		if a[0] == "exec" {
 			return nil, nil
@@ -601,7 +625,7 @@ func TestOpenShellApplierUsesActualUUIDAndNoUnconfinedOriginal(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if strings.Contains(string(b), "never-persist-this") {
+		if strings.Contains(string(b), "never-persist-this") || strings.Contains(string(b), "never-persist-image-secret") {
 			t.Fatal("application secret persisted")
 		}
 	}

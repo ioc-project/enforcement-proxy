@@ -111,6 +111,12 @@ Compose dollar escapes are decoded once at the OpenShell model boundary, before 
 are merged. Image-provided commands and probes keep their literal dollars. Multiple A2A aliases
 may reference the same endpoint: application aliases are retained, with one authorization route
 per distinct target and operation.
+Image environment defaults are passed as explicit sandbox environment, with Compose and generated
+route values taking precedence; OpenShell-owned session/control defaults retain their upstream
+behavior. This keeps readiness probes consistent with application startup:
+v0.1.6 `sandbox exec` otherwise clears image environment. Image values remain literal and are not
+stored in controller plans or receipts; the existing private temporary environment file is removed
+after sandbox creation.
 
 HTTP/2/3, gRPC and SLIM, opaque TLS, `tls: skip`, unselected hosts, WebSocket frames and arbitrary
 application egress are not covered by this profile. Sandbox containment and middleware selection
@@ -144,7 +150,8 @@ Health-check trust uses `OPENSHELL_MIDDLEWARE_TLS_CA_FILE` and
 Setup rejects a journal writer SAN/allowlist mismatch before modifying credentials. Generated
 credentials require `spiffe://ioc-noa-openshell/journal/openshell-middleware` in
 `AUDIT_JOURNAL_WRITER_IDENTITIES`; pre-provisioned shared trust may use another allowed URI.
-Its writer SAN is checked without reissuing its credentials.
+Its writer SAN is checked without reissuing its credentials. External journal validation mounts
+only the existing journal directory, read-only, so Docker cannot create missing native state as root.
 Generated binding deadlines must leave time for the configured CF deadline and denial handling.
 
 Offline tests establish syntax and local contracts only. Require named real CF/CE/OXP runs for
@@ -156,6 +163,8 @@ Healthy controlled calls require a response linked to every authorization, with 
 native context and identities; zero or partial response coverage cannot pass. The verifier waits
 within its existing bounded evidence window for asynchronous journal delivery. Denial and outage
 checks do not require an upstream response.
+The verifier resolves the UI port from the protected owner file (`NOA_UI_PORT`, default `18090`),
+not inherited shell exports.
 
 Before shared-stack consolidation, the 2026-11-05 local NOA qualification passed the complete controlled suite against real CF/OXP,
 including independent effects, exact references, focused concurrent A2A, selected bypass probes

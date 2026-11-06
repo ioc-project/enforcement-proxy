@@ -106,7 +106,12 @@ func (d *DockerRuntime) ApplyOpenShell(ctx context.Context, plan HTTPPlan, overr
 	}
 	for _, key := range materialSortedNames(plan.OpenShell.Sandboxes) {
 		w := plan.OpenShell.Sandboxes[key]
-		environment := map[string]string{}
+		// v0.1.6 sandbox exec clears OCI image ENV. Supply image defaults as
+		// sandbox environment so the application and readiness probes agree.
+		environment, err := d.openShellImageEnvironment(ctx, w.Image)
+		if err != nil {
+			return err
+		}
 		for key, value := range model.Services[w.Service].Environment {
 			environment[key] = value
 		}
@@ -227,6 +232,31 @@ func (d *DockerRuntime) ApplyOpenShell(ctx context.Context, plan HTTPPlan, overr
 		}
 	}
 	return nil
+}
+
+func (d *DockerRuntime) openShellImageEnvironment(ctx context.Context, image string) (map[string]string, error) {
+	raw, err := d.execute(ctx, "read OpenShell image environment", dockerReadTimeout, "image", "inspect", "--format", `{{json .Config.Env}}`, image)
+	if err != nil {
+		return nil, err
+	}
+	var entries []string
+	if json.Unmarshal(raw, &entries) != nil {
+		return nil, errors.New("invalid OpenShell image environment metadata")
+	}
+	environment := make(map[string]string, len(entries))
+	for _, entry := range entries {
+		key, value, ok := strings.Cut(entry, "=")
+		if !ok || key == "" {
+			return nil, errors.New("invalid OpenShell image environment entry")
+		}
+		// Match v0.1.6 canonical process defaults; explicit Compose values
+		// are merged later. Reserved control variables must remain upstream-owned.
+		if strings.HasPrefix(key, "OPENSHELL_") || key == "HOME" || key == "USER" || key == "SHELL" || key == "TERM" {
+			continue
+		}
+		environment[key] = value
+	}
+	return environment, nil
 }
 
 func (d *DockerRuntime) installOpenShellPolicy(ctx context.Context, r openShellReceipt, name, path string) error {

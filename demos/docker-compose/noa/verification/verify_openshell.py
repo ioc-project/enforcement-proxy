@@ -16,7 +16,6 @@ from urllib.parse import urlencode
 from urllib.request import urlopen
 import uuid
 
-os.environ.setdefault('NOA_DEMO_BASE_URL', 'http://127.0.0.1:' + os.getenv('NOA_UI_PORT', '18090'))
 from execution import assert_delta
 from openshell_evidence import (AGENTS, PROTECTED, native_reference, validate_allowed, validate_block, validate_call,
                                validate_cf_outage, validate_concurrent)
@@ -137,6 +136,10 @@ class Runtime:
     def __init__(self):
         state = Path(os.getenv('NOA_OPENSHELL_STATE_DIRECTORY', DEMO / '.local/openshell')).resolve()
         self.environment = load_environment([Path(os.getenv('DEMO_ENV_FILE', DEMO / '.env'))])
+        # Match the protected deployment input, not stale shell exports or import-time defaults.
+        port = int(self.environment.get('NOA_UI_PORT') or '18090')
+        assert 1 <= port <= 65535, 'Invalid configured NOA UI port'
+        native.BASE = f'http://127.0.0.1:{port}'
         self.state_directory = Path(self.environment.get('RUNTIME_STATE_DIRECTORY') or state / '.ioc-runtime')
         assert self.environment.get('RUNTIME_ADAPTER') == 'openshell', 'Not the recorded NOA OpenShell installation'
         self.project = self.environment['COMPOSE_PROJECT_NAME']
