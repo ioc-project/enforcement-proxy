@@ -8,7 +8,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 	"unicode"
 
@@ -30,22 +29,23 @@ type pending struct {
 	context          req.MiddlewareContext
 	started, expires time.Time
 	ambiguous        bool
+	control          bool
 }
 
 type Handler struct {
 	pb.UnimplementedSupervisorMiddlewareServer
 	pb.UnimplementedHttpResponsePreReturnServer
-	config           Config
-	core             mediation.Service
-	auth             *authenticator
-	gate             runtimegate.Checker
-	maxBody          int
-	timeout          time.Duration
-	slots            chan struct{}
-	responseSlots    chan struct{}
-	mu               sync.Mutex
-	pending          map[string]pending
-	droppedResponses atomic.Uint64
+	config              Config
+	core                mediation.Service
+	auth                *authenticator
+	gate                runtimegate.Checker
+	maxBody             int
+	timeout             time.Duration
+	slots               chan struct{}
+	responseSlots       chan struct{}
+	mu                  sync.Mutex
+	pending             map[string]pending
+	responseDiagnostics responseDiagnostics
 }
 
 func NewHandler(c Config, core mediation.Service, publicKey []byte, maxBody int, timeout time.Duration) (*Handler, error) {
@@ -233,6 +233,12 @@ func (h *Handler) EvaluateHttpRequest(ctx context.Context, in *pb.HttpRequestEva
 		if ctx.Err() != nil {
 			return nil, status.Error(codes.DeadlineExceeded, "protocol control deadline expired")
 		}
+		// Remember admitted control traffic without fabricating a CF decision.
+		// POST control and tools/call share a URL, so the response alone cannot
+		// classify an intentional skip safely.
+		h.retain(pending{control: true, expires: time.Now().Add(5 * time.Minute),
+			context: req.MiddlewareContext{SandboxID: sandbox.ID, RequestID: in.Context.RequestId,
+				Scheme: route.Scheme, Host: route.Host, Port: route.Port, Method: route.Method, Path: route.Path}})
 		return &pb.HttpRequestResult{Decision: pb.Decision_DECISION_ALLOW, ReasonCode: "protocol_control"}, nil
 	}
 	admission, err := runtimegate.Begin(h.gate)
@@ -321,7 +327,9 @@ func (h *Handler) retain(p pending) {
 	for key, entry := range h.pending {
 		if !now.Before(entry.expires) {
 			delete(h.pending, key)
-			h.droppedResponses.Add(1)
+			if !entry.control {
+				h.responseDiagnostics.add(responseExpired)
+			}
 		}
 	}
 	key := pendingKey(p.context.SandboxID, p.context.RequestID)
@@ -332,12 +340,18 @@ func (h *Handler) retain(p pending) {
 		if previous.expires.After(expires) {
 			expires = previous.expires
 		}
-		h.pending[key] = pending{ambiguous: true, expires: expires}
-		h.droppedResponses.Add(1)
+		h.pending[key] = pending{ambiguous: true, control: previous.control && p.control, expires: expires}
+		if !previous.control || !p.control {
+			h.responseDiagnostics.add(responseAmbiguous)
+		}
 		return
 	}
 	if len(h.pending) >= 1024 {
-		h.droppedResponses.Add(1)
+		if p.control {
+			h.responseDiagnostics.add(controlTrackingFull)
+		} else {
+			h.responseDiagnostics.add(responseCorrelationFull)
+		}
 		return
 	}
 	h.pending[key] = p
@@ -347,9 +361,26 @@ func (h *Handler) take(sandbox, request string) (pending, bool) {
 	defer h.mu.Unlock()
 	key := pendingKey(sandbox, request)
 	p, ok := h.pending[key]
+	if !ok {
+		h.responseDiagnostics.add(responseUnlinked)
+		return pending{}, false
+	}
 	if p.ambiguous && time.Now().Before(p.expires) {
+		if p.control {
+			h.responseDiagnostics.add(responseControlSkip)
+		} else {
+			h.responseDiagnostics.add(responseAmbiguous)
+		}
 		return pending{}, false
 	}
 	delete(h.pending, key)
-	return p, ok && time.Now().Before(p.expires)
+	if !time.Now().Before(p.expires) {
+		if p.control {
+			h.responseDiagnostics.add(responseControlSkip)
+		} else {
+			h.responseDiagnostics.add(responseExpired)
+		}
+		return pending{}, false
+	}
+	return p, true
 }

@@ -27,7 +27,7 @@ func openShellFixture(t *testing.T) (IdentityConfig, ComposeModel, EnvoyOptions,
 		service.NetworkMode = ""
 		service.Entrypoint = []string{"/usr/local/bin/python3"}
 		service.Command = []string{"app.py"}
-		service.Healthcheck = &ComposeHealthcheck{Test: []string{"CMD", "/bin/true"}}
+		service.Healthcheck = &ComposeHealthcheck{Test: []string{"CMD", "/bin/sh", "-c", "exit 0"}}
 		model.Services[name] = service
 	}
 	model.Services[openShellClient] = model.Services["gateway"]
@@ -205,6 +205,9 @@ func TestOpenShellRejectsUnsupportedComposeAndMissingDestinations(t *testing.T) 
 			s := m.Services["worker"]
 			s.Healthcheck.Disable = true
 			m.Services["worker"] = s
+		},
+		func(_ *IdentityConfig, m *ComposeModel) {
+			m.Services["worker"].Healthcheck.Test = []string{"CMD-SHELL", "exit 0"}
 		},
 		func(_ *IdentityConfig, m *ComposeModel) {
 			s := m.Services["worker"]
@@ -385,7 +388,7 @@ func TestOpenShellApplierUsesActualUUIDAndNoUnconfinedOriginal(t *testing.T) {
 	model.Services["coordinator"].Environment["XDG_CONFIG_HOME"] = "/app/config"
 	model.Services["coordinator"].Environment["OPENSHELL_GATEWAY_INSECURE"] = "true"
 	model.Services["coordinator"].Environment["COMPOSE_PORT"] = "8081"
-	model.Services["coordinator"].Healthcheck.Test = []string{"CMD-SHELL", `test "$IMAGE_PORT" = 8080 && test "$IMAGE_LITERAL" = 'literal$$image=value' && test "$COMPOSE_PORT" = 8081`}
+	model.Services["coordinator"].Healthcheck.Test = []string{"CMD", "/bin/sh", "-c", `test "$IMAGE_PORT" = 8080 && test "$IMAGE_LITERAL" = 'literal$$image=value' && test "$COMPOSE_PORT" = 8081`}
 	plan, err := BuildOpenShellPlan(ids, model, opts, policy)
 	if err != nil {
 		t.Fatal(err)
@@ -437,6 +440,9 @@ func TestOpenShellApplierUsesActualUUIDAndNoUnconfinedOriginal(t *testing.T) {
 			return nil, nil
 		}
 		if len(a) > 1 && a[0] == "container" && a[1] == "ls" {
+			if slices.Contains(a, "id="+clientID) {
+				return []byte(clientID), nil
+			}
 			for _, arg := range a {
 				if strings.HasPrefix(arg, "label=openshell.ai/sandbox-id=") {
 					uuid := strings.TrimPrefix(arg, "label=openshell.ai/sandbox-id=")

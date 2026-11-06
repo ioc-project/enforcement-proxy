@@ -20,7 +20,7 @@ func (d *DockerRuntime) RetireOpenShell(ctx context.Context) error {
 	if r.SandboxesRetired {
 		return nil
 	}
-	if _, _, err := d.inspectOpenShellClient(ctx, r.ClientID); err != nil {
+	if err := d.recoverOpenShellClient(ctx, &r); err != nil {
 		return err
 	}
 	items, err := d.openShellInventory(ctx, r)

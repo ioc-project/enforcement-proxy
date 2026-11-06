@@ -47,6 +47,24 @@ func (d *DockerRuntime) ResolveOpenShellMetadata(ctx context.Context, ids Identi
 			}
 			s.Healthcheck = &ComposeHealthcheck{Test: probe}
 		}
+		if len(s.Healthcheck.Test) > 1 && s.Healthcheck.Test[0] == "CMD-SHELL" {
+			raw, err := d.execute(ctx, "read OpenShell image shell", dockerReadTimeout, "image", "inspect", "--format", `{{json .Config.Shell}}`, s.ImageID)
+			if err != nil {
+				return model, err
+			}
+			var shell []string
+			if json.Unmarshal(raw, &shell) != nil || (len(shell) > 0 && shell[0] == "") {
+				return model, errors.New("invalid OpenShell image shell metadata")
+			}
+			if len(shell) == 0 {
+				shell = []string{"/bin/sh", "-c"}
+			}
+			// Docker prepends the image shell without joining probe arguments.
+			// Resolve once before planning; qualification only executes this argv.
+			probe := *s.Healthcheck
+			probe.Test = append(append([]string{"CMD"}, shell...), probe.Test[1:]...)
+			s.Healthcheck = &probe
+		}
 		resolved.Services[name] = s
 	}
 	return resolved, nil

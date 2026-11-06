@@ -62,6 +62,13 @@ IDs. Its bounded, expiring observations are not a receiver execution receipt. No
 is another authorization. Missing callbacks, compressed/partial/no-transform bodies and lost
 terminal events must not become fabricated response content or a client-delivery guarantee.
 The shared journal remains asynchronous and best effort; its outage does not gate enforcement.
+Response diagnostics log fixed reasons for missing/expired/ambiguous correlation, correlation or
+capture capacity, and target mismatches. Each reason logs at most once per 30 seconds with its
+cumulative event count; counts are not distinct lost-record totals. Known MCP control responses
+are skipped separately at debug level. Control tracking saturation has a separate warning;
+an untracked callback is reported as missing correlation, not inferred to be a business call.
+Counters and correlation state are process-local and reset on restart. Expiry is checked lazily
+on the next request or callback, not by a background collector.
 
 Native activity trace/span IDs remain distinct from OpenShell request, sandbox and evaluation IDs.
 Resolve real activity records in OXP; matching a trace ID alone, a generated UUID or an HTTP error
@@ -117,6 +124,10 @@ behavior. This keeps readiness probes consistent with application startup:
 v0.1.6 `sandbox exec` otherwise clears image environment. Image values remain literal and are not
 stored in controller plans or receipts; the existing private temporary environment file is removed
 after sandbox creation.
+Shell-form healthchecks resolve the pinned image's `Config.Shell` (or Linux's `/bin/sh -c`
+default) into exact exec arguments before planning. Shell options and probe argument boundaries
+are preserved; exec-form healthchecks bypass the shell. Qualification does not substitute another
+shell, so options such as Bash `pipefail` retain their readiness semantics.
 
 HTTP/2/3, gRPC and SLIM, opaque TLS, `tls: skip`, unselected hosts, WebSocket frames and arbitrary
 application egress are not covered by this profile. Sandbox containment and middleware selection
@@ -140,6 +151,12 @@ IDs, native deployment context and protected installation policy, never CFN name
 owner-maintained adapter route table. The controller owns native CLI provisioning, middleware
 configuration, credentials, forwards, physical bindings and scoped retirement. The
 [NOA guide](../../demos/docker-compose/noa/openshell/README.md) describes its development input.
+Before retirement, a stopped recorded administrative client is restarted only after ownership
+and recorded trust checks. A deleted client is recreated from the saved generation's pinned image
+and verified trust, without application services or ingress ports. A matching recovery client can
+be adopted after a lost creation acknowledgement. The receipt is updated before native deletion;
+all sandbox inventory, label and UUID checks still apply. Missing/corrupt generation state,
+changed trust, ambiguous or foreign clients leave retirement pending, never discard its receipt.
 
 `OPENSHELL_MIDDLEWARE_IMAGE` selects the shared image (`ENFORCEMENT_OPENSHELL_TAG` in registry/tag
 mode). The command consumes `OPENSHELL_MIDDLEWARE_CONFIG`,
@@ -160,7 +177,10 @@ exact native activity references and actual image/isolation evidence. Outage tes
 coordination because CF/OXP services can be shared. Absence of a required observation is an
 incomplete qualification, not success.
 Healthy controlled calls require a response linked to every authorization, with matching
-native context and identities; zero or partial response coverage cannot pass. The verifier waits
+native context and identities, HTTP 2xx, and a normal terminal event; zero or partial response
+coverage cannot pass. Observed bodies must be stream-complete. Normal headers-only observations
+may omit body completion, but must not claim body capture. These checks do not establish client
+delivery or semantic application success. The verifier waits
 within its existing bounded evidence window for asynchronous journal delivery. Denial and outage
 checks do not require an upstream response.
 The verifier resolves the UI port from the protected owner file (`NOA_UI_PORT`, default `18090`),

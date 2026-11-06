@@ -758,7 +758,8 @@ class NativeEvidenceTest(unittest.TestCase):
             'middlewareResponseObservation': {
                 'authorizationRecordId': record['auditRecordId'],
                 'context': deepcopy(record['middlewareAuthorization']['context']),
-                'statusCode': 200, 'streamComplete': True}}
+                'statusCode': 200, 'bodyObserved': True, 'streamComplete': True,
+                'terminal': 'MIDDLEWARE_SESSION_END_REASON_NORMAL'}}
 
     def healthy_records(self):
         records, spans = [], []
@@ -810,6 +811,36 @@ class NativeEvidenceTest(unittest.TestCase):
                     invalid[1]['traceId'] = 'f' * 32
                 with self.assertRaises(AssertionError):
                     evidence.validate_observations(invalid, spans, identity=self.identity)
+
+    def test_healthy_qualification_requires_success_and_completed_capture(self):
+        records, spans = self.healthy_records()
+        after = {role: dict(value, count=value['count'] + 1) for role, value in self.before.items()}
+        for change in ({'statusCode': 500, 'terminal': 'stream_error', 'streamComplete': False},
+                       {'statusCode': 302}, {'statusCode': 199}, {'statusCode': None},
+                       {'statusCode': '200'}, {'terminal': 'not_reported'}, {'terminal': None},
+                       {'terminal': 'MIDDLEWARE_SESSION_END_REASON_UPSTREAM_ERROR'},
+                       {'streamComplete': False}, {'bodyObserved': 'true'},
+                       {'bodyObserved': False, 'streamComplete': True},
+                       {'bodyObserved': False, 'streamComplete': False, 'responseForm': {'body': 'data'}}):
+            with self.subTest(change=change):
+                invalid = deepcopy(records)
+                for record in invalid:
+                    if response := record.get('middlewareResponseObservation'):
+                        response.update(change)
+                with self.assertRaises(AssertionError):
+                    evidence.validate_allowed(invalid, spans, self.before, after, identity=self.identity)
+
+    def test_healthy_qualification_accepts_normal_headers_only_responses(self):
+        records, spans = self.healthy_records()
+        for code in (200, 204):
+            with self.subTest(code=code):
+                for record in records:
+                    if response := record.get('middlewareResponseObservation'):
+                        response.update(statusCode=code)
+                        response.pop('bodyObserved', None)
+                        response.pop('streamComplete', None)
+                result = evidence.validate_observations(records, spans, identity=self.identity)
+                self.assertEqual(len(result['routes']), 10)
 
     def test_healthy_qualification_waits_for_response_delivery_but_stays_bounded(self):
         records, spans = self.healthy_records()

@@ -61,6 +61,9 @@ func TestOpenShellModelDecodesOnlyComposeBeforeImageInheritance(t *testing.T) {
 				if strings.Contains(strings.Join(command.Args, " "), ".Config.Healthcheck.Test") {
 					return json.Marshal([]string{"CMD-SHELL", `test "$$" -gt 0`})
 				}
+				if slices.Contains(command.Args, "{{json .Config.Shell}}") {
+					return []byte("null"), nil
+				}
 				return json.Marshal(map[string]any{"id": "sha256:" + strings.Repeat("a", 64), "os": "linux", "architecture": "arm64", "healthcheck": true,
 					"entrypoint": []string{"/bin/sh", "-c", `echo $$`}, "command": []string{`literal$$image`}})
 			}
@@ -82,11 +85,11 @@ func TestOpenShellModelDecodesOnlyComposeBeforeImageInheritance(t *testing.T) {
 				t.Fatal(err)
 			}
 			worker := actual.Services["worker"]
-			if worker.Entrypoint[2] != `echo $$` || !slices.Equal(worker.Command, []string{`literal$$image`}) || worker.Healthcheck.Test[1] != `test "$$" -gt 0` {
+			if worker.Entrypoint[2] != `echo $$` || !slices.Equal(worker.Command, []string{`literal$$image`}) || !slices.Equal(worker.Healthcheck.Test, []string{"CMD", "/bin/sh", "-c", `test "$$" -gt 0`}) {
 				t.Fatal("image-derived values were incorrectly unescaped")
 			}
 			coordinator := actual.Services["coordinator"]
-			if coordinator.Command[0] != `echo ${PORT}` || coordinator.Healthcheck.Test[1] != `test "${PORT}" = 8080` {
+			if coordinator.Command[0] != `echo ${PORT}` || !slices.Equal(coordinator.Healthcheck.Test, []string{"CMD", "/bin/sh", "-c", `test "${PORT}" = 8080`}) {
 				t.Fatal("explicit Compose commands were not decoded")
 			}
 		})

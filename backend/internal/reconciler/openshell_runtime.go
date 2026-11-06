@@ -146,19 +146,35 @@ func (d *DockerRuntime) readOpenShellReceipt() (openShellReceipt, error) {
 
 // The administrative client is exact Compose-owned state, never selected by a
 // caller header or a CFN name. Its process and private tmpfs are reprovisioned on
-// every physical generation. A missing client leaves retirement pending.
-func (d *DockerRuntime) inspectOpenShellClient(ctx context.Context, expected string) (string, string, error) {
-	format := `{"id":{{json .Id}},"project":{{json (index .Config.Labels "com.docker.compose.project")}},"service":{{json (index .Config.Labels "com.docker.compose.service")}},"directory":{{json (index .Config.Labels "com.docker.compose.project.working_dir")}},"running":{{json .State.Running}},"ip":{{json (index .NetworkSettings.Networks "bridge").IPAddress}}}`
-	raw, err := d.executePlatform(ctx, "inspect OpenShell client", dockerReadTimeout, "container", "inspect", "--format", format, expected)
-	var value struct {
-		ID, Project, Service, Directory, IP string
-		Running                             bool
+// every physical generation. Retirement can recover it without starting agents.
+type openShellClientState struct {
+	ID, Project, Service, Directory, IP, Image, Owner, Generation string
+	Running                                                       bool
+}
+
+func (d *DockerRuntime) openShellClientState(ctx context.Context, expected string) (openShellClientState, error) {
+	if !dockerContainerID.MatchString(expected) {
+		return openShellClientState{}, errors.New("invalid OpenShell client ID")
 	}
+	format := `{"id":{{json .Id}},"project":{{json (index .Config.Labels "com.docker.compose.project")}},"service":{{json (index .Config.Labels "com.docker.compose.service")}},"directory":{{json (index .Config.Labels "com.docker.compose.project.working_dir")}},"running":{{json .State.Running}},"ip":{{json (index .NetworkSettings.Networks "bridge").IPAddress}},"image":{{json .Image}},"owner":{{json (index .Config.Labels "ioc.cisco.com/openshell-installation")}},"generation":{{json (index .Config.Labels "ioc.cisco.com/generation")}}}`
+	raw, err := d.executePlatform(ctx, "inspect OpenShell client", dockerReadTimeout, "container", "inspect", "--format", format, expected)
+	var value openShellClientState
+	if err != nil {
+		return value, err
+	}
+	if decodeOpenShell(raw, &value) != nil || !dockerContainerID.MatchString(value.ID) || value.ID != expected || value.Project != d.Setup.Project || value.Service != openShellClient || value.Directory != d.Setup.ProjectDirectory {
+		return value, errors.New("OpenShell client ownership mismatch")
+	}
+	return value, nil
+}
+
+func (d *DockerRuntime) inspectOpenShellClient(ctx context.Context, expected string) (string, string, error) {
+	value, err := d.openShellClientState(ctx, expected)
 	if err != nil {
 		return "", "", err
 	}
-	if decodeOpenShell(raw, &value) != nil || !dockerContainerID.MatchString(value.ID) || value.Project != d.Setup.Project || value.Service != openShellClient || value.Directory != d.Setup.ProjectDirectory || !value.Running {
-		return "", "", errors.New("OpenShell client ownership/readiness mismatch")
+	if !value.Running {
+		return "", "", errors.New("OpenShell client is not running")
 	}
 	ip, err := netip.ParseAddr(value.IP)
 	if err != nil || !ip.Is4() || ip.IsUnspecified() || ip.IsLoopback() {

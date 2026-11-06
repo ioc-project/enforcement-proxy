@@ -30,17 +30,21 @@ func (h *Handler) Evaluate(stream pb.HttpResponsePreReturn_EvaluateServer) (resu
 	p, linked := h.take(head.Context.SandboxId, head.Context.RequestId)
 	skip := &pb.HttpResponseEventResult{Result: &pb.HttpResponseEventResult_PreflightResult{PreflightResult: &pb.HttpResponsePreflightResult{Action: &pb.HttpResponsePreflightResult_Skip{Skip: &pb.HttpResponsePreflightSkip{}}}}}
 	if !linked {
-		h.droppedResponses.Add(1)
 		return stream.Send(skip)
 	}
 	if head.Target == nil || head.Target.Scheme != p.context.Scheme || head.Target.Host != p.context.Host || head.Target.Port != p.context.Port || head.Target.Method != p.context.Method || head.Target.Path != p.context.Path {
+		h.responseDiagnostics.add(responseTargetMismatch)
 		return status.Error(codes.InvalidArgument, "response target differs from authorized target")
+	}
+	if p.control {
+		h.responseDiagnostics.add(responseControlSkip)
+		return stream.Send(skip)
 	}
 	select {
 	case h.responseSlots <- struct{}{}:
 		defer func() { <-h.responseSlots }()
 	default:
-		h.droppedResponses.Add(1)
+		h.responseDiagnostics.add(responseCapacityFull)
 		return stream.Send(skip)
 	}
 	mode := pb.HttpResponseBodyMode_HTTP_RESPONSE_BODY_MODE_HEADERS_ONLY

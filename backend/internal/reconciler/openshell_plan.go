@@ -18,7 +18,7 @@ import (
 
 const openShellClient = "openshell-client"
 const openShellIngressHost = "ioc-ingress.invalid"
-const openShellCompilerRevision = "openshell-docker-v10"
+const openShellCompilerRevision = "openshell-docker-v11"
 
 // Gateway installation policy is protected input, not discovered CFN identity.
 // The gateway must use the same Docker engine and register Middleware with JWT
@@ -62,7 +62,7 @@ type OpenShellWorkload struct {
 	Image        string
 	AgentID      string
 	Argv         []string
-	Healthcheck  []string
+	Healthcheck  []string // Resolved CMD argv, including the image shell for CMD-SHELL probes.
 	Dependencies []string
 	Routes       []openshellmiddleware.Route
 	Environment  map[string]string // Canonical identity and supported connection overrides only.
@@ -180,8 +180,8 @@ func BuildOpenShellPlan(ids IdentityConfig, model ComposeModel, opts EnvoyOption
 			}
 		}
 		argv := append(slices.Clone(s.Entrypoint), s.Command...)
-		if !dockerImageID(s.ImageID) || len(argv) == 0 || argv[0] == "" || s.Healthcheck == nil || s.Healthcheck.Disable || len(s.Healthcheck.Test) < 2 || !slices.Contains([]string{"CMD", "CMD-SHELL"}, s.Healthcheck.Test[0]) {
-			return HTTPPlan{}, errors.New("OpenShell requires an inspected Linux image, executable command and effective readiness probe")
+		if !dockerImageID(s.ImageID) || len(argv) == 0 || argv[0] == "" || s.Healthcheck == nil || s.Healthcheck.Disable || len(s.Healthcheck.Test) < 2 || s.Healthcheck.Test[0] != "CMD" {
+			return HTTPPlan{}, errors.New("OpenShell requires an inspected Linux image, executable command and resolved readiness probe")
 		}
 		idValue := id.AgentID
 		if id.Kind == MCPResource {
@@ -421,7 +421,7 @@ func BuildOpenShellPlan(ids IdentityConfig, model ComposeModel, opts EnvoyOption
 		ports = append(ports, p.OpenShell.Tunnels[key].Published...)
 	}
 	overrides := map[string]any{
-		openShellClient:     map[string]any{"image": p.OpenShell.ClientImage, "user": openShellClientUser(), "ports": ports, "volumes": []VolumeMount{{"bind", opts.OutputDirectory, opts.OutputDirectory, true}, {"bind", policy.ConfigDirectory, "/run/openshell-cli", true}}},
+		openShellClient:     openShellClientRecipe(p.OpenShell.ClientImage, opts.OutputDirectory, policy.ConfigDirectory, ports),
 		opts.GatewayService: map[string]any{"image": p.OpenShell.MiddlewareImage, "user": openShellClientUser(), "volumes": []VolumeMount{{"bind", applied, "/run/openshell", true}, {"bind", filepath.Join(opts.OutputDirectory, "control"), "/etc/ioc/control", true}, {"bind", policy.PublicKeyFile, "/run/openshell-trust/gateway-public.pem", true}}},
 	}
 	p.ComposeOverride, _ = json.MarshalIndent(map[string]any{"services": overrides}, "", "  ")

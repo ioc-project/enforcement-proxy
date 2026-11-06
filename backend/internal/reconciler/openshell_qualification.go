@@ -55,9 +55,6 @@ func (d *DockerRuntime) checkOpenShellProbeGroup(ctx context.Context, plan HTTPP
 	for _, key := range keys {
 		w := plan.OpenShell.Sandboxes[key]
 		command := slices.Clone(w.Healthcheck[1:])
-		if w.Healthcheck[0] == "CMD-SHELL" {
-			command = []string{"/bin/sh", "-c", strings.Join(w.Healthcheck[1:], " ")}
-		}
 		args := []string{"sandbox", "exec", r.Sandboxes[key].Name, "--no-tty", "--no-login-shell", "--timeout", "2", "--"}
 		if _, err := d.openShellCommand(ctx, r, 3*time.Second, "", false, append(args, command...)...); err != nil {
 			return errors.New("OpenShell application readiness failed")

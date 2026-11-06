@@ -69,6 +69,18 @@ def validate_observations(records, spans, *, identity):
                    ('masId', 'sourceAgentId', 'destinationAgentId', 'protocol')), 'Mismatched canonical response identities'
         assert response['context'] == authorization['middlewareAuthorization']['context'], 'Mismatched native response context'
         assert (record['traceId'], record['spanId']) == (authorization['traceId'], authorization['spanId'])
+        status = response.get('statusCode')
+        assert type(status) is int and 200 <= status < 300, 'Expected successful upstream HTTP response'
+        assert response.get('terminal') == 'MIDDLEWARE_SESSION_END_REASON_NORMAL', \
+            'Response observation did not terminate normally'
+        observed, complete = response.get('bodyObserved', False), response.get('streamComplete', False)
+        assert type(observed) is bool and type(complete) is bool, 'Invalid response completion evidence'
+        if observed:
+            assert complete, 'Observed response body is incomplete'
+        else:
+            # Headers-only callbacks have a normal terminal event but no body
+            # completion claim; omitted protobuf booleans mean false.
+            assert not complete and not response.get('responseForm'), 'Inconsistent headers-only response evidence'
     missing = by_id.keys() - responses
     assert not missing, 'Missing linked response observations: ' + repr(sorted(missing))
     return {'routes': sorted(routes), 'references': sorted(references), 'requests': sorted(requests)}

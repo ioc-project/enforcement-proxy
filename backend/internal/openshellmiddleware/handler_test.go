@@ -505,9 +505,17 @@ func (s *responseFixture) Recv() (*pb.HttpResponseEvent, error) {
 
 func TestUnlinkedControlStreamsAndCaptureOverflowPassWithoutObservation(t *testing.T) {
 	h, store, key, _ := fixture(t, func(context.Context, cf.Request) (req.Action, error) { return req.ActionAllow, nil })
+	business := h.config.Sandboxes[0].Routes[0]
+	control := business
+	control.Protocol, control.Control, control.Method = "mcp", true, "GET"
+	h.config.Sandboxes[0].Routes = append(h.config.Sandboxes[0].Routes, control)
 	for i := 0; i < cap(h.responseSlots)+1; i++ {
 		in := request(fmt.Sprintf("control-%d", i))
 		in.Target.Method = "GET"
+		in.Body = nil
+		if result, err := h.EvaluateHttpRequest(authContext(key), in); err != nil || result.ReasonCode != "protocol_control" {
+			t.Fatal("control request not admitted", result, err)
+		}
 		stream := &responseFixture{ctx: authContext(key), heldOpen: true, events: []*pb.HttpResponseEvent{
 			{Event: &pb.HttpResponseEvent_Preflight{Preflight: &pb.HttpResponsePreflight{Context: in.Context, Target: in.Target, StatusCode: 200,
 				MaxPayloadBytes: 4096, PermittedBodyModes: []pb.HttpResponseBodyMode{pb.HttpResponseBodyMode_HTTP_RESPONSE_BODY_MODE_STREAM_BYTES}}}},
@@ -518,6 +526,9 @@ func TestUnlinkedControlStreamsAndCaptureOverflowPassWithoutObservation(t *testi
 	}
 	if len(store.all()) != 0 {
 		t.Fatal("unlinked control fabricated an execution observation")
+	}
+	if h.responseDiagnostics.totals[responseUnlinked] != 0 || h.responseDiagnostics.totals[responseControlSkip] != uint64(cap(h.responseSlots)+1) {
+		t.Fatal("intentional control skips counted as observation loss")
 	}
 	in := request("business")
 	if _, err := h.EvaluateHttpRequest(authContext(key), in); err != nil {
@@ -532,6 +543,9 @@ func TestUnlinkedControlStreamsAndCaptureOverflowPassWithoutObservation(t *testi
 	}}
 	if err := h.Evaluate(stream); err != nil || len(stream.sent) != 1 || stream.sent[0].GetPreflightResult().GetSkip() == nil || len(store.all()) != 1 {
 		t.Fatal("best-effort capture overflow failed a response or fabricated completion", err)
+	}
+	if h.responseDiagnostics.totals[responseCapacityFull] != 1 {
+		t.Fatal("capture saturation has no diagnostic")
 	}
 }
 
