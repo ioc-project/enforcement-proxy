@@ -62,7 +62,9 @@ func (d *DockerRuntime) Model(ctx context.Context) (ComposeModel, string, error)
 				selected[key] = value
 			}
 		}
-		if d.Setup.Adapter != "openshell" {
+		if d.Setup.Adapter == "openshell" {
+			service = openShellComposeValues(service)
+		} else {
 			service.Environment = selected
 		}
 		model.Services[name] = service

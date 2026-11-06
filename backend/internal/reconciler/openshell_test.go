@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/openshellmiddleware"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/runtimegate"
 )
 
 func openShellFixture(t *testing.T) (IdentityConfig, ComposeModel, EnvoyOptions, OpenShellOptions) {
@@ -85,6 +86,42 @@ func TestOpenShellPlanCanonicalReplicasAndExactRoutes(t *testing.T) {
 		if openShellUUID.MatchString(w.Name) {
 			t.Fatal("planned name masquerades as authenticated UUID")
 		}
+	}
+}
+
+func TestOpenShellAliasesShareAuthorizationRoutesButKeepApplicationNames(t *testing.T) {
+	ids, model, opts, policy := openShellFixture(t)
+	model.Services["coordinator"].Environment["A2A_HTTP_URLS"] = `{"primary":"http://worker:8000","secondary":"http://worker:8000","other-path":"http://worker:8000/other"}`
+	plan, err := BuildOpenShellPlan(ids, model, opts, policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := plan.OpenShell.Sandboxes["coordinator-0"]
+	var aliases map[string]string
+	if err := json.Unmarshal([]byte(w.Environment["A2A_HTTP_URLS"]), &aliases); err != nil {
+		t.Fatal(err)
+	}
+	if len(aliases) != 3 || aliases["primary"] != aliases["secondary"] || aliases["other-path"] == aliases["primary"] {
+		t.Fatal("application aliases were removed or distinct paths collapsed", aliases)
+	}
+	var paths []string
+	for _, route := range w.Routes {
+		if route.Protocol == "a2a" {
+			paths = append(paths, route.Path)
+		}
+	}
+	slices.Sort(paths)
+	if !slices.Equal(paths, []string{"/message:send", "/message:stream", "/other/message:send", "/other/message:stream"}) {
+		t.Fatal("identical routes duplicated or distinct routes lost", paths)
+	}
+	config := openshellmiddleware.Config{GatewayID: policy.GatewayID, Audience: policy.Audience, PublicKeyFile: policy.PublicKeyFile,
+		Activation: &runtimegate.Reference{}, Sandboxes: []openshellmiddleware.Sandbox{{ID: "sandbox", MASID: ids.MASID, AgentID: w.AgentID, Routes: w.Routes}}}
+	if err := config.Validate(); err != nil {
+		t.Fatalf("planned aliases fail middleware validation: %v", err)
+	}
+	repeated, err := BuildOpenShellPlan(ids, model, opts, policy)
+	if err != nil || repeated.Generation != plan.Generation || !reflect.DeepEqual(repeated.OpenShell.Sandboxes["coordinator-0"].Routes, w.Routes) {
+		t.Fatal("alias routing is not deterministic", err)
 	}
 }
 

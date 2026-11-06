@@ -2,7 +2,7 @@
 
 <!-- kind: source -->
 
-Updated 2026-11-05. Development integration on `feat/openshell-middleware-enforcement`;
+Updated 2026-11-06. Development integration on `feat/openshell-middleware-enforcement`;
 not a claim that main, published images or the December release are qualified.
 [ADR 0045](../decisions/0045-december-releases-sidecar-and-openshell-shadi-follows.md) owns accepted
 scope; the [LLM amendment](../decisions/0046-proposed-december-llm-http-coverage.md) remains Proposed.
@@ -107,6 +107,11 @@ The planner rejects this configuration before provisioning instead of implementi
 routing. TCP half-close is directional: the tunnel forwards EOF while draining the other
 direction under its existing connection and timeout limits.
 
+Compose dollar escapes are decoded once at the OpenShell model boundary, before image defaults
+are merged. Image-provided commands and probes keep their literal dollars. Multiple A2A aliases
+may reference the same endpoint: application aliases are retained, with one authorization route
+per distinct target and operation.
+
 HTTP/2/3, gRPC and SLIM, opaque TLS, `tls: skip`, unselected hosts, WebSocket frames and arbitrary
 application egress are not covered by this profile. Sandbox containment and middleware selection
 are separate properties; neither establishes universal non-bypassability. Privileged Docker/host
@@ -136,6 +141,10 @@ mode). The command consumes `OPENSHELL_MIDDLEWARE_CONFIG`,
 `OPENSHELL_MIDDLEWARE_ADDRESS` (default `:15090`) and `OPENSHELL_MIDDLEWARE_TIMEOUT` (default `3s`).
 Health-check trust uses `OPENSHELL_MIDDLEWARE_TLS_CA_FILE` and
 `OPENSHELL_MIDDLEWARE_TLS_SERVER_NAME`. Existing CF and journal settings are unchanged.
+Setup rejects a journal writer SAN/allowlist mismatch before modifying credentials. Generated
+credentials require `spiffe://ioc-noa-openshell/journal/openshell-middleware` in
+`AUDIT_JOURNAL_WRITER_IDENTITIES`; pre-provisioned shared trust may use another allowed URI.
+Its writer SAN is checked without reissuing its credentials.
 Generated binding deadlines must leave time for the configured CF deadline and denial handling.
 
 Offline tests establish syntax and local contracts only. Require named real CF/CE/OXP runs for
@@ -143,6 +152,10 @@ allow/block, independent agent/tool effects, CF and middleware outages, concurre
 exact native activity references and actual image/isolation evidence. Outage tests need explicit
 coordination because CF/OXP services can be shared. Absence of a required observation is an
 incomplete qualification, not success.
+Healthy controlled calls require a response linked to every authorization, with matching
+native context and identities; zero or partial response coverage cannot pass. The verifier waits
+within its existing bounded evidence window for asynchronous journal delivery. Denial and outage
+checks do not require an upstream response.
 
 Before shared-stack consolidation, the 2026-11-05 local NOA qualification passed the complete controlled suite against real CF/OXP,
 including independent effects, exact references, focused concurrent A2A, selected bypass probes

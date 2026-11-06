@@ -2,8 +2,10 @@
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[4]
 PINS = json.loads(Path(__file__).with_name('upstream.json').read_text())
@@ -14,6 +16,11 @@ CF_NETWORK = json.loads((ROOT / 'demos/docker-compose/noa/cf-contract.json').rea
 JOURNAL_SERVER = 'mediation-core'
 JOURNAL_WRITER = 'spiffe://ioc-noa-openshell/journal/openshell-middleware'
 JOURNAL_SERVER_OWNER = '65532:65532'
+
+
+def journal_identity(value):
+    uri = urlsplit(value.strip())
+    return uri._replace(scheme=uri.scheme.lower(), netloc=uri.netloc.lower()).geturl()
 
 
 def store(path, value, mode=0o600):
@@ -146,13 +153,27 @@ fi
             str(reuse).lower(), owner, root=bool(owner))
         store(previous, profile)
 
-    def journal(self):
+    def validate_journal_writer(self):
         ca = Path(self.env.get('JOURNAL_TLS_DIRECTORY') or self.state / 'journal')
-        ca.mkdir(exist_ok=True, mode=0o700)
         bundle = [ca / role / name for role in ('server', 'client') for name in ('ca.crt', 'tls.crt', 'tls.key')]
+        allowed = {journal_identity(value) for value in
+                   (self.env.get('AUDIT_JOURNAL_WRITER_IDENTITIES') or JOURNAL_WRITER).split(',') if value.strip()}
         if any(path.exists() for path in bundle) and not (ca / 'ca.key').exists():
             if not all(path.is_file() for path in bundle) or not self.env.get('AUDIT_JOURNAL_WRITER_IDENTITIES'):
                 raise ValueError('Existing shared journal trust must be complete with explicit writer identities')
+            output = self.crypto('openssl x509 -in "$1/client/tls.crt" -noout -ext subjectAltName', ca, root=True)
+            identities = {journal_identity(uri) for uri in re.findall(r'URI:([^,\s]+)', output.stdout)}
+        else:
+            identities = {JOURNAL_WRITER}
+        if not allowed & identities:
+            raise ValueError('Journal client URI SAN must match AUDIT_JOURNAL_WRITER_IDENTITIES; '
+                             'include ' + JOURNAL_WRITER + ' for generated credentials or supply matching shared trust')
+        return ca
+
+    def journal(self):
+        ca = self.validate_journal_writer()
+        ca.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if not (ca / 'ca.key').exists() and (ca / 'client/tls.crt').exists():
             # Existing operator-owned trust is verified, never silently reissued.
             self.crypto('''set -eu
 for role in server client; do
@@ -185,6 +206,7 @@ chmod 600 "$1/ca.key"
     def prepare(self):
         state = self.state
         configuration = gateway_config(state, int(self.env.get('MAX_MEDIATED_BODY_BYTES', '65536')))
+        self.validate_journal_writer()
         state.mkdir(parents=True, exist_ok=True, mode=0o700)
         certs = state / 'tls'
         # Upstream generates its own mTLS bundle and Ed25519 sandbox/extension signer.

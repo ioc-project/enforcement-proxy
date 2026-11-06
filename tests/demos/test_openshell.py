@@ -1,5 +1,6 @@
 """Offline NOA OpenShell contracts. No Docker processes or live CF calls."""
 import asyncio
+from copy import deepcopy
 from contextlib import redirect_stderr, redirect_stdout
 import importlib.util
 from io import BytesIO, StringIO
@@ -437,6 +438,50 @@ class OpenShellCredentialTest(unittest.TestCase):
         self.command('openssl', 'verify', '-x509_strict', '-verify_hostname', 'host.docker.internal',
                      '-CAfile', ca / 'ca.crt', directory / 'tls.crt')
 
+    def test_generated_writer_mismatch_is_rejected_before_credentials_change(self):
+        for existing in (False, True):
+            with self.subTest(existing=existing):
+                self.install.env = {}
+                if existing:
+                    self.install.journal()
+                original = self.snapshot(self.state)
+                self.crypto.reset_mock()
+                self.install.env['AUDIT_JOURNAL_WRITER_IDENTITIES'] = 'spiffe://noa/journal/other'
+                with patch.object(self.install, 'run') as run:
+                    for operation in (self.install.journal, self.install.prepare):
+                        with self.assertRaisesRegex(ValueError, 'URI SAN must match'):
+                            operation()
+                    run.assert_not_called()
+                self.crypto.assert_not_called()
+                self.assertEqual(original, self.snapshot(self.state))
+                if not existing:
+                    self.assertFalse((self.state / 'journal').exists())
+
+    def test_generated_writer_accepts_allowlist_membership_without_reissuing(self):
+        self.install.journal()
+        original = self.snapshot(self.state)
+        self.install.env['AUDIT_JOURNAL_WRITER_IDENTITIES'] = (
+            'spiffe://noa/journal/other, SPIFFE://IOC-NOA-OPENSHELL/journal/openshell-middleware ')
+        self.install.journal()
+        self.assertEqual(original, self.snapshot(self.state))
+
+    def test_existing_shared_writer_is_checked_without_reissuing(self):
+        self.install.journal()
+        ca = self.state / 'journal'
+        writer = 'spiffe://noa/journal/SharedWriter'
+        self.install.leaf(ca / 'client', ca, 'shared-writer', 'URI:' + writer, 'clientAuth')
+        (ca / 'ca.key').unlink()
+        original = self.snapshot(ca)
+        self.install.env['AUDIT_JOURNAL_WRITER_IDENTITIES'] = 'spiffe://other/writer, ' + writer
+        self.install.journal()
+        self.assertEqual(original, self.snapshot(ca))
+        for disallowed in ('spiffe://noa/journal/sharedwriter', fixture.JOURNAL_WRITER, ' , '):
+            with self.subTest(disallowed=disallowed):
+                self.install.env['AUDIT_JOURNAL_WRITER_IDENTITIES'] = disallowed
+                with self.assertRaisesRegex(ValueError, 'URI SAN must match'):
+                    self.install.journal()
+                self.assertEqual(original, self.snapshot(ca))
+
     def test_mismatched_leaf_key_is_repaired_not_reused(self):
         self.install.journal()
         journal = self.state / 'journal'
@@ -652,6 +697,83 @@ class IndependentToolReceiptTest(unittest.TestCase):
 
 
 class NativeEvidenceTest(unittest.TestCase):
+    @staticmethod
+    def response(record):
+        return {key: deepcopy(value) for key, value in record.items() if key != 'middlewareAuthorization'} | {
+            'auditRecordId': 'response-' + record['auditRecordId'],
+            'middlewareResponseObservation': {
+                'authorizationRecordId': record['auditRecordId'],
+                'context': deepcopy(record['middlewareAuthorization']['context']),
+                'statusCode': 200, 'streamComplete': True}}
+
+    def healthy_records(self):
+        records, spans = [], []
+        for index, (source, destination, protocol) in enumerate(sorted(evidence.canonical_routes(self.identity)), 1):
+            record = deepcopy(self.record)
+            record.update(auditRecordId=str(index), spanId=f'{index:016x}', sourceAgentId=source,
+                          destinationAgentId=destination, protocol=protocol,
+                          returnedDisposition='DISPOSITION_ACTION_ALLOW')
+            record['middlewareAuthorization']['context'].update(requestId=str(index), evaluationId=str(index))
+            records.extend((record, self.response(record)))
+            spans.append({'TraceId': record['traceId'], 'SpanId': record['spanId']})
+        return records, spans
+
+    def test_healthy_qualification_requires_every_linked_response(self):
+        records, spans = self.healthy_records()
+        after = {role: dict(value, count=value['count'] + 1) for role, value in self.before.items()}
+        result = evidence.validate_allowed(records, spans, self.before, after, identity=self.identity)
+        self.assertEqual(len(result['routes']), 10)
+        for missing in ('all', 'one', 'repeated-route'):
+            with self.subTest(missing=missing):
+                incomplete = deepcopy(records)
+                if missing == 'all':
+                    incomplete = [r for r in incomplete if 'middlewareAuthorization' in r]
+                elif missing == 'one':
+                    incomplete.pop()
+                else:
+                    duplicate = deepcopy(records[0])
+                    duplicate['auditRecordId'] = 'another-call'
+                    duplicate['middlewareAuthorization']['context'].update(requestId='another', evaluationId='another')
+                    incomplete.append(duplicate)
+                with self.assertRaisesRegex(AssertionError, 'Missing linked response observations'):
+                    evidence.validate_allowed(incomplete, spans, self.before, after, identity=self.identity)
+
+    def test_healthy_qualification_rejects_duplicate_or_mismatched_responses(self):
+        records, spans = self.healthy_records()
+        for failure in ('duplicate', 'authorization_id', 'unknown', 'context', 'trace'):
+            with self.subTest(failure=failure):
+                invalid = deepcopy(records)
+                response = invalid[1]['middlewareResponseObservation']
+                if failure == 'duplicate':
+                    invalid.append(deepcopy(invalid[1]))
+                elif failure == 'authorization_id':
+                    invalid[2]['auditRecordId'] = invalid[0]['auditRecordId']
+                elif failure == 'unknown':
+                    response['authorizationRecordId'] = 'unknown'
+                elif failure == 'context':
+                    response['context']['requestId'] = 'different'
+                else:
+                    invalid[1]['traceId'] = 'f' * 32
+                with self.assertRaises(AssertionError):
+                    evidence.validate_observations(invalid, spans, identity=self.identity)
+
+    def test_healthy_qualification_waits_for_response_delivery_but_stays_bounded(self):
+        records, spans = self.healthy_records()
+        authorizations = [record for record in records if 'middlewareAuthorization' in record]
+        check = lambda rows, spans: evidence.validate_observations(rows, spans, identity=self.identity)
+        with patch.object(verification.native, 'traces', return_value=spans), \
+                patch.object(verification, 'audits', side_effect=[authorizations, records]) as audits, \
+                patch.object(verification.time, 'sleep') as sleep:
+            _, observed, _ = verification.evidence_for('session', check)
+        self.assertEqual(observed, records)
+        self.assertEqual(audits.call_count, 2)
+        sleep.assert_called_once_with(1)
+        with patch.object(verification.native, 'traces', return_value=spans), \
+                patch.object(verification, 'audits', return_value=authorizations), \
+                patch.object(verification.time, 'monotonic', side_effect=[0, 46]):
+            with self.assertRaisesRegex(AssertionError, 'Missing linked response observations'):
+                verification.evidence_for('session', check)
+
     def test_replaced_sandbox_is_a_readiness_failure_not_an_unhandled_lookup(self):
         with tempfile.TemporaryDirectory() as directory:
             state = Path(directory).resolve()
@@ -689,6 +811,7 @@ class NativeEvidenceTest(unittest.TestCase):
                     'sandboxId': source, 'method': 'POST', 'scheme': 'http', 'host': 'peer', 'path': '/', 'port': 80}}})
         after = {role: {'instance_id': value['instance_id'], 'count': value['count'] + 1}
                  for role, value in self.before.items()}
+        records += [self.response(record) for record in records]
         evidence.validate_call(records, spans, 'noa-moderator', 'noa-schedule-agent', 'a2a', identity=self.identity)
         with self.assertRaisesRegex(AssertionError, 'Missing actual native route'):
             evidence.validate_allowed(records, spans, self.before, after, identity=self.identity)

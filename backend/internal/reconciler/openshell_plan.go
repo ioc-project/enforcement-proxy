@@ -18,7 +18,7 @@ import (
 
 const openShellClient = "openshell-client"
 const openShellIngressHost = "ioc-ingress.invalid"
-const openShellCompilerRevision = "openshell-docker-v8"
+const openShellCompilerRevision = "openshell-docker-v9"
 
 // Gateway installation policy is protected input, not discovered CFN identity.
 // The gateway must use the same Docker engine and register Middleware with JWT
@@ -307,9 +307,14 @@ func BuildOpenShellPlan(ids IdentityConfig, model ComposeModel, opts EnvoyOption
 			w.Routes = append(w.Routes, openshellmiddleware.Route{Scheme: scheme, Host: strings.ToLower(u.Host), Port: uint32(u.Port), Method: "POST", Path: path, DestinationAgentID: dest, Protocol: protocol, ItemKind: item, ActivityContext: activity, JSONRPCMethods: methods, Control: control})
 		}
 		urls := map[string]string{}
+		seenA2A := map[HTTPUpstream]bool{}
 		for _, alias := range materialSortedNames(connections[name]) {
 			u, dest, _ := local(connections[name][alias], AgentResource)
 			u, urls[alias] = rewrite(u)
+			if seenA2A[u] {
+				continue
+			}
+			seenA2A[u] = true
 			for _, method := range []string{"message:send", "message:stream"} {
 				route := u
 				route.Path += "/" + method

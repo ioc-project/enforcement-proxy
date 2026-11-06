@@ -55,16 +55,22 @@ def validate_observations(records, spans, *, identity):
         requests.add(key)
         routes.add(native_route(record, identity))
     by_id = {r['auditRecordId']: r for r in authorizations}
+    assert len(by_id) == len(authorizations), 'Duplicate authorization record ID'
+    responses = set()
     for record in records:
         response = record.get('middlewareResponseObservation')
         if not response:
             continue
         authorization = by_id.get(response.get('authorizationRecordId'))
         assert authorization, 'Response linked to a different authorization/session'
+        assert response['authorizationRecordId'] not in responses, 'Duplicate response observation'
+        responses.add(response['authorizationRecordId'])
         assert all(record.get(key) == authorization.get(key) for key in
                    ('masId', 'sourceAgentId', 'destinationAgentId', 'protocol')), 'Mismatched canonical response identities'
         assert response['context'] == authorization['middlewareAuthorization']['context'], 'Mismatched native response context'
         assert (record['traceId'], record['spanId']) == (authorization['traceId'], authorization['spanId'])
+    missing = by_id.keys() - responses
+    assert not missing, 'Missing linked response observations: ' + repr(sorted(missing))
     return {'routes': sorted(routes), 'references': sorted(references), 'requests': sorted(requests)}
 
 
