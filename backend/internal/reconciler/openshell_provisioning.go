@@ -152,10 +152,10 @@ func (d *DockerRuntime) ApplyOpenShell(ctx context.Context, plan HTTPPlan, overr
 			return createErr
 		}
 		var created openShellStatus
-		if decodeOpenShell(raw, &created) != nil || !openShellUUID.MatchString(created.ID) || created.Name != w.Name || created.Labels[openShellOwnerLabel] != d.openShellOwner() || created.Labels[openShellGenerationLabel] != plan.Generation || created.Workspace != "default" {
+		if decodeOpenShell(raw, &created) != nil || !openShellUUID.MatchString(created.ID) || created.Name != w.Name || created.Labels[openShellOwnerLabel] != d.openShellOwner() || created.Labels[openShellGenerationLabel] != plan.Generation || created.Labels[openShellServiceLabel] != w.Service || created.Workspace != "default" {
 			return errors.New("OpenShell create did not return an authenticated owned sandbox UUID")
 		}
-		r.Sandboxes[key] = openShellSandbox{ID: created.ID, Name: w.Name, Service: w.Service}
+		r.Sandboxes[key] = openShellSandbox{WorkloadRef: w.WorkloadRef, ID: created.ID, Name: w.Name, Service: w.Service}
 		if err := atomicControlFile(d.openShellReceiptPath(), r, 0600); err != nil {
 			return err
 		}
@@ -180,7 +180,7 @@ func (d *DockerRuntime) ApplyOpenShell(ctx context.Context, plan HTTPPlan, overr
 				}
 			}
 		}
-		config.Sandboxes = append(config.Sandboxes, openshellmiddleware.Sandbox{ID: r.Sandboxes[key].ID, MASID: plan.OpenShell.MASID, AgentID: w.AgentID, Routes: routes})
+		config.Sandboxes = append(config.Sandboxes, openshellmiddleware.Sandbox{WorkloadRef: w.WorkloadRef, ID: r.Sandboxes[key].ID, MASID: plan.OpenShell.MASID, AgentID: w.AgentID, Routes: routes})
 		policy := openShellPolicy(routes, w.Telemetry, r.Gateway.Middleware)
 		if err := atomicControlFile(filepath.Join(applied, key+".json"), policy, 0644); err != nil {
 			return err

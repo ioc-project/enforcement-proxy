@@ -22,6 +22,8 @@ def attach(adapter, identity, project, output):
     mapping = {alias: expected.route(alias, alias)[0] for alias in aliases}
     configuration = provision.render_demo_ce(json.loads((DEMO / 'config/config.json').read_text()), mapping, adapter)
     output = Path(output)
+    if (output / provision.RECEIPT_NAME).exists():
+        raise ValueError('External attachment cannot overwrite owned provisioning artifacts')
     output.mkdir(parents=True, exist_ok=True)
     provision._atomic_write(output / 'ce-config.json', provision._json_bytes(configuration))
     provision._atomic_write(output / 'mas-id', (expected.mas_id + '\n').encode())
@@ -29,7 +31,7 @@ def attach(adapter, identity, project, output):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--adapter', choices=('envoy', 'shadi'), required=True)
+    parser.add_argument('--adapter', choices=('envoy', 'shadi', 'openshell'), required=True)
     for key in ('identity', 'project', 'output'):
         parser.add_argument('--' + key, required=True)
     try:

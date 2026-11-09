@@ -123,6 +123,13 @@ preserve mode for operator-managed Istio chains.
 | SDK/Cilium | Targets, not implemented adapters |
 | `crates/ioc-slim-mcp-host` | Experimental native MCP sender verifier at a pinned public fork revision; reuses the Go authorization/journal path and linked responses. Separate SLIM 2.0 workspace, no SHADi source changes |
 
+The Docker demo also accepts existing canonical YAML for OpenShell without a provisioning
+receipt. The controller watches the original input, applies an explicit workload projection and
+binds discovered native UUIDs; it does not resolve CFN identities or create a browser sandbox.
+Owned bootstrap artifacts keep receipt checks and separate output from external attachment.
+[ADR 0047](decisions/0047-openshell-external-canonical-identities.md) records this extension and
+its separate local/live evidence boundary.
+
 ### Six flavors, five adapter slots — and the arithmetic is deliberate
 
 This historical anchor is retained for existing links. ADR 0007's six-flavor vocabulary is a target

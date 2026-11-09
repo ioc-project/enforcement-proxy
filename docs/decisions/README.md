@@ -66,6 +66,7 @@ are historical.
 | [0044 — Automatically discover and continuously reconcile Envoy and SHADi deployments](0044-automatic-adapter-discovery-and-continuous-reconciliation.md) | Accepted |
 | [0045 — December releases Sidecar and OpenShell; AgentBridge runs on OpenShell and SHADi follows later](0045-december-releases-sidecar-and-openshell-shadi-follows.md) | Accepted |
 | [0046 - Include configured LLM HTTP routes in December Envoy/OpenShell coverage](0046-proposed-december-llm-http-coverage.md) | Proposed |
+| [0047 — OpenShell attaches existing canonical identities without a bootstrap receipt](0047-openshell-external-canonical-identities.md) | Accepted |
 
 ## Superseded
 

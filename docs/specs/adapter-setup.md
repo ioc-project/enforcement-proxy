@@ -58,6 +58,49 @@ inbound cluster with a `STATIC` loopback endpoint and `ROUND_ROBIN` policy. It d
 merge an endpoint into an incompatible `ORIGINAL_DST` cluster. Qualification checks
 the active cluster type, load-balancing policy and protected backend address.
 
+## Canonical input and native projections
+
+Updated 2026-11-09 under [ADR 0047](../decisions/0047-openshell-external-canonical-identities.md).
+The Docker NOA demo accepts one complete canonical Envoy/SHADi YAML for all three adapters.
+An internal `identity_projection` maps exact canonical `workload_ref` values to native Compose
+references; an empty target explicitly omits a routing-only caller. It must cover every declared
+workload, remain in the same project and produce unique target references. It never changes IDs
+or matches CFN names/URLs. Generic OpenShell applications whose native references already match
+the canonical input require no projection. An explicit empty workload array retains the common
+retirement semantics.
+
+The packaged controller reads the canonical input itself on every reconciliation and before
+activation. Its entire normalized revision participates in the desired fingerprint, including
+omitted caller identities. Generated native receipts record `workload_ref`, service and actual
+sandbox UUID separately from canonical MAS/member IDs. Middleware mappings also retain that
+reference as provenance; JWT authentication still selects the sandbox UUID. Verification resolves
+roles by reference plus expected ID, preserving equal ID strings across distinct resource kinds.
+New native UUIDs or process instances
+invalidate the old lease and require fresh generation qualification. Authentication, ownership,
+scoped retirement, trust checks and bounded fail-closed gates remain required in both modes.
+
+An optional internal `identity_receipt` protects bootstrap-owned Docker artifacts: version 2,
+complete, exact project/MAS and matching `identities.json`/`mas-id` hashes are required before
+planning and activation. This is provisioning ownership, not CFN membership verification.
+External owner input has no provisioning receipt; native resource ownership receipts remain
+mandatory. External CE output must not overwrite an owned bootstrap directory.
+
+### Contract for the demos-reorganization migration
+
+The separate `ioc-scaling-demos` migration must carry these source contracts together; no files
+in that repository were modified by this implementation.
+
+| Input/output | Required behavior |
+|---|---|
+| `RUNTIME_IDENTITY_FILE`, `DEMO_CANONICAL_IDENTITY_FILE` | Same absolute canonical owner YAML/JSON for every adapter; no frozen OpenShell identity file. |
+| `RUNTIME_IDENTITY_PROJECTION` | Generated JSON map, canonical scoped ref to native scoped ref; `{}` for Envoy/SHADi. NOA maps moderator to `noa`, omits caller `noa`, and preserves specialist/MCP refs. No IDs or routes in this map. |
+| `RUNTIME_IDENTITY_RECEIPT` | Absolute owned receipt path for bootstrap output; empty for external attachment. Internal descriptor fields are `identity_projection` and `identity_receipt`. |
+| CE outputs | `.local/automatic` for owned provisioning; `.local/external` for attachment. Keep `DEMO_CE_INPUT_DIGEST` recreation on changed policy/MAS bytes. |
+| `register-ce` / `attach` | Accept `adapter=openshell identity=/absolute/identities.yaml`; validate all roles/provider before mutations. `register-ce` can precede attachment. |
+| OpenShell helper | `validate` checks canonical/owned input; the former `project` action and generated `openshell/identities.yaml` are removed. |
+| Qualification | Test bootstrap yes/no, invalid input before mutation, all three adapters with unchanged IDs, atomic YAML update, native recreation and old-generation denial against real CF/CE/OXP. Offline tests are separate evidence. |
+
+
 ## Ownership and boundary
 
 The deployment owner supplies existing canonical MAS, agent and MCP server IDs once. A shared

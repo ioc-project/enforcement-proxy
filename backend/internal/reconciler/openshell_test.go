@@ -619,6 +619,12 @@ func TestOpenShellApplierUsesActualUUIDAndNoUnconfinedOriginal(t *testing.T) {
 		found := false
 		for _, actual := range r.Sandboxes {
 			if actual.ID == bound.ID {
+				if bound.WorkloadRef != actual.WorkloadRef {
+					t.Fatal("middleware mapping lost canonical workload reference")
+				}
+				if actual.WorkloadRef != "compose:"+model.Name+"/service:"+actual.Service {
+					t.Fatal("native UUID lacks explicit workload reference")
+				}
 				found = true
 			}
 		}

@@ -18,7 +18,7 @@ import (
 
 const openShellClient = "openshell-client"
 const openShellIngressHost = "ioc-ingress.invalid"
-const openShellCompilerRevision = "openshell-docker-v11"
+const openShellCompilerRevision = "openshell-docker-v12"
 
 // Gateway installation policy is protected input, not discovered CFN identity.
 // The gateway must use the same Docker engine and register Middleware with JWT
@@ -57,6 +57,7 @@ type OpenShellPlan struct {
 	MiddlewareImage string
 }
 type OpenShellWorkload struct {
+	WorkloadRef  string
 	Service      string
 	Name         string
 	Image        string
@@ -193,7 +194,7 @@ func BuildOpenShellPlan(ids IdentityConfig, model ComposeModel, opts EnvoyOption
 		} else {
 			env["MCP_SERVER_ID"] = id.MCPServerID
 		}
-		p.OpenShell.Sandboxes[name] = OpenShellWorkload{Service: name, Image: s.ImageID, AgentID: idValue, Argv: argv, Healthcheck: slices.Clone(s.Healthcheck.Test), Environment: env}
+		p.OpenShell.Sandboxes[name] = OpenShellWorkload{WorkloadRef: id.Reference, Service: name, Image: s.ImageID, AgentID: idValue, Argv: argv, Healthcheck: slices.Clone(s.Healthcheck.Test), Environment: env}
 		p.Workloads[name] = WorkloadOverride{Environment: env}
 		byService[name] = id
 	}

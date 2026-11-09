@@ -46,6 +46,11 @@ This amendment introduces no CFN wire schema or delivery date.
 > route generation described here follows SHADi's later release; the Envoy scope is unchanged.
 > OpenShell middleware registration is not covered by this ADR.
 
+**Extension — 2026-11-09:** [ADR 0047](0047-openshell-external-canonical-identities.md) extends
+this identity/reconciliation contract to Docker OpenShell external attachment, with explicit
+native reference projection and protected owned receipts. Gateway registration remains governed
+by the pinned OpenShell integration; this extension adds no release qualification claim.
+
 ## Context
 
 At decision time, the demo setup combined a resolved MAS ID with separately configured agent aliases and

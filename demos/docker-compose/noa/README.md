@@ -96,19 +96,20 @@ For an existing MAS, export its complete canonical identity artifact using the
 [identity schema](../../../deployments/compose/enforcement-proxy-runtime/identities.yaml.sample).
 Use exact `compose:<project>/service:<service>` references from the demo context,
 all agent IDs, the real MCP server ID and the provider destination ID. Names and
-URLs are never identity joins. Both adapters use `noa` as caller and
-`noa-moderator` as moderator, with the same complete artifact.
+URLs are never identity joins. All three adapters accept `noa` as canonical caller and
+`noa-moderator` as moderator, with the same complete artifact. OpenShell projects only the
+moderator, specialists and MCP onto native sandboxes; browser ingress has no sandbox.
 
 ```sh
 make demo name=noa adapter=envoy bootstrap=no
+make demo name=noa adapter=envoy action=register-ce identity=/absolute/noa-identities.yaml
+# Associate the demo CE with this exact MAS in the CFN UI.
 make demo name=noa adapter=envoy action=attach identity=/absolute/noa-identities.yaml
-# Register/associate the demo CE with this exact MAS in the CFN UI as needed.
-make demo name=noa adapter=envoy action=register-ce
 ```
 
 For local validation, `identities.test.yaml` in this directory is ignored by Git.
 It contains one MAS and its real owner-supplied identities; pass its absolute path
-to `action=attach` for either adapter. Switching adapters keeps that selected file.
+to `action=attach` for any adapter. Switching adapters keeps that selected file.
 
 `attach` validates every required identity and renders CE inputs locally. It does
 not infer missing IDs or select a MAS from the registry. Runtime calls fail closed
