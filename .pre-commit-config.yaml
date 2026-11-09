@@ -19,8 +19,6 @@ repos:
         exclude: |
           (?x)^(
             backend/third_party/|                 # vendored upstream sources keep their notice
-            frontend/\.yarn/|                     # vendored Yarn release
-            frontend/src/api/generated/|          # generated from the headed protos
             backend/bpf/.*\.c$|                   # eBPF programs declare GPL to the kernel; licence pending
             .*/testdata/|                         # golden inputs are compared byte for byte
             .*/helm/(.*/)?templates/|             # a '#' comment would render into manifests

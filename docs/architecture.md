@@ -37,8 +37,8 @@ Audit destinations are configurable through [ADR 0043](decisions/0043-audit-pers
 append API and acknowledges committed storage; dual mode requires both destinations. `NONE`/`CFN` need no DB at boot; internal modes initialize
 PostgreSQL before activation. Historical reads initialize storage on demand or return unavailable.
 Existing audit/flow/metrics reads show internal history only.
-The frontend Settings page reads and updates the active mode through a sheet form. Its Vite/Nginx
-API proxy keeps browser requests on the UI origin; no additional backend CORS is required.
+The OSS distribution has no proxy frontend. Operators can read and update the active mode
+through the settings HTTP/gRPC API; the NOA demo retains its separate application UI.
 
 ## Fabric contracts
 
@@ -361,13 +361,13 @@ Unscheduled cooperative target. It is not a current quickstart and supplies no b
 ## Evidence
 
 **Production boundary:** audit records are sent to CFN; the proxy has no production UI or
-internal database. The Explorer, PostgreSQL and internal audit-history APIs are local debug
+internal database. PostgreSQL and internal audit-history APIs are local debug
 facilities. The implementation includes mode selection, internal debug writes and a CF-owned generated append client. The existing bounded journal acknowledges CFN delivery only after a matching committed receipt.
 `hck.3` records completed Envoy/SHADi delivery qualification; `hck.2` remains open for additive
 OpenShell audit variants, and `vpf.2` for the qualified production package without local DB/UI. The mediation-core
 can remain a journal/forwarding boundary without owning production storage.
 
-The NOA Envoy/SHADi demos default to `INTERNAL_AND_CFN`, preserving Explorer/debug history.
+The NOA Envoy/SHADi demos default to `INTERNAL_AND_CFN`, preserving local debug history.
 Their verification reads exact run records independently from CFN after outage restoration.
 OpenShell must explicitly select `INTERNAL` until CFN supports its middleware audit variants;
 dual mode retains their local copy but cannot complete remote delivery. The [audit spec](specs/audit-persistence-settings.md#implementation-and-acceptance)
@@ -488,6 +488,7 @@ production qualification remains pending. October's integration demo remains a d
 ## Repository map
 
 `backend/` owns Go code and audit contracts; `wasm/` the traceparent extension; `deployments/`
-containers, Compose and explicit Helm packaging; `scripts/` tooling and opt-in E2E; `frontend/` is the mediation-core-backed explorer and `sdk/` remains a placeholder.
+containers, Compose and explicit Helm packaging; `scripts/` tooling and opt-in E2E; `sdk/` remains a placeholder.
+The proxy frontend and its delivery tooling were removed for OSS on 2026-11-09; the NOA demo UI remains.
 `backend/bpf/` groups feature-specific kernel programs and loaders; its current feature is
 the [NOA MCP ingress guard](../backend/bpf/mcp_ingress/README.md). See [developer entry point](../README.md).

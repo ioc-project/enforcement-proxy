@@ -60,7 +60,7 @@ The runtime launcher accepts no owner-authored setup JSON, manual SidecarSpec or
 The [NOA demo](../../demos/docker-compose/noa/README.md) has its own
 `ADAPTER=shadi|envoy|openshell` selector, defaulting to Envoy. Unlike the standalone runtime,
 its launcher replaces the previous NOA workload path on `up`, retaining
-the shared CF/OXP/mediation-core/database/Explorer and stored audit history. SHADi
+the shared CF/OXP/mediation-core/database and stored audit history. SHADi
 uses trusted SLIM hosts; Envoy uses ordinary HTTP A2A agents and authenticated
 routes. OpenShell keeps native HTTP clients in supervised sandboxes and uses the shared middleware.
 These are alternative paths, not filters stacked on the same request.

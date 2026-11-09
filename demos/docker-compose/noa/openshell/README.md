@@ -24,13 +24,13 @@ make demo name=noa adapter=shadi infra=docker action=down
 ```
 
 Use the currently selected adapter for `down`. Switching profiles retains the shared CF/OXP,
-PostgreSQL, mediation core and Explorer. `down` retires adapter/workload resources, not platform
+PostgreSQL, mediation core. `down` retires adapter/workload resources, not platform
 data. No `down -v`, database reset or per-flavor CF project is needed.
 The existing controller can recreate shared audit/core containers when applying a generation;
 their volumes are retained. Shared backend does not mean a zero-downtime switch.
 
-The normal ports remain: Chat UI `18090` (`NOA_UI_PORT` override), Explorer `18091`
-(`FRONTEND_PORT` override), audit HTTP `18082`, CF management/UI `9000`/`9001`.
+The normal ports remain: Chat UI `18090` (`NOA_UI_PORT` override), audit HTTP `18082`,
+CF management/UI `9000`/`9001`.
 Use `images=local|pull` and `build=false` exactly as with the other flavors. Local private-module
 builds require `GITHUB_TOKEN`; published private application/CF images require registry access.
 
@@ -75,7 +75,7 @@ The common launcher owns CF/OXP startup, CE registration, image policy and share
 `bootstrap/platform.sh` and `bootstrap/provision.py` are reused. The small
 `scripts/demos/noa_openshell.py` helper only prepares NVIDIA trust, validates canonical input and
 starts/stops its gateway. `.local/openshell` contains native gateway state and credentials, not
-another installation env, CF stack, audit store or Explorer.
+another installation env, CF stack, audit store.
 
 The adapter translates authenticated middleware calls into the same Go
 `mediation.Service.Authorize`. CF client, capture/redaction, journal, controller reconciliation,

@@ -94,7 +94,7 @@ effort; zero loss in a controlled run is not a durability guarantee.
 
 ## Evidence
 
-The mediation-core's read-only `GET /v1/audit-records` and Explorer show completed
+The mediation-core's read-only `GET /v1/audit-records` shows completed
 sender authorizations and linked replies. Activity IDs and active-send IDs are
 distinct. Response observations do not increment authorization decision counts.
 See [request-log semantics](../specs/request-log.md) and

@@ -18,7 +18,6 @@ backend/bin
 **/integration.env
 target
 **/target
-frontend/test-results
 deployments/compose/enforcement-proxy-runtime/integration.env
 
 # Integration logs never belong in build contexts.

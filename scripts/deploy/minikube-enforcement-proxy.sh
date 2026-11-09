@@ -18,7 +18,6 @@ VALUES="${KUBERNETES_VALUES:-}"
 CERT_DIR="${KUBERNETES_DEV_CERT_DIR:-${LOCAL}/.certs}"
 WAIT_TIMEOUT="${KUBERNETES_WAIT_TIMEOUT:-180s}"
 # Same variable, host ports and 127.0.0.1 binding as the Compose stack's enforcement flavors.
-FRONTEND_PORT="${FRONTEND_PORT:-9004}"
 BFF_HTTP_PORT="${BFF_HTTP_PORT:-9005}"
 source "$ROOT/scripts/lib/enforcement-images.sh"
 image_env="${KUBERNETES_ENV:-$LOCAL/.env}"
@@ -66,7 +65,7 @@ Environment:
   KUBERNETES_IMAGES         local (default) or pull; make images= overrides it
   KUBERNETES_ENV            Optional image settings .env (default: deployments/local/minikube/.env)
   KUBERNETES_BUILD          true (default) or false; run can reuse existing local images
-  CF_REGISTRY ENFORCEMENT_PROXY_MEDIATION_TAG ENFORCEMENT_PROXY_UI_TAG
+  CF_REGISTRY ENFORCEMENT_PROXY_MEDIATION_TAG
   ENFORCEMENT_SIDECAR_TAG ENFORCEMENT_WASM_TAG ENFORCEMENT_SHADI_TAG
                             Registry/tags; local tags default dev, published tags default latest
   KUBERNETES_DEV_CERT_DIR   Where `secrets` writes certificates (default: deployments/local/minikube/.certs)
@@ -74,8 +73,7 @@ Environment:
   KUBERNETES_FORWARD        run: keep port-forwards open after the rollout (default: true)
   ENFORCEMENT_PLATFORM      Build architecture (default: this host's; same name as in the CF stack)
   GITHUB_TOKEN              Required by build for the private CF Go module
-  FRONTEND_PORT BFF_HTTP_PORT
-                            Shared UI/BFF host ports (defaults: 9004 and 9005)
+  BFF_HTTP_PORT             Backend HTTP host port (default: 9005)
 
 CF is expected from the ioc-scale-cf-deployment stack on this host (host.minikube.internal:9003, plaintext).
 EOF
@@ -131,7 +129,7 @@ build_images() {
   require_command docker
   [[ -n "${GITHUB_TOKEN:-}" ]] || { echo "export GITHUB_TOKEN with private CF module read access" >&2; exit 2; }
   local component ref
-  for component in mediationCore frontend sidecar wasm shadi shadiHost slimMcpHost operator mcpGuard; do
+  for component in mediationCore sidecar wasm shadi shadiHost slimMcpHost operator mcpGuard; do
     ref="$(image_ref "$component")"
     enforcement_require_buildable "$ref"
   done
@@ -169,13 +167,11 @@ build_images() {
     docker build --platform "$arch" -f "${ROOT}/deployments/docker/Dockerfile.traceparent-wasm" \
       -t "$(image_ref wasm)" "${ROOT}"
   fi
-  if [[ -n "$(image_ref frontend)" ]]; then docker build --platform "$arch" -f "$ROOT/deployments/docker/Dockerfile.enforcement-proxy-frontend" \
-    -t "$(image_ref frontend)" "$ROOT/frontend"; fi
 }
 
 selected_images() {
   local component ref
-  for component in mediationCore frontend sidecar wasm shadi shadiHost slimMcpHost operator mcpGuard; do
+  for component in mediationCore sidecar wasm shadi shadiHost slimMcpHost operator mcpGuard; do
     ref="$(image_ref "$component")"
     if [[ -n "$ref" ]]; then printf '%s\n' "$ref"; fi
   done
@@ -291,11 +287,8 @@ forward_ports() {
   local k
   k=(kubectl --context "${PROFILE}" -n "${NAMESPACE}" port-forward --address 127.0.0.1)
   trap 'kill $(jobs -p) 2>/dev/null || true; cleanup_generated_files' EXIT INT TERM
-  if [[ -n "$(image_ref frontend)" ]]; then
-    "${k[@]}" "svc/$(image_ref _frontendService)" "${FRONTEND_PORT}:80" &
-  fi
   "${k[@]}" "svc/$(image_ref _mediationCoreService)" "${BFF_HTTP_PORT}:8082" &
-  echo "UI http://127.0.0.1:${FRONTEND_PORT}  BFF http://127.0.0.1:${BFF_HTTP_PORT}"
+  echo "Backend HTTP http://127.0.0.1:${BFF_HTTP_PORT}"
   wait
 }
 

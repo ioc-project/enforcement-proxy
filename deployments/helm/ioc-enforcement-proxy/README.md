@@ -1,7 +1,7 @@
 # Canonical adapter installation
 
-This chart deploys the installation controller and optional shared mediation-core,
-PostgreSQL and Explorer. The controller owns complete per-MAS Envoy/Istio or SHADi
+This chart deploys the installation controller and optional shared mediation-core
+and PostgreSQL. The controller owns complete per-MAS Envoy/Istio or SHADi
 configuration from protected canonical identity inputs and supported application
 connection settings. There are no handwritten adapter route or host-list values.
 
@@ -24,8 +24,9 @@ the blank defaults keep bindings inactive. See the [operator guide](operator.md)
 `runtime.enabled=false` installs only the controller. With runtime enabled,
 `mediationCore.auditPersistenceMode` defaults to `AUDIT_PERSISTENCE_MODE_CFN`; internal modes
 require `postgres.enabled=true` and the existing password Secret. Journal server
-TLS remains mandatory. The optional Explorer uses `frontend.enabled=true` and
-same-origin `/api`. Runtime ConfigMaps contain nonsecret settings; TLS and DB
+TLS remains mandatory. The backend HTTP service remains available on port 8082 for audit and
+settings API access; the OSS chart has no frontend. Runtime ConfigMaps contain nonsecret settings;
+TLS and DB
 credentials remain Secret references. CF/OXP and Istio remain external.
 
 The controller does not query or validate CFN identity membership. Supported
@@ -42,8 +43,8 @@ not prove live CF/CE, application, trust or audit-delivery acceptance.
 
 CFN audit forwarding uses the same protected `operator.runtime.CF_ENFORCEMENT_*` settings
 as the runtimes. The default mode forwards only to CFN. Set
-`postgres.enabled=false` to omit the optional debug database. PostgreSQL and Explorer are debug
-tools. Manifest rendering alone does not qualify live delivery or production TLS; see the
+`postgres.enabled=false` to omit the optional debug database. PostgreSQL is a debug
+tool. Manifest rendering alone does not qualify live delivery or production TLS; see the
 [audit integration contract](../../../docs/specs/audit-persistence-settings.md).
 
 ## Journal credential rotation and restart
@@ -64,7 +65,7 @@ records under the accepted best-effort audit contract. Rotation does not imply C
 
 Default Deployments and Services use the Compose component naming pattern:
 `ioc-enforcement-proxy-operator`, `ioc-enforcement-proxy-mediation-core`,
-`ioc-enforcement-proxy-explorer-ui` and `ioc-enforcement-proxy-postgres`.
+and `ioc-enforcement-proxy-postgres`.
 Optional components must be enabled. `fullnameOverride` selects the installation
 prefix; long prefixes are shortened to keep operator RBAC names within limits.
 Namespaces isolate installations. PVCs, ConfigMaps and installation Secrets retain

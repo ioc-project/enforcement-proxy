@@ -5,7 +5,7 @@ The Enforcement node of the IoC Cognition Fabric: hold an in-scope interaction, 
 
 ## Current implementation
 
-The Explorer UI, internal PostgreSQL and local audit persistence are **proxy debugging tools**.
+The OSS proxy has no frontend. Internal PostgreSQL and local audit persistence are **proxy debugging tools**.
 Production audit records belong in CFN; the production proxy has no database or UI of its own.
 Main implements CFN audit delivery using the published CF-owned contract, with committed receipts
 and independent local readback qualification (`hck.3`, `goak.24`). `CFN` is the backend default.
@@ -21,7 +21,6 @@ no-UI/no-database release profile remain open (`hck.1`, `vpf.2`).
   and runtime settings API. [Audit persistence settings](docs/specs/audit-persistence-settings.md)
   select `CFN` (default), `INTERNAL`, `INTERNAL_AND_CFN` or `NONE`; modes using CFN require
   a matching committed receipt for remote delivery.
-- React explorer over the mediation core BFF, including persisted-record metrics, audit table/detail and 404.
 - Rust Proxy-Wasm traceparent extension, local Envoy composition, Go/container/Wasm CI.
 - Scoped Istio A2A adoption through `ioc-operator`, with Kubernetes NOA Envoy and SHADi setups (see the demo validation evidence).
 - Optional Envoy boundary-owned proposed-activity publication through OTLP before CF evaluation.
@@ -30,7 +29,7 @@ no-UI/no-database release profile remain open (`hck.1`, `vpf.2`).
   no external receiver gate or governed LLM leg.
 
 The local Compose runtime selects Envoy, SHADi or OpenShell through the shared controller;
-PostgreSQL, the mediation-core and the explorer UI are shared debug services. CF remains external. Start with the [runtime guide](deployments/README.md).
+PostgreSQL and the mediation-core are shared debug services. CF remains external. Start with the [runtime guide](deployments/README.md).
 
 The replacement AgentBridge flavor is in `crates/ioc-shadi-verifier`,
 `crates/ioc-shadi-host` and `backend/internal/shadiverifier`. It pins unmodified

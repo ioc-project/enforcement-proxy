@@ -12,10 +12,10 @@ import os
 import re
 import sys
 
-IMAGE_KEYS = {"mediationCore": "MEDIATION_CORE_IMAGE", "frontend": "FRONTEND_IMAGE",
+IMAGE_KEYS = {"mediationCore": "MEDIATION_CORE_IMAGE",
               "sidecar": "SIDECAR_IMAGE", "wasm": "TRACEPARENT_WASM_IMAGE", "shadi": "SHADI_VERIFIER_IMAGE",
               "operator": "OPERATOR_IMAGE", "mcpGuard": "MCP_GUARD_IMAGE"}
-CONTAINERS = {"mediation-core": "mediationCore", "frontend": "frontend", "install-sidecar": "sidecar",
+CONTAINERS = {"mediation-core": "mediationCore", "install-sidecar": "sidecar",
               "install-wasm": "wasm", "shadi-verifier": "shadi", "operator": "operator", "mcp-ingress-guard": "mcpGuard"}
 RUNTIME_IMAGES = {"SHADI_HOST_IMAGE": "shadiHost", "SHADI_MCP_HOST_IMAGE": "slimMcpHost",
                   "SHADI_VERIFIER_IMAGE": "shadi", "MCP_GUARD_IMAGE": "mcpGuard"}
@@ -74,9 +74,9 @@ def references(rendered):
                 # controller helper to leave room for RBAC suffixes.
                 component = None
                 continue
-            if component in ("mediationCore", "frontend"):
+            if component == "mediationCore":
                 images["_" + component + "Service"] = deployment_name
-            suffix = {"mediationCore": "-mediation-core", "frontend": "-explorer-ui", "shadi": "-shadi",
+            suffix = {"mediationCore": "-mediation-core", "shadi": "-shadi",
                       "sidecar": "-proxy", "wasm": "-proxy", "mcpGuard": "-proxy"}[component]
             if deployment_name != suffix.removeprefix("-"):
                 if not deployment_name.endswith(suffix):

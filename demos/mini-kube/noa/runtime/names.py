@@ -11,7 +11,7 @@ _settings = None
 SUFFIXES = {'noa': 'api', 'noa-moderator': 'moderator', 'noa-schedule-agent': 'schedule-agent',
             'noa-itinerary-agent': 'itinerary-agent', 'noa-concierge-agent': 'concierge-agent',
             'noa-mcp': 'mcp', 'noa-ui': 'ui', 'operator': 'enforcement-operator',
-            'mediation-core': 'enforcement-mediation-core', 'frontend': 'enforcement-explorer-ui',
+            'mediation-core': 'enforcement-mediation-core',
             'postgres': 'enforcement-postgres', 'event-exporter': 'event-exporter'}
 PLATFORM = {name: 'ioc-scale-oxp-' + suffix for name, suffix in {
     'rabbitmq': 'rabbitmq', 'oxp-api': 'api', 'redis': 'redis', 'neo4j': 'neo4j',

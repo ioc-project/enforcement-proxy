@@ -2,7 +2,7 @@
 
 The [OpenShell Docker profile](openshell/README.md) adds `adapter=openshell` with
 native NOA HTTP clients/UI, real sandboxes and an authenticated NVIDIA gateway.
-All three flavors use the same running CF/OXP, PostgreSQL, mediation core and Explorer,
+All three flavors use the same running CF/OXP, PostgreSQL and mediation core,
 the same protected `.env`, canonical IDs and controller state. Only the adapter and
 application runtime change. LLM December scope remains Proposed, not Accepted.
 
@@ -23,7 +23,7 @@ CF services, endpoints and OXP settings before starting anything. Set
 `CACHE_ENABLED=false` in the CF env so repeated requests receive fresh evidence.
 CF/OXP credentials and platform image settings remain in that checkout.
 
-The shared demo configuration defaults to `AUDIT_PERSISTENCE_MODE_INTERNAL_AND_CFN`: Explorer and local
+The shared demo configuration defaults to `AUDIT_PERSISTENCE_MODE_INTERNAL_AND_CFN`: local
 checks retain debug history, while mediation-core forwards the same records to CFN
 using the adapters' existing `CF_ENFORCEMENT_*` destination. Rebuild the proxy
 images for this change and pull the selected CFN image (`latest` by default);
@@ -187,7 +187,7 @@ so a controller-driven API recreation does not require restarting the UI. Its
 Nginx [dynamic upstream resolution](https://nginx.org/en/docs/http/ngx_http_upstream_module.html#resolve)
 configuration is owned here, separately from the Minikube UI's Service endpoint.
 
-The UI remains at http://localhost:18090, Explorer at http://localhost:18091 and
+The UI remains at http://localhost:18090 and
 CFN UI at http://localhost:9001. `down` retires this enrollment and stops its NOA
 workloads, retaining platform services, databases and volumes. `cf-start` lets the
 existing adapter connection recover; it does not restart an adapter manually.

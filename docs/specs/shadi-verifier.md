@@ -234,7 +234,7 @@ trusted. NOA retains its narrower demo-specific boundary. LLM/MCP operations
 remain outside A2A enforcement. The experimental native MCP sender has its own
 explicit tools-only boundary above. A compromised trusted host is outside this model.
 
-Unit, mTLS, PostgreSQL, Explorer and actual Envoy filter/journal checks cover the
+Unit, mTLS, PostgreSQL, audit API and actual Envoy filter/journal checks cover the
 additive contract. The isolated SHADi integration also tests Linux cleanup across
 root setup and nonroot runner ownership, including setup failure, without changing
 runtime key ownership or `0600` permissions.

@@ -5,7 +5,7 @@ is [audit_service.proto](../../backend/api/spec/proto/ioc/proxy/v1/audit_service
 The mediation-core owns PostgreSQL and migrations for local debug storage; adapters append by internal gRPC, never directly
 through a database driver. HTTP audit endpoints are read-only; the separate
 [settings API](audit-persistence-settings.md) controls the active persistence mode.
-The HTTP BFF returns `Access-Control-Allow-Origin: *` for browser-based explorer reads and
+The HTTP BFF returns `Access-Control-Allow-Origin: *` for HTTP audit reads and
 answers `OPTIONS` preflight with `GET, OPTIONS`; it does not support browser credentials or writes.
 
 [ADR 0043](../decisions/0043-audit-persistence-destinations-and-backend-settings.md)
@@ -140,15 +140,17 @@ counts and pagination apply to the selected records as usual.
 The PostgreSQL integration gate exercises mixed persisted allow/block/unspecified records through
 both gRPC and the HTTP gateway, including filter discovery and the legacy unfiltered request.
 
-### Audit Flows explorer
+<a id="audit-flows-explorer"></a>
 
-`AuditFlowService` (`audit_flow_service.proto`) is a read-only explorer of mediation-core-local
-audit records grouped by the exact, nonblank `trace_id`. The UI calls the mediation core BFF
-directly; it does not contact OXP or produce distributed tracing data.
+### Audit Flows API
+
+`AuditFlowService` (`audit_flow_service.proto`) provides read-only mediation-core-local
+audit records grouped by the exact, nonblank `trace_id`. The API does not contact OXP or produce
+distributed tracing data. The OSS proxy has no frontend.
 
 - `GET /v1/audit-flows`: summaries, ordered by first recorded time descending, then ID
   descending. Pagination applies **after** grouping. Default page size is 10, maximum 100;
-  `page_token` is a nonnegative offset. The UI uses 5 flows per page by default.
+  `page_token` is a nonnegative offset.
 - `GET /v1/audit-flows/filters`: discovery options with distinct-flow counts and matching
   totals. Both endpoints accept dotted `selection` query fields for search, source agent,
   destination agent, protocol, MAS, applied outcome and returned disposition.
@@ -171,23 +173,15 @@ metrics. A SHADi authorization counts as one decision; linked observations do no
 decisions. Duplicate, legacy or mismatched confirmations cannot change an outcome.
 Outcome/disposition selectors and facets use those logical decisions. Record counts,
 chronology, identifiers and raw record pages still include every immutable evidence row,
-so a flow may contain eight audit records for four decisions. The record explorer labels
-sender authorizations separately and shows `Execution not observed` on rows without
-application evidence; only confirmed host observations claim an applied outcome.
-
-The `/audit-flows` and `/audit-flows/:traceId` UI routes reuse the IoC Proxy card-list,
-filter sheet, underline tabs, record explorer and React Flow/ELK graph layout. Record selection
-opens the existing audit inspector in an 80vw sheet; full details remain available. List filters and
-detail selection/tab/pagination are URL-backed. Graph evidence is independent of the loaded
-record page. Summary source/destination agent sets are distinct, sorted and preserve endpoint roles;
-list cards show up to two agents per role with overflow counts and full hover/focus lists.
-The first source/destination fields remain available for older clients. Blocked operations and upstream invocation counts stay explicit: a connection is
-an observed mediation pair, not proof that the destination received an operation.
+so a flow may contain eight audit records for four decisions. Sender authorizations and linked
+application observations remain distinct: only fully correlated host observations establish an
+applied outcome. A connection is an observed mediation pair, not proof that the destination
+received an operation. Summary agent sets are distinct, sorted and preserve endpoint roles.
 
 First/last recorded times are observation bounds, not latency or completion. Nonempty span IDs
 are counted distinctly, never used to deduplicate records. Missing trace IDs remain accessible
 through Audit Records. No new database schema or writer rollout is required; the mediation-core
-and frontend must be rebuilt for the new read endpoints.
+must be rebuilt for the new read endpoints.
 
 ### Future TraceItem parity
 
@@ -198,7 +192,7 @@ a current service dependency. Capture privacy and event timing must agree across
 
 ## Operational console logs
 
-Audit records have a separate production destination: CFN. The proxy's Explorer/internal database
+Audit records have a separate production destination: CFN. The proxy's internal database
 are local debug tools, not production audit storage. CFN record ingestion uses the pinned CF-owned append API and committed receipts; log output and
 a selected `CFN` mode alone are not remote persistence
 receipts. See [persistence settings](audit-persistence-settings.md).
@@ -303,7 +297,7 @@ protocol/route, evaluation/message/send IDs and returned disposition/degradation
 confirmation can arrive outside the authorization time window. Duplicate confirmations
 do not multiply counts; missing, mismatched or legacy reply-only evidence remains
 unknown. Standalone response rows never add decisions. General audit row counts
-still count observations. The Explorer labels each variant explicitly.
+still count observations.
 
 Only trusted mTLS-bound hosts may submit observations to the private adapter.
 The host asserts the correlation; the adapter does not synchronously query the
@@ -318,7 +312,7 @@ supplied to mediation, including evidence for local validation failures; storing
 certify that an invalid reference was accepted by CF. Older writers and historical records remain
 readable with an empty span. The mediation-core adds a non-null `span_id` column with an empty default
 and a composite trace/span index through its existing startup migration. Deploy the mediation-core
-before updated writers and the Explorer; old controllers cannot retain the new field.
+before updated writers; old controllers cannot retain the new field.
 
 `ListAuditRecordsRequest.span_id` (field 10) is an exact filter, combinable with `trace_id`.
 HTTP accepts both protobuf snake_case and JSON camelCase query names. Free-text search also covers

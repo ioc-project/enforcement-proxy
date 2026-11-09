@@ -103,7 +103,7 @@ from our side.
   [0012](0012-the-proxy-only-applies-it-never-decides-locally.md) requires the audit record to answer
   "why did this happen?" with *"either a CE identity and a disposition, or an explicit degradation
   event"*; [`../specs/request-log.md`](../specs/request-log.md) has a **Deciding CE** column and
-  [`../../frontend/README.md`](../../frontend/README.md) renders it. But 0011's agreed response is only
+  the former Explorer UI rendered it (removed for OSS on 2026-11-09). But 0011's agreed response is only
   `{action, modify}` — **no CE identity field**. With a proxy-side chain the proxy could have known who
   answered; without one it cannot. This was a latent gap listed in neither 0011 nor the spec; it is now
   unavoidable and becomes a required field on `-2my.1`.

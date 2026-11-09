@@ -11,7 +11,7 @@ The mediation-core selects audit destinations and owns the internal debug writer
 `GetDisposition`. The same CF connection/timeout lifecycle implements `AppendAuditRecord`, using
 CF-owned generated types and validation from the pinned module. Only a matching committed receipt
 completes delivery; the existing adapter journal owns retries. No CF proto or ingestion storage
-implementation is copied here. Local database/Explorer remain debug tools; see
+implementation is copied here. Local database remain debug tools; see
 [audit settings](../../docs/specs/audit-persistence-settings.md).
 `TestGetDispositionAgainstConfiguredCF` runs only when `TEST_CF_ENFORCEMENT_ADDRESS` and its
 reference identifiers are explicitly supplied; it never starts or mocks CF.

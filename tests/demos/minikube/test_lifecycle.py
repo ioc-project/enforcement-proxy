@@ -362,7 +362,7 @@ class OnboardingTest(unittest.TestCase):
             with self.assertRaises(KeyboardInterrupt):
                 driver.serve(cluster)
         services = [call.args[0] for call in popen.call_args_list]
-        self.assertEqual(len(services), 4)
+        self.assertEqual(len(services), 3)
         self.assertFalse(any('service/noa-ui' in command for command in services))
         self.assertTrue(any('service/ioc-scale-cf-mgmt-plane-ui' in command for command in services))
 
@@ -501,7 +501,7 @@ class MinikubeImagePreparationTest(unittest.TestCase):
                 driver.prepare_images(Path('/tmp/unused'))
                 calls = [call.args for call in command.call_args_list]
                 self.assertEqual({call[2] for call in calls}, {driver.IMAGE_SOURCES[key] for key in
-                    ('mediation-core', 'explorer', *selected)})
+                    ('mediation-core', *selected)})
                 self.assertTrue(all(call[:2] == ('docker', 'pull') for call in calls))
 
     def test_failed_pull_stops_before_helpers_build_or_cluster_changes(self):

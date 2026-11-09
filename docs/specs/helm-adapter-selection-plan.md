@@ -23,7 +23,7 @@ below describe that execution date, not today's main status.
 - SHADi must not inherit Envoy-only required configuration or deploy its resources.
 - Adapter changes must not rename persistent/shared resources.
 - Release preparation must pin the image actually rendered, including SHADi.
-- Local helpers must build/load the selected adapter and optional frontend, not silently deploy the other one.
+- Local helpers must build/load the selected adapter and shared runtime images, not silently deploy the other one.
 
 ## Task 1: Chart selection and security
 
@@ -42,7 +42,7 @@ Interface: immutable `images.shadi`; `KUBERNETES_ADAPTER=envoy|shadi`, aligned M
 
 - [ ] Extend release tests to assert five image digests and render SHADi from the packaged chart; test helper command selection using controlled external command doubles.
 - [ ] Run targeted tests: expect missing SHADi digest/helper selection failures.
-- [ ] Include SHADi in image replacement; make local build/load/deploy adapter-aware, with optional frontend handling and deployment preflight before startup.
+- [ ] Include SHADi in image replacement; make local build/load/deploy adapter-aware, with deployment preflight before startup.
 - [ ] Lint/render both flavours in CI via the canonical Make gate.
 - [ ] Run targeted tests and `make helm-lint`: expect success, without applying to a cluster.
 

@@ -10,7 +10,6 @@ import "strings"
 // derived process exports nor another deployment's shell selectors are inputs.
 var ownerImagePolicy = []struct{ reference, tag, local, published string }{
 	{"MEDIATION_CORE_IMAGE", "ENFORCEMENT_PROXY_MEDIATION_TAG", "ioc-scaling-enforcement-mediation", "ioc-scaling-enforcement-mediation"},
-	{"FRONTEND_IMAGE", "ENFORCEMENT_PROXY_UI_TAG", "ioc-enforcement-proxy-ui", "ioc-scaling-enforcement-proxy-ui"},
 	{"SIDECAR_IMAGE", "ENFORCEMENT_SIDECAR_TAG", "ioc-enforcement-sidecar", "ioc-scaling-enforcement-proxy-sidecar"},
 	{"TRACEPARENT_WASM_IMAGE", "ENFORCEMENT_WASM_TAG", "ioc-enforcement-traceparent", "ioc-scaling-enforcement-proxy-wasm"},
 	{"SHADI_VERIFIER_IMAGE", "ENFORCEMENT_SHADI_TAG", "ioc-enforcement-shadi-verifier", "ioc-scaling-enforcement-proxy-shadi-verifier"},
@@ -45,7 +44,7 @@ func applyOwnerCommandEnvironment(environment map[string]string, path string) er
 		delete(environment, policy.reference)
 		delete(environment, policy.tag)
 	}
-	for _, key := range []string{"RUNTIME_IMAGES", "CF_REGISTRY", "OPERATOR_DOCKER_IMAGE", "ENFORCEMENT_IMAGE_MODE", "DEMO_MEDIATION_IMAGE", "DEMO_EXPLORER_IMAGE", "DEMO_SIDECAR_IMAGE", "DEMO_WASM_IMAGE", "DEMO_SHADI_VERIFIER_IMAGE", "DEMO_SHADI_HOST_IMAGE"} {
+	for _, key := range []string{"RUNTIME_IMAGES", "CF_REGISTRY", "OPERATOR_DOCKER_IMAGE", "ENFORCEMENT_IMAGE_MODE", "DEMO_MEDIATION_IMAGE", "DEMO_SIDECAR_IMAGE", "DEMO_WASM_IMAGE", "DEMO_SHADI_VERIFIER_IMAGE", "DEMO_SHADI_HOST_IMAGE"} {
 		delete(environment, key)
 	}
 	for key, value := range values {

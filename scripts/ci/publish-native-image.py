@@ -14,7 +14,7 @@ import tarfile
 import tempfile
 
 IMAGES = ('mediation-core', 'operator', 'operator-docker', 'sidecar', 'wasm',
-          'shadi-verifier', 'shadi-host', 'slim-mcp-host', 'frontend', 'mcp-ingress-guard',
+          'shadi-verifier', 'shadi-host', 'slim-mcp-host', 'mcp-ingress-guard',
           'openshell-middleware')
 ARCHES = ('amd64', 'arm64')
 

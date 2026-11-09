@@ -50,15 +50,15 @@ class KubernetesChartTests(unittest.TestCase):
         self.assertFalse(any(o['metadata']['name'].endswith(('-proxy','-shadi')) for o in docs))
 
     def test_compose_names_resolve_services_without_renaming_persistent_storage(self):
-        docs = self.render('--set', 'runtime.enabled=true,frontend.enabled=true')
+        docs = self.render('--set', 'runtime.enabled=true')
         deployments = {o['metadata']['name'] for o in docs if o['kind'] == 'Deployment'}
-        self.assertEqual(deployments, {'ioc-enforcement-proxy-operator', 'ioc-enforcement-proxy-mediation-core', 'ioc-enforcement-proxy-explorer-ui', 'ioc-enforcement-proxy-postgres'})
+        self.assertEqual(deployments, {'ioc-enforcement-proxy-operator', 'ioc-enforcement-proxy-mediation-core', 'ioc-enforcement-proxy-postgres'})
         services = {o['metadata']['name'] for o in docs if o['kind'] == 'Service'}
-        self.assertEqual(services, {'ioc-enforcement-proxy-mediation-core', 'ioc-enforcement-proxy-explorer-ui', 'ioc-enforcement-proxy-postgres'})
+        self.assertEqual(services, {'ioc-enforcement-proxy-mediation-core', 'ioc-enforcement-proxy-postgres'})
         claim = next(o for o in docs if o['kind'] == 'PersistentVolumeClaim')
         self.assertEqual(claim['metadata']['name'], 'test-ioc-enforcement-proxy-postgres')
-        config = next(o['data'] for o in docs if o['kind'] == 'ConfigMap' and 'API_UPSTREAM_URL' in o.get('data', {}))
-        self.assertEqual(config['API_UPSTREAM_URL'], 'http://ioc-enforcement-proxy-mediation-core:8082')
+        core = next(o for o in docs if o['kind'] == 'Service' and o['metadata']['name'] == 'ioc-enforcement-proxy-mediation-core')
+        self.assertEqual({p['port'] for p in core['spec']['ports']}, {8081, 8082})
 
     def test_controller_uses_runtime_prefix_override_with_valid_rbac_names(self):
         docs = self.render('--set', 'fullnameOverride=custom-enforcement,runtime.enabled=true')

@@ -50,8 +50,8 @@ Public import paths under `pkg/` are preserved; generated code under `api/server
 ## Runtime and targets
 
 Envoy and the SHADi verifier own CF enforcement clients and journal connections. The mediation-core
-selects the audit destination and owns PostgreSQL only for internal modes. The database, BFF and
-Explorer are local debugging facilities; production targets CFN audit persistence with no proxy UI
+selects the audit destination and owns PostgreSQL only for internal modes. The database and BFF
+are local debugging facilities; production targets CFN audit persistence with no proxy UI
 or database. CFN delivery consumes the pinned CF-owned generated append client and acknowledges
 committed storage through the existing bounded journal. See [audit persistence](../docs/specs/audit-persistence-settings.md).
 Journal mTLS is default; local plaintext requires explicit paired flags. The bounded volatile
@@ -79,7 +79,7 @@ See [deployment guide](../deployments/README.md) for local Compose and external 
 
 For the complete development runtime, use root `make dev adapter=shadi action=doctor`,
 then `make dev adapter=shadi action=up` (or `adapter=envoy`). The selected adapter,
-mediation-core, PostgreSQL and Explorer run in Docker; CF and trusted SHADi hosts remain external.
+mediation-core and PostgreSQL run in Docker; CF and trusted SHADi hosts remain external.
 Use `action=status|logs|down` to inspect or stop it without deleting volumes, and
 `build=false` to reuse existing images. This is separate from demos and their application stacks.
 For native Go debugging, run `go run ./cmd/ioc-mediation-core` or

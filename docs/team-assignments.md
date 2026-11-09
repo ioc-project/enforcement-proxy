@@ -11,7 +11,7 @@ Project responsibility is distinct from functional reporting. Live issue assigne
 |---|---|---|
 | Jean Diaconu (`jdiaconu`) | Lead | Global architecture, charter, shared-core/Envoy architecture review, Cilium flavor, L9 semantic enforcement and L9 relationship, CF alignment, AgentBridge architecture/MLS security review and AGNTCY escalation |
 | Corentin Passeron (`copasseron`) | Engineering | December OpenShell adapter and AgentBridge-on-OpenShell delivery and qualification, NVIDIA OpenShell technical relationship, postponed SLIM/SHADi AgentBridge implementation and AGNTCY SLIM/SHADI core-team technical relationship |
-| Rafael Silva (`rafaelsi`; GitHub `rafaelsilva29`) | Engineering | Shared Go core and Envoy implementation, Kubernetes/operator and packaging integration, CF/CE integration and API specifications with Jean, audit/evidence, local Explorer UI, CI, NOA demo integration and walkthrough; existing tracing and SDK targets |
+| Rafael Silva (`rafaelsi`; GitHub `rafaelsilva29`) | Engineering | Shared Go core and Envoy implementation, Kubernetes/operator and packaging integration, CF/CE integration and API specifications with Jean, audit/evidence, CI, NOA demo integration and walkthrough; existing tracing and SDK targets |
 
 ## Leadership & Decision Responsibility
 

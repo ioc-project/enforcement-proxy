@@ -102,7 +102,7 @@ of live enforcement, CE interpretation or network isolation.
 `test`, `register-ce` and `attach` are also available. `down` stops NOA execution
 and retains platform/data; `reset` explicitly clears audit records. Open local
 UIs with `bash scripts/demos/run-noa-mini-kube.sh port-forward`: planner 18090,
-explorer 18091, management API 9000, management UI 9001 and audit API 18082.
+management API 9000, management UI 9001 and audit API 18082.
 
 [Validation](docs/validation.md) separates current native CFN audit campaigns from
 historical measurements. Rafael confirmed validation; the two Envoy CF-timeout
@@ -113,8 +113,8 @@ execution counters and bounded outage evidence within its declared coverage.
 
 Audit defaults to `AUDIT_PERSISTENCE_MODE_INTERNAL_AND_CFN`. The same resolved CFN
 destination and timeout feed the operator's adapters and mediation-core; no extra
-registry lookup or identity configuration is introduced. Local PostgreSQL/Explorer
-remain debug facilities. Use rebuilt proxy images and the updated CFN (`latest` by
+registry lookup or identity configuration is introduced. Local PostgreSQL
+remains a debug facility. Use rebuilt proxy images and the updated CFN (`latest` by
 default), refreshing cached infrastructure images when reusing a profile.
 
 Envoy, SHADi A2A and native SHADi MCP verifiers require active `INTERNAL_AND_CFN`
@@ -133,7 +133,6 @@ DNS label of 1–27 characters. Direct Helm renders use `deploymentPrefix`.
 |---|---|
 | `operator` | `ioc-scale-demo-noa-enforcement-operator` |
 | `mediation-core` | `ioc-scale-demo-noa-enforcement-mediation-core` |
-| `frontend` | `ioc-scale-demo-noa-enforcement-explorer-ui` |
 | `postgres` | `ioc-scale-demo-noa-enforcement-postgres` |
 | `noa` | `ioc-scale-demo-noa-api` |
 | `noa-moderator` | `ioc-scale-demo-noa-moderator` |

@@ -36,7 +36,6 @@ env:
   OPENSHELL_MIDDLEWARE_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-openshell-middleware
   SLIM_MCP_HOST_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-slim-mcp-host
   MCP_GUARD_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-mcp-ingress-guard
-  FRONTEND_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-ui
   HELM_CHART_REGISTRY: oci://ghcr.io/cisco-eti/charts
 
 jobs:
@@ -148,7 +147,6 @@ jobs:
       - name: Check generated stubs
         run: |
           make proto-generate
-          make frontend-generate
           git diff --exit-code
 
   wasm:
@@ -455,13 +453,6 @@ jobs:
         arch:
           - {name: amd64, platform: linux/amd64, runner: ubuntu-24.04}
         image:
-          - &image-frontend
-            name: frontend
-            context: frontend
-            file: deployments/docker/Dockerfile.enforcement-proxy-frontend
-            target: ''
-            go: false
-            tag: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-ui
           - &image-mcp-ingress-guard
             name: mcp-ingress-guard
             context: .
@@ -490,7 +481,6 @@ jobs:
           - *image-operator
           - *image-openshell-middleware
           - *image-slim-mcp-host
-          - *image-frontend
           - *image-mcp-ingress-guard
     steps: *native-image-steps
 
@@ -509,8 +499,8 @@ jobs:
           ARM_RESULT: ${{ needs.container-images-arm64.result }}
         run: test "$RESULT" = success && test "$OTHER_RESULT" = success && test "$ARM_RESULT" = success
 
-  frontend:
-    name: Frontend and demo applications
+  demo-applications:
+    name: Demo applications
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -519,23 +509,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Install frontend dependencies
-        run: corepack enable && cd frontend && yarn install --immutable
-      - name: Install Chromium
-        run: cd frontend && yarn playwright install --with-deps chromium
-      - name: Check frontend
-        run: make frontend-build frontend-test
       - name: Install demo UI dependencies
         run: cd demos/docker-compose/noa/ui && npm ci
       - name: Test demo applications
         run: make demo-test
-      - name: Upload browser evidence
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: browser-results
-          path: frontend/test-results/
-          if-no-files-found: warn
 
   platform-validation:
     name: Envoy ABI (${{ matrix.platform }})
@@ -862,7 +839,7 @@ jobs:
   publish:
     name: Publish GHCR images and Helm chart
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [tooling, lint, test, proto, wasm, shadi-rust, frontend, helm, platform-validation, docker-build, integration]
+    needs: [tooling, lint, test, proto, wasm, shadi-rust, demo-applications, helm, platform-validation, docker-build, integration]
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:
@@ -963,13 +940,6 @@ jobs:
             --directory "$RUNNER_TEMP/release-images" \
             --name slim-mcp-host --image "${SLIM_MCP_HOST_IMAGE}" \
             --tag '${{ steps.metadata.outputs.image_tag }}'
-      - name: Publish frontend image
-        id: frontend
-        run: |
-          python3 scripts/ci/publish-native-image.py \
-            --directory "$RUNNER_TEMP/release-images" \
-            --name frontend --image "${FRONTEND_IMAGE}" \
-            --tag '${{ steps.metadata.outputs.image_tag }}'
       - name: Publish MCP ingress guard image
         id: mcp_guard
         run: |
@@ -987,11 +957,9 @@ jobs:
             --mediation-core-image "${MEDIATION_CORE_IMAGE}" \
             --sidecar-image "${SIDECAR_IMAGE}" \
             --wasm-image "${WASM_IMAGE}" \
-            --frontend-image "${FRONTEND_IMAGE}" \
             --mediation-core-digest "${{ steps.mediation_core.outputs.digest }}" \
             --sidecar-digest "${{ steps.sidecar.outputs.digest }}" \
             --wasm-digest "${{ steps.wasm.outputs.digest }}" \
-            --frontend-digest "${{ steps.frontend.outputs.digest }}" \
             --shadi-image "${SHADI_VERIFIER_IMAGE}" \
             --shadi-digest "${{ steps.shadi.outputs.digest }}" \
             --operator-image "${OPERATOR_IMAGE}" \

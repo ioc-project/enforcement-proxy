@@ -8,7 +8,7 @@
 # stack (whose own oxp-api is not redefined here): the CE settings, the realtime events (the MAS exports OTLP
 # logs to the OTel collector, which also forwards them to the OXP event exporter; the exporter normalizes
 # them into client events and POSTs the ones matching config/telemetry/event-rules.yaml to the CE).
-# The audit database, mediation core and Explorer come from the public installation recipe.
+# The audit database and mediation core come from the public installation recipe.
 # The MAS and its bootstrap are not here:
 # the launcher binds the workspace and creates the MAS on the host (demos/docker-compose/noa/bootstrap/bootstrap.py).
 # ---------------------------------------------------------------------------
@@ -123,10 +123,6 @@ services:
     container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-enforcement-mediation-core
     ports:
       - "127.0.0.1:18082:8082"
-  frontend:
-    platform: ${DEMO_PLATFORM}
-    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-enforcement-explorer-ui
-
 # Keep the shared collector's network attachments stable across adapter switches.
 networks:
   noa-moderator:

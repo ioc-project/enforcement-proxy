@@ -51,7 +51,7 @@ flowchart LR
     Sender -->|MCP over SLIM / mTLS| Receiver[Native MCP destination]
     Receiver -->|Streamable HTTP| Tools[Existing NOA MCP tools]
     Sender -.->|linked reply /observations| Core
-    Core -.-> Journal[Existing journal / PostgreSQL / Explorer]
+    Core -.-> Journal[Existing journal / PostgreSQL]
 ```
 
 `MCP_ROLE=client` reads `/credentials/mcp.json`, accepts MCP on

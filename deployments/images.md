@@ -14,8 +14,8 @@ make dev action=up # RUNTIME_IMAGES=pull in the installation env
 make minikube-run adapter=shadi images=pull
 ```
 
-`local` is the default. The launchers build the selected enforcement adapter, mediation core and
-Explorer UI at `dev`. They never publish these builds. `build=false` reuses existing local images;
+`local` is the default. The launchers build the selected enforcement adapter and mediation core at `dev`.
+They never publish these builds. `build=false` reuses existing local images;
 Minikube still loads them from the host into its selected profile. Private CF Go module builds
 require `GITHUB_TOKEN` as a BuildKit secret.
 
@@ -42,7 +42,6 @@ matching `ioc-scale-cf-deployment`. Local tags default to `dev`.
 | Component | Tag selector | Complete image override | Local repository | Published repository under `CF_REGISTRY` |
 |---|---|---|---|---|
 | Mediation core | `ENFORCEMENT_PROXY_MEDIATION_TAG` | `MEDIATION_CORE_IMAGE` | `ioc-scaling-enforcement-mediation` | `ioc-scaling-enforcement-mediation` |
-| Explorer UI | `ENFORCEMENT_PROXY_UI_TAG` | `FRONTEND_IMAGE` | `ioc-enforcement-proxy-ui` | `ioc-scaling-enforcement-proxy-ui` |
 | Envoy Go filter | `ENFORCEMENT_SIDECAR_TAG` | `SIDECAR_IMAGE` | `ioc-enforcement-sidecar` | `ioc-scaling-enforcement-proxy-sidecar` |
 | Traceparent Wasm | `ENFORCEMENT_WASM_TAG` | `TRACEPARENT_WASM_IMAGE` | `ioc-enforcement-traceparent` | `ioc-scaling-enforcement-proxy-wasm` |
 | Docker native controller | `ENFORCEMENT_OPERATOR_TAG` | `OPERATOR_DOCKER_IMAGE` | `ioc-operator-docker` | `ioc-scaling-enforcement-proxy-operator-docker` |

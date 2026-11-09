@@ -18,7 +18,7 @@ RUNTIME_KEYS = ('CF_ENFORCEMENT_TIMEOUT', 'AUDIT_JOURNAL_QUEUE_CAPACITY',
                 'AUDIT_JOURNAL_RPC_TIMEOUT', 'MAX_MEDIATED_BODY_BYTES',
                 'AUDIT_CAPTURE_MAX_BYTES', 'AUDIT_REDACT_PATTERNS',
                 'LOG_FORMAT', 'LOG_LEVEL', 'NO_COLOR')
-ENFORCEMENT_IMAGES = {'mediation-core': 'MEDIATION_CORE_IMAGE', 'explorer': 'FRONTEND_IMAGE',
+ENFORCEMENT_IMAGES = {'mediation-core': 'MEDIATION_CORE_IMAGE',
                       'plugin': 'SIDECAR_IMAGE', 'wasm': 'TRACEPARENT_WASM_IMAGE',
                       'operator': 'OPERATOR_IMAGE', 'shadi-verifier': 'SHADI_VERIFIER_IMAGE',
                       'shadi-host': 'SHADI_HOST_IMAGE', 'slim-mcp-host': 'SLIM_MCP_HOST_IMAGE',
