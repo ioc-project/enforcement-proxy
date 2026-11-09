@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """Both native adapters retain one owner identity and stable application roles."""
 import copy
 import importlib.util

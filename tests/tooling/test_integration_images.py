@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """Make contracts for reusing explicitly prepared integration images."""
 import os
 from pathlib import Path

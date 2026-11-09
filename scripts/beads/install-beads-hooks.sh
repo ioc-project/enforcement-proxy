@@ -1,4 +1,7 @@
 #!/usr/bin/env sh
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 # Install the repository-owned main-snapshot guards, without Dolt remote hooks.
 set -eu
 cd "$(git rev-parse --show-toplevel)"

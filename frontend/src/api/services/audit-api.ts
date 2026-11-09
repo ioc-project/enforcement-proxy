@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 import * as AuditClient from "@/api/generated/proxy/audit_service.api";
 import { API_BASE_URL, apiError } from "@/lib/api";
 

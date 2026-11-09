@@ -1,4 +1,7 @@
 #!/bin/sh
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 # Both the Job and dependent pod init containers use the same bounded gate.
 set -eu
 attempt=1

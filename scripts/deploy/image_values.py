@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """Bridge resolved image references to Helm values and read rendered installation images.
 
 Helm merges user YAML. Read its canonical quoted container and protected runtime

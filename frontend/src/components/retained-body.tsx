@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 import { useMemo, useState } from "react";
 import { Braces, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";

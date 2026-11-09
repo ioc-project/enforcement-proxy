@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """A fake CFN management plane for the tests that run demo.sh.
 
 The launcher binds the workspace and creates the MAS from the host (demos/docker-compose/noa/bootstrap/bootstrap.py) against

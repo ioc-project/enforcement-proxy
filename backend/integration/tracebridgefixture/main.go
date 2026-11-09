@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+// SPDX-License-Identifier: Apache-2.0
+
 // tracebridgefixture records protocol-fixture evidence for the real Envoy
 // trace bridge regression. It has no CF policy, OXP or persistent journal role.
 package main

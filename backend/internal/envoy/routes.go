@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+// SPDX-License-Identifier: Apache-2.0
+
 // Package envoy implements configured HTTP mediation for the Envoy adapter.
 package envoy
 

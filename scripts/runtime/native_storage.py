@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """Native persistent Docker storage and the existing installation controller.
 
 The daemon's named-volume mountpoint is identical inside the controller and in

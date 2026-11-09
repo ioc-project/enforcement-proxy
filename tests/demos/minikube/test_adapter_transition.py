@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """Adapter replacement retires admission and drains proven owners before deletion."""
 import copy,json,sys,tempfile,unittest
 from pathlib import Path

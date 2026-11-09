@@ -1,3 +1,8 @@
+{{- /*
+Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+SPDX-License-Identifier: Apache-2.0
+*/ -}}
+
 {{- if .Values.operator.enabled }}
 {{- if empty .Values.operator.workloadNamespaces }}{{ fail "workloadNamespaces must explicitly select adoption namespaces" }}{{ end -}}
 {{- $cf := required "runtime.CF_ENFORCEMENT_ADDRESS is required" .Values.operator.runtime.CF_ENFORCEMENT_ADDRESS -}}

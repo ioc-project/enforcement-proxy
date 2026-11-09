@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """Install the pinned upstream CLI at image build time, never at runtime."""
 import hashlib
 from io import BytesIO

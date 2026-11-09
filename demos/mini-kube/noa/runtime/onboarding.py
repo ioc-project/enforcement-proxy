@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """Explicit CFN demo provisioning; the native operator never reads the registry."""
 import importlib.util
 from pathlib import Path

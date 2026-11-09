@@ -1,4 +1,7 @@
 # syntax=docker/dockerfile:1.7
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 # Keep the published application and Observe SDK; add only demo transport and
 # execution receipts. Both native adapters use the controller's POSIX fence.
 ARG MAS_IMAGE

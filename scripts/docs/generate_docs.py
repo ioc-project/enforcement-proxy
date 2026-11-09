@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """Deterministic, offline Beads/ADR views. Never modifies issue state."""
 from __future__ import annotations
 

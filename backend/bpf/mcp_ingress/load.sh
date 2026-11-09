@@ -1,4 +1,7 @@
 #!/bin/sh
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 set -eu
 # tc retains the program after this init process exits. Pod/netns destruction
 # releases it; an ordinary application/container restart cannot detach it.

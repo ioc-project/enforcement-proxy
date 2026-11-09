@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """Read dotenv quoting/comments as data, without interpolation or shell execution."""
 import argparse
 from pathlib import Path

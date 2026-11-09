@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """Qualification inputs select real canonical MCP integrations and isolate MAS."""
 import importlib.util
 import json

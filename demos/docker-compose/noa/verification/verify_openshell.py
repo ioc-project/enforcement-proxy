@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """Opt-in real NOA/CF/OXP qualification; never use the standalone OpenShell fixture."""
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+// SPDX-License-Identifier: Apache-2.0
+
 use crate::AuthorizationReceipt;
 use anyhow::{Context, Result};
 use serde_json::{json, Value};

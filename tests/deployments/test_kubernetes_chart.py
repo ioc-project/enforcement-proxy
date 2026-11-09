@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """Canonical controller chart and shared audit deployment contracts."""
 from pathlib import Path
 import subprocess

@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 import { useQuery } from "@tanstack/react-query";
 import { metricsService } from "@/api/services/metrics-api";
 import { normalizeMetrics } from "@/types/api/metrics";

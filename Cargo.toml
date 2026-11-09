@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 [workspace]
 members = ["crates/ioc-shadi-verifier", "crates/ioc-shadi-host", "crates/ioc-shadi-identity"]
 exclude = ["wasm", "crates/ioc-slim-mcp-host"]

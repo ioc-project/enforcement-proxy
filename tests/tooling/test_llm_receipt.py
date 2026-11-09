@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """Loopback receipt/forwarding tests; no containers, provider calls or SDKs."""
 from concurrent.futures import ThreadPoolExecutor
 import http.client

@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """Strict NOA OpenShell evidence checks, independent of disposition application claims."""
 import re
 from execution import assert_delta

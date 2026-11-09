@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+// SPDX-License-Identifier: Apache-2.0
+
 //! Derive the pinned SHADi DID without starting a trusted-host transport runtime.
 use anyhow::{bail, Context, Result};
 use std::fs;

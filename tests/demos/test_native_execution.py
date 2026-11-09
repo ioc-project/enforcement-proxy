@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """Support published native NOA span names without weakening execution evidence."""
 import importlib.util
 from pathlib import Path

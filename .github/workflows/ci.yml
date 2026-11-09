@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 name: Go and container CI
 
 on:
@@ -52,6 +55,8 @@ jobs:
           GOBIN="$RUNNER_TEMP/bin" go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
           "$RUNNER_TEMP/bin/actionlint" -shellcheck='' .github/workflows/*.yml
           find scripts -name '*.sh' -exec bash -n {} \;
+      - name: Check license headers
+        run: pipx run --spec pre-commit==4.6.1 pre-commit run addlicense --all-files --show-diff-on-failure
       - name: Test release promotion gates
         run: python3 -m unittest discover -s scripts/deploy/tests -v
   lint:

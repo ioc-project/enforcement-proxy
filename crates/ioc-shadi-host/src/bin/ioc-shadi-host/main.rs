@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+// SPDX-License-Identifier: Apache-2.0
+
 //! Trusted SHADi host. The verifier and the trusted transport live in the library; this binary picks a role from
 //! `HOST_ROLE` and reads the host configuration from `/credentials/host.json`:
 //! - `ingress` serves the private send socket (`/run/host/send.sock`) an application sends through;

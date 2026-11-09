@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 "use strict";
 
 // swagger-typescript-api passes ext:"ts" (no leading dot) to path.format(), which

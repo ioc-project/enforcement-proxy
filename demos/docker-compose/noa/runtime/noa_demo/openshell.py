@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """Native NOA entrypoints with independent execution receipts, not a transport adapter."""
 from importlib.metadata import entry_points
 import json

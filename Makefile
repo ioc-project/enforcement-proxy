@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 SHELL := /bin/sh
 .DEFAULT_GOAL := build
 BACKEND := backend
@@ -59,7 +62,7 @@ help: demo-help
 
 .PHONY: build test proto-generate proto-lint docker-build-backend sidecar-build docs-beads-check cf-stack-up cf-stack-down
 .PHONY: frontend-build frontend-test frontend-image check lint python-test backend-test demo-unit-test require-build-token
-.PHONY: frontend-generate shadi-tools shadi-test shadi-verifier-image
+.PHONY: frontend-generate shadi-tools shadi-test shadi-verifier-image license-headers
 .PHONY: shadi-integration
 
 shadi-integration:
@@ -96,6 +99,9 @@ backend-test:
 python-test:
 	python3 -m unittest discover -s tests
 test: backend-test python-test
+# Adds missing SPDX headers with addlicense and fails when it had to add any.
+license-headers:
+	pre-commit run addlicense --all-files --show-diff-on-failure
 lint:
 	@test -z "$$(find backend demos -name '*.go' -not -path '*/node_modules/*' -print0 | xargs -0 gofmt -l)" || { echo "Go files need gofmt"; exit 1; }
 	cd $(BACKEND) && go vet ./...

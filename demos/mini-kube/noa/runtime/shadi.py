@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """Application-owned NOA host integration facts; the operator owns transport setup."""
 from copy import deepcopy
 import json

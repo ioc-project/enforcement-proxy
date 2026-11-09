@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """Real Envoy + current Linux plugin; isolated protocol fixtures, no cluster.
 
 Requires --plugin and --fixture-binary built from this checkout for Linux.

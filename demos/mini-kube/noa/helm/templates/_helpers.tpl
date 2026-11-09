@@ -1,3 +1,8 @@
+{{- /*
+Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+SPDX-License-Identifier: Apache-2.0
+*/ -}}
+
 {{/* Direct Helm renders use expression defaults; the launcher resolves the env first. */}}
 {{- define "noa.value" -}}
 {{- $value := toString . -}}

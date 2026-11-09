@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 import { createBrowserRouter } from "react-router-dom";
 import { AppLayout } from "@/components/app-layout";
 import { DashboardPage } from "@/pages/dashboard-page";

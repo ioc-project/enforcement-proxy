@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 import type { V1GetMetricsResponse } from "@/api/generated/proxy/metrics_service.api";
 import { formatCount } from "@/types/api/audit";
 

@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 # Native NOA application inputs. The public runtime recipe is appended by the
 # launcher; the controller derives Envoy routes, credentials and steering from
 # these original connections plus the protected canonical identity artifact.

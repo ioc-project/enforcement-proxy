@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """Publish the committed Beads export to GitHub, without a CI Dolt database.
 
 Existing links are updated automatically. Only publish:github opts an unlinked

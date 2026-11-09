@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { settingsService } from "@/api/services/settings-api";
 import { persistenceMode, type PersistenceMode } from "@/types/api/settings";

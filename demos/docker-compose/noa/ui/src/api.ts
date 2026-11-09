@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 export type AskInput = { question: string; thread_id: string };
 export type Delegation = { from: string; to: string; query?: string; response?: string };
 export type Result = {

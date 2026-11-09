@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """MCP tool-call and model-request cases judged from the events the Observe SDK emits before the call.
 
 Only meaningful with an Observe SDK that emits request content before the call (agntcy/observe#140, SDK 1.0.56),

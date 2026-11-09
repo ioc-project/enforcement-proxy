@@ -1,4 +1,7 @@
 # syntax=docker/dockerfile:1.7
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 # Build the Envoy-hosted Rust extension separately from the Go mediation filter.
 FROM rust:1.91.1-bookworm AS build
 WORKDIR /src/wasm
