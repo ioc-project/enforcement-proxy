@@ -151,7 +151,9 @@ def main():
         env_path = directory / 'installation.env'
         for name in ('server', 'client'):
             (directory / 'journal' / name).mkdir(parents=True)
-        environment = {'DB_PASSWORD': secrets.token_hex(20), 'CF_ENFORCEMENT_ADDRESS': 'fixture:50051',
+        # This fixture asserts records through the internal debug audit API.
+        environment = {'AUDIT_PERSISTENCE_MODE': 'AUDIT_PERSISTENCE_MODE_INTERNAL',
+            'DB_PASSWORD': secrets.token_hex(20), 'CF_ENFORCEMENT_ADDRESS': 'fixture:50051',
             'CF_ENFORCEMENT_TIMEOUT': '2s', 'CF_ENFORCEMENT_ALLOW_PLAINTEXT': 'true', 'AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL': 'true',
             'BFF_GRPC_ALLOW_INSECURE_LOCAL': 'true', 'JOURNAL_TLS_DIRECTORY': str(directory / 'journal'),
             'AUDIT_REDACT_PATTERNS': '[]', 'MAX_MEDIATED_BODY_BYTES': '65536', 'AUDIT_CAPTURE_MAX_BYTES': '4096',

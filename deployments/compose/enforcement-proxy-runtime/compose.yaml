@@ -38,7 +38,12 @@ services:
       DB_NAME: ioc_enforcement_proxy
       BFF_GRPC_ADDRESS: :8081
       BFF_HTTP_ADDRESS: :8082
-      AUDIT_PERSISTENCE_MODE: ${AUDIT_PERSISTENCE_MODE:-AUDIT_PERSISTENCE_MODE_INTERNAL}
+      CF_ENFORCEMENT_ADDRESS: ${CF_ENFORCEMENT_ADDRESS:?set the external CF address
+        in the local integration env file}
+      CF_ENFORCEMENT_TIMEOUT: ${CF_ENFORCEMENT_TIMEOUT:-2s}
+      CF_ENFORCEMENT_ALLOW_PLAINTEXT: ${CF_ENFORCEMENT_ALLOW_PLAINTEXT:?set explicitly
+        for the configured CF endpoint}
+      AUDIT_PERSISTENCE_MODE: ${AUDIT_PERSISTENCE_MODE:-AUDIT_PERSISTENCE_MODE_CFN}
       BFF_GRPC_ALLOW_INSECURE_LOCAL: ${BFF_GRPC_ALLOW_INSECURE_LOCAL:?set explicitly
         for local development only}
       BFF_GRPC_TLS_CA_FILE: /run/journal/server/ca.crt

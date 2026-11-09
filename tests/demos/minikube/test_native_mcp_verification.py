@@ -138,12 +138,21 @@ class NativeMCPQualificationTest(unittest.TestCase):
             self.fail(str(args))
 
         cluster.kubectl.side_effect = kubectl
-        request = Mock(return_value=(200, {'records': records}))
+        def request(url):
+            if '/v1/settings' in url:
+                return 200, {'settings': {'auditPersistenceMode': 'AUDIT_PERSISTENCE_MODE_INTERNAL_AND_CFN'}}
+            if '/api/internal/mgmt/audit' in url:
+                return 200, {'data': [{'source': 'PROXY', 'resource_type': 'ENFORCEMENT_PROXY',
+                    'audit_information': record} for record in records],
+                    'pageInfo': {'page': 0, 'pageSize': 100, 'totalElements': len(records)}}
+            return 200, {'records': records}
         with tempfile.TemporaryDirectory() as directory, patch.object(current._identity, 'load', return_value=identities(current)):
             current.verify(cluster, Path(directory), 'ioc-noa-demo', request)
             files = list(Path(directory).rglob('evidence.json'))
             self.assertEqual(len(files), 1)
             self.assertTrue(json.loads(files[0].read_text())['passed'])
+            self.assertEqual(json.loads(files[0].read_text())['cfn_audit']['audit_record_ids'],
+                             sorted(r['auditRecordId'] for r in records))
             self.assertEqual(sum('exec' in call.args for call in cluster.kubectl.call_args_list), 1)
         self.assertNotIn('docker', SOURCE.read_text().lower())
         with tempfile.TemporaryDirectory() as directory, patch.object(current._identity, 'load', return_value=identities(current)):

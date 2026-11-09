@@ -81,22 +81,18 @@ func FromEnv(getenv func(string) string) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	timeout := 2 * time.Second
-	if raw := strings.TrimSpace(getenv("CF_ENFORCEMENT_TIMEOUT")); raw != "" {
-		timeout, err = time.ParseDuration(raw)
-		if err != nil || timeout <= 0 {
-			return Config{}, fmt.Errorf("sidecar config: invalid CF_ENFORCEMENT_TIMEOUT")
-		}
-	}
-	plaintext, err := strconv.ParseBool(defaultValue(getenv("CF_ENFORCEMENT_ALLOW_PLAINTEXT"), "false"))
+	cfConfig, err := cf.ConfigFromEnv(getenv)
 	if err != nil {
-		return Config{}, fmt.Errorf("sidecar config: invalid CF_ENFORCEMENT_ALLOW_PLAINTEXT")
+		return Config{}, fmt.Errorf("sidecar config: %w", err)
+	}
+	if maxCapture > cf.MaxAuditCaptureBytes {
+		return Config{}, fmt.Errorf("sidecar config: AUDIT_CAPTURE_MAX_BYTES exceeds the CF capture limit")
 	}
 	posture, err := parseFailurePosture(defaultValue(getenv("ENFORCEMENT_FAILURE_POSTURE"), string(mediation.FailClosed)))
 	if err != nil {
 		return Config{}, err
 	}
-	return Config{CF: cf.Config{Address: address, Timeout: timeout, AllowPlaintext: plaintext}, AuditJournalAddress: auditJournalAddress, AuditJournalQueueCapacity: journalQueueCapacity, AuditJournalRPCTimeout: journalRPCTimeout, AuditJournalTLS: journalTLS, AuditJournalAllowInsecureLocal: journalAllowInsecureLocal, MaxMediatedBodyBytes: maxBody, Capture: mediation.CapturePolicy{MaxBytes: maxCapture, Redactors: patterns}, FailurePosture: posture, Boundary: boundary}, nil
+	return Config{CF: cfConfig, AuditJournalAddress: auditJournalAddress, AuditJournalQueueCapacity: journalQueueCapacity, AuditJournalRPCTimeout: journalRPCTimeout, AuditJournalTLS: journalTLS, AuditJournalAllowInsecureLocal: journalAllowInsecureLocal, MaxMediatedBodyBytes: maxBody, Capture: mediation.CapturePolicy{MaxBytes: maxCapture, Redactors: patterns}, FailurePosture: posture, Boundary: boundary}, nil
 }
 
 func parseFailurePosture(raw string) (mediation.FailurePosture, error) {

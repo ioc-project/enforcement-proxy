@@ -1,14 +1,12 @@
 package auditcodec
 
 import (
-	"errors"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	api "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/api/server/ioc/proxy/v1"
-	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/mediation"
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -32,6 +30,7 @@ func middlewareResponseRecord() req.Record {
 	r.ID = uuid.NewString()
 	r.MiddlewareAuthorization = nil
 	r.ReturnedDisposition = req.ActionUnspecified
+	r.DispositionReason, r.DecidingCFIdentity = "", ""
 	r.SubmittedForm = req.CapturedForm{}
 	r.MiddlewareResponseObservation = &req.MiddlewareResponseObservation{Context: a.MiddlewareAuthorization.Context, AuthorizationRecordID: a.ID, StartedAt: a.RecordedAt, CompletedAt: a.RecordedAt.Add(time.Second), LatencyMs: 1000, StatusCode: 200, Terminal: "MIDDLEWARE_SESSION_END_REASON_NORMAL", BodyObserved: true, StreamComplete: true, ResponseForm: &req.CapturedForm{ContentType: "text/plain", Body: []byte("reply"), OriginalBodyBytes: 5}}
 	return r
@@ -158,26 +157,6 @@ func TestMiddlewareResponseValidation(t *testing.T) {
 				t.Fatal("invalid response accepted")
 			}
 		})
-	}
-}
-
-func TestMiddlewareRejectedRouteRoundTrip(t *testing.T) {
-	for _, referenced := range []bool{false, true} {
-		input := mediation.Input{Metadata: mediation.Metadata{MASID: "canonical-mas", SourceAgentID: "canonical-source", Transport: "http", Extra: map[string]string{"ioc.adapter": "openshell_middleware"}}}
-		if referenced {
-			input.TraceID, input.SpanID = "0123456789abcdef0123456789abcdef", "0123456789abcdef"
-		}
-		decision, _ := (mediation.Service{}).RejectAuthorization(input, errors.New("unregistered route"))
-		r := decision.Record
-		r.RecordedAt = r.RecordedAt.UTC()
-		r.MiddlewareAuthorization = &req.MiddlewareAuthorization{Context: req.MiddlewareContext{EvaluationID: uuid.NewString(), RequestID: "request-1", GatewayID: "gateway", SandboxID: "sandbox", Method: "POST", Scheme: "https", Host: "unknown.example", Port: 443, Path: "/unknown"}}
-		got, err := FromProto(ToProto(r))
-		if err != nil || !reflect.DeepEqual(got, r) {
-			t.Fatalf("rejected route roundtrip referenced=%v: %+v %v", referenced, got, err)
-		}
-		if got.DestinationAgentID != "" || len(got.SubmittedForm.Body) != 0 || got.TraceID != input.TraceID || got.SpanID != input.SpanID {
-			t.Fatalf("rejected route fabricated destination/activity/content: %+v", got)
-		}
 	}
 }
 

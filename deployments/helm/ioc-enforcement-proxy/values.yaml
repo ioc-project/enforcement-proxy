@@ -45,7 +45,7 @@ journal:
   queueCapacity: '256'
   rpcTimeout: 2s
 mediationCore:
-  auditPersistenceMode: AUDIT_PERSISTENCE_MODE_INTERNAL
+  auditPersistenceMode: AUDIT_PERSISTENCE_MODE_CFN
   resources:
     requests:
       cpu: 100m

@@ -2,12 +2,26 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
+	cfaudit "github.com/cisco-eti/ioc-scale-cfn-svc/pkg/audit"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/auditcodec"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/auditjournal"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/auditmtls"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/settings"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/cfenforcement"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"os/exec"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -64,6 +78,27 @@ func TestRepositoryPostgreSQLIntegration(t *testing.T) {
 	}
 	if err := repo.Create(context.Background(), record); !errors.Is(err, req.ErrAlreadyExists) {
 		t.Fatalf("duplicate create error = %v, want %v", err, req.ErrAlreadyExists)
+	}
+	conflict := record
+	conflict.DispositionReason = "changed contents"
+	if err := repo.Create(context.Background(), conflict); err == nil || errors.Is(err, req.ErrAlreadyExists) {
+		t.Fatalf("conflicting ID was acknowledged: %v", err)
+	}
+	// New fingerprints retain sub-microsecond identity even though PostgreSQL
+	// timestamps use microseconds; historical rows still support safe retries.
+	shifted := record
+	shifted.RecordedAt = record.RecordedAt.Add(time.Nanosecond)
+	if err := repo.Create(context.Background(), shifted); !errors.Is(err, req.ErrRecordConflict) {
+		t.Fatalf("timestamp conflict acknowledged: %v", err)
+	}
+	if err := db.Model(&AuditRecord{}).Where("id = ?", record.ID).UpdateColumn("content_hash", "").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.Create(context.Background(), record); !errors.Is(err, req.ErrAlreadyExists) {
+		t.Fatalf("legacy identical retry rejected: %v", err)
+	}
+	if err := repo.Create(context.Background(), conflict); !errors.Is(err, req.ErrRecordConflict) {
+		t.Fatalf("legacy conflict acknowledged: %v", err)
 	}
 	got, err := repo.Get(context.Background(), record.ID)
 	if err != nil || got.TraceID != record.TraceID || got.Extra["ioc.transport"] != "slim" || got.Extra["ioc.slim.session_id"] != "session-42" || string(got.SubmittedForm.Body) != "redacted content" || got.ModifiedForm == nil || string(got.ModifiedForm.Body) != "modified content" {
@@ -593,4 +628,279 @@ func TestMetricsPostgreSQLIntegration(t *testing.T) {
 	if len(metrics.Outcomes) != 2 || metrics.Outcomes[0].Count != 1 || len(metrics.Protocols) != 1 || metrics.Protocols[0].Value != "HTTP" || metrics.Protocols[0].Count != 2 {
 		t.Fatalf("breakdown = %#v", metrics)
 	}
+}
+
+// Opt-in qualification through the actual published CFN and its supported read
+// API. PostgreSQL and the optional outage container must be dedicated to testing.
+func TestCFNAuditPipelineIntegration(t *testing.T) {
+	address, httpURL := os.Getenv("TEST_CF_AUDIT_ADDRESS"), os.Getenv("TEST_CF_AUDIT_HTTP_URL")
+	if address == "" || httpURL == "" {
+		t.Skip("TEST_CF_AUDIT_ADDRESS/HTTP_URL are not configured")
+	}
+	dsn := os.Getenv("TEST_POSTGRES_DSN")
+	if dsn == "" {
+		t.Fatal("dedicated TEST_POSTGRES_DSN is required")
+	}
+	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = db.AutoMigrate(&AuditRecord{}, &AuditInjectedForm{}); err != nil {
+		t.Fatal(err)
+	}
+	repo := NewRepository(db)
+	cf := cfenforcement.NewRetryingClient(cfenforcement.Config{Address: address, AllowPlaintext: true, Timeout: 2 * time.Second})
+	defer cf.Close()
+	read := func() ([]cfaudit.Audit, error) {
+		client := http.Client{Timeout: 2 * time.Second}
+		response, err := client.Get(httpURL + "/api/internal/mgmt/audit?resource_type=ENFORCEMENT_PROXY&pageSize=100")
+		if err != nil {
+			return nil, err
+		}
+		defer response.Body.Close()
+		if response.StatusCode != 200 {
+			return nil, fmt.Errorf("CF read: %d", response.StatusCode)
+		}
+		var page cfaudit.AuditListResponse
+		err = json.NewDecoder(response.Body).Decode(&page)
+		return page.Data, err
+	}
+	stored := func(t *testing.T, record req.Record, wait bool) {
+		t.Helper()
+		deadline := time.Now().Add(45 * time.Second)
+		for {
+			rows, err := read()
+			count := 0
+			for _, row := range rows {
+				wire := new(api.AuditRecord)
+				if err := protojson.Unmarshal(row.AuditInformation, wire); err != nil {
+					t.Fatal(err)
+				}
+				if wire.AuditRecordId != record.ID {
+					continue
+				}
+				count++
+				if !proto.Equal(wire, auditcodec.ToProto(record)) {
+					expected, _ := protojson.Marshal(auditcodec.ToProto(record))
+					actual, _ := protojson.Marshal(wire)
+					t.Fatalf("persisted contents changed for %s: want=%s got=%s", record.ID, expected, actual)
+				}
+			}
+			if err == nil && count == 1 {
+				return
+			}
+			if count > 1 {
+				t.Fatal("CFN stored duplicate records")
+			}
+			if !wait || time.Now().After(deadline) {
+				t.Fatalf("CFN readback count=%d error=%v", count, err)
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+	}
+	base := req.Record{ID: uuid.NewString(), RecordedAt: time.Now().UTC(), MASID: uuid.NewString(), SourceAgentID: "qualified-sender", DestinationAgentID: "qualified-upstream", TraceID: "0123456789abcdef0123456789abcdef", SpanID: "0123456789abcdef", Protocol: "http", SubmittedForm: req.CapturedForm{ContentType: "text/plain", Body: []byte{0, 1, 2}, OriginalBodyBytes: 3}, ReturnedDisposition: req.ActionBlock, AppliedOutcome: req.OutcomeBlocked, UpstreamInvocation: req.UpstreamNotCalled, Extra: map[string]string{"ioc.transport": "http"}, BoundaryEvidence: map[string]string{"publisher": "proxy"}}
+	auth := base
+	auth.ID = uuid.NewString()
+	auth.SubmittedForm = req.CapturedForm{ContentType: "application/json"}
+	auth.ReturnedDisposition = req.ActionAllow
+	auth.AppliedOutcome = req.OutcomeUnspecified
+	auth.UpstreamInvocation = req.UpstreamUnspecified
+	auth.Authorization = &req.AuthorizationContext{EvaluationID: uuid.NewString(), MessageID: "same-message", SendTraceID: auth.TraceID, SendSpanID: auth.SpanID, LatencyMs: 3}
+	reply := auth
+	reply.ID = uuid.NewString()
+	reply.Authorization = nil
+	reply.ReturnedDisposition = req.ActionUnspecified
+	reply.ResponseObservation = &req.ResponseObservation{AuthorizationRecordID: auth.ID, Authorization: *auth.Authorization, StartedAt: auth.RecordedAt, CompletedAt: auth.RecordedAt.Add(time.Second), LatencyMs: 1000, ResponseForm: &req.CapturedForm{}}
+	t.Run("journal variants and out of order observations", func(t *testing.T) {
+		var journal auditjournal.AuditJournal
+		if address := os.Getenv("TEST_CF_AUDIT_JOURNAL_ADDRESS"); address != "" {
+			var err error
+			journal, err = auditjournal.DialAuditJournal(context.Background(), address, 8, time.Second, &liveAuditMetrics{}, auditmtls.ClientConfig{}, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = journal.Close() })
+		} else {
+			journal, _ = liveCFPipeline(t, 2, repo, cf)
+		}
+		if err := journal.Create(context.Background(), reply); err != nil {
+			t.Fatal(err)
+		}
+		stored(t, reply, true)
+		for _, r := range []req.Record{auth, base} {
+			if err := journal.Create(context.Background(), r); err != nil {
+				t.Fatal(err)
+			}
+			stored(t, r, true)
+		}
+		if _, err := repo.Get(context.Background(), base.ID); !errors.Is(err, req.ErrNotFound) {
+			t.Fatalf("CFN-only wrote internally: %v", err)
+		}
+	})
+	t.Run("identical concurrent retries and conflicting IDs", func(t *testing.T) {
+		var workers sync.WaitGroup
+		for i := 0; i < 8; i++ {
+			workers.Add(1)
+			go func() {
+				defer workers.Done()
+				if err := cf.AppendAuditRecord(context.Background(), base); err != nil {
+					t.Error(err)
+				}
+			}()
+		}
+		workers.Wait()
+		stored(t, base, false)
+		conflict := base
+		conflict.DispositionReason = "different contents"
+		if err := cf.AppendAuditRecord(context.Background(), conflict); status.Code(err) != codes.InvalidArgument {
+			t.Fatalf("conflict acknowledged: %v", err)
+		}
+		stored(t, base, false)
+	})
+	t.Run("lost committed receipt", func(t *testing.T) {
+		var calls atomic.Int32
+		droppedReceipt := auditForwardFunc(func(ctx context.Context, r req.Record) error {
+			if err := cf.AppendAuditRecord(ctx, r); err != nil {
+				return err
+			}
+			if calls.Add(1) == 1 {
+				return status.Error(codes.Unavailable, "injected lost receipt after CF commit")
+			}
+			return nil
+		})
+		journal, _ := liveCFPipeline(t, 2, repo, droppedReceipt)
+		r := base
+		r.ID = uuid.NewString()
+		_ = journal.Create(context.Background(), r)
+		deadline := time.Now().Add(5 * time.Second)
+		for calls.Load() < 2 && time.Now().Before(deadline) {
+			time.Sleep(10 * time.Millisecond)
+		}
+		if calls.Load() < 2 {
+			t.Fatal("receipt loss was not retried")
+		}
+		stored(t, r, false)
+	})
+	for _, first := range []string{"local", "CFN"} {
+		t.Run("dual partial "+first, func(t *testing.T) {
+			local := &failingOnceLocal{Repository: repo}
+			local.fail.Store(first == "CFN")
+			var calls atomic.Int32
+			remote := auditForwardFunc(func(ctx context.Context, r req.Record) error {
+				if calls.Add(1) == 1 && first == "local" {
+					return status.Error(codes.Unavailable, "injected CF outage")
+				}
+				return cf.AppendAuditRecord(ctx, r)
+			})
+			journal, _ := liveCFPipeline(t, 3, local, remote)
+			r := base
+			r.ID = uuid.NewString()
+			_ = journal.Create(context.Background(), r)
+			deadline := time.Now().Add(8 * time.Second)
+			for time.Now().Before(deadline) {
+				_, err := repo.Get(context.Background(), r.ID)
+				if err == nil && calls.Load() >= 2 {
+					break
+				}
+				time.Sleep(20 * time.Millisecond)
+			}
+			if _, err := repo.Get(context.Background(), r.ID); err != nil || calls.Load() < 2 {
+				t.Fatalf("partial write did not retry: %v calls=%d", err, calls.Load())
+			}
+			stored(t, r, true)
+		})
+	}
+	t.Run("permanent CF text rejection releases journal", func(t *testing.T) {
+		journal, metrics := liveCFPipeline(t, 2, repo, cf)
+		bad := base
+		bad.ID = uuid.NewString()
+		bad.MASID = "invalid\x00text"
+		good := base
+		good.ID = uuid.NewString()
+		_ = journal.Create(context.Background(), bad)
+		_ = journal.Create(context.Background(), good)
+		stored(t, good, true)
+		if metrics.dropped.Load() != 1 {
+			t.Fatalf("permanent rejection was not dropped: %d", metrics.dropped.Load())
+		}
+	})
+	if container := os.Getenv("TEST_CF_AUDIT_CONTAINER"); container != "" {
+		t.Run("actual CFN outage and recovery is non gating", func(t *testing.T) {
+			docker := func(action string) {
+				t.Helper()
+				ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+				defer cancel()
+				out, err := exec.CommandContext(ctx, "docker", action, container).CombinedOutput()
+				if err != nil {
+					t.Fatalf("docker %s: %v %s", action, err, out)
+				}
+			}
+			journal, metrics := liveCFPipeline(t, 2, repo, cf)
+			docker("stop")
+			defer docker("start")
+			r := base
+			r.ID = uuid.NewString()
+			started := time.Now()
+			_ = journal.Create(context.Background(), r)
+			if time.Since(started) > 100*time.Millisecond {
+				t.Fatal("CFN outage blocked producer enqueue")
+			}
+			deadline := time.Now().Add(4 * time.Second)
+			for metrics.failures.Load() == 0 && time.Now().Before(deadline) {
+				time.Sleep(10 * time.Millisecond)
+			}
+			if metrics.failures.Load() == 0 {
+				t.Fatal("outage never reached the real CFN client")
+			}
+			docker("start")
+			stored(t, r, true)
+		})
+	}
+}
+
+type auditForwardFunc func(context.Context, req.Record) error
+
+func (f auditForwardFunc) AppendAuditRecord(ctx context.Context, r req.Record) error {
+	return f(ctx, r)
+}
+
+type failingOnceLocal struct {
+	*Repository
+	fail atomic.Bool
+}
+
+func (w *failingOnceLocal) Create(ctx context.Context, r req.Record) error {
+	if w.fail.Swap(false) {
+		return status.Error(codes.Unavailable, "injected local outage")
+	}
+	return w.Repository.Create(ctx, r)
+}
+
+type liveAuditMetrics struct{ dropped, failures atomic.Int64 }
+
+func (m *liveAuditMetrics) Dropped(n int64)   { m.dropped.Add(n) }
+func (m *liveAuditMetrics) DeliveryFailure()  { m.failures.Add(1) }
+func (*liveAuditMetrics) QueueDepth(int64)    {}
+func (*liveAuditMetrics) QueueCapacity(int64) {}
+func liveCFPipeline(t *testing.T, mode api.AuditPersistenceMode, writer settings.LocalWriter, cf cfenforcement.AuditClient) (auditjournal.AuditJournal, *liveAuditMetrics) {
+	t.Helper()
+	store, err := settings.New(context.Background(), mode, writer, cf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := grpc.NewServer()
+	api.RegisterAuditServiceServer(server, bffgrpc.NewAuditServer(bff.AuditService{}, store))
+	go server.Serve(listener)
+	t.Cleanup(server.Stop)
+	metrics := &liveAuditMetrics{}
+	journal, err := auditjournal.DialAuditJournal(context.Background(), listener.Addr().String(), 8, time.Second, metrics, auditmtls.ClientConfig{}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = journal.Close() })
+	return journal, metrics
 }

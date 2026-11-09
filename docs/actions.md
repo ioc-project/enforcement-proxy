@@ -17,6 +17,7 @@ This is local exported work state, not live remote state or runtime verification
 | `hck.2` | Publish and adopt the defined CFN audit-record ingestion contract | open | P1 | rafaelsi | — |
 | `qri3.1` | Pin an OpenShell revision with supervisor middleware and record contract risk | open | P1 | copasseron | — |
 | `s36` | Proposed Envoy boundary evidence publication — scope and readiness review | open | P1 | Rafael Silva (rafaelsi) | — |
+| `vpf.2` | Align production packaging with CFN-only audit and no local UI/database | open | P1 | copasseron | — |
 | `02j.2` | Review and qualify SLIM group-channel mediation with SHADi | open | P2 | copasseron | 2027-01-29 |
 | `02j.7` | Review and qualify optional SHADi containment | open | P2 | copasseron | 2027-01-29 |
 | `58t.3` | Qualify a CF-selected production CE for semantic enforcement | open | P2 | rafaelsi | — |
@@ -41,13 +42,11 @@ This is local exported work state, not live remote state or runtime verification
 |---|---|---|
 | 2my.1 | Resolve remaining CF enforcement and audit-persistence agreements | hck.2 |
 | 58t.7 | M8 — December prototype: Sidecar, OpenShell and AgentBridge on OpenShell | hck.1, 58t.9, qri3.5, vpf.1, 58t.8 |
-| hck.3 | Implement and qualify CFN audit-record delivery after contract publication | hck.2 |
 | qri3.2 | Specify the OpenShell middleware adapter contract | qri3.1 |
 | qri3.3 | Implement the Go OpenShell middleware service | qri3.2 |
 | qri3.4 | Package the OpenShell profile and AgentBridge-on-OpenShell demo | qri3.3 |
 | qri3.5 | Qualify AgentBridge A2A/MCP over HTTP/1.x on OpenShell with real CF | qri3.4 |
 | vpf.1 | Qualify both release deployment profiles with real CF and production CE | qri3.4, vpf.2, 58t.3 |
-| vpf.2 | Align production packaging with CFN-only audit and no local UI/database | hck.3 |
 | 02j.8 | Review and qualify hosted mediation inside AGNTCY AgentBridge | 8gt |
 | gxf | DISAGREEMENT: does Cilium mediate, or only observe? | edg.1 |
 | qpc | Trigger Tome ingestion after merges to main | Explicit blocked status; inspect issue |

@@ -2,13 +2,18 @@ package postgres
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/auditcodec"
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
 	"github.com/jackc/pgx/v5/pgconn"
+	"google.golang.org/protobuf/proto"
 	"gorm.io/gorm"
 	"strings"
 	"sync"
+	"time"
 )
 
 type Repository struct {
@@ -25,7 +30,13 @@ func (r *Repository) Create(ctx context.Context, record req.Record) error {
 		return err
 	}
 	m := toModel(record)
-	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	canonical, err := proto.MarshalOptions{Deterministic: true}.Marshal(auditcodec.ToProto(record))
+	if err != nil {
+		return fmt.Errorf("audit fingerprint: %w", err)
+	}
+	digest := sha256.Sum256(canonical)
+	m.ContentHash = hex.EncodeToString(digest[:])
+	err = r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(&m).Error; err != nil {
 			return err
 		}
@@ -39,7 +50,28 @@ func (r *Repository) Create(ctx context.Context, record req.Record) error {
 		return tx.Create(&forms).Error
 	})
 	if isUniqueViolation(err) {
-		return req.ErrAlreadyExists
+		var stored AuditRecord
+		if loadErr := r.db.WithContext(ctx).Select("content_hash").First(&stored, "id = ?", record.ID).Error; loadErr != nil {
+			return loadErr
+		}
+		if stored.ContentHash == m.ContentHash {
+			return req.ErrAlreadyExists
+		}
+		if stored.ContentHash == "" {
+			// Legacy debug rows predate fingerprints and retain PostgreSQL's microsecond
+			// timestamp precision. New rows compare the complete original protobuf value.
+			existing, loadErr := r.Get(ctx, record.ID)
+			if loadErr != nil {
+				return loadErr
+			}
+			want, got := auditcodec.ToProto(record), auditcodec.ToProto(existing)
+			want.RecordedAt.Nanos = want.RecordedAt.Nanos / int32(time.Microsecond) * int32(time.Microsecond)
+			got.RecordedAt.Nanos = got.RecordedAt.Nanos / int32(time.Microsecond) * int32(time.Microsecond)
+			if proto.Equal(want, got) {
+				return req.ErrAlreadyExists
+			}
+		}
+		return req.ErrRecordConflict
 	}
 	return err
 }

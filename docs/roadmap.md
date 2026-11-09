@@ -87,10 +87,9 @@ M8 tracks a MAS-Lab run, protocol KPI item sets/reporting, the supported CFN/pro
 combination and both release deployment profiles. Explicit manifests (`9xf.3`) have controlled
 fixture qualification; that does not establish production CE or release qualification. OpenShell
 middleware needs a pinned revision, identity binding and real CF qualification; SHADi identity/MLS
-and experimental MCP dependency limits follow its later release. CFN audit-record persistence
-has a defined proxy payload/delivery design; CF publication/adoption and the concrete client
-remain (`hck.2`, `hck.3`). The four-mode
-Settings feature does not prove remote storage. Production has no proxy-owned UI/database; those
+and experimental MCP dependency limits follow its later release. CFN audit forwarding consumes the published CF-owned generated API with committed receipts and
+local journal-to-CFN/PostgreSQL qualification (`hck.2`, `hck.3`). Destination selection alone does
+not prove storage; production transport/release qualification remains separate. Production has no proxy-owned UI/database; those
 are local debug tools, and the matching release profile remains `vpf.2`. This is separate from
 deferred tracing. Automatic
 injection does not gate December. Full tracing remains deferred, not a December prerequisite.

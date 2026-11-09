@@ -2,7 +2,9 @@ package auditjournal
 
 import (
 	"context"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -234,6 +236,19 @@ func eventually(t *testing.T, timeout time.Duration, condition func() bool) {
 	t.Fatal("condition was not met")
 }
 
+func TestPermanentCFNAuditErrorsDoNotHoldQueue(t *testing.T) {
+	for _, code := range []codes.Code{codes.InvalidArgument, codes.PermissionDenied, codes.Unauthenticated, codes.Canceled, codes.Unimplemented, codes.FailedPrecondition} {
+		if !isPermanentJournalError(status.Error(code, "permanent")) {
+			t.Errorf("%s must be permanent", code)
+		}
+	}
+	for _, code := range []codes.Code{codes.Unavailable, codes.DeadlineExceeded, codes.ResourceExhausted, codes.Aborted, codes.Internal, codes.Unknown} {
+		if isPermanentJournalError(status.Error(code, "transient")) {
+			t.Errorf("%s must retry", code)
+		}
+	}
+}
+
 type reachableMetrics struct {
 	journalMetrics
 	reachable bool
@@ -256,4 +271,37 @@ func TestJournalReachabilityRequiresAcknowledgedDelivery(t *testing.T) {
 	c.mu.Unlock()
 	_ = journal.Create(context.Background(), req.Record{ID: "two"})
 	eventually(t, time.Second, func() bool { metrics.mu.Lock(); defer metrics.mu.Unlock(); return !metrics.reachable })
+}
+
+type receiptClient struct {
+	api.AuditServiceClient
+	calls atomic.Int32
+}
+
+func (c *receiptClient) AppendAuditRecord(_ context.Context, in *api.AppendAuditRecordRequest, _ ...grpc.CallOption) (*api.AppendAuditRecordResponse, error) {
+	n := c.calls.Add(1)
+	id := in.Record.AuditRecordId
+	if n == 1 {
+		id = "wrong"
+	}
+	return &api.AppendAuditRecordResponse{AuditRecordId: id}, nil
+}
+func TestJournalRetriesMismatchedReceipt(t *testing.T) {
+	c := &receiptClient{}
+	metrics := &journalMetrics{}
+	j := newAsyncAuditJournal(context.Background(), c, 2, time.Second, metrics)
+	defer j.Close()
+	_ = j.Create(context.Background(), req.Record{ID: "one"})
+	eventually(t, time.Second, func() bool { return c.calls.Load() >= 2 })
+}
+func TestJournalDropsOversizedRequestBeforeTransport(t *testing.T) {
+	c := &receiptClient{}
+	m := &journalMetrics{}
+	j := newAsyncAuditJournal(context.Background(), c, 2, time.Second, m)
+	defer j.Close()
+	_ = j.Create(context.Background(), req.Record{ID: "oversized", Extra: map[string]string{"large": strings.Repeat("x", 4<<20)}})
+	eventually(t, time.Second, func() bool { m.mu.Lock(); defer m.mu.Unlock(); return m.dropped == 1 })
+	if c.calls.Load() != 0 {
+		t.Fatal("oversized request reached transport")
+	}
 }

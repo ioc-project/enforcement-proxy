@@ -11,7 +11,7 @@
  */
 
 /**
- * Controls audit destinations. CFN audit-ingestion gRPC is not implemented yet.
+ * Controls audit destinations. CFN acknowledges committed remote storage.
  *
  *  - AUDIT_PERSISTENCE_MODE_UNSPECIFIED: Invalid as an explicit API or environment choice.
  * @default "AUDIT_PERSISTENCE_MODE_UNSPECIFIED"

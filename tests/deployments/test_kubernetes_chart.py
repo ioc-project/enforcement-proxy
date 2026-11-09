@@ -72,13 +72,28 @@ class KubernetesChartTests(unittest.TestCase):
             if obj['kind'] == 'RoleBinding':
                 self.assertEqual(obj['subjects'][0]['name'], account)
 
+    def test_cfn_forwarder_reuses_protected_disposition_connection(self):
+        docs = self.render('--set', 'runtime.enabled=true,postgres.enabled=false',
+                           '--set-string', 'operator.runtime.CF_ENFORCEMENT_ADDRESS=cf.example:9003')
+        configs = [obj['data'] for obj in docs if obj['kind'] == 'ConfigMap']
+        core = next(data for data in configs if 'AUDIT_PERSISTENCE_MODE' in data)
+        runtime = next(data for data in configs if 'AUDIT_JOURNAL_ADDRESS' in data)
+        for key in ('CF_ENFORCEMENT_ADDRESS', 'CF_ENFORCEMENT_TIMEOUT',
+                    'CF_ENFORCEMENT_ALLOW_PLAINTEXT'):
+            self.assertEqual(core[key], runtime[key])
+        self.assertEqual(core['CF_ENFORCEMENT_ADDRESS'], 'cf.example:9003')
+        self.assertEqual(core['AUDIT_PERSISTENCE_MODE'], 'AUDIT_PERSISTENCE_MODE_CFN')
+        self.assertNotIn('DB_HOST', core)
+
     def test_no_database_modes_and_internal_requirement(self):
         for mode in ['AUDIT_PERSISTENCE_MODE_NONE','AUDIT_PERSISTENCE_MODE_CFN']:
             docs=self.render('--set','runtime.enabled=true,postgres.enabled=false','--set','mediationCore.auditPersistenceMode='+mode)
             self.assertFalse(any(o['kind']=='PersistentVolumeClaim' for o in docs))
             core=next(o for o in docs if o['kind']=='Deployment' and o['metadata']['name'] == 'ioc-enforcement-proxy-mediation-core')
             self.assertFalse(core['spec']['template']['spec'].get('initContainers'))
-        self.assertIn('internal audit',self.render('--set','runtime.enabled=true,postgres.enabled=false',success=False))
+        for mode in ('AUDIT_PERSISTENCE_MODE_INTERNAL', 'AUDIT_PERSISTENCE_MODE_INTERNAL_AND_CFN'):
+            self.assertIn('internal audit', self.render('--set', 'runtime.enabled=true,postgres.enabled=false',
+                          '--set', 'mediationCore.auditPersistenceMode=' + mode, success=False))
 
     def test_scope_and_secure_runtime_are_explicit(self):
         self.assertIn('explicitly select',self.render('--set-json','operator.workloadNamespaces=[]',success=False))

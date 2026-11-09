@@ -128,7 +128,9 @@ def runtime(env, adapter='envoy'):
                 'AUDIT_CAPTURE_MAX_BYTES': '4096' if adapter == 'shadi' else '65536',
                 'AUDIT_REDACT_PATTERNS': '[]', 'LOG_FORMAT': 'console',
                 'LOG_LEVEL': 'info', 'NO_COLOR': ''}
-    return {key: str(env.get(key) or defaults[key]) for key in RUNTIME_KEYS}
+    return {**{key: str(env.get(key) or defaults[key]) for key in RUNTIME_KEYS},
+            'CF_ENFORCEMENT_ADDRESS': 'ioc-scale-cfn-svc.ioc-noa-demo.svc.cluster.local:9003',
+            'CF_ENFORCEMENT_ALLOW_PLAINTEXT': 'true'}
 
 
 

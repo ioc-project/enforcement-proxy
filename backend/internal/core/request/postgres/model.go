@@ -7,6 +7,7 @@ import (
 )
 
 type AuditRecord struct {
+	ContentHash                   string    `gorm:"size:64"`
 	ID                            string    `gorm:"primaryKey;size:36"`
 	RecordedAt                    time.Time `gorm:"index"`
 	TraceID                       string    `gorm:"index;index:idx_audit_activity,priority:1"`

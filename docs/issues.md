@@ -96,6 +96,7 @@ This is local exported work state, not live remote state or runtime verification
 | `x8v` | Supervisor explicit-denial decision superseded by OpenShell | closed | P2 | — | — |
 | `ypu` | Do not mark Envoy local reset or timeout replies as completed upstream responses | closed | P2 | — | — |
 | `z1x` | Honor cancellation and release native resources in local A2A compatibility server | closed | P2 | — | — |
+| `zfx1` | Keep optional Go cache export from blocking CI builds | closed | P2 | rafaelsi | — |
 | `11l` | RISK: Beads hooks are not installed consistently across clones | closed | P3 | rafaelsi | — |
 | `60tu` | Investigate intermittent parallel frontend E2E worker shutdown | closed | P3 | rafaelsi | — |
 | `are` | [Discussion] Use cases / demos of integration | closed | P3 | jdiaconu | — |

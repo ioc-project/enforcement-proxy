@@ -7,6 +7,10 @@ import re
 import time
 from urllib.parse import urlencode
 import uuid
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / 'scripts/demos'))
+from check_cf_contract import verify_demo_audits
 
 
 def _module(name, filename):
@@ -191,6 +195,8 @@ def verify(cluster, root, namespace, request):
                     if time.monotonic() >= deadline:
                         raise
                     time.sleep(1)
+            with cluster.forward('ioc-scale-cfn-svc', 9002) as cfn:
+                evidence['cfn_audit'] = verify_demo_audits(request, audit, cfn, evidence['records'])
         evidence['passed'] = True
         for case in evidence['cases']:
             print('PASS native MCP:', case['name'] + ':', case['expected'], flush=True)

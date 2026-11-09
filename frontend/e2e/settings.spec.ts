@@ -55,9 +55,7 @@ test("settings edits all four destinations and discards cancelled changes", asyn
     await sheet.getByRole("combobox", { name: "Persistence mode" }).click();
     await page.getByRole("option", { name: label, exact: true }).click();
     if (value.includes("CFN"))
-      await expect(
-        sheet.getByText(/CFN delivery is not implemented/),
-      ).toBeVisible();
+      await expect(sheet.getByText(/Delivery is best effort/)).toBeVisible();
     await sheet.getByRole("button", { name: "Save changes" }).click();
     await expect(sheet).not.toBeVisible();
     await expect(card.getByText(label, { exact: true })).toBeVisible();

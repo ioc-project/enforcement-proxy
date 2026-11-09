@@ -8,9 +8,11 @@ types, so its pkg location is not a guarantee of an independently supported exte
 
 Envoy and the SHADi verifier own `cfenforcement` decision connections through the shared core.
 The mediation-core selects audit destinations and owns the internal debug writer; it does not call
-`GetDisposition`. `cfenforcement.AuditClient` is a separate pending ingestion seam: its current
-implementation only logs and sends no records to CFN. Production CFN persistence remains open;
-the local database and Explorer are debug tools. See [audit settings](../../docs/specs/audit-persistence-settings.md).
+`GetDisposition`. The same CF connection/timeout lifecycle implements `AppendAuditRecord`, using
+CF-owned generated types and validation from the pinned module. Only a matching committed receipt
+completes delivery; the existing adapter journal owns retries. No CF proto or ingestion storage
+implementation is copied here. Local database/Explorer remain debug tools; see
+[audit settings](../../docs/specs/audit-persistence-settings.md).
 `TestGetDispositionAgainstConfiguredCF` runs only when `TEST_CF_ENFORCEMENT_ADDRESS` and its
 reference identifiers are explicitly supplied; it never starts or mocks CF.
 

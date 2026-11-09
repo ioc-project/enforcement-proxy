@@ -13,6 +13,12 @@ func storageError(ctx context.Context, err error) error {
 	if ctx.Err() != nil {
 		return status.FromContextError(ctx.Err()).Err()
 	}
+	if _, ok := status.FromError(err); ok {
+		return err
+	}
+	if errors.Is(err, req.ErrRecordConflict) {
+		return status.Error(codes.InvalidArgument, err.Error())
+	}
 	if errors.Is(err, req.ErrStorageUnavailable) {
 		return status.Error(codes.Unavailable, req.ErrStorageUnavailable.Error())
 	}

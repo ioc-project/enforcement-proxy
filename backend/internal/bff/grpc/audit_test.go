@@ -609,3 +609,12 @@ func TestAuditFlowHTTPExposesEndpointRoles(t *testing.T) {
 		t.Fatalf("endpoint roles: %s", response.Body)
 	}
 }
+
+func TestAppendPreservesCFErrorClassification(t *testing.T) {
+	for _, code := range []codes.Code{codes.InvalidArgument, codes.Unimplemented, codes.FailedPrecondition, codes.Unavailable, codes.PermissionDenied, codes.Unauthenticated, codes.Unknown} {
+		server := NewAuditServer(bff.AuditService{}, failingStore{err: status.Error(code, "CF append")})
+		if _, err := server.AppendAuditRecord(context.Background(), validAppendRequest()); status.Code(err) != code {
+			t.Errorf("%s became %s", code, status.Code(err))
+		}
+	}
+}

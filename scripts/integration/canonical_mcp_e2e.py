@@ -81,7 +81,9 @@ class Installation:
             {'workload_ref': 'compose:' + self.project + '/service:tools', 'kind': 'mcp_server', 'mcp_server_id': 'canonical-tools-' + label}]}
         for name in ('server', 'client'):
             (self.directory / 'journal' / name).mkdir(parents=True)
-        self.environment = {'RUNTIME_ADAPTER': adapter, 'RUNTIME_IMAGES': 'local',
+        # This fixture asserts records through the internal debug audit API.
+        self.environment = {'AUDIT_PERSISTENCE_MODE': 'AUDIT_PERSISTENCE_MODE_INTERNAL',
+            'RUNTIME_ADAPTER': adapter, 'RUNTIME_IMAGES': 'local',
             'RUNTIME_INSTALLATION_ID': self.project, 'RUNTIME_STATE_DIRECTORY': str(state_root),
             'RUNTIME_IDENTITY_FILE': str(self.identity_file), 'COMPOSE_FILE': str(self.application_file),
             'COMPOSE_PROJECT_NAME': self.project, 'DB_PASSWORD': secrets.token_hex(20),

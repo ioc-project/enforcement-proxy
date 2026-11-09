@@ -77,6 +77,7 @@ def configure(owner, repo, cf, adapter, images=None, identity=None, *, preview=F
         'DEMO_CE_CONFIG_FILE': str(directory / 'ce-config.json'),
         'DEMO_CE_INPUT_DIGEST': ce_input_digest(directory),
         'DEMO_CE_NAME': 'noa-demo-ce',
+        'AUDIT_PERSISTENCE_MODE': values.get('AUDIT_PERSISTENCE_MODE') or 'AUDIT_PERSISTENCE_MODE_INTERNAL_AND_CFN',
         'NOA_RUNTIME_UID': str(os.getuid()), 'NOA_RUNTIME_GID': str(os.getgid()),
     }
     if not values.get('DEMO_MAS_IMAGE'):

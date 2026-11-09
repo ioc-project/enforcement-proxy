@@ -46,3 +46,11 @@ The NOA Envoy profile covers configured MCP/LLM HTTP routes.
 See the [current local-image CF/OXP qualification](../../demos/mini-kube/noa/docs/validation.md)
 for Compose and Minikube evidence and remaining limits. It is separate from unit
 tests and does not establish production semantic CE qualification.
+
+Both NOA demos now default to `INTERNAL_AND_CFN`. Their verifiers retain the local
+debug evidence and independently read the exact run records from CFN. See the
+[audit persistence spec](../specs/audit-persistence-settings.md#implementation-and-acceptance)
+for mode and receipt semantics. The [current native campaign results](../../demos/mini-kube/noa/docs/validation.md)
+include independent `cfn_audit` evidence. Rafael confirmed validation and classified
+the Minikube Envoy timeout observations as local machine performance limitations.
+`goak.24` is closed; the original execution evidence is retained.

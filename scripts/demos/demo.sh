@@ -107,6 +107,14 @@ compose() {
     "${native_files[@]}" \
     -f "$repo_root/deployments/compose/enforcement-proxy-runtime/compose.yaml" "$@"
 }
+qualify_audits() {
+  local cfn_binding
+  cfn_binding="$(compose port ioc-scale-cfn-svc 9002)"
+  cfn_binding="${cfn_binding%%$'\n'*}"
+  cfn_binding="${cfn_binding/0.0.0.0/127.0.0.1}"
+  [[ -n "$cfn_binding" ]] || { echo 'CFN audit HTTP port is not published' >&2; return 2; }
+  "$python" "$repo_root/scripts/demos/check_cf_contract.py" --audit-since "$1" --cfn-url "http://$cfn_binding"
+}
 runtime() { DEV_BUILD="${1:-false}" bash "$repo_root/scripts/runtime/run-enforcement-proxy-runtime.sh" "$2"; }
 openshell() {
   DEMO_ENV_FILE="$demo_env_file" DEMO_CFN_DEPLOYMENT_ROOT="$cfn_deployment_root" "$python" "$repo_root/scripts/demos/noa_openshell.py" "$1"
@@ -278,15 +286,21 @@ case "$action" in
     services=(noa-moderator noa-schedule-agent noa-itinerary-agent noa-concierge-agent noa-mcp)
     compose ps -q "${services[@]}";;
   verify)
+    audit_since="$("$python" -c 'from datetime import datetime,timezone; print(datetime.now(timezone.utc).isoformat())')"
     qualification_status=0
     if [[ "$adapter" == openshell ]]; then checks=(verify_openshell.py)
     elif [[ "$adapter" == shadi ]]; then checks=(verify_shadi.py enforcement.py mcp_shadi.py)
     else checks=(verify.py enforcement.py sdk_events.py); fi
     for check in "${checks[@]}"; do NOA_ADAPTER="$adapter" "$python" "$demo_root/verification/$check" || qualification_status=$?; done
+    if [[ "$qualification_status" == 0 ]]; then
+      qualify_audits "$audit_since" || qualification_status=$?
+    fi
     exit "$qualification_status";;
   mcp-verify)
     [[ "$adapter" == shadi ]] || { echo 'mcp-verify requires adapter=shadi' >&2; exit 2; }
-    "$python" "$demo_root/verification/mcp_shadi.py";;
+    audit_since="$("$python" -c 'from datetime import datetime,timezone; print(datetime.now(timezone.utc).isoformat())')"
+    "$python" "$demo_root/verification/mcp_shadi.py"
+    qualify_audits "$audit_since";;
   test)
     mas="$(setting DEMO_MAS_IMAGE)"; mas="${mas:-ghcr.io/cisco-eti/oxp/container-images/noa-trip-planner-a2a:latest}"
     docker build --pull --platform "$demo_platform" --target "test-$adapter" --build-arg "MAS_IMAGE=$mas" "$demo_root/runtime"

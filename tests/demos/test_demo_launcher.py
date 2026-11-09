@@ -59,6 +59,8 @@ with open(os.environ['DEMO_DOCKER_LOG'], 'a') as log:
 if args[0] == 'pull':
     sys.exit(int(os.getenv('PULL_EXIT', '0')))
 if args[0] == 'compose':
+    if args[-3:] == ['port', 'ioc-scale-cfn-svc', '9002']:
+        print('127.0.0.1:49002')
     if args[-2:] == ['config', '--quiet']:
         sys.exit(int(os.getenv('CONFIG_EXIT', '0')))
     if args[-3:] == ['config', '--format', 'json']:
@@ -438,6 +440,24 @@ sys.exit(int(os.getenv('RUNTIME_EXIT', '0')))
             self.assertEqual(result.returncode, 7, result.stderr)
             self.assertEqual(checks.read_text().splitlines(), expected)
         self.assertEqual(self.calls(), [])
+
+    def test_successful_profiles_and_standalone_mcp_also_require_cfn_readback(self):
+        checks = self.fixture / 'checks.jsonl'
+        for name in ('verify.py', 'verify_shadi.py', 'enforcement.py', 'sdk_events.py', 'mcp_shadi.py'):
+            (self.demo / 'verification' / name).write_text(
+                "import os\nfrom pathlib import Path\n"
+                "with open(os.environ['TEST_CHECK_LOG'],'a') as out: out.write(Path(__file__).name+'\\n')\n")
+        (self.repo / 'scripts/demos/check_cf_contract.py').write_text(
+            "import os,sys\nfrom pathlib import Path\n"
+            "assert '--audit-since' in sys.argv\n"
+            "assert sys.argv[-2:] == ['--cfn-url','http://127.0.0.1:49002']\n"
+            "with open(os.environ['TEST_CHECK_LOG'],'a') as out: out.write('cfn-readback\\n')\n"
+            "sys.exit(int(os.getenv('TEST_CFN_EXIT','0')))\n")
+        for action, adapter in (('verify', 'envoy'), ('verify', 'shadi'), ('mcp-verify', 'shadi')):
+            checks.unlink(missing_ok=True)
+            result = self.run_demo(action, adapter, TEST_CHECK_LOG=str(checks), TEST_CFN_EXIT='9')
+            self.assertEqual(result.returncode, 9, result.stderr)
+            self.assertEqual(checks.read_text().splitlines()[-1], 'cfn-readback')
 
     def test_execution_receipts_select_real_application_services(self):
         result = self.run_demo('execution-containers', 'shadi')

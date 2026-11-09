@@ -1,7 +1,7 @@
 # 0043 — Select audit persistence destinations through backend settings
 
 **Status:** Accepted — 2026-10-19, by Rafael Silva, with direction to implement the backend.
-Backend source now implements boot configuration and runtime settings; CFN gRPC remains pending.
+Implementation updated 2026-11-05: backend settings and CF-owned gRPC forwarding are implemented in source.
 **Amends:** [0029](0029-the-audit-journal-is-an-rpc-not-a-shared-database.md)'s
 mandatory internal destination and [0024](0024-tracing-leaves-december-the-audit-record-is-the-evidence.md)'s
 assumption that local audit storage is always enabled. The single schema owner and
@@ -18,6 +18,14 @@ do not establish CFN storage.
 > implemented, while CFN ingestion/client and a qualified production profile remain pending
 > (`hck.2`, `hck.3`, `vpf.2`). The four-mode implementation below is retained; its default
 > internal mode is not the target production deployment.
+
+**Implementation clarification — 2026-11-05:** CFN PR #54 published the ingestion service. Rafael
+approved consuming CF's generated proto/client for this external boundary while retaining the
+proxy-owned internal journal. Source now forwards committed receipts through the existing bounded
+queue and requires both receipts in dual mode. CF owns the external schema and validation;
+[the specification](../specs/audit-persistence-settings.md) links that authoritative contract.
+The dated pending statements above record the original decision state; production TLS/packaging
+qualification remains separate under `vpf.2`.
 
 ## Context
 
@@ -39,8 +47,8 @@ Use the proxy-owned `AuditPersistenceMode` enum:
 |---|---|---|---|
 | `AUDIT_PERSISTENCE_MODE_UNSPECIFIED` | 0 | Invalid explicit choice | Invalid explicit choice |
 | `AUDIT_PERSISTENCE_MODE_INTERNAL` | 1 | Write | No |
-| `AUDIT_PERSISTENCE_MODE_CFN` | 2 | No | Selected; gRPC pending |
-| `AUDIT_PERSISTENCE_MODE_INTERNAL_AND_CFN` | 3 | Write | Selected; gRPC pending |
+| `AUDIT_PERSISTENCE_MODE_CFN` | 2 | No | Committed CFN receipt |
+| `AUDIT_PERSISTENCE_MODE_INTERNAL_AND_CFN` | 3 | Write | Committed CFN receipt |
 | `AUDIT_PERSISTENCE_MODE_NONE` | 4 | No | No |
 
 The backend uses this enum for both environment parsing and settings validation.
@@ -50,7 +58,11 @@ Unspecified and unknown values are invalid; they must not silently disable persi
 
 At **every backend boot**, `ioc-mediation-core` reads `AUDIT_PERSISTENCE_MODE` once and uses it
 as the initial active mode. If absent or empty, the default is
-`AUDIT_PERSISTENCE_MODE_INTERNAL`. Invalid values fail configuration validation.
+`AUDIT_PERSISTENCE_MODE_CFN`. Invalid values fail configuration validation.
+
+**Default amendment — 2026-11-09, Rafael:** absent or empty configuration now selects
+CFN-only persistence instead of the original internal default. Explicit internal/dual modes
+remain available for debug and demo profiles.
 
 `SettingsService.GetSettings` returns the active mode. `UpdateSettings` changes it immediately
 for subsequent audit records, without restarting the backend or adapters and without rewriting
@@ -73,15 +85,15 @@ write. `CFN` and `NONE` perform no internal audit-data writes. Mode changes do n
 backfill skipped records or change captured/redacted evidence. Enforcement, disposition calls
 and failure posture remain independent of audit persistence.
 
-### CFN gRPC — not implemented
+### CFN gRPC — implementation update 2026-11-05
 
-The CFN audit-ingestion gRPC service/client is not implemented. Use the proxy-side `cfenforcement.AuditClient` interface in `backend/pkg/cfenforcement/audit.go`,
-with a TODO and a pending implementation that only logs the missing CFN connection. All four modes remain valid settings;
-there are no capability fields or CFN-specific activation gates in the settings API. Until the
-gRPC integration exists, CFN-selected modes do not deliver data to CFN: `CFN` stores no audit
-data, while `INTERNAL_AND_CFN` still writes internally. Do not report remote persistence as
-successful or silently fall back to internal storage. The future integration will use and extend the CFN-owned contract consumed through
-`backend/pkg/cfenforcement` when the CFN gRPC service exists. No speculative fabric proto is added here.
+The original settings implementation used a logging-only seam while CF's service was unpublished.
+CFN PR #54 now owns the published append API; the proxy consumes its generated client and validation
+without copying a CF proto. Mediation-core reuses the CF transport/connection/timeout lifecycle.
+Its existing bounded journal remains the sole retry owner and only a matching committed receipt
+acknowledges CFN delivery. Dual mode requires both destinations. There is no local-storage fallback.
+A CFN destination must be configured before activation, while temporary remote outages remain
+asynchronous. The four-mode API has no new capability/state fields or application credentials.
 
 The [backend spec](../specs/audit-persistence-settings.md) and
 [settings proto](../../backend/api/spec/proto/ioc/proxy/v1/settings_service.proto) define the feature.

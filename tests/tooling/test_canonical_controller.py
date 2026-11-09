@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts/integration'))
@@ -54,3 +55,19 @@ class CanonicalControllerReceiptTests(unittest.TestCase):
             driver.atomic_environment(path, {'RUNTIME_IMAGES': 'pull'})
             self.assertEqual(path.read_text(), 'RUNTIME_IMAGES=pull\n')
             self.assertFalse(path.with_suffix('.pending.env').exists())
+
+    def test_local_audit_qualification_selects_internal_storage(self):
+        class EnvironmentCaptured(Exception):
+            pass
+
+        with tempfile.TemporaryDirectory() as temporary:
+            captured = {}
+            def capture(path, values):
+                captured.update(values)
+                raise EnvironmentCaptured()
+            with patch.object(sys, 'argv', ['fixture', '--output', temporary]), \
+                 patch.object(driver, 'docker', return_value=''), \
+                 patch.object(driver, 'atomic_environment', side_effect=capture):
+                with self.assertRaises(EnvironmentCaptured):
+                    driver.main()
+            self.assertEqual(captured.get('AUDIT_PERSISTENCE_MODE'), 'AUDIT_PERSISTENCE_MODE_INTERNAL')
