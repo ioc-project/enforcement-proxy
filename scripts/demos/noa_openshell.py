@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Only NVIDIA-specific NOA setup; the common launcher owns the backend."""
 import argparse
-import json
 import os
 from pathlib import Path
 import sys
@@ -13,12 +12,12 @@ sys.path.insert(0, str(DEMO / 'openshell'))
 sys.path.insert(0, str(DEMO / 'verification'))
 from configure_noa import configure, execution_environment
 from openshell_identity import OpenShellIdentity
-from setup import Installation, store
+from setup import Installation
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=('prepare', 'project', 'gateway-up', 'gateway-down'))
+    parser.add_argument('action', choices=('prepare', 'validate', 'gateway-up', 'gateway-down'))
     args = parser.parse_args()
     owner = Path(os.getenv('DEMO_ENV_FILE', DEMO / '.env')).resolve()
     cf = Path(os.getenv('DEMO_CFN_DEPLOYMENT_ROOT', ROOT.parent / 'ioc-scale-cf-deployment')).resolve()
@@ -29,9 +28,9 @@ def main():
     installation = Installation(state, env, images)
     if args.action == 'prepare':
         installation.prepare()
-    elif args.action == 'project':
-        identity = OpenShellIdentity(context['DEMO_IDENTITY_DIRECTORY'], context['COMPOSE_PROJECT_NAME'])
-        store(Path(context['RUNTIME_IDENTITY_FILE']), json.dumps(identity.projection(), indent=2) + '\n')
+    elif args.action == 'validate':
+        OpenShellIdentity(context['DEMO_CANONICAL_IDENTITY_FILE'], context['COMPOSE_PROJECT_NAME'],
+                          receipt=context['RUNTIME_IDENTITY_RECEIPT'] or None)
     elif args.action == 'gateway-up':
         installation.start_gateway()
     else:

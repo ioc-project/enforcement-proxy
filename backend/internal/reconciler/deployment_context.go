@@ -155,6 +155,14 @@ func (d DockerDeploymentContext) compile(stateDirectory string) (DockerSetup, er
 		gateway, port = "agentbridge", 8443
 	}
 	config := DockerSetup{Version: 1, Bootstrap: "posix", Adapter: adapter, OwnerEnvironmentFile: d.EnvironmentFile, Installation: installation, StateDirectory: stateDirectory, Project: project, ProjectDirectory: d.ProjectDirectory, Files: files, EnvFiles: envFiles, IdentityFile: identity, OutputDirectory: filepath.Join(filepath.Dir(d.OutputDirectory), installation), GatewayService: gateway, GatewayHost: gateway, ListenerPort: port}
+	if value := values["RUNTIME_IDENTITY_RECEIPT"]; value != "" {
+		config.IdentityReceipt = resolveDeploymentPath(filepath.Dir(d.EnvironmentFile), value)
+	}
+	if value := values["RUNTIME_IDENTITY_PROJECTION"]; value != "" {
+		if err := strictJSON([]byte(value), &config.IdentityProjection); err != nil || config.IdentityProjection == nil {
+			return DockerSetup{}, errInstallationEnvironment
+		}
+	}
 	if adapter == "openshell" {
 		config.GatewayService, config.GatewayHost, config.ListenerPort = "openshell-middleware", "openshell-middleware", 15090
 		config.OpenShell = &OpenShellOptions{Gateway: values["OPENSHELL_GATEWAY"], Endpoint: values["OPENSHELL_GATEWAY_ENDPOINT"], GatewayID: values["OPENSHELL_GATEWAY_ID"], Audience: values["OPENSHELL_MIDDLEWARE_AUDIENCE"], Middleware: values["OPENSHELL_MIDDLEWARE_NAME"], ConfigDirectory: values["OPENSHELL_CLI_CONFIG_DIRECTORY"], PublicKeyFile: values["OPENSHELL_GATEWAY_PUBLIC_KEY_FILE"], TLSDirectory: values["OPENSHELL_MIDDLEWARE_TLS_DIRECTORY"]}

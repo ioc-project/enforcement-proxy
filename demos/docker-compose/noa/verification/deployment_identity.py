@@ -59,6 +59,11 @@ def load_deployment_identity(adapter, path=None, *, project=None, platform="dock
     if len(raw) > 1024 * 1024:
         raise ValueError("authoritative identity exceeds 1 MiB")
     class StrictIdentityLoader(yaml.SafeLoader):
+        def compose_node(self, parent, index):
+            if self.check_event(yaml.AliasEvent):
+                raise ValueError("identity aliases are not supported")
+            return super().compose_node(parent, index)
+
         def construct_mapping(self, node, deep=False):
             if not isinstance(node, yaml.MappingNode):
                 raise ValueError("identity requires objects")
@@ -82,7 +87,7 @@ def load_deployment_identity(adapter, path=None, *, project=None, platform="dock
         raise ValueError("authoritative identity requires workloads and external destinations")
     aliases = {}
     services = dict(SERVICES)
-    if platform == "kubernetes" and adapter == "envoy" or platform == "docker" and adapter == "openshell":
+    if platform == "kubernetes" and adapter == "envoy":
         services.pop("noa-caller")
         services["noa-moderator"] = "noa"
     if len(workloads) != len(services) or len(external) != 1:

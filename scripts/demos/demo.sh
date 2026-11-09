@@ -11,7 +11,7 @@ usage: make demo name=noa adapter=envoy|shadi|openshell infra=docker|mini-kube a
 actions: up, doctor, config, images, build, verify, mcp-verify, status, logs, down
 advanced: execution-containers, cf-stop, cf-start, reset, test, register-ce, attach
 bootstrap=yes explicitly provisions canonical CFN records once and captures their IDs.
-bootstrap=no starts the platform; attach identity=/absolute/identities.json adopts an existing MAS.
+bootstrap=no starts the platform; attach identity=/absolute/identities.yaml adopts an existing MAS.
 recover_mas_id=<exact-id> recovers only an owned pending provisioning receipt.
 Docker owner policy: demos/docker-compose/noa/.env; no setup JSON or route tables.
 up/attach persist images=local|pull there. build=false reuses acquired images.
@@ -52,7 +52,7 @@ case "$action" in
     fi;;
 esac
 case "$action" in
-  doctor|up|attach|verify|mcp-verify)
+  doctor|up|attach|register-ce|verify|mcp-verify)
     "$python" -c 'import yaml' >/dev/null 2>&1 || { echo "Install demo Python dependencies: python3 -m pip install -r $demo_root/requirements.txt" >&2; exit 2; };;
 esac
 # Preview is nonsecret and does not change the protected desired installation.
@@ -60,7 +60,7 @@ configuration=(--owner "$demo_env_file" --repo "$repo_root" --cf "$cfn_deploymen
 [[ -z "${DEMO_IMAGES:-}" ]] || configuration+=(--images "$DEMO_IMAGES")
 [[ -z "${DEMO_IDENTITY_FILE:-}" ]] || configuration+=(--identity "$DEMO_IDENTITY_FILE")
 if [[ "$action" == attach && -z "${DEMO_IDENTITY_FILE:-}" ]]; then
-  echo 'attach requires identity=/absolute/identities.json with all canonical IDs' >&2
+  echo 'attach requires identity=/absolute/identities.yaml with all canonical IDs' >&2
   exit 2
 fi
 configuration_context="$("$python" "$repo_root/scripts/demos/configure_noa.py" "${configuration[@]}" --preview)"
@@ -69,18 +69,14 @@ identity_file="$(context_key RUNTIME_IDENTITY_FILE)"
 canonical_identity_file="$(context_key DEMO_CANONICAL_IDENTITY_FILE)"
 identity_directory="$(context_key DEMO_IDENTITY_DIRECTORY)"
 external_identity=false
-if [[ "$canonical_identity_file" != "$identity_directory/identities.json" || -n "${DEMO_IDENTITY_FILE:-}" ]]; then external_identity=true; fi
-if [[ "$adapter" == openshell && ( "$action" == attach || "$external_identity" == true ) ]]; then
-  echo 'The OpenShell demo requires its complete owned canonical provisioning receipt; external identity attachment is not supported.' >&2
-  exit 2
-fi
+if [[ "$canonical_identity_file" != "$(context_key DEMO_ROOT)/.local/automatic/identities.json" || -n "${DEMO_IDENTITY_FILE:-}" ]]; then external_identity=true; fi
 persist_configuration() {
   local validation=()
   [[ "$external_identity" != true ]] || validation=(--require-identity)
   "$python" "$repo_root/scripts/demos/configure_noa.py" "${configuration[@]}" ${validation[@]+"${validation[@]}"}
 }
 # Reject partial supplied IDs before any image, platform or owner mutation.
-if [[ ( "$action" == up || "$action" == attach ) && "$external_identity" == true ]]; then
+if [[ ( "$action" == up || "$action" == attach || "$action" == register-ce ) && "$external_identity" == true ]]; then
   "$python" "$repo_root/scripts/demos/configure_noa.py" "${configuration[@]}" --preview --require-identity >/dev/null
 fi
 source "$repo_root/scripts/lib/enforcement-images.sh"
@@ -183,15 +179,18 @@ build_runtime_images() {
   unset GITHUB_TOKEN
 }
 validate_identity() {
-  "$python" - "$demo_root/verification" "$adapter" "$identity_file" "$cf_project" <<'PY'
+  "$python" - "$demo_root/verification" "$adapter" "$canonical_identity_file" "$cf_project" "$(context_key RUNTIME_IDENTITY_RECEIPT)" <<'PY'
 import sys
 sys.path.insert(0, sys.argv[1])
 from deployment_identity import load_deployment_identity
-load_deployment_identity(sys.argv[2], sys.argv[3], project=sys.argv[4])
+if sys.argv[2] == 'openshell':
+    from openshell_identity import OpenShellIdentity
+    OpenShellIdentity(sys.argv[3], sys.argv[4], receipt=sys.argv[5] or None)
+else:
+    load_deployment_identity(sys.argv[2], sys.argv[3], project=sys.argv[4])
 PY
 }
 start_workload() {
-  [[ "$adapter" != openshell ]] || openshell project
   validate_identity
   persist_configuration
   compose up -d --no-build --wait ioc-scale-cf-demo-ce
@@ -248,10 +247,10 @@ case "$action" in
     [[ "$adapter" != openshell ]] || openshell prepare
     up_platform
     if [[ "$demo_bootstrap" == no ]]; then
-      echo 'Platform ready. Supply complete canonical identities with action=attach identity=/absolute/identities.json; register and associate the CE explicitly.'
+      echo 'Platform ready. Supply complete canonical identities with action=attach identity=/absolute/identities.yaml; register and associate the CE explicitly.'
     else
       if [[ "$external_identity" == true ]]; then
-        "$python" "$repo_root/scripts/demos/attach_noa.py" --adapter "$adapter" --identity "$identity_file" --project "$cf_project" --output "$identity_directory"
+        "$python" "$repo_root/scripts/demos/attach_noa.py" --adapter "$adapter" --identity "$canonical_identity_file" --project "$cf_project" --output "$identity_directory"
       else
         recover=(); [[ -z "${DEMO_RECOVER_MAS_ID:-}" ]] || recover=(--recover-mas-id "$DEMO_RECOVER_MAS_ID")
         "$python" "$demo_root/bootstrap/provision.py" --platform docker --project "$cf_project" --adapter "$adapter" \
@@ -264,13 +263,18 @@ case "$action" in
       start_workload
     fi;;
   attach)
-    [[ -n "${DEMO_IDENTITY_FILE:-}" ]] || { echo 'attach requires identity=/absolute/identities.json with all canonical IDs' >&2; exit 2; }
+    [[ -n "${DEMO_IDENTITY_FILE:-}" ]] || { echo 'attach requires identity=/absolute/identities.yaml with all canonical IDs' >&2; exit 2; }
     preflight
     validate_identity
-    "$python" "$repo_root/scripts/demos/attach_noa.py" --adapter "$adapter" --identity "$identity_file" --project "$cf_project" --output "$identity_directory"
+    [[ "$adapter" != openshell ]] || openshell prepare
+    "$python" "$repo_root/scripts/demos/attach_noa.py" --adapter "$adapter" --identity "$canonical_identity_file" --project "$cf_project" --output "$identity_directory"
     persist_configuration
     start_workload;;
   register-ce)
+    if [[ "$external_identity" == true ]]; then
+      validate_identity
+      "$python" "$repo_root/scripts/demos/attach_noa.py" --adapter "$adapter" --identity "$canonical_identity_file" --project "$cf_project" --output "$identity_directory"
+    fi
     [[ -f "$identity_directory/mas-id" && -f "$identity_directory/ce-config.json" ]] || { echo 'Prepare the complete identity artifact with attach first.' >&2; exit 2; }
     persist_configuration
     compose up -d --no-build --wait ioc-scale-cf-demo-ce;;

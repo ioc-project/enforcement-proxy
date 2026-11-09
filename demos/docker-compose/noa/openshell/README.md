@@ -30,16 +30,44 @@ builds require `GITHUB_TOKEN`; published private application/CF images require r
 
 ## Shared Boundary
 
-One protected `.env`, canonical onboarding directory `.local/automatic`, controller state and
-Compose project serve all three flavors. `DEMO_CANONICAL_IDENTITY_FILE` retains the canonical
-artifact across switches; only `RUNTIME_IDENTITY_FILE` is projected for OpenShell's five native
-workloads. A browser ingress caller is not fabricated as an enforced sandbox.
-This demo requires its owned complete provisioning receipt. External-identity `attach` is
-not supported for OpenShell and is rejected before changing the platform or owner file.
+One protected `.env`, controller state and Compose project serve all three flavors.
+`DEMO_CANONICAL_IDENTITY_FILE` and `RUNTIME_IDENTITY_FILE` select the same owner YAML/JSON
+across switches. The controller rereads that file, applies the generated exact workload-reference
+projection and binds the five actual native sandbox UUIDs. The canonical `noa` caller is explicitly
+omitted; the canonical `noa-moderator` workload maps to native service `noa`. MAS/member/provider
+IDs never change. No sandbox is invented for browser ingress.
+
+`bootstrap=yes` provisions once into `.local/automatic` and retains its complete ownership receipt.
+The controller verifies its identity and MAS hashes before planning and again before activation.
+`bootstrap=no` starts the platform without creating MAS/member records. Supply the same complete
+canonical artifact used by Envoy/SHADi, including the caller, moderator, three specialists, MCP
+server and provider. IDs are opaque strings, not required to be UUIDs. The owner supplies their
+CFN existence and membership; attachment never queries CFN to resolve them.
+
+```sh
+make demo name=noa adapter=openshell bootstrap=no
+make demo name=noa adapter=openshell action=register-ce identity=/absolute/identities.yaml
+# Associate this CE with the exact existing MAS in the CFN UI.
+make demo name=noa adapter=openshell action=attach identity=/absolute/identities.yaml
+make demo name=noa adapter=envoy action=up
+make demo name=noa adapter=shadi action=up
+```
+
+External attachment renders CE inputs into `.local/external`; it neither requires nor edits a
+bootstrap receipt. Owned `.local/automatic` artifacts remain protected, including when attaching
+to another MAS. Invalid/incomplete input fails before image, platform, credential or owner-file
+mutation. `register-ce identity=...` can prepare the CE before sandbox attachment.
+
+Replace external YAML atomically. The controller revokes the active grant, creates a fresh
+physical generation and qualifies its UUIDs/policies before activation. Missing/invalid input,
+unexpected UUIDs or incomplete observations keep admission closed. Update CE inputs with
+`action=register-ce` (or `up`/`attach`) when changing canonical IDs; the demo CE loads its policy
+once and is recreated using its input digest. This step does not create registry identities or
+infer a CFN association. CFN-only changes are not watched; reflect them in the owner artifact.
 
 The common launcher owns CF/OXP startup, CE registration, image policy and shared services.
 `bootstrap/platform.sh` and `bootstrap/provision.py` are reused. The small
-`scripts/demos/noa_openshell.py` helper only prepares NVIDIA trust, projects existing IDs and
+`scripts/demos/noa_openshell.py` helper only prepares NVIDIA trust, validates canonical input and
 starts/stops its gateway. `.local/openshell` contains native gateway state and credentials, not
 another installation env, CF stack, audit store or Explorer.
 
@@ -82,6 +110,10 @@ The [receiver fixture](../../../../tests/integration/fixtures/llm_receipt.py) ca
 provider with verified HTTPS; restore the normal model URL afterward. Without this counter,
 a real-provider ALLOW can be demonstrated but the complete non-execution suite cannot pass.
 Evidence is retained under ignored `integration-results/noa/openshell-*/evidence.json`.
+
+This change has no new live campaign result. Local regression tests and rendered configuration
+do not qualify external onboarding, three-adapter switching or sandbox recreation against real
+CF/CE/OXP. Run both bootstrap modes and the full live matrix before claiming that acceptance.
 
 ### Qualification History
 

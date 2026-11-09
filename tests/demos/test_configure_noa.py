@@ -173,10 +173,12 @@ class ConfigureNoaTest(unittest.TestCase):
         self.assertEqual(values["COMPOSE_FILE"].split(os.pathsep), [str(self.cf / "docker-compose.yml"),
                          str(self.demo / "compose/compose.yaml"), str(self.demo / "compose/compose.shadi.yaml"), str(override)])
         self.assertEqual(values["COMPOSE_ENV_FILES"], str(self.cf / ".env"))
-        self.assertEqual(values["DEMO_CE_CONFIG_FILE"], str(self.demo / ".local/automatic/ce-config.json"))
+        self.assertEqual(values["DEMO_CE_CONFIG_FILE"], str(self.demo / ".local/external/ce-config.json"))
+        self.assertEqual(values["RUNTIME_IDENTITY_RECEIPT"], "")
         self.assertEqual(values["DEMO_PROXY_ROOT"], str(self.repo))
         self.assertFalse((self.demo / ".local/automatic/setup.json").exists())
         self.assertFalse((self.demo / ".local/automatic/identities.json").exists())
+        self.assertFalse((self.demo / ".local/automatic").exists())
 
     def test_owner_identity_is_retained_across_adapter_selection(self):
         identity = self.root / "existing owner.yaml"
@@ -186,7 +188,8 @@ class ConfigureNoaTest(unittest.TestCase):
             self.run_configure(adapter)
             values = configure.load([self.owner])
             self.assertEqual(values["RUNTIME_IDENTITY_FILE"], str(identity))
-            self.assertEqual(values["DEMO_IDENTITY_DIRECTORY"], str(self.demo / ".local/automatic"))
+            self.assertEqual(values["DEMO_IDENTITY_DIRECTORY"], str(self.demo / ".local/external"))
+            self.assertEqual(values["RUNTIME_IDENTITY_RECEIPT"], "")
 
     def test_invalid_policy_or_missing_identity_leaves_owner_unchanged(self):
         original = self.owner.read_bytes()

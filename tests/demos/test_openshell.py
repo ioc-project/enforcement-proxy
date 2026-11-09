@@ -88,15 +88,14 @@ class OpenShellVerifierConfigurationTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             state = Path(directory).resolve()
             canonical_fixture(state / 'provisioning')
-            identity = OpenShellIdentity(state / 'provisioning', PROJECT)
-            projected = state / 'identities.yaml'
-            projected.write_text(json.dumps(identity.projection()))
             owner = state / 'owner.env'
             for setting, expected in (('NOA_UI_PORT=18190\n', 18190), ('', 18090), ('NOA_UI_PORT=\n', 18090)):
                 with self.subTest(setting=setting):
                     owner.write_text('RUNTIME_ADAPTER=openshell\n'
                         f'COMPOSE_PROJECT_NAME={PROJECT}\nDEMO_IDENTITY_DIRECTORY={state / "provisioning"}\n'
-                        f'RUNTIME_IDENTITY_FILE={projected}\n' + setting)
+                        f'RUNTIME_IDENTITY_FILE={state / "provisioning/identities.json"}\n'
+                        f'DEMO_CANONICAL_IDENTITY_FILE={state / "provisioning/identities.json"}\n'
+                        f'RUNTIME_IDENTITY_RECEIPT={state / "provisioning/provisioning-receipt.json"}\n' + setting)
                     original = owner.read_bytes()
                     with patch.dict(os.environ, DEMO_ENV_FILE=str(owner), NOA_UI_PORT='19000',
                                     NOA_DEMO_BASE_URL='http://stale-service:19001'), \
@@ -247,7 +246,7 @@ class OpenShellConfigurationTest(unittest.TestCase):
         source = yaml.safe_load((DEMO / 'compose/compose.openshell.yaml').read_text())
         with tempfile.TemporaryDirectory() as directory:
             canonical_fixture(directory)
-            identity = OpenShellIdentity(directory, PROJECT)
+            identity = OpenShellIdentity(Path(directory) / 'identities.json', PROJECT, receipt=Path(directory) / 'provisioning-receipt.json')
             original = (Path(directory) / 'identities.json').read_bytes()
             identities = identity.projection()
             self.assertEqual((Path(directory) / 'identities.json').read_bytes(), original)
@@ -389,6 +388,19 @@ class OpenShellConfigurationTest(unittest.TestCase):
         self.assertEqual(settings['AUDIT_JOURNAL_TLS_SERVER_NAME'], fixture.JOURNAL_SERVER)
         self.assertEqual(settings['AUDIT_JOURNAL_WRITER_IDENTITIES'], fixture.JOURNAL_WRITER)
         self.assertEqual(settings['AUDIT_JOURNAL_ADDRESS'], 'mediation-core:8081')
+
+    def test_gateway_compose_cannot_reload_the_cf_platform_from_ambient_env_files(self):
+        install = fixture.Installation(Path('/private/native'), {
+            'DOCKER_DEFAULT_PLATFORM': 'linux/amd64',
+            'COMPOSE_ENV_FILES': '/cf/.env', 'COMPOSE_FILE': '/cf/compose.yaml',
+            'COMPOSE_PROFILES': 'unrelated', 'PATH': '/usr/bin',
+        }, {'OPERATOR_DOCKER_IMAGE': 'operator:fixture'})
+        with patch.object(fixture.subprocess, 'run') as run:
+            install.compose('config', '--quiet')
+        environment = run.call_args.kwargs['env']
+        self.assertFalse(any(key.startswith('COMPOSE_') or key == 'DOCKER_DEFAULT_PLATFORM'
+                             for key in environment))
+        self.assertEqual(environment['PATH'], '/usr/bin')
 
     def test_native_settings_preserve_shared_journal_selection_without_forking_backend(self):
         env = {'JOURNAL_TLS_DIRECTORY': '/shared/noa/journal',
@@ -611,7 +623,7 @@ class OpenShellSharedSetupTest(unittest.TestCase):
                 self.assertEqual(context['NOA_RUNTIME_UID'], str(os.getuid()))
                 self.assertEqual(context['NOA_RUNTIME_GID'], str(os.getgid()))
                 self.assertEqual(context['DEMO_CANONICAL_IDENTITY_FILE'], canonical)
-                expected = str(self.nvidia / 'identities.yaml') if adapter == 'openshell' else canonical
+                expected = canonical
                 self.assertEqual(context['RUNTIME_IDENTITY_FILE'], expected)
                 self.assertEqual(context['DEMO_IDENTITY_DIRECTORY'], str(directory))
                 self.assertEqual(context['DEMO_CE_CONFIG_FILE'], str(directory / 'ce-config.json'))
@@ -646,6 +658,69 @@ class OpenShellSharedSetupTest(unittest.TestCase):
         for path in (self.runtime, self.nvidia, self.journal, self.demo / '.local'):
             self.assertFalse(path.exists())
 
+    def test_external_yaml_uses_original_source_without_provisioning_receipt(self):
+        source = self.repo / 'external-owner'
+        canonical_fixture(source)
+        data = json.loads((source / 'identities.json').read_text())
+        identity = self.repo / 'identities.yaml'
+        identity.write_text(yaml.safe_dump(data))
+        original = identity.read_bytes()
+        expected = OpenShellIdentity(identity, PROJECT)
+        self.assertEqual(expected.mas_id, data['mas_id'])
+        for adapter in ('envoy', 'openshell', 'shadi'):
+            context = configuration.configure(self.owner, self.repo, self.cf, adapter,
+                                              identity=identity, require_identity=True)
+            self.assertEqual(context['RUNTIME_IDENTITY_FILE'], str(identity))
+            self.assertEqual(context['RUNTIME_IDENTITY_RECEIPT'], '')
+            self.assertEqual(context['DEMO_IDENTITY_DIRECTORY'], str(self.demo / '.local/external'))
+            self.assertEqual(identity.read_bytes(), original)
+
+    def test_cross_kind_equal_ids_keep_explicit_workload_roles(self):
+        source = self.repo / 'external-owner'
+        canonical_fixture(source)
+        data = json.loads((source / 'identities.json').read_text())
+        moderator = next(item['agent_id'] for item in data['workloads']
+                         if item['workload_ref'].endswith('/service:noa-moderator'))
+        next(item for item in data['workloads'] if item['kind'] == 'mcp_server')['mcp_server_id'] = moderator
+        identity = self.repo / 'identities.yaml'
+        identity.write_text(yaml.safe_dump(data))
+        expected = OpenShellIdentity(identity, PROJECT)
+        self.assertEqual(expected.role(moderator, f'compose:{PROJECT}/service:noa-moderator'), 'moderator')
+        self.assertEqual(expected.role(moderator, f'compose:{PROJECT}/service:noa-mcp'), 'mcp')
+        with self.assertRaises(ValueError):
+            expected.role('wrong-id', f'compose:{PROJECT}/service:noa-mcp')
+        configuration.configure(self.owner, self.repo, self.cf, 'openshell', identity=identity,
+                                require_identity=True)
+
+    def test_invalid_external_inputs_fail_before_creating_any_output(self):
+        source = self.repo / 'external-owner'
+        canonical_fixture(source)
+        data = json.loads((source / 'identities.json').read_text())
+        invalid = []
+        for key, value in (('workspace', 'other'), ('mas_id', ''), ('mas_id', ' padded'),
+                           ('mas_id', 42), ('external_destinations', []), ('workloads', [])):
+            candidate = deepcopy(data)
+            candidate[key] = value
+            invalid.append(candidate)
+        candidate = deepcopy(data)
+        candidate['workloads'][0]['agent_id'] = 'bad\ncontrol'
+        invalid.append(candidate)
+        candidate = deepcopy(data)
+        candidate['workloads'][-1]['mcp_server_id'] = ''
+        invalid.append(candidate)
+        candidate = deepcopy(data)
+        candidate['workloads'][1] = candidate['workloads'][0]
+        invalid.append(candidate)
+        identity = self.repo / 'invalid.yaml'
+        before = self.owner.read_bytes()
+        for candidate in invalid:
+            identity.write_text(yaml.safe_dump(candidate))
+            with self.assertRaises(ValueError):
+                configuration.configure(self.owner, self.repo, self.cf, 'openshell',
+                                        identity=identity, require_identity=True)
+            self.assertEqual(self.owner.read_bytes(), before)
+            self.assertFalse((self.demo / '.local').exists())
+
     def test_helper_dispatches_only_native_setup_and_gateway_actions(self):
         original = self.owner.read_bytes()
         methods = {'prepare': 'prepare', 'gateway-up': 'start_gateway', 'gateway-down': 'down'}
@@ -666,37 +741,37 @@ class OpenShellSharedSetupTest(unittest.TestCase):
                 self.assertEqual(self.owner.read_bytes(), original)
         self.assertFalse((self.nvidia / 'installation.env').exists())
 
-    def test_project_preserves_canonical_receipt_ce_and_exact_ids(self):
+    def test_validate_preserves_canonical_receipt_ce_and_exact_ids(self):
         directory = self.demo / '.local/automatic'
         canonical_fixture(directory)
         configuration.configure(self.owner, self.repo, self.cf, 'envoy', require_identity=True)
         original = {name: (directory / name).read_bytes() for name in
                     ('identities.json', 'mas-id', 'ce-config.json', 'provisioning-receipt.json')}
         owner = self.owner.read_bytes()
-        installation = self.invoke('project')
+        installation = self.invoke('validate')
         projected = self.nvidia / 'identities.yaml'
-        identity = OpenShellIdentity(directory, PROJECT)
-        self.assertEqual(json.loads(projected.read_text()), identity.projection())
-        self.assertEqual(projected.stat().st_mode & 0o777, 0o600)
+        identity = OpenShellIdentity(Path(directory) / 'identities.json', PROJECT, receipt=Path(directory) / 'provisioning-receipt.json')
+        self.assertFalse(projected.exists())
+        self.assertEqual(identity.mas_id, 'fresh-mas-id')
         self.assertEqual(self.owner.read_bytes(), owner)
         self.assertEqual({name: (directory / name).read_bytes() for name in original}, original)
         installation.return_value.prepare.assert_not_called()
         installation.return_value.start_gateway.assert_not_called()
         installation.return_value.down.assert_not_called()
 
-    def test_project_rejects_incomplete_owned_provisioning(self):
+    def test_validate_rejects_incomplete_owned_provisioning(self):
         directory = self.demo / '.local/automatic'
         canonical_fixture(directory, deferred=True)
         with self.assertRaisesRegex(ValueError, 'complete owned canonical provisioning receipt'):
-            self.invoke('project')
+            self.invoke('validate')
         self.assertFalse((self.nvidia / 'identities.yaml').exists())
 
-    def test_project_rejects_receipt_artifact_drift_without_writing_projection(self):
+    def test_validate_rejects_receipt_artifact_drift_without_writing_projection(self):
         directory = self.demo / '.local/automatic'
         canonical_fixture(directory)
         (directory / 'mas-id').write_text('different-mas\n')
         with self.assertRaisesRegex(ValueError, 'artifact differs from its receipt'):
-            self.invoke('project')
+            self.invoke('validate')
         self.assertFalse((self.nvidia / 'identities.yaml').exists())
 
     def test_helper_rejects_shared_lifecycle_actions_before_setup(self):
@@ -863,15 +938,16 @@ class NativeEvidenceTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             state = Path(directory).resolve()
             canonical_fixture(state / 'provisioning')
-            identity = OpenShellIdentity(state / 'provisioning', PROJECT)
-            projected = state / 'identities.yaml'
-            projected.write_text(json.dumps(identity.projection()))
+            identity = OpenShellIdentity(state / 'provisioning/identities.json', PROJECT, receipt=state / 'provisioning/provisioning-receipt.json')
             owner = state / 'owner.env'
             owner.write_text('RUNTIME_ADAPTER=openshell\n'
                 f'COMPOSE_PROJECT_NAME={PROJECT}\nDEMO_IDENTITY_DIRECTORY={state / "provisioning"}\n'
-                f'RUNTIME_IDENTITY_FILE={projected}\n')
+                f'RUNTIME_IDENTITY_FILE={state / "provisioning/identities.json"}\n'
+                f'DEMO_CANONICAL_IDENTITY_FILE={state / "provisioning/identities.json"}\n'
+                f'RUNTIME_IDENTITY_RECEIPT={state / "provisioning/provisioning-receipt.json"}\n')
             inspection = [{'Config': {'Env': ['OPENSHELL_MIDDLEWARE_CONFIG=/config.json']}}]
             config = {'sandboxes': [{'mas_id': identity.mas_id,
+                'workload_ref': f'compose:{PROJECT}/service:noa-moderator',
                 'agent_id': identity.aliases['noa-moderator'], 'sandbox_id': 'replaced'}]}
             with patch.dict(os.environ, DEMO_ENV_FILE=str(owner), NOA_OPENSHELL_STATE_DIRECTORY=str(state)), \
                     patch.object(verification.Runtime, 'service', return_value='owned'), \
@@ -911,7 +987,7 @@ class NativeEvidenceTest(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         canonical_fixture(directory.name)
-        self.identity = OpenShellIdentity(directory.name, PROJECT)
+        self.identity = OpenShellIdentity(Path(directory.name) / 'identities.json', PROJECT, receipt=Path(directory.name) / 'provisioning-receipt.json')
         source, destination = self.identity.route('noa-moderator', 'noa-schedule-agent')
         self.spans = [{'TraceId': 'a' * 32, 'SpanId': 'b' * 16}]
         self.record = {'auditRecordId': 'record', 'traceId': 'a' * 32, 'spanId': 'b' * 16,

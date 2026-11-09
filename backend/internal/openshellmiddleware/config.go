@@ -29,10 +29,12 @@ type Config struct {
 }
 
 type Sandbox struct {
-	ID      string  `json:"sandbox_id"`
-	MASID   string  `json:"mas_id"`
-	AgentID string  `json:"agent_id"`
-	Routes  []Route `json:"routes"`
+	// WorkloadRef records controller provenance; JWT authentication selects ID.
+	WorkloadRef string  `json:"workload_ref,omitempty"`
+	ID          string  `json:"sandbox_id"`
+	MASID       string  `json:"mas_id"`
+	AgentID     string  `json:"agent_id"`
+	Routes      []Route `json:"routes"`
 }
 
 type Route struct {

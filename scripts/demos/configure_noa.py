@@ -36,6 +36,8 @@ def configure(owner, repo, cf, adapter, images=None, identity=None, *, preview=F
     demo = repo / 'demos/docker-compose/noa'
     directory = demo / '.local/automatic'
     if identity:
+        if not Path(identity).is_absolute():
+            raise ValueError('identity must be an absolute path')
         identity = Path(identity).resolve(strict=True)
     elif values.get('DEMO_CANONICAL_IDENTITY_FILE') or values.get('RUNTIME_IDENTITY_FILE'):
         identity = Path(values.get('DEMO_CANONICAL_IDENTITY_FILE') or values['RUNTIME_IDENTITY_FILE'])
@@ -43,6 +45,8 @@ def configure(owner, repo, cf, adapter, images=None, identity=None, *, preview=F
         identity = identity.resolve()
     else:
         identity = directory / 'identities.json'
+    owned = identity == directory / 'identities.json'
+    directory = directory if owned else demo / '.local/external'
     files = [cf / 'docker-compose.yml', demo / 'compose/compose.yaml', demo / f'compose/compose.{adapter}.yaml']
     if os.environ.get('DEMO_COMPOSE_OVERRIDE'):
         files.append(Path(os.environ['DEMO_COMPOSE_OVERRIDE']).resolve(strict=True))
@@ -58,6 +62,8 @@ def configure(owner, repo, cf, adapter, images=None, identity=None, *, preview=F
         'RUNTIME_ADAPTER': adapter, 'RUNTIME_IMAGES': mode,
         'RUNTIME_IDENTITY_FILE': str(identity),
         'DEMO_CANONICAL_IDENTITY_FILE': str(identity),
+        'RUNTIME_IDENTITY_RECEIPT': str(directory / 'provisioning-receipt.json') if owned else '',
+        'RUNTIME_IDENTITY_PROJECTION': '{}',
         'RUNTIME_STATE_DIRECTORY': str(state),
         'RUNTIME_CONTROLLER_NAME': 'ioc-scale-demo-noa-enforcement-operator',
         'RUNTIME_CONTROLLER_PROJECT': json.loads((demo / 'cf-contract.json').read_text())['project'],
@@ -84,14 +90,24 @@ def configure(owner, repo, cf, adapter, images=None, identity=None, *, preview=F
         sys.path.insert(0, str(demo / 'openshell'))
         from setup import installation_settings
         context.update(installation_settings(values | context, state))
-        context.update(RUNTIME_IDENTITY_FILE=str(state / 'identities.yaml'),
-                       NOA_OPENSHELL_STATE_DIRECTORY=str(state),
+        context.update(NOA_OPENSHELL_STATE_DIRECTORY=str(state),
                        NOA_OPENSHELL_OTLP_HTTP_ENDPOINT='http://host.openshell.internal:19318')
+        sys.path.insert(0, str(demo / 'verification'))
+        from openshell_identity import SERVICES
+        projection = {f'compose:{context["COMPOSE_PROJECT_NAME"]}/service:{alias}':
+                      f'compose:{context["COMPOSE_PROJECT_NAME"]}/service:{service}'
+                      for service, alias in SERVICES.items()}
+        projection[f'compose:{context["COMPOSE_PROJECT_NAME"]}/service:noa'] = ''
+        context['RUNTIME_IDENTITY_PROJECTION'] = json.dumps(projection, sort_keys=True)
     if require_identity:
         sys.path.insert(0, str(repo / 'demos/docker-compose/noa/verification'))
-        from deployment_identity import load_deployment_identity
-        load_deployment_identity('envoy' if adapter == 'openshell' else adapter, identity,
-                                 project=context['COMPOSE_PROJECT_NAME'])
+        if adapter == 'openshell':
+            from openshell_identity import OpenShellIdentity
+            OpenShellIdentity(identity, context['COMPOSE_PROJECT_NAME'],
+                              receipt=context['RUNTIME_IDENTITY_RECEIPT'] or None)
+        else:
+            from deployment_identity import load_deployment_identity
+            load_deployment_identity(adapter, identity, project=context['COMPOSE_PROJECT_NAME'])
     if preview:
         return context
     directory.mkdir(parents=True, exist_ok=True)

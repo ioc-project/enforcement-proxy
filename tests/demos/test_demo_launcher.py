@@ -496,9 +496,6 @@ from openshell_identity import OpenShellIdentity
 context=configure(os.environ['DEMO_ENV_FILE'],root,os.environ['DEMO_CFN_DEPLOYMENT_ROOT'],'openshell',preview=True)
 with open(os.environ['TEST_RUNTIME_LOG'],'a') as log:
     log.write(json.dumps({'native_hook':sys.argv[1]})+'\\n')
-if sys.argv[1]=='project':
-    path=Path(context['RUNTIME_IDENTITY_FILE']);path.parent.mkdir(parents=True,exist_ok=True)
-    path.write_text(json.dumps(OpenShellIdentity(context['DEMO_IDENTITY_DIRECTORY'],context['COMPOSE_PROJECT_NAME']).projection()))
 ''')
 
     def test_switches_reuse_owner_state_canonical_ids_and_backend_context(self):
@@ -523,7 +520,8 @@ if sys.argv[1]=='project':
                 self.assertEqual(len(fixture.created), 1)
                 canonical = json.loads(Path(owner['DEMO_CANONICAL_IDENTITY_FILE']).read_text())
                 if adapter == 'openshell':
-                    projected = json.loads(Path(owner['RUNTIME_IDENTITY_FILE']).read_text())
+                    from tests.demos.test_openshell import OpenShellIdentity
+                    projected = OpenShellIdentity(owner['RUNTIME_IDENTITY_FILE'], json.loads((self.demo.demo / 'cf-contract.json').read_text())['project'], receipt=owner['RUNTIME_IDENTITY_RECEIPT']).projection()
                     self.assertEqual(projected['mas_id'], canonical['mas_id'])
                     self.assertEqual(len(projected['workloads']), 5)
                     self.assertEqual(owner['AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL'], 'false')
@@ -578,17 +576,63 @@ if sys.argv[1]=='project':
         self.assertEqual(calls[0]['action'], 'down')
         self.assertEqual(calls[-1]['native_hook'], 'gateway-down')
 
-    def test_openshell_external_attach_is_rejected_before_platform_or_owner_mutation(self):
+    def test_openshell_invalid_external_identity_is_rejected_before_any_mutation(self):
         identity = self.demo.fixture / 'external.json'
         identity.write_text('{}')
         before = self.demo.owner.read_bytes()
-        for action in ('up', 'attach'):
+        for action in ('up', 'attach', 'register-ce'):
             result = self.demo.run_demo(action, 'openshell', DEMO_IDENTITY_FILE=str(identity))
             self.assertNotEqual(result.returncode, 0)
-            self.assertIn('external identity attachment is not supported', result.stderr)
             self.assertEqual(self.demo.owner.read_bytes(), before)
             self.assertEqual(self.demo.calls(), [])
             self.assertEqual(self.demo.runtime_calls(), [])
+
+    def test_external_yaml_switches_all_adapters_without_provisioning_receipt(self):
+        import yaml
+        identity = self.demo.owner_identity()
+        identity.write_text(yaml.safe_dump(json.loads(identity.read_text())))
+        original = identity.read_bytes()
+        for adapter in ('envoy', 'openshell', 'shadi', 'openshell'):
+            with self.subTest(adapter=adapter):
+                result = self.demo.run_demo('attach', adapter, DEMO_IDENTITY_FILE=str(identity))
+                self.assertEqual(result.returncode, 0, result.stderr)
+                owner = self.demo.values()
+                self.assertEqual(owner['DEMO_CANONICAL_IDENTITY_FILE'], str(identity))
+                self.assertEqual(owner['RUNTIME_IDENTITY_FILE'], str(identity))
+                self.assertEqual(identity.read_bytes(), original)
+                self.assertEqual((Path(owner['DEMO_IDENTITY_DIRECTORY']) / 'mas-id').read_text(), 'owner-mas\n')
+                self.assertFalse((self.demo.demo / '.local/automatic').exists())
+                self.assertFalse((Path(owner['DEMO_IDENTITY_DIRECTORY']) / 'provisioning-receipt.json').exists())
+
+    def test_external_attach_preserves_owned_bootstrap_artifacts(self):
+        _, url = self.demo.management()
+        self.assertEqual(self.demo.run_demo('up', 'envoy', DEMO_MGMT_URL=url).returncode, 0)
+        owned = self.demo.demo / '.local/automatic'
+        before = {p.name: p.read_bytes() for p in owned.iterdir() if p.is_file()}
+        identity = self.demo.owner_identity()
+        result = self.demo.run_demo('attach', 'openshell', DEMO_IDENTITY_FILE=str(identity))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual({p.name: p.read_bytes() for p in owned.iterdir() if p.is_file()}, before)
+
+    def test_manual_onboarding_can_register_ce_before_native_attachment(self):
+        identity = self.demo.owner_identity()
+        result = self.demo.run_demo('register-ce', 'openshell', DEMO_IDENTITY_FILE=str(identity))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.demo.runtime_calls(), [])
+        self.assertEqual((Path(self.demo.values()['DEMO_IDENTITY_DIRECTORY']) / 'mas-id').read_text(), 'owner-mas\n')
+        self.assertEqual([call[-1] for call in self.demo.calls() if 'up' in call], ['ioc-scale-cf-demo-ce'])
+
+    def test_openshell_bootstrap_no_starts_platform_without_creating_identities_or_sandboxes(self):
+        fixture, url = self.demo.management()
+        result = self.demo.run_demo('up', 'openshell', DEMO_BOOTSTRAP='no', DEMO_MGMT_URL=url)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(fixture.created, [])
+        self.assertFalse(any(row.get('action') == 'up' or row.get('native_hook') == 'gateway-up'
+                             for row in self.demo.runtime_calls()))
+        self.assertFalse(any('up' in call and 'ioc-scale-cf-demo-ce' in call for call in self.demo.calls()))
+        directory = Path(self.demo.values()['DEMO_IDENTITY_DIRECTORY'])
+        self.assertFalse((directory / 'provisioning-receipt.json').exists())
+        self.assertFalse((directory / 'identities.json').exists())
 
 
 if __name__ == '__main__':

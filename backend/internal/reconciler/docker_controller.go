@@ -35,6 +35,8 @@ type DockerSetup struct {
 	EnvFiles             []string          `json:"env_files"`
 	Environment          map[string]string `json:"environment,omitempty"`
 	IdentityFile         string            `json:"identity_file"`
+	IdentityProjection   map[string]string `json:"identity_projection,omitempty"`
+	IdentityReceipt      string            `json:"identity_receipt,omitempty"`
 	OutputDirectory      string            `json:"output_directory"`
 	GatewayService       string            `json:"gateway_service"`
 	GatewayHost          string            `json:"gateway_host"`
@@ -75,6 +77,12 @@ func strictJSONLimit(raw []byte, value any, limit int) error {
 	return nil
 }
 func (c DockerSetup) Validate() error {
+	if c.IdentityReceipt != "" && !deploymentPath(c.IdentityReceipt) {
+		return errors.New("identity receipt path must be absolute and clean")
+	}
+	if len(c.IdentityProjection) != 0 && c.Adapter != "openshell" {
+		return errors.New("identity projection requires OpenShell")
+	}
 	if c.OwnerEnvironmentFile != "" && !deploymentPath(c.OwnerEnvironmentFile) {
 		return errors.New("owner environment path must be absolute and clean")
 	}
@@ -274,6 +282,14 @@ func (c *DockerController) options() EnvoyOptions {
 
 func (c *DockerController) buildPlan(ctx context.Context, ids IdentityConfig, model ComposeModel) (HTTPPlan, error) {
 	if c.config.Adapter == "openshell" {
+		canonicalRevision, err := ids.Revision()
+		if err != nil {
+			return HTTPPlan{}, err
+		}
+		ids, err = c.config.projectIdentity(ids)
+		if err != nil {
+			return HTTPPlan{}, err
+		}
 		policy := *c.config.OpenShell
 		if runtime, ok := c.platform.(*DockerRuntime); ok {
 			var err error
@@ -286,7 +302,21 @@ func (c *DockerController) buildPlan(ctx context.Context, ids IdentityConfig, mo
 				return HTTPPlan{}, err
 			}
 		}
-		return BuildOpenShellPlan(ids, model, c.options(), policy)
+		plan, err := BuildOpenShellPlan(ids, model, c.options(), policy)
+		if err != nil {
+			return HTTPPlan{}, err
+		}
+		for key, workload := range plan.OpenShell.Sandboxes {
+			for source, target := range c.config.IdentityProjection {
+				if target == workload.WorkloadRef {
+					workload.WorkloadRef = source
+					break
+				}
+			}
+			plan.OpenShell.Sandboxes[key] = workload
+		}
+		plan.InputFingerprint = shortHash(plan.InputFingerprint + "|" + canonicalRevision)
+		return plan, err
 	}
 	var expansion *ReplicaExpansion
 	if runtime, ok := c.platform.(*DockerRuntime); ok {
@@ -373,12 +403,7 @@ func (c *DockerController) Reconcile(ctx context.Context) (result error) {
 	if err := c.qualifyEngine(ctx); err != nil {
 		return err
 	}
-	file, err := os.Open(c.config.IdentityFile)
-	if err != nil {
-		return errors.New("identity configuration unavailable")
-	}
-	ids, err := DecodeIdentity(file)
-	file.Close()
+	ids, err := c.config.readIdentity()
 	if err != nil {
 		return fmt.Errorf("identity configuration: %w", err)
 	}
@@ -486,12 +511,7 @@ func (c *DockerController) Reconcile(ctx context.Context) (result error) {
 	}
 	// Apply can wait for minutes. A healthy candidate is not proof that it is
 	// still desired; never activate a revision replaced while it was starting.
-	latestFile, err := os.Open(c.config.IdentityFile)
-	if err != nil {
-		return errors.New("identity configuration unavailable after qualification")
-	}
-	latest, err := DecodeIdentity(latestFile)
-	latestFile.Close()
+	latest, err := c.config.readIdentity()
 	if err != nil {
 		return errors.New("identity configuration invalid after qualification")
 	}

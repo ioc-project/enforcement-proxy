@@ -18,7 +18,7 @@ import (
 
 const openShellClient = "openshell-client"
 const openShellIngressHost = "ioc-ingress.invalid"
-const openShellCompilerRevision = "openshell-docker-v11"
+const openShellCompilerRevision = "openshell-docker-v13"
 
 // Gateway installation policy is protected input, not discovered CFN identity.
 // The gateway must use the same Docker engine and register Middleware with JWT
@@ -57,6 +57,7 @@ type OpenShellPlan struct {
 	MiddlewareImage string
 }
 type OpenShellWorkload struct {
+	WorkloadRef  string
 	Service      string
 	Name         string
 	Image        string
@@ -193,7 +194,7 @@ func BuildOpenShellPlan(ids IdentityConfig, model ComposeModel, opts EnvoyOption
 		} else {
 			env["MCP_SERVER_ID"] = id.MCPServerID
 		}
-		p.OpenShell.Sandboxes[name] = OpenShellWorkload{Service: name, Image: s.ImageID, AgentID: idValue, Argv: argv, Healthcheck: slices.Clone(s.Healthcheck.Test), Environment: env}
+		p.OpenShell.Sandboxes[name] = OpenShellWorkload{WorkloadRef: id.Reference, Service: name, Image: s.ImageID, AgentID: idValue, Argv: argv, Healthcheck: slices.Clone(s.Healthcheck.Test), Environment: env}
 		p.Workloads[name] = WorkloadOverride{Environment: env}
 		byService[name] = id
 	}
@@ -420,8 +421,21 @@ func BuildOpenShellPlan(ids IdentityConfig, model ComposeModel, opts EnvoyOption
 	for _, key := range materialSortedNames(p.OpenShell.Tunnels) {
 		ports = append(ports, p.OpenShell.Tunnels[key].Published...)
 	}
+	clientRecipe := openShellClientRecipe(p.OpenShell.ClientImage, opts.OutputDirectory, policy.ConfigDirectory, ports)
+	clientBase := model.Services[openShellClient]
+	// Compose appends these sequences before schema validation. Keep invariant
+	// controls supplied by the base recipe once; recovery uses the full recipe.
+	for key, values := range map[string][]string{"security_opt": clientBase.SecurityOpt, "cap_drop": clientBase.CapDrop, "tmpfs": clientBase.Tmpfs} {
+		if len(values) == 0 {
+			continue
+		}
+		if !slices.Equal(values, clientRecipe[key].([]string)) {
+			return HTTPPlan{}, errors.New("OpenShell client base security settings differ from required policy")
+		}
+		delete(clientRecipe, key)
+	}
 	overrides := map[string]any{
-		openShellClient:     openShellClientRecipe(p.OpenShell.ClientImage, opts.OutputDirectory, policy.ConfigDirectory, ports),
+		openShellClient:     clientRecipe,
 		opts.GatewayService: map[string]any{"image": p.OpenShell.MiddlewareImage, "user": openShellClientUser(), "volumes": []VolumeMount{{"bind", applied, "/run/openshell", true}, {"bind", filepath.Join(opts.OutputDirectory, "control"), "/etc/ioc/control", true}, {"bind", policy.PublicKeyFile, "/run/openshell-trust/gateway-public.pem", true}}},
 	}
 	p.ComposeOverride, _ = json.MarshalIndent(map[string]any{"services": overrides}, "", "  ")

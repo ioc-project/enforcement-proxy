@@ -28,6 +28,8 @@ type ComposeHealthcheck struct {
 }
 
 type ComposeService struct {
+	SecurityOpt           []string                     `json:"security_opt,omitempty"`
+	CapDrop               []string                     `json:"cap_drop,omitempty"`
 	Unsupported           []string                     `json:"-"`
 	JournalOnlyDependency string                       `json:"-"` // Gateway endpoint role, projected without credentials.
 	Tmpfs                 []string                     `json:"tmpfs,omitempty"`
