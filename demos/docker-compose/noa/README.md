@@ -282,6 +282,58 @@ channel cleanup rechecking expired admission after completed work. Terminal clea
 now preserves the result and rejects further requests; the regression was reproduced
 before the fix and the fresh passing evidence above remains separate from that failure.
 
+### OpenShell external-identity Docker qualification (2026-11-09)
+
+Local qualification of PR #373 used revision `847930f` plus the live fixes in this
+change, real CF/CE/OXP and an independently counted receiver forwarding synthetic
+requests to the authorized LLM provider. Both owned `bootstrap=yes` and external
+`bootstrap=no`/`register-ce`/`attach` passed the complete 12-case OpenShell suite:
+native flow, concurrent A2A, A2A/MCP/LLM content denial, alternate-route denial,
+middleware outage and CF outage, with fresh positive recovery controls.
+The external path preserved the owned provisioning artifacts, created no external
+provisioning receipt and left MAS/agent/MCP registry counts unchanged at bootstrap.
+
+Deleting an owned native sandbox suspended admission, then caused all five UUIDs
+to be replaced and qualified with unchanged canonical IDs. The live middleware
+rejected a retired UUID with `PermissionDenied: unregistered sandbox` using a
+valid gateway-signed supervisor credential. This is live rejection evidence,
+separate from the offline gate tests.
+
+An atomic replacement of the selected external YAML swapped the existing schedule
+and itinerary agent IDs. After explicit CE policy rendering, a fresh native
+generation passed a positive CF/CE/OXP flow with that mapping. Restoring the
+original YAML produced another qualified generation without onboarding or attach.
+The corresponding snapshots are `atomic-changed.json` and `atomic-restored.json`
+in the evidence index directory.
+
+Direct public adapter switches OpenShell → Envoy → SHADi preserved the same MAS
+and all six canonical workload bindings, verified against the actual container
+environments. Envoy passed its positive, policy/outage and SDK MCP/LLM suites;
+SHADi passed its positive, policy/outage and native MCP suites, including proof
+that blocked MCP calls never reached the destination. SHADi LLM calls retain the
+documented direct-provider coverage and are not claimed as SHADi-governed here.
+The first Envoy attempt failed because Docker Desktop resolved the host receiver
+to an unroutable IPv6 address. Repeating with its IPv4 address, verified from the
+sidecar, passed without weakening enforcement. Named suite directories and
+`envoy-canonical-proof.json`/`shadi-canonical-proof.json` are listed in the index.
+The final switch back to OpenShell passed a fresh native positive flow against
+the direct real provider, without the qualification receiver. The original YAML
+and owned artifacts remained intact; final MAS/agent/MCP counts matched those
+before external attachment. See `final-direct-provider.json` and
+`registry-counts-final.txt`.
+
+The local evidence index is
+`integration-results/noa/live-20261109-847930f/campaign.json`; full suites are
+`openshell-f1a52f9e1d4c481298c807db44f97b84` (owned) and
+`openshell-77ee7c26a424461497e54657bce5b491` (external). Disk pressure prevented a
+complete Rust operator rebuild. Its qualification image combines an immutable
+published base with verified unchanged Rust sources, the freshly compiled Go
+operator, current helper and verified official OpenShell CLI. The source patch,
+base digest and hashes are recorded in `operator-build-provenance.json`; this is
+an incremental local qualification image, not a release attestation. Other reused
+components likewise require unchanged-source evidence. Audit mode was `INTERNAL`;
+this run does not qualify the separate CFN audit-ingestion change in PR #372.
+
 ### Current main-based Docker qualification (2026-11-03)
 
 The Docker Desktop environment was fully pruned, then application, proxy,

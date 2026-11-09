@@ -90,6 +90,28 @@ func TestOpenShellPlanCanonicalReplicasAndExactRoutes(t *testing.T) {
 	}
 }
 
+func TestOpenShellClientDoesNotDuplicateBaseSecurityLists(t *testing.T) {
+	ids, model, opts, policy := openShellFixture(t)
+	base := model.Services[openShellClient]
+	base.SecurityOpt = []string{"no-new-privileges:true"}
+	base.CapDrop = []string{"ALL"}
+	base.Tmpfs = []string{"/tmp:rw,noexec,nosuid,size=32m,mode=1777"}
+	model.Services[openShellClient] = base
+	plan, err := BuildOpenShellPlan(ids, model, opts, policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var override map[string]map[string]map[string]any
+	if err := json.Unmarshal(plan.ComposeOverride, &override); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"security_opt", "cap_drop", "tmpfs"} {
+		if _, exists := override["services"][openShellClient][key]; exists {
+			t.Fatal("Compose merge duplicates base security list", key)
+		}
+	}
+}
+
 func TestOpenShellAliasesShareAuthorizationRoutesButKeepApplicationNames(t *testing.T) {
 	ids, model, opts, policy := openShellFixture(t)
 	model.Services["coordinator"].Environment["A2A_HTTP_URLS"] = `{"primary":"http://worker:8000","secondary":"http://worker:8000","other-path":"http://worker:8000/other"}`

@@ -389,6 +389,19 @@ class OpenShellConfigurationTest(unittest.TestCase):
         self.assertEqual(settings['AUDIT_JOURNAL_WRITER_IDENTITIES'], fixture.JOURNAL_WRITER)
         self.assertEqual(settings['AUDIT_JOURNAL_ADDRESS'], 'mediation-core:8081')
 
+    def test_gateway_compose_cannot_reload_the_cf_platform_from_ambient_env_files(self):
+        install = fixture.Installation(Path('/private/native'), {
+            'DOCKER_DEFAULT_PLATFORM': 'linux/amd64',
+            'COMPOSE_ENV_FILES': '/cf/.env', 'COMPOSE_FILE': '/cf/compose.yaml',
+            'COMPOSE_PROFILES': 'unrelated', 'PATH': '/usr/bin',
+        }, {'OPERATOR_DOCKER_IMAGE': 'operator:fixture'})
+        with patch.object(fixture.subprocess, 'run') as run:
+            install.compose('config', '--quiet')
+        environment = run.call_args.kwargs['env']
+        self.assertFalse(any(key.startswith('COMPOSE_') or key == 'DOCKER_DEFAULT_PLATFORM'
+                             for key in environment))
+        self.assertEqual(environment['PATH'], '/usr/bin')
+
     def test_native_settings_preserve_shared_journal_selection_without_forking_backend(self):
         env = {'JOURNAL_TLS_DIRECTORY': '/shared/noa/journal',
                'AUDIT_JOURNAL_WRITER_IDENTITIES': 'spiffe://noa/journal/shared-writer',
