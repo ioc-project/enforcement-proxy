@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 # Artifacts must come from this workflow run and the exact checkout revision.
 set -euo pipefail
 : "${CI_IMAGE_SHA:?current commit required}"

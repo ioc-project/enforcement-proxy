@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """Native owner templates must satisfy the operator's physical qualification."""
 import json
 import importlib.util

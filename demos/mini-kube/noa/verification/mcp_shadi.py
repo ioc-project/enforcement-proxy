@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """Real native MCP/SLIM qualification through the selected Kubernetes workload."""
 from datetime import datetime, timezone
 import importlib.util

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+// SPDX-License-Identifier: Apache-2.0
+
 // Package auditmtls configures and authorizes the private audit journal mTLS boundary.
 package auditmtls
 

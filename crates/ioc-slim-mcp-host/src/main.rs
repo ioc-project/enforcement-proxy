@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+// SPDX-License-Identifier: Apache-2.0
+
 //! Native MCP sender gate. No SHADi fork, relay policy engine or receiver gate.
 use agntcy_slim_mcp_transport::{
     IdentityConfig, McpRequestContext, McpVerifier, SlimClientConfig, SlimClientWorker,

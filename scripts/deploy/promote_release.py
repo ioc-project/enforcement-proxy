@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """Promote exact CI-published OCI indexes; never rebuild or overwrite conflicts."""
 import argparse
 import json

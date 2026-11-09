@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """Verify completed native NOA specialist, LLM and MCP execution."""
 SPECIALISTS = ("schedule_agent", "itinerary_agent", "concierge_agent")
 SPECIALIST_SPANS = {name: {name + ".agent", name.removesuffix("_agent").title() + " Agent.agent"}

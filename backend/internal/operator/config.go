@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+// SPDX-License-Identifier: Apache-2.0
+
 // Package operator reconciles canonical deployment identities into supported adapters.
 // It owns neither the CF policy plane nor the controller's audit database.
 package operator

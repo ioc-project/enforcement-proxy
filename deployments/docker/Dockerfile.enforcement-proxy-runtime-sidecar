@@ -1,4 +1,7 @@
 # syntax=docker/dockerfile:1.7
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 # Local-development sidecar build against the published CF Go contract
 # pinned in backend/go.mod.
 ARG GO_VERSION=1.25.9

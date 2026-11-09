@@ -49,5 +49,7 @@ otherwise destructive or external actions.
 ## Validation
 
 `make build`, `make test`, `make docs-beads-check`; actual Envoy ABI uses `make sidecar-build`.
+New first-party source, script and build files need the SPDX header; `make license-headers`
+adds it with addlicense.
 Live CF/Postgres tests and the provisioned-runtime E2E driver are opt-in. State which checks ran;
 never report unit-test success as live-service or production verification.

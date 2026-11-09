@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 apiVersion: v2
 name: ioc-enforcement-proxy
 description: Envoy or SHADi runtime with shared audit journal and optional Istio workload adoption operator

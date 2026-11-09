@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """Explicit fresh adapter demo provisioning, separate from the CFN-free runtime controller.
 
 Creates the canonical demo agent records and one actual MCP server, then writes identities.json,

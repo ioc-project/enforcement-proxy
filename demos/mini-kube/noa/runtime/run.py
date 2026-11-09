@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """Opt-in, isolated Minikube NOA demo. No writes to the Compose stack.
 
 Uses published native NOA processes and demo-ce, with real CFN/OXP.

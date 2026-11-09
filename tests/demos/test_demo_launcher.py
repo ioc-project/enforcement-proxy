@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """Exercise demo lifecycle delegation with isolated native inputs and fake Docker.
 
 The public runtime's capture/controller protocol has its own integration suite.

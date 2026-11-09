@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """Protected demo installation environment keeps owner secrets as literal data."""
 import importlib.util
 import json

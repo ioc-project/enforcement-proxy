@@ -111,3 +111,12 @@ PostgreSQL tests are opt-in. See the [Python suite guide](tests/README.md) to ru
 
 The Beads snapshot committed on `main` owns shared task state. Local Dolt is a disposable working
 copy; use the [guarded synchronization workflow](docs/README.md#beads-synchronization).
+
+## Contributing
+
+See the [contributing guidelines](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md).
+Report security issues privately as described in [SECURITY.md](SECURITY.md).
+
+## License
+
+Licensed under the Apache License 2.0 — see [LICENSE](LICENSE.txt) for the full text.

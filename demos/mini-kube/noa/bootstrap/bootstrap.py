@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """Prepare the management plane for the NOA demo. Standard library only; it runs on the host against the
 management plane the CF stack publishes (http://localhost:9000), so no image is built for it.
 

@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """Canonical audit expectations from this native deployment's authoritative input."""
 import importlib.util
 import os

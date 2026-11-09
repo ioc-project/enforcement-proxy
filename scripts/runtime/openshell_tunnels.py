@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """Controller-owned native OpenShell ingress tunnels; no authorization logic."""
 import hashlib
 import json

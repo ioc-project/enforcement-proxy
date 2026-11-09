@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """Render demo CE inputs from complete owner IDs without consulting CFN."""
 import argparse
 import importlib.util

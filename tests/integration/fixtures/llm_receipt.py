@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """Qualification-only real-provider forwarder with an independent receiver receipt.
 
 AI_GATEWAY_BASE_URL must be HTTPS; AI_GATEWAY_API_KEY stays in this process.

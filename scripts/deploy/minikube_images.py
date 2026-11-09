@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """Load selected images and verify they are addressable before Helm deployment.
 
 Docker archive imports lose repository digests. Use the host Docker CLI (and its

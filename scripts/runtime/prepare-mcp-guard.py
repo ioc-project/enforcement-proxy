@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """Retarget the standalone local fixture bootstrap to its guarded loopback."""
 from pathlib import Path
 import sys

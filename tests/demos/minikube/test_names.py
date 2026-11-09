@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """Visible Kubernetes names follow the Compose container_name contract."""
 import importlib.util
 from pathlib import Path

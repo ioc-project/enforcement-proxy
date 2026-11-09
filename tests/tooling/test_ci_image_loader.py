@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """Exercise exact-revision artifact loading without Docker or network access."""
 import gzip
 import os

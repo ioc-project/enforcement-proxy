@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """Public selectors and initialization waits for the Helm-owned CF/OXP platform."""
 import os
 import time

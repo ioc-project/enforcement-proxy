@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """Check the rendered Compose configuration against the demo's contract with the CF stack.
 
 Reads `docker compose config --format json` on stdin and the contract path as the argument. Lists every
