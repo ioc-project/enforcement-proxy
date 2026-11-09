@@ -73,7 +73,7 @@ def validate_export(errors: list[str]) -> None:
 
 def validate_docs(errors: list[str]) -> None:
     markdown = list(DOCS.rglob("*.md")) + list(ROOT.glob("*.md"))
-    for directory in ("backend", "deployments", "frontend", "sdk", "wasm", "scripts", ".tome"):
+    for directory in ("backend", "deployments", "sdk", "wasm", "scripts", ".tome"):
         markdown.extend((ROOT / directory).rglob("*.md"))
     # Dependency and build output can contain third-party Markdown with links
     # that are intentionally outside this repository's documentation contract.

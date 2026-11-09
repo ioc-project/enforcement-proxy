@@ -76,7 +76,7 @@ if args[0] == 'compose':
     if args[-3:] == ['ps', '--all', '--services']:
         print(os.getenv('EXISTING_SERVICES', ''))
     if args[-2:] == ['config', '--services']:
-        print('envoy\\nagentbridge\\nmediation-core\\npostgres\\nfrontend')
+        print('envoy\\nagentbridge\\nmediation-core\\npostgres')
 ''')
         docker.chmod(0o755)
         runtime = self.repo / "scripts/runtime/run-enforcement-proxy-runtime.sh"
@@ -328,7 +328,7 @@ sys.exit(int(os.getenv('RUNTIME_EXIT', '0')))
                 runtime = self.runtime_calls()
                 self.assertEqual([(call['action'], call['build']) for call in runtime], [('up', 'false')])
                 self.assertEqual(runtime[0]['env'], str(self.owner))
-                interfaces = [call for call in self.calls() if 'up' in call and call[-2:] == ['demo-noa-ui', 'frontend']]
+                interfaces = [call for call in self.calls() if 'up' in call and call[-1:] == ['demo-noa-ui']]
                 self.assertEqual(len(interfaces), 1)
                 self.assertIn('--no-deps', interfaces[0], 'UI startup must not recreate controller-owned workloads from their unsteered source definitions')
                 values = runtime[0]['owner']
@@ -350,7 +350,7 @@ sys.exit(int(os.getenv('RUNTIME_EXIT', '0')))
                 artifact_agents = {item['agent_id'] for item in artifact['workloads'] if item['kind'] == 'agent'} | {artifact['external_destinations'][0]['agent_id']}
                 self.assertEqual(artifact_agents, returned_agents)
                 legacy = {'enforcement-envoy', 'enforcement-mediation-core', 'enforcement-postgres',
-                          'enforcement-shadi-verifier', 'enforcement-explorer-ui', 'demo-credentials'}
+                          'enforcement-shadi-verifier', 'demo-credentials'}
                 self.assertFalse(any(legacy.intersection(call) for call in self.calls()))
                 self.assertFalse(any('/multi-agentic-systems' in path and path.endswith('systems') and method == 'GET' for method, path, _ in fixture.calls))
 
@@ -556,7 +556,7 @@ with open(os.environ['TEST_RUNTIME_LOG'],'a') as log:
         self.demo.log.unlink()
         self.demo.runtime_log.unlink()
         result = self.demo.run_demo('down', 'openshell',
-            EXISTING_SERVICES='demo-noa-ui\nnoa\npostgres\nmediation-core\nfrontend\nioc-scale-cfn-svc')
+            EXISTING_SERVICES='demo-noa-ui\nnoa\npostgres\nmediation-core\nioc-scale-cfn-svc')
         self.assertEqual(result.returncode, 0, result.stderr)
         removed = [call[-1] for call in self.demo.calls() if 'rm' in call]
         self.assertEqual(set(removed), {'demo-noa-ui', 'noa'})

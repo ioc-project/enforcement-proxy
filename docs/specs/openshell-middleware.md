@@ -141,8 +141,8 @@ not receive the Docker socket, signer, middleware keys or installation state.
 
 Keep the flavor boundary narrow: OpenShell owns transport authentication, sandbox/policy
 translation and middleware mapping. Authorization, CF configuration/client, capture, journal,
-controller reconciliation, persistence and read/UI surfaces remain common. The NOA Docker profile uses
-the same running CF/OXP, mediation core, PostgreSQL and Explorer as the Envoy and SHADi Docker
+controller reconciliation, persistence and read APIs remain common. The NOA Docker profile uses
+the same running CF/OXP, mediation core and PostgreSQL as the Envoy and SHADi Docker
 demos. One protected owner file, canonical identity input and controller installation survive
 adapter switches; only adapter/workload resources are retired. There is no parallel backend
 or per-flavor database. Native OpenShell generation files are separate from application PKI

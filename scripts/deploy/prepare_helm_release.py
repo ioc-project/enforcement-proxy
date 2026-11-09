@@ -20,11 +20,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--mediation-core-image", required=True)
     parser.add_argument("--sidecar-image", required=True)
     parser.add_argument("--wasm-image", required=True)
-    parser.add_argument("--frontend-image")
     parser.add_argument("--shadi-image")
     parser.add_argument("--operator-image")
     parser.add_argument("--mcp-guard-image")
-    for image in ("mediation-core", "sidecar", "wasm", "frontend", "shadi", "operator", "mcp-guard"):
+    for image in ("mediation-core", "sidecar", "wasm", "shadi", "operator", "mcp-guard"):
         parser.add_argument(f"--{image}-digest")
     parser.add_argument("--revision", default="")
     parser.add_argument("--tag", required=True)
@@ -64,7 +63,7 @@ def main() -> int:
         return 2
 
     images = {}
-    for name in ("mediation-core", "sidecar", "wasm", "frontend", "shadi", "operator", "mcp-guard"):
+    for name in ("mediation-core", "sidecar", "wasm", "shadi", "operator", "mcp-guard"):
         argument = name.replace("-", "_")
         repository = getattr(args, f"{argument}_image")
         digest = getattr(args, f"{argument}_digest")

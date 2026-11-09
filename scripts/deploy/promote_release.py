@@ -11,7 +11,7 @@ import time
 IMAGES = ['ioc-scaling-enforcement-mediation'] + [
     'ioc-scaling-enforcement-proxy-' + name for name in
     ('operator', 'operator-docker', 'sidecar', 'wasm', 'openshell-middleware', 'shadi-verifier', 'shadi-host',
-     'slim-mcp-host', 'mcp-ingress-guard', 'ui')]
+     'slim-mcp-host', 'mcp-ingress-guard')]
 
 
 def run(args):

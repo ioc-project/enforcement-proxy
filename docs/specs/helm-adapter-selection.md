@@ -3,7 +3,7 @@
 <!-- kind: source -->
 
 Updated 2026-10-30. The chart installs the canonical identity controller and optional shared
-mediation-core, PostgreSQL and Explorer UI. It no longer renders a manually configured Envoy
+mediation-core and PostgreSQL. It no longer renders a manually configured Envoy
 proxy or SHADi verifier. [Automatic setup](adapter-setup.md) owns the reconciliation contract;
 Beads `lqyw` tracks live acceptance of the rebuilt integrations separately from offline tests.
 
@@ -39,7 +39,7 @@ routes, credentials, verifier resources and runtime gates from the scoped deploy
 ## Shared services and trust
 
 `runtime.enabled=false` installs only controller resources. With shared services enabled,
-`postgres.enabled` controls local debug persistence and `frontend.enabled` controls the UI.
+`postgres.enabled` controls local debug persistence. The OSS chart has no proxy frontend.
 CF and OXP remain external. The chart does not provision their identities, policies or credentials.
 Audit mode selection follows [audit persistence](audit-persistence-settings.md). CFN is the default
 and requires a configured CF destination; forwarding uses the published CF-owned ingestion client.

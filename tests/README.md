@@ -38,8 +38,8 @@ Keep `__init__.py` in each test directory so recursive discovery includes it.
 Use module invocations rather than executing test files directly. Put shared
 fixtures in `support/`; keep module-specific fixtures beside their tests.
 
-Backend Go tests remain beside their implementation (`make backend-test`). Frontend
-and NOA UI tests remain with their applications. Live integration and kernel
+Backend Go tests remain beside their implementation (`make backend-test`). NOA UI
+tests remain with the demo application. Live integration and kernel
 qualification drivers stay in `scripts/integration/` and are run explicitly;
 passing this Python suite does not qualify a live CF/OXP deployment.
 

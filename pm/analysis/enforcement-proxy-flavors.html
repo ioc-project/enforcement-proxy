@@ -171,7 +171,7 @@ ol.rules b{color:var(--ink);font-weight:600}
     </figure></div>
     <div class="dos-body">
       <dl class="spec">
-        <dt>shared, every flavor</dt><dd>The mediation core (<code>buffer → submit → apply → record → emit</code>), the Enforcement client, the evidence writer, the tracing emitter, the control plane, and the audit BFF with its explorer UI.</dd>
+        <dt>shared, every flavor</dt><dd>The mediation core (<code>buffer → submit → apply → record → emit</code>), the Enforcement client, the evidence writer, the tracing emitter, the control plane, and the audit API.</dd>
         <dt>per flavor</dt><dd><b>The mediation adapter, and nothing else.</b> It terminates arrival and expresses <code>block</code> in the local transport. Three are named — AgentBridge, Envoy filter, supervisor; two are deferred and unnamed; one flavor has none.</dd>
         <dt>optional, beside it</dt><dd>The <b>containment layer</b> — a kernel-enforced egress allow-list plus a single SOCKS5 exit gate, with AGNTCY SHADI&rsquo;s <code>shadi_sandbox</code> as its first implementation. It <b>contains but does not mediate</b>: no TLS termination, so no <code>Disposition</code> and no audit record. It applies to the two AgentBridge modes — shipped alongside the relay, and a precondition of the hosted one.</dd>
         <dt>dispositions</dt><dd><code>allow</code> and <code>block</code> are the initial delivery on every flavor. <code>modify</code> and <code>inject</code> are <b>deferred, not dropped</b> — a build receiving one it does not implement must fail explicitly rather than downgrade.</dd>

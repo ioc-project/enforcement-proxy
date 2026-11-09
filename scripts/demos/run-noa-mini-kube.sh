@@ -19,7 +19,7 @@ usage() {
     'verify/smoke  Verify the deployed NOA enforcement flow.' \
     'status/logs   Inspect only the demo workloads and operator.' \
     'template      Render public demo infrastructure manifests without applying them.' \
-    'port-forward  Open chat/explorer locally; Ctrl-C stops only these port-forwards.' \
+    'port-forward  Open chat locally; Ctrl-C stops only these port-forwards.' \
     '' \
     'Configuration: copy demos/mini-kube/noa/config/.env.sample to demos/mini-kube/noa/config/.env and set the LLM settings.' \
     'Overrides: NOA_K8S_LLM_ENV, NOA_K8S_LINUX_DIR, NOA_K8S_PROFILE=ioc-noa-<session>, PYTHON.' \

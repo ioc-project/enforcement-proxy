@@ -8,7 +8,6 @@
 {{- define "ep.component" -}}
 {{- $prefix := default "ioc-enforcement-proxy" .root.Values.fullnameOverride -}}
 {{- $suffix := .name -}}
-{{- if eq .name "frontend" -}}{{- $suffix = "explorer-ui" -}}{{- end -}}
 {{- printf "%s-%s" ($prefix | trunc (int (default 48 .prefixLimit)) | trimSuffix "-") $suffix -}}
 {{- end -}}
 {{- define "ep.selector" -}}

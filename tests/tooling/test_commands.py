@@ -172,7 +172,7 @@ class CIWorkflowTest(unittest.TestCase):
         self.assertNotIn('cache-from', export)
         self.assertNotIn('push', export)
         releases = [step for step in publish['steps'] if '--name ' in step.get('run', '')]
-        self.assertEqual(len(releases), 11)
+        self.assertEqual(len(releases), 10)
         names = {step['run'].split('--name ', 1)[1].split()[0] for step in releases}
         self.assertEqual(names, {image['name'] for job in image_jobs for image in job['strategy']['matrix']['image']} | {'operator-docker', 'shadi-host'})
         self.assertEqual(export['labels'], primary['with']['labels'])

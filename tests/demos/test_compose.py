@@ -43,7 +43,7 @@ class DemoComposeTest(unittest.TestCase):
                           BFF_GRPC_ALLOW_INSECURE_LOCAL="true", AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL="true",
                           MAX_MEDIATED_BODY_BYTES="65536", AUDIT_CAPTURE_MAX_BYTES="4096", AUDIT_REDACT_PATTERNS="[]",
                           DB_PASSWORD="fixture", JOURNAL_TLS_DIRECTORY=str(directory / "trust"),
-                          FRONTEND_PORT="18091", CFN_NAME="fixture", CF_DEMO_CE_TAG="latest",
+                          CFN_NAME="fixture", CF_DEMO_CE_TAG="latest",
                           DEMO_CE_NAME="noa-demo-ce", DEMO_CE_CONFIG_FILE=str(CONFIG),
                           NOA_RUNTIME_UID="1000", NOA_RUNTIME_GID="1000")
             values.update(overrides or {})
@@ -74,18 +74,18 @@ class DemoComposeTest(unittest.TestCase):
                 services = self.render_noa_profile(adapter)
                 self.assertIn(gateway, services)
                 self.assertIn("mediation-core", services)
-                self.assertIn("frontend", services)
+                self.assertNotIn("frontend", services)
+                self.assertIn("demo-noa-ui", services)
                 self.assertIn("postgres", services)
                 self.assertFalse(any(name.startswith("enforcement-") for name in services))
                 self.assertNotIn("demo-credentials", services)
-                self.assertEqual(services["frontend"]["environment"]["API_UPSTREAM_URL"], "http://mediation-core:8082")
                 self.assertEqual(services["mediation-core"]["environment"]["DB_HOST"], "postgres")
 
     def test_all_flavors_have_identical_shared_service_and_volume_definitions(self):
         settings = {'JOURNAL_TLS_DIRECTORY': '/private/shared/journal',
                     'BFF_GRPC_ALLOW_INSECURE_LOCAL': 'false', 'AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL': 'false'}
         models = [self.render_noa(adapter, settings) for adapter in ('envoy', 'shadi', 'openshell')]
-        for name in ('postgres', 'mediation-core', 'frontend', 'ioc-scale-db', 'ioc-scale-cfn-svc',
+        for name in ('postgres', 'mediation-core', 'ioc-scale-db', 'ioc-scale-cfn-svc',
                      'ioc-scale-cf-mgmt-svc', 'oxp-api', 'clickhouse-server', 'otel-collector', 'event-exporter'):
             with self.subTest(service=name):
                 self.assertEqual(models[0]['services'][name], models[1]['services'][name])
@@ -97,7 +97,7 @@ class DemoComposeTest(unittest.TestCase):
     def test_container_display_names_match_main_without_changing_native_service_keys(self):
         common = {
             "postgres": "enforcement-postgres", "mediation-core": "enforcement-mediation-core",
-            "frontend": "enforcement-explorer-ui", "noa": "api", "noa-mcp": "mcp",
+            "noa": "api", "noa-mcp": "mcp",
             "demo-noa-ui": "ui", "mcp-network": "mcp-network", "mcp-ingress-guard": "mcp-ingress-guard",
             "event-exporter": "event-exporter",
             **{f"noa-{role}-agent": f"{role}-agent" for role in ("schedule", "itinerary", "concierge")},
@@ -209,7 +209,7 @@ class DemoComposeTest(unittest.TestCase):
     def test_runtime_policy_and_image_overrides_use_canonical_inputs(self):
         overrides = {"CF_ENFORCEMENT_ADDRESS": "other-cf:9103", "CF_ENFORCEMENT_TIMEOUT": "750ms",
                      "AUDIT_JOURNAL_ADDRESS": "other-journal:8181", "AUDIT_CAPTURE_MAX_BYTES": "2048",
-                     "MEDIATION_CORE_IMAGE": "registry/core:pin", "FRONTEND_IMAGE": "registry/ui:pin",
+                     "MEDIATION_CORE_IMAGE": "registry/core:pin",
                      "SHADI_HOST_IMAGE": "registry/host:pin", "SHADI_VERIFIER_IMAGE": "registry/verifier:pin",
                      "SLIM_MCP_HOST_IMAGE": "registry/mcp:pin", "SIDECAR_IMAGE": "registry/sidecar:pin",
                      "TRACEPARENT_WASM_IMAGE": "registry/wasm:pin"}
@@ -218,7 +218,6 @@ class DemoComposeTest(unittest.TestCase):
             for key in ("CF_ENFORCEMENT_ADDRESS", "CF_ENFORCEMENT_TIMEOUT", "AUDIT_JOURNAL_ADDRESS", "AUDIT_CAPTURE_MAX_BYTES"):
                 self.assertEqual(services[gateway]["environment"][key], overrides[key])
             self.assertEqual(services["mediation-core"]["image"], overrides["MEDIATION_CORE_IMAGE"])
-            self.assertEqual(services["frontend"]["image"], overrides["FRONTEND_IMAGE"])
             if adapter == "shadi":
                 self.assertEqual(services["noa-caller-host"]["image"], overrides["SHADI_HOST_IMAGE"])
                 self.assertEqual(services["noa-mcp-host"]["image"], overrides["SLIM_MCP_HOST_IMAGE"])
@@ -228,7 +227,7 @@ class DemoComposeTest(unittest.TestCase):
         for adapter, components in (("envoy", ("envoy", "sidecar-installer", "traceparent-wasm-installer")),
                                     ("shadi", ("agentbridge", "noa-caller-host", "noa-moderator-host", "noa-mcp-host"))):
             services = self.render_noa_profile(adapter, {"DOCKER_DEFAULT_PLATFORM": "linux/amd64"})
-            for name in ("postgres", "mediation-core", "frontend", *components):
+            for name in ("postgres", "mediation-core", *components):
                 with self.subTest(adapter=adapter, service=name):
                     self.assertEqual(services[name].get("platform"), "linux/arm64")
             self.assertEqual(services["noa"]["platform"], "linux/arm64")

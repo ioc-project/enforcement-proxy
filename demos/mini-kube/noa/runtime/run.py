@@ -38,7 +38,7 @@ NAMESPACE = "ioc-noa-demo"
 OPERATOR_NAMESPACE = "ioc-noa-operator"
 PROXY = "docker.io/istio/proxyv2@sha256:33d4df3e5ada35be28e86fd84212cab895cd506405f3f5eb3dd4c0a33d90c881"
 WORKLOADS = ("noa-schedule-agent", "noa-itinerary-agent", "noa-concierge-agent")
-LOCAL_IMAGES = ("chat", "explorer", "plugin", "operator", "mediation-core", "wasm", "mcp-guard")
+LOCAL_IMAGES = ("chat", "plugin", "operator", "mediation-core", "wasm", "mcp-guard")
 def image_reference(value):
     if isinstance(value, str):
         return value
@@ -49,7 +49,7 @@ IMAGE_SOURCES = settings.images(yaml.safe_load((DEMO_ROOT / "helm/values.yaml").
 IMAGE_SOURCES.update(cf_platform.image_sources(ENV))
 if ADAPTER == "shadi":
     import shadi
-    LOCAL_IMAGES = ("chat", "explorer", "mediation-core", "operator", *shadi.IMAGES)
+    LOCAL_IMAGES = ("chat", "mediation-core", "operator", *shadi.IMAGES)
     IMAGE_SOURCES["shadi-mas"] = ENV.get("NOA_K8S_IMAGE_SHADI_MAS") or shadi.IMAGES["shadi-mas"]
 
 
@@ -216,12 +216,9 @@ def require_network_policy(cluster):
     # separately establishes its actual deny/isolation behavior.
 
 
-def build_apps(include_explorer=True):
-    # The MAS and CE are published artifacts; only the two UIs are built here.
+def build_apps():
+    # The MAS and CE are published artifacts; only the NOA chat UI is built here.
     command("docker", "build", "-t", IMAGE_SOURCES["chat"], DEMO_ROOT / "ui")
-    if include_explorer:
-        command("docker", "build", "-f", ROOT / "deployments/docker/Dockerfile.enforcement-proxy-frontend",
-                "-t", IMAGE_SOURCES["explorer"], ROOT / "frontend")
 
 
 def build_identity_binary(directory):
@@ -266,7 +263,7 @@ def build_local(directory):
 
 
 def enforcement_keys():
-    shared = ("mediation-core", "explorer")
+    shared = ("mediation-core",)
     return shared + (("plugin", "wasm", "operator", "mcp-guard") if ADAPTER == "envoy" else
                      ("operator", "shadi-verifier", "shadi-host", "slim-mcp-host"))
 
@@ -285,7 +282,7 @@ def prepare_images(directory, force=False):
         for key in enforcement_keys():
             command("docker", "pull", IMAGE_SOURCES[key])
         if should_build:
-            build_apps(include_explorer=False)
+            build_apps()
             if ADAPTER == "shadi":
                 import shadi
                 inputs = shadi.build_inputs(IMAGE_SOURCES["noa"])["shadi-mas"]
@@ -716,8 +713,7 @@ def activate(cluster, images, mas_id):
         return
     for item in identity.config(mas_id, ENV)['workloads']:
         cluster.wait(item['workload_ref'].split('/Deployment:', 1)[1])
-    for name in ("noa-ui", "frontend"):
-        cluster.wait(name)
+    cluster.wait("noa-ui")
     if ADAPTER == "envoy":
         wait_proxies(cluster)
     wait_runtime_grants(cluster, supplied)
@@ -815,7 +811,6 @@ def verify(cluster):
 def serve(cluster):
     # Keep platform forwards alive during manual onboarding; NOA UI starts after attach.
     ports = (("noa-ui", int(ENV.get("NOA_UI_PORT", 18090)), 80),
-             ("frontend", int(ENV.get("EXPLORER_UI_PORT", 18091)), 80),
              ("ioc-scale-cf-mgmt-svc", int(ENV.get("MGMT_PORT", 9000)), 9000),
              ("ioc-scale-cf-mgmt-plane-ui", int(ENV.get("CF_UI_PORT", 9001)), 9001),
              ("mediation-core", int(ENV.get("AUDIT_HTTP_PORT", 18082)), 8082))

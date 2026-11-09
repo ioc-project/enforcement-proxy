@@ -62,12 +62,11 @@ spec:
     def test_compose_names_keep_storage_prefix_and_forward_targets(self):
         result = subprocess.run(['helm', 'template', 'ep', str(ROOT / 'deployments/helm/ioc-enforcement-proxy'),
                                  '-f', str(ROOT / 'deployments/helm/ioc-enforcement-proxy/tests/operator-values.yaml'),
-                                 '--set', 'runtime.enabled=true,frontend.enabled=true'], capture_output=True, text=True)
+                                 '--set', 'runtime.enabled=true'], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         actual = self.bridge.references(result.stdout)
-        self.assertEqual(actual['_deployments'], ['deployment/ioc-enforcement-proxy-explorer-ui', 'deployment/ioc-enforcement-proxy-mediation-core', 'deployment/ioc-enforcement-proxy-operator'])
+        self.assertEqual(actual['_deployments'], ['deployment/ioc-enforcement-proxy-mediation-core', 'deployment/ioc-enforcement-proxy-operator'])
         self.assertEqual(actual['_mediationCoreService'], 'ioc-enforcement-proxy-mediation-core')
-        self.assertEqual(actual['_frontendService'], 'ioc-enforcement-proxy-explorer-ui')
         self.assertEqual(actual['_fullname'], 'ep-ioc-enforcement-proxy')
 
     def setUp(self):
@@ -110,15 +109,14 @@ source "$1"
 ENFORCEMENT_ENV_FILES=("$2" "$3")
 ENFORCEMENT_LOCAL_ENV_FILES=("$3")
 enforcement_resolve_images "$4"
-printf '%s\\n' "$MEDIATION_CORE_IMAGE" "$FRONTEND_IMAGE" "$SIDECAR_IMAGE" "$TRACEPARENT_WASM_IMAGE" "$SHADI_VERIFIER_IMAGE" "$SHADI_HOST_IMAGE" "${SLIM_MCP_HOST_IMAGE:-}"
+printf '%s\\n' "$MEDIATION_CORE_IMAGE" "$SIDECAR_IMAGE" "$TRACEPARENT_WASM_IMAGE" "$SHADI_VERIFIER_IMAGE" "$SHADI_HOST_IMAGE" "${SLIM_MCP_HOST_IMAGE:-}"
 ''', "images", str(HELPER), str(base), str(local), mode], env=env, text=True, capture_output=True)
 
     def test_local_dev_defaults_ignore_inherited_published_tags(self):
         result = self.resolve(inherited="ENFORCEMENT_PROXY_MEDIATION_TAG=latest\nCF_REGISTRY=registry.example/team\n")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.splitlines(), [
-            "ioc-scaling-enforcement-mediation:dev", "ioc-enforcement-proxy-ui:dev",
-            "ioc-enforcement-sidecar:dev", "ioc-enforcement-traceparent:dev",
+            "ioc-scaling-enforcement-mediation:dev", "ioc-enforcement-sidecar:dev", "ioc-enforcement-traceparent:dev",
             "ioc-enforcement-shadi-verifier:dev", "ioc-enforcement-shadi-host:dev",
             "ioc-enforcement-slim-mcp-host:dev"])
 
@@ -132,13 +130,12 @@ printf '%s\\n' "$MEDIATION_CORE_IMAGE" "$FRONTEND_IMAGE" "$SIDECAR_IMAGE" "$TRAC
         self.assertEqual(result.stdout.splitlines()[-1], pinned)
 
     def test_published_registry_and_tags_follow_shell_then_local_then_inherited(self):
-        result = self.resolve("pull", inherited="CF_REGISTRY=registry.example/team\nENFORCEMENT_PROXY_UI_TAG=base\n",
-                              settings="ENFORCEMENT_PROXY_UI_TAG=local\nENFORCEMENT_SIDECAR_TAG=local-sidecar\n",
-                              ENFORCEMENT_PROXY_UI_TAG="shell")
+        result = self.resolve("pull", inherited="CF_REGISTRY=registry.example/team\nENFORCEMENT_PROXY_MEDIATION_TAG=base\n",
+                              settings="ENFORCEMENT_PROXY_MEDIATION_TAG=local\nENFORCEMENT_SIDECAR_TAG=local-sidecar\n",
+                              ENFORCEMENT_PROXY_MEDIATION_TAG="shell")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.splitlines()[:3], [
-            "registry.example/team/ioc-scaling-enforcement-mediation:latest",
-            "registry.example/team/ioc-scaling-enforcement-proxy-ui:shell",
+        self.assertEqual(result.stdout.splitlines()[:2], [
+            "registry.example/team/ioc-scaling-enforcement-mediation:shell",
             "registry.example/team/ioc-scaling-enforcement-proxy-sidecar:local-sidecar"])
 
     def test_full_image_override_and_digest_are_preserved(self):
@@ -150,13 +147,13 @@ printf '%s\\n' "$MEDIATION_CORE_IMAGE" "$FRONTEND_IMAGE" "$SIDECAR_IMAGE" "$TRAC
 
     def test_literal_env_handles_quotes_comments_duplicates_and_empty_override(self):
         marker = self.path / "must-not-exist"
-        result = self.resolve("pull", inherited="ENFORCEMENT_PROXY_UI_TAG=base\n", settings=(
+        result = self.resolve("pull", inherited="ENFORCEMENT_PROXY_MEDIATION_TAG=base\n", settings=(
             'export CF_REGISTRY = "registry.example/team" # location\r\n'
             'ENFORCEMENT_SIDECAR_TAG=old\nENFORCEMENT_SIDECAR_TAG="new" # last wins\n'
-            'ENFORCEMENT_PROXY_UI_TAG=\n' + f'UNRELATED=$(touch {marker})\n'))
+            'ENFORCEMENT_PROXY_MEDIATION_TAG=\n' + f'UNRELATED=$(touch {marker})\n'))
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.splitlines()[1:3], [
-            "registry.example/team/ioc-scaling-enforcement-proxy-ui:latest",
+        self.assertEqual(result.stdout.splitlines()[:2], [
+            "registry.example/team/ioc-scaling-enforcement-mediation:latest",
             "registry.example/team/ioc-scaling-enforcement-proxy-sidecar:new"])
         self.assertFalse(marker.exists())
 
@@ -365,12 +362,11 @@ if tool == 'docker' and args[:2] == ['image', 'inspect']:
             with self.subTest(adapter=adapter):
                 self.log.unlink(missing_ok=True)
                 self.settings.write_text("CF_REGISTRY=registry.example/team\nENFORCEMENT_PROXY_MEDIATION_TAG=pinned\n")
-                self.values.write_text("frontend:\n  enabled: true\nimages:\n  frontend:\n    repository: registry.example/custom-ui\n    tag: selected\n")
+                self.values.write_text("images:\n  mediationCore:\n    repository: registry.example/custom-core\n    tag: selected\n")
                 result, calls = self.launch("load", adapter, KUBERNETES_IMAGES="pull")
                 self.assertEqual(result.returncode, 0, result.stderr)
                 pulled = [c["args"][-1] for c in calls if c["tool"] == "docker" and c["args"][0] == "pull"]
-                self.assertIn("registry.example/team/ioc-scaling-enforcement-mediation:pinned", pulled)
-                self.assertIn("registry.example/custom-ui:selected", pulled)
+                self.assertIn("registry.example/custom-core:selected", pulled)
                 self.assertFalse(any(c["tool"] == "docker" and c["args"][0] == "build" for c in calls))
                 loaded = next(c["args"] for c in calls if c["tool"] == "minikube" and c["args"][:2] == ["image", "load"])
                 self.assertTrue(set(pulled).issubset(loaded))
@@ -404,8 +400,7 @@ if tool == 'docker' and args[:2] == ['image', 'inspect']:
         self.assertNotIn("postgres", " ".join(restarted_args))
         self.assertTrue(any("custom-enforcement-database" in c["args"] for c in calls if c["tool"] == "kubectl"))
 
-    def test_disabled_frontend_is_not_built_or_loaded(self):
-        self.values.write_text("frontend:\n  enabled: false\n")
+    def test_proxy_frontend_is_not_built_or_loaded(self):
         result, calls = self.launch("build", "shadi", GITHUB_TOKEN="fixture")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(any("Dockerfile.enforcement-proxy-frontend" in " ".join(c["args"]) for c in calls))
@@ -564,9 +559,8 @@ class PrepareHelmReleaseTest(unittest.TestCase):
             destination = Path(directory) / "chart"
             digest = "sha256:" + "a" * 64
             result = self.run_prepare(destination, extra=(
-                "--frontend-image", "ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-ui",
                 "--mediation-core-digest", digest, "--sidecar-digest", digest,
-                "--wasm-digest", digest, "--frontend-digest", digest,
+                "--wasm-digest", digest,
                 "--shadi-image", "ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-shadi-verifier",
                 "--shadi-digest", digest,
                 "--operator-image", "ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-operator",
@@ -575,12 +569,11 @@ class PrepareHelmReleaseTest(unittest.TestCase):
             ))
             self.assertEqual(result.returncode, 0, result.stderr)
             values = (destination / "values.yaml").read_text()
-            self.assertEqual(values.count("@" + digest), 6)
+            self.assertEqual(values.count("@" + digest), 5)
             evidence = json.loads((destination / "release.json").read_text())
             self.assertEqual(evidence["revision"], "b" * 40)
-            self.assertEqual(len(evidence["images"]), 6)
+            self.assertEqual(len(evidence["images"]), 5)
             self.assertEqual(evidence["images"]["mediation-core"], "ghcr.io/cisco-eti/ioc-scaling-enforcement-mediation:2026-09-22-abcdef0@" + digest)
-            self.assertEqual(evidence["images"]["frontend"], "ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-ui:2026-09-22-abcdef0@" + digest)
             source = Path(__file__).parents[2] / "deployments/helm/ioc-enforcement-proxy"
             render = subprocess.run([
                 "helm", "template", "release", str(destination),
@@ -591,11 +584,9 @@ class PrepareHelmReleaseTest(unittest.TestCase):
                 "--set-string", "operator.runtime.BOUNDARY_ACTIVITY_ENABLED=false",
                 "--set", "operator.runtime.CF_ENFORCEMENT_ADDRESS=cf.example.org:443",
                 "--set", "operator.runtime.AUDIT_JOURNAL_ADDRESS=journal.example.org:443",
-                "--set", "frontend.enabled=true",
-                "--set", "frontend.apiBaseUrl=https://bff.example.org",
             ], text=True, capture_output=True)
             self.assertEqual(render.returncode, 0, render.stderr)
-            for name in ("mediation-core", "operator", "frontend"):
+            for name in ("mediation-core", "operator"):
                 self.assertIn(evidence["images"][name], render.stdout)
             # Adapter artifacts are immutable release inputs; the controller
             # creates their per-MAS resources, rather than static Helm proxies.

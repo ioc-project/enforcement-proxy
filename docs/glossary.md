@@ -192,7 +192,9 @@ Host for the Go HTTP mediation shared library and Rust traceparent Wasm extensio
 
 ## Explorer UI
 
-Implemented local debugging UI for audit records, correlated flows, metrics and audit-destination settings through the mediation-core BFF. It is not deployed in production. Rafael accepted completion of the local debug scope on 2026-10-28 (`3sm`, `3sm.1–3`, `58t.4` closed). Route/CF/security configuration remains deployment-owned; full traces and CE reasons cannot be assumed present.
+Historical proxy debugging UI, removed from the OSS distribution on 2026-11-09. Audit records,
+correlated flows, metrics and audit-destination settings remain available through the mediation-core
+HTTP/gRPC APIs. The separate NOA application UI remains in the demo.
 
 ## GATS
 

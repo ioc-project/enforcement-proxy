@@ -55,7 +55,7 @@ class NoaKubernetesTest(unittest.TestCase):
         objects = self.render()
         for kind in ('Deployment', 'Service'):
             names = {o['metadata']['name'] for o in objects if o['kind'] == kind}
-            self.assertTrue(({'ioc-scale-demo-noa-enforcement-mediation-core', 'ioc-scale-demo-noa-enforcement-explorer-ui', 'ioc-scale-demo-noa-enforcement-postgres'} if kind == 'Deployment' else {'mediation-core', 'frontend', 'postgres'}) <= names)
+            self.assertTrue(({'ioc-scale-demo-noa-enforcement-mediation-core', 'ioc-scale-demo-noa-enforcement-postgres'} if kind == 'Deployment' else {'mediation-core', 'postgres'}) <= names)
             self.assertFalse(any(n.startswith('enforcement-') for n in names))
 
     def test_mediation_probes_keep_database_free_settings_available_in_every_audit_mode(self):
@@ -299,7 +299,7 @@ class NoaSettingsTest(unittest.TestCase):
 
     def test_legacy_enforcement_image_aliases_are_ignored_in_shell_and_files(self):
         legacy = {name: 'registry.invalid/legacy:must-not-select' for name in (
-            'DEMO_MEDIATION_IMAGE', 'DEMO_EXPLORER_IMAGE', 'DEMO_SIDECAR_IMAGE',
+            'DEMO_MEDIATION_IMAGE', 'DEMO_SIDECAR_IMAGE',
             'DEMO_WASM_IMAGE', 'DEMO_SHADI_VERIFIER_IMAGE', 'DEMO_SHADI_HOST_IMAGE')}
         canonical = {name: 'registry.example/current-' + key + ':selected'
                      for key, name in settings.ENFORCEMENT_IMAGES.items()}
@@ -392,7 +392,7 @@ class NoaSettingsTest(unittest.TestCase):
 
 class MinikubeDemoDispatchTest(unittest.TestCase):
     def setUp(self):
-        image_keys = {'MEDIATION_CORE_IMAGE', 'FRONTEND_IMAGE', 'SIDECAR_IMAGE',
+        image_keys = {'MEDIATION_CORE_IMAGE', 'SIDECAR_IMAGE',
                       'TRACEPARENT_WASM_IMAGE', 'OPERATOR_IMAGE', 'SHADI_VERIFIER_IMAGE',
                       'SHADI_HOST_IMAGE', 'SLIM_MCP_HOST_IMAGE', 'MCP_GUARD_IMAGE'}
         self.env = {key: value for key, value in os.environ.items()

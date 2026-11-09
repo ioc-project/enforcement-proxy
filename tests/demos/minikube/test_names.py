@@ -16,7 +16,7 @@ class NamesTest(unittest.TestCase):
         names = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(names)
         for role, suffix in {'noa':'api', 'noa-moderator':'moderator', 'noa-mcp':'mcp',
-                             'noa-ui':'ui', 'frontend':'enforcement-explorer-ui',
+                             'noa-ui':'ui',
                              'operator':'enforcement-operator', 'postgres':'enforcement-postgres',
                              'mediation-core':'enforcement-mediation-core', 'event-exporter':'event-exporter'}.items():
             self.assertEqual(names.deployment(role, {}), 'ioc-scale-demo-noa-'+suffix)
@@ -48,9 +48,9 @@ class NamesTest(unittest.TestCase):
             deployments = {o['metadata']['name'] for o in objects if o['kind'] == 'Deployment'}
             self.assertTrue({prefix+'-'+s for s in ('api', 'moderator', 'schedule-agent', 'itinerary-agent',
                                                    'concierge-agent', 'mcp', 'ui', 'enforcement-mediation-core',
-                                                   'enforcement-explorer-ui', 'enforcement-postgres')} <= deployments)
+                                                   'enforcement-postgres')} <= deployments)
             services = {o['metadata']['name'] for o in objects if o['kind'] == 'Service'}
-            self.assertTrue({'noa', 'noa-mcp', 'mediation-core', 'frontend', 'postgres'} <= services)
+            self.assertTrue({'noa', 'noa-mcp', 'mediation-core', 'postgres'} <= services)
             pvc = {o['metadata']['name'] for o in objects if o['kind'] == 'PersistentVolumeClaim'}
             self.assertIn('postgres-data', pvc)
             self.assertTrue({'ioc-scale-oxp-api', 'ioc-scale-oxp-rabbitmq', 'ioc-scale-oxp-clickhouse',

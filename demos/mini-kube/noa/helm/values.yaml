@@ -49,9 +49,6 @@ images:
   chat:
     repository: ioc-noa-mini-kube-ui
     tag: dev
-  explorer:
-    repository: ioc-noa-mini-kube-explorer
-    tag: dev
   wasm:
     repository: ioc-noa-mini-kube-wasm
     tag: dev

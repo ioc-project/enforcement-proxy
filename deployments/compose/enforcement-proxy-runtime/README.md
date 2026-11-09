@@ -48,7 +48,7 @@ and `RUNTIME_CONTROLLER_PROJECT` in its protected installation env to select the
 container name and Compose group. These values are fixed for that private state
 root; a shared supervisor retains its single selected name and group across MAS.
 Kubernetes uses the same scoped component pattern: `ioc-enforcement-proxy-operator`,
-`ioc-enforcement-proxy-mediation-core`, `ioc-enforcement-proxy-explorer-ui` and
+`ioc-enforcement-proxy-mediation-core` and
 `ioc-enforcement-proxy-postgres`. An explicit `fullnameOverride` selects the prefix; long prefixes are shortened to keep
 operator RBAC names within Kubernetes limits. PVC and credential names retain
 the installation prefix.

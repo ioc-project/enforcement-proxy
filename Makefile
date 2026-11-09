@@ -4,7 +4,6 @@ BACKEND := backend
 GO_VERSION ?= 1.25.9
 MEDIATION_CORE_IMAGE ?= ioc-scaling-enforcement-mediation:$(if $(ENFORCEMENT_PROXY_MEDIATION_TAG),$(ENFORCEMENT_PROXY_MEDIATION_TAG),dev)
 SIDECAR_IMAGE ?= ioc-enforcement-sidecar:$(if $(ENFORCEMENT_SIDECAR_TAG),$(ENFORCEMENT_SIDECAR_TAG),dev)
-FRONTEND_IMAGE ?= ioc-enforcement-proxy-ui:$(if $(ENFORCEMENT_PROXY_UI_TAG),$(ENFORCEMENT_PROXY_UI_TAG),dev)
 BUILD_SECRET := --secret id=github_token,env=GITHUB_TOKEN
 MINIKUBE_PROFILE ?= minikube
 KUBERNETES_NAMESPACE ?= ioc-enforcement
@@ -52,23 +51,18 @@ help: demo-help
 	@echo "Runtime: make dev action=up|doctor|config|build|status|logs|down build=true|false"
 	@echo "Minikube: make minikube-run images=local|pull build=true|false | make minikube-image-refs"
 	@echo "Development: make check | make build | make test | make docs-beads-check"
-	@echo "Applications: make frontend-build frontend-test | make demo-test"
-	@echo "Images: make docker-build-backend | make sidecar-build | make shadi-verifier-image | make shadi-host-image | make frontend-image"
+	@echo "Applications: make demo-test"
+	@echo "Images: make docker-build-backend | make sidecar-build | make shadi-verifier-image | make shadi-host-image"
 	@echo "Deployment checks: make helm-lint helm-template"
 	@echo "Qualification: make integration-test | make shadi-integration (requires Docker/private access)"
 
 .PHONY: build test proto-generate proto-lint docker-build-backend sidecar-build docs-beads-check cf-stack-up cf-stack-down
-.PHONY: frontend-build frontend-test frontend-image check lint python-test backend-test demo-unit-test require-build-token
-.PHONY: frontend-generate shadi-tools shadi-test shadi-verifier-image
+.PHONY: check lint python-test backend-test demo-unit-test require-build-token
+.PHONY: shadi-tools shadi-test shadi-verifier-image
 .PHONY: shadi-integration
 
 shadi-integration:
 	python3 scripts/integration/shadi_verifier_e2e.py
-
-frontend-generate:
-	docker build -f scripts/proto/docker/Dockerfile.buf -t ioc-enforcement-proxy-buf:dev .
-	docker build -f scripts/proto/docker/Dockerfile.frontend -t ioc-enforcement-frontend-tools:dev .
-	docker run --rm -v "$(CURDIR):/workspace" ioc-enforcement-frontend-tools:dev sh -c 'yarn install --immutable && yarn generate-bff'
 
 shadi-tools:
 	docker build -f deployments/docker/Dockerfile.shadi-tools -t ioc-enforcement-shadi-tools:dev .
@@ -78,15 +72,6 @@ SHADI_CACHE_MOUNTS ?= -v ioc-agentverifier-cargo:/usr/local/cargo/registry -v io
 
 shadi-test: shadi-tools
 	docker run --rm -v "$(CURDIR):/workspace" $(SHADI_CACHE_MOUNTS) ioc-enforcement-shadi-tools:dev sh -c 'cargo fmt --all --check && cargo test --locked --workspace && cargo clippy --locked --workspace --all-targets -- -D warnings'
-
-frontend-build:
-	cd frontend && yarn build
-
-frontend-test:
-	cd frontend && yarn lint:check && yarn e2e
-
-frontend-image:
-	docker build -f deployments/docker/Dockerfile.enforcement-proxy-frontend -t $(FRONTEND_IMAGE) frontend
 
 build:
 	cd $(BACKEND) && go build ./api/... ./internal/... ./pkg/... ./cmd/ioc-mediation-core ./cmd/ioc-shadi-verifier ./cmd/ioc-openshell-middleware ./cmd/ioc-operator

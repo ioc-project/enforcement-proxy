@@ -21,10 +21,6 @@ images:
     repository: ghcr.io/cisco-eti/ioc-scaling-enforcement-mediation
     tag: latest
     pullPolicy: Always
-  frontend:
-    repository: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-ui
-    tag: latest
-    pullPolicy: Always
   postgres:
     repository: postgres
     tag: 17-alpine
@@ -53,18 +49,6 @@ mediationCore:
     limits:
       cpu: 500m
       memory: 512Mi
-frontend:
-  enabled: false
-  apiBaseUrl: /api
-  apiUpstreamUrl: ''
-  replicaCount: 1
-  resources:
-    requests:
-      cpu: 50m
-      memory: 64Mi
-    limits:
-      cpu: 250m
-      memory: 256Mi
 postgres:
   enabled: true
   existingSecret: ''

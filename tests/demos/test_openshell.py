@@ -334,7 +334,7 @@ class OpenShellConfigurationTest(unittest.TestCase):
 
     def test_shared_overlay_owns_backend_ce_and_stable_collector_networks(self):
         common = yaml.safe_load((DEMO / 'compose/compose.yaml').read_text())
-        shared = {'postgres', 'mediation-core', 'frontend', 'ioc-scale-cf-demo-ce', 'otel-collector'}
+        shared = {'postgres', 'mediation-core', 'ioc-scale-cf-demo-ce', 'otel-collector'}
         self.assertTrue(shared <= common['services'].keys())
         for adapter in ('envoy', 'shadi', 'openshell'):
             source = yaml.safe_load((DEMO / f'compose/compose.{adapter}.yaml').read_text())
@@ -405,12 +405,12 @@ class OpenShellConfigurationTest(unittest.TestCase):
     def test_native_settings_preserve_shared_journal_selection_without_forking_backend(self):
         env = {'JOURNAL_TLS_DIRECTORY': '/shared/noa/journal',
                'AUDIT_JOURNAL_WRITER_IDENTITIES': 'spiffe://noa/journal/shared-writer',
-               'DB_PASSWORD': 'shared-db', 'FRONTEND_PORT': '18091',
+               'DB_PASSWORD': 'shared-db',
                'CF_ENFORCEMENT_ADDRESS': 'ioc-scale-cfn-svc:9003'}
         settings = fixture.installation_settings(env, Path('/private/nvidia'))
         for key in ('JOURNAL_TLS_DIRECTORY', 'AUDIT_JOURNAL_WRITER_IDENTITIES'):
             self.assertEqual(settings[key], env[key])
-        self.assertFalse({'DB_PASSWORD', 'FRONTEND_PORT', 'CF_ENFORCEMENT_ADDRESS', 'RUNTIME_ADAPTER',
+        self.assertFalse({'DB_PASSWORD', 'CF_ENFORCEMENT_ADDRESS', 'RUNTIME_ADAPTER',
                           'RUNTIME_STATE_DIRECTORY', 'COMPOSE_PROJECT_NAME', 'DEMO_CE_CONFIG_FILE'} & settings.keys())
 
 
@@ -589,7 +589,7 @@ class OpenShellSharedSetupTest(unittest.TestCase):
         self.journal = self.root / 'shared-journal'
         self.owner.write_text(f'RUNTIME_STATE_DIRECTORY={self.runtime}\n'
             f'NOA_OPENSHELL_STATE_DIRECTORY={self.nvidia}\nJOURNAL_TLS_DIRECTORY={self.journal}\n'
-            'DB_PASSWORD=shared-audit-db\nFRONTEND_PORT=18091\nNOA_UI_PORT=18190\n'
+            'DB_PASSWORD=shared-audit-db\nNOA_UI_PORT=18190\n'
             'AUDIT_JOURNAL_ADDRESS=mediation-core:8081\nAUDIT_JOURNAL_TLS_SERVER_NAME=mediation-core\n'
             'AUDIT_JOURNAL_WRITER_IDENTITIES=spiffe://noa/journal/shared-writer\n'
             'AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL=false\nBFF_GRPC_ALLOW_INSECURE_LOCAL=false\n'
@@ -632,8 +632,8 @@ class OpenShellSharedSetupTest(unittest.TestCase):
                     str(self.demo / f'compose/compose.{adapter}.yaml')])
                 self.assertEqual(context['COMPOSE_ENV_FILES'], str(self.cf / '.env'))
                 environment = configuration.execution_environment(self.owner, self.cf, context,
-                    {'DB_PASSWORD': 'stale-shell', 'FRONTEND_PORT': '9999', 'JOURNAL_TLS_DIRECTORY': '/wrong/trust'})
-                for key, value in {'DB_PASSWORD': 'shared-audit-db', 'FRONTEND_PORT': '18091',
+                    {'DB_PASSWORD': 'stale-shell', 'JOURNAL_TLS_DIRECTORY': '/wrong/trust'})
+                for key, value in {'DB_PASSWORD': 'shared-audit-db',
                     'NOA_UI_PORT': '18190', 'JOURNAL_TLS_DIRECTORY': str(self.journal),
                     'AUDIT_JOURNAL_ADDRESS': 'mediation-core:8081',
                     'AUDIT_JOURNAL_TLS_SERVER_NAME': 'mediation-core',
@@ -733,7 +733,6 @@ class OpenShellSharedSetupTest(unittest.TestCase):
                 self.assertEqual(environment['COMPOSE_PROJECT_NAME'], PROJECT)
                 self.assertEqual(environment['RUNTIME_STATE_DIRECTORY'], str(self.runtime))
                 self.assertEqual(environment['DB_PASSWORD'], 'shared-audit-db')
-                self.assertEqual(environment['FRONTEND_PORT'], '18091')
                 self.assertEqual(images, {'OPERATOR_DOCKER_IMAGE': 'ioc-operator-docker:dev'})
                 getattr(installation.return_value, method).assert_called_once_with()
                 for other in set(methods.values()) - {method}:

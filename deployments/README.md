@@ -26,7 +26,7 @@ Atomically replace authoritative inputs; invalid reads never imply removal.
   `RUNTIME_ADAPTER` and `RUNTIME_IDENTITY_FILE`. Native application Compose files
   supply supported connection and IPC/executor settings.
 - [Helm](helm/ioc-enforcement-proxy/README.md) installs the canonical controller and
-  optional mediation-core/PostgreSQL/Explorer. `operator.identities` creates protected
+  optional mediation-core/PostgreSQL. `operator.identities` creates protected
   canonical identity ConfigMaps; the controller owns per-MAS runtime resources.
 - [Minikube](local/minikube/README.md) has independent local values. Compose env files
   do not configure Helm or Kubernetes.
@@ -46,7 +46,7 @@ host image. The Docker target additionally bundles Docker CLI/Compose from fixed
 CI builds both operator targets and `shadi-runtime` on the same native builder per
 architecture. The host extends the helper build's compiled dependencies, so it is built
 once per architecture. Integration jobs depend only on the required amd64 image group;
-arm64, frontend and kernel-guard checks remain mandatory publication gates in parallel. Envoy and SHADi integration jobs load exact-commit images
+arm64, NOA demo UI and kernel-guard checks remain mandatory publication gates in parallel. Envoy and SHADi integration jobs load exact-commit images
 from artifacts of the same workflow run, including shared application fixtures;
 missing artifacts fail the job. Local integration commands still build by default.
 Rust dependency outputs stay in cacheable image layers so fresh runners can reuse them.

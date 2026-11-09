@@ -88,7 +88,7 @@ setting() { enforcement_dotenv "$1" "$cfn_deployment_root/.env" "$demo_env_file"
 demo_images="$(context_key RUNTIME_IMAGES)"
 # The same resolver as the public runtime, without shell/CF aliases overriding policy.
 while IFS= read -r key; do [[ -z "$key" ]] || unset "$key"; done < <(compgen -v | "$python" -c 'import sys; print("\n".join(k.strip() for k in sys.stdin if k.startswith("ENFORCEMENT_") and k.strip().endswith("_TAG")))')
-for key in CF_REGISTRY MEDIATION_CORE_IMAGE FRONTEND_IMAGE SIDECAR_IMAGE TRACEPARENT_WASM_IMAGE SHADI_VERIFIER_IMAGE SHADI_HOST_IMAGE SLIM_MCP_HOST_IMAGE OPERATOR_IMAGE OPERATOR_DOCKER_IMAGE MCP_GUARD_IMAGE OPENSHELL_MIDDLEWARE_IMAGE; do unset "$key"; done
+for key in CF_REGISTRY MEDIATION_CORE_IMAGE SIDECAR_IMAGE TRACEPARENT_WASM_IMAGE SHADI_VERIFIER_IMAGE SHADI_HOST_IMAGE SLIM_MCP_HOST_IMAGE OPERATOR_IMAGE OPERATOR_DOCKER_IMAGE MCP_GUARD_IMAGE OPENSHELL_MIDDLEWARE_IMAGE; do unset "$key"; done
 enforcement_resolve_images "$demo_images"
 OPERATOR_DOCKER_IMAGE="$(enforcement_image OPERATOR_DOCKER_IMAGE ENFORCEMENT_OPERATOR_TAG ioc-operator-docker ioc-scaling-enforcement-proxy-operator-docker)"
 export OPERATOR_DOCKER_IMAGE
@@ -127,18 +127,17 @@ preflight() {
 }
 source "$demo_root/bootstrap/platform.sh"
 prepare_helpers() {
-  local mas="$(setting DEMO_MAS_IMAGE)" ref
+  local mas="$(setting DEMO_MAS_IMAGE)"
   mas="${mas:-ghcr.io/cisco-eti/oxp/container-images/noa-trip-planner-a2a:latest}"
-  local refs=("$FRONTEND_IMAGE")
-  [[ "$adapter" == openshell ]] || refs+=("$MCP_GUARD_IMAGE")
-  if [[ "$demo_images" == pull ]]; then
-    for ref in "${refs[@]}"; do docker pull "$ref"; done
-  elif [[ "$demo_build" == true || "$action" == build ]]; then
-    enforcement_require_buildable "${refs[@]}"
-    [[ "$adapter" == openshell ]] || docker build --platform "$demo_platform" -t "$MCP_GUARD_IMAGE" -f "$repo_root/deployments/docker/Dockerfile.mcp-ingress-guard" "$repo_root"
-    docker build --platform "$demo_platform" -t "$FRONTEND_IMAGE" -f "$repo_root/deployments/docker/Dockerfile.enforcement-proxy-frontend" "$repo_root/frontend"
-  else
-    for ref in "${refs[@]}"; do docker image inspect "$ref" >/dev/null; done
+  if [[ "$adapter" != openshell ]]; then
+    if [[ "$demo_images" == pull ]]; then
+      docker pull "$MCP_GUARD_IMAGE"
+    elif [[ "$demo_build" == true || "$action" == build ]]; then
+      enforcement_require_buildable "$MCP_GUARD_IMAGE"
+      docker build --platform "$demo_platform" -t "$MCP_GUARD_IMAGE" -f "$repo_root/deployments/docker/Dockerfile.mcp-ingress-guard" "$repo_root"
+    else
+      docker image inspect "$MCP_GUARD_IMAGE" >/dev/null
+    fi
   fi
   if [[ "$demo_build" == true || "$action" == build ]]; then
     docker build --pull --platform "$demo_platform" --target "$adapter" --build-arg "MAS_IMAGE=$mas" -t "ioc-noa-mas-$adapter:dev" "$demo_root/runtime"
@@ -211,9 +210,9 @@ start_workload() {
   fi
   # The controller already qualified all governed dependencies. Letting this
   # source-only Compose call recreate them would remove generated steering.
-  compose up -d --no-deps --no-build --wait demo-noa-ui frontend
-  local ui_port="$(setting NOA_UI_PORT)" explorer_port="$(setting FRONTEND_PORT)"
-  echo "NOA ready ($adapter). UI http://localhost:${ui_port:-18090} | Explorer http://localhost:${explorer_port:-18091} | CFN UI http://localhost:9001"
+  compose up -d --no-deps --no-build --wait demo-noa-ui
+  local ui_port="$(setting NOA_UI_PORT)"
+  echo "NOA ready ($adapter). UI http://localhost:${ui_port:-18090} | CFN UI http://localhost:9001"
 }
 stop_workload() {
   runtime false down

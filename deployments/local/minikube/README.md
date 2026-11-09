@@ -2,7 +2,7 @@
 
 This installs the canonical identity controller in an existing Minikube profile.
 Default workload/Service names use the `ioc-enforcement-proxy-` prefix with
-`operator`, `mediation-core`, `explorer-ui` and `postgres` suffixes, matching the
+`operator`, `mediation-core` and `postgres` suffixes, matching the
 Compose component pattern. See the [chart component names](../../helm/ioc-enforcement-proxy/README.md#component-names).
 PVCs and Secrets retain their release names.
 The same operator reconciles Envoy and SHADi identities; it generates adapter
@@ -52,7 +52,7 @@ Both the verifier and trusted SHADi sender hosts enforce generation leases;
 old or held allows cannot authorize a replacement generation. Unsupported or
 incomplete workload integration remains inactive with an explicit reason.
 
-`forward` exposes only the optional shared UI/BFF on loopback ports 9004/9005.
+`forward` exposes the shared backend HTTP API on loopback port 9005.
 Generated adapters stay private to their adopted workloads. `uninstall` retains
 application data; `KUBERNETES_PURGE=true` explicitly removes the selected shared
 namespace and its retained data.

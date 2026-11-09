@@ -7,7 +7,7 @@ is the settings API generation source. CF owns the external ingestion contract.
 
 ## Scope and existing seams
 
-Production audit storage belongs to CFN. PostgreSQL, Explorer and historical read APIs in this
+Production audit storage belongs to CFN. PostgreSQL and historical read APIs in this
 repository are local debug facilities. Production packaging/transport qualification remains
 separate under `vpf.2`; local plaintext integration does not qualify production TLS or a CE release.
 
@@ -60,11 +60,8 @@ journal owns retries.
 omission, null, unspecified and unknown values return `INVALID_ARGUMENT` without changing state.
 The existing deployment/transport boundary applies; no settings-specific token is introduced.
 
-The [Settings page](../../frontend/src/pages/settings-page.tsx) uses the generated client. Its
-card shows the active mode and destination selection; the sheet previews edits, saves only after
-success and preserves failed selections for retry. Selection is not a remote-health receipt.
-CFN modes explain best-effort delivery and possible loss during outages/restarts.
-The UI proxy keeps PATCH on the same origin; no new backend CORS handling is added.
+The OSS proxy exposes settings through this API without a frontend. Updating the mode is not
+a remote-health receipt. CFN delivery remains best-effort and can lose records during outages/restarts.
 
 ```sh
 curl --fail-with-body http://127.0.0.1:8082/v1/settings
@@ -211,6 +208,6 @@ all selected records match and enforces the deadline between pages; journal hist
 is ordered newest first and stops when it reaches records older than the run.
 
 Tests belong in existing files. Relevant checks include CF client/codec/settings/journal race tests,
-real CFN/PostgreSQL integration, shared Compose/Helm environment rendering, frontend settings E2E,
-protobuf/frontend generation, Go build/tests and `make docs-beads-check`. Generated task views track
+real CFN/PostgreSQL integration, shared Compose/Helm environment rendering, settings API tests,
+protobuf generation, Go build/tests and `make docs-beads-check`. Generated task views track
 `hck.2` (additive OpenShell contract), `hck.3` (completed Envoy/SHADi delivery qualification) and `vpf.2` (production profile).

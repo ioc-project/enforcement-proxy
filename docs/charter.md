@@ -28,7 +28,7 @@ contract. [Dependencies](dependencies.md) owns cross-project relationships.
 ## Scope, Assumptions & Boundaries
 
 **Production audit boundary:** CFN stores the audit records; the production proxy includes no
-UI or database. The local Explorer/internal database exist for proxy debugging. Main implements
+UI or database. The internal database exists for proxy debugging; the OSS proxy has no frontend. Main implements
 CFN audit ingestion for Envoy and SHADi with scoped local delivery/readback evidence (`hck.3`).
 The additive OpenShell variants still require a CFN extension (`hck.2`). The no-UI/no-database
 production profile and supported CFN/CE release qualification remain open (`vpf.2`, `hck.1`).
