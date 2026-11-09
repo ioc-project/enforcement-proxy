@@ -55,7 +55,6 @@ This is local exported work state, not live remote state or runtime verification
 | [0044 — Automatically discover and continuously reconcile Envoy and SHADi deployments](decisions/0044-automatic-adapter-discovery-and-continuous-reconciliation.md) | Accepted |
 | [0045 — December releases Sidecar and OpenShell; AgentBridge runs on OpenShell and SHADi follows later](decisions/0045-december-releases-sidecar-and-openshell-shadi-follows.md) | Accepted |
 | [0046 - Include configured LLM HTTP routes in December Envoy/OpenShell coverage](decisions/0046-proposed-december-llm-http-coverage.md) | Proposed |
-| [0047 — OpenShell attaches existing canonical identities without a bootstrap receipt](decisions/0047-openshell-external-canonical-identities.md) | Accepted |
 
 ## Pending Work
 

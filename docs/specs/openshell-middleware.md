@@ -146,8 +146,8 @@ adapter switches; only adapter/workload resources are retired. There is no paral
 or per-flavor database. Native OpenShell generation files are separate from application PKI
 artifacts so switching to Envoy/SHADi does not create unused credentials or relax key-loss checks.
 
-The Docker demo supports both owned bootstrap and external canonical YAML attachment under
-[ADR 0047](../decisions/0047-openshell-external-canonical-identities.md). External attachment has
+The Docker demo supports both owned bootstrap and external canonical YAML attachment through
+the [automatic setup contract](adapter-setup.md#canonical-input-and-native-projections). External attachment has
 no provisioning receipt. The controller watches the canonical source, explicitly projects its
 workload references and records each actual sandbox UUID without changing canonical IDs. Owned
 bootstrap receipt validation remains mandatory. YAML changes and unexpected physical instances

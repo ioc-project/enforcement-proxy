@@ -60,7 +60,8 @@ the active cluster type, load-balancing policy and protected backend address.
 
 ## Canonical input and native projections
 
-Updated 2026-11-09 under [ADR 0047](../decisions/0047-openshell-external-canonical-identities.md).
+Updated 2026-11-09. The Docker OpenShell profile uses the canonical identity and reconciliation
+model described in [ADR 0044](../decisions/0044-automatic-adapter-discovery-and-continuous-reconciliation.md).
 The Docker NOA demo accepts one complete canonical Envoy/SHADi YAML for all three adapters.
 An internal `identity_projection` maps exact canonical `workload_ref` values to native Compose
 references; an empty target explicitly omits a routing-only caller. It must cover every declared

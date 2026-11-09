@@ -127,8 +127,8 @@ The Docker demo also accepts existing canonical YAML for OpenShell without a pro
 receipt. The controller watches the original input, applies an explicit workload projection and
 binds discovered native UUIDs; it does not resolve CFN identities or create a browser sandbox.
 Owned bootstrap artifacts keep receipt checks and separate output from external attachment.
-[ADR 0047](decisions/0047-openshell-external-canonical-identities.md) records this extension and
-its separate local/live evidence boundary.
+The [setup specification](specs/adapter-setup.md#canonical-input-and-native-projections)
+describes this extension and its separate local/live evidence boundary.
 
 ### Six flavors, five adapter slots — and the arithmetic is deliberate
 
