@@ -136,7 +136,7 @@ def main():
             wait_until(lambda: docker("exec", postgres, "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "ioc_enforcement_proxy"), "Postgres")
             controller = run("mediation-core", images["mediation-core"], "-e", "DB_HOST=postgres", "-e", "DB_PORT=5432",
                              "-e", "DB_USERNAME=postgres", "-e", f"DB_PASSWORD={postgres_password}",
-                             "-e", "DB_NAME=ioc_enforcement_proxy", "-e", "BFF_GRPC_ALLOW_INSECURE_LOCAL=true",
+                             "-e", "DB_NAME=ioc_enforcement_proxy", "-e", "AUDIT_PERSISTENCE_MODE=AUDIT_PERSISTENCE_MODE_INTERNAL", "-e", "BFF_GRPC_ALLOW_INSECURE_LOCAL=true",
                              "-p", "127.0.0.1::8082")
             journal_url = endpoint(controller, 8082) + "/v1/audit-records"
             wait_until(lambda: http_ready(journal_url), "controller journal gateway")

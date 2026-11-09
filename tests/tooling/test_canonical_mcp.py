@@ -35,6 +35,7 @@ class CanonicalMCPInputsTests(unittest.TestCase):
                 self.assertEqual(installation.application['services']['caller-native']['environment']['MCP_ROLE'], 'client')
                 self.assertEqual(installation.application['services']['tools-native']['environment']['MCP_ROLE'], 'server')
                 self.assertNotIn('SHADI_IDENTITY_BINARY', installation.environment)
+                self.assertEqual(installation.environment['AUDIT_PERSISTENCE_MODE'], 'AUDIT_PERSISTENCE_MODE_INTERNAL')
 
     def test_partial_mcp_removal_keeps_supported_a2a_context_and_retires_native_recipes(self):
         with tempfile.TemporaryDirectory() as temporary:
