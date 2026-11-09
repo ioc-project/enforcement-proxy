@@ -3,6 +3,7 @@ package settings
 import (
 	"context"
 	"errors"
+	"fmt"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/cfenforcement"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -144,6 +145,54 @@ func TestBothDestinationsAreAttemptedIndependently(t *testing.T) {
 		if err := store.Create(context.Background(), req.Record{}); !errors.Is(err, remoteErr) {
 			t.Fatalf("CFN-only error = %v", err)
 		}
+	}
+}
+
+func TestDualDestinationRejectsLocalConflictsBeforeCFN(t *testing.T) {
+	for _, conflict := range []error{req.ErrRecordConflict, fmt.Errorf("local append: %w", req.ErrRecordConflict)} {
+		t.Run(conflict.Error(), func(t *testing.T) {
+			original := req.Record{ID: "stable", Route: "/original"}
+			var stored *req.Record
+			remoteCalls := 0
+			var delivered req.Record
+			store, err := New(context.Background(), 3, writerFunc(func(_ context.Context, record req.Record) error {
+				if stored != nil {
+					if record.Route != stored.Route {
+						return conflict
+					}
+					return req.ErrAlreadyExists
+				}
+				stored = &record
+				return nil
+			}), auditClientFunc(func(_ context.Context, record req.Record) error {
+				remoteCalls++
+				if remoteCalls == 1 {
+					return status.Error(codes.Unavailable, "CFN offline")
+				}
+				delivered = record
+				return nil
+			}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := store.Create(context.Background(), original); status.Code(err) != codes.Unavailable {
+				t.Fatalf("initial partial write: %v", err)
+			}
+			changed := original
+			changed.Route = "/changed"
+			if err := store.Create(context.Background(), changed); !errors.Is(err, req.ErrRecordConflict) {
+				t.Fatalf("conflict not preserved: %v", err)
+			}
+			if remoteCalls != 1 || stored.Route != original.Route || delivered.ID != "" {
+				t.Fatalf("rejected record forwarded or local contents changed: calls=%d stored=%+v delivered=%+v", remoteCalls, stored, delivered)
+			}
+			if err := store.Create(context.Background(), original); err != nil {
+				t.Fatalf("identical retry: %v", err)
+			}
+			if remoteCalls != 2 || delivered.ID != original.ID || delivered.Route != original.Route {
+				t.Fatalf("identical retry not delivered: calls=%d record=%+v", remoteCalls, delivered)
+			}
+		})
 	}
 }
 

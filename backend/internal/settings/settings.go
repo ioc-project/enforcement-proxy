@@ -89,6 +89,9 @@ func (s *Store) Create(ctx context.Context, record req.Record) error {
 	var localErr error
 	if mode == api.AuditPersistenceMode_AUDIT_PERSISTENCE_MODE_INTERNAL || mode == api.AuditPersistenceMode_AUDIT_PERSISTENCE_MODE_INTERNAL_AND_CFN {
 		localErr = s.writer.Create(ctx, record)
+		if errors.Is(localErr, req.ErrRecordConflict) {
+			return localErr
+		}
 	}
 	if mode == api.AuditPersistenceMode_AUDIT_PERSISTENCE_MODE_CFN || mode == api.AuditPersistenceMode_AUDIT_PERSISTENCE_MODE_INTERNAL_AND_CFN {
 		// A local duplicate must not mask a remote failure on a partial-write retry.
