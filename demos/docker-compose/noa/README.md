@@ -23,7 +23,7 @@ CF services, endpoints and OXP settings before starting anything. Set
 `CACHE_ENABLED=false` in the CF env so repeated requests receive fresh evidence.
 CF/OXP credentials and platform image settings remain in that checkout.
 
-The demo defaults to `AUDIT_PERSISTENCE_MODE_INTERNAL_AND_CFN`: Explorer and local
+The shared demo configuration defaults to `AUDIT_PERSISTENCE_MODE_INTERNAL_AND_CFN`: Explorer and local
 checks retain debug history, while mediation-core forwards the same records to CFN
 using the adapters' existing `CF_ENFORCEMENT_*` destination. Rebuild the proxy
 images for this change and pull the selected CFN image (`latest` by default);
@@ -31,7 +31,13 @@ cached older images may not implement the append RPC. CF owns the
 [ingestion contract](../../../docs/specs/audit-persistence-settings.md#cfn-grpc--implementation-note).
 There is no second adapter queue or CFN record schema in the demo.
 
-`action=verify` and SHADi `action=mcp-verify` require the active backend mode to be
+CFN supports the Envoy/SHADi records. Before selecting OpenShell, set
+`AUDIT_PERSISTENCE_MODE=AUDIT_PERSISTENCE_MODE_INTERNAL` in the protected demo `.env` and apply
+it through the launcher. Its middleware variants require the pending additive CFN extension
+(`hck.2`); dual mode does not deliver them remotely. See the [OpenShell guide](openshell/README.md).
+Restore `INTERNAL_AND_CFN` before Envoy/SHADi CFN verification.
+
+Envoy `action=verify` and SHADi `action=verify`/`action=mcp-verify` require the active backend mode to be
 `INTERNAL_AND_CFN`. After the native checks and dependency restoration, they read
 CFN's audit API through its actual published HTTP port and require every selected
 record ID exactly once, with matching identity, variant and contents. Selection is

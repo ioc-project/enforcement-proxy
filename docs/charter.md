@@ -28,9 +28,10 @@ contract. [Dependencies](dependencies.md) owns cross-project relationships.
 ## Scope, Assumptions & Boundaries
 
 **Production audit boundary:** CFN stores the audit records; the production proxy includes no
-UI or database. The local Explorer/internal database exist for proxy debugging. CFN audit-ingestion
-contract/client and production packaging remain explicit implementation gaps on current main
-(`hck.2`, `hck.3`, `vpf.2`), distinct from the implemented settings and internal debug writer.
+UI or database. The local Explorer/internal database exist for proxy debugging. Main implements
+CFN audit ingestion for Envoy and SHADi with scoped local delivery/readback evidence (`hck.3`).
+The additive OpenShell variants still require a CFN extension (`hck.2`). The no-UI/no-database
+production profile and supported CFN/CE release qualification remain open (`vpf.2`, `hck.1`).
 
 **Accepted delivery:** working prototype and demo on **2026-12-15** under [ADR 0045](decisions/0045-december-releases-sidecar-and-openshell-shadi-follows.md):
 Sidecar (Kubernetes/Envoy through explicit manifests), an OpenShell supervisor-middleware adapter that
@@ -47,8 +48,9 @@ injection from December; ADR 0045 replaces that supervisor with OpenShell's supe
 than building one. [ADR 0037](decisions/0037-istio-is-the-first-automatic-kubernetes-injection-substrate.md)
 restores automatic injection as a separate planned workstream after explicit manifests and its
 phase-zero qualification gate. Scoped operator implementation and bounded NOA Minikube
-qualification landed on main with PR #347 on 2026-10-28; production outbound identity and
-secure-journal/release qualification remain separate gates.
+qualification landed on main with PR #347 on 2026-10-28. Protected outbound identity and automatic
+setup now have bounded local Kubernetes evidence; production CF/CE, secure-journal and release
+qualification remain separate gates.
 
 In scope: adapter mediation, shared Go core, CF client, explicit failure posture, evidence and
 packaging for supported traffic. Out of scope: authoring production CEs, fabric storage/context

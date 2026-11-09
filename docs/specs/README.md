@@ -1,6 +1,6 @@
 # Behavioral specifications
 
-The [OpenShell middleware contract](openshell-middleware.md) pins the development integration to
+The [OpenShell middleware contract](openshell-middleware.md) pins the implementation on main to
 official v0.1.6 and distinguishes authenticated business egress, telemetry and ungated ingress.
 
 ## Index
@@ -12,8 +12,8 @@ official v0.1.6 and distinguishes authenticated business egress, telemetry and u
 | [Enforcement contract](enforcement-contract.md) | Published CF request/response, metadata registry and proposed extensions                         |
 | [Enforcement rules](enforcement-rules.md)       | Apply, failure posture and transport lifecycle                                                   |
 | [Request log](request-log.md)                   | Audit fields, capture/privacy, availability and loss semantics                                   |
-| [Audit persistence and settings](audit-persistence-settings.md) | Destination modes, backend boot/runtime settings API and pending CFN delivery |
-| [Automatic adapter setup](adapter-setup.md) | Deployment-supplied IDs, both adapter renderers, Docker/Kubernetes reconciliation and runtime qualification boundaries |
+| [Audit persistence and settings](audit-persistence-settings.md) | Destination modes, backend boot/runtime settings API, implemented CFN delivery and the pending OpenShell extension |
+| [Automatic adapter setup](adapter-setup.md) | Deployment-supplied IDs, Envoy/SHADi renderers, Docker OpenShell, reconciliation and runtime qualification boundaries |
 | [Helm adapter selection](helm-adapter-selection.md) | Shared runtime chart, optional operator, image preparation and deployment boundaries |
 | [SHADi sender verifier](shadi-verifier.md)      | Sender-only adapter postponed from the December release (ADR 0045), mTLS identity binding, activity/send correlation and linked replies |
 | [SLIM mediation](slim-mediation.md)             | Current sender scope, identity, correlation and retired relay history                            |
@@ -25,8 +25,10 @@ captures the native Compose context and starts the shared controller. It consume
 canonical IDs and connection settings, generates adapter/workload configuration and checks a
 bounded activation lease. Kubernetes uses the same canonical identity model through protected
 ConfigMaps. The [NOA demos](../../demos/docker-compose/noa/README.md) now use this setup workflow,
-with independent native Docker and Kubernetes inputs. Their historical evidence remains
-dated; the migration requires new live qualification.
+with independent native Docker and Kubernetes inputs. Named
+[Docker](../../demos/docker-compose/noa/README.md) and
+[Minikube](../../demos/mini-kube/noa/docs/validation.md) campaigns retain their dates and scope;
+OpenShell switching, external onboarding and production qualification must not be inferred from them.
 [Documentation ownership](../README.md) separates implementation and named runtime evidence
 from the complete ADR 0044 acceptance requirements.
 
@@ -36,9 +38,10 @@ from the complete ADR 0044 acceptance requirements.
 
 Enforcement is published by CF and consumed on main. Tracing is a deferred target whose historical draft PR #294 was closed without merge;
 see the [tracing contract](tracing-contract.md) for its adoption status. Current traceparent propagation is not CF export. CFN audit-record ingestion
-is a separate pending agreement (`hck.2`), followed by client/storage qualification (`hck.3`).
-The internal `ioc.proxy.v1` audit API and implemented destination selector do not establish
-remote persistence. See [audit persistence and settings](audit-persistence-settings.md).
+uses the published CF-owned contract and generated client, with local delivery/readback evidence
+for Envoy and SHADi (`hck.3`). `hck.2` remains open for the additive OpenShell audit variants;
+production CFN/CE and packaging qualification remain separate. See
+[audit persistence and settings](audit-persistence-settings.md).
 
 ## Naming convention for contract namespaces
 

@@ -41,8 +41,10 @@ routes, credentials, verifier resources and runtime gates from the scoped deploy
 `runtime.enabled=false` installs only controller resources. With shared services enabled,
 `postgres.enabled` controls local debug persistence and `frontend.enabled` controls the UI.
 CF and OXP remain external. The chart does not provision their identities, policies or credentials.
-Audit mode selection follows [audit persistence](audit-persistence-settings.md); choosing CFN
-storage does not implement the pending CFN ingestion client.
+Audit mode selection follows [audit persistence](audit-persistence-settings.md). CFN is the default
+and requires a configured CF destination; forwarding uses the published CF-owned ingestion client.
+A production installation must also disable debug PostgreSQL and the UI. Mode selection alone
+does not establish production transport/profile qualification (`vpf.2`).
 
 Platform RBAC is limited to explicit namespaces. Applications do not receive controller credentials
 or signer keys. Trusted runtime consumers receive only their generated identity and read-only

@@ -12,7 +12,7 @@ current main and agreeing adoption with CF. The draft is not a demonstrated runt
 ## Two contracts, one counterparty
 
 Enforcement is a blocking decision request; Tracing is target event emission.
-The proxy-owned audit append RPC and pending [CFN audit persistence agreement](audit-persistence-settings.md)
+The proxy-owned audit append RPC and implemented [CFN audit ingestion](audit-persistence-settings.md)
 are separate from both. Header propagation does not supply
 decision evidence, and the proxy does not read OXP, trajectories or the Cognition Store.
 

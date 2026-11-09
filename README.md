@@ -7,10 +7,11 @@ The Enforcement node of the IoC Cognition Fabric: hold an in-scope interaction, 
 
 The Explorer UI, internal PostgreSQL and local audit persistence are **proxy debugging tools**.
 Production audit records belong in CFN; the production proxy has no database or UI of its own.
-The current main branch implements destination settings and internal debug storage, but CFN
-record delivery is still a logging-only placeholder. Production CFN persistence and the matching
-no-UI/no-database release profile remain open (`hck.2`, `hck.3`, `vpf.2`); published images or
-selecting `CFN` mode do not establish remote storage.
+Main implements CFN audit delivery using the published CF-owned contract, with committed receipts
+and independent local readback qualification (`hck.3`, `goak.24`). `CFN` is the backend default.
+The additive OpenShell audit variants remain blocked on CFN (`hck.2`); OpenShell requires explicit
+`INTERNAL` debug storage until that extension is adopted. Production transport and the qualified
+no-UI/no-database release profile remain open (`hck.1`, `vpf.2`).
 
 - Go mediation core and Envoy Go HTTP filter for explicitly configured inbound/outbound routes.
 - Published reference-only CF `GetDisposition` client; allow/block; fail-closed by default;
@@ -18,7 +19,8 @@ selecting `CFN` mode do not establish remote storage.
 - Asynchronous, bounded in-memory journal to the mediation-core; best-effort delivery with drop metrics.
 - `ioc-mediation-core` owns the PostgreSQL audit store, internal gRPC append/read, HTTP audit queries
   and runtime settings API. [Audit persistence settings](docs/specs/audit-persistence-settings.md)
-  select `INTERNAL` (default), `CFN`, `INTERNAL_AND_CFN` or `NONE`; CFN delivery is pending.
+  select `CFN` (default), `INTERNAL`, `INTERNAL_AND_CFN` or `NONE`; modes using CFN require
+  a matching committed receipt for remote delivery.
 - React explorer over the mediation core BFF, including persisted-record metrics, audit table/detail and 404.
 - Rust Proxy-Wasm traceparent extension, local Envoy composition, Go/container/Wasm CI.
 - Scoped Istio A2A adoption through `ioc-operator`, with Kubernetes NOA Envoy and SHADi setups (see the demo validation evidence).
@@ -27,8 +29,8 @@ selecting `CFN` mode do not establish remote storage.
   linked reply observations. Experimental native MCP sender hosts separately authorize `tools/call`;
   no external receiver gate or governed LLM leg.
 
-The local Compose runtime selects either the SHADi authorization API or Envoy with its Go/Wasm installers
-and HTTP test upstream; PostgreSQL, the mediation-core and the explorer UI are shared. CF remains external. Start with the [runtime guide](deployments/README.md).
+The local Compose runtime selects Envoy, SHADi or OpenShell through the shared controller;
+PostgreSQL, the mediation-core and the explorer UI are shared debug services. CF remains external. Start with the [runtime guide](deployments/README.md).
 
 The replacement AgentBridge flavor is in `crates/ioc-shadi-verifier`,
 `crates/ioc-shadi-host` and `backend/internal/shadiverifier`. It pins unmodified
@@ -41,22 +43,22 @@ The [NOA demo](demos/docker-compose/noa/README.md) builds one upstream
 outbound A2A/MCP/LLM routes. Demo CE evaluates configured content rules using SDK events
 and eligible OXP context; production semantic CE qualification remains pending.
 Trusted sender hosts run separately from the generic authorization API profile.
-Cilium and SDK remain targets. This development branch adds the
+Cilium and SDK remain targets. Main includes the
 [NOA OpenShell profile](demos/docker-compose/noa/openshell/README.md), with native HTTP clients,
-actual sandbox provisioning and the shared middleware/core/journal. It is not live qualification
-or a claim about published/main release artifacts. The optional Envoy boundary publisher exports
+actual sandbox provisioning and the shared middleware/core/journal. Named local real CF/OXP runs
+cover the documented topology; production, full switching and release/SLO qualification remain separate. The optional Envoy boundary publisher exports
 selected proposed activities through Collector/OXP; the separate CF tracing RPC remains deferred. HTTP route mediation does not imply L9 classification, opaque HTTPS
 visibility or non-bypassability.
 
 ## Technical direction
 
 One Go core, transport adapters and CF-owned decisions. CFN owns production audit persistence;
-the mediation-core currently owns internal debug evidence and the future forwarding seam. Kubernetes/Envoy
+the mediation-core owns internal debug evidence and CFN forwarding. Kubernetes/Envoy
 remains the primary production target. Modify/inject and full tracing are deferred.
 [Accepted ADR 0045](docs/decisions/0045-december-releases-sidecar-and-openshell-shadi-follows.md) sets December 15, 2026 to Sidecar
 (Kubernetes/Envoy through explicit manifests), an OpenShell supervisor-middleware adapter and AgentBridge
 A2A/MCP over HTTP/1.x on OpenShell; SHADi follows in a later release. The experimental OpenShell
-adapter and Docker planner are implemented; real CF/OXP qualification remains pending. Scoped Istio adoption is additionally implemented through
+adapter and Docker planner are implemented, with scoped local real CF/OXP evidence. Scoped Istio adoption is additionally implemented through
 the proxy chart's [optional operator](deployments/helm/ioc-enforcement-proxy/operator.md);
 the proxy-owned supervisor is replaced by OpenShell. The published CF
 request remains reference-only under [ADR 0036](docs/decisions/0036-cfn-enforcement-contract-v1.md);
@@ -68,8 +70,8 @@ separately pinned transport extension. Envoy's release and qualification require
 A metadata-based integration demo is possible with the published API.
 
 The third Docker selector is `make demo name=noa adapter=openshell infra=docker action=up|verify|down`.
-It prepares a separate authenticated gateway and isolated real CF/OXP stack from existing `.env`
-inputs. The UI defaults to `18190`; the running standalone reference is not its lifecycle target.
+It prepares an authenticated gateway and reuses the common CF/OXP stack from the existing `.env`
+inputs. The UI defaults to `18090`; adapter switches retain shared data and platform services.
 Coordinate startup/outage verification first. See the [pinned v0.1.6 contract](docs/specs/openshell-middleware.md)
 and [Proposed LLM scope amendment](docs/decisions/0046-proposed-december-llm-http-coverage.md);
 SHADi coverage and ADR 0045's accepted December exclusions are unchanged.
@@ -108,4 +110,5 @@ PostgreSQL tests are opt-in. See the [Python suite guide](tests/README.md) to ru
 - [Status](docs/status.md), [actions](docs/actions.md), [roadmap](docs/roadmap.md): generated Beads views.
 - [Documentation ownership](docs/README.md), [agent instructions](AGENTS.md), [TOME steering](.tome/wiki.md).
 
-Beads/Dolt owns task state. JSONL is its passive export, not a synchronization protocol.
+The Beads snapshot committed on `main` owns shared task state. Local Dolt is a disposable working
+copy; use the [guarded synchronization workflow](docs/README.md#beads-synchronization).

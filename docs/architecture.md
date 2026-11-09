@@ -328,7 +328,7 @@ bindings; no Financial clone, additional policy engine or SHADi dependency is in
 native gateway metadata is distinct from the existing shared journal. Browser ingress and distinct
 telemetry exports are ungated. Only configured inspected HTTP/1.x A2A sends, MCP tools/call and
 model requests are selected; query-bearing targets, HTTP/2/3, gRPC/SLIM, post-upgrade WebSocket,
-`tls: skip` and opaque TLS are excluded. This branch's LLM demonstration is outside December's
+`tls: skip` and opaque TLS are excluded. The local OpenShell LLM demonstration is outside December's
 accepted denominator pending [the Proposed amendment](decisions/0046-proposed-december-llm-http-coverage.md).
 
 On 2026-11-05, the controlled NOA suite passed against real CF/OXP after integration of main
@@ -362,12 +362,15 @@ Unscheduled cooperative target. It is not a current quickstart and supplies no b
 
 **Production boundary:** audit records are sent to CFN; the proxy has no production UI or
 internal database. The Explorer, PostgreSQL and internal audit-history APIs are local debug
-facilities. The implementation includes mode selection, internal debug writes and a CF-owned generated append client. The existing bounded journal forwards receipts only after CFN commits. `hck.2` tracks contract adoption, `hck.3` delivery qualification, and `vpf.2` the production package without local DB/UI. The mediation-core
+facilities. The implementation includes mode selection, internal debug writes and a CF-owned generated append client. The existing bounded journal acknowledges CFN delivery only after a matching committed receipt.
+`hck.3` records completed Envoy/SHADi delivery qualification; `hck.2` remains open for additive
+OpenShell audit variants, and `vpf.2` for the qualified production package without local DB/UI. The mediation-core
 can remain a journal/forwarding boundary without owning production storage.
 
-The NOA demos default to `INTERNAL_AND_CFN`, preserving Explorer/debug history.
-Their verification reads exact run records independently from CFN after outage
-restoration. The [audit spec](specs/audit-persistence-settings.md#implementation-and-acceptance)
+The NOA Envoy/SHADi demos default to `INTERNAL_AND_CFN`, preserving Explorer/debug history.
+Their verification reads exact run records independently from CFN after outage restoration.
+OpenShell must explicitly select `INTERNAL` until CFN supports its middleware audit variants;
+dual mode retains their local copy but cannot complete remote delivery. The [audit spec](specs/audit-persistence-settings.md#implementation-and-acceptance)
 and [demo validation guide](../demos/mini-kube/noa/docs/validation.md)
 separate these source checks from historical native runs and pending production qualification.
 
@@ -477,8 +480,9 @@ credential custody and bypass guarantees still require deployment evidence.
 middleware adapter and AgentBridge A2A/MCP over HTTP/1.x on OpenShell; allow/block and audit evidence.
 SHADi sender authorization (ADR 0041) is postponed to a later release. No full trace export is added.
 ADR 0030 also requires Envoy traceparent composition. The proxy-owned supervisor is replaced by OpenShell.
-OpenShell middleware is a research-preview, HTTP/1.x-only contract: an upstream breaking change or
-missing identity/activity context in middleware requests can block the December adapter. Scoped automated injection is implemented on main after PR #347 merged on 2026-10-28, with bounded [NOA Minikube evidence](../demos/mini-kube/noa/docs/validation.md);
+OpenShell middleware is a pinned research-preview, HTTP/1.x-only contract. Main authenticates
+sandbox identity and denies missing activity references; upstream compatibility/change-notice,
+complete live lifecycle and production qualification remain release risks. Scoped automated injection is implemented on main after PR #347 merged on 2026-10-28, with bounded [NOA Minikube evidence](../demos/mini-kube/noa/docs/validation.md);
 production qualification remains pending. October's integration demo remains a distinct milestone.
 
 ## Repository map

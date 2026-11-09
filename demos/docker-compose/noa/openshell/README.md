@@ -6,7 +6,13 @@ source patch is added to the agents.
 
 ## Run
 
-Follow the [normal NOA setup](../README.md), using the same CF and NOA `.env` files:
+Follow the [normal NOA setup](../README.md), using the same CF and NOA `.env` files.
+Before starting or switching to OpenShell, explicitly set
+`AUDIT_PERSISTENCE_MODE=AUDIT_PERSISTENCE_MODE_INTERNAL` in the protected demo `.env`.
+The shared default is dual mode, but the pinned CFN schema does not support middleware audit
+variants (`hck.2`). Internal debug storage remains supported; OpenShell verification is not CFN
+audit qualification. Restore `AUDIT_PERSISTENCE_MODE_INTERNAL_AND_CFN` in that same setting
+before running Envoy/SHADi CFN verification.
 
 ```sh
 make demo name=noa adapter=openshell infra=docker action=doctor
@@ -111,9 +117,10 @@ provider with verified HTTPS; restore the normal model URL afterward. Without th
 a real-provider ALLOW can be demonstrated but the complete non-execution suite cannot pass.
 Evidence is retained under ignored `integration-results/noa/openshell-*/evidence.json`.
 
-This change has no new live campaign result. Local regression tests and rendered configuration
-do not qualify external onboarding, three-adapter switching or sandbox recreation against real
-CF/CE/OXP. Run both bootstrap modes and the full live matrix before claiming that acceptance.
+The current external-identity integration has regression coverage, without a complete new live
+campaign. The historical runs below do not qualify the full external-onboarding, three-adapter
+switching and sandbox-recreation matrix against real CF/CE/OXP. Run both bootstrap modes and
+the full live matrix before claiming that acceptance.
 
 ### Qualification History
 

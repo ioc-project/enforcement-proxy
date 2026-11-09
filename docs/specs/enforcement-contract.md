@@ -393,14 +393,16 @@ local evidence; [tracing contract](tracing-contract.md) is deferred architecture
 ## Related CFN audit persistence agreement
 
 Published `GetDisposition` returns a decision; it is not audit ingestion or a persistence receipt.
-The separate CFN-owned append contract is adopted under `hck.2`, with the real forwarding client
-and local journal-to-CFN stored-record qualification under `hck.3`. [ADR 0043](../decisions/0043-audit-persistence-destinations-and-backend-settings.md)
-and the [persistence specification](audit-persistence-settings.md#cfn-grpc--implementation-note)
-define the current settings and pending seam. Rafael selected the existing AuditRecord proto on 2026-10-28. The
-[delivery definition](audit-persistence-settings.md#cfn-audit-delivery-contract--defined-2026-10-28)
-specifies committed acknowledgements, record-ID deduplication, the existing bounded journal queue,
+The separate CFN-owned append contract is implemented using its pinned generated client, with
+local journal-to-CFN stored-record qualification for Envoy/SHADi under closed `hck.3`.
+[ADR 0043](../decisions/0043-audit-persistence-destinations-and-backend-settings.md) and the
+[persistence specification](audit-persistence-settings.md#cfn-grpc--implementation-note) own
+settings, committed acknowledgements, record-ID deduplication, the existing bounded journal,
 retries, destination modes and CFN storage ownership. Initial application authentication is absent.
-CF-owned service publication/adoption and implementation remain pending; no speculative CF proto is added.
+`hck.2` now tracks only the additive OpenShell middleware variants and their generated-client
+adoption/readback tests. The current CFN pin rejects them; OpenShell debug runs require explicit
+`INTERNAL` mode. Production transport/profile qualification remains separate. No CFN schema or
+storage model is duplicated in the proxy.
 This work is distinct from the deferred `ioc.cf.tracing.v1` contract.
 
 ## Istio local outbound identity

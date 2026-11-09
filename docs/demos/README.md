@@ -47,10 +47,12 @@ See the [current local-image CF/OXP qualification](../../demos/mini-kube/noa/doc
 for Compose and Minikube evidence and remaining limits. It is separate from unit
 tests and does not establish production semantic CE qualification.
 
-Both NOA demos now default to `INTERNAL_AND_CFN`. Their verifiers retain the local
+The Envoy/SHADi profiles in both NOA demos default to `INTERNAL_AND_CFN`. Their verifiers retain the local
 debug evidence and independently read the exact run records from CFN. See the
 [audit persistence spec](../specs/audit-persistence-settings.md#implementation-and-acceptance)
 for mode and receipt semantics. The [current native campaign results](../../demos/mini-kube/noa/docs/validation.md)
 include independent `cfn_audit` evidence. Rafael confirmed validation and classified
 the Minikube Envoy timeout observations as local machine performance limitations.
-`goak.24` is closed; the original execution evidence is retained.
+`goak.24` is closed; the original execution evidence is retained. OpenShell debug runs require
+explicit `INTERNAL` mode until the [CFN middleware extension](../specs/openshell-middleware.md#cfn-audit-compatibility)
+is adopted (`hck.2`); the Envoy/SHADi readback result does not qualify those variants.

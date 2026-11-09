@@ -50,7 +50,7 @@ with the [CF](#cf) and [OXP](#oxp) T3s.
 
 ## Audit record
 
-Proxy-owned evidence, appended asynchronously to the mediation-core. Internal persistence is for local debugging; production targets CFN with no proxy database or UI. The CFN contract and delivery client remain pending (`hck.2`, `hck.3`). Delivery is best effort; both allow and block records can be lost. See the [request-log specification](specs/request-log.md).
+Proxy-owned evidence, appended asynchronously to the mediation-core. Internal persistence is for local debugging; production targets CFN with no proxy database or UI. CFN delivery and local readback are implemented for Envoy/SHADi (`hck.3`); the OpenShell schema extension (`hck.2`) and production qualification remain open. Delivery is best effort; both allow and block records can be lost. See the [request-log specification](specs/request-log.md).
 
 ## BFF
 
@@ -113,7 +113,7 @@ on other CEs' findings, so insights compound and *prior findings enrich the next
 
 **The proxy does not read it.** `Publish` / `Retrieve-Notify` is a CE-side exchange inside
 [CF](#cf); the proxy has no fabric read path. Enforcement is published; tracing is deferred,
-and CFN audit persistence requires a separate agreement. The former
+and CFN audit delivery uses its published ingestion API, with the OpenShell variant extension still pending. The former
 question of which CF surface exposes the Store (`ioc-scaling-enforcement-proxy-ezb`) is therefore
 not this T3's to answer — retired 2026-07-30.
 
@@ -170,7 +170,7 @@ Retired proxy component under ADR 0018. Not a current command, DaemonSet or impl
 
 ## Enforcement contract
 
-CF-owned ioc.cf.enforcement.v1 GetDisposition, currently reference-only. Pre-decision evidence and exact call/session binding are confirmed complete. Workspace is no longer a pending agreement; configurable timeout and NOA measurements were accepted by Rafael on 2026-10-28 (`2my.6` closed). Proposed response enrichment and CFN audit persistence remain open.
+CF-owned ioc.cf.enforcement.v1 GetDisposition, currently reference-only. Pre-decision evidence and exact call/session binding are confirmed complete. Workspace is no longer a pending agreement; configurable timeout and NOA measurements were accepted by Rafael on 2026-10-28 (`2my.6` closed). Proposed response enrichment, the OpenShell CFN audit extension and production release qualification remain open; Envoy/SHADi audit delivery is implemented.
 
 ## Enforcement Proxy
 
@@ -282,7 +282,7 @@ under ADR 0040.
 
 ## OpenShell
 
-NVIDIA's sandboxed agent runtime. Its supervisor owns the sandbox network namespace and routes egress through a proxy that can call supervisor middleware. Under ADR 0045 it is the December non-Kubernetes runtime flavor and hosts AgentBridge agents. The middleware contract is a research preview; no OpenShell adapter is implemented on main.
+NVIDIA's sandboxed agent runtime. Its supervisor owns the sandbox network namespace and routes egress through a proxy that can call supervisor middleware. Under ADR 0045 it is the December non-Kubernetes runtime flavor and hosts AgentBridge agents. The research-preview v0.1.6 middleware contract is pinned; main implements the Go adapter and Docker planner with scoped local real CF/OXP evidence, not production or release/SLO acceptance.
 
 ## OpenTelemetry-based SDK
 
@@ -290,9 +290,11 @@ Instrumentation producing application traces; separate from the interceptor SDK.
 
 ## Operator
 
-Implemented scoped CASA-to-Istio adoption component on main after PR #347. The optional Helm
-component manages profiles, bindings and filter composition; production outbound identity and
-release qualification remain pending. The audit mediation-core is a separate service.
+Shared automatic setup controller for Docker/Compose and Kubernetes. It reconciles supplied
+canonical identities, profiles, physical bindings and activation leases. Docker supports Envoy,
+SHADi and OpenShell; Kubernetes supports Istio Envoy and SHADi. Scoped local qualification is
+documented; production and release qualification remain separate. The audit mediation-core is a
+separate service. See [automatic setup](specs/adapter-setup.md).
 
 ## Optionality
 

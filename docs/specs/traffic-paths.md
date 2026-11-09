@@ -16,11 +16,11 @@ units. A successful test of one does not establish semantic or protocol coverage
 | Target traffic class | Current condition for HTTP mediation |
 |---|---|
 | Agent-to-agent, including A2A over HTTP | Explicit configured route and visible HTTP |
-| Agent-to-LLM | Visible HTTP at Envoy; opaque provider HTTPS is not intercepted |
+| Agent-to-LLM | Configured visible HTTP at Envoy; selected OpenShell HTTP/1.x requests in local experiments (LLM release scope remains Proposed); opaque TLS is excluded |
 | Tool/MCP requests | Configured visible HTTP; no general MCP message classification claim |
 | Agent callbacks and replies | Only the configured direction/route; response callbacks finalize evidence, not a second automatic decision |
 
-The route table supplies protocol, item kind, MAS and configured peer IDs. `item_kind` accepts only
+The Envoy route table supplies protocol, item kind, MAS and configured peer IDs. `item_kind` accepts only
 `l9_message` or `tool_call`; the core sends that classification to CF. This is an operator assertion,
 not semantic payload parsing. Caller headers cannot replace configured IDs. The HTTP filter binds
 the source to a validated certificate's exact URI SAN and the destination to Envoy's resolved
@@ -38,28 +38,32 @@ before forwarding, including when CF failure posture is fail-open. See the
 
 ## Interception modes
 
-Envoy supplies inbound/outbound listeners and the explicit route table. AgentBridge's demonstrated
-steering form is caller repointing. Supervisor design is transparent netns redirect only (ADR 0017),
-not environment-variable delegation. Its implementation and explicit block response remain open.
+Envoy supplies inbound/outbound listeners and the explicit route table. SHADi's demonstrated
+steering form is caller repointing. ADR 0045 replaces the proxy-owned supervisor with
+OpenShell. Its supervisor terminates and selects configured HTTP/1.x egress, invokes authenticated
+middleware before forwarding and owns the denial response. See the
+[OpenShell contract](openshell-middleware.md) for its separate identity, visibility and scope limits.
 
 ## Local deployment selection
 
-[ADR 0035](../decisions/0035-proposed-delivery-sequencing.md) commits two delivery flavors:
-AgentBridge/SLIM and Kubernetes/Envoy. [ADR 0021](../decisions/0021-the-mediation-adapter-is-the-only-per-flavor-component.md)
+[ADR 0045](../decisions/0045-december-releases-sidecar-and-openshell-shadi-follows.md) commits
+Kubernetes/Envoy and OpenShell, including AgentBridge A2A/MCP on OpenShell, for December.
+SHADi remains implemented for a later release. [ADR 0021](../decisions/0021-the-mediation-adapter-is-the-only-per-flavor-component.md)
 keeps the core shared; `ioc-mediation-core` owns the journal/database and is not a second adapter.
 The [local Compose workflow](../../deployments/compose/enforcement-proxy-runtime/README.md)
 contains shared services, controller and adapter component recipes. The installation environment
-selects `RUNTIME_ADAPTER=envoy|shadi` and the canonical identity file. Native Compose inputs supply
+selects `RUNTIME_ADAPTER=envoy|shadi|openshell` and the canonical identity file. Native Compose inputs supply
 the application context; the backend descriptor is internal generated state. The controller
 generates routes, credentials and application/host settings, and reloads authoritative inputs.
 The runtime launcher accepts no owner-authored setup JSON, manual SidecarSpec or SHADi registry.
 
 The [NOA demo](../../demos/docker-compose/noa/README.md) has its own
-`ADAPTER=shadi|envoy` selector, defaulting to Envoy. Unlike the standalone runtime,
+`ADAPTER=shadi|envoy|openshell` selector, defaulting to Envoy. Unlike the standalone runtime,
 its launcher replaces the previous NOA workload path on `up`, retaining
 the shared CF/OXP/mediation-core/database/Explorer and stored audit history. SHADi
 uses trusted SLIM hosts; Envoy uses ordinary HTTP A2A agents and authenticated
-routes. These are alternative paths, not filters stacked on the same request.
+routes. OpenShell keeps native HTTP clients in supervised sandboxes and uses the shared middleware.
+These are alternative paths, not filters stacked on the same request.
 
 ## How the proxy gets in-path
 
@@ -86,7 +90,8 @@ The [NOA Docker](../../demos/docker-compose/noa/README.md) and
 [NOA Minikube](../../demos/mini-kube/noa/README.md) demos use this automatic workflow
 with independent native topology. Explicit onboarding captures canonical IDs, while
 existing-MAS adoption requires the complete owner artifact. Historical qualification
-retains its original scope and does not prove the migrated runtime.
+retains its original scope; named post-migration Envoy/SHADi campaigns are recorded in those guides.
+OpenShell's complete live switching and external-onboarding matrix remains pending.
 
 Unsupported protocols and opaque HTTPS are recorded as coverage limitations. Neither environment
 can claim full activation from incomplete qualification. Unit tests and offline rendering verify

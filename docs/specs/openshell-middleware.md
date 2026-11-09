@@ -2,8 +2,9 @@
 
 <!-- kind: source -->
 
-Updated 2026-11-06. Development integration on `feat/openshell-middleware-enforcement`;
-not a claim that main, published images or the December release are qualified.
+Updated 2026-11-09. The middleware and Docker integration are on main through PR #371,
+with canonical external-identity integration through PR #373. Named local qualification is scoped
+below; merging or publishing images does not establish production or December release acceptance.
 [ADR 0045](../decisions/0045-december-releases-sidecar-and-openshell-shadi-follows.md) owns accepted
 scope; the [LLM amendment](../decisions/0046-proposed-december-llm-http-coverage.md) remains Proposed.
 
@@ -90,10 +91,11 @@ including response linking and bounded capture. Variant validation must retain u
 execution/upstream states, permit local admission rejection without fabricated activity IDs,
 and keep responses separate from decisions. Strict decoding must remain enabled; neither
 discard unknown fields nor encode these observations as SHADi or completed-execution records.
-Before combining the PRs, pin the updated CFN contract and extend #372's conversion tests with
-authorization, local rejection and linked response fixtures, then verify CFN persistence/readback
-and unchanged decision counts. This branch's older CFN dependency has no audit-ingestion API,
-so its existing codec tests are not evidence of cross-PR compatibility.
+Both integrations are now on main with this limitation retained explicitly as `hck.2`.
+Use `AUDIT_PERSISTENCE_MODE_INTERNAL` for OpenShell debug runs. Once CFN publishes the additive
+schema, pin its generated client and extend the existing conversion tests with authorization,
+local rejection and linked response fixtures, then verify CFN persistence/readback and unchanged
+decision counts. The current Envoy/SHADi CFN qualification does not cover middleware variants.
 
 ## Installed boundary
 
@@ -156,7 +158,8 @@ Generated mappings include the canonical `workload_ref` as provenance, independe
 selection. The verifier uses that reference and expected ID, so equal strings across agent/MCP
 kinds do not collide in a raw-ID role dictionary.
 The [migration contract](adapter-setup.md#contract-for-the-demos-reorganization-migration) lists
-the required changes for the separate demos repository. This work has no new live acceptance run.
+the required changes for the separate demos repository. External-identity adoption has offline
+regression coverage; the complete live onboarding/switching matrix remains pending.
 
 The [automatic setup contract](adapter-setup.md) remains canonical: supplied existing MAS/member
 IDs, native deployment context and protected installation policy, never CFN name/URL lookup or an

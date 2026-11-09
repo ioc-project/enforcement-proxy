@@ -2,21 +2,22 @@
 
 <!-- kind: source -->
 
-Status: accepted contract, implementation updated 2026-11-02 under
+Status: accepted contract, implementation aligned with main on 2026-11-09 under
 [ADR 0044](../decisions/0044-automatic-adapter-discovery-and-continuous-reconciliation.md).
 The shared `ioc-operator` now has Docker/Compose and Kubernetes reconciliation paths for
 Envoy/sidecar and SHADi. Code, offline validation and live qualification are separate evidence;
 Beads `lqyw` tracks the runtime acceptance matrix.
 
-**Development extension - 2026-11-03:** This branch adds Docker `RUNTIME_ADAPTER=openshell` using
+**Docker OpenShell on main - 2026-11-09:** Docker `RUNTIME_ADAPTER=openshell` uses
 the same identity input, protected native Compose context and generation/lease ownership. The
 controller provisions actual v0.1.6 sandboxes through the pinned CLI and binds authenticated
 gateway UUIDs, rather than leaving selected original containers running. Gateway installation
 trust is a prerequisite for generic adoption; the [NOA demo](../../demos/docker-compose/noa/openshell/README.md)
 generates its own scoped gateway, TLS/JWT trust and registration from existing demo inputs.
 No owner-maintained adapter routes or additional CFN registry queries are added. Its
-[middleware contract](openshell-middleware.md) is separately pinned; this extension does not imply
-Kubernetes OpenShell support, live CF/OXP qualification or acceptance of the Proposed LLM release amendment.
+[middleware contract](openshell-middleware.md) is separately pinned and records scoped local real
+CF/OXP evidence. Kubernetes OpenShell is unsupported; full live external-onboarding/switching,
+production qualification and acceptance of the Proposed LLM release amendment remain separate.
 
 Docker owners provide one identity YAML and the installation environment. The reusable launcher
 captures the native Compose project, working directory, files and env-file inputs and enrolls

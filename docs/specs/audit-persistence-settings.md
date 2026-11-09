@@ -17,6 +17,12 @@ bounded [journal](../../backend/internal/auditjournal/audit_journal.go). The
 [settings](../../backend/internal/settings/settings.go). Only mediation-core selects destinations;
 adapters neither read a separate mode setting nor write to CFN or databases directly.
 
+OpenShell uses the same journal but its `middleware_authorization` and
+`middleware_response_observation` variants are absent from the pinned CFN schema. Strict conversion
+rejects them permanently; dual mode can retain only the internal copy. Select explicit `INTERNAL`
+for OpenShell debug runs until `hck.2` is complete. See the
+[additive contract requirement](openshell-middleware.md#cfn-audit-compatibility).
+
 ## Mode enum
 
 Use `AuditPersistenceMode` from the settings proto, without auxiliary booleans or state enums.
@@ -176,7 +182,7 @@ requires dedicated `TEST_POSTGRES_DSN`, `TEST_CF_AUDIT_ADDRESS` and `TEST_CF_AUD
 Set `TEST_CF_AUDIT_JOURNAL_ADDRESS` to a running mediation-core journal to qualify its actual
 CFN-only executable; otherwise the test starts the same handler in-process.
 It runs the real journal and mediation-core handler against actual CFN/PostgreSQL and reads stored
-records through CFN's supported audit API. It covers all three variants, optional presence and bytes,
+records through CFN's supported audit API. It covers the three supported Envoy/SHADi variants, optional presence and bytes,
 out-of-order observations, concurrent duplicates, conflicts, lost committed receipts, permanent
 rejection and both directions of partial dual writes. Setting `TEST_CF_AUDIT_CONTAINER` explicitly
 opts into stopping/starting that dedicated CFN container to verify non-gating enqueue and recovery;
@@ -185,7 +191,7 @@ implied by this local plaintext fixture.
 
 ## Implementation and acceptance
 
-The NOA Compose and Minikube demos select `INTERNAL_AND_CFN` by default. Their
+The NOA Envoy/SHADi Compose and Minikube demos select `INTERNAL_AND_CFN` by default. Their
 mediation-core receives the same CF connection settings as the adapters. Demo
 verification requires that active mode, retains existing local debug assertions and
 then independently checks CFN's persisted rows for the run's exact IDs and contents.
@@ -207,4 +213,4 @@ is ordered newest first and stops when it reaches records older than the run.
 Tests belong in existing files. Relevant checks include CF client/codec/settings/journal race tests,
 real CFN/PostgreSQL integration, shared Compose/Helm environment rendering, frontend settings E2E,
 protobuf/frontend generation, Go build/tests and `make docs-beads-check`. Generated task views track
-`hck.2` (published contract adoption), `hck.3` (delivery qualification) and `vpf.2` (production profile).
+`hck.2` (additive OpenShell contract), `hck.3` (completed Envoy/SHADi delivery qualification) and `vpf.2` (production profile).
