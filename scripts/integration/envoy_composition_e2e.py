@@ -18,7 +18,7 @@ import urllib.parse
 import urllib.request
 
 TRACEPARENT = re.compile(r"^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$")
-JOURNAL_METRICS = ("ioc.audit_journal_dropped_total", "ioc.audit_journal_delivery_failures_total", "ioc.audit_journal_queue_depth")
+CFN_AUDIT_METRICS = ("ioc.audit_cfn_dropped_total", "ioc.audit_cfn_delivery_failures_total", "ioc.audit_cfn_queue_depth")
 
 
 def required(name):
@@ -54,15 +54,11 @@ def read_json(url):
         return json.load(response)
 
 
-def records(journal_url, trace_id=None):
-    query = {"page_size": 100}
-    if trace_id:
-        query["trace_id"] = trace_id
-    separator = "&" if "?" in journal_url else "?"
-    page = read_json(f"{journal_url}{separator}{urllib.parse.urlencode(query)}")
-    if page.get("nextPageToken"):
-        raise AssertionError("controlled test journal unexpectedly has more than one page")
-    return page.get("records", [])
+def records(audit_url, trace_id=None):
+    # The fixture exposes CF-owned JSON; filtering is test-driver owned and does
+    # not introduce a proxy query API or another persistence service.
+    found = read_json(audit_url).get("records", [])
+    return [record for record in found if trace_id is None or record.get("traceId") == trace_id]
 
 
 def stats(admin_url):
@@ -74,16 +70,16 @@ def wasm_injections(admin_url):
                if s.get("name", "").endswith("ioc_traceparent.injected"))
 
 
-def journal_metrics(admin_url):
+def cfn_audit_metrics(admin_url):
     values = {}
     snapshot = stats(admin_url)
-    for name in JOURNAL_METRICS:
+    for name in CFN_AUDIT_METRICS:
         matches = [int(s["value"]) for s in snapshot if s.get("name", "").endswith(name)]
         if not matches:
-            raise AssertionError(f"missing Envoy journal metric: {name}")
+            raise AssertionError(f"missing Envoy CFN audit metric: {name}")
         # Check every listener instance, not an aggregate which could hide negatives.
         if any(value != 0 for value in matches):
-            raise AssertionError(f"nonzero Envoy journal metric {name}: {matches}")
+            raise AssertionError(f"nonzero Envoy CFN audit metric {name}: {matches}")
         values[name] = matches
     return values
 
@@ -110,18 +106,18 @@ def assert_final_record(record, expected):
             raise AssertionError(f"fixture must not invent {field}")
 
 
-def wait_for_outcome(journal_url, traceparent, outcome, expected=None):
+def wait_for_outcome(audit_url, traceparent, outcome, expected=None):
     trace_id = traceparent.split("-")[1]
     deadline = time.monotonic() + 10
     while time.monotonic() < deadline:
-        found = records(journal_url, trace_id)
+        found = records(audit_url, trace_id)
         if len(found) > 1:
             raise AssertionError(f"duplicate final records for trace={trace_id}")
         if found:
             assert_final_record(found[0], {"traceId": trace_id, "appliedOutcome": outcome, **(expected or {})})
             return found[0]
         time.sleep(0.1)
-    raise AssertionError(f"no final journal record for trace={trace_id} outcome={outcome}")
+    raise AssertionError(f"no final CFN audit record for trace={trace_id} outcome={outcome}")
 
 
 def assert_upstream_delta(before, after, path, allowed):
@@ -135,12 +131,12 @@ def assert_upstream_delta(before, after, path, allowed):
 def main():
     if os.environ.get("ENVOY_COMPOSITION_E2E") != "1":
         raise RuntimeError("set ENVOY_COMPOSITION_E2E=1 for a controlled, isolated fixture")
-    journal_url = required("ENVOY_E2E_JOURNAL_URL")
+    audit_url = required("ENVOY_E2E_CFN_AUDIT_URL")
     admin_url = required("ENVOY_E2E_ADMIN_URL")
     counts_url = required("ENVOY_E2E_COUNTS_URL")
-    if records(journal_url) or read_json(counts_url) != {"upstream": {}, "cf": {}}:
-        raise AssertionError("acceptance requires a fresh isolated journal and fixture")
-    journal_metrics(admin_url)
+    if records(audit_url) or read_json(counts_url) != {"upstream": {}, "cf": {}}:
+        raise AssertionError("acceptance requires a fresh isolated CFN audit and fixture")
+    cfn_audit_metrics(admin_url)
     cases = [
         ("inbound-allow", "INBOUND_ALLOW", 200, "ALLOWED", "ALLOW", "COMPLETED"),
         ("outbound-allow", "OUTBOUND_ALLOW", 200, "ALLOWED", "ALLOW", "COMPLETED"),
@@ -175,14 +171,14 @@ def main():
             "extra": {"ioc.item.kind": "tool_call", "ioc.transport": "http"},
             "mediationItemId": "", "episodeUrn": "",
         }
-        record = wait_for_outcome(journal_url, traceparent, "APPLIED_OUTCOME_" + outcome, expected)
+        record = wait_for_outcome(audit_url, traceparent, "APPLIED_OUTCOME_" + outcome, expected)
         assert_upstream_delta(before, read_json(counts_url)["upstream"], path, disposition == "ALLOW")
         ids.append(record["auditRecordId"])
         evidence.append({"case": destination, "status": status, "request_latency_ms": round(elapsed_ms, 3),
                          "trace_id": traceparent.split("-")[1], "audit_record_id": record["auditRecordId"]})
     # Quiescence observation catches duplicate/late writes and late upstream calls.
     time.sleep(0.5)
-    final = records(journal_url)
+    final = records(audit_url)
     if len(final) != len(cases) or len(set(ids)) != len(cases) or {r["auditRecordId"] for r in final} != set(ids):
         raise AssertionError(f"expected exactly {len(cases)} distinct final records, got {final}")
     counts = read_json(counts_url)
@@ -191,9 +187,9 @@ def main():
                        "cf": {case[0]: 1 for case in cases}}
     if counts != expected_counts:
         raise AssertionError(f"final independent counts={counts}, want {expected_counts}")
-    report = {"scope": "real Envoy Go+Wasm/journal/Postgres; published CF contract TEST FIXTURE, not production CF",
+    report = {"scope": "real Envoy Go+Wasm/direct CFN audit; published CF contract TEST FIXTURE, not production CF",
               "cases": evidence, "counts": counts, "final_records": len(final),
-              "journal_metrics": journal_metrics(admin_url),
+              "cfn_audit_metrics": cfn_audit_metrics(admin_url),
               "latency_note": "One observed HTTP round trip per case; no production SLO or percentile claim."}
     print(json.dumps(report, indent=2))
     return report

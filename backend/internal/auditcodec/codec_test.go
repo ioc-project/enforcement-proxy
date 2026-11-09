@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	api "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/api/server/ioc/proxy/v1"
+	api "github.com/cisco-eti/ioc-scale-cfn-svc/pkg/api/enforcement/v1"
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
 	"github.com/google/uuid"
 )
@@ -200,7 +200,7 @@ func TestHostApplicationEvidenceRejectsContradictions(t *testing.T) {
 	}
 }
 
-func TestBoundaryEvidenceSurvivesJournalRoundTrip(t *testing.T) {
+func TestBoundaryEvidenceSurvivesCFNRoundTrip(t *testing.T) {
 	record := req.Record{ID: uuid.NewString(), RecordedAt: time.Now(), TraceID: "0123456789abcdef0123456789abcdef", SpanID: "3333333333333333", ReturnedDisposition: req.ActionAllow, AppliedOutcome: req.OutcomeAllowed, UpstreamInvocation: req.UpstreamCompleted, BoundaryEvidence: map[string]string{"producer": "envoy_boundary", "export_outcome": "accepted", "transport_traceparent": "00-0123456789abcdef0123456789abcdef-2222222222222222-01"}}
 	decoded, err := FromProto(ToProto(record))
 	if err != nil {

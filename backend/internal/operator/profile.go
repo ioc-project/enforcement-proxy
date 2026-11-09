@@ -4,13 +4,9 @@
 package operator
 
 import (
-	"crypto/tls"
-	"crypto/x509"
-	"encoding/pem"
 	"fmt"
 	"strings"
 
-	corev1 "k8s.io/api/core/v1"
 	"sigs.k8s.io/yaml"
 
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/envoy"
@@ -92,7 +88,7 @@ func validateParsedProfileRuntime(spec envoy.SidecarSpec, values map[string]stri
 	if err != nil {
 		return err
 	}
-	if !development && (cfg.CF.AllowPlaintext || cfg.AuditJournalAllowInsecureLocal || (cfg.Boundary != nil && cfg.Boundary.Publisher.AllowInsecure)) {
+	if !development && (cfg.CF.AllowPlaintext || (cfg.Boundary != nil && cfg.Boundary.Publisher.AllowInsecure)) {
 		return fmt.Errorf("plaintext transports require explicit development mode")
 	}
 	if spec.Mediation == nil || spec.Mediation.Inbound == nil || spec.Mediation.Outbound == nil {
@@ -104,47 +100,6 @@ func validateParsedProfileRuntime(spec envoy.SidecarSpec, values map[string]stri
 				return fmt.Errorf("boundary profile requires an enabled publisher runtime")
 			}
 		}
-	}
-	return nil
-}
-
-// Credential material never enters annotations, status or generated resources.
-func validateJournalSecret(secret *corev1.Secret, identity, allowlist string) error {
-	if secret == nil || identity == "" || !contains(strings.Split(allowlist, ","), identity) {
-		return fmt.Errorf("journal writer identity must be explicitly authorized")
-	}
-	pair, err := tls.X509KeyPair(secret.Data["tls.crt"], secret.Data["tls.key"])
-	if err != nil {
-		return fmt.Errorf("invalid journal client certificate/key")
-	}
-	cert, err := x509.ParseCertificate(pair.Certificate[0])
-	if err != nil {
-		return fmt.Errorf("invalid journal certificate")
-	}
-	roots := x509.NewCertPool()
-	if !roots.AppendCertsFromPEM(secret.Data["ca.crt"]) {
-		return fmt.Errorf("invalid journal trust roots")
-	}
-	intermediates := x509.NewCertPool()
-	for _, raw := range pair.Certificate[1:] {
-		if parsed, err := x509.ParseCertificate(raw); err == nil {
-			intermediates.AddCert(parsed)
-		}
-	}
-	if _, err := cert.Verify(x509.VerifyOptions{Roots: roots, Intermediates: intermediates, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}}); err != nil {
-		return fmt.Errorf("journal client identity is not valid for client authentication")
-	}
-	matched := false
-	for _, uri := range cert.URIs {
-		if uri.String() == identity {
-			matched = true
-		}
-	}
-	if !matched {
-		return fmt.Errorf("journal certificate URI SAN does not match configured writer")
-	}
-	if block, _ := pem.Decode(secret.Data["tls.crt"]); block == nil {
-		return fmt.Errorf("journal certificate must be PEM")
 	}
 	return nil
 }

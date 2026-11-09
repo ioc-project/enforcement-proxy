@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-11-09T14:31:13Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-11-09T15:33:04Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Records
@@ -55,6 +55,7 @@ This is local exported work state, not live remote state or runtime verification
 | [0044 — Automatically discover and continuously reconcile Envoy and SHADi deployments](decisions/0044-automatic-adapter-discovery-and-continuous-reconciliation.md) | Accepted |
 | [0045 — December releases Sidecar and OpenShell; AgentBridge runs on OpenShell and SHADi follows later](decisions/0045-december-releases-sidecar-and-openshell-shadi-follows.md) | Accepted |
 | [0046 - Include configured LLM HTTP routes in December Envoy/OpenShell coverage](decisions/0046-proposed-december-llm-http-coverage.md) | Proposed |
+| [0047 — CFN-only audit without proxy persistence](decisions/0047-cfn-only-audit-without-proxy-persistence.md) | Accepted |
 
 ## Pending Work
 

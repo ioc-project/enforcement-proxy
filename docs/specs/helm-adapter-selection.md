@@ -2,9 +2,9 @@
 
 <!-- kind: source -->
 
-Updated 2026-10-30. The chart installs the canonical identity controller and optional shared
-mediation-core and PostgreSQL. It no longer renders a manually configured Envoy
-proxy or SHADi verifier. [Automatic setup](adapter-setup.md) owns the reconciliation contract;
+Updated 2026-11-09. The chart installs the canonical identity controller, which generates
+adapter resources. CFN owns audit persistence; the chart has no mediation-core or database.
+Manually configured Envoy proxies and SHADi verifiers are not rendered. [Automatic setup](adapter-setup.md) owns the reconciliation contract;
 Beads `lqyw` tracks live acceptance of the rebuilt integrations separately from offline tests.
 
 ## Identity and installation inputs
@@ -19,8 +19,6 @@ The [identity example](../../deployments/helm/ioc-enforcement-proxy/examples/aut
 and [operator guide](../../deployments/helm/ioc-enforcement-proxy/operator.md) define the inputs.
 
 ```yaml
-runtime:
-  enabled: false
 operator:
   enabled: true
   installationID: production-agents
@@ -36,21 +34,27 @@ Native SHADi does not require Istio or an Envoy artifact bundle. Its supported a
 integration and trusted host images must be available. The controller generates host registries,
 routes, credentials, verifier resources and runtime gates from the scoped deployment.
 
-## Shared services and trust
+## External services and trust
 
-`runtime.enabled=false` installs only controller resources. With shared services enabled,
-`postgres.enabled` controls local debug persistence. The OSS chart has no proxy frontend.
-CF and OXP remain external. The chart does not provision their identities, policies or credentials.
-Audit mode selection follows [audit persistence](audit-persistence-settings.md). CFN is the default
-and requires a configured CF destination; forwarding uses the published CF-owned ingestion client.
-A production installation must also disable debug PostgreSQL and the UI. Mode selection alone
-does not establish production transport/profile qualification (`vpf.2`).
+CF and OXP remain external. The chart does not provision their identities, policies, credentials
+or databases. Adapters deliver audit records directly through CF's published append operation,
+sharing the configured CF client and transport with dispositions. See
+[CFN audit persistence](audit-persistence-settings.md) and
+[ADR 0047](../decisions/0047-cfn-only-audit-without-proxy-persistence.md).
+No audit destination mode, proxy BFF/settings service or local database is installed. Production
+transport/profile qualification remains separate (`vpf.2`).
 
 Platform RBAC is limited to explicit namespaces. Applications do not receive controller credentials
 or signer keys. Trusted runtime consumers receive only their generated identity and read-only
 configuration, plus narrowly scoped access to their own admission state where required. CF uses
-TLS by default; development plaintext is an explicit policy choice. External journal trust and
-writer authorization remain installation inputs, distinct from generated component credentials.
+TLS by default; development plaintext is an explicit policy choice. Supplied CF transport trust
+and identity remain distinct from generated adapter listener/peer credentials. Audit receipts are
+observations and never a prerequisite for startup or activation.
+
+The shared CF client supports optional TLS file references. Envoy adoption preserves existing
+owner credential mounts. The generated SHADi verifier has no dedicated CF credential projection
+input; custom CA/client-mTLS files need owner integration and live qualification. File references
+alone do not qualify that packaging. Default system-trust TLS remains available.
 
 ## Reconciliation and packaging
 
@@ -63,7 +67,7 @@ Unsupported routes remain inactive with explicit coverage status.
 OCI release preparation applies published image digests, including the operator and SHADi verifier,
 and records them in release metadata. On main, each native AMD64/ARM64 build exports an OCI
 archive with revision labels, SBOM and provenance using the same builder and runtime stage.
-The gated publisher downloads only current-run artifacts, validates all ten image pairs before
+The gated publisher downloads only current-run artifacts, validates the expected image pairs before
 registry writes, copies their manifests and attestations unchanged, and combines them by digest.
 Publication does not rebuild images, import compiler caches or execute target code through QEMU.
 These checks establish artifact promotion; a hosted CI run remains necessary to qualify the

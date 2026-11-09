@@ -106,7 +106,7 @@ func TestEvaluationUsesBoundIdentityAndActivity(t *testing.T) {
 	if r.ID != response.AuthorizationRecordID || r.Authorization.MessageID != event.MessageID || r.Authorization.SendSpanID != event.SendSpanID || r.AppliedOutcome != req.OutcomeUnspecified || r.UpstreamInvocation != req.UpstreamUnspecified {
 		t.Fatalf("dishonest authorization: %+v", r)
 	}
-	if _, err := auditcodec.FromProto(auditcodec.ToProto(r)); err != nil {
+	if _, err := auditcodec.Validate(r); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -206,7 +206,7 @@ func TestNoExplicitAllowNeverPermitsSend(t *testing.T) {
 			if w.Code != tc.status || response.Decision != "deny" || len(store.values) != 1 {
 				t.Fatalf("%d %s", w.Code, w.Body)
 			}
-			if _, err := auditcodec.FromProto(auditcodec.ToProto(store.values[0])); err != nil {
+			if _, err := auditcodec.Validate(store.values[0]); err != nil {
 				t.Fatal(err)
 			}
 		})

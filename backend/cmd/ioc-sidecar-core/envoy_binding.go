@@ -17,7 +17,7 @@ import (
 
 	pluginconfig "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/cmd/ioc-sidecar-core/config"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/activity"
-	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/auditjournal"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/auditdelivery"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/mediation"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/envoy"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/logging"
@@ -110,29 +110,29 @@ func (configParser) Parse(any *anypb.Any, callbacks envoyapi.ConfigCallbackHandl
 			return nil, err
 		}
 	}
-	journalMetrics := newJournalMetricsGate(envoyJournalMetrics{dropped: callbacks.DefineCounterMetric("ioc.audit_journal_dropped_total"), deliveryFailures: callbacks.DefineCounterMetric("ioc.audit_journal_delivery_failures_total"), queueDepth: callbacks.DefineGaugeMetric("ioc.audit_journal_queue_depth"), queueCapacity: callbacks.DefineGaugeMetric("ioc.audit_journal_queue_capacity"), reachable: callbacks.DefineGaugeMetric("ioc.audit_journal_reachable")})
-	journal, journalErr := auditjournal.DialAuditJournal(context.Background(), runtime.AuditJournalAddress, runtime.AuditJournalQueueCapacity, runtime.AuditJournalRPCTimeout, journalMetrics, runtime.AuditJournalTLS, runtime.AuditJournalAllowInsecureLocal)
-	if journalErr != nil {
-		return nil, journalErr
-	}
-	defer func() {
-		if err != nil {
-			_ = journal.Close()
-		}
-	}()
 	client, err := cf.Dial(context.Background(), runtime.CF)
 	if err != nil {
 		slog.Warn("CF unavailable during sidecar startup; mediation will apply the configured failure posture until it recovers", "error", err)
 		client = cf.NewRetryingClient(runtime.CF)
 	}
+	deliveryMetrics := newDeliveryMetricsGate(envoyDeliveryMetrics{dropped: callbacks.DefineCounterMetric("ioc.audit_cfn_dropped_total"), deliveryFailures: callbacks.DefineCounterMetric("ioc.audit_cfn_delivery_failures_total"), queueDepth: callbacks.DefineGaugeMetric("ioc.audit_cfn_queue_depth"), queueCapacity: callbacks.DefineGaugeMetric("ioc.audit_cfn_queue_capacity"), reachable: callbacks.DefineGaugeMetric("ioc.audit_cfn_reachable")})
+	delivery, deliveryErr := auditdelivery.New(context.Background(), client.(cf.AuditClient), runtime.AuditQueueCapacity, runtime.AuditRPCTimeout, deliveryMetrics)
+	if deliveryErr != nil {
+		return nil, deliveryErr
+	}
+	defer func() {
+		if err != nil {
+			_ = delivery.Close()
+		}
+	}()
 	return &parsedConfig{
 		localBinding: plugin.LocalWorkloadBinding,
-		filterConfig: envoy.Config{ActiveSpanBridge: plugin.ActiveSpanBridge, Routes: routes, MaxBodyBytes: runtime.MaxMediatedBodyBytes, DecisionTimeout: runtime.CF.Timeout, Mediation: mediationService(client, journal, runtime.Capture, runtime.FailurePosture), Boundary: boundary, ActivationGate: activation},
-		resources:    &configResources{activation: activationCloser, client: client, journal: journal, publisher: producer, beforeClose: journalMetrics.Disable},
+		filterConfig: envoy.Config{ActiveSpanBridge: plugin.ActiveSpanBridge, Routes: routes, MaxBodyBytes: runtime.MaxMediatedBodyBytes, DecisionTimeout: runtime.CF.Timeout, Mediation: mediationService(client, delivery, runtime.Capture, runtime.FailurePosture), Boundary: boundary, ActivationGate: activation},
+		resources:    &configResources{activation: activationCloser, client: client, auditDelivery: delivery, publisher: producer, beforeClose: deliveryMetrics.Disable},
 	}, nil
 }
 
-type envoyJournalMetrics struct {
+type envoyDeliveryMetrics struct {
 	dropped          envoyapi.CounterMetric
 	deliveryFailures envoyapi.CounterMetric
 	queueDepth       envoyapi.GaugeMetric
@@ -140,7 +140,7 @@ type envoyJournalMetrics struct {
 	reachable        envoyapi.GaugeMetric
 }
 
-func (m envoyJournalMetrics) Reachable(value bool) {
+func (m envoyDeliveryMetrics) Reachable(value bool) {
 	var state uint64
 	if value {
 		state = 1
@@ -148,15 +148,15 @@ func (m envoyJournalMetrics) Reachable(value bool) {
 	m.reachable.Record(state)
 }
 
-func (m envoyJournalMetrics) Dropped(n int64)  { m.dropped.Increment(n) }
-func (m envoyJournalMetrics) DeliveryFailure() { m.deliveryFailures.Increment(1) }
-func (m envoyJournalMetrics) QueueDepth(n int64) {
+func (m envoyDeliveryMetrics) Dropped(n int64)  { m.dropped.Increment(n) }
+func (m envoyDeliveryMetrics) DeliveryFailure() { m.deliveryFailures.Increment(1) }
+func (m envoyDeliveryMetrics) QueueDepth(n int64) {
 	if n < 0 {
 		n = 0
 	}
 	m.queueDepth.Record(uint64(n))
 }
-func (m envoyJournalMetrics) QueueCapacity(n int64) {
+func (m envoyDeliveryMetrics) QueueCapacity(n int64) {
 	if n < 0 {
 		n = 0
 	}

@@ -11,20 +11,23 @@ import (
 	"time"
 )
 
-// Journal delivery is best effort and never participates in authorization.
-// Counters are logged independently of the journal so a full queue is visible.
-type journalMetrics struct {
+// Delivery delivery is best effort and never participates in authorization.
+// Counters are logged independently of the delivery so a full queue is visible.
+type deliveryMetrics struct {
 	dropped, failures, depth, capacity atomic.Int64
+	reachable                          atomic.Bool
 }
 
-func (m *journalMetrics) Dropped(n int64) {
+func (m *deliveryMetrics) Dropped(n int64) {
 	slog.Warn("OpenShell audit records dropped", "stage", "audit.dropped", "total", m.dropped.Add(n))
 }
-func (m *journalMetrics) DeliveryFailure() {
+func (m *deliveryMetrics) DeliveryFailure() {
 	slog.Warn("OpenShell audit delivery failed", "stage", "audit.delivery_failed", "total", m.failures.Add(1))
 }
-func (m *journalMetrics) QueueDepth(n int64)    { m.depth.Store(n) }
-func (m *journalMetrics) QueueCapacity(n int64) { m.capacity.Store(n) }
+func (m *deliveryMetrics) Reachable(value bool) { m.reachable.Store(value) }
+
+func (m *deliveryMetrics) QueueDepth(n int64)    { m.depth.Store(n) }
+func (m *deliveryMetrics) QueueCapacity(n int64) { m.capacity.Store(n) }
 
 type responseDiagnostic uint8
 

@@ -34,7 +34,7 @@ sequenceDiagram
     participant core as Go mediation core
     participant cfn as CFN
     participant peer as Configured upstream
-    participant journal as Audit journal queue
+    participant audit as Volatile CFN audit queue
 
     caller->>envoy: HTTP request on a configured route
     envoy->>envoy: Hold request, select route and decision deadline
@@ -74,7 +74,9 @@ sequenceDiagram
             end
         end
     end
-    envoy->>journal: Enqueue final audit record at response or stream completion
+    envoy->>audit: Enqueue final audit record at response or stream completion
+    audit->>cfn: Asynchronous AppendAuditRecord on shared CF client
+    cfn-->>audit: Matching committed receipt, or bounded retry/failure
 ```
 
 An unconfigured route continues without this mediation workflow. For a configured route, local
@@ -188,7 +190,7 @@ the console log. Queue acceptance and `enforcement.applied` do not acknowledge d
    `enforcement.authorized`. Separate BLOCK from an outage, timeout or unsupported action.
 5. **Apply and record:** show `enforcement.applied` with operation and HTTP status, or
    `enforcement.canceled`. For a released request, explain that completion and the asynchronous
-   audit journal are later evidence, not implied by ALLOW or `Continue`.
+   CFN audit receipt are later evidence, not implied by ALLOW or `Continue`.
 
 ## SHADi sender authorization
 
@@ -204,7 +206,7 @@ sequenceDiagram
     participant core as Go mediation core
     participant cfn as CFN
     participant peer as Destination host
-    participant journal as Audit journal queue
+    participant audit as Volatile CFN audit queue
 
     host->>verifier: mTLS POST /evaluate with activity and send references
     verifier->>verifier: Authenticate host and resolve configured source and destination
@@ -219,7 +221,7 @@ sequenceDiagram
         core->>core: enforcement.authorized
         core-->>verifier: Permission result and authorization record
         verifier->>verifier: Recheck authorization deadline
-        verifier->>journal: Enqueue authorization record, execution not yet observed
+        verifier->>audit: Enqueue authorization record, execution not yet observed
         verifier-->>host: Allow or deny with authorization record ID
         alt Explicit allow and host can still send
             host->>peer: Direct SLIM send
@@ -230,10 +232,12 @@ sequenceDiagram
         opt Host reports linked application evidence
             host->>verifier: mTLS POST /observations with authorization record ID
             verifier->>verifier: Validate host, route and observation
-            verifier->>journal: Enqueue separate linked observation
+            verifier->>audit: Enqueue separate linked observation
             verifier-->>host: HTTP 202 - accepted, not a persistence receipt
         end
     end
+    audit->>cfn: Asynchronous AppendAuditRecord for each record
+    cfn-->>audit: Matching committed receipt, or bounded retry/failure
 ```
 
 SHADi requires fail-closed. CFN BLOCK returns a successful authorization RPC exchange with
@@ -254,4 +258,4 @@ evidence. See the [SHADi contract](shadi-verifier.md) and [audit lifecycle](requ
 - [Shared authorization and audit lifecycle](../../backend/internal/core/mediation/service.go).
 - [CFN gRPC client](../../backend/pkg/cfenforcement/client.go).
 - [SHADi authorization and observation handlers](../../backend/internal/shadiverifier/handler.go).
-- [Audit journal queue and delivery](../../backend/internal/auditjournal).
+- [Volatile CFN queue and delivery](../../backend/internal/auditdelivery).

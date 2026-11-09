@@ -18,7 +18,6 @@ import subprocess
 import tempfile
 import time
 import urllib.error
-import urllib.parse
 import urllib.request
 
 from canonical_controller_e2e import ROOT, atomic_environment, atomic_json, state_reader, stop_test_controller
@@ -57,7 +56,7 @@ def fresh_state(reader, directory):
     return None
 
 
-def journal_ready(installation, trace):
+def audit_ready(installation, trace):
     try:
         return installation.audit(trace)
     except (OSError, ValueError, urllib.error.URLError):
@@ -82,22 +81,16 @@ class Installation:
             {'workload_ref': 'compose:' + self.project + '/service:caller', 'kind': 'agent', 'agent_id': 'canonical-caller-' + label},
             {'workload_ref': 'compose:' + self.project + '/service:peer', 'kind': 'agent', 'agent_id': 'canonical-peer-' + label},
             {'workload_ref': 'compose:' + self.project + '/service:tools', 'kind': 'mcp_server', 'mcp_server_id': 'canonical-tools-' + label}]}
-        for name in ('server', 'client'):
-            (self.directory / 'journal' / name).mkdir(parents=True)
-        # This fixture asserts records through the internal debug audit API.
-        self.environment = {'AUDIT_PERSISTENCE_MODE': 'AUDIT_PERSISTENCE_MODE_INTERNAL',
-            'RUNTIME_ADAPTER': adapter, 'RUNTIME_IMAGES': 'local',
+        self.environment = {'RUNTIME_ADAPTER': adapter, 'RUNTIME_IMAGES': 'local',
             'RUNTIME_INSTALLATION_ID': self.project, 'RUNTIME_STATE_DIRECTORY': str(state_root),
             'RUNTIME_IDENTITY_FILE': str(self.identity_file), 'COMPOSE_FILE': str(self.application_file),
-            'COMPOSE_PROJECT_NAME': self.project, 'DB_PASSWORD': secrets.token_hex(20),
-            'MEDIATION_CORE_IMAGE': images['core'], 'OPERATOR_DOCKER_IMAGE': images['operator'],
+            'COMPOSE_PROJECT_NAME': self.project, 'OPERATOR_DOCKER_IMAGE': images['operator'],
             'CF_ENFORCEMENT_ADDRESS': 'fixture:50051', 'CF_ENFORCEMENT_TIMEOUT': '2s',
-            'CF_ENFORCEMENT_ALLOW_PLAINTEXT': 'true', 'BFF_GRPC_ALLOW_INSECURE_LOCAL': 'true',
-            'AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL': 'true', 'JOURNAL_TLS_DIRECTORY': str(self.directory / 'journal'),
+            'CF_ENFORCEMENT_ALLOW_PLAINTEXT': 'true', 'AUDIT_QUEUE_CAPACITY': '256', 'AUDIT_RPC_TIMEOUT': '2s',
             'MAX_MEDIATED_BODY_BYTES': '65536', 'AUDIT_CAPTURE_MAX_BYTES': '4096', 'AUDIT_REDACT_PATTERNS': '[]'}
         caller = {'image': images['app'], 'environment': {'A2A_HTTP_URLS': json.dumps({'peer': 'http://peer:8080/agent-execute'}), 'MCP_SERVER_URL': 'http://tools:8080/mcp'}}
         self.application = {'services': {'caller': caller, 'peer': {'image': images['app']}, 'tools': {'image': images['app'], 'ports': ['127.0.0.1::8080']},
-            'fixture': {'image': images['app'], 'ports': ['127.0.0.1::8080']}, 'mediation-core': {'ports': ['127.0.0.1::8082']}}}
+            'fixture': {'image': images['app'], 'ports': ['127.0.0.1::8080']}}}
         gateway = 'envoy' if adapter == 'envoy' else 'agentbridge'
         self.application['services'][gateway] = {'depends_on': {'fixture': {'condition': 'service_started'}}}
         if adapter == 'envoy':
@@ -161,8 +154,8 @@ class Installation:
         return read_json(self.endpoint('fixture', 8080) + '/requests') or []
 
     def audit(self, trace):
-        query = urllib.parse.urlencode({'trace_id': trace, 'page_size': 100})
-        return read_json(self.endpoint('mediation-core', 8082) + '/v1/audit-records?' + query).get('records', [])
+        records = read_json(self.endpoint('fixture', 8080) + '/audit-records').get('records', [])
+        return [record for record in records if record.get('traceId') == trace]
 
     def call(self, action, local_block=False, expect_audit=True):
         trace, span = secrets.token_hex(16), secrets.token_hex(8)
@@ -195,7 +188,7 @@ class Installation:
         else:
             assert not isinstance(response.get('response'), dict) or 'result' not in response['response'], response
         if not expect_audit:
-            return {'trace_id': trace, 'decision': action, 'journal_unavailable': True, 'effects_delta': self.effects() - before}
+            return {'trace_id': trace, 'decision': action, 'cfn_audit_unavailable': True, 'effects_delta': self.effects() - before}
         records = wait(lambda: (values if (values := self.audit(trace)) and
             (len(values) >= 2 if self.adapter == 'shadi' else any(value.get('appliedOutcome') for value in values)) else None), 'final canonical MCP audit', 30)
         for record in records:
@@ -232,7 +225,6 @@ class Installation:
 
 def images_from_environment(adapter):
     images = {'app': os.environ.get('CONTROLLER_APPLICATION_IMAGE', 'ioc-controller-application:integration'),
-              'core': os.environ.get('COMPOSED_MEDIATION_CORE_IMAGE', 'ioc-scaling-enforcement-mediation:integration'),
               'operator': os.environ.get('CONTROLLER_OPERATOR_DOCKER_IMAGE', 'ioc-operator-docker:dev')}
     if adapter == 'envoy':
         images.update(sidecar=os.environ.get('COMPOSED_SIDECAR_IMAGE', 'ioc-composed-sidecar:integration'), wasm=os.environ.get('COMPOSED_WASM_IMAGE', 'ioc-composed-wasm:integration'))
@@ -274,17 +266,15 @@ def main():
             for installation in installations:
                 report['calls'] += [installation.call('allow'), installation.call('block')]
             old_audit = first.audit(report['calls'][0]['trace_id'])
-            journal_generation = first.active()['generation']
-            journal_core, journal_database = first.container('mediation-core'), first.container('postgres')
-            docker('stop', journal_core, journal_database)
+            audit_generation = first.active()['generation']
+            read_json(first.endpoint('fixture', 8080) + '/test/audit-availability', {'available': False})
             time.sleep(7)
-            assert first.active()['generation'] == journal_generation, 'journal-only outage changed admission generation'
+            assert first.active()['generation'] == audit_generation, 'CFN append outage changed admission generation'
             report['calls'] += [first.call('allow', expect_audit=False), first.call('block', expect_audit=False)]
-            docker('start', journal_database)
-            wait(lambda: docker('inspect', '--format', '{{.State.Health.Status}}', journal_database) == 'healthy', 'test journal database recovery', 60)
-            docker('start', journal_core)
-            wait(lambda: journal_ready(first, report['calls'][0]['trace_id']), 'test journal recovery', 30)
-            report['cases'].append('journal and database outage preserves independent Active enforcement and real allow/block effects')
+            assert all(not first.audit(call['trace_id']) for call in report['calls'][-2:]), 'unavailable CFN append unexpectedly stored records'
+            read_json(first.endpoint('fixture', 8080) + '/test/audit-availability', {'available': True})
+            wait(lambda: all(audit_ready(first, call['trace_id']) for call in report['calls'][-2:]), 'queued CFN delivery after recovery', 30)
+            report['cases'].append('CFN append outage preserves independent Active enforcement and real allow/block effects; volatile queue recovers')
             baseline_b = second.active()
             baseline_control_b = second.reader.read_json(second.generated / 'control/control.json')
             first.identity_file.write_text('{invalid owner identity')

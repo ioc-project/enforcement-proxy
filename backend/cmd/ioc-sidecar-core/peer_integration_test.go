@@ -158,7 +158,7 @@ func TestPeerBootstrapRequiresActivation(t *testing.T) {
 }
 
 // Opt-in real Envoy ABI/TLS/routing test. CF is an in-process fixture; this is
-// not production CF/CE or durable journal acceptance. Build the installer image
+// not production CF/CE or durable delivery acceptance. Build the installer image
 // first and set ENVOY_PEER_BINDING_IMAGE to its tag. Docker Desktop is supported;
 // Linux Docker uses the explicit host-gateway mapping below.
 func TestEnvoyPeerBindingIntegration(t *testing.T) {
@@ -286,7 +286,7 @@ func TestEnvoyPeerBindingIntegration(t *testing.T) {
 	}
 	container := fmt.Sprintf("ioc-binding-envoy-%x", token)
 	args := []string{"run", "-d", "--name", container, "--add-host", "host.docker.internal:host-gateway", "-p", "127.0.0.1::18080", "-v", dir + ":/test:ro"}
-	for _, env := range []string{fmt.Sprintf("CF_ENFORCEMENT_ADDRESS=host.docker.internal:%d", port(cfListener)), "CF_ENFORCEMENT_ALLOW_PLAINTEXT=true", "CF_ENFORCEMENT_TIMEOUT=500ms", fmt.Sprintf("AUDIT_JOURNAL_ADDRESS=host.docker.internal:%d", port(cfListener)), "AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL=true", "MAX_MEDIATED_BODY_BYTES=1024", "AUDIT_CAPTURE_MAX_BYTES=1024", "AUDIT_REDACT_PATTERNS=[]", "ENFORCEMENT_FAILURE_POSTURE=fail_open"} {
+	for _, env := range []string{fmt.Sprintf("CF_ENFORCEMENT_ADDRESS=host.docker.internal:%d", port(cfListener)), "CF_ENFORCEMENT_ALLOW_PLAINTEXT=true", "CF_ENFORCEMENT_TIMEOUT=500ms", "MAX_MEDIATED_BODY_BYTES=1024", "AUDIT_CAPTURE_MAX_BYTES=1024", "AUDIT_REDACT_PATTERNS=[]", "ENFORCEMENT_FAILURE_POSTURE=fail_open"} {
 		args = append(args, "-e", env)
 	}
 	args = append(args, "envoyproxy/envoy:contrib-v1.38.0", "-c", "/test/envoy.yaml", "--concurrency", "1", "--log-level", "error")

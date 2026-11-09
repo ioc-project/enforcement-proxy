@@ -11,8 +11,6 @@ development:
 stack:
   enabled: true
 credentialsSecret: demo-credentials
-# Existing PKI references only; the launcher never issues journal credentials.
-journal: {}
 istio:
   revision: noa
 registry:
@@ -70,9 +68,6 @@ images:
   event-exporter:
     repository: ${OXP_REGISTRY:-ghcr.io/cisco-eti/oxp/container-images}/event-exporter
     tag: ${NOA_EVENT_EXPORTER_TAG:-latest}
-  mediation-core:
-    repository: ioc-noa-mini-kube-mediation-core
-    tag: dev
   oxp-norm: ghcr.io/cisco-eti/oxp/container-images/oxp-worker-norm:latest
   oxp-embedding: ghcr.io/cisco-eti/oxp/container-images/oxp-worker-embedding:latest
   oxp-mce: ghcr.io/cisco-eti/oxp/container-images/oxp-worker-mce:latest
@@ -482,12 +477,6 @@ workloads:
     replicas: 1
 persistence:
   ioc-scale-db-data:
-    accessModes:
-    - ReadWriteOnce
-    resources:
-      requests:
-        storage: 2Gi
-  postgres-data:
     accessModes:
     - ReadWriteOnce
     resources:

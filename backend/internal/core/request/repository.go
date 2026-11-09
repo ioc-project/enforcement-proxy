@@ -3,34 +3,9 @@
 
 package request
 
-import (
-	"context"
-	"errors"
-	"time"
-)
+import "context"
 
-var (
-	ErrNotFound           = errors.New("audit record not found")
-	ErrRecordConflict     = errors.New("audit record ID has different contents")
-	ErrAlreadyExists      = errors.New("audit record already exists")
-	ErrStorageUnavailable = errors.New("internal audit database is unavailable")
-)
-
+// Writer accepts final evidence without requiring a persistence implementation.
 type Writer interface {
 	Create(context.Context, Record) error
-}
-
-type Reader interface {
-	Get(context.Context, string) (Record, error)
-	List(context.Context, Query) (Page, error)
-	Filters(context.Context) (Filters, error)
-}
-
-type MetricsReader interface {
-	Metrics(context.Context, time.Time, time.Time, string) (Metrics, error)
-}
-
-type Repository interface {
-	Writer
-	Reader
 }

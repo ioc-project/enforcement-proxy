@@ -515,7 +515,7 @@ with open(os.environ['TEST_RUNTIME_LOG'],'a') as log:
                 self.assertEqual(result.returncode, 0, result.stderr)
                 owner = self.demo.values()
                 current = {key: owner[key] for key in ('COMPOSE_PROJECT_NAME', 'RUNTIME_STATE_DIRECTORY',
-                    'DEMO_CANONICAL_IDENTITY_FILE', 'DEMO_IDENTITY_DIRECTORY', 'JOURNAL_TLS_DIRECTORY')}
+                    'DEMO_CANONICAL_IDENTITY_FILE', 'DEMO_IDENTITY_DIRECTORY')}
                 if stable is None:
                     stable = current
                 self.assertEqual(current, stable)
@@ -527,8 +527,6 @@ with open(os.environ['TEST_RUNTIME_LOG'],'a') as log:
                     projected = OpenShellIdentity(owner['RUNTIME_IDENTITY_FILE'], json.loads((self.demo.demo / 'cf-contract.json').read_text())['project'], receipt=owner['RUNTIME_IDENTITY_RECEIPT']).projection()
                     self.assertEqual(projected['mas_id'], canonical['mas_id'])
                     self.assertEqual(len(projected['workloads']), 5)
-                    self.assertEqual(owner['AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL'], 'false')
-                    self.assertEqual(owner['BFF_GRPC_ALLOW_INSECURE_LOCAL'], 'false')
                 else:
                     self.assertEqual(owner['RUNTIME_IDENTITY_FILE'], owner['DEMO_CANONICAL_IDENTITY_FILE'])
                 runtime = [row for row in self.demo.runtime_calls() if row.get('action') == 'up']

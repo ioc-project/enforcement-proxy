@@ -34,8 +34,8 @@ func TestReconcileProbeSharesOnlyCurrentSuccessfulPodObservations(t *testing.T) 
 	probe := observeProbe(base, time.Now(), reader)
 	pod := corev1.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: "team", Labels: map[string]string{ownerLabel: "binding"}, UID: "pod", ResourceVersion: "1"}}
 	for range 6 {
-		if ready, journal, err := probe.Check(context.Background(), pod, Release{ID: "release"}); err != nil || !ready || !journal {
-			t.Fatal(ready, journal, err)
+		if ready, auditCFN, err := probe.Check(context.Background(), pod, Release{ID: "release"}); err != nil || !ready || !auditCFN {
+			t.Fatal(ready, auditCFN, err)
 		}
 	}
 	if base.calls != 1 {

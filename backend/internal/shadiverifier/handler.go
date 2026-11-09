@@ -92,7 +92,7 @@ func newHandler(c Config, core mediation.Service, maxBody int, timeout time.Dura
 		return nil, err
 	}
 	if core.CF == nil || core.Store == nil || maxBody <= 0 || timeout <= 0 || timeout >= 5*time.Second {
-		return nil, fmt.Errorf("verifier requires CF, journal, body limit and deadline below the host's 5s deadline")
+		return nil, fmt.Errorf("verifier requires CF, delivery, body limit and deadline below the host's 5s deadline")
 	}
 	if core.FailurePosture == mediation.FailOpen {
 		return nil, fmt.Errorf("SHADi sender authorization requires fail_closed")
@@ -301,7 +301,7 @@ func (h *Handler) observe(w http.ResponseWriter, r *http.Request, local Host) {
 	record.ResponseObservation = observation
 	record.Extra = in.Metadata.Extra
 	record.Extra[cf.KeyTransport] = cf.TransportSLIM
-	if _, err := auditcodec.FromProto(auditcodec.ToProto(record)); err != nil {
+	if _, err := auditcodec.Validate(record); err != nil {
 		reply(w, http.StatusBadRequest, map[string]string{"error": "invalid observation"})
 		return
 	}

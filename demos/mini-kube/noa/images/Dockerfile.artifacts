@@ -14,11 +14,6 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 USER 65532:65532
 ENTRYPOINT ["/usr/local/bin/ioc-operator"]
 
-FROM debian:bookworm-slim AS mediation-core
-COPY mediation-core /usr/local/bin/ioc-mediation-core
-USER 65532:65532
-ENTRYPOINT ["/usr/local/bin/ioc-mediation-core"]
-
 FROM gcr.io/distroless/static-debian12:nonroot AS shadi-verifier
 COPY ioc-shadi-verifier /ioc-shadi-verifier
 ENTRYPOINT ["/ioc-shadi-verifier"]

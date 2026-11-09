@@ -73,7 +73,7 @@ def main():
             envoy = prefix + "-envoy"
             containers.append(envoy)
             environment = {"CF_ENFORCEMENT_ADDRESS": "fixture:50051", "CF_ENFORCEMENT_ALLOW_PLAINTEXT": "true",
-                           "AUDIT_JOURNAL_ADDRESS": "fixture:50051", "AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL": "true",
+                           "AUDIT_QUEUE_CAPACITY": "256", "AUDIT_RPC_TIMEOUT": "2s",
                            "AUDIT_CAPTURE_MAX_BYTES": "1024", "AUDIT_REDACT_PATTERNS": "[]", "MAX_MEDIATED_BODY_BYTES": "65536",
                            "BOUNDARY_ACTIVITY_ENABLED": "true", "BOUNDARY_OTLP_ALLOW_INSECURE_LOCAL": "true",
                            "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT": "http://fixture:8080/v1/traces", "BOUNDARY_HOLD_TIMEOUT": "5s",
@@ -113,7 +113,7 @@ def main():
                 key = record["traceId"] + "/" + record["spanId"]
                 assert record["spanId"] != "2222222222222222" and evidence["activities"][key] == body.decode(), evidence
                 assert record["boundaryEvidence"]["export_outcome"] == "accepted", record
-            print("PASS: real Envoy completed OTLP publication before reference-only CF; ALLOW forwarded exact body, BLOCK made no upstream call; final journal evidence retained activity references.")
+            print("PASS: real Envoy completed OTLP publication before reference-only CF; ALLOW forwarded exact body, BLOCK made no upstream call; final CFN audit evidence retained activity references.")
     except Exception:
         for container in containers:
             print(docker("logs", container, check=False))

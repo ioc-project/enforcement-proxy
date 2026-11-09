@@ -59,7 +59,7 @@ class CanonicalControllerReceiptTests(unittest.TestCase):
             self.assertEqual(path.read_text(), 'RUNTIME_IMAGES=pull\n')
             self.assertFalse(path.with_suffix('.pending.env').exists())
 
-    def test_local_audit_qualification_selects_internal_storage(self):
+    def test_audit_qualification_uses_direct_cfn_delivery(self):
         class EnvironmentCaptured(Exception):
             pass
 
@@ -73,4 +73,6 @@ class CanonicalControllerReceiptTests(unittest.TestCase):
                  patch.object(driver, 'atomic_environment', side_effect=capture):
                 with self.assertRaises(EnvironmentCaptured):
                     driver.main()
-            self.assertEqual(captured.get('AUDIT_PERSISTENCE_MODE'), 'AUDIT_PERSISTENCE_MODE_INTERNAL')
+            self.assertEqual(captured['CF_ENFORCEMENT_ADDRESS'], 'fixture:50051')
+            self.assertEqual(captured['AUDIT_QUEUE_CAPACITY'], '256')
+            self.assertFalse(any(key.startswith(('AUDIT_JOURNAL_', 'BFF_', 'DB_')) or key in ('AUDIT_PERSISTENCE_MODE', 'MEDIATION_CORE_IMAGE', 'JOURNAL_TLS_DIRECTORY') for key in captured))

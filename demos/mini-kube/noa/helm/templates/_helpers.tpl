@@ -58,7 +58,7 @@ SPDX-License-Identifier: Apache-2.0
 
 {{/* Physical names follow Compose; Service DNS and Pod labels retain logical roles. */}}
 {{- define "noa.deployment" -}}
-{{- $suffixes := dict "noa" "api" "noa-moderator" "moderator" "noa-schedule-agent" "schedule-agent" "noa-itinerary-agent" "itinerary-agent" "noa-concierge-agent" "concierge-agent" "noa-mcp" "mcp" "noa-ui" "ui" "mediation-core" "enforcement-mediation-core" "postgres" "enforcement-postgres" "event-exporter" "event-exporter" -}}
+{{- $suffixes := dict "noa" "api" "noa-moderator" "moderator" "noa-schedule-agent" "schedule-agent" "noa-itinerary-agent" "itinerary-agent" "noa-concierge-agent" "concierge-agent" "noa-mcp" "mcp" "noa-ui" "ui" "event-exporter" "event-exporter" -}}
 {{- $prefix := .root.Values.deploymentPrefix -}}
 {{- if or (gt (len $prefix) 27) (not (regexMatch "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$" $prefix)) -}}{{ fail "deploymentPrefix must be a lowercase DNS label of 1 to 27 characters" }}{{- end -}}
 {{- $platform := dict "rabbitmq" "rabbitmq" "oxp-api" "api" "redis" "redis" "neo4j" "neo4j" "clickhouse-server" "clickhouse" "otel-collector" "otel-collector" "norm" "norm" "embedding" "embedding" "mce" "mce" "grouping" "grouping" "hierarchical-grouping" "hierarchical-grouping" "analysis" "analysis" "decision-block" "decision-block" "stateful-eval" "stateful-eval" -}}

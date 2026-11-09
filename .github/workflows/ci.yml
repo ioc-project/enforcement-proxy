@@ -26,7 +26,6 @@ env:
   GOPRIVATE: github.com/cisco-eti/*
   GONOSUMDB: github.com/cisco-eti/*
   REGISTRY: ghcr.io
-  MEDIATION_CORE_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-mediation
   OPERATOR_DOCKER_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-operator-docker
   OPERATOR_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-operator
   SIDECAR_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-sidecar
@@ -199,13 +198,6 @@ jobs:
         arch:
           - {name: amd64, platform: linux/amd64, runner: ubuntu-24.04}
         image:
-          - &image-mediation-core
-            name: mediation-core
-            context: .
-            file: deployments/docker/Dockerfile.ioc-mediation-core
-            target: runtime
-            go: true
-            tag: ghcr.io/cisco-eti/ioc-scaling-enforcement-mediation
           - &image-sidecar
             name: sidecar
             context: .
@@ -305,8 +297,8 @@ jobs:
           platforms: ${{ matrix.arch.platform }}
           # Local Docker archives cannot retain attestations. Main also exports
           # OCI archives from this same native builder for gated publication.
-          provenance: ${{ matrix.image.name != 'mcp-ingress-guard' && !(matrix.arch.name == 'amd64' && contains(fromJSON('["mediation-core","sidecar","wasm","shadi-verifier","shadi-host","slim-mcp-host"]'), matrix.image.name)) }}
-          sbom: ${{ matrix.image.name != 'mcp-ingress-guard' && !(matrix.arch.name == 'amd64' && contains(fromJSON('["mediation-core","sidecar","wasm","shadi-verifier","shadi-host","slim-mcp-host"]'), matrix.image.name)) }}
+          provenance: ${{ matrix.image.name != 'mcp-ingress-guard' && !(matrix.arch.name == 'amd64' && contains(fromJSON('["sidecar","wasm","shadi-verifier","shadi-host","slim-mcp-host"]'), matrix.image.name)) }}
+          sbom: ${{ matrix.image.name != 'mcp-ingress-guard' && !(matrix.arch.name == 'amd64' && contains(fromJSON('["sidecar","wasm","shadi-verifier","shadi-host","slim-mcp-host"]'), matrix.image.name)) }}
           context: ${{ matrix.image.context }}
           file: ${{ matrix.image.file }}
           target: ${{ matrix.image.target }}
@@ -314,7 +306,7 @@ jobs:
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
           push: false
-          load: ${{ matrix.image.name == 'mcp-ingress-guard' || (matrix.arch.name == 'amd64' && contains(fromJSON('["mediation-core","sidecar","wasm","shadi-verifier","shadi-host","slim-mcp-host"]'), matrix.image.name)) }}
+          load: ${{ matrix.image.name == 'mcp-ingress-guard' || (matrix.arch.name == 'amd64' && contains(fromJSON('["sidecar","wasm","shadi-verifier","shadi-host","slim-mcp-host"]'), matrix.image.name)) }}
           tags: ${{ matrix.image.tag }}:ci-${{ github.sha }}
           secrets: ${{ matrix.image.go && format('github_token={0}', steps.cfn-token.outputs.token) || '' }}
           cache-from: |
@@ -395,7 +387,7 @@ jobs:
           arch: ${{ matrix.arch.name }}
           token: ${{ matrix.image.go && steps.cfn-token.outputs.token || '' }}
       - name: Archive current-run integration image
-        if: matrix.arch.name == 'amd64' && contains(fromJSON('["mediation-core","sidecar","wasm","shadi-verifier","shadi-host","slim-mcp-host","operator"]'), matrix.image.name)
+        if: matrix.arch.name == 'amd64' && contains(fromJSON('["sidecar","wasm","shadi-verifier","shadi-host","slim-mcp-host","operator"]'), matrix.image.name)
         env:
           IMAGE: ${{ matrix.image.name == 'operator' && env.OPERATOR_DOCKER_IMAGE || matrix.image.tag }}:ci-${{ github.sha }}
         run: |
@@ -407,7 +399,7 @@ jobs:
             docker save '${{ env.SHADI_HOST_IMAGE }}:ci-${{ github.sha }}' | gzip -1 > "$RUNNER_TEMP/integration-images/shadi-host.tar.gz"
           fi
       - name: Share current-run integration image
-        if: matrix.arch.name == 'amd64' && contains(fromJSON('["mediation-core","sidecar","wasm","shadi-verifier","shadi-host","slim-mcp-host","operator"]'), matrix.image.name)
+        if: matrix.arch.name == 'amd64' && contains(fromJSON('["sidecar","wasm","shadi-verifier","shadi-host","slim-mcp-host","operator"]'), matrix.image.name)
         uses: actions/upload-artifact@v4
         with:
           name: integration-image-${{ matrix.image.name }}-${{ github.sha }}
@@ -474,7 +466,6 @@ jobs:
         arch:
           - {name: arm64, platform: linux/arm64, runner: ubuntu-24.04-arm}
         image:
-          - *image-mediation-core
           - *image-sidecar
           - *image-wasm
           - *image-shadi-verifier
@@ -779,7 +770,7 @@ jobs:
         run: rm -f "$GIT_CONFIG_GLOBAL"
 
   integration:
-    name: PostgreSQL, Envoy and SHADi integration
+    name: CFN audit, Envoy and SHADi integration
     if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false)
     needs: [integration-suites]
     runs-on: ubuntu-latest
@@ -877,13 +868,6 @@ jobs:
           chart_base_version="$(awk '$1 == "version:" { print $2; exit }' deployments/helm/ioc-enforcement-proxy/Chart.yaml)"
           test -n "$chart_base_version"
           echo "chart_version=${chart_base_version}-$(date -u +'%Y%m%d').${GITHUB_SHA:0:7}" >> "$GITHUB_OUTPUT"
-      - name: Publish mediation core image
-        id: mediation_core
-        run: |
-          python3 scripts/ci/publish-native-image.py \
-            --directory "$RUNNER_TEMP/release-images" \
-            --name mediation-core --image "${MEDIATION_CORE_IMAGE}" \
-            --tag '${{ steps.metadata.outputs.image_tag }}'
       - name: Publish operator image
         id: operator
         run: |
@@ -954,10 +938,8 @@ jobs:
           python3 scripts/deploy/prepare_helm_release.py \
             --source deployments/helm/ioc-enforcement-proxy \
             --destination "$chart_dir" \
-            --mediation-core-image "${MEDIATION_CORE_IMAGE}" \
             --sidecar-image "${SIDECAR_IMAGE}" \
             --wasm-image "${WASM_IMAGE}" \
-            --mediation-core-digest "${{ steps.mediation_core.outputs.digest }}" \
             --sidecar-digest "${{ steps.sidecar.outputs.digest }}" \
             --wasm-digest "${{ steps.wasm.outputs.digest }}" \
             --shadi-image "${SHADI_VERIFIER_IMAGE}" \

@@ -2,7 +2,7 @@
 
 The controller owns automatic adapter setup for exact workload references in its
 configured namespace scope. Set a stable `operator.installationID`,
-`operator.workloadNamespaces` and controlled `operator.runtime` CF/journal settings.
+`operator.workloadNamespaces` and controlled `operator.runtime` CF connection and audit-queue settings.
 Envoy additionally needs qualified `operator.release.bundleConfigMap` and existing
 `operator.istio.telemetryProvider`; native SHADi does not. External transport trust
 remains an installation requirement.
@@ -20,11 +20,10 @@ identity helper; there is no per-MAS host registry to author.
 - `namespace`: one selected workload namespace.
 - `adapter`: `envoy` or `shadi`.
 - `identity`: literal shared canonical identity YAML/JSON.
-- Optional `journalSecret` and `journalWriterURISAN`.
 
 The chart labels each object `ioc.cisco.com/identity-config: "true"` and preserves
 identity bytes under `identity.yaml` in the operator namespace. Its other keys are
-`namespace`, `adapter`, `journal-secret`, `journal-writer-uri-san`. See
+`namespace` and `adapter`. See
 [example values](examples/automatic-identities.values.yaml). Supply existing MAS,
 agent, MCP and external provider IDs once, with `workspace: default` and exact
 `kubernetes:<namespace>/Deployment:<name>` references. Application connections
@@ -74,3 +73,6 @@ Go consumes and strips its internal headers. The router injects the actual trace
 Native Observe activity references remain application-owned and distinct from this transport
 correlation. Select the qualified telemetry provider and release bundle; generating the chain
 does not establish a new live continuity measurement.
+
+Audit delivery goes directly to CFN. `AuditCFNReachable` is diagnostic and does not gate
+admission or activation; failed delivery retries in bounded volatile memory, with possible loss.

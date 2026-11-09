@@ -26,7 +26,7 @@ func TestSHADiConditionsRecoverWithFreshGrantAndResetOnRevocation(t *testing.T) 
 	if err := r.Create(ctx, binding); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.status(ctx, binding, map[string]bool{"Qualified": false, "ProxyReady": false, "ProfileResolved": false, "DeploymentPatched": false, "JournalReachable": false}, "SHADiPhysicalCredentialInstallationFailed"); err != nil {
+	if err := r.status(ctx, binding, map[string]bool{"Qualified": false, "ProxyReady": false, "ProfileResolved": false, "DeploymentPatched": false, "AuditCFNReachable": false}, "SHADiPhysicalCredentialInstallationFailed"); err != nil {
 		t.Fatal(err)
 	}
 	for _, stage := range []struct {
@@ -60,8 +60,8 @@ func TestSHADiConditionsRecoverWithFreshGrantAndResetOnRevocation(t *testing.T) 
 		if condition(actual, "ProfileResolved") != "True" || condition(actual, "DeploymentPatched") != "True" {
 			t.Fatalf("prepared physical configuration kept stale failure: %v", actual.Object["status"])
 		}
-		if condition(actual, "JournalReachable") == "True" {
-			t.Fatal("unprobed journal reported reachable")
+		if condition(actual, "AuditCFNReachable") == "True" {
+			t.Fatal("unprobed CFN reported reachable")
 		}
 		revoked, _, _ := unstructured.NestedBool(actual.Object, "status", "runtimeGate", "revoked")
 		if revoked != stage.revoked {

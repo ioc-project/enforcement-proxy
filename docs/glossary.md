@@ -34,7 +34,7 @@ A participant in a MAS interaction; not automatically an authenticated transport
 
 ## Aggregator
 
-Target cluster-wide aggregation role. Current records are queried through the mediation core BFF.
+External audit storage and readback belong to CFN; the proxy has no local history API.
 
 ## Analytics Cognition Fabric APIs
 
@@ -54,8 +54,8 @@ Proxy-owned evidence, appended asynchronously to the mediation-core. Internal pe
 
 ## BFF
 
-Backend for frontend. The mediation-core exposes read-only HTTP audit queries, internal gRPC
-append/read and a [settings API](specs/audit-persistence-settings.md) for the active audit mode.
+Former proxy backend-for-frontend and audit/settings APIs, removed under ADR 0047. The OSS
+proxy has no BFF or frontend. The separate NOA application UI remains.
 
 ## BHAG
 

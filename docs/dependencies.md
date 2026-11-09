@@ -25,7 +25,7 @@ flowchart LR
 ```
 
 Arrows point from provider to dependent. CF is the only fabric counterparty; SLIM is a mediated
-transport dependency. The proxy owns a separate internal audit API. No direct OXP/store reads.
+transport dependency. Adapters use CFN-owned audit append directly; the proxy has no internal audit service. No direct OXP/store reads.
 
 ## Project-level dependencies
 
@@ -33,7 +33,7 @@ transport dependency. The proxy owns a separate internal audit API. No direct OX
 |---|---|---|---|
 | P1 | L9 schemas → proxy | Jean | Reference-only CF submit limits body-schema coupling; unknown L9 fields are not copied into `extra`. New metadata requires registry review. A real schema-change qualification remains `ses`; generic HTTP mediation does not prove semantic compatibility |
 | P2 | CF tracing → proxy | Jean/Rafael | Deferred with no date; historical PR #294 closed without merge (verified 2026-10-28); future adoption or continued-hold communication remains `-rn7` |
-| P3 | CF enforcement → proxy | Jean/Rafael | GetDisposition is published/consumed; configurable timeout and NOA measurements accepted (`2my.6` closed). CFN audit delivery/readback is implemented for Envoy and SHADi (`hck.3`); `hck.2` remains open for additive OpenShell variants; production transport/release qualification remains separate; production has no proxy UI/DB (debug-only) |
+| P3 | CF enforcement → proxy | Jean/Rafael | GetDisposition is published/consumed; configurable timeout and NOA measurements accepted (`2my.6` closed). CFN audit delivery/readback is implemented for Envoy and SHADi (`hck.3`); `hck.2` remains open for additive OpenShell variants; production transport/release qualification remains separate; the OSS proxy has no UI/DB/BFF or local debug persistence (ADR 0047) |
 | P4 | Proxy → production CE enforcement | Jean | Production CE integration is a December target; Demo CE exercises configured identity/content rules without production semantic qualification |
 | P5 | Proxy → Detective Investigations enforcement | Jean | Target consumer; no new integration proof recorded |
 | P6 | Security Detections ↔ proxy | Rafael | Analytics relationship; not gated on mediation |

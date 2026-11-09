@@ -5,7 +5,6 @@
 # Artifacts must come from this workflow run and the exact checkout revision.
 set -euo pipefail
 : "${CI_IMAGE_SHA:?current commit required}"
-: "${MEDIATION_CORE_IMAGE:?image required}"
 : "${OPERATOR_DOCKER_IMAGE:?image required}"
 : "${SIDECAR_IMAGE:?image required}"
 : "${WASM_IMAGE:?image required}"
@@ -13,7 +12,7 @@ set -euo pipefail
 : "${SHADI_HOST_IMAGE:?image required}"
 : "${SLIM_MCP_HOST_IMAGE:?image required}"
 [[ "$CI_IMAGE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo 'Invalid commit SHA' >&2; exit 2; }
-for image in operator mediation-core sidecar wasm shadi-verifier shadi-host slim-mcp-host fixtures; do
+for image in operator sidecar wasm shadi-verifier shadi-host slim-mcp-host fixtures; do
   gzip -dc "$1/$image.tar.gz" | docker load
 done
 while read -r source destination; do
@@ -21,7 +20,6 @@ while read -r source destination; do
   docker tag "$source:ci-$CI_IMAGE_SHA" "$destination"
 done <<IMAGES
 $OPERATOR_DOCKER_IMAGE ioc-operator-docker:integration
-$MEDIATION_CORE_IMAGE ioc-scaling-enforcement-mediation:integration
 $SIDECAR_IMAGE ioc-composed-sidecar:integration
 $WASM_IMAGE ioc-composed-wasm:integration
 $SHADI_VERIFIER_IMAGE ioc-enforcement-shadi-verifier:dev

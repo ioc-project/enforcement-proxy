@@ -23,8 +23,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/auditmtls"
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/transporttls"
 	cf "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/cfenforcement"
 )
 
@@ -72,7 +72,7 @@ func TestPrivateHTTPSRequiresTrustedBoundClient(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	config, err := auditmtls.ServerTLSConfig(filepath.Join(dir, "ca"), filepath.Join(dir, "cert"), filepath.Join(dir, "key"))
+	config, err := transporttls.ServerTLSConfig(filepath.Join(dir, "ca"), filepath.Join(dir, "cert"), filepath.Join(dir, "key"))
 	if err != nil {
 		t.Fatal(err)
 	}

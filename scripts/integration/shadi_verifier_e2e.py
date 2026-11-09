@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
 # SPDX-License-Identifier: Apache-2.0
 
-"""Real upstream SHADi/SLIM + mTLS Go adapter + journal/Postgres.
+"""Real upstream SHADi/SLIM + mTLS Go adapter + direct CFN audit.
 
 Uses the published CF contract TEST FIXTURE, not CF/OXP or an LLM demo.
 All resources are disposable and isolated from running demos.
@@ -39,14 +39,12 @@ def main():
         "host": os.environ.get("SHADI_TEST_HOST_IMAGE", "ioc-enforcement-shadi-host:dev"),
         "verifier": os.environ.get("SHADI_TEST_VERIFIER_IMAGE", "ioc-enforcement-shadi-verifier:dev"),
         "fixture": os.environ.get("COMPOSED_FIXTURE_IMAGE", "ioc-composed-fixture:integration"),
-        "mediation-core": os.environ.get("COMPOSED_MEDIATION_CORE_IMAGE", "ioc-scaling-enforcement-mediation:integration"),
     }
     # Always build the current source; do not silently test stale image tags.
     for key, file in [
         ("host", "deployments/docker/Dockerfile.ioc-shadi-host"),
         ("verifier", "deployments/docker/Dockerfile.ioc-shadi-verifier"),
         ("fixture", "scripts/integration/Dockerfile.fixture"),
-        ("mediation-core", "deployments/docker/Dockerfile.ioc-mediation-core"),
     ]:
         if args.skip_build or key == "host" and os.environ.get("SHADI_HOST_IMAGE_PREBUILT"):
             # CI builds the host from this checkout in an earlier step, with a layer cache that survives between runs
@@ -91,22 +89,16 @@ def main():
             lease = ActivationLease(control, epoch, prepared["generation"])
             resources.enter_context(lease)
             control_mount = ["-v", f"{control}:/etc/ioc/control:ro"]
-            password = secrets.token_hex(24)
-            db = run("postgres", "postgres:17-alpine", "-e", "POSTGRES_DB=ioc_enforcement_proxy", "-e", f"POSTGRES_PASSWORD={password}", "--tmpfs", "/var/lib/postgresql/data")
-            wait_until(lambda: docker("exec", db, "pg_isready", "-h", "127.0.0.1", "-U", "postgres"), "Postgres")
-            controller = run("mediation-core", images["mediation-core"], "-e", "DB_HOST=postgres", "-e", "DB_PORT=5432", "-e", "DB_USERNAME=postgres", "-e", f"DB_PASSWORD={password}",
-                             "-e", "DB_NAME=ioc_enforcement_proxy", "-e", "AUDIT_PERSISTENCE_MODE=AUDIT_PERSISTENCE_MODE_INTERNAL", "-e", "BFF_GRPC_ALLOW_INSECURE_LOCAL=true", "-p", "127.0.0.1::8082")
-            audit = "http://" + docker("port", controller, "8082/tcp") + "/v1/audit-records"
-            wait_until(lambda: http_ready(audit), "journal")
             fixture = run("fixture", images["fixture"], "-p", "127.0.0.1::8080",
                           *[arg for name in hosts[1:] for arg in ("--network-alias", name + "-app")])
+            audit = "http://" + docker("port", fixture, "8080/tcp") + "/audit-records"
             counts = "http://" + docker("port", fixture, "8080/tcp") + "/counts"
             wait_until(lambda: http_ready(counts), "CF fixture")
             verifier = run("enforcement-shadi-verifier", images["verifier"], "-v", f"{tmp}/credentials/verifier:/credentials:ro", *control_mount,
                 "-e", "SHADI_VERIFIER_CONFIG=/credentials/config.json", "-e", "SHADI_VERIFIER_TLS_CA_FILE=/credentials/ca.crt",
                 "-e", "SHADI_VERIFIER_TLS_CERT_FILE=/credentials/client.crt", "-e", "SHADI_VERIFIER_TLS_KEY_FILE=/credentials/client.key",
                 "-e", "CF_ENFORCEMENT_ADDRESS=fixture:50051", "-e", "CF_ENFORCEMENT_ALLOW_PLAINTEXT=true",
-                "-e", "AUDIT_JOURNAL_ADDRESS=mediation-core:8081", "-e", "AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL=true",
+                "-e", "AUDIT_QUEUE_CAPACITY=256", "-e", "AUDIT_RPC_TIMEOUT=2s",
                 "-e", "MAX_MEDIATED_BODY_BYTES=65536", "-e", "AUDIT_CAPTURE_MAX_BYTES=4096",
                 "-e", "AUDIT_REDACT_PATTERNS=[]", "-e", "ENFORCEMENT_FAILURE_POSTURE=fail_closed")
             wait_until(lambda: docker("exec", verifier, "/ioc-shadi-verifier", "--healthcheck") or True, "verifier mTLS listener")
@@ -143,10 +135,10 @@ f=s.makefile('rb');n=struct.unpack('!I',f.read(4))[0];print(f.read(n).decode())
             assert all(c["result"] == {"response":c["body"]} for c in concurrent), concurrent
             report["cases"] += concurrent
             def delivered():
-                records = read(audit + "?pageSize=100").get("records", [])
+                records = read(audit).get("records", [])
                 return len(records) == 22  # 11 authorizations and 11 host application confirmations.
-            wait_until(delivered, "authorization and reply journal delivery")
-            records = read(audit + "?pageSize=100")["records"]
+            wait_until(delivered, "authorization and reply CFN delivery")
+            records = read(audit)["records"]
             for case in report["cases"]:
                 found = [r for r in records if r["traceId"] == case["trace"]]
                 auth = [r for r in found if r.get("authorization")]
@@ -170,15 +162,21 @@ f=s.makefile('rb');n=struct.unpack('!I',f.read(4))[0];print(f.read(n).decode())
                     obs = replies[0]["responseObservation"]
                     assert obs["authorizationRecordId"] == a["auditRecordId"]
                     assert obs["authorization"]["evaluationId"] == a["authorization"]["evaluationId"]
-                    linked = read(audit + "?authorizationRecordId=" + a["auditRecordId"])["records"]
+                    linked = [record for record in read(audit)["records"] if record.get("responseObservation", {}).get("authorizationRecordId") == a["auditRecordId"]]
                     assert len(linked) == 1 and linked[0]["auditRecordId"] == replies[0]["auditRecordId"]
             sender_logs = subprocess.check_output(["docker", "logs", sender], text=True, stderr=subprocess.STDOUT)
             assert sender_logs.count("SHADi sender transport prepared") == len(hosts) - 1, sender_logs
             report["prepared_connections"] = len(hosts) - 1
             report["decision_budget"] = "2s"
-            metrics = read(audit.removesuffix("/audit-records") + "/metrics")
-            outcomes = {item["value"]: int(item["count"]) for item in metrics["outcomes"]}
-            assert int(metrics["observedRecords"]) == 11, metrics
+            # Derive observed completion counts from independent CFN readback.
+            # Authorization observations do not assert downstream application.
+            observed = [record for record in records if record.get("responseObservation")]
+            outcomes = {}
+            for record in observed:
+                value = record.get("appliedOutcome", "APPLIED_OUTCOME_UNSPECIFIED").removeprefix("APPLIED_OUTCOME_").lower()
+                outcomes[value] = outcomes.get(value, 0) + 1
+            metrics = {"observedRecords": len(observed), "outcomes": outcomes}
+            assert metrics["observedRecords"] == 11, metrics
             assert outcomes == {"allowed":9, "blocked":1, "degraded":1}, metrics
             # Restart only the disposable destination. A failed dispatch is never replayed;
             # a new message must recover without restarting the trusted sender.
@@ -210,7 +208,7 @@ f=s.makefile('rb');n=struct.unpack('!I',f.read(4))[0];print(f.read(n).decode())
             docker("rm","-f",container,check=False)
         docker("network","rm",prefix,check=False)
         (output / "evidence.json").write_text(json.dumps(report,indent=2)+"\n")
-    print("Upstream SHADi + real SLIM + mTLS/journal/Postgres passed:", output)
+    print("Upstream SHADi + real SLIM + mTLS/direct CFN audit passed:", output)
 
 
 if __name__ == "__main__":

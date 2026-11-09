@@ -10,25 +10,36 @@ import (
 	"sync/atomic"
 )
 
-type journalMetrics struct{ dropped, failures, depth, capacity atomic.Int64 }
+type deliveryMetrics struct {
+	dropped, failures, depth, capacity atomic.Int64
+	reachable                          atomic.Bool
+}
 
-func (m *journalMetrics) Dropped(n int64) {
+func (m *deliveryMetrics) Dropped(n int64) {
 	m.dropped.Add(n)
 	slog.Warn("sender audit records dropped", "count", n)
 }
-func (m *journalMetrics) DeliveryFailure() {
+func (m *deliveryMetrics) DeliveryFailure() {
 	m.failures.Add(1)
 	slog.Warn("sender audit delivery failed")
 }
-func (m *journalMetrics) QueueDepth(n int64)    { m.depth.Store(n) }
-func (m *journalMetrics) QueueCapacity(n int64) { m.capacity.Store(n) }
+func (m *deliveryMetrics) Reachable(value bool) { m.reachable.Store(value) }
 
-func (m *journalMetrics) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (m *deliveryMetrics) QueueDepth(n int64)    { m.depth.Store(n) }
+func (m *deliveryMetrics) QueueCapacity(n int64) { m.capacity.Store(n) }
+
+func (m *deliveryMetrics) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		w.Header().Set("Allow", "GET")
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
-	fmt.Fprintf(w, "# TYPE ioc_shadi_audit_dropped_total counter\nioc_shadi_audit_dropped_total %d\n# TYPE ioc_shadi_audit_delivery_failures_total counter\nioc_shadi_audit_delivery_failures_total %d\n# TYPE ioc_shadi_audit_queue_depth gauge\nioc_shadi_audit_queue_depth %d\n# TYPE ioc_shadi_audit_queue_capacity gauge\nioc_shadi_audit_queue_capacity %d\n", m.dropped.Load(), m.failures.Load(), m.depth.Load(), m.capacity.Load())
+	fmt.Fprintf(w, "# TYPE ioc_audit_cfn_dropped_total counter\nioc_audit_cfn_dropped_total %d\n# TYPE ioc_audit_cfn_delivery_failures_total counter\nioc_audit_cfn_delivery_failures_total %d\n# TYPE ioc_audit_cfn_queue_depth gauge\nioc_audit_cfn_queue_depth %d\n# TYPE ioc_audit_cfn_queue_capacity gauge\nioc_audit_cfn_queue_capacity %d\n", m.dropped.Load(), m.failures.Load(), m.depth.Load(), m.capacity.Load())
+	var reachable int
+	if m.reachable.Load() {
+		reachable = 1
+	}
+	fmt.Fprintf(w, "# TYPE ioc_audit_cfn_reachable gauge\nioc_audit_cfn_reachable %d\n", reachable)
+
 }

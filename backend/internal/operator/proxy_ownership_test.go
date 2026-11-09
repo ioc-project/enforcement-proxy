@@ -43,7 +43,7 @@ func TestAdmittedLocalProxyMustComeFromQualifiedInjection(t *testing.T) {
 			if validateAdmittedLocalArtifacts(*actual, changed, r.Config.Release) == nil {
 				t.Fatal("owner proxy execution customization qualified as trusted injection")
 			}
-			if patchTemplate(changed, "binding", "generation", "profile", "", r.Config.Release, nil) == nil {
+			if patchTemplate(changed, "binding", "generation", "profile", r.Config.Release, nil) == nil {
 				t.Fatal("owner-defined native proxy admitted during template staging")
 			}
 		})

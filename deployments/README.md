@@ -21,12 +21,11 @@ Atomically replace authoritative inputs; invalid reads never imply removal.
 ## Published releases and local environments
 
 - [Standalone Compose](compose/enforcement-proxy-runtime/compose.yaml) contains
-  reusable generated-only adapter components, installers and optional local audit
-  services. `RUNTIME_ENV` selects protected installation policy, including
+  reusable generated-only adapter components and installers. `RUNTIME_ENV` selects protected installation policy, including
   `RUNTIME_ADAPTER` and `RUNTIME_IDENTITY_FILE`. Native application Compose files
   supply supported connection and IPC/executor settings.
 - [Helm](helm/ioc-enforcement-proxy/README.md) installs the canonical controller and
-  optional mediation-core/PostgreSQL. `operator.identities` creates protected
+  direct CFN audit delivery. `operator.identities` creates protected
   canonical identity ConfigMaps; the controller owns per-MAS runtime resources.
 - [Minikube](local/minikube/README.md) has independent local values. Compose env files
   do not configure Helm or Kubernetes.
@@ -176,13 +175,13 @@ not tested. Registry metadata checks do not qualify published-image execution.
 Use the [NOA validation guide](../demos/mini-kube/noa/docs/validation.md)
 for real-platform evidence and remaining demo checks.
 
-### Persistence follow-up (2026-10-26)
+### Historical persistence follow-up (2026-10-26)
 
-NOA Minikube now forwards `AUDIT_PERSISTENCE_MODE` to mediation-core for both
+At that time NOA Minikube forwarded `AUDIT_PERSISTENCE_MODE` to mediation-core for both
 adapters. Launcher-rendering regressions cover all four modes and absent/empty
 defaults; live NOA settings/restart qualification remains in the demo checklist.
 
-The runtime chart's PostgreSQL PVC now has Helm's `keep` policy. A disposable
+The earlier runtime chart added Helm's `keep` policy to its PostgreSQL PVC. A disposable
 Minikube release started with the former policy, upgraded to this chart, then
 passed public `minikube-down`, reinstall and explicit purge. The PVC UID and a
 stored SQL marker survived ordinary uninstall/reinstall; the database Secret
@@ -191,10 +190,10 @@ Existing installations need an upgrade before uninstall to record the policy.
 Evidence is under `integration-results/deployments-20261026/docs-alignment/`.
 The follow-up Python suite passed 358 tests (357 passed, one skip).
 
-## Secure Kubernetes journal lifecycle (2026-10-29)
+## Historical secure Kubernetes journal lifecycle (2026-10-29)
 
 The [secure-journal qualification](../demos/mini-kube/noa/docs/validation.md)
-now records real CF/CE/OXP NOA with mTLS journal credentials, all four writers,
+recorded real CF/CE/OXP NOA with mTLS journal credentials, all four writers,
 leaf rotation, application/proxy/journal restarts and bounded outage recovery.
 Deliberate capacity-2 saturation and a rollout with pending records demonstrate
 the accepted drop/volatile-loss behavior rather than strengthen durability.
@@ -202,13 +201,13 @@ The shared chart itself also passed journal mTLS and versioned Secret rotation
 with a non-root process and no DB/UI; that server-only `NONE` check is not CFN
 audit-ingestion or production enforcement qualification. The shared chart already
 requires mTLS; the local runtime Compose file retains its explicit plaintext exception.
-Use the [shared runbook](helm/ioc-enforcement-proxy/README.md#journal-credential-rotation-and-restart)
-for both explicit Deployments and the operator's referenced credentials.
+These results predate ADR 0047. The current chart removes the audit server, database and journal
+credentials. Existing volumes must be retained or retired deliberately by their owner; no live
+migration or volume deletion is performed by this source change.
 
 ## Composed Envoy acceptance
 
-The required protocol integration harness provisions isolated Envoy/Go/Wasm,
-journal and PostgreSQL resources from this checkout:
+The required protocol integration harness provisions isolated Envoy/Go/Wasm adapters and a CFN contract fixture from this checkout:
 
 ```sh
 python3 scripts/integration/composed_envoy_e2e.py
@@ -217,7 +216,7 @@ python3 scripts/integration/composed_envoy_e2e.py
 It uses a published-contract CF test double and independent upstream counters.
 Both filter directions require exact spec checksums and bounded activation
 leases. The test checks allow/block/CF failure and transport outcomes with exact
-journal records. These disposable test assets are separate from the reusable
+CFN-owned records read independently from the fixture. These disposable test assets are separate from the reusable
 Compose deployment and never provide a production identity or policy fallback.
 
 `make integration-shadi` similarly checks real SHADi/SLIM and generated credentials

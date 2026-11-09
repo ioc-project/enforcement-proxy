@@ -21,7 +21,7 @@ type podObservationKey struct {
 	release        Release
 }
 
-type podObservation struct{ journal bool }
+type podObservation struct{ auditCFN bool }
 
 // A reconciliation traverses cyclic participant graphs repeatedly. Reuse only
 // successful native observations of the same Pod and protected profile versions in that
@@ -68,9 +68,9 @@ func (p *reconciliationProbe) Check(ctx context.Context, pod corev1.Pod, release
 		return false, false, runtimegate.ErrInactive
 	}
 	if prior, ok := p.observations[key]; cacheable && ok {
-		return true, prior.journal, nil
+		return true, prior.auditCFN, nil
 	}
-	ready, journal, err := p.probe.Check(ctx, pod, release)
+	ready, auditCFN, err := p.probe.Check(ctx, pod, release)
 	if ctx.Err() != nil {
 		return false, false, ctx.Err()
 	}
@@ -78,7 +78,7 @@ func (p *reconciliationProbe) Check(ctx context.Context, pod corev1.Pod, release
 		return false, false, runtimegate.ErrInactive
 	}
 	if cacheable && ready && err == nil {
-		p.observations[key] = podObservation{journal: journal}
+		p.observations[key] = podObservation{auditCFN: auditCFN}
 	}
-	return ready, journal, err
+	return ready, auditCFN, err
 }

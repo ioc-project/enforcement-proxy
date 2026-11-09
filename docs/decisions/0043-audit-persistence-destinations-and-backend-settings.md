@@ -96,7 +96,7 @@ A CFN destination must be configured before activation, while temporary remote o
 asynchronous. The four-mode API has no new capability/state fields or application credentials.
 
 The [backend spec](../specs/audit-persistence-settings.md) and
-[settings proto](../../backend/api/spec/proto/ioc/proxy/v1/settings_service.proto) define the feature.
+[settings proto](https://github.com/cisco-eti/ioc-scaling-enforcement-proxy/blob/81562c5a912308731f4bd421053b0088dd1b5e95/backend/api/spec/proto/ioc/proxy/v1/settings_service.proto) define the feature.
 The proto is now the production generation source for Go/gRPC, HTTP gateway and frontend client types.
 
 ## Consequences

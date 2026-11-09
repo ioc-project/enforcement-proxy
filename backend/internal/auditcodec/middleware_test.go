@@ -9,12 +9,8 @@ import (
 	"testing"
 	"time"
 
-	api "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/api/server/ioc/proxy/v1"
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
 	"github.com/google/uuid"
-	"google.golang.org/protobuf/encoding/protojson"
-	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
 func middlewareAuthorizationRecord() req.Record {
@@ -39,38 +35,11 @@ func middlewareResponseRecord() req.Record {
 	return r
 }
 
-func TestMiddlewareRoundTrip(t *testing.T) {
-	a, response := middlewareAuthorizationRecord(), middlewareResponseRecord()
-	headers := middlewareResponseRecord()
-	headers.MiddlewareResponseObservation.ResponseForm = nil
-	headers.MiddlewareResponseObservation.BodyObserved = false
-	headers.MiddlewareResponseObservation.StreamComplete = false
-	headers.MiddlewareResponseObservation.Terminal = "not_reported"
-	for _, r := range []req.Record{a, response, headers} {
-		for _, jsonWire := range []bool{false, true} {
-			encoded := ToProto(r)
-			decoded := &api.AuditRecord{}
-			if jsonWire {
-				data, err := protojson.Marshal(encoded)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if err := protojson.Unmarshal(data, decoded); err != nil {
-					t.Fatal(err)
-				}
-			} else {
-				data, err := proto.Marshal(encoded)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if err := proto.Unmarshal(data, decoded); err != nil {
-					t.Fatal(err)
-				}
-			}
-			got, err := FromProto(decoded)
-			if err != nil || !reflect.DeepEqual(got, r) {
-				t.Fatalf("middleware roundtrip json=%v: %+v, %v; want %+v", jsonWire, got, err, r)
-			}
+func TestMiddlewareDomainValidation(t *testing.T) {
+	for _, r := range []req.Record{middlewareAuthorizationRecord(), middlewareResponseRecord()} {
+		got, err := Validate(r)
+		if err != nil || !reflect.DeepEqual(got, r) {
+			t.Fatalf("domain validation: %+v %v", got, err)
 		}
 	}
 }
@@ -95,7 +64,7 @@ func TestMiddlewareAuthorizationValidation(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			r := middlewareAuthorizationRecord()
 			mutate(&r)
-			if _, err := FromProto(ToProto(r)); err == nil {
+			if _, err := Validate(r); err == nil {
 				t.Fatal("invalid authorization accepted")
 			}
 		})
@@ -104,7 +73,7 @@ func TestMiddlewareAuthorizationValidation(t *testing.T) {
 	r.TraceID, r.SpanID, r.DestinationAgentID = "", "", ""
 	r.MiddlewareAuthorization.Context = req.MiddlewareContext{}
 	r.ReturnedDisposition, r.DegradationReason = req.ActionUnspecified, "local_validation"
-	got, err := FromProto(ToProto(r))
+	got, err := Validate(r)
 	if err != nil || got.TraceID != "" || got.SpanID != "" || got.MiddlewareAuthorization.Context != (req.MiddlewareContext{}) {
 		t.Fatalf("local rejection lost or fabricated refs: %+v %v", got, err)
 	}
@@ -114,12 +83,12 @@ func TestMiddlewareAuthorizationValidation(t *testing.T) {
 	} {
 		invalid := r
 		mutate(&invalid)
-		if _, err := FromProto(ToProto(invalid)); err == nil {
+		if _, err := Validate(invalid); err == nil {
 			t.Fatal("local rejection without trusted MAS/source accepted")
 		}
 	}
 	r.DegradationReason = "cf_unreachable"
-	if _, err := FromProto(ToProto(r)); err == nil {
+	if _, err := Validate(r); err == nil {
 		t.Fatal("unreferenced non-local rejection accepted")
 	}
 }
@@ -156,29 +125,9 @@ func TestMiddlewareResponseValidation(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			r := middlewareResponseRecord()
 			mutate(&r)
-			if _, err := FromProto(ToProto(r)); err == nil {
+			if _, err := Validate(r); err == nil {
 				t.Fatal("invalid response accepted")
 			}
 		})
-	}
-}
-
-func TestMiddlewareDedicatedResponseCaptureNeedsNoTopLevelForm(t *testing.T) {
-	r := middlewareResponseRecord()
-	encoded := ToProto(r)
-	encoded.SubmittedForm = nil
-	got, err := FromProto(encoded)
-	if err != nil || !reflect.DeepEqual(got.MiddlewareResponseObservation, r.MiddlewareResponseObservation) || len(got.SubmittedForm.Body) != 0 {
-		t.Fatalf("dedicated response capture lost: %+v %v", got, err)
-	}
-}
-
-func TestAuditWireFieldNumbersRemainCompatible(t *testing.T) {
-	fields := (&api.AuditRecord{}).ProtoReflect().Descriptor().Fields()
-	for name, number := range map[string]int{"authorization": 24, "response_observation": 25, "boundary_evidence": 26, "middleware_authorization": 27, "middleware_response_observation": 28} {
-		field := fields.ByNumber(protoreflect.FieldNumber(number))
-		if field == nil || string(field.Name()) != name {
-			t.Fatalf("wire field %d changed: %v", number, field)
-		}
 	}
 }

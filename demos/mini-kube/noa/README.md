@@ -100,9 +100,9 @@ of live enforcement, CE interpretation or network isolation.
 `action=config` renders public native manifests; it does not apply them.
 `status`, `logs`, `execution-containers`, `cf-stop`, `cf-start`, `reset`, `down`,
 `test`, `register-ce` and `attach` are also available. `down` stops NOA execution
-and retains platform/data; `reset` explicitly clears audit records. Open local
+and retains platform/data; `reset` explains CFN audit ownership without deleting data. Open local
 UIs with `bash scripts/demos/run-noa-mini-kube.sh port-forward`: planner 18090,
-management API 9000, management UI 9001 and audit API 18082.
+management API 9000 and management UI 9001.
 
 [Validation](docs/validation.md) separates current native CFN audit campaigns from
 historical measurements. Rafael confirmed validation; the two Envoy CF-timeout
@@ -111,17 +111,15 @@ Persistence readback passed independently. Current
 `verify` checks exact canonical MAS/member IDs, SDK event references, independent
 execution counters and bounded outage evidence within its declared coverage.
 
-Audit defaults to `AUDIT_PERSISTENCE_MODE_INTERNAL_AND_CFN`. The same resolved CFN
-destination and timeout feed the operator's adapters and mediation-core; no extra
-registry lookup or identity configuration is introduced. Local PostgreSQL
-remains a debug facility. Use rebuilt proxy images and the updated CFN (`latest` by
-default), refreshing cached infrastructure images when reusing a profile.
+Audit goes directly to CFN through `CF_ENFORCEMENT_*`, using the same endpoint and
+authentication as enforcement. `AUDIT_QUEUE_CAPACITY` (256) and `AUDIT_RPC_TIMEOUT`
+(2s) bound best-effort delivery. CF/OXP databases remain external; the demo installs
+no proxy PostgreSQL or journal service. Existing data and volumes are retained.
 
-Envoy, SHADi A2A and native SHADi MCP verifiers require active `INTERNAL_AND_CFN`
-settings and independently read the selected records back from CFN after restoring
-outage dependencies. Their evidence includes `cfn_audit` with exact record IDs;
-missing, duplicate or changed records fail verification. This shares the CFN contract
-checker with Compose. It does not establish production TLS or CE-release qualification.
+Envoy, SHADi A2A and native SHADi MCP verifiers independently read selected records
+from CFN after restoring outage dependencies. Evidence includes `cfn_audit` with
+exact IDs; missing, duplicate or changed records fail verification. Historical
+validation remains dated evidence for its prior architecture.
 
 ## Names shared with Compose
 
@@ -132,8 +130,6 @@ DNS label of 1–27 characters. Direct Helm renders use `deploymentPrefix`.
 | Logical service | Deployment / Pod prefix |
 |---|---|
 | `operator` | `ioc-scale-demo-noa-enforcement-operator` |
-| `mediation-core` | `ioc-scale-demo-noa-enforcement-mediation-core` |
-| `postgres` | `ioc-scale-demo-noa-enforcement-postgres` |
 | `noa` | `ioc-scale-demo-noa-api` |
 | `noa-moderator` | `ioc-scale-demo-noa-moderator` |
 | `noa-schedule-agent` | `ioc-scale-demo-noa-schedule-agent` |

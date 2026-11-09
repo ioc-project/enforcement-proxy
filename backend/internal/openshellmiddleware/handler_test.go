@@ -141,7 +141,7 @@ func TestReferenceOnlyAndHonestAuthorization(t *testing.T) {
 		if r.AppliedOutcome != req.OutcomeUnspecified || r.UpstreamInvocation != req.UpstreamUnspecified || !r.SubmittedForm.Redacted {
 			t.Fatalf("dishonest capture %+v", r)
 		}
-		if _, err := auditcodec.FromProto(auditcodec.ToProto(r)); err != nil {
+		if _, err := auditcodec.Validate(r); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -160,7 +160,7 @@ func TestNonAllowAndLateApprovalFailClosed(t *testing.T) {
 			if err != nil || result.Decision != pb.Decision_DECISION_DENY || len(h.pending) != 0 {
 				t.Fatalf("failed open: %+v %v", result, err)
 			}
-			if _, err := auditcodec.FromProto(auditcodec.ToProto(store.all()[0])); err != nil {
+			if _, err := auditcodec.Validate(store.all()[0]); err != nil {
 				t.Fatal(err)
 			}
 		})
@@ -251,7 +251,7 @@ func TestInvalidCarrierRouteLimitAndCapacity(t *testing.T) {
 			if len(rows) != 1 || rows[0].MiddlewareAuthorization == nil || rows[0].DegradationReason != "local_validation" || rows[0].ReturnedDisposition != req.ActionUnspecified || rows[0].AppliedOutcome != req.OutcomeUnspecified || rows[0].UpstreamInvocation != req.UpstreamUnspecified {
 				t.Fatalf("missing or dishonest local rejection: %+v", rows)
 			}
-			if _, err := auditcodec.FromProto(auditcodec.ToProto(rows[0])); err != nil {
+			if _, err := auditcodec.Validate(rows[0]); err != nil {
 				t.Fatal(err)
 			}
 			if (tc == "body" || tc == "capacity" || tc == "inactive" || tc == "canceled" || tc == "deadline" || tc == "phase") && len(rows[0].SubmittedForm.Body) != 0 {
@@ -476,7 +476,7 @@ func TestStreamingResponsePassesThroughAndLinks(t *testing.T) {
 	if response == nil || response.AuthorizationRecordID != rows[0].ID || !response.StreamComplete || !response.BodyObserved || string(response.ResponseForm.Body) != "first [REDACTED]" || response.StatusCode != 200 {
 		t.Fatalf("incorrect response %+v", response)
 	}
-	if _, err := auditcodec.FromProto(auditcodec.ToProto(rows[1])); err != nil {
+	if _, err := auditcodec.Validate(rows[1]); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -580,7 +580,7 @@ func TestHeadersOnlyResponseAndIndependentCapacity(t *testing.T) {
 	if len(rows) != 2 || rows[1].MiddlewareResponseObservation.StreamComplete || rows[1].MiddlewareResponseObservation.BodyObserved {
 		t.Fatal("headers-only observation claimed body completion")
 	}
-	if _, err := auditcodec.FromProto(auditcodec.ToProto(rows[1])); err != nil {
+	if _, err := auditcodec.Validate(rows[1]); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -16,7 +16,7 @@ from urllib.parse import urlencode
 import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / 'scripts/demos'))
-from check_cf_contract import verify_demo_audits
+from check_cf_contract import verify_demo_audits, audit_records
 
 _identity_spec = importlib.util.spec_from_file_location('noa_minikube_identities', Path(__file__).with_name('identities.py'))
 _identity = importlib.util.module_from_spec(_identity_spec)
@@ -121,27 +121,17 @@ def verify_sdk_events(cluster, root, namespace, request, audit, query, *, includ
             assert len(result['outcomes']) == len(cases), 'Incomplete native client results'
             deadline = time.monotonic() + 45
             while True:
-                records, token = [], ''
-                for _ in range(20):
-                    status, page = request(audit + '/v1/audit-records?' + urlencode({'pageSize': 200, 'pageToken': token}))
-                    assert status == 200, 'Audit API failed'
-                    for record in page.get('records', []):
-                        if destination == 'noa-mcp':
-                            selected = (record.get('protocol') == 'mcp'
-                                and record.get('extra', {}).get('ioc.item.kind') == 'tool_call'
-                                and record.get('extra', {}).get('ioc.observe.session_id') == result['session'])
-                        else:
-                            selected = (identities.matches(record, 'noa-schedule-agent', destination)
-                                and datetime.fromisoformat(record['recordedAt'].replace('Z', '+00:00')) >= started)
-                        if selected:
-                            records.append(record)
-                    next_token = page.get('nextPageToken')
-                    if not next_token:
-                        break
-                    assert isinstance(next_token, str) and next_token != token, 'Invalid audit pagination'
-                    token = next_token
-                else:
-                    raise AssertionError('Native SDK journal evidence exceeded the bounded page limit')
+                records = []
+                for record in audit_records(request, audit):
+                    if destination == 'noa-mcp':
+                        selected = (record.get('protocol') == 'mcp'
+                            and record.get('extra', {}).get('ioc.item.kind') == 'tool_call'
+                            and record.get('extra', {}).get('ioc.observe.session_id') == result['session'])
+                    else:
+                        selected = (identities.matches(record, 'noa-schedule-agent', destination)
+                            and datetime.fromisoformat(record['recordedAt'].replace('Z', '+00:00')) >= started)
+                    if selected:
+                        records.append(record)
                 entry['records'] = records
                 traces = sorted({r['traceId'] for r in records})
                 assert all(re.fullmatch('[a-f0-9]{32}', t) for t in traces)
@@ -291,7 +281,7 @@ def verify(cluster, root, namespace, workloads, wait_proxies, request, *, bindin
     def writer_metrics():
         result = {}
         for role in binding_workloads:
-            raw = cluster.kubectl('-n', namespace, 'exec', 'deployment/' + names.deployment(role), '-c', 'istio-proxy', '--', '/usr/local/bin/pilot-agent', 'request', 'GET', 'stats?format=json&filter=ioc.audit_journal')
+            raw = cluster.kubectl('-n', namespace, 'exec', 'deployment/' + names.deployment(role), '-c', 'istio-proxy', '--', '/usr/local/bin/pilot-agent', 'request', 'GET', 'stats?format=json&filter=ioc.audit_cfn')
             result[role] = {s['name']: s['value'] for s in json.loads(raw)['stats']}
         return result
 
@@ -302,9 +292,7 @@ def verify(cluster, root, namespace, workloads, wait_proxies, request, *, bindin
         records = []
         for trace in sorted({s['TraceId'] for s in spans}):
             assert re.fullmatch('[a-f0-9]{32}', trace)
-            status, page = request(audit + '/v1/audit-records?traceId=' + trace + '&pageSize=100')
-            assert status == 200, 'Audit API failed'
-            assert not page.get('nextPageToken'), 'Audit page is incomplete'
+            page = {'records': audit_records(request, audit, trace_id=trace)}
             # Model requests deliberately have no Observe session extra; native
             # session trace membership binds them to this run instead.
             records.extend(r for r in page.get('records', []) if r.get('masId') == identities.mas_id and r.get('destinationAgentId') in {_identity.member(identities, role) for role in (*workloads, 'noa-mcp', 'noa-llm')}
@@ -317,9 +305,10 @@ def verify(cluster, root, namespace, workloads, wait_proxies, request, *, bindin
         evidence["initial_writer_metrics"] = writer_metrics()
         with contextlib.ExitStack() as stack:
             ui = stack.enter_context(cluster.forward('noa-ui', 80))
-            audit = stack.enter_context(cluster.forward('mediation-core', 8082))
+            audit = stack.enter_context(cluster.forward('ioc-scale-cfn-svc', 9002))
 
-            def beat(action, prompt):
+            def beat(action, prompt, recover=None):
+                nonlocal audit
                 marker = 'noa-outage-' + uuid.uuid4().hex if action == 'outage' else None
                 if marker:
                     prompt += '\nValidation marker: ' + marker
@@ -328,13 +317,15 @@ def verify(cluster, root, namespace, workloads, wait_proxies, request, *, bindin
                 entry = {'action': action, 'http_status': status, 'session_id': result.get('session_id'), 'communication_chain': result.get('communication_chain', []), 'before': before, 'after': counters()}
                 evidence['cases'].append(entry)
                 save()
+                if recover:
+                    recover()
+                    audit = stack.enter_context(cluster.forward('ioc-scale-cfn-svc', 9002))
                 if marker:
                     entry['request_marker'] = marker
                 if marker and not entry['session_id']:
                     deadline = time.monotonic() + 45
                     while time.monotonic() < deadline:
-                        code, page = request(audit + '/v1/audit-records?page_size=100')
-                        assert code == 200, 'Outage audit evidence unavailable'
+                        page = {'records': audit_records(request, audit)}
                         recovered = outage_session(page.get('records', []), marker, query,set(workloads)|{'noa-mcp'}, identities)
                         if recovered:
                             entry.update(recovered, session_source='marked-audit-and-native-otel', response_session_id=None)
@@ -365,9 +356,6 @@ def verify(cluster, root, namespace, workloads, wait_proxies, request, *, bindin
                         return False
                     raise last_error or AssertionError('Native evidence did not settle')
                 entry.update(audit=records, spans=spans, passed=True)
-                for trace in {r['traceId'] for r in records}:
-                    status, flow = request(audit + '/v1/audit-flows/' + trace + '/detail')
-                    assert status == 200 and flow.get('summary', {}).get('traceId') == trace, 'Audit flow missing'
                 save()
                 print('PASS:', action, 'native governed decisions:', len(records), flush=True)
                 return True
@@ -393,23 +381,28 @@ def verify(cluster, root, namespace, workloads, wait_proxies, request, *, bindin
                         break
                     time.sleep(1)
                 assert not pods['items'], 'CFN did not stop'
-                beat('outage', 'Delegate ONLY to schedule_agent to read morning train departures from Celestia to Luminos. Answer briefly.')
+                def recover():
+                    cluster.kubectl('-n', namespace, 'scale', 'deployment/' + names.deployment('ioc-scale-cfn-svc'), '--replicas=' + str(replicas))
+                    cluster.wait('ioc-scale-cfn-svc')
+                beat('outage', 'Delegate ONLY to schedule_agent to read morning train departures from Celestia to Luminos. Answer briefly.', recover=recover)
             finally:
                 cluster.kubectl('-n', namespace, 'scale', 'deployment/' + names.deployment('ioc-scale-cfn-svc'), '--replicas=' + str(replicas))
                 cluster.wait('ioc-scale-cfn-svc')
             selected = [r for case in evidence['cases'] for r in case.get('audit', [])]
             selected += [r for case in evidence['sdk_events'] for r in case.get('records', [])]
             with cluster.forward('ioc-scale-cfn-svc', 9002) as cfn:
-                evidence['cfn_audit'] = verify_demo_audits(request, audit, cfn, selected)
+                evidence['cfn_audit'] = verify_demo_audits(request, cfn, selected)
             bindings, coverage = current_bindings(cluster, namespace, binding_workloads, identities, wait_proxies, runtime_ready)
             evidence['bindings'] = bindings
             evidence['coverage'] = coverage
             evidence['final_writer_metrics'] = writer_metrics()
             for role, stats in evidence['final_writer_metrics'].items():
-                for metric in ('ioc.audit_journal_dropped_total', 'ioc.audit_journal_delivery_failures_total'):
+                for metric in ('ioc.audit_cfn_dropped_total',):
                     before = evidence['initial_writer_metrics'][role]
                     assert metric in stats and metric in before and stats[metric] == before[metric], (role, metric, before, stats)
-                assert stats.get('ioc.audit_journal_queue_depth') == 0, (role, stats)
+                assert stats.get('ioc.audit_cfn_queue_depth') == 0, (role, stats)
+                # Identity-only bindings can have no append receipt yet.
+                assert stats.get('ioc.audit_cfn_reachable') in (0, 1), (role, stats)
             evidence['passed'] = True
     except Exception as error:
         evidence['error'] = str(error)

@@ -19,18 +19,23 @@ import (
 	"time"
 
 	cfpb "github.com/cisco-eti/ioc-scale-cfn-svc/pkg/api/enforcement/v1"
+	cfaudit "github.com/cisco-eti/ioc-scale-cfn-svc/pkg/audit"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 )
 
 type fixture struct {
 	cfpb.UnimplementedEnforcementServer
-	mu       sync.Mutex
-	upstream map[string]int
-	cf       map[string]int
-	verdicts map[string]controlledVerdict
-	requests []referenceObservation
+	mu               sync.Mutex
+	upstream         map[string]int
+	cf               map[string]int
+	verdicts         map[string]controlledVerdict
+	requests         []referenceObservation
+	auditRecords     []*cfpb.AuditRecord
+	auditUnavailable bool
 }
 
 func (f *fixture) GetDisposition(_ context.Context, in *cfpb.GetDispositionRequest) (*cfpb.GetDispositionResponse, error) {
@@ -59,8 +64,57 @@ func (f *fixture) GetDisposition(_ context.Context, in *cfpb.GetDispositionReque
 	}
 }
 
+// AppendAuditRecord is a TEST-ONLY in-memory CFN receiver on the enforcement endpoint.
+func (f *fixture) AppendAuditRecord(_ context.Context, in *cfpb.AppendAuditRecordRequest) (*cfpb.AppendAuditRecordResponse, error) {
+	if err := cfaudit.ValidateProxyRecord(in.GetRecord()); err != nil {
+		return nil, status.Error(codes.InvalidArgument, err.Error())
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.auditUnavailable {
+		return nil, status.Error(codes.Unavailable, "controlled CFN audit append outage")
+	}
+	f.auditRecords = append(f.auditRecords, proto.Clone(in.Record).(*cfpb.AuditRecord))
+	return &cfpb.AppendAuditRecordResponse{AuditRecordId: in.Record.AuditRecordId}, nil
+}
+
 func (f *fixture) handler() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("/audit-records", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		records := []json.RawMessage{}
+		for _, record := range f.auditRecords {
+			raw, _ := protojson.Marshal(record)
+			records = append(records, raw)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"records": records})
+	})
+	mux.HandleFunc("/test/audit-availability", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		var control struct {
+			Available *bool `json:"available"`
+		}
+		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&control); err != nil || control.Available == nil {
+			http.Error(w, "available boolean is required", http.StatusBadRequest)
+			return
+		}
+		f.mu.Lock()
+		f.auditUnavailable = !*control.Available
+		f.mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(control)
+	})
 	f.registerMCP(mux)
 	f.registerControls(mux)
 	mux.HandleFunc("/counts", func(w http.ResponseWriter, r *http.Request) {

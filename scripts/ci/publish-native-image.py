@@ -13,7 +13,7 @@ import subprocess
 import tarfile
 import tempfile
 
-IMAGES = ('mediation-core', 'operator', 'operator-docker', 'sidecar', 'wasm',
+IMAGES = ('operator', 'operator-docker', 'sidecar', 'wasm',
           'shadi-verifier', 'shadi-host', 'slim-mcp-host', 'mcp-ingress-guard',
           'openshell-middleware')
 ARCHES = ('amd64', 'arm64')

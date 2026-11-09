@@ -20,13 +20,12 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, required=True)
     parser.add_argument("--destination", type=Path, required=True)
-    parser.add_argument("--mediation-core-image", required=True)
     parser.add_argument("--sidecar-image", required=True)
     parser.add_argument("--wasm-image", required=True)
     parser.add_argument("--shadi-image")
     parser.add_argument("--operator-image")
     parser.add_argument("--mcp-guard-image")
-    for image in ("mediation-core", "sidecar", "wasm", "shadi", "operator", "mcp-guard"):
+    for image in ("sidecar", "wasm", "shadi", "operator", "mcp-guard"):
         parser.add_argument(f"--{image}-digest")
     parser.add_argument("--revision", default="")
     parser.add_argument("--tag", required=True)
@@ -66,7 +65,7 @@ def main() -> int:
         return 2
 
     images = {}
-    for name in ("mediation-core", "sidecar", "wasm", "shadi", "operator", "mcp-guard"):
+    for name in ("sidecar", "wasm", "shadi", "operator", "mcp-guard"):
         argument = name.replace("-", "_")
         repository = getattr(args, f"{argument}_image")
         digest = getattr(args, f"{argument}_digest")
@@ -82,7 +81,7 @@ def main() -> int:
     try:
         values = values_path.read_text(encoding="utf-8")
         for name, (repository, tag) in images.items():
-            values_name = {"mediation-core": "mediationCore", "mcp-guard": "mcpGuard"}.get(name, name)
+            values_name = {"mcp-guard": "mcpGuard"}.get(name, name)
             values = replace_image(values, values_name, repository, tag)
         values_path.write_text(values, encoding="utf-8")
 

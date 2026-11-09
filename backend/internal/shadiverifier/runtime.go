@@ -11,16 +11,16 @@ import (
 	"os"
 	"time"
 
-	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/auditjournal"
-	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/auditmtls"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/auditdelivery"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/mediation"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/runtimeconfig"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/transporttls"
 	cf "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/cfenforcement"
 )
 
 const evaluationDeadline = 4 * time.Second
 
-// Run owns one CF connection and one bounded journal for the listener's lifetime.
+// Run owns one CF connection and one bounded delivery for the listener's lifetime.
 func Run(ctx context.Context, getenv func(string) string) error {
 	runtime, err := runtimeconfig.FromEnv(getenv)
 	if err != nil {
@@ -38,21 +38,21 @@ func Run(ctx context.Context, getenv func(string) string) error {
 	if err != nil {
 		return err
 	}
-	tlsConfig, err := auditmtls.ServerTLSConfig(getenv("SHADI_VERIFIER_TLS_CA_FILE"), getenv("SHADI_VERIFIER_TLS_CERT_FILE"), getenv("SHADI_VERIFIER_TLS_KEY_FILE"))
+	tlsConfig, err := transporttls.ServerTLSConfig(getenv("SHADI_VERIFIER_TLS_CA_FILE"), getenv("SHADI_VERIFIER_TLS_CERT_FILE"), getenv("SHADI_VERIFIER_TLS_KEY_FILE"))
 	if err != nil {
 		return err
 	}
-	journalCtx, stopJournal := context.WithCancel(context.Background())
-	defer stopJournal()
-	metrics := new(journalMetrics)
-	journal, err := auditjournal.DialAuditJournal(journalCtx, runtime.AuditJournalAddress, runtime.AuditJournalQueueCapacity, runtime.AuditJournalRPCTimeout, metrics, runtime.AuditJournalTLS, runtime.AuditJournalAllowInsecureLocal)
-	if err != nil {
-		return err
-	}
-	defer journal.Close()
 	client := cf.NewRetryingClient(runtime.CF)
 	defer client.Close()
-	core := mediation.Service{CF: client, Store: journal, Capture: runtime.Capture, FailurePosture: runtime.FailurePosture}
+	deliveryCtx, stopDelivery := context.WithCancel(context.Background())
+	defer stopDelivery()
+	metrics := new(deliveryMetrics)
+	delivery, err := auditdelivery.New(deliveryCtx, client, runtime.AuditQueueCapacity, runtime.AuditRPCTimeout, metrics)
+	if err != nil {
+		return err
+	}
+	defer delivery.Close()
+	core := mediation.Service{CF: client, Store: delivery, Capture: runtime.Capture, FailurePosture: runtime.FailurePosture}
 	handler, err := NewHandler(config, core, runtime.MaxMediatedBodyBytes, evaluationDeadline)
 	if err != nil {
 		return err

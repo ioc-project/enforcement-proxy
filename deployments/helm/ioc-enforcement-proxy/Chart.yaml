@@ -3,7 +3,7 @@
 
 apiVersion: v2
 name: ioc-enforcement-proxy
-description: Envoy or SHADi runtime with shared audit journal and optional Istio workload adoption operator
+description: Identity-driven Envoy or SHADi workload adoption controller with direct CFN audit delivery
 type: application
 version: 0.1.0
 appVersion: "0.1.0"

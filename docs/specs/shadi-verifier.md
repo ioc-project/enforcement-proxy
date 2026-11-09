@@ -41,7 +41,7 @@ sender transport described below is separate from SHADi's A2A extension point.
 
 `crates/ioc-slim-mcp-host` pins the public, unmerged MCP verifier branch at
 `39f0b849fa71b7beb124f762a75414010f180087`. It calls the same Go `/evaluate`
-and `/observations` endpoints and shares the existing CF client, journal and
+and `/observations` endpoints and shares the existing CF client, volatile audit delivery and
 capture policy. No SHADi upstream changes are needed.
 The upstream proposal is closed without merge; the current pin remains an
 experimental fork dependency. The [dependency and release path](../../crates/ioc-slim-mcp-host/README.md)
@@ -153,16 +153,15 @@ allow stays allowed/attempted, as in Envoy. These are host assertions, not proof
 successful remote business execution. Older reply-only payloads remain unspecified.
 
 Only the trusted host reports application/reply evidence. The endpoint applies the existing capture
-policy and appends a typed record to the existing asynchronous journal. HTTP 202
+policy and enqueues a typed record for direct asynchronous CFN delivery. HTTP 202
 does not acknowledge durable persistence. The host reporter also uses a bounded
 best-effort queue; observation failure does not retroactively change a send.
 The authorization link is asserted by the authenticated host, not checked through
-a synchronous mediation-core lookup. A reply may arrive before its authorization is
+a synchronous persistence lookup. A reply may arrive before its authorization is
 persisted, or remain unpaired if best-effort delivery drops the authorization.
-The mediation-core's HTTP audit endpoints remain read-only. Its separate
-[settings API](audit-persistence-settings.md) selects persistence destinations for all adapters.
-See [Request Log](request-log.md) for
-storage, filtering, counts and historical-record semantics.
+CFN is the sole persistence destination. The proxy exposes no audit/settings API.
+See [CFN delivery](audit-persistence-settings.md) for receipts, retries and loss semantics, and
+[Request Log](request-log.md) for evidence correlation.
 
 ## Runtime Configuration
 
@@ -212,10 +211,16 @@ matrix; runtime qualification must use actual deployment identities and real CF/
 ### Current verifier settings
 
 `ioc-shadi-verifier` consumes the existing CF, failure-posture, capture and audit
-journal settings. It requires `fail_closed`, `SHADI_VERIFIER_CONFIG`, and
+queue settings. It requires `fail_closed`, `SHADI_VERIFIER_CONFIG`, and
 `SHADI_VERIFIER_TLS_CA_FILE`, `SHADI_VERIFIER_TLS_CERT_FILE`,
 `SHADI_VERIFIER_TLS_KEY_FILE`. `SHADI_VERIFIER_ADDRESS` defaults to `:8443`.
 Its `/metrics` endpoint shares the private mTLS listener.
+
+CF disposition and audit delivery share CF transport settings. The client can load owner-supplied
+CA/client TLS files, but generated Kubernetes SHADi and reusable Docker recipes have no dedicated
+CF credential projection input. Owner integration must make the referenced files available and
+qualify that path; private host/verifier credentials are not reused as CFN identity. Default TLS
+with system trust is supported without claiming packaged custom client-mTLS qualification.
 
 Reusable Rust code is in `crates/ioc-shadi-verifier` and `crates/ioc-shadi-host`. The latter also builds the
 `ioc-shadi-host` binary (`deployments/docker/Dockerfile.ioc-shadi-host`), a host that serves the private send socket
@@ -234,8 +239,8 @@ trusted. NOA retains its narrower demo-specific boundary. LLM/MCP operations
 remain outside A2A enforcement. The experimental native MCP sender has its own
 explicit tools-only boundary above. A compromised trusted host is outside this model.
 
-Unit, mTLS, PostgreSQL, audit API and actual Envoy filter/journal checks cover the
-additive contract. The isolated SHADi integration also tests Linux cleanup across
+Unit, mTLS, CF-owned codec/client and direct-delivery fixture checks cover the additive contract;
+live production CFN persistence and transport qualification remain separate. The isolated SHADi integration also tests Linux cleanup across
 root setup and nonroot runner ownership, including setup failure, without changing
 runtime key ownership or `0600` permissions.
 Container CI runs normal Go adapter/core tests on native AMD64 and ARM64 runners,

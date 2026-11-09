@@ -1,9 +1,8 @@
 # Installation runtime
 
 This folder has one Compose recipe for the controller, generated Envoy, SHADi or OpenShell
-components and optional shared audit services. Journal trust is supplied as
-`JOURNAL_TLS_DIRECTORY/server` and `/client`, each with `ca.crt`, `tls.crt`,
-`tls.key`; configure the actual server DNS SAN and allowed writer URI SANs. It contains no handwritten routes,
+components. Adapters send audit directly to CFN through bounded volatile queues. The recipe
+has no local database, audit server, BFF or frontend. It contains no handwritten routes,
 host lists, mock upstreams or runnable identity defaults.
 
 1. Copy `identities.yaml.sample` and `integration.env.sample` beside the
@@ -11,7 +10,7 @@ host lists, mock upstreams or runnable identity defaults.
    and canonical MAS/agent/MCP/provider IDs in the identity artifact. Workspace is
    always `default`; unchanged identity examples cannot activate.
 2. In the installation env select `RUNTIME_ADAPTER=envoy|shadi|openshell` and
-   `RUNTIME_IDENTITY_FILE=identities.yaml`, then configure CF, journal trust and
+   `RUNTIME_IDENTITY_FILE=identities.yaml`, then configure CF connection settings and
    image policy. Those control values are literal data; they are never sourced
    or evaluated. `RUNTIME_IMAGES=local|pull` owns image acquisition policy.
 3. Run the reusable launcher from the application directory with `RUNTIME_ENV`
@@ -47,11 +46,9 @@ For an operator owned by one application stack, set `RUNTIME_CONTROLLER_NAME`
 and `RUNTIME_CONTROLLER_PROJECT` in its protected installation env to select the
 container name and Compose group. These values are fixed for that private state
 root; a shared supervisor retains its single selected name and group across MAS.
-Kubernetes uses the same scoped component pattern: `ioc-enforcement-proxy-operator`,
-`ioc-enforcement-proxy-mediation-core` and
-`ioc-enforcement-proxy-postgres`. An explicit `fullnameOverride` selects the prefix; long prefixes are shortened to keep
-operator RBAC names within Kubernetes limits. PVC and credential names retain
-the installation prefix.
+Kubernetes uses `ioc-enforcement-proxy-operator`; `fullnameOverride` selects its prefix.
+Long prefixes are shortened to keep RBAC names valid. Controller installation state and
+credentials retain their installation scope.
 `down` explicitly unenrolls that context and waits for retirement without deleting
 application data. When an env file is shared by several projects, run `down` from
 the exact application directory or pass its native `COMPOSE_FILE`; ambiguous
@@ -181,3 +178,9 @@ artifact digests. Applications receive neither the control volume, signing/clien
 keys nor Docker socket. Missing administrative-client state keeps retirement
 pending rather than guessing ownership. Unit/packaging checks do not establish
 live OpenShell kernel, gateway, CF or end-to-end qualification.
+
+Custom CF trust/client file references are loaded inside the adapter. They must refer to files
+readable in that workload. The generated SHADi Deployment and reusable Docker recipe do not
+provide a dedicated CF credential projection input; setting host file paths alone does not
+provision those files. Envoy preserves supported owner-mounted CF credentials. Default TLS
+uses system trust; production custom-credential packaging requires separate qualification.

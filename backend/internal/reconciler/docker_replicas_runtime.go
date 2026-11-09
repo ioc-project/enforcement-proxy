@@ -10,8 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
-	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -277,7 +275,7 @@ func (d *DockerRuntime) VerifyReplicaFences(ctx context.Context, plan HTTPPlan) 
 			return errors.New("physical container changed since startup qualification")
 		}
 	}
-	requirements, err := replicaAdmissionDependencyRequirements(plan.Replicas, d.Setup.GatewayService)
+	requirements, err := replicaDependencyRequirements(plan.Replicas)
 	if err != nil {
 		return err
 	}
@@ -533,62 +531,6 @@ func (d *DockerRuntime) readReplicaReady(fence DockerStartupFence) ([]byte, erro
 		return nil, fmt.Errorf("startup receipt exceeds its bound")
 	}
 	return raw, nil
-}
-
-// Journal delivery is best effort. Remove only the adapter's own startup edge
-// to its configured journal endpoint from ongoing admission qualification. An
-// application/transport dependency reaching that same service remains required.
-// Initial staging still qualifies the complete dependency graph.
-func replicaAdmissionDependencyRequirements(exp *ReplicaExpansion, gatewayName string) (map[string]string, error) {
-	if exp == nil {
-		return nil, errors.New("physical generation dependencies are absent")
-	}
-	gateway, exists := exp.Model.Services[gatewayName]
-	if !exists {
-		return nil, errors.New("adapter service is absent")
-	}
-	journal := gateway.JournalOnlyDependency
-	if journal == "" || gateway.NetworkMode == "service:"+journal {
-		return replicaDependencyRequirements(exp)
-	}
-	if _, declared := gateway.DependsOn[journal]; !declared {
-		return replicaDependencyRequirements(exp)
-	}
-	next := *exp
-	next.Model = exp.Model
-	next.Model.Services = make(map[string]ComposeService, len(exp.Model.Services))
-	for name, service := range exp.Model.Services {
-		next.Model.Services[name] = service
-	}
-	gateway = cloneComposeService(gateway)
-	delete(gateway.DependsOn, journal)
-	next.Model.Services[gatewayName] = gateway
-	return replicaDependencyRequirements(&next)
-}
-
-// Compute the role before the model's environment allowlist removes endpoint
-// settings. Retain only a service hostname, never endpoint credentials or values.
-func replicaJournalOnlyDependency(service ComposeService) string {
-	journal := replicaEndpointHost(service.Environment["AUDIT_JOURNAL_ADDRESS"])
-	if !runtimeServiceName(journal) {
-		return ""
-	}
-	for key, value := range service.Environment {
-		if !strings.HasPrefix(key, "AUDIT_JOURNAL_") && replicaEndpointHost(value) == journal {
-			return ""
-		}
-	}
-	return journal
-}
-
-func replicaEndpointHost(value string) string {
-	if host, _, err := net.SplitHostPort(value); err == nil {
-		return host
-	}
-	if endpoint, err := url.Parse(value); err == nil && endpoint.Hostname() != "" {
-		return endpoint.Hostname()
-	}
-	return ""
 }
 
 func replicaDependencyRequirements(exp *ReplicaExpansion) (map[string]string, error) {

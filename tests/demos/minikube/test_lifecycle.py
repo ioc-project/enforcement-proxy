@@ -362,7 +362,7 @@ class OnboardingTest(unittest.TestCase):
             with self.assertRaises(KeyboardInterrupt):
                 driver.serve(cluster)
         services = [call.args[0] for call in popen.call_args_list]
-        self.assertEqual(len(services), 3)
+        self.assertEqual(len(services), 2)
         self.assertFalse(any('service/noa-ui' in command for command in services))
         self.assertTrue(any('service/ioc-scale-cf-mgmt-plane-ui' in command for command in services))
 
@@ -409,7 +409,7 @@ class MinikubeImagePreparationTest(unittest.TestCase):
 
     def test_image_enumeration_excludes_only_disabled_analysis_workers(self):
         workers = {'oxp-' + name for name in driver.cf_platform.WORKERS}
-        required = {'cfn', 'oxp', 'collector', 'demo-ce', 'mediation-core', 'operator'}
+        required = {'cfn', 'oxp', 'collector', 'demo-ce', 'operator'}
         sources = {key: key + ':qualified' for key in
                    workers | required | set(driver.settings.ENFORCEMENT_IMAGES)}
         for adapter in ('envoy', 'shadi'):
@@ -501,7 +501,7 @@ class MinikubeImagePreparationTest(unittest.TestCase):
                 driver.prepare_images(Path('/tmp/unused'))
                 calls = [call.args for call in command.call_args_list]
                 self.assertEqual({call[2] for call in calls}, {driver.IMAGE_SOURCES[key] for key in
-                    ('mediation-core', *selected)})
+                    selected})
                 self.assertTrue(all(call[:2] == ('docker', 'pull') for call in calls))
 
     def test_failed_pull_stops_before_helpers_build_or_cluster_changes(self):

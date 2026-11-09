@@ -65,25 +65,9 @@ def canonical_fixture(directory, *, deferred=False):
 
 
 class OpenShellAuditPaginationTest(unittest.TestCase):
-    def test_follows_supported_pages_for_each_native_trace(self):
-        pages = [{'records': [{'traceId': 'one'}], 'nextPageToken': '100'},
-                 {'records': [{'traceId': 'one'}]}, {'records': [{'traceId': 'two'}]}]
-        with patch.object(verification, 'urlopen', side_effect=[BytesIO(json.dumps(p).encode()) for p in pages]) as read:
-            self.assertEqual([r['traceId'] for r in verification.audits(['one', 'two'])], ['one', 'one', 'two'])
-        queries = [parse_qs(urlsplit(call.args[0]).query, keep_blank_values=True) for call in read.call_args_list]
-        self.assertEqual([q['page_size'] for q in queries], [['100']] * 3)
-        self.assertEqual([q['page_token'] for q in queries], [[''], ['100'], ['']])
-        self.assertEqual([q['trace_id'] for q in queries], [['one'], ['one'], ['two']])
-
-    def test_rejects_mixed_traces_and_repeated_tokens(self):
-        page = {'records': [{'traceId': 'another'}]}
-        with patch.object(verification, 'urlopen', return_value=BytesIO(json.dumps(page).encode())):
-            with self.assertRaisesRegex(AssertionError, 'trace filter'):
-                verification.audits(['one'])
-        page = {'records': [], 'nextPageToken': '100'}
-        with patch.object(verification, 'urlopen', side_effect=lambda *a, **kw: BytesIO(json.dumps(page).encode())):
-            with self.assertRaisesRegex(AssertionError, 'did not advance'):
-                verification.audits(['one'])
+    def test_audit_qualification_explicitly_blocks_unsupported_cfn_contract(self):
+        with self.assertRaisesRegex(AssertionError, 'hck.2'):
+            verification.audits(['one'])
 
 
 class OpenShellVerifierConfigurationTest(unittest.TestCase):
@@ -337,7 +321,7 @@ class OpenShellConfigurationTest(unittest.TestCase):
 
     def test_shared_overlay_owns_backend_ce_and_stable_collector_networks(self):
         common = yaml.safe_load((DEMO / 'compose/compose.yaml').read_text())
-        shared = {'postgres', 'mediation-core', 'ioc-scale-cf-demo-ce', 'otel-collector'}
+        shared = { 'ioc-scale-cf-demo-ce', 'otel-collector'}
         self.assertTrue(shared <= common['services'].keys())
         for adapter in ('envoy', 'shadi', 'openshell'):
             source = yaml.safe_load((DEMO / f'compose/compose.{adapter}.yaml').read_text())
@@ -370,7 +354,7 @@ class OpenShellConfigurationTest(unittest.TestCase):
             (state / 'middleware-tls').mkdir()
             (state / 'middleware-tls/tls.crt').write_text('certificate fixture')
             install = fixture.Installation(state, {}, {'OPERATOR_DOCKER_IMAGE': 'operator:fixture'})
-            with patch.object(install, 'run'), patch.object(install, 'journal'):
+            with patch.object(install, 'run'):
                 install.prepare()
             config = json.loads((state / 'bootstrap/config.json').read_text())
             self.assertEqual(config['sandboxes'], [])
@@ -382,15 +366,6 @@ class OpenShellConfigurationTest(unittest.TestCase):
             self.assertTrue(gateway['services']['gateway']['environment']['OPENSHELL_DB_URL'].startswith('sqlite:'))
             self.assertEqual((state / 'bootstrap/config.json').stat().st_mode & 0o777, 0o600)
 
-    def test_fixture_requires_journal_mtls_even_with_stale_plaintext_environment(self):
-        settings = fixture.installation_settings({'AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL': 'true',
-            'BFF_GRPC_ALLOW_INSECURE_LOCAL': 'true',
-            'AUDIT_JOURNAL_ADDRESS': 'enforcement-mediation-core:8081'}, Path('/private/noa'))
-        self.assertEqual(settings['AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL'], 'false')
-        self.assertEqual(settings['BFF_GRPC_ALLOW_INSECURE_LOCAL'], 'false')
-        self.assertEqual(settings['AUDIT_JOURNAL_TLS_SERVER_NAME'], fixture.JOURNAL_SERVER)
-        self.assertEqual(settings['AUDIT_JOURNAL_WRITER_IDENTITIES'], fixture.JOURNAL_WRITER)
-        self.assertEqual(settings['AUDIT_JOURNAL_ADDRESS'], 'mediation-core:8081')
 
     def test_gateway_compose_cannot_reload_the_cf_platform_from_ambient_env_files(self):
         install = fixture.Installation(Path('/private/native'), {
@@ -405,17 +380,6 @@ class OpenShellConfigurationTest(unittest.TestCase):
                              for key in environment))
         self.assertEqual(environment['PATH'], '/usr/bin')
 
-    def test_native_settings_preserve_shared_journal_selection_without_forking_backend(self):
-        env = {'JOURNAL_TLS_DIRECTORY': '/shared/noa/journal',
-               'AUDIT_JOURNAL_WRITER_IDENTITIES': 'spiffe://noa/journal/shared-writer',
-               'DB_PASSWORD': 'shared-db',
-               'CF_ENFORCEMENT_ADDRESS': 'ioc-scale-cfn-svc:9003'}
-        settings = fixture.installation_settings(env, Path('/private/nvidia'))
-        for key in ('JOURNAL_TLS_DIRECTORY', 'AUDIT_JOURNAL_WRITER_IDENTITIES'):
-            self.assertEqual(settings[key], env[key])
-        self.assertFalse({'DB_PASSWORD', 'CF_ENFORCEMENT_ADDRESS', 'RUNTIME_ADAPTER',
-                          'RUNTIME_STATE_DIRECTORY', 'COMPOSE_PROJECT_NAME', 'DEMO_CE_CONFIG_FILE'} & settings.keys())
-
 
 @unittest.skipUnless(shutil.which('openssl'), 'OpenSSL is required for certificate fixture checks')
 class OpenShellCredentialTest(unittest.TestCase):
@@ -429,7 +393,6 @@ class OpenShellCredentialTest(unittest.TestCase):
             return self.command('/bin/sh', '-ec', script, 'setup', *arguments)
         self.crypto = patch.object(self.install, 'crypto', side_effect=crypto).start()
         self.addCleanup(patch.stopall)
-        patch.object(fixture, 'JOURNAL_SERVER_OWNER', f'{os.getuid()}:{os.getgid()}').start()
 
     def command(self, *args, check=True):
         return subprocess.run([str(item) for item in args], check=check, capture_output=True, text=True)
@@ -444,24 +407,6 @@ class OpenShellCredentialTest(unittest.TestCase):
         return {str(path.relative_to(directory)): path.read_bytes() for path in directory.rglob('*')
                 if path.is_file() and path.name in ('tls.crt', 'tls.key', 'ca.crt', 'ca.key')}
 
-    def test_journal_server_and_client_have_valid_purposes_and_stable_private_keys(self):
-        self.install.journal()
-        journal = self.state / 'journal'
-        for name, purpose in (('server', 'sslserver'), ('client', 'sslclient')):
-            self.command('openssl', 'verify', '-x509_strict', '-purpose', purpose, '-CAfile',
-                         journal / 'ca.crt', journal / name / 'tls.crt')
-            self.assertEqual((journal / name / 'tls.key').stat().st_mode & 0o777, 0o600)
-            self.assertFalse((journal / name / 'ca.key').exists())
-        self.command('openssl', 'verify', '-verify_hostname', fixture.JOURNAL_SERVER,
-            '-CAfile', journal / 'ca.crt', journal / 'server/tls.crt')
-        identity = self.command('openssl', 'x509', '-in', journal / 'client/tls.crt', '-noout', '-ext', 'subjectAltName').stdout
-        self.assertIn('URI:' + fixture.JOURNAL_WRITER, identity)
-        self.assertEqual((journal / 'server').stat().st_mode & 0o777, 0o755)
-        self.assertEqual((journal / 'client').stat().st_mode & 0o777, 0o700)
-        original = self.snapshot(journal)
-        self.install.journal()
-        self.assertEqual(original, self.snapshot(journal))
-        self.assertTrue(any(call.kwargs.get('root') for call in self.crypto.call_args_list))
 
     def test_middleware_leaf_is_reused_until_ca_changes_then_reissued(self):
         ca = self.state / 'tls'
@@ -480,98 +425,20 @@ class OpenShellCredentialTest(unittest.TestCase):
         self.command('openssl', 'verify', '-x509_strict', '-verify_hostname', 'host.docker.internal',
                      '-CAfile', ca / 'ca.crt', directory / 'tls.crt')
 
-    def test_generated_writer_mismatch_is_rejected_before_credentials_change(self):
-        for existing in (False, True):
-            with self.subTest(existing=existing):
-                self.install.env = {}
-                if existing:
-                    self.install.journal()
-                original = self.snapshot(self.state)
-                self.crypto.reset_mock()
-                self.install.env['AUDIT_JOURNAL_WRITER_IDENTITIES'] = 'spiffe://noa/journal/other'
-                with patch.object(self.install, 'run') as run:
-                    for operation in (self.install.journal, self.install.prepare):
-                        with self.assertRaisesRegex(ValueError, 'URI SAN must match'):
-                            operation()
-                    run.assert_not_called()
-                self.crypto.assert_not_called()
-                self.assertEqual(original, self.snapshot(self.state))
-                if not existing:
-                    self.assertFalse((self.state / 'journal').exists())
 
-    def test_generated_writer_accepts_allowlist_membership_without_reissuing(self):
-        self.install.journal()
-        original = self.snapshot(self.state)
-        self.install.env['AUDIT_JOURNAL_WRITER_IDENTITIES'] = (
-            'spiffe://noa/journal/other, SPIFFE://IOC-NOA-OPENSHELL/journal/openshell-middleware ')
-        self.install.journal()
-        self.assertEqual(original, self.snapshot(self.state))
-
-    def test_existing_shared_writer_is_checked_without_reissuing(self):
-        self.install.journal()
-        ca = self.state / 'journal'
-        writer = 'spiffe://noa/journal/SharedWriter'
-        self.install.leaf(ca / 'client', ca, 'shared-writer', 'URI:' + writer, 'clientAuth')
-        (ca / 'ca.key').unlink()
-        original = self.snapshot(ca)
-        self.install.env['AUDIT_JOURNAL_WRITER_IDENTITIES'] = 'spiffe://other/writer, ' + writer
-        self.install.journal()
-        self.assertEqual(original, self.snapshot(ca))
-        for disallowed in ('spiffe://noa/journal/sharedwriter', fixture.JOURNAL_WRITER, ' , '):
-            with self.subTest(disallowed=disallowed):
-                self.install.env['AUDIT_JOURNAL_WRITER_IDENTITIES'] = disallowed
-                with self.assertRaisesRegex(ValueError, 'URI SAN must match'):
-                    self.install.journal()
-                self.assertEqual(original, self.snapshot(ca))
-
-    def test_mismatched_leaf_key_is_repaired_not_reused(self):
-        self.install.journal()
-        journal = self.state / 'journal'
-        key = journal / 'client/tls.key'
-        self.command('openssl', 'genpkey', '-algorithm', 'RSA', '-pkeyopt', 'rsa_keygen_bits:2048', '-out', key)
-        mismatched = key.read_bytes()
-        self.install.journal()
-        self.assertNotEqual(mismatched, key.read_bytes())
-        self.command('openssl', 'verify', '-x509_strict', '-purpose', 'sslclient',
-                     '-CAfile', journal / 'ca.crt', journal / 'client/tls.crt')
-
-    def test_external_journal_validation_mounts_only_existing_read_only_trust(self):
-        self.install.journal()
-        journal = self.state / 'journal'
-        (journal / 'ca.key').unlink()
-        original = self.snapshot(journal)
-        native_state = self.state / 'not-created-yet'
-        install = fixture.Installation(native_state, {
-            'JOURNAL_TLS_DIRECTORY': str(journal),
-            'AUDIT_JOURNAL_WRITER_IDENTITIES': fixture.JOURNAL_WRITER,
-        }, self.install.images)
-
-        def run(*args, **kwargs):
-            self.assertNotIn('-v', args)
-            self.assertEqual(args.count('--mount'), 1)
-            self.assertEqual(args[args.index('--mount') + 1],
-                             f'type=bind,src={journal},dst={journal},readonly')
-            self.assertNotIn(str(native_state), args)
-            self.assertFalse(native_state.exists())
-            return self.command('/bin/sh', *args[args.index('-ec'):])
-
-        with patch.object(install, 'run', side_effect=run) as docker:
-            install.validate_journal_writer()
-            install.journal()
-        self.assertEqual(docker.call_count, 3)
-        self.assertFalse(native_state.exists())
-        self.assertEqual(self.snapshot(journal), original)
-
-    def test_partial_journal_ca_fails_without_replacing_existing_trust(self):
-        self.create_ca(self.state / 'source')
-        journal = self.state / 'journal'
-        journal.mkdir()
-        original = (self.state / 'source/ca.crt').read_bytes()
-        (journal / 'ca.crt').write_bytes(original)
-        with self.assertRaises(subprocess.CalledProcessError):
-            self.install.journal()
-        self.assertEqual((journal / 'ca.crt').read_bytes(), original)
-        self.assertFalse((journal / 'ca.key').exists())
+    def test_middleware_mismatched_leaf_key_is_repaired(self):
+        ca, directory = self.state / 'tls', self.state / 'middleware-tls'
+        self.create_ca(ca)
+        def leaf():
+            self.install.leaf(directory, ca, 'host.docker.internal', 'DNS:host.docker.internal', 'serverAuth')
+        leaf()
+        key = directory / 'tls.key'
+        key.write_text('invalid private key')
+        leaf()
+        self.assertNotEqual(key.read_text(), 'invalid private key')
+        cert = self.command('openssl', 'x509', '-in', directory / 'tls.crt', '-pubkey', '-noout').stdout
+        private = self.command('openssl', 'pkey', '-in', key, '-pubout').stdout
+        self.assertEqual(cert, private)
 
 
 class OpenShellSharedSetupTest(unittest.TestCase):
@@ -589,13 +456,9 @@ class OpenShellSharedSetupTest(unittest.TestCase):
         self.owner = self.root / 'owner.env'
         self.runtime = self.root / 'native-runtime'
         self.nvidia = self.root / 'nvidia'
-        self.journal = self.root / 'shared-journal'
         self.owner.write_text(f'RUNTIME_STATE_DIRECTORY={self.runtime}\n'
-            f'NOA_OPENSHELL_STATE_DIRECTORY={self.nvidia}\nJOURNAL_TLS_DIRECTORY={self.journal}\n'
-            'DB_PASSWORD=shared-audit-db\nNOA_UI_PORT=18190\n'
-            'AUDIT_JOURNAL_ADDRESS=mediation-core:8081\nAUDIT_JOURNAL_TLS_SERVER_NAME=mediation-core\n'
-            'AUDIT_JOURNAL_WRITER_IDENTITIES=spiffe://noa/journal/shared-writer\n'
-            'AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL=false\nBFF_GRPC_ALLOW_INSECURE_LOCAL=false\n'
+            f'NOA_OPENSHELL_STATE_DIRECTORY={self.nvidia}\n'
+            'NOA_UI_PORT=18190\n'
             'CF_ENFORCEMENT_ADDRESS=ioc-scale-cfn-svc:9003\n')
         environment = patch.dict(os.environ, {'PATH': os.environ['PATH'], 'PYTHON': sys.executable,
             'PYTHONDONTWRITEBYTECODE': '1'}, clear=True)
@@ -610,7 +473,7 @@ class OpenShellSharedSetupTest(unittest.TestCase):
             launcher.main()
         return installation
 
-    def test_flavor_changes_keep_one_owner_project_state_and_shared_database_ui(self):
+    def test_flavor_changes_keep_one_owner_project_state_and_shared_platform_ui(self):
         directory = self.demo / '.local/automatic'
         canonical_fixture(directory)
         artifacts = {name: (directory / name).read_bytes() for name in
@@ -635,13 +498,9 @@ class OpenShellSharedSetupTest(unittest.TestCase):
                     str(self.demo / f'compose/compose.{adapter}.yaml')])
                 self.assertEqual(context['COMPOSE_ENV_FILES'], str(self.cf / '.env'))
                 environment = configuration.execution_environment(self.owner, self.cf, context,
-                    {'DB_PASSWORD': 'stale-shell', 'JOURNAL_TLS_DIRECTORY': '/wrong/trust'})
-                for key, value in {'DB_PASSWORD': 'shared-audit-db',
-                    'NOA_UI_PORT': '18190', 'JOURNAL_TLS_DIRECTORY': str(self.journal),
-                    'AUDIT_JOURNAL_ADDRESS': 'mediation-core:8081',
-                    'AUDIT_JOURNAL_TLS_SERVER_NAME': 'mediation-core',
-                    'AUDIT_JOURNAL_WRITER_IDENTITIES': 'spiffe://noa/journal/shared-writer',
-                    'AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL': 'false', 'BFF_GRPC_ALLOW_INSECURE_LOCAL': 'false',
+                    {'DB_PASSWORD': 'stale-shell'})
+                for key, value in {'DB_PASSWORD': 'cf-database-only',
+                    'NOA_UI_PORT': '18190',
                     'CF_ENFORCEMENT_ADDRESS': 'ioc-scale-cfn-svc:9003'}.items():
                     self.assertEqual(environment[key], value)
                 owner = configuration.load([self.owner])
@@ -656,9 +515,8 @@ class OpenShellSharedSetupTest(unittest.TestCase):
         context = configuration.configure(self.owner, self.repo, self.cf, 'openshell', preview=True)
         self.assertEqual(context['COMPOSE_PROJECT_NAME'], PROJECT)
         self.assertEqual(context['RUNTIME_STATE_DIRECTORY'], str(self.runtime))
-        self.assertEqual(context['JOURNAL_TLS_DIRECTORY'], str(self.journal))
         self.assertEqual(self.owner.read_bytes(), original)
-        for path in (self.runtime, self.nvidia, self.journal, self.demo / '.local'):
+        for path in (self.runtime, self.nvidia, self.demo / '.local'):
             self.assertFalse(path.exists())
 
     def test_external_yaml_uses_original_source_without_provisioning_receipt(self):
@@ -735,7 +593,7 @@ class OpenShellSharedSetupTest(unittest.TestCase):
                 self.assertEqual(environment['DEMO_ENV_FILE'], str(self.owner))
                 self.assertEqual(environment['COMPOSE_PROJECT_NAME'], PROJECT)
                 self.assertEqual(environment['RUNTIME_STATE_DIRECTORY'], str(self.runtime))
-                self.assertEqual(environment['DB_PASSWORD'], 'shared-audit-db')
+                self.assertEqual(environment['DB_PASSWORD'], 'cf-database-only')
                 self.assertEqual(images, {'OPERATOR_DOCKER_IMAGE': 'ioc-operator-docker:dev'})
                 getattr(installation.return_value, method).assert_called_once_with()
                 for other in set(methods.values()) - {method}:

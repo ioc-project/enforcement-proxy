@@ -189,7 +189,7 @@ correlation is not proof of application publication. Not covered by Envoy:
 
 The proxy owns reference delivery and disposition application. Application instrumentation,
 OXP and the selected CE own evidence publication, lookup and decision semantics.
-The final journal preserves the submitted activity pair in dedicated `trace_id` and `span_id` fields.
+The final audit record preserves the submitted activity pair in dedicated `trace_id` and `span_id` fields.
 Historical records may omit `span_id`; an audit UUID remains the retry/deduplication key.
 
 Local MCP tests found normal SDK wire spans absent before execution. An AgentBridge demo
@@ -393,16 +393,16 @@ local evidence; [tracing contract](tracing-contract.md) is deferred architecture
 ## Related CFN audit persistence agreement
 
 Published `GetDisposition` returns a decision; it is not audit ingestion or a persistence receipt.
-The separate CFN-owned append contract is implemented using its pinned generated client, with
-local journal-to-CFN stored-record qualification for Envoy/SHADi under closed `hck.3`.
-[ADR 0043](../decisions/0043-audit-persistence-destinations-and-backend-settings.md) and the
+The CFN-owned append contract uses its pinned generated client directly from each adapter, through
+one bounded volatile queue and the same CF transport/connection as disposition calls.
+[ADR 0047](../decisions/0047-cfn-only-audit-without-proxy-persistence.md) and the
 [persistence specification](audit-persistence-settings.md#cfn-grpc--implementation-note) own
-settings, committed acknowledgements, record-ID deduplication, the existing bounded journal,
-retries, destination modes and CFN storage ownership. Initial application authentication is absent.
-`hck.2` now tracks only the additive OpenShell middleware variants and their generated-client
-adoption/readback tests. The current CFN pin rejects them; OpenShell debug runs require explicit
-`INTERNAL` mode. Production transport/profile qualification remains separate. No CFN schema or
-storage model is duplicated in the proxy.
+committed acknowledgements, record-ID retry semantics and CFN storage ownership. The proxy has no
+local audit database, journal listener, query/settings API or owned audit protobuf.
+`hck.2` tracks the additive OpenShell middleware variants and their generated-client/readback tests.
+The current CFN pin rejects them explicitly, with no local fallback. Production transport/profile
+qualification remains separate; earlier journal-based campaigns are historical evidence for their
+recorded revisions, not runtime proof of the direct path. No CFN schema or storage model is duplicated.
 This work is distinct from the deferred `ioc.cf.tracing.v1` contract.
 
 ## Istio local outbound identity

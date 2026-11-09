@@ -262,8 +262,8 @@ func (s Service) unsupported(record req.Record, cause error) (Decision, error) {
 	return Decision{Record: record}, fmt.Errorf("%w: %s", ErrUnsupportedDisposition, record.ReturnedDisposition)
 }
 
-// RecordFinal hands final evidence to the journal after the transport has
-// applied the disposition. The journal implementation must never block apply.
+// RecordFinal hands final evidence to the delivery queue after the transport has
+// applied the disposition. Delivery must never block apply.
 func (s Service) RecordFinal(ctx context.Context, record req.Record) error {
 	if s.Store == nil {
 		return errors.New("mediation: audit store is required")

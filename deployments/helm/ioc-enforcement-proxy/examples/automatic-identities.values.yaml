@@ -1,30 +1,16 @@
 # Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
 # SPDX-License-Identifier: Apache-2.0
 
-# Fill canonical IDs before use; the unmodified template stays inactive.
-# Merge with your operator installation values (runtime, qualified release, scope).
-runtime:
-  enabled: false
 operator:
   enabled: true
   installationID: production-agents
-  workloadNamespaces: [agents]
+  workloadNamespaces:
+  - agents
   identities:
     travel-prod-identity:
       namespace: agents
       adapter: envoy
-      journalSecret: travel-journal-writer-v1
-      journalWriterURISAN: spiffe://ioc.example/travel-prod
-      identity: |
-        workspace: default
-        mas_id: ""
-        workloads:
-          - workload_ref: kubernetes:agents/Deployment:planner-api
-            kind: agent
-            agent_id: ""
-          - workload_ref: kubernetes:agents/Deployment:tools-api
-            kind: mcp_server
-            mcp_server_id: ""
-        external_destinations:
-          - setting: AI_GATEWAY_BASE_URL
-            agent_id: ""
+      identity: "workspace: default\nmas_id: \"\"\nworkloads:\n  - workload_ref: kubernetes:agents/Deployment:planner-api\n\
+        \    kind: agent\n    agent_id: \"\"\n  - workload_ref: kubernetes:agents/Deployment:tools-api\n\
+        \    kind: mcp_server\n    mcp_server_id: \"\"\nexternal_destinations:\n \
+        \ - setting: AI_GATEWAY_BASE_URL\n    agent_id: \"\"\n"

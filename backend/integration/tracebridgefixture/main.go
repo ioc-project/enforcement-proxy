@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // tracebridgefixture records protocol-fixture evidence for the real Envoy
-// trace bridge regression. It has no CF policy, OXP or persistent journal role.
+// trace bridge regression. It has no CF policy, OXP or audit persistence role.
 package main
 
 import (
@@ -18,7 +18,6 @@ import (
 	"time"
 
 	cf "github.com/cisco-eti/ioc-scale-cfn-svc/pkg/api/enforcement/v1"
-	api "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/api/server/ioc/proxy/v1"
 	"go.opentelemetry.io/otel/trace"
 	collector "go.opentelemetry.io/proto/otlp/collector/trace/v1"
 	"google.golang.org/grpc"
@@ -44,25 +43,14 @@ type upstreamEvidence struct {
 }
 
 type fixture struct {
-	api.UnimplementedAuditServiceServer
+	cf.UnimplementedEnforcementServer
 	collector.UnimplementedTraceServiceServer
 	mu         sync.Mutex
 	spans      []spanEvidence
 	activities map[string]string
-	records    []*api.AuditRecord
+	records    []*cf.AuditRecord
 	calls      []*cf.GetDispositionRequest
 	upstream   []upstreamEvidence
-}
-
-// Keep the CF and proxy journal servers distinct: their append RPCs use
-// different generated message types despite sharing the method name.
-type dispositionServer struct {
-	cf.UnimplementedEnforcementServer
-	fixture *fixture
-}
-
-func (s *dispositionServer) GetDisposition(ctx context.Context, in *cf.GetDispositionRequest) (*cf.GetDispositionResponse, error) {
-	return s.fixture.GetDisposition(ctx, in)
 }
 
 func (f *fixture) GetDisposition(_ context.Context, in *cf.GetDispositionRequest) (*cf.GetDispositionResponse, error) {
@@ -83,11 +71,11 @@ func (f *fixture) GetDisposition(_ context.Context, in *cf.GetDispositionRequest
 	return &cf.GetDispositionResponse{Action: cf.GetDispositionResponse_ACTION_ALLOW}, nil
 }
 
-func (f *fixture) AppendAuditRecord(_ context.Context, in *api.AppendAuditRecordRequest) (*api.AppendAuditRecordResponse, error) {
+func (f *fixture) AppendAuditRecord(_ context.Context, in *cf.AppendAuditRecordRequest) (*cf.AppendAuditRecordResponse, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.records = append(f.records, proto.Clone(in.GetRecord()).(*api.AuditRecord))
-	return &api.AppendAuditRecordResponse{AuditRecordId: in.GetRecord().GetAuditRecordId()}, nil
+	f.records = append(f.records, proto.Clone(in.GetRecord()).(*cf.AuditRecord))
+	return &cf.AppendAuditRecordResponse{AuditRecordId: in.GetRecord().GetAuditRecordId()}, nil
 }
 
 func (f *fixture) collect(request *collector.ExportTraceServiceRequest, boundaryOnly bool) error {
@@ -159,8 +147,7 @@ func main() {
 		log.Fatal(err)
 	}
 	server := grpc.NewServer()
-	cf.RegisterEnforcementServer(server, &dispositionServer{fixture: f})
-	api.RegisterAuditServiceServer(server, f)
+	cf.RegisterEnforcementServer(server, f)
 	collector.RegisterTraceServiceServer(server, f)
 	go func() { log.Fatal(server.Serve(listener)) }()
 	mux := http.NewServeMux()

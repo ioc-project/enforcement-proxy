@@ -4,7 +4,7 @@
 
 """Opt-in real Istio Envoy/Go/Wasm trace regression in unique Docker resources.
 
-Uses protocol-fixture CF, journal, upstream and OTLP collectors. No Kubernetes,
+Uses protocol-fixture CF/CFN, upstream and OTLP collectors. No Kubernetes,
 real CF/CE, OXP or production deployment qualification is implied.
 """
 import argparse
@@ -198,7 +198,7 @@ def main():
                "-v", str(args.fixture_binary.resolve()) + ":/fixture:ro", "debian:bookworm-slim", "/fixture")
         evidence_url = "http://" + docker("port", fixture, "8080/tcp") + "/evidence"
         environment = {"CF_ENFORCEMENT_ADDRESS": "fixture:50051", "CF_ENFORCEMENT_ALLOW_PLAINTEXT": "true",
-                       "AUDIT_JOURNAL_ADDRESS": "fixture:50051", "AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL": "true",
+                       "AUDIT_QUEUE_CAPACITY": "256", "AUDIT_RPC_TIMEOUT": "2s",
                        "CF_ENFORCEMENT_TIMEOUT": "2s", "AUDIT_CAPTURE_MAX_BYTES": "65536", "AUDIT_REDACT_PATTERNS": "[]",
                        "MAX_MEDIATED_BODY_BYTES": "65536", "BOUNDARY_ACTIVITY_ENABLED": "true", "BOUNDARY_OTLP_ALLOW_INSECURE_LOCAL": "true",
                        "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT": "http://fixture:8080/v1/traces", "BOUNDARY_HOLD_TIMEOUT": "5s",
@@ -411,7 +411,7 @@ def local_identity_main():
         fixture=name+'-fixture'; created.append(fixture)
         docker('run','-d','--name',fixture,'--network',name,'--network-alias','fixture','-p','127.0.0.1::8080','-v',str(args.fixture_binary.resolve())+':/fixture:ro','debian:bookworm-slim','/fixture')
         proxy=name+'-envoy';created.append(proxy)
-        env=dict(MAX_MEDIATED_BODY_BYTES='65536',AUDIT_CAPTURE_MAX_BYTES='65536', CF_ENFORCEMENT_TIMEOUT='2s',CF_ENFORCEMENT_ADDRESS='fixture:50051', CF_ENFORCEMENT_ALLOW_PLAINTEXT='true',AUDIT_JOURNAL_ADDRESS='fixture:50051',AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL='true',BOUNDARY_ACTIVITY_ENABLED='false',ENFORCEMENT_FAILURE_POSTURE='fail_closed',AUDIT_REDACT_PATTERNS='[]')
+        env=dict(MAX_MEDIATED_BODY_BYTES='65536',AUDIT_CAPTURE_MAX_BYTES='65536', CF_ENFORCEMENT_TIMEOUT='2s',CF_ENFORCEMENT_ADDRESS='fixture:50051', CF_ENFORCEMENT_ALLOW_PLAINTEXT='true',AUDIT_QUEUE_CAPACITY='256',AUDIT_RPC_TIMEOUT='2s',BOUNDARY_ACTIVITY_ENABLED='false',ENFORCEMENT_FAILURE_POSTURE='fail_closed',AUDIT_REDACT_PATTERNS='[]')
         envargs=[x for k,v in env.items() for x in ('-e',k+'='+v)]
         wasm=args.wasm.resolve()
         docker('run','-d','--name',proxy,'--network',name,'-p','127.0.0.1::9901','--entrypoint','/usr/local/bin/envoy','-v',str(out)+':/config:ro','-v',str(out)+':/etc/sidecar/profile:ro','-v',str(out/'pod')+':/etc/sidecar/pod:ro','-v',str(args.plugin.resolve())+':/plugin.so:ro','-v',str(wasm)+':/wasm.wasm:ro',*envargs,args.envoy_image,'-c','/config/envoy.json','--concurrency','1','--log-level','warn')

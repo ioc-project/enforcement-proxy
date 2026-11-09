@@ -43,7 +43,7 @@ import (
 // TestOperatorKubernetesLifecycle is opt-in because it creates a temporary
 // namespace on an existing cluster. It installs no CRDs or mesh components.
 // Its successful Probe only isolates controller convergence; it proves no
-// deployed Envoy, journal, transport security, or policy qualification.
+// deployed Envoy, CFN, transport security, or policy qualification.
 func TestOperatorKubernetesLifecycle(t *testing.T) {
 	kubeContext := os.Getenv("TEST_OPERATOR_KUBECONTEXT")
 	if kubeContext == "" {
@@ -337,7 +337,7 @@ func TestOperatorKubernetesLifecycle(t *testing.T) {
 
 	// A synthetic ready Pod and successful test Probe make the 1/3 case able
 	// to expose a controller bug. The Deployment is paused, so no real proxy
-	// is scheduled and no deployed proxy/journal evidence is claimed.
+	// is scheduled and no deployed proxy/CFN evidence is claimed.
 	three := int32(3)
 	if err := admin.Get(ctx, client.ObjectKeyFromObject(dep), dep); err != nil {
 		t.Fatal(err)

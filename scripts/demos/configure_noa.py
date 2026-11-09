@@ -80,14 +80,10 @@ def configure(owner, repo, cf, adapter, images=None, identity=None, *, preview=F
         'DEMO_CE_CONFIG_FILE': str(directory / 'ce-config.json'),
         'DEMO_CE_INPUT_DIGEST': ce_input_digest(directory),
         'DEMO_CE_NAME': 'noa-demo-ce',
-        'AUDIT_PERSISTENCE_MODE': values.get('AUDIT_PERSISTENCE_MODE') or 'AUDIT_PERSISTENCE_MODE_INTERNAL_AND_CFN',
         'NOA_RUNTIME_UID': str(os.getuid()), 'NOA_RUNTIME_GID': str(os.getgid()),
     }
     if not values.get('DEMO_MAS_IMAGE'):
         context['DEMO_MAS_IMAGE'] = 'ghcr.io/cisco-eti/oxp/container-images/noa-trip-planner-a2a:latest'
-    if not values.get('JOURNAL_TLS_DIRECTORY'):
-        journal = demo / '.local/journal'
-        context['JOURNAL_TLS_DIRECTORY'] = str(journal)
     if adapter == 'openshell':
         state = Path(values.get('NOA_OPENSHELL_STATE_DIRECTORY') or demo / '.local/openshell').resolve()
         sys.path.insert(0, str(demo / 'openshell'))
@@ -114,9 +110,6 @@ def configure(owner, repo, cf, adapter, images=None, identity=None, *, preview=F
     if preview:
         return context
     directory.mkdir(parents=True, exist_ok=True)
-    if 'JOURNAL_TLS_DIRECTORY' in context:
-        for name in ('server', 'client'):
-            (Path(context['JOURNAL_TLS_DIRECTORY']) / name).mkdir(parents=True, exist_ok=True)
     # Compose and our literal reader both treat single-quoted dotenv values as
     # data. Neither command substitutions nor provider secrets are evaluated.
     # Preserve owner comments and all unrelated bytes, especially secrets.
@@ -162,7 +155,7 @@ def configure(owner, repo, cf, adapter, images=None, identity=None, *, preview=F
     return context
 
 
-_IMAGE_KEYS = ('MEDIATION_CORE_IMAGE', 'SIDECAR_IMAGE', 'TRACEPARENT_WASM_IMAGE',
+_IMAGE_KEYS = ('SIDECAR_IMAGE', 'TRACEPARENT_WASM_IMAGE',
                'SHADI_VERIFIER_IMAGE', 'SHADI_HOST_IMAGE', 'SLIM_MCP_HOST_IMAGE', 'OPERATOR_IMAGE',
                'OPERATOR_DOCKER_IMAGE', 'MCP_GUARD_IMAGE', 'OPENSHELL_MIDDLEWARE_IMAGE')
 

@@ -1,10 +1,7 @@
 # Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
 # SPDX-License-Identifier: Apache-2.0
 
-# Canonical identity-driven controller installation. No per-MAS adapter route files.
 nameOverride: ''
-# Optional component prefix; empty uses ioc-enforcement-proxy. Also controls the
-# existing installation storage/Secret prefix. Keep it unchanged on upgrades.
 fullnameOverride: ''
 imagePullSecrets: []
 images:
@@ -20,14 +17,6 @@ images:
     repository: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-wasm
     tag: latest
     pullPolicy: Always
-  mediationCore:
-    repository: ghcr.io/cisco-eti/ioc-scaling-enforcement-mediation
-    tag: latest
-    pullPolicy: Always
-  postgres:
-    repository: postgres
-    tag: 17-alpine
-    pullPolicy: IfNotPresent
   shadi:
     repository: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-shadi-verifier
     tag: latest
@@ -36,38 +25,6 @@ images:
     repository: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-mcp-ingress-guard
     tag: latest
     pullPolicy: Always
-journal:
-  clientSecret: ''
-  serverSecret: ''
-  serverName: journal.internal
-  writerIdentities: spiffe://ioc.example/enforcement-proxy
-  queueCapacity: '256'
-  rpcTimeout: 2s
-mediationCore:
-  auditPersistenceMode: AUDIT_PERSISTENCE_MODE_CFN
-  resources:
-    requests:
-      cpu: 100m
-      memory: 128Mi
-    limits:
-      cpu: 500m
-      memory: 512Mi
-postgres:
-  enabled: true
-  existingSecret: ''
-  persistence:
-    enabled: true
-    size: 1Gi
-    storageClass: ''
-  resources:
-    requests:
-      cpu: 100m
-      memory: 128Mi
-    limits:
-      cpu: 500m
-      memory: 512Mi
-runtime:
-  enabled: true
 operator:
   enabled: true
   installationID: ''
@@ -87,8 +44,6 @@ operator:
     allowInsecure: false
   runtime:
     SHADI_IDENTITY_BINARY: /usr/local/bin/ioc-shadi-identity
-    # Native SHADi: qualified immutable repository@sha256:... references.
-    # Empty values keep SHADi bindings inactive; no image/name inference.
     SHADI_HOST_IMAGE: ''
     SHADI_MCP_HOST_IMAGE: ''
     SHADI_VERIFIER_IMAGE: ''
@@ -99,15 +54,6 @@ operator:
     MAX_MEDIATED_BODY_BYTES: '1048576'
     AUDIT_CAPTURE_MAX_BYTES: '65536'
     AUDIT_REDACT_PATTERNS: '[]'
-    AUDIT_JOURNAL_ADDRESS: ''
-    AUDIT_JOURNAL_QUEUE_CAPACITY: '256'
-    AUDIT_JOURNAL_RPC_TIMEOUT: 2s
-    AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL: 'false'
-    AUDIT_JOURNAL_TLS_CA_FILE: /etc/sidecar/journal/ca.crt
-    AUDIT_JOURNAL_TLS_CERT_FILE: /etc/sidecar/journal/tls.crt
-    AUDIT_JOURNAL_TLS_KEY_FILE: /etc/sidecar/journal/tls.key
-    AUDIT_JOURNAL_TLS_SERVER_NAME: ''
-    AUDIT_JOURNAL_WRITER_IDENTITIES: ''
     BOUNDARY_ACTIVITY_ENABLED: 'false'
     BOUNDARY_HOLD_TIMEOUT: 5s
     BOUNDARY_EXPORT_TIMEOUT: 1s
@@ -116,6 +62,8 @@ operator:
     BOUNDARY_OTLP_ALLOW_INSECURE_LOCAL: 'false'
     OTEL_SERVICE_NAME: ioc-enforcement-boundary
     OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ''
+    AUDIT_QUEUE_CAPACITY: '256'
+    AUDIT_RPC_TIMEOUT: 2s
   identities: {}
   resources:
     requests:

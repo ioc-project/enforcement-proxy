@@ -39,23 +39,23 @@ class AdapterIntegrationConfigurationTests(unittest.TestCase):
                 upstream = config['static_resources']['clusters'][0]['load_assignment']['endpoints'][0]['lb_endpoints'][0]['endpoint']['address']['socket_address']
                 self.assertEqual(upstream['address'], 'fixture')
 
-    def test_adapter_journals_explicitly_select_internal_storage(self):
+    def test_adapters_send_audit_to_shared_cf_without_local_storage(self):
         spec = importlib.util.spec_from_file_location('shadi_audit_boot', ROOT / 'scripts/integration/shadi_verifier_e2e.py')
         shadi = importlib.util.module_from_spec(spec)
         # Full discovery may already have loaded the Minikube activation module.
         with patch.dict(sys.modules, {'activation': composed._activation, 'composed_envoy_e2e': composed}):
             spec.loader.exec_module(shadi)
 
-        class JournalConfigured(Exception):
+        class AdapterConfigured(Exception):
             pass
 
         for driver in (composed, shadi):
             with self.subTest(driver=driver.__name__), tempfile.TemporaryDirectory() as temporary, ExitStack() as patches:
                 emitted = []
                 def docker(*args, **kwargs):
-                    if args[0] == 'run' and '--network-alias' in args and args[args.index('--network-alias') + 1] == 'mediation-core':
+                    if args[0] == 'run' and (driver is composed and '--name' in args and args[args.index('--name') + 1].endswith('-envoy') or driver is shadi and '--network-alias' in args and args[args.index('--network-alias') + 1] == 'enforcement-shadi-verifier'):
                         emitted.extend(args)
-                        raise JournalConfigured()
+                        raise AdapterConfigured()
                     if '--entrypoint' in args:
                         return json.dumps({'directory': '/credentials', 'generation': 'test-generation'})
                     return 'amd64' if args[:2] == ('image', 'inspect') else ''
@@ -67,8 +67,34 @@ class AdapterIntegrationConfigurationTests(unittest.TestCase):
                 patches.enter_context(patch.object(sys, 'argv', ['fixture', '--skip-build']))
                 if driver is composed:
                     patches.enter_context(patch.object(driver, 'render_config', return_value='fixture'))
-                with self.assertRaises(JournalConfigured):
+                with self.assertRaises(AdapterConfigured):
                     driver.main()
                 environment = dict(arg.split('=', 1) for index, arg in enumerate(emitted)
                                    if index and emitted[index - 1] == '-e')
-                self.assertEqual(environment.get('AUDIT_PERSISTENCE_MODE'), 'AUDIT_PERSISTENCE_MODE_INTERNAL')
+                self.assertEqual(environment['CF_ENFORCEMENT_ADDRESS'], 'fixture:50051')
+                self.assertEqual(environment['AUDIT_QUEUE_CAPACITY'], '256')
+                self.assertFalse(any(key.startswith(('AUDIT_JOURNAL_', 'BFF_', 'DB_')) or key == 'AUDIT_PERSISTENCE_MODE' for key in environment))
+
+
+class CFNAuditReadbackTests(unittest.TestCase):
+    def test_outcome_selection_filters_independent_cfn_records_by_trace(self):
+        spec = importlib.util.spec_from_file_location('composition_evidence', ROOT / 'scripts/integration/envoy_composition_e2e.py')
+        driver = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(driver)
+        trace = '1' * 32
+        expected = {'auditRecordId': 'committed-target', 'recordedAt': '2026-11-09T12:00:00Z',
+                    'traceId': trace, 'appliedOutcome': 'APPLIED_OUTCOME_BLOCKED'}
+        other = dict(expected, auditRecordId='unrelated', traceId='2' * 32)
+        with patch.object(driver, 'read_json', return_value={'records': [other, expected]}) as read:
+            actual = driver.wait_for_outcome('http://fixture/audit-records', '00-' + trace + '-' + '3' * 16 + '-01', 'APPLIED_OUTCOME_BLOCKED')
+        self.assertEqual(actual, expected)
+        read.assert_called_once_with('http://fixture/audit-records')
+
+    def test_duplicate_final_cfn_records_fail_qualification(self):
+        spec = importlib.util.spec_from_file_location('duplicate_cfn_evidence', ROOT / 'scripts/integration/envoy_composition_e2e.py')
+        driver = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(driver)
+        trace = '1' * 32
+        with patch.object(driver, 'read_json', return_value={'records': [{'traceId': trace}, {'traceId': trace}]}):
+            with self.assertRaisesRegex(AssertionError, 'duplicate final records'):
+                driver.wait_for_outcome('http://fixture/audit-records', '00-' + trace + '-' + '3' * 16 + '-01', 'APPLIED_OUTCOME_BLOCKED')

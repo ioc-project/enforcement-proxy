@@ -50,15 +50,15 @@ prepare_images() {
   local mode="$(enforcement_dotenv RUNTIME_IMAGES "$runtime_env")" ref file key
   # This protected file owns image policy. Derived shell values cannot shadow
   # a later registry/tag/full-reference edit in the backend's fresh snapshots.
-  for key in CF_REGISTRY MEDIATION_CORE_IMAGE SIDECAR_IMAGE TRACEPARENT_WASM_IMAGE SHADI_VERIFIER_IMAGE SHADI_HOST_IMAGE SLIM_MCP_HOST_IMAGE OPERATOR_IMAGE OPERATOR_DOCKER_IMAGE MCP_GUARD_IMAGE OPENSHELL_MIDDLEWARE_IMAGE ENFORCEMENT_OPENSHELL_TAG \
-      ENFORCEMENT_PROXY_MEDIATION_TAG ENFORCEMENT_SIDECAR_TAG ENFORCEMENT_WASM_TAG ENFORCEMENT_SHADI_TAG ENFORCEMENT_SHADI_HOST_TAG ENFORCEMENT_SLIM_MCP_HOST_TAG ENFORCEMENT_OPERATOR_TAG ENFORCEMENT_MCP_GUARD_TAG \
-      DEMO_MEDIATION_IMAGE DEMO_SIDECAR_IMAGE DEMO_WASM_IMAGE DEMO_SHADI_VERIFIER_IMAGE DEMO_SHADI_HOST_IMAGE; do unset "$key"; done
-  local vendor_refs=("postgres:17-alpine")
+  for key in CF_REGISTRY SIDECAR_IMAGE TRACEPARENT_WASM_IMAGE SHADI_VERIFIER_IMAGE SHADI_HOST_IMAGE SLIM_MCP_HOST_IMAGE OPERATOR_IMAGE OPERATOR_DOCKER_IMAGE MCP_GUARD_IMAGE OPENSHELL_MIDDLEWARE_IMAGE ENFORCEMENT_OPENSHELL_TAG \
+      ENFORCEMENT_SIDECAR_TAG ENFORCEMENT_WASM_TAG ENFORCEMENT_SHADI_TAG ENFORCEMENT_SHADI_HOST_TAG ENFORCEMENT_SLIM_MCP_HOST_TAG ENFORCEMENT_OPERATOR_TAG ENFORCEMENT_MCP_GUARD_TAG \
+      DEMO_SIDECAR_IMAGE DEMO_WASM_IMAGE DEMO_SHADI_VERIFIER_IMAGE DEMO_SHADI_HOST_IMAGE; do unset "$key"; done
+  local vendor_refs=()
   if [[ " $adapters " == *" envoy "* ]]; then vendor_refs+=("envoyproxy/envoy:contrib-v1.38.0"); fi
   ENFORCEMENT_DISABLE_LEGACY_IMAGES=true
   enforcement_resolve_images "${mode:-local}"
-  local refs=("$MEDIATION_CORE_IMAGE")
-  local files=(Dockerfile.ioc-mediation-core)
+  local refs=()
+  local files=()
   refs+=("$(enforcement_image OPERATOR_DOCKER_IMAGE ENFORCEMENT_OPERATOR_TAG ioc-operator-docker ioc-scaling-enforcement-proxy-operator-docker)")
   files+=(Dockerfile.ioc-operator)
   if [[ "$adapters" == openshell ]]; then refs+=("$OPENSHELL_MIDDLEWARE_IMAGE"); files+=(Dockerfile.ioc-openshell-middleware); fi

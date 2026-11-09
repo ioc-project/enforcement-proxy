@@ -64,7 +64,7 @@ func NewHandler(c Config, core mediation.Service, publicKey []byte, maxBody int,
 
 func newHandler(c Config, core mediation.Service, key []byte, maxBody int, timeout time.Duration, gate runtimegate.Checker) (*Handler, error) {
 	if core.CF == nil || core.Store == nil || core.FailurePosture == mediation.FailOpen || maxBody <= 0 || maxBody > MaxPlatformBodyBytes || timeout <= 0 || timeout > 30*time.Second || gate == nil {
-		return nil, errors.New("middleware requires CF, journal, fail_closed, activation and bounded limits")
+		return nil, errors.New("middleware requires CF, delivery, fail_closed, activation and bounded limits")
 	}
 	auth, err := newAuthenticator(key, c.GatewayID, c.Audience)
 	if err != nil {

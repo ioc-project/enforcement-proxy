@@ -5,22 +5,20 @@ The Enforcement node of the IoC Cognition Fabric: hold an in-scope interaction, 
 
 ## Current implementation
 
-The OSS proxy has no frontend. Internal PostgreSQL and local audit persistence are **proxy debugging tools**.
-Production audit records belong in CFN; the production proxy has no database or UI of its own.
-Main implements CFN audit delivery using the published CF-owned contract, with committed receipts
-and independent local readback qualification (`hck.3`, `goak.24`). `CFN` is the backend default.
-The additive OpenShell audit variants remain blocked on CFN (`hck.2`); OpenShell requires explicit
-`INTERNAL` debug storage until that extension is adopted. Production transport and the qualified
-no-UI/no-database release profile remain open (`hck.1`, `vpf.2`).
+The OSS proxy has no frontend, database, BFF, settings API or local audit query service.
+Adapters send audit records directly to CFN using its published append contract and validate
+committed receipts. A bounded volatile queue retries transient failures without blocking enforcement;
+full queues, permanent rejection and process restarts can lose evidence. See
+[ADR 0047](docs/decisions/0047-cfn-only-audit-without-proxy-persistence.md).
+CFN's pinned contract cannot yet represent the OpenShell audit variants (`hck.2`): these report
+unsupported delivery and drops until the upstream contract is extended. Enforcement remains available.
+Production transport and release qualification remain open (`hck.1`, `vpf.2`).
 
 - Go mediation core and Envoy Go HTTP filter for explicitly configured inbound/outbound routes.
 - Published reference-only CF `GetDisposition` client; allow/block; fail-closed by default;
   explicit unsupported-action failure.
-- Asynchronous, bounded in-memory journal to the mediation-core; best-effort delivery with drop metrics.
-- `ioc-mediation-core` owns the PostgreSQL audit store, internal gRPC append/read, HTTP audit queries
-  and runtime settings API. [Audit persistence settings](docs/specs/audit-persistence-settings.md)
-  select `CFN` (default), `INTERNAL`, `INTERNAL_AND_CFN` or `NONE`; modes using CFN require
-  a matching committed receipt for remote delivery.
+- Asynchronous, bounded in-memory delivery directly to CFN; best-effort delivery with drop and reachability metrics.
+- CF-owned audit protobufs and committed receipt validation; no proxy-owned service schemas.
 - Rust Proxy-Wasm traceparent extension, local Envoy composition, Go/container/Wasm CI.
 - Scoped Istio A2A adoption through `ioc-operator`, with Kubernetes NOA Envoy and SHADi setups (see the demo validation evidence).
 - Optional Envoy boundary-owned proposed-activity publication through OTLP before CF evaluation.
@@ -29,11 +27,11 @@ no-UI/no-database release profile remain open (`hck.1`, `vpf.2`).
   no external receiver gate or governed LLM leg.
 
 The local Compose runtime selects Envoy, SHADi or OpenShell through the shared controller;
-PostgreSQL and the mediation-core are shared debug services. CF remains external. Start with the [runtime guide](deployments/README.md).
+CFN and its audit storage remain external. Start with the [runtime guide](deployments/README.md).
 
 The replacement AgentBridge flavor is in `crates/ioc-shadi-verifier`,
 `crates/ioc-shadi-host` and `backend/internal/shadiverifier`. It pins unmodified
-upstream SHADi and shares the existing Go core, journal and mediation-core with Envoy.
+upstream SHADi and shares the existing Go core and direct CFN audit delivery with Envoy.
 The host binary (`ioc-shadi-host`) is published as an image, see [deployments](deployments/README.md#shadi-host-image).
 See the [sender contract](docs/specs/shadi-verifier.md).
 The old Go relay was removed after [real CF/OXP demo qualification](demos/docker-compose/noa/README.md).
@@ -44,7 +42,7 @@ and eligible OXP context; production semantic CE qualification remains pending.
 Trusted sender hosts run separately from the generic authorization API profile.
 Cilium and SDK remain targets. Main includes the
 [NOA OpenShell profile](demos/docker-compose/noa/openshell/README.md), with native HTTP clients,
-actual sandbox provisioning and the shared middleware/core/journal. Named local real CF/OXP runs
+actual sandbox provisioning and the shared middleware/core/CFN delivery. Named local real CF/OXP runs
 cover the documented topology; production, full switching and release/SLO qualification remain separate. The optional Envoy boundary publisher exports
 selected proposed activities through Collector/OXP; the separate CF tracing RPC remains deferred. HTTP route mediation does not imply L9 classification, opaque HTTPS
 visibility or non-bypassability.
@@ -52,7 +50,7 @@ visibility or non-bypassability.
 ## Technical direction
 
 One Go core, transport adapters and CF-owned decisions. CFN owns production audit persistence;
-the mediation-core owns internal debug evidence and CFN forwarding. Kubernetes/Envoy
+each adapter delivers evidence directly to CFN. Kubernetes/Envoy
 remains the primary production target. Modify/inject and full tracing are deferred.
 [Accepted ADR 0045](docs/decisions/0045-december-releases-sidecar-and-openshell-shadi-follows.md) sets December 15, 2026 to Sidecar
 (Kubernetes/Envoy through explicit manifests), an OpenShell supervisor-middleware adapter and AgentBridge
@@ -91,13 +89,12 @@ make test
 make docs-beads-check
 make sidecar-build
 make shadi-test
-make shadi-integration  # real SLIM/mediation-core/Postgres, CF contract test fixture
+make shadi-integration  # real SLIM and CF contract test fixture
 make dev action=config  # RUNTIME_ENV selects adapter, identity file and installation policy
 ```
 
 `make build` builds the backend module; the actual Linux Envoy shared library requires the tagged
-container build. `make test` covers both Go modules plus Python command/CI checks. Live CF and
-PostgreSQL tests are opt-in. See the [Python suite guide](tests/README.md) to run tests by area. The [scripts guide](scripts/README.md) describes the separate E2E driver.
+container build. `make test` covers the Go module plus Python command/CI checks. Live CF tests are opt-in. See the [Python suite guide](tests/README.md) to run tests by area. The [scripts guide](scripts/README.md) describes the separate E2E driver.
 
 ## Documentation
 

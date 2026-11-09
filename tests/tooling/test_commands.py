@@ -57,7 +57,10 @@ class DevCommandsTest(unittest.TestCase):
         self.assertIn("SHADI_VERIFIER_TLS_CERT_FILE:", compose)
         self.assertIn("SHADI_VERIFIER_TLS_KEY_FILE:", compose)
         mounts = yaml.safe_load(compose)["services"]["agentbridge"].get("volumes", [])
-        self.assertTrue(all(mount["target"] == "/run/journal/client" and mount["read_only"] for mount in mounts), "SHADi identity/config mounts must come from generated setup; external journal trust remains installation-owned")
+        self.assertEqual(mounts, [], "SHADi identity/config mounts must come from the controller")
+        self.assertFalse({"postgres", "mediation-core"} & yaml.safe_load(compose)["services"].keys())
+        self.assertNotIn("AUDIT_JOURNAL_", compose)
+        self.assertIn("AUDIT_QUEUE_CAPACITY=256", sample)
         self.assertIn("RUNTIME_IDENTITY_FILE=identities.yaml", sample)
         self.assertIn("RUNTIME_ADAPTER=envoy", sample)
         self.assertNotIn("RUNTIME_SETUP=", sample)
@@ -86,7 +89,7 @@ class DevCommandsTest(unittest.TestCase):
 
     def test_private_image_builds_fail_before_docker_without_token(self):
         root = Path(__file__).parents[2]
-        for target in ("docker-build-backend", "sidecar-build"):
+        for target in ("sidecar-build", "shadi-verifier-image"):
             result = subprocess.run(["make", target], cwd=root,
                                     env=os.environ | {"GITHUB_TOKEN": ""}, text=True, capture_output=True)
             self.assertNotEqual(result.returncode, 0)
@@ -175,7 +178,7 @@ class CIWorkflowTest(unittest.TestCase):
         self.assertNotIn('cache-from', export)
         self.assertNotIn('push', export)
         releases = [step for step in publish['steps'] if '--name ' in step.get('run', '')]
-        self.assertEqual(len(releases), 10)
+        self.assertEqual(len(releases), 9)
         names = {step['run'].split('--name ', 1)[1].split()[0] for step in releases}
         self.assertEqual(names, {image['name'] for job in image_jobs for image in job['strategy']['matrix']['image']} | {'operator-docker', 'shadi-host'})
         self.assertEqual(export['labels'], primary['with']['labels'])
@@ -236,7 +239,7 @@ class CIWorkflowTest(unittest.TestCase):
         self.assertIn("--tag \"${{ steps.metadata.outputs.image_tag }}\"", publish)
         self.assertIn("--chart-version \"${{ steps.metadata.outputs.chart_version }}\"", publish)
         self.assertIn("--wasm-image \"${WASM_IMAGE}\"", publish)
-        for image in ("MEDIATION_CORE_IMAGE", "SIDECAR_IMAGE", "WASM_IMAGE"):
+        for image in ("SIDECAR_IMAGE", "WASM_IMAGE"):
             self.assertIn(f'--image "${{{image}}}"', publish)
         self.assertIn("helm lint \"$chart_dir\"", publish)
         self.assertIn("helm package \"$chart_dir\" --destination \"$RUNNER_TEMP\"", publish)

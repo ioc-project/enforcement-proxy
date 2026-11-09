@@ -593,7 +593,7 @@ func TestEnvoyFinalEvidenceThroughController(t *testing.T) {
 				}
 				return action, nil
 			})
-			f = newTestHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: client, Store: pipeline.Journal, FailurePosture: posture}}, callbacksImpl)
+			f = newTestHTTPFilter(Config{Routes: routeConfig(), Mediation: mediation.Service{CF: client, Store: pipeline.Delivery, FailurePosture: posture}}, callbacksImpl)
 			f.DecodeHeaders(headers{":path": "/v1/chat"}, true)
 			if mode != "destroy_allow" && mode != "destroy_fail_open" {
 				select {

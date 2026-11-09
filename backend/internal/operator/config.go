@@ -124,13 +124,12 @@ func BindingName(mas, workload string) string {
 	return "ioc-" + hash([]byte(mas + "/" + workload))[:24]
 }
 func hash(raw []byte) string { s := sha256.Sum256(raw); return hex.EncodeToString(s[:]) }
-func configurationHash(profile string, runtime map[string]string, release Release, secretVersion string) string {
+func configurationHash(profile string, runtime map[string]string, release Release) string {
 	raw, _ := json.Marshal(struct {
-		Profile       string
-		Runtime       map[string]string
-		Release       Release
-		SecretVersion string
-	}{profile, runtime, release, secretVersion})
+		Profile string
+		Runtime map[string]string
+		Release Release
+	}{profile, runtime, release})
 	return hash(raw)
 }
 func contains(values []string, value string) bool {

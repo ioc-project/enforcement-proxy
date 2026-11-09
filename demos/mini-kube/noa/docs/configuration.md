@@ -115,7 +115,7 @@ kubelet restart backoff while downstream receivers start; readiness and current
 physical grants must still pass before activation is reported as successful.
 
 The SHADi verifier propagates a unique trace for each test request and reads
-all matching journal pages. It checks linked authorization/reply records and
+all matching CFN audit pages. It checks linked authorization/reply records and
 independent application counters without waiting for later span export. The CE
 still requires its configured pre-call context before granting a call.
 
@@ -123,15 +123,11 @@ LLM/database credentials live in Kubernetes Secrets outside Helm values and
 rendered public configuration. Application settings use references to
 `demo-credentials`; OXP workers use `demo-worker-env`. Enforcement settings are
 owned by the generated adapter, never application environment overrides.
-`AUDIT_PERSISTENCE_MODE` configures the existing shared core. CFN audit ingestion
-remains a separate contract.
-
-`NOA_K8S_JOURNAL_TLS=true` uses existing server and per-writer journal Secrets for
-the Envoy profile. Supply `noa-journal-server` and `noa-journal-<deployment>` with
-the configured trust root and writer URI SAN. The launcher references those
-credentials and never issues them. Automatic adapter PKI is owned by the shared
-operator's installation signer. Journal TLS is separately qualified from request
-mediation, physical source protection and canonical identity propagation.
+Audit delivery shares the configured `CF_ENFORCEMENT_*` endpoint and authentication.
+`AUDIT_QUEUE_CAPACITY` defaults to 256 and `AUDIT_RPC_TIMEOUT` to 2s. Queues are
+volatile and best-effort. Successful committed CFN receipts establish reachability;
+independent CFN readback establishes persisted evidence. Installation signers and
+adapter credentials retain their existing ownership and lifecycle.
 
 Physical Pod names use the Compose container-name pattern, configured by
 `DEMO_CONTAINER_PREFIX` (default `ioc-scale-demo-noa`, 1–27 lowercase DNS-label

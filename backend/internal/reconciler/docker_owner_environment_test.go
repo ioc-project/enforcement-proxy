@@ -77,7 +77,7 @@ func TestOwnerEnvironmentUpdatesReachEveryCommandAndModelFingerprint(t *testing.
 }
 func TestOwnerEnvironmentIsLiteralAndNeverExportsBuildToken(t *testing.T) {
 	t.Setenv("GITHUB_TOKEN", "shell-build-token")
-	runtime, path := ownerRuntime(t, "RUNTIME_IMAGES=local\nAUDIT_JOURNAL_TLS_CA_FILE='/trust/next ca.crt'\nGITHUB_TOKEN=owner-private-build-token\n")
+	runtime, path := ownerRuntime(t, "RUNTIME_IMAGES=local\nCF_ENFORCEMENT_TLS_CA_FILE='/trust/next ca.crt'\nGITHUB_TOKEN=owner-private-build-token\n")
 	sentinel := filepath.Join(filepath.Dir(path), "must-not-exist")
 	file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0600)
 	if err != nil {
@@ -97,7 +97,7 @@ func TestOwnerEnvironmentIsLiteralAndNeverExportsBuildToken(t *testing.T) {
 	if _, exists := values["GITHUB_TOKEN"]; exists {
 		t.Fatal("build credential escaped into runtime Docker environment")
 	}
-	if values["AUDIT_JOURNAL_TLS_CA_FILE"] != "/trust/next ca.crt" || values["PRIVATE_LITERAL"] != "$(touch "+sentinel+")" {
+	if values["CF_ENFORCEMENT_TLS_CA_FILE"] != "/trust/next ca.crt" || values["PRIVATE_LITERAL"] != "$(touch "+sentinel+")" {
 		t.Fatal("owner values were expanded instead of read literally")
 	}
 	if _, err := os.Stat(sentinel); !os.IsNotExist(err) {
@@ -146,7 +146,7 @@ ENFORCEMENT_DISABLE_LEGACY_IMAGES=true
 mode="$(enforcement_dotenv RUNTIME_IMAGES "$2")"
 enforcement_resolve_images "${mode:-local}" || exit
 OPERATOR_DOCKER_IMAGE="$(enforcement_image OPERATOR_DOCKER_IMAGE ENFORCEMENT_OPERATOR_TAG ioc-operator-docker ioc-scaling-enforcement-proxy-operator-docker)" || exit
-for key in MEDIATION_CORE_IMAGE SIDECAR_IMAGE TRACEPARENT_WASM_IMAGE SHADI_VERIFIER_IMAGE SHADI_HOST_IMAGE SLIM_MCP_HOST_IMAGE OPERATOR_IMAGE OPERATOR_DOCKER_IMAGE MCP_GUARD_IMAGE OPENSHELL_MIDDLEWARE_IMAGE; do printf '%s=%s\n' "$key" "${!key}"; done`
+for key in SIDECAR_IMAGE TRACEPARENT_WASM_IMAGE SHADI_VERIFIER_IMAGE SHADI_HOST_IMAGE SLIM_MCP_HOST_IMAGE OPERATOR_IMAGE OPERATOR_DOCKER_IMAGE MCP_GUARD_IMAGE OPENSHELL_MIDDLEWARE_IMAGE; do printf '%s=%s\n' "$key" "${!key}"; done`
 		command := exec.Command("bash", "-c", script, "image-policy-parity", helper, path)
 		command.Env = []string{"PATH=" + os.Getenv("PATH")}
 		output, err := command.Output()
@@ -228,5 +228,18 @@ func TestNativeRetirementDoesNotNeedOwnerEnvironmentAndStopsOnlyScopedMembers(t 
 	}
 	if _, err := runtime.execute(context.Background(), "normal model observation", dockerReadTimeout, "info"); err == nil || calls != 2 {
 		t.Fatal("normal qualification fell back after owner source disappeared")
+	}
+}
+
+func TestOwnerImagePolicyHasNoMediationService(t *testing.T) {
+	runtime, _ := ownerRuntime(t, "RUNTIME_IMAGES=local\n")
+	environment, err := runtime.commandEnvironment()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for key := range commandValues(environment) {
+		if key == "MEDIATION_CORE_IMAGE" || key == "ENFORCEMENT_PROXY_MEDIATION_TAG" {
+			t.Fatalf("retired mediation service image selector generated: %s", key)
+		}
 	}
 }

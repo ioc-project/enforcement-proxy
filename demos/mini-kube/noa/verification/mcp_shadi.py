@@ -13,7 +13,7 @@ import uuid
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / 'scripts/demos'))
-from check_cf_contract import verify_demo_audits
+from check_cf_contract import verify_demo_audits, audit_records
 
 
 def _module(name, filename):
@@ -144,18 +144,8 @@ def assert_evidence(result, records, destination, identities):
 
 
 def _journal(request, audit, session):
-    records, token = [], ''
-    for _ in range(20):
-        status, page = request(audit + '/v1/audit-records?' + urlencode({'pageSize': 200, 'pageToken': token}))
-        assert status == 200, 'Native MCP journal unavailable'
-        records.extend(r for r in page.get('records', []) if r.get('protocol') == 'mcp'
-                       and r.get('extra', {}).get('ioc.observe.session_id') == session)
-        next_token = page.get('nextPageToken')
-        if not next_token:
-            return records
-        assert isinstance(next_token, str) and next_token != token, 'Invalid journal pagination'
-        token = next_token
-    raise AssertionError('Native MCP journal evidence exceeded the bounded page limit')
+    return [r for r in audit_records(request, audit) if r.get('protocol') == 'mcp'
+            and r.get('extra', {}).get('ioc.observe.session_id') == session]
 
 
 def verify(cluster, root, namespace, request):
@@ -177,7 +167,7 @@ def verify(cluster, root, namespace, request):
                               '--', '/app/bin/python', '-', json.dumps([c[1] for c in MCP_CASES]), data=IN_CONTAINER)
         result = json.loads(raw.strip().splitlines()[-1])
         evidence['client'] = result
-        with cluster.forward('mediation-core', 8082) as audit:
+        with cluster.forward('ioc-scale-cfn-svc', 9002) as audit:
             deadline = time.monotonic() + 45
             while True:
                 records = _journal(request, audit, result['session'])
@@ -199,7 +189,7 @@ def verify(cluster, root, namespace, request):
                         raise
                     time.sleep(1)
             with cluster.forward('ioc-scale-cfn-svc', 9002) as cfn:
-                evidence['cfn_audit'] = verify_demo_audits(request, audit, cfn, evidence['records'])
+                evidence['cfn_audit'] = verify_demo_audits(request, cfn, evidence['records'])
         evidence['passed'] = True
         for case in evidence['cases']:
             print('PASS native MCP:', case['name'] + ':', case['expected'], flush=True)

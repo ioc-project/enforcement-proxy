@@ -41,7 +41,7 @@ NAMESPACE = "ioc-noa-demo"
 OPERATOR_NAMESPACE = "ioc-noa-operator"
 PROXY = "docker.io/istio/proxyv2@sha256:33d4df3e5ada35be28e86fd84212cab895cd506405f3f5eb3dd4c0a33d90c881"
 WORKLOADS = ("noa-schedule-agent", "noa-itinerary-agent", "noa-concierge-agent")
-LOCAL_IMAGES = ("chat", "plugin", "operator", "mediation-core", "wasm", "mcp-guard")
+LOCAL_IMAGES = ("chat", "plugin", "operator", "wasm", "mcp-guard")
 def image_reference(value):
     if isinstance(value, str):
         return value
@@ -52,7 +52,7 @@ IMAGE_SOURCES = settings.images(yaml.safe_load((DEMO_ROOT / "helm/values.yaml").
 IMAGE_SOURCES.update(cf_platform.image_sources(ENV))
 if ADAPTER == "shadi":
     import shadi
-    LOCAL_IMAGES = ("chat", "mediation-core", "operator", *shadi.IMAGES)
+    LOCAL_IMAGES = ("chat", "operator", *shadi.IMAGES)
     IMAGE_SOURCES["shadi-mas"] = ENV.get("NOA_K8S_IMAGE_SHADI_MAS") or shadi.IMAGES["shadi-mas"]
 
 
@@ -161,7 +161,7 @@ def build_binaries(directory):
     if not module_cache.is_dir():
         raise ValueError("Go module cache missing; run go mod download from backend with private-module access first")
     directory.mkdir(parents=True, exist_ok=True)
-    commands = "CGO_ENABLED=0 go build -trimpath -o /out/mediation-core ./cmd/ioc-mediation-core"
+    commands = "CGO_ENABLED=0 go build -trimpath -o /out/ioc-shadi-identity ./cmd/ioc-shadi-identity"
     if ADAPTER == "envoy":
         commands += "; go build -tags envoy -buildmode=c-shared -o /out/ioc_sidecar_core.so ./cmd/ioc-sidecar-core; CGO_ENABLED=0 go build -trimpath -o /out/ioc-operator ./cmd/ioc-operator"
     else:
@@ -249,9 +249,9 @@ def build_local(directory):
                 "-t", IMAGE_SOURCES["mcp-guard"], ROOT)
     directory = directory.resolve()
     with tempfile.TemporaryDirectory(prefix="ioc-noa-binaries-") as temporary:
-        for name in (("ioc_sidecar_core.so", "ioc-operator", "ioc-shadi-identity", "mediation-core") if ADAPTER == "envoy" else ("ioc-operator", "ioc-shadi-identity", "mediation-core", "ioc-shadi-verifier")):
+        for name in (("ioc_sidecar_core.so", "ioc-operator", "ioc-shadi-identity") if ADAPTER == "envoy" else ("ioc-operator", "ioc-shadi-identity", "ioc-shadi-verifier")):
             shutil.copy2(directory / name, Path(temporary) / name)
-        for target in (("plugin", "operator", "mediation-core") if ADAPTER == "envoy" else ("operator", "mediation-core", "shadi-verifier")):
+        for target in (("plugin", "operator") if ADAPTER == "envoy" else ("operator", "shadi-verifier")):
             command("docker", "build", "-f", ROOT / "demos/mini-kube/noa/images/Dockerfile.artifacts", "--target", target, "-t", IMAGE_SOURCES[target], temporary)
     build_apps()
     if ADAPTER == "envoy":
@@ -266,7 +266,7 @@ def build_local(directory):
 
 
 def enforcement_keys():
-    shared = ("mediation-core",)
+    shared = ()
     return shared + (("plugin", "wasm", "operator", "mcp-guard") if ADAPTER == "envoy" else
                      ("operator", "shadi-verifier", "shadi-host", "slim-mcp-host"))
 
@@ -470,12 +470,12 @@ def configure(cluster, directory, images=None):
             for name in LOCAL_IMAGES:
                 digest = command("crane", "digest", "--insecure", url.removeprefix("http://") + "/" + name + ":demo").strip()
                 images[name] = "localhost:5000/" + name + "@" + digest
-    for name in ("ioc-scale-db", "postgres", "clickhouse-server", "neo4j", "redis"):
+    for name in ("ioc-scale-db", "clickhouse-server", "neo4j", "redis"):
         cluster.wait(name)
     # Helm-owned Jobs create databases and repair the existing OTLP schema.
     # Init containers gate dependent processes on those explicit prerequisites.
     cf_platform.initialize(cluster, infrastructure(images))
-    for name in ("ioc-scale-cf-mgmt-svc", "mediation-core", "ioc-scale-cfn-svc", "oxp-api", "event-exporter", "otel-collector"):
+    for name in ("ioc-scale-cf-mgmt-svc", "ioc-scale-cfn-svc", "oxp-api", "event-exporter", "otel-collector"):
         cluster.wait(name)
     # Persist only public run metadata; credential material stays in Kubernetes.
     if ADAPTER == 'envoy':
@@ -508,7 +508,7 @@ def refresh(cluster):
         old_image = original["spec"]["template"]["spec"]["containers"][0]["image"]
         key = next(key for key, value in sources.items() if value == old_image)
         images[key] = item["spec"]["template"]["spec"]["containers"][0]["image"]
-    for name in ("ioc-scale-db", "postgres", "clickhouse-server", "neo4j"):
+    for name in ("ioc-scale-db", "clickhouse-server", "neo4j"):
         # The API-server owns defaulted rollingUpdate fields; an explicit
         # targeted merge patch removes them before the SSA manifest update.
         cluster.kubectl("-n", NAMESPACE, "patch", "deployment/" + names.deployment(name), "--type=merge", "--patch", json.dumps({"spec": {"strategy": {"type": "Recreate", "rollingUpdate": None}}}))
@@ -587,11 +587,6 @@ def require_fresh_installation(cluster):
         if identity.demo_config(env=owner) != supplied:
             raise ValueError()
         expected = {'namespace': NAMESPACE, 'adapter': ADAPTER}
-        if settings.journal(ENV):
-            for item in supplied['workloads']:
-                name = item['workload_ref'].split('/Deployment:', 1)[1]
-                expected[name + '.journal-secret'] = 'noa-journal-' + names.role(name, ENV)
-                expected[name + '.journal-writer-uri-san'] = 'spiffe://noa.local/journal/' + names.role(name, ENV)
         data = live['data']
         if (set(data) != {*expected, 'identity.yaml'}
                 or any(data.get(key) != value for key, value in expected.items())
@@ -681,23 +676,14 @@ def activate(cluster, images, mas_id):
         "image": {"repository": "localhost:5000/operator", "tag": operator_tag, "pullPolicy": "IfNotPresent"},
         "workloadNamespaces": [NAMESPACE], "release": {"bundleConfigMap": "demo-release"},
         "istio": {"telemetryProvider": "noa-otel"}, "development": {"allowInsecure": True},
-        "runtime": {"AUDIT_JOURNAL_ADDRESS": f"mediation-core.{NAMESPACE}.svc.cluster.local:8081",
-            "AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL": "true", "BOUNDARY_ACTIVITY_ENABLED": "false",
+        "runtime": {"BOUNDARY_ACTIVITY_ENABLED": "false",
             **settings.runtime(ENV, ADAPTER)},
         "identities": {"noa-identities": declaration}}
     if ADAPTER == "envoy":
         operator_values["runtime"]["MCP_GUARD_IMAGE"] = images["mcp-guard"]
     if ADAPTER == "shadi":
         operator_values["runtime"].update(SHADI_HOST_IMAGE=images["shadi-host"], SHADI_MCP_HOST_IMAGE=images["slim-mcp-host"], SHADI_VERIFIER_IMAGE=images["shadi-verifier"])
-    journal = settings.journal(ENV)
-    if journal:
-        operator_values['runtime'].update(settings.journal_client('/etc/sidecar/journal'))
-        operator_values['runtime']['AUDIT_JOURNAL_WRITER_IDENTITIES'] = journal['writerIdentities']
-        declaration['journalSecrets'] = {item['workload_ref'].split('/Deployment:', 1)[1]: {
-            'name': 'noa-journal-' + names.role(item['workload_ref'].split('/Deployment:', 1)[1], ENV),
-            'writerURISAN': 'spiffe://noa.local/journal/' + names.role(item['workload_ref'].split('/Deployment:', 1)[1], ENV)}
-            for item in identity.config(mas_id, ENV)['workloads']}
-    values = {"fullnameOverride": names.prefix(ENV) + "-enforcement", "runtime": {"enabled": False}, "operator": operator_values}
+    values = {"fullnameOverride": names.prefix(ENV) + "-enforcement", "operator": operator_values}
     command("minikube", "ssh", "-p", cluster.context, "--", "docker", "tag", images["operator"], "localhost:5000/operator:" + operator_tag)
     with tempfile.TemporaryDirectory(prefix="ioc-noa-values-") as temp:
         file = Path(temp) / "values.json"
@@ -815,8 +801,7 @@ def serve(cluster):
     # Keep platform forwards alive during manual onboarding; NOA UI starts after attach.
     ports = (("noa-ui", int(ENV.get("NOA_UI_PORT", 18090)), 80),
              ("ioc-scale-cf-mgmt-svc", int(ENV.get("MGMT_PORT", 9000)), 9000),
-             ("ioc-scale-cf-mgmt-plane-ui", int(ENV.get("CF_UI_PORT", 9001)), 9001),
-             ("mediation-core", int(ENV.get("AUDIT_HTTP_PORT", 18082)), 8082))
+             ("ioc-scale-cf-mgmt-plane-ui", int(ENV.get("CF_UI_PORT", 9001)), 9001))
     processes = {}
     try:
         while True:
@@ -864,7 +849,7 @@ def lifecycle(cluster, action):
         if action == "cf-start":
             cluster.wait("ioc-scale-cfn-svc")
     elif action == "reset":
-        cluster.kubectl("-n", NAMESPACE, "exec", "deployment/" + names.deployment("postgres"), "--", "sh", "-ec", 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "TRUNCATE TABLE audit_records"')
+        print("Audit records are owned by CFN; use its administrative lifecycle.")
     elif action == "execution-containers":
         pods = json.loads(cluster.kubectl("-n", NAMESPACE, "get", "pods", "-l", "ioc.cisco.com/demo=noa-minikube", "-o", "json"))["items"]
         roles = {"noa", "noa-moderator", "noa-mcp", *WORKLOADS}

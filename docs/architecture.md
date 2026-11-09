@@ -20,9 +20,7 @@ flowchart LR
     C -->|Disposition| M
     M -->|allow or explicit denial| T
     T -->|only if allowed| U[Intended peer]
-    M -.->|final evidence, asynchronous| J[ioc-mediation-core journal RPC]
-    J --> P[Internal mode: debug PostgreSQL]
-    P --> B[Local debug audit queries]
+    M -.->|bounded volatile queue / AppendAuditRecord| C
 ```
 
 This is the enforcement/evidence flow. Optional Envoy boundary routes publish completed
@@ -30,15 +28,12 @@ proposed-activity spans through OTLP before CF evaluation; external-reference ro
 application-owned publication. No proxy component implements the CF tracing RPC. [Accepted ADR 0036](decisions/0036-cfn-enforcement-contract-v1.md)
 selects the activity trace/span reference, published by CFN on 2026-10-02 and consumed by the proxy.
 
-Audit destinations are configurable through [ADR 0043](decisions/0043-audit-persistence-destinations-and-backend-settings.md):
-`AUDIT_PERSISTENCE_MODE` initializes the mediation-core at boot (default CFN), and
-`SettingsService` changes its process-local value at runtime. Only `INTERNAL` and
-`INTERNAL_AND_CFN` write to PostgreSQL. `CFN` forwards through the published CF-owned
-append API and acknowledges committed storage; dual mode requires both destinations. `NONE`/`CFN` need no DB at boot; internal modes initialize
-PostgreSQL before activation. Historical reads initialize storage on demand or return unavailable.
-Existing audit/flow/metrics reads show internal history only.
-The OSS distribution has no proxy frontend. Operators can read and update the active mode
-through the settings HTTP/gRPC API; the NOA demo retains its separate application UI.
+[ADR 0047](decisions/0047-cfn-only-audit-without-proxy-persistence.md) removes proxy persistence:
+no frontend, PostgreSQL, BFF, settings/query APIs or proxy-owned protobuf services. Adapters send
+records directly to CFN through the same protected connection as enforcement. A bounded volatile
+queue retries transient failures and validates committed receipts. Overflow, permanent rejection
+and restart can lose evidence; audit availability does not gate enforcement or activation.
+The NOA application UI and external CF/OXP databases remain outside this removal.
 
 ## Fabric contracts
 
@@ -48,10 +43,10 @@ through the settings HTTP/gRPC API; the NOA demo retains its separate applicatio
 |---|---|---|
 | `ioc.cf.enforcement.v1` | Published and consumed from CF's pinned Go module; blocking `GetDisposition`, reference-only | CF owns schema; proxy owns client |
 | `ioc.cf.tracing.v1` | Target; draft on a separate branch, deferred with no date; no emitter on main | CF/proxy agreement required |
-| CFN audit persistence | Pinned CF-owned append RPC with committed receipts, bounded journal retries and independent CFN readback qualification | CF owns ingestion/storage; proxy owns delivery |
+| CFN audit persistence | Pinned CF-owned append RPC with committed receipts, bounded adapter retries and independent CFN readback qualification | CF owns ingestion/storage; proxy owns delivery |
 
 The proxy has no Cognition Store or trajectory read path, CE registry or direct CE connection.
-The internal `ioc.proxy.v1` audit RPC is proxy-owned; the external CFN ingestion API uses CF-owned generated types.
+The CFN append API uses CF-owned generated types; there is no internal proxy audit RPC.
 Trace identity and Envoy `traceparent` propagation exist without full trace export.
 
 ## The disposition loop
@@ -63,7 +58,7 @@ Trace identity and Envoy `traceparent` propagation exist without full trace expo
 4. The adapter forwards unchanged for `allow`, explicitly denies for `block`, or applies the
    static failure posture when CF fails. Fail-closed is default. Unsupported actions fail explicitly.
 5. Envoy records transport completion. SHADi records authorization separately from any later
-   host application/reply observation. Both enqueue evidence asynchronously; journal delivery does not gate
+   host application/reply observation. Both enqueue evidence asynchronously; CFN delivery does not gate
    enforcement and may be lost. See [request log](specs/request-log.md).
 
 The synchronous decision wait is `GetDisposition`: CFN waits for the CE and its OXP context work
@@ -113,15 +108,14 @@ preserve mode for operator-managed Istio chains.
 | `backend/internal/core/mediation` | Shared decision/failure-posture/final-record lifecycle |
 | `backend/internal/envoy`, `cmd/ioc-sidecar-core` | Implemented Go HTTP filter and Envoy ABI |
 | `backend/pkg/cfenforcement` | Published CF client and registered-key allow-list |
-| `backend/internal/runtimeconfig`, `internal/auditjournal`, `internal/auditcodec` | Shared configuration, bounded journal queue/RPC delivery and canonical protobuf mapping |
-| `backend/cmd/ioc-mediation-core` | Schema owner, gRPC append/read, HTTP audit queries and runtime settings API |
-| `backend/internal/shadiverifier`, `cmd/ioc-shadi-verifier` | Private mTLS sender authorization and linked response ingestion, sharing the Go core/journal |
+| `backend/internal/runtimeconfig`, `internal/auditdelivery`, `internal/auditcodec` | Shared configuration, bounded volatile queue/direct CFN delivery and canonical protobuf mapping |
+| `backend/internal/shadiverifier`, `cmd/ioc-shadi-verifier` | Private mTLS sender authorization and linked response ingestion, sharing the Go core/direct CFN delivery |
 | `crates/ioc-shadi-verifier`, `crates/ioc-shadi-host` | Pinned upstream verifier, direct SLIM hosts and optional sandboxed stdio workers. `ioc-shadi-host` also builds the host binary (`ingress` and `http-executor` roles), image `ioc-scaling-enforcement-proxy-shadi-host` |
 | `backend/internal/reconciler`, `backend/internal/operator`, `cmd/ioc-operator` | Shared Docker/Kubernetes identity propagation, generated adapter setup and fenced reconciliation; dated [NOA Minikube evidence](../demos/mini-kube/noa/docs/validation.md) qualifies its earlier demo profile |
 | `backend/bpf/mcp_ingress` | Scoped NOA MCP ingress packet guard; one-shot namespace loader and isolated kernel qualification, separate from mediation |
 | OpenShell middleware adapter | Experimental Go v0.1.6 middleware and Docker sandbox planner/applier; replaces the proxy-owned supervisor. Local NOA real CF/OXP qualification passed; scope and limits are in the development guide |
 | SDK/Cilium | Targets, not implemented adapters |
-| `crates/ioc-slim-mcp-host` | Experimental native MCP sender verifier at a pinned public fork revision; reuses the Go authorization/journal path and linked responses. Separate SLIM 2.0 workspace, no SHADi source changes |
+| `crates/ioc-slim-mcp-host` | Experimental native MCP sender verifier at a pinned public fork revision; reuses the Go authorization/CFN delivery path and linked responses. Separate SLIM 2.0 workspace, no SHADi source changes |
 
 The Docker demo also accepts existing canonical YAML for OpenShell without a provisioning
 receipt. The controller watches the original input, applies an explicit workload projection and
@@ -309,7 +303,7 @@ A proxy-owned Go PID-1 supervisor (ADR 0017) will not be built. [ADR 0045](decis
 this flavor through NVIDIA OpenShell: its supervisor owns the sandbox network namespace and routes
 egress through its proxy, and RFC 0009 supervisor egress middleware calls a registered gRPC service
 (`openshell.middleware.v1`) before forwarding each admitted HTTP/1.x request. The experimental Go
-middleware service reuses the shared CF client, mediation core and journal, returns only allow or
+middleware service reuses the shared CF client, mediation core and CFN delivery, returns only allow or
 deny, and relies on `on_error: fail_closed`. Block is OpenShell's platform-owned denial of the
 request. The adapter and Docker planner/applier have local real CF/OXP qualification, not production
 or release acceptance.
@@ -325,7 +319,7 @@ The [NOA OpenShell development profile](../demos/docker-compose/noa/openshell/RE
 native moderator/three-specialist/MCP deployment inputs, generated gateway trust and a third
 Docker selector. The shared controller owns real sandbox provisioning and UUID/canonical identity
 bindings; no Financial clone, additional policy engine or SHADi dependency is introduced. NVIDIA's
-native gateway metadata is distinct from the existing shared journal. Browser ingress and distinct
+native gateway metadata is distinct from the CFN audit contract. Browser ingress and distinct
 telemetry exports are ungated. Only configured inspected HTTP/1.x A2A sends, MCP tools/call and
 model requests are selected; query-bearing targets, HTTP/2/3, gRPC/SLIM, post-upgrade WebSocket,
 `tls: skip` and opaque TLS are excluded. The local OpenShell LLM demonstration is outside December's
@@ -352,7 +346,7 @@ Unscheduled cooperative target. It is not a current quickstart and supplies no b
 
 | Position | Main implementation | Current claim | Remaining proof |
 |---|---|---|---|
-| Envoy | Yes | Configured visible HTTP; allow/block, journal and scoped Minikube adoption | Production CF/CE and Kubernetes qualification |
+| Envoy | Yes | Configured visible HTTP; allow/block, CFN audit and scoped Minikube adoption | Production CF/CE and Kubernetes qualification |
 | AgentBridge (SHADi) | SHADi sender hosts; experimental native MCP sender | Sender-only A2A authorization and tools-only MCP authorization with linked replies; real CF/OXP demo evidence. Postponed from December | Supported upstream MCP revision (in progress with the maintainers), production identity/security review; no external receiver gate, universal isolation or LLM coverage |
 | OpenShell, incl. AgentBridge on OpenShell | Experimental v0.1.6 Go adapter and Docker planner/applier | Local real CF/OXP HTTP/1.x allow/deny and independent effects; accepted December scope A2A/MCP. LLM scope remains Proposed | Release/SLO qualification, upstream change-notice agreement and production identity/security review |
 | Cilium / SDK | No | Deferred targets | Design and implementation |
@@ -360,24 +354,21 @@ Unscheduled cooperative target. It is not a current quickstart and supplies no b
 
 ## Evidence
 
-**Production boundary:** audit records are sent to CFN; the proxy has no production UI or
-internal database. PostgreSQL and internal audit-history APIs are local debug
-facilities. The implementation includes mode selection, internal debug writes and a CF-owned generated append client. The existing bounded journal acknowledges CFN delivery only after a matching committed receipt.
-`hck.3` records completed Envoy/SHADi delivery qualification; `hck.2` remains open for additive
-OpenShell audit variants, and `vpf.2` for the qualified production package without local DB/UI. The mediation-core
-can remain a journal/forwarding boundary without owning production storage.
+**Audit boundary:** CFN owns audit storage. Envoy and SHADi enqueue final records directly
+for CFN append and validate matching committed receipts. The proxy has no debug database or
+local history API. Demos read evidence independently from CFN after outage recovery. Current
+source checks do not requalify historical live deployments.
 
-The NOA Envoy/SHADi demos default to `INTERNAL_AND_CFN`, preserving local debug history.
-Their verification reads exact run records independently from CFN after outage restoration.
-OpenShell must explicitly select `INTERNAL` until CFN supports its middleware audit variants;
-dual mode retains their local copy but cannot complete remote delivery. The [audit spec](specs/audit-persistence-settings.md#implementation-and-acceptance)
-and [demo validation guide](../demos/mini-kube/noa/docs/validation.md)
-separate these source checks from historical native runs and pending production qualification.
+The pinned CFN contract lacks additive OpenShell audit variants (`hck.2`). Unsupported delivery
+reports errors and drops; there is no local fallback or fabricated CFN variant. Enforcement stays
+available. `hck.1` and `vpf.2` retain production transport/package qualification work. See the
+[audit spec](specs/audit-persistence-settings.md#implementation-and-acceptance) and
+[demo validation guide](../demos/mini-kube/noa/docs/validation.md).
 
 The final record describes the observed item, submitted references, returned disposition, applied
 outcome and upstream state. Capture can redact or omit bytes. CF currently provides neither a
 reason nor deciding-CE identity; absence must not be replaced by invented values. The bounded
-journal is best effort, including for blocks. Independent upstream counters are required in
+queue is best effort, including for blocks. Independent upstream counters are required in
 acceptance tests; the proxy's own `NOT_CALLED` field is not independent proof.
 
 SHADi authorization records instead describe a completed decision: applied outcome and
@@ -405,12 +396,13 @@ The 2026-10-07 sender integration test rebuilt the host and Go adapter and exerc
 direct SLIM, mTLS, mediation-core and PostgreSQL with a CF contract fixture: nine allowed sends
 executed once each, block and CF outage executed zero times, and eight concurrent calls
 preserved distinct activity/send identities and linked replies.
-These controlled results use a fixture, not real CF/OXP/LLM. Reproduce with
-`make shadi-integration`; evidence is under `integration-results/shadi-verifier/`.
+These historical results predate ADR 0047 and use a fixture, not real CF/OXP/LLM.
+The current `make shadi-integration` harness uses direct CFN audit instead. Historical evidence
+is under `integration-results/shadi-verifier/`.
 
 The shared core and both adapters have reproducible controlled integration gates
-through `make integration-test`: PostgreSQL persistence, real Envoy TLS/route binding,
-SHADi/direct SLIM and Envoy Go + Wasm through the mediation-core journal RPC to PostgreSQL.
+through `make integration-test`: CFN append/receipt and bounded delivery checks, real Envoy
+TLS/route binding, SHADi/direct SLIM and Envoy Go + Wasm with direct CFN audit fixture readback.
 Required suites reject skipped tests. Trusted CI requires these gates before image publication;
 external fork PRs cannot run jobs that need the private CF module credential.
 
@@ -428,15 +420,15 @@ are described in [deployment validation](../deployments/README.md) and [integrat
 Real CF remains a separately configured opt-in smoke test. The reference demo harness is maintained
 separately; its availability alone does not establish a successful deployed release run.
 
-The [explicit Kubernetes chart](../deployments/helm/ioc-enforcement-proxy/README.md) renders Envoy
-with Go/Wasm init containers, optional same-pod application composition, the mTLS mediation-core
-journal and PostgreSQL, plus the optional operator described above. The
+The [Kubernetes chart](../deployments/helm/ioc-enforcement-proxy/README.md) installs the
+controller, which owns generated adapters. It deploys no audit server or PostgreSQL. Protected
+installation configuration, signers, receipts and activation state remain necessary control state;
+they do not store interaction history. The
 [2026-10-26 local deployment run](../deployments/README.md#local-deployment-validation-2026-10-26)
-exercised both Kubernetes adapters and operator adoption/de-adoption with local
-ARM64 images and a CF contract fixture. It did not requalify NOA against real CF/OXP.
+is historical evidence for the earlier topology and does not qualify this removal.
 
 The [2026-10-29 secure-journal run](../demos/mini-kube/noa/docs/validation.md)
-uses actual NOA/CFN/Demo CE/OXP services and separate mTLS journal credentials.
+used actual NOA/CFN/Demo CE/OXP services and separate mTLS journal credentials.
 It records writer/server leaf rotation, application/proxy/journal restarts,
 all-writer outage/requalification, bounded overflow and observed volatile loss
 during rollout. The shared chart's journal server also passed TLS and versioned
@@ -487,7 +479,7 @@ production qualification remains pending. October's integration demo remains a d
 
 ## Repository map
 
-`backend/` owns Go code and audit contracts; `wasm/` the traceparent extension; `deployments/`
+`backend/` owns Go code and external contract clients; `wasm/` the traceparent extension; `deployments/`
 containers, Compose and explicit Helm packaging; `scripts/` tooling and opt-in E2E; `sdk/` remains a placeholder.
 The proxy frontend and its delivery tooling were removed for OSS on 2026-11-09; the NOA demo UI remains.
 `backend/bpf/` groups feature-specific kernel programs and loaders; its current feature is

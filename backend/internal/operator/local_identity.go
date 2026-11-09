@@ -188,7 +188,7 @@ func validateApprovedIPs(ips []string, actual []corev1.PodIP) error {
 }
 
 var protectedVolumeNames = map[string]bool{
-	"ioc-api": true, "ioc-profile": true, "ioc-pod": true, "ioc-plugins": true, "ioc-wasm": true, "ioc-journal": true,
+	"ioc-api": true, "ioc-profile": true, "ioc-pod": true, "ioc-plugins": true, "ioc-wasm": true,
 	"istio-envoy": true, "istio-data": true, "istio-token": true, "workload-socket": true, "credential-socket": true, "workload-certs": true,
 }
 

@@ -57,7 +57,7 @@ matching verifier and trusted-host gates under its [sender contract](shadi-verif
   imply upstream truncation or establish a complete content input for policy evaluation.
 - Independent upstream instrumentation must confirm zero invocations on denied paths. An audit
   field alone is not independent proof of a block.
-- The final journal is best effort, with bounded volatile buffering. Retries reuse the audit ID;
+- Final CFN audit delivery is best effort, with bounded volatile buffering. Retries reuse the audit ID;
   records can be lost, including block records. See [request log](request-log.md).
 - Transport identity and the decision subject must match the actual routed peer; caller-provided
   metadata is not authenticated identity merely because it reached an adapter.
@@ -76,7 +76,7 @@ pre-decision evidence and exact call/session binding complete (`2my.4`, `3aam`),
 configurable timeout and NOA measurements (`2my.6`) on 2026-10-28. Area KPI targets remain
 separately tracked in `j5d`.
 The first-release evidence-loss posture is the bounded best-effort profile accepted in
-[ADR 0029](../decisions/0029-the-audit-journal-is-an-rpc-not-a-shared-database.md#operational-profile--accepted-2026-09-22);
+[ADR 0047](../decisions/0047-cfn-only-audit-without-proxy-persistence.md);
 any crash-durable guarantee remains a separate future decision. HTTP peer/route binding is specified
 in the [enforcement contract](enforcement-contract.md). The published request is usable
 for adapter development today. Use generated CF types, not invented replacement stubs of its schema.

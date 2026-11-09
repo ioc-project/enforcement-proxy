@@ -264,24 +264,10 @@ def prepared_model_probe(runtime):
 
 
 def audits(trace_ids):
-    records = []
-    for trace in trace_ids:
-        token, seen = '', set()
-        for _ in range(100):
-            query = urlencode({'trace_id': trace, 'page_size': 100, 'page_token': token})
-            with urlopen(os.getenv('DEMO_AUDIT_BASE_URL', 'http://127.0.0.1:18082') + '/v1/audit-records?' + query, timeout=10) as response:
-                page = json.load(response)
-            rows = page['records']
-            assert all(row.get('traceId') == trace for row in rows), 'Audit trace filter was not applied'
-            records.extend(rows)
-            token = page.get('nextPageToken', '')
-            if not token:
-                break
-            assert token not in seen, 'Audit pagination did not advance'
-            seen.add(token)
-        else:
-            raise AssertionError('Audit evidence exceeds bounded pagination')
-    return records
+    # The pinned CFN schema cannot represent OpenShell middleware audit variants.
+    # Preserve the explicit gate until CF publishes a compatible append contract.
+    raise AssertionError('OpenShell audit qualification blocked: pinned CFN audit contract '
+                         'does not support middleware audit variants (hck.2)')
 
 
 def evidence_for(session, check):

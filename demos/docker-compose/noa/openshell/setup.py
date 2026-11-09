@@ -5,10 +5,8 @@
 import json
 import os
 from pathlib import Path
-import re
 import shutil
 import subprocess
-from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[4]
 PINS = json.loads(Path(__file__).with_name('upstream.json').read_text())
@@ -16,16 +14,6 @@ GATEWAY = 'noa-demo'
 GATEWAY_ID = 'ioc-noa-openshell'
 ENDPOINT = 'https://host.docker.internal:18820'
 CF_NETWORK = json.loads((ROOT / 'demos/docker-compose/noa/cf-contract.json').read_text())['project'] + '_default'
-JOURNAL_SERVER = 'mediation-core'
-JOURNAL_WRITER = 'spiffe://ioc-noa-openshell/journal/openshell-middleware'
-JOURNAL_SERVER_OWNER = '65532:65532'
-
-
-def journal_identity(value):
-    uri = urlsplit(value.strip())
-    return uri._replace(scheme=uri.scheme.lower(), netloc=uri.netloc.lower()).geturl()
-
-
 def store(path, value, mode=0o600):
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     pending = path.with_suffix('.pending')
@@ -82,14 +70,8 @@ def installation_settings(env, state):
         'OPENSHELL_CLI_CONFIG_DIRECTORY': str(state / 'cli'),
         'OPENSHELL_MIDDLEWARE_AUDIENCE': 'urn:ioc:openshell:mediation',
         'OPENSHELL_MIDDLEWARE_NAME': 'ioc-mediation',
-        'AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL': 'false',
-        'AUDIT_JOURNAL_ADDRESS': JOURNAL_SERVER + ':8081',
-        'BFF_GRPC_ALLOW_INSECURE_LOCAL': 'false',
-        'AUDIT_JOURNAL_TLS_SERVER_NAME': JOURNAL_SERVER,
-        'AUDIT_JOURNAL_WRITER_IDENTITIES': env.get('AUDIT_JOURNAL_WRITER_IDENTITIES') or JOURNAL_WRITER,
         'ENFORCEMENT_FAILURE_POSTURE': 'fail_closed',
         'OPENSHELL_MIDDLEWARE_TIMEOUT': '3s',
-        'JOURNAL_TLS_DIRECTORY': env.get('JOURNAL_TLS_DIRECTORY') or str(ROOT / 'demos/docker-compose/noa/.local/journal'),
     }
 
 
@@ -109,16 +91,8 @@ class Installation:
         return self.run('docker', 'compose', '-p', 'ioc-noa-openshell-installation',
                         '-f', self.state / 'gateway.compose.json', *command)
 
-    def crypto(self, script, *arguments, root=False, read_only_journal=False):
-        journal = Path(self.env.get('JOURNAL_TLS_DIRECTORY') or self.state / 'journal')
-        if read_only_journal:
-            # Validation must not let Docker create an absent native state directory as root.
-            mounts = ['--mount', f'type=bind,src={journal},dst={journal},readonly']
-        else:
-            mounts = ['-v', f'{self.state}:{self.state}']
-            if not journal.is_relative_to(self.state):
-                journal.mkdir(parents=True, exist_ok=True, mode=0o700)
-                mounts += ['-v', f'{journal}:{journal}']
+    def crypto(self, script, *arguments, root=False):
+        mounts = ['-v', f'{self.state}:{self.state}']
         return self.run('docker', 'run', '--rm', '--user', '0:0' if root else f'{os.getuid()}:{os.getgid()}',
             *mounts, '--entrypoint', '/bin/sh', self.images['OPERATOR_DOCKER_IMAGE'],
             '-ec', script, 'setup', *arguments, capture_output=True, text=True)
@@ -163,61 +137,9 @@ fi
             str(reuse).lower(), owner, root=bool(owner))
         store(previous, profile)
 
-    def validate_journal_writer(self):
-        ca = Path(self.env.get('JOURNAL_TLS_DIRECTORY') or self.state / 'journal')
-        bundle = [ca / role / name for role in ('server', 'client') for name in ('ca.crt', 'tls.crt', 'tls.key')]
-        allowed = {journal_identity(value) for value in
-                   (self.env.get('AUDIT_JOURNAL_WRITER_IDENTITIES') or JOURNAL_WRITER).split(',') if value.strip()}
-        if any(path.exists() for path in bundle) and not (ca / 'ca.key').exists():
-            if not all(path.is_file() for path in bundle) or not self.env.get('AUDIT_JOURNAL_WRITER_IDENTITIES'):
-                raise ValueError('Existing shared journal trust must be complete with explicit writer identities')
-            output = self.crypto('openssl x509 -in "$1/client/tls.crt" -noout -ext subjectAltName', ca,
-                                 root=True, read_only_journal=True)
-            identities = {journal_identity(uri) for uri in re.findall(r'URI:([^,\s]+)', output.stdout)}
-        else:
-            identities = {JOURNAL_WRITER}
-        if not allowed & identities:
-            raise ValueError('Journal client URI SAN must match AUDIT_JOURNAL_WRITER_IDENTITIES; '
-                             'include ' + JOURNAL_WRITER + ' for generated credentials or supply matching shared trust')
-        return ca
-
-    def journal(self):
-        ca = self.validate_journal_writer()
-        ca.mkdir(parents=True, exist_ok=True, mode=0o700)
-        if not (ca / 'ca.key').exists() and (ca / 'client/tls.crt').exists():
-            # Existing operator-owned trust is verified, never silently reissued.
-            self.crypto('''set -eu
-for role in server client; do
-    purpose=sslclient; [ "$role" != server ] || purpose=sslserver
-    openssl verify -x509_strict -purpose "$purpose" -CAfile "$1/$role/ca.crt" "$1/$role/tls.crt"
-    openssl x509 -checkend 3600 -noout -in "$1/$role/tls.crt"
-    cert=$(openssl x509 -pubkey -noout -in "$1/$role/tls.crt")
-    key=$(openssl pkey -in "$1/$role/tls.key" -pubout)
-    [ "$cert" = "$key" ]
-done
-openssl x509 -checkhost mediation-core -noout -in "$1/server/tls.crt"
-openssl verify -x509_strict -purpose sslclient -CAfile "$1/server/ca.crt" "$1/client/tls.crt"
-''', ca, root=True, read_only_journal=True)
-            return
-        self.crypto('''set -eu
-umask 077
-if [ ! -e "$1/ca.crt" ] && [ ! -e "$1/ca.key" ]; then
-    openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj '/CN=NOA journal CA' -addext basicConstraints=critical,CA:TRUE -addext keyUsage=critical,keyCertSign,cRLSign -keyout "$1/ca.key" -out "$1/ca.crt"
-fi
-openssl verify -x509_strict -CAfile "$1/ca.crt" "$1/ca.crt"
-openssl x509 -checkend 3600 -noout -in "$1/ca.crt"
-openssl x509 -pubkey -noout -in "$1/ca.crt" -out "$1/cert.pub"
-openssl pkey -in "$1/ca.key" -pubout -out "$1/key.pub"
-cmp -s "$1/cert.pub" "$1/key.pub"
-chmod 600 "$1/ca.key"
-''', ca)
-        self.leaf(ca / 'server', ca, JOURNAL_SERVER, 'DNS:' + JOURNAL_SERVER, 'serverAuth', owner=JOURNAL_SERVER_OWNER)
-        self.leaf(ca / 'client', ca, 'openshell-middleware', 'URI:' + JOURNAL_WRITER, 'clientAuth')
-
     def prepare(self):
         state = self.state
         configuration = gateway_config(state, int(self.env.get('MAX_MEDIATED_BODY_BYTES', '65536')))
-        self.validate_journal_writer()
         state.mkdir(parents=True, exist_ok=True, mode=0o700)
         certs = state / 'tls'
         # Upstream generates its own mTLS bundle and Ed25519 sandbox/extension signer.
@@ -235,7 +157,6 @@ chmod 600 "$1/ca.key"
             shutil.copyfile(source, mtls / name)
             (mtls / name).chmod(0o600)
         store(state / 'gateway.toml', configuration)
-        self.journal()
         # This is NVIDIA's own gateway lifecycle metadata, not another audit/policy store.
         services = {
             'gateway': {'image': PINS['gateway'], 'user': '0',

@@ -70,14 +70,14 @@ func TestOperatorKubernetesNativeProbe(t *testing.T) {
 			if err := validateAdmittedLocalArtifacts(pod, dep, release); err != nil {
 				t.Errorf("native artifacts: %v", err)
 			}
-			ready, journal, err := (PodProbe{Config: config, Client: kube}).Check(ctx, pod, release)
+			ready, auditCFN, err := (PodProbe{Config: config, Client: kube}).Check(ctx, pod, release)
 			if err != nil || !ready {
-				t.Fatalf("actual native filter proof: ready=%v journal=%v error=%v", ready, journal, err)
+				t.Fatalf("actual native filter proof: ready=%v auditCFN=%v error=%v", ready, auditCFN, err)
 			}
 			if pod.Status.Phase != corev1.PodRunning {
 				t.Fatal("native Pod is not running")
 			}
-			t.Logf("actual native filters qualified; journal_reachable=%v (separate from admission)", journal)
+			t.Logf("actual native filters qualified; audit_cfn_reachable=%v (separate from admission)", auditCFN)
 		})
 	}
 	if checked == 0 {
