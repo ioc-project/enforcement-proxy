@@ -31,7 +31,7 @@ Use `AuditPersistenceMode` from the settings proto, without auxiliary booleans o
 
 ## Boot configuration and runtime changes
 
-Read `AUDIT_PERSISTENCE_MODE` at each boot, defaulting to `AUDIT_PERSISTENCE_MODE_INTERNAL`.
+Read `AUDIT_PERSISTENCE_MODE` at each boot, defaulting to `AUDIT_PERSISTENCE_MODE_CFN`.
 Trim whitespace and accept only the four full enum symbols. Unknown, numeric, lowercase and
 unspecified choices fail configuration validation. Runtime changes are process-local and atomic;
 restarting restores the environment value. They do not rewrite env files, Helm values, other

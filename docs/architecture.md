@@ -31,7 +31,7 @@ application-owned publication. No proxy component implements the CF tracing RPC.
 selects the activity trace/span reference, published by CFN on 2026-10-02 and consumed by the proxy.
 
 Audit destinations are configurable through [ADR 0043](decisions/0043-audit-persistence-destinations-and-backend-settings.md):
-`AUDIT_PERSISTENCE_MODE` initializes the mediation-core at boot (default internal), and
+`AUDIT_PERSISTENCE_MODE` initializes the mediation-core at boot (default CFN), and
 `SettingsService` changes its process-local value at runtime. Only `INTERNAL` and
 `INTERNAL_AND_CFN` write to PostgreSQL. `CFN` forwards through the published CF-owned
 append API and acknowledges committed storage; dual mode requires both destinations. `NONE`/`CFN` need no DB at boot; internal modes initialize

@@ -19,7 +19,7 @@ func TestParseMode(t *testing.T) {
 		raw  string
 		want api.AuditPersistenceMode
 	}{
-		{"", 1}, {" \t", 1},
+		{"", 2}, {" \t", 2},
 		{"AUDIT_PERSISTENCE_MODE_INTERNAL", 1},
 		{" AUDIT_PERSISTENCE_MODE_CFN ", 2},
 		{"AUDIT_PERSISTENCE_MODE_INTERNAL_AND_CFN", 3},

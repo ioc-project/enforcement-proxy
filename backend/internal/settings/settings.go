@@ -28,7 +28,7 @@ type LocalWriter interface {
 func ParseMode(raw string) (api.AuditPersistenceMode, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
-		return api.AuditPersistenceMode_AUDIT_PERSISTENCE_MODE_INTERNAL, nil
+		return api.AuditPersistenceMode_AUDIT_PERSISTENCE_MODE_CFN, nil
 	}
 	value, ok := api.AuditPersistenceMode_value[raw]
 	mode := api.AuditPersistenceMode(value)

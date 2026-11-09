@@ -82,6 +82,7 @@ class AutomaticSetupTests(unittest.TestCase):
                 'AUDIT_JOURNAL_WRITER_IDENTITIES':'spiffe://unit/qualified-writer',
                 'MAX_MEDIATED_BODY_BYTES':'65536','AUDIT_CAPTURE_MAX_BYTES':'4096','AUDIT_REDACT_PATTERNS':'[]',
                 'RUNTIME_STATE_DIRECTORY':str(root/'state')}
+            env.pop('AUDIT_PERSISTENCE_MODE', None)
             for adapter in ('envoy','shadi','openshell'):
                 with self.subTest(adapter=adapter):
                     result=subprocess.run(['docker','compose','--env-file','/dev/null','-f',str(RUNTIME/'compose.yaml'),
@@ -96,6 +97,7 @@ class AutomaticSetupTests(unittest.TestCase):
                     self.assertFalse(controller.get('group_add'))
                     self.assertFalse(controller.get('command'))
                     server=services['mediation-core']
+                    self.assertEqual(server['environment']['AUDIT_PERSISTENCE_MODE'], 'AUDIT_PERSISTENCE_MODE_CFN')
                     self.assertEqual(server['environment']['BFF_GRPC_AUDIT_WRITER_IDENTITIES'],'spiffe://unit/qualified-writer')
                     self.assertTrue(next(v for v in server['volumes'] if v['target']=='/run/journal/server')['read_only'])
                     client=services[{'envoy':'envoy','shadi':'agentbridge','openshell':'openshell-middleware'}[adapter]]

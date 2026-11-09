@@ -22,7 +22,7 @@ For native SHADi, set the installation-wide immutable image references under
 the blank defaults keep bindings inactive. See the [operator guide](operator.md).
 
 `runtime.enabled=false` installs only the controller. With runtime enabled,
-`mediationCore.auditPersistenceMode` selects audit initialization; internal modes
+`mediationCore.auditPersistenceMode` defaults to `AUDIT_PERSISTENCE_MODE_CFN`; internal modes
 require `postgres.enabled=true` and the existing password Secret. Journal server
 TLS remains mandatory. The optional Explorer uses `frontend.enabled=true` and
 same-origin `/api`. Runtime ConfigMaps contain nonsecret settings; TLS and DB
@@ -41,8 +41,8 @@ for SHADi generation. Helm only renders configuration; rendering alone does
 not prove live CF/CE, application, trust or audit-delivery acceptance.
 
 CFN audit forwarding uses the same protected `operator.runtime.CF_ENFORCEMENT_*` settings
-as the runtimes. Set `mediationCore.auditPersistenceMode=AUDIT_PERSISTENCE_MODE_CFN` and
-`postgres.enabled=false` for forwarding without local storage. PostgreSQL and Explorer are debug
+as the runtimes. The default mode forwards only to CFN. Set
+`postgres.enabled=false` to omit the optional debug database. PostgreSQL and Explorer are debug
 tools. Manifest rendering alone does not qualify live delivery or production TLS; see the
 [audit integration contract](../../../docs/specs/audit-persistence-settings.md).
 

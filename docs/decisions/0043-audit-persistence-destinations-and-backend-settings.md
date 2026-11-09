@@ -58,7 +58,11 @@ Unspecified and unknown values are invalid; they must not silently disable persi
 
 At **every backend boot**, `ioc-mediation-core` reads `AUDIT_PERSISTENCE_MODE` once and uses it
 as the initial active mode. If absent or empty, the default is
-`AUDIT_PERSISTENCE_MODE_INTERNAL`. Invalid values fail configuration validation.
+`AUDIT_PERSISTENCE_MODE_CFN`. Invalid values fail configuration validation.
+
+**Default amendment — 2026-11-09, Rafael:** absent or empty configuration now selects
+CFN-only persistence instead of the original internal default. Explicit internal/dual modes
+remain available for debug and demo profiles.
 
 `SettingsService.GetSettings` returns the active mode. `UpdateSettings` changes it immediately
 for subsequent audit records, without restarting the backend or adapters and without rewriting
