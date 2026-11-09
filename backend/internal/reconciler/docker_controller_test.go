@@ -21,6 +21,7 @@ type fakeDockerPlatform struct {
 	beforeApply  func()
 	beforeVerify func()
 	stopped      []string
+	lastPlan     HTTPPlan
 }
 
 func (f *fakeDockerPlatform) EngineIdentity(context.Context) (string, error) {
@@ -30,7 +31,8 @@ func (f *fakeDockerPlatform) EngineIdentity(context.Context) (string, error) {
 func (f *fakeDockerPlatform) Model(context.Context) (ComposeModel, string, error) {
 	return f.model, f.digest, nil
 }
-func (f *fakeDockerPlatform) Apply(_ context.Context, _ HTTPPlan, _ string, _ []string) error {
+func (f *fakeDockerPlatform) Apply(_ context.Context, plan HTTPPlan, _ string, _ []string) error {
+	f.lastPlan = plan
 	f.applies++
 	if f.beforeApply != nil {
 		f.beforeApply()

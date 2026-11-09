@@ -95,7 +95,10 @@ class Installation:
         self.state, self.env, self.images = state, env, images
 
     def run(self, *command, **kwargs):
-        environment = {key: value for key, value in self.env.items() if key != 'DOCKER_DEFAULT_PLATFORM'}
+        # The gateway has its own resolved Compose project. Inherited env-file
+        # selection would reload CF's platform override after it was removed.
+        environment = {key: value for key, value in self.env.items()
+                       if key != 'DOCKER_DEFAULT_PLATFORM' and not key.startswith('COMPOSE_')}
         kwargs.setdefault('timeout', int(self.env.get('DEMO_COMMAND_TIMEOUT', '300')))
         return subprocess.run([str(item) for item in command], env=environment, cwd=ROOT, check=True, **kwargs)
 

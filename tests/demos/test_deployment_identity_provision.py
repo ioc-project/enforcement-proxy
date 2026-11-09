@@ -133,7 +133,10 @@ class DeploymentArtifactTest(unittest.TestCase):
             original = json.loads((Path(directory) / "identities.json").read_text())
             path.write_text(yaml.safe_dump(original))
             self.assertEqual(deployment_identity.load_deployment_identity("envoy", path, project="fresh-noa").mas_id, "fresh-mas-id")
-            for text in ("mas_id: first\nmas_id: second\nworkloads: []\n", "---\nmas_id: one\n---\nmas_id: two\n"):
+            aliased = yaml.safe_dump(original).replace('mas_id: fresh-mas-id', 'mas_id: &canonical fresh-mas-id')
+            aliased = aliased.replace('agent_id: ' + original['workloads'][0]['agent_id'],
+                                      'agent_id: *canonical', 1)
+            for text in ("mas_id: first\nmas_id: second\nworkloads: []\n", "---\nmas_id: one\n---\nmas_id: two\n", aliased):
                 path.write_text(text)
                 with self.assertRaises(ValueError):
                     deployment_identity.load_deployment_identity("envoy", path, project="fresh-noa")

@@ -141,10 +141,22 @@ Keep the flavor boundary narrow: OpenShell owns transport authentication, sandbo
 translation and middleware mapping. Authorization, CF configuration/client, capture, journal,
 controller reconciliation, persistence and read/UI surfaces remain common. The NOA Docker profile uses
 the same running CF/OXP, mediation core, PostgreSQL and Explorer as the Envoy and SHADi Docker
-demos. One protected owner file, canonical provisioning and controller installation survive
+demos. One protected owner file, canonical identity input and controller installation survive
 adapter switches; only adapter/workload resources are retired. There is no parallel backend
 or per-flavor database. Native OpenShell generation files are separate from application PKI
 artifacts so switching to Envoy/SHADi does not create unused credentials or relax key-loss checks.
+
+The Docker demo supports both owned bootstrap and external canonical YAML attachment through
+the [automatic setup contract](adapter-setup.md#canonical-input-and-native-projections). External attachment has
+no provisioning receipt. The controller watches the canonical source, explicitly projects its
+workload references and records each actual sandbox UUID without changing canonical IDs. Owned
+bootstrap receipt validation remains mandatory. YAML changes and unexpected physical instances
+revoke old generations before fresh activation; browser ingress gets no fabricated sandbox.
+Generated mappings include the canonical `workload_ref` as provenance, independent of JWT caller
+selection. The verifier uses that reference and expected ID, so equal strings across agent/MCP
+kinds do not collide in a raw-ID role dictionary.
+The [migration contract](adapter-setup.md#contract-for-the-demos-reorganization-migration) lists
+the required changes for the separate demos repository. This work has no new live acceptance run.
 
 The [automatic setup contract](adapter-setup.md) remains canonical: supplied existing MAS/member
 IDs, native deployment context and protected installation policy, never CFN name/URL lookup or an

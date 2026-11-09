@@ -46,6 +46,12 @@ This amendment introduces no CFN wire schema or delivery date.
 > route generation described here follows SHADi's later release; the Envoy scope is unchanged.
 > OpenShell middleware registration is not covered by this ADR.
 
+**Implementation note — 2026-11-09:** Docker OpenShell external attachment uses this canonical
+identity/reconciliation model, with explicit native reference projection and protected owned
+receipts. The [setup specification](../specs/adapter-setup.md#canonical-input-and-native-projections)
+describes the implementation. Gateway registration remains governed by the pinned OpenShell
+integration; local implementation does not establish live release qualification.
+
 ## Context
 
 At decision time, the demo setup combined a resolved MAS ID with separately configured agent aliases and

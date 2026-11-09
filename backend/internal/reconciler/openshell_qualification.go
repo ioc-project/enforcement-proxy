@@ -95,7 +95,7 @@ func (d *DockerRuntime) VerifyOpenShell(ctx context.Context, plan HTTPPlan) (str
 	for _, key := range materialSortedNames(plan.OpenShell.Sandboxes) {
 		want := plan.OpenShell.Sandboxes[key]
 		bound, ok := r.Sandboxes[key]
-		if !ok || bound.Name != want.Name || bound.Service != want.Service || !openShellUUID.MatchString(bound.ID) {
+		if !ok || bound.WorkloadRef != want.WorkloadRef || bound.Name != want.Name || bound.Service != want.Service || !openShellUUID.MatchString(bound.ID) {
 			return "", errors.New("invalid OpenShell UUID binding")
 		}
 		status, err := d.openShellGet(ctx, r, bound.Name)

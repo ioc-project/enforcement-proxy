@@ -22,9 +22,10 @@ var openShellUUID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-
 var openShellEnvKey = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 type openShellSandbox struct {
-	ID      string `json:"id"`
-	Name    string `json:"name"`
-	Service string `json:"service"`
+	WorkloadRef string `json:"workload_ref"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Service     string `json:"service"`
 }
 type openShellReceipt struct {
 	Version          int                         `json:"version"`

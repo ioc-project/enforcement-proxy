@@ -144,9 +144,10 @@ class Runtime:
         assert self.environment.get('RUNTIME_ADAPTER') == 'openshell', 'Not the recorded NOA OpenShell installation'
         self.project = self.environment['COMPOSE_PROJECT_NAME']
         assert self.project == json.loads((DEMO / 'cf-contract.json').read_text())['project'], 'Refusing unrelated project'
-        self.identity = OpenShellIdentity(self.environment['DEMO_IDENTITY_DIRECTORY'], self.project)
-        projected = json.loads(Path(self.environment['RUNTIME_IDENTITY_FILE']).read_text())
-        assert projected == self.identity.projection(), 'Applied identity input differs from canonical provisioning'
+        self.identity = OpenShellIdentity(self.environment['DEMO_CANONICAL_IDENTITY_FILE'], self.project,
+            receipt=self.environment.get('RUNTIME_IDENTITY_RECEIPT') or None)
+        assert Path(self.environment['RUNTIME_IDENTITY_FILE']) == Path(self.environment['DEMO_CANONICAL_IDENTITY_FILE']), \
+            'Runtime must watch the canonical identity input'
         self.middleware = self.service('openshell-middleware')
         self.client = self.service('openshell-client')
         inspection = json.loads(run(['docker', 'inspect', self.middleware], text=True).stdout)[0]
@@ -160,7 +161,7 @@ class Runtime:
         self.sandboxes = {}
         for sandbox in config['sandboxes']:
             assert sandbox['mas_id'] == self.identity.mas_id, 'Sandbox belongs to another canonical MAS'
-            role = self.identity.role(sandbox['agent_id'])
+            role = self.identity.role(sandbox['agent_id'], sandbox['workload_ref'])
             assert role in (*AGENTS, 'mcp') and role not in self.sandboxes
             actual = by_id.get(sandbox['sandbox_id'])
             assert actual is not None, 'Sandbox inventory changed during qualification'
