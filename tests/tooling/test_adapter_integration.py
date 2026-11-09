@@ -37,13 +37,11 @@ class AdapterIntegrationConfigurationTests(unittest.TestCase):
                 self.assertEqual(upstream['address'], 'fixture')
 
     def test_adapter_journals_explicitly_select_internal_storage(self):
-        sys.path.insert(0, str(ROOT / 'scripts/integration'))
-        try:
-            spec = importlib.util.spec_from_file_location('shadi_audit_boot', ROOT / 'scripts/integration/shadi_verifier_e2e.py')
-            shadi = importlib.util.module_from_spec(spec)
+        spec = importlib.util.spec_from_file_location('shadi_audit_boot', ROOT / 'scripts/integration/shadi_verifier_e2e.py')
+        shadi = importlib.util.module_from_spec(spec)
+        # Full discovery may already have loaded the Minikube activation module.
+        with patch.dict(sys.modules, {'activation': composed._activation, 'composed_envoy_e2e': composed}):
             spec.loader.exec_module(shadi)
-        finally:
-            sys.path.pop(0)
 
         class JournalConfigured(Exception):
             pass
