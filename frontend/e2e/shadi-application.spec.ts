@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 import { expect, test } from "@playwright/test";
 
 test("shows confirmed sender application while preserving authorization-only semantics", async ({

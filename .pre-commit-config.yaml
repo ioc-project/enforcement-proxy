@@ -1,0 +1,29 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
+# Install once per clone with `pre-commit install`. Clones that use the Beads hooks
+# (core.hooksPath=.beads/hooks) run these hooks from .beads/hooks/pre-commit instead.
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-added-large-files
+      - id: check-case-conflict
+      - id: check-merge-conflict
+      - id: detect-private-key
+  - repo: https://github.com/google/addlicense
+    rev: v1.2.0
+    hooks:
+      - id: addlicense
+        args: [-f, .github/license-header.txt]
+        exclude: |
+          (?x)^(
+            backend/third_party/|                 # vendored upstream sources keep their notice
+            frontend/\.yarn/|                     # vendored Yarn release
+            frontend/src/api/generated/|          # generated from the headed protos
+            backend/bpf/.*\.c$|                   # eBPF programs declare GPL to the kernel; licence pending
+            .*/testdata/|                         # golden inputs are compared byte for byte
+            .*/helm/(.*/)?templates/|             # a '#' comment would render into manifests
+            \.beads/|\.beads-hooks/|\.agents/|\.codex/|\.claude/|  # local tooling and agent state
+            docs/|pm/                             # documentation is covered by LICENSE.txt
+          )

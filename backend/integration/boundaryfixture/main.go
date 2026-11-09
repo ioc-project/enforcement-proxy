@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+// SPDX-License-Identifier: Apache-2.0
+
 // boundaryfixture is an isolated Collector/CF/journal/upstream test double.
 // It demonstrates adapter ordering, not production CE/OXP qualification.
 package main

@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """Independent execution receipts around the published NOA application's calls.
 
 Mounted by the demos, without rebuilding or changing the upstream application.

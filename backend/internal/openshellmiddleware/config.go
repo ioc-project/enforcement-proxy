@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+// SPDX-License-Identifier: Apache-2.0
+
 // Package openshellmiddleware adapts the public OpenShell middleware contract to
 // the shared reference-only enforcement service. It does not proxy traffic.
 package openshellmiddleware

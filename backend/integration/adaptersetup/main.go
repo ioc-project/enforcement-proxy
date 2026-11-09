@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+// SPDX-License-Identifier: Apache-2.0
+
 // Command adaptersetup prepares disposable protocol-test material through the
 // production SHADi planner/materializer. It is never packaged as a controller.
 package main

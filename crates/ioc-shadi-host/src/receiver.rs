@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+// SPDX-License-Identifier: Apache-2.0
+
 //! Minimal public A2A executor, not a copy of SHADi's private CLI executor.
 //! No receiving-side policy hook or response observation is installed.
 use super::*;

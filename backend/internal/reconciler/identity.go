@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+// SPDX-License-Identifier: Apache-2.0
+
 // Package reconciler binds declared logical identities to deployment inventory.
 // It does not discover or validate identities through a CFN registry.
 package reconciler

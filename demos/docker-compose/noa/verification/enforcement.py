@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """NOA enforcement qualification with real MAS requests, for the Envoy and SHADi adapters.
 
 A BLOCK is decided by Demo-CE, from the evidence selected by its JSON content rules, so every case is a

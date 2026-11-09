@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """Compose container names for physical Kubernetes Deployments; DNS aliases stay stable."""
 import re
 import importlib.util

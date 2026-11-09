@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """Controlled real-Envoy acceptance driver; provision with composed_envoy_e2e.py.
 
 The fixture counter is independent of audit records. The CF endpoint may be a

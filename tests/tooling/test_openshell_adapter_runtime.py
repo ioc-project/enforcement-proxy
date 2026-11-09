@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """Offline OpenShell packaging/client/relay checks; never mutate a live stack."""
 import hashlib
 from io import BytesIO

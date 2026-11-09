@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """SHADi positive-flow evidence: audit records and execution counters.
 
 The SHADi runtime sends activity references: Demo-CE resolves evidence for its configured rules, so there is

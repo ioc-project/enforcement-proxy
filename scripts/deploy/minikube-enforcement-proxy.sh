@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 # Build/load/deploy the canonical identity controller and optional shared audit services.
 # Per-MAS adapter resources, credentials and routes are owned by the controller.
 

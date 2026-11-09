@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """The lifecycle driver must never treat stale/mismatched receipts as Active."""
 from datetime import datetime, timedelta, timezone
 import importlib.util

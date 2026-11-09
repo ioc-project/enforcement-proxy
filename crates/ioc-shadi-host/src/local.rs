@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+// SPDX-License-Identifier: Apache-2.0
+
 //! Private operator-owned IPC, never exposed to sandboxed workers or TCP.
 use super::*;
 use serde_json::json;

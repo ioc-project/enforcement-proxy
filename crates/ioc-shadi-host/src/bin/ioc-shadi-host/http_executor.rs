@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+// SPDX-License-Identifier: Apache-2.0
+
 //! Hands an authorized message to an HTTP application: POSTs the body to the endpoint with the activity's `traceparent`
 //! and expects JSON `{"response": "<text>"}` back. This is not a receiver policy gate.
 use anyhow::{Context, Result};

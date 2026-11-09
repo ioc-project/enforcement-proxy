@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+// SPDX-License-Identifier: Apache-2.0
+
 //! Trusted sender host, independent of demo business logic. No relay or receiver gate.
 use anyhow::{anyhow, Context, Result};
 use ioc_shadi_verifier::{Activity, DispatchVerifier, RemoteVerifier, VerifierConfig};

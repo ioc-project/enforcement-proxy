@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 # Shared by the demo, local Compose runtime and Minikube helper. Never source .env files.
 
 _enforcement_dotenv_parser="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/literal_dotenv.py"

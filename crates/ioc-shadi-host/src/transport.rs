@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+// SPDX-License-Identifier: Apache-2.0
+
 //! Persistent SLIM transport; channels and their authorization gates remain per message.
 use crate::{HostConfig, Peer};
 use a2a::{Message, Part, Role, SendMessageRequest, SendMessageResponse, TaskState};

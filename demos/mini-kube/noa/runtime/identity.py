@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """Strict owner-declared canonical IDs; no registry reads or name resolution."""
 from pathlib import Path
 import json

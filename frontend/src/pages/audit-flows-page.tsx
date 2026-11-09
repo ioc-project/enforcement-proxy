@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { FilterX, SlidersHorizontal } from "lucide-react";

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+// SPDX-License-Identifier: Apache-2.0
+
 //! Small binding from upstream generic-stdio to an already-sandboxed child.
 use agentbridge::adapters::generic_stdio::read_response;
 use anyhow::{anyhow, Context, Result};

@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """Isolated Docker controller lifecycle qualification, without demos or CFN reads.
 
 Uses explicit test owner IDs and the published-contract protocol fixture image.

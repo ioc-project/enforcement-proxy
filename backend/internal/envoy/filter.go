@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+// SPDX-License-Identifier: Apache-2.0
+
 // The HTTP filter adapts transport-neutral mediation to an Envoy-like HTTP
 // callback model. The concrete Envoy ABI lives in cmd/ioc-sidecar-core.
 package envoy

@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """Real TCP regressions for the OpenShell ingress tunnel, without a live gateway."""
 from contextlib import contextmanager
 import importlib.util

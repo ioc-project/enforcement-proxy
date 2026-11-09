@@ -1,4 +1,10 @@
 #!/usr/bin/env sh
 set -eu
 cd "$(git rev-parse --show-toplevel)"
+# core.hooksPath points here, so `pre-commit install` refuses; run its hooks explicitly.
+if [ -f .pre-commit-config.yaml ] && command -v pre-commit >/dev/null 2>&1; then
+    pre-commit run --hook-stage pre-commit
+else
+    printf '%s\n' 'pre-commit is not installed; license headers are checked in CI.' >&2
+fi
 python3 scripts/beads/main_sync.py check --offline --staged

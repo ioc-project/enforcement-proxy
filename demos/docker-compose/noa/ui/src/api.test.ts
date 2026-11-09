@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 import { afterEach, expect, it, vi } from "vitest";
 import { askNOA } from "./api";
 afterEach(() => vi.unstubAllGlobals());

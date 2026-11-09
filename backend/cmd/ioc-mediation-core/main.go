@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+// SPDX-License-Identifier: Apache-2.0
+
 // ioc-mediation-core owns PostgreSQL-backed AuditRecord reads and internal
 // gRPC journal appends; its settings API controls audit destinations at runtime.
 package main

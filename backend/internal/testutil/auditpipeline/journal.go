@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+// SPDX-License-Identifier: Apache-2.0
+
 // Package auditpipeline connects adapter tests to the real asynchronous journal
 // and controller gRPC validation, with an in-memory persistence boundary.
 package auditpipeline

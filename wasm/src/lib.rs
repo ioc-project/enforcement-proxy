@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+// SPDX-License-Identifier: Apache-2.0
+
 use log::info;
 use proxy_wasm::hostcalls::{define_metric, increment_metric};
 use proxy_wasm::traits::{Context, HttpContext, RootContext};
