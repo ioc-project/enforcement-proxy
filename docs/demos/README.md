@@ -31,8 +31,8 @@ the deliverable rather than presenter discretion, and a scenario without them is
   gateway. The former SHADi proposal fixture is retired from the NOA demo. See
   [current requirements and evidence](../../demos/docker-compose/noa/README.md).
 
-The December release moves AgentBridge enforcement to OpenShell (ADR 0045). This development
-branch adds the [NOA OpenShell harness](../../demos/docker-compose/noa/openshell/README.md), with
+The December release moves AgentBridge enforcement to OpenShell (ADR 0045). Main includes
+the [NOA OpenShell harness](../../demos/docker-compose/noa/openshell/README.md), with
 generated authenticated gateway setup, native HTTP A2A/MCP/model clients and explicit real
 CF/OXP verification requirements. The three Docker flavors now share one running backend,
 owner environment, canonical provisioning and controller state rather than per-flavor CF/audit stacks. The

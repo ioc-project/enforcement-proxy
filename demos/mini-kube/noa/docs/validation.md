@@ -826,18 +826,21 @@ make demo name=noa adapter=shadi infra=mini-kube action=verify
 
 | Adapter | Required evidence |
 |---|---|
-| Envoy ALLOW | All three specialists execute; A2A, MCP and LLM decisions match native Observe trace/span references; MCP/LLM native pre-call events are present |
-| Envoy BLOCK | Controlled specialist delegation is blocked without executing the target; native SDK MCP/LLM client controls independently exercise allow/block policies |
+| Envoy ALLOW | All three specialists execute; governed A2A and MCP decisions match native Observe trace/span references; MCP native pre-call events are present. The configured opaque HTTPS model endpoint remains outside enforcement coverage |
+| Envoy BLOCK | Controlled specialist delegation is blocked without executing the target; native SDK MCP client controls independently exercise allow/block policies. LLM enforcement probes are excluded |
 | Envoy CFN outage | The first governed boundary fails closed and no protected specialist executes; CFN is restored in `finally` |
 | SHADi ALLOW | Four sender routes have ALLOW authorizations and successful linked reply observations; independent moderator/specialist counters increase |
 | SHADi BLOCK | Sensitive schedule delegation has a recorded BLOCK and the target counter does not increase |
 | SHADi CFN outage | Ingress fails with the exact request's classified CF unavailable/timeout authorization and distinct trusted-host send reference; all independent execution counters remain unchanged; CFN is restored in `finally` |
 
-The Envoy driver additionally checks Audit Flows and all current `Qualified`
-bindings: three specialists, plus the moderator in the protected profile. A
-normal verification requires no increase in journal drop/failure counters and
-empty final queues; deliberate earlier outage counters remain visible. Model refusal alone
-is not a successful policy test. Failed attempts retain evidence.
+The Envoy driver independently reads the selected run records from CFN and checks
+current binding identities, generations, runtime gates and coverage. Supported
+bindings require `Qualified=True`; opaque HTTPS and identity-only members retain
+explicit `PartialUnsupportedCoverage` instead of claiming full qualification.
+Normal verification requires no increase in `ioc.audit_cfn_dropped_total` and
+empty final queues (`ioc.audit_cfn_queue_depth=0`). Delivery failures during the
+controlled CFN outage may increase; audit reachability does not gate activation.
+Model refusal alone is not a successful policy test. Failed attempts retain evidence.
 
 On outage, the native application's error response can omit `session_id`. The
 driver then requires a unique request marker in the captured audit body, a
@@ -867,8 +870,8 @@ verification excludes LLM enforcement probes and records this scope explicitly.
 Earlier dated LLM results above belong to their former gateway setup. SHADi governs
 ingress/A2A and native MCP sender authorization, while LLM calls remain direct.
 Native MCP allow/block, CFN outage and recovery were checked separately as above.
-Development CF/journal
-plaintext exceptions are explicit. Production identity, general bypass resistance,
+Development CF plaintext exceptions are explicit; policy and audit share the same
+CF connection. There is no proxy journal service. Production identity, general bypass resistance,
 NetworkPolicy and semantic CASA remain outside this evidence. The scoped eBPF
 MCP init guard is installed and measured above; no host propagator, DaemonSet,
 NetworkPolicy or production qualification is claimed.
