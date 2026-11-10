@@ -24,6 +24,7 @@ import (
 	common "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/common"
 	kube "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/common/kube"
 	envoyadapter "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/envoy"
+	native "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/openshell/native"
 	shadiadapter "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/shadi"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/runtimegate"
 )
@@ -136,4 +137,8 @@ func (p PodProbe) InstallSHADiCredentials(ctx context.Context, pod corev1.Pod, c
 		return fmt.Errorf("trusted credential installation failed")
 	}
 	return nil
+}
+
+func (p PodProbe) OpenShellCommand(ctx context.Context, pod corev1.Pod, input []byte, args []string) ([]byte, error) {
+	return native.Exec(ctx, p.Config, p.Client, pod, input, args)
 }

@@ -16,8 +16,12 @@ trust is a prerequisite for generic adoption; the [NOA demo](../../demos/docker-
 generates its own scoped gateway, TLS/JWT trust and registration from existing demo inputs.
 No owner-maintained adapter routes or additional CFN registry queries are added. Its
 [middleware contract](openshell-middleware.md) is separately pinned and records scoped local real
-CF/OXP evidence. Kubernetes OpenShell is unsupported; full live external-onboarding/switching,
-production qualification and acceptance of the Proposed LLM release amendment remain separate.
+CF/OXP evidence. The experimental Kubernetes path now implements native v0.1.6 discovery,
+provisioning, physical qualification, activation and retirement through the Kubernetes compute
+driver. The [dated native qualification](../../deployments/helm/ioc-enforcement-proxy/operator.md#native-qualification-2026-11-10)
+covers the upstream gateway/driver, sandbox exec, physical resource contract and CNI enforcement.
+Full live external-onboarding/switching, integrated CF policy flows, production qualification and
+acceptance of the Proposed LLM release amendment remain separate.
 
 Docker owners provide one identity YAML and the installation environment. The reusable launcher
 captures the native Compose project, working directory, files and env-file inputs and enrolls

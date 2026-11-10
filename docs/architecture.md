@@ -113,7 +113,7 @@ preserve mode for operator-managed Istio chains.
 | `crates/ioc-shadi-verifier`, `crates/ioc-shadi-host` | Pinned upstream verifier, direct SLIM hosts and optional sandboxed stdio workers. `ioc-shadi-host` also builds the host binary (`ingress` and `http-executor` roles), image `ioc-scaling-enforcement-proxy-shadi-host` |
 | `backend/internal/reconciler`, `backend/internal/operator`, `cmd/ioc-operator` | Shared Docker/Kubernetes identity propagation, generated adapter setup and fenced reconciliation; dated [NOA Minikube evidence](../demos/mini-kube/noa/docs/validation.md) qualifies its earlier demo profile |
 | `backend/bpf/mcp_ingress` | Scoped NOA MCP ingress packet guard; one-shot namespace loader and isolated kernel qualification, separate from mediation |
-| OpenShell middleware adapter | Experimental Go v0.1.6 middleware and Docker sandbox planner/applier; replaces the proxy-owned supervisor. Local NOA real CF/OXP qualification passed; scope and limits are in the development guide |
+| OpenShell middleware adapter | Experimental Go v0.1.6 middleware, Docker planner/applier and native Kubernetes operator using Agent Sandbox. Local NOA CF/OXP evidence and the [Kubernetes driver qualification](../deployments/helm/ioc-enforcement-proxy/operator.md#native-qualification-2026-11-10) have separate scopes |
 | SDK/Cilium | Targets, not implemented adapters |
 | `crates/ioc-slim-mcp-host` | Experimental native MCP sender verifier at a pinned public fork revision; reuses the Go authorization/CFN delivery path and linked responses. Separate SLIM 2.0 workspace, no SHADi source changes |
 

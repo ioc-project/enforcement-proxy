@@ -4,6 +4,14 @@ SPDX-License-Identifier: Apache-2.0
 */ -}}
 
 {{- if .Values.operator.enabled }}
+{{- if .Values.openshell.enabled }}
+{{- if not .Values.openshell.cniQualified }}{{ fail "OpenShell requires explicit CNI qualification (openshell.cniQualified)" }}{{ end }}
+{{- if not .Values.openshell.agentSandboxInstalled }}{{ fail "OpenShell requires an existing official Agent Sandbox controller and CRDs" }}{{ end }}
+{{- $installation := required "OpenShell requires operator.installationID" .Values.operator.installationID }}
+{{- range $key := list "OPENSHELL_GATEWAY_IMAGE" "OPENSHELL_SANDBOX_IMAGE" "OPENSHELL_SUPERVISOR_IMAGE" "OPENSHELL_CLIENT_IMAGE" "OPENSHELL_MIDDLEWARE_IMAGE" }}
+{{- if not (regexMatch "^[^[:space:]@]+@sha256:[a-f0-9]{64}$" (toString (index $.Values.operator.runtime $key))) }}{{ fail (printf "%s requires an immutable sha256 digest" $key) }}{{ end }}
+{{- end }}
+{{- end }}
 {{- if empty .Values.operator.workloadNamespaces }}{{ fail "workloadNamespaces must explicitly select adoption namespaces" }}{{ end -}}
 {{- $cf := required "runtime.CF_ENFORCEMENT_ADDRESS is required" .Values.operator.runtime.CF_ENFORCEMENT_ADDRESS -}}
 {{- if eq (toString .Values.operator.runtime.BOUNDARY_ACTIVITY_ENABLED) "true" -}}
@@ -21,7 +29,13 @@ metadata:
   labels:
     {{- include "operator.labels" . | nindent 4 }}
 data:
+  {{- if .Values.openshell.enabled }}
+  OPENSHELL_CNI_QUALIFIED: "true"
+  OPENSHELL_GATEWAY_SERVICE_ACCOUNT: {{ printf "%s-openshell-gateway" (include "operator.name" .) | quote }}
+  OPENSHELL_SANDBOX_SERVICE_ACCOUNT: {{ printf "%s-openshell-sandbox" (include "operator.name" .) | quote }}
+  {{- end }}
   {{- range $key, $value := .Values.operator.runtime }}
+  {{- if has $key (list "OPENSHELL_CNI_QUALIFIED" "OPENSHELL_GATEWAY_SERVICE_ACCOUNT" "OPENSHELL_SANDBOX_SERVICE_ACCOUNT") }}{{ fail "OpenShell qualification and ServiceAccounts are chart-owned policy" }}{{ end }}
   {{ $key }}: {{ $value | toString | quote }}
   {{- end }}
 

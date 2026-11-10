@@ -22,6 +22,9 @@ import (
 	kube "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/common/kube"
 	activation "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/controller/activation"
 	envoyadapter "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/envoy"
+	nativeopenshell "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/openshell"
+	native "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/openshell/native"
+	openruntime "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/openshell/runtime"
 	shadiadapter "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/shadi"
 	shadiruntime "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/shadi/runtime"
 	optest "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/tests/support/operator"
@@ -191,6 +194,13 @@ func ShadiRuntime(r *Reconciler) *shadiruntime.Runtime {
 	}}
 }
 
+func OpenShellRuntime(r *Reconciler) *openruntime.Runtime {
+	transport, _ := r.Probe.(native.CommandTransport)
+	return &openruntime.Runtime{Client: r, Config: r.Config, Native: &native.Client{Transport: transport}, Revoke: func(ctx context.Context, b *unstructured.Unstructured, phase string) error {
+		return (&activation.Writer{Client: r, Config: r.Config}).Write(ctx, b, nil, true, phase)
+	}}
+}
+
 var Hash = common.Hash
 
 var ConfigurationHash = common.ConfigurationHash
@@ -200,3 +210,7 @@ var ShadiDirectoryName = shadiadapter.DirectoryName
 var CanonicalSHADiVerifier = shadiruntime.Verifier
 
 var CanonicalSHADiTemplate = shadiruntime.Template
+
+var OpenShellService = nativeopenshell.Service
+
+var OpenShellDeployment = nativeopenshell.Deployment

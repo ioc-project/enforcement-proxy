@@ -24,6 +24,8 @@ hosts own SHADi/SLIM transport outside the Go backend.
 | `operator/controller/{status,watches}` | Binding status publication and scoped event-to-request mapping |
 | `operator/shadi` | Private credential protocol, trusted Pod projections and execution comparisons |
 | `operator/shadi/runtime` | Native resources, credential custody, artifacts and qualification |
+| `operator/openshell` | PKI/trust validation, gateway configuration and native resource projections |
+| `operator/openshell/{native,state,topology,runtime}` | Native CLI/physical checks, protected receipts, workload planning and owned resources |
 | `reconciler` | Docker installation supervision, adapter generation and protected physical receipts |
 | `reconciler/declaration` | Canonical identity schema, revision and exact scoped owner binding |
 | `reconciler/environment` | Bounded literal dotenv input without shell or Compose interpolation |
