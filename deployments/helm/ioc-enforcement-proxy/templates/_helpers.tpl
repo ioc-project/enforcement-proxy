@@ -26,12 +26,3 @@ app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end -}}
 {{- define "ep.image" -}}{{ .repository }}:{{ .tag }}{{- end -}}
-{{- define "ep.dbSecret" -}}{{ default (printf "%s-database" (include "ep.fullname" .)) .Values.postgres.existingSecret }}{{- end -}}
-{{- define "ep.clientSecret" -}}{{ default (printf "%s-journal-client" (include "ep.fullname" .)) .Values.journal.clientSecret }}{{- end -}}
-{{- define "ep.serverSecret" -}}{{ default (printf "%s-journal-server" (include "ep.fullname" .)) .Values.journal.serverSecret }}{{- end -}}
-
-{{- define "ep.validateAdapter" -}}
-{{- if and (not .Values.postgres.enabled) (has .Values.mediationCore.auditPersistenceMode (list "AUDIT_PERSISTENCE_MODE_INTERNAL" "AUDIT_PERSISTENCE_MODE_INTERNAL_AND_CFN")) -}}
-{{- fail "internal audit persistence requires postgres.enabled=true" -}}
-{{- end -}}
-{{- end -}}

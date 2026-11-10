@@ -94,7 +94,7 @@ class NativeSDKActivityTest(unittest.TestCase):
             'outcomes': ['returned', 'refused: Error', 'refused: Error']})
         evidence = []
         current.verify_sdk_events(cluster, ROOT, 'ioc-noa-demo',
-            Mock(return_value=(200, {'records': records})), 'http://audit', Mock(return_value=events),
+            Mock(return_value=(200, {'data': [{'source': 'PROXY', 'resource_type': 'ENFORCEMENT_PROXY', 'audit_information': record} for record in records], 'pageInfo': {'page': 0, 'pageSize': 100, 'totalElements': len(records)}})), 'http://audit', Mock(return_value=events),
             include_llm=False, identities=ids, evidence=evidence)
         self.assertEqual(cluster.kubectl.call_count, 1)
         self.assertTrue(evidence[0]['passed'])
@@ -104,7 +104,7 @@ class NativeSDKActivityTest(unittest.TestCase):
         failed = []
         with patch.object(current.time, 'monotonic', side_effect=[0, 100]), self.assertRaises(AssertionError):
             current.verify_sdk_events(cluster, ROOT, 'ioc-noa-demo',
-                Mock(return_value=(200, {'records': records})), 'http://audit', Mock(return_value=events),
+                Mock(return_value=(200, {'data': [{'source': 'PROXY', 'resource_type': 'ENFORCEMENT_PROXY', 'audit_information': record} for record in records], 'pageInfo': {'page': 0, 'pageSize': 100, 'totalElements': len(records)}})), 'http://audit', Mock(return_value=events),
                 include_llm=False, identities=ids, evidence=failed)
         self.assertFalse(failed[0]['passed'])
         self.assertEqual(failed[0]['records'], records)

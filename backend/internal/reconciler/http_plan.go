@@ -31,27 +31,26 @@ type ComposeHealthcheck struct {
 }
 
 type ComposeService struct {
-	SecurityOpt           []string                     `json:"security_opt,omitempty"`
-	CapDrop               []string                     `json:"cap_drop,omitempty"`
-	Unsupported           []string                     `json:"-"`
-	JournalOnlyDependency string                       `json:"-"` // Gateway endpoint role, projected without credentials.
-	Tmpfs                 []string                     `json:"tmpfs,omitempty"`
-	Healthcheck           *ComposeHealthcheck          `json:"healthcheck,omitempty"`
-	Image                 string                       `json:"image"`
-	ImageID               string                       `json:"-"`
-	ImagePlatform         string                       `json:"-"`
-	Platform              string                       `json:"platform,omitempty"`
-	Entrypoint            []string                     `json:"entrypoint"`
-	Command               []string                     `json:"command"`
-	Scale                 *int                         `json:"scale,omitempty"`
-	Deploy                ComposeDeploy                `json:"deploy,omitempty"`
-	Networks              map[string]ComposeNetwork    `json:"networks,omitempty"`
-	DependsOn             map[string]ComposeDependency `json:"depends_on,omitempty"`
-	ContainerName         string                       `json:"container_name,omitempty"`
-	Ports                 []json.RawMessage            `json:"ports,omitempty"`
-	Environment           map[string]string            `json:"environment"`
-	NetworkMode           string                       `json:"network_mode"`
-	Volumes               []VolumeMount                `json:"volumes,omitempty"`
+	SecurityOpt   []string                     `json:"security_opt,omitempty"`
+	CapDrop       []string                     `json:"cap_drop,omitempty"`
+	Unsupported   []string                     `json:"-"`
+	Tmpfs         []string                     `json:"tmpfs,omitempty"`
+	Healthcheck   *ComposeHealthcheck          `json:"healthcheck,omitempty"`
+	Image         string                       `json:"image"`
+	ImageID       string                       `json:"-"`
+	ImagePlatform string                       `json:"-"`
+	Platform      string                       `json:"platform,omitempty"`
+	Entrypoint    []string                     `json:"entrypoint"`
+	Command       []string                     `json:"command"`
+	Scale         *int                         `json:"scale,omitempty"`
+	Deploy        ComposeDeploy                `json:"deploy,omitempty"`
+	Networks      map[string]ComposeNetwork    `json:"networks,omitempty"`
+	DependsOn     map[string]ComposeDependency `json:"depends_on,omitempty"`
+	ContainerName string                       `json:"container_name,omitempty"`
+	Ports         []json.RawMessage            `json:"ports,omitempty"`
+	Environment   map[string]string            `json:"environment"`
+	NetworkMode   string                       `json:"network_mode"`
+	Volumes       []VolumeMount                `json:"volumes,omitempty"`
 }
 type ComposeDeploy struct {
 	Replicas *int `json:"replicas,omitempty"`

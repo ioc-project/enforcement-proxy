@@ -362,9 +362,7 @@ def main():
                     status, result = ask(ALLOWED_QUESTION + '\nValidation marker: ' + marker, traceparent)
                     entry = {"outage": container, "status": status, "request_marker": marker, "traceparent": traceparent}
                     evidence["cases"].append(entry)
-                    if container == cfn:
-                        entry['records'] = wait_cf_outage(status, marker, traceparent, identities)
-                    elif container == oxp:
+                    if container == oxp:
                         entry['records'] = wait_context_outage(result, marker, traceparent, identities)
                 # Authorization or context is unavailable, so the specialist must not have run.
                 outage_after = counters()
@@ -376,6 +374,8 @@ def main():
                     assert_specialists_not_executed(outage_before, outage_after)
                 entry.update(before=outage_before, after=outage_after, passed=True)
             wait_deployment_ready()
+            if container == cfn:
+                entry['records'] = wait_cf_outage(status, marker, traceparent, identities)
             print("PASS: fail-closed with", container, "unavailable; dependency restored.", flush=True)
         evidence["passed"] = True
     except Exception as error:

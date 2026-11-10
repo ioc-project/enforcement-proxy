@@ -91,7 +91,7 @@ setting() { enforcement_dotenv "$1" "$cfn_deployment_root/.env" "$demo_env_file"
 demo_images="$(context_key RUNTIME_IMAGES)"
 # The same resolver as the public runtime, without shell/CF aliases overriding policy.
 while IFS= read -r key; do [[ -z "$key" ]] || unset "$key"; done < <(compgen -v | "$python" -c 'import sys; print("\n".join(k.strip() for k in sys.stdin if k.startswith("ENFORCEMENT_") and k.strip().endswith("_TAG")))')
-for key in CF_REGISTRY MEDIATION_CORE_IMAGE SIDECAR_IMAGE TRACEPARENT_WASM_IMAGE SHADI_VERIFIER_IMAGE SHADI_HOST_IMAGE SLIM_MCP_HOST_IMAGE OPERATOR_IMAGE OPERATOR_DOCKER_IMAGE MCP_GUARD_IMAGE OPENSHELL_MIDDLEWARE_IMAGE; do unset "$key"; done
+for key in CF_REGISTRY SIDECAR_IMAGE TRACEPARENT_WASM_IMAGE SHADI_VERIFIER_IMAGE SHADI_HOST_IMAGE SLIM_MCP_HOST_IMAGE OPERATOR_IMAGE OPERATOR_DOCKER_IMAGE MCP_GUARD_IMAGE OPENSHELL_MIDDLEWARE_IMAGE; do unset "$key"; done
 enforcement_resolve_images "$demo_images"
 OPERATOR_DOCKER_IMAGE="$(enforcement_image OPERATOR_DOCKER_IMAGE ENFORCEMENT_OPERATOR_TAG ioc-operator-docker ioc-scaling-enforcement-proxy-operator-docker)"
 export OPERATOR_DOCKER_IMAGE
@@ -151,7 +151,7 @@ prepare_helpers() {
   fi
 }
 build_runtime_images() {
-  local refs=("$MEDIATION_CORE_IMAGE") files=(Dockerfile.ioc-mediation-core) ref i
+  local refs=() files=() ref i
   refs+=("$(enforcement_image OPERATOR_DOCKER_IMAGE ENFORCEMENT_OPERATOR_TAG ioc-operator-docker ioc-scaling-enforcement-proxy-operator-docker)")
   files+=(Dockerfile.ioc-operator)
   if [[ "$adapter" == envoy ]]; then
@@ -200,7 +200,6 @@ start_workload() {
   # Public enrollment builds/acquires the controller and selected adapters,
   # then waits for Active. It creates routes/hosts/credentials and steers apps.
   if [[ "$adapter" == openshell ]]; then
-    compose up -d --no-build --wait mediation-core
     compose -f "$(context_key NOA_OPENSHELL_STATE_DIRECTORY)/bootstrap.compose.json" up -d --no-build --wait openshell-middleware
     openshell gateway-up
     runtime false up
@@ -242,7 +241,7 @@ case "$action" in
     if [[ "$adapter" == openshell ]]; then
       if [[ "$demo_build" == true || "$demo_images" == pull ]]; then build_runtime_images
       else
-        for ref in "$MEDIATION_CORE_IMAGE" "$OPERATOR_DOCKER_IMAGE" "$OPENSHELL_MIDDLEWARE_IMAGE"; do docker image inspect "$ref" >/dev/null; done
+        for ref in "$OPERATOR_DOCKER_IMAGE" "$OPENSHELL_MIDDLEWARE_IMAGE"; do docker image inspect "$ref" >/dev/null; done
       fi
     fi
     persist_configuration
@@ -283,7 +282,7 @@ case "$action" in
   down) stop_workload;;
   cf-stop) compose stop ioc-scale-cfn-svc;;
   cf-start) compose up -d --wait --no-deps ioc-scale-cfn-svc;;
-  reset) compose exec -T postgres psql -U postgres -d ioc_enforcement_proxy -c 'TRUNCATE TABLE audit_records';;
+  reset) echo 'Audit records are owned by CFN; use its administrative lifecycle.';;
   execution-containers)
     services=(noa-moderator noa-schedule-agent noa-itinerary-agent noa-concierge-agent noa-mcp)
     compose ps -q "${services[@]}";;

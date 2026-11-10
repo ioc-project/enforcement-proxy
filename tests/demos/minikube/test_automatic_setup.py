@@ -124,7 +124,7 @@ class CanonicalSetupTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'owner identity'):
                 identity.config('supplied', {'ADAPTER_IDENTITY_CONFIG': str(path)})
 
-    def test_activation_installs_only_canonical_config_and_journal_secret_references(self):
+    def test_activation_installs_canonical_config_and_direct_cfn_delivery(self):
         spec = importlib.util.spec_from_file_location('canonical_mini_driver', RUNTIME / 'run.py')
         driver = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(driver)
@@ -138,8 +138,7 @@ class CanonicalSetupTest(unittest.TestCase):
         cluster = Mock(context='ioc-noa-test')
         images = {'operator': 'localhost:5000/operator@sha256:' + 'a' * 64,
                   'mcp-guard': 'localhost:5000/guard@sha256:' + 'b' * 64}
-        with patch.dict(driver.ENV, {'DEMO_ADAPTER': 'envoy', 'NOA_K8S_JOURNAL_TLS': 'true',
-                                   'AI_GATEWAY_BASE_URL': 'https://provider.example/v1', 'ADAPTER_IDENTITY_CONFIG':self.owner_files['envoy']}, clear=True), \
+        with patch.dict(driver.ENV, {'DEMO_ADAPTER': 'envoy', 'AI_GATEWAY_BASE_URL': 'https://provider.example/v1', 'ADAPTER_IDENTITY_CONFIG':self.owner_files['envoy']}, clear=True), \
              patch.object(driver, 'ADAPTER', 'envoy'), patch.object(driver, 'command', side_effect=command), \
              patch.object(driver.helm_deploy, 'operator_crd_create', return_value=True), \
              patch.object(driver.helm_deploy, 'install'), patch.object(driver, 'wait_proxies'), patch.object(driver, 'wait_runtime_grants'), patch.object(driver,'wait_prepared_config'), patch.object(driver,'require_network_policy'), patch.object(driver,'remember_identity'), patch.object(driver,'prepare_adapter_transition',return_value=False), patch.object(driver,'complete_adapter_transition'):
@@ -149,8 +148,8 @@ class CanonicalSetupTest(unittest.TestCase):
         self.assertNotIn('profiles', operator)
         entry = operator['identities']['noa-identities']
         self.assertEqual(json.loads(entry['identity'])['mas_id'], 'canonical-mas')
-        self.assertEqual(len(entry['journalSecrets']), 6)
-        self.assertEqual(entry['journalSecrets']['ioc-scale-demo-noa-mcp']['name'], 'noa-journal-noa-mcp')
+        self.assertNotIn('journalSecrets', entry)
+        self.assertEqual(operator['runtime']['AUDIT_QUEUE_CAPACITY'], '256')
         self.assertNotIn('PRIVATE KEY', json.dumps(captured))
         self.assertFalse(any('multiagentsystem' in str(call) for call in cluster.kubectl.call_args_list))
 

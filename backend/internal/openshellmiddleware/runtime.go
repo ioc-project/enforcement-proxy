@@ -18,7 +18,7 @@ import (
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 
 	pb "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/api/openshell/middlewarev1"
-	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/auditjournal"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/auditdelivery"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/mediation"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/runtimeconfig"
 	cf "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/cfenforcement"
@@ -56,16 +56,16 @@ func Run(ctx context.Context, getenv func(string) string) error {
 	if err != nil {
 		return err
 	}
-	journalCtx, stopJournal := context.WithCancel(context.Background())
-	defer stopJournal()
-	journal, err := auditjournal.DialAuditJournal(journalCtx, runtime.AuditJournalAddress, runtime.AuditJournalQueueCapacity, runtime.AuditJournalRPCTimeout, new(journalMetrics), runtime.AuditJournalTLS, runtime.AuditJournalAllowInsecureLocal)
+	client := cf.NewRetryingClient(runtime.CF)
+	defer client.Close()
+	deliveryCtx, stopDelivery := context.WithCancel(context.Background())
+	defer stopDelivery()
+	delivery, err := auditdelivery.New(deliveryCtx, client, runtime.AuditQueueCapacity, runtime.AuditRPCTimeout, new(deliveryMetrics))
 	if err != nil {
 		return err
 	}
-	defer journal.Close()
-	client := cf.NewRetryingClient(runtime.CF)
-	defer client.Close()
-	core := mediation.Service{CF: client, Store: journal, Capture: runtime.Capture, FailurePosture: runtime.FailurePosture}
+	defer delivery.Close()
+	core := mediation.Service{CF: client, Store: delivery, Capture: runtime.Capture, FailurePosture: runtime.FailurePosture}
 	handler, err := NewHandler(config, core, key, runtime.MaxMediatedBodyBytes, timeout)
 	if err != nil {
 		return err

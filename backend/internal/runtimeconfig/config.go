@@ -12,22 +12,18 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/auditmtls"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/mediation"
 	cf "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/cfenforcement"
 )
 
 type Config struct {
-	CF                             cf.Config
-	AuditJournalAddress            string
-	AuditJournalQueueCapacity      int
-	AuditJournalRPCTimeout         time.Duration
-	AuditJournalTLS                auditmtls.ClientConfig
-	AuditJournalAllowInsecureLocal bool
-	MaxMediatedBodyBytes           int
-	Capture                        mediation.CapturePolicy
-	FailurePosture                 mediation.FailurePosture
-	Boundary                       *Boundary
+	CF                   cf.Config
+	AuditQueueCapacity   int
+	AuditRPCTimeout      time.Duration
+	MaxMediatedBodyBytes int
+	Capture              mediation.CapturePolicy
+	FailurePosture       mediation.FailurePosture
+	Boundary             *Boundary
 }
 
 func FromEnv(getenv func(string) string) (Config, error) {
@@ -39,38 +35,21 @@ func FromEnv(getenv func(string) string) (Config, error) {
 	if address == "" {
 		return Config{}, fmt.Errorf("sidecar config: CF_ENFORCEMENT_ADDRESS is required")
 	}
-	auditJournalAddress := strings.TrimSpace(getenv("AUDIT_JOURNAL_ADDRESS"))
-	if auditJournalAddress == "" {
-		return Config{}, fmt.Errorf("sidecar config: AUDIT_JOURNAL_ADDRESS is required")
-	}
-	journalQueueCapacity := 256
-	if raw := strings.TrimSpace(getenv("AUDIT_JOURNAL_QUEUE_CAPACITY")); raw != "" {
+	auditQueueCapacity := 256
+	if raw := strings.TrimSpace(getenv("AUDIT_QUEUE_CAPACITY")); raw != "" {
 		value, err := strconv.Atoi(raw)
 		if err != nil || value <= 0 {
-			return Config{}, fmt.Errorf("sidecar config: AUDIT_JOURNAL_QUEUE_CAPACITY must be a positive integer")
+			return Config{}, fmt.Errorf("sidecar config: AUDIT_QUEUE_CAPACITY must be a positive integer")
 		}
-		journalQueueCapacity = value
+		auditQueueCapacity = value
 	}
-	journalRPCTimeout := 2 * time.Second
-	if raw := strings.TrimSpace(getenv("AUDIT_JOURNAL_RPC_TIMEOUT")); raw != "" {
+	auditRPCTimeout := 2 * time.Second
+	if raw := strings.TrimSpace(getenv("AUDIT_RPC_TIMEOUT")); raw != "" {
 		value, err := time.ParseDuration(raw)
 		if err != nil || value <= 0 {
-			return Config{}, fmt.Errorf("sidecar config: AUDIT_JOURNAL_RPC_TIMEOUT must be a positive duration")
+			return Config{}, fmt.Errorf("sidecar config: AUDIT_RPC_TIMEOUT must be a positive duration")
 		}
-		journalRPCTimeout = value
-	}
-	journalAllowInsecureLocal, err := strconv.ParseBool(defaultValue(getenv("AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL"), "false"))
-	if err != nil {
-		return Config{}, fmt.Errorf("sidecar config: invalid AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL")
-	}
-	journalTLS := auditmtls.ClientConfig{
-		CAFile:     strings.TrimSpace(getenv("AUDIT_JOURNAL_TLS_CA_FILE")),
-		CertFile:   strings.TrimSpace(getenv("AUDIT_JOURNAL_TLS_CERT_FILE")),
-		KeyFile:    strings.TrimSpace(getenv("AUDIT_JOURNAL_TLS_KEY_FILE")),
-		ServerName: strings.TrimSpace(getenv("AUDIT_JOURNAL_TLS_SERVER_NAME")),
-	}
-	if !journalAllowInsecureLocal && (journalTLS.CAFile == "" || journalTLS.CertFile == "" || journalTLS.KeyFile == "" || journalTLS.ServerName == "") {
-		return Config{}, fmt.Errorf("sidecar config: audit journal mTLS requires AUDIT_JOURNAL_TLS_CA_FILE, AUDIT_JOURNAL_TLS_CERT_FILE, AUDIT_JOURNAL_TLS_KEY_FILE, and AUDIT_JOURNAL_TLS_SERVER_NAME")
+		auditRPCTimeout = value
 	}
 	maxBody, err := requiredPositiveInt(getenv, "MAX_MEDIATED_BODY_BYTES")
 	if err != nil {
@@ -95,7 +74,7 @@ func FromEnv(getenv func(string) string) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	return Config{CF: cfConfig, AuditJournalAddress: auditJournalAddress, AuditJournalQueueCapacity: journalQueueCapacity, AuditJournalRPCTimeout: journalRPCTimeout, AuditJournalTLS: journalTLS, AuditJournalAllowInsecureLocal: journalAllowInsecureLocal, MaxMediatedBodyBytes: maxBody, Capture: mediation.CapturePolicy{MaxBytes: maxCapture, Redactors: patterns}, FailurePosture: posture, Boundary: boundary}, nil
+	return Config{CF: cfConfig, AuditQueueCapacity: auditQueueCapacity, AuditRPCTimeout: auditRPCTimeout, MaxMediatedBodyBytes: maxBody, Capture: mediation.CapturePolicy{MaxBytes: maxCapture, Redactors: patterns}, FailurePosture: posture, Boundary: boundary}, nil
 }
 
 func parseFailurePosture(raw string) (mediation.FailurePosture, error) {

@@ -28,7 +28,7 @@ func release() Release {
 }
 
 func runtimeValues() map[string]string {
-	return map[string]string{"CF_ENFORCEMENT_ADDRESS": "cf:50051", "CF_ENFORCEMENT_ALLOW_PLAINTEXT": "true", "AUDIT_JOURNAL_ADDRESS": "controller:8081", "AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL": "true", "MAX_MEDIATED_BODY_BYTES": "65536", "AUDIT_CAPTURE_MAX_BYTES": "1024", "AUDIT_REDACT_PATTERNS": "[]", "BOUNDARY_ACTIVITY_ENABLED": "true", "BOUNDARY_OTLP_ALLOW_INSECURE_LOCAL": "true", "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT": "http://collector:4318/v1/traces"}
+	return map[string]string{"CF_ENFORCEMENT_ADDRESS": "cf:50051", "CF_ENFORCEMENT_ALLOW_PLAINTEXT": "true", "AUDIT_QUEUE_CAPACITY": "256", "AUDIT_RPC_TIMEOUT": "2s", "MAX_MEDIATED_BODY_BYTES": "65536", "AUDIT_CAPTURE_MAX_BYTES": "1024", "AUDIT_REDACT_PATTERNS": "[]", "BOUNDARY_ACTIVITY_ENABLED": "true", "BOUNDARY_OTLP_ALLOW_INSECURE_LOCAL": "true", "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT": "http://collector:4318/v1/traces"}
 }
 
 func fixture(t *testing.T) (*Reconciler, client.Client, *appsv1.Deployment, *unstructured.Unstructured) {
@@ -66,8 +66,8 @@ func TestFirstInjectionContainsRuntimeWithoutWaitingForIstiodCache(t *testing.T)
 	if cfg.Metadata["CF_ENFORCEMENT_ADDRESS"] != "cf:50051" || cfg.Metadata["BOUNDARY_ACTIVITY_ENABLED"] != "true" || cfg.Metadata["FOREIGN"] != "keep" || cfg.Concurrency != 2 {
 		t.Fatalf("injection runtime missing or foreign config lost: %+v", cfg)
 	}
-	if !contains(cfg.Stats.InclusionRegexps, `.*ioc\.audit_journal.*`) {
-		t.Fatal("Istio default stats matcher hides journal qualification metrics")
+	if !contains(cfg.Stats.InclusionRegexps, `.*ioc\.audit_cfn.*`) {
+		t.Fatal("Istio default stats matcher hides CFN audit observation metrics")
 	}
 	if err := removeTemplate(got, BindingName(source.Name, "agent")); err != nil {
 		t.Fatal(err)
@@ -102,7 +102,7 @@ func TestAPIDefaultsDoNotBreakReconciliationOrCleanup(t *testing.T) {
 	if err := c.Update(context.Background(), got); err != nil {
 		t.Fatal(err)
 	}
-	if err := patchTemplate(got, BindingName(source.Name, "agent"), "new-hash", BindingName(source.Name, "agent")+"-profile", "", release(), runtimeValues()); err != nil {
+	if err := patchTemplate(got, BindingName(source.Name, "agent"), "new-hash", BindingName(source.Name, "agent")+"-profile", release(), runtimeValues()); err != nil {
 		t.Fatalf("API defaults broke update: %v", err)
 	}
 	if err := removeTemplate(got, BindingName(source.Name, "agent")); err != nil {
@@ -168,9 +168,9 @@ func TestQualificationRequiresDesiredReplicaAndPodCounts(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			ready, journal, err := r.qualify(context.Background(), dep, "binding", "hash")
-			if err != nil || (ready && journal) != tt.want {
-				t.Fatalf("qualification = %v, %v, %v; want %v", ready, journal, err, tt.want)
+			ready, auditCFN, err := r.qualify(context.Background(), dep, "binding", "hash")
+			if err != nil || (ready && auditCFN) != tt.want {
+				t.Fatalf("qualification = %v, %v, %v; want %v", ready, auditCFN, err, tt.want)
 			}
 		})
 	}

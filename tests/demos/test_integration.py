@@ -105,36 +105,35 @@ class DemoEvidenceTest(unittest.TestCase):
         with self.assertRaises(AssertionError):
             contract.verify_proxy_audits(lambda url: (503, {}), 'http://cfn', records, timeout=0)
 
-    def test_cfn_demo_verification_checks_active_settings_before_accepting_readback(self):
+    def test_cfn_demo_verification_uses_only_independent_readback(self):
         spec = importlib.util.spec_from_file_location('demo_cf_contract', ROOT / 'scripts/demos/check_cf_contract.py')
         contract = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(contract)
         record = {'auditRecordId': 'current-run', 'authorization': {}}
         def request(url):
-            if url.endswith('/v1/settings'):
-                return 200, {'settings': {'auditPersistenceMode': 'AUDIT_PERSISTENCE_MODE_INTERNAL_AND_CFN'}}
+            self.assertIn('/api/internal/mgmt/audit?', url)
             return 200, {'data': [{'source': 'PROXY', 'resource_type': 'ENFORCEMENT_PROXY',
                 'audit_information': {'audit_record_id': 'current-run', 'authorization': {}}}],
                 'pageInfo': {'page': 0, 'pageSize': 100, 'totalElements': 1}}
-        self.assertTrue(contract.verify_demo_audits(request, 'http://audit', 'http://cfn', [record], timeout=0)['passed'])
-        with self.assertRaisesRegex(AssertionError, 'requires INTERNAL_AND_CFN'):
-            contract.verify_demo_audits(lambda url: (200, {'settings': {
-                'auditPersistenceMode': 'AUDIT_PERSISTENCE_MODE_INTERNAL'}}), 'http://audit', 'http://cfn', [record], timeout=0)
+        self.assertTrue(contract.verify_demo_audits(request, 'http://cfn', [record], timeout=0)['passed'])
 
-    def test_cfn_run_selection_uses_start_time_and_all_journal_pages(self):
+    def test_cfn_run_selection_uses_start_time_and_all_cfn_pages(self):
         spec = importlib.util.spec_from_file_location('demo_cf_contract', ROOT / 'scripts/demos/check_cf_contract.py')
         contract = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(contract)
         from unittest.mock import Mock
         old = {'auditRecordId': 'old', 'recordedAt': '2026-11-05T11:59:59Z'}
         current = {'auditRecordId': 'current', 'recordedAt': '2026-11-05T12:00:00Z'}
-        request = Mock(side_effect=[(200, {'records': [current], 'nextPageToken': 'opaque/+'}),
-                                    (200, {'records': [old]})])
-        self.assertEqual(contract.audit_since(request, 'http://audit', '2026-11-05T12:00:00+00:00'), [current])
-        self.assertIn('pageToken=opaque%2F%2B', request.call_args.args[0])
+        def page(record, index):
+            return 200, {'data': [{'source': 'PROXY', 'resource_type': 'ENFORCEMENT_PROXY',
+                'audit_information': record}], 'pageInfo': {'page': index, 'pageSize': 1, 'totalElements': 2}}
+        request = Mock(side_effect=[page(current, 0), page(old, 1)])
+        self.assertEqual(contract.audit_since(request, 'http://cfn', '2026-11-05T12:00:00+00:00'), [current])
+        self.assertIn('page=1', request.call_args.args[0])
         with self.assertRaisesRegex(AssertionError, 'pagination'):
-            contract.audit_since(Mock(return_value=(200, {'records': [], 'nextPageToken': 'same'})),
-                                 'http://audit', '2026-11-05T12:00:00Z')
+            contract.audit_since(Mock(return_value=(200, {'data': [], 'pageInfo': {
+                'page': 0, 'pageSize': 100, 'totalElements': 101}})),
+                'http://cfn', '2026-11-05T12:00:00Z')
 
     def test_readback_metadata_maps_are_exact_and_keep_literal_keys(self):
         spec = importlib.util.spec_from_file_location('demo_cf_contract', ROOT / 'scripts/demos/check_cf_contract.py')
@@ -180,7 +179,7 @@ class DemoEvidenceTest(unittest.TestCase):
             with self.assertRaisesRegex(AssertionError, 'deadline'):
                 contract.verify_proxy_audits(request, 'http://cfn', [{'auditRecordId': 'wanted'}], timeout=1)
         self.assertEqual(request.call_count, 1)
-        request = Mock(return_value=(200, {'records': [{'recordedAt': '2026-11-04T00:00:00Z'}], 'nextPageToken': 'old-history'}))
+        request = Mock(return_value=(200, {'data': [{'source': 'PROXY', 'resource_type': 'ENFORCEMENT_PROXY', 'audit_information': {'audit_record_id': 'old', 'recorded_at': '2026-11-04T00:00:00Z'}}], 'pageInfo': {'page': 0, 'pageSize': 100, 'totalElements': 1}}))
         self.assertEqual(contract.audit_since(request, 'http://audit', '2026-11-05T00:00:00Z'), [])
         self.assertEqual(request.call_count, 1)
 
@@ -675,21 +674,23 @@ class EnvoyCompositionE2ETest(unittest.TestCase):
             with self.assertRaisesRegex(AssertionError, "duplicate"):
                 e2e.wait_for_outcome("unused", e2e.new_traceparent(), "APPLIED_OUTCOME_BLOCKED")
 
-    def test_missing_or_nonzero_journal_metrics_fail(self):
+    def test_missing_or_nonzero_cfn_audit_metrics_fail(self):
         e2e = load_e2e_module()
-        zero = [{"name": "listener." + name, "value": 0} for name in e2e.JOURNAL_METRICS]
+        zero = [{"name": "listener." + name, "value": 0} for name in e2e.CFN_AUDIT_METRICS]
         with patch.object(e2e, "stats", return_value=zero):
-            self.assertEqual(len(e2e.journal_metrics("unused")), 3)
-        for bad in (zero[:-1], zero + [{"name": "other." + e2e.JOURNAL_METRICS[0], "value": 1}]):
+            self.assertEqual(len(e2e.cfn_audit_metrics("unused")), 3)
+        for bad in (zero[:-1], zero + [{"name": "other." + e2e.CFN_AUDIT_METRICS[0], "value": 1}]):
             with patch.object(e2e, "stats", return_value=bad):
                 with self.assertRaises(AssertionError):
-                    e2e.journal_metrics("unused")
+                    e2e.cfn_audit_metrics("unused")
 
-    def test_pagination_cannot_hide_extra_final_records(self):
+    def test_fixture_readback_preserves_all_final_records_and_filters_exact_trace(self):
         e2e = load_e2e_module()
-        with patch.object(e2e, "read_json", return_value={"records": [], "nextPageToken": "more"}):
-            with self.assertRaisesRegex(AssertionError, "more than one page"):
-                e2e.records("http://unused")
+        records = [{'auditRecordId': 'one', 'traceId': 'a' * 32},
+                   {'auditRecordId': 'two', 'traceId': 'b' * 32}]
+        with patch.object(e2e, 'read_json', return_value={'records': records}):
+            self.assertEqual(e2e.records('http://fixture/audit-records'), records)
+            self.assertEqual(e2e.records('http://fixture/audit-records', 'a' * 32), records[:1])
 
 
 @unittest.skipUnless(sys.platform == "linux" and os.geteuid() == 0,

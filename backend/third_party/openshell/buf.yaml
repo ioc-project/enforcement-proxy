@@ -3,5 +3,9 @@ modules:
   - path: proto
 lint:
   use: [MINIMAL]
+  # Keep the pinned upstream filenames and flat directory layout unchanged.
+  except:
+    - DIRECTORY_SAME_PACKAGE
+    - PACKAGE_DIRECTORY_MATCH
 breaking:
   use: [FILE]

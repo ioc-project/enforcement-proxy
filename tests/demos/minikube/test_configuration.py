@@ -29,16 +29,10 @@ spec.loader.exec_module(platform)
 
 
 class NoaKubernetesTest(unittest.TestCase):
-    def test_demo_core_defaults_to_dual_audit_and_uses_the_adapter_cf_destination(self):
-        objects = self.render('--set-string', 'environment.CF_ENFORCEMENT_ADDRESS=other-cf:9003',
-                              '--set-string', 'environment.CF_ENFORCEMENT_TIMEOUT=750ms')
-        core = next(o for o in objects if o['kind'] == 'Deployment' and
-                    o['spec']['template']['metadata']['labels']['app'] == 'mediation-core')
-        env = {e['name']: e.get('value') for e in core['spec']['template']['spec']['containers'][0]['env']}
-        self.assertEqual(env['AUDIT_PERSISTENCE_MODE'], 'AUDIT_PERSISTENCE_MODE_INTERNAL_AND_CFN')
-        self.assertEqual(env['CF_ENFORCEMENT_ADDRESS'], 'other-cf:9003')
-        self.assertEqual(env['CF_ENFORCEMENT_TIMEOUT'], '750ms')
-        self.assertEqual(env['CF_ENFORCEMENT_ALLOW_PLAINTEXT'], 'true')
+    def test_demo_has_no_local_audit_service(self):
+        objects = self.render()
+        self.assertFalse(any(o['kind'] == 'Deployment' and
+            o['spec']['template']['metadata']['labels']['app'] in ('mediation-core', 'postgres') for o in objects))
 
     def driver(self):
         self.assertTrue((DEMO / 'runtime/run.py').is_file(), 'NOA Kubernetes driver is missing')
@@ -58,18 +52,14 @@ class NoaKubernetesTest(unittest.TestCase):
         objects = self.render()
         for kind in ('Deployment', 'Service'):
             names = {o['metadata']['name'] for o in objects if o['kind'] == kind}
-            self.assertTrue(({'ioc-scale-demo-noa-enforcement-mediation-core', 'ioc-scale-demo-noa-enforcement-postgres'} if kind == 'Deployment' else {'mediation-core', 'postgres'}) <= names)
+            self.assertFalse(({'ioc-scale-demo-noa-enforcement-mediation-core', 'ioc-scale-demo-noa-enforcement-postgres'} if kind == 'Deployment' else {'mediation-core', 'postgres'}) & names)
             self.assertFalse(any(n.startswith('enforcement-') for n in names))
 
-    def test_mediation_probes_keep_database_free_settings_available_in_every_audit_mode(self):
-        for mode in ('AUDIT_PERSISTENCE_MODE_NONE', 'AUDIT_PERSISTENCE_MODE_INTERNAL',
-                     'AUDIT_PERSISTENCE_MODE_CFN', 'AUDIT_PERSISTENCE_MODE_INTERNAL_AND_CFN'):
-            objects = self.render('--set-string', 'environment.AUDIT_PERSISTENCE_MODE=' + mode)
-            core = next(o for o in objects if o['kind'] == 'Deployment' and o['spec']['template']['metadata']['labels']['app'] == 'mediation-core')
-            app = core['spec']['template']['spec']['containers'][0]
-            for probe in ('livenessProbe', 'startupProbe', 'readinessProbe'):
-                self.assertEqual(app[probe]['httpGet'], {'path': '/v1/settings', 'port': 8082})
-            self.assertIn({'name': 'AUDIT_PERSISTENCE_MODE', 'value': mode}, app['env'])
+    def test_cfn_audit_queue_defaults_have_no_local_persistence_destination(self):
+        runtime = self.driver().settings.runtime({})
+        self.assertEqual(runtime['AUDIT_QUEUE_CAPACITY'], '256')
+        self.assertEqual(runtime['AUDIT_RPC_TIMEOUT'], '2s')
+        self.assertFalse(any(key.startswith(('AUDIT_JOURNAL_', 'BFF_', 'DB_')) for key in runtime))
 
 
     def test_oxp_store_probe_uses_real_owner_id_after_bootstrap_and_keeps_process_liveness(self):
@@ -264,35 +254,7 @@ class NoaSettingsTest(unittest.TestCase):
             refs = settings.images({}, settings.environment(owner, {}))
             self.assertEqual(refs['operator'], 'owner/operator:explicit')
 
-    def rendered_backend_mode(self, adapter, mode=None):
-        env = {'PATH': os.environ['PATH'], 'DEMO_ADAPTER': adapter,
-               'DEMO_CFN_DEPLOYMENT_ROOT': '/absent/cf',
-               'DEMO_ENV_FILE': '/absent/demo.env', 'NOA_K8S_LLM_ENV': '/absent/k8s.env'}
-        if mode is not None:
-            env['AUDIT_PERSISTENCE_MODE'] = mode
-        result = subprocess.run([sys.executable, str(ROOT / 'demos/mini-kube/noa/runtime/run.py'),
-                                 'template'], env=env, text=True, capture_output=True)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        deployments = [o for o in json.loads(result.stdout)['items'] if o['kind'] == 'Deployment']
-        for deployment in deployments:
-            for container in deployment['spec']['template']['spec']['containers']:
-                entries = {row['name']: row.get('value') for row in container.get('env', [])}
-                if deployment['spec']['template']['metadata']['labels']['app'] == 'mediation-core':
-                    selected = entries.get('AUDIT_PERSISTENCE_MODE')
-                    for probe in ('livenessProbe', 'startupProbe', 'readinessProbe'):
-                        self.assertEqual(container[probe]['httpGet']['path'], '/v1/settings')
-                else:
-                    self.assertNotIn('AUDIT_PERSISTENCE_MODE', entries, deployment['metadata']['name'])
-        return selected
 
-    def test_audit_boot_modes_and_defaults_reach_only_the_backend(self):
-        modes = ['AUDIT_PERSISTENCE_MODE_' + suffix for suffix in
-                 ('INTERNAL', 'NONE', 'CFN', 'INTERNAL_AND_CFN')]
-        for adapter in ('envoy', 'shadi'):
-            for mode in (*modes, None, ''):
-                with self.subTest(adapter=adapter, mode=mode):
-                    self.assertEqual(self.rendered_backend_mode(adapter, mode),
-                                     mode or 'AUDIT_PERSISTENCE_MODE_INTERNAL_AND_CFN')
 
     def test_explicit_environment_does_not_inherit_process_image_overrides(self):
         with patch.dict(settings.os.environ, {'SHADI_VERIFIER_IMAGE': 'registry.invalid/ambient:latest'}):
@@ -302,7 +264,7 @@ class NoaSettingsTest(unittest.TestCase):
 
     def test_legacy_enforcement_image_aliases_are_ignored_in_shell_and_files(self):
         legacy = {name: 'registry.invalid/legacy:must-not-select' for name in (
-            'DEMO_MEDIATION_IMAGE', 'DEMO_SIDECAR_IMAGE',
+            'DEMO_SIDECAR_IMAGE',
             'DEMO_WASM_IMAGE', 'DEMO_SHADI_VERIFIER_IMAGE', 'DEMO_SHADI_HOST_IMAGE')}
         canonical = {name: 'registry.example/current-' + key + ':selected'
                      for key, name in settings.ENFORCEMENT_IMAGES.items()}
@@ -395,7 +357,7 @@ class NoaSettingsTest(unittest.TestCase):
 
 class MinikubeDemoDispatchTest(unittest.TestCase):
     def setUp(self):
-        image_keys = {'MEDIATION_CORE_IMAGE', 'SIDECAR_IMAGE',
+        image_keys = {'SIDECAR_IMAGE',
                       'TRACEPARENT_WASM_IMAGE', 'OPERATOR_IMAGE', 'SHADI_VERIFIER_IMAGE',
                       'SHADI_HOST_IMAGE', 'SLIM_MCP_HOST_IMAGE', 'MCP_GUARD_IMAGE'}
         self.env = {key: value for key, value in os.environ.items()
@@ -424,7 +386,7 @@ class MinikubeDemoDispatchTest(unittest.TestCase):
                 deployments = {o['spec']['template']['metadata']['labels']['app']: o for o in objects if o['kind'] == 'Deployment'}
                 self.assertTrue(workers | specialists | {'noa', 'noa-ui', receiver,
                     'ioc-scale-cf-demo-ce', 'event-exporter', 'otel-collector',
-                    'mediation-core', 'rabbitmq', 'ioc-scale-cf-mgmt-plane-ui'} <= deployments.keys())
+                    'rabbitmq', 'ioc-scale-cf-mgmt-plane-ui'} <= deployments.keys())
                 images = next(o['data'] for o in objects if o['kind'] == 'ConfigMap' and o['metadata']['name'] == 'demo-images')
                 self.assertEqual(images['noa'], 'ghcr.io/cisco-eti/oxp/container-images/noa-trip-planner-a2a:latest')
                 self.assertEqual(images['demo-ce'], 'ghcr.io/cisco-eti/ioc-scale-cf-demo-ce/demo-ce:latest')
@@ -457,8 +419,6 @@ class MinikubeDemoDispatchTest(unittest.TestCase):
                     container = deployments[name]['spec']['template']['spec']['containers'][0]
                     return {e['name']: e.get('value') for e in container['env']}
                 cf_runtime = settings.runtime({'CF_ENFORCEMENT_TIMEOUT': '750ms'}, adapter)
-                for key in ('CF_ENFORCEMENT_ADDRESS', 'CF_ENFORCEMENT_TIMEOUT', 'CF_ENFORCEMENT_ALLOW_PLAINTEXT'):
-                    self.assertEqual(environment('mediation-core')[key], cf_runtime[key])
                 ce = environment('ioc-scale-cf-demo-ce')
                 self.assertEqual(environment('ioc-scale-cf-mgmt-svc')['LOG_LEVEL'], 'WARNING')
                 for name in specialists|{'noa'}:
@@ -490,7 +450,7 @@ class MinikubeDemoDispatchTest(unittest.TestCase):
                 objects = self.render(adapter, 'pull', CF_REGISTRY='registry.example/team', **overrides)
                 images = next(o['data'] for o in objects if o['kind'] == 'ConfigMap' and o['metadata']['name'] == 'demo-images')
                 self.assertEqual(images[component], expected)
-                self.assertEqual(images['mediation-core'], 'registry.example/team/ioc-scaling-enforcement-mediation:latest')
+                self.assertNotIn('mediation-core', images)
                 if adapter == 'shadi':
                     self.assertEqual(images['shadi-host'], 'registry.example/team/ioc-scaling-enforcement-proxy-shadi-host:latest')
                     self.assertEqual(images['shadi-mas'], 'ioc-noa-mini-kube-shadi-mas:dev')

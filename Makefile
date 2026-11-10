@@ -5,7 +5,6 @@ SHELL := /bin/sh
 .DEFAULT_GOAL := build
 BACKEND := backend
 GO_VERSION ?= 1.25.9
-MEDIATION_CORE_IMAGE ?= ioc-scaling-enforcement-mediation:$(if $(ENFORCEMENT_PROXY_MEDIATION_TAG),$(ENFORCEMENT_PROXY_MEDIATION_TAG),dev)
 SIDECAR_IMAGE ?= ioc-enforcement-sidecar:$(if $(ENFORCEMENT_SIDECAR_TAG),$(ENFORCEMENT_SIDECAR_TAG),dev)
 BUILD_SECRET := --secret id=github_token,env=GITHUB_TOKEN
 MINIKUBE_PROFILE ?= minikube
@@ -13,7 +12,6 @@ KUBERNETES_NAMESPACE ?= ioc-enforcement
 KUBERNETES_RELEASE ?= ep
 KUBERNETES_VALUES ?=
 KUBERNETES_PURGE ?= false
-KUBERNETES_FORWARD ?= true
 
 # Public demo interface.
 name ?=
@@ -55,11 +53,11 @@ help: demo-help
 	@echo "Minikube: make minikube-run images=local|pull build=true|false | make minikube-image-refs"
 	@echo "Development: make check | make build | make test | make docs-beads-check"
 	@echo "Applications: make demo-test"
-	@echo "Images: make docker-build-backend | make sidecar-build | make shadi-verifier-image | make shadi-host-image"
+	@echo "Images: make sidecar-build | make shadi-verifier-image | make shadi-host-image"
 	@echo "Deployment checks: make helm-lint helm-template"
 	@echo "Qualification: make integration-test | make shadi-integration (requires Docker/private access)"
 
-.PHONY: build test proto-generate proto-lint docker-build-backend sidecar-build docs-beads-check cf-stack-up cf-stack-down
+.PHONY: build test proto-generate proto-lint sidecar-build docs-beads-check cf-stack-up cf-stack-down
 .PHONY: check lint python-test backend-test demo-unit-test require-build-token
 .PHONY: shadi-tools shadi-test shadi-verifier-image license-headers
 .PHONY: shadi-integration
@@ -77,7 +75,7 @@ shadi-test: shadi-tools
 	docker run --rm -v "$(CURDIR):/workspace" $(SHADI_CACHE_MOUNTS) ioc-enforcement-shadi-tools:dev sh -c 'cargo fmt --all --check && cargo test --locked --workspace && cargo clippy --locked --workspace --all-targets -- -D warnings'
 
 build:
-	cd $(BACKEND) && go build ./api/... ./internal/... ./pkg/... ./cmd/ioc-mediation-core ./cmd/ioc-shadi-verifier ./cmd/ioc-openshell-middleware ./cmd/ioc-operator
+	cd $(BACKEND) && go build ./api/... ./internal/... ./pkg/... ./cmd/ioc-shadi-verifier ./cmd/ioc-openshell-middleware ./cmd/ioc-operator
 
 backend-test:
 	cd $(BACKEND) && go test ./...
@@ -97,17 +95,13 @@ require-build-token:
 
 proto-generate:
 	bash scripts/proto/proto-generate.sh
-	$(MAKE) openshell-proto-generate
 
 .PHONY: openshell-proto-generate
 openshell-proto-generate:
 	docker run --rm --user "$$(id -u):$$(id -g)" -e HOME=/tmp -e XDG_CACHE_HOME=/tmp/.cache -v "$(CURDIR):/workspace" -w /workspace/backend/third_party/openshell ioc-enforcement-proxy-buf:dev generate
 
 proto-lint:
-	docker run --rm -v "$(CURDIR):/workspace" -w /workspace/backend/api/spec ioc-enforcement-proxy-buf:dev lint
-
-docker-build-backend: require-build-token
-	docker build $(BUILD_SECRET) --build-arg GO_VERSION=$(GO_VERSION) -f deployments/docker/Dockerfile.ioc-mediation-core -t $(MEDIATION_CORE_IMAGE) .
+	docker run --rm -v "$(CURDIR):/workspace" -w /workspace/backend/third_party/openshell ioc-enforcement-proxy-buf:dev lint
 
 sidecar-build: require-build-token
 	docker build $(BUILD_SECRET) --build-arg GO_VERSION=$(GO_VERSION) -f deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar -t $(SIDECAR_IMAGE) .
@@ -205,7 +199,7 @@ demo-test: demo-unit-test
 	python3 -m unittest tests.demos.test_compose
 
 # Offline chart checks use test inputs; deployments always require owner inputs.
-.PHONY: helm-lint helm-template kubernetes-images minikube-images minikube-image-refs minikube-load minikube-secrets minikube-deploy minikube-run minikube-status minikube-forward minikube-down
+.PHONY: helm-lint helm-template kubernetes-images minikube-images minikube-image-refs minikube-load minikube-deploy minikube-run minikube-status minikube-down
 helm-lint:
 	helm lint deployments/helm/ioc-enforcement-proxy -f deployments/helm/ioc-enforcement-proxy/tests/operator-values.yaml
 	python3 -m unittest tests.deployments.test_kubernetes_chart
@@ -214,7 +208,7 @@ helm-template:
 	@test -n "$(KUBERNETES_VALUES)" -a -f "$(KUBERNETES_VALUES)" || { echo "KUBERNETES_VALUES must select authoritative identity/controller installation values" >&2; exit 2; }
 	helm template enforcement-proxy deployments/helm/ioc-enforcement-proxy -f "$(KUBERNETES_VALUES)"
 
-kubernetes-images minikube-images minikube-image-refs minikube-load minikube-secrets minikube-deploy minikube-run minikube-status minikube-forward minikube-down: export KUBERNETES_IMAGES := $(if $(images),$(images),$(KUBERNETES_IMAGES))
+kubernetes-images minikube-images minikube-image-refs minikube-load minikube-deploy minikube-run minikube-status minikube-down: export KUBERNETES_IMAGES := $(if $(images),$(images),$(KUBERNETES_IMAGES))
 kubernetes-images minikube-images minikube-run: export KUBERNETES_BUILD := $(build)
 kubernetes-images minikube-images minikube-image-refs: export KUBERNETES_VALUES := $(KUBERNETES_VALUES)
 .PHONY: minikube-image-refs
@@ -230,17 +224,7 @@ minikube-load:
 	KUBERNETES_RELEASE=$(KUBERNETES_RELEASE) \
 	KUBERNETES_VALUES="$(KUBERNETES_VALUES)" \
 	KUBERNETES_PURGE="$(KUBERNETES_PURGE)" \
-	KUBERNETES_FORWARD="$(KUBERNETES_FORWARD)" \
 		bash scripts/deploy/minikube-enforcement-proxy.sh load
-
-minikube-secrets:
-	MINIKUBE_PROFILE=$(MINIKUBE_PROFILE) \
-	KUBERNETES_NAMESPACE=$(KUBERNETES_NAMESPACE) \
-	KUBERNETES_RELEASE=$(KUBERNETES_RELEASE) \
-	KUBERNETES_VALUES="$(KUBERNETES_VALUES)" \
-	KUBERNETES_PURGE="$(KUBERNETES_PURGE)" \
-	KUBERNETES_FORWARD="$(KUBERNETES_FORWARD)" \
-		bash scripts/deploy/minikube-enforcement-proxy.sh secrets
 
 minikube-deploy:
 	MINIKUBE_PROFILE=$(MINIKUBE_PROFILE) \
@@ -248,7 +232,6 @@ minikube-deploy:
 	KUBERNETES_RELEASE=$(KUBERNETES_RELEASE) \
 	KUBERNETES_VALUES="$(KUBERNETES_VALUES)" \
 	KUBERNETES_PURGE="$(KUBERNETES_PURGE)" \
-	KUBERNETES_FORWARD="$(KUBERNETES_FORWARD)" \
 		bash scripts/deploy/minikube-enforcement-proxy.sh deploy
 
 minikube-run:
@@ -257,7 +240,6 @@ minikube-run:
 	KUBERNETES_RELEASE=$(KUBERNETES_RELEASE) \
 	KUBERNETES_VALUES="$(KUBERNETES_VALUES)" \
 	KUBERNETES_PURGE="$(KUBERNETES_PURGE)" \
-	KUBERNETES_FORWARD="$(KUBERNETES_FORWARD)" \
 		bash scripts/deploy/minikube-enforcement-proxy.sh run
 
 minikube-status:
@@ -266,17 +248,7 @@ minikube-status:
 	KUBERNETES_RELEASE=$(KUBERNETES_RELEASE) \
 	KUBERNETES_VALUES="$(KUBERNETES_VALUES)" \
 	KUBERNETES_PURGE="$(KUBERNETES_PURGE)" \
-	KUBERNETES_FORWARD="$(KUBERNETES_FORWARD)" \
 		bash scripts/deploy/minikube-enforcement-proxy.sh status
-
-minikube-forward:
-	MINIKUBE_PROFILE=$(MINIKUBE_PROFILE) \
-	KUBERNETES_NAMESPACE=$(KUBERNETES_NAMESPACE) \
-	KUBERNETES_RELEASE=$(KUBERNETES_RELEASE) \
-	KUBERNETES_VALUES="$(KUBERNETES_VALUES)" \
-	KUBERNETES_PURGE="$(KUBERNETES_PURGE)" \
-	KUBERNETES_FORWARD="$(KUBERNETES_FORWARD)" \
-		bash scripts/deploy/minikube-enforcement-proxy.sh forward
 
 minikube-down:
 	MINIKUBE_PROFILE=$(MINIKUBE_PROFILE) \
@@ -284,5 +256,4 @@ minikube-down:
 	KUBERNETES_RELEASE=$(KUBERNETES_RELEASE) \
 	KUBERNETES_VALUES="$(KUBERNETES_VALUES)" \
 	KUBERNETES_PURGE="$(KUBERNETES_PURGE)" \
-	KUBERNETES_FORWARD="$(KUBERNETES_FORWARD)" \
 		bash scripts/deploy/minikube-enforcement-proxy.sh uninstall

@@ -56,9 +56,6 @@ func (d *DockerRuntime) Model(ctx context.Context) (ComposeModel, string, error)
 		if !runtimeServiceName(name) {
 			return ComposeModel{}, "", errors.New("Docker returned an invalid Compose service")
 		}
-		if name == d.Setup.GatewayService {
-			service.JournalOnlyDependency = replicaJournalOnlyDependency(service)
-		}
 		selected := map[string]string{}
 		for _, key := range runtimeEnvironmentKeys {
 			if value, present := service.Environment[key]; present {

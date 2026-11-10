@@ -51,7 +51,7 @@ flowchart LR
     Sender -->|MCP over SLIM / mTLS| Receiver[Native MCP destination]
     Receiver -->|Streamable HTTP| Tools[Existing NOA MCP tools]
     Sender -.->|linked reply /observations| Core
-    Core -.-> Journal[Existing journal / PostgreSQL]
+    Core -.->|bounded volatile audit delivery| CFN[CFN audit storage]
 ```
 
 `MCP_ROLE=client` reads `/credentials/mcp.json`, accepts MCP on
@@ -78,7 +78,7 @@ Limits: tools-only sender gate, no receiver gate, no MLS claim, no LLM coverage.
 The NOA demo does not isolate every Python process from all network paths: its
 existing direct HTTP MCP endpoint remains reachable. This proves configured
 mediation, not universal non-bypassability. Hosts and credential directories are
-trusted. Response/journal delivery remains bounded and best effort.
+trusted. Response/CFN audit delivery remains bounded and best effort.
 
 Cancellation while queued removes only that call. Cancellation or timeout during
 an active call invalidates its upstream MCP session, preventing a pending SLIM

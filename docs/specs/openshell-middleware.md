@@ -48,7 +48,7 @@ See [v0.1.6 configuration](https://docs.nvidia.com/openshell/v0.1.6/how-it-works
 ## Authorization and evidence
 
 `HTTP_REQUEST/PRE_CREDENTIALS` runs after OpenShell network/L7 admission and before credentials or
-upstream transmission. The Go middleware calls the same CF client/core/journal as Envoy and SHADi.
+upstream transmission. The Go middleware calls the same CF client, mediation core and volatile audit queue as Envoy and SHADi.
 Only explicit CF ALLOW permits forwarding. Denial, unsupported actions, invalid references,
 timeouts and errors deny. Generated registrations select `on_error: fail_closed`; the middleware
 does not implement a second decision engine or forward requests itself.
@@ -56,13 +56,13 @@ does not implement a second decision engine or forward requests itself.
 After authentication binds a known workload, local admission failures (body limits, saturation,
 inactive bindings and invalid deadlines) enqueue authorization-rejection evidence without a CF
 call or body capture. Unauthenticated or unregistered callers cannot create trusted workload
-records. This uses the same best-effort journal, not a separate failure store.
+records. This uses the same best-effort audit queue, not a separate failure store.
 
 `HTTP_RESPONSE/PRE_RETURN` is a separate event stream correlated by gateway, sandbox and request
 IDs. Its bounded, expiring observations are not a receiver execution receipt. No response callback
 is another authorization. Missing callbacks, compressed/partial/no-transform bodies and lost
 terminal events must not become fabricated response content or a client-delivery guarantee.
-The shared journal remains asynchronous and best effort; its outage does not gate enforcement.
+The shared delivery queue remains asynchronous and best effort; its outage does not gate enforcement.
 Response diagnostics log fixed reasons for missing/expired/ambiguous correlation, correlation or
 capture capacity, and target mismatches. Each reason logs at most once per 30 seconds with its
 cumulative event count; counts are not distinct lost-record totals. Known MCP control responses
@@ -77,25 +77,22 @@ does not prove reference availability, CF evaluation or destination non-executio
 
 ### CFN audit compatibility
 
-Do not qualify OpenShell with the CFN destination introduced by
-[PR #372](https://github.com/cisco-eti/ioc-scaling-enforcement-proxy/pull/372) until its pinned
-[CFN schema](https://github.com/cisco-eti/ioc-scale-cfn-svc/blob/2fbeba462aac/api/proto/enforcement/v1/enforcement.proto)
-supports the middleware variants. At that revision, strict conversion rejects
-`middleware_authorization` (field 27) and `middleware_response_observation` (field 28); the journal
-treats this as a permanent failure. Internal PostgreSQL storage is unaffected. Dual mode may
-retain an internal copy, but does not deliver these records to CFN.
+The pinned [CFN schema](https://github.com/cisco-eti/ioc-scale-cfn-svc/blob/2fbeba462aac/api/proto/enforcement/v1/enforcement.proto)
+lacks middleware authorization and response-observation variants. Conversion returns an explicit
+unsupported result, which the asynchronous delivery worker treats as permanent. These records
+are not persisted by CFN. [ADR 0047](../decisions/0047-cfn-only-audit-without-proxy-persistence.md)
+removes local database/dual-mode fallbacks; no internal mode remains for OpenShell debug runs.
 
-The additive CFN update must preserve `MiddlewareContext`, `MiddlewareAuthorization` and
-`MiddlewareResponseObservation` from the [proxy schema](../../backend/api/spec/proto/ioc/proxy/v1/audit_service.proto),
-including response linking and bounded capture. Variant validation must retain unknown
-execution/upstream states, permit local admission rejection without fabricated activity IDs,
-and keep responses separate from decisions. Strict decoding must remain enabled; neither
-discard unknown fields nor encode these observations as SHADi or completed-execution records.
-Both integrations are now on main with this limitation retained explicitly as `hck.2`.
-Use `AUDIT_PERSISTENCE_MODE_INTERNAL` for OpenShell debug runs. Once CFN publishes the additive
-schema, pin its generated client and extend the existing conversion tests with authorization,
-local rejection and linked response fixtures, then verify CFN persistence/readback and unchanged
-decision counts. The current Envoy/SHADi CFN qualification does not cover middleware variants.
+`hck.2` tracks the additive upstream contract. It must preserve the
+[domain middleware context and observations](../../backend/internal/core/request/types.go),
+including response linking, bounded capture, separate request/sandbox/evaluation/activity IDs,
+and local admission rejection without fabricated activity references. Authorization must retain
+unknown application/upstream states; response observations remain separate from decisions.
+Do not relabel middleware records as SHADi, discard unsupported fields or claim completed execution.
+
+After CF publishes the extension, pin its generated types, extend conversion/validation tests for
+authorization, local rejection and linked responses, then verify actual CFN persistence/readback
+and unchanged decision counts. Current Envoy/SHADi evidence does not qualify OpenShell audit.
 
 ## Installed boundary
 
@@ -140,12 +137,12 @@ not receive the Docker socket, signer, middleware keys or installation state.
 ## Setup and qualification
 
 Keep the flavor boundary narrow: OpenShell owns transport authentication, sandbox/policy
-translation and middleware mapping. Authorization, CF configuration/client, capture, journal,
-controller reconciliation, persistence and read APIs remain common. The NOA Docker profile uses
-the same running CF/OXP, mediation core and PostgreSQL as the Envoy and SHADi Docker
-demos. One protected owner file, canonical identity input and controller installation survive
-adapter switches; only adapter/workload resources are retired. There is no parallel backend
-or per-flavor database. Native OpenShell generation files are separate from application PKI
+translation and middleware mapping. Authorization, CF configuration/client, capture, direct audit
+delivery and controller reconciliation remain shared. The NOA Docker profile uses the same CF/OXP
+infrastructure as Envoy and SHADi, with CFN as sole audit persistence owner. One protected owner
+file, canonical identity input and controller installation survive adapter switches; only
+adapter/workload resources are retired. The current CFN pin cannot persist middleware variants.
+Native OpenShell generation files are separate from application PKI
 artifacts so switching to Envoy/SHADi does not create unused credentials or relax key-loss checks.
 
 The Docker demo supports both owned bootstrap and external canonical YAML attachment through
@@ -182,12 +179,9 @@ mode). The command consumes `OPENSHELL_MIDDLEWARE_CONFIG`,
 `OPENSHELL_MIDDLEWARE_TLS_CERT_FILE`, `OPENSHELL_MIDDLEWARE_TLS_KEY_FILE`,
 `OPENSHELL_MIDDLEWARE_ADDRESS` (default `:15090`) and `OPENSHELL_MIDDLEWARE_TIMEOUT` (default `3s`).
 Health-check trust uses `OPENSHELL_MIDDLEWARE_TLS_CA_FILE` and
-`OPENSHELL_MIDDLEWARE_TLS_SERVER_NAME`. Existing CF and journal settings are unchanged.
-Setup rejects a journal writer SAN/allowlist mismatch before modifying credentials. Generated
-credentials require `spiffe://ioc-noa-openshell/journal/openshell-middleware` in
-`AUDIT_JOURNAL_WRITER_IDENTITIES`; pre-provisioned shared trust may use another allowed URI.
-Its writer SAN is checked without reissuing its credentials. External journal validation mounts
-only the existing journal directory, read-only, so Docker cannot create missing native state as root.
+`OPENSHELL_MIDDLEWARE_TLS_SERVER_NAME`. Shared CF transport and audit queue configuration follows
+[CFN delivery](audit-persistence-settings.md); middleware listener/JWT trust is separate from CFN
+client identity. No journal writer identity, allowlist or journal credential directory remains.
 Generated binding deadlines must leave time for the configured CF deadline and denial handling.
 
 Offline tests establish syntax and local contracts only. Require named real CF/CE/OXP runs for
@@ -200,7 +194,8 @@ native context and identities, HTTP 2xx, and a normal terminal event; zero or pa
 coverage cannot pass. Observed bodies must be stream-complete. Normal headers-only observations
 may omit body completion, but must not claim body capture. These checks do not establish client
 delivery or semantic application success. The verifier waits
-within its existing bounded evidence window for asynchronous journal delivery. Denial and outage
+within its existing bounded evidence window for asynchronous CFN delivery once the required
+upstream middleware variants are available. The current pin leaves this qualification incomplete. Denial and outage
 checks do not require an upstream response.
 The verifier resolves the UI port from the protected owner file (`NOA_UI_PORT`, default `18090`),
 not inherited shell exports.

@@ -16,10 +16,10 @@ from urllib.parse import urlencode
 
 
 def _same_record(expected, stored, path='record'):
-    """Compare journal JSON with CF-owned proto JSON, without copying its schema.
+    """Compare selected evidence with CF-owned proto JSON without copying its schema.
 
-    CF emits proto field names; the gateway emits JSON names. PostgreSQL debug
-    history has microsecond timestamp precision. Empty messages retain presence.
+    CF emits proto field names; demo assertions use JSON names.
+    Empty messages retain presence.
     """
     if isinstance(expected, dict):
         assert isinstance(stored, dict), 'CFN record differs at ' + path
@@ -85,33 +85,48 @@ def verify_proxy_audits(request, base, records, *, timeout=45):
             time.sleep(min(1, max(0, deadline - time.monotonic())))
 
 
-def verify_demo_audits(request, audit, cfn, records, *, timeout=45):
-    status, settings = request(audit + '/v1/settings')
-    assert status == 200, 'Audit settings unavailable'
-    mode = settings.get('settings', {}).get('auditPersistenceMode')
-    assert mode == 'AUDIT_PERSISTENCE_MODE_INTERNAL_AND_CFN', 'CFN demo verification requires INTERNAL_AND_CFN'
+def _json_names(value, *, metadata=False):
+    """Normalize CF-owned protobuf field names for the existing demo assertions."""
+    if isinstance(value, list):
+        return [_json_names(item) for item in value]
+    if not isinstance(value, dict) or metadata:
+        return value
+    return {re.sub(r'_([a-z])', lambda match: match[1].upper(), key):
+            _json_names(item, metadata=key in ('extra', 'boundary_evidence', 'boundaryEvidence'))
+            for key, item in value.items()}
+
+
+def audit_records(request, base, *, trace_id=None):
+    """Read CFN-owned persisted evidence with bounded, validated pagination."""
+    records, seen = [], set()
+    for page in range(100):
+        status, result = request(base.rstrip('/') + '/api/internal/mgmt/audit?' + urlencode({
+            'resource_type': 'ENFORCEMENT_PROXY', 'page': page, 'pageSize': 100}))
+        assert status == 200, 'CFN audit readback unavailable'
+        rows, info = result['data'], result['pageInfo']
+        assert info['page'] == page and info['pageSize'] > 0, 'Invalid CFN pagination'
+        for row in rows:
+            assert row.get('source') == 'PROXY' and row.get('resource_type') == 'ENFORCEMENT_PROXY', 'Invalid CFN audit provenance'
+            record = _json_names(row['audit_information'])
+            record_id = record['auditRecordId']
+            assert record_id not in seen, 'Duplicate CFN audit record'
+            seen.add(record_id)
+            if trace_id is None or record.get('traceId') == trace_id:
+                records.append(record)
+        if (page + 1) * info['pageSize'] >= info['totalElements']:
+            return records
+        assert rows, 'Incomplete CFN pagination'
+    raise AssertionError('CFN evidence exceeds bounded pagination')
+
+
+def verify_demo_audits(request, cfn, records, *, timeout=45):
     return verify_proxy_audits(request, cfn, records, timeout=timeout)
 
 
 def audit_since(request, base, since):
-    """Select this run's records from its own journal, following gateway pagination."""
-    records, token, seen = [], '', set()
     started = datetime.fromisoformat(since.replace('Z', '+00:00'))
-    for _ in range(100):
-        status, result = request(base + '/v1/audit-records?' + urlencode({'pageSize': 200, 'pageToken': token}))
-        assert status == 200, 'Local audit evidence unavailable'
-        page = result.get('records', [])
-        records.extend(r for r in page
-                       if datetime.fromisoformat(r['recordedAt'].replace('Z', '+00:00')) >= started)
-        # The journal orders records by recorded_at descending.
-        if any(datetime.fromisoformat(r['recordedAt'].replace('Z', '+00:00')) < started for r in page):
-            return records
-        token = result.get('nextPageToken', '')
-        if not token:
-            return records
-        assert token not in seen, 'Repeated journal pagination token'
-        seen.add(token)
-    raise AssertionError('Journal pagination exceeded the bounded page limit')
+    return [record for record in audit_records(request, base)
+            if datetime.fromisoformat(record['recordedAt'].replace('Z', '+00:00')) >= started]
 
 
 def qualify_audit_run(argv):
@@ -122,7 +137,6 @@ def qualify_audit_run(argv):
     parser = argparse.ArgumentParser()
     parser.add_argument('--audit-since', required=True)
     parser.add_argument('--cfn-url', required=True)
-    parser.add_argument('--audit-url', default='http://127.0.0.1:18082')
     args = parser.parse_args(argv)
     def request(url):
         with urlopen(url, timeout=10) as response:
@@ -131,8 +145,8 @@ def qualify_audit_run(argv):
     out.mkdir(parents=True)
     evidence = {'passed': False, 'since': args.audit_since}
     try:
-        records = audit_since(request, args.audit_url, args.audit_since)
-        evidence.update(verify_demo_audits(request, args.audit_url, args.cfn_url, records))
+        records = audit_since(request, args.cfn_url, args.audit_since)
+        evidence.update(verify_demo_audits(request, args.cfn_url, records))
     except Exception as error:
         evidence['error'] = str(error)
         raise

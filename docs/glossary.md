@@ -34,7 +34,7 @@ A participant in a MAS interaction; not automatically an authenticated transport
 
 ## Aggregator
 
-Target cluster-wide aggregation role. Current records are queried through the mediation core BFF.
+External audit storage and readback belong to CFN; the proxy has no local history API.
 
 ## Analytics Cognition Fabric APIs
 
@@ -50,12 +50,12 @@ with the [CF](#cf) and [OXP](#oxp) T3s.
 
 ## Audit record
 
-Proxy-owned evidence, appended asynchronously to the mediation-core. Internal persistence is for local debugging; production targets CFN with no proxy database or UI. CFN delivery and local readback are implemented for Envoy/SHADi (`hck.3`); the OpenShell schema extension (`hck.2`) and production qualification remain open. Delivery is best effort; both allow and block records can be lost. See the [request-log specification](specs/request-log.md).
+Proxy-produced evidence, delivered asynchronously through a bounded volatile queue directly to CFN. CFN owns persistence and read access; the proxy has no database, local readback API or UI (ADR 0047). Direct delivery is implemented for Envoy/SHADi; the OpenShell schema extension (`hck.2`) and production qualification remain open. Delivery is best effort; both allow and block records can be lost. See the [request-log specification](specs/request-log.md).
 
 ## BFF
 
-Backend for frontend. The mediation-core exposes read-only HTTP audit queries, internal gRPC
-append/read and a [settings API](specs/audit-persistence-settings.md) for the active audit mode.
+Former proxy backend-for-frontend and audit/settings APIs, removed under ADR 0047. The OSS
+proxy has no BFF or frontend. The separate NOA application UI remains.
 
 ## BHAG
 
@@ -152,7 +152,9 @@ CF-returned action. Initial implementation applies allow/block and explicitly re
 
 ## Dolt
 
-Versioned local database backing Beads. Normal remote synchronization uses refs/dolt/data, separate from code branch refs.
+Disposable local database backing Beads. The `.beads/issues.jsonl` snapshot on `main` is authoritative;
+synchronize through `scripts/beads/main_sync.py` in the primary checkout. The `refs/dolt/data`
+workflow is retired. See [Beads synchronization](README.md#beads-synchronization).
 
 ## Deployment flavor
 
@@ -192,9 +194,9 @@ Host for the Go HTTP mediation shared library and Rust traceparent Wasm extensio
 
 ## Explorer UI
 
-Historical proxy debugging UI, removed from the OSS distribution on 2026-11-09. Audit records,
-correlated flows, metrics and audit-destination settings remain available through the mediation-core
-HTTP/gRPC APIs. The separate NOA application UI remains in the demo.
+Historical proxy debugging UI, removed from the OSS distribution on 2026-11-09.
+The mediation-core HTTP/gRPC query and settings APIs were also removed under ADR 0047.
+Audit read access belongs to CFN. The separate NOA application UI remains in the demo.
 
 ## GATS
 
@@ -295,8 +297,8 @@ Instrumentation producing application traces; separate from the interceptor SDK.
 Shared automatic setup controller for Docker/Compose and Kubernetes. It reconciles supplied
 canonical identities, profiles, physical bindings and activation leases. Docker supports Envoy,
 SHADi and OpenShell; Kubernetes supports Istio Envoy and SHADi. Scoped local qualification is
-documented; production and release qualification remain separate. The audit mediation-core is a
-separate service. See [automatic setup](specs/adapter-setup.md).
+documented; production and release qualification remain separate. Adapters share the Go mediation
+core in process and deliver audit records directly to CFN; there is no separate audit service. See [automatic setup](specs/adapter-setup.md).
 
 ## Optionality
 

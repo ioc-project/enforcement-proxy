@@ -47,7 +47,7 @@ func (r *Reconciler) reconcileCanonicalSHADi(ctx context.Context, source *corev1
 	if err := r.Get(ctx, types.NamespacedName{Namespace: r.Config.Namespace, Name: r.Config.RuntimeConfigMap}, runtime); err != nil {
 		return ctrl.Result{}, err
 	}
-	for _, key := range []string{"CF_ENFORCEMENT_ALLOW_PLAINTEXT", "AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL"} {
+	for _, key := range []string{"CF_ENFORCEMENT_ALLOW_PLAINTEXT"} {
 		if runtime.Data[key] == "true" && !r.Config.AllowInsecureDevelopment {
 			return pending("InsecureSHADiRuntimeRequiresDevelopmentPolicy")
 		}
@@ -232,23 +232,6 @@ func (r *Reconciler) reconcileCanonicalSHADi(ctx context.Context, source *corev1
 	credentialName := shadiDirectoryName(name, plan.Generation, profileKey)
 	verifier.Spec.Template.Spec.Volumes[0].Projected.Sources[0].Secret.Name = credentialName
 	verifier.Spec.Template.Spec.Volumes[0].Projected.Sources[1].ConfigMap.Name = credentialName
-	if runtime.Data["AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL"] != "true" {
-		journalName, writer := source.Data["journal-secret"], source.Data["journal-writer-uri-san"]
-		journal := &corev1.Secret{}
-		if journalName == "" || writer == "" {
-			return pending("SHADiJournalCredentialsRequired")
-		}
-		if err := r.Get(ctx, types.NamespacedName{Namespace: namespace, Name: journalName}, journal); err != nil {
-			return ctrl.Result{}, err
-		}
-		if err := validateJournalSecret(journal, writer, runtime.Data["AUDIT_JOURNAL_WRITER_IDENTITIES"]); err != nil {
-			return pending("InvalidSHADiJournalCredentials")
-		}
-		mode := int32(0440)
-		verifier.Spec.Template.Spec.Volumes = append(verifier.Spec.Template.Spec.Volumes, corev1.Volume{Name: "journal", VolumeSource: corev1.VolumeSource{Secret: &corev1.SecretVolumeSource{SecretName: journalName, DefaultMode: &mode}}})
-		verifier.Spec.Template.Spec.Containers[0].VolumeMounts = append(verifier.Spec.Template.Spec.Containers[0].VolumeMounts, corev1.VolumeMount{Name: "journal", MountPath: "/run/journal", ReadOnly: true})
-		setSHADiEnv(&verifier.Spec.Template.Spec.Containers[0], map[string]string{"AUDIT_JOURNAL_TLS_CA_FILE": "/run/journal/ca.crt", "AUDIT_JOURNAL_TLS_CERT_FILE": "/run/journal/tls.crt", "AUDIT_JOURNAL_TLS_KEY_FILE": "/run/journal/tls.key"})
-	}
 	if err := r.upsertSHADiObject(ctx, verifier, name); err != nil {
 		return ctrl.Result{}, err
 	}
@@ -325,7 +308,7 @@ func (r *Reconciler) writeCanonicalSHADiGrant(ctx context.Context, source *corev
 	}
 	// These calls follow staging of the generated configuration. Physical
 	// qualification is reported only after the fresh grant was published;
-	// SHADi journal reachability has no probe here and is not asserted.
+	// SHADi CFN audit reachability has no probe here and is not asserted.
 	if err := r.status(ctx, binding, map[string]bool{"ProfileResolved": true, "DeploymentPatched": true, "ProxyReady": qualified, "Qualified": qualified}, reason); err != nil {
 		return err
 	}

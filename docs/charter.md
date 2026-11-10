@@ -27,11 +27,11 @@ contract. [Dependencies](dependencies.md) owns cross-project relationships.
 
 ## Scope, Assumptions & Boundaries
 
-**Production audit boundary:** CFN stores the audit records; the production proxy includes no
-UI or database. The internal database exists for proxy debugging; the OSS proxy has no frontend. Main implements
-CFN audit ingestion for Envoy and SHADi with scoped local delivery/readback evidence (`hck.3`).
-The additive OpenShell variants still require a CFN extension (`hck.2`). The no-UI/no-database
-production profile and supported CFN/CE release qualification remain open (`vpf.2`, `hck.1`).
+**Audit boundary:** CFN stores audit records. Under [ADR 0047](decisions/0047-cfn-only-audit-without-proxy-persistence.md),
+the OSS proxy has no UI, database, BFF, settings API or local history. Adapters deliver directly
+through bounded volatile queues. Local debug persistence has been removed. OpenShell audit
+variants still need the CFN extension (`hck.2`); unsupported delivery is explicit and does not
+disable enforcement. Production transport/release qualification remain open (`hck.1`, `vpf.2`).
 
 **Accepted delivery:** working prototype and demo on **2026-12-15** under [ADR 0045](decisions/0045-december-releases-sidecar-and-openshell-shadi-follows.md):
 Sidecar (Kubernetes/Envoy through explicit manifests), an OpenShell supervisor-middleware adapter that
@@ -49,7 +49,7 @@ than building one. [ADR 0037](decisions/0037-istio-is-the-first-automatic-kubern
 restores automatic injection as a separate planned workstream after explicit manifests and its
 phase-zero qualification gate. Scoped operator implementation and bounded NOA Minikube
 qualification landed on main with PR #347 on 2026-10-28. Protected outbound identity and automatic
-setup now have bounded local Kubernetes evidence; production CF/CE, secure-journal and release
+setup now have bounded local Kubernetes evidence; production CF/CE, CFN delivery and release
 qualification remain separate gates.
 
 In scope: adapter mediation, shared Go core, CF client, explicit failure posture, evidence and
@@ -67,7 +67,7 @@ constrains reach but does not mediate or add to the coverage numerator.
 CF submissions are reference-only; the application trace/span pair is published and consumed
 under ADR 0036. On 2026-10-28 Rafael confirmed pre-decision evidence and exact call/session
 binding as proven (`2my.4`, `3aam` closed). Production release qualification remains separate;
-ADR 0033 is superseded by ADR 0036 (recorded 2026-10-29). The journal is best effort,
+ADR 0033 is superseded by ADR 0036 (recorded 2026-10-29). Direct CFN delivery is best effort,
 not guaranteed complete durable evidence.
 ADR 0041 replaces the former MLS-terminating relay with trusted sender hosts. ADR 0039 records
 the historical relay trade; SHADi sender identity, credential custody and MLS guarantees still
@@ -88,7 +88,7 @@ validation is claimed, and NOA, a modified white-box sample, does not show third
 3. Demonstrate adoption requirements honestly: caller configuration, deployment changes or image
    changes are named, and arbitrary-MAS compatibility requires independent validation.
 4. Produce useful evidence without attributing transport failures to a CE or claiming lossless audit.
-5. Preserve one Go core and clear CF/mediation-core ownership as adapters are added.
+5. Preserve one Go core and clear CF/adapter ownership as adapters are added.
 
 ## KPIs
 

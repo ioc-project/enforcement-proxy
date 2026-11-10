@@ -20,8 +20,8 @@ class NamesTest(unittest.TestCase):
         spec.loader.exec_module(names)
         for role, suffix in {'noa':'api', 'noa-moderator':'moderator', 'noa-mcp':'mcp',
                              'noa-ui':'ui',
-                             'operator':'enforcement-operator', 'postgres':'enforcement-postgres',
-                             'mediation-core':'enforcement-mediation-core', 'event-exporter':'event-exporter'}.items():
+                             'operator':'enforcement-operator',
+                             'event-exporter':'event-exporter'}.items():
             self.assertEqual(names.deployment(role, {}), 'ioc-scale-demo-noa-'+suffix)
             self.assertEqual(names.deployment(role, {'DEMO_CONTAINER_PREFIX':'team-demo'}), 'team-demo-'+suffix)
             self.assertEqual(names.role('team-demo-'+suffix, {'DEMO_CONTAINER_PREFIX':'team-demo'}), role)
@@ -50,12 +50,11 @@ class NamesTest(unittest.TestCase):
             objects = [o for o in yaml.safe_load_all(result.stdout) if o]
             deployments = {o['metadata']['name'] for o in objects if o['kind'] == 'Deployment'}
             self.assertTrue({prefix+'-'+s for s in ('api', 'moderator', 'schedule-agent', 'itinerary-agent',
-                                                   'concierge-agent', 'mcp', 'ui', 'enforcement-mediation-core',
-                                                   'enforcement-postgres')} <= deployments)
+                                                   'concierge-agent', 'mcp', 'ui')} <= deployments)
             services = {o['metadata']['name'] for o in objects if o['kind'] == 'Service'}
-            self.assertTrue({'noa', 'noa-mcp', 'mediation-core', 'postgres'} <= services)
+            self.assertTrue({'noa', 'noa-mcp'} <= services)
             pvc = {o['metadata']['name'] for o in objects if o['kind'] == 'PersistentVolumeClaim'}
-            self.assertIn('postgres-data', pvc)
+            self.assertNotIn('postgres-data', pvc)
             self.assertTrue({'ioc-scale-oxp-api', 'ioc-scale-oxp-rabbitmq', 'ioc-scale-oxp-clickhouse',
                              'ioc-scale-oxp-otel-collector', 'ioc-scale-oxp-analysis'} <= deployments)
             self.assertIn(prefix+'-event-exporter', deployments)

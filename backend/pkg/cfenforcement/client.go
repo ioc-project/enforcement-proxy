@@ -47,6 +47,7 @@ type Config struct {
 	Timeout        time.Duration
 	AllowPlaintext bool
 	TLSConfig      *tls.Config
+	tlsFiles       *tlsFiles
 }
 type client struct {
 	rpc     cfpb.EnforcementClient
@@ -87,6 +88,13 @@ func Dial(ctx context.Context, c Config) (Client, error) {
 	}
 	if c.Timeout <= 0 {
 		c.Timeout = 2 * time.Second
+	}
+	if c.tlsFiles != nil {
+		var err error
+		c.TLSConfig, err = c.tlsFiles.load()
+		if err != nil {
+			return nil, err
+		}
 	}
 	var creds credentials.TransportCredentials
 	if c.AllowPlaintext {
@@ -265,8 +273,8 @@ func (c *client) Close() error {
 	return c.conn.Close()
 }
 
-// ConfigFromEnv is shared by disposition runtimes and mediation-core audit
-// delivery. An absent address is allowed at boot for INTERNAL/NONE mode.
+// ConfigFromEnv shares CF transport and authentication settings between
+// disposition requests and direct audit delivery. Runtime startup requires an address.
 func ConfigFromEnv(getenv func(string) string) (Config, error) {
 	c := Config{Address: strings.TrimSpace(getenv("CF_ENFORCEMENT_ADDRESS")), Timeout: 2 * time.Second}
 	if raw := strings.TrimSpace(getenv("CF_ENFORCEMENT_TIMEOUT")); raw != "" {
@@ -282,6 +290,11 @@ func ConfigFromEnv(getenv func(string) string) (Config, error) {
 			return Config{}, fmt.Errorf("invalid CF_ENFORCEMENT_ALLOW_PLAINTEXT")
 		}
 		c.AllowPlaintext = value
+	}
+	var err error
+	c.tlsFiles, err = tlsFilesFromEnv(getenv, c.AllowPlaintext)
+	if err != nil {
+		return Config{}, err
 	}
 	return c, nil
 }

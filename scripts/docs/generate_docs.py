@@ -114,7 +114,7 @@ also includes its explicitly selected delivery tasks, including the OpenShell ep
 
 | Stage | Intended outcome |
 |---|---|
-| Current foundation | Shared Go/Envoy enforcement, mediation-core audit and local Compose |
+| Current foundation | Shared Go/Envoy enforcement, direct CFN audit and local Compose |
 | October integration demo | A2A sender authorization and NOA Envoy through real CF with disclosed deterministic CE; release evidence required |
 | December prototype | Sidecar (Kubernetes/Envoy via explicit manifests), OpenShell middleware and AgentBridge A2A/MCP over HTTP/1.x on OpenShell, real CE enforcement at their specified coverage; KPIs measured at MAS-Lab (ADR 0040) |
 | Planned outside December | Automatic injection after the ADR 0037 phase-zero compatibility gate |
@@ -148,14 +148,14 @@ combination and both release deployment profiles. Explicit manifests (`9xf.3`) h
 fixture qualification; that does not establish production CE or release qualification. OpenShell
 middleware needs a pinned revision, identity binding and real CF qualification; SHADi identity/MLS
 and experimental MCP dependency limits follow its later release. CFN audit forwarding consumes the published CF-owned generated API with committed receipts and
-local journal-to-CFN/PostgreSQL qualification (`hck.2`, `hck.3`). Destination selection alone does
-not prove storage; production transport/release qualification remains separate. Production has no proxy-owned UI/database; those
-are local debug tools, and the matching release profile remains `vpf.2`. This is separate from
+bounded adapter-to-CFN delivery (`hck.3`). ADR 0047 removes local persistence, BFF and settings APIs;
+OpenShell variants await the upstream CFN extension (`hck.2`). Production transport/release
+qualification remains separate (`hck.1`, `vpf.2`). This is separate from
 deferred tracing. Automatic
 injection does not gate December. Full tracing remains deferred, not a December prerequisite.
 PR #347 merged on 2026-10-28: scoped operator adoption, NOA Minikube parity and optional
 Envoy boundary publication now exist on main. Bounded local qualification does not close
-production outbound identity, secure-journal or CFN/CE release gates.
+production outbound identity, CFN delivery or CFN/CE release gates.
 Inspect [actions](actions.md) for actual issue prerequisites.
 
 ## Completed / Retired Epics
@@ -183,8 +183,8 @@ Regenerate this index with `python3 scripts/docs/generate_docs.py`.
 
 ## Current reading path
 
-Read 0012/0015 for ownership, 0021/0030 for components/language, 0029 for best-effort journal
-delivery, 0031 for metadata and 0034 for demo claims. 0033 remains proposed. Accepted 0035 amends
+Read 0012/0015 for ownership, 0021/0030 for components/language, 0047 for direct best-effort CFN
+audit without proxy persistence, 0031 for metadata and 0034 for demo claims. 0036 supersedes 0033. Accepted 0035 amends
 0016/0023 to a two-flavor December commitment; 0024 still defers tracing. 0041 replaces the relay
 with SHADi sender hosts; 0039 records the historical relay MLS boundary and 0040 fixes the KPI venue.
 0045 sets December to Sidecar, OpenShell and AgentBridge on OpenShell and postpones SHADi. Read the charter for current KPI/coverage scope. 0027/0028

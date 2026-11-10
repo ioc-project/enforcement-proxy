@@ -347,7 +347,10 @@ class RuntimeSetupCommandsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         builds = [call['args'] for call in self.log()
                   if call['tool'] == 'docker' and call['args'][:1] == ['build']]
-        self.assertEqual(len(builds), 4)
+        self.assertEqual(len(builds), 3)
+        self.assertEqual({Path(args[args.index('-f') + 1]).name for args in builds},
+                         {'Dockerfile.ioc-operator', 'Dockerfile.enforcement-proxy-runtime-sidecar',
+                          'Dockerfile.traceparent-wasm'})
         for args in builds:
             self.assertNotIn('', args)
             dockerfile = Path(args[args.index('-f') + 1]).name

@@ -199,7 +199,7 @@ class EnvoyParityTest(unittest.TestCase):
 
         with patch('builtins.print'):
             evidence = verification().verify_sdk_events(cluster, ROOT, 'ioc-noa-demo',
-                         lambda url: (200, {'records': cluster.records}), 'http://audit', query)
+                         lambda url: (200, {'data': [{'source': 'PROXY', 'resource_type': 'ENFORCEMENT_PROXY', 'audit_information': record} for record in cluster.records], 'pageInfo': {'page': 0, 'pageSize': 100, 'totalElements': len(cluster.records)}}), 'http://audit', query)
         self.assertEqual(len(evidence), 2)
         self.assertEqual(sum(len(probe['cases']) for probe in evidence), 5)
         self.assertEqual(len(evidence[0]['records']), 4)
@@ -225,32 +225,32 @@ class ShadiEvidenceTests(unittest.TestCase):
         spec.loader.exec_module(module)
         return module
 
-    def test_request_trace_reads_complete_journal_before_span_export(self):
+    def test_request_trace_reads_complete_cfn_evidence_before_span_export(self):
         from urllib.parse import parse_qs, urlsplit
-        trace = 'a' * 32
-        urls = []
+        trace, urls = 'a' * 32, []
         def request(url):
             urls.append(url)
             query = parse_qs(urlsplit(url).query)
-            self.assertEqual(query['traceId'], [trace])
-            self.assertEqual(query['pageSize'], ['100'])
-            if 'pageToken' not in query:
-                return 200, {'records': [{'auditRecordId': 'first', 'traceId': trace}], 'nextPageToken': 'next'}
-            self.assertEqual(query['pageToken'], ['next'])
-            return 200, {'records': [{'auditRecordId': 'second', 'traceId': trace}]}
-        records = self.verifier().trace_records(request, 'http://journal', trace)
+            page = int(query['page'][0])
+            record = {'audit_record_id': 'first' if page == 0 else 'second', 'trace_id': trace}
+            return 200, {'data': [{'source': 'PROXY', 'resource_type': 'ENFORCEMENT_PROXY',
+                'audit_information': record}], 'pageInfo': {'page': page, 'pageSize': 1, 'totalElements': 2}}
+        records = self.verifier().trace_records(request, 'http://cfn', trace)
         self.assertEqual([r['auditRecordId'] for r in records], ['first', 'second'])
         self.assertEqual(len(urls), 2)
 
-    def test_trace_reader_rejects_unrelated_records_and_incomplete_pagination(self):
+    def test_trace_reader_filters_unrelated_records_and_rejects_incomplete_cfn_pages(self):
         trace = 'a' * 32
         module = self.verifier()
+        unrelated = {'source': 'PROXY', 'resource_type': 'ENFORCEMENT_PROXY',
+                     'audit_information': {'audit_record_id': 'other', 'trace_id': 'b' * 32}}
+        self.assertEqual(module.trace_records(lambda url: (200, {'data': [unrelated], 'pageInfo': {
+            'page': 0, 'pageSize': 100, 'totalElements': 1}}), 'http://cfn', trace), [])
         with self.assertRaises(AssertionError):
-            module.trace_records(lambda url: (200, {'records': [{'auditRecordId': 'other', 'traceId': 'b' * 32}]}), 'http://journal', trace)
+            module.trace_records(lambda url: (200, {'data': [], 'pageInfo': {
+                'page': 0, 'pageSize': 100, 'totalElements': 101}}), 'http://cfn', trace)
         with self.assertRaises(AssertionError):
-            module.trace_records(lambda url: (200, {'records': [], 'nextPageToken': 'repeated'}), 'http://journal', trace)
-        with self.assertRaises(AssertionError):
-            module.trace_records(lambda url: (503, {}), 'http://journal', trace)
+            module.trace_records(lambda url: (503, {}), 'http://cfn', trace)
 
     def test_all_routes_require_linked_authorization_and_real_execution(self):
         spec = importlib.util.spec_from_file_location("noa_minikube_shadi_verification", ROOT / "demos/mini-kube/noa/verification/shadi.py")

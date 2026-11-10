@@ -147,13 +147,6 @@ spec:
   - to:
     - podSelector:
         matchLabels:
-          app: mediation-core
-    ports:
-    - protocol: TCP
-      port: 8081
-  - to:
-    - podSelector:
-        matchLabels:
           app: ioc-scale-cfn-svc
     ports:
     - protocol: TCP
@@ -201,13 +194,6 @@ spec:
     ports:
     - protocol: TCP
       port: 8000
-  - to:
-    - podSelector:
-        matchLabels:
-          app: mediation-core
-    ports:
-    - protocol: TCP
-      port: 8081
   - to:
     - podSelector:
         matchLabels:

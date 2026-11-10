@@ -92,16 +92,19 @@ class NativeMCPQualificationTest(unittest.TestCase):
                 with self.assertRaises(AssertionError):
                     current.assert_evidence(result, changed, effects, identities(current))
 
-    def test_journal_reads_follow_pages_instead_of_qualifying_a_partial_page(self):
+    def test_cfn_reads_follow_pages_instead_of_qualifying_a_partial_page(self):
         current = verifier()
         _, records, _ = evidence()
-        request = Mock(side_effect=[(200, {'records': records[:2], 'nextPageToken': 'opaque token/+'}),
-                                    (200, {'records': records[2:]})])
-        self.assertEqual(current._journal(request, 'http://journal', 'native-session'), records)
-        self.assertIn('pageToken=opaque+token%2F%2B', request.call_args.args[0])
+        def page(items, index):
+            return 200, {'data': [{'source': 'PROXY', 'resource_type': 'ENFORCEMENT_PROXY',
+                'audit_information': item} for item in items],
+                'pageInfo': {'page': index, 'pageSize': 2, 'totalElements': len(records)}}
+        request = Mock(side_effect=[page(records[:2], 0), page(records[2:4], 1), page(records[4:], 2)])
+        self.assertEqual(current._journal(request, 'http://cfn', 'native-session'), records)
+        self.assertIn('page=2', request.call_args.args[0])
         with self.assertRaisesRegex(AssertionError, 'pagination'):
-            current._journal(Mock(return_value=(200, {'records': [], 'nextPageToken': 'same'})),
-                             'http://journal', 'native-session')
+            current._journal(Mock(return_value=(200, {'data': [], 'pageInfo': {
+                'page': 0, 'pageSize': 100, 'totalElements': 101}})), 'http://cfn', 'native-session')
 
     def test_destination_container_is_selected_from_actual_generated_contract(self):
         current = verifier()

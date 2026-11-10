@@ -15,11 +15,10 @@ import (
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
-	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 )
 
-// These are CF-owned limits, shared by every producer/journal forwarding hop.
+// CF owns the limits and validation used by every audit producer.
 const MaxAuditCaptureBytes = cfaudit.MaxProxyFormBytes
 const MaxAuditRequestBytes = cfaudit.MaxProxyRequestBytes
 
@@ -31,17 +30,14 @@ type auditAppender interface {
 }
 
 func auditRequest(record req.Record) (*cfapi.AppendAuditRecordRequest, error) {
-	// Bridge by protobuf field/enum names, not wire numbers or a hand-maintained
-	// second schema. JSON is only an in-memory conversion; the RPC uses CF's proto.
-	encoded, err := protojson.Marshal(auditcodec.ToProto(record))
-	if err != nil {
-		return nil, status.Error(codes.InvalidArgument, "audit record cannot be encoded")
+	if record.MiddlewareAuthorization != nil || record.MiddlewareResponseObservation != nil {
+		return nil, status.Error(codes.Unimplemented, "pinned CFN audit contract does not support OpenShell middleware observations")
 	}
-	wire := new(cfapi.AuditRecord)
-	if err = protojson.Unmarshal(encoded, wire); err != nil {
-		return nil, status.Error(codes.InvalidArgument, "audit record does not match the published CF contract")
+	if _, err := auditcodec.Validate(record); err != nil {
+		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
-	if err = cfaudit.ValidateProxyRecord(wire); err != nil {
+	wire := auditcodec.ToProto(record)
+	if err := cfaudit.ValidateProxyRecord(wire); err != nil {
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
 	request := &cfapi.AppendAuditRecordRequest{Record: wire}
@@ -62,7 +58,7 @@ func (c *retryingClient) AppendAuditRecord(ctx context.Context, record req.Recor
 	if err := c.ValidateAuditDestination(); err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(ctx, timeoutOrDefault(c.config.Timeout))
+	ctx, cancel := auditContext(ctx, timeoutOrDefault(c.config.Timeout))
 	defer cancel()
 	wire, err := auditRequest(record)
 	if err != nil {
@@ -84,7 +80,7 @@ func (c *client) AppendAuditRecord(ctx context.Context, record req.Record) error
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	ctx, cancel := auditContext(ctx, c.timeout)
 	defer cancel()
 	return c.appendAuditRecord(ctx, wire)
 }
@@ -105,4 +101,13 @@ func (c *client) appendAuditRecord(ctx context.Context, request *cfapi.AppendAud
 	}
 	slog.InfoContext(ctx, "CFN audit record committed", "audit_record_id", response.AuditRecordId, "duration_ms", time.Since(started).Milliseconds())
 	return nil
+}
+
+// The delivery worker supplies AUDIT_RPC_TIMEOUT. The disposition timeout is
+// only a fallback for direct callers without a deadline.
+func auditContext(ctx context.Context, fallback time.Duration) (context.Context, context.CancelFunc) {
+	if _, ok := ctx.Deadline(); ok {
+		return context.WithCancel(ctx)
+	}
+	return context.WithTimeout(ctx, timeoutOrDefault(fallback))
 }

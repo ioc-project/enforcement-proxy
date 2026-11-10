@@ -77,15 +77,10 @@ class AutomaticSetupTests(unittest.TestCase):
         import tempfile
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory)
-            for name in ('server','client'):(root/name).mkdir()
-            env={**os.environ,'GITHUB_TOKEN':'unit-build-secret','DB_PASSWORD':'unit-private-password',
+            env={**os.environ,'GITHUB_TOKEN':'unit-build-secret',
                 'CF_ENFORCEMENT_ADDRESS':'cf.internal:443','CF_ENFORCEMENT_ALLOW_PLAINTEXT':'false',
-                'BFF_GRPC_ALLOW_INSECURE_LOCAL':'false','AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL':'false',
-                'JOURNAL_TLS_DIRECTORY':directory,'AUDIT_JOURNAL_TLS_SERVER_NAME':'journal.internal',
-                'AUDIT_JOURNAL_WRITER_IDENTITIES':'spiffe://unit/qualified-writer',
                 'MAX_MEDIATED_BODY_BYTES':'65536','AUDIT_CAPTURE_MAX_BYTES':'4096','AUDIT_REDACT_PATTERNS':'[]',
                 'RUNTIME_STATE_DIRECTORY':str(root/'state')}
-            env.pop('AUDIT_PERSISTENCE_MODE', None)
             for adapter in ('envoy','shadi','openshell'):
                 with self.subTest(adapter=adapter):
                     result=subprocess.run(['docker','compose','--env-file','/dev/null','-f',str(RUNTIME/'compose.yaml'),
@@ -99,13 +94,14 @@ class AutomaticSetupTests(unittest.TestCase):
                     self.assertFalse(controller.get('volumes'))
                     self.assertFalse(controller.get('group_add'))
                     self.assertFalse(controller.get('command'))
-                    server=services['mediation-core']
-                    self.assertEqual(server['environment']['AUDIT_PERSISTENCE_MODE'], 'AUDIT_PERSISTENCE_MODE_CFN')
-                    self.assertEqual(server['environment']['BFF_GRPC_AUDIT_WRITER_IDENTITIES'],'spiffe://unit/qualified-writer')
-                    self.assertTrue(next(v for v in server['volumes'] if v['target']=='/run/journal/server')['read_only'])
+                    self.assertFalse({'mediation-core','postgres'} & services.keys())
                     client=services[{'envoy':'envoy','shadi':'agentbridge','openshell':'openshell-middleware'}[adapter]]
-                    self.assertEqual(client['environment']['AUDIT_JOURNAL_TLS_SERVER_NAME'],'journal.internal')
-                    self.assertTrue(next(v for v in client['volumes'] if v['target']=='/run/journal/client')['read_only'])
+                    self.assertEqual(client['environment']['CF_ENFORCEMENT_ADDRESS'],'cf.internal:443')
+                    self.assertEqual(client['environment']['AUDIT_QUEUE_CAPACITY'],'256')
+                    self.assertEqual(client['environment']['AUDIT_RPC_TIMEOUT'],'2s')
+                    self.assertFalse(any(key.startswith(('DB_', 'BFF_', 'AUDIT_JOURNAL_'))
+                                         for key in client['environment']))
+                    self.assertFalse(any('/run/journal' in str(volume) for volume in client.get('volumes',[])))
                     if adapter == 'envoy':
                         native = root / 'native-network.yaml'
                         native.write_text(yaml.safe_dump({'services': {

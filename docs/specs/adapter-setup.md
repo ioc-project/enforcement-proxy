@@ -125,15 +125,14 @@ or add protocol coverage beyond the installed, qualified integrations.
 
 The public Docker inputs are the existing application Compose context, one canonical identity
 file and the installation environment. `RUNTIME_IDENTITY_FILE` selects that file;
-`RUNTIME_ADAPTER=envoy|shadi` selects the supported adapter. CF/journal endpoints, trust,
-qualified images and storage remain installation policy. Existing native `COMPOSE_FILE`,
+`RUNTIME_ADAPTER=envoy|shadi` selects the supported adapter. CF endpoint/trust, qualified images and protected installation state remain installation policy. Existing native `COMPOSE_FILE`,
 `COMPOSE_PROJECT_NAME` and `COMPOSE_ENV_FILES` provide deployment context without a parallel
 handwritten manifest. Local references still select exact workload owners; these are never CFN
 name or URL joins.
 
 The backend derives descriptor version, POSIX integration, gateway component name/host/port and
-per-installation output paths from that context and the supported component recipe. Image, CF,
-journal and trust settings are reread from the protected environment for each authoritative Docker
+per-installation output paths from that context and the supported component recipe. Image, CF
+and trust settings are reread from the protected environment for each authoritative Docker
 command; inherited image exports must not shadow updated registry, tags or complete references.
 `RUNTIME_IMAGES` is the image-policy source. The controller never implicitly pulls/builds an
 unavailable artifact during apply; qualified images and tools remain installation prerequisites. Generated
@@ -305,9 +304,10 @@ from a complete valid configuration read and healthy scoped platform observation
 gaps. This lease says nothing about registry freshness. Cached state cannot extend it; expiry suspends
 admissions under either CF failure posture. Restart cannot reset its age. Default drain bound is
 10 seconds; already-sent effects cannot be undone and business requests are not resubmitted by setup.
-Journal-only availability is separate from physical admission validity: its outage cannot revoke
-a healthy generation. A dependency that also serves an application or transport role remains
-subject to that role's qualification checks.
+CFN audit availability is separate from physical admission validity: absent append receipts cannot
+revoke a healthy generation or delay activation. Application/transport ownership dependencies
+retain their qualification checks. Each mediated request still applies the configured failure
+posture if CF cannot return a disposition. The audit queue remains asynchronous and nonblocking.
 
 Kubernetes persists bindings/control state in `MediationBinding` and fences leaders with Leases.
 The public Docker launcher runs the packaged controller on a native persistent Docker volume,

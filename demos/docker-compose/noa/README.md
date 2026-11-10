@@ -2,7 +2,7 @@
 
 The [OpenShell Docker profile](openshell/README.md) adds `adapter=openshell` with
 native NOA HTTP clients/UI, real sandboxes and an authenticated NVIDIA gateway.
-All three flavors use the same running CF/OXP, PostgreSQL and mediation core,
+All three flavors use the same running CF/OXP services and their external storage,
 the same protected `.env`, canonical IDs and controller state. Only the adapter and
 application runtime change. LLM December scope remains Proposed, not Accepted.
 
@@ -23,35 +23,21 @@ CF services, endpoints and OXP settings before starting anything. Set
 `CACHE_ENABLED=false` in the CF env so repeated requests receive fresh evidence.
 CF/OXP credentials and platform image settings remain in that checkout.
 
-The shared demo configuration defaults to `AUDIT_PERSISTENCE_MODE_INTERNAL_AND_CFN`: local
-checks retain debug history, while mediation-core forwards the same records to CFN
-using the adapters' existing `CF_ENFORCEMENT_*` destination. Rebuild the proxy
-images for this change and pull the selected CFN image (`latest` by default);
-cached older images may not implement the append RPC. CF owns the
-[ingestion contract](../../../docs/specs/audit-persistence-settings.md#cfn-grpc--implementation-note).
-There is no second adapter queue or CFN record schema in the demo.
+Audit records go directly to CFN through the adapters' existing `CF_ENFORCEMENT_*`
+endpoint and authentication. A bounded volatile queue uses `AUDIT_QUEUE_CAPACITY`
+(default 256) and `AUDIT_RPC_TIMEOUT` (default 2s). The proxy owns no audit database,
+journal RPC, settings API or local readback service. CF/OXP storage remains external.
 
-CFN supports the Envoy/SHADi records. Before selecting OpenShell, set
-`AUDIT_PERSISTENCE_MODE=AUDIT_PERSISTENCE_MODE_INTERNAL` in the protected demo `.env` and apply
-it through the launcher. Its middleware variants require the pending additive CFN extension
-(`hck.2`); dual mode does not deliver them remotely. See the [OpenShell guide](openshell/README.md).
-Restore `INTERNAL_AND_CFN` before Envoy/SHADi CFN verification.
+CFN supports the Envoy/SHADi records. OpenShell enforcement remains available, but
+its middleware audit variants require the pending CFN extension (`hck.2`). Delivery
+reports this unsupported contract explicitly; OpenShell audit qualification remains
+blocked. There is no local persistence fallback. See the [OpenShell guide](openshell/README.md).
 
-Envoy `action=verify` and SHADi `action=verify`/`action=mcp-verify` require the active backend mode to be
-`INTERNAL_AND_CFN`. After the native checks and dependency restoration, they read
-CFN's audit API through its actual published HTTP port and require every selected
-record ID exactly once, with matching identity, variant and contents. Selection is
-limited to records written since that invocation began. A local row alone cannot
-pass CFN qualification. Results are saved under `integration-results/noa-cfn-audit-*`.
-Existing owner files that explicitly select `INTERNAL` retain that choice; change
-`AUDIT_PERSISTENCE_MODE` and restart mediation-core before running this verification.
-The other storage modes remain available for separate settings/debug exercises.
-
-The demo owns a separate `.env`: its protected runtime policy and native NOA
-settings. This is the same file the backend rereads for updates. It is never
-sourced as shell code or copied into a second generated installation env.
-The launcher stores the selected native Compose paths, project, adapter and
-identity path there. Provider credentials may remain in the CF env.
+The CFN audit checker selects the run's persisted records from CFN and validates
+exact record IDs and contents through its independent readback API. Missing,
+duplicate or changed records fail verification. Results are saved under
+`integration-results/noa-cfn-audit-*`. Historical validation evidence describes
+its dated runtime and does not qualify this direct-delivery architecture.
 
 ## Adapters
 

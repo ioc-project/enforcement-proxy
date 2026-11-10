@@ -45,7 +45,7 @@ passing this Python suite does not qualify a live CF/OXP deployment.
 
 The backend keeps Go tests in their package, grouped into behavioral files such as
 `context_test.go`, `reconciler_test.go` and `resources_test.go`. Related input cases
-use table tests. Tests requiring external CF/PostgreSQL services remain in
+use table tests. Tests requiring external CF services remain in
 `*_integration_test.go` with their existing opt-in environment settings.
 
 The main-based Beads tests use real temporary Git repositories and the embedded Beads database.

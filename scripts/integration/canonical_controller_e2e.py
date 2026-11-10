@@ -130,7 +130,6 @@ def main():
     project = 'ioc-controller-test-' + secrets.token_hex(5)
     base = ROOT / 'deployments/compose/enforcement-proxy-runtime/compose.yaml'
     images = {'app': os.environ.get('CONTROLLER_APPLICATION_IMAGE', 'ioc-controller-application:integration'),
-              'core': os.environ.get('COMPOSED_MEDIATION_CORE_IMAGE', 'ioc-scaling-enforcement-mediation:integration'),
               'operator': os.environ.get('CONTROLLER_OPERATOR_DOCKER_IMAGE', 'ioc-operator-docker:dev')}
     if args.adapter == 'envoy':
         images.update(sidecar=os.environ.get('COMPOSED_SIDECAR_IMAGE', 'ioc-composed-sidecar:integration'),
@@ -138,7 +137,7 @@ def main():
     else:
         images.update(host=os.environ.get('SHADI_TEST_HOST_IMAGE', 'ioc-enforcement-shadi-host:dev'),
                       verifier=os.environ.get('SHADI_TEST_VERIFIER_IMAGE', 'ioc-enforcement-shadi-verifier:dev'))
-    required_images = [*images.values(), 'postgres:17-alpine']
+    required_images = list(images.values())
     if args.adapter == 'envoy':
         required_images.append('envoyproxy/envoy:contrib-v1.38.0')
     for image in required_images:
@@ -152,15 +151,11 @@ def main():
         identity_path = directory / 'identities.json'
         application = app_directory / 'compose.json'
         env_path = directory / 'installation.env'
-        for name in ('server', 'client'):
-            (directory / 'journal' / name).mkdir(parents=True)
-        # This fixture asserts records through the internal debug audit API.
-        environment = {'AUDIT_PERSISTENCE_MODE': 'AUDIT_PERSISTENCE_MODE_INTERNAL',
-            'DB_PASSWORD': secrets.token_hex(20), 'CF_ENFORCEMENT_ADDRESS': 'fixture:50051',
-            'CF_ENFORCEMENT_TIMEOUT': '2s', 'CF_ENFORCEMENT_ALLOW_PLAINTEXT': 'true', 'AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL': 'true',
-            'BFF_GRPC_ALLOW_INSECURE_LOCAL': 'true', 'JOURNAL_TLS_DIRECTORY': str(directory / 'journal'),
+        environment = {'CF_ENFORCEMENT_ADDRESS': 'fixture:50051',
+            'CF_ENFORCEMENT_TIMEOUT': '2s', 'CF_ENFORCEMENT_ALLOW_PLAINTEXT': 'true',
+            'AUDIT_QUEUE_CAPACITY': '256', 'AUDIT_RPC_TIMEOUT': '2s',
             'AUDIT_REDACT_PATTERNS': '[]', 'MAX_MEDIATED_BODY_BYTES': '65536', 'AUDIT_CAPTURE_MAX_BYTES': '4096',
-            'MEDIATION_CORE_IMAGE': images['core'], 'OPERATOR_DOCKER_IMAGE': images['operator'], 'RUNTIME_ADAPTER': args.adapter, 'RUNTIME_IMAGES': 'local',
+            'OPERATOR_DOCKER_IMAGE': images['operator'], 'RUNTIME_ADAPTER': args.adapter, 'RUNTIME_IMAGES': 'local',
             'RUNTIME_IDENTITY_FILE': str(identity_path), 'RUNTIME_INSTALLATION_ID': project,
             'RUNTIME_STATE_DIRECTORY': str(state_root), 'COMPOSE_FILE': str(application), 'COMPOSE_PROJECT_NAME': project,
             'GITHUB_TOKEN': 'unused-test-build-input'}

@@ -75,12 +75,12 @@ func (p PodProbe) Check(ctx context.Context, pod corev1.Pod, release Release) (b
 	if !validFilterChains(dump, binding, requiresInboundTLS(spec)) {
 		return false, false, fmt.Errorf("required active filter chain is missing or out of order")
 	}
-	stats, err := p.admin(ctx, pod, "stats?format=json&filter=ioc.audit_journal_reachable|wasm")
+	stats, err := p.admin(ctx, pod, "stats?format=json&filter=ioc.audit_cfn_reachable|wasm")
 	if err != nil {
 		return false, false, err
 	}
-	proxy, journal := runtimeReadiness(stats, binding)
-	return proxy, journal, nil
+	proxy, auditCFN := runtimeReadiness(stats, binding)
+	return proxy, auditCFN, nil
 }
 
 type boundedBuffer struct {
@@ -293,7 +293,7 @@ func runtimeReadiness(raw []byte, binding string) (bool, bool) {
 		return false, false
 	}
 	active, plugin, configured := false, false, false
-	journalFound, journal := false, true
+	auditCFNFound, auditCFN := false, true
 	for _, stat := range result.Stats {
 		if strings.HasPrefix(stat.Name, "wasm.envoy.wasm.runtime.") && strings.HasSuffix(stat.Name, ".active") && stat.Value > 0 {
 			active = true
@@ -307,14 +307,14 @@ func runtimeReadiness(raw []byte, binding string) (bool, bool) {
 		if (stat.Name == "wasmcustom.ioc_traceparent.injected" || stat.Name == "ioc_traceparent.injected") && stat.Value >= 0 {
 			configured = true
 		}
-		if strings.HasSuffix(stat.Name, "ioc.audit_journal_reachable") {
-			journalFound = true
+		if strings.HasSuffix(stat.Name, "ioc.audit_cfn_reachable") {
+			auditCFNFound = true
 			if stat.Value != 1 {
-				journal = false
+				auditCFN = false
 			}
 		}
 	}
-	return active && plugin && configured, journalFound && journal
+	return active && plugin && configured, auditCFNFound && auditCFN
 }
 
 func wasmPreservesContext(filter map[string]interface{}) bool {

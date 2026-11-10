@@ -397,7 +397,7 @@ func TestMiddlewareRejectedRouteRoundTrip(t *testing.T) {
 		r := decision.Record
 		r.RecordedAt = r.RecordedAt.UTC()
 		r.MiddlewareAuthorization = &req.MiddlewareAuthorization{Context: req.MiddlewareContext{EvaluationID: uuid.NewString(), RequestID: "request-1", GatewayID: "gateway", SandboxID: "sandbox", Method: "POST", Scheme: "https", Host: "unknown.example", Port: 443, Path: "/unknown"}}
-		got, err := auditcodec.FromProto(auditcodec.ToProto(r))
+		got, err := auditcodec.Validate(r)
 		if err != nil || !reflect.DeepEqual(got, r) {
 			t.Fatalf("rejected route roundtrip referenced=%v: %+v %v", referenced, got, err)
 		}

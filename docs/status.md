@@ -7,7 +7,7 @@ This is local exported work state, not live remote state or runtime verification
 
 ## Summary
 
-48 active, 16 blocked, 12 deferred and 348 closed records.
+48 active, 16 blocked, 12 deferred and 349 closed records.
 
 Accepted ADR 0045 sets December 15 delivery to Sidecar (Kubernetes/Envoy via explicit manifests), an OpenShell middleware adapter and AgentBridge A2A/MCP over HTTP/1.x on OpenShell; SHADi follows in a later release and OpenShell replaces the supervisor. Scoped automatic injection is implemented after PR #347; production identity/release qualification remains open and it stays outside the December gate. Implementation and validation evidence live in [architecture](architecture.md#progress-against-architecture). See [team assignments](team-assignments.md#agentbridge-collaboration-with-the-core-team) for AgentBridge delivery, shared-core/security and contract/audit responsibilities.
 
@@ -38,12 +38,12 @@ Accepted ADR 0045 sets December 15 delivery to Sidecar (Kubernetes/Envoy via exp
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
 | `gpd5` | Rename the open-source repository to ioc-project/enforcement-proxy | closed | P2 | jdiaconu | — |
+| `zv0e` | Remove local persistence and BFF; deliver audit directly to CFN | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `512r` | Remove proxy frontend and its delivery dependencies for OSS | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `5n2d` | Prepare the repository for open-source publication under ioc-project | closed | P2 | jdiaconu | — |
 | `bs3z` | Align current docs and Beads with main after 0.0.2-alpha | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `qri3.1` | Pin an OpenShell revision with supervisor middleware and record contract risk | closed | P1 | copasseron | — |
 | `zfx1` | Keep optional Go cache export from blocking CI builds | closed | P2 | rafaelsi | — |
 | `goak.24` | Qualify native NOA demos with dual CFN audit persistence | closed | P2 | rafaelsi | — |
-| `hck.3` | Implement and qualify CFN audit-record delivery after contract publication | closed | P1 | rafaelsi | — |
 
 See [actions](actions.md), [issues](issues.md), [discussions](discussions.md) and [decision log](decision-log.md).

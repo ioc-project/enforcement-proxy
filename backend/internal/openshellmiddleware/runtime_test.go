@@ -24,8 +24,6 @@ import (
 	"google.golang.org/grpc/metadata"
 
 	pb "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/api/openshell/middlewarev1"
-	api "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/api/server/ioc/proxy/v1"
-	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/auditcodec"
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/runtimegate"
 	cf "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/cfenforcement"
@@ -39,19 +37,6 @@ func (runtimeCF) GetDisposition(context.Context, *cfpb.GetDispositionRequest) (*
 	return &cfpb.GetDispositionResponse{Action: cfpb.GetDispositionResponse_ACTION_ALLOW}, nil
 }
 
-type runtimeJournal struct {
-	api.UnimplementedAuditServiceServer
-	records chan req.Record
-}
-
-func (s *runtimeJournal) AppendAuditRecord(_ context.Context, in *api.AppendAuditRecordRequest) (*api.AppendAuditRecordResponse, error) {
-	r, err := auditcodec.FromProto(in.Record)
-	if err != nil {
-		return nil, err
-	}
-	s.records <- r
-	return &api.AppendAuditRecordResponse{AuditRecordId: r.ID}, nil
-}
 func grpcEndpoint(t *testing.T, register func(*grpc.Server)) string {
 	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
@@ -65,7 +50,7 @@ func grpcEndpoint(t *testing.T, register func(*grpc.Server)) string {
 	return l.Addr().String()
 }
 
-func TestRuntimeTLSJWTAndRealJournalPath(t *testing.T) {
+func TestRuntimeTLSJWTAuthorizationWithUnsupportedCFNAudit(t *testing.T) {
 	h, _, jwtKey, _ := fixture(t, func(context.Context, cf.Request) (req.Action, error) { return req.ActionAllow, nil })
 	dir := t.TempDir()
 	write := func(name string, raw []byte) string {
@@ -99,16 +84,14 @@ func TestRuntimeTLSJWTAndRealJournalPath(t *testing.T) {
 	activation, _ := json.Marshal(runtimegate.State{Epoch: "epoch", Generation: "generation", Revision: 1, ExpiresAt: time.Now().Add(20 * time.Second)})
 	h.config.Activation = &runtimegate.Reference{Path: write("control.json", activation), Epoch: "epoch", Generation: "generation"}
 	config, _ := json.Marshal(h.config)
-	sink := &runtimeJournal{records: make(chan req.Record, 4)}
 	cfAddress := grpcEndpoint(t, func(s *grpc.Server) { cfpb.RegisterEnforcementServer(s, runtimeCF{}) })
-	journalAddress := grpcEndpoint(t, func(s *grpc.Server) { api.RegisterAuditServiceServer(s, sink) })
 	probe, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	address := probe.Addr().String()
 	probe.Close()
-	values := map[string]string{"CF_ENFORCEMENT_ADDRESS": cfAddress, "CF_ENFORCEMENT_ALLOW_PLAINTEXT": "true", "CF_ENFORCEMENT_TIMEOUT": "100ms", "AUDIT_JOURNAL_ADDRESS": journalAddress, "AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL": "true", "MAX_MEDIATED_BODY_BYTES": "4096", "AUDIT_CAPTURE_MAX_BYTES": "64", "AUDIT_REDACT_PATTERNS": "[]", "ENFORCEMENT_FAILURE_POSTURE": "fail_closed", "OPENSHELL_MIDDLEWARE_TIMEOUT": "500ms", "OPENSHELL_MIDDLEWARE_CONFIG": write("middleware.json", config), "OPENSHELL_MIDDLEWARE_TLS_CERT_FILE": certFile, "OPENSHELL_MIDDLEWARE_TLS_KEY_FILE": keyFile, "OPENSHELL_MIDDLEWARE_TLS_CA_FILE": certFile, "OPENSHELL_MIDDLEWARE_ADDRESS": address, "OPENSHELL_MIDDLEWARE_HEALTH_ADDRESS": address}
+	values := map[string]string{"CF_ENFORCEMENT_ADDRESS": cfAddress, "CF_ENFORCEMENT_ALLOW_PLAINTEXT": "true", "CF_ENFORCEMENT_TIMEOUT": "100ms", "MAX_MEDIATED_BODY_BYTES": "4096", "AUDIT_CAPTURE_MAX_BYTES": "64", "AUDIT_REDACT_PATTERNS": "[]", "ENFORCEMENT_FAILURE_POSTURE": "fail_closed", "OPENSHELL_MIDDLEWARE_TIMEOUT": "500ms", "OPENSHELL_MIDDLEWARE_CONFIG": write("middleware.json", config), "OPENSHELL_MIDDLEWARE_TLS_CERT_FILE": certFile, "OPENSHELL_MIDDLEWARE_TLS_KEY_FILE": keyFile, "OPENSHELL_MIDDLEWARE_TLS_CA_FILE": certFile, "OPENSHELL_MIDDLEWARE_ADDRESS": address, "OPENSHELL_MIDDLEWARE_HEALTH_ADDRESS": address}
 	getenv := func(k string) string { return values[k] }
 	ctx, stop := context.WithCancel(context.Background())
 	done := make(chan error, 1)
@@ -139,12 +122,6 @@ func TestRuntimeTLSJWTAndRealJournalPath(t *testing.T) {
 	if err != nil || result.Decision != pb.Decision_DECISION_ALLOW {
 		t.Fatal(result, err)
 	}
-	select {
-	case r := <-sink.records:
-		if r.MiddlewareAuthorization == nil || r.MiddlewareAuthorization.Context.RequestID != "real-rpc" || r.SourceAgentID != "canonical-source" {
-			t.Fatal(r)
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("real journal RPC received no authorization")
-	}
+	// The pinned CFN contract has no middleware variants. The real TLS/JWT
+	// authorization path must still return allow while audit delivery drops them.
 }

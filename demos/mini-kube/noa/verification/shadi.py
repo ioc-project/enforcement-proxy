@@ -13,7 +13,7 @@ import sys
 from urllib.parse import urlencode
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / 'scripts/demos'))
-from check_cf_contract import verify_demo_audits
+from check_cf_contract import verify_demo_audits, audit_records
 
 _identity_spec = importlib.util.spec_from_file_location('noa_minikube_identities', Path(__file__).with_name('identities.py'))
 _identity = importlib.util.module_from_spec(_identity_spec)
@@ -60,22 +60,7 @@ def assert_outage(status, records, traceparent, before, after, identities=None):
 def trace_records(request, audit, trace_id):
     """Read this request's complete journal without waiting for span export."""
     assert re.fullmatch(r"[a-f0-9]{32}", trace_id), "Invalid request trace"
-    records, seen, token = {}, set(), ""
-    for _ in range(100):
-        query = {"traceId": trace_id, "pageSize": 100}
-        if token:
-            query["pageToken"] = token
-        status, page = request(audit + "/v1/audit-records?" + urlencode(query))
-        assert status == 200, "Audit evidence unavailable"
-        for record in page.get("records", []):
-            assert record.get("traceId") == trace_id, "Unrelated audit evidence"
-            records[record["auditRecordId"]] = record
-        token = page.get("nextPageToken", "")
-        if not token:
-            return list(records.values())
-        assert token not in seen, "Audit pagination repeated"
-        seen.add(token)
-    raise AssertionError("Audit evidence incomplete")
+    return audit_records(request, audit, trace_id=trace_id)
 
 
 def verify(cluster, root, namespace, request):
@@ -104,7 +89,7 @@ def verify(cluster, root, namespace, request):
     try:
         with contextlib.ExitStack() as stack:
             ui = stack.enter_context(cluster.forward("noa-ui", 80))
-            audit = stack.enter_context(cluster.forward("mediation-core", 8082))
+            audit = stack.enter_context(cluster.forward("ioc-scale-cfn-svc", 9002))
 
             def ask(question, traceparent=None):
                 traceparent = traceparent or "00-" + uuid.uuid4().hex + "-" + uuid.uuid4().hex[:16] + "-01"
@@ -164,24 +149,25 @@ def verify(cluster, root, namespace, request):
                 traceparent = "00-" + uuid.uuid4().hex + "-" + uuid.uuid4().hex[:16] + "-01"
                 status, result, _ = ask(prompts.ALLOWED_QUESTION, traceparent)
                 after = counters()
-                deadline = time.monotonic() + 45
-                while True:
-                    records = trace_records(request, audit, traceparent.split("-")[1])
-                    try:
-                        outage = assert_outage(status, records, traceparent, before, after, identities)
-                        break
-                    except AssertionError:
-                        if time.monotonic() >= deadline:
-                            raise
-                        time.sleep(1)
-                evidence["cases"].append({"case": "CF outage", "http_status": status, "traceparent": traceparent,
-                                          "records": outage, "before": before, "after": after, "passed": True})
             finally:
                 cluster.kubectl("-n", namespace, "scale", "deployment/" + names.deployment("ioc-scale-cfn-svc"), "--replicas=" + str(replicas))
                 cluster.wait("ioc-scale-cfn-svc")
+            audit = stack.enter_context(cluster.forward('ioc-scale-cfn-svc', 9002))
+            deadline = time.monotonic() + 45
+            while True:
+                records = trace_records(request, audit, traceparent.split("-")[1])
+                try:
+                    outage = assert_outage(status, records, traceparent, before, after, identities)
+                    break
+                except AssertionError:
+                    if time.monotonic() >= deadline:
+                        raise
+                    time.sleep(1)
+            evidence["cases"].append({"case": "CF outage", "http_status": status, "traceparent": traceparent,
+                                      "records": outage, "before": before, "after": after, "passed": True})
             selected = [r for case in evidence['cases'] for r in case.get('records', [])]
             with cluster.forward('ioc-scale-cfn-svc', 9002) as cfn:
-                evidence['cfn_audit'] = verify_demo_audits(request, audit, cfn, selected)
+                evidence['cfn_audit'] = verify_demo_audits(request, cfn, selected)
             evidence["passed"] = True
     except Exception as error:
         evidence["error"] = str(error)

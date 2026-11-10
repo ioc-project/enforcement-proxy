@@ -14,36 +14,14 @@ sys.path.insert(0, str(ROOT / 'scripts/lib'))
 from literal_dotenv import load as load_dotenv
 DEMO = Path(__file__).resolve().parents[1]
 DEFAULTS = json.loads((DEMO / 'config/defaults.json').read_text())
-RUNTIME_KEYS = ('CF_ENFORCEMENT_TIMEOUT', 'AUDIT_JOURNAL_QUEUE_CAPACITY',
-                'AUDIT_JOURNAL_RPC_TIMEOUT', 'MAX_MEDIATED_BODY_BYTES',
+RUNTIME_KEYS = ('CF_ENFORCEMENT_TIMEOUT', 'AUDIT_QUEUE_CAPACITY',
+                'AUDIT_RPC_TIMEOUT', 'MAX_MEDIATED_BODY_BYTES',
                 'AUDIT_CAPTURE_MAX_BYTES', 'AUDIT_REDACT_PATTERNS',
                 'LOG_FORMAT', 'LOG_LEVEL', 'NO_COLOR')
-ENFORCEMENT_IMAGES = {'mediation-core': 'MEDIATION_CORE_IMAGE',
-                      'plugin': 'SIDECAR_IMAGE', 'wasm': 'TRACEPARENT_WASM_IMAGE',
+ENFORCEMENT_IMAGES = {'plugin': 'SIDECAR_IMAGE', 'wasm': 'TRACEPARENT_WASM_IMAGE',
                       'operator': 'OPERATOR_IMAGE', 'shadi-verifier': 'SHADI_VERIFIER_IMAGE',
                       'shadi-host': 'SHADI_HOST_IMAGE', 'slim-mcp-host': 'SLIM_MCP_HOST_IMAGE',
                       'mcp-guard': 'MCP_GUARD_IMAGE'}
-
-
-def journal(env):
-    selected = env.get('NOA_K8S_JOURNAL_TLS', 'false')
-    if selected not in ('true', 'false'):
-        raise ValueError('NOA_K8S_JOURNAL_TLS must be true or false')
-    if selected == 'false':
-        return {}
-    if env.get('DEMO_ADAPTER', 'envoy') != 'envoy':
-        raise ValueError('NOA_K8S_JOURNAL_TLS currently qualifies only Envoy')
-    writers = ('noa', 'noa-moderator', 'noa-mcp', 'noa-schedule-agent', 'noa-itinerary-agent', 'noa-concierge-agent')
-    return {'serverSecret': 'noa-journal-server', 'serverName': 'journal.noa.local',
-            'writerIdentities': ','.join('spiffe://noa.local/journal/' + name for name in writers)}
-
-
-def journal_client(directory='/journal'):
-    return {'AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL': 'false',
-            'AUDIT_JOURNAL_TLS_CA_FILE': directory + '/ca.crt',
-            'AUDIT_JOURNAL_TLS_CERT_FILE': directory + '/tls.crt',
-            'AUDIT_JOURNAL_TLS_KEY_FILE': directory + '/tls.key',
-            'AUDIT_JOURNAL_TLS_SERVER_NAME': 'journal.noa.local'}
 
 
 def enforcement_selection(env):
@@ -126,8 +104,8 @@ def images(base, env):
 
 
 def runtime(env, adapter='envoy'):
-    defaults = {'CF_ENFORCEMENT_TIMEOUT': '2s', 'AUDIT_JOURNAL_QUEUE_CAPACITY': '256',
-                'AUDIT_JOURNAL_RPC_TIMEOUT': '2s', 'MAX_MEDIATED_BODY_BYTES': '65536',
+    defaults = {'CF_ENFORCEMENT_TIMEOUT': '2s', 'AUDIT_QUEUE_CAPACITY': '256',
+                'AUDIT_RPC_TIMEOUT': '2s', 'MAX_MEDIATED_BODY_BYTES': '65536',
                 'AUDIT_CAPTURE_MAX_BYTES': '4096' if adapter == 'shadi' else '65536',
                 'AUDIT_REDACT_PATTERNS': '[]', 'LOG_FORMAT': 'console',
                 'LOG_LEVEL': 'info', 'NO_COLOR': ''}

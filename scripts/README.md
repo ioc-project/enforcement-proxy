@@ -8,9 +8,9 @@ from the repository root; the Make targets remain the main entry points.
 | [docs/](docs/) | Generate/check Beads and ADR views; publish Markdown to Confluence |
 | [beads/](beads/) | Install the shared hook chain and synchronize curated GitHub issues |
 | [demos/](demos/) | Dispatch demo commands and run the NOA Kubernetes lifecycle |
-| [runtime/](runtime/) | Launch the enforcement runtime with shared audit services and external CF |
+| [runtime/](runtime/) | Launch the enforcement controller and adapters with direct audit delivery to external CFN |
 | [deploy/](deploy/) | Minikube qualification commands and Helm release staging |
-| [proto/](proto/) | Generate proxy-owned audit stubs through pinned tooling containers |
+| [proto/](proto/) | Generate external OpenShell bindings through pinned tooling containers |
 | [ci/go-build-cache.sh](ci/go-build-cache.sh) | Restore/save the BuildKit Go compiler cache through the runner filesystem |
 | [integration/](integration/) | Offline regression checks and explicit real-deployment qualification |
 
@@ -59,7 +59,7 @@ the public launcher needs no host Go/Cargo toolchain. See the
 ## Envoy composition E2E
 
 `python3 scripts/integration/composed_envoy_e2e.py` creates an isolated
-Envoy/Go/Wasm, journal and PostgreSQL adapter test. It uses the published CF
+Envoy/Go/Wasm and direct CFN audit adapter test. It uses the published CF
 protocol test double and independent upstream execution counts. It requires no
 NOA deployment, real CF/CE, owner credentials or application data. The harness
 uses test-only configuration under `scripts/integration/config`; these files are
@@ -67,7 +67,7 @@ never deployment templates.
 
 Both native filter directions bind the exact SidecarSpec checksum and a bounded,
 atomically renewed test activation lease. Checks cover allow/block, CF errors,
-upstream reset/timeout/503, exact final records and zero journal drops. Required CI
+upstream reset/timeout/503, exact final records and zero CFN delivery drops. Required CI
 suites fail on missing/skipped tests. These protocol tests do not establish
 physical controller qualification, real CF policy behavior or demo acceptance.
 
@@ -77,8 +77,8 @@ physical controller qualification, real CF policy behavior or demo acceptance.
 with current Linux Go/Wasm artifacts, preserve-mode Wasm and the operator's native
 active-ID bridge configuration. It creates unique Docker containers/network and
 random loopback ports, then removes them on success or failure. It does not use a
-Kubernetes cluster or OXP. CF, journal, upstream and OTLP endpoints are isolated
-protocol fixtures; this is not real CF/CE or persistent-journal qualification.
+Kubernetes cluster or OXP. CF disposition/audit, upstream and OTLP endpoints are isolated
+protocol fixtures; this is not real CF/CE or production CFN qualification.
 
 Build `backend/integration/tracebridgefixture` for the same Linux architecture as
 the selected runtime (`CGO_ENABLED=0 GOOS=linux go build` from `backend`), and
@@ -110,7 +110,7 @@ carrier controls. Setup errors or unrelated test failures do not satisfy the con
 ## SHADi sender E2E
 
 `make shadi-integration` creates isolated real SHADi/SLIM hosts, mTLS Go
-verifier, journal and PostgreSQL resources. Its test-only setup command uses the
+verifier and direct CFN audit fixture resources. Its test-only setup command uses the
 production planner/materializer and real DID implementation. The protocol CF
 test double remains confined to this harness; no demo credential generator or
 active NOA installation is required. The test checks canonical IDs, concurrent
@@ -142,19 +142,18 @@ Generated pages are snapshots; pending remote sync means other checkouts may sti
 Python 3 and `GITHUB_TOKEN` with read access to the private pinned CF Go module. Host Go
 must also be authenticated for that module. Image credentials use BuildKit secrets.
 The runner provisions disposable dependencies, records Go JSON test events and container
-logs in `integration-results/`, and removes its containers, network and database volume.
+logs in `integration-results/`, and removes its containers and network.
 Tests run with `-count=1`; missing, skipped or failed required tests fail the gate.
 
-- PostgreSQL 17.6: actual migrations, persistence, duplicate IDs, metadata, captures and
-  injected-form ordering through the repository integration test.
+- Direct CFN audit: append/receipt validation, bounded volatile delivery, rejection and recovery.
 - Envoy contrib 1.38.0: the freshly built Go filter installer, real TLS peer binding,
   route/cluster binding and independent CF/upstream counters. Its CF is a controlled
   implementation of the published contract, not a production CF deployment.
-- SHADi and composed Envoy: the qualification entry points require active canonical
-  deployments and real CF/CE dependencies. They do not provision an alternate adapter
-  setup or test MAS. Offline mocks remain confined to tests.
+- SHADi and composed Envoy: isolated protocol fixtures exercise real transport adapters,
+  direct CFN append/readback and independent upstream effects. Real CF/CE qualification
+  remains separate from these fixture gates.
 
-For a focused run use `python3 scripts/integration/run_integration.py postgres` or `envoy`.
+For a focused run use `python3 scripts/integration/run_integration.py services` or `envoy`.
 Envoy requires the image built by `make integration-images` (override:
 `ENVOY_PEER_BINDING_IMAGE`). Use `make shadi-integration` for the sender gate.
 
@@ -196,7 +195,7 @@ Envoy binary. Supply `--plugin`, `--wasm`, `--fixture-binary` (built from
 `backend/integration/tracebridgefixture`) and a new `--output` directory. It
 checks local origin, remote spoofing, Pod replacement/revocation and sampled,
 unsampled, original and malformed HTTP carriers, with independent CF/upstream
-counts and final journal records. The CF and journal are fixtures; this is not
+counts and final CFN audit records. The CF enforcement/audit endpoints are fixtures; this is not
 Kubernetes admission/CNI, real mesh mTLS or production release qualification.
 See the [identity contract](../docs/specs/enforcement-contract.md#istio-local-outbound-identity).
 

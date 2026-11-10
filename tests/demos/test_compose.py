@@ -43,9 +43,7 @@ class DemoComposeTest(unittest.TestCase):
                           DEMO_CONTAINER_PREFIX="ioc-scale-demo-noa", DEMO_IDENTITY_DIRECTORY=str(root / ".generated/fixture"),
                           AI_GATEWAY_API_KEY="fixture", AI_GATEWAY_BASE_URL="https://gateway.example/v1",
                           CF_ENFORCEMENT_ADDRESS="ioc-scale-cfn-svc:9003", CF_ENFORCEMENT_ALLOW_PLAINTEXT="true",
-                          BFF_GRPC_ALLOW_INSECURE_LOCAL="true", AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL="true",
                           MAX_MEDIATED_BODY_BYTES="65536", AUDIT_CAPTURE_MAX_BYTES="4096", AUDIT_REDACT_PATTERNS="[]",
-                          DB_PASSWORD="fixture", JOURNAL_TLS_DIRECTORY=str(directory / "trust"),
                           CFN_NAME="fixture", CF_DEMO_CE_TAG="latest",
                           DEMO_CE_NAME="noa-demo-ce", DEMO_CE_CONFIG_FILE=str(CONFIG),
                           NOA_RUNTIME_UID="1000", NOA_RUNTIME_GID="1000")
@@ -76,30 +74,27 @@ class DemoComposeTest(unittest.TestCase):
             with self.subTest(adapter=adapter):
                 services = self.render_noa_profile(adapter)
                 self.assertIn(gateway, services)
-                self.assertIn("mediation-core", services)
+                self.assertNotIn("mediation-core", services)
                 self.assertNotIn("frontend", services)
                 self.assertIn("demo-noa-ui", services)
-                self.assertIn("postgres", services)
+                self.assertNotIn("postgres", services)
                 self.assertFalse(any(name.startswith("enforcement-") for name in services))
                 self.assertNotIn("demo-credentials", services)
-                self.assertEqual(services["mediation-core"]["environment"]["DB_HOST"], "postgres")
 
     def test_all_flavors_have_identical_shared_service_and_volume_definitions(self):
-        settings = {'JOURNAL_TLS_DIRECTORY': '/private/shared/journal',
-                    'BFF_GRPC_ALLOW_INSECURE_LOCAL': 'false', 'AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL': 'false'}
+        settings = {'CF_ENFORCEMENT_ADDRESS': 'ioc-scale-cfn-svc:9003'}
         models = [self.render_noa(adapter, settings) for adapter in ('envoy', 'shadi', 'openshell')]
-        for name in ('postgres', 'mediation-core', 'ioc-scale-db', 'ioc-scale-cfn-svc',
+        for name in ('ioc-scale-db', 'ioc-scale-cfn-svc',
                      'ioc-scale-cf-mgmt-svc', 'oxp-api', 'clickhouse-server', 'otel-collector', 'event-exporter'):
             with self.subTest(service=name):
                 self.assertEqual(models[0]['services'][name], models[1]['services'][name])
                 self.assertEqual(models[0]['services'][name], models[2]['services'][name])
         # Socket and plugin volumes belong to adapters; backend storage does not.
         for model in models[1:]:
-            self.assertEqual(models[0]['volumes']['postgres'], model['volumes']['postgres'])
+            self.assertNotIn('postgres', model.get('volumes', {}))
 
     def test_container_display_names_match_main_without_changing_native_service_keys(self):
         common = {
-            "postgres": "enforcement-postgres", "mediation-core": "enforcement-mediation-core",
             "noa": "api", "noa-mcp": "mcp",
             "demo-noa-ui": "ui", "mcp-network": "mcp-network", "mcp-ingress-guard": "mcp-ingress-guard",
             "event-exporter": "event-exporter",
@@ -211,16 +206,14 @@ class DemoComposeTest(unittest.TestCase):
 
     def test_runtime_policy_and_image_overrides_use_canonical_inputs(self):
         overrides = {"CF_ENFORCEMENT_ADDRESS": "other-cf:9103", "CF_ENFORCEMENT_TIMEOUT": "750ms",
-                     "AUDIT_JOURNAL_ADDRESS": "other-journal:8181", "AUDIT_CAPTURE_MAX_BYTES": "2048",
-                     "MEDIATION_CORE_IMAGE": "registry/core:pin",
+                     "AUDIT_CAPTURE_MAX_BYTES": "2048",
                      "SHADI_HOST_IMAGE": "registry/host:pin", "SHADI_VERIFIER_IMAGE": "registry/verifier:pin",
                      "SLIM_MCP_HOST_IMAGE": "registry/mcp:pin", "SIDECAR_IMAGE": "registry/sidecar:pin",
                      "TRACEPARENT_WASM_IMAGE": "registry/wasm:pin"}
         for adapter, gateway in (("envoy", "envoy"), ("shadi", "agentbridge")):
             services = self.render_noa_profile(adapter, overrides)
-            for key in ("CF_ENFORCEMENT_ADDRESS", "CF_ENFORCEMENT_TIMEOUT", "AUDIT_JOURNAL_ADDRESS", "AUDIT_CAPTURE_MAX_BYTES"):
+            for key in ("CF_ENFORCEMENT_ADDRESS", "CF_ENFORCEMENT_TIMEOUT", "AUDIT_CAPTURE_MAX_BYTES"):
                 self.assertEqual(services[gateway]["environment"][key], overrides[key])
-            self.assertEqual(services["mediation-core"]["image"], overrides["MEDIATION_CORE_IMAGE"])
             if adapter == "shadi":
                 self.assertEqual(services["noa-caller-host"]["image"], overrides["SHADI_HOST_IMAGE"])
                 self.assertEqual(services["noa-mcp-host"]["image"], overrides["SLIM_MCP_HOST_IMAGE"])
@@ -230,7 +223,7 @@ class DemoComposeTest(unittest.TestCase):
         for adapter, components in (("envoy", ("envoy", "sidecar-installer", "traceparent-wasm-installer")),
                                     ("shadi", ("agentbridge", "noa-caller-host", "noa-moderator-host", "noa-mcp-host"))):
             services = self.render_noa_profile(adapter, {"DOCKER_DEFAULT_PLATFORM": "linux/amd64"})
-            for name in ("postgres", "mediation-core", *components):
+            for name in components:
                 with self.subTest(adapter=adapter, service=name):
                     self.assertEqual(services[name].get("platform"), "linux/arm64")
             self.assertEqual(services["noa"]["platform"], "linux/arm64")
@@ -238,10 +231,10 @@ class DemoComposeTest(unittest.TestCase):
     def test_public_audit_database_does_not_duplicate_or_redefine_the_cf_database(self):
         for adapter in ("envoy", "shadi"):
             model = self.render_noa(adapter)
-            self.assertEqual(model["volumes"]["postgres"]["name"], "noa-test_postgres")
+            self.assertNotIn("postgres", model.get("volumes", {}))
             self.assertNotIn("demo-audit-data", model["volumes"])
             self.assertNotIn("enforcement-postgres", model["services"])
-            self.assertEqual([v["source"] for v in model["services"]["postgres"]["volumes"]], ["postgres"])
+            self.assertNotIn("postgres", model["services"])
             self.assertEqual(model["services"]["ioc-scale-db"]["image"], "fixture")
 
     def test_ce_and_realtime_telemetry_behavior_are_shared(self):
@@ -269,7 +262,7 @@ class DemoComposeTest(unittest.TestCase):
         model = self.render_noa("envoy", cf_compose=cf / "docker-compose.yml", cf_env=cf / ".env.example")
         self.assertIn("ioc-scale-db", model["services"])
         self.assertIn("ioc_scale_db_data", model["volumes"])
-        self.assertIn("postgres", model["services"])
+        self.assertNotIn("postgres", model["services"])
         ce = model["services"]["ioc-scale-cf-demo-ce"]
         self.assertEqual(ce["environment"]["CE_NAME"], "noa-demo-ce")
         bootstrap = json.loads((ROOT / "demos/docker-compose/noa/config/bootstrap.json").read_text())

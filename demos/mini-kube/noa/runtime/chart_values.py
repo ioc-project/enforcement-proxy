@@ -30,7 +30,6 @@ def values(images=None, mas_id='', registry=True, stack=True, env=None, activate
     result = settings.expand(yaml.safe_load((DEMO / 'helm/values.yaml').read_text()), env)
     import names
     result.update(adapter=adapter, deploymentPrefix=names.prefix(env))
-    result['journal'] = settings.journal(env)
     result['mas']['id'] = mas_id
     result['registry']['enabled'] = registry
     result['stack']['enabled'] = stack
@@ -61,7 +60,7 @@ def values(images=None, mas_id='', registry=True, stack=True, env=None, activate
     else:
         result['configs']['config.json'] = json.dumps({'rules': [], 'content_rules': []})
     # Only documented public selectors enter Helm; credentials remain Secret refs.
-    result['environment'] = {key: str(env[key]) for key in ('CFN_NAME', 'AUDIT_PERSISTENCE_MODE') if env.get(key)}
+    result['environment'] = {key: str(env[key]) for key in ('CFN_NAME',) if env.get(key)}
     ce_keys = ('CE_NAME', 'CE_CONTEXT_WAIT', 'CE_CONTEXT_ATTEMPTS',
                'CE_CONTEXT_RETRY_WAIT', 'CE_EVENT_SERVICE', 'DEMO_CE_LOG_FORMAT', 'LOG_LEVEL', 'NO_COLOR')
     result['ceEnvironment'] = {key: str(env[key]) for key in ce_keys if env.get(key)}

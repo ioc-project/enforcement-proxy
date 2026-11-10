@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
 # SPDX-License-Identifier: Apache-2.0
 
-"""Provision an isolated real Envoy/Go/Wasm/journal/Postgres adapter contract run.
+"""Provision an isolated real Envoy/Go/Wasm/direct CFN audit adapter contract run.
 
 Requires Docker and (unless --skip-build) GITHUB_TOKEN for the pinned private CF
 Go module. The CF contract fixture is NOT a production CF/CE deployment.
@@ -79,17 +79,15 @@ def main():
     for name in ("evidence.json", "records.json", "envoy-stats.json"):
         (output / name).unlink(missing_ok=True)
     images = {
-        "mediation-core": os.environ.get("COMPOSED_MEDIATION_CORE_IMAGE", "ioc-scaling-enforcement-mediation:integration"),
         "sidecar": os.environ.get("COMPOSED_SIDECAR_IMAGE", "ioc-composed-sidecar:integration"),
         "wasm": os.environ.get("COMPOSED_WASM_IMAGE", "ioc-composed-wasm:integration"),
         "fixture": os.environ.get("COMPOSED_FIXTURE_IMAGE", "ioc-composed-fixture:integration"),
-        "envoy": "envoyproxy/envoy:contrib-v1.38.0", "postgres": "postgres:17-alpine",
+        "envoy": "envoyproxy/envoy:contrib-v1.38.0",
     }
     if not args.skip_build:
         if not os.environ.get("GITHUB_TOKEN"):
             raise RuntimeError("GITHUB_TOKEN is required to build the pinned private CF dependency")
         dockerfiles = {
-            "mediation-core": "deployments/docker/Dockerfile.ioc-mediation-core",
             "sidecar": "deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar",
             "wasm": "deployments/docker/Dockerfile.traceparent-wasm",
             "fixture": "scripts/integration/Dockerfile.fixture",
@@ -132,25 +130,14 @@ def main():
             (directory / "spec.json").write_text(json.dumps(spec))
             lease = controls.enter_context(ActivationLease(directory))
             (directory / 'envoy.yaml').write_text(render_config(directory, lease))
-            # Disposable credentials are unique to this run and never committed.
-            postgres_password = secrets.token_hex(32)
-            postgres = run("postgres", images["postgres"], "-e", f"POSTGRES_PASSWORD={postgres_password}",
-                           "-e", "POSTGRES_DB=ioc_enforcement_proxy", "--tmpfs", "/var/lib/postgresql/data")
-            wait_until(lambda: docker("exec", postgres, "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "ioc_enforcement_proxy"), "Postgres")
-            controller = run("mediation-core", images["mediation-core"], "-e", "DB_HOST=postgres", "-e", "DB_PORT=5432",
-                             "-e", "DB_USERNAME=postgres", "-e", f"DB_PASSWORD={postgres_password}",
-                             "-e", "DB_NAME=ioc_enforcement_proxy", "-e", "AUDIT_PERSISTENCE_MODE=AUDIT_PERSISTENCE_MODE_INTERNAL", "-e", "BFF_GRPC_ALLOW_INSECURE_LOCAL=true",
-                             "-p", "127.0.0.1::8082")
-            journal_url = endpoint(controller, 8082) + "/v1/audit-records"
-            wait_until(lambda: http_ready(journal_url), "controller journal gateway")
             fixture = run("fixture", images["fixture"], "-p", "127.0.0.1::8080")
+            audit_url = endpoint(fixture, 8080) + "/audit-records"
             counts_url = endpoint(fixture, 8080) + "/counts"
             wait_until(lambda: http_ready(counts_url), "CF contract and independent upstream fixture")
             env = {
                 "CF_ENFORCEMENT_ADDRESS": "fixture:50051", "CF_ENFORCEMENT_ALLOW_PLAINTEXT": "true",
                 "CF_ENFORCEMENT_TIMEOUT": "2s", "ENFORCEMENT_FAILURE_POSTURE": "fail_closed",
-                "AUDIT_JOURNAL_ADDRESS": "mediation-core:8081", "AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL": "true",
-                "AUDIT_JOURNAL_QUEUE_CAPACITY": "256", "AUDIT_JOURNAL_RPC_TIMEOUT": "2s",
+                "AUDIT_QUEUE_CAPACITY": "256", "AUDIT_RPC_TIMEOUT": "2s",
                 "MAX_MEDIATED_BODY_BYTES": "1024", "AUDIT_CAPTURE_MAX_BYTES": "1024", "AUDIT_REDACT_PATTERNS": "[]",
             }
             envoy = prefix + "-envoy"
@@ -162,7 +149,7 @@ def main():
             admin_url = endpoint(envoy, 19000)
             wait_until(lambda: http_ready(admin_url + "/ready"), "Envoy Go+Wasm readiness")
             inbound, outbound = endpoint(envoy, 18080), endpoint(envoy, 18081)
-            os.environ.update({"ENVOY_COMPOSITION_E2E": "1", "ENVOY_E2E_JOURNAL_URL": journal_url,
+            os.environ.update({"ENVOY_COMPOSITION_E2E": "1", "ENVOY_E2E_CFN_AUDIT_URL": audit_url,
                                "ENVOY_E2E_ADMIN_URL": admin_url, "ENVOY_E2E_COUNTS_URL": counts_url,
                                "ENVOY_E2E_INBOUND_ALLOW_URL": inbound + "/inbound-allow",
                                "ENVOY_E2E_OUTBOUND_ALLOW_URL": outbound + "/outbound-allow",
@@ -178,7 +165,7 @@ def main():
                                 for component, tag in images.items()}
             report["source_build"] = not args.skip_build
             (output / "evidence.json").write_text(json.dumps(report, indent=2) + "\n")
-            (output / "records.json").write_text(json.dumps(driver.records(journal_url), indent=2) + "\n")
+            (output / "records.json").write_text(json.dumps(driver.records(audit_url), indent=2) + "\n")
             (output / "envoy-stats.json").write_text(json.dumps(driver.stats(admin_url), indent=2) + "\n")
     finally:
         # Cleanup only names generated by this invocation, including partial starts.

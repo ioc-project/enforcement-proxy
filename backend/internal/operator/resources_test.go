@@ -5,30 +5,10 @@ package operator
 
 import (
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
-	"crypto/tls"
-	"crypto/x509"
-	"encoding/pem"
 	"fmt"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-	"math/big"
-	"net"
-	"net/url"
-	"os"
-	"path/filepath"
-	"reflect"
-	"time"
 
 	"encoding/json"
-	api "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/api/server/ioc/proxy/v1"
-	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/auditmtls"
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials"
-	corev1 "k8s.io/api/core/v1"
-	"k8s.io/apimachinery/pkg/types"
-	"sigs.k8s.io/controller-runtime/pkg/client"
 	"strings"
 	"testing"
 
@@ -40,7 +20,7 @@ func TestSharedProxyConfigPreservesLaterForeignChanges(t *testing.T) {
 	binding := BindingName("mas", "agent")
 	values := runtimeValues()
 	values["ENFORCEMENT_FAILURE_POSTURE"] = "fail_open"
-	if err := patchTemplate(dep, binding, "hash", binding+"-profile", "", release(), values); err != nil {
+	if err := patchTemplate(dep, binding, "hash", binding+"-profile", release(), values); err != nil {
 		t.Fatal(err)
 	}
 	var config map[string]interface{}
@@ -50,7 +30,7 @@ func TestSharedProxyConfigPreservesLaterForeignChanges(t *testing.T) {
 	raw, _ := json.Marshal(config)
 	dep.Spec.Template.Annotations["proxy.istio.io/config"] = string(raw)
 	delete(values, "ENFORCEMENT_FAILURE_POSTURE")
-	if err := patchTemplate(dep, binding, "new-hash", binding+"-profile", "", release(), values); err != nil {
+	if err := patchTemplate(dep, binding, "new-hash", binding+"-profile", release(), values); err != nil {
 		t.Fatal(err)
 	}
 	if err := removeTemplate(dep, binding); err != nil {
@@ -72,11 +52,11 @@ func TestRemovedRuntimeOptionCannotSurviveInProxyAnnotation(t *testing.T) {
 	binding := BindingName("mas", "agent")
 	values := runtimeValues()
 	values["ENFORCEMENT_FAILURE_POSTURE"] = "fail_open"
-	if err := patchTemplate(dep, binding, "hash", binding+"-profile", "", release(), values); err != nil {
+	if err := patchTemplate(dep, binding, "hash", binding+"-profile", release(), values); err != nil {
 		t.Fatal(err)
 	}
 	delete(values, "ENFORCEMENT_FAILURE_POSTURE")
-	if err := patchTemplate(dep, binding, "new-hash", binding+"-profile", "", release(), values); err != nil {
+	if err := patchTemplate(dep, binding, "new-hash", binding+"-profile", release(), values); err != nil {
 		t.Fatal(err)
 	}
 	var config struct {
@@ -93,7 +73,7 @@ func TestSupportedIstioNamedAnnotationsPreserveForeignEntries(t *testing.T) {
 	dep.Spec.Template.Annotations[userVolume] = `{"foreign":{"emptyDir":{}}}`
 	dep.Spec.Template.Annotations[userMount] = `{"foreign":{"mountPath":"/foreign","readOnly":true}}`
 	binding := BindingName("mas", "agent")
-	if err := patchTemplate(dep, binding, "hash", binding+"-profile", "", release(), runtimeValues()); err != nil {
+	if err := patchTemplate(dep, binding, "hash", binding+"-profile", release(), runtimeValues()); err != nil {
 		t.Fatal(err)
 	}
 	var values map[string]map[string]interface{}
@@ -103,7 +83,7 @@ func TestSupportedIstioNamedAnnotationsPreserveForeignEntries(t *testing.T) {
 	values["later"] = map[string]interface{}{"mountPath": "/later"}
 	raw, _ := json.Marshal(values)
 	dep.Spec.Template.Annotations[userMount] = string(raw)
-	if err := patchTemplate(dep, binding, "new-hash", binding+"-profile", "", release(), runtimeValues()); err != nil {
+	if err := patchTemplate(dep, binding, "new-hash", binding+"-profile", release(), runtimeValues()); err != nil {
 		t.Fatal(err)
 	}
 	if err := removeTemplate(dep, binding); err != nil {
@@ -169,7 +149,7 @@ func TestBridgeQualificationRejectsSpoofableMutation(t *testing.T) {
 	}
 }
 
-func TestQualificationRequiresOrderedLoadedFiltersAndJournalEvidence(t *testing.T) {
+func TestQualificationRequiresOrderedLoadedFiltersAndObservesCFNReceipts(t *testing.T) {
 	dump := func(filters []interface{}) []byte {
 		raw, _ := json.Marshal(map[string]interface{}{"configs": []interface{}{map[string]interface{}{"http_filters": filters}}})
 		return raw
@@ -212,11 +192,11 @@ func TestQualificationRequiresOrderedLoadedFiltersAndJournalEvidence(t *testing.
 			}
 		})
 	}
-	if _, journal := runtimeReadiness([]byte(`{"stats":[{"name":"ioc.audit_journal_reachable","value":0}]}`), "binding"); journal {
-		t.Fatal("unreachable journal qualified")
+	if _, auditCFN := runtimeReadiness([]byte(`{"stats":[{"name":"ioc.audit_cfn_reachable","value":0}]}`), "binding"); auditCFN {
+		t.Fatal("unreachable CFN reported reachable")
 	}
-	if _, journal := runtimeReadiness([]byte(`{"stats":[{"name":"ioc.audit_journal_reachable","value":1}]}`), "binding"); !journal {
-		t.Fatal("successful journal delivery not recognized")
+	if _, auditCFN := runtimeReadiness([]byte(`{"stats":[{"name":"ioc.audit_cfn_reachable","value":1}]}`), "binding"); !auditCFN {
+		t.Fatal("successful CFN delivery not recognized")
 	}
 	for _, key := range []string{"error_state", "errorState"} {
 		rejected := map[string]interface{}{"http_filters": []interface{}{wasm, bridgeTestFilter(), localOriginTestFilter(), goFilter("inbound"), goFilter("outbound"), router}}
@@ -278,272 +258,28 @@ func TestFailureMetricHasOnlyFixedReasonLabels(t *testing.T) {
 	}
 }
 
-// Exercise the protected Secret path with real certificates and a real journal
-// transport. Reconciliation still cannot qualify Pods without their admin probe.
-func TestSecureJournalCredentialsMountRotateAndFailClosed(t *testing.T) {
-	ctx := context.Background()
-	r, c, dep, source := canonicalInputFixture(t)
-	r.Config.AllowInsecureDevelopment = false
-	identity := "spiffe://test.example/agent"
-	secret, serverCertificate := journalTestMaterial(t, identity, time.Now().Add(time.Hour))
-	secret.Name, secret.Namespace = "journal-writer", "team"
-	if err := c.Create(ctx, secret); err != nil {
-		t.Fatal(err)
-	}
-	source.Data["journal-secret"] = secret.Name
-	source.Data["journal-writer-uri-san"] = identity
-	if err := c.Update(ctx, source); err != nil {
-		t.Fatal(err)
-	}
-	values := &corev1.ConfigMap{}
-	if err := c.Get(ctx, types.NamespacedName{Namespace: "operator", Name: "runtime"}, values); err != nil {
-		t.Fatal(err)
-	}
-	for key, value := range map[string]string{
-		"CF_ENFORCEMENT_ALLOW_PLAINTEXT": "false", "BOUNDARY_ACTIVITY_ENABLED": "false",
-		"AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL": "false", "AUDIT_JOURNAL_TLS_SERVER_NAME": "journal.test",
-		"AUDIT_JOURNAL_WRITER_IDENTITIES": identity,
-		"AUDIT_JOURNAL_TLS_CA_FILE":       "/etc/sidecar/journal/ca.crt",
-		"AUDIT_JOURNAL_TLS_CERT_FILE":     "/etc/sidecar/journal/tls.crt",
-		"AUDIT_JOURNAL_TLS_KEY_FILE":      "/etc/sidecar/journal/tls.key",
-	} {
-		values.Data[key] = value
-	}
-	if err := c.Update(ctx, values); err != nil {
-		t.Fatal(err)
-	}
-	canonicalReconcile(t, r, source.Name)
-	if err := c.Get(ctx, client.ObjectKeyFromObject(dep), dep); err != nil {
-		t.Fatal(err)
-	}
-	originalHash := dep.Spec.Template.Annotations[hashAnnotation]
-	if originalHash == "" {
-		t.Fatal("valid secure prerequisites did not patch the workload")
-	}
-	var volumes map[string]corev1.VolumeSource
-	if err := json.Unmarshal([]byte(dep.Spec.Template.Annotations[userVolume]), &volumes); err != nil {
-		t.Fatal(err)
-	}
-	found := false
-	for _, volume := range volumes {
-		if volume.Secret != nil && volume.Secret.SecretName == secret.Name {
-			found = true
-		}
-	}
-	if !found {
-		t.Fatal("journal identity Secret is not mounted")
-	}
-	var mounts map[string]corev1.VolumeMount
-	if err := json.Unmarshal([]byte(dep.Spec.Template.Annotations[userMount]), &mounts); err != nil {
-		t.Fatal(err)
-	}
-	found = false
-	for _, mount := range mounts {
-		if mount.MountPath == "/etc/sidecar/journal" && mount.ReadOnly {
-			found = true
-		}
-	}
-	if !found {
-		t.Fatal("journal credentials are not mounted read-only at validated paths")
-	}
-	b := Object(BindingGVK, "team", BindingName(source.Name, "agent"))
-	if err := c.Get(ctx, client.ObjectKeyFromObject(b), b); err != nil {
-		t.Fatal(err)
-	}
-	if condition(b, "Qualified") != "False" {
-		t.Fatal("credential validation falsely qualified the workload without a Pod probe")
-	}
-	serialized, err := json.Marshal(b)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(string(serialized), "PRIVATE KEY") || strings.Contains(fmt.Sprint(dep.Spec.Template.Annotations), "PRIVATE KEY") {
-		t.Fatal("credential material escaped into metadata")
-	}
-
-	// Use exactly the accepted Secret material for a TLS 1.3 journal append.
-	roots := x509.NewCertPool()
-	if !roots.AppendCertsFromPEM(secret.Data["ca.crt"]) {
-		t.Fatal("test CA is invalid")
-	}
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	server := grpc.NewServer(grpc.Creds(credentials.NewTLS(&tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{serverCertificate}, ClientCAs: roots, ClientAuth: tls.RequireAndVerifyClientCert})), grpc.ChainUnaryInterceptor(auditmtls.AuditServiceInterceptor([]string{identity})))
-	api.RegisterAuditServiceServer(server, secureJournalServer{})
-	go func() { _ = server.Serve(listener) }()
-	t.Cleanup(func() { server.Stop(); _ = listener.Close() })
-	dir := t.TempDir()
-	for key, data := range secret.Data {
-		if err := os.WriteFile(filepath.Join(dir, key), data, 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	creds, err := auditmtls.ClientCredentials(filepath.Join(dir, "ca.crt"), filepath.Join(dir, "tls.crt"), filepath.Join(dir, "tls.key"), "journal.test")
-	if err != nil {
-		t.Fatal(err)
-	}
-	conn, err := grpc.NewClient(listener.Addr().String(), grpc.WithTransportCredentials(creds))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Close()
-	rpcCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
-	defer cancel()
-	response, err := api.NewAuditServiceClient(conn).AppendAuditRecord(rpcCtx, &api.AppendAuditRecordRequest{Record: &api.AuditRecord{AuditRecordId: "secure-final-record"}})
-	if err != nil || response.GetAuditRecordId() != "secure-final-record" {
-		t.Fatalf("secure append = %v, %v", response, err)
-	}
-
-	rotated, _ := journalTestMaterial(t, identity, time.Now().Add(time.Hour))
-	secret.Data = rotated.Data
-	if err := c.Update(ctx, secret); err != nil {
-		t.Fatal(err)
-	}
-	canonicalReconcile(t, r, source.Name)
-	if err := c.Get(ctx, client.ObjectKeyFromObject(dep), dep); err != nil {
-		t.Fatal(err)
-	}
-	if dep.Spec.Template.Annotations[hashAnnotation] == originalHash {
-		t.Fatal("Secret rotation did not invalidate the workload hash")
-	}
-	before := dep.Spec.DeepCopy()
-	values.Data["AUDIT_JOURNAL_TLS_KEY_FILE"] = "/wrong/path.key"
-	if err := c.Update(ctx, values); err != nil {
-		t.Fatal(err)
-	}
-	canonicalReconcile(t, r, source.Name)
-	if err := c.Get(ctx, client.ObjectKeyFromObject(dep), dep); err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(before, &dep.Spec) {
-		t.Fatal("invalid credential mount path patched workload")
-	}
-	values.Data["AUDIT_JOURNAL_TLS_KEY_FILE"] = "/etc/sidecar/journal/tls.key"
-	if err := c.Update(ctx, values); err != nil {
-		t.Fatal(err)
-	}
-	secret.Data["tls.key"] = []byte("invalid")
-	if err := c.Update(ctx, secret); err != nil {
-		t.Fatal(err)
-	}
-	canonicalReconcile(t, r, source.Name)
-	if err := c.Get(ctx, client.ObjectKeyFromObject(b), b); err != nil {
-		t.Fatal(err)
-	}
-	if condition(b, "Qualified") != "False" || condition(b, "ProfileResolved") != "False" {
-		t.Fatal("broken rotated credentials did not fail qualification closed")
-	}
-}
-
-type secureJournalServer struct {
-	api.UnimplementedAuditServiceServer
-}
-
-func (secureJournalServer) AppendAuditRecord(_ context.Context, request *api.AppendAuditRecordRequest) (*api.AppendAuditRecordResponse, error) {
-	return &api.AppendAuditRecordResponse{AuditRecordId: request.GetRecord().GetAuditRecordId()}, nil
-}
-
-func TestJournalSecretRejectsInvalidWriterMaterial(t *testing.T) {
-	identity := "spiffe://test.example/agent"
-	for _, tt := range []struct {
-		name, configured, allowlist string
-		expired, badTrust, badKey   bool
-	}{
-		{name: "wrong URI SAN", configured: "spiffe://test.example/other", allowlist: "spiffe://test.example/other"},
-		{name: "unauthorized writer", configured: identity, allowlist: "spiffe://test.example/other"},
-		{name: "expired", configured: identity, allowlist: identity, expired: true},
-		{name: "untrusted chain", configured: identity, allowlist: identity, badTrust: true},
-		{name: "mismatched key", configured: identity, allowlist: identity, badKey: true},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			expires := time.Now().Add(time.Hour)
-			if tt.expired {
-				expires = time.Now().Add(-time.Second)
-			}
-			secret, _ := journalTestMaterial(t, identity, expires)
-			other, _ := journalTestMaterial(t, identity, time.Now().Add(time.Hour))
-			if tt.badTrust {
-				secret.Data["ca.crt"] = other.Data["ca.crt"]
-			}
-			if tt.badKey {
-				secret.Data["tls.key"] = other.Data["tls.key"]
-			}
-			if err := validateJournalSecret(secret, tt.configured, tt.allowlist); err == nil {
-				t.Fatal("invalid journal writer material was accepted")
-			}
-		})
-	}
-}
-
-func journalTestMaterial(t *testing.T, identity string, notAfter time.Time) (*corev1.Secret, tls.Certificate) {
-	t.Helper()
-	caKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ca := &x509.Certificate{SerialNumber: big.NewInt(1), NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour), IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign}
-	caDER, err := x509.CreateCertificate(rand.Reader, ca, ca, caKey.Public(), caKey)
-	if err != nil {
-		t.Fatal(err)
-	}
-	issue := func(server bool) ([]byte, []byte) {
-		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-		if err != nil {
-			t.Fatal(err)
-		}
-		uri, err := url.Parse(identity)
-		if err != nil {
-			t.Fatal(err)
-		}
-		cert := &x509.Certificate{SerialNumber: big.NewInt(2), NotBefore: time.Now().Add(-time.Hour), NotAfter: notAfter, KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}, URIs: []*url.URL{uri}}
-		if server {
-			cert.SerialNumber = big.NewInt(3)
-			cert.DNSNames = []string{"journal.test"}
-			cert.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}
-		}
-		der, err := x509.CreateCertificate(rand.Reader, cert, ca, key.Public(), caKey)
-		if err != nil {
-			t.Fatal(err)
-		}
-		keyDER, err := x509.MarshalPKCS8PrivateKey(key)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER})
-	}
-	cert, key := issue(false)
-	serverCert, serverKey := issue(true)
-	pair, err := tls.X509KeyPair(serverCert, serverKey)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return &corev1.Secret{Data: map[string][]byte{"ca.crt": pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER}), "tls.crt": cert, "tls.key": key}}, pair
-}
-
 func TestRuntimeReadinessRejectsConfiguredButUnloadedWasm(t *testing.T) {
 	// The failed live ECDS dump contained the expected filename/mode without
 	// error_state; it was indistinguishable from the recovered config dump.
 	// Only the recovered VM exposed these runtime/plugin metrics. The injected
 	// counter is defined after on_configure accepts preserve mode, even at zero.
 	for _, tt := range []struct {
-		name           string
-		raw            string
-		proxy, journal bool
+		name            string
+		raw             string
+		proxy, auditCFN bool
 	}{
-		{name: "rejected ECDS with only journal stats", raw: `{"stats":[{"name":"ioc.audit_journal_reachable","value":0}]}`},
-		{name: "no active VM", raw: `{"stats":[{"name":"wasm.envoy.wasm.runtime.v8.active","value":0},{"name":"wasm.team.binding-traceparent~istio-translated-wasmplugin.vm_reload","value":0},{"name":"wasmcustom.ioc_traceparent.injected","value":0},{"name":"ioc.audit_journal_reachable","value":1}]}`, journal: true},
+		{name: "rejected ECDS with only CFN stats", raw: `{"stats":[{"name":"ioc.audit_cfn_reachable","value":0}]}`},
+		{name: "no active VM", raw: `{"stats":[{"name":"wasm.envoy.wasm.runtime.v8.active","value":0},{"name":"wasm.team.binding-traceparent~istio-translated-wasmplugin.vm_reload","value":0},{"name":"wasmcustom.ioc_traceparent.injected","value":0},{"name":"ioc.audit_cfn_reachable","value":1}]}`, auditCFN: true},
 		{name: "foreign plugin VM", raw: `{"stats":[{"name":"wasm.envoy.wasm.runtime.v8.active","value":4},{"name":"wasm.team.other-traceparent~istio-translated-wasmplugin.vm_reload","value":0},{"name":"wasmcustom.ioc_traceparent.injected","value":0}]}`},
 		{name: "configuration did not complete", raw: `{"stats":[{"name":"wasm.envoy.wasm.runtime.v8.active","value":4},{"name":"wasm.team.binding-traceparent~istio-translated-wasmplugin.vm_reload","value":0}]}`},
-		{name: "idle recovered preserve VM", raw: `{"stats":[{"name":"wasm.envoy.wasm.runtime.v8.active","value":4},{"name":"wasm.team.binding-traceparent~istio-translated-wasmplugin.vm_reload","value":0},{"name":"wasmcustom.ioc_traceparent.injected","value":0},{"name":"ioc.audit_journal_reachable","value":0}]}`, proxy: true},
-		{name: "VM and acknowledged journal", raw: `{"stats":[{"name":"wasm.envoy.wasm.runtime.v8.active","value":4},{"name":"wasm.team.binding-traceparent~istio-translated-wasmplugin.vm_reload","value":0},{"name":"wasmcustom.ioc_traceparent.injected","value":0},{"name":"ioc.audit_journal_reachable","value":1}]}`, proxy: true, journal: true},
+		{name: "idle recovered preserve VM", raw: `{"stats":[{"name":"wasm.envoy.wasm.runtime.v8.active","value":4},{"name":"wasm.team.binding-traceparent~istio-translated-wasmplugin.vm_reload","value":0},{"name":"wasmcustom.ioc_traceparent.injected","value":0},{"name":"ioc.audit_cfn_reachable","value":0}]}`, proxy: true},
+		{name: "VM and acknowledged CFN", raw: `{"stats":[{"name":"wasm.envoy.wasm.runtime.v8.active","value":4},{"name":"wasm.team.binding-traceparent~istio-translated-wasmplugin.vm_reload","value":0},{"name":"wasmcustom.ioc_traceparent.injected","value":0},{"name":"ioc.audit_cfn_reachable","value":1}]}`, proxy: true, auditCFN: true},
 		{name: "malformed", raw: `invalid`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			proxy, journal := runtimeReadiness([]byte(tt.raw), "binding")
-			if proxy != tt.proxy || journal != tt.journal {
-				t.Fatalf("runtime readiness = (%v, %v); want (%v, %v)", proxy, journal, tt.proxy, tt.journal)
+			proxy, auditCFN := runtimeReadiness([]byte(tt.raw), "binding")
+			if proxy != tt.proxy || auditCFN != tt.auditCFN {
+				t.Fatalf("runtime readiness = (%v, %v); want (%v, %v)", proxy, auditCFN, tt.proxy, tt.auditCFN)
 			}
 		})
 	}

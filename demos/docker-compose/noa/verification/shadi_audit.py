@@ -11,10 +11,14 @@ import json
 from execution import assert_delta
 from deployment_identity import load_deployment_identity
 import os
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts/demos"))
+from check_cf_contract import audit_records as cfn_records
 from urllib.parse import urlencode
 from urllib.request import urlopen
 
-AUDIT = os.getenv("DEMO_AUDIT_BASE_URL", "http://127.0.0.1:18082")
+CFN = os.getenv("DEMO_CFN_BASE_URL", "http://127.0.0.1:9002")
 COUNTERS = ("moderator", "schedule-agent", "itinerary-agent", "concierge-agent")
 ROUTES = (
     ("noa-caller", "noa-planner"),
@@ -32,14 +36,17 @@ def validate_execution(before, after):
     return assert_delta(before, after, COUNTERS, executed=True)
 
 
+def request(url):
+    with urlopen(url, timeout=10) as response:
+        return response.status, json.load(response)
+
+
 def audit_records(trace):
-    with urlopen(AUDIT + "/v1/audit-records?" + urlencode({"trace_id": trace, "page_size": 100}), timeout=10) as response:
-        return json.load(response)["records"]
+    return cfn_records(request, CFN, trace_id=trace)
 
 
 def recent_records(page_size=100):
-    with urlopen(AUDIT + "/v1/audit-records?" + urlencode({"page_size": page_size}), timeout=10) as response:
-        return json.load(response)["records"]
+    return cfn_records(request, CFN)
 
 
 def route_records(records, route, identities):

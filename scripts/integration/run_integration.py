@@ -9,10 +9,8 @@ No production CF is emulated by this runner. live-cf requires a configured servi
 import argparse
 import json
 import os
-import secrets
 from pathlib import Path
 import subprocess
-import time
 import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -70,22 +68,15 @@ class Runner:
         args += [package, "-run", "^" + name + "$"]
         self._run_test(label, name, args, env)
 
-    def postgres(self):
-        password = secrets.token_hex(32)
-        name = self.container("postgres", "-p", "127.0.0.1::5432", "-e", f"POSTGRES_PASSWORD={password}",
-                              "-e", "POSTGRES_DB=integration", "postgres:17.6-alpine")
-        for _ in range(60):
-            ready = subprocess.run(["docker", "exec", name, "pg_isready", "-U", "postgres"],
-                                   capture_output=True)
-            if ready.returncode == 0:
-                break
-            time.sleep(1)
-        else:
-            raise RuntimeError("PostgreSQL readiness timed out")
-        port = self.docker("port", name, "5432/tcp").rsplit(":", 1)[1]
-        postgres_env = {"TEST_POSTGRES_DSN": f"host=127.0.0.1 port={port} user=postgres password={password} dbname=integration sslmode=disable"}
-        self.test("postgres", "./internal/core/request/postgres", "TestRepositoryPostgreSQLIntegration", postgres_env)
-        self.test("audit-flows-postgres", "./internal/core/request/postgres", "TestAuditFlowsPostgreSQLIntegration", postgres_env)
+    def services(self):
+        # These exercise the pinned CF-owned append/receipt contract and the
+        # adapter's bounded volatile queue, with no proxy listener or database.
+        self.test("cfn-audit-contract", "./pkg/cfenforcement", "TestAuditAndDispositionShareConnectionAndCallerBudget")
+        self.test("cfn-audit-receipts", "./pkg/cfenforcement", "TestAuditAppendUsesPublishedTypesAndChecksReceipt")
+        self.test("cfn-delivery-nonblocking", "./internal/auditdelivery", "TestAuditDeliveryCreateDoesNotWaitForUnavailableCFN")
+        self.test("cfn-delivery-recovery", "./internal/auditdelivery", "TestAuditDeliveryDeliversQueuedRecordAfterCFNRecovers")
+        self.test("cfn-delivery-bounded", "./internal/auditdelivery", "TestAuditDeliveryDropsWhenQueueIsFull")
+        self.test("cfn-delivery-acknowledgment", "./internal/auditdelivery", "TestDeliveryReachabilityRequiresAcknowledgedDelivery")
 
     def envoy(self):
         image = os.environ.get("ENVOY_PEER_BINDING_IMAGE", "ioc-integration-sidecar:dev")
@@ -110,12 +101,12 @@ class Runner:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("suite", choices=["all", "postgres", "envoy", "live-cf"])
+    parser.add_argument("suite", choices=["all", "services", "envoy", "live-cf"])
     parser.add_argument("--output", type=Path, default=ROOT / "integration-results")
     args = parser.parse_args()
     runner = Runner(args.output)
     try:
-        for suite in (["postgres", "envoy"] if args.suite == "all" else [args.suite]):
+        for suite in (["services", "envoy"] if args.suite == "all" else [args.suite]):
             getattr(runner, suite.replace("-", "_"))()
     finally:
         runner.close()

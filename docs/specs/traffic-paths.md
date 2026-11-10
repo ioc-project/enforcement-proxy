@@ -28,7 +28,7 @@ cluster before CF and before forwarding. The explicit local insecure mode skips 
 authentication. Operator-managed outbound may instead select the explicit
 [protected local-workload mode](enforcement-contract.md#istio-local-outbound-identity), with per-Pod approval
 and native connection origin; bounded integrated Kubernetes identity qualification
-is recorded in the contract, with production CF/CE and secure-journal gates separate. See [binding requirements](enforcement-contract.md#the-key-registry).
+is recorded in the contract, with production CF/CE and CFN audit transport qualification separate. See [binding requirements](enforcement-contract.md#the-key-registry).
 
 The [automatic setup flow](adapter-setup.md) generates this explicit route table for supported
 Docker/Compose applications from deployment-supplied IDs and connection settings. It uses no CFN
@@ -49,9 +49,10 @@ middleware before forwarding and owns the denial response. See the
 [ADR 0045](../decisions/0045-december-releases-sidecar-and-openshell-shadi-follows.md) commits
 Kubernetes/Envoy and OpenShell, including AgentBridge A2A/MCP on OpenShell, for December.
 SHADi remains implemented for a later release. [ADR 0021](../decisions/0021-the-mediation-adapter-is-the-only-per-flavor-component.md)
-keeps the core shared; `ioc-mediation-core` owns the journal/database and is not a second adapter.
+keeps the Go mediation core shared in process. [ADR 0047](../decisions/0047-cfn-only-audit-without-proxy-persistence.md)
+removes the dedicated mediation-core service and local audit database; adapters deliver directly to CFN.
 The [local Compose workflow](../../deployments/compose/enforcement-proxy-runtime/README.md)
-contains shared services, controller and adapter component recipes. The installation environment
+contains controller and adapter component recipes. The installation environment
 selects `RUNTIME_ADAPTER=envoy|shadi|openshell` and the canonical identity file. Native Compose inputs supply
 the application context; the backend descriptor is internal generated state. The controller
 generates routes, credentials and application/host settings, and reloads authoritative inputs.
@@ -60,7 +61,7 @@ The runtime launcher accepts no owner-authored setup JSON, manual SidecarSpec or
 The [NOA demo](../../demos/docker-compose/noa/README.md) has its own
 `ADAPTER=shadi|envoy|openshell` selector, defaulting to Envoy. Unlike the standalone runtime,
 its launcher replaces the previous NOA workload path on `up`, retaining
-the shared CF/OXP/mediation-core/database and stored audit history. SHADi
+the shared CF/OXP infrastructure. CFN owns stored audit history. SHADi
 uses trusted SLIM hosts; Envoy uses ordinary HTTP A2A agents and authenticated
 routes. OpenShell keeps native HTTP clients in supervised sandboxes and uses the shared middleware.
 These are alternative paths, not filters stacked on the same request.

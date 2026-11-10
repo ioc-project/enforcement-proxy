@@ -23,7 +23,7 @@ class CanonicalMCPInputsTests(unittest.TestCase):
     def test_two_mas_share_only_supervisor_and_keep_explicit_distinct_canonical_ids(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            images = {'app': 'qualified-app:test', 'core': 'qualified-core:test', 'operator': 'qualified-operator:test',
+            images = {'app': 'qualified-app:test', 'operator': 'qualified-operator:test',
                       'host': 'qualified-shadi:test', 'verifier': 'qualified-verifier:test', 'mcp': 'qualified-mcp:test'}
             first = driver.Installation(root, root / 'state', 'one', 'shadi', images, root)
             second = driver.Installation(root, root / 'state', 'two', 'shadi', images, root)
@@ -38,12 +38,16 @@ class CanonicalMCPInputsTests(unittest.TestCase):
                 self.assertEqual(installation.application['services']['caller-native']['environment']['MCP_ROLE'], 'client')
                 self.assertEqual(installation.application['services']['tools-native']['environment']['MCP_ROLE'], 'server')
                 self.assertNotIn('SHADI_IDENTITY_BINARY', installation.environment)
-                self.assertEqual(installation.environment['AUDIT_PERSISTENCE_MODE'], 'AUDIT_PERSISTENCE_MODE_INTERNAL')
+                self.assertEqual(installation.environment['CF_ENFORCEMENT_ADDRESS'], 'fixture:50051')
+                self.assertEqual(installation.environment['AUDIT_QUEUE_CAPACITY'], '256')
+                self.assertFalse(any(key.startswith(('AUDIT_JOURNAL_', 'BFF_', 'DB_')) or key in ('AUDIT_PERSISTENCE_MODE', 'MEDIATION_CORE_IMAGE', 'JOURNAL_TLS_DIRECTORY') for key in installation.environment))
+                self.assertNotIn('mediation-core', installation.application['services'])
+                self.assertNotIn('postgres', installation.application['services'])
 
     def test_partial_mcp_removal_keeps_supported_a2a_context_and_retires_native_recipes(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            images = {'app': 'qualified-app:test', 'core': 'qualified-core:test', 'operator': 'qualified-operator:test',
+            images = {'app': 'qualified-app:test', 'operator': 'qualified-operator:test',
                       'host': 'qualified-shadi:test', 'verifier': 'qualified-verifier:test', 'mcp': 'qualified-mcp:test'}
             installation = driver.Installation(root, root / 'state', 'one', 'shadi', images, root)
             installation.remove_mcp()

@@ -7,12 +7,10 @@ source patch is added to the agents.
 ## Run
 
 Follow the [normal NOA setup](../README.md), using the same CF and NOA `.env` files.
-Before starting or switching to OpenShell, explicitly set
-`AUDIT_PERSISTENCE_MODE=AUDIT_PERSISTENCE_MODE_INTERNAL` in the protected demo `.env`.
-The shared default is dual mode, but the pinned CFN schema does not support middleware audit
-variants (`hck.2`). Internal debug storage remains supported; OpenShell verification is not CFN
-audit qualification. Restore `AUDIT_PERSISTENCE_MODE_INTERNAL_AND_CFN` in that same setting
-before running Envoy/SHADi CFN verification.
+The pinned CFN schema does not support middleware audit variants (`hck.2`).
+OpenShell enforcement and native authentication remain available; unsupported audit
+delivery is explicit and audit qualification is blocked until CFN publishes support.
+There is no proxy database or local audit fallback.
 
 ```sh
 make demo name=noa adapter=openshell infra=docker action=doctor
@@ -23,14 +21,12 @@ make demo name=noa adapter=shadi infra=docker action=up
 make demo name=noa adapter=shadi infra=docker action=down
 ```
 
-Use the currently selected adapter for `down`. Switching profiles retains the shared CF/OXP,
-PostgreSQL, mediation core. `down` retires adapter/workload resources, not platform
-data. No `down -v`, database reset or per-flavor CF project is needed.
-The existing controller can recreate shared audit/core containers when applying a generation;
-their volumes are retained. Shared backend does not mean a zero-downtime switch.
+Use the currently selected adapter for `down`. Switching profiles retains shared CF/OXP
+services and data. `down` retires adapter/workload resources. Existing volumes remain
+untouched. Switching adapters does not guarantee zero downtime.
 
-The normal ports remain: Chat UI `18090` (`NOA_UI_PORT` override), audit HTTP `18082`,
-CF management/UI `9000`/`9001`.
+The normal ports remain: Chat UI `18090` (`NOA_UI_PORT` override), CF management/UI
+`9000`/`9001`.
 Use `images=local|pull` and `build=false` exactly as with the other flavors. Local private-module
 builds require `GITHUB_TOKEN`; published private application/CF images require registry access.
 
@@ -78,12 +74,10 @@ starts/stops its gateway. `.local/openshell` contains native gateway state and c
 another installation env, CF stack, audit store.
 
 The adapter translates authenticated middleware calls into the same Go
-`mediation.Service.Authorize`. CF client, capture/redaction, journal, controller reconciliation,
-PostgreSQL, read APIs and UI remain common. OpenShell-specific code is limited to middleware
-mapping/authentication and native sandbox/policy lifecycle.
+`mediation.Service.Authorize`. CF client, capture/redaction, direct CFN audit delivery
+and controller reconciliation remain common. OpenShell-specific code handles
+middleware authentication and native sandbox/policy lifecycle.
 
-On first use, the profile enables mTLS for the common journal. Later flavors retain that trust.
-Complete existing operator-owned journal credentials are validated, not silently replaced.
 Native application TLS uses NOA's existing `HTTP_CA_FILE` setting and the supervisor CA bundle.
 Server certificate verification stays enabled.
 

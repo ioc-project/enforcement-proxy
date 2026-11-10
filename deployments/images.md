@@ -14,7 +14,7 @@ make dev action=up # RUNTIME_IMAGES=pull in the installation env
 make minikube-run adapter=shadi images=pull
 ```
 
-`local` is the default. The launchers build the selected enforcement adapter and mediation core at `dev`.
+`local` is the default. The launchers build the selected enforcement adapter and controller images at `dev`.
 They never publish these builds. `build=false` reuses existing local images;
 Minikube still loads them from the host into its selected profile. Private CF Go module builds
 require `GITHUB_TOKEN` as a BuildKit secret.
@@ -31,7 +31,7 @@ the affected workloads and adapter before qualification. It preserves applicatio
 
 NOA's unpublished demo UI and application runtime wrappers still build locally in either mode.
 There, `build=false` reuses these local images. Envoy setup is owned by the canonical controller;
-there is no separate demo Envoy setup helper. CF, OXP, the MAS, PostgreSQL and Envoy retain
+there is no separate demo Envoy setup helper. CF, OXP, the MAS and Envoy retain
 their own upstream image settings and are outside this enforcement image selector.
 
 ## Registry, tags and complete references
@@ -41,7 +41,6 @@ matching `ioc-scale-cf-deployment`. Local tags default to `dev`.
 
 | Component | Tag selector | Complete image override | Local repository | Published repository under `CF_REGISTRY` |
 |---|---|---|---|---|
-| Mediation core | `ENFORCEMENT_PROXY_MEDIATION_TAG` | `MEDIATION_CORE_IMAGE` | `ioc-scaling-enforcement-mediation` | `ioc-scaling-enforcement-mediation` |
 | Envoy Go filter | `ENFORCEMENT_SIDECAR_TAG` | `SIDECAR_IMAGE` | `ioc-enforcement-sidecar` | `ioc-scaling-enforcement-proxy-sidecar` |
 | Traceparent Wasm | `ENFORCEMENT_WASM_TAG` | `TRACEPARENT_WASM_IMAGE` | `ioc-enforcement-traceparent` | `ioc-scaling-enforcement-proxy-wasm` |
 | Docker native controller | `ENFORCEMENT_OPERATOR_TAG` | `OPERATOR_DOCKER_IMAGE` | `ioc-operator-docker` | `ioc-scaling-enforcement-proxy-operator-docker` |
@@ -128,7 +127,7 @@ references already present in that engine and fails if they are missing; use `im
 requires Minikube's Docker engine to be reachable through `minikube docker-env`.
 After loading and installing, the helper restarts the release's enforcement Deployments so a fresh
 build or pull at the same `dev`/`latest` tag reaches running pods. Only the exact rendered enforcement
-Deployment names are restarted; the PostgreSQL Deployment is excluded.
+Deployment names are restarted.
 Local `minikube-deploy` without an image preparation step retains Helm's normal selective rollout behavior.
 
 ## Production Helm and releases

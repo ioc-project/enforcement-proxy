@@ -124,33 +124,12 @@ func (r *Reconciler) expectedCanonicalHash(ctx context.Context, workload string)
 			runtime.Data["IOC_MCP_LOOPBACK_GUARD"] = integration.GuardImage
 		}
 	}
-	secretVersion := ""
-	if runtime.Data["AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL"] != "true" {
-		name, writer := r.canonical.source.Data[workload+".journal-secret"], r.canonical.source.Data[workload+".journal-writer-uri-san"]
-		if name == "" {
-			name = r.canonical.source.Data["journal-secret"]
-		}
-		if writer == "" {
-			writer = r.canonical.source.Data["journal-writer-uri-san"]
-		}
-		if !safeName(name) {
-			return "", fmt.Errorf("participant journal credential reference is absent")
-		}
-		secret := &corev1.Secret{}
-		if err := r.Get(ctx, types.NamespacedName{Namespace: r.canonical.source.Data["namespace"], Name: name}, secret); err != nil {
-			return "", err
-		}
-		if err := validateJournalSecret(secret, writer, runtime.Data["AUDIT_JOURNAL_WRITER_IDENTITIES"]); err != nil {
-			return "", err
-		}
-		secretVersion = secret.ResourceVersion
-	}
 	raw, ok := r.canonical.profiles[workload]
 	if !ok {
 		return "", fmt.Errorf("participant has no generated mediated profile")
 	}
 	profile := string(r.canonical.source.UID) + "\x00" + r.canonical.revision + "\x00" + string(dep.UID) + "\x00" + raw
-	return configurationHash(profile, runtime.Data, r.Config.Release, secretVersion), nil
+	return configurationHash(profile, runtime.Data, r.Config.Release), nil
 }
 func (r *Reconciler) qualifyCanonicalParticipant(ctx context.Context, workload string) (bool, error) {
 	namespace := r.canonical.source.Data["namespace"]

@@ -8,7 +8,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	api "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/api/server/ioc/proxy/v1"
+	"fmt"
+	api "github.com/cisco-eti/ioc-scale-cfn-svc/pkg/api/enforcement/v1"
 	"google.golang.org/protobuf/proto"
 	"log/slog"
 	"net"
@@ -282,32 +283,6 @@ func auditVariants() []req.Record {
 }
 
 func TestPublishedAuditConversionPreservesAllVariants(t *testing.T) {
-	// Compatibility is by field/enum names, not protobuf package or wire numbers.
-	for _, pair := range [][2]proto.Message{{&api.AuditRecord{}, &cfpb.AuditRecord{}}, {&api.CapturedForm{}, &cfpb.CapturedForm{}}, {&api.AuthorizationContext{}, &cfpb.AuthorizationContext{}}, {&api.ResponseObservation{}, &cfpb.ResponseObservation{}}} {
-		local, remote := pair[0].ProtoReflect().Descriptor().Fields(), pair[1].ProtoReflect().Descriptor().Fields()
-		for i := 0; i < local.Len(); i++ {
-			a := local.Get(i)
-			b := remote.ByName(a.Name())
-			// OpenShell's additive variants await publication by CFN (hck.2).
-			// Keep their rejection explicit; never silently drop these fields.
-			if a.FullName() == "ioc.proxy.v1.AuditRecord.middleware_authorization" || a.FullName() == "ioc.proxy.v1.AuditRecord.middleware_response_observation" {
-				if b != nil {
-					t.Fatalf("CFN now publishes %s; remove the compatibility exception and qualify delivery", a.FullName())
-				}
-				continue
-			}
-			if b == nil || a.Kind() != b.Kind() || a.IsList() != b.IsList() || a.IsMap() != b.IsMap() || a.HasPresence() != b.HasPresence() {
-				t.Fatalf("incompatible CF field: %s", a.FullName())
-			}
-			if a.Enum() != nil {
-				for j := 0; j < a.Enum().Values().Len(); j++ {
-					if b.Enum().Values().ByName(a.Enum().Values().Get(j).Name()) == nil {
-						t.Fatalf("CF enum is missing %s", a.Enum().Values().Get(j).Name())
-					}
-				}
-			}
-		}
-	}
 
 	for _, response := range []bool{false, true} {
 		r := auditVariants()[1]
@@ -321,10 +296,10 @@ func TestPublishedAuditConversionPreservesAllVariants(t *testing.T) {
 		} else {
 			r.MiddlewareAuthorization = &req.MiddlewareAuthorization{Context: ctx}
 		}
-		if _, err := auditcodec.FromProto(auditcodec.ToProto(r)); err != nil {
+		if _, err := auditcodec.Validate(r); err != nil {
 			t.Fatalf("invalid local middleware fixture: %v", err)
 		}
-		if _, err := auditRequest(r); status.Code(err) != codes.InvalidArgument {
+		if _, err := auditRequest(r); status.Code(err) != codes.Unimplemented {
 			t.Fatalf("unpublished middleware variant response=%v must be rejected: %v", response, err)
 		}
 	}
@@ -445,7 +420,7 @@ func TestSharedCFEnvironmentConfiguration(t *testing.T) {
 	}
 }
 
-func TestCFNAlreadyExistsCannotBeJournalSuccess(t *testing.T) {
+func TestCFNAlreadyExistsCannotBeDeliverySuccess(t *testing.T) {
 	rpc := &fakeRPC{append: func(context.Context, *cfpb.AppendAuditRecordRequest) (*cfpb.AppendAuditRecordResponse, error) {
 		return nil, status.Error(codes.AlreadyExists, "unexpected old server")
 	}}
@@ -472,5 +447,32 @@ func TestCancelledAuditNeverStartsADial(t *testing.T) {
 	case <-started:
 		t.Fatal("canceled append started a connection attempt")
 	case <-time.After(20 * time.Millisecond):
+	}
+}
+
+func TestAuditCallerDeadlineIsIndependentOfDispositionTimeout(t *testing.T) {
+	rpc := &fakeRPC{append: func(ctx context.Context, in *cfpb.AppendAuditRecordRequest) (*cfpb.AppendAuditRecordResponse, error) {
+		deadline, ok := ctx.Deadline()
+		if !ok || time.Until(deadline) < 50*time.Millisecond {
+			t.Error("audit RPC inherited the shorter disposition timeout")
+		}
+		return &cfpb.AppendAuditRecordResponse{AuditRecordId: in.Record.AuditRecordId}, nil
+	}}
+	for _, retrying := range []bool{false, true} {
+		t.Run(fmt.Sprint(retrying), func(t *testing.T) {
+			direct := NewForClient(rpc, 5*time.Millisecond)
+			var audit AuditClient = direct.(AuditClient)
+			if retrying {
+				client := NewRetryingClient(Config{Address: "cf:9003", Timeout: 5 * time.Millisecond})
+				defer client.Close()
+				client.dial = func(context.Context, Config) (Client, error) { return direct, nil }
+				audit = client
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+			defer cancel()
+			if err := audit.AppendAuditRecord(ctx, auditRecord()); err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 }

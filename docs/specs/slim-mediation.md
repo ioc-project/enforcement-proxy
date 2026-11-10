@@ -65,7 +65,7 @@ guarantees. Those still need evidence in the target deployment.
 
 The [shared demo evidence](../../demos/docker-compose/noa/README.md) records real CF/OXP
 allow, block and outage qualification for their dated scenarios. `make shadi-integration`
-uses isolated real SHADi/SLIM, mTLS, Go authorization, journal and PostgreSQL with a
+uses isolated real SHADi/SLIM, mTLS, Go authorization and direct CFN audit delivery with a
 published-contract CF test double. It obtains generated configuration and real
 cryptographic material through the production planner/materializer, and checks
 activation revocation, concurrency and peer restart recovery. Test-only protocol

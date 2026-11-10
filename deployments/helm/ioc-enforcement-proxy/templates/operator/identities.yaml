@@ -31,15 +31,5 @@ data:
   adapter: {{ $adapter | quote }}
   identity.yaml: |
     {{- $identity | nindent 4 }}
-  {{- range $workload, $journal := $entry.journalSecrets }}
-  {{ printf "%s.journal-secret" $workload }}: {{ required "journal secret name is required" $journal.name | quote }}
-  {{ printf "%s.journal-writer-uri-san" $workload }}: {{ required "journal writer URI SAN is required" $journal.writerURISAN | quote }}
-  {{- end }}
-  {{- with $entry.journalSecret }}
-  journal-secret: {{ . | quote }}
-  {{- end }}
-  {{- with $entry.journalWriterURISAN }}
-  journal-writer-uri-san: {{ . | quote }}
-  {{- end }}
 {{- end }}
 {{- end }}

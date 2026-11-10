@@ -12,10 +12,9 @@ import os
 import re
 import sys
 
-IMAGE_KEYS = {"mediationCore": "MEDIATION_CORE_IMAGE",
-              "sidecar": "SIDECAR_IMAGE", "wasm": "TRACEPARENT_WASM_IMAGE", "shadi": "SHADI_VERIFIER_IMAGE",
+IMAGE_KEYS = {"sidecar": "SIDECAR_IMAGE", "wasm": "TRACEPARENT_WASM_IMAGE", "shadi": "SHADI_VERIFIER_IMAGE",
               "operator": "OPERATOR_IMAGE", "mcpGuard": "MCP_GUARD_IMAGE"}
-CONTAINERS = {"mediation-core": "mediationCore", "install-sidecar": "sidecar",
+CONTAINERS = {"install-sidecar": "sidecar",
               "install-wasm": "wasm", "shadi-verifier": "shadi", "operator": "operator", "mcp-ingress-guard": "mcpGuard"}
 RUNTIME_IMAGES = {"SHADI_HOST_IMAGE": "shadiHost", "SHADI_MCP_HOST_IMAGE": "slimMcpHost",
                   "SHADI_VERIFIER_IMAGE": "shadi", "MCP_GUARD_IMAGE": "mcpGuard"}
@@ -74,9 +73,7 @@ def references(rendered):
                 # controller helper to leave room for RBAC suffixes.
                 component = None
                 continue
-            if component == "mediationCore":
-                images["_" + component + "Service"] = deployment_name
-            suffix = {"mediationCore": "-mediation-core", "shadi": "-shadi",
+            suffix = {"shadi": "-shadi",
                       "sidecar": "-proxy", "wasm": "-proxy", "mcpGuard": "-proxy"}[component]
             if deployment_name != suffix.removeprefix("-"):
                 if not deployment_name.endswith(suffix):
@@ -92,8 +89,6 @@ def references(rendered):
         if not re.search(r"^kind: ConfigMap\s*$", document, re.MULTILINE):
             continue
         name = re.search(r"^  name: (\S+)\s*$", document, re.MULTILINE)
-        if name and name[1].endswith("-mediation-core-env"):
-            fullname = name[1].removesuffix("-mediation-core-env")
         if not name or name[1] not in runtime_names:
             continue
         for key, value in re.findall(r"^  (\w+): (\".*\")\s*$", document, re.MULTILINE):

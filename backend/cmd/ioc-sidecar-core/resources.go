@@ -9,13 +9,13 @@ import (
 )
 
 type configResources struct {
-	activation  interface{ Close() error }
-	client      interface{ Close() error }
-	journal     interface{ Close() error }
-	publisher   interface{ Close() error }
-	beforeClose func()
-	once        sync.Once
-	err         error
+	activation    interface{ Close() error }
+	client        interface{ Close() error }
+	auditDelivery interface{ Close() error }
+	publisher     interface{ Close() error }
+	beforeClose   func()
+	once          sync.Once
+	err           error
 }
 
 func (r *configResources) Close() error {
@@ -33,8 +33,8 @@ func (r *configResources) Close() error {
 		if r.client != nil {
 			errs = append(errs, r.client.Close())
 		}
-		if r.journal != nil {
-			errs = append(errs, r.journal.Close())
+		if r.auditDelivery != nil {
+			errs = append(errs, r.auditDelivery.Close())
 		}
 		if r.publisher != nil {
 			errs = append(errs, r.publisher.Close())

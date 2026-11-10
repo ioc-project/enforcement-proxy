@@ -12,9 +12,9 @@ official v0.1.6 and distinguishes authenticated business egress, telemetry and u
 | [Enforcement contract](enforcement-contract.md) | Published CF request/response, metadata registry and proposed extensions                         |
 | [Enforcement rules](enforcement-rules.md)       | Apply, failure posture and transport lifecycle                                                   |
 | [Request log](request-log.md)                   | Audit fields, capture/privacy, availability and loss semantics                                   |
-| [Audit persistence and settings](audit-persistence-settings.md) | Destination modes, backend boot/runtime settings API, implemented CFN delivery and the pending OpenShell extension |
+| [CFN audit persistence](audit-persistence-settings.md) | Direct CF-owned append, shared CF transport, volatile queue/loss and the pending OpenShell extension |
 | [Automatic adapter setup](adapter-setup.md) | Deployment-supplied IDs, Envoy/SHADi renderers, Docker OpenShell, reconciliation and runtime qualification boundaries |
-| [Helm adapter selection](helm-adapter-selection.md) | Shared runtime chart, optional operator, image preparation and deployment boundaries |
+| [Helm adapter selection](helm-adapter-selection.md) | Identity controller, generated adapters, image preparation and deployment boundaries |
 | [SHADi sender verifier](shadi-verifier.md)      | Sender-only adapter postponed from the December release (ADR 0045), mTLS identity binding, activity/send correlation and linked replies |
 | [SLIM mediation](slim-mediation.md)             | Current sender scope, identity, correlation and retired relay history                            |
 | [MCP mediation](mcp-mediation.md)               | Experimental tools-only sender, Envoy HTTP coverage and retired relay history                                  |
@@ -38,12 +38,12 @@ from the complete ADR 0044 acceptance requirements.
 
 Enforcement is published by CF and consumed on main. Tracing is a deferred target whose historical draft PR #294 was closed without merge;
 see the [tracing contract](tracing-contract.md) for its adoption status. Current traceparent propagation is not CF export. CFN audit-record ingestion
-uses the published CF-owned contract and generated client, with local delivery/readback evidence
-for Envoy and SHADi (`hck.3`). `hck.2` remains open for the additive OpenShell audit variants;
+uses the published CF-owned contract and generated client. Earlier Envoy/SHADi delivery/readback
+campaigns (`hck.3`) used the historical journal path; direct delivery has separate verification. `hck.2` remains open for the additive OpenShell audit variants;
 production CFN/CE and packaging qualification remain separate. See
-[audit persistence and settings](audit-persistence-settings.md).
+[CFN audit persistence](audit-persistence-settings.md).
 
 ## Naming convention for contract namespaces
 
-`ioc.cf.*` is fabric-owned; `ioc.proxy.v1` is the proxy-owned audit API. The proxy calls CF, not
-individual CEs. A Proposed ADR or future field in this documentation is not part of a shipped proto.
+`ioc.cf.*` is fabric-owned, including audit ingestion. The proxy has no owned audit protobuf
+or audit query/settings API. The proxy calls CF, not individual CEs. A Proposed ADR or future field in this documentation is not part of a shipped proto.

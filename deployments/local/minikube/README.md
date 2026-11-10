@@ -1,10 +1,9 @@
 # Local Minikube controller installation
 
 This installs the canonical identity controller in an existing Minikube profile.
-Default workload/Service names use the `ioc-enforcement-proxy-` prefix with
-`operator`, `mediation-core` and `postgres` suffixes, matching the
-Compose component pattern. See the [chart component names](../../helm/ioc-enforcement-proxy/README.md#component-names).
-PVCs and Secrets retain their release names.
+The controller is named `ioc-enforcement-proxy-operator`, matching the Compose component pattern.
+See the [chart component names](../../helm/ioc-enforcement-proxy/README.md#component-names).
+Protected controller configuration and Secrets retain their installation scope.
 The same operator reconciles Envoy and SHADi identities; it generates adapter
 resources, routes and credentials from scoped workloads and their supported
 connection settings. It does not install a sample MAS or read CFN registrations.
@@ -22,15 +21,13 @@ bundle. The selected workload namespaces must already exist.
 make minikube-image-refs KUBERNETES_VALUES=/absolute/path/installation.yaml
 make minikube-run KUBERNETES_VALUES=/absolute/path/installation.yaml
 make minikube-status
-make minikube-forward KUBERNETES_VALUES=/absolute/path/installation.yaml
 ```
 
 `images=local|pull` selects local builds or qualified published images.
 `build=false` reuses local images. Image inspection and Helm rendering do not
 contact Docker or apply cluster resources. `run` prepares images, loads them,
-installs the controller and waits for the release. Optional shared journal,
-database and UI services use installation credentials; `secrets` prepares those
-shared development inputs, rather than adapter host registries or route files.
+installs the controller and waits for the release. Audit delivery uses the external CFN connection;
+there are no proxy database, journal-server or BFF services to provision or forward.
 
 The image list includes the explicit native SHADi host, MCP host and verifier
 references in the rendered operator runtime ConfigMap, plus its optional MCP guard.

@@ -16,7 +16,7 @@ import (
 const userVolume = "sidecar.istio.io/userVolume"
 const userMount = "sidecar.istio.io/userVolumeMount"
 const proxyConfigAnnotation = "proxy.istio.io/config"
-const journalPattern = `.*ioc\.audit_journal.*`
+const auditCFNPattern = `.*ioc\.audit_cfn.*`
 
 type ownership struct {
 	Before               map[string]*string       `json:"before"`
@@ -29,7 +29,7 @@ type ownership struct {
 	ProxyMetadataApplied map[string]string        `json:"proxyMetadataApplied,omitempty"`
 }
 
-func patchTemplate(dep *appsv1.Deployment, binding, configHash, cm, secret string, release Release, values map[string]string) error {
+func patchTemplate(dep *appsv1.Deployment, binding, configHash, cm string, release Release, values map[string]string) error {
 	if err := validateProxyInjectionOwner(dep.Spec.Template.Spec); err != nil {
 		return err
 	}
@@ -65,11 +65,6 @@ func patchTemplate(dep *appsv1.Deployment, binding, configHash, cm, secret strin
 		_ = json.Unmarshal(raw, &apiMap)
 		userVolumes = append(userVolumes, apiMap)
 		userMounts = append(userMounts, map[string]interface{}{"name": "ioc-api", "mountPath": "/etc/sidecar/api", "readOnly": true})
-	}
-	if secret != "" {
-		volumes = append(volumes, corev1.Volume{Name: "ioc-journal", VolumeSource: corev1.VolumeSource{Secret: &corev1.SecretVolumeSource{SecretName: secret}}})
-		userVolumes = append(userVolumes, map[string]interface{}{"name": "ioc-journal", "secret": map[string]interface{}{"secretName": secret}})
-		userMounts = append(userMounts, map[string]interface{}{"name": "ioc-journal", "mountPath": "/etc/sidecar/journal", "readOnly": true})
 	}
 	// Kubelet projects the actual Pod instance; a replacement cannot choose its UID.
 	podVolume := localIdentityVolume()
@@ -197,12 +192,12 @@ func patchTemplate(dep *appsv1.Deployment, binding, configHash, cm, secret strin
 		if !ok {
 			return fmt.Errorf("invalid proxy stats pattern annotation")
 		}
-		if text == journalPattern {
+		if text == auditCFNPattern {
 			found = true
 		}
 	}
 	if !found {
-		patterns = append(patterns, journalPattern)
+		patterns = append(patterns, auditCFNPattern)
 	}
 	matcher["inclusionRegexps"] = patterns
 	proxyConfig["proxyStatsMatcher"] = matcher
@@ -318,7 +313,7 @@ func restoreProxyConfigFields(current map[string]interface{}, old *ownership) er
 	originalMatcher, _ := original["proxyStatsMatcher"].(map[string]interface{})
 	originalPatterns, _ := originalMatcher["inclusionRegexps"].([]interface{})
 	for _, value := range originalPatterns {
-		if text, ok := value.(string); ok && text == journalPattern {
+		if text, ok := value.(string); ok && text == auditCFNPattern {
 			return nil
 		}
 	}
@@ -333,7 +328,7 @@ func restoreProxyConfigFields(current map[string]interface{}, old *ownership) er
 			if !ok {
 				return fmt.Errorf("invalid proxy stats pattern annotation")
 			}
-			if text != journalPattern {
+			if text != auditCFNPattern {
 				retained = append(retained, text)
 			}
 		}

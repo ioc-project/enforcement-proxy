@@ -74,10 +74,10 @@ type lifecycleClient struct{ closed int }
 
 func (c *lifecycleClient) Close() error { c.closed++; return nil }
 
-func TestConfigResourcesCloseClosesCFAndJournalOnce(t *testing.T) {
+func TestConfigResourcesCloseClosesCFAndDeliveryOnce(t *testing.T) {
 	client := &lifecycleClient{}
-	journal := &lifecycleClient{}
-	resources := &configResources{client: client, journal: journal}
+	delivery := &lifecycleClient{}
+	resources := &configResources{client: client, auditDelivery: delivery}
 
 	if err := resources.Close(); err != nil {
 		t.Fatalf("Close() error = %v", err)
@@ -86,28 +86,28 @@ func TestConfigResourcesCloseClosesCFAndJournalOnce(t *testing.T) {
 		t.Fatalf("second Close() error = %v", err)
 	}
 
-	if client.closed != 1 || journal.closed != 1 {
-		t.Fatalf("client=%d journal=%d, want 1, 1", client.closed, journal.closed)
+	if client.closed != 1 || delivery.closed != 1 {
+		t.Fatalf("client=%d delivery=%d, want 1, 1", client.closed, delivery.closed)
 	}
 }
 
 func TestConfigResourcesCloseReturnsBothErrors(t *testing.T) {
 	clientError := errors.New("client close")
-	journalError := errors.New("journal close")
-	resources := &configResources{client: errorCloser{clientError}, journal: errorCloser{journalError}}
+	deliveryError := errors.New("delivery close")
+	resources := &configResources{client: errorCloser{clientError}, auditDelivery: errorCloser{deliveryError}}
 
 	err := resources.Close()
-	if !errors.Is(err, clientError) || !errors.Is(err, journalError) {
+	if !errors.Is(err, clientError) || !errors.Is(err, deliveryError) {
 		t.Fatalf("Close() error = %v, want both close errors", err)
 	}
 }
 
-func TestConfigResourcesDisablesJournalMetricsBeforeClosingJournal(t *testing.T) {
-	metrics := &recordingJournalMetrics{}
-	gate := newJournalMetricsGate(metrics)
+func TestConfigResourcesDisablesDeliveryMetricsBeforeClosingDelivery(t *testing.T) {
+	metrics := &recordingDeliveryMetrics{}
+	gate := newDeliveryMetricsGate(metrics)
 	resources := &configResources{
 		beforeClose: gate.Disable,
-		journal: closerFunc(func() error {
+		auditDelivery: closerFunc(func() error {
 			gate.QueueDepth(0)
 			return nil
 		}),
@@ -121,9 +121,9 @@ func TestConfigResourcesDisablesJournalMetricsBeforeClosingJournal(t *testing.T)
 	}
 }
 
-func TestJournalMetricsGateReportsMetricsUntilDisabled(t *testing.T) {
-	metrics := &recordingJournalMetrics{}
-	gate := newJournalMetricsGate(metrics)
+func TestDeliveryMetricsGateReportsMetricsUntilDisabled(t *testing.T) {
+	metrics := &recordingDeliveryMetrics{}
+	gate := newDeliveryMetricsGate(metrics)
 	gate.Dropped(2)
 	gate.DeliveryFailure()
 	gate.QueueDepth(3)
@@ -139,7 +139,7 @@ func TestJournalMetricsGateReportsMetricsUntilDisabled(t *testing.T) {
 	}
 }
 
-type recordingJournalMetrics struct {
+type recordingDeliveryMetrics struct {
 	dropped            int64
 	deliveryFailures   int
 	queueDepth         int64
@@ -148,12 +148,12 @@ type recordingJournalMetrics struct {
 	queueCapacityCalls int
 }
 
-func (m *recordingJournalMetrics) Dropped(n int64)  { m.dropped += n }
-func (m *recordingJournalMetrics) DeliveryFailure() { m.deliveryFailures++ }
-func (m *recordingJournalMetrics) QueueDepth(n int64) {
+func (m *recordingDeliveryMetrics) Dropped(n int64)  { m.dropped += n }
+func (m *recordingDeliveryMetrics) DeliveryFailure() { m.deliveryFailures++ }
+func (m *recordingDeliveryMetrics) QueueDepth(n int64) {
 	m.queueDepth, m.queueDepthCalls = n, m.queueDepthCalls+1
 }
-func (m *recordingJournalMetrics) QueueCapacity(n int64) {
+func (m *recordingDeliveryMetrics) QueueCapacity(n int64) {
 	m.queueCapacity, m.queueCapacityCalls = n, m.queueCapacityCalls+1
 }
 

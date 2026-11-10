@@ -5,9 +5,7 @@ package operator
 
 import (
 	"context"
-	"crypto/x509"
 	"encoding/json"
-	"encoding/pem"
 	"errors"
 	"fmt"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/envoy"
@@ -15,7 +13,6 @@ import (
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/runtimegate"
 	"reflect"
 	"strings"
-	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -178,13 +175,7 @@ func (r *Reconciler) adopt(ctx context.Context, mas *unstructured.Unstructured, 
 		return r.fail(ctx, b, "AmbiguousSelector")
 	}
 	profileName := r.canonical.source.Name
-	profile := &corev1.ConfigMap{Data: map[string]string{workload + ".sidecar-spec.yaml": r.canonical.profiles[workload], workload + ".journal-secret": r.canonical.source.Data["journal-secret"], workload + ".journal-writer-uri-san": r.canonical.source.Data["journal-writer-uri-san"]}}
-	for _, field := range []string{"journal-secret", "journal-writer-uri-san"} {
-		if value := r.canonical.source.Data[workload+"."+field]; value != "" {
-			profile.Data[workload+"."+field] = value
-		}
-	}
-	raw := profile.Data[workload+".sidecar-spec.yaml"]
+	raw := r.canonical.profiles[workload]
 	parsedProfile, err := parseCanonicalProfile(raw, r.canonical.ids.MASID, r.Config.AllowInsecureDevelopment)
 	if err != nil {
 		return r.fail(ctx, b, "InvalidGeneratedProfile", err)
@@ -220,39 +211,11 @@ func (r *Reconciler) adopt(ctx context.Context, mas *unstructured.Unstructured, 
 	if err := validateParsedProfileRuntime(parsedProfile, values.Data, r.Config.AllowInsecureDevelopment); err != nil {
 		return r.fail(ctx, b, "InvalidRuntime")
 	}
-	secretName := profile.Data[workload+".journal-secret"]
-	secretVersion := ""
-	credentialExpiry := time.Time{}
-	if values.Data["AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL"] != "true" {
-		if !safeName(secretName) {
-			return r.fail(ctx, b, "JournalSecretMissing")
-		}
-		secret := &corev1.Secret{}
-		if err := r.Get(ctx, types.NamespacedName{Namespace: mas.GetNamespace(), Name: secretName}, secret); err != nil {
-			return r.fail(ctx, b, "JournalSecretMissing")
-		}
-		if err := validateJournalSecret(secret, profile.Data[workload+".journal-writer-uri-san"], values.Data["AUDIT_JOURNAL_WRITER_IDENTITIES"]); err != nil {
-			return r.fail(ctx, b, "InvalidJournalIdentity")
-		}
-		secretVersion = secret.ResourceVersion
-		if block, _ := pem.Decode(secret.Data["tls.crt"]); block != nil {
-			if leaf, err := x509.ParseCertificate(block.Bytes); err == nil {
-				credentialExpiry = leaf.NotAfter
-			}
-		}
-		for key, path := range map[string]string{"AUDIT_JOURNAL_TLS_CA_FILE": "/etc/sidecar/journal/ca.crt", "AUDIT_JOURNAL_TLS_CERT_FILE": "/etc/sidecar/journal/tls.crt", "AUDIT_JOURNAL_TLS_KEY_FILE": "/etc/sidecar/journal/tls.key"} {
-			if values.Data[key] != path {
-				return r.fail(ctx, b, "InvalidJournalMount")
-			}
-		}
-	} else {
-		secretName = ""
-	}
 	hashProfile := raw
 	if r.canonical != nil {
 		hashProfile = string(r.canonical.source.UID) + "\x00" + r.canonical.revision + "\x00" + string(dep.UID) + "\x00" + raw
 	}
-	cfgHash := configurationHash(hashProfile, values.Data, r.Config.Release, secretVersion)
+	cfgHash := configurationHash(hashProfile, values.Data, r.Config.Release)
 	if localBinding != nil && len(localBinding.Pods) > 0 && localBinding.ConfigurationHash != cfgHash {
 		return r.fail(ctx, b, "LocalApprovalHashMismatch")
 	}
@@ -272,7 +235,7 @@ func (r *Reconciler) adopt(ctx context.Context, mas *unstructured.Unstructured, 
 			return r.fail(ctx, b, "IdentityOwnershipConflict", err)
 		}
 	}
-	if err := patchTemplate(dep, name, cfgHash, name+"-profile", secretName, r.Config.Release, values.Data); err != nil {
+	if err := patchTemplate(dep, name, cfgHash, name+"-profile", r.Config.Release, values.Data); err != nil {
 		return r.fail(ctx, b, "OwnershipConflict")
 	}
 	if r.canonical != nil {
@@ -334,11 +297,11 @@ func (r *Reconciler) adopt(ctx context.Context, mas *unstructured.Unstructured, 
 			return err
 		}
 	}
-	statuses := map[string]bool{"ProfileResolved": true, "DeploymentPatched": true, "ProxyReady": false, "JournalReachable": false, "Qualified": false}
+	statuses := map[string]bool{"ProfileResolved": true, "DeploymentPatched": true, "ProxyReady": false, "AuditCFNReachable": false, "Qualified": false}
 	reason := "AwaitingProxyQualification"
-	ready, journal, probeErr := r.qualify(ctx, dep, name, cfgHash)
+	ready, auditCFN, probeErr := r.qualify(ctx, dep, name, cfgHash)
 	statuses["ProxyReady"] = ready
-	statuses["JournalReachable"] = journal
+	statuses["AuditCFNReachable"] = auditCFN
 	participantsReady, participantErr := r.qualifyRouteParticipants(ctx, workload, parsedProfile)
 	if participantErr != nil {
 		participantsReady = false
@@ -374,7 +337,7 @@ func (r *Reconciler) adopt(ctx context.Context, mas *unstructured.Unstructured, 
 		if statuses["Qualified"] {
 			phase = "Active"
 		}
-		return r.writeCanonicalGrant(ctx, b, pods, len(pods) == 0, phase, credentialExpiry)
+		return r.writeCanonicalGrant(ctx, b, pods, len(pods) == 0, phase)
 	}
 	return nil
 }
@@ -391,7 +354,7 @@ func (r *Reconciler) fail(ctx context.Context, b *unstructured.Unstructured, rea
 	if r.Recorder != nil && condition(b, "Qualified") != "False" {
 		r.Recorder.Event(b, corev1.EventTypeWarning, reason, "Workload mediation is not qualified: "+message)
 	}
-	return r.statusWithMessage(ctx, b, map[string]bool{"ProfileResolved": false, "DeploymentPatched": false, "ProxyReady": false, "JournalReachable": false, "Qualified": false}, reason, message)
+	return r.statusWithMessage(ctx, b, map[string]bool{"ProfileResolved": false, "DeploymentPatched": false, "ProxyReady": false, "AuditCFNReachable": false, "Qualified": false}, reason, message)
 }
 func (r *Reconciler) status(ctx context.Context, b *unstructured.Unstructured, values map[string]bool, reason string) error {
 	return r.statusWithMessage(ctx, b, values, reason, reason)
@@ -551,7 +514,7 @@ func (r *Reconciler) qualify(ctx context.Context, dep *appsv1.Deployment, bindin
 			return false, false, fmt.Errorf("invalid local identity")
 		}
 	}
-	allJournal := true
+	allAuditCFN := true
 	for _, pod := range pods.Items {
 		if localEnabled && len(local.Pods[string(pod.UID)]) == 0 {
 			return false, false, nil
@@ -568,11 +531,11 @@ func (r *Reconciler) qualify(ctx context.Context, dep *appsv1.Deployment, bindin
 		if !ready {
 			return false, false, nil
 		}
-		proxy, journal, err := r.Probe.Check(ctx, pod, r.Config.Release)
+		proxy, auditCFN, err := r.Probe.Check(ctx, pod, r.Config.Release)
 		if err != nil || !proxy {
-			return proxy, journal, err
+			return proxy, auditCFN, err
 		}
-		allJournal = allJournal && journal
+		allAuditCFN = allAuditCFN && auditCFN
 	}
-	return true, allJournal, nil
+	return true, allAuditCFN, nil
 }
