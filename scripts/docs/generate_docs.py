@@ -149,7 +149,8 @@ fixture qualification; that does not establish production CE or release qualific
 middleware needs a pinned revision, identity binding and real CF qualification; SHADi identity/MLS
 and experimental MCP dependency limits follow its later release. CFN audit forwarding consumes the published CF-owned generated API with committed receipts and
 bounded adapter-to-CFN delivery (`hck.3`). ADR 0047 removes local persistence, BFF and settings APIs;
-OpenShell variants await the upstream CFN extension (`hck.2`). Production transport/release
+OpenShell variants use the published CFN extension; native OpenShell qualification remains open
+(`hck.2`). Production transport/release
 qualification remains separate (`hck.1`, `vpf.2`). This is separate from
 deferred tracing. Automatic
 injection does not gate December. Full tracing remains deferred, not a December prerequisite.

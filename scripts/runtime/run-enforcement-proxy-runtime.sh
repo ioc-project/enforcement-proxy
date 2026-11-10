@@ -87,7 +87,7 @@ prepare_images() {
   fi
   # Startup metadata is qualified before mutation. Acquire vendor components
   # before starting the controller; never pull/build implicitly during apply.
-  for ref in "${vendor_refs[@]}"; do
+  for ref in ${vendor_refs[@]+"${vendor_refs[@]}"}; do
     if [[ "$ENFORCEMENT_IMAGE_MODE" == pull ]]; then docker pull "$ref"
     elif ! docker image inspect "$ref" >/dev/null 2>&1; then docker pull "$ref"; fi
   done

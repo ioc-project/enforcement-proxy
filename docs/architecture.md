@@ -359,9 +359,9 @@ for CFN append and validate matching committed receipts. The proxy has no debug 
 local history API. Demos read evidence independently from CFN after outage recovery. Current
 source checks do not requalify historical live deployments.
 
-The pinned CFN contract lacks additive OpenShell audit variants (`hck.2`). Unsupported delivery
-reports errors and drops; there is no local fallback or fabricated CFN variant. Enforcement stays
-available. `hck.1` and `vpf.2` retain production transport/package qualification work. See the
+The pinned CFN contract includes OpenShell middleware audit variants from CFN PR #78. The
+proxy maps their native context, captures and linked responses without claiming receiver execution.
+Controlled tests cover direct append; native OpenShell qualification remains separate (`hck.2`). `hck.1` and `vpf.2` retain production transport/package qualification work. See the
 [audit spec](specs/audit-persistence-settings.md#implementation-and-acceptance) and
 [demo validation guide](../demos/mini-kube/noa/docs/validation.md).
 

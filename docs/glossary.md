@@ -50,7 +50,7 @@ with the [CF](#cf) and [OXP](#oxp) T3s.
 
 ## Audit record
 
-Proxy-produced evidence, delivered asynchronously through a bounded volatile queue directly to CFN. CFN owns persistence and read access; the proxy has no database, local readback API or UI (ADR 0047). Direct delivery is implemented for Envoy/SHADi; the OpenShell schema extension (`hck.2`) and production qualification remain open. Delivery is best effort; both allow and block records can be lost. See the [request-log specification](specs/request-log.md).
+Proxy-produced evidence, delivered asynchronously through a bounded volatile queue directly to CFN. CFN owns persistence and read access; the proxy has no database, local readback API or UI (ADR 0047). Direct delivery is implemented for Envoy, SHADi and OpenShell; native OpenShell qualification (`hck.2`) and production qualification remain open. Delivery is best effort; both allow and block records can be lost. See the [request-log specification](specs/request-log.md).
 
 ## BFF
 

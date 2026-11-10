@@ -30,8 +30,9 @@ best-effort delivery queue. CFN receipt validation acknowledges remote commit. A
 not suspend enforcement or controller activation; queue overflow, permanent rejection and restart
 can lose records. There is no disk fallback, local reader or runtime destination switch.
 
-The pinned CFN contract lacks OpenShell audit variants (`hck.2`). Such evidence reports unsupported
-delivery and drops rather than being converted into unrelated upstream messages. See the
+The pinned CFN contract supports OpenShell audit variants. Conversion preserves middleware
+authorization, local rejection and linked response observations; native-flow qualification
+remains separate (`hck.2`). See the
 [audit contract](../docs/specs/audit-persistence-settings.md) and
 [ADR 0047](../docs/decisions/0047-cfn-only-audit-without-proxy-persistence.md).
 

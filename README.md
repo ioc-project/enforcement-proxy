@@ -10,8 +10,9 @@ Adapters send audit records directly to CFN using its published append contract 
 committed receipts. A bounded volatile queue retries transient failures without blocking enforcement;
 full queues, permanent rejection and process restarts can lose evidence. See
 [ADR 0047](docs/decisions/0047-cfn-only-audit-without-proxy-persistence.md).
-CFN's pinned contract cannot yet represent the OpenShell audit variants (`hck.2`): these report
-unsupported delivery and drops until the upstream contract is extended. Enforcement remains available.
+The pinned CFN contract includes OpenShell middleware authorization and response-observation
+variants. The proxy preserves their context and linking for direct append; native OpenShell
+qualification remains separate (`hck.2`).
 Production transport and release qualification remain open (`hck.1`, `vpf.2`).
 
 - Go mediation core and Envoy Go HTTP filter for explicitly configured inbound/outbound routes.

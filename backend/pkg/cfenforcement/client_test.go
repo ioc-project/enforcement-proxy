@@ -299,8 +299,22 @@ func TestPublishedAuditConversionPreservesAllVariants(t *testing.T) {
 		if _, err := auditcodec.Validate(r); err != nil {
 			t.Fatalf("invalid local middleware fixture: %v", err)
 		}
-		if _, err := auditRequest(r); status.Code(err) != codes.Unimplemented {
-			t.Fatalf("unpublished middleware variant response=%v must be rejected: %v", response, err)
+		wire, err := auditRequest(r)
+		if err != nil {
+			t.Fatalf("middleware variant response=%v rejected: %v", response, err)
+		}
+		restored, err := auditcodec.FromProto(wire.Record)
+		if err != nil || !reflect.DeepEqual(restored, r) {
+			t.Fatalf("middleware round trip lost evidence: %+v %v", restored, err)
+		}
+		rpc := &fakeRPC{append: func(_ context.Context, got *cfpb.AppendAuditRecordRequest) (*cfpb.AppendAuditRecordResponse, error) {
+			if !proto.Equal(got, wire) {
+				t.Fatal("append changed middleware evidence")
+			}
+			return &cfpb.AppendAuditRecordResponse{AuditRecordId: got.Record.AuditRecordId}, nil
+		}}
+		if err := NewForClient(rpc, time.Second).(AuditClient).AppendAuditRecord(context.Background(), r); err != nil {
+			t.Fatal(err)
 		}
 	}
 

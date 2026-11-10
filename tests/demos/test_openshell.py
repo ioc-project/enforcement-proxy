@@ -65,9 +65,14 @@ def canonical_fixture(directory, *, deferred=False):
 
 
 class OpenShellAuditPaginationTest(unittest.TestCase):
-    def test_audit_qualification_explicitly_blocks_unsupported_cfn_contract(self):
-        with self.assertRaisesRegex(AssertionError, 'hck.2'):
-            verification.audits(['one'])
+    def test_audit_qualification_reads_each_native_trace_from_cfn(self):
+        with patch.object(verification, 'cfn_audit_records', side_effect=lambda trace: [{'traceId': trace}]) as read:
+            self.assertEqual(verification.audits(['two', 'one', 'two']),
+                             [{'traceId': 'one'}, {'traceId': 'two'}])
+            self.assertEqual(read.call_count, 2)
+        with patch.object(verification, 'cfn_audit_records', side_effect=AssertionError('CFN unavailable')):
+            with self.assertRaisesRegex(AssertionError, 'CFN unavailable'):
+                verification.audits(['one'])
 
 
 class OpenShellVerifierConfigurationTest(unittest.TestCase):

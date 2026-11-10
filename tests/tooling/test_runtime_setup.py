@@ -391,3 +391,22 @@ class RuntimeSetupCommandsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('RUNTIME_IDENTITY_FILE', result.stdout)
         self.assertNotIn('RUNTIME_SETUP', result.stdout)
+
+
+class RuntimeOpenShellImagePreparationTest(unittest.TestCase):
+    def test_empty_vendor_images_work_with_nounset(self):
+        source = (ROOT / 'scripts/runtime/run-enforcement-proxy-runtime.sh').read_text()
+        function = source.split('prepare_images() {', 1)[1].split('\ncase "$action" in', 1)[0]
+        script = """set -eu
+adapters=openshell
+runtime_env=unused
+action=up
+DEV_BUILD=false
+enforcement_dotenv() { printf 'local'; }
+enforcement_image() { printf 'operator:test'; }
+enforcement_resolve_images() { ENFORCEMENT_IMAGE_MODE=local; OPENSHELL_MIDDLEWARE_IMAGE=middleware:test; }
+docker() { printf '%s\\n' "$*" >&2; }
+prepare_images() {""" + function + '\nprepare_images\n'
+        result = subprocess.run(['/bin/bash', '-c', script], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr.splitlines(), ['image inspect operator:test', 'image inspect middleware:test'])
