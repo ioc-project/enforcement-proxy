@@ -223,10 +223,10 @@ renders CE identity rules and associates the registered CE with that MAS.
 `attach identity=/absolute/identities.yaml` requires the complete canonical artifact.
 The runtime controller never resolves identities through the CFN registry. Docker
 and Kubernetes use independent native setup inputs with generated adapter configuration.
-The [current local-image qualification](../demos/mini-kube/noa/docs/validation.md)
-records real CF/OXP Compose Envoy/SHADi verification, renamed mediation-core live
-settings/lifecycle evidence, and Minikube Envoy/SHADi enforcement, native MCP,
-settings/lifecycle and measured broker-restart recovery. It separates persisted OXP
+The [dated local-image qualification](../demos/mini-kube/noa/docs/validation.md)
+records real CF/OXP Compose Envoy/SHADi verification and Minikube enforcement,
+native MCP and measured broker-restart recovery. Its mediation-core settings and
+local audit lifecycle evidence predates their removal under ADR 0047. It separates persisted OXP
 normalization/embeddings from unqualified semantic analysis and preserves earlier
 failed context-availability checks. Envoy and the UI publish no OXP evidence.
 
@@ -255,7 +255,7 @@ upstream mesh TLS, individual Pod approvals and both trace directions with CF/
 journal fixtures. It does not qualify production CF/CE or secure journal lifecycle. The explicit plaintext local fixture
 exception and filter-chain requirements are described in [deployments](../deployments/README.md#http-peer-binding).
 The [Helm package](../deployments/helm/ioc-enforcement-proxy/README.md) installs the
-canonical identity controller and optional shared audit services. Protected identity ConfigMaps
+canonical identity controller; adapters deliver audit records directly to CFN. Protected identity ConfigMaps
 select exact workload owners and supplied MAS/member IDs. The controller generates native
 Istio profiles and per-Pod bindings or trusted SHADi hosts with a per-MAS verifier. Manual
 CASA adoption, profile approvals and the Compose-derived Kubernetes gateway are removed from
@@ -460,7 +460,7 @@ Production CF/CE release compatibility, MLS/identity guarantees, transport-speci
 CFN audit delivery still need qualification. Pre-decision evidence, call/session binding and the
 proxy-local latency concern were accepted by Rafael; Area KPI targets remain separate (`j5d`).
 Audit delivery follows the accepted
-bounded best-effort operational profile in ADR 0029; deployments that require crash-durable evidence
+direct CFN delivery and bounded volatile queue defined in ADR 0047; deployments that require crash-durable evidence
 need a separate durable-outbox decision. These do not prevent coding against the published CF
 contract with explicitly limited integration fixtures.
 

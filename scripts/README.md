@@ -8,9 +8,9 @@ from the repository root; the Make targets remain the main entry points.
 | [docs/](docs/) | Generate/check Beads and ADR views; publish Markdown to Confluence |
 | [beads/](beads/) | Install the shared hook chain and synchronize curated GitHub issues |
 | [demos/](demos/) | Dispatch demo commands and run the NOA Kubernetes lifecycle |
-| [runtime/](runtime/) | Launch the enforcement runtime with shared audit services and external CF |
+| [runtime/](runtime/) | Launch the enforcement controller and adapters with direct audit delivery to external CFN |
 | [deploy/](deploy/) | Minikube qualification commands and Helm release staging |
-| [proto/](proto/) | Generate proxy-owned audit stubs through pinned tooling containers |
+| [proto/](proto/) | Generate external OpenShell bindings through pinned tooling containers |
 | [ci/go-build-cache.sh](ci/go-build-cache.sh) | Restore/save the BuildKit Go compiler cache through the runner filesystem |
 | [integration/](integration/) | Offline regression checks and explicit real-deployment qualification |
 

@@ -14,7 +14,7 @@ make dev action=up # RUNTIME_IMAGES=pull in the installation env
 make minikube-run adapter=shadi images=pull
 ```
 
-`local` is the default. The launchers build the selected enforcement adapter and mediation core at `dev`.
+`local` is the default. The launchers build the selected enforcement adapter and controller images at `dev`.
 They never publish these builds. `build=false` reuses existing local images;
 Minikube still loads them from the host into its selected profile. Private CF Go module builds
 require `GITHUB_TOKEN` as a BuildKit secret.

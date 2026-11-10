@@ -39,7 +39,7 @@ owner environment, canonical provisioning and controller state rather than per-f
 [LLM release amendment](../decisions/0046-proposed-december-llm-http-coverage.md) remains Proposed;
 SHADi harnesses remain for its later release.
 The SHADi profile's governed A2A paths use direct trusted SHADi hosts and sender authorization;
-The NOA Envoy profile uses authenticated HTTP routes. Both share the journal/BFF.
+The NOA Envoy profile uses authenticated HTTP routes. Both deliver audit records directly to CFN through bounded volatile queues.
 The native MCP relay is retired. The NOA SHADi profile separately authorizes experimental
 native MCP `tools/call` through its fork-backed sender host; LLM stays direct.
 The NOA Envoy profile covers configured MCP/LLM HTTP routes.
@@ -47,12 +47,14 @@ See the [current local-image CF/OXP qualification](../../demos/mini-kube/noa/doc
 for Compose and Minikube evidence and remaining limits. It is separate from unit
 tests and does not establish production semantic CE qualification.
 
-The Envoy/SHADi profiles in both NOA demos default to `INTERNAL_AND_CFN`. Their verifiers retain the local
-debug evidence and independently read the exact run records from CFN. See the
+The Envoy/SHADi profiles use CFN as the sole audit persistence destination. Their
+verifiers independently read the run's records from CFN; there is no local debug
+store or destination mode. See the
 [audit persistence spec](../specs/audit-persistence-settings.md#implementation-and-acceptance)
-for mode and receipt semantics. The [current native campaign results](../../demos/mini-kube/noa/docs/validation.md)
-include independent `cfn_audit` evidence. Rafael confirmed validation and classified
-the Minikube Envoy timeout observations as local machine performance limitations.
-`goak.24` is closed; the original execution evidence is retained. OpenShell debug runs require
-explicit `INTERNAL` mode until the [CFN middleware extension](../specs/openshell-middleware.md#cfn-audit-compatibility)
-is adopted (`hck.2`); the Envoy/SHADi readback result does not qualify those variants.
+for receipt and loss semantics. The [dated native campaign results](../../demos/mini-kube/noa/docs/validation.md)
+retain the evidence for their historical topology, including independent `cfn_audit`
+readback. Rafael accepted the Minikube Envoy timeout observations as local machine
+performance limitations (`goak.24`); those runs do not qualify the later removal.
+OpenShell audit variants remain unsupported until the
+[CFN middleware extension](../specs/openshell-middleware.md#cfn-audit-compatibility)
+is adopted (`hck.2`). Unsupported records are dropped; no local persistence fallback exists.

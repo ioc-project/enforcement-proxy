@@ -8,7 +8,8 @@
 
 The third Docker profile is [NOA OpenShell](docker-compose/noa/openshell/README.md):
 `make demo name=noa adapter=openshell infra=docker action=up|verify|down`.
-It adds an authenticated v0.1.6 gateway while reusing NOA's existing CF/OXP and audit services.
+It adds an authenticated v0.1.6 gateway while reusing NOA's existing external CF/OXP services.
+OpenShell audit delivery awaits the additive CFN schema; there is no local audit fallback.
 Its guide owns the profile's onboarding, ports and current qualification limits.
 
 ```sh

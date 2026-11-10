@@ -8,6 +8,6 @@ apply CF decisions rather than invoke CEs directly or introduce local policy. Fu
 and any second-language parity remain separate future work.
 
 The future SDK must preserve the accepted enforcement and audit semantics, with an explicit
-language/reuse decision when scheduled. Proxy-owned audit stubs currently live in `backend/api/server`;
-CF enforcement stubs are consumed from CF's module. This directory does not contain generated
-clients, and `backend/api` does not own or generate the CF schema.
+language/reuse decision when scheduled. Enforcement and audit stubs are consumed from CF's
+module; there are no proxy-owned audit stubs. This directory does not contain generated clients.
+`backend/api` contains external OpenShell bindings and does not own or generate the CF schema.
