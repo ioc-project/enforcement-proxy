@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	api "github.com/cisco-eti/ioc-scale-cfn-svc/pkg/api/enforcement/v1"
+	cfaudit "github.com/cisco-eti/ioc-scale-cfn-svc/pkg/audit"
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
 	"github.com/google/uuid"
 )
@@ -129,5 +131,42 @@ func TestMiddlewareResponseValidation(t *testing.T) {
 				t.Fatal("invalid response accepted")
 			}
 		})
+	}
+}
+
+func TestMiddlewarePublishedRoundTrip(t *testing.T) {
+	a := middlewareAuthorizationRecord()
+	rejected := a
+	rejected.TraceID, rejected.SpanID, rejected.DestinationAgentID = "", "", ""
+	rejected.ReturnedDisposition, rejected.DegradationReason = req.ActionUnspecified, "local_validation"
+	rejected.MiddlewareAuthorization = &req.MiddlewareAuthorization{}
+	for _, r := range []req.Record{a, middlewareResponseRecord(), rejected} {
+		wire := ToProto(r)
+		if err := cfaudit.ValidateProxyRecord(wire); err != nil {
+			t.Fatal(err)
+		}
+		got, err := FromProto(wire)
+		if err != nil || !reflect.DeepEqual(got, r) {
+			t.Fatalf("round trip: %+v %v", got, err)
+		}
+	}
+}
+func TestMiddlewareWireRejectsMissingContextAndTimes(t *testing.T) {
+	for _, change := range []func(*api.AuditRecord){
+		func(r *api.AuditRecord) { r.GetMiddlewareResponseObservation().Context = nil },
+		func(r *api.AuditRecord) { r.GetMiddlewareResponseObservation().StartedAt = nil },
+		func(r *api.AuditRecord) { r.GetMiddlewareResponseObservation().CompletedAt = nil },
+		func(r *api.AuditRecord) { r.AppliedOutcome = api.AppliedOutcome_APPLIED_OUTCOME_ALLOWED },
+	} {
+		wire := ToProto(middlewareResponseRecord())
+		change(wire)
+		if _, err := FromProto(wire); err == nil {
+			t.Fatal("invalid middleware wire accepted")
+		}
+	}
+	r := middlewareAuthorizationRecord()
+	r.MiddlewareResponseObservation = middlewareResponseRecord().MiddlewareResponseObservation
+	if _, err := Validate(r); err == nil {
+		t.Fatal("mixed variants accepted")
 	}
 }

@@ -24,6 +24,7 @@ from openshell_evidence import (AGENTS, PROTECTED, native_reference, validate_al
                                validate_cf_outage, validate_concurrent)
 from openshell_identity import OpenShellIdentity
 import verify as native
+from shadi_audit import audit_records as cfn_audit_records
 
 ROOT = Path(__file__).resolve().parents[4]
 DEMO = ROOT / 'demos/docker-compose/noa'
@@ -264,10 +265,8 @@ def prepared_model_probe(runtime):
 
 
 def audits(trace_ids):
-    # The pinned CFN schema cannot represent OpenShell middleware audit variants.
-    # Preserve the explicit gate until CF publishes a compatible append contract.
-    raise AssertionError('OpenShell audit qualification blocked: pinned CFN audit contract '
-                         'does not support middleware audit variants (hck.2)')
+    return [record for trace in sorted(set(trace_ids))
+            for record in cfn_audit_records(trace)]
 
 
 def evidence_for(session, check):

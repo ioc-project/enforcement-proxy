@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode"
 
+	api "github.com/cisco-eti/ioc-scale-cfn-svc/pkg/api/enforcement/v1"
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -105,8 +106,18 @@ func validateForm(f req.CapturedForm) (req.CapturedForm, error) {
 	return f, nil
 }
 
-// Validate retains transport-neutral validation even for observations absent from the pinned CFN contract.
+// Validate checks domain records before conversion can collapse observation variants.
 func Validate(r req.Record) (req.Record, error) {
+	variants := 0
+	for _, present := range []bool{r.Authorization != nil, r.ResponseObservation != nil, r.MiddlewareAuthorization != nil, r.MiddlewareResponseObservation != nil} {
+		if present {
+			variants++
+		}
+	}
+	if variants > 1 {
+		return req.Record{}, errors.New("audit record must contain only one observation variant")
+	}
+
 	if r.MiddlewareAuthorization == nil && r.MiddlewareResponseObservation == nil {
 		return FromProto(ToProto(r))
 	}
@@ -128,4 +139,58 @@ func knownDomainAction(a req.Action) bool {
 		return true
 	}
 	return false
+}
+
+func middlewareContextToProto(c req.MiddlewareContext) *api.MiddlewareContext {
+	return &api.MiddlewareContext{EvaluationId: c.EvaluationID, RequestId: c.RequestID, GatewayId: c.GatewayID, SandboxId: c.SandboxID, Method: c.Method, Scheme: c.Scheme, Host: c.Host, Path: c.Path, Port: c.Port}
+}
+func middlewareContextFromProto(c *api.MiddlewareContext) req.MiddlewareContext {
+	return req.MiddlewareContext{EvaluationID: c.GetEvaluationId(), RequestID: c.GetRequestId(), GatewayID: c.GetGatewayId(), SandboxID: c.GetSandboxId(), Method: c.GetMethod(), Scheme: c.GetScheme(), Host: c.GetHost(), Path: c.GetPath(), Port: c.GetPort()}
+}
+func middlewareToProto(r req.Record, out *api.AuditRecord) {
+	if a := r.MiddlewareAuthorization; a != nil {
+		out.Observation = &api.AuditRecord_MiddlewareAuthorization{MiddlewareAuthorization: &api.MiddlewareAuthorization{Context: middlewareContextToProto(a.Context), LatencyMs: a.LatencyMs}}
+	}
+	if o := r.MiddlewareResponseObservation; o != nil {
+		response := &api.MiddlewareResponseObservation{Context: middlewareContextToProto(o.Context), AuthorizationRecordId: o.AuthorizationRecordID, StartedAt: timestamppb.New(o.StartedAt), CompletedAt: timestamppb.New(o.CompletedAt), LatencyMs: o.LatencyMs, StatusCode: o.StatusCode, Terminal: o.Terminal, BodyObserved: o.BodyObserved, StreamComplete: o.StreamComplete}
+		if o.ResponseForm != nil {
+			response.ResponseForm = toProtoForm(*o.ResponseForm)
+		}
+		out.Observation = &api.AuditRecord_MiddlewareResponseObservation{MiddlewareResponseObservation: response}
+	}
+}
+func middlewareFromProto(r *api.AuditRecord) (req.Record, error) {
+	var submitted req.CapturedForm
+	if r.GetSubmittedForm() != nil {
+		var err error
+		submitted, err = fromProtoForm(r.GetSubmittedForm())
+		if err != nil {
+			return req.Record{}, err
+		}
+	}
+	out := req.Record{ID: r.GetAuditRecordId(), RecordedAt: r.GetRecordedAt().AsTime(), TraceID: r.GetTraceId(), SpanID: r.GetSpanId(), MediationItemID: r.GetMediationItemId(), EpisodeURN: r.GetEpisodeUrn(), MASID: r.GetMasId(), SourceAgentID: r.GetSourceAgentId(), DestinationAgentID: r.GetDestinationAgentId(), Protocol: r.GetProtocol(), Route: r.GetRoute(), ItemKind: r.GetItemKind(), OperatingModel: r.GetOperatingModel(), Extra: r.GetExtra(), BoundaryEvidence: r.GetBoundaryEvidence(), SubmittedForm: submitted, ReturnedDisposition: FromAction(r.GetReturnedDisposition()), AppliedOutcome: FromOutcome(r.GetAppliedOutcome()), UpstreamInvocation: fromUpstream(r.GetUpstreamInvocation()), DispositionReason: r.GetDispositionReason(), DecidingCFIdentity: r.GetDecidingCfIdentity(), DegradationReason: r.GetDegradationReason()}
+	if r.GetModifiedForm() != nil || len(r.GetInjectedForms()) != 0 {
+		return req.Record{}, errors.New("middleware observations cannot assert mutation")
+	}
+	if a := r.GetMiddlewareAuthorization(); a != nil {
+		if a.GetContext() == nil {
+			return req.Record{}, errors.New("middleware context is required")
+		}
+		out.MiddlewareAuthorization = &req.MiddlewareAuthorization{Context: middlewareContextFromProto(a.GetContext()), LatencyMs: a.GetLatencyMs()}
+	}
+	if o := r.GetMiddlewareResponseObservation(); o != nil {
+		if o.GetContext() == nil || o.GetStartedAt() == nil || o.GetStartedAt().CheckValid() != nil || o.GetCompletedAt() == nil || o.GetCompletedAt().CheckValid() != nil {
+			return req.Record{}, errors.New("middleware response requires context and valid timestamps")
+		}
+		response := &req.MiddlewareResponseObservation{Context: middlewareContextFromProto(o.GetContext()), AuthorizationRecordID: o.GetAuthorizationRecordId(), StartedAt: o.GetStartedAt().AsTime(), CompletedAt: o.GetCompletedAt().AsTime(), LatencyMs: o.GetLatencyMs(), StatusCode: o.GetStatusCode(), Terminal: o.GetTerminal(), BodyObserved: o.GetBodyObserved(), StreamComplete: o.GetStreamComplete()}
+		if o.GetResponseForm() != nil {
+			form, err := fromProtoForm(o.GetResponseForm())
+			if err != nil {
+				return req.Record{}, err
+			}
+			response.ResponseForm = &form
+		}
+		out.MiddlewareResponseObservation = response
+	}
+	return fromMiddlewareObservation(out)
 }

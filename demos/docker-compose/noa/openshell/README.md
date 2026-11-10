@@ -7,9 +7,10 @@ source patch is added to the agents.
 ## Run
 
 Follow the [normal NOA setup](../README.md), using the same CF and NOA `.env` files.
-The pinned CFN schema does not support middleware audit variants (`hck.2`).
-OpenShell enforcement and native authentication remain available; unsupported audit
-delivery is explicit and audit qualification is blocked until CFN publishes support.
+The pinned CFN schema supports middleware authorizations and linked response observations
+(CFN PR #78). The proxy delivers them directly to CFN, and the opt-in verifier reads
+persisted records by native activity trace. Controlled CFN ingestion/readback has a named live run below; the complete native
+OpenShell campaign still requires a compatible Linux host (`hck.2`).
 There is no proxy database or local audit fallback.
 
 ```sh
@@ -115,6 +116,23 @@ The current external-identity integration has regression coverage, without a com
 campaign. The historical runs below do not qualify the full external-onboarding, three-adapter
 switching and sandbox-recreation matrix against real CF/CE/OXP. Run both bootstrap modes and
 the full live matrix before claiming that acceptance.
+
+### CFN ingestion qualification (2026-11-10)
+
+`TestCFNMiddlewareAuditLive` passed against an isolated real CFN image
+`sha256:3712411ecbbddd0a2cb3e52d1de7984800691490184c5423704c54d32eb6657c`
+and fresh CF-owned storage. Four controlled middleware records (ALLOW, BLOCK, local
+validation rejection and linked response) received matching committed receipts and were
+independently read back with identical protobuf contents. An identical retry retained one row.
+The records explicitly identify themselves as controlled ingestion probes; their activity and
+sandbox IDs are not evidence of native execution. Evidence:
+`integration-results/openshell-cfn-live-20261110/cfn-ingestion-evidence.json`.
+
+The full native NOA/OpenShell campaign could not start: the local Docker Desktop kernel lacks
+`CONFIG_SECURITY_LANDLOCK`; OpenShell v0.1.6 requires Landlock ABI v3 or newer. Sandbox admission
+was not weakened. No provider prompts were sent. A compatible Linux host is still required to
+qualify native authorization/response production, application effects and outage recovery.
+The isolated CFN test does not qualify that campaign, CE policy, production or release acceptance.
 
 ### Qualification History
 

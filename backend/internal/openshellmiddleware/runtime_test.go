@@ -19,9 +19,12 @@ import (
 	"time"
 
 	cfpb "github.com/cisco-eti/ioc-scale-cfn-svc/pkg/api/enforcement/v1"
+	cfaudit "github.com/cisco-eti/ioc-scale-cfn-svc/pkg/audit"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 
 	pb "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/api/openshell/middlewarev1"
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
@@ -31,6 +34,7 @@ import (
 
 type runtimeCF struct {
 	cfpb.UnimplementedEnforcementServer
+	records chan *cfpb.AuditRecord
 }
 
 func (runtimeCF) GetDisposition(context.Context, *cfpb.GetDispositionRequest) (*cfpb.GetDispositionResponse, error) {
@@ -50,7 +54,19 @@ func grpcEndpoint(t *testing.T, register func(*grpc.Server)) string {
 	return l.Addr().String()
 }
 
-func TestRuntimeTLSJWTAuthorizationWithUnsupportedCFNAudit(t *testing.T) {
+func (c runtimeCF) AppendAuditRecord(ctx context.Context, r *cfpb.AppendAuditRecordRequest) (*cfpb.AppendAuditRecordResponse, error) {
+	if err := cfaudit.ValidateProxyRecord(r.GetRecord()); err != nil {
+		return nil, status.Error(codes.InvalidArgument, err.Error())
+	}
+	select {
+	case c.records <- r.Record:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	return &cfpb.AppendAuditRecordResponse{AuditRecordId: r.Record.AuditRecordId}, nil
+}
+
+func TestRuntimeTLSJWTAuthorizationWithCFNAudit(t *testing.T) {
 	h, _, jwtKey, _ := fixture(t, func(context.Context, cf.Request) (req.Action, error) { return req.ActionAllow, nil })
 	dir := t.TempDir()
 	write := func(name string, raw []byte) string {
@@ -84,7 +100,8 @@ func TestRuntimeTLSJWTAuthorizationWithUnsupportedCFNAudit(t *testing.T) {
 	activation, _ := json.Marshal(runtimegate.State{Epoch: "epoch", Generation: "generation", Revision: 1, ExpiresAt: time.Now().Add(20 * time.Second)})
 	h.config.Activation = &runtimegate.Reference{Path: write("control.json", activation), Epoch: "epoch", Generation: "generation"}
 	config, _ := json.Marshal(h.config)
-	cfAddress := grpcEndpoint(t, func(s *grpc.Server) { cfpb.RegisterEnforcementServer(s, runtimeCF{}) })
+	records := make(chan *cfpb.AuditRecord, 1)
+	cfAddress := grpcEndpoint(t, func(s *grpc.Server) { cfpb.RegisterEnforcementServer(s, runtimeCF{records: records}) })
 	probe, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -122,6 +139,12 @@ func TestRuntimeTLSJWTAuthorizationWithUnsupportedCFNAudit(t *testing.T) {
 	if err != nil || result.Decision != pb.Decision_DECISION_ALLOW {
 		t.Fatal(result, err)
 	}
-	// The pinned CFN contract has no middleware variants. The real TLS/JWT
-	// authorization path must still return allow while audit delivery drops them.
+	select {
+	case record := <-records:
+		if record.GetMiddlewareAuthorization() == nil || record.GetReturnedDisposition() != cfpb.DispositionAction_DISPOSITION_ACTION_ALLOW || record.GetUpstreamInvocation() != cfpb.UpstreamInvocationState_UPSTREAM_INVOCATION_STATE_UNSPECIFIED {
+			t.Fatalf("invalid authorization evidence: %v", record)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("middleware authorization did not reach CFN append")
+	}
 }

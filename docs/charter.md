@@ -30,8 +30,8 @@ contract. [Dependencies](dependencies.md) owns cross-project relationships.
 **Audit boundary:** CFN stores audit records. Under [ADR 0047](decisions/0047-cfn-only-audit-without-proxy-persistence.md),
 the OSS proxy has no UI, database, BFF, settings API or local history. Adapters deliver directly
 through bounded volatile queues. Local debug persistence has been removed. OpenShell audit
-variants still need the CFN extension (`hck.2`); unsupported delivery is explicit and does not
-disable enforcement. Production transport/release qualification remain open (`hck.1`, `vpf.2`).
+variants use the published CFN extension and shared append client; native-flow qualification
+remains separate (`hck.2`). Audit availability does not disable enforcement. Production transport/release qualification remain open (`hck.1`, `vpf.2`).
 
 **Accepted delivery:** working prototype and demo on **2026-12-15** under [ADR 0045](decisions/0045-december-releases-sidecar-and-openshell-shadi-follows.md):
 Sidecar (Kubernetes/Envoy through explicit manifests), an OpenShell supervisor-middleware adapter that

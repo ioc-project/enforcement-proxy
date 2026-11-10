@@ -27,6 +27,12 @@ func FromProto(r *api.AuditRecord) (req.Record, error) {
 	if r.GetRecordedAt() == nil || r.GetRecordedAt().CheckValid() != nil {
 		return req.Record{}, errors.New("recorded_at must be a valid timestamp")
 	}
+	if r.GetMiddlewareAuthorization() != nil || r.GetMiddlewareResponseObservation() != nil {
+		if !knownAction(r.GetReturnedDisposition()) || !knownOutcome(r.GetAppliedOutcome()) || !knownUpstreamState(r.GetUpstreamInvocation()) {
+			return req.Record{}, errors.New("record contains an unknown enum value")
+		}
+		return middlewareFromProto(r)
+	}
 	if strings.TrimSpace(r.GetTraceId()) == "" {
 		// A request rejected before CF can lack any native context. Keep its
 		// audit UUID without manufacturing a trace that has no OTel span.
@@ -213,6 +219,7 @@ func ToProto(r req.Record) *api.AuditRecord {
 		}
 		out.Observation = &api.AuditRecord_ResponseObservation{ResponseObservation: response}
 	}
+	middlewareToProto(r, out)
 	if r.ModifiedForm != nil {
 		out.ModifiedForm = toProtoForm(*r.ModifiedForm)
 	}
