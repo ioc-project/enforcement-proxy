@@ -33,7 +33,6 @@ const (
 var (
 	BindingGVK  = schema.GroupVersionKind{Group: "ioc.cisco.com", Version: "v1alpha1", Kind: "MediationBinding"}
 	digestImage = common.DigestImage
-	digest      = common.Digest
 )
 
 type diagnosticError = common.DiagnosticError
@@ -47,15 +46,14 @@ var parseRelease = common.ParseRelease
 func hash(raw []byte) string { return common.Hash(raw) }
 
 var (
-	Object                     = kube.Object
-	BindingName                = kube.BindingName
-	contains                   = kube.Contains
-	condition                  = kube.Condition
-	safeName                   = kube.SafeName
-	deploymentReference        = kube.DeploymentReference
-	canonicalWorkloadName      = kube.WorkloadName
-	matchDeploymentSelector    = kube.MatchDeploymentSelector
-	validEndpointSlicePort     = kube.ValidEndpointSlicePort
+	Object      = kube.Object
+	BindingName = kube.BindingName
+	contains    = kube.Contains
+	condition   = kube.Condition
+
+	canonicalWorkloadName   = kube.WorkloadName
+	matchDeploymentSelector = kube.MatchDeploymentSelector
+
 	canonicalPodReady          = kube.PodReady
 	patchCanonicalEnvironment  = kube.PatchEnvironment
 	validateCanonicalAdmission = kube.ValidateAdmission
@@ -66,74 +64,37 @@ type Probe = nativeprobe.Probe
 type PodProbe = nativeprobe.PodProbe
 
 var (
-	parseProfile                 = envoyadapter.ParseProfile
 	parseCanonicalProfile        = envoyadapter.ParseCanonicalProfile
 	validateParsedProfileRuntime = envoyadapter.ValidateProfileRuntime
 	requiresInboundTLS           = envoyadapter.RequiresInboundTLS
 )
 
 var (
-	resourceGVKs          = envoyadapter.ResourceGVKs
-	desiredResources      = envoyadapter.DesiredResources
-	activeSpanBridgePatch = envoyadapter.ActiveSpanBridgePatch
-	localOriginPatch      = envoyadapter.LocalOriginPatch
-)
-
-const (
-	userVolume            = envoyadapter.UserVolume
-	userMount             = envoyadapter.UserMount
-	proxyConfigAnnotation = envoyadapter.ProxyConfigAnnotation
+	resourceGVKs     = envoyadapter.ResourceGVKs
+	desiredResources = envoyadapter.DesiredResources
 )
 
 var (
-	patchTemplate                        = envoyadapter.PatchTemplate
-	removeTemplate                       = envoyadapter.RemoveTemplate
-	parsedLocalRouteIdentity             = envoyadapter.ParsedLocalRouteIdentity
-	validateAdmittedLocalArtifacts       = envoyadapter.ValidateAdmittedLocalArtifacts
-	validateProxyInjectionOwner          = envoyadapter.ValidateProxyInjectionOwner
-	validateApprovedIPs                  = envoyadapter.ValidateApprovedIPs
-	validateLocalPodProtection           = envoyadapter.ValidateLocalPodProtection
-	sharesCredentialSource               = envoyadapter.SharesCredentialSource
-	validateQualifiedRedirectIdentities  = envoyadapter.ValidateQualifiedRedirectIdentities
-	validateQualifiedRedirectAnnotations = envoyadapter.ValidateQualifiedRedirectAnnotations
-)
+	patchTemplate = envoyadapter.PatchTemplate
 
-var (
-	validFilterChains     = envoyadapter.ValidFilterChains
-	runtimeReadiness      = envoyadapter.RuntimeReadiness
-	validRuntimeGateDump  = envoyadapter.ValidRuntimeGateDump
-	validActiveSpanBridge = envoyadapter.ValidActiveSpanBridge
+	parsedLocalRouteIdentity       = envoyadapter.ParsedLocalRouteIdentity
+	validateAdmittedLocalArtifacts = envoyadapter.ValidateAdmittedLocalArtifacts
+
+	validateApprovedIPs = envoyadapter.ValidateApprovedIPs
 )
 
 type mcpLoopback = envoyadapter.MCPLoopback
 
 var (
-	validMCPGuard                  = envoyadapter.ValidMCPGuard
 	validateCanonicalPodProtection = envoyadapter.ValidateCanonicalPodProtection
-	validMCPLoopbackDump           = envoyadapter.ValidMCPLoopbackDump
-	mcpLoopbackPatch               = envoyadapter.MCPLoopbackPatch
 )
 
 func (r *Reconciler) envoyDiscovery() *envoydiscovery.Discovery {
 	return &envoydiscovery.Discovery{Reader: r, Config: r.Config}
 }
 
-const shadiCredentialWait = shadiadapter.CredentialWait
-
-const shadiCredentialInstallScript = shadiadapter.CredentialInstallScript
-
 var (
-	shadiProjection          = shadiadapter.Projection
-	shadiContainerSecurity   = shadiadapter.ContainerSecurity
-	setSHADiEnv              = shadiadapter.SetEnvironment
-	addSHADiVolume           = shadiadapter.AddVolume
-	canonicalSHADiAPIVolumes = shadiadapter.APIVolumes
-	shadiCredentialFile      = shadiadapter.CredentialFile
-	shadiInitName            = shadiadapter.InitName
-	shadiDirectoryName       = shadiadapter.DirectoryName
-	equalSHADiInit           = shadiadapter.EqualInit
-	matchingSHADiTemplate    = shadiadapter.MatchingTemplate
-	matchingSHADiExecution   = shadiadapter.MatchingExecution
+	shadiDirectoryName = shadiadapter.DirectoryName
 )
 
 type SHADiCredentialInstaller = shadiruntime.SHADiCredentialInstaller

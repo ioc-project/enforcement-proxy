@@ -40,7 +40,6 @@ func DecodeIdentity(reader io.Reader) (IdentityConfig, error) {
 }
 
 var (
-	validIdentity    = declaration.ValidIdentity
 	parseWorkloadRef = declaration.ParseWorkloadRef
 )
 
