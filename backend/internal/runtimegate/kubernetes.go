@@ -48,6 +48,7 @@ type KubernetesGate struct {
 	cfg           KubernetesConfig
 	client        *http.Client
 	cancel        context.CancelFunc
+	now           func() time.Time
 	done          chan struct{}
 	observed      KubernetesGrant
 	deadline      time.Time
@@ -73,18 +74,27 @@ func NewKubernetes(cfg KubernetesConfig) (*KubernetesGate, error) {
 		return nil, errors.New("Kubernetes API trust projection is unavailable")
 	}
 	transport := &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots}, Proxy: nil, MaxIdleConnsPerHost: 1, IdleConnTimeout: 10 * time.Second}
-	return newKubernetes(cfg, &http.Client{Transport: transport, Timeout: 3 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error {
+	return NewKubernetesWithClient(cfg, &http.Client{Transport: transport, Timeout: 3 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error {
 		return errors.New("Kubernetes API redirects are forbidden")
 	}}, time.Second)
 }
 
-func newKubernetes(cfg KubernetesConfig, client *http.Client, interval time.Duration) (*KubernetesGate, error) {
+// NewKubernetesWithClient uses host-owned HTTP transport and refresh cadence.
+// An optional clock controls observations; the default is time.Now.
+func NewKubernetesWithClient(cfg KubernetesConfig, client *http.Client, interval time.Duration, clocks ...func() time.Time) (*KubernetesGate, error) {
+	if client == nil {
+		return nil, errors.New("Kubernetes activation requires an HTTP client")
+	}
 	u, err := url.Parse(cfg.Server)
 	if err != nil || u.Scheme != "https" || u.Host == "" || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || u.User != nil || !safeAPIName(cfg.Namespace) || !safeAPIName(cfg.Binding) || cfg.BindingUID == "" || cfg.Epoch == "" || cfg.Generation == "" || !filepath.IsAbs(cfg.PodUIDPath) || !filepath.IsAbs(cfg.TokenPath) || interval <= 0 {
 		return nil, errors.New("Kubernetes activation requires an exact protected binding and Pod projection")
 	}
+	now := time.Now
+	if len(clocks) > 0 && clocks[0] != nil {
+		now = clocks[0]
+	}
 	ctx, cancel := context.WithCancel(context.Background())
-	g := &KubernetesGate{cfg: cfg, client: client, cancel: cancel, done: make(chan struct{}), invalidations: 1}
+	g := &KubernetesGate{now: now, cfg: cfg, client: client, cancel: cancel, done: make(chan struct{}), invalidations: 1}
 	go func() {
 		defer close(g.done)
 		ticker := time.NewTicker(interval)
@@ -96,7 +106,7 @@ func newKubernetes(cfg KubernetesConfig, client *http.Client, interval time.Dura
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				_ = g.refresh(ctx)
+				_ = g.Refresh(ctx)
 			}
 		}
 	}()
@@ -106,7 +116,8 @@ func safeAPIName(s string) bool {
 	return s != "" && !strings.ContainsAny(s, "/\\?#% \t\r\n") && s != "." && s != ".."
 }
 
-func (g *KubernetesGate) refresh(ctx context.Context) error {
+// Refresh reads one authoritative activation observation with the existing bounded request budget.
+func (g *KubernetesGate) Refresh(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	err := g.observe(ctx)
@@ -164,7 +175,7 @@ func (g *KubernetesGate) observe(ctx context.Context) error {
 	grant := binding.Status.Gate
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	now := time.Now()
+	now := g.now()
 	if grant.Revision == 0 || grant.Revision < g.observed.Revision {
 		return ErrInactive
 	}
@@ -203,7 +214,7 @@ func (g *KubernetesGate) invalidateLocked() {
 	}
 }
 func (g *KubernetesGate) checkLocked() error {
-	if g.invalidations == 0 || !g.active || !time.Now().Before(g.deadline) || !time.Now().Before(g.observed.ExpiresAt) {
+	if g.invalidations == 0 || !g.active || !g.now().Before(g.deadline) || !g.now().Before(g.observed.ExpiresAt) {
 		g.invalidateLocked()
 		return ErrInactive
 	}

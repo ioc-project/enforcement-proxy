@@ -15,6 +15,15 @@ import (
 // workload's CF dial because owner credentials are mounted in that workload.
 type tlsFiles struct{ caFile, certFile, keyFile, serverName string }
 
+// ResolveTLS resolves protected file references at the point a host needs its
+// transport credentials. ConfigFromEnv itself never opens those files.
+func (c Config) ResolveTLS() (*tls.Config, error) {
+	if c.tlsFiles != nil {
+		return c.tlsFiles.load()
+	}
+	return c.TLSConfig, nil
+}
+
 func tlsFilesFromEnv(getenv func(string) string, plaintext bool) (*tlsFiles, error) {
 	files := &tlsFiles{caFile: strings.TrimSpace(getenv("CF_ENFORCEMENT_TLS_CA_FILE")), certFile: strings.TrimSpace(getenv("CF_ENFORCEMENT_TLS_CERT_FILE")), keyFile: strings.TrimSpace(getenv("CF_ENFORCEMENT_TLS_KEY_FILE")), serverName: strings.TrimSpace(getenv("CF_ENFORCEMENT_TLS_SERVER_NAME"))}
 	if files.caFile == "" && files.certFile == "" && files.keyFile == "" && files.serverName == "" {

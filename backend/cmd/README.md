@@ -15,3 +15,7 @@ target. `ioc-ebpf-propagator` is retired by ADR 0018 and is not a command to imp
 See [runtime guide](../../deployments/README.md).
 
 See the [deployment guide](../../deployments/README.md) for native and Docker builds.
+
+The sidecar command keeps its Envoy registration at the entry point. Activation, peer
+observation and resource cleanup live in `ioc-sidecar-core/internal/host`; every test lives
+under `ioc-sidecar-core/tests` or `ioc-sidecar-core/config/tests`, with fixtures in `tests/testdata`.

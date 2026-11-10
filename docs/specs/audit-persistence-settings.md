@@ -140,7 +140,7 @@ read API. Set `TEST_CFN_AUDIT_LIVE=true`, `TEST_CFN_AUDIT_ADDRESS`,
 `TEST_CFN_AUDIT_ALLOW_PLAINTEXT=true` is only for an explicit local test endpoint.
 An optional `TEST_CFN_AUDIT_EVIDENCE` path stores the result and record IDs. Use fresh isolated
 storage; the bounded readback checks its first 100 rows. Run only this test with
-`go test -v -count=1 -run '^TestCFNMiddlewareAuditLive$' ./pkg/cfenforcement` from `backend/`.
+`go test -v -count=1 -run '^TestCFNMiddlewareAuditLive$' ./tests/integration/cfenforcement` from `backend/`.
 
 The 2026-11-10 isolated run passed four unchanged middleware records, committed receipts and
 an identical retry without a duplicate row. The [named evidence and host limitation](../../demos/docker-compose/noa/openshell/README.md)

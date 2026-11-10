@@ -74,7 +74,7 @@ def main():
             architecture = docker("image", "inspect", "--format", "{{.Architecture}}", images["host"])
             helper = tmp / "adaptersetup"
             build_env = os.environ | {"CGO_ENABLED": "0", "GOOS": "linux", "GOARCH": architecture}
-            subprocess.run(["go", "build", "-o", str(helper), "./integration/adaptersetup"],
+            subprocess.run(["go", "build", "-o", str(helper), "./tests/fixtures/adaptersetup"],
                            cwd=ROOT / "backend", env=build_env, check=True)
             setup_container = prefix + "-setup"
             containers.append(setup_container)

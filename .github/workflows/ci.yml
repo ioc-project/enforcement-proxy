@@ -562,7 +562,7 @@ jobs:
         env:
           ENVOY_PEER_BINDING_IMAGE: ioc-platform-sidecar:validation
           DOCKER_DEFAULT_PLATFORM: ${{ matrix.platform }}
-        run: cd backend && go test -run '^TestEnvoyPeerBindingIntegration$' -v -count=1 -timeout=180s ./cmd/ioc-sidecar-core
+        run: cd backend && go test -run '^TestEnvoyPeerBindingIntegration$' -v -count=1 -timeout=180s ./cmd/ioc-sidecar-core/tests
       - name: Load current Wasm installer for Istio tracing regression
         uses: docker/build-push-action@v6
         with:
@@ -584,7 +584,7 @@ jobs:
           container="$(docker create ioc-platform-sidecar:validation)"
           trap 'docker rm -f "$container" >/dev/null 2>&1 || true' EXIT
           docker cp "$container:/ioc_sidecar_core.so" integration-results/istio-trace-artifacts/ioc_sidecar_core.so
-          (cd backend && CGO_ENABLED=0 go build -trimpath -buildvcs=false -o ../integration-results/istio-trace-artifacts/tracebridgefixture ./integration/tracebridgefixture)
+          (cd backend && CGO_ENABLED=0 go build -trimpath -buildvcs=false -o ../integration-results/istio-trace-artifacts/tracebridgefixture ./tests/fixtures/tracebridgefixture)
           docker pull "$ISTIO_PROXY_IMAGE"
           python3 scripts/integration/istio_trace_bridge_e2e.py \
             --plugin integration-results/istio-trace-artifacts/ioc_sidecar_core.so \

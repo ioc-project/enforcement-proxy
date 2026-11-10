@@ -80,7 +80,7 @@ random loopback ports, then removes them on success or failure. It does not use 
 Kubernetes cluster or OXP. CF disposition/audit, upstream and OTLP endpoints are isolated
 protocol fixtures; this is not real CF/CE or production CFN qualification.
 
-Build `backend/integration/tracebridgefixture` for the same Linux architecture as
+Build `backend/tests/fixtures/tracebridgefixture` for the same Linux architecture as
 the selected runtime (`CGO_ENABLED=0 GOOS=linux go build` from `backend`), and
 prepare the sidecar plugin and Wasm installer image through the normal build paths.
 Then run:
@@ -192,7 +192,7 @@ Secrets and never installs credentials or a CF fixture.
 `integration/istio_trace_bridge_e2e.py --local-workload` runs the current Linux plugin and
 preserve-mode Wasm in unique disposable Docker resources using the pinned Istio
 Envoy binary. Supply `--plugin`, `--wasm`, `--fixture-binary` (built from
-`backend/integration/tracebridgefixture`) and a new `--output` directory. It
+`backend/tests/fixtures/tracebridgefixture`) and a new `--output` directory. It
 checks local origin, remote spoofing, Pod replacement/revocation and sampled,
 unsampled, original and malformed HTTP carriers, with independent CF/upstream
 counts and final CFN audit records. The CF enforcement/audit endpoints are fixtures; this is not

@@ -100,9 +100,9 @@ func IsRegisteredKey(key string) bool {
 // ErrInvalidExtra reports missing or malformed registered metadata.
 var ErrInvalidExtra = errors.New("cf enforcement: invalid extra metadata")
 
-// validateExtra checks the registry grammar before any request reaches CF.
+// ValidateExtra checks the registry grammar before any request reaches CF.
 // Authentication and matching names to actual sessions remain adapter duties.
-func validateExtra(extra map[string]string) (map[string]string, error) {
+func ValidateExtra(extra map[string]string) (map[string]string, error) {
 	for key := range extra {
 		if !IsRegisteredKey(key) {
 			return nil, fmt.Errorf("%w: %q", ErrUnregisteredExtraKey, key)

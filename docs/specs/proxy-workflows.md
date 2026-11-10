@@ -254,8 +254,8 @@ evidence. See the [SHADi contract](shadi-verifier.md) and [audit lifecycle](requ
 
 ## Implementation references
 
-- [Envoy filter](../../backend/internal/envoy/filter.go) and [log events](../../backend/internal/envoy/logging.go).
+- [Envoy filter](../../backend/internal/adapters/envoy/filter.go) and [log events](../../backend/internal/adapters/envoy/logging.go).
 - [Shared authorization and audit lifecycle](../../backend/internal/core/mediation/service.go).
 - [CFN gRPC client](../../backend/pkg/cfenforcement/client.go).
-- [SHADi authorization and observation handlers](../../backend/internal/shadiverifier/handler.go).
+- [SHADi authorization and observation handlers](../../backend/internal/adapters/shadi/handler.go).
 - [Volatile CFN queue and delivery](../../backend/internal/auditdelivery).

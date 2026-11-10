@@ -120,7 +120,8 @@ func (j *delivery) run() {
 	}
 }
 
-func isPermanentError(err error) bool {
+// IsPermanentError reports whether retrying the CF audit append cannot recover the request.
+func IsPermanentError(err error) bool {
 	switch status.Code(err) {
 	case codes.PermissionDenied, codes.InvalidArgument, codes.Unauthenticated, codes.Canceled, codes.Unimplemented, codes.FailedPrecondition:
 		return true
@@ -144,7 +145,7 @@ func (j *delivery) deliver(record req.Record) {
 			metrics.Reachable(false)
 		}
 		j.metrics.DeliveryFailure()
-		if isPermanentError(err) {
+		if IsPermanentError(err) {
 			slog.WarnContext(j.ctx, "CFN audit record dropped", "audit_record_id", record.ID, "error_code", status.Code(err).String(), "reason", permanentReason(err))
 			j.metrics.Dropped(1)
 			return

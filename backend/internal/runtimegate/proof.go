@@ -11,9 +11,18 @@ type Admission struct {
 	Proof      State
 	checkpoint uint64
 	deadline   time.Time
+	now        func() time.Time
 }
 
 func Begin(checker Checker) (Admission, error) {
+	return BeginWithClock(checker, time.Now)
+}
+
+// BeginWithClock retains the host clock together with the original admission lease.
+func BeginWithClock(checker Checker, clock func() time.Time) (Admission, error) {
+	if clock == nil {
+		clock = time.Now
+	}
 	token, err := Checkpoint(checker)
 	if err != nil {
 		return Admission{}, err
@@ -22,7 +31,7 @@ func Begin(checker Checker) (Admission, error) {
 	if err != nil {
 		return Admission{}, err
 	}
-	now := time.Now()
+	now := clock()
 	if proof.Revoked || proof.Revision == 0 || proof.Epoch == "" || proof.Generation == "" || !now.Before(proof.ExpiresAt) {
 		return Admission{}, ErrInactive
 	}
@@ -30,11 +39,18 @@ func Begin(checker Checker) (Admission, error) {
 	if err := CheckCheckpoint(checker, token); err != nil {
 		return Admission{}, err
 	}
-	return Admission{Proof: proof, checkpoint: token, deadline: now.Add(remaining)}, nil
+	return Admission{Proof: proof, checkpoint: token, deadline: now.Add(remaining), now: clock}, nil
 }
 
+// Deadline returns the bounded lifetime of the held authorization.
+func (admission Admission) Deadline() time.Time { return admission.deadline }
+
 func (admission Admission) Check(checker Checker) error {
-	now := time.Now()
+	clock := admission.now
+	if clock == nil {
+		clock = time.Now
+	}
+	now := clock()
 	if !now.Before(admission.Proof.ExpiresAt) || !now.Before(admission.deadline) {
 		return ErrInactive
 	}

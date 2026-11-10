@@ -10,8 +10,8 @@ import (
 	"os/signal"
 	"syscall"
 
+	shadiverifier "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/shadi"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/logging"
-	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/shadiverifier"
 )
 
 func main() {

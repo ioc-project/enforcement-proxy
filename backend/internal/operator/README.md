@@ -1,0 +1,46 @@
+# Kubernetes operator packages
+
+`operator.go` preserves the command-facing API. The implementation follows the state it owns:
+
+| Directory | Responsibility |
+|---|---|
+| `controller` | Reconcile entry point, request observation, adapter orchestration, transitions and retirement. |
+| `controller/tests/{canonical,ownership,audit,kubernetes}` | Public entry-point tests grouped by lifecycle/adapter concern, with shared fixtures in `tests/internal/fixture`. |
+| `controller/activation` | Fresh authoritative observation contract, bounded grants and SHADi activation publication. |
+| `controller/status`, `controller/status/tests` | Binding condition publication, bounded diagnostic text, Events and reconciliation metrics. |
+| `controller/watches`, `controller/watches/tests` | Scoped authoritative request mapping, binding predicates and event-routing tests. |
+| `probe` | Fixed native Pod commands and per-reconciliation observation caching with bounded validity. |
+| `probe/tests` | Public probe cache and deadline behavior using an injected observation clock. |
+| `common` | Installation/release configuration and deterministic naming. |
+| `common/kube` | Shared owner/reference validation, canonical environment projection, scoped binding observation and owned-object writes. |
+| `common/kube/tests` | Public canonical environment projection tests. |
+| `envoy` | Profile parsing and the existing adapter-facing compatibility surface. |
+| `envoy/contract` | Shared Pod identity projection, volume comparison and injection-owner contract. |
+| `envoy/install` | Owned-object storage, Istio resources, template mutation/restoration and MCP cluster/authority patches. |
+| `envoy/qualification` | Replica/probe qualification, selector conflicts, active admin-dump, admitted Pod, redirect-process and MCP guard checks. |
+| `envoy/participants` | Transitive native participant and endpoint barrier evaluated from an explicit topology plan. |
+| `envoy/discovery` | Read-only native Deployment/Service discovery and loopback MCP integration. |
+| `envoy/install/tests`, `envoy/qualification/tests`, `envoy/discovery/tests` | Public installation, qualification and discovery tests. |
+| `shadi` | Credential protocol, Pod projections and execution comparisons. |
+| `shadi/runtime` | Native topology, artifact/credential storage, Pod qualification, resource application and custody cleanup. |
+| `shadi/tests`, `shadi/runtime/tests` | Public credential/execution and runtime tests. |
+| `backend/tests/support/operator` | Shared fake clients, input/configuration fixtures and process-security test data. |
+
+Leaf packages import configuration and native Kubernetes interfaces, never the controller.
+The controller supplies itself as `client.Reader`/`client.Client`, preserving its authoritative
+`Get`/`List` behavior. Runtime mutation receives one revocation callback; the controller retains
+the activation writer and passes the original transition phase. Authoritative `APIReader` and
+clock dependencies retain their existing defaults.
+
+All tests live in `tests/` child directories and import their owning production package.
+Controller scenarios exercise `Reconcile`; component scenarios supply explicit clients,
+observed-input plans and clocks to the same boundaries used by production. Private reconciliation
+state remains internal. Shared fixtures stay inside test support paths. Run recursively so Go
+also discovers child test packages:
+
+```sh
+go test ./internal/operator/...
+```
+
+The command runs from `backend`. The CF and native Kubernetes suites
+remain opt-in through their existing environment settings; their absence is not live evidence.

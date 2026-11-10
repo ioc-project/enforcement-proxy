@@ -315,7 +315,7 @@ def build_qualification_fixture(directory):
             '--mount', f'type=bind,src={directory.resolve()},dst=/out',
             '--workdir', '/src', '--env', 'GOTOOLCHAIN=local', '--env', 'GOCACHE=/out/go-cache',
             '--env', 'GOPROXY=off', '--env', 'GOSUMDB=off', 'golang:1.25.9-bookworm', 'sh', '-ec',
-            'CGO_ENABLED=0 go build -trimpath -o /out/boundaryfixture ./integration/boundaryfixture')
+            'CGO_ENABLED=0 go build -trimpath -o /out/boundaryfixture ./tests/fixtures/boundaryfixture')
 
 
 def prepare_qualification(directory):

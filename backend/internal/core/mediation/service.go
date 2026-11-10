@@ -41,11 +41,11 @@ type Metadata struct {
 	Extra map[string]string
 }
 
-// enforcementExtra builds the registered `extra` envelope for the submit.
+// EnforcementExtra builds the registered `extra` envelope for the submit.
 // Adapter-supplied keys are merged first so the transport discriminator the
 // core owns cannot be overridden by one. Empty values are omitted: a key
 // present but blank tells a CE less than an absent one.
-func (m Metadata) enforcementExtra() map[string]string {
+func (m Metadata) EnforcementExtra() map[string]string {
 	extra := make(map[string]string, len(m.Extra)+1)
 	for key, value := range m.Extra {
 		if value != "" {
@@ -198,7 +198,7 @@ func (s Service) newRecord(in Input) req.Record {
 	if s.Now != nil {
 		now = s.Now
 	}
-	extra := in.Metadata.enforcementExtra()
+	extra := in.Metadata.EnforcementExtra()
 	return req.Record{
 		ID:                  uuid.NewString(),
 		RecordedAt:          now(),
