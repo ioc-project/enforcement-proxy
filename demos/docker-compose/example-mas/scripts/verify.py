@@ -1,0 +1,158 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
+"""Live evidence: real calls, independent execution counts and committed CFN records."""
+import json
+from pathlib import Path
+import sys
+import time
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+import uuid
+
+ROOT = Path(__file__).resolve().parents[4]
+sys.path.insert(0, str(ROOT / "scripts/demos"))
+from check_cf_contract import audit_records
+
+PROJECT = "ioc-scale-demo-example-mas"
+
+
+def request(url, body=None, headers=None):
+    try:
+        with urlopen(
+            Request(url, data=body, headers=headers or {}), timeout=180 if body else 10
+        ) as response:
+            return response.status, json.load(response)
+    except HTTPError as error:
+        return error.code, json.load(error)
+
+
+def counter(role, env, command):
+    matches = command(
+        "docker",
+        "ps",
+        "--filter",
+        "label=com.docker.compose.project=" + PROJECT,
+        "--filter",
+        "label=com.docker.compose.service=" + role,
+        "--filter",
+        "label=com.docker.compose.oneoff=False",
+        "--format",
+        "{{.ID}}",
+        env=env,
+    ).splitlines()
+    if len(matches) != 1:
+        raise AssertionError(
+            "Expected exactly one running " + role + " application in its owned project"
+        )
+    raw = command(
+        "docker",
+        "exec",
+        matches[0],
+        "python",
+        "-c",
+        "import json,urllib.request; print(json.dumps(json.load(urllib.request.urlopen('http://127.0.0.1:8000/execution-count',timeout=5))))",
+        env=env,
+    )
+    return json.loads(raw)
+
+
+def assert_case(action, status, records, before, after, ids):
+    members = {
+        m["workload_ref"].split("/service:")[1]: m.get("agent_id", m.get("mcp_server_id"))
+        for m in ids["workloads"]
+    }
+    assert records and all(
+        r.get("masId") == ids["mas_id"] for r in records
+    ), "No exact MAS/trace-scoped CFN evidence"
+    assert len({r["auditRecordId"] for r in records}) == len(records), "Duplicate CFN evidence"
+    for role in ("worker", "mcp"):
+        assert (
+            before[role]["instance_id"] == after[role]["instance_id"]
+        ), "Application restarted during the check"
+        delta = after[role]["count"] - before[role]["count"]
+        assert (
+            delta > 0 if action == "allow" else delta == 0
+        ), "Protected destination effect differs from decision"
+
+    def edge(source, destination):
+        return [
+            r
+            for r in records
+            if (r.get("sourceAgentId"), r.get("destinationAgentId"))
+            == (members[source], members[destination])
+        ]
+
+    first = edge("coordinator", "worker")
+    assert first, "Missing governed A2A edge"
+    if action == "allow":
+        assert status == 200, "Allowed workflow failed"
+        for route in (first, edge("worker", "mcp")):
+            assert any(
+                r.get("returnedDisposition") == "DISPOSITION_ACTION_ALLOW" for r in route
+            ), "Missing CFN ALLOW"
+    else:
+        assert status == 403, "Expected a policy refusal, not a transport failure"
+        assert any(
+            r.get("returnedDisposition") == "DISPOSITION_ACTION_BLOCK" for r in first
+        ), "A refusal alone does not prove CFN BLOCK"
+
+
+def verify(values, ids, env, command):
+    if values["RUNTIME_ADAPTER"] == "openshell":
+        raise ValueError(
+            "OpenShell CFN audit variants remain unsupported (hck.2); full audit-based verification is blocked, not silently passed. Use the documented native curl smoke flow."
+        )
+    blocked = values.get("EXAMPLE_BLOCKED_TEXT")
+    if not blocked:
+        raise ValueError(
+            "Configure EXAMPLE_BLOCKED_TEXT for a real CFN/CE rule blocking coordinator -> worker; no application-local rule is installed"
+        )
+    allowed = values.get("EXAMPLE_ALLOWED_TEXT") or "Please normalize this demonstration text."
+    base = values.get("CFN_AUDIT_HTTP_URL")
+    if not base:
+        raise ValueError("Set the real CFN_AUDIT_HTTP_URL for committed readback")
+    out = ROOT / "integration-results" / ("example-mas-" + uuid.uuid4().hex)
+    out.mkdir(parents=True)
+    evidence = {"passed": False, "adapter": values["RUNTIME_ADAPTER"], "cases": []}
+    try:
+        for action, text in (("allow", allowed), ("block", blocked)):
+            trace = uuid.uuid4().hex
+            before = {r: counter(r, env, command) for r in ("worker", "mcp")}
+            status, result = request(
+                "http://127.0.0.1:" + values["EXAMPLE_HTTP_PORT"] + "/ask",
+                json.dumps({"question": text}).encode(),
+                {
+                    "Content-Type": "application/json",
+                    "traceparent": "00-" + trace + "-" + uuid.uuid4().hex[:16] + "-01",
+                },
+            )
+            after = {r: counter(r, env, command) for r in ("worker", "mcp")}
+            entry = {
+                "action": action,
+                "trace_id": trace,
+                "status": status,
+                "result": result,
+                "before": before,
+                "after": after,
+            }
+            evidence["cases"].append(entry)
+            deadline = time.monotonic() + 45
+            while True:
+                records = audit_records(request, base, trace_id=trace)
+                entry["records"] = records
+                try:
+                    assert_case(action, status, records, before, after, ids)
+                    break
+                except AssertionError:
+                    if time.monotonic() >= deadline:
+                        raise
+                    time.sleep(1)
+            entry["passed"] = True
+        evidence["passed"] = True
+        print(
+            "PASS: real allow/block, independent destination effects and committed CFN audit records"
+        )
+    finally:
+        (out / "evidence.json").write_text(json.dumps(evidence, indent=2) + "\n")
+        print("Evidence:", out / "evidence.json")

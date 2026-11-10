@@ -1,0 +1,17 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
+# Supply the exact canonical IDs returned by your existing CFN registration.
+# Bootstrap writes a separate owned identities.json; this template creates no IDs.
+workspace: default
+mas_id: ""
+workloads:
+  - workload_ref: kubernetes:ioc-example-mas-demo/Deployment:ioc-scale-demo-example-mas-coordinator
+    kind: agent
+    agent_id: ""
+  - workload_ref: kubernetes:ioc-example-mas-demo/Deployment:ioc-scale-demo-example-mas-worker
+    kind: agent
+    agent_id: ""
+  - workload_ref: kubernetes:ioc-example-mas-demo/Deployment:ioc-scale-demo-example-mas-mcp
+    kind: mcp_server
+    mcp_server_id: ""

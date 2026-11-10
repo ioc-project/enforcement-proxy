@@ -10,8 +10,9 @@ primary_root="$(dirname "$common_dir")"
 cfn_deployment_root="${DEMO_CFN_DEPLOYMENT_ROOT:-$(dirname "$primary_root")/ioc-scale-cf-deployment}"
 usage() {
   cat <<'HELP'
-usage: make demo name=noa adapter=envoy|shadi|openshell infra=docker|mini-kube action=<action>
+usage: make demo name=noa|example-mas adapter=envoy|shadi|openshell infra=docker|mini-kube action=<action>
 actions: up, doctor, config, images, build, verify, mcp-verify, status, logs, down
+example-mas: full CFN/OXP developer guide; Docker or Minikube, bootstrap=yes|no. OpenShell is Docker-only.
 advanced: execution-containers, cf-stop, cf-start, reset, test, register-ce, attach
 bootstrap=yes explicitly provisions canonical CFN records once and captures their IDs.
 bootstrap=no starts the platform; attach identity=/absolute/identities.yaml adopts an existing MAS.
@@ -25,6 +26,14 @@ case "${1:-}" in --help|help) usage; exit 0;; esac
 python="${PYTHON:-python3}"
 export PYTHON="$python"
 demo="${1:-}"; action="${2:-up}"; adapter="${3:-}"; infra="${4:-docker}"
+if [[ "$demo" == example-mas ]]; then
+  example_args=("$action" --infra "$infra")
+  [[ -z "$adapter" ]] || example_args+=(--adapter "$adapter")
+  if [[ "$infra" == mini-kube ]]; then
+    exec "$python" "$repo_root/demos/mini-kube/example-mas/scripts/run.py" "${example_args[@]}"
+  fi
+  exec "$python" "$repo_root/demos/docker-compose/example-mas/scripts/run.py" "${example_args[@]}"
+fi
 [[ "$demo" == noa ]] || { usage >&2; exit 2; }
 case "$adapter" in ''|envoy|shadi|openshell) ;; *) echo 'adapter must be envoy, shadi or openshell' >&2; exit 2;; esac
 case "$infra" in docker|mini-kube) ;; *) echo 'infra must be docker or mini-kube' >&2; exit 2;; esac

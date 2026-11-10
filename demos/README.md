@@ -1,6 +1,8 @@
 # Executable demos
 
+- [Example MAS developer guide](docker-compose/example-mas/README.md): independent agents, MCP and real Observe SDK.
 - [Docker Compose](docker-compose/README.md): native NOA Envoy and SHADi deployments.
+- [Example MAS on Minikube](mini-kube/example-mas/README.md): native full stack with Envoy or SHADi.
 - [Minikube](mini-kube/README.md): independent Kubernetes application and installation values.
 - [NOA guide](docker-compose/noa/README.md): onboarding, canonical identities and verification.
 

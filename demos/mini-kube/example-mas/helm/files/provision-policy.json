@@ -1,0 +1,37 @@
+{
+  "rules": [
+    {
+      "id": "EXAMPLE_COORDINATOR_WORKER",
+      "effect": "ALLOW",
+      "reason": "Coordinator may delegate to the registered worker",
+      "sources": [
+        "coordinator"
+      ],
+      "destinations": [
+        "worker"
+      ]
+    },
+    {
+      "id": "EXAMPLE_WORKER_MCP",
+      "effect": "ALLOW",
+      "reason": "Worker may call the registered MCP tool server",
+      "sources": [
+        "worker"
+      ],
+      "destinations": [
+        "mcp"
+      ]
+    }
+  ],
+  "content_rules": [
+    {
+      "id": "EXAMPLE_SENSITIVE_CREDENTIALS",
+      "reason": "Credentials must not be passed to the worker",
+      "destinations": [
+        "worker"
+      ],
+      "pattern": "(?i)\\b(?:password|passcode|api[ _-]?key|secret key|access token)\\s*(?:is|[:=])\\s*\\S{4,}",
+      "evidence": "a2a_message_input"
+    }
+  ]
+}

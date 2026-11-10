@@ -47,6 +47,11 @@ cover the documented topology; production, full switching and release/SLO qualif
 selected proposed activities through Collector/OXP; the separate CF tracing RPC remains deferred. HTTP route mediation does not imply L9 classification, opaque HTTPS
 visibility or non-bypassability.
 
+The [Example MAS developer guide](demos/docker-compose/example-mas/README.md) provides
+an independent two-agent/MCP application with the real Observe SDK. It demonstrates
+a complete CFN/OXP/demo-ce stack, canonical identity input, and automatic Envoy,
+SHADi and OpenShell setup. Its guide distinguishes tests from live qualification.
+
 ## Technical direction
 
 One Go core, transport adapters and CF-owned decisions. CFN owns production audit persistence;
