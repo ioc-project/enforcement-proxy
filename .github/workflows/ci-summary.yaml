@@ -1,0 +1,34 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
+# Repository-local counterpart of ioc-project/org-admin's required aggregator.
+name: ci-summary
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  merge_group:
+
+permissions:
+  contents: read
+  checks: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  ci-summary:
+    name: ci-summary
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test aggregation policy
+        run: node --test scripts/ci/tests/ci-summary.test.cjs
+      - name: Wait for all other checks
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
+        with:
+          script: |
+            const { run } = require('./scripts/ci/ci-summary.cjs');
+            await run({ github, context, core });
