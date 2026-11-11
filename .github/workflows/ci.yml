@@ -51,7 +51,7 @@ jobs:
       - name: Validate GitHub workflows
         run: |
           GOBIN="$RUNNER_TEMP/bin" go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
-          "$RUNNER_TEMP/bin/actionlint" -shellcheck='' .github/workflows/*.yml
+          "$RUNNER_TEMP/bin/actionlint" -shellcheck='' .github/workflows/*.yml .github/workflows/*.yaml
           find scripts -name '*.sh' -exec bash -n {} \;
       - uses: actions/setup-python@v5
         with:
@@ -66,7 +66,8 @@ jobs:
         run: python3 -m unittest discover -s scripts/deploy/tests -v
   lint:
     name: Go lint
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
+    # Temporarily skipped on PR #381 while private CFN/Vault access is restored.
+    if: (github.event_name != 'pull_request' || github.event.pull_request.number != 381) && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -100,7 +101,8 @@ jobs:
 
   test:
     name: Go test
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
+    # Temporarily skipped on PR #381 while private CFN/Vault access is restored.
+    if: (github.event_name != 'pull_request' || github.event.pull_request.number != 381) && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -195,7 +197,8 @@ jobs:
 
   container-images:
     name: Container image (${{ matrix.image.name }}, ${{ matrix.arch.name }})
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
+    # Temporarily skipped on PR #381 while private CFN/Vault access is restored.
+    if: (github.event_name != 'pull_request' || github.event.pull_request.number != 381) && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false)
     runs-on: ${{ matrix.arch.runner }}
     # The operator builds helper, both operator variants and host on a cold runner.
     timeout-minutes: ${{ matrix.image.name == 'operator' && 60 || 40 }}
@@ -261,7 +264,8 @@ jobs:
 
   container-images-other:
     name: Container image (${{ matrix.image.name }}, ${{ matrix.arch.name }})
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
+    # Temporarily skipped on PR #381 while private CFN/Vault access is restored.
+    if: (github.event_name != 'pull_request' || github.event.pull_request.number != 381) && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false)
     runs-on: ${{ matrix.arch.runner }}
     timeout-minutes: 40
     strategy:
@@ -281,7 +285,8 @@ jobs:
 
   container-images-arm64:
     name: Container image (${{ matrix.image.name }}, ${{ matrix.arch.name }})
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
+    # Temporarily skipped on PR #381 while private CFN/Vault access is restored.
+    if: (github.event_name != 'pull_request' || github.event.pull_request.number != 381) && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false)
     runs-on: ${{ matrix.arch.runner }}
     # The operator builds helper, both operator variants and host on a cold runner.
     timeout-minutes: ${{ matrix.image.name == 'operator' && 60 || 40 }}
@@ -302,7 +307,8 @@ jobs:
 
   docker-build:
     name: Container build
-    if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false)
+    # Temporarily skipped on PR #381 while private CFN/Vault access is restored.
+    if: (github.event_name != 'pull_request' || github.event.pull_request.number != 381) && (always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false))
     needs: [container-images, container-images-other, container-images-arm64]
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -331,7 +337,8 @@ jobs:
 
   platform-validation:
     name: Envoy ABI (${{ matrix.platform }})
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
+    # Temporarily skipped on PR #381 while private CFN/Vault access is restored.
+    if: (github.event_name != 'pull_request' || github.event.pull_request.number != 381) && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false)
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
     strategy:
@@ -383,7 +390,8 @@ jobs:
 
   integration-fixtures:
     name: Shared integration fixtures
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
+    # Temporarily skipped on PR #381 while private CFN/Vault access is restored.
+    if: (github.event_name != 'pull_request' || github.event.pull_request.number != 381) && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -399,7 +407,8 @@ jobs:
   integration-suites:
     needs: [container-images, integration-fixtures]
     name: Integration suite (${{ matrix.suite }})
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
+    # Temporarily skipped on PR #381 while private CFN/Vault access is restored.
+    if: (github.event_name != 'pull_request' || github.event.pull_request.number != 381) && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false)
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -421,7 +430,8 @@ jobs:
 
   integration:
     name: CFN audit, Envoy and SHADi integration
-    if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false)
+    # Temporarily skipped on PR #381 while private CFN/Vault access is restored.
+    if: (github.event_name != 'pull_request' || github.event.pull_request.number != 381) && (always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false))
     needs: [integration-suites]
     runs-on: ubuntu-latest
     timeout-minutes: 5

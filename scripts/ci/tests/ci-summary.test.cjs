@@ -8,14 +8,12 @@ const { evaluate } = require('../ci-summary.cjs');
 const context = { eventName: 'pull_request', repo: { owner: 'ioc-project', repo: 'enforcement-proxy' }, payload: { pull_request: { number: 381 } } };
 const check = (name, conclusion, status = 'completed') => ({ name, conclusion, status });
 
-test('only the authorized PR can tolerate known infrastructure failures', () => {
+test('failures remain blocking for every PR, including previously exempt jobs', () => {
   const runs = [check('Go test', 'failure')];
-  assert.equal(evaluate(runs, context).optional.length, 1);
-  assert.equal(evaluate(runs, context).failed.length, 0);
+  assert.equal(evaluate(runs, context).failed.length, 1);
   const otherPR = { ...context, payload: { pull_request: { number: 382 } } };
   assert.equal(evaluate(runs, otherPR).failed.length, 1);
   assert.equal(evaluate(runs, { ...context, eventName: 'merge_group' }).failed.length, 1);
-  assert.equal(evaluate(runs, { ...context, repo: { owner: 'someone', repo: 'fork' } }).failed.length, 1);
 });
 
 test('new failures and cancellation remain blocking, including tooling', () => {

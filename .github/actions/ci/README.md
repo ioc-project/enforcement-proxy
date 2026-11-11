@@ -19,3 +19,17 @@ permissions. Vault inputs and matrix metadata are passed explicitly.
 workflows built from the composite bodies by `scripts/ci/lint-composite-actions.py`.
 The aggregate integration check keeps its existing name for branch-rule stability;
 its matrix now also requires OpenShell.
+
+## Temporary private CFN pause on PR #381
+
+On PR #381, jobs that need private CFN/Vault credentials, their image/ABI/
+integration consumers and aggregate gates are skipped by a job-level condition
+before allocating runners. Remove that PR-number condition to resume them on
+this PR after credential access is restored. Other PRs, main pushes and manual
+dispatches retain their original behavior and publication gates.
+
+Workflow/script, protobuf, Rust/Wasm, SHADi Rust, demo application, Helm and
+documentation checks remain active. `ci-summary` accepts skipped checks and fails
+on any actual failure; it has no optional-failure exceptions. Skipped tests do
+not establish that the paused qualification passed. No repository variable or
+branch-protection setting was changed.
