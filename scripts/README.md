@@ -153,6 +153,26 @@ Tests run with `-count=1`; missing, skipped or failed required tests fail the ga
   direct CFN append/readback and independent upstream effects. Real CF/CE qualification
   remains separate from these fixture gates.
 
+- Native OpenShell: `make integration-openshell` starts an authenticated pinned
+  NVIDIA gateway, bootstraps the middleware and migrates three original Compose
+  applications through the public controller to actual network-none/nonroot
+  sandboxes. It verifies A2A/MCP/LLM ALLOW/BLOCK with independent receiver counts,
+  linked response-body audit readback, raw TCP/alternate-route denial, concurrency,
+  CF/middleware faults with valid unchanged activation leases, controller restart
+  and native retirement. Evidence is written to `integration-results/openshell/`.
+  Its CF endpoint implements the published contract in memory; this is not a real
+  CFN/CE/OXP or external-model campaign. Unsupported host isolation, missing images
+  or missing evidence fail rather than skip.
+
+OpenShell's owner fixture is under `scripts/integration/openshell/`; private gateway
+trust material is temporary and is not uploaded as evidence. Immutable NVIDIA pins
+are kept aligned with the qualified demo release. Override
+`CONTROLLER_OPERATOR_DOCKER_IMAGE`, `CONTROLLER_APPLICATION_IMAGE`,
+`OPENSHELL_APPLICATION_IMAGE` and `OPENSHELL_INTEGRATION_MIDDLEWARE_IMAGE` when
+selecting prepared images. `INTEGRATION_IMAGES_PREBUILT=1` only inspects source-built
+images; CI's strict loader accepts archives from the current run and commit,
+including the OpenShell middleware and probe, with no release-tag fallback.
+
 For a focused run use `python3 scripts/integration/run_integration.py services` or `envoy`.
 Envoy requires the image built by `make integration-images` (override:
 `ENVOY_PEER_BINDING_IMAGE`). Use `make shadi-integration` for the sender gate.

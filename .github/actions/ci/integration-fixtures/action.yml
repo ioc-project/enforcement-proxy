@@ -1,0 +1,80 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
+name: CI integration-fixtures
+description: Execute integration fixtures checks while the caller owns job gates and permissions.
+inputs:
+  vault-url:
+    description: vault url
+    required: false
+    default: ''
+  vault-namespace:
+    description: vault namespace
+    required: false
+    default: ''
+  vault-secret-path:
+    description: vault secret path
+    required: false
+    default: ''
+  role-id:
+    description: role id
+    required: false
+    default: ''
+  secret-id:
+    description: secret id
+    required: false
+    default: ''
+runs:
+  using: composite
+  steps:
+  - uses: docker/setup-buildx-action@v3
+  - name: Generate CFN module token
+    id: cfn-token
+    uses: ./.github/actions/cfn-token
+    with:
+      vault-url: ${{ inputs.vault-url }}
+      vault-namespace: ${{ inputs.vault-namespace }}
+      vault-secret-path: ${{ inputs.vault-secret-path }}
+      role-id: ${{ inputs.role-id }}
+      secret-id: ${{ inputs.secret-id }}
+  - name: Build POSIX application fixture
+    uses: docker/build-push-action@v6
+    with:
+      context: .
+      file: scripts/integration/Dockerfile.fixture
+      target: posix-runtime
+      load: true
+      tags: ioc-controller-application:ci-${{ github.sha }}
+      secrets: github_token=${{ steps.cfn-token.outputs.token }}
+      cache-from: type=gha,scope=integration-fixtures
+  - name: Build protocol fixture from shared build
+    uses: docker/build-push-action@v6
+    with:
+      context: .
+      file: scripts/integration/Dockerfile.fixture
+      target: runtime
+      load: true
+      tags: ioc-composed-fixture:ci-${{ github.sha }}
+      secrets: github_token=${{ steps.cfn-token.outputs.token }}
+      cache-to: type=gha,mode=max,scope=integration-fixtures
+  - name: Build native OpenShell application fixture
+    uses: docker/build-push-action@v6
+    with:
+      context: scripts/integration/openshell/application
+      file: scripts/integration/openshell/application/Dockerfile
+      load: true
+      tags: ioc-openshell-application:ci-${{ github.sha }}
+      cache-from: type=gha,scope=openshell-application
+      cache-to: type=gha,mode=max,scope=openshell-application
+  - name: Archive fixtures from this commit
+    run: |
+      set -euo pipefail
+      mkdir -p "$RUNNER_TEMP/integration-images"
+      docker save ioc-controller-application:ci-${{ github.sha }} ioc-composed-fixture:ci-${{ github.sha }} ioc-openshell-application:ci-${{ github.sha }} | gzip -1 > "$RUNNER_TEMP/integration-images/fixtures.tar.gz"
+    shell: bash
+  - uses: actions/upload-artifact@v4
+    with:
+      name: integration-image-fixtures-${{ github.sha }}
+      path: ${{ runner.temp }}/integration-images/*.tar.gz
+      compression-level: 0
+      retention-days: 1
