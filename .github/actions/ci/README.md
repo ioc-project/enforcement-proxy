@@ -20,16 +20,27 @@ workflows built from the composite bodies by `scripts/ci/lint-composite-actions.
 The aggregate integration check keeps its existing name for branch-rule stability;
 its matrix now also requires OpenShell.
 
-## Temporary private CFN pause on PR #381
+## Temporary private CFN pause
 
-On PR #381, jobs that need private CFN/Vault credentials, their image/ABI/
-integration consumers and aggregate gates are skipped by a job-level condition
-before allocating runners. Remove that PR-number condition to resume them on
-this PR after credential access is restored. Other PRs, main pushes and manual
-dispatches retain their original behavior and publication gates.
+Private-CFN/Vault-dependent jobs are temporarily skipped for both pull requests
+and main pushes. They run only when repository variable `PRIVATE_CFN_CI_ENABLED`
+is explicitly set to `true`. This replaces the PR #381-only pause, which did not
+apply to the push event emitted by its merge into main. No trigger or branch
+protection is changed.
 
-Workflow/script, protobuf, Rust/Wasm, SHADi Rust, demo application, Helm and
-documentation checks remain active. `ci-summary` accepts skipped checks and fails
-on any actual failure; it has no optional-failure exceptions. Skipped tests do
-not establish that the paused qualification passed. No repository variable or
-branch-protection setting was changed.
+The pause covers Go lint/tests, native image builds, Envoy ABI, integration
+fixtures/suites, their aggregate gates, the opt-in real CF smoke test and
+publication. Skipped qualification does not count as successful qualification
+and cannot publish images. Workflow/script, protobuf, Rust/Wasm, SHADi Rust,
+demo application, Helm and documentation checks remain enabled. `ci-summary`
+continues to fail on actual failures and accepts skipped jobs.
+
+After restoring and verifying private CFN/Vault access, resume with:
+
+```sh
+gh variable set PRIVATE_CFN_CI_ENABLED --body true --repo ioc-project/enforcement-proxy
+```
+
+An unset variable or a value other than `true` keeps the jobs skipped. Set it to
+`false` to pause again. The existing fork, manual opt-in and publication gates
+remain required when these jobs are enabled.
