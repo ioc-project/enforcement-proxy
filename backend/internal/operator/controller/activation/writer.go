@@ -10,6 +10,7 @@ import (
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -120,8 +121,10 @@ func (r *Writer) SHADi(ctx context.Context, source *corev1.ConfigMap, binding *u
 	}
 	// These calls follow staging of the generated configuration. Physical
 	// qualification is reported only after the fresh grant was published;
-	// SHADi CFN audit reachability has no probe here and is not asserted.
-	if err := (&statusreport.Reporter{Client: r.Client}).Conditions(ctx, binding, map[string]bool{"ProfileResolved": true, "DeploymentPatched": true, "ProxyReady": qualified, "Qualified": qualified}, reason); err != nil {
+	// SHADi CFN audit reachability has no probe here. Replace prior failure
+	// diagnostics with an explicit unknown observation for this generation.
+	audit := metav1.Condition{Type: "AuditCFNReachable", Status: metav1.ConditionUnknown, Reason: "SHADiAuditReachabilityNotObserved", Message: "The SHADi controller does not probe CFN audit reachability."}
+	if err := (&statusreport.Reporter{Client: r.Client}).Conditions(ctx, binding, map[string]bool{"ProfileResolved": true, "DeploymentPatched": true, "ProxyReady": qualified, "Qualified": qualified}, reason, audit); err != nil {
 		return err
 	}
 	return statusreport.Identity(ctx, r.Client, source, phase, reason)

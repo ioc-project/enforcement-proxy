@@ -49,10 +49,9 @@ Both the verifier and trusted SHADi sender hosts enforce generation leases;
 old or held allows cannot authorize a replacement generation. Unsupported or
 incomplete workload integration remains inactive with an explicit reason.
 
-`forward` exposes the shared backend HTTP API on loopback port 9005.
-Generated adapters stay private to their adopted workloads. `uninstall` retains
-application data; `KUBERNETES_PURGE=true` explicitly removes the selected shared
-namespace and its retained data.
+Generated adapters stay private to their adopted workloads. `uninstall` leaves
+the namespace and controller installation state in place; `KUBERNETES_PURGE=true`
+deletes the selected namespace, including its retained resources.
 
 This profile uses development transport settings. Offline renderer/controller
 and gate tests do not establish live Minikube qualification. Consult the

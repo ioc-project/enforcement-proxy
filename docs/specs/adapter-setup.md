@@ -363,6 +363,10 @@ configuration revision, desired/applied generation, platform observation freshne
 The controller reports these as status strings; they add no CFN wire enum. Distinguish missing IDs, conflicting
 assignment, absent workload, unsupported route/integration, stale observation and failed apply.
 Partial MAS coverage must remain visible; no payloads or credential secrets belong in diagnostics.
+SHADi reports `AuditCFNReachable=Unknown` with reason
+`SHADiAuditReachabilityNotObserved` after staging or qualification: this controller path
+does not probe audit delivery. Recovery replaces earlier failure diagnostics without asserting
+CFN reachability. Audit availability remains independent of the activation grant.
 Effective readiness also requires a matching, nonrevoked and unexpired runtime grant. A controller
 that stops cannot update its last reported `Active` phase, but that stale phase cannot extend the
 lease. Hosts may reject locally while first observing a fresh grant during rollout. Neither setup

@@ -46,11 +46,11 @@ func (r *Reporter) Fail(ctx context.Context, b *unstructured.Unstructured, reaso
 	return r.StatusWithMessage(ctx, b, map[string]bool{"ProfileResolved": false, "DeploymentPatched": false, "ProxyReady": false, "AuditCFNReachable": false, "Qualified": false}, reason, message)
 }
 
-func (r *Reporter) Conditions(ctx context.Context, b *unstructured.Unstructured, values map[string]bool, reason string) error {
-	return r.StatusWithMessage(ctx, b, values, reason, reason)
+func (r *Reporter) Conditions(ctx context.Context, b *unstructured.Unstructured, values map[string]bool, reason string, observations ...metav1.Condition) error {
+	return r.StatusWithMessage(ctx, b, values, reason, reason, observations...)
 }
 
-func (r *Reporter) StatusWithMessage(ctx context.Context, b *unstructured.Unstructured, values map[string]bool, reason, message string) error {
+func (r *Reporter) StatusWithMessage(ctx context.Context, b *unstructured.Unstructured, values map[string]bool, reason, message string, observations ...metav1.Condition) error {
 	before := b.DeepCopy()
 	if b.Object["status"] == nil {
 		b.Object["status"] = map[string]interface{}{}
@@ -71,6 +71,11 @@ func (r *Reporter) StatusWithMessage(ctx context.Context, b *unstructured.Unstru
 			state = metav1.ConditionTrue
 		}
 		meta.SetStatusCondition(&conditions, metav1.Condition{Type: kind, Status: state, Reason: reason, Message: message, ObservedGeneration: b.GetGeneration()})
+	}
+	// Explicit observations can report Unknown without asserting a failed probe.
+	for _, observation := range observations {
+		observation.ObservedGeneration = b.GetGeneration()
+		meta.SetStatusCondition(&conditions, observation)
 	}
 	output := []interface{}{}
 	for _, c := range conditions {
