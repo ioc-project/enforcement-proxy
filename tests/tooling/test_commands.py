@@ -143,7 +143,7 @@ class CIWorkflowTest(unittest.TestCase):
         workflow = ci_workflow()
         build = workflow['jobs']['container-images']
         publish = workflow['jobs']['publish']
-        self.assertEqual(publish['if'], "github.event_name == 'push' && github.ref == 'refs/heads/main'")
+        self.assertEqual(publish['if'], "vars.PRIVATE_CFN_CI_ENABLED == 'true' && (github.event_name == 'push' && github.ref == 'refs/heads/main')")
         self.assertIn('docker-build', publish['needs'])
         image_jobs = [job for name, job in workflow['jobs'].items() if name.startswith('container-images')]
         images = {(image['file'], image.get('target') or ''): image for job in image_jobs for image in job['strategy']['matrix']['image']}
