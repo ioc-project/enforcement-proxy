@@ -77,22 +77,22 @@ does not prove reference availability, CF evaluation or destination non-executio
 
 ### CFN audit compatibility
 
-The pinned [CFN schema](https://github.com/cisco-eti/ioc-scale-cfn-svc/blob/2fbeba462aac/api/proto/enforcement/v1/enforcement.proto)
-lacks middleware authorization and response-observation variants. Conversion returns an explicit
-unsupported result, which the asynchronous delivery worker treats as permanent. These records
-are not persisted by CFN. [ADR 0047](../decisions/0047-cfn-only-audit-without-proxy-persistence.md)
-removes local database/dual-mode fallbacks; no internal mode remains for OpenShell debug runs.
+The pinned [CFN schema](https://github.com/cisco-eti/ioc-scale-cfn-svc/blob/a4db709ea43d2ef64ed69a221537006537040a68/api/proto/enforcement/v1/enforcement.proto)
+includes middleware authorization and response-observation variants from CFN PR #78.
+The proxy maps its [domain middleware records](../../backend/internal/core/request/types.go)
+to those CF-owned generated types and validates them with CF's exported validator before append.
+The common bounded volatile queue and committed-receipt checks apply. There is no local fallback.
 
-`hck.2` tracks the additive upstream contract. It must preserve the
-[domain middleware context and observations](../../backend/internal/core/request/types.go),
-including response linking, bounded capture, separate request/sandbox/evaluation/activity IDs,
-and local admission rejection without fabricated activity references. Authorization must retain
+Conversion preserves separate request/sandbox/evaluation/activity IDs, response linking, bounded
+capture and local admission rejection without fabricated activity references. Authorization keeps
 unknown application/upstream states; response observations remain separate from decisions.
-Do not relabel middleware records as SHADi, discard unsupported fields or claim completed execution.
+Middleware records are never relabeled as SHADi or proof of completed receiver execution.
 
-After CF publishes the extension, pin its generated types, extend conversion/validation tests for
-authorization, local rejection and linked responses, then verify actual CFN persistence/readback
-and unchanged decision counts. Current Envoy/SHADi evidence does not qualify OpenShell audit.
+Codec tests cover authorization, local rejection and linked responses. The runtime TLS/JWT test
+uses the real append client and queue with a CF contract receiver. The opt-in NOA verifier now
+reads CFN-owned persisted evidence by native trace. Controlled live CFN ingestion/readback passed on 2026-11-10; see the
+[named evidence](../../demos/docker-compose/noa/openshell/README.md).
+A compatible-host native flow and unchanged decision counts remain required (`hck.2`); earlier evidence does not qualify them.
 
 ## Installed boundary
 
@@ -141,7 +141,7 @@ translation and middleware mapping. Authorization, CF configuration/client, capt
 delivery and controller reconciliation remain shared. The NOA Docker profile uses the same CF/OXP
 infrastructure as Envoy and SHADi, with CFN as sole audit persistence owner. One protected owner
 file, canonical identity input and controller installation survive adapter switches; only
-adapter/workload resources are retired. The current CFN pin cannot persist middleware variants.
+adapter/workload resources are retired. Middleware audit variants use the published CFN contract.
 Native OpenShell generation files are separate from application PKI
 artifacts so switching to Envoy/SHADi does not create unused credentials or relax key-loss checks.
 
@@ -194,8 +194,8 @@ native context and identities, HTTP 2xx, and a normal terminal event; zero or pa
 coverage cannot pass. Observed bodies must be stream-complete. Normal headers-only observations
 may omit body completion, but must not claim body capture. These checks do not establish client
 delivery or semantic application success. The verifier waits
-within its existing bounded evidence window for asynchronous CFN delivery once the required
-upstream middleware variants are available. The current pin leaves this qualification incomplete. Denial and outage
+within its existing bounded evidence window for asynchronous CFN delivery. A named live run
+is required to qualify this new integration. Denial and outage
 checks do not require an upstream response.
 The verifier resolves the UI port from the protected owner file (`NOA_UI_PORT`, default `18090`),
 not inherited shell exports.

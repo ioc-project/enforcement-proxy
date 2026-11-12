@@ -148,7 +148,7 @@ integration-images:
 	@test -n "$$GITHUB_TOKEN" || { echo "export GITHUB_TOKEN with private CF module read access" >&2; exit 2; }
 	docker build --secret id=github_token,env=GITHUB_TOKEN -f deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar -t ioc-integration-sidecar:dev .
 
-integration-test: integration-services integration-envoy integration-shadi
+integration-test: integration-services integration-envoy integration-shadi integration-openshell
 
 integration-services:
 	python3 scripts/integration/run_integration.py all
@@ -185,6 +185,24 @@ integration-shadi:
 	CONTROLLER_APPLICATION_IMAGE=$(CONTROLLER_APPLICATION_IMAGE) CONTROLLER_OPERATOR_DOCKER_IMAGE=$(CONTROLLER_OPERATOR_DOCKER_IMAGE) python3 scripts/integration/canonical_controller_e2e.py --adapter shadi
 	$(MAKE) integration-mcp-image
 	CONTROLLER_APPLICATION_IMAGE=$(CONTROLLER_APPLICATION_IMAGE) CONTROLLER_OPERATOR_DOCKER_IMAGE=$(CONTROLLER_OPERATOR_DOCKER_IMAGE) SLIM_MCP_HOST_IMAGE=$(SLIM_MCP_HOST_IMAGE) python3 scripts/integration/canonical_mcp_e2e.py --adapter shadi
+
+# Native OpenShell qualification uses isolated Docker resources and protocol fixtures.
+OPENSHELL_APPLICATION_IMAGE ?= ioc-openshell-application:integration
+OPENSHELL_INTEGRATION_MIDDLEWARE_IMAGE ?= ioc-enforcement-openshell-middleware:integration
+.PHONY: integration-openshell integration-openshell-image
+integration-openshell-image:
+ifeq ($(INTEGRATION_IMAGES_PREBUILT),1)
+	docker image inspect $(OPENSHELL_APPLICATION_IMAGE)
+	docker image inspect $(OPENSHELL_INTEGRATION_MIDDLEWARE_IMAGE)
+else
+	docker build -t $(OPENSHELL_APPLICATION_IMAGE) scripts/integration/openshell/application
+	$(MAKE) openshell-middleware-image OPENSHELL_MIDDLEWARE_IMAGE=$(OPENSHELL_INTEGRATION_MIDDLEWARE_IMAGE)
+endif
+
+integration-openshell:
+	$(MAKE) integration-controller-image
+	$(MAKE) integration-openshell-image
+	CONTROLLER_APPLICATION_IMAGE=$(CONTROLLER_APPLICATION_IMAGE) CONTROLLER_OPERATOR_DOCKER_IMAGE=$(CONTROLLER_OPERATOR_DOCKER_IMAGE) OPENSHELL_APPLICATION_IMAGE=$(OPENSHELL_APPLICATION_IMAGE) OPENSHELL_MIDDLEWARE_IMAGE=$(OPENSHELL_INTEGRATION_MIDDLEWARE_IMAGE) python3 scripts/integration/openshell_e2e.py
 
 integration-cf:
 	python3 scripts/integration/run_integration.py live-cf

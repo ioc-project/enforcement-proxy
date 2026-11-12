@@ -45,7 +45,11 @@ def assert_case(action, records, spans, workloads, *, require_gateway=False, req
             for r in records), 'Missing fail-closed CF transport failure'
     assert {r['destinationAgentId'] for r in records} <= set(workloads) | {'noa-mcp', 'noa-llm'}
     names = {r.removeprefix('noa-').replace('-', '_') + '.agent' for r in workloads}
-    executions = [s for s in spans if s.get('SpanName') in names]
+    # Published NOA uses display names; older images used the logical role.
+    aliases = {name.removesuffix('_agent.agent').title() + ' Agent.agent': name
+               for name in names if name.endswith('_agent.agent')}
+    executions = [dict(s, SpanName=aliases.get(s.get('SpanName'), s.get('SpanName')))
+                  for s in spans if aliases.get(s.get('SpanName'), s.get('SpanName')) in names]
     # A refusal can be surrounded by other allowed activities. With CF unavailable,
     # the first mediated A2A or MCP request is held at its native boundary.
     selected = [r for r in records if r['destinationAgentId'] == 'noa-concierge-agent'] if action == 'block' else records

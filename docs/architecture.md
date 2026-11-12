@@ -106,10 +106,10 @@ preserve mode for operator-managed Istio chains.
 | Component | Evidence in this checkout |
 |---|---|
 | `backend/internal/core/mediation` | Shared decision/failure-posture/final-record lifecycle |
-| `backend/internal/envoy`, `cmd/ioc-sidecar-core` | Implemented Go HTTP filter and Envoy ABI |
+| `backend/internal/adapters/envoy`, `cmd/ioc-sidecar-core` | Implemented Go HTTP filter and Envoy ABI |
 | `backend/pkg/cfenforcement` | Published CF client and registered-key allow-list |
 | `backend/internal/runtimeconfig`, `internal/auditdelivery`, `internal/auditcodec` | Shared configuration, bounded volatile queue/direct CFN delivery and canonical protobuf mapping |
-| `backend/internal/shadiverifier`, `cmd/ioc-shadi-verifier` | Private mTLS sender authorization and linked response ingestion, sharing the Go core/direct CFN delivery |
+| `backend/internal/adapters/shadi`, `cmd/ioc-shadi-verifier` | Private mTLS sender authorization and linked response ingestion, sharing the Go core/direct CFN delivery |
 | `crates/ioc-shadi-verifier`, `crates/ioc-shadi-host` | Pinned upstream verifier, direct SLIM hosts and optional sandboxed stdio workers. `ioc-shadi-host` also builds the host binary (`ingress` and `http-executor` roles), image `ioc-scaling-enforcement-proxy-shadi-host` |
 | `backend/internal/reconciler`, `backend/internal/operator`, `cmd/ioc-operator` | Shared Docker/Kubernetes identity propagation, generated adapter setup and fenced reconciliation; dated [NOA Minikube evidence](../demos/mini-kube/noa/docs/validation.md) qualifies its earlier demo profile |
 | `backend/bpf/mcp_ingress` | Scoped NOA MCP ingress packet guard; one-shot namespace loader and isolated kernel qualification, separate from mediation |
@@ -359,9 +359,9 @@ for CFN append and validate matching committed receipts. The proxy has no debug 
 local history API. Demos read evidence independently from CFN after outage recovery. Current
 source checks do not requalify historical live deployments.
 
-The pinned CFN contract lacks additive OpenShell audit variants (`hck.2`). Unsupported delivery
-reports errors and drops; there is no local fallback or fabricated CFN variant. Enforcement stays
-available. `hck.1` and `vpf.2` retain production transport/package qualification work. See the
+The pinned CFN contract includes OpenShell middleware audit variants from CFN PR #78. The
+proxy maps their native context, captures and linked responses without claiming receiver execution.
+Controlled tests cover direct append; native OpenShell qualification remains separate (`hck.2`). `hck.1` and `vpf.2` retain production transport/package qualification work. See the
 [audit spec](specs/audit-persistence-settings.md#implementation-and-acceptance) and
 [demo validation guide](../demos/mini-kube/noa/docs/validation.md).
 

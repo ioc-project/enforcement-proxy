@@ -28,10 +28,10 @@ endpoint and authentication. A bounded volatile queue uses `AUDIT_QUEUE_CAPACITY
 (default 256) and `AUDIT_RPC_TIMEOUT` (default 2s). The proxy owns no audit database,
 journal RPC, settings API or local readback service. CF/OXP storage remains external.
 
-CFN supports the Envoy/SHADi records. OpenShell enforcement remains available, but
-its middleware audit variants require the pending CFN extension (`hck.2`). Delivery
-reports this unsupported contract explicitly; OpenShell audit qualification remains
-blocked. There is no local persistence fallback. See the [OpenShell guide](openshell/README.md).
+CFN supports Envoy, SHADi and OpenShell middleware audit records. The proxy pins the
+OpenShell extension from CFN PR #78 and preserves authorizations and linked response
+observations. The opt-in verifier reads these records from CFN; native OpenShell qualification
+of this integration remains pending (`hck.2`). There is no local persistence fallback. See the [OpenShell guide](openshell/README.md).
 
 The CFN audit checker selects the run's persisted records from CFN and validates
 exact record IDs and contents through its independent readback API. Missing,

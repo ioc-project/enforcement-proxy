@@ -1,0 +1,146 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
+name: CI publish
+description: Execute publish checks while the caller owns job gates and permissions.
+runs:
+  using: composite
+  steps:
+  - uses: docker/setup-buildx-action@v3
+  - name: Install OCI image transfer tool
+    run: |
+      sudo apt-get update
+      sudo apt-get install -y --no-install-recommends skopeo
+    shell: bash
+  - name: Download current-run native release images
+    uses: actions/download-artifact@v4
+    with:
+      pattern: release-image-*-${{ github.sha }}
+      path: ${{ runner.temp }}/release-images
+      merge-multiple: true
+  - name: Validate every release image before registry writes
+    run: python3 scripts/ci/publish-native-image.py --directory "$RUNNER_TEMP/release-images" --check
+    shell: bash
+  - uses: azure/setup-helm@v4
+    with:
+      version: v3.16.3
+  - name: Log in to GitHub Container Registry
+    uses: docker/login-action@v3
+    with:
+      registry: ${{ env.REGISTRY }}
+      username: ${{ github.actor }}
+      password: ${{ github.token }}
+  - name: Generate image tags
+    id: metadata
+    run: |
+      echo "image_tag=$(date -u +'%Y-%m-%d')-${GITHUB_SHA:0:7}" >> "$GITHUB_OUTPUT"
+      echo "sha_tag=sha-${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+      chart_base_version="$(awk '$1 == "version:" { print $2; exit }' deployments/helm/ioc-enforcement-proxy/Chart.yaml)"
+      test -n "$chart_base_version"
+      echo "chart_version=${chart_base_version}-$(date -u +'%Y%m%d').${GITHUB_SHA:0:7}" >> "$GITHUB_OUTPUT"
+    shell: bash
+  - name: Publish operator image
+    id: operator
+    run: |
+      python3 scripts/ci/publish-native-image.py \
+        --directory "$RUNNER_TEMP/release-images" \
+        --name operator --image "${OPERATOR_IMAGE}" \
+        --tag '${{ steps.metadata.outputs.image_tag }}'
+    shell: bash
+  - name: Publish Docker operator image
+    id: operator-docker
+    run: |
+      python3 scripts/ci/publish-native-image.py \
+        --directory "$RUNNER_TEMP/release-images" \
+        --name operator-docker --image "${OPERATOR_DOCKER_IMAGE}" \
+        --tag '${{ steps.metadata.outputs.image_tag }}'
+    shell: bash
+  - name: Publish sidecar image
+    id: sidecar
+    run: |
+      python3 scripts/ci/publish-native-image.py \
+        --directory "$RUNNER_TEMP/release-images" \
+        --name sidecar --image "${SIDECAR_IMAGE}" \
+        --tag '${{ steps.metadata.outputs.image_tag }}'
+    shell: bash
+  - name: Publish Wasm installer image
+    id: wasm
+    run: |
+      python3 scripts/ci/publish-native-image.py \
+        --directory "$RUNNER_TEMP/release-images" \
+        --name wasm --image "${WASM_IMAGE}" \
+        --tag '${{ steps.metadata.outputs.image_tag }}'
+    shell: bash
+  - name: Publish SHADi authorization image
+    id: shadi
+    run: |
+      python3 scripts/ci/publish-native-image.py \
+        --directory "$RUNNER_TEMP/release-images" \
+        --name shadi-verifier --image "${SHADI_VERIFIER_IMAGE}" \
+        --tag '${{ steps.metadata.outputs.image_tag }}'
+    shell: bash
+  - name: Publish OpenShell middleware image
+    id: openshell
+    run: |
+      python3 scripts/ci/publish-native-image.py \
+        --directory "$RUNNER_TEMP/release-images" \
+        --name openshell-middleware --image "${OPENSHELL_MIDDLEWARE_IMAGE}" \
+        --tag '${{ steps.metadata.outputs.image_tag }}'
+    shell: bash
+  - name: Publish SHADi host image
+    id: shadi_host
+    run: |
+      python3 scripts/ci/publish-native-image.py \
+        --directory "$RUNNER_TEMP/release-images" \
+        --name shadi-host --image "${SHADI_HOST_IMAGE}" \
+        --tag '${{ steps.metadata.outputs.image_tag }}'
+    shell: bash
+  - name: Publish native MCP host image
+    id: slim_mcp_host
+    run: |
+      python3 scripts/ci/publish-native-image.py \
+        --directory "$RUNNER_TEMP/release-images" \
+        --name slim-mcp-host --image "${SLIM_MCP_HOST_IMAGE}" \
+        --tag '${{ steps.metadata.outputs.image_tag }}'
+    shell: bash
+  - name: Publish MCP ingress guard image
+    id: mcp_guard
+    run: |
+      python3 scripts/ci/publish-native-image.py \
+        --directory "$RUNNER_TEMP/release-images" \
+        --name mcp-ingress-guard --image "${MCP_GUARD_IMAGE}" \
+        --tag '${{ steps.metadata.outputs.image_tag }}'
+    shell: bash
+  - name: Package and publish Helm chart
+    run: |
+      chart_dir="$RUNNER_TEMP/ioc-enforcement-proxy"
+      python3 -m pip install -r tests/requirements.txt
+      python3 scripts/deploy/prepare_helm_release.py \
+        --source deployments/helm/ioc-enforcement-proxy \
+        --destination "$chart_dir" \
+        --sidecar-image "${SIDECAR_IMAGE}" \
+        --wasm-image "${WASM_IMAGE}" \
+        --sidecar-digest "${{ steps.sidecar.outputs.digest }}" \
+        --wasm-digest "${{ steps.wasm.outputs.digest }}" \
+        --shadi-image "${SHADI_VERIFIER_IMAGE}" \
+        --shadi-digest "${{ steps.shadi.outputs.digest }}" \
+        --operator-image "${OPERATOR_IMAGE}" \
+        --operator-digest "${{ steps.operator.outputs.digest }}" \
+        --mcp-guard-image "${MCP_GUARD_IMAGE}" \
+        --mcp-guard-digest "${{ steps.mcp_guard.outputs.digest }}" \
+        --revision "$GITHUB_SHA" \
+        --tag "${{ steps.metadata.outputs.image_tag }}" \
+        --chart-version "${{ steps.metadata.outputs.chart_version }}"
+      helm lint "$chart_dir"
+      helm package "$chart_dir" --destination "$RUNNER_TEMP"
+      package="$RUNNER_TEMP/ioc-enforcement-proxy-${{ steps.metadata.outputs.chart_version }}.tgz"
+      helm push "$package" "${HELM_CHART_REGISTRY}"
+    shell: bash
+  - name: Retain release manifest and chart
+    uses: actions/upload-artifact@v4
+    with:
+      name: release-${{ github.sha }}
+      path: |
+        ${{ runner.temp }}/ioc-enforcement-proxy/release.json
+        ${{ runner.temp }}/ioc-enforcement-proxy-*.tgz
+      if-no-files-found: error

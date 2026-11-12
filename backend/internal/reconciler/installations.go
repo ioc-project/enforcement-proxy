@@ -4,7 +4,6 @@
 package reconciler
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -15,6 +14,10 @@ import (
 	"reflect"
 	"syscall"
 	"time"
+
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/reconciler/internal/artifactfs"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/reconciler/internal/contract"
+	materializer "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/reconciler/material"
 )
 
 // LoadDockerInstallations compiles a private launcher enrollment receipt from
@@ -43,7 +46,7 @@ func readDockerSetup(path string) ([]byte, error) {
 func decodeDockerInstallations(raw []byte) ([]DockerSetup, error) {
 	var err error
 	var fields map[string]json.RawMessage
-	if err = strictJSON(raw, &fields); err != nil {
+	if err = contract.StrictJSON(raw, &fields); err != nil {
 		return nil, errors.New("invalid installation configuration")
 	}
 	var configs []DockerSetup
@@ -58,7 +61,7 @@ func decodeDockerInstallations(raw []byte) ([]DockerSetup, error) {
 			StateDirectory string        `json:"state_directory,omitempty"`
 			Installations  []DockerSetup `json:"installations"`
 		}
-		if err = strictJSON(raw, &manifest); err != nil || manifest.Version != 1 || manifest.Installations == nil {
+		if err = contract.StrictJSON(raw, &manifest); err != nil || manifest.Version != 1 || manifest.Installations == nil {
 			return nil, errors.New("invalid versioned installation manifest")
 		}
 		configs = manifest.Installations
@@ -70,7 +73,7 @@ func decodeDockerInstallations(raw []byte) ([]DockerSetup, error) {
 		}
 	} else {
 		var config DockerSetup
-		if err = strictJSON(raw, &config); err != nil {
+		if err = contract.StrictJSON(raw, &config); err != nil {
 			return nil, errors.New("invalid installation setup")
 		}
 		configs = []DockerSetup{config}
@@ -91,7 +94,7 @@ func validateDockerInstallations(configs []DockerSetup) error {
 			return err
 		}
 		for _, previous := range configs[:i] {
-			if previous.Installation == configs[i].Installation || runtimePathContains(previous.OutputDirectory, configs[i].OutputDirectory) || runtimePathContains(configs[i].OutputDirectory, previous.OutputDirectory) {
+			if previous.Installation == configs[i].Installation || contract.PathContains(previous.OutputDirectory, configs[i].OutputDirectory) || contract.PathContains(configs[i].OutputDirectory, previous.OutputDirectory) {
 				return errors.New("installations require distinct identities and disjoint state directories")
 			}
 			if previous.Project == configs[i].Project {
@@ -102,8 +105,8 @@ func validateDockerInstallations(configs []DockerSetup) error {
 	return nil
 }
 
-func dockerSetupSnapshot(path string) ([]DockerSetup, string, error) {
-	observed, err := observeDockerSetup(path)
+func DockerSetupSnapshot(path string) ([]DockerSetup, string, error) {
+	observed, err := ObserveDockerSetup(path)
 	if err != nil {
 		return nil, "", err
 	}
@@ -113,58 +116,12 @@ func dockerSetupSnapshot(path string) ([]DockerSetup, string, error) {
 	return observed.Configs, observed.StateDirectory, nil
 }
 
-// Reject duplicate keys at every depth, including nested interpolation maps.
-// JSON's default last-key-wins rule cannot define an authoritative revision.
-func uniqueJSONKeys(raw []byte) error {
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	var value func() error
-	value = func() error {
-		token, err := decoder.Token()
-		if err != nil {
-			return err
-		}
-		delimiter, container := token.(json.Delim)
-		if !container {
-			return nil
-		}
-		switch delimiter {
-		case '{':
-			seen := map[string]bool{}
-			for decoder.More() {
-				key, err := decoder.Token()
-				if err != nil {
-					return err
-				}
-				name, ok := key.(string)
-				if !ok || seen[name] {
-					return errors.New("duplicate configuration field")
-				}
-				seen[name] = true
-				if err = value(); err != nil {
-					return err
-				}
-			}
-		case '[':
-			for decoder.More() {
-				if err = value(); err != nil {
-					return err
-				}
-			}
-		default:
-			return errors.New("invalid configuration container")
-		}
-		_, err = decoder.Token()
-		return err
-	}
-	return value()
-}
-
 type installationWorker struct {
 	config DockerSetup
 	cancel context.CancelFunc
 	done   chan struct{}
 }
-type installationSupervisor struct {
+type InstallationSupervisor struct {
 	workers           map[string]installationWorker
 	pendingRetirement map[string]DockerSetup
 	known             map[string]DockerSetup
@@ -186,20 +143,20 @@ type installationRetirementError struct{ error }
 
 func (e *installationRetirementError) Unwrap() error { return e.error }
 
-func (s *installationSupervisor) persist() error {
+func (s *InstallationSupervisor) persist() error {
 	if s.journalPath == "" {
 		return nil
 	}
 	journal := installationJournal{Version: 1, Configurations: []DockerSetup{}, Pending: []DockerSetup{}}
-	for _, id := range materialSortedNames(s.known) {
+	for _, id := range contract.SortedNames(s.known) {
 		journal.Configurations = append(journal.Configurations, s.known[id])
 	}
-	for _, id := range materialSortedNames(s.pendingRetirement) {
+	for _, id := range contract.SortedNames(s.pendingRetirement) {
 		journal.Pending = append(journal.Pending, s.pendingRetirement[id])
 	}
-	return atomicControlFile(s.journalPath, journal, 0600)
+	return artifactfs.AtomicJSON(s.journalPath, journal, 0600)
 }
-func (s *installationSupervisor) restore() error {
+func (s *InstallationSupervisor) Restore() error {
 	s.known = map[string]DockerSetup{}
 	s.pendingRetirement = map[string]DockerSetup{}
 	raw, err := os.ReadFile(s.journalPath)
@@ -210,7 +167,7 @@ func (s *installationSupervisor) restore() error {
 		return err
 	}
 	var journal installationJournal
-	if err = strictJSON(raw, &journal); err != nil || journal.Version != 1 || journal.Configurations == nil || journal.Pending == nil {
+	if err = contract.StrictJSON(raw, &journal); err != nil || journal.Version != 1 || journal.Configurations == nil || journal.Pending == nil {
 		return errors.New("invalid durable supervisor journal; recovery required")
 	}
 	for _, config := range journal.Configurations {
@@ -234,32 +191,32 @@ func (s *installationSupervisor) restore() error {
 	return nil
 }
 
-func (s *installationSupervisor) stop(id string) {
+func (s *InstallationSupervisor) stop(id string) {
 	worker := s.workers[id]
 	worker.cancel()
 	<-worker.done
 	delete(s.workers, id)
 }
-func (s *installationSupervisor) suspend() {
+func (s *InstallationSupervisor) Suspend() {
 	for id := range s.workers {
 		s.stop(id)
 	}
 }
 
-func (s *installationSupervisor) suspendOnError(err error) {
+func (s *InstallationSupervisor) SuspendOnError(err error) {
 	var retirementError *installationRetirementError
 	if errors.As(err, &retirementError) {
 		return // Each failed installation was stopped and reported individually.
 	}
-	s.suspend()
+	s.Suspend()
 	if s.report != nil {
 		s.report("Suspended", err)
 	}
 }
-func (s *installationSupervisor) update(ctx context.Context, configs []DockerSetup) error {
+func (s *InstallationSupervisor) Update(ctx context.Context, configs []DockerSetup) error {
 	return s.updateAvailable(ctx, configs, nil)
 }
-func (s *installationSupervisor) updateAvailable(ctx context.Context, configs []DockerSetup, unavailable map[string]string) error {
+func (s *InstallationSupervisor) updateAvailable(ctx context.Context, configs []DockerSetup, unavailable map[string]string) error {
 	if s.workers == nil {
 		s.workers = map[string]installationWorker{}
 	}
@@ -335,7 +292,7 @@ startDesired:
 		// A failed retirement reserves the old physical scope even when a
 		// new enrollment changes its logical installation identity.
 		for _, previous := range s.pendingRetirement {
-			if id == previous.Installation || config.Project == previous.Project || runtimePathContains(config.OutputDirectory, previous.OutputDirectory) || runtimePathContains(previous.OutputDirectory, config.OutputDirectory) {
+			if id == previous.Installation || config.Project == previous.Project || contract.PathContains(config.OutputDirectory, previous.OutputDirectory) || contract.PathContains(previous.OutputDirectory, config.OutputDirectory) {
 				continue startDesired
 			}
 		}
@@ -375,9 +332,9 @@ startDesired:
 	return nil
 }
 
-func retireDockerInstallation(ctx context.Context, config DockerSetup) error {
+func RetireDockerInstallation(ctx context.Context, config DockerSetup) error {
 	if _, err := os.Stat(filepath.Join(config.OutputDirectory, "state.json")); errors.Is(err, os.ErrNotExist) {
-		for _, name := range []string{"generations", openShellGenerations, "openshell", "control"} {
+		for _, name := range []string{"generations", materializer.OpenShellGenerations, "openshell", "control"} {
 			if _, err := os.Stat(filepath.Join(config.OutputDirectory, name)); !errors.Is(err, os.ErrNotExist) {
 				return errors.New("owned runtime lost its durable state; recovery required")
 			}
@@ -385,7 +342,7 @@ func retireDockerInstallation(ctx context.Context, config DockerSetup) error {
 		return nil
 	}
 	platform := &DockerRuntime{Setup: config}
-	c, err := openDockerController(config, platform)
+	c, err := OpenDockerController(config, platform)
 	if err != nil {
 		return err
 	}
@@ -419,12 +376,12 @@ func RetireDockerSetupFile(ctx context.Context, path string, report func(string,
 	return runDockerSetupFile(ctx, path, report, true)
 }
 func runDockerSetupFile(ctx context.Context, path string, report func(string, error), retire bool) error {
-	observed, err := observeDockerSetup(path)
+	observed, err := ObserveDockerSetup(path)
 	if err != nil {
 		return err
 	}
 	stateDirectory := observed.StateDirectory
-	supervisor := installationSupervisor{run: RunDockerController, retire: retireDockerInstallation, report: report}
+	supervisor := NewInstallationSupervisor(SupervisorOptions{Run: RunDockerController, Retire: RetireDockerInstallation, Report: report})
 	if err = os.MkdirAll(stateDirectory, 0700); err != nil {
 		return err
 	}
@@ -445,7 +402,7 @@ func runDockerSetupFile(ctx context.Context, path string, report func(string, er
 	}
 	defer syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
 	supervisor.journalPath = filepath.Join(stateDirectory, "installations.json")
-	if err = supervisor.restore(); err != nil {
+	if err = supervisor.Restore(); err != nil {
 		return err
 	}
 	if retire {
@@ -454,7 +411,7 @@ func runDockerSetupFile(ctx context.Context, path string, report func(string, er
 				supervisor.known[config.Installation] = config
 			}
 		}
-		if err = supervisor.update(ctx, []DockerSetup{}); err != nil {
+		if err = supervisor.Update(ctx, []DockerSetup{}); err != nil {
 			return err
 		}
 		if report != nil {
@@ -462,16 +419,16 @@ func runDockerSetupFile(ctx context.Context, path string, report func(string, er
 		}
 		return nil
 	}
-	defer supervisor.suspend()
+	defer supervisor.Suspend()
 	for {
 		if err == nil {
-			err = supervisor.updateObserved(ctx, observed)
+			err = supervisor.UpdateObserved(ctx, observed)
 			if err == nil && len(observed.Configs) == 0 && len(observed.Unavailable) == 0 && report != nil {
 				report("Retired", nil)
 			}
 		}
 		if err != nil {
-			supervisor.suspendOnError(err)
+			supervisor.SuspendOnError(err)
 		}
 		timer := time.NewTimer(5 * time.Second)
 		select {
@@ -480,9 +437,23 @@ func runDockerSetupFile(ctx context.Context, path string, report func(string, er
 			return nil
 		case <-timer.C:
 		}
-		observed, err = observeDockerSetup(path)
+		observed, err = ObserveDockerSetup(path)
 		if err == nil && observed.StateDirectory != stateDirectory {
 			err = errors.New("supervisor state_directory is immutable; explicit state recovery required")
 		}
 	}
+}
+
+// SupervisorOptions binds the worker lifecycle and durable journal to this supervisor.
+type SupervisorOptions struct {
+	JournalPath string
+	Run         func(context.Context, DockerSetup, func(string, error)) error
+	Retire      func(context.Context, DockerSetup) error
+	Report      func(string, error)
+}
+
+// NewInstallationSupervisor binds a journal and lifecycle handlers; Restore loads
+// durable inventory before the first authoritative update.
+func NewInstallationSupervisor(options SupervisorOptions) *InstallationSupervisor {
+	return &InstallationSupervisor{journalPath: options.JournalPath, run: options.Run, retire: options.Retire, report: options.Report}
 }

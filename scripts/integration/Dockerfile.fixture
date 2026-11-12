@@ -11,8 +11,8 @@ RUN --mount=type=secret,id=github_token,required=true \
     token="$(cat /run/secrets/github_token)" && \
     git config --global url."https://x-access-token:${token}@github.com/".insteadOf "https://github.com/" && \
     go mod download && rm -f /root/.gitconfig
-COPY backend/integration/composedfixture ./integration/composedfixture
-RUN CGO_ENABLED=0 go build -o /fixture ./integration/composedfixture
+COPY backend/tests/fixtures/composedfixture ./tests/fixtures/composedfixture
+RUN CGO_ENABLED=0 go build -o /fixture ./tests/fixtures/composedfixture
 # Explicit POSIX application integration for canonical-controller qualification.
 # CF protocol-only tests retain the minimal final runtime below.
 FROM debian:bookworm-slim AS posix-runtime

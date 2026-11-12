@@ -1,7 +1,7 @@
 # Spec — CFN audit persistence
 
 **Decision:** [ADR 0047](../decisions/0047-cfn-only-audit-without-proxy-persistence.md).
-CFN is the sole audit persistence destination. Envoy and SHADi adapters deliver directly through
+CFN is the sole audit persistence destination. Envoy, SHADi and OpenShell adapters deliver directly through
 CF's generated append client. The proxy has no audit database, journal listener, BFF, settings API,
 audit query API or proxy-owned audit protobuf. This filename is retained for existing links.
 
@@ -23,9 +23,9 @@ API. [Request log](request-log.md) defines the evidence and capture semantics.
 
 The adopted operation is `ioc.cf.enforcement.v1.Enforcement/AppendAuditRecord`, from the same
 published service as `GetDisposition`. The proxy pins `github.com/cisco-eti/ioc-scale-cfn-svc` to
-`v0.0.0-20261105103006-2fbeba462aac` in [go.mod](../../backend/go.mod).
+`v0.0.0-20261110112402-a4db709ea43d` in [go.mod](../../backend/go.mod).
 The authoritative external contract is CF's
-[proxy audit ingestion specification](https://github.com/cisco-eti/ioc-scale-cfn-svc/blob/2fbeba462aac8531b113fb8ae1e3f69d145c4ced/docs/specs/proxy-audit-ingestion.md).
+[proxy audit ingestion specification](https://github.com/cisco-eti/ioc-scale-cfn-svc/blob/a4db709ea43d2ef64ed69a221537006537040a68/docs/specs/proxy-audit-ingestion.md).
 
 Send one finalized record in CF's `AppendAuditRecordRequest`. Generate each audit UUID once and
 preserve its contents on retry. Response observations have separate UUIDs and retain their
@@ -105,12 +105,17 @@ audit storage. Removing audit persistence must not weaken their durability or tr
 
 ## OpenShell compatibility
 
-The pinned CFN schema lacks OpenShell middleware authorization and response-observation variants.
-Their conversion fails explicitly and permanently; no record is relabeled as SHADi or completed
-execution, and no local persistence fallback exists. `hck.2` tracks the upstream additive contract,
-generated-client adoption and CFN readback qualification. See the
+The pinned CFN schema includes middleware authorization and response-observation variants
+published in CFN PR #78. Conversion preserves the native middleware context, bounded/redacted
+captures, local admission rejections and response-to-authorization links. Authorization keeps
+application/upstream states unknown; response observations do not assert receiver execution or
+add a second decision. Invalid records fail validation before append; there is no local fallback.
+
+Controlled tests cover conversion, CF-owned validation and runtime append with committed receipts.
+The opt-in OpenShell demo verifier reads persisted CFN records by native activity trace. A named
+native OpenShell run remains required for full qualification (`hck.2`); earlier Envoy/SHADi evidence
+and older OpenShell enforcement runs do not qualify this integration. See the
 [OpenShell compatibility requirement](openshell-middleware.md#cfn-audit-compatibility).
-Envoy/SHADi evidence does not qualify OpenShell audit persistence.
 
 ## Implementation and acceptance
 
@@ -125,3 +130,18 @@ independent allow/block/upstream observations; they do not establish production 
 Demo qualification reads CFN through its supported API for the run's exact IDs and content.
 Live CFN/CE transport and production packaging require named runtime evidence; unit tests and
 manifest rendering alone do not establish that qualification.
+
+### Opt-in live ingestion gate
+
+`TestCFNMiddlewareAuditLive` uses controlled records with a real, isolated CFN and its persistent
+read API. Set `TEST_CFN_AUDIT_LIVE=true`, `TEST_CFN_AUDIT_ADDRESS`,
+`TEST_CFN_AUDIT_HTTP_URL`, and canonical `TEST_CFN_AUDIT_MAS_ID`,
+`TEST_CFN_AUDIT_SOURCE_ID`, `TEST_CFN_AUDIT_DESTINATION_ID` from the test installation.
+`TEST_CFN_AUDIT_ALLOW_PLAINTEXT=true` is only for an explicit local test endpoint.
+An optional `TEST_CFN_AUDIT_EVIDENCE` path stores the result and record IDs. Use fresh isolated
+storage; the bounded readback checks its first 100 rows. Run only this test with
+`go test -v -count=1 -run '^TestCFNMiddlewareAuditLive$' ./tests/integration/cfenforcement` from `backend/`.
+
+The 2026-11-10 isolated run passed four unchanged middleware records, committed receipts and
+an identical retry without a duplicate row. The [named evidence and host limitation](../../demos/docker-compose/noa/openshell/README.md)
+separate this live persistence proof from the native sandbox campaign blocked by missing Landlock.

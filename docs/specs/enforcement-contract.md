@@ -344,8 +344,8 @@ with `degraded`, `local_validation` and `not_called`. Requests already released 
 transport outcome. The gate performs bounded local-file reads without a network service or polling
 goroutine; the [setup contract](adapter-setup.md) owns controller renewal and retirement behavior.
 
-The [gate tests](../../backend/internal/runtimegate/file_test.go) and
-[filter tests](../../backend/internal/envoy/activation_test.go) cover local expiry/revocation,
+The [gate tests](../../backend/internal/runtimegate/tests/file_test.go) and
+[filter tests](../../backend/internal/adapters/envoy/tests/authorization/authorization_test.go) cover local expiry/revocation,
 revision and clock rollback, and a held ALLOW rejected before `Continue`. On 2026-10-30, the rebuilt
 Go filter loaded in actual Envoy. On 2026-11-02, the public Docker drivers passed ten lifecycle
 cases per adapter and seven MCP/two-MAS cases per adapter, with real forwarding effects and
@@ -399,7 +399,8 @@ one bounded volatile queue and the same CF transport/connection as disposition c
 [persistence specification](audit-persistence-settings.md#cfn-grpc--implementation-note) own
 committed acknowledgements, record-ID retry semantics and CFN storage ownership. The proxy has no
 local audit database, journal listener, query/settings API or owned audit protobuf.
-`hck.2` tracks the additive OpenShell middleware variants and their generated-client/readback tests.
+The additive OpenShell middleware variants from CFN PR #78 are adopted with conversion/validation
+tests. `hck.2` retains native OpenShell qualification.
 The current CFN pin rejects them explicitly, with no local fallback. Production transport/profile
 qualification remains separate; earlier journal-based campaigns are historical evidence for their
 recorded revisions, not runtime proof of the direct path. No CFN schema or storage model is duplicated.

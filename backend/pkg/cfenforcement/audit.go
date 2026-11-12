@@ -29,10 +29,7 @@ type auditAppender interface {
 	appendAuditRecord(context.Context, *cfapi.AppendAuditRecordRequest) error
 }
 
-func auditRequest(record req.Record) (*cfapi.AppendAuditRecordRequest, error) {
-	if record.MiddlewareAuthorization != nil || record.MiddlewareResponseObservation != nil {
-		return nil, status.Error(codes.Unimplemented, "pinned CFN audit contract does not support OpenShell middleware observations")
-	}
+func AuditRequest(record req.Record) (*cfapi.AppendAuditRecordRequest, error) {
 	if _, err := auditcodec.Validate(record); err != nil {
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
@@ -60,7 +57,7 @@ func (c *retryingClient) AppendAuditRecord(ctx context.Context, record req.Recor
 	}
 	ctx, cancel := auditContext(ctx, timeoutOrDefault(c.config.Timeout))
 	defer cancel()
-	wire, err := auditRequest(record)
+	wire, err := AuditRequest(record)
 	if err != nil {
 		return err
 	}
@@ -76,7 +73,7 @@ func (c *retryingClient) AppendAuditRecord(ctx context.Context, record req.Recor
 }
 
 func (c *client) AppendAuditRecord(ctx context.Context, record req.Record) error {
-	wire, err := auditRequest(record)
+	wire, err := AuditRequest(record)
 	if err != nil {
 		return err
 	}

@@ -353,7 +353,7 @@ def smoke(values, ids, env, command):
         "adapter": "openshell",
         "qualification": "native_enforcement_smoke",
         "audit_qualified": False,
-        "audit_limitation": "hck.2: pinned CFN does not support middleware audit variants",
+        "audit_limitation": "Native smoke does not verify committed CFN middleware audit readback",
         "mas_id": ids["mas_id"],
         "cases": [],
     }
@@ -405,7 +405,7 @@ def smoke(values, ids, env, command):
             entry["passed"] = True
         evidence["passed"] = True
         print(
-            "PASS: native OpenShell ALLOW/BLOCK, exact CF RPC identities and destination effects; audit qualification remains blocked (hck.2)"
+            "PASS: native OpenShell ALLOW/BLOCK, exact CF RPC identities and destination effects; committed CFN audit readback is not qualified by this smoke"
         )
     finally:
         path = out / "evidence.json"

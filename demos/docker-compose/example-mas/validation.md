@@ -4,6 +4,11 @@ Observed on 2026-11-10, using the proxy main base `48ed3874` plus the local
 example-MAS changes in this worktree. This is local Docker evidence, not release
 or production acceptance. Kubernetes validation is deferred.
 
+Alignment on 2026-11-12: current main includes the CFN middleware audit contract
+and delivery support. The results below describe the 2026-11-10 run against the
+previous contract; they have not been rerun against the aligned runtime. The
+example's native smoke still does not qualify committed OpenShell audit readback.
+
 The complete managed CFN/OXP platform, published demo CE, two Python agents and
 real MCP server ran on Docker Desktop ARM64. The same canonical MAS and resource
 IDs were retained when switching adapters or choosing automatic/external inputs.

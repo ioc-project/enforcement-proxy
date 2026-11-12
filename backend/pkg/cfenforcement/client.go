@@ -89,12 +89,10 @@ func Dial(ctx context.Context, c Config) (Client, error) {
 	if c.Timeout <= 0 {
 		c.Timeout = 2 * time.Second
 	}
-	if c.tlsFiles != nil {
-		var err error
-		c.TLSConfig, err = c.tlsFiles.load()
-		if err != nil {
-			return nil, err
-		}
+	var err error
+	c.TLSConfig, err = c.ResolveTLS()
+	if err != nil {
+		return nil, err
 	}
 	var creds credentials.TransportCredentials
 	if c.AllowPlaintext {
@@ -124,11 +122,21 @@ func NewForClient(rpc cfpb.EnforcementClient, timeout time.Duration) Client {
 // Concurrent mediations share one bounded connection attempt. A later mediation
 // retries after a failed attempt; each mediation has one total wait/dial/RPC budget.
 func NewRetryingClient(config Config) *retryingClient {
-	return &retryingClient{config: config, dial: Dial}
+	return NewRetryingClientWithDialer(config, Dial)
+}
+
+// NewRetryingClientWithDialer uses a host-provided connection factory while
+// retaining shared attempts, cancellation and the configured total RPC budget.
+// A nil factory uses Dial.
+func NewRetryingClientWithDialer(config Config, dialer func(context.Context, Config) (Client, error)) *retryingClient {
+	if dialer == nil {
+		dialer = Dial
+	}
+	return &retryingClient{config: config, dial: dialer}
 }
 
 func (c *retryingClient) GetDisposition(ctx context.Context, r Request) (req.Action, error) {
-	if _, err := validateExtra(r.Extra); err != nil {
+	if _, err := ValidateExtra(r.Extra); err != nil {
 		return req.ActionUnspecified, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeoutOrDefault(c.config.Timeout))
@@ -236,7 +244,7 @@ func (c *retryingClient) Close() error {
 }
 
 func (c *client) GetDisposition(ctx context.Context, r Request) (req.Action, error) {
-	extra, err := validateExtra(r.Extra)
+	extra, err := ValidateExtra(r.Extra)
 	if err != nil {
 		return req.ActionUnspecified, err
 	}

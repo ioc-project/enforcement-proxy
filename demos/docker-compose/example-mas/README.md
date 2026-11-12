@@ -134,9 +134,9 @@ from CFN's committed audit API. A transport failure, an old record, bare HTTP403
 a restarted counter cannot pass. Ignored evidence is written under
 `integration-results/example-mas-*`.
 
-The pinned CFN contract cannot represent OpenShell's audit variants (`hck.2`). Its
-native application/enforcement flow is available, but full audit-based `verify`
-explicitly refuses qualification until that upstream support exists. Run the
+The current CFN contract supports OpenShell middleware audit variants. This
+example's full committed-audit `verify` flow is not yet qualified for native
+OpenShell sandboxes and explicitly refuses to claim that coverage. Run the
 separate native enforcement smoke check instead:
 
 ```sh

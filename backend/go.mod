@@ -3,7 +3,7 @@ module github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend
 go 1.25.9
 
 require (
-	github.com/cisco-eti/ioc-scale-cfn-svc v0.0.0-20261105103006-2fbeba462aac
+	github.com/cisco-eti/ioc-scale-cfn-svc v0.0.0-20261110112402-a4db709ea43d
 	github.com/envoyproxy/envoy v1.38.0
 	github.com/go-logr/logr v1.4.4
 	github.com/google/uuid v1.6.0

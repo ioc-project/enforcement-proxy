@@ -11,8 +11,9 @@ set -euo pipefail
 : "${SHADI_VERIFIER_IMAGE:?image required}"
 : "${SHADI_HOST_IMAGE:?image required}"
 : "${SLIM_MCP_HOST_IMAGE:?image required}"
+: "${OPENSHELL_MIDDLEWARE_IMAGE:?image required}"
 [[ "$CI_IMAGE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo 'Invalid commit SHA' >&2; exit 2; }
-for image in operator sidecar wasm shadi-verifier shadi-host slim-mcp-host fixtures; do
+for image in operator sidecar wasm shadi-verifier shadi-host slim-mcp-host openshell-middleware fixtures; do
   gzip -dc "$1/$image.tar.gz" | docker load
 done
 while read -r source destination; do
@@ -25,6 +26,8 @@ $WASM_IMAGE ioc-composed-wasm:integration
 $SHADI_VERIFIER_IMAGE ioc-enforcement-shadi-verifier:dev
 $SHADI_HOST_IMAGE ioc-enforcement-shadi-host:dev
 $SLIM_MCP_HOST_IMAGE ioc-enforcement-slim-mcp-host:dev
+$OPENSHELL_MIDDLEWARE_IMAGE ioc-enforcement-openshell-middleware:integration
+ioc-openshell-application ioc-openshell-application:integration
 ioc-controller-application ioc-controller-application:integration
 ioc-composed-fixture ioc-composed-fixture:integration
 IMAGES

@@ -33,8 +33,8 @@ on upgrades. Existing audit volumes from earlier releases require owner-managed 
 this chart does not migrate or delete stored data.
 
 Rendering establishes packaging compatibility. Live CF/CE, production TLS and receipt/readback
-qualification require separate deployment evidence. The OpenShell CFN audit extension remains
-an upstream gap (`hck.2`), with explicit unsupported-delivery diagnostics.
+qualification require separate deployment evidence. The pinned CFN audit contract now includes
+OpenShell variants; their native-flow qualification remains separate (`hck.2`).
 
 Custom CF trust/client file references are loaded inside the adapter. They must refer to files
 readable in that workload. The generated SHADi Deployment and reusable Docker recipe do not

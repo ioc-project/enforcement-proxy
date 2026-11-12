@@ -71,16 +71,16 @@ class Runner:
     def services(self):
         # These exercise the pinned CF-owned append/receipt contract and the
         # adapter's bounded volatile queue, with no proxy listener or database.
-        self.test("cfn-audit-contract", "./pkg/cfenforcement", "TestAuditAndDispositionShareConnectionAndCallerBudget")
-        self.test("cfn-audit-receipts", "./pkg/cfenforcement", "TestAuditAppendUsesPublishedTypesAndChecksReceipt")
-        self.test("cfn-delivery-nonblocking", "./internal/auditdelivery", "TestAuditDeliveryCreateDoesNotWaitForUnavailableCFN")
-        self.test("cfn-delivery-recovery", "./internal/auditdelivery", "TestAuditDeliveryDeliversQueuedRecordAfterCFNRecovers")
-        self.test("cfn-delivery-bounded", "./internal/auditdelivery", "TestAuditDeliveryDropsWhenQueueIsFull")
-        self.test("cfn-delivery-acknowledgment", "./internal/auditdelivery", "TestDeliveryReachabilityRequiresAcknowledgedDelivery")
+        self.test("cfn-audit-contract", "./pkg/cfenforcement/tests/client", "TestAuditAndDispositionShareConnectionAndCallerBudget")
+        self.test("cfn-audit-receipts", "./pkg/cfenforcement/tests/client", "TestAuditAppendUsesPublishedTypesAndChecksReceipt")
+        self.test("cfn-delivery-nonblocking", "./internal/auditdelivery/tests", "TestAuditDeliveryCreateDoesNotWaitForUnavailableCFN")
+        self.test("cfn-delivery-recovery", "./internal/auditdelivery/tests", "TestAuditDeliveryDeliversQueuedRecordAfterCFNRecovers")
+        self.test("cfn-delivery-bounded", "./internal/auditdelivery/tests", "TestAuditDeliveryDropsWhenQueueIsFull")
+        self.test("cfn-delivery-acknowledgment", "./internal/auditdelivery/tests", "TestDeliveryReachabilityRequiresAcknowledgedDelivery")
 
     def envoy(self):
         image = os.environ.get("ENVOY_PEER_BINDING_IMAGE", "ioc-integration-sidecar:dev")
-        self.test("envoy", "./cmd/ioc-sidecar-core", "TestEnvoyPeerBindingIntegration",
+        self.test("envoy", "./cmd/ioc-sidecar-core/tests", "TestEnvoyPeerBindingIntegration",
                   {"ENVOY_PEER_BINDING_IMAGE": image})
 
     def live_cf(self):
@@ -88,7 +88,7 @@ class Runner:
         missing = ["TEST_CF_ENFORCEMENT_" + key for key in keys if not os.environ.get("TEST_CF_ENFORCEMENT_" + key)]
         if missing:
             raise RuntimeError("live CF requires: " + ", ".join(missing))
-        self.test("live-cf", "./pkg/cfenforcement", "TestGetDispositionAgainstConfiguredCF")
+        self.test("live-cf", "./tests/integration/cfenforcement", "TestGetDispositionAgainstConfiguredCF")
 
     def close(self):
         for name in reversed(self.containers):

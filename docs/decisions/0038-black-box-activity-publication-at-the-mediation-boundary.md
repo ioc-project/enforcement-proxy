@@ -79,7 +79,7 @@ The baseline for this investigation is proxy commit `3cdd915` (merged PR #327):
 
 - [Shared mediation](../../backend/internal/core/mediation/) submits a reference and applies CF's
   disposition. There is no production pre-decision activity publisher in the core.
-- [Envoy](../../backend/internal/envoy/filter.go) submits the HTTP traceparent pair and retains a
+- [Envoy](../../backend/internal/adapters/envoy/filter.go) submits the HTTP traceparent pair and retains a
   bounded body prefix. A truncated audit capture is not complete decision evidence. Configured
   HTTP route classification is an operator assertion, not an A2A/MCP semantic parser.
 - The demo application-side publisher (a completed proposed SDK span exported to the collector) and

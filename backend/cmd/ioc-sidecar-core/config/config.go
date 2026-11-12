@@ -10,7 +10,7 @@ import (
 	"google.golang.org/protobuf/types/known/anypb"
 	"google.golang.org/protobuf/types/known/wrapperspb"
 
-	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/envoy"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/envoy"
 )
 
 func Parse(any *anypb.Any) (envoy.PluginReference, error) {

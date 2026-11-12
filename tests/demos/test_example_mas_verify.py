@@ -109,7 +109,7 @@ class ExampleMasVerifyTest(unittest.TestCase):
         command = Mock()
         with patch.object(verify, 'request') as http, patch.object(verify, 'counter') as counter, \
                 patch.object(verify, 'audit_records') as audit:
-            with self.assertRaisesRegex(ValueError, 'OpenShell.*unsupported.*blocked'):
+            with self.assertRaisesRegex(ValueError, 'OpenShell.*not yet qualified'):
                 verify.verify({'RUNTIME_ADAPTER': 'openshell'}, identities(), {}, command)
             http.assert_not_called()
             counter.assert_not_called()

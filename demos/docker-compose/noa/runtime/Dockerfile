@@ -20,6 +20,10 @@ CMD ["/app/bin/python", "-m", "noa_demo.shadi"]
 
 FROM runtime AS openshell
 CMD ["/app/bin/python", "-m", "noa_demo.openshell"]
+# OpenShell supplies role settings to the managed process, not Docker's health
+# process. Each isolated sandbox runs either an agent or the native MCP server.
+HEALTHCHECK --interval=3s --timeout=5s --start-period=15s --retries=60 \
+  CMD ["/app/bin/python", "-c", "import socket,urllib.request; s=socket.socket(); s.settimeout(2); mcp=s.connect_ex(('127.0.0.1',8001))==0; s.close(); mcp or urllib.request.urlopen('http://127.0.0.1:8000/ready',timeout=2)"]
 
 FROM envoy AS test-envoy
 RUN /app/bin/python -m unittest discover -s /demo-runtime/tests -p test_execution.py -v \

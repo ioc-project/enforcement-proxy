@@ -101,7 +101,7 @@ def assert_case(action, status, records, before, after, ids):
 def verify(values, ids, env, command):
     if values["RUNTIME_ADAPTER"] == "openshell":
         raise ValueError(
-            "OpenShell CFN audit variants remain unsupported (hck.2); full audit-based verification is blocked, not silently passed. Use the documented native curl smoke flow."
+            "OpenShell committed-audit verification is not yet qualified for example-mas. The CFN contract supports middleware audit variants; use action=smoke for the separate native enforcement check."
         )
     blocked = values.get("EXAMPLE_BLOCKED_TEXT")
     if not blocked:

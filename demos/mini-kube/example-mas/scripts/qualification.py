@@ -87,7 +87,7 @@ def build_qualification_fixture(directory):
         "golang:1.25.9-bookworm",
         "sh",
         "-ec",
-        "CGO_ENABLED=0 go build -trimpath -o /out/boundaryfixture ./integration/boundaryfixture",
+        "CGO_ENABLED=0 go build -trimpath -o /out/boundaryfixture ./tests/fixtures/boundaryfixture",
     )
 
 

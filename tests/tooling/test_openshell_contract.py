@@ -10,6 +10,7 @@ import tempfile
 import unittest
 
 import yaml
+from tests.tooling.ci_workflow import workflow as ci_workflow
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -24,7 +25,7 @@ class OpenShellContractTest(unittest.TestCase):
         self.assertIn('openshell-proto-generate', (ROOT / 'Makefile').read_text())
 
     def test_both_native_architectures_build_and_test_adapter(self):
-        workflow = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())
+        workflow = ci_workflow()
         for job in ('container-images', 'container-images-arm64'):
             images = workflow['jobs'][job]['strategy']['matrix']['image']
             image = next(item for item in images if item['name'] == 'openshell-middleware')

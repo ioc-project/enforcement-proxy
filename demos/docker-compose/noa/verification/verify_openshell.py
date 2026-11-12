@@ -24,6 +24,7 @@ from openshell_evidence import (AGENTS, PROTECTED, native_reference, validate_al
                                validate_cf_outage, validate_concurrent)
 from openshell_identity import OpenShellIdentity
 import verify as native
+from shadi_audit import audit_records as cfn_audit_records
 
 ROOT = Path(__file__).resolve().parents[4]
 DEMO = ROOT / 'demos/docker-compose/noa'
@@ -264,10 +265,8 @@ def prepared_model_probe(runtime):
 
 
 def audits(trace_ids):
-    # The pinned CFN schema cannot represent OpenShell middleware audit variants.
-    # Preserve the explicit gate until CF publishes a compatible append contract.
-    raise AssertionError('OpenShell audit qualification blocked: pinned CFN audit contract '
-                         'does not support middleware audit variants (hck.2)')
+    return [record for trace in sorted(set(trace_ids))
+            for record in cfn_audit_records(trace)]
 
 
 def evidence_for(session, check):
@@ -329,12 +328,6 @@ def dependency_outage(runtime, container):
                 'provider_before': provider_before, 'provider_after': provider_after}
             if controller:
                 case.update(controller_maintenance=controller, lease_before=lease_before, lease_after=lease_after)
-            else:
-                spans, rows, _ = evidence_for(reply.get('session_id'),
-                    lambda rows, spans: validate_cf_outage(rows, spans, before, after, identity=runtime.identity))
-                case.update(records=rows, spans=spans)
-            case['passed'] = True
-            return case
         finally:
             try:
                 if unavailable:
@@ -342,6 +335,20 @@ def dependency_outage(runtime, container):
             finally:
                 if held:
                     run(['docker', 'unpause', controller], text=True)
+    if not pause:
+        # CFN owns the audit API: restore it before checking queued delivery.
+        deadline = time.monotonic() + 60
+        while True:
+            restored = json.loads(run(['docker', 'inspect', '--format', '{{json .State}}', container], text=True).stdout)
+            if restored.get('Running') and restored.get('Health', {}).get('Status') == 'healthy':
+                break
+            assert time.monotonic() < deadline, 'CFN did not become healthy after restoration'
+            time.sleep(1)
+        spans, rows, _ = evidence_for(reply.get('session_id'),
+            lambda rows, spans: validate_cf_outage(rows, spans, before, after, identity=runtime.identity))
+        case.update(records=rows, spans=spans)
+    case['passed'] = True
+    return case
 
 
 def healthy(runtime):

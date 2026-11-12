@@ -55,6 +55,7 @@ for receipt and loss semantics. The [dated native campaign results](../../demos/
 retain the evidence for their historical topology, including independent `cfn_audit`
 readback. Rafael accepted the Minikube Envoy timeout observations as local machine
 performance limitations (`goak.24`); those runs do not qualify the later removal.
-OpenShell audit variants remain unsupported until the
+OpenShell uses the published
 [CFN middleware extension](../specs/openshell-middleware.md#cfn-audit-compatibility)
-is adopted (`hck.2`). Unsupported records are dropped; no local persistence fallback exists.
+for direct delivery. The opt-in verifier reads persisted records from CFN; a compatible-host native
+OpenShell run is still required to qualify this integration (`hck.2`). No local persistence fallback exists.
