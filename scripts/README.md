@@ -80,7 +80,7 @@ random loopback ports, then removes them on success or failure. It does not use 
 Kubernetes cluster or OXP. CF disposition/audit, upstream and OTLP endpoints are isolated
 protocol fixtures; this is not real CF/CE or production CFN qualification.
 
-Build `backend/integration/tracebridgefixture` for the same Linux architecture as
+Build `backend/tests/fixtures/tracebridgefixture` for the same Linux architecture as
 the selected runtime (`CGO_ENABLED=0 GOOS=linux go build` from `backend`), and
 prepare the sidecar plugin and Wasm installer image through the normal build paths.
 Then run:
@@ -153,6 +153,26 @@ Tests run with `-count=1`; missing, skipped or failed required tests fail the ga
   direct CFN append/readback and independent upstream effects. Real CF/CE qualification
   remains separate from these fixture gates.
 
+- Native OpenShell: `make integration-openshell` starts an authenticated pinned
+  NVIDIA gateway, bootstraps the middleware and migrates three original Compose
+  applications through the public controller to actual network-none/nonroot
+  sandboxes. It verifies A2A/MCP/LLM ALLOW/BLOCK with independent receiver counts,
+  linked response-body audit readback, raw TCP/alternate-route denial, concurrency,
+  CF/middleware faults with valid unchanged activation leases, controller restart
+  and native retirement. Evidence is written to `integration-results/openshell/`.
+  Its CF endpoint implements the published contract in memory; this is not a real
+  CFN/CE/OXP or external-model campaign. Unsupported host isolation, missing images
+  or missing evidence fail rather than skip.
+
+OpenShell's owner fixture is under `scripts/integration/openshell/`; private gateway
+trust material is temporary and is not uploaded as evidence. Immutable NVIDIA pins
+are kept aligned with the qualified demo release. Override
+`CONTROLLER_OPERATOR_DOCKER_IMAGE`, `CONTROLLER_APPLICATION_IMAGE`,
+`OPENSHELL_APPLICATION_IMAGE` and `OPENSHELL_INTEGRATION_MIDDLEWARE_IMAGE` when
+selecting prepared images. `INTEGRATION_IMAGES_PREBUILT=1` only inspects source-built
+images; CI's strict loader accepts archives from the current run and commit,
+including the OpenShell middleware and probe, with no release-tag fallback.
+
 For a focused run use `python3 scripts/integration/run_integration.py services` or `envoy`.
 Envoy requires the image built by `make integration-images` (override:
 `ENVOY_PEER_BINDING_IMAGE`). Use `make shadi-integration` for the sender gate.
@@ -192,7 +212,7 @@ Secrets and never installs credentials or a CF fixture.
 `integration/istio_trace_bridge_e2e.py --local-workload` runs the current Linux plugin and
 preserve-mode Wasm in unique disposable Docker resources using the pinned Istio
 Envoy binary. Supply `--plugin`, `--wasm`, `--fixture-binary` (built from
-`backend/integration/tracebridgefixture`) and a new `--output` directory. It
+`backend/tests/fixtures/tracebridgefixture`) and a new `--output` directory. It
 checks local origin, remote spoofing, Pod replacement/revocation and sampled,
 unsampled, original and malformed HTTP carriers, with independent CF/upstream
 counts and final CFN audit records. The CF enforcement/audit endpoints are fixtures; this is not

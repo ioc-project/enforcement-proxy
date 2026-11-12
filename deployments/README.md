@@ -129,7 +129,7 @@ and an independently counted HTTP upstream. Build the sidecar installer, then ru
 
 ```bash
 cd backend
-ENVOY_PEER_BINDING_IMAGE=ioc-enforcement-sidecar:dev go test -run TestEnvoyPeerBindingIntegration -v -count=1 -timeout=90s ./cmd/ioc-sidecar-core
+ENVOY_PEER_BINDING_IMAGE=ioc-enforcement-sidecar:dev go test -run TestEnvoyPeerBindingIntegration -v -count=1 -timeout=90s ./cmd/ioc-sidecar-core/tests
 ```
 
 It verifies missing/wrong certificate identity and wrong routed cluster make zero CF/upstream

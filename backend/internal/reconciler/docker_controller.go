@@ -4,128 +4,28 @@
 package reconciler
 
 import (
-	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"syscall"
 	"time"
 
+	native "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/reconciler/docker/openshell"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/reconciler/internal/artifactfs"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/reconciler/internal/contract"
+	materializer "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/reconciler/material"
+	planmodel "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/reconciler/plan"
+	dockerruntime "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/reconciler/runtime"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/runtimegate"
 )
 
-// DockerSetup is the internal resolved installation plan, not an owner template
-// or route table. Environment holds nonsecret interpolation constants; secrets
-// stay in the original protected EnvFiles.
-type DockerSetup struct {
-	OwnerEnvironmentFile string            `json:"owner_environment_file,omitempty"`
-	Bootstrap            string            `json:"bootstrap"`
-	Version              int               `json:"version,omitempty"`
-	Adapter              string            `json:"adapter,omitempty"`
-	IdentityBinary       string            `json:"identity_binary,omitempty"`
-	StateDirectory       string            `json:"state_directory,omitempty"`
-	Installation         string            `json:"installation"`
-	Project              string            `json:"project"`
-	ProjectDirectory     string            `json:"project_directory"`
-	Files                []string          `json:"files"`
-	EnvFiles             []string          `json:"env_files"`
-	Environment          map[string]string `json:"environment,omitempty"`
-	IdentityFile         string            `json:"identity_file"`
-	IdentityProjection   map[string]string `json:"identity_projection,omitempty"`
-	IdentityReceipt      string            `json:"identity_receipt,omitempty"`
-	OutputDirectory      string            `json:"output_directory"`
-	GatewayService       string            `json:"gateway_service"`
-	GatewayHost          string            `json:"gateway_host"`
-	ListenerPort         int               `json:"listener_port"`
-	OpenShell            *OpenShellOptions `json:"openshell,omitempty"`
-}
-
-func LoadDockerSetup(path string) (DockerSetup, error) {
-	var config DockerSetup
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return config, err
-	}
-	if err = strictJSON(raw, &config); err != nil {
-		return config, fmt.Errorf("invalid Docker installation: %w", err)
-	}
-	return config, config.Validate()
-}
-func strictJSON(raw []byte, value any) error {
-	return strictJSONLimit(raw, value, 1<<20)
-}
-
-func strictJSONLimit(raw []byte, value any, limit int) error {
-	if len(raw) > limit {
-		return errors.New("configuration exceeds limit")
-	}
-	if err := uniqueJSONKeys(raw); err != nil {
-		return err
-	}
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(value); err != nil {
-		return err
-	}
-	if decoder.Decode(new(any)) != io.EOF {
-		return errors.New("expected one JSON document")
-	}
-	return nil
-}
-func (c DockerSetup) Validate() error {
-	if c.IdentityReceipt != "" && !deploymentPath(c.IdentityReceipt) {
-		return errors.New("identity receipt path must be absolute and clean")
-	}
-	if len(c.IdentityProjection) != 0 && c.Adapter != "openshell" {
-		return errors.New("identity projection requires OpenShell")
-	}
-	if c.OwnerEnvironmentFile != "" && !deploymentPath(c.OwnerEnvironmentFile) {
-		return errors.New("owner environment path must be absolute and clean")
-	}
-	if c.Bootstrap != "posix" {
-		return errors.New("explicit posix startup integration required")
-	}
-	if c.Version != 1 {
-		return errors.New("unsupported setup version")
-	}
-	if c.Adapter != "envoy" && c.Adapter != "shadi" && c.Adapter != "openshell" {
-		return errors.New("unsupported adapter")
-	}
-	if c.Adapter == "openshell" {
-		if c.OpenShell == nil {
-			return errors.New("OpenShell gateway installation policy required")
-		}
-		if err := c.OpenShell.Validate(); err != nil {
-			return err
-		}
-	} else if c.OpenShell != nil {
-		return errors.New("OpenShell policy requires the Docker openshell adapter")
-	}
-	if c.StateDirectory != "" && (!filepath.IsAbs(c.StateDirectory) || filepath.Clean(c.StateDirectory) != c.StateDirectory || c.StateDirectory == "/") {
-		return errors.New("state_directory must be an absolute clean directory")
-	}
-	if !validIdentity(c.Installation) || c.Project == "" || c.GatewayService == "" || c.GatewayHost == "" || len(c.Files) == 0 || c.ListenerPort < 1 || c.ListenerPort > 65535 {
-		return errors.New("complete Docker installation configuration required")
-	}
-	for _, p := range append(append([]string{c.ProjectDirectory, c.IdentityFile, c.OutputDirectory}, c.Files...), c.EnvFiles...) {
-		if !filepath.IsAbs(p) || filepath.Clean(p) != p || p == "/" {
-			return errors.New("installation paths must be absolute clean paths")
-		}
-	}
-	if _, _, err := parseWorkloadRef("compose:" + c.Project + "/service:" + c.GatewayService); err != nil {
-		return err
-	}
-	return nil
-}
-
-type dockerPlatform interface {
+type DockerPlatform interface {
 	EngineIdentity(context.Context) (string, error)
 	Model(context.Context) (ComposeModel, string, error)
 	Apply(context.Context, HTTPPlan, string, []string) error
@@ -145,13 +45,13 @@ type dockerControlState struct {
 }
 type DockerController struct {
 	config   DockerSetup
-	platform dockerPlatform
+	platform DockerPlatform
 	state    dockerControlState
 	lock     *os.File
 	reapply  bool
 }
 
-func openDockerController(config DockerSetup, platform dockerPlatform) (*DockerController, error) {
+func OpenDockerController(config DockerSetup, platform DockerPlatform) (*DockerController, error) {
 	if err := config.Validate(); err != nil {
 		return nil, err
 	}
@@ -186,7 +86,7 @@ func openDockerController(config DockerSetup, platform dockerPlatform) (*DockerC
 	}()
 	raw, err := os.ReadFile(filepath.Join(config.OutputDirectory, "state.json"))
 	if errors.Is(err, os.ErrNotExist) {
-		for _, name := range []string{"generations", openShellGenerations, "openshell", "control"} {
+		for _, name := range []string{"generations", materializer.OpenShellGenerations, "openshell", "control"} {
 			if _, err := os.Lstat(filepath.Join(config.OutputDirectory, name)); !errors.Is(err, os.ErrNotExist) {
 				return nil, errors.New("durable state missing; recover installation before adoption")
 			}
@@ -194,7 +94,7 @@ func openDockerController(config DockerSetup, platform dockerPlatform) (*DockerC
 		c.state = dockerControlState{Installation: config.Installation, Phase: "Pending", Epoch: newEpoch()}
 	} else if err != nil {
 		return nil, err
-	} else if err = strictJSON(raw, &c.state); err != nil || c.state.Installation != config.Installation || c.state.Epoch == "" {
+	} else if err = contract.StrictJSON(raw, &c.state); err != nil || c.state.Installation != config.Installation || c.state.Epoch == "" {
 		return nil, errors.New("invalid durable installation state")
 	}
 	control := filepath.Join(config.OutputDirectory, "control")
@@ -233,41 +133,9 @@ func (c *DockerController) Close() {
 		c.lock = nil
 	}
 }
-func atomicControlFile(path string, value any, mode os.FileMode) error {
-	raw, err := json.MarshalIndent(value, "", "  ")
-	if err != nil {
-		return err
-	}
-	f, err := os.CreateTemp(filepath.Dir(path), ".control-")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(f.Name())
-	if err = f.Chmod(mode); err == nil {
-		_, err = f.Write(raw)
-	}
-	if err == nil {
-		err = f.Sync()
-	}
-	closeErr := f.Close()
-	if err != nil {
-		return err
-	}
-	if closeErr != nil {
-		return closeErr
-	}
-	if err = os.Rename(f.Name(), path); err != nil {
-		return err
-	}
-	dir, err := os.Open(filepath.Dir(path))
-	if err != nil {
-		return err
-	}
-	defer dir.Close()
-	return dir.Sync()
-}
+
 func (c *DockerController) persist() error {
-	return atomicControlFile(filepath.Join(c.config.OutputDirectory, "state.json"), c.state, 0600)
+	return artifactfs.AtomicJSON(filepath.Join(c.config.OutputDirectory, "state.json"), c.state, 0600)
 }
 func (c *DockerController) publish(revoked bool, expires time.Time) error {
 	if c.state.Revision == ^uint64(0) {
@@ -277,7 +145,7 @@ func (c *DockerController) publish(revoked bool, expires time.Time) error {
 	if err := c.persist(); err != nil {
 		return err
 	}
-	return atomicControlFile(filepath.Join(c.config.OutputDirectory, "control", "control.json"), runtimegate.State{Epoch: c.state.Epoch, Generation: c.state.Generation, Revision: c.state.Revision, Revoked: revoked, ExpiresAt: expires.UTC()}, 0644)
+	return artifactfs.AtomicJSON(filepath.Join(c.config.OutputDirectory, "control", "control.json"), runtimegate.State{Epoch: c.state.Epoch, Generation: c.state.Generation, Revision: c.state.Revision, Revoked: revoked, ExpiresAt: expires.UTC()}, 0644)
 }
 func (c *DockerController) options() EnvoyOptions {
 	return EnvoyOptions{Installation: c.config.Installation, Epoch: c.state.Epoch, GatewayService: c.config.GatewayService, GatewayHost: c.config.GatewayHost, ListenerPort: c.config.ListenerPort, OutputDirectory: c.config.OutputDirectory}
@@ -289,7 +157,7 @@ func (c *DockerController) buildPlan(ctx context.Context, ids IdentityConfig, mo
 		if err != nil {
 			return HTTPPlan{}, err
 		}
-		ids, err = c.config.projectIdentity(ids)
+		ids, err = c.config.ProjectIdentity(ids)
 		if err != nil {
 			return HTTPPlan{}, err
 		}
@@ -300,7 +168,7 @@ func (c *DockerController) buildPlan(ctx context.Context, ids IdentityConfig, mo
 			if err != nil {
 				return HTTPPlan{}, err
 			}
-			policy, err = openShellTrust(policy)
+			policy, err = native.Trust(policy)
 			if err != nil {
 				return HTTPPlan{}, err
 			}
@@ -318,7 +186,7 @@ func (c *DockerController) buildPlan(ctx context.Context, ids IdentityConfig, mo
 			}
 			plan.OpenShell.Sandboxes[key] = workload
 		}
-		plan.InputFingerprint = shortHash(plan.InputFingerprint + "|" + canonicalRevision)
+		plan.InputFingerprint = contract.ShortHash(plan.InputFingerprint + "|" + canonicalRevision)
 		return plan, err
 	}
 	var expansion *ReplicaExpansion
@@ -365,7 +233,7 @@ func (c *DockerController) buildPlan(ctx context.Context, ids IdentityConfig, mo
 		if err != nil {
 			return HTTPPlan{}, err
 		}
-		plan.InputFingerprint = shortHash(plan.InputFingerprint + "|" + string(raw))
+		plan.InputFingerprint = contract.ShortHash(plan.InputFingerprint + "|" + string(raw))
 		plan.Replicas = expansion
 		plan.ComposeOverride, err = MergeReplicaOverride(plan, expansion, c.config.OutputDirectory)
 		if err != nil {
@@ -374,7 +242,7 @@ func (c *DockerController) buildPlan(ctx context.Context, ids IdentityConfig, mo
 	}
 	// Compiler protocol changes are desired input changes: Reconcile revokes
 	// the prior grant, rotates epoch and chooses fresh immutable artifact paths.
-	plan.InputFingerprint = shortHash(plan.InputFingerprint + "|" + dockerStartupIntegrationRevision)
+	plan.InputFingerprint = contract.ShortHash(plan.InputFingerprint + "|" + planmodel.DockerStartupIntegrationRevision)
 
 	return plan, nil
 }
@@ -406,7 +274,7 @@ func (c *DockerController) Reconcile(ctx context.Context) (result error) {
 	if err := c.qualifyEngine(ctx); err != nil {
 		return err
 	}
-	ids, err := c.config.readIdentity()
+	ids, err := c.config.ReadIdentity()
 	if err != nil {
 		return fmt.Errorf("identity configuration: %w", err)
 	}
@@ -438,7 +306,7 @@ func (c *DockerController) Reconcile(ctx context.Context) (result error) {
 	if err != nil {
 		return err
 	}
-	input := shortHash(plan.InputFingerprint + "|" + digest)
+	input := contract.ShortHash(plan.InputFingerprint + "|" + digest)
 	changed := input != c.state.Input || c.reapply || c.state.Physical == ""
 	if !changed {
 		material, err := c.materialize(plan)
@@ -514,7 +382,7 @@ func (c *DockerController) Reconcile(ctx context.Context) (result error) {
 	}
 	// Apply can wait for minutes. A healthy candidate is not proof that it is
 	// still desired; never activate a revision replaced while it was starting.
-	latest, err := c.config.readIdentity()
+	latest, err := c.config.ReadIdentity()
 	if err != nil {
 		return errors.New("identity configuration invalid after qualification")
 	}
@@ -554,7 +422,7 @@ func (c *DockerController) Reconcile(ctx context.Context) (result error) {
 func RunDockerController(ctx context.Context, config DockerSetup, report func(string, error)) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	c, err := openDockerController(config, &DockerRuntime{Setup: config})
+	c, err := OpenDockerController(config, &DockerRuntime{Setup: config})
 	if err != nil {
 		return err
 	}
@@ -572,8 +440,26 @@ func RunDockerController(ctx context.Context, config DockerSetup, report func(st
 			report(c.state.Phase, err)
 		}
 		previous = status
-		if !waitDockerReconcile(ctx, changes) {
+		if !dockerruntime.WaitDockerReconcile(ctx, changes) {
 			return nil
 		}
 	}
+}
+
+func (c *DockerController) qualifyEngine(ctx context.Context) error {
+	identity, err := c.platform.EngineIdentity(ctx)
+	if err != nil || !dockerruntime.ValidDaemonIdentity(identity) {
+		return errors.New("Docker daemon identity unavailable or invalid")
+	}
+	if c.state.EngineID == "" {
+		if c.state.Generation != "" || c.state.Physical != "" || len(c.state.Services) > 0 {
+			return errors.New("previous physical state has no Docker daemon identity; explicit recovery required")
+		}
+		c.state.EngineID = identity
+		return c.persist()
+	}
+	if c.state.EngineID != identity {
+		return errors.New("Docker daemon identity changed; installation recovery required")
+	}
+	return nil
 }

@@ -76,7 +76,7 @@ The OpenShell adapter:
 - requires authenticated, encrypted middleware transport. `allow_insecure` is permitted only in a
   disclosed local fixture and never in release packaging;
 - reuses the shared CF client, decision logic, deadlines, capture policy, journal and mediation-core,
-  following the `backend/internal/shadiverifier` pattern; it allocates the registered value
+  following the `backend/internal/adapters/shadi` pattern; it allocates the registered value
   `ioc.adapter=openshell_middleware` through the metadata registry;
 - surfaces block as OpenShell's platform-owned denial of the request. That is the explicit denial
   form the supervisor never specified (`x8v`), subject to qualification of what the caller observes.

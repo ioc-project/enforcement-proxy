@@ -93,6 +93,27 @@ class EnvoyParityTest(unittest.TestCase):
         with self.assertRaises(AssertionError):
             module.assert_case('allow', records, spans[:-1], roles, require_gateway=True)
 
+    def test_published_specialist_display_names_keep_completion_requirements(self):
+        roles, records, spans = self.case_data()
+        for span in spans:
+            if span['SpanName'].endswith('_agent.agent'):
+                span['SpanName'] = span['SpanName'].removesuffix('_agent.agent').title() + ' Agent.agent'
+        module = verification()
+        module.assert_case('allow', records, spans, roles, require_gateway=True)
+        for name in ('Schedule Agent.agent', 'Itinerary Agent.agent', 'Concierge Agent.agent'):
+            with self.subTest(name=name), self.assertRaises(AssertionError):
+                module.assert_case('allow', records, [dict(s, StatusCode='Error') if s['SpanName'] == name else s
+                                                    for s in spans], roles, require_gateway=True)
+
+    def test_published_concierge_execution_is_rejected_even_with_unchanged_receipts(self):
+        roles, records, _ = self.case_data()
+        blocked = {**next(r for r in records if r['destinationAgentId'] == 'noa-concierge-agent'),
+                   'appliedOutcome': 'APPLIED_OUTCOME_BLOCKED', 'upstreamInvocation': 'UPSTREAM_INVOCATION_STATE_NOT_CALLED'}
+        snapshot = {role.removeprefix('noa-'): {'instance_id': 'fixture', 'count': 1} for role in roles}
+        with self.assertRaisesRegex(AssertionError, 'reached a protected specialist'):
+            verification().assert_case('block', [blocked], [{'SpanName': 'Concierge Agent.agent'}], roles,
+                                       before=snapshot, after=snapshot)
+
     def test_block_permits_allowed_model_calls_and_outage_can_stop_at_model(self):
         roles, records, _ = self.case_data()
         llm = records[-1]

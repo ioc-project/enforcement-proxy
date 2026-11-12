@@ -31,7 +31,7 @@ The local Compose runtime selects Envoy, SHADi or OpenShell through the shared c
 CFN and its audit storage remain external. Start with the [runtime guide](deployments/README.md).
 
 The replacement AgentBridge flavor is in `crates/ioc-shadi-verifier`,
-`crates/ioc-shadi-host` and `backend/internal/shadiverifier`. It pins unmodified
+`crates/ioc-shadi-host` and `backend/internal/adapters/shadi`. It pins unmodified
 upstream SHADi and shares the existing Go core and direct CFN audit delivery with Envoy.
 The host binary (`ioc-shadi-host`) is published as an image, see [deployments](deployments/README.md#shadi-host-image).
 See the [sender contract](docs/specs/shadi-verifier.md).

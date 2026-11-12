@@ -10,8 +10,8 @@ import (
 	"os/signal"
 	"syscall"
 
+	openshellmiddleware "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/openshell"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/logging"
-	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/openshellmiddleware"
 )
 
 func main() {

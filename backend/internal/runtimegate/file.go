@@ -35,13 +35,14 @@ type State struct {
 	ExpiresAt  time.Time `json:"expires_at"`
 }
 
-type clock interface {
-	sample() (time.Time, time.Duration)
+// Clock provides a coherent wall and monotonic observation for activation leases.
+type Clock interface {
+	Sample() (time.Time, time.Duration)
 }
 
 type systemClock struct{ origin time.Time }
 
-func (c systemClock) sample() (time.Time, time.Duration) {
+func (c systemClock) Sample() (time.Time, time.Duration) {
 	now := time.Now()
 	return now, now.Sub(c.origin)
 }
@@ -54,7 +55,7 @@ type FileGate struct {
 	path          string
 	epoch         string
 	generation    string
-	clock         clock
+	clock         Clock
 	observed      State
 	deadline      time.Duration
 	inactive      bool
@@ -64,10 +65,18 @@ type FileGate struct {
 // NewFile configures a gate without requiring activation at process startup.
 // Missing or invalid state blocks Check until a valid revision is published.
 func NewFile(path, epoch, generation string) (*FileGate, error) {
+	return NewFileWithClock(path, epoch, generation, nil)
+}
+
+// NewFileWithClock uses an explicit host clock; nil selects the system clock.
+func NewFileWithClock(path, epoch, generation string, source Clock) (*FileGate, error) {
 	if !filepath.IsAbs(path) || strings.ContainsRune(path, 0) || strings.TrimSpace(epoch) == "" || strings.TrimSpace(generation) == "" {
 		return nil, errors.New("runtime activation requires an absolute file path, epoch and generation")
 	}
-	return &FileGate{path: path, epoch: epoch, generation: generation, clock: systemClock{origin: time.Now()}, invalidations: 1}, nil
+	if source == nil {
+		source = systemClock{origin: time.Now()}
+	}
+	return &FileGate{path: path, epoch: epoch, generation: generation, clock: source, invalidations: 1}, nil
 }
 
 func (g *FileGate) Check() error {
@@ -91,7 +100,7 @@ func (g *FileGate) checkLocked() error {
 		g.invalidateLocked()
 		return ErrInactive
 	}
-	now, elapsed := g.clock.sample()
+	now, elapsed := g.clock.Sample()
 	if s.Revision < g.observed.Revision {
 		logInvalidObservation("revision_rollback", s.Revision, g.observed.Revision)
 		g.invalidateLocked()

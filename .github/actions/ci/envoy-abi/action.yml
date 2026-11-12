@@ -1,0 +1,141 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
+name: CI envoy-abi
+description: Execute envoy abi checks while the caller owns job gates and permissions.
+inputs:
+  arch:
+    description: Native architecture
+    required: true
+  platform:
+    description: platform
+    required: true
+  vault-url:
+    description: vault url
+    required: false
+    default: ''
+  vault-namespace:
+    description: vault namespace
+    required: false
+    default: ''
+  vault-secret-path:
+    description: vault secret path
+    required: false
+    default: ''
+  role-id:
+    description: role id
+    required: false
+    default: ''
+  secret-id:
+    description: secret id
+    required: false
+    default: ''
+runs:
+  using: composite
+  steps:
+  - uses: actions/setup-go@v5
+    with:
+      go-version: 1.25.9
+      cache-dependency-path: backend/go.sum
+  - uses: docker/setup-buildx-action@v3
+  - name: Restore Go compiler cache
+    id: go-cache
+    uses: actions/cache@v4
+    with:
+      path: ${{ runner.temp }}/go-build-cache
+      key: go-build-v1-${{ runner.os }}-${{ inputs.arch }}-sidecar-${{ hashFiles('backend/go.sum', 'deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar')
+        }}-${{ github.sha }}
+      restore-keys: |
+        go-build-v1-${{ runner.os }}-${{ inputs.arch }}-sidecar-${{ hashFiles('backend/go.sum', 'deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar') }}-
+  - name: Inject Go compiler cache
+    run: bash scripts/ci/go-build-cache.sh restore "$RUNNER_TEMP/go-build-cache"
+    shell: bash
+  - name: Generate CFN module token
+    id: cfn-token
+    uses: ./.github/actions/cfn-token
+    with:
+      vault-url: ${{ inputs.vault-url }}
+      vault-namespace: ${{ inputs.vault-namespace }}
+      vault-secret-path: ${{ inputs.vault-secret-path }}
+      role-id: ${{ inputs.role-id }}
+      secret-id: ${{ inputs.secret-id }}
+  - name: Authenticate private Go module
+    env:
+      CFN_TOKEN: ${{ steps.cfn-token.outputs.token }}
+    run: git config --global url."https://x-access-token:${CFN_TOKEN}@github.com/".insteadOf "https://github.com/"
+    shell: bash
+  - name: Load platform-specific filter
+    uses: docker/build-push-action@v6
+    with:
+      context: .
+      file: deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar
+      platforms: ${{ inputs.platform }}
+      load: true
+      tags: ioc-platform-sidecar:validation
+      secrets: github_token=${{ steps.cfn-token.outputs.token }}
+      cache-from: type=gha,scope=sidecar-${{ inputs.arch }}
+  - name: Verify real Envoy ABI and mTLS peer binding
+    env:
+      ENVOY_PEER_BINDING_IMAGE: ioc-platform-sidecar:validation
+      DOCKER_DEFAULT_PLATFORM: ${{ inputs.platform }}
+    run: cd backend && go test -run '^TestEnvoyPeerBindingIntegration$' -v -count=1 -timeout=180s ./cmd/ioc-sidecar-core/tests
+    shell: bash
+  - name: Load current Wasm installer for Istio tracing regression
+    uses: docker/build-push-action@v6
+    with:
+      context: .
+      file: deployments/docker/Dockerfile.traceparent-wasm
+      platforms: ${{ inputs.platform }}
+      load: true
+      provenance: false
+      sbom: false
+      tags: ioc-platform-wasm:validation
+      cache-from: type=gha,scope=wasm-${{ inputs.arch }}
+  - name: Qualify real Istio active-span bridge and negative control
+    env:
+      DOCKER_DEFAULT_PLATFORM: ${{ inputs.platform }}
+      ISTIO_PROXY_IMAGE: docker.io/istio/proxyv2@sha256:33d4df3e5ada35be28e86fd84212cab895cd506405f3f5eb3dd4c0a33d90c881
+    run: |
+      set -euo pipefail
+      mkdir -p integration-results/istio-trace-artifacts
+      container="$(docker create ioc-platform-sidecar:validation)"
+      trap 'docker rm -f "$container" >/dev/null 2>&1 || true' EXIT
+      docker cp "$container:/ioc_sidecar_core.so" integration-results/istio-trace-artifacts/ioc_sidecar_core.so
+      (cd backend && CGO_ENABLED=0 go build -trimpath -buildvcs=false -o ../integration-results/istio-trace-artifacts/tracebridgefixture ./tests/fixtures/tracebridgefixture)
+      docker pull "$ISTIO_PROXY_IMAGE"
+      python3 scripts/integration/istio_trace_bridge_e2e.py \
+        --plugin integration-results/istio-trace-artifacts/ioc_sidecar_core.so \
+        --fixture-binary integration-results/istio-trace-artifacts/tracebridgefixture \
+        --wasm-image ioc-platform-wasm:validation --envoy-image "$ISTIO_PROXY_IMAGE" \
+        --output integration-results/istio-trace-bridge-negative --without-bridge --expect-negative-control
+      python3 scripts/integration/istio_trace_bridge_e2e.py \
+        --plugin integration-results/istio-trace-artifacts/ioc_sidecar_core.so \
+        --fixture-binary integration-results/istio-trace-artifacts/tracebridgefixture \
+        --wasm-image ioc-platform-wasm:validation --envoy-image "$ISTIO_PROXY_IMAGE" \
+        --output integration-results/istio-trace-bridge-positive
+      python3 scripts/integration/istio_trace_bridge_e2e.py --local-workload \
+        --plugin integration-results/istio-trace-artifacts/ioc_sidecar_core.so \
+        --fixture-binary integration-results/istio-trace-artifacts/tracebridgefixture \
+        --wasm integration-results/istio-trace-bridge-positive/traceparent.wasm --envoy-image "$ISTIO_PROXY_IMAGE" \
+        --output integration-results/istio-trace-local-workload
+    shell: bash
+  - name: Retain real Istio tracing qualification evidence
+    if: always()
+    uses: actions/upload-artifact@v4
+    with:
+      name: istio-trace-bridge-${{ inputs.arch }}
+      path: integration-results/istio-trace-*/
+      if-no-files-found: warn
+  - name: Extract Go compiler cache
+    if: steps.go-cache.outputs.cache-hit != 'true'
+    timeout-minutes: 3
+    run: |
+      if ! timeout --kill-after=10s 120s bash scripts/ci/go-build-cache.sh save "$RUNNER_TEMP/go-build-cache"; then
+        rm -rf -- "$RUNNER_TEMP/go-build-cache"
+        echo "::warning::Go compiler cache export failed or timed out; discarding partial cache."
+      fi
+    shell: bash
+  - name: Remove CFN module credentials
+    if: always()
+    run: rm -f "$GIT_CONFIG_GLOBAL"
+    shell: bash

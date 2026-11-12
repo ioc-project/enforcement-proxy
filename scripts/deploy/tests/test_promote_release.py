@@ -3,7 +3,6 @@
 
 import importlib.util
 from pathlib import Path
-import re
 import unittest
 from unittest.mock import patch
 
@@ -13,25 +12,21 @@ spec.loader.exec_module(p)
 
 class PromotionTest(unittest.TestCase):
     def test_every_ci_tested_image_variant_is_promoted(self):
-        workflow = (Path(__file__).parents[3] / '.github/workflows/ci.yml').read_text()
-        tested = set(re.findall(r'^\s+tag:\s+ghcr\.io/cisco-eti/(\S+)\s*$', workflow, re.MULTILINE))
-        # The Docker operator now shares the native operator matrix builder.
-        shared = re.search(r'      - name: Build Docker operator from the shared native build\n(.*?)(?=      - name:)', workflow, re.DOTALL)
-        self.assertIsNotNone(shared)
-        self.assertIn("if: matrix.image.name == 'operator'", shared.group(1))
-        self.assertIn('target: docker-runtime', shared.group(1))
-        self.assertIn('tags: ${{ env.OPERATOR_DOCKER_IMAGE }}:ci-${{ github.sha }}', shared.group(1))
-        docker_operator = re.search(r'^  OPERATOR_DOCKER_IMAGE: ghcr\.io/cisco-eti/(\S+)$', workflow, re.MULTILINE)
-        self.assertIsNotNone(docker_operator)
-        tested.add(docker_operator.group(1))
-        host = re.search(r'      - name: Build SHADi host from the shared native build\n(.*?)(?=      - name:)', workflow, re.DOTALL)
-        self.assertIsNotNone(host)
-        self.assertIn("if: matrix.image.name == 'operator'", host.group(1))
-        self.assertIn('target: shadi-runtime', host.group(1))
-        self.assertIn('tags: ${{ env.SHADI_HOST_IMAGE }}:ci-${{ github.sha }}', host.group(1))
-        host_image = re.search(r'^  SHADI_HOST_IMAGE: ghcr\.io/cisco-eti/(\S+)$', workflow, re.MULTILINE)
-        self.assertIsNotNone(host_image)
-        tested.add(host_image.group(1))
+        from tests.tooling.ci_workflow import workflow
+        ci = workflow()
+        tested = {entry['tag'].split('ghcr.io/cisco-eti/', 1)[1]
+                  for job in ci['jobs'].values()
+                  for entry in job.get('strategy', {}).get('matrix', {}).get('image', [])}
+        steps = ci['jobs']['container-images']['steps']
+        for name, target, image_var in (
+            ('Build Docker operator from the shared native build', 'docker-runtime', 'OPERATOR_DOCKER_IMAGE'),
+            ('Build SHADi host from the shared native build', 'shadi-runtime', 'SHADI_HOST_IMAGE'),
+        ):
+            step = next(s for s in steps if s.get('name') == name)
+            self.assertEqual(step['if'], "matrix.image.name == 'operator'")
+            self.assertEqual(step['with']['target'], target)
+            self.assertEqual(step['with']['tags'], '${{ env.' + image_var + ' }}:ci-${{ github.sha }}')
+            tested.add(ci['env'][image_var].split('ghcr.io/cisco-eti/', 1)[1])
         self.assertTrue(tested)
         self.assertEqual(set(p.IMAGES), tested)
         self.assertEqual(len(p.IMAGES), len(tested))

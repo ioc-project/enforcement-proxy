@@ -4,6 +4,7 @@
 """Commands contracts."""
 import unittest
 import yaml
+from tests.tooling.ci_workflow import workflow as ci_workflow
 import subprocess
 import sys
 import json
@@ -111,7 +112,7 @@ class ComposeFlavorGraphTest(unittest.TestCase):
 class CIWorkflowTest(unittest.TestCase):
     def test_optional_go_cache_export_is_bounded_and_discards_partial_results(self):
         root = Path(__file__).parents[2]
-        workflow = yaml.safe_load((root / '.github/workflows/ci.yml').read_text())
+        workflow = ci_workflow()
         steps = [step for job in workflow['jobs'].values() for step in job.get('steps', [])
                  if step.get('name') == 'Extract Go compiler cache']
         self.assertTrue(steps)
@@ -139,7 +140,7 @@ class CIWorkflowTest(unittest.TestCase):
                     self.assertEqual('::warning::' in result.stdout, outcome != 'success')
 
     def test_published_images_match_tested_builds_and_require_main(self):
-        workflow = yaml.safe_load((Path(__file__).parents[2] / '.github/workflows/ci.yml').read_text())
+        workflow = ci_workflow()
         build = workflow['jobs']['container-images']
         publish = workflow['jobs']['publish']
         self.assertEqual(publish['if'], "github.event_name == 'push' && github.ref == 'refs/heads/main'")
@@ -193,7 +194,7 @@ class CIWorkflowTest(unittest.TestCase):
                          {'linux/amd64', 'linux/arm64'})
 
     def test_integration_artifacts_are_run_scoped_and_override_global_mcp_tag(self):
-        workflow = yaml.safe_load((Path(__file__).parents[2] / '.github/workflows/ci.yml').read_text())
+        workflow = ci_workflow()
         integration = workflow['jobs']['integration-suites']
         self.assertIn('container-images', integration['needs'])
         self.assertIn('integration-fixtures', integration['needs'])
@@ -210,7 +211,7 @@ class CIWorkflowTest(unittest.TestCase):
 
     def test_mcp_guard_is_native_kernel_tested_and_published_by_trusted_workflow(self):
         root = Path(__file__).parents[2]
-        workflow = yaml.safe_load((root / '.github/workflows/ci.yml').read_text())
+        workflow = ci_workflow()
         image = 'ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-mcp-ingress-guard'
         self.assertEqual(workflow['env'].get('MCP_GUARD_IMAGE'), image)
         build = workflow['jobs']['container-images-other']
@@ -230,7 +231,7 @@ class CIWorkflowTest(unittest.TestCase):
     def test_main_publication_packages_an_immutable_oci_helm_chart(self):
         root = Path(__file__).parents[2]
         workflow = (root / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-        publish = workflow.split("  publish:\n", 1)[1]
+        publish = (root / ".github/actions/ci/publish/action.yml").read_text()
 
         self.assertIn("HELM_CHART_REGISTRY: oci://ghcr.io/cisco-eti/charts", workflow)
         self.assertIn("azure/setup-helm@v4", publish)
@@ -252,8 +253,9 @@ class CIWorkflowTest(unittest.TestCase):
         integration, rest = workflow.split("  integration-suites:\n", 1)[1].split("  live-cf:\n", 1)
         live, publish = rest.split("  publish:\n", 1)
         self.assertIn("github.event.pull_request.head.repo.fork == false", integration)
+        integration += (root / ".github/actions/ci/integration-suite/action.yml").read_text().replace("inputs.suite", "matrix.suite")
         self.assertIn("make integration-images", integration)
-        self.assertIn("suite: [services, envoy, shadi]", integration)
+        self.assertIn("suite: [services, envoy, shadi, openshell]", integration)
         self.assertIn("make integration-${{ matrix.suite }}", integration)
         self.assertIn("needs: [integration-suites]", integration)
         self.assertIn('test "$RESULT" = success', integration)

@@ -7,9 +7,9 @@ BFF, settings/query API or proxy-owned protobuf service. CFN owns audit persiste
 
 - `internal/core/mediation`: transport-neutral allow/block, failure posture and final evidence lifecycle.
 - `internal/core/request`: audit records and writer interfaces used by enforcement.
-- `internal/envoy`, `cmd/ioc-sidecar-core`: HTTP filter and Envoy shared library.
-- `internal/shadiverifier`, `cmd/ioc-shadi-verifier`: private mTLS sender authorization and linked replies.
-- `internal/openshellmiddleware`, `cmd/ioc-openshell-middleware`: authenticated OpenShell middleware.
+- `internal/adapters/envoy`, `cmd/ioc-sidecar-core`: HTTP filter and Envoy shared library.
+- `internal/adapters/shadi`, `cmd/ioc-shadi-verifier`: private mTLS sender authorization and linked replies.
+- `internal/adapters/openshell`, `cmd/ioc-openshell-middleware`: authenticated OpenShell middleware.
 - `pkg/cfenforcement`: published CF disposition/append clients and committed receipt validation.
 - `internal/auditdelivery`: bounded volatile queue, transient retries and independent delivery diagnostics.
 - `internal/auditcodec`: CF-owned protobuf conversion and domain validation.
@@ -21,6 +21,33 @@ BFF, settings/query API or proxy-owned protobuf service. CFN owns audit persiste
 Envoy, SHADi and OpenShell share the Go core and audit delivery. Trusted Rust hosts own SLIM
 transport outside this module. The generated API tree contains external OpenShell bindings;
 CF protobufs come from the pinned upstream Go module.
+
+## Folder ownership
+
+| Folder | Responsibility and placement |
+|---|---|
+| `api/openshell/{extensionv1,middlewarev1}` | Generated external API clients. Keep their generated import paths and package boundaries. |
+| `third_party/openshell/{proto,LICENSE,NOTICE.md}` | Pinned upstream schema sources, generation configuration and license/provenance. Regenerate bindings from these sources. |
+| `cmd/ioc-{operator,openshell-middleware,shadi-verifier,sidecar-core}` | Separate executable or Envoy shared-library entry points. Sidecar `config` owns bootstrap settings, `internal/host` owns runtime wiring, and `tests/testdata` holds its Envoy fixture. |
+| `internal/core/{mediation,request}` | Transport-neutral decision lifecycle and request/audit domain. |
+| `internal/adapters/{envoy,shadi,openshell}` | Adapter data planes, with nested routing/activity context, authentication/configuration and diagnostics packages. |
+| `internal/operator` | Stable API facade over `controller`, shared `common/kube` operations and adapter packages. Discovery, topology, runtime resources and protected state have nested packages; see [operator ownership](internal/operator/README.md). |
+| `internal/reconciler` | Stateful installation supervisor with `declaration`, `environment`, `plan`, `material` and `docker/openshell` packages. The Envoy bootstrap belongs to `plan/templates`; see [reconciliation ownership](internal/reconciler/README.md). |
+| `internal/{activity,auditcodec,auditdelivery,logging,protocolcontext,runtimeconfig,runtimegate,transporttls}` | Focused shared runtime services. Each package owns one concern; adapter-specific setup stays with its controller. |
+| `tests/support/auditpipeline` | Audit-pipeline helpers shared by tests. |
+| `tests/fixtures/{adaptersetup,boundaryfixture,composedfixture,tracebridgefixture}` | Independent executable qualification fixtures. Keep fixture-specific helpers/tests together. |
+| `pkg/cfenforcement` | Stable public CF enforcement/audit client package. |
+| `tests/integration/{operator,cfenforcement}` | Opt-in suites against actual Kubernetes workloads and CF services. |
+| `bpf/mcp_ingress` | One kernel feature with its C loader, shell lifecycle and boundary documentation. |
+
+All unit tests live below a `tests/` child directory of their owning component as `*_test.go`.
+Tests use exported behavior and explicit clock/transport/lifecycle dependencies. Each child
+directory is a separate Go package. This uses the native
+[`testing` package](https://pkg.go.dev/testing) and [`go test` package model](https://go.dev/src/cmd/go/internal/test/test.go).
+`tests/integration` holds external-service and cross-package suites; its native Kubernetes and CF
+checks retain their opt-in environment settings. Executable fixtures keep separate implementation and test directories.
+All suites are discovered by `go test ./...`; targeted checks use `./path/to/package/...` to
+include child suites. See [test layout](tests/README.md).
 
 ## Runtime
 

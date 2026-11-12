@@ -344,8 +344,8 @@ with `degraded`, `local_validation` and `not_called`. Requests already released 
 transport outcome. The gate performs bounded local-file reads without a network service or polling
 goroutine; the [setup contract](adapter-setup.md) owns controller renewal and retirement behavior.
 
-The [gate tests](../../backend/internal/runtimegate/file_test.go) and
-[filter tests](../../backend/internal/envoy/activation_test.go) cover local expiry/revocation,
+The [gate tests](../../backend/internal/runtimegate/tests/file_test.go) and
+[filter tests](../../backend/internal/adapters/envoy/tests/authorization/authorization_test.go) cover local expiry/revocation,
 revision and clock rollback, and a held ALLOW rejected before `Continue`. On 2026-10-30, the rebuilt
 Go filter loaded in actual Envoy. On 2026-11-02, the public Docker drivers passed ten lifecycle
 cases per adapter and seven MCP/two-MAS cases per adapter, with real forwarding effects and

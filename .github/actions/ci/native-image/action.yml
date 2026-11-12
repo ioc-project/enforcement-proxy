@@ -1,0 +1,229 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
+name: CI native-image
+description: Execute native image checks while the caller owns job gates and permissions.
+inputs:
+  image:
+    description: image
+    required: true
+  arch:
+    description: arch
+    required: true
+  vault-url:
+    description: vault url
+    required: false
+    default: ''
+  vault-namespace:
+    description: vault namespace
+    required: false
+    default: ''
+  vault-secret-path:
+    description: vault secret path
+    required: false
+    default: ''
+  role-id:
+    description: role id
+    required: false
+    default: ''
+  secret-id:
+    description: secret id
+    required: false
+    default: ''
+runs:
+  using: composite
+  steps:
+  - name: Reserve disk for native image builds
+    run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost
+    shell: bash
+  - uses: docker/setup-buildx-action@v3
+  - name: Restore Go compiler cache
+    if: fromJSON(inputs.image).go
+    id: go-cache
+    uses: actions/cache@v4
+    with:
+      path: ${{ runner.temp }}/go-build-cache
+      key: go-build-v1-${{ runner.os }}-${{ fromJSON(inputs.arch).name }}-${{ fromJSON(inputs.image).name }}-${{ hashFiles('backend/go.sum', fromJSON(inputs.image).file)
+        }}-${{ github.sha }}
+      restore-keys: |
+        go-build-v1-${{ runner.os }}-${{ fromJSON(inputs.arch).name }}-${{ fromJSON(inputs.image).name }}-${{ hashFiles('backend/go.sum', fromJSON(inputs.image).file) }}-
+  - name: Inject Go compiler cache
+    if: fromJSON(inputs.image).go
+    run: bash scripts/ci/go-build-cache.sh restore "$RUNNER_TEMP/go-build-cache"
+    shell: bash
+  - name: Generate CFN module token
+    if: fromJSON(inputs.image).go
+    id: cfn-token
+    uses: ./.github/actions/cfn-token
+    with:
+      vault-url: ${{ inputs.vault-url }}
+      vault-namespace: ${{ inputs.vault-namespace }}
+      vault-secret-path: ${{ inputs.vault-secret-path }}
+      role-id: ${{ inputs.role-id }}
+      secret-id: ${{ inputs.secret-id }}
+  - name: Race-test authorization adapter image
+    if: (fromJSON(inputs.image).name == 'shadi-verifier' || fromJSON(inputs.image).name == 'openshell-middleware') && fromJSON(inputs.arch).name == 'amd64'
+    uses: docker/build-push-action@v6
+    with:
+      platforms: ${{ fromJSON(inputs.arch).platform }}
+      context: .
+      file: ${{ fromJSON(inputs.image).file }}
+      target: race-test
+      push: false
+      secrets: github_token=${{ steps.cfn-token.outputs.token }}
+      cache-from: type=gha,scope=${{ fromJSON(inputs.image).name }}-${{ fromJSON(inputs.arch).name }}
+      cache-to: type=gha,mode=max,scope=${{ fromJSON(inputs.image).name }}-${{ fromJSON(inputs.arch).name }}
+  - name: Test authorization adapter image
+    if: fromJSON(inputs.image).name == 'shadi-verifier' || fromJSON(inputs.image).name == 'openshell-middleware'
+    uses: docker/build-push-action@v6
+    with:
+      platforms: ${{ fromJSON(inputs.arch).platform }}
+      context: .
+      file: ${{ fromJSON(inputs.image).file }}
+      target: test
+      push: false
+      secrets: github_token=${{ steps.cfn-token.outputs.token }}
+      cache-from: type=gha,scope=${{ fromJSON(inputs.image).name }}-${{ fromJSON(inputs.arch).name }}
+      cache-to: type=gha,mode=max,scope=${{ fromJSON(inputs.image).name }}-${{ fromJSON(inputs.arch).name }}
+  - name: Build runtime image
+    uses: docker/build-push-action@v6
+    with:
+      platforms: ${{ fromJSON(inputs.arch).platform }}
+      provenance: ${{ fromJSON(inputs.image).name != 'mcp-ingress-guard' && !(fromJSON(inputs.arch).name == 'amd64' && contains(fromJSON('["sidecar","wasm","shadi-verifier","shadi-host","slim-mcp-host","openshell-middleware"]'),
+        fromJSON(inputs.image).name)) }}
+      sbom: ${{ fromJSON(inputs.image).name != 'mcp-ingress-guard' && !(fromJSON(inputs.arch).name == 'amd64' && contains(fromJSON('["sidecar","wasm","shadi-verifier","shadi-host","slim-mcp-host","openshell-middleware"]'),
+        fromJSON(inputs.image).name)) }}
+      context: ${{ fromJSON(inputs.image).context }}
+      file: ${{ fromJSON(inputs.image).file }}
+      target: ${{ fromJSON(inputs.image).target }}
+      labels: |
+        org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+        org.opencontainers.image.revision=${{ github.sha }}
+      push: false
+      load: ${{ fromJSON(inputs.image).name == 'mcp-ingress-guard' || (fromJSON(inputs.arch).name == 'amd64' && contains(fromJSON('["sidecar","wasm","shadi-verifier","shadi-host","slim-mcp-host","openshell-middleware"]'),
+        fromJSON(inputs.image).name)) }}
+      tags: ${{ fromJSON(inputs.image).tag }}:ci-${{ github.sha }}
+      secrets: ${{ fromJSON(inputs.image).go && format('github_token={0}', steps.cfn-token.outputs.token) || '' }}
+      cache-from: |
+        type=gha,scope=${{ fromJSON(inputs.image).name }}-${{ fromJSON(inputs.arch).name }}
+        ${{ fromJSON(inputs.image).name == 'operator' && format('type=gha,scope=operator-runtime-{0}', fromJSON(inputs.arch).name) || '' }}
+      cache-to: ${{ fromJSON(inputs.image).name != 'operator' && format('type=gha,mode=max,scope={0}-{1}', fromJSON(inputs.image).name, fromJSON(inputs.arch).name)
+        || '' }}
+  - name: Export native runtime release image
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    uses: ./.github/actions/export-native-image
+    with:
+      name: ${{ fromJSON(inputs.image).name }}
+      image: ${{ fromJSON(inputs.image).tag }}
+      context: ${{ fromJSON(inputs.image).context }}
+      file: ${{ fromJSON(inputs.image).file }}
+      target: ${{ fromJSON(inputs.image).target }}
+      arch: ${{ fromJSON(inputs.arch).name }}
+      token: ${{ fromJSON(inputs.image).go && steps.cfn-token.outputs.token || '' }}
+  - name: Build Docker operator from the shared native build
+    if: fromJSON(inputs.image).name == 'operator'
+    uses: docker/build-push-action@v6
+    with:
+      platforms: ${{ fromJSON(inputs.arch).platform }}
+      context: .
+      file: deployments/docker/Dockerfile.ioc-operator
+      target: docker-runtime
+      provenance: ${{ fromJSON(inputs.arch).name != 'amd64' }}
+      sbom: ${{ fromJSON(inputs.arch).name != 'amd64' }}
+      load: ${{ fromJSON(inputs.arch).name == 'amd64' }}
+      labels: |
+        org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+        org.opencontainers.image.revision=${{ github.sha }}
+      push: false
+      tags: ${{ env.OPERATOR_DOCKER_IMAGE }}:ci-${{ github.sha }}
+      secrets: github_token=${{ steps.cfn-token.outputs.token }}
+      cache-to: type=gha,mode=max,scope=operator-runtime-${{ fromJSON(inputs.arch).name }}
+  - name: Export native Docker operator release image
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && fromJSON(inputs.image).name == 'operator'
+    uses: ./.github/actions/export-native-image
+    with:
+      name: operator-docker
+      image: ${{ env.OPERATOR_DOCKER_IMAGE }}
+      context: .
+      file: deployments/docker/Dockerfile.ioc-operator
+      target: docker-runtime
+      arch: ${{ fromJSON(inputs.arch).name }}
+      token: ${{ fromJSON(inputs.image).go && steps.cfn-token.outputs.token || '' }}
+  - name: Build SHADi host from the shared native build
+    if: fromJSON(inputs.image).name == 'operator'
+    uses: docker/build-push-action@v6
+    with:
+      platforms: ${{ fromJSON(inputs.arch).platform }}
+      context: .
+      file: deployments/docker/Dockerfile.ioc-operator
+      target: shadi-runtime
+      provenance: ${{ fromJSON(inputs.arch).name != 'amd64' }}
+      sbom: ${{ fromJSON(inputs.arch).name != 'amd64' }}
+      load: ${{ fromJSON(inputs.arch).name == 'amd64' }}
+      labels: |
+        org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+        org.opencontainers.image.revision=${{ github.sha }}
+      push: false
+      tags: ${{ env.SHADI_HOST_IMAGE }}:ci-${{ github.sha }}
+      cache-from: |
+        type=gha,scope=operator-${{ fromJSON(inputs.arch).name }}
+        type=gha,scope=operator-runtime-${{ fromJSON(inputs.arch).name }}
+      cache-to: type=gha,mode=max,scope=operator-${{ fromJSON(inputs.arch).name }}
+  - name: Export native SHADi host release image
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && fromJSON(inputs.image).name == 'operator'
+    uses: ./.github/actions/export-native-image
+    with:
+      name: shadi-host
+      image: ${{ env.SHADI_HOST_IMAGE }}
+      context: .
+      file: deployments/docker/Dockerfile.ioc-operator
+      target: shadi-runtime
+      arch: ${{ fromJSON(inputs.arch).name }}
+      token: ${{ fromJSON(inputs.image).go && steps.cfn-token.outputs.token || '' }}
+  - name: Archive current-run integration image
+    if: fromJSON(inputs.arch).name == 'amd64' && contains(fromJSON('["sidecar","wasm","shadi-verifier","shadi-host","slim-mcp-host","operator","openshell-middleware"]'), fromJSON(inputs.image).name)
+    env:
+      IMAGE: ${{ fromJSON(inputs.image).name == 'operator' && env.OPERATOR_DOCKER_IMAGE || fromJSON(inputs.image).tag }}:ci-${{ github.sha }}
+    run: |
+      set -euo pipefail
+      mkdir -p "$RUNNER_TEMP/integration-images"
+      docker image inspect "$IMAGE"
+      docker save "$IMAGE" | gzip -1 > "$RUNNER_TEMP/integration-images/${{ fromJSON(inputs.image).name }}.tar.gz"
+      if [[ '${{ fromJSON(inputs.image).name }}' == operator ]]; then
+        docker save '${{ env.SHADI_HOST_IMAGE }}:ci-${{ github.sha }}' | gzip -1 > "$RUNNER_TEMP/integration-images/shadi-host.tar.gz"
+      fi
+    shell: bash
+  - name: Share current-run integration image
+    if: fromJSON(inputs.arch).name == 'amd64' && contains(fromJSON('["sidecar","wasm","shadi-verifier","shadi-host","slim-mcp-host","operator","openshell-middleware"]'), fromJSON(inputs.image).name)
+    uses: actions/upload-artifact@v4
+    with:
+      name: integration-image-${{ fromJSON(inputs.image).name }}-${{ github.sha }}
+      path: ${{ runner.temp }}/integration-images/*.tar.gz
+      compression-level: 0
+      retention-days: 1
+  - name: Qualify MCP guard on the native Linux kernel
+    if: fromJSON(inputs.image).name == 'mcp-ingress-guard'
+    run: |
+      set -o pipefail
+      mkdir -p integration-results/mcp-guard
+      docker pull python:3.12-slim
+      python3 scripts/integration/mcp_guard_e2e.py \
+        --guard-image '${{ fromJSON(inputs.image).tag }}:ci-${{ github.sha }}' \
+        --python-image python:3.12-slim 2>&1 | tee integration-results/mcp-guard/kernel.log
+    shell: bash
+  - name: Retain MCP kernel qualification evidence
+    if: always() && fromJSON(inputs.image).name == 'mcp-ingress-guard'
+    uses: actions/upload-artifact@v4
+    with:
+      name: mcp-ingress-guard-${{ fromJSON(inputs.arch).name }}
+      path: integration-results/mcp-guard/
+      if-no-files-found: warn
+  - name: Extract Go compiler cache
+    if: fromJSON(inputs.image).go && steps.go-cache.outputs.cache-hit != 'true'
+    timeout-minutes: 3
+    run: |
+      if ! timeout --kill-after=10s 120s bash scripts/ci/go-build-cache.sh save "$RUNNER_TEMP/go-build-cache"; then
+        rm -rf -- "$RUNNER_TEMP/go-build-cache"
+        echo "::warning::Go compiler cache export failed or timed out; discarding partial cache."
+      fi
+    shell: bash

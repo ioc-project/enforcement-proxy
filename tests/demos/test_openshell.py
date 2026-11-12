@@ -4,7 +4,7 @@
 """Offline NOA OpenShell contracts. No Docker processes or live CF calls."""
 import asyncio
 from copy import deepcopy
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
 import importlib.util
 from io import BytesIO, StringIO
 import json
@@ -73,6 +73,59 @@ class OpenShellAuditPaginationTest(unittest.TestCase):
         with patch.object(verification, 'cfn_audit_records', side_effect=AssertionError('CFN unavailable')):
             with self.assertRaisesRegex(AssertionError, 'CFN unavailable'):
                 verification.audits(['one'])
+
+
+class OpenShellDependencyOutageTest(unittest.TestCase):
+    def test_cfn_audit_is_read_only_after_restoration_and_readiness(self):
+        state = {'running': True, 'ready': False}
+        events = []
+        snapshot = {role: {'instance_id': role, 'count': 1} for role in verification.PROTECTED}
+        runtime = SimpleNamespace(middleware='middleware', project='owned-project', identity=object(),
+                                  counters=lambda: deepcopy(snapshot))
+
+        def run(argv, **kwargs):
+            if argv[1] == 'inspect' and 'Labels' in argv[3]:
+                value = {'com.docker.compose.project': runtime.project,
+                         'com.docker.compose.service': 'ioc-scale-cfn-svc'}
+            elif argv[1] == 'stop':
+                state['running'] = False
+                events.append('stop')
+                value = {}
+            elif argv[1] == 'start':
+                state['running'] = True
+                events.append('start')
+                value = {}
+            else:
+                status = 'healthy' if state['ready'] else 'starting'
+                value = {'Running': state['running'], 'Health': {'Status': status}}
+                if state['running']:
+                    events.append(status)
+                    state['ready'] = True
+            return SimpleNamespace(stdout=json.dumps(value))
+
+        @contextmanager
+        def probe(_):
+            def trigger():
+                self.assertFalse(state['running'])
+                events.append('probe')
+                return {'outcome': 'refused: HTTPStatusError', 'session_id': 'native-session'}
+            yield trigger
+
+        def read(session, check):
+            self.assertTrue(state['running'], 'CFN audit requested while CFN is stopped')
+            self.assertIn('healthy', events, 'CFN audit requested before readiness')
+            events.append('audit')
+            return [], [{'auditRecordId': 'persisted-outage'}], True
+
+        with patch.object(verification, 'run', side_effect=run), \
+                patch.object(verification, 'prepared_model_probe', probe), \
+                patch.object(verification, 'model_receipt', return_value={'llm': {'instance_id': 'provider', 'count': 1}}), \
+                patch.object(verification, 'evidence_for', side_effect=read), \
+                patch.object(verification.time, 'sleep'):
+            result = verification.dependency_outage(runtime, 'cfn')
+        self.assertTrue(result['passed'])
+        self.assertEqual(events, ['stop', 'probe', 'start', 'starting', 'healthy', 'audit'])
+        self.assertEqual(result['records'], [{'auditRecordId': 'persisted-outage'}])
 
 
 class OpenShellVerifierConfigurationTest(unittest.TestCase):

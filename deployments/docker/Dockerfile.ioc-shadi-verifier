@@ -28,12 +28,12 @@ COPY --from=source /src ./
 
 FROM test-source AS test
 RUN --mount=type=cache,target=/root/.cache/go-build \
-    go test -count=1 ./internal/shadiverifier/... ./internal/core/mediation/...
+    go test -count=1 ./internal/adapters/shadi/... ./internal/core/mediation/...
 
 # ThreadSanitizer requires a native address-space layout, not ARM64 under QEMU.
 FROM test-source AS race-test
 RUN --mount=type=cache,target=/root/.cache/go-build \
-    go test -race -count=1 ./internal/shadiverifier/... ./internal/core/mediation/...
+    go test -race -count=1 ./internal/adapters/shadi/... ./internal/core/mediation/...
 
 FROM debian:bookworm-slim AS runtime
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
