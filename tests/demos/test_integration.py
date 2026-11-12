@@ -135,6 +135,64 @@ class DemoEvidenceTest(unittest.TestCase):
                 'page': 0, 'pageSize': 100, 'totalElements': 101}})),
                 'http://cfn', '2026-11-05T12:00:00Z')
 
+    def test_cfn_audit_scan_restarts_when_appends_move_offset_pages(self):
+        from scripts.demos import check_cf_contract as contract
+        from urllib.parse import parse_qs, urlsplit
+        pages = iter([
+            (0, 3, ['a', 'b']), (1, 4, ['b', 'c']),
+            (0, 4, ['new', 'a']), (1, 4, ['b', 'c']),
+        ])
+        def request(url):
+            expected_page, total, ids = next(pages)
+            self.assertEqual(int(parse_qs(urlsplit(url).query)['page'][0]), expected_page)
+            return 200, {'data': [{'source': 'PROXY', 'resource_type': 'ENFORCEMENT_PROXY',
+                'audit_information': {'audit_record_id': value}} for value in ids],
+                'pageInfo': {'page': expected_page, 'pageSize': 2, 'totalElements': total}}
+        self.assertEqual([row['auditRecordId'] for row in contract.audit_records(request, 'http://cfn')],
+                         ['new', 'a', 'b', 'c'])
+
+    def test_cfn_audit_scan_still_rejects_duplicates_in_an_unchanged_listing(self):
+        from scripts.demos import check_cf_contract as contract
+        from urllib.parse import parse_qs, urlsplit
+        def request(url):
+            page = int(parse_qs(urlsplit(url).query)['page'][0])
+            ids = [['a', 'b'], ['b', 'c']][page]
+            return 200, {'data': [{'id': f'row-{page}-{value}', 'source': 'PROXY', 'resource_type': 'ENFORCEMENT_PROXY',
+                'audit_information': {'audit_record_id': value}} for value in ids],
+                'pageInfo': {'page': page, 'pageSize': 2, 'totalElements': 4}}
+        with self.assertRaisesRegex(AssertionError, 'Duplicate CFN audit record'):
+            contract.audit_records(request, 'http://cfn')
+
+    def test_cfn_audit_scan_restarts_when_count_precedes_a_page_shifting_insert(self):
+        from scripts.demos import check_cf_contract as contract
+        from urllib.parse import parse_qs, urlsplit
+        pages = iter([
+            (0, 3, ['a', 'b']), (1, 3, ['b', 'c']),
+            (0, 4, ['new', 'a']), (1, 4, ['b', 'c']),
+        ])
+        def request(url):
+            expected_page, total, ids = next(pages)
+            self.assertEqual(int(parse_qs(urlsplit(url).query)['page'][0]), expected_page)
+            return 200, {'data': [{'id': 'row-' + value, 'source': 'PROXY', 'resource_type': 'ENFORCEMENT_PROXY',
+                'audit_information': {'audit_record_id': value}} for value in ids],
+                'pageInfo': {'page': expected_page, 'pageSize': 2, 'totalElements': total}}
+        self.assertEqual([row['auditRecordId'] for row in contract.audit_records(request, 'http://cfn')],
+                         ['new', 'a', 'b', 'c'])
+
+    def test_cfn_audit_scan_bounds_restarts_under_continuous_appends(self):
+        from scripts.demos import check_cf_contract as contract
+        from urllib.parse import parse_qs, urlsplit
+        clock = [0.0]
+        def request(url):
+            clock[0] += .2
+            page = int(parse_qs(urlsplit(url).query)['page'][0])
+            return 200, {'data': [{'source': 'PROXY', 'resource_type': 'ENFORCEMENT_PROXY',
+                'audit_information': {'audit_record_id': str(page)}}],
+                'pageInfo': {'page': page, 'pageSize': 1, 'totalElements': 10 + int(clock[0] * 10)}}
+        with patch.object(contract.time, 'monotonic', side_effect=lambda: clock[0]):
+            with self.assertRaisesRegex(AssertionError, 'deadline'):
+                contract.audit_records(request, 'http://cfn', timeout=1)
+
     def test_readback_metadata_maps_are_exact_and_keep_literal_keys(self):
         spec = importlib.util.spec_from_file_location('demo_cf_contract', ROOT / 'scripts/demos/check_cf_contract.py')
         contract = importlib.util.module_from_spec(spec)
