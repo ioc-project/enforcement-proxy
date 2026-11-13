@@ -20,6 +20,22 @@ SPDX-License-Identifier: Apache-2.0
 {{- end }}
 {{- end }}
 {{- $container := index $pod.containers 0 }}
+{{- if and (eq $.Values.adapter "openshell") (has $name (list "noa" "noa-moderator" "noa-schedule-agent" "noa-itinerary-agent" "noa-concierge-agent" "noa-mcp")) }}
+{{- /* Helm merges maps with chart defaults; remove unsupported source semantics
+explicitly so an omitted Python overlay key cannot reintroduce a volume/probe. */}}
+{{- range $key := list "volumes" "initContainers" "securityContext" "serviceAccountName" "enableServiceLinks" }}
+{{- $_ := unset $pod $key }}
+{{- end }}
+{{- /* Explicitly reset both aliases: omission can preserve a prior custom
+serviceAccount through Kubernetes defaulting during a Helm upgrade. */}}
+{{- $_ := set $pod "serviceAccountName" "default" }}
+{{- $_ := set $pod "serviceAccount" "default" }}
+{{- $_ := set $pod "automountServiceAccountToken" false }}
+{{- range $key := list "resources" "securityContext" "volumeMounts" "livenessProbe" "startupProbe" }}
+{{- $_ := unset $container $key }}
+{{- end }}
+{{- $_ := set $container "readinessProbe" (dict "exec" $container.readinessProbe.exec) }}
+{{- end }}
 {{- $_ := set $container "image" (include "noa.image" (dict "image" (required (printf "images.%s is required" $workload.imageKey) (index $.Values.images $workload.imageKey)) "environment" $.Values.environment)) }}
 {{- range $env := $container.env }}
 {{- if hasKey $env "value" }}{{ $_ := set $env "value" (include "noa.value" $env.value) }}{{ end }}
@@ -43,20 +59,30 @@ SPDX-License-Identifier: Apache-2.0
 {{- end }}
 {{- $annotations = merge $annotations ($workload.podAnnotations | default dict) }}
 {{- $metadata := dict "name" $name "namespace" $.Release.Namespace "labels" $podLabels }}
+{{- $deploymentMetadata := deepCopy $metadata }}
+{{- with $workload.deploymentAnnotations }}
+{{- $_ := set $deploymentMetadata "annotations" (deepCopy .) }}
+{{- end }}
 {{- $template := dict "metadata" (dict "labels" $podLabels "annotations" $annotations) "spec" $pod }}
 {{- $replicas := 1 }}
 {{- if hasKey $workload "replicas" }}{{ $replicas = int $workload.replicas }}{{- end }}
 {{- $spec := dict "replicas" $replicas "selector" (dict "matchLabels" (dict "app" $name)) "strategy" $workload.strategy "template" $template }}
 ---
-{{ dict "apiVersion" "apps/v1" "kind" "Deployment" "metadata" (merge (dict "name" (include "noa.deployment" (dict "root" $ "name" $name))) (deepCopy $metadata)) "spec" $spec | toPrettyJson }}
+{{ dict "apiVersion" "apps/v1" "kind" "Deployment" "metadata" (merge (dict "name" (include "noa.deployment" (dict "root" $ "name" $name))) (deepCopy $deploymentMetadata)) "spec" $spec | toPrettyJson }}
 {{- $ports := $workload.servicePorts | default list }}
 {{- if not $workload.servicePorts }}
 {{- range $port := $container.ports }}
 {{- $ports = append $ports (dict "name" $port.name "port" $port.containerPort "targetPort" $port.containerPort) }}
 {{- end }}
 {{- end }}
+{{- $serviceSelector := dict "app" $name }}
+{{- $nativeRouting := index ($.Values.nativeServiceRouting | default dict) $name }}
+{{- if and (eq $.Values.adapter "openshell") $nativeRouting }}
+{{- $serviceSelector = deepCopy $nativeRouting.selector }}
+{{- $ports = deepCopy $nativeRouting.ports }}
+{{- end }}
 ---
-{{ dict "apiVersion" "v1" "kind" "Service" "metadata" $metadata "spec" (dict "selector" (dict "app" $name) "ports" $ports) | toPrettyJson }}
+{{ dict "apiVersion" "v1" "kind" "Service" "metadata" $metadata "spec" (dict "selector" $serviceSelector "ports" $ports) | toPrettyJson }}
 {{- end }}
 {{- end }}
 {{- range $name, $spec := .Values.persistence }}

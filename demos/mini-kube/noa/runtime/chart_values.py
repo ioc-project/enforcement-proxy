@@ -25,8 +25,8 @@ def merge(target, patch):
 def values(images=None, mas_id='', registry=True, stack=True, env=None, activate=True, ce_active=False):
     env = settings.environment() if env is None else env
     adapter = env.get('DEMO_ADAPTER', 'envoy')
-    if adapter not in ('envoy', 'shadi'):
-        raise ValueError('adapter must be envoy or shadi')
+    if adapter not in ('envoy', 'shadi', 'openshell'):
+        raise ValueError('adapter must be envoy, shadi or openshell')
     result = settings.expand(yaml.safe_load((DEMO / 'helm/values.yaml').read_text()), env)
     import names
     result.update(adapter=adapter, deploymentPrefix=names.prefix(env))
@@ -39,6 +39,9 @@ def values(images=None, mas_id='', registry=True, stack=True, env=None, activate
     if adapter == 'shadi':
         from shadi import values_overlay
         result = values_overlay(result, result['images'])
+    if adapter == 'openshell':
+        from openshell_runtime import values_overlay
+        result = values_overlay(result, result['images'])
     # Public provider destination stays in the native application settings.
     # The trusted controller reads it without resolving Kubernetes Secret data.
     for name, workload in result['workloads'].items():
@@ -47,11 +50,12 @@ def values(images=None, mas_id='', registry=True, stack=True, env=None, activate
                 for entry in container.get('env', []):
                     if entry['name'] == 'AI_GATEWAY_BASE_URL':
                         entry.pop('valueFrom', None)
-                        entry['value'] = env.get('AI_GATEWAY_BASE_URL') or 'https://gateway.example.test/v1'
+                        entry['value'] = env.get('NOA_K8S_APPLICATION_LLM_BASE_URL') or env.get('AI_GATEWAY_BASE_URL') or 'https://gateway.example.test/v1'
     import protected
     protected.configure(result, env)
     from mcp_guard import protect
-    protect(result, adapter)
+    if adapter != 'openshell':
+        protect(result, adapter)
     if env.get('DEMO_CONTENT_CONFIG'):
         raise ValueError('DEMO_CONTENT_CONFIG cannot override the native canonical identity policy')
     if mas_id and env.get('ADAPTER_IDENTITY_CONFIG'):
@@ -75,12 +79,14 @@ def values(images=None, mas_id='', registry=True, stack=True, env=None, activate
             if adapter == 'shadi' and name.startswith('noa') and container['name'] == 'app':
                 entries['NOA_DECISION_TIMEOUT'] = {'name': 'NOA_DECISION_TIMEOUT', 'value': runtime['CF_ENFORCEMENT_TIMEOUT']}
                 container['env'] = list(entries.values())
-        if (not mas_id or not activate) and name.startswith('noa'):
+        if adapter == 'openshell' and name in ('noa-moderator','noa-schedule-agent','noa-itinerary-agent','noa-concierge-agent','noa-mcp'):
+            workload['replicas'] = 0
+        elif (not mas_id or not activate) and name.startswith('noa'):
             workload['replicas'] = 0
     if not mas_id or (not activate and not ce_active) or not env.get('ADAPTER_IDENTITY_CONFIG'):
         result['workloads']['ioc-scale-cf-demo-ce']['replicas'] = 0
     for name in ('noa', 'noa-moderator', 'noa-mcp', 'noa-schedule-agent', 'noa-itinerary-agent', 'noa-concierge-agent'):
-        if name in result['workloads']:
+        if name in result['workloads'] and adapter != 'openshell':
             keys = ('ingress.py',) if name == 'noa' and adapter == 'envoy' else ('execution.py',)
             bound = {'mas_id': mas_id, 'configs': {key: result['configs'].get(key) for key in keys}}
             digest = hashlib.sha256(json.dumps(bound, sort_keys=True).encode()).hexdigest()

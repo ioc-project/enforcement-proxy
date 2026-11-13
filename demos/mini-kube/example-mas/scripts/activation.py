@@ -2,13 +2,36 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """Observe current native grants before committing the demo's owner selection."""
+
 from datetime import datetime, timezone
 import yaml
 import json
+import hashlib
 import identity
 
 OWNER = "ioc.cisco.com/binding"
 GENERATION = "ioc.cisco.com/configuration-hash"
+
+
+def identity_revision(supplied):
+    """Match declaration.IdentityConfig.Revision, including Go JSON string escaping."""
+    normalized = {"workspace": "default", "mas_id": supplied["mas_id"], "workloads": []}
+    for member in sorted(supplied["workloads"], key=lambda item: item["workload_ref"]):
+        item = {"workload_ref": member["workload_ref"], "kind": member["kind"]}
+        for key in ("agent_id", "mcp_server_id"):
+            if member.get(key):
+                item[key] = member[key]
+        normalized["workloads"].append(item)
+    providers = supplied.get("external_destinations", [])
+    if providers:
+        normalized["external_destinations"] = [
+            {"setting": item["setting"], "agent_id": item["agent_id"]}
+            for item in sorted(providers, key=lambda item: item["setting"])
+        ]
+    raw = json.dumps(normalized, ensure_ascii=False, separators=(",", ":"))
+    for char in ("<", ">", "&", "\u2028", "\u2029"):
+        raw = raw.replace(char, "\\u%04x" % ord(char))
+    return hashlib.sha256(raw.encode()).hexdigest()
 
 
 def _controller(metadata, kind):
@@ -23,6 +46,10 @@ def _controller(metadata, kind):
 def grants_ready(source, objects, supplied, adapter, now=None):
     """Check a read-only API snapshot; partial unsupported coverage stays explicit."""
     now = now or datetime.now(timezone.utc)
+    if adapter == "openshell":
+        import openshell_runtime
+
+        return openshell_runtime.grants_ready(source, objects, supplied, now)
     try:
         metadata, data = source["metadata"], source["data"]
         source_uid = metadata["uid"]
@@ -33,18 +60,26 @@ def grants_ready(source, objects, supplied, adapter, now=None):
             or metadata["namespace"] != "ioc-example-mas-operator"
             or data["namespace"] != identity.NAMESPACE
             or data["adapter"] != adapter
-            or yaml.load(data["identity.yaml"], Loader=identity._IdentityLoader) != supplied
+            or yaml.load(data["identity.yaml"], Loader=identity._IdentityLoader)
+            != supplied
         ):
             return False
         required = {
-            item["workload_ref"].split("/Deployment:", 1)[1] for item in supplied["workloads"]
+            item["workload_ref"].split("/Deployment:", 1)[1]
+            for item in supplied["workloads"]
         }
         if not required:
             return False  # Retirement has its own explicit path, never a vacuous grant.
-        deployments = {o["metadata"]["name"]: o for o in objects if o["kind"] == "Deployment"}
-        replicas = {o["metadata"]["uid"]: o for o in objects if o["kind"] == "ReplicaSet"}
+        deployments = {
+            o["metadata"]["name"]: o for o in objects if o["kind"] == "Deployment"
+        }
+        replicas = {
+            o["metadata"]["uid"]: o for o in objects if o["kind"] == "ReplicaSet"
+        }
         pods = [
-            o for o in objects if o["kind"] == "Pod" and not o["metadata"].get("deletionTimestamp")
+            o
+            for o in objects
+            if o["kind"] == "Pod" and not o["metadata"].get("deletionTimestamp")
         ]
         bindings = [
             o
@@ -72,7 +107,8 @@ def grants_ready(source, objects, supplied, adapter, now=None):
                 or type(gate.get("revision")) is not int
                 or gate["revision"] <= 0
                 or gate.get("revoked") is not False
-                or datetime.fromisoformat(gate["expires_at"].replace("Z", "+00:00")) <= now
+                or datetime.fromisoformat(gate["expires_at"].replace("Z", "+00:00"))
+                <= now
             ):
                 return False
             names = (
@@ -95,13 +131,20 @@ def grants_ready(source, objects, supplied, adapter, now=None):
                     or desired <= 0
                     or template.get("labels", {}).get(OWNER) != meta["name"]
                     or template.get("annotations", {}).get(GENERATION) != generation
-                    or (adapter == "envoy" and spec.get("deploymentUID") != depmeta["uid"])
+                    or (
+                        adapter == "envoy"
+                        and spec.get("deploymentUID") != depmeta["uid"]
+                    )
                 ):
                     return False
                 current = []
                 for pod in pods:
                     replica = replicas.get(_controller(pod["metadata"], "ReplicaSet"))
-                    if replica and _controller(replica["metadata"], "Deployment") == depmeta["uid"]:
+                    if (
+                        replica
+                        and _controller(replica["metadata"], "Deployment")
+                        == depmeta["uid"]
+                    ):
                         current.append(pod)
                 if len(current) != desired:
                     return False
@@ -135,15 +178,21 @@ def local_projections_ready(objects, supplied, read_projection):
     """Observe delivered local identity bytes in each actual trusted Envoy proxy."""
     try:
         members = {
-            item["workload_ref"].split("/Deployment:", 1)[1]: item for item in supplied["workloads"]
+            item["workload_ref"].split("/Deployment:", 1)[1]: item
+            for item in supplied["workloads"]
         }
-        deployments = {o["metadata"]["name"]: o for o in objects if o["kind"] == "Deployment"}
+        deployments = {
+            o["metadata"]["name"]: o for o in objects if o["kind"] == "Deployment"
+        }
         pods = {o["metadata"]["uid"]: o for o in objects if o["kind"] == "Pod"}
-        profiles = {o["metadata"]["name"]: o for o in objects if o["kind"] == "ConfigMap"}
+        profiles = {
+            o["metadata"]["name"]: o for o in objects if o["kind"] == "ConfigMap"
+        }
         bindings = [
             o
             for o in objects
-            if o["kind"] == "MediationBinding" and o["spec"].get("workloadName") in members
+            if o["kind"] == "MediationBinding"
+            and o["spec"].get("workloadName") in members
         ]
         if len(bindings) != len(members):
             return False
@@ -167,15 +216,23 @@ def local_projections_ready(objects, supplied, read_projection):
                     "mas_id": supplied["mas_id"],
                     "source_agent_id": member["agent_id"],
                     "namespace": identity.NAMESPACE,
-                    "service_account": deployment["spec"]["template"]["spec"]["serviceAccountName"],
+                    "service_account": deployment["spec"]["template"]["spec"][
+                        "serviceAccountName"
+                    ],
                     "deployment_uid": deployment["metadata"]["uid"],
                 },
                 "pods": binding["status"]["runtimeGate"]["pods"],
             }
-            if not expected["pods"] or json.loads(data["local-workload.json"]) != expected:
+            if (
+                not expected["pods"]
+                or json.loads(data["local-workload.json"]) != expected
+            ):
                 return False
             for uid in expected["pods"]:
-                if json.loads(read_projection(pods[uid]["metadata"]["name"])) != expected:
+                if (
+                    json.loads(read_projection(pods[uid]["metadata"]["name"]))
+                    != expected
+                ):
                     return False
         return True
     except (KeyError, ValueError, TypeError, AttributeError, RuntimeError):

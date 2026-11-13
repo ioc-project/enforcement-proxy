@@ -926,6 +926,16 @@ func TestSHADiConditionsRecoverWithFreshGrantAndResetOnRevocation(t *testing.T) 
 		if fixture.Condition(actual, "AuditCFNReachable") == "True" {
 			t.Fatal("unprobed CFN reported reachable")
 		}
+		if fixture.Condition(actual, "AuditCFNReachable") != "Unknown" {
+			t.Fatalf("%s kept stale audit reachability: %v", stage.phase, actual.Object["status"])
+		}
+		conditions, _, _ := unstructured.NestedSlice(actual.Object, "status", "conditions")
+		for _, raw := range conditions {
+			condition := raw.(map[string]interface{})
+			if condition["type"] == "AuditCFNReachable" && condition["reason"] != "SHADiAuditReachabilityNotObserved" {
+				t.Fatalf("%s kept stale audit failure diagnostics: %v", stage.phase, condition)
+			}
+		}
 		revoked, _, _ := unstructured.NestedBool(actual.Object, "status", "runtimeGate", "revoked")
 		if revoked != stage.revoked {
 			t.Fatal("condition sync changed admission safety")

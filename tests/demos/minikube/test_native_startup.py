@@ -65,12 +65,16 @@ class NativeStartupTest(unittest.TestCase):
 
     def test_application_binary_build_contains_no_test_fixture(self):
         current=driver()
-        with tempfile.TemporaryDirectory() as directory:
-            def command(*args):
-                return directory if args[:2]==('go','env') else ''
-            with patch.object(current,'ADAPTER','envoy'),patch.object(current,'command',side_effect=command) as run:
-                current.build_binaries(Path(directory))
-        commands=[call.args[-1] for call in run.call_args_list if call.args[:2]==('docker','run')]
-        self.assertEqual(len(commands),1)
-        self.assertNotIn('boundaryfixture',commands[0])
-        self.assertIn('ioc-sidecar-core',commands[0])
+        for adapter in ('envoy','shadi'):
+            with self.subTest(adapter=adapter),tempfile.TemporaryDirectory() as directory:
+                def command(*args):
+                    return directory if args[:2]==('go','env') else ''
+                with patch.object(current,'ADAPTER',adapter),patch.object(current,'command',side_effect=command) as run:
+                    current.build_binaries(Path(directory))
+                commands=[call.args[-1] for call in run.call_args_list if call.args[:2]==('docker','run')]
+                self.assertEqual(len(commands),1)
+                self.assertNotIn('boundaryfixture',commands[0])
+                self.assertIn('ioc-sidecar-core' if adapter=='envoy' else 'ioc-shadi-verifier',commands[0])
+                for target in commands[0].replace(';',' ').split():
+                    if target.startswith('./cmd/'):
+                        self.assertTrue((ROOT/'backend'/target).is_dir(), 'Missing native build entrypoint: '+target)

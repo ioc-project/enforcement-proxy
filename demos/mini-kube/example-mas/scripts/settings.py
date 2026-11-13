@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """Own Minikube environment and the public enforcement image policy."""
+
 import json
 import os
 from pathlib import Path
@@ -18,6 +19,7 @@ ENFORCEMENT_IMAGES = {
     "plugin": "SIDECAR_IMAGE",
     "wasm": "TRACEPARENT_WASM_IMAGE",
     "operator": "OPERATOR_IMAGE",
+    "openshell-middleware": "OPENSHELL_MIDDLEWARE_IMAGE",
     "shadi-verifier": "SHADI_VERIFIER_IMAGE",
     "shadi-host": "SHADI_HOST_IMAGE",
     "slim-mcp-host": "SLIM_MCP_HOST_IMAGE",
@@ -29,7 +31,9 @@ def environment(path=None, environ=None):
     shell = dict(os.environ if environ is None else environ)
     owner = Path(path or shell.get("EXAMPLE_K8S_ENV") or DEMO / "config/.env").resolve()
     result = load([owner])
-    result.update({key: value for key, value in shell.items() if value or key not in result})
+    result.update(
+        {key: value for key, value in shell.items() if value or key not in result}
+    )
     result["_enforcement_files"] = [str(owner)]
     result["_enforcement_shell"] = shell | {"PYTHON": sys.executable}
     result.setdefault("EXAMPLE_K8S_PROFILE", "ioc-example-mas")
@@ -55,7 +59,9 @@ def images(base, env):
     result.update(native)
     result["example-mas"] = env.get("EXAMPLE_IMAGE") or "ioc-example-mas-minikube:dev"
     for key in result:
-        result[key] = env.get("EXAMPLE_K8S_IMAGE_" + key.upper().replace("-", "_")) or result[key]
+        result[key] = (
+            env.get("EXAMPLE_K8S_IMAGE_" + key.upper().replace("-", "_")) or result[key]
+        )
     return result
 
 
@@ -135,7 +141,9 @@ def expand(value, env):
             re.search(r"(PASSWORD|TOKEN|SECRET|API_KEY|PRIVATE_KEY)", name)
             or name == "RABBITMQ_URL"
         ):
-            raise ValueError("Sensitive environment setting must use a Kubernetes Secret: " + name)
+            raise ValueError(
+                "Sensitive environment setting must use a Kubernetes Secret: " + name
+            )
         present = name in env and (operator == "-" or bool(env[name]))
         if present:
             return str(env[name])

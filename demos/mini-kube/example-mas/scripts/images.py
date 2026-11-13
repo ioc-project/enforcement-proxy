@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """Acquire current application and immutable native images before enrollment."""
+
 from pathlib import Path
 import re
 import tempfile
@@ -15,6 +16,7 @@ FILES = {
     "plugin": "Dockerfile.enforcement-proxy-runtime-sidecar",
     "wasm": "Dockerfile.traceparent-wasm",
     "operator": "Dockerfile.ioc-operator",
+    "openshell-middleware": "Dockerfile.ioc-openshell-middleware",
     "mcp-guard": "Dockerfile.mcp-ingress-guard",
     "shadi-verifier": "Dockerfile.ioc-shadi-verifier",
     "shadi-host": "Dockerfile.ioc-shadi-host",
@@ -23,11 +25,14 @@ FILES = {
 
 
 def native_keys(adapter):
-    return (
-        ("operator", "plugin", "wasm", "mcp-guard")
-        if adapter == "envoy"
-        else ("operator", "shadi-verifier", "shadi-host", "slim-mcp-host")
-    )
+    choices = {
+        "envoy": ("operator", "plugin", "wasm", "mcp-guard"),
+        "shadi": ("operator", "shadi-verifier", "shadi-host", "slim-mcp-host"),
+        "openshell": ("operator", "openshell-middleware"),
+    }
+    if adapter not in choices:
+        raise ValueError("unknown native adapter")
+    return choices[adapter]
 
 
 def prepare(images, env):
@@ -52,7 +57,7 @@ def prepare(images, env):
                 "-t",
                 images[key],
             ]
-            if key in ("operator", "plugin", "shadi-verifier"):
+            if key in ("operator", "plugin", "shadi-verifier", "openshell-middleware"):
                 if not env.get("GITHUB_TOKEN"):
                     raise ValueError(
                         "GITHUB_TOKEN is required for local private-module product builds"
@@ -96,7 +101,8 @@ def load(cluster, images, env):
         annotations = meta.get("annotations", {})
         if (
             annotations.get("meta.helm.sh/release-name") != helm_deploy.RELEASE
-            or annotations.get("meta.helm.sh/release-namespace") != helm_deploy.NAMESPACE
+            or annotations.get("meta.helm.sh/release-namespace")
+            != helm_deploy.NAMESPACE
             or meta.get("labels", {}).get("app.kubernetes.io/managed-by") != "Helm"
         ):
             raise ValueError("Native registry exists outside this exact demo release")
@@ -111,7 +117,9 @@ def load(cluster, images, env):
             "--ignore-not-found",
         )
         if catalogue.strip():
-            raise ValueError("Existing full release lost its registry; restore it before upgrading")
+            raise ValueError(
+                "Existing full release lost its registry; restore it before upgrading"
+            )
         registry_env = {
             key: value for key, value in env.items() if key != "ADAPTER_IDENTITY_CONFIG"
         }
@@ -133,7 +141,9 @@ def load(cluster, images, env):
             if not re.fullmatch(r"sha256:[a-f0-9]{64}", digest):
                 raise ValueError("Registry returned an invalid native image digest")
             result[key] = "localhost:5000/" + key + "@" + digest
-            command("minikube", "ssh", "-p", cluster.context, "--", "docker", "pull", result[key])
+            import native_images
+
+            native_images.pull(cluster, command, result[key])
     inactive = set(settings.ENFORCEMENT_IMAGES) - set(selected)
     import cf_platform
 
@@ -141,8 +151,28 @@ def load(cluster, images, env):
         inactive.update("oxp-" + name for name in cf_platform.WORKERS)
     cached = set(command("minikube", "image", "ls", "-p", cluster.context).splitlines())
     for image in sorted(
-        {value for key, value in result.items() if key not in inactive and key not in selected}
+        {
+            value
+            for key, value in result.items()
+            if key not in inactive and key not in selected
+        }
     ):
-        if image not in cached:
+        import native_images
+
+        if native_images.node_runtime(cluster) == "containerd":
+            if not command("docker", "image", "inspect", image, check=False).strip():
+                command("docker", "pull", image)
+            key = next(
+                key
+                for key, value in result.items()
+                if value == image and key not in inactive
+            )
+            with cluster.forward("demo-registry", 5000, OPERATOR_NAMESPACE) as registry:
+                reference = native_images.push_local(
+                    cluster, command, key, image, registry
+                )
+            for alias in [key for key, value in result.items() if value == image]:
+                result[alias] = reference
+        elif image not in cached:
             command("minikube", "image", "load", "-p", cluster.context, image)
     return result

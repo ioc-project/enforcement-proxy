@@ -102,9 +102,13 @@ class NativeSDKActivityTest(unittest.TestCase):
         self.assertEqual(len(evidence[0]['cases']), 3)
         records[0]['appliedOutcome'] = 'APPLIED_OUTCOME_BLOCKED'
         failed = []
-        with patch.object(current.time, 'monotonic', side_effect=[0, 100]), self.assertRaises(AssertionError):
+        clock = [0]
+        def query_after_deadline(_):
+            clock[0] = 100
+            return events
+        with patch.object(current.time, 'monotonic', side_effect=lambda: clock[0]), self.assertRaises(AssertionError):
             current.verify_sdk_events(cluster, ROOT, 'ioc-noa-demo',
-                Mock(return_value=(200, {'data': [{'source': 'PROXY', 'resource_type': 'ENFORCEMENT_PROXY', 'audit_information': record} for record in records], 'pageInfo': {'page': 0, 'pageSize': 100, 'totalElements': len(records)}})), 'http://audit', Mock(return_value=events),
+                Mock(return_value=(200, {'data': [{'source': 'PROXY', 'resource_type': 'ENFORCEMENT_PROXY', 'audit_information': record} for record in records], 'pageInfo': {'page': 0, 'pageSize': 100, 'totalElements': len(records)}})), 'http://audit', query_after_deadline,
                 include_llm=False, identities=ids, evidence=failed)
         self.assertFalse(failed[0]['passed'])
         self.assertEqual(failed[0]['records'], records)

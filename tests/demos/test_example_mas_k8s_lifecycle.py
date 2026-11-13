@@ -59,6 +59,10 @@ class NativeLifecycleTest(unittest.TestCase):
         metadata = owned_metadata(driver, 'demo-registry', driver.OPERATOR_NAMESPACE)
         cluster.kubectl.return_value = json.dumps({'metadata': metadata})
         cluster.forward.return_value = nullcontext('http://127.0.0.1:43210')
+        import native_images
+        native_runtime = mock.patch.object(native_images, 'node_runtime', return_value='docker')
+        native_runtime.start()
+        self.addCleanup(native_runtime.stop)
         public = {key: 'fixture/' + key + ':test' for key in (*images.native_keys('envoy'), 'example-mas')}
         digest = 'sha256:' + '1' * 64
         def command(*args):
@@ -230,7 +234,7 @@ class NativeLifecycleTest(unittest.TestCase):
         runner = mock.Mock()
         with mock.patch.object(driver.qualification, 'ensure_release_bundle') as qualify:
             with self.assertRaisesRegex(ValueError, 'another installation'):
-                driver.qualification.ensure(cluster, {}, {}, runner)
+                driver.qualification.ensure(cluster, {}, {}, runner, source_images={})
         qualify.assert_not_called()
         runner.assert_not_called()
         cluster.apply.assert_not_called()

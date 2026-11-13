@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """Live evidence: real calls, independent execution counts and committed CFN records."""
+
 import json
 from pathlib import Path
 import sys
@@ -30,7 +31,14 @@ def request(url, body=None, headers=None):
 def counter(role, cluster):
     rows = json.loads(
         cluster.kubectl(
-            "-n", "ioc-example-mas-demo", "get", "pods", "-l", "app=" + role, "-o", "json"
+            "-n",
+            "ioc-example-mas-demo",
+            "get",
+            "pods",
+            "-l",
+            "app=" + role,
+            "-o",
+            "json",
         )
     )["items"]
     ready = [
@@ -69,13 +77,17 @@ def assert_case(action, status, records, before, after, ids):
     members = {
         m["workload_ref"]
         .split("/Deployment:")[1]
-        .removeprefix("ioc-scale-demo-example-mas-"): m.get("agent_id", m.get("mcp_server_id"))
+        .removeprefix("ioc-scale-demo-example-mas-"): m.get(
+            "agent_id", m.get("mcp_server_id")
+        )
         for m in ids["workloads"]
     }
     assert records and all(
         r.get("masId") == ids["mas_id"] for r in records
     ), "No exact MAS/trace-scoped CFN evidence"
-    assert len({r["auditRecordId"] for r in records}) == len(records), "Duplicate CFN evidence"
+    assert len({r["auditRecordId"] for r in records}) == len(
+        records
+    ), "Duplicate CFN evidence"
     for role in ("worker", "mcp"):
         assert (
             before[role]["pod_uid"] == after[role]["pod_uid"]
@@ -100,7 +112,8 @@ def assert_case(action, status, records, before, after, ids):
         assert status == 200, "Allowed workflow failed"
         for route in (first, edge("worker", "mcp")):
             assert any(
-                r.get("returnedDisposition") == "DISPOSITION_ACTION_ALLOW" for r in route
+                r.get("returnedDisposition") == "DISPOSITION_ACTION_ALLOW"
+                for r in route
             ), "Missing CFN ALLOW"
     else:
         assert status == 403, "Expected a policy refusal, not a transport failure"
@@ -110,8 +123,8 @@ def assert_case(action, status, records, before, after, ids):
 
 
 def run(cluster, values, ids):
-    if values["DEMO_ADAPTER"] not in ("envoy", "shadi"):
-        raise ValueError("This native verification supports Envoy and SHADi")
+    if values["DEMO_ADAPTER"] not in ("envoy", "shadi", "openshell"):
+        raise ValueError("This native verification requires envoy, shadi or openshell")
     out = ROOT / "integration-results" / ("example-mas-minikube-" + uuid.uuid4().hex)
     out.mkdir(parents=True)
     evidence = {
@@ -120,7 +133,10 @@ def run(cluster, values, ids):
         "profile": cluster.context,
         "cases": [],
     }
-    allowed = values.get("EXAMPLE_ALLOWED_TEXT") or "Please normalize this demonstration text."
+    allowed = (
+        values.get("EXAMPLE_ALLOWED_TEXT")
+        or "Please normalize this demonstration text."
+    )
     blocked = values.get("EXAMPLE_BLOCKED_TEXT")
     if not blocked:
         raise ValueError("Configure a BLOCK input matching the actual CE policy")
@@ -130,16 +146,41 @@ def run(cluster, values, ids):
         ) as audit:
             for action, text in (("allow", allowed), ("block", blocked)):
                 trace = uuid.uuid4().hex
-                before = {role: counter(role, cluster) for role in ("worker", "mcp")}
+                native = None
+                if values["DEMO_ADAPTER"] == "openshell":
+                    import openshell_verify
+
+                    native = openshell_verify.inventory(cluster, ids)
+                    before = {
+                        role: openshell_verify.counter(cluster, native, role)
+                        for role in ("worker", "mcp")
+                    }
+                else:
+                    before = {
+                        role: counter(role, cluster) for role in ("worker", "mcp")
+                    }
                 status, result = request(
                     application + "/ask",
                     json.dumps({"question": text}).encode(),
                     {
                         "Content-Type": "application/json",
-                        "traceparent": "00-" + trace + "-" + uuid.uuid4().hex[:16] + "-01",
+                        "traceparent": "00-"
+                        + trace
+                        + "-"
+                        + uuid.uuid4().hex[:16]
+                        + "-01",
                     },
                 )
-                after = {role: counter(role, cluster) for role in ("worker", "mcp")}
+                if native:
+                    after = {
+                        role: openshell_verify.counter(cluster, native, role)
+                        for role in ("worker", "mcp")
+                    }
+                    assert (
+                        openshell_verify.inventory(cluster, ids) == native
+                    ), "Native binding changed during the check"
+                else:
+                    after = {role: counter(role, cluster) for role in ("worker", "mcp")}
                 entry = {
                     "action": action,
                     "trace_id": trace,
@@ -155,6 +196,11 @@ def run(cluster, values, ids):
                     entry["records"] = records
                     try:
                         assert_case(action, status, records, before, after, ids)
+                        if native:
+                            openshell_verify.assert_observations(
+                                action, records, native
+                            )
+                            entry["native_binding"] = native
                         break
                     except AssertionError:
                         if time.monotonic() >= deadline:

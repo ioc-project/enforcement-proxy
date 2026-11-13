@@ -102,9 +102,18 @@ def demo_config(mas_id=None, env=None):
     return result
 
 
+def projection(supplied, adapter, env=None):
+    from copy import deepcopy
+    result = deepcopy(supplied)
+    if adapter == 'openshell':
+        ingress = 'kubernetes:' + NAMESPACE + '/Deployment:' + names.deployment('noa', env)
+        result['workloads'] = [item for item in result['workloads'] if item['workload_ref'] != ingress]
+    return result
+
+
 def entry(mas_id, env=None, adapter='envoy'):
     return {'namespace': NAMESPACE, 'adapter': adapter,
-            'identity': json.dumps(config(mas_id, env), sort_keys=True)}
+            'identity': json.dumps(projection(config(mas_id, env), adapter, env), sort_keys=True)}
 
 
 def policy(raw, supplied, adapter, env=None):

@@ -11,7 +11,7 @@ make demo name=noa adapter=envoy infra=mini-kube action=up
 make demo name=noa adapter=envoy infra=mini-kube action=verify
 ```
 
-Use `adapter=shadi` for the native SHADi integration. `images=local|pull` selects
+Use `adapter=shadi` or `adapter=openshell` for the other native integrations. `images=local|pull` selects
 current-checkout or published enforcement images; `build=false` reuses application
 helpers while pull mode still acquires the selected enforcement images. Install
 Python dependencies in the environment selected by `PYTHON`:
@@ -50,9 +50,11 @@ caller’s HTTP `/ask` forwarding unmediated while retaining its native proxy an
 physical admission; a policy rule alone does not add ingress coverage.
 
 For an already onboarded MAS, supply every intended existing canonical ID in the
-shared [identity artifact](config/identities.yaml). Both adapters use `noa` as
+shared [identity artifact](config/identities.yaml). All adapters retain `noa` as
 caller, `noa-moderator` as moderator, the same three specialists and the same MCP
-server. Empty placeholder IDs are rejected.
+server. Empty placeholder IDs are rejected. OpenShell keeps the complete six-role owner
+artifact and CE policy, selecting only the moderator, three specialists and MCP server
+as five native sandboxes. Its `noa` caller remains routing-only ingress.
 
 ```sh
 make demo name=noa adapter=envoy infra=mini-kube bootstrap=no action=up
@@ -67,12 +69,37 @@ application data and protected admission. It does not authorize a direct bypass.
 
 Use an isolated profile with `NOA_K8S_PROFILE=ioc-noa-<session>` and its own
 `KUBECONFIG`; the default profile is `ioc-istio-qualification`. Startup preserves
-the active kubectl context and reuses a healthy profile. Both adapters require a
+the active kubectl context and reuses a healthy profile. All adapters require a
 platform with enforced NetworkPolicy; new profiles use Calico. Envoy uses the
 pinned Istio CNI profile and dedicated per-workload ServiceAccounts. Every Envoy-adopted
 application container has explicit UID and primary GID 10001, distinct from proxy
 UID/GID 1337. The owning Deployment never embeds `istio-proxy`; the qualified
 injector supplies the actual admitted proxy.
+
+OpenShell starts a new profile with containerd and requires node support for
+`supplementalGroupsPolicy: Strict`. Existing incompatible profiles are rejected;
+select a separate `NOA_K8S_PROFILE` rather than replacing their data. The launcher
+installs the pinned Agent Sandbox v0.1.1 controller and measures actual Calico
+ingress/egress deny/allow behavior before enabling the native backend. Official
+OpenShell v0.1.6 gateway, sandbox and supervisor images stay pinned by digest.
+It supports `up`, `attach`, `images`, `config`, `doctor`, `verify`, `mcp-verify`,
+`status`, `logs`, `execution-containers` and `down` through the public launcher.
+
+```sh
+export NOA_K8S_PROFILE=ioc-noa-openshell
+export KUBECONFIG=/absolute/path/noa-openshell.kubeconfig
+make demo name=noa adapter=openshell infra=mini-kube action=doctor
+make demo name=noa adapter=openshell infra=mini-kube action=up
+make demo name=noa adapter=openshell infra=mini-kube action=mcp-verify
+```
+
+Full OpenShell qualification additionally requires an independently observed model
+receiver via `NOA_OPENSHELL_LLM_RECEIPT_URL` and explicit
+`NOA_OPENSHELL_ALLOW_OUTAGE_TESTS=true`. It exercises A2A/MCP/LLM ALLOW/BLOCK,
+concurrent sessions, direct TCP/alternate-route denial, middleware/CFN outages and
+fresh recovery. The receipt must count the actual configured upstream; an audit
+decision alone cannot establish execution or non-execution. `mcp-verify` runs only
+native MCP cases and CFN readback without model or outage qualification.
 
 The Envoy path keeps application destination addresses and installs transparent
 native Go/Wasm interception. MCP keeps Service port 8001, targets protected ingress
@@ -116,7 +143,7 @@ authentication as enforcement. `AUDIT_QUEUE_CAPACITY` (256) and `AUDIT_RPC_TIMEO
 (2s) bound best-effort delivery. CF/OXP databases remain external; the demo installs
 no proxy PostgreSQL or journal service. Existing data and volumes are retained.
 
-Envoy, SHADi A2A and native SHADi MCP verifiers independently read selected records
+Envoy, SHADi A2A/MCP and OpenShell verifiers independently read selected records
 from CFN after restoring outage dependencies. Evidence includes `cfn_audit` with
 exact IDs; missing, duplicate or changed records fail verification. Historical
 validation remains dated evidence for its prior architecture.
@@ -149,6 +176,8 @@ Kubernetes adds ReplicaSet and Pod suffixes. Services, ServiceAccounts and appli
 without the physical Pod prefix; PVC and credential names stay
 stable. Istio proxies and SHADi hosts remain sidecars of their application Pods.
 Generated per-MAS verifier names remain controller-owned and binding-scoped.
+OpenShell's physical sandbox/supervisor Pods use upstream UUID names; the table
+describes its stopped source Deployments and routing/UI workloads.
 
 Provisioning receipts record the selected deployment prefix. Owner artifacts must
 use the exact Deployment names above (or the configured prefix). Older short-name

@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """Helm lifecycle for the isolated demo; credentials remain outside release values."""
+
 import json
 import ipaddress
 import yaml
@@ -21,7 +22,12 @@ ISTIO_VERSION = "1.30.2"
 def operator_crd_create(cluster):
     """Do not claim a pre-provisioned or another release's binding CRD."""
     raw = cluster.kubectl(
-        "get", "crd", "mediationbindings.ioc.cisco.com", "-o", "json", "--ignore-not-found"
+        "get",
+        "crd",
+        "mediationbindings.ioc.cisco.com",
+        "-o",
+        "json",
+        "--ignore-not-found",
     )
     if not raw.strip():
         return True
@@ -36,7 +42,9 @@ def upgrade_flags(command):
     # Helm 4 defaults to SSA, conflicting with this harness's existing field
     # managers. Do not force ownership; use the Helm 3-compatible update path.
     version = command("helm", "version", "--template", "{{.Version}}").strip()
-    return ["--server-side=false"] if int(version.lstrip("v").split(".")[0]) >= 4 else []
+    return (
+        ["--server-side=false"] if int(version.lstrip("v").split(".")[0]) >= 4 else []
+    )
 
 
 def documents(raw):
@@ -54,12 +62,21 @@ def json_stream(raw):
 
 
 def render(
-    command, images=None, mas_id="", registry=True, stack=True, activate=True, *, resolved=None
+    command,
+    images=None,
+    mas_id="",
+    registry=True,
+    stack=True,
+    activate=True,
+    *,
+    resolved=None,
 ):
     if resolved is None:
         from chart_values import values as demo_values
 
-        resolved = release_values(demo_values(images, mas_id, registry, stack, activate=activate))
+        resolved = release_values(
+            demo_values(images, mas_id, registry, stack, activate=activate)
+        )
     raw = command(
         "helm",
         "template",
@@ -89,7 +106,14 @@ def check_ownership(cluster, objects):
         if namespace == OPERATOR_NAMESPACE and name != "demo-registry":
             raise ValueError("demo chart attempted to own operator resources")
         raw = cluster.kubectl(
-            "-n", namespace, "get", desired["kind"], name, "-o", "json", "--ignore-not-found"
+            "-n",
+            namespace,
+            "get",
+            desired["kind"],
+            name,
+            "-o",
+            "json",
+            "--ignore-not-found",
         )
         if not raw.strip():
             continue
@@ -102,7 +126,9 @@ def check_ownership(cluster, objects):
             or labels.get("app.kubernetes.io/managed-by") != "Helm"
             or labels.get("ioc.cisco.com/demo") not in (None, "example-mas-minikube")
         ):
-            raise ValueError("refusing a resource without this exact demo Helm ownership: " + name)
+            raise ValueError(
+                "refusing a resource without this exact demo Helm ownership: " + name
+            )
 
 
 def retry_failed_initializers(cluster, objects):
@@ -136,7 +162,9 @@ def retry_failed_initializers(cluster, objects):
         ):
             continue
         metadata = live["metadata"]
-        labels, annotations = metadata.get("labels", {}), metadata.get("annotations", {})
+        labels, annotations = metadata.get("labels", {}), metadata.get(
+            "annotations", {}
+        )
         owned = (
             metadata.get("name") == name
             and metadata.get("namespace") == namespace
@@ -169,7 +197,9 @@ def retry_failed_initializers(cluster, objects):
             "--request-timeout=15s",
             data=json.dumps(options),
         )
-        cluster.kubectl("-n", namespace, "wait", "--for=delete", "job/" + name, "--timeout=60s")
+        cluster.kubectl(
+            "-n", namespace, "wait", "--for=delete", "job/" + name, "--timeout=60s"
+        )
 
 
 def api_server_egress(service, slices):
@@ -217,11 +247,14 @@ def api_server_egress(service, slices):
         for item in slices["items"]:
             meta = item["metadata"]
             version = {"IPv4": 4, "IPv6": 6}.get(item["addressType"])
-            matching = [entry for entry in item["ports"] if entry.get("name") == port["name"]]
+            matching = [
+                entry for entry in item["ports"] if entry.get("name") == port["name"]
+            ]
             if (
                 meta.get("namespace") != "default"
                 or meta.get("deletionTimestamp")
-                or meta.get("labels", {}).get("kubernetes.io/service-name") != "kubernetes"
+                or meta.get("labels", {}).get("kubernetes.io/service-name")
+                != "kubernetes"
                 or not version
                 or len(matching) != 1
                 or matching[0].get("protocol", "TCP") != "TCP"
@@ -237,15 +270,20 @@ def api_server_egress(service, slices):
                     or conditions.get("serving") is False
                 ):
                     continue
-                if not isinstance(endpoint["addresses"], list) or not endpoint["addresses"]:
+                if (
+                    not isinstance(endpoint["addresses"], list)
+                    or not endpoint["addresses"]
+                ):
                     raise ValueError()
                 backends.update(
-                    (cidr(address, version), target) for address in endpoint["addresses"]
+                    (cidr(address, version), target)
+                    for address in endpoint["addresses"]
                 )
         if not backends:
             raise ValueError()
         return [
-            {"cidr": address, "port": port} for address, port in sorted(destinations | backends)
+            {"cidr": address, "port": port}
+            for address, port in sorted(destinations | backends)
         ]
     except (ValueError, KeyError, TypeError, AttributeError, IndexError):
         raise ValueError(
@@ -256,7 +294,13 @@ def api_server_egress(service, slices):
 def discover_api_server_egress(cluster):
     service = json.loads(
         cluster.kubectl(
-            "-n", "default", "get", "service/kubernetes", "-o", "json", "--request-timeout=5s"
+            "-n",
+            "default",
+            "get",
+            "service/kubernetes",
+            "-o",
+            "json",
+            "--request-timeout=5s",
         )
     )
     slices = json.loads(
@@ -275,15 +319,23 @@ def discover_api_server_egress(cluster):
     return api_server_egress(service, slices)
 
 
-def install(cluster, command, images=None, mas_id="", stack=True, activate=True, ce_active=False):
+def install(
+    cluster, command, images=None, mas_id="", stack=True, activate=True, ce_active=False
+):
     from chart_values import values as demo_values
 
-    resolved = demo_values(images, mas_id, stack=stack, activate=activate, ce_active=ce_active)
+    resolved = demo_values(
+        images, mas_id, stack=stack, activate=activate, ce_active=ce_active
+    )
     return install_resolved(cluster, command, resolved)
 
 
 def install_resolved(cluster, command, resolved):
     values = release_values(resolved)
+    if values.get("adapter") == "openshell" and values.get("stack", {}).get("enabled"):
+        from openshell_services import prepare_values
+
+        prepare_values(cluster, values)
     if values.get("protectedLocal") and values.get("stack", {}).get("enabled"):
         values["apiServerEgress"] = discover_api_server_egress(cluster)
     _, objects = render(command, resolved=values)
@@ -312,10 +364,17 @@ def install_resolved(cluster, command, resolved):
 
 def install_istio(cluster, command, env=None):
     """Use official pinned charts; preserve shared CRDs from an existing mesh."""
-    chart_base = f"https://istio-release.storage.googleapis.com/charts/base-{ISTIO_VERSION}.tgz"
+    chart_base = (
+        f"https://istio-release.storage.googleapis.com/charts/base-{ISTIO_VERSION}.tgz"
+    )
     chart_pilot = f"https://istio-release.storage.googleapis.com/charts/istiod-{ISTIO_VERSION}.tgz"
     if not cluster.kubectl(
-        "get", "crd", "proxyconfigs.networking.istio.io", "-o", "name", "--ignore-not-found"
+        "get",
+        "crd",
+        "proxyconfigs.networking.istio.io",
+        "-o",
+        "name",
+        "--ignore-not-found",
     ).strip():
         command(
             "helm",
@@ -336,7 +395,9 @@ def install_istio(cluster, command, env=None):
         )
     import settings
 
-    local = (settings.environment() if env is None else env).get("DEMO_ADAPTER", "envoy") == "envoy"
+    local = (settings.environment() if env is None else env).get(
+        "DEMO_ADAPTER", "envoy"
+    ) == "envoy"
     values = {
         "revision": "example",
         "autoscaleEnabled": False,
@@ -378,7 +439,14 @@ def install_istio(cluster, command, env=None):
             path,
         )
         converted = cluster.kubectl(
-            "create", "--dry-run=client", "--validate=false", "-f", "-", "-o", "json", data=raw
+            "create",
+            "--dry-run=client",
+            "--validate=false",
+            "-f",
+            "-",
+            "-o",
+            "json",
+            data=raw,
         )
         objects = json_stream(converted)
         for desired in objects:
@@ -386,25 +454,39 @@ def install_istio(cluster, command, env=None):
             namespace = meta.get("namespace")
             args = ["-n", namespace] if namespace else []
             live = cluster.kubectl(
-                *args, "get", desired["kind"], meta["name"], "-o", "json", "--ignore-not-found"
+                *args,
+                "get",
+                desired["kind"],
+                meta["name"],
+                "-o",
+                "json",
+                "--ignore-not-found",
             )
             if not live.strip():
                 continue
             live_meta = json.loads(live)["metadata"]
             annotations = live_meta.get("annotations", {})
-            if annotations.get("meta.helm.sh/release-name") not in (None, "istio-example"):
+            if annotations.get("meta.helm.sh/release-name") not in (
+                None,
+                "istio-example",
+            ):
                 raise ValueError("example Istio object belongs to another Helm release")
             if annotations.get("meta.helm.sh/release-name") == "istio-example":
                 if (
                     annotations.get("meta.helm.sh/release-namespace") != "istio-system"
-                    or live_meta.get("labels", {}).get("app.kubernetes.io/managed-by") != "Helm"
+                    or live_meta.get("labels", {}).get("app.kubernetes.io/managed-by")
+                    != "Helm"
                 ):
-                    raise ValueError("example Istio object has incompatible Helm ownership")
+                    raise ValueError(
+                        "example Istio object has incompatible Helm ownership"
+                    )
                 # Official chart objects such as ServiceAccounts need not carry
                 # istio.io/rev. Already-owned objects require no adoption patch.
                 continue
             if live_meta.get("labels", {}).get("istio.io/rev") != "example":
-                raise ValueError("refusing to adopt a non-example mesh resource: " + meta["name"])
+                raise ValueError(
+                    "refusing to adopt a non-example mesh resource: " + meta["name"]
+                )
             patch = {
                 "metadata": {
                     "labels": {"app.kubernetes.io/managed-by": "Helm"},

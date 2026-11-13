@@ -114,7 +114,7 @@ class CanonicalIdentityTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             identity.load('relative.yaml')
         with self.assertRaises(ValueError):
-            identity.entry(canonical(), 'openshell')
+            identity.entry(canonical(), 'unsupported')
 
     def test_ce_rules_bind_the_same_typed_ids_for_both_adapters(self):
         raw = json.dumps({'rules': [{'sources': ['coordinator'], 'destinations': ['worker']}],

@@ -23,7 +23,7 @@ the deliverable rather than presenter discretion, and a scenario without them is
 
 ## Executable harnesses
 
-- [NOA Minikube](../../demos/mini-kube/noa/README.md): native Kubernetes MAS, demo-ce and platform with ADR0044 automatic Envoy or SHADi setup; see its validation guide for measured evidence.
+- [NOA Minikube](../../demos/mini-kube/noa/README.md): native Kubernetes MAS, demo-ce and platform with ADR0044 automatic Envoy, SHADi or OpenShell setup; see its validation guide for measured evidence.
 
 - [NOA MAS](../../demos/docker-compose/noa/README.md): upstream moderator and three
   specialists with the demo UI and native Observe OTLP. The UI calls the MAS directly.
@@ -32,12 +32,19 @@ the deliverable rather than presenter discretion, and a scenario without them is
   [current requirements and evidence](../../demos/docker-compose/noa/README.md).
 
 The December release moves AgentBridge enforcement to OpenShell (ADR 0045). Main includes
-the [NOA OpenShell harness](../../demos/docker-compose/noa/openshell/README.md), with
+the [Docker NOA OpenShell harness](../../demos/docker-compose/noa/openshell/README.md) and
+the [native Minikube profile](../../demos/mini-kube/noa/README.md), with
 generated authenticated gateway setup, native HTTP A2A/MCP/model clients and explicit real
 CF/OXP verification requirements. The three Docker flavors now share one running backend,
 owner environment, canonical provisioning and controller state rather than per-flavor CF/audit stacks. The
 [LLM release amendment](../decisions/0046-proposed-december-llm-http-coverage.md) remains Proposed;
 SHADi harnesses remain for its later release.
+The public `make demo name=noa adapter=openshell infra=mini-kube` launcher supports
+`up`, `attach`, `verify`, focused `mcp-verify` and `down`. Its complete six-role
+owner artifact projects to five native sandboxes: moderator, three specialists and
+MCP server. The `noa` caller remains routing-only ingress. The dated generic
+Kubernetes campaign passed 14 real CF/OXP cases per run; a public launcher revision
+requires its own recorded evidence. Production and release qualification remain separate.
 The SHADi profile's governed A2A paths use direct trusted SHADi hosts and sender authorization;
 The NOA Envoy profile uses authenticated HTTP routes. Both deliver audit records directly to CFN through bounded volatile queues.
 The native MCP relay is retired. The NOA SHADi profile separately authorizes experimental
@@ -57,5 +64,8 @@ readback. Rafael accepted the Minikube Envoy timeout observations as local machi
 performance limitations (`goak.24`); those runs do not qualify the later removal.
 OpenShell uses the published
 [CFN middleware extension](../specs/openshell-middleware.md#cfn-audit-compatibility)
-for direct delivery. The opt-in verifier reads persisted records from CFN; a compatible-host native
-OpenShell run is still required to qualify this integration (`hck.2`). No local persistence fallback exists.
+for direct delivery. Its native opt-in verifier checks independent receiver counters,
+actual OXP references, linked middleware records and exact persisted CFN readback.
+The [2026-11-13 generic Kubernetes campaign](../../demos/mini-kube/noa/docs/validation.md)
+records native compatible-host execution; `hck.2` retains its remaining release
+qualification scope. No local persistence fallback exists.

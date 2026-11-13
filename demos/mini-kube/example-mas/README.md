@@ -11,9 +11,11 @@ The A2A message format and Observe event names remain semantic message contracts
 they do not make SHADi's inter-agent transport HTTP. Experimental native MCP tool
 calls also use the controller-managed SLIM hosts.
 
-The public Kubernetes operator currently supports Envoy and SHADi. OpenShell
-Kubernetes support is separate work; requesting it here fails explicitly before
-cluster mutation. The Docker example has its own OpenShell profile.
+Experimental OpenShell uses the native Kubernetes operator from PR #380. Each
+of the three declared owners runs in its own native sandbox; the source
+Deployments stay stopped. The protected identity file, MAS_ID and typed agent/MCP
+IDs remain identical across Envoy, SHADi and OpenShell. Adapter configuration,
+gateway trust, sandbox policies, Service tunnels and activation are controller-owned.
 
 ## Setup
 
@@ -76,13 +78,27 @@ protected identity ConfigMap. The runtime never resolves identities through CFN
 names, URLs or telemetry. Secrets remain Kubernetes Secrets and never enter Helm
 values, canonical IDs, console output or committed examples.
 
-Envoy and SHADi retain the same MAS and exact workload references. Switch with:
+All three adapters retain the same MAS and exact workload references. Switch with:
 
 ```sh
 make demo name=example-mas adapter=shadi infra=mini-kube action=up
 make demo name=example-mas infra=mini-kube action=verify
 make demo name=example-mas adapter=envoy infra=mini-kube action=up
+make demo name=example-mas adapter=openshell infra=mini-kube action=up
 ```
+
+OpenShell requires a containerd profile with Kubernetes v1.35.1, node
+`supplementalGroupsPolicy: Strict` support, and enforced Calico ingress/egress
+policies. Create the compatible profile with
+`make demo name=example-mas adapter=openshell infra=mini-kube action=cluster-up`.
+Use that profile from the start when exercising all three adapters; an existing
+Docker-runtime profile is rejected rather than converted in place. Set
+`EXAMPLE_K8S_PROFILE=ioc-example-mas-openshell` in the protected owner environment
+for an isolated compatible profile. Image staging handles containerd and Docker
+using immutable digests, including cached CF/OXP images of another architecture.
+The launcher installs the pinned Agent Sandbox v0.1.1 controller and measures CNI
+deny/allow behavior before enabling native admission. These checks run during
+explicit `up`/`attach`; `doctor` and `config` remain read-only.
 
 The driver retires the old generation, drains its actual Pods, removes only
 resources with matching owner UIDs, then stages the target integration while
@@ -106,6 +122,9 @@ CFN and management retain their CF names. OXP uses `ioc-scale-oxp-*`.
 Kubernetes adds ReplicaSet and Pod suffixes automatically; Service DNS and
 ServiceAccounts use logical role names. Istio/SHADi hosts are native sidecars;
 their generated bindings and verifier resources remain operator-owned, as in NOA.
+OpenShell uses separate native workload/supervisor Pods with upstream UUID names;
+`action=execution-containers` reports their actual Pod names and immutable UIDs.
+Their canonical identity is still the same declared source Deployment reference.
 
 Envoy uses dedicated ServiceAccounts, Istio CNI, application UID/GID10001,
 qualified proxy admission and protected MCP loopback ingress. SHADi uses native
@@ -124,6 +143,10 @@ make demo name=example-mas infra=mini-kube action=port-forward
 `verify` requires current admitted grants, sends real ALLOW/BLOCK requests,
 checks independent worker/MCP execution counts and stable actual Pod/application
 instances, and independently reads committed exact MAS/trace/member CFN audits.
+OpenShell reads counters through its authenticated native CLI, retains physical
+Pod/sandbox UIDs and requires committed middleware authorization variants plus
+linked response observations on both allowed edges. A transport refusal, stale
+registry, missing response, changed Pod or failure-posture denial cannot pass.
 Evidence is ignored under `integration-results/example-mas-minikube-*`.
 Rendering, unit tests and ready Pods are separate from live enforcement and
 Observe/OXP qualification. Optional OXP analysis providers require their real
@@ -149,3 +172,13 @@ volumes or alter other demos. All Python lifecycle scripts are grouped under
 The small application HTTP endpoints carry an A2A message envelope; this example
 does not implement a complete A2A AgentCard/server or replace the upstream A2A SDK.
 Its SLIM mode selects the native SHADi IPC path explicitly and refuses HTTP fallback.
+
+## Alignment with PR #380
+
+The source now includes OpenShell onboarding, native templates, strict runtime and
+CNI prerequisites, immutable artifact staging, active identity/registry checks,
+Service-route preservation, safe adapter transitions, retirement and committed
+CFN verification. Live `example-mas` Kubernetes qualification has not been run;
+NOA campaign results in PR #380 do not qualify this separate application. Build
+and use the #380 operator when testing before its images are published. Docker
+keeps its own application/setup and its separately dated validation record.

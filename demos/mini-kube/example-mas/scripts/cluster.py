@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """Explicit isolated Minikube context; no implicit kubectl current-context operations."""
+
 from contextlib import contextmanager
 import json
 import re
@@ -19,7 +20,9 @@ def command(*args, data=None, check=True):
         list(map(str, args)), input=data, text=True, capture_output=True, timeout=900
     )
     if check and result.returncode:
-        raise RuntimeError("Command failed: " + str(args[0]) + ": " + result.stderr[-1800:])
+        raise RuntimeError(
+            "Command failed: " + str(args[0]) + ": " + result.stderr[-1800:]
+        )
     return result.stdout
 
 
@@ -95,8 +98,10 @@ class Cluster:
                 process.kill()
                 process.wait(timeout=5)
 
-    def start(self):
-        raw = command("minikube", "status", "-p", self.context, "-o", "json", check=False)
+    def start(self, adapter="envoy"):
+        raw = command(
+            "minikube", "status", "-p", self.context, "-o", "json", check=False
+        )
         try:
             state = json.loads(raw)
         except (ValueError, TypeError):
@@ -120,12 +125,21 @@ class Cluster:
                 "--cpus=8",
                 "--memory=10240",
                 "--cni=calico",
+                *(
+                    ("--container-runtime=containerd", "--kubernetes-version=v1.35.1")
+                    if adapter == "openshell"
+                    else ()
+                ),
             )
         # Both native adapters rely on an actual NetworkPolicy implementation.
-        pods = json.loads(self.kubectl("-n", "kube-system", "get", "pods", "-o", "json"))["items"]
+        pods = json.loads(
+            self.kubectl("-n", "kube-system", "get", "pods", "-o", "json")
+        )["items"]
         if not any(
             p["metadata"]["name"].startswith("calico-node")
             and p.get("status", {}).get("phase") == "Running"
             for p in pods
         ):
-            raise ValueError("The demo requires the qualified Calico NetworkPolicy profile")
+            raise ValueError(
+                "The demo requires the qualified Calico NetworkPolicy profile"
+            )

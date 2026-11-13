@@ -6,6 +6,7 @@ configure returns a new complete values mapping. The caller supplies canonical
 images (including the qualified mcp-guard digest), platform values, and activation
 state. No application objects enter the platform's generic workloads collection.
 """
+
 from copy import deepcopy
 import re
 
@@ -16,14 +17,18 @@ IMAGE = "ioc-example-mas-minikube:dev"
 def configure(values, env, images=None, activate=False):
     result = deepcopy(values)
     adapter = env.get("DEMO_ADAPTER", result.get("adapter", "envoy"))
-    if adapter not in ("envoy", "shadi"):
-        raise ValueError("the native application supports envoy or shadi")
+    if adapter not in ("envoy", "shadi", "openshell"):
+        raise ValueError("the native application supports envoy, shadi or openshell")
     result["adapter"] = adapter
     resolved = result.setdefault("images", {})
     resolved.update(images or {})
     resolved.setdefault("example-mas", env.get("EXAMPLE_IMAGE", IMAGE))
     guard = resolved.get("mcp-guard", "")
-    if adapter == "envoy" and activate and not re.fullmatch(r".+@sha256:[0-9a-f]{64}", guard):
+    if (
+        adapter == "envoy"
+        and activate
+        and not re.fullmatch(r".+@sha256:[0-9a-f]{64}", guard)
+    ):
         raise ValueError(
             "active Envoy MCP requires the release-qualified immutable mcp-guard image"
         )
@@ -64,7 +69,8 @@ def configure(values, env, images=None, activate=False):
                 facts["SHADI_PUBLIC_INGRESS_PORT"] = "8000"
             elif role == "worker":
                 facts.update(
-                    SHADI_MCP_HOST_SERVICE="worker-mcp", SHADI_MCP_TOOLS='["normalize_text"]'
+                    SHADI_MCP_HOST_SERVICE="worker-mcp",
+                    SHADI_MCP_TOOLS='["normalize_text"]',
                 )
             else:
                 facts["SHADI_MCP_HOST_SERVICE"] = "mcp-host"
@@ -97,7 +103,12 @@ def configure(values, env, images=None, activate=False):
         pod = {
             "serviceAccountName": role,
             "automountServiceAccountToken": False,
-            "securityContext": {"runAsNonRoot": True, "runAsUser": uid, "runAsGroup": uid, "fsGroup": uid},
+            "securityContext": {
+                "runAsNonRoot": True,
+                "runAsUser": uid,
+                "runAsGroup": uid,
+                "fsGroup": uid,
+            },
             "containers": [container],
             "volumes": [{"name": "tmp", "emptyDir": {}}],
         }
@@ -124,7 +135,49 @@ def configure(values, env, images=None, activate=False):
         result["application"][role] = {
             "replicas": 1 if activate else 0,
             "podSpec": pod,
-            "podAnnotations": {"sidecar.istio.io/inject": "false"} if adapter == "shadi" else {},
+            "podAnnotations": (
+                {"sidecar.istio.io/inject": "false"} if adapter == "shadi" else {}
+            ),
             "servicePorts": [{"name": "http", "port": port, "targetPort": ingress}],
         }
+    if adapter == "openshell":
+        for role, workload in result["application"].items():
+            workload["replicas"] = 0
+            workload["deploymentAnnotations"] = {
+                "ioc.cisco.com/openshell-replicas": "1"
+            }
+            workload["podAnnotations"] = {"sidecar.istio.io/inject": "false"}
+            pod = workload["podSpec"]
+            for key in (
+                "volumes",
+                "securityContext",
+                "initContainers",
+                "serviceAccountName",
+                "enableServiceLinks",
+            ):
+                pod.pop(key, None)
+            pod["automountServiceAccountToken"] = False
+            pod["serviceAccountName"] = pod["serviceAccount"] = "default"
+            app = pod["containers"][0]
+            app["command"] = ["/usr/local/bin/python", "-m", "example_mas"]
+            for key in (
+                "resources",
+                "securityContext",
+                "volumeMounts",
+                "livenessProbe",
+                "startupProbe",
+            ):
+                app.pop(key, None)
+            app["readinessProbe"] = {"exec": app["readinessProbe"]["exec"]}
+            facts = {entry["name"]: entry for entry in app["env"]}
+            facts["HTTP_CA_FILE"] = {
+                "name": "HTTP_CA_FILE",
+                "value": "/run/openshell-supervisor-ca/material/ca-bundle.crt",
+            }
+            facts["OTLP_HTTP_ENDPOINT"][
+                "value"
+            ] = "http://otel-collector.ioc-example-mas-demo.svc.cluster.local:4318"
+            if role == "mcp":
+                facts["MCP_SERVER_HOST"]["value"] = "0.0.0.0"
+            app["env"] = list(facts.values())
     return result

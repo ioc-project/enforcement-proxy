@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """Complete native example MAS on an isolated Minikube profile."""
+
 import argparse
 from copy import deepcopy
 import json
@@ -28,6 +29,8 @@ import images as image_manager
 import names
 import onboarding
 import qualification
+import native_images
+import openshell_runtime
 import settings
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -49,8 +52,7 @@ def selection(cluster):
 
 
 def resolve(cluster, env):
-    if env.get("ADAPTER_IDENTITY_CONFIG"):
-        return Path(env["ADAPTER_IDENTITY_CONFIG"])
+    configured = env.get("ADAPTER_IDENTITY_CONFIG")
     path = selection(cluster)
     if path.exists():
         value = json.loads(path.read_text())
@@ -59,7 +61,7 @@ def resolve(cluster, env):
             or value["version"] != 1
             or value["context"] != cluster.context
             or value["namespace"] != NAMESPACE
-            or value["adapter"] not in ("envoy", "shadi")
+            or value["adapter"] not in ("envoy", "shadi", "openshell")
             or not isinstance(value["identityFile"], str)
             or not Path(value["identityFile"]).is_absolute()
         ):
@@ -67,7 +69,9 @@ def resolve(cluster, env):
                 "Saved identity selection is invalid; supply complete owner input explicitly"
             )
         env.setdefault("DEMO_ADAPTER", value["adapter"])
-        return Path(value["identityFile"])
+        return Path(configured or value["identityFile"])
+    if configured:
+        return Path(configured)
     path = DEMO / ".local/provisioning" / cluster.context / "identities.json"
     return path if path.is_file() else None
 
@@ -83,18 +87,24 @@ def remember(cluster, env, path):
         "adapter": env["DEMO_ADAPTER"],
         "identityFile": str(path.resolve()),
     }
-    onboarding.provisioner.atomic_write(target, (json.dumps(value, sort_keys=True) + "\n").encode())
+    onboarding.provisioner.atomic_write(
+        target, (json.dumps(value, sort_keys=True) + "\n").encode()
+    )
 
 
 def namespaces(cluster):
     for namespace in (NAMESPACE, OPERATOR_NAMESPACE):
-        raw = cluster.kubectl("get", "namespace", namespace, "-o", "json", "--ignore-not-found")
+        raw = cluster.kubectl(
+            "get", "namespace", namespace, "-o", "json", "--ignore-not-found"
+        )
         if (
             raw.strip()
             and json.loads(raw)["metadata"].get("labels", {}).get("ioc.cisco.com/demo")
             != "example-mas-minikube"
         ):
-            raise ValueError("Namespace already exists outside this example: " + namespace)
+            raise ValueError(
+                "Namespace already exists outside this example: " + namespace
+            )
         value = obj("Namespace", namespace, namespace=namespace)
         value["metadata"]["labels"] = {"ioc.cisco.com/demo": "example-mas-minikube"}
         cluster.apply([value])
@@ -120,13 +130,19 @@ def credentials(cluster, env):
             or meta.get("annotations", {}).get("ioc.cisco.com/installation") != owner
             or not set(required) <= set(value.get("data", {}))
         ):
-            raise ValueError("Existing Secret is outside the complete owned contract: " + name)
-        return {key: base64.b64decode(raw).decode() for key, raw in value.get("data", {}).items()}
+            raise ValueError(
+                "Existing Secret is outside the complete owned contract: " + name
+            )
+        return {
+            key: base64.b64decode(raw).decode()
+            for key, raw in value.get("data", {}).items()
+        }
 
     def write(name, data):
         value = obj("Secret", name, type="Opaque", stringData=data)
         value["metadata"].update(
-            labels={"ioc.cisco.com/demo": owner}, annotations={"ioc.cisco.com/installation": owner}
+            labels={"ioc.cisco.com/demo": owner},
+            annotations={"ioc.cisco.com/installation": owner},
         )
         cluster.apply([value])
 
@@ -181,7 +197,11 @@ def credentials(cluster, env):
 
 def install(cluster, images, env, ids=None, activate=False, ce_active=False):
     values = chart_values.values(
-        images, ids["mas_id"] if ids else "", env=env, activate=activate, ce_active=ce_active
+        images,
+        ids["mas_id"] if ids else "",
+        env=env,
+        activate=activate,
+        ce_active=ce_active,
     )
     return helm_deploy.install_resolved(cluster, command, values)
 
@@ -191,23 +211,15 @@ def operator(cluster, images, env, ids):
     runtime = settings.runtime(env, adapter)
     if adapter == "envoy":
         runtime["MCP_GUARD_IMAGE"] = images["mcp-guard"]
-    else:
+    elif adapter == "shadi":
         runtime.update(
             SHADI_HOST_IMAGE=images["shadi-host"],
             SHADI_MCP_HOST_IMAGE=images["slim-mcp-host"],
             SHADI_VERIFIER_IMAGE=images["shadi-verifier"],
         )
     tag = images["operator"].split("@sha256:")[1][:16]
-    command(
-        "minikube",
-        "ssh",
-        "-p",
-        cluster.context,
-        "--",
-        "docker",
-        "tag",
-        images["operator"],
-        "localhost:5000/operator:" + tag,
+    native_images.tag(
+        cluster, command, images["operator"], "localhost:5000/operator:" + tag
     )
     values = {
         "fullnameOverride": names.PREFIX + "-enforcement",
@@ -228,6 +240,21 @@ def operator(cluster, images, env, ids):
             "identities": {SOURCE: identity.entry(ids, adapter)},
         },
     }
+    if adapter == "openshell":
+        openshell_runtime.require_strict_runtime(cluster)
+        openshell_runtime.install_agent_sandbox(cluster)
+        openshell_runtime.qualify_cni(cluster, images["operator"])
+        runtime.update(
+            OPENSHELL_CLIENT_IMAGE=images["operator"],
+            OPENSHELL_MIDDLEWARE_IMAGE=images["openshell-middleware"],
+        )
+        values["operator"]["release"]["bundleConfigMap"] = ""
+        values["operator"]["istio"]["telemetryProvider"] = ""
+        values["openshell"] = {
+            "enabled": True,
+            "cniQualified": True,
+            "agentSandboxInstalled": True,
+        }
     chart = ROOT / "deployments/helm/ioc-enforcement-proxy"
     with tempfile.TemporaryDirectory(prefix="example-mas-operator-") as temporary:
         path = Path(temporary) / "values.json"
@@ -264,15 +291,21 @@ def operator(cluster, images, env, ids):
 
 def prepared(cluster, ids, adapter):
     deadline = time.monotonic() + 240
-    expected = {x["workload_ref"].split("/Deployment:", 1)[1]: x for x in ids["workloads"]}
+    expected = {
+        x["workload_ref"].split("/Deployment:", 1)[1]: x for x in ids["workloads"]
+    }
     while time.monotonic() < deadline:
         source = json.loads(
-            cluster.kubectl("-n", OPERATOR_NAMESPACE, "get", "configmap/" + SOURCE, "-o", "json")
+            cluster.kubectl(
+                "-n", OPERATOR_NAMESPACE, "get", "configmap/" + SOURCE, "-o", "json"
+            )
         )
         rows = json.loads(
             cluster.kubectl("-n", NAMESPACE, "get", "mediationbindings", "-o", "json")
         )["items"]
-        scoped = [b for b in rows if b["spec"].get("masUID") == source["metadata"]["uid"]]
+        scoped = [
+            b for b in rows if b["spec"].get("masUID") == source["metadata"]["uid"]
+        ]
         patched = {
             b["spec"]["workloadName"]
             for b in scoped
@@ -286,20 +319,25 @@ def prepared(cluster, ids, adapter):
         ready = bool(patched) if adapter == "shadi" else expected.keys() <= patched
         for name, member in expected.items():
             value = json.loads(
-                cluster.kubectl("-n", NAMESPACE, "get", "deployment/" + name, "-o", "json")
+                cluster.kubectl(
+                    "-n", NAMESPACE, "get", "deployment/" + name, "-o", "json"
+                )
             )
             apps = [
-                c for c in value["spec"]["template"]["spec"]["containers"] if c["name"] == "app"
+                c
+                for c in value["spec"]["template"]["spec"]["containers"]
+                if c["name"] == "app"
             ]
             fields = {
                 "MAS_ID": ids["mas_id"],
                 "WORKSPACE": "default",
-                "AGENT_ID" if member["kind"] == "agent" else "MCP_SERVER_ID": member.get(
-                    "agent_id", member.get("mcp_server_id")
-                ),
+                (
+                    "AGENT_ID" if member["kind"] == "agent" else "MCP_SERVER_ID"
+                ): member.get("agent_id", member.get("mcp_server_id")),
             }
             if len(apps) != 1 or any(
-                [e.get("value") for e in apps[0].get("env", []) if e["name"] == key] != [wanted]
+                [e.get("value") for e in apps[0].get("env", []) if e["name"] == key]
+                != [wanted]
                 for key, wanted in fields.items()
             ):
                 ready = False
@@ -315,7 +353,9 @@ def grants(cluster, ids, adapter):
     deadline = time.monotonic() + 300
     while time.monotonic() < deadline:
         source = json.loads(
-            cluster.kubectl("-n", OPERATOR_NAMESPACE, "get", "configmap/" + SOURCE, "-o", "json")
+            cluster.kubectl(
+                "-n", OPERATOR_NAMESPACE, "get", "configmap/" + SOURCE, "-o", "json"
+            )
         )
         rows = json.loads(
             cluster.kubectl(
@@ -345,7 +385,9 @@ def grants(cluster, ids, adapter):
             ):
                 return
         time.sleep(2)
-    raise RuntimeError("Current admitted identity-bound runtime grants did not activate")
+    raise RuntimeError(
+        "Current admitted identity-bound runtime grants did not activate"
+    )
 
 
 def activate(cluster, images, env, ids, path):
@@ -361,10 +403,14 @@ def activate(cluster, images, env, ids, path):
     cluster.wait("ioc-scale-cf-demo-ce")
     onboarding.associate(cluster, ids, env)
     operator(cluster, images, env, ids)
-    prepared(cluster, ids, env["DEMO_ADAPTER"])
+    if env["DEMO_ADAPTER"] == "openshell":
+        grants(cluster, ids, "openshell")
+    else:
+        prepared(cluster, ids, env["DEMO_ADAPTER"])
     install(cluster, images, env, ids, activate=True)
-    for role in names.ROLES:
-        cluster.wait(role)
+    if env["DEMO_ADAPTER"] != "openshell":
+        for role in names.ROLES:
+            cluster.wait(role)
     grants(cluster, ids, env["DEMO_ADAPTER"])
     adapter_transition.complete(cluster, ids, env["DEMO_ADAPTER"], journal)
     remember(cluster, env, path)
@@ -374,7 +420,12 @@ def activate(cluster, images, env, ids, path):
 def up(cluster, env, ids, path, ce_only=False):
     public = chart_values.values(env=env, activate=False)["images"]
     image_manager.prepare(public, env)
-    cluster.start()
+    if env["DEMO_ADAPTER"] == "openshell":
+        cluster.start("openshell")
+        openshell_runtime.require_strict_runtime(cluster)
+        openshell_runtime.install_agent_sandbox(cluster)
+    else:
+        cluster.start()
     namespaces(cluster)
     credentials(cluster, env)
     images = image_manager.load(cluster, public, env)
@@ -415,7 +466,7 @@ def up(cluster, env, ids, path, ce_only=False):
         cluster.wait(role)
     onboarding.bind(cluster, env)
     if env["DEMO_ADAPTER"] == "envoy":
-        qualification.ensure(cluster, images, env, command)
+        qualification.ensure(cluster, images, env, command, source_images=public)
     automatic = DEMO / ".local/provisioning" / cluster.context
     if env.get("DEMO_BOOTSTRAP", "yes") == "yes" and (
         path is None or path == automatic / "identities.json"
@@ -446,9 +497,13 @@ def retired(cluster):
         scoped = [
             b
             for b in rows
-            if b["metadata"].get("annotations", {}).get("ioc.cisco.com/identity-source") == SOURCE
+            if b["metadata"].get("annotations", {}).get("ioc.cisco.com/identity-source")
+            == SOURCE
         ]
-        if all(b.get("status", {}).get("runtimeGate", {}).get("revoked") is True for b in scoped):
+        if all(
+            b.get("status", {}).get("runtimeGate", {}).get("revoked") is True
+            for b in scoped
+        ):
             return
         time.sleep(2)
     raise RuntimeError("Native runtime grants did not confirm retirement")
@@ -456,13 +511,25 @@ def retired(cluster):
 
 def stop(cluster):
     raw = cluster.kubectl(
-        "-n", OPERATOR_NAMESPACE, "get", "configmap/" + SOURCE, "-o", "json", "--ignore-not-found"
+        "-n",
+        OPERATOR_NAMESPACE,
+        "get",
+        "configmap/" + SOURCE,
+        "-o",
+        "json",
+        "--ignore-not-found",
     )
     deployments = []
     for role in names.ROLES:
         name = names.deployment(role)
         value = cluster.kubectl(
-            "-n", NAMESPACE, "get", "deployment/" + name, "-o", "json", "--ignore-not-found"
+            "-n",
+            NAMESPACE,
+            "get",
+            "deployment/" + name,
+            "-o",
+            "json",
+            "--ignore-not-found",
         )
         if not value.strip():
             continue
@@ -476,7 +543,9 @@ def stop(cluster):
             or not meta.get("uid")
             or not meta.get("resourceVersion")
         ):
-            raise ValueError("Application Deployment is outside this exact demo release: " + name)
+            raise ValueError(
+                "Application Deployment is outside this exact demo release: " + name
+            )
         deployments.append(value)
     if raw.strip():
         source = json.loads(raw)
@@ -493,7 +562,11 @@ def stop(cluster):
         value["workloads"] = []
         patch = [
             {"op": "test", "path": "/metadata/uid", "value": meta["uid"]},
-            {"op": "test", "path": "/metadata/resourceVersion", "value": meta["resourceVersion"]},
+            {
+                "op": "test",
+                "path": "/metadata/resourceVersion",
+                "value": meta["resourceVersion"],
+            },
             {
                 "op": "replace",
                 "path": "/data/identity.yaml",
@@ -513,7 +586,11 @@ def stop(cluster):
         meta = value["metadata"]
         patch = [
             {"op": "test", "path": "/metadata/uid", "value": meta["uid"]},
-            {"op": "test", "path": "/metadata/resourceVersion", "value": meta["resourceVersion"]},
+            {
+                "op": "test",
+                "path": "/metadata/resourceVersion",
+                "value": meta["resourceVersion"],
+            },
             {"op": "replace", "path": "/spec/replicas", "value": 0},
         ]
         cluster.kubectl(
@@ -568,6 +645,7 @@ def main():
             "down",
             "port-forward",
             "runtime-test",
+            "execution-containers",
         ),
     )
     parser.add_argument("--adapter", choices=("envoy", "shadi", "openshell"))
@@ -579,16 +657,63 @@ def main():
         print(command("docker", "build", "--target", "test", DEMO / "application"))
         return
     env = settings.environment()
-    if args.adapter == "openshell":
-        raise ValueError(
-            "OpenShell Kubernetes requires the separate public operator support; this demo supports Envoy and SHADi"
-        )
     cluster = Cluster(env["EXAMPLE_K8S_PROFILE"])
-    if args.action in ("status", "logs", "down"):
-        if args.action == "down":
+    if args.action in ("status", "logs", "down", "execution-containers"):
+        saved = resolve(cluster, env)
+        source = adapter_transition._source(cluster)
+        selected = (
+            source["data"]["adapter"] if source else env.get("DEMO_ADAPTER", "envoy")
+        )
+        if selected not in ("envoy", "shadi", "openshell"):
+            raise ValueError("Protected lifecycle adapter is invalid")
+        if args.adapter and args.adapter != selected:
+            raise ValueError(
+                "Lifecycle adapter differs from the protected current installation"
+            )
+        if args.action == "down" and selected == "openshell":
+            if saved is None:
+                raise ValueError(
+                    "Native retirement requires the exact canonical owner identity file"
+                )
+            openshell_runtime.down(cluster, identity.load(saved), env)
+        elif args.action == "down":
             stop(cluster)
+        elif args.action == "execution-containers":
+            if selected == "openshell":
+                _, pods = openshell_runtime.physical_pods(cluster)
+                print(
+                    json.dumps(
+                        [
+                            {
+                                "pod": p["metadata"]["name"],
+                                "uid": p["metadata"]["uid"],
+                                "containers": [
+                                    c["name"] for c in p["spec"]["containers"]
+                                ],
+                            }
+                            for p in pods
+                        ]
+                    )
+                )
+            else:
+                print(
+                    cluster.kubectl(
+                        "-n",
+                        NAMESPACE,
+                        "get",
+                        "pods",
+                        "-l",
+                        "app in (coordinator,worker,mcp)",
+                        "-o",
+                        "json",
+                    )
+                )
         elif args.action == "status":
-            print(cluster.kubectl("-n", NAMESPACE, "get", "deployments,pods,mediationbindings"))
+            print(
+                cluster.kubectl(
+                    "-n", NAMESPACE, "get", "deployments,pods,mediationbindings"
+                )
+            )
         else:
             print(
                 cluster.kubectl(
@@ -604,8 +729,8 @@ def main():
     if args.adapter:
         env["DEMO_ADAPTER"] = args.adapter
     env.setdefault("DEMO_ADAPTER", "envoy")
-    if env["DEMO_ADAPTER"] not in ("envoy", "shadi"):
-        raise ValueError("Minikube adapter must be envoy or shadi")
+    if env["DEMO_ADAPTER"] not in ("envoy", "shadi", "openshell"):
+        raise ValueError("Minikube adapter must be envoy, shadi or openshell")
     if env.get("DEMO_BOOTSTRAP", "yes") not in ("yes", "no"):
         raise ValueError("bootstrap must be yes or no")
     ids = identity.load(path) if path else None
@@ -617,7 +742,9 @@ def main():
         for tool in ("docker", "kubectl", "helm", "minikube", "crane"):
             if not shutil.which(tool):
                 raise ValueError("Missing prerequisite: " + tool)
-        values = chart_values.values(mas_id=ids["mas_id"] if ids else "", env=env, activate=False)
+        values = chart_values.values(
+            mas_id=ids["mas_id"] if ids else "", env=env, activate=False
+        )
         raw, _ = helm_deploy.render(command, resolved=values)
         if args.action == "doctor":
             print(
@@ -628,14 +755,18 @@ def main():
         else:
             print(raw)
     elif args.action in ("build", "images"):
-        image_manager.prepare(chart_values.values(env=env, activate=False)["images"], env)
+        image_manager.prepare(
+            chart_values.values(env=env, activate=False)["images"], env
+        )
     elif args.action == "cluster-up":
-        cluster.start()
+        cluster.start(env["DEMO_ADAPTER"])
     elif args.action in ("up", "attach", "register-ce"):
         up(cluster, env, ids, path, ce_only=args.action == "register-ce")
     elif args.action == "verify":
         if not ids:
-            raise ValueError("Verification requires the active canonical owner identities")
+            raise ValueError(
+                "Verification requires the active canonical owner identities"
+            )
         grants(cluster, ids, env["DEMO_ADAPTER"])
         import verify
 
@@ -646,7 +777,11 @@ def main():
             for service, remote, local in (
                 ("coordinator", 8000, int(env.get("EXAMPLE_K8S_HTTP_PORT", "18110"))),
                 ("ioc-scale-cf-mgmt-svc", 9000, int(env.get("MGMT_PORT", "19000"))),
-                ("ioc-scale-cf-mgmt-plane-ui", 9001, int(env.get("CF_UI_PORT", "19001"))),
+                (
+                    "ioc-scale-cf-mgmt-plane-ui",
+                    9001,
+                    int(env.get("CF_UI_PORT", "19001")),
+                ),
             ):
                 processes.append(
                     subprocess.Popen(

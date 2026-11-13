@@ -108,5 +108,5 @@ class ExampleMasVerifyTest(unittest.TestCase):
     def test_unsupported_adapter_refuses_before_any_cluster_or_http_operation(self):
         cluster = Mock()
         with self.assertRaises(ValueError):
-            verify.run(cluster, {'DEMO_ADAPTER': 'openshell'}, identities())
+            verify.run(cluster, {'DEMO_ADAPTER': 'unsupported'}, identities())
         cluster.forward.assert_not_called()

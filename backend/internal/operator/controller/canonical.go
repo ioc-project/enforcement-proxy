@@ -46,8 +46,20 @@ type canonicalContext struct {
 
 func (r *Reconciler) reconcileIdentity(ctx context.Context, name string) (ctrl.Result, error) {
 	observedAt := time.Now()
+	// Finalize before validating the source: deletion must work even when the
+	// source has disappeared or the operator configuration is now invalid.
+	bindings, err := r.canonicalBindings(ctx, name)
+	if err != nil {
+		return ctrl.Result{}, err
+	}
+	for i := range bindings {
+		binding := &bindings[i]
+		if binding.GetDeletionTimestamp() != nil && binding.GetAnnotations()[openShellSourceAnnotation] == "true" && contains(binding.GetFinalizers(), finalizer) {
+			return ctrl.Result{RequeueAfter: 5 * time.Second}, r.retireCanonicalOpenShell(ctx, binding)
+		}
+	}
 	source := &corev1.ConfigMap{}
-	err := r.Get(ctx, types.NamespacedName{Namespace: r.Config.Namespace, Name: name}, source)
+	err = r.Get(ctx, types.NamespacedName{Namespace: r.Config.Namespace, Name: name}, source)
 	if apierrors.IsNotFound(err) {
 		return ctrl.Result{}, r.retireCanonical(ctx, name, nil)
 	}
@@ -82,6 +94,9 @@ func (r *Reconciler) reconcileIdentity(ctx context.Context, name string) (ctrl.R
 	}
 	local := *r
 	local.canonical = &canonicalContext{source: source, ids: ids, revision: revision, observedAt: observedAt}
+	if source.Data["adapter"] == "openshell" {
+		return local.reconcileCanonicalOpenShell(ctx, source, ids)
+	}
 	if source.Data["adapter"] != "envoy" {
 		return local.reconcileCanonicalSHADi(ctx, source, ids)
 	}
@@ -202,6 +217,9 @@ func (r *Reconciler) retireCanonical(ctx context.Context, source string, desired
 }
 
 func (r *Reconciler) retireCanonicalBinding(ctx context.Context, binding *unstructured.Unstructured) error {
+	if binding.GetAnnotations()[openShellSourceAnnotation] == "true" {
+		return r.retireCanonicalOpenShell(ctx, binding)
+	}
 	if _, err := r.shadiRuntime().RetirePublishedHosts(ctx, binding); err != nil {
 		return err
 	}
@@ -313,10 +331,13 @@ func (r *Reconciler) prepareCanonicalTransition(ctx context.Context, source *cor
 			}
 			continue
 		}
-		if adapter != "envoy" && adapter != "shadi" {
+		if adapter != "envoy" && adapter != "shadi" && adapter != "openshell" {
 			continue
 		}
 		previous := "envoy"
+		if binding.GetAnnotations()[openShellSourceAnnotation] == "true" {
+			previous = "openshell"
+		}
 		if binding.GetAnnotations()[shadiCredentialEpoch] != "" {
 			previous = "shadi"
 		}
@@ -334,7 +355,7 @@ func (r *Reconciler) prepareCanonicalTransition(ctx context.Context, source *cor
 			} else if err != nil {
 				return false, err
 			}
-			if dep.Spec.Template.Labels[ownerLabel] == binding.GetName() {
+			if dep.Spec.Template.Labels[ownerLabel] == binding.GetName() || dep.Annotations[openShellBindingAnnotation] == binding.GetName() {
 				return false, r.suspendCanonical(ctx, source.Name, "UnsupportedAdapterTransition")
 			}
 		}

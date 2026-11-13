@@ -1,0 +1,90 @@
+{{- /*
+Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+SPDX-License-Identifier: Apache-2.0
+*/ -}}
+{{- if and .Values.operator.enabled .Values.openshell.enabled }}
+{{- $gateway := printf "%s-openshell-gateway" (include "operator.name" .) }}
+{{- $sandbox := printf "%s-openshell-sandbox" (include "operator.name" .) }}
+{{- $cluster := printf "ioc-openshell-%s" (printf "%s/%s/%s" .Release.Namespace .Release.Name .Values.operator.installationID | sha256sum | trunc 24) }}
+# Shared-workspace permissions from official OpenShell v0.1.6. Namespace
+# creation and cross-namespace sandbox administration are intentionally absent.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $cluster }}
+rules:
+  - apiGroups: [authentication.k8s.io]
+    resources: [tokenreviews]
+    verbs: [create]
+  - apiGroups: [""]
+    resources: [nodes]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [namespaces]
+    verbs: [get]
+  - apiGroups: [node.k8s.io]
+    resources: [runtimeclasses]
+    verbs: [get]
+  - apiGroups: [scheduling.k8s.io]
+    resources: [priorityclasses]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $cluster }}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: {{ $cluster }}}
+subjects:
+{{- range $namespace := .Values.operator.workloadNamespaces }}
+  - {kind: ServiceAccount, name: {{ $gateway }}, namespace: {{ $namespace }}}
+{{- end }}
+{{- range $namespace := .Values.operator.workloadNamespaces }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $gateway }}
+  namespace: {{ $namespace }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $sandbox }}
+  namespace: {{ $namespace }}
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $gateway }}
+  namespace: {{ $namespace }}
+rules:
+  - apiGroups: [agents.x-k8s.io]
+    resources: [sandboxes, sandboxes/status]
+    verbs: [create, delete, get, list, patch, update, watch]
+  - apiGroups: [""]
+    resources: [events]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [create, delete, get, list, patch, watch]
+  - apiGroups: [""]
+    resources: [services]
+    verbs: [create, get]
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [create, delete]
+  - apiGroups: [networking.k8s.io]
+    resources: [networkpolicies]
+    verbs: [create, get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $gateway }}
+  namespace: {{ $namespace }}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: {{ $gateway }}}
+subjects:
+  - {kind: ServiceAccount, name: {{ $gateway }}, namespace: {{ $namespace }}}
+{{- end }}
+{{- end }}

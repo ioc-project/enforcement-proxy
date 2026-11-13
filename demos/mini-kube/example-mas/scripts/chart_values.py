@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """Resolve native chart inputs; identity bytes are projected only by the operator."""
+
 from copy import deepcopy
 import json
 from pathlib import Path
@@ -24,13 +25,21 @@ def merge(target, patch):
 
 
 def values(
-    images=None, mas_id="", registry=True, stack=True, env=None, activate=True, ce_active=False
+    images=None,
+    mas_id="",
+    registry=True,
+    stack=True,
+    env=None,
+    activate=True,
+    ce_active=False,
 ):
     env = settings.environment() if env is None else env
     adapter = env.get("DEMO_ADAPTER", "envoy")
-    if adapter not in ("envoy", "shadi"):
-        raise ValueError("Kubernetes supports Envoy and SHADi; OpenShell support is separate work")
-    result = settings.expand(yaml.safe_load((DEMO / "helm/values.yaml").read_text()), env)
+    if adapter not in ("envoy", "shadi", "openshell"):
+        raise ValueError("Kubernetes adapter must be envoy, shadi or openshell")
+    result = settings.expand(
+        yaml.safe_load((DEMO / "helm/values.yaml").read_text()), env
+    )
     result.update(
         adapter=adapter,
         deploymentPrefix="ioc-scale-demo-example-mas",
@@ -61,7 +70,9 @@ def values(
             }
         )
     else:
-        result["configs"]["config.json"] = json.dumps({"rules": [], "content_rules": []})
+        result["configs"]["config.json"] = json.dumps(
+            {"rules": [], "content_rules": []}
+        )
     result["environment"] = {"CFN_NAME": env.get("CFN_NAME") or "example-mas-minikube"}
     result["ceEnvironment"] = {
         "CE_EVENT_SERVICE": mas_id or "example-mas",
@@ -72,5 +83,8 @@ def values(
         1 if ids and (activate or ce_active) else 0
     )
     return workloads.configure(
-        result, env, images=resolved, activate=bool(ids and ids["workloads"] and activate)
+        result,
+        env,
+        images=resolved,
+        activate=bool(ids and ids["workloads"] and activate),
     )

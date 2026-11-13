@@ -14,7 +14,8 @@ COPY tests ./tests
 RUN python -m pytest -q -s -o faulthandler_timeout=45 tests
 
 FROM dependencies AS runtime
-RUN groupadd --gid 65532 app && useradd --create-home --uid 65532 --gid 65532 app
+RUN groupadd --gid 65532 app && useradd --create-home --uid 65532 --gid 65532 app \
+    && chown app:app /app
 ENV HOME=/tmp
 COPY --chown=app:app example_mas ./example_mas
 USER app

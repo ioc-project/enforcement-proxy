@@ -2,12 +2,14 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """Independent exact-digest ABI test phase; no test executables enter application images."""
+
 import hashlib
 import json
 import re
 import sys
 from pathlib import Path
 import helm_deploy
+import native_images
 
 ROOT = Path(__file__).resolve().parents[4]
 OPERATOR_NAMESPACE = "ioc-example-mas-operator"
@@ -30,9 +32,9 @@ def obj(kind, name, namespace=OPERATOR_NAMESPACE, **values):
     }
 
 
-def ensure(cluster, images, environment, runner):
+def ensure(cluster, images, environment, runner, *, source_images):
     global ENV, IMAGE_SOURCES, command
-    ENV, IMAGE_SOURCES, command = environment, images, runner
+    ENV, IMAGE_SOURCES, command = environment, source_images, runner
     raw = cluster.kubectl(
         "-n",
         OPERATOR_NAMESPACE,
@@ -55,7 +57,9 @@ def build_qualification_fixture(directory):
     """Pinned container toolchain; never add test executables to app build outputs."""
     cache = ENV.get("EXAMPLE_K8S_GO_MODULE_CACHE") or ENV.get("GOMODCACHE")
     module_cache = (
-        Path(cache) if cache else Path(ENV.get("GOPATH") or Path.home() / "go") / "pkg/mod"
+        Path(cache)
+        if cache
+        else Path(ENV.get("GOPATH") or Path.home() / "go") / "pkg/mod"
     )
     if not module_cache.is_dir():
         raise ValueError(
@@ -98,7 +102,10 @@ def prepare_qualification(directory):
         raise RuntimeError("cannot extract selected Envoy plugin for ABI qualification")
     try:
         command(
-            "docker", "cp", container + ":/ioc_sidecar_core.so", directory / "ioc_sidecar_core.so"
+            "docker",
+            "cp",
+            container + ":/ioc_sidecar_core.so",
+            directory / "ioc_sidecar_core.so",
         )
     finally:
         command("docker", "rm", container)
@@ -109,7 +116,9 @@ def prepare_qualification(directory):
 def artifact_checksum(output, filename):
     # minikube ssh may merge Docker platform diagnostics into stdout. Accept
     # exactly one sha256sum result for the requested artifact, never a warning.
-    hashes = re.findall(r"(?m)^([a-f0-9]{64})  " + re.escape(filename) + r"\r?$", output)
+    hashes = re.findall(
+        r"(?m)^([a-f0-9]{64})  " + re.escape(filename) + r"\r?$", output
+    )
     if len(hashes) != 1:
         raise RuntimeError("artifact checksum output is missing or ambiguous")
     return hashes[0]
@@ -138,8 +147,12 @@ def require_release_bundle(cluster, images):
             or bundle.get("proxyImage") != PROXY
             or bundle.get("goImage") != images["plugin"]
             or bundle.get("wasmImage") != images["wasm"]
-            or not re.fullmatch(r"[^\s]+@sha256:[a-f0-9]{64}", bundle.get("goImage", ""))
-            or not re.fullmatch(r"[^\s]+@sha256:[a-f0-9]{64}", bundle.get("wasmImage", ""))
+            or not re.fullmatch(
+                r"[^\s]+@sha256:[a-f0-9]{64}", bundle.get("goImage", "")
+            )
+            or not re.fullmatch(
+                r"[^\s]+@sha256:[a-f0-9]{64}", bundle.get("wasmImage", "")
+            )
             or not re.fullmatch(r"[a-f0-9]{64}", bundle.get("wasmSHA256", ""))
         ):
             raise ValueError()
@@ -187,42 +200,21 @@ def qualify_release(cluster, images):
                 "explicit qualification requires the exact loaded immutable native artifacts"
             )
     actual = artifact_checksum(
-        command(
-            "minikube",
-            "ssh",
-            "-p",
-            cluster.context,
-            "--",
-            "docker",
-            "run",
-            "--rm",
-            "--network",
-            "none",
-            "--entrypoint",
-            "sha256sum",
-            images["plugin"],
-            "/ioc_sidecar_core.so",
+        native_images.checksum(
+            cluster, command, images["plugin"], "/ioc_sidecar_core.so"
         ),
         "/ioc_sidecar_core.so",
     )
-    if actual != hashlib.sha256((directory / "ioc_sidecar_core.so").read_bytes()).hexdigest():
-        raise ValueError("loaded filter differs from the explicitly measured ABI artifact")
+    if (
+        actual
+        != hashlib.sha256((directory / "ioc_sidecar_core.so").read_bytes()).hexdigest()
+    ):
+        raise ValueError(
+            "loaded filter differs from the explicitly measured ABI artifact"
+        )
     wasm = artifact_checksum(
-        command(
-            "minikube",
-            "ssh",
-            "-p",
-            cluster.context,
-            "--",
-            "docker",
-            "run",
-            "--rm",
-            "--network",
-            "none",
-            "--entrypoint",
-            "sha256sum",
-            images["wasm"],
-            "/ioc_traceparent.wasm",
+        native_images.checksum(
+            cluster, command, images["wasm"], "/ioc_traceparent.wasm"
         ),
         "/ioc_traceparent.wasm",
     )
@@ -237,7 +229,8 @@ def qualify_release(cluster, images):
         sort_keys=True,
     )
     bundle = {
-        "id": "example-mas-qualified-" + hashlib.sha256(measured.encode()).hexdigest()[:20],
+        "id": "example-mas-qualified-"
+        + hashlib.sha256(measured.encode()).hexdigest()[:20],
         "istioVersion": helm_deploy.ISTIO_VERSION,
         "envoyVersion": "1.38.3-dev",
         "proxyImage": PROXY,

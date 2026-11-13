@@ -2,7 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """Owner-declared canonical Kubernetes identities; never resolve CFN names or URLs."""
+
 import json
+from copy import deepcopy
 from pathlib import Path
 import unicodedata
 import yaml
@@ -26,7 +28,9 @@ def _mapping(loader, node, deep=False):
     return result
 
 
-_IdentityLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _mapping)
+_IdentityLoader.add_constructor(
+    yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _mapping
+)
 
 
 def _identifier(value):
@@ -51,7 +55,8 @@ def validate(result):
     ):
         raise ValueError("complete default-workspace canonical identity is required")
     expected = {
-        f"kubernetes:{NAMESPACE}/Deployment:{PREFIX}-{role}": kind for role, kind in ROLES.items()
+        f"kubernetes:{NAMESPACE}/Deployment:{PREFIX}-{role}": kind
+        for role, kind in ROLES.items()
     }
     refs, typed_ids = set(), set()
     for member in result["workloads"]:
@@ -94,8 +99,8 @@ def load(path):
 
 
 def entry(ids, adapter):
-    if adapter not in ("envoy", "shadi"):
-        raise ValueError("Kubernetes example adapter must be envoy or shadi")
+    if adapter not in ("envoy", "shadi", "openshell"):
+        raise ValueError("Kubernetes example adapter must be envoy, shadi or openshell")
     return {
         "namespace": NAMESPACE,
         "adapter": adapter,
@@ -110,7 +115,8 @@ def policy(raw, ids):
         role: next(
             member["agent_id" if kind == "agent" else "mcp_server_id"]
             for member in ids["workloads"]
-            if member["workload_ref"] == f"kubernetes:{NAMESPACE}/Deployment:{PREFIX}-{role}"
+            if member["workload_ref"]
+            == f"kubernetes:{NAMESPACE}/Deployment:{PREFIX}-{role}"
         )
         for role, kind in ROLES.items()
     }
@@ -129,8 +135,17 @@ def policy(raw, ids):
                 if (
                     not isinstance(rule[field], list)
                     or not rule[field]
-                    or any(not isinstance(role, str) or role not in roles for role in rule[field])
+                    or any(
+                        not isinstance(role, str) or role not in roles
+                        for role in rule[field]
+                    )
                 ):
                     raise ValueError("CE selectors must name explicit example roles")
                 rule[field] = [roles[role] for role in rule[field]]
     return json.dumps(result, sort_keys=True)
+
+
+def projection(supplied, adapter, env=None):
+    """All three adapters select the same complete owner declarations."""
+    entry(supplied, adapter)
+    return deepcopy(supplied)
