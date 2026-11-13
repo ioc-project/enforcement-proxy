@@ -31,25 +31,9 @@ func FromEnv(getenv func(string) string) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	address := strings.TrimSpace(getenv("CF_ENFORCEMENT_ADDRESS"))
-	if address == "" {
-		return Config{}, fmt.Errorf("sidecar config: CF_ENFORCEMENT_ADDRESS is required")
-	}
-	auditQueueCapacity := 256
-	if raw := strings.TrimSpace(getenv("AUDIT_QUEUE_CAPACITY")); raw != "" {
-		value, err := strconv.Atoi(raw)
-		if err != nil || value <= 0 {
-			return Config{}, fmt.Errorf("sidecar config: AUDIT_QUEUE_CAPACITY must be a positive integer")
-		}
-		auditQueueCapacity = value
-	}
-	auditRPCTimeout := 2 * time.Second
-	if raw := strings.TrimSpace(getenv("AUDIT_RPC_TIMEOUT")); raw != "" {
-		value, err := time.ParseDuration(raw)
-		if err != nil || value <= 0 {
-			return Config{}, fmt.Errorf("sidecar config: AUDIT_RPC_TIMEOUT must be a positive duration")
-		}
-		auditRPCTimeout = value
+	connection, err := ConnectionFromEnv(getenv)
+	if err != nil {
+		return Config{}, fmt.Errorf("sidecar config: %w", err)
 	}
 	maxBody, err := requiredPositiveInt(getenv, "MAX_MEDIATED_BODY_BYTES")
 	if err != nil {
@@ -63,10 +47,6 @@ func FromEnv(getenv func(string) string) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	cfConfig, err := cf.ConfigFromEnv(getenv)
-	if err != nil {
-		return Config{}, fmt.Errorf("sidecar config: %w", err)
-	}
 	if maxCapture > cf.MaxAuditCaptureBytes {
 		return Config{}, fmt.Errorf("sidecar config: AUDIT_CAPTURE_MAX_BYTES exceeds the CF capture limit")
 	}
@@ -74,7 +54,7 @@ func FromEnv(getenv func(string) string) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	return Config{CF: cfConfig, AuditQueueCapacity: auditQueueCapacity, AuditRPCTimeout: auditRPCTimeout, MaxMediatedBodyBytes: maxBody, Capture: mediation.CapturePolicy{MaxBytes: maxCapture, Redactors: patterns}, FailurePosture: posture, Boundary: boundary}, nil
+	return Config{CF: connection.CF, AuditQueueCapacity: connection.AuditQueueCapacity, AuditRPCTimeout: connection.AuditRPCTimeout, MaxMediatedBodyBytes: maxBody, Capture: mediation.CapturePolicy{MaxBytes: maxCapture, Redactors: patterns}, FailurePosture: posture, Boundary: boundary}, nil
 }
 
 func parseFailurePosture(raw string) (mediation.FailurePosture, error) {
