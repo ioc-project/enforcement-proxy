@@ -23,6 +23,31 @@ from tests.demos.test_deployment_identity_provision import ManagementFixture
 ROOT = Path(__file__).resolve().parents[2]
 
 
+class MinikubeLauncherTest(unittest.TestCase):
+    def test_public_make_delegates_all_native_adapters_and_preserves_inputs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            repo = Path(directory)
+            subprocess.run(['git', 'init', '-q', str(repo)], check=True)
+            shutil.copy(ROOT / 'Makefile', repo / 'Makefile')
+            scripts = repo / 'scripts/demos'
+            scripts.mkdir(parents=True)
+            shutil.copy(ROOT / 'scripts/demos/demo.sh', scripts / 'demo.sh')
+            entry = scripts / 'run-noa-mini-kube.sh'
+            entry.write_text('#!/usr/bin/env bash\nset -eu\n' +
+                'printf "%s|%s|%s|%s|%s" "$1" "$DEMO_ADAPTER" "$DEMO_BOOTSTRAP" "$DEMO_BUILD" "$DEMO_IDENTITY_FILE"\n')
+            for adapter in ('envoy', 'shadi', 'openshell'):
+                for action in ('doctor', 'config', 'up', 'verify', 'mcp-verify', 'down', 'attach', 'images', 'build'):
+                    with self.subTest(adapter=adapter, action=action):
+                        env = dict(os.environ, DEMO_IDENTITY_FILE='/owner/existing.json')
+                        result = subprocess.run(['make', '--no-print-directory', 'demo', 'name=noa',
+                            'adapter=' + adapter, 'infra=mini-kube', 'action=' + action,
+                            'bootstrap=no', 'build=false', 'identity=/owner/existing.json'], cwd=repo, env=env,
+                            capture_output=True, text=True, timeout=15)
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        expected = 'template' if action == 'config' else action
+                        self.assertIn(expected + '|' + adapter + '|no|false|/owner/existing.json', result.stdout)
+
+
 class DemoLauncherTest(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()

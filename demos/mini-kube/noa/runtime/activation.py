@@ -5,10 +5,31 @@
 from datetime import datetime, timezone
 import yaml
 import json
+import hashlib
 import identity
 
 OWNER = 'ioc.cisco.com/binding'
 GENERATION = 'ioc.cisco.com/configuration-hash'
+
+
+def identity_revision(supplied):
+    """Match declaration.IdentityConfig.Revision, including Go JSON string escaping."""
+    normalized = {'workspace': 'default', 'mas_id': supplied['mas_id'], 'workloads': []}
+    for member in sorted(supplied['workloads'], key=lambda item: item['workload_ref']):
+        item = {'workload_ref': member['workload_ref'], 'kind': member['kind']}
+        for key in ('agent_id', 'mcp_server_id'):
+            if member.get(key):
+                item[key] = member[key]
+        normalized['workloads'].append(item)
+    providers = supplied.get('external_destinations', [])
+    if providers:
+        normalized['external_destinations'] = [
+            {'setting': item['setting'], 'agent_id': item['agent_id']}
+            for item in sorted(providers, key=lambda item: item['setting'])]
+    raw = json.dumps(normalized, ensure_ascii=False, separators=(',', ':'))
+    for char in ('<', '>', '&', '\u2028', '\u2029'):
+        raw = raw.replace(char, '\\u%04x' % ord(char))
+    return hashlib.sha256(raw.encode()).hexdigest()
 
 
 def _controller(metadata, kind):
@@ -20,6 +41,9 @@ def _controller(metadata, kind):
 def grants_ready(source, objects, supplied, adapter, now=None):
     """Check a read-only API snapshot; partial unsupported coverage stays explicit."""
     now = now or datetime.now(timezone.utc)
+    if adapter == "openshell":
+        import openshell_runtime as openshell
+        return openshell.grants_ready(source, objects, supplied, now)
     try:
         metadata, data = source['metadata'], source['data']
         source_uid = metadata['uid']
@@ -35,15 +59,18 @@ def grants_ready(source, objects, supplied, adapter, now=None):
         replicas = {o['metadata']['uid']: o for o in objects if o['kind'] == 'ReplicaSet'}
         pods = [o for o in objects if o['kind'] == 'Pod' and not o['metadata'].get('deletionTimestamp')]
         bindings = [o for o in objects if o['kind'] == 'MediationBinding'
-                    and o['spec'].get('masUID') == source_uid]
+                    and o['spec'].get('masUID') == source_uid
+                    and o['metadata'].get('annotations', {}).get('ioc.cisco.com/openshell-source') != 'true']
         expected = required if adapter == 'envoy' else {'noa-identities'}
         if len(bindings) != len(expected) or {b['spec']['workloadName'] for b in bindings} != expected:
             return False
+        revision = identity_revision(supplied)
         for binding in bindings:
             meta, spec, status = binding['metadata'], binding['spec'], binding['status']
             gate = status['runtimeGate']
             generation = spec['configurationHash']
             if (meta.get('deletionTimestamp') or not meta['uid'] or not generation
+                    or spec.get('masID') != supplied['mas_id'] or spec.get('identityRevision') != revision
                     or status.get('observedGeneration') != meta['generation']
                     or status.get('desiredGeneration') != generation
                     or gate.get('generation') != generation

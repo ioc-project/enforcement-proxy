@@ -5,7 +5,7 @@
 | Directory | Responsibility |
 |---|---|
 | `controller` | Reconcile entry point, request observation, adapter orchestration, transitions and retirement. |
-| `controller/tests/{canonical,ownership,audit,kubernetes}` | Public entry-point tests grouped by lifecycle/adapter concern, with shared fixtures in `tests/internal/fixture`. |
+| `controller/tests/{canonical,openshell,ownership,audit,kubernetes}` | Public entry-point tests grouped by lifecycle/adapter concern, with shared fixtures in `tests/internal/fixture`. |
 | `controller/activation` | Fresh authoritative observation contract, bounded grants and SHADi activation publication. |
 | `controller/status`, `controller/status/tests` | Binding condition publication, bounded diagnostic text, Events and reconciliation metrics. |
 | `controller/watches`, `controller/watches/tests` | Scoped authoritative request mapping, binding predicates and event-routing tests. |
@@ -24,6 +24,12 @@
 | `shadi` | Credential protocol, Pod projections and execution comparisons. |
 | `shadi/runtime` | Native topology, artifact/credential storage, Pod qualification, resource application and custody cleanup. |
 | `shadi/tests`, `shadi/runtime/tests` | Public credential/execution and runtime tests. |
+| `openshell` | PKI/trust, gateway configuration, Kubernetes templates and API-default comparisons. |
+| `openshell/native` | Fixed CLI transport, sandbox inventory and physical Kubernetes qualification. |
+| `openshell/state` | Protected native receipt schema and persistence. |
+| `openshell/topology` | Read-only workload, environment, Service and route planning. |
+| `openshell/runtime` | Owned Kubernetes material/resources, managed Pods, original-workload quiescence and Service routing. |
+| `openshell/tests`, `openshell/*/tests` | Public configuration, native, topology and runtime tests. |
 | `backend/tests/support/operator` | Shared fake clients, input/configuration fixtures and process-security test data. |
 
 Leaf packages import configuration and native Kubernetes interfaces, never the controller.
@@ -42,5 +48,6 @@ also discovers child test packages:
 go test ./internal/operator/...
 ```
 
-The command runs from `backend`. The CF and native Kubernetes suites
+The command runs from `backend`. Suites under `backend/tests/integration/helm` run local
+`helm template` checks and skip if Helm is unavailable. The CF and native Kubernetes suites
 remain opt-in through their existing environment settings; their absence is not live evidence.

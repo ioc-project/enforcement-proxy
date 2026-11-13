@@ -16,10 +16,12 @@ The collector buffers at most 64 ClickHouse export requests with one consumer
 and retries transient failures for up to 60 seconds. This queue is in memory;
 it does not provide durable trace storage across collector restarts.
 
-`DEMO_ADAPTER=envoy|shadi`, `DEMO_IMAGES=local|pull` and `DEMO_BUILD=true|false`
+`DEMO_ADAPTER=envoy|shadi|openshell`, `DEMO_IMAGES=local|pull` and `DEMO_BUILD=true|false`
 select the adapter and image lifecycle. `NOA_K8S_IMAGE_<COMPONENT>` overrides a
 component's full image reference, including `SHADI_HOST`, `SLIM_MCP_HOST`,
-`SHADI_VERIFIER`, `OPERATOR`, `MCP_GUARD`, `PLUGIN` and `WASM`. The shared release
+`SHADI_VERIFIER`, `OPERATOR`, `MCP_GUARD`, `PLUGIN`, `WASM`, `OPENSHELL_MIDDLEWARE`
+and `OPENSHELL_MAS`. The native OpenShell operator image also packages the pinned
+CLI and tunnel helper used by its administrative client. The shared release
 image selector handles published tags and explicit immutable digests. Rendering
 never acquires images. Local build defaults use `ioc-noa-mini-kube-<component>`
 repositories so native artifacts cannot replace Docker demo images. Explicit
@@ -41,7 +43,9 @@ build the trusted SHADi transport host.
 current kubectl context. `KUBECONFIG` is inherited by the Kubernetes CLI processes;
 export an independent absolute path in the shell before invoking `make demo`.
 Putting `KUBECONFIG` in the parsed native `.env` does not export it to those
-processes. New profiles use Calico, six CPUs and eight GiB. The full
+processes. New profiles use Calico, eight CPUs and ten GiB. OpenShell selects containerd
+and requires native Strict supplemental-group support; existing incompatible
+profiles are refused without data replacement. The full
 OXP analysis stack can need additional capacity. `NOA_K8S_ANALYSIS_WORKERS=false`
 omits only analysis workers; it preserves CFN, OXP API, broker, stores, SDK,
 Observe collector and CE. `MCE_CONFIG_FILE` and worker queue/concurrency settings
@@ -72,7 +76,7 @@ CFN setup/read access and no CASA CRD dependency.
 
 `DEMO_IDENTITY_FILE` selects a complete canonical artifact for attach. It is
 internally exposed as `ADAPTER_IDENTITY_CONFIG`. Use exact
-`kubernetes:ioc-noa-demo/Deployment:<name>` references. Both adapters adopt all
+`kubernetes:ioc-noa-demo/Deployment:<name>` references. Envoy and SHADi adopt all
 six workloads: `noa` is always the caller, `noa-moderator` is always the moderator,
 followed by the three specialists and `noa-mcp`. The same owner YAML remains valid
 through adapter switches; planner execution shares the moderator identity.
@@ -135,3 +139,21 @@ characters). Helm uses `deploymentPrefix`. This setting is part of the explicit
 workload identity/provisioning inputs. Changing it on an existing installation
 requires retiring the old generation and supplying new exact workload refs with
 the same canonical IDs; see [resource naming](../README.md#names-shared-with-compose).
+
+OpenShell retains the complete six-role owner artifact while projecting the five
+sandbox identities into the protected source; `noa` is routing-only ingress.
+Helm upgrades preserve verified controller-owned Service selectors and tunnel
+ports. Completed `down` restores the recorded original Services only after
+native retirement, zero source replicas and absence of source Pods. A local
+recovery journal fences retries to the same source/binding UIDs; gateway state,
+trust, canonical artifacts and CF/OXP data remain retained.
+`HTTP_CA_FILE` points to the platform-injected supervisor CA bundle inside native
+sandboxes. No source volume or key is added to application declarations.
+`NOA_OPENSHELL_ALLOW_OUTAGE_TESTS=true` opts into controlled outages during full
+verification; `NOA_OPENSHELL_LLM_RECEIPT_URL` selects an independent upstream
+execution counter. Focused `mcp-verify` needs neither setting.
+
+`NOA_K8S_APPLICATION_LLM_BASE_URL` optionally changes only the application's
+`AI_GATEWAY_BASE_URL` connection declaration. CF/OXP workers retain the primary
+`AI_GATEWAY_BASE_URL`; this keeps an application-specific upstream receiver
+independent from analysis-worker model calls during qualification.

@@ -256,6 +256,9 @@ def current_bindings(cluster, namespace, expected, identities, wait_proxies, run
     runtime_ready()
     wait_proxies(cluster)
     bindings = json.loads(cluster.kubectl('-n', namespace, 'get', 'mediationbindings', '-o', 'json'))['items']
+    bindings = [b for b in bindings if not (b['metadata'].get('annotations', {}).get('ioc.cisco.com/openshell-source') == 'true'
+                and b.get('status', {}).get('phase') == 'Retired'
+                and b.get('status', {}).get('runtimeGate', {}).get('revoked') is True)]
     return bindings, assert_binding_coverage(bindings, expected, identities)
 
 

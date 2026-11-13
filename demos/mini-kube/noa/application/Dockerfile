@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # Keep the published application and Observe SDK; add only demo transport and
-# execution receipts. Both native adapters use the controller's POSIX fence.
+# execution receipts. Native adapters use the controller's POSIX fence.
 ARG MAS_IMAGE
 FROM ${MAS_IMAGE} AS runtime
 COPY --chown=user:user noa_demo /demo-runtime/noa_demo
@@ -17,6 +17,13 @@ CMD ["/app/bin/python", "/demo-runtime/noa_demo/execution.py"]
 
 FROM runtime AS shadi
 CMD ["/app/bin/python", "-m", "noa_demo.shadi"]
+
+FROM runtime AS openshell
+CMD ["/app/bin/python", "-m", "noa_demo.openshell"]
+
+FROM openshell AS test-openshell
+COPY --chown=user:user tests /demo-runtime/tests
+RUN /app/bin/python -m unittest discover -s /demo-runtime/tests -p test_execution.py -v
 
 FROM envoy AS test-envoy
 COPY --chown=user:user tests /demo-runtime/tests

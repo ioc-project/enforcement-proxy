@@ -92,7 +92,10 @@ Codec tests cover authorization, local rejection and linked responses. The runti
 uses the real append client and queue with a CF contract receiver. The opt-in NOA verifier now
 reads CFN-owned persisted evidence by native trace. Controlled live CFN ingestion/readback passed on 2026-11-10; see the
 [named evidence](../../demos/docker-compose/noa/openshell/README.md).
-A compatible-host native flow and unchanged decision counts remain required (`hck.2`); earlier evidence does not qualify them.
+The [2026-11-13 native Kubernetes campaign](../../demos/mini-kube/noa/docs/validation.md)
+separately exercised real NOA A2A/MCP/model allow/block, independent execution counts,
+dependency outages and CFN readback on containerd. Its local scope does not establish
+production or release qualification (`hck.2`).
 
 ## Installed boundary
 
@@ -105,6 +108,18 @@ control methods before business activation, so native discovery can complete dur
 These control calls do not consult CF or represent a business authorization; A2A, `tools/call`
 and LLM requests still require the active runtime grant. Browser ingress reaches the moderator via upstream OpenShell forwards and is
 ungated. Routing-only ingress may terminate TLS, but makes no CF or policy decision.
+
+The native launcher stages selected source Deployments at zero replicas with the
+explicit `ioc.cisco.com/openshell-replicas` Deployment annotation. The backend
+interprets this as the desired native count only for an unowned stopped source
+without a prior binding UID, or its own already-adopted source. A normal scaled-down
+Deployment does not request native execution.
+
+The Kubernetes controller qualifies every sandbox policy and physical boundary before releasing
+application processes. Canonical MCP control destinations define startup dependencies: each
+dependency group must pass its declared readiness probes before dependent processes start.
+Business A2A routes do not imply startup dependencies. Missing or cyclic MCP dependencies are
+rejected before stopping the original workloads; the business grant remains revoked during startup.
 
 MCP services require exactly one replica, including when replicas are set through Compose
 `scale` or `deploy.replicas`. The ingress tunnel selects a backend per TCP connection, not by

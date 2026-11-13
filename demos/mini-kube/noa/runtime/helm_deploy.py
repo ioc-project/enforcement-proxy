@@ -183,6 +183,9 @@ def discover_api_server_egress(cluster):
 def install(cluster, command, images=None, mas_id="", stack=True, activate=True, ce_active=False):
     from chart_values import values as demo_values
     values = release_values(demo_values(images, mas_id, stack=stack, activate=activate, ce_active=ce_active))
+    if values.get('adapter')=='openshell' and values.get('stack',{}).get('enabled'):
+        from openshell_services import prepare_values
+        prepare_values(cluster,values)
     if values.get('protectedLocal') and values.get('stack', {}).get('enabled'):
         values['apiServerEgress'] = discover_api_server_egress(cluster)
     _, objects = render(command, resolved=values)

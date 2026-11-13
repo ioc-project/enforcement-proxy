@@ -13,7 +13,7 @@ PYTHON_BIN="${PYTHON:-python3}"
 
 usage() {
   printf '%s\n' \
-    'Usage: bash scripts/demos/run-noa-mini-kube.sh [run|up|build|cluster-up|verify|smoke|status|logs|template|port-forward|doctor]' \
+    'Usage: bash scripts/demos/run-noa-mini-kube.sh [run|up|build|cluster-up|verify|mcp-verify|smoke|status|logs|template|port-forward|doctor]' \
     '' \
     'run           Build, start Minikube, deploy, verify and open local port-forwards.' \
     'up            Build, start Minikube and deploy without running the full verification.' \
@@ -26,7 +26,7 @@ usage() {
     '' \
     'Configuration: copy demos/mini-kube/noa/config/.env.sample to demos/mini-kube/noa/config/.env and set the LLM settings.' \
     'Overrides: NOA_K8S_LLM_ENV, NOA_K8S_LINUX_DIR, NOA_K8S_PROFILE=ioc-noa-<session>, PYTHON.' \
-    'Both adapters: DEMO_ADAPTER=envoy|shadi; DEMO_BOOTSTRAP=yes|no; attach requires DEMO_IDENTITY_FILE with complete canonical IDs.' \
+    'Adapters: DEMO_ADAPTER=envoy|shadi|openshell; DEMO_BOOTSTRAP=yes|no; attach requires DEMO_IDENTITY_FILE with complete canonical IDs.' \
     'Actions also include images, register-ce, attach, cf-stop, cf-start, reset, down, test.' \
     'down stops only NOA workloads; reset reports CFN audit ownership and preserves data.'
 }
@@ -38,7 +38,7 @@ fi
 ACTION="${1:-run}"
 case "${ACTION}" in
   -h|--help|help) usage; exit 0 ;;
-  run|up|build|cluster-up|verify|smoke|status|logs|template|port-forward|doctor|images|register-ce|attach|down|cf-stop|cf-start|reset|execution-containers|test) ;;
+  run|up|build|cluster-up|verify|mcp-verify|smoke|status|logs|template|port-forward|doctor|images|register-ce|attach|down|cf-stop|cf-start|reset|execution-containers|test) ;;
   *) usage >&2; exit 2 ;;
 esac
 

@@ -18,6 +18,10 @@ import (
 	envoydiscovery "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/envoy/discovery"
 	participants "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/envoy/participants"
 	qualification "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/envoy/qualification"
+	native "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/openshell/native"
+	openruntime "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/openshell/runtime"
+	state "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/openshell/state"
+	topology "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/openshell/topology"
 	nativeprobe "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/probe"
 	shadiadapter "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/shadi"
 	shadiruntime "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/shadi/runtime"
@@ -114,6 +118,49 @@ func boolPointer(v bool) *bool { return &v }
 func intstrPointer(port int) *intstr.IntOrString { value := intstr.FromInt(port); return &value }
 
 var shadiMaterialName = shadiruntime.MaterialName
+
+type openShellKubePlan = topology.Plan
+
+type openShellNativeBinding = native.Binding
+
+type openShellNativeSandbox = native.Sandbox
+
+type openShellNativeReceipt = state.Receipt
+
+const (
+	openShellNativeOwnerLabel      = native.OwnerLabel
+	openShellNativeGenerationLabel = native.GenerationLabel
+	openShellNativeWorkloadLabel   = native.WorkloadLabel
+
+	openShellBindingAnnotation = topology.BindingAnnotation
+)
+
+var (
+	openShellNativeUUID                = native.UUID
+	decodeOpenShellNative              = native.Decode
+	validateOpenShellKubernetesGateway = native.ValidateKubernetesGateway
+
+	openShellNativePolicyReady = native.PolicyReady
+)
+
+func (r *Reconciler) openShellNative() *native.Client {
+	transport, _ := r.Probe.(native.CommandTransport)
+	return &native.Client{Transport: transport}
+}
+
+func (r *Reconciler) openShellTopology() *topology.Builder {
+	return &topology.Builder{Reader: r, Config: r.Config}
+}
+
+func (r *Reconciler) openShellRuntime() *openruntime.Runtime {
+	return &openruntime.Runtime{Client: r, Config: r.Config, Native: r.openShellNative(), Revoke: func(ctx context.Context, b *unstructured.Unstructured, phase string) error {
+		return r.activation().Write(ctx, b, nil, true, phase)
+	}}
+}
+
+var newOpenShellNativeReceipt = openruntime.NewReceipt
+
+var openShellNativeOwner = state.Owner
 
 func (r *Reconciler) reporter() *statusreport.Reporter {
 	return &statusreport.Reporter{Client: r, Recorder: r.Recorder}

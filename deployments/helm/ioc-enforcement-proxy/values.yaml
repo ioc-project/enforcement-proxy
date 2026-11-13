@@ -4,6 +4,11 @@
 nameOverride: ''
 fullnameOverride: ''
 imagePullSecrets: []
+# Experimental native Kubernetes adapter. Qualification is installation evidence.
+openshell:
+  enabled: false
+  cniQualified: false
+  agentSandboxInstalled: false
 images:
   envoy:
     repository: envoyproxy/envoy
@@ -43,6 +48,14 @@ operator:
   development:
     allowInsecure: false
   runtime:
+    OPENSHELL_GATEWAY_IMAGE: ghcr.io/nvidia/openshell/gateway:0.1.6@sha256:f0b36dba21d282c52e498c25289658cfd6cd4f343b0069fde5609e25b002cdea
+    OPENSHELL_SANDBOX_IMAGE: ghcr.io/nvidia/openshell/sandbox:0.1.6@sha256:1038eb5c1f191fa3c34684fd7041b891c78ec570979d487f36e06e08f91bfb63
+    OPENSHELL_SUPERVISOR_IMAGE: ghcr.io/nvidia/openshell/supervisor:0.1.6@sha256:ce859a7d77ee515d3fe0b3c7dc61286516f402eb1d25c761d806d9ae5ed96c0b
+    OPENSHELL_CLIENT_IMAGE: ''
+    OPENSHELL_MIDDLEWARE_IMAGE: ''
+    # Optional existing same-namespace Secret; projected only into middleware.
+    # Keys ca.crt/tls.crt/tls.key, mounted read-only at /run/cfn-tls.
+    OPENSHELL_CF_TLS_SECRET: ''
     SHADI_IDENTITY_BINARY: /usr/local/bin/ioc-shadi-identity
     SHADI_HOST_IMAGE: ''
     SHADI_MCP_HOST_IMAGE: ''

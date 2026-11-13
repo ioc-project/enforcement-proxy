@@ -31,6 +31,15 @@ Go discovers the suites directly, without wrappers or overlays.
 External-service suites skip unless their required environment
 is configured. A skipped suite is not live-service evidence.
 
+`integration/helm` renders the chart locally with `helm template` and checks its resources.
+It skips if Helm is unavailable and does not contact a Kubernetes cluster.
+
+`integration/openshell` is opt-in native v0.1.6 Kubernetes gateway/sandbox proof. It uses an
+existing authenticated client Pod and disposable sandbox, checks the real driver contract and
+executes a bounded echo. The optional physical subtest uses the operator's actual CR/Pod/policy
+observer. Prerequisites and the dated evidence scope are in the
+[operator guide](../../deployments/helm/ioc-enforcement-proxy/operator.md#native-qualification-2026-11-10).
+
 `fixtures/{adaptersetup,boundaryfixture,composedfixture,tracebridgefixture}` contains the isolated
 qualification executables. Adapter setup and composed fixture implementations live in
 `internal/application`, with external unit suites in `tests/`. Their command entry points stay separate from

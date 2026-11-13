@@ -1,14 +1,139 @@
-> Update, 2026-11-02: the measurements below describe the historical demo profiles
-> on their recorded dates. The native canonical identity migration now removes
-> manual profiles/approvals, CASA, static gateways and SHADi setup generators.
-> Offline checks of the new packaging do not replace these historical results
-> or establish live qualification of rebuilt images. A new live acceptance run
-> must record both adapters, physical Pod qualification, enforced NetworkPolicy,
-> canonical MCP identity/CE interpretation, update/revocation and stale-lease failure.
-
 # NOA Minikube validation
 
 [Back to the run guide](../README.md)
+
+## Public OpenShell Make launcher (2026-11-13)
+
+The public `make demo name=noa adapter=openshell infra=mini-kube` path now owns
+native application images, bootstrap, attachment, readiness, inspection,
+verification and retirement. This is separate from the earlier generic backend
+campaign below. It used the same isolated containerd/Calico profile, pinned
+OpenShell v0.1.6 and Agent Sandbox v0.1.1, real CFN/OXP/CE revisions and approved
+HTTPS model provider described below.
+
+Public bootstrap produced a complete six-role canonical owner artifact and CE
+policy. The final public `action=up` reused that artifact and completed with five
+actual sandbox/supervisor pairs, routing-only caller and UI. The five source
+Deployments stayed at zero replicas throughout; an explicit Deployment annotation
+declares their desired native count. Native grants and the mounted immutable
+registry must match current canonical member/provider IDs before ingress starts.
+
+Public `action=verify` passed all 14 cases twice, including after the Service
+lifecycle correction: complete NOA flow, concurrent A2A,
+A2A/MCP/LLM ALLOW/BLOCK, direct TCP/alternate-route denial, middleware and CFN
+outages, same-route controls and fresh recoveries. Independent execution receipts
+and exact CFN readback verified 68 selected records per campaign, 136 total. The application-only
+model receiver forwarded allowed requests to the actual HTTPS provider; analysis
+workers retained their own provider configuration. These are selected inspected
+HTTP routes, not direct opaque HTTPS interception or production qualification.
+
+Live checks caught and corrected retained custom ServiceAccount aliases during
+Helm upgrade and the MCP registry's valid `routes: null` representation. Both
+ServiceAccount aliases explicitly select `default` for OpenShell sources, with
+API-token automount disabled; the planner's containment checks are unchanged.
+Lifecycle review also corrected adapter-mismatched `down` and transitions after
+completed retirement. Full-suite testing caught and corrected a native Python
+module name collision with the existing integration package.
+
+A final public `down` → `attach` cycle retired all ten native Pods and created
+ten fresh Pods with the same canonical artifact and source UID. Fourteen existing
+CF/OXP/gateway/credential resource UIDs remained unchanged. Sandbox-owned workspaces
+and session credentials follow native sandbox retirement. The five source
+Deployments remained stopped. Focused `mcp-verify` then passed ALLOW/BLOCK and
+read back its three exact CFN records. Consolidated independent CFN readback
+retained all 345 selected records across the three earlier backend campaigns,
+both public full campaigns and the final MCP run.
+
+This cycle exposed Helm merging original Service selectors/ports into retained
+native steering. Helm now preserves verified controller routing, and completed
+`down` restores the owned original Services only after native cleanup and source
+Pod absence. Foreign or mixed steering is rejected; interrupted cleanup resumes
+from a journal tied to the original source and binding UIDs.
+
+`make build` and `make test` passed: all Go tests and 661 Python tests, with five
+declared skips. Public `doctor`, `images`, `config`, `status`, `logs` and
+`execution-containers` passed;
+the public render contains no Secret resources or configured model credential.
+Source review found no remaining actionable issue. No decision timeout, activation
+lease, TLS/JWT requirement or containment check was relaxed.
+
+The full campaigns are retained locally in
+`integration-results/noa-mini-kube-openshell-c67a6c8a319f48dd9c8cf5bd842dbc75/evidence.json`
+and `integration-results/noa-mini-kube-openshell-afc1e88a1371429ca5494b41eccf6680/evidence.json`.
+Final MCP evidence is in
+`integration-results/noa-mini-kube-openshell-6b0147931598416f9687d4157f4ce855/evidence.json`.
+Launcher logs, image provenance and source/PVC/credential UID proofs are under
+`integration-results/noa-minikube-47d6fca-20261112/public-launcher-*`.
+
+## Native onboarding and identity replacement (2026-11-13)
+
+The 2026-11-12/13 campaign used a working tree based on proxy
+`47d6fca27a21eebc6d98eb3adf4efedfc7ad16fa`, including the local fixes described below.
+CFN source was `7e837dddfa86173ad95db723c6eb915a84e17633`; Demo CE source was
+`9b4bd3ec14b01c785e738545ae8f09bd919b214d`. The approved synthetic travel campaign
+used the real configured HTTPS model provider and `azure/gpt-4o`.
+
+| Adapter | Bootstrap | Existing-ID reattachment | Automatic identity replacement |
+|---|---|---|---|
+| Envoy | Passed | Passed | Passed |
+| SHADi | Passed | Passed | Passed |
+| OpenShell | Passed | Passed | Passed |
+
+Envoy and SHADi ran through the public NOA Make launcher on the isolated
+`ioc-noa-47d6fca-20261112` profile, with Calico and Istio. Each run verified scoped
+A2A/MCP ALLOW/BLOCK, CFN outage/recovery and independent audit readback. Direct
+opaque HTTPS model traffic remained unmediated by these adapters; Envoy UI ingress
+remained unmediated. The exact native Envoy Go/Wasm artifact chain passed its ABI check.
+
+OpenShell used the existing generic `make minikube-deploy` backend on a separate
+`ioc-noa-os-47d6fca-20261113` profile: Kubernetes 1.35.1, containerd 2.2.1, Calico,
+Agent Sandbox v0.1.1 and pinned official OpenShell v0.1.6 images. Five actual native
+sandbox/supervisor pairs passed physical containment and readiness qualification.
+The Docker/CRI profile could not admit the required workload
+`supplementalGroupsPolicy: Strict`; the containerd profile supported it. The public
+NOA `make demo ... infra=mini-kube` launcher integrated only Envoy and SHADi at
+the time of this backend campaign. The subsequent public launcher integration
+is qualified separately above; these three runs qualify the generic backend.
+
+All three OpenShell runs passed the same 14 cases: full NOA flow, concurrent A2A,
+A2A content denial, MCP and LLM ALLOW/BLOCK, raw TCP/alternate-route denial,
+middleware and CFN outages, same-route positive controls and fresh recovery calls.
+An independent HTTP receipt receiver outside the sandboxes forwarded allowed LLM
+requests to the real HTTPS provider and counted actual provider execution; blocked
+requests did not advance it. This qualifies the selected inspected HTTP routes,
+not direct opaque HTTPS mediation or universal non-bypassability.
+
+Existing-ID reattachment created no additional MAS. Source-only identity updates
+replaced all ten OpenShell workload/supervisor Pods while retaining the owner source
+UID and controller process. Original bootstrap artefacts, CF PVC UIDs and credential
+Secret UIDs were preserved. CFN readback retained all 176 selected records from
+the six Envoy/SHADi runs (217 total proxy rows at readback), and all
+206 selected OpenShell records (210 total proxy rows). These are separate
+isolated CFN instances; controller/gateway technical recovery storage is retained.
+
+Live testing found and corrected the deleted Go identity build target, stale
+identity-revision readiness, OpenShell process release before MCP startup readiness,
+same-ID re-enrollment from an empty retired receipt, and stale audit diagnosis.
+Every native policy is qualified before processes are released; MCP control
+dependencies must become ready before their callers. Audit reachability is
+`Unknown` where the controller performs no health probe. No lease, timeout,
+TLS/JWT requirement or containment check was relaxed.
+
+Failed attempts and retries remain in the local evidence. Disk-full interrupted the
+new CF startup; deleting only this campaign's unused image-import archives recovered
+about 7.9 GiB, and the same CF secrets/volumes recovered without data deletion or a
+global Docker settings change. An earlier loaded run saw ClickHouse killed by a
+VM-wide OOM; the serialized retry passed. Legacy private CF images are AMD64 under
+emulation; the native application/operator artifacts are ARM64. These runs do not
+establish production SLOs, direct TLS interception or held-allow/stale-lease coverage.
+
+Evidence is retained locally under the ignored directory
+`integration-results/noa-minikube-47d6fca-20261112/`: `campaign.json`,
+`openshell-campaign.json`, both audit-retention files, transition proofs and `REPORT.md`.
+Source validation passed `make build`, all Go tests, 616 Python tests (five skips),
+`make docs-beads-check` and `git diff --check`. Independent source review found no
+actionable issue; controller command-order CI coverage is an optional follow-up.
+Earlier dated sections below remain historical evidence for their recorded revisions.
 
 ## CFN audit native campaigns (2026-11-05)
 

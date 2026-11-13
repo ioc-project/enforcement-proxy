@@ -94,4 +94,6 @@ ENTRYPOINT ["ioc-shadi-host"]
 
 # Kubernetes keeps the same helper without the Docker client/plugin.
 FROM operator-base AS runtime
+COPY --from=openshell-tools /out/openshell /usr/local/bin/openshell
+COPY scripts/runtime/openshell_tunnels.py /usr/local/libexec/ioc-openshell-tunnels.py
 EXPOSE 8080 8081

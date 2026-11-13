@@ -96,27 +96,48 @@ def _json_names(value, *, metadata=False):
             for key, item in value.items()}
 
 
-def audit_records(request, base, *, trace_id=None):
-    """Read CFN-owned persisted evidence with bounded, validated pagination."""
-    records, seen = [], set()
-    for page in range(100):
-        status, result = request(base.rstrip('/') + '/api/internal/mgmt/audit?' + urlencode({
-            'resource_type': 'ENFORCEMENT_PROXY', 'page': page, 'pageSize': 100}))
-        assert status == 200, 'CFN audit readback unavailable'
-        rows, info = result['data'], result['pageInfo']
-        assert info['page'] == page and info['pageSize'] > 0, 'Invalid CFN pagination'
-        for row in rows:
-            assert row.get('source') == 'PROXY' and row.get('resource_type') == 'ENFORCEMENT_PROXY', 'Invalid CFN audit provenance'
-            record = _json_names(row['audit_information'])
-            record_id = record['auditRecordId']
-            assert record_id not in seen, 'Duplicate CFN audit record'
-            seen.add(record_id)
-            if trace_id is None or record.get('traceId') == trace_id:
-                records.append(record)
-        if (page + 1) * info['pageSize'] >= info['totalElements']:
-            return records
-        assert rows, 'Incomplete CFN pagination'
-    raise AssertionError('CFN evidence exceeds bounded pagination')
+def audit_records(request, base, *, trace_id=None, timeout=45):
+    """Restart offset scans shifted by concurrent appends; never deduplicate rows."""
+    deadline = time.monotonic() + timeout
+    while True:
+        records, seen, total = [], {}, None
+        for page in range(100):
+            assert time.monotonic() < deadline, 'CFN pagination deadline exceeded'
+            status, result = request(base.rstrip('/') + '/api/internal/mgmt/audit?' + urlencode({
+                'resource_type': 'ENFORCEMENT_PROXY', 'page': page, 'pageSize': 100}))
+            assert time.monotonic() < deadline, 'CFN pagination deadline exceeded'
+            assert status == 200, 'CFN audit readback unavailable'
+            rows, info = result['data'], result['pageInfo']
+            assert info['page'] == page and info['pageSize'] > 0, 'Invalid CFN pagination'
+            # CFN sorts newest first and uses OFFSET. An append moves later
+            # pages, so discard this traversal before checking row uniqueness.
+            if total is not None and info['totalElements'] != total:
+                break
+            total = info['totalElements']
+            shifted = False
+            for row in rows:
+                assert row.get('source') == 'PROXY' and row.get('resource_type') == 'ENFORCEMENT_PROXY', 'Invalid CFN audit provenance'
+                record = _json_names(row['audit_information'])
+                record_id = record['auditRecordId']
+                if record_id in seen:
+                    previous_row, previous_page = seen[record_id]
+                    # COUNT and SELECT are separate CFN queries. The count
+                    # can lag an insert, but the same persisted row appearing
+                    # on another page proves this traversal moved underneath us.
+                    if row.get('id') and previous_row == row['id'] and previous_page != page:
+                        shifted = True
+                        break
+                assert record_id not in seen, 'Duplicate CFN audit record'
+                seen[record_id] = (row.get('id'), page)
+                if trace_id is None or record.get('traceId') == trace_id:
+                    records.append(record)
+            if shifted:
+                break
+            if (page + 1) * info['pageSize'] >= total:
+                return records
+            assert rows, 'Incomplete CFN pagination'
+        else:
+            raise AssertionError('CFN evidence exceeds bounded pagination')
 
 
 def verify_demo_audits(request, cfn, records, *, timeout=45):

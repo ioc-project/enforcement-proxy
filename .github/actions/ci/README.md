@@ -24,9 +24,8 @@ its matrix now also requires OpenShell.
 
 Private-CFN/Vault-dependent jobs are temporarily skipped for both pull requests
 and main pushes. They run only when repository variable `PRIVATE_CFN_CI_ENABLED`
-is explicitly set to `true`. This replaces the PR #381-only pause, which did not
-apply to the push event emitted by its merge into main. No trigger or branch
-protection is changed.
+is explicitly set to `true`. The same gate applies to pull requests and main
+pushes. No trigger or branch protection is changed.
 
 The pause covers Go lint/tests, native image builds, Envoy ABI, integration
 fixtures/suites, their aggregate gates, the opt-in real CF smoke test and

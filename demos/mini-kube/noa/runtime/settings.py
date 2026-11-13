@@ -21,7 +21,7 @@ RUNTIME_KEYS = ('CF_ENFORCEMENT_TIMEOUT', 'AUDIT_QUEUE_CAPACITY',
 ENFORCEMENT_IMAGES = {'plugin': 'SIDECAR_IMAGE', 'wasm': 'TRACEPARENT_WASM_IMAGE',
                       'operator': 'OPERATOR_IMAGE', 'shadi-verifier': 'SHADI_VERIFIER_IMAGE',
                       'shadi-host': 'SHADI_HOST_IMAGE', 'slim-mcp-host': 'SLIM_MCP_HOST_IMAGE',
-                      'mcp-guard': 'MCP_GUARD_IMAGE'}
+                      'mcp-guard': 'MCP_GUARD_IMAGE', 'openshell-middleware': 'OPENSHELL_MIDDLEWARE_IMAGE'}
 
 
 def enforcement_selection(env):
