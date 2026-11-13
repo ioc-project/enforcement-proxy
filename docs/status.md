@@ -2,12 +2,12 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-11-13T12:14:32Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-11-13T20:24:13Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Summary
 
-48 active, 16 blocked, 12 deferred and 355 closed records.
+48 active, 16 blocked, 12 deferred and 356 closed records.
 
 Accepted ADR 0045 sets December 15 delivery to Sidecar (Kubernetes/Envoy via explicit manifests), an OpenShell middleware adapter and AgentBridge A2A/MCP over HTTP/1.x on OpenShell; SHADi follows in a later release and OpenShell replaces the supervisor. Scoped automatic injection is implemented after PR #347; production identity/release qualification remains open and it stays outside the December gate. Implementation and validation evidence live in [architecture](architecture.md#progress-against-architecture). See [team assignments](team-assignments.md#agentbridge-collaboration-with-the-core-team) for AgentBridge delivery, shared-core/security and contract/audit responsibilities.
 
@@ -37,6 +37,7 @@ Accepted ADR 0045 sets December 15 delivery to Sidecar (Kubernetes/Envoy via exp
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
+| `1uy9` | Extract shared CF connection and audit configuration | closed | P2 | beryder | — |
 | `cgu3` | Integrate OpenShell into the public NOA Minikube Make launcher | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `4q9l` | Preserve MCP startup dependency ordering in native OpenShell adoption | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `ecq3` | Qualify NOA OpenShell live on native Minikube backend | closed | P1 | Rafael Silva (rafaelsi) | — |
@@ -44,6 +45,5 @@ Accepted ADR 0045 sets December 15 delivery to Sidecar (Kubernetes/Envoy via exp
 | `lvt1` | Remove deleted Go identity shim from NOA Minikube native build | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `w1yu` | Qualify real NOA Minikube onboarding and identity replacement for supported adapters | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `gpd5` | Rename the open-source repository to ioc-project/enforcement-proxy | closed | P2 | jdiaconu | — |
-| `zv0e` | Remove local persistence and BFF; deliver audit directly to CFN | closed | P2 | Rafael Silva (rafaelsi) | — |
 
 See [actions](actions.md), [issues](issues.md), [discussions](discussions.md) and [decision log](decision-log.md).
