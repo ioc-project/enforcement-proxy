@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-11-10T08:58:54Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-11-13T12:14:32Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Open
@@ -40,6 +40,7 @@ This is local exported work state, not live remote state or runtime verification
 | `2my.6` | Set the Enforcement call timeout from CF's aggregate verdict latency (CASA is an input) | closed | P1 | rafaelsi | — |
 | `3tjw` | Bound publication runner disk usage between multi-arch images | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `48o` | DECISION: an optional containment layer beside the AgentBridge, with SHADI as its first implementation | closed | P1 | jdiaconu | — |
+| `4q9l` | Preserve MCP startup dependency ordering in native OpenShell adoption | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `8av` | Fix MCP network outage fixture status for ADR36 fail-open | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `8l8` | Respect CF deadline and cancellation while waiting for initial connection | closed | P1 | — | — |
 | `8pu` | Verify shared Go mediation semantics across adapters | closed | P1 | jdiaconu | — |
@@ -50,6 +51,7 @@ This is local exported work state, not live remote state or runtime verification
 | `bpj` | RISK: latency on the live conversation path | closed | P1 | rafaelsi | — |
 | `cimv` | Preserve SHADi timeout application evidence and bound authorization response | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `cuma` | Fix GHA frontend ARM64 build and Beads GitHub transient failures | closed | P1 | Rafael Silva (rafaelsi) | — |
+| `f418` | Fence Minikube readiness on the current canonical identity revision | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `goak.2` | Fix NOA policy-block response and adapter-aware UI evidence | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `hx4f` | Isolate NOA launcher tests from workflow image environment | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `i34y` | Address PR 365 lifecycle isolation and review feedback | closed | P1 | Rafael Silva (rafaelsi) | — |
@@ -59,6 +61,7 @@ This is local exported work state, not live remote state or runtime verification
 | `k1t` | DECISION: the mediation adapter is the only per-flavor component, and the SLIM one is the AgentBridge | closed | P1 | jdiaconu | — |
 | `k3ds` | Import the SHADi host cache in its own native build step | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `lqyw.10` | Recover SHADi Pods after lost credential installation acknowledgement | closed | P1 | Rafael Silva (rafaelsi) | — |
+| `lvt1` | Remove deleted Go identity shim from NOA Minikube native build | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `m75b` | Allow main cold native adapter build to finish | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `nhg` | Fix CFN registration and audit database bootstrap for demos | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `o8o7` | Publish qualified native OCI images without QEMU rebuilds | closed | P1 | Rafael Silva (rafaelsi) | — |

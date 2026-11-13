@@ -13,6 +13,7 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -125,6 +126,16 @@ func (r *Reconciler) reconcileCanonicalOpenShell(ctx context.Context, source *co
 	}
 	if receipt.Generation != plan.Generation || receipt.Owner != openShellNativeOwner(b) {
 		return pending("OpenShellReceiptRecoveryRequired")
+	}
+	// Selection can return to the same generation after full owner-requested
+	// retirement. Retain trust/provenance, but restore the declared empty-ID slots
+	// so native inventory recovery and creation can run again.
+	if len(receipt.Sandboxes) == 0 {
+		receipt = newOpenShellNativeReceipt(b, plan)
+		if err := state.SaveReceipt(ctx, r, b, receipt); err != nil {
+			return ctrl.Result{}, err
+		}
+		return ctrl.Result{RequeueAfter: time.Millisecond}, nil
 	}
 	material, err := r.openShellRuntime().Material(ctx, b)
 	if err != nil {
@@ -272,9 +283,39 @@ func (r *Reconciler) reconcileCanonicalOpenShell(ctx context.Context, source *co
 			receipt.Retiring = true
 			return ctrl.Result{RequeueAfter: time.Millisecond}, state.SaveReceipt(ctx, r, b, receipt)
 		}
-		if !receipt.Released {
-			if _, err := r.openShellNative().Command(ctx, administrative, b.GetName(), 5*time.Second, nil, nil, "sandbox", "exec", bound.Name, "--no-tty", "--no-login-shell", "--timeout", "3", "--", "/bin/sh", "-c", `: > "$1"`, "ioc-release", "/tmp/ioc-release-"+plan.Generation); err != nil {
-				return pending("OpenShellStartupReleasePending")
+	}
+	if !receipt.Released {
+		groups, err := plan.StartupGroups()
+		if err != nil {
+			return pending("OpenShellStartupDependenciesUnavailable")
+		}
+		// Every policy and physical boundary is qualified above before any app
+		// starts. Keep the business lease revoked while native MCP discovery
+		// dependencies become healthy, then release their dependent processes.
+		for _, group := range groups {
+			for _, service := range group {
+				for _, key := range keys {
+					bound := receipt.Sandboxes[key]
+					if bound.Service != service {
+						continue
+					}
+					if _, err := r.openShellNative().Command(ctx, administrative, b.GetName(), 5*time.Second, nil, nil, "sandbox", "exec", bound.Name, "--no-tty", "--no-login-shell", "--timeout", "3", "--", "/bin/sh", "-c", `: > "$1"`, "ioc-release", "/tmp/ioc-release-"+plan.Generation); err != nil {
+						return pending("OpenShellStartupReleasePending")
+					}
+				}
+			}
+			for _, service := range group {
+				for _, key := range keys {
+					bound := receipt.Sandboxes[key]
+					if bound.Service != service {
+						continue
+					}
+					args := []string{"sandbox", "exec", bound.Name, "--no-tty", "--no-login-shell", "--timeout", "2", "--"}
+					args = append(args, plan.Workloads[service].Probe...)
+					if _, err := r.openShellNative().Command(ctx, administrative, b.GetName(), 3*time.Second, nil, nil, args...); err != nil {
+						return pending("OpenShellApplicationReadinessPending")
+					}
+				}
 			}
 		}
 	}
@@ -344,7 +385,8 @@ func (r *Reconciler) reconcileCanonicalOpenShell(ctx context.Context, source *co
 	if err := r.Status().Patch(ctx, b, client.MergeFrom(before)); err != nil {
 		return ctrl.Result{}, err
 	}
-	if err := r.reporter().Conditions(ctx, b, map[string]bool{"ProfileResolved": true, "DeploymentPatched": true, "ProxyReady": true, "Qualified": true}, "VerifiedOpenShellKubernetesGeneration"); err != nil {
+	audit := metav1.Condition{Type: "AuditCFNReachable", Status: metav1.ConditionUnknown, Reason: "OpenShellAuditReachabilityNotObserved", Message: "The OpenShell controller does not probe CFN audit reachability."}
+	if err := r.reporter().Conditions(ctx, b, map[string]bool{"ProfileResolved": true, "DeploymentPatched": true, "ProxyReady": true, "Qualified": true}, "VerifiedOpenShellKubernetesGeneration", audit); err != nil {
 		return ctrl.Result{}, err
 	}
 	// Schema support is a build capability, not a claim of live CFN reachability.

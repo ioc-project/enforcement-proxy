@@ -1,17 +1,26 @@
 # Executable demos
 
-- [Docker Compose](docker-compose/README.md): native NOA Envoy and SHADi deployments.
+- [Docker Compose](docker-compose/README.md): NOA Envoy, SHADi and OpenShell deployments.
 - [Minikube](mini-kube/README.md): independent Kubernetes application and installation values.
 - [NOA guide](docker-compose/noa/README.md): onboarding, canonical identities and verification.
 
 ## Single entry point
 
-The third Docker profile is [NOA OpenShell](docker-compose/noa/openshell/README.md):
-`make demo name=noa adapter=openshell infra=docker action=up|verify|down`.
-It adds an authenticated v0.1.6 gateway while reusing NOA's existing external CF/OXP services.
-OpenShell audit delivery uses the published CFN middleware variants; a native OpenShell run on a compatible Linux host
-remains required to qualify this integration. There is no local audit fallback.
-Its guide owns the profile's onboarding, ports and current qualification limits.
+OpenShell is available through both `infra=docker` and `infra=mini-kube`:
+`make demo name=noa adapter=openshell infra=mini-kube action=up|attach|verify|mcp-verify|down`.
+The [Docker profile](docker-compose/noa/openshell/README.md) and
+[native Minikube guide](mini-kube/noa/README.md) own their onboarding and prerequisites.
+Both use an authenticated v0.1.6 gateway and the existing CF/OXP services. OpenShell
+keeps the complete six-role owner identity artifact and selects the moderator,
+three specialists and MCP server as five native sandboxes; `noa` remains routing-only
+ingress. Full verification requires an independent model receiver counter and explicit
+outage opt-in; focused `mcp-verify` needs neither. Audit goes directly to CFN with no
+local fallback.
+
+The [dated native campaign](mini-kube/noa/docs/validation.md) passed 14 real CF/OXP
+cases per run through the generic Kubernetes backend, including independent execution
+and persisted audit checks. That evidence retains its recorded entry point and
+revision; it does not by itself qualify a new public launcher revision or production use.
 
 ```sh
 make demo name=noa adapter=envoy infra=docker action=doctor
@@ -21,7 +30,7 @@ make demo name=noa adapter=envoy infra=docker action=down
 make demo-help
 ```
 
-Use `adapter=shadi` or `infra=mini-kube` for the other profiles. Defaults are
+Use `adapter=shadi`, `adapter=openshell` or `infra=mini-kube` for the other profiles. Defaults are
 `adapter=envoy`, `infra=docker`, `action=up`, `images=local` and `build=true`.
 `build=false` reuses acquired images. Published image mode uses `images=pull`.
 
@@ -43,7 +52,9 @@ The runtime does not choose records by names or URLs.
 enforcement qualification. `verify` retains native Observe/CE checks and compares
 canonical MAS/member IDs in audit records. Envoy governs outbound A2A/MCP/LLM;
 SHADi governs ingress/A2A and experimental native MCP `tools/call`, while LLM stays
-direct. See each guide for dated evidence and explicit coverage limits.
+direct. OpenShell selects configured inspected HTTP/1.x A2A, MCP `tools/call` and
+model requests; browser ingress and opaque TLS remain outside that scope. See each
+guide for dated evidence and explicit coverage limits.
 
 `down` retires the selected installation and stops demo workloads while retaining
 platform services, databases and volumes. Fixed CF ports are shared: manage

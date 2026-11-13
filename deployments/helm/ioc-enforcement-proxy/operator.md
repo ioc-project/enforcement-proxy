@@ -105,12 +105,26 @@ there is no owner-authored UUID or route table. Supported native workloads are
 bounded stateless Linux Deployments with explicit commands and exec readiness;
 MCP requires one replica. Other semantics require explicit qualification.
 
+The node runtime must support `supplementalGroupsPolicy: Strict`; verify
+`status.features.supplementalGroupsPolicy` on the selected nodes. The NOA qualification's
+Docker/CRI profile reported no support; its separate containerd profile reported support.
+Do not weaken the generated sandbox policy to accommodate an incompatible runtime.
+A selected source may be staged at zero replicas with the explicit Deployment metadata
+annotation `ioc.cisco.com/openshell-replicas` declaring its desired native count.
+An ordinary zero-replica source without this intent stays inactive; an unowned staged
+source cannot claim a prior binding UID. The controller claims it without ever
+starting its original application process.
+Before releasing processes, the controller qualifies all native policies and boundaries,
+then waits for declared MCP control dependencies to become ready before starting their callers.
+
 For custom CF mTLS, `operator.runtime.OPENSHELL_CF_TLS_SECRET` names an existing
 Secret in each selected workload namespace with `ca.crt`, `tls.crt`, `tls.key`.
 Only middleware mounts it at `/run/cfn-tls`. Set the corresponding shared
 `CF_ENFORCEMENT_TLS_*_FILE` paths to those files. Audit delivery remains best
 effort and does not gate activation. The pinned CFN contract supports middleware
 authorization and linked response records; integrated native-flow qualification remains separate.
+`AuditCFNReachable` is explicitly `Unknown` after qualification because this controller does not
+probe that endpoint; schema support is separate from live CFN audit readback evidence.
 
 ### Native qualification — 2026-11-10
 

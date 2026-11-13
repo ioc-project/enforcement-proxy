@@ -444,3 +444,53 @@ func openShellTopologyFixture(t *testing.T) (*testBuilder, *corev1.ConfigMap, re
 	c, cfg, source, ids := optest.TopologyFixture(t)
 	return &testBuilder{Builder: &topology.Builder{Reader: c, Config: cfg}, Client: c}, source, ids
 }
+
+func TestOpenShellStoppedSourceRequiresExplicitNativeReplicaIntent(t *testing.T) {
+	for _, tc := range []struct {
+		name, desired, bindingUID string
+		allowed                   bool
+	}{
+		{"staged desired native process", "1", "", true},
+		{"ordinary scaled down workload", "", "", false},
+		{"invalid desired count", "0", "", false},
+		{"too many desired replicas", "65", "", false},
+		{"unowned source claiming binding UID", "1", "foreign-binding-uid", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, source, ids := openShellTopologyFixture(t)
+			ctx := context.Background()
+			dep := &appsv1.Deployment{}
+			if err := r.Get(ctx, client.ObjectKey{Namespace: "team", Name: "agent"}, dep); err != nil {
+				t.Fatal(err)
+			}
+			zero := int32(0)
+			dep.Spec.Replicas = &zero
+			if dep.Annotations == nil {
+				dep.Annotations = map[string]string{}
+			}
+			if tc.desired != "" {
+				dep.Annotations[topology.ReplicasAnnotation] = tc.desired
+			}
+			if tc.bindingUID != "" {
+				dep.Annotations[topology.BindingUIDAnnotation] = tc.bindingUID
+			}
+			if err := r.Update(ctx, dep); err != nil {
+				t.Fatal(err)
+			}
+			plan, err := r.Build(ctx, source, ids, nil, "binding")
+			if (err == nil) != tc.allowed {
+				t.Fatalf("allowed=%v err=%v", tc.allowed, err)
+			}
+			if tc.allowed && (plan.Workloads["agent"].Replicas != 1 || *plan.Workloads["agent"].Deployment.Spec.Replicas != 0) {
+				t.Fatal("staged native intent changed source scale")
+			}
+			current := &appsv1.Deployment{}
+			if err := r.Get(ctx, client.ObjectKeyFromObject(dep), current); err != nil {
+				t.Fatal(err)
+			}
+			if current.Spec.Replicas == nil || *current.Spec.Replicas != 0 {
+				t.Fatal("read-only topology started source process")
+			}
+		})
+	}
+}

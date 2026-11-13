@@ -40,3 +40,38 @@ func TestOpenShellQuiescingPreservesConcurrentOwnerScale(t *testing.T) {
 		t.Fatal("owner scaling lost during OpenShell adoption")
 	}
 }
+
+func TestOpenShellClaimsAlreadyStoppedSourceWithoutStartingIt(t *testing.T) {
+	c, cfg, source, ids := optest.TopologyFixture(t)
+	ctx := context.Background()
+	r := &openruntime.Runtime{Client: c, Config: cfg}
+	initial, err := (&topology.Builder{Reader: r, Config: cfg}).Build(ctx, source, ids, nil, "binding")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dep := initial.Workloads["agent"].Deployment.DeepCopy()
+	zero := int32(0)
+	dep.Spec.Replicas = &zero
+	if dep.Annotations == nil {
+		dep.Annotations = map[string]string{}
+	}
+	dep.Annotations[topology.ReplicasAnnotation] = "1"
+	if err := r.Update(ctx, dep); err != nil {
+		t.Fatal(err)
+	}
+	staged, err := (&topology.Builder{Reader: r, Config: cfg}).Build(ctx, source, ids, nil, "binding")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := kube.Object(kube.BindingGVK, "team", "binding")
+	if err := r.StopOriginals(ctx, b, staged); err != nil {
+		t.Fatal(err)
+	}
+	current := dep.DeepCopy()
+	if err := r.Get(ctx, client.ObjectKeyFromObject(dep), current); err != nil {
+		t.Fatal(err)
+	}
+	if current.Spec.Replicas == nil || *current.Spec.Replicas != 0 || current.Annotations[topology.BindingAnnotation] != "binding" || current.Annotations[topology.ReplicasAnnotation] != "1" {
+		t.Fatal("stopped source was not claimed with its native intent preserved")
+	}
+}

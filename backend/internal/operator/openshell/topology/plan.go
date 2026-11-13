@@ -114,7 +114,11 @@ func (r *Builder) Build(ctx context.Context, source *corev1.ConfigMap, ids recon
 		if owner != "" && owner != binding {
 			return fail(errors.New("OpenShell workload belongs to another binding"))
 		}
-		if replicas == 0 && owner == binding {
+		// An owner can stage a stopped source with an explicit desired native
+		// count. Ordinary scaled-down Deployments remain inactive; unowned sources
+		// cannot claim a prior binding UID. No original process needs to start.
+		staged := owner == "" && dep.Annotations[BindingUIDAnnotation] == "" && dep.Annotations[ReplicasAnnotation] != ""
+		if replicas == 0 && (owner == binding || staged) {
 			desired, err := strconv.ParseInt(dep.Annotations[ReplicasAnnotation], 10, 32)
 			if err != nil {
 				return fail(errors.New("OpenShell protected desired replicas unavailable"))
@@ -299,6 +303,9 @@ func (r *Builder) Build(ctx context.Context, source *corev1.ConfigMap, ids recon
 		}
 	}
 	if err := compileOpenShellKubeRoutes(&plan, namespace, binding, owners, ids); err != nil {
+		return fail(err)
+	}
+	if _, err := plan.StartupGroups(); err != nil {
 		return fail(err)
 	}
 	for name, w := range plan.Workloads {

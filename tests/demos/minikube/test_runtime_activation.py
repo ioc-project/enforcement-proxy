@@ -5,6 +5,7 @@
 import copy
 from datetime import datetime, timedelta, timezone
 import json
+import hashlib
 import importlib.util
 from unittest.mock import Mock, patch
 from pathlib import Path
@@ -32,6 +33,10 @@ class RuntimeGrantTest(unittest.TestCase):
                      'revision': 1, 'revoked': False, 'expires_at': (now + timedelta(seconds=30)).isoformat(), 'pods': {}}
             objects.append({'kind': 'MediationBinding', 'metadata': {'name': binding, 'uid': binding, 'generation': 3},
                             'spec': {'masUID': 'source-uid', 'workloadName': name, 'configurationHash': generation,
+                                     'masID': supplied['mas_id'],
+                                     'identityRevision': hashlib.sha256(json.dumps({
+                                         'workspace': 'default', 'mas_id': supplied['mas_id'],
+                                         'workloads': supplied['workloads']}, separators=(',', ':')).encode()).hexdigest(),
                                      'deploymentUID': name + '-uid' if adapter == 'envoy' else 'source-uid'},
                             'status': {'observedGeneration': 3, 'desiredGeneration': generation,
                                        'phase': 'Prepared', 'coverage': {'unsupported': ['OpaqueHTTPSProvider']},
@@ -122,6 +127,34 @@ class RuntimeGrantTest(unittest.TestCase):
         for adapter in ('envoy', 'shadi'):
             source, objects, supplied, now = self.snapshot(adapter)
             self.assertTrue(activation.grants_ready(source, objects, supplied, adapter, now))
+
+    def test_identity_revision_matches_go_declaration_contract(self):
+        # Measured with declaration.DecodeIdentity(...).Revision(), including
+        # omitted workspace, MCP identity, entry ordering and Go JSON escaping.
+        supplied = {'mas_id': 'mas<&>\u2028\u2029é', 'workloads': [
+            {'mcp_server_id': 'mcp-1', 'kind': 'mcp_server',
+             'workload_ref': 'kubernetes:ioc-noa-demo/Deployment:z'},
+            {'agent_id': 'agent-1', 'workload_ref': 'kubernetes:ioc-noa-demo/Deployment:a', 'kind': 'agent'}],
+            'external_destinations': [{'agent_id': 'provider', 'setting': 'AI_GATEWAY_BASE_URL'}]}
+        expected = '16516d6553d0209d1b9008642866dbfa9c7acc11d01a20921733280f7ccdd5cf'
+        self.assertEqual(activation.identity_revision(supplied), expected)
+        supplied['workloads'].reverse()
+        supplied['workspace'] = 'default'
+        self.assertEqual(activation.identity_revision(supplied), expected)
+
+    def test_owner_identity_change_rejects_previous_physical_grants(self):
+        for adapter in ('envoy', 'shadi'):
+            for change in ('mas', 'member', 'provider', 'missing-revision', 'wrong-binding-mas'):
+                with self.subTest(adapter=adapter, change=change):
+                    source, objects, supplied, now = self.snapshot(adapter)
+                    if change == 'mas': supplied['mas_id'] = 'replacement-mas'
+                    elif change == 'member': supplied['workloads'][0]['agent_id'] = 'replacement-agent'
+                    elif change == 'provider':
+                        supplied['external_destinations'] = [{'setting': 'AI_GATEWAY_BASE_URL', 'agent_id': 'replacement-provider'}]
+                    elif change == 'missing-revision': objects[0]['spec'].pop('identityRevision')
+                    else: objects[0]['spec']['masID'] = 'foreign-mas'
+                    source['data']['identity.yaml'] = json.dumps(supplied)
+                    self.assertFalse(activation.grants_ready(source, objects, supplied, adapter, now))
 
     def test_expired_revoked_stale_or_wrong_binding_grants_do_not_commit(self):
         source, objects, supplied, now = self.snapshot()

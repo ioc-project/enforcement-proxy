@@ -20,6 +20,7 @@ import (
 	kube "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/common/kube"
 	fixture "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/controller/tests/internal/fixture"
 	nativeopenshell "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/openshell"
+	native "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/openshell/native"
 	openruntime "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/openshell/runtime"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/openshell/state"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/openshell/topology"
@@ -106,6 +107,25 @@ func TestPhysicalReplacementResumesRetirementBeforePublishingResources(t *testin
 	if err := c.Get(ctx, client.ObjectKey{Namespace: "team", Name: name + "-trust"}, &corev1.Secret{}); !apierrors.IsNotFound(err) {
 		t.Fatalf("trust publication occurred during retirement: %v", err)
 	}
+	t.Run("same identity re-enrollment rebuilds retired receipt", func(t *testing.T) {
+		receipt.Sandboxes = map[string]native.Binding{}
+		receipt.Retiring = false
+		if err := state.SaveReceipt(ctx, c, b, receipt); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(source)}); err != nil {
+			t.Fatal(err)
+		}
+		current, exists, err := state.ReadReceipt(ctx, c, b)
+		if err != nil || !exists || len(current.Sandboxes) != len(plan.Workloads) {
+			t.Fatalf("retired receipt did not recover declared workloads: %+v, %v", current, err)
+		}
+		for _, sandbox := range current.Sandboxes {
+			if sandbox.ID != "" {
+				t.Fatal("re-enrollment fabricated an upstream sandbox UUID")
+			}
+		}
+	})
 }
 
 func TestDeletingOpenShellBindingFinalizesWithoutValidSource(t *testing.T) {

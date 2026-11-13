@@ -84,7 +84,7 @@ CE scenarios remains `pon`/`58t.3`. No new cognitive detector is implied.
 |---|---|
 | SHADi sender verifier | Trusted sender host authorizes synchronously, then sends directly to the peer host over SLIM; no middle enforcement relay. Implemented on main; postponed from the December release (ADR 0045) |
 | Envoy filter | Explicit inbound/outbound HTTP route table; scoped Istio adoption/injection is implemented and demo-qualified |
-| OpenShell supervisor middleware | Experimental v0.1.6 adapter and Docker planner. OpenShell owns sandbox egress and calls the middleware before selected HTTP/1.x requests; allow/deny only. Local real CF/OXP qualification passed on 2026-11-05; not production or release acceptance |
+| OpenShell supervisor middleware | Experimental v0.1.6 adapter with Docker and native Kubernetes setup. OpenShell owns sandbox egress and calls the middleware before selected HTTP/1.x requests; allow/deny only. Local real CF/OXP evidence includes Docker and a compatible containerd Kubernetes campaign; not production or release acceptance |
 | SDK target | Cooperative in-process interception; no non-bypassability claim |
 
 Only traffic that traverses a supported adapter is mediated. The Go adapters do not implement
@@ -116,6 +116,19 @@ preserve mode for operator-managed Istio chains.
 | OpenShell middleware adapter | Experimental Go v0.1.6 middleware, Docker planner/applier and native Kubernetes operator using Agent Sandbox. Local NOA CF/OXP evidence and the [Kubernetes driver qualification](../deployments/helm/ioc-enforcement-proxy/operator.md#native-qualification-2026-11-10) have separate scopes |
 | SDK/Cilium | Targets, not implemented adapters |
 | `crates/ioc-slim-mcp-host` | Experimental native MCP sender verifier at a pinned public fork revision; reuses the Go authorization/CFN delivery path and linked responses. Separate SLIM 2.0 workspace, no SHADi source changes |
+
+The [2026-11-13 native NOA campaign](../demos/mini-kube/noa/docs/validation.md) records real CF/OXP bootstrap, existing-ID attachment and identity replacement for Envoy, SHADi and the generic Kubernetes OpenShell backend, with adapter-specific coverage limits.
+
+The [public NOA Minikube launcher](../demos/mini-kube/noa/README.md) now implements
+`make demo name=noa adapter=openshell infra=mini-kube` for `up`, `attach`, `verify`,
+focused `mcp-verify` and `down`. It retains the six-role canonical owner artifact,
+projects the moderator, three specialists and MCP server into five native sandboxes,
+and leaves the `noa` caller as routing-only ingress. It requires a compatible
+containerd/Strict profile, pinned Agent Sandbox/OpenShell components and empirically
+qualified NetworkPolicy. Full verification requires an independent model receiver
+counter and explicit controlled-outage opt-in. The earlier generic backend campaign
+does not by itself qualify a new public launcher revision; the validation record
+identifies each run's entry point and source revision.
 
 The Docker demo also accepts existing canonical YAML for OpenShell without a provisioning
 receipt. The controller watches the original input, applies an explicit workload projection and
@@ -177,7 +190,7 @@ compromise of the trusted receiver and unrelated egress remain outside this boun
 ### 1. AgentBridge — SLIM *(the default flavor)*
 
 **December delivery ([ADR 0045](decisions/0045-december-releases-sidecar-and-openshell-shadi-follows.md)):** AgentBridge agents run in OpenShell sandboxes, and the
-OpenShell middleware adapter ([§3](#3-container-runtime--openshell-supervisor-middleware-non-kubernetes))
+OpenShell middleware adapter ([§3](#3-container-runtime--openshell-supervisor-middleware))
 authorizes their A2A and MCP calls over HTTP/1.x. SLIM transport enforcement is not in the December
 release. The SHADi implementation below remains on main and is postponed to a later release.
 
@@ -297,7 +310,9 @@ and [MCP lifecycle](../scripts/integration/canonical_mcp_e2e.py). They write sco
 effect evidence under ignored `integration-results/`, and clean only their own test resources.
 The [setup contract](specs/adapter-setup.md) retains the wider acceptance and coverage boundaries.
 
-### 3. Container Runtime — OpenShell supervisor middleware (non-Kubernetes)
+<a id="3-container-runtime--openshell-supervisor-middleware-non-kubernetes"></a>
+
+### 3. Container Runtime — OpenShell supervisor middleware
 
 A proxy-owned Go PID-1 supervisor (ADR 0017) will not be built. [ADR 0045](decisions/0045-december-releases-sidecar-and-openshell-shadi-follows.md) realizes
 this flavor through NVIDIA OpenShell: its supervisor owns the sandbox network namespace and routes
@@ -305,8 +320,8 @@ egress through its proxy, and RFC 0009 supervisor egress middleware calls a regi
 (`openshell.middleware.v1`) before forwarding each admitted HTTP/1.x request. The experimental Go
 middleware service reuses the shared CF client, mediation core and CFN delivery, returns only allow or
 deny, and relies on `on_error: fail_closed`. Block is OpenShell's platform-owned denial of the
-request. The adapter and Docker planner/applier have local real CF/OXP qualification, not production
-or release acceptance.
+request. Docker and native Kubernetes setup have local real CF/OXP evidence, not
+production or release acceptance.
 
 **Pinned-contract correction - 2026-11-03:** The development implementation targets official
 OpenShell v0.1.6, not the older RFC transport sketch: server TLS plus gateway-signed extension
@@ -331,6 +346,12 @@ A2A/MCP/LLM denial, focused concurrent A2A, selected bypass probes and middlewar
 The [development guide](../demos/docker-compose/noa/openshell/README.md)
 records evidence and the separate real-provider HTTPS positive flow. A burst of two full model
 fan-outs hit the existing CF deadline and failed closed; that stress profile is not qualified.
+The [2026-11-13 generic Kubernetes campaign](../demos/mini-kube/noa/docs/validation.md)
+subsequently passed 14 cases per run on a compatible containerd host, including
+native full flow, concurrent A2A, content denial, independent MCP/model execution
+receipts, selected bypass probes, actual middleware/CFN outages and fresh recovery.
+Its source-only identity replacement and persisted CFN readback evidence retain
+that campaign's scope and do not imply public launcher or production acceptance.
 OpenShell placing a hook is not a universal non-bypassability rating or a guaranteed audit channel.
 
 ### 4. Kubernetes + Cilium
@@ -348,7 +369,7 @@ Unscheduled cooperative target. It is not a current quickstart and supplies no b
 |---|---|---|---|
 | Envoy | Yes | Configured visible HTTP; allow/block, CFN audit and scoped Minikube adoption | Production CF/CE and Kubernetes qualification |
 | AgentBridge (SHADi) | SHADi sender hosts; experimental native MCP sender | Sender-only A2A authorization and tools-only MCP authorization with linked replies; real CF/OXP demo evidence. Postponed from December | Supported upstream MCP revision (in progress with the maintainers), production identity/security review; no external receiver gate, universal isolation or LLM coverage |
-| OpenShell, incl. AgentBridge on OpenShell | Experimental v0.1.6 Go adapter and Docker planner/applier | Local real CF/OXP HTTP/1.x allow/deny and independent effects; accepted December scope A2A/MCP. LLM scope remains Proposed | Release/SLO qualification, upstream change-notice agreement and production identity/security review |
+| OpenShell, incl. AgentBridge on OpenShell | Experimental v0.1.6 Go adapter, Docker planner/applier and native Kubernetes operator/public NOA launcher | Local real CF/OXP HTTP/1.x allow/deny and independent effects, including a compatible containerd campaign; accepted December scope A2A/MCP. LLM scope remains Proposed | Release/SLO qualification, upstream change-notice agreement and production identity/security review |
 | Cilium / SDK | No | Deferred targets | Design and implementation |
 | eBPF | Scoped NOA MCP ingress guard; no mediation adapter | Packet isolation with bounded kernel/demo evidence | Deployment-specific qualification; no content decisions or tracing subsystem |
 
@@ -361,7 +382,9 @@ source checks do not requalify historical live deployments.
 
 The pinned CFN contract includes OpenShell middleware audit variants from CFN PR #78. The
 proxy maps their native context, captures and linked responses without claiming receiver execution.
-Controlled tests cover direct append; native OpenShell qualification remains separate (`hck.2`). `hck.1` and `vpf.2` retain production transport/package qualification work. See the
+Controlled tests cover direct append. The dated native OpenShell campaign independently
+verified persisted CFN records and receiver effects; `hck.2` retains remaining release
+qualification, while `hck.1` and `vpf.2` retain production transport/package qualification work. See the
 [audit spec](specs/audit-persistence-settings.md#implementation-and-acceptance) and
 [demo validation guide](../demos/mini-kube/noa/docs/validation.md).
 

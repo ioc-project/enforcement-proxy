@@ -33,6 +33,7 @@ import settings
 import cf_platform
 import protected
 import names
+import native_images
 
 ENV = settings.environment()
 ADAPTER = ENV.get("DEMO_ADAPTER", "envoy")
@@ -54,6 +55,10 @@ if ADAPTER == "shadi":
     import shadi
     LOCAL_IMAGES = ("chat", "operator", *shadi.IMAGES)
     IMAGE_SOURCES["shadi-mas"] = ENV.get("NOA_K8S_IMAGE_SHADI_MAS") or shadi.IMAGES["shadi-mas"]
+elif ADAPTER == "openshell":
+    import openshell_runtime as openshell
+    LOCAL_IMAGES = ("chat", "operator", "openshell-middleware", "openshell-mas")
+    IMAGE_SOURCES["openshell-mas"] = ENV.get("NOA_K8S_IMAGE_OPENSHELL_MAS") or openshell.IMAGES["openshell-mas"]
 
 
 def obj(kind, name, namespace=NAMESPACE, **values):
@@ -161,11 +166,13 @@ def build_binaries(directory):
     if not module_cache.is_dir():
         raise ValueError("Go module cache missing; run go mod download from backend with private-module access first")
     directory.mkdir(parents=True, exist_ok=True)
-    commands = "CGO_ENABLED=0 go build -trimpath -o /out/ioc-shadi-identity ./cmd/ioc-shadi-identity"
+    commands = "CGO_ENABLED=0 go build -trimpath -o /out/ioc-operator ./cmd/ioc-operator"
     if ADAPTER == "envoy":
-        commands += "; go build -tags envoy -buildmode=c-shared -o /out/ioc_sidecar_core.so ./cmd/ioc-sidecar-core; CGO_ENABLED=0 go build -trimpath -o /out/ioc-operator ./cmd/ioc-operator"
-    else:
-        commands += "; CGO_ENABLED=0 go build -trimpath -o /out/ioc-shadi-verifier ./cmd/ioc-shadi-verifier; CGO_ENABLED=0 go build -trimpath -o /out/ioc-operator ./cmd/ioc-operator"
+        commands += "; go build -tags envoy -buildmode=c-shared -o /out/ioc_sidecar_core.so ./cmd/ioc-sidecar-core"
+    elif ADAPTER == "shadi":
+        commands += "; CGO_ENABLED=0 go build -trimpath -o /out/ioc-shadi-verifier ./cmd/ioc-shadi-verifier"
+    elif ADAPTER == "openshell":
+        commands += "; CGO_ENABLED=0 go build -trimpath -o /out/ioc-openshell-middleware ./cmd/ioc-openshell-middleware"
     print("Building current-checkout Linux artifacts (cached Go modules, no network)", flush=True)
     command("docker", "run", "--rm", "--network", "none",
         "--mount", f"type=bind,src={ROOT / 'backend'},dst=/src,readonly",
@@ -188,7 +195,8 @@ def cluster_up(cluster):
     # Starting an already running Docker profile can restart containerd, Docker
     # and the control plane. Reuse it during a demo upgrade or adapter switch.
     if not healthy:
-        command("minikube", "start", "-p", cluster.context, "--keep-context", "--driver=docker", "--cpus=8", "--memory=10240", "--cni=calico")
+        extra = ("--container-runtime=containerd", "--kubernetes-version=v1.35.1") if ADAPTER == "openshell" else ()
+        command("minikube", "start", "-p", cluster.context, "--keep-context", "--driver=docker", "--cpus=8", "--memory=10240", "--cni=calico", *extra)
     # minikube start keeps the old resource limits when a profile already exists.
     limits = json.loads(command("docker", "inspect", cluster.context, "--format", '{"memory":{{.HostConfig.Memory}},"cpus":{{.HostConfig.NanoCpus}}}'))
     update = ["docker", "update"]
@@ -200,6 +208,10 @@ def cluster_up(cluster):
         command(*update, cluster.context)
     if ADAPTER == "envoy":
         helm_deploy.install_istio(cluster, command)
+    if ADAPTER == "openshell":
+        import openshell_runtime as openshell
+        openshell.require_strict_runtime(cluster)
+        openshell.install_agent_sandbox(cluster)
     print("Minikube ready:", cluster.context, "(active kubectl context preserved)", flush=True)
 
 
@@ -249,11 +261,19 @@ def build_local(directory):
                 "-t", IMAGE_SOURCES["mcp-guard"], ROOT)
     directory = directory.resolve()
     with tempfile.TemporaryDirectory(prefix="ioc-noa-binaries-") as temporary:
-        for name in (("ioc_sidecar_core.so", "ioc-operator", "ioc-shadi-identity") if ADAPTER == "envoy" else ("ioc-operator", "ioc-shadi-identity", "ioc-shadi-verifier")):
+        binaries = {"envoy": ("ioc_sidecar_core.so", "ioc-operator", "ioc-shadi-identity"),
+                    "shadi": ("ioc-operator", "ioc-shadi-identity", "ioc-shadi-verifier"),
+                    "openshell": ("ioc-operator", "ioc-shadi-identity", "ioc-openshell-middleware")}[ADAPTER]
+        for helper in ("install_openshell_cli.py", "openshell_tunnels.py"):
+            shutil.copy2(ROOT / "scripts/runtime" / helper, Path(temporary) / helper)
+        for name in binaries:
             shutil.copy2(directory / name, Path(temporary) / name)
-        for target in (("plugin", "operator") if ADAPTER == "envoy" else ("operator", "shadi-verifier")):
+        for target in {"envoy": ("plugin", "operator"), "shadi": ("operator", "shadi-verifier"),
+                       "openshell": ("operator", "openshell-middleware")}[ADAPTER]:
             command("docker", "build", "-f", ROOT / "demos/mini-kube/noa/images/Dockerfile.artifacts", "--target", target, "-t", IMAGE_SOURCES[target], temporary)
     build_apps()
+    if ADAPTER == "openshell":
+        build_openshell_app()
     if ADAPTER == "envoy":
         command("docker", "build", "-f", ROOT / "deployments/docker/Dockerfile.traceparent-wasm", "-t", IMAGE_SOURCES["wasm"], ROOT)
     if ADAPTER == "shadi":
@@ -265,7 +285,17 @@ def build_local(directory):
             command("docker", "build", *extra, *inputs["args"], "-f", inputs["dockerfile"], "-t", IMAGE_SOURCES[key], inputs["context"])
 
 
+def build_openshell_app():
+    selected_platform = ENV.get("DEMO_PLATFORM") or ENV.get("ENFORCEMENT_PLATFORM")
+    platform = ("--platform", selected_platform) if selected_platform else ()
+    command("docker", "build", *platform, "--target", "openshell",
+            "--build-arg", "MAS_IMAGE=" + IMAGE_SOURCES["noa"], "-f",
+            DEMO_ROOT / "application/Dockerfile", "-t", IMAGE_SOURCES["openshell-mas"], DEMO_ROOT / "application")
+
+
 def enforcement_keys():
+    if ADAPTER == "openshell":
+        return ("operator", "openshell-middleware")
     shared = ()
     return shared + (("plugin", "wasm", "operator", "mcp-guard") if ADAPTER == "envoy" else
                      ("operator", "shadi-verifier", "shadi-host", "slim-mcp-host"))
@@ -273,6 +303,8 @@ def enforcement_keys():
 
 def deployment_image_keys():
     inactive = set(settings.ENFORCEMENT_IMAGES) - set(enforcement_keys())
+    if ADAPTER == 'openshell':
+        inactive.add('noa')  # Build input; native workload owners run openshell-mas.
     if not cf_platform.analysis_workers_enabled(ENV):
         inactive.update('oxp-' + name for name in cf_platform.WORKERS)
     return set(IMAGE_SOURCES) - inactive
@@ -286,13 +318,15 @@ def prepare_images(directory, force=False):
             command("docker", "pull", IMAGE_SOURCES[key])
         if should_build:
             build_apps()
+            if ADAPTER == "openshell":
+                build_openshell_app()
             if ADAPTER == "shadi":
                 import shadi
                 inputs = shadi.build_inputs(IMAGE_SOURCES["noa"])["shadi-mas"]
                 command("docker", "build", "--platform", "linux/amd64", *inputs["args"], "-f", inputs["dockerfile"],
                         "-t", IMAGE_SOURCES["shadi-mas"], inputs["context"])
     elif should_build:
-        for key in (*enforcement_keys(), "chat", *(("shadi-mas",) if ADAPTER == "shadi" else ())):
+        for key in (*enforcement_keys(), "chat", *(("shadi-mas",) if ADAPTER == "shadi" else ("openshell-mas",) if ADAPTER == "openshell" else ())):
             if "@" in IMAGE_SOURCES[key]:
                 raise ValueError("cannot build a digest-pinned image; use images=pull or build=false")
         build_local(directory)
@@ -344,34 +378,34 @@ def up(cluster, directory, llm_env=None):
     require_network_policy(cluster)
     directory = directory.resolve()
     local_images = LOCAL_IMAGES
+    if ADAPTER == "openshell":
+        import openshell_runtime as openshell
+        openshell.require_strict_runtime(cluster)
+        openshell.install_agent_sandbox(cluster)
     command("minikube", "image", "load", "-p", cluster.context, "registry:2")
     registry(cluster)
     images = dict(IMAGE_SOURCES)
     with cluster.forward("demo-registry", 5000, OPERATOR_NAMESPACE) as url:
         for name in local_images:
-            target = url.removeprefix("http://") + "/" + name + ":demo"
-            # Docker Desktop's daemon is in a VM; its localhost is not the
-            # host kubectl port-forward. crane runs on the Mac and pushes the
-            # saved image to this local-only registry, without remote publication.
-            with tempfile.TemporaryDirectory(prefix="ioc-noa-image-") as temporary:
-                archive = Path(temporary) / "image.tar"
-                command("docker", "save", "-o", archive, images[name])
-                command("crane", "push", "--insecure", archive, target)
-            digest = command("crane", "digest", "--insecure", target).strip()
-            images[name] = "localhost:5000/" + name + "@" + digest
-            command("minikube", "ssh", "-p", cluster.context, "--", "docker", "pull", images[name])
-            print("loaded immutable artifact:", name, digest, flush=True)
-    print("Loading CF/OXP infrastructure images into the demo profile", flush=True)
-    cached = set(command("minikube", "image", "ls", "-p", cluster.context).splitlines())
-    def canonical(image):
-        if "/" not in image:
-            return "docker.io/library/" + image
-        first = image.split("/")[0]
-        return image if "." in first or ":" in first or first == "localhost" else "docker.io/" + ("library/" if "/" not in image else "") + image
-    for image in sorted({images[key] for key in deployment_image_keys() if key not in local_images}):
-        if image not in cached and canonical(image) not in cached:
-            print("loading infrastructure image:", image, flush=True)
-            command("minikube", "image", "load", "-p", cluster.context, image)
+            images[name] = native_images.push_local(cluster, command, name, images[name], url)
+        print("Loading CF/OXP infrastructure images into the demo profile", flush=True)
+        cached = set(command("minikube", "image", "ls", "-p", cluster.context).splitlines())
+        def canonical(image):
+            if '/' not in image:
+                return 'docker.io/library/' + image
+            first = image.split('/')[0]
+            return image if '.' in first or ':' in first or first == 'localhost' else 'docker.io/' + image
+        for key in sorted(deployment_image_keys() - set(local_images)):
+            image = images[key]
+            if ADAPTER == "openshell":
+                # Immutable staging also handles cached AMD64 private CF artifacts
+                # on ARM64 containerd, which minikube image load silently skips.
+                metadata = command("docker", "image", "inspect", image, check=False)
+                if not metadata.strip() or metadata.strip() == '[]':
+                    command("docker", "pull", image)
+                images[key] = native_images.push_local(cluster, command, key, image, url)
+            elif image not in cached and canonical(image) not in cached:
+                command("minikube", "image", "load", "-p", cluster.context, image)
     namespace = obj("Namespace", NAMESPACE, namespace=NAMESPACE)
     cluster.apply([namespace])
     existing = cluster.kubectl("-n", NAMESPACE, "get", "secret", "demo-credentials", "-o", "json", "--ignore-not-found")
@@ -450,12 +484,10 @@ def qualify_release(cluster, images=None):
     for name in ('plugin', 'wasm'):
         if not re.fullmatch(r'[^\s]+@sha256:[a-f0-9]{64}', images.get(name, '')):
             raise ValueError('explicit qualification requires the exact loaded immutable native artifacts')
-    actual = artifact_checksum(command('minikube', 'ssh', '-p', cluster.context, '--', 'docker', 'run', '--rm',
-        '--network', 'none', '--entrypoint', 'sha256sum', images['plugin'], '/ioc_sidecar_core.so'), '/ioc_sidecar_core.so')
+    actual = artifact_checksum(native_images.checksum(cluster, command, images['plugin'], '/ioc_sidecar_core.so'), '/ioc_sidecar_core.so')
     if actual != hashlib.sha256((directory / 'ioc_sidecar_core.so').read_bytes()).hexdigest():
         raise ValueError('loaded filter differs from the explicitly measured ABI artifact')
-    wasm = artifact_checksum(command('minikube', 'ssh', '-p', cluster.context, '--', 'docker', 'run', '--rm',
-        '--network', 'none', '--entrypoint', 'sha256sum', images['wasm'], '/ioc_traceparent.wasm'), '/ioc_traceparent.wasm')
+    wasm = artifact_checksum(native_images.checksum(cluster, command, images['wasm'], '/ioc_traceparent.wasm'), '/ioc_traceparent.wasm')
     measured = json.dumps({'proxy': PROXY, 'go': images['plugin'], 'wasm': images['wasm'], 'filterSHA256': actual, 'wasmSHA256': wasm}, sort_keys=True)
     bundle = {'id': 'noa-qualified-' + hashlib.sha256(measured.encode()).hexdigest()[:20], 'istioVersion': helm_deploy.ISTIO_VERSION, 'envoyVersion': '1.38.3-dev',
               'proxyImage': PROXY, 'goImage': images['plugin'], 'wasmImage': images['wasm'],
@@ -590,7 +622,7 @@ def require_fresh_installation(cluster):
         data = live['data']
         if (set(data) != {*expected, 'identity.yaml'}
                 or any(data.get(key) != value for key, value in expected.items())
-                or yaml.load(data['identity.yaml'], Loader=identity._IdentityLoader) != supplied):
+                or yaml.load(data['identity.yaml'], Loader=identity._IdentityLoader) != identity.projection(supplied, ADAPTER, ENV)):
             raise ValueError()
     except (OSError, ValueError, KeyError, TypeError, AttributeError, yaml.YAMLError,
             onboarding.provisioner.ProvisioningError):
@@ -655,7 +687,8 @@ def adopt(cluster, images=None):
 def activate(cluster, images, mas_id):
     import identity
     supplied=identity.demo_config(mas_id,ENV)
-    required = ("operator", "mcp-guard") if ADAPTER == "envoy" else ("operator", "shadi-host", "slim-mcp-host", "shadi-verifier")
+    required = {"envoy": ("operator", "mcp-guard"), "shadi": ("operator", "shadi-host", "slim-mcp-host", "shadi-verifier"),
+                "openshell": ("operator", "openshell-middleware", "openshell-mas")}[ADAPTER]
     for name in required:
         if not re.fullmatch(r"[^\s]+@sha256:[a-f0-9]{64}", images.get(name, "")):
             raise ValueError("native adapter activation requires an immutable qualified image: " + name)
@@ -684,7 +717,17 @@ def activate(cluster, images, mas_id):
     if ADAPTER == "shadi":
         operator_values["runtime"].update(SHADI_HOST_IMAGE=images["shadi-host"], SHADI_MCP_HOST_IMAGE=images["slim-mcp-host"], SHADI_VERIFIER_IMAGE=images["shadi-verifier"])
     values = {"fullnameOverride": names.prefix(ENV) + "-enforcement", "operator": operator_values}
-    command("minikube", "ssh", "-p", cluster.context, "--", "docker", "tag", images["operator"], "localhost:5000/operator:" + operator_tag)
+    if ADAPTER == "openshell":
+        import openshell_runtime as openshell
+        openshell.require_strict_runtime(cluster)
+        openshell.install_agent_sandbox(cluster)
+        openshell.qualify_cni(cluster, images["operator"])
+        operator_values["runtime"].update(OPENSHELL_CLIENT_IMAGE=images["operator"],
+            OPENSHELL_MIDDLEWARE_IMAGE=images["openshell-middleware"])
+        operator_values["release"]["bundleConfigMap"] = ""
+        operator_values["istio"]["telemetryProvider"] = ""
+        values["openshell"] = {"enabled": True, "cniQualified": True, "agentSandboxInstalled": True}
+    native_images.tag(cluster, command, images["operator"], "localhost:5000/operator:" + operator_tag)
     with tempfile.TemporaryDirectory(prefix="ioc-noa-values-") as temp:
         file = Path(temp) / "values.json"
         file.write_text(json.dumps(values))
@@ -694,14 +737,25 @@ def activate(cluster, images, mas_id):
         cluster.kubectl("apply", "--dry-run=server", "-f", "-", data=rendered)
         command("helm", "upgrade", "--install", "noa", chart, "--kube-context", cluster.context, "--namespace", OPERATOR_NAMESPACE, "-f", file, *helm_deploy.upgrade_flags(command))
     cluster.wait(names.deployment("operator", ENV), OPERATOR_NAMESPACE)
-    wait_prepared_config(cluster,supplied)
+    if ADAPTER != "openshell":
+        wait_prepared_config(cluster,supplied)
+    elif supplied["workloads"]:
+        # The five source Deployments remain stopped. Release routing helpers
+        # only after the controller admits the actual native sandbox generation.
+        wait_runtime_grants(cluster, supplied)
+    else:
+        import openshell_runtime as openshell
+        openshell.down(cluster, supplied, ENV)
     helm_deploy.install(cluster, command, images, mas_id,activate=bool(supplied["workloads"]))
     if not supplied["workloads"]:
         remember_identity(cluster)
         print("Canonical bindings retired; application data retained.",flush=True)
         return
-    for item in identity.config(mas_id, ENV)['workloads']:
-        cluster.wait(item['workload_ref'].split('/Deployment:', 1)[1])
+    if ADAPTER == "openshell":
+        cluster.wait("noa")
+    else:
+        for item in identity.config(mas_id, ENV)['workloads']:
+            cluster.wait(item['workload_ref'].split('/Deployment:', 1)[1])
     cluster.wait("noa-ui")
     if ADAPTER == "envoy":
         wait_proxies(cluster)
@@ -771,6 +825,9 @@ def wait_proxies(cluster):
     # reference. ProxyReady records native artifact/filter observations.
     for _ in range(120):
         bindings = json.loads(cluster.kubectl("-n", NAMESPACE, "get", "mediationbindings", "-o", "json"))["items"]
+        bindings = [b for b in bindings if not (b["metadata"].get("annotations", {}).get("ioc.cisco.com/openshell-source") == "true"
+                    and b.get("status", {}).get("phase") == "Retired"
+                    and b.get("status", {}).get("runtimeGate", {}).get("revoked") is True)]
         expected = {names.deployment(role, ENV) for role in protected.WORKLOADS}
         if len(bindings) == len(expected) and {b["spec"]["workloadName"] for b in bindings} == expected:
             if all(all(any(c["type"] == kind and c["status"] == "True"
@@ -785,6 +842,10 @@ def wait_proxies(cluster):
 def verify(cluster):
     import identity
     sys.path.insert(0, str(DEMO_ROOT))
+    if ADAPTER == "openshell":
+        wait_runtime_grants(cluster, identity.demo_config(env=ENV))
+        from verification.openshell import verify as verify_openshell
+        return verify_openshell(cluster, ROOT, NAMESPACE, request, ENV)
     if ADAPTER == "shadi":
         wait_runtime_grants(cluster, identity.demo_config(env=ENV))
         from verification.shadi import verify as verify_shadi
@@ -841,6 +902,16 @@ def lifecycle(cluster, action):
         supplied=identity.config(env=ENV)
         adopt(cluster, attached_images(cluster))
     elif action == "down":
+        from adapter_transition import _source
+        source = _source(cluster)
+        if source and source["data"].get("adapter") != ADAPTER:
+            actual = source["data"].get("adapter")
+            raise ValueError(f"down adapter={ADAPTER} differs from the protected source; select adapter={actual}")
+        if ADAPTER == "openshell":
+            import openshell_runtime as openshell
+            import identity
+            resolve_identity(cluster)
+            openshell.down(cluster, identity.demo_config(env=ENV), ENV)
         for name in workload_names(cluster):
             cluster.kubectl("-n", NAMESPACE, "scale", "deployment/" + names.deployment(name), "--replicas=0")
         print("NOA workload stopped; shared platform, audit records and PVCs retained.")
@@ -851,6 +922,11 @@ def lifecycle(cluster, action):
     elif action == "reset":
         print("Audit records are owned by CFN; use its administrative lifecycle.")
     elif action == "execution-containers":
+        if ADAPTER == "openshell":
+            import openshell_runtime as openshell
+            _, pods = openshell.physical_pods(cluster)
+            print("\n".join("pod/" + pod["metadata"]["name"] for pod in pods))
+            return
         pods = json.loads(cluster.kubectl("-n", NAMESPACE, "get", "pods", "-l", "ioc.cisco.com/demo=noa-minikube", "-o", "json"))["items"]
         roles = {"noa", "noa-moderator", "noa-mcp", *WORKLOADS}
         print("\n".join("pod/" + pod["metadata"]["name"] for pod in pods if pod["metadata"].get("labels", {}).get("app") in roles))
@@ -867,14 +943,14 @@ def lifecycle(cluster, action):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("build", "prepare", "cluster-up", "up", "refresh", "configure", "adopt", "status", "logs", "template", "verify", "serve", "doctor", "images", "register-ce", "attach", "down", "cf-stop", "cf-start", "reset", "execution-containers", "test"))
+    parser.add_argument("action", choices=("build", "prepare", "cluster-up", "up", "refresh", "configure", "adopt", "status", "logs", "template", "verify", "serve", "doctor", "images", "register-ce", "attach", "down", "cf-stop", "cf-start", "reset", "execution-containers", "test", "mcp-verify"))
     parser.add_argument("--context", default=ENV.get("NOA_K8S_PROFILE") or "ioc-istio-qualification")
     parser.add_argument("--linux-dir", type=Path)
     parser.add_argument("--llm-env", type=Path)
     args = parser.parse_args()
     names.prefix(ENV)
     cluster = Cluster(args.context)
-    if args.action in ('up', 'configure', 'adopt', 'attach', 'refresh', 'verify'):
+    if args.action in ('up', 'configure', 'adopt', 'attach', 'refresh', 'verify', 'mcp-verify'):
         resolve_identity(cluster)
     if args.action in ("attach", "refresh"):
         import identity
@@ -913,6 +989,17 @@ def main():
         print(cluster.kubectl("-n", NAMESPACE, "get", "deployments,pods,mediationbindings"))
         print(cluster.kubectl("-n", OPERATOR_NAMESPACE, "get", "deployments,pods"))
     elif args.action == "logs":
+        if ADAPTER == "openshell":
+            import openshell_runtime as openshell
+            binding, pods = openshell.physical_pods(cluster)
+            targets = [(OPERATOR_NAMESPACE, "deployment/" + names.deployment("operator", ENV))]
+            if binding:
+                targets.extend((NAMESPACE, "deployment/" + binding + "-" + role) for role in ("client", "middleware"))
+            targets.extend((NAMESPACE, "pod/" + p["metadata"]["name"]) for p in pods)
+            for namespace, target in targets:
+                print("==>", namespace + "/" + target, flush=True)
+                print(cluster.kubectl("-n", namespace, "logs", target, "--all-containers=true", "--tail=100"))
+            return
         # Bounded app/operator logs only; do not dump credentials or database env.
         for name, namespace, container in (
                 *((role, NAMESPACE, "app") for role in WORKLOADS),
@@ -926,6 +1013,12 @@ def main():
         print(json.dumps({"apiVersion": "v1", "kind": "List", "items": infrastructure(IMAGE_SOURCES)}, indent=2))
     elif args.action == "verify":
         verify(cluster)
+    elif args.action == "mcp-verify":
+        if ADAPTER != "openshell":
+            raise ValueError("native mcp-verify currently requires adapter=openshell")
+        sys.path.insert(0, str(DEMO_ROOT))
+        from verification.openshell import verify_mcp
+        verify_mcp(cluster, ROOT, NAMESPACE, request, ENV)
     elif args.action == "serve":
         serve(cluster)
     else:

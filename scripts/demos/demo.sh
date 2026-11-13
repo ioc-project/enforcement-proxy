@@ -18,7 +18,7 @@ bootstrap=no starts the platform; attach identity=/absolute/identities.yaml adop
 recover_mas_id=<exact-id> recovers only an owned pending provisioning receipt.
 Docker owner policy: demos/docker-compose/noa/.env; no setup JSON or route tables.
 up/attach persist images=local|pull there. build=false reuses acquired images.
-OpenShell: Docker only; same backend, owner env and lifecycle. See noa/openshell/README.md.
+OpenShell: Docker and native Minikube lifecycle; see the selected NOA run guide.
 HELP
 }
 case "${1:-}" in --help|help) usage; exit 0;; esac
@@ -32,7 +32,6 @@ demo_build="${DEMO_BUILD:-true}"; demo_bootstrap="${DEMO_BOOTSTRAP:-yes}"
 case "$demo_build" in true|false) ;; *) echo 'build must be true or false' >&2; exit 2;; esac
 case "$demo_bootstrap" in yes|no) ;; *) echo 'bootstrap must be yes or no' >&2; exit 2;; esac
 if [[ "$infra" == mini-kube ]]; then
-  [[ "$adapter" != openshell ]] || { echo 'OpenShell supports infra=docker only' >&2; exit 2; }
   adapter="${adapter:-envoy}"
   [[ "$action" != config ]] || action=template
   export DEMO_BUILD="$demo_build" DEMO_ADAPTER="$adapter" DEMO_BOOTSTRAP="$demo_bootstrap"
