@@ -15,6 +15,7 @@ BFF, settings/query API or proxy-owned protobuf service. CFN owns audit persiste
 - `internal/adapters/envoy`, `cmd/ioc-sidecar-core`: HTTP filter and Envoy shared library.
 - `internal/adapters/shadi`, `cmd/ioc-shadi-verifier`: private mTLS sender authorization and linked replies.
 - `internal/adapters/openshell`, `cmd/ioc-openshell-middleware`: authenticated OpenShell middleware.
+- `internal/adapters/maslab`, `cmd/ioc-maslab-adapter`: experimental private reference-only authorization for cooperative MasLab hooks; see the [contract and proposed ownership boundary](../docs/specs/maslab-integration.md).
 - `pkg/cfenforcement`: published CF disposition/append clients and committed receipt validation.
 - `internal/auditdelivery`: bounded volatile queue, transient retries and independent delivery diagnostics.
 - `internal/auditcodec`: CF-owned protobuf conversion and domain validation.
@@ -33,9 +34,9 @@ CF protobufs come from the pinned upstream Go module.
 |---|---|
 | `api/openshell/{extensionv1,middlewarev1}` | Generated external API clients. Keep their generated import paths and package boundaries. |
 | `third_party/openshell/{proto,LICENSE,NOTICE.md}` | Pinned upstream schema sources, generation configuration and license/provenance. Regenerate bindings from these sources. |
-| `cmd/ioc-{operator,openshell-middleware,shadi-verifier,sidecar-core}` | Separate executable or Envoy shared-library entry points. Sidecar `config` owns bootstrap settings, `internal/host` owns runtime wiring, and `tests/testdata` holds its Envoy fixture. |
+| `cmd/ioc-{operator,openshell-middleware,shadi-verifier,sidecar-core,maslab-adapter}` | Separate executable or Envoy shared-library entry points. Sidecar `config` owns bootstrap settings, `internal/host` owns runtime wiring, and `tests/testdata` holds its Envoy fixture. The MasLab entry point is experimental and opt-in. |
 | `internal/core/{mediation,request}` | Transport-neutral decision lifecycle and request/audit domain. |
-| `internal/adapters/{envoy,shadi,openshell}` | Adapter data planes, with nested routing/activity context, authentication/configuration and diagnostics packages. |
+| `internal/adapters/{envoy,shadi,openshell,maslab}` | Adapter data planes, with nested routing/activity context, authentication/configuration and diagnostics packages. MasLab only authorizes cooperative callers; it does not forward their traffic. |
 | `internal/operator` | Stable API facade over `controller`, shared `common/kube` operations and adapter packages. Discovery, topology, runtime resources and protected state have nested packages; see [operator ownership](internal/operator/README.md). |
 | `internal/reconciler` | Stateful installation supervisor with `declaration`, `environment`, `plan`, `material` and `docker/openshell` packages. The Envoy bootstrap belongs to `plan/templates`; see [reconciliation ownership](internal/reconciler/README.md). |
 | `internal/{activity,auditcodec,auditdelivery,logging,protocolcontext,runtimeconfig,runtimegate,transporttls}` | Focused shared runtime services. Each package owns one concern; adapter-specific setup stays with its controller. |

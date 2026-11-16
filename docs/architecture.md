@@ -107,7 +107,9 @@ Cross-organization guarantees require qualified identities, credential custody a
 for the actual deployment (`4fo`, `t5u`, `8gt`). Historical relay/channel admission assumptions
 do not establish those guarantees for current SHADi sender hosts or HTTP adapters.
 
-## Components: one core, three implemented adapters
+<a id="components-one-core-three-implemented-adapters"></a>
+
+## Components: one shared core
 
 [ADR 0041](decisions/0041-shadi-sender-verifier-replaces-slim-relay.md) keeps the Go
 core and Envoy adapter, and selects upstream SHADi Rust hosts for sender authorization.
@@ -130,6 +132,7 @@ preserve mode for operator-managed Istio chains.
 | OpenShell middleware adapter | Experimental Go v0.1.6 middleware, Docker planner/applier and native Kubernetes operator using Agent Sandbox. Local NOA CF/OXP evidence and the [Kubernetes driver qualification](../deployments/helm/ioc-enforcement-proxy/operator.md#native-qualification-2026-11-10) have separate scopes |
 | `cli/` | Generic `ioc-scaling` CLI/Python API, canonical MAS registration or existing identities, optional CF/SCOPE/CE deployment, bundled Compose/Helm resources; [setup guide](../cli/README.md) |
 | SDK/Cilium | Targets, not implemented adapters |
+| `backend/internal/adapters/maslab`, `cmd/ioc-maslab-adapter` | Experimental cooperative reference-only authorization endpoint over the shared core. The Python integration, deployment adoption and release acceptance are separate; see [Proposed ADR 0048](decisions/0048-proposed-maslab-authorization-adapter.md) |
 | `crates/ioc-slim-mcp-host` | Experimental native MCP sender verifier at a pinned public fork revision; reuses the Go authorization/CFN delivery path and linked responses. Separate SLIM 2.0 workspace, no SHADi source changes |
 
 The managed deployment recipes follow CF #139: SCOPE's CF integration API at

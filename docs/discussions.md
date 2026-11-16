@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-11-26T12:47:03Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-11-27T11:17:57Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Open Topics
@@ -19,5 +19,6 @@ This is local exported work state, not live remote state or runtime verification
 | Record | State |
 |---|---|
 | [0046 - Include configured LLM HTTP routes in December Envoy/OpenShell coverage](decisions/0046-proposed-december-llm-http-coverage.md) | Proposed |
+| [0048 — Proposed cooperative MasLab authorization adapter](decisions/0048-proposed-maslab-authorization-adapter.md) | Proposed |
 
 Beads topics may include implementation/validation beyond an ADR decision; inspect acceptance criteria before closure.

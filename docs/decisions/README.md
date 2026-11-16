@@ -68,6 +68,7 @@ are historical.
 | [0046 - Include configured LLM HTTP routes in December Envoy/OpenShell coverage](0046-proposed-december-llm-http-coverage.md) | Proposed |
 | [0047 — CFN-only audit without proxy persistence](0047-cfn-only-audit-without-proxy-persistence.md) | Accepted |
 | [0048 — Envoy protected workloads deny network bypass](0048-envoy-protected-workloads-deny-network-bypass.md) | Accepted |
+| [0048 — Proposed cooperative MasLab authorization adapter](0048-proposed-maslab-authorization-adapter.md) | Proposed |
 | [0049 — Native node guard and proxy instance startup fencing](0049-native-node-guard-and-proxy-startup-fencing.md) | Accepted |
 
 ## Superseded

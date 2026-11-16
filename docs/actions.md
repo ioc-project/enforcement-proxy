@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-11-26T12:47:03Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-11-27T11:17:57Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Ready Work
@@ -38,7 +38,9 @@ This is local exported work state, not live remote state or runtime verification
 | `myg2` | Prepare external contribution CI, dependency fixes, image licensing and repository protections | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `qri3` | OpenShell flavor: supervisor middleware adapter and AgentBridge on OpenShell | in_progress | P1 | copasseron | 2026-12-15 |
 | `bwuz` | Standardize published proxy image names on ioc-<component> | in_progress | P2 | Rafael Silva (rafaelsi) | — |
+| `ijdf` | Prepare a reference-only MasLab authorization adapter | in_progress | P2 | beryder | — |
 | `vnwy` | Migrate Cognition Fabric integration to ioc-project | in_progress | P2 | Rafael Silva (rafaelsi) | — |
+| `x2dt` | Review and refresh MasLab proxy PRs 383 and 388 | in_progress | P2 | beryder | — |
 
 ## Blocked Work
 

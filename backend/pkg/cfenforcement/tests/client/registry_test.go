@@ -92,3 +92,13 @@ func TestOpenShellAdapterIsHTTPOnly(t *testing.T) {
 		t.Fatal("OpenShell cannot claim SLIM mediation")
 	}
 }
+
+func TestMasLabAdapterRejectsUnsupportedCarriers(t *testing.T) {
+	for _, transport := range []string{cfenforcement.TransportHTTP, cfenforcement.TransportSLIM, "stdio", "in_process"} {
+		extra := map[string]string{cfenforcement.KeyTransport: transport, cfenforcement.KeyAdapter: cfenforcement.AdapterMasLab}
+		_, err := cfenforcement.ValidateExtra(extra)
+		if (err == nil) != (transport == cfenforcement.TransportHTTP) {
+			t.Fatalf("MasLab transport %q: %v", transport, err)
+		}
+	}
+}
