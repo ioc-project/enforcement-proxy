@@ -1,0 +1,67 @@
+# Example MAS Minikube validation
+
+Live campaign: 2026-11-13. Source includes main `2354b7d` and the example-guide
+integration fixes. The isolated profile `ioc-example-mas-live-20261113` used
+Kubernetes v1.35.1, containerd 2.2.1, enforced Calico, Agent Sandbox v0.1.1 and
+OpenShell CLI/runtime v0.1.6 on Docker Desktop ARM64. Application and enforcement
+images were built from this checkout with `images=local`; published product tags
+remain `latest`. The profile had 8 CPUs and 10GiB RAM.
+
+## Live acceptance
+
+The same canonical MAS, two agent IDs, MCP ID and workload references were retained
+across every adapter. Automatic onboarding used its protected receipt; external
+onboarding used the ignored `config/identities.test.yaml`. Every ALLOW executed the
+worker and MCP once. Every BLOCK left both counters unchanged. Actual application
+instances remained stable within each check, and committed CFN rows matched the
+exact MAS, trace and canonical source/destination IDs.
+
+| Adapter | Bootstrap | External YAML | Local evidence directories under `integration-results/` |
+|---|---|---|---|
+| Envoy | PASS | PASS | `example-mas-minikube-0a8f28fc282f487b8f022eb22da97e1f`, `example-mas-minikube-f304baf03ccf4592832366e6333157b5` |
+| SHADi | PASS | PASS | `example-mas-minikube-630076f9365845c5be633f85da24c3f0`, `example-mas-minikube-197f8771ecce42398d86cdc629bfe8fc` |
+| OpenShell | PASS | PASS | `example-mas-minikube-37d3b9cc5dc8477187a561ea76668fa6`, `example-mas-minikube-5826d1e3c3d74079b78ffe8f8d66c5a3` |
+
+OpenShell acceptance additionally required current native leases, exact physical
+sandbox/Pod identities, stopped source Deployments, nonroot/capability/volume
+checks, committed middleware authorization variants and linked response observations.
+The two allowed edges produced four committed rows; the blocked A2A request
+produced one. SHADi used native SLIM/IPC. Envoy used controller-generated Istio
+routes and qualified its actual Go/Wasm/proxy artifacts, including node checksums
+through containerd. Its ABI campaign is separate from the full CFN acceptance above.
+
+For every trace in the table, independent ClickHouse readback confirmed genuine
+Observe `a2a.message.sent` events; every allowed workflow also contained
+`tool.started`. Per-run `oxp-sdk-events.json` records are stored beside the local
+`evidence.json`. These observations exercise the published Observe SDK, collector,
+OXP ingestion and real demo CE.
+
+## Updates and recovery
+
+With external OpenShell identities, an invalid MAS ID in the protected ConfigMap
+caused the watcher to revoke its grant. A neutral business request returned HTTP
+403, with unchanged worker/MCP counters. Restoring the exact canonical input
+recovered fresh authorization automatically and retained the same native sandbox
+and Pod identities. The recovered ALLOW/BLOCK run is
+`example-mas-minikube-75470f36a6b74318865f936de200e916`; the watcher record is
+`example-mas-live-openshell-watcher.json`.
+
+A real operator image update exercised administrative-client rotation, old native
+sandbox retirement and new physical instance qualification. Canonical identity
+revisions remain required during activation. Adapter transitions OpenShell → SHADi
+→ Envoy drained prior execution before admitting the target adapter. Completed
+OpenShell bindings remain revoked state-ownership records and cannot authorize a
+new adapter.
+
+## Scope and retained state
+
+The embeddings worker required an external `AI_GATEWAY_API_KEY`, which was not
+supplied. Provider-dependent analysis and model traffic are outside this campaign;
+CFN/OXP ingestion, normalization and the demonstrated business edges were exercised.
+This is local developer qualification of the declared routes, not general
+production containment or arbitrary-protocol coverage.
+
+The profile was stopped after the campaign to run Docker Compose separately.
+Its PVCs, CFN/OXP data, provisioning receipt and protected inputs were retained.
+The NOA profile was also preserved. Generated identities, private environments,
+receipts and live evidence remain ignored and are excluded from the PR.

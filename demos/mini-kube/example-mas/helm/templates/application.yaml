@@ -1,0 +1,50 @@
+{{- /*
+Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+SPDX-License-Identifier: Apache-2.0
+*/ -}}
+{{- if .Values.stack.enabled }}
+{{- range $role, $workload := .Values.application | default dict }}
+{{- $labels := dict "app" $role "ioc.cisco.com/demo" "example-mas-minikube" "app.kubernetes.io/instance" $.Release.Name "app.kubernetes.io/managed-by" "Helm" }}
+{{- $podLabels := deepCopy $labels }}
+{{- if eq $.Values.adapter "envoy" }}
+{{- $_ := set $podLabels "istio.io/rev" $.Values.istio.revision }}
+{{- end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "example.deployment" (dict "root" $ "name" $role) }}
+  namespace: {{ $.Release.Namespace }}
+  labels: {{ $labels | toJson }}
+  annotations: {{ $workload.deploymentAnnotations | default dict | toJson }}
+spec:
+  replicas: {{ $workload.replicas }}
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: {{ $role }}
+  template:
+    metadata:
+      labels: {{ $podLabels | toJson }}
+      annotations: {{ $workload.podAnnotations | default dict | toJson }}
+    spec: {{ $workload.podSpec | toJson }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $role }}
+  namespace: {{ $.Release.Namespace }}
+  labels: {{ $labels | toJson }}
+spec:
+{{- $routing := index ($.Values.nativeServiceRouting | default dict) $role }}
+{{- if and (eq $.Values.adapter "openshell") $routing }}
+  selector: {{ $routing.selector | toJson }}
+  ports: {{ $routing.ports | toJson }}
+{{- else }}
+  selector:
+    app: {{ $role }}
+  ports: {{ $workload.servicePorts | toJson }}
+{{- end }}
+{{- end }}
+{{- end }}

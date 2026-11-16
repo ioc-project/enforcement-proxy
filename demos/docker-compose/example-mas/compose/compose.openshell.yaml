@@ -1,0 +1,86 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
+# Application connection facts only; the controller owns all adapter configuration.
+services:
+  coordinator:
+    image: ${EXAMPLE_IMAGE:-ioc-example-mas:dev}
+    platform: ${DEMO_PLATFORM:-linux/amd64}
+    pull_policy: never
+    environment:
+      OTLP_HTTP_ENDPOINT: ${EXAMPLE_OPENSHELL_OTLP_HTTP_ENDPOINT:?set by launcher}
+      EXAMPLE_ROLE: coordinator
+      EXAMPLE_TRANSPORT: http
+      A2A_HTTP_URLS: '{"worker":"http://worker:8000"}'
+      HTTP_CA_FILE: /run/openshell-supervisor-ca/material/ca-bundle.crt
+    healthcheck: &id001
+      test:
+      - CMD
+      - python
+      - -c
+      - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready',
+        timeout=2)
+      interval: 3s
+      timeout: 3s
+      retries: 30
+      start_period: 15s
+    ports:
+    - target: 8000
+      published: ${EXAMPLE_HTTP_PORT:-18100}
+      host_ip: 0.0.0.0
+      protocol: tcp
+    depends_on:
+      worker:
+        condition: service_healthy
+  worker:
+    image: ${EXAMPLE_IMAGE:-ioc-example-mas:dev}
+    platform: ${DEMO_PLATFORM:-linux/amd64}
+    pull_policy: never
+    environment:
+      OTLP_HTTP_ENDPOINT: ${EXAMPLE_OPENSHELL_OTLP_HTTP_ENDPOINT:?set by launcher}
+      EXAMPLE_ROLE: worker
+      EXAMPLE_TRANSPORT: http
+      MCP_SERVER_URL: http://mcp:8000/mcp
+      HTTP_CA_FILE: /run/openshell-supervisor-ca/material/ca-bundle.crt
+    healthcheck: *id001
+    depends_on:
+      mcp:
+        condition: service_healthy
+  mcp:
+    image: ${EXAMPLE_IMAGE:-ioc-example-mas:dev}
+    platform: ${DEMO_PLATFORM:-linux/amd64}
+    pull_policy: never
+    environment:
+      OTLP_HTTP_ENDPOINT: ${EXAMPLE_OPENSHELL_OTLP_HTTP_ENDPOINT:?set by launcher}
+      EXAMPLE_ROLE: mcp
+      EXAMPLE_TRANSPORT: http
+      HTTP_CA_FILE: /run/openshell-supervisor-ca/material/ca-bundle.crt
+    healthcheck: *id001
+  sidecar-installer:
+    platform: ${DEMO_PLATFORM}
+    container_name: ioc-scale-demo-example-mas-enforcement-sidecar-init
+  traceparent-wasm-installer:
+    platform: ${DEMO_PLATFORM}
+    container_name: ioc-scale-demo-example-mas-enforcement-traceparent-init
+  envoy:
+    platform: ${DEMO_PLATFORM}
+    container_name: ioc-scale-demo-example-mas-enforcement-envoy
+    extra_hosts:
+    - host.docker.internal:host-gateway
+  agentbridge:
+    platform: ${DEMO_PLATFORM}
+    container_name: ioc-scale-demo-example-mas-enforcement-shadi-verifier
+    extra_hosts:
+    - host.docker.internal:host-gateway
+  openshell-middleware:
+    platform: ${DEMO_PLATFORM}
+    container_name: ioc-scale-demo-example-mas-enforcement-openshell-middleware
+    extra_hosts:
+    - host.docker.internal:host-gateway
+    user: ${EXAMPLE_RUNTIME_UID}:${EXAMPLE_RUNTIME_GID}
+    environment:
+      OPENSHELL_MIDDLEWARE_TLS_SERVER_NAME: host.docker.internal
+  openshell-client:
+    platform: ${DEMO_PLATFORM}
+    container_name: ioc-scale-demo-example-mas-enforcement-openshell-client
+    user: ${EXAMPLE_RUNTIME_UID}:${EXAMPLE_RUNTIME_GID}

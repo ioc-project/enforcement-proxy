@@ -1,0 +1,38 @@
+{{- /*
+Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+SPDX-License-Identifier: Apache-2.0
+*/ -}}
+
+{{- if .Values.stack.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: demo-platform-configs
+  namespace: {{ .Release.Namespace }}
+  labels:
+    ioc.cisco.com/demo: example-mas-minikube
+    app.kubernetes.io/managed-by: Helm
+data:
+{{ include "example.platformConfigs" . | nindent 2 }}
+{{- range $kind := list "postgres" "clickhouse" "rabbitmq" }}
+{{- $template := include "example.initTemplate" (dict "root" $ "kind" $kind) }}
+{{- $revision := printf "%s%s" (include "example.platformConfigs" $) $template | sha256sum | trunc 10 }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ if eq $kind "postgres" }}demo-postgres-init{{ else }}oxp-{{ $kind }}-init{{ end }}-{{ $revision }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    ioc.cisco.com/demo: example-mas-minikube
+    app.kubernetes.io/managed-by: Helm
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 900
+  {{- if and (eq $kind "rabbitmq") (not $.Values.platform.analysisWorkers) }}
+  suspend: true
+  {{- end }}
+  template:
+{{ $template | nindent 4 }}
+{{- end }}
+{{- end }}

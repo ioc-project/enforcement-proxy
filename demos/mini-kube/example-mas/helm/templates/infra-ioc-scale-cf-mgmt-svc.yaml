@@ -1,0 +1,152 @@
+{{- /*
+Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+SPDX-License-Identifier: Apache-2.0
+*/ -}}
+
+{{- if .Values.stack.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ioc-scale-cf-mgmt-svc
+  namespace: {{ .Release.Namespace | quote }}
+  labels: &id001
+    app: ioc-scale-cf-mgmt-svc
+    ioc.cisco.com/demo: example-mas-minikube
+    app.kubernetes.io/instance: {{ .Release.Name | quote }}
+    app.kubernetes.io/managed-by: Helm
+spec:
+  replicas: {{ dig "ioc-scale-cf-mgmt-svc" "replicas" 1 .Values.workloads }}
+  selector:
+    matchLabels:
+      app: ioc-scale-cf-mgmt-svc
+  strategy:
+    type: RollingUpdate
+  template:
+    metadata:
+      labels: *id001
+      annotations:
+        sidecar.istio.io/inject: 'false'
+    spec:
+      enableServiceLinks: false
+      containers:
+      - name: app
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: POSTGRES_HOST
+          value: {{ include "example.env" (dict "root" . "name" "POSTGRES_HOST" "default" "ioc-scale-db") | quote }}
+        - name: POSTGRES_PORT
+          value: {{ include "example.env" (dict "root" . "name" "POSTGRES_PORT" "default" "5432") | quote }}
+        - name: POSTGRES_DB
+          value: {{ include "example.env" (dict "root" . "name" "POSTGRES_DB" "default" "cfn_mgmt") | quote }}
+        - name: CFN_DEV_MODE
+          value: {{ include "example.env" (dict "root" . "name" "CFN_DEV_MODE" "default" "true") | quote }}
+        - name: CFN_SVC_URL
+          value: {{ include "example.env" (dict "root" . "name" "CFN_SVC_URL" "default" "http://ioc-scale-cfn-svc:9002") | quote }}
+        - name: LOG_LEVEL
+          value: {{ include "example.env" (dict "root" . "name" "LOG_LEVEL" "default" "WARNING") | quote }}
+        - name: POSTGRES_USER
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.credentialsSecret | quote }}
+              key: db-user
+        - name: POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.credentialsSecret | quote }}
+              key: db-password
+        - name: ADMIN_USER_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.credentialsSecret | quote }}
+              key: admin-password
+        - name: JWT_SECRET_KEY
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.credentialsSecret | quote }}
+              key: jwt-key
+        - name: CE_PROBE_INTERVAL_SECONDS
+          value: {{ include "example.env" (dict "root" . "name" "CE_PROBE_INTERVAL_SECONDS" "default" "2") | quote }}
+        - name: CE_PROBE_TIMEOUT_SECONDS
+          value: {{ include "example.env" (dict "root" . "name" "CE_PROBE_TIMEOUT_SECONDS" "default" "1") | quote }}
+        - name: CE_OFFLINE_THRESHOLD_SECONDS
+          value: {{ include "example.env" (dict "root" . "name" "CE_OFFLINE_THRESHOLD_SECONDS" "default" "6") | quote }}
+        ports:
+        - name: http
+          containerPort: 9000
+        resources:
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            cpu: '1'
+            memory: 512Mi
+        readinessProbe:
+          httpGet:
+            path: /api/workspaces
+            port: 9000
+          periodSeconds: 3
+          failureThreshold: 40
+          timeoutSeconds: 3
+        livenessProbe:
+          httpGet:
+            path: /api/workspaces
+            port: 9000
+          periodSeconds: 10
+          initialDelaySeconds: 90
+          failureThreshold: 6
+          timeoutSeconds: 3
+        startupProbe:
+          httpGet:
+            path: /api/workspaces
+            port: 9000
+          timeoutSeconds: 3
+          periodSeconds: 5
+          failureThreshold: 60
+        image: {{ include "example.image" (dict "image" (index .Values.images "mgmt") "environment" .Values.environment) | quote }}
+      volumes:
+      - name: platform-configs
+        configMap:
+          name: demo-platform-configs
+      initContainers:
+      - name: wait-databases
+        image: {{ include "example.image" (dict "image" (index .Values.images "postgres") "environment" .Values.environment) | quote }}
+        command:
+        - sh
+        - /scripts/init-postgres.sh
+        - wait
+        env:
+        - name: PGHOST
+          value: ioc-scale-db
+        - name: PGUSER
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.credentialsSecret | quote }}
+              key: db-user
+        - name: PGPASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.credentialsSecret | quote }}
+              key: db-password
+        volumeMounts:
+        - name: platform-configs
+          mountPath: /scripts
+          readOnly: true
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ioc-scale-cf-mgmt-svc
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    app: ioc-scale-cf-mgmt-svc
+    ioc.cisco.com/demo: example-mas-minikube
+    app.kubernetes.io/instance: {{ .Release.Name | quote }}
+    app.kubernetes.io/managed-by: Helm
+spec:
+  selector:
+    app: ioc-scale-cf-mgmt-svc
+  ports:
+  - name: http
+    port: 9000
+    targetPort: 9000
+{{- end }}

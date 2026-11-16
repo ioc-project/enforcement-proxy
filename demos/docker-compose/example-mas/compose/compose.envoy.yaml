@@ -1,0 +1,106 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
+# Application connection facts only; the controller owns all adapter configuration.
+services:
+  coordinator:
+    image: ${EXAMPLE_IMAGE:-ioc-example-mas:dev}
+    platform: ${DEMO_PLATFORM:-linux/amd64}
+    pull_policy: never
+    environment:
+      OTLP_HTTP_ENDPOINT: ${OTLP_HTTP_ENDPOINT:?configure the real OTLP collector}
+      EXAMPLE_ROLE: coordinator
+      EXAMPLE_TRANSPORT: http
+      A2A_HTTP_URLS: '{"worker":"http://worker:8000"}'
+    healthcheck: &id001
+      test:
+      - CMD
+      - python
+      - -c
+      - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready',
+        timeout=2)
+      interval: 3s
+      timeout: 3s
+      retries: 30
+      start_period: 15s
+    container_name: ioc-scale-demo-example-mas-coordinator
+    read_only: true
+    tmpfs:
+    - /tmp
+    cap_drop:
+    - ALL
+    security_opt:
+    - no-new-privileges:true
+    extra_hosts:
+    - host.docker.internal:host-gateway
+    ports:
+    - target: 8000
+      published: ${EXAMPLE_HTTP_PORT:-18100}
+      host_ip: 127.0.0.1
+      protocol: tcp
+    depends_on:
+      worker:
+        condition: service_healthy
+  worker:
+    image: ${EXAMPLE_IMAGE:-ioc-example-mas:dev}
+    platform: ${DEMO_PLATFORM:-linux/amd64}
+    pull_policy: never
+    environment:
+      OTLP_HTTP_ENDPOINT: ${OTLP_HTTP_ENDPOINT:?configure the real OTLP collector}
+      EXAMPLE_ROLE: worker
+      EXAMPLE_TRANSPORT: http
+      MCP_SERVER_URL: http://mcp:8000/mcp
+    healthcheck: *id001
+    container_name: ioc-scale-demo-example-mas-worker
+    read_only: true
+    tmpfs:
+    - /tmp
+    cap_drop:
+    - ALL
+    security_opt:
+    - no-new-privileges:true
+    extra_hosts:
+    - host.docker.internal:host-gateway
+    depends_on:
+      mcp:
+        condition: service_healthy
+  mcp:
+    image: ${EXAMPLE_IMAGE:-ioc-example-mas:dev}
+    platform: ${DEMO_PLATFORM:-linux/amd64}
+    pull_policy: never
+    environment:
+      OTLP_HTTP_ENDPOINT: ${OTLP_HTTP_ENDPOINT:?configure the real OTLP collector}
+      EXAMPLE_ROLE: mcp
+      EXAMPLE_TRANSPORT: http
+    healthcheck: *id001
+    container_name: ioc-scale-demo-example-mas-mcp
+    read_only: true
+    tmpfs:
+    - /tmp
+    cap_drop:
+    - ALL
+    security_opt:
+    - no-new-privileges:true
+    extra_hosts:
+    - host.docker.internal:host-gateway
+  sidecar-installer:
+    platform: ${DEMO_PLATFORM}
+    container_name: ioc-scale-demo-example-mas-enforcement-sidecar-init
+  traceparent-wasm-installer:
+    platform: ${DEMO_PLATFORM}
+    container_name: ioc-scale-demo-example-mas-enforcement-traceparent-init
+  envoy:
+    platform: ${DEMO_PLATFORM}
+    extra_hosts:
+    - host.docker.internal:host-gateway
+    container_name: ioc-scale-demo-example-mas-enforcement-envoy
+  agentbridge:
+    platform: ${DEMO_PLATFORM}
+    extra_hosts:
+    - host.docker.internal:host-gateway
+    container_name: ioc-scale-demo-example-mas-enforcement-shadi-verifier
+  openshell-middleware:
+    platform: ${DEMO_PLATFORM}
+    extra_hosts:
+    - host.docker.internal:host-gateway
+    container_name: ioc-scale-demo-example-mas-enforcement-openshell-middleware

@@ -1,0 +1,47 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
+# Overlay on the configured CF deployment; no local policy or fixture CF service.
+services:
+  event-exporter:
+    image: ${DEMO_EVENT_EXPORTER_IMAGE:-${OXP_REGISTRY:-ghcr.io/cisco-eti/oxp/container-images}/event-exporter:latest}
+    platform: linux/amd64
+    container_name: ioc-scale-demo-example-mas-event-exporter
+    environment:
+      CLICKHOUSE_HOST: ${CLICKHOUSE_HOST:-clickhouse-server}
+      CLICKHOUSE_PORT: ${CLICKHOUSE_PORT:-8123}
+      CLICKHOUSE_DATABASE: default
+      CLICKHOUSE_USERNAME: ${CLICKHOUSE_USERNAME:-admin}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-admin} # legit:ignore
+    depends_on:
+      clickhouse-server:
+        condition: service_healthy
+    command: [-port, "4417", -config, /rules.yaml]
+    volumes:
+      - type: bind
+        source: ${EXAMPLE_EVENT_RULES_FILE:-${DEMO_ROOT}/config/telemetry/event-rules.yaml}
+        target: /rules.yaml
+        read_only: true
+        bind:
+          create_host_path: false
+  otel-collector:
+    volumes:
+      - ${DEMO_ROOT}/config/telemetry/otel-collector.yaml:/etc/otel-collector-config.yaml:ro
+    depends_on:
+      event-exporter:
+        condition: service_started
+  ioc-scale-cf-demo-ce:
+    profiles: [demo-ce]
+    labels:
+      ioc.cisco.com/demo-ce-input-digest: ${DEMO_CE_INPUT_DIGEST:-unconfigured}
+    environment:
+      CE_CONTEXT_WAIT: ${CE_CONTEXT_WAIT:-1s}
+      CE_MAS_FILE: /demo-state/mas-id
+      CE_EVENT_SERVICE: ${EXAMPLE_EVENT_SERVICE:-unconfigured}
+    volumes:
+      - type: bind
+        source: ${DEMO_IDENTITY_DIRECTORY:-${DEMO_ROOT}/.local/automatic}
+        target: /demo-state
+        read_only: true
+        bind:
+          create_host_path: false

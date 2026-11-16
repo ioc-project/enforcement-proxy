@@ -5,6 +5,8 @@
 # Enroll native Compose contexts; the backend compiles all adapter setup.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+python="${PYTHON:-python3}"
+export PYTHON="$python"
 action="${1:-up}"
 usage() {
   cat <<'EOF'
@@ -22,7 +24,7 @@ case "$action" in help|--help|-h) usage; exit 0;; up|doctor|config|build|status|
 [[ $# -le 1 ]] || { echo "actions accept no extra arguments; application data is preserved" >&2; exit 2; }
 [[ "${DEV_INFRA:-docker}" == docker ]] || { echo "use Kubernetes installation values for other infrastructure" >&2; exit 2; }
 runtime_env="${RUNTIME_ENV:-$root/deployments/compose/enforcement-proxy-runtime/integration.env}"
-runtime_env="$(python3 -c 'import pathlib,sys;print(pathlib.Path(sys.argv[1]).resolve())' "$runtime_env")"
+runtime_env="$("$python" -c 'import pathlib,sys;print(pathlib.Path(sys.argv[1]).resolve())' "$runtime_env")"
 source "$root/scripts/lib/enforcement-images.sh"
 ENFORCEMENT_ENV_FILES=("$runtime_env")
 ENFORCEMENT_LOCAL_ENV_FILES=("$runtime_env")
@@ -43,7 +45,7 @@ case "$action" in
     ;;
 esac
 state_root="${state_root:-$(dirname "$runtime_env")/.ioc-runtime}"
-state_root="$(python3 -c 'import pathlib,sys;print(pathlib.Path(sys.argv[1]).resolve())' "$state_root")"
+state_root="$("$python" -c 'import pathlib,sys;print(pathlib.Path(sys.argv[1]).resolve())' "$state_root")"
 timeout="${RUNTIME_WAIT_TIMEOUT:-180}"
 [[ "$timeout" =~ ^[1-9][0-9]*$ ]] || { echo "RUNTIME_WAIT_TIMEOUT must be positive seconds" >&2; exit 2; }
 prepare_images() {
@@ -53,8 +55,6 @@ prepare_images() {
   for key in CF_REGISTRY SIDECAR_IMAGE TRACEPARENT_WASM_IMAGE SHADI_VERIFIER_IMAGE SHADI_HOST_IMAGE SLIM_MCP_HOST_IMAGE OPERATOR_IMAGE OPERATOR_DOCKER_IMAGE MCP_GUARD_IMAGE OPENSHELL_MIDDLEWARE_IMAGE ENFORCEMENT_OPENSHELL_TAG \
       ENFORCEMENT_SIDECAR_TAG ENFORCEMENT_WASM_TAG ENFORCEMENT_SHADI_TAG ENFORCEMENT_SHADI_HOST_TAG ENFORCEMENT_SLIM_MCP_HOST_TAG ENFORCEMENT_OPERATOR_TAG ENFORCEMENT_MCP_GUARD_TAG \
       DEMO_SIDECAR_IMAGE DEMO_WASM_IMAGE DEMO_SHADI_VERIFIER_IMAGE DEMO_SHADI_HOST_IMAGE; do unset "$key"; done
-  local vendor_refs=()
-  if [[ " $adapters " == *" envoy "* ]]; then vendor_refs+=("envoyproxy/envoy:contrib-v1.38.0"); fi
   ENFORCEMENT_DISABLE_LEGACY_IMAGES=true
   enforcement_resolve_images "${mode:-local}"
   local refs=()
@@ -65,7 +65,7 @@ prepare_images() {
   if [[ " $adapters " == *" envoy "* ]]; then refs+=("$SIDECAR_IMAGE" "$TRACEPARENT_WASM_IMAGE"); files+=(Dockerfile.enforcement-proxy-runtime-sidecar Dockerfile.traceparent-wasm); fi
   if [[ " $adapters " == *" shadi "* ]]; then
     refs+=("$SHADI_VERIFIER_IMAGE" "$SHADI_HOST_IMAGE"); files+=(Dockerfile.ioc-shadi-verifier Dockerfile.ioc-shadi-host)
-    if [[ "$(python3 -c 'import json,sys;print(str(json.load(open(sys.argv[1])).get("components",{}).get("native_mcp",False)).lower())' "$context")" == true ]]; then
+    if [[ "$("$python" -c 'import json,sys;print(str(json.load(open(sys.argv[1])).get("components",{}).get("native_mcp",False)).lower())' "$context")" == true ]]; then
       refs+=("$SLIM_MCP_HOST_IMAGE"); files+=(Dockerfile.ioc-slim-mcp-host)
     fi
   fi
@@ -87,19 +87,20 @@ prepare_images() {
   fi
   # Startup metadata is qualified before mutation. Acquire vendor components
   # before starting the controller; never pull/build implicitly during apply.
-  for ref in ${vendor_refs[@]+"${vendor_refs[@]}"}; do
+  if [[ " $adapters " == *" envoy "* ]]; then
+    ref="envoyproxy/envoy:contrib-v1.38.0"
     if [[ "$ENFORCEMENT_IMAGE_MODE" == pull ]]; then docker pull "$ref"
     elif ! docker image inspect "$ref" >/dev/null 2>&1; then docker pull "$ref"; fi
-  done
+  fi
 }
 case "$action" in
   up|build|doctor|config)
     context="$(mktemp "${TMPDIR:-/tmp}/ioc-enrollment.XXXXXX")"
     trap 'rm -f "$context"' EXIT
-    python3 "$helper" capture --repo "$root" --environment "$runtime_env" \
+    "$python" "$helper" capture --repo "$root" --environment "$runtime_env" \
       --invocation-directory "$PWD" --state-directory "$state_root" > "$context"
     if [[ "$action" == doctor || "$action" == config ]]; then
-      python3 - "$context" <<'PYCHECK'
+      "$python" - "$context" <<'PYCHECK'
 import json,sys
 value=json.load(open(sys.argv[1]))['deployment']
 print(json.dumps({'project':value['project'],'installation':value['installation'],'configuration':'native Compose and protected identity/env inputs'}))
@@ -108,18 +109,18 @@ PYCHECK
       prepare_images
       unset GITHUB_TOKEN
       if [[ "$action" == up ]]; then
-        python3 "$helper" enroll --repo "$root" --context "$context" --timeout "$timeout"
+        "$python" "$helper" enroll --repo "$root" --context "$context" --timeout "$timeout"
       fi
     fi
     ;;
   down)
-    exec python3 "$helper" unenroll --repo "$root" --environment "$runtime_env" \
+    exec "$python" "$helper" unenroll --repo "$root" --environment "$runtime_env" \
       --invocation-directory "$PWD" --state-directory "$state_root" --timeout "$timeout"
     ;;
   status)
-    exec python3 "$helper" status --repo "$root" --environment "$runtime_env" --state-directory "$state_root"
+    exec "$python" "$helper" status --repo "$root" --environment "$runtime_env" --state-directory "$state_root"
     ;;
   logs)
-    exec python3 "$helper" logs --repo "$root" --environment "$runtime_env" --state-directory "$state_root"
+    exec "$python" "$helper" logs --repo "$root" --environment "$runtime_env" --state-directory "$state_root"
     ;;
 esac

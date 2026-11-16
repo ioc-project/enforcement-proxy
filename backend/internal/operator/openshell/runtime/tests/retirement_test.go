@@ -154,3 +154,37 @@ func TestRetirementWaitsForSandboxAndPhysicalPods(t *testing.T) {
 		t.Fatalf("expected unavailable client, got %v", err)
 	}
 }
+
+func TestRetirementRollsOwnedAdministrativeClientBeforeUsingNewImage(t *testing.T) {
+	ctx := context.Background()
+	r, c, _, _ := fixture(t)
+	b := kube.Object(kube.BindingGVK, "team", "binding")
+	b.SetUID("binding-uid")
+	revoked := false
+	r.Revoke = func(context.Context, *unstructured.Unstructured, string) error { revoked = true; return nil }
+	dep := openshell.Deployment(b, "client", "old-client-image", "generation")
+	dep.UID = "client-deployment"
+	if err := c.Create(ctx, dep); err != nil {
+		t.Fatal(err)
+	}
+	values := map[string]string{"OPENSHELL_CLIENT_IMAGE": "new-client-image"}
+	receipt := state.Receipt{Generation: "generation", Owner: state.Owner(b)}
+	complete, err := r.RetireSandboxes(ctx, b, receipt, values)
+	if err != nil || complete {
+		t.Fatalf("administrative image update failed: complete=%v, err=%v", complete, err)
+	}
+	current := &appsv1.Deployment{}
+	if err := c.Get(ctx, client.ObjectKeyFromObject(dep), current); err != nil {
+		t.Fatal(err)
+	}
+	if !revoked {
+		t.Fatal("client updated without revoking old grants")
+	}
+	if current.Spec.Template.Spec.Containers[0].Image != "new-client-image" || !slices.Contains(current.Spec.Template.Spec.Containers[0].Command, "--kubernetes-admin") {
+		t.Fatal("owned client did not stage the desired administrative image")
+	}
+	// No physical Pod for the new template exists yet; no native command may run.
+	if _, err := r.RetireSandboxes(ctx, b, receipt, values); err == nil || !strings.Contains(err.Error(), "unavailable") {
+		t.Fatalf("unqualified new client was accepted: %v", err)
+	}
+}

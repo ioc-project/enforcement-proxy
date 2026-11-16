@@ -1,0 +1,7 @@
+{
+  "workspace": "default",
+  "mas_name": "ioc-example-mas",
+  "mas_description": "Independent coordinator, worker and MCP enforcement example",
+  "ce_type": "CASA",
+  "ce_address": "ioc-scale-cf-demo-ce:18001"
+}
