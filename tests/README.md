@@ -38,15 +38,16 @@ Keep `__init__.py` in each test directory so recursive discovery includes it.
 Use module invocations rather than executing test files directly. Put shared
 fixtures in `support/`; keep module-specific fixtures beside their tests.
 
-Backend Go tests remain beside their implementation (`make backend-test`). NOA UI
+Backend Go tests live in `tests/` child packages of their owning components (`make backend-test`). NOA UI
 tests remain with the demo application. Live integration and kernel
 qualification drivers stay in `scripts/integration/` and are run explicitly;
 passing this Python suite does not qualify a live CF/OXP deployment.
 
-The backend keeps Go tests in their package, grouped into behavioral files such as
-`context_test.go`, `reconciler_test.go` and `resources_test.go`. Related input cases
-use table tests. Tests requiring external CF services remain in
-`*_integration_test.go` with their existing opt-in environment settings.
+Each backend `tests/` directory is a separate Go package. Use recursive targets such as
+`go test ./internal/operator/...` to include its child suites; a command targeting only
+the implementation package does not run them. External-service suites live under
+`backend/tests/integration/` and retain their opt-in environment settings. See the
+[backend test layout](../backend/tests/README.md).
 
 The main-based Beads tests use real temporary Git repositories and the embedded Beads database.
 Run `python3 -m unittest tests.tooling.test_beads_main_sync` with Beads 1.1.2 installed.

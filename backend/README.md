@@ -58,8 +58,8 @@ not suspend enforcement or controller activation; queue overflow, permanent reje
 can lose records. There is no disk fallback, local reader or runtime destination switch.
 
 The pinned CFN contract supports OpenShell audit variants. Conversion preserves middleware
-authorization, local rejection and linked response observations; native-flow qualification
-remains separate (`hck.2`). See the
+authorization, local rejection and linked response observations. Named native demo campaigns
+qualify their local flows; release qualification remains separate (`hck.2`). See the
 [audit contract](../docs/specs/audit-persistence-settings.md) and
 [ADR 0047](../docs/decisions/0047-cfn-only-audit-without-proxy-persistence.md).
 

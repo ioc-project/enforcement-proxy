@@ -2,7 +2,7 @@
 
 <!-- kind: source -->
 
-Status: accepted contract, implementation aligned with main on 2026-11-09 under
+Status: accepted contract, implementation/evidence aligned with main on 2026-11-16 under
 [ADR 0044](../decisions/0044-automatic-adapter-discovery-and-continuous-reconciliation.md).
 The shared `ioc-operator` now has Docker/Compose and Kubernetes reconciliation paths for
 Envoy/sidecar and SHADi. Code, offline validation and live qualification are separate evidence;
@@ -20,8 +20,11 @@ CF/OXP evidence. The experimental Kubernetes path now implements native v0.1.6 d
 provisioning, physical qualification, activation and retirement through the Kubernetes compute
 driver. The [dated native qualification](../../deployments/helm/ioc-enforcement-proxy/operator.md#native-qualification-2026-11-10)
 covers the upstream gateway/driver, sandbox exec, physical resource contract and CNI enforcement.
-Full live external-onboarding/switching, integrated CF policy flows, production qualification and
-acceptance of the Proposed LLM release amendment remain separate.
+The [NOA Minikube campaign](../../demos/mini-kube/noa/docs/validation.md) and independent
+[example-mas Docker](../../demos/docker-compose/example-mas/validation.md) and
+[Minikube](../../demos/mini-kube/example-mas/validation.md) campaigns record native CFN
+flows, external identity attachment and scoped lifecycle evidence. Their named local
+results do not establish production qualification or accept the Proposed LLM release amendment.
 
 Docker owners provide one identity YAML and the installation environment. The reusable launcher
 captures the native Compose project, working directory, files and env-file inputs and enrolls
@@ -129,7 +132,7 @@ or add protocol coverage beyond the installed, qualified integrations.
 
 The public Docker inputs are the existing application Compose context, one canonical identity
 file and the installation environment. `RUNTIME_IDENTITY_FILE` selects that file;
-`RUNTIME_ADAPTER=envoy|shadi` selects the supported adapter. CF endpoint/trust, qualified images and protected installation state remain installation policy. Existing native `COMPOSE_FILE`,
+`RUNTIME_ADAPTER=envoy|shadi|openshell` selects the supported adapter. CF endpoint/trust, qualified images and protected installation state remain installation policy. Existing native `COMPOSE_FILE`,
 `COMPOSE_PROJECT_NAME` and `COMPOSE_ENV_FILES` provide deployment context without a parallel
 handwritten manifest. Local references still select exact workload owners; these are never CFN
 name or URL joins.

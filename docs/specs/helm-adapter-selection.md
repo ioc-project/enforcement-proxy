@@ -2,7 +2,7 @@
 
 <!-- kind: source -->
 
-Updated 2026-11-09. The chart installs the canonical identity controller, which generates
+Updated 2026-11-16. The chart installs the canonical identity controller, which generates
 adapter resources. CFN owns audit persistence; the chart has no mediation-core or database.
 Manually configured Envoy proxies and SHADi verifiers are not rendered. [Automatic setup](adapter-setup.md) owns the reconciliation contract;
 Beads `lqyw` tracks live acceptance of the rebuilt integrations separately from offline tests.
@@ -13,7 +13,7 @@ Beads `lqyw` tracks live acceptance of the rebuilt integrations separately from 
 `operator.workloadNamespaces`, qualified component images and `operator.runtime` policy.
 Provide protected identity ConfigMaps through `operator.identities` or create them separately
 with the required label and schema. Each identity configuration selects its adapter with
-`adapter: envoy|shadi`, canonical MAS/member IDs and exact Kubernetes workload references.
+`adapter: envoy|shadi|openshell`, canonical MAS/member IDs and exact Kubernetes workload references.
 There is no global adapter selector or manual `envoyConfig`, `sidecarSpec` or `shadi.config` input.
 The [identity example](../../deployments/helm/ioc-enforcement-proxy/examples/automatic-identities.values.yaml)
 and [operator guide](../../deployments/helm/ioc-enforcement-proxy/operator.md) define the inputs.
@@ -33,6 +33,14 @@ Envoy adoption additionally requires the qualified ABI/artifact bundle and Istio
 Native SHADi does not require Istio or an Envoy artifact bundle. Its supported application/IPC
 integration and trusted host images must be available. The controller generates host registries,
 routes, credentials, verifier resources and runtime gates from the scoped deployment.
+
+Native OpenShell additionally requires `openshell.enabled`, a compatible containerd
+cluster, Agent Sandbox, qualified CNI enforcement and pinned native runtime/client
+images. The operator generates gateway/middleware resources and binds actual native
+sandbox identities. The [operator guide](../../deployments/helm/ioc-enforcement-proxy/operator.md)
+defines its readiness, trust and retirement requirements. OpenShell custom CF TLS
+files can be projected from `operator.runtime.OPENSHELL_CF_TLS_SECRET`; that
+Secret remains separate from gateway and middleware trust.
 
 ## External services and trust
 
@@ -65,15 +73,16 @@ admissions. No manually approved or static-profile deployment fallback is instal
 Unsupported routes remain inactive with explicit coverage status.
 
 OCI release preparation applies published image digests, including the operator and SHADi verifier,
-and records them in release metadata. On main, each native AMD64/ARM64 build exports an OCI
-archive with revision labels, SBOM and provenance using the same builder and runtime stage.
+and records them in release metadata. When private CI is enabled, each native AMD64/ARM64 build
+exports an OCI archive with revision labels, SBOM and provenance using the same builder and runtime stage.
 The gated publisher downloads only current-run artifacts, validates the expected image pairs before
 registry writes, copies their manifests and attestations unchanged, and combines them by digest.
 Publication does not rebuild images, import compiler caches or execute target code through QEMU.
 These checks establish artifact promotion; a hosted CI run remains necessary to qualify the
-complete release path.
+complete release path. Private jobs and publication are currently paused unless
+`PRIVATE_CFN_CI_ENABLED=true`; see [CI availability](../../scripts/README.md#ci-availability).
 
 Local Minikube helpers build/load the selected compatible
 images and install the same controller chart with owner-provided values. Offline Helm rendering
 and unit tests validate packaging and reconciliation behavior; live traffic and lifecycle evidence
-for both adapters remain separate acceptance requirements.
+for each adapter remain separate acceptance requirements.

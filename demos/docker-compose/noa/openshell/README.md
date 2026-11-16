@@ -9,8 +9,11 @@ source patch is added to the agents.
 Follow the [normal NOA setup](../README.md), using the same CF and NOA `.env` files.
 The pinned CFN schema supports middleware authorizations and linked response observations
 (CFN PR #78). The proxy delivers them directly to CFN, and the opt-in verifier reads
-persisted records by native activity trace. Controlled CFN ingestion/readback has a named live run below; the complete native
-OpenShell campaign still requires a compatible Linux host (`hck.2`).
+persisted records by native activity trace. The controlled ingestion run and the host limitation
+below describe the 2026-11-10 attempt. Subsequent [NOA Minikube](../../../mini-kube/noa/docs/validation.md)
+and [example-mas Docker](../../example-mas/validation.md) campaigns qualify their named native flows
+on compatible hosts; they do not establish this Docker NOA profile's complete current release matrix
+or close production/release acceptance (`hck.2`).
 There is no proxy database or local audit fallback.
 
 ```sh

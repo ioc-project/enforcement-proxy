@@ -2,12 +2,12 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-11-13T20:24:13Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-11-16T10:52:38Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Summary
 
-48 active, 16 blocked, 12 deferred and 356 closed records.
+49 active, 17 blocked, 12 deferred and 372 closed records.
 
 Accepted ADR 0045 sets December 15 delivery to Sidecar (Kubernetes/Envoy via explicit manifests), an OpenShell middleware adapter and AgentBridge A2A/MCP over HTTP/1.x on OpenShell; SHADi follows in a later release and OpenShell replaces the supervisor. Scoped automatic injection is implemented after PR #347; production identity/release qualification remains open and it stays outside the December gate. Implementation and validation evidence live in [architecture](architecture.md#progress-against-architecture). See [team assignments](team-assignments.md#agentbridge-collaboration-with-the-core-team) for AgentBridge delivery, shared-core/security and contract/audit responsibilities.
 
@@ -30,20 +30,20 @@ Accepted ADR 0045 sets December 15 delivery to Sidecar (Kubernetes/Envoy via exp
 | `e4hu` | RISK: OpenShell middleware is a research-preview, HTTP/1.x-only contract | open | P1 | copasseron | — |
 | `goak` | NOA Envoy mediation: current coverage and remaining qualification | open | P1 | Rafael Silva (rafaelsi) | — |
 | `hck.1` | Qualify the supported CFN and production CE release combination | open | P1 | jdiaconu | — |
-| `hck.2` | Publish and adopt additive CFN audit variants for OpenShell | open | P1 | rafaelsi | — |
+| `hck.2` | Qualify OpenShell CFN audit for the release profile | open | P1 | rafaelsi | — |
 | `s36` | Proposed Envoy boundary evidence publication — scope and readiness review | open | P1 | Rafael Silva (rafaelsi) | — |
 
 ## Recently Resolved
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
-| `1uy9` | Extract shared CF connection and audit configuration | closed | P2 | beryder | — |
-| `cgu3` | Integrate OpenShell into the public NOA Minikube Make launcher | closed | P1 | Rafael Silva (rafaelsi) | — |
-| `4q9l` | Preserve MCP startup dependency ordering in native OpenShell adoption | closed | P1 | Rafael Silva (rafaelsi) | — |
-| `ecq3` | Qualify NOA OpenShell live on native Minikube backend | closed | P1 | Rafael Silva (rafaelsi) | — |
-| `f418` | Fence Minikube readiness on the current canonical identity revision | closed | P1 | Rafael Silva (rafaelsi) | — |
-| `lvt1` | Remove deleted Go identity shim from NOA Minikube native build | closed | P1 | Rafael Silva (rafaelsi) | — |
-| `w1yu` | Qualify real NOA Minikube onboarding and identity replacement for supported adapters | closed | P2 | Rafael Silva (rafaelsi) | — |
-| `gpd5` | Rename the open-source repository to ioc-project/enforcement-proxy | closed | P2 | jdiaconu | — |
+| `o6oy` | Reconcile main documentation, Beads and automation configuration | closed | P2 | Rafael Silva (rafaelsi) | — |
+| `y6ms` | Organize backend packages and tests recursively | closed | P1 | Rafael Silva (rafaelsi) | — |
+| `x93o` | Add native OpenShell integration CI and split reusable workflows | closed | P1 | Rafael Silva (rafaelsi) | — |
+| `wryo` | Implement Kubernetes OpenShell adapter through native v0.1.6 driver | closed | P1 | Rafael Silva (rafaelsi) | — |
+| `w48w` | Validate full PR381 native Docker OpenShell flow | closed | P1 | Rafael Silva (rafaelsi) | — |
+| `p9qn` | Run Docker NOA live qualification across adapters and onboarding variants | closed | P2 | Rafael Silva (rafaelsi) | — |
+| `kzcj` | Align stacked OpenShell PR380 with latest PR381 base | closed | P2 | Rafael Silva (rafaelsi) | — |
+| `h2m3` | Pause private CFN CI on main instead of only PR381 | closed | P2 | Rafael Silva (rafaelsi) | — |
 
 See [actions](actions.md), [issues](issues.md), [discussions](discussions.md) and [decision log](decision-log.md).

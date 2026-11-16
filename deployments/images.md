@@ -46,6 +46,7 @@ matching `ioc-scale-cf-deployment`. Local tags default to `dev`.
 | Docker native controller | `ENFORCEMENT_OPERATOR_TAG` | `OPERATOR_DOCKER_IMAGE` | `ioc-operator-docker` | `ioc-scaling-enforcement-proxy-operator-docker` |
 | Helm / Minikube operator | `ENFORCEMENT_OPERATOR_TAG` | `OPERATOR_IMAGE` | `ioc-operator` | `ioc-scaling-enforcement-proxy-operator` |
 | SHADi verifier | `ENFORCEMENT_SHADI_TAG` | `SHADI_VERIFIER_IMAGE` | `ioc-enforcement-shadi-verifier` | `ioc-scaling-enforcement-proxy-shadi-verifier` |
+| OpenShell middleware | `ENFORCEMENT_OPENSHELL_TAG` | `OPENSHELL_MIDDLEWARE_IMAGE` | `ioc-enforcement-openshell-middleware` | `ioc-scaling-enforcement-proxy-openshell-middleware` |
 | SHADi host | `ENFORCEMENT_SHADI_HOST_TAG` | `SHADI_HOST_IMAGE` | `ioc-enforcement-shadi-host` | `ioc-scaling-enforcement-proxy-shadi-host` |
 | Native MCP host | `ENFORCEMENT_SLIM_MCP_HOST_TAG` | `SLIM_MCP_HOST_IMAGE` | `ioc-enforcement-slim-mcp-host` | `ioc-scaling-enforcement-proxy-slim-mcp-host` |
 | MCP ingress guard (both NOA adapters; optional standalone boundary) | `ENFORCEMENT_MCP_GUARD_TAG` | `MCP_GUARD_IMAGE` | `ioc-mcp-ingress-guard` | `ioc-scaling-enforcement-proxy-mcp-ingress-guard` |
@@ -82,7 +83,7 @@ The last assignment wins; an empty file assignment clears an earlier file's valu
 | Launcher | Persistent mode | Settings files, lowest to highest precedence |
 |---|---|---|
 | NOA | `DEMO_IMAGES` | CF deployment `.env`, then demo `.env` |
-| NOA Minikube demo | `DEMO_IMAGES` | CF deployment `.env`, demo `.env`, then optional `demos/mini-kube/noa/config/.env` (`NOA_K8S_LLM_ENV`) |
+| NOA Minikube demo | `DEMO_IMAGES` | Native `demos/mini-kube/noa/config/.env`, or the file selected by `NOA_K8S_LLM_ENV`; explicit shell settings take precedence |
 | Runtime Compose | `RUNTIME_IMAGES` | `RUNTIME_ENV` (default `deployments/compose/enforcement-proxy-runtime/integration.env`) |
 | Minikube | `KUBERNETES_IMAGES` | `KUBERNETES_ENV` (default optional `deployments/local/minikube/.env`) |
 
@@ -91,7 +92,8 @@ runtime takes image mode, registry, tags and complete references only from its
 protected installation env; inherited derived image values cannot shadow edits. For the demo's local builds, tags come
 only from the shell or demo `.env`; published CF `.env` pins do not relabel local builds. `CF_REGISTRY`
 only selects repositories in pull mode. Direct runtime-script users select `DEV_BUILD=true|false`;
-the public `make dev` forwards `build=true|false` (default `true`). Adapter selection comes from
+the public `make dev` forwards `build=true|false` (default `false`); select `build=true`
+to build local images. Adapter selection comes from
 the protected installation env, without a parallel adapter or runtime flavor selector.
 
 The NOA Minikube demo retains cached Go modules for Envoy ABI fixture compilation,
@@ -131,6 +133,11 @@ Deployment names are restarted.
 Local `minikube-deploy` without an image preparation step retains Helm's normal selective rollout behavior.
 
 ## Production Helm and releases
+
+As of 2026-11-16, private-module CI and publication are paused unless
+`PRIVATE_CFN_CI_ENABLED=true`. A green public workflow does not publish current-main
+images or advance `latest`. Use an explicitly qualified published revision or build
+from the checkout with `images=local`. See the [CI prerequisites](../scripts/README.md#ci-availability).
 
 The chart under `helm/ioc-enforcement-proxy` keeps published GHCR `latest` source defaults and its
 TLS/security requirements. Native Helm users select repository/tag through Helm values; Helm does
