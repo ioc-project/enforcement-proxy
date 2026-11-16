@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-11-13T20:24:13Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-11-16T10:52:38Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Open
@@ -83,7 +83,9 @@ This is local exported work state, not live remote state or runtime verification
 | `7jmt` | Refresh SHADi MAS base image and bound observation error diagnostics | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `7yzq` | Native MCP SHADi blocked calls lose linked response observations | closed | P2 | — | — |
 | `7zig` | Fix Rust formatting failure in SHADi session carrier test | closed | P2 | Rafael Silva (rafaelsi) | — |
+| `betn` | Make NOA CFN audit pagination stable during concurrent append | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `bnm1` | Investigate NOA positive-flow failures: LLM502 and sensitive tool-result match | closed | P2 | — | — |
+| `e9qj` | Correct recovered SHADi audit status and obsolete Minikube backend documentation | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `goak.4` | NOA UI: refresh API DNS after same-profile image recreation | closed | P2 | rafaelsi | — |
 | `gql` | DECISION: mediate inside AGNTCY's agentbridge as a second AgentBridge mode? | closed | P2 | jdiaconu | — |
 | `jfb9` | Prevent PostgreSQL probe timeouts from restarting a healthy local deployment | closed | P2 | Rafael Silva (rafaelsi) | — |

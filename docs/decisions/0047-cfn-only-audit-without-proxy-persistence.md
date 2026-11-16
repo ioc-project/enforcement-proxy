@@ -7,7 +7,13 @@ proxy-owned journal RPC, dedicated mediation-core service and audit schema owner
 **Amends:** [0024](0024-tracing-leaves-december-the-audit-record-is-the-evidence.md)'s local evidence
 placement and [0030](0030-go-is-the-data-plane-language-rust-is-an-envoy-extension.md)'s component
 packaging. Shared Go mediation and asynchronous best-effort evidence remain.
-**Tracking:** `zv0e`; upstream OpenShell audit compatibility remains `hck.2`.
+**Tracking:** `zv0e`; remaining OpenShell audit release qualification is `hck.2`.
+
+**Factual update — 2026-11-16:** CFN PR #78 published the additive OpenShell variants,
+now consumed at `a4db709ea43d`. Named native campaigns verify local persistence;
+[the audit specification](../specs/audit-persistence-settings.md#openshell-compatibility)
+separates that evidence from production/release acceptance. This updates the
+implementation status without changing the decision below.
 
 ## Context
 

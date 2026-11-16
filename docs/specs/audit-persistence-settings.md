@@ -112,9 +112,14 @@ application/upstream states unknown; response observations do not assert receive
 add a second decision. Invalid records fail validation before append; there is no local fallback.
 
 Controlled tests cover conversion, CF-owned validation and runtime append with committed receipts.
-The opt-in OpenShell demo verifier reads persisted CFN records by native activity trace. A named
-native OpenShell run remains required for full qualification (`hck.2`); earlier Envoy/SHADi evidence
-and older OpenShell enforcement runs do not qualify this integration. See the
+The opt-in OpenShell demo verifier reads persisted CFN records by native activity trace.
+The [2026-11-13 NOA Minikube campaign](../../demos/mini-kube/noa/docs/validation.md)
+qualified native authorization/linked-response persistence, independent execution counts
+and controlled outages. The independent example-mas campaigns record
+[Docker](../../demos/docker-compose/example-mas/validation.md) and
+[Minikube](../../demos/mini-kube/example-mas/validation.md) identity and lifecycle evidence.
+These local results do not close the release gate (`hck.2`) or production transport/package
+qualification (`hck.1`, `vpf.2`). See the
 [OpenShell compatibility requirement](openshell-middleware.md#cfn-audit-compatibility).
 
 ## Implementation and acceptance
@@ -144,4 +149,6 @@ storage; the bounded readback checks its first 100 rows. Run only this test with
 
 The 2026-11-10 isolated run passed four unchanged middleware records, committed receipts and
 an identical retry without a duplicate row. The [named evidence and host limitation](../../demos/docker-compose/noa/openshell/README.md)
-separate this live persistence proof from the native sandbox campaign blocked by missing Landlock.
+record why that particular 2026-11-10 native attempt could not start. Subsequent compatible-host
+native campaigns are recorded above; the earlier Landlock limitation is historical evidence,
+not a statement that native CFN audit has never been qualified.

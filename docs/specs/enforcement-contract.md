@@ -400,8 +400,10 @@ one bounded volatile queue and the same CF transport/connection as disposition c
 committed acknowledgements, record-ID retry semantics and CFN storage ownership. The proxy has no
 local audit database, journal listener, query/settings API or owned audit protobuf.
 The additive OpenShell middleware variants from CFN PR #78 are adopted with conversion/validation
-tests. `hck.2` retains native OpenShell qualification.
-The current CFN pin rejects them explicitly, with no local fallback. Production transport/profile
+tests. Named native OpenShell campaigns also verified committed CFN readback and independent
+receiver effects; see the [audit evidence](audit-persistence-settings.md#openshell-compatibility).
+The converter preserves authorization and linked response variants; invalid records fail
+validation with no local fallback. `hck.2` retains release qualification. Production transport/profile
 qualification remains separate; earlier journal-based campaigns are historical evidence for their
 recorded revisions, not runtime proof of the direct path. No CFN schema or storage model is duplicated.
 This work is distinct from the deferred `ioc.cf.tracing.v1` contract.

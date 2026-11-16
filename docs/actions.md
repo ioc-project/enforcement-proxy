@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-11-13T20:24:13Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-11-16T10:52:38Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Ready Work
@@ -14,7 +14,7 @@ This is local exported work state, not live remote state or runtime verification
 | `e4hu` | RISK: OpenShell middleware is a research-preview, HTTP/1.x-only contract | open | P1 | copasseron | — |
 | `goak` | NOA Envoy mediation: current coverage and remaining qualification | open | P1 | Rafael Silva (rafaelsi) | — |
 | `hck.1` | Qualify the supported CFN and production CE release combination | open | P1 | jdiaconu | — |
-| `hck.2` | Publish and adopt additive CFN audit variants for OpenShell | open | P1 | rafaelsi | — |
+| `hck.2` | Qualify OpenShell CFN audit for the release profile | open | P1 | rafaelsi | — |
 | `s36` | Proposed Envoy boundary evidence publication — scope and readiness review | open | P1 | Rafael Silva (rafaelsi) | — |
 | `02j.2` | Review and qualify SLIM group-channel mediation with SHADi | open | P2 | copasseron | 2027-01-29 |
 | `02j.7` | Review and qualify optional SHADi containment | open | P2 | copasseron | 2027-01-29 |
@@ -50,6 +50,7 @@ This is local exported work state, not live remote state or runtime verification
 | vpf.1 | Qualify both release deployment profiles with real CF and production CE | qri3.4, vpf.2, 58t.3 |
 | vpf.2 | Align production packaging with CFN-only audit and no local UI/database | hck.2 |
 | 02j.8 | Review and qualify hosted mediation inside AGNTCY AgentBridge | 8gt |
+| 6an0 | Configure and qualify GitHub Projects enrollment for the current organization | Explicit blocked status; inspect issue |
 | gxf | DISAGREEMENT: does Cilium mediate, or only observe? | edg.1 |
 | qpc | Trigger Tome ingestion after merges to main | Explicit blocked status; inspect issue |
 

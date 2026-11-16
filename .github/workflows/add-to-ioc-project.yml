@@ -7,31 +7,47 @@ on:
   issues:
     types: [opened]
 
+permissions:
+  contents: read
+
 jobs:
   add-to-project:
+    # Enrollment is optional until the current organization configures its App/project.
+    if: vars.IOC_PROJECT_SYNC_ENABLED == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - name: Import GitHub App credentials from Vault
-        uses: hashicorp/vault-action@4c06c5ccf5c0761b6029f56cfb1dcf5565918a3b # v3.4.0
-        with:
-          url: ${{ vars.KEEPER_URL }}
-          method: approle
-          roleId: ${{ secrets.VAULT_APPROLE_ROLE_ID }}
-          secretId: ${{ secrets.VAULT_APPROLE_SECRET_ID }}
-          namespace: ${{ vars.VAULT_NAMESPACE }}
-          secrets: |
-            ${{ vars.VAULT_SECRET_PATH }} GITHUB_APP_ID | GITHUB_APP_ID ;
-            ${{ vars.VAULT_SECRET_PATH }} GITHUB_APP_PRIVATE_KEY | GITHUB_APP_PRIVATE_KEY
+      - name: Validate project configuration
+        env:
+          PROJECT_URL: ${{ vars.IOC_PROJECT_URL }}
+          APP_ID: ${{ vars.IOC_PROJECT_APP_ID }}
+          APP_PRIVATE_KEY: ${{ secrets.IOC_PROJECT_APP_PRIVATE_KEY }}
+          PROJECT_OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          for key in PROJECT_URL APP_ID APP_PRIVATE_KEY; do
+            if [ -z "${!key}" ]; then
+              echo "::error::Missing $key; configure GitHub Projects enrollment before enabling it."
+              exit 1
+            fi
+          done
+          prefix="https://github.com/orgs/$PROJECT_OWNER/projects/"
+          number="${PROJECT_URL#"$prefix"}"
+          if [[ "$PROJECT_URL" != "$prefix"* || ! "$number" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::IOC_PROJECT_URL must select a project under the current repository organization."
+            exit 1
+          fi
 
       - name: Generate GitHub App token
         id: app-token
         uses: actions/create-github-app-token@v1
         with:
-          app-id: ${{ env.GITHUB_APP_ID }}
-          private-key: ${{ env.GITHUB_APP_PRIVATE_KEY }}
-          owner: cisco-eti
+          app-id: ${{ vars.IOC_PROJECT_APP_ID }}
+          private-key: ${{ secrets.IOC_PROJECT_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
 
       - uses: actions/add-to-project@v1.0.2
         with:
-          project-url: https://github.com/orgs/cisco-eti/projects/9
+          project-url: ${{ vars.IOC_PROJECT_URL }}
           github-token: ${{ steps.app-token.outputs.token }}

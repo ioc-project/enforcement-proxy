@@ -39,7 +39,7 @@ from the complete ADR 0044 acceptance requirements.
 Enforcement is published by CF and consumed on main. Tracing is a deferred target whose historical draft PR #294 was closed without merge;
 see the [tracing contract](tracing-contract.md) for its adoption status. Current traceparent propagation is not CF export. CFN audit-record ingestion
 uses the published CF-owned contract and generated client. Earlier Envoy/SHADi delivery/readback
-campaigns (`hck.3`) used the historical journal path; direct delivery has separate verification. OpenShell audit variants from CFN PR #78 are adopted; `hck.2` retains native-flow qualification;
+campaigns (`hck.3`) used the historical journal path; direct delivery has separate verification. OpenShell audit variants from CFN PR #78 are adopted; `hck.2` retains release qualification beyond the named native campaigns;
 production CFN/CE and packaging qualification remain separate. See
 [CFN audit persistence](audit-persistence-settings.md).
 

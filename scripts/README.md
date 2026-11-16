@@ -24,7 +24,7 @@ dispatches through `demos/demo.sh`. Use `make demo-help` for available actions,
 or read the [demo launcher guide](../demos/README.md).
 The script validates supported combinations and provides `doctor`, `status`,
 bounded `logs`, readiness waits and `build=false` image reuse. NOA Kubernetes
-uses [demos/run-noa-mini-kube.sh](demos/run-noa-mini-kube.sh) through `infra=mini-kube adapter=envoy|shadi`; see
+uses [demos/run-noa-mini-kube.sh](demos/run-noa-mini-kube.sh) through `infra=mini-kube adapter=envoy|shadi|openshell`; see
 the [runbook](../demos/mini-kube/noa/README.md). Unsupported combinations fail without a Docker fallback.
 
 ## Following proxy decisions
@@ -177,11 +177,20 @@ For a focused run use `python3 scripts/integration/run_integration.py services` 
 Envoy requires the image built by `make integration-images` (override:
 `ENVOY_PEER_BINDING_IMAGE`). Use `make shadi-integration` for the sender gate.
 
-The `integration` CI job gates main image publication and runs on trusted same-repository
-pull requests/pushes. Fork pull requests cannot access private-module app credentials,
-so the Go/container/integration jobs explicitly skip; public Proto and Wasm checks still
-run. A fork's green checks therefore do not establish integration qualification. A
-trusted branch run is required before release; `pull_request_target` is not used.
+### CI availability
+
+As of 2026-11-16, private-module jobs are paused unless the repository variable
+`PRIVATE_CFN_CI_ENABLED` is `true`. This applies to trusted PRs and main pushes as
+well as the separate fork restriction. Go lint/test, image builds, Envoy ABI,
+integration and GHCR/Helm publication are omitted while paused. Public workflow,
+Proto, Rust/Wasm, SHADi Rust, demo application, Helm and documentation checks
+continue. A green public workflow neither qualifies the omitted gates nor advances
+`latest`. Do not enable the variable until the CFN/Vault credentials and access
+required by the token action are configured.
+
+When enabled, the integration jobs gate main image publication. Fork PRs still
+cannot access the private-module credentials. A qualified trusted run is required
+before release; `pull_request_target` is not used.
 
 Real CF is a separate manual `workflow_dispatch` input, `run_live_cf`, using the
 `integration-cf` GitHub environment. Configure its `TEST_CF_ENFORCEMENT_ADDRESS`,
@@ -239,3 +248,23 @@ The run retains `release-images.json` as evidence. A failed partial promotion ca
 be retried: already-matching tags are accepted. Git tags created using an Actions
 `GITHUB_TOKEN` do not trigger another workflow; use a user/app token for that case
 or dispatch the retry explicitly. GitHub release notes/publication are separate.
+
+## GitHub Projects enrollment
+
+The [issue enrollment workflow](../.github/workflows/add-to-ioc-project.yml) is
+opt-in for the current repository organization. It has no legacy Vault dependency
+or hardcoded project in another organization. Configure these inputs before enabling it:
+
+| Input | Purpose |
+|---|---|
+| `IOC_PROJECT_SYNC_ENABLED` repository variable | Set to `true` only after configuration; otherwise enrollment is paused. |
+| `IOC_PROJECT_URL` repository variable | Exact organization project URL under the current repository owner. |
+| `IOC_PROJECT_APP_ID` repository variable | GitHub App installed in that organization, with access to the repository and project. |
+| `IOC_PROJECT_APP_PRIVATE_KEY` repository secret | Private key for that App; never place it in source or a variable. |
+
+The App needs organization Projects write access and repository Issues read access.
+The workflow validates configured inputs, creates an installation token for the
+current repository owner, and enrolls newly opened issues. Existing issues are
+not backfilled by this workflow. An enabled but incomplete configuration fails
+explicitly before token creation. Beads-to-GitHub issue synchronization is a
+separate workflow and does not need these project credentials.

@@ -426,8 +426,11 @@ is under `integration-results/shadi-verifier/`.
 The shared core and both adapters have reproducible controlled integration gates
 through `make integration-test`: CFN append/receipt and bounded delivery checks, real Envoy
 TLS/route binding, SHADi/direct SLIM and Envoy Go + Wasm with direct CFN audit fixture readback.
-Required suites reject skipped tests. Trusted CI requires these gates before image publication;
-external fork PRs cannot run jobs that need the private CF module credential.
+Required integration suites reject skipped tests. When enabled, trusted CI requires these gates
+before image publication; external fork PRs cannot run jobs that need the private CF module credential.
+As of 2026-11-16, `PRIVATE_CFN_CI_ENABLED` pauses the private Go, ABI, container, integration
+and publication jobs on trusted branches too. Public CI success alone does not qualify those
+gates or publish current-main images; see [CI availability](../scripts/README.md#ci-availability).
 
 The 2026-10-08 post-cleanup composed regression used rebuilt current-source Go filter and fixture images
 and verified seven exact final records. Connected upstream reset/timeout requests remained
