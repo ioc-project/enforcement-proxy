@@ -1,0 +1,547 @@
+deploymentPrefix: ioc-scale-demo-noa
+protectedLocal: false
+# Populated from the selected API Service and ready EndpointSlices during install.
+apiServerEgress: []
+# Local development profile. Fixed infrastructure lives in templates/infra-*.yaml.
+development:
+  allowInsecure: true
+stack:
+  enabled: true
+credentialsSecret: demo-credentials
+# Existing PKI references only; the launcher never issues journal credentials.
+journal: {}
+istio:
+  revision: noa
+registry:
+  enabled: true
+  namespace: ioc-noa-operator
+  image: registry:2
+mas:
+  id: ''
+images:
+  cf-db:
+    repository: ${CF_REGISTRY:-ghcr.io/cisco-eti}/ioc-scale-db
+    tag: ${IOC_SCALE_DB_TAG:-0.2.0}
+  mgmt:
+    repository: ${CF_REGISTRY:-ghcr.io/cisco-eti}/ioc-scale-cf-mgmt-svc
+    tag: ${CF_MGMT_SVC_TAG:-latest}
+  cfn:
+    repository: ${CF_REGISTRY:-ghcr.io/cisco-eti}/ioc-scale-cfn-svc
+    tag: ${CFN_SVC_TAG:-latest}
+  oxp:
+    repository: ${OXP_REGISTRY:-ghcr.io/cisco-eti/oxp/container-images}/ioc-analytics-api
+    tag: ${OXP_API_IMG_TAG:-latest}
+  redis:
+    repository: redis
+    tag: ${REDIS_TAG:-7-alpine}
+  neo4j:
+    repository: neo4j
+    tag: ${NEO4J_TAG:-latest}
+  clickhouse:
+    repository: clickhouse/clickhouse-server
+    tag: ${CLICKHOUSE_TAG:-24.8}
+  collector:
+    repository: otel/opentelemetry-collector-contrib
+    tag: ${OTEL_COLLECTOR_TAG:-0.121.0}
+  postgres:
+    repository: postgres
+    tag: 17-alpine
+  chat:
+    repository: ioc-noa-mini-kube-ui
+    tag: dev
+  explorer:
+    repository: ioc-noa-mini-kube-explorer
+    tag: dev
+  wasm:
+    repository: ioc-noa-mini-kube-wasm
+    tag: dev
+  plugin:
+    repository: ioc-noa-mini-kube-plugin
+    tag: dev
+  operator:
+    repository: ioc-noa-mini-kube-operator
+    tag: dev
+  noa:
+    repository: ghcr.io/cisco-eti/oxp/container-images/noa-trip-planner-a2a
+    tag: ${DEMO_MAS_TAG:-latest}
+  demo-ce:
+    repository: ${CF_REGISTRY:-ghcr.io/cisco-eti}/ioc-scale-cf-demo-ce/demo-ce
+    tag: ${CF_DEMO_CE_TAG:-latest}
+  event-exporter:
+    repository: ${OXP_REGISTRY:-ghcr.io/cisco-eti/oxp/container-images}/event-exporter
+    tag: ${NOA_EVENT_EXPORTER_TAG:-latest}
+  mediation-core:
+    repository: ioc-noa-mini-kube-mediation-core
+    tag: dev
+  oxp-norm: ghcr.io/cisco-eti/oxp/container-images/oxp-worker-norm:latest
+  oxp-embedding: ghcr.io/cisco-eti/oxp/container-images/oxp-worker-embedding:latest
+  oxp-mce: ghcr.io/cisco-eti/oxp/container-images/oxp-worker-mce:latest
+  oxp-grouping: ghcr.io/cisco-eti/oxp/container-images/oxp-worker-grouping:latest
+  oxp-hierarchical-grouping: ghcr.io/cisco-eti/oxp/container-images/oxp-worker-hierarchical-grouping:latest
+  oxp-analysis: ghcr.io/cisco-eti/oxp/container-images/oxp-worker-analysis:latest
+  oxp-decision-block: ghcr.io/cisco-eti/oxp/container-images/oxp-worker-decision-block:latest
+  oxp-stateful-eval: ghcr.io/cisco-eti/oxp/container-images/oxp-worker-stateful-eval:latest
+  rabbitmq: rabbitmq:3-management
+  mgmt-ui: ghcr.io/cisco-eti/ioc-scale-cf-ui:latest
+workloads:
+  # One stable caller identity for both adapters. Envoy forwards native HTTP;
+  # the operator still owns its identity, proxy and physical admission.
+  noa:
+    imageKey: noa
+    adoptable: false
+    strategy:
+      type: Recreate
+    podSpec:
+      enableServiceLinks: false
+      serviceAccountName: noa
+      automountServiceAccountToken: false
+      containers:
+      - name: app
+        imagePullPolicy: IfNotPresent
+        command: [/app/bin/python, /demo-runtime/noa_demo/ingress.py]
+        env:
+        - name: NOA_MODERATOR_URL
+          value: http://noa-moderator:8000
+        ports:
+        - name: http
+          containerPort: 8000
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: '2'
+            memory: 1Gi
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 8000
+          periodSeconds: 3
+          failureThreshold: 80
+        livenessProbe:
+          tcpSocket:
+            port: 8000
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          failureThreshold: 6
+        volumeMounts:
+        - name: demo-runtime
+          mountPath: /demo-runtime/noa_demo
+          readOnly: true
+      volumes:
+      - name: demo-runtime
+        configMap:
+          name: demo-runtime
+  noa-moderator:
+    imageKey: noa
+    adoptable: false
+    strategy:
+      type: Recreate
+    podSpec:
+      enableServiceLinks: false
+      containers:
+      - name: app
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: AGENT_ROLE
+          value: moderator
+        - name: OTLP_HTTP_ENDPOINT
+          value: ${OTLP_HTTP_ENDPOINT:-http://otel-collector:4318}
+        - name: A2A_TRANSPORT
+          value: http
+        - name: A2A_HTTP_URLS
+          value: '{"schedule_agent":"http://noa-schedule-agent:8000","itinerary_agent":"http://noa-itinerary-agent:8000","concierge_agent":"http://noa-concierge-agent:8000"}'
+        - name: NOA_ENABLE_SIMULATED_DELAY
+          value: ${NOA_ENABLE_SIMULATED_DELAY:-false}
+        - name: AGENT_REQUEST_TIMEOUT_SECONDS
+          value: ${AGENT_REQUEST_TIMEOUT_SECONDS:-240}
+        - name: MCP_SERVER_URL
+          value: http://noa-mcp:8001/mcp
+        - name: MCP_CONTROL_URL
+          value: http://noa-mcp:8001/mcp
+        - name: AI_GATEWAY_BASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: demo-credentials
+              key: llm-base
+        - name: AI_GATEWAY_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: demo-credentials
+              key: llm-key
+        - name: NOA_LLM_MODEL
+          valueFrom:
+            secretKeyRef:
+              name: demo-credentials
+              key: llm-model
+        ports:
+        - name: http
+          containerPort: 8000
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: '2'
+            memory: 1Gi
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 8000
+          periodSeconds: 3
+          failureThreshold: 80
+          timeoutSeconds: 3
+        livenessProbe:
+          tcpSocket:
+            port: 8000
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          failureThreshold: 6
+        command:
+        - /app/bin/python
+        - /demo-runtime/noa_demo/execution.py
+        volumeMounts:
+        - name: demo-runtime
+          mountPath: /demo-runtime/noa_demo
+          readOnly: true
+      volumes:
+      - name: demo-runtime
+        configMap:
+          name: demo-runtime
+  noa-schedule-agent:
+    imageKey: noa
+    adoptable: true
+    strategy:
+      type: Recreate
+    podSpec:
+      enableServiceLinks: false
+      containers:
+      - name: app
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: AGENT_ROLE
+          value: schedule_agent
+        - name: OTLP_HTTP_ENDPOINT
+          value: ${OTLP_HTTP_ENDPOINT:-http://otel-collector:4318}
+        - name: A2A_TRANSPORT
+          value: http
+        - name: A2A_HTTP_URLS
+          value: '{"schedule_agent":"http://noa-schedule-agent:8000","itinerary_agent":"http://noa-itinerary-agent:8000","concierge_agent":"http://noa-concierge-agent:8000"}'
+        - name: NOA_ENABLE_SIMULATED_DELAY
+          value: ${NOA_ENABLE_SIMULATED_DELAY:-false}
+        - name: AGENT_REQUEST_TIMEOUT_SECONDS
+          value: ${AGENT_REQUEST_TIMEOUT_SECONDS:-240}
+        - name: MCP_SERVER_URL
+          value: http://noa-mcp:8001/mcp
+        - name: MCP_CONTROL_URL
+          value: http://noa-mcp:8001/mcp
+        - name: AI_GATEWAY_BASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: demo-credentials
+              key: llm-base
+        - name: AI_GATEWAY_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: demo-credentials
+              key: llm-key
+        - name: NOA_LLM_MODEL
+          valueFrom:
+            secretKeyRef:
+              name: demo-credentials
+              key: llm-model
+        ports:
+        - name: http
+          containerPort: 8000
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: '2'
+            memory: 1Gi
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 8000
+          periodSeconds: 3
+          failureThreshold: 80
+          timeoutSeconds: 3
+        livenessProbe:
+          tcpSocket:
+            port: 8000
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          failureThreshold: 6
+        command:
+        - /app/bin/python
+        - /demo-runtime/noa_demo/execution.py
+        volumeMounts:
+        - name: demo-runtime
+          mountPath: /demo-runtime/noa_demo
+          readOnly: true
+      volumes:
+      - name: demo-runtime
+        configMap:
+          name: demo-runtime
+  noa-itinerary-agent:
+    imageKey: noa
+    adoptable: true
+    strategy:
+      type: Recreate
+    podSpec:
+      enableServiceLinks: false
+      containers:
+      - name: app
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: AGENT_ROLE
+          value: itinerary_agent
+        - name: OTLP_HTTP_ENDPOINT
+          value: ${OTLP_HTTP_ENDPOINT:-http://otel-collector:4318}
+        - name: A2A_TRANSPORT
+          value: http
+        - name: A2A_HTTP_URLS
+          value: '{"schedule_agent":"http://noa-schedule-agent:8000","itinerary_agent":"http://noa-itinerary-agent:8000","concierge_agent":"http://noa-concierge-agent:8000"}'
+        - name: NOA_ENABLE_SIMULATED_DELAY
+          value: ${NOA_ENABLE_SIMULATED_DELAY:-false}
+        - name: AGENT_REQUEST_TIMEOUT_SECONDS
+          value: ${AGENT_REQUEST_TIMEOUT_SECONDS:-240}
+        - name: MCP_SERVER_URL
+          value: http://noa-mcp:8001/mcp
+        - name: MCP_CONTROL_URL
+          value: http://noa-mcp:8001/mcp
+        - name: AI_GATEWAY_BASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: demo-credentials
+              key: llm-base
+        - name: AI_GATEWAY_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: demo-credentials
+              key: llm-key
+        - name: NOA_LLM_MODEL
+          valueFrom:
+            secretKeyRef:
+              name: demo-credentials
+              key: llm-model
+        ports:
+        - name: http
+          containerPort: 8000
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: '2'
+            memory: 1Gi
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 8000
+          periodSeconds: 3
+          failureThreshold: 80
+          timeoutSeconds: 3
+        livenessProbe:
+          tcpSocket:
+            port: 8000
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          failureThreshold: 6
+        command:
+        - /app/bin/python
+        - /demo-runtime/noa_demo/execution.py
+        volumeMounts:
+        - name: demo-runtime
+          mountPath: /demo-runtime/noa_demo
+          readOnly: true
+      volumes:
+      - name: demo-runtime
+        configMap:
+          name: demo-runtime
+  noa-concierge-agent:
+    imageKey: noa
+    adoptable: true
+    strategy:
+      type: Recreate
+    podSpec:
+      enableServiceLinks: false
+      containers:
+      - name: app
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: AGENT_ROLE
+          value: concierge_agent
+        - name: OTLP_HTTP_ENDPOINT
+          value: ${OTLP_HTTP_ENDPOINT:-http://otel-collector:4318}
+        - name: A2A_TRANSPORT
+          value: http
+        - name: A2A_HTTP_URLS
+          value: '{"schedule_agent":"http://noa-schedule-agent:8000","itinerary_agent":"http://noa-itinerary-agent:8000","concierge_agent":"http://noa-concierge-agent:8000"}'
+        - name: NOA_ENABLE_SIMULATED_DELAY
+          value: ${NOA_ENABLE_SIMULATED_DELAY:-false}
+        - name: AGENT_REQUEST_TIMEOUT_SECONDS
+          value: ${AGENT_REQUEST_TIMEOUT_SECONDS:-240}
+        - name: MCP_SERVER_URL
+          value: http://noa-mcp:8001/mcp
+        - name: MCP_CONTROL_URL
+          value: http://noa-mcp:8001/mcp
+        - name: AI_GATEWAY_BASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: demo-credentials
+              key: llm-base
+        - name: AI_GATEWAY_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: demo-credentials
+              key: llm-key
+        - name: NOA_LLM_MODEL
+          valueFrom:
+            secretKeyRef:
+              name: demo-credentials
+              key: llm-model
+        ports:
+        - name: http
+          containerPort: 8000
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: '2'
+            memory: 1Gi
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 8000
+          periodSeconds: 3
+          failureThreshold: 80
+          timeoutSeconds: 3
+        livenessProbe:
+          tcpSocket:
+            port: 8000
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          failureThreshold: 6
+        command:
+        - /app/bin/python
+        - /demo-runtime/noa_demo/execution.py
+        volumeMounts:
+        - name: demo-runtime
+          mountPath: /demo-runtime/noa_demo
+          readOnly: true
+      volumes:
+      - name: demo-runtime
+        configMap:
+          name: demo-runtime
+  noa-mcp:
+    imageKey: noa
+    adoptable: false
+    strategy:
+      type: RollingUpdate
+    podSpec:
+      enableServiceLinks: false
+      containers:
+      - name: app
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: MCP_SERVER_HOST
+          value: 0.0.0.0
+        - name: MCP_SERVER_PORT
+          value: '8001'
+        - name: OTLP_HTTP_ENDPOINT
+          value: ${OTLP_HTTP_ENDPOINT:-http://otel-collector:4318}
+        ports:
+        - name: http
+          containerPort: 8001
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: '2'
+            memory: 1Gi
+        readinessProbe:
+          tcpSocket:
+            port: 8001
+          periodSeconds: 3
+          failureThreshold: 60
+        livenessProbe:
+          tcpSocket:
+            port: 8001
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          failureThreshold: 6
+        command:
+        - /app/bin/mcp-server
+  ioc-scale-cf-demo-ce:
+    replicas: 1
+  noa-ui:
+    replicas: 1
+persistence:
+  ioc-scale-db-data:
+    accessModes:
+    - ReadWriteOnce
+    resources:
+      requests:
+        storage: 2Gi
+  postgres-data:
+    accessModes:
+    - ReadWriteOnce
+    resources:
+      requests:
+        storage: 2Gi
+  clickhouse-server-data:
+    accessModes:
+    - ReadWriteOnce
+    resources:
+      requests:
+        storage: 2Gi
+  neo4j-data:
+    accessModes:
+    - ReadWriteOnce
+    resources:
+      requests:
+        storage: 2Gi
+configs: {}
+environment: {}
+ceEnvironment: {}
+adapter: envoy
+platform:
+  analysisWorkers: true
+  configs: {}
+  workerEnvironment:
+    norm:
+      MAX_INFLIGHT_MESSAGES: '64'
+    embedding:
+      EMBEDDING_OUTPUT_QUEUE: new_session_to_grouping,new_session_embedding_to_decision_block
+      MAX_INFLIGHT_MESSAGES: '16'
+    mce:
+      MCE_INPUT_QUEUE: new_session_to_mce
+      MCE_OUTPUT_QUEUE: new_session_to_grouping
+      MAX_INFLIGHT_MESSAGES: '16'
+    grouping:
+      GROUPING_INPUT_QUEUE: new_session_to_grouping
+      MAX_INFLIGHT_MESSAGES: '16'
+    hierarchical-grouping:
+      MAX_INFLIGHT_MESSAGES: '1'
+    analysis:
+      ANALYSIS_INPUT_QUEUE: new_session_to_analysis
+      ANOMALY_CONFIG_FILE: ''
+      CONSISTENCY_CONFIG_FILE: ''
+      NORMAL_BEHAVIOUR_CONFIG_FILE: ''
+      MAX_INFLIGHT_MESSAGES: '3'
+    decision-block:
+      DB_INPUT_QUEUE: new_session_embedding_to_decision_block
+      DB_NSEVAL_OUTPUT_Q: new_session_to_nseval
+      DB_STATEFUL_OUTPUT_Q: new_session_to_stateful_eval
+      MAX_INFLIGHT_MESSAGES: '8'
+    stateful-eval:
+      STATEFUL_EVAL_INPUT_QUEUE: new_session_to_stateful_eval
+      MAX_INFLIGHT_MESSAGES: '8'
+  embeddingModel: azure/text-embedding-3-small
+  ui:
+    apiBaseUrl: http://127.0.0.1:9000
+    authUrl: http://127.0.0.1:9001

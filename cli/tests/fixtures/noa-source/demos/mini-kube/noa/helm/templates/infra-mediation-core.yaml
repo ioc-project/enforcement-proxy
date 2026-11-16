@@ -1,0 +1,139 @@
+{{- if .Values.stack.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "noa.deployment" (dict "root" . "name" "mediation-core") }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels: &id001
+    app: mediation-core
+    ioc.cisco.com/demo: noa-minikube
+    app.kubernetes.io/instance: {{ .Release.Name | quote }}
+    app.kubernetes.io/managed-by: Helm
+spec:
+  replicas: {{ dig "mediation-core" "replicas" 1 .Values.workloads }}
+  selector:
+    matchLabels:
+      app: mediation-core
+  strategy:
+    type: RollingUpdate
+  template:
+    metadata:
+      labels: *id001
+      annotations:
+        sidecar.istio.io/inject: 'false'
+    spec:
+      enableServiceLinks: false
+      {{- if .Values.journal.serverSecret }}
+      securityContext:
+        fsGroup: 65532
+      {{- end }}
+      containers:
+      - name: app
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: DB_HOST
+          value: {{ include "noa.env" (dict "root" . "name" "DB_HOST" "default" "postgres") | quote }}
+        - name: DB_PORT
+          value: {{ include "noa.env" (dict "root" . "name" "DB_PORT" "default" "5432") | quote }}
+        - name: DB_NAME
+          value: {{ include "noa.env" (dict "root" . "name" "DB_NAME" "default" "ioc_enforcement_proxy") | quote }}
+        - name: AUDIT_PERSISTENCE_MODE
+          value: {{ include "noa.env" (dict "root" . "name" "AUDIT_PERSISTENCE_MODE" "default" "AUDIT_PERSISTENCE_MODE_INTERNAL") | quote }}
+        - name: BFF_GRPC_ADDRESS
+          value: {{ include "noa.env" (dict "root" . "name" "BFF_GRPC_ADDRESS" "default" ":8081") | quote }}
+        - name: BFF_HTTP_ADDRESS
+          value: {{ include "noa.env" (dict "root" . "name" "BFF_HTTP_ADDRESS" "default" ":8082") | quote }}
+        - name: BFF_GRPC_ALLOW_INSECURE_LOCAL
+          {{- if .Values.journal.serverSecret }}
+          value: 'false'
+        - name: BFF_GRPC_TLS_CA_FILE
+          value: /journal/ca.crt
+        - name: BFF_GRPC_TLS_CERT_FILE
+          value: /journal/tls.crt
+        - name: BFF_GRPC_TLS_KEY_FILE
+          value: /journal/tls.key
+        - name: BFF_GRPC_AUDIT_WRITER_IDENTITIES
+          value: {{ required "journal.writerIdentities is required" .Values.journal.writerIdentities | quote }}
+          {{- else }}
+          value: {{ include "noa.env" (dict "root" . "name" "BFF_GRPC_ALLOW_INSECURE_LOCAL" "default" "true") | quote }}
+          {{- end }}
+        - name: DB_USERNAME
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.credentialsSecret | quote }}
+              key: db-user
+        - name: DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.credentialsSecret | quote }}
+              key: db-password
+        ports:
+        - name: http
+          containerPort: 8082
+        - name: port-8081
+          containerPort: 8081
+        resources:
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            cpu: '1'
+            memory: 128Mi
+        readinessProbe:
+          httpGet:
+            path: /v1/settings
+            port: 8082
+          periodSeconds: 3
+          failureThreshold: 40
+          timeoutSeconds: 3
+        livenessProbe:
+          httpGet:
+            path: /v1/settings
+            port: 8082
+          periodSeconds: 10
+          initialDelaySeconds: 90
+          failureThreshold: 6
+          timeoutSeconds: 3
+        startupProbe:
+          httpGet:
+            path: /v1/settings
+            port: 8082
+          timeoutSeconds: 3
+          periodSeconds: 5
+          failureThreshold: 60
+        image: {{ include "noa.image" (dict "image" (index .Values.images "mediation-core") "environment" .Values.environment) | quote }}
+        {{- if .Values.journal.serverSecret }}
+        volumeMounts:
+        - name: journal
+          mountPath: /journal
+          readOnly: true
+      volumes:
+      - name: journal
+        secret:
+          secretName: {{ .Values.journal.serverSecret | quote }}
+          defaultMode: 0440
+        {{- else }}
+      volumes: []
+        {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mediation-core
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    app: mediation-core
+    ioc.cisco.com/demo: noa-minikube
+    app.kubernetes.io/instance: {{ .Release.Name | quote }}
+    app.kubernetes.io/managed-by: Helm
+spec:
+  selector:
+    app: mediation-core
+  ports:
+  - name: http
+    port: 8082
+    targetPort: 8082
+  - name: port-8081
+    port: 8081
+    targetPort: 8081
+{{- end }}

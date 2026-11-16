@@ -18,6 +18,8 @@ repos:
         args: [-f, .github/license-header.txt]
         exclude: |
           (?x)^(
+            cli/src/ioc_scaling/assets/|cli/tests/fixtures/|  # immutable upstream snapshots
+            cli/docs/|cli/overrides/|              # imported documentation/theme notices
             backend/third_party/|                 # vendored upstream sources keep their notice
             backend/bpf/.*\.c$|                   # eBPF programs declare GPL to the kernel; licence pending
             .*/testdata/|                         # golden inputs are compared byte for byte

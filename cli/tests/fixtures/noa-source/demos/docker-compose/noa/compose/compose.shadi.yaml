@@ -1,0 +1,279 @@
+# Native NOA SHADi application/IPC topology. The public runtime owns generated
+# credentials, verifier configuration and transport membership. Provider calls
+# remain direct; native A2A and the declared MCP tools use trusted sender hosts.
+x-noa-common: &noa_common
+  image: ioc-noa-mas-shadi:dev
+  platform: ${DEMO_PLATFORM}
+  pull_policy: never
+  user: "65532:65532"
+  command: [/app/bin/python, -m, noa_demo.shadi]
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  read_only: true
+  tmpfs: [/tmp]
+  environment: &noa_env
+    OTLP_HTTP_ENDPOINT: http://otel-collector:4318
+    OXP_API_URL: http://oxp-api:8000
+    AI_GATEWAY_BASE_URL: ${AI_GATEWAY_BASE_URL:?configure AI_GATEWAY_BASE_URL}
+    AI_GATEWAY_API_KEY: ${AI_GATEWAY_API_KEY:?configure AI_GATEWAY_API_KEY}
+    NOA_LLM_MODEL: ${NOA_LLM_MODEL:-azure/gpt-4o}
+    NOA_ENABLE_SIMULATED_DELAY: "false"
+    NOA_DECISION_TIMEOUT: ${CF_ENFORCEMENT_TIMEOUT:-2s}
+  healthcheck:
+    test: [CMD, /app/bin/python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=2)"]
+    interval: 3s
+    timeout: 3s
+    retries: 60
+    start_period: 15s
+
+x-host: &host
+  image: ${SHADI_HOST_IMAGE:-ioc-enforcement-shadi-host:dev}
+  platform: ${DEMO_PLATFORM}
+  pull_policy: never
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  read_only: true
+  tmpfs: [/tmp]
+  healthcheck:
+    test: [CMD, python, -c, "import os; assert os.path.exists('/tmp/ready')"]
+    interval: 3s
+    timeout: 3s
+    retries: 30
+
+x-mcp-host: &mcp_host
+  <<: *host
+  image: ${SLIM_MCP_HOST_IMAGE:-ioc-enforcement-slim-mcp-host:dev}
+
+services:
+  mcp-network:
+    networks:
+      default:
+        aliases: [noa-mcp-host]
+
+  noa-caller-host:
+    <<: *host
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-caller-host
+    environment:
+      HOST_ROLE: ingress
+      SHADI_LOCAL_AGENT: noa-caller
+    volumes:
+      - noa-caller-socket:/run/host
+    healthcheck:
+      test: [CMD, python, -c, "import os; assert os.path.exists('/run/host/send.sock')"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  noa-moderator-host:
+    <<: *host
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-moderator-host
+    environment:
+      HOST_ROLE: ingress
+      SHADI_LOCAL_AGENT: noa-moderator
+    volumes:
+      - noa-moderator-socket:/run/host
+    healthcheck:
+      test: [CMD, python, -c, "import os; assert os.path.exists('/run/host/send.sock')"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  # This receiver and the moderator sender belong to the same moderator
+  # workload/canonical identity. "noa-planner" is a local transport alias.
+  noa-planner-host:
+    <<: *host
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-planner-host
+    environment:
+      HOST_ROLE: http-executor
+      HOST_EXECUTOR_URL: http://noa-moderator:8000/shadi/ask
+      SHADI_LOCAL_AGENT: noa-planner
+
+  noa-schedule-agent-host:
+    <<: *host
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-schedule-agent-host
+    environment:
+      HOST_ROLE: http-executor
+      HOST_EXECUTOR_URL: http://noa-schedule-agent:8000/shadi/execute
+      SHADI_LOCAL_AGENT: noa-schedule-agent
+
+  noa-itinerary-agent-host:
+    <<: *host
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-itinerary-agent-host
+    environment:
+      HOST_ROLE: http-executor
+      HOST_EXECUTOR_URL: http://noa-itinerary-agent:8000/shadi/execute
+      SHADI_LOCAL_AGENT: noa-itinerary-agent
+
+  noa-concierge-agent-host:
+    <<: *host
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-concierge-agent-host
+    environment:
+      HOST_ROLE: http-executor
+      HOST_EXECUTOR_URL: http://noa-concierge-agent:8000/shadi/execute
+      SHADI_LOCAL_AGENT: noa-concierge-agent
+
+  # Ingress has its own canonical caller identity and native connection to the
+  # moderator, preserving the existing ingress sender authorization gate.
+  noa:
+    <<: *noa_common
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-api
+    build:
+      context: ${DEMO_ROOT}/runtime
+      dockerfile: Dockerfile
+      target: shadi
+      args:
+        MAS_IMAGE: ${DEMO_MAS_IMAGE:?set by demo.sh}
+    ports:
+      - "127.0.0.1:${NOA_API_PORT:-18095}:8000"
+    environment:
+      NOA_ROLE: ingress
+      OTLP_HTTP_ENDPOINT: http://otel-collector:4318
+      OXP_API_URL: http://oxp-api:8000
+      NOA_DECISION_TIMEOUT: ${CF_ENFORCEMENT_TIMEOUT:-2s}
+      SHADI_HOST_SERVICE: noa-caller-host
+      A2A_HTTP_URLS: '{"planner":"http://noa-moderator:8000/shadi/ask"}'
+    volumes:
+      - noa-caller-socket:/run/host
+
+  noa-moderator:
+    <<: *noa_common
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-moderator
+    environment:
+      <<: *noa_env
+      NOA_ROLE: moderator
+      SHADI_HOST_SERVICE: noa-moderator-host
+      SHADI_RECEIVER_SERVICE: noa-planner-host
+      A2A_HTTP_URLS: '{"schedule_agent":"http://noa-schedule-agent:8000/shadi/execute","itinerary_agent":"http://noa-itinerary-agent:8000/shadi/execute","concierge_agent":"http://noa-concierge-agent:8000/shadi/execute"}'
+    volumes:
+      - noa-moderator-socket:/run/host
+
+  noa-schedule-agent:
+    <<: *noa_common
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-schedule-agent
+    environment:
+      <<: *noa_env
+      NOA_ROLE: schedule_agent
+      MCP_SERVER_URL: http://noa-mcp:8001/mcp
+      SHADI_HOST_SERVICE: noa-schedule-agent-host
+      SHADI_MCP_HOST_SERVICE: noa-schedule-mcp-host
+      SHADI_MCP_TOOLS: '["list_schedule_documents","read_schedule_document"]'
+    volumes:
+      - noa-schedule-mcp-socket:/run/mcp
+
+  noa-itinerary-agent:
+    <<: *noa_common
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-itinerary-agent
+    environment:
+      <<: *noa_env
+      NOA_ROLE: itinerary_agent
+      MCP_SERVER_URL: http://noa-mcp:8001/mcp
+      SHADI_HOST_SERVICE: noa-itinerary-agent-host
+      SHADI_MCP_HOST_SERVICE: noa-itinerary-mcp-host
+      SHADI_MCP_TOOLS: '["query_graph_database","calculate"]'
+    volumes:
+      - noa-itinerary-mcp-socket:/run/mcp
+
+  noa-concierge-agent:
+    <<: *noa_common
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-concierge-agent
+    environment:
+      <<: *noa_env
+      NOA_ROLE: concierge_agent
+      MCP_SERVER_URL: http://noa-mcp:8001/mcp
+      SHADI_HOST_SERVICE: noa-concierge-agent-host
+      SHADI_MCP_HOST_SERVICE: noa-concierge-mcp-host
+      SHADI_MCP_TOOLS: '["list_concierge_documents","read_concierge_document","calculate"]'
+    volumes:
+      - noa-concierge-mcp-socket:/run/mcp
+
+  noa-mcp-host:
+    <<: *mcp_host
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-mcp-host
+    network_mode: service:mcp-network
+    environment:
+      MCP_ROLE: server
+      SHADI_LOCAL_AGENT: noa-mcp
+    depends_on:
+      mcp-ingress-guard:
+        condition: service_completed_successfully
+
+  noa-schedule-mcp-host:
+    <<: *mcp_host
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-schedule-mcp-host
+    environment:
+      MCP_ROLE: client
+    volumes:
+      - noa-schedule-mcp-socket:/run/host
+    healthcheck: &mcp_health
+      test: [CMD, python, -c, "import os; assert os.path.exists('/run/host/mcp.sock')"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  noa-itinerary-mcp-host:
+    <<: *mcp_host
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-itinerary-mcp-host
+    environment:
+      MCP_ROLE: client
+    volumes:
+      - noa-itinerary-mcp-socket:/run/host
+    healthcheck: *mcp_health
+
+  noa-concierge-mcp-host:
+    <<: *mcp_host
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-concierge-mcp-host
+    environment:
+      MCP_ROLE: client
+    volumes:
+      - noa-concierge-mcp-socket:/run/host
+    healthcheck: *mcp_health
+
+  noa-mcp:
+    image: ioc-noa-mas-shadi:dev
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-mcp
+    pull_policy: never
+    platform: ${DEMO_PLATFORM}
+    network_mode: service:mcp-network
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    tmpfs: [/tmp]
+    command: [/app/bin/mcp-server]
+    environment:
+      MCP_SERVER_HOST: 127.0.0.1
+      MCP_SERVER_PORT: "8001"
+      OTLP_HTTP_ENDPOINT: http://otel-collector:4318
+      SHADI_MCP_HOST_SERVICE: noa-mcp-host
+    depends_on:
+      mcp-ingress-guard:
+        condition: service_completed_successfully
+    healthcheck:
+      test: [CMD, /app/bin/python, -c, "import socket; socket.create_connection(('127.0.0.1', 8001), timeout=2).close()"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  demo-noa-ui:
+    image: ioc-noa-demo-ui:dev
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-ui
+    pull_policy: never
+    platform: ${DEMO_PLATFORM}
+    build:
+      context: ${DEMO_ROOT}/ui
+    ports:
+      - "127.0.0.1:${NOA_UI_PORT:-18090}:80"
+    depends_on:
+      noa:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, wget, -q, --spider, http://127.0.0.1/healthz]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  noa-caller-socket:
+  noa-moderator-socket:
+  noa-schedule-mcp-socket:
+  noa-itinerary-mcp-socket:
+  noa-concierge-mcp-socket:

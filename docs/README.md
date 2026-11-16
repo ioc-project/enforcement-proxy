@@ -3,6 +3,9 @@
 Start with [architecture](architecture.md) for current components and evidence, then
 [charter](charter.md) for commitments and [specifications](specs/README.md) for behavior.
 
+The [setup CLI documentation](../cli/README.md) is maintained with the Python package
+under `cli/`; its generated guides are built with `make cli-docs`.
+
 ## Ownership and sources of truth
 
 | Document | Category | Owns |

@@ -35,3 +35,18 @@ deployments/compose/enforcement-proxy-runtime/shadi-verifier/
 deployments/local/minikube/.certs/
 
 /demos/mini-kube/example-mas/config/identities.test.yaml
+
+# Python setup CLI outputs, private installation inputs and optional local docs.
+/cli/**/*.py[cod]
+/cli/src/*.egg-info/
+/cli/build/
+/cli/dist/
+/cli/site/
+/cli/.cache/
+.ioc-scaling/
+/cli/.superpowers/
+*.inputs/
+/setup.yaml
+/cli/setup.yaml
+/cli/docs/guide/
+/cli/docs/reference/

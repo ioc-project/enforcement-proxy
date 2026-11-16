@@ -22,3 +22,6 @@ deployments/compose/enforcement-proxy-runtime/integration.env
 
 # Integration logs never belong in build contexts.
 integration-results
+
+# The setup package is independently built and is not a product image input.
+cli/

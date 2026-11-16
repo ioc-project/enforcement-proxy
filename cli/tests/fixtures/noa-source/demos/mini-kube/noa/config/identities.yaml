@@ -1,0 +1,25 @@
+# Copy to an owner-managed file, fill every canonical ID, and set ADAPTER_IDENTITY_CONFIG.
+workspace: default
+mas_id: ""
+workloads:
+- workload_ref: kubernetes:ioc-noa-demo/Deployment:ioc-scale-demo-noa-api
+  kind: agent
+  agent_id: ""
+- workload_ref: kubernetes:ioc-noa-demo/Deployment:ioc-scale-demo-noa-moderator
+  kind: agent
+  agent_id: ""
+- workload_ref: kubernetes:ioc-noa-demo/Deployment:ioc-scale-demo-noa-schedule-agent
+  kind: agent
+  agent_id: ""
+- workload_ref: kubernetes:ioc-noa-demo/Deployment:ioc-scale-demo-noa-itinerary-agent
+  kind: agent
+  agent_id: ""
+- workload_ref: kubernetes:ioc-noa-demo/Deployment:ioc-scale-demo-noa-concierge-agent
+  kind: agent
+  agent_id: ""
+- workload_ref: kubernetes:ioc-noa-demo/Deployment:ioc-scale-demo-noa-mcp
+  kind: mcp_server
+  mcp_server_id: ""
+external_destinations:
+- setting: AI_GATEWAY_BASE_URL
+  agent_id: ""

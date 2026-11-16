@@ -1,0 +1,24 @@
+{{- if .Values.operator.enabled }}
+{{- if empty .Values.operator.workloadNamespaces }}{{ fail "workloadNamespaces must explicitly select adoption namespaces" }}{{ end -}}
+{{- $cf := required "runtime.CF_ENFORCEMENT_ADDRESS is required" .Values.operator.runtime.CF_ENFORCEMENT_ADDRESS -}}
+{{- $journal := required "runtime.AUDIT_JOURNAL_ADDRESS references an existing mediation-core" .Values.operator.runtime.AUDIT_JOURNAL_ADDRESS -}}
+{{- if eq (toString .Values.operator.runtime.BOUNDARY_ACTIVITY_ENABLED) "true" -}}
+{{- $collector := required "runtime.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT references an existing Collector" .Values.operator.runtime.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT -}}
+{{- end -}}
+{{- if not .Values.operator.development.allowInsecure -}}
+{{- range $key := list "CF_ENFORCEMENT_ALLOW_PLAINTEXT" "AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL" "BOUNDARY_OTLP_ALLOW_INSECURE_LOCAL" -}}
+{{- if ne (toString (index $.Values.operator.runtime $key)) "false" }}{{ fail (printf "%s requires development.allowInsecure" $key) }}{{ end -}}
+{{- end -}}
+{{- end -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "operator.name" . }}-runtime
+  labels:
+    {{- include "operator.labels" . | nindent 4 }}
+data:
+  {{- range $key, $value := .Values.operator.runtime }}
+  {{ $key }}: {{ $value | toString | quote }}
+  {{- end }}
+
+{{- end }}

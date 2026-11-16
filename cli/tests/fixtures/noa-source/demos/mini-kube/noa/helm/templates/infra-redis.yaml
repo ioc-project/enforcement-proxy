@@ -1,0 +1,79 @@
+{{- if .Values.stack.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "noa.deployment" (dict "root" . "name" "redis") }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels: &id001
+    app: redis
+    ioc.cisco.com/demo: noa-minikube
+    app.kubernetes.io/instance: {{ .Release.Name | quote }}
+    app.kubernetes.io/managed-by: Helm
+spec:
+  replicas: {{ dig "redis" "replicas" 1 .Values.workloads }}
+  selector:
+    matchLabels:
+      app: redis
+  strategy:
+    type: RollingUpdate
+  template:
+    metadata:
+      labels: *id001
+      annotations:
+        sidecar.istio.io/inject: 'false'
+    spec:
+      enableServiceLinks: false
+      containers:
+      - name: app
+        imagePullPolicy: IfNotPresent
+        env: []
+        ports:
+        - name: http
+          containerPort: 6379
+        resources:
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            cpu: '1'
+            memory: 128Mi
+        readinessProbe:
+          tcpSocket:
+            port: 6379
+          periodSeconds: 3
+          failureThreshold: 40
+          timeoutSeconds: 3
+        livenessProbe:
+          tcpSocket:
+            port: 6379
+          periodSeconds: 10
+          initialDelaySeconds: 90
+          failureThreshold: 6
+          timeoutSeconds: 3
+        startupProbe:
+          tcpSocket:
+            port: 6379
+          timeoutSeconds: 3
+          periodSeconds: 5
+          failureThreshold: 60
+        image: {{ include "noa.image" (dict "image" (index .Values.images "redis") "environment" .Values.environment) | quote }}
+      volumes: []
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    app: redis
+    ioc.cisco.com/demo: noa-minikube
+    app.kubernetes.io/instance: {{ .Release.Name | quote }}
+    app.kubernetes.io/managed-by: Helm
+spec:
+  selector:
+    app: redis
+  ports:
+  - name: http
+    port: 6379
+    targetPort: 6379
+{{- end }}

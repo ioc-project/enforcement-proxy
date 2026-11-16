@@ -1,0 +1,129 @@
+{{- if .Values.stack.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "noa.deployment" (dict "root" . "name" "event-exporter") }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels: &id001
+    app: event-exporter
+    ioc.cisco.com/demo: noa-minikube
+    app.kubernetes.io/instance: {{ .Release.Name | quote }}
+    app.kubernetes.io/managed-by: Helm
+spec:
+  replicas: {{ dig "event-exporter" "replicas" 1 .Values.workloads }}
+  selector:
+    matchLabels:
+      app: event-exporter
+  strategy:
+    type: RollingUpdate
+  template:
+    metadata:
+      labels: *id001
+      annotations:
+        sidecar.istio.io/inject: 'false'
+        checksum/demo-config: {{ index (include "noa.configs" . | fromYaml) "event-rules.yaml" | sha256sum | quote }}
+    spec:
+      enableServiceLinks: false
+      containers:
+      - name: app
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: CLICKHOUSE_HOST
+          value: {{ include "noa.env" (dict "root" . "name" "CLICKHOUSE_HOST" "default" "clickhouse-server") | quote }}
+        - name: CLICKHOUSE_PORT
+          value: {{ include "noa.env" (dict "root" . "name" "CLICKHOUSE_PORT" "default" "8123") | quote }}
+        - name: CLICKHOUSE_DATABASE
+          value: {{ include "noa.env" (dict "root" . "name" "CLICKHOUSE_DATABASE" "default" "default") | quote }}
+        - name: CLICKHOUSE_USERNAME
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.credentialsSecret | quote }}
+              key: ch-user
+        - name: CLICKHOUSE_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.credentialsSecret | quote }}
+              key: ch-password
+        ports:
+        - name: http
+          containerPort: 4417
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: '2'
+            memory: 1Gi
+        readinessProbe:
+          tcpSocket:
+            port: 4417
+          periodSeconds: 3
+          failureThreshold: 60
+        livenessProbe:
+          tcpSocket:
+            port: 4417
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          failureThreshold: 6
+        args:
+        - -port
+        - '4417'
+        - -config
+        - /etc/events/event-rules.yaml
+        volumeMounts:
+        - name: config
+          mountPath: /etc/events
+          readOnly: true
+        image: {{ include "noa.image" (dict "image" (index .Values.images "event-exporter") "environment" .Values.environment) | quote }}
+      volumes:
+      - name: config
+        configMap:
+          name: demo-configs
+      - name: platform-configs
+        configMap:
+          name: demo-platform-configs
+      initContainers:
+      - name: wait-clickhouse
+        image: {{ include "noa.image" (dict "image" (index .Values.images "clickhouse") "environment" .Values.environment) | quote }}
+        command:
+        - sh
+        - /scripts/wait-clickhouse.sh
+        - schema
+        env:
+        - name: CLICKHOUSE_HOST
+          value: clickhouse-server
+        - name: CLICKHOUSE_NATIVE_PORT
+          value: '9000'
+        - name: CLICKHOUSE_USERNAME
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.credentialsSecret | quote }}
+              key: ch-user
+        - name: CLICKHOUSE_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.credentialsSecret | quote }}
+              key: ch-password
+        volumeMounts:
+        - name: platform-configs
+          mountPath: /scripts
+          readOnly: true
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: event-exporter
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    app: event-exporter
+    ioc.cisco.com/demo: noa-minikube
+    app.kubernetes.io/instance: {{ .Release.Name | quote }}
+    app.kubernetes.io/managed-by: Helm
+spec:
+  selector:
+    app: event-exporter
+  ports:
+  - name: http
+    port: 4417
+    targetPort: 4417
+{{- end }}

@@ -1,0 +1,152 @@
+# Native NOA application inputs. The public runtime recipe is appended by the
+# launcher; the controller derives Envoy routes, credentials and steering from
+# these original connections plus the protected canonical identity artifact.
+x-noa-common: &noa_common
+  image: ioc-noa-mas-envoy:dev
+  platform: ${DEMO_PLATFORM}
+  pull_policy: never
+  command: [/app/bin/python, /demo-runtime/noa_demo/execution.py]
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  read_only: true
+  tmpfs: [/tmp]
+  environment: &noa_env
+    OTLP_HTTP_ENDPOINT: http://otel-collector:4318
+    AI_GATEWAY_BASE_URL: ${AI_GATEWAY_BASE_URL:?configure AI_GATEWAY_BASE_URL}
+    AI_GATEWAY_API_KEY: ${AI_GATEWAY_API_KEY:?configure AI_GATEWAY_API_KEY}
+    NOA_LLM_MODEL: ${NOA_LLM_MODEL:-azure/gpt-4o}
+    NOA_ENABLE_SIMULATED_DELAY: "false"
+    A2A_TRANSPORT: http
+    A2A_HTTP_URLS: '{"schedule_agent":"http://noa-schedule-agent:8000","itinerary_agent":"http://noa-itinerary-agent:8000","concierge_agent":"http://noa-concierge-agent:8000"}'
+    AGENT_REQUEST_TIMEOUT_SECONDS: "240"
+  healthcheck:
+    test: [CMD, /app/bin/python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=2)"]
+    interval: 3s
+    timeout: 3s
+    retries: 60
+    start_period: 15s
+
+services:
+  mcp-network:
+    networks:
+      default: {}
+      noa-moderator:
+        aliases: [envoy]
+      noa-schedule:
+        aliases: [envoy]
+      noa-itinerary:
+        aliases: [envoy]
+      noa-concierge:
+        aliases: [envoy]
+      noa-mcp: {}
+
+  # Loopback MCP and the generated gateway share the guarded namespace.
+  envoy:
+    platform: ${DEMO_PLATFORM}
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-enforcement-envoy
+    network_mode: service:mcp-network
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    depends_on:
+      mcp-ingress-guard:
+        condition: service_completed_successfully
+
+  noa:
+    <<: *noa_common
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-api
+    build:
+      context: ${DEMO_ROOT}/runtime
+      dockerfile: Dockerfile
+      target: envoy
+      args:
+        MAS_IMAGE: ${DEMO_MAS_IMAGE:?set by demo.sh}
+    command: [/app/bin/python, -m, noa_demo.ingress]
+    environment:
+      NOA_MODERATOR_URL: http://noa-moderator:8000
+    networks: [noa-ui, noa-ingress]
+
+  noa-moderator:
+    <<: *noa_common
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-moderator
+    environment:
+      <<: *noa_env
+      AGENT_ROLE: moderator
+    networks: [noa-ingress, noa-moderator]
+
+  noa-schedule-agent:
+    <<: *noa_common
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-schedule-agent
+    environment:
+      <<: *noa_env
+      AGENT_ROLE: schedule_agent
+      MCP_SERVER_URL: http://noa-mcp:8001/mcp
+    networks: [noa-schedule]
+
+  noa-itinerary-agent:
+    <<: *noa_common
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-itinerary-agent
+    environment:
+      <<: *noa_env
+      AGENT_ROLE: itinerary_agent
+      MCP_SERVER_URL: http://noa-mcp:8001/mcp
+    networks: [noa-itinerary]
+
+  noa-concierge-agent:
+    <<: *noa_common
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-concierge-agent
+    environment:
+      <<: *noa_env
+      AGENT_ROLE: concierge_agent
+      MCP_SERVER_URL: http://noa-mcp:8001/mcp
+    networks: [noa-concierge]
+
+  noa-mcp:
+    image: ioc-noa-mas-envoy:dev
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-mcp
+    pull_policy: never
+    platform: ${DEMO_PLATFORM}
+    network_mode: service:mcp-network
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    tmpfs: [/tmp]
+    command: [/app/bin/mcp-server]
+    environment:
+      MCP_SERVER_HOST: 127.0.0.1
+      MCP_SERVER_PORT: "8001"
+      OTLP_HTTP_ENDPOINT: http://otel-collector:4318
+    depends_on:
+      mcp-ingress-guard:
+        condition: service_completed_successfully
+    healthcheck:
+      test: [CMD, /app/bin/python, -c, "import socket; socket.create_connection(('127.0.0.1', 8001), timeout=2).close()"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  demo-noa-ui:
+    image: ioc-noa-demo-ui:dev
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-ui
+    pull_policy: never
+    platform: ${DEMO_PLATFORM}
+    build:
+      context: ${DEMO_ROOT}/ui
+    ports:
+      - "127.0.0.1:${NOA_UI_PORT:-18090}:80"
+    networks: [noa-ui]
+    depends_on:
+      noa:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, wget, -q, --spider, http://127.0.0.1/healthz]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+# Each app has one internal egress network; generated Envoy reaches its real
+# peers and external provider from the guarded namespace. Telemetry uses the
+# same SDK destination through the collector's existing network attachments.
+networks:
+  noa-ingress:
+    internal: true
+  noa-ui:

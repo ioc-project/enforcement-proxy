@@ -1,0 +1,17 @@
+runtime:
+  enabled: false
+operator:
+  enabled: true
+  installationID: qualification-installation
+  image: {tag: test}
+  workloadNamespaces: [agents]
+  release: {bundleConfigMap: qualified-test-release}
+  istio: {telemetryProvider: otel}
+  development: {allowInsecure: true}
+  runtime:
+    CF_ENFORCEMENT_ADDRESS: cf:50051
+    CF_ENFORCEMENT_ALLOW_PLAINTEXT: "true"
+    AUDIT_JOURNAL_ADDRESS: controller:8081
+    AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL: "true"
+    BOUNDARY_OTLP_ALLOW_INSECURE_LOCAL: "true"
+    OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://collector:4318/v1/traces

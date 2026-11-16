@@ -3,6 +3,14 @@
 The Enforcement node of the IoC Cognition Fabric: hold an in-scope interaction, ask CF for a
 `Disposition`, apply it and record the result. CF owns policy and CE orchestration.
 
+## Setup CLI
+
+The installable Python helper lives in [cli/](cli/README.md), including its API,
+tests, pinned resources and documentation. Run `make cli-install`, then
+`cli/.venv/bin/ioc-scaling --help`, or install with `python3 -m pip install ./cli`.
+See the [imported runtime baseline](cli/README.md) before
+using it with a deployment: its bundled contract predates current CFN-only main.
+
 ## Current implementation
 
 The OSS proxy has no frontend, database, BFF, settings API or local audit query service.

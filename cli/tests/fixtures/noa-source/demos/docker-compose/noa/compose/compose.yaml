@@ -1,0 +1,138 @@
+# ---------------------------------------------------------------------------
+# NOA common overlay (adapter=envoy, adapter=shadi and adapter=openshell)
+# Overlay on ioc-scale-cf-deployment/docker-compose.yml, layered before the adapter overlay
+# (compose.envoy.yaml, compose.shadi.yaml or compose.openshell.yaml). It adds shared services to CF + OXP
+# stack (whose own oxp-api is not redefined here): the CE settings, the realtime events (the MAS exports OTLP
+# logs to the OTel collector, which also forwards them to the OXP event exporter; the exporter normalizes
+# them into client events and POSTs the ones matching config/telemetry/event-rules.yaml to the CE).
+# The audit database, mediation core and Explorer come from the public installation recipe.
+# The MAS and its bootstrap are not here:
+# the launcher binds the workspace and creates the MAS on the host (demos/docker-compose/noa/bootstrap/bootstrap.py).
+# ---------------------------------------------------------------------------
+services:
+  # Unprivileged namespace anchor. Only the one-shot loader receives BPF and
+  # NET_ADMIN; backend/receiver start after it succeeds and retain no caps.
+  mcp-network:
+    image: ${MCP_GUARD_IMAGE:-ioc-mcp-ingress-guard:dev}
+    pull_policy: never
+    platform: ${DEMO_PLATFORM}
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo}-mcp-network
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    entrypoint: [/bin/sh, -c, "sleep infinity"]
+
+  mcp-ingress-guard:
+    image: ${MCP_GUARD_IMAGE:-ioc-mcp-ingress-guard:dev}
+    pull_policy: never
+    platform: ${DEMO_PLATFORM}
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo}-mcp-ingress-guard
+    network_mode: service:mcp-network
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN, BPF]
+    security_opt: [no-new-privileges:true, seccomp:unconfined, apparmor:unconfined]
+    depends_on:
+      mcp-network:
+        condition: service_started
+
+  # Event exporter - OXP custom exporter (cisco-eti/ioc-scaling-oxp, event-exporter).
+  # The published image (latest); DEMO_EVENT_EXPORTER_IMAGE overrides it. The image is amd64 only.
+  # Port Mapping: none published (OTLP gRPC 4417 on the demo network)
+  event-exporter:
+    image: ${DEMO_EVENT_EXPORTER_IMAGE:-${OXP_REGISTRY:-ghcr.io/cisco-eti/oxp/container-images}/event-exporter:${NOA_EVENT_EXPORTER_TAG:-latest}}
+    platform: linux/amd64
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-event-exporter
+    # This version also stores the normalized events in ClickHouse and creates its table at startup, so it needs the
+    # CF stack's ClickHouse. Same variables and demo defaults as the CF Compose.
+    environment:
+      CLICKHOUSE_HOST: ${CLICKHOUSE_HOST:-clickhouse-server}
+      CLICKHOUSE_PORT: ${CLICKHOUSE_PORT:-8123}
+      CLICKHOUSE_DATABASE: ${CLICKHOUSE_DATABASE:-default}
+      CLICKHOUSE_USERNAME: ${CLICKHOUSE_USERNAME:-admin}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-admin} # legit:ignore
+    depends_on:
+      clickhouse-server:
+        condition: service_healthy
+    command:
+      - -port
+      - "4417"
+      - -config
+      - /rules.yaml
+    volumes:
+      - ${DEMO_ROOT}/config/telemetry/event-rules.yaml:/rules.yaml:ro
+
+  # OTel collector - overlay on the CF service: the demo's collector configuration
+  # forwards logs to the event exporter as well as to ClickHouse
+  otel-collector:
+    networks: [default, noa-moderator, noa-schedule, noa-itinerary, noa-concierge, noa-mcp]
+    # Native OpenShell sandboxes reach this common telemetry endpoint via the host.
+    ports:
+      - "0.0.0.0:19318:4318"
+    volumes:
+      - ${DEMO_ROOT}/config/telemetry/otel-collector.yaml:/etc/otel-collector-config.yaml:ro
+    depends_on:
+      event-exporter:
+        condition: service_started
+
+  # Demo CE - overlay on the CF service ioc-scale-cf-demo-ce (demo-ce, cisco-eti/ioc-scale-cf-demo-ce). The CF
+  # Compose defines the image, ports, health check and registration with CFN. This overlay adds the profile
+  # demo.sh selects; the launcher supplies CF_DEMO_CE_TAG, DEMO_CE_NAME and DEMO_CE_CONFIG_FILE. Here only what is
+  # specific to this demo: the MAS ID in the protected identity directory and the
+  # service whose events it accepts.
+  ioc-scale-cf-demo-ce:
+    # Keep manual onboarding (bootstrap=no) from starting the CE before register-ce.
+    profiles: ["demo-ce"]
+    # Recreate only when the policy or MAS loaded at CE startup changes.
+    labels:
+      ioc.cisco.com/demo-ce-input-digest: ${DEMO_CE_INPUT_DIGEST:-unconfigured}
+    environment:
+      CE_CONTEXT_WAIT: ${CE_CONTEXT_WAIT:-1s}
+      CE_MAS_FILE: /demo-state/mas-id
+      CE_EVENT_SERVICE: noa-trip-planner-mas
+    volumes:
+      - type: bind
+        source: ${DEMO_IDENTITY_DIRECTORY:?set the canonical identity directory}
+        target: /demo-state
+        read_only: true
+        bind:
+          create_host_path: false
+
+  # The public installation recipe supplies these services. Keep the existing
+  # demo ports while using its canonical component names.
+  # CF's DOCKER_DEFAULT_PLATFORM remains valid for its published images; the
+  # local adapter artifacts use the platform selected for this installation.
+  sidecar-installer:
+    platform: ${DEMO_PLATFORM}
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-enforcement-sidecar-init
+  traceparent-wasm-installer:
+    platform: ${DEMO_PLATFORM}
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-enforcement-traceparent-init
+  agentbridge:
+    user: "${NOA_RUNTIME_UID:-65532}:${NOA_RUNTIME_GID:-65532}"
+    platform: ${DEMO_PLATFORM}
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-enforcement-shadi-verifier
+  envoy:
+    user: "${NOA_RUNTIME_UID:-65532}:${NOA_RUNTIME_GID:-65532}"
+  postgres:
+    platform: ${DEMO_PLATFORM}
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-enforcement-postgres
+  mediation-core:
+    platform: ${DEMO_PLATFORM}
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-enforcement-mediation-core
+    ports:
+      - "127.0.0.1:18082:8082"
+  frontend:
+    platform: ${DEMO_PLATFORM}
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-enforcement-explorer-ui
+
+# Keep the shared collector's network attachments stable across adapter switches.
+networks:
+  noa-moderator:
+    internal: true
+  noa-schedule:
+    internal: true
+  noa-itinerary:
+    internal: true
+  noa-concierge:
+    internal: true
+  noa-mcp:
+    internal: true

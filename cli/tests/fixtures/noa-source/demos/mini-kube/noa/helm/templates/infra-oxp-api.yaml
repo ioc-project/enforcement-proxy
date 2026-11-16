@@ -1,0 +1,182 @@
+{{- if .Values.stack.enabled }}
+{{- $storeReadinessPath := "/docs" }}
+{{- if .Values.mas.id }}
+{{- $storeReadinessPath = printf "/api/v1/cognition-store/findings?mas_id=%s&limit=1" (.Values.mas.id | urlquery) }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "noa.deployment" (dict "root" . "name" "oxp-api") }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels: &id001
+    app: oxp-api
+    ioc.cisco.com/demo: noa-minikube
+    app.kubernetes.io/instance: {{ .Release.Name | quote }}
+    app.kubernetes.io/managed-by: Helm
+spec:
+  replicas: {{ dig "oxp-api" "replicas" 1 .Values.workloads }}
+  selector:
+    matchLabels:
+      app: oxp-api
+  strategy:
+    type: RollingUpdate
+  template:
+    metadata:
+      labels: *id001
+      annotations:
+        sidecar.istio.io/inject: 'false'
+    spec:
+      enableServiceLinks: false
+      containers:
+      - name: app
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: CLICKHOUSE_HOST
+          value: {{ include "noa.env" (dict "root" . "name" "CLICKHOUSE_HOST" "default" "clickhouse-server") | quote }}
+        - name: CLICKHOUSE_PORT
+          value: {{ include "noa.env" (dict "root" . "name" "CLICKHOUSE_PORT" "default" "8123") | quote }}
+        - name: CLICKHOUSE_DATABASE
+          value: {{ include "noa.env" (dict "root" . "name" "CLICKHOUSE_DATABASE" "default" "default") | quote }}
+        - name: CACHE_ENABLED
+          value: {{ include "noa.env" (dict "root" . "name" "CACHE_ENABLED" "default" "false") | quote }}
+        - name: CACHE_REDIS_URL
+          value: {{ include "noa.env" (dict "root" . "name" "CACHE_REDIS_URL" "default" "redis://redis:6379/0") | quote }}
+        - name: NEO4J_HOST
+          value: {{ include "noa.env" (dict "root" . "name" "NEO4J_HOST" "default" "neo4j") | quote }}
+        - name: NEO4J_PORT
+          value: {{ include "noa.env" (dict "root" . "name" "NEO4J_PORT" "default" "7687") | quote }}
+        - name: NEO4J_USERNAME
+          value: {{ include "noa.env" (dict "root" . "name" "NEO4J_USERNAME" "default" "neo4j") | quote }}
+        - name: NEO4J_DATABASE
+          value: {{ include "noa.env" (dict "root" . "name" "NEO4J_DATABASE" "default" "neo4j") | quote }}
+        - name: CLICKHOUSE_USERNAME
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.credentialsSecret | quote }}
+              key: ch-user
+        - name: CLICKHOUSE_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.credentialsSecret | quote }}
+              key: ch-password
+        - name: NEO4J_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.credentialsSecret | quote }}
+              key: neo4j-password
+        - name: POSTGRES_HOST
+          value: {{ include "noa.env" (dict "root" . "name" "POSTGRES_HOST" "default" "ioc-scale-db") | quote }}
+        - name: POSTGRES_PORT
+          value: {{ include "noa.env" (dict "root" . "name" "POSTGRES_PORT" "default" "5432") | quote }}
+        - name: POSTGRES_DB
+          value: {{ include "noa.env" (dict "root" . "name" "POSTGRES_DB" "default" "cognition_store") | quote }}
+        - name: CLARIS_API_RELOAD
+          value: {{ include "noa.env" (dict "root" . "name" "CLARIS_API_RELOAD" "default" "false") | quote }}
+        - name: POSTGRES_USER
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.credentialsSecret | quote }}
+              key: db-user
+        - name: POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.credentialsSecret | quote }}
+              key: db-password
+        - name: RABBITMQ_HOST
+          value: rabbitmq
+        - name: RABBITMQ_PORT
+          value: '5672'
+        - name: RABBITMQ_USER
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.credentialsSecret | quote }}
+              key: rabbitmq-user
+        - name: RABBITMQ_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.credentialsSecret | quote }}
+              key: rabbitmq-password
+        ports:
+        - name: http
+          containerPort: 8000
+        resources:
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            cpu: '1'
+            memory: 512Mi
+        readinessProbe:
+          httpGet:
+            path: {{ $storeReadinessPath | quote }}
+            port: 8000
+          periodSeconds: 3
+          failureThreshold: 40
+          timeoutSeconds: 5
+        livenessProbe:
+          httpGet:
+            path: /docs
+            port: 8000
+          periodSeconds: 10
+          initialDelaySeconds: 90
+          failureThreshold: 6
+          timeoutSeconds: 3
+        startupProbe:
+          httpGet:
+            path: {{ $storeReadinessPath | quote }}
+            port: 8000
+          timeoutSeconds: 5
+          periodSeconds: 5
+          failureThreshold: 60
+        image: {{ include "noa.image" (dict "image" (index .Values.images "oxp") "environment" .Values.environment) | quote }}
+        envFrom:
+        - secretRef:
+            name: demo-worker-env
+            optional: true
+      volumes:
+      - name: platform-configs
+        configMap:
+          name: demo-platform-configs
+      initContainers:
+      - name: wait-databases
+        image: {{ include "noa.image" (dict "image" (index .Values.images "postgres") "environment" .Values.environment) | quote }}
+        command:
+        - sh
+        - /scripts/init-postgres.sh
+        - wait
+        env:
+        - name: PGHOST
+          value: ioc-scale-db
+        - name: PGUSER
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.credentialsSecret | quote }}
+              key: db-user
+        - name: PGPASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.credentialsSecret | quote }}
+              key: db-password
+        volumeMounts:
+        - name: platform-configs
+          mountPath: /scripts
+          readOnly: true
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: oxp-api
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    app: oxp-api
+    ioc.cisco.com/demo: noa-minikube
+    app.kubernetes.io/instance: {{ .Release.Name | quote }}
+    app.kubernetes.io/managed-by: Helm
+spec:
+  selector:
+    app: oxp-api
+  ports:
+  - name: http
+    port: 8000
+    targetPort: 8000
+{{- end }}

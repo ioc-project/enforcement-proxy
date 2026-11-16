@@ -1,0 +1,37 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
+[project]
+site_name = "IoC Scaling"
+site_description = "Set up your multi-agent system, connect enforcement and own your infrastructure."
+repo_url = "https://github.com/ioc-project/enforcement-proxy"
+repo_name = "ioc-project/enforcement-proxy"
+extra_css = ["assets/ioc.css"]
+nav = [
+  { "Overview" = "index.md" },
+  { "Import baseline" = "guide/import-baseline.md" },
+  { "Get started" = [{ "Installation" = "guide/installation.md" }, { "NOA quick start" = "guide/noa.md" }, { "Your own MAS" = "guide/application-profiles.md" }] },
+  { "Configure" = [{ "Choose your setup" = "guide/configuration.md" }, { "MAS identities" = "guide/identities.md" }, { "Infrastructure" = "guide/infrastructure.md" }, { "CF, OXP and CE" = "guide/platform-and-ce.md" }] },
+  { "Operate" = [{ "Inspect and retire" = "guide/lifecycle.md" }, { "Troubleshooting" = "troubleshooting.md" }] },
+  { "Reference" = [{ "CLI commands" = "reference/cli.md" }, { "Python API & JSON" = "guide/python-api.md" }, { "Development" = "guide/releases.md" }] },
+]
+[project.theme]
+variant = "modern"
+custom_dir = "overrides"
+favicon = "assets/favicon.svg"
+font = false
+features = ["navigation.sections", "navigation.footer", "navigation.top", "content.code.copy", "search.highlight", "toc.follow"]
+[[project.theme.palette]]
+scheme = "slate"
+primary = "custom"
+accent = "cyan"
+[project.markdown_extensions]
+admonition = {}
+attr_list = {}
+md_in_html = {}
+tables = {}
+toc.permalink = true
+pymdownx.details = {}
+pymdownx.highlight.anchor_linenums = true
+pymdownx.superfences = {}
+pymdownx.tabbed.alternate_style = true

@@ -1,0 +1,124 @@
+{
+  "file_aliases": {
+    "noa/demos/mini-kube/noa/bootstrap/bootstrap.py": "noa/demos/docker-compose/noa/bootstrap/bootstrap.py"
+  },
+  "files": {
+    "noa-platform/docker-compose.yml": "769a8330ae90c1455fab9d165987d08bab86c127070b5d854566f8ab19cdfcc2",
+    "noa/demos/docker-compose/noa/bootstrap/bootstrap.py": "44c6295835860a34d42cbc4b0b631d04fbd13f0d56758ad2bfa500aefa3ebefb",
+    "noa/demos/docker-compose/noa/bootstrap/platform.sh": "90c633eb0d3d7ed74ceedcb07cab8793e3020cf2112469c3b21bb03445156ca6",
+    "noa/demos/docker-compose/noa/bootstrap/provision.py": "f4319d3ed07dbafce2e0bd2a251f05fda1ea1947c241f3961a3e60ae27ef2623",
+    "noa/demos/docker-compose/noa/openshell/setup.py": "125d74156b0f0fc076358cfabdd8b7f60dcabe392a46f6a344f561b3a581b3da",
+    "noa/demos/docker-compose/noa/openshell/upstream.json": "292199f791a9438adaddfaf119fa9a14f5b51d6d125b76149593a7c3f01a1553",
+    "noa/demos/mini-kube/noa/bootstrap/bootstrap.py": "44c6295835860a34d42cbc4b0b631d04fbd13f0d56758ad2bfa500aefa3ebefb",
+    "noa/demos/mini-kube/noa/bootstrap/provision.py": "d918075e66ccdb3f44fde4c8108a002abb689553e3078082ccf172f54d9fa3f3",
+    "noa/demos/mini-kube/noa/runtime/activation.py": "e5114b8b28e447b6b4bbd04a27e722a2bb23a499802d50d012457aa10cc50c34",
+    "noa/demos/mini-kube/noa/runtime/adapter_transition.py": "5ac5e364f8c07c7e915a4a5c56d958130bdd2cbc5df6e1b72da2f3c7dda3fb38",
+    "noa/demos/mini-kube/noa/runtime/cf_platform.py": "1803d31f682cf634b8340fa323b5c0d0c7f6e21de7bbf3d043cd56539d282837",
+    "noa/demos/mini-kube/noa/runtime/chart_values.py": "9dbacff7bc3afac0217ae9517ee1e5a9fb413c919f64f17720d60c372434db2a",
+    "noa/demos/mini-kube/noa/runtime/components.py": "8be9738d9c3abc71eff916df89c4267fd511250cbf5342843ef8f0e904266cc7",
+    "noa/demos/mini-kube/noa/runtime/helm_deploy.py": "fca9bed2a746d44fb172718bae8f5ec0829a308549096e30cb6251c5de91372d",
+    "noa/demos/mini-kube/noa/runtime/identity.py": "481f22a6d03faff812c5be04ef7a1185987b9e460a896f5449b909b6d18bd76b",
+    "noa/demos/mini-kube/noa/runtime/mcp_guard.py": "d7c78c53ea3d1c2aed88bbc4c149dd0ccdf75dbca3efb6dad5363d22d24db8a6",
+    "noa/demos/mini-kube/noa/runtime/names.py": "18cb5dbfb590d9f0aec4c41afb8c889283e242c7eb50820823ad6e54bb2b9fe6",
+    "noa/demos/mini-kube/noa/runtime/onboarding.py": "94c9fbd55973bb6cf3acf37afca61a8de493df23cd66666e4317cb6a3d090d73",
+    "noa/demos/mini-kube/noa/runtime/protected.py": "84b1f77804575294840c143b77de9fe1b8b027e141b2217096f9e8826d4d8984",
+    "noa/demos/mini-kube/noa/runtime/run.py": "430e8c9d34b7e91a5f6087005e223c1c64a6c03b8021e6bb630b5079a9aae5ae",
+    "noa/demos/mini-kube/noa/runtime/settings.py": "2278d9362e5b0141842cd796dff5dcd408f68fa80e6b9a6e625d7927ff3230de",
+    "noa/demos/mini-kube/noa/runtime/shadi.py": "a80ff2d6c6ca066b75f52bbee95df65a6b1cfaca181e54508faec0f5fc682ac5",
+    "noa/scripts/demos/associate_noa.py": "90e44d340226e4f50a1ce3058db36e006c27d51f1d21357ffc6a858beaef2c75",
+    "noa/scripts/demos/attach_noa.py": "2e8c9a9191ad693dd6b11ab42b77b6b590857808ac6e1c2b4e3580ef896cae74",
+    "noa/scripts/demos/check_cf_contract.py": "9fee8ddc7ded3c2dcda68876bf4b87a0afa42714310d2535beddd6dcbade3cee",
+    "noa/scripts/demos/configure_noa.py": "56b1f07b7be6e3f3c15b626473d82387bbe66cffe274b8c442e6b07df8ae3067",
+    "noa/scripts/demos/demo.sh": "816497d876c324270fed148e02c9d259a69be89c5e3e944fe04f6b2be14abaa1",
+    "noa/scripts/demos/noa_openshell.py": "673ff7e65d3af3ce67e594670e33d1a9acc179ab7e5e65cbe7126c2cc7f0ab76",
+    "noa/scripts/demos/run-noa-mini-kube.sh": "e17a5f179e31b29acbca8a026134541ae78d9cbd4cb96fb4126c074fff0b6056",
+    "platform/.env.example": "21b9bea434387a2a47d73767ee740103261591180655cf949262dc68189dda4d",
+    "platform/clickhouse-rabbitmq-config.xml": "42a0a022b5e34a972ade6d36e2d9228fe9ebcf817026a33e3931dadec7be7e89",
+    "platform/docker-compose.yml": "288efa83a78d5c08af464e7dc99a0e2a81160d0ad4ecff0738790d4cc009f0ea",
+    "platform/mce_config.yaml": "cf201ac12e42213da8ff005d8bc699318d8b5c85ffc31c060f9e10569da1616e",
+    "platform/otel-collector-config.yaml": "5565aa3e791e89ce868a7d8a380b9f58c85e0f132548b954595ce96901553949",
+    "platform/scripts/ensure-databases.sh": "176cd78611a842d331c5b7d8c14173e34ddf361bd0072b43bfdebc1376468285",
+    "platform/scripts/init-multi-db.sh": "6765e8df62c884aa43afe05c679770b39d4725d6806f50ab4e3143a20890fa2f",
+    "platform/scripts/init-oxp-clickhouse.sh": "7eabb552d9788a36dc8a472f8262ed5e05e8873c62b1f4236cdc70f7b3609141",
+    "platform/scripts/init-oxp-clickhouse.sql": "d00f96397712abb95c1c69cbd2f9a91224e244721c0f51fe36bb5116f450f372",
+    "platform/scripts/init-oxp-rabbitmq.sh": "a499930058cbfbc4963d52177699a96d88f98374fca3822865b1f910a0954a0a",
+    "proxy/deployments/compose/enforcement-proxy-runtime/compose.yaml": "15961fffd8564a1472f176ad230ae56788dce6070bd7ad01471d2ba6a2382d65",
+    "proxy/deployments/compose/enforcement-proxy-runtime/identities.yaml.sample": "9bb9db90d035d4b229aa82a69d0fc7cfa34f93faac662b163eb8ae4909c174d1",
+    "proxy/deployments/compose/enforcement-proxy-runtime/integration.env.sample": "62d48edc78d321a90187ce8bc081b7d08a717048d36780cda8b64e8a5039aa95",
+    "proxy/deployments/helm/ioc-enforcement-proxy/Chart.yaml": "fc1cfab22ebbea1521a7189d3a87bcb36602adca76eaa56c76a00ac35c729764",
+    "proxy/deployments/helm/ioc-enforcement-proxy/README.md": "5fa6307f88906634fa164193152273d56d322fa6ee007e880b7b899da2ec030b",
+    "proxy/deployments/helm/ioc-enforcement-proxy/examples/automatic-identities.values.yaml": "60104da41a6c8e24b45a64c4164e3b14f105085b2de7f6bdd07a8992c081a27d",
+    "proxy/deployments/helm/ioc-enforcement-proxy/operator.md": "81abb511ec2dd247e425550108f7ab721c7a737f6ce20e9d124e2c7cea49483b",
+    "proxy/deployments/helm/ioc-enforcement-proxy/templates/_helpers.tpl": "6ab4688e8fc5e1fd0bc3f7b086a041845811d3e573d0c4993149baa58fa03b2b",
+    "proxy/deployments/helm/ioc-enforcement-proxy/templates/configmap-env-frontend.yaml": "0474cfbbdd05d7f2a031b9554df423d2f78cd0545acfa76a2d48263fd82f782f",
+    "proxy/deployments/helm/ioc-enforcement-proxy/templates/configmap-env-mediation-core.yaml": "95a0c29602d3cec575a899550282bad4f007da40ca9e4494e71994239df0c1cc",
+    "proxy/deployments/helm/ioc-enforcement-proxy/templates/frontend.yaml": "70b23f2456cec19e3f4cc2b6a56214d8456105ef624c549b1b35a96afe5e8ec6",
+    "proxy/deployments/helm/ioc-enforcement-proxy/templates/mediation-core.yaml": "460d2276489346d10f6f74fa1b136f2759ad982b3716ab8d08a074d5b8420a04",
+    "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/_helpers.tpl": "acdcb08f6fc06170166a207028960fd7d2dbf983389954be7ec714d80fb2451a",
+    "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/config.yaml": "5047373931e3737ffca075b6bfb9276752bab34edfb186b435773808425de33b",
+    "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/deployment.yaml": "d36fdf03dae6feffca488935ae0c6b473ca99f36619c81664326789450eb7f9a",
+    "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/identities.yaml": "1977862a745d130b89cc1ee3717aca47fb2922cdbeeb5bdf1ceb50c185543940",
+    "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/mediationbindings-crd.yaml": "38e98cc649db962c5851e81b2c6fa8550a001e1efa61c19709a90b86a13acb9f",
+    "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/rbac.yaml": "6faabd3dbfee03fdb1ff3717b8f9544291020562a3361b542e49600c80e65ea4",
+    "proxy/deployments/helm/ioc-enforcement-proxy/templates/postgres.yaml": "c138505d337e76146636eb7ae9bd28ba1a7969fef6c3e77af2e2e17e35ebfdae",
+    "proxy/deployments/helm/ioc-enforcement-proxy/templates/services.yaml": "93d4044c2a01da01923b8b55a7243e3415ffb84f4bf60ea023efd6b574a86077",
+    "proxy/deployments/helm/ioc-enforcement-proxy/tests/operator-values.yaml": "4e3bcdb402dcc56a07a4c3f0a35f44222467c1a60576f3396e043149f9718046",
+    "proxy/deployments/helm/ioc-enforcement-proxy/values.yaml": "cf4daa35e07ac7be66b352a3f9229d9b8ecc98d9b191a40f69ae24e40ce85514",
+    "proxy/scripts/lib/enforcement-images.sh": "1b3e959f07db792cc257b05669a8dec28f697b24add1a2531e18b25454fdce75",
+    "proxy/scripts/lib/literal_dotenv.py": "9e2cc68b4cd008eee660b1df0546e39ff61bdb49d05c4015e0d79afac28c60b3",
+    "proxy/scripts/runtime/adapter_controller.py": "cb96d20e7f63efc640ed2fac8a7305c5228bd93ba0a65299cd96e2d7a67fdd7d",
+    "proxy/scripts/runtime/install_openshell_cli.py": "bd1fb67acbfaac3861e67f1ae766271f54fd0fa9e62608cab8714e5f5a86019c",
+    "proxy/scripts/runtime/native_storage.py": "72581d61c31709f597d0071c0332c2905c25e14b14072af2e94dad229e28d6f2",
+    "proxy/scripts/runtime/openshell_tunnels.py": "b1498bf7eec5f69e558f126fbae1cc830a49031223bd988f04c0e28cd01d01c0",
+    "proxy/scripts/runtime/run-enforcement-proxy-runtime.sh": "13f9e03eee62378fb04573507f16f60eac2855c3b080ea3f0afe872860d895a9"
+  },
+  "monorepo_adaptations": [
+    {
+      "description": "Rename bootstrap imports from ioc_scaling_setup to ioc_scaling; runtime behavior is unchanged.",
+      "original_sha256": "9f20961395378934089b915e6c82ada8569c8be7671dee338de962e2ec040794",
+      "paths": [
+        "noa/demos/docker-compose/noa/bootstrap/bootstrap.py",
+        "noa/demos/mini-kube/noa/bootstrap/bootstrap.py"
+      ]
+    }
+  ],
+  "noa_adaptations": [
+    "Package-selected source and platform roots; build contexts remain native source.",
+    "Native state and owner env retained during migration; optional component filtering.",
+    "Shared authenticated bounded management client and refusal to rebind a different CFN.",
+    "Bounded logs and CLI JSON envelope; native application verification stays in its repo.",
+    "Refreshed against proxy main: physical Kubernetes deployment names, native recovery and shared demo lifecycle; retained package component ownership guards.",
+    "OpenShell preparation and pinned gateway settings are package-owned; native UI and application verification remain in the application checkout."
+  ],
+  "platform_layout": {
+    "base": "platform",
+    "noa_overlay": "noa-platform",
+    "shared_inputs": {
+      "noa-platform/.env.example": "platform/.env.example",
+      "noa-platform/clickhouse-rabbitmq-config.xml": "platform/clickhouse-rabbitmq-config.xml",
+      "noa-platform/mce_config.yaml": "platform/mce_config.yaml",
+      "noa-platform/otel-collector-config.yaml": "platform/otel-collector-config.yaml",
+      "noa-platform/scripts/ensure-databases.sh": "platform/scripts/ensure-databases.sh",
+      "noa-platform/scripts/init-multi-db.sh": "platform/scripts/init-multi-db.sh",
+      "noa-platform/scripts/init-oxp-clickhouse.sh": "platform/scripts/init-oxp-clickhouse.sh",
+      "noa-platform/scripts/init-oxp-clickhouse.sql": "platform/scripts/init-oxp-clickhouse.sql",
+      "noa-platform/scripts/init-oxp-rabbitmq.sh": "platform/scripts/init-oxp-rabbitmq.sh"
+    }
+  },
+  "platform_transform": "Excluded sample MAS, mediation and CE; removed fixed container names. CE is managed separately.",
+  "sources": {
+    "noa": {
+      "note": "Extracted native orchestration; package adaptations tracked in this repository.",
+      "repository": "cisco-eti/ioc-scaling-enforcement-proxy",
+      "revision": "a41d07caf93dada0de66a7783c9bd99601d81d4b"
+    },
+    "platform": {
+      "repository": "cisco-eti/ioc-scale-cf-deployment",
+      "revision": "c5221deb3a87ee642ace7a970f1f291a792f8ced"
+    },
+    "proxy": {
+      "repository": "cisco-eti/ioc-scaling-enforcement-proxy",
+      "revision": "a41d07caf93dada0de66a7783c9bd99601d81d4b"
+    }
+  }
+}

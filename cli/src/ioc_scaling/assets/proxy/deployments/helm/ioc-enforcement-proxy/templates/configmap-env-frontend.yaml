@@ -1,0 +1,16 @@
+{{- if .Values.runtime.enabled }}
+{{- /* Environment of the optional frontend, read with envFrom. */ -}}
+{{- include "ep.validateAdapter" . }}
+{{- if .Values.frontend.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "ep.fullname" . }}-frontend-env
+  labels:
+    {{- include "ep.labels" . | nindent 4 }}
+data:
+  PUBLIC_API_BASE_URL: {{ .Values.frontend.apiBaseUrl | quote }}
+  API_UPSTREAM_URL: {{ default (printf "http://%s:8082" (include "ep.component" (dict "root" . "name" "mediation-core"))) .Values.frontend.apiUpstreamUrl | quote }}
+{{- end }}
+
+{{- end }}

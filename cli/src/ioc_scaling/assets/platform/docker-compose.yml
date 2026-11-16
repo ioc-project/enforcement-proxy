@@ -1,0 +1,688 @@
+x-rabbitmq-env:
+  RABBITMQ_HOST: rabbitmq
+  RABBITMQ_PORT: 5672
+  RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+  RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+x-worker-env: &id001
+  RABBITMQ_HOST: rabbitmq
+  RABBITMQ_PORT: 5672
+  RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+  RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+  HOME: /claris
+  MPLCONFIGDIR: /claris/.config/matplotlib
+  API_BASE_URL: http://host.docker.internal:8081
+  NEO4J_HOST: neo4j:7687
+  NEO4J_URI: bolt://neo4j:7687
+  NEO4J_USERNAME: ${NEO4J_USERNAME:-neo4j}
+  NEO4J_PASSWORD: ${NEO4J_PASSWORD:-testpassword}
+  UV_LINK_MODE: copy
+  UV_PROJECT_ENVIRONMENT: /opt/venv
+  PYTHONUNBUFFERED: 1
+  MLFLOW_TRACKING_URI: http://${MLFLOW_HOST}:${MLFLOW_PORT}
+  CLICKHOUSE_HOST: ${CLICKHOUSE_HOST:-clickhouse-server}
+  CLICKHOUSE_PORT: ${CLICKHOUSE_PORT:-8123}
+  CLICKHOUSE_USERNAME: ${CLICKHOUSE_USERNAME:-admin}
+  CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-admin}
+x-worker-base:
+  platform: ${CLARIS_WORKER_PLATFORM:-linux/amd64}
+  env_file: &id002
+  - path: .env
+    required: false
+  depends_on: &id003
+    rabbitmq:
+      condition: service_healthy
+    neo4j:
+      condition: service_healthy
+    clickhouse-server:
+      condition: service_healthy
+  volumes: &id004
+  - type: bind
+    source: ${MCE_CONFIG_FILE:-./mce_config.yaml}
+    target: /claris/mce_config.yaml
+  - /dev/null:/app/workflows/.env
+  environment: *id001
+services:
+  ioc-scale-db:
+    image: ${CF_REGISTRY:-ghcr.io/cisco-eti}/ioc-scale-db:${IOC_SCALE_DB_TAG:-0.2.0}
+    platform: ${DOCKER_DEFAULT_PLATFORM:-linux/arm64}
+    environment:
+      POSTGRES_DB: ${IOC_SCALE_DB:-ioc-scale-db}
+      POSTGRES_USER: ${IOC_SCALE_DB_USER}
+      POSTGRES_PASSWORD: ${IOC_SCALE_DB_PASSWORD}
+    ports:
+    - ${IOC_SCALE_DB_PORT:-5456}:5432
+    volumes:
+    - ioc_scale_db_data:/var/lib/postgresql/data
+    - ./scripts/init-multi-db.sh:/docker-entrypoint-initdb.d/init-multi-db.sh:ro
+    restart: unless-stopped
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - pg_isready -h localhost -p 5432 -U ${IOC_SCALE_DB_USER} -d ${IOC_SCALE_DB:-ioc-scale-db}
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+  ioc-scale-db-init:
+    image: postgres:16-alpine
+    platform: ${DOCKER_DEFAULT_PLATFORM:-linux/arm64}
+    entrypoint:
+    - /bin/sh
+    - /scripts/ensure-databases.sh
+    environment:
+      DB_HOST: ioc-scale-db
+      DB_PORT: 5432
+      POSTGRES_DB: ${IOC_SCALE_DB:-ioc-scale-db}
+      POSTGRES_USER: ${IOC_SCALE_DB_USER}
+      POSTGRES_PASSWORD: ${IOC_SCALE_DB_PASSWORD}
+    volumes:
+    - ./scripts/ensure-databases.sh:/scripts/ensure-databases.sh:ro
+    restart: 'no'
+    depends_on:
+      ioc-scale-db:
+        condition: service_healthy
+  ioc-scale-cf-mgmt-svc:
+    image: ${CF_REGISTRY:-ghcr.io/cisco-eti}/ioc-scale-cf-mgmt-svc:${CF_MGMT_SVC_TAG:-latest}
+    platform: ${DOCKER_DEFAULT_PLATFORM:-linux/arm64}
+    ports:
+    - 9000:9000
+    environment:
+    - SERVICE_NAME=ioc-scale-cf-mgmt-svc
+    - APPLICATION_VERSION=dev
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    - ADMIN_USER_PASSWORD=${ADMIN_USER_PASSWORD}
+    - POSTGRES_HOST=ioc-scale-db
+    - POSTGRES_PORT=5432
+    - POSTGRES_DB=cfn_mgmt
+    - POSTGRES_USER=${IOC_SCALE_DB_USER}
+    - POSTGRES_PASSWORD=${IOC_SCALE_DB_PASSWORD}
+    - PORT=9000
+    - CFN_DEV_MODE=${CFN_DEV_MODE}
+    - CFN_SVC_URL=${CFN_SVC_URL:-http://ioc-scale-cfn-svc:9002}
+    - CE_PROBE_INTERVAL_SECONDS=${CE_PROBE_INTERVAL_SECONDS:-2}
+    - CE_PROBE_TIMEOUT_SECONDS=${CE_PROBE_TIMEOUT_SECONDS:-1}
+    - CE_OFFLINE_THRESHOLD_SECONDS=${CE_OFFLINE_THRESHOLD_SECONDS:-6}
+    volumes:
+    - ./.secrets:/home/app/.secrets:ro
+    restart: unless-stopped
+    depends_on:
+      ioc-scale-db:
+        condition: service_healthy
+      ioc-scale-db-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+      - CMD
+      - curl
+      - -f
+      - http://ioc-scale-cf-mgmt-svc:9000/api/internal/diagnostics/health
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+  ioc-scale-cf-mgmt-plane-ui:
+    image: ${CF_REGISTRY:-ghcr.io/cisco-eti}/ioc-scale-cf-ui:${CF_UI_TAG:-latest}
+    platform: ${DOCKER_DEFAULT_PLATFORM:-linux/arm64}
+    ports:
+    - 9001:9001
+    environment:
+    - NODE_ENV=production
+    - PORT=9001
+    - CFN_UI_API_BASE_URL=http://ioc-scale-cf-mgmt-svc:9000
+    - NEXT_PUBLIC_CFN_UI_API_BASE_URL=http://localhost:9000
+    - NEXTAUTH_URL=${NEXTAUTH_URL:-http://localhost:9001}
+    - NEXTAUTH_SECRET=${NEXTAUTH_SECRET}
+    restart: unless-stopped
+    depends_on:
+      ioc-scale-cf-mgmt-svc:
+        condition: service_healthy
+  ioc-scale-cfn-svc:
+    image: ${CF_REGISTRY:-ghcr.io/cisco-eti}/ioc-scale-cfn-svc:${CFN_SVC_TAG:-latest}
+    platform: ${DOCKER_DEFAULT_PLATFORM:-linux/arm64}
+    restart: unless-stopped
+    ports:
+    - 9002:9002
+    - 9003:9003
+    environment:
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    - MGMT_URL=${MGMT_URL:-http://ioc-scale-cf-mgmt-svc:9000}
+    - CFN_NAME=${CFN_NAME:-cfn-new}
+    - CFN_IP=${CFN_IP:-"Not Set"}
+    - HEARTBEAT_INTERVAL_SECONDS=${HEARTBEAT_INTERVAL_SECONDS:-10}
+    - SERVICE_NAME=${SERVICE_NAME:-ioc-cfn-svc}
+    - CE_PROBE_TIMEOUT_SECONDS=${CE_PROBE_TIMEOUT_SECONDS:-1}
+    - POSTGRES_HOST=ioc-scale-db
+    - POSTGRES_PORT=5432
+    - POSTGRES_AUDIT_DB=cfn_audit
+    - POSTGRES_USER=${IOC_SCALE_DB_USER}
+    - POSTGRES_PASSWORD=${IOC_SCALE_DB_PASSWORD}
+    depends_on:
+      ioc-scale-db:
+        condition: service_healthy
+      ioc-scale-db-init:
+        condition: service_completed_successfully
+      ioc-scale-cf-mgmt-svc:
+        condition: service_healthy
+    healthcheck:
+      test:
+      - CMD
+      - wget
+      - -q
+      - --spider
+      - http://localhost:9002/api/internal/diagnostics/health
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+  rabbitmq:
+    image: rabbitmq:3-management
+    platform: ${OXP_INFRA_PLATFORM:-linux/arm64}
+    ports:
+    - 5672:5672
+    - 15672:15672
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-guest}
+    restart: unless-stopped
+    healthcheck:
+      test:
+      - CMD
+      - rabbitmqctl
+      - status
+      interval: 10s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+  oxp-api:
+    image: ${OXP_API_IMAGE:-${OXP_REGISTRY:-ghcr.io/cisco-eti/oxp/container-images}/ioc-analytics-api:${OXP_API_IMG_TAG:-latest}}
+    platform: ${CLARIS_WORKER_PLATFORM:-linux/amd64}
+    env_file: .env
+    environment:
+      CLARIS_API_RELOAD: 'false'
+      CACHE_REDIS_URL: redis://redis:6379/0
+      CLICKHOUSE_HOST: ${CLICKHOUSE_HOST:-clickhouse-server}
+      CLICKHOUSE_PORT: ${CLICKHOUSE_PORT:-8123}
+      CLICKHOUSE_USERNAME: ${CLICKHOUSE_USERNAME:-admin}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-admin}
+      CLICKHOUSE_DATABASE: ${CLICKHOUSE_DATABASE:-oxp}
+      NEO4J_HOST: neo4j
+      NEO4J_PORT: ${NEO4J_PORT:-7687}
+      NEO4J_USERNAME: ${NEO4J_USERNAME:-neo4j}
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD:-testpassword}
+      NEO4J_DATABASE: ${NEO4J_DATABASE:-neo4j}
+      POSTGRES_HOST: ${IOC_SCALE_DB:-ioc-scale-db}
+      POSTGRES_PORT: ${IOC_SCALE_DB_PORT:-5432}
+      POSTGRES_USER: ${IOC_SCALE_DB_USER:-postgresUser}
+      POSTGRES_PASSWORD: ${IOC_SCALE_DB_PASSWORD:-postgresPW}
+      POSTGRES_DB: ${OXP_POSTGRES_DB:-cognition_store}
+    ports:
+    - 8081:8000
+    restart: unless-stopped
+    healthcheck:
+      test:
+      - CMD
+      - python
+      - -c
+      - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz',
+        timeout=3)
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+    depends_on:
+      redis:
+        condition: service_healthy
+      neo4j:
+        condition: service_healthy
+      ioc-scale-db:
+        condition: service_healthy
+      clickhouse-server:
+        condition: service_healthy
+  redis:
+    image: redis:7-alpine
+    platform: ${OXP_INFRA_PLATFORM:-linux/arm64}
+    ports:
+    - 6379:6379
+    restart: unless-stopped
+    healthcheck:
+      test:
+      - CMD
+      - redis-cli
+      - ping
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+  neo4j:
+    image: neo4j:latest
+    platform: ${OXP_INFRA_PLATFORM:-linux/arm64}
+    volumes:
+    - oxp_neo4j_data:/data
+    - oxp_neo4j_logs:/logs
+    - oxp_neo4j_config:/config
+    - oxp_neo4j_plugins:/plugins
+    ports:
+    - 7474:7474
+    - 7687:7687
+    restart: unless-stopped
+    environment:
+    - NEO4J_AUTH=neo4j/${NEO4J_PASSWORD:-testpassword}
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - wget -q --spider http://localhost:7474 || exit 1
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+  clickhouse-server:
+    image: clickhouse/clickhouse-server:24.8
+    platform: ${OXP_INFRA_PLATFORM:-linux/arm64}
+    ports:
+    - 8123:8123
+    - 9009:9000
+    environment:
+      CLICKHOUSE_USER: ${CLICKHOUSE_USERNAME:-admin}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-admin}
+      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    volumes:
+    - oxp_clickhouse_data:/var/lib/clickhouse
+    - oxp_clickhouse_logs:/var/log/clickhouse-server
+    - ./clickhouse-rabbitmq-config.xml:/etc/clickhouse-server/config.d/rabbitmq.xml:ro
+    restart: unless-stopped
+    healthcheck:
+      test:
+      - CMD
+      - wget
+      - --no-verbose
+      - --tries=1
+      - --spider
+      - http://localhost:8123/ping
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.121.0
+    platform: ${OXP_INFRA_PLATFORM:-linux/arm64}
+    ports:
+    - 4317:4317
+    - 4318:4318
+    volumes:
+    - ./otel-collector-config.yaml:/etc/otel-collector-config.yaml:ro
+    command:
+    - --config
+    - /etc/otel-collector-config.yaml
+    environment:
+      CLICKHOUSE_USERNAME: ${CLICKHOUSE_USERNAME:-admin}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-admin}
+    restart: unless-stopped
+    depends_on:
+      clickhouse-server:
+        condition: service_healthy
+  oxp-clickhouse-init:
+    image: clickhouse/clickhouse-server:24.8
+    platform: ${OXP_INFRA_PLATFORM:-linux/arm64}
+    entrypoint:
+    - /bin/sh
+    - /scripts/init-oxp-clickhouse.sh
+    environment:
+      CLICKHOUSE_HOST: clickhouse-server
+      CLICKHOUSE_NATIVE_PORT: 9000
+      CLICKHOUSE_USERNAME: ${CLICKHOUSE_USERNAME:-admin}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-admin}
+      OXP_INIT_DELAY_SECONDS: ${OXP_INIT_DELAY_SECONDS:-5}
+    volumes:
+    - ./scripts/init-oxp-clickhouse.sh:/scripts/init-oxp-clickhouse.sh:ro
+    - ./scripts/init-oxp-clickhouse.sql:/scripts/init-oxp-clickhouse.sql:ro
+    restart: 'no'
+    depends_on:
+      clickhouse-server:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      otel-collector:
+        condition: service_started
+  oxp-rabbitmq-init:
+    image: rabbitmq:3-management
+    platform: ${OXP_INFRA_PLATFORM:-linux/arm64}
+    entrypoint:
+    - /bin/sh
+    - /scripts/init-oxp-rabbitmq.sh
+    environment:
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_MANAGEMENT_PORT: 15672
+      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+    volumes:
+    - ./scripts/init-oxp-rabbitmq.sh:/scripts/init-oxp-rabbitmq.sh:ro
+    restart: 'no'
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      norm:
+        condition: service_started
+      oxp-clickhouse-init:
+        condition: service_completed_successfully
+  norm:
+    platform: ${CLARIS_WORKER_PLATFORM:-linux/amd64}
+    env_file: *id002
+    depends_on: *id003
+    volumes: *id004
+    environment:
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      HOME: /claris
+      MPLCONFIGDIR: /claris/.config/matplotlib
+      API_BASE_URL: http://host.docker.internal:8081
+      NEO4J_HOST: neo4j:7687
+      NEO4J_URI: bolt://neo4j:7687
+      NEO4J_USERNAME: ${NEO4J_USERNAME:-neo4j}
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD:-testpassword}
+      UV_LINK_MODE: copy
+      UV_PROJECT_ENVIRONMENT: /opt/venv
+      PYTHONUNBUFFERED: 1
+      MLFLOW_TRACKING_URI: http://${MLFLOW_HOST}:${MLFLOW_PORT}
+      CLICKHOUSE_HOST: ${CLICKHOUSE_HOST:-clickhouse-server}
+      CLICKHOUSE_PORT: ${CLICKHOUSE_PORT:-8123}
+      CLICKHOUSE_USERNAME: ${CLICKHOUSE_USERNAME:-admin}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-admin}
+      MAX_INFLIGHT_MESSAGES: ${NORM_MAX_INFLIGHT_MESSAGES:-64}
+    image: ${OXP_REGISTRY:-ghcr.io/cisco-eti/oxp/container-images}/oxp-worker-norm:${OXP_IMG_TAG:-latest}
+    command:
+    - --max-sessions
+    - '-1'
+    restart: unless-stopped
+  embedding:
+    platform: ${CLARIS_WORKER_PLATFORM:-linux/amd64}
+    env_file: *id002
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      neo4j:
+        condition: service_healthy
+      clickhouse-server:
+        condition: service_healthy
+      norm:
+        condition: service_started
+    volumes: *id004
+    environment:
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      HOME: /claris
+      MPLCONFIGDIR: /claris/.config/matplotlib
+      API_BASE_URL: http://host.docker.internal:8081
+      NEO4J_HOST: neo4j:7687
+      NEO4J_URI: bolt://neo4j:7687
+      NEO4J_USERNAME: ${NEO4J_USERNAME:-neo4j}
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD:-testpassword}
+      UV_LINK_MODE: copy
+      UV_PROJECT_ENVIRONMENT: /opt/venv
+      PYTHONUNBUFFERED: 1
+      MLFLOW_TRACKING_URI: http://${MLFLOW_HOST}:${MLFLOW_PORT}
+      CLICKHOUSE_HOST: ${CLICKHOUSE_HOST:-clickhouse-server}
+      CLICKHOUSE_PORT: ${CLICKHOUSE_PORT:-8123}
+      CLICKHOUSE_USERNAME: ${CLICKHOUSE_USERNAME:-admin}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-admin}
+      MAX_INFLIGHT_MESSAGES: ${EMBEDDING_MAX_INFLIGHT_MESSAGES:-16}
+      EMBEDDING_OUTPUT_QUEUE: ${EMBEDDING_OUTPUT_QUEUE:-new_session_to_grouping,new_session_embedding_to_decision_block}
+    image: ${OXP_REGISTRY:-ghcr.io/cisco-eti/oxp/container-images}/oxp-worker-embedding:${OXP_IMG_TAG:-latest}
+    command:
+    - --embedder-type
+    - OpenAIEmbedder
+    - --embedding-model
+    - ${EMBEDDING_MODEL:-azure/text-embedding-3-small}
+    restart: unless-stopped
+  mce:
+    platform: ${CLARIS_WORKER_PLATFORM:-linux/amd64}
+    env_file: *id002
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      neo4j:
+        condition: service_healthy
+      clickhouse-server:
+        condition: service_healthy
+      norm:
+        condition: service_started
+    volumes: *id004
+    environment:
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      HOME: /claris
+      MPLCONFIGDIR: /claris/.config/matplotlib
+      API_BASE_URL: http://host.docker.internal:8081
+      NEO4J_HOST: neo4j:7687
+      NEO4J_URI: bolt://neo4j:7687
+      NEO4J_USERNAME: ${NEO4J_USERNAME:-neo4j}
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD:-testpassword}
+      UV_LINK_MODE: copy
+      UV_PROJECT_ENVIRONMENT: /opt/venv
+      PYTHONUNBUFFERED: 1
+      MLFLOW_TRACKING_URI: http://${MLFLOW_HOST}:${MLFLOW_PORT}
+      CLICKHOUSE_HOST: ${CLICKHOUSE_HOST:-clickhouse-server}
+      CLICKHOUSE_PORT: ${CLICKHOUSE_PORT:-8123}
+      CLICKHOUSE_USERNAME: ${CLICKHOUSE_USERNAME:-admin}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-admin}
+      MAX_INFLIGHT_MESSAGES: ${MCE_MAX_INFLIGHT_MESSAGES:-16}
+    image: ${OXP_REGISTRY:-ghcr.io/cisco-eti/oxp/container-images}/oxp-worker-mce:${OXP_IMG_TAG:-latest}
+    command:
+    - --config-file
+    - /claris/mce_config.yaml
+    restart: unless-stopped
+  grouping:
+    platform: ${CLARIS_WORKER_PLATFORM:-linux/amd64}
+    env_file: *id002
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      neo4j:
+        condition: service_healthy
+      clickhouse-server:
+        condition: service_healthy
+      norm:
+        condition: service_started
+    volumes: *id004
+    environment:
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      HOME: /claris
+      MPLCONFIGDIR: /claris/.config/matplotlib
+      API_BASE_URL: http://host.docker.internal:8081
+      NEO4J_HOST: neo4j:7687
+      NEO4J_URI: bolt://neo4j:7687
+      NEO4J_USERNAME: ${NEO4J_USERNAME:-neo4j}
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD:-testpassword}
+      UV_LINK_MODE: copy
+      UV_PROJECT_ENVIRONMENT: /opt/venv
+      PYTHONUNBUFFERED: 1
+      MLFLOW_TRACKING_URI: http://${MLFLOW_HOST}:${MLFLOW_PORT}
+      CLICKHOUSE_HOST: ${CLICKHOUSE_HOST:-clickhouse-server}
+      CLICKHOUSE_PORT: ${CLICKHOUSE_PORT:-8123}
+      CLICKHOUSE_USERNAME: ${CLICKHOUSE_USERNAME:-admin}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-admin}
+      MAX_INFLIGHT_MESSAGES: ${GROUPING_MAX_INFLIGHT_MESSAGES:-16}
+    image: ${OXP_REGISTRY:-ghcr.io/cisco-eti/oxp/container-images}/oxp-worker-grouping:${OXP_IMG_TAG:-latest}
+    command:
+    - --embedding-model
+    - ${EMBEDDING_MODEL:-azure/text-embedding-3-small}
+    restart: unless-stopped
+  analysis:
+    platform: ${CLARIS_WORKER_PLATFORM:-linux/amd64}
+    env_file: *id002
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      neo4j:
+        condition: service_healthy
+      clickhouse-server:
+        condition: service_healthy
+      norm:
+        condition: service_started
+    volumes: *id004
+    environment:
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      HOME: /claris
+      MPLCONFIGDIR: /claris/.config/matplotlib
+      API_BASE_URL: http://host.docker.internal:8081
+      NEO4J_HOST: neo4j:7687
+      NEO4J_URI: bolt://neo4j:7687
+      NEO4J_USERNAME: ${NEO4J_USERNAME:-neo4j}
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD:-testpassword}
+      UV_LINK_MODE: copy
+      UV_PROJECT_ENVIRONMENT: /opt/venv
+      PYTHONUNBUFFERED: 1
+      MLFLOW_TRACKING_URI: http://${MLFLOW_HOST}:${MLFLOW_PORT}
+      CLICKHOUSE_HOST: ${CLICKHOUSE_HOST:-clickhouse-server}
+      CLICKHOUSE_PORT: ${CLICKHOUSE_PORT:-8123}
+      CLICKHOUSE_USERNAME: ${CLICKHOUSE_USERNAME:-admin}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-admin}
+      MAX_INFLIGHT_MESSAGES: ${ANALYSIS_MAX_INFLIGHT_MESSAGES:-3}
+      ANOMALY_CONFIG_FILE: ${ANOMALY_CONFIG_FILE:-}
+      CONSISTENCY_CONFIG_FILE: ${CONSISTENCY_CONFIG_FILE:-}
+      NORMAL_BEHAVIOUR_CONFIG_FILE: ${NORMAL_BEHAVIOUR_CONFIG_FILE:-}
+    image: ${OXP_REGISTRY:-ghcr.io/cisco-eti/oxp/container-images}/oxp-worker-analysis:${OXP_IMG_TAG:-latest}
+    command:
+    - --embedding-model
+    - ${EMBEDDING_MODEL:-azure/text-embedding-3-small}
+    restart: unless-stopped
+  hierarchical-grouping:
+    platform: ${CLARIS_WORKER_PLATFORM:-linux/amd64}
+    env_file: *id002
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      neo4j:
+        condition: service_healthy
+      clickhouse-server:
+        condition: service_healthy
+      norm:
+        condition: service_started
+    volumes: *id004
+    environment:
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      HOME: /claris
+      MPLCONFIGDIR: /claris/.config/matplotlib
+      API_BASE_URL: http://host.docker.internal:8081
+      NEO4J_HOST: neo4j:7687
+      NEO4J_URI: bolt://neo4j:7687
+      NEO4J_USERNAME: ${NEO4J_USERNAME:-neo4j}
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD:-testpassword}
+      UV_LINK_MODE: copy
+      UV_PROJECT_ENVIRONMENT: /opt/venv
+      PYTHONUNBUFFERED: 1
+      MLFLOW_TRACKING_URI: http://${MLFLOW_HOST}:${MLFLOW_PORT}
+      CLICKHOUSE_HOST: ${CLICKHOUSE_HOST:-clickhouse-server}
+      CLICKHOUSE_PORT: ${CLICKHOUSE_PORT:-8123}
+      CLICKHOUSE_USERNAME: ${CLICKHOUSE_USERNAME:-admin}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-admin}
+      MAX_INFLIGHT_MESSAGES: ${HIERARCHICAL_GROUPING_MAX_INFLIGHT_MESSAGES:-1}
+    image: ${OXP_REGISTRY:-ghcr.io/cisco-eti/oxp/container-images}/oxp-worker-hierarchical-grouping:${OXP_IMG_TAG:-latest}
+    command:
+    - --embedding-model
+    - ${EMBEDDING_MODEL:-azure/text-embedding-3-small}
+    restart: unless-stopped
+  decision-block:
+    platform: ${CLARIS_WORKER_PLATFORM:-linux/amd64}
+    env_file: *id002
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      neo4j:
+        condition: service_healthy
+      clickhouse-server:
+        condition: service_healthy
+      embedding:
+        condition: service_started
+    volumes: *id004
+    environment:
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      HOME: /claris
+      MPLCONFIGDIR: /claris/.config/matplotlib
+      API_BASE_URL: http://host.docker.internal:8081
+      NEO4J_HOST: neo4j:7687
+      NEO4J_URI: bolt://neo4j:7687
+      NEO4J_USERNAME: ${NEO4J_USERNAME:-neo4j}
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD:-testpassword}
+      UV_LINK_MODE: copy
+      UV_PROJECT_ENVIRONMENT: /opt/venv
+      PYTHONUNBUFFERED: 1
+      MLFLOW_TRACKING_URI: http://${MLFLOW_HOST}:${MLFLOW_PORT}
+      CLICKHOUSE_HOST: ${CLICKHOUSE_HOST:-clickhouse-server}
+      CLICKHOUSE_PORT: ${CLICKHOUSE_PORT:-8123}
+      CLICKHOUSE_USERNAME: ${CLICKHOUSE_USERNAME:-admin}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-admin}
+      MAX_INFLIGHT_MESSAGES: ${DECISION_BLOCK_MAX_INFLIGHT_MESSAGES:-8}
+      DB_INPUT_QUEUE: ${DB_INPUT_QUEUE:-new_session_embedding_to_decision_block}
+      DB_NSEVAL_OUTPUT_Q: ${DB_NSEVAL_OUTPUT_Q:-new_session_to_nseval}
+      DB_STATEFUL_OUTPUT_Q: ${DB_STATEFUL_OUTPUT_Q:-new_session_to_stateful_eval}
+    image: ${OXP_REGISTRY:-ghcr.io/cisco-eti/oxp/container-images}/oxp-worker-decision-block:${OXP_IMG_TAG:-latest}
+    restart: unless-stopped
+  stateful-eval:
+    platform: ${CLARIS_WORKER_PLATFORM:-linux/amd64}
+    env_file: *id002
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      neo4j:
+        condition: service_healthy
+      clickhouse-server:
+        condition: service_healthy
+      decision-block:
+        condition: service_started
+    volumes: *id004
+    environment:
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      HOME: /claris
+      MPLCONFIGDIR: /claris/.config/matplotlib
+      API_BASE_URL: http://host.docker.internal:8081
+      NEO4J_HOST: neo4j:7687
+      NEO4J_URI: bolt://neo4j:7687
+      NEO4J_USERNAME: ${NEO4J_USERNAME:-neo4j}
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD:-testpassword}
+      UV_LINK_MODE: copy
+      UV_PROJECT_ENVIRONMENT: /opt/venv
+      PYTHONUNBUFFERED: 1
+      MLFLOW_TRACKING_URI: http://${MLFLOW_HOST}:${MLFLOW_PORT}
+      CLICKHOUSE_HOST: ${CLICKHOUSE_HOST:-clickhouse-server}
+      CLICKHOUSE_PORT: ${CLICKHOUSE_PORT:-8123}
+      CLICKHOUSE_USERNAME: ${CLICKHOUSE_USERNAME:-admin}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-admin}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-${AI_GATEWAY_API_KEY:-}}
+      STATEFUL_EVAL_INPUT_QUEUE: ${STATEFUL_EVAL_INPUT_QUEUE:-new_session_to_stateful_eval}
+      MAX_INFLIGHT_MESSAGES: ${STATEFUL_EVAL_MAX_INFLIGHT_MESSAGES:-8}
+    image: ${OXP_REGISTRY:-ghcr.io/cisco-eti/oxp/container-images}/oxp-worker-stateful-eval:${OXP_IMG_TAG:-latest}
+    restart: unless-stopped
+volumes:
+  ioc_scale_db_data: null
+  oxp_clickhouse_data: null
+  oxp_clickhouse_logs: null
+  oxp_neo4j_data: null
+  oxp_neo4j_logs: null
+  oxp_neo4j_config: null
+  oxp_neo4j_plugins: null
