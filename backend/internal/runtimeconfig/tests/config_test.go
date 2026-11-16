@@ -7,6 +7,7 @@ import (
 	runtimeconfig "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/runtimeconfig"
 	cf "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/cfenforcement"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -99,5 +100,56 @@ func TestCaptureCannotExceedPublishedCFNBound(t *testing.T) {
 	env["AUDIT_CAPTURE_MAX_BYTES"] = strconv.Itoa(cf.MaxAuditCaptureBytes + 1)
 	if _, err := runtimeconfig.FromEnv(func(k string) string { return env[k] }); err == nil {
 		t.Fatal("capture configuration can exceed CFN limit")
+	}
+}
+
+func TestConnectionSettingsDoNotConsumeCaptureOrBoundaryConfiguration(t *testing.T) {
+	env := map[string]string{
+		"CF_ENFORCEMENT_ADDRESS":    "cf.example:443",
+		"MAX_MEDIATED_BODY_BYTES":   "invalid",
+		"AUDIT_CAPTURE_MAX_BYTES":   "invalid",
+		"AUDIT_REDACT_PATTERNS":     "invalid",
+		"BOUNDARY_ACTIVITY_ENABLED": "true",
+	}
+	c, err := runtimeconfig.ConnectionFromEnv(func(k string) string { return env[k] })
+	if err != nil || c.CF.Address != "cf.example:443" || c.AuditQueueCapacity != 256 || c.AuditRPCTimeout != 2*time.Second {
+		t.Fatalf("connection=%+v error=%v", c, err)
+	}
+	for _, key := range []string{"CF_ENFORCEMENT_ADDRESS", "AUDIT_QUEUE_CAPACITY", "AUDIT_RPC_TIMEOUT"} {
+		t.Run(key, func(t *testing.T) {
+			invalid := map[string]string{"CF_ENFORCEMENT_ADDRESS": "cf.example:443"}
+			invalid[key] = ""
+			if key != "CF_ENFORCEMENT_ADDRESS" {
+				invalid[key] = "0"
+			}
+			if _, err := runtimeconfig.ConnectionFromEnv(func(k string) string { return invalid[k] }); err == nil {
+				t.Fatal("invalid shared setting accepted")
+			}
+		})
+	}
+}
+
+func TestConnectionSettingsPreserveOverrides(t *testing.T) {
+	env := map[string]string{"CF_ENFORCEMENT_ADDRESS": "cf:443", "AUDIT_QUEUE_CAPACITY": "17", "AUDIT_RPC_TIMEOUT": "350ms"}
+	c, err := runtimeconfig.ConnectionFromEnv(func(k string) string { return env[k] })
+	if err != nil || c.AuditQueueCapacity != 17 || c.AuditRPCTimeout != 350*time.Millisecond {
+		t.Fatalf("connection=%+v error=%v", c, err)
+	}
+}
+
+func TestFullLoaderRetainsCaptureRequirementsAndErrorContext(t *testing.T) {
+	for _, key := range []string{"MAX_MEDIATED_BODY_BYTES", "AUDIT_CAPTURE_MAX_BYTES", "AUDIT_REDACT_PATTERNS", "CF_ENFORCEMENT_ADDRESS", "AUDIT_QUEUE_CAPACITY", "AUDIT_RPC_TIMEOUT"} {
+		t.Run(key, func(t *testing.T) {
+			env := map[string]string{"CF_ENFORCEMENT_ADDRESS": "cf:443", "MAX_MEDIATED_BODY_BYTES": "1024", "AUDIT_CAPTURE_MAX_BYTES": "512", "AUDIT_REDACT_PATTERNS": "[]"}
+			if key == "AUDIT_QUEUE_CAPACITY" || key == "AUDIT_RPC_TIMEOUT" {
+				env[key] = "invalid"
+			} else {
+				delete(env, key)
+			}
+			_, err := runtimeconfig.FromEnv(func(k string) string { return env[k] })
+			if err == nil || !strings.HasPrefix(err.Error(), "sidecar config:") || !strings.Contains(err.Error(), key) {
+				t.Fatalf("missing setting or error context for %s: %v", key, err)
+			}
+		})
 	}
 }
