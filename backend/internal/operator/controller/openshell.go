@@ -85,13 +85,18 @@ func (r *Reconciler) reconcileCanonicalOpenShell(ctx context.Context, source *co
 	if err != nil {
 		return pending("IncompleteOrUnsupportedOpenShellTopology")
 	}
+	identityRevision, err := ids.Revision()
+	if err != nil {
+		return pending("InvalidCanonicalIdentity")
+	}
 	prior, _, _ := unstructured.NestedString(b.Object, "spec", "configurationHash")
+	priorRevision, _, _ := unstructured.NestedString(b.Object, "spec", "identityRevision")
 	sourceUID, _, _ := unstructured.NestedString(b.Object, "spec", "masUID")
 	receipt, exists, err := state.ReadReceipt(ctx, r, b)
 	if err != nil {
 		return pending("OpenShellReceiptRecoveryRequired")
 	}
-	if prior != plan.Generation || sourceUID != string(source.UID) || receipt.Retiring {
+	if prior != plan.Generation || priorRevision != identityRevision || sourceUID != string(source.UID) || receipt.Retiring {
 		if err := r.activation().Write(ctx, b, nil, true, "Updating"); err != nil {
 			return ctrl.Result{}, err
 		}
@@ -109,6 +114,7 @@ func (r *Reconciler) reconcileCanonicalOpenShell(ctx context.Context, source *co
 		_ = unstructured.SetNestedField(b.Object, string(source.UID), "spec", "masUID")
 		_ = unstructured.SetNestedField(b.Object, string(source.UID), "spec", "deploymentUID")
 		_ = unstructured.SetNestedField(b.Object, ids.MASID, "spec", "masID")
+		_ = unstructured.SetNestedField(b.Object, identityRevision, "spec", "identityRevision")
 		if err := r.Patch(ctx, b, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{})); err != nil {
 			return ctrl.Result{}, err
 		}

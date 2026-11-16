@@ -224,13 +224,18 @@ func (r *Runtime) RetireSandboxes(ctx context.Context, b *unstructured.Unstructu
 	if err := r.CheckOwned(ctx, b, dep); err != nil {
 		return false, err
 	}
-	if dep.DeletionTimestamp != nil || len(dep.Spec.Template.Spec.Containers) != 1 || dep.Spec.Template.Spec.Containers[0].Image != runtime["OPENSHELL_CLIENT_IMAGE"] {
+	desiredImage := runtime["OPENSHELL_CLIENT_IMAGE"]
+	if dep.DeletionTimestamp != nil || len(dep.Spec.Template.Spec.Containers) != 1 || desiredImage == "" {
 		return false, errors.New("native retirement client differs")
 	}
 	command := []string{"python3", "/usr/local/libexec/ioc-openshell-tunnels.py", "--kubernetes-admin", "/run/ioc/receipt.json"}
-	hash := common.Hash([]byte("retire:" + receipt.Generation))
-	if !reflect.DeepEqual(dep.Spec.Template.Spec.Containers[0].Command, command) || dep.Spec.Template.Annotations[kube.HashAnnotation] != hash {
+	hash := common.Hash([]byte("retire:" + receipt.Generation + "|" + desiredImage))
+	// Runtime configuration is the protected desired image. Roll the owned client
+	// before issuing cleanup commands; AdministrativePod below qualifies its new
+	// physical Pod and exact image, so the previous client is never trusted here.
+	if dep.Spec.Template.Spec.Containers[0].Image != desiredImage || !reflect.DeepEqual(dep.Spec.Template.Spec.Containers[0].Command, command) || dep.Spec.Template.Annotations[kube.HashAnnotation] != hash {
 		before := dep.DeepCopy()
+		dep.Spec.Template.Spec.Containers[0].Image = desiredImage
 		dep.Spec.Template.Spec.Containers[0].Command = command
 		if dep.Spec.Template.Annotations == nil {
 			dep.Spec.Template.Annotations = map[string]string{}

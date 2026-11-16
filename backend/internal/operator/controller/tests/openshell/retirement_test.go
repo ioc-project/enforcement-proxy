@@ -182,3 +182,79 @@ func TestDeletingOpenShellBindingFinalizesWithoutValidSource(t *testing.T) {
 		}
 	}
 }
+
+func TestCanonicalOpenShellPublishesIdentityRevisionBeforeActivation(t *testing.T) {
+	for _, priorRevision := range []string{"", "stale"} {
+		t.Run("prior="+priorRevision, func(t *testing.T) {
+			ctx := context.Background()
+			r, c, dep, _ := fixture.Fixture(t)
+			r.Config.Installation, r.Config.WorkloadNamespaces = "installation", []string{"team"}
+			image := "example.invalid/runtime@sha256:" + strings.Repeat("a", 64)
+			dep.Spec.Template.Annotations = nil
+			dep.Spec.Template.Spec.Containers[0].Image = image
+			dep.Spec.Template.Spec.Containers[0].Command = []string{"/bin/sleep", "3600"}
+			dep.Spec.Template.Spec.Containers[0].Env = nil
+			dep.Spec.Template.Spec.Containers[0].ReadinessProbe = &corev1.Probe{ProbeHandler: corev1.ProbeHandler{Exec: &corev1.ExecAction{Command: []string{"/bin/true"}}}}
+			if err := c.Update(ctx, dep); err != nil {
+				t.Fatal(err)
+			}
+			source := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "source", Namespace: r.Config.Namespace, UID: "source-uid", Labels: map[string]string{fixture.IdentityConfigLabel: "true"}}, Data: map[string]string{"namespace": "team", "adapter": "openshell", "identity.yaml": "mas_id: canonical-mas\nworkloads:\n- workload_ref: kubernetes:team/Deployment:agent\n  kind: agent\n  agent_id: canonical-agent\n"}}
+			if err := c.Create(ctx, source); err != nil {
+				t.Fatal(err)
+			}
+			runtime := &corev1.ConfigMap{}
+			if err := c.Get(ctx, client.ObjectKey{Namespace: r.Config.Namespace, Name: r.Config.RuntimeConfigMap}, runtime); err != nil {
+				t.Fatal(err)
+			}
+			runtime.Data["OPENSHELL_CNI_QUALIFIED"] = "true"
+			for _, key := range []string{"OPENSHELL_GATEWAY_IMAGE", "OPENSHELL_SANDBOX_IMAGE", "OPENSHELL_SUPERVISOR_IMAGE", "OPENSHELL_CLIENT_IMAGE", "OPENSHELL_MIDDLEWARE_IMAGE"} {
+				runtime.Data[key] = image
+			}
+			if err := c.Update(ctx, runtime); err != nil {
+				t.Fatal(err)
+			}
+			name := "ioc-openshell-" + fixture.Hash([]byte("installation|team|source"))[:18]
+			b := kube.Object(kube.BindingGVK, "team", name)
+			b.SetUID("binding-uid")
+			b.SetLabels(map[string]string{kube.OwnerLabel: name})
+			b.SetAnnotations(map[string]string{kube.SourceAnnotation: source.Name, "ioc.cisco.com/openshell-source": "true"})
+			ids, err := reconciler.DecodeIdentity(strings.NewReader(source.Data["identity.yaml"]))
+			if err != nil {
+				t.Fatal(err)
+			}
+			revision, err := ids.Revision()
+			if err != nil {
+				t.Fatal(err)
+			}
+			plan, err := (&topology.Builder{Reader: c, Config: r.Config}).Build(ctx, source, ids, runtime.Data, name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			b.Object["spec"] = map[string]any{"configurationHash": plan.Generation, "masUID": string(source.UID)}
+			if priorRevision != "" {
+				_ = unstructured.SetNestedField(b.Object, priorRevision, "spec", "identityRevision")
+			}
+			if err := c.Create(ctx, b); err != nil {
+				t.Fatal(err)
+			}
+			b.Object["status"] = map[string]any{"runtimeGate": map[string]any{"revoked": false}}
+			if err := c.Status().Update(ctx, b); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(source)}); err != nil {
+				t.Fatal(err)
+			}
+			if err := c.Get(ctx, client.ObjectKeyFromObject(b), b); err != nil {
+				t.Fatal(err)
+			}
+			got, _, _ := unstructured.NestedString(b.Object, "spec", "identityRevision")
+			if got != revision {
+				t.Fatalf("canonical identity revision not published: got %q, want %q", got, revision)
+			}
+			revoked, _, _ := unstructured.NestedBool(b.Object, "status", "runtimeGate", "revoked")
+			if !revoked {
+				t.Fatal("canonical identity changed without revoking runtime grant")
+			}
+		})
+	}
+}
